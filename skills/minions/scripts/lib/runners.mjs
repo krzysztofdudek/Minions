@@ -15,8 +15,9 @@ import { splitId } from './ids.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
 import { randomBase36, ownerOnlyDir, pidAlive, readJson, writeJson, readText, cutTail, plural, Refusal, UsageError, nowIso } from './util.mjs';
 import { clockMs } from './clock.mjs';
+import { devContainersOf, removeDevContainers } from './containers.mjs';
 import { freeAgentSeats } from './seats.mjs';
-import { usesWorkflows, workflowsOff, writeWorkflow, workflowsDir, TURN_ON } from './t3flow.mjs';
+import { usesWorkflows, workflowsOff, writeWorkflow, workflowsDir, TURN_ON, lingeringThread } from './t3flow.mjs';
 
 export const ROLES = ['worker', 'reviewer', 'lead'];
 
@@ -176,6 +177,17 @@ export function stopRun(ctx, a) {
   return { run, ok };
 }
 
+export function lingeringThreadOf(ctx, a) {
+  const runner = runnerOf(ctx.board(), a.role);
+  if (!runner || !usesWorkflows(runner.cmd)) return null;
+  let text = '';
+  try {
+    text = fs.readFileSync(ctx.local('agents', `A${a.first}.log`), 'utf8');
+  } catch {}
+  const run = openRun(runner.output, text);
+  return run ? lingeringThread({ ...process.env, ...ctx.env }, run) : null;
+}
+
 export function refuseWorkflowsOff(ctx, cmd, what) {
   if (!usesWorkflows(cmd)) return;
   const off = workflowsOff({ ...process.env, ...ctx.env });
@@ -193,7 +205,18 @@ export function agentPidFile(ctx, a) {
   return ctx.local('agents', `A${a.first}.pid`);
 }
 
+// a process number means something only on the machine that started the agent: another clone's agent is stopped there
+export function startedElsewhere(ctx, a) {
+  return splitId(a.id)[0] !== writerId(ctx.root);
+}
+
+export function machineOfAgent(ctx, a) {
+  const writer = splitId(a.id)[0];
+  return ctx.board().events.filter((e) => e.do === 'clone' && e.machine && splitId(e.id)[0] === writer).pop()?.machine ?? null;
+}
+
 export function stopAgentTree(ctx, a) {
+  if (startedElsewhere(ctx, a)) return;
   let child = null;
   try {
     child = Number(fs.readFileSync(agentPidFile(ctx, a), 'utf8').trim()) || null;
@@ -377,8 +400,10 @@ function dropVisitCheckout(ctx, a) {
   if (own) return `the checkout ${dir} that the visit A${a.no} ran in stays: its branch ${branch} holds commits that are nowhere else`;
   const loose = run(dir, ['rev-list', 'HEAD', ...(batch?.tip ? [`^${batch.tip}`] : []), '--not', '--branches', '--tags', '--remotes']);
   if (loose.status !== 0 || loose.stdout.trim()) return `the checkout ${dir} that the visit A${a.no} ran in stays: its HEAD holds commits that are nowhere else`;
+  const containers = devContainersOf(dir);
   const r = run(repoDir, ['worktree', 'remove', dir]);
   if (r.status !== 0) return `the checkout ${dir} that the visit A${a.no} ran in stays: ${String(r.stderr || r.stdout).trim().split('\n')[0]}`;
+  removeDevContainers(containers);
   if (branch) run(repoDir, ['branch', '-D', branch]);
   return null;
 }

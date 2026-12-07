@@ -2,9 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { withEnv, script, until, midday } from './helpers.mjs';
+import { engineCtx, Tick } from '../lib/engine.mjs';
+import { Ctx } from '../lib/context.mjs';
+import { parseArgs } from '../lib/args.mjs';
+import { NEXT } from '../lib/store.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { HEAD, GO, SLOW, go, DIES, APPROVE, runner, setup, tick, of, settle, budgetOfOne, openQuestions, coming, started } from './engine-kit.mjs';
+import { world, onMachine } from './sync-kit.mjs';
 
 test('engine: with nothing ready it starts nothing and records nothing; a restart in the middle picks up from the record', withEnv({}, async (e) => {
   setup(e, { worker: SLOW });
@@ -240,4 +246,140 @@ test('engine: a worker over the limit of workers is coming only when a slot is f
   await settle(e);
   e.ok(['set', 'wip', '1', '--words', 'w']);
   assert.deepEqual(coming(e), [['worker', 'B1', null], ['worker', 'B2', 'a free slot']]);
+}));
+
+test('engine: cancelling a batch ends the worker running on it, and what the worker had not committed stays in its copy', withEnv({}, async (e) => {
+  const pids = path.join(e.base, 'pids.txt');
+  const DRAFTER = `${HEAD}fs.writeFileSync('draft.txt', 'half done\\n');\nfs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetInterval(() => {}, 1000);\n`;
+  setup(e, { worker: DRAFTER });
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  await until('the worker wrote its pid', () => fs.existsSync(pids));
+  const first = Number(fs.readFileSync(pids, 'utf8').trim());
+  assert.ok(pidAlive(first));
+  const copy = e.json(['show', 'B1']).worktree;
+  try {
+    assert.match(e.ok(['cancel', 'B1', '--why', 'not now']), /B1 cancelled: cards 1 back in Ready\nA1 stopped: it worked on B1, which is cancelled/);
+    assert.equal(e.json(['show', 'B1']).state, 'cancelled');
+    await until('the worker is gone', () => !pidAlive(first), 5000);
+    // a round writes the end once the stopped wrapper is gone; on macOS a killed process stays listed until it is reaped
+    // the engine stays off, so that round does not start the card again
+    e.ok(['engine', 'off']);
+    await until('the end of the worker is recorded', () => { tick(e); return of(e, 'agent.end').length; }, 5000);
+    assert.equal(of(e, 'agent.end').pop().state, 'lost');
+    assert.equal(fs.readFileSync(path.join(copy, 'draft.txt'), 'utf8'), 'half done\n');
+  } finally {
+    if (pidAlive(first)) process.kill(first, 'SIGKILL');
+  }
+}));
+
+test('engine: a worker that cancels its own batch is not stopped by its own cancel', withEnv({}, async (e) => {
+  const pids = path.join(e.base, 'pids.txt');
+  const SLEEPER = `${HEAD}fs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetInterval(() => {}, 1000);\n`;
+  setup(e, { worker: SLEEPER });
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  await until('the worker wrote its pid', () => fs.existsSync(pids));
+  const first = Number(fs.readFileSync(pids, 'utf8').trim());
+  const writer = of(e, 'agent.start')[0].id.split('.')[0];
+  try {
+    const out = e.ok(['cancel', 'B1', '--why', 'not now'], { env: { MINIONS_AGENT: `${writer}-A1` } });
+    assert.match(out, /B1 cancelled: cards 1 back in Ready/);
+    assert.doesNotMatch(out, /stopped/);
+    assert.equal(e.json(['show', 'B1']).state, 'cancelled');
+    assert.ok(pidAlive(first));
+  } finally {
+    if (pidAlive(first)) process.kill(first, 'SIGKILL');
+  }
+}));
+
+test('engine: cancelling a batch leaves a worker that another machine started running, and says where it still runs', withEnv({ git: false }, async (e) => {
+  const bystander = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' });
+  let ended = null;
+  const gone = new Promise((r) => bystander.once('exit', (code, signal) => r((ended = signal ?? String(code)))));
+  try {
+    const w = world(e);
+    const mac = onMachine(e, w.one.m, 'Mac');
+    const gaia = onMachine(e, w.two.m, 'Gaia');
+    mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+    mac.ok(['add', 'the card', '--c', 'it shows', '--area', 'a', '--words', 'w']);
+    mac.ok(['dispatch', '1', '--here', '--worker', 'w-mac']);
+    mac.ok(['sync']);
+    gaia.ok(['sync']);
+    const ctx = new Ctx({ args: parseArgs([]), cwd: gaia.dir, env: e.env(), stdin: () => '', command: 'test' });
+    ctx.root = gaia.dir;
+    const batch = [...ctx.board().batches.values()][0];
+    ctx.append([{ do: 'agent.start', no: NEXT, role: 'worker', ref: batch.id, runner: 'x', pid: bystander.pid, attempt: 1 }]);
+    gaia.ok(['sync']);
+    mac.ok(['sync']);
+    assert.match(mac.ok(['cancel', 'B1', '--why', 'not now']), /is not stopped here: it worked on B1, which is cancelled, and still runs on Gaia/);
+    await Promise.race([gone, new Promise((r) => setTimeout(r, 2000))]);
+    assert.equal(ended, null, `cancelling a batch stopped a process of this machine (${ended}) that a worker of another machine had recorded`);
+  } finally {
+    if (ended == null) bystander.kill('SIGKILL');
+  }
+}));
+
+// the engine reads the board, its agent hands in and ends, and only then the round asks whether that agent still runs
+async function endsDuringRound(e, label) {
+  const round = new Tick(engineCtx(e.dir, e.env()));
+  const visits = round.visits.bind(round);
+  round.visits = function* () {
+    yield 'read';
+    yield* visits();
+  };
+  const steps = round.run();
+  for (let s = steps.next(); s.value !== 'read'; s = steps.next()) assert.equal(s.done, false, 'the round ended before its visits');
+  go(e, label);
+  await settle(e);
+  while (!steps.next().done);
+  return round.done.join('\n');
+}
+
+for (const attempts of ['3', '1']) {
+  test(`engine: a worker that reports and ends while a round runs is not started again by that round and its batch does not escalate, with attempts ${attempts}`, withEnv({}, async (e) => {
+    setup(e, { worker: SLOW });
+    e.ok(['set', 'attempts', attempts, '--words', 'w']);
+    e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+    tick(e);
+    assert.equal(await endsDuringRound(e, 'B1'), '');
+    assert.deepEqual(started(e), ['worker']);
+    assert.deepEqual(of(e, 'lead.open'), []);
+    assert.match(tick(e), /A1 ended: done/);
+    assert.equal(e.json(['show', 'B1']).state, 'landed');
+    assert.deepEqual(started(e), ['worker']);
+  }));
+
+  test(`engine: a reviewer that gives its verdict and ends while a round runs is not started again by that round and its review is not stalled, with attempts ${attempts}`, withEnv({}, async (e) => {
+    setup(e);
+    e.ok(['set', 'attempts', attempts, '--words', 'w']);
+    e.ok(['set', 'runner.reviewer.cmd', runner(e, 'reviewer.mjs', `${HEAD}${GO}${APPROVE.slice(HEAD.length)}`), '--words', 'use the script']);
+    e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', DIES), '--words', 'use the script']);
+    e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+    tick(e);
+    await settle(e);
+    assert.match(tick(e), /A2 reviewer r1 started on V1/);
+    assert.equal(await endsDuringRound(e, 'V1'), '');
+    assert.deepEqual(started(e), ['worker', 'reviewer']);
+    assert.deepEqual(of(e, 'lead.open'), []);
+    assert.match(tick(e), /A2 ended: done/);
+    assert.equal(e.json(['show', 'B1']).state, 'landed');
+    assert.deepEqual(started(e), ['worker', 'reviewer']);
+  }));
+}
+
+test('engine: a lead that closes its call and ends while a round runs is not started again by that round', withEnv({}, async (e) => {
+  setup(e, { worker: DIES });
+  e.ok(['set', 'attempts', '2', '--words', 'w']);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', `${HEAD}${GO}m('ask', 'Is it still wanted?', '--context', 'Two workers ended without a result.', '--option', 'yes => another worker tries', '--option', 'no => it is dropped', '--recommend', '1', '--because', 'it is small', '--blocks', '1');
+m('lead', label, '--note', 'asked the owner', '--made', 'Q1');\n`), '--words', 'use the script']);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  for (let i = 0; i < 2; i++) {
+    tick(e);
+    await settle(e);
+  }
+  assert.match(tick(e), /L1 escalated on B1\n.*A3 lead lead started on L1/);
+  assert.equal(await endsDuringRound(e, 'L1'), '');
+  assert.equal(e.json(['show', 'L1']).state, 'closed');
+  assert.deepEqual(started(e), ['worker', 'worker', 'lead']);
 }));

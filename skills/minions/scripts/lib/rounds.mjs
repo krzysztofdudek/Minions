@@ -11,9 +11,10 @@ export function beginRound(ctx, nowMs = clockMs()) {
   writeJson(file(ctx), { at: new Date(nowMs).toISOString(), busy: process.pid, gap });
 }
 
-export function endRound(ctx) {
+// busy: a landing still runs beside the engine's rounds
+export function endRound(ctx, busy = false) {
   const r = readJson(file(ctx), null);
-  writeJson(file(ctx), { at: clockNow().toISOString(), busy: null, gap: r?.gap ?? null });
+  writeJson(file(ctx), { at: clockNow().toISOString(), busy: busy ? process.pid : null, gap: r?.gap ?? null });
 }
 
 // what ends soon after the engine is back was cut by the same sleep or outage

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readEvents, append, appendWith, localDir, recDir, writerId } from './store.mjs';
+import { readEvents, append, appendWith, landingIds, localDir, recDir, writerId } from './store.mjs';
 import { fold } from './state.mjs';
 import { requireRoot } from './root.mjs';
 import { topLevel, isAncestor, checkoutOf, forgetPlaces, readAgentMark } from './git.mjs';
@@ -42,6 +42,7 @@ export class Ctx {
     this.json = args.bool('json');
     this.lines = [];
     this.m = ownName(env);
+    this.endsAgents = false;
     this._board = null;
     this._root = null;
     this._who = null;
@@ -71,6 +72,8 @@ export class Ctx {
         const dir = this.repoDir(repo, { quiet: true });
         return dir ? isAncestor(dir, a, c) : false;
       };
+      b.ender = this.endsAgents ? writerId(this.root) : null;
+      b.landing = landingIds(this.root);
       this._board = b;
     }
     return this._board;

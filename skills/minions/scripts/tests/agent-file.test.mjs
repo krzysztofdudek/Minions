@@ -21,6 +21,7 @@ fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ spec, token: process.
   e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   e.ok(['_engine', '--once'], { env: { MINIONS_TEST_TOKEN: TOKEN } });
   const got = await jsonWhenWhole(seen, 'the worker did not start');
+  await untilAgentsEnd(e);
   assert.equal(got.token, TOKEN, 'the agent inherits the environment');
   assert.equal(got.by, 'w1');
   assert.equal(got.path.split(path.delimiter)[0], BIN);
@@ -41,6 +42,15 @@ async function until(done, what) {
   while (!done()) {
     if (Date.now() > end) throw new Error(what);
     await new Promise((r) => setTimeout(r, 100));
+  }
+}
+
+// Windows cannot remove a folder while a running process holds one of its files open: wait for every agent the test started to end first.
+async function untilAgentsEnd(e) {
+  for (const start of e.events().filter((x) => x.do === 'agent.start')) {
+    await until(() => {
+      try { process.kill(start.pid, 0); return false; } catch { return true; }
+    }, `the agent ${start.no} did not end`);
   }
 }
 
@@ -85,4 +95,5 @@ console.log(JSON.stringify({ usage: { input_tokens: 10, output_tokens: 3 } }));
   assert.equal(ended.state, 'done');
   assert.equal(ended.usage.input, 10);
   assert.equal(ended.usage.output, 3);
+  await untilAgentsEnd(e);
 }));

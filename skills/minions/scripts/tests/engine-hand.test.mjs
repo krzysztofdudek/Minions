@@ -52,19 +52,18 @@ test('engine: a review whose reviewer never hands in a verdict opens a lead call
   const t = tick(e);
   assert.match(t, /L1 stalled on V1\n.*A4 lead lead started on L1/);
   await settle(e);
-  tick(e);
-  assert.equal(e.json(['show', 'L1']).state, 'closed');
   const brief = fs.readFileSync(path.join(e.dir, '..', 'brief-L1.txt'), 'utf8');
   assert.match(brief, /Review V1 of batch B1 \(cards 1\) is stalled: its reviewer ended 2 times without a verdict/);
   assert.match(brief, /read what the last reviewer printed: minions log A3/);
-  assert.equal(of(e, 'question').length, 0);
-  assert.equal(of(e, 'lead.open').length, 1);
-  const next = e.ok(['next']);
-  assert.match(next, /^review open: V1 of B1 · .* · stalled: /m);
-  assert.doesNotMatch(next, /V1 of B1 is stalled/, 'the lead settled it: it is no move of the console again');
-  assert.equal(e.json(['health']).stalled.value, 1);
+  assert.equal(e.json(['show', 'L1']).state, 'open', 'a note alone moves nothing: the call does not close');
   tick(e);
-  assert.equal(of(e, 'lead.open').length, 1);
+  await settle(e);
+  assert.match(tick(e), /Q1 to the owner/, 'two leads, as attempts allows, left the review where it was');
+  tick(e);
+  assert.deepEqual([of(e, 'lead.open').length, of(e, 'question').length], [1, 1]);
+  assert.equal(e.json(['health']).stalled.value, 1);
+  e.ok(['review', 'B1']);
+  assert.match(tick(e), /Q1 withdrawn: what it was about no longer waits/);
 }));
 
 test('a lead on a stalled review that gives it a fresh reviewer names that review as what it made', withEnv({}, async (e) => {
@@ -242,6 +241,31 @@ test('engine: a takeover with the engine on and nothing driving it says so and n
   const out = e.ok(['takeover', 'B1', '--why', 'the server stopped']);
   assert.match(out, /^the engine is on, but no server or hub drives it now: its worker w1-2 starts only once one does \(.+ serve, or .+ hub\): raise no agent for it yourself; to keep it with this session, take it over with --hand instead$/m);
   assert.doesNotMatch(out, /on its next round/);
+}));
+
+test('engine: a takeover of a reported batch reopens it: the engine starts its new worker, and nothing lands the batch until that worker reports', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'land.auto', 'false', '--words', 'nothing lands on its own']);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  await settle(e);
+  assert.equal(e.json(['show', 'B1']).state, 'reported');
+  const server = path.join(e.dir, '.minions', 'local', 'server.json');
+  fs.writeFileSync(server, JSON.stringify({ pid: process.pid }));
+  const out = e.ok(['takeover', 'B1', '--why', 'the ruling: it does not land as it is']);
+  fs.rmSync(server);
+  assert.match(out, /^the engine starts its worker w1-2 on its next round/m);
+  assert.equal(e.json(['show', 'B1']).state, 'open');
+  e.ok(['set', 'land.auto', 'true', '--words', 'land it once it is reported again']);
+  assert.match(tick(e), /A2 worker w1-2 started on B1/);
+  await settle(e);
+  tick(e);
+  const reports = of(e, 'batch.report');
+  const [landed] = of(e, 'batch.land');
+  assert.equal(reports.length, 2, 'the new worker reported');
+  assert.ok(landed, 'the batch landed');
+  assert.ok(landed.n > reports[1].n, 'it landed only after the new worker reported');
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
 }));
 
 test('engine: next says the engine waits for a server or hub when nothing drives it, and names how to start one', withEnv({}, async (e) => {
@@ -489,6 +513,22 @@ test('engine: an answer in words the tool does not read keeps the default in for
   assert.doesNotMatch(next, /answered against its default|does not read against its default/);
   tick(e);
   assert.equal(of(e, 'lead.open').length, 1);
+}));
+
+const CLOSES_UNREAD = `${HEAD}const out = m('lead', label, '--note', 'closed without reading the words');
+fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'close-' + label + '.txt'), out.stdout + out.stderr);
+`;
+
+test('engine: a lead call on an answer the tool cannot read stays open until the answer is read, and no second call comes meanwhile', withEnv({ env: midday() }, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'closes-unread.mjs', CLOSES_UNREAD), '--words', 'use the script']);
+  e.ok(['ask', 'Should the footer change? It changed without a request.', '--default', 'zostawić jak jest', '--words', 'ask me']);
+  e.ok(['answer', 'Q1', 'niech tak zostanie', '--words', 'niech tak zostanie']);
+  for (let i = 0; i < 3; i++) { tick(e); await settle(e); }
+  assert.equal(of(e, 'lead.open').filter((l) => l.situation === 'keeps').length, 1, 'one call for the unread answer, and no second one while it is open');
+  assert.equal(e.json(['show', 'L1']).state, 'open', 'a close without the reading is refused');
+  assert.match(fs.readFileSync(path.join(e.dir, '..', 'close-L1.txt'), 'utf8'), /waits for the reading of Q1: its answer is in words the tool cannot read against the default/);
+  assert.equal(e.json(['show', 'Q1']).answer.ruled, undefined, 'nothing was recorded as read');
 }));
 
 test('engine: a runner that cannot start asks the owner in plain words once, and keeps the cause for the agents', withEnv({}, (e) => {

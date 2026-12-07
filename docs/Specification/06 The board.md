@@ -36,7 +36,7 @@ Any open question to the owner that an agent or the tool asked may be rewritten,
 One the owner asked himself, and one to the lead or outside, is refused.
 `list questions` marks such a question `to rewrite: asked without its five parts` or `to rewrite: the tool's own question, in English, while the owner writes in another language`, and `show` says that the owner does not see it.
 
-The tool's own questions to the owner have the same five parts: a reached daily budget, a runner that cannot start, a lead call that no lead decides (no lead runner, or `attempts` leads ended without a decision; never one on a drift entry, 8.4), and the takeover limit (the engine asks it, and `takeover` prints the whole `ask` command for it).
+The tool's own questions to the owner have the same five parts: a reached daily budget, a runner that cannot start, a lead call that no lead decides (no lead runner, or `attempts` leads ended without a decision; never one on a drift entry, 8.4), a thing that still stands after `attempts` lead calls (11.1, step 6a), and the takeover limit (the engine asks it, and `takeover` prints the whole `ask` command for it).
 Each is fixed wording in English, the tool's own language: the question says what he decides, the context says why it comes to him and quotes the plain line of one of its cards (its title when it has none and the title passes the check; nothing when neither passes), each option says where it leads, and one is recommended with its reason.
 A takeover question and a lead call on a stuck worker hold their cards.
 The others hold no card, but work waits on them all the same, so each names the option that stands meanwhile: waiting for tomorrow, leaving the work of the helper that cannot start where it is, leaving work that failed as it is, leaving finished work unchecked, or leaving work without criteria unstarted (a third option of the last two).
@@ -213,11 +213,23 @@ A probe is one shell command that exits non-zero while the thing its card descri
   Owner only.
 - A standing probe whose act a card deliberately changes is replaced by that card's worker, in its report, under `probe_twins`: `{"replaces": "P7", "cmd": "node {probes}/B3/<file>", "files": ["<path of each file, outside the checkout>"], "at": "<a commit before the fix P7 guards>", "why": "…"}`.
   The tool copies each file into `probes/B<n>/` (the batch's first number), runs the twin in a checkout of `at` made for the run and removed after it, where it must fail, and in the batch's worktree, where it must pass; otherwise the report is refused.
-  It refuses a probe that is not standing in the batch's repository, one of a card of the batch (that one must pass), one named twice, a file that does not exist, an `at` that is no commit, and a command that names a file under `{probes}` that is not there.
+  It refuses a probe that is neither standing in the batch's repository nor on guard on a card of the batch, one of a card of the batch that the report does not hand in as done, one named twice, a file that does not exist, an `at` that is no commit, and a command that names a file under `{probes}` that is not there.
   At the landing the replaced probe is left out of the standing probes and the twin runs in its place, on `M`; red, the batch goes back (`the twin of P7 fails after the merge`).
   When the batch lands the twin is registered on the card the old probe guards, with its red run, `at` and its green run at the landing, and the old probe is retired by the batch's worker: `replaced by its twin P12 in B3: <why>`; the answer says `P7 retired: its twin P12 guards card 41 now`.
   A standing probe that turns red and is not named there still sends the batch back.
   The retired probe is a change to what protects (9); every review of the batch lists the replacement to judge (8.2).
+- A probe of a card of the batch itself must pass.
+  Its worker may replace it the same way, under `probe_twins`, only when the probe is faulty or cannot pass as written, and only with one that guards the same act, never less.
+  A check that would guard less, or retiring one with nothing in its place, is the owner's.
+  Such a batch needs a review before it lands, whatever the class of its cards and the mode of the board, because the worker chooses the check its own work is judged by.
+  The approval holds for the replacement the reviewer saw: one whose command, files or `at` changed since waits for a review again (7.6).
+  The replaced probe runs neither at the report nor at the landing; the twin runs in its place.
+  A batch whose result is `show` or `record` registers the twin of its own card's probe when it is settled.
+- A batch that only replaces a probe of its own card may have no commit.
+  It is reported, reviewed and landed like any other: the checks and the twin run on the target, the target does not move, and the answer says `B3 brought no commit of its own`.
+  Its branch, or the checkout it is worked in, may have moved forward over the work of other batches; its review leaves those commits out, and `revert` undoes it in the record only (7.7).
+  A commit on the target counts as another batch's only when the record shows it: a landing or a revert of that batch brought it, or its subject names a card of that batch and the batch has landed.
+  Every other commit since the batch's base counts as its own work, whatever its subject says, except one that changes only the record: work in place, or merged before the report, is on the target too.
 - `add … --probe "<command>"` files a card and registers its probe in one call.
   Finders of defects (testers, reviewers) are expected to file that way.
 

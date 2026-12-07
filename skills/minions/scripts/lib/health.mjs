@@ -58,7 +58,7 @@ function batchCommits(b, dir) {
   for (const x of b.batches.values()) {
     if (x.reverted?.commit) out.add(x.reverted.commit);
     const commit = x.landed?.commit;
-    if (!commit) continue;
+    if (!commit || b.broughtNothing(x)) continue;
     out.add(commit);
     if (!x.base) continue;
     if (x.here || commit === x.tip) (firstParents(dir, x.base, commit) ?? []).forEach((h) => out.add(h));

@@ -69,6 +69,7 @@ export class Board {
     this.notes = new Map();
     this.seen = null;
     this.engine = { on: false, at: null, machine: null };
+    this.landing = new Set();
     this.ownerActs = [];
     this.fine = new Set();
     this.cleared = new Map();
@@ -455,7 +456,25 @@ export class Board {
     return this.config.review(cls ?? 'standard');
   }
 
+  // the commit such a batch lands at is another batch's: nothing of it is this one's to judge or to undo
+  broughtNothing(b) {
+    return !!b.reports.at(-1)?.empty;
+  }
+
+  swaps(b) {
+    return twinsOf(b).filter((t) => t.own);
+  }
+
+  // approved as it stands now: a command, a file or a commit that changed since is a new swap
+  swapsApproved(b) {
+    const same = (t) => JSON.stringify([t.probe, t.cmd, t.at, t.files]);
+    const approved = this.batchReviews(b).filter((r) => r.verdict?.verdict === 'approve')
+      .flatMap((r) => (b.reports.filter((x) => x.n < r.n).at(-1)?.probe_twins ?? []).map(same));
+    return this.swaps(b).every((t) => approved.includes(same(t)));
+  }
+
   batchRequirement(b) {
+    if (this.swaps(b).length) return 'before';
     return strictest(this.cardsOf(b.active).map((c) => this.requirement(c.class)));
   }
 
@@ -492,14 +511,14 @@ export class Board {
 
   reviewPassed(b) {
     const p = this.passedAt(b);
-    if (!p) return false;
+    if (!p || !this.swapsApproved(b)) return false;
     if (p.probes && p.tip == null) return true;
     return (b.tip ?? null) === p.tip;
   }
 
   afterPass(b) {
     const p = this.passedAt(b);
-    return !!p && p.tip != null && (b.tip ?? null) !== p.tip;
+    return !!p && p.tip != null && ((b.tip ?? null) !== p.tip || !this.swapsApproved(b));
   }
 
   needsReview(b) {
@@ -670,7 +689,13 @@ export class Board {
     if (this.cardsOf(card.caused_by).some((c) => c.accepted) || this.cardsOf(card.from_cards).some((c) => c.accepted)) return true;
     const src = card.from ? this.entity(card.from) : null;
     if (src?.kind_ === 'batch') return true;
-    return src?.kind_ === 'review' && this.cardsOf(this.reviewScope(src)).some((c) => c.accepted);
+    if (src?.kind_ === 'review' && this.cardsOf(this.reviewScope(src)).some((c) => c.accepted)) return true;
+    return card.kind === 'defect' && this.landedIn(card.repo ?? null);
+  }
+
+  // a fault in the code of a repository where accepted work has landed is a fault in work the owner commissioned
+  landedIn(repo) {
+    return this.m(`landed:${repo ?? ''}`, () => [...this.cards.values()].some((c) => c.accepted && c.landed && (this.batches.get(c.landed.batch)?.repo ?? null) === (repo ?? null)));
   }
 
   isDone(card) {
@@ -749,12 +774,21 @@ export class Board {
       for (const r of this.requirementsOf(card)) if (changedSinceAgreed(r)) out.push({ kind: 'requirement', card: r });
       if (card.sent) out.push({ kind: 'sent', of: card });
     }
+    if (this.waitsForRelease(card)) out.push({ kind: 'release', card });
     for (const q of this.holdsOn(card)) out.push({ kind: 'question', question: q });
     return out;
   }
 
+  waitsForRelease(card) {
+    return this.m(`release:${card.id}`, () => {
+      if (this.column(card) !== 'ready') return null;
+      const probes = this.liveProbes(card).filter(readsReleaseNotes);
+      return probes.length ? probes : null;
+    });
+  }
+
   holdsOn(card) {
-    return [...this.questions.values()].filter((q) => !q.answer && (q.blocks.includes(card.id) || q.refs.some((r) => card.refs.includes(r))));
+    return this.questionsOpen().filter((q) => q.blocks.includes(card.id) || q.refs.some((r) => card.refs.includes(r)));
   }
 
   heldCards(q) {
@@ -788,7 +822,17 @@ export class Board {
   }
 
   holdsArea(batch) {
+    if (this.waitsOnAnswers(batch)) return false;
+    if (this.landing.has(batch.id)) return true;
     return batch.state !== 'reported' || !(this.batchHold(batch) || this.landsByEngine(batch));
+  }
+
+  // only a batch its worker has left gives up its area on a question: one a worker still works in keeps it
+  waitsOnAnswers(batch) {
+    if (batch.state !== 'back' || !this.answerWait(batch)) return false;
+    const reported = batch.reports.at(-1)?.cards ?? {};
+    const open = this.cardsOf(batch.active).filter((c) => reported[c.id]?.state !== 'done');
+    return open.length > 0 && open.every((c) => this.holdsOn(c).length > 0);
   }
 
   usesRefs() {
@@ -1095,8 +1139,37 @@ export class Board {
     return this.debtOver(d) || this.looksOverdue(d).length > 0;
   }
 
+  // a question a lead asked the owner about a defect no command shows, which a lead may take back until a call on the defect or on a batch that waits for it leaves it with the owner
+  takeable(q) {
+    if (q.answer || q.to !== 'owner' || q.by === 'owner') return false;
+    const first = this.originOf(q).id;
+    const calls = [...this.leads.values()].filter((l) => l.situation === 'wait' && (l.key?.startsWith('unshown:') || l.key?.startsWith('unheld:')) && waitCards(l).some((id) => q.blocks.includes(id) || q.card === id) && (l.outcome?.made === first || l.outcome?.made === q.id));
+    return calls.some((l) => l.key.startsWith('unshown:')) && !calls.some((l) => l.outcome.product);
+  }
+
   questionsOpen() {
-    return [...this.questions.values()].filter((q) => !q.answer);
+    return [...this.questions.values()].filter((q) => this.awaitsAnswer(q));
+  }
+
+  awaitsAnswer(q) {
+    return !q.answer && !this.withdrawnOf(q);
+  }
+
+  withdrawnOf(q) {
+    return this.m(`withdrawn:${q.id}`, () => {
+      const held = this.heldAll(q);
+      if (q.answer || !this.allFinished(held)) return null;
+      return { cards: held.map((c) => c.no), why: `every card it holds (${held.map((c) => c.no).join(' ')}) is dropped or done` };
+    });
+  }
+
+  allFinished(cards) {
+    return cards.length > 0 && cards.every((c) => ['done', 'delivered', 'dropped'].includes(this.column(c)));
+  }
+
+  heldAll(q) {
+    const byRef = q.refs.length ? [...this.cards.values()].filter((c) => !q.blocks.includes(c.id) && q.refs.some((r) => c.refs.includes(r))).sort(byNo) : [];
+    return [...this.cardsOf(q.blocks), ...byRef];
   }
 
   toRewrite(q) {
@@ -1262,6 +1335,15 @@ export class Board {
 
 const byNo = compareNos;
 
+export function waitCards(l) {
+  return l.key?.startsWith('unheld:') && l.cards?.length ? l.cards : [l.ref];
+}
+
+// the probes the last report replaces; one that guards a card of the batch counts only while the batch still has that card
+export function twinsOf(batch) {
+  return (batch.reports.at(-1)?.probe_twins ?? []).filter((t) => !t.own || batch.active.includes(t.own));
+}
+
 export function twinText(twin) {
   const head = `card ${twin.card.no} is in ${twin.batches.map((x) => `B${x.no}`).join(' and ')} at once, opened in two places`;
   if (!twin.landed.length) return `${head}: neither lands until one is cancelled`;
@@ -1327,9 +1409,18 @@ function acceptAtAdd(b, card, e) {
   return null;
 }
 
+const RELEASE_NOTES = 'CHANGELOG.md';
+// The release writes only the top file and a batch may not edit it, so only a probe that reads that file waits for the release.
+const TOP_RELEASE_NOTES = /(?<![\p{L}\p{N}_.\/}-])(?:\.\/|\{dir\}\/)?CHANGELOG\.md(?![\p{L}\p{N}_.\/-])/u;
+
+function readsReleaseNotes(probe) {
+  return TOP_RELEASE_NOTES.test(String(probe.cmd ?? '').split('\\').join('/'));
+}
+
 export function blockerText(x) {
   if (x.kind === 'after') return `card ${x.card.no}`;
   if (x.kind === 'requirement') return `requirement ${x.card.no}, changed since agreed`;
+  if (x.kind === 'release') return `the release (a probe reads ${RELEASE_NOTES})`;
   if (x.kind === 'deep') return `${x.card ? `card ${x.card.no}, in` : `area ${x.area}, held by`} B${x.batch.no}'s pull request (a batch on it would go over pr.depth)`;
   if (x.kind === 'two') return `the pull requests of ${x.batches.map((y) => `B${y.no}`).join(' and ')} (a batch stands on one)`;
   if (x.kind === 'sent') return `another board (sent there; minions send --back ${x.of.no})`;
@@ -1372,14 +1463,18 @@ function saysKeep(s) {
 const plainWords = (s) => String(s ?? '').toLowerCase().replace(/’/g, '\'').replace(/\s+/g, ' ').replace(/[\s.!]+$/, '').trim();
 const CLAUSE = /\s*[,;:–—]\s*|\.\s+|\s+-\s+/;
 
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const sayingRe = (s, flags) => new RegExp(`(?<!\\p{L})${escapeRe(s)}(?!\\p{L})`, flags);
+const withoutSaid = (s, said) => (said ? s.replace(sayingRe(said, 'giu'), ' ') : s);
+
 // one clause in another language may hold the change he asks for
 function addsNothing(rest, said, others) {
-  return !ASKS_OTHER.test(rest) && !namesOther(rest, others) && rest.split(CLAUSE).every((c) => !c.trim() || c.trim() === said || inEnglish(c, true));
+  const left = withoutSaid(rest, said);
+  return !ASKS_OTHER.test(left) && !namesOther(left, others) && left.split(CLAUSE).every((c) => !c.trim() || inEnglish(c, true));
 }
 
 function namesOther(s, others) {
-  const named = others.map(plainWords).filter(Boolean);
-  return s.split(CLAUSE).some((c) => named.includes(c.trim()));
+  return others.map(plainWords).some((o) => !!o && sayingRe(o, 'iu').test(s));
 }
 
 export function keepsDefault(fallback, answer, choice = null, others = []) {
@@ -1388,7 +1483,9 @@ export function keepsDefault(fallback, answer, choice = null, others = []) {
   const said = plainWords(fallback);
   if (said && text === said) return true;
   const yes = /^(yes|ok)(?!\p{L})[\s,;:.–—-]*(.*)$/u.exec(text);
-  if (yes) return !namesOther(yes[2], others) && (addsNothing(yes[2], said, others) || (yes[1] === 'yes' && addsNothing(`yes ${yes[2]}`, said, others)));
+  if (yes) return addsNothing(yes[2], said, others) || (yes[1] === 'yes' && addsNothing(`yes ${yes[2]}`, said, others));
+  const no = /^no(?!\p{L})[\s,;:.–—-]*(.*)$/u.exec(text);
+  if (no && said && withoutSaid(no[1], said) !== no[1] && addsNothing(no[1], said, others)) return true;
   if (said && text.startsWith(said)) {
     const rest = text.slice(said.length);
     if (/^\s*[,;:–—-]/.test(rest) || /^\.\s/.test(rest)) return addsNothing(rest.replace(/^[\s.-]+/, ''), said, others);
@@ -1467,6 +1564,16 @@ function setCard(card, set) {
   card.class ??= 'standard';
   card.difficulty ??= 'ordinary';
   card.kind ??= 'task';
+}
+
+function holdFor(from, to) {
+  const addBlocks = from.blocks.filter((id) => !to.blocks.includes(id));
+  const addRefs = from.refs.filter((r) => !to.refs.includes(r));
+  if (!addBlocks.length && !addRefs.length) return;
+  to.blocks = [...to.blocks, ...addBlocks];
+  to.refs = [...to.refs, ...addRefs];
+  to.waits = 'held';
+  to.meanwhile = null;
 }
 
 const HANDLERS = {
@@ -1710,7 +1817,7 @@ const HANDLERS = {
   'batch.report'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
-    batch.reports.push({ n: e.n, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, test_rewrites: Array.isArray(e.test_rewrites) ? e.test_rewrites : [], probe_twins: Array.isArray(e.probe_twins) ? e.probe_twins : [], ruling: e.ruling ?? null, notes: e.notes ?? {}, links: Array.isArray(e.links) ? e.links : [] });
+    batch.reports.push({ n: e.n, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, test_rewrites: Array.isArray(e.test_rewrites) ? e.test_rewrites : [], probe_twins: Array.isArray(e.probe_twins) ? e.probe_twins : [], empty: !!e.empty, ruling: e.ruling ?? null, notes: e.notes ?? {}, links: Array.isArray(e.links) ? e.links : [] });
     batch.links = Array.isArray(e.links) ? e.links : [];
     batch.tip = e.tip ?? batch.tip;
     if (e.on_tip) batch.onTip = e.on_tip;
@@ -1882,7 +1989,7 @@ const HANDLERS = {
     batch.worker = e.worker;
     batch.workers.push(e.worker);
     if (e.model) batch.model = e.model;
-    if (batch.state === 'back') batch.state = 'open';
+    if (batch.state === 'back' || batch.state === 'reported') batch.state = 'open';
     touch(batch, e);
   },
   'batch.cancel'(b, e) {
@@ -1997,17 +2104,28 @@ const HANDLERS = {
     const pick = Number.isInteger(e.pick) && q.options[e.pick - 1] != null ? e.pick : null;
     const act = pick ? (q.acts[pick - 1] ? (e.refused ? 'refused' : 'done') : null) : q.acts.some(Boolean) && !e.rewritten ? 'open' : null;
     const heldThen = act === 'open' && q.acts.some((x) => x && actInPlace(b, x));
-    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.rewritten ? { rewritten: e.rewritten } : {}) };
+    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.rewritten ? { rewritten: e.rewritten } : {}), ...(e.points ? { points: e.points } : {}), ...(e.taken_back ? { takenBack: true } : {}) };
     const next = e.rewritten ? b.questions.get(e.rewritten) : null;
     if (next) {
       next.rewrites = q.id;
       for (const x of b.batches.values()) if (x.built?.defaults.includes(q.id) && !x.built.defaults.includes(next.id)) x.built.defaults.push(next.id);
+    }
+    const aimed = e.points ? b.questions.get(e.points) : null;
+    if (aimed && !aimed.answer) holdFor(q, aimed);
+    for (const x of b.questions.values()) {
+      if (x.answer?.points !== q.id) continue;
+      if (e.rewritten) {
+        x.answer = { ...x.answer, points: e.rewritten };
+        if (next && !next.answer) holdFor(x, next);
+      } else x.answer = { ...q.answer, relayed: q.id };
     }
     const l = q.lead && !e.rewritten ? b.leads.get(q.lead) : null;
     if (l && l.state === 'open') {
       l.state = 'closed';
       l.note = `the owner answered Q${q.no}: ${e.text}`;
       l.closedAt = e.at;
+    }
+    if (l && e.by !== 'engine') {
       const orig = l.situation === 'stuck' ? b.questions.get(l.ref) : null;
       if (orig && !orig.answer) orig.answer = { ...q.answer, via: q.answer.via, relayed: q.id };
     }

@@ -107,3 +107,57 @@ test('cancel keeps a checkout that holds uncommitted changes, whatever its resul
   assert.ok(fs.existsSync(path.join(wt, 'scratch.txt')));
   assert.equal(branchesOf(e).length, 2);
 }));
+
+test('cancel keeps the commits of a detached checkout that is ahead of its branch, under a ref of the record', withEnv({}, (e) => {
+  start(e);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'one.txt', '1\n', '1: on the branch');
+  git(wt, 'checkout', '-q', '--detach');
+  const made = commitFile(wt, 'two.txt', '2\n', '1: with no branch checked out');
+  assert.match(e.ok(['cancel', 'B1', '--why', 'not now']), /^removed the worktree and the branch .*; its 2 commits are kept under refs\/minions\/.*\/B1-unlanded$/m);
+  assert.ok(!fs.existsSync(wt));
+  assert.deepEqual(branchesOf(e), ['main']);
+  assert.match(refsOf(e), new RegExp(`/B1-unlanded ${made}$`, 'm'));
+}));
+
+test('cancel keeps the branch and the detached checkout when they part ways, each under a ref of the record', withEnv({}, (e) => {
+  start(e);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  const onBranch = commitFile(wt, 'one.txt', '1\n', '1: on the branch');
+  git(wt, 'checkout', '-q', '--detach', git(e.dir, 'rev-parse', 'main'));
+  const detached = commitFile(wt, 'two.txt', '2\n', '1: from main, as in the middle of a rebase');
+  assert.match(e.ok(['cancel', 'B1', '--why', 'not now']), /^removed the worktree and the branch .*; its 2 commits are kept under refs\/minions\/.*\/B1-unlanded and refs\/minions\/.*\/B1-unlanded-head$/m);
+  assert.deepEqual(branchesOf(e), ['main']);
+  const refs = refsOf(e);
+  assert.match(refs, new RegExp(`/B1-unlanded ${onBranch}$`, 'm'));
+  assert.match(refs, new RegExp(`/B1-unlanded-head ${detached}$`, 'm'));
+}));
+
+test('tidy keeps the checkout and the branch that an open batch took over from a cancelled one', withEnv({}, (e) => {
+  start(e);
+  e.ok(['dispatch', '1', '--bring']);
+  const wt = path.join(e.base, 'thread');
+  git(e.dir, 'worktree', 'add', '-q', '-b', 'thread', wt);
+  e.ok(['brief', 'B1'], { cwd: wt });
+  fs.writeFileSync(path.join(wt, 'half.txt'), 'half\n');
+  e.ok(['cancel', 'B1', '--why', 'start again']);
+  e.ok(['dispatch', '1', '--bring']);
+  assert.match(e.ok(['brief', 'B2'], { cwd: wt }), /^B2 lives here now: /m);
+  commitFile(wt, 'half.txt', 'half\nmore\n', '1: the first half');
+  const out = e.ok(['tidy']);
+  assert.match(out, /^B1 cancelled: kept the worktree and the branch thread, which B2 works in now$/m);
+  assert.match(out, /^cleared 0 finished batches · 1 checkout kept · open batches with a checkout here: 1 of 1$/m);
+  assert.ok(fs.existsSync(path.join(wt, 'half.txt')));
+  assert.deepEqual(branchesOf(e), ['main', 'thread']);
+}));
+
+test('cancel keeps the commits made on a detached checkout when the branch holds none of them', withEnv({}, (e) => {
+  start(e);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  git(wt, 'checkout', '-q', '--detach');
+  const made = commitFile(wt, 'two.txt', '2\n', '1: detached, the branch holds no commit');
+  assert.match(e.ok(['cancel', 'B1', '--why', 'not now']), /^removed the worktree and the branch .*; its 1 commit is kept under refs\/minions\/.*\/B1-unlanded$/m);
+  assert.ok(!fs.existsSync(wt));
+  assert.deepEqual(branchesOf(e), ['main']);
+  assert.match(refsOf(e), new RegExp(`/B1-unlanded ${made}$`, 'm'));
+}));

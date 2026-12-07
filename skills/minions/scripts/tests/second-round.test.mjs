@@ -4,8 +4,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import net from 'node:net';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
-import { withEnv, script, commitFile, git, codeOf, SCRIPT, stopServer, wtOf } from './helpers.mjs';
+import { spawn, spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { withEnv, script, commitFile, git, codeOf, SCRIPT, stopServer, wtOf, PATIENCE, track } from './helpers.mjs';
 import { append } from '../lib/store.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
@@ -104,7 +105,7 @@ test('a batch whose worktree folder was deleted lands from its branch', withEnv(
   assert.equal(e.json(['show', '1']).column, 'done');
 }));
 
-test('revert leaves a worktree that stands where its own would go, and says to remove it', withEnv({}, (e) => {
+test('revert makes a folder of its own where a folder of the old name stands, and leaves that folder alone', withEnv({}, (e) => {
   okCheck(e);
   e.ok(['add', 'work', '--c', '[run] green', '--words', 'do the work']);
   const wt = wtOf(e.ok(['dispatch', '1']));
@@ -114,9 +115,38 @@ test('revert leaves a worktree that stands where its own would go, and says to r
   git(e.dir, 'worktree', 'add', '-q', '--detach', there, 'main');
   fs.writeFileSync(path.join(there, 'mine.txt'), 'mine\n');
   const r = e.run(['revert', 'B1', '--why', 'wrong']);
-  assert.equal(r.code, 1);
-  assert.match(r.err, /exists already/);
+  assert.equal(r.code, 0, r.all);
+  assert.match(r.all, /B1 reverted at/);
   assert.ok(fs.existsSync(path.join(there, 'mine.txt')));
+}));
+
+test('revert checkouts: a revert that crashed leaves its folder behind; the next revert of the same batch finds it, removes it and runs its check', withEnv({}, (e) => {
+  const check = path.join(e.base, 'scripts', 'check.mjs');
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['add', 'work', '--c', '[run] green', '--words', 'do the work']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'work.txt', 'work\n', '1: work');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const log = path.join(e.base, 'checked-in');
+  const pidFile = path.join(e.base, 'reverter-pid');
+  const folders = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : []);
+  const logged = `fs.appendFileSync(${JSON.stringify(log)}, process.cwd() + '\\n');`;
+  // the check of the revert kills the process that reverts, as a crash of that process would
+  fs.writeFileSync(check, `import fs from 'node:fs';\n${logged}\nprocess.kill(Number(fs.readFileSync(${JSON.stringify(pidFile)}, 'utf8')), 'SIGKILL');\nprocess.exit(0);\n`);
+  const lib = path.join(path.dirname(SCRIPT), 'lib');
+  const reverter = path.join(e.base, 'reverter.mjs');
+  fs.writeFileSync(reverter, `import fs from 'node:fs';\nimport { engineCtx } from ${JSON.stringify(pathToFileURL(path.join(lib, 'engine.mjs')).href)};\nimport { revert } from ${JSON.stringify(pathToFileURL(path.join(lib, 'batches.mjs')).href)};\nfs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));\nconst ctx = engineCtx(${JSON.stringify(e.dir)}, process.env);\nconst batch = [...ctx.board().batches.values()].find((x) => x.no === 1);\nrevert(ctx, batch, 'wrong');\n`);
+  const crash = spawnSync(process.execPath, [reverter], { encoding: 'utf8', env: e.env(), timeout: PATIENCE });
+  if (process.platform === 'win32') assert.ok(crash.status !== 0 && folders().length > 0, `${crash.stdout}${crash.stderr}`);
+  else assert.equal(crash.signal, 'SIGKILL', `${crash.stdout}${crash.stderr}`);
+  const [left] = folders();
+  assert.ok(left && fs.existsSync(left), 'the crashed revert left its folder behind');
+  fs.writeFileSync(check, `import fs from 'node:fs';\n${logged}\nprocess.exit(0);\n`);
+  const r = e.run(['revert', 'B1', '--why', 'wrong']);
+  assert.equal(r.code, 0, r.all);
+  assert.match(r.all, /B1 reverted at/);
+  assert.equal(fs.existsSync(left), false, 'the next revert removed the folder the crashed one left');
+  assert.notEqual(folders().at(-1), left, 'the next revert checked in a folder of its own');
 }));
 
 test('a red landing check on a revert is not a red run on the target, so a defect from it waits for the owner', withEnv({}, (e) => {
@@ -254,7 +284,7 @@ test('the first debt review starts at the commit of init', withEnv({}, (e) => {
 }));
 
 function startServer(e, extra = []) {
-  const child = spawn(process.execPath, [SCRIPT, 'serve', '--port', '0', ...extra], { cwd: e.dir, env: e.env() });
+  const child = track(spawn(process.execPath, [SCRIPT, 'serve', '--port', '0', ...extra], { cwd: e.dir, env: e.env() }));
   return new Promise((resolve, reject) => {
     let out = '';
     child.stdout.on('data', (d) => {

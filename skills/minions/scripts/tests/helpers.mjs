@@ -4,6 +4,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { after } from 'node:test';
 import { findCommand } from '../lib/args.mjs';
 import { cli, prepareAll } from '../lib/cli.mjs';
 import { forgetProcessCaches, pidAlive } from '../lib/util.mjs';
@@ -216,6 +217,35 @@ function runningAgentPids(dir) {
   });
 }
 
+// A test that fails or hangs may never reach its own stop, so each test file ends every server, hub and engine it started.
+const liveChildren = new Set();
+const alive = (child) => child.exitCode === null && child.signalCode === null;
+
+export function track(child) {
+  liveChildren.add(child);
+  child.once('exit', () => liveChildren.delete(child));
+  return child;
+}
+
+async function endChildren() {
+  const live = [...liveChildren].filter(alive);
+  for (const child of live) {
+    try { child.kill('SIGTERM'); } catch {}
+  }
+  for (let i = 0; i < 200 && live.some(alive); i++) await new Promise((r) => setTimeout(r, 50));
+  for (const child of live) {
+    if (alive(child)) { try { child.kill('SIGKILL'); } catch {} }
+  }
+}
+
+after(endChildren);
+
+process.once('exit', () => {
+  for (const child of liveChildren) {
+    if (alive(child)) { try { child.kill('SIGKILL'); } catch {} }
+  }
+});
+
 export class Env {
   constructor({ git: withGit = true, name = 'repo', processes = false, env = {}, plain = false } = {}) {
     this.processes = processes;
@@ -275,7 +305,15 @@ export class Env {
   }
   events() {
     const dir = path.join(this.dir, '.minions', 'events');
-    return fs.readdirSync(dir).flatMap((f) => fs.readFileSync(path.join(dir, f), 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)));
+    // A writer appends under the record lock and this read takes none, so the last line can be cut short while it is written; a line that does not parse is skipped.
+    const parse = (l) => {
+      try {
+        return [JSON.parse(l)];
+      } catch {
+        return [];
+      }
+    };
+    return fs.readdirSync(dir).flatMap((f) => fs.readFileSync(path.join(dir, f), 'utf8').split(/\r?\n/).filter(Boolean).flatMap(parse));
   }
   async cleanup() {
     testClock.reset();
@@ -352,4 +390,33 @@ export function parts({ meanwhile, blocks, options, context = 'The work needs th
   else if (blocks != null) flags.push('--blocks', String(blocks));
   else flags.push('--nothing-waits');
   return flags;
+}
+
+// stands in for docker; the tool finds it only with PATH set to the returned PATH
+export function stubDocker(e, containers) {
+  const bin = path.join(e.base, 'docker-bin');
+  const state = path.join(e.base, 'containers.json');
+  const log = path.join(e.base, 'docker.log');
+  fs.mkdirSync(bin, { recursive: true });
+  fs.writeFileSync(state, JSON.stringify(containers));
+  fs.writeFileSync(path.join(bin, 'docker'), `#!${process.execPath}
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+const all = JSON.parse(fs.readFileSync(${JSON.stringify(state)}, 'utf8'));
+fs.appendFileSync(${JSON.stringify(log)}, args.join(' ') + '\\n');
+if (args[0] === 'ps') {
+  const label = args.find((a) => a.startsWith('label=devcontainer.local_folder=')).slice('label=devcontainer.local_folder='.length);
+  for (const [id, dir] of Object.entries(all)) if (dir === label) console.log(id);
+}
+if (args[0] === 'rm') {
+  for (const id of args.slice(1).filter((a) => !a.startsWith('-'))) delete all[id];
+  fs.writeFileSync(${JSON.stringify(state)}, JSON.stringify(all));
+}
+`, { mode: 0o755 });
+  return {
+    PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+    set: (next) => fs.writeFileSync(state, JSON.stringify(next)),
+    left: () => JSON.parse(fs.readFileSync(state, 'utf8')),
+    calls: (verb) => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : []).filter((c) => c.startsWith(`${verb} `)),
+  };
 }

@@ -182,3 +182,40 @@ test('a card landed by hand is asked for its line for the release notes when it 
   e.ok(['changelog', '1', 'fixed: A total on an invoice adds up to the cent.']);
   assert.match(e.ok(['release', '0.3.0', '--date', '2026-12-07']), /^2 cards carry a line: 1 2/m);
 }));
+
+test('a card whose probe reads CHANGELOG.md is not dispatched: it is shown as waiting for the release, and no lead is raised for it', withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'ideas', '--plain', 'The owner command lists ideas again.', '--c', '[see] ideas stay out of the list', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'tidy', '--plain', 'Nothing you see changes.', '--c', '[see] tidy', '--area', 'b', '--words', 'w']);
+  e.ok(['probe', '1', 'grep -q "Ideas stay out of the owner command" CHANGELOG.md']);
+  const refused = e.run(['dispatch', '1']);
+  assert.equal(refused.code, 1, refused.all);
+  assert.match(refused.err, /^minions: card 1 waits for the release: a probe reads CHANGELOG\.md, and a batch may not edit that file/m);
+  assert.match(e.ok(['show', '1']), /^blocked by: the release \(a probe reads CHANGELOG\.md\)$/m);
+  assert.match(e.ok(['show', '1']), /^held by: the release$/m);
+  assert.match(e.ok(['board']), /^.*\b1\b.*\(waits for the release\)$/m);
+  assert.doesNotMatch(e.ok(['next']), /dispatch 1\b/);
+  assert.equal(e.events().filter((x) => x.do === 'lead.open').length, 0);
+  assert.equal(e.events().filter((x) => x.do === 'batch.open').length, 0);
+  wtOf(e.ok(['dispatch', '2']));
+  assert.equal(e.events().filter((x) => x.do === 'lead.open').length, 0);
+}));
+
+test('the release step lists the cards that wait for it with what to mend, and runs their probes on the section it wrote', withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'ideas', '--plain', 'The owner command lists ideas.', '--c', '[see] ideas are out', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'headers', '--plain', 'Exports have no headers.', '--c', '[see] headers come with exports', '--area', 'b', '--words', 'w']);
+  e.ok(['probe', '1', 'grep -q "The owner command no longer lists ideas" CHANGELOG.md']);
+  e.ok(['probe', '2', 'grep -q "Exports come with headers" CHANGELOG.md']);
+  e.ok(['changelog', '1', 'fixed: The owner command no longer lists ideas.']);
+  const preview = e.ok(['release', '0.3.0', '--date', '2026-12-07']);
+  assert.match(preview, /^2 cards wait for the release \(a probe reads CHANGELOG\.md\): 1 2$/m);
+  assert.match(preview, /^  1 · P1 · written by hand, not by the release · to mend: Fixed: The owner command no longer lists ideas\.$/m);
+  assert.match(preview, /^  2 · P2 · written by hand, not by the release · no line yet: minions changelog 2 "<group>: <line>"$/m);
+  assert.equal(fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8'), OLD);
+  commitFile(e.dir, 'CHANGELOG.md', OLD.replace('- A fix written before cards carried their lines.', '- A fix written before cards carried their lines.\n- The owner command no longer lists ideas.'), 'mend the line');
+  const written = e.ok(['release', '0.3.0', '--date', '2026-12-07', '--write', '--words', 'yes, release it']);
+  assert.match(written, /^P1 of card 1: green \(R\d+\)$/m);
+  assert.match(written, /^P2 of card 2: RED \(R\d+\)$/m);
+  assert.match(fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8'), /## 0\.3\.0 \(2026-12-07\)\n\n### Fixed\n\n- A fix written before cards carried their lines\.\n- The owner command no longer lists ideas\.\n/);
+}));

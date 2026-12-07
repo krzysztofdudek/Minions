@@ -634,6 +634,11 @@ test('page: the owner\'s own task has a plain state everywhere and its sheet say
   assert.match(h.noCriterion({ no: 5, column: 'checking' }, true), /An agent took it without one, and a review of its batch judges the work\./);
   assert.doesNotMatch(h.noCriterion({ no: 5, column: 'doing' }, false), /No agent takes it/);
   assert.doesNotMatch(h.noCriterion({ no: 5, column: 'ready' }, false), /No agent takes it/);
+  for (const column of ['done', 'parked', 'dropped']) {
+    const text = h.noCriterion({ no: 5, column }, false);
+    assert.doesNotMatch(text, /took it/, `${column} card says an agent took it`);
+    assert.match(text, /Nobody wrote one for it\./);
+  }
   assert.match(pageCode(fs.readFileSync(PAGE_FILE, 'utf8'), 'inspBody'), /: noCriterion\(c, readonly\)\) \+ '<\/section>';/);
 });
 

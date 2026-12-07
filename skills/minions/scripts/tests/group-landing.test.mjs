@@ -2,9 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, codeOf, SCRIPT, wtOf } from './helpers.mjs';
+import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { withEnv, script, git, commitFile, codeOf, SCRIPT, wtOf, PATIENCE } from './helpers.mjs';
 import { engineCtx } from '../lib/engine.mjs';
-import { landTogether } from '../lib/batches.mjs';
+import { landTogether, checkApart } from '../lib/batches.mjs';
+import { proposals } from '../lib/moves.mjs';
+import { markLanding } from '../lib/store.mjs';
 import { setup, tick, of, settle } from './engine-kit.mjs';
 
 // a live process holds the engine's lock, as a hub or a server driving the engine here does
@@ -158,7 +162,7 @@ test('group landing: a group whose target moved but whose landings were not reco
   assert.deepEqual(['1', '2'].map((x) => e.json(['show', x]).column), ['done', 'done']);
 }));
 
-test('group landing: a reported batch green at its tip frees its slot and its area while the engine lands it; one not proven green keeps them', withEnv({}, (e) => {
+test('group landing: a reported batch green at its tip frees its slot, and its area once no landing of it runs; one not proven green keeps them', withEnv({}, (e) => {
   board(e);
   e.ok(['add', 'more in x', '--c', '[run] green', '--area', 'x', '--words', 'w']);
   const wt1 = handBatch(e, 2, 'one.txt', 'one\n', 'x');
@@ -193,4 +197,96 @@ test('group landing: with the engine on, a reviewer\'s approval leaves the landi
   tick(e);
   assert.equal(e.json(['show', 'B1']).state, 'landed');
   assert.equal(e.json(['show', '1']).column, 'done');
+}));
+
+test('group landing: a card in the area of a batch being landed waits until the landing ends', withEnv({}, (e) => {
+  board(e);
+  const wt = handBatch(e, 1, 'one.txt', 'one\n', 'x');
+  e.ok(['add', 'card 2', '--c', '[run] green', '--area', 'x', '--words', 'w']);
+  e.ok(['run', 'fast'], { cwd: wt });
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const seen = path.join(e.base, 'dispatched-during-the-check');
+  script(e, 'check.mjs', `import fs from 'node:fs';\nimport { spawnSync } from 'node:child_process';\nconst r = spawnSync(process.execPath, [${JSON.stringify(SCRIPT)}, 'dispatch', '2'], { cwd: ${JSON.stringify(e.dir)}, encoding: 'utf8' });\nfs.writeFileSync(${JSON.stringify(seen)}, r.stdout + r.stderr);\nprocess.exit(0);\n`);
+  tick(e);
+  assert.match(fs.readFileSync(seen, 'utf8'), /area x is held by B1/);
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
+}));
+
+test('group landing: while a landing of a batch runs, every board holds its area and proposes no card of it', withEnv({}, (e) => {
+  board(e);
+  const wt = handBatch(e, 1, 'one.txt', 'one\n', 'x');
+  e.ok(['add', 'card 2', '--c', '[run] green', '--area', 'x', '--words', 'w']);
+  e.ok(['run', 'fast'], { cwd: wt });
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const view = () => {
+    const b = engineCtx(e.dir, e.env()).board();
+    return { b, b1: [...b.batches.values()][0], proposed: proposals(b, { every: true }).flatMap((p) => p.cards.map((c) => c.no)) };
+  };
+  assert.deepEqual(view().proposed, [2]);
+  const unmark = markLanding(e.dir, [view().b1.id]);
+  try {
+    const v = view();
+    assert.equal(v.b.holdsArea(v.b1), true);
+    assert.deepEqual(v.proposed, []);
+  } finally {
+    unmark();
+  }
+  const after = view();
+  assert.equal(after.b.holdsArea(after.b1), false);
+  assert.deepEqual(after.proposed, [2]);
+}));
+
+test('landing checkouts: two group landings one after the other, and two checks of one batch alone, each run in a folder whose path no earlier landing check had', withEnv({}, (e) => {
+  const log = path.join(e.base, 'checked-in');
+  board(e, `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(log)}, process.cwd() + '\\n');\nprocess.exit(0);\n`);
+  const folders = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : []);
+  const checkedIn = (run) => {
+    const before = folders().length;
+    run();
+    return folders().slice(before);
+  };
+  const reportAll = (wts, first) => wts.forEach((wt, i) => e.ok(['report', `B${first + i}`, '--done', 'all'], { cwd: wt }));
+  reportAll([1, 2].map((no) => handBatch(e, no, `${no}.txt`)), 1);
+  const groupOne = checkedIn(() => tick(e));
+  reportAll([3, 4].map((no) => handBatch(e, no, `${no}.txt`)), 3);
+  const groupTwo = checkedIn(() => tick(e));
+  assert.deepEqual([groupOne.length, groupTwo.length], [1, 1]);
+  assert.deepEqual([1, 2, 3, 4].map((no) => e.json(['show', `B${no}`]).state), ['landed', 'landed', 'landed', 'landed']);
+  reportAll([handBatch(e, 5, '5.txt')], 5);
+  const batch5 = [...engineCtx(e.dir, e.env()).board().batches.values()].find((x) => x.no === 5);
+  const aloneOne = checkedIn(() => checkApart(engineCtx(e.dir, e.env()), batch5, e.dir, batch5.tip));
+  const aloneTwo = checkedIn(() => checkApart(engineCtx(e.dir, e.env()), batch5, e.dir, batch5.tip));
+  assert.deepEqual([aloneOne.length, aloneTwo.length], [1, 1]);
+  const used = [...groupOne, ...groupTwo, ...aloneOne, ...aloneTwo];
+  assert.equal(new Set(used).size, used.length, `a folder served two landing checks: ${used.join(', ')}`);
+  for (const dir of used) assert.equal(fs.existsSync(dir), false, `${dir} stays after its check`);
+}));
+
+test('landing checkouts: a landing that crashed leaves its folder behind; the next landing finds it and removes it, whatever its path', withEnv({}, (e) => {
+  const log = path.join(e.base, 'checked-in');
+  const pidFile = path.join(e.base, 'lander-pid');
+  const check = path.join(e.base, 'scripts', 'check.mjs');
+  const folders = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean) : []);
+  const logged = `fs.appendFileSync(${JSON.stringify(log)}, process.cwd() + '\\n');`;
+  board(e, `import fs from 'node:fs';\n${logged}\nprocess.exit(0);\n`);
+  [1, 2].map((no) => handBatch(e, no, `${no}.txt`)).forEach((wt, i) => e.ok(['report', `B${i + 1}`, '--done', 'all'], { cwd: wt }));
+  // the check of the landing kills the process that lands, as a crash of that process would
+  fs.writeFileSync(check, `import fs from 'node:fs';\n${logged}\nprocess.kill(Number(fs.readFileSync(${JSON.stringify(pidFile)}, 'utf8')), 'SIGKILL');\nprocess.exit(0);\n`);
+  const lib = path.join(path.dirname(SCRIPT), 'lib');
+  const lander = path.join(e.base, 'lander.mjs');
+  fs.writeFileSync(lander, `import fs from 'node:fs';\nimport { engineCtx } from ${JSON.stringify(pathToFileURL(path.join(lib, 'engine.mjs')).href)};\nimport { landTogether } from ${JSON.stringify(pathToFileURL(path.join(lib, 'batches.mjs')).href)};\nfs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));\nconst ctx = engineCtx(${JSON.stringify(e.dir)}, process.env);\nlandTogether(ctx, [...ctx.board().batches.values()]);\n`);
+  const crash = spawnSync(process.execPath, [lander], { encoding: 'utf8', env: e.env(), timeout: PATIENCE });
+  if (process.platform === 'win32') {
+    // Windows reports no signal for a killed process; without a logged folder, a lander that never starts a landing would pass.
+    assert.ok(crash.status !== 0 && folders().length > 0, `${crash.stdout}${crash.stderr}`);
+  } else {
+    assert.equal(crash.signal, 'SIGKILL', `${crash.stdout}${crash.stderr}`);
+  }
+  const [left] = folders();
+  assert.ok(left && fs.existsSync(left), 'the crashed landing left its folder behind');
+  fs.writeFileSync(check, `import fs from 'node:fs';\n${logged}\nprocess.exit(0);\n`);
+  tick(e);
+  assert.deepEqual(['B1', 'B2'].map((x) => e.json(['show', x]).state), ['landed', 'landed']);
+  assert.equal(fs.existsSync(left), false, 'the next landing removed the folder the crashed one left');
+  assert.notEqual(folders().at(-1), left, 'the next landing checked in the folder the crashed one used');
 }));

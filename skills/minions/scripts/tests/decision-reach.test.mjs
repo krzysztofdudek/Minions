@@ -274,6 +274,11 @@ test('an English answer to an English default is still settled by its words', ()
   for (const answer of ['no, leave it', 'no, don’t change it']) assert.equal(readsDefault('leave it', answer, null, ['take it out']), 'keeps', answer);
   for (const answer of ['ok, blue', 'yes, blue', 'ok blue']) assert.equal(readsDefault('gold', answer, null, ['blue']), null, answer);
   assert.equal(keepsDefault('leave it', 'leave it, blue', null, ['blue']), false, 'an answer that names another option asks for it');
+  for (const answer of ['yes, remove it', 'ok, remove it', 'no, remove it']) assert.equal(readsDefault('remove it', answer, null, ['leave it']), 'keeps', answer);
+  assert.equal(readsDefault('keep the old price', 'no, keep the old price', null, ['use the new price']), 'keeps');
+  for (const answer of ['ok, use blue', 'ok, the blue one', 'ok, blue please', 'ok, I prefer blue']) assert.equal(readsDefault('gold', answer, null, ['blue']), null, answer);
+  assert.equal(keepsDefault('gold', 'ok, use blue', null, ['blue']), false, 'an answer that holds another option\'s words is not a keep');
+  assert.equal(readsDefault('zostawić jak jest', 'no, zostawić jak jest', null, ['zmienić']), 'keeps', 'the default repeated after no keeps it, in any language');
 });
 
 test('an open question with its five parts and a default can be written again, in another language: the old one closes as rewritten, the default stays in force, and the batches built under it hold nothing', withEnv({}, (e) => {
