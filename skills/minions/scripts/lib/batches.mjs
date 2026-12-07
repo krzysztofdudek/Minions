@@ -1403,7 +1403,7 @@ export function bringTip(ctx, batch, repoDir, t) {
   git(repoDir, ['update-ref', '-d', ref], { allowFail: true });
 }
 
-function checkApart(ctx, batch, repoDir, commit) {
+export function checkApart(ctx, batch, repoDir, commit) {
   const b = ctx.board();
   const wt = worktreePath(ctx, repoDir, `${b.loop}-B${batch.no}-landing`);
   if (fs.existsSync(wt)) throw new Refusal(`${wt} exists already`, `do: remove ${wt}, then ${ctx.cmd(`land B${batch.no}`)}`);
