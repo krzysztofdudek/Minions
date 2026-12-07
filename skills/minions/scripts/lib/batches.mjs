@@ -794,7 +794,7 @@ function verifyLanding(ctx, batch, dir, how = {}) {
   return whileChecking(ctx, () => runLandingChecks(ctx, batch, dir, how));
 }
 
-function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false, group = null } = {}) {
+function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false, group = null, returning = [] } = {}) {
   const b = ctx.board();
   const members = group ?? [batch];
   const repo = members[0].repo ?? null;
@@ -819,7 +819,7 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
   const twins = skipOwn ? [] : members.flatMap((x) => twinsOf(x).map((t) => ({ x, t })));
   const replaced = new Set(twins.map(({ t }) => t.probe));
   const standing = nb.config.get('land.probes') === 'all' ? nb.standingProbes(repo).filter((p) => !own.includes(p) && !replaced.has(p.id) && !(skipOwn && members.some((x) => p.batch === x.id))) : [];
-  const list = skipOwn ? standing : [...own.filter((p) => !replaced.has(p.id)), ...standing];
+  const list = skipOwn ? [...standing, ...returning] : [...own.filter((p) => !replaced.has(p.id)), ...standing];
   out.probes.total = list.length;
   for (const p of list) {
     const r = runProbe(ctx, p, dir, { expect: 'pass', where, ...of });
@@ -2286,11 +2286,72 @@ export function landHere(ctx, cards, { since } = {}) {
   return land(ctx, batch, { auto: false });
 }
 
+function returnedProbes(b, batch) {
+  // with land.probes batch no standing probe stops a landing, so a probe an undo brings back stops no undo either
+  if (b.config.get('land.probes') !== 'all') return [];
+  const back = new Set(batch.active);
+  const out = [];
+  for (const t of b.probes.values()) {
+    if (t.batch !== batch.id || !t.replaces) continue;
+    const old = b.probes.get(t.replaces);
+    if (!old || old.retired?.twin !== t.id || back.has(old.card) || !standsAfterRevert(b, batch, old)) continue;
+    const card = b.cards.get(old.card);
+    if (card && b.isDone(card)) out.push(old);
+  }
+  return out;
+}
+
+// a probe that a revert brings back stays retired when the batch that registered it is reverted too
+function standsAfterRevert(b, batch, p) {
+  return !p.batch || (p.batch !== batch.id && b.batches.get(p.batch)?.state !== 'reverted');
+}
+
+// without a commit the target does not move, but a probe the undo brings back still has to pass on the target's tip
+function revertInRecord(ctx, batch, why, repoDir) {
+  const release = repoDir ? landLock(ctx, repoDir) : null;
+  const lines = [];
+  try {
+    const red = returnedRed(ctx, batch, repoDir, lines);
+    if (red) throw withLines(new Refusal(`B${batch.no} not reverted: P${red.probe.no} (card ${red.card.no}: ${red.card.title}) fails on the target; nothing was recorded`, `do: look at the output (${ctx.cmd(`log R${red.run.no}`)})`), lines);
+    const b = ctx.board();
+    const undo = undoTwins(ctx, batch);
+    ctx.append([{ do: 'batch.revert', batch: batch.id, commit: null, why }, ...undo.events]);
+    lines.unshift(`B${batch.no} reverted in the record${b.broughtNothing(batch) ? ', since it brought no commit of its own' : ''}; cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`);
+    lines.push(...undo.lines);
+    return lines;
+  } finally {
+    release?.();
+  }
+}
+
+function returnedRed(ctx, batch, repoDir, lines) {
+  const b = ctx.board();
+  const returning = returnedProbes(b, batch);
+  if (!returning.length) return null;
+  if (!repoDir) return failingProbe(ctx, batch, ctx.root, returning);
+  let wt = null;
+  try {
+    wt = landingPlace(ctx, repoDir, `${b.loop}-B${batch.no}-revert`);
+    recordCheckout(repoDir, wt, true);
+    git(repoDir, ['worktree', 'add', '-q', '--detach', wt, revParse(repoDir, targetRef(b, batch.repo ?? null))]);
+    return failingProbe(ctx, batch, wt, returning);
+  } finally {
+    if (wt) lines.push(...endLandingFolder(ctx, repoDir, wt));
+  }
+}
+
+function failingProbe(ctx, batch, dir, probes) {
+  for (const p of probes) {
+    const r = runProbe(ctx, p, dir, { expect: 'pass', where: 'landing', batch: batch.id });
+    if (r.exit !== 0 || r.tampered) return { probe: p, card: ctx.board().cards.get(p.card), run: r };
+  }
+  return null;
+}
+
 function undoTwins(ctx, batch) {
   const b = ctx.board();
   const events = [];
   const lines = [];
-  const stands = (p) => !p.batch || (p.batch !== batch.id && b.batches.get(p.batch)?.state !== 'reverted');
   for (const t of b.probes.values()) {
     if (t.batch !== batch.id || !t.replaces) continue;
     const old = b.probes.get(t.replaces);
@@ -2299,7 +2360,7 @@ function undoTwins(ctx, batch) {
       continue;
     }
     if (!t.retired) events.push({ do: 'probe.retire', probe: t.id, why: `B${batch.no} was reverted` });
-    if (stands(old)) {
+    if (standsAfterRevert(b, batch, old)) {
       events.push({ do: 'probe.unretire', probe: old.id, why: `B${batch.no} was reverted` });
       lines.push(`P${old.no} guards card ${b.cards.get(old.card)?.no} again: its twin P${t.no} is retired`);
     } else {
@@ -2313,11 +2374,7 @@ export function revert(ctx, batch, why, { named = null } = {}) {
   const b = ctx.board();
   if (batch.state !== 'landed') throw new Refusal(`B${batch.no} is ${batch.state}, not landed`, ctx.cmd(`show B${batch.no}`));
   const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
-  if (!repoDir || !batch.landed.commit || b.broughtNothing(batch)) {
-    const undo = undoTwins(ctx, batch);
-    ctx.append([{ do: 'batch.revert', batch: batch.id, commit: null, why }, ...undo.events]);
-    return [`B${batch.no} reverted in the record${b.broughtNothing(batch) ? ', since it brought no commit of its own' : ''}; cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`, ...undo.lines];
-  }
+  if (!repoDir || !batch.landed.commit || b.broughtNothing(batch)) return revertInRecord(ctx, batch, why, repoDir);
   if (deliversPr(b) && !batch.here) return revertPr(ctx, batch, why, repoDir, named);
   if (named) throw new Refusal(`--commit names where a revert made for a pull request was found; B${batch.no} is reverted by the tool itself`, ctx.retry('', { drop: ['commit'] }));
   const release = landLock(ctx, repoDir);
@@ -2340,7 +2397,7 @@ export function revert(ctx, batch, why, { named = null } = {}) {
       }
       git(wt, ['commit', '-q', '-m', cut(`Revert B${batch.no}: ${why ?? ''}`, 72), '-m', `Minions-Batch: B${batch.no}\nMinions-Loop: ${b.loop}`]);
       const commit = head(wt);
-      const v = verifyLanding(ctx, batch, wt, { skipOwn: true });
+      const v = verifyLanding(ctx, batch, wt, { skipOwn: true, returning: returnedProbes(ctx.board(), batch) });
       if (v.red) throw new Refusal(`B${batch.no} not reverted: ${v.red.text} on the revert; ${b.branchOf(batch.repo ?? null)} was not touched`, `do: look at the output (${ctx.cmd(`log R${v.red.run.no}`)}), then decide what to file`);
       const move = moveTarget(ctx, repoDir, commit, tip, batch.repo ?? null);
       if (!move.ok) throw new Refusal(`B${batch.no} not reverted: ${move.moved ? `${b.branchOf(batch.repo ?? null)} moved meanwhile` : `uncommitted changes in ${move.checkout} overlap the revert`}`, `do: ${move.moved ? 'run the revert again' : 'commit or put aside those changes, then run the revert again'}`);
@@ -2455,7 +2512,7 @@ function revertPr(ctx, batch, why, repoDir, named) {
       const c = git(wt, ['commit', '-q', '-m', cut(`Revert B${batch.no}: ${why ?? ''}`, 72), '-m', `Minions-Batch: B${batch.no}\nMinions-Loop: ${b.loop}`], { allowFail: true });
       if (!c.ok) throw new Refusal(`B${batch.no} not reverted: ${t.name} at ${short(t.tip)} holds none of its change any more`, `do: ask the owner how to take B${batch.no} back`);
       const commit = head(wt);
-      const v = verifyLanding(ctx, batch, wt, { skipOwn: true });
+      const v = verifyLanding(ctx, batch, wt, { skipOwn: true, returning: returnedProbes(ctx.board(), batch) });
       if (v.red) throw new Refusal(`B${batch.no} not reverted: ${v.red.text} on the revert; nothing was kept`, `do: look at the output (${ctx.cmd(`log R${v.red.run.no}`)}), then decide what to file`);
       ctx.append([{ do: 'batch.reverting', batch: batch.id, commit, branch, why, run: v.check?.id }]);
       keep = true;
