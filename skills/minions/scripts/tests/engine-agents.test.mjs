@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, until, midday } from './helpers.mjs';
+import { withEnv, script, until, midday, stubDocker, imageOf } from './helpers.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
@@ -269,6 +269,33 @@ test('engine: cancelling a batch ends the worker running on it, and what the wor
     assert.equal(of(e, 'agent.end').pop().state, 'lost');
     assert.equal(fs.readFileSync(path.join(copy, 'draft.txt'), 'utf8'), 'half done\n');
   } finally {
+    if (pidAlive(first)) process.kill(first, 'SIGKILL');
+  }
+}));
+
+test('engine: a worker running on a batch that is cancelled gives up the dev container and the images of its copy once its run is over', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, async (e) => {
+  const pids = path.join(e.base, 'pids.txt');
+  const SLEEPER = `${HEAD}fs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetInterval(() => {}, 1000);\n`;
+  setup(e, { worker: SLEEPER });
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  await until('the worker wrote its pid', () => fs.existsSync(pids));
+  const first = Number(fs.readFileSync(pids, 'utf8').trim());
+  const copy = e.json(['show', 'B1']).worktree;
+  const docker = stubDocker(e, { id1: copy }, { [imageOf(copy)]: true });
+  const was = process.env.PATH;
+  process.env.PATH = docker.PATH;
+  try {
+    assert.match(e.ok(['cancel', 'B1', '--why', 'not now']), /B1 cancelled/);
+    await until('the worker is gone', () => !pidAlive(first), 5000);
+    e.ok(['engine', 'off']);
+    await until('the end of the worker is recorded', () => { tick(e); return of(e, 'agent.end').length; }, 5000);
+    assert.deepEqual(docker.calls('rm'), ['rm -f -v id1']);
+    assert.deepEqual(docker.left(), {});
+    assert.deepEqual(docker.calls('rmi'), [`rmi ${imageOf(copy)}`]);
+    assert.deepEqual(docker.imagesLeft(), {});
+  } finally {
+    process.env.PATH = was;
     if (pidAlive(first)) process.kill(first, 'SIGKILL');
   }
 }));
