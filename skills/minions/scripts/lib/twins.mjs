@@ -3,7 +3,7 @@ import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git, revParse } from './git.mjs';
 import { runCommand, probesDir } from './runs.mjs';
-import { probeFiles, missingProbeFiles, probeMissingText, tamperedFile, namesMainCheckout, fileOutside, PROBE_TIMEOUT } from './probes.mjs';
+import { probeFiles, missingProbeFiles, probeMissingText, tamperedFile, namesMainCheckout, fileOutside, probeCwd, PROBE_TIMEOUT } from './probes.mjs';
 import { worktreePath, removeWorktree } from './batches.mjs';
 import { parseLabel } from './ids.mjs';
 import { twinsOf } from './state.mjs';
@@ -65,7 +65,7 @@ export function twinEntries(ctx, batch, twins, cards, wt, refuse) {
 }
 
 function twinRun(ctx, batch, twin, cwd, { where, expect }) {
-  return runCommand(ctx, { check: 'probe', cmd: twin.cmd, repo: batch.repo ?? null, where, batch: batch.id, cwd, timeout: PROBE_TIMEOUT, expect });
+  return runCommand(ctx, { check: 'probe', cmd: twin.cmd, repo: batch.repo ?? null, where, batch: batch.id, cwd: probeCwd(ctx, twin.cmd, cwd), timeout: PROBE_TIMEOUT, expect });
 }
 
 export function proveTwins(ctx, batch, entries, wt) {
@@ -116,7 +116,7 @@ export function runTwin(ctx, batch, twin, cwd, where, of = { batch: batch.id }) 
     const [ev] = ctx.append([{ do: 'run', no: NEXT, ...common, commit: null, dirty: false, state: 'done', exit: null, secs: 0, tail: `${t} changed since the report`, tampered: t }]);
     return ev;
   }
-  return runCommand(ctx, { ...common, cwd, timeout: PROBE_TIMEOUT, probes: probesDir(ctx.root) });
+  return runCommand(ctx, { ...common, cwd: probeCwd(ctx, twin.cmd, cwd), timeout: PROBE_TIMEOUT, probes: probesDir(ctx.root) });
 }
 
 export function settleTwins(ctx, batch, commit, runs, twins = twinsOf(batch)) {
