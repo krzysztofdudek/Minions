@@ -283,6 +283,12 @@ The tags the tool sets itself, `blocker` (7.6) and `flaky` (7.5), need nobody's 
   Closing a tag while one of its cards, its own or one of a tag under it at any depth, is neither done nor dropped is refused, naming each such card with its tags in the branch, and nothing is recorded.
   Closing ends every rule scoped to the tag or to a tag under it, and every rule that lasts until it: the close lists them, each with the command that moves it to an area (`decide "<its text>" --scope area:<area> --replaces D<n> --words "…"`), which keeps it reaching briefs after the release.
   Reopening the tag brings its rules back.
+  A card cannot be filed into a closed tag, or into a tag under one.
+  `add`, bulk `add`, `edit` and the `found` entries of a report refuse it and record nothing; the refusal names the tag to reopen.
+  Other moves that would put unfinished work under a closed tag are refused too.
+  `tag <tag> --parent <parent>` is refused while a card of `<tag>`, or of a tag under it, is neither done nor dropped; the refusal names each such card, as closing does.
+  `reopen` of a dropped card and `return` of a done card are refused while the card carries a closed tag or a tag under one.
+  A card taken new from a file (`take`) is not refused: it leaves off each tag that is closed here, and the take says which tags it left off.
   A release is a tag of the family `release` with criteria.
 - `tag <tag> --park [--why "…"]` puts the whole tag away: its cards that are not done show as parked and nobody works them.
   `--unpark` brings it back.

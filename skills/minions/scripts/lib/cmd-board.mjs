@@ -239,6 +239,14 @@ function parentMove(ctx, tag) {
     throw new Refusal(`${parent} stands under ${tag} already (${path}), so ${tag} would be its own ancestor; nothing is recorded`, ctx.cmd(`show tag:${tag}`));
   }
   if (now === parent) return { event: null, text: `tag ${tag} is under ${parent} already` };
+  const closed = b.closedAbove(parent);
+  const left = closed ? b.cardsLeft(tag).sort(compareNos) : [];
+  if (left.length) {
+    const tree = b.tagSubtree(tag);
+    const lines = left.map((c) => `  ${c.no} · ${cut(c.title, 80)}   [${c.tags.filter((t) => tree.has(t)).join(' ')}] (${b.column(c)})`);
+    const where = closed === parent ? `${parent} is closed` : `${parent} stands under ${closed}, which is closed`;
+    throw new Refusal(`tag ${tag} is not put under ${parent}: ${where}, and ${plural(left.length, 'card')} under ${tag} ${left.length === 1 ? 'is' : 'are'} not finished, and the move would leave ${left.length === 1 ? 'it' : 'them'} under a closed tag:\n${lines.join('\n')}\nfinish, drop or retag ${left.length === 1 ? 'it' : 'them'} first, or put ${tag} under a tag that is open; nothing is recorded`, ctx.cmd(`show tag:${tag}`));
+  }
   return { event: { do: 'tag', tag, parent }, text: now ? `tag ${tag} moved from under ${now} to under ${parent}` : `tag ${tag} put under ${parent}` };
 }
 
@@ -707,6 +715,19 @@ export function refuseClosedTags(ctx, tags, how = 'run the command again') {
     const reopen = ctx.cmd(`tag ${closed} --reopen --words "<the owner's exact words>"`);
     const step = ctx.isOwner ? reopen : `ask the owner whether to reopen ${closed}; if he does, ${reopen}`;
     throw new Refusal(`${said}, since the rules of ${closed} have ended; nothing is recorded`, `do: ${step}, then ${how}; or file the card under an open tag, or none`);
+  }
+}
+
+// A card under a closed tag is unfinished work under it: the closed tag's rules have ended, so the card is refused, as a new one is
+function refuseClosedCard(ctx, card, what) {
+  const b = ctx.board();
+  for (const tag of card.tags) {
+    const closed = b.closedAbove(tag);
+    if (!closed) continue;
+    const said = closed === tag ? `the tag ${tag} is closed` : `the tag ${tag} stands under ${closed}, which is closed`;
+    const reopen = ctx.cmd(`tag ${closed} --reopen --words "<the owner's exact words>"`);
+    const step = ctx.isOwner ? reopen : `ask the owner whether to reopen ${closed}; if he does, ${reopen}`;
+    throw new Refusal(`card ${card.no} cannot ${what}: ${said}, since the rules of ${closed} have ended; nothing is recorded`, `do: ${step}, then run the command again`);
   }
 }
 
@@ -1202,6 +1223,7 @@ export function cmdMark(ctx, forced) {
       throw new Refusal(`card ${c.no} is in the open batch B${bt.no}`, ctx.cmd(`cancel B${bt.no} --why "…"`));
     }
   }
+  if (state === 'open') for (const c of cards) refuseClosedCard(ctx, c, 'be reopened');
   ctx.append([{ do: 'card.mark', cards: cards.map((c) => c.id), state, why: a.get('why'), ...dayLine(ctx, ctx.who.by === 'lead' && state !== 'open') }]);
   const nb = ctx.board();
   ctx.out(`${cards.map((c) => c.no).join(' ')} ${state === 'open' ? 'reopened' : state}: ${[...new Set(cards.map((c) => nb.column(nb.cards.get(c.id))))].join(', ')}`);
@@ -1855,6 +1877,7 @@ export function cmdReturn(ctx) {
   if (card.kind === 'requirement') {
     if (b.column(card) !== 'delivered') throw new Refusal(`requirement ${card.no} is not delivered: nothing to return`, ctx.cmd(`show ${card.no}`));
   } else if (!card.landed && !card.done) throw new Refusal(`card ${card.no} is not landed or done: nothing to return`, ctx.cmd(`edit ${card.no} --c "…"`));
+  refuseClosedCard(ctx, card, 'be returned');
   ctx.append([
     { do: 'card.return', card: card.id, why: ctx.who.words },
     { do: 'decision', no: NEXT, text: ctx.who.words, scope: [`card:${card.id}`], meets: 'card' },
