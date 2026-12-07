@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "minions",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "A board of cards you shape with your coding agents, and a tool that runs a crew of agents over it for days without drifting from what you asked.",
   "author": {
     "name": "Krzysztof Dudek",

@@ -21,7 +21,7 @@ import { fold, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCanc
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { turnText } from './turns.mjs';
-import { runnerOf, refuseWorkflowsOff, stopAgentTree, reconcileAgents } from './runners.mjs';
+import { runnerOf, refuseWorkflowsOff, stopAgentTree, reconcileAgents, lingeringThreadOf } from './runners.mjs';
 import { SCRIPT } from './context.mjs';
 import { CHANGELOG, parseChangelog, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
 import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
@@ -927,71 +927,6 @@ function devContainers(dirs) {
   return [...new Set(ids)];
 }
 
-// a new path each time: the dev container of a folder is found by its path, and a container whose folder is removed keeps that path
-function landingPlace(ctx, repoDir, name) {
-  let wt;
-  do wt = worktreePath(ctx, repoDir, `${name}-${randomBase36(10)}`);
-  while (fs.existsSync(wt));
-  fs.mkdirSync(path.dirname(wt), { recursive: true });
-  return wt;
-}
-
-function checkoutRecord(repoDir) {
-  return path.join(commonDir(repoDir), 'minions-landing-checkouts.json');
-}
-
-function recordedCheckouts(repoDir) {
-  const list = readJson(checkoutRecord(repoDir), []);
-  return Array.isArray(list) ? list.filter((x) => typeof x === "string") : [];
-}
-
-function recordCheckout(repoDir, wt, add) {
-  const list = [...recordedCheckouts(repoDir).filter((x) => x !== wt), ...(add ? [wt] : [])];
-  if (list.length) writeJson(checkoutRecord(repoDir), list);
-  else fs.rmSync(checkoutRecord(repoDir), { force: true });
-}
-
-function dirsOf(wt) {
-  return [...new Set([wt, realpath(wt)])];
-}
-
-function staysOnDisk(wt, err) {
-  return fs.existsSync(wt) ? [`the checkout ${wt} stays on the disk: ${cut(String(err?.message ?? 'it could not be removed').split('\n')[0], 200)}`] : [];
-}
-
-// the probe that guards this line clears a folder through the containers still listed for it
-function containerLines(dirs, wt) {
-  const ids = devContainers(dirs);
-  return ids.length ? [`the dev container ${ids.join(', ')} of the checkout ${wt} keeps running: docker rm -f ${ids.join(' ')} removes it`] : [];
-}
-
-function removeCheckFolder(ctx, repoDir, wt) {
-  const dirs = dirsOf(wt);
-  const warn = removeWorktree(ctx, repoDir, wt, null);
-  return [...(warn ? [warn] : []), ...containerLines(dirs, wt)];
-}
-
-// returns the lines a caller must show when the folder or a dev container in it stays; it leaves the record either way
-function endLandingFolder(ctx, repoDir, wt) {
-  const dirs = dirsOf(wt);
-  removeWorktree(ctx, repoDir, wt, null);
-  let err = null;
-  try { fs.rmSync(wt, { recursive: true, force: true }); } catch (e) { err = e; }
-  git(repoDir, ['worktree', 'prune'], { allowFail: true });
-  recordCheckout(repoDir, wt, false);
-  return [...staysOnDisk(wt, err), ...containerLines(dirs, wt)];
-}
-
-function clearCheckouts(ctx, repoDir) {
-  return recordedCheckouts(repoDir).flatMap((wt) => endLandingFolder(ctx, repoDir, wt));
-}
-
-// a refused step shows the lines already made before it
-function withLines(err, lines) {
-  if (err instanceof Refusal && lines.length) err.message = [...lines, err.message].join('\n');
-  return err;
-}
-
 export function removeWorktree(ctx, repoDir, wt, branch) {
   try {
     if (ctx.inside(wt)) process.chdir(repoDir);
@@ -1140,6 +1075,12 @@ export function tidyFinished(ctx, { dry = false } = {}) {
     }
     const what = goneText(dir, branch);
     const landed = x.state === 'landed';
+    const working = landed ? null : [...b.agents.values()].find((a) => a.ref === x.id && a.state === 'running' && pidAlive(a.pid));
+    if (working) {
+      stayed += 1;
+      lines.push(`B${x.no} cancelled: kept ${what}: ${b.label(working)} is still at work`);
+      continue;
+    }
     if (landed && (x.result ?? 'merge') !== 'merge') {
       const held = keptByResult(b, repoDir, x);
       if (held === null || held > 0) {
@@ -1268,6 +1209,11 @@ export function moveTarget(ctx, repoDir, commit, from, repo = null) {
 }
 
 export function recoverLanding(ctx, repoDir, repo = null) {
+  const left = clearCheckouts(ctx, repoDir);
+  return [...left, ...recordMissedLanding(ctx, repoDir, repo)];
+}
+
+function recordMissedLanding(ctx, repoDir, repo) {
   const b = ctx.board();
   if (!b.branchOf(repo)) return [];
   const tip = revParse(repoDir, targetRef(b, repo));
@@ -1484,16 +1430,16 @@ export function bringTip(ctx, batch, repoDir, t) {
   git(repoDir, ['update-ref', '-d', ref], { allowFail: true });
 }
 
-function checkApart(ctx, batch, repoDir, commit, lines) {
+export function checkApart(ctx, batch, repoDir, commit, lines = []) {
   const b = ctx.board();
-  const wt = worktreePath(ctx, repoDir, `${b.loop}-B${batch.no}-landing`);
-  if (fs.existsSync(wt)) throw new Refusal(`${wt} exists already`, `do: remove ${wt}, then ${ctx.cmd(`land B${batch.no}`)}`);
-  fs.mkdirSync(path.dirname(wt), { recursive: true });
-  git(repoDir, ['worktree', 'add', '-q', '--detach', wt, commit]);
+  const wt = landingPlace(ctx, repoDir, `${b.loop}-B${batch.no}-landing`);
+  recordCheckout(repoDir, wt, true);
   try {
+    git(repoDir, ['worktree', 'add', '-q', '--detach', wt, commit]);
     return verifyLanding(ctx, batch, wt);
   } finally {
-    lines.push(...removeCheckFolder(ctx, repoDir, wt));
+    const stays = endLandingFolder(ctx, repoDir, wt);
+    if (stays) lines.push(stays);
   }
 }
 
@@ -1562,18 +1508,49 @@ function joins(ctx, batch, repoDir) {
   return !leftCommits(b, batch, repoDir, batch.tip).length;
 }
 
-function freshPlace(ctx, repoDir, wt) {
-  const lines = [];
-  if (fs.existsSync(wt)) {
-    const dirs = dirsOf(wt);
-    removeWorktree(ctx, repoDir, wt, null);
-    let err = null;
-    try { fs.rmSync(wt, { recursive: true, force: true }); } catch (e) { err = e; }
-    lines.push(...staysOnDisk(wt, err), ...containerLines(dirs, wt));
-  }
-  git(repoDir, ['worktree', 'prune'], { allowFail: true });
+// a new path each time: the dev container of a folder is found by its path, and a container whose folder is removed keeps that path
+function landingPlace(ctx, repoDir, name) {
+  let wt;
+  do wt = worktreePath(ctx, repoDir, `${name}-${randomBase36(10)}`);
+  while (fs.existsSync(wt));
   fs.mkdirSync(path.dirname(wt), { recursive: true });
-  return lines;
+  return wt;
+}
+
+function checkoutRecord(repoDir) {
+  return path.join(commonDir(repoDir), 'minions-landing-checkouts.json');
+}
+
+function recordedCheckouts(repoDir) {
+  const list = readJson(checkoutRecord(repoDir), []);
+  return Array.isArray(list) ? list.filter((x) => typeof x === 'string') : [];
+}
+
+function recordCheckout(repoDir, wt, add) {
+  const list = [...recordedCheckouts(repoDir).filter((x) => x !== wt), ...(add ? [wt] : [])];
+  if (list.length) writeJson(checkoutRecord(repoDir), list);
+  else fs.rmSync(checkoutRecord(repoDir), { force: true });
+}
+
+// returns the line a caller must show when the folder stays; it leaves the record either way, or every later landing would report that folder again
+function endLandingFolder(ctx, repoDir, wt) {
+  removeWorktree(ctx, repoDir, wt, null);
+  let err = null;
+  try { fs.rmSync(wt, { recursive: true, force: true }); } catch (e) { err = e; }
+  git(repoDir, ['worktree', 'prune'], { allowFail: true });
+  recordCheckout(repoDir, wt, false);
+  if (!fs.existsSync(wt)) return null;
+  return `the checkout ${wt} stays on the disk: ${cut(String(err?.message ?? 'it could not be removed').split('\n')[0], 200)}`;
+}
+
+function clearCheckouts(ctx, repoDir) {
+  return recordedCheckouts(repoDir).map((wt) => endLandingFolder(ctx, repoDir, wt)).filter(Boolean);
+}
+
+// a refused step shows the lines already made before it
+function withLines(err, lines) {
+  if (err instanceof Refusal && lines.length) err.message = [...lines, err.message].join('\n');
+  return err;
 }
 
 export function landTogether(ctx, batches, opts = {}) {
@@ -1603,12 +1580,12 @@ function landTogetherBatches(ctx, batches, { lockWait = 0, turn } = {}) {
     const fit = now.filter((x) => joins(ctx, x, repoDir));
     if (!tip || b.targetWait(repo) || fit.length < 2) return { lines, rest: now };
     const target = b.branchOf(repo);
-    wt = worktreePath(ctx, repoDir, `${b.loop}-landing`);
-    lines.push(...freshPlace(ctx, repoDir, wt));
+    wt = landingPlace(ctx, repoDir, `${b.loop}-landing`);
+    recordCheckout(repoDir, wt, true);
     const made = git(repoDir, ['worktree', 'add', '-q', '--detach', wt, tip], { allowFail: true });
     if (!made.ok) {
-      wt = null;
-      return { lines: [...lines, `the reported batches land one at a time: git could not make ${worktreePath(ctx, repoDir, `${b.loop}-landing`)}: ${cut(made.err.split('\n')[0], 200)}`], rest: now };
+      lines.push(`the reported batches land one at a time: git could not make ${wt}: ${cut(made.err.split('\n')[0], 200)}`);
+      return { lines, rest: now };
     }
     const members = [];
     for (const batch of fit) {
@@ -1660,8 +1637,12 @@ function landTogetherBatches(ctx, batches, { lockWait = 0, turn } = {}) {
     }
     return { lines, rest: now.filter((x) => !landed.has(x.id)) };
   } finally {
-    if (wt) lines.push(...removeCheckFolder(ctx, repoDir, wt));
-    release();
+    try {
+      const stays = wt ? endLandingFolder(ctx, repoDir, wt) : null;
+      if (stays) lines.push(stays);
+    } finally {
+      release();
+    }
   }
 }
 
@@ -2228,7 +2209,7 @@ export function revert(ctx, batch, why, { named = null } = {}) {
   let wt = null;
   try {
     try {
-      lines.push(...clearCheckouts(ctx, repoDir), ...recoverLanding(ctx, repoDir, batch.repo ?? null));
+      lines.push(...recoverLanding(ctx, repoDir, batch.repo ?? null));
       const tip = revParse(repoDir, targetRef(b, batch.repo ?? null));
       wt = landingPlace(ctx, repoDir, `${b.loop}-B${batch.no}-revert`);
       recordCheckout(repoDir, wt, true);
@@ -2251,7 +2232,10 @@ export function revert(ctx, batch, why, { named = null } = {}) {
       lines.push(`B${batch.no} reverted at ${short(commit)} · ${runText} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`);
       return lines;
     } finally {
-      if (wt) lines.push(...endLandingFolder(ctx, repoDir, wt));
+      if (wt) {
+        const left = endLandingFolder(ctx, repoDir, wt);
+        if (left) lines.push(left);
+      }
     }
   } catch (e) {
     throw withLines(e, lines);
@@ -2357,11 +2341,12 @@ function revertPr(ctx, batch, why, repoDir, named) {
       );
       return lines;
     } finally {
-      const dirs = dirsOf(wt);
-      const removed = made ? removeWorktree(ctx, repoDir, wt, keep ? null : branch) : null;
+      const removed = made ? removeWorktree(ctx, repoDir, wt, null) : null;
+      try { fs.rmSync(wt, { recursive: true, force: true }); } catch {}
+      git(repoDir, ['worktree', 'prune'], { allowFail: true });
+      if (made && !keep) git(repoDir, ['branch', '-D', branch], { allowFail: true });
       if (fs.existsSync(wt)) lines.push(removed ?? `the checkout ${wt} stays on the disk`);
-      lines.push(...containerLines(dirs, wt));
-      recordCheckout(repoDir, wt, false);
+      else recordCheckout(repoDir, wt, false);
     }
   } catch (e) {
     throw withLines(e, lines);
@@ -2405,10 +2390,12 @@ function stopAgentsOn(ctx, batch) {
   const self = String(ctx.env.MINIONS_AGENT ?? '');
   const mine = writerId(ctx.root);
   const running = [...ctx.board().agents.values()].filter((a) => a.ref === batch.id && a.state === 'running' && `${splitId(a.id)[0]}-A${a.first}` !== self);
-  const stopped = running.filter((a) => splitId(a.id)[0] === mine);
+  const here = running.filter((a) => splitId(a.id)[0] === mine);
+  const working = here.filter((a) => lingeringThreadOf(ctx, a));
+  const stopped = here.filter((a) => !working.includes(a));
   for (const a of stopped) stopAgentTree(ctx, a);
   if (stopped.length) reconcileAgents(ctx);
-  return { stopped, elsewhere: running.filter((a) => splitId(a.id)[0] !== mine) };
+  return { stopped, working, elsewhere: running.filter((a) => splitId(a.id)[0] !== mine) };
 }
 
 function machineOfWriter(root, writer) {
@@ -2420,7 +2407,7 @@ export function cancel(ctx, batch, why) {
   const b = ctx.board();
   if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: there is nothing to cancel`, ctx.cmd(`show B${batch.no}`));
   ctx.append([{ do: 'batch.cancel', batch: batch.id, why }]);
-  const { stopped, elsewhere } = stopAgentsOn(ctx, batch);
+  const { stopped, working, elsewhere } = stopAgentsOn(ctx, batch);
   dropScopeRefs(b, batch, ctx.repoDir(batch.repo ?? null, { quiet: true }));
   if (batch.busy) {
     const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
@@ -2428,12 +2415,15 @@ export function cancel(ctx, batch, why) {
   }
   const lines = [`B${batch.no} cancelled: cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`];
   for (const a of stopped) lines.push(`${b.label(a)} stopped: it worked on B${batch.no}, which is cancelled`);
+  for (const a of working) lines.push(`${b.label(a)} is not stopped: it worked on B${batch.no}, which is cancelled; its run in T3 has ended, but its thread still works, and Minions cannot stop a T3 thread: stop its thread in T3; ${b.label(a)} ends when the thread does`);
   for (const a of elsewhere) lines.push(`${b.label(a)} is not stopped here: it worked on B${batch.no}, which is cancelled, and still runs on ${machineOfWriter(ctx.root, splitId(a.id)[0])}`);
   for (const x of b.openBatches().filter((y) => y.on === batch.id)) lines.push(`B${x.no} stands on B${batch.no} and holds its work: it cannot be reported, recorded or landed now; ${ctx.cmd(`cancel B${x.no} --why "B${batch.no}, which it stood on, was cancelled"`)} sends its cards back to Ready to start again from ${targetOf(b, batch.repo ?? null).name}`);
   if (!batch.here && batch.worktree) {
     const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
     const dirty = uncommitted(ctx, batch);
-    if (dirty.length) {
+    if (working.length) {
+      lines.push(`the worktree ${batch.worktree}${batch.branch ? ` and the branch ${batch.branch} stay` : ' stays'}: B${batch.no} still has ${working.map((a) => b.label(a)).join(' and ')} at work; after that, ${ctx.cmd('tidy')} clears what it left`);
+    } else if (dirty.length) {
       const count = repoDir ? commitsBeyondBase(repoDir, batch) : 0;
       const holds = [count > 0 ? plural(count, 'commit') : null, `uncommitted changes in ${filesShown(dirty)}`].filter(Boolean).join(' and ');
       lines.push(`the worktree ${batch.worktree}${batch.branch ? ` and the branch ${batch.branch} stay: they hold` : ' stays: it holds'} ${holds}`);

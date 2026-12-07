@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { git, remoteGit, revParse } from './git.mjs';
+import { git, remoteGit, revParse, isAncestor } from './git.mjs';
 import { launchSpec } from './runners.mjs';
 import { fileCards } from './cmd-board.mjs';
 import { realMs } from './clock.mjs';
@@ -134,15 +134,22 @@ function testsNamed(b, repo) {
   return named;
 }
 
+// A red run of a commit that lacks the landed repair of a card belongs to that card; card 687 files a new one only for a commit that has the repair.
+function repairMissing(card, dir, commit) {
+  return !!dir && !!card.landed?.commit && !isAncestor(dir, card.landed.commit, commit);
+}
+
 function fileDefect(ctx, repo, push, failed) {
   const b = ctx.board();
+  const dir = ctx.repoDir(repo, { quiet: true });
   const jobs = [...new Set(failed.flatMap((f) => f.jobs))];
   const tests = [...new Set(failed.flatMap((f) => f.tests))];
   const runs = failed.map((f) => `${f.name}${f.url ? ` (${f.url})` : ''}`).join('; ');
   const open = [...b.cards.values()].filter((c) => !['done', 'dropped', 'parked', 'checking'].includes(b.column(c)) && (c.repo ?? null) === (repo ?? null));
   const named = testsNamed(b, repo);
   const holds = (c) => tests.filter((t) => named.get(c.id)?.has(t));
-  const holders = open.filter((c) => holds(c).length).sort((x, y) => holds(y).length - holds(x).length || compareNos(x, y));
+  const repaired = [...b.cards.values()].filter((c) => (c.repo ?? null) === (repo ?? null) && ['done', 'checking', 'parked'].includes(b.column(c)) && holds(c).length && repairMissing(c, dir, push.commit));
+  const holders = [...open, ...repaired].filter((c) => holds(c).length).sort((x, y) => holds(y).length - holds(x).length || compareNos(x, y));
   const fresh = tests.filter((t) => !holders.some((c) => holds(c).includes(t)));
   if (tests.length && !fresh.length) {
     const [card] = holders;
@@ -251,7 +258,7 @@ export function pushHealth(b, m) {
     text = `not pushed to ${where}: ${p.said}`;
   } else {
     text = `${short(p.commit)} pushed to ${where}`;
-    const ci = c?.commit === p.commit ? c : null;
+    const ci = b.events.findLast((e) => e.do === 'ci' && e.commit === p.commit && (e.repo ?? null) === null && e.branch === p.branch) ?? null;
     if (c?.state === 'blind') {
       level = 'warn';
       text += ` · CI not followed: ${c.said}`;
