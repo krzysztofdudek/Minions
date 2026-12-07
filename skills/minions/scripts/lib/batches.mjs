@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -917,6 +918,15 @@ export function conflictMarkers(dir, from, to) {
   return hits.filter((m) => realMarker(linesOf(m[1]), Number(m[2]) - 1)).map((m) => `${m[1]}:${m[2]}`);
 }
 
+// a dev container is found by the folder it was started for, and it keeps running after that folder is gone
+function devContainers(dirs) {
+  const ids = dirs.flatMap((dir) => {
+    const r = spawnSync('docker', ['ps', '-aq', '--filter', `label=devcontainer.local_folder=${dir}`], { encoding: 'utf8', timeout: 60000, windowsHide: true });
+    return r.status === 0 ? r.stdout.split('\n').map((x) => x.trim()).filter(Boolean) : [];
+  });
+  return [...new Set(ids)];
+}
+
 // a new path each time: the dev container of a folder is found by its path, and a container whose folder is removed keeps that path
 function landingPlace(ctx, repoDir, name) {
   let wt;
@@ -956,7 +966,13 @@ export function removeWorktree(ctx, repoDir, wt, branch) {
   try {
     if (ctx.inside(wt)) process.chdir(repoDir);
   } catch {}
+  // the label may hold the folder's real path rather than the one given here
+  const dirs = [...new Set([wt, realpath(wt)])];
   const r = git(repoDir, ['worktree', 'remove', '--force', wt], { allowFail: true });
+  if (r.ok) {
+    const ids = devContainers(dirs);
+    if (ids.length) spawnSync('docker', ['rm', '-f', '-v', ...ids], { stdio: 'ignore', timeout: 120000, windowsHide: true });
+  }
   if (branch) git(repoDir, ['branch', '-D', branch], { allowFail: true });
   return r.ok ? null : `the worktree ${wt} stays: ${r.err}`;
 }
