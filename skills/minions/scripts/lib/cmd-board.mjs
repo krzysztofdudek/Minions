@@ -831,8 +831,9 @@ export function cmdEdit(ctx) {
   if (a.has('c')) set.criteria = parseCriteria(ctx, a.all('c'), b.config.landCheck());
   if (a.has('replace-c')) set.criteria = parseCriteria(ctx, a.all('replace-c'), b.config.landCheck());
   if (a.has('add-c')) {
-    const added = parseCriteria(ctx, a.all('add-c'), b.config.landCheck()).filter((c) => !card.criteria.some((old) => sameCriterion(old, c)));
-    if (added.length) set.criteria = [...card.criteria, ...added];
+    const base = set.criteria ?? card.criteria;
+    const added = parseCriteria(ctx, a.all('add-c'), b.config.landCheck()).filter((c) => !base.some((old) => sameCriterion(old, c)));
+    if (added.length) set.criteria = [...base, ...added];
   }
   if (a.has('class')) {
     if (!CLASSES.includes(a.get('class'))) throw new Refusal(`class is routine, standard or critical, got ${a.get('class')}`, ctx.retry());
