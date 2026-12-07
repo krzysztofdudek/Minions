@@ -1169,6 +1169,7 @@ export function cmdMove(ctx) {
 export function cmdProbe(ctx) {
   const a = ctx.args;
   if (a.pos[0] === 'retire') return probeRetire(ctx);
+  if (a.pos[0] === 'exclusive') return probeExclusive(ctx);
   const [cardText, ...cmdParts] = a.pos;
   const cmd = cmdParts.join(' ');
   if (!cardText || !cmd) throw new UsageError('probe needs a card and a command', `${ctx.m} probe <card> "<command that fails now>"`);
@@ -1200,6 +1201,18 @@ function probeAt(ctx, card, cmd, at) {
   if (r.passes) throw new Refusal(`the probe passes at ${at} too (R${r.run.no}): it shows nothing there`, retry);
   ctx.out(`P${r.probe.no} guards card ${card.no}: red at ${at} (R${r.run.no}, exit ${r.run.exit})`);
   for (const line of runWaitingProbes(ctx, (c) => c.id === card.id)) ctx.out(line);
+}
+
+function probeExclusive(ctx) {
+  const a = ctx.args;
+  const p = ctx.resolve(a.pos[1] ?? '', ['probe']);
+  const on = !a.has('off');
+  if (!!p.exclusive === on) {
+    ctx.out(on ? `P${p.no} runs alone already` : `P${p.no} runs beside other probes already`);
+    return;
+  }
+  ctx.append([{ do: 'probe.exclusive', probe: p.id, on, why: a.get('why') }]);
+  ctx.out(on ? `P${p.no} runs alone: no other probe runs while it does` : `P${p.no} runs beside other probes again`);
 }
 
 function probeRetire(ctx) {

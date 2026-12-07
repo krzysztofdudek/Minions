@@ -70,7 +70,7 @@
   Any caller may move a card, accepted or not.
   The answer gives the card's place in its column and, when the card has one, in the whole order: `12 is 2 of 5 in ready · 7 of 31 in the whole order`.
   The tool records `card.rank` for the moved card, and also for the cards right after its new place when their ranks leave no room between them; those keep their order.
-- `probe <card> "<command>" [--at <commit>]`; `probe retire <P> …`; `probes` (lists them with their last result)
+- `probe <card> "<command>" [--at <commit>]`; `probe retire <P> …`; `probe exclusive <P> [--off] --why "…"` (the probe runs alone at a landing, 6.4); `probes` (lists them with their last result)
 - `exhibit <card> <file> [--caption "…"]`: copies the file into `local/exhibits/<card>/` and records it.
 - `send <cards> --to <file>`; `send --results <cards|all> --to <file>`; `send --back <cards>`; `take <file>` (7.10).
 - `decide "<text>" [--scope <s>]… [--replaces <D>] [--accepts "<selector>"] [--until <card, tag or date>] [--boundary]` Scopes: `lead` (the owner's default), `all`, `worker`, `reviewer`, `once` (recorded, reaches nobody), `area:<a>`, `tag:<t>`, `card:<cards>`.

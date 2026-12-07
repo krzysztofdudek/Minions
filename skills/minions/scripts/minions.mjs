@@ -9,6 +9,10 @@ async function main(argv) {
     const { execMain } = await import('./lib/runs.mjs');
     return execMain(argv[index + 1]);
   }
+  if (name === '_exec-many') {
+    const { execManyMain } = await import('./lib/runs.mjs');
+    return execManyMain(argv[index + 1]);
+  }
   if (name === '_t3-workflow') {
     const { waiterMain } = await import('./lib/t3flow.mjs');
     return waiterMain(argv.slice(index + 1));
