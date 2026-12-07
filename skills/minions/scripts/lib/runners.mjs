@@ -251,9 +251,21 @@ function recordStop(ctx, a, part, pid, why) {
   } catch (e) {
     under = `unknown: ${e.message}`;
   }
+  const line = `${JSON.stringify({ minions: 'stop', agent: `A${a.first}`, part, pid, why, under, at: new Date().toISOString() })}\n`;
   try {
-    fs.appendFileSync(ctx.local('agents', `A${a.first}.log`), `${JSON.stringify({ minions: 'stop', agent: `A${a.first}`, part, pid, why, under, at: new Date().toISOString() })}\n`);
+    fs.appendFileSync(ctx.local('agents', `A${a.first}.log`), line);
   } catch {}
+  const shared = stopsFile();
+  if (shared) {
+    try {
+      fs.appendFileSync(shared, line);
+    } catch {}
+  }
+}
+
+// a test run keeps the stops of all its processes in one file, which a failing test reads: a stop of one test's engine can hit another test's command
+export function stopsFile(run = process.env.SUITE_RUN) {
+  return run ? path.join(os.tmpdir(), `minions-stops-${run}.log`) : null;
 }
 
 export function stopAgentTree(ctx, a, why = 'stopped by Minions') {

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { withEnv, script, until, midday, explainFailure } from './helpers.mjs';
-import { whatRunsUnder } from '../lib/runners.mjs';
+import { whatRunsUnder, stopsFile } from '../lib/runners.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
@@ -299,6 +299,8 @@ test('engine: each stop of an agent is written into its log, with the agent, the
     assert.equal(stopped?.part, 'wrapper');
     assert.equal(stopped.pid, wrapper);
     assert.match(stopped.under, /node/);
+    const shared = fs.readFileSync(stopsFile(), 'utf8').split('\n').filter((l) => l.startsWith('{"minions":"stop"')).map((l) => JSON.parse(l));
+    assert.ok(shared.some((s) => s.why === 'B1 was cancelled: not now' && s.pid === wrapper), 'the stop is in the shared file of the run');
   } finally {
     if (pidAlive(first)) process.kill(first, 'SIGKILL');
     if (pidAlive(child)) process.kill(child, 'SIGKILL');
