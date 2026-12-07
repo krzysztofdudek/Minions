@@ -39,6 +39,7 @@ import { untilText } from './later.mjs';
 import { questionSay, tickSay, ideaSay, taskSay, mergeSay, laterSay, sayLine } from './foryou.mjs';
 import { saidToday } from './filed.mjs';
 import { planText, changesText, LEVELS } from './planview.mjs';
+import { treeJson } from './worktree.mjs';
 import { changelogText, groupTitle } from './changelog.mjs';
 
 export function refCards(b, ref) {
@@ -1409,6 +1410,7 @@ export function boardJson(ctx) {
     }),
     families: familiesOf(b.seriesTags()),
     plan: planJson(b),
+    tree: treeJson(ctx),
     columns: {
       ideas: col('ideas'),
       considering: b.cardsIn('considering').map((c) => ({ ...cardJson(ctx, c), plain: c.plain ?? null, exhibits: exhibitsJson(c), considered: consideredText(b, c) })),

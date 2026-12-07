@@ -16,6 +16,7 @@ import { farCards } from './boards.mjs';
 import { runLine } from './runs.mjs';
 import { pidAlive, plural, short, Refusal } from './util.mjs';
 import { clockMs, clockNow } from './clock.mjs';
+import { cardRules, tagRules } from './worktree.mjs';
 
 function running(b) {
   return [...b.agents.values()].filter((a) => a.state === 'running' && pidAlive(a.pid));
@@ -410,7 +411,9 @@ export function seriesState(ctx, tag) {
       tag, title: s?.title ?? null, state: s?.state ?? 'open', declared: !!s?.declared, by: s?.by ?? null, words: s?.words ?? null, done: p.done, total: p.total,
       criteria: (s?.criteria ?? []).map((c, i) => ({ text: criterionText(c), by: c.by, ok: c.by === 'owner' ? s.ticks.has(i) || s.ticks.has('all') : null })),
       rules: rules(b).filter((d) => d.scope.includes(`tag:${tag}`)),
+      parent: b.tagParent(tag), ancestors: b.tagAncestors(tag),
     },
+    reach: tagRules(b, tag),
     rows: cards.map((c) => ({
       ...cardJson(ctx, c), column: b.column(c),
       landed: c.landed ? { batch: b.label(c.landed.batch), commit: short(c.landed.commit), at: c.landed.at } : c.done ? { batch: null, commit: null, at: c.done.at, note: c.done.note } : null,
@@ -452,6 +455,7 @@ export function cardState(ctx, no, { hubbed = false } = {}) {
       exhibits: card.exhibits.map((x) => ({ file: x.file, caption: x.caption, url: exhibitUrl(x), at: x.at, batch: x.batch ? b.label(x.batch) : null })),
       returns: card.returns.map((r) => ({ words: r.words ?? r.why, at: r.at })),
       history: cardEvents(b, card).reverse().map((e) => feedLine(b, e)),
+      rules: cardRules(b, card),
       batch: batch ? {
         label: `B${batch.no}`, state: batch.state, session: holderName(b, batch) ?? (byHand(b, batch) ? sessionName(batch.by, batch.via) : null), atWork: handHeld(b, batch), worker: batch.worker, model: batch.model, branch: batch.branch, worktree: batch.worktree, bring: batch.bring, checkout: checkoutWait(batch), pr: batch.pr?.url ?? null, checks: batch.pr ? b.lastLook(batch)?.gates ?? null : null,
         runs: [...b.runs.values()].filter((r) => r.batch === batch.id || !!r.group?.includes(batch.id)).map((r) => ({ label: `R${r.no}`, text: runLine(b, r) })),
