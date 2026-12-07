@@ -15,6 +15,7 @@ import { boardFolder } from './health.mjs';
 import { reviewersClear, debtFlags, flagAuthors, flagSettled, unjudgedItems } from './flags.mjs';
 import { protection } from './batches.mjs';
 import { DIFFICULTIES } from './agents.mjs';
+import { devContainersOf, removeDevContainers } from './containers.mjs';
 
 function refuseWorker(ctx, batches) {
   const by = ctx.who.by;
@@ -364,7 +365,8 @@ export function verdict(ctx, review, data, code) {
       const repoDir = ctx.repoDir(review.repo ?? null, { quiet: true });
       if (repoDir) {
         try { if (ctx.inside(rr.worktree)) process.chdir(repoDir); } catch {}
-        git(repoDir, ['worktree', 'remove', '--force', rr.worktree], { allowFail: true });
+        const containers = devContainersOf(rr.worktree);
+        if (git(repoDir, ['worktree', 'remove', '--force', rr.worktree], { allowFail: true }).ok) removeDevContainers(containers);
       }
     }
     const blockerCards = confirmed.map((f) => b.cards.get(f.card)).filter(Boolean);

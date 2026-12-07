@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, codeOf, wtOf, PROCESSES } from './helpers.mjs';
+import { withEnv, script, git, commitFile, codeOf, wtOf, stubDocker, PROCESSES } from './helpers.mjs';
 import { testClock } from '../lib/clock.mjs';
 
 function setup(e) {
@@ -336,4 +336,46 @@ test('a card that waits for a look longer than checkpoint.look is a debt move, t
   testClock.shift(2 * 60000);
   assert.match(e.ok(['next']), /1 card has waited for a look longer than 60 min: review the debt/);
   assert.match(e.ok(['review', '--debt']), /^V1 open: the debt of 1 batch \(1 card, \d+ lines?\)/m);
+}));
+
+function debtReview(e) {
+  setup(e);
+  e.ok(['add', 'one', '--c', 'works', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'one.txt', '1\n', '1: one');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  return e.ok(['review', '--debt']);
+}
+
+function verdictWithDocker(e, opened, docker) {
+  inbox(e, 'V1', { findings: [] });
+  const was = process.env.PATH;
+  process.env.PATH = docker.PATH;
+  try {
+    e.ok(['verdict', 'V1', '--code', codeOf(opened)]);
+  } finally {
+    process.env.PATH = was;
+  }
+}
+
+test('a debt review removes the dev container started in its checkout when the verdict is in, and no other', { skip: process.platform === 'win32' && 'a stub run by its shebang line' }, withEnv({}, (e) => {
+  const opened = debtReview(e);
+  const wt = wtOf(opened);
+  const elsewhere = path.join(e.base, 'elsewhere');
+  const docker = stubDocker(e, { id1: wt, id2: elsewhere });
+  verdictWithDocker(e, opened, docker);
+  assert.ok(!fs.existsSync(wt));
+  assert.deepEqual(docker.calls('rm'), ['rm -f -v id1']);
+  assert.deepEqual(docker.left(), { id2: elsewhere });
+}));
+
+test('a debt review whose checkout git cannot remove keeps its dev container', { skip: process.platform === 'win32' && 'a stub run by its shebang line' }, withEnv({}, (e) => {
+  const opened = debtReview(e);
+  const wt = wtOf(opened);
+  git(e.dir, 'worktree', 'lock', wt);
+  const docker = stubDocker(e, { id1: wt });
+  verdictWithDocker(e, opened, docker);
+  assert.ok(fs.existsSync(wt));
+  assert.deepEqual(docker.calls('rm'), []);
+  assert.deepEqual(docker.left(), { id1: wt });
 }));
