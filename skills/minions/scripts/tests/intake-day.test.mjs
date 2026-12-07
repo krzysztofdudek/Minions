@@ -100,6 +100,16 @@ test('the board page draws the day line with its sentences and an undo for each 
   assert.equal(vm.runInContext('dayIntakeHtml(null)', ctx), '');
 }));
 
+test('the board page draws every card with its undo before the lead\'s sentences, as the spec lists them', withEnv({ git: false }, (e) => {
+  setUp(e);
+  decided(e);
+  const ctx = pageContext('index.html');
+  ctx.I = e.json(['board']).intake;
+  const html = vm.runInContext('dayIntakeHtml(I)', ctx);
+  const lastUndo = html.lastIndexOf('data-act="');
+  assert.ok(lastUndo > 0 && lastUndo < html.indexOf('<p class="dl-say">'), 'the last undo comes before the first sentence');
+}));
+
 test('the hub draws the day line of each board with the same undo actions', withEnv({ git: false }, (e) => {
   setUp(e);
   decided(e);
