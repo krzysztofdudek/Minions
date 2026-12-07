@@ -15,7 +15,7 @@ import { boardFolder } from './health.mjs';
 import { reviewersClear, debtFlags, flagAuthors, flagSettled, unjudgedItems } from './flags.mjs';
 import { protection } from './batches.mjs';
 import { DIFFICULTIES } from './agents.mjs';
-import { devContainersOf, removeDevContainers } from './containers.mjs';
+import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 
 function refuseWorker(ctx, batches) {
   const by = ctx.who.by;
@@ -371,7 +371,10 @@ export function verdict(ctx, review, data, code) {
         try { if (ctx.inside(rr.worktree)) process.chdir(repoDir); } catch {}
         const containers = devContainersOf(rr.worktree);
         const removed = git(repoDir, ['worktree', 'remove', '--force', rr.worktree], { allowFail: true });
-        if (removed.ok) removeDevContainers(containers);
+        if (removed.ok) {
+          removeDevContainers(containers);
+          removeDevImages([rr.worktree]);
+        }
         else staysText = `the checkout ${rr.worktree} stays: ${cut((removed.err || removed.out || '').split('\n')[0], 200)}`;
       }
     }
