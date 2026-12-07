@@ -15,7 +15,7 @@ function worktreeOf(out) {
   return out.match(/^B\d+ open: .* · (.+)$/m)[1];
 }
 
-test('dispatch creates the branch, the worktree and the root pointer; the worktree finds the record; two records do not collide', withEnv({}, (e) => {
+test('dispatch creates the branch, the worktree and the root pointer; the worktree finds the record; two records do not collide', withEnv({}, explainFailure((e) => {
   setup(e);
   e.ok(['add', 'first card', '--c', 'it works', '--area', 'ui', '--words', 'w']);
   const out = e.ok(['dispatch', '1']);
@@ -55,7 +55,7 @@ test('dispatch creates the branch, the worktree and the root pointer; the worktr
     assert.equal(log.split('\n').filter((l) => l.startsWith('Land B1')).length, 2);
     assert.ok(!fs.existsSync(path.join(git(e.dir, 'rev-parse', '--git-common-dir').startsWith('/') ? git(e.dir, 'rev-parse', '--git-common-dir') : path.join(e.dir, '.git'), 'minions-land.lock')));
   });
-}));
+})));
 
 function spawnLive(e, cwd, args) {
   const c = spawn(process.execPath, [SCRIPT, ...args], { cwd, env: e.env() });
