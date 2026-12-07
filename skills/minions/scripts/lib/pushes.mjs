@@ -202,10 +202,16 @@ export function followCi(ctx, repo) {
     record(push, { state: 'blind', said });
     return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} not followed: ${said}`;
   };
-  let considered = 0;
+  const unread = [];
   for (const push of pushesToFollow(b, repo, branch)) {
-    if (ended.has(push.commit)) return null;
-    if (++considered > MOST_FOLLOWED) return null;
+    if (ended.has(push.commit)) break;
+    unread.push(push);
+  }
+  // a run still going takes no place of the limit; the oldest push without a result is asked even past it, or a run that ends last is never read
+  const oldest = unread.at(-1);
+  let read = 0;
+  for (const push of unread) {
+    if (read >= MOST_FOLLOWED && push !== oldest) continue;
     const pollKey = `${ctx.root}\0${keyOf(repo)}\0${push.commit}`;
     if (polledAt.has(pollKey) && realMs() - polledAt.get(pollKey) < POLL_MS) continue;
     polledAt.set(pollKey, realMs());
@@ -214,7 +220,9 @@ export function followCi(ctx, repo) {
     if (!list.ok) return blind(push, `gh run list ended with an error: ${cut(list.err.split('\n')[0] ?? '', 160)}`);
     const runs = parseJson(list.out);
     if (!Array.isArray(runs)) return blind(push, 'gh run list answered something the tool does not read');
-    if (!runs.length || runs.some((r) => r.status !== 'completed')) continue;
+    if (runs.some((r) => r.status !== 'completed')) continue;
+    read++;
+    if (!runs.length) continue;
     const failed = runs.filter((r) => FAILED.has(r.conclusion)).map((r) => {
       const view = gh(ctx, dir, ['run', 'view', String(r.databaseId), '--json', 'jobs']);
       const jobs = (parseJson(view.out)?.jobs ?? []).filter((j) => FAILED.has(j.conclusion)).map((j) => String(j.name));

@@ -249,6 +249,20 @@ test('push: once the run of a newer commit has ended green, the red run of an ol
   assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 0);
 }));
 
+test('push: a red run of a commit that five newer commits were pushed after is read while their runs still go', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const gh = fakeGh(e, 'pending');
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  await landCard(e, 'make it', gh.env);
+  const one = git(e.dir, 'rev-parse', 'HEAD');
+  for (let i = 0; i < 5; i++) await landCard(e, `make more ${i}`, gh.env);
+  gh.setFor(one, 'failure');
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`CI of ${one.slice(0, 7)} on origin/next is red: filed card \\d+: CI fails on next`));
+  assert.deepEqual(of(e, 'ci').map((c) => [c.commit, c.state]), [[one, 'red']]);
+  assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 1);
+}));
+
 test('push: a run that ends red while a landing check runs is read then, and its defect is filed before that check ends', withEnv({}, async (e) => {
   setup(e);
   bareRemote(e);

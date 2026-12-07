@@ -6,6 +6,7 @@ import path from 'node:path';
 import { NEXT, markLanding, readEvents, writerId, localDir } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf, worktreeList } from './git.mjs';
+import { removeDevContainers } from './containers.mjs';
 import { runCommand } from './runs.mjs';
 import { runProbe, runWaitingProbes } from './probes.mjs';
 import { twinEntries, proveTwins, twinsOf, runTwin, settleTwins, twinKey } from './twins.mjs';
@@ -935,8 +936,7 @@ export function removeWorktree(ctx, repoDir, wt, branch) {
   const dirs = dirsOf(wt);
   const r = git(repoDir, ['worktree', 'remove', '--force', wt], { allowFail: true });
   if (r.ok) {
-    const ids = devContainers(dirs);
-    if (ids.length) spawnSync('docker', ['rm', '-f', '-v', ...ids], { stdio: 'ignore', timeout: 120000, windowsHide: true });
+    removeDevContainers(devContainers(dirs));
   }
   if (branch) git(repoDir, ['branch', '-D', branch], { allowFail: true });
   return r.ok ? null : `the worktree ${wt} stays: ${r.err}`;
@@ -1537,7 +1537,12 @@ function dirsOf(wt) {
 
 function containerLines(dirs, wt) {
   const ids = devContainers(dirs);
-  return ids.length ? [`the dev container ${ids.join(', ')} of the checkout ${wt} keeps running: docker rm -f ${ids.join(' ')} removes it`] : [];
+  return ids.length ? [`the dev container ${ids.join(', ')} of the checkout ${wt} could not be removed: docker rm -f -v ${ids.join(' ')} removes it`] : [];
+}
+
+// nobody works in a landing or revert folder, so its containers go even when git could not remove the folder
+function removeFolderContainers(dirs) {
+  removeDevContainers(devContainers(dirs));
 }
 
 // returns the lines a caller must show when the folder or a dev container in it stays; it leaves the record either way, or every later landing would report that folder again
@@ -1548,6 +1553,7 @@ function endLandingFolder(ctx, repoDir, wt) {
   try { fs.rmSync(wt, { recursive: true, force: true }); } catch (e) { err = e; }
   git(repoDir, ['worktree', 'prune'], { allowFail: true });
   recordCheckout(repoDir, wt, false);
+  removeFolderContainers(dirs);
   const stays = fs.existsSync(wt) ? [`the checkout ${wt} stays on the disk: ${cut(String(err?.message ?? 'it could not be removed').split('\n')[0], 200)}`] : [];
   return [...stays, ...containerLines(dirs, wt)];
 }
@@ -2353,6 +2359,7 @@ function revertPr(ctx, batch, why, repoDir, named) {
       if (made && !keep) git(repoDir, ['branch', '-D', branch], { allowFail: true });
       if (fs.existsSync(wt)) lines.push(removed ?? `the checkout ${wt} stays on the disk`);
       else recordCheckout(repoDir, wt, false);
+      removeFolderContainers(dirs);
       lines.push(...containerLines(dirs, wt));
     }
   } catch (e) {
