@@ -525,7 +525,7 @@ export class Tick {
       let free = true;
       for (const { id } of first) {
         yield;
-        free = this.landOne(this.b.batches.get(id));
+        free = yield* this.landOneAndPush(this.b.batches.get(id));
         if (!free) break;
       }
       if (!free) continue;
@@ -541,12 +541,19 @@ export class Tick {
           if (/^the lock /.test(e.message)) continue;
           this.say(`${e.message}${e.hint ? ` (${e.hint})` : ''}`);
         }
+        yield* this.pushes();
       }
       for (const { id } of rest) {
         yield;
-        if (!this.landOne(this.b.batches.get(id))) break;
+        if (!(yield* this.landOneAndPush(this.b.batches.get(id)))) break;
       }
     }
+  }
+
+  *landOneAndPush(batch) {
+    const free = this.landOne(batch);
+    yield* this.pushes();
+    return free;
   }
 
   landKey(batch) {
@@ -586,7 +593,7 @@ export class Tick {
     return true;
   }
 
-  // after the landings of a round: the target's tip goes to push.branch
+  // pushed before each landing check and at the start of each pass: a hub that restarts right after a landing pushes that tip first
   *pushes() {
     const b = this.b;
     if (!pushBranch(b)) return;
@@ -954,8 +961,8 @@ export class Tick {
   *lands() {
     yield* this.remotes();
     yield* this.merged();
-    yield* this.landings();
     yield* this.pushes();
+    yield* this.landings();
     yield* this.looks();
   }
 

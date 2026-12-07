@@ -210,8 +210,8 @@ test('the release step lists the cards that wait for it with what to mend, and r
   e.ok(['changelog', '1', 'fixed: The owner command no longer lists ideas.']);
   const preview = e.ok(['release', '0.3.0', '--date', '2026-12-07']);
   assert.match(preview, /^2 cards wait for the release \(a probe reads CHANGELOG\.md\): 1 2$/m);
-  assert.match(preview, /^  1 · P1 · to mend: Fixed: The owner command no longer lists ideas\.$/m);
-  assert.match(preview, /^  2 · P2 · no line yet: minions changelog 2 "<group>: <line>"$/m);
+  assert.match(preview, /^  1 · P1 · written by hand, not by the release · to mend: Fixed: The owner command no longer lists ideas\.$/m);
+  assert.match(preview, /^  2 · P2 · written by hand, not by the release · no line yet: minions changelog 2 "<group>: <line>"$/m);
   assert.equal(fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8'), OLD);
   commitFile(e.dir, 'CHANGELOG.md', OLD.replace('- A fix written before cards carried their lines.', '- A fix written before cards carried their lines.\n- The owner command no longer lists ideas.'), 'mend the line');
   const written = e.ok(['release', '0.3.0', '--date', '2026-12-07', '--write', '--words', 'yes, release it']);
