@@ -1287,6 +1287,16 @@ export class Board {
     });
   }
 
+  decidedOnTag(q) {
+    const s = q.waits === 'nothing' && q.series ? this.series.get(q.series) : null;
+    if (!s) return null;
+    const whenOf = (i) => Math.max(s.tickN?.[i] ?? 0, s.tickN?.all ?? 0);
+    const owed = s.criteria.flatMap((x, i) => (x.by === 'owner' ? [i] : []));
+    const whole = (s.tickN?.all ?? 0) > q.n;
+    const each = owed.length > 0 && owed.every((i) => s.ticks.has(i) || s.ticks.has('all')) && Math.max(...owed.map(whenOf)) > q.n;
+    return whole || each ? { cards: [], why: `the tag ${s.tag} was ticked after the question was asked` } : null;
+  }
+
   // a question about one card that nothing waits on leaves the owner's list once he ticks that card, sends it back or drops it after it was asked
   decidedOnCard(q) {
     const c = q.waits === 'nothing' && q.card && !q.blocks.length && !q.refs.length ? this.cards.get(q.card) : null;
@@ -1294,15 +1304,10 @@ export class Board {
     if (c.mark === 'dropped') return { cards: [c.no], why: `card ${c.no} was dropped` };
     if (c.returns.some((r) => r.n > q.n)) return { cards: [c.no], why: `card ${c.no} was sent back after the question was asked` };
     if (c.tickN?.all > q.n) return { cards: [c.no], why: `card ${c.no} was ticked after the question was asked` };
-    return null;
-  }
-
-  // a question about a tag that nothing waits on leaves the owner's list once he ticks the whole tag after it was asked
-  decidedOnTag(q) {
-    const s = q.waits === 'nothing' && q.series ? this.series.get(q.series) : null;
-    const at = s?.tickN?.all;
-    if (!(at > q.n)) return null;
-    return { cards: [], why: `the tag ${s.tag} was ticked after the question was asked` };
+    const owed = this.cardStatus(c).items.filter((x) => x.type === 'criterion' && x.c.by === 'owner');
+    if (!owed.length || !owed.every((x) => x.ok)) return null;
+    const last = Math.max(...owed.map((x) => c.tickN?.[x.index] ?? 0));
+    return last > q.n ? { cards: [c.no], why: `card ${c.no} was ticked after the question was asked` } : null;
   }
 
   allFinished(cards) {
