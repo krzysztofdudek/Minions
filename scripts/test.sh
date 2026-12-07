@@ -26,4 +26,5 @@ if [ -n "$agents" ]; then
   echo "$agents" >&2
   status=1
 fi
+devcontainer exec --workspace-folder . node -e 'require("fs").rmSync(require("path").join(require("os").tmpdir(), "minions-stops-" + process.argv[1] + ".log"), { force: true })' "$run" || echo "cannot remove the stops file of this run" >&2
 exit "$status"
