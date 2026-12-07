@@ -24,7 +24,7 @@ import { turnText } from './turns.mjs';
 import { runnerOf, refuseWorkflowsOff, stopAgentTree, reconcileAgents } from './runners.mjs';
 import { SCRIPT } from './context.mjs';
 import { CHANGELOG, parseChangelog, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
-import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive } from './util.mjs';
+import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
 
 export function workerPrompt(ctx, role, lbl, dir, code) {
   return `You are a Minions ${role}. Go to ${dir} and run: ${ctx.m} brief ${lbl}${code ? ` --code ${code}` : ''}. Do what it prints. End with the one line the tool gives you.`;
@@ -925,6 +925,41 @@ function devContainers(dirs) {
     return r.status === 0 ? r.stdout.split('\n').map((x) => x.trim()).filter(Boolean) : [];
   });
   return [...new Set(ids)];
+}
+
+// a new path each time: the dev container of a folder is found by its path, and a container whose folder is removed keeps that path
+function landingPlace(ctx, repoDir, name) {
+  let wt;
+  do wt = worktreePath(ctx, repoDir, `${name}-${randomBase36(10)}`);
+  while (fs.existsSync(wt));
+  fs.mkdirSync(path.dirname(wt), { recursive: true });
+  return wt;
+}
+
+function checkoutRecord(repoDir) {
+  return path.join(commonDir(repoDir), 'minions-landing-checkouts.json');
+}
+
+function recordedCheckouts(repoDir) {
+  const list = readJson(checkoutRecord(repoDir), []);
+  return Array.isArray(list) ? list.filter((x) => typeof x === "string") : [];
+}
+
+function recordCheckout(repoDir, wt, add) {
+  const list = [...recordedCheckouts(repoDir).filter((x) => x !== wt), ...(add ? [wt] : [])];
+  if (list.length) writeJson(checkoutRecord(repoDir), list);
+  else fs.rmSync(checkoutRecord(repoDir), { force: true });
+}
+
+function endLandingFolder(ctx, repoDir, wt) {
+  removeWorktree(ctx, repoDir, wt, null);
+  fs.rmSync(wt, { recursive: true, force: true });
+  git(repoDir, ['worktree', 'prune'], { allowFail: true });
+  if (!fs.existsSync(wt)) recordCheckout(repoDir, wt, false);
+}
+
+function clearCheckouts(ctx, repoDir) {
+  for (const wt of recordedCheckouts(repoDir)) endLandingFolder(ctx, repoDir, wt);
 }
 
 export function removeWorktree(ctx, repoDir, wt, branch) {
@@ -2155,15 +2190,13 @@ export function revert(ctx, batch, why, { named = null } = {}) {
   if (named) throw new Refusal(`--commit names where a revert made for a pull request was found; B${batch.no} is reverted by the tool itself`, ctx.retry('', { drop: ['commit'] }));
   const release = landLock(ctx, repoDir);
   let wt = null;
-  let made = false;
   try {
+    clearCheckouts(ctx, repoDir);
     recoverLanding(ctx, repoDir, batch.repo ?? null);
     const tip = revParse(repoDir, targetRef(b, batch.repo ?? null));
-    wt = worktreePath(ctx, repoDir, `${b.loop}-B${batch.no}-revert`);
-    if (fs.existsSync(wt)) throw new Refusal(`${wt} exists already`, `do: remove ${wt}, then ${ctx.cmd(`revert B${batch.no} --why "…"`)}`);
-    fs.mkdirSync(path.dirname(wt), { recursive: true });
+    wt = landingPlace(ctx, repoDir, `${b.loop}-B${batch.no}-revert`);
+    recordCheckout(repoDir, wt, true);
     git(repoDir, ['worktree', 'add', '-q', '--detach', wt, tip]);
-    made = true;
     const info = commitInfo(wt, batch.landed.commit);
     const args = info.parents.length > 1 ? ['revert', '--no-commit', '-m', '1', batch.landed.commit] : ['revert', '--no-commit', `${batch.base}..${batch.landed.commit}`];
     const r = git(wt, args, { allowFail: true });
@@ -2181,7 +2214,7 @@ export function revert(ctx, batch, why, { named = null } = {}) {
     const runText = v.check ? `${v.check.check} green (R${v.check.no})` : 'no landing check';
     return [`B${batch.no} reverted at ${short(commit)} · ${runText} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`];
   } finally {
-    if (made && fs.existsSync(wt)) removeWorktree(ctx, repoDir, wt, null);
+    if (wt) endLandingFolder(ctx, repoDir, wt);
     release();
   }
 }
@@ -2253,12 +2286,12 @@ function revertPr(ctx, batch, why, repoDir, named) {
   const branch = `minions/${b.loop}/B${batch.no}-revert`;
   if (revParse(repoDir, `refs/heads/${branch}`)) throw new Refusal(`B${batch.no} has a revert waiting on branch ${branch} already`, `do: push ${branch} and open a pull request into ${b.branchOf(batch.repo ?? null)}; to make it again, delete the branch, then ${again}`);
   const release = landLock(ctx, repoDir);
-  const wt = worktreePath(ctx, repoDir, `${b.loop}-B${batch.no}-revert`);
+  clearCheckouts(ctx, repoDir);
+  const wt = landingPlace(ctx, repoDir, `${b.loop}-B${batch.no}-revert`);
   let made = false;
   let keep = false;
+  recordCheckout(repoDir, wt, true);
   try {
-    if (fs.existsSync(wt)) throw new Refusal(`${wt} exists already`, `do: remove ${wt}, then ${again}`);
-    fs.mkdirSync(path.dirname(wt), { recursive: true });
     git(repoDir, ['worktree', 'add', '-q', '-b', branch, wt, t.tip]);
     made = true;
     const undo = git(repoDir, ['-c', 'user.name=minions', '-c', 'user.email=minions@localhost', 'commit-tree', `${change.from}^{tree}`, '-p', change.to, '-m', `undo B${batch.no}`]).out;
@@ -2282,6 +2315,7 @@ function revertPr(ctx, batch, why, repoDir, named) {
     ];
   } finally {
     if (made) removeWorktree(ctx, repoDir, wt, keep ? null : branch);
+    if (!fs.existsSync(wt)) recordCheckout(repoDir, wt, false);
     release();
   }
 }

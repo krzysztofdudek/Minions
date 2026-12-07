@@ -204,7 +204,18 @@ export function agentPidFile(ctx, a) {
   return ctx.local('agents', `A${a.first}.pid`);
 }
 
+// a process number means something only on the machine that started the agent: another clone's agent is stopped there
+export function startedElsewhere(ctx, a) {
+  return splitId(a.id)[0] !== writerId(ctx.root);
+}
+
+export function machineOfAgent(ctx, a) {
+  const writer = splitId(a.id)[0];
+  return ctx.board().events.filter((e) => e.do === 'clone' && e.machine && splitId(e.id)[0] === writer).pop()?.machine ?? null;
+}
+
 export function stopAgentTree(ctx, a) {
+  if (startedElsewhere(ctx, a)) return;
   let child = null;
   try {
     child = Number(fs.readFileSync(agentPidFile(ctx, a), 'utf8').trim()) || null;
