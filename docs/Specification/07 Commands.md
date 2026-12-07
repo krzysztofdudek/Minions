@@ -93,6 +93,15 @@
   Otherwise it is refused and nothing is recorded; naming a decision of the owner needs his words.
   The page's End, which replaces a rule with a note that reaches nobody, keeps it too.
   Only `overturn`, and an answer that does not keep a question's default, send work back.
+- `narrow <D> --scope <s>…` or `narrow <D> --back`: any agent, without the owner's words, on a rule in force that is not a boundary (a boundary needs his words).
+  It records `decision.narrow` with the new scope: the rule keeps its number, text, author and words, and from then on reaches what the new scope names.
+  The new reach must lie inside the old one for every card and role, now and for cards filed later: its roles among the old ones (or the old one reaches every role), and each kind of ground the old one names met by grounds of the new one that sit on it or under it (a tag under the tag, an area under the area, a card that came from the card).
+  A wider reach, one only partly inside, the same reach, `once`, a new text and `--boundary` are refused and nothing is recorded; the refusal names `decide … --replaces D<n> --words "…"`, the owner's way to change it.
+  An agent's `decide` with the same text and `--replaces` of an owner's rule whose reach it narrows is refused with the `narrow` command instead.
+  `--back` gives the rule the reach the owner last gave it, past every narrowing an agent made since; it is refused when nothing is left to take back.
+  Work built under the rule is kept either way.
+  `show D<n>` lists each narrowing, who made it, when, and what the rule reached before.
+  The owner's daily line names each rule of his an agent narrowed in the last 24 hours, its reach before and now, and `narrow D<n> --back` while it can still be taken back.
 - `overturn <D> --words "…" ["<what holds instead>"]`: the owner's only.
   It ends the decision and records his ruling in its place, with the same scope and `overturns` naming it: the text he gives, or `D<n> no longer holds: <its text>`.
   Briefs from then on carry the new decision and not the old one.
