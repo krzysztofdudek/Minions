@@ -74,6 +74,10 @@ function cardChanges(b, e) {
       const p = b.probes.get(e.probe);
       return p ? one(p.card, `probe P${p.no} retired${why}`) : [];
     }
+    case 'probe.unretire': {
+      const p = b.probes.get(e.probe);
+      return p ? one(p.card, `probe P${p.no} guards again${why}`) : [];
+    }
     case 'exhibit': return one(e.card, `exhibit ${e.file}`);
     default: return [];
   }

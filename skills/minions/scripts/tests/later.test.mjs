@@ -122,7 +122,7 @@ test('the page and the hub say on each item how to put it off through an agent, 
   assert.doesNotMatch(home0, /data-act="notyet"|notyet:|notyetsave/);
   assert.ok(home0.includes(pagePiece(fs.readFileSync(PAGE_FILE, 'utf8').replace(/\r\n/g, '\n'), 'sayHtml')), 'the hub says it with the board page\'s own code');
   e.ok(['init', 'g', '--words', 'go']);
-  const hub = makeHub({ env: { ...e.env, MINIONS_HOME: path.join(e.base, 'home') }, syncEvery: 0 });
+  const hub = makeHub({ env: { ...e.env(), MINIONS_HOME: path.join(e.base, 'home') }, syncEvery: 0 });
   const port = await listenFree(hub.server, '127.0.0.1', 0);
   try {
     const home = await (await fetch(`http://127.0.0.1:${port}/`)).text();
