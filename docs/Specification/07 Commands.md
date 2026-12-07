@@ -334,6 +334,7 @@ With `--hand`, or while the engine is off, it prints a spawn prompt; with the en
 While no server or hub drives the engine, it says so instead, and that the worker starts only once one does (`serve`, or `hub`).
 The moves offer `--hand` for a batch a session holds.
 `cancel <B> --why "…"`: cards return to Ready; the worktree and the branch are removed when they hold no commit beyond the base, else the tool names them and leaves them; a record's worktree also stays, and is named, while it holds uncommitted changes, since a record's work need not be committed.
+An agent on the batch whose T3 run has ended while its thread still works is not stopped (11.2): `cancel` says so and that its thread is stopped in T3, the agent stays running until the thread ends, and the worktree and the branch stay; `tidy` keeps them too while that agent runs.
 
 ### 7.4.1 A checkout the platform made
 
