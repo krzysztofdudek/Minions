@@ -276,7 +276,7 @@ function dayBoards(boards) {
     const i = b.intake;
     const rows = i.cards.map((c) => '<li class="dl-row"><span class="dl-what">' + did[c.did] + '</span><span class="dl-card">card ' + c.no + ' · ' + esc(c.title) + '</span>' +
       (c.undo ? '<button type="button" class="btn sm quiet" data-act="' + (c.undo === 'drop' ? 'dropDay' : 'backDay') + '" data-board="' + esc(b.key) + '" data-name="' + esc(b.name) + '" data-arg="' + c.no + '" aria-label="Undo: ' + esc((c.undo === 'drop' ? 'drop' : 'bring back') + ' card ' + c.no + ' of ' + b.name) + '">Undo</button>' : '') + '</li>').join('');
-    return '<section class="dayline" aria-label="' + esc(i.label + ' · ' + b.name) + '"><h2 class="lbl">' + esc(i.label) + ' · ' + esc(b.name) + '</h2>' + i.lines.map((l) => '<p class="dl-say">' + esc(l.text) + '</p>').join('') + '<ul class="olist">' + rows + '</ul></section>';
+    return '<section class="dayline" aria-label="' + esc(i.label + ' · ' + b.name) + '"><h2 class="lbl">' + esc(i.label) + ' · ' + esc(b.name) + '</h2><div class="dl-list">' + i.lines.map((l) => '<p class="dl-say">' + esc(l.text) + '</p>').join('') + '<ul class="olist">' + rows + '</ul></div></section>';
   }).join('');
 }
 

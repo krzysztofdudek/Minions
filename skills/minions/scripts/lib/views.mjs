@@ -287,7 +287,7 @@ export function digest(ctx, { withRules = true } = {}) {
   if (o.own) op.push(plural(o.own, 'task of your own', 'tasks of your own'));
   if (o.merges) op.push(mergesText(merges(b)));
   if (op.length) lines.push(`on the owner: ${op.join(' · ')}     → ${ctx.m} owner`);
-  lines.push(...intakeOut(ctx, b));
+  lines.push(...intakeOut(ctx, b, { sentences: 3 }));
   const outside = outsideItems(ctx);
   if (outside.length) {
     lines.push(outsideText(outside.length));
@@ -888,11 +888,13 @@ function undoOfDay(b, c, did) {
   return c.mark === 'deferred' || c.mark === 'dropped' ? 'bring back' : null;
 }
 
-export function intakeOut(ctx, b) {
+export function intakeOut(ctx, b, { sentences = Infinity } = {}) {
   const i = intakeOf(ctx, b);
   if (!i) return [];
   const parts = Object.keys(DAY_WORDS).map((did) => [i.cards.filter((c) => c.did === did).map((c) => c.no), DAY_WORDS[did]]).filter(([nos]) => nos.length).map(([nos, what]) => `${plural(nos.length, 'card')} ${what} (${nos.join(' ')})`);
-  return [`${i.label}: ${parts.join(' · ')} · undo with ${ctx.m} reopen <card> --why "…", or for one taken in ${ctx.m} drop <card> --why "…" --words "…"`, ...i.lines.map((l) => `  ${l.text}`)];
+  const shown = i.lines.slice(Math.max(0, i.lines.length - sentences));
+  const more = i.lines.length - shown.length;
+  return [`${i.label}: ${parts.join(' · ')} · undo with ${ctx.m} reopen <card> --why "…", or for one taken in ${ctx.m} drop <card> --why "…" --words "…"`, ...shown.map((l) => `  ${l.text}`), ...(more ? [`  …and ${more} more: ${ctx.m} owner`] : [])];
 }
 
 const OWNER_KIND_ORDER = { question: 0, merge: 1, idea: 2 };

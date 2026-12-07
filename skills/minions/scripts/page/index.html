@@ -395,6 +395,7 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .dayline .dl-row { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--gray); min-width: 0; }
 .dayline .dl-what { flex: none; width: 9.5em; font: 600 max(11px, var(--t-min, 0px))/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--gray2); }
 .dayline .dl-card { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bone); }
+.dayline .dl-list { max-height: 12em; overflow-y: auto; overscroll-behavior: contain; }
 .foldtabs { display: flex; align-items: center; gap: 8px; flex: none; }
 
 .body.board { grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
@@ -1894,7 +1895,7 @@ function dayIntakeHtml(i) {
   const did = { taken: 'Taken into Ready', put: 'Put away', dropped: 'Dropped' };
   const rows = i.cards.map((c) => '<li class="dl-row" data-k="dl-' + c.no + '"><span class="dl-what">' + did[c.did] + '</span><span class="dl-card">card ' + c.no + ' · ' + esc(c.title) + '</span>' +
     (c.undo ? '<button type="button" class="btn sm quiet" data-act="' + (c.undo === 'drop' ? 'dropcard' : 'unpark') + '" data-arg="' + c.no + '" data-k="dl-undo-' + c.no + '" aria-label="Undo: ' + esc((c.undo === 'drop' ? 'drop' : 'bring back') + ' card ' + c.no) + '">Undo</button>' : '') + '</li>').join('');
-  return '<section class="dayline" aria-labelledby="dl-h"><h2 class="lbl" id="dl-h">' + esc(i.label) + '</h2>' + i.lines.map((l) => '<p class="dl-say">' + esc(l.text) + '</p>').join('') + '<ul class="olist">' + rows + '</ul></section>';
+  return '<section class="dayline" aria-labelledby="dl-h"><h2 class="lbl" id="dl-h">' + esc(i.label) + '</h2><div class="dl-list">' + i.lines.map((l) => '<p class="dl-say">' + esc(l.text) + '</p>').join('') + '<ul class="olist">' + rows + '</ul></div></section>';
 }
 function stageKey(it) { if (!it) return ''; const c = it.card && S.card[it.card]; return it.id + '|' + (c && c.data ? 'd' : '') + '|' + (it.cards || []).join(',') + (it.review ? '|' + it.review.stalled : '') + (it.where ? '|' + it.where + '|' + it.leftovers : ''); }
 function renderTurnSides() {
