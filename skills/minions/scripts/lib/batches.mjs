@@ -2442,9 +2442,8 @@ export function landHere(ctx, cards, { since } = {}) {
   return land(ctx, batch, { auto: false });
 }
 
+// run whatever probes.when says: a probe brought back unrun would be red at the next interval gate, which would blame a landing made while it was off guard
 function returnedProbes(b, batch) {
-  // when the standing probes do not run before a landing, none stops a landing, so a probe an undo brings back stops no undo either
-  if (b.config.probesWhen() !== 'landing') return [];
   const back = new Set(batch.active);
   const out = [];
   for (const t of b.probes.values()) {
