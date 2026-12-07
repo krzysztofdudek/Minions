@@ -286,7 +286,7 @@ The tags the tool sets itself, `blocker` (7.6) and `flaky` (7.5), need nobody's 
   A card cannot be filed into a closed tag, or into a tag under one.
   `add`, bulk `add`, `edit` and the `found` entries of a report refuse it and record nothing; the refusal names the tag to reopen.
   Other moves that would put unfinished work under a closed tag are refused too.
-  `tag <tag> --parent <parent>` is refused while a card of `<tag>`, or of a tag under it, is neither done nor dropped; the refusal names each such card, as closing does.
+  `tag <tag> --parent <parent>` is refused while a card of `<tag>`, or of a tag under it, is neither done nor dropped.
   `reopen` of a dropped card and `return` of a done card are refused while the card carries a closed tag or a tag under one.
   A card taken new from a file (`take`) is not refused: it leaves off each tag that is closed here, and the take says which tags it left off.
   A release is a tag of the family `release` with criteria.

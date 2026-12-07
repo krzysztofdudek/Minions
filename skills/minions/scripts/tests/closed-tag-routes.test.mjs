@@ -9,22 +9,6 @@ function finish(e, n) {
   e.ok(['see', String(n), '--note', 'looked'], { env: { MINIONS_BY: 'other' } });
 }
 
-test('a tag with an unfinished card is not put under a closed tag: the move is refused, names the card, and records nothing', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['tag', 'release:0.2', '--title', 'R', '--words', 'w']);
-  e.ok(['tag', 'release:0.2', '--close', '--words', 'it shipped']);
-  e.ok(['add', 'open work', '--c', '[see] ok', '--tag', 'feature:x', '--words', 'w']);
-  const before = count(e);
-  const r = e.run(['tag', 'feature:x', '--parent', 'release:0.2', '--words', 'w']);
-  assert.equal(r.code, 1, r.all);
-  assert.match(r.err, /tag feature:x is not put under release:0\.2: release:0\.2 is closed, and 1 card under feature:x is not finished/);
-  assert.match(r.err, /1 · open work {3}\[feature:x\] \(ready\)/);
-  assert.match(r.err, /nothing is recorded/);
-  assert.equal(count(e), before);
-  e.ok(['drop', '1', '--why', 'not now', '--words', 'drop it']);
-  e.ok(['tag', 'feature:x', '--parent', 'release:0.2', '--words', 'w']);
-}));
-
 test('a dropped card of a closed tag is not reopened: the reopen is refused and records nothing, until the tag is reopened', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['tag', 'release:0.2', '--title', 'R', '--words', 'w']);

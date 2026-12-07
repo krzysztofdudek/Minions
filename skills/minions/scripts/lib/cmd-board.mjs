@@ -153,7 +153,7 @@ export function cmdTag(ctx) {
     if (change === 'park') {
       ctx.append([...before, { do: 'tag', tag, state: 'parked', why: a.get('why') }]);
       said();
-      const n = b.tagCards(tag).filter((c) => b.column(c) !== 'done').length;
+      const n = b.tagCards(tag).filter((c) => !['done', 'dropped'].includes(b.column(c))).length;
       ctx.out(`tag ${tag} parked: ${plural(n, 'card')} put away`);
       return;
     }
@@ -240,12 +240,10 @@ function parentMove(ctx, tag) {
   }
   if (now === parent) return { event: null, text: `tag ${tag} is under ${parent} already` };
   const closed = b.closedAbove(parent);
-  const left = closed ? b.cardsLeft(tag).sort(compareNos) : [];
+  const left = closed ? b.cardsLeft(tag) : [];
   if (left.length) {
-    const tree = b.tagSubtree(tag);
-    const lines = left.map((c) => `  ${c.no} · ${cut(c.title, 80)}   [${c.tags.filter((t) => tree.has(t)).join(' ')}] (${b.column(c)})`);
-    const where = closed === parent ? `${parent} is closed` : `${parent} stands under ${closed}, which is closed`;
-    throw new Refusal(`tag ${tag} is not put under ${parent}: ${where}, and ${plural(left.length, 'card')} under ${tag} ${left.length === 1 ? 'is' : 'are'} not finished, and the move would leave ${left.length === 1 ? 'it' : 'them'} under a closed tag:\n${lines.join('\n')}\nfinish, drop or retag ${left.length === 1 ? 'it' : 'them'} first, or put ${tag} under a tag that is open; nothing is recorded`, ctx.cmd(`show tag:${tag}`));
+    const said = closed === parent ? `the tag ${parent} is closed` : `the tag ${parent} stands under ${closed}, which is closed`;
+    throw new Refusal(`${said}, so ${tag} with ${plural(left.length, 'unfinished card')} cannot be put under it, since the rules of ${closed} have ended; nothing is recorded`, `do: ${reopenStep(ctx, closed)}, then run the command again; or put ${tag} under an open tag, or take it out of the tree`);
   }
   return { event: { do: 'tag', tag, parent }, text: now ? `tag ${tag} moved from under ${now} to under ${parent}` : `tag ${tag} put under ${parent}` };
 }
@@ -706,15 +704,18 @@ export function refuseNewTag(ctx, tags, how = 'run the command again') {
     `do: ask the owner whether to start it, then ${how} with --words "<his exact words>"; or use a tag that exists, or none`);
 }
 
+function reopenStep(ctx, closed) {
+  const reopen = ctx.cmd(`tag ${closed} --reopen --words "<the owner's exact words>"`);
+  return ctx.isOwner ? reopen : `ask the owner whether to reopen ${closed}; if he does, ${reopen}`;
+}
+
 export function refuseClosedTags(ctx, tags, how = 'run the command again') {
   const b = ctx.board();
   for (const tag of new Set(tags.filter(Boolean).map(String))) {
     const closed = [tag, ...b.tagAncestors(tag)].find((t) => b.series.get(t)?.state === 'closed');
     if (!closed) continue;
     const said = closed === tag ? `the tag ${tag} is closed: a card cannot be filed into it` : `the tag ${tag} stands under ${closed}, which is closed: a card cannot be filed under it`;
-    const reopen = ctx.cmd(`tag ${closed} --reopen --words "<the owner's exact words>"`);
-    const step = ctx.isOwner ? reopen : `ask the owner whether to reopen ${closed}; if he does, ${reopen}`;
-    throw new Refusal(`${said}, since the rules of ${closed} have ended; nothing is recorded`, `do: ${step}, then ${how}; or file the card under an open tag, or none`);
+    throw new Refusal(`${said}, since the rules of ${closed} have ended; nothing is recorded`, `do: ${reopenStep(ctx, closed)}, then ${how}; or file the card under an open tag, or none`);
   }
 }
 
@@ -725,9 +726,7 @@ function refuseClosedCard(ctx, card, what) {
     const closed = b.closedAbove(tag);
     if (!closed) continue;
     const said = closed === tag ? `the tag ${tag} is closed` : `the tag ${tag} stands under ${closed}, which is closed`;
-    const reopen = ctx.cmd(`tag ${closed} --reopen --words "<the owner's exact words>"`);
-    const step = ctx.isOwner ? reopen : `ask the owner whether to reopen ${closed}; if he does, ${reopen}`;
-    throw new Refusal(`card ${card.no} cannot ${what}: ${said}, since the rules of ${closed} have ended; nothing is recorded`, `do: ${step}, then run the command again`);
+    throw new Refusal(`card ${card.no} cannot ${what}: ${said}, since the rules of ${closed} have ended; nothing is recorded`, `do: ${reopenStep(ctx, closed)}, then run the command again`);
   }
 }
 
@@ -1460,7 +1459,11 @@ export function cmdDecide(ctx) {
   if (!text) throw new UsageError('decide needs the text', `${ctx.m} decide "<text>" --scope worker`);
   const b = ctx.board();
   const replaces = a.all('replaces').flatMap((x) => splitTokens([x])).map((x) => ctx.resolve(x, ['decision']));
-  if (replaces.some((d) => d.by === 'owner')) ctx.requireOwner(`replacing ${replaces.filter((d) => d.by === 'owner').map((d) => 'D' + d.no).join(' ')}`);
+  if (replaces.some((d) => d.by === 'owner')) {
+    const narrows = !ctx.isOwner && replaces.length === 1 && replaces[0].text === text && !a.has('boundary') && !replaces[0].boundary && a.has('scope') && b.reachInside({ ...replaces[0], scope: parseScopes(ctx, a.all('scope')), meets: 'card' }, replaces[0]);
+    if (narrows) throw new Refusal(`replacing D${replaces[0].no} is the owner's, but a reach inside the one it has now keeps its text and his words: narrow it instead; nothing is recorded`, ctx.cmd(`narrow D${replaces[0].no} ${a.all('scope').map((x) => `--scope ${quote(x)}`).join(' ')}`));
+    ctx.requireOwner(`replacing ${replaces.filter((d) => d.by === 'owner').map((d) => 'D' + d.no).join(' ')}`);
+  }
   let accepts = a.get('accepts');
   if (accepts) {
     for (const p of accepts.split(/\s+/)) {
@@ -1510,6 +1513,44 @@ export function cmdOverturn(ctx) {
   ctx.out(`D${old.no} overturned: D${d.no} in its place, ${reachText(nb, nd)}`);
   held.lines.forEach((l) => ctx.out(l));
   overlapLines(nb, nd).forEach((l) => ctx.out(l));
+}
+
+// An agent narrows whom a rule reaches without asking: the text, the number and the owner's words stay, and only a reach inside the old one is taken.
+export function cmdNarrow(ctx) {
+  const a = ctx.args;
+  const [label, ...rest] = a.pos;
+  if (!label) throw new UsageError('narrow needs the rule', `${ctx.m} narrow <D> --scope <s>…   or   ${ctx.m} narrow <D> --back`);
+  const d = ctx.resolve(label, ['decision']);
+  const b = ctx.board();
+  const none = 'nothing is recorded';
+  const replace = (what) => ctx.cmd(`decide ${quote(rest.length ? rest.join(' ') : d.text)} --scope <s>… --replaces D${d.no}${what} --words "<the owner's exact words>"`);
+  if (!b.decisionInForce(d)) throw new Refusal(`D${d.no} is not in force, so it reaches nobody to narrow; ${none}`, ctx.cmd('list decisions'));
+  if (rest.length) throw new Refusal(`narrow changes only whom D${d.no} reaches, never its text: a new text is the owner's; ${none}`, replace(d.boundary ? ' --boundary' : ''));
+  if (a.bool('back')) {
+    if (a.has('scope')) throw new Refusal(`--back gives D${d.no} the reach it had before its last narrowing: it takes no --scope; ${none}`, ctx.retry('', { drop: ['scope'] }));
+    const last = b.narrowingToUndo(d);
+    if (!last) throw new Refusal(`D${d.no} has no narrowing to take back: it reaches what it was given; ${none}`, ctx.cmd(`show D${d.no}`));
+    ctx.append([{ do: 'decision.narrow', decision: d.id, scope: last.scope, meets: last.meets ?? undefined, back: true }]);
+    const nb = ctx.board();
+    ctx.out(`D${d.no} reaches again what it reached before ${last.by} narrowed it: it ${reachText(nb, nb.decisions.get(d.id))}`);
+    return;
+  }
+  if (!a.has('scope')) throw new UsageError('narrow needs the new reach: --scope, as many as it needs', ctx.retry('--scope <s>', { drop: ['scope'] }));
+  const scope = parseScopes(ctx, a.all('scope'));
+  if (scope.includes('once')) throw new Refusal(`--scope once ends D${d.no} for everyone: ending a rule is not narrowing it; ${none}`, d.by === 'owner' ? ctx.cmd(`overturn D${d.no} --words "<the owner's exact words>"`) : ctx.retry('', { drop: ['scope'] }));
+  if (d.boundary && !ctx.isOwner) ctx.requireOwner(`narrowing the boundary D${d.no}`);
+  const closed = scope.filter((f) => f.startsWith('tag:') && b.tagInClosedBranch(f.slice(4))).map((f) => f.slice(4));
+  if (closed.length) throw new Refusal(`${closed.join(', ')} ${closed.length > 1 ? 'are' : 'is'} in a closed branch, whose work is finished: narrowed to it, D${d.no} would reach no work left; ${none}`, ctx.retry('--scope <s>', { drop: ['scope'] }));
+  const now = { ...d, scope, meets: 'card' };
+  if (b.reachInside(now, d) && b.reachInside(d, now)) throw new Refusal(`D${d.no} ${reachText(b, d)} already: that reach narrows nothing; ${none}`, ctx.retry('--scope <s>', { drop: ['scope'] }));
+  if (!b.reachInside(now, d)) {
+    const part = b.reachInside(d, now) ? 'is wider than' : 'is not inside';
+    throw new Refusal(`D${d.no} ${reachText(b, d)}, and the reach you gave (${reachText(b, now).replace(/^reaches /, '')}) ${part} it: it would take a card or a role the rule does not reach now, and widening a rule is the owner's; ${none}`, replace(d.boundary ? ' --boundary' : ''));
+  }
+  const was = reachText(b, d);
+  ctx.append([{ do: 'decision.narrow', decision: d.id, scope, meets: 'card' }]);
+  const nb = ctx.board();
+  ctx.out(`D${d.no} narrowed: it now ${reachText(nb, nb.decisions.get(d.id))}, where before it ${was.replace(/^reaches /, 'reached ')}. Its text${d.by === 'owner' ? ' and the owner\'s words' : ''} stay${d.by === 'owner' && !ctx.isOwner ? `; he sees it in his daily line and takes it back with ${ctx.cmd(`narrow D${d.no} --back`)}` : ''}`);
 }
 
 export function askedTo(q) {
