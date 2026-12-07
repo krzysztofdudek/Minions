@@ -9,7 +9,7 @@ test('an idea about work the owner accepted stays with the lead: the owner gets 
   e.ok(['add', 'a defect in it', '--kind', 'defect', '--caused-by', '1', '--plain', 'You would find things sooner.']);
   e.ok(['add', 'a product idea', '--kind', 'idea', '--plain', 'You would wait less.']);
   const owner = e.ok(['owner']);
-  assert.match(owner, /idea 3 · a product idea: You would wait less/);
+  assert.match(owner, /3 · idea · a product idea: You would wait less/);
   assert.doesNotMatch(owner, /a defect in it/);
   assert.doesNotMatch(owner, /to be written up for you/);
   assert.deepEqual(e.json(['owner']).to_write_up, []);

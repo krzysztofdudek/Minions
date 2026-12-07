@@ -548,3 +548,14 @@ test('a revert takes back the probe replacements of its batch, whichever of two 
     }));
   }
 });
+
+test('a replacement that gives a file its command does not reach is refused, and nothing is recorded', withEnv({}, (e) => {
+  const { wt, twin, report } = faultyProbe(e);
+  commitFile(wt, 'about.txt', 'about us\n', '1: about page');
+  const stray = path.join(e.dir, '.minions', 'probes', 'B1', 'stray.mjs');
+  writeFile(stray, SAYS('about us'));
+  const refused = report([{ ...twin, files: [...twin.files, stray] }]);
+  assert.equal(refused.code, 1);
+  assert.match(refused.err, /the twin of P1: its file stray\.mjs is not reached by its command; nothing is recorded/);
+  assert.equal(e.json(['show', 'B1']).state, 'open');
+}));
