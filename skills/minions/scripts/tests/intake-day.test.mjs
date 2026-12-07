@@ -62,6 +62,17 @@ test('a card the lead took and the owner then changed has no undo left to offer'
   assert.deepEqual(day.cards.map((c) => [c.no, c.undo]), [[2, null], [3, 'bring back']]);
 }));
 
+test('a card the lead put away and the owner then dropped himself keeps no undo: the drop is his', withEnv({ git: false }, (e) => {
+  setUp(e);
+  decided(e);
+  e.ok(['drop', '3', '--why', 'never', '--words', 'nigdy']);
+  const day = e.json(['board']).intake;
+  assert.deepEqual(day.cards.map((c) => [c.no, c.did, c.undo]), [[2, 'taken', 'drop'], [3, 'put', null]]);
+  e.ok(['reopen', '3', '--why', 'again', '--words', 'jednak']);
+  e.ok(['defer', '3', '--why', 'not now after all', '--line', LINE_PUT], LEAD);
+  assert.deepEqual(e.json(['board']).intake.cards.map((c) => [c.no, c.undo]), [[2, 'drop'], [3, 'bring back']], 'the lead\'s own later act is its to undo again');
+}));
+
 test('a line goes only with the lead\'s intake: the owner\'s own accept refuses one and records nothing', withEnv({ git: false }, (e) => {
   setUp(e);
   const r = e.run(['accept', '2', '--words', 'go', '--line', LINE_TAKEN]);
