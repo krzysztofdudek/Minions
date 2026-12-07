@@ -113,7 +113,10 @@ test('closing a branch lists its rules; they reach no brief afterwards, and one 
   assert.deepEqual(e.json(['list', 'decisions']).decisions.filter((d) => d.inForce).map((d) => d.label), ['D4']);
 
   assert.match(e.ok(['decide', 'ecom pages stay light', '--scope', 'area:shop', '--scope', 'worker', '--replaces', 'D2']), /^D5 recorded/m);
-  e.ok(['add', 'second page', '--c', 'works', '--tag', 'ecom-template:1.0.0', '--area', 'shop', '--words', 'w']);
+  const filed = e.run(['add', 'second page', '--c', 'works', '--tag', 'ecom-template:1.0.0', '--area', 'shop', '--words', 'w']);
+  assert.equal(filed.code, 1, filed.all);
+  assert.match(filed.err, /the tag ecom-template:1\.0\.0 stands under release:2\.2\.0, which is closed: a card cannot be filed under it/);
+  e.ok(['add', 'second page', '--c', 'works', '--area', 'shop', '--words', 'w']);
   const got = briefs(e, 2);
   for (const [role, brief] of Object.entries(got)) {
     assert.doesNotMatch(brief, /the release keeps its old api|nothing about payments|D2 /, `${role} brief carries no rule of the closed branch`);
