@@ -2310,14 +2310,52 @@ function undoTwins(ctx, batch) {
   return lines;
 }
 
+// without a commit the target does not move, but a probe the undo brings back still has to pass on the target's tip
+function revertInRecord(ctx, batch, why, repoDir) {
+  const release = repoDir ? landLock(ctx, repoDir) : null;
+  const lines = [];
+  try {
+    const red = returnedRed(ctx, batch, repoDir, lines);
+    if (red) throw withLines(new Refusal(`B${batch.no} not reverted: P${red.probe.no} (card ${red.card.no}: ${red.card.title}) fails on the target; nothing was recorded`, `do: look at the output (${ctx.cmd(`log R${red.run.no}`)})`), lines);
+    const b = ctx.board();
+    ctx.append([{ do: 'batch.revert', batch: batch.id, commit: null, why }]);
+    lines.unshift(`B${batch.no} reverted in the record${b.broughtNothing(batch) ? ', since it brought no commit of its own' : ''}; cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`);
+    lines.push(...undoTwins(ctx, batch));
+    return lines;
+  } finally {
+    release?.();
+  }
+}
+
+function returnedRed(ctx, batch, repoDir, lines) {
+  const b = ctx.board();
+  const returning = returnedProbes(b, batch);
+  if (!returning.length) return null;
+  if (!repoDir) return failingProbe(ctx, batch, ctx.root, returning);
+  let wt = null;
+  try {
+    wt = landingPlace(ctx, repoDir, `${b.loop}-B${batch.no}-revert`);
+    recordCheckout(repoDir, wt, true);
+    git(repoDir, ['worktree', 'add', '-q', '--detach', wt, revParse(repoDir, targetRef(b, batch.repo ?? null))]);
+    return failingProbe(ctx, batch, wt, returning);
+  } finally {
+    if (wt) lines.push(...endLandingFolder(ctx, repoDir, wt));
+  }
+}
+
+function failingProbe(ctx, batch, dir, probes) {
+  for (const p of probes) {
+    const r = runProbe(ctx, p, dir, { expect: 'pass', where: 'landing', batch: batch.id });
+    if (r.exit !== 0 || r.tampered) return { probe: p, card: ctx.board().cards.get(p.card), run: r };
+  }
+  return null;
+}
+
 export function revert(ctx, batch, why, { named = null } = {}) {
   const b = ctx.board();
   if (batch.state !== 'landed') throw new Refusal(`B${batch.no} is ${batch.state}, not landed`, ctx.cmd(`show B${batch.no}`));
   const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
-  if (!repoDir || !batch.landed.commit || b.broughtNothing(batch)) {
-    ctx.append([{ do: 'batch.revert', batch: batch.id, commit: null, why }]);
-    return [`B${batch.no} reverted in the record${b.broughtNothing(batch) ? ', since it brought no commit of its own' : ''}; cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`, ...undoTwins(ctx, batch)];
-  }
+  if (!repoDir || !batch.landed.commit || b.broughtNothing(batch)) return revertInRecord(ctx, batch, why, repoDir);
   if (deliversPr(b) && !batch.here) return revertPr(ctx, batch, why, repoDir, named);
   if (named) throw new Refusal(`--commit names where a revert made for a pull request was found; B${batch.no} is reverted by the tool itself`, ctx.retry('', { drop: ['commit'] }));
   const release = landLock(ctx, repoDir);
