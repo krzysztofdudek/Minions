@@ -828,11 +828,16 @@ export function cmdEdit(ctx) {
     throw new Refusal(`card ${card.no} already has ${card.criteria.length} criteri${card.criteria.length === 1 ? 'on' : 'a'}: --c would not say whether to add or replace them, so nothing is recorded`,
       `do: add one with ${ctx.cmd(`edit ${card.no} --add-c "<criterion>"`)}, or replace the whole list with ${ctx.cmd(`edit ${card.no} --replace-c "<criterion>"`)} (repeat the flag for each criterion)`);
   }
+  if (a.has('c') && a.has('replace-c')) {
+    throw new Refusal(`card ${card.no}: --c and --replace-c both given would drop the criteria of one of them without a word, so nothing is recorded`,
+      `do: give the whole list under --replace-c, repeating the flag for each criterion: ${ctx.cmd(`edit ${card.no} --replace-c "<criterion>"`)}`);
+  }
   if (a.has('c')) set.criteria = parseCriteria(ctx, a.all('c'), b.config.landCheck());
   if (a.has('replace-c')) set.criteria = parseCriteria(ctx, a.all('replace-c'), b.config.landCheck());
   if (a.has('add-c')) {
-    const added = parseCriteria(ctx, a.all('add-c'), b.config.landCheck()).filter((c) => !card.criteria.some((old) => sameCriterion(old, c)));
-    if (added.length) set.criteria = [...card.criteria, ...added];
+    const base = set.criteria ?? card.criteria;
+    const added = parseCriteria(ctx, a.all('add-c'), b.config.landCheck()).filter((c) => !base.some((old) => sameCriterion(old, c)));
+    if (added.length) set.criteria = [...base, ...added];
   }
   if (a.has('class')) {
     if (!CLASSES.includes(a.get('class'))) throw new Refusal(`class is routine, standard or critical, got ${a.get('class')}`, ctx.retry());

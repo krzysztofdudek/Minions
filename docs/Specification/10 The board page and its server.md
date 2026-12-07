@@ -148,6 +148,7 @@ The board page reaches its server by relative addresses, so the same page works 
                "checking": [card…], "done": { "count", "latest": [card…30] }, "parked": { "count", "latest": [card…10] } },
   "reviews": [ { "label", "kind": "batch|debt", "repo", "area", "reviewer", "since", "batches": ["B1", …], "cards": [<no>, …] } … every open review ],
   "handed": [ { "batch", "text", "worker", "session", "model", "at", "cards": [<no>], "line" } … every batch a session handed out and still holds ],
+  "intake": { "label": "the lead's intake of the last day", "cards": [ { "no", "title", "did": "taken|put|dropped", "undo": "drop|bring back|null" } ], "lines": [ { "text": "<the lead's --line sentence>", "cards": [<no>] } ] } or null when the lead took, put away and dropped nothing in the last 24 hours (`owner --json` carries the same object under `intake`),
   "waiting": [ { "kind": "question|merge", "item" (what `later` takes), "label", "title", "default", "options", "parts" (a question), "since", "holds": <cards held>, "exhibits": […], "ref", "cards", "by", "card" } ],
   "settle": [ { "kind": "tick|ideas|considering|markers|refs|away|stalled", "line", "cards": [<no>], "lead": "L<n>" (its open lead call) or null, "console": <true when no lead will take it> } … what waits for whoever leads the board (7.3) ],
   "outside": [ { "label", "title", "who", "default", "since", "holds", "cards", "line", "cmd" } ],
@@ -211,7 +212,8 @@ The page is an application of four screens, designed in `docs/board-interface.md
 They carry no dot and no count; only For you (the decisions that wait) and Live (the agents at work) count in the navigation.
 The register of a tag is a part of Plan (below).
 The old addresses open the right thing: `#/series/<tag>` opens that tag on Plan and `#/series` opens Plan; no label, message or address the page shows says series.
-For you is one list of what the owner can decide or answer and nothing else: the questions to him, his own tasks, the pull requests that wait only on his merge, and what stopped all work for a reason only he can lift (agents cannot run for lack of credit, or the engine is off while cards in Ready or in work wait; a used daily budget is the engine's question).
+For you is one list of what the owner can decide or answer, and what stopped all work for a reason only he can lift: the questions to him, his own tasks, the pull requests that wait only on his merge, and what stopped all work (agents cannot run for lack of credit, or the engine is off while cards in Ready or in work wait; a used daily budget is the engine's question).
+Above that list, and only when there is any, the day line shows the lead's intake of the last 24 hours: the cards it took into Ready, put away and dropped, each with its undo where the card still stands as the line says, then the plain sentences the lead gave with `--line` (10.2 `intake`). It is information, not a decision, so it is never counted on the For you rail or in its header.
 The first item is open and the others are folded to their question and how many cards wait on them; after an act on the open item the next one opens.
 They are ordered by what stopped all work, then by how many cards each holds, then by how long each has run on an assumed answer, then by age.
 Its header says how many decisions wait and nothing more; it gives no account since the last visit.

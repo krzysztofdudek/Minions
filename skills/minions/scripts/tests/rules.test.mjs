@@ -17,8 +17,12 @@ test('the worker of an open batch edits none of its cards; on an accepted card o
   assert.match(own.err, /you carry B1: its worker does not edit its cards/);
   assert.match(own.err, /^do: /m);
   e.ok(['cancel', 'B1', '--why', 'reshape']);
-  assert.equal(e.run(['edit', '1', '--c', '[run] it builds']).code, 1);
-  assert.equal(e.run(['edit', '1', '--c', '[run] it builds', '--c', '[see] it looks fine']).code, 1);
+  const drops = e.run(['edit', '1', '--replace-c', '[run] it builds']);
+  assert.equal(drops.code, 1);
+  assert.match(drops.err, /removing a criterion of card 1/);
+  const changes = e.run(['edit', '1', '--replace-c', '[run] it builds and starts', '--replace-c', '[see] it looks fine', '--replace-c', '[run] it has a title']);
+  assert.equal(changes.code, 1);
+  assert.match(changes.err, /changing the \[see\] criterion 2 of card 1/);
   assert.equal(e.run(['edit', '1', '--kind', 'idea']).code, 1);
   assert.equal(e.run(['edit', '1', '--class', 'routine']).code, 1);
   e.ok(['edit', '1', '--replace-c', '[run] it builds and starts', '--replace-c', '[see] it reads well', '--replace-c', '[run] it has a title']);
