@@ -756,8 +756,17 @@ export class Board {
       for (const r of this.requirementsOf(card)) if (changedSinceAgreed(r)) out.push({ kind: 'requirement', card: r });
       if (card.sent) out.push({ kind: 'sent', of: card });
     }
+    if (this.waitsForRelease(card)) out.push({ kind: 'release', card });
     for (const q of this.holdsOn(card)) out.push({ kind: 'question', question: q });
     return out;
+  }
+
+  waitsForRelease(card) {
+    return this.m(`release:${card.id}`, () => {
+      if (this.column(card) !== 'ready') return null;
+      const probes = this.liveProbes(card).filter(readsReleaseNotes);
+      return probes.length ? probes : null;
+    });
   }
 
   holdsOn(card) {
@@ -1369,9 +1378,16 @@ function acceptAtAdd(b, card, e) {
   return null;
 }
 
+const RELEASE_NOTES = 'CHANGELOG.md';
+
+function readsReleaseNotes(probe) {
+  return String(probe.cmd ?? '').includes(RELEASE_NOTES);
+}
+
 export function blockerText(x) {
   if (x.kind === 'after') return `card ${x.card.no}`;
   if (x.kind === 'requirement') return `requirement ${x.card.no}, changed since agreed`;
+  if (x.kind === 'release') return `the release (a probe reads ${RELEASE_NOTES})`;
   if (x.kind === 'deep') return `${x.card ? `card ${x.card.no}, in` : `area ${x.area}, held by`} B${x.batch.no}'s pull request (a batch on it would go over pr.depth)`;
   if (x.kind === 'two') return `the pull requests of ${x.batches.map((y) => `B${y.no}`).join(' and ')} (a batch stands on one)`;
   if (x.kind === 'sent') return `another board (sent there; minions send --back ${x.of.no})`;
