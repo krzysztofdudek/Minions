@@ -11,6 +11,9 @@ Lists that are empty are left out with their heading.
 # Worker brief · batch B3
 You carry batch B3 on the board "<goal, cut to 120 characters>". Work only in <worktree>, on branch <branch>. Do what the cards say and nothing else.
 
+## Catch up first                       (only when the target changed a file this batch's checkout changes too, and the batch does not hold its tip yet)
+<target> changed <files, at most 8>, which this checkout changes too: merge <target> into your branch (git merge <target> -m "<card>: catch up with <target>"), resolve what conflicts without leaving conflict markers, commit, and keep working on your cards. Catching up is not an attempt.
+
 ## Boundaries
 - D1 (owner: "<words>"): <text>
 

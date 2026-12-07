@@ -42,8 +42,8 @@
   `show` prints these links as `<name>#<number>`.
   In the hub, the card's page on either board shows each as a link with the other card's title and column, computed from the records as they are then; served by `serve`, or when the hub does not find the other board, it is the plain text `<name>#<number>`.
   `send` leaves them out.
-- `edit <card> [the add flags] [--add-c "<criterion>"]… [--replace-c "<criterion>"]… [--title "…"] [--after none]`: `--after none` takes every wait off the card and takes no card beside it. `--c` sets the criteria of a card that has none; on a card that has some it refuses and names `--add-c` (adds one) and `--replace-c` (replaces the whole list), so no criterion is dropped silently.
-  `--ref` sets the card's whole list of references and `--out` the one it goes out under (6.7).
+- `edit <card> [the add flags] [--add-c "<criterion>"]… [--replace-c "<criterion>"]… [--unref <system>:<key>]… [--replace-ref <system>:<key>]… [--title "…"] [--after none]`: `--after none` takes every wait off the card and takes no card beside it. `--c` sets the criteria of a card that has none; on a card that has some it refuses and names `--add-c` (adds one) and `--replace-c` (replaces the whole list), so no criterion is dropped silently.
+  `--ref` adds references to the ones the card has and keeps them; `--unref` takes one away alone; `--replace-ref` sets the whole list, and `--replace-ref ""` empties it. `--ref ""` is refused while the card has references, and the refusal names those flags, so none is dropped silently. `--out` names the one it goes out under (6.7).
   All of it or none: when one part is refused, nothing is recorded.
   4.1 says which edits are the owner's.
   `--from` and `--related` add links to the ones the card has; a label that is not a card replaces the card's `from`.
@@ -377,7 +377,7 @@ A batch can live in theirs.
 
 ### 7.5 Running checks and reporting
 
-- `run <check> [--cmd "<command>"] [--detach] [--not-covered "<text>"]` Runs the named check (or the given command under that name) through the system's shell (2.1) in the current checkout, after replacing `{dir}`, `{root}` and `{probes}`.
+- `run <check> [--cmd "<command>"] [--detach] [--not-covered "<text>"]` Runs the named check (or the given command under that name) through the system's shell (2.1) in the current checkout, after replacing `{dir}`, `{root}` and `{probes}`. In the checkout of an open batch whose target has changed a file that checkout changes too, one line follows the run's result: `B<n> <target> changed <files>, which this checkout changes too: merge <target> into your branch …`, the text of 8.1 `Catch up first`; it is printed only while the batch does not hold the target's tip, and it is no attempt.
   Environment: `MINIONS_DIR` (that checkout), `MINIONS_ROOT`, `MINIONS_PROBES` (`<root>/.minions/probes`); every other variable the check inherits from the command that runs it.
   The file the check is started from, under `local/runs/`, holds only those three variables, never the inherited environment with its tokens, and the tool creates it and its folder readable by their owner alone where the system has such a mode.
   An older version wrote the whole environment into these files and could leave one behind: every command that works on a record first removes each such file it finds under `local/runs/`.

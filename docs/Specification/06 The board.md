@@ -325,7 +325,7 @@ The tool never contacts the system (1.1): it records the reference, answers what
   A reference with no system or no key is refused, and the call records nothing.
 - A card carries any number of references, and one reference is carried by any number of cards: one ticket gives many cards, and one card can come from several tickets.
 - `add --ref`, the key `refs` (or `ref`) of a card in a list and of a `found` entry of a report (7.5), set them at filing.
-  `edit <card> --ref …` sets the card's whole list; `--ref ""` empties it.
+  `edit <card> --ref …` adds references to the card's list and keeps the others; `edit <card> --unref …` takes one away; `edit <card> --replace-ref …` sets the whole list, and `--replace-ref ""` empties it. `--ref ""` is refused while the card holds references, and the refusal names the flags that do it.
   A reference is not a gate: changing one needs nobody's words, and the worker of the card's open batch still does not edit its cards (7.2).
 - Where the whole of one thing outside stands, from the cards that carry it, dropped cards set aside: `nothing accepted` while none of them is accepted, `all done` when every one is done, `in work` otherwise; `all dropped` when only dropped cards carry it, `no card carries it` when none does.
 - A pass that feeds the board from outside (a schedule of the owner's, 1.1) asks the board before it files: `filed --ref` (7.3) names the cards already filed for a reference, in any column, dropped included.
