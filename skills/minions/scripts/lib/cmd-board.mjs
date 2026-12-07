@@ -239,7 +239,7 @@ function parentMove(ctx, tag) {
     throw new Refusal(`${parent} stands under ${tag} already (${path}), so ${tag} would be its own ancestor; nothing is recorded`, ctx.cmd(`show tag:${tag}`));
   }
   if (now === parent) return { event: null, text: `tag ${tag} is under ${parent} already` };
-  const closed = [parent, ...above].find((t) => b.series.get(t)?.state === 'closed');
+  const closed = b.closedAbove(parent);
   const left = closed ? b.cardsLeft(tag) : [];
   if (left.length) {
     const said = closed === parent ? `the tag ${parent} is closed` : `the tag ${parent} stands under ${closed}, which is closed`;
