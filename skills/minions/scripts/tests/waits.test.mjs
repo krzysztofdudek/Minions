@@ -365,7 +365,7 @@ test('the owner\'s answer about a defect the lead cannot show holds the card unt
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD_TAKES), '--words', 'use the script']);
   assert.match(tick(e), /L2 wait on 1\b/, 'his answer changed the card: one more call');
   await settle(e);
-  assert.match(brief(e, 'L2'), /^- his answer to Q1, "it jumps on phones too", decides it: when it says to repair it, take it into work on that word: minions accept 1 --note "his answer to Q1: <his words>"; when it says to leave it, put it away or drop it: minions defer 1 --why "…", minions drop 1 --why "…"$/m);
+  assert.match(brief(e, 'L2'), /^- his answer to Q1, "it jumps on phones too", decides it: when it says to repair it, take it into work on that word: minions accept 1 --note "his answer to Q1: <his words>" --line "…"; when it says to leave it, put it away or drop it: minions defer 1 --why "…" --line "…", minions drop 1 --why "…" --line "…"$/m);
   assert.match(tick(e), /B1 dispatched: 1 card/);
   await settle(e);
 }));
