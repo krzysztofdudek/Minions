@@ -62,7 +62,8 @@
   `show` prints each pick (`worker pick: …`), and its JSON carries `pick`.
 - `accept <cards|all> --words "…"`: its line names the class of every accepted card, as `add` does (`accepted 12 13 14: ready · class standard (default): 12 14 · class critical: 13`).
   On a requirement changed since agreed it agrees it again (`agreed again 12: …`, 6.1). The lead accepts an idea about work the owner commissioned (it came from a batch or from a review of one, or its `caused_by` or `from_cards` names an accepted card) with `--note "…"` instead of `--words`; the tool records it as the lead's decision. Any other idea is accepted by his words only.
-- `mark <cards> dropped|deferred|open --why "…"` (also `drop`, `defer`, `reopen`)
+  `--line "…"` on `accept` (the lead's take-in) is one plain sentence for the owner's daily line of what the lead took, put away and dropped, in the language he writes in: what was done with the card and why. It shows as written under the day's line on For you (10, 4.1 of `board-interface.md`), and the day's line is the lead's intake of the last 24 hours.
+- `mark <cards> dropped|deferred|open --why "…" [--line "…"]` (also `drop`, `defer`, `reopen`; `--line` as on `accept`, for the lead's intake: `drop` and `defer` take it too)
 - `move <card> --top | --bottom | --before <card> | --after <card>`: `--before` and `--after` put the card right before or after the other one in the whole order (6.1).
   The two may stand in different columns; a card that is in work, landed, declared done, dropped or a delivered requirement is refused on either side, and so is the card itself.
   `--top` and `--bottom` put the card before the first or after the last other card of its own column.
