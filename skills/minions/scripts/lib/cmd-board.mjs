@@ -951,7 +951,7 @@ function leadNote(ctx) {
 
 function dayLine(ctx, leadIntake) {
   if (!ctx.args.has('line')) return {};
-  if (!leadIntake) throw new UsageError('--line goes with the lead\'s intake: taking, putting away or dropping an idea; the owner\'s own acts and a reopening have no line', ctx.retry('', { drop: ['line'] }));
+  if (!leadIntake) throw new UsageError('--line goes with the lead\'s intake: taking, putting away or dropping a card; the owner\'s own acts and a reopening have no line', ctx.retry('', { drop: ['line'] }));
   if (!hasWords(ctx.args.get('line'))) throw new UsageError('--line holds no words: one plain sentence for the owner\'s daily line, in the language he writes in', ctx.retry('--line "<one plain sentence for him, in his language>"', { drop: ['line'] }));
   return { line: ctx.args.get('line') };
 }
