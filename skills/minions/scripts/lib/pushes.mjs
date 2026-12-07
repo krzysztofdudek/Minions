@@ -251,7 +251,7 @@ export function pushHealth(b, m) {
     text = `not pushed to ${where}: ${p.said}`;
   } else {
     text = `${short(p.commit)} pushed to ${where}`;
-    const ci = c?.commit === p.commit ? c : null;
+    const ci = b.events.findLast((e) => e.do === 'ci' && e.commit === p.commit && (e.repo ?? null) === null && e.branch === p.branch) ?? null;
     if (c?.state === 'blind') {
       level = 'warn';
       text += ` · CI not followed: ${c.said}`;
