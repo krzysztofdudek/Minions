@@ -110,6 +110,18 @@ export function firstPid(file, what = `a pid written into ${file}`) {
   });
 }
 
+// a stand-in that appends its pids creates the file before it writes each line: wait until the lines are whole
+export function pidsWhenWhole(file, what = `the pids written into ${file}`) {
+  return until(what, () => {
+    let text = '';
+    try {
+      text = fs.readFileSync(file, 'utf8');
+    } catch {}
+    const pids = text.split('\n').filter(Boolean).map(Number);
+    return text.endsWith('\n') && pids.length ? pids : null;
+  });
+}
+
 // a stand-in agent or check that must still run while the test acts waits for the test's go, not for a time
 export function waitForGo(file) {
   return `await (async () => { const fs = await import('node:fs'); const end = Date.now() + ${PATIENCE}; while (!fs.existsSync(${JSON.stringify(file)}) && Date.now() < end) await new Promise((r) => setTimeout(r, 50)); })();\n`;
