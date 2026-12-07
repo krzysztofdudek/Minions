@@ -8,7 +8,7 @@ import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf, worktreeList } from './git.mjs';
 import { removeDevContainers } from './containers.mjs';
 import { runCommand } from './runs.mjs';
-import { runProbe, runWaitingProbes } from './probes.mjs';
+import { runProbe, runProbes, runWaitingProbes } from './probes.mjs';
 import { twinEntries, proveTwins, runTwin, settleTwins, twinKey } from './twins.mjs';
 import { fileCards, addExhibit, cardLine, refuseNewTag, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
 import { parseLabel, splitId } from './ids.mjs';
@@ -821,8 +821,9 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
   const standing = nb.config.get('land.probes') === 'all' ? nb.standingProbes(repo).filter((p) => !own.includes(p) && !replaced.has(p.id) && !(skipOwn && members.some((x) => p.batch === x.id))) : [];
   const list = skipOwn ? [...standing, ...returning] : [...own.filter((p) => !replaced.has(p.id)), ...standing];
   out.probes.total = list.length;
-  for (const p of list) {
-    const r = runProbe(ctx, p, dir, { expect: 'pass', where, ...of });
+  const runs = runProbes(ctx, list, dir, { where, ...of });
+  for (const [k, r] of runs.entries()) {
+    const p = list[k];
     if (r.exit !== 0 || r.tampered) {
       const card = nb.cards.get(p.card);
       const isOwn = own.includes(p);
@@ -1380,6 +1381,7 @@ function redAlone(ctx, batch, wt, tip) {
     from: `R${run.no}`, repo: batch.repo ?? null, top: true, done: false,
   }], { silent: true, plainByLead: true });
   ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'waits', detail: `${lc} red on ${b.branchOf(batch.repo ?? null)} at ${short(tip)} by itself`, run: run.id, card: res.card.id, commit: tip }]);
+  // the answer comes last: a check's output can print another batch's commands
   const out = run.tail ? [cut(run.tail, 1500)] : [];
   out.push(`B${batch.no} not charged: ${lc} is red on ${b.branchOf(batch.repo ?? null)} by itself (R${run.no}); filed ${cardLine(ctx, res.card)}; landings in this repository wait until card ${res.card.no} is fixed, then: ${ctx.cmd(`land B${batch.no}`)}`);
   return { lines: out, batch: ctx.board().batches.get(batch.id), busy: true };
@@ -2342,11 +2344,11 @@ function returnedRed(ctx, batch, repoDir, lines) {
 }
 
 function failingProbe(ctx, batch, dir, probes) {
-  for (const p of probes) {
-    const r = runProbe(ctx, p, dir, { expect: 'pass', where: 'landing', batch: batch.id });
-    if (r.exit !== 0 || r.tampered) return { probe: p, card: ctx.board().cards.get(p.card), run: r };
-  }
-  return null;
+  const runs = runProbes(ctx, probes, dir, { where: 'landing', batch: batch.id });
+  const r = runs.at(-1);
+  if (!r || (r.exit === 0 && !r.tampered)) return null;
+  const p = probes[runs.length - 1];
+  return { probe: p, card: ctx.board().cards.get(p.card), run: r };
 }
 
 function undoTwins(ctx, batch) {

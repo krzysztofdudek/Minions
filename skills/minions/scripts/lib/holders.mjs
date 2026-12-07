@@ -4,7 +4,7 @@ import { landsAfter } from './turns.mjs';
 import { budgetReached, drivenElsewhere, escalates, escalationState, liveWorkers, reviewStalled, roundsUsed, shapeState, stallState } from './engine.mjs';
 import { remoteDown } from './holds.mjs';
 import { runnerOf } from './runners.mjs';
-import { cardCalls, settleThings } from './settle.mjs';
+import { cardCalls, planningSession, settleThings } from './settle.mjs';
 import { stuckCalls } from './calls.mjs';
 import { clockMs } from './clock.mjs';
 
@@ -163,7 +163,10 @@ export class Holders {
     if (asked) return asked;
     const work = this.b.considered(card)?.inWork;
     if (work) return this.behindCard(work);
-    return this.calls(cardCalls(this.ctx, 'considering', card, this.things), 'a word on it after its analysis', [card.considered?.at], { move: this.ctx.cmd(`consider ${card.no} --back`) });
+    const group = this.things.find((t) => t.kind === 'considering' && t.cards.some((c) => c.id === card.id));
+    const plan = planningSession(this.b, group?.cards ?? [card], this.nowMs);
+    if (plan?.on) return held(`the session ${plan.session}, which plans it with the owner, until it has left it alone for ${this.b.config.get('stale')} min`);
+    return this.calls(cardCalls(this.ctx, 'considering', card, this.things), 'a word on it after its analysis', [card.considered?.at, plan?.until], { move: this.ctx.cmd(`consider ${card.no} --back`) });
   }
 
   in_ready(card) {

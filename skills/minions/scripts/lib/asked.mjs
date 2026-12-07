@@ -79,7 +79,8 @@ const TRIED = (tries) => `The helpers for such decisions looked at it ${times(tr
 // what the owner is asked once the lead calls on one thing are used up; the option that leaves it as it is stands meanwhile, and his pick of it ends the calls
 export function spentQuestion(kind, tries, cards, { card = null, tag = null } = {}) {
   const q = SPENT[['considering', 'ideas'].includes(kind) ? 'idea' : SPENT[kind] ? kind : 'other'];
-  const one = card ? { cards: [card.id] } : null;
+  const ids = card ? [card.id] : q.kind === 'idea' ? cards.map((c) => c.id) : [];
+  const one = ids.length ? { cards: ids } : null;
   const acts = {
     idea: one ? [{ do: 'accept', ...one }, { do: 'park', ...one }, null] : [],
     unshown: one ? [null, { do: 'park', ...one }, null] : [],

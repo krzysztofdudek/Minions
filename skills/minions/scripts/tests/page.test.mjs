@@ -103,8 +103,8 @@ test('page: a pull request to merge shows the age of its look as a live time tha
   const block = h.mergesBlock({ queue: [], st: { merges: { count: 1, areas: [], batches: [{ batch: 'B13', url: 'u', base: 'main', area: null, on: null, cards: [179], can: false, look: { line: 'said by w13 just now: …', parts } }] } } });
   assert.match(block, /in care: said by w13 <time [^>]*data-ago="\d+">30 min ago<\/time>: gates red/);
   const html2 = fs.readFileSync(PAGE_FILE, 'utf8');
-  assert.match(pageCode(html2, 'stMerge'), /lookHtml\(it\.lookParts, it\.look\)/, 'the item to merge renders its look through the live time as well');
-  assert.doesNotMatch(pageCode(html2, 'stMerge'), /esc\(it\.look\)/);
+  assert.match(pageCode(html2, 'whyHtml'), /lookHtml\(w\.lookParts, w\.look\)/, 'the item to merge renders its look through the live time as well');
+  assert.doesNotMatch(pageCode(html2, 'whyHtml'), /esc\(w\.look\)/);
 });
 
 test('page data: since the last seen, today, the debt limits, the health details, a brief without its code; board --json stays equal to /state', withEnv({}, async (e) => {
@@ -252,15 +252,15 @@ test('page: on a laptop single keys and Enter only move and open; nothing that c
   const keys = pageCode(html, 'SCREEN_KEYS');
   for (const a of RECORD_ACTS) assert.doesNotMatch(keys, new RegExp(`ACT\\.${a}\\(`), `a key runs ${a}`);
   assert.doesNotMatch(keys, /moveReady|toggleEngine|ACT\.ideas/);
-  const turn = pageCode(html, 'turnPrimary');
-  for (const a of RECORD_ACTS) assert.doesNotMatch(turn, new RegExp(`ACT\\.${a}\\(`), `Enter on Your turn runs ${a}`);
   const primary = pageCode(html, 'primary');
+  assert.match(primary, /if \(s === 'turn'\) \{ if \(!queue\(\)\.length\) go\('live'\); \}/, 'Enter on For you only opens Live when nothing waits');
+  for (const a of RECORD_ACTS) assert.doesNotMatch(primary, new RegExp(`ACT\\.${a}\\(`), `Enter runs ${a}`);
   assert.doesNotMatch(primary, /toggleEngine/, 'Enter on Live switches the engine no more');
   const at = html.indexOf("document.addEventListener('keydown'");
   const handler = html.slice(at, html.indexOf('\n});\n', at));
   assert.doesNotMatch(handler, /toggleEngine/, 'Shift P switches the engine no more');
   assert.doesNotMatch(handler, /k === 'u' \|\| k === 'U'/, 'U undoes nothing');
-  assert.match(handler, /a\.id === 'ans-text' \|\| a\.id === 'nothis-text'/, 'the chord sends an answer only from its field');
+  assert.match(handler, /if \(\(e\.metaKey \|\| e\.ctrlKey\) && e\.key === 'Enter'\) \{\n    return;\n  \}/, 'the chord sends nothing outside a dialog: For you has no field');
 });
 
 test('page: the engine switch is not in the Live header, asks first and is not offered while a session leads', () => {
@@ -287,18 +287,13 @@ test('page: weighty acts ask first and name what they touch in numbers on their 
   assert.match(pageCode(html, 'askParkTag'), /confirmAct\([^]*yes: \(parked \? 'Bring back ' : 'Put away '\) \+ plural\(open, 'card'\)/);
   assert.match(pageCode(html, 'askReopenTag'), /confirmAct\([^]*yes: 'Reopen it · ' \+ plural\(info\.total, 'card'\)/);
   assert.match(pageCode(html, 'openCloseTag'), /'Close it · ' \+ info\.done \+ ' of ' \+ plural\(info\.total, 'card'\) \+ ' done/);
-  assert.match(body('tickyes'), /confirmAct\([^]*yes: 'Tick ' \+ plural\(n, 'criterion', 'criteria'\) \+ ' of ' \+ tag/);
   assert.match(body('endrule'), /confirmAct\([^]*yes: 'End ' \+ a \+ \(nb \? ' · out of ' \+ plural\(nb, 'open brief'\)/);
   assert.match(body('seenwords'), /confirmAct\([^]*yes: 'Mark ' \+ \[nw \? plural\(nw, 'act'\)/);
   assert.match(body('protok'), /confirmAct\([^]*yes: 'It is fine · ' \+ stays/);
   assert.match(pageCode(html, 'openOverturnDialog'), /const nb = d\.holds \|\| 0;[^]*Overturn ' \+ esc\(label\) \+ ' · ' \+ \(nb \? plural\(nb, 'batch', 'batches'\) \+ ' held' : 'no batch built under it is held'\)/);
   assert.match(pageCode(html, 'openStop'), /const yes = 'Stop the ' \+ a\.role \+ \(n \? ' on ' \+ plural\(n, 'card'\) : ''\);/);
-  const ideas = pageCode(html, 'ideasDo');
-  assert.match(ideas, /if \(kind === 'accept' && sel\.length === 1\)/, 'one idea is light');
-  assert.match(ideas, /yes: accept \? 'Accept ' \+ plural\(sel\.length, word\) \+ ' into Ready' : 'Drop ' \+ plural\(sel\.length, word\)/);
   const confirm = pageCode(html, 'confirmAct');
   assert.match(confirm, /\{ focus: '\[data-k="confirm-no"\]' \}/, 'Cancel takes the focus, so Enter does not confirm');
-  assert.match(pageCode(html, 'stIdeas'), /const sel = S\.ideaSel\[it\.id\] \|\| \(S\.ideaSel\[it\.id\] = \[\]\);/, 'nothing is selected at first');
   assert.doesNotMatch(html, /#app\[data-mode="phone"\] \.tools \.bl \{ display: none; \}/, 'the tag buttons keep their words on a phone');
 });
 
@@ -311,7 +306,6 @@ test('page: the Undo of a weighty act asks the same counted question again; it n
   const engine = pageCode(html, 'toggleEngine');
   assert.equal((engine.match(/\{ ask: toggleEngine,/g) || []).length, 2);
   for (const code of [pageCode(html, 'askParkTag'), pageCode(html, 'askReopenTag'), engine]) assert.doesNotMatch(code, /undo: \{ do: '(park|unpark|tag|engine)'(?:, tag)?/, 'a weighty act keeps a one-tap undo');
-  assert.doesNotMatch(pageCode(html, 'ideasDo'), /undo: \{ do: 'unpark', cards: sel \}, text: 'Dropped ' \+ name \+ '\.', undone: 'Undone: ' \+ name \+ ' are back\.'/);
 });
 
 test('page: undo stays until the next act or until dismissed; a held decision goes after a spell of quiet and is dropped, not sent, when the page is hidden', () => {
@@ -386,17 +380,17 @@ test('page: refusals and answers after an act are one plain sentence for the own
   assert.match(act, /refused\(r, opts\.what \|\| actWhat\(body\)\)/);
   assert.doesNotMatch(act, /r\.said/, 'what the page says after an act is its own sentence, not the tool\'s line');
   assert.doesNotMatch(pageCode(html, 'sendPending'), /r\.said/);
-  assert.doesNotMatch(pageCode(html, 'stTerminal'), /'<section class="sec"><h3 class="lbl">In a terminal/, 'commands on an item are folded');
+  assert.doesNotMatch(pageCode(html, 'stageHtml'), /minions |In a terminal/, 'an item of For you shows no command line');
 });
 
 test('page: For you is one list, the first item open and the others folded to their question and what waits on them; what was done here today, with its undo, is under Around the board', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
   assert.match(pageCode(html, 'route'), /const scr = ALL_SCREENS\.some\(\(s\) => s\.id === p\[0\]\) \? p\[0\] : 'turn';/, 'the page opens on For you, also when nothing waits');
   const turn = pageCode(html, 'vTurn');
-  assert.match(turn, /q\.map\(\(w\) => \(w === it \? '<li class="fi open" data-k="fi-open">' \+ stageHtml\(w\) \+ '<\/li>' : waitRow\(w\)\)\)/);
+  assert.match(turn, /q\.map\(\(w\) => \(w === it \? '<li class="fi open" data-k="fi-open" data-id="' \+ esc\(w\.id\) \+ '">' \+ stageHtml\(w\) \+ '<\/li>' : waitRow\(w\)\)\)/);
   assert.doesNotMatch(turn, /standsHtml|doneBlock|ownBlock|outsideBlock|owedBlock|mergesBlock|laterBlock|ctxHtml|sinceLine/, 'nothing but the list is on the screen');
-  assert.match(turn, /<h2>Nothing needs you\.<\/h2><a class="btn" href="#\/live" data-k="empty-live">' \+ \(n \? plural\(n, 'agent'\)/, 'the empty state says how many agents work, as a link to Live');
-  assert.match(pageCode(html, 'renderHeader'), /hdr\('For you', total \? plural\(total, 'decision'\) \+ ' wait' \+ \(total === 1 \? 's' : ''\) : 'Nothing needs you', '', ''\);/, 'the header says how many decisions wait and nothing more');
+  assert.match(turn, /<h2>Nothing needs you\.<\/h2><a class="lnk" href="#\/live" data-k="empty-live">' \+ \(n \? plural\(n, 'agent'\) \+ \(n === 1 \? ' is' : ' are'\) \+ ' at work'/, 'the empty state says how many agents work, as a link to Live');
+  assert.match(pageCode(html, 'renderHeader'), /hdr\('For you', total \? plural\(total, 'decision'\) \+ ' wait' \+ \(total === 1 \? 's' : ''\) : 'Nothing needs you', 'Read here\. Answer to an agent in the chat, by the name on each one\.', ''\);/, 'the header says how many decisions wait and where to answer, and nothing more');
   assert.match(pageCode(html, 'aroundHtml'), /mergesBlock\(L\) \+ outsideBlock\(L\) \+ owedBlock\(L\) \+ laterBlock\(L\)[^]*doneBlock\(\)/);
   const o = pageHelpers(['turnOrder']).turnOrder;
   const w = (id, held, since, more) => ({ id, held: Array(held).fill(1), since, ...more });
@@ -417,16 +411,6 @@ test('page: For you is one list, the first item open and the others folded to th
   const act = pageCode(html, 'doAct');
   assert.match(act, /const id = opts\.quiet \? null : doneAdd\(said, ub, opts\.undone, expect, asked\);/, 'every act of the page joins the list, with its undo');
   assert.match(pageCode(html, 'doneBlock'), /\(e\.undo \|\| e\.asked\) && !e\.state \? '<button type="button" class="btn sm" data-act="undodone"/, 'Undo shows while it can still be taken back');
-});
-
-test('page: on a phone every deciding button says what it does; This is it names what it confirms', () => {
-  const html = fs.readFileSync(PAGE_FILE, 'utf8');
-  assert.match(html, /#app\[data-page\] \.st-acts \.hint \{ order: -1; flex: 1 0 100%;/, 'the line that says what the buttons do shows on a phone');
-  assert.doesNotMatch(html, /\.st-acts \.hint \{ display: none; \}/);
-  const label = pageHelpers(['plural', 'tickLabel']).tickLabel;
-  assert.equal(label({ no: 7, criteria: [{ by: 'owner', text: 'the header reads like paper' }, { by: 'run', text: 'tests' }] }), 'This is it: the header reads like paper');
-  assert.equal(label({ no: 7, criteria: [{ by: 'owner', text: 'a' }, { by: 'owner', text: 'b' }] }), 'This is it: 2 criteria of card 7');
-  assert.match(pageCode(html, 'stTick'), /ic\('check'\) \+ esc\(tickLabel\(c\)\)/);
 });
 
 test('page: Live shows tiles with a title, a plain state and since when; technical details are closed at first and never on a phone; the card sheet folds them too', () => {
@@ -537,46 +521,6 @@ test('page: a card that loads while a finger holds redraws still shows once the 
     return calls;`)();
   assert.deepEqual(h, ['update event', 'body'], 'the held change does not swallow the redraw of the open sheet');
   assert.match(pageCode(html, 'loadCard'), /rec\.changed = rec\.changed \|\| changed; if \(rec\.again\) \{ rec\.again = false; loadCard\(no, true\); \} else if \(rec\.changed\) \{ rec\.changed = false; renderBodyKeep\(\); \}/, 'a change found by a fetch that is fetched again still redraws');
-});
-
-function ideasHarness(html) {
-  return new Function(`
-    const S = { ideaSel: { i: [] }, hideCards: new Set() }; const calls = [];
-    const it = { id: 'i', kind: 'ideas', cards: [1, 2, 3, 4] };
-    const curItem = () => it; const leaveItem = () => {}; const focusStage = () => {}; const hint = () => {};
-    const titleOf = (n) => 'title ' + n; const cardName = (n) => 'card ' + n;
-    const holdAct = (b, text, opts) => calls.push({ held: b, text, opts });
-    const M = () => ({ cards: { 4: { col: 'considering' } } }); const SENT_WHEN = 'later.';
-    const doAct = (body, opts) => calls.push({ body, opts });
-    const confirmAct = (o) => calls.push({ ask: o });
-    ${['esc', 'plural', 'cap', 'cardsName', 'askBringBack', 'ideasDo', 'askedAgain', 'undoAsk'].map((n) => pageCode(html, n)).join('\n')}
-    return { ideasDo, askedAgain, undoAsk, calls, pick: (l) => { S.ideaSel.i = l.slice(); } };`)();
-}
-
-test('page: putting several ideas away asks first and counts them, and so does its Undo; one goes at once', () => {
-  const h = ideasHarness(fs.readFileSync(PAGE_FILE, 'utf8'));
-  h.pick([1, 2, 3, 4]);
-  h.ideasDo('park');
-  assert.equal(h.calls.length, 1);
-  const q = h.calls[0].ask;
-  assert.equal(q.title, 'Put away 4 ideas?');
-  assert.equal(q.yes, 'Put away 4 ideas');
-  for (const n of [1, 2, 3, 4]) assert.match(q.body, new RegExp(`title ${n}`));
-  q.run();
-  const sent = h.calls[1];
-  assert.deepEqual(sent.body, { do: 'park', cards: [1, 2, 3, 4] });
-  assert.equal(sent.opts.undo, undefined, 'no one-tap reverse');
-  sent.opts.ask();
-  assert.equal(h.calls[2].ask.yes, 'Bring back 4 cards');
-  assert.equal(h.askedAgain(sent.body), true, 'what was done today asks again too');
-  h.undoAsk(sent.body).open();
-  assert.equal(h.calls[3].ask.yes, 'Bring back 4 cards');
-
-  h.calls.length = 0;
-  h.pick([2]);
-  h.ideasDo('park');
-  assert.deepEqual(h.calls[0].body, { do: 'park', cards: [2] });
-  assert.deepEqual(h.calls[0].opts.undo, { do: 'unpark', cards: [2] });
 });
 
 test('page: a held decision is sent once the page has been shown and untouched for a while, and not while it is used or hidden', () => {
@@ -710,21 +654,6 @@ test('page: the state carries the number the event stream greets with', withEnv(
   }
 }));
 
-test('page: the ideas on Your turn offer to be taken into consideration, held with an undo; a card in consideration is left out', () => {
-  const html = fs.readFileSync(PAGE_FILE, 'utf8');
-  assert.match(pageCode(html, 'stIdeas'), /const considerBtn = cons \? '' : '<button type="button" class="btn" data-act="ideasconsider"/);
-  assert.match(pageCode(html, 'stIdeas'), /'<\/button>' \+ considerBtn \+ '<button type="button" class="btn" data-act="ideaspark"/);
-  assert.match(pageCode(html, 'ACT'), /^  ideasconsider: \(\) => ideasDo\('consider'\),$/m);
-  const h = ideasHarness(html);
-  h.pick([1, 2, 4]);
-  h.ideasDo('consider');
-  assert.equal(h.calls.length, 1, 'no question is asked');
-  assert.deepEqual(h.calls[0].held, { do: 'consider', cards: [1, 2] });
-  assert.deepEqual(h.calls[0].opts.hideCard, [1, 2]);
-  assert.match(h.calls[0].text, /into consideration\. Recorded later\.$/);
-  assert.match(h.calls[0].opts.undone, /stay in Ideas$/);
-});
-
 test('page: a held act can hide several cards at once', () => {
   const h = pageHelpers(['cardsOfHeld']);
   assert.deepEqual(h.cardsOfHeld({ hideCard: null }), []);
@@ -763,19 +692,6 @@ test('page: the sheet of the owner\'s own task does not say it is in Ready', () 
   }
   assert.doesNotMatch(h.inspBody({ ...card, column: 'owner', for: 'owner' }, false, ''), /Ready by/);
   assert.doesNotMatch(h.inspBody({ ...card, column: 'done', for: 'owner' }, false, ''), /Ready by/);
-});
-
-test('page: dropping several ideas leaves an Undo in what was done today, which asks before it brings them back', () => {
-  const h = ideasHarness(fs.readFileSync(PAGE_FILE, 'utf8'));
-  h.pick([1, 2]);
-  h.ideasDo('drop');
-  h.calls[0].ask.run();
-  const sent = h.calls[1];
-  assert.deepEqual(sent.body, { do: 'drop', cards: [1, 2] });
-  assert.equal(h.askedAgain(sent.body), true);
-  h.undoAsk(sent.body).open();
-  assert.equal(h.calls[2].ask.yes, 'Bring back 2 cards');
-  assert.equal(h.askedAgain({ do: 'drop', cards: [1] }), false, 'one dropped card has its own one-tap undo');
 });
 
 test('page: the Undo in the note after several ideas are put away or dropped checks the cards before it asks', async () => {
@@ -939,14 +855,6 @@ test('page: the note with Undo hides after a while and on another screen, while 
 
 test('page: dropping one card asks first; the first card of Ready offers no move up', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
-  const one = ideasHarness(html);
-  one.pick([2]);
-  one.ideasDo('drop');
-  assert.equal(one.calls.length, 1);
-  assert.equal(one.calls[0].ask.yes, 'Drop 1 idea');
-  one.calls[0].ask.run();
-  assert.deepEqual(one.calls[1].body, { do: 'drop', cards: [2] });
-  assert.deepEqual(one.calls[1].opts.undo, { do: 'unpark', cards: [2] });
   assert.match(pageCode(html, 'ACT'), /^  dropcard: \(a\) => askDrop\(cno\(a\)\),$/m);
   assert.match(pageCode(html, 'askDrop'), /^  confirmAct\(/m);
   assert.match(pageCode(html, 'inspector'), /\.filter\(\(a\) => \(a\[0\] === 'movedown' \? base\.place < readyNos\(\)\.length : base\.place > 1\)\)/, 'the first card offers no move up and the last no move down');

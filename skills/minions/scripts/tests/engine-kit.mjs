@@ -106,7 +106,8 @@ export const of = (e, kind) => e.events().filter((x) => x.do === kind);
 export async function settle(e, ms = PATIENCE) {
   const end = Date.now() + ms;
   for (;;) {
-    const alive = of(e, 'agent.start').filter((a) => !fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', `A${a.no}.result.json`)) && !of(e, 'agent.end').some((x) => x.agent === a.id) && pidAlive(a.pid));
+    // an agent's wrapper writes its result before it exits, and a command that asks whether the agent is at work sees the process, not the result
+    const alive = of(e, 'agent.start').filter((a) => !of(e, 'agent.end').some((x) => x.agent === a.id) && pidAlive(a.pid));
     if (!alive.length) return;
     if (Date.now() > end) throw new Error(`agents still running: ${alive.map((a) => `A${a.no}`).join(' ')}`);
     await new Promise((r) => setTimeout(r, 100));

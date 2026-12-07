@@ -234,24 +234,50 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .fhead:empty { display: none; }
 .flist { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; padding-bottom: 12px; }
 .fi { min-width: 0; }
-.frow { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 13px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); }
+.frow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel); min-height: 52px; }
+.fname { font: 600 max(12.5px, var(--t-min, 0px)) var(--mono); color: var(--gold); border: 1px solid rgba(248,215,148,.4); border-radius: 7px; padding: 1px 7px; white-space: nowrap; }
+.stage .fname { font-size: 14px; padding: 2px 9px; }
+.st-meta .fw b { color: var(--gold); font-weight: 550; }
+.opts { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0; }
+.opt { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 11px; background: var(--panel2); }
+.opt.rec { border-color: rgba(248,215,148,.45); }
+.opt .num { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--lit); border-bottom-width: 2px; display: grid; place-items: center; font: 600 15px var(--mono); color: var(--gold); background: var(--ink); }
+.opt b { display: block; font-weight: 600; font-size: 14.5px; line-height: 1.4; overflow-wrap: anywhere; }
+.opt .rc2 { display: inline-block; margin-left: 8px; font: 500 max(10.5px, var(--t-min, 0px))/16px var(--mono); color: var(--gold-dim); border: 1px solid rgba(201,169,95,.4); border-radius: 20px; padding: 0 7px; vertical-align: 2px; }
+.opt small { display: block; color: var(--gray); font-size: 13px; margin-top: 3px; line-height: 1.5; overflow-wrap: anywhere; }
+.opt small.why, .opt small.qact { color: var(--bone); }
+.mean { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 13.5px; line-height: 1.55; color: var(--gray); overflow-wrap: anywhere; }
+.mean b { color: var(--bone); font-weight: 600; }
+.say { margin-top: 12px; padding: 11px 14px 12px; border: 1px solid rgba(248,215,148,.28); border-radius: 11px; background: rgba(248,215,148,.045); font-size: 13.5px; line-height: 1.6; overflow-wrap: anywhere; }
+.say .lbl { display: block; color: var(--gold-dim); margin-bottom: 4px; }
+.say a { color: var(--gold); }
+.say code, .fdone code, .dayline code { font: 600 13px var(--mono); color: var(--gold); background: var(--ink); border: 1px solid var(--lit); border-radius: 6px; padding: 1px 7px; white-space: nowrap; }
+.flist.under { gap: 0; margin-top: 4px; }
+.ffold { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 4px; font-size: 13px; color: var(--gray); width: 100%; text-align: left; }
+.ffold:hover { color: var(--bone); }
+.ffold .ch { display: inline-block; transition: transform .15s var(--ease); }
+.ffold[aria-expanded="true"] .ch { transform: rotate(90deg); }
+.fdone { padding: 0 4px 6px; list-style: none; margin: 0; }
+.fdone li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding: 8px 0; font-size: 13px; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.fdone li.nf { grid-template-columns: minmax(0, 1fr); }
+.fdone .fname { align-self: start; }
+.fdone small { display: block; color: var(--gray); font-size: 12.5px; margin-top: 2px; line-height: 1.5; }
+.fdone i { color: var(--bone); }
+.fdone .fb { color: var(--gray); font-size: 12px; }
+.dayline .dl-say-to { flex: none; font-size: 12.5px; color: var(--gray); }
 .frow:hover { border-color: var(--lit); background: var(--panel2); }
-.frow svg { width: 18px; height: 18px; color: var(--gray); }
 .frow .ft { min-width: 0; overflow-wrap: anywhere; font-weight: 550; font-size: 14px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .frow .fw { font-size: 12.5px; color: var(--gray); white-space: nowrap; }
 .frow .fw b { color: var(--gold); font-weight: 550; }
 .fi.open .stage { margin: 0; max-width: none; padding-bottom: 18px; }
-.fi.open .st-title { margin-top: 0 !important; overflow-wrap: anywhere; }
-.fi.open .qlooks { margin: 0 0 16px; }
-.fi.open .qctx { margin-top: 10px; color: var(--bone); }
-.fi.open .st-acts { position: static; margin: 18px 0 0; padding: 0; border: 0; background: none; }
-.fi.open .st-acts .hint:empty { display: none; }
-.fi.open .choice.rec { border-color: rgba(248,215,148,.45); }
-.fi.open .choice .qwhy { margin-top: 4px; }
-#app[data-compact] .fi.open .choice { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-#app[data-compact] .fi.open .choice > :is(kbd, span:empty) { display: none; }
-#app[data-compact] .fi.open .choice .dtag { justify-self: start; white-space: normal; }
-.ifnot { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 13px; line-height: 1.5; color: var(--gray); }
+.fi.open .st-title { margin-top: 12px !important; overflow-wrap: anywhere; }
+.fi.open .qlooks { margin: 18px 0 0; }
+.fi.open .qlook { list-style: none; padding-left: 0; display: flex; flex-direction: column; gap: 4px; }
+#app[data-compact] .frow { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+#app[data-compact] .frow .fw { grid-column: 2; white-space: normal; }
+#app[data-compact] .opt { grid-template-columns: 26px minmax(0, 1fr); gap: 10px; padding: 11px 12px; }
+#app[data-compact] .opt .num { width: 26px; height: 26px; font-size: 13.5px; }
+#app[data-compact] .dayline .dl-row { flex-wrap: wrap; }
 .addr { overflow-wrap: anywhere; color: var(--gold); }
 .around { max-width: 760px; width: 100%; margin: 0 auto; }
 .around .outside:first-child { border-top: 0; }
@@ -311,8 +337,6 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .choice[aria-checked="true"] .rd { border-color: var(--gold); }
 .choice[aria-checked="true"] .rd::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--gold); }
 .qctx { margin-top: 6px; font-size: 14px; line-height: 1.5; }
-.qwhy { margin-top: 10px; font-size: 13px; color: var(--gray); line-height: 1.45; }
-.qwhy b { color: var(--bone); font-weight: 600; }
 .qlook { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
 .qlook a { color: var(--gold); overflow-wrap: anywhere; }
 .qplan { list-style: none; margin-left: -18px; }
@@ -324,7 +348,6 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .qpw { color: var(--gray); font-size: 12px; white-space: nowrap; }
 .qpo { margin: 8px 0 0; }
 .qpr .ref { font: 500 max(11.5px, var(--t-min, 0px)) var(--mono); color: var(--bone); border: 1px solid var(--lit); border-radius: 6px; padding: 0 6px; white-space: nowrap; }
-.choice .dtag { font: 500 max(10.5px, var(--t-min, 0px)) var(--mono); color: var(--gold-dim); border: 1px solid rgba(201,169,95,.4); border-radius: 20px; padding: 0 7px; white-space: nowrap; margin-top: 2px; }
 .field { display: block; width: 100%; background: var(--ink); border: 1px solid var(--lit); border-radius: 10px; padding: 9px 12px; font-size: 14px; line-height: 1.5; transition: border-color .15s var(--ease); }
 .field:focus { border-color: var(--gold-dim); }
 .field:focus-visible { outline: none; box-shadow: 0 0 0 1px var(--gold-dim); }
@@ -332,35 +355,14 @@ textarea.field { min-height: 66px; resize: vertical; }
 .field::placeholder { color: var(--gray); }
 .flabel { display: flex; align-items: baseline; gap: 8px; margin: 14px 0 6px; font-size: 13px; font-weight: 600; }
 .flabel small { font-weight: 400; color: var(--gray); font-size: 12px; }
-.st-acts { position: sticky; bottom: 0; z-index: 3; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 20px -24px 0; padding: 14px 24px 16px; background: var(--panel); border-top: 1px solid var(--border); border-radius: 0 0 14px 14px; }
-.st-acts .hint { font-size: 12px; line-height: 1.35; color: var(--gray); margin-left: auto; text-align: right; flex: 1 1 120px; min-width: 0; }
-.stage details.cmds { margin-top: 10px; }
-.stage details.cmds > summary { cursor: pointer; font-size: 12.5px; color: var(--gray); padding: 6px 0; }
 a.btn.primary { color: var(--ink); }
-.st-acts .btn { max-width: 100%; white-space: normal; text-align: left; height: auto; min-height: 36px; padding-top: 7px; padding-bottom: 7px; line-height: 1.3; }
-.st-acts .hint.warn { color: var(--amber); }
-.stage .cmdl { display: block; margin-top: 8px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--ink); font: 12px/1.6 var(--mono); color: var(--bone); white-space: pre-wrap; overflow-wrap: anywhere; }
 .upn .stall { display: block; font-style: normal; color: var(--amber); }
 .crits { display: grid; gap: 0; border: 1px solid var(--border); border-radius: 11px; overflow: hidden; }
 .crits li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; align-items: start; padding: 10px 12px; border-top: 1px solid var(--border); }
 .crits li:first-child { border-top: 0; }
 .crits .ct { font-size: 13.5px; line-height: 1.45; }
 .crits .cm { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.exh { margin-top: 16px; border: 1px solid var(--lit); border-radius: 12px; overflow: hidden; background: #0E1217; }
-.exh-h { display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 8px; background: var(--ink); border-bottom: 1px solid var(--border); }
-.exh-h [role="tab"] { height: 28px; padding: 0 10px; border-radius: 7px; font: 500 max(11.5px, var(--t-min, 0px)) var(--mono); color: var(--gray); }
-.exh-h [role="tab"][aria-selected="true"] { color: var(--bone); background: var(--panel2); box-shadow: inset 0 0 0 1px var(--lit); }
-.exh-v svg { display: block; width: 100%; height: auto; }
-.exh-cap { padding: 8px 12px; font-size: 12px; color: var(--gray); border-top: 1px solid var(--border); background: var(--ink); }
-.itab { width: 100%; border-collapse: collapse; font-size: 13px; }
-.itab th { text-align: left; font: 600 max(10.5px, var(--t-min, 0px)) var(--mono); letter-spacing: .14em; color: var(--gray); text-transform: uppercase; padding: 0 10px 8px 0; white-space: nowrap; }
-.itab td { padding: 11px 10px 11px 0; border-top: 1px solid var(--border); vertical-align: top; }
-.itab td:first-child { width: 28px; padding-top: 12px; }
-.itab td small { display: block; color: var(--gray); font-size: 12.5px; margin-top: 3px; line-height: 1.45; }
-.itab td .plain { display: block; color: var(--bone); font-size: 13px; margin-top: 4px; line-height: 1.5; }
 .agents { font: 600 max(10px, var(--t-min, 0px))/1.4 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--gray2); margin-right: 6px; }
-.itab .who { color: var(--gray); white-space: nowrap; font-size: 12.5px; }
-.itab tr.off td:not(:first-child) { opacity: .5; }
 input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); margin: 0; cursor: pointer; }
 .diff { margin-top: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--ink); font: 12px/1.7 var(--mono); overflow-x: auto; padding: 6px 0; }
 .diff div { display: grid; grid-template-columns: 26px minmax(0, 1fr); white-space: pre; padding-right: 12px; }
@@ -882,14 +884,12 @@ div.ag.ltile:hover { background: transparent; }
 #app[data-compact] .tools .hide-ph { display: none; }
 #app[data-compact] .posn .btn { display: none; }
 #app[data-compact] .body { padding: 0 10px 14px; gap: 10px; }
-#app[data-compact] .st-acts .tert.dock-main { display: inline-flex; }
 #app[data-compact] .stage { padding: 16px 16px 16px; animation: none; box-shadow: inset 2px 0 0 var(--gold); }
 #app[data-compact] .st-title { font-size: 18px; overflow-wrap: anywhere; }
 #app[data-compact] .btn kbd, #app[data-compact] kbd, #app[data-compact] .keyhint, #app[data-compact] .pal-f { display: none; }
 #app[data-compact] .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(128px, auto); gap: 8px; }
 #app[data-compact] .tile .tv { font-size: 24px; }
 #app[data-compact] .reg-top { grid-template-columns: minmax(0, 1fr); padding: 6px 14px 4px; }
-#app[data-compact] .itab th { white-space: normal; }
 #app[data-compact] .layer { padding: 16px 10px 10px; }
 #app[data-compact] .clsc, #app[data-compact] .two-f, #app[data-compact] .keys { grid-template-columns: minmax(0, 1fr); }
 #app[data-compact] .gseq { white-space: normal; }
@@ -898,7 +898,6 @@ div.ag.ltile:hover { background: transparent; }
 #app[data-compact] .toolbar .pk-t, #app[data-compact] .toolbar .tog, #app[data-compact] .toolbar .ph-hide, #app[data-compact] .toolbar .grow { display: none; }
 #app[data-compact] .toolbar { flex-wrap: nowrap; }
 #app[data-compact] .toolbar .srch { flex: 1 1 auto; max-width: none; }
-#app[data-mode="phone"] .ideas-by, #app[data-mode="phone"] .ideas-se { display: none; }
 #app[data-mode="phone"] .ln { grid-template-columns: 56px minmax(0, 1fr); }
 #app[data-mode="phone"] .ln .ts { padding-right: 8px; }
 #app[data-mode="phone"] .term { margin: 0 8px 8px; }
@@ -936,11 +935,9 @@ div.ag.ltile:hover { background: transparent; }
 #app[data-page="card"] .insp-h > .r [data-k="insp-x"] { display: none; }
 #app[data-page="item"] .body { padding: 0 10px calc(120px + env(safe-area-inset-bottom)); }
 #app[data-page="item"] .foldtabs { position: sticky; top: 0; z-index: 6; background: var(--ink); padding: 6px 0; flex-wrap: wrap; }
-#app[data-page] :is(.st-acts, .iacts, .odock) { position: fixed; left: var(--rail-w, 0px); right: 0; bottom: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--lit); border-radius: 0; }
-#app[data-page] .st-acts:empty { display: none; }
-#app[data-page] :is(.st-acts, .iacts, .odock) > .btn:not(.dock-main):not(.dock-more) { display: none; }
-#app[data-page] :is(.st-acts, .iacts, .odock) > .btn.dock-main { flex: 1 1 0; min-width: 0; justify-content: center; text-align: center; white-space: normal; }
-#app[data-page] .st-acts .hint { order: -1; flex: 1 0 100%; margin: 0; text-align: left; color: var(--bone); }
+#app[data-page] :is(.iacts, .odock) { position: fixed; left: var(--rail-w, 0px); right: 0; bottom: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--lit); border-radius: 0; }
+#app[data-page] :is(.iacts, .odock) > .btn:not(.dock-main):not(.dock-more) { display: none; }
+#app[data-page] :is(.iacts, .odock) > .btn.dock-main { flex: 1 1 0; min-width: 0; justify-content: center; text-align: center; white-space: normal; }
 #app[data-page] .toast, #app[data-page].toasting .toast { bottom: 110px; }
 #app[data-page="output"] { height: var(--app-h); min-height: 0; overflow: hidden; }
 #app[data-page="output"] .main { height: var(--app-h); min-height: 0; }
@@ -960,10 +957,6 @@ div.ag.ltile:hover { background: transparent; }
 @media (prefers-reduced-motion: reduce) {
   #app *, #app *::before, #app *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
-.exh-v { background: #fff; }
-.exh-v iframe { display: block; width: 100%; height: min(56vh, 520px); border: 0; background: #fff; }
-.exh-v img { display: block; max-width: 100%; margin: 0 auto; background: #0E1217; }
-.exh-v .nofile { padding: 28px; color: var(--gray); background: var(--ink); font-size: 13px; }
 .thumb { position: relative; display: block; }
 .thumb .tv2 { display: block; height: 96px; overflow: hidden; background: #fff; position: relative; }
 .thumb .tv2 iframe { width: 600px; height: 384px; border: 0; transform: scale(.25); transform-origin: 0 0; pointer-events: none; }
@@ -1149,10 +1142,10 @@ const S = {
   screen: 'turn', turnId: null, sel: null, inspTab: 'overview', liveSel: null, liveTab: 'output',
   ruleSel: null, healthSel: 'protection', mode: 'wide', connected: false, everConnected: false, asOf: null, lastUpdate: null,
   f: { tags: [], areas: [], refs: [], q: '', label: 'tag', parked: false }, phoneCol: 'ready', phonePane: {},
-  ans: {}, nothis: {}, ideaSel: {}, fold: { turn: 'item', live: 'output', rules: 'rules' },
+  folds: new Set(), fold: { turn: 'item', live: 'output', rules: 'rules' },
   held: { board: 0, queue: 0, agents: 0, plan: 0 }, hover: { board: false, queue: false, agents: false, plan: false },
   planBy: [], planAway: false, planFold: {}, planDone: {}, planGroup: null, planScroll: null,
-  follow: true, unread: 0, viewKey: null, scrolls: {}, liveOpen: null, ready: false, booted: false, freshCards: new Set(), exIdx: {},
+  follow: true, unread: 0, viewKey: null, scrolls: {}, liveOpen: null, ready: false, booted: false, freshCards: new Set(),
   data: null, shown: null, M: null, MS: null, hide: new Set(), hideCards: new Set(), dropped: null, liveCard: null, hideWords: false, loadErr: null,
   card: {}, tagData: {}, health: {}, logs: {}, briefs: {}, openRows: new Set(), service: false
 };
@@ -1256,7 +1249,7 @@ function queueItem(w) {
   const assumed = w.kind === 'question' && !!(w.default || (w.parts && w.parts.complete && w.parts.waits && w.parts.waits.kind === 'meanwhile'));
   return Object.assign({}, w, { id, held, assumed, since: ms(w.since), ...(w.kind === 'idea' ? { whys: { [w.cards[0]]: w.why } } : {}) });
 }
-function ownItem(t) { return { kind: 'task', id: 'task-' + t.no, item: String(t.no), task: t.no, card: t.no, cards: [t.no], title: t.title, plain: t.plain, why: t.why, proposed: t.proposed, by: t.by, held: t.holds || [], since: ms(t.since) }; }
+function ownItem(t) { return { kind: 'task', id: 'task-' + t.no, item: String(t.no), name: t.name || String(t.no), say: t.say || [], task: t.no, card: t.no, cards: [t.no], title: t.title, plain: t.plain, why: t.why, proposed: t.proposed, by: t.by, held: t.holds || [], since: ms(t.since) }; }
 function stopItems(L) {
   const b = L.st.board || {}, e = b.engine || {};
   const left = L.ready.filter((c) => !c.blocked && !c.unshaped).map((c) => c.no).concat(L.doing.flatMap((x) => x.cards.map((c) => c.no)));
@@ -1772,7 +1765,7 @@ function renderHeader() {
   const st = L.st, b = st.board || {};
   if (s === 'turn') {
     const total = thingsOnYou(M());
-    hdr('For you', total ? plural(total, 'decision') + ' wait' + (total === 1 ? 's' : '') : 'Nothing needs you', '', '');
+    hdr('For you', total ? plural(total, 'decision') + ' wait' + (total === 1 ? 's' : '') : 'Nothing needs you', 'Read here. Answer to an agent in the chat, by the name on each one.', '');
   } else if (s === 'board' && S.around) {
     hdr('Board', 'Around the board', 'Pull requests in care' + SEP + 'waiting outside' + SEP + 'owed outside' + SEP + 'put off by you' + SEP + 'done here today', '<a class="btn" href="#/board" data-k="h-around-back">' + ic('back') + 'Back to the board</a>');
   } else if (s === 'board') {
@@ -1798,31 +1791,130 @@ function renderHeader() {
   }
 }
 
-const KIND = { task: ['Your task', 'check'], stop: ['Work stopped', 'pause'], question: ['Question', 'question'], tick: ['Your tick', 'tick'], ideas: ['Ideas', 'ideas'], idea: ['Idea', 'ideas'], considering: ['In consideration', 'ideas'], stalled: ['Stalled review', 'health'], away: ['No checkout', 'box'], markers: ['Conflict markers', 'health'], refs: ['References', 'box'], merge: ['To merge', 'check'], openpr: ['Pull request', 'check'] };
+const KIND = { task: ['Your task', 'check'], stop: ['Work stopped', 'pause'], question: ['Question', 'question'], tick: ['Your tick', 'tick'], idea: ['Idea', 'ideas'], merge: ['To merge', 'check'] };
+function kindOf(w) { return w.tick ? 'tick' : KIND[w.kind] ? w.kind : 'question'; }
+function itemName(w) { return w.stop ? (w.stop === 'engine' ? 'engine' : w.stop === 'credit' ? 'credit' : w.name || w.label) : w.name || w.label || w.item || ''; }
 function itemTitle(w) {
   if (w.kind === 'merge') return cap(prName(w.url)) + ' can be merged';
-  if (w.kind === 'openpr') return cap(prName(w.url)) + ' waits to be merged';
-  if (w.kind === 'ideas' && !w.release) { const n = (w.cards || []).length; return plural(n, 'idea') + ' wait' + (n === 1 ? 's' : '') + ' for your word'; }
-  if (w.kind === 'ideas' && w.release) return w.title;
-  if (w.kind === 'considering') { const n = (w.cards || []).length; return plural(n, 'card') + ' in consideration'; }
-  if (w.kind === 'tick' && w.tag) return 'Tag ' + w.tag + ': ' + (w.title || w.tag);
+  if (w.kind === 'idea') return ((w.plains || {})[w.card]) || w.title;
+  if (w.kind === 'task') return w.plain || w.title;
   return w.title;
 }
-function consequence(w) {
-  const h = w.held.length;
-  let s = h ? '<b>holds ' + plural(h, 'card') + '</b>' : '<span>holds nothing</span>';
-  if (w.kind === 'stalled') s += ' · no verdict';
-  if (w.kind === 'away') s += ' · stays in Ready';
-  if (w.kind === 'markers') s += ' · no worker until you say';
-  if (w.kind === 'merge') s += ' · you merge it';
-  if (w.kind === 'openpr') s = '<span>' + esc(cardsTag(w.cards)) + '</span> · you merge it when it is ready';
-  if (w.kind === 'question') s += w.default ? ' · on its default for ' + sinceText(w.since) : w.parts && w.parts.waits && w.parts.waits.kind === 'meanwhile' ? ' · meanwhile: ' + esc(w.parts.waits.choice) : ' · no default';
-  if (w.kind === 'tick') s += w.tag ? ' · ' + plural((w.pending || []).length, 'criterion', 'criteria') + ' of yours' : (w.exhibits || []).length ? ' · ' + plural(w.exhibits.length, 'exhibit') + (w.by ? ' from ' + esc(whoText(w.by)) : '') : ' · no exhibit';
-  if (w.kind === 'ideas') s += w.release ? ' · holds the release' : ' · ' + plural((w.cards || []).length, 'proposed card');
-  if (w.kind === 'considering') s += ' · taken in, not yet let in';
-  if (w.kind === 'refs') s = '<span>' + plural((w.cards || []).length, 'card') + '</span> · nothing is stopped';
-  return s;
+function waitsWord(w) {
+  const n = w.held.length;
+  return w.stop ? '<b>all work waits</b>' : n ? '<b>' + plural(n, 'card') + ' wait' + (n === 1 ? 's' : '') + '</b>' : 'nothing waits';
 }
+function sinceWord(w) {
+  if (!isFinite(w.since)) return '';
+  const when = tm(new Date(w.since).toISOString());
+  if (w.kind === 'question') return (w.by ? 'asked by ' + esc(whoText(w.by)) + ' ' : 'asked ') + when;
+  if (w.kind === 'idea') return 'proposed ' + when;
+  if (w.kind === 'merge') return 'looked at ' + when;
+  if (w.kind === 'stop') return 'since ' + when;
+  return 'since ' + when;
+}
+function sayHtml(w) {
+  const code = (t) => '<code>' + esc(t) + '</code>';
+  const say = w.say || [];
+  const head = '<span class="lbl">To answer, tell an agent</span>';
+  if (w.kind === 'merge') return '<div class="say" data-k="say">' + '<span class="lbl">What you do</span><p>Merge ' + (webUrl(w.url) ? '<a href="' + esc(w.url) + '" target="_blank" rel="noopener noreferrer" data-k="say-pr">' + esc(prName(w.url)) + '</a>' : esc(prName(w.url))) + ' on its page. The board lands the work when it sees the merge.</p></div>';
+  if (w.stop === 'credit') return '<div class="say" data-k="say"><span class="lbl">What you do</span><p>Add credit, or wait until the limit resets. The board tries again by itself.</p></div>';
+  if (w.stop === 'engine') return '<div class="say" data-k="say">' + head + '<p>' + code('turn the engine on') + ' new work starts again.</p></div>';
+  const picks = say.filter((x) => /: \d+$/.test(x.said));
+  const words = say.find((x) => /: <your words>$/.test(x.said));
+  const later = say.find((x) => /: later$/.test(x.said));
+  if (w.kind === 'question' && !w.tick && words) {
+    return '<div class="say" data-k="say">' + head + '<p>' + (picks.length ? picks.map((x) => code(x.said)).join(' ') + ' or your own words after ' : 'Your own words after ') + code(itemName(w) + ':') + '.' + (later ? ' To put it off: ' + code(later.said) + '.' : '') + '</p></div>';
+  }
+  return '<div class="say" data-k="say">' + head + say.map((x, i) => '<p>' + code(x.said) + ' ' + esc(x.means) + (i === say.length - 1 ? '.' : ';') + '</p>').join('') + '</div>';
+}
+function meanwhileText(w) {
+  const held = w.held.length ? cardsWord(w.held) + ' wait' + (w.held.length === 1 ? 's' : '') : '';
+  if (w.kind === 'question') {
+    const p = w.parts && w.parts.complete ? w.parts : null;
+    const mean = !w.default && p && p.waits && p.waits.kind === 'meanwhile' ? p.waits : null;
+    if (w.default) return 'Until you answer, the work goes on with “' + esc(w.default) + '”' + (held ? '; ' + held.toLowerCase() : '') + '.';
+    if (mean) return 'Until you answer, the work goes on with option ' + mean.option + ', “' + esc(mean.choice) + '”' + (held ? '; ' + held.toLowerCase() : '') + '.';
+    return held ? 'Until you answer, ' + held.toLowerCase() + '.' : 'Nothing waits for your answer, and nothing is done about it.';
+  }
+  if (w.kind === 'idea') return 'Nobody works on it until you accept it.';
+  if (w.kind === 'task') return held ? cap(held.toLowerCase()) + ' until it is done.' : 'Nothing waits for it.';
+  if (w.kind === 'merge') return w.held.length ? cardsWord(w.held) + (w.held.length === 1 ? ' lands' : ' land') + ' once it is merged.' : 'Nothing else waits for it.';
+  if (w.stop) { const n = w.held.length; return n ? plural(n, 'card') + ' in Ready and in work ' + (n === 1 ? 'waits' : 'wait') + ': ' + esc(heldText(w.held.slice(0, 3))) + (n > 3 ? ' and ' + (n - 3) + ' more' : '') + '.' : 'Nothing waits.'; }
+  return held ? held + '.' : 'Nothing waits.';
+}
+function whyHtml(w) {
+  if (w.kind === 'question' && w.parts && w.parts.complete && w.parts.context) return '<section class="sec"><h3 class="lbl">' + (w.tick ? 'Why' : 'What it is about') + '</h3><p data-k="ctx">' + esc(w.parts.context) + '</p></section>';
+  if (w.kind === 'idea') return '<section class="sec"><h3 class="lbl">Why</h3><p data-k="idea-title">Card ' + esc(w.card) + ': ' + esc(w.title) + '</p>' + (w.why ? '<p class="muted" data-k="idea-why">' + esc(w.why) + '</p>' : '') + '</section>';
+  if (w.kind === 'task') return '<section class="sec"><h3 class="lbl">Why</h3><p data-k="task-why">' + (w.plain ? 'Card ' + esc(w.task) + ': ' + esc(w.title) + '. ' : '') + esc(w.why || 'Only you can do it.') + (w.proposed ? ' <span class="muted">Proposed by ' + esc(whoText(w.by) || 'an agent') + '.</span>' : '') + '</p></section>';
+  if (w.kind === 'merge') return '<section class="sec"><h3 class="lbl">Why</h3><p>Its checks passed and it can be merged' + (w.look ? ': ' + lookHtml(w.lookParts, w.look) : '') + '. Nobody merges it but you.</p></section>';
+  if (w.stop === 'credit') { const h = w.hold, here = (iso) => (sameDay(ms(iso), now()) ? '' : dayLabel(ms(iso)) + ' ') + clock(ms(iso)); return '<section class="sec"><h3 class="lbl">Why</h3><p>' + esc(cap(String(h.unzoned || '').replace(/\{(since|next|to)\}/g, (all, k) => (h[k] ? here(h[k]) : all)))) + '.</p></section>'; }
+  if (w.stop === 'engine') return '<section class="sec"><h3 class="lbl">Why</h3><p>Nobody starts new work while the engine is off. Agents that run now finish what they do.</p></section>';
+  return '';
+}
+function optionsHtml(w) {
+  const p = w.parts && w.parts.complete ? w.parts : null;
+  const opts = w.options || [];
+  if (w.tick || !opts.length) return '';
+  const rec = (i) => !!p && p.recommend === i + 1;
+  const leads = (i) => (p && p.options[i] && p.options[i].leads ? '<small>' + esc(p.options[i].leads) + '</small>' : '') + (p && p.options[i] && p.options[i].act ? '<small class="qact">Picking it ' + esc(p.options[i].act.text) + '</small>' : '') + (rec(i) && p.because ? '<small class="why">Recommended because ' + esc(p.because) + '</small>' : '');
+  return '<section class="sec"><h3 class="lbl">Options</h3><ol class="opts" data-k="opts">' + opts.map((o, i) => '<li class="opt' + (rec(i) ? ' rec' : '') + '" data-k="opt-' + (i + 1) + '"><span class="num">' + (i + 1) + '</span><div><b>' + esc(o) + (rec(i) ? '<span class="rc2">recommended</span>' : '') + '</b>' + leads(i) + '</div></li>').join('') + '</ol></section>';
+}
+function lookHtmlOf(w) {
+  const p = w.parts && w.parts.complete ? w.parts : null;
+  const exUrl = (f) => (w.boardUrl || '') + 'exhibit/' + String(f).split('/').map(encodeURIComponent).join('/');
+  const looks = (p && p.look) || [];
+  const card = w.tick ? '<li><a href="' + esc((w.boardUrl ? '#' + w.boardUrl : '#/') + 'board/' + w.tick) + '" data-k="look-card">Card ' + w.tick + '</a></li>' : '';
+  if (!looks.length && !card) return '';
+  return '<section class="sec qlooks"><h3 class="lbl">Look at this first</h3><ul class="qlook">' + card + looks.map((l) => lookItem(l, w, exUrl)).join('') + '</ul></section>';
+}
+function stageHtml(w) {
+  return '<article class="stage" aria-labelledby="stage-title" data-k="stage">' + boardLine(w) +
+    '<div class="st-meta"><span class="fname" data-k="st-name">' + esc(itemName(w)) + '</span><span class="kind">' + KIND[kindOf(w)][0] + '</span>' + (sinceWord(w) ? '<span>' + sinceWord(w) + '</span>' : '') + '<span class="fw">' + waitsWord(w) + '</span></div>' +
+    '<h2 class="st-title" id="stage-title" tabindex="-1">' + esc(itemTitle(w)) + '</h2>' +
+    lookHtmlOf(w) + whyHtml(w) + optionsHtml(w) +
+    '<p class="mean" data-k="mean"><b>Meanwhile.</b> ' + meanwhileText(w) + '</p>' + sayHtml(w) + '</article>';
+}
+function waitRow(w) {
+  const title = '<span class="ft">' + esc(itemTitle(w)) + '</span>';
+  return '<li class="fi"><a class="frow" href="#/turn/' + encodeURIComponent(w.id) + '" data-k="qi-' + esc(w.id) + '"><span class="fname">' + esc(itemName(w)) + '</span>' + (w.boardName ? '<span class="fm"><span class="fb">' + esc(w.boardName) + '</span>' + title + '</span>' : title) + '<span class="fw">' + KIND[kindOf(w)][0].toLowerCase() + ' · ' + waitsWord(w) + '</span></a></li>';
+}
+function foldHtml(key, label, rows) {
+  const open = S.folds.has(key);
+  return '<div class="ffold-w"><button type="button" class="ffold" aria-expanded="' + open + '" data-act="ffold" data-arg="' + key + '" data-k="fold-' + key + '"><span class="ch" aria-hidden="true">›</span>' + esc(label) + '</button>' + (open ? '<ul class="fdone" data-k="fold-' + key + '-list">' + rows + '</ul>' : '') + '</div>';
+}
+function putOffHtml(list) {
+  if (!list.length) return '';
+  return foldHtml('off', plural(list.length, 'thing') + ' put off', list.map((x) => '<li data-k="po-' + esc(x.name || x.label) + '"><span class="fname">' + esc(x.name || x.label) + '</span><span>' + (x.boardName ? '<span class="fb">' + esc(x.boardName) + '</span> ' : '') + esc(x.title) + '<small>' + esc(cap(x.text)) + (x.words && x.words !== 'Not yet' ? ' · your words: <i>“' + esc(x.words) + '”</i>' : '') + ' · to bring it back, tell an agent <code>' + esc((x.name || x.label) + ': now') + '</code></small></span></li>').join(''));
+}
+function todayHtml(list) {
+  if (!list.length) return '';
+  return foldHtml('ans', list.length + ' answered today, as agents recorded them', list.map((x, i) => '<li class="nf" data-k="said-' + i + '"><span>' + (x.boardName ? '<span class="fb">' + esc(x.boardName) + '</span> ' : '') + (x.words ? '<i>“' + esc(x.words) + '”</i>' : '<i class="muted">no words recorded</i>') + (x.became || []).map((b) => '<small>' + esc(b) + '</small>').join('') + '<small class="via">' + esc(viaWord(x.via) || 'from the command line') + ' · ' + clock(ms(x.at)) + '</small></span></li>').join(''));
+}
+function vTurn() {
+  const L = M();
+  const q = queue();
+  $('#body').classList.add('one');
+  const day = dayIntakeHtml(L.st && L.st.intake);
+  const under = putOffHtml((L.st && L.st.later) || []) + todayHtml((L.st && L.st.answered) || []);
+  if (!q.length) {
+    const n = atWork(L);
+    return '<div class="fwrap" data-scroll="turn">' + day + '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>Nothing needs you.</h2><a class="lnk" href="#/live" data-k="empty-live">' + (n ? plural(n, 'agent') + (n === 1 ? ' is' : ' are') + ' at work' : 'Nobody is at work right now') + '</a></div></div>' + (under ? '<div class="flist">' + under + '</div>' : '') + '</div>';
+  }
+  const it = curItem();
+  S.stageKey = stageKey(it);
+  const pill = S.held.queue ? '<button type="button" class="pill in-h" data-act="applyq" data-k="pill-q">' + plural(S.held.queue, 'update') + ' · show</button>' : '';
+  return '<div class="fwrap" data-scroll="turn" data-hold="queue"><div class="pane-h fhead">' + pill + '</div>' + day + '<ol class="flist" data-list="queue" aria-label="What waits for your decision">' +
+    q.map((w) => (w === it ? '<li class="fi open" data-k="fi-open" data-id="' + esc(w.id) + '">' + stageHtml(w) + '</li>' : waitRow(w))).join('') + '</ol>' + (under ? '<div class="flist under">' + under + '</div>' : '') + '</div>';
+}
+function dayIntakeHtml(i) {
+  if (!i) return '';
+  const did = { taken: 'Taken into Ready', put: 'Put away', dropped: 'Dropped' };
+  const rows = i.cards.map((c) => '<li class="dl-row" data-k="dl-' + c.no + '"><span class="dl-what">' + did[c.did] + '</span><span class="dl-card">card ' + c.no + ' · ' + esc(c.title) + '</span>' +
+    (c.undo ? '<span class="dl-say-to" data-k="dl-undo-' + c.no + '">to undo: <code>' + esc(c.no + ': ' + (c.undo === 'drop' ? 'drop' : 'bring back')) + '</code></span>' : '') + '</li>').join('');
+  return '<section class="dayline" aria-labelledby="dl-h"><h2 class="lbl" id="dl-h">' + esc(i.label) + '</h2><div class="dl-list" data-scroll="dayline"><ul class="olist">' + rows + '</ul>' + i.lines.map((l) => '<p class="dl-say">' + esc(l.text) + '</p>').join('') + '</div></section>';
+}
+function stageKey(it) { if (!it) return ''; return it.id + '|' + (it.cards || []).join(',') + '|' + (it.say || []).length; }
 function laterBlock(L) {
   const list = (L.st && L.st.later) || [];
   if (!list.length) return '';
@@ -1870,34 +1962,6 @@ function doneBlock() {
   return '<section class="outside done-today" aria-labelledby="dt-h" data-k="done-today"><h2 class="lbl" id="dt-h">Done here today' + (list.length ? ' · ' + list.length : '') + '</h2>' +
     (list.length ? '<ul class="olist">' + list.map(row).join('') + '</ul>' : '<p class="onote">Nothing yet. What you do on this board\'s page today, on any of your devices, shows here, with Undo while it can still be taken back.</p>') + '</section>';
 }
-function waitRow(w) {
-  const n = w.held.length;
-  const title = '<span class="ft">' + esc(itemTitle(w)) + '</span>';
-  return '<li class="fi"><a class="frow" href="#/turn/' + encodeURIComponent(w.id) + '" data-k="qi-' + esc(w.id) + '">' + ic(KIND[w.kind][1]) + (w.boardName ? '<span class="fm"><span class="fb">' + esc(w.boardName) + '</span>' + title + '</span>' : title) + '<span class="fw">' + (w.stop ? '<b>all work waits</b>' : n ? '<b>' + plural(n, 'card') + ' wait' + (n === 1 ? 's' : '') + '</b>' : 'nothing waits') + '</span></a></li>';
-}
-function vTurn() {
-  const L = M();
-  const q = queue();
-  $('#body').classList.add('one');
-  const day = dayIntakeHtml(L.st && L.st.intake);
-  if (!q.length) {
-    const n = atWork(L);
-    return day + '<div class="empty-turn"><div class="box"><div class="ring">' + ic('check') + '</div><h2>Nothing needs you.</h2><a class="btn" href="#/live" data-k="empty-live">' + (n ? plural(n, 'agent') + (n === 1 ? ' is' : ' are') + ' working' : 'Nobody is working right now') + ' <kbd>↵</kbd></a></div></div>';
-  }
-  const it = curItem();
-  S.stageKey = stageKey(it);
-  const pill = S.held.queue ? '<button type="button" class="pill in-h" data-act="applyq" data-k="pill-q">' + plural(S.held.queue, 'update') + ' · show</button>' : '';
-  return '<div class="fwrap" data-scroll="turn" data-hold="queue"><div class="pane-h fhead">' + pill + '</div>' + day + '<ol class="flist" data-list="queue" aria-label="What waits for your decision">' +
-    q.map((w) => (w === it ? '<li class="fi open" data-k="fi-open">' + stageHtml(w) + '</li>' : waitRow(w))).join('') + '</ol></div>';
-}
-function dayIntakeHtml(i) {
-  if (!i) return '';
-  const did = { taken: 'Taken into Ready', put: 'Put away', dropped: 'Dropped' };
-  const rows = i.cards.map((c) => '<li class="dl-row" data-k="dl-' + c.no + '"><span class="dl-what">' + did[c.did] + '</span><span class="dl-card">card ' + c.no + ' · ' + esc(c.title) + '</span>' +
-    (c.undo ? '<button type="button" class="btn sm quiet" data-act="' + (c.undo === 'drop' ? 'dropcard' : 'unpark') + '" data-arg="' + c.no + '" data-k="dl-undo-' + c.no + '" aria-label="Undo: ' + esc((c.undo === 'drop' ? 'drop' : 'bring back') + ' card ' + c.no) + '">Undo</button>' : '') + '</li>').join('');
-  return '<section class="dayline" aria-labelledby="dl-h"><h2 class="lbl" id="dl-h">' + esc(i.label) + '</h2><div class="dl-list" data-scroll="dayline"><ul class="olist">' + rows + '</ul>' + i.lines.map((l) => '<p class="dl-say">' + esc(l.text) + '</p>').join('') + '</div></section>';
-}
-function stageKey(it) { if (!it) return ''; const c = it.card && S.card[it.card]; return it.id + '|' + (c && c.data ? 'd' : '') + '|' + (it.cards || []).join(',') + (it.review ? '|' + it.review.stalled : '') + (it.where ? '|' + it.where + '|' + it.leftovers : ''); }
 function renderTurnSides() {
   const b = $('#body');
   const old = b.querySelector('.flist > .fi.open');
@@ -1913,84 +1977,7 @@ function backWhere(c) {
   if (c.col === 'ready') return 'in Ready, ' + (c.blocked ? 'waiting for other cards' : c.unshaped ? 'with no criterion yet' : 'place ' + c.place);
   return { ideas: 'in Ideas', considering: 'in consideration', owner: 'among your tasks' }[c.col] || 'in its place';
 }
-function stageHead(it, meta) {
-  return '<div class="st-meta"><span class="kind">' + KIND[it.kind][0] + '</span>' + meta + '<span class="grow"></span><button type="button" class="btn sm quiet" data-act="notyet" data-k="act-notyet" aria-haspopup="dialog">Not yet…</button></div><h2 class="st-title" id="stage-title" tabindex="-1">' + esc(itemTitle(it)) + '</h2>';
-}
-function stageHtml(it) {
-  if (it.kind === 'question') return stQuestion(it);
-  if (it.kind === 'task' || it.kind === 'stop' || it.kind === 'merge') return stDo(it);
-  if (it.kind === 'tick') return it.tag ? stTagTick(it) : stTick(it);
-  if (it.kind === 'stalled') return stStalled(it);
-  if (it.kind === 'away') return stAway(it);
-  if (it.kind === 'markers') return stMarkers(it);
-  if (it.kind === 'merge') return stMerge(it);
-  if (it.kind === 'openpr') return stOpenPr(it);
-  if (it.kind === 'refs') return stRefs(it);
-  return stIdeas(it);
-}
-function stTerminal(it, meta, happened, todo, commands, open) {
-  return '<article class="stage" aria-labelledby="stage-title">' + stageHead(it, meta) +
-    '<section class="sec"><h3 class="lbl">What happened</h3><p>' + happened + '</p></section>' +
-    '<section class="sec"><h3 class="lbl">What it needs</h3><p>' + todo + '</p><details class="cmds"><summary data-k="st-cmds">Commands for a terminal</summary>' + commands.map((c) => '<code class="cmdl">' + esc(c) + '</code>').join('') + '</details></section>' +
-    '<footer class="st-acts"><button type="button" class="btn primary" data-act="opencard" data-k="act-opencard">' + open + ' <kbd>↵</kbd></button></footer></article>';
-}
-function stStalled(it) {
-  const r = it.review;
-  const batch = r.kind === 'batch';
-  return stTerminal(it,
-    '<span class="ref">' + esc(it.label) + '</span><span>reviewer ' + esc(r.reviewer) + '</span><span>· open since ' + tm(new Date(it.since).toISOString()) + '</span>',
-    esc(cap(r.stalled)) + '. The engine starts it no more. ' + (batch ? esc(r.batches[0]) + ' does not land without a verdict.' : 'It covers ' + (r.batches.length ? esc(r.batches.join(' ')) : plural(r.cards.length, 'card')) + '.'),
-    'Look at the review. Then raise the number of attempts, which starts the reviewer again, change the reviewer runner' + (batch ? ' or cancel the batch' : '') + '.',
-    ['minions show ' + it.label, 'minions set attempts <n> --words "…"'],
-    batch ? 'Open the batch' : 'Open the card');
-}
-function stAway(it) {
-  return stTerminal(it,
-    '<span>' + (it.cards.length === 1 ? 'card ' : 'cards ') + it.cards.join(' ') + '</span><span>· filed ' + tm(new Date(it.since).toISOString()) + '</span>',
-    'This machine has no checkout of ' + esc(it.repo) + ', so no worker starts on ' + (it.cards.length === 1 ? 'the card' : 'these cards') + ' from here.',
-    'Tell the board where ' + esc(it.repo) + ' is checked out.',
-    ['minions repo add ' + it.repo + ' <its folder>'],
-    'Open the card');
-}
 function lookHtml(p, line) { return p && p.who && p.at ? esc(p.who) + ' ' + tm(p.at) + ': ' + esc(p.rest) : esc(line || ''); }
-function stOpenPr(it) {
-  const link = webUrl(it.url) ? '<a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">' + esc(prName(it.url)) + '</a>' : esc(prName(it.url));
-  const notes = [it.area ? 'Area ' + esc(it.area) + '.' : '', it.on ? 'Stands on ' + esc(it.on) + '.' : '', it.blind ? esc(it.blind) + '.' : ''].filter(Boolean).join(' ');
-  return stTerminal(it,
-    '<span class="ref">' + esc(it.label) + '</span><span>' + esc(cardsTag(it.cards)) + '</span>',
-    'The ' + link + ' is open. ' + (it.look ? 'Last look: ' + lookHtml(it.lookParts, it.look) + '.' : 'Nobody has looked at it yet.') + (notes ? ' ' + notes : ''),
-    'Merge it on its page once it is ready. The engine lands its batch by itself once it is merged.',
-    ['minions land ' + it.label],
-    'Open the batch');
-}
-function stMerge(it) {
-  const link = webUrl(it.url) ? '<a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer">' + esc(prName(it.url)) + '</a>' : esc(prName(it.url));
-  const page = stTerminal(it,
-    '<span class="ref">' + esc(it.label) + '</span><span>' + (it.cards.length === 1 ? 'card ' : 'cards ') + it.cards.join(' ') + '</span><span>· looked at ' + tm(new Date(it.since).toISOString()) + '</span>',
-    'The ' + link + ' can be merged: ' + lookHtml(it.lookParts, it.look) + '. Nobody merges it but you.',
-    'Merge it on the forge. The board lands it when it finds the work in the target.',
-    ['minions land ' + it.label],
-    'Open the batch');
-  const open = prLink(it.url, 'btn primary', 'act-openpr');
-  return open ? page.replace('<button type="button" class="btn primary" data-act="opencard" data-k="act-opencard">Open the batch <kbd>↵</kbd></button>', open + '<button type="button" class="btn" data-act="opencard" data-k="act-opencard">Open the batch <kbd>↵</kbd></button>') : page;
-}
-function stRefs(it) {
-  return stTerminal(it,
-    '<span>' + (it.cards.length === 1 ? 'card ' : 'cards ') + it.cards.join(' ') + '</span>',
-    'A card goes out under one reference, and ' + (it.cards.length === 1 ? 'this card has' : 'these cards have') + ' none or two with none chosen.',
-    'Give each card its reference, or say which one of its references it goes out under.',
-    ['minions edit <card> --ref <system>:<key>', 'minions edit <card> --out <system>:<key>'],
-    'Open the card');
-}
-function stMarkers(it) {
-  const takeover = it.leftovers === 'takeover';
-  return stTerminal(it,
-    '<span class="ref">' + esc(it.label) + '</span><span>worker ' + esc(it.by) + '</span><span>· came back ' + tm(new Date(it.since).toISOString()) + '</span>',
-    'The landing found conflict markers in <span class="mono" style="overflow-wrap:anywhere">' + esc(it.where) + '</span>. No worker starts on ' + esc(it.label) + ' until you say whether they are meant to be there.',
-    'The first command is for markers that are meant to be there: the batch then lands with them. The second is for leftovers: ' + (takeover ? 'a fresh worker takes the batch over and removes them.' : 'no takeover is left, so the batch is cancelled and its cards go back to Ready.'),
-    ['minions fine ' + it.label + ' --words "…"', takeover ? 'minions takeover ' + it.label + ' --worker <name> --why "…"' : 'minions cancel ' + it.label + ' --why "…"'],
-    'Open the batch');
-}
 function titleOf(n) { const t = (S.MS.st.titles || {})[n]; return t == null ? 'card ' + n : t; }
 function aboutHtml(nos, none) {
   const list = nos || [];
@@ -2008,12 +1995,6 @@ const NOCARD = { worker: 'Work on a batch', reviewer: 'A review of landed work',
 function agentAbout(a) { return aboutText(a.cards, NOCARD[a.role] || 'Work on the board'); }
 function agentTags(a) { return [cap(a.role) + (a.name ? ' ' + a.name : ''), a.on, cardsTag(a.cards), a.label].filter(Boolean).join(' · '); }
 function cardsWord(list) { return (list.length === 1 ? 'Card ' : 'Cards ') + list.join(list.length === 2 ? ' and ' : ', '); }
-function optOrder(it) {
-  const n = (it.options || []).length;
-  const r = it.parts && it.parts.complete ? it.parts.recommend - 1 : -1;
-  const all = Array.from({ length: n }, (x, i) => i);
-  return r >= 0 && r < n ? [r].concat(all.filter((i) => i !== r)) : all;
-}
 function lookItem(l, it, exUrl) {
   if (!l.plan && !l.changes) return '<li><a href="' + esc(l.url || exUrl(l.exhibit)) + '" target="_blank" rel="noopener noreferrer">' + esc(l.url || l.exhibit) + '</a></li>';
   const cards = l.cards || [];
@@ -2024,124 +2005,11 @@ function lookItem(l, it, exUrl) {
   const to = at + 'plan' + (l.plan ? '/' + encodeURIComponent(l.plan) : l.changes ? '/changes' : '');
   return '<li class="qplan" data-k="look-plan"><details open><summary><b>' + esc(name) + '</b><span class="muted"> · ' + esc(facts) + '</span></summary>' + (rows ? '<ol class="qplist">' + rows + '</ol>' : '') + '<p class="qpo"><a href="' + esc(to) + '" data-k="look-plan-open">Open it on Plan</a></p></details></li>';
 }
-function ifNot(it) {
-  const p = it.parts && it.parts.complete ? it.parts : null;
-  const mean = !it.default && p && p.waits && p.waits.kind === 'meanwhile' ? p.waits.choice : null;
-  const held = it.held.length ? cardsWord(it.held) + ' wait' + (it.held.length === 1 ? 's' : '') + ' for your answer' : '';
-  if (it.default || mean) return 'If you do not answer, the work goes on with “' + esc(it.default || mean) + '”' + (held ? '; ' + held.charAt(0).toLowerCase() + held.slice(1) : '') + '.';
-  return held ? 'If you do not answer, ' + held.charAt(0).toLowerCase() + held.slice(1) + ' and nothing else is done about it.' : 'If you do not answer, nothing waits and nothing is done about it.';
-}
 function boardLine(it) { return it.boardName ? '<p class="st-board"><a href="' + esc(it.open) + '" data-k="st-board">' + esc(it.boardName) + '</a></p>' : ''; }
-function stQuestion(it) {
-  const a = S.ans[it.id] || (S.ans[it.id] = { choice: null, text: '' });
-  const can = a.choice !== null || a.text.trim();
-  const opts = it.options || [];
-  const p = it.parts && it.parts.complete ? it.parts : null;
-  const optAct = (i) => (p && p.options[i] && p.options[i].act) || null;
-  const rec = (i) => !!p && p.recommend === i + 1;
-  const leads = (i) => (p && p.options[i] && p.options[i].leads ? '<small>' + esc(p.options[i].leads) + '</small>' : '') + (optAct(i) ? '<small class="qact" data-k="choice-act-' + i + '">Picking it ' + esc(optAct(i).text) + (optAct(i).weighty ? ', after you confirm' : '') + '</small>' : '') + (rec(i) && p.because ? '<small class="qwhy">Recommended because ' + esc(p.because) + '</small>' : '');
-  const exUrl = (f) => (it.boardUrl || '') + 'exhibit/' + String(f).split('/').map(encodeURIComponent).join('/');
-  const look = p && p.look && p.look.length ? '<section class="sec qlooks" aria-label="Look at this first"><h3 class="lbl">Look at this first</h3><ul class="qlook">' + p.look.map((l) => lookItem(l, it, exUrl)).join('') + '</ul></section>' : '';
-  const context = p ? '<p class="qctx">' + esc(p.context) + '</p>' : '';
-  const choices = opts.length ? '<div class="choices" role="radiogroup" aria-label="Options">' +
-    optOrder(it).map((i, k) => '<button type="button" class="choice' + (rec(i) ? ' rec' : '') + '" role="radio" aria-checked="' + (a.choice === i) + '" data-act="choose" data-arg="' + i + '" data-k="choice-' + i + '">' + (k < 9 ? '<kbd>' + (k + 1) + '</kbd>' : '<span></span>') + '<span><b>' + esc(opts[i]) + '</b>' + leads(i) + '</span>' + (rec(i) ? '<span class="dtag">recommended</span>' : '<span></span>') + '</button>').join('') + '</div>' : '';
-  return '<article class="stage" aria-labelledby="stage-title">' + boardLine(it) + look + '<h2 class="st-title" id="stage-title" tabindex="-1">' + esc(itemTitle(it)) + '</h2>' + context + (choices ? '<section class="sec">' + choices + '</section>' : '') +
-    '<section class="sec"><label class="flabel" for="ans-text">' + (opts.length ? 'Or in your own words' : 'Your answer') + '</label><textarea class="field" id="ans-text" data-k="ans-text" placeholder="Type it the way you would say it">' + esc(a.text) + '</textarea></section>' +
-    '<footer class="st-acts"><button type="button" class="btn primary" data-act="answer" data-k="act-answer"' + (can ? '' : ' aria-disabled="true"') + '>Answer <kbd>' + MOD + ' ↵</kbd></button><button type="button" class="btn quiet" data-act="notyet" data-k="act-notyet" aria-haspopup="dialog">Not yet…</button><span class="hint" id="st-hint"></span></footer>' +
-    '<p class="ifnot" data-k="if-not">' + ifNot(it) + '</p></article>';
-}
 function heldText(nos) { return nos.map((n) => 'card ' + n + ' “' + titleOf(n) + '”').join(', '); }
-function stDo(it) {
-  let why = '', waits = '', link = '', acts = '';
-  if (it.kind === 'task') {
-    why = esc(it.plain || it.why || 'Only you can do it.') + (it.proposed ? ' <span class="muted">Proposed by ' + esc(whoText(it.by) || 'an agent') + '.</span>' : '');
-    waits = it.held.length ? esc(cap(heldText(it.held))) + (it.held.length === 1 ? ' waits' : ' wait') + ' until it is done.' : 'Nothing waits for it.';
-    acts = '<button type="button" class="btn primary" data-act="taskdone" data-k="act-done">' + ic('check') + 'Done</button><button type="button" class="btn" data-act="tasknotmine" data-k="act-notmine" aria-haspopup="dialog">Not mine…</button><button type="button" class="btn quiet" data-act="notyet" data-k="act-notyet" aria-haspopup="dialog">Not yet…</button>';
-  } else if (it.kind === 'merge') {
-    why = 'Its checks passed and the forge lets it be merged' + (it.look ? ': ' + lookHtml(it.lookParts, it.look) : '') + '. Nobody merges it but you; the board lands its work once it finds it merged.';
-    link = webUrl(it.url) ? '<section class="sec"><h3 class="lbl">Address</h3><p><a class="addr" href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer" data-k="act-openpr">' + esc(it.url) + '</a></p></section>' : '<section class="sec"><h3 class="lbl">Address</h3><p class="addr">' + esc(it.url || '') + '</p></section>';
-    waits = it.held.length ? esc(cap(heldText(it.held))) + (it.held.length === 1 ? ' lands' : ' land') + ' once it is merged.' : 'Nothing waits for it.';
-    acts = '<button type="button" class="btn primary" data-act="mergedone" data-k="act-done">' + ic('check') + 'Done, I merged it</button><button type="button" class="btn quiet" data-act="notyet" data-k="act-notyet" aria-haspopup="dialog">Not yet…</button>';
-  } else {
-    const n = it.held.length;
-    waits = n ? plural(n, 'card') + ' in Ready and in work ' + (n === 1 ? 'waits' : 'wait') + ': ' + esc(heldText(it.held.slice(0, 3))) + (n > 3 ? ' and ' + (n - 3) + ' more' : '') + '.' : 'Nothing waits.';
-    if (it.stop === 'credit') {
-      const h = it.hold, here = (iso) => (sameDay(ms(iso), now()) ? '' : dayLabel(ms(iso)) + ' ') + clock(ms(iso));
-      why = esc(cap(String(h.unzoned || '').replace(/\{(since|next|to)\}/g, (all, k) => (h[k] ? here(h[k]) : all)))) + '. Only you can add credit or wait for the limit to reset; the board tries again by itself.';
-    } else {
-      why = 'Nobody starts new work while the engine is off. Agents that run now finish what they do.';
-      acts = '<button type="button" class="btn primary" data-act="engine" data-k="act-engine" aria-haspopup="dialog">' + ic('play') + 'Resume the engine…</button>';
-    }
-  }
-  return '<article class="stage" aria-labelledby="stage-title">' + boardLine(it) + '<h2 class="st-title" id="stage-title" tabindex="-1">' + esc(itemTitle(it)) + '</h2>' +
-    '<section class="sec"><h3 class="lbl">Why</h3><p>' + why + '</p></section>' + link +
-    '<section class="sec"><h3 class="lbl">What waits for it</h3><p>' + waits + '</p></section>' +
-    (acts ? '<footer class="st-acts">' + acts + '<span class="hint" id="st-hint"></span></footer>' : '') + '</article>';
-}
 function critList(criteria) {
   if (!criteria || !criteria.length) return '<p class="muted" style="font-size:13px">No criterion: the card is unshaped.</p>';
   return '<ul class="crits">' + criteria.map((k) => { const e = k.evidence || { level: 'pending', text: '' }; const parts = splitCrit(e.text || ''); const detail = noUrl(String(parts.rest || '').indexOf(k.text) === 0 ? parts.rest.slice(k.text.length).replace(/^:\s*/, '') : ''); return '<li><span class="ct">' + esc(k.text) + '</span><span class="mk">' + esc(MARK_WORD(k.by === 'run' ? (k.check ? 'run:' + k.check : 'run') : k.by)) + '</span><span class="cm">' + ev(e.level === 'pending' && k.by === 'owner' ? 'you' : e.level, detail, e.level === 'pending' && k.by === 'owner' ? 'your tick' : null) + '</span></li>'; }).join('') + '</ul>';
-}
-function exhibitView(x) {
-  if (!x) return '<div class="nofile">No exhibit.</div>';
-  const isImg = /\.(png|jpe?g|gif|webp|svg)$/i.test(x.file);
-  if (isImg) return '<img src="' + esc(x.url) + '" alt="' + esc(x.caption || x.file) + '">';
-  return '<iframe sandbox="allow-scripts" src="' + esc(x.url) + '" title="' + esc(x.caption || x.file) + '" loading="lazy" referrerpolicy="no-referrer"></iframe>';
-}
-function stTick(it) {
-  const rec = S.card[it.card];
-  const c = rec && rec.data;
-  const nt = S.nothis[it.id];
-  const head = stageHead(it, '<span class="ref">card ' + it.card + '</span>' + (it.by ? '<span>exhibit from ' + esc(whoText(it.by)) + '</span>' : '') + '<span>· ' + tm(new Date(it.since).toISOString()) + '</span>');
-  if (!c) return '<article class="stage" aria-labelledby="stage-title">' + head + '<div class="sec">' + (rec && rec.err ? '<p class="err-line">Cannot load card ' + it.card + ': ' + esc(rec.err) + '</p>' : '<span class="skel" style="width:70%"></span><span class="skel" style="width:50%"></span>') + '</div><footer class="st-acts"></footer></article>';
-  const exs = c.exhibits || [];
-  const ex = Math.min(S.exIdx[it.id] || 0, Math.max(0, exs.length - 1));
-  const exh = exs.length ? '<section class="exh" aria-label="Exhibit"><div class="exh-h"><div role="tablist" aria-label="Exhibits" style="display:flex;gap:4px;min-width:0;overflow-x:auto">' + exs.map((e, i) => '<button type="button" role="tab" aria-selected="' + (i === ex) + '" data-act="extab" data-arg="' + i + '" data-k="extab-' + i + '">' + esc(e.file.split('/').pop()) + '</button>').join('') + '</div><span class="grow"></span><a class="btn sm quiet" href="' + esc(exs[ex].url) + '" target="_blank" rel="noopener noreferrer" data-k="ex-open">' + ic('ext') + 'Open in a new tab</a></div>' +
-      '<div class="exh-v" role="tabpanel">' + exhibitView(exs[ex]) + '</div><div class="exh-cap">' + esc(exs[ex].caption || exs[ex].file) + (exs[ex].batch ? ' · from ' + esc(exs[ex].batch) : '') + (exs[ex].at ? ' · ' + tc(exs[ex].at) : '') + '</div></section>'
-    : '<section class="sec"><p class="muted" style="font-size:13px">No exhibit was attached to this card. Judge it from its criteria and its batch.</p></section>';
-  const acts = nt
-    ? '<button type="button" class="btn primary" data-act="sendback" data-k="act-sendback"' + (nt.text.trim() ? '' : ' aria-disabled="true"') + '>Send back to Ready <kbd>' + MOD + ' ↵</kbd></button><button type="button" class="btn quiet" data-act="nothis-x" data-k="act-cancel">Cancel <kbd>Esc</kbd></button><span class="hint">Card ' + c.no + ' goes to the top of Ready with your words</span>'
-    : '<button type="button" class="btn primary" data-act="tickyes" data-k="act-yes">' + ic('check') + esc(tickLabel(c)) + '</button><button type="button" class="btn" data-act="nothis" data-k="act-no">Not this <kbd>X</kbd></button><button type="button" class="btn quiet tert" data-act="opencard" data-k="act-open">Open the card <kbd>O</kbd></button><span class="hint">' + (tickIsLast(c) ? 'Your tick is the last thing card ' + c.no + ' needs' : 'Your tick covers your criteria of card ' + c.no) + '</span>';
-  return '<article class="stage" aria-labelledby="stage-title">' + head + exh +
-    '<section class="sec"><h3 class="lbl">Done when</h3>' + critList(c.criteria) + '</section>' +
-    (nt ? '<section class="sec"><label class="flabel" for="nothis-text">What is wrong, in your words</label><textarea class="field" id="nothis-text" data-k="nothis-text" placeholder="Say what you expected to see">' + esc(nt.text) + '</textarea></section>' : '') +
-    '<footer class="st-acts">' + acts + '</footer></article>';
-}
-function tickLabel(c) {
-  const own = (c.criteria || []).filter((k) => k.by === 'owner' && (!k.evidence || k.evidence.level !== 'seen'));
-  const cut = (t) => (t.length > 60 ? t.slice(0, 58).replace(/\s+\S*$/, '') + '…' : t);
-  return 'This is it: ' + (own.length === 1 ? cut(own[0].text) : own.length ? plural(own.length, 'criterion', 'criteria') + ' of card ' + c.no : 'card ' + c.no + ' is right');
-}
-function tickIsLast(c) { return (c.evidence || []).filter((e) => e.level === 'pending' || e.level === 'failed').every((e) => /^\[owner\]/.test(e.text)); }
-function stTagTick(it) {
-  const head = stageHead(it, '<span class="ref">tag ' + esc(it.tag) + '</span><span>· ' + tm(new Date(it.since).toISOString()) + '</span>');
-  const crit = '<ul class="crits">' + (it.pending || []).map((p) => '<li><span class="ct">' + esc(p.text) + '</span><span class="mk">owner</span><span class="cm">' + ev('you', '', 'your tick') + '</span></li>').join('') + '</ul>';
-  return '<article class="stage" aria-labelledby="stage-title">' + head + '<p class="muted" style="margin-top:8px;font-size:13px">The tag ' + esc(it.tag) + ' has criteria that only you tick. Open the tag to see its cards and their evidence.</p>' +
-    '<section class="sec"><h3 class="lbl">Yours to tick</h3>' + crit + '</section>' +
-    '<footer class="st-acts"><button type="button" class="btn primary" data-act="tickyes" data-k="act-yes" aria-haspopup="dialog">' + ic('check') + 'Tick ' + plural((it.pending || []).length, 'criterion', 'criteria') + '…</button><a class="btn quiet" href="#/plan/' + encodeURIComponent(it.tag) + '" data-k="act-open">Open the tag <kbd>O</kbd></a><span class="hint">Ticks every criterion of yours in ' + esc(it.tag) + '</span></footer></article>';
-}
-function stIdeas(it) {
-  const L = M();
-  const cons = it.kind === 'considering';
-  const col = it.kind === 'idea' ? 'ideas' : it.kind;
-  const cards = (it.cards || []).filter((n) => !S.hideCards.has(n) && (!L.cards[n] || L.cards[n].col === col || (it.release && L.cards[n].col === 'considering')));
-  const sel = S.ideaSel[it.id] || (S.ideaSel[it.id] = []);
-  const chosen = cards.filter((n) => sel.includes(n));
-  const head = stageHead(it, it.release ? '<span class="ref">card ' + it.card + '</span><span>a confirmed blocker that waits in Ideas: it holds the release</span>' : cons ? '<span>taken in to be analysed</span><span>· since ' + tm(new Date(it.since).toISOString()) + '</span>' : '<span>proposed by agents and testers</span><span>· oldest ' + tm(new Date(it.since).toISOString()) + '</span>');
-  const extra = (n) => {
-    if (!cons) return '';
-    const said = (it.considered || {})[n];
-    const ex = (it.exhibitsOf || {})[n] || [];
-    return (said ? '<small data-k="cons-' + n + '">' + esc(said) + '</small>' : '') + (ex.length ? '<small>' + ex.map((e) => '<a href="' + esc(e.url) + '" target="_blank" rel="noopener noreferrer">' + esc(e.caption || e.file.split('/').pop()) + '</a>').join(' · ') + '</small>' : '');
-  };
-  const rows = cards.map((n) => { const c = L.cards[n] || { title: 'card ' + n, tags: [], by: '' }; const on = sel.includes(n); const why = (it.whys || {})[n]; const plain = (it.plains || {})[n]; return '<tr class="' + (on ? '' : 'off') + '"><td><label class="box"><input type="checkbox" data-act="ideasel" data-arg="' + n + '" data-k="isel-' + n + '" aria-label="Select card ' + n + '"' + (on ? ' checked' : '') + '></label></td><td><a class="no" href="#/board/' + n + '">' + n + '</a> ' + esc(c.title) + (plain ? '<span class="plain">' + esc(plain) + '</span>' : '') + (why ? '<small>' + (plain ? '<span class="agents">for agents</span>' : '') + esc(why) + '</small>' : '') + extra(n) + '</td><td class="who ideas-by">' + esc(whoText(c.by)) + '</td><td class="who ideas-se"><span class="tag">' + esc((c.tags || [])[0] || '') + '</span></td></tr>'; }).join('');
-  const all = chosen.length === cards.length;
-  const takeable = chosen.filter((n) => !L.cards[n] || L.cards[n].col !== 'considering');
-  const considerBtn = cons ? '' : '<button type="button" class="btn" data-act="ideasconsider" data-k="act-consider"' + (takeable.length ? '' : ' aria-disabled="true"') + '>' + ic('eye') + 'Take into consideration (' + takeable.length + ')</button>';
-  return '<article class="stage" aria-labelledby="stage-title">' + head +
-    '<p class="muted" style="margin-top:8px;font-size:13px">' + (cons ? 'These are taken in to be analysed. Nobody works them until you accept them; put away or drop what the analysis rules out.' : 'Nobody works an idea until you accept it or a rule of yours lets it in.') + ' Accepted cards join Ready in the order of the board.</p>' +
-    '<section class="sec"><table class="itab"><thead><tr><th><label class="box"><input type="checkbox" data-act="ideaall" data-k="isel-all" aria-label="Select all ideas"' + (all ? ' checked' : '') + '></label></th><th>Card and what it means for you</th><th class="ideas-by">Proposed by</th><th class="ideas-se">Tags</th></tr></thead><tbody>' + rows + '</tbody></table></section>' +
-    '<footer class="st-acts"><button type="button" class="btn primary" data-act="ideasaccept" data-k="act-accept"' + (chosen.length ? '' : ' aria-disabled="true"') + '>' + ic('check') + 'Accept selected (' + chosen.length + ')' + (chosen.length > 1 ? '…' : '') + '</button>' + considerBtn + '<button type="button" class="btn" data-act="ideaspark" data-k="act-park"' + (chosen.length ? '' : ' aria-disabled="true"') + '>Put away (' + chosen.length + ')' + (chosen.length > 1 ? '…' : '') + '</button><button type="button" class="btn quiet" data-act="ideasdrop" data-k="act-drop"' + (chosen.length ? '' : ' aria-disabled="true"') + '>Drop (' + chosen.length + ')' + (chosen.length > 1 ? '…' : '') + '</button><span class="hint">' + (chosen.length ? chosen.length + ' of ' + cards.length + ' selected' : 'Select the ideas to act on') + '<span class="keyhint"> · Space toggles</span></span></footer></article>';
 }
 
 function filtered(list) {
@@ -2722,7 +2590,7 @@ function inspector(no, how, readonly) {
     if (col === 'owner') { if (c.accepted) acts.push(['owndone', 'Done', '', 'check']); else acts.push(['accept', 'Take it', '', 'check'], ['dropcard', 'Not mine', '', 'drop']); }
     if (col === 'ready' && base && base.col === 'ready') acts.push(...[['moveup', 'Move up', '', 'up'], ['movedown', 'Move down', '', 'down'], ['totop', 'Move to top', '', 'up']].filter((a) => (a[0] === 'movedown' ? base.place < readyNos().length : base.place > 1)));
     if (col === 'ready') acts.push(['park', 'Put away', '', 'box'], ['edit', 'Edit', 'E', 'edit']);
-    if (col === 'checking' && queue().some((w) => w.kind === 'tick' && w.card === no)) acts.push(['tickcard', 'Open your tick', '↵', 'check']);
+    if (col === 'checking' && queue().some((w) => w.tick === no)) acts.push(['tickcard', 'Open your tick', '↵', 'check']);
     if (col === 'parked' || col === 'dropped') acts.push(['unpark', 'Bring back', '', 'bringback']);
   }
   if (col === 'doing' && c.batch) { const ag = (c.batch.agents || []).slice(-1)[0]; if (ag) acts.push(['openagent', 'Watch the ' + ag.role, readonly ? '' : 'L', 'live']); }
@@ -3413,7 +3281,6 @@ async function sendPending(p) {
   const r = await post(p.body);
   const i = PENDING.indexOf(p); if (i >= 0) PENDING.splice(i, 1);
   if (!r.ok) { if (p.hide) S.hide.delete(p.hide); cardsOfHeld(p).forEach((n) => S.hideCards.delete(n)); rebuild(); render(); refused(r, actWhat(p.body)); }
-  else if (notDoneText(p.body, r)) { const t = notDoneText(p.body, r); doneAdd(t, null, null, null, null, p.body.board); toast(t, null, { warn: true, long: true }); announce(t); }
   else { doneAdd('Recorded ' + p.what + '.', null, null, null, null, p.body.board); announce('Recorded ' + p.what + '.'); }
   loadState('act');
 }
@@ -3523,107 +3390,9 @@ const ACT = {
   next: () => stepTurn(1),
   fold: (a) => { const p = a.split(':'); S.fold[p[0]] = p[1]; render(); },
   undodone: (a) => undoDone(a),
-  choose: (a) => { const it = curItem(); if (!it || !(it.options || [])[+a]) return; const st = S.ans[it.id] || (S.ans[it.id] = { choice: null, text: '' }); st.choice = st.choice === +a ? null : +a; render(); },
-  answer: () => {
-    const it = curItem(); if (!it || it.kind !== 'question') return;
-    const st = S.ans[it.id] || {};
-    const typed = (st.text || '').trim();
-    const picked = st.choice !== null && st.choice !== undefined ? it.options[st.choice] : '';
-    const text = typed || picked;
-    if (!text) { hint((it.options || []).length ? 'Pick an option or type your words first.' : 'Type your answer first.'); return; }
-    const body = { do: 'answer', q: it.id, text: typed ? st.text : picked, words: typed ? st.text : picked };
-    const chosen = st.choice !== null && st.choice !== undefined ? st.choice : null;
-    if (chosen !== null) body.pick = chosen + 1;
-    const p = it.parts && it.parts.complete ? it.parts : null;
-    const oa = chosen !== null && p && p.options[chosen] ? p.options[chosen].act : null;
-    const id = it.id;
-    if (oa && oa.weighty) {
-      const own = actUndo(oa);
-      confirmAct({ title: 'Answer ' + id + ' with “' + picked + '”?', sub: 'Picking it ' + oa.text,
-        body: '<p style="font-size:14px">Your answer is recorded, and the board ' + esc(oa.text) + ' in your name. It touches ' + esc(oa.weighty) + '.</p>' + (own.note ? '<p class="muted" style="font-size:12.5px;margin-top:8px">' + esc(own.note) + '</p>' : ''),
-        yes: 'Answer · ' + cap(oa.text), icon: 'check',
-        run: () => { leaveItem(it); delete S.ans[id]; if (own.body) body.undoAs = own.body; doAct(body, { ask: own.ask, what: 'send your answer to ' + id, text: (r) => answeredText(body, oa, r) }); focusStage(); } });
-      return;
-    }
-    leaveItem(it);
-    holdAct(body, 'Answered ' + id + (oa ? ', and the board ' + oa.text : '') + ': it goes to ' + (whoText(it.by) || 'the asker') + ' in your words ' + SENT_WHEN, { hide: id, restore: restoreTurn(id), after: () => { delete S.ans[id]; }, what: 'your answer to ' + id, undone: 'your answer to ' + id + ' was not sent; the question waits again' });
-    focusStage();
-  },
-  keep: () => {
-    const it = curItem(); if (!it || it.kind !== 'question' || !it.default) return;
-    const id = it.id;
-    const p = it.parts && it.parts.complete ? it.parts : null;
-    const oa = p && p.waits && p.waits.kind === 'meanwhile' && p.options[p.waits.option - 1] ? p.options[p.waits.option - 1].act : null;
-    if (oa && oa.weighty) {
-      const own = actUndo(oa);
-      confirmAct({ title: 'Keep the default of ' + id + '?', sub: 'Keeping it ' + oa.text,
-        body: '<p style="font-size:14px">Your answer is recorded, and the board ' + esc(oa.text) + ' in your name. It touches ' + esc(oa.weighty) + '.</p>' + (own.note ? '<p class="muted" style="font-size:12.5px;margin-top:8px">' + esc(own.note) + '</p>' : ''),
-        yes: 'Keep it · ' + cap(oa.text), icon: 'check',
-        run: () => { leaveItem(it); const kb = { do: 'keep', q: id }; if (own.body) kb.undoAs = own.body; doAct(kb, { ask: own.ask, text: (r) => answeredText(kb, oa, r) }); focusStage(); } });
-      return;
-    }
-    leaveItem(it);
-    holdAct({ do: 'keep', q: id }, 'Kept the default of ' + id + (oa ? ', and the board ' + oa.text : '') + ': ' + it.default, { hide: id, restore: restoreTurn(id), what: 'keeping the default of ' + id, undone: 'the default of ' + id + ' was not kept; the question waits again' });
-    focusStage();
-  },
-  notyet: () => { const it = curItem(); if (it && it.kind === 'task') ACT.notyettask(String(it.task)); else openNotYet(it); },
-  taskdone: () => {
-    const it = curItem(); if (!it || it.kind !== 'task') return;
-    const n = it.task, name = cardName(n);
-    leaveItem(it);
-    holdAct({ do: 'tick', card: n }, 'Marked ' + name + ' done. Recorded ' + SENT_WHEN, { hideCard: n, restore: restoreTurn(it.id), what: 'marking ' + name + ' done', undone: name + ' stays yours to do' });
-    focusStage();
-  },
-  tasknotmine: () => {
-    const it = curItem(); if (!it || it.kind !== 'task') return;
-    const n = it.task, name = cardName(n);
-    confirmAct({ title: 'Not yours: drop card ' + n + '?', body: '<p style="font-size:14px">' + esc(it.title) + ' leaves the board.' + (it.held.length ? ' ' + esc(cap(cardsWord(it.held).toLowerCase())) + ' no longer wait' + (it.held.length === 1 ? 's' : '') + ' for it.' : '') + '</p>', yes: 'Drop card ' + n, icon: 'drop',
-      run: () => { leaveItem(it); doAct({ do: 'drop', cards: [n], words: 'Not mine' }, { undo: { do: 'unpark', cards: [n] }, expect: { card: n, cols: ['dropped'] }, text: 'Dropped ' + name + ': it is not yours.', undone: 'Undone: ' + name + ' is yours again.' }); focusStage(); } });
-  },
-  mergedone: () => {
-    const it = curItem(); if (!it || it.kind !== 'merge') return;
-    const id = it.id;
-    leaveItem(it);
-    S.hide.add(id); rebuild(); render();
-    toast('Marked ' + prName(it.url) + ' merged here. Nothing is recorded: the board lands its work once it finds it merged.', () => { S.hide.delete(id); rebuild(); restoreTurn(id)(); render(); toast('Undone: ' + prName(it.url) + ' waits for your merge again.'); });
-    focusStage();
-  },
   laterback: (a) => doAct({ do: 'later', item: a, back: true }, { text: 'Brought ' + a + ' back.' }),
-  notyettask: (a) => { const t = ((M().st || {}).own || []).find((x) => String(x.no) === String(a)); if (t) openNotYet({ item: String(t.no), title: t.title, task: t.no }); },
-  opencard: () => { const it = curItem(); if (!it) return; if ((it.kind === 'markers' || it.kind === 'merge' || (it.kind === 'stalled' && it.review.kind === 'batch')) && it.cards.length) go('board/' + it.cards[0] + '/batch'); else if (it.tag) go('plan/' + encodeURIComponent(it.tag)); else if (it.card) go('board/' + it.card); else if (it.held[0]) go('board/' + it.held[0]); else if ((it.cards || [])[0]) go('board/' + it.cards[0]); },
-  extab: (a) => { const it = curItem(); S.exIdx[it.id] = +a; render(); },
-  tickyes: () => {
-    const it = curItem(); if (!it || it.kind !== 'tick') return;
-    const id = it.id;
-    if (it.tag) {
-      const n = (it.pending || []).length;
-      const tag = it.tag;
-      confirmAct({ title: 'Tick the tag ' + tag + '?', body: '<p>Your tick covers every criterion of yours in ' + esc(tag) + ':</p><ul class="crits" style="margin-top:8px">' + (it.pending || []).map((p) => '<li><span class="ct">' + esc(p.text) + '</span></li>').join('') + '</ul>', yes: 'Tick ' + plural(n, 'criterion', 'criteria') + ' of ' + tag, icon: 'check',
-        run: () => { leaveItem(it); doAct({ do: 'tick', card: tag }, { text: 'Ticked ' + plural(n, 'criterion', 'criteria') + ' of the tag ' + tag + '.' }); focusStage(); } });
-      return;
-    }
-    leaveItem(it);
-    holdAct({ do: 'tick', card: it.card }, 'Ticked ' + cardName(it.card) + ': it is recorded ' + SENT_WHEN, { hide: id, restore: restoreTurn(id), what: 'your tick on ' + cardName(it.card), undone: 'your tick on ' + cardName(it.card) + ' was not recorded' });
-    focusStage();
-  },
-  tickcard: (a) => { const w = queue().find((x) => x.kind === 'tick' && x.card === cno(a)); if (w) go('turn/' + encodeURIComponent(w.id)); },
-  nothis: () => { const it = curItem(); if (!it || it.kind !== 'tick' || it.tag) return; S.nothis[it.id] = { text: '' }; render(); setTimeout(() => { const f = $('#nothis-text'); if (f) f.focus(); }, 0); },
-  'nothis-x': () => { const it = curItem(); if (it) delete S.nothis[it.id]; render(); focusStage(); },
-  sendback: () => {
-    const it = curItem(); if (!it) return;
-    const nt = S.nothis[it.id]; const text = nt && nt.text || '';
-    if (!text.trim()) { hint('Say what is wrong first.'); const f = $('#nothis-text'); if (f) f.focus(); return; }
-    const id = it.id;
-    leaveItem(it);
-    holdAct({ do: 'return', card: it.card, text, words: text }, 'Sent ' + cardName(it.card) + ' back to the top of Ready with your words.', { hide: id, restore: restoreTurn(id), after: () => { delete S.nothis[id]; }, what: 'sending ' + cardName(it.card) + ' back', undone: cardName(it.card) + ' was not sent back' });
-    focusStage();
-  },
-  ideasel: (a, el) => { const it = curItem(); const s = S.ideaSel[it.id]; const n = cno(a); const i = s.indexOf(n); if (el.checked && i < 0) s.push(n); if (!el.checked && i >= 0) s.splice(i, 1); render(); },
-  ideaall: (a, el) => { const it = curItem(); S.ideaSel[it.id] = el.checked ? (it.cards || []).slice() : []; render(); },
-  ideasaccept: () => ideasDo('accept'),
-  ideaspark: () => ideasDo('park'),
-  ideasconsider: () => ideasDo('consider'),
-  ideasdrop: () => ideasDo('drop'),
+  tickcard: (a) => { const w = queue().find((x) => x.tick === cno(a)); if (w) go('turn/' + encodeURIComponent(w.id)); },
+  ffold: (a) => { if (S.folds.has(a)) S.folds.delete(a); else S.folds.add(a); renderBodyKeep(); },
   card: (a) => { if (suppressClick) return; go('board/' + a); },
   plancard: (a) => { const i = a.lastIndexOf('|'); S.planShownGroup = a.slice(0, i); go(planPath(a.slice(0, i), a.slice(i + 1))); },
   planfold: (a) => { const g = planFind(planGroups(), a); if (g) { S.planFold[a] = !planFolded(g); renderPlanList(); } },
@@ -3692,55 +3461,9 @@ const ACT = {
       run: () => doAct({ do: 'fine', label: a }, { text: 'Recorded your word: the change in ' + a + ' is fine; ' + stays + '.' }) });
   }
 };
-function actUndo(a) {
-  if (a.do === 'engine') return { ask: toggleEngine, body: { do: 'engine', on: true }, note: 'Undo offers to pause the engine again.' };
-  if (a.tag && (a.do === 'park' || a.do === 'unpark')) return { ask: () => askParkTag(a.tag), body: { do: a.do, tag: a.tag }, note: 'Undo offers to ' + (a.do === 'park' ? 'bring the tag back' : 'put the tag away again') + '.' };
-  if ((a.do === 'park' || a.do === 'drop') && (a.cards || []).length > 1) return { ask: () => askBringBack(a.cards, 'card'), body: { do: a.do, cards: a.cards.slice() }, note: 'Undo offers to bring the cards back.' };
-  return { ask: null, body: null, note: '' };
-}
-function notDoneText(body, r) {
-  if (!body || (body.do !== 'answer' && body.do !== 'keep')) return null;
-  const said = String((r && r.said) || '');
-  const i = said.indexOf(' · not done: ');
-  return i < 0 ? null : 'Answered ' + body.q + ', and the board did not do what the option asks: ' + whyNot(said.slice(i + 13)) + '. It is left for your console.';
-}
-function answeredText(body, oa, r) {
-  const n = /option \d+ [^:\n]+: (\d+ of the \d+ it named let in(?:, \d+ accepted already)?)/.exec((r && r.said) || '');
-  return notDoneText(body, r) || 'Answered ' + body.q + ', and the board ' + (oa.past || oa.text) + ' in your name' + (n ? ' (' + n[1] + ')' : '') + '.';
-}
 function askBringBack(sel, word) {
   const name = cardsName(sel);
   confirmAct({ title: 'Bring back ' + plural(sel.length, word) + '?', body: '<p style="font-size:14px">' + esc(cap(name)) + ' come back to the board.</p>', yes: 'Bring back ' + plural(sel.length, word), icon: 'bringback', run: () => doAct({ do: 'unpark', cards: sel }, { text: 'Brought back ' + name + '.' }) });
-}
-function ideasDo(kind) {
-  const it = curItem(); if (!it || !['idea', 'ideas', 'considering'].includes(it.kind)) return;
-  const sel = (S.ideaSel[it.id] || []).filter((n) => (it.cards || []).includes(n) && !S.hideCards.has(n));
-  if (!sel.length) { hint('Select at least one idea.'); return; }
-  const id = it.id;
-  const left = (it.cards || []).filter((n) => !sel.includes(n) && !S.hideCards.has(n));
-  const name = cardsName(sel);
-  const after = () => { S.ideaSel[id] = []; if (!left.length) leaveItem(it); };
-  const word = it.kind === 'considering' ? 'card' : 'idea';
-  if (kind === 'consider') {
-    const take = sel.filter((n) => (M().cards[n] || {}).col !== 'considering');
-    if (!take.length) { hint('Select an idea that is not in consideration yet.'); return; }
-    const taken = cardsName(take);
-    holdAct({ do: 'consider', cards: take }, 'Took ' + taken + ' into consideration. Recorded ' + SENT_WHEN, { hideCard: take, after: () => { S.ideaSel[id] = []; if (!(it.cards || []).some((n) => !take.includes(n) && !S.hideCards.has(n))) leaveItem(it); }, what: 'taking ' + taken + ' into consideration', undone: taken + (take.length > 1 ? ' stay' : ' stays') + ' in Ideas' });
-    focusStage(); return;
-  }
-  if (kind === 'accept' && sel.length === 1) { const n = sel[0]; holdAct({ do: 'accept', cards: [n] }, 'Accepted ' + name + ': it joins Ready. Recorded ' + SENT_WHEN, { hideCard: n, after, what: 'accepting ' + name, undone: name + ' stays where it was' }); focusStage(); return; }
-  if (kind === 'park' && sel.length === 1) { doAct({ do: 'park', cards: sel }, { undo: { do: 'unpark', cards: sel }, expect: { cards: sel.slice(), cols: ['parked'] }, text: 'Put away ' + name + '.', undone: 'Undone: ' + name + ' is back.', onOk: after }); focusStage(); return; }
-  const listed = '<ul class="crits" style="margin-top:8px">' + sel.map((n) => '<li><span class="ct"><span class="mono">' + esc(String(n)) + '</span> ' + esc(titleOf(n)) + '</span></li>').join('') + '</ul>';
-  if (kind === 'park') {
-    confirmAct({ title: 'Put away ' + plural(sel.length, word) + '?', body: '<p style="font-size:14px">They leave the board until you bring them back:</p>' + listed, yes: 'Put away ' + plural(sel.length, word), icon: 'box',
-      run: () => { doAct({ do: 'park', cards: sel }, { ask: () => askBringBack(sel, 'card'), text: 'Put away ' + name + '.', onOk: after }); focusStage(); } });
-    return;
-  }
-  const accept = kind === 'accept';
-  confirmAct({ title: (accept ? 'Accept ' : 'Drop ') + plural(sel.length, word) + '?',
-    body: '<p style="font-size:14px">' + (accept ? 'They join Ready in the order of the board, and agents take them from there:' : 'They leave the board:') + '</p>' + listed,
-    yes: accept ? 'Accept ' + plural(sel.length, word) + ' into Ready' : 'Drop ' + plural(sel.length, word), icon: accept ? 'check' : 'drop',
-    run: () => { doAct(accept ? { do: 'accept', cards: sel } : { do: 'drop', cards: sel }, accept ? { text: 'Accepted ' + name + ' into Ready.', onOk: after } : sel.length === 1 ? { undo: { do: 'unpark', cards: sel }, expect: { cards: sel.slice(), cols: ['dropped'] }, text: 'Dropped ' + name + '.', undone: 'Undone: ' + name + ' is back.', onOk: after } : { ask: () => askBringBack(sel, word), text: 'Dropped ' + name + '.', onOk: after }); focusStage(); } });
 }
 function isOwnTask(no) { const c = S.card[no] && S.card[no].data; return (c && c.column === 'owner') || ((S.MS && S.MS.st.own) || []).some((t) => t.no === no); }
 function openBriefs(r) { const n = r.now || {}; return (n.batches || 0) + (n.reviews || 0); }
@@ -3813,42 +3536,12 @@ DLG.confirmyes = () => { const f = DLG._confirm; DLG._confirm = null; closeLayer
 DLG.rsreplace = (b) => { const r = M().rules.find((x) => x.label === b.dataset.rule); closeLayer(true); if (r) openRuleDialog(r); };
 DLG.rsend = (b) => ACT.endrule(b.dataset.rule);
 DLG.rsoverturn = (b) => { const l = b.dataset.rule; closeLayer(true); openOverturnDialog(l); };
-function openNotYet(it) {
-  if (!it) return;
-  DLG._later = it;
-  const body = '<label class="flabel" for="ny-day">Show it again on <small>a day</small></label><input class="field" type="date" id="ny-day">' +
-    '<label class="flabel" for="ny-on">Or once this is done <small>a card number or a tag</small></label><input class="field" type="text" id="ny-on" autocomplete="off">' +
-    '<label class="flabel" for="ny-words">Your words <small>kept as you type them; empty uses the button’s label</small></label><textarea class="field" id="ny-words" rows="2"></textarea><div class="err" id="ny-err" hidden>Give a day, or a card or a tag, not both.</div>';
-  const foot = '<span class="note">Name nothing and it comes back tomorrow.</span><button type="button" class="btn quiet" data-dlg="close">Cancel <kbd>Esc</kbd></button><button type="button" class="btn primary" data-dlg="notyetsave" data-k="confirm-yes">Not yet <kbd>' + MOD + ' ↵</kbd></button>';
-  openLayer(dlgShell('ny', 'Not yet', esc(it.task ? it.title : itemTitle(it)), body, foot), { focus: '#ny-day', onKey: (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); DLG.notyetsave(); return true; } return false; } });
-}
-DLG.notyetsave = () => {
-  const it = DLG._later; if (!it) return;
-  const day = $('#ny-day').value;
-  const on = $('#ny-on').value.trim();
-  if (day && on) { $('#ny-err').hidden = false; return; }
-  const words = $('#ny-words').value;
-  const body = { do: 'later', item: it.item };
-  if (day || on) body.until = day || on;
-  if (words.trim()) body.words = words;
-  const said = 'Put off until ' + (day || (on ? on + ' is done' : 'tomorrow')) + ': it is recorded ' + SENT_WHEN;
-  const undone = 'it was not put off; it waits for you again';
-  DLG._later = null;
-  closeLayer(true);
-  if (it.task) {
-    holdAct(body, said, { hideCard: it.task, what: 'putting it off', undone });
-  } else {
-    leaveItem(it);
-    holdAct(body, said, { hide: it.id, restore: restoreTurn(it.id), what: 'putting it off', undone });
-  }
-  focusStage();
-};
 
 function openKeys() {
   const row = (label, keys) => '<div><span>' + label + '</span><span>' + keys.map((k) => '<kbd>' + k + '</kbd>').join('') + '</span></div>';
   const body = '<div class="keys">' +
     '<h3 class="lbl">Everywhere</h3>' + row('Find and run', [MOD + ' K']) + row('Find and run (not on Board or Plan)', ['/']) + row('Go to For you, Plan, Board, Live', ['G', 'T · P · B · L']) + row('Go to Rules, Health', ['G', 'R · H']) + row('New card', ['N']) + row('Move in the focused list', ['J', 'K']) + row('Open what is focused', ['↵']) + row('Close what is open', ['Esc']) + row('Undo the last act', [MOD + ' Z']) + row('All keys', ['?']) +
-    '<h3 class="lbl">For you</h3>' + row('Open the next or the previous item', ['J', 'K']) + row('Pick an option', ['1', '2', '…']) + row('Answer, from your words', [MOD + ' ↵']) +
+    '<h3 class="lbl">For you</h3>' + row('Open the next or the previous item', ['J', 'K']) +
     '<h3 class="lbl">Board</h3>' + row('Search', ['/']) + row('Next column, previous column', ['→', '←']) + row('Edit the card', ['E']) + row('Watch its agent', ['L']) +
     '<h3 class="lbl">Live, Rules, Health</h3>' + row('Stop the agent (asks first)', ['S']) + row('Jump to the live end', ['End']) + row('Replace a rule', ['R']) + row('Open the card', ['O']) +
     '</div>';
@@ -4088,18 +3781,15 @@ document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); openPalette(); return; }
   if ((e.metaKey || e.ctrlKey) && (e.key === 'z' || e.key === 'Z') && !isTyping(a)) { if (doUndo()) e.preventDefault(); return; }
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-    if (S.screen === 'turn' && a && (a.id === 'ans-text' || a.id === 'nothis-text')) { const it = curItem(); if (!it) return; e.preventDefault(); if (a.id === 'ans-text' && it.kind === 'question') ACT.answer(); else if (a.id === 'nothis-text' && it.kind === 'tick' && S.nothis[it.id]) ACT.sendback(); }
     return;
   }
   if (e.key === 'Escape') {
     if (isTyping(a)) {
-      if (S.screen === 'turn') { const it = curItem(); if (it && S.nothis[it.id]) { e.preventDefault(); ACT['nothis-x'](); return; } }
       if (a.id === 'bsearch' && a.value) { a.value = ''; S.f.q = ''; if (S.screen === 'plan') renderPlanList(); else renderColsOnly(); return; }
       a.blur(); return;
     }
     if (gPending) { gPending = false; showG(false); return; }
     if (((S.screen === 'board' || S.screen === 'plan') && S.sel) || (S.screen === 'live' && S.liveCard != null)) { e.preventDefault(); closeInspector(); return; }
-    if (S.screen === 'turn') { const it = curItem(); if (it && S.nothis[it.id]) { ACT['nothis-x'](); return; } }
     if (toastInfo) { showUndo(); return; }
     return;
   }
@@ -4128,31 +3818,11 @@ document.addEventListener('keydown', (e) => {
 function inList(a) { return a && a.closest && a.closest('[data-list]'); }
 function primary() {
   const s = S.screen;
-  if (s === 'turn') { if (!queue().length) { go('live'); return; } turnPrimary(); }
+  if (s === 'turn') { if (!queue().length) go('live'); }
   else if (s === 'board') openCardDialog();
   else if (s === 'rules') openRuleDialog();
 }
-function turnPrimary() {
-  const it = curItem(); if (!it) return;
-  if (it.kind === 'question') { hint('Pick an option or type your words, then press Answer.'); return; }
-  if (it.kind === 'task' || it.kind === 'merge' || it.kind === 'stop' || it.kind === 'tick' || it.kind === 'ideas' || it.kind === 'idea' || it.kind === 'considering') { hint('Nothing runs on a key here: use the buttons.'); return; }
-  ACT.opencard();
-}
 const SCREEN_KEYS = {
-  turn: (e, k, a) => {
-    const it = curItem(); if (!it) return false;
-    const lk = k.toLowerCase();
-    if (it.kind === 'question') {
-      const order = optOrder(it);
-      if (/^[1-9]$/.test(k) && order[+k - 1] != null) { ACT.choose(String(order[+k - 1])); return true; }
-    }
-    if (it.kind === 'tick') {
-      if (lk === 'x' && !it.tag) { ACT.nothis(); return true; }
-      if (lk === 'o') { if (it.tag) go('plan/' + encodeURIComponent(it.tag)); else ACT.opencard(); return true; }
-    }
-    if ((it.kind === 'stalled' || it.kind === 'away' || it.kind === 'markers' || it.kind === 'refs') && lk === 'o') { ACT.opencard(); return true; }
-    return false;
-  },
   board: (e, k, a) => {
     const lk = k.toLowerCase();
     const focusNo = a && a.dataset && a.dataset.card ? cno(a.dataset.card) : null;
@@ -4163,7 +3833,7 @@ const SCREEN_KEYS = {
     if (e.shiftKey || e.altKey) return false;
     if (lk === 'e' && c.col === 'ready') { ACT.edit(String(c.no)); return true; }
     if (lk === 'l' && c.col === 'doing') { ACT.openagent(String(c.no)); return true; }
-    if (k === 'Enter' && !isInteractive(a) && S.sel && c.col === 'checking' && queue().some((w) => w.kind === 'tick' && w.card === c.no)) { ACT.tickcard(String(c.no)); return true; }
+    if (k === 'Enter' && !isInteractive(a) && S.sel && c.col === 'checking' && queue().some((w) => w.tick === c.no)) { ACT.tickcard(String(c.no)); return true; }
     return false;
   },
   live: (e, k) => {
@@ -4257,8 +3927,6 @@ app.addEventListener('click', (e) => {
 }, false);
 app.addEventListener('input', (e) => {
   const t = e.target;
-  if (t.id === 'ans-text') { const it = curItem(); if (!it) return; const st = S.ans[it.id] || (S.ans[it.id] = { choice: null, text: '' }); st.text = t.value; const can = st.choice !== null || t.value.trim(); const btn = $('[data-act="answer"]'); if (btn) { if (can) btn.removeAttribute('aria-disabled'); else btn.setAttribute('aria-disabled', 'true'); } const h = $('#st-hint'); if (h) { h.classList.remove('warn'); const p = it.parts && it.parts.complete ? it.parts : null; const oa = st.choice !== null && p && p.options[st.choice] ? p.options[st.choice].act : null; h.textContent = can ? 'Goes to ' + (it.by || 'the asker') + ' in your words' + (oa ? ', and the board ' + oa.text : '') : 'Pick an option, or type your words'; } }
-  if (t.id === 'nothis-text') { const it = curItem(); if (!it || !S.nothis[it.id]) return; S.nothis[it.id].text = t.value; const btn = $('[data-act="sendback"]'); if (btn) { if (t.value.trim()) btn.removeAttribute('aria-disabled'); else btn.setAttribute('aria-disabled', 'true'); } }
   if (t.id === 'bsearch') { S.f.q = t.value; if (S.screen === 'plan') renderPlanList(); else renderColsOnly(); }
 });
 app.addEventListener('keydown', (e) => {
@@ -4431,7 +4099,7 @@ function viewKey() {
   const part = s === 'turn' ? '' : s === 'board' ? (S.around ? 'around' : S.sel) : s === 'plan' ? S.sel : s === 'live' ? [S.liveCard, S.liveOpen].join(',') : s === 'health' && S.phonePane.health === 'detail' ? S.healthSel : '';
   return s + '|' + (part == null ? '' : part);
 }
-function dockBar() { return $('#body .stage .st-acts, #body #insp .iacts, #body .odock'); }
+function dockBar() { return $('#body #insp .iacts, #body .odock'); }
 function setDock() {
   const bar = app.dataset.page ? dockBar() : null;
   const acts = bar ? $$(':scope > .btn', bar) : [];
