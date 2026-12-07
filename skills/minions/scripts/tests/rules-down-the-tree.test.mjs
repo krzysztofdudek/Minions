@@ -152,3 +152,12 @@ test('a rule recorded over a rule of a tag under its tag is accepted before any 
   assert.match(e.ok(['decide', 'every page of the release loads eagerly', '--scope', 'tag:release:2.2.0', '--over', 'D1']), /^D2 recorded: reaches every brief holding tag release:2\.2\.0 or a tag under it · holds over D1 where they contradict each other$/m);
   assert.match(e.ok(['decide', 'release pages keep their titles', '--scope', 'tag:release:2.2.0']), /^in force over the same ground:\n- D1 \(lead\) \[tag release:2\.2\.0 › feature:x\] gives way to D2: feature x pages load lazily$/m);
 }));
+
+test('show a card and list decisions say which rule gives way to a rule recorded over it', withEnv({}, (e) => {
+  setup(e);
+  tree(e);
+  e.ok(['decide', 'this page loads lazily', '--scope', 'card:1']);
+  e.ok(['decide', 'every page of the release loads eagerly', '--scope', 'tag:release:2.2.0', '--over', 'D1']);
+  assert.match(e.ok(['show', '1']), /^  D1 \(lead\) \[card 1\] gives way to D2: this page loads lazily$/m);
+  assert.match(e.ok(['list', 'decisions']), /^D1 \(lead\) \[card 1\] gives way to D2: this page loads lazily/m);
+}));
