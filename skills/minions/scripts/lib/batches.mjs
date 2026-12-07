@@ -667,7 +667,7 @@ function reportBatch(ctx, batch, data) {
   const docEdits = Object.entries(docs).map(([card, doc]) => ({ do: 'card.edit', card, set: { doc } }));
   const waiting = stuckEvents.map((q) => q.card).filter((id) => cards[id].reproduced !== false);
   const wait = waiting.length ? [(written) => ({ do: 'batch.fail', batch: batch.id, kind: 'question', detail: `card${waiting.length > 1 ? 's' : ''} ${b.cardsOf(waiting).map((c) => c.no).join(' ')} stopped on a question to the lead`, card: waiting[0], questions: written.filter((w) => w.do === 'question').map((w) => w.id), commit: tip ?? undefined })] : [];
-  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, test_rewrites: rewrites.length ? rewrites : undefined, probe_twins: twins.length ? twins : undefined, empty: (inGit && noOwnCommit(b, batch, wt, tip, twins.some((t) => t.own))) || undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, on_tip: stack.onTip, base: stack.base, waiting: waiting.length ? waiting : undefined }, ...docEdits, ...stuckEvents, ...wait]);
+  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, test_rewrites: rewrites.length ? rewrites : undefined, probe_twins: twins.length ? twins : undefined, empty: (inGit && noOwnCommit(ctx, batch, wt, tip, twins.some((t) => t.own))) || undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, on_tip: stack.onTip, base: stack.base, waiting: waiting.length ? waiting : undefined }, ...docEdits, ...stuckEvents, ...wait]);
   b = ctx.board();
   batch = b.batches.get(batch.id);
   const lines = sendUppersBack(ctx, batch);
@@ -1164,15 +1164,56 @@ function uncommitted(ctx, batch) {
   return !batch.here && batch.worktree && fs.existsSync(batch.worktree) ? dirtyFiles(batch.worktree, [ctx.rec]) : [];
 }
 
-// Asked at the report: after a landing the target holds every tip. A branch without a commit of its own may have moved to a newer target, and those commits are other batches'.
-function noOwnCommit(b, batch, dir, tip, swaps) {
+// Asked at the report: after a landing the target holds every tip. Work done in place, or merged before its report, is on the target too, so a commit there is left out only when the record shows that another batch brought it.
+function noOwnCommit(ctx, batch, dir, tip, swaps) {
+  const b = ctx.board();
   if (!tip || !batch.base) return false;
   if (tip === batch.base) return true;
   const ref = targetOf(b, batch.repo ?? null).ref;
   if (!swaps || !revParse(dir, ref) || !isAncestor(dir, tip, ref)) return false;
+  const commits = changesIn(ctx, dir, batch.base, tip);
+  if (!commits) return false;
+  const others = broughtByOthers(b, batch, dir, tip, commits);
+  return commits.every((c) => !namesCardOf(b, batch, c.subject) && others.has(c.hash));
+}
+
+function namesCardOf(b, batch, subject) {
   const nos = b.cardsOf(batch.cards).map((c) => String(c.no).toLowerCase());
-  const log = git(dir, ['log', '--format=%s', `${batch.base}..${tip}`], { allowFail: true });
-  return log.ok && !log.out.split('\n').some((s) => subjectCards(s).some((no) => nos.includes(no)));
+  return subjectCards(subject).some((no) => nos.includes(no));
+}
+
+// the commits of a range that change a file outside the record, or null when git cannot tell
+function changesIn(ctx, dir, from, to) {
+  const pre = commonDir(ctx.root) && samePath(commonDir(ctx.root), commonDir(dir)) ? git(ctx.root, ['rev-parse', '--show-prefix'], { allowFail: true }) : null;
+  const paths = pre?.ok ? ['--', ':(top)', `:(top,exclude,literal)${pre.out}.minions`] : [];
+  const r = git(dir, ['log', '--full-history', '--format=%H%x00%s', `${from}..${to}`, ...paths], { allowFail: true });
+  if (!r.ok) return null;
+  return r.out.split('\n').filter(Boolean).map((l) => {
+    const [hash, subject] = l.split('\0');
+    return { hash, subject };
+  });
+}
+
+function broughtByOthers(b, batch, dir, tip, commits) {
+  const out = new Set();
+  const add = (c) => git(dir, ['rev-list', c, `^${c}^1`], { allowFail: true }).out.split('\n').filter(Boolean).forEach((h) => out.add(h));
+  const inRange = (c) => c && revParse(dir, c) && isAncestor(dir, c, tip) && !isAncestor(dir, c, batch.base);
+  for (const x of b.batches.values()) {
+    if (x.id === batch.id) continue;
+    if (inRange(x.reverted?.commit)) add(x.reverted.commit);
+    const landed = x.landed?.commit;
+    if (!landed || b.broughtNothing(x) || !revParse(dir, landed)) continue;
+    if (inRange(landed) && broughtAt(dir, x, landed)) add(landed);
+    for (const c of commits) if (namesCardOf(b, x, c.subject) && isAncestor(dir, c.hash, landed)) out.add(c.hash);
+  }
+  return out;
+}
+
+// a batch whose work was on the target already lands at whatever commit stands there, which can be another's
+function broughtAt(dir, x, landed) {
+  if (x.here || !x.tip || x.tip === landed) return false;
+  const info = commitInfo(dir, landed);
+  return info.parents.length > 1 ? isAncestor(dir, x.tip, landed) && !isAncestor(dir, x.tip, info.parents[0]) : !isAncestor(dir, x.tip, landed);
 }
 
 function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirty = [], away = null }) {
@@ -2250,6 +2291,7 @@ export function revert(ctx, batch, why, { named = null } = {}) {
   try {
     try {
       lines.push(...recoverLanding(ctx, repoDir, batch.repo ?? null));
+      refuseMixedRevert(ctx, batch, repoDir);
       const tip = revParse(repoDir, targetRef(b, batch.repo ?? null));
       wt = landingPlace(ctx, repoDir, `${b.loop}-B${batch.no}-revert`);
       recordCheckout(repoDir, wt, true);
@@ -2279,6 +2321,16 @@ export function revert(ctx, batch, why, { named = null } = {}) {
   } finally {
     release();
   }
+}
+
+// without a merge of its own, what the batch brought can only be told from the rest of the target by its card numbers
+function refuseMixedRevert(ctx, batch, repoDir) {
+  const b = ctx.board();
+  if (batch.here || !batch.tip || !batch.base || broughtAt(repoDir, batch, batch.landed.commit)) return;
+  const others = batch.tip === batch.landed.commit ? (changesIn(ctx, repoDir, batch.base, batch.tip) ?? []).filter((c) => !namesCardOf(b, batch, c.subject)) : null;
+  if (others && !others.length) return;
+  const name = b.branchOf(batch.repo ?? null);
+  throw new Refusal(`B${batch.no} not reverted: its commits were on ${name} before it landed, and the tool cannot tell them apart from ${others ? `${short(others[0].hash)} ${cut(others[0].subject, 60)}` : 'what came after them'}`, `do: ask the owner which commits of ${short(batch.base)}..${short(batch.tip)} to take back`);
 }
 
 function revertedChange(ctx, repoDir, batch) {

@@ -227,7 +227,9 @@ A probe is one shell command that exits non-zero while the thing its card descri
   A batch whose result is `show` or `record` registers the twin of its own card's probe when it is settled.
 - A batch that only replaces a probe of its own card may have no commit.
   It is reported, reviewed and landed like any other: the checks and the twin run on the target, the target does not move, and the answer says `B3 brought no commit of its own`.
-  Its branch may have moved forward to a newer target; those commits belong to other batches, so its review leaves them out and `revert` undoes it in the record only (7.7).
+  Its branch, or the checkout it is worked in, may have moved forward over the work of other batches; its review leaves those commits out, and `revert` undoes it in the record only (7.7).
+  A commit on the target counts as another batch's only when the record shows it: a landing or a revert of that batch brought it, or its subject names a card of that batch and the batch has landed.
+  Every other commit since the batch's base counts as its own work, whatever its subject says, except one that changes only the record: work in place, or merged before the report, is on the target too.
 - `add … --probe "<command>"` files a card and registers its probe in one call.
   Finders of defects (testers, reviewers) are expected to file that way.
 

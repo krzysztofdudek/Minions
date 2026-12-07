@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, commitFile, git, wtOf, codeOf } from './helpers.mjs';
 import { tick, of } from './engine-kit.mjs';
-import { prBoard } from './deliver-pr-kit.mjs';
+import { prBoard, forgeTakes } from './deliver-pr-kit.mjs';
 
 const SAYS = (word) => `import fs from 'node:fs';\nlet t = '';\ntry { t = fs.readFileSync('about.txt', 'utf8'); } catch {}\nprocess.exit(t.includes('${word}') ? 0 : 1);\n`;
 
@@ -91,7 +91,7 @@ test('a standing probe a batch turns red without naming a twin still sends the b
   assert.ok(!e.events().some((x) => x.do === 'probe.retire'));
 }));
 
-function faultyProbe(e, { landed = false, start = () => e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]) } = {}) {
+function faultyProbe(e, { landed = false, here = false, start = () => e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]) } = {}) {
   start();
   e.ok(['add', 'about page', '--c', '[run] green', '--class', 'routine', '--words', 'add an about page']);
   writeFile(path.join(e.dir, '.minions', 'probes', 'p', 'about.mjs'), 'process.exit(1)\n');
@@ -99,11 +99,19 @@ function faultyProbe(e, { landed = false, start = () => e.ok(['init', 'the goal'
   const before = git(e.dir, 'rev-parse', 'HEAD');
   if (landed) commitFile(e.dir, 'about.txt', 'about us\n', 'about page');
   if (landed && git(e.dir, 'remote')) git(e.dir, 'push', '-q', 'origin', 'main');
-  const wt = wtOf(e.ok(['dispatch', '1']));
+  const opened = e.ok(['dispatch', '1', ...(here ? ['--here'] : [])]);
+  const wt = here ? e.dir : wtOf(opened);
   writeFile(path.join(e.dir, '.minions', 'probes', 'B1', 'about.mjs'), SAYS('about us'));
   const twin = { replaces: 'P1', cmd: 'node {probes}/B1/about.mjs', files: [path.join(e.dir, '.minions', 'probes', 'B1', 'about.mjs')], at: before, why: 'the old one exits 1 whatever the page says' };
   const report = (twins, cards = { 1: { state: 'done', proof: 'about.txt' } }) => e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards, probe_twins: twins }) });
   return { before, wt, twin, report };
+}
+
+function otherLands(e) {
+  e.ok(['add', 'a contact page', '--c', '[run] green', '--area', 'contact', '--words', 'add a contact page']);
+  const wt = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt, 'other.txt', 'other\n', 'contact page');
+  assert.match(e.ok(['report', 'B2', '--done', 'all'], { cwd: wt }), /^B2 landed at /m);
 }
 
 function judge(e, label, findings = []) {
@@ -149,10 +157,7 @@ test('a routine batch that replaces a probe of its own card lands only after a r
 
 test('a batch whose only change is a replaced probe of its own card is reported, reviewed and settled without a commit, and its revert leaves the target alone', withEnv({}, (e) => {
   const { wt, twin, report } = faultyProbe(e, { landed: true });
-  git(e.dir, 'checkout', '-q', '-b', 'side');
-  commitFile(e.dir, 'other.txt', 'other\n', 'other work');
-  git(e.dir, 'checkout', '-q', 'main');
-  git(e.dir, 'merge', '-q', '--no-ff', '-m', 'merge other work', 'side');
+  otherLands(e);
   git(wt, 'merge', '-q', '--ff-only', 'main');
   const tip = git(e.dir, 'rev-parse', 'main');
   assert.match(report([twin]).out, /^B1 reported: waits for a review/m);
@@ -167,6 +172,67 @@ test('a batch whose only change is a replaced probe of its own card is reported,
   assert.match(e.ok(['revert', 'B1', '--why', 'a mistake']), /^B1 reverted in the record, since it brought no commit of its own; cards 1 back in Ready/m);
   assert.equal(git(e.dir, 'rev-parse', 'main'), tip);
   assert.ok(fs.existsSync(path.join(e.dir, 'other.txt')));
+}));
+
+test('work done in place is in the review and in the revert of a batch that replaces its own probe, whatever its commit subject says', async (t) => {
+  for (const subject of ['about page', '#1: about page', 'fix: about page', 'PROJ-7: about page']) {
+    await t.test(subject, withEnv({}, (e) => {
+      const { before, twin, report } = faultyProbe(e, { here: true });
+      const tip = commitFile(e.dir, 'about.txt', 'about us\n', subject);
+      assert.match(report([twin]).out, /^B1 reported: waits for a review/m);
+      const { brief, out } = judge(e, 'V1');
+      assert.ok(brief.includes(`git diff ${before}..${tip}`));
+      assert.doesNotMatch(brief, /no commit of its own/);
+      assert.match(out, /^B1 landed at /m);
+      assert.match(e.ok(['revert', 'B1', '--why', 'a mistake']), /^B1 reverted at /m);
+      assert.ok(!fs.existsSync(path.join(e.dir, 'about.txt')));
+    }));
+  }
+});
+
+test('in place, the landings of other batches and commits of the record alone are no work of a batch that only replaces its own probe', withEnv({}, (e) => {
+  const { twin, report } = faultyProbe(e, { landed: true, here: true });
+  otherLands(e);
+  git(e.dir, 'add', '-f', '.minions/probes/p/about.mjs');
+  git(e.dir, 'commit', '-q', '-m', 'the board');
+  const tip = git(e.dir, 'rev-parse', 'HEAD');
+  report([twin]);
+  assert.match(judge(e, 'V1').brief, /The batch has no commit of its own/);
+  assert.match(e.ok(['revert', 'B1', '--why', 'a mistake']), /^B1 reverted in the record, since it brought no commit of its own/m);
+  assert.equal(git(e.dir, 'rev-parse', 'main'), tip);
+}));
+
+test('a commit on the target that no batch brought is in the review of a branch that moved over it, and the revert does not undo it', withEnv({}, (e) => {
+  const { wt, twin, report } = faultyProbe(e, { landed: true });
+  const base = git(wt, 'rev-parse', 'HEAD');
+  commitFile(e.dir, 'side.txt', 'side\n', 'side work');
+  otherLands(e);
+  git(wt, 'merge', '-q', '--ff-only', 'main');
+  const tip = git(e.dir, 'rev-parse', 'main');
+  report([twin]);
+  const { brief, out } = judge(e, 'V1');
+  assert.ok(brief.includes(`git diff ${base}..${tip}`));
+  assert.match(out, /^B1 landed at /m);
+  const r = e.run(['revert', 'B1', '--why', 'a mistake']);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /B1 not reverted: its commits were on main before it landed, and the tool cannot tell them apart from \w+ /);
+  assert.equal(git(e.dir, 'rev-parse', 'main'), tip);
+}));
+
+test('with deliver pr, work merged before the report under an issue key is in the review and in the revert', withEnv({}, (e) => {
+  let forge;
+  const { before, wt, twin, report } = faultyProbe(e, { start: () => { ({ forge } = prBoard(e)); } });
+  const tip = commitFile(wt, 'about.txt', 'about us\n', 'PROJ-7: about page');
+  forgeTakes(e, forge, git(wt, 'branch', '--show-current'));
+  git(forge, 'merge', '-q', '--no-ff', '-m', 'Merge pull request #1', 'FETCH_HEAD');
+  git(forge, 'push', '-q', 'origin', 'main');
+  git(e.dir, 'fetch', '-q', 'origin');
+  report([twin]);
+  const { brief, out } = judge(e, 'V1');
+  assert.ok(brief.includes(`git diff ${before}..${tip}`));
+  assert.doesNotMatch(brief, /no commit of its own/);
+  assert.match(out, /^B1 landed at /m);
+  assert.match(e.ok(['revert', 'B1', '--why', 'a mistake']), /^B1 revert made at \w+ on branch /m);
 }));
 
 test('the worker brief says when a faulty probe of its own card may be replaced, and the reviewer brief lists the swap with both commands', withEnv({}, (e) => {

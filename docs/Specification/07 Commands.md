@@ -632,6 +632,7 @@ When the folder of a batch's worktree is gone and its branch is intact, `land` m
 
 `revert <B>` is built the same way as a landing, in a detached worktree the tool makes for it and removes after: the revert commit (`git revert -m 1` for a merge), the landing check and the probes on it, then the target moves to it as in step 5.
 A batch that brought no commit of its own (6.4) is reverted in the record only: `B3 reverted in the record, since it brought no commit of its own; cards 21 back in Ready`.
+A batch on a branch whose commits were on the target before it landed has no merge of its own there; when the tool cannot tell its commits from the rest of the target, `revert` refuses, names what stands between them and touches nothing.
 It records `batch.revert` and returns the cards to Ready.
 The owner's staged and unstaged work is never part of it.
 With `deliver pr` the revert moves nothing: it waits on a branch of its own for a pull request, and the cards go back to Ready only once the fetched target holds it (7.7.1, item 7).
