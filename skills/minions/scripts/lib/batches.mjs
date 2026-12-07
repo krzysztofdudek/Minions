@@ -9,7 +9,7 @@ import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainChecko
 import { removeDevContainers } from './containers.mjs';
 import { runCommand } from './runs.mjs';
 import { runProbe, runWaitingProbes } from './probes.mjs';
-import { twinEntries, proveTwins, twinsOf, runTwin, settleTwins, twinKey } from './twins.mjs';
+import { twinEntries, proveTwins, runTwin, settleTwins, twinKey } from './twins.mjs';
 import { fileCards, addExhibit, cardLine, refuseNewTag, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
 import { parseLabel, splitId } from './ids.mjs';
 import { farParts, boardKey } from './boards.mjs';
@@ -18,7 +18,7 @@ import { plainProblem } from './plain.mjs';
 import { takeoverQuestion, askCommand } from './asked.mjs';
 import { refsOf } from './refs.mjs';
 import { tagsOf } from './tags.mjs';
-import { fold, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel } from './state.mjs';
+import { fold, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf } from './state.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { turnText } from './turns.mjs';
@@ -634,7 +634,7 @@ function reportBatch(ctx, batch, data) {
   const cards = normReport(ctx, batch, data, docs);
   const links = linkEntries(ctx, data.links);
   const rewrites = testRewriteEntries(ctx, data.test_rewrites);
-  const twinsGiven = twinEntries(ctx, batch, data.probe_twins, wt, (what) => {
+  const twinsGiven = twinEntries(ctx, batch, data.probe_twins, cards, wt, (what) => {
     throw reportRefusal(ctx, what);
   });
   if (result === 'show' && !links.length && !exhibits.some((x) => fs.existsSync(path.resolve(wt, x.path)) && fs.statSync(path.resolve(wt, x.path)).isFile())) {
@@ -667,7 +667,7 @@ function reportBatch(ctx, batch, data) {
   const docEdits = Object.entries(docs).map(([card, doc]) => ({ do: 'card.edit', card, set: { doc } }));
   const waiting = stuckEvents.map((q) => q.card).filter((id) => cards[id].reproduced !== false);
   const wait = waiting.length ? [(written) => ({ do: 'batch.fail', batch: batch.id, kind: 'question', detail: `card${waiting.length > 1 ? 's' : ''} ${b.cardsOf(waiting).map((c) => c.no).join(' ')} stopped on a question to the lead`, card: waiting[0], questions: written.filter((w) => w.do === 'question').map((w) => w.id), commit: tip ?? undefined })] : [];
-  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, test_rewrites: rewrites.length ? rewrites : undefined, probe_twins: twins.length ? twins : undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, on_tip: stack.onTip, base: stack.base, waiting: waiting.length ? waiting : undefined }, ...docEdits, ...stuckEvents, ...wait]);
+  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, test_rewrites: rewrites.length ? rewrites : undefined, probe_twins: twins.length ? twins : undefined, empty: (inGit && noOwnCommit(b, batch, wt, tip, twins.some((t) => t.own))) || undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, on_tip: stack.onTip, base: stack.base, waiting: waiting.length ? waiting : undefined }, ...docEdits, ...stuckEvents, ...wait]);
   b = ctx.board();
   batch = b.batches.get(batch.id);
   const lines = sendUppersBack(ctx, batch);
@@ -724,10 +724,11 @@ function reportBatch(ctx, batch, data) {
     lines.push(`B${batch.no} ended: no card is done; its cards are back in Ready`, ...end.slice(1));
     return { lines, batch: ctx.board().batches.get(batch.id) };
   }
+  const swapped = new Set(b.swaps(batch).map((t) => t.probe));
   for (const c of b.cardsOf(batch.active)) {
     for (const pid of c.probes) {
       const p = ctx.board().probes.get(pid);
-      if (!p || p.retired) continue;
+      if (!p || p.retired || swapped.has(p.id)) continue;
       const r = runProbe(ctx, p, wt, { expect: 'pass', where: 'batch', batch: batch.id });
       if (r.exit !== 0 || r.tampered) {
         ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'probe', detail: `P${p.no}`, run: r.id }]);
@@ -810,7 +811,7 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
   const twins = skipOwn ? [] : members.flatMap((x) => twinsOf(x).map((t) => ({ x, t })));
   const replaced = new Set(twins.map(({ t }) => t.probe));
   const standing = nb.config.get('land.probes') === 'all' ? nb.standingProbes(repo).filter((p) => !own.includes(p) && !replaced.has(p.id) && !(skipOwn && members.some((x) => p.batch === x.id))) : [];
-  const list = skipOwn ? standing : [...own, ...standing];
+  const list = skipOwn ? standing : [...own.filter((p) => !replaced.has(p.id)), ...standing];
   out.probes.total = list.length;
   for (const p of list) {
     const r = runProbe(ctx, p, dir, { expect: 'pass', where, ...of });
@@ -1163,9 +1164,21 @@ function uncommitted(ctx, batch) {
   return !batch.here && batch.worktree && fs.existsSync(batch.worktree) ? dirtyFiles(batch.worktree, [ctx.rec]) : [];
 }
 
+// Asked at the report: after a landing the target holds every tip. A branch without a commit of its own may have moved to a newer target, and those commits are other batches'.
+function noOwnCommit(b, batch, dir, tip, swaps) {
+  if (!tip || !batch.base) return false;
+  if (tip === batch.base) return true;
+  const ref = targetOf(b, batch.repo ?? null).ref;
+  if (!swaps || !revParse(dir, ref) || !isAncestor(dir, tip, ref)) return false;
+  const nos = b.cardsOf(batch.cards).map((c) => String(c.no).toLowerCase());
+  const log = git(dir, ['log', '--format=%s', `${batch.base}..${tip}`], { allowFail: true });
+  return log.ok && !log.out.split('\n').some((s) => subjectCards(s).some((no) => nos.includes(no)));
+}
+
 function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirty = [], away = null }) {
   ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, run: v.check?.id, auto: !!auto, protect: prot.items, lines: prot.lines }]);
   const lines = settleTwins(ctx, batch, checked ?? commit, v.twins);
+  if (ctx.board().broughtNothing(batch)) lines.unshift(`B${batch.no} brought no commit of its own`);
   if (repoDir) git(repoDir, ['update-ref', '-d', keptRef(ctx.board(), batch)], { allowFail: true });
   dropScopeRefs(ctx.board(), batch, repoDir);
   if (away) lines.push(`its checkout ${batch.worktree}${batch.branch ? ' and its branch stay' : ' stays'} on ${away}`);
@@ -1353,7 +1366,7 @@ function mergeChecked(ctx, batch, { repoDir, tip, reported, target }) {
   const markers = conflictMarkers(wt, tip, commit);
   if (markers.length && !b.markersCleared(batch, markers)) return { answer: markersBack(ctx, batch, wt, markers, `${target} was not touched`) };
   const v = verifyLanding(ctx, batch, wt);
-  if (v.red?.kind === 'red' && !b.targetWait(batch.repo ?? null) && !isAncestor(repoDir, reported, tip)) {
+  if (v.red?.kind === 'red' && !b.targetWait(batch.repo ?? null) && (!isAncestor(repoDir, reported, tip) || b.broughtNothing(batch))) {
     const alone = redAlone(ctx, batch, wt, tip);
     if (alone) return { answer: alone };
   }
@@ -1725,6 +1738,7 @@ function keepResult(ctx, batch, { repoDir, auto }) {
     if (!r.ok) throw new Refusal(`B${batch.no} not shown: git could not keep its work on the branch ${kept}: ${cut((r.err || r.out).split('\n')[0], 200)}`, `do: look at ${repoDir}, then ${ctx.cmd(`land B${batch.no}`)}`);
   }
   ctx.append([{ do: 'batch.land', batch: batch.id, commit: null, auto: !!auto, protect: [], lines: 0, result: batch.result, kept: kept ?? undefined, tip: batch.tip ?? undefined }]);
+  lines.push(...settleTwins(ctx, batch, null, null, b.swaps(batch)));
   if (repoDir && batch.worktree && !batch.here) {
     const extra = batch.branch && batch.base ? Number(git(repoDir, ['rev-list', '--count', `${batch.tip ?? batch.base}..${batch.branch}`], { allowFail: true }).out || 0) : 0;
     const own = show ? 0 : commitsBeyondBase(repoDir, batch);
@@ -2224,9 +2238,9 @@ export function revert(ctx, batch, why, { named = null } = {}) {
   const b = ctx.board();
   if (batch.state !== 'landed') throw new Refusal(`B${batch.no} is ${batch.state}, not landed`, ctx.cmd(`show B${batch.no}`));
   const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
-  if (!repoDir || !batch.landed.commit) {
+  if (!repoDir || !batch.landed.commit || b.broughtNothing(batch)) {
     ctx.append([{ do: 'batch.revert', batch: batch.id, commit: null, why }]);
-    return [`B${batch.no} reverted in the record; cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`];
+    return [`B${batch.no} reverted in the record${b.broughtNothing(batch) ? ', since it brought no commit of its own' : ''}; cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`];
   }
   if (deliversPr(b) && !batch.here) return revertPr(ctx, batch, why, repoDir, named);
   if (named) throw new Refusal(`--commit names where a revert made for a pull request was found; B${batch.no} is reverted by the tool itself`, ctx.retry('', { drop: ['commit'] }));
