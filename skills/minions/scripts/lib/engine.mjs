@@ -799,9 +799,16 @@ export class Tick {
     if (!runnerOf(this.b, 'lead')) return;
     for (const t of things) {
       if (t.kind === 'stalled') continue;
-      for (const x of t.spent) {
-        yield;
-        this.askSpent(t.kind, { lead: x.lead, card: ['ideas', 'tick', 'considering'].includes(t.kind) ? x.card : null, cards: t.cards, tag: t.tag });
+      if (t.kind === 'considering' && t.tag) {
+        for (const lead of new Set(t.spent.map((x) => x.lead))) {
+          yield;
+          this.askSpent(t.kind, { lead, card: null, cards: t.spent.filter((x) => x.lead === lead).map((x) => x.card) });
+        }
+      } else {
+        for (const x of t.spent) {
+          yield;
+          this.askSpent(t.kind, { lead: x.lead, card: ['ideas', 'tick', 'considering'].includes(t.kind) ? x.card : null, cards: t.cards, tag: t.tag });
+        }
       }
       if (!t.raise) continue;
       yield;

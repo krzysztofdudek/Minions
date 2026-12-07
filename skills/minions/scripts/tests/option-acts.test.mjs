@@ -174,7 +174,7 @@ test('keep on the page picks the option the work goes on with, and its act; weig
   assert.deepEqual(parts.slice(-2), [['the engine', 'the whole tag invoices'], [null, null]]);
 }));
 
-test('page: an option shows its act; a weighty act asks first with its own Undo; an act not done is said in plain words, with no command line', () => {
+test('page: an option shows its act as text, and nothing on For you does it', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
   const code = (name) => {
     const lines = html.split('\n');
@@ -182,25 +182,8 @@ test('page: an option shows its act; a weighty act asks first with its own Undo;
     assert.ok(at >= 0, `the page has no ${name}`);
     return lines.slice(at, lines.findIndex((l, i) => i > at && l === '}') + 1).join('\n');
   };
-  const h = new Function(`const calls = []; const toggleEngine = () => calls.push('engine'); const askParkTag = (t) => calls.push('series ' + t); const askBringBack = (c) => calls.push('back ' + c.join(','));
-    ${['plain', 'whyNot', 'actUndo', 'notDoneText', 'answeredText', 'askedAgain'].map(code).join('\n')}
-    return { actUndo, notDoneText, answeredText, askedAgain, calls };`)();
-  const engine = h.actUndo({ do: 'engine' });
-  engine.ask();
-  assert.deepEqual(engine.body, { do: 'engine', on: true });
-  assert.equal(h.askedAgain({ do: 'answer', q: 'Q1', undoAs: engine.body }), true, 'the done list offers the engine\'s own Undo for an answer that turned it on');
-  h.actUndo({ do: 'park', tag: 'ux' }).ask();
-  h.actUndo({ do: 'drop', cards: [3, 4] }).ask();
-  assert.deepEqual(h.calls, ['engine', 'series ux', 'back 3,4']);
-  assert.equal(h.actUndo({ do: 'accept', cards: [3, 4] }).ask, null, 'accepting several cards has no Undo on the page today, and none here');
-  const said = 'Q2 answered with option 1: recorded as D2 · not done: accepting card 2, because card 2 is dropped; run node "/x/minions.mjs" reopen 2';
-  const t = h.notDoneText({ do: 'answer', q: 'Q2' }, { said });
-  assert.equal(t, 'Answered Q2, and the board did not do what the option asks: accepting card 2, because card 2 is dropped. It is left for your console.');
-  assert.doesNotMatch(t, /minions |--|`/);
-  assert.equal(h.notDoneText({ do: 'answer', q: 'Q2' }, { said: 'Q2 answered: recorded as D2' }), null);
-  assert.equal(h.answeredText({ do: 'answer', q: 'Q1' }, { text: 'accepts cards 1 2', past: 'accepted cards 1 2' }, { said: 'Q1 answered with option 1: recorded as D1 · option 1 accepts cards 1 2' }), 'Answered Q1, and the board accepted cards 1 2 in your name.');
-  assert.equal(h.answeredText({ do: 'answer', q: 'Q1' }, { text: 'accepts cards 1 2 3', past: 'accepted cards 1 2 3' }, { said: 'Q1 answered with option 1: recorded as D1 · option 1 accepts cards 1 2 3: 2 of the 3 it named let in, 1 accepted already' }), 'Answered Q1, and the board accepted cards 1 2 3 in your name (2 of the 3 it named let in, 1 accepted already).');
-  const stage = code('stQuestion');
-  assert.match(stage, /Picking it ' \+ esc\(optAct\(i\)\.text\)/, 'each option shows the act it carries');
-  assert.match(html, /if \(oa && oa\.weighty\) \{\n\s+const own = actUndo\(oa\);\n\s+confirmAct\(/, 'a weighty act asks first');
+  const opts = code('optionsHtml');
+  assert.match(opts, /'<small class="qact">Picking it ' \+ esc\(p\.options\[i\]\.act\.text\)/, 'each option shows the act it carries');
+  assert.doesNotMatch(opts, /<button|data-act=/, 'an option is text, not a control');
+  assert.doesNotMatch(html, /do: 'answer'|do: 'keep'/, 'the page posts no answer');
 });

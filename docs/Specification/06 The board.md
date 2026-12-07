@@ -202,18 +202,24 @@ A probe is one shell command that exits non-zero while the thing its card descri
 - A probe command that names the main checkout by its absolute path, outside `{probes}`, is refused on a card not yet landed.
   The refusal says to write the command against `{dir}`, the checkout the probe runs in: the main checkout gets the change only when the batch lands.
   A probe in a worker's report is not refused, since the report is already recorded: its card is filed without the probe, and the report says why.
+- A probe command that names an existing file by its absolute path outside the board's folder and outside the checkout the probe runs in (a script in a temporary folder, a folder beside the checkout) is refused on any card: nothing records that file, so it can change unseen, and once its folder is emptied the probe fails at every run.
+  The refusal says to write the file under the record's `probes` directory and name it as `{probes}/<its path there>`.
+  A file in a folder on `PATH` (a tool such as `node` named by its full path) is taken.
+  A probe in a worker's report is filed the same way as one that names the main checkout: its card without the probe, and the report says why.
 - A review keeps its probe files in `probes/V<n>-<writer>/`: its number, then the writer id of the clone that opened it, taken from the id of its `review.open` event.
   Two clones of a shared record can each open a review V2 before their records meet; their folders differ, so neither writes over the other's files.
   The reviewer brief names the folder.
 - A card with a probe is satisfied on that probe when a run of it with exit 0 exists at the card's landing commit or a later commit of the target that contains it.
 - A probe of a done card is **standing**.
   Standing probes run at every landing (`land.probes: all`).
+  The probes of one landing run several at once, up to `land.parallel`, and are recorded in their order as if they ran one after another: each run with its output and exit, the first red the last one recorded, and no probe started after a red.
+  A probe that cannot run beside others is marked with `probe exclusive <P> --why "…"` and runs alone; `--off` takes the mark away.
   A standing probe that turns red makes the landing red and the answer names the card it guards: `P7 (card 41: <title>) fails after this change`.
 - `probe retire <P> --why "…" --words "…"` takes one off guard.
   Owner only.
 - A standing probe whose act a card deliberately changes is replaced by that card's worker, in its report, under `probe_twins`: `{"replaces": "P7", "cmd": "node {probes}/B3/<file>", "files": ["<path of each file, outside the checkout>"], "at": "<a commit before the fix P7 guards>", "why": "…"}`.
   The tool copies each file into `probes/B<n>/` (the batch's first number), runs the twin in a checkout of `at` made for the run and removed after it, where it must fail, and in the batch's worktree, where it must pass; otherwise the report is refused.
-  It refuses a probe that is neither standing in the batch's repository nor on guard on a card of the batch, one of a card of the batch that the report does not hand in as done, one named twice, a file that does not exist, an `at` that is no commit, and a command that names a file under `{probes}` that is not there.
+  It refuses a probe that is neither standing in the batch's repository nor on guard on a card of the batch, one of a card of the batch that the report does not hand in as done, one named twice, a file that does not exist, an `at` that is no commit, a command that names a file under `{probes}` that is not there, a command that names the board's folder by its absolute path, and a command that names an existing file by its absolute path outside the board's folder and outside the batch's worktree (give it under `files` and name it as `{probes}/B<n>/<its file name>`).
   At the landing the replaced probe is left out of the standing probes and the twin runs in its place, on `M`; red, the batch goes back (`the twin of P7 fails after the merge`).
   When the batch lands the twin is registered on the card the old probe guards, with its red run, `at` and its green run at the landing, and the old probe is retired by the batch's worker: `replaced by its twin P12 in B3: <why>`; the answer says `P7 retired: its twin P12 guards card 41 now`.
   A standing probe that turns red and is not named there still sends the batch back.
@@ -273,6 +279,15 @@ The tags the tool sets itself, `blocker` (7.6) and `flaky` (7.5), need nobody's 
 - A tag's own `[owner]` criterion is its closing question, and it comes only when its cards are: while a card of the tag that is not dropped has neither landed nor been declared done, the criterion is listed neither for the owner nor for whoever leads the board (7.3).
   `gate` still counts it under `ticks`.
   He may tick it earlier on his own (`tick <tag>`).
+- `tag <tag> --parent <parent> --words "…"` puts a tag under another, and `tag <tag> --unparent --words "…"` takes it out of the tree.
+  A tag has at most one parent, which it records itself: a parent is never read from a tag's name, so `release:2.2.0` may hold `feature:x`, `bugfixes:2.2.0` and `refactor-cache`, and `feature:x` may hold `ecom-template:1.0.0`, at any depth.
+  A parent is set, changed or taken away only with the owner's words, as a new tag is his; a parent the board does not have yet starts with the same words.
+  A tag that would become its own ancestor is refused with the path that would close the loop, and nothing is recorded.
+  When two copies of the record each set one half of a loop and meet, the half that comes later in the record's order is not taken, on every copy alike, and the tag's history, the board's activity feed and `filed` say so.
+  A card still carries any number of tags; its tags are the ones it names, and a tag's parents are not added to it.
+  The cards of a tag are those that carry it or a tag under it, at any depth, so moving a tag under another release is one change: the tag's progress and the cards `show <tag>` and `list tags` count, its closing question, putting it away, a question or an item put off until it (`--not-before`, `later --until`) and `gate --tag` all read the cards of the tags under it too.
+  A rule scoped to a tag reaches the briefs of its own cards only, as before.
+  A record without parents reads as before.
 - A decision can be scoped to a tag (`--scope tag:<t>`): it reaches every brief that holds a card of the tag.
 - A card can be filed as already done, as a register entry: `add "<title>" --done [--note "…"] --tag <t>`.
 - `list tags [--family <f>]` shows the tags by family (7.3).

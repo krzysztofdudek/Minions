@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, git, script, codeOf, PATIENCE, parts, until } from './helpers.mjs';
+import { withEnv, git, script, codeOf, PATIENCE, parts, until, probeScript } from './helpers.mjs';
 import { at, clone, world, sameBoard, onMachine, numbered } from './sync-kit.mjs';
 
 test('two clones on one machine that do not drive the board file their labels from ranges of their own, so a label never names two cards', withEnv({ git: false }, (e) => {
@@ -162,7 +162,7 @@ test('the move for waiting ideas on a clone that does not drive names a labelled
   const gaia = onMachine(e, w.two.m, 'Gaia');
   gaia.ok(['sync']);
   assert.match(gaia.ok(['add', 'an idea filed on gaia', '--kind', 'idea', '--plain', 'The owner reads this.', '--area', 'a']), /\bgaia-1\b/);
-  assert.match(gaia.ok(['owner']), /^1\. idea gaia-1 · an idea filed on gaia: The owner reads this {3}→ minions accept gaia-1 --words "…"$/m);
+  assert.match(gaia.ok(['owner']), /^1\. gaia-1 · idea · an idea filed on gaia: The owner reads this {3}→ minions accept gaia-1 --words "…"$/m);
   assert.deepEqual(gaia.json(['board']).settle.map((x) => [x.kind, x.cards]), []);
 }));
 
@@ -288,7 +288,8 @@ test('what a clone that does not drive the board opens takes a label until the d
   assert.equal(detached.exit, 0);
   assert.match(gaia.ok(['log', gaiaDetached]), /ended on gaia/);
 
-  const red = script(e, 'red.mjs', 'process.exit(1);\n');
+  const red = probeScript(e, 'red.mjs', 'process.exit(1);\n', gaia.dir);
+  probeScript(e, 'red.mjs', 'process.exit(1);\n', mac.dir);
   const gaiaProbe = gaia.ok(['probe', '2', red]).match(/^(P[\w-]+) guards card 2/m)?.[1];
   assert.match(String(gaiaProbe), /^Pgaia-p1$/);
   assert.match(mac.ok(['probe', '1', red]), /^P1 guards card 1/m);
