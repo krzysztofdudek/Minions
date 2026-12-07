@@ -195,6 +195,33 @@ test('t3-workflow: a worker whose run T3 ended while its thread still waits or w
   assert.equal(end[0].text, 'reported B1', 'the attempt ends with the thread\'s last word, not the turn the run ended on');
 }));
 
+test('t3-workflow: stopping a worker whose run has ended while its thread still works is refused, and the worker ends with its thread', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  setup(e);
+  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  t.mode('linger');
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  const shows = () => t.calls().filter((c) => c[0] === 'thread' && c[1] === 'show').length;
+  const deadline = Date.now() + PATIENCE;
+  while (shows() < 2) {
+    if (Date.now() > deadline) throw new Error('the thread never waited');
+    e.ok(['_engine', '--once']);
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  const r = e.run(['stop', 'A1', '--words', 'stop it']);
+  assert.equal(r.code, 1, 'the stop is refused, not reported as done');
+  assert.match(r.err, /^minions: A1 is not stopped: its run in T3 has ended, but its thread still works/m);
+  assert.ok(!t.calls().some((c) => c[1] === 'cancel'), 'a run that has ended is not cancelled');
+  assert.deepEqual(of(e, 'agent.end'), [], 'the worker goes on');
+  fs.writeFileSync(path.join(t.state, 'release'), '');
+  await drive(e, () => e.json(['show', '1']).column === 'done' && of(e, 'agent.end').length === 1, 'the landing');
+  assert.equal(t.starts().length, 1, 'no second worker');
+  assert.equal(of(e, 'agent.end')[0].state, 'done');
+  const end = readMessages('t3-json', agentLog(e, 1)).items.filter((m) => m.kind === 'ends');
+  assert.equal(end.length, 1);
+  assert.equal(end[0].text, 'reported B1');
+}));
+
 test('t3-workflow: a failed or cancelled run is a failed attempt with T3\'s reason; a paused one is cancelled so T3 does not run it again', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
