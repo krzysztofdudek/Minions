@@ -1025,10 +1025,22 @@ export class Board {
     if (r1.once || r2.once) return false;
     const all = (r) => r.roles.includes('all');
     if (!all(r1) && !all(r2) && !r1.roles.some((x) => r2.roles.includes(x))) return false;
+    if (this.tagsMeetByTree(d1, d2)) return true;
     const c1 = this.reachedCards(d1);
     const c2 = this.reachedCards(d2);
     if (!c1 || !c2) return (c1 ?? c2 ?? [null]).length > 0;
     return c1.some((c) => c2.includes(c));
+  }
+
+  tagsMeetByTree(d1, d2) {
+    const r1 = this.decisionReach(d1);
+    const r2 = this.decisionReach(d2);
+    if (![...r1.filters, ...r2.filters].every((f) => f.startsWith('tag:'))) return false;
+    return r1.filters.some((f) => r2.filters.some((g) => this.tagsOnOneLine(f.slice(4), g.slice(4))));
+  }
+
+  tagsOnOneLine(a, b) {
+    return a === b || this.tagAncestors(a).includes(b) || this.tagAncestors(b).includes(a);
   }
 
   givesWayTo(d) {
@@ -1071,6 +1083,7 @@ export class Board {
     if (!all(r1) && !all(r2) && !r1.roles.some((x) => r2.roles.includes(x))) return false;
     if (!r1.filters.length || !r2.filters.length) return true;
     if (r1.filters.every((f) => r2.filters.includes(f)) || r2.filters.every((f) => r1.filters.includes(f))) return true;
+    if (this.tagsMeetByTree(d1, d2)) return true;
     const fs = [...r1.filters, ...r2.filters];
     return [...this.cards.values()].some((c) => fs.every((f) => this.filterMatches(f, c)));
   }
