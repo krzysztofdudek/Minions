@@ -192,13 +192,28 @@ test('engine: what is coming next leaves out a review opened by hand, which the 
   assert.deepEqual(started(e), ['worker']);
 }));
 
-test('engine: what is coming next leaves out a debt review opened by hand', withEnv({}, async (e) => {
+test('engine: a debt review opened by hand is coming next, and the engine raises its reviewer', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'approve.mjs', APPROVE), '--words', 'use the script']);
   e.ok(['set', 'checkpoint.cards', '0', '--words', 'w']);
   e.ok(['add', 'page', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
   tick(e);
   await settle(e);
+  e.ok(['review', '--debt']);
+  assert.deepEqual(coming(e).map((x) => x.slice(0, 2)), [['reviewer', 'V1']]);
+  tick(e);
+  await settle(e);
+  assert.deepEqual(started(e), ['worker', 'reviewer']);
+}));
+
+test('engine: a debt review a lead takes over again is left to that lead, so the engine starts no reviewer for it', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.reviewer.cmd', runner(e, 'approve.mjs', APPROVE), '--words', 'use the script']);
+  e.ok(['set', 'checkpoint.cards', '0', '--words', 'w']);
+  e.ok(['add', 'page', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  e.ok(['review', '--debt']);
   e.ok(['review', '--debt']);
   assert.deepEqual(coming(e), []);
   tick(e);

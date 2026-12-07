@@ -194,6 +194,20 @@ test('the review code: verdict and brief need the code of the review; the worker
   assert.equal(e.events().find((x) => x.do === 'review.verdict').by, 'r1');
 }));
 
+test('a debt review asked for again while one is open brings that review again and opens no second one', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'one', '--c', '[see] reads well', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'two', '--c', '[see] reads well', '--area', 'b', '--words', 'w']);
+  e.ok(['done', '1', '2', '--note', 'finished by hand']);
+  assert.match(e.ok(['review', '--debt']), /^V1 open: the debt/m);
+  assert.match(e.ok(['review', '--debt']), /^V1 open: the debt/m);
+  assert.doesNotMatch(e.ok(['list', 'reviews']), /^V2 /m);
+  e.ok(['add', 'three', '--c', '[see] reads well', '--area', 'c', '--words', 'w']);
+  e.ok(['done', '3', '--note', 'finished by hand']);
+  assert.match(e.ok(['review', '--debt']), /^V1 open: the debt/m);
+  assert.doesNotMatch(e.ok(['list', 'reviews']), /^V2 /m);
+}));
+
 test('after a debt review, the [see] criteria of a card a blocker is about are satisfied when the blocker card is done', withEnv({}, (e) => {
   setup(e);
   e.ok(['set', 'checkpoint.cards', '5', '--words', 'w']);
