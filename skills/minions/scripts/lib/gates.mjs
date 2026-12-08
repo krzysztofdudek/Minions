@@ -71,7 +71,7 @@ function runParts(ctx, g, parts, dir, repo) {
   const red = [];
   let i = 0;
   while (i < parts.length) {
-    const got = g.probes ? runProbes(ctx, parts.slice(i), dir, { where: 'target', limit: probesAtOnce() }) : [runCheck(ctx, parts[i], dir, repo)];
+    const got = g.probes ? runProbes(ctx, parts.slice(i), dir, { where: 'target', limit: probesAtOnce(), sweep: true }) : [runCheck(ctx, parts[i], dir, repo)];
     if (!got.length) break;
     runs.push(...got);
     i += got.length;

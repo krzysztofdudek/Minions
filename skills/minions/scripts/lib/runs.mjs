@@ -5,7 +5,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { SCRIPT } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
 import { git, head, dirtyFiles, topLevel } from './git.mjs';
-import { adoptLock, dirLock, ownerOnlyDir, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File } from './util.mjs';
+import { adoptLock, dirLock, ownerOnlyDir, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File, machineCalm, CALM_POLL_MS } from './util.mjs';
 import { splitId } from './ids.mjs';
 import { gapDuring } from './rounds.mjs';
 import { clockMs, realMs } from './clock.mjs';
@@ -227,6 +227,8 @@ export function whereOf(ctx, dir) {
 }
 
 const GAP_RERUNS = 2;
+// the exit code of a run the tool stopped at its time limit, as timeout(1) gives it
+export const CUT_OFF = 124;
 
 export function runCommand(ctx, o) {
   const cwd = o.cwd;
@@ -246,7 +248,7 @@ export function runCommand(ctx, o) {
       const no = nextNo('run');
       const log = path.join(runsDir, `R${no}.log`);
       const specFile = path.join(runsDir, `R${no}.json`);
-      writeJson(specFile, { cmd, cwd, set: runSet(ctx, cwd), shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top, started: clockMs() }, { mode: 0o600 });
+      writeJson(specFile, { cmd, cwd, set: runSet(ctx, cwd), shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top, started: clockMs(), limitRerun: !!o.limitRerun }, { mode: 0o600 });
       const child = spawn(process.execPath, [SCRIPT, '_exec', `R${no}`], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...inherited(ctx), MINIONS_ROOT: ctx.root } });
       child.unref();
       return {
@@ -263,6 +265,7 @@ export function runCommand(ctx, o) {
   let sawRed = false;
   fs.writeFileSync(tmpLog, '');
   let cut = 0;
+  let limitRerun = !!o.limitRerun;
   for (let i = 0; i < attempts; i++) {
     if (i > 0) fs.appendFileSync(tmpLog, `\nminions: attempt ${i + 1} of ${attempts}\n`);
     const started = clockMs();
@@ -275,6 +278,12 @@ export function runCommand(ctx, o) {
       cut++;
       i--;
       fs.appendFileSync(tmpLog, '\nminions: the engine made no round while this ran: run again, no attempt\n');
+      continue;
+    }
+    if (r.exit === CUT_OFF && !limitRerun) {
+      limitRerun = true;
+      i--;
+      fs.appendFileSync(tmpLog, '\nminions: cut off by its time limit: run once more\n');
       continue;
     }
     sawRed = true;
@@ -298,7 +307,7 @@ function recordDone(ctx, o, { commit, dirty, r, flaky = false, tmpLog }) {
 }
 
 // Runs commands that are expected to pass, up to `limit` at once, and records them in the order given, as runCommand would one after another: the first red is the last one recorded, and none is started after it. A job marked alone runs with no other.
-export function runTogether(ctx, jobs, limit) {
+export function runTogether(ctx, jobs, limit, { calm = false } = {}) {
   if (!jobs.length) return [];
   const runsDir = ownerOnlyDir(ctx.local('runs'));
   const token = randomBase36(10);
@@ -316,14 +325,14 @@ export function runTogether(ctx, jobs, limit) {
   });
   const many = path.join(runsDir, `.x-${token}.json`);
   try {
-    return together(ctx, prepared, limit, many);
+    return together(ctx, prepared, limit, many, calm);
   } finally {
     for (const x of prepared) for (const f of [x.file, x.result, x.log]) fs.rmSync(f, { force: true });
     fs.rmSync(many, { force: true });
   }
 }
 
-function together(ctx, prepared, limit, many) {
+function together(ctx, prepared, limit, many, calm) {
   const tidyTops = [...new Set(prepared.filter((x) => x.tidy).map((x) => x.top))];
   const before = new Map(tidyTops.map((t) => [t, untracked(t)]));
   for (const x of prepared) {
@@ -331,7 +340,7 @@ function together(ctx, prepared, limit, many) {
     fs.writeFileSync(x.log, '');
     writeJson(x.file, { cmd, cwd: x.o.cwd, set: runSet(ctx, x.o.cwd), shell: ctx.board().config.get('shell'), log: x.log, result: x.result, timeout: x.o.timeout, check: x.o.check }, { mode: 0o600 });
   }
-  writeJson(many, { limit: Math.max(1, limit), jobs: prepared.map((x) => ({ file: x.file, result: x.result, alone: x.alone })) }, { mode: 0o600 });
+  writeJson(many, { limit: Math.max(1, limit), calm, jobs: prepared.map((x) => ({ file: x.file, result: x.result, alone: x.alone })) }, { mode: 0o600 });
   const started = clockMs();
   spawnSync(process.execPath, [SCRIPT, '_exec-many', many], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: inherited(ctx) });
   const ended = clockMs();
@@ -342,6 +351,10 @@ function together(ctx, prepared, limit, many) {
     // jobs start in order and none after a red, so a job before the first red without a result could not be started at all
     if (!r || (r.exit !== 0 && gapDuring(ctx, started, ended))) {
       out.push(runCommand(ctx, x.o));
+      break;
+    }
+    if (r.exit === CUT_OFF) {
+      out.push(runCommand(ctx, { ...x.o, limitRerun: true }));
       break;
     }
     out.push(recordDone(ctx, x.o, { commit: x.commit, dirty: x.dirty, r, tmpLog: x.log }));
@@ -358,9 +371,18 @@ export async function execManyMain(arg) {
   let running = 0;
   let alone = false;
   let red = false;
+  let waiting = null;
   await new Promise((done) => {
     const pump = () => {
       while (!red && !alone && next < jobs.length && running < spec.limit && !(jobs[next].alone && running > 0)) {
+        // a job starts only while the machine is calm; the pump looks again shortly
+        if (spec.calm && !machineCalm()) {
+          waiting ??= setTimeout(() => {
+            waiting = null;
+            pump();
+          }, CALM_POLL_MS);
+          break;
+        }
         const job = jobs[next++];
         running++;
         if (job.alone) alone = true;
@@ -427,8 +449,10 @@ export function reconcileRuns(ctx) {
     if (res) {
       let out = '';
       try { out = readText(logFile); } catch {}
-      const cut = cutByGap(r, spec, res.exit === 0);
-      ends.push({ r, spec, cut, files: [resultFile, specFile], ev: { do: 'run.end', run: r.id, state: cut ? 'gap' : 'done', exit: res.exit, secs: Math.round(res.secs * 10) / 10, tail: tailLines(out), commit: res.commit ?? undefined, log: fs.existsSync(logFile) ? sha256File(logFile) : undefined } });
+      const gap = cutByGap(r, spec, res.exit === 0);
+      // a run the time limit stopped runs once more, unless it is the run once more already
+      const limit = !gap && res.exit === CUT_OFF && !spec?.limitRerun && !!spec?.cwd;
+      ends.push({ r, spec, cut: gap || limit, files: [resultFile, specFile], ev: { do: 'run.end', run: r.id, state: gap ? 'gap' : limit ? 'cut' : 'done', exit: res.exit, secs: Math.round(res.secs * 10) / 10, tail: tailLines(out), commit: res.commit ?? undefined, log: fs.existsSync(logFile) ? sha256File(logFile) : undefined } });
     } else if (!pidAlive(r.pid)) {
       const cut = cutByGap(r, spec, false);
       ends.push({ r, spec, cut, files: [], ev: { do: 'run.end', run: r.id, state: cut ? 'gap' : 'lost', exit: null, secs: null, tail: '' } });
@@ -447,12 +471,17 @@ export function reconcileRuns(ctx) {
     for (const f of x.files) fs.rmSync(f, { force: true });
     if (x.cut) again.push(x);
   }
-  for (const { r, spec } of again) {
+  for (const { r, spec, ev } of again) {
     runCommand(ctx, {
       check: r.check, cmd: r.cmd, cwd: spec.cwd, repo: r.repo, where: r.where, batch: r.batch, review: r.review, probe: r.probe,
-      expect: r.expect, timeout: spec.timeout, exclusive: !!spec.lock, notCovered: r.not_covered, detach: true,
+      expect: r.expect, timeout: spec.timeout, exclusive: !!spec.lock, notCovered: r.not_covered, detach: true, limitRerun: ev.state === 'cut',
     });
   }
+}
+
+// the word a run's verdict is shown with: a run its time limit stopped did not finish, so it is not run
+export function verdictWord(exit) {
+  return exit === 0 ? 'green' : exit === CUT_OFF ? 'not run' : 'RED';
 }
 
 export function runLine(b, r) {
@@ -461,8 +490,10 @@ export function runLine(b, r) {
   const dirty = r.dirty ? ' · dirty' : '';
   if (r.state === 'running') return `R${r.no} ${name} running (pid ${r.pid})${where}`;
   if (r.state === 'gap') return `R${r.no} ${name} cut off by a gap in the engine's rounds: run again${where}`;
+  if (r.state === 'cut') return `R${r.no} ${name} cut off by its time limit: run once more${where}`;
   if (r.state === 'lost') return `R${r.no} ${name} lost: its process ended without a result${where}`;
   if (r.tampered) return `R${r.no} ${name} TAMPERED: ${r.tampered} changed since registration${where}`;
   const flaky = r.flaky ? ' · flaky' : '';
+  if (r.exit === CUT_OFF) return `R${r.no} ${name} not run: stopped at its time limit · ${secs(r.secs)}${where}${dirty}`;
   return r.exit === 0 ? `R${r.no} ${name} green · ${secs(r.secs)}${where}${dirty}${flaky}` : `R${r.no} ${name} RED (exit ${r.exit}) · ${secs(r.secs)}${where}${dirty}`;
 }
