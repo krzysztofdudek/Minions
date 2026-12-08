@@ -359,17 +359,12 @@ export class Env {
     }
     let r;
     try {
-      // the command leads its own process group: a git call it started and left running when the limit killed it stays in that group, so the failure can name it and end it
-      r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8', stdio: [fd ?? 'pipe', 'pipe', 'pipe'], env: this.env(env), timeout: PATIENCE, killSignal: 'SIGKILL', detached: process.platform !== 'win32' });
+      r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8', stdio: [fd ?? 'pipe', 'pipe', 'pipe'], env: this.env(env), timeout: PATIENCE, killSignal: 'SIGKILL' });
     } finally {
       if (fd != null) fs.closeSync(fd);
       if (file) fs.rmSync(file, { force: true });
     }
-    if (r.error?.code === 'ETIMEDOUT') {
-      const stuck = stuckText(this, step, r.pid);
-      killGroup(r.pid);
-      throw new Error(`minions ${args.join(' ')} did not end within ${PATIENCE / 1000} s and was killed\n${r.stdout ?? ''}${r.stderr ?? ''}\n\n${stuck}`);
-    }
+    if (r.error?.code === 'ETIMEDOUT') throw new Error(`minions ${args.join(' ')} did not end within ${PATIENCE / 1000} s and was killed\n${r.stdout ?? ''}${r.stderr ?? ''}\n\n${stuckText(this, step)}`);
     step.ended = true;
     const res = { code: r.status, out: r.stdout ?? '', err: r.stderr ?? '' };
     res.all = res.out + res.err;
@@ -492,28 +487,12 @@ function explanation(e) {
   return `the logs of the runs and agents this test made, and the engine's state:\n${parts.join('\n')}`;
 }
 
-// the processes still running in a process group: what a killed command left behind in its group, a git call it was waiting on among them
-function groupMembers(pgid) {
-  if (!pgid || process.platform === 'win32') return [];
-  const r = spawnSync('ps', ['-A', '-o', 'pid=,pgid=,command='], { encoding: 'utf8', timeout: 15000 });
-  return (r.stdout ?? '').split('\n').flatMap((line) => {
-    const m = line.trim().match(/^(\d+)\s+(\d+)\s+(.+)$/);
-    return m && Number(m[2]) === pgid ? [{ pid: Number(m[1]), command: m[3] }] : [];
-  });
-}
-
-function killGroup(pgid) {
-  if (!pgid || process.platform === 'win32') return;
-  try { process.kill(-pgid, 'SIGKILL'); } catch {}
-}
-
 // what a test started and had not finished when a command outlived its limit: the step it reached, the steps still open, and the processes still running
-export function stuckText(e, step, group = null) {
+export function stuckText(e, step) {
   try {
     const open = e.steps.filter((s) => !s.ended);
     const procs = [
       ...[...liveChildren].filter(alive).map((child) => `pid ${child.pid}, started by this test: ${(child.spawnargs ?? []).join(' ')}`),
-      ...groupMembers(group).map((p) => `pid ${p.pid}, left running by the command it killed: ${p.command}`),
       ...agentDirs(e.base).flatMap((dir) => [...wrapperPids(dir), ...childPids(dir)]).filter((pid) => pidAlive(pid)).map((pid) => `pid ${pid}, an agent of a board this test made`),
     ];
     return [

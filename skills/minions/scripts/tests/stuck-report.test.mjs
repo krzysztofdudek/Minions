@@ -21,17 +21,3 @@ test('a command that outlives its limit is reported with the step it reached, th
     await e.cleanup();
   }
 });
-
-test('a process a killed command left running in its own group is named with its command', { skip: process.platform === 'win32' }, async () => {
-  const e = new Env({ git: false });
-  const orphan = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore', detached: true });
-  try {
-    const killed = { n: 1, args: ['sync'], cwd: e.dir, ended: false };
-    e.steps.push(killed);
-    const text = stuckText(e, killed, orphan.pid);
-    assert.match(text, new RegExp(`^pid ${orphan.pid}, left running by the command it killed: .+ -e setInterval`, 'm'));
-  } finally {
-    try { process.kill(-orphan.pid, 'SIGKILL'); } catch {}
-    await e.cleanup();
-  }
-});
