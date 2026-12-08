@@ -413,6 +413,7 @@ test('push: once the defect of a job is done, a later failure of that job on any
   assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /filed card 2: CI fails on next: test \(windows-latest, 20, 1\/3\)/);
   e.ok(['accept', '2', '--words', 'fix it']);
   e.ok(['done', '2', '--note', 'fixed']);
+  e.ok(['see', '2', '--note', 'looked', '--by', 'tester']);
 
   await landCard(e, 'make more', ci.env);
   const second = git(e.dir, 'rev-parse', 'HEAD');
