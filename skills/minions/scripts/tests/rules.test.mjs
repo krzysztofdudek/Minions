@@ -179,13 +179,16 @@ test('a lock whose folder can be neither removed nor moved aside at its release 
   const renameSync = fs.renameSync;
   try {
     const dir = path.join(base, 'lock');
+    const owner = path.join(dir, 'owner');
     const release = dirLock(dir, { waitMs: 0, staleMs: null, pidCheck: true });
+    const token = fs.readFileSync(owner, 'utf8').split('\n')[2];
+    const ownerBefore = fs.readFileSync(owner, 'utf8');
     fs.rmSync = (p, o) => {
       if (String(p) === dir) throw Object.assign(new Error(`EBUSY: ${p}`), { code: 'EBUSY' });
       return rmSync(p, o);
     };
     fs.renameSync = (a, b) => {
-      if (String(a) === dir) throw Object.assign(new Error(`EPERM: ${a}`), { code: 'EPERM' });
+      if (String(a) === dir || String(b) === owner) throw Object.assign(new Error(`EPERM: ${a}`), { code: 'EPERM' });
       return renameSync(a, b);
     };
     try {
@@ -194,9 +197,10 @@ test('a lock whose folder can be neither removed nor moved aside at its release 
       fs.rmSync = rmSync;
       fs.renameSync = renameSync;
     }
-    assert.equal(fs.readFileSync(path.join(dir, 'owner'), 'utf8').split('\n')[2], 'released');
+    assert.equal(fs.readFileSync(owner, 'utf8'), ownerBefore);
+    assert.ok(fs.existsSync(path.join(dir, `released.${token}`)));
     const again = dirLock(dir, { waitMs: 0, staleMs: null, pidCheck: true });
-    assert.match(fs.readFileSync(path.join(dir, 'owner'), 'utf8'), new RegExp(`^${process.pid}\\n`));
+    assert.match(fs.readFileSync(owner, 'utf8'), new RegExp(`^${process.pid}\\n`));
     again();
     assert.ok(!fs.existsSync(dir));
   } finally {

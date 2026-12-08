@@ -249,10 +249,8 @@ export function plural(n, one, many) {
 
 export const OWNERLESS_MS = 10000;
 
-const RELEASED = 'released';
-
-// a folder that cannot be removed (on Windows a program can hold one of its files open) is moved aside, as takeStale does, so the next taker finds the lock free; one that cannot be moved aside either is recorded as released, and the next taker takes it over
-function removeLockDir(dir) {
+// a folder that cannot be removed (on Windows a program can hold one of its files open) is moved aside, as takeStale does, so the next taker finds the lock free; one that cannot be moved aside either is marked released, and the next taker takes it over
+function removeLockDir(dir, token) {
   try {
     fs.rmSync(dir, { recursive: true, force: true });
     return;
@@ -261,7 +259,7 @@ function removeLockDir(dir) {
   try {
     fs.renameSync(dir, away);
   } catch {
-    recordReleased(dir);
+    markReleased(dir, token);
     return;
   }
   try {
@@ -269,12 +267,10 @@ function removeLockDir(dir) {
   } catch {}
 }
 
-// the pid line stays empty: every reader takes the first line as the pid of a live holder, and a released lock has none
-function recordReleased(dir) {
-  const next = path.join(dir, `owner.${randomBase36(12)}`);
+// the mark is a file of its own beside the owner file: on Windows a program can hold the owner file open, and then the owner file cannot be replaced
+function markReleased(dir, token) {
   try {
-    fs.writeFileSync(next, `\n${nowIso()}\n${RELEASED}\n`);
-    fs.renameSync(next, path.join(dir, 'owner'));
+    fs.writeFileSync(path.join(dir, `released.${token}`), `${nowIso()}\n`);
   } catch {}
 }
 
@@ -299,7 +295,7 @@ export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false
       fs.writeFileSync(next, `${process.pid}\n${nowIso()}\n${token}\n`);
       fs.renameSync(next, ownerFile(dir));
       const release = () => {
-        if ((readOwner(dir) ?? '').split('\n')[2] === token) removeLockDir(dir);
+        if ((readOwner(dir) ?? '').split('\n')[2] === token) removeLockDir(dir, token);
       };
       release.token = token;
       release.held = () => (readOwner(dir) ?? '').split('\n')[2] === token;
@@ -322,7 +318,8 @@ export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false
       if (e.code === 'ENOENT') continue;
       stale = staleMs != null;
     }
-    if ((seen ?? '').split('\n')[2] === RELEASED) stale = true;
+    const ownerToken = (seen ?? '').split('\n')[2];
+    if (ownerToken && fs.existsSync(path.join(dir, `released.${ownerToken}`))) stale = true;
     if (stale && takeStale(dir, seen)) continue;
     if (waitMs != null && realMs() - start > waitMs) {
       throw new LockHeld(dir);
@@ -350,7 +347,7 @@ export function adoptLock(dir, token) {
   return () => {
     let seen = null;
     try { seen = fs.readFileSync(owner, 'utf8'); } catch {}
-    if ((seen ?? '').split('\n')[2] === token) removeLockDir(dir);
+    if ((seen ?? '').split('\n')[2] === token) removeLockDir(dir, token);
   };
 }
 
