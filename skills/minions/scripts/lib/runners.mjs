@@ -18,6 +18,7 @@ import { clockMs, realMs } from './clock.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 import { freeAgentSeats } from './seats.mjs';
 import { usesWorkflows, workflowsOff, writeWorkflow, workflowsDir, TURN_ON, lingeringThread } from './t3flow.mjs';
+import { endedCheckout } from './t3checkouts.mjs';
 
 export const ROLES = ['worker', 'reviewer', 'lead'];
 
@@ -462,6 +463,14 @@ export function reconcileAgents(ctx) {
     const a = ctx.board().agents.get(end.agent);
     const batch = a?.role === 'worker' && a.ref ? ctx.board().batches.get(a.ref) : null;
     if (batch && !ctx.board().isOpenBatch(batch)) releaseBatchEnvironment(ctx, batch);
+  }
+  for (const end of ends) {
+    const a = ctx.board().agents.get(end.agent);
+    const said = a ? endedCheckout(ctx, a) : null;
+    if (said) {
+      end.note = said;
+      ctx.out?.(said);
+    }
   }
   return ends;
 }

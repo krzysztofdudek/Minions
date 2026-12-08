@@ -152,7 +152,8 @@ A card of kind `idea` is never accepted at `card.add`: it waits in `ideas` whate
    The work must be work the owner let in himself: the card the defect is charged to (`caused_by`) was accepted under rule 1, 3 or 4 or by `accept`, not under this rule, and a defect charged to no card needs that of every card in the scope of the review or batch it comes `from`.
    So a defect found in the fix of a defect waits in `ideas`, however well it is shown: work the owner did not ask for makes no more work by itself.
    A red run of a configured check or of a standing probe on the target is exempt, because that is the owner's own guard failing.
-   A defect that nobody could show with a failing command waits in `ideas` like any other proposal: a reviewer or a worker can always find one more thing, and only the owner decides whether it is worked;
+   A defect that nobody could show with a failing command waits in `ideas` like any other proposal: a reviewer or a worker can always find one more thing, and only the owner decides whether it is worked.
+   A finding of a review that does not block, or blocks and is not confirmed, is not let in by this rule even with a probe that fails: a defect matters only when a person using the product can really hit it, so it waits in `ideas` and the lead takes it in only when one plausibly would. A confirmed blocker of a debt review is still let in;
 3. a decision in force has an `accepts` selector that matches it (selectors: `kind:<k>`, `area:<a>`, `tag:<t>`, `by:<name or prefix*>`, `class:<c>`, `ref:<system>` (a card that carries a reference of that system, 6.7; `ref:<system>:<key>` names one), `from:remark` (a card filed from a remark on a pull request, 7.7.1 item 12), joined by spaces meaning "and");
 4. intake is `open` and its kind is not `idea` or `requirement`.
 

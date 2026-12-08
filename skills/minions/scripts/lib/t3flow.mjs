@@ -106,9 +106,17 @@ function cancel(env, runId, reason) {
 
 const ALIVE = new Set(['running', 'waiting', 'starting', 'queued']);
 
-function threadAlive(thread) {
+export function threadAlive(thread) {
   if (!thread || typeof thread !== 'object') return false;
   return ALIVE.has(thread.status) || !!thread.activeRunId || !!thread.blockedOnThreadWait || (Array.isArray(thread.pendingBackgroundTasks) && thread.pendingBackgroundTasks.length > 0);
+}
+
+// a thread as T3 keeps it, with its checkout (worktreePath) and branch; gone when T3 has no such thread, unknown when T3 does not answer
+export function threadInfo(env, threadId) {
+  const r = t3(['thread', 'show', threadId, '--json'], env);
+  const o = parsed(r.out);
+  if (o?.thread && typeof o.thread === 'object') return { state: 'found', thread: o.thread };
+  return { state: /not found/i.test(r.said) ? 'gone' : 'unknown' };
 }
 
 // T3 ends an agent step when the agent ends its turn, also a turn that waits for background work: its thread then wakes and works on

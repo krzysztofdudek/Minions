@@ -45,7 +45,7 @@ test('an empty family, an empty name or a family that is no word is refused and 
   }
   const bulk = e.run(['add', '-', '--words', 'w'], { input: JSON.stringify([{ title: 'c' }, { title: 'd', tags: ['epic:'] }]) });
   assert.match(bulk.err, /card 2 of the list: a tag is refused: "epic:" has an empty name/);
-  const report = e.run(['report', 'B1', '-'], { input: JSON.stringify({ cards: { 2: 'done' }, found: [{ plain: PLAIN, title: 'seen', tags: [':x'] }] }) });
+  const report = e.run(['report', 'B1', '-'], { input: JSON.stringify({ cards: { 2: 'done' }, found: [{ beyond: true, plain: PLAIN, title: 'seen', tags: [':x'] }] }) });
   assert.match(report.err, /found entry 1: ":x" has an empty family/);
   assert.equal(e.events().length, before);
 }));
@@ -60,7 +60,7 @@ test('a card carries several tags of one family, from add, edit, a list of cards
   assert.deepEqual(card(e, 2).tags, [TAG, 'release:0.4.0']);
   e.ok(['add', 'worked', '--c', '[see] ok', '--words', 'w']);
   e.ok(['dispatch', '3', '--here']);
-  e.ok(['report', 'B1', '-'], { input: JSON.stringify({ cards: { 3: 'done' }, found: [{ plain: PLAIN, title: 'seen on the way', tags: [TAG, 'Release:0.4.0'] }] }) });
+  e.ok(['report', 'B1', '-'], { input: JSON.stringify({ cards: { 3: 'done' }, found: [{ beyond: true, plain: PLAIN, title: 'seen on the way', tags: [TAG, 'Release:0.4.0'] }] }) });
   assert.deepEqual(e.json(['list', 'cards']).cards.find((c) => c.title === 'seen on the way').tags, [TAG, 'release:0.4.0']);
 }));
 
