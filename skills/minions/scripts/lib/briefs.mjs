@@ -22,7 +22,7 @@ import { flagLines } from './flags.mjs';
 import { isAttempt } from './state.mjs';
 import { ageText, lookText, mergeByText, mergeByKey, blindSince, blindText } from './care.mjs';
 import { settles, settleSituation } from './settle.mjs';
-import { knownRedLines } from './gates.mjs';
+import { knownRedLines, probesRunText, redCheckCard } from './gates.mjs';
 import { saidAbout } from './calls.mjs';
 
 const PLAN_HOW = 'When the cards were proposed without the owner (analysed, cut or filed by agents), close them with one question for each tag he plans by (a release, an epic), not one for each card: the five parts, --look plan:<tag> (and --look plan-changes when what changed is the point) so that he opens the branch of that tag on Work where he answers, and options that carry the acceptance with --act "<n> accept <cards>": all the proposed cards of the tag, a first part named in the option, or none (no act). The act names its cards now: picking the option accepts exactly them, and a card proposed later stays an idea. Use --nothing-waits: nothing starts until he answers.';
@@ -695,7 +695,7 @@ export function leadSituation(ctx, lead) {
   if (lead.situation === 'wait') return waitSituation(ctx, lead);
   if (lead.situation === 'drift') return driftSituation(ctx, lead);
   if (lead.situation === 'doubt') return doubtSituation(ctx, lead);
-  const cards = b.cardsIn('ready').filter((c) => b.unshaped(c));
+  const cards = b.cardsIn('ready').filter((c) => b.inEngineTags(c) && b.unshaped(c));
   return {
     cards,
     text: `${cards.length} accepted cards have no criterion: ${cards.map((c) => `${c.no} ${c.title}`).join('; ')}.`,
@@ -727,9 +727,18 @@ function plainSituation(ctx, lead) {
   const c = b.cards.get(lead.ref);
   if (!c || c.plain) return { cards: [], text: 'The card this call was raised for no longer waits for its line.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it has its line"`)}`] };
   const said = ownerSample(b);
+  const heard = said ? ` His words on this board: "${said}".` : ' He has written nothing on this board, so English is assumed.';
+  if (redCheckCard(c)) return {
+    cards: [c],
+    text: `${c.no} ${c.title} is a check the tool filed itself, because it went red. A red check shows that it stopped passing, not that the problem it guards is back: a check can be out of date after the page changed, and nobody has looked yet whether the problem is there. Its why, for agents: ${c.why ?? 'none'}.${heard}`,
+    moves: [
+      `write the line in the language of his words, or in English when he has written none: say that the check went red and that whether the problem it guards came back is still being checked, and never that the problem is back: ${ctx.cmd(`edit ${c.no} --plain "<the check went red; whether what it guards came back is still being checked; what he meets meanwhile>"`)}`,
+      `then close the call: ${ctx.cmd(`lead L${lead.no} --made ${c.no} --note "<one line>"`)}`,
+    ],
+  };
   return {
     cards: [c],
-    text: `${c.no} ${c.title} is a defect the tool filed itself, and it has no line for the owner yet: the tool writes none, since he reads these in the language he writes in. Its why, for agents: ${c.why ?? 'none'}.${said ? ` His words on this board: "${said}".` : ' He has written nothing on this board, so English is assumed.'}`,
+    text: `${c.no} ${c.title} is a defect the tool filed itself, and it has no line for the owner yet: the tool writes none, since he reads these in the language he writes in. Its why, for agents: ${c.why ?? 'none'}.${heard}`,
     moves: [
       `write the line in the language of his words, or in English when he has written none: ${ctx.cmd(`edit ${c.no} --plain "<what goes wrong for the owner, when he meets it, and what he loses>"`)}`,
       `then close the call: ${ctx.cmd(`lead L${lead.no} --made ${c.no} --note "<one line>"`)}`,
@@ -803,7 +812,9 @@ function noEngineTagsLine(ctx) {
 export function leadBrief(ctx, lead) {
   const b = ctx.board();
   const s = leadSituation(ctx, lead);
-  const out = [`# Lead brief · L${lead.no}`, `You decide one thing on the board "${cut(b.goal ?? '', 120)}" and then stop. You write no code.`, b.engineTagsLine() ?? noEngineTagsLine(ctx)];
+  const standing = b.standingProbes(undefined);
+  const probed = (s.cards ?? []).some((c) => standing.some((p) => p.card === c.id));
+  const out = [`# Lead brief · L${lead.no}`, `You decide one thing on the board "${cut(b.goal ?? '', 120)}" and then stop. You write no code.`, b.engineTagsLine() ?? noEngineTagsLine(ctx), ...(probed ? [`standing probes: ${probesRunText(b)}`] : [])];
   const dec = decisions(b, 'lead', s.cards);
   section(out, 'Boundaries', dec.boundaries);
   section(out, 'Situation', [s.text, ...heardBefore(b, lead, s.cards), ...(s.again ? [s.again] : [])]);

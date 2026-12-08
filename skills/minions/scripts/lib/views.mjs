@@ -3,13 +3,13 @@ import { syncState, unsyncedLine } from './sync.mjs';
 import { consoleThings } from './settle.mjs';
 import { computeMoves, consoleMoves, rewriteMoves, proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, holderName, sessionName, noOneRefText } from './moves.mjs';
 import { holderLine } from './waits.mjs';
-import { liveState, engineStatus, budgetUse, handedList, boardLead } from './live.mjs';
+import { liveState, liveSince, engineStatus, budgetUse, handedList, boardLead } from './live.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
-import { health, healthDetail, stats, targetTip, probesAtTip } from './health.mjs';
+import { health, healthDetail, wordsHealth, stats, targetTip, probesAtTip } from './health.mjs';
 import { criterionText } from './input.mjs';
 import { farText } from './boards.mjs';
 import { runLine, runCommand } from './runs.mjs';
-import { knownRedLines } from './gates.mjs';
+import { knownRedLines, sweptProbes } from './gates.mjs';
 import { whenText } from './config.mjs';
 import { runProbe, runWaitingProbes } from './probes.mjs';
 import { cut, short, secs, pidAlive, nowIso, Refusal, plural, lineDiff, dirLock, readJson, writeJson, randomBase36 } from './util.mjs';
@@ -32,7 +32,7 @@ import { holds, holdLines, holdJson } from './holds.mjs';
 import { deliversPr, freshTarget } from './batches.mjs';
 import { isAncestor } from './git.mjs';
 import { lookWords } from './lookplan.mjs';
-import { lookText, lookParts, mergeByText, mergeByKey, blindSince, blindText, waitsOnPerson, visitPeriod } from './care.mjs';
+import { lookText, lookParts, ageText, mergeByText, mergeByKey, blindSince, blindText, waitsOnPerson, visitPeriod } from './care.mjs';
 import { clockMs, realMs } from './clock.mjs';
 import { eventsMark } from './store.mjs';
 import { planChanges } from './planchanges.mjs';
@@ -361,7 +361,7 @@ export function digest(ctx, { withRules = true } = {}) {
   if (o.merges) op.push(mergesText(merges(b)));
   if (op.length) lines.push(`on the owner: ${op.join(' · ')}     → ${ctx.m} owner`);
   const named = ownerNames(ctx);
-  if (named.length) lines.push(`what waits on the owner, by the name he answers with (<name>: <answer>): ${named.slice(0, 12).map((x) => `${x.name} ${x.kind} "${cut(x.title, 50)}"`).join(' · ')}${named.length > 12 ? ` · and ${named.length - 12} more: ${ctx.m} owner` : ''}`);
+  if (named.length) lines.push(`what waits on the owner, by the name he answers with (<name>: <answer>): ${named.slice(0, 12).map(namedText).join(' · ')}${named.length > 12 ? ` · and ${named.length - 12} more: ${ctx.m} owner` : ''}`);
   lines.push(...intakeOut(ctx, b, { sentences: 3 }));
   const outside = outsideItems(ctx);
   if (outside.length) {
@@ -952,18 +952,26 @@ export function cmdList(ctx) {
 
 export function cmdProbes(ctx) {
   const b = ctx.board();
+  const when = b.config.probesWhen();
+  const standingCount = b.standingProbes(undefined).length;
+  const sweptCount = sweptProbes(b, undefined).length;
+  const summary = typeof when === 'number' ? { when, standing: standingCount, every: sweptCount, release: standingCount - sweptCount } : { when, standing: standingCount };
+  const text = typeof when === 'number'
+    ? `standing probes: ${sweptCount} run ${whenText(when)} (for the cards of the last ${plural(b.config.get('probes.recent'), 'landing')} and any red), ${standingCount - sweptCount} only before a release`
+    : `standing probes: ${standingCount} run ${when === 'landing' ? 'before every landing' : 'only before a release'}`;
   const rows = [];
   for (const p of b.probes.values()) {
     const c = b.cards.get(p.card);
     const last = b.lastRun((r) => r.probe === p.id && r.state === 'done') ?? b.runs.get(p.run);
-    const standing = !p.retired && c && b.column(c) === 'done';
+    const standing = !p.retired && c && b.isDone(c);
     rows.push({
       line: `P${p.no} card ${c?.no}${p.retired ? ' · retired' : standing ? ' · standing' : ''}${p.exclusive ? ' · runs alone' : ''} · last ${last ? (last.exit === 0 && !last.tampered ? 'green' : last.tampered ? 'tampered' : 'red') + ` (R${last.no})` : 'never run'} · ${cut(p.cmd, 70)}`,
       json: { label: `P${p.no}`, card: c?.no, cmd: p.cmd, retired: !!p.retired, standing, exclusive: !!p.exclusive, last: last ? { run: `R${last.no}`, exit: last.exit } : null },
     });
   }
-  if (ctx.json) return { probes: rows.map((r) => r.json) };
+  if (ctx.json) return { summary, probes: rows.map((r) => r.json) };
   if (!rows.length) ctx.out('no probes');
+  else ctx.out(text);
   rows.forEach((r) => ctx.out(r.line));
 }
 
@@ -1093,9 +1101,13 @@ function ownWaiting(ctx, t) {
 
 const NAME_KIND = { question: 'question', tick: 'tick', merge: 'pull request to merge', idea: 'idea', task: 'own task' };
 
+function namedText(x) {
+  return `${x.name} ${x.kind} "${cut(x.title, 50)}"${x.said ? ` (${x.said})` : ''}`;
+}
+
 export function ownerNames(ctx) {
   const b = ctx.board();
-  return [...ownerItems(ctx), ...ownTasks(b).map((t) => ownWaiting(ctx, t))].map((it) => ({ name: it.name, kind: NAME_KIND[it.tick ? 'tick' : it.kind], title: it.title }));
+  return [...ownerItems(ctx), ...ownTasks(b).map((t) => ownWaiting(ctx, t))].map((it) => ({ name: it.name, kind: NAME_KIND[it.tick ? 'tick' : it.kind], title: it.title, said: it.kind === 'merge' && it.lookParts ? `${it.lookParts.who} ${ageText(it.since)}` : null }));
 }
 
 export function writeUpItems(ctx) {
@@ -1464,10 +1476,15 @@ function planWaits(b, c, col) {
   return out;
 }
 
-// What Work reads for its rows: every card, the ones not finished first in the order work would be taken. A row leaves out what is empty, and its title is in `titles`.
-function planJson(b) {
+// Every card, the ones not finished first in the order work would be taken.
+function planCards(b) {
   const started = (c) => ['doing', 'checking'].includes(b.column(c));
-  const cards = [...b.cards.values()].sort((x, y) => (PLAN_LAST.includes(b.column(x)) - PLAN_LAST.includes(b.column(y))) || (started(y) - started(x)) || byRank(x, y));
+  return [...b.cards.values()].sort((x, y) => (PLAN_LAST.includes(b.column(x)) - PLAN_LAST.includes(b.column(y))) || (started(y) - started(x)) || byRank(x, y));
+}
+
+// What Work reads for its rows. A row leaves out what is empty, and its title is in `titles`.
+function planJson(b) {
+  const cards = planCards(b);
   return {
     tags: b.seriesTags().map((tag) => {
       const s = b.series.get(tag);
@@ -1551,7 +1568,7 @@ export function boardJson(ctx) {
   const done = b.cardsIn('done').sort((x, y) => (y.landed?.n ?? y.done?.n ?? 0) - (x.landed?.n ?? x.done?.n ?? 0));
   const parked = b.cardsIn('parked');
   const h = health(ctx);
-  const words = b.ownerWords(b.since.n).slice(-30).reverse().map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at }));
+  const words = wordsJson(b);
   return {
     n: b.n, at: nowIso(),
     board: {
@@ -1611,6 +1628,41 @@ export function boardJson(ctx) {
     roles: roleNames(b),
     feed: b.events.filter((e) => e.do !== 'ref.state').slice(-50).reverse().map((e) => feedLine(b, e)),
     ...liveState(ctx),
+  };
+}
+
+// The owner's latest words, newest first.
+function wordsJson(b) {
+  return b.ownerWords(b.since.n).slice(-30).reverse().map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at }));
+}
+
+// What a page's moment changes in the state. Every other part of the state is the same for every moment: the server builds
+// it once and takes these parts for each moment, so a part that depends on the moment belongs here.
+export function sinceState(ctx) {
+  const b = ctx.board();
+  const { cmd, ...words } = wordsHealth(ctx);
+  return {
+    board: { since: b.since.at },
+    plan: { changes: planChangesJson(b, planCards(b)) },
+    words: wordsJson(b),
+    decided: decidedJson(b),
+    health: { words },
+    ...liveSince(ctx),
+  };
+}
+
+// The state for one moment: the shared state with the parts that depend on the moment replaced.
+export function withSince(state, parts) {
+  return {
+    ...state,
+    board: { ...state.board, ...parts.board },
+    plan: { ...state.plan, ...parts.plan },
+    health: { ...state.health, ...parts.health },
+    words: parts.words,
+    decided: parts.decided,
+    rules: parts.rules,
+    rulesEnded: parts.rulesEnded,
+    since: parts.since,
   };
 }
 

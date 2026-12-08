@@ -217,6 +217,14 @@ export function t3Checkouts(ctx) {
   return worktreeList(dir).slice(1).filter((w) => T3_CHECKOUT.test(path.basename(w.path)) && !named.has(w.path) && fs.existsSync(w.path));
 }
 
+export function wordsHealth(ctx) {
+  const b = ctx.board();
+  const words = b.ownerWords(b.since.n);
+  const byVia = {};
+  for (const e of words) byVia[e.via ?? '?'] = (byVia[e.via ?? '?'] ?? 0) + 1;
+  return { value: words.length, level: 'plain', detail: Object.entries(byVia).map(([k, v]) => `${k} ${v}`).join(', '), label: "owner's words", text: `${words.length} since the start of today`, cmd: `${ctx.m} owner` };
+}
+
 export function health(ctx) {
   const b = ctx.board();
   const m = ctx.m;
@@ -235,9 +243,6 @@ export function health(ctx) {
     if (x.reverted) landings.reverts++;
   }
   const stale = [...staleBatches(b), ...b.openReviews().filter((r) => reviewStalled(b, r))];
-  const words = b.ownerWords(b.since.n);
-  const byVia = {};
-  for (const e of words) byVia[e.via ?? '?'] = (byVia[e.via ?? '?'] ?? 0) + 1;
   const ov = b.debtOver(debt);
   const reqs = [...b.cardsIn('agreed'), ...b.cardsIn('delivered')].map((c) => ({ card: c, ...b.requirementState(c) }));
   const rk = { nothingCut: reqs.filter((x) => !x.cut.length), inWork: reqs.filter((x) => x.cut.length && !x.delivered), delivered: reqs.filter((x) => x.delivered) };
@@ -287,7 +292,7 @@ export function health(ctx) {
     lead_calls: { value: calls.failed.length, closed: calls.closed, level: calls.failed.length ? 'warn' : 'ok', label: 'lead calls that recorded nothing', text: `${calls.failed.length} of ${calls.closed}`, detail: calls.failed.slice(-10).map((l) => `L${l.no} ${l.situation}`).join(', '), cmd: `${m} health lead-calls` },
     stalled: { value: stale.length, level: stale.length ? 'warn' : 'ok', detail: stale.map((x) => b.label(x)).join(' '), label: 'stale', text: `${stale.length}`, cmd: `${m} list batches` },
     checkouts: { value: t3.length, level: t3.length ? 'plain' : 'ok', label: 'T3 checkouts with no batch', text: String(t3.length), detail: '', cmd: `${m} health checkouts` },
-    words: { value: words.length, level: 'plain', detail: Object.entries(byVia).map(([k, v]) => `${k} ${v}`).join(', '), label: "owner's words", text: `${words.length} since the start of today`, cmd: `${m} owner` },
+    words: wordsHealth(ctx),
     ...damaged,
     ...requirements,
     ...seated,

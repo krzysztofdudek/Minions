@@ -119,7 +119,7 @@ test('a board of 300 open cards in a tree five levels deep opens with its root p
   try {
     await work(page, url);
     const roots = await page.$$eval('#wplaces > .tb', (l) => l.map((x) => x.dataset.branch));
-    assert.deepEqual(roots, ['~all', 'release:1', 'release:2', '~notag', '~away']);
+    assert.deepEqual(roots, ['release:1', 'release:2', '~all', '~notag', '~away']);
     assert.equal(await page.$$eval('#wplaces .kids', (l) => l.length), 0, 'every branch starts closed');
     const heights = await page.$$eval('#wplaces > .tb > .rw', (l) => l.map((x) => x.getBoundingClientRect().height));
     assert.ok(heights.every((h) => h <= 44), `one line each: ${heights}`);
@@ -257,7 +257,7 @@ test('a chosen card shows its plain line, who works it or what it waits for, and
   }
 }));
 
-test('on a board where no tag has a parent the tree is the flat list of tags under the line that says so, an empty board says No cards yet., the address of changes shows only the cards changed since the owner last looked, and a tag put away stands under Put away with its branches', { skip }, withEnv({}, async (e) => {
+test('on a board where no tag has a parent the tree is the flat list of tags with no hint box above it, an empty board says No cards yet., the address of changes shows only the cards changed since the owner last looked, and a tag put away stands under Put away with its branches', { skip }, withEnv({}, async (e) => {
   e.ok(['init', 'An invoicing shop', '--words', 'go']);
   const { child, url } = await serve(e);
   const { browser, page } = await open(url, 1440, 900);
@@ -269,11 +269,11 @@ test('on a board where no tag has a parent the tree is the flat list of tags und
     e.ok(['add', 'Work on nothing', '--c', '[see] it shows', '--words', 'w']);
     await page.evaluate(() => window.__minions.reload());
     await page.waitForSelector('#plan-b .tree');
-    assert.equal(await text(page, '[data-k="tree-flat"]'), 'No tag has a parent yet, so this is a flat list. Ask an agent to arrange them: a release, its features, their parts.');
-    assert.deepEqual(await page.$$eval('#wplaces > .tb', (l) => l.map((x) => x.dataset.branch)), ['~all', 'release:1', 'release:2', 'bugfixes', '~notag']);
+    assert.equal(await page.$$eval('[data-k="tree-flat"]', (l) => l.length), 0, 'no hint box stands above the places');
+    assert.deepEqual(await page.$$eval('#wplaces > .tb', (l) => l.map((x) => x.dataset.branch)), ['release:1', 'release:2', 'bugfixes', '~all', '~notag']);
     e.ok(['tag', 'release:1', '--parent', 'bugfixes', '--words', 'w']);
     await page.evaluate(() => window.__minions.reload());
-    await page.waitForFunction(() => !document.querySelector('[data-k="tree-flat"]'));
+    await page.waitForSelector('.tb[data-branch="bugfixes"] [data-k="wt-bugfixes"]');
     await new Promise((r) => setTimeout(r, 1100));
     const looked = Date.now();
     e.ok(['edit', '2', '--plain', 'Work on the second release.', '--words', 'w']);
@@ -290,7 +290,7 @@ test('on a board where no tag has a parent the tree is the flat list of tags und
     e.ok(['tag', 'bugfixes', '--park', '--why', 'not now', '--words', 'w']);
     await page.evaluate(() => window.__minions.reload());
     await work(page, url);
-    await page.waitForFunction(() => [...document.querySelectorAll('#wplaces > .tb')].map((x) => x.dataset.branch).join(' ') === '~all release:2 ~notag ~away', null, { timeout: PATIENCE }).catch(async () => { throw new Error('roots: ' + await page.evaluate(() => location.hash + ' ' + [...document.querySelectorAll('#wplaces > .tb')].map((x) => x.dataset.branch).join(' '))); });
+    await page.waitForFunction(() => [...document.querySelectorAll('#wplaces > .tb')].map((x) => x.dataset.branch).join(' ') === 'release:2 ~all ~notag ~away', null, { timeout: PATIENCE }).catch(async () => { throw new Error('roots: ' + await page.evaluate(() => location.hash + ' ' + [...document.querySelectorAll('#wplaces > .tb')].map((x) => x.dataset.branch).join(' '))); });
     await page.click('[data-k="wt-~away"]');
     await page.waitForSelector('.tb[data-branch="~away"] > .kids [data-k="wp-bugfixes"]');
     await page.click('[data-k="wp-~away"]');

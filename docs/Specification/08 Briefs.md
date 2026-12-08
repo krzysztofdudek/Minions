@@ -218,6 +218,8 @@ Without --made the call counts as failed.
 Your last message is the tool's answer line and nothing else.
 ```
 
+The line `standing probes: …` after the engine tags line says how the standing probes run, with the bound of `probes.recent`; it stands only when a card of the call's situation has a standing probe, so the budget of 8.5 holds for the other calls.
+
 A lead names the record its call made with `--made`: a decision, a question, a card it changed, a batch it landed or cancelled, or a review it gave a fresh reviewer, written or changed after the call opened; anything else is refused and records nothing (`<ref> was not written or changed since L4 opened: …`).
 A hand-in without `--made` closes the call as a failed call (`L4 closed: no record named, a failed call · <note>`): `show L4` says `made: nothing named, a failed call`, and `health` counts it.
 A call closes only once the board shows that what it was raised for moved, or `--made` names what holds it: an open question to the owner, or an open batch or card other than the thing itself.
