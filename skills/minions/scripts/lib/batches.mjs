@@ -814,7 +814,7 @@ function reportBatch(ctx, batch, data) {
       return { lines: [...lines, ...r.lines, ...(r.landed ? gatesAfter(ctx, batch.repo ?? null) : [])], batch: r.batch };
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
-      lines.push(`B${batch.no} reported, not landed: ${e.message.replace(/^B\S+ not landed: /, '')}`, /^do: /.test(e.tryLine ?? '') ? e.tryLine : `next: ${e.tryLine}`);
+      lines.push(...notLandedLines(`B${batch.no} reported, not landed:`, e.message), /^do: /.test(e.tryLine ?? '') ? e.tryLine : `next: ${e.tryLine}`);
       return { lines, batch: ctx.board().batches.get(batch.id) };
     }
   }
@@ -1401,6 +1401,13 @@ export function moveTarget(ctx, repoDir, commit, from, repo = null) {
   const r = git(tc, ['merge', '--ff-only', '-q', commit], { allowFail: true });
   if (r.ok) return { ok: true, checkout: tc };
   return { ok: false, moved: revParse(repoDir, targetRef(b, repo)) !== from, checkout: tc, err: (r.err || r.out).split('\n').filter(Boolean).slice(0, 4).join(' ') };
+}
+
+// a refused landing: the line with its reason comes first; what was left beside it (a checkout that stays) gets lines of its own
+export function notLandedLines(prefix, message) {
+  const parts = String(message).split('\n');
+  const at = Math.max(0, parts.findIndex((l) => /^B\S+ not landed: /.test(l)));
+  return [`${prefix} ${parts[at].replace(/^B\S+ not landed: /, '')}`, ...parts.filter((_, i) => i !== at)];
 }
 
 export function recoverLanding(ctx, repoDir, repo = null) {
