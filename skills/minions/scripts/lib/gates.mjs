@@ -1,10 +1,12 @@
-import { git, revParse, isAncestor } from './git.mjs';
+import os from 'node:os';
+import path from 'node:path';
+import { git, revParse, isAncestor, commonDir } from './git.mjs';
 import { runCommand } from './runs.mjs';
-import { runProbes, runWaitingProbes } from './probes.mjs';
+import { runProbes, runWaitingProbes, readsToolSource } from './probes.mjs';
 import { fileCards } from './cmd-board.mjs';
-import { atCommit, whileChecking, targetOf, engineLands, landLock } from './batches.mjs';
+import { sweepAt, whileChecking, targetOf, engineLands, landLock } from './batches.mjs';
 import { whenText } from './config.mjs';
-import { cut, short, plural, LockHeld } from './util.mjs';
+import { cut, short, plural, LockHeld, dirLock } from './util.mjs';
 
 const interval = (g) => typeof g.when === 'number';
 const keyOf = (g, part) => (g.probes ? part.id : g.name);
@@ -54,6 +56,10 @@ function partText(b, g, part) {
 
 const isRed = (run) => run.exit !== 0 || !!run.tampered;
 
+const probesAtOnce = () => Math.max(1, os.availableParallelism() - 1);
+
+const SOURCE_PROBE_TEXT = `this probe reads the tool's own source, so before it counts as a regression, replace it with one that checks behaviour, under D191: the replacement guards the same act, red before the fix and green on the tip, and a reviewer judges the swap`;
+
 function runCheck(ctx, name, dir, repo) {
   const chk = ctx.board().config.check(name);
   return runCommand(ctx, { check: name, cmd: chk.cmd, cwd: dir, where: 'target', repo, timeout: chk.timeout, exclusive: chk.exclusive, retries: chk.retries });
@@ -65,7 +71,7 @@ function runParts(ctx, g, parts, dir, repo) {
   const red = [];
   let i = 0;
   while (i < parts.length) {
-    const got = g.probes ? runProbes(ctx, parts.slice(i), dir, { where: 'target' }) : [runCheck(ctx, parts[i], dir, repo)];
+    const got = g.probes ? runProbes(ctx, parts.slice(i), dir, { where: 'target', limit: probesAtOnce() }) : [runCheck(ctx, parts[i], dir, repo)];
     if (!got.length) break;
     runs.push(...got);
     i += got.length;
@@ -175,7 +181,7 @@ function fileDefects(ctx, g, repo, { tip, found, red, since, dir }) {
     const c = b.cards.get(x.part.card);
     const [res] = fileCards(ctx, [{
       ...common, title: `Standing probe P${x.part.no}${c ? ` of card ${c.no}` : ''} is red on ${target}${since_}`,
-      why: [head, `${how}${found ? `: P${x.part.no} green at the commit before it, red at ${short(found.landing.commit)} (R${x.run.no})` : ''}`, `P${x.part.no} guards card ${c?.no}: ${cut(c?.title ?? '', 120)}`, tail].join('; '),
+      why: [head, `${how}${found ? `: P${x.part.no} green at the commit before it, red at ${short(found.landing.commit)} (R${x.run.no})` : ''}`, `P${x.part.no} guards card ${c?.no}: ${cut(c?.title ?? '', 120)}`, ...(readsToolSource(ctx.root, x.part.cmd) ? [SOURCE_PROBE_TEXT] : []), tail].join('; '),
       criteria: [], probe: x.part.cmd, probeOpts: { cwd: dir, where: 'target' }, from: `R${x.run.no}`, tags: b.releaseTagsOf([...cards, ...(c ? [c] : [])]),
     }], { silent: true, plainByLead: true });
     return { card: res.card, part: x, found };
@@ -188,13 +194,13 @@ function knownKeys(b, repo, g) {
   return new Map(b.knownRed(repo ?? null).filter((k) => (g.probes ? !!k.probe : k.check === g.name)).map((k) => [keyOfKnown(k), k.card]));
 }
 
-// under the landing lock, not waited for: a landing clears the folders it finds recorded, and a gate a landing holds back runs on the next pass
+// one sweep at a time per repository, none waited for; the landing lock is taken only to make and to end the sweep's folder (see sweepAt)
 export function runGate(ctx, repo, g) {
   const repoDir = ctx.repoDir(repo, { quiet: true });
   if (!repoDir) return [];
   let release;
   try {
-    release = landLock(ctx, repoDir, { waitMs: 0 });
+    release = dirLock(path.join(commonDir(repoDir), 'minions-sweep.lock'), { waitMs: 0, staleMs: null, pidCheck: true });
   } catch (e) {
     if (e instanceof LockHeld) return [];
     throw e;
@@ -206,7 +212,37 @@ export function runGate(ctx, repo, g) {
   }
 }
 
+// the probes a finished card waits on run in the target's own checkout, which a landing changes: they run under the landing lock, and wait for the next pass when a landing holds it
+function underLandLock(ctx, repoDir, fn) {
+  let release;
+  try {
+    release = landLock(ctx, repoDir, { waitMs: 0 });
+  } catch (e) {
+    if (e instanceof LockHeld) return [];
+    throw e;
+  }
+  try {
+    return fn();
+  } finally {
+    release();
+  }
+}
+
+// a landing that holds the target holds every gate back to the next pass; the sweep itself then holds no landing
+function landingHolds(ctx, repoDir) {
+  let release;
+  try {
+    release = landLock(ctx, repoDir, { waitMs: 0 });
+  } catch (e) {
+    if (e instanceof LockHeld) return true;
+    throw e;
+  }
+  release();
+  return false;
+}
+
 function gateAt(ctx, repo, repoDir, g) {
+  if (landingHolds(ctx, repoDir)) return [];
   const b = ctx.board();
   const tip = revParse(repoDir, targetOf(b, repo).ref);
   if (!tip) return [];
@@ -214,12 +250,12 @@ function gateAt(ctx, repo, repoDir, g) {
   const parts = partsOf(b, g, repo);
   const ev = { do: 'gate', gate: g.name, repo: repo ?? undefined, commit: tip, landings: since };
   // the probe a finished card still waits on runs where the standing probes run
-  const waiting = () => (g.probes ? runWaitingProbes(ctx, (c) => (c.repo ?? null) === (repo ?? null)) : []);
+  const waiting = () => (g.probes ? underLandLock(ctx, repoDir, () => runWaitingProbes(ctx, (c) => (c.repo ?? null) === (repo ?? null))) : []);
   if (!parts.length) {
     ctx.append([{ ...ev, state: 'green', runs: [] }]);
     return waiting();
   }
-  const res = atCommit(ctx, repoDir, `${b.loop}-gate-${g.name}`, tip, (dir) => whileChecking(ctx, () => {
+  const res = sweepAt(ctx, repoDir, `${b.loop}-gate-${g.name}`, tip, (dir) => whileChecking(ctx, () => {
     const at = runParts(ctx, g, parts, dir, repo);
     const known = knownKeys(ctx.board(), repo, g);
     const fresh = at.red.filter((x) => !known.has(keyOf(g, x.part)));
@@ -227,6 +263,7 @@ function gateAt(ctx, repo, repoDir, g) {
     if (!hunted.length || !checkoutAt(dir, tip)) return { at, known, filed: [] };
     return { at, known, filed: hunted.flatMap((h) => fileDefects(ctx, g, repo, { tip, found: h.found, red: h.red, since, dir })) };
   }));
+  if (res.busy) return [];
   const lines = [...res.lines];
   if (!res.made) return [`${gateText(g)} did not run at ${short(tip)}: ${lines.join('; ')}`];
   const { at, known, filed } = res.value;
