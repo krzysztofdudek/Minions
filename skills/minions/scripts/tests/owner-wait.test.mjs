@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { SCRIPT, track, withEnv } from './helpers.mjs';
+import { SCRIPT, track, until, withEnv } from './helpers.mjs';
 
 const PLAIN = 'You would find things sooner.';
 const count = (text, part) => text.split(part).length - 1;
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const waitFile = (e) => path.join(e.dir, '.minions', 'local', 'owner-wait.json');
 
 function ask(e, text, context = 'The invoice page is plain grey today.') {
   e.ok(['ask', text, '--context', context,
@@ -53,12 +56,17 @@ test('owner --wait prints what waits on him once and ends, keeps waiting while n
   assert.doesNotMatch(next.out, /invoice|receipt|search box/);
 }));
 
-test('owner --wait prints the things that come within a short while of each other together', withEnv({ git: false }, async (e) => {
+test('owner --wait prints the things that come within a short while of each other together, and a newer wait on the machine replaces an older one', withEnv({ git: false }, async (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  const waiting = wait(e);
+  const older = wait(e);
+  await until('the older wait took the record over', () => fs.existsSync(waitFile(e)));
+  const newer = wait(e);
+  const replaced = await older.ended;
+  assert.equal(replaced.code, 0, replaced.err);
+  assert.match(replaced.out, /^replaced by a newer wait on this machine/m);
   ask(e, 'Which colour should the invoice use?');
   ask(e, 'Which colour should the receipt use?', 'The receipt page is plain grey too.');
-  const got = await waiting.ended;
+  const got = await newer.ended;
   assert.equal(got.code, 0, got.err);
   assert.match(got.out, /^new, waiting on you: 2$/m);
   assert.equal(count(got.out, 'Which colour should the invoice use?'), 1);
