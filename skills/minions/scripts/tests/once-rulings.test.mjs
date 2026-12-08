@@ -87,3 +87,24 @@ test('the board page folds the rulings recorded once under the rules of Rules, a
   assert.match(html, /if \(f && !lab && \/\^D\\d\+\$\/\.test\(f\) && !X\.tags\[f\]\) \{ lab = f; f = null; \}/, '#/rules/<label> chooses that rule');
   assert.doesNotMatch(html, /data-act="overturn"|data-act="oncelist"|function openOnceList\(/, 'nothing on the page opens an overturn or a list of its own');
 });
+
+test('a rule reworded with decide --replaces keeps what it lets into Ready and until when it holds, unless the new one says otherwise; ending it keeps neither', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'rules', '--words', 'go']);
+  e.ok(['add', 'a card', '--c', '[see] ok', '--tag', 'x', '--words', 'w']);
+  e.ok(['add', 'the end', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['decide', 'let the owner-less ones in', '--scope', 'tag:x', '--scope', 'worker', '--accepts', 'by:lead', '--until', '2', '--words', 'a rule']);
+  const rule = (text) => e.json(['board']).rules.find((d) => d.text === text);
+  const first = rule('let the owner-less ones in');
+  e.ok(['decide', 'the same, reworded', '--scope', 'tag:x', '--scope', 'worker', '--replaces', 'D1', '--words', 'reword it']);
+  const reworded = rule('the same, reworded');
+  assert.equal(reworded.accepts, 'by:lead');
+  assert.equal(reworded.until, first.until);
+  assert.deepEqual(reworded.scope, ['tag:x', 'worker']);
+  e.ok(['decide', 'now only ideas', '--scope', 'tag:x', '--scope', 'worker', '--replaces', 'D2', '--accepts', 'kind:idea', '--words', 'only ideas']);
+  assert.equal(rule('now only ideas').accepts, 'kind:idea');
+  assert.equal(rule('now only ideas').until, first.until);
+  e.ok(['decide', 'Ended D3: now only ideas', '--scope', 'once', '--replaces', 'D3', '--words', 'end it']);
+  const ended = e.events().filter((x) => x.do === 'decision').at(-1);
+  assert.equal(ended.accepts, undefined);
+  assert.equal(ended.until, undefined);
+}));

@@ -1553,7 +1553,6 @@ export function cmdDecide(ctx) {
     ctx.requireOwner('a rule that lets cards into Ready');
     accepts = accepts.split(/\s+/).map((p) => (p.startsWith('tag:') ? 'tag:' + tagArg(ctx, p.slice(4)) : p)).join(' ');
   }
-  accepts ??= ctx.keptAccepts;
   if (a.bool('boundary')) ctx.requireOwner('a boundary');
   const scope = a.has('scope') ? parseScopes(ctx, a.all('scope')) : [];
   if (!scope.length) throw new Refusal(`a ruling of yours says what it is about: give --scope, as many as it needs. Scopes:\n${scopeChoices(b).map((l) => `  ${l}`).join('\n')}\nnothing is recorded`, ctx.retry('--scope card:<cards>', { drop: ['scope'] }));
@@ -1562,7 +1561,9 @@ export function cmdDecide(ctx) {
     const closed = b.closedAbove(tag);
     if (closed) throw new Refusal(`${closed === tag ? `the tag ${tag} is closed` : `the tag ${tag} stands under ${closed}, which is closed`}: a rule scoped to it would reach nobody, since the rules of ${closed} have ended; nothing is recorded`, 'use an open tag, an area or card:<cards> instead');
   }
-  let until = ctx.keptUntil;
+  const kept = replaces.length === 1 && !scope.includes('once') && b.decisionInForce(replaces[0]) ? replaces[0] : null;
+  accepts ??= kept?.accepts ?? undefined;
+  let until = kept?.until ?? undefined;
   if (a.has('until')) {
     const u = a.get('until');
     const p = parseLabel(u);
