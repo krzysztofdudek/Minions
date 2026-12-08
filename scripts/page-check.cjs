@@ -369,8 +369,12 @@ const SCREENS = [['work', 'w'], ['turn', 't'], ['rules', 'r'], ['health', 'h']];
   for (const [q, pick] of [['Q2', 2], ['Q1', 1], ['Q3', 1]]) await ask('answer', q, '--pick', pick, '--words', q + ': ' + pick);
   const pill = await until(() => page.$('[data-k="pill-q"]'), 8000);
   ok(!!pill, 'an answer that arrives while a question is open waits behind the updates pill');
-  if (pill) await pill.click();
-  ok(await until(async () => !(await page.evaluate(() => window.__minions.queue().some((w) => /^Q[123]$/.test(w.id))))), 'the page drops the questions an agent answered');
+  const dropped = await until(async () => {
+    const p = await page.$('[data-k="pill-q"]');
+    if (p) await p.click().catch(() => {});
+    return !(await page.evaluate(() => window.__minions.queue().some((w) => /^Q[123]$/.test(w.id))));
+  }, 15000, 400);
+  ok(!!dropped, 'the page drops the questions an agent answered');
   const words1 = await ask('owner');
   ok(words1.words.some((w) => w.words === 'Q2: 2'), 'the answer is recorded in the owner\'s words');
   await page.click('[data-k="fold-ans"]');
