@@ -278,6 +278,26 @@ export function runWaitingProbes(ctx, wanted = () => true) {
   });
 }
 
+const TOOL_SOURCE = /skills[\\/]minions[\\/](?:scripts[\\/]lib|page)(?![\w.-])/;
+
+// a probe that reads or slices the tool's own lib or page folder breaks at every refactor of it, while what people see stays right
+export function readsToolSource(root, cmd) {
+  const texts = [String(cmd)];
+  for (const f of probeFiles(root, cmd)) {
+    try {
+      texts.push(fs.readFileSync(path.join(probesDir(root), ...f.path.split('/')), 'utf8'));
+    } catch {}
+  }
+  return texts.some((t) => TOOL_SOURCE.test(t));
+}
+
+export function toolSourceRefusal() {
+  return new Refusal(
+    "the probe reads a file of the tool's own source (skills/minions/scripts/lib or skills/minions/page): a refactor of the tool fails it while what people see stays right, so a probe drives a command or the page instead",
+    'do: write the probe to run a command of the tool or to open the page, then record it again',
+  );
+}
+
 export function registerProbe(ctx, card, cmd, { cwd, where, batch, review, by, filed, at } = {}) {
   const b = ctx.board();
   const who = by ?? ctx.who.by;
@@ -291,6 +311,7 @@ export function registerProbe(ctx, card, cmd, { cwd, where, batch, review, by, f
   const missing = missingProbeFiles(ctx.root, cmd);
   if (missing.length) throw new Refusal(probeMissingText(missing), `do: write ${missing.map((f) => path.join(probesDir(ctx.root), ...f.split('/'))).join(', ')} first, then register the probe again`);
   if (namesProbeFolder(ctx.root, cmd)) throw probeFolderRefusal(ctx.root);
+  if (readsToolSource(ctx.root, cmd)) throw toolSourceRefusal();
   if (!card.landed && namesMainCheckout(ctx.root, cmd)) throw mainCheckoutRefusal(ctx.root);
   const dir = cwd ?? probeCheckout(ctx, card);
   const outside = fileOutside(ctx.root, cmd, [dir]);

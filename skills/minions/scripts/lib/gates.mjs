@@ -2,7 +2,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { git, revParse, isAncestor, commonDir } from './git.mjs';
 import { runCommand } from './runs.mjs';
-import { runProbes, runWaitingProbes } from './probes.mjs';
+import { runProbes, runWaitingProbes, readsToolSource } from './probes.mjs';
 import { fileCards } from './cmd-board.mjs';
 import { sweepAt, whileChecking, targetOf, engineLands, landLock } from './batches.mjs';
 import { whenText } from './config.mjs';
@@ -57,6 +57,8 @@ function partText(b, g, part) {
 const isRed = (run) => run.exit !== 0 || !!run.tampered;
 
 const probesAtOnce = () => Math.max(1, os.availableParallelism() - 1);
+
+const SOURCE_PROBE_TEXT = `this probe reads the tool's own source, so before it counts as a regression, replace it with one that checks behaviour, under D191: the replacement guards the same act, red before the fix and green on the tip, and a reviewer judges the swap`;
 
 function runCheck(ctx, name, dir, repo) {
   const chk = ctx.board().config.check(name);
@@ -179,7 +181,7 @@ function fileDefects(ctx, g, repo, { tip, found, red, since, dir }) {
     const c = b.cards.get(x.part.card);
     const [res] = fileCards(ctx, [{
       ...common, title: `Standing probe P${x.part.no}${c ? ` of card ${c.no}` : ''} is red on ${target}${since_}`,
-      why: [head, `${how}${found ? `: P${x.part.no} green at the commit before it, red at ${short(found.landing.commit)} (R${x.run.no})` : ''}`, `P${x.part.no} guards card ${c?.no}: ${cut(c?.title ?? '', 120)}`, tail].join('; '),
+      why: [head, `${how}${found ? `: P${x.part.no} green at the commit before it, red at ${short(found.landing.commit)} (R${x.run.no})` : ''}`, `P${x.part.no} guards card ${c?.no}: ${cut(c?.title ?? '', 120)}`, ...(readsToolSource(ctx.root, x.part.cmd) ? [SOURCE_PROBE_TEXT] : []), tail].join('; '),
       criteria: [], probe: x.part.cmd, probeOpts: { cwd: dir, where: 'target' }, from: `R${x.run.no}`,
     }], { silent: true, plainByLead: true });
     return { card: res.card, part: x, found };
