@@ -111,6 +111,8 @@
   Without `--why` or without his words it is refused and nothing is recorded.
   `prune lift <X> [--why "…"] --words "…"` lifts it, his words only; without them, or on a pruning lifted already, it is refused.
   `show X<n>` reads it back with what it reaches; `list prunings` lists those in force, `--all` the lifted and ended too; `show <card>` names the prunings that reach the card.
+  A proposed requirement that stands under the branch when the pruning is recorded is closed under it: dropped with the pointer `under X<n>: <what is out>`, and counted (`closed under X1, each counted there: proposal 31 (<title>)`).
+  Each finding and proposal closed under a pruning stays in the record (`prune.knock`): `show X<n>` gives `knocked on 3 times: each finding closed under it is kept below` and one line for each (its day, whether it was a proposal, where it was found, its title and what it named); `--json` gives `knocks` (the count) and `closed`; `list prunings` and `requirements` end each pruning with its count. A lifted pruning keeps them.
 - `requirements [<card or tag>]`: the tree. A requirement hangs under the requirements it came from, else under its tags, else at the top; each tag holds the requirements filed directly under it, each requirement what came from it, and each pruning stands on its branch.
   A requirement is `proposed` (not agreed), `agreed`, `delivered` or `pruned` (a pruning in force reaches it); `show <card>` gives the stage and where the requirement hangs.
   Rules on a tag reach the cards that came from a requirement under that tag, and rules on a card reach every card that came from it.
@@ -533,6 +535,8 @@ Every finding names what it breaks and quotes it, or says it breaks nothing writ
 - `"beyond": true`: it breaks nothing written.
 - `"argues": {…}`, in the same three forms as `breaks`, in its place: it says what is written there is wrong.
 
+A finding that falls under a pruning in force names it, `"pruned": "X<n>"`; it still names what it breaks or that it is beyond. It is closed there and counted (`prune.knock`), no card is filed, its probe is not run, and the answer says `"<title>" falls under X1 (<what is out>): closed there, no card and no question · X1 knocked on 3 times`. One that names a pruning that is not there or not in force, or that also `blocks` or adds to a card other than a proposal, is refused and nothing is recorded.
+A finding that is `beyond` or `argues` and names no pruning is closed the same way under the nearest pruning in force over the branch its proposal would hang on (6.2), or over the proposal it comes back to. A finding that names what it breaks and no pruning is never closed by itself: the tool cannot tell whether a defect falls under a pruning's words.
 A finding that is `beyond` or `argues` may carry `"stops": <n>`: the card the owner ordered that cannot be finished without deciding it; the card is accepted, not a requirement, not dropped and not finished.
 A finding that `breaks` something carries no `stops`.
 Such a finding is a proposed requirement under its branch, no work and no question by itself (6.2); the answer says `31 proposed as a requirement under requirement 12 (2 proposals there): no work and no question by itself`, or `<title>: it came back, added to proposal 31 (2 times)`, and `proposal 31 goes to the owner, since it came back 3 times` when it reaches him.

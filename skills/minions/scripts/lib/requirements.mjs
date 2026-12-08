@@ -3,7 +3,8 @@ import { parseLabel } from './ids.mjs';
 import { Refusal, UsageError, localDay, plural, cut } from './util.mjs';
 import { criterionText } from './input.mjs';
 import { tagArg, sortTags } from './tags.mjs';
-import { byRank } from './state.mjs';
+import { byRank, isProposal } from './state.mjs';
+import { breaksText, breaksJson } from './breaks.mjs';
 
 const NONE = 'nothing is recorded';
 
@@ -24,6 +25,10 @@ export function cmdPrune(ctx) {
   const p = b.prunings.get(e.id);
   ctx.out(`X${p.no} recorded: ${what} is out of ${branchText(b, p.on)} · why: ${why}${p.until ? ` · ${untilWords(b, p.until)}` : ''}`);
   ctx.out(reachLine(b, p));
+  const standing = [...b.cards.values()].filter((c) => isProposal(c) && !c.mark && b.prunesCard(p, c)).sort((x, y) => x.no - y.no);
+  if (!standing.length) return;
+  ctx.append(standing.map((c) => ({ do: 'prune.knock', pruning: p.id, card: c.id, title: c.title, plain: c.plain ?? undefined, why: c.why ?? undefined, kind: 'requirement', from: c.from ?? undefined, beyond: c.beyond || undefined, argues: c.argues ?? undefined })));
+  ctx.out(`closed under X${p.no}, each counted there: ${standing.map((c) => `proposal ${c.no} (${cut(c.title, 60)})`).join(' · ')}`);
 }
 
 function lift(ctx, rest) {
@@ -113,7 +118,28 @@ export function pruningJson(b, p) {
     by: p.by, words: p.words ?? null, day: localDay(p.at), at: p.at, until: untilJson(b, p.until), inForce: b.pruningInForce(p),
     lifted: p.lifted ? { by: p.lifted.by, words: p.lifted.words, why: p.lifted.why, day: localDay(p.lifted.at) } : null,
     reaches: b.prunedCards(p).map((c) => c.no),
+    knocks: p.knocks.length,
+    closed: p.knocks.map((k) => knockJson(b, k)),
   };
+}
+
+function knockFrom(b, k) {
+  const src = k.from ? b.entity(k.from) : null;
+  return src ? b.label(src) : null;
+}
+
+function knockJson(b, k) {
+  return { title: k.title, plain: k.plain, why: k.why, kind: k.kind, from: knockFrom(b, k), proposal: k.card ? (b.cards.get(k.card)?.no ?? null) : null, named: k.named, ...(breaksJson(b, k) ?? {}), by: k.by, day: localDay(k.at), at: k.at };
+}
+
+function knockText(b, k) {
+  const from = knockFrom(b, k);
+  const what = breaksText(b, k);
+  return `${localDay(k.at)} · ${k.card ? `proposal ${b.cards.get(k.card)?.no ?? '?'}` : 'finding'}${from ? ` from ${from}` : ''}: ${cut(k.title, 80)}${what ? ` · ${what}` : ''}${k.named ? ' · named the pruning itself' : ''}`;
+}
+
+function knockedLine(p) {
+  return p.knocks.length ? `knocked on ${p.knocks.length === 1 ? 'once' : `${p.knocks.length} times`}: each finding closed under it is kept below` : 'knocked on by no finding yet';
 }
 
 export function pruningLines(ctx, p) {
@@ -128,11 +154,13 @@ export function pruningLines(ctx, p) {
     out.push(reachLine(b, p));
     out.push(`only the owner's words lift it: ${ctx.m} prune lift X${p.no} --words "…"`);
   }
+  out.push(knockedLine(p));
+  for (const k of p.knocks) out.push(`  ${knockText(b, k)}`);
   return out;
 }
 
 export function pruningRow(b, p) {
-  return { line: `X${p.no} · ${branchText(b, p.on)} · ${cut(p.what, 80)} · ${stateText(b, p)}`, json: pruningJson(b, p) };
+  return { line: `X${p.no} · ${branchText(b, p.on)} · ${cut(p.what, 80)} · ${stateText(b, p)} · knocked on ${p.knocks.length}`, json: pruningJson(b, p) };
 }
 
 export function stageText(b, c) {
@@ -203,7 +231,7 @@ export function cmdRequirements(ctx) {
     const pad = '  '.repeat(depth);
     if (n.tag) lines.push(`${pad}tag ${n.tag}`);
     else lines.push(`${pad}${n.card} · ${cut(n.title, 80)} · ${n.kind === 'requirement' ? `requirement, ${n.pruned.length ? `pruned by ${n.pruned.join(' ')}` : n.stage}` : n.pruned.length ? `${n.column}, pruned by ${n.pruned.join(' ')}` : n.column}${n.again ? ' (shown above)' : ''}`);
-    for (const p of n.prunings) lines.push(`${pad}  ${p.label} pruned: ${cut(p.what, 80)} (why: ${cut(p.why, 80)})`);
+    for (const p of n.prunings) lines.push(`${pad}  ${p.label} pruned: ${cut(p.what, 80)} (why: ${cut(p.why, 80)})${p.knocks ? ` · knocked on ${p.knocks}` : ''}`);
     for (const c of n.children) walk(c, depth + 1);
   };
   roots.forEach((n) => walk(n, 0));

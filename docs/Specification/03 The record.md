@@ -175,4 +175,5 @@ Fields named `card`, `batch`, `review` and the like hold event ids.
 | `duty.skip` | `duty`, `why` |
 | `prune` | `no`, `on` (the card it cuts, or `tag:<t>`), `what` (what is out, in words), `why`, `until` (`date:<day>`, a card, `tag:<t>`, or `words:<text>` that is only shown) (owner only) |
 | `prune.lift` | `pruning`, `why` (owner only) |
+| `prune.knock` | `pruning`, `title`, `plain`, `why`, `kind`, `from` (the batch or review it was found in, or where a proposal came from), `card` (a standing proposal it closes, dropped with the pointer), `breaks`, `beyond`, `argues`, `named` (the finding named the pruning itself): a finding or a proposed requirement closed under a pruning, which counts it (7.6) |
 | `close` | `summary` |

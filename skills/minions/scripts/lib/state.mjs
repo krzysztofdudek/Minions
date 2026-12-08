@@ -82,6 +82,7 @@ export class Board {
     this.refStates = new Map();
     this.repointed = new Map();
     this.remotes = new Map();
+    this.branchSettings = new Map();
     this.pushes = new Map();
     this.cis = new Map();
     this.gateRuns = [];
@@ -1312,6 +1313,55 @@ export class Board {
     return [...this.cards.values()].filter((c) => c.mark !== 'dropped' && this.prunesCard(p, c)).sort(byNo);
   }
 
+  // the prunings in force over a place a finding would hang: under these cards and tags, nearest first
+  pruningsOver({ cards = [], tags = [] }) {
+    const under = (tag) => tags.some((t) => t === tag || this.tagAncestors(t).includes(tag)) || cards.some((c) => this.hangsUnderTag(c, tag));
+    const depth = (p) => {
+      if (p.on.startsWith('tag:')) return Infinity;
+      let best = Infinity;
+      for (const c of cards) {
+        let level = [c];
+        const seen = new Set();
+        for (let d = 0; level.length && d < best; d++) {
+          if (level.some((x) => x.id === p.on)) best = d;
+          const next = [];
+          for (const x of level) if (!seen.has(x.id)) { seen.add(x.id); next.push(...this.cameFrom(x)); }
+          level = next;
+        }
+      }
+      return best;
+    };
+    return [...this.prunings.values()]
+      .filter((p) => this.pruningInForce(p) && (p.on.startsWith('tag:') ? under(p.on.slice(4)) : cards.some((c) => this.lineage(c).has(p.on))))
+      .sort((x, y) => depth(x) - depth(y) || y.no - x.no);
+  }
+
+  // who may agree a requirement in a branch: 'written' (the owner's words only), 'decide' (the session too) or 'ask'; the nearest setting holds
+  branchSetting(card) {
+    const order = ['decide', 'written', 'ask'];
+    const pick = (list) => list.reduce((a, x) => (order.indexOf(x.setting) > order.indexOf(a.setting) ? x : a));
+    const seen = new Set();
+    let tags = [];
+    for (let level = [card]; level.length;) {
+      const found = level.map((c) => this.branchSettings.get(c.id)).filter(Boolean);
+      if (found.length) return pick(found);
+      const next = [];
+      for (const c of level) {
+        if (seen.has(c.id)) continue;
+        seen.add(c.id);
+        tags.push(...c.tags);
+        next.push(...this.cameFrom(c).filter((x) => !seen.has(x.id)));
+      }
+      level = next;
+    }
+    for (tags = [...new Set(tags)]; tags.length;) {
+      const found = tags.map((t) => this.branchSettings.get(`tag:${t}`)).filter(Boolean);
+      if (found.length) return pick(found);
+      tags = [...new Set(tags.map((t) => this.tagParent(t)).filter(Boolean))];
+    }
+    return { setting: 'written', on: null };
+  }
+
   // Scopes of one kind are alternatives on a rule that meets on one card: it stands where the widest alternative that reached the brief's cards puts it.
   groundKey(d, cards = []) {
     const { filters } = this.decisionReach(d);
@@ -2284,7 +2334,24 @@ const HANDLERS = {
     if (c.kind === 'requirement') c.cutDone = null;
   },
   prune(b, e) {
-    b.create('pruning', e, { on: e.on, what: e.what ?? '', why: e.why ?? '', until: e.until ?? null, lifted: null });
+    b.create('pruning', e, { on: e.on, what: e.what ?? '', why: e.why ?? '', until: e.until ?? null, lifted: null, knocks: [] });
+  },
+  // a finding or a proposed requirement that fell under a pruning: it is closed there, and the pruning counts it
+  'prune.knock'(b, e) {
+    const p = b.prunings.get(e.pruning);
+    if (!p) return;
+    p.knocks.push({ title: e.title ?? '', plain: e.plain ?? null, why: e.why ?? null, kind: e.kind ?? null, from: e.from ?? null, card: e.card ?? null, breaks: e.breaks ?? null, beyond: !!e.beyond, argues: e.argues ?? null, named: !!e.named, by: e.by, n: e.n, at: e.at });
+    const c = e.card ? b.cards.get(e.card) : null;
+    if (c && !c.mark) {
+      c.mark = 'dropped';
+      c.markWhy = `under X${p.no}: ${p.what}`;
+      c.markAt = e.at;
+      c.markN = e.n;
+      c.prunedUnder = p.id;
+    }
+  },
+  'branch.set'(b, e) {
+    b.branchSettings.set(e.on, { on: e.on, setting: e.setting, by: e.by, words: e.words ?? null, n: e.n, at: e.at });
   },
   'prune.lift'(b, e) {
     const p = b.prunings.get(e.pruning);
