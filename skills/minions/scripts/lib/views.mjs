@@ -3,7 +3,7 @@ import { syncState, unsyncedLine } from './sync.mjs';
 import { consoleThings } from './settle.mjs';
 import { computeMoves, consoleMoves, rewriteMoves, proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, holderName, sessionName, noOneRefText } from './moves.mjs';
 import { holderLine } from './waits.mjs';
-import { liveState, liveSince, engineStatus, budgetUse, handedList, boardLead } from './live.mjs';
+import { liveState, liveSince, engineStatus, budgetUse, handedList, boardLead, proofOf } from './live.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { health, healthDetail, wordsHealth, stats, targetTip, probesAtTip } from './health.mjs';
 import { criterionText } from './input.mjs';
@@ -1513,7 +1513,8 @@ function planCards(b) {
 }
 
 // What Work reads for its rows. A row leaves out what is empty, and its title is in `titles`.
-function planJson(b) {
+function planJson(ctx, { withEvidence = false } = {}) {
+  const b = ctx.board();
   const cards = planCards(b);
   return {
     tags: b.seriesTags().map((tag) => {
@@ -1528,11 +1529,16 @@ function planJson(b) {
         no: c.no, plain: c.plain ?? null, kind: c.kind, column: col, word, tags: c.tags, refs: c.refs, area: c.area ?? null,
         after: b.cardsOf(c.after).filter((a) => a.mark !== 'dropped').map((a) => a.no), from: b.cameFrom(c).map((x) => x.no), to: b.ledTo(c).filter((x) => x.mark !== 'dropped').map((x) => x.no),
         waits: planWaits(b, c, col), look: c.exhibits.length,
+        ...(withEvidence ? { levels: evidence(ctx, c).map((x) => x.level), landed: landedJson(c), proof: proofOf(b, c) } : {}),
       };
       return Object.fromEntries(Object.entries(row).filter(([k, v]) => k === 'no' || k === 'column' || k === 'word' || !(v == null || v === 0 || (Array.isArray(v) && !v.length) || (k === 'kind' && v === 'task'))));
     }),
     changes: planChangesJson(b, cards),
   };
+}
+
+function landedJson(c) {
+  return c.landed ? { commit: short(c.landed.commit), at: c.landed.at } : c.done ? { commit: null, at: c.done.at } : null;
 }
 
 function planChangesJson(b, cards) {
@@ -1567,7 +1573,7 @@ function planLevels(ctx, b, plan) {
 export function cmdPlan(ctx) {
   const a = ctx.args;
   const b = ctx.board();
-  const plan = planJson(b);
+  const plan = planJson(ctx, { withEvidence: true });
   const titles = Object.fromEntries([...b.cards.values()].map((c) => [c.no, c.title]));
   if (ctx.json) return { plan, titles };
   const tag = a.has('tag') ? tagArg(ctx, a.get('tag')) : null;
@@ -1616,7 +1622,7 @@ export function boardJson(ctx) {
       return { tag, family: familyOf(tag), title: s?.title ?? null, declared: !!s?.declared, done: p.done, total: p.total, state: b.tagState(tag), notes: rules ? [`${rules} rule${rules > 1 ? 's' : ''} pinned`] : [] };
     }),
     families: familiesOf(b.seriesTags()),
-    plan: planJson(b),
+    plan: planJson(ctx, { withEvidence: true }),
     tree: treeJson(ctx),
     columns: {
       ideas: col('ideas'),
