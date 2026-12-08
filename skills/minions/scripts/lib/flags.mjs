@@ -1,4 +1,4 @@
-import { MARKERS_ITEM, coveredBy } from './state.mjs';
+import { MARKERS_ITEM, coveredBy, openRepairs } from './state.mjs';
 import { cut } from './util.mjs';
 
 export const CONSOLE_LEADS = new Set(['drift', 'doubt']);
@@ -54,11 +54,17 @@ export function debtFlags(b, repo, area) {
   return out;
 }
 
+export function flagBatches(b, flag) {
+  const x = b.batches.get(flag.ref);
+  if (x) return [x];
+  const p = b.probes.get(flag.ref);
+  return p ? openRepairs(p).map((r) => (r.batch ? b.batches.get(r.batch) : null)).filter(Boolean) : [];
+}
+
 export function flagAuthors(b, flags) {
   const out = new Set();
   for (const f of flags) {
-    const x = b.batches.get(f.ref);
-    if (x) x.workers.forEach((w) => out.add(w));
+    for (const x of flagBatches(b, f)) x.workers.forEach((w) => out.add(w));
     const p = b.probes.get(f.ref);
     if (p?.retired?.by) out.add(p.retired.by);
   }
