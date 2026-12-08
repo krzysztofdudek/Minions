@@ -53,6 +53,7 @@ test('every named check and the standing probes take one setting of when they ru
 
 test('a gate set to run before a landing blocks the landing and sends a red batch back; a gate left to the release does not run there', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0', '--check', `lint=${absent('bad.txt')}`, '--check', 'full=node -e "process.exit(1)"']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'checks.lint.when', 'landing', '--words', 'w']);
   const before = tip(e);
   const { wt, out } = work(e, 1, 'B1', add('bad.txt'));
@@ -66,6 +67,7 @@ test('a gate set to run before a landing blocks the landing and sends a red batc
 
 test('an interval gate runs on the target\'s tip after every N landings, and when no reported batch is left to land', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0', '--check', 'slow=node -e 0']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'checks.slow.when', '2', '--words', 'w']);
   e.ok(['set', 'probes.when', 'release', '--words', 'w']);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
@@ -87,6 +89,7 @@ test('an interval gate runs on the target\'s tip after every N landings, and whe
 
 test('the engine runs a due interval gate once nothing is left to land, and not while a landing holds the target', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0', '--check', 'slow=node -e 0']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'checks.slow.when', '3', '--words', 'w']);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
   e.ok(['set', 'wip', '9']);
@@ -113,10 +116,11 @@ test('the engine runs a due interval gate once nothing is left to land, and not 
 
 test('a red interval gate stops no landing: halving finds the landing that broke it, files a defect at the top on its cards, and other briefs name it as known', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'probes.when', '3', '--words', 'w']);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
   e.ok(['set', 'wip', '9']);
-  e.ok(['add', 'waiting in ready', '--c', '[run] green', '--area', 'r', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'waiting in ready', '--c', '[run] green', '--area', 'r', '--words', 'w']);
   work(e, 2, 'B1', add('keep.txt'), { probe: has('keep.txt') });
   assert.match(e.ok(['land', 'B1']), /^the standing probes \(every 3 landings\) at \S+ after 1 landing: green 1\/1$/m);
   const marks = [];
@@ -158,6 +162,7 @@ test('a red interval gate stops no landing: halving finds the landing that broke
 
 test('two standing probes broken at two landings of one interval are each charged to the landing that broke them', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'probes.when', '4', '--words', 'w']);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
   e.ok(['set', 'wip', '9']);
@@ -183,6 +188,7 @@ test('two standing probes broken at two landings of one interval are each charge
 
 test('a standing probe broken by a commit pushed straight to the target between two landings is charged to that commit, not to the landing after it', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'probes.when', '2', '--words', 'w']);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
   e.ok(['set', 'wip', '9']);
@@ -204,6 +210,7 @@ test('a standing probe broken by a commit pushed straight to the target between 
 
 test('the release gate runs every gate whatever its setting, and a red one holds the release', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--mode', 'fast', '--check', 'fast=node -e 0', '--check', `full=${absent('bad.txt')}`, '--check', 'mid=node -e 0']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'checks.mid.when', '4', '--words', 'w']);
   e.ok(['set', 'probes.when', '9', '--words', 'w']);
   work(e, 1, 'B1', add('bad.txt'));
@@ -225,6 +232,7 @@ test('the release gate runs every gate whatever its setting, and a red one holds
 
 test('a board configured with land.check, land.probes or checkpoint.check works as before, with nothing written to its record', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0', '--check', 'full=node -e 0']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'land.check', 'full', '--words', 'w']);
   e.ok(['set', 'land.probes', 'all', '--words', 'w']);
   e.ok(['set', 'checkpoint.check', 'full', '--words', 'w']);
@@ -246,6 +254,7 @@ test('a board configured with land.check, land.probes or checkpoint.check works 
 
 test('a board set up as this one, with a fast and a full check and no landing settings, runs fast before a landing, the standing probes every 5 landings and full before a release', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'checks.full.cmd', 'node -e 0', '--words', 'w']);
   const c = e.json(['config']);
   assert.deepEqual([c['checks.fast.when'], c['probes.when'], c['checks.full.when']], ['landing', 5, 'release']);

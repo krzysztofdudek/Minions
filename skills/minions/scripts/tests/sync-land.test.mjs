@@ -17,7 +17,7 @@ test('a reported batch whose checkout is on another machine is not offered to la
   mac.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
   mac.ok(['repo', 'add', 'api', apiMac]);
   gaia.ok(['repo', 'add', 'api', apiGaia]);
-  mac.ok(['add', 'api page', '--c', '[run] the page is there', '--area', 'a', '--repo', 'api', '--words', 'w']);
+  mac.ok(['add', '--tag', 'feature:work', 'api page', '--c', '[run] the page is there', '--area', 'a', '--repo', 'api', '--words', 'w']);
   const wt = mac.ok(['dispatch', '1']).match(/^B\d+ open: .* · (.+)$/m)[1];
   commitFile(wt, 'page.txt', 'page\n', '1: page');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt, env: { ...ENV, MINIONS_HOME: path.join(e.base, 'home of Mac') } });
@@ -49,7 +49,7 @@ test('a batch whose checkout the platform made on another machine names that mac
   mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
   mac.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
   mac.ok(['repo', 'add', 'api', apiMac]);
-  mac.ok(['add', 'api page', '--c', '[run] the page is there', '--area', 'a', '--repo', 'api', '--words', 'w']);
+  mac.ok(['add', '--tag', 'feature:work', 'api page', '--c', '[run] the page is there', '--area', 'a', '--repo', 'api', '--words', 'w']);
   mac.ok(['dispatch', '1', '--bring']);
   mac.ok(['sync']);
   gaia.ok(['sync']);
@@ -79,7 +79,7 @@ test('a batch worked in place on another machine stays that machine\'s to land, 
   mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
   mac.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
   mac.ok(['repo', 'add', 'api', apiMac]);
-  mac.ok(['add', 'api page', '--c', '[see] the page is there', '--area', 'a', '--repo', 'api', '--words', 'w']);
+  mac.ok(['add', '--tag', 'feature:work', 'api page', '--c', '[see] the page is there', '--area', 'a', '--repo', 'api', '--words', 'w']);
   mac.ok(['sync']);
   gaia.ok(['sync']);
   gaia.ok(['repo', 'add', 'api', same]);
@@ -106,7 +106,7 @@ test('two batches on one card that never saw each other stay a conflict after on
   const mac = onMachine(e, w.one.m, 'Mac');
   const gaia = onMachine(e, w.two.m, 'Gaia');
   mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
-  mac.ok(['add', 'the card', '--c', '[see] it shows', '--area', 'a', '--words', 'w']);
+  mac.ok(['add', '--tag', 'feature:work', 'the card', '--c', '[see] it shows', '--area', 'a', '--words', 'w']);
   mac.ok(['sync']);
   gaia.ok(['sync']);
   mac.ok(['dispatch', '1', '--here', '--worker', 'w-mac']);

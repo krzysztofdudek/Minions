@@ -19,7 +19,7 @@ test('an idea about work the owner accepted stays with the lead: the owner gets 
 
 test('once work has landed in a repository, a defect with no source is the lead\'s, while an idea or a task with no source still waits for the owner', withEnv({}, async (e) => {
   setup(e);
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--tag', 'feature:work', '--words', 'w']);
   e.ok(['_engine', '--once']);
   await settle(e);
   e.ok(['_engine', '--once']);

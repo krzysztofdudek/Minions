@@ -35,7 +35,7 @@ const landed = (dir) => eventsOf(dir).filter((x) => x.do === 'batch.land').lengt
 function landingBoard(e) {
   const dir = board(e, 'alpha', { engine: false });
   e.ok(['set', 'land.auto', 'false', '--words', 'wait'], { cwd: dir });
-  e.ok(['add', 'first', '--c', '[run] green', '--area', 'a', '--words', 'w'], { cwd: dir });
+  e.ok(['add', '--tag', 'feature:work', 'first', '--c', '[run] green', '--area', 'a', '--words', 'w'], { cwd: dir });
   const wt = e.ok(['dispatch', '1'], { cwd: dir }).match(/^B1 open: .* · (.+)$/m)[1];
   commitFile(wt, 'a.txt', 'a\n', '1: a');
   e.ok(['report', 'B1', '--done', 'all', '--note', 'see a.txt'], { cwd: wt });
@@ -47,7 +47,7 @@ fs.writeFileSync(${JSON.stringify(at)}, '');
 for (const end = Date.now() + ${PATIENCE}; !fs.existsSync(${JSON.stringify(go)}) && Date.now() < end;) await new Promise((r) => setTimeout(r, 50));
 `);
   e.ok(['engine', 'on', '--words', 'drive'], { cwd: dir });
-  return { dir, landing: () => fs.existsSync(at), go: () => fs.writeFileSync(go, ''), more: () => e.ok(['add', 'next', '--c', 'it works', '--area', 'b', '--words', 'w'], { cwd: dir }) };
+  return { dir, landing: () => fs.existsSync(at), go: () => fs.writeFileSync(go, ''), more: () => e.ok(['add', '--tag', 'feature:work', 'next', '--c', 'it works', '--area', 'b', '--words', 'w'], { cwd: dir }) };
 }
 
 function startEngine(e, dir) {

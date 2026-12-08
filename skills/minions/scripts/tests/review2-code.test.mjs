@@ -8,7 +8,8 @@ import { pidAlive } from '../lib/util.mjs';
 
 function criticalReported(e) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
-  e.ok(['add', 'payment form', '--c', '[run] green', '--class', 'critical', '--words', 'build the payment form']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'payment form', '--c', '[run] green', '--class', 'critical', '--words', 'build the payment form']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'pay.txt', 'pay\n', '1: payment form');
   return wt;
@@ -39,7 +40,8 @@ test('the worker of a critical batch cannot open the review of its own batch and
 
 test('the worker of a landed batch cannot open a debt review over its own work and clear the debt with the code it is shown', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--mode', 'balanced', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
-  e.ok(['add', 'settings page', '--c', '[run] green', '--c', '[see] reads well', '--words', 'build the settings page']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'settings page', '--c', '[run] green', '--c', '[see] reads well', '--words', 'build the settings page']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'settings.txt', 'settings\n', '1: settings');
   e.ok(['report', 'B1', '--done', 'all', '--note', 'done'], { cwd: wt });

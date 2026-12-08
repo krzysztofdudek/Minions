@@ -40,10 +40,11 @@ function board(e) {
   e.ok(['set', 'runner.worker.cmd', runner(e, 'worker.mjs', waitForGo(path.join(e.base, 'go'))), '--words', 'a worker that takes its time']);
   e.ok(['set', 'land.auto', 'false', '--words', 'wait']);
   e.ok(['set', 'wip', '9', '--words', 'nine']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
 }
 
 function reported(e, no, area) {
-  e.ok(['add', `card ${no}`, '--c', '[run] green', '--area', area, '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', `card ${no}`, '--c', '[run] green', '--area', area, '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', String(no)]));
   commitFile(wt, `${area}.txt`, `${area}\n`, `${no}: ${area}`);
   return () => e.ok(['report', `B${no}`, '--done', 'all', '--note', `see ${area}.txt`], { cwd: wt });
@@ -62,7 +63,7 @@ test('engine: while a landing is checked it starts a ready card, the worker of a
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', waitForGo(path.join(e.base, 'go'))), '--words', 'a lead that takes its time']);
   reported(e, 1, 'a')();
   const reportSecond = reported(e, 2, 'b');
-  e.ok(['add', 'card 3', '--c', 'it works', '--area', 'c', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'card 3', '--c', 'it works', '--area', 'c', '--words', 'w']);
   stuck(e, 3, wtOf(e.ok(['dispatch', '3'])));
   const check = heldCheck(e);
   e.ok(['set', 'land.auto', 'true', '--words', 'land']);
@@ -77,10 +78,10 @@ test('engine: while a landing is checked it starts a ready card, the worker of a
     assert.ok(!startedOn('worker', batch(3)), 'B3 waits for its answer');
     e.ok(['answer', 'Q1', 'blue', '--words', 'blue']);
     await during('the worker of B3 starts', () => startedOn('worker', batch(3)));
-    e.ok(['add', 'card 4', '--c', 'it works', '--area', 'd', '--words', 'w']);
+    e.ok(['add', '--tag', 'feature:work', 'card 4', '--c', 'it works', '--area', 'd', '--words', 'w']);
     await during('card 4 starts', () => batch(4) && startedOn('worker', batch(4)));
     reportSecond();
-    e.ok(['add', 'card 5', '--c', 'it works', '--area', 'e', '--words', 'w']);
+    e.ok(['add', '--tag', 'feature:work', 'card 5', '--c', 'it works', '--area', 'e', '--words', 'w']);
     await during('a round after the report of B2 starts card 5', () => batch(5) && startedOn('worker', batch(5)));
 
     assert.deepEqual(check.lines(), ['start'], 'one landing at a time');
@@ -114,7 +115,7 @@ test('engine: a reported batch that waits behind a landing being checked raises 
   const engine = startEngine(e);
   try {
     await until(() => `the check runs: ${engine.said()}`, () => check.lines().length === 1);
-    e.ok(['add', 'card 2', '--c', 'it works', '--area', 'b', '--words', 'w']);
+    e.ok(['add', '--tag', 'feature:work', 'card 2', '--c', 'it works', '--area', 'b', '--words', 'w']);
     await until(() => `card 2 starts: ${engine.said()}`, () => of(e, 'agent.start').length > 0);
     assert.deepEqual(of(e, 'lead.open').filter((l) => l.situation === 'wait'), []);
   } finally {
@@ -127,11 +128,11 @@ test('engine: a reported batch that waits behind a landing being checked raises 
 test('engine: while a landing is checked no worker starts on a batch worked in the target\'s own checkout', withEnv({}, async (e) => {
   board(e);
   reported(e, 1, 'a')();
-  e.ok(['add', 'card 2', '--c', 'it works', '--area', 'b', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'card 2', '--c', 'it works', '--area', 'b', '--words', 'w']);
   e.ok(['dispatch', '2', '--here']);
   stuck(e, 2, e.dir);
   e.ok(['answer', 'Q1', 'blue', '--words', 'blue']);
-  e.ok(['add', 'card 3', '--c', 'it works', '--area', 'c', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'card 3', '--c', 'it works', '--area', 'c', '--words', 'w']);
   const check = heldCheck(e);
   e.ok(['set', 'land.auto', 'true', '--words', 'land']);
   e.ok(['engine', 'on', '--words', 'drive']);

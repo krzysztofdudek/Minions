@@ -12,6 +12,7 @@ function prBoard(e, init = []) {
   git(e.dir, 'remote', 'add', 'origin', origin);
   git(e.dir, 'fetch', '-q', 'origin');
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`, ...init]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'deliver', 'pr', '--words', 'the collective branch comes after the pull requests']);
   const forge = path.join(e.base, 'forge');
   cloneRepo(origin, forge);
@@ -48,6 +49,7 @@ function work(e, no, files) {
 
 test('with deliver pr a batch holds one request: a mix of series or references is refused with the split, and next proposes them apart', withEnv({}, (e) => {
   prBoard(e);
+  e.ok(['set', 'engine.tags', 'auth reports', '--words', 'the work is on']);
   e.ok(['add', 'login form', '--c', '[run] green', '--area', 'ui', '--tag', 'auth', '--ref', 'jira:A-1', '--words', 'make the login']);
   e.ok(['add', 'login button', '--c', '[run] green', '--area', 'ui', '--tag', 'auth', '--ref', 'jira:A-1', '--words', 'make the login']);
   e.ok(['add', 'report page', '--c', '[run] green', '--area', 'ui', '--tag', 'reports', '--words', 'make the reports']);
@@ -64,6 +66,7 @@ test('with deliver pr a batch holds one request: a mix of series or references i
 
 test('on a board that lands by itself the cards of an area still go together whatever their series', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['add', 'login form', '--c', '[run] green', '--area', 'ui', '--tag', 'auth', '--words', 'w']);
   e.ok(['add', 'report page', '--c', '[run] green', '--area', 'ui', '--tag', 'reports', '--words', 'w']);
   assert.match(e.ok(['dispatch', '1', '2']), /^B1 open: cards 1 2/m);
@@ -71,8 +74,8 @@ test('on a board that lands by itself the cards of an area still go together wha
 
 test('a card that waits after a card in an open pull request starts on that batch\'s branch; the brief names the pull request; the first landing says what the second merges in', withEnv({}, (e) => {
   const { forge } = prBoard(e);
-  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'make the page']);
-  e.ok(['add', 'a style for the page', '--c', '[run] green', '--area', 'styles', '--after', '1', '--words', 'style it']);
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'make the page']);
+  e.ok(['add', '--tag', 'feature:work', 'a style for the page', '--c', '[run] green', '--area', 'styles', '--after', '1', '--words', 'style it']);
   const blocked = e.run(['dispatch', '2']);
   assert.notEqual(blocked.code, 0);
   assert.match(blocked.all, /card 2 is blocked by card 1/);
@@ -117,8 +120,8 @@ test('a card that waits after a card in an open pull request starts on that batc
 
 test('a stack merged from the top down lands both batches: the upper pull request merged into the lower branch is not counted against the lower one', withEnv({}, (e) => {
   const { forge } = prBoard(e);
-  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
-  e.ok(['add', 'more of the page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'more of the page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
   const b1 = work(e, 1, [['page.txt', 'the page\n']]);
   e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
   e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
@@ -138,7 +141,7 @@ test('a stack merged from the top down lands both batches: the upper pull reques
 test('with deliver pr an area with an open pull request takes a new batch standing on it, up to pr.depth; a pull request gives up its wip slot; the views count the merges that wait on the owner', withEnv({}, (e) => {
   prBoard(e);
   e.ok(['set', 'wip', '1']);
-  for (const t of ['a page', 'a second part', 'a third part']) e.ok(['add', t, '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  for (const t of ['a page', 'a second part', 'a third part']) e.ok(['add', '--tag', 'feature:work', t, '--c', '[run] green', '--area', 'pages', '--words', 'w']);
   const b1 = work(e, 1, [['page.txt', 'the page\n']]);
   const held = e.run(['dispatch', '2']);
   assert.notEqual(held.code, 0);
@@ -175,8 +178,8 @@ test('with deliver pr an area with an open pull request takes a new batch standi
 test('the engine finds a pull request merged with a merge commit, and one squashed among later commits, and lands them by itself', withEnv({}, (e) => {
   const { forge } = prBoard(e);
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'use the script']);
-  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
-  e.ok(['add', 'a style', '--c', '[run] green', '--area', 'styles', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a style', '--c', '[run] green', '--area', 'styles', '--words', 'w']);
   const b1 = work(e, 1, [['page.txt', 'the page\n']]);
   const b2 = work(e, 2, [['style.txt', 'bold\n'], ['font.txt', 'serif\n']]);
   e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
@@ -208,7 +211,7 @@ test('the engine finds a pull request merged with a merge commit, and one squash
 test('the engine does not land a squash that brings more than the reported change, and says why', withEnv({}, (e) => {
   const { forge } = prBoard(e);
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'use the script']);
-  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
   const b1 = work(e, 1, [['page.txt', 'the page\n']]);
   e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
   e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
@@ -226,9 +229,9 @@ test('the engine does not land a squash that brings more than the reported chang
 
 test('a batch that stands on a cancelled batch holds its work: report, pr and land refuse it, cancel and next name the move, and its brief says to stop', withEnv({}, (e) => {
   const { forge } = prBoard(e);
-  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
-  e.ok(['add', 'a style for the page', '--c', '[run] green', '--area', 'styles', '--after', '1', '--words', 'w']);
-  e.ok(['add', 'a menu', '--c', '[run] green', '--area', 'menus', '--after', '1', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a style for the page', '--c', '[run] green', '--area', 'styles', '--after', '1', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a menu', '--c', '[run] green', '--area', 'menus', '--after', '1', '--words', 'w']);
   const b1 = work(e, 1, [['page.txt', 'the page\n']]);
   e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
   e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
@@ -261,8 +264,8 @@ test('a batch that stands on a cancelled batch holds its work: report, pr and la
 }));
 
 function stack(e) {
-  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
-  e.ok(['add', 'more of the page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'more of the page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
   const b1 = work(e, 1, [['page.txt', 'the page\n']]);
   e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
   e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
@@ -345,9 +348,9 @@ test('the upper batch never lands before the bottom; after the bottom lands by a
 test('with deliver pr a card that pr.depth holds back shows as blocked, after a card or in an area, as long as next does not offer it', withEnv({}, (e) => {
   prBoard(e);
   e.ok(['set', 'pr.depth', '1', '--words', 'one at a time']);
-  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'make the page']);
-  e.ok(['add', 'a style', '--c', '[run] green', '--area', 'styles', '--after', '1', '--words', 'style it']);
-  e.ok(['add', 'another page', '--c', '[run] green', '--area', 'pages', '--words', 'make it']);
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'make the page']);
+  e.ok(['add', '--tag', 'feature:work', 'a style', '--c', '[run] green', '--area', 'styles', '--after', '1', '--words', 'style it']);
+  e.ok(['add', '--tag', 'feature:work', 'another page', '--c', '[run] green', '--area', 'pages', '--words', 'make it']);
   const wt = e.ok(['dispatch', '1']).match(/^B\d+ open: .* · (.+)$/m)[1];
   commitFile(wt, 'page.txt', 'the page\n', '1: page');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });

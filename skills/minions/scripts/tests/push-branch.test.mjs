@@ -87,7 +87,7 @@ function bareRemote(e) {
 }
 
 async function landCard(e, title, env) {
-  e.ok(['add', title, '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', title, '--c', 'it works', '--area', 'a', '--words', 'w']);
   const out = e.ok(['_engine', '--once'], { env });
   assert.match(out, /dispatched/);
   await settle(e);
@@ -285,7 +285,7 @@ process.exit(fs.existsSync(${JSON.stringify(release)}) ? 0 : 1);
   e.ok(['set', 'checks.hold.cmd', hold, '--words', 'hold the landing check']);
   e.ok(['set', 'land.check', 'hold', '--words', 'the landing check waits for the test']);
   e.ok(['set', 'land.auto', 'false', '--words', 'the worker only reports; the engine lands it']);
-  e.ok(['add', 'make more', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make more', '--c', 'it works', '--area', 'a', '--words', 'w']);
   e.ok(['_engine', '--once'], { env: gh.env });
   await settle(e);
   e.ok(['set', 'land.auto', 'true', '--words', 'the engine lands it']);
@@ -363,8 +363,8 @@ process.exit(fs.existsSync(${JSON.stringify(release)}) ? 0 : 1);
   e.ok(['set', 'checks.hold.cmd', hold, '--words', 'hold the landing check']);
   e.ok(['set', 'land.check', 'hold', '--words', 'the landing check waits for the test']);
   e.ok(['set', 'land.auto', 'false', '--words', 'the worker only reports; the engine lands it']);
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'make more', '--c', 'it works', '--area', 'b', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make more', '--c', 'it works', '--area', 'b', '--words', 'w']);
   e.ok(['_engine', '--once'], { env: gh.env });
   await settle(e);
   assert.deepEqual(['B1', 'B2'].map((x) => e.json(['show', x]).state), ['reported', 'reported']);
@@ -410,7 +410,7 @@ process.exit(fs.existsSync(${JSON.stringify(release)}) ? 0 : 1);
   e.ok(['set', 'checks.hold.cmd', hold, '--words', 'hold the landing check']);
   e.ok(['set', 'land.check', 'hold', '--words', 'the landing check waits for the test']);
   e.ok(['set', 'land.auto', 'false', '--words', 'the worker only reports; the engine lands it']);
-  e.ok(['add', 'make more', '--c', 'it works', '--area', 'b', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make more', '--c', 'it works', '--area', 'b', '--words', 'w']);
   e.ok(['_engine', '--once'], { env: gh.env });
   await settle(e);
   assert.equal(e.json(['show', 'B2']).state, 'reported');

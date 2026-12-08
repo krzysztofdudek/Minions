@@ -236,6 +236,7 @@ stop_agents() {
     m stop "$a" --words "The demo board is closing." >/dev/null || true
   done
 }
+m set engine.tags invoicing --words "Invoicing first: a wrong total costs a client." >/dev/null
 node "$cli" serve --port "$port" --host 0.0.0.0 --root "$repo" --drive --words "Drive the demo board." "$@" &
 pid=$!
 close() {

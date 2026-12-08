@@ -32,7 +32,7 @@ test('each board and the machine say in one line what the work stands on now, an
   const far = board(e, 'far');
   const other = makeRepo(path.join(e.base, 'other'));
   e.ok(['repo', 'add', 'other', other], { cwd: far });
-  e.ok(['add', 'theirs', '--c', '[see] looks right', '--area', 'b', '--repo', 'other', '--words', 'w'], { cwd: far });
+  e.ok(['add', '--tag', 'feature:work', 'theirs', '--c', '[see] looks right', '--area', 'b', '--repo', 'other', '--words', 'w'], { cwd: far });
   fs.rmSync(path.join(far, '.minions', 'local', 'repos.json'));
   assert.equal(stands(far).on, 'away');
   assert.equal(stands(far).line, 'a place this machine cannot reach: other (1 card)');
@@ -47,7 +47,7 @@ test('each board and the machine say in one line what the work stands on now, an
   git(gates, 'fetch', '-q', 'origin');
   e.ok(['engine', 'off'], { cwd: gates });
   e.ok(['set', 'deliver', 'pr', '--words', 'pull requests'], { cwd: gates });
-  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w'], { cwd: gates });
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w'], { cwd: gates });
   const wt = e.ok(['dispatch', '1', '--by', 'w1'], { cwd: gates }).match(/^B\d+ open: .* · (.+)$/m)[1];
   commitFile(wt, 'page.txt', 'the page\n', '1: page');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
@@ -57,7 +57,7 @@ test('each board and the machine say in one line what the work stands on now, an
 
   const stale = board(e, 'stale', { engine: false });
   e.ok(['set', 'stale', '0', '--words', 'w'], { cwd: stale });
-  e.ok(['add', 'left alone', '--c', 'works', '--area', 's', '--words', 'w'], { cwd: stale });
+  e.ok(['add', '--tag', 'feature:work', 'left alone', '--c', 'works', '--area', 's', '--words', 'w'], { cwd: stale });
   e.ok(['dispatch', '1', '--by', 'w1'], { cwd: stale });
   const left = stands(stale).stale;
   assert.deepEqual(left.map((x) => x.label), ['B1']);
@@ -67,7 +67,7 @@ test('each board and the machine say in one line what the work stands on now, an
   e.ok(['set', 'runner.worker.output', 'claude-stream', '--words', 'w'], { cwd: broke });
   e.ok(['set', 'runner.worker.limit', PRESETS.claude.limit, '--words', 'w'], { cwd: broke });
   e.ok(['set', 'attempts', '1', '--words', 'w'], { cwd: broke });
-  e.ok(['add', 'some work', '--c', 'works', '--area', 'c', '--words', 'w'], { cwd: broke });
+  e.ok(['add', '--tag', 'feature:work', 'some work', '--c', 'works', '--area', 'c', '--words', 'w'], { cwd: broke });
   e.ok(['_engine', '--once'], { cwd: broke });
   await agentsDone([broke]);
   e.ok(['_engine', '--once'], { cwd: broke });
@@ -82,13 +82,13 @@ test('each board and the machine say in one line what the work stands on now, an
   assert.doesNotMatch(m.head, /box/, 'the head line of the hub page names no machine');
   assert.deepEqual(m.stale.map((x) => [x.boardName, x.label]), [['stale', 'B1']]);
   const undriven = board(e, 'undriven');
-  e.ok(['add', 'waits for a driver', '--c', 'works', '--area', 'u', '--words', 'w'], { cwd: undriven });
+  e.ok(['add', '--tag', 'feature:work', 'waits for a driver', '--c', 'works', '--area', 'u', '--words', 'w'], { cwd: undriven });
   assert.equal(stands(undriven).line, 'the owner: the engine is on, but nothing drives it');
   assert.equal(machineStands([boardSummary(undriven)], 'box').line, 'box stands on the owner: 1 board with the engine on that nothing drives');
   const empty = board(e, 'empty', { engine: false });
   assert.equal(stands(empty).line, 'nothing: the engine is off and nothing is left to do');
   const parked = board(e, 'parked', { engine: false });
-  e.ok(['add', 'waits for the engine', '--c', 'works', '--area', 'p', '--words', 'w'], { cwd: parked });
+  e.ok(['add', '--tag', 'feature:work', 'waits for the engine', '--c', 'works', '--area', 'p', '--words', 'w'], { cwd: parked });
   assert.equal(machineStands([boardSummary(empty), boardSummary(parked)], 'box').line, 'box stands on the owner: 1 board with work left and the engine off · holds 1 of 2 boards');
   fs.mkdirSync(path.join(undriven, '.minions', 'local'), { recursive: true });
   fs.writeFileSync(path.join(undriven, '.minions', 'local', 'server.json'), JSON.stringify({ pid: process.pid }));
@@ -184,7 +184,7 @@ test('what stops a board is counted by the tool as the first screen lists it: a 
   }
 
   const off = board(e, 'off', { engine: false });
-  e.ok(['add', 'waits for the engine', '--c', 'works', '--area', 'p', '--words', 'w'], { cwd: off });
+  e.ok(['add', '--tag', 'feature:work', 'waits for the engine', '--c', 'works', '--area', 'p', '--words', 'w'], { cwd: off });
   e.ok(['ask', 'Which colour?', '--words', 'w'], { cwd: off });
   const summary = boardSummary(off);
   assert.equal(summary.items.length, 1);

@@ -200,7 +200,8 @@ test('hub: the first screen is the board page\'s own For you: the state carries 
   e.ok(['add', 'a requirement', '--kind', 'requirement', '--plain', 'what you get', '--words', 'need it'], { cwd: alpha });
   e.ok(['ask', 'Colour logo?', '--context', 'Offices print in grey.', '--option', 'yes => as the brand book', '--option', 'no => it prints cleanly', '--recommend', '1', '--because', 'the brand', '--nothing-waits', '--act', '1 accept 1', '--words', 'ask'], { cwd: alpha });
   const beta = board(e, 'beta', 'beta goal');
-  e.ok(['add', 'some work', '--c', 'works', '--area', 'a', '--words', 'w'], { cwd: beta });
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on'], { cwd: beta });
+  e.ok(['add', '--tag', 'feature:work', 'some work', '--c', 'works', '--area', 'a', '--words', 'w'], { cwd: beta });
   e.ok(['hub', 'find', 'add', path.join(e.base, 'boards', '*')], { cwd: e.base });
   const { child, url } = await startHub(e);
   try {

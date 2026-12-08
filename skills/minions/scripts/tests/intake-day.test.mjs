@@ -93,7 +93,8 @@ test('a line that holds no words is refused, and a day with no intake by the lea
 
 test('a defect no command can show, taken into work by the lead, keeps the sentence he wrote for it', withEnv({}, (e) => {
   setUp(e);
-  e.ok(['add', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--area', 'a', '--words', 'w']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', 'the search box jumps', '--kind', 'defect', '--tag', 'feature:work', '--c', '[see] the search box stays on its row', '--area', 'a', '--words', 'w']);
   e.ok(['accept', '4', '--note', 'no command shows the fault', '--line', LINE_UNSHOWN], LEAD);
   assert.deepEqual(e.json(['board']).intake.lines, [{ text: LINE_UNSHOWN, cards: [4] }]);
 }));

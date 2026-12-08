@@ -11,10 +11,11 @@ test('a card of another repository is dispatched onto a branch and worktree ther
   const where = path.join(e.base, 'where.txt');
   const check = script(e, 'check.mjs', `import fs from 'node:fs';\nfs.writeFileSync(${JSON.stringify(where)}, process.cwd());\n`);
   e.ok(['init', 'two repositories', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   const home = git(e.dir, 'rev-parse', 'HEAD');
   assert.match(e.ok(['repo', 'add', 'other', other]), /^repository other at /m);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(e.dir, '.minions', 'local', 'repos.json'), 'utf8')), { other });
-  e.ok(['add', 'other page', '--c', '[run] the page is in the repository', '--area', 'ui', '--repo', 'other', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'other page', '--c', '[run] the page is in the repository', '--area', 'ui', '--repo', 'other', '--words', 'w']);
   assert.match(e.ok(['show', '1']), /· repo other · by owner$/m);
   const wt = wtOf(e.ok(['dispatch', '1']));
   const loop = e.events().find((x) => x.do === 'init').loop;
@@ -42,13 +43,14 @@ test('a card of another repository is dispatched onto a branch and worktree ther
 test('a card names a repository that is not registered: refused with the move; a batch never spans two repositories', withEnv({}, (e) => {
   const other = makeRepo(path.join(e.base, 'other'));
   e.ok(['init', 'two repositories', '--words', 'go']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   const unknown = e.run(['add', 'lost page', '--c', '[see] looks right', '--repo', 'nowhere', '--words', 'w']);
   assert.equal(unknown.code, 1);
   assert.match(unknown.err, /^minions: no repository named nowhere on this machine$/m);
   assert.match(unknown.err, /^do: .*minions repo add nowhere <its folder>$/m);
   e.ok(['repo', 'add', 'other', other]);
-  e.ok(['add', 'mine', '--c', '[see] looks right', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'theirs', '--c', '[see] looks right', '--area', 'b', '--repo', 'other', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'mine', '--c', '[see] looks right', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'theirs', '--c', '[see] looks right', '--area', 'b', '--repo', 'other', '--words', 'w']);
   const mixed = e.run(['dispatch', '1', '2']);
   assert.equal(mixed.code, 1);
   assert.match(mixed.err, /^minions: the cards belong to different repositories: one batch works one repository$/m);
@@ -59,8 +61,9 @@ test('a card names a repository that is not registered: refused with the move; a
 test('a card whose repository has no checkout on this machine stays in Ready: the engine dispatches nothing for it, dispatch refuses, it is a move for whoever leads the board and not an item of the owner\'s', withEnv({}, (e) => {
   const other = makeRepo(path.join(e.base, 'other'));
   e.ok(['init', 'two repositories', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['repo', 'add', 'other', other]);
-  e.ok(['add', 'theirs', '--c', '[see] looks right', '--area', 'b', '--repo', 'other', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'theirs', '--c', '[see] looks right', '--area', 'b', '--repo', 'other', '--words', 'w']);
   fs.rmSync(path.join(e.dir, '.minions', 'local', 'repos.json'));
   const worker = script(e, 'worker.mjs', 'process.exit(0)\n');
   e.ok(['set', 'runner.worker.cmd', `${worker} {prompt}`, '--words', 'use the script']);
@@ -78,7 +81,7 @@ test('a card whose repository has no checkout on this machine stays in Ready: th
   assert.equal(e.json(['owner']).away, undefined);
   assert.deepEqual(e.json(['board']).settle.map((x) => [x.kind, x.cards]), [['away', [1]]]);
   assert.deepEqual(e.json(['board']).away.map(({ repo, cards }) => ({ repo, cards })), [{ repo: 'other', cards: [1] }]);
-  e.ok(['add', 'mine', '--c', '[see] looks right', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'mine', '--c', '[see] looks right', '--area', 'a', '--words', 'w']);
   assert.match(e.ok(['_engine', '--once']), / B1 dispatched: 1 card$/m);
   assert.deepEqual(e.events().filter((x) => x.do === 'batch.open').map((x) => x.cards), [[e.events().filter((x) => x.do === 'card.add')[1].id]]);
   e.ok(['engine', 'off', '--words', 'stop']);
@@ -97,9 +100,10 @@ test('a card whose repository has no checkout on this machine stays in Ready: th
 test('a registered repository whose folder is gone has no checkout here: its card stays in Ready with that reason and the cards of the record\'s own repository still dispatch', withEnv({}, (e) => {
   const other = makeRepo(path.join(e.base, 'other'));
   e.ok(['init', 'two repositories', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['repo', 'add', 'other', other]);
-  e.ok(['add', 'theirs', '--c', '[see] looks right', '--area', 'b', '--repo', 'other', '--words', 'w']);
-  e.ok(['add', 'mine', '--c', '[see] looks right', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'theirs', '--c', '[see] looks right', '--area', 'b', '--repo', 'other', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'mine', '--c', '[see] looks right', '--area', 'a', '--words', 'w']);
   fs.rmSync(other, { recursive: true, force: true });
   const r = e.run(['dispatch', '1']);
   assert.equal(r.code, 1);
@@ -116,9 +120,10 @@ test('a registered repository whose folder is gone has no checkout here: its car
 test('an open batch of a repository with no checkout here gets no worker and no reviewer from the engine; next says what it waits for', withEnv({}, (e) => {
   const other = makeRepo(path.join(e.base, 'other'));
   e.ok(['init', 'two repositories', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['repo', 'add', 'other', other]);
-  e.ok(['add', 'theirs', '--c', '[see] looks right', '--class', 'critical', '--area', 'b', '--repo', 'other', '--words', 'w']);
-  e.ok(['add', 'theirs too', '--c', '[see] looks right', '--class', 'critical', '--area', 'c', '--repo', 'other', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'theirs', '--c', '[see] looks right', '--class', 'critical', '--area', 'b', '--repo', 'other', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'theirs too', '--c', '[see] looks right', '--class', 'critical', '--area', 'c', '--repo', 'other', '--words', 'w']);
   e.ok(['dispatch', '1']);
   const wt2 = wtOf(e.ok(['dispatch', '2']));
   commitFile(wt2, 'two.txt', 'two\n', '2: two');
@@ -150,9 +155,10 @@ test('an open batch of a repository with no checkout here gets no worker and no 
 test('a debt in a repository with no checkout here is offered to the owner as the checkout it waits for, not as a review; review --debt refuses it; the engine opens none', withEnv({}, (e) => {
   const other = makeRepo(path.join(e.base, 'other'));
   e.ok(['init', 'two repositories', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['repo', 'add', 'other', other]);
   e.ok(['set', 'checkpoint.cards', '0', '--words', 'review every card']);
-  e.ok(['add', 'theirs', '--c', '[see] looks right', '--area', 'b', '--repo', 'other', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'theirs', '--c', '[see] looks right', '--area', 'b', '--repo', 'other', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'one.txt', 'one\n', '1: one');
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /^B1 landed/m);
@@ -176,6 +182,7 @@ test('a debt in a repository with no checkout here is offered to the owner as th
 
 test('repo add refuses a name that merge.by.<name> cannot carry, and records nothing; a name it takes has its merge.by key', withEnv({}, (e) => {
   e.ok(['init', 'two repositories', '--words', 'go']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   const other = makeRepo(path.join(e.base, 'web app'));
   const r = e.run(['repo', 'add', 'web app', other]);
   assert.notEqual(r.code, 0);
@@ -191,10 +198,11 @@ test('a landing in a repository whose target has another name moves that target,
   const other = makeRepo(path.join(e.base, 'other'));
   const check = script(e, 'check.mjs', 'process.exit(0)\n');
   e.ok(['init', 'two repositories', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['repo', 'add', 'other', other]);
   git(other, 'branch', 'trunk');
   e.ok(['set', 'target.other', 'trunk', '--words', 'other lands on trunk']);
-  e.ok(['add', 'other page', '--c', '[run] the page is in the repository', '--area', 'ui', '--repo', 'other', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'other page', '--c', '[run] the page is in the repository', '--area', 'ui', '--repo', 'other', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   const mainBefore = git(other, 'rev-parse', 'main');
   commitFile(wt, 'page.txt', 'page\n', '1: page');

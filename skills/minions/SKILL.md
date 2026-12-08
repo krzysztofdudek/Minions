@@ -17,7 +17,7 @@ A board of cards, a tool that keeps its record, and an engine that runs agents o
 - **State.** The column a card stands in, and what the engine does with it:
   - `ideas`: not accepted; nobody works it. The owner accepts it or puts it away, except an idea about work he commissioned, which the lead decides.
   - `considering`: taken in by the console with `consider`; nobody works it. The engine raises a lead on it only after `stale` minutes without a touch.
-  - `ready`: accepted. The engine dispatches it when a batch slot is free and, while the engine takes cards by tag, only when its tag is on the engine's list or under a tag that is.
+  - `ready`: accepted. The engine dispatches it when a batch slot is free and only when its tag is on the engine's list or under a tag that is. While the list is empty, nothing goes into work, except a fix for a check that is red on the target.
   - `owner`: the owner's own task. No worker starts it.
   - `doing`: in an open batch, with a worker on it.
   - `checking`: landed, and a look, a probe or a review is still missing.
@@ -128,7 +128,7 @@ When he shapes a whole plan with you (a release, an epic, a line of work) rather
 
 A release is a tag of the family `release` with criteria. In this order:
 
-1. **List the release.** `minions tag release:<version> --title "…" --c "[owner] …" --words "<his words>"` gives it its title and closing criteria. While it is open, its line shows in the digest, and the cards filed under it count toward it. When the engine takes cards by tag (`minions next` prints `engine tags:` with the list), the tag goes on that list too: `minions set engine.tags "<the list plus release:<version>>" --words "<his words>"`. The list changes with his words, so get them before the tag goes on it. Until then the release's Ready cards wait outside the engine's tags.
+1. **List the release.** `minions tag release:<version> --title "…" --c "[owner] …" --words "<his words>"` gives it its title and closing criteria. While it is open, its line shows in the digest, and the cards filed under it count toward it. The tag goes on the engine's list too (`minions next` prints `engine tags:` with the list): `minions set engine.tags "<the list plus release:<version>>" --words "<his words>"`. The list changes with his words, so get them before the tag goes on it. Until then the release's Ready cards wait outside the engine's tags. While the list is empty, nothing goes into work, except a fix for a check that is red on the target.
 2. **Work.** File the cards and accept them with his words. The engine works them while it is on (`engine on --words "<his words>"`); otherwise dispatch them by hand.
 3. **Gate.** `minions gate --tag release:<version>` ends with `ready` or `not ready: <reasons>`.
 4. **Release.** The changelog lives on the cards: each worker gives its card's line in its report, and no batch edits `CHANGELOG.md` (the landing refuses one that does). `minions release <version>` prints the version's section from those lines, with what `CHANGELOG.md` already holds under `Unreleased`, and writes nothing. A reviewer who wrote none of it judges that text by the changelog rules, and a line is mended on its card with `minions changelog <card> "<group>: <line>"`, or `--none`. Show him the final section whole. With his yes, `minions release <version> --write --words "<his yes>"` writes it. The tool never commits or tags: commit it with the version and tag it.
