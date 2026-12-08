@@ -763,23 +763,52 @@ div.ag.ltile:hover { background: transparent; }
 .diff .ad span:first-child { color: var(--proof); }
 .pchanged dl.kv { margin-top: 8px; }
 
-.body.rules { grid-template-columns: minmax(0, 1fr) 360px; }
-.body.rules.one { grid-template-columns: minmax(0, 1fr); }
-.rules-b { padding: 0 18px 18px; }
-.rgroup + .rgroup { margin-top: 6px; }
-.rgroup h2 { display: flex; align-items: center; gap: 10px; padding: 14px 0 8px; }
-.rgroup h2 .n { font: 500 max(11.5px, var(--t-min, 0px)) var(--mono); color: var(--gray); letter-spacing: 0; text-transform: none; }
-.rule { position: relative; display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 4px 12px; padding: 12px 12px 13px; border: 1px solid var(--border); border-radius: 11px; margin-bottom: 8px; }
-.rule:hover, .rule:focus-within { border-color: var(--lit); }
-.rule[aria-current="true"] { border-color: var(--gold-dim); }
-.rule.boundary { border-style: solid; border-color: var(--lit); background: rgba(255,255,255,.012); }
-.rule .rid { font: 600 max(11.5px, var(--t-min, 0px)) var(--mono); color: var(--gray); padding-top: 2px; }
-.rule .rt { font-size: 14px; line-height: 1.5; font-weight: 500; }
-.rule .rw { grid-column: 2; font-size: 13px; color: var(--bone); }
-.rule .rw q { font-style: italic; }
-.rule .rm { grid-column: 2; font-size: 12px; color: var(--gray); display: flex; flex-wrap: wrap; gap: 4px 12px; }
-.rule .rm .reach { color: var(--bone); }
-.rule { cursor: pointer; }
+.body.rules { display: flex; flex-direction: column; gap: 10px; }
+.body.rules > .planmain { flex: 1 1 auto; min-height: 0; }
+.body.rules > .gone { flex: none; margin: 0; padding: 9px 12px; border: 1px solid rgba(230,161,92,.45); border-radius: 10px; color: var(--amber); font-size: 13px; }
+.rtools { align-items: flex-start; }
+.rtools .seg .n { font: 500 max(11px, var(--t-min, 0px)) var(--mono); opacity: .75; margin-left: 3px; }
+.rfind { flex: 1 1 260px; max-width: 520px; min-width: 0; display: flex; flex-direction: column; }
+.rfind .srch { max-width: none; flex: none; }
+.rsugg[hidden] { display: none; }
+#app:not([data-compact]) .rfind { margin-left: auto; }
+.rsugg .k { font: 600 max(10px, var(--t-min, 0px)) var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+.rsugg .v { color: var(--bone); }
+.rsugg .c { font-family: var(--sans); }
+.lim { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 0 2px; font-size: 12.5px; color: var(--gray); min-height: 26px; }
+.lim[hidden] { display: none; }
+.lim b { color: var(--bone); font-weight: 600; }
+.lim .tk { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 9px; border: 1px solid var(--lit); border-radius: 20px; color: var(--bone); font-size: 12px; }
+.lim .tk:hover { border-color: var(--gold-dim); }
+.lim .clr { color: var(--gold); }
+.rlegend { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
+.rlegend .rq-mark { top: 3px; }
+.rlegend .rq-mark.a, .rlegend .rq-mark.b { top: 0; }
+.sechd { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; padding: 14px 8px 4px; }
+.sechd small { color: var(--gray); font-size: 12px; }
+.rtree .ru .rb { align-items: baseline; gap: 10px; }
+.rtree .ru .tx { display: flex; align-items: baseline; gap: 12px; flex: 1 1 auto; min-width: 0; }
+.rtree .ru .rt { flex: 1 1 auto; min-width: 0; font-size: 13.5px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.rtree .ru .rt .no { font: 500 max(11.5px, var(--t-min, 0px)) var(--mono); color: var(--gray); }
+.rtree .ru .rmeta { display: inline-flex; align-items: baseline; gap: 4px 8px; flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; max-width: 55%; min-width: 0; }
+.rtree .ru .rmeta .no { font: 500 max(11.5px, var(--t-min, 0px)) var(--mono); color: var(--gray); }
+.rtree .ru.ended .rt { color: var(--gray); }
+.rtree .ru.chg > .rw { box-shadow: inset 2px 0 0 var(--gold-dim); }
+.rtree .ru.chg > .rw.on { box-shadow: inset 2px 0 0 var(--gold), inset 0 0 0 1px var(--lit); }
+.rtree .ct.rct { min-width: 0; white-space: nowrap; }
+.rtree > .fold, .rtree > .dn { margin-top: 6px; }
+.tchip.g { color: var(--gold-dim); border-color: rgba(201,169,95,.45); }
+.rtree .idle, .tdet .idle { font-size: 12px; color: var(--amber); }
+.rtree .rc { font-size: 12px; color: var(--gray); }
+@container (max-width: 560px) {
+  .rtree .ru .rb { align-items: flex-start; }
+  .rtree .ru .tx { display: block; }
+  .rtree .ru .rt { -webkit-line-clamp: 3; }
+  .rtree .ru .rmeta { display: flex; justify-content: flex-start; max-width: none; margin-top: 4px; gap: 3px 8px; }
+  .rtree .ru .rq-mark { top: 6px; }
+  .rtree .ru .rq-mark.a { top: 0; }
+  .rtree .ru .rq-mark.b { top: 2px; }
+}
 .wl li.tap { cursor: pointer; border-radius: 8px; padding-left: 6px; padding-right: 6px; margin: 0 -6px; }
 .wl li.tap:hover { background: var(--panel2); }
 .wl li { padding: 12px 0; border-top: 1px solid var(--border); }
@@ -975,6 +1004,10 @@ div.ag.ltile:hover { background: transparent; }
 #app[data-mode="narrow"] .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #app[data-mode="mid"] .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #app[data-mode="narrow"] .toolbar .seg, #app[data-compact] .toolbar .seg { display: none; }
+#app .toolbar.rtools .seg { display: inline-flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+#app .toolbar.rtools .seg button { white-space: nowrap; flex: none; }
+#app[data-compact] .toolbar.rtools { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
+#app[data-compact] .toolbar.rtools .seg, #app[data-compact] .rfind { max-width: none; width: 100%; flex: none; }
 .coltabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex: none; }
 .coltabs::-webkit-scrollbar { display: none; }
 .coltabs button { flex: none; height: 32px; padding: 0 11px; border-radius: 9px; color: var(--gray); font-size: 12.5px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); }
@@ -1222,7 +1255,7 @@ const S = {
   f: { tags: [], areas: [], refs: [], q: '', label: 'tag', parked: false }, phonePane: {},
   folds: new Set(),
   held: { work: 0, queue: 0 }, hover: { work: false, queue: false }, now: false, focus: null, focusGone: null, keep: [], tapGroup: null,
-  planGroup: null, planChanged: false, branchSel: null, agentSel: null, treeOpen: new Set(), treeMore: new Set(), treeDone: new Set(), treeHits: 0,
+  planGroup: null, planChanged: false, branchSel: null, agentSel: null, treeOpen: new Set(), treeMore: new Set(), treeDone: new Set(), treeHits: 0, treeShut: new Set(), treeShutSig: '', rfocus: null, rfocusGone: null, rbranch: null, rv: 'all', rq: '', rarea: null, rkind: null, rsugg: false, ropen: new Set(), rShut: new Set(), rShutSig: '', rHits: 0,
   viewKey: null, scrolls: {}, ready: false, booted: false, nextAll: false,
   data: null, shown: null, M: null, MS: null, hide: new Set(), hideCards: new Set(), dropped: null, hideWords: false, loadErr: null,
   card: {}, tagData: {}, health: {}
@@ -1291,6 +1324,7 @@ function buildModel(raw) {
   M.queue.forEach((w) => { if (budget && w.kind === 'question' && w.by === 'engine' && /budget|limit/i.test(w.title || '')) w.stop = 'budget'; });
   M.queue.sort(turnOrder);
   M.rules = st.rules || [];
+  M.rulesEnded = st.rulesEnded || [];
   M.recordedOnce = st.recordedOnce || [];
   M.words = S.hideWords ? [] : (st.words || []);
   M.decided = S.hideWords ? [] : (st.decided || []);
@@ -1486,7 +1520,7 @@ function loadTag(tag, again) {
   let changed = false;
   getJson('state?tag=' + encodeURIComponent(tag)).then((d) => { changed = !same(rec.data, d) || !!rec.err; rec.data = d; rec.err = null; })
     .catch((e) => { changed = rec.err !== e.message; rec.err = e.message; })
-    .finally(() => { rec.busy = false; if (rec.again) { rec.again = false; loadTag(tag, true); } else if (changed && S.screen === 'work') renderPlanList(); });
+    .finally(() => { rec.busy = false; if (rec.again) { rec.again = false; loadTag(tag, true); } else if (changed && S.screen === 'work') renderPlanList(); else if (changed && S.screen === 'rules') renderRulesList(); });
 }
 function loadHealth(id, again) {
   const d = HEALTH.find((x) => x.id === id); if (!d) return;
@@ -1602,13 +1636,31 @@ function route() {
     const want = '#/' + herePath();
     if (location.hash !== want) history.replaceState(null, '', want);
   }
-  if (scr === 'rules') { S.ruleSel = p[1] || null; }
+  S.rbranch = null;
+  if (scr === 'rules') {
+    const X = treeOf(M());
+    let f = p[1] && p[1] !== '-' ? p[1] : null;
+    let lab = p[2] || null;
+    if (f && !lab && /^D\d+$/.test(f) && !X.tags[f]) { lab = f; f = null; }
+    S.rfocus = f && X.tags[f] ? f : null;
+    S.rfocusGone = f && !X.tags[f] ? f : null;
+    S.rv = RV[q.view] ? q.view : 'all';
+    S.rarea = q.area || null;
+    S.rkind = R_KINDS.includes(q['agent-kind']) ? q['agent-kind'] : null;
+    S.rq = q.q || '';
+    S.ruleSel = lab;
+    S.rbranch = !lab && q.branch && (X.tags[q.branch] || TREE_NAME[q.branch]) ? q.branch : null;
+    if (lab && !S.fromRules) ruleReveal(lab);
+    if (S.rbranch && !S.fromRules) { S.ropen.add(S.rbranch); saveRulePrefs(); }
+    S.fromRules = false;
+    const want = '#/' + rulesHere();
+    if (location.hash !== want) history.replaceState(null, '', want);
+  }
   if (scr === 'health') { if (p[1] && HEALTH.some((t) => t.id === p[1])) S.healthSel = p[1]; S.phonePane.health = p[1] ? 'detail' : 'list'; loadHealth(S.healthSel); }
   if (prev !== scr) { S.held = { work: 0, queue: 0 }; S.MS = S.M; }
   else if (scr === 'work' && (S.held.work || S.stale) && !holding('work')) { S.held.work = 0; S.stale = false; S.MS = S.M; }
   render();
   if (prev !== scr) leftScreen();
-  if (scr === 'rules' && p[1] && !(M().rules || []).some((r) => r.label === p[1])) openRuleSheet(p[1]);
   if (prev !== scr && S.booted) {
     const h = $('#h1');
     if (h && (!document.activeElement || document.activeElement === document.body || !app.contains(document.activeElement))) h.focus({ preventScroll: true });
@@ -1778,8 +1830,17 @@ function renderHeader() {
       hdr('Work', X.left ? plural(X.left, 'card') + ' left' : X.P.list.length ? 'No cards left' : 'No cards yet', (n ? '<a class="lnk gold" href="#/turn" data-k="h-you">' + n + ' wait' + (n === 1 ? 's' : '') + ' on you</a>' : 'Nothing waits on you') + SEP + done + ' done', '');
     }
   } else if (s === 'rules') {
-    const live = L.rules.filter((r) => !isOnce(r));
-    hdr('Rules', 'What you decided', plural(live.filter((r) => !r.boundary).length, 'rule') + ' in force' + SEP + plural(live.filter((r) => r.boundary).length, 'boundary', 'boundaries'), primaryBtn('New rule', 'newrule', '↵', { icon: 'plus' }));
+    const X = treeOf(L);
+    const live = (L.rules || []).filter((r) => !isOnce(r) && !r.ended);
+    if (S.rfocus && X.tags[S.rfocus]) {
+      const up = [];
+      for (let x = X.tags[S.rfocus].parent; x && X.tags[x]; x = X.tags[x].parent) up.unshift(x);
+      const kicker = '<a class="crumb" href="#/' + rulesPath(null) + '" data-k="h-all">All rules</a> › ' + up.map((x) => '<a class="crumb" href="#/' + rulesPath(x) + '" data-k="h-up-' + esc(x) + '">' + esc(x) + '</a> › ').join('');
+      hdr(kicker, esc(S.rfocus), 'The rules that hang on this branch and below it, and the ones that reach it from above' + SEP + '<a class="lnk" href="#/' + rulesPath(S.rfocus, null, S.rfocus) + '" data-k="h-details">Its details</a>', '');
+    } else {
+      const own = live.filter((r) => !r.boundary && r.by === 'owner').length, theirs = live.filter((r) => !r.boundary && r.by !== 'owner').length, bounds = live.filter((r) => r.boundary).length;
+      hdr('Rules', live.length ? plural(live.length, 'rule') + ' in force' : 'No rules yet', '<span class="rlegend" data-k="r-legend"><span class="rq-mark">“</span> your words ' + own + SEP + '<span class="rq-mark a"></span> an agent’s ' + theirs + SEP + '<span class="rq-mark b"></span> boundary ' + bounds + '</span>', '');
+    }
   } else if (s === 'health') {
     const n = healthLook(L);
     hdr('Health', n ? plural(n, 'thing') + ' to look at' : 'No signs of drift', healthTiles(L).length + ' indicators' + SEP + 'computed from the record and the target each time the board changes', '');
@@ -2136,8 +2197,15 @@ function treeHits(key, away, seen) {
   const c = treeCards(key, away);
   return c.rows.concat(c.done).filter(treeMatch).length + treeKids(key, away || key === TREE_AWAY).reduce((n, t) => n + treeHits(t, away || key === TREE_AWAY, seen), 0);
 }
+const treeAuto = () => treeLimited() && S.treeHits <= TREE_AUTO;
+// A branch the limit opened by itself folds on a tap until the limit changes (design 5.5).
+function treeShut() {
+  const sig = JSON.stringify([S.f.tags, S.f.areas, S.f.refs, S.f.q.trim(), S.planChanged, S.focus]);
+  if (S.treeShutSig !== sig) { S.treeShutSig = sig; S.treeShut = new Set(); }
+  return S.treeShut;
+}
 function treeIsOpen(key, away) {
-  if (treeLimited() && S.treeHits <= TREE_AUTO) return treeHits(key, away) > 0;
+  if (treeAuto()) return treeHits(key, away) > 0 && !treeShut().has(key);
   return S.treeOpen.has(key);
 }
 function treeChain(key) {
@@ -2672,7 +2740,7 @@ function treeBranchDetails(key) {
   const rules = '<section data-k="t-rules"><span class="lbl">Rules</span>' +
     '<p class="cap">Hang here and reach everything below. They end when the branch closes.</p>' + (reach.here.length ? '<ul class="rls" data-k="t-here">' + reach.here.map(rulesItem).join('') + '</ul>' : '<p class="muted">No rule hangs here.</p>') +
     '<p class="cap">Reach it from above · ' + nAbove + '. Nearest first.</p>' + (nAbove ? rulesGroupsHtml(reach.above.boundaries, reach.above.rules, 'ta') : '<p class="muted">No rule reaches it from above.</p>') +
-    (belowText ? '<p class="cap" data-k="t-below">' + esc(belowText) + ' <a class="lnk" href="#/rules">Show them in Rules</a></p>' : '') + '</section>';
+    (belowText ? '<p class="cap" data-k="t-below">' + esc(belowText) + ' <a class="lnk" href="#/rules/' + tagSeg(key) + '" data-k="t-in-rules">Show them in Rules</a></p>' : '') + '</section>';
   return treeAside('Branch ' + key, head + sum + list + crit + rules, 'tag ' + key);
 }
 // The thread of an agent is the page of its output, and what it was told is its brief; both open beside the board.
@@ -2787,17 +2855,6 @@ function closeMissing(tag) {
 }
 
 function isOnce(r) { return (r.scope || []).includes('once'); }
-function ruleGroup(r) {
-  if (r.boundary) return 'Boundaries';
-  if (isOnce(r)) return 'Recorded once';
-  const sc = r.scope || [];
-  const f = sc.find((s) => /^(tag|card|area):/.test(s));
-  if (f) { const i = f.indexOf(':'); const k = f.slice(0, i), v = f.slice(i + 1); return k === 'tag' ? 'Tag ' + v : k === 'card' ? 'Card ' + v.split(',').join(', ') : 'Area ' + v; }
-  if (sc.includes('all')) return 'Everyone';
-  if (sc.includes('worker')) return 'Workers';
-  if (sc.includes('reviewer')) return 'Reviewers';
-  return 'Lead';
-}
 function reachNow(r) {
   if (isOnce(r)) return 'reaches nobody: recorded once';
   const n = r.now || {};
@@ -2811,57 +2868,333 @@ function reachNow(r) {
 function decidedHtml(list) {
   if (!list.length) return '';
   return '<h3 class="lbl" style="margin-top:16px" data-k="decided-h">Decided without asking <span class="n">' + list.length + '</span></h3>' +
-    '<p class="muted" style="font-size:12.5px;margin-bottom:6px">Rulings agents made on their own since you last marked these seen. Open one to overturn it; work built under it is then held.</p>' +
-    '<ul class="wl" data-list="decided">' + list.map((d) => '<li class="tap" tabindex="0" role="button" aria-haspopup="dialog" data-act="decided" data-arg="' + d.label + '" data-k="decided-' + d.label + '"><div><b>' + esc(d.label) + '</b> ' + esc(d.text) + '</div><div class="how"><b>by ' + esc(whoText(d.by)) + '</b> · ' + esc(d.reach) + ' · ' + tm(d.at) + '</div></li>').join('') + '</ul>';
+    '<p class="muted" style="font-size:12.5px;margin-bottom:6px">Rulings agents made on their own since you last marked these seen. Open one to read it on Rules; to overturn it, tell an agent its label.</p>' +
+    '<ul class="wl" data-list="decided">' + list.map((d) => '<li class="tap" tabindex="0" role="button" data-act="decided" data-arg="' + d.label + '" data-k="decided-' + d.label + '"><div><b>' + esc(d.label) + '</b> ' + esc(d.text) + '</div><div class="how"><b>by ' + esc(whoText(d.by)) + '</b> · ' + esc(d.reach) + ' · ' + tm(d.at) + '</div></li>').join('') + '</ul>';
 }
-function openOverturnDialog(label) {
-  const d = (M().decided || []).find((x) => x.label === label) || (M().rules || []).find((x) => x.label === label) || (M().recordedOnce || []).find((x) => x.label === label);
-  if (!d) return;
-  const body = '<p style="font-size:14px">' + esc(d.text) + '</p><p class="muted" style="font-size:12.5px">decided by ' + esc(whoText(d.by)) + '</p>' +
-    '<label class="flabel" for="ov-words">Your words <small>recorded exactly as typed</small></label><textarea class="field" id="ov-words" rows="2" placeholder="Why it does not hold"></textarea><div class="err" id="ov-err" hidden>Say it in your words.</div>' +
-    '<label class="flabel" for="ov-text">What holds instead <small>optional; it reaches the same briefs</small></label><textarea class="field" id="ov-text" rows="2" placeholder="Leave empty when nothing replaces it"></textarea>';
-  const nb = d.holds || 0;
-  const foot = '<span class="note">' + esc(label) + ' ends. Work built under it and not landed yet is held.</span><button type="button" class="btn quiet" data-dlg="close">Cancel <kbd>Esc</kbd></button><button type="button" class="btn primary" data-dlg="overturnsave" data-rule="' + esc(label) + '">Overturn ' + esc(label) + ' · ' + (nb ? plural(nb, 'batch', 'batches') + ' held' : 'no batch built under it is held') + ' <kbd>' + MOD + ' ↵</kbd></button>';
-  openLayer(dlgShell('ov', 'Overturn ' + esc(label), '', body, foot), { focus: '#ov-words', onKey: (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); DLG.overturnsave($('[data-dlg="overturnsave"]')); return true; } return false; } });
+
+// Rules draws every rule where it hangs, in the same tree as Work (design 7). The tool says where each rule hangs, whom it
+// reaches now, what it holds over, why it ended and what changed; the page only places the rows.
+const RV = { all: 'All', agents: 'By agents', idle: 'Reach nobody', changed: 'Changed' };
+const R_KINDS = ['worker', 'reviewer', 'lead'];
+const KIND_ONLY = { worker: 'workers only', reviewer: 'reviewers only', lead: 'the lead only' };
+const KIND_MANY = { worker: 'workers', reviewer: 'reviewers', lead: 'the lead' };
+const R_KEY = 'minions:rules:' + location.pathname;
+const R_EV = '~ev';
+const R_ENDED = '~ended';
+const R_ONCE = '~once';
+const R_ABOVE = '~above';
+function loadRulePrefs() {
+  let v = null;
+  try { v = JSON.parse(localStorage.getItem(R_KEY) || 'null'); } catch (e) { v = null; }
+  S.ropen = new Set(v && Array.isArray(v.open) ? v.open.filter((x) => typeof x === 'string') : []);
 }
-function openOnceList() {
-  const list = M().recordedOnce || [];
-  const items = list.map((d) => '<li class="tap" tabindex="0" role="button" aria-haspopup="dialog" data-act="rule" data-arg="' + d.label + '" data-k="once-' + d.label + '"><div><b>' + esc(d.label) + '</b> ' + esc(d.text) + '</div><div class="how"><b>by ' + esc(whoText(d.by)) + '</b> · ' + (d.about ? 'about ' + esc(d.about) + ' · ' : '') + tm(d.at) + '</div></li>').join('');
-  const body = list.length ? '<p class="muted" style="font-size:12.5px;margin-bottom:6px">Rulings that reach nobody. Open one to read it or overturn it. Each one also shows in the history of what it is about.</p><ul class="wl" data-list="once">' + items + '</ul>' : '<p class="muted">No ruling is recorded once.</p>';
-  const foot = '<button type="button" class="btn quiet" data-dlg="close" data-k="once-close">Close <kbd>Esc</kbd></button>';
-  openLayer(dlgShell('once', 'Rulings recorded once', '', body, foot), { focus: '[data-k="once-close"]' });
+function saveRulePrefs() { try { localStorage.setItem(R_KEY, JSON.stringify({ open: Array.from(S.ropen) })); } catch (e) { /* a private window keeps what is open for this visit only */ } }
+function allRules(L) { return (L.rules || []).concat(L.rulesEnded || []); }
+function ruleByLabel(label) { const L = M(); return allRules(L).find((r) => r.label === label) || (L.recordedOnce || []).find((r) => r.label === label) || null; }
+function ruleReach(r) { return (r.reached && r.reached.cards) || []; }
+function ruleIdle(r) { return !r.ended && !isOnce(r) && !!r.reached && !r.reached.cards.length; }
+function ruleLimited() { return S.rv !== 'all' || !!S.rq.trim() || !!S.rarea || !!S.rkind; }
+function ruleMatch(r) {
+  if (S.rv === 'changed') { if (!r.change) return false; } else if (r.ended) return false;
+  if (S.rv === 'agents' && r.by === 'owner') return false;
+  if (S.rv === 'idle' && !ruleIdle(r)) return false;
+  if (S.rkind && (r.kinds || []).length && !r.kinds.includes(S.rkind)) return false;
+  if (S.rarea) {
+    const rows = planOf(M()).rows;
+    if (!((r.areas || []).includes(S.rarea) || (!(r.areas || []).length && ruleReach(r).some((n) => (rows[n] || {}).area === S.rarea)))) return false;
+  }
+  const q = S.rq.trim().toLowerCase();
+  if (q && !(r.label + ' ' + r.text + ' ' + (r.words || '')).toLowerCase().includes(q)) return false;
+  return true;
 }
-function openRuleSheet(label) {
+// Where each rule stands in the tree: a rule on tags on each of them, a rule of a card under the branch where its card stands.
+function rulesPlaced() {
   const L = M();
-  const r = (L.rules || []).find((x) => x.label === label);
-  const d = (L.decided || []).find((x) => x.label === label);
-  const o = (L.recordedOnce || []).find((x) => x.label === label);
-  const x = r || d || o; if (!x) return;
-  S.ruleSel = label; history.replaceState(null, '', '#/rules/' + label);
-  const words = x.by === 'owner' && x.words ? '<div class="words"><q>' + esc(x.words) + '</q><small>your words, ' + esc(viaWord(x.via) || 'from the command line') + '</small></div>' : '<p class="muted" style="font-size:12.5px;margin-top:6px">Recorded by ' + esc(whoText(x.by)) + ', not in your words.</p>';
-  const body = '<p style="font-size:14.5px;line-height:1.5">' + esc(x.text) + '</p>' + words + '<dl class="kv" style="margin-top:12px"><dt>Since</dt><dd>' + tm(x.at) + '</dd><dt>Reaches</dt><dd>' + esc(r ? reachNow(r) : x.reach || '') + '</dd>' + (r && r.boundary ? '<dt>Kind</dt><dd>a boundary, printed first in every brief</dd>' : '') + '</dl>';
-  const btn = (k, label2, cls) => '<button type="button" class="btn' + (cls ? ' ' + cls : '') + '" data-dlg="' + k + '" data-rule="' + esc(label) + '" data-k="rs-' + k + '" aria-haspopup="dialog">' + label2 + '</button>';
-  const theirs = !d && !o && x.by !== 'owner';
-  const foot = '<button type="button" class="btn quiet" data-dlg="close" data-k="rs-close">Close <kbd>Esc</kbd></button>' + (d || o ? btn('rsoverturn', 'Overturn…', 'primary') : '') + (theirs ? btn('rsoverturn', 'Overturn…', '') : '') + (r && !isOnce(r) && !d ? btn('rsend', 'End…', '') + btn('rsreplace', 'Replace…', 'primary') : '');
-  openLayer(dlgShell('rs', 'Rule ' + esc(label), esc(ruleGroup(x)), body, foot), { focus: '[data-k="rs-close"]' });
+  if (L.rulesPlacedBuilt) return L.rulesPlacedBuilt;
+  const X = treeOf(L);
+  const onTag = {};
+  const onCards = {};
+  const extra = [];
+  allRules(L).forEach((r) => {
+    if (r.boundary) return;
+    if (r.hang === 'tag') r.tags.forEach((t) => { if (!X.tags[t] && !extra.includes(t)) extra.push(t); (onTag[t] = onTag[t] || []).push(r); });
+    if (r.hang === 'card') {
+      const at = new Set();
+      r.cards.forEach((no) => { const k = treePlace(no); if (k) at.add(k); });
+      at.forEach((k) => (onCards[k] = onCards[k] || []).push(r));
+    }
+  });
+  const roots = X.roots.concat(extra, [TREE_NOTAG, TREE_AWAY].filter((k) => onCards[k]));
+  return (L.rulesPlacedBuilt = { X, onTag, onCards, roots });
 }
-const GROUP_ORDER = ['Boundaries', 'Everyone', 'Lead', 'Workers', 'Reviewers'];
+function rKids(key) { const P = rulesPlaced(); return key.charAt(0) === '~' ? [] : P.X.kids[key] || []; }
+function rHere(key) { return (rulesPlaced().onTag[key] || []).filter(ruleMatch); }
+function rOnCards(key) { return (rulesPlaced().onCards[key] || []).filter(ruleMatch); }
+function rIn(key, seen) {
+  seen = seen || new Set();
+  rHere(key).concat(rOnCards(key)).forEach((r) => seen.add(r));
+  rKids(key).forEach((t) => rIn(t, seen));
+  return seen;
+}
+const rAuto = () => ruleLimited() && S.rHits <= TREE_AUTO;
+function rShut() {
+  const sig = JSON.stringify([S.rv, S.rq.trim(), S.rarea, S.rkind, S.rfocus]);
+  if (S.rShutSig !== sig) { S.rShutSig = sig; S.rShut = new Set(); }
+  return S.rShut;
+}
+function rOpen(key, startOpen) {
+  if (rAuto()) return !rShut().has(key);
+  return startOpen ? !S.ropen.has('x' + key) : S.ropen.has(key);
+}
+function rToggle(key, startOpen) {
+  if (rAuto()) { const s = rShut(); if (s.has(key)) s.delete(key); else s.add(key); return; }
+  const k = startOpen ? 'x' + key : key;
+  if (S.ropen.has(k)) S.ropen.delete(k); else S.ropen.add(k);
+  saveRulePrefs();
+}
+function rShow(key, startOpen) {
+  if (rAuto()) rShut().delete(key);
+  if (startOpen) S.ropen.delete('x' + key); else S.ropen.add(key);
+}
+function changeWord(c) { return c.kind === 'narrowed' ? 'narrowed' : c.kind === 'replaced' ? 'replaced by ' + c.by : c.kind === 'ended' ? 'ended by ' + c.by : 'new'; }
+function agentWord(by) { return by === 'lead' ? 'the lead' : by === 'engine' ? 'the engine' : by === 'console' ? 'the console' : whoText(by); }
+function ruleWho(r) { return r.boundary ? 'a boundary' : r.by === 'owner' ? 'your words' : 'by an agent'; }
+function ruleRow(r, o) {
+  o = o || {};
+  const chosen = S.ruleSel === r.label;
+  const chips = [];
+  if (o.from) chips.push('<span class="tchip">' + esc(o.from) + '</span>');
+  (r.kinds || []).forEach((k) => chips.push('<span class="tchip">' + esc(KIND_ONLY[k] || k) + '</span>'));
+  if (r.hang !== 'area' || o.all) (r.areas || []).forEach((a) => chips.push('<span class="tchip">area ' + esc(a) + '</span>'));
+  if ((r.tags || []).length > 1) chips.push('<span class="tchip">on ' + r.tags.length + ' branches</span>');
+  (r.over || []).forEach((x) => chips.push('<span class="tchip g">holds over ' + esc(x) + '</span>'));
+  if (r.change) chips.push('<span class="pchg">' + esc(changeWord(r.change)) + '</span>');
+  if (r.ended) chips.push('<span class="rc">ended: ' + esc(r.ended) + '</span>');
+  else if (isOnce(r)) chips.push('<span class="rc">recorded once' + (r.about ? ' · about ' + esc(r.about) : '') + '</span>');
+  else if (ruleIdle(r)) chips.push('<span class="idle">reaches nobody now</span>');
+  chips.push('<span class="no">' + esc(r.label) + '</span>');
+  const card = o.card != null ? '<span class="no">card ' + o.card + ' · </span>' : '';
+  const label = r.label + ', ' + ruleWho(r) + ': ' + r.text + (r.ended ? '. Ended: ' + r.ended : ruleIdle(r) ? '. Reaches nobody now' : '');
+  return '<div class="ru' + (r.ended ? ' ended' : '') + (r.change ? ' chg' : '') + '" data-rule="' + esc(r.label) + '" data-by="' + (r.boundary ? 'boundary' : r.by === 'owner' ? 'owner' : 'agent') + '"><div class="rw' + (chosen ? ' on' : '') + '">' +
+    '<button type="button" class="trow rb" data-act="rrule" data-arg="' + esc(r.label) + '" data-k="rr-' + esc(o.key || '') + '-' + esc(r.label) + '" aria-label="' + esc(label) + '"' + (chosen ? ' aria-current="true"' : '') + '>' +
+    rulesMark(r) + '<span class="tx"><span class="rt">' + card + esc(r.text) + '</span><span class="rmeta">' + chips.join('') + '</span></span></button></div></div>';
+}
+function rFold(key, label, small, n, rows, startOpen, depth) {
+  const opened = rOpen(key, startOpen);
+  return '<div class="tb d' + (depth || 0) + (opened ? ' open' : '') + '" data-rfold="' + esc(key) + '"><div class="rw"><button type="button" class="trow rb" data-act="rfold" data-arg="' + esc(key) + (startOpen ? '|1' : '') + '" data-k="rf-' + esc(key) + '" aria-expanded="' + opened + '">' +
+    '<span class="ch" aria-hidden="true">›</span><span class="nm">' + esc(label) + '</span><span class="tt">' + esc(small || '') + '</span><span class="mks"><span class="ct">' + n + '</span></span></button></div>' +
+    (opened ? '<div class="kids">' + rows() + '</div>' : '') + '</div>';
+}
+function rCardRows(key, list) {
+  const X = rulesPlaced().X;
+  const mine = new Set(X.P.list.filter((c) => treePlace(c.no) === key).map((c) => c.no));
+  return list.map((r) => ruleRow(r, { card: r.cards.find((n) => mine.has(n)) != null ? r.cards.find((n) => mine.has(n)) : r.cards[0], key: 'c:' + key })).join('');
+}
+function rLine(key, list) {
+  if (!list.length) return '';
+  const k = 'c:' + key;
+  const opened = rOpen(k, false);
+  return '<button type="button" class="fold" data-act="rfold" data-arg="' + esc(k) + '" data-k="rf-' + esc(k) + '" aria-expanded="' + opened + '"><u>+ ' + list.length + ' on single cards' + (rAuto() ? '' : ' · ' + (opened ? 'hide' : 'show')) + '</u></button>' + (opened ? '<div class="dn">' + rCardRows(key, list) + '</div>' : '');
+}
+function rBranch(key, depth) {
+  const X = rulesPlaced().X;
+  const all = rIn(key);
+  if (!all.size) return '';
+  const here = rHere(key);
+  const below = all.size - here.length;
+  const opened = rOpen(key, false);
+  const chosen = S.rbranch === key && !S.ruleSel;
+  const t = X.tags[key];
+  const name = TREE_NAME[key] || key;
+  const count = [here.length ? here.length + ' here' : '', below ? below + ' below' : ''].filter(Boolean).join(' · ');
+  const head = '<div class="rw' + (chosen ? ' on' : '') + '"><button type="button" class="trow rb" data-act="rbranch" data-arg="' + esc(key) + '" data-k="rb-' + esc(key) + '" aria-expanded="' + opened + '" aria-label="' + esc(name + (t && t.title ? ', ' + t.title : '') + '. ' + count) + '"' + (chosen ? ' aria-current="true"' : '') + '>' +
+    '<span class="ch" aria-hidden="true">›</span><span class="nm' + (key.charAt(0) === '~' ? ' dim' : '') + '">' + esc(name) + '</span>' + (t && t.state === 'parked' ? '<span class="tchip">put away</span>' : '') + '<span class="tt">' + esc((t && t.title) || '') + '</span><span class="mks"><span class="ct rct">' + esc(count) + '</span></span></button></div>';
+  const body = opened ? '<div class="kids">' + here.map((r) => ruleRow(r, { key })).join('') + rKids(key).map((k) => rBranch(k, depth + 1)).join('') + rLine(key, rOnCards(key)) + '</div>' : '';
+  return '<div class="tb d' + Math.min(depth, 4) + (opened ? ' open' : '') + '" data-rbranch="' + esc(key) + '">' + head + body + '</div>';
+}
+function sechd(label, small, k) { return '<div class="sechd" data-k="' + k + '"><span class="lbl">' + esc(label) + '</span>' + (small ? '<small>' + esc(small) + '</small>' : '') + '</div>'; }
+function rAbove(tag) {
+  const rec = S.tagData[tag];
+  const d = rec && rec.data;
+  if (!d) return null;
+  const a = (d.reach || {}).above || { boundaries: [], rules: [] };
+  return a.boundaries.concat(a.rules.slice().reverse()).map((x) => ({ r: ruleByLabel(x.label) || Object.assign({ kinds: [], areas: [], tags: [], cards: [], over: [] }, x), from: x.boundary ? 'a boundary' : x.from === 'Everywhere' ? 'everywhere' : x.from.replace(/^From /, 'from ') })).filter((x) => ruleMatch(x.r));
+}
+function rulesTreeHtml() {
+  const L = M();
+  const P = rulesPlaced();
+  const all = allRules(L);
+  const once = (L.recordedOnce || []).filter((r) => !S.rq.trim() || (r.label + ' ' + r.text + ' ' + (r.words || '')).toLowerCase().includes(S.rq.trim().toLowerCase()));
+  if (!all.length && !(L.recordedOnce || []).length) return '<div class="empty" data-k="rules-empty"><span><b>No rules yet.</b>A rule shows here when you tell an agent how you want something done.</span></div>';
+  const shown = all.filter(ruleMatch);
+  S.rHits = shown.length;
+  const parts = [];
+  if (S.rfocus) {
+    const above = rAbove(S.rfocus);
+    if (above == null) parts.push('<p class="fold" data-k="r-above-wait">Reading what reaches it from above…</p>');
+    else if (above.length) parts.push(rFold(R_ABOVE, 'Reach it from above', 'the nearest first', above.length, () => above.map((x) => ruleRow(x.r, { from: x.from, all: true, key: 'up' })).join(''), false));
+    const here = rHere(S.rfocus);
+    const kids = rKids(S.rfocus).map((k) => rBranch(k, 0)).join('');
+    const cards = rOnCards(S.rfocus);
+    if (here.length || kids || cards.length) parts.push(sechd('Hang here and below', '', 'r-sec-here') + here.map((r) => ruleRow(r, { key: S.rfocus })).join('') + kids + rCardRows(S.rfocus, cards));
+  } else {
+    const bd = shown.filter((r) => r.boundary);
+    if (bd.length) parts.push(sechd('Boundaries', 'always hold, whatever hangs below', 'r-sec-b') + bd.map((r) => ruleRow(r, { key: 'b' })).join(''));
+    const ev = shown.filter((r) => !r.boundary && r.hang === 'all');
+    if (ev.length) parts.push(rFold(R_EV, 'Everywhere', 'reach every agent on every card', ev.length, () => ev.map((r) => ruleRow(r, { key: 'ev' })).join(''), true));
+    const ar = shown.filter((r) => !r.boundary && r.hang === 'area');
+    const areas = Array.from(new Set(ar.flatMap((r) => r.areas))).filter((a) => !S.rarea || a === S.rarea).sort(natural);
+    if (areas.length) parts.push(sechd('Parts of the product', 'they stay when a release ends', 'r-sec-a') + areas.map((a) => { const xs = ar.filter((r) => r.areas.includes(a)); return rFold('a:' + a, a, '', xs.length, () => xs.map((r) => ruleRow(r, { key: 'a:' + a })).join(''), false); }).join(''));
+    const tree = P.roots.map((k) => rBranch(k, 0)).filter(Boolean);
+    if (tree.length) parts.push(sechd('The tree of work', 'a rule reaches everything below the branch it hangs on', 'r-sec-t') + tree.join(''));
+    const plain = S.rv === 'all' && !S.rarea && !S.rkind;
+    const en = plain ? all.filter((r) => r.ended && r.endedWithWork && (!S.rq.trim() || (r.label + ' ' + r.text + ' ' + (r.words || '')).toLowerCase().includes(S.rq.trim().toLowerCase()))) : [];
+    if (en.length) {
+      const o = S.ropen.has(R_ENDED);
+      parts.push('<button type="button" class="fold rend" data-act="rfold" data-arg="' + R_ENDED + '" data-k="rf-ended" aria-expanded="' + o + '"><u>' + en.length + ' ended with their card or branch · ' + (o ? 'hide' : 'show') + '</u></button>' +
+        (o ? '<div class="dn" data-k="r-ended">' + en.map((r) => ruleRow(r, { key: 'end', card: r.hang === 'card' ? r.cards[0] : null })).join('') + '</div>' : ''));
+    }
+    if (plain && once.length) {
+      const o = S.ropen.has(R_ONCE);
+      parts.push('<button type="button" class="fold" data-act="rfold" data-arg="' + R_ONCE + '" data-k="rules-once" aria-expanded="' + o + '"><u>rulings recorded once: ' + once.length + ' · ' + (o ? 'hide' : 'show') + '</u></button>' +
+        (o ? '<div class="dn" data-k="r-once">' + once.map((r) => ruleRow(r, { key: 'once' })).join('') + '</div>' : ''));
+    }
+  }
+  const body = parts.filter(Boolean);
+  if (!body.length) return '<div class="empty" data-k="rules-none"><span><b>No rule matches.</b>Something is limited above. <button type="button" class="lnk" data-act="rclear" data-k="r-clear-e">Clear</button></span></div>';
+  return '<div class="tree rtree" role="list" aria-label="' + (S.rfocus ? 'The rules of the branch ' + esc(S.rfocus) : 'The rules') + '">' + body.join('') + '</div>';
+}
+function ruleCounts(L) {
+  const live = (L.rules || []).filter((r) => !r.ended);
+  return { live, agents: live.filter((r) => r.by !== 'owner').length, idle: live.filter(ruleIdle).length, changed: allRules(L).filter((r) => r.change).length };
+}
+function rulesPath(focus, label, branch) {
+  const q = [];
+  if (S.rv !== 'all') q.push('view=' + S.rv);
+  if (S.rarea) q.push('area=' + encodeURIComponent(S.rarea));
+  if (S.rkind) q.push('agent-kind=' + S.rkind);
+  if (S.rq.trim()) q.push('q=' + encodeURIComponent(S.rq.trim()));
+  if (!label && branch) q.push('branch=' + tagSeg(branch));
+  return 'rules' + (focus ? '/' + tagSeg(focus) : label ? '/-' : '') + (label ? '/' + label : '') + (q.length ? '?' + q.join('&') : '');
+}
+function rulesHere() { return rulesPath(S.rfocus, S.ruleSel, S.rbranch); }
+// A rule chosen by its address opens the branches that lead to its row.
+function ruleReveal(label) {
+  const r = ruleByLabel(label);
+  if (!r) return;
+  const P = rulesPlaced();
+  const chain = (t) => { const out = []; for (let x = t; x && P.X.tags[x]; x = P.X.tags[x].parent) out.unshift(x); return out.length ? out : [t]; };
+  if (isOnce(r)) { S.ropen.add(R_ONCE); return; }
+  if (r.ended && !r.change) { S.ropen.add(R_ENDED); return; }
+  if (r.boundary) return;
+  if (r.hang === 'all') rShow(R_EV, true);
+  if (r.hang === 'area') r.areas.forEach((a) => rShow('a:' + a, false));
+  if (r.hang === 'tag') r.tags.forEach((t) => chain(t).forEach((k) => rShow(k, false)));
+  if (r.hang === 'card') r.cards.forEach((no) => { const k = treePlace(no); if (!k) return; (k.charAt(0) === '~' ? [k] : chain(k)).forEach((x) => rShow(x, false)); rShow('c:' + k, false); });
+  if (S.rfocus) rShow(R_ABOVE, false);
+  saveRulePrefs();
+}
+function rLimitLine(L) {
+  const c = ruleCounts(L);
+  const out = [];
+  if (S.rv === 'agents') out.push('<b>Rules agents made without your words</b>');
+  if (S.rv === 'idle') out.push('<b>In force, with nobody under them now</b>');
+  if (S.rv === 'changed') {
+    const by = {};
+    allRules(L).filter((r) => r.change).forEach((r) => { const k = r.change.kind; by[k] = (by[k] || 0) + 1; });
+    out.push('<b>Changed since you last looked</b> <span>' + (Object.keys(by).map((k) => by[k] + ' ' + k).join(' · ') || 'nothing') + '</span>');
+  }
+  if (S.rarea) out.push('<button type="button" class="tk" data-act="rclear" data-arg="area" data-k="r-x-area">Area ' + esc(S.rarea) + ' ×</button>');
+  if (S.rkind) out.push('<button type="button" class="tk" data-act="rclear" data-arg="kind" data-k="r-x-kind">Reach ' + esc(KIND_MANY[S.rkind]) + ' ×</button>');
+  if (S.rq.trim()) out.push('<button type="button" class="tk" data-act="rclear" data-arg="q" data-k="r-x-q">“' + esc(S.rq.trim()) + '” ×</button>');
+  if (!out.length) return '<div class="lim" id="rlim" hidden></div>';
+  if (ruleLimited()) out.push('<span>' + plural(S.rHits, 'rule') + '</span><button type="button" class="clr lnk" data-act="rclear" data-k="r-clear">Clear</button>');
+  void c;
+  return '<div class="lim" id="rlim" data-k="r-lim">' + out.join('') + '</div>';
+}
+function rSuggest(L) {
+  const q = S.rq.trim().toLowerCase();
+  if (q.length < 2 || !S.rsugg) return '<div class="sugg rsugg" id="rsugg" hidden></div>';
+  const out = [];
+  (L.areas || []).filter((a) => a.toLowerCase().includes(q)).slice(0, 3).forEach((a) => out.push(['area', a, 'Area', a, 'rules that hang on it or reach its cards']));
+  treeOf(L).T.tags.filter((t) => t.tag.toLowerCase().includes(q)).slice(0, 3).forEach((t) => out.push(['branch', t.tag, 'Branch', t.tag, 'focus on it']));
+  R_KINDS.filter((k) => k.includes(q) || KIND_MANY[k].includes(q)).forEach((k) => out.push(['kind', k, 'Agent', KIND_MANY[k], 'rules that reach them']));
+  if (!out.length) return '<div class="sugg rsugg" id="rsugg" hidden></div>';
+  return '<div class="sugg rsugg" id="rsugg" role="list" aria-label="Limit to">' + out.map((x) => '<button type="button" data-act="rsugg" data-arg="' + x[0] + '|' + esc(x[1]) + '" data-k="rs-' + x[0] + '-' + esc(x[1]) + '"><span class="k">' + x[2] + '</span> <span class="v">' + esc(x[3]) + '</span> <span class="c">' + x[4] + '</span></button>').join('') + '</div>';
+}
+function ruleHang(r) {
+  if (isOnce(r)) return 'Recorded once' + (r.about ? ', about ' + r.about : '') + '. It reaches nobody.';
+  const bits = [];
+  if ((r.cards || []).length) bits.push((r.cards.length > 1 ? 'cards ' : 'card ') + r.cards.join(', '));
+  if ((r.tags || []).length) bits.push((r.tags.length > 1 ? 'any of ' : '') + r.tags.join(', '));
+  if ((r.areas || []).length) bits.push((r.areas.length > 1 ? 'any of area ' : 'area ') + r.areas.join(', '));
+  if ((r.kinds || []).length) bits.push(r.kinds.map((k) => KIND_MANY[k]).join(', ') + ' only');
+  return bits.length ? bits.join(' · and ') : 'Everywhere';
+}
+function ruleDetails(label) {
+  const L = M();
+  const r = ruleByLabel(label);
+  const head = '<div class="tdk"><span class="kind">' + (r && r.boundary ? 'Boundary ' : 'Rule ') + esc(label) + '</span>' + (r && r.ended ? ' <span class="tchip">ended</span>' : '') + (r && isOnce(r) ? ' <span class="tchip">recorded once</span>' : '') + '</div>';
+  if (!r) return treeAside('Rule ' + label, head + '<h2 id="insp-title" tabindex="-1">No such rule</h2><p class="muted">The board knows no rule ' + esc(label) + ' in force, ended with its work or recorded once.</p>', 'rule ' + label);
+  const day = r.at ? dayLabel(ms(r.at)) : '';
+  const words = r.by === 'owner' && r.words
+    ? '<section data-k="rd-words"><span class="lbl">Your words</span><p class="tline">“' + esc(r.words) + '”</p><p class="muted">' + esc([day, viaWord(r.via) || 'from the command line'].filter(Boolean).join(' · ')) + '</p></section>'
+    : '<section data-k="rd-words"><span class="lbl">By an agent</span><p class="muted">Recorded by ' + esc(agentWord(r.by)) + (day ? ' on ' + esc(day) : '') + ', without your words.</p></section>';
+  const where = '<section data-k="rd-where"><span class="lbl">Where it hangs</span><p>' + esc(ruleHang(r)) + '</p>' + (r.boundary ? '<p class="muted">A boundary always holds: no lower rule sets it aside.</p>' : '') + '</section>';
+  const rows = planOf(L).rows;
+  const nos = ruleReach(r);
+  const agents = (r.reached && r.reached.agents) || [];
+  let reach;
+  if (r.ended) reach = '<p class="muted">Nobody: ' + esc(r.ended) + '.</p>';
+  else if (isOnce(r)) reach = '<p class="muted">Nobody: it was recorded once.</p>';
+  else if (!r.reached) reach = '<p class="muted">' + esc(reachNow(r)) + '</p>';
+  else if (nos.length) {
+    reach = '<p>' + plural(nos.length, 'open card') + ' · ' + (agents.length ? plural(agents.length, 'agent') + ' at work on them: ' + agents.map((a) => '<a class="lnk mono" href="#/' + agentPath(a) + '">' + esc(a) + '</a>').join(', ') : 'no agent at work on them now') + '</p>' +
+      '<ul class="tleft" data-k="rd-cards">' + nos.slice(0, 5).map((n) => { const c = rows[n] || { title: 'card ' + n }; return '<li><a class="lnk" href="#/work/-/' + n + '"><span class="mono">' + n + '</span> ' + esc(c.plain || c.title) + '</a></li>'; }).join('') + '</ul>' + (nos.length > 5 ? '<p class="muted">and ' + (nos.length - 5) + ' more</p>' : '');
+  } else reach = '<p class="idle" data-k="rd-nobody">Nobody now. It is in force and will reach the next card that fits.</p>';
+  const against = (r.over || []).map((x) => '<p>Holds over <a class="lnk mono" href="#/rules/-/' + esc(x) + '">' + esc(x) + '</a> wherever both reach.</p>').concat((r.givesTo || []).map((x) => '<p>Gives way to <a class="lnk mono" href="#/rules/-/' + esc(x.label) + '">' + esc(x.label) + '</a> under ' + esc(x.where) + '.</p>'));
+  const c = r.change;
+  const changed = c ? '<section data-k="rd-changed"><span class="lbl">Changed since you last looked</span><p>' + esc(changeWord(c)) + (c.at ? ' · ' + ago(ms(c.at)) : '') + (c.kind === 'narrowed' || c.kind === 'new' ? ' ' + esc(c.by === 'owner' ? 'from your words' : 'by ' + agentWord(c.by)) : '') + '</p>' +
+    (c.kind === 'narrowed' ? '<div class="diff">before: reached ' + esc(c.before) + '</div>' : '') + ((c.replaces || []).length ? '<p class="muted">It replaces ' + esc(c.replaces.join(', ')) + '.</p>' : '') + '</section>' : '';
+  const inner = head + '<h2 id="insp-title" tabindex="-1">' + esc(r.text) + '</h2>' + words + where + '<section data-k="rd-reach"><span class="lbl">Whom it reaches now</span>' + reach + '</section>' +
+    (against.length ? '<section data-k="rd-against"><span class="lbl">Against other rules</span>' + against.join('') + '</section>' : '') + changed;
+  return treeAside('Rule ' + label, inner, 'rule ' + label);
+}
+function rulesDetails() {
+  if (S.screen !== 'rules') return '';
+  if (S.ruleSel) return ruleDetails(S.ruleSel);
+  if (S.rbranch) return treeBranchDetails(S.rbranch);
+  return '';
+}
 function vRules() {
   const L = M();
-  const rules = L.rules;
-  const names = Array.from(new Set(rules.map(ruleGroup)));
-  names.sort((a, b) => { const ia = GROUP_ORDER.indexOf(a), ib = GROUP_ORDER.indexOf(b); return (ia < 0 ? 50 : ia) - (ib < 0 ? 50 : ib) || a.localeCompare(b); });
-  const ruleHtml = (r) => {
-    return '<li class="rule' + (r.boundary ? ' boundary' : '') + '" tabindex="0" role="button" aria-haspopup="dialog" data-act="rule" data-arg="' + r.label + '" data-k="rule-' + r.label + '" data-rule="' + r.label + '"' + (S.ruleSel === r.label ? ' aria-current="true"' : '') + '><span class="rid">' + r.label + '</span><span class="rt">' + esc(r.text) + (r.accepts ? ' <span class="mk">accepts ' + esc(r.accepts) + '</span>' : '') + (r.until ? ' <span class="mk">until ' + esc(r.until) + '</span>' : '') + '</span>' +
-      (r.by === 'owner' && r.words ? '<span class="rw"><q>' + esc(r.words) + '</q></span>' : '<span class="rw muted" style="font-size:12.5px">recorded by ' + esc(whoText(r.by)) + ', not in your words</span>') +
-      '<span class="rm"><span>' + dayLabel(ms(r.at)) + ' · ' + esc(r.by === 'owner' ? viaWord(r.via) || 'from the command line' : 'by ' + whoText(r.by)) + '</span><span class="reach">' + esc(reachNow(r)) + '</span></span></li>';
-  };
-  const why = { Boundaries: 'what no agent ever does' };
-  const onceN = (L.recordedOnce || []).length;
-  const onceLink = onceN ? '<p style="padding:12px 16px 0"><button type="button" class="btn quiet" data-act="oncelist" data-k="rules-once" aria-haspopup="dialog">rulings recorded once: ' + onceN + '</button></p>' : '';
-  const main = '<section class="pane" aria-label="Rules in force"><div class="pane-b rules-b" data-scroll="rules" data-list="rules">' + (rules.length ? names.map((g) => { const rs = rules.filter((r) => ruleGroup(r) === g); return '<div class="rgroup"><h2 class="lbl">' + esc(g) + ' <span class="n">' + rs.length + (why[g] ? ' · ' + why[g] : '') + '</span></h2><ul>' + rs.map(ruleHtml).join('') + '</ul></div>'; }).join('') : '<div class="empty" style="padding:40px 18px"><span><b>No rule is in force.</b>A rule you add here reaches the next brief of everyone it names.</span></div>') + onceLink + '</div></section>';
-  $('#body').classList.add('one');
-  return main;
+  const n = ruleCounts(L);
+  const seg = '<div class="seg rviews" role="group" aria-label="What to show">' + Object.keys(RV).map((k) => '<button type="button" data-act="rview" data-arg="' + k + '" data-k="rv-' + k + '" aria-pressed="' + (S.rv === k) + '">' + RV[k] + (k !== 'all' ? ' <span class="n">' + n[k] + '</span>' : '') + '</button>').join('') + '</div>';
+  const field = '<div class="rfind"><label class="srch">' + ic('search') + '<input type="search" id="rsearch" data-k="rsearch" autocomplete="off" placeholder="Words, D-number, area, kind of agent" aria-label="Find rules" value="' + esc(S.rq) + '"><kbd>/</kbd></label>' + rSuggest(L) + '</div>';
+  const tree = rulesTreeHtml();
+  const gone = S.rfocusGone ? '<p class="gone" data-k="rfocus-gone">The branch ' + esc(S.rfocusGone) + ' is gone. Showing every rule.</p>' : '';
+  setTimeout(rulesLoad, 0);
+  return '<div class="toolbar rtools" role="toolbar" aria-label="Limit the rules">' + seg + field + '</div>' + rLimitLine(L) + gone +
+    '<div class="boardmain planmain" id="rulesmain"><section class="pane plan-p" aria-label="Rules"><div class="pane-b" id="rules-b" data-scroll="rules" data-list="rules">' + tree + '</div></section>' + rulesDetails() + '</div>';
+}
+function renderRulesList() {
+  const b = $('#rules-b'); if (!b || S.screen !== 'rules') return;
+  const v = snapshotView();
+  b.innerHTML = rulesTreeHtml();
+  const lim = $('#rlim'); if (lim) lim.outerHTML = rLimitLine(M());
+  const sg = $('#rsugg'); if (sg) sg.outerHTML = rSuggest(M());
+  const old = $('#insp'), fresh = rulesDetails();
+  if (old && fresh) old.outerHTML = fresh;
+  else if (old) old.remove();
+  else if (fresh) $('#rulesmain').insertAdjacentHTML('beforeend', fresh);
+  restoreView(v);
+  rulesLoad();
+}
+function rulesLoad() {
+  if (S.screen !== 'rules') return;
+  const X = treeOf(M());
+  if (S.rfocus) loadTag(S.rfocus);
+  if (S.rbranch && X.tags[S.rbranch]) loadTag(S.rbranch);
 }
 // What left Live and the rail: the engine's limits, the budget, today's counts, the last landings and the feed (design 8).
 function engineFacts(L) {
@@ -3234,14 +3567,17 @@ const ACT = {
   palette: () => openPalette(),
   keys: () => openKeys(),
   engine: () => toggleEngine(),
-  newrule: () => openRuleDialog(),
   prev: () => stepTurn(-1),
   next: () => stepTurn(1),
   undodone: (a) => undoDone(a),
   laterback: (a) => doAct({ do: 'later', item: a, back: true }, { text: 'Brought ' + a + ' back.' }),
   tickcard: (a) => { const w = queue().find((x) => x.tick === cno(a)); if (w) go('turn/' + encodeURIComponent(w.id)); },
   ffold: (a) => { if (S.folds.has(a)) S.folds.delete(a); else S.folds.add(a); renderBodyKeep(); },
-  tbranch: (a) => { const was = S.treeOpen.has(a); if (was && S.branchSel === a && S.sel == null) S.treeOpen.delete(a); else S.treeOpen.add(a); savePlanPrefs(); S.fromTree = true; go(planPath(a), true); },
+  tbranch: (a, b) => {
+    const was = b ? b.getAttribute('aria-expanded') === 'true' : S.treeOpen.has(a);
+    if (was && S.branchSel === a && S.sel == null) { S.treeOpen.delete(a); if (treeAuto()) treeShut().add(a); } else { S.treeOpen.add(a); treeShut().delete(a); }
+    savePlanPrefs(); S.fromTree = true; go(planPath(a), true);
+  },
   tcard: (a) => {
     const i = a.lastIndexOf('|'), key = a.slice(0, i), no = cno(a.slice(i + 1));
     const r = planOf(M()).rows[no];
@@ -3266,18 +3602,25 @@ const ACT = {
   parktag: (a) => askParkTag(a),
   closetag: (a) => askCloseTag(a),
   reopentag: (a) => askReopenTag(a),
-  replacerule: (a) => openRuleDialog(M().rules.find((r) => r.label === a)),
-  rule: (a) => openRuleSheet(a),
-  oncelist: () => openOnceList(),
-  decided: (a) => openRuleSheet(a),
-  overturn: (a) => openOverturnDialog(a),
-  endrule: (a) => {
-    const r = M().rules.find((x) => x.label === a); if (!r || isOnce(r)) return;
-    closeLayer(true);
-    const nb = openBriefs(r);
-    confirmAct({ title: 'End rule ' + a + '?', body: '<p style="font-size:14px">' + esc(r.text) + '</p><p class="muted" style="font-size:12.5px;margin-top:8px">' + esc(cap(reachNow(r))) + '. Briefs written from now on leave it out; it stays in the record as ended. Work built under it is kept.</p>',
-      yes: 'End ' + a + (nb ? ' · out of ' + plural(nb, 'open brief') : ' · no open brief holds it'),
-      run: () => doAct({ do: 'end', rule: a }, { text: 'Ended rule ' + a + ': briefs from now on leave it out.' }) });
+  rule: (a) => go('rules/-/' + a),
+  decided: (a) => go('rules/-/' + a),
+  rrule: (a) => { S.fromRules = true; go(S.ruleSel === a ? rulesPath(S.rfocus) : rulesPath(S.rfocus, a), true); },
+  rbranch: (a, b) => {
+    const was = b ? b.getAttribute('aria-expanded') === 'true' : S.ropen.has(a);
+    if (was && S.rbranch === a && !S.ruleSel) rToggle(a, false); else if (!was) rToggle(a, false);
+    S.fromRules = true; go(rulesPath(S.rfocus, null, a), true);
+  },
+  rfold: (a) => { const i = a.indexOf('|'); const k = i < 0 ? a : a.slice(0, i); if (k === R_ENDED || k === R_ONCE) { if (S.ropen.has(k)) S.ropen.delete(k); else S.ropen.add(k); saveRulePrefs(); } else rToggle(k, i >= 0); renderRulesList(); },
+  rview: (a) => { S.rv = RV[a] ? a : 'all'; S.fromRules = true; go(rulesHere(), true); },
+  rsugg: (a) => {
+    const i = a.indexOf('|'), k = a.slice(0, i), v = a.slice(i + 1);
+    S.rq = ''; S.rsugg = false;
+    if (k === 'area') S.rarea = v; else if (k === 'kind') S.rkind = v;
+    S.fromRules = true; go(k === 'branch' ? rulesPath(v) : rulesHere(), true);
+  },
+  rclear: (a) => {
+    if (a === 'area') S.rarea = null; else if (a === 'kind') S.rkind = null; else if (a === 'q') S.rq = ''; else { S.rarea = null; S.rkind = null; S.rq = ''; S.rv = 'all'; }
+    S.fromRules = true; go(rulesHere(), true);
   },
   seenwords: () => {
     const L = M();
@@ -3304,8 +3647,13 @@ function askBringBack(sel, word) {
   const name = cardsName(sel);
   confirmAct({ title: 'Bring back ' + plural(sel.length, word) + '?', body: '<p style="font-size:14px">' + esc(cap(name)) + ' come back to the board.</p>', yes: 'Bring back ' + plural(sel.length, word), icon: 'bringback', run: () => doAct({ do: 'unpark', cards: sel }, { text: 'Brought back ' + name + '.' }) });
 }
-function openBriefs(r) { const n = r.now || {}; return (n.batches || 0) + (n.reviews || 0); }
 function closeInspector() {
+  if (S.screen === 'rules') {
+    const k = S.ruleSel ? '[data-rule="' + S.ruleSel + '"] .trow' : S.rbranch ? '[data-k="rb-' + S.rbranch + '"]' : null;
+    S.fromRules = true; go(rulesPath(S.rfocus));
+    setTimeout(() => { const el = k && app.querySelector('#rules-b ' + k); if (el) el.focus({ preventScroll: true }); }, 0);
+    return;
+  }
   const n = S.sel;
   const g = S.planGroup;
   const k = n != null ? 'tc-' + g + '-' + n : S.branchSel ? 'tb-' + S.branchSel : S.agentSel ? 'now-' + S.agentSel : null;
@@ -3370,9 +3718,6 @@ function confirmAct(o) {
   openLayer(dlgShell('cf', esc(o.title), o.sub ? esc(o.sub) : '', o.body || '', foot, 'confirm-dlg'), { focus: '[data-k="confirm-no"]' });
 }
 DLG.confirmyes = () => { const f = DLG._confirm; DLG._confirm = null; closeLayer(true); if (f) f(); };
-DLG.rsreplace = (b) => { const r = M().rules.find((x) => x.label === b.dataset.rule); closeLayer(true); if (r) openRuleDialog(r); };
-DLG.rsend = (b) => ACT.endrule(b.dataset.rule);
-DLG.rsoverturn = (b) => { const l = b.dataset.rule; closeLayer(true); openOverturnDialog(l); };
 
 function openKeys() {
   const row = (label, keys) => '<div><span>' + label + '</span><span>' + keys.map((k) => '<kbd>' + k + '</kbd>').join('') + '</span></div>';
@@ -3398,53 +3743,6 @@ DLG.closeyes = () => {
   const tag = DLG._closeTag;
   closeLayer(true);
   doAct(Object.assign({ do: 'tag', tag, state: 'closed' }, words.trim() ? { words } : {}), { ask: () => askReopenTag(tag), text: 'Closed the tag ' + tag + ' on your word.' });
-};
-
-const REACH = [['all', 'Everyone'], ['lead', 'Lead'], ['worker', 'Workers'], ['reviewer', 'Reviewers']];
-const RULE_REACH = { opts: [], cur: ['all'] };
-Picker.define('reach', () => ({ label: 'Whom it reaches', all: 'Everyone', multi: true, value: RULE_REACH.cur, onChange: (v) => { const had = RULE_REACH.cur.includes('all'); RULE_REACH.cur = v.includes('all') && v.length > 1 ? (had ? v.filter((x) => x !== 'all') : ['all']) : v.length ? v : ['all']; }, options: RULE_REACH.opts.map((x) => ({ value: x[0], label: x[1] })) }));
-function openRuleDialog(replace) {
-  const r = replace || null;
-  const L = M();
-  const opts = REACH.concat(L.tags.map((s) => ['tag:' + s.tag, 'Tag ' + s.tag])).concat(L.areas.map((a) => ['area:' + a, 'Area ' + a]));
-  let cur = ['all'];
-  if (r) {
-    cur = (r.scope || []).filter((s) => s !== 'once');
-    if (!cur.length) cur = ['lead'];
-    for (const s of cur) if (!opts.some((o) => o[0] === s)) opts.push([s, s.replace(':', ' ')]);
-  }
-  RULE_REACH.opts = opts; RULE_REACH.cur = cur;
-  const body = '<label class="flabel" for="nr-text" style="margin-top:4px">The rule</label><textarea class="field" id="nr-text" rows="2" placeholder="What agents must do or never do">' + esc(r ? r.text : '') + '</textarea><div class="err" id="nr-err" hidden>A rule needs its text.</div>' +
-    '<span class="flabel" id="nr-reach-l">Whom it reaches</span>' + Picker.trigger('reach', 'wide') +
-    '<label class="chk"><input type="checkbox" id="nr-boundary"' + (r && r.boundary ? ' checked' : '') + '> A boundary: what no agent ever does, printed first in every brief</label>' +
-    '<label class="flabel" for="nr-words">Your words <small>recorded exactly as typed; leave empty to use the rule</small></label><textarea class="field" id="nr-words" rows="2" placeholder="Say it the way you would in chat"></textarea>';
-  const foot = '<span class="note">' + (r ? 'Rule ' + r.label + ' ends and the new one takes its place. Work built under it is kept.' : 'It reaches the next brief of everyone it names.') + '</span><button type="button" class="btn quiet" data-dlg="close">Cancel <kbd>Esc</kbd></button><button type="button" class="btn primary" data-dlg="rulesave" data-replace="' + (r ? r.label : '') + '">' + (r ? 'Replace rule' : 'Add rule') + ' <kbd>' + MOD + ' ↵</kbd></button>';
-  openLayer(dlgShell('nr', r ? 'Replace rule ' + r.label : 'New rule', '', body, foot), { focus: '#nr-text', onKey: (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); DLG.rulesave($('[data-dlg="rulesave"]')); return true; } return false; } });
-}
-DLG.overturnsave = (b) => {
-  const words = $('#ov-words').value;
-  if (!words.trim()) { $('#ov-err').hidden = false; $('#ov-words').focus(); return; }
-  const text = $('#ov-text').value;
-  const body = { do: 'overturn', rule: b.getAttribute('data-rule'), words };
-  if (text.trim()) body.text = text;
-  closeLayer(true);
-  doAct(body, { text: 'Overturned ' + body.rule + (body.text ? ': what holds instead reaches the same briefs.' : '.') + ' Work built under it and not landed yet is held.' });
-};
-DLG.rulesave = (b) => {
-  const text = $('#nr-text').value;
-  if (!text.trim()) { $('#nr-err').hidden = false; $('#nr-text').focus(); return; }
-  const words = $('#nr-words').value;
-  const scope = RULE_REACH.cur.length ? RULE_REACH.cur : ['all'];
-  const boundary = $('#nr-boundary').checked;
-  const rep = b.getAttribute('data-replace');
-  const body = { do: 'decide', text, scope, boundary };
-  if (words.trim()) body.words = words;
-  if (rep) body.replaces = rep;
-  closeLayer(true);
-  doAct(body, { text: (r) => { const d = String(r.said).match(/^(D[\w-]+)/); return (rep ? 'Replaced rule ' + rep + ' with ' : 'Recorded the new rule ') + (d ? d[1] + ': ' : ': ') + '“' + text + '”. It reaches the next briefs.'; } }).then((r) => {
-    const m = r.ok && String(r.said).match(/^(D[\w-]+)/);
-    if (m) { S.ruleSel = m[1]; history.replaceState(null, '', '#/rules/' + m[1]); render(); setTimeout(() => { const el = app.querySelector('[data-k="rule-' + m[1] + '"]'); if (el) { el.scrollIntoView({ block: 'nearest' }); el.focus({ preventScroll: true }); } }, 0); }
-  });
 };
 
 function filtersHtml() {
@@ -3527,10 +3825,12 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     if (isTyping(a)) {
       if (a.id === 'bsearch' && a.value) { a.value = ''; S.f.q = ''; renderPlanList(); return; }
+      if (a.id === 'rsearch' && a.value) { a.value = ''; S.rq = ''; S.rsugg = false; history.replaceState(null, '', '#/' + rulesHere()); renderRulesList(); return; }
       a.blur(); return;
     }
     if (gPending) { gPending = false; showG(false); return; }
     if (S.screen === 'work' && (S.sel != null || S.branchSel || S.agentSel)) { e.preventDefault(); closeInspector(); return; }
+    if (S.screen === 'rules' && (S.ruleSel || S.rbranch)) { e.preventDefault(); closeInspector(); return; }
     if (toastInfo) { showUndo(); return; }
     return;
   }
@@ -3545,7 +3845,7 @@ document.addEventListener('keydown', (e) => {
   }
   if ((k === 'g' || k === 'G') && !e.shiftKey) { gPending = true; showG(true); clearTimeout(gTimer); gTimer = setTimeout(() => { gPending = false; showG(false); }, 1600); return; }
   if (k === '?') { e.preventDefault(); openKeys(); return; }
-  if (k === '/') { e.preventDefault(); if (S.screen === 'work') { const s = $('#bsearch'); if (s && s.offsetParent) { s.focus(); s.select(); } else openPalette(); } else openPalette(); return; }
+  if (k === '/') { e.preventDefault(); const s = S.screen === 'work' ? $('#bsearch') : S.screen === 'rules' ? $('#rsearch') : null; if (s && s.offsetParent) { s.focus(); s.select(); } else openPalette(); return; }
   const sk = SCREEN_KEYS[S.screen];
   if (sk && sk(e, k, a)) { e.preventDefault(); return; }
   if (k === 'j' || k === 'J' || (k === 'ArrowDown' && inList(a))) { if (listMove(1, e, a)) e.preventDefault(); return; }
@@ -3559,15 +3859,8 @@ function inList(a) { return a && a.closest && a.closest('[data-list]'); }
 function primary() {
   const s = S.screen;
   if (s === 'turn') { if (!queue().length) go('work?now'); }
-  else if (s === 'rules') openRuleDialog();
 }
 const SCREEN_KEYS = {
-  rules: (e, k, a) => {
-    const li = a && a.closest && a.closest('[data-rule]');
-    if (!li) return false;
-    if (k === 'r' || k === 'R') { ACT.replacerule(li.dataset.rule); return true; }
-    return false;
-  },
   health: (e, k) => {
     if (S.healthSel === 'protection') {
       const items = (S.health.protection && S.health.protection.data && S.health.protection.data.items) || [];
@@ -3582,7 +3875,7 @@ function listMove(d, e, a) {
   const s = S.screen;
   if (s === 'turn') { const row = a && a.closest ? a.closest('[data-k^="qi-"]') : null; if (row) { const q = queue(); const i = q.findIndex((w) => 'qi-' + w.id === row.getAttribute('data-k')); const n = q[i + d]; if (n) { go('turn/' + encodeURIComponent(n.id), true); setTimeout(() => { const el = app.querySelector('[data-k="qi-' + CSS.escape(n.id) + '"]'); if (el) el.focus(); }, 0); } return true; } stepTurn(d); return true; }
   if (s === 'work') return planMove(d, a);
-  if (s === 'rules') { const lis = $$('[data-rule]'); const i = lis.indexOf(a && a.closest ? a.closest('[data-rule]') : null); const n = lis[i < 0 ? 0 : i + d]; if (n) { n.focus(); n.scrollIntoView({ block: 'nearest' }); } return true; }
+  if (s === 'rules') { const rows = $$('#rules-b .trow'); const i = rows.indexOf(a && a.closest ? a.closest('#rules-b .trow') : null); const n = rows[i < 0 ? 0 : i + d]; if (n) { n.focus({ preventScroll: true }); n.scrollIntoView({ block: 'nearest' }); } return true; }
   if (s === 'health') { const t = healthTiles(M()); const i = t.findIndex((x) => x.id === S.healthSel); const n = t[i + d]; if (n) { go('health/' + n.id, true); setTimeout(() => { const el = app.querySelector('[data-k="ht-' + n.id + '"]'); if (el) el.focus(); }, 0); } return true; }
   return false;
 }
@@ -3617,6 +3910,7 @@ app.addEventListener('click', (e) => {
 app.addEventListener('input', (e) => {
   const t = e.target;
   if (t.id === 'bsearch') { S.f.q = t.value; renderPlanList(); }
+  if (t.id === 'rsearch') { S.rq = t.value; S.rsugg = true; history.replaceState(null, '', '#/' + rulesHere()); renderRulesList(); }
 });
 app.addEventListener('keydown', (e) => {
   const t = e.target;
@@ -3678,11 +3972,12 @@ function setMode(m) {
 function pageKind() {
   if (!compact() || !S.ready) return '';
   if (S.screen === 'work') return S.sel != null || S.branchSel || S.agentSel ? 'card' : '';
+  if (S.screen === 'rules') return S.ruleSel || S.rbranch ? 'card' : '';
   return '';
 }
 function viewKey() {
   const s = S.screen;
-  const part = s === 'turn' ? '' : s === 'work' ? [S.focus, S.sel, S.branchSel, S.agentSel].join(',') : s === 'health' && S.phonePane.health === 'detail' ? S.healthSel : '';
+  const part = s === 'turn' ? '' : s === 'work' ? [S.focus, S.sel, S.branchSel, S.agentSel].join(',') : s === 'rules' ? [S.rfocus, S.ruleSel, S.rbranch].join(',') : s === 'health' && S.phonePane.health === 'detail' ? S.healthSel : '';
   return s + '|' + (part == null ? '' : part);
 }
 function dockBar() { return $('#body #insp .iacts, #body .odock'); }
@@ -3726,6 +4021,7 @@ function skeleton(err) {
 setMode(modeFor(window.innerWidth));
 loadFilters();
 loadPlanPrefs();
+loadRulePrefs();
 skeleton();
 connect();
 loadState('first');

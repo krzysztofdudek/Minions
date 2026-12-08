@@ -16,7 +16,7 @@ One person: the owner of the loop. He opens the board between other work, on a w
 | "Look closer" | one card, one branch, one agent, with the evidence | the details on Work |
 | "Is it drifting?" | the signals of drift and what was recorded in his name | Health |
 
-He steers the work by telling an agent, by the name or number the page shows. The page records nothing on Work and For you except `Pause…` and `Resume…` of the engine, which ask first. Rules keeps its acts and Health its `It is fine…` until later cards of release 0.4.0 move them to an agent too.
+He steers the work by telling an agent, by the name or number the page shows. The page records nothing on Work, For you and Rules except `Pause…` and `Resume…` of the engine, which ask first. Health keeps its `It is fine…` and `I have seen these…` until a later card of release 0.4.0 moves them to an agent too.
 
 A second reader exists and matters less: an agent session asked "show me the board". It gets the same data as text from the command line, not this page.
 
@@ -58,13 +58,13 @@ A second reader exists and matters less: an agent session asked "show me the boa
 
 The rail answers "is it working and on track?" on every screen. Where it is too narrow for the engine's words (below 1100 px), its title carries them and the read-only line is hidden. The narrow rail names every screen under its icon and keeps, in a failure, the word `Offline` or `Unsynced`.
 
-**Header**: a kicker with the screen's name, a title that states the situation in words ("212 cards left", "3 decisions wait", "Nothing needs you"), one line of supporting text, then the find button and help. Only Rules has a primary button, `New rule`, until a later card moves it to an agent.
+**Header**: a kicker with the screen's name, a title that states the situation in words ("212 cards left", "3 decisions wait", "Nothing needs you"), one line of supporting text, then the find button and help. No screen has a primary button.
 
 **Find** (`⌘K`, `Ctrl K`): one input over a short list. It finds cards by number or words, tags, agents and rules, and opens what it finds on Work or Rules; it also offers `Show all keys` and the four screens. It runs no act. Arrow keys move, Enter opens, Esc closes.
 
-**Keys**: `g` then `w`, `t`, `r` or `h` goes to Work, For you, Rules or Health. `j` and `k` move in the focused list. `Enter` opens what is focused; on an empty For you it opens who is at work on Work. `Esc` closes the details, a dialog, the find box. `/` focuses the search of Work. `?` shows all keys.
+**Keys**: `g` then `w`, `t`, `r` or `h` goes to Work, For you, Rules or Health. `j` and `k` move in the focused list. `Enter` opens what is focused; on an empty For you it opens who is at work on Work. `Esc` closes the details, a dialog, the find box. `/` focuses the field of Work or of Rules. `?` shows all keys.
 
-**Notes**: what the page still records (the engine on Work, the acts of Rules, `It is fine…` on Health) shows the tool's answer line as a note at the bottom centre. A note never covers a button and hides 10 seconds after it appears (not while the pointer or the focus is on it). After pausing or resuming the engine, its `Undo` asks the counted question of the opposite act instead of reversing it on one tap.
+**Notes**: what the page still records (the engine on Work, `It is fine…` and `I have seen these…` on Health) shows the tool's answer line as a note at the bottom centre. A note never covers a button and hides 10 seconds after it appears (not while the pointer or the focus is on it). After pausing or resuming the engine, its `Undo` asks the counted question of the opposite act instead of reversing it on one tap.
 
 ## 4. Screens
 
@@ -127,10 +127,25 @@ The screen of what waits on the owner. It holds what he can decide or answer, as
 
 ### 4.3 Rules
 
+Every rule where it hangs, in the same tree as Work. It answers "which rules hold, where, and whom do they reach now?". It is read only: a rule is recorded, replaced, narrowed or ended by an agent, and the owner says it to an agent by its label.
+
 - **Opens from**: the menu. No dot or count calls the owner here.
-- **Header**: `RULES` · "What you decided" · "7 in force · 2 boundaries". Primary `New rule`.
-- **Rules** (the main pane): **Boundaries** first, then groups by whom the rule reaches: Everyone, Lead, Workers, Reviewers, a tag, a card. Each rule: its text; the owner's words under it, in quotes, with the day and how they arrived (`from the board`, `relayed by the lead in chat`); whom it reaches right now ("in the briefs of 2 open batches"). A rule opens a sheet with its text, words and reach; `Replace…` and `End…` are there, and ending asks first. Both say that the work built under the rule is kept.
-- **Rulings recorded once** (a ruling that reaches nobody, such as a note with `--scope once` or an answer to a question) are not on Rules. Under the list, `rulings recorded once: N` opens them, each with `Overturn…`. A ruling about a card, a question, a batch or a review also shows in the history of the card it concerns, with its label, which opens it on Rules with `Overturn…`.
+- **Header**: `RULES` · `20 rules in force` (`No rules yet`) · the legend with its counts: `“ your words 11 · ○ an agent’s 9 · ◇ boundary 1`. With a focus, the kicker is the path back (`All rules › release:1 ›`), the title is the tag, and the line under it says `The rules that hang on this branch and below it, and the ones that reach it from above` and `Its details`.
+- **Views**: `All`, `By agents 9` (rules an agent made without his words), `Reach nobody 1` (in force, with no open card under them now), `Changed 2` (new, narrowed, replaced or ended since he last pressed `I have seen these…` on Health, the same moment the marks of Work count from).
+- **The field**: `Words, D-number, area, kind of agent`. Typing offers `AREA` (rules that hang on the area or reach its cards), `BRANCH` (a focus on it) and `AGENT` (rules that reach that kind of agent, shown in the line as `Reach reviewers ×`). What limits the tree stands in one line under the toolbar, each with `×`, and `Clear`. While a limit holds and forty rules or fewer match, the branches open by themselves, and a tap still folds one.
+- **The tree**, top to bottom:
+  1. `BOUNDARIES` · `always hold, whatever hangs below`: the boundaries as rows.
+  2. `Everywhere` · `reach every agent on every card`: a branch that starts open.
+  3. `PARTS OF THE PRODUCT` · `they stay when a release ends`: one closed branch per area that has rules, flat, with its count.
+  4. `THE TREE OF WORK` · `a rule reaches everything below the branch it hangs on`: the tag tree, holding only branches with a rule on them or below. A branch says `3 here · 9 below`. Open, it shows the rules that hang on it, then its child branches, then one folded line, `+ 3 on single cards · show`, where each rule of a card reads `card 152 · …`. A card with no tag holds its rules under `No tag`.
+  5. `70 ended with their card or branch · show`: rules whose card is done or dropped, or whose tag closed, each with `ended: card 131 is done`.
+  6. `rulings recorded once: N · show`: rulings that reach nobody, such as an answer to a question. A ruling about a card also shows in the history of that card, with its label, which opens it here (`#/rules/-/<label>`).
+- **A rule row**: the mark (`“` his words, `○` an agent's, `◇` a boundary) · the text, two lines at most · chips: `reviewers only`, `area payments`, `on 2 branches`, `holds over D22` · the mark of change (`new`, `narrowed`, `replaced by D40`) · `reaches nobody now` in amber · the label `D34`.
+- **A chosen rule** (the details, as on Work): `RULE D34` or `BOUNDARY D2` and the text as the heading; `YOUR WORDS` with the quote, the day and how they arrived, or `BY AN AGENT`: `Recorded by the lead on 1 Dec, without your words.`; `WHERE IT HANGS`: `any of release:2.2.0, release:2.3.0 · and area payments · and reviewers only`, or `Everywhere`; `WHOM IT REACHES NOW`: `4 open cards · 1 agent at work on them` and the first five cards, or in amber `Nobody now. It is in force and will reach the next card that fits.`; `AGAINST OTHER RULES`: `Holds over D22 wherever both reach.` or `Gives way to D34 under tag classic-layout:1.0.0.`; `CHANGED SINCE YOU LAST LOOKED`: `narrowed · 2 h ago by the lead` and `before: reached area payments`. It ends in `Read only. To change it, tell an agent: rule D34.` with `Copy link`.
+- **A chosen branch** shows the same details as on Work; its `Show them in Rules` opens Rules with the focus on it.
+- **In a focus** the tree holds two parts: `Reach it from above`, a folded branch with the nearest first, each row saying where it comes from; and `HANG HERE AND BELOW`.
+- An area is a property of a card and a place a rule can hang. It never becomes a second tree: it is a flat list on Rules, a chip in the line, and a group in a card's rules.
+- **Empty**: `No rules yet.` · `A rule shows here when you tell an agent how you want something done.` A limit that matches nothing: `No rule matches.` · `Clear`.
 - What was recorded in the owner's name is on Health (4.4).
 
 ### 4.4 Health
@@ -218,7 +233,8 @@ Every screen and every choice has an address. A reload and a new window show the
 | `?view=changed` | only what changed since the owner last looked |
 | `&now` | who is at work, open |
 | `#/turn`, `#/turn/<name>` | For you, a thing open |
-| `#/rules` | Rules |
+| `#/rules`, `#/rules/<tag>`, `#/rules/<tag>/<D-number>`, `#/rules/-/<D-number>` | Rules, a focus, a rule chosen; `#/rules/<D-number>` opens the rule too |
+| `?view=agents`, `idle`, `changed` · `&area=<area>` · `&agent-kind=worker`, `reviewer`, `lead` · `&q=<words>` · `?branch=<tag>` | the views, the limits and a chosen branch on Rules |
 | `#/health`, `#/health/<indicator>` | Health |
 
 The bare address opens `#/work`. `?view=waiting` stays in the address and shows everything until Work has that view.

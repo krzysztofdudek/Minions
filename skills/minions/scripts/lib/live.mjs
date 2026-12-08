@@ -16,7 +16,7 @@ import { farCards } from './boards.mjs';
 import { runLine } from './runs.mjs';
 import { pidAlive, plural, short, Refusal } from './util.mjs';
 import { clockMs, clockNow } from './clock.mjs';
-import { cardRules, tagRules } from './worktree.mjs';
+import { cardRules, tagRules, rulesView } from './worktree.mjs';
 
 function running(b) {
   return [...b.agents.values()].filter((a) => a.state === 'running' && pidAlive(a.pid));
@@ -320,7 +320,7 @@ function landings(b) {
   return out;
 }
 
-function rules(b) {
+function rules(b, view = null) {
   const batches = b.openBatches();
   const reviews = [...b.reviews.values()].filter((r) => !r.verdict);
   return b.decisionsInForce().filter((d) => !b.decisionReach(d).once).map((d) => {
@@ -330,6 +330,7 @@ function rules(b) {
       label: `D${d.no}`, text: d.text, scope: d.scope.map((s) => (s.startsWith('card:') ? `card:${b.cardsOf(s.slice(5).split(',')).map((c) => c.no).join(',')}` : s)),
       boundary: d.boundary, by: d.by, words: d.words ?? null, via: d.via ?? null, at: d.at, accepts: d.accepts, until: d.until ? (b.endDate(d) ?? b.label(d.until)) : null,
       answers: d.answers ? b.label(d.answers) : null, reach: reachText(b, d), now: { batches: inBatches, reviews: inReviews, lead: b.reaches(d, 'lead', []) }, holds: b.heldIfEnded(d.id).length,
+      ...(view?.live.get(d.id) ?? {}),
     };
   });
 }
@@ -389,7 +390,8 @@ function today(b) {
 
 export function liveState(ctx) {
   const b = ctx.board();
-  return { next: enginePlan(ctx), finished: finished(b), landings: landings(b), rules: rules(b), recordedOnce: recordedOnce(b), since: sinceSeen(b), today: today(b) };
+  const view = rulesView(b);
+  return { next: enginePlan(ctx), finished: finished(b), landings: landings(b), rules: rules(b, view), rulesEnded: view.ended, recordedOnce: recordedOnce(b), since: sinceSeen(b), today: today(b) };
 }
 
 export { budgetUse };

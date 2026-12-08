@@ -79,12 +79,11 @@ test('a ruling that answers a question sits in the history of the card the quest
   });
 }));
 
-test('the board page links to the rulings recorded once from Rules, and a ruling in a card\'s history opens on Rules, where Overturn is', () => {
+test('the board page folds the rulings recorded once under the rules of Rules, and a ruling in a card\'s history opens on Rules, which offers no overturn', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
-  assert.match(html, /rulings recorded once: /);
-  assert.match(html, /data-act="oncelist"/);
-  assert.match(html, /function openOnceList\(\) \{/);
+  assert.match(html, /rulings recorded once: ' \+ once\.length \+ ' · '/);
+  assert.match(html, /data-act="rfold" data-arg="' \+ R_ONCE \+ '"/);
   assert.match(html, /\(h\.rule \? ' <a href="#\/rules\/' \+ esc\(h\.rule\) \+ '" data-k="hist-rule">' \+ esc\(h\.rule\) \+ ' on Rules<\/a>' : ''\)/);
-  assert.match(html, /if \(scr === 'rules' && p\[1\] && !\(M\(\)\.rules \|\| \[\]\)\.some\(\(r\) => r\.label === p\[1\]\)\) openRuleSheet\(p\[1\]\);/);
-  assert.doesNotMatch(html, /data-act="overturn"/, 'Work records nothing: Overturn stays on Rules');
+  assert.match(html, /if \(f && !lab && \/\^D\\d\+\$\/\.test\(f\) && !X\.tags\[f\]\) \{ lab = f; f = null; \}/, '#/rules/<label> chooses that rule');
+  assert.doesNotMatch(html, /data-act="overturn"|data-act="oncelist"|function openOnceList\(/, 'nothing on the page opens an overturn or a list of its own');
 });
