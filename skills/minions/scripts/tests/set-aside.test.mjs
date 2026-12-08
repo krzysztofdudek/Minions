@@ -37,8 +37,7 @@ test('a lead that answers a second stop on the same card is told its answer lets
   const firstQ = e.events().filter((x) => x.do === 'question').at(-1).id;
   const first = e.ok(['brief', `L${openLead(ctx, 'stuck', firstQ).no}`]);
   assert.doesNotMatch(first, /stopped before/);
-  assert.match(first, /^- answer it yourself when it is yours to decide: minions answer Q1 "…"; your answer frees card 1, and it goes on in work/m);
-  assert.match(first, /^- when card 1 should stay out of work \(set aside, put off, back to ideas\), that is the owner's, since only he puts an accepted card away: pass it to him as above; his question holds the card, and no batch takes it until he answers$/m);
+  assert.match(first, /^- an answer of yours frees card 1, and it goes on in work: its batch continues it, or it goes back to Ready and the next batch takes it\. When it should stay out of work \(set aside, put off, back to ideas\), that is the owner's, since only he puts an accepted card away: pass it to him as above; his question holds the card, and no batch takes it until he answers$/m);
   const once = e.ok(['answer', 'Q1', 'leave card 1 out until the owner decides']);
   assert.match(once, /Q1 answered: recorded as D1 · cards 1 free/);
   assert.doesNotMatch(once, /stopped before/);
