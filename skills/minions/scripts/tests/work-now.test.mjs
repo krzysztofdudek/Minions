@@ -206,21 +206,21 @@ test('an agent that starts, ends or comes back shows on the line and on its card
   try {
     await page.goto(url + '#/work');
     await until(page, '#now .nowl .nt', /3 agents at work/);
-    await page.click('[data-k="tb-release:1"]');
-    await page.click('[data-k="tb-feature:a"]');
+    await page.click('[data-k="wt-release:1"]');
+    await page.click('[data-k="wp-feature:a"]');
     await page.waitForSelector('[data-k="tc-feature:a-3"]');
     const b = batch(e, 3);
     const started = start(e, 'worker', id(e, 'batch', Number(b.label.slice(1))), 'Started on step 3');
-    await until(page, '#now .nowl .nt', /4 agents at work: 2 workers/);
+    await until(page, '#now .nowl .nt', /2 of 4 agents work here: 2 workers/);
     await until(page, '[data-k="tc-feature:a-3"]', /in work · 0 min/);
     end(e, started);
     append(e.dir, { by: 'engine' }, [{ do: 'batch.fail', batch: id(e, 'batch', Number(b.label.slice(1))), kind: 'red', detail: 'the check was red' }]);
-    await until(page, '#now .nowl .nt', /3 agents at work.* · 2 came back/);
+    await until(page, '#now .nowl .nt', /1 of 3 agents work here.*2 came back/);
     await until(page, '[data-k="tc-feature:a-3"]', /came back · attempt 1 of \d+/);
 
-    await page.goto(url + '#/work/-/5');
+    await page.goto(url + '#/work/feature:a/5');
     await page.waitForSelector('#insp [data-k="t-now"], #insp h2');
-    const rows = () => page.$$eval('#plan-b .tb[data-branch="feature:a"] > .kids > .cd [data-act="tcard"]', (l) => l.map((x) => x.dataset.arg));
+    const rows = () => page.$$eval('#wcards .cd [data-act="tcard"]', (l) => l.map((x) => x.dataset.arg));
     const before = await rows();
     e.ok(['add', 'step 10', '--c', '[run] green', '--tag', 'feature:a', '--words', 'w']);
     await page.waitForSelector('[data-k="pill-p"]', { timeout: 10000 });

@@ -707,6 +707,38 @@ div.ag.ltile:hover { background: transparent; }
   .tree .rb { gap: 7px; padding: 6px; }
   .tree .fold { padding-left: 22px; }
 }
+.wgrid { flex: 1 1 auto; min-height: 0; min-width: 0; display: grid; grid-template-columns: minmax(230px, 300px) minmax(0, 1fr); }
+.wplaces, .wcards { min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; padding: 8px 12px 14px; }
+.wplaces { border-right: 1px solid var(--border); }
+.wcards { padding-left: 18px; }
+.wplaces .hint { font-size: 12.5px; color: var(--gray); padding: 4px 8px 10px; }
+.wplaces .ch { flex: none; width: 22px; height: 34px; display: inline-grid; place-items: center; padding: 0; border-radius: 6px; background: none; border: 0; color: var(--gray2); font-size: 15px; }
+.wplaces .ch:hover { color: var(--bone); background: rgba(255,255,255,.03); }
+.wplaces .ch.nil { visibility: hidden; }
+.wplaces .nm.area { font: 500 13px var(--sans); color: var(--bone); }
+.wplaces .nm.area::before { content: ""; display: inline-block; width: 6px; height: 6px; border: 1px solid var(--gray); border-radius: 2px; margin-right: 8px; vertical-align: 1px; }
+.whead { padding: 2px 0 6px; }
+.wcrumb { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font: 600 13px var(--mono); }
+.wcrumb button { color: var(--gold-dim); }
+.wcrumb button:hover { color: var(--gold); }
+.wcrumb button[aria-current="true"] { color: var(--bone); font: 700 17px var(--sans); }
+.wcrumb .gt { color: var(--gray2); }
+.wcrumb span.here { color: var(--bone); font: 700 17px var(--sans); }
+.wdesc { margin: 6px 0 10px; color: var(--gray); font-size: 13.5px; }
+.wprog { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--panel2); }
+.wprog i { display: block; }
+.wleg { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0 10px; font: 500 12px var(--mono); color: var(--gray); }
+.wleg span::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; background: var(--c); }
+.wleg b { color: var(--bone); font-weight: 600; }
+.wdone { margin: 0 0 4px; }
+.wcards .cd .tx { display: block; }
+.wcards .cd .rel { display: block; margin-top: 2px; font: 500 max(11.5px, var(--t-min, 0px)) var(--mono); color: var(--gray2); overflow-wrap: anywhere; }
+.wcards .cd .rel .wa { font-family: var(--sans); color: var(--gray); }
+@media (max-width: 900px) {
+  .wgrid { grid-template-columns: minmax(0, 1fr); }
+  .wplaces { border-right: 0; border-bottom: 1px solid var(--border); max-height: 40vh; }
+  .wcards { padding-left: 12px; }
+}
 .insp.tdet { width: 380px; }
 @media (max-width: 1199px) { .insp.tdet { width: 330px; } }
 .tdet .tdh { display: flex; align-items: center; gap: 8px; padding-top: 10px; }
@@ -967,7 +999,7 @@ div.ag.ltile:hover { background: transparent; }
 #app[data-mode="tablet"] .rail { position: sticky; top: 0; height: var(--app-h); align-self: start; }
 #app[data-mode="phone"] .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
 #app[data-mode="phone"] .main { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
-#app[data-compact]:not([data-page="output"]) :is(.pane, .col, .pane-b, .col-b, .stage-col, .stage-wrap, .boardmain, .regwrap, .insp, .insp-b, .empty-turn, .fwrap, .around) { overflow: visible; min-height: 0; flex: none; }
+#app[data-compact]:not([data-page="output"]) :is(.pane, .col, .pane-b, .col-b, .stage-col, .stage-wrap, .boardmain, .wgrid, .wplaces, .wcards, .regwrap, .insp, .insp-b, .empty-turn, .fwrap, .around) { overflow: visible; min-height: 0; flex: none; }
 #app[data-compact] .col-b { padding-bottom: 4px; }
 #app[data-compact] .boardmain { display: block; position: static; }
 #app[data-compact] .lanes { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
@@ -1250,8 +1282,8 @@ const S = {
   ruleSel: null, healthSel: 'protection', mode: 'wide', connected: false, everConnected: false, asOf: null, lastUpdate: null,
   wv: 'all', why: [], wq: '', warea: null, wref: null, wsugg: false, sinceToday: false, lookedAt: null, phonePane: {},
   folds: new Set(),
-  held: { work: 0, queue: 0 }, hover: { work: false, queue: false }, now: false, focus: null, focusGone: null, keep: [], tapGroup: null,
-  planGroup: null, branchSel: null, agentSel: null, treeOpen: new Set(), treeMore: new Set(), treeDone: new Set(), treeHits: 0, treeShut: new Set(), treeLim: new Set(), treeShutSig: '', rfocus: null, rfocusGone: null, rbranch: null, rv: 'all', rq: '', rarea: null, rkind: null, rsugg: false, ropen: new Set(), rShut: new Set(), rShutSig: '', rHits: 0,
+  held: { work: 0, queue: 0 }, hover: { work: false, queue: false }, now: false, focus: null, part: null, details: false, focusGone: null, keep: [],
+  planGroup: null, branchSel: null, agentSel: null, treeOpen: new Set(), treeDone: new Set(), treeHits: 0, rfocus: null, rfocusGone: null, rbranch: null, rv: 'all', rq: '', rarea: null, rkind: null, rsugg: false, ropen: new Set(), rShut: new Set(), rShutSig: '', rHits: 0,
   viewKey: null, scrolls: {}, ready: false, booted: false, nextAll: false,
   data: null, shown: null, M: null, MS: null, loadErr: null,
   card: {}, tagData: {}, health: {}
@@ -1594,7 +1626,7 @@ function hashParts() {
   (query || '').split('&').filter(Boolean).forEach((x) => { const i = x.indexOf('='); const k = i < 0 ? x : x.slice(0, i); let v = i < 0 ? '' : x.slice(i + 1); try { v = decodeURIComponent(v.replace(/\+/g, ' ')); } catch (e) { /* keeps the raw text */ } q[k] = v; });
   return { p, q };
 }
-const WORK_QUERY = ['view', 'branch', 'agent', 'now', 'by', 'reason', 'area', 'ref', 'q', 'since'];
+const WORK_QUERY = ['view', 'branch', 'agent', 'now', 'by', 'reason', 'area', 'ref', 'q', 'since', 'part', 'details'];
 function route() {
   if (!S.ready) return;
   let { p, q } = hashParts();
@@ -1619,8 +1651,12 @@ function route() {
     if (no != null && !treeOf(M()).P.rows[no] && treeOf(S.M).P.rows[no]) { S.held.work = 0; S.stale = false; S.MS = S.M; }
     const X = treeOf(M());
     const f = p[1] && p[1] !== '-' ? p[1] : null;
-    S.focus = f && X.tags[f] ? f : null;
+    const tag = f && X.tags[f] ? f : q.branch && X.tags[q.branch] ? q.branch : null;
+    S.focus = tag;
     S.focusGone = f && !X.tags[f] ? f : null;
+    S.part = tag && q.part ? q.part : null;
+    S.branchSel = !tag && q.branch && TREE_NAME[q.branch] ? q.branch : null;
+    S.details = 'details' in q && !!(tag || S.branchSel);
     S.rfocus = S.focus; S.rfocusGone = null;
     S.wv = W_VIEWS[q.view] ? q.view : 'all';
     S.why = S.wv === 'waiting' && q.reason ? q.reason.split(',').filter((k, i, a) => W_WHY[k] && a.indexOf(k) === i) : [];
@@ -1631,13 +1667,12 @@ function route() {
     S.keep = Object.keys(q).filter((k) => !WORK_QUERY.includes(k) || (k === 'view' && !W_VIEWS[q.view])).map((k) => k + (q[k] === '' ? '' : '=' + encodeURIComponent(q[k]).replace(/%3A/gi, ':')));
     S.now = 'now' in q || ((!!was || prev !== 'work' || !S.booted) && loadNow());
     if (q.agent) S.agentSel = q.agent;
-    let key = null;
+    let key = S.focus || S.branchSel;
     if (no != null && X.P.rows[no]) {
       S.sel = no;
-      key = S.tapGroup && S.tapGroup.no === no ? S.tapGroup.key : treePlace(no);
+      key = key && placeHas(key, no) ? key : treePlace(no);
       loadCard(no);
-    } else if (q.branch && (X.tags[q.branch] || TREE_NAME[q.branch])) { key = q.branch; S.branchSel = key; }
-    S.tapGroup = null;
+    }
     S.planGroup = key;
     if (key && S.sel == null && !S.fromTree) S.treeOpen.add(key);
     S.fromTree = false;
@@ -1829,7 +1864,7 @@ function renderHeader() {
       for (let x = t.parent; x && X.tags[x]; x = X.tags[x].parent) up.unshift(x);
       const kicker = '<a class="crumb" href="#/' + focusPath(null) + '" data-k="h-all">All work</a> › ' + up.map((x) => '<a class="crumb" href="#/' + focusPath(x) + '" data-k="h-up-' + esc(x) + '">' + esc(x) + '</a> › ').join('');
       const you = t.owner ? '<a class="lnk gold" href="#/turn" data-k="h-you">' + t.owner + ' wait' + (t.owner === 1 ? 's' : '') + ' on you here</a>' : 'Nothing waits on you here';
-      hdr(kicker, esc(S.focus), [t.title ? esc(t.title) : '', t.done + ' of ' + t.all + ' done', you, '<a class="lnk" href="#/' + planPath(S.focus) + '" data-k="h-details">Its rules and details</a>'].filter(Boolean).join(SEP), '');
+      hdr(kicker, esc(S.focus), [t.title ? esc(t.title) : '', t.done + ' of ' + t.all + ' done', you, '<a class="lnk" href="#/' + planPath(S.focus) + '" data-act="wdetails" data-k="h-details">Its rules and details</a>'].filter(Boolean).join(SEP), '');
     } else {
       const done = X.P.list.filter((r) => PLAN_DONE.includes(r.column)).length;
       hdr('Work', X.left ? plural(X.left, 'card') + ' left' : X.P.list.length ? 'No cards left' : 'No cards yet', (n ? '<a class="lnk gold" href="#/turn" data-k="h-you">' + n + ' wait' + (n === 1 ? 's' : '') + ' on you</a>' : 'Nothing waits on you') + SEP + done + ' done', '');
@@ -2084,7 +2119,6 @@ const PLAN_AWAY = ['parked', 'dropped'];
 const TREE_NOTAG = '~notag';
 const TREE_AWAY = '~away';
 const TREE_FINISHED = '~finished';
-const TREE_SHOWN = 12;
 const TREE_AUTO = 40;
 const TREE_NAME = { '~notag': 'No tag', '~away': 'Put away', '~finished': 'Finished' };
 function loadPlanPrefs() {
@@ -2145,16 +2179,10 @@ function treeRoots() {
   const X = treeOf(M());
   return X.roots.filter((t) => !X.parked(t) && X.tags[t].state !== 'closed');
 }
-function treeCards(key, away) {
-  const X = treeOf(M());
-  const list = key === TREE_NOTAG ? X.noTag : key === TREE_AWAY ? X.awayCards : key === TREE_FINISHED ? [] : X.own[key] || [];
-  return {
-    rows: list.filter((r) => X.open(r) || (away && r.column === 'parked') || (S.wv === 'changed' && r.column === 'dropped')),
-    done: list.filter((r) => PLAN_DONE.includes(r.column)).sort((a, b) => byCardNo(b.no, a.no))
-  };
-}
 const W_VIEWS = { all: 'All', waiting: 'Waiting', changed: 'Changed' };
 const W_WHY = { owner: 'on you', card: 'on another card', slot: 'on a free slot', outside: 'on someone outside' };
+const PLACE_ALL = '~all';
+const PLACE_NOAREA = '~noarea';
 function wChange(no) { const P = treeOf(M()).P; return P.changes[no] || P.happened[no] || null; }
 function wWait(no) { return (treeOf(M()).T.cards[no] || {}).wait || null; }
 function wFound(r) {
@@ -2167,29 +2195,204 @@ const treeLimited = () => S.wv !== 'all' || !!S.wq.trim() || !!S.warea || !!S.wr
 function treeMatch(r) {
   if (S.wv === 'waiting') { const w = wWait(r.no); if (!w || (S.why.length && !S.why.includes(w))) return false; }
   if (S.wv === 'changed' && !wChange(r.no)) return false;
-  if (S.warea && r.area !== S.warea) return false;
+  if (S.warea && (r.area || PLACE_NOAREA) !== S.warea) return false;
   if (S.wref && !r.refs.includes(S.wref)) return false;
   return wFound(r);
 }
-function treeHits(key, away, seen) {
-  seen = seen || new Set();
-  if (seen.has(key)) return 0;
-  seen.add(key);
-  const c = treeCards(key, away);
-  return c.rows.concat(c.done).filter(treeMatch).length + treeKids(key, away || key === TREE_AWAY).reduce((n, t) => n + treeHits(t, away || key === TREE_AWAY, seen), 0);
+function pickKey() { return S.focus || S.branchSel || null; }
+function placeRows(key, part) {
+  const X = treeOf(M());
+  let list;
+  if (!key || key === PLACE_ALL) list = X.P.list;
+  else if (key === TREE_NOTAG) list = X.noTag;
+  else if (key === TREE_AWAY) list = X.P.list.filter((r) => r.column === 'parked' || r.tags.some((t) => X.inParked(t)));
+  else if (key === TREE_FINISHED) {
+    const under = new Set();
+    treeKids(TREE_FINISHED).forEach((t) => branchTags(t).forEach((x) => under.add(x)));
+    list = X.P.list.filter((r) => r.tags.some((t) => under.has(t)));
+  } else if (part) list = (X.own[key] || []).filter((r) => (r.area || PLACE_NOAREA) === part);
+  else { const tags = branchTags(key); list = X.P.list.filter((r) => r.tags.some((t) => tags.has(t))); }
+  const away = key === TREE_AWAY || (!!X.tags[key] && X.inParked(key));
+  return list.filter((r) => X.open(r) || PLAN_DONE.includes(r.column) || (away && r.column === 'parked') || (S.wv === 'changed' && r.column === 'dropped'));
 }
-const treeAuto = () => treeLimited() && S.treeHits <= TREE_AUTO;
-// A branch the limit opened by itself folds on a tap until the limit changes (design 5.5).
-// Above the limit for opening by itself, a limited tree starts closed and remembers what he opened until the limit changes (design 5.5).
-function treeShut() {
-  const sig = JSON.stringify([S.wv, S.why, S.wq.trim(), S.warea, S.wref, S.focus]);
-  if (S.treeShutSig !== sig) { S.treeShutSig = sig; S.treeShut = new Set(); S.treeLim = new Set(); }
-  return S.treeShut;
+function placeHas(key, no) { return placeRows(key, key === S.focus ? S.part : null).some((r) => r.no === no); }
+function placeTally(key, part) {
+  const X = treeOf(M());
+  const rows = placeRows(key, part).filter(treeMatch);
+  const open = rows.filter((r) => !PLAN_DONE.includes(r.column));
+  const tone = (r) => (X.T.cards[r.no] || {}).tone;
+  return {
+    open: open.length,
+    done: rows.length - open.length,
+    owner: open.filter((r) => tone(r) === 'owner').length,
+    back: open.filter((r) => tone(r) === 'back').length
+  };
 }
-function treeLimOpen() { treeShut(); return S.treeLim; }
-function treeIsOpen(key, away) {
-  if (treeLimited()) return treeHits(key, away) > 0 && (treeAuto() ? !treeShut().has(key) : treeLimOpen().has(key));
-  return S.treeOpen.has(key);
+function placeMarks(t) { return treeMarks({ owner: t.owner, back: t.back }); }
+function placeAreas(tag) {
+  const X = treeOf(M());
+  const names = [...new Set((X.own[tag] || []).map((r) => r.area || PLACE_NOAREA))];
+  return names.sort((a, b) => (a === PLACE_NOAREA) - (b === PLACE_NOAREA) || a.localeCompare(b, 'en', { numeric: true }));
+}
+function placeRel(r, key) {
+  const X = treeOf(M());
+  const stop = key && X.tags[key] ? key : null;
+  const inside = stop ? branchTags(stop) : null;
+  const area = '<span class="wa">' + esc(r.area || 'no area') + '</span>';
+  const paths = r.tags.filter((t) => X.tags[t] && (!inside || inside.has(t))).map((t) => {
+    const up = [];
+    for (let x = t; x && X.tags[x] && x !== stop; x = X.tags[x].parent) up.unshift(x);
+    return up;
+  });
+  if (!paths.length) return area;
+  return paths.map((up) => up.map((x) => esc(x)).concat([area]).join(' › ')).join(' · ');
+}
+function wStage(r) {
+  const tone = (treeOf(M()).T.cards[r.no] || {}).tone;
+  if (tone === 'owner') return 0;
+  if (tone === 'back') return 1;
+  if (tone === 'work') return 2;
+  return r.column === 'checking' ? 3 : 4;
+}
+function placeCrumb(key, part) {
+  const X = treeOf(M());
+  if (!key || key === PLACE_ALL) return '<span class="here">All work</span>';
+  if (TREE_NAME[key]) return '<span class="here">' + esc(TREE_NAME[key]) + '</span>';
+  const up = [];
+  for (let x = key; x && X.tags[x]; x = X.tags[x].parent) up.unshift(x);
+  const steps = up.map((x) => ({ label: x, arg: x }));
+  if (part) steps.push({ label: part === PLACE_NOAREA ? 'No area' : part, arg: key + '|' + part });
+  return steps.map((s, i) => '<button type="button" data-act="wplace" data-arg="' + esc(s.arg) + '" data-k="wc-' + esc(s.arg) + '"' + (i === steps.length - 1 ? ' aria-current="true"' : '') + '>' + esc(s.label) + '</button>').join('<span class="gt">›</span>');
+}
+function placeDesc(key, part) {
+  const X = treeOf(M());
+  if (!key || key === PLACE_ALL) return 'Every open card, with the ones that wait on you first.';
+  if (TREE_NAME[key]) return treeSubtitle(key, {});
+  if (part) return (part === PLACE_NOAREA ? 'Cards with no area' : 'The area ' + part) + ' under ' + key + '.';
+  return (X.tags[key] && X.tags[key].title) || '';
+}
+function areaRow(tag, area, depth) {
+  const t = placeTally(tag, area);
+  if (treeLimited() && !t.open && !t.done) return '';
+  const chosen = S.focus === tag && S.part === area;
+  const name = area === PLACE_NOAREA ? 'No area' : area;
+  const arg = tag + '|' + area;
+  return '<div class="tb d' + Math.min(depth, 4) + ' leaf" data-branch="' + esc(arg) + '"><div class="rw' + (chosen ? ' on' : '') + '"><span class="ch nil" aria-hidden="true"></span>' +
+    '<button type="button" class="trow rb" data-act="wplace" data-arg="' + esc(arg) + '" data-k="wp-' + esc(arg) + '"' + (chosen ? ' aria-current="true"' : '') + ' aria-label="' + esc(name + ' in ' + tag + '. ' + plural(t.open, 'open card')) + '">' +
+    '<span class="nm area">' + esc(name) + '</span><span class="mks">' + placeMarks(t) + '</span><span class="ct">' + t.open + '</span></button></div></div>';
+}
+function placeBranch(key, depth, away) {
+  const X = treeOf(M());
+  const limited = treeLimited();
+  const t = placeTally(key, null);
+  if (limited && !t.open && !t.done) return '';
+  const open = limited || S.treeOpen.has(key);
+  const kids = treeKids(key, away);
+  const areas = X.tags[key] ? placeAreas(key) : [];
+  const more = kids.length > 0 || areas.length > 0;
+  const chosen = key === PLACE_ALL ? !pickKey() : TREE_NAME[key] ? S.branchSel === key : S.focus === key && !S.part;
+  const name = TREE_NAME[key] || key;
+  const label = name + '. ' + plural(t.open, 'open card') + (t.owner ? ', ' + plural(t.owner, 'card waits', 'cards wait') + ' on you' : '') + (t.back ? ', ' + plural(t.back, 'card came back', 'cards came back') : '');
+  const chev = more
+    ? '<button type="button" class="ch" data-act="wtoggle" data-arg="' + esc(key) + '" data-k="wt-' + esc(key) + '" aria-expanded="' + open + '" aria-label="' + esc((open ? 'Close ' : 'Open ') + name) + '">›</button>'
+    : '<span class="ch nil" aria-hidden="true"></span>';
+  const row = '<div class="rw' + (chosen ? ' on' : '') + '">' + chev +
+    '<button type="button" class="trow rb" data-act="wplace" data-arg="' + esc(key) + '" data-k="wp-' + esc(key) + '"' + (chosen ? ' aria-current="true"' : '') + ' aria-label="' + esc(label) + '">' +
+    '<span class="nm' + (TREE_NAME[key] ? ' dim' : '') + '">' + esc(name) + '</span><span class="mks">' + placeMarks(t) + '</span><span class="ct">' + t.open + '</span></button></div>';
+  const body = open && more
+    ? '<div class="kids">' + kids.map((k) => placeBranch(k, depth + 1, away || X.parked(k))).join('') + areas.map((a) => areaRow(key, a, depth + 1)).join('') + '</div>'
+    : '';
+  return '<div class="tb d' + Math.min(depth, 4) + (open && more ? ' open' : '') + '" data-branch="' + esc(key) + '">' + row + body + '</div>';
+}
+function placesHtml() {
+  const X = treeOf(M());
+  const pick = pickKey();
+  const t = placeTally(PLACE_ALL, null);
+  const all = '<div class="tb d0" data-branch="' + PLACE_ALL + '"><div class="rw' + (!pick ? ' on' : '') + '"><span class="ch nil" aria-hidden="true"></span>' +
+    '<button type="button" class="trow rb" data-act="wplace" data-arg="' + PLACE_ALL + '" data-k="wp-all"' + (!pick ? ' aria-current="true"' : '') + ' aria-label="' + esc('All work. ' + plural(t.open, 'open card')) + '">' +
+    '<span class="nm">All work</span><span class="mks">' + placeMarks(t) + '</span><span class="ct">' + t.open + '</span></button></div></div>';
+  const parts = [all];
+  treeRoots().forEach((r) => parts.push(placeBranch(r, 0, false)));
+  if (X.noTag.some((r) => X.open(r) || PLAN_DONE.includes(r.column))) parts.push(placeBranch(TREE_NOTAG, 0, false));
+  if (treeKids(TREE_AWAY).length || X.awayCards.length) parts.push(placeBranch(TREE_AWAY, 0, true));
+  if (treeKids(TREE_FINISHED).length) parts.push(placeBranch(TREE_FINISHED, 0, false));
+  const flat = X.flat ? '<p class="hint" data-k="tree-flat">No tag has a parent yet, so this is a flat list. Ask an agent to arrange them: a release, its features, their parts.</p>' : '';
+  return '<nav class="wplaces tree" id="wplaces" data-scroll="places" aria-label="Places">' + flat + parts.join('') + '</nav>';
+}
+function wCardRow(r, key, extra) {
+  const X = treeOf(M());
+  const live = treeOf(V()).P.rows[r.no] || r;
+  const text = live.plain || live.title;
+  const req = r.kind === 'requirement';
+  const pk = key || PLACE_ALL;
+  const x = X.P.changes[r.no];
+  const hp = S.wv === 'changed' ? X.P.happened[r.no] : null;
+  const chosen = S.sel === r.no;
+  const done = PLAN_DONE.includes(r.column) || treeLive(r).tone === 'done';
+  const cls = (req ? ' rq' : '') + (done ? ' done' : '') + (x && x.struck ? ' gone' : '') + (x || hp ? ' chg' : '');
+  const meta = [treeState(r)];
+  if (req) {
+    const q = (M().requirements || []).find((y) => y.no === r.no);
+    if (q) meta.push('<span class="al2">' + q.done + ' of ' + (q.cut || []).length + ' cut cards done</span>');
+    const built = planBuiltEarlier(r.no);
+    if (built.length) meta.push('<span class="al2">' + esc(built.length === 1 ? 'card ' + built[0] + ' was built to its earlier text, until someone confirms it' : 'cards ' + built.join(', ') + ' were built to its earlier text, until someone confirms them') + '</span>');
+  }
+  const early = planEarlier(r.no);
+  if (early.length) meta.push('<span class="al2">built to the earlier text of requirement ' + esc(early.join(', ')) + ', until someone confirms it</span>');
+  if (x) meta.push('<span class="cm">' + planMarks(x) + '</span>');
+  if (hp) meta.push('<span class="cm"><span class="pchg ' + hp.kind + '">' + (hp.kind === 'done' ? 'done' : 'came back') + '</span></span>');
+  const btn = '<button type="button" class="trow rb" data-act="tcard" data-arg="' + esc(pk) + '|' + r.no + '" data-k="tc-' + esc(pk) + '-' + r.no + '"' + (chosen ? ' aria-current="true"' : '') +
+    ' aria-label="Card ' + r.no + ': ' + esc(text) + '. ' + esc(treeLive(r).text) + (req ? '. A requirement' : '') + '">' +
+    '<span class="no">' + r.no + '</span><span class="tx"><span class="pl">' + esc(text) + '</span>' + (req ? '<span class="tchip">requirement</span>' : '') + '<span class="rel">' + placeRel(r, key) + '</span></span>' +
+    '<span class="meta">' + meta.join('') + '</span>' + (extra || '') + '</button>';
+  return '<div class="cd' + cls + '"' + (x ? ' data-chg="' + esc(x.kinds.join(' ')) + '"' : '') + '><div class="rw' + (chosen ? ' on' : '') + '">' + btn + '</div></div>';
+}
+function treeDoneRow(r, key) {
+  const rec = S.tagData[key];
+  const d = rec && rec.data && (rec.data.rows || []).find((x) => x.no === r.no);
+  const lv = d ? (d.evidence || []).map((x) => x.level) : [];
+  const evs = ['seen', 'said', 'failed', 'pending'].filter((l) => lv.includes(l)).map((l) => ev(l, '', lv.filter((x) => x === l).length + ' ' + l)).join(' ');
+  const landed = d && d.landed ? (d.landed.commit ? 'landed ' + d.landed.commit : 'declared done') + ' · ' + (sameDay(ms(d.landed.at), now()) ? clock(ms(d.landed.at)) : dayLabel(ms(d.landed.at))) : '';
+  const extra = [evs ? '<span class="pev">' + evs + '</span>' : '', landed ? '<span class="al2 mono">' + esc(landed) + '</span>' : '', d && d.proof ? '<span class="al2 mono" title="' + esc(d.proof.text) + '">proof ' + esc(d.proof.run) + '</span>' : ''].join('');
+  return wCardRow(r, key, extra ? '<span class="meta">' + extra + '</span>' : '');
+}
+function cardsHtml() {
+  const X = treeOf(M());
+  if (!X.P.list.length) return '<section class="wcards tree" id="wcards" data-scroll="cards" aria-label="Cards"><div class="empty" data-k="tree-empty"><span><b>No cards yet.</b>Tell an agent in the chat what you want built. Its cards show here.</span></div></section>';
+  const key = pickKey();
+  const rows = placeRows(key, key && X.tags[key] ? S.part : null);
+  const shown = rows.filter((r) => !PLAN_DONE.includes(r.column) && treeMatch(r)).sort((a, b) => wStage(a) - wStage(b) || X.byRank(a, b));
+  const done = rows.filter((r) => PLAN_DONE.includes(r.column)).sort((a, b) => byCardNo(b.no, a.no));
+  const doneShown = done.filter(treeMatch);
+  const pk = key || PLACE_ALL;
+  const opened = S.treeDone.has(pk);
+  S.treeHits = shown.length + doneShown.length;
+  const seg = { done: done.length, checking: 0, doing: 0, back: 0, you: 0, ready: 0 };
+  rows.filter((r) => !PLAN_DONE.includes(r.column) && X.open(r)).forEach((r) => {
+    const tone = (X.T.cards[r.no] || {}).tone;
+    if (tone === 'owner') seg.you++;
+    else if (tone === 'back') seg.back++;
+    else if (tone === 'work') seg.doing++;
+    else if (r.column === 'checking') seg.checking++;
+    else seg.ready++;
+  });
+  const total = Object.values(seg).reduce((a, b) => a + b, 0);
+  const legend = [['done', 'done', 'var(--proof)'], ['checking', 'checking', 'var(--check)'], ['doing', 'in work', 'var(--work)'], ['back', 'came back', 'var(--fail)'], ['you', 'waits on you', 'var(--gold)'], ['ready', 'queued', 'var(--gray2)']].filter(([k]) => seg[k]);
+  const bar = total ? '<div class="wprog" aria-hidden="true">' + legend.map(([k, , c]) => '<i style="width:' + (100 * seg[k] / total) + '%;background:' + c + '"></i>').join('') + '</div><div class="wleg">' + legend.map(([k, l, c]) => '<span style="--c:' + c + '"><b>' + seg[k] + '</b> ' + l + '</span>').join('') + '</div>' : '';
+  const desc = placeDesc(key, key && X.tags[key] ? S.part : null);
+  const head = '<div class="whead"><nav class="wcrumb" aria-label="Path">' + placeCrumb(key, key && X.tags[key] ? S.part : null) + '</nav>' + (desc ? '<p class="wdesc">' + esc(desc) + '</p>' : '') + bar +
+    '<button type="button" class="fold wdone" data-act="tdone" data-arg="' + esc(pk) + '" data-k="td-' + esc(pk) + '" aria-expanded="' + opened + '">' + done.length + ' done · <u>' + (opened ? 'hide' : 'show') + '</u></button></div>';
+  const plainView = !S.wq.trim() && !S.warea && !S.wref;
+  let empty = '';
+  if (!shown.length && !(opened && doneShown.length)) {
+    if (S.wv === 'changed' && plainView) empty = '<div class="empty" data-k="tree-nochange"><span><b>Nothing changed ' + esc(sinceWords()) + '.</b>' + (S.lookedAt && !S.sinceToday ? '<button type="button" class="lnk" data-act="wsince" data-k="t-today">Count from the start of today</button> · ' : '') + '<button type="button" class="lnk" data-act="wview" data-arg="all" data-k="t-all">Show all the work</button></span></div>';
+    else if (S.wv === 'waiting' && plainView) empty = '<div class="empty" data-k="tree-nowait"><span><b>Nothing waits' + (S.why.length ? ' ' + esc(S.why.map((k) => W_WHY[k]).join(' or ')) : '') + '.</b>Work that was taken in moves. <button type="button" class="lnk" data-act="wview" data-arg="all" data-k="t-all">Show all the work</button></span></div>';
+    else if (!rows.length) empty = '<div class="empty" data-k="tree-none"><span>Nothing open here.</span></div>';
+    else empty = '<div class="empty" data-k="tree-nomatch"><span><b>Nothing here matches.</b>Something is limited above. <button type="button" class="lnk" data-act="wclear" data-k="t-clear">Clear</button></span></div>';
+  }
+  const list = shown.map((r) => wCardRow(r, key)).join('');
+  const doneList = opened && doneShown.length ? '<div class="dn">' + doneShown.map((r) => treeDoneRow(r, key)).join('') + '</div>' : '';
+  return '<section class="wcards tree" id="wcards" data-scroll="cards" aria-label="Cards">' + head + (empty || '<div class="wlist">' + list + '</div>') + doneList + '</section>';
 }
 function treeChain(key) {
   const X = treeOf(M());
@@ -2214,23 +2417,17 @@ function treePlace(no) {
 function treeReveal(key, no) {
   if (!key) return;
   treeChain(key).forEach((k) => S.treeOpen.add(k));
-  if (treeLimited()) treeChain(key).concat(no != null ? [key] : []).forEach((k) => { treeShut().delete(k); treeLimOpen().add(k); });
   if (no != null) {
     S.treeOpen.add(key);
     const X = treeOf(M());
     const r = X.P.rows[no];
     if (r && PLAN_DONE.includes(r.column)) { S.treeDone.add(key); if (X.tags[key]) loadTag(key); }
-    if (r && !PLAN_DONE.includes(r.column)) {
-      const list = treeCards(key, X.inParked(key) || key === TREE_AWAY).rows;
-      if (list.findIndex((x) => x.no === no) >= TREE_SHOWN) S.treeMore.add(key);
-      r.from.forEach((n) => S.treeOpen.add('~req:' + n));
-    }
   }
   savePlanPrefs();
 }
 function treeMarks(o) {
   return (o.owner ? '<span class="mk-you" title="' + plural(o.owner, 'card waits', 'cards wait') + ' on you">' + o.owner + '</span>' : '') +
-    (o.back ? '<span class="mk-fx" title="' + plural(o.back, 'agent') + ' came back">✕ ' + o.back + '</span>' : '') +
+    (o.back ? '<span class="mk-fx" title="' + plural(o.back, 'card', 'cards') + ' came back">✕ ' + o.back + '</span>' : '') +
     (o.work ? '<span class="mk-wk" title="' + plural(o.work, 'agent') + ' at work"><i class="lamp run" aria-hidden="true"></i>' + o.work + '</span>' : '');
 }
 function treeCountsOf(rows) {
@@ -2256,41 +2453,6 @@ function treeSubtitle(key, f) {
   if (key === TREE_FINISHED) return plural(treeKids(TREE_FINISHED).length, 'closed branch', 'closed branches');
   return f.title || '';
 }
-// In a limited tree a branch whose only match is one branch below it shares its row with it, down the chain (design 5.5).
-function treeJoined(key, away) {
-  const X = treeOf(M());
-  const chain = [key];
-  let last = key, lastAway = away;
-  while (treeLimited()) {
-    const c = treeCards(last, lastAway);
-    if (c.rows.concat(c.done).some(treeMatch)) break;
-    const under = lastAway || last === TREE_AWAY || X.parked(last);
-    const kids = treeKids(last, under).filter((t) => treeHits(t, under || X.parked(t)) > 0);
-    if (kids.length !== 1 || last.charAt(0) === '~') break;
-    last = kids[0]; lastAway = under || X.parked(last);
-    chain.push(last);
-  }
-  return { chain, last, away: lastAway };
-}
-function treeBranch(key, depth, away) {
-  const X = treeOf(M());
-  if (treeLimited() && !treeHits(key, away)) return '';
-  const J = treeJoined(key, away);
-  const last = J.last;
-  const f = treeBranchFacts(last);
-  const opened = treeIsOpen(last, J.away);
-  const chosen = J.chain.includes(S.branchSel) && S.sel == null;
-  const name = J.chain.map((k) => TREE_NAME[k] || k).join(' › ');
-  const special = last.charAt(0) === '~';
-  const chip = !special && f.state === 'closed' ? '<span class="tchip">closed</span>' : !special && f.state === 'parked' ? '<span class="tchip">put away</span>' : '';
-  const counts = treeLimited() ? '<span class="ct">' + treeHits(key, away) + '</span>' : '<span class="bar" aria-hidden="true"><i style="width:' + (f.all ? Math.round(100 * f.done / f.all) : 0) + '%"></i></span><span class="ct">' + f.done + '/' + f.all + '</span>';
-  const label = name + (f.title ? ', ' + f.title : '') + '. ' + (treeLimited() ? plural(treeHits(key, away), 'card') + ' match' : f.done + ' of ' + f.all + ' done') + (f.owner ? ', ' + plural(f.owner, 'card waits', 'cards wait') + ' on you' : '') + (f.back ? ', ' + plural(f.back, 'agent') + ' came back' : '') + (f.work ? ', ' + plural(f.work, 'agent') + ' at work' : '');
-  const head = '<div class="rw' + (chosen ? ' on' : '') + '"><button type="button" class="trow rb" data-act="tbranch" data-arg="' + esc(last) + '" data-k="tb-' + esc(key) + '" aria-expanded="' + opened + '" aria-label="' + esc(label) + '"' + (chosen ? ' aria-current="true"' : '') + '>' +
-    '<span class="ch" aria-hidden="true">›</span><span class="nm' + (special ? ' dim' : '') + '">' + esc(name) + '</span>' + chip + '<span class="tt">' + esc(treeSubtitle(last, f)) + '</span>' +
-    '<span class="mks">' + treeMarks(f) + counts + '</span></button></div>';
-  return '<div class="tb d' + Math.min(depth, 4) + (opened ? ' open' : '') + '" data-branch="' + esc(key) + '"' + (J.chain.length > 1 ? ' data-joined="' + esc(J.chain.join(' ')) + '"' : '') + '>' + head + (opened ? '<div class="kids">' + treeBody(last, depth + 1, J.away || last === TREE_AWAY || X.parked(last)) + '</div>' : '') + '</div>';
-}
-// A row keeps the place it had when he started reading; its words come from the newest state, and a card that got done meanwhile says so where it stands (design 5.7).
 function treeLive(r) {
   const s = treeOf(V()).T.cards[r.no] || treeOf(M()).T.cards[r.no] || { text: r.word, tone: 'plain' };
   return s.tone === 'done' && !PLAN_DONE.includes(r.column) ? Object.assign({}, s, { text: 'done · just now' }) : s;
@@ -2300,100 +2462,13 @@ function treeState(r) {
   const tone = s.tone === 'work' ? ' w' : s.tone === 'back' ? ' f' : s.tone === 'owner' ? ' y' : '';
   return '<span class="st' + tone + '">' + (s.tone === 'work' ? '<i class="lamp run" aria-hidden="true"></i>' : s.tone === 'back' ? '<b aria-hidden="true">✕</b>' : '') + esc(s.text) + '</span>' + (s.holds ? '<span class="hd">holds ' + s.holds + '</span>' : '');
 }
-function treeCardRow(r, key, cut, extra) {
-  const X = treeOf(M());
-  const x = X.P.changes[r.no];
-  const live = treeOf(V()).P.rows[r.no] || r;
-  const text = live.plain || live.title;
-  const req = r.kind === 'requirement';
-  const rk = '~req:' + r.no;
-  const elsewhere = req ? r.to.filter((n) => !(cut || []).some((c) => c.no === n) && X.P.rows[n] && X.open(X.P.rows[n])).length : 0;
-  const fold = req && ((cut || []).length > 0 || elsewhere > 0);
-  const opened = fold && S.treeOpen.has(rk);
-  const meta = [treeState(r)];
-  if (req) {
-    const q = (M().requirements || []).find((y) => y.no === r.no);
-    if (q) meta.push('<span class="al2">' + q.done + ' of ' + (q.cut || []).length + ' cut cards done</span>');
-    const built = planBuiltEarlier(r.no);
-    if (built.length) meta.push('<span class="al2">' + esc(built.length === 1 ? 'card ' + built[0] + ' was built to its earlier text, until someone confirms it' : 'cards ' + built.join(', ') + ' were built to its earlier text, until someone confirms them') + '</span>');
-  }
-  const early = planEarlier(r.no);
-  if (early.length) meta.push('<span class="al2">built to the earlier text of requirement ' + esc(early.join(', ')) + ', until someone confirms it</span>');
-  if (x) meta.push('<span class="cm">' + planMarks(x) + '</span>');
-  const hp = S.wv === 'changed' ? X.P.happened[r.no] : null;
-  if (hp) meta.push('<span class="cm"><span class="pchg ' + hp.kind + '">' + (hp.kind === 'done' ? 'done' : 'came back') + '</span></span>');
-  const also = r.tags.filter((t) => t !== key && X.tags[t]);
-  if (also.length && key.charAt(0) !== '~') meta.push('<span class="al2">also under ' + esc(also.join(', ')) + '</span>');
-  const chosen = S.sel === r.no && S.planGroup === key;
-  const cls = (req ? ' rq' : '') + (opened ? ' open' : '') + (PLAN_DONE.includes(r.column) || treeLive(r).tone === 'done' ? ' done' : '') + (x && x.struck ? ' gone' : '') + (x || hp ? ' chg' : '');
-  const btn = '<button type="button" class="trow rb" data-act="tcard" data-arg="' + esc(key) + '|' + r.no + '" data-k="tc-' + esc(key) + '-' + r.no + '"' + (fold ? ' aria-expanded="' + opened + '"' : '') + (chosen ? ' aria-current="true"' : '') +
-    ' aria-label="Card ' + r.no + ': ' + esc(text) + '. ' + esc(treeLive(r).text) + (req ? '. A requirement' : '') + '">' +
-    '<span class="ch' + (fold ? '' : ' nil') + '" aria-hidden="true">›</span><span class="no">' + r.no + '</span><span class="tx"><span class="pl">' + esc(text) + '</span>' + (req ? '<span class="tchip">requirement</span>' : '') + '<span class="meta">' + meta.join('') + '</span>' + (extra || '') + '</span></button>';
-  let kids = '';
-  if (opened) {
-    const cuts = (cut || []).map((c) => treeCardRow(c, key)).join('');
-    kids = '<div class="kids">' + cuts + (elsewhere ? '<p class="fold">' + plural(elsewhere, 'card') + ' cut from it ' + (elsewhere === 1 ? 'stands' : 'stand') + ' under other branches</p>' : '') + '</div>';
-  }
-  return '<div class="cd' + cls + '"' + (x ? ' data-chg="' + esc(x.kinds.join(' ')) + '"' : '') + '><div class="rw' + (chosen ? ' on' : '') + '">' + btn + '</div>' + kids + '</div>';
-}
-function treeDoneRow(r, key) {
-  const rec = S.tagData[key];
-  const d = rec && rec.data && (rec.data.rows || []).find((x) => x.no === r.no);
-  const lv = d ? (d.evidence || []).map((x) => x.level) : [];
-  const evs = ['seen', 'said', 'failed', 'pending'].filter((l) => lv.includes(l)).map((l) => ev(l, '', lv.filter((x) => x === l).length + ' ' + l)).join(' ');
-  const landed = d && d.landed ? (d.landed.commit ? 'landed ' + d.landed.commit : 'declared done') + ' · ' + (sameDay(ms(d.landed.at), now()) ? clock(ms(d.landed.at)) : dayLabel(ms(d.landed.at))) : '';
-  const extra = [evs ? '<span class="pev">' + evs + '</span>' : '', landed ? '<span class="al2 mono">' + esc(landed) + '</span>' : '', d && d.proof ? '<span class="al2 mono" title="' + esc(d.proof.text) + '">proof ' + esc(d.proof.run) + '</span>' : ''].join('');
-  return treeCardRow(r, key, null, extra ? '<span class="meta">' + extra + '</span>' : '');
-}
-function treeBody(key, depth, away) {
-  const X = treeOf(M());
-  const kids = treeKids(key, away).map((t) => treeBranch(t, depth, away || X.parked(t))).join('');
-  const c = treeCards(key, away);
-  const rows = c.rows.filter((r) => treeMatch(r) || (r.kind === 'requirement' && c.rows.some((y) => y.from.includes(r.no) && treeMatch(y))));
-  const reqs = new Set(rows.filter((r) => r.kind === 'requirement').map((r) => r.no));
-  const cutOf = {};
-  const top = [];
-  rows.forEach((r) => { const q = r.from.find((n) => reqs.has(n)); if (q != null) (cutOf[q] = cutOf[q] || []).push(r); else top.push(r); });
-  const more = top.length > TREE_SHOWN && !S.treeMore.has(key);
-  let h = kids + (more ? top.slice(0, TREE_SHOWN) : top).map((r) => treeCardRow(r, key, cutOf[r.no])).join('');
-  if (top.length > TREE_SHOWN) h += '<button type="button" class="fold" data-act="tmore" data-arg="' + esc(key) + '" data-k="tm-' + esc(key) + '" aria-expanded="' + !more + '">' + (more ? 'Show ' + (top.length - TREE_SHOWN) + ' more' : 'Show the first ' + TREE_SHOWN + ' only') + '</button>';
-  const done = c.done.filter(treeMatch);
-  if (done.length && treeLimited()) h += '<div class="dn">' + done.map((r) => treeDoneRow(r, key)).join('') + '</div>';
-  else if (done.length) {
-    const shown = S.treeDone.has(key);
-    h += '<button type="button" class="fold" data-act="tdone" data-arg="' + esc(key) + '" data-k="td-' + esc(key) + '" aria-expanded="' + shown + '">' + done.length + ' done · <u>' + (shown ? 'hide' : 'show') + '</u></button>';
-    if (shown) h += '<div class="dn">' + done.map((r) => treeDoneRow(r, key)).join('') + '</div>';
-  }
-  if (!h) h = '<p class="fold">' + (key === TREE_FINISHED ? 'No branch is closed yet.' : 'Nothing is left in it.') + '</p>';
-  return h;
-}
-function treeHtml() {
-  const X = treeOf(M());
-  if (!X.P.list.length) return '<div class="empty" data-k="tree-empty"><span><b>No cards yet.</b>Tell an agent in the chat what you want built. Its cards show here.</span></div>';
-  const fx = S.focus && X.tags[S.focus] ? S.focus : null;
-  S.treeHits = treeLimited() ? (fx ? treeHits(fx, X.inParked(fx)) : X.P.list.filter(treeMatch).length) : 0;
-  // A focus makes one branch the whole tree (design 5.3): its own cards and the branches below it.
-  const parts = fx ? [treeBody(fx, 0, X.inParked(fx))] : treeRoots().map((t) => treeBranch(t, 0, false));
-  if (!fx) {
-  if (X.noTag.some((r) => X.open(r) || PLAN_DONE.includes(r.column))) parts.push(treeBranch(TREE_NOTAG, 0, false));
-  if (treeKids(TREE_AWAY).length || X.awayCards.length) parts.push(treeBranch(TREE_AWAY, 0, true));
-  if (treeKids(TREE_FINISHED).length) parts.push(treeBranch(TREE_FINISHED, 0, false));
-  }
-  const shown = parts.filter(Boolean);
-  const flat = X.flat && !fx ? '<p class="hint" data-k="tree-flat">No tag has a parent yet, so this is a flat list. Ask an agent to arrange them: a release, its features, their parts.</p>' : '';
-  const plainView = !S.wq.trim() && !S.warea && !S.wref;
-  if (!shown.length && S.wv === 'changed' && plainView) return '<div class="empty" data-k="tree-nochange"><span><b>Nothing changed ' + esc(sinceWords()) + '.</b>' + (S.lookedAt && !S.sinceToday ? '<button type="button" class="lnk" data-act="wsince" data-k="t-today">Count from the start of today</button> · ' : '') + '<button type="button" class="lnk" data-act="wview" data-arg="all" data-k="t-all">Show all the work</button></span></div>';
-  if (!shown.length && S.wv === 'waiting' && plainView) return '<div class="empty" data-k="tree-nowait"><span><b>Nothing waits' + (S.why.length ? ' ' + esc(S.why.map((k) => W_WHY[k]).join(' or ')) : '') + '.</b>Work that was taken in moves. <button type="button" class="lnk" data-act="wview" data-arg="all" data-k="t-all">Show all the work</button></span></div>';
-  if (!shown.length) return flat + '<div class="empty" data-k="tree-nomatch"><span><b>Nothing here matches.</b>Something is limited above. <button type="button" class="lnk" data-act="wclear" data-k="t-clear">Clear</button></span></div>';
-  return flat + '<div class="tree" role="list" aria-label="' + (fx ? 'The branch ' + esc(fx) : 'The tree of work') + '">' + shown.join('') + '</div>';
-}
 function treeLoad() {
   if (S.screen !== 'work') return;
   const X = treeOf(M());
-  if (S.branchSel && X.tags[S.branchSel]) loadTag(S.branchSel);
+  const pick = pickKey();
+  if (S.details && pick && X.tags[pick]) loadTag(pick);
   S.treeDone.forEach((k) => { if (X.tags[k]) loadTag(k); });
 }
-// The tree keeps the rows it shows while he reads; their words, states, counts and marks come from the newest state (design 5.7).
 function V() { return S.M || M(); }
 const ROLE_WORD = { worker: 'Worker', reviewer: 'Reviewer', lead: 'Lead' };
 // Who is at work: one line under the header that opens in place (design 5.2). It reads the newest state.
@@ -2538,19 +2613,19 @@ function wLimitLine() {
 }
 function vPlan() {
   const L = M();
-  const tree = treeHtml();
+  const tree = placesHtml() + cardsHtml();
   const field = '<div class="rfind"><label class="srch">' + ic('search') + '<input type="search" id="bsearch" data-k="bsearch" autocomplete="off" placeholder="Number, words, ticket, area or branch" aria-label="Find cards" value="' + esc(S.wq) + '"><kbd>/</kbd></label>' + wSuggest(L) + '</div>';
   const tb = '<div class="toolbar rtools wtools" role="toolbar" aria-label="Limit the work">' + wViews() + field + '</div>';
   const pill = S.held.work ? '<button type="button" class="pill" data-act="applyb" data-k="pill-p">' + plural(S.held.work, 'update') + ' · show</button>' : '';
   const gone = S.focusGone ? '<p class="gone" data-k="focus-gone">The branch ' + esc(S.focusGone) + ' is gone. Showing everything.</p>' : '';
   setTimeout(treeLoad, 0);
-  return nowHtml() + tb + wLimitLine() + gone + '<div class="boardmain planmain" id="planmain" data-hold="work">' + pill + '<section class="pane plan-p" aria-label="Work"><div class="pane-b" id="plan-b" data-scroll="plan">' + tree + '</div></section>' + treeDetails() + '</div>';
+  return nowHtml() + tb + wLimitLine() + gone + '<div class="boardmain planmain" id="planmain" data-hold="work">' + pill + '<section class="pane plan-p" aria-label="Work"><div class="wgrid" id="plan-b">' + tree + '</div></section>' + treeDetails() + '</div>';
 }
 function renderPlanList() {
   const b = $('#plan-b'); if (!b || S.screen !== 'work') return;
   const v = snapshotView();
   const now = $('#now'); if (now) now.outerHTML = nowHtml();
-  b.innerHTML = treeHtml();
+  b.innerHTML = placesHtml() + cardsHtml();
   const lim = $('#wlim'); if (lim) lim.outerHTML = wLimitLine();
   const sg = $('#wsugg'); if (sg) sg.outerHTML = wSuggest(M());
   const seg = $('#wseg'); if (seg) seg.outerHTML = wViews();
@@ -2562,9 +2637,10 @@ function renderPlanList() {
   treeLoad();
 }
 const tagSeg = (t) => encodeURIComponent(t).replace(/%3A/gi, ':');
-// The address of Work on a card or a branch: the focus stays while what it names is inside it.
-function planPath(group, no, agent) {
-  const f = S.focus && (no != null ? focusNos().has(no) : !group || group === S.focus || focusTags().has(group)) ? S.focus : null;
+function planPath(group, no, agent, part) {
+  const pick = pickKey();
+  const at = no != null ? (pick && placeHas(pick, no) ? pick : null) : group != null ? group : pick;
+  const pa = part !== undefined ? part : at && at === S.focus ? S.part : null;
   const q = [];
   if (S.wv !== 'all') q.push('view=' + S.wv);
   if (S.wv === 'waiting' && S.why.length) q.push('reason=' + S.why.join(','));
@@ -2572,13 +2648,16 @@ function planPath(group, no, agent) {
   if (S.wref) q.push('ref=' + encodeURIComponent(S.wref));
   if (S.wq.trim()) q.push('q=' + encodeURIComponent(S.wq.trim()));
   if (S.sinceToday) q.push('since=today');
-  if (no == null && group) q.push('branch=' + tagSeg(group));
-  else if (no == null && agent) q.push('agent=' + encodeURIComponent(agent));
+  if (no == null && agent) q.push('agent=' + encodeURIComponent(agent));
   if (S.now) q.push('now');
   S.keep.forEach((k) => q.push(k));
-  return 'work' + (f ? '/' + tagSeg(f) : no != null ? '/-' : '') + (no != null ? '/' + no : '') + (q.length ? '?' + q.join('&') : '');
+  const tag = at && treeOf(M()).tags[at] ? at : null;
+  if (tag && pa) q.push('part=' + encodeURIComponent(pa));
+  if (at && TREE_NAME[at]) q.push('branch=' + tagSeg(at));
+  if (S.details && no == null && at) q.push('details');
+  return 'work' + (tag ? '/' + tagSeg(tag) : no != null ? '/-' : '') + (no != null ? '/' + no : '') + (q.length ? '?' + q.join('&') : '');
 }
-function herePath() { return planPath(S.sel != null ? S.planGroup : S.branchSel, S.sel, S.sel == null && !S.branchSel ? S.agentSel : null); }
+function herePath() { return planPath(null, S.sel, S.sel == null ? S.agentSel : null); }
 function branchTags(key) {
   const X = treeOf(M());
   const out = new Set();
@@ -2644,7 +2723,7 @@ function treeDetails() {
   if (S.screen !== 'work') return '';
   if (S.agentSel) return treeAgentDetails(S.agentSel);
   if (S.sel != null) return treeCardDetails(S.sel);
-  if (S.branchSel) return treeBranchDetails(S.branchSel);
+  if (S.details && pickKey()) return treeBranchDetails(pickKey());
   return '';
 }
 function rulesMark(r) { return r.boundary ? '<span class="rq-mark b" title="A boundary"></span>' : r.by === 'owner' ? '<span class="rq-mark" title="Your words stand behind it">“</span>' : '<span class="rq-mark a" title="An agent made it without your words"></span>'; }
@@ -3379,20 +3458,17 @@ const ACT = {
   prev: () => stepTurn(-1),
   next: () => stepTurn(1),
   ffold: (a) => { if (S.folds.has(a)) S.folds.delete(a); else S.folds.add(a); renderBodyKeep(); },
-  tbranch: (a, b) => {
-    const was = b ? b.getAttribute('aria-expanded') === 'true' : S.treeOpen.has(a);
-    const shut = was && S.branchSel === a && S.sel == null;
-    if (treeLimited()) { if (shut) { treeShut().add(a); treeLimOpen().delete(a); } else { treeShut().delete(a); treeLimOpen().add(a); } }
-    else if (shut) S.treeOpen.delete(a); else S.treeOpen.add(a);
-    savePlanPrefs(); S.fromTree = true; go(planPath(a), true);
+  wplace: (a) => {
+    const i = a.indexOf('|'), k = i < 0 ? a : a.slice(0, i), part = i < 0 ? null : a.slice(i + 1);
+    S.fromTree = true; S.details = false;
+    go(planPath(k, null, null, part), true);
   },
+  wtoggle: (a) => { if (S.treeOpen.has(a)) S.treeOpen.delete(a); else S.treeOpen.add(a); savePlanPrefs(); renderPlanList(); },
+  wdetails: () => { S.details = true; go(planPath(null), true); },
   tcard: (a) => {
     const i = a.lastIndexOf('|'), key = a.slice(0, i), no = cno(a.slice(i + 1));
-    const r = planOf(M()).rows[no];
-    if (r && r.kind === 'requirement') { const k = '~req:' + no; if (S.treeOpen.has(k) && S.sel === no) S.treeOpen.delete(k); else S.treeOpen.add(k); savePlanPrefs(); }
-    if (S.sel === no && S.planGroup === key && !(r && r.kind === 'requirement')) go(planPath(null), true); else go(planPath(key, no), true);
+    if (S.sel === no) go(planPath(null), true); else go(planPath(key, no), true);
   },
-  tmore: (a) => { if (S.treeMore.has(a)) S.treeMore.delete(a); else S.treeMore.add(a); renderPlanList(); },
   tdone: (a) => { if (S.treeDone.has(a)) S.treeDone.delete(a); else S.treeDone.add(a); renderPlanList(); },
   copylink: () => {
     const done = () => note('The link is copied. Paste it to an agent, or open it in another window.');
@@ -3406,12 +3482,12 @@ const ACT = {
   wsugg: (a) => {
     const i = a.indexOf('|'), k = a.slice(0, i), v = a.slice(i + 1);
     S.wq = ''; S.wsugg = false;
-    if (k === 'area') S.warea = v; else if (k === 'ref') S.wref = v; else if (k === 'branch') S.focus = v;
+    if (k === 'area') S.warea = v; else if (k === 'ref') S.wref = v; else if (k === 'branch') { S.focus = v; S.part = null; S.branchSel = null; }
     go(herePath(), true);
   },
   wclear: (a) => {
-    if (a === 'focus') S.focus = null; else if (a === 'area') S.warea = null; else if (a === 'ref') S.wref = null; else if (a === 'q') S.wq = '';
-    else { S.focus = null; S.warea = null; S.wref = null; S.wq = ''; S.wv = 'all'; S.why = []; }
+    if (a === 'focus') { S.focus = null; S.part = null; } else if (a === 'area') S.warea = null; else if (a === 'ref') S.wref = null; else if (a === 'q') S.wq = '';
+    else { S.focus = null; S.part = null; S.branchSel = null; S.warea = null; S.wref = null; S.wq = ''; S.wv = 'all'; S.why = []; }
     go(herePath(), true);
   },
   applyb: () => { S.held.work = 0; S.MS = S.M; render(); },
@@ -3449,8 +3525,9 @@ function closeInspector() {
     return;
   }
   const n = S.sel;
-  const g = S.planGroup;
-  const k = n != null ? 'tc-' + g + '-' + n : S.branchSel ? 'tb-' + S.branchSel : S.agentSel ? 'now-' + S.agentSel : null;
+  const pk = pickKey() || PLACE_ALL;
+  const k = n != null ? 'tc-' + pk + '-' + n : S.details && pickKey() ? 'wp-' + pickKey() : S.agentSel ? 'now-' + S.agentSel : null;
+  S.details = false;
   go(planPath(null));
   setTimeout(() => { const el = k && app.querySelector('#plan-b [data-k="' + CSS.escape(k) + '"], #now [data-k="' + CSS.escape(k) + '"]'); if (el) el.focus({ preventScroll: true }); }, 0);
 }
@@ -3595,7 +3672,7 @@ document.addEventListener('keydown', (e) => {
       a.blur(); return;
     }
     if (gPending) { gPending = false; showG(false); return; }
-    if (S.screen === 'work' && (S.sel != null || S.branchSel || S.agentSel)) { e.preventDefault(); closeInspector(); return; }
+    if (S.screen === 'work' && (S.sel != null || S.details || S.agentSel)) { e.preventDefault(); closeInspector(); return; }
     if (S.screen === 'rules' && (S.ruleSel || S.rbranch)) { e.preventDefault(); closeInspector(); return; }
     hideNote();
     return;
@@ -3649,7 +3726,7 @@ function planMove(d, a) {
   const all = $$('#plan-b .trow');
   const rows = S.sel != null ? all.filter((x) => x.dataset.act === 'tcard') : all;
   const focused = a && a.closest ? a.closest('#plan-b .trow') : null;
-  const open = S.sel != null && S.planGroup ? app.querySelector('#plan-b [data-k="tc-' + CSS.escape(S.planGroup) + '-' + S.sel + '"]') : null;
+  const open = S.sel != null ? all.find((x) => x.dataset.act === 'tcard' && cno(x.dataset.arg.slice(x.dataset.arg.lastIndexOf('|') + 1)) === S.sel) : null;
   const ref = focused && rows.includes(focused) ? focused : open;
   const n = ref ? rows[rows.indexOf(ref) + d] : rows[0];
   if (!n) return true;
@@ -3688,7 +3765,7 @@ function setHover(which) {
   prev.forEach((k) => { if (k !== which) releaseHold(k); });
 }
 function holding(which) {
-  if (which === 'work') { const chosen = S.sel != null || !!S.branchSel || !!S.agentSel; return S.screen === 'work' && (compact() ? !chosen && S.hover.work : S.hover.work || chosen); }
+  if (which === 'work') { const chosen = S.sel != null || !!S.details || !!S.agentSel; return S.screen === 'work' && (compact() ? !chosen && S.hover.work : S.hover.work || chosen); }
   if (which === 'queue') return S.screen === 'turn' && S.hover.queue;
   return false;
 }
@@ -3733,13 +3810,13 @@ function setMode(m) {
 }
 function pageKind() {
   if (!compact() || !S.ready) return '';
-  if (S.screen === 'work') return S.sel != null || S.branchSel || S.agentSel ? 'card' : '';
+  if (S.screen === 'work') return S.sel != null || S.details || S.agentSel ? 'card' : '';
   if (S.screen === 'rules') return S.ruleSel || S.rbranch ? 'card' : '';
   return '';
 }
 function viewKey() {
   const s = S.screen;
-  const part = s === 'turn' ? '' : s === 'work' ? [S.focus, S.sel, S.branchSel, S.agentSel].join(',') : s === 'rules' ? [S.rfocus, S.ruleSel, S.rbranch].join(',') : s === 'health' && S.phonePane.health === 'detail' ? S.healthSel : '';
+  const part = s === 'turn' ? '' : s === 'work' ? [S.focus, S.part, S.branchSel, S.sel, S.details, S.agentSel].join(',') : s === 'rules' ? [S.rfocus, S.ruleSel, S.rbranch].join(',') : s === 'health' && S.phonePane.health === 'detail' ? S.healthSel : '';
   return s + '|' + (part == null ? '' : part);
 }
 // The window's width, not the app's: a scrollbar that comes with the compact layout must not flip the mode back.

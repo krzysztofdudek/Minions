@@ -67,8 +67,8 @@ test('Plan is the tree of tags: no Group by is left, and the branches open are k
   assert.doesNotMatch(pageCode('planPath'), /\?by=/);
 });
 
-test('on a phone a chosen card, branch or agent of Work opens as a page with Back, and the rows of the tree reach 44 px', () => {
+test('on a phone a chosen card, branch details or agent of Work opens as a page with Back, a chosen place stays above its cards, and the rows of the tree reach 44 px', () => {
   assert.match(pageCode('treeAside'), /how === 'sheet' \? '<button[^']*data-act="closeinsp" data-k="insp-back">/);
-  assert.match(pageCode('pageKind'), /S\.screen === 'work'\) return S\.sel != null \|\| S\.branchSel \|\| S\.agentSel \? 'card' : ''/);
+  assert.match(pageCode('pageKind'), /S\.screen === 'work'\) return S\.sel != null \|\| S\.details \|\| S\.agentSel \? 'card' : ''/);
   assert.match(html, /#app \.tree \.rb, #app \.tree \.fold, [^{]*\{ min-height: 44px; \}/);
 });

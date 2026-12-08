@@ -280,11 +280,11 @@ test('page: who is at work shows a tile per agent with its kind, since when, its
 
 test('Plan puts nothing aside: no row or detail of the tree carries an act on a tag, and a tag put away stands under Put away', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
-  for (const name of ['treeHtml', 'treeBranch', 'treeBody', 'treeCardRow', 'treeDoneRow', 'treeBranchDetails', 'treeCardDetails', 'treeAgentDetails', 'treeRo']) {
+  for (const name of ['placesHtml', 'placeBranch', 'areaRow', 'cardsHtml', 'wCardRow', 'treeDoneRow', 'treeBranchDetails', 'treeCardDetails', 'treeAgentDetails', 'treeRo']) {
     assert.deepEqual([...pageCode(html, name).matchAll(/data-act="([a-z-]+)"/g)].map((m) => m[1]).filter((a) => RECORD_ACTS.includes(a) || /tag$/.test(a)), [], `${name} carries an act`);
   }
   assert.doesNotMatch(html, /function planRegister/);
-  assert.match(pageCode(html, 'treeHtml'), /if \(treeKids\(TREE_AWAY\)\.length \|\| X\.awayCards\.length\) parts\.push\(treeBranch\(TREE_AWAY, 0, true\)\);/);
+  assert.match(pageCode(html, 'placesHtml'), /if \(treeKids\(TREE_AWAY\)\.length \|\| X\.awayCards\.length\) parts\.push\(placeBranch\(TREE_AWAY, 0, true\)\);/);
   assert.match(html, /^const TREE_NAME = \{ '~notag': 'No tag', '~away': 'Put away', '~finished': 'Finished' \};$/m);
 });
 

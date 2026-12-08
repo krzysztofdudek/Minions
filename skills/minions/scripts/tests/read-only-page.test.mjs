@@ -165,7 +165,7 @@ test('each detail ends with Read only and the name to tell an agent, with Copy l
     const page = await context.newPage();
     const cases = [
       ['#/work/-/3', 'card 3'],
-      ['#/work?branch=release:1', 'tag release:1'],
+      ['#/work/release:1?details', 'tag release:1'],
       ['#/rules/-/D1', 'rule D1'],
     ];
     for (const [at, name] of cases) {
