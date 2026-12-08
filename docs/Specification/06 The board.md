@@ -144,7 +144,7 @@ Neither `show` nor `record` is worked in place (`--here`) or attached with `land
 
 ### 6.2 Acceptance: what lets a card into Ready
 
-A card of kind `idea` is never accepted at `card.add`: it waits in `ideas` whatever the words, the intake or a decision say, and only `accept` lets it in. Any other card is accepted at `card.add` when one of these holds:
+A card of kind `idea` is never accepted at `card.add`: it waits in `ideas` whatever the words, the intake or a decision say, and only `accept` lets it in. A requirement is agreed at `card.add` only by the owner's words: no decision and no intake agrees one an agent files (7.3, `accept`). Any other card is accepted at `card.add` when one of these holds:
 
 1. the owner filed it (`--words`, or the board page);
 2. its kind is `defect`, it names where it was found in work the owner asked for, and the tool saw it: it carries a probe that failed when it was registered.
@@ -164,7 +164,7 @@ When a pruning in force reaches that branch or those tags, it is not filed: it i
 It is no work and no question by itself: no lead is called on it, the owner is not asked, it carries no probe and no criterion of its own making, and it counts neither among the cards cut from the requirement it hangs under nor in a tag's progress.
 Its branch counts it: `show <requirement or card>` gives `proposed under it: 2 proposals that findings left, no work until agreed: 31 34`, `show tag:<t>` the same for every proposal under the tag, and `--json` gives `proposed`.
 A finding with the same title as an open proposal, compared without case and punctuation, or one that names it in `adds_to`, comes back to it instead of filing another.
-It reaches the owner as an idea with its plain line (7.3) only when work he ordered cannot be finished without deciding it (the finding names that card in `stops`, and the card is accepted, not dropped and not finished), when it came back three times, or when it argues with his words (a decision or an answer of his); the line says which.
+It reaches the owner as an idea with its plain line (7.3) only when work he ordered cannot be finished without deciding it (the finding names that card in `stops`, and the card is accepted, not dropped and not finished), when it came back three times, or when it argues with his words (a decision or an answer of his), or when its branch is set to ask him (`branch`, 7.3); the line says which.
 His `accept` agrees it as a requirement, and `drop` puts it away.
 An idea with a plain line is the owner's to accept or put away (`owner` lists it; `accept` and `drop` take his words). An idea about work he commissioned (it came from a batch or from a review of one, or its `caused_by` or `from_cards` names an accepted card, 7.3) is the lead's to decide: `accept --note` takes it into Ready as the lead's decision, and `defer` or `drop --why` puts it away.
 A card in `considering` waits the same way: it leaves by `accept`, `defer` or `drop`, exactly as an idea does.

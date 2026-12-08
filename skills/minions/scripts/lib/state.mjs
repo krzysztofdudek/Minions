@@ -814,6 +814,7 @@ export class Board {
     const stopped = this.cardsOf([...new Set(said.map((f) => f.stops).filter(Boolean))]).filter((c) => c.accepted && c.mark !== 'dropped' && !this.isDone(c));
     if (stopped.length) out.push({ kind: 'stops', cards: stopped.map((c) => c.no), text: `work you ordered cannot be finished without deciding it: card${stopped.length > 1 ? 's' : ''} ${stopped.map((c) => c.no).join(' ')}` });
     if (said.length >= 3) out.push({ kind: 'again', times: said.length, text: `it came back ${said.length} times` });
+    if (this.branchSetting(card).setting === 'ask') out.push({ kind: 'branch', text: 'its branch is set to ask you' });
     const words = [...new Set(said.map((f) => f.argues?.ref).filter((id) => ['decision', 'question'].includes(this.entity(id)?.kind_)))];
     if (words.length) out.push({ kind: 'words', refs: words.map((id) => this.label(id)), text: `it goes against your words in ${words.map((id) => this.label(id)).join(' ')}` });
     return out;
@@ -1960,6 +1961,8 @@ function acceptAtAdd(b, card, e) {
   const intake = b.config.get('intake');
   if (intake === 'closed') return null;
   if (card.kind === 'defect' && !e.waits && foundInAskedWork(b, card) && toolSawIt(b, card)) return { rule: 'defect', by: e.by, n: e.n };
+  // a requirement is agreed by the owner's words, or by the session in a branch he set to decide; no rule agrees one for an agent
+  if (card.kind === 'requirement') return null;
   for (const d of b.decisions.values()) {
     if (d.accepts && b.decisionInForce(d, e.at) && b.acceptsMatch(d.accepts, card, e.by)) return { rule: 'decision', decision: d.id, by: e.by, n: e.n };
   }
@@ -2278,7 +2281,7 @@ const HANDLERS = {
   'card.accept'(b, e) {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
-      if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : 'accept', by: e.by, n: e.n };
+      if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : e.session ? 'session' : 'accept', by: e.by, n: e.n };
       if (c) c.considered = null;
       if (c && e.unshown) c.unshownWork = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
       if (c) pinAgreed(c, e);

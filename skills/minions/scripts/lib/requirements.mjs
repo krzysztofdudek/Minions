@@ -43,17 +43,52 @@ function lift(ctx, rest) {
   ctx.out(`X${p.no} lifted: ${p.what} is no longer out of ${branchText(b, p.on)}`);
 }
 
-function branchOf(ctx, raw) {
+export const SETTINGS = {
+  written: 'written only: only the owner\'s words agree a requirement here',
+  decide: 'the session decides: the session may agree a requirement here, and so may the owner',
+  ask: 'ask me: only the owner\'s words agree a requirement here, and every proposal here goes to him',
+};
+
+// Each branch is written only, the session decides, or ask me; the owner's words set it, and the nearest setting above a requirement holds for it.
+export function cmdBranch(ctx) {
+  const [first, setting, ...rest] = ctx.args.pos;
+  if (!first) throw new UsageError('branch needs the requirement, card or tag whose setting it reads or sets', `${ctx.m} branch <card or tag> [written|decide|ask] --words "…"`);
+  if (rest.length) throw new UsageError('branch takes one branch and one setting', `${ctx.m} branch <card or tag> [written|decide|ask] --words "…"`);
+  const b = ctx.board();
+  const on = branchOf(ctx, first, 'a setting');
+  if (setting == null) {
+    const own = b.branchSettings.get(on);
+    const held = own ?? (on.startsWith('tag:') ? tagSetting(b, on.slice(4)) : b.branchSetting(b.cards.get(on)));
+    const json = { on: on.startsWith('tag:') ? { tag: on.slice(4) } : { card: b.cards.get(on).no }, setting: held.setting, from: held.on ? (held.on === on ? 'here' : branchText(b, held.on)) : 'the default', by: held.by ?? null, words: held.words ?? null };
+    if (ctx.json) return json;
+    ctx.out(`${branchText(b, on)}: ${SETTINGS[held.setting]} (${held.on ? (held.on === on ? `set here by ${held.by}${held.words ? ` ("${held.words}")` : ''} on ${localDay(held.at)}` : `from ${branchText(b, held.on)}`) : 'the default'})`);
+    return;
+  }
+  if (!SETTINGS[setting]) throw new UsageError(`a branch is written, decide or ask, got ${setting}`, ctx.cmd(`branch ${first} <written|decide|ask> --words "…"`));
+  ctx.requireOwner('the setting of a branch');
+  ctx.append([{ do: 'branch.set', on, setting }]);
+  ctx.out(`${branchText(b, on)} is set: ${SETTINGS[setting]}; it holds for everything under it that sets nothing nearer`);
+}
+
+function tagSetting(b, tag) {
+  for (let t = tag; t; t = b.tagParent(t)) {
+    const s = b.branchSettings.get(`tag:${t}`);
+    if (s) return s;
+  }
+  return { setting: 'written', on: null };
+}
+
+function branchOf(ctx, raw, noun = 'a pruning') {
   const b = ctx.board();
   const p = parseLabel(raw);
   if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) {
     const card = ctx.resolve(raw, ['card']);
-    if (card.mark === 'dropped') throw new Refusal(`card ${card.no} is dropped: nothing hangs under it to prune; ${NONE}`, ctx.cmd(`show ${card.no}`));
+    if (card.mark === 'dropped') throw new Refusal(`card ${card.no} is dropped: nothing hangs under it to ${noun === 'a pruning' ? 'prune' : 'set'}; ${NONE}`, ctx.cmd(`show ${card.no}`));
     return card.id;
   }
-  if (p) throw new Refusal(`${raw} is no card or tag: a pruning hangs on a requirement, a card or a tag; ${NONE}`, ctx.cmd('requirements'));
+  if (p) throw new Refusal(`${raw} is no card or tag: ${noun} hangs on a requirement, a card or a tag; ${NONE}`, ctx.cmd('requirements'));
   const tag = tagArg(ctx, raw.replace(/^tag:/, ''));
-  if (!b.seriesTags().includes(tag)) throw new Refusal(`there is no tag ${tag} on the board: a pruning hangs on a requirement, a card or a tag; ${NONE}`, ctx.cmd('list tags'));
+  if (!b.seriesTags().includes(tag)) throw new Refusal(`there is no tag ${tag} on the board: ${noun} hangs on a requirement, a card or a tag; ${NONE}`, ctx.cmd('list tags'));
   return `tag:${tag}`;
 }
 
