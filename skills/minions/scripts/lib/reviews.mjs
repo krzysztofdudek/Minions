@@ -3,7 +3,7 @@ import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git, writeRootPointer, topLevel, head, gitDir, commonDir, scopeFrom } from './git.mjs';
 import { runCommand } from './runs.mjs';
-import { recordedFiles, probeCwd, missingProbeFiles, probeMissingText, namesProbeFolder, probeFolderText, fileOutside, fileOutsideText, showsFault, unrunText, PROBE_TIMEOUT } from './probes.mjs';
+import { recordedFiles, probeCwd, missingProbeFiles, probeMissingText, namesProbeFolder, probeFolderText, fileOutside, fileOutsideText, showsFault, unrunText, PROBE_TIMEOUT, batchRepairFlags, debtRepairFlags } from './probes.mjs';
 import { fileCards, plainRefusal, KINDS, KINDS_TEXT, NEED_RE, RESULTS } from './cmd-board.mjs';
 import { plainProblem } from './plain.mjs';
 import { partsProblem, partsEvent, splitOption } from './asked.mjs';
@@ -12,7 +12,7 @@ import { spawnLines, notLandedLines, worktreePath, land, engineLands, newCode, h
 import { Refusal, realpath, cut, short, ensureDir, plural, insidePath, samePath } from './util.mjs';
 import { liveAgent } from './moves.mjs';
 import { boardFolder } from './health.mjs';
-import { reviewersClear, debtFlags, flagAuthors, flagSettled, unjudgedItems } from './flags.mjs';
+import { reviewersClear, debtFlags, flagAuthors, flagBatches, flagSettled, unjudgedItems } from './flags.mjs';
 import { protection } from './batches.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { breaksOf } from './breaks.mjs';
@@ -130,9 +130,10 @@ function batchFlags(ctx, batch, dir) {
   const whole = batch.base && batch.tip && !b.broughtNothing(batch) ? scopeFrom(dir, batch.base, batch.tip, b.target ? targetOf(b, batch.repo ?? null) : null) : null;
   const items = whole ? protection(dir, whole.from, batch.tip, b.config.get('land.size')).items : [];
   if (b.markersWaiting(batch)) items.push(`conflict markers in ${batch.lastBack.detail}, which sent it back`);
-  if (flagSettled(b, batch.id, items)) return [];
+  const repairs = batchRepairFlags(ctx, batch);
+  if (flagSettled(b, batch.id, items)) return repairs;
   const rest = unjudgedItems(b, batch.id, items);
-  return rest.length ? [{ ref: batch.id, items: rest }] : [];
+  return [...(rest.length ? [{ ref: batch.id, items: rest }] : []), ...repairs];
 }
 
 function debtPaths(ctx, repoDir, batches) {
@@ -160,8 +161,8 @@ export function openDebtReview(ctx, { area, repo, reviewer, model, engine = fals
     if (live) throw new Refusal(`V${open.no} is open on the debt and its reviewer A${live.no} is at work`, ctx.cmd(`log A${live.no}`));
     return reissue(ctx, open, `V${open.no} open: the debt · reviewer ${open.reviewer} · ${open.worktree} · a new code${takenText(open)}`, model, b.reviewCards(open));
   }
-  const flags = reviewersClear(b) ? debtFlags(b, repo ?? null, area ?? null) : [];
-  if (!engine) refuseWorker(ctx, flags.map((f) => b.batches.get(f.ref)).filter(Boolean));
+  const flags = reviewersClear(b) ? [...debtFlags(b, repo ?? null, area ?? null), ...debtRepairFlags(ctx, repo ?? null, area ?? null)] : [];
+  if (!engine) refuseWorker(ctx, flags.flatMap((f) => flagBatches(b, f)));
   if (!d.batches.length && !d.looks.length && !flags.length) throw new Refusal(`nothing landed${area ? ` in area ${area}` : ''} is waiting for a debt review`, ctx.cmd('next'));
   const repoDir = ctx.repoDir(repo ?? null, { quiet: true });
   const last = [...b.reviews.values()].filter((r) => r.kind === 'debt' && r.verdict && (r.repo ?? null) === (repo ?? null) && (r.area ?? null) === (area ?? null)).pop();

@@ -19,6 +19,21 @@ export const MARKERS_REVIEWED = 'conflict markers a reviewer cleared: ';
 
 const REMOVED_TEST_LINES = /^(deleted test lines: .+) \(-(\d+) \+\d+\)$/;
 
+export function openRepairs(p) {
+  const newest = new Map();
+  for (const r of p.repairs ?? []) {
+    for (const f of r.files ?? []) if (f.after) newest.set(f.path, { path: f.path, before: f.before, after: f.after, batch: r.batch ?? null, n: r.n, at: r.at });
+  }
+  return [...newest.values()].filter((x) => (p.files.find((f) => f.path === x.path)?.sha256 ?? null) !== x.after);
+}
+
+export function registerRepairs(p, repairs) {
+  p.files = p.files.map((f) => {
+    const r = repairs.find((x) => x.path === f.path && x.after);
+    return r ? { ...f, sha256: r.after } : f;
+  });
+}
+
 export function coveredBy(answered, item) {
   if (answered.includes(item)) return true;
   const m = REMOVED_TEST_LINES.exec(item);
@@ -2508,6 +2523,11 @@ const HANDLERS = {
     r.verdict = { verdict: e.verdict, findings: e.findings ?? [], covered: e.covered ?? null, not_covered: e.not_covered ?? null, drift: e.drift ?? [], flags: Array.isArray(e.flags) ? e.flags : [], n: e.n, at: e.at };
     for (const j of r.verdict.flags) {
       if (!j?.clear || e.by !== r.reviewer || !r.flags.some((f) => f.ref === j.ref)) continue;
+      const p = b.probes.get(j.ref);
+      if (p && !p.retired) {
+        registerRepairs(p, r.flags.find((f) => f.ref === j.ref)?.repairs ?? []);
+        continue;
+      }
       b.cleared.set(j.ref, { review: r.id, by: e.by, why: String(j.clear), tip: r.kind === 'batch' ? r.to : null, n: e.n, at: e.at });
       const x = b.batches.get(j.ref);
       if (x && b.markersWaiting(x)) x.markersFine = { files: markerFiles(x.lastBack), n: e.n, review: r.id, by: e.by };
@@ -2651,6 +2671,8 @@ const HANDLERS = {
   seen() {},
   fine(b, e) {
     if (e.by !== 'owner' || !e.ref) return;
+    const p = b.probes.get(e.ref);
+    if (p) registerRepairs(p, openRepairs(p));
     for (const d of b.flagDoubts(e.ref)) {
       const said = `the owner said the change in ${b.label(e.ref)} is fine`;
       if (d.lead.state === 'open') {
@@ -2665,7 +2687,7 @@ const HANDLERS = {
       if (b.markersWaiting(x)) x.markersFine = { files: markerFiles(x.lastBack), n: e.n };
       return;
     }
-    b.fine.add(e.ref);
+    if (!p || p.retired) b.fine.add(e.ref);
   },
   'review.code'(b, e) {
     const r = b.reviews.get(e.review);

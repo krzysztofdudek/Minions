@@ -6,6 +6,8 @@ import { runCommand, runTogether, probesDir } from './runs.mjs';
 import { topLevel, commonDir } from './git.mjs';
 import { Refusal, sha256File, samePath, insidePath, ensureDir, cut, waitForCalm } from './util.mjs';
 import { probeRoot, holdsFile } from './carried.mjs';
+import { openRepairs } from './state.mjs';
+import { doubtWaiting } from './flags.mjs';
 
 export const PROBE_TIMEOUT = 300;
 
@@ -226,17 +228,51 @@ export function noteRepairs(ctx, probe, batch = null) {
   return ctx.append([{ do: 'probe.repair', probe: p.id, files: changed, batch: batch ?? undefined }]);
 }
 
+function textOf(root, sha) {
+  if (!sha) return 'nothing (the file is gone)';
+  try {
+    return `"${cut(fs.readFileSync(probeText(root, sha), 'utf8').replace(/\s+/g, ' ').trim(), 300)}"`;
+  } catch {
+    return 'text not kept';
+  }
+}
+
 export function repairLines(ctx, b, batches) {
   const mine = new Set(batches.filter(Boolean).map((x) => x.id));
-  const text = (sha) => {
-    if (!sha) return 'nothing (the file is gone)';
-    try {
-      return `"${cut(fs.readFileSync(probeText(ctx.root, sha), 'utf8').replace(/\s+/g, ' ').trim(), 300)}"`;
-    } catch {
-      return 'text not kept';
-    }
-  };
+  const text = (sha) => textOf(ctx.root, sha);
   return [...b.probes.values()].flatMap((p) => (p.repairs ?? []).filter((r) => mine.has(r.batch)).flatMap((r) => r.files.map((f) => `- P${p.no} (card ${b.cards.get(p.card)?.no}) \`${cut(p.cmd, 120)}\`, file ${f.path}, changed in place and seen by ${b.label(r.batch)}: recorded ${text(f.before)}; now ${text(f.after)}`)));
+}
+
+function repairFlag(ctx, p, open) {
+  const b = ctx.board();
+  return {
+    ref: p.id,
+    items: open.map((x) => `changed in place by ${x.batch ? b.label(x.batch) : 'a run outside any batch'}, file ${x.path}: recorded ${textOf(ctx.root, x.before)}; now ${textOf(ctx.root, x.after)}`),
+    repairs: open.map((x) => ({ path: x.path, after: x.after })),
+  };
+}
+
+function judgeableRepairs(b, p, open) {
+  return open.length > 0 && !doubtWaiting(b, p.id) && !b.flagAnswered(p.id);
+}
+
+export function batchRepairFlags(ctx, batch) {
+  const b = ctx.board();
+  return [...b.probes.values()].flatMap((p) => {
+    if (p.retired) return [];
+    const open = openRepairs(p).filter((x) => x.batch === batch.id);
+    return judgeableRepairs(b, p, open) ? [repairFlag(ctx, p, open)] : [];
+  });
+}
+
+export function debtRepairFlags(ctx, repo, area) {
+  const b = ctx.board();
+  return [...b.probes.values()].flatMap((p) => {
+    const card = b.cards.get(p.card);
+    if (p.retired || (card?.repo ?? null) !== (repo ?? null) || (area != null && card?.area !== area)) return [];
+    const open = openRepairs(p).filter((x) => x.batch == null || b.batches.get(x.batch)?.state === 'landed');
+    return judgeableRepairs(b, p, open) ? [repairFlag(ctx, p, open)] : [];
+  });
 }
 
 // The board's folder is not in git, so no batch or target checkout has it: a command that names a file there by a path from its own folder can run only from the board root.
