@@ -195,6 +195,11 @@ function highestN(root) {
 
 export const STATE_MAX_AGE = 30000;
 
+// A running engine changes the record every few seconds, and a busy board takes seconds to build;
+// rebuilding on every change lets the requests of open pages pile up until the hub stops answering.
+// A build that is quick is redone on every change, so a small board shows each change at once.
+export const settle = (built) => ((built.took ?? 0) < 250 ? 0 : 3 * built.took);
+
 function stamp(file) {
   try {
     const st = fs.statSync(file);
@@ -230,10 +235,12 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE } = {}) {
   const fresh = (since = null) => {
     const sig = stateSignature(root);
     const was = held.get(since);
-    if (was && was.sig === sig && realMs() - was.at < maxAge) return was;
+    if (was && realMs() - was.at < (was.sig === sig ? maxAge : settle(was))) return was;
     const ctx = rootCtx(root);
     if (since != null) ctx.since = since;
+    const t0 = realMs();
     const h = { sig, at: realMs(), board: boardJson(ctx), sent: null };
+    h.took = realMs() - t0;
     held.delete(since);
     held.set(since, h);
     if (held.size > 4) held.delete(held.keys().next().value);

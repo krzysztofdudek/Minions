@@ -17,7 +17,7 @@ import { SCRIPT } from './context.mjs';
 import { engineApplies } from './state.mjs';
 import { isSharedRecord, syncInBackground } from './sync.mjs';
 import {
-  PAGE_DIR, PAGE_FILE, TYPES, NO_FRAMES, send, sendJson, sendPacked, sendStill, sendFont, pageWithToken, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer, lookForServer, silentStatus, silentRefusal,
+  PAGE_DIR, PAGE_FILE, TYPES, NO_FRAMES, send, sendJson, sendPacked, sendStill, sendFont, pageWithToken, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer, lookForServer, silentStatus, silentRefusal, settle,
 } from './server.mjs';
 import { userDir, settingsFile, readSettings, machineName } from './machine.mjs';
 import { seatsView, machineCap, capSetting } from './seats.mjs';
@@ -184,9 +184,10 @@ export function hubState(roots, cache = new Map(), patterns = [], hubPid = proce
   const boards = roots.map((root) => {
     const sig = hubSignature([root]);
     const hit = cache.get(root);
-    if (hit && hit.sig === sig && realMs() - hit.at < 15000) return hit.summary;
+    if (hit && realMs() - hit.at < (hit.sig === sig ? 15000 : settle(hit))) return hit.summary;
+    const t0 = realMs();
     const summary = boardSummary(root, hubPid);
-    cache.set(root, { sig, at: realMs(), summary });
+    cache.set(root, { sig, at: realMs(), summary, took: realMs() - t0 });
     return summary;
   });
   for (const k of cache.keys()) if (!roots.includes(k)) cache.delete(k);
