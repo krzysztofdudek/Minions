@@ -11,7 +11,7 @@ import { clockMs } from './clock.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 // a batch sent back for what its worker did not cause costs it no attempt
-const FREE_BACKS = new Set(['below', 'question', 'criteria']);
+const FREE_BACKS = new Set(['below', 'question', 'criteria', 'wording']);
 const TOOL_TAGS = new Set(['blocker', 'flaky']);
 
 export const MARKERS_ITEM = 'conflict markers the owner cleared: ';
@@ -2228,7 +2228,7 @@ const HANDLERS = {
     batch.green = null;
     if (e.kind === 'closed') batch.pr = null;
     batch.state = 'back';
-    if (e.kind !== 'question' && e.kind !== 'criteria') batch.backs++;
+    if (e.kind !== 'question' && e.kind !== 'criteria' && e.kind !== 'wording') batch.backs++;
     batch.backList.push(f);
     batch.lastBack = f;
     buildsUnder(b, batch, e.at);

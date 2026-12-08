@@ -1054,7 +1054,7 @@ export function cmdEdit(ctx) {
     if (r.unrun) throw new Refusal(`the probe shows nothing (R${r.run.no}): ${unrunText(r.run)}; nothing of the edit is recorded`, ctx.retry('', { drop: ['probe'] }) + ' --probe "<a command that exits 1 while the fault is there>"');
     probeLine = `P${r.probe.no} registered: red now (R${r.run.no})`;
   }
-  const back = criteriaBack(ctx, card, set);
+  const back = criteriaBack(ctx, card, set) ?? wordingBack(ctx, card, set);
   if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set }, ...(back ? [back.event] : [])]);
   if (probeLine) ctx.out(probeLine);
   ctx.out(`${card.no} edited${keys.length ? `: ${keys.join(', ')}` : ''} · ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
@@ -1074,6 +1074,24 @@ function criteriaBack(ctx, card, set) {
   return {
     event: { do: 'batch.fail', batch: x.id, kind: 'criteria', card: card.id, detail: `${who} changed the criteria of card ${card.no} after B${x.no} was sent to its worker`, commit: at ?? undefined },
     line: `B${x.no} carries card ${card.no}: back to its worker, whose next report answers the criteria as they read now`,
+  };
+}
+
+// its worker was sent with the title and the why as they read then, and only a batch sent back reaches it
+function wordingBack(ctx, card, set) {
+  const b = ctx.board();
+  if (!b.inOpenBatch(card)) return null;
+  const parts = [];
+  if ('title' in set && (set.title ?? null) !== (card.title ?? null)) parts.push('title');
+  if ('why' in set && (set.why ?? null) !== (card.why ?? null)) parts.push('why');
+  if (!parts.length) return null;
+  const what = parts.join(' and ');
+  const x = b.batchOf(card);
+  const at = (x.worktree && fs.existsSync(x.worktree) ? head(x.worktree) : null) ?? x.tip;
+  const who = ctx.isOwner ? 'the owner' : ctx.who.by;
+  return {
+    event: { do: 'batch.fail', batch: x.id, kind: 'wording', card: card.id, detail: `${who} changed the ${what} of card ${card.no} after B${x.no} was sent to its worker: what Cards shows now holds`, commit: at ?? undefined },
+    line: `B${x.no} carries card ${card.no}: back to its worker, which reads the card's new ${what} under Cards`,
   };
 }
 
