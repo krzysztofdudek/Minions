@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, git, PATIENCE, TOOL } from './helpers.mjs';
+import { spawn } from 'node:child_process';
+import { withEnv, git, PATIENCE, TOOL, SCRIPT, track, until } from './helpers.mjs';
 import { S, setup, of, settle } from './engine-kit.mjs';
 import { PRESETS } from '../lib/presets.mjs';
 import { buildArgv, promptInput } from '../lib/runners.mjs';
@@ -216,6 +217,27 @@ test('t3-workflow: a worker whose run T3 ended while its thread still waits or w
   const end = readMessages('t3-json', agentLog(e, 1)).items.filter((m) => m.kind === 'ends');
   assert.equal(end.length, 1);
   assert.equal(end[0].text, 'reported B1', 'the attempt ends with the thread\'s last word, not the turn the run ended on');
+}));
+
+test('t3-workflow: an engine killed with SIGKILL while a worker\'s thread still works leaves the worker to the next engine, which takes it up and lands its work with no second worker', { skip: process.platform === 'win32' }, withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  setup(e);
+  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  t.mode('linger');
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  const shows = () => t.calls().filter((c) => c[0] === 'thread' && c[1] === 'show').length;
+  const first = track(spawn(process.execPath, [SCRIPT, '_engine'], { cwd: e.dir, env: e.env(), stdio: 'ignore' }));
+  await until('the engine looks at the worker\'s waiting thread', () => shows() >= 1);
+  const exited = new Promise((resolve) => first.once('exit', resolve));
+  first.kill('SIGKILL');
+  await exited;
+  assert.deepEqual(of(e, 'agent.end'), [], 'the worker did not end with the engine');
+  assert.ok(!t.calls().some((c) => c[1] === 'cancel'), 'the worker\'s run is not cancelled');
+  fs.writeFileSync(path.join(t.state, 'release'), '');
+  await drive(e, () => e.json(['show', '1']).column === 'done' && of(e, 'agent.end').length === 1, 'the landing');
+  assert.deepEqual(of(e, 'agent.start').filter((a) => a.role === 'worker').map((a) => a.attempt), [1], 'no second worker');
+  assert.equal(of(e, 'agent.end')[0].state, 'done');
+  assert.equal(t.starts().filter((x) => /brief B1\b/.test(x.payload.prompt)).length, 1, 'B1\'s worker is started in T3 once');
 }));
 
 test('t3-workflow: stopping a worker whose run has ended while its thread still works is refused, and the worker ends with its thread', withEnv({}, async (e) => {
