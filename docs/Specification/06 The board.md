@@ -220,7 +220,7 @@ A probe written as a script exits 2 when its setup fails, so a fault it cannot r
 - A probe of a done card is **standing**.
   Standing probes run as one gate, when `probes.when` says (4): every 5 landings on the target's tip unless the owner set otherwise, before every landing, or only before a release (7.7, Gates on an interval).
   The probes of one landing run several at once, up to `land.parallel`, and are recorded in their order as if they ran one after another: each run with its output and exit, the first red the last one recorded, and no probe started after a red; a standing probe red on the target's own tip too is known (7.7, step 4), and the rest run after it.
-  The probes of a gate on an interval run several at once the same way, but a red one does not end the run: the probes after it run too, so that the gate knows each one that is red.
+  The probes of a gate on an interval run at once, as many as the machine has cores less one, but a red one does not end the run: the probes after it run too, so that the gate knows each one that is red.
   A probe that cannot run beside others is marked with `probe exclusive <P> --why "…"` and runs alone; `--off` takes the mark away.
   Run before every landing, a standing probe that turns red makes the landing red and the answer names the card it guards: `P7 (card 41: <title>) fails after this change`; unless it is red on the target's own tip too, or already known red there, and then it charges nobody (7.7, step 4).
   Run on an interval, one that turns red stops no landing: the engine finds the landing that broke it and files a defect (7.7, Gates on an interval).

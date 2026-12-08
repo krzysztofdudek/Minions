@@ -27,7 +27,7 @@ import { runnerOf, refuseWorkflowsOff, stopAgentTree, reconcileAgents, lingering
 import { SCRIPT } from './context.mjs';
 import { gatesAfter } from './gates.mjs';
 import { CHANGELOG, parseChangelog, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
-import { Refusal, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
+import { Refusal, LockHeld, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
 
 export function workerPrompt(ctx, role, lbl, dir, code) {
   return `You are a Minions ${role}. Go to ${dir} and run: ${ctx.m} brief ${lbl}${code ? ` --code ${code}` : ''}. Do what it prints. End with the one line the tool gives you.`;
@@ -1789,6 +1789,59 @@ export function atCommit(ctx, repoDir, name, commit, fn) {
   }
 }
 
+function withLandLock(ctx, repoDir, fn) {
+  const release = landLock(ctx, repoDir, { waitMs: 0 });
+  try {
+    return fn();
+  } finally {
+    release();
+  }
+}
+
+function sweepHold(repoDir, wt) {
+  return path.join(commonDir(repoDir), `minions-sweep-${path.basename(wt)}.lock`);
+}
+
+// A gate's sweep runs in a folder at the target's tip, under a lock of its own while the probes run: a landing clears the recorded folders but skips a held one.
+// The landing lock is taken only to make the folder and to end it, so a landing goes on while the probes run.
+export function sweepAt(ctx, repoDir, name, commit, fn) {
+  const wt = landingPlace(ctx, repoDir, name);
+  const lines = [];
+  const hold = dirLock(sweepHold(repoDir, wt), { waitMs: 0, staleMs: null, pidCheck: true });
+  let recorded = false;
+  try {
+    let made;
+    try {
+      made = withLandLock(ctx, repoDir, () => {
+        recordCheckout(repoDir, wt, true);
+        recorded = true;
+        return git(repoDir, ['worktree', 'add', '-q', '--detach', wt, commit], { allowFail: true });
+      });
+    } catch (e) {
+      if (e instanceof LockHeld) return { lines, made: false, busy: true };
+      throw e;
+    }
+    if (!made.ok) {
+      lines.push(`git could not make ${wt}: ${cut(made.err.split('\n')[0], 200)}`);
+      return { lines, made: false };
+    }
+    return { lines, made: true, value: fn(wt) };
+  } finally {
+    if (recorded) lines.push(...endSweepFolder(ctx, repoDir, wt));
+    hold();
+  }
+}
+
+// a landing that holds the lock leaves the folder recorded, and the next landing clears it
+function endSweepFolder(ctx, repoDir, wt) {
+  try {
+    return withLandLock(ctx, repoDir, () => endLandingFolder(ctx, repoDir, wt));
+  } catch (e) {
+    if (e instanceof LockHeld) return [];
+    throw e;
+  }
+}
+
 // an engine driven on another machine lands no batch whose checkout is here, so the report lands it
 export function engineLands(ctx) {
   const b = ctx.board();
@@ -1908,8 +1961,22 @@ function endLandingFolder(ctx, repoDir, wt) {
   return [...stays, ...containerLines(dirs, wt)];
 }
 
+// a folder a sweep holds is skipped: the sweep ends it, or a later landing does once the sweep is over
 function clearCheckouts(ctx, repoDir) {
-  return recordedCheckouts(repoDir).flatMap((wt) => endLandingFolder(ctx, repoDir, wt));
+  return recordedCheckouts(repoDir).flatMap((wt) => {
+    let hold;
+    try {
+      hold = dirLock(sweepHold(repoDir, wt), { waitMs: 0, staleMs: null, pidCheck: true });
+    } catch (e) {
+      if (e instanceof LockHeld) return [];
+      throw e;
+    }
+    try {
+      return endLandingFolder(ctx, repoDir, wt);
+    } finally {
+      hold();
+    }
+  });
 }
 
 // a refused step shows the lines already made before it

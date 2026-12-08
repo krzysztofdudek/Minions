@@ -71,7 +71,7 @@
   Any caller may move a card, accepted or not.
   The answer gives the card's place in its column and, when the card has one, in the whole order: `12 is 2 of 5 in ready · 7 of 31 in the whole order`.
   The tool records `card.rank` for the moved card, and also for the cards right after its new place when their ranks leave no room between them; those keep their order.
-- `probe <card> "<command>" [--at <commit>]`; `probe retire <P> …`; `probe exclusive <P> [--off] --why "…"` (the probe runs alone at a landing and in a gate on an interval, 6.4); `probes` (lists them with their last result)
+- `probe <card> "<command>" [--at <commit>]`; `probe retire <P> …`; `probe exclusive <P> [--off] --why "…"` (the probe runs alone at a landing and in a gate on an interval, 6.4); `probes` (lists them with their last result); a probe that reads a file of the tool's own source (`skills/minions/scripts/lib` or `skills/minions/page`) is refused, since a probe drives a command or the page
 - `exhibit <card> <file> [--caption "…"]`: copies the file into `local/exhibits/<card>/` and records it.
 - `send <cards> --to <file>`; `send --results <cards|all> --to <file>`; `send --back <cards>`; `take <file>` (7.10).
 - `decide "<text>" [--scope <s>]… [--replaces <D>] [--over <D>] [--accepts "<selector>"] [--until <card, tag or date>] [--boundary]` Scopes: `lead`, `all`, `worker`, `reviewer`, `once` (recorded, reaches nobody), `area:<a>`, `tag:<t>`, `card:<cards>`. There is no default scope.
@@ -681,7 +681,7 @@ A check or the standing probes set to a number N (4) is an interval gate: it run
 The engine runs it in its landing thread after the landings of a pass (11.1, step 2b); without the engine, or with the engine on another machine, `land` and a report that lands run it after their landing.
 It runs in a folder of its own at the tip, named `<loop>-gate-<name>-<token>` under the `worktrees` pattern, removed after with its dev containers; its runs are recorded with `where: target`, and the record holds one `gate` event for each run.
 Green: `the standing probes (every 5 landings) at abc1234 after 5 landings: green 306/306`, or `check full (every 3 landings) at abc1234 after 3 landings: green (R40)`.
-Its standing probes run several at once, up to `land.parallel`, an exclusive one alone (6.4); a red probe does not end the run, so the gate knows each one that is red.
+Its standing probes run at once, as many as the machine has cores less one, an exclusive one alone (6.4); a red probe does not end the run, so the gate knows each one that is red. The sweep takes the landing lock only to make and to end its folder, so a landing goes on while the probes run.
 The probes of finished cards that wait for a green run on the target (6.4) run with it.
 Red stops no landing.
 For each red part (the check, or each red probe) that no open defect of an earlier run fixes yet, the engine halves the landings since the last commit of the target that part was seen green at (a landing's run or a run on the target): it runs the red parts in the middle, and goes on in the older half when one is red there, in the newer one when none is, until one landing is left, the first where it is red. Parts still red that were green there broke at a later landing, and they are halved again the same way.
