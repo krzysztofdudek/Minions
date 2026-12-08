@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { dispatch, dispatchLines, report, land, landHere, revert, closedRevert, takeover, cancel, adopt, waitsForCheckout, recordPr, closedPr, tidyFinished } from './batches.mjs';
+import { dispatch, dispatchLines, report, land, landHere, revert, closedRevert, takeover, cancel, adopt, waitsForCheckout, recordPr, closedPr, tidyFinished, catchUpOf, catchUpText } from './batches.mjs';
+import { gatesAfter } from './gates.mjs';
 import { openReview, openDebtReview, verdict, checkCode, reviewCode } from './reviews.mjs';
 import { brief, visitBrief, leadSituation } from './briefs.mjs';
 import { recordSeen, lookPr, wakePr } from './care.mjs';
@@ -143,6 +144,9 @@ export function cmdRun(ctx) {
     return { run: `R${run.no}`, state: 'running' };
   }
   ctx.out(runLine(nb, run));
+  const told = w.batch ? nb.batches.get(w.batch) : null;
+  const catchUp = told ? catchUpOf(ctx, told) : null;
+  if (catchUp) ctx.out(`B${told.no} ${catchUpText(ctx, told, catchUp)}`);
   if (r.flakyCard) ctx.out(r.flakyCard);
   if (run.exit !== 0) {
     ctx.exitCode = 1;
@@ -225,6 +229,7 @@ export function cmdLand(ctx) {
   const batch = batchArg(ctx);
   const r = land(ctx, batch, { auto: false, named: a.get('commit') ?? null });
   r.lines.forEach((l) => ctx.out(l));
+  if (r.landed) gatesAfter(ctx, batch.repo ?? null).forEach((l) => ctx.out(l));
   if (r.busy) ctx.exitCode = 1;
 }
 
@@ -476,7 +481,7 @@ export function cmdStop(ctx) {
     throw new Refusal(`A${a.no} runs on ${where}, so this machine cannot stop it`, `do: run ${ctx.cmd(`stop A${a.no}`)} on ${where}`);
   }
   if (lingeringThreadOf(ctx, a)) throw new Refusal(`A${a.no} is not stopped: its run in T3 has ended, but its thread still works, and Minions cannot stop a T3 thread`, `do: stop its thread in T3; A${a.no} ends when the thread does`);
-  stopAgentTree(ctx, a);
+  stopAgentTree(ctx, a, 'minions stop was run for it');
   reconcileAgents(ctx);
   const b = ctx.board();
   const ref = a.ref ? b.label(a.ref) : null;

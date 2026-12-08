@@ -16,8 +16,10 @@ Configuration is the fold of `config` events over these defaults.
 | `checks.<name>.exclusive` | `false` | the check runs alone on this machine: the tool takes a machine-wide lock for it |
 | `checks.<name>.retries` | `0` | reruns after a red result; red then green on one commit marks the run flaky |
 | `checks.<name>.timeout` | `1800` | seconds |
-| `land.check` | the first check the board was given, whatever its name | check run on the merged result |
-| `land.probes` | `all` | probes run on the merged result: `all` standing probes, or `batch` (only the batch's own) |
+| `checks.<name>.when` | `landing` for the first check the board was given, whatever its name; `release` for every other | when the check runs as a gate (7.7, Gates on an interval): `landing` (on the merged result before every landing; red sends the batch back), a number N (on the target's tip after every N landings, beside them), or `release` (only at the release gate, `gate`); every check runs at the release gate whatever its setting |
+| `probes.when` | `5` | when the standing probes run, as one gate, with the same values as `checks.<name>.when`; the probes of the batch's own cards and the twins it brings run before every landing whatever it says |
+| `land.check`, `land.probes`, `checkpoint.check` | none | the older way, still read: `land.check <name>` (or `none`) reads as `checks.<name>.when landing` for that check and `release` for every other, unless a check has its own `when`; `land.probes all` reads as `probes.when landing` and `batch` as `release`, unless `probes.when` is set; `checkpoint.check` reads as `release` for that check, which every check is at the release gate anyway; nothing is written into the record when they are read |
+| `land.parallel` | `4` | how many probes of one landing or one gate on an interval run at once; `1` runs them one after another (6.4) |
 | `land.auto` | `true` | land at report time when the gate allows; with the engine driven on this machine, the engine lands instead (7.7, Landing together) |
 | `land.size` | `1048576` | bytes; a landing that adds or changes a file larger than this is flagged as a protection change (9) |
 | `deliver` | `local` | how work reaches the target: `local` (the tool moves the target after the landing check, 7.7) or `pr` (through pull requests into the target on the remote, 7.7.1) |
@@ -34,7 +36,6 @@ Configuration is the fold of `config` events over these defaults.
 | `checkpoint.cards` | `15` | review debt threshold in cards |
 | `checkpoint.lines` | `2000` | review debt threshold in changed lines |
 | `checkpoint.look` | `1440` | minutes a card may wait for someone's look (a `[see]` criterion, 6.3) before a debt review starts, whatever the debt's count (6.6, 7.6, 11.1) |
-| `checkpoint.check` | `full` when `checks.full` exists | check expected green at the tip for the release gate |
 | `rounds` | `2` | most review rounds on one batch |
 | `attempts` | `3` | most times one batch comes back to its worker before the lead is called; a landing conflict with a tip of the target the batch has not met before is not counted |
 | `takeovers` | `2` | most times one batch is taken over; after that the engine asks the owner |
@@ -84,9 +85,9 @@ Who clears a change to what protects (9): the owner, with `fine`, always.
 A reviewer, only while the owner has `review.clears` on: it clears a change listed in its brief with a reason, which the record keeps as what that reviewer said, never as something seen; or it doubts it, and then the change stays flagged until the owner answers the question the lead writes him (7.6).
 A reviewer never judges a change it made: a review whose list holds a change of a batch it worked, or a probe it retired, is refused, as for the scope of a verdict.
 
-`seen` is not a command: only the board page records it, when the owner presses "I have seen these" on Rules or on Plan, and the page asks first.
+`seen` is not a command: only the board page records it, when the owner presses "I have seen these" on Rules, and the page asks first.
 The list of what was recorded in his name ends at the last `seen` that came from the board, so an agent cannot hide an invented act behind an invented `seen`.
-The same `seen` is the line the screen Plan marks its changes from (10.3): the board as it stood then is the record's events folded up to it, and with no `seen` yet it is the board at `init`.
+The same `seen` is the line Work marks its changes from (10.3): the board as it stood then is the record's events folded up to it, and with no `seen` yet it is the board at `init`.
 There is one mark of what he has seen, not one per screen.
 
 The worker of an open batch cannot edit the cards of that batch at all: it reports, and the report is the record.

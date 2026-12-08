@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, codeOf, wtOf, stubDocker, PROCESSES } from './helpers.mjs';
+import { withEnv, script, git, commitFile, codeOf, wtOf, stubDocker, PROCESSES, probeScript } from './helpers.mjs';
 import { testClock } from '../lib/clock.mjs';
 
 function setup(e) {
@@ -40,7 +40,7 @@ test('a critical batch waits for a review; a failing probe sends it back; the fi
   assert.match(brief, /^# Reviewer brief · review V1 of batch B1$/m);
   assert.match(brief, /This batch holds a critical card/);
   const closed = probeFile(e, 'V1/closed.mjs', "import fs from 'node:fs';\nprocess.exit(fs.readFileSync('auth.txt', 'utf8').includes('closed') ? 0 : 1);\n");
-  const passing = script(e, 'pass.mjs', 'process.exit(0)\n');
+  const passing = probeFile(e, 'V1/pass.mjs', 'process.exit(0)\n');
   inbox(e, 'V1', { findings: [
     { plain: 'The owner would lose time.', title: 'auth stays open', why: 'anyone gets in', where: 'auth.txt:1', blocks: true, probe: closed, about: 1 },
     { plain: 'The owner would lose time.', title: 'already fine', why: 'x', blocks: true, probe: passing },
@@ -194,6 +194,20 @@ test('the review code: verdict and brief need the code of the review; the worker
   assert.equal(e.events().find((x) => x.do === 'review.verdict').by, 'r1');
 }));
 
+test('a debt review asked for again while one is open brings that review again and opens no second one', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'one', '--c', '[see] reads well', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'two', '--c', '[see] reads well', '--area', 'b', '--words', 'w']);
+  e.ok(['done', '1', '2', '--note', 'finished by hand']);
+  assert.match(e.ok(['review', '--debt']), /^V1 open: the debt/m);
+  assert.match(e.ok(['review', '--debt']), /^V1 open: the debt/m);
+  assert.doesNotMatch(e.ok(['list', 'reviews']), /^V2 /m);
+  e.ok(['add', 'three', '--c', '[see] reads well', '--area', 'c', '--words', 'w']);
+  e.ok(['done', '3', '--note', 'finished by hand']);
+  assert.match(e.ok(['review', '--debt']), /^V1 open: the debt/m);
+  assert.doesNotMatch(e.ok(['list', 'reviews']), /^V2 /m);
+}));
+
 test('after a debt review, the [see] criteria of a card a blocker is about are satisfied when the blocker card is done', withEnv({}, (e) => {
   setup(e);
   e.ok(['set', 'checkpoint.cards', '5', '--words', 'w']);
@@ -246,7 +260,7 @@ test('a finding filed from a review before its verdict is not accepted; after th
   inbox(e, 'V1', { findings: [{ plain: 'The owner would lose time.', title: 'a small defect', why: 'users see it', blocks: false }] });
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(rv)]), /1 card filed \(3\)/);
   assert.equal(e.json(['show', '3']).column, 'ideas');
-  const fail = script(e, 'fail.mjs', 'process.exit(1)\n');
+  const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'late', '--kind', 'defect', '--from', 'V1', '--probe', fail]), /^4 ready \(defect from V1\)/m);
   assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'late and unshown', '--kind', 'defect', '--from', 'V1']), /^5 ideas/m);
   assert.equal(e.json(['show', '2']).column, 'ideas');
@@ -380,4 +394,18 @@ test('a debt review whose checkout git cannot remove keeps its dev container', {
   assert.ok(fs.existsSync(wt));
   assert.deepEqual(docker.calls('rm'), []);
   assert.deepEqual(docker.left(), { id1: wt });
+}));
+
+test('a blocking finding whose probe fails for another reason than the defect does not block: it becomes a card without it', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'auth check', '--c', 'works', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'auth.txt', 'open\n', '1: auth');
+  e.ok(['report', 'B1', '--done', 'all', '--note', 'auth.txt'], { cwd: wt });
+  const rv = e.ok(['review', 'B1']);
+  inbox(e, 'V1', { findings: [{ plain: 'The owner would lose time.', title: 'cannot look', why: 'its setup broke', blocks: true, probe: probeFile(e, 'V1/blind.mjs', 'process.exit(2)\n') }], covered: 'auth.txt', not_covered: 'nothing else' });
+  const v = e.ok(['verdict', 'V1', '--code', codeOf(rv)], { cwd: wt });
+  assert.match(v, /"cannot look": its probe shows nothing \(R\d+\): it exits 2, not 1: a probe exits 1 to show its fault, and any other failure says it could not run; it becomes a card, not a blocker/);
+  assert.doesNotMatch(v, /confirmed finding/);
+  assert.equal(e.events().filter((x) => x.do === 'probe.add').length, 0);
 }));

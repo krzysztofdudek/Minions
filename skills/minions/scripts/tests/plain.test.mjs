@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, codeOf, parts } from './helpers.mjs';
+import { withEnv, script, commitFile, codeOf, parts, probeScript } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { openLead } from '../lib/briefs.mjs';
@@ -88,8 +88,8 @@ test('the owner\'s list holds each idea with a plain line; the lead brief on wai
   e.ok(['add', 'photos vanish', '--kind', 'idea', '--why', 'cache', '--plain', PLAIN]);
   e.ok(['add', 'old idea', '--kind', 'idea', '--why', 'older', '--plain', 'Older ideas wait for you too.']);
   append(e.dir, { by: 'w1' }, [{ do: 'card.add', no: '+', title: 'filed before plain lines', kind: 'idea', why: 'legacy', criteria: [], tags: [], after: [], caused_by: [] }]);
-  assert.match(e.ok(['owner']), new RegExp(`^1\\. idea 1 · photos vanish: ${PLAIN.replace(/\.$/, '')} {3}→ minions accept 1 --words "…"$`, 'm'));
-  assert.match(e.ok(['owner']), /^2\. idea 2 · old idea: Older ideas wait for you too {3}→ minions accept 2 --words "…"$/m);
+  assert.match(e.ok(['owner']), new RegExp(`^1\\. 1 · idea · photos vanish: ${PLAIN.replace(/\.$/, '')} {3}→ minions accept 1 --words "…"$`, 'm'));
+  assert.match(e.ok(['owner']), /^2\. 2 · idea · old idea: Older ideas wait for you too {3}→ minions accept 2 --words "…"$/m);
   assert.deepEqual(e.json(['owner']).waiting.map((w) => [w.kind, w.label]), [['idea', '1'], ['idea', '2']]);
   const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
   ctx.root = e.dir;
@@ -121,7 +121,7 @@ test('a finding of a verdict needs a plain line, refused before its probe runs',
   commitFile(wt, 'auth.txt', 'open\n', '1: auth');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   const rv = e.ok(['review', 'B1']);
-  const fail = script(e, 'fail.mjs', 'process.exit(1)\n');
+  const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   inbox(e, 'V1', { findings: [{ title: 'a nicer word', why: 'reads oddly', blocks: false, plain: 'Words on the page read better.' }, { title: 'auth stays open', why: 'anyone gets in', blocks: true, probe: fail, about: 1 }] });
   const before = e.events().length;
   const bad = e.run(['verdict', 'V1', '--code', codeOf(rv)], { cwd: wt });
@@ -160,16 +160,17 @@ test('an idea waiting for the owner carries its plain line to the owner\'s list,
   e.ok(['add', 'photos vanish', '--kind', 'idea', '--why', 'cache', '--plain', PLAIN]);
   assert.deepEqual(e.json(['owner']).waiting.find((w) => w.kind === 'idea').plains, { 1: PLAIN });
   assert.deepEqual(boardSummary(e.dir).items.find((w) => w.kind === 'idea').plains, { 1: PLAIN });
-  const hub = fs.readFileSync(path.join(import.meta.dirname, '..', 'page', 'hub.html'), 'utf8');
-  assert.match(hub, /<p data-k="idea-plain">' \+ esc\(plain\) \+ '<\/p>/);
+  const page = fs.readFileSync(path.join(import.meta.dirname, '..', 'page', 'index.html'), 'utf8');
+  assert.match(page, /if \(w\.kind === 'idea'\) return \(\(w\.plains \|\| \{\}\)\[w\.card\]\) \|\| w\.title;/, 'the plain line is the title of the idea on For you');
+  assert.match(fs.readFileSync(path.join(import.meta.dirname, '..', 'lib', 'hub.mjs'), 'utf8'), /const BOARD_PARTS = \[[^\]]*'itemTitle'/, 'the hub takes the same title');
 }));
 
 test('the board page shows the plain line first and the why under it, marked for agents', () => {
   const html = fs.readFileSync(path.join(import.meta.dirname, '..', 'page', 'index.html'), 'utf8');
-  assert.match(html, /const plain = \(it\.plains \|\| \{\}\)\[n\]/);
-  assert.match(html, /'<span class="plain">' \+ esc\(plain\) \+ '<\/span>' : ''\) \+ \(why \? '<small>' \+ \(plain \? '<span class="agents">for agents<\/span>'/);
-  assert.match(html, /<span class="lbl">For you<\/span><p data-k="card-plain">' \+ esc\(c\.plain\)/);
-  assert.match(html, /<span class="lbl" style="margin-top:12px">Why, for agents<\/span>/);
+  assert.match(html, /if \(w\.kind === 'idea'\) return \(\(w\.plains \|\| \{\}\)\[w\.card\]\) \|\| w\.title;/);
+  assert.match(html, /if \(w\.kind === 'idea'\) return '<section class="sec"><h3 class="lbl">Why<\/h3><p data-k="idea-title">Card ' \+ esc\(w\.card\) \+ ': ' \+ esc\(w\.title\) \+ '<\/p>' \+ \(w\.why \? '<p class="muted" data-k="idea-why">' \+ esc\(w\.why\)/);
+  assert.match(html, /<h2 id="insp-title" tabindex="-1">' \+ esc\(\(c && \(c\.plain \|\| c\.title\)\)/);
+  assert.match(html, /<section data-k="t-agents"><span class="lbl">For agents<\/span><p>' \+ esc\(c\.title\) \+ '<\/p>' \+ \(c\.why \? '<p class="muted">' \+ esc\(c\.why\)/);
 });
 
 test('an idea on For you carries the reason its agent gave, from the owner list to the row and to the hub', () => {
@@ -178,13 +179,14 @@ test('an idea on For you carries the reason its agent gave, from the owner list 
   const hub = fs.readFileSync(path.join(root, 'lib', 'hub.mjs'), 'utf8');
   const page = fs.readFileSync(path.join(root, 'page', 'index.html'), 'utf8');
   const hubPage = fs.readFileSync(path.join(root, 'page', 'hub.html'), 'utf8');
-  assert.match(views, /kind: 'idea', item: `\${c\.no}`, label: `\${c\.no}`, title: c\.title, why: c\.why \?\? null,/);
+  assert.match(views, /kind: 'idea', item: `\${c\.no}`, label: `\${c\.no}`, name: `\${c\.no}`, say: ideaSay\(`\${c\.no}`\), title: c\.title, why: c\.why \?\? null,/);
   assert.match(views, /lookParts: seen, why, plains \}\) => \(\{/);
   assert.match(views, /\.\.\.\(kind === 'idea' \? \{ why, plains \} : \{\}\)/);
   assert.match(hub, /lookParts, why, plains \}\) => \(/);
   assert.match(hub, /\.\.\.\(kind === 'idea' \? \{ why, plains \} : \{\}\)/);
   assert.match(page, /\.\.\.\(w\.kind === 'idea' \? \{ whys: \{ \[w\.cards\[0\]\]: w\.why \} \} : \{\}\)/);
-  assert.match(hubPage, /'<section class="sec"><h3 class="lbl">Why, for agents<\/h3><p class="muted" data-k="idea-why">' \+ esc\(w\.why\)/);
+  assert.match(page, /<p class="muted" data-k="idea-why">' \+ esc\(w\.why\)/);
+  assert.ok(/const BOARD_PARTS = \[[^\]]*'whyHtml'/.test(hub) && !/data-k="idea-why"/.test(hubPage), 'the hub shows the reason through the board page\'s own code');
 });
 
 test('a plural in brackets is an ordinary word; a call with an argument is still a function call', () => {

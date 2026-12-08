@@ -32,8 +32,8 @@ export function parseCards(ctx, tokens, { all, what = 'cards', allowEmpty = fals
     } else if ((m = t.match(/^tag:(.+)$/i))) {
       interpreted = true;
       const tag = tagArg(ctx, m[1]);
-      const list = [...b.cards.values()].filter((c) => c.tags.includes(tag) && (!all || all().includes(c)));
-      if (!list.length) throw new Refusal(`no card carries the tag ${tag}`, ctx.cmd('list cards'));
+      const list = b.tagCards(tag).filter((c) => !all || all().includes(c));
+      if (!list.length) throw new Refusal(`no card carries the tag ${tag} or a tag under it`, ctx.cmd('list cards'));
       list.forEach(push);
     } else if ((m = t.match(/^(\d+)-(\d+)$/))) {
       interpreted = true;

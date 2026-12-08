@@ -20,7 +20,7 @@ function board(e) {
   for (const t of ['invoice mail', 'invoice print']) e.ok(['add', t, '--plain', `The ${t}.`, '--c', '[see] it works', '--tag', 'release:0.2'], AGENT);
 }
 
-test('a question names the Plan of a tag or the changes of the Plan as what to look at', withEnv({ git: false }, (e) => {
+test('a question names a tag\'s branch on Work or the changes on Work as what to look at', withEnv({ git: false }, (e) => {
   board(e);
   const r = ask(e, ['--look', 'plan:release:0.2', '--look', 'plan-changes']);
   assert.equal(r.code, 0, r.all);
@@ -32,7 +32,7 @@ test('a question names the Plan of a tag or the changes of the Plan as what to l
   assert.equal(look[1].changes, true);
   assert.deepEqual(look[1].cards.map((c) => c.no).sort(), [1, 2, 3, 4]);
   assert.deepEqual(e.json(['board']).waiting[0].parts.look, look);
-  assert.match(e.ok(['show', 'Q1']), /^to look at: the Plan of release:0\.2 · the changes of the Plan$/m);
+  assert.match(e.ok(['show', 'Q1']), /^to look at: the branch release:0\.2 on Work · the changes on Work$/m);
   const before = e.events().length;
   for (const [what, said] of [['plan:nothere', /there is no tag nothere with a plan to look at/], ['plan', /--look takes an exhibit of a card .* plan:<tag>/]]) {
     const bad = ask(e, ['--look', what]);
@@ -42,7 +42,7 @@ test('a question names the Plan of a tag or the changes of the Plan as what to l
   assert.equal(e.events().length, before);
 }));
 
-test('the Plan of a tag opened from a question follows the board, and the changes list what changed since he last saw it', withEnv({ git: false }, (e) => {
+test('a tag\'s branch opened from a question follows the board, and the changes list what changed since he last saw it', withEnv({ git: false }, (e) => {
   board(e);
   ask(e, ['--look', 'plan:release:0.2', '--look', 'plan-changes']);
   e.ok(['add', 'invoice export', '--plain', 'The export.', '--c', '[see] it works', '--tag', 'release:0.2'], AGENT);
@@ -62,7 +62,7 @@ test('picking an option accepts exactly the cards it named when it was asked, an
   assert.deepEqual([2, 3, 4, 5].map(col), ['ready', 'ready', 'ready', 'ideas']);
 }));
 
-test('the question stage of the board page and of the hub opens the Plan in place, with a link to the Plan screen', withEnv({ git: false }, (e) => {
+test('the question stage of the board page and of the hub opens a branch of Work in place, with a link to it on Work', withEnv({ git: false }, (e) => {
   board(e);
   ask(e, ['--look', 'plan:release:0.2', '--look', 'plan-changes']);
   const look = e.json(['show', 'Q1']).parts.look;
@@ -72,16 +72,16 @@ test('the question stage of the board page and of the hub opens the Plan in plac
   const lookItem = new Function('esc', 'plural', `${pagePiece(source, 'lookItem')}\nreturn lookItem;`)(esc, plural);
   const html = lookItem(look[0], { boardUrl: '/b/x/' }, () => '');
   assert.match(html, /<details open>/);
-  assert.match(html, /The Plan of release:0\.2/);
+  assert.match(html, /The branch release:0\.2/);
   assert.match(html, /4 cards · 1 already accepted/);
   for (const n of [1, 2, 3, 4]) assert.match(html, new RegExp(`data-k="look-card-${n}"`));
-  assert.match(html, /href="#\/b\/x\/plan\/release%3A0\.2"/);
+  assert.match(html, /href="#\/b\/x\/work\/release:0\.2"/);
   const changes = lookItem(look[1], {}, () => '');
-  assert.match(changes, /What changed in the Plan/);
+  assert.match(changes, /What changed on Work/);
   assert.match(changes, /4 cards changed since the board started/);
-  assert.match(changes, /href="#\/plan\/changes"/);
+  assert.match(changes, /href="#\/work\?view=changed"/);
   assert.ok(hubPage('t').includes('function lookItem('), 'the hub carries the same piece');
-  assert.match(pagePiece(source, 'stQuestion'), /lookItem\(l, it, exUrl\)/);
+  assert.match(pagePiece(source, 'lookHtmlOf'), /lookItem\(l, w, exUrl\)/);
 }));
 
 test('the skill and the spec say how a plan made without the owner is closed', () => {
@@ -91,7 +91,7 @@ test('the skill and the spec say how a plan made without the owner is closed', (
   assert.match(skill, /--look plan:<tag>/);
   assert.match(skill, /--act "<n> accept <cards>"/);
   const spec = readSpec();
-  assert.match(spec, /`plan:<tag>`, the Plan of a tag, or `plan-changes`/);
+  assert.match(spec, /`plan:<tag>`, a tag's branch on Work, or `plan-changes`/);
   assert.match(spec, /picking the option accepts exactly those: a card filed after that is not let in by it/);
-  assert.match(spec, /the Plan of a tag and the changes of the Plan open in place/);
+  assert.match(spec, /a branch of Work \(`--look plan:<tag>`\) and the changes of Work \(`--look plan-changes`\) open in place/);
 });

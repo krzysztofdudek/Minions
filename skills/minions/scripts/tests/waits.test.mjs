@@ -44,6 +44,7 @@ m('lead', label, '--made', '1', '--note', 'no command shows the fault: dropped')
 test('a lead that hands in without naming a record is a failed call and health counts it; a lead call that moved nothing does not close, and the refusal gives the moves', withEnv({}, async (e) => {
   setup(e);
   lead(e);
+  e.ok(['set', 'stale', '0', '--words', 'no session plans with the owner here']);
   e.ok(['add', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
   e.ok(['consider', '1', '--note', 'worth a look']);
   assert.match(tick(e), /L1 considering on 1/);
@@ -238,8 +239,8 @@ test('a defect with no probe and no check of its own shows in health, and the en
   assert.match(e.ok(['health', 'waits']), /card 1 has nothing a command can run to show its fault/);
   assert.match(tick(e), /L1 wait on 1\b/);
   await settle(e);
-  assert.match(brief(e, 'L1'), /^- show the fault with a probe that is red on the target: minions probe 1 /m);
-  assert.match(brief(e, 'L1'), /^- show the fault with a probe that is red on the target: minions probe 1 .*\. Run the code of the current directory, on a throwaway board, never the live record\. Write the command against \{dir\}: a command that names the main checkout's path is refused\.$/m);
+  assert.match(brief(e, 'L1'), /^- show the fault with a probe that exits 1 on the target \(any other failure, such as a setup that breaks or an option the target lacks, shows nothing\): minions probe 1 /m);
+  assert.match(brief(e, 'L1'), /^- show the fault with a probe that exits 1 on the target \(any other failure, such as a setup that breaks or an option the target lacks, shows nothing\): minions probe 1 .*\. Run the code of the current directory, on a throwaway board, never the live record\. Write the command against \{dir\}: a command that names the main checkout's path is refused\.$/m);
   assert.match(brief(e, 'L1'), /^- when no command can show it, the lead decides it, and it counts in the owner's daily line: take it into work on the other evidence \(a red run, a failing CI run\): minions accept 1 --note ".*"; or put it away or drop it: minions defer 1 --why ".*", minions drop 1 --why ".*"$/m);
   assert.doesNotMatch(brief(e, 'L1'), /ask the owner/);
   const after = tick(e);

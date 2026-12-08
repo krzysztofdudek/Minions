@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, BIN, SCRIPT, parts } from './helpers.mjs';
+import { withEnv, script, commitFile, BIN, SCRIPT, parts, probeScript } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { openLead } from '../lib/briefs.mjs';
@@ -31,7 +31,7 @@ test('decisions reach exactly the briefs their scope names; --until ends one; a 
   assert.match(e.ok(['decide', 'ux series rule', '--scope', 'tag:ux']), /D2 recorded: reaches every brief holding tag ux/);
   e.ok(['decide', 'ui reviewers', '--scope', 'reviewer', '--scope', 'area:ui']);
   e.ok(['decide', 'until api done', '--scope', 'all', '--until', '2']);
-  e.ok(['decide', 'never push', '--boundary', '--words', 'nie pushuj']);
+  e.ok(['decide', 'never push', '--boundary', '--scope', 'all', '--words', 'nie pushuj']);
   assert.match(e.ok(['decide', 'note to self', '--scope', 'once']), /reaches nobody/);
   e.ok(['decide', 'lead rule', '--scope', 'lead']);
   const w1 = wtOf(e.ok(['dispatch', '1']));
@@ -157,7 +157,7 @@ test('hook session-start: nothing without a record, a valid envelope per platfor
   const broken = e.run(['hook', 'session-start', '--platform', 'claude'], { input: 'not json', cwd: e.base });
   assert.equal(broken.code, 0);
   setup(e);
-  e.ok(['decide', 'never push', '--boundary', '--words', 'nie']);
+  e.ok(['decide', 'never push', '--boundary', '--scope', 'all', '--words', 'nie']);
   e.ok(['tag', 'rel', '--title', 'R', '--words', 'w']);
   const paths = { claude: ['hookSpecificOutput', 'additionalContext'], codex: ['hookSpecificOutput', 'additionalContext'], copilot: ['additionalContext'], cursor: ['additional_context'] };
   for (const [platform, keys] of Object.entries(paths)) {
@@ -193,10 +193,8 @@ test('gate: not ready with blockers, debt, a red checkpoint check or a red stand
   e.ok(['set', 'checks.full.cmd', full, '--words', 'w']);
   e.ok(['set', 'checkpoint.cards', '1', '--words', 'w']);
   const g0 = e.run(['gate']);
-  assert.equal(g0.code, 1);
-  assert.match(g0.out, /not ready: full not run at the tip/);
-  e.ok(['run', 'full']);
-  assert.equal(e.run(['gate']).code, 0);
+  assert.match(g0.out, /^full \(before a release\): green at \S+ \(R\d+\)$/m, 'the release gate runs a check that has not run at the tip');
+  assert.equal(g0.code, 0);
   assert.match(e.ok(['gate']), /^ready$/m);
   e.ok(['add', 'blocking', '--kind', 'defect', '--tag', 'blocker', '--c', '[see] ok', '--words', 'w']);
   assert.match(e.run(['gate']).out, /not ready: 1 open card \(1 blocker\)/);
@@ -215,7 +213,7 @@ test('gate: not ready with blockers, debt, a red checkpoint check or a red stand
   assert.match(e.run(['gate']).out, /not ready: full red at the tip/);
   fs.rmSync(flag);
   e.ok(['run', 'full']);
-  const pr = script(e, 'p.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('g.txt') ? 0 : 1);\n");
+  const pr = probeScript(e, 'p.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('g.txt') ? 0 : 1);\n");
   e.ok(['add', 'guarded', '--c', 'works', '--area', 'g', '--probe', pr, '--words', 'w']);
   const wt2 = wtOf(e.ok(['dispatch', '3']));
   commitFile(wt2, 'g.txt', 'g\n', '3: g');

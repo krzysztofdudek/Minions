@@ -31,8 +31,37 @@ test('a card carries several references from add, edit and a list; one with no s
 
   e.ok(['edit', '2', '--ref', 'jira:ABC-13', '--ref', 'jira:ABC-12']);
   assert.deepEqual(e.json(['show', '2']).refs, ['jira:ABC-13', 'jira:ABC-12']);
-  e.ok(['edit', '3', '--ref', '']);
+  const drop = e.run(['edit', '3', '--ref', '']);
+  assert.equal(drop.code, 1);
+  assert.match(drop.err, /--replace-ref/);
+  assert.match(drop.err, /nothing is recorded/);
+  assert.deepEqual(e.json(['show', '3']).refs, ['mail:42']);
+  e.ok(['edit', '3', '--replace-ref', '']);
   assert.deepEqual(e.json(['show', '3']).refs, []);
+}));
+
+test('edit --ref adds a reference and keeps the others; --unref takes one away alone; --replace-ref sets the whole list', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'one', '--c', '[see] ok', '--ref', 'jira:A-1', '--ref', 'jira:A-2', '--words', 'w']);
+  e.ok(['edit', '1', '--ref', 'jira:A-3']);
+  assert.deepEqual(e.json(['show', '1']).refs, ['jira:A-1', 'jira:A-2', 'jira:A-3']);
+  e.ok(['edit', '1', '--unref', 'JIRA:A-2']);
+  assert.deepEqual(e.json(['show', '1']).refs, ['jira:A-1', 'jira:A-3']);
+  const absent = e.run(['edit', '1', '--unref', 'jira:A-9']);
+  assert.equal(absent.code, 1);
+  assert.match(absent.err, /does not hold jira:A-9/);
+  const both = e.run(['edit', '1', '--ref', 'jira:A-4', '--replace-ref', 'jira:A-5']);
+  assert.equal(both.code, 1);
+  assert.deepEqual(e.json(['show', '1']).refs, ['jira:A-1', 'jira:A-3']);
+  e.ok(['edit', '1', '--replace-ref', 'jira:B-1', '--replace-ref', 'meet:x']);
+  assert.deepEqual(e.json(['show', '1']).refs, ['jira:B-1', 'meet:x']);
+  const empty = e.run(['edit', '1', '--ref', '']);
+  assert.equal(empty.code, 1);
+  assert.match(empty.err, /--replace-ref/);
+  assert.match(empty.err, /--unref/);
+  assert.deepEqual(e.json(['show', '1']).refs, ['jira:B-1', 'meet:x']);
+  e.ok(['edit', '1', '--replace-ref', '']);
+  assert.deepEqual(e.json(['show', '1']).refs, []);
 }));
 
 test('show ref and list refs give the cards by column and where the whole stands, as text and as JSON', withEnv({}, (e) => {
@@ -108,7 +137,7 @@ test('filed --ref answers a pass what is filed already; add --once refuses a sec
 test('a rule that accepts ref:<system> lets cards about that system into Ready, and nothing else', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   assert.equal(e.run(['decide', 'tracker', '--accepts', 'ticket:jira', '--words', 'w']).code, 1);
-  e.ok(['decide', 'the tracker cards go in', '--accepts', 'ref:jira kind:task', '--words', 'let the tracker in']);
+  e.ok(['decide', 'the tracker cards go in', '--scope', 'lead', '--accepts', 'ref:jira kind:task', '--words', 'let the tracker in']);
   assert.match(e.ok(['add', 'from jira', '--plain', PLAIN, '--ref', 'Jira:X-1']), /^1 ready \(rule D1\)/m);
   assert.match(e.ok(['add', 'from mail', '--plain', PLAIN, '--ref', 'mail:X-1']), /^2 ideas/m);
   assert.match(e.ok(['add', 'no reference', '--plain', PLAIN]), /^3 ideas/m);
@@ -153,11 +182,11 @@ test('a card in consideration is counted and listed under its reference', withEn
 
 test('show of a decision names the cards it let in, also after it is taken back', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['decide', 'the tracker cards go in', '--accepts', 'ref:jira', '--words', 'let the tracker in']);
+  e.ok(['decide', 'the tracker cards go in', '--scope', 'lead', '--accepts', 'ref:jira', '--words', 'let the tracker in']);
   e.ok(['add', 'first from the tracker', '--c', '[see] ok', '--ref', 'jira:ABC-1', '--plain', 'A total can be off by one cent.', '--by', 'jira-pass']);
   e.ok(['add', 'his own', '--c', '[see] ok', '--ref', 'jira:ABC-2', '--words', 'w']);
   assert.match(e.ok(['show', 'D1']), /^let in 1 card:\n  1 · first from the tracker.* \(ready\)$/m);
-  e.ok(['decide', 'the tracker cards wait again', '--replaces', 'D1', '--words', 'stop']);
+  e.ok(['decide', 'the tracker cards wait again', '--scope', 'lead', '--replaces', 'D1', '--words', 'stop']);
   assert.match(e.ok(['show', 'D1']), /^let in 1 card:\n  1 · first from the tracker/m);
   assert.doesNotMatch(e.ok(['show', 'D2']), /let in/);
   assert.deepEqual(e.json(['show', 'D1']).letIn.map((c) => c.no), [1]);

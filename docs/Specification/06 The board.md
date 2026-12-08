@@ -22,8 +22,8 @@ A card without one is shown as before.
 A question to the owner is read by him too, and he gets only what he can decide: could he answer it from knowing the product alone?
 What needs the code, the tool or the board to answer is the agent's or the lead's.
 A question to him has five parts, each a field of the `question` event (3.4): the question itself, ending with one question mark and holding no other; its context (`--context`), what he needs to know to answer; two to four options (`--option "<choice> => <what it leads to>"`); the option recommended (`--recommend <n>`) with its reason (`--because`); and what happens meanwhile, exactly one of: the work goes on with option `<n>` (`--meanwhile <n>`; its choice is the question's default, 7.2), the named cards or references wait (`--blocks`), or nothing waits (`--nothing-waits`).
-It may name things to look at (`--look`, several): an exhibit of a card, written `<card>/<file>` as `show` lists it, an http or https address, the Plan of a tag (`plan:<tag>`, a tag that is on the board) or the changes of the Plan (`plan-changes`); anything else, or an exhibit the card does not have, is refused.
-`show` and the state give a Plan look with what it opens: the cards of the tag as the Plan lists them now (`cards` with `no`, `title`, `plain`, `word`, and `accepted`, how many are past ideas), or the cards the Plan marks as changed (`cards` with their `kinds`, and `counts`, `since`, `start`).
+It may name things to look at (`--look`, several): an exhibit of a card, written `<card>/<file>` as `show` lists it, an http or https address, a tag's branch on Work (`plan:<tag>`, a tag that is on the board) or the changes on Work (`plan-changes`); anything else, or an exhibit the card does not have, is refused.
+`show` and the state give such a look with what it opens: the cards of the tag as Work lists them now (`cards` with `no`, `title`, `plain`, `word`, and `accepted`, how many are past ideas), or the cards Work marks as changed (`cards` with their `kinds`, and `counts`, `since`, `start`).
 When `ask` to the owner comes without his words, it is refused when a part is missing, when there are fewer than two or more than four options, when an option does not say what it leads to, when the question does not end with a question mark or holds two, when the recommendation or `--meanwhile` names no option, when `--default` stands in place of `--meanwhile`, and when any part fails the check above.
 The refusal names the part, records nothing, and prints the `ask` command to complete, with what was given filled in and placeholders for the rest.
 Each `drift` entry of a verdict carries the same parts and is checked the same way (7.6).
@@ -187,33 +187,47 @@ On a card declared done with `done`, which has no landing commit, `[run]` is sat
 
 ### 6.4 Probes
 
-A probe is one shell command that exits non-zero while the thing its card describes is wrong.
+A probe is one shell command that exits 1 while the thing its card describes is wrong.
+Any other failure (another exit code, a timeout, a changed file) says the probe could not look: its setup broke, the code it runs lacks an option it needs, it was stopped.
+Such a run is red wherever a probe must pass, but it shows no fault: registering a probe, showing a defect's fault before work (7.4), a twin's red run at its `at` and a reviewer's probe that confirms a finding (7.6) count only exit 1.
+A probe written as a script exits 2 when its setup fails, so a fault it cannot reach is never taken for the fault it looks for.
 
 - `probe <card> "<command>"` registers one.
-  The tool runs it at once in the target checkout (or in the current checkout when the call runs inside a checkout of the card's repository) and requires a non-zero exit.
+  The tool runs it at once in the target checkout (or in the current checkout when the call runs inside a checkout of the card's repository) and requires exit 1.
   A probe that passes is refused: `the probe passes already: it shows nothing`.
-  When the fix of the card is in already (a card reopened after it landed), `--at <commit>` runs the probe in a checkout of that commit, made for the run and removed after it, and requires the non-zero exit there; `probe.add` keeps the commit as `at`.
+  A probe that fails with another code is refused too: `the probe shows nothing (R12): it exits 2, not 1: a probe exits 1 to show its fault, and any other failure says it could not run`; filed with a card (`add --probe`, a `found` entry, a gate's defect), the card is filed without it and the answer says why.
+  When the fix of the card is in already (a card reopened after it landed), `--at <commit>` runs the probe in a checkout of that commit, made for the run and removed after it, and requires exit 1 there; `probe.add` keeps the commit as `at`.
   Timeout 300 s.
 - The worker of the open batch that holds the card cannot register a probe for it.
 - A probe command names its files with the placeholder `{probes}` (`node {probes}/V2-k3f9a0qz/back-pin.mjs`), which the tool replaces with the record's `probes` directory on the machine that runs it.
   Those files are hashed (sha256) at registration.
   A file the command names there must exist at registration; a missing one is refused.
   Before every run the tool compares the hashes; a changed file makes the run `tampered`, which counts as red and names the file.
+- A probe command that names a file of the board's folder by a path from its own folder (`.minions/probes/…`) runs from the board root, where that folder is: the folder is not in git, so no batch or target checkout has it.
+  Every other probe runs in the checkout it is given, and a probe twin follows the same rule.
 - A probe command that names the main checkout by its absolute path, outside `{probes}`, is refused on a card not yet landed.
   The refusal says to write the command against `{dir}`, the checkout the probe runs in: the main checkout gets the change only when the batch lands.
   A probe in a worker's report is not refused, since the report is already recorded: its card is filed without the probe, and the report says why.
+- A probe command that names an existing file by its absolute path outside the board's folder and outside the checkout the probe runs in (a script in a temporary folder, a folder beside the checkout) is refused on any card: nothing records that file, so it can change unseen, and once its folder is emptied the probe fails at every run.
+  The refusal says to write the file under the record's `probes` directory and name it as `{probes}/<its path there>`.
+  A file in a folder on `PATH` (a tool such as `node` named by its full path) is taken.
+  A probe in a worker's report is filed the same way as one that names the main checkout: its card without the probe, and the report says why.
 - A review keeps its probe files in `probes/V<n>-<writer>/`: its number, then the writer id of the clone that opened it, taken from the id of its `review.open` event.
   Two clones of a shared record can each open a review V2 before their records meet; their folders differ, so neither writes over the other's files.
   The reviewer brief names the folder.
 - A card with a probe is satisfied on that probe when a run of it with exit 0 exists at the card's landing commit or a later commit of the target that contains it.
 - A probe of a done card is **standing**.
-  Standing probes run at every landing (`land.probes: all`).
-  A standing probe that turns red makes the landing red and the answer names the card it guards: `P7 (card 41: <title>) fails after this change`.
+  Standing probes run as one gate, when `probes.when` says (4): every 5 landings on the target's tip unless the owner set otherwise, before every landing, or only before a release (7.7, Gates on an interval).
+  The probes of one landing run several at once, up to `land.parallel`, and are recorded in their order as if they ran one after another: each run with its output and exit, the first red the last one recorded, and no probe started after a red; a standing probe red on the target's own tip too is known (7.7, step 4), and the rest run after it.
+  The probes of a gate on an interval run several at once the same way, but a red one does not end the run: the probes after it run too, so that the gate knows each one that is red.
+  A probe that cannot run beside others is marked with `probe exclusive <P> --why "…"` and runs alone; `--off` takes the mark away.
+  Run before every landing, a standing probe that turns red makes the landing red and the answer names the card it guards: `P7 (card 41: <title>) fails after this change`; unless it is red on the target's own tip too, or already known red there, and then it charges nobody (7.7, step 4).
+  Run on an interval, one that turns red stops no landing: the engine finds the landing that broke it and files a defect (7.7, Gates on an interval).
 - `probe retire <P> --why "…" --words "…"` takes one off guard.
   Owner only.
 - A standing probe whose act a card deliberately changes is replaced by that card's worker, in its report, under `probe_twins`: `{"replaces": "P7", "cmd": "node {probes}/B3/<file>", "files": ["<path of each file, outside the checkout>"], "at": "<a commit before the fix P7 guards>", "why": "…"}`.
-  The tool copies each file into `probes/B<n>/` (the batch's first number), runs the twin in a checkout of `at` made for the run and removed after it, where it must fail, and in the batch's worktree, where it must pass; otherwise the report is refused.
-  It refuses a probe that is neither standing in the batch's repository nor on guard on a card of the batch, one of a card of the batch that the report does not hand in as done, one named twice, a file that does not exist, an `at` that is no commit, and a command that names a file under `{probes}` that is not there.
+  The tool copies each file into `probes/B<n>/` (the batch's first number), runs the twin in a checkout of `at` made for the run and removed after it, where it must exit 1, and in the batch's worktree, where it must pass; otherwise the report is refused.
+  It refuses a probe that is neither standing in the batch's repository nor on guard on a card of the batch, one of a card of the batch that the report does not hand in as done, one named twice, a file that does not exist, an `at` that is no commit, a command that names a file under `{probes}` that is not there, a command that names the board's folder by its absolute path, and a command that names an existing file by its absolute path outside the board's folder and outside the batch's worktree (give it under `files` and name it as `{probes}/B<n>/<its file name>`).
   At the landing the replaced probe is left out of the standing probes and the twin runs in its place, on `M`; red, the batch goes back (`the twin of P7 fails after the merge`).
   When the batch lands the twin is registered on the card the old probe guards, with its red run, `at` and its green run at the landing, and the old probe is retired by the batch's worker: `replaced by its twin P12 in B3: <why>`; the answer says `P7 retired: its twin P12 guards card 41 now`.
   A standing probe that turns red and is not named there still sends the batch back.
@@ -235,9 +249,11 @@ A probe is one shell command that exits non-zero while the thing its card descri
   The answer says `P1 guards card 1 again: its twin P2 is retired`; the record holds `probe.unretire` for P1 and `probe.retire` for P2.
   A twin that did not retire the probe it replaced stays on guard, and the answer says so: `P2 stays on guard: the probe it replaced was retired without it`.
   A revert that waits for its pull request changes no probe until it is recorded (7.7.1, item 7).
-  With `land.probes: all` (the default), a revert runs each probe it brings back on the target's tip before it is recorded, whether the batch brought a commit or not.
+  A revert runs each probe it brings back on the target's tip before it is recorded, whether the batch brought a commit or not, and whenever the standing probes run (`probes.when`): a probe brought back unrun and red would be found by the next interval run, which would charge it to a landing made while the probe was off guard.
   A probe that fails refuses the revert: the answer names the probe, and nothing is recorded: `B2 not reverted: P1 (card 1: about page) fails on the target; nothing was recorded`.
   A probe whose card waits in Ready is left out, since that card's work is undone.
+  A revert merged through its pull request is in the target already when it is recorded, so nothing can refuse it: the probes it brings back run on the fetched target's tip right after it is recorded (7.7.1, item 7), and each red one is known red, charged to the undo: `P1 (card 1: about page) fails on origin/main at abc1234 after the undo of B2 (R16); filed 4 ready (defect from R16); it charges no landing until it is green on main again`.
+  The defect filed carries the probe's command, and a landing or an interval run that finds the probe red names that card instead of a landing made while the probe was off guard.
 - `add … --probe "<command>"` files a card and registers its probe in one call.
   Finders of defects (testers, reviewers) are expected to file that way.
 
@@ -264,6 +280,15 @@ The tags the tool sets itself, `blocker` (7.6) and `flaky` (7.5), need nobody's 
 - `tag <tag> [--title "…"] [--c "<criterion>"]… --words "…"` gives a tag the owner cares about as a whole a title and criteria of its own.
   While it is not closed it has a progress line in the digest, and the owner closes it (`tag <tag> --close --words "…"`) or reopens it (`--reopen`).
   Agents can do neither.
+  Closing a tag while one of its cards, its own or one of a tag under it at any depth, is neither done nor dropped is refused, naming each such card with its tags in the branch, and nothing is recorded.
+  Closing ends every rule scoped to the tag or to a tag under it, and every rule that lasts until it: the close lists them, each with the command that moves it to an area (`decide "<its text>" --scope area:<area> --replaces D<n> --words "…"`), which keeps it reaching briefs after the release.
+  Reopening the tag brings its rules back.
+  A card cannot be filed into a closed tag, or into a tag under one.
+  `add`, bulk `add`, `edit` and the `found` entries of a report refuse it and record nothing; the refusal names the tag to reopen.
+  Other moves that would put unfinished work under a closed tag are refused too.
+  `tag <tag> --parent <parent>` is refused while a card of `<tag>`, or of a tag under it, is neither done nor dropped.
+  `reopen` of a dropped card and `return` of a done card are refused while the card carries a closed tag or a tag under one.
+  A card taken new from a file (`take`) is not refused: it leaves off each tag that is closed here, and the take says which tags it left off.
   A release is a tag of the family `release` with criteria.
 - `tag <tag> --park [--why "…"]` puts the whole tag away: its cards that are not done show as parked and nobody works them.
   `--unpark` brings it back.
@@ -273,7 +298,16 @@ The tags the tool sets itself, `blocker` (7.6) and `flaky` (7.5), need nobody's 
 - A tag's own `[owner]` criterion is its closing question, and it comes only when its cards are: while a card of the tag that is not dropped has neither landed nor been declared done, the criterion is listed neither for the owner nor for whoever leads the board (7.3).
   `gate` still counts it under `ticks`.
   He may tick it earlier on his own (`tick <tag>`).
-- A decision can be scoped to a tag (`--scope tag:<t>`): it reaches every brief that holds a card of the tag.
+- `tag <tag> --parent <parent> --words "…"` puts a tag under another, and `tag <tag> --unparent --words "…"` takes it out of the tree.
+  A tag has at most one parent, which it records itself: a parent is never read from a tag's name, so `release:2.2.0` may hold `feature:x`, `bugfixes:2.2.0` and `refactor-cache`, and `feature:x` may hold `ecom-template:1.0.0`, at any depth.
+  A parent is set, changed or taken away only with the owner's words, as a new tag is his; a parent the board does not have yet starts with the same words.
+  A tag that would become its own ancestor is refused with the path that would close the loop, and nothing is recorded.
+  When two copies of the record each set one half of a loop and meet, the half that comes later in the record's order is not taken, on every copy alike, and the tag's history, the board's activity feed and `filed` say so.
+  A card still carries any number of tags; its tags are the ones it names, and a tag's parents are not added to it.
+  The cards of a tag are those that carry it or a tag under it, at any depth, so moving a tag under another release is one change: the tag's progress in the digest and the cards `show <tag>` and `list tags` count, `tag:<t>` in a card list and `list cards --tag <t>`, its closing question, closing it, putting it away, a question or an item put off until it (`--not-before`, `later --until`) and `gate --tag` all read the cards of the tags under it too, each card once.
+  A rule scoped to a tag reaches the briefs of the cards of the tag, so also those of the tags under it, at any depth, and never those of a sibling (7.4 `decide`); it reaches nobody while the tag or a tag above it is closed.
+  A record without parents reads as before.
+- A decision can be scoped to a tag (`--scope tag:<t>`): it reaches every brief that holds a card of the tag or of a tag under it.
 - A card can be filed as already done, as a register entry: `add "<title>" --done [--note "…"] --tag <t>`.
 - `list tags [--family <f>]` shows the tags by family (7.3).
 
@@ -310,7 +344,7 @@ The tool never contacts the system (1.1): it records the reference, answers what
   A reference with no system or no key is refused, and the call records nothing.
 - A card carries any number of references, and one reference is carried by any number of cards: one ticket gives many cards, and one card can come from several tickets.
 - `add --ref`, the key `refs` (or `ref`) of a card in a list and of a `found` entry of a report (7.5), set them at filing.
-  `edit <card> --ref …` sets the card's whole list; `--ref ""` empties it.
+  `edit <card> --ref …` adds references to the card's list and keeps the others; `edit <card> --unref …` takes one away; `edit <card> --replace-ref …` sets the whole list, and `--replace-ref ""` empties it. `--ref ""` is refused while the card holds references, and the refusal names the flags that do it.
   A reference is not a gate: changing one needs nobody's words, and the worker of the card's open batch still does not edit its cards (7.2).
 - Where the whole of one thing outside stands, from the cards that carry it, dropped cards set aside: `nothing accepted` while none of them is accepted, `all done` when every one is done, `in work` otherwise; `all dropped` when only dropped cards carry it, `no card carries it` when none does.
 - A pass that feeds the board from outside (a schedule of the owner's, 1.1) asks the board before it files: `filed --ref` (7.3) names the cards already filed for a reference, in any column, dropped included.

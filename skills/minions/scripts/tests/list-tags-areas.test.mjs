@@ -1,8 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv } from './helpers.mjs';
+import { Ctx } from '../lib/context.mjs';
+import { parseArgs } from '../lib/args.mjs';
 
 const NONE = { ideas: 0, considering: 0, ready: 0, doing: 0, checking: 0, done: 0, parked: 0, dropped: 0 };
+
+// The command refuses to close a tag with an unfinished card under it, so the closed state is written to the record here.
+function closedOnRecord(e, tag) {
+  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
+  ctx.root = e.dir;
+  ctx.append([{ do: 'tag', tag, state: 'closed' }]);
+}
 
 test('list tags and list areas say so when there is nothing to list', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
@@ -21,7 +30,7 @@ test('list tags prints title, state, cards per column and the rules scoped to th
   e.ok(['add', 'd', '--c', '[see] ok', '--tag', 'old', '--words', 'w']);
   e.ok(['tag', 'one', '--title', 'First release', '--words', 'w']);
   e.ok(['tag', 'shelf', '--park', '--words', 'w']);
-  e.ok(['tag', 'old', '--close', '--words', 'w']);
+  closedOnRecord(e, 'old');
   e.ok(['tag', 'empty', '--title', 'Not started', '--words', 'w']);
   e.ok(['decide', 'keep it small', '--scope', 'tag:one']);
   e.ok(['decide', 'nothing leaves', '--scope', 'tag:one', '--boundary', '--words', 'never']);

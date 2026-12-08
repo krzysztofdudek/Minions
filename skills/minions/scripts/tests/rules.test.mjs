@@ -129,6 +129,50 @@ test('a stale lock is taken over by renaming it away; a lock the taker did not t
   }
 });
 
+test('a stale lock whose moved-aside copy cannot be removed is taken anyway: the refused removal does not end the taking', () => {
+  const base = tmpDir();
+  const rmSync = fs.rmSync;
+  try {
+    const dir = path.join(base, 'lock');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'owner'), '999999\n2020-01-01T00:00:00Z\nold\n');
+    fs.rmSync = (p, o) => {
+      if (String(p).includes('.stale-')) throw Object.assign(new Error(`EBUSY: ${p}`), { code: 'EBUSY' });
+      return rmSync(p, o);
+    };
+    const release = dirLock(dir, { waitMs: 0, staleMs: null, pidCheck: true });
+    fs.rmSync = rmSync;
+    assert.match(fs.readFileSync(path.join(dir, 'owner'), 'utf8'), new RegExp(`^${process.pid}\\n`));
+    release();
+    assert.ok(!fs.existsSync(dir));
+  } finally {
+    fs.rmSync = rmSync;
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('a lock whose folder cannot be removed at its release is free for the next taker at once', () => {
+  const base = tmpDir();
+  const rmSync = fs.rmSync;
+  try {
+    const dir = path.join(base, 'lock');
+    const release = dirLock(dir, { waitMs: 0, staleMs: null, pidCheck: true });
+    fs.rmSync = (p, o) => {
+      if (String(p) === dir) throw Object.assign(new Error(`EBUSY: ${p}`), { code: 'EBUSY' });
+      return rmSync(p, o);
+    };
+    release();
+    fs.rmSync = rmSync;
+    const again = dirLock(dir, { waitMs: 0, staleMs: null, pidCheck: true });
+    assert.match(fs.readFileSync(path.join(dir, 'owner'), 'utf8'), new RegExp(`^${process.pid}\\n`));
+    again();
+    assert.ok(!fs.existsSync(dir));
+  } finally {
+    fs.rmSync = rmSync;
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
 test('a detached run whose checkout moved to another commit while it ran proves nothing', withEnv({}, async (e) => {
   const go = path.join(e.base, 'go');
   const slow = script(e, 'slow.mjs', waitForGo(go));

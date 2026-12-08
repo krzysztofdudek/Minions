@@ -104,7 +104,7 @@ Put your own paths in place of `/path/to/minions` and of `node` (`which node` pr
 Say a client's test environment opens only from a virtual machine, and your main board cannot reach it. Run a second board on that machine. One file goes there with what to test, and one file comes back with what happened. You carry them however files get in and out of the machine.
 
 1. On your board: `minions send 12 13 --to checks.json`. The file holds the cards with their documents, done-when lines, links and pictures.
-2. On the machine: `minions take checks.json`. The cards wait in Ideas for your yes. If you want them let in by themselves, say so once there: `minions decide "take what the main board sends" --accepts "by:board*" --words "…"`.
+2. On the machine: `minions take checks.json`. The cards wait in Ideas for your yes. If you want them let in by themselves, say so once there: `minions decide "take what the main board sends" --scope lead --accepts "by:board*" --words "…"`.
 3. Work them there as any cards. Then `minions send --results all --to results.json`.
 4. Back on your board: `minions take results.json`.
 
@@ -115,15 +115,16 @@ Sending changes nothing on your board, so put a card away if nobody here should 
 ## Kinds of card and their risk
 
 - A card is a `task` unless you say otherwise. `--kind defect` marks something that is wrong now, and `--kind idea` a suggestion.
-- A defect is best filed with a probe, a command that fails while the defect exists: `minions add "…" --kind defect --probe "<command>"`. The tool runs the probe at once and refuses one that passes.
+- A defect is best filed with a probe, a command that exits 1 while the defect exists: `minions add "…" --kind defect --probe "<command>"`. The tool runs the probe at once and refuses one that passes. Any other failure says the probe could not look (its setup broke, the code lacks an option it uses), so it shows nothing: such a probe is refused, and a defect whose probe fails that way on the target is not given to a worker. A probe written as a script exits 2 when its setup fails.
 - A probe can itself be faulty, so that finished work never passes it. The card's worker may then replace it with one that guards the same thing. The new probe has to fail on a commit from before the fix and pass on the finished work, and a reviewer judges it before the batch lands. A probe that would guard less, or no probe in its place, needs your words.
 - A card an agent files carries a plain line for you, `--plain "…"`: one to three sentences in your language on what goes wrong, when you would meet it and what you lose without it. You read it first, in `minions show`, on the page, and in the question the lead writes up for you from it; the title and the why stay for the agents. The tool refuses an agent's card without one. Your own cards need none.
 - The risk of a card is its class: `--class routine`, `standard` (the default) or `critical`. [review.md](review.md) says what each means and how much review it gets.
 
 ## Checks
 
-- A board has at least one check. The first one the board was given is the landing check, whatever its name: it runs in the batch's own copy before every landing, and `init` marks it `(landing)`. `minions set land.check <name> --words "…"` picks another.
-- A slow suite: give the board a fast check for landings and a full one for the end, `--check "fast=…" --check "full=…"`. `minions run full` runs the full one, and `minions gate` says whether the board is ready to release.
+- A board has at least one check. Each check runs at one of three moments: before every landing, every N landings on the target's tip, or only before a release. The first check the board was given runs before every landing, the others before a release, and `init` says which is which. `minions set checks.<name>.when landing|release|<N> --words "…"` changes it.
+- The standing probes run every 5 landings, unless `minions set probes.when landing|release|<N> --words "…"` says otherwise. A red run every N landings stops no landing: the engine finds the landing that broke it and files a defect at the top of Ready.
+- A slow suite: give the board a fast check for landings and a full one for the end, `--check "fast=…" --check "full=…"`. `minions run full` runs the full one, and `minions gate` runs every check that has not run at the tip and says whether the board is ready to release.
 - A check that needs a database or a network runs like any other command of yours. The tool starts it in the batch's copy of the repository.
 - A check that goes red and then green on the same commit is recorded as flaky and gets a card of its own.
 - Without any check, work lands unverified by a machine, and the board says so on every landing.
@@ -147,9 +148,9 @@ The session you talk to leads the board: it is the **console**. You can have oth
 
 - **Sees what is there**: `minions filed --ref jira:ABC-12`, `minions show ref jira:ABC-12`, `minions list cards` (also `tags`, `areas`, `decisions`, `questions`, `refs`), `minions show <card>`.
 - **Files with where the thing came from**: `minions add "…" --plain "…" --c "[see] …" --ref jira:ABC-12 --once`, with `--from <cards>`, `--related <cards>` and `--doc <file>` where they apply. The card waits in Ideas unless a rule of yours lets it in, or it is a defect that a failing command shows in work you asked for.
-- **Attaches to a card that exists**: `minions edit <card> --related <cards>`, `--from <cards>` (a card of another board the hub finds is written `<board>#<number>`), `--ref …`, `--doc <file>`, and `minions exhibit <card> <file>`. `--ref` and `--doc` replace what the card has.
-- **Takes an idea into consideration** while it looks into it: `minions consider <cards> --note "…"`. This lets nothing into work.
-- **Records its own rulings**: `minions decide "<text>" --scope card:<cards>` (or `area:<a>`, `tag:<t>`), without `--words`. A ruling without a scope is refused. A ruling that changes what you see or get is not recorded this way: it is a question to you that already runs on the lead's choice, and you answer it when you want something else. The other rulings stand in Rules on the board page and in `minions list decisions`. A ruling that reaches nobody (`--scope once`) stands under `rulings recorded once` on Rules and under the card, question, batch or review it is about. `minions overturn D<n> --words "…" ["<what holds instead>"]` ends one and puts your ruling in its place. An overturn sends unlanded work built under the ruling back. Ending or replacing a rule keeps that work.
+- **Attaches to a card that exists**: `minions edit <card> --related <cards>`, `--from <cards>` (a card of another board the hub finds is written `<board>#<number>`), `--ref …`, `--doc <file>`, and `minions exhibit <card> <file>`. `--ref` adds to what the card has, `--unref` takes one reference away, `--replace-ref` replaces the whole list, and `--doc` replaces the card's document.
+- **Takes an idea into consideration** while it looks into it: `minions consider <cards> --note "…"`. This lets nothing into work. While the session works on them no lead is called; once it leaves the cards of a tag alone for `stale` minutes, one lead takes them all, and none takes a card a question to the owner would already accept.
+- **Records its own rulings**: `minions decide "<text>" --scope card:<cards>` (or `area:<a>`, `tag:<t>`), without `--words`. A ruling without a scope is refused. A ruling that changes what you see or get is not recorded this way: it is a question to you that already runs on the lead's choice, and you answer it when you want something else. The other rulings stand in Rules on the board page and in `minions list decisions`. A ruling that reaches nobody (`--scope once`) stands under `rulings recorded once` on Rules and under the card, question, batch or review it is about. `minions overturn D<n> --words "…" ["<what holds instead>"]` ends one and puts your ruling in its place. An overturn sends unlanded work built under the ruling back. Ending or replacing a rule keeps that work. An agent may narrow whom one of your rules reaches with `minions narrow D<n> --scope …`, without asking you. Its text, its number and your words stay. The agent cannot widen a rule, change its text or touch a boundary. Each narrowing shows in your daily line, and `minions narrow D<n> --back` gives the rule the reach you gave it.
 - **Asks**: someone outside with `minions ask "…" --to outside --who "…" --default "…"`, or you with `minions ask "…" --context "…" --option "…" --recommend <n> --because "…"` and one of `--meanwhile <n>`, `--blocks <cards or references>` or `--nothing-waits`. With `--blocks <cards or references>` the question holds those cards: nobody starts them and nothing of theirs is merged until it is answered.
 - **Does what is owed outside** when it has the access: `minions duties`, then `minions duty done <n> --note "…"` or `minions duty skip <n> --why "…"`.
 
@@ -160,7 +161,7 @@ The session you talk to leads the board: it is the **console**. You can have oth
 You decide this once, in your own sentence. Say: "Let what the Jira pass files from Jira go into work." Your agent records it:
 
 ```
-minions decide "What the Jira pass files from Jira may be worked" --accepts "by:jira-pass ref:jira" --words "Let what the Jira pass files from Jira go into work."
+minions decide "What the Jira pass files from Jira may be worked" --scope lead --accepts "by:jira-pass ref:jira" --words "Let what the Jira pass files from Jira go into work."
 D1 recorded: reaches the lead
 ```
 
@@ -174,7 +175,7 @@ minions add "Totals round wrong" --plain "A total can be off by one cent." --c "
 To take it back, say: "Stop letting the Jira pass into work by itself." The decision is replaced with one that accepts nothing, and what the pass files next waits in Ideas:
 
 ```
-minions decide "The Jira pass files ideas again" --replaces D1 --words "Stop letting the Jira pass into work by itself."
+minions decide "The Jira pass files ideas again" --scope lead --replaces D1 --words "Stop letting the Jira pass into work by itself."
 D2 recorded: reaches the lead · replaces D1
 ```
 

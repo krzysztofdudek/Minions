@@ -69,7 +69,7 @@ test('the worker cannot lower its card\'s class to land a critical card without 
 
 test('an agent closing an undeclared series does not end the owner\'s decision that runs until it closes', withEnv({ git: false }, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['decide', 'do not touch the public API', '--until', 'tag:v2', '--boundary', '--words', 'do not touch the public API until v2']);
+  e.ok(['decide', 'do not touch the public API', '--scope', 'all', '--until', 'tag:v2', '--boundary', '--words', 'do not touch the public API until v2']);
   assert.match(e.ok(['next']), /D1 \(owner/);
   e.run(['tag', 'v2', '--close']);
   assert.match(e.ok(['next']), /D1 \(owner/);

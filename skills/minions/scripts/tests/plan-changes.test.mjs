@@ -87,7 +87,7 @@ test('a card brought back, taken into consideration or done is marked only for w
 test('acts in his name since the seen that are not the plan are counted apart', withEnv({}, async (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   await seen(e);
-  e.ok(['decide', 'Write in English', '--words', 'in English']);
+  e.ok(['decide', 'Write in English', '--scope', 'lead', '--words', 'in English']);
   e.ok(['set', 'attempts', '5', '--words', 'five tries']);
   e.ok(['add', 'Print', '--c', '[see] ok', '--words', 'w']);
   assert.deepEqual(changes(e).others, { rules: 1, settings: 1 });

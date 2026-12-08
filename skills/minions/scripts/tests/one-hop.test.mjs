@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, codeOf, SCRIPT, PATIENCE } from './helpers.mjs';
+import { withEnv, script, git, commitFile, codeOf, SCRIPT, PATIENCE, probeScript } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -55,7 +55,7 @@ test('one hop: a proven defect in the owner\'s card goes to Ready as routine and
 
 test('one hop: a proven defect found in the fix of a defect waits in ideas, by caused_by and by the scope of the batch or review it comes from', withEnv({}, (e) => {
   ownerCardFixed(e, { see: true });
-  const fail = script(e, 'fail.mjs', 'process.exit(1)\n');
+  const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   const r = work(e, 2, 'B2', { cards: { 2: 'done' }, found: [{ plain: 'The owner would lose time.', title: 'the fix leaks', kind: 'defect', probe: fail }] });
   assert.match(r, /filed 3 ideas/);
   assert.equal(col(e, 3), 'ideas');
@@ -129,8 +129,8 @@ test('one hop: a red run of a standing probe on the target is still let in, as a
 test('one hop: a decision that accepts defects lets a defect found in a fix in', withEnv({}, (e) => {
   ownerCardFixed(e);
   work(e, 2, 'B2');
-  const fail = script(e, 'fail.mjs', 'process.exit(1)\n');
-  e.ok(['decide', 'fix every defect', '--accepts', 'kind:defect', '--words', 'every defect is worked']);
+  const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
+  e.ok(['decide', 'fix every defect', '--scope', 'lead', '--accepts', 'kind:defect', '--words', 'every defect is worked']);
   assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'the fix broke the footer', '--kind', 'defect', '--caused-by', '2', '--probe', fail]), /^3 ready \(rule D1\)/m);
   assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'the fix looks off', '--kind', 'defect', '--caused-by', '2']), /^4 ready \(rule D1\)/m);
 }));

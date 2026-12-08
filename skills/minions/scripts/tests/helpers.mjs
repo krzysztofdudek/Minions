@@ -2,13 +2,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { after } from 'node:test';
 import { findCommand } from '../lib/args.mjs';
 import { cli, prepareAll } from '../lib/cli.mjs';
 import { forgetProcessCaches, pidAlive } from '../lib/util.mjs';
 import { killTree } from '../lib/runs.mjs';
+import { stopsFile } from '../lib/runners.mjs';
 import { testClock } from '../lib/clock.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -94,6 +95,30 @@ export function jsonWhenWhole(file, what = `${file} written whole`) {
     } catch {
       return null;
     }
+  });
+}
+
+// a stand-in that appends its pid creates the file before it writes the line: read empty, the pid is 0, which no process has
+export function firstPid(file, what = `a pid written into ${file}`) {
+  return until(what, () => {
+    let text = '';
+    try {
+      text = fs.readFileSync(file, 'utf8');
+    } catch {}
+    const line = text.split('\n');
+    return line.length > 1 ? Number(line[0]) || null : null;
+  });
+}
+
+// a stand-in that appends its pids creates the file before it writes each line: wait until the lines are whole
+export function pidsWhenWhole(file, what = `the pids written into ${file}`) {
+  return until(what, () => {
+    let text = '';
+    try {
+      text = fs.readFileSync(file, 'utf8');
+    } catch {}
+    const pids = text.split('\n').filter(Boolean).map(Number);
+    return text.endsWith('\n') && pids.length ? pids : null;
   });
 }
 
@@ -266,7 +291,7 @@ async function endChildren() {
   }
 }
 
-after(endChildren);
+if (process.env.NODE_TEST_CONTEXT) after(endChildren);
 
 process.once('exit', () => {
   for (const child of liveChildren) {
@@ -359,15 +384,85 @@ export class Env {
   }
 }
 
+// every process a test file starts inherits this run key: test.sh names the run, and a plain run takes the number of the runner that started the file, which all its files share
+process.env.SUITE_RUN ||= String(process.ppid);
+
 export function withEnv(opts, fn) {
   return async (t) => {
+    const started = Date.now();
     const e = new Env(opts);
     try {
       await fn(e, t);
+    } catch (err) {
+      throw err?.explained ? err : failing(err, stopsText(started));
     } finally {
       await e.cleanup();
     }
   };
+}
+
+export function explainFailure(fn) {
+  const explained = (err, e, started) => {
+    let text;
+    try {
+      text = explanation(e);
+    } catch (x) {
+      text = `the explanation failed: ${x.message}`;
+    }
+    return failing(err, `${stopsText(started)}\n\n${text}`);
+  };
+  return (e, t) => {
+    const started = Date.now();
+    let r;
+    try {
+      r = fn(e, t);
+    } catch (err) {
+      throw explained(err, e, started);
+    }
+    return r && typeof r.then === 'function' ? r.catch((err) => { throw explained(err, e, started); }) : r;
+  };
+}
+
+function failing(err, text) {
+  const out = new Error(`${err?.message ?? err}\n\n${text}`, { cause: err });
+  out.explained = true;
+  return out;
+}
+
+function stopsText(started) {
+  let text = '';
+  try {
+    text = fs.readFileSync(stopsFile(), 'utf8');
+  } catch {}
+  const lines = text.split('\n').filter((line) => {
+    try {
+      return Date.parse(JSON.parse(line).at) >= started;
+    } catch {
+      return false;
+    }
+  });
+  return `--- minions stops made while this test ran\n${lines.length ? lines.join('\n') : 'none'}`;
+}
+
+function explanation(e) {
+  const local = path.join(e.dir, '.minions', 'local');
+  const parts = [];
+  for (const dir of ['runs', 'agents']) {
+    let names = [];
+    try {
+      names = fs.readdirSync(path.join(local, dir)).filter((n) => n.endsWith('.log')).sort();
+    } catch {}
+    for (const n of names) {
+      let text = '';
+      try {
+        text = fs.readFileSync(path.join(local, dir, n), 'utf8');
+      } catch {}
+      parts.push(`--- ${dir}/${n}\n${text.split('\n').slice(-300).join('\n')}`);
+    }
+  }
+  const board = e.run(['board', '--json']);
+  parts.push(`--- minions board --json\n${String(board.all ?? '')}`);
+  return `the logs of the runs and agents this test made, and the engine's state:\n${parts.join('\n')}`;
 }
 
 export function script(env, name, code) {
@@ -375,6 +470,13 @@ export function script(env, name, code) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, code);
   return `node "${file}"`;
+}
+
+export function probeScript(env, name, code, root = env.dir) {
+  const file = path.join(root, '.minions', 'probes', 't', name);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, code);
+  return `node {probes}/t/${name}`;
 }
 
 export function codeOf(out) {
@@ -420,17 +522,25 @@ export function parts({ meanwhile, blocks, options, context = 'The work needs th
   return flags;
 }
 
-// stands in for docker; the tool finds it only with PATH set to the returned PATH
-export function stubDocker(e, containers) {
+// the image reference the devcontainer CLI gives a folder: vsc-<the folder's name>-<sha256 of its path>-uid
+export function imageOf(folder) {
+  return `vsc-${path.basename(folder)}-${createHash('sha256').update(folder).digest('hex')}-uid:latest`;
+}
+
+// stands in for docker; the tool finds it only with PATH set to the returned PATH. `images` maps each image reference to true
+export function stubDocker(e, containers, images = {}) {
   const bin = path.join(e.base, 'docker-bin');
   const state = path.join(e.base, 'containers.json');
+  const imagesState = path.join(e.base, 'images.json');
   const log = path.join(e.base, 'docker.log');
   fs.mkdirSync(bin, { recursive: true });
   fs.writeFileSync(state, JSON.stringify(containers));
+  fs.writeFileSync(imagesState, JSON.stringify(images));
   fs.writeFileSync(path.join(bin, 'docker'), `#!${process.execPath}
 const fs = require('node:fs');
 const args = process.argv.slice(2);
 const all = JSON.parse(fs.readFileSync(${JSON.stringify(state)}, 'utf8'));
+const imgs = JSON.parse(fs.readFileSync(${JSON.stringify(imagesState)}, 'utf8'));
 fs.appendFileSync(${JSON.stringify(log)}, args.join(' ') + '\\n');
 if (args[0] === 'ps') {
   const label = args.find((a) => a.startsWith('label=devcontainer.local_folder=')).slice('label=devcontainer.local_folder='.length);
@@ -440,11 +550,17 @@ if (args[0] === 'rm') {
   for (const id of args.slice(1).filter((a) => !a.startsWith('-'))) delete all[id];
   fs.writeFileSync(${JSON.stringify(state)}, JSON.stringify(all));
 }
+if (args[0] === 'images') for (const ref of Object.keys(imgs)) console.log(ref);
+if (args[0] === 'rmi') {
+  for (const ref of args.slice(1)) delete imgs[ref];
+  fs.writeFileSync(${JSON.stringify(imagesState)}, JSON.stringify(imgs));
+}
 `, { mode: 0o755 });
   return {
     PATH: `${bin}${path.delimiter}${process.env.PATH}`,
     set: (next) => fs.writeFileSync(state, JSON.stringify(next)),
     left: () => JSON.parse(fs.readFileSync(state, 'utf8')),
+    imagesLeft: () => JSON.parse(fs.readFileSync(imagesState, 'utf8')),
     calls: (verb) => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : []).filter((c) => c.startsWith(`${verb} `)),
   };
 }

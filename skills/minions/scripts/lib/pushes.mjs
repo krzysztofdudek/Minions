@@ -193,6 +193,15 @@ function endedCommits(b, repo, branch) {
   return new Set(b.events.filter((e) => e.do === 'ci' && (e.state === 'green' || e.state === 'red') && (e.repo ?? null) === (repo ?? null) && e.branch === branch).map((e) => e.commit));
 }
 
+// GitHub's limit is per account, so the rounds of one engine share one allowance of questions a minute for each repository
+function askedWithin(root, repo) {
+  const prefix = `${root}\0${keyOf(repo)}\0`;
+  const now = realMs();
+  let asked = 0;
+  for (const [key, at] of polledAt) if (key.startsWith(prefix) && now - at < POLL_MS) asked++;
+  return asked;
+}
+
 export function followCi(ctx, repo) {
   const b = ctx.board();
   const branch = pushBranch(b);
@@ -219,12 +228,13 @@ export function followCi(ctx, repo) {
   const pollKeyOf = (push) => `${ctx.root}\0${keyOf(repo)}\0${push.commit}`;
   const gated = (push) => polledAt.has(pollKeyOf(push)) && realMs() - polledAt.get(pollKeyOf(push)) < POLL_MS;
   const turns = unread.slice(0, -1).reverse().sort((x, y) => (polledAt.get(pollKeyOf(x)) ?? 0) - (polledAt.get(pollKeyOf(y)) ?? 0));
+  const room = MOST_FOLLOWED - askedWithin(ctx.root, repo);
   const chosen = new Set();
+  if (oldest && !gated(oldest) && room > 0) chosen.add(oldest);
   for (const push of turns) {
-    if (chosen.size >= MOST_FOLLOWED - 1) break;
+    if (chosen.size >= room) break;
     if (!gated(push)) chosen.add(push);
   }
-  if (oldest && !gated(oldest)) chosen.add(oldest);
   for (const push of unread) {
     if (!chosen.has(push)) continue;
     polledAt.set(pollKeyOf(push), realMs());

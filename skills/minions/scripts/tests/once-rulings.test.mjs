@@ -43,14 +43,14 @@ test("an answer with no scope reaches the card the question holds: it sits under
   e.ok(['add', 'a card', '--c', 'works', '--words', 'w']);
   e.ok(['ask', 'which size?', ...parts({ blocks: '1' })]);
   e.ok(['answer', 'Q1', 'large', '--words', 'large']);
-  assert.match(e.ok(['show', '1']), /^ {2}D1 \(owner: "large"\): which size\? Answer: large$/m);
-  assert.match(e.ok(['list', 'decisions']), /^D1 \(owner: "large"\): which size\? Answer: large$/m);
+  assert.match(e.ok(['show', '1']), /^ {2}D1 \(owner: "large"\) \[card 1\]: which size\? Answer: large$/m);
+  assert.match(e.ok(['list', 'decisions']), /^D1 \(owner: "large"\) \[card 1\]: which size\? Answer: large$/m);
   await serve(e, async ({ json }) => {
     assert.deepEqual((await json('state')).recordedOnce, []);
   });
   await act(e.dir, { do: 'overturn', rule: 'D1', words: 'no, small' });
-  assert.match(e.ok(['show', '1']), /^ {2}D1 \(owner: "large"\): which size\? Answer: large · ended by D2$/m);
-  assert.match(e.ok(['show', '1']), /^ {2}D2 \(owner: "no, small"\): D1 no longer holds: which size\? Answer: large$/m);
+  assert.match(e.ok(['show', '1']), /^ {2}D1 \(owner: "large"\) \[card 1\]: which size\? Answer: large · ended by D2$/m);
+  assert.match(e.ok(['show', '1']), /^ {2}D2 \(owner: "no, small"\) \[card 1\]: D1 no longer holds: which size\? Answer: large$/m);
   await serve(e, async ({ json }) => {
     assert.deepEqual((await json('state')).recordedOnce, []);
   });
@@ -79,10 +79,11 @@ test('a ruling that answers a question sits in the history of the card the quest
   });
 }));
 
-test('the board page links to the rulings recorded once from Rules, and offers Overturn on the card history', () => {
+test('the board page folds the rulings recorded once under the rules of Rules, and a ruling in a card\'s history opens on Rules, which offers no overturn', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
-  assert.match(html, /rulings recorded once: /);
-  assert.match(html, /data-act="oncelist"/);
-  assert.match(html, /function openOnceList\(\) \{/);
-  assert.match(html, /data-act="overturn" data-arg="' \+ esc\(h\.rule\)/);
+  assert.match(html, /rulings recorded once: ' \+ once\.length \+ ' · '/);
+  assert.match(html, /data-act="rfold" data-arg="' \+ R_ONCE \+ '"/);
+  assert.match(html, /\(h\.rule \? ' <a href="#\/rules\/' \+ esc\(h\.rule\) \+ '" data-k="hist-rule">' \+ esc\(h\.rule\) \+ ' on Rules<\/a>' : ''\)/);
+  assert.match(html, /if \(f && !lab && \/\^D\\d\+\$\/\.test\(f\) && !X\.tags\[f\]\) \{ lab = f; f = null; \}/, '#/rules/<label> chooses that rule');
+  assert.doesNotMatch(html, /data-act="overturn"|data-act="oncelist"|function openOnceList\(/, 'nothing on the page opens an overturn or a list of its own');
 });

@@ -14,8 +14,8 @@ export function lookEntry(raw) {
 
 export function lookWords(l) {
   if (l.url) return l.url;
-  if (l.changes) return 'the changes of the Plan';
-  if (l.plan) return `the Plan of ${l.plan}`;
+  if (l.changes) return 'the changes on Work';
+  if (l.plan) return `the branch ${l.plan} on Work`;
   return `exhibit ${l.exhibit}`;
 }
 
@@ -25,7 +25,7 @@ export function lookRaw(l) {
 
 const row = (b, c) => ({ no: c.no, title: c.title, plain: c.plain ?? null, word: planWord(b, c), column: b.column(c) });
 
-// What the owner opens in place from a question: the cards of a tag as the Plan lists them now, or the cards the Plan marks as changed since he last marked it seen.
+// What the owner opens in place from a question: the cards of a tag as Work lists them now, or the cards Work marks as changed since he last marked them seen.
 export function lookJson(b, l) {
   if (l.plan) {
     const cards = [...b.cards.values()].filter((c) => c.tags.includes(l.plan) && c.mark !== 'dropped').sort(byRank).map((c) => row(b, c));

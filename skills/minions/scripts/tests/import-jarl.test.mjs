@@ -125,6 +125,19 @@ test('import jarl --dry prints in numbers what it would file and writes nothing,
   assert.deepEqual(json.cards, { filed: 6, agreed: 2, ideas: 1, done: 1, dropped: 1, parked: 1 });
 }));
 
+test('import jarl --dry names the kinds that read as analysis, not tasks, and the mapping that files them as requirements; a mapping of its own ends the suggestion', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  const loop = path.join(e.base, 'loop');
+  makeLoop(loop);
+  const out = e.ok(['import', 'jarl', loop, '--dry']);
+  assert.match(out, /^kinds: bug → defect · gap → task · research → task$/m);
+  assert.match(out, /^kinds that read as analysis, not tasks: gap · to file them as requirements: --kind gap=requirement$/m);
+  assert.doesNotMatch(e.ok(['import', 'jarl', loop, '--dry', '--kind', 'gap=requirement']), /read as analysis/);
+  assert.doesNotMatch(e.ok(['import', 'jarl', loop, '--dry', '--kind', 'gap=task']), /read as analysis/);
+  const filed = e.ok(['import', 'jarl', loop, '--words', 'take my loop over']);
+  assert.doesNotMatch(filed, /read as analysis/);
+}));
+
 test('each issue becomes a card with its state, its kind by the mapping, its text, tags and references; each ruling a decision; a second run files only what is new', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   const loop = path.join(e.base, 'loop');

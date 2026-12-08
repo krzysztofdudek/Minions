@@ -4,16 +4,16 @@ import { NEXT, writerId, loopFile } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
-import { parseValue, isOwnerOnlyKey, REPO_NAME } from './config.mjs';
+import { parseValue, isOwnerOnlyKey, REPO_NAME, whenText } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
-import { registerProbe, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY } from './probes.mjs';
+import { registerProbe, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
 import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
 import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample, openPlainCall } from './plain.mjs';
 import { PARTS_HOW, partsProblem, partsEvent, splitOption, askCommand } from './asked.mjs';
-import { refsArg, refuseRepeats } from './refs.mjs';
+import { refsArg, refsEdit, refuseRepeats } from './refs.mjs';
 import { tagsArg, tagArg, byFamily } from './tags.mjs';
 import { hasSeries } from './inplace.mjs';
 import { PLAN_CHANGES_LOOK, PLAN_LOOK } from './lookplan.mjs';
@@ -78,8 +78,8 @@ export function cmdInit(ctx) {
   ctx.out(`record at ${rec} (${shared ? 'shared' : 'local'}) · loop ${loop}`);
   ctx.out(`goal: ${cut(goal, 120)}`);
   ctx.out(`target ${target ?? 'none'}${top ? '' : ' (for named repositories: this folder is in none)'} · intake ${cfg.get('intake')} · mode ${cfg.get('mode')} (routine ${cfg.get('review.routine')}, standard ${cfg.get('review.standard')}, critical ${cfg.get('review.critical')})`);
-  const checkList = cfg.checks().map((c) => c.name + (c.name === cfg.landCheck() ? ' (landing)' : '')).join(', ') || 'none';
-  ctx.out(`checks ${checkList} · land.auto ${cfg.get('land.auto')} · rounds ${cfg.get('rounds')} · attempts ${cfg.get('attempts')} · wip ${cfg.get('wip')}`);
+  const checkList = cfg.checks().map((c) => `${c.name} (${whenText(cfg.gateWhen(c.name))})`).join(', ') || 'none';
+  ctx.out(`checks ${checkList} · standing probes ${whenText(cfg.probesWhen())} · land.auto ${cfg.get('land.auto')} · rounds ${cfg.get('rounds')} · attempts ${cfg.get('attempts')} · wip ${cfg.get('wip')}`);
   if (shared) ctx.out(`other clones read this board from its record line after their first sync: commit ${rec} once, allow the push (${ctx.m} set sync.push true --words "…") and run ${ctx.m} sync`);
   if (!cfg.landCheck()) ctx.out(`no landing check: work will land unverified by a machine (${ctx.m} set checks.fast.cmd "<command>")`);
   ctx.next(ctx.cmd('add "<title>" --c "<criterion>"'));
@@ -143,29 +143,109 @@ export function cmdTag(ctx) {
   }
   const tag = tagArg(ctx, a.pos[0]);
   const s = b.series.get(tag);
+  const moved = parentMove(ctx, tag);
+  const before = moved?.event ? [moved.event] : [];
+  const away = heldAway(b, tag);
+  const said = () => moved && ctx.out(moved.text + (moved.event ? awayNote(away, heldAway(ctx.board(), tag)) : ''));
   const change = ['close', 'reopen', 'park', 'unpark'].find((f) => a.bool(f));
   if (change) {
     ctx.requireOwner({ close: 'closing', reopen: 'reopening', park: 'putting away', unpark: 'bringing back' }[change] + ` the tag ${tag}`);
     if (change === 'park') {
-      ctx.append([{ do: 'tag', tag, state: 'parked', why: a.get('why') }]);
-      const n = [...b.cards.values()].filter((c) => c.tags.includes(tag) && b.column(c) !== 'done').length;
+      ctx.append([...before, { do: 'tag', tag, state: 'parked', why: a.get('why') }]);
+      said();
+      const n = b.tagCards(tag).filter((c) => !['done', 'dropped'].includes(b.column(c))).length;
       ctx.out(`tag ${tag} parked: ${plural(n, 'card')} put away`);
       return;
     }
-    ctx.append([{ do: 'tag', tag, state: change === 'close' ? 'closed' : 'open' }]);
-    ctx.out(change === 'close' ? `tag ${tag} closed` : change === 'reopen' ? `tag ${tag} open again` : `tag ${tag} back`);
+    if (change === 'close') return closeTag(ctx, tag, before, said);
+    ctx.append([...before, { do: 'tag', tag, state: 'open' }]);
+    said();
+    const now = heldAway(ctx.board(), tag);
+    ctx.out(change === 'reopen' ? `tag ${tag} open again` : `tag ${tag} back${now.cards ? awayNote(away, now) : ''}`);
     return;
   }
   const criteria = parseCriteria(ctx, a.all('c'), b.config.landCheck());
   if (a.has('title') || criteria.length) {
     ctx.requireOwner(`giving the tag ${tag} a title or criteria`);
-    ctx.append([{ do: 'tag', tag, title: a.get('title') ?? s?.title ?? null, criteria: criteria.length ? criteria : s?.criteria ?? [], state: s?.state ?? 'open', declare: true }]);
+    ctx.append([...before, { do: 'tag', tag, title: a.get('title') ?? s?.title ?? null, criteria: criteria.length ? criteria : s?.criteria ?? [], state: s?.state ?? 'open', declare: true }]);
+    said();
     const p = ctx.board().seriesProgress(tag);
     ctx.out(`tag ${tag} declared: ${p.done}/${p.total} done${criteria.length ? ` · ${plural(criteria.length, 'criterion', 'criteria')} of its own` : ''}`);
     return;
   }
+  if (moved) {
+    if (moved.event) ctx.append(before);
+    said();
+    return;
+  }
   if (!b.seriesTags().includes(tag)) throw new Refusal(`there is no tag ${tag}`, ctx.cmd('list tags'));
   return showTag(ctx, tag);
+}
+
+// Closing ends every rule hung on the branch; the owner sees them first, so that a lasting one can be moved to an area.
+function closeTag(ctx, tag, before, said) {
+  const b = ctx.board();
+  const left = b.cardsLeft(tag).sort(compareNos);
+  if (left.length) {
+    const tree = b.tagSubtree(tag);
+    const lines = left.map((c) => `  ${c.no} · ${cut(c.title, 80)}   [${c.tags.filter((t) => tree.has(t)).join(' ')}] (${b.column(c)})`);
+    throw new Refusal(`tag ${tag} is not closed: ${plural(left.length, 'card')} under it ${left.length === 1 ? 'is' : 'are'} not finished, and closing would leave ${left.length === 1 ? 'it' : 'them'} under a closed tag:\n${lines.join('\n')}\nfinish, drop or retag ${left.length === 1 ? 'it' : 'them'} first; nothing is recorded`, ctx.cmd(`show tag:${tag}`));
+  }
+  const was = b.decisionsInForce();
+  ctx.append([...before, { do: 'tag', tag, state: 'closed' }]);
+  said();
+  const nb = ctx.board();
+  const ended = was.filter((d) => !nb.decisionInForce(nb.decisions.get(d.id)));
+  ctx.out(`tag ${tag} closed`);
+  if (!ended.length) return;
+  ctx.out(`${plural(ended.length, 'rule')} ${ended.length === 1 ? 'ends' : 'end'} with it and no longer ${ended.length === 1 ? 'reaches' : 'reach'} any brief; one that should last moves to an area:`);
+  for (const d of ended) {
+    ctx.out(`  ${cut(decisionLine(nb, d).replace(/\s+/g, ' '), 200)}`);
+    const keep = (d.scope ?? []).filter((f) => !f.startsWith('tag:')).map((f) => ` --scope ${quote(f)}`).join('');
+    ctx.out(`    ${ctx.cmd(`decide ${quote(d.text)} --scope area:<area>${keep} --replaces D${d.no}${d.boundary ? ' --boundary' : ''} --words "<the owner's exact words>"`)}`);
+  }
+}
+
+function heldAway(b, tag) {
+  const cards = b.tagCards(tag).filter((c) => b.column(c) === 'parked' && b.seriesParked(c));
+  const holders = [...new Set(cards.flatMap((c) => c.tags.flatMap((t) => [t, ...b.tagAncestors(t)])))].filter((t) => b.series.get(t)?.state === 'parked');
+  return { cards: cards.length, holders };
+}
+
+function awayNote(was, now) {
+  if (now.cards) return `; its unfinished cards ${was.cards ? 'stay' : 'are'} put away because ${now.holders.join(' and ')} ${now.holders.length === 1 ? 'is' : 'are'} put away`;
+  return was.cards ? '; its unfinished cards are no longer put away' : '';
+}
+
+// A parent is set, changed or taken away only with the owner's words, as a new tag is his; a tag is never its own ancestor.
+function parentMove(ctx, tag) {
+  const a = ctx.args;
+  if (!a.has('parent') && !a.bool('unparent')) return null;
+  const b = ctx.board();
+  if (a.has('parent') && a.bool('unparent')) throw new Refusal('--parent and --unparent say opposite things: give one; nothing is recorded', ctx.retry('', { drop: ['unparent'] }));
+  if (a.has('parent') && a.get('parent') === '') throw new Refusal('--parent is given an empty name: write the tag it moves under, or use --unparent to take the tag out of the tree; nothing is recorded', ctx.retry('', { drop: ['parent'] }));
+  const parent = a.has('parent') ? tagArg(ctx, a.get('parent')) : null;
+  ctx.requireOwner(parent ? `putting the tag ${tag} under ${parent}` : `taking the tag ${tag} out of the tree`);
+  const now = b.tagParent(tag);
+  if (!parent) {
+    if (!b.seriesTags().includes(tag)) throw new Refusal(`there is no tag ${tag}`, ctx.cmd('list tags'));
+    if (!now) return { event: null, text: `tag ${tag} has no parent: nothing to take away` };
+    return { event: { do: 'tag', tag, parent: null }, text: `tag ${tag} taken out of the tree: it was under ${now}` };
+  }
+  if (parent === tag) throw new Refusal(`a tag cannot be its own parent: ${tag} under ${tag}; nothing is recorded`, ctx.cmd(`show tag:${tag}`));
+  const above = b.tagAncestors(parent);
+  if (above.includes(tag)) {
+    const path = [parent, ...above.slice(0, above.indexOf(tag) + 1)].reverse().join(' › ');
+    throw new Refusal(`${parent} stands under ${tag} already (${path}), so ${tag} would be its own ancestor; nothing is recorded`, ctx.cmd(`show tag:${tag}`));
+  }
+  if (now === parent) return { event: null, text: `tag ${tag} is under ${parent} already` };
+  const closed = b.closedAbove(parent);
+  const left = closed ? b.cardsLeft(tag) : [];
+  if (left.length) {
+    const said = closed === parent ? `the tag ${parent} is closed` : `the tag ${parent} stands under ${closed}, which is closed`;
+    throw new Refusal(`${said}, so ${tag} with ${plural(left.length, 'unfinished card')} cannot be put under it, since the rules of ${closed} have ended; nothing is recorded`, `do: ${reopenStep(ctx, closed)}, then run the command again; or put ${tag} under an open tag, or take it out of the tree`);
+  }
+  return { event: { do: 'tag', tag, parent }, text: now ? `tag ${tag} moved from under ${now} to under ${parent}` : `tag ${tag} put under ${parent}` };
 }
 
 export function cmdRepo(ctx) {
@@ -484,6 +564,13 @@ export function forValue(ctx, v, where = '') {
   return 'owner';
 }
 
+export function forEditValue(ctx, v) {
+  if (v == null || v === '') return null;
+  if (v === 'agents') return null;
+  if (v === 'owner') return 'owner';
+  throw new Refusal(`--for takes owner, or agents to hand the task back to the agents; got ${v}`, ctx.retry());
+}
+
 function refuseOwnTaskWithoutWhat(ctx, inputs) {
   if (ctx.isOwner) return;
   inputs.forEach((inp, i) => {
@@ -532,9 +619,20 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
         probe = null;
       }
     }
+    if (probe && namesProbeFolder(ctx.root, probe)) {
+      if (!inp.probeOpts) throw probeFolderRefusal(ctx.root);
+      probeNote = `${probeFolderText(ctx.root)}; card filed without it: name it in the command as {probes}/<its path there>`;
+      probe = null;
+    }
     if (probe && namesMainCheckout(ctx.root, probe)) {
       if (!inp.probeOpts) throw mainCheckoutRefusal(ctx.root);
       probeNote = `${mainCheckoutText(ctx.root)}; card filed without it: ${MAIN_CHECKOUT_WAY}`;
+      probe = null;
+    }
+    const outside = probe ? fileOutside(ctx.root, probe, [inp.probeOpts?.cwd, ctx.repoDir(inp.repo ?? null, { quiet: true })]) : null;
+    if (outside) {
+      if (!inp.probeOpts) throw fileOutsideRefusal(ctx.root, outside);
+      probeNote = `${fileOutsideText(outside)}; card filed without it: write it under ${probesDir(ctx.root)} and name it as {probes}/<its path there>`;
       probe = null;
     }
     const shapeless = inp.fallback && !criteria.length;
@@ -546,8 +644,8 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
     let card = ctx.board().cards.get(added.id);
     if (probe) {
       const r = registerProbe(ctx, card, probe, { ...(inp.probeOpts ?? {}), filed: true });
-      if (r.passes) {
-        probeNote = `the probe passes already: it shows nothing (R${r.run.no}); card ${card.no} filed without it`;
+      if (r.passes || r.unrun) {
+        probeNote = r.passes ? `the probe passes already: it shows nothing (R${r.run.no}); card ${card.no} filed without it` : `the probe shows nothing (R${r.run.no}): ${unrunText(r.run)}; card ${card.no} filed without it`;
         if (shapeless) ctx.append([{ do: 'card.edit', card: card.id, set: { criteria: [resolvedCriterion(ev.title)] }, filing: true, ...(inp.by ? { by: inp.by } : {}) }]);
       } else probeNote = `P${r.probe.no} registered: red now (R${r.run.no})`;
       card = ctx.board().cards.get(added.id);
@@ -606,6 +704,32 @@ export function refuseNewTag(ctx, tags, how = 'run the command again') {
     `do: ask the owner whether to start it, then ${how} with --words "<his exact words>"; or use a tag that exists, or none`);
 }
 
+function reopenStep(ctx, closed) {
+  const reopen = ctx.cmd(`tag ${closed} --reopen --words "<the owner's exact words>"`);
+  return ctx.isOwner ? reopen : `ask the owner whether to reopen ${closed}; if he does, ${reopen}`;
+}
+
+export function refuseClosedTags(ctx, tags, how = 'run the command again') {
+  const b = ctx.board();
+  for (const tag of new Set(tags.filter(Boolean).map(String))) {
+    const closed = [tag, ...b.tagAncestors(tag)].find((t) => b.series.get(t)?.state === 'closed');
+    if (!closed) continue;
+    const said = closed === tag ? `the tag ${tag} is closed: a card cannot be filed into it` : `the tag ${tag} stands under ${closed}, which is closed: a card cannot be filed under it`;
+    throw new Refusal(`${said}, since the rules of ${closed} have ended; nothing is recorded`, `do: ${reopenStep(ctx, closed)}, then ${how}; or file the card under an open tag, or none`);
+  }
+}
+
+// A card under a closed tag is unfinished work under it: the closed tag's rules have ended, so the card is refused, as a new one is
+function refuseClosedCard(ctx, card, what) {
+  const b = ctx.board();
+  for (const tag of card.tags) {
+    const closed = b.closedAbove(tag);
+    if (!closed) continue;
+    const said = closed === tag ? `the tag ${tag} is closed` : `the tag ${tag} stands under ${closed}, which is closed`;
+    throw new Refusal(`card ${card.no} cannot ${what}: ${said}, since the rules of ${closed} have ended; nothing is recorded`, `do: ${reopenStep(ctx, closed)}, then run the command again`);
+  }
+}
+
 const titleKey = (title) => String(title).normalize('NFKC').toLowerCase().replace(/[\p{P}\s`]+/gu, '') || String(title).trim();
 
 function addToCard(ctx, card, inp) {
@@ -621,7 +745,7 @@ function addToCard(ctx, card, inp) {
   if (tags.length && (!card.accepted || ctx.isOwner)) for (const t of new Set([...card.tags, ...tags])) flags.push('--tag', t);
   if (inp.probe) flags.push('--probe', inp.probe);
   const refs = (inp.refs ?? []).filter((r) => !card.refs.includes(r));
-  if (refs.length) for (const r of [...card.refs, ...refs]) flags.push('--ref', r);
+  for (const r of refs) flags.push('--ref', r);
   if (!criteria.length && !flags.length) criteria.push('<criterion>');
   const critFlag = card.criteria.length ? '--add-c' : '--c';
   for (const c of criteria) flags.push(critFlag, c);
@@ -687,6 +811,7 @@ export function cmdAdd(ctx) {
     linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
   });
   refuseNewTag(ctx, inputs.flatMap((i) => i.tags));
+  refuseClosedTags(ctx, inputs.flatMap((i) => i.tags));
   inputs.forEach((inp, i) => {
     const where = inputs.length > 1 ? `card ${i + 1} of the list: ` : '';
     forValue(ctx, inp.for, where);
@@ -709,6 +834,11 @@ const CLASS_RANK = { routine: 0, standard: 1, critical: 2 };
 
 function sameCriterion(x, y) {
   return !!x && !!y && x.by === y.by && x.text === y.text && (x.check ?? null) === (y.check ?? null);
+}
+
+function refuseHandBack(ctx, card) {
+  if (card.done || card.landed) throw new Refusal(`card ${card.no} is done: the owner's tick closed it, so it stays his`, ctx.cmd(`show ${card.no}`));
+  if (card.by !== ctx.who.by) throw new Refusal(`card ${card.no} is the owner's own task, added by ${card.by}: only the agent that added it hands it back to the agents`, ctx.cmd(`show ${card.no}`));
 }
 
 function editNeedsOwner(b, card, set) {
@@ -739,7 +869,7 @@ function editNeedsOwner(b, card, set) {
   return null;
 }
 
-const EDIT_FIELDS = ['title', 'why', 'plain', 'c', 'add-c', 'replace-c', 'class', 'difficulty', 'kind', 'area', 'tag', 'after', 'caused-by', 'repo', 'doc', 'ref', 'out', 'for', 'needs', 'result', 'on', 'probe'];
+const EDIT_FIELDS = ['title', 'why', 'plain', 'c', 'add-c', 'replace-c', 'class', 'difficulty', 'kind', 'area', 'tag', 'after', 'caused-by', 'repo', 'doc', 'ref', 'unref', 'replace-ref', 'out', 'for', 'needs', 'result', 'on', 'probe'];
 
 function linkTargets(ctx, card, tokens, flag) {
   const b = ctx.board();
@@ -868,9 +998,16 @@ export function cmdEdit(ctx) {
   }
   if (a.has('repo')) set.repo = a.get('repo') || null;
   if (a.has('doc')) set.doc = docFromFlag(ctx) || null;
-  if (a.has('ref')) set.refs = refsArg(ctx, a.all('ref'));
+  if (a.has('replace-ref') && (a.has('ref') || a.has('unref'))) {
+    throw new Refusal(`card ${card.no}: --replace-ref sets the whole list, and with --ref or --unref it would drop or add references of one of them without a word, so nothing is recorded`,
+      `do: give the whole list under --replace-ref, repeating the flag for each reference: ${ctx.cmd(`edit ${card.no} --replace-ref <system>:<key>`)}`);
+  }
+  if (a.has('replace-ref')) set.refs = refsArg(ctx, a.all('replace-ref'));
+  else if (a.has('ref') || a.has('unref')) {
+    set.refs = refsEdit(ctx, card, { add: a.all('ref'), unref: a.all('unref') }) ?? card.refs ?? [];
+  }
   if (a.has('out')) set.out = outArg(ctx, a.get('out'), set.refs ?? card.refs);
-  if (a.has('for')) set.for = forValue(ctx, a.get('for'));
+  if (a.has('for')) set.for = forEditValue(ctx, a.get('for'));
   if (a.has('needs')) set.needs = needsList(ctx, a.all('needs'));
   if (a.has('result') || a.has('on')) {
     const r = resultValue(ctx, a.has('result') ? a.get('result') : card.result, a.has('on') ? a.get('on') : a.has('result') && a.get('result') !== 'record' ? null : card.on);
@@ -894,13 +1031,16 @@ export function cmdEdit(ctx) {
     const ob = b.batchOf(card);
     throw new Refusal(`card ${card.no} is in work in B${ob.no}: it becomes ${(set.kind ?? card.kind) === 'requirement' ? 'a requirement' : "the owner's own task"} only out of a batch, since no worker may carry it`, ctx.cmd(`cancel B${ob.no} --why "…"`));
   }
+  if ('for' in set && card.for === 'owner' && set.for == null && !ctx.isOwner) refuseHandBack(ctx, card);
   const owners = editNeedsOwner(b, card, set);
   if (owners) ctx.requireOwner(`on an accepted card, ${owners}`);
   if (set.tags) refuseNewTag(ctx, set.tags);
+  if (set.tags) refuseClosedTags(ctx, set.tags.filter((t) => !card.tags.includes(t)));
   let probeLine = null;
   if (a.has('probe')) {
     const r = registerProbe(ctx, card, a.get('probe'));
     if (r.passes) throw new Refusal(`the probe passes already: it shows nothing (R${r.run.no}); nothing of the edit is recorded`, ctx.retry('', { drop: ['probe'] }) + ' --probe "<a command that fails now>"');
+    if (r.unrun) throw new Refusal(`the probe shows nothing (R${r.run.no}): ${unrunText(r.run)}; nothing of the edit is recorded`, ctx.retry('', { drop: ['probe'] }) + ' --probe "<a command that exits 1 while the fault is there>"');
     probeLine = `P${r.probe.no} registered: red now (R${r.run.no})`;
   }
   if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set }]);
@@ -1082,6 +1222,7 @@ export function cmdMark(ctx, forced) {
       throw new Refusal(`card ${c.no} is in the open batch B${bt.no}`, ctx.cmd(`cancel B${bt.no} --why "…"`));
     }
   }
+  if (state === 'open') for (const c of cards) refuseClosedCard(ctx, c, 'be reopened');
   ctx.append([{ do: 'card.mark', cards: cards.map((c) => c.id), state, why: a.get('why'), ...dayLine(ctx, ctx.who.by === 'lead' && state !== 'open') }]);
   const nb = ctx.board();
   ctx.out(`${cards.map((c) => c.no).join(' ')} ${state === 'open' ? 'reopened' : state}: ${[...new Set(cards.map((c) => nb.column(nb.cards.get(c.id))))].join(', ')}`);
@@ -1134,6 +1275,7 @@ export function cmdMove(ctx) {
 export function cmdProbe(ctx) {
   const a = ctx.args;
   if (a.pos[0] === 'retire') return probeRetire(ctx);
+  if (a.pos[0] === 'exclusive') return probeExclusive(ctx);
   const [cardText, ...cmdParts] = a.pos;
   const cmd = cmdParts.join(' ');
   if (!cardText || !cmd) throw new UsageError('probe needs a card and a command', `${ctx.m} probe <card> "<command that fails now>"`);
@@ -1141,6 +1283,7 @@ export function cmdProbe(ctx) {
   if (a.has('at')) return probeAt(ctx, card, cmd, a.get('at'));
   const r = registerProbe(ctx, card, cmd);
   if (r.passes) throw new Refusal(`the probe passes already: it shows nothing (R${r.run.no}); when the fix of card ${card.no} is in already, show it red on a commit before the fix`, `${ctx.m} probe ${card.no} ${quote(cmd)} --at <a commit without the fix>`);
+  if (r.unrun) throw new Refusal(`the probe shows nothing (R${r.run.no}): ${unrunText(r.run)}; nothing is recorded`, `do: make the command exit 1 while the fault is there and another code when it cannot look, then ${ctx.m} probe ${card.no} "<that command>"`);
   ctx.out(`P${r.probe.no} guards card ${card.no}: red now (R${r.run.no}, exit ${r.run.exit})`);
 }
 
@@ -1163,8 +1306,21 @@ function probeAt(ctx, card, cmd, at) {
     removeWorktree(ctx, repoDir, wt, null);
   }
   if (r.passes) throw new Refusal(`the probe passes at ${at} too (R${r.run.no}): it shows nothing there`, retry);
+  if (r.unrun) throw new Refusal(`the probe shows nothing at ${at} (R${r.run.no}): ${unrunText(r.run)}; nothing is recorded`, retry);
   ctx.out(`P${r.probe.no} guards card ${card.no}: red at ${at} (R${r.run.no}, exit ${r.run.exit})`);
   for (const line of runWaitingProbes(ctx, (c) => c.id === card.id)) ctx.out(line);
+}
+
+function probeExclusive(ctx) {
+  const a = ctx.args;
+  const p = ctx.resolve(a.pos[1] ?? '', ['probe']);
+  const on = !a.has('off');
+  if (!!p.exclusive === on) {
+    ctx.out(on ? `P${p.no} runs alone already` : `P${p.no} runs beside other probes already`);
+    return;
+  }
+  ctx.append([{ do: 'probe.exclusive', probe: p.id, on, why: a.get('why') }]);
+  ctx.out(on ? `P${p.no} runs alone: no other probe runs while it does` : `P${p.no} runs beside other probes again`);
 }
 
 function probeRetire(ctx) {
@@ -1230,22 +1386,43 @@ export function reachText(b, d) {
   const day = b.endDate(d);
   if (day && !d.ended && !b.decisionInForce(d)) return `reaches nobody (ended at the start of ${day})`;
   const roles = r.roles.includes('all') ? 'every brief' : r.roles.map((x) => (x === 'lead' ? 'the lead' : x + 's')).join(' and ');
-  const filters = r.filters.map((f) => (f.startsWith('card:') ? `card ${b.cardsOf(f.slice(5).split(',')).map((c) => c.no).join(' ')} or a card that came from it` : f.replace(':', ' '))).join(' and ');
-  return `reaches ${roles}${filters ? ` holding ${filters}` : ''}${d.boundary ? ', printed first' : ''}${day ? `, until ${day}` : ''}`;
+  const one = (f) => (f.startsWith('card:') ? `card ${b.cardsOf(f.slice(5).split(',')).map((c) => c.no).join(' ')} or a card that came from it` : f.startsWith('tag:') ? `tag ${f.slice(4)} or a tag under it` : f.startsWith('area:') ? `area ${f.slice(5)} or an area under it` : f.replace(':', ' '));
+  // A card holds a tag and sits in an area; it is never said to hold another card, so each ground of a rule that meets on one card says what the card is.
+  const verb = { card: 'that is', tag: 'holding', area: 'in' };
+  const onOneCard = d.meets && r.filters.length > 1;
+  const filters = b.clauses(d).map((cl) => {
+    const text = cl.map(one).join(', or ');
+    return onOneCard ? `${verb[cl[0].slice(0, cl[0].indexOf(':'))] ?? 'holding'} ${text}` : text;
+  }).join(' and ');
+  return `reaches ${roles}${filters ? ` ${onOneCard ? 'with a card' : 'holding'} ${filters}` : ''}${d.boundary ? ', printed first' : ''}${day ? `, until ${day}` : ''}`;
 }
 
 function scopeChoices(b) {
   const live = [...b.cards.values()].filter((c) => c.mark !== 'dropped');
   const areas = [...new Set(live.map((c) => c.area).filter(Boolean))].sort();
-  const tags = b.seriesTags().filter((t) => b.series.get(t)?.state !== 'closed');
+  const tags = b.seriesTags().filter((t) => !b.tagInClosedBranch(t));
+  const tree = openTagTree(b, tags);
+  const shown = tree.length > 12 ? [...tree.slice(0, 12), `and ${tree.length - 12} more`] : tree;
   const some = (list) => (list.length > 8 ? `${list.slice(0, 8).join(', ')} and ${list.length - 8} more` : list.join(', '));
   return [
     'card:<cards> (the cards it is about and every card that came from them)',
     `area:<a>${areas.length ? ` (here: ${some(areas)})` : ''}`,
-    `tag:<t>${tags.length ? ` (here: ${some(tags)})` : ''}`,
-    'lead, worker, reviewer or all (whom it reaches)',
+    tags.length ? 'tag:<t> (a rule on a tag reaches the cards under it too; the open tags as a tree:)' : 'tag:<t> (no tag is open yet)',
+    ...shown.map((l) => `  ${l}`),
+    'lead, worker or reviewer (whom it reaches)',
+    'all (everywhere, every brief: say it outright with --scope all)',
     'once (recorded, reaches nobody)',
-  ].join('; ');
+  ];
+}
+
+function openTagTree(b, tags) {
+  const open = new Set(tags);
+  const seen = new Set();
+  const walk = (tag, depth) => {
+    seen.add(tag);
+    return [`${'  '.repeat(depth)}${tag}`, ...b.tagChildren(tag).filter((c) => open.has(c) && !seen.has(c)).flatMap((c) => walk(c, depth + 1))];
+  };
+  return tags.filter((t) => !open.has(b.tagParent(t))).flatMap((t) => (seen.has(t) ? [] : walk(t, 0)));
 }
 
 function overlapLines(b, d) {
@@ -1278,13 +1455,35 @@ function untilDate(ctx, day) {
   return `date:${day}`;
 }
 
+function overArg(ctx, { scope, boundary, replaces }) {
+  const b = ctx.board();
+  const list = ctx.args.all('over').flatMap((x) => splitTokens([x])).map((x) => ctx.resolve(x, ['decision']));
+  if (!list.length) return [];
+  const none = 'nothing is recorded';
+  if (boundary) throw new Refusal(`a boundary holds over every rule already: --over is for a rule; ${none}`, ctx.retry('', { drop: ['over'] }));
+  const probe = { id: '', n: Infinity, scope, boundary: false, meets: 'card' };
+  for (const x of list) {
+    if (replaces.some((r) => r.id === x.id)) throw new Refusal(`D${x.no} is replaced by this decision, so it holds over nothing: give it once, as --replaces or --over; ${none}`, ctx.retry('', { drop: ['over'] }));
+    if (!b.decisionInForce(x)) throw new Refusal(`D${x.no} is not in force, so nothing gives way to this rule; ${none}`, ctx.cmd('list decisions'));
+    if (x.boundary) throw new Refusal(`D${x.no} is a boundary, and a boundary always holds; no rule is recorded over it; ${none}`, ctx.retry('', { drop: ['over'] }));
+    if (!b.meet(probe, x)) throw new Refusal(`D${x.no} reaches no card in a brief this rule reaches (D${x.no} ${reachText(b, x)}), so it never stands beside it: --over names a rule it meets; ${none}`, ctx.retry('', { drop: ['over'] }));
+  }
+  const owners = list.filter((x) => x.by === 'owner');
+  if (owners.length) ctx.requireOwner(`a rule over ${owners.map((x) => 'D' + x.no).join(' ')}`);
+  return list;
+}
+
 export function cmdDecide(ctx) {
   const a = ctx.args;
   const text = a.pos.join(' ');
   if (!text) throw new UsageError('decide needs the text', `${ctx.m} decide "<text>" --scope worker`);
   const b = ctx.board();
   const replaces = a.all('replaces').flatMap((x) => splitTokens([x])).map((x) => ctx.resolve(x, ['decision']));
-  if (replaces.some((d) => d.by === 'owner')) ctx.requireOwner(`replacing ${replaces.filter((d) => d.by === 'owner').map((d) => 'D' + d.no).join(' ')}`);
+  if (replaces.some((d) => d.by === 'owner')) {
+    const narrows = !ctx.isOwner && replaces.length === 1 && replaces[0].text === text && !a.has('boundary') && !replaces[0].boundary && a.has('scope') && b.reachInside({ ...replaces[0], scope: parseScopes(ctx, a.all('scope')), meets: 'card' }, replaces[0]);
+    if (narrows) throw new Refusal(`replacing D${replaces[0].no} is the owner's, but a reach inside the one it has now keeps its text and his words: narrow it instead; nothing is recorded`, ctx.cmd(`narrow D${replaces[0].no} ${a.all('scope').map((x) => `--scope ${quote(x)}`).join(' ')}`));
+    ctx.requireOwner(`replacing ${replaces.filter((d) => d.by === 'owner').map((d) => 'D' + d.no).join(' ')}`);
+  }
   let accepts = a.get('accepts');
   if (accepts) {
     for (const p of accepts.split(/\s+/)) {
@@ -1295,19 +1494,29 @@ export function cmdDecide(ctx) {
   }
   accepts ??= ctx.keptAccepts;
   if (a.bool('boundary')) ctx.requireOwner('a boundary');
-  if (!a.has('scope') && !ctx.isOwner) throw new Refusal(`a ruling of yours says what it is about: give --scope, as many as it needs. Scopes: ${scopeChoices(b)}; nothing is recorded`, ctx.retry('--scope card:<cards>', { drop: ['scope'] }));
-  const scope = parseScopes(ctx, a.all('scope'));
+  const scope = a.has('scope') ? parseScopes(ctx, a.all('scope')) : [];
+  if (!scope.length) throw new Refusal(`a ruling of yours says what it is about: give --scope, as many as it needs. Scopes:\n${scopeChoices(b).map((l) => `  ${l}`).join('\n')}\nnothing is recorded`, ctx.retry('--scope card:<cards>', { drop: ['scope'] }));
+  for (const f of scope.filter((x) => x.startsWith('tag:'))) {
+    const tag = f.slice(4);
+    const closed = b.closedAbove(tag);
+    if (closed) throw new Refusal(`${closed === tag ? `the tag ${tag} is closed` : `the tag ${tag} stands under ${closed}, which is closed`}: a rule scoped to it would reach nobody, since the rules of ${closed} have ended; nothing is recorded`, 'use an open tag, an area or card:<cards> instead');
+  }
   let until = ctx.keptUntil;
   if (a.has('until')) {
     const u = a.get('until');
     const p = parseLabel(u);
     if (/^\d{4}-\d{2}-\d{2}$/.test(u)) until = untilDate(ctx, u);
     else until = p && p.kind === 'card' && (!p.alias || b.find('card', p.no)) ? ctx.resolve(u, ['card']).id : 'tag:' + tagArg(ctx, u);
+    if (until.startsWith('tag:')) {
+      const closed = b.closedAbove(until.slice(4));
+      if (closed) throw new Refusal(`${closed === until.slice(4) ? `the tag ${closed} is closed` : `the tag ${until.slice(4)} stands under ${closed}, which is closed`}: a rule that lasts until it would end at once and reach nobody, since the rules of ${closed} have ended; nothing is recorded`, 'use an open tag, a date or a card instead');
+    }
   }
-  const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined }]);
+  const over = overArg(ctx, { scope, boundary: a.bool('boundary'), replaces });
+  const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), over: over.length ? over.map((x) => x.id) : undefined, accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined, meets: 'card' }]);
   const nb = ctx.board();
   const nd = nb.decisions.get(d.id);
-  ctx.out(`D${d.no} recorded: ${reachText(nb, nd)}${replaces.length ? ` · replaces ${replaces.map((x) => 'D' + x.no).join(' ')}` : ''}`);
+  ctx.out(`D${d.no} recorded: ${reachText(nb, nd)}${replaces.length ? ` · replaces ${replaces.map((x) => 'D' + x.no).join(' ')}` : ''}${over.length ? ` · holds over ${over.map((x) => 'D' + x.no).join(' ')} where they contradict each other` : ''}`);
   overlapLines(nb, nd).forEach((l) => ctx.out(l));
 }
 
@@ -1322,12 +1531,50 @@ export function cmdOverturn(ctx) {
   const instead = rest.join(' ').trim();
   const text = instead || `D${old.no} no longer holds: ${old.text}`;
   const held = heldUnder(ctx, [old.id], `D${old.no}, which it was built under, was overturned`);
-  const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope: old.scope, replaces: [old.id], until: old.until ?? undefined, boundary: (instead && old.boundary) || undefined, overturns: old.id, about: old.about ?? old.answers ?? undefined }, ...held.events]);
+  const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope: old.scope, replaces: [old.id], until: old.until ?? undefined, boundary: (instead && old.boundary) || undefined, overturns: old.id, about: old.about ?? old.answers ?? undefined, meets: old.meets ?? undefined }, ...held.events]);
   const nb = ctx.board();
   const nd = nb.decisions.get(d.id);
   ctx.out(`D${old.no} overturned: D${d.no} in its place, ${reachText(nb, nd)}`);
   held.lines.forEach((l) => ctx.out(l));
   overlapLines(nb, nd).forEach((l) => ctx.out(l));
+}
+
+// An agent narrows whom a rule reaches without asking: the text, the number and the owner's words stay, and only a reach inside the old one is taken.
+export function cmdNarrow(ctx) {
+  const a = ctx.args;
+  const [label, ...rest] = a.pos;
+  if (!label) throw new UsageError('narrow needs the rule', `${ctx.m} narrow <D> --scope <s>…   or   ${ctx.m} narrow <D> --back`);
+  const d = ctx.resolve(label, ['decision']);
+  const b = ctx.board();
+  const none = 'nothing is recorded';
+  const replace = (what) => ctx.cmd(`decide ${quote(rest.length ? rest.join(' ') : d.text)} --scope <s>… --replaces D${d.no}${what} --words "<the owner's exact words>"`);
+  if (!b.decisionInForce(d)) throw new Refusal(`D${d.no} is not in force, so it reaches nobody to narrow; ${none}`, ctx.cmd('list decisions'));
+  if (rest.length) throw new Refusal(`narrow changes only whom D${d.no} reaches, never its text: a new text is the owner's; ${none}`, replace(d.boundary ? ' --boundary' : ''));
+  if (a.bool('back')) {
+    if (a.has('scope')) throw new Refusal(`--back gives D${d.no} the reach it had before its last narrowing: it takes no --scope; ${none}`, ctx.retry('', { drop: ['scope'] }));
+    const last = b.narrowingToUndo(d);
+    if (!last) throw new Refusal(`D${d.no} has no narrowing to take back: it reaches what it was given; ${none}`, ctx.cmd(`show D${d.no}`));
+    ctx.append([{ do: 'decision.narrow', decision: d.id, scope: last.scope, meets: last.meets ?? undefined, back: true }]);
+    const nb = ctx.board();
+    ctx.out(`D${d.no} reaches again what it reached before ${last.by} narrowed it: it ${reachText(nb, nb.decisions.get(d.id))}`);
+    return;
+  }
+  if (!a.has('scope')) throw new UsageError('narrow needs the new reach: --scope, as many as it needs', ctx.retry('--scope <s>', { drop: ['scope'] }));
+  const scope = parseScopes(ctx, a.all('scope'));
+  if (scope.includes('once')) throw new Refusal(`--scope once ends D${d.no} for everyone: ending a rule is not narrowing it; ${none}`, d.by === 'owner' ? ctx.cmd(`overturn D${d.no} --words "<the owner's exact words>"`) : ctx.retry('', { drop: ['scope'] }));
+  if (d.boundary && !ctx.isOwner) ctx.requireOwner(`narrowing the boundary D${d.no}`);
+  const closed = scope.filter((f) => f.startsWith('tag:') && b.tagInClosedBranch(f.slice(4))).map((f) => f.slice(4));
+  if (closed.length) throw new Refusal(`${closed.join(', ')} ${closed.length > 1 ? 'are' : 'is'} in a closed branch, whose work is finished: narrowed to it, D${d.no} would reach no work left; ${none}`, ctx.retry('--scope <s>', { drop: ['scope'] }));
+  const now = { ...d, scope, meets: 'card' };
+  if (b.reachInside(now, d) && b.reachInside(d, now)) throw new Refusal(`D${d.no} ${reachText(b, d)} already: that reach narrows nothing; ${none}`, ctx.retry('--scope <s>', { drop: ['scope'] }));
+  if (!b.reachInside(now, d)) {
+    const part = b.reachInside(d, now) ? 'is wider than' : 'is not inside';
+    throw new Refusal(`D${d.no} ${reachText(b, d)}, and the reach you gave (${reachText(b, now).replace(/^reaches /, '')}) ${part} it: it would take a card or a role the rule does not reach now, and widening a rule is the owner's; ${none}`, replace(d.boundary ? ' --boundary' : ''));
+  }
+  const was = reachText(b, d);
+  ctx.append([{ do: 'decision.narrow', decision: d.id, scope, meets: 'card' }]);
+  const nb = ctx.board();
+  ctx.out(`D${d.no} narrowed: it now ${reachText(nb, nb.decisions.get(d.id))}, where before it ${was.replace(/^reaches /, 'reached ')}. Its text${d.by === 'owner' ? ' and the owner\'s words' : ''} stay${d.by === 'owner' && !ctx.isOwner ? `; he sees it in his daily line and takes it back with ${ctx.cmd(`narrow D${d.no} --back`)}` : ''}`);
 }
 
 export function askedTo(q) {
@@ -1354,7 +1601,7 @@ function lookArg(ctx, list) {
       if (card.exhibits.some((e) => e.file === file)) { out.push(file); continue; }
       throw new Refusal(`card ${card.no} has no exhibit ${t.slice(slash + 1)}${card.exhibits.length ? `: it has ${card.exhibits.map((e) => e.file).join(', ')}` : ''}; nothing is recorded`, ctx.cmd(`show ${card.no}`));
     }
-    throw new Refusal(`--look takes an exhibit of a card (<card>/<file>, as show lists it), an http or https address, plan:<tag> (the Plan of a tag) or plan-changes (the changes of the Plan), not ${t}; nothing is recorded`, ctx.retry('', { drop: ['look'] }));
+    throw new Refusal(`--look takes an exhibit of a card (<card>/<file>, as show lists it), an http or https address, plan:<tag> (a tag's branch on Work) or plan-changes (the changes on Work), not ${t}; nothing is recorded`, ctx.retry('', { drop: ['look'] }));
   }
   return out;
 }
@@ -1577,7 +1824,7 @@ export function cmdAnswer(ctx) {
   if (q.answer && pickRaw != null && !rest.length) return settlePick(ctx, q, pickRaw);
   if (q.answer) throw new Refusal(`Q${q.no} is answered already: "${cut(q.answer.text, 80)}"`, ctx.cmd(`decide "<text>" --scope …`));
   const withdrawn = ctx.board().withdrawnOf(q);
-  if (withdrawn) throw new Refusal(`Q${q.no} is withdrawn: ${withdrawn.why}, so there is nothing to answer; it comes back when a card it holds is reopened`, ctx.cmd(`show Q${q.no}`));
+  if (withdrawn) throw new Refusal(`Q${q.no} is withdrawn: ${withdrawn.why}, so there is nothing to answer${q.blocks.length || q.refs.length ? '; it comes back when a card it holds is reopened' : ''}`, ctx.cmd(`show Q${q.no}`));
   if (q.to === 'owner') ctx.requireOwner(`the answer to Q${q.no}`);
   if (pickRaw != null && q.to !== 'owner') throw new Refusal(`--pick is the owner's pick of an option: Q${q.no} is asked to the ${q.to}`, ctx.retry('', { drop: ['pick'] }));
   const pick = pickRaw != null ? pickArg(ctx, q, pickRaw) : null;
@@ -1601,7 +1848,7 @@ export function cmdAnswer(ctx) {
   const held = against ? heldUnder(ctx, [q.id], `Q${q.no} was answered against the default it was built under`) : { events: [], lines: [] };
   const [, d] = ctx.append([
     { do: 'answer', question: q.id, text, scope, who, pick: pick ?? undefined },
-    { do: 'decision', no: NEXT, text: `${q.text} Answer${who ? ` from ${who}` : ''}: ${text}`, scope, answers: q.id },
+    { do: 'decision', no: NEXT, text: `${q.text} Answer${who ? ` from ${who}` : ''}: ${text}`, scope, answers: q.id, meets: 'card' },
     ...held.events,
   ]);
   const r = tryAct(ctx, ctx.board().questions.get(q.id), pick);
@@ -1695,9 +1942,10 @@ export function cmdReturn(ctx) {
   if (card.kind === 'requirement') {
     if (b.column(card) !== 'delivered') throw new Refusal(`requirement ${card.no} is not delivered: nothing to return`, ctx.cmd(`show ${card.no}`));
   } else if (!card.landed && !card.done) throw new Refusal(`card ${card.no} is not landed or done: nothing to return`, ctx.cmd(`edit ${card.no} --c "…"`));
+  refuseClosedCard(ctx, card, 'be returned');
   ctx.append([
     { do: 'card.return', card: card.id, why: ctx.who.words },
-    { do: 'decision', no: NEXT, text: ctx.who.words, scope: [`card:${card.id}`] },
+    { do: 'decision', no: NEXT, text: ctx.who.words, scope: [`card:${card.id}`], meets: 'card' },
   ]);
   if (card.kind === 'requirement') ctx.out(`${card.no} not delivered: back in agreed, with your words as a rule for it; its tick and the mark that cutting it is finished are taken back, and its own criteria are proven again · ${requirementText(ctx.board(), ctx.board().cards.get(card.id))}`);
   else ctx.out(`${card.no} back in Ready at the top, with your words as a rule for it`);

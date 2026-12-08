@@ -14,7 +14,7 @@ test('a requirement moves through ideas, considering and agreed; only the owner\
   assert.match(e.ok(['accept', '1', '--words', 'agreed with the client']), /^accepted 1: agreed/m);
   assert.equal(e.json(['show', '1']).column, 'agreed');
   assert.match(e.ok(['show', '1']), /^requirement: agreed · nothing cut from it yet · cutting not finished · no \[run\] or \[see\] criterion of its own: only the owner's tick delivers it$/m);
-  e.ok(['decide', 'agreed requirements come in', '--accepts', 'kind:requirement', '--words', 'let them in']);
+  e.ok(['decide', 'agreed requirements come in', '--scope', 'lead', '--accepts', 'kind:requirement', '--words', 'let them in']);
   assert.match(e.ok(['add', 'credit notes show the tax', '--kind', 'requirement', '--plain', PLAIN]), /^2 agreed \(rule D1\) · nothing cut from it yet · /m);
   assert.match(e.ok(['add', 'a task', '--plain', PLAIN, '--c', '[see] it works']), /^3 ready \(open intake\)/m);
 }));
@@ -58,7 +58,7 @@ test('every card cut from a requirement done does not deliver it: its line count
   assert.match(e.ok(['board']), /^REQUIREMENTS \(1\)\n {2}1 · invoices show the tax {3}\[requirement\] · delivered: its own criteria proven on the target · 2 cards came from it, all done\n {4}2 · the tax line \(done\)\n {4}3 · the tax total \(done\)$/m);
 }));
 
-test('gate and health count requirements: agreed with nothing cut, in work, delivered; the board state gives the cards of each, and the page leaves them to Plan', withEnv({ git: false }, (e) => {
+test('gate and health count requirements: agreed with nothing cut, in work, delivered; the board state gives the cards of each, and the page shows each on Work with its cut cards', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'nothing cut yet', '--kind', 'requirement', '--words', 'agreed']);
   e.ok(['add', 'in work', '--kind', 'requirement', '--words', 'agreed']);
@@ -78,7 +78,7 @@ test('gate and health count requirements: agreed with nothing cut, in work, deli
   const page = fs.readFileSync(PAGE_FILE, 'utf8');
   assert.doesNotMatch(page, /\{ id: 'requirements', name: 'Requirements'/);
   assert.doesNotMatch(page, /\{ id: '(ideas|considering)', name: /);
-  assert.match(page, /function planHolds\(no\)/);
+  assert.match(page, /const q = \(M\(\)\.requirements \|\| \[\]\)\.find\(\(y\) => y\.no === r\.no\);\n    if \(q\) meta\.push\('<span class="al2">' \+ q\.done \+ ' of ' \+ \(q\.cut \|\| \[\]\)\.length \+ ' cut cards done<\/span>'\);/);
 }));
 
 test('a worker\'s brief carries the title, the document and the rules of the requirements its cards came from, once each, and over the budget names the command', withEnv({ git: false }, (e) => {
@@ -90,9 +90,9 @@ test('a worker\'s brief carries the title, the document and the rules of the req
   e.ok(['dispatch', '2', '3', '--here']);
   const brief = e.ok(['brief', 'B1']);
   assert.match(brief, /^2 · the tax line .*\n {3}came from the requirement 1 · invoices show the tax\n {3}its document:\n {3}# Tax\n {3}The rate is 23%\.\n {3}done when:/m);
-  assert.match(brief, /^## Rules in force for you\n- D1 \(lead\): round half up$/m);
+  assert.match(brief, /^## Rules in force for you\n- D1 \(lead\) \[card 1\]: round half up$/m);
   assert.match(brief, /^3 · the tax total .*\n {3}came from the requirement 1 · invoices show the tax \(above\)$/m);
-  assert.match(e.ok(['show', '1']), /^decisions about it:\n {2}D1 \(lead\): round half up$/m);
+  assert.match(e.ok(['show', '1']), /^decisions about it:\n {2}D1 \(lead\) \[card 1\]: round half up$/m);
   e.ok(['cancel', 'B1', '--why', 'again']);
   e.ok(['add', 'a long requirement', '--kind', 'requirement', '--doc', '-', '--words', 'agreed'], { input: 'x'.repeat(9000) });
   e.ok(['add', 'cut from the long one', '--from', '4', '--c', '[see] ok', '--words', 'w']);

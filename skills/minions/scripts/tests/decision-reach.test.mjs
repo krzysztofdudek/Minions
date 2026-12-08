@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
-import { withEnv, script, commitFile, parts } from './helpers.mjs';
+import { withEnv, script, commitFile, parts, explainFailure } from './helpers.mjs';
 import { act } from '../lib/server.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -30,19 +30,29 @@ test('a ruling scoped to a card reaches the briefs of every card that came from 
   e.ok(['dispatch', '4']);
   const brief3 = e.ok(['brief', 'B1']);
   const brief4 = e.ok(['brief', 'B2']);
-  assert.match(brief3, /^- D1 \(lead\): items keep their meeting date$/m);
-  assert.match(brief3, /^- D2 \(owner: "keep the old format"\): the task keeps the old format$/m);
+  assert.match(brief3, /^- D1 \(lead\) \[card 1\]: items keep their meeting date$/m);
+  assert.match(brief3, /^- D2 \(owner: "keep the old format"\) \[card 3\]: the task keeps the old format$/m);
   assert.doesNotMatch(brief4, /D1 \(|D2 \(/);
   const show3 = e.ok(['show', '3']);
   assert.match(show3, /^decisions about it:$/m);
-  assert.match(show3, /^ {2}D2 \(owner: "keep the old format"\): the task keeps the old format$/m);
-  assert.match(show3, /^ {2}D1 \(lead\): items keep their meeting date \(about card 1, which it came from\)$/m);
+  assert.match(show3, /^ {2}D2 \(owner: "keep the old format"\) \[card 3\]: the task keeps the old format$/m);
+  assert.match(show3, /^ {2}D1 \(lead\) \[card 1\]: items keep their meeting date \(about card 1, which it came from\)$/m);
   assert.doesNotMatch(e.ok(['show', '4']), /decisions about it/);
   const j = e.json(['show', '3']);
   assert.deepEqual(j.decisions.map((d) => [d.label, d.by, d.words]), [['D1', 'lead', null], ['D2', 'owner', 'keep the old format']]);
 }));
 
-test("an agent's ruling with no scope is refused with the scopes to choose from; once and the owner's word still go", withEnv({ git: false }, (e) => {
+test('list decisions and show --json name a card scope by card numbers, the ones decide takes', withEnv({}, (e) => {
+  setup(e);
+  family(e);
+  e.ok(['decide', 'items keep their meeting date', '--scope', 'card:1,3']);
+  e.ok(['decide', 'workers keep the old names', '--scope', 'worker', '--scope', 'card:2']);
+  assert.deepEqual(e.json(['list', 'decisions']).decisions.map((d) => [d.label, d.scope]), [['D1', ['card:1,3']], ['D2', ['worker', 'card:2']]]);
+  assert.deepEqual(e.json(['show', 'D1']).scope, ['card:1,3']);
+  assert.deepEqual(e.json(['show', 'D2']).scope, ['worker', 'card:2']);
+}));
+
+test("a ruling with no scope is refused with the scopes to choose from, the owner's words included; once and a scope still go", withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a card', '--area', 'ui', '--tag', 'ux', '--c', 'works', '--words', 'w']);
   const r = e.run(['decide', 'keep it short']);
@@ -54,22 +64,39 @@ test("an agent's ruling with no scope is refused with the scopes to choose from;
   assert.match(r.all, /try: minions decide "keep it short" --scope card:<cards>/);
   assert.equal(e.events().filter((x) => x.do === 'decision').length, 0);
   assert.match(e.ok(['decide', 'a note', '--scope', 'once']), /D1 recorded: reaches nobody/);
-  assert.match(e.ok(['decide', 'keep it short', '--words', 'short']), /D2 recorded: reaches the lead/);
+  assert.match(e.ok(['decide', 'keep it short', '--scope', 'lead', '--words', 'short']), /D2 recorded: reaches the lead/);
+}));
+
+test("the owner's words need a scope too: with none nothing is recorded, and the refusal lists the open tags as a tree, the areas and how to say everywhere", withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'a card', '--area', 'ui', '--tag', 'release:0.4.0', '--tag', 'feature:x', '--c', 'works', '--words', 'w']);
+  e.ok(['tag', 'feature:x', '--parent', 'release:0.4.0', '--words', 'w']);
+  const before = e.events().length;
+  const r = e.run(['decide', 'keep it short', '--words', 'short']);
+  assert.equal(r.code, 1);
+  assert.equal(e.events().length, before);
+  assert.match(r.all, /a ruling of yours says what it is about: give --scope/);
+  assert.match(r.all, /^ {4}release:0\.4\.0$/m);
+  assert.match(r.all, /^ {6}feature:x$/m);
+  assert.match(r.all, /area:<a> \(here: ui\)/);
+  assert.match(r.all, /^ {2}all \(everywhere, every brief: say it outright with --scope all\)$/m);
+  assert.match(r.all, /try: minions decide "keep it short" .*--scope card:<cards>/);
+  assert.match(e.ok(['decide', 'keep it short', '--scope', 'all', '--words', 'short']), /D1 recorded: reaches every brief/);
 }));
 
 test("agents' rulings are in no digest; list decisions and the page keep them, and the owner overturns one in one move; briefs stop carrying it", withEnv({}, async (e) => {
   setup(e);
   family(e);
   e.ok(['decide', 'dates stay as written', '--scope', 'card:1']);
-  e.ok(['decide', 'keep it short', '--words', 'short']);
+  e.ok(['decide', 'keep it short', '--scope', 'lead', '--words', 'short']);
   assert.doesNotMatch(e.ok(['next']), /decided without asking|on the owner/);
   assert.doesNotMatch(e.ok(['owner']), /decided without asking|dates stay as written/);
   assert.match(e.ok(['list', 'decisions']), /dates stay as written/);
   assert.deepEqual(e.json(['owner']).decided.map((d) => [d.label, d.by, d.reach]), [['D1', 'lead', 'reaches every brief holding card 1 or a card that came from it']]);
-  assert.match(e.ok(['list', 'decisions']), /^D1 \(lead\): dates stay as written {3}→ minions overturn D1 --words "…" \["<what holds instead>"\]$/m);
+  assert.match(e.ok(['list', 'decisions']), /^D1 \(lead\) \[card 1\]: dates stay as written {3}→ minions overturn D1 --words "…" \["<what holds instead>"\]$/m);
   assert.deepEqual(e.json(['board']).decided.map((d) => [d.label, d.by]), [['D1', 'lead']]);
   e.ok(['dispatch', '3']);
-  assert.match(e.ok(['brief', 'B1']), /D1 \(lead\): dates stay as written/);
+  assert.match(e.ok(['brief', 'B1']), /D1 \(lead\) \[card 1\]: dates stay as written/);
   const refused = e.run(['overturn', 'D1', 'dates as ISO']);
   assert.equal(refused.code, 1);
   assert.match(refused.all, /overturning D1 is the owner's: it needs his exact words/);
@@ -77,13 +104,13 @@ test("agents' rulings are in no digest; list decisions and the page keep them, a
   assert.match(out, /^D1 overturned: D3 in its place, reaches every brief holding card 1 or a card that came from it$/m);
   const brief = e.ok(['brief', 'B1']);
   assert.doesNotMatch(brief, /D1 \(/);
-  assert.match(brief, /^- D3 \(owner: "no, use ISO dates"\): dates are written as ISO$/m);
+  assert.match(brief, /^- D3 \(owner: "no, use ISO dates"\) \[card 1\]: dates are written as ISO$/m);
   assert.match(e.ok(['show', 'D1']), /^ended · [^\n]*\nended by D3$/m);
   assert.match(e.ok(['show', 'D3']), /^overturns D1$/m);
-  assert.match(e.ok(['show', '3']), /^ {2}D1 \(lead\): dates stay as written \(about card 1, which it came from\) · ended by D3$/m);
+  assert.match(e.ok(['show', '3']), /^ {2}D1 \(lead\) \[card 1\]: dates stay as written \(about card 1, which it came from\) · ended by D3$/m);
   assert.deepEqual(e.json(['board']).decided, []);
   assert.doesNotMatch(e.ok(['list', 'decisions']), /dates stay as written/);
-  assert.match(e.ok(['list', 'decisions', '--all']), /^D1 \(lead\): dates stay as written \(ended\)$/m);
+  assert.match(e.ok(['list', 'decisions', '--all']), /^D1 \(lead\) \[card 1\]: dates stay as written \(ended\)$/m);
   assert.equal(e.run(['overturn', 'D1', '--words', 'again']).code, 1);
   e.ok(['decide', 'one per line', '--scope', 'area:d']);
   assert.deepEqual(e.json(['board']).decided.map((d) => d.label), ['D4']);
@@ -95,12 +122,13 @@ test("agents' rulings are in no digest; list decisions and the page keep them, a
   assert.deepEqual(e.json(['board']).decided, []);
 }));
 
-test('the board page keeps the rulings decided without asking on Rules, offers to overturn each, and names none in its header', withEnv({ git: false }, async (e) => {
+test('the board page lists the rulings decided without asking, opens each on Rules where nothing offers to overturn it, and names none in its header', withEnv({ git: false }, async (e) => {
   const fs = await import('node:fs');
   const { PAGE_FILE } = await import('../lib/server.mjs');
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
   assert.match(html, /Decided without asking/);
-  assert.match(html, /do: 'overturn', rule:/);
+  assert.match(html, /^  decided: \(a\) => go\('rules\/-\/' \+ a\),$/m, 'a ruling decided without asking opens its details on Rules');
+  assert.match(html, /Open one to read it on Rules; to overturn it, tell an agent its label\./);
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a card', '--c', 'works', '--words', 'w']);
   e.ok(['decide', 'keep it', '--scope', 'card:1']);
@@ -108,7 +136,7 @@ test('the board page keeps the rulings decided without asking on Rules, offers t
   assert.equal(st.decided[0].label, 'D1');
   assert.equal(st.since.decided, undefined);
   assert.doesNotMatch(html, /function sinceLine\(/, 'For you gives no account since the last visit, so it names no rulings');
-  assert.match(html, /const theirs = !d && !o && x\.by !== 'owner';/);
+  assert.doesNotMatch(html, /function openRuleSheet\(|data-dlg="rsoverturn"|Overturn…/, 'Rules offers no overturn: the owner tells an agent');
 }));
 
 test('a batch records the rulings and defaults it was built under; an answer against a default or an overturn holds the batches not yet out and lists those out', withEnv({}, (e) => {
@@ -175,8 +203,7 @@ test('replacing or ending a rule holds no batch built under it: the work is kept
   assert.equal(e.json(['show', 'B2']).state, 'open');
   const { PAGE_FILE } = await import('../lib/server.mjs');
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
-  assert.match(html, /it stays in the record as ended\. Work built under it is kept\./);
-  assert.match(html, /ends and the new one takes its place\. Work built under it is kept\./);
+  assert.doesNotMatch(html, /do: 'end', rule:|it stays in the record as ended\.|ends and the new one takes its place\./, 'the page ends and replaces no rule: an agent does, and the work built under it is kept as above');
 }));
 
 test('an answer that keeps the default in other words, picking its option, holds nothing; a yes that changes it holds what was built under it', withEnv({}, (e) => {
@@ -214,7 +241,7 @@ test('a default that leaves things as they are is kept by the same in other word
   assert.equal(keepsDefault('gold', 'blue'), false);
 });
 
-test('an answer that the English words do not settle is read by whoever leads the board: until then the default stays in force and nothing is sent back', withEnv({}, (e) => {
+test('an answer that the English words do not settle is read by whoever leads the board: until then the default stays in force and nothing is sent back', withEnv({}, explainFailure((e) => {
   setup(e);
   e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'second', '--c', 'works', '--area', 'b', '--words', 'w']);
@@ -241,7 +268,7 @@ test('an answer that the English words do not settle is read by whoever leads th
   next = e.ok(['next']);
   assert.doesNotMatch(next, /Q1 answered against its default|does not read against its default/);
   assert.match(next, /Q2 answered against its default/);
-}));
+})));
 
 test('an answer is read against its default in English words, by another option word for word, or not at all', () => {
   const others = ['change course'];
@@ -387,15 +414,15 @@ test('a new ruling prints the rulings in force that overlap its scope', withEnv(
   assert.doesNotMatch(e.ok(['decide', 'a note', '--scope', 'once']), /same ground/);
   const over = e.ok(['overturn', 'D2', 'ui uses the blue palette', '--words', 'blue']);
   assert.doesNotMatch(over, /- D2 \(/);
-  assert.match(over, /- D4 \(lead\): ux cards keep the old icons/);
+  assert.match(over, /- D4 \(lead\) \[tag ux\]: ux cards keep the old icons/);
 }));
 
 test('a decision until a date reaches briefs before that day and nobody from its start, and keeps what it let in before', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  const refused = (day) => e.run(['decide', 'no releases', '--until', day, '--words', 'w']);
+  const refused = (day) => e.run(['decide', 'no releases', '--until', day, '--scope', 'lead', '--words', 'w']);
   assert.match(refused('2999-02-30').all, /is no date of the calendar/);
   assert.match(refused('2020-01-01').all, /would never be in force/);
-  assert.match(e.ok(['decide', 'take defects', '--accepts', 'kind:defect', '--until', '2999-01-01', '--words', 'w']), /D1 recorded: reaches the lead, until 2999-01-01/);
+  assert.match(e.ok(['decide', 'take defects', '--accepts', 'kind:defect', '--until', '2999-01-01', '--scope', 'lead', '--words', 'w']), /D1 recorded: reaches the lead, until 2999-01-01/);
   assert.equal(e.json(['show', 'D1']).inForce, true);
   e.ok(['add', 'it breaks', '--kind', 'defect', '--c', 'works', '--plain', 'The page breaks when you open it.', '--by', 'finder']);
   assert.equal(e.json(['show', '1']).column, 'ready');

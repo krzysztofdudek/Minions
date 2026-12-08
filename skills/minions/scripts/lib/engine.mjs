@@ -24,6 +24,7 @@ import { creditOut } from './credit.mjs';
 import { remoteDown, remoteTryDue } from './holds.mjs';
 import { landsAfter, byTurn, conflicted, turnText } from './turns.mjs';
 import { pushBranch, pushTarget, pushRefusedQuestion, followCi } from './pushes.mjs';
+import { dueGates, runGate } from './gates.mjs';
 import { beginRound, endRound } from './rounds.mjs';
 import { Lander } from './lander.mjs';
 import { isAttempt } from './state.mjs';
@@ -141,8 +142,14 @@ export function escalates(b, batch) {
   return roundsUsed(b, batch) || (batch.state !== 'reported' && workerTries(b, batch) >= b.config.get('attempts'));
 }
 
+// the engine raises the reviewer of its own reviews, and of a debt review opened by hand while it is on; a review a lead took over (taken) is no longer the engine's
+export function engineStarts(b, review) {
+  if (review.taken) return false;
+  return review.opener === 'engine' || (review.kind === 'debt' && b.engine.on);
+}
+
 export function reviewerDue(b, review) {
-  return review.opener === 'engine' && !liveAgent(b, review.id) && agentsOn(b, review.id, 'reviewer').length < b.config.get('attempts');
+  return engineStarts(b, review) && !liveAgent(b, review.id) && agentsOn(b, review.id, 'reviewer').length < b.config.get('attempts');
 }
 
 export function reviewerRuns(b, review) {
@@ -150,7 +157,7 @@ export function reviewerRuns(b, review) {
 }
 
 export function reviewStalled(b, review) {
-  return !review.verdict && review.opener === 'engine' && !liveAgent(b, review.id) && reviewerRuns(b, review).length >= b.config.get('attempts');
+  return !review.verdict && engineStarts(b, review) && !liveAgent(b, review.id) && reviewerRuns(b, review).length >= b.config.get('attempts');
 }
 
 export function stallText(b, review) {
@@ -514,7 +521,7 @@ export class Tick {
     const repos = new Map();
     for (const { id } of this.b.openBatches()) {
       const batch = this.b.batches.get(id);
-      if (batch.state !== 'reported' || this.away(batch.repo) || this.ctx.awayBatch(batch) || this.b.needsReview(batch) || this.b.heldByTarget(batch) || this.b.batchHold(batch) || liveAgent(this.b, batch.id) || reportInFlight(this.ctx.root, batch.id)) continue;
+      if (batch.state !== 'reported' || this.away(batch.repo) || this.ctx.awayBatch(batch) || this.b.needsReview(batch) || this.b.batchHold(batch) || liveAgent(this.b, batch.id) || reportInFlight(this.ctx.root, batch.id)) continue;
       if (!this.ctx.repoDir(batch.repo ?? null, { quiet: true }) || lookedAt.get(this.landKey(batch)) === this.landSeen(batch)) continue;
       const repo = batch.repo ?? '';
       if (!repos.has(repo)) repos.set(repo, []);
@@ -799,9 +806,16 @@ export class Tick {
     if (!runnerOf(this.b, 'lead')) return;
     for (const t of things) {
       if (t.kind === 'stalled') continue;
-      for (const x of t.spent) {
-        yield;
-        this.askSpent(t.kind, { lead: x.lead, card: ['ideas', 'tick', 'considering'].includes(t.kind) ? x.card : null, cards: t.cards, tag: t.tag });
+      if (t.kind === 'considering' && t.tag) {
+        for (const lead of new Set(t.spent.map((x) => x.lead))) {
+          yield;
+          this.askSpent(t.kind, { lead, card: null, cards: t.spent.filter((x) => x.lead === lead).map((x) => x.card) });
+        }
+      } else {
+        for (const x of t.spent) {
+          yield;
+          this.askSpent(t.kind, { lead: x.lead, card: ['ideas', 'tick', 'considering'].includes(t.kind) ? x.card : null, cards: t.cards, tag: t.tag });
+        }
       }
       if (!t.raise) continue;
       yield;
@@ -963,7 +977,19 @@ export class Tick {
     yield* this.merged();
     yield* this.pushes();
     yield* this.landings();
+    yield* this.gates();
     yield* this.looks();
+  }
+
+  // an interval gate runs on the target's tip beside the landings: a red one stops none, it files what broke it
+  *gates() {
+    for (const repo of repoKeys(this.b)) {
+      if (this.away(repo) || !this.ctx.repoDir(repo, { quiet: true })) continue;
+      for (const g of dueGates(this.b, repo)) {
+        yield;
+        runGate(this.ctx, repo, g).forEach((l) => this.say(l));
+      }
+    }
   }
 
   *landingQuiet() {
