@@ -44,6 +44,8 @@ export function engineApplies(state, e) {
   return e.by !== 'engine' || (!!state.on && !state.machine);
 }
 
+const SHARED = new Set(['run', 'run.end']);
+
 export function fold(events) {
   const b = new Board();
   for (const e of events) b.apply(e);
@@ -111,7 +113,10 @@ export class Board {
   branchOf(repo) { return (repo ? this.config.get(`target.${repo}`) : null) ?? this.target; }
   get mode() { return this.init?.mode ?? 'local'; }
 
+  // A process shares the events it read between all the boards it folds (store.mjs), frozen; the handlers below keep and change
+  // parts of them, so a board works on its own copy of each, but for the check runs: they are most of a long record, and no handler changes one.
   apply(e) {
+    if (Object.isFrozen(e) && !SHARED.has(e.do)) e = structuredClone(e);
     this.events.push(e);
     this.byId.set(e.id, e);
     this.n = Math.max(this.n, e.n);
