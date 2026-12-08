@@ -1,6 +1,6 @@
 import { KINDS, KIND_BY_DO, label, compareNos, parseLabel, splitId } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
-import { localDay, startOfDay } from './util.mjs';
+import { drained, localDay, startOfDay } from './util.mjs';
 import { tickedTag, tagAncestors, sortTags, familyOf } from './tags.mjs';
 import { splitOption, partsComplete } from './asked.mjs';
 import { actInPlace } from './inplace.mjs';
@@ -62,8 +62,16 @@ export function engineApplies(state, e) {
 const SHARED = new Set(['run', 'run.end']);
 
 export function fold(events) {
+  return drained(folding(events));
+}
+
+// the fold pauses after every event, so that a thread that must keep answering can fold between the steps; some events take a tenth of a millisecond
+export function* folding(events) {
   const b = new Board();
-  for (const e of events) b.apply(e);
+  for (const e of events) {
+    b.apply(e);
+    yield;
+  }
   b.folding = false;
   return b;
 }
@@ -2455,7 +2463,7 @@ const HANDLERS = {
   'prune.knock'(b, e) {
     const p = b.prunings.get(e.pruning);
     if (!p) return;
-    p.knocks.push({ title: e.title ?? '', plain: e.plain ?? null, why: e.why ?? null, kind: e.kind ?? null, from: e.from ?? null, card: e.card ?? null, breaks: e.breaks ?? null, beyond: !!e.beyond, argues: e.argues ?? null, named: !!e.named, by: e.by, n: e.n, at: e.at });
+    p.knocks.push({ title: e.title ?? '', plain: e.plain ?? null, why: e.why ?? null, kind: e.kind ?? null, from: e.from ?? null, card: e.card ?? null, breaks: e.breaks ?? null, beyond: !!e.beyond, argues: e.argues ?? null, named: !!e.named, standing: !!e.standing, by: e.by, n: e.n, at: e.at });
     const c = e.card ? b.cards.get(e.card) : null;
     if (c && !c.mark) {
       c.mark = 'dropped';

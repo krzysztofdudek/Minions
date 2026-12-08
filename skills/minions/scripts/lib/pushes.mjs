@@ -174,8 +174,9 @@ function fileDefect(ctx, repo, push, failed) {
   }
   const jobNamed = jobsNamed(b, repo);
   const holdsJobs = (c) => jobs.filter((j) => jobNamed.get(c.id)?.has(jobKey(j)));
-  const jobHolders = open.filter((c) => holdsJobs(c).length).sort((x, y) => holdsJobs(y).length - holdsJobs(x).length || compareNos(x, y));
-  if (!fresh.length && jobs.length && jobs.every((j) => jobHolders.some((c) => holdsJobs(c).includes(j)))) {
+  const jobOpen = [...b.cards.values()].filter((c) => !['done', 'dropped', 'parked'].includes(b.column(c)) && (c.repo ?? null) === (repo ?? null));
+  const jobHolders = jobOpen.filter((c) => holdsJobs(c).length).sort((x, y) => holdsJobs(y).length - holdsJobs(x).length || compareNos(x, y));
+  if (jobs.length && jobs.every((j) => jobHolders.some((c) => holdsJobs(c).includes(j)))) {
     const [card] = jobHolders;
     const line = `the CI run of ${push.target} at ${short(push.commit)}, pushed to ${push.remote}/${push.branch}, failed on jobs this defect already names: ${runs}`;
     ctx.append([{ do: 'card.edit', card: card.id, set: { why: [card.why, line].filter(Boolean).join('. ') } }]);
