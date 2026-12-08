@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, wtOf } from './helpers.mjs';
+import { withEnv, script, wtOf, until } from './helpers.mjs';
 
 // the check writes into the worker's checkout, as the worker does while a check runs, and leaves its own file where it runs
 function checkThatWrites(e, code) {
@@ -31,6 +31,27 @@ test('a check of a batch runs in a folder of its own: a file the worker writes w
   const [folder] = fs.readFileSync(seen, 'utf8').trim().split('\n');
   assert.notEqual(folder, wt, 'the check ran in the worker\'s checkout');
   assert.equal(fs.existsSync(folder), false, `${folder} stays after its check`);
+}));
+
+test('a detached check of a batch runs in a folder of its own too, and that folder is gone when the run ends', withEnv({}, async (e) => {
+  const { worker, seen, file } = checkThatWrites(e, 'process.exit(0);');
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${file}`]);
+  e.ok(['add', 'work', '--c', '[run] green', '--words', 'do the work']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  fs.writeFileSync(worker, wt);
+  e.ok(['run', 'fast', '--detach'], { cwd: wt });
+  const ended = () => e.events().filter((x) => x.do === 'run.end');
+  await until('the detached run ended', () => {
+    // a command that reads the board records the end of a run that has finished
+    e.ok(['show', '1']);
+    return ended().length;
+  });
+  assert.equal(ended()[0].exit, 0);
+  assert.equal(fs.readFileSync(path.join(wt, 'worker-note.txt'), 'utf8'), 'written while the check ran\n');
+  assert.equal(fs.existsSync(path.join(wt, 'check-output.txt')), false, 'the check wrote into the worker\'s checkout');
+  const [folder] = fs.readFileSync(seen, 'utf8').trim().split('\n');
+  assert.notEqual(folder, wt);
+  assert.equal(fs.existsSync(folder), false, `${folder} stays after its run`);
 }));
 
 test('a check that fails ends its folder too, and the worker\'s checkout keeps what the worker wrote', withEnv({}, (e) => {

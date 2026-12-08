@@ -124,7 +124,7 @@ export function worktreePath(ctx, repoDir, name) {
 export function landLock(ctx, repoDir, { waitMs = 4 * 3600 * 1000 } = {}) {
   const dir = path.join(commonDir(repoDir), 'minions-land.lock');
   const release = dirLock(dir, { waitMs, staleMs: null, pidCheck: true, onWait: (pid) => process.stderr.write(`waiting for the landing lock of ${repoDir}${pid ? ` (pid ${pid})` : ''}\n`) });
-  ctx.invalidate();
+  ctx?.invalidate();
   return release;
 }
 
@@ -1814,34 +1814,40 @@ export function checkApart(ctx, batch, repoDir, commit, lines = []) {
   }
 }
 
-// a check of a batch runs in a folder of its own: the batch's commit with the files the batch has changed, added or removed copied in. The folder is recorded like a landing's, so a sweep clears it when the run ends without closing it.
-export function openCheckCopy(ctx, batchDir, name) {
+// a check of a batch runs in a folder of its own: the batch's commit with the files the batch has changed, added or removed copied in. The process that runs the check makes that folder and ends it (execMain), so a sweep clears one only when that process has died.
+export function reserveCheckCopy(ctx, batchDir, name) {
   const repoDir = mainCheckout(batchDir);
-  const wt = landingPlace(ctx, repoDir, name.replace(/[^A-Za-z0-9._-]/g, '-'));
+  return { repoDir, from: batchDir, wt: landingPlace(ctx, repoDir, name.replace(/[^A-Za-z0-9._-]/g, '-')) };
+}
+
+// makes the folder reserveCheckCopy named; it is recorded like a landing's, and held while the process that made it runs
+export function makeCheckCopy({ repoDir, from, wt }) {
   const hold = dirLock(sweepHold(repoDir, wt), { waitMs: 0, staleMs: null, pidCheck: true });
-  const copy = { ctx, repoDir, wt, hold };
+  const copy = { repoDir, wt, hold };
   try {
-    const release = landLock(ctx, repoDir);
+    const release = landLock(null, repoDir);
     try {
       recordCheckout(repoDir, wt, true);
-      git(repoDir, ['worktree', 'add', '-q', '--detach', wt, head(batchDir)]);
+      git(repoDir, ['worktree', 'add', '-q', '--detach', wt, head(from)]);
     } finally {
       release();
     }
-    copyChanges(batchDir, wt);
+    copyChanges(from, wt);
   } catch (e) {
-    closeCheckCopy(copy);
+    try {
+      endCheckCopy(copy);
+    } catch {}
     throw e;
   }
   return copy;
 }
 
-// ends a folder openCheckCopy made, with its containers; the lines say what stays on the disk, and a later landing clears a folder recorded as still there
-export function closeCheckCopy({ ctx, repoDir, wt, hold }) {
+// ends a folder makeCheckCopy made, with its containers; the lines say what stays on the disk, and a later landing clears a folder recorded as still there
+export function endCheckCopy({ repoDir, wt, hold }) {
   try {
-    const release = landLock(ctx, repoDir);
+    const release = landLock(null, repoDir);
     try {
-      return endLandingFolder(ctx, repoDir, wt);
+      return endLandingFolder(null, repoDir, wt);
     } finally {
       release();
     }
