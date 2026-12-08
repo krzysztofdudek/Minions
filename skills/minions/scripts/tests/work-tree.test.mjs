@@ -40,8 +40,8 @@ async function open(url, width, height) {
   return { browser, page };
 }
 
-async function plan(page, url, rest = '') {
-  await page.goto(url + '#/plan' + rest);
+async function work(page, url, rest = '') {
+  await page.goto(url + '#/work' + rest);
   await page.waitForSelector('#plan-b .tree, #plan-b .empty');
 }
 
@@ -118,7 +118,7 @@ test('a board of 300 open cards in a tree five levels deep opens with its root b
   const { child, url } = await serve(e);
   const { browser, page } = await open(url, 1440, 900);
   try {
-    await plan(page, url);
+    await work(page, url);
     const roots = await page.$$eval('#plan-b .tree > .tb', (l) => l.map((x) => x.dataset.branch));
     assert.deepEqual(roots, ['release:1', 'release:2', '~notag', '~away']);
     assert.equal(await page.$$eval('#plan-b .kids', (l) => l.length), 0, 'every branch starts closed');
@@ -153,7 +153,7 @@ test('a closed branch shows how many cards below wait on the owner, how many age
   const { child, url } = await serve(e);
   const { browser, page } = await open(url, 1440, 900);
   try {
-    await plan(page, url);
+    await work(page, url);
     const marks = async (k) => page.$eval(`[data-k="${k}"]`, (b) => ({
       you: b.querySelector('.mk-you')?.textContent ?? null, back: b.querySelector('.mk-fx')?.textContent ?? null, work: b.querySelector('.mk-wk')?.textContent ?? null,
     }));
@@ -193,7 +193,7 @@ test('a chosen card shows its plain line, who works it or what it waits for, and
   const { child, url } = await serve(e);
   const { browser, page } = await open(url, 1440, 900);
   try {
-    await plan(page, url, `/piece:a1x/${piece}`);
+    await work(page, url, `/-/${piece}`);
     await page.waitForSelector('#insp [data-k="t-rules"]');
     assert.equal(await text(page, '#insp h2'), 'The piece shows at its real size.');
     assert.match(await text(page, '#insp [data-k="t-now"]'), /^NOW WAITS FOR your answer to Q1 · read it in For you$/i);
@@ -207,12 +207,12 @@ test('a chosen card shows its plain line, who works it or what it waits for, and
     assert.match(await text(page, '#insp [data-rule="D3"] .rmore'), /keep the layout.*hangs on tag release:1 › feature:a/);
     assert.match(await text(page, '#insp [data-k="t-ro"]'), /^Read only\. To change it, tell an agent: card 61\. Copy link$/);
 
-    await plan(page, url, '/bit:a1x1/2');
+    await work(page, url, '/-/2');
     await page.waitForSelector('#insp [data-k="t-now"]');
     assert.match(await text(page, '#insp [data-k="t-now"]'), /^NOW A worker builds it for \d+ min/i);
     assert.match(await text(page, '[data-k="tc-bit:a1x1-2"]'), /in work · \d+ min/);
 
-    await plan(page, url, '/feature:a');
+    await work(page, url, '?branch=feature:a');
     await page.waitForSelector('#insp [data-k="t-here"]');
     assert.equal(await text(page, '#insp h2'), 'feature:a');
     assert.match(await text(page, '#insp [data-k="t-left"]'), /^0 OF 180 DONE /i);
@@ -222,7 +222,7 @@ test('a chosen card shows its plain line, who works it or what it waits for, and
     assert.deepEqual(above, ['Boundary 1', 'From release:1 1', 'Everywhere 1']);
     assert.match(await text(page, '#insp [data-k="t-below"]'), /^Below it: 1 rule on its branches\. Show them in Rules$/);
 
-    await plan(page, url, '/feature:b/281');
+    await work(page, url, '/-/281');
     await page.waitForSelector('#insp [data-k="t-rules"]');
     assert.match(await text(page, '#insp [data-k="t-rules"]'), /^RULES IT WAS BUILT UNDER · 2 As its worker was told them\. One that has ended since is marked\./i);
     const built = await page.$$eval('#insp [data-k="t-rules"] .rgrp > summary', (l) => l.map((s) => s.innerText.replace(/\s+/g, ' ').trim()));
@@ -238,7 +238,7 @@ test('on a board where no tag has a parent the tree is the flat list of tags und
   const { child, url } = await serve(e);
   const { browser, page } = await open(url, 1440, 900);
   try {
-    await plan(page, url);
+    await work(page, url);
     assert.equal(await text(page, '#plan-b .empty'), 'No cards yet. Tell an agent in the chat what you want built. Its cards show here.');
     assert.equal(await text(page, '#h1'), 'No cards yet');
     for (const t of ['release:1', 'release:2', 'bugfixes']) e.ok(['add', `Work on ${t}`, '--c', '[see] it shows', '--tag', t, '--words', 'w']);
@@ -253,16 +253,16 @@ test('on a board where no tag has a parent the tree is the flat list of tags und
     assert.equal((await act(e.dir, { do: 'seen' })).ok, true);
     e.ok(['edit', '2', '--plain', 'Work on the second release.', '--words', 'w']);
     await page.evaluate(() => window.__minions.reload());
-    await plan(page, url, '/changes');
-    assert.equal(await text(page, '[data-k="tree-changed"]'), 'Only what changed since you last looked: 1 card. Show the whole plan');
+    await work(page, url, '?view=changed');
+    assert.equal(await text(page, '[data-k="tree-changed"]'), 'Only what changed since you last looked: 1 card. Show all the work');
     assert.deepEqual(await page.$$eval('#plan-b [data-act="tcard"]', (l) => l.map((b) => b.dataset.arg)), ['release:2|2']);
     await page.click('[data-k="tc-release:2-2"]');
-    await page.waitForFunction(() => location.hash === '#/plan/release:2/2');
+    await page.waitForFunction(() => location.hash === '#/work/-/2?view=changed');
     await page.keyboard.press('Escape');
-    await page.waitForFunction(() => location.hash === '#/plan/changes');
+    await page.waitForFunction(() => location.hash === '#/work?view=changed');
     e.ok(['tag', 'bugfixes', '--park', '--why', 'not now', '--words', 'w']);
     await page.evaluate(() => window.__minions.reload());
-    await plan(page, url);
+    await work(page, url);
     await page.waitForFunction(() => [...document.querySelectorAll('#plan-b .tree > .tb')].map((x) => x.dataset.branch).join(' ') === 'release:2 ~notag ~away', null, { timeout: 5000 }).catch(async () => { throw new Error('roots: ' + await page.evaluate(() => location.hash + ' ' + [...document.querySelectorAll('#plan-b .tree > .tb')].map((x) => x.dataset.branch).join(' '))); });
     await page.click('[data-k="tb-~away"]');
     await page.waitForSelector('.tb[data-branch="~away"] > .kids [data-k="tb-bugfixes"]');
@@ -279,10 +279,10 @@ test('the tree records nothing: the test presses every control of the screen and
   const { browser, page } = await open(url, 1440, 900);
   try {
     const before = e.events().length;
-    const places = ['', '/release:1', `/piece:a1x/${piece}`, '/feature:b/281', '/~away', '/bit:a1x1/2'];
+    const places = ['', '?branch=release:1', `/-/${piece}`, '/-/281', '?branch=~away', '/-/2', '/release:1', '?now'];
     let pressed = 0;
     for (const at of places) {
-      await plan(page, url, at);
+      await work(page, url, at);
       await page.waitForTimeout(300);
       const home = await page.evaluate(() => location.hash);
       const kinds = await page.$$eval(CONTROLS, (l) => {

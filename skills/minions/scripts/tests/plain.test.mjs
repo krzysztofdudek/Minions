@@ -169,8 +169,8 @@ test('the board page shows the plain line first and the why under it, marked for
   const html = fs.readFileSync(path.join(import.meta.dirname, '..', 'page', 'index.html'), 'utf8');
   assert.match(html, /if \(w\.kind === 'idea'\) return \(\(w\.plains \|\| \{\}\)\[w\.card\]\) \|\| w\.title;/);
   assert.match(html, /if \(w\.kind === 'idea'\) return '<section class="sec"><h3 class="lbl">Why<\/h3><p data-k="idea-title">Card ' \+ esc\(w\.card\) \+ ': ' \+ esc\(w\.title\) \+ '<\/p>' \+ \(w\.why \? '<p class="muted" data-k="idea-why">' \+ esc\(w\.why\)/);
-  assert.match(html, /<span class="lbl">For you<\/span><p data-k="card-plain">' \+ esc\(c\.plain\)/);
-  assert.match(html, /<span class="lbl" style="margin-top:12px">Why, for agents<\/span>/);
+  assert.match(html, /<h2 id="insp-title" tabindex="-1">' \+ esc\(\(c && \(c\.plain \|\| c\.title\)\)/);
+  assert.match(html, /<section data-k="t-agents"><span class="lbl">For agents<\/span><p>' \+ esc\(c\.title\) \+ '<\/p>' \+ \(c\.why \? '<p class="muted">' \+ esc\(c\.why\)/);
 });
 
 test('an idea on For you carries the reason its agent gave, from the owner list to the row and to the hub', () => {

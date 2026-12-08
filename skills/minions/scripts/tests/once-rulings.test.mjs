@@ -79,10 +79,12 @@ test('a ruling that answers a question sits in the history of the card the quest
   });
 }));
 
-test('the board page links to the rulings recorded once from Rules, and offers Overturn on the card history', () => {
+test('the board page links to the rulings recorded once from Rules, and a ruling in a card\'s history opens on Rules, where Overturn is', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
   assert.match(html, /rulings recorded once: /);
   assert.match(html, /data-act="oncelist"/);
   assert.match(html, /function openOnceList\(\) \{/);
-  assert.match(html, /data-act="overturn" data-arg="' \+ esc\(h\.rule\)/);
+  assert.match(html, /\(h\.rule \? ' <a href="#\/rules\/' \+ esc\(h\.rule\) \+ '" data-k="hist-rule">' \+ esc\(h\.rule\) \+ ' on Rules<\/a>' : ''\)/);
+  assert.match(html, /if \(scr === 'rules' && p\[1\] && !\(M\(\)\.rules \|\| \[\]\)\.some\(\(r\) => r\.label === p\[1\]\)\) openRuleSheet\(p\[1\]\);/);
+  assert.doesNotMatch(html, /data-act="overturn"/, 'Work records nothing: Overturn stays on Rules');
 });

@@ -165,7 +165,7 @@ export function farCards(ctx, card, { hubbed = false } = {}) {
     const c = other?.find('card', no);
     return {
       rel, name, no,
-      ...(held && board && c ? { url: `../${encodeURIComponent(board.key)}/#/board/${no}`, title: c.title, column: other.column(c) } : {}),
+      ...(held && board && c ? { url: `../${encodeURIComponent(board.key)}/#/work/-/${no}`, title: c.title, column: other.column(c) } : {}),
     };
   };
   const out = [];
