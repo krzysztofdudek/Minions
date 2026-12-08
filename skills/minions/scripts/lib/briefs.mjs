@@ -113,7 +113,6 @@ function requirementLines(ctx, c, budget, shown) {
 
 const SUSPENDED_WORKER = 'stale: suspended until it is agreed again: do not build toward it; your card\'s own criteria are what you deliver';
 
-// a stale requirement over the brief's cards: agreed under an earlier text of something above it, so nobody enforces it until it is agreed again
 function suspendedOver(b, cards) {
   const seen = new Map();
   for (const c of cards) for (const r of b.boundaryOf(c).requirements) if (r.kind === 'requirement' && b.suspended(r)) seen.set(r.id, r);

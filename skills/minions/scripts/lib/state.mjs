@@ -1298,12 +1298,10 @@ export class Board {
     return this.requirementState(card).delivered ? 'delivered' : 'agreed';
   }
 
-  // a stale requirement is suspended: no card is built toward it and no reviewer enforces it until it is agreed again, rewritten or pruned
   suspended(card) {
     return card.kind === 'requirement' && this.requirementStage(card) === 'stale';
   }
 
-  // the requirements above this one whose agreed text changed after it was agreed: it was agreed under their earlier text
   staleAbove(card) {
     if (card.kind !== 'requirement' || !card.accepted || !card.agreed) return [];
     return this.m(`staleAbove:${card.id}`, () => {
@@ -2408,7 +2406,6 @@ const HANDLERS = {
   'branch.set'(b, e) {
     b.branchSettings.set(e.on, { on: e.on, setting: e.setting, by: e.by, words: e.words ?? null, n: e.n, at: e.at });
   },
-  // a change above that waits: nothing of it holds until it is applied, and the earlier text holds meanwhile
   change(b, e) {
     b.create('change', e, { what: e.what, on: e.on ?? null, set: e.set ?? null, base: e.base ?? null, argv: Array.isArray(e.argv) ? e.argv.map(String) : null, summary: e.summary ?? '', touched: e.touched ?? null, rules: Array.isArray(e.rules) ? e.rules : [], scope: Array.isArray(e.scope) ? e.scope : [], owner: !!e.owner, applied: null, dropped: null });
   },

@@ -1083,7 +1083,6 @@ export function cmdEdit(ctx) {
   notes.forEach((n) => ctx.out(n));
 }
 
-// the owner's own change to a requirement with anything under it holds at once: it says what it touched and what turned stale
 function aboveLines(ctx, card, staleBefore) {
   const b = ctx.board();
   const now = b.cards.get(card.id);

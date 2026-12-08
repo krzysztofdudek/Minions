@@ -11,7 +11,6 @@ const SHOWN = 20;
 const live = (c) => c.mark !== 'dropped';
 const NONE = 'nothing is recorded';
 
-// what hangs under a requirement in the tree: what came from it, and what came from those
 function below(b, card) {
   const out = [];
   const seen = new Set([card.id]);
@@ -64,7 +63,6 @@ function checksOf(b, c) {
   ];
 }
 
-// What a change above touches: the requirements under it, the cards in work built under them, and the checks of those cards.
 export function touchOf(b, ch) {
   const { reached: hit, under } = reached(b, ch);
   const requirements = (ch.what === 'edit' ? under : hit).filter((c) => c.kind === 'requirement').sort((x, y) => x.no - y.no);
@@ -131,7 +129,6 @@ export function partsText(keys) {
   return named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${named.at(-1)}` : named[0];
 }
 
-// A change above with anything under it holds only once applied: who proposes it records it, and the earlier text holds meanwhile.
 export function proposeChange(ctx, { what, on, set, base, argv, rules, scope, owner, summary }) {
   const b = ctx.board();
   const t = touchOf(b, { what, on, rules, scope });
@@ -145,13 +142,11 @@ export function proposeChange(ctx, { what, on, set, base, argv, rules, scope, ow
   return ch;
 }
 
-// whether a change, made now, waits as a proposal: it has anything under it, and neither the owner's words nor an applied change make it
 export function waitsAsProposal(ctx, ch) {
   if (ctx.isOwner || ctx.applying) return null;
   const t = touchOf(ctx.board(), ch);
   return t.under ? t : null;
 }
-
 
 function stateText(ch) {
   if (ch.applied) return `applied by ${ch.applied.by}${ch.applied.words ? ` ("${ch.applied.words}")` : ''}${ch.applied.keeps ? `, as altering nothing the owner gets: ${ch.applied.note}` : ''} on ${localDay(ch.applied.at)}`;
