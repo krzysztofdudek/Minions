@@ -912,7 +912,10 @@ export class Board {
       if (a && a.mark !== 'dropped' && !this.isDone(a)) out.push({ kind: 'after', card: a });
     }
     if (!(card.landed || card.done || this.inOpenBatch(card))) {
-      for (const r of this.requirementsOf(card)) if (changedSinceAgreed(r)) out.push({ kind: 'requirement', card: r });
+      for (const r of this.requirementsOf(card)) {
+        if (changedSinceAgreed(r)) out.push({ kind: 'requirement', card: r });
+        if (this.suspended(r)) out.push({ kind: 'stale', card: r });
+      }
       if (card.sent) out.push({ kind: 'sent', of: card });
     }
     if (this.waitsForRelease(card)) out.push({ kind: 'release', card });
@@ -1291,7 +1294,37 @@ export class Board {
     if (this.prunedBy(card).length) return 'pruned';
     if (card.kind !== 'requirement') return card.accepted ? (this.isDone(card) ? 'delivered' : 'agreed') : 'proposed';
     if (!card.accepted) return 'proposed';
+    if (this.staleAbove(card).length) return 'stale';
     return this.requirementState(card).delivered ? 'delivered' : 'agreed';
+  }
+
+  // a stale requirement is suspended: no card is built toward it and no reviewer enforces it until it is agreed again, rewritten or pruned
+  suspended(card) {
+    return card.kind === 'requirement' && this.requirementStage(card) === 'stale';
+  }
+
+  // the requirements above this one whose agreed text changed after it was agreed: it was agreed under their earlier text
+  staleAbove(card) {
+    if (card.kind !== 'requirement' || !card.accepted || !card.agreed) return [];
+    return this.m(`staleAbove:${card.id}`, () => {
+      const out = [];
+      const seen = new Set([card.id]);
+      for (let level = this.requirementsOf(card); level.length;) {
+        const next = [];
+        for (const r of level) {
+          if (seen.has(r.id)) continue;
+          seen.add(r.id);
+          if (r.accepted && (r.textN ?? 0) > card.agreed.n) out.push(r);
+          next.push(...this.requirementsOf(r));
+        }
+        level = next;
+      }
+      return out.sort(byNo);
+    });
+  }
+
+  pendingChanges(on = null) {
+    return [...this.changes.values()].filter((ch) => !ch.applied && !ch.dropped && (on == null || ch.on === on)).sort(byNo);
   }
 
   pruningInForce(p, at) {
@@ -1986,6 +2019,7 @@ function readsReleaseNotes(probe) {
 export function blockerText(x) {
   if (x.kind === 'after') return `card ${x.card.no}`;
   if (x.kind === 'requirement') return `requirement ${x.card.no}, changed since agreed`;
+  if (x.kind === 'stale') return `requirement ${x.card.no}, stale: suspended until it is agreed again, rewritten or pruned`;
   if (x.kind === 'release') return `the release (a probe reads ${RELEASE_NOTES})`;
   if (x.kind === 'deep') return `${x.card ? `card ${x.card.no}, in` : `area ${x.area}, held by`} B${x.batch.no}'s pull request (a batch on it would go over pr.depth)`;
   if (x.kind === 'two') return `the pull requests of ${x.batches.map((y) => `B${y.no}`).join(' and ')} (a batch stands on one)`;
@@ -2216,15 +2250,28 @@ const HANDLERS = {
     if (e.set.class != null) c.classGiven = true;
     pinAgreed(c, e);
     if (was != null && c.kind === 'requirement' && agreedText(c) !== was) {
+      const keys = AGREED_PARTS.filter((k) => k in e.set);
+      if (e.keeps && c.accepted && c.agreed) {
+        const parts = { ...c.agreed.parts, ...agreedParts(c, keys) };
+        c.agreed = { ...c.agreed, text: agreedText(parts), parts, kept: { by: e.by, n: e.n, at: e.at } };
+        return;
+      }
       markBuiltToEarlier(b, c, was, e);
       c.cutDone = null;
-      if (e.by === 'owner' || e.filing) pinAgreed(c, e, true, AGREED_PARTS.filter((k) => k in e.set));
+      if (e.by === 'owner' || e.filing) {
+        const before = c.agreed.text;
+        pinAgreed(c, e, true, keys);
+        if (c.agreed.text !== before) c.textN = e.n;
+      }
     }
   },
   'card.agree'(b, e) {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
-      if (c) pinAgreed(c, e, true);
+      if (!c) continue;
+      const changed = changedSinceAgreed(c);
+      pinAgreed(c, e, true);
+      if (changed) c.textN = e.n;
     }
   },
   'card.confirm'(b, e) {
@@ -2360,6 +2407,18 @@ const HANDLERS = {
   },
   'branch.set'(b, e) {
     b.branchSettings.set(e.on, { on: e.on, setting: e.setting, by: e.by, words: e.words ?? null, n: e.n, at: e.at });
+  },
+  // a change above that waits: nothing of it holds until it is applied, and the earlier text holds meanwhile
+  change(b, e) {
+    b.create('change', e, { what: e.what, on: e.on ?? null, set: e.set ?? null, base: e.base ?? null, argv: Array.isArray(e.argv) ? e.argv.map(String) : null, summary: e.summary ?? '', touched: e.touched ?? null, rules: Array.isArray(e.rules) ? e.rules : [], scope: Array.isArray(e.scope) ? e.scope : [], owner: !!e.owner, applied: null, dropped: null });
+  },
+  'change.apply'(b, e) {
+    const ch = b.changes.get(e.change);
+    if (ch && !ch.applied && !ch.dropped) ch.applied = { by: e.by, words: e.words ?? null, note: e.note ?? null, keeps: !!e.keeps, n: e.n, at: e.at };
+  },
+  'change.drop'(b, e) {
+    const ch = b.changes.get(e.change);
+    if (ch && !ch.applied && !ch.dropped) ch.dropped = { by: e.by, words: e.words ?? null, why: e.why ?? null, n: e.n, at: e.at };
   },
   'prune.lift'(b, e) {
     const p = b.prunings.get(e.pruning);

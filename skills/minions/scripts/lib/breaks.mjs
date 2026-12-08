@@ -59,6 +59,7 @@ function namedOf(b, x, key) {
     const c = cardFrom(b, x.requirement);
     if (!c || c.kind !== 'requirement') return { problem: `"${key}" names requirement ${x.requirement}, and there is no such requirement` };
     if (c.mark === 'dropped') return { problem: `requirement ${c.no} is dropped: it promises nothing` };
+    if (key === 'breaks' && b.suspended(c)) return { problem: `requirement ${c.no} is stale: it is suspended until it is agreed again, rewritten or pruned, and nothing breaks it meanwhile; name a criterion of an accepted card or the owner's words it breaks, or say it is beyond` };
     const q = quoted(x.quote, [c.title, c.plain, ...c.criteria.map((k) => k.text), c.doc].filter(Boolean));
     return q.problem ? { problem: `requirement ${c.no}: ${q.problem}` } : { ref: { ref: c.id, quote: x.quote.trim() } };
   }

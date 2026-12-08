@@ -95,7 +95,7 @@ function requirementLines(ctx, c, budget, shown) {
   const b = ctx.board();
   const out = [];
   for (const r of b.requirementsOf(c)) {
-    const head = `   came from the requirement ${r.no} · ${r.title}`;
+    const head = `   came from the requirement ${r.no} · ${r.title}${b.suspended(r) ? ` · ${SUSPENDED_WORKER}` : ''}`;
     if (shown.has(r.id)) {
       out.push(`${head} (above)`);
       continue;
@@ -109,6 +109,22 @@ function requirementLines(ctx, c, budget, shown) {
     } else out.push(`${head}: its document does not fit here: ${ctx.cmd(`show ${r.no}`)}`);
   }
   return out;
+}
+
+const SUSPENDED_WORKER = 'stale: suspended until it is agreed again: do not build toward it; your card\'s own criteria are what you deliver';
+
+// a stale requirement over the brief's cards: agreed under an earlier text of something above it, so nobody enforces it until it is agreed again
+function suspendedOver(b, cards) {
+  const seen = new Map();
+  for (const c of cards) for (const r of b.boundaryOf(c).requirements) if (r.kind === 'requirement' && b.suspended(r)) seen.set(r.id, r);
+  return [...seen.values()].sort((x, y) => x.no - y.no);
+}
+
+function suspendedLines(b, cards) {
+  return suspendedOver(b, cards).map((r) => {
+    const above = b.staleAbove(r);
+    return `- requirement ${r.no} · ${r.title}: stale${above.length ? `, agreed under the earlier text of ${above.map((x) => `requirement ${x.no}`).join(', ')}` : ''}. Suspended until it is agreed again, rewritten or pruned: no finding names it as what it breaks, and nothing goes back because of it.`;
+  });
 }
 
 const RULES_ORDER = 'A rule hangs on the ground in brackets, a tag with the tags above it, an area or a card; one without brackets holds on the whole board. They stand widest first: of two rules here that contradict each other, the lower one holds, and a boundary always holds, over any rule.';
@@ -475,6 +491,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (looks.length) cl.push('Outside those batches, each waiting for a look. Its change may be older than the range above: judge it as it stands now, from its criteria and what was said.');
   for (const c of looks) cl.push(...reviewCardLines(ctx, c, review, null, budget, true), `   ${finishedText(b, c)}`, ...exhibitLines(ctx, c));
   section(out, 'Cards in scope', cl);
+  section(out, 'Suspended, not yours to enforce', suspendedLines(b, cards));
   if (debt) section(out, 'Waiting for a look', lookLines(b, batches, looks));
   if (debt) section(out, 'Also in this range, not yours to judge', alsoInRange(b, review).map((x) => `B${x.no}, landed at ${short(x.landed.commit)}: ${b.cardsOf(x.active).map((c) => `${c.no} ${c.title}`).join(' · ')}`));
   const saw = [];
