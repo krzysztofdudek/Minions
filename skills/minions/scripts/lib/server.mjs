@@ -204,11 +204,9 @@ const STATE_WORKER = fileURLToPath(new URL('./state-worker.mjs', import.meta.url
 // rebuilding on every change lets the requests of open pages pile up until the hub stops answering.
 // A build that is quick is redone on every change, so a small board shows each change at once.
 export const settle = (built) => ((built.took ?? 0) < 250 ? 0 : 3 * built.took);
-// the page's state is awaited only when its build is short enough for the request that waits for it to answer within 200 ms
-const AWAITED_BUILD = 100;
-const windowOf = (built) => ((built.took ?? 0) < AWAITED_BUILD ? 0 : 3 * built.took);
-// half of the 200 ms budget the page asks for
-const FRESH_WAIT = 100;
+// a build shorter than this is redone on every change; a longer one waits for three times its own length, so that builds do not pile up
+const QUICK_BUILD = 100;
+const windowOf = (built) => ((built.took ?? 0) < QUICK_BUILD ? 0 : 3 * built.took);
 
 function stamp(file) {
   try {
@@ -394,15 +392,8 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
       kick(since).catch(() => {});
       return { building: true };
     }
-    const base = was ?? other;
-    if (windowOf(base) > 0) {
-      kick(since).catch(() => {});
-      return { h: base, rebuilding: !was || pending(since) };
-    }
-    return new Promise((resolve, reject) => {
-      const t = setTimeout(() => resolve({ h: other, rebuilding: true }), FRESH_WAIT);
-      kick(since).then((h) => { clearTimeout(t); resolve({ h, rebuilding: false }); }, (e) => { clearTimeout(t); reject(e); });
-    });
+    kick(since).catch(() => {});
+    return { h: other, rebuilding: !was || pending(since) };
   };
   // a request must not wait for a pack: a second not packed yet is answered with the newest pack held
   const bodyOf = (h, since, age, enc) => {
