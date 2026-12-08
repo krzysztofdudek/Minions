@@ -190,6 +190,8 @@ An agent in another program goes on when its command is killed.
 `runner.<role>.stop` names the command that stops it, with `{run}`: the last run id the runner printed (a JSON object with `runId`) that has no end yet.
 When the tool stops an agent (`minions stop`, a new start on the same batch, review or lead call, an agent lost or stopped at its timeout), it runs that command, and on success adds `{"runId", "status": "cancelled", "error": "stopped by Minions"}` to the agent's output, so the same run is not stopped twice.
 T3's command line cannot stop a thread: when an agent's T3 run has ended while its thread still works, `stop` is refused and `cancel` leaves the agent running; both say to stop the thread in T3, and the agent ends when the thread does.
+A lead's answer sent to such a thread can start a later run on it, which T3 numbers by ordinal (`latestRunId`, `…:ordinal:2`).
+The tool follows the thread then: `log` ends with that run, its ordinal, the thread's status and its newest words, the thread's last change counts as the agent's sign for silence (a thread that changed in the last ten minutes is never silent), and `stop` is refused while the thread works.
 A preset without a stop command clears one left by another.
 
 **Where the agent runs.**

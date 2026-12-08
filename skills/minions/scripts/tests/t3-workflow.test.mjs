@@ -58,9 +58,19 @@ if (args[0] === 'thread' && sub === 'show') {
     fs.writeFileSync(thread(id), JSON.stringify(t));
   }
   const lingers = (!!t.label || !!t.hold) && !t.text;
-  const status = lingers ? 'waiting' : 'completed';
   const dir = path.join(state, 'worktrees', tname(id));
-  process.stdout.write(JSON.stringify({ thread: { threadId: args[2], status, activeRunId: null, blockedOnThreadWait: false, pendingBackgroundTasks: lingers ? [{ id: 'checks' }] : [], worktreePath: fs.existsSync(dir) ? dir : null, branch: 't3/' + id }, messages: [{ role: 'assistant', text: lingers ? r.result.reply : t.text }], error: null }) + '\\n');
+  // a lead's answer sent to the thread starts its next run: a test writes that run to continue-<run id>.json, as T3 would start it
+  const next = path.join(state, 'continue-' + id + '.json');
+  const cont = fs.existsSync(next) ? JSON.parse(fs.readFileSync(next, 'utf8')) : null;
+  const thisRun = (n) => 'run:thread:' + encodeURIComponent(args[2]) + ':ordinal:' + n;
+  const runId = thisRun(cont ? 2 : 1);
+  const stamp = path.join(state, 'at-' + id);
+  const updatedAt = cont ? cont.at : fs.existsSync(stamp) ? fs.readFileSync(stamp, 'utf8').trim() : new Date().toISOString();
+  const working = !!cont && cont.active;
+  const status = working ? 'running' : lingers ? 'waiting' : 'completed';
+  const messages = [{ role: 'assistant', runId: thisRun(1), text: lingers ? r.result.reply : t.text }];
+  if (cont) messages.push({ role: 'assistant', runId, text: cont.text });
+  process.stdout.write(JSON.stringify({ thread: { threadId: args[2], status, activeRunId: working ? runId : null, latestRunId: runId, updatedAt, blockedOnThreadWait: false, pendingBackgroundTasks: lingers || working ? [{ id: 'checks' }] : [], worktreePath: fs.existsSync(dir) ? dir : null, branch: 't3/' + id }, messages, error: null }) + '\\n');
 } else if (sub === 'list') {
   process.stdout.write('[]\\n');
 } else if (sub === 'start') {
@@ -101,7 +111,7 @@ if (args[0] === 'thread' && sub === 'show') {
   process.stdout.write(JSON.stringify({ run: run(id), steps: [] }) + '\\n');
 } else if (sub === 'show') {
   if (!fs.existsSync(file(args[2]))) said('Workflow run ' + args[2] + ' was not found.');
-  process.stdout.write(JSON.stringify({ run: JSON.parse(fs.readFileSync(file(args[2]), 'utf8')), steps: [] }) + '\\n');
+  process.stdout.write(JSON.stringify({ run: JSON.parse(fs.readFileSync(file(args[2]), 'utf8')), steps: [{ name: 'work', kind: 'agent', threadId: 'workflow:' + args[2] }] }) + '\\n');
 } else if (sub === 'cancel') {
   const r = JSON.parse(fs.readFileSync(file(args[2]), 'utf8'));
   fs.writeFileSync(file(args[2]), JSON.stringify({ ...r, status: 'cancelled', detail: flag('--reason') }));
@@ -140,6 +150,7 @@ async function drive(e, until, what) {
 }
 
 const agentLog = (e, no) => fs.readFileSync(path.join(e.dir, '.minions', 'local', 'agents', `A${no}.log`), 'utf8');
+const waits = (e) => e.json(['health', 'waits']).items;
 
 test('t3-workflow: the preset writes the waiter, the workflow file and the templates; the waiter gets the prompt on standard input', withEnv({}, (e) => {
   const t = fakeT3(e);
@@ -383,6 +394,65 @@ test('t3-workflow: stopping an agent cancels its run in T3', withEnv({}, async (
   e.ok(['_engine', '--once']);
   assert.equal(t.calls().filter((c) => c[1] === 'cancel').length, 1, 'a run is cancelled once');
   await settle(e);
+}));
+
+test('t3-workflow: a worker whose thread changed in the last ten minutes is never reported silent, however small agent.silent is; a thread quiet for longer is', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  setup(e);
+  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  t.mode('hold');
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  const shows = () => t.calls().filter((c) => c[0] === 'thread' && c[1] === 'show').length;
+  const deadline = Date.now() + PATIENCE;
+  while (shows() < 2) {
+    if (Date.now() > deadline) throw new Error('the thread never waited');
+    e.ok(['_engine', '--once']);
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  e.ok(['set', 'agent.silent', '0', '--words', 'at once']);
+  const stamp = path.join(t.state, 'at-run-' + t.starts()[0].key);
+  fs.writeFileSync(stamp, new Date(Date.now() - 5 * 60000).toISOString());
+  assert.deepEqual(waits(e), [], 'a thread that changed five minutes ago is not silent');
+  fs.writeFileSync(stamp, new Date(Date.now() - 30 * 60000).toISOString());
+  const [w] = waits(e);
+  assert.equal(w.kind, 'silent');
+  assert.match(w.text, /^A1 \(worker on B1\) silent for /);
+  fs.writeFileSync(path.join(t.state, 'release'), '');
+  await drive(e, () => of(e, 'agent.end').length === 1, 'the thread ended');
+  assert.equal(of(e, 'agent.end')[0].state, 'done');
+}));
+
+test('t3-workflow: a lead\'s answer that continues a worker\'s thread in a new run is followed: the log shows that run, the thread\'s last change is the agent\'s silence, and a stop is refused while it works', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  setup(e);
+  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  t.mode('hold');
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  const shows = () => t.calls().filter((c) => c[0] === 'thread' && c[1] === 'show').length;
+  const deadline = Date.now() + PATIENCE;
+  while (shows() < 2) {
+    if (Date.now() > deadline) throw new Error('the thread never waited');
+    e.ok(['_engine', '--once']);
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  e.ok(['set', 'agent.silent', '0', '--words', 'at once']);
+  const key = t.starts()[0].key;
+  fs.writeFileSync(path.join(t.state, 'at-run-' + key), new Date(Date.now() - 30 * 60000).toISOString());
+  const continued = path.join(t.state, 'continue-run-' + key + '.json');
+  fs.writeFileSync(continued, JSON.stringify({ at: new Date().toISOString(), active: true, text: 'Two checks still fail' }));
+  const last = e.json(['log', 'A1']).items.at(-1);
+  assert.deepEqual([last.kind, last.title, last.text], ['says', 'run 2 · running', 'Two checks still fail']);
+  assert.deepEqual(waits(e), [], 'the second run changed the thread just now, so the agent is not silent');
+  const r = e.run(['stop', 'A1', '--words', 'stop it']);
+  assert.equal(r.code, 1, 'the stop is refused while the second run works');
+  assert.match(r.err, /^minions: A1 is not stopped: its run in T3 has ended, but its thread still works/m);
+  assert.ok(!t.calls().some((c) => c[1] === 'cancel'), 'the run that ended is not cancelled');
+  fs.writeFileSync(continued, JSON.stringify({ at: new Date().toISOString(), active: false, text: 'Both pass now' }));
+  fs.writeFileSync(path.join(t.state, 'release'), '');
+  await drive(e, () => of(e, 'agent.end').length === 1, 'the thread ended');
+  assert.equal(of(e, 'agent.end')[0].state, 'done');
+  const end = readMessages('t3-json', agentLog(e, 1)).items.filter((m) => m.kind === 'ends').pop();
+  assert.equal(end.text, 'Both pass now', 'the attempt ends with the last words of the second run');
 }));
 
 test('t3-workflow: with workflows off the preset says which setting to turn on and sets nothing', withEnv({}, (e) => {

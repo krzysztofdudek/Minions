@@ -3,6 +3,7 @@ import { liveAgent } from './moves.mjs';
 import { reportInFlight, reproStart, faultUnshown } from './batches.mjs';
 import { landsAfter } from './turns.mjs';
 import { twinToCancel } from './state.mjs';
+import { threadChangedAt } from './runners.mjs';
 import { commitInfo, uncommittedPaths } from './git.mjs';
 import { pidAlive, plural } from './util.mjs';
 import { clockMs } from './clock.mjs';
@@ -76,6 +77,9 @@ function twins(ctx, b) {
   });
 }
 
+// a T3 thread that changed this recently is never silent, whatever agent.silent is set to
+const THREAD_FRESH = 10 * 60000;
+
 function silentAgents(ctx, b, nowMs) {
   const limit = b.config.get('agent.silent') * 60000;
   const out = [];
@@ -88,7 +92,12 @@ function silentAgents(ctx, b, nowMs) {
       signs.push(Date.parse(x.lastEventAt ?? x.at));
       if (x.worktree && !x.here) signs.push(checkoutSign(x.worktree));
     }
-    const last = Math.max(...signs.filter(Number.isFinite));
+    const files = Math.max(...signs.filter(Number.isFinite));
+    if (nowMs - files < limit) continue;
+    // a T3 thread writes to no file of the agent's log while it works, and a later run of it writes to none at all
+    const changed = threadChangedAt(ctx, a) ?? 0;
+    if (nowMs - changed < THREAD_FRESH) continue;
+    const last = Math.max(files, changed);
     if (nowMs - last < limit) continue;
     out.push({
       kind: 'silent', key: `silent:${a.id}`, ref: a.id, cards: x ? [...x.active] : [], since: new Date(last).toISOString().replace(/\.\d+Z$/, 'Z'),

@@ -439,7 +439,7 @@ A batch can live in theirs.
   A detached run whose process is gone without a result is recorded as `lost`.
   A detached run records the commit at its start and at its end; when they differ it proves nothing.
 - `runs`: the runs still going and the last ten.
-  `log <R|A> [--tail <n>] [--grep <pattern>] [--raw] [--all]`.
+  `log <R|A> [--tail <n>] [--grep <pattern>] [--raw] [--all]`. For a running agent whose T3 thread has run on past its first run, the log ends with that run: its ordinal, the thread's status and its newest words (11.2).
 - `report <B> [-|--file <path>]` (the inbox when neither is given) with
 
 ```json
