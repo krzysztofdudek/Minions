@@ -5,7 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { testClock } from '../lib/clock.mjs';
-import { withEnv, git, PROCESSES } from './helpers.mjs';
+import { withEnv, git, PROCESSES, until, boardOf } from './helpers.mjs';
 import { makeServer, listenFree, FONTS_DIR, PAGE_FILE } from '../lib/server.mjs';
 import { encodingOf } from '../lib/wire.mjs';
 
@@ -76,7 +76,10 @@ test('wire: the page, the fonts and the state are compressed; the page and the f
       assert.equal(f.headers['content-encoding'], encoding);
       assert.deepEqual(unpacked(f), fs.readFileSync(path.join(FONTS_DIR, font)));
       assert.equal((await get(port, `/fonts/${font}`, { 'accept-encoding': encoding, 'if-none-match': f.headers.etag })).status, 304);
-      const state = await get(port, '/state', { 'accept-encoding': encoding });
+      const state = await until('the board is built', async () => {
+        const r = await get(port, '/state', { 'accept-encoding': encoding });
+        return JSON.parse(unpacked(r)).building ? null : r;
+      });
       assert.equal(state.headers['content-encoding'], encoding);
       assert.equal(state.headers['cache-control'], 'no-store');
       assert.equal(JSON.parse(unpacked(state)).board.goal, 'send it small');
@@ -96,7 +99,7 @@ test('wire: the state is built once while nothing changes and again after the re
   e.ok(['init', 'keep it', '--words', 'go']);
   await serving(e.dir, 'token', async (port) => {
     const state = async () => JSON.parse((await get(port, '/state')).body);
-    const first = await state();
+    const first = await boardOf(state);
     testClock.shift(2000);
     assert.equal((await state()).at, first.at);
     e.ok(['add', 'a card', '--c', '[see] ok', '--words', 'w']);

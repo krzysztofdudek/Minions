@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
-import { withEnv, makeRepo, commitFile, git, codeOf, trackEvents, cloneRepo, parts, midday } from './helpers.mjs';
+import { withEnv, makeRepo, commitFile, git, codeOf, trackEvents, cloneRepo, parts, midday, boardOf } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 import { quote } from '../lib/util.mjs';
 
@@ -165,7 +165,7 @@ test('a record in a folder under a repository\'s top works whole: add, dispatch,
   assert.match(m.ok(['doctor']), /^target main checked out at /m);
 
   await served(topic, async ({ get, act }) => {
-    const state = JSON.parse((await get('state')).text);
+    const state = await boardOf(async () => JSON.parse((await get('state')).text));
     assert.deepEqual(strip(state), strip(m.json(['board'])));
     assert.equal(state.board.root, topic);
     assert.equal(state.columns.done.count, 4);

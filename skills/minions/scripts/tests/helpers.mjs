@@ -87,6 +87,14 @@ export async function until(what, cond, ms = PATIENCE) {
   }
 }
 
+// a board that is still being built is answered with a notice at once: the state is asked again until the board is there
+export function boardOf(ask, what = 'the board is built') {
+  return until(what, async () => {
+    const s = await ask();
+    return s && !s.building ? s : null;
+  });
+}
+
 // a file another process writes can be read while it is half written
 export function jsonWhenWhole(file, what = `${file} written whole`) {
   return until(what, () => {

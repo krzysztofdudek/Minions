@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
-import { withEnv, SCRIPT } from './helpers.mjs';
+import { withEnv, SCRIPT, boardOf, until } from './helpers.mjs';
 import { makeServer, STATE_MOMENT } from '../lib/server.mjs';
 import { newestEventN } from '../lib/store.mjs';
 
@@ -34,7 +34,16 @@ const get = async (url, p) => {
   const t0 = performance.now();
   const r = await fetch(new URL(p, url));
   const body = await r.text();
-  return { ms: performance.now() - t0, status: r.status, body };
+  return { ms: performance.now() - t0, status: r.status, body, headers: r.headers };
+};
+
+const land = (e, title) => new Promise((done, fail) => execFile(process.execPath, [SCRIPT, 'add', title, '--c', '[see] ok', '--words', 'w'], { cwd: e.dir, env: e.env(), encoding: 'utf8' }, (err) => (err ? fail(err) : done())));
+
+const bigBoard = (e) => {
+  e.ok(['init', 'a board that takes a while', '--words', 'go']);
+  const bulk = path.join(e.base, 'cards.json');
+  fs.writeFileSync(bulk, JSON.stringify({ defaults: { area: 'ui', c: ['[see] ok'], plain: 'The owner sees each card on the board.' }, cards: Array.from({ length: 2600 }, (_, i) => ({ title: `card ${i + 1}` })) }));
+  e.ok(['add', '--file', bulk]);
 };
 
 test('newestEventN: the highest number is read from what was appended since the last call, and a line still being written waits', withEnv({}, (e) => {
@@ -61,7 +70,7 @@ test('state: the git side of the page is read once per moment, and requests in o
   e.ok(['init', 'state it', '--words', 'go']);
   e.ok(['add', 'a card', '--c', '[see] ok', '--words', 'w']);
   await serving(e, async (url, reads) => {
-    assert.equal((await get(url, 'state')).status, 200);
+    await boardOf(async () => JSON.parse((await get(url, 'state')).body));
     const first = reads();
     assert.ok(first >= 1);
     const burst = () => Promise.all(Array.from({ length: 20 }, () => get(url, 'state')));
@@ -77,12 +86,9 @@ test('state: the git side of the page is read once per moment, and requests in o
 }));
 
 test('state: the page and its state answer every request within 200 ms for a minute, on a board of 2600 cards while work lands on it', withEnv({}, async (e) => {
-  e.ok(['init', 'a board that takes a while', '--words', 'go']);
-  const bulk = path.join(e.base, 'cards.json');
-  fs.writeFileSync(bulk, JSON.stringify({ defaults: { area: 'ui', c: ['[see] ok'], plain: 'The owner sees each card on the board.' }, cards: Array.from({ length: 2600 }, (_, i) => ({ title: `card ${i + 1}` })) }));
-  e.ok(['add', '--file', bulk]);
+  bigBoard(e);
   await serving(e, async (url) => {
-    const ready = async () => JSON.parse((await get(url, 'state')).body).columns.ready.length;
+    const ready = async () => (await boardOf(async () => JSON.parse((await get(url, 'state')).body))).columns.ready.length;
     const before = await ready();
     // the work lands from a process of its own, as the engine's does: a command run in this process would hold the thread that answers
     let landed = 0;
@@ -91,20 +97,26 @@ test('state: the page and its state answer every request within 200 ms for a min
       while (writing) {
         await sleep(3000);
         if (!writing) break;
-        await new Promise((done, fail) => execFile(process.execPath, [SCRIPT, 'add', `landing ${landed + 1}`, '--c', '[see] ok', '--words', 'w'], { cwd: e.dir, env: e.env(), encoding: 'utf8' }, (err) => (err ? fail(err) : done())));
+        await land(e, `landing ${landed + 1}`);
         landed += 1;
       }
     })();
+    // the page, the board it loads, and a visit that opened at one of six moments no page holds: each of them within the minute
+    const asks = ['/', 'state', ...[1, 2, 3, 4, 5, 6].map((h) => `state?since=${encodeURIComponent(new Date(Date.now() - h * 3600e3).toISOString())}`)];
     const slowest = [];
-    const until = Date.now() + 60000;
-    for (let i = 0; Date.now() < until; i += 1) {
-      slowest.push((await get(url, i % 2 ? '/' : 'state')).ms);
+    const statuses = [];
+    const end = Date.now() + 60000;
+    for (let i = 0; Date.now() < end; i += 1) {
+      const r = await get(url, asks[i % asks.length]);
+      slowest.push(r.ms);
+      statuses.push(r.status);
       await sleep(50);
     }
     writing = false;
     await writer;
     const over = slowest.filter((ms) => ms > 200).length;
     assert.ok(landed >= 10, `only ${landed} changes landed in the minute`);
+    assert.ok(statuses.every((s) => s === 200), 'every request answered');
     assert.equal(over, 0, `${over} of ${slowest.length} requests took more than 200 ms (slowest ${Math.round(Math.max(...slowest))} ms)`);
     let after = await ready();
     for (let i = 0; i < 100 && after !== before + landed; i += 1) {
@@ -112,5 +124,34 @@ test('state: the page and its state answer every request within 200 ms for a min
       after = await ready();
     }
     assert.equal(after, before + landed, 'every change that landed shows on the board');
+  });
+}));
+
+test('state: a board that is still being built is answered at once with a notice, and with the board once it is built', withEnv({}, async (e) => {
+  e.ok(['init', 'a board that is built in a moment', '--words', 'go']);
+  e.ok(['add', 'a card', '--c', '[see] ok', '--words', 'w']);
+  await serving(e, async (url) => {
+    const first = await get(url, 'state');
+    assert.equal(first.status, 200);
+    assert.ok(first.ms <= 200, `the first answer took ${Math.round(first.ms)} ms`);
+    assert.equal(JSON.parse(first.body).building, true);
+    const board = await boardOf(async () => JSON.parse((await get(url, 'state')).body));
+    assert.equal(board.columns.ready.length, 1);
+  });
+}));
+
+test('state: a moment with no state yet is answered at once from the board held, marked as being rebuilt, and is then answered from its own state', withEnv({}, async (e) => {
+  bigBoard(e);
+  await serving(e, async (url) => {
+    await boardOf(async () => JSON.parse((await get(url, 'state')).body));
+    await land(e, 'landing one');
+    const moment = `state?since=${encodeURIComponent(new Date(Date.now() - 3600e3).toISOString())}`;
+    const asked = await get(url, moment);
+    assert.equal(asked.status, 200);
+    assert.ok(asked.ms <= 200, `a moment with no state yet took ${Math.round(asked.ms)} ms`);
+    await until('the moment is answered from its own state', async () => !(await get(url, moment)).headers['x-minions-rebuilding']);
+    const own = await get(url, moment);
+    assert.equal(own.status, 200);
+    assert.ok(JSON.parse(own.body).columns, 'the state of the moment is the board');
   });
 }));

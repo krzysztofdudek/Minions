@@ -61,9 +61,11 @@ export function sendPacked(res, json, packs = new Map()) {
   send(res, 200, body, 'application/json; charset=utf-8', headers);
 }
 
-function sendState(res, body, encoding) {
+// a state answered while its board is being rebuilt says so in a header: the page asks again until the build has ended
+function sendState(res, body, encoding, rebuilding = false) {
   const headers = { vary: 'accept-encoding', ...NO_FRAMES };
   if (encoding !== 'identity') headers['content-encoding'] = encoding;
+  if (rebuilding) headers['x-minions-rebuilding'] = '1';
   send(res, 200, body, 'application/json; charset=utf-8', headers);
 }
 
@@ -340,8 +342,8 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
     return ask({ kind: 'state', since, have: was?.sig ?? null }).then((m) => {
       const next = m.same
         ? { ...was, gen: startGen, checked: realMs(), drops: dropped }
-        : { sig: m.sig, at: m.at, took: m.took, packs: new Map(Object.entries(m.packs).map(([enc, body]) => [`0:${enc}`, body])), latest: new Map(Object.entries(m.packs)), asking: new Map(), gen: startGen, checked: realMs(), drops: dropped };
-      const changed = !was || m.sig !== was.sig;
+        : { since, sig: m.sig, at: m.at, took: m.took, packs: new Map(Object.entries(m.packs).map(([enc, body]) => [`0:${enc}`, body])), latest: new Map(Object.entries(m.packs)), asking: new Map(), gen: startGen, checked: realMs(), drops: dropped };
+      const changed = was != null && m.sig !== was.sig;
       held.delete(since);
       held.set(since, next);
       if (held.size > STATE_KEEP) held.delete(held.keys().next().value);
@@ -381,19 +383,25 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
     if (realMs() - was.checked >= Math.max(STATE_MOMENT, windowOf(was)) || realMs() - was.at >= maxAge) return start(since, was, g);
     return Promise.resolve(was);
   };
-  // a request must not wait for a slow build: it answers from the state held while that build runs
-  // a moment answers with the state it holds for that moment only: another moment's state counts its changes from the wrong start
+  // no request waits for a build: it answers from the state held for its moment, or else from the state held for another moment,
+  // marked as being rebuilt, since a moment counts its changes from its own start. Only with no state held at all does it say so.
+  const pending = (since) => running.has(since) || timers.has(since);
   const answer = (since) => {
     changes?.check();
     const was = held.get(since) ?? null;
-    if (was && windowOf(was) > 0) {
+    const other = was ?? held.get(null) ?? held.values().next().value ?? null;
+    if (!other) {
       kick(since).catch(() => {});
-      return was;
+      return { building: true };
     }
-    if (!was) return kick(since);
+    const base = was ?? other;
+    if (windowOf(base) > 0) {
+      kick(since).catch(() => {});
+      return { h: base, rebuilding: !was || pending(since) };
+    }
     return new Promise((resolve, reject) => {
-      const t = setTimeout(() => resolve(was), FRESH_WAIT);
-      kick(since).then((h) => { clearTimeout(t); resolve(h); }, (e) => { clearTimeout(t); reject(e); });
+      const t = setTimeout(() => resolve({ h: other, rebuilding: true }), FRESH_WAIT);
+      kick(since).then((h) => { clearTimeout(t); resolve({ h, rebuilding: false }); }, (e) => { clearTimeout(t); reject(e); });
     });
   };
   // a request must not wait for a pack: a second not packed yet is answered with the newest pack held
@@ -416,10 +424,11 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
     warm: () => { kick(null).catch(() => {}); },
     drop: () => { drops += 1; },
     send: async (res, since = null) => {
-      const h = await answer(since);
-      const age = Math.round((realMs() - h.at) / 1000);
+      const a = await answer(since);
+      if (a.building) return sendState(res, JSON.stringify({ building: true }), 'identity');
+      const age = Math.round((realMs() - a.h.at) / 1000);
       const enc = encodingOf(res.req.headers['accept-encoding']) ?? 'identity';
-      sendState(res, await bodyOf(h, since, age, enc), enc);
+      sendState(res, await bodyOf(a.h, a.h.since, age, enc), enc, a.rebuilding);
     },
     builds: () => builds,
     state: (since = null) => ask({ kind: 'state', since, have: null }).then((m) => JSON.parse(m.packs.identity)),

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, commitFile, script, makeRepo, parts } from './helpers.mjs';
+import { withEnv, commitFile, script, makeRepo, parts, boardOf } from './helpers.mjs';
 import { makeServer, listenFree, Changes, PAGE_FILE, FONTS_DIR } from '../lib/server.mjs';
 
 async function serve(e, fn) {
@@ -13,7 +13,7 @@ async function serve(e, fn) {
     const r = await fetch(new URL(p, base));
     return { status: r.status, text: await r.text() };
   };
-  const json = async (p) => JSON.parse((await get(p)).text);
+  const json = (p) => boardOf(async () => JSON.parse((await get(p)).text));
   const act = async (body) => (await fetch(new URL('act', base), {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': token }, body: JSON.stringify(body),
   })).json();
@@ -396,7 +396,7 @@ test('page: the state carries the number the event stream greets with', withEnv(
   try {
     const port = await listenFree(server, '127.0.0.1', 0);
     const base = `http://127.0.0.1:${port}`;
-    const state = await (await fetch(`${base}/state`)).json();
+    const state = await boardOf(async () => (await fetch(`${base}/state`)).json());
     const stream = await fetch(`${base}/events`);
     const first = await stream.body.getReader().read();
     const hello = new TextDecoder().decode(first.value);
@@ -530,8 +530,8 @@ test('page: a state that differs from the last only in its stamp and the seconds
     const S = { ready: true, connected: true, stale: false, loadErr: null, data: null, hide: new Set(), hideWords: false, hideCards: new Set(), screen: 'board' };
     const now = () => 1; const getJson = async () => next; const queueItem = (w) => w; const pendingHides = () => new Set(); const pendingKind = () => false; const PENDING = [];
     const cardsOfHeld = () => []; const buildModel = (st) => st; const route = () => {}; const stateUrl = () => 'state';
-    const applyUpdate = (r) => calls.push('redraw ' + r); const refreshDetails = () => calls.push('details');
-    ${['same', 'timeless', 'loadState'].map((n) => pageCode(html, n)).join('\n')}
+    const applyUpdate = (r) => calls.push('redraw ' + r); const refreshDetails = () => calls.push('details'); const renderRail = () => {};
+    ${['same', 'timeless', 'setRebuilding', 'loadState'].map((n) => pageCode(html, n)).join('\n')}
     return { S, calls, load: async (st, reason) => { next = st; await loadState(reason); } };`)();
   const state = (at, secs, line) => ({ n: 4, at, columns: { doing: [{ batch: 'B1', secs, line }] }, agents: [{ label: 'A1', secs }], waiting: [] });
   await h.load(state('2026-12-06T10:00:00Z', 5, 'a'), 'first');

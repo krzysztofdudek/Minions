@@ -28,6 +28,12 @@ function packOf(board, age, enc) {
   return enc === 'identity' ? json : packed(json, enc, MOVING);
 }
 
+// a board is serialised once for all three encodings
+function packsOf(board) {
+  const json = JSON.stringify(board);
+  return { identity: json, br: packed(json, 'br', MOVING), gzip: packed(json, 'gzip', MOVING) };
+}
+
 // the build is redone when the board changed, when the server dropped it, or when it is older than the server allows
 function ensure(job) {
   const sig = crypto.createHash('sha1').update(stateSignature(job.root, process.env)).digest('hex');
@@ -63,7 +69,7 @@ function state(job) {
   const { rec, sig, built } = ensure(job);
   const { m, fresh } = momentOf(rec, job.since);
   if (!built && !fresh && job.have === sig) return { sig, same: true, at: rec.at, took: 0, built };
-  m.packs ??= { identity: packOf(m.board, 0, 'identity'), br: packOf(m.board, 0, 'br'), gzip: packOf(m.board, 0, 'gzip') };
+  m.packs ??= packsOf(m.board);
   return { sig, same: false, at: rec.at, took: realMs() - t0, built, packs: m.packs };
 }
 
