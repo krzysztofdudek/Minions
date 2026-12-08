@@ -9,6 +9,7 @@ export const KINDS = {
   agent: { do: 'agent.start', prefix: 'A', map: 'agents', name: 'agent' },
   lead: { do: 'lead.open', prefix: 'L', map: 'leads', name: 'lead call' },
   duty: { do: 'duty', prefix: 'O', map: 'duties', name: 'duty' },
+  pruning: { do: 'prune', prefix: 'X', map: 'prunings', name: 'pruning' },
 };
 
 export const KIND_BY_DO = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [v.do, k]));

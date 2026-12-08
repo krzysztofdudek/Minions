@@ -2,6 +2,7 @@ import { parseLabel } from './ids.mjs';
 import { cut } from './util.mjs';
 
 export const BREAKS_HOW = 'quote what it breaks: "breaks": {"card": <n>, "quote": "…"} for a criterion, {"requirement": <n>, "quote": "…"} or {"owner": "D<n>", "quote": "…"}; if it breaks nothing written, "beyond": true';
+export const ARGUES_HOW = 'one that says what is written is wrong gives "argues" in place of "breaks", in the same form';
 
 const ELLIPSIS = /^(?:…|\.{3})+|(?:…|\.{3})+$/g;
 const loose = (t) => String(t ?? '').normalize('NFC').toLowerCase().replace(/[“”„«»"]/g, '"').replace(/[‘’`]/g, "'").replace(/\s+/g, ' ').trim();
@@ -21,29 +22,50 @@ function cardFrom(b, value) {
   return p?.kind === 'card' ? b.findLabel(p) : null;
 }
 
-// returns { breaks } or { beyond: true }, or { problem } that names what to add
+// returns { breaks }, { argues } or { beyond: true }, or { problem } that names what to add
 export function breaksOf(b, raw) {
   const has = raw.breaks != null;
+  const argues = raw.argues != null;
   if (raw.beyond != null && typeof raw.beyond !== 'boolean') return { problem: '"beyond" is true or false' };
-  if (has && raw.beyond) return { problem: 'it says both what it breaks and that it is beyond: give one' };
-  if (raw.beyond) return { beyond: true };
-  if (!has) return { problem: `it names nothing it breaks; ${BREAKS_HOW}` };
-  const x = raw.breaks;
-  if (!x || typeof x !== 'object' || Array.isArray(x)) return { problem: `"breaks" is one object; ${BREAKS_HOW}` };
-  if (typeof x.quote !== 'string') return { problem: `"breaks" carries the quote as one string; ${BREAKS_HOW}` };
+  if (has && argues) return { problem: 'it says both what it breaks and what it argues with: give one' };
+  if ((has || argues) && raw.beyond) return { problem: `it says both what it ${has ? 'breaks' : 'argues with'} and that it is beyond: give one` };
+  const stops = stopsOf(b, raw, has);
+  if (stops.problem) return stops;
+  const at = stops.card ? { stops: stops.card } : {};
+  if (raw.beyond) return { beyond: true, ...at };
+  if (!has && !argues) return { problem: `it names nothing it breaks; ${BREAKS_HOW}` };
+  const key = has ? 'breaks' : 'argues';
+  const named = namedOf(b, raw[key], key);
+  return named.problem ? named : { [key]: named.ref, ...at };
+}
+
+// the ordered card that cannot be finished until the owner decides the proposal
+function stopsOf(b, raw, has) {
+  if (raw.stops == null) return {};
+  if (has) return { problem: '"stops" goes with a finding that is beyond or argues with what is written: one that breaks something is a defect of its own' };
+  const c = cardFrom(b, raw.stops);
+  if (!c) return { problem: `"stops" names the card the owner ordered that cannot be finished without deciding it, got ${JSON.stringify(raw.stops)}` };
+  if (!c.accepted || c.kind === 'requirement' || c.mark === 'dropped' || c.landed || c.done) return { problem: `"stops" names card ${c.no}, which is no ordered work still to finish` };
+  return { card: c.id };
+}
+
+function namedOf(b, x, key) {
+  const how = key === 'breaks' ? BREAKS_HOW : `"argues": {"card": <n>, "quote": "…"}, {"requirement": <n>, "quote": "…"} or {"owner": "D<n>", "quote": "…"}`;
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return { problem: `"${key}" is one object; ${how}` };
+  if (typeof x.quote !== 'string') return { problem: `"${key}" carries the quote as one string; ${how}` };
   const named = ['requirement', 'card', 'owner'].filter((k) => x[k] != null);
-  if (named.length !== 1) return { problem: `"breaks" names one of requirement, card or owner; ${BREAKS_HOW}` };
+  if (named.length !== 1) return { problem: `"${key}" names one of requirement, card or owner; ${how}` };
   if (x.requirement != null) {
     const c = cardFrom(b, x.requirement);
-    if (!c || c.kind !== 'requirement') return { problem: `"breaks" names requirement ${x.requirement}, and there is no such requirement` };
+    if (!c || c.kind !== 'requirement') return { problem: `"${key}" names requirement ${x.requirement}, and there is no such requirement` };
     if (c.mark === 'dropped') return { problem: `requirement ${c.no} is dropped: it promises nothing` };
     const q = quoted(x.quote, [c.title, c.plain, ...c.criteria.map((k) => k.text), c.doc].filter(Boolean));
-    return q.problem ? { problem: `requirement ${c.no}: ${q.problem}` } : { breaks: { ref: c.id, quote: x.quote.trim() } };
+    return q.problem ? { problem: `requirement ${c.no}: ${q.problem}` } : { ref: { ref: c.id, quote: x.quote.trim() } };
   }
   if (x.card != null) {
     const c = cardFrom(b, x.card);
-    if (!c) return { problem: `"breaks" names card ${x.card}, and there is no such card` };
-    if (!c.accepted) return { problem: `card ${c.no} is not accepted: only a criterion of an accepted card is something it breaks` };
+    if (!c) return { problem: `"${key}" names card ${x.card}, and there is no such card` };
+    if (!c.accepted) return { problem: `card ${c.no} is not accepted: only a criterion of an accepted card is ${key === 'breaks' ? 'something it breaks' : 'written'}` };
     if (x.criterion != null && !(Number.isInteger(x.criterion) && x.criterion >= 1 && x.criterion <= c.criteria.length)) return { problem: `card ${c.no} has criteria 1 to ${c.criteria.length}, got ${JSON.stringify(x.criterion)}` };
     const picks = x.criterion != null ? [x.criterion] : c.criteria.map((_, i) => i + 1);
     const k = picks.find((i) => quoted(x.quote, [c.criteria[i - 1].text]).ok);
@@ -51,7 +73,7 @@ export function breaksOf(b, raw) {
       const q = picks.length ? quoted(x.quote, picks.map((i) => c.criteria[i - 1].text)) : { problem: 'it has no criterion' };
       return { problem: `card ${c.no}${x.criterion != null ? `, criterion ${x.criterion}` : ''}: ${q.problem ?? 'its quote is not in one criterion'}` };
     }
-    return { breaks: { ref: c.id, criterion: k, quote: x.quote.trim() } };
+    return { ref: { ref: c.id, criterion: k, quote: x.quote.trim() } };
   }
   const p = parseLabel(String(x.owner));
   const ent = p && ['decision', 'question'].includes(p.kind) ? b.findLabel(p) : null;
@@ -62,22 +84,27 @@ export function breaksOf(b, raw) {
   const label = b.label(ent);
   if (!texts.filter(Boolean).length) return { problem: `${label} holds no words of the owner` };
   const q = quoted(x.quote, texts.filter(Boolean));
-  return q.problem ? { problem: `${label}: ${q.problem}` } : { breaks: { ref: ent.id, quote: x.quote.trim() } };
+  return q.problem ? { problem: `${label}: ${q.problem}` } : { ref: { ref: ent.id, quote: x.quote.trim() } };
+}
+
+function whatText(b, x) {
+  const ent = b.entity(x.ref);
+  return !ent ? 'something gone' : ent.kind_ === 'card' ? (x.criterion ? `criterion ${x.criterion} of card ${ent.no}` : `requirement ${ent.no}`) : `the owner's words in ${b.label(ent)}`;
+}
+
+function whatJson(b, x) {
+  const ent = b.entity(x.ref);
+  return { ...(ent ? { [ent.kind_ === 'card' ? (x.criterion ? 'card' : 'requirement') : 'owner']: ent.kind_ === 'card' ? ent.no : b.label(ent) } : {}), ...(x.criterion ? { criterion: x.criterion } : {}), quote: x.quote };
 }
 
 export function breaksText(b, f) {
   if (f.beyond) return 'beyond: it breaks nothing written';
-  const x = f.breaks;
-  if (!x) return null;
-  const ent = b.entity(x.ref);
-  const what = !ent ? 'something gone' : ent.kind_ === 'card' ? (x.criterion ? `criterion ${x.criterion} of card ${ent.no}` : `requirement ${ent.no}`) : `the owner's words in ${b.label(ent)}`;
-  return `breaks ${what}: "${cut(x.quote, 300)}"`;
+  if (f.argues) return `argues with ${whatText(b, f.argues)}: "${cut(f.argues.quote, 300)}"`;
+  return f.breaks ? `breaks ${whatText(b, f.breaks)}: "${cut(f.breaks.quote, 300)}"` : null;
 }
 
 export function breaksJson(b, f) {
   if (f.beyond) return { beyond: true };
-  const x = f.breaks;
-  if (!x) return null;
-  const ent = b.entity(x.ref);
-  return { breaks: { ...(ent ? { [ent.kind_ === 'card' ? (x.criterion ? 'card' : 'requirement') : 'owner']: ent.kind_ === 'card' ? ent.no : b.label(ent) } : {}), ...(x.criterion ? { criterion: x.criterion } : {}), quote: x.quote } };
+  if (f.argues) return { argues: whatJson(b, f.argues) };
+  return f.breaks ? { breaks: whatJson(b, f.breaks) } : null;
 }

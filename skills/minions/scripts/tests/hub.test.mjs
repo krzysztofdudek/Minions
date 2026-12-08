@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, makeRepo, SCRIPT, PATIENCE, stopByCommand, track } from './helpers.mjs';
+import { withEnv, makeRepo, SCRIPT, PATIENCE, stopByCommand, track, boardOf } from './helpers.mjs';
 import { pagePiece, hubPage } from '../lib/hub.mjs';
 import { PAGE_FILE } from '../lib/server.mjs';
 
@@ -162,9 +162,9 @@ test('hub: a board\'s own page opens inside the hub, its engine switch reaches o
     assert.equal(page.headers['content-security-policy'], "frame-ancestors 'self'");
     assert.match(page.body, /new EventSource\('events'\)/);
     const token = page.body.match(/<meta name="minions-token" content="([a-z0-9]+)">/)[1];
-    const st = JSON.parse((await raw(url, { path: `/b/${a}/state` })).body);
+    const st = await boardOf(async () => JSON.parse((await raw(url, { path: `/b/${a}/state` })).body));
     assert.equal(st.board.goal, 'alpha goal');
-    assert.equal(JSON.parse((await raw(url, { path: `/b/${b}/state` })).body).board.goal, 'beta goal');
+    assert.equal((await boardOf(async () => JSON.parse((await raw(url, { path: `/b/${b}/state` })).body))).board.goal, 'beta goal');
     const json = { 'content-type': 'application/json' };
     const answer = JSON.stringify({ do: 'answer', q: 'Q1', text: 'silver' });
     assert.equal((await raw(url, { method: 'POST', path: `/b/${a}/act`, headers: { ...json, 'x-minions-token': token, origin: `http://127.0.0.1:${port}` }, body: answer })).status, 404);

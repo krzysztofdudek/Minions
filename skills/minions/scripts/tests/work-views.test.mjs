@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { withEnv, script, commitFile, parts, SCRIPT, stopServer, track } from './helpers.mjs';
+import { withEnv, script, commitFile, parts, SCRIPT, stopServer, track, until } from './helpers.mjs';
 import { append } from '../lib/store.mjs';
 
 // the dev container installs Playwright globally; a machine without it (the CI runners) has no browser to drive
@@ -184,6 +184,8 @@ test('Work: Changed counts from when the page was last on the screen, or from th
   try {
     const before = e.events().length;
     await work(page, url, '?view=changed');
+    // a moment that no page holds yet shows the board held, marked as being rebuilt: the rows are read once the moment is answered from its own state
+    await until('the changed cards of the moment are shown', async () => JSON.stringify(await rows(page)) === JSON.stringify([4, 8, 9, 10, 12, 58]));
     assert.deepEqual(await rows(page), [4, 8, 9, 10, 12, 58]);
     const marks = await page.$$eval('#plan-b .cd.chg', (l) => Object.fromEntries(l.map((x) => [x.querySelector('.no').textContent, [...x.querySelectorAll('.pchg')].map((m) => m.textContent).join(' ')])));
     assert.match(marks[58], /^new/);

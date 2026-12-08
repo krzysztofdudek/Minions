@@ -57,7 +57,7 @@ A line that does not parse is skipped by the fold and named by `doctor`; it neve
 ### 3.3 Entities and numbers
 
 Every entity is identified inside events by the `id` of the event that created it.
-People and agents use short labels: cards `12`, batches `B3`, runs `R7`, probes `P4`, reviews `V2`, decisions `D4`, questions `Q1`, agents `A9`, lead calls `L2`, duties owed outside `O3`.
+People and agents use short labels: cards `12`, batches `B3`, runs `R7`, probes `P4`, reviews `V2`, decisions `D4`, questions `Q1`, agents `A9`, lead calls `L2`, duties owed outside `O3`, prunings `X1`.
 
 The creating event carries the proposed number (`no`): the highest number of that kind in the fold plus one.
 The CLI resolves labels to event ids when it writes, so events never reference labels.
@@ -72,7 +72,7 @@ When that clone will not sync again, the owner takes the numbering on the new on
 A number the old clone gave before it saw the take can then meet one given by the new clone; the board shows it as a duplicate.
 Any other clone files a card under a label of its own, its machine's name and a sequence (`gaia-3`: the name in lower case, every run of other characters one `-`, `m-` in front when it does not start with a letter).
 That label is the card's `no` in `card.add`.
-It files every other numbered kind the same way, with the kind's letter in lower case before the sequence: a batch `gaia-b1`, a review `gaia-v1`, a question `gaia-q1`, a decision `gaia-d1`, a run `gaia-r1`, a probe `gaia-p1`, an agent `gaia-a1`, a lead call `gaia-l1`, a duty `gaia-o1`.
+It files every other numbered kind the same way, with the kind's letter in lower case before the sequence: a batch `gaia-b1`, a review `gaia-v1`, a question `gaia-q1`, a decision `gaia-d1`, a run `gaia-r1`, a probe `gaia-p1`, an agent `gaia-a1`, a lead call `gaia-l1`, a duty `gaia-o1`, a pruning `gaia-x1`.
 Such a label is shown with the kind's letter in front, as a number is (`Bgaia-b1`), and read with or without that letter.
 It is the `no` of the creating event.
 The branch, the worker's or reviewer's name, the report or verdict file and the files of a run or an agent on that machine are named by it, and keep that name after the number comes.
@@ -173,4 +173,6 @@ Fields named `card`, `batch`, `review` and the like hold event ids.
 | `duty` | `no`, `system`, `moment`, `ref`, `text` (with the reference filled in), `line` (the `owed.line` it comes from), `cards[]` (the cards that carried the reference) |
 | `duty.done` | `duty`, `note` (what was done outside) |
 | `duty.skip` | `duty`, `why` |
+| `prune` | `no`, `on` (the card it cuts, or `tag:<t>`), `what` (what is out, in words), `why`, `until` (`date:<day>`, a card, `tag:<t>`, or `words:<text>` that is only shown) (owner only) |
+| `prune.lift` | `pruning`, `why` (owner only) |
 | `close` | `summary` |
