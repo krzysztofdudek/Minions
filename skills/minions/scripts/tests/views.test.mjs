@@ -123,7 +123,8 @@ test('views: show, list, owner, health, stats, board text and json, move and edi
   for (const k of ['n', 'at', 'board', 'tags', 'columns', 'waiting', 'settle', 'agents', 'health', 'words', 'feed']) assert.ok(k in bj, k);
   assert.deepEqual(Object.keys(bj.columns), ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'parked']);
   assert.equal(bj.columns.ideas[0].no, 4);
-  assert.deepEqual(Object.keys(bj.columns.ready[0]), ['no', 'title', 'class', 'kind', 'area', 'repo', 'tags', 'refs', 'by', 'blocked', 'unshaped', 'evidence', 'links', 'place']);
+  assert.deepEqual(Object.keys(bj.columns.ready[0]), ['no', 'title', 'class', 'kind', 'area', 'repo', 'tags', 'refs', 'by', 'blocked', 'unshaped', 'outside', 'evidence', 'links', 'place']);
+  assert.equal(bj.columns.ready[0].outside, false);
   assert.deepEqual(bj.waiting.map((w) => [w.kind, w.label]), [['idea', '4']]);
   assert.deepEqual(bj.settle.map((x) => [x.kind, x.cards]), []);
   assert.match(e.ok(['board']), /READY \(3\)/);

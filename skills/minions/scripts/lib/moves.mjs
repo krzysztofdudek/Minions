@@ -21,7 +21,7 @@ export function proposals(b, { every = false, lacks = () => [] } = {}) {
   const max = b.config.get('batch.max');
   const slots = b.dispatchSlots();
   const pr = b.deliversPr();
-  const cards = b.cardsIn('ready').filter((c) => !b.dispatchBlockers(c).length && !b.unshaped(c) && !b.needsRepro(c));
+  const cards = b.cardsIn('ready').filter((c) => b.inEngineTags(c) && !b.dispatchBlockers(c).length && !b.unshaped(c) && !b.needsRepro(c));
   const groups = new Map();
   for (const c of cards.sort(byRank)) {
     const area = c.area ?? null;
@@ -55,7 +55,7 @@ export function offeredProposals(ctx, waiting = new Set(unshownWaits(ctx).flatMa
 
 export function boardStill(b) {
   if (b.openBatches().length) return false;
-  return !b.cardsIn('ready').some((c) => !b.blocked(c) && !b.unshaped(c) && !b.needsRepro(c));
+  return !b.cardsIn('ready').some((c) => b.inEngineTags(c) && !b.blocked(c) && !b.unshaped(c) && !b.needsRepro(c));
 }
 
 // an agent that ended after this board was read may have handed in work the board does not hold yet: for the engine, whose round records
