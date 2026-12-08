@@ -40,7 +40,7 @@ test('the command table names every command a console uses, consider, pick, narr
 test('the list of what never bends names the six free settings, the same six as the spec, and the code frees exactly those', () => {
   const six = ['wip', 'batch.max', 'stale', 'pr.open', 'pr.visit', 'pr.visit.max'];
   const bends = skill.slice(skill.indexOf('## What never bends'), skill.indexOf('## The commands'));
-  assert.ok(bends.includes('every setting except'), 'every setting except');
+  assert.match(bends, /every setting except/i);
   for (const key of six) assert.ok(bends.includes(`\`${key}\``), key);
   const line = spec.split('\n').find((l) => l.startsWith('- every configuration key except '));
   assert.ok(line, 'the spec names the free settings');
