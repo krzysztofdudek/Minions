@@ -98,7 +98,7 @@ async function world(e) {
   return { looked };
 }
 
-test('Work: a focus makes one branch the whole tree with the path above it, holds on Work and Rules, and never reaches For you; the field offers a branch to focus on', { skip }, withEnv({}, async (e) => {
+test('Work: a focus picks one place and keeps the whole tree with the path above it, holds on Work and Rules, and never reaches For you; the field offers a branch to focus on', { skip }, withEnv({}, async (e) => {
   await world(e);
   e.ok(['decide', 'Print in grey', '--scope', 'tag:part:a1', '--words', 'w']);
   e.ok(['decide', 'Mail in plain text', '--scope', 'tag:feature:b', '--words', 'w']);
@@ -109,7 +109,10 @@ test('Work: a focus makes one branch the whole tree with the path above it, hold
     await work(page, url);
     const turnBefore = await page.evaluate(() => window.__minions.queue().map((w) => w.id).join(' '));
     await work(page, url, '/feature:a');
-    assert.deepEqual(await page.$$eval('#plan-b .tree > .tb', (l) => l.map((x) => x.dataset.branch)), ['part:a1']);
+    const roots = await page.$$eval('#wplaces > .tb', (l) => l.map((x) => x.dataset.branch));
+    assert.ok(roots.includes('~all') && roots.includes('release:2'), `a focus keeps the whole tree: ${roots}`);
+    assert.equal(await page.$eval('#wplaces [aria-current="true"]', (b) => b.dataset.arg), 'feature:a', 'the picked place is marked in the tree');
+    assert.equal(await text(page, '.wcrumb'), 'release:1 › feature:a');
     assert.equal((await text(page, '#hdr .kicker')).toLowerCase(), 'all work › release:1 ›');
     assert.equal(await text(page, '#h1'), 'feature:a');
     await page.click('[data-k="nav-rules"]');
@@ -215,6 +218,7 @@ test('Work: one field finds a card by number, words and ticket, done cards too, 
     await work(page, url);
     await page.fill('#bsearch', '9');
     await page.waitForFunction(() => location.hash === '#/work?q=9');
+    await page.waitForFunction(() => document.querySelector('#plan-b [data-k="tc-~all-9"]'));
     assert.ok((await rows(page)).includes(9), 'a done card is found by its number');
     await page.fill('#bsearch', 'INV-1');
     await page.waitForFunction(() => document.querySelectorAll('#plan-b [data-act="tcard"]').length === 1);
@@ -240,23 +244,21 @@ test('Work: one field finds a card by number, words and ticket, done cards too, 
   }
 }));
 
-test('Work: a limited tree shows only branches with a match, joins a chain of single children into one row, opens by itself up to 40 rows and keeps more closed with counts; the address holds all of it', { skip }, withEnv({}, async (e) => {
+test('Work: a limited tree shows only branches with a match, each tag on its own line, opens the branches that match, and the address holds all of it', { skip }, withEnv({}, async (e) => {
   await world(e);
   const { child, url } = await serve(e);
   const { browser, context, page } = await open(url, 1440, 900);
   try {
     await work(page, url, '?q=Print');
-    assert.deepEqual(await page.$$eval('#plan-b .tree > .tb', (l) => l.map((x) => [x.dataset.branch, x.dataset.joined, x.classList.contains('open')])), [['release:1', 'release:1 feature:a part:a1', true]]);
-    assert.match(await text(page, '[data-k="tb-release:1"]'), /release:1 › feature:a › part:a1/);
+    const chain = await page.$$eval('#wplaces .tb', (l) => l.map((x) => x.dataset.branch));
+    assert.ok(['release:1', 'feature:a', 'part:a1'].every((t) => chain.includes(t)), `the matching chain stands tag by tag: ${chain}`);
+    assert.ok(!chain.includes('release:2'), 'a branch with no match stays out');
     assert.deepEqual(await rows(page), [1]);
     await work(page, url, '?q=Bulk');
     assert.equal(await text(page, '[data-k="w-hits"]'), '45 cards');
-    assert.equal(await page.$$eval('#plan-b .tb.open', (l) => l.length), 0, 'above 40 the branches stay closed');
-    assert.match(await text(page, '[data-k="tb-release:1"]'), /45$/);
-    await page.click('[data-k="tb-release:1"]');
-    await page.waitForSelector('.tb.open[data-branch="release:1"]');
+    assert.ok(await page.$('#wplaces .tb.open[data-branch="release:1"]'), 'a limited tree opens the branches that match');
     await work(page, url, '/release:1?view=waiting&reason=card&q=mail');
-    await page.click('[data-k="tc-feature:b-3"]');
+    await page.click('[data-k="tc-release:1-3"]');
     await hash(page, '#/work/release:1/3?view=waiting&reason=card&q=mail');
     const address = await page.evaluate(() => location.href);
     const shown = { rows: await rows(page), line: await text(page, '[data-k="w-lim"]'), title: await text(page, '#insp-title') };
