@@ -410,7 +410,7 @@ export function seriesState(ctx, tag) {
   const p = b.seriesProgress(tag);
   return {
     tag: {
-      tag, title: s?.title ?? null, state: s?.state ?? 'open', declared: !!s?.declared, by: s?.by ?? null, words: s?.words ?? null, done: p.done, total: p.total,
+      tag, title: s?.title ?? null, state: b.tagState(tag), declared: !!s?.declared, by: s?.by ?? null, words: s?.words ?? null, done: p.done, total: p.total,
       criteria: (s?.criteria ?? []).map((c, i) => ({ text: criterionText(c), by: c.by, ok: c.by === 'owner' ? s.ticks.has(i) || s.ticks.has('all') : null })),
       rules: rules(b).filter((d) => d.scope.includes(`tag:${tag}`)),
       parent: b.tagParent(tag), ancestors: b.tagAncestors(tag),

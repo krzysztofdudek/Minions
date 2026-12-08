@@ -4,7 +4,7 @@ import { unheldWaits, unshownWaits } from './waits.mjs';
 import { NEXT } from './store.mjs';
 import { git } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
-import { targetOf, startOf, mergeInLine, orphanText, keptBranch, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText } from './batches.mjs';
+import { targetOf, startOf, criteriaChanged, mergeInLine, orphanText, keptBranch, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText } from './batches.mjs';
 import { probesDir, runLine, substitute } from './runs.mjs';
 import { reviewProbeFolder, showsFault } from './probes.mjs';
 import { replaceable, ownProbes, twinFolder, twinLines } from './twins.mjs';
@@ -249,15 +249,16 @@ export function workerBrief(ctx, batch) {
   section(out, 'Cards', cl);
   const takenFromMarkers = batch.state === 'open' && b.markersWaiting(batch);
   if ((batch.state === 'back' || batch.state === 'open') && batch.lastBack) {
-    const f = batch.lastBack;
+    const since = batch.reports.at(-1)?.n ?? 0;
+    const f = batch.lastBack.kind === 'criteria' ? [...batch.backList].reverse().find((x) => x.kind !== 'criteria' && x.n > since) : batch.lastBack;
     const back = [];
-    if (f.kind === 'changes') {
+    if (f?.kind === 'changes') {
       const r = b.reviews.get(f.review);
       for (const x of r?.verdict?.findings ?? []) {
         if (!x.confirmed) continue;
         back.push(`- V${r.no} finding: ${x.title}: ${x.why ?? ''}${x.where ? ` (${x.where})` : ''}.${x.probe ? ` Its probe ${b.label(x.probe)} must pass.` : ''}`);
       }
-    } else {
+    } else if (f) {
       const run = f.run ? b.runs.get(f.run) : null;
       const tail = run?.tail ? `: ${cut(run.tail, 600)}` : '';
       if (f.kind === 'red') back.push(`- landing check red (R${run?.no})${tail}`);
@@ -270,6 +271,7 @@ export function workerBrief(ctx, batch) {
       else if (takenFromMarkers) back.push(`- conflict markers in ${f.detail}: remove the leftovers, commit, report again`);
       else back.push(`- ${backReason(b, batch)}`);
     }
+    for (const c of criteriaChanged(batch).values()) back.push(`- ${c.detail}: its criteria under Cards are what holds now. Build what they ask, commit, and report the card with "criteria": how the work meets each of them now, also when nothing new had to be built`);
     section(out, 'What came back', back);
   }
   section(out, 'Cards that left this batch', leftLines(b, batch));

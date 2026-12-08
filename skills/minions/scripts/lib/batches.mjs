@@ -418,6 +418,7 @@ function normReport(ctx, batch, data, docs = {}) {
   const b = ctx.board();
   const out = {};
   const ignored = [];
+  const changed = criteriaChanged(batch);
   for (const [k, v] of Object.entries(data.cards ?? {})) {
     const card = b.cardOf(k);
     if (!card || !batch.active.includes(card.id)) {
@@ -432,7 +433,11 @@ function normReport(ctx, batch, data, docs = {}) {
       if (words < STUCK_NOTE_WORDS) throw reportRefusal(ctx, `card ${card.no} is stuck with ${words ? `a note of ${words} ${words === 1 ? 'word' : 'words'}` : 'no note'}: its note is the question that stops the card, in at least ${STUCK_NOTE_WORDS} words that say what is undecided (such as "which price the bundle shows: the list price or the discount?")`);
     }
     if (val.reproduced === false && (val.state !== 'stuck' || card.kind !== 'defect')) throw reportRefusal(ctx, `card ${card.no}: "reproduced": false goes with a defect reported stuck, and its note says what was tried`);
-    out[card.id] = { state: val.state, note: val.note ?? undefined, proof: val.proof ?? undefined, reproduced: val.reproduced === false ? false : undefined };
+    if (val.criteria != null && typeof val.criteria !== 'string') throw reportRefusal(ctx, `card ${card.no}: criteria is one string`);
+    if (val.state === 'done' && changed.has(card.id) && !hasWords(val.criteria ?? '')) {
+      throw reportRefusal(ctx, `${changed.get(card.id).detail}, and this report answers the criteria it was sent with: read ${ctx.cmd(`brief B${batch.no}`)}, which lists them as they read now, build what they ask and commit; then report card ${card.no} in the JSON report with "criteria": how the work meets each of them now`);
+    }
+    out[card.id] = { state: val.state, note: val.note ?? undefined, proof: val.proof ?? undefined, reproduced: val.reproduced === false ? false : undefined, criteria: hasWords(val.criteria ?? '') ? val.criteria.trim() : undefined };
     if (val.state === 'done' && 'changelog' in val) {
       const cl = parseChangelog(val.changelog);
       if (cl.error) throw reportRefusal(ctx, `card ${card.no}: ${cl.error}`);
@@ -451,6 +456,14 @@ function normReport(ctx, batch, data, docs = {}) {
 }
 
 const STUCK_NOTE_WORDS = 3;
+
+// the cards whose criteria someone changed since the batch's last report, each with the latest change
+export function criteriaChanged(batch) {
+  const since = batch.reports.at(-1)?.n ?? 0;
+  const out = new Map();
+  for (const f of batch.fails) if (f.kind === 'criteria' && f.n > since && f.card && batch.active.includes(f.card)) out.set(f.card, f);
+  return out;
+}
 
 function reportRefusal(ctx, what) {
   return new Refusal(`${what}; nothing is recorded`, `do: fix the report, then ${ctx.retry()}`);
