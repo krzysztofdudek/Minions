@@ -1051,10 +1051,27 @@ export function cmdEdit(ctx) {
     if (r.unrun) throw new Refusal(`the probe shows nothing (R${r.run.no}): ${unrunText(r.run)}; nothing of the edit is recorded`, ctx.retry('', { drop: ['probe'] }) + ' --probe "<a command that exits 1 while the fault is there>"');
     probeLine = `P${r.probe.no} registered: red now (R${r.run.no})`;
   }
-  if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set }]);
+  const back = criteriaBack(ctx, card, set);
+  if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set }, ...(back ? [back.event] : [])]);
   if (probeLine) ctx.out(probeLine);
   ctx.out(`${card.no} edited${keys.length ? `: ${keys.join(', ')}` : ''} · ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
+  if (back) ctx.out(back.line);
   notes.forEach((n) => ctx.out(n));
+}
+
+// its worker was sent with the criteria as they read then, and only a batch sent back reaches it
+function criteriaBack(ctx, card, set) {
+  const b = ctx.board();
+  if (!('criteria' in set) || !b.inOpenBatch(card)) return null;
+  const listed = (list) => JSON.stringify((list ?? []).map((c) => [c.text, c.by ?? null, c.check ?? null]));
+  if (listed(set.criteria) === listed(card.criteria)) return null;
+  const x = b.batchOf(card);
+  const at = (x.worktree && fs.existsSync(x.worktree) ? head(x.worktree) : null) ?? x.tip;
+  const who = ctx.isOwner ? 'the owner' : ctx.who.by;
+  return {
+    event: { do: 'batch.fail', batch: x.id, kind: 'criteria', card: card.id, detail: `${who} changed the criteria of card ${card.no} after B${x.no} was sent to its worker`, commit: at ?? undefined },
+    line: `B${x.no} carries card ${card.no}: back to its worker, whose next report answers the criteria as they read now`,
+  };
 }
 
 const PICK_DATA = /^\d{4}-\d{2}-\d{2}$/;
