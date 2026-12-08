@@ -778,7 +778,7 @@ function reportBatch(ctx, batch, data) {
     const res = fileCards(ctx, offered.map((f) => ({
       title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: false, probe: null, class: null, kind: 'requirement', difficulty: null,
       area: null, tags: [...new Set([...f.tags, ...b.releaseTagsOf(scope)])], refs: f.refs, for: null, needs: [], result: null, on: null, after: [], caused_by: [],
-      from: [`B${batch.no}`, ...branchOf(b, f, scope).map((id) => String(b.cards.get(id).no))], related: [...linkTokens(f.from), ...linkTokens(f.related)], linkFix: f.linkFix, doc: f.doc ?? null,
+      from: [`B${batch.no}`, ...new Set([...linkTokens(f.from), ...branchOf(b, f, scope).map((id) => String(b.cards.get(id).no))])], related: f.related ?? [], linkFix: f.linkFix, doc: f.doc ?? null,
       repo: batch.repo ?? null, top: false, done: false, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined,
     })), { silent: true });
     for (const r of res) lines.push(...proposalLines(ctx.board(), r.card));
