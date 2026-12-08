@@ -1571,6 +1571,7 @@ function oldAddress(p, q) {
   if (p[0] === 'series') p = ['plan'].concat(p.slice(1));
   if (p[0] === 'plan') {
     if (p[1] === PLAN_CHANGES) { q.view = 'changed'; return p[2] != null && cno(p[2]) != null ? ['work', '-', p[2]] : ['work']; }
+    if (TREE_NAME[p[1]]) { q.branch = p[1]; return ['work']; }
     if (p[2] != null && cno(p[2]) != null) return ['work', '-', p[2]];
     return p[1] && p[1] !== '-' ? ['work', p[1]] : ['work'];
   }
