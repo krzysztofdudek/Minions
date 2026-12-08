@@ -2,3 +2,4 @@
 *.cmd text eol=crlf
 *.png binary
 *.woff2 binary
+docs/Specification/13*Tests.md merge=union
