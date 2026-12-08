@@ -1548,7 +1548,7 @@ function refreshDetails() {
   if (S.sel) loadCard(S.sel, true);
   const it = S.screen === 'turn' ? curItem() : null;
   if (it && it.card && it.card !== S.sel) loadCard(it.card, true);
-  if (S.screen === 'work') Object.keys(S.tagData).forEach((t) => loadTag(t, true));
+  if (S.screen === 'work') Object.keys(S.tagData).forEach((t) => { if (t === pickKey() || t === S.rfocus || t === S.rbranch) loadTag(t, true); else S.tagData[t].stale = true; });
   if (S.screen === 'health') loadHealth(S.healthSel, true);
 }
 function loadCard(no, again) {
@@ -1564,8 +1564,8 @@ function loadCard(no, again) {
 function loadTag(tag, again) {
   const c = S.tagData[tag];
   if (c && c.busy) { c.again = true; return; }
-  if (c && c.data && !again) return;
-  const rec = S.tagData[tag] = Object.assign(c || {}, { busy: true });
+  if (c && c.data && !again && !c.stale) return;
+  const rec = S.tagData[tag] = Object.assign(c || {}, { busy: true, stale: false });
   let changed = false;
   getJson('state?tag=' + encodeURIComponent(tag)).then((d) => { changed = !same(rec.data, d) || !!rec.err; rec.data = d; rec.err = null; })
     .catch((e) => { changed = rec.err !== e.message; rec.err = e.message; })
@@ -2339,7 +2339,7 @@ function placesHtml() {
   return '<nav class="wplaces tree" id="wplaces" data-scroll="places" aria-label="Places">' + parts.join('') + '</nav>';
 }
 function wCardRow(r, key, extra) {
-  if (extra === undefined) { const evs = treeEvidenceSpans(r, key); extra = evs ? '<span class="meta ev-line"><span class="pev">' + evs + '</span></span>' : ''; }
+  if (extra === undefined) { const evs = treeEvidenceSpans(r); extra = evs ? '<span class="meta ev-line"><span class="pev">' + evs + '</span></span>' : ''; }
   const X = treeOf(M());
   const live = treeOf(V()).P.rows[r.no] || r;
   const text = live.plain || live.title;
@@ -2362,35 +2362,26 @@ function wCardRow(r, key, extra) {
   if (early.length) meta.push('<span class="al2">built to the earlier text of requirement ' + esc(early.join(', ')) + ', until someone confirms it</span>');
   if (x) meta.push('<span class="cm">' + planMarks(x) + '</span>');
   if (hp) meta.push('<span class="cm"><span class="pchg ' + hp.kind + '">' + (hp.kind === 'done' ? 'done' : 'came back') + '</span></span>');
-  const evWords = treeEvidenceLevels(r, key).map(([l, n]) => n + ' ' + l).join(', ');
+  const evWords = treeEvidenceLevels(r).map(([l, n]) => n + ' ' + l).join(', ');
   const btn = '<button type="button" class="trow rb" data-act="tcard" data-arg="' + esc(pk) + '|' + r.no + '" data-k="tc-' + esc(pk) + '-' + r.no + '"' + (chosen ? ' aria-current="true"' : '') +
     ' aria-label="Card ' + r.no + ': ' + esc(text) + '. ' + esc(treeLive(r).text) + (req ? '. A requirement' : '') + (evWords ? '. Evidence: ' + esc(evWords) : '') + '">' +
     '<span class="no">' + r.no + '</span><span class="tx"><span class="pl">' + esc(text) + '</span>' + (req ? '<span class="tchip">requirement</span>' : '') + (rel ? '<span class="rel">' + rel + '</span>' : '') + '</span>' +
     '<span class="meta">' + meta.join('') + '</span>' + (extra || '') + '</button>';
   return '<div class="cd' + cls + '"' + (x ? ' data-chg="' + esc(x.kinds.join(' ')) + '"' : '') + '><div class="rw' + (chosen ? ' on' : '') + '">' + btn + '</div></div>';
 }
-// A card's row in the loaded state of a tag: under the place it shows in, else under a tag it hangs on, else in the No tag state, which holds the cards with no tag, so All work finds them too.
-function treeRowOf(r, key) {
-  for (const t of [key, ...(r.tags || []), TREE_NOTAG]) {
-    const rec = t && S.tagData[t];
-    const d = rec && rec.data && (rec.data.rows || []).find((x) => x.no === r.no);
-    if (d) return d;
-  }
-  return null;
-}
-function treeEvidenceLevels(r, key) {
-  const d = treeRowOf(r, key);
-  const lv = d ? (d.evidence || []).map((x) => x.level) : [];
+function liveRow(r) { return treeOf(V()).P.rows[r.no] || r; }
+function treeEvidenceLevels(r) {
+  const lv = liveRow(r).levels || [];
   return ['seen', 'said', 'failed', 'pending'].filter((l) => lv.includes(l)).map((l) => [l, lv.filter((x) => x === l).length]);
 }
-function treeEvidenceSpans(r, key) {
-  return treeEvidenceLevels(r, key).map(([l, n]) => ev(l, '', n + ' ' + l)).join(' ');
+function treeEvidenceSpans(r) {
+  return treeEvidenceLevels(r).map(([l, n]) => ev(l, '', n + ' ' + l)).join(' ');
 }
 function treeDoneRow(r, key) {
-  const d = treeRowOf(r, key);
-  const evs = treeEvidenceSpans(r, key);
-  const landed = d && d.landed ? (d.landed.commit ? 'landed ' + d.landed.commit : 'declared done') + ' · ' + (sameDay(ms(d.landed.at), now()) ? clock(ms(d.landed.at)) : dayLabel(ms(d.landed.at))) : '';
-  const extra = [evs ? '<span class="pev">' + evs + '</span>' : '', landed ? '<span class="al2 mono">' + esc(landed) + '</span>' : '', d && d.proof ? '<span class="al2 mono" title="' + esc(d.proof.text) + '">proof ' + esc(d.proof.run) + '</span>' : ''].join('');
+  const d = liveRow(r);
+  const evs = treeEvidenceSpans(r);
+  const landed = d.landed ? (d.landed.commit ? 'landed ' + d.landed.commit : 'declared done') + ' · ' + (sameDay(ms(d.landed.at), now()) ? clock(ms(d.landed.at)) : dayLabel(ms(d.landed.at))) : '';
+  const extra = [evs ? '<span class="pev">' + evs + '</span>' : '', landed ? '<span class="al2 mono">' + esc(landed) + '</span>' : '', d.proof ? '<span class="al2 mono" title="' + esc(d.proof.text) + '">proof ' + esc(d.proof.run) + '</span>' : ''].join('');
   return wCardRow(r, key, extra ? '<span class="meta">' + extra + '</span>' : '');
 }
 function cardsHtml() {
@@ -2505,9 +2496,6 @@ function treeLoad() {
   const X = treeOf(M());
   const pick = pickKey();
   if (pick && X.tags[pick]) loadTag(pick);
-  else Object.keys(X.tags).forEach((k) => loadTag(k));
-  S.treeDone.forEach((k) => { if (X.tags[k]) loadTag(k); });
-  if (X.noTag.length && !(pick && X.tags[pick])) loadTag(TREE_NOTAG);
 }
 function V() { return S.M || M(); }
 const ROLE_WORD = { worker: 'Worker', reviewer: 'Reviewer', lead: 'Lead' };
