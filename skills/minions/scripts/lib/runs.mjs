@@ -5,7 +5,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { SCRIPT } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
 import { git, head, dirtyFiles, topLevel } from './git.mjs';
-import { adoptLock, dirLock, ownerOnlyDir, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File, machineCalm, CALM_POLL_MS } from './util.mjs';
+import { adoptLock, dirLock, ownerOnlyDir, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File, busyLoad, busyText, CALM_POLL_MS } from './util.mjs';
 import { splitId } from './ids.mjs';
 import { gapDuring } from './rounds.mjs';
 import { clockMs, realMs } from './clock.mjs';
@@ -376,11 +376,17 @@ export async function execManyMain(arg) {
   let alone = false;
   let red = false;
   let waiting = null;
+  let said = false;
   await new Promise((done) => {
     const pump = () => {
       while (!red && !alone && next < jobs.length && running < spec.limit && !(jobs[next].alone && running > 0)) {
-        // a job starts only while the machine is calm; the pump looks again shortly
-        if (spec.calm && !machineCalm()) {
+        // a job starts only while the machine is calm; the pump looks again shortly, and says once that it waits
+        const busy = spec.calm ? busyLoad() : null;
+        if (busy !== null) {
+          if (!said) {
+            said = true;
+            process.stderr.write(busyText(busy) + '\n');
+          }
           waiting ??= setTimeout(() => {
             waiting = null;
             pump();
