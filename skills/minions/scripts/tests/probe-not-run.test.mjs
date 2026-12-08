@@ -26,7 +26,7 @@ test('a batch whose own probe its time limit stopped twice is held: not landed, 
   commitFile(wt, 'go.txt', 'go\n', '1: go');
   const before = git(e.dir, 'rev-parse', 'main');
   const rep = e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
-  assert.match(rep, /^B1 reported, not landed: P1 not run, it stopped at its time limit twice; it is not sent back/m);
+  assert.match(rep, /^B1 waits: P1 not run, stopped at its time limit twice \(R\d+\); the check runs again at the next landing/m);
   assert.doesNotMatch(rep, /still fails|back to you/);
   assert.ok(!e.events().some((x) => x.do === 'batch.fail'), 'nothing is sent back as failing');
   assert.equal(git(e.dir, 'rev-parse', 'main'), before, 'nothing landed');
@@ -34,7 +34,7 @@ test('a batch whose own probe its time limit stopped twice is held: not landed, 
   assert.match(card, /probe P1 not run \(R\d+\)/);
   assert.doesNotMatch(card, /probe P1 red/);
   assert.match(e.ok(['probes']), /P1 card 1 · .*last not run \(R\d+\)/);
-  assert.match(e.ok(['land', 'B1']), /B1 not landed: P1 not run: it stopped at its time limit twice; main was not touched/m);
+  assert.match(e.ok(['land', 'B1']), /B1 waits: P1 not run, stopped at its time limit twice \(R\d+\); main was not touched; the check runs again at the next landing/m);
   assert.equal(git(e.dir, 'rev-parse', 'main'), before, 'nothing landed');
   fs.writeFileSync(fixed, 'fixed\n');
   assert.match(e.ok(['land', 'B1']), /B1 landed/);
