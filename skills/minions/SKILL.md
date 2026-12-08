@@ -241,11 +241,11 @@ minions add "Totals round wrong" --plain "A total can be off by one cent." --c "
 2 ready (rule D1)
 ```
 
-He takes it back by replacing the decision with one that accepts nothing: "Stop letting the Jira pass into work by itself."
+He takes it back by ending the decision with a note that reaches nobody: "Stop letting the Jira pass into work by itself." A rule that replaces it with a reach of its own would keep letting the same cards in.
 
 ```
-minions decide "The Jira pass files ideas again" --scope lead --replaces D1 --words "Stop letting the Jira pass into work by itself."
-D2 recorded: reaches the lead · replaces D1
+minions decide "The Jira pass files ideas again" --scope once --replaces D1 --words "Stop letting the Jira pass into work by itself."
+D2 recorded: reaches nobody (recorded once) · replaces D1
 ```
 
 - Both parts of `by:jira-pass ref:jira` must match. `by:jira*` matches every name that starts so.

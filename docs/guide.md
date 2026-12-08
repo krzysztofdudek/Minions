@@ -226,11 +226,11 @@ minions add "Totals round wrong" --plain "A total can be off by one cent." --c "
 2 ready (rule D1)
 ```
 
-To take it back, say: "Stop letting the Jira pass into work by itself." The decision is replaced with one that accepts nothing, and what the pass files next waits in Ideas:
+To take it back, say: "Stop letting the Jira pass into work by itself." The decision is ended with a note that reaches nobody, and what the pass files next waits in Ideas. A rule that replaced it with a reach of its own would keep letting the same cards in.
 
 ```
-minions decide "The Jira pass files ideas again" --scope lead --replaces D1 --words "Stop letting the Jira pass into work by itself."
-D2 recorded: reaches the lead · replaces D1
+minions decide "The Jira pass files ideas again" --scope once --replaces D1 --words "Stop letting the Jira pass into work by itself."
+D2 recorded: reaches nobody (recorded once) · replaces D1
 ```
 
 - The rule is read when a card is filed. A card filed before it stays in Ideas, and a card it let in stays accepted after you take it back. `minions show D1` lists the cards it let in, each with its column. To take one out of work: `minions mark <card> deferred --why "…" --words "…"`. A card already handed out needs its batch cancelled first.
