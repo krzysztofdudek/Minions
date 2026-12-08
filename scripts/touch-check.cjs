@@ -367,11 +367,17 @@ async function demo(cdp, page) {
   const x = lb.x + lb.width / 2, y = compact ? H * 0.7 : lb.y + lb.height * 0.7;
   const where = () => page.evaluate((c) => { const e = c ? document.scrollingElement : document.querySelector('#plan-b'); return { top: e.scrollTop, room: e.scrollHeight - (c ? innerHeight : e.clientHeight) }; }, compact);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-  for (let i = 1; i <= 4; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 20 * i }] }); await sleep(30); }
+  let moved = Date.now();
+  for (let i = 1; i <= 4; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 20 * i }] }); moved = Date.now(); await sleep(30); }
   await page.evaluate(() => window.__minions.reload());
+  const silent = Date.now() - moved;
   await sleep(900);
   const held = await page.evaluate(() => { const e = document.querySelector('#plan-b [data-k^="tc-"]'); return !!e && e.dataset.mark === 'kept'; });
   ok(held, 'a change that comes while a finger is on the tree does not redraw the rows under it');
+  if (!held) {
+    console.log(tag + ' touch ' + KIND + ': the change came ' + silent + ' ms after the finger last moved; the page counts a finger silent for 2500 ms as lifted');
+    await shot(page, 'held-fail').catch(() => {});
+  }
   for (let i = 5; i <= 8; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 20 * i }] }); await sleep(30); }
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   const { top: scrolled, room } = await where();
