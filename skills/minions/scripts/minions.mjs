@@ -1,10 +1,16 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import v8 from 'node:v8';
 import { findCommand } from './lib/args.mjs';
 import { cli, prepare } from './lib/cli.mjs';
 
+// A process that keeps running folds the record again on every change; with V8's defaults each fold's garbage piled up
+// to gigabytes before a collection on a long board. This flag keeps the heap near what is live and gives the rest back when idle.
+const KEEPS_RUNNING = new Set(['serve', 'hub', '_engine']);
+
 async function main(argv) {
   const { name, index } = findCommand(argv);
+  if (KEEPS_RUNNING.has(name)) v8.setFlagsFromString('--optimize-for-size');
   if (name === '_exec') {
     const { execMain } = await import('./lib/runs.mjs');
     return execMain(argv[index + 1]);
