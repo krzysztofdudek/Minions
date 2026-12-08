@@ -94,7 +94,8 @@ export function probeMissingText(missing) {
 
 // {root} is the board's folder. Where a command starts a path with it ({root}/skills/…), that names the same folder as the path does; as a bare argument a probe reads the record through it and names no checkout, so it stays as written
 function plainCommand(root, cmd) {
-  return String(cmd).replace(/\{root\}(?=[\\/])/g, () => root).split('{probes}').join('').split('\\').join('/');
+  const text = String(cmd).replace(/\{root\}(?=[\\/])/g, () => root).split('{probes}').join('').split('\\').join('/');
+  return text.split(/(\s+)/).map((t) => (t.includes('/') ? path.posix.normalize(t) : t)).join('');
 }
 
 function realOf(dir) {
