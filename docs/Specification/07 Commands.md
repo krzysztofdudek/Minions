@@ -50,7 +50,7 @@
 - `owed`; `owed <system> enter:<column>|leave:<column>|done|back "<text>" --words "…"`; `owed <system> <moment> --off --words "…"`: the table of what is owed outside (6.8).
 - `duties [--all]`; `duty done <n> --note "…"`; `duty skip <n> --why "…"` (6.8).
 - `consider <cards|all> [--note "…"] [--back]`: takes ideas, and cards in Ready, into consideration; `--back` returns them to `ideas`, or a card taken out of Ready to Ready.
-  Any caller may do it, since it lets nothing into work; it needs no words of his, for a card in Ready too, and `--back` needs none either.
+  Any caller may do it for an idea, since it lets nothing into work, and it needs no words of his. For a card in Ready, the console or a session beside the board takes it out without his words. An agent of the board (a lead, a worker or a reviewer) is refused and asks the owner. `--back` needs no words of his, for any caller.
   It refuses a card that is put away, dropped or in consideration already, and any card that is neither an idea nor in Ready. `--back` refuses a card that only shows as considered because a card that came from it is in work (`card 12 is in consideration while card 20 is in work, and nobody moved it there: it goes back to ideas when card 20 leaves Doing`).
   `accept all` takes the cards in consideration as well as the ideas, and puts a card taken out of Ready back into Ready.
 - `pick <cards> [--worker "<model> [provider=<p>] effort=<level>, because <why>"] [--reviewer "…"] --data <yyyy-mm-dd>`: writes who works the cards (11.2): for the worker, the reviewer or both, a model, an effort, a provider when the host has more than one, one line of why, and `--data`, the day of the model data the pick was taken from.

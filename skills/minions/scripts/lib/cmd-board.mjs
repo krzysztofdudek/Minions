@@ -1234,6 +1234,8 @@ export function cmdConsider(ctx) {
     if (col === 'parked' || col === 'dropped') throw new Refusal(`card ${c.no} is ${col === 'parked' ? 'put away' : 'dropped'}: bring it back first`, ctx.cmd(`reopen ${c.no} --why "…"`));
     if (c.considered) throw new Refusal(`card ${c.no} is in consideration already`, ctx.cmd(`show ${c.no}`));
     if (!(c.accepted ? col === 'ready' : col === 'ideas')) throw new Refusal(`card ${c.no} is ${col === 'owner' ? "the owner's own task" : col}: only an idea or a card in Ready is taken into consideration`, ctx.cmd(`show ${c.no}`));
+    const agent = c.accepted ? ctx.agentHere() : null;
+    if (agent) throw new Refusal(`card ${c.no} is in Ready: taking it out for analysis needs the owner's say-so, and this call comes from ${agent}, an agent of this board; nothing is recorded`, `do: ask him whether card ${c.no} goes out of Ready to be looked into: ${ctx.cmd(`ask "<one question>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks ${c.no}`)}; his question holds it until he answers`);
   }
   ctx.append([{ do: 'card.consider', cards: cards.map((c) => c.id), note: a.get('note') ?? undefined, ...(back ? { back: true } : {}) }]);
   const nb = ctx.board();
