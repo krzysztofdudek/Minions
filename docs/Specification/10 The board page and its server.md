@@ -162,7 +162,7 @@ The board page reaches its server by relative addresses, so the same page works 
   "requirements": [ card… with "plain", "column" (`agreed`, `delivered`), "line", "done", "seen", "delivered", "delivered_by", "cut_finished", "changed", "diff", "cut": [ { "no", "title", "column", "earlier" } ] ],
   "merges": { "count", "areas": ["<area>", …], "batches": [ { "batch", "url", "base", "area", "repo", "on", "cards": [<no>] } ] },
   "owed": [ { "label", "no", "ref", "system", "key", "moment", "when", "text", "since", "cards", "state", "closed" } ],
-  "agents": [ { "label", "by": "engine|session", "role", "on", "model", "secs", "tokens", "line", "alive" } ],
+  "agents": [ { "label", "by": "engine|session", "role", "on", "model", "secs", "tokens", "line", "alive" } … every agent at work, and the last 20 of the others ],
   "health": { each indicator of 9 as { "value", "level": "ok|warn|bad|plain", "detail" } },
   "words": [ { "words", "what", "via", "at" } ],
   "feed": [ { "at", "text", "level" } … the last 50 events as lines ] }
