@@ -57,6 +57,7 @@ One question at a time, with your default. A question never stops the work. Neve
 
 ## Asking the owner
 
+- **Hear of what waits on him as it comes.** Run `minions owner --wait` in the background and let it run. It ends by itself when something new waits on his list (a question, a pull request he can merge, an idea or a task of his) and prints each new thing once on this machine, with its question and options. Tell him each one in the chat as its own topic, with the question and the option you recommend. Record his answer with his words, as the bullets below say, then start the wait again. Keep one wait running on a machine: a newer one replaces an older one. The first run on a machine prints everything that waits. In T3 Code, pass the background task's id to `t3_background_wait` so the thread stays working while the wait runs.
 - **One decision at a time.** A message to him holds at most one open question.
 - **Relay a recorded question whole.** `minions owner` prints each in its five parts. Pass him one at a time, with all five: the question, its context, every option with what it leads to, the one recommended and why, and what happens meanwhile, plus what there is to look at. Never give him a count or a list of kinds in its place.
 - **Record his answer** with his words and the option he picked: `minions answer Q<n> "<answer>" --pick <n> --words "<his exact words>"`; without `--pick` when he picked none.

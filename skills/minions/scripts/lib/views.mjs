@@ -12,7 +12,7 @@ import { runLine, runCommand } from './runs.mjs';
 import { knownRedLines } from './gates.mjs';
 import { whenText } from './config.mjs';
 import { runProbe, runWaitingProbes } from './probes.mjs';
-import { cut, short, secs, pidAlive, nowIso, Refusal, plural, lineDiff } from './util.mjs';
+import { cut, short, secs, pidAlive, nowIso, Refusal, plural, lineDiff, dirLock, readJson, writeJson, randomBase36 } from './util.mjs';
 import { byRank, builtToEarlier, blockerText, agreedText } from './state.mjs';
 
 const DIFF_LINES = 40;
@@ -33,7 +33,8 @@ import { deliversPr, freshTarget } from './batches.mjs';
 import { isAncestor } from './git.mjs';
 import { lookWords } from './lookplan.mjs';
 import { ageText, lookText, lookParts, mergeByText, mergeByKey, blindSince, blindText, waitsOnPerson, visitPeriod } from './care.mjs';
-import { clockMs } from './clock.mjs';
+import { clockMs, realMs } from './clock.mjs';
+import { eventsMark } from './store.mjs';
 import { planChanges } from './planchanges.mjs';
 import { untilText } from './later.mjs';
 import { questionSay, tickSay, ideaSay, taskSay, mergeSay, laterSay, sayLine } from './foryou.mjs';
@@ -1081,6 +1082,7 @@ export function writeUpItems(ctx) {
 }
 
 export function cmdOwner(ctx) {
+  if (ctx.args.bool('wait')) return cmdOwnerWait(ctx);
   ctx.shortName();
   const b = ctx.board();
   const items = ownerItems(ctx);
@@ -1141,6 +1143,105 @@ export function cmdOwner(ctx) {
     ctx.out('reviews open:');
     for (const r of reviews) ctx.out(`- ${openReviewText(r)}`);
   }
+}
+
+// A newer wait on this machine replaces an older one, which ends saying only that it was replaced: an older wait left running must not take an item that nobody hears of.
+// Reading the whole record takes about half a second on a large board. So the record is read again when it changed, at most every lookMs, and in any case every idleLookMs, for what comes due with time.
+const WAIT = { checkMs: 1000, lookMs: 5000, idleLookMs: 60000, gatherMs: 2000 };
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const waitKey = (it) => `${it.kind}:${it.ref}`;
+
+function waitingOnOwner(ctx) {
+  const b = ctx.board();
+  return [...ownerItems(ctx), ...ownTasks(b).map((t) => ownWaiting(ctx, t))];
+}
+
+function waitFile(ctx) {
+  return readJson(ctx.local('owner-wait.json'), {});
+}
+
+function waitState(ctx, file) {
+  ctx.invalidate();
+  const waiting = waitingOnOwner(ctx);
+  const printed = file.printed ?? {};
+  const keys = new Set(waiting.map(waitKey));
+  return {
+    waiting,
+    printed,
+    fresh: waiting.filter((it) => !Object.hasOwn(printed, waitKey(it))),
+    gone: Object.keys(printed).some((k) => !keys.has(k)),
+  };
+}
+
+// The lock keeps two commands on this machine from working on the file at once.
+function underWaitLock(ctx, fn) {
+  const release = dirLock(ctx.local('owner-wait.lock'), { waitMs: 10000, staleMs: 60000, pidCheck: true });
+  try {
+    return fn();
+  } finally {
+    release();
+  }
+}
+
+function takeOver(ctx, token) {
+  underWaitLock(ctx, () => writeJson(ctx.local('owner-wait.json'), { waiter: token, printed: waitFile(ctx).printed ?? {} }));
+}
+
+function claimWaits(ctx, token) {
+  return underWaitLock(ctx, () => {
+    const file = waitFile(ctx);
+    if (file.waiter !== token) return { replaced: true, fresh: [] };
+    const { waiting, printed, fresh, gone } = waitState(ctx, file);
+    if (!fresh.length && !gone) return { replaced: false, fresh: [] };
+    const at = nowIso();
+    const kept = {};
+    for (const it of waiting) kept[waitKey(it)] = Object.hasOwn(printed, waitKey(it)) ? printed[waitKey(it)] : at;
+    writeJson(ctx.local('owner-wait.json'), { waiter: token, printed: kept });
+    return { replaced: false, fresh };
+  });
+}
+
+async function newWaits(ctx, token) {
+  let mark = null;
+  let looked = -Infinity;
+  for (;;) {
+    if (waitFile(ctx).waiter !== token) return { replaced: true, items: [] };
+    const now = realMs();
+    const next = eventsMark(ctx.root);
+    if (now - looked >= (next !== mark ? WAIT.lookMs : WAIT.idleLookMs)) {
+      mark = next;
+      looked = now;
+      const { fresh, gone } = waitState(ctx, waitFile(ctx));
+      if (fresh.length || gone) {
+        if (fresh.length) await pause(WAIT.gatherMs);
+        const got = claimWaits(ctx, token);
+        if (got.replaced) return { replaced: true, items: [] };
+        if (got.fresh.length) return { replaced: false, items: got.fresh };
+      }
+    }
+    await pause(WAIT.checkMs);
+  }
+}
+
+export async function cmdOwnerWait(ctx) {
+  ctx.shortName();
+  const token = randomBase36(12);
+  takeOver(ctx, token);
+  const { replaced, items } = await newWaits(ctx, token);
+  if (ctx.json) return { new: items.map((it) => ({ kind: it.kind, item: it.item, line: it.line, cmd: it.cmd, says: it.say.map((s) => s.said) })), replaced };
+  if (replaced) {
+    ctx.out('replaced by a newer wait on this machine: nothing is printed here');
+    return;
+  }
+  ctx.out(`new, waiting on you: ${items.length}`);
+  items.forEach((it, i) => {
+    ctx.out(it.kind === 'task' ? `${i + 1}. ${it.line}` : `${i + 1}. ${it.line}   → ${it.cmd}`);
+    if (it.kind === 'task' && it.plain) ctx.out(`   ${it.plain}`);
+    for (const l of it.partLines ?? []) ctx.out(`   ${l}`);
+    if (it.say.length) ctx.out(`   ${SAYS}${sayLine(it.say)}`);
+  });
 }
 
 export function cmdHealth(ctx) {
