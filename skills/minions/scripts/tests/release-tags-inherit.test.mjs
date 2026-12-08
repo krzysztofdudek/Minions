@@ -53,7 +53,7 @@ test('a card a worker files as found from a batch carries the release tags of th
   e.ok(['add', 'the release work', '--c', '[see] ok', '--tag', 'release:0.4.0', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'work.txt', 'work\n', '1: work');
-  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'work.txt' } }, found: [{ plain: PLAIN, title: 'a follow-up of the release work', why: 'it came up while the work ran' }] }) });
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'work.txt' } }, found: [{ beyond: true, plain: PLAIN, title: 'a follow-up of the release work', why: 'it came up while the work ran' }] }) });
   const filed = e.json(['list', 'cards']).cards.find((c) => c.title === 'a follow-up of the release work');
   assert.deepEqual(filed.tags, ['release:0.4.0']);
 }));
@@ -72,7 +72,7 @@ test('a blocker a debt review files about a card of a release carries that relea
   e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 });
   const d = e.ok(['review', '--debt']);
   const probe = probeFile(e, 'V1/no-two.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('two.txt') ? 1 : 0);\n");
-  inbox(e, 'V1', { findings: [{ plain: PLAIN, title: 'two.txt must not ship', why: 'leaks', blocks: true, probe, about: 2 }] });
+  inbox(e, 'V1', { findings: [{ beyond: true, plain: PLAIN, title: 'two.txt must not ship', why: 'leaks', blocks: true, probe, about: 2 }] });
   e.ok(['verdict', 'V1', '--code', codeOf(d)]);
   const blocker = e.json(['list', 'cards', '--column', 'ready']).cards.find((c) => c.tags.includes('blocker'));
   assert.deepEqual([...blocker.tags].sort(), ['blocker', 'release:0.4.0']);

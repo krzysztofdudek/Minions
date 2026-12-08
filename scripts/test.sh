@@ -1,6 +1,17 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+# the base image is the Dockerfile's FROM; the dev container CLI tries a missing one five times, about a second apart, and does not show the registry's answer, so the pull is made here with tries of its own
+base=$(sed -n 's/^FROM \([^ ]*\).*/\1/p' .devcontainer/Dockerfile | head -n 1)
+if ! docker image inspect "$base" >/dev/null 2>&1; then
+  attempt=1
+  until docker pull "$base"; do
+    [ "$attempt" -lt 3 ] || { echo "cannot pull the base image $base of the dev container, after 3 tries" >&2; exit 1; }
+    attempt=$((attempt + 1))
+    echo "pulling $base failed, trying again in 10 seconds" >&2
+    sleep 10
+  done
+fi
 devcontainer up --workspace-folder . >/dev/null
 status=0
 # every process the suite starts inherits SUITE_RUN, so a process of this run is told from one an earlier run left; not a MINIONS_ name, because some tests drop those
