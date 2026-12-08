@@ -5,6 +5,7 @@ import { criterionText } from './input.mjs';
 import { tagArg, sortTags } from './tags.mjs';
 import { byRank, isProposal } from './state.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
+import { proposeChange, waitsAsProposal, replayArgv } from './changes.mjs';
 import { linesText } from './sources.mjs';
 
 const NONE = 'nothing is recorded';
@@ -18,9 +19,13 @@ export function cmdPrune(ctx) {
   if (!what) throw new UsageError(`prune needs what is out, in words: the whole of ${first}, or a situation under it`, ctx.retry('"<what is out>"'));
   const why = String(a.get('why') ?? '').trim();
   if (!why) throw new Refusal(`a pruning keeps its reason, so that whoever meets it later knows why the branch is out: give --why; ${NONE}`, ctx.retry('--why "…"', { drop: ['why'] }));
-  ctx.requireOwner('a pruning');
   const on = branchOf(ctx, first);
   const until = a.has('until') ? untilOf(ctx, a.get('until')) : undefined;
+  if (waitsAsProposal(ctx, { what: 'prune', on })) {
+    proposeChange(ctx, { what: 'prune', on, argv: replayArgv(ctx), owner: true, summary: `prune "${cut(what, 80)}" out of ${branchText(ctx.board(), on)} (why: ${cut(why, 80)})` });
+    return;
+  }
+  ctx.requireOwner('a pruning');
   const [e] = ctx.append([{ do: 'prune', no: NEXT, on, what, why, until }]);
   const b = ctx.board();
   const p = b.prunings.get(e.id);
@@ -36,6 +41,10 @@ function lift(ctx, rest) {
   const label = rest[0];
   if (!label) throw new UsageError('prune lift needs the pruning', `${ctx.m} prune lift <X> --why "…" --words "…"`);
   const p = ctx.resolve(label, ['pruning']);
+  if (!p.lifted && waitsAsProposal(ctx, { what: 'lift', on: p.id })) {
+    proposeChange(ctx, { what: 'lift', on: p.id, argv: replayArgv(ctx), owner: true, summary: `lift X${p.no}, so that "${cut(p.what, 80)}" is no longer out of ${branchText(ctx.board(), p.on)}` });
+    return;
+  }
   ctx.requireOwner(`lifting X${p.no}`);
   const b = ctx.board();
   if (p.lifted) throw new Refusal(`X${p.no} is lifted already, by ${p.lifted.by} on ${localDay(p.lifted.at)}; ${NONE}`, ctx.cmd(`show X${p.no}`));
@@ -313,7 +322,8 @@ function undelivered(ctx) {
   }
   ctx.out(`agreed and not delivered${where}: ${plural(rows.length, 'requirement')}`);
   for (const { r, st, cut: cards } of rows) {
-    const stage = b.requirementStage(r) === 'stale' ? ' · stale: its source changed' : '';
+    const above = b.staleAbove(r);
+    const stage = b.requirementStage(r) !== 'stale' ? '' : b.staleQuotes(r).length ? ' · stale: its source changed' : ` · stale: agreed under the earlier text of ${above.map((x) => `requirement ${x.no}`).join(', ')}`;
     const cutText = !cards.length ? 'no card cut from it yet' : `${plural(cards.length, 'card')} cut, ${st.done.length} done${st.cutFinished ? '' : ', cutting not finished'}: ${cards.map((c) => `${c.card} (${c.column})`).join(' ')}`;
     ctx.out(`${r.no} · ${cut(r.title, 80)} · under ${hangsText(b, r)}${stage} · ${cutText}`);
   }
