@@ -1,3 +1,5 @@
+import { kindsTable } from './kinds.mjs';
+
 const loaded = new Map();
 
 export async function loadModule(mod) {
@@ -132,6 +134,10 @@ export function unknownFlag(command, given) {
 
 function helpCmd(ctx) {
   const name = ctx.args.pos[0];
+  if (name === 'kinds') {
+    for (const line of kindsTable()) ctx.out(line);
+    return;
+  }
   if (name && COMMANDS[name]) {
     ctx.out(`${ctx.m} ${COMMANDS[name].usage}`);
     return;
