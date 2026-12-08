@@ -7,7 +7,7 @@ You do not need this page to use Minions: your agent runs the tool for you. It i
 Some things on a board are yours alone: its goal, its test command, how much is reviewed, the budget, and which cards are worked. The tool records such a decision only together with the words you said, passed as `--words "…"`.
 
 - **Why.** The board then shows which decisions were yours and which an agent made, each with the sentence it came from. `minions filed --all` and the board page list what was recorded in your name since you last pressed "I have seen these".
-- **What needs them.** Starting a board, filing a card of your own, accepting or putting away a card, and changing any setting except three small ones.
+- **What needs them.** Starting a board, filing a card of your own, accepting or putting away a card, and changing any setting except six small ones: `wip`, `batch.max`, `stale`, `pr.open`, `pr.visit` and `pr.visit.max`.
 - **What happens without them.** A card filed without words is an agent's idea and waits in Ideas. With its plain line it is listed in `minions owner` for you to accept or put away:
 
   ```
@@ -34,6 +34,60 @@ Some things on a board are yours alone: its goal, its test command, how much is 
 - A card with no area is still worked. The tool then cannot keep it apart from the others and says so: `no area: collisions are not checked`.
 - Three batches are open at once by default: `minions set wip 2`.
 - If two batches touch the same files after all, the second landing finds the conflict in its own copy. Your branch is not touched, and the batch goes back to its worker with the files named.
+
+## What a tag, an area and a kind of agent are for
+
+Three things sort the work, and each does one job. Keep them apart.
+
+- **A tag is the work.** A release, a feature or a batch of fixes is a tag, and it ends. You close a release once its cards are finished. Tags form a tree with `--parent`, and a tag counts the cards of the tags under it.
+- **An area is the part of the product, and it stays.** Cards of one area go to one worker in one batch, so an area says where the work happens. Set it with `--area`.
+- **A reference is a pointer, never structure.** A ticket, a meeting or a mail outside the board goes on the card with `--ref <system>:<key>`. The card keeps its place on the board.
+- **A kind of agent is a role at one difficulty.** `agents.worker.hard` is the worker that a hard card starts with, and `agents.reviewer.hard` is its reviewer. The card's `--difficulty` chooses the kind of agent, and its `--class` chooses the review. You set the model of each kind.
+
+A finding about one card goes into that card: into its document (`minions edit <card> --doc <file>`), into a question about it, or into a new card filed with `--from`. It is not a rule. A rule holds for a release, an area, one card or the whole board, and it goes to the scope that matches:
+
+| The rule holds for | Scope |
+|---|---|
+| one release, and the features under it | `tag:release:0.5.0` |
+| one part of the product | `area:cart` |
+| one card, and the cards that came from it | `card:1` |
+| everything, when you say so | `all` |
+
+This example files a release with two features and three rules, one for each kind of scope. Run it as written in an empty folder. The last three lines show where each rule holds.
+
+```
+minions init "Run the shop" --check "fast=npm test" --words "Run the shop and ship the next release."
+minions tag release:0.5.0 --title "Release 0.5.0" --c "[owner] The release is good to ship" --words "Release 0.5.0 is the next version."
+minions tag feature:search --parent release:0.5.0 --words "Search is in the release."
+minions tag feature:cart --parent release:0.5.0 --words "The cart is in the release."
+minions add "Search by product code" --plain "A customer finds a product by typing its code." --c "[see] a product code finds its product" --tag feature:search --area search --words "Search by product code is in the release."
+minions add "Cart keeps the price" --plain "A customer sees the price they were shown." --c "[see] the cart price matches the product page" --tag feature:cart --area cart --words "The cart keeps the price."
+minions decide "Every release names each feature in its notes" --scope tag:release:0.5.0 --words "Name every feature in the notes."
+minions decide "Prices in the cart include tax" --scope area:cart --words "Show the tax in the cart price."
+minions decide "The old search box stays until the new one is confirmed" --scope card:1 --words "Keep the old search box until I confirm the new one."
+minions rules tag:release:0.5.0
+minions rules area:cart
+minions rules 1
+```
+
+To move an existing board into this shape, make three changes, one at a time:
+
+1. Give each release its tag with its criteria: `minions tag release:<version> --title "…" --c "…" --words "…"`. Put each feature tag under it with `--parent`.
+2. Where a tag names an area, such as `search`, give its cards the area with `--area`, and the feature tag they belong to. `edit --tag` gives a card exactly the tags it names, so the list you give is the list it keeps.
+3. Move each rule scoped to such a tag to the area: `minions decide "<its text>" --scope area:<area> --replaces D<n> --words "…"`. Check it with `minions rules area:<area>`.
+
+The example below starts from an empty folder. It files the search work under a tag named `search`, with a rule on that tag, and then makes the three changes.
+
+```
+minions init "Run the shop" --words "Run the shop."
+minions add "Search by product code" --plain "A customer finds a product by typing its code." --c "[see] a product code finds its product" --tag search --words "Search by product code is wanted."
+minions decide "Search results link to the product page" --scope tag:search --words "Search results link to the product page."
+minions tag release:0.4.0 --title "Release 0.4.0" --c "[owner] The release is good to ship" --words "Release 0.4.0 is the version before."
+minions tag feature:search --parent release:0.4.0 --words "Search is in the release."
+minions edit 1 --area search --tag feature:search --words "Search is the area, and the release holds it."
+minions decide "Search results link to the product page" --scope area:search --replaces D1 --words "Search results link to the product page."
+minions rules area:search
+```
 
 ## One board per topic
 
@@ -154,7 +208,7 @@ The session you talk to leads the board: it is the **console**. You can have oth
 - **Asks**: someone outside with `minions ask "…" --to outside --who "…" --default "…"`, or you with `minions ask "…" --context "…" --option "…" --recommend <n> --because "…"` and one of `--meanwhile <n>`, `--blocks <cards or references>` or `--nothing-waits`. With `--blocks <cards or references>` the question holds those cards: nobody starts them and nothing of theirs is merged until it is answered.
 - **Does what is owed outside** when it has the access: `minions duties`, then `minions duty done <n> --note "…"` or `minions duty skip <n> --why "…"`.
 
-**What it never does without your words:** accept a card; drop, put away or reopen an accepted one; weaken what an accepted card asks; make a rule that lets cards into work, or a boundary; replace a decision of yours; answer a question to you; tick or return a card; give a tag a title or criteria, close, reopen, put away or bring back a tag, or start a new one; change the goal, a setting, the engine or the table of what is owed outside; retire a probe; `stop`, `fine`, `close`. A sentence it found in a ticket, a transcript or a mail is not your word to it. It never hands work out, lands it or reviews it: that is the console's.
+**What it never does without your words:** accept a card; put an accepted one away (`defer` or `drop`) or reopen it; weaken what an accepted card asks; make a rule that lets cards into work, or a boundary; replace a decision of yours; answer a question to you; tick or return a card; give a tag a title or criteria, close, reopen, put away or bring back a tag, or start a new one; change the goal, a setting, the engine or the table of what is owed outside; retire a probe; `stop`, `fine`, `close`. A sentence it found in a ticket, a transcript or a mail is not your word to it. It never hands work out, lands it or reviews it: that is the console's.
 
 ### Letting its cards into work
 

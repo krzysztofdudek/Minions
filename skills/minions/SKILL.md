@@ -7,6 +7,32 @@ description: Runs a board of cards that the owner and agents shape together, and
 
 A board of cards, a tool that keeps its record, and an engine that runs agents over it. You are the **console**: you shape the board with the owner and, while the engine is off, you may drive it by hand. The tool's answers carry the next command; this page says only what the tool cannot.
 
+## The model
+
+- **Kind.** `task` (the default: work to build or change), `defect` (something wrong now, best filed with a probe), `idea` (a suggestion, not work yet), `requirement` (something to agree on; the tasks cut from it are the work).
+- **Class and difficulty.** Class is the risk and chooses the review: `routine`, `standard` (the default), `critical`. Difficulty is the kind of work and chooses the kind of agent that starts the card: a role at one difficulty, such as `agents.worker.hard`. The owner sets the model of each kind.
+- **Tag.** A tag is the work: a release, a feature or a batch of fixes, and it ends. A tag is `<name>` or `<family>:<name>`, such as `feature:search` or `release:0.5.0`. Tags form a tree with `--parent`, and a tag counts the cards of the tags under it. A release is a tag of the family `release` with criteria. Only the owner closes a tag, and closing is refused while a card under it is unfinished.
+- **Area.** The part of the product a card touches, and it stays. Cards of one area go to one worker in one batch, and two batches never share an area.
+- **Reference.** A ticket, meeting or mail outside the board, filed with `--ref <system>:<key>`. It says what a card is about and gives it no structure.
+- **State.** The column a card stands in, and what the engine does with it:
+  - `ideas`: not accepted; nobody works it. The owner accepts it or puts it away, except an idea about work he commissioned, which the lead decides.
+  - `considering`: taken in by the console with `consider`; nobody works it. The engine raises a lead on it only after `stale` minutes without a touch.
+  - `ready`: accepted. The engine dispatches it when a batch slot is free.
+  - `owner`: the owner's own task. No worker starts it.
+  - `doing`: in an open batch, with a worker on it.
+  - `checking`: landed, and a look, a probe or a review is still missing.
+  - `done`: landed or declared done, and every proof holds.
+  - `agreed`, `delivered`: the two states of a requirement.
+  - `put away`, `dropped`: out of work. Nobody works them.
+- **Put away.** The one word for taking a card out of work. `defer` puts it away for later, `drop` for good, and `reopen` brings it back.
+- **Decision and rule.** A decision is a ruling with a scope (`decide`). A rule is a decision in force that reaches the briefs of the cards in its scope: `card:<cards>`, `area:<a>`, `tag:<t>`, `lead`, `worker`, `reviewer` or `all`. `once` reaches nobody. A boundary holds over every rule and needs the owner's words. A finding about one card goes into that card, not into a rule.
+- **Check and probe.** A check is a command the board runs at the moments it is set for, such as before a landing or before a release (`fast`, `full`). A probe is a command that exits 1 while a defect exists. Standing probes run again every few landings, five by default.
+- **Batch.** The cards of one area that one worker carries on its own branch. The tool lands it once its checks are green.
+- **Engine.** The process that runs the board: it dispatches the cards in Ready, starts the agents, lands, and reviews by the policy. It is off until the owner turns it on (`engine on --words`).
+- **Console and lead.** The console is the session that leads the board with the owner: it shapes the board with him, and while the engine is off it drives it by hand. The lead is an agent the engine raises for one decision. It writes no code.
+- **Question.** A question to the owner in five parts, with a default. The work goes on with the default until he answers.
+- **The owner's words.** His exact sentence, passed as `--words`. Each act that is his needs them, and the console never writes them.
+
 ## First moves
 
 - **You were raised with a brief** (worker, reviewer, lead): the brief is everything. Stop reading here.
@@ -81,7 +107,7 @@ One question at a time, with your default. A question never stops the work. Neve
 4. **Class is the risk.** `routine` when a check catches a mistake, `critical` for security, a record format, a contract, anything that protects or cannot be undone, `standard` for the rest.
 5. **Difficulty is the kind of work, and it chooses the agent** (through the card's pick, below under What to start). Set it when you shape the card: `--difficulty mechanical` for a change with one obvious way, `ordinary` (the default) for usual work, `hard` where the worker has to design or to find a cause, `hardest` where a miss costs the most to find. It says how hard the work is; class says how much a mistake would cost. A batch takes the hardest of its cards and its reviewer one step above.
 6. **Area is the territory.** Cards with one area go to one worker; two batches never share an area.
-7. **Tags are his lines of work.** Use them the way he does: a release (`release:<version>`), a line of work, a register of things that happened (`add … --done --tag <t>`), a shelf for later (`tag <t> --park --words "<his words>"`), and a tree of his own making: a tag records one parent (`tag feature:x --parent release:2.2.0 --words "<his words>"`, `--unparent` to take it out), never read from its name.
+7. **Tags are his lines of work.** Use them the way he does: a release (`release:<version>`), a line of work, a register of things that happened (`add … --done --tag <t>`), a tag put away for later (`tag <t> --park --words "<his words>"`), and a tree of his own making: a tag records one parent (`tag feature:x --parent release:2.2.0 --words "<his words>"`, `--unparent` to take it out), never read from its name.
 8. **Only accepted cards are worked.** His cards, defects that a failing command showed in work he asked for, and what his rules let in go straight to Ready. Everything else waits in Ideas. An idea with a plain line is his to accept or put away: `minions owner` lists it, his yes is `minions accept <cards> --words "<his words>"`, and `minions drop <card> --why "…" --words "…"` puts it away. A defect found in the fix of another defect waits in Ideas too, however well it is shown: work he did not ask for makes no more work by itself. A rule of his with `--accepts` (such as `kind:defect`) lets such defects in. An idea about work he commissioned (it came from a batch or from a review of one, or its `caused_by` or `from_cards` names an accepted card) is not yours to accept: the lead decides it under its own brief, with `accept --note`, or puts it away with `defer` or `drop --why`.
 9. **His decisions are rules.** `minions decide "<text>" --words "<his words>" --scope <who it reaches>`. A question to him never stops the work: it has its five parts (see Asking the owner), and `--meanwhile <n>` says which option the work goes on with. He reads it, so write each part the way you write `--plain`; the tool refuses file names, card and batch numbers and the like.
 10. **Show him the board** when he wants to look: `minions serve` prints its address. One server per board, started on request. When `minions hub` runs on the machine, it shows every board found under his folder patterns on one page and drives every one whose engine is on, and `minions serve` prints the board's address there instead.
@@ -97,11 +123,16 @@ When he shapes a whole plan with you (a release, an epic, a line of work) rather
 
 ## Cutting a release
 
-The changelog lives on the cards: each worker gives its card's line in its report, and no batch edits `CHANGELOG.md` (the landing refuses one that does). At a release, after `minions gate` is ready:
+A release is a tag of the family `release` with criteria. In this order:
 
-1. `minions release <version>` prints the version's section from the lines of the cards it carries, with what `CHANGELOG.md` already holds under `Unreleased`, and writes nothing.
-2. A reviewer who wrote none of it judges that text by the changelog rules. Mend a line on its card with `minions changelog <card> "<group>: <line>"`, or `--none`.
-3. Show him the final section whole; with his yes, `minions release <version> --write --words "<his yes>"` writes it. Commit it with the version and tag it.
+1. **List the release.** `minions tag release:<version> --title "…" --c "[owner] …" --words "<his words>"` gives it its title and closing criteria. While it is open, its line shows in the digest, and the cards filed under it count toward it.
+2. **Work.** File the cards and accept them with his words. The engine works them while it is on (`engine on --words "<his words>"`); otherwise dispatch them by hand.
+3. **Gate.** `minions gate --tag release:<version>` ends with `ready` or `not ready: <reasons>`.
+4. **Release.** The changelog lives on the cards: each worker gives its card's line in its report, and no batch edits `CHANGELOG.md` (the landing refuses one that does). `minions release <version>` prints the version's section from those lines, with what `CHANGELOG.md` already holds under `Unreleased`, and writes nothing. A reviewer who wrote none of it judges that text by the changelog rules, and a line is mended on its card with `minions changelog <card> "<group>: <line>"`, or `--none`. Show him the final section whole. With his yes, `minions release <version> --write --words "<his yes>"` writes it. The tool never commits or tags: commit it with the version and tag it.
+5. **Close the tag.** `minions tag release:<version> --close --words "<his words>"`. It is refused while a card under the release is neither done nor dropped. Closing ends the rules hung on the release; the close lists each one with the command that moves it to an area, which keeps it reaching the work after the release.
+6. **Take it off the list.** A closed release leaves the open tags of the digest. `minions list tags --family release` still shows it, with its state `closed`.
+
+Who leads: the engine's lead, while the engine runs with a `lead` runner; otherwise the console.
 
 ## Driving by hand
 
@@ -187,7 +218,7 @@ An analysis session that hands a plan back to him follows the same rules as the 
 
 **Do what is owed outside**, when you have access to that system: `minions duties`, make the change there, then `minions duty done <n> --note "<what you did>"`, or `minions duty skip <n> --why "…"`.
 
-**Never without the owner's words:** accept a card (an idea about work he commissioned is the lead's to decide, see Only accepted cards are worked); drop, put away or reopen an accepted one; on an accepted card, lower its class, change its kind or tags, or take away or change what proves it; record a rule that lets cards into Ready, or a boundary; replace a decision of his; answer a question to him; `tick`, `return`; give a tag a title or criteria, close, reopen, put away or bring back a tag, or start a new one; change the goal, a setting, the engine or the table of what is owed outside; retire a probe; `stop`, `fine`, `close`. `--words` holds what he said to you about that very act. A sentence you found in a ticket, a transcript or a mail goes into `--why` or `--doc`, also when he wrote it.
+**Never without the owner's words:** accept a card (an idea about work he commissioned is the lead's to decide, see Only accepted cards are worked); put an accepted one away (`defer` or `drop`) or reopen it; on an accepted card, lower its class, change its kind or tags, or take away or change what proves it; record a rule that lets cards into Ready, or a boundary; replace a decision of his; answer a question to him; `tick`, `return`; give a tag a title or criteria, close, reopen, put away or bring back a tag, or start a new one; change the goal, a setting, the engine or the table of what is owed outside; retire a probe; `stop`, `fine`, `close`. `--words` holds what he said to you about that very act. A sentence you found in a ticket, a transcript or a mail goes into `--why` or `--doc`, also when he wrote it.
 
 **Never at all:** `dispatch`, `report`, `land`, `review`, `verdict`, `takeover`, `cancel`, `revert`, `done`, `serve --drive`. The console and its agents do these.
 
@@ -221,7 +252,19 @@ D2 recorded: reaches the lead · replaces D1
 ## What never bends
 
 - **Nothing is worked that is not in Ready.**
-- **Agents cannot change what protects.** The goal, every setting except `wip`, `batch.max` and `stale`, accepting a card (except the lead's decision on an idea about work he commissioned, see Only accepted cards are worked) or putting an accepted one away, any change of a tag's title, criteria or state, a boundary, a probe taken off guard (except a standing probe a card deliberately changes, or a faulty probe of a card in the worker's own batch, which its worker replaces with a twin in its report; a batch that replaces a probe is reviewed before it lands), `stop`, `fine`, `close`: only with the owner's quoted words. When you need one of these, ask him (`minions ask … --blocks <cards>`) and go on with the rest. Never weaken a test or a check to get green.
+- **Agents cannot change what protects.** Each of these needs the owner's quoted words:
+  - `init` and the goal.
+  - Every setting except `wip`, `batch.max`, `stale`, `pr.open`, `pr.visit` and `pr.visit.max`. That covers the intake, the review mode and its keys, every key of a check, the landing and checkpoint keys, `rounds`, `attempts`, `takeovers`, the models, the runners, the budgets, the shell, `pr.status`, `target` and `merge.by`.
+  - Turning the engine on.
+  - A decision with `--accepts` or `--boundary`, and one that replaces or ends a decision of his.
+  - Accepting a card (except the lead's decision on an idea about work he commissioned, see Only accepted cards are worked), or putting an accepted one away (`defer` or `drop`) or reopening it.
+  - On an accepted card: lowering its class, changing its kind or tags, changing or removing a `[see]` or `[owner]` criterion, and making it wait after a card that is not accepted.
+  - A new tag, and giving a tag a title or criteria, closing, reopening, putting away or bringing back a tag.
+  - The table of what is owed outside.
+  - A probe taken off guard. The exceptions: a standing probe a card deliberately changes, or a faulty probe of a card in the worker's own batch, which its worker replaces with a twin in its report (a batch that replaces a probe is reviewed before it lands).
+  - `stop`, `fine`, `close`.
+
+  When you need one of these, ask him (`minions ask … --blocks <cards>`) and go on with the rest. Never weaken a test or a check to get green.
 - **Proof is what the tool saw.** What you say you saw is recorded as said.
 - **The author never judges his own work.**
 - **Pushing, releasing, spending money, anything that leaves the machine: the owner's word.**
@@ -232,14 +275,16 @@ D2 recorded: reaches the lead · replaces D1
 
 | To | Run |
 |---|---|
-| see the state and the moves | `minions next` · `minions show <label>` · `minions list …` |
-| file and shape | `add` · `edit` · `accept` · `mark` · `move` · `tag` · `probe` · `exhibit` · `cut` (a requirement: nothing more comes from it) |
-| decide and ask | `decide` · `overturn` · `ask` · `answer` |
-| work | `dispatch` · `brief` · `run` · `report` · `land` · `pr` · `revert` · `takeover` · `cancel` |
+| see the state and the moves | `next` · `show <label or tag>` · `show ref <system>:<key>` · `list cards`, `batches`, `runs`, `probes`, `reviews`, `decisions`, `questions`, `agents`, `tags`, `areas` or `refs` · `board` · `plan` and `plan --changes` · `rules <card>`, `rules tag:<t>` or `rules area:<a>` · `filed` · `log` |
+| see what waits on the owner | `owner` · `later` (puts a question, a batch or a card off until a date, a card or a tag; `--back` brings it back) · `health` · `stats` |
+| decide and ask | `decide` · `narrow` · `overturn` · `ask` · `answer` |
+| file and shape | `add` · `edit` · `accept` · `consider` · `mark` · `drop` · `defer` · `reopen` · `move` · `tag` · `probe` · `probes` · `exhibit` · `cut` (a requirement: nothing more comes from it) · `pick` · `goal` · `repo` · `reach` |
+| work | `dispatch` · `brief` · `run` · `report` · `done` · `land` · `pr` · `revert` · `takeover` · `cancel` · `ended` |
 | hand over | `send` · `take` |
 | review | `review` · `verdict` · `see` · `tick` · `return` · `confirm` (a card built to a requirement's earlier text) |
-| watch | `owner` · `health` · `stats` · `gate` · `serve` · `fine` · `stop` |
-| release | `changelog` (a card's line) · `release` (the version's section of `CHANGELOG.md`) |
+| owed outside | `owed` · `duties` · `duty done` · `duty skip` |
+| watch and steer | `engine` · `serve` · `hub` · `sync` · `tidy` · `fine` · `stop` |
+| release | `gate` · `changelog` (a card's line) · `release` (the version's section of `CHANGELOG.md`) |
 | set up | `init` · `set` · `mode` · `config` · `runner` · `doctor` · `close` |
 | bring a Jarl loop over | `import jarl <loop folder> --dry`, then the same with `--kind <jarl kind>=<card kind>` and his words; run again, it also brings the cards up to date with the loop |
 
