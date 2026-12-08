@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, commitFile, script, makeRepo, parts, boardOf } from './helpers.mjs';
+import { withEnv, commitFile, script, makeRepo, parts, boardOf, oneLocalDay } from './helpers.mjs';
 import { makeServer, listenFree, Changes, PAGE_FILE, FONTS_DIR } from '../lib/server.mjs';
 
 async function serve(e, fn) {
@@ -95,7 +95,7 @@ test('page: a pull request to merge shows the age of its look as a live time tha
   assert.doesNotMatch(pageCode(html2, 'whyHtml'), /esc\(w\.look\)/);
 });
 
-test('page data: since the start of today or the page\'s moment, today, the debt limits, the health details, a brief without its code; board --json stays equal to /state', withEnv({}, async (e) => {
+test('page data: since the start of today or the page\'s moment, today, the debt limits, the health details, a brief without its code; board --json stays equal to /state', oneLocalDay(withEnv({}, async (e) => {
   e.ok(['init', 'show it', '--words', 'go']);
   commitFile(e.dir, 'tests/a.test.js', 'test(1)\ntest(2)\ntest(3)\n', 'tests');
   e.ok(['add', 'loosen', '--c', '[see] ok', '--area', 'ui', '--words', 'w']);
@@ -139,7 +139,7 @@ test('page data: since the start of today or the page\'s moment, today, the debt
     assert.match(v.text, /<the code from your prompt>/);
     assert.equal((await get('brief/B9')).status, 404);
   });
-}));
+})));
 
 test('page: Work offers no act on an idea: nothing takes it into consideration from a sheet, a row or a key', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');

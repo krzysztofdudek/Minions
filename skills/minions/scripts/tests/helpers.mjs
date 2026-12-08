@@ -230,6 +230,20 @@ export function midday(now = Date.now()) {
   return { TZ: offset === 0 ? 'Etc/GMT' : `Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}` };
 }
 
+// The page and the commands must agree on "today". One zone for the whole run keeps every read on one local day, so a run across midnight cannot split them.
+export function oneLocalDay(fn) {
+  return async (t) => {
+    const zone = process.env.TZ;
+    Object.assign(process.env, midday());
+    try {
+      return await fn(t);
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
+  };
+}
+
 function agentDirs(dir) {
   let entries;
   try {

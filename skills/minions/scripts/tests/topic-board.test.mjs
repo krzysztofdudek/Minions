@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
-import { withEnv, makeRepo, commitFile, git, codeOf, trackEvents, cloneRepo, parts, midday, boardOf } from './helpers.mjs';
+import { withEnv, makeRepo, commitFile, git, codeOf, trackEvents, cloneRepo, parts, oneLocalDay, boardOf } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 import { quote } from '../lib/util.mjs';
 
@@ -66,20 +66,6 @@ async function served(root, fn) {
     server.closeAllConnections?.();
     await new Promise((r) => server.close(r));
   }
-}
-
-// The page and the commands must agree on "today". One zone for the whole run keeps every read on one local day, so a run across midnight cannot split them.
-function oneLocalDay(fn) {
-  return async (t) => {
-    const zone = process.env.TZ;
-    Object.assign(process.env, midday());
-    try {
-      return await fn(t);
-    } finally {
-      if (zone === undefined) delete process.env.TZ;
-      else process.env.TZ = zone;
-    }
-  };
 }
 
 test('a record in a folder under a repository\'s top works whole: add, dispatch, report, land, review and the page, each card in its own repository', oneLocalDay(withEnv({ git: false }, async (e) => {
