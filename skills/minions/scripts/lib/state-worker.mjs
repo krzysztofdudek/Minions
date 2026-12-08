@@ -10,8 +10,8 @@ import { realMs, testClock } from './clock.mjs';
 import { Refusal } from './util.mjs';
 import { packed, MOVING } from './wire.mjs';
 
-// the moments of one build that are kept: a page keeps its moment for the whole visit, so a few are enough
-const MOMENTS = 4;
+// the moments of one build that are kept: a page keeps its moment for the whole visit; fewer than the open pages hold makes every request rebuild its moment
+const MOMENTS = 8;
 
 // the one build of the board that every page shares
 let record = null;

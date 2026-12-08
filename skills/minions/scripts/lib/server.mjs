@@ -197,7 +197,10 @@ export function changeSignature(root) {
 
 export const STATE_MAX_AGE = 30000;
 export const STATE_MOMENT = 1000;
-const STATE_KEEP = 4;
+// the age figures change in steps of this many seconds: each step packs the whole board again for every moment held
+const AGE_STEP = 10;
+// fewer moments than the open pages hold makes every request rebuild its moment
+const STATE_KEEP = 8;
 const STATE_WORKER = fileURLToPath(new URL('./state-worker.mjs', import.meta.url));
 
 // A running engine changes the record every few seconds, and a busy board takes seconds to build;
@@ -417,7 +420,7 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
     send: async (res, since = null) => {
       const a = await answer(since);
       if (a.building) return sendState(res, JSON.stringify({ building: true }), 'identity');
-      const age = Math.round((realMs() - a.h.at) / 1000);
+      const age = Math.floor((realMs() - a.h.at) / (AGE_STEP * 1000)) * AGE_STEP;
       const enc = encodingOf(res.req.headers['accept-encoding']) ?? 'identity';
       sendState(res, await bodyOf(a.h, a.h.since, age, enc), enc, a.rebuilding);
     },
