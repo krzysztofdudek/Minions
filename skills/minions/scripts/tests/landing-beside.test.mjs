@@ -35,6 +35,8 @@ fs.appendFileSync(${JSON.stringify(log)}, 'end\\n');
   return { lines: () => fs.readFileSync(log, 'utf8').split('\n').filter(Boolean), go: () => fs.writeFileSync(go, '') };
 }
 
+const landingSteps = (e) => JSON.stringify(e.events().filter((x) => (x.do === 'run' && x.where === 'landing') || x.do === 'batch.land'));
+
 function board(e) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', IDLE)}`]);
   e.ok(['set', 'runner.worker.cmd', runner(e, 'worker.mjs', waitForGo(path.join(e.base, 'go'))), '--words', 'a worker that takes its time']);
@@ -71,7 +73,7 @@ test('engine: while a landing is checked it starts a ready card, the worker of a
   const engine = startEngine(e);
   const startedOn = (role, ref) => of(e, 'agent.start').some((a) => a.role === role && (!ref || a.ref === ref));
   const batch = (no) => of(e, 'batch.open').find((x) => x.no === no)?.id;
-  const during = (what, cond) => until(() => `${what} while B1 is checked; the engine said:\n${engine.said()}`, cond);
+  const during = (what, cond) => until(() => `${what} while B1 is checked; the check wrote ${JSON.stringify(check.lines())}. The engine said:\n${engine.said()}\nthe landing steps: ${landingSteps(e)}`, cond);
   try {
     await during('the check runs', () => check.lines().length === 1);
     await during('a lead starts on the question of B3', () => startedOn('lead'));
@@ -87,7 +89,7 @@ test('engine: while a landing is checked it starts a ready card, the worker of a
     assert.deepEqual(check.lines(), ['start'], 'one landing at a time');
     assert.deepEqual(of(e, 'batch.land'), []);
     check.go();
-    await until(() => `B1 and B2 land; the engine said:\n${engine.said()}`, () => of(e, 'batch.land').length === 2);
+    await until(() => `B1 and B2 land; the check wrote ${JSON.stringify(check.lines())}. The engine said:\n${engine.said()}\nthe landing steps: ${landingSteps(e)}`, () => of(e, 'batch.land').length === 2);
   } finally {
     check.go();
     await engine.stop();
@@ -114,9 +116,9 @@ test('engine: a reported batch that waits behind a landing being checked raises 
   e.ok(['engine', 'on', '--words', 'drive']);
   const engine = startEngine(e);
   try {
-    await until(() => `the check runs: ${engine.said()}`, () => check.lines().length === 1);
+    await until(() => `the check runs; the check wrote ${JSON.stringify(check.lines())}. The engine said:\n${engine.said()}\nthe landing steps: ${landingSteps(e)}`, () => check.lines().length === 1);
     e.ok(['add', '--tag', 'feature:work', 'card 2', '--c', 'it works', '--area', 'b', '--words', 'w']);
-    await until(() => `card 2 starts: ${engine.said()}`, () => of(e, 'agent.start').length > 0);
+    await until(() => `card 2 starts; the check wrote ${JSON.stringify(check.lines())}. The engine said:\n${engine.said()}\nthe landing steps: ${landingSteps(e)}`, () => of(e, 'agent.start').length > 0);
     assert.deepEqual(of(e, 'lead.open').filter((l) => l.situation === 'wait'), []);
   } finally {
     check.go();
@@ -140,7 +142,7 @@ test('engine: while a landing is checked no worker starts on a batch worked in t
   const refs = () => of(e, 'agent.start').map((a) => a.ref);
   const batch = (no) => of(e, 'batch.open').find((x) => x.no === no)?.id;
   const state = (no) => `${batch(no) ? 'open' : 'not open'}, its worker ${refs().includes(batch(no)) ? 'started' : 'did not start'}`;
-  const told = (what) => () => `${what}. B2: ${state(2)}. B3: ${state(3)}. The check wrote ${JSON.stringify(check.lines())}. The record ends with ${JSON.stringify(e.events().slice(-12))}. The engine said:\n${engine.said() || 'nothing'}`;
+  const told = (what) => () => `${what}. B2: ${state(2)}. B3: ${state(3)}. The check wrote ${JSON.stringify(check.lines())}. The record ends with ${JSON.stringify(e.events().slice(-12))}. The landing steps: ${landingSteps(e)}. The engine said:\n${engine.said() || 'nothing'}`;
   try {
     await until(told('card 3 starts'), () => batch(3) && refs().includes(batch(3)));
     await until(told('the check runs'), () => check.lines().length === 1);
