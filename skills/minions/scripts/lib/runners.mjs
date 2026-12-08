@@ -414,6 +414,15 @@ function mtime(file) {
   }
 }
 
+// The tool writes a stop into the agent's log before it kills the agent. On Windows a killed process can still hand in exit 1 first, so a stop in the log makes the end lost.
+function stoppedByTool(ctx, a) {
+  let text = '';
+  try {
+    text = fs.readFileSync(ctx.local('agents', `A${a.first}.log`), 'utf8');
+  } catch {}
+  return text.includes(`{"minions":"stop","agent":"A${a.first}",`);
+}
+
 export function reconcileAgents(ctx) {
   const b = ctx.board();
   const writer = writerId(ctx.root);
@@ -427,7 +436,7 @@ export function reconcileAgents(ctx) {
       const spec = readJson(specFile, null) ?? { usageKind: runnerOf(b, a.role)?.usage, log: ctx.local('agents', `A${a.first}.log`), usage: ctx.local('agents', `A${a.first}.usage.json`) };
       const usage = readUsage(spec.usageKind, spec);
       const limit = !res.timedOut && res.exit !== 0 ? limitInLog(spec.log ?? ctx.local('agents', `A${a.first}.log`), runnerOf(b, a.role)) : null;
-      const state = res.timedOut ? 'timeout' : limit ? 'limit' : res.exit === 0 ? 'done' : 'failed';
+      const state = res.timedOut ? 'timeout' : limit ? 'limit' : res.exit === 0 ? 'done' : stoppedByTool(ctx, a) ? 'lost' : 'failed';
       if (state === 'timeout') stopRun(ctx, a);
       ends.push({ do: 'agent.end', agent: a.id, state, exit: res.exit, secs: Math.round(res.secs * 10) / 10, usage: usage ?? undefined, limit: limit ?? undefined, ...(limit ? {} : excuse(ctx, a, mtime(resultFile))) });
       fs.rmSync(resultFile, { force: true });
