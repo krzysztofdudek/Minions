@@ -440,13 +440,18 @@ function fakeDocker(e) {
   const bin = path.join(e.base, 'docker-bin');
   const log = path.join(e.base, 'docker.log');
   fs.mkdirSync(bin, { recursive: true });
-  fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh
-echo "$@" >> '${log}'
-case "$1" in
-  ps) printf '%s\\n' "$@" | sed -n 's|^label=devcontainer.local_folder=||p' | while read -r folder; do case "$folder" in */t3-*) echo "cid-$(basename "$folder")";; esac; done ;;
-esac
-exit 0
-`, { mode: 0o755 });
+  const main = path.join(bin, 'docker.mjs');
+  fs.writeFileSync(main, `import fs from 'node:fs';
+import path from 'node:path';
+const args = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(log)}, args.join(' ') + '\\n');
+if (args[0] === 'ps') for (const a of args) {
+  const folder = /^label=devcontainer\\.local_folder=(.*)$/.exec(a)?.[1];
+  if (folder && /[\\\\/]t3-/.test(folder)) process.stdout.write('cid-' + path.basename(folder) + '\\n');
+}
+`);
+  fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh\nexec "${process.execPath}" "${main}" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'docker.cmd'), `@"${process.execPath}" "${main}" %*\n`);
   e.fixed = { ...e.fixed, PATH: [bin, e.fixed.PATH].join(path.delimiter) };
   return { log: () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '') };
 }
