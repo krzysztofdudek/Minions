@@ -49,10 +49,10 @@
   `--from` and `--related` add links to the ones the card has; a label that is not a card replaces the card's `from`.
 - `owed`; `owed <system> enter:<column>|leave:<column>|done|back "<text>" --words "…"`; `owed <system> <moment> --off --words "…"`: the table of what is owed outside (6.8).
 - `duties [--all]`; `duty done <n> --note "…"`; `duty skip <n> --why "…"` (6.8).
-- `consider <cards|all> [--note "…"] [--back]`: takes ideas into consideration; `--back` returns them to `ideas`.
-  Any caller may do it, since it lets nothing into work.
-  It refuses a card that is accepted, put away, dropped or in consideration already, and `--back` refuses a card that only shows as considered because a card that came from it is in work (`card 12 is in consideration while card 20 is in work, and nobody moved it there: it goes back to ideas when card 20 leaves Doing`).
-  `accept all` takes the cards in consideration as well as the ideas.
+- `consider <cards|all> [--note "…"] [--back]`: takes ideas, and cards in Ready, into consideration; `--back` returns them to `ideas`, or a card taken out of Ready to Ready.
+  Any caller may do it, since it lets nothing into work; it needs no words of his, for a card in Ready too, and `--back` needs none either.
+  It refuses a card that is put away, dropped or in consideration already, and any card that is neither an idea nor in Ready. `--back` refuses a card that only shows as considered because a card that came from it is in work (`card 12 is in consideration while card 20 is in work, and nobody moved it there: it goes back to ideas when card 20 leaves Doing`).
+  `accept all` takes the cards in consideration as well as the ideas, and puts a card taken out of Ready back into Ready.
 - `pick <cards> [--worker "<model> [provider=<p>] effort=<level>, because <why>"] [--reviewer "…"] --data <yyyy-mm-dd>`: writes who works the cards (11.2): for the worker, the reviewer or both, a model, an effort, a provider when the host has more than one, one line of why, and `--data`, the day of the model data the pick was taken from.
   A pick without a model, an effort or a why, or without the day, is refused and nothing is recorded.
   A pick for one role keeps the other.
@@ -234,6 +234,7 @@ boundaries and rules for you:
 - `show <label> [--tree] [--doc]`: everything about one entity, compact.
   A card's document comes last, under `document (<n> characters):`, each line indented by two spaces; `show <card> --doc` prints the document alone, as it was filed, and refuses a card that has none.
   A card in consideration says who took it in, when and with what note (`considered: by lead at <time>: <note>`), or which card in work holds it there (`considered: while card 20 (<title>) is in work, with nobody moving it`).
+  Its `held by` line names the session that analyses it (`held by: the session <name>, which plans it with the owner, until it has left it alone for <stale> min`), for a card taken out of Ready too.
   A card's links follow its other lines: `came from: <cards>`, `came from it: <cards>` (the cards whose `from` names it) and `related: <cards>`, each card as `<no> <title> (<column>)`.
   With `--tree` the first two follow the links to any depth, one card a line, indented by depth; a card met again on the way is marked `(shown above)` and not followed.
   A card with a plain line shows it first (`for the owner: …`) and its why under it as `why, for agents: …`; a card without one shows `why: …` as before.
@@ -286,6 +287,7 @@ boundaries and rules for you:
   It does not take `--by` or `--done`, records nothing and does not move his `seen` (4.1).
   `plan --json` gives `{ plan, titles }`, as the board state carries them (10.2).
   `help plan` prints the usage.
+  `help kinds` prints one table: each kind and state, whether the engine works it, and the command that moves a card between work and analysis. The session start of a console prints the same table.
 - `filed --ref <system>:<key>…`: for a pass that feeds the board (6.7), for each reference given: `jira:ABC-12: filed as 12 (ready) "<title>", 14 (dropped) "<title>"`, or `jira:ABC-12: none filed`.
   `--json` gives `{ refs: [{ ref, cards: [{ no, title, column }] }] }`.
   It records nothing.

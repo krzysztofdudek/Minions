@@ -1,0 +1,18 @@
+export function kindsTable() {
+  const rows = [
+    ['kind', 'state', 'engine works it', 'moves between work and analysis'],
+    ['task', 'ready', 'yes', 'consider <card>: into analysis'],
+    ['task', 'ideas', 'no', 'accept <card> --words "…": into Ready · consider <card>: into analysis'],
+    ['task', 'considering', 'no', 'accept <card> --words "…": into Ready · consider <card> --back: back where it was'],
+    ['idea', 'ideas', 'no', 'accept <card> --words "…": into Ready · consider <card>: into analysis'],
+    ['idea', 'considering', 'no', 'accept <card> --words "…": into Ready · consider <card> --back: back to ideas'],
+    ['requirement', 'ideas, considering', 'no', 'accept <card> --words "…": agreed · consider <card>: into analysis'],
+  ];
+  const width = (i) => Math.max(...rows.map((r) => r[i].length));
+  return [
+    "Kinds and states (the commands follow the tool's name; <card> is a card's number):",
+    ...rows.map((r) => `${r.slice(0, 3).map((x, i) => x.padEnd(width(i))).join('   ')}   ${r[3]}`),
+    'a defect works and moves as a task does. Doing, checking, done, his own task, put away and dropped are not moved by consider.',
+    "an idea about work he commissioned is the lead's to decide: accept --note, or defer or drop --why",
+  ];
+}

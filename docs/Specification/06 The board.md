@@ -65,8 +65,8 @@ Column of a card, derived:
 | Column | When |
 |---|---|
 | `ideas` | not accepted, and not in consideration |
-| `considering` | not accepted, and taken into consideration with `consider`, or a card that came from it (`from_cards`) is in Doing. An idea is taken in to be analysed before the owner lets it in; it holds nothing and nobody works it |
-| `ready` | accepted, in no open batch, not landed, not declared done. It is **blocked** while a card in `after` is not done or an open question names it in `blocks`. It is **unshaped** while it has no criterion and no probe |
+| `considering` | not accepted, and taken into consideration with `consider`, or a card that came from it (`from_cards`) is in Doing; or accepted and taken out of Ready with `consider`. An idea is taken in to be analysed before the owner lets it in; it holds nothing and nobody works it. A card taken out of Ready is analysed the same way and is not worked until it is back in Ready |
+| `ready` | accepted, in no open batch, not landed, not declared done, and not in consideration. It is **blocked** while a card in `after` is not done or an open question names it in `blocks`. It is **unshaped** while it has no criterion and no probe |
 | `doing` | in an open batch that has not landed |
 | `checking` | landed or declared done, and something is still missing: a criterion, a probe, or a review the policy requires before the card counts |
 | `done` | landed or declared done, and every criterion and probe is satisfied |
@@ -144,7 +144,7 @@ Neither `show` nor `record` is worked in place (`--here`) or attached with `land
 
 ### 6.2 Acceptance: what lets a card into Ready
 
-A card is accepted at `card.add` when one of these holds:
+A card of kind `idea` is never accepted at `card.add`: it waits in `ideas` whatever the words, the intake or a decision say, and only `accept` lets it in. Any other card is accepted at `card.add` when one of these holds:
 
 1. the owner filed it (`--words`, or the board page);
 2. its kind is `defect`, it names where it was found in work the owner asked for, and the tool saw it: it carries a probe that failed when it was registered.
@@ -158,6 +158,7 @@ A card is accepted at `card.add` when one of these holds:
 
 Otherwise it waits in `ideas`. An idea with a plain line is the owner's to accept or put away (`owner` lists it; `accept` and `drop` take his words). An idea about work he commissioned (it came from a batch or from a review of one, or its `caused_by` or `from_cards` names an accepted card, 7.3) is the lead's to decide: `accept --note` takes it into Ready as the lead's decision, and `defer` or `drop --why` puts it away.
 A card in `considering` waits the same way: it leaves by `accept`, `defer` or `drop`, exactly as an idea does.
+A card taken out of Ready for analysis leaves by `accept` with the owner's words, which puts it back in Ready with what the analysis changed, or by `consider --back`, which needs no words. Until then no lead call, no batch and no worker's report brings it back to work.
 Under `closed` intake rules 2 and 3 do not apply either; a confirmed blocker of a debt review then waits in `ideas` too, marked as holding the release, and since it is about work the owner commissioned, the lead decides it.
 
 Acceptance is decided when the card is filed.
