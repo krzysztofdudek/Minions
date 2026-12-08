@@ -8,7 +8,8 @@ parentPort?.on('message', () => {
     const ctx = engineCtx(workerData.root);
     ctx.checking = (checking) => parentPort.postMessage({ checking });
     t = new Tick(ctx);
-    for (const _ of t.lands()) {
+    const pass = workerData.lane === 'sweep' ? t.gates() : t.lands({ sweeps: false });
+    for (const _ of pass) {
       tell();
       if (Atomics.load(workerData.told, 0)) break;
     }
