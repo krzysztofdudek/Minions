@@ -1294,7 +1294,7 @@ const SCREENS = [
 ];
 const ALL_SCREENS = SCREENS;
 const S = {
-  screen: 'work', turnId: null, sel: null,
+  screen: 'work', turnId: null, turnPos: 0, sel: null,
   ruleSel: null, healthSel: 'protection', mode: 'wide', connected: false, everConnected: false, asOf: null, lastUpdate: null,
   wv: 'all', why: [], wq: '', warea: null, wref: null, wsugg: false, sinceToday: false, lookedAt: null, phonePane: {},
   folds: new Set(),
@@ -1611,8 +1611,8 @@ function go(path, replace) {
 }
 function M() { return S.MS; }
 function queue() { return S.MS ? S.MS.queue : []; }
-function curItem() { const q = queue(); return q.find((w) => w.id === S.turnId) || q[0] || null; }
-function fixTurn() { const q = queue(); if (!q.some((w) => w.id === S.turnId)) { S.turnId = q[0] ? q[0].id : null; if (S.screen === 'turn') history.replaceState(null, '', '#/turn' + (S.turnId ? '/' + encodeURIComponent(S.turnId) : '')); } }
+function curItem() { const q = queue(); const i = q.findIndex((w) => w.id === S.turnId); if (i >= 0) S.turnPos = i; return q[i >= 0 ? i : Math.min(S.turnPos, q.length - 1)] || null; }
+function fixTurn() { const q = queue(); if (!q.some((w) => w.id === S.turnId)) { const it = curItem(); S.turnId = it ? it.id : null; if (S.screen === 'turn') history.replaceState(null, '', '#/turn' + (S.turnId ? '/' + encodeURIComponent(S.turnId) : '')); } }
 function agentByLabel(l) { return S.MS.agents.find((a) => a.label === l) || null; }
 // The addresses of Board, Plan and Live open the same thing on Work (design 9).
 function oldAddress(p, q) {
