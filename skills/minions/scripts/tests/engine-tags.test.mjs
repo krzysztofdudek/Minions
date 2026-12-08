@@ -160,6 +160,20 @@ test('with no list, the lead brief says the engine takes no work and names the s
   assert.match(e.ok(['brief', `L${lead.no}`]), /^engine tags: none · the engine takes no work until a tag is listed, except a fix for a check red on the target; the list changes with the owner's words: .*set engine\.tags "<tags>" --words "<the owner's exact words>"$/m);
 }));
 
+test('a Ready card outside the engine tags that holds a card inside them is named by next, with the edit that puts it under them', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['set', 'engine.tags', 'release:0.4.0', '--words', 'the release is on']);
+  const holder = numberOf(e.ok(['add', 'the blocker', '--c', '[see] ok', '--tag', 'blocker', '--words', 'w']));
+  const held = numberOf(e.ok(['add', 'in the release', '--c', '[see] ok', '--tag', 'release:0.4.0', '--after', holder, '--words', 'w']));
+  const named = e.json(['next']).moves.find((m) => m.text === `card ${holder} holds card ${held} under the engine's tags, while it is outside them: the engine takes neither`);
+  assert.ok(named, 'next names the holder');
+  assert.match(named.cmd, new RegExp(`edit ${holder} --tag blocker --tag release:0\\.4\\.0`));
+  assert.doesNotMatch(dispatches(e), new RegExp(`dispatch ${holder}\\b`));
+  e.ok(['edit', holder, '--tag', 'blocker', '--tag', 'release:0.4.0', '--words', 'w']);
+  assert.doesNotMatch(e.ok(['next']), new RegExp(`card ${holder} holds`));
+  assert.match(dispatches(e), new RegExp(`dispatch ${holder}\\b`));
+}));
+
 test('the board page reads the engine tags and marks a Ready card outside them', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'release:0.4.0', '--words', 'the release is on']);

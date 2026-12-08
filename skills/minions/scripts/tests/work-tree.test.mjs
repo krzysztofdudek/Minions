@@ -187,6 +187,26 @@ test('a closed branch shows how many cards below wait on the owner, how many age
   }
 }));
 
+test('a card not done shows its evidence on the tree, as a done card does', { skip }, withEnv({}, async (e) => {
+  world(e);
+  const { child, url } = await serve(e);
+  const { browser, page } = await open(url, 1440, 900);
+  try {
+    await work(page, url);
+    await allOpen(page);
+    const { rows } = await (await fetch(url + 'state?tag=' + encodeURIComponent('release:1'))).json();
+    const withEvidence = Object.fromEntries(rows.filter((r) => r.column !== 'done' && (r.evidence || []).length).map((r) => [r.no, true]));
+    assert.ok(Object.keys(withEvidence).length > 0, 'release:1 holds cards with evidence that are not done');
+    await page.waitForFunction((want) => {
+      const shown = [...document.querySelectorAll('[data-act="tcard"]')].filter((b) => !b.closest('.cd.done') && want[b.dataset.arg.split('|').pop()]);
+      return shown.length > 0 && shown.every((b) => b.querySelector('.pev'));
+    }, withEvidence, { timeout: 15000 });
+  } finally {
+    await browser.close();
+    await stopServer(e, child);
+  }
+}));
+
 test('a chosen card shows its plain line, who works it or what it waits for, and the rules that reach it nearest first with where each hangs; a chosen branch shows what is left, the rules on it and from above; a done card shows the rules it was built under', { skip }, withEnv({}, async (e) => {
   const { piece } = world(e);
   e.ok(['edit', String(piece), '--plain', 'The piece shows at its real size.', '--words', 'w']);
