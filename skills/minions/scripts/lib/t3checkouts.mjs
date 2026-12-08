@@ -7,28 +7,20 @@ import { threadEnd, startedElsewhere } from './runners.mjs';
 import { realpath, plural } from './util.mjs';
 import { realMs } from './clock.mjs';
 
-// T3 names the checkout it makes for a thread t3-<id>-<id>; only such a checkout is T3's to remove
+// T3 names the checkout of each thread t3-<id>-<id>; only a checkout of that name is T3's to remove
 const T3_CHECKOUT = /^t3-[0-9a-f]+-[0-9a-f]+$/;
-// the thread's reply is the last object of an agent's log, so the end of the log is all that is read
-const TAIL = 64 * 1024;
+// a T3 agent's log is a few short lines that end with its thread; a longer log belongs to another runner
+const LOG_LIMIT = 256 * 1024;
 
-function logTail(file) {
-  let fd = null;
+function logText(file) {
   try {
-    fd = fs.openSync(file, 'r');
-    const size = fs.fstatSync(fd).size;
-    const from = Math.max(0, size - TAIL);
-    const buf = Buffer.alloc(size - from);
-    fs.readSync(fd, buf, 0, buf.length, from);
-    return buf.toString('utf8');
+    if (fs.statSync(file).size > LOG_LIMIT) return '';
+    return fs.readFileSync(file, 'utf8');
   } catch {
     return '';
-  } finally {
-    if (fd !== null) fs.closeSync(fd);
   }
 }
 
-// a final outcome is written into the agent's log, so a later look at the board does not ask T3 about it again
 function finalHere(text) {
   return text.split('\n').some((l) => l.includes('"minions":"checkout"') && /"state":"(removed|none)"/.test(l));
 }
@@ -41,9 +33,7 @@ function writeFinal(ctx, a, r) {
   } catch {}
 }
 
-// Removes the checkout T3 made for an agent's thread, with its branch and its dev container, once the thread has ended and nothing in the
-// checkout exists nowhere else. A checkout a batch or a review names is theirs: they remove it when they end. Only the states none and removed
-// are final; the others are looked at again on the next look.
+// a checkout that a batch or a review names is theirs: they remove it when they end
 export function dropT3Checkout(ctx, a, threadId) {
   const b = ctx.board();
   const ent = b.batches.get(a.ref) ?? b.reviews.get(a.ref) ?? b.leads.get(a.ref) ?? null;
@@ -68,7 +58,7 @@ export function dropT3Checkout(ctx, a, threadId) {
   if (dirty.length) return { state: 'stays', dir, reason: `it holds uncommitted changes in ${plural(dirty.length, 'file')}` };
   const head = git(dir, ['rev-parse', '--verify', '-q', 'HEAD'], { allowFail: true }).out;
   if (!head) return { state: 'unknown' };
-  // the commits reachable from the checkout's HEAD that no other ref holds: its own branch is left out, every other ref is named
+  // git's --exclude does not apply to --all here, so every other ref is passed by name; the checkout's own branch is left out
   const refs = git(repoDir, ['for-each-ref', '--format=^%(refname)'], { allowFail: true });
   if (!refs.ok) return { state: 'unknown' };
   const others = refs.out.split('\n').filter((x) => x && x !== (branch ? `^refs/heads/${branch}` : null));
@@ -90,11 +80,10 @@ function lineOf(a, r) {
   return null;
 }
 
-// the checkout of an agent that has just ended, as one line for the people who read the engine's report; null when there is nothing to say
 export function endedCheckout(ctx, a) {
   // a visit's checkout is the visit's own, and dropVisitCheckout removes it
   if (a.checkout) return null;
-  const text = logTail(ctx.local('agents', `A${a.first}.log`));
+  const text = logText(ctx.local('agents', `A${a.first}.log`));
   if (finalHere(text)) return null;
   const thread = threadEnd('t3-json', text)?.thread ?? null;
   if (!thread) return null;
@@ -103,14 +92,13 @@ export function endedCheckout(ctx, a) {
   return lineOf(a, r);
 }
 
-// Every finished agent of this machine whose checkout T3 may still hold: when a board is started here, these are removed as the agent's own end would have removed them.
 export function sweepT3Checkouts(ctx) {
   const b = ctx.board();
   let removed = 0;
   let stays = 0;
   for (const a of b.agents.values()) {
     if (a.state === 'running' || a.checkout || startedElsewhere(ctx, a)) continue;
-    const text = logTail(ctx.local('agents', `A${a.first}.log`));
+    const text = logText(ctx.local('agents', `A${a.first}.log`));
     if (finalHere(text)) continue;
     const thread = threadEnd('t3-json', text)?.thread ?? null;
     if (!thread) continue;

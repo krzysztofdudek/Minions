@@ -464,7 +464,6 @@ export function reconcileAgents(ctx) {
     const batch = a?.role === 'worker' && a.ref ? ctx.board().batches.get(a.ref) : null;
     if (batch && !ctx.board().isOpenBatch(batch)) releaseBatchEnvironment(ctx, batch);
   }
-  // a thread T3 made a checkout for leaves it behind when it ends: that checkout goes with the agent's end
   for (const end of ends) {
     const a = ctx.board().agents.get(end.agent);
     const said = a ? endedCheckout(ctx, a) : null;

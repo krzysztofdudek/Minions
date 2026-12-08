@@ -471,7 +471,7 @@ test('t3-workflow: a T3 checkout with uncommitted changes stays when its agent e
   fakeDocker(e);
   setup(e);
   e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
-  t.mode('dirty');
+  t.mode('dirty idle');
   addWork(e);
   const key = `minions-${writerOf(e)}-A1`;
   const wt = checkoutOf(e, key);
@@ -491,7 +491,7 @@ test('t3-workflow: a T3 checkout whose branch holds a commit that exists nowhere
   fakeDocker(e);
   setup(e);
   e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
-  t.mode('committed');
+  t.mode('committed idle');
   addWork(e);
   const key = `minions-${writerOf(e)}-A1`;
   const wt = checkoutOf(e, key);
@@ -507,7 +507,7 @@ test('t3-workflow: the checkout of an agent still running is never touched, also
   fakeDocker(e);
   setup(e);
   e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
-  t.mode('hold');
+  t.mode('hold idle');
   addWork(e);
   const key = `minions-${writerOf(e)}-A1`;
   const wt = checkoutOf(e, key);

@@ -307,7 +307,7 @@ export function cmdEngine(ctx) {
 }
 
 function sweptText(s) {
-  return `removed ${plural(s.removed, 'T3 checkout')} that finished agents left on this machine${s.stays ? ` · ${plural(s.stays, 'checkout')} stay: each holds changes or commits that exist nowhere else` : ''}`;
+  return `removed ${plural(s.removed, 'T3 checkout')} that finished agents left on this machine${s.stays ? ` · ${plural(s.stays, 'checkout')} stay: uncommitted changes or commits that exist nowhere else` : ''}`;
 }
 
 export function engineOnHere(ctx) {
@@ -316,7 +316,6 @@ export function engineOnHere(ctx) {
   const moved = b.engine.on && b.engine.machine && b.engine.machine !== machine ? b.engine.machine : null;
   const was = b.engine.on && b.engine.machine === machine;
   if (!was) ctx.append([{ do: 'engine', on: true, machine }]);
-  // a board started on this machine takes the checkouts that T3 left of its finished agents here, as each agent's end would have
   const swept = was ? null : sweepT3Checkouts(ctx);
   return { machine, moved, was: b.engine.on && !moved, swept, sweptText: swept && (swept.removed || swept.stays) ? sweptText(swept) : null };
 }
