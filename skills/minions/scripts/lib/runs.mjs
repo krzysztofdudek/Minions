@@ -330,14 +330,19 @@ export function runCommand(ctx, o) {
   return recordDone(ctx, o, { commit, dirty, r, flaky, tmpLog });
 }
 
-// node prints this last after an error it did not catch; read only when no Node process of the run could tell it, as in a container the run's environment does not reach
+// what a program prints last after an error it did not catch: Node's version line, or a Python traceback that ends in the error; read only when no Node process of the run could tell it, as in a container the run's environment does not reach, or when the program is not Node
 const UNCAUGHT_END = /(?:^|\n)Node\.js v\d+\.\d+\.\d+\s*$/;
+const UNCAUGHT_PYTHON_END = /(?:^|\n)Traceback \(most recent call last\):\r?\n(?:[ \t][^\r\n]*\r?\n|\r?\n)*[^\s][^\r\n]*\s*$/;
+
+function endsUncaught(output) {
+  return UNCAUGHT_END.test(output) || UNCAUGHT_PYTHON_END.test(output);
+}
 
 function recordDone(ctx, o, { commit, dirty, r, flaky = false, tmpLog }) {
   const output = readText(tmpLog);
   const tail = tailLines(output);
   const log = sha256File(tmpLog);
-  const uncaught = (r.uncaught ?? UNCAUGHT_END.test(output)) || undefined;
+  const uncaught = (r.uncaught ?? endsUncaught(output)) || undefined;
   const [ev] = ctx.append([(prev, nextNo) => ({
     do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, group: o.group ?? undefined, review: o.review ?? undefined,
     probe: o.probe ?? undefined, commit, dirty, state: 'done', exit: r.exit, secs: Math.round(r.secs * 10) / 10, tail,
