@@ -124,7 +124,7 @@ a.chip.bd { color: var(--gold); border-color: rgba(248,215,148,.25); }
 <script>
 'use strict';
 const S = {
-  data: null, err: null, connected: false, ready: false, screen: 'turn', mode: 'wide', turnId: null, turnShown: null, card: {},
+  data: null, err: null, connected: false, ready: false, screen: 'turn', mode: 'wide', turnId: null, turnPos: 0, turnShown: null, card: {},
   MS: { cards: {}, st: { titles: {}, roles: {} } }, queue: [], total: 0, frameSrc: '', folds: new Set(),
 };
 /*__BOARD_CODE__*/
@@ -154,7 +154,10 @@ function rebuild() {
 }
 function queue() { return S.queue; }
 function curItem() {
-  const it = S.queue.find((w) => w.id === S.turnId) || S.queue[0] || null;
+  const i = S.queue.findIndex((w) => w.id === S.turnId);
+  if (i >= 0) S.turnPos = i;
+  const it = S.queue[i >= 0 ? i : Math.min(S.turnPos, S.queue.length - 1)] || null;
+  if (it && it.id !== S.turnId) select(it.id);
   if (it) S.MS = { cards: {}, st: { titles: it.titles, roles: it.roles } };
   return it;
 }
