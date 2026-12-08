@@ -1487,6 +1487,10 @@ export function cmdDecide(ctx) {
     const p = parseLabel(u);
     if (/^\d{4}-\d{2}-\d{2}$/.test(u)) until = untilDate(ctx, u);
     else until = p && p.kind === 'card' && (!p.alias || b.find('card', p.no)) ? ctx.resolve(u, ['card']).id : 'tag:' + tagArg(ctx, u);
+    if (until.startsWith('tag:')) {
+      const closed = b.closedAbove(until.slice(4));
+      if (closed) throw new Refusal(`${closed === until.slice(4) ? `the tag ${closed} is closed` : `the tag ${until.slice(4)} stands under ${closed}, which is closed`}: a rule that lasts until it would end at once and reach nobody, since the rules of ${closed} have ended; nothing is recorded`, 'use an open tag, a date or a card instead');
+    }
   }
   const over = overArg(ctx, { scope, boundary: a.bool('boundary'), replaces });
   const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), over: over.length ? over.map((x) => x.id) : undefined, accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined, meets: 'card' }]);
