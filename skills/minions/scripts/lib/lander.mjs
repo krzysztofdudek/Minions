@@ -1,9 +1,10 @@
 import { Worker } from 'node:worker_threads';
 
-// The engine's landings run in a thread of their own, one pass at a time, so a landing check of minutes holds back nothing else.
+// The engine's landings and its standing-probe sweeps each run in a thread of their own (a lane), one pass at a time, so a landing check or a sweep of minutes holds back nothing else.
 export class Lander {
-  constructor(root, { log, ended }) {
+  constructor(root, { log, ended, lane = 'land' }) {
     this.root = root;
+    this.lane = lane;
     this.log = log;
     this.ended = ended;
     this.told = new Int32Array(new SharedArrayBuffer(4));
@@ -16,7 +17,7 @@ export class Lander {
   }
 
   open() {
-    const w = new Worker(new URL('./landing-thread.mjs', import.meta.url), { workerData: { root: this.root, told: this.told } });
+    const w = new Worker(new URL('./lane-thread.mjs', import.meta.url), { workerData: { root: this.root, told: this.told, lane: this.lane } });
     w.on('message', (m) => {
       if (m.said != null) this.log(m.said);
       if (m.checking != null) this.checking = m.checking;
