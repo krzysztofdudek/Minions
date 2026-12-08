@@ -13,17 +13,17 @@ const lines = (out) => out.split('\n').filter((l) => l.startsWith('model: '));
 
 test('difficulty: add, a list and edit take it, ordinary when not given, another value is refused', withEnv({}, (e) => {
   e.ok(['init', 'g', ...words]);
-  e.ok(['add', 'plain card', '--c', '[see] ok', ...words]);
-  e.ok(['add', 'a hard card', '--c', '[see] ok', '--difficulty', 'hard', ...words]);
+  e.ok(['add', '--tag', 'feature:work', 'plain card', '--c', '[see] ok', ...words]);
+  e.ok(['add', '--tag', 'feature:work', 'a hard card', '--c', '[see] ok', '--difficulty', 'hard', ...words]);
   const file = path.join(e.base, 'cards.json');
   fs.writeFileSync(file, JSON.stringify({ defaults: { difficulty: 'mechanical' }, cards: [{ title: 'listed one', criteria: ['[see] ok'] }, { title: 'listed two', criteria: ['[see] ok'], difficulty: 'hardest' }] }));
-  e.ok(['add', '--file', file, ...words]);
+  e.ok(['add', '--tag', 'feature:work', '--file', file, ...words]);
   assert.deepEqual([1, 2, 3, 4].map((n) => show(e, n)), ['ordinary', 'hard', 'mechanical', 'hardest']);
   assert.match(e.ok(['show', '2']), /difficulty hard/);
   assert.doesNotMatch(e.ok(['show', '1']), /difficulty/);
   e.ok(['edit', '1', '--difficulty', 'mechanical']);
   assert.equal(show(e, 1), 'mechanical');
-  assert.match(e.run(['add', 'x', '--c', '[see] ok', '--difficulty', 'easy', ...words]).err, /difficulty is mechanical, ordinary, hard or hardest, got easy/);
+  assert.match(e.run(['add', '--tag', 'feature:work', 'x', '--c', '[see] ok', '--difficulty', 'easy', ...words]).err, /difficulty is mechanical, ordinary, hard or hardest, got easy/);
   assert.match(e.run(['edit', '1', '--difficulty', 'easy']).err, /difficulty is mechanical/);
 }));
 
@@ -33,8 +33,8 @@ test('difficulty: a found entry carries it; a batch takes the hardest card; a re
     e.ok(['set', `agents.worker.${d}`, `w-${d} effort=low`, ...words]);
     e.ok(['set', `agents.reviewer.${d}`, `r-${d} provider=p1 effort=high`, ...words]);
   }
-  e.ok(['add', 'one', '--c', '[see] ok', '--difficulty', 'mechanical', '--class', 'critical', ...words]);
-  e.ok(['add', 'two', '--c', '[see] ok', '--difficulty', 'ordinary', ...words]);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', '[see] ok', '--difficulty', 'mechanical', '--class', 'critical', ...words]);
+  e.ok(['add', '--tag', 'feature:work', 'two', '--c', '[see] ok', '--difficulty', 'ordinary', ...words]);
   const out = e.ok(['dispatch', '1', '2']);
   assert.deepEqual(lines(out), ['model: w-ordinary · effort=low · from agents.worker.ordinary, as no card has a worker pick']);
   const wt = out.match(/^B1 open: .* · (.+)$/m)[1];
@@ -53,7 +53,7 @@ test('difficulty: a found entry carries it; a batch takes the hardest card; a re
 
 test('difficulty: a bad found entry records nothing; a bad table entry is refused', withEnv({}, (e) => {
   e.ok(['init', 'g', ...words]);
-  e.ok(['add', 'one', '--c', '[see] ok', ...words]);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', '[see] ok', ...words]);
   const wt = e.ok(['dispatch', '1']).match(/^B1 open: .* · (.+)$/m)[1];
   commitFile(wt, 'a.txt', 'a\n', '1: a');
   fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({ cards: { 1: 'done' }, found: [{ title: 'x', plain: 'The owner would lose time.', difficulty: 'easy' }] }));
@@ -66,7 +66,7 @@ test('difficulty: a bad found entry records nothing; a bad table entry is refuse
 test('difficulty: a board with only models keys is read by class as before, also after runner preset', withEnv({}, (e) => {
   e.ok(['init', 'g', ...words]);
   e.ok(['set', 'models.worker.critical', 'old-big', ...words]);
-  e.ok(['add', 'one', '--c', '[see] ok', '--class', 'critical', '--difficulty', 'mechanical', ...words]);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', '[see] ok', '--class', 'critical', '--difficulty', 'mechanical', ...words]);
   const preset = e.ok(['runner', 'preset', 'claude', ...words]);
   assert.match(preset, /kept as you set them: models\.worker\.\*/);
   const config = e.json(['config']);
@@ -111,8 +111,9 @@ test('difficulty: the engine starts what the table names for the batch and says 
   const fake = script(e, 'fake.mjs', `import fs from 'node:fs';\nfs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify(process.argv.slice(2)));\n`);
   e.ok(['set', 'runner.worker.cmd', `${fake} {prompt} --model {model} --effort {effort}`, ...words]);
   e.ok(['set', 'agents.worker.hard', 'big provider=p1 effort=high', ...words]);
-  e.ok(['add', 'one', '--c', '[see] ok', '--difficulty', 'hard', ...words]);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', '[see] ok', '--difficulty', 'hard', ...words]);
   e.ok(['engine', 'on', ...words]);
+  e.ok(['set', 'engine.tags', 'feature:work', ...words]);
   const out = e.ok(['_engine', '--once']);
   assert.match(out, /A1 worker w1 started on B1 · model: big · provider=p1 · effort=high · from agents\.worker\.hard, as no card has a worker pick · the runner command takes no provider/);
   assert.deepEqual((await jsonWhenWhole(seen)).slice(1), ['--model', 'big', '--effort', 'high']);
@@ -122,7 +123,7 @@ test('difficulty: the engine starts what the table names for the batch and says 
 
 test('difficulty: a finding of a review takes it; another value is refused before anything is recorded', withEnv({}, (e) => {
   e.ok(['init', 'g', ...words]);
-  e.ok(['add', 'one', '--c', '[see] ok', '--class', 'critical', ...words]);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', '[see] ok', '--class', 'critical', ...words]);
   const wt = e.ok(['dispatch', '1']).match(/^B1 open: .* · (.+)$/m)[1];
   commitFile(wt, 'a.txt', 'a\n', '1: a');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });

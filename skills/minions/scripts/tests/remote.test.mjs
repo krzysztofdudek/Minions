@@ -114,11 +114,12 @@ test('remote: a lead in another session, on a board that is not the top of the m
   const b = board(e, dir);
   const seen = path.join(e.base, 'lead.json');
   b.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  b.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   b.ok(['set', 'runner.worker.cmd', `${script(e, 'stuck.mjs', STUCK)} {prompt}`, '--words', 'w']);
   b.ok(['set', 'runner.lead.cmd', `${script(e, 'lead.mjs', away(LEAD_PART))} {repo} {ref} ${quote(seen)} {prompt}`, '--words', 'w']);
   b.ok(['set', 'runner.lead.session', 'remote', '--words', 'w']);
   b.ok(['engine', 'on', '--words', 'drive']);
-  b.ok(['add', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
+  b.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
   b.tick();
   await b.settle();
   assert.match(b.tick(), /A2 lead lead started on L1/);
@@ -135,7 +136,8 @@ test('remote: a lead in another session, on a board that is not the top of the m
 
 test('remote: a worker brief read with --root prints its run and report commands with --root', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
-  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
   e.ok(['dispatch', '1']);
   const elsewhere = path.join(e.base, 'elsewhere');
   fs.mkdirSync(elsewhere);
@@ -151,11 +153,12 @@ test('remote: a reviewer in another session, at a path with a space, gets no --r
   const b = board(e, e.dir);
   const seen = path.join(e.base, 'reviewer.json');
   b.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  b.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   b.ok(['set', 'runner.worker.cmd', `${script(e, 'worker.mjs', WORKER)} {prompt}`, '--words', 'w']);
   b.ok(['set', 'runner.reviewer.cmd', `${script(e, 'reviewer.mjs', away(REVIEWER_PART))} {repo} {ref} ${quote(seen)} {prompt}`, '--words', 'w']);
   b.ok(['set', 'runner.reviewer.session', 'remote', '--words', 'w']);
   b.ok(['engine', 'on', '--words', 'drive']);
-  b.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+  b.ok(['add', '--tag', 'feature:work', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
   b.tick();
   await b.settle();
   assert.match(b.tick(), /A2 reviewer r1 started on V1/);
@@ -176,11 +179,12 @@ test('remote: a reviewer in another session on a board in a folder whose name ho
   const b = board(e, dir);
   const seen = path.join(e.base, 'reviewer.json');
   b.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  b.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   b.ok(['set', 'runner.worker.cmd', `${script(e, 'worker.mjs', WORKER)} {prompt}`, '--words', 'w']);
   b.ok(['set', 'runner.reviewer.cmd', `${script(e, 'reviewer.mjs', away(REVIEWER_PART))} {repo} {ref} ${quote(seen)} {prompt}`, '--words', 'w']);
   b.ok(['set', 'runner.reviewer.session', 'remote', '--words', 'w']);
   b.ok(['engine', 'on', '--words', 'drive']);
-  b.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+  b.ok(['add', '--tag', 'feature:work', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
   b.tick();
   await b.settle();
   assert.match(b.tick(), /A2 reviewer r1 started on V1/);
@@ -199,11 +203,12 @@ test('remote: a worker that brings its own checkout is started on a board in a f
   const b = board(e, dir);
   const seen = path.join(e.base, 'worker.txt');
   b.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  b.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   b.ok(['set', 'runner.worker.cmd', `${script(e, 'seen.mjs', "import fs from 'node:fs';\nfs.writeFileSync(process.argv[2], process.argv[3]);\n")} ${quote(seen)} {prompt}`, '--words', 'w']);
   b.ok(['set', 'runner.worker.session', 'remote', '--words', 'w']);
   b.ok(['set', 'dispatch.bring', 'true', '--words', 'w']);
   b.ok(['engine', 'on', '--words', 'drive']);
-  b.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  b.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
   assert.match(b.tick(), /A1 worker w1 started on B1/);
   await b.settle();
   const prompt = fs.readFileSync(seen, 'utf8');
@@ -229,11 +234,12 @@ const files = walk(${JSON.stringify(path.join(e.dir, '.minions'))}).map((f) => [
 fs.writeFileSync(${JSON.stringify(held)}, JSON.stringify(files));
 `;
   b.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  b.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   b.ok(['set', 'runner.worker.cmd', `${script(e, 'worker.mjs', WORKER)} {prompt}`, '--words', 'w']);
   b.ok(['set', 'runner.reviewer.cmd', `${script(e, 'reviewer.mjs', away(spy + REVIEWER_PART))} {repo} {ref} ${quote(seen)}`, '--words', 'w']);
   b.ok(['set', 'runner.reviewer.session', 'remote', '--words', 'w']);
   b.ok(['engine', 'on', '--words', 'drive']);
-  b.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+  b.ok(['add', '--tag', 'feature:work', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
   b.tick();
   await b.settle();
   assert.match(b.tick(), /A2 reviewer r1 started on V1/);
@@ -251,6 +257,7 @@ fs.writeFileSync(${JSON.stringify(held)}, JSON.stringify(files));
 test('remote: the events a test reads skip a line that is still being written, and count it once it is whole', withEnv({}, (e) => {
   const b = board(e, e.dir);
   b.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  b.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   const before = b.events().length;
   const file = path.join(e.dir, '.minions', 'events', 'writing.jsonl');
   const line = '{"id":"lead.9","n":9,"at":"2026-12-07T10:00:00Z","by":"lead","do":"card.add","no":9}';

@@ -9,7 +9,8 @@ const ADD = ['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'Th
 
 function setup(e) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
-  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
 }
 
 function refused(e, args, opts, who) {
@@ -135,7 +136,7 @@ test('the main checkout of a repository whose card was worked in place takes the
   makeRepo(product);
   setup(e);
   e.ok(['repo', 'add', 'product', product]);
-  e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--repo', 'product', '--class', 'critical', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'b', '--repo', 'product', '--class', 'critical', '--words', 'w']);
   const there = { cwd: product };
   const root = ['--root', e.dir];
   e.ok(['dispatch', '2', '--here', ...root], there);

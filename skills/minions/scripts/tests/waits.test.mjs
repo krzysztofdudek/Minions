@@ -68,7 +68,7 @@ test('a lead that hands in without naming a record is a failed call and health c
 
 test('the lead of a card in consideration that is about commissioned work is offered the move into Ready, and that move lets its call close', withEnv({}, (e) => {
   setup(e);
-  e.ok(['add', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
   e.ok(['add', 'a defect in it', '--kind', 'defect', '--c', 'it works', '--caused-by', '1', '--plain', 'You would find things sooner.']);
   e.ok(['consider', '2', '--note', 'worth a look']);
   const l = openLead(libCtx(e), 'considering', e.events().filter((x) => x.do === 'card.add')[1].id);
@@ -98,7 +98,7 @@ test('a reported batch the engine has not landed shows in health with how long a
   setup(e);
   lead(e);
   e.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
-  e.ok(['add', 'one', '--c', '[run] it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', '[run] it works', '--area', 'a', '--words', 'w']);
   tick(e);
   await settle(e);
   assert.equal(e.json(['show', 'B1']).state, 'reported');
@@ -124,7 +124,7 @@ test('a reported batch the engine has not landed shows in health with how long a
 test('a card that stopped twice on a question shows in health with how long and the rule as its move; the engine raises one lead on it, and a rule for its workers ends the wait', withEnv({}, async (e) => {
   setup(e, { check: true });
   e.ok(['engine', 'off', '--words', 'by hand']);
-  e.ok(['add', 'pick a db', '--c', '[run] it works', '--area', 'db', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'pick a db', '--c', '[run] it works', '--area', 'db', '--words', 'w']);
   const inbox = path.join(e.dir, '.minions', 'local', 'inbox');
   let wt = null;
   const stop = (note) => {
@@ -158,7 +158,7 @@ test('an agent silent past agent.silent shows in health with how long and its lo
   lead(e);
   e.ok(['set', 'agent.silent', '0', '--words', 'at once']);
   e.ok(['set', 'wait.limit', '0', '--words', 'at once']);
-  e.ok(['add', 'one', '--c', '[run] it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', '[run] it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
   const [w] = waits(e);
   assert.equal(w.kind, 'silent');
@@ -189,7 +189,7 @@ test('a card in two open batches shows in health with how long and the cancel as
   const mac = onMachine(e, w.one.m, 'Mac');
   const gaia = onMachine(e, w.two.m, 'Gaia');
   mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
-  mac.ok(['add', 'the card', '--c', '[see] it shows', '--area', 'a', '--words', 'w']);
+  mac.ok(['add', '--tag', 'feature:work', 'the card', '--c', '[see] it shows', '--area', 'a', '--words', 'w']);
   mac.ok(['sync']);
   gaia.ok(['sync']);
   mac.ok(['dispatch', '1', '--here', '--worker', 'w-mac']);
@@ -235,7 +235,7 @@ test('health counts the files of landing conflicts over the last 7 days, the mos
 test('a defect with no probe and no check of its own shows in health, and the engine raises one lead on it at once to show its fault; the probe that lead records puts it on the next dispatch', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD_SHOWS), '--words', 'use the script']);
-  e.ok(['add', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
   assert.match(e.ok(['health', 'waits']), /card 1 has nothing a command can run to show its fault/);
   assert.match(tick(e), /L1 wait on 1\b/);
   await settle(e);
@@ -253,7 +253,7 @@ test('a defect with no probe and no check of its own shows in health, and the en
 test('a defect whose check is green on the target gets one lead to show its fault, and no second one while that call stands', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD_SHOWS), '--words', 'use the script']);
-  e.ok(['add', 'the search box jumps', '--kind', 'defect', '--c', '[run] the search box stays on its row', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'the search box jumps', '--kind', 'defect', '--c', '[run] the search box stays on its row', '--words', 'w']);
   assert.match(tick(e), /L1 wait on 1\b/);
   await settle(e);
   assert.match(tick(e), /B1 dispatched: 1 card/);
@@ -267,8 +267,8 @@ const closeAsBefore = (e, l, outcome = { failed: true }) => libCtx(e).append([{ 
 test('a ready defect and an idea whose lead call closed without moving them are called again with nothing new written on them, at most attempts times, and then the owner gets one question about each', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', 'process.exit(0)\n'), '--words', 'use the script']);
-  e.ok(['add', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
-  e.ok(['add', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
   e.ok(['add', 'the list is slow', '--kind', 'defect', '--caused-by', '1', '--plain', 'You would find things sooner.']);
   const calls = (kind) => of(e, 'lead.open').filter((l) => l.situation === kind);
   for (let i = 1; i <= 3; i++) {
@@ -297,7 +297,7 @@ test('a ready defect and an idea whose lead call closed without moving them are 
 test('a lead that writes something about the defect each time without moving it does not start the count again', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', 'process.exit(0)\n'), '--words', 'use the script']);
-  e.ok(['add', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
   for (let i = 0; i < 5; i++) {
     tick(e);
     await settle(e);
@@ -313,7 +313,7 @@ test('a lead that writes something about the defect each time without moving it 
 test('a wait call closes when it names another open card that holds its defect, and the defect is called again once that card is done', withEnv({}, async (e) => {
   setup(e);
   lead(e, `${HEAD}process.exit(0);\n`);
-  e.ok(['add', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
   assert.match(tick(e), /L1 wait on 1\b/);
   await settle(e);
   assert.match(e.run(['lead', 'L1', '--note', 'Nothing to decide']).all, /L1 cannot close yet: card 1 has nothing a command can run to show its fault.*minions accept 1 --note/);
@@ -328,7 +328,7 @@ test('a wait call closes when it names another open card that holds its defect, 
 test('a defect the lead cannot show is settled by the lead itself, with no question to the owner: the lead takes it into work on its note, and a worker is given it', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD_TAKES), '--words', 'use the script']);
-  e.ok(['add', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
   assert.match(tick(e), /L1 wait on 1\b/);
   await settle(e);
   assert.equal(e.json(['show', 'L1']).state, 'closed');
@@ -340,7 +340,7 @@ test('a defect the lead cannot show is settled by the lead itself, with no quest
 test('a defect the lead cannot show is dropped by the lead with its reason, with no question to the owner, and nothing waits for it afterwards', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD_DROPS), '--words', 'use the script']);
-  e.ok(['add', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
   assert.match(tick(e), /L1 wait on 1\b/);
   await settle(e);
   assert.equal(e.json(['show', 'L1']).state, 'closed');
@@ -353,7 +353,7 @@ test('a defect the lead cannot show is dropped by the lead with its reason, with
 test('the owner\'s answer about a defect the lead cannot show holds the card until his answer is read, and the next call is offered the move that takes it into work on his word', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD_ASKS), '--words', 'use the script']);
-  e.ok(['add', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
   assert.match(tick(e), /L1 wait on 1\b/);
   await settle(e);
   assert.equal(e.json(['show', 'L1']).state, 'closed');
