@@ -2302,7 +2302,7 @@ function areaRow(tag, area, depth) {
 // closed with its counts until he opens it. A tap folds a branch the limit opened, and the fold holds until the limit changes.
 function treeAuto() { return treeLimited() && S.treeAll <= TREE_AUTO; }
 function treeShut() {
-  const sig = JSON.stringify([S.wv, S.why, S.wq.trim(), S.warea, S.wref, S.focus]);
+  const sig = JSON.stringify([S.wv, S.why, S.wq.trim(), S.warea, S.wref]);
   if (S.treeShutSig !== sig) { S.treeShutSig = sig; S.treeShut = new Set(); S.treeLim = new Set(); }
   return S.treeShut;
 }
