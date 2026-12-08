@@ -5,6 +5,7 @@ import { rootCtx, stateSignature, aged } from './server.mjs';
 import { boardJson, sinceState, withSince } from './views.mjs';
 import { seriesState, cardState } from './live.mjs';
 import { healthDetail } from './health.mjs';
+import { requirementsScreen } from './reqscreen.mjs';
 import { boardSummary } from './hub.mjs';
 import { realMs, testClock } from './clock.mjs';
 import { Refusal } from './util.mjs';
@@ -89,7 +90,7 @@ function detail(job) {
     rec.moved = false;
   }
   try {
-    const value = job.kind === 'summary' ? boardSummary(job.root, job.arg, rec.ctx) : job.kind === 'tag' ? seriesState(rec.ctx, job.arg) : job.kind === 'card' ? cardState(rec.ctx, job.arg, { hubbed: job.hubbed }) : healthDetail(rec.ctx, job.arg);
+    const value = job.kind === 'summary' ? boardSummary(job.root, job.arg, rec.ctx) : job.kind === 'tag' ? seriesState(rec.ctx, job.arg) : job.kind === 'card' ? cardState(rec.ctx, job.arg, { hubbed: job.hubbed }) : job.kind === 'requirements' ? requirementsScreen(rec.ctx, job.arg) : healthDetail(rec.ctx, job.arg);
     return { json: JSON.stringify(value), built };
   } catch (e) {
     if (e instanceof Refusal) return { refusal: e.message, built };
