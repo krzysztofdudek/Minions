@@ -371,9 +371,22 @@ test('serve --stop keeps the record of a living server while another server answ
   const url = `http://127.0.0.1:${port}/`;
   const file = path.join(e.dir, '.minions', 'local', 'server.json');
   fs.writeFileSync(file, JSON.stringify({ pid: mine.pid, engine: null, port, url, started: new Date().toISOString(), id: 'recorded-server' }));
+  // the tool asks the stranger above for its id, so the tool must run while this process keeps answering: never with spawnSync
+  const tool = (args) => new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [SCRIPT, ...args], { cwd: e.dir, env: e.env() });
+    let out = '';
+    let all = '';
+    child.stdout.on('data', (d) => { out += d; all += d; });
+    child.stderr.on('data', (d) => { all += d; });
+    const late = setTimeout(() => child.kill('SIGKILL'), PATIENCE);
+    child.once('error', (err) => { clearTimeout(late); reject(err); });
+    child.once('close', (code) => { clearTimeout(late); resolve({ code, out, all }); });
+  });
   try {
-    assert.equal(e.ok(['serve', '--status']).trim(), `no answer from ${url}; its process ${mine.pid} still runs`);
-    const stop = e.run(['serve', '--stop']);
+    const status = await tool(['serve', '--status']);
+    assert.equal(status.code, 0, status.all);
+    assert.equal(status.out.trim(), `no answer from ${url}; its process ${mine.pid} still runs`);
+    const stop = await tool(['serve', '--stop']);
     assert.notEqual(stop.code, 0);
     assert.match(stop.all, /was not stopped/);
     assert.ok(fs.existsSync(file), 'the record is gone');
