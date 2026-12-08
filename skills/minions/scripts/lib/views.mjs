@@ -23,7 +23,7 @@ import { lastLine } from './agentlog.mjs';
 import { reviewStalled, stallText } from './engine.mjs';
 import { keptBranch } from './batches.mjs';
 import { showRef, refRows } from './refs.mjs';
-import { tagArg, byFamily, familiesOf, familyOf, canonTag, actName, tagEventText, tickedTag } from './tags.mjs';
+import { tagArg, byFamily, familiesOf, familyOf, canonTag, actName, tagEventText, tickedTag, sortTags } from './tags.mjs';
 import { handoverLines, handoverJson, boardName } from './handover.mjs';
 import { owedLines, openDuties, dutyJson, momentText } from './owed.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
@@ -146,6 +146,12 @@ export function consoleRules(b) {
   const d = b.decisionsFor('lead', []);
   const lines = (list) => list.sort((x, y) => y.n - x.n).map((x) => `- ${cut(decisionLine(b, x).replace(/\s+/g, ' '), 200)}`);
   return { boundaries: lines(d.boundaries), rules: lines(d.rules) };
+}
+
+export function openTagRules(b) {
+  const live = b.decisionsInForce().filter((d) => !b.decisionReach(d).once).map((d) => b.decisionReach(d).filters);
+  const tags = new Set([...b.seriesTags(), ...live.flat().filter((f) => f.startsWith('tag:')).map((f) => f.slice(4))]);
+  return sortTags([...tags]).filter((t) => !b.tagInClosedBranch(t)).map((tag) => ({ tag, count: live.filter((fs) => fs.includes(`tag:${tag}`)).length })).filter((x) => x.count);
 }
 
 export function columnCounts(b) {

@@ -237,6 +237,10 @@ boundaries and rules for you:
   A card with a plain line shows it first (`for the owner: …`) and its why under it as `why, for agents: …`; a card without one shows `why: …` as before.
 - `show <tag>`, or `show tag:<t>`, which a tag written like a label needs: its title, how many of its cards are done and its state; when it has a parent, the line `under: <root> › … › <tag>`; when tags stand under it, `tags under it:` and each of them at its depth, with its title, how many of its cards are done and its state; its criteria with the owner's ticks; his words when it was given a title or criteria; its cards with their columns; the rules scoped to it; and its history from the record, who did what, when and with which words.
   `--json` gives `{ tag, family, title, state, declared, done, total, columns, criteria, rules, by, words, parent, ancestors: [<nearest first>], children: [{ tag, title, state, done, total, children }], cards, history: [{ at, by, words, what }] }`.
+- `rules <card>`, `rules tag:<t>` or `rules area:<a>`: the rules a brief would hold, each with its ground in brackets.
+  A card prints the boundaries and the rules of its worker brief: the brief of its open batch, or of the card alone when no open batch carries it.
+  A tag or an area prints the boundaries, the rules that hold on the whole board, and every rule that hangs on it or above it, for every role; each line names the role of its rule.
+  `--json` gives `{ rules: [{ label, text, by, boundary, reach }] }`, where `reach` holds the rule's `roles` and `filters`.
 - `show D<n>`: the decision, whether it is in force, what built under it, and, when its `accepts` let cards in, each of those cards with its column, also after the decision has ended (`let in 2 cards:`; `--json` gives `letIn`).
 - `show ref <system>:<key>`: every card that carries the reference, by column, under one line of where the whole stands (6.7) with how many of its cards stand in each column: `jira:ABC-12 · in work · 3 cards: 1 ideas · 1 ready · 1 done`.
   `--json` gives `{ ref, system, key, stand, columns, cards: [{ no, title, column, kind, class, refs }] }`.
@@ -618,6 +622,10 @@ A batch that has a worktree lands in that worktree, so the target is never touch
    When the branch holds commits made after the report, they did not land: the worktree and the branch stay, and the answer says so, also when the landing is recorded after a stop (below) (`2 commits on <branch> came after the report and did not land; the branch and <worktree> stay`).
    A landing that ran nothing in the worktree (a busy landing finished, one recorded after a stop, one found in a pull request's target on the tree that was checked) can meet uncommitted changes there: the worktree and the branch stay, and the answer says so (`uncommitted changes in <worktree> did not land (<files>); the branch and the worktree stay`).
    Prints `B3 landed at abc1234 · fast green in 41 s (R14) · probes 63/63 · cards 21 22 done, 25 back in Ready`.
+   Then, when `deliver` is local, every other reported batch of that repository that the new tip puts in conflict goes back at once, not at its own landing, whether it waits for its turn, for a review or for its check.
+   The tool merges the new tip with each batch's reported tip in memory (`git merge-tree`), so no checkout is touched, its uncommitted changes and its branch included; a batch that changes the same files without a conflict stays reported, since its own landing merges clean.
+   Each one in conflict records a `batch.fail` of kind `conflict` naming the files and the new tip, the same failure a landing conflict records, so it is no attempt and its brief says to merge the target; the answer adds `B4 back to its worker: B3 put it in conflict with <target> in <files> while it waited to land: merge <target> into its branch, resolve, commit, report again`.
+   Left alone: a batch held by a question, standing on another open batch, left without the batch it stands on, worked in place, on another machine, busy, or itself being landed.
 7. When the debt is now over a threshold, or a card has waited for a look longer than `checkpoint.look`, adds `debt 16 cards, 2300 lines: review due (minions review --debt)`.
 
 A stop at any point leaves the target either before the landing, or at `M` with green runs recorded.
