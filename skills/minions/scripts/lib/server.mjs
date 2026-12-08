@@ -207,6 +207,7 @@ const STATE_WORKER = fileURLToPath(new URL('./state-worker.mjs', import.meta.url
 export const settle = (built) => ((built.took ?? 0) < 250 ? 0 : 3 * built.took);
 // a build shorter than this is redone on every change; a longer one waits for three times its own length, so that builds do not pile up
 const QUICK_BUILD = 100;
+const DETAILS_AFTER = 5000;
 const windowOf = (built) => ((built.took ?? 0) < QUICK_BUILD ? 0 : 3 * built.took);
 
 function stamp(file) {
@@ -332,6 +333,7 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
   const reader = stateWorker(root);
   let drops = 0;
   let builds = 0;
+  let closed = false;
   const gen = () => changes?.gen ?? 0;
   // the worker reports the builds it made: one for each change of the board, however many moments read it
   const ask = (job) => worker.ask({ ...job, drops, maxAge }).then((r) => {
@@ -415,9 +417,16 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
     return h.latest.get(enc) ?? h.asking.get(key);
   };
   return {
-    // the board comes first: the details thread starts reading once it is built, so the two do not slow each other at the start
+    // the board comes first: the details thread starts reading once it is built, or after a few seconds on a board that takes longer,
+    // so that a small board is not slowed at the start and a large one does not make its details wait for the whole build
     warm: () => {
-      const details = () => reader.ask({ kind: 'warm', drops, maxAge }).catch(() => {});
+      let started = false;
+      const details = () => {
+        if (started || closed) return;
+        started = true;
+        reader.ask({ kind: 'warm', drops, maxAge }).catch(() => {});
+      };
+      setTimeout(details, DETAILS_AFTER).unref();
       kick(null).then(details, details);
     },
     drop: () => { drops += 1; },
@@ -433,6 +442,7 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
     detail: (job) => reader.ask({ ...job, drops, maxAge }),
     summary: (hubPid) => ask({ kind: 'summary', arg: hubPid }).then((r) => JSON.parse(r.json)),
     close: () => {
+      closed = true;
       for (const t of timers.values()) clearTimeout(t);
       timers.clear();
       held.clear();
