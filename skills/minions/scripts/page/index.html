@@ -1222,7 +1222,7 @@ const S = {
   f: { tags: [], areas: [], refs: [], q: '', label: 'tag', parked: false }, phonePane: {},
   folds: new Set(),
   held: { work: 0, queue: 0 }, hover: { work: false, queue: false }, now: false, focus: null, focusGone: null, keep: [], tapGroup: null,
-  planGroup: null, planChanged: false, branchSel: null, agentSel: null, treeOpen: new Set(), treeMore: new Set(), treeDone: new Set(), treeHits: 0,
+  planGroup: null, planChanged: false, branchSel: null, agentSel: null, treeOpen: new Set(), treeMore: new Set(), treeDone: new Set(), treeHits: 0, treeShut: new Set(), treeShutSig: '',
   viewKey: null, scrolls: {}, ready: false, booted: false, nextAll: false,
   data: null, shown: null, M: null, MS: null, hide: new Set(), hideCards: new Set(), dropped: null, hideWords: false, loadErr: null,
   card: {}, tagData: {}, health: {}
@@ -2136,8 +2136,15 @@ function treeHits(key, away, seen) {
   const c = treeCards(key, away);
   return c.rows.concat(c.done).filter(treeMatch).length + treeKids(key, away || key === TREE_AWAY).reduce((n, t) => n + treeHits(t, away || key === TREE_AWAY, seen), 0);
 }
+const treeAuto = () => treeLimited() && S.treeHits <= TREE_AUTO;
+// A branch the limit opened by itself folds on a tap until the limit changes (design 5.5).
+function treeShut() {
+  const sig = JSON.stringify([S.f.tags, S.f.areas, S.f.refs, S.f.q.trim(), S.planChanged, S.focus]);
+  if (S.treeShutSig !== sig) { S.treeShutSig = sig; S.treeShut = new Set(); }
+  return S.treeShut;
+}
 function treeIsOpen(key, away) {
-  if (treeLimited() && S.treeHits <= TREE_AUTO) return treeHits(key, away) > 0;
+  if (treeAuto()) return treeHits(key, away) > 0 && !treeShut().has(key);
   return S.treeOpen.has(key);
 }
 function treeChain(key) {
@@ -3241,7 +3248,11 @@ const ACT = {
   laterback: (a) => doAct({ do: 'later', item: a, back: true }, { text: 'Brought ' + a + ' back.' }),
   tickcard: (a) => { const w = queue().find((x) => x.tick === cno(a)); if (w) go('turn/' + encodeURIComponent(w.id)); },
   ffold: (a) => { if (S.folds.has(a)) S.folds.delete(a); else S.folds.add(a); renderBodyKeep(); },
-  tbranch: (a) => { const was = S.treeOpen.has(a); if (was && S.branchSel === a && S.sel == null) S.treeOpen.delete(a); else S.treeOpen.add(a); savePlanPrefs(); S.fromTree = true; go(planPath(a), true); },
+  tbranch: (a, b) => {
+    const was = b ? b.getAttribute('aria-expanded') === 'true' : S.treeOpen.has(a);
+    if (was && S.branchSel === a && S.sel == null) { S.treeOpen.delete(a); if (treeAuto()) treeShut().add(a); } else { S.treeOpen.add(a); treeShut().delete(a); }
+    savePlanPrefs(); S.fromTree = true; go(planPath(a), true);
+  },
   tcard: (a) => {
     const i = a.lastIndexOf('|'), key = a.slice(0, i), no = cno(a.slice(i + 1));
     const r = planOf(M()).rows[no];
