@@ -562,7 +562,7 @@ The reviewer does not choose a verdict word.
 The tool computes it:
 
 1. For each finding with `blocks: true` and a probe, the tool registers the probe (6.4) in the review worktree.
-   A failing probe confirms the finding.
+   A failing probe confirms the finding, unless the finding is beyond what is written or argues with it: such a finding is a proposed requirement and blocks nothing, with or without a probe (6.2).
    A passing probe turns it into an ordinary finding and the answer says so.
 2. A finding with `blocks: true` and no probe is confirmed only when the scope is one batch that holds a critical card or replaces a probe of its own card (6.4).
    Elsewhere it becomes an ordinary finding and the answer says so.

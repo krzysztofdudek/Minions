@@ -122,13 +122,13 @@ test('a finding of a verdict needs a plain line, refused before its probe runs',
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   const rv = e.ok(['review', 'B1']);
   const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
-  inbox(e, 'V1', { findings: [{ beyond: true, title: 'a nicer word', why: 'reads oddly', blocks: false, plain: 'Words on the page read better.' }, { beyond: true, title: 'auth stays open', why: 'anyone gets in', blocks: true, probe: fail, about: 1 }] });
+  inbox(e, 'V1', { findings: [{ beyond: true, title: 'a nicer word', why: 'reads oddly', blocks: false, plain: 'Words on the page read better.' }, { breaks: { card: 1, quote: 'works' }, title: 'auth stays open', why: 'anyone gets in', blocks: true, probe: fail, about: 1 }] });
   const before = e.events().length;
   const bad = e.run(['verdict', 'V1', '--code', codeOf(rv)], { cwd: wt });
   assert.equal(bad.code, 1);
   assert.match(bad.err, /finding 2 \("auth stays open"\), which becomes a card unless its probe confirms it, needs a plain line for the owner/);
   assert.equal(e.events().length, before);
-  inbox(e, 'V1', { findings: [{ beyond: true, title: 'a nicer word', why: 'reads oddly', blocks: false, plain: 'Words on the page read better.' }, { beyond: true, title: 'auth stays open', why: 'anyone gets in', blocks: true, probe: fail, about: 1, plain: 'Anyone can get in without a password.' }] });
+  inbox(e, 'V1', { findings: [{ beyond: true, title: 'a nicer word', why: 'reads oddly', blocks: false, plain: 'Words on the page read better.' }, { breaks: { card: 1, quote: 'works' }, title: 'auth stays open', why: 'anyone gets in', blocks: true, probe: fail, about: 1, plain: 'Anyone can get in without a password.' }] });
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(rv)], { cwd: wt }), /V1 changes/);
   assert.equal(e.json(['show', '2']).plain, 'Words on the page read better.');
   assert.equal(e.events().find((x) => x.do === 'review.verdict').findings[1].plain, 'Anyone can get in without a password.');

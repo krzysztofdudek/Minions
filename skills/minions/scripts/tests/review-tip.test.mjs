@@ -87,7 +87,7 @@ test('a round that asked for changes still counts: after changes, an approval an
   commitFile(wt, 'README.md', 'from the batch\n', '1: readme');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   const v1 = e.ok(['review', 'B1']);
-  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [{ beyond: true, plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', blocks: true, about: 1 }], covered: 'everything' }));
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [{ breaks: { card: 1, quote: 'it is safe' }, plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', blocks: true, about: 1 }], covered: 'everything' }));
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(v1)], { cwd: wt }), /V1 changes: B1 back/);
   commitFile(wt, 'safe.txt', 'safe\n', '1: safe');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
