@@ -175,6 +175,8 @@ Fields named `card`, `batch`, `review` and the like hold event ids.
 | `duty.skip` | `duty`, `why` |
 | `prune` | `no`, `on` (the card it cuts, or `tag:<t>`), `what` (what is out, in words), `why`, `until` (`date:<day>`, a card, `tag:<t>`, or `words:<text>` that is only shown) (owner only) |
 | `prune.lift` | `pruning`, `why` (owner only) |
+| `source.copy` | `ref` (`<system>:<key>`), `day` (the day the text was copied), `lines[]` (the text, line by line) |
+| `quote` | `on` (a card or a pruning), `ref`, `day` and `copy` (the `n` of the copy it quotes), `lines[]` (line numbers), `text[]` (those lines as the copy has them); `lines` empty takes the quote off |
 | `branch.set` | `on` (a card, or `tag:<t>`), `setting` (`written`, `decide` or `ask`) (owner only) |
 | `prune.knock` | `pruning`, `title`, `plain`, `why`, `kind`, `from` (the batch or review it was found in, or where a proposal came from), `card` (a standing proposal it closes, dropped with the pointer), `breaks`, `beyond`, `argues`, `named` (the finding named the pruning itself): a finding or a proposed requirement closed under a pruning, which counts it (7.6) |
 | `close` | `summary` |

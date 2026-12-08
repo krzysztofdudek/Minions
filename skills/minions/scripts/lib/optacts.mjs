@@ -6,6 +6,7 @@ import { parseLabel } from './ids.mjs';
 import { Refusal } from './util.mjs';
 import * as B from './cmd-board.mjs';
 import { hasSeries, gone, actInPlace } from './inplace.mjs';
+import { openRepairs } from './state.mjs';
 
 const NAMES = [
   ['put away', 'park'], ['bring back', 'unpark'], ['engine on', 'engine'],
@@ -211,11 +212,12 @@ function restoreArgs(b, ref, w) {
   const doubt = b.flagDoubts(ref).pop();
   const items = doubt?.review.verdict.flags[doubt.lead.entry - 1]?.items ?? [];
   const probe = ent?.kind_ === 'probe';
-  const title = probe ? `Bring back the probe ${label} that was retired` : `Restore what ${label} removed from what protects`;
+  const changed = probe && !ent.retired && openRepairs(ent).length > 0;
+  const title = changed ? `Put back the recorded text of probe ${label}` : probe ? `Bring back the probe ${label} that was retired` : `Restore what ${label} removed from what protects`;
   return [
     title,
-    '--c', probe ? `[see] resolved: the probe ${label} guards its card again` : `[see] resolved: what ${label} removed from what protects is back`,
-    '--plain', probe ? 'A check that guarded finished work was taken out. You asked for it back.' : 'Some checks that protect your work were removed along with other work. You asked for them back.',
+    '--c', changed ? `[see] resolved: the probe ${label} has the text it was recorded with again` : probe ? `[see] resolved: the probe ${label} guards its card again` : `[see] resolved: what ${label} removed from what protects is back`,
+    '--plain', changed ? 'A check that guards finished work was changed in place. You asked for its recorded text back.' : probe ? 'A check that guarded finished work was taken out. You asked for it back.' : 'Some checks that protect your work were removed along with other work. You asked for them back.',
     '--why', `The owner answered the doubt on ${label} with the option that restores it${items.length ? `: ${items.join('; ')}` : ''}`,
     '--kind', 'defect',
     ...w,
