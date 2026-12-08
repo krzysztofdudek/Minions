@@ -14,6 +14,11 @@ export function realMs() {
   return Date.now();
 }
 
+// the moved part of the clock, so that a worker thread of this process can move its own clock the same way
+export function clockShift() {
+  return shift;
+}
+
 export const testClock = {
   shift(ms) {
     shift += ms;

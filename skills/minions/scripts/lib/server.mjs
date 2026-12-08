@@ -2,19 +2,17 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
+import { Worker } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { Ctx, SCRIPT } from './context.mjs';
 import { git } from './git.mjs';
 import { settingsFile } from './machine.mjs';
 import { asset, encodingOf, packed, sendAsset, MOVING } from './wire.mjs';
 import { parseArgs } from './args.mjs';
-import { readEvents } from './store.mjs';
+import { newestEventN } from './store.mjs';
 import { readDone } from './done.mjs';
-import { boardJson } from './views.mjs';
 import { sweepOwed } from './owed.mjs';
 import { sweepShown } from './batches.mjs';
-import { seriesState, cardState } from './live.mjs';
-import { healthDetail } from './health.mjs';
 import { brief } from './briefs.mjs';
 import { exhibitFile, runLogFile } from './carried.mjs';
 import { runnerOf } from './runners.mjs';
@@ -22,7 +20,7 @@ import { engineDriver, driverText, orphaned } from './engine.mjs';
 import { readMessages, LIMIT } from './agentlog.mjs';
 import { parseLabel } from './ids.mjs';
 import { pidAlive, readJson, writeJson, readText, Refusal, UsageError, nowIso, sleepSync, randomBase36 } from './util.mjs';
-import { realMs } from './clock.mjs';
+import { clockShift, realMs } from './clock.mjs';
 
 export const PAGE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'page');
 export const PAGE_FILE = path.join(PAGE_DIR, 'index.html');
@@ -60,6 +58,12 @@ export function sendPacked(res, json, packs = new Map()) {
     body = packs.get(encoding);
     headers['content-encoding'] = encoding;
   }
+  send(res, 200, body, 'application/json; charset=utf-8', headers);
+}
+
+function sendState(res, body, encoding) {
+  const headers = { vary: 'accept-encoding', ...NO_FRAMES };
+  if (encoding !== 'identity') headers['content-encoding'] = encoding;
   send(res, 200, body, 'application/json; charset=utf-8', headers);
 }
 
@@ -189,16 +193,18 @@ export function changeSignature(root) {
   return parts.join('|');
 }
 
-function highestN(root) {
-  return readEvents(root).reduce((m, e) => Math.max(m, e.n), 0);
-}
-
 export const STATE_MAX_AGE = 30000;
+export const STATE_MOMENT = 1000;
+const STATE_KEEP = 4;
+const STATE_WORKER = fileURLToPath(new URL('./state-worker.mjs', import.meta.url));
 
 // A running engine changes the record every few seconds, and a busy board takes seconds to build;
 // rebuilding on every change lets the requests of open pages pile up until the hub stops answering.
 // A build that is quick is redone on every change, so a small board shows each change at once.
 export const settle = (built) => ((built.took ?? 0) < 250 ? 0 : 3 * built.took);
+// the page's state is awaited only when its build is short enough for the request that waits for it to answer within 200 ms
+const AWAITED_BUILD = 100;
+const windowOf = (built) => ((built.took ?? 0) < AWAITED_BUILD ? 0 : 3 * built.took);
 
 function stamp(file) {
   try {
@@ -209,17 +215,52 @@ function stamp(file) {
   }
 }
 
+// git is started only when a folder or file that git writes a ref into has moved: a git process started from this process
+// stops its thread for as long as the process is large, and a board's process holds a whole board
+const refsHeld = new Map();
+function refsStamp(dir) {
+  let gitdir = path.join(dir, '.git');
+  try {
+    if (fs.statSync(gitdir).isFile()) gitdir = path.resolve(dir, fs.readFileSync(gitdir, 'utf8').replace(/^gitdir:\s*/, '').trim());
+  } catch {
+    return null;
+  }
+  let common = gitdir;
+  try {
+    common = path.resolve(gitdir, fs.readFileSync(path.join(gitdir, 'commondir'), 'utf8').trim());
+  } catch {}
+  const parts = [stamp(path.join(gitdir, 'HEAD')), stamp(path.join(common, 'packed-refs'))];
+  const walk = (d) => {
+    try {
+      parts.push(`${d}:${fs.statSync(d).mtimeMs}`);
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) if (e.isDirectory()) walk(path.join(d, e.name));
+    } catch {}
+  };
+  walk(path.join(common, 'refs'));
+  return parts.join('|');
+}
+
+function refsOf(dir) {
+  if (!fs.existsSync(dir)) return '';
+  const now = refsStamp(dir);
+  const held = refsHeld.get(dir);
+  if (now && held?.stamp === now) return held.out;
+  const out = git(dir, ['for-each-ref', '--format=%(refname) %(objectname)'], { allowFail: true }).out;
+  if (now) refsHeld.set(dir, { stamp: now, out });
+  return out;
+}
+
 export function stateSignature(root, env = process.env) {
   const local = path.join(root, '.minions', 'local');
   let names = [];
   try { names = fs.readdirSync(local).sort(); } catch {}
   const files = [...names.map((n) => path.join(local, n)), path.join(local, 'engine.lock', 'holder.json'), settingsFile(env)];
   const repos = [root, ...Object.values(readJson(path.join(local, 'repos.json'), {}))];
-  const refs = repos.map((dir) => (fs.existsSync(dir) ? git(dir, ['for-each-ref', '--format=%(refname) %(objectname)'], { allowFail: true }).out : ''));
+  const refs = repos.map((dir) => refsOf(dir));
   return [changeSignature(root), ...files.map(stamp), ...refs].join('|');
 }
 
-function aged(board, ms) {
+export function aged(board, ms) {
   const add = Math.round(ms / 1000);
   if (!add) return board;
   return {
@@ -229,31 +270,151 @@ function aged(board, ms) {
   };
 }
 
-// One state per moment a page counts its changes from (4.1); a page keeps its moment for the whole visit, so a few are enough.
-export function stateCache(root, { maxAge = STATE_MAX_AGE } = {}) {
-  const held = new Map();
-  const fresh = (since = null) => {
-    const sig = stateSignature(root);
-    const was = held.get(since);
-    if (was && realMs() - was.at < (was.sig === sig ? maxAge : settle(was))) return was;
-    const ctx = rootCtx(root);
-    if (since != null) ctx.since = since;
-    const t0 = realMs();
-    const h = { sig, at: realMs(), board: boardJson(ctx), sent: null };
-    h.took = realMs() - t0;
-    held.delete(since);
-    held.set(since, h);
-    if (held.size > 4) held.delete(held.keys().next().value);
-    return h;
+// The state of a board is built by a worker thread of its own (lib/state-worker.mjs): a build of a busy board takes seconds,
+// and no request of the page may wait for one.
+function stateWorker(root) {
+  let worker = null;
+  let seq = 0;
+  let closed = false;
+  const pending = new Map();
+  const start = () => {
+    // the worker runs its own module: a flag this process was started with (an input type, an eval) would stop it at once
+    const w = new Worker(STATE_WORKER, { execArgv: [] });
+    w.unref();
+    const lost = (err) => {
+      if (worker !== w) return;
+      worker = null;
+      for (const p of pending.values()) p.reject(err);
+      pending.clear();
+    };
+    w.on('message', (m) => {
+      const p = pending.get(m.id);
+      if (!p) return;
+      pending.delete(m.id);
+      if (m.error != null) p.reject(new Error(m.error));
+      else p.resolve(m);
+    });
+    w.on('error', lost);
+    w.on('exit', () => lost(new Error('the state worker stopped')));
+    return w;
   };
   return {
-    drop: () => { held.clear(); },
-    warm: () => { fresh(); },
-    send: (res, since = null) => {
-      const h = fresh(since);
+    ask(job) {
+      return new Promise((resolve, reject) => {
+        if (closed) return reject(new Error('the server is closed'));
+        worker ??= start();
+        const id = ++seq;
+        pending.set(id, { resolve, reject });
+        worker.postMessage({ ...job, id, root, env: { ...process.env }, clockShift: clockShift() });
+      });
+    },
+    close() {
+      closed = true;
+      const w = worker;
+      worker = null;
+      for (const p of pending.values()) p.reject(new Error('the server is closed'));
+      pending.clear();
+      w?.terminate();
+    },
+  };
+}
+
+// One state per moment a page counts its changes from (4.1); a page keeps its moment for the whole visit, so a few are enough.
+export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onChange = () => {} } = {}) {
+  const held = new Map();
+  const running = new Map();
+  const timers = new Map();
+  const worker = stateWorker(root);
+  let drops = 0;
+  const gen = () => changes?.gen ?? 0;
+  const build = (since, was, startGen) => {
+    const dropped = drops;
+    return worker.ask({ kind: 'state', since, have: was?.sig ?? null, force: !!was && (was.drops !== dropped || realMs() - was.at >= maxAge) }).then((m) => {
+      const next = m.same
+        ? { ...was, gen: startGen, checked: realMs(), drops: dropped }
+        : { sig: m.sig, at: m.at, took: m.took, packs: new Map(Object.entries(m.packs).map(([enc, body]) => [`0:${enc}`, body])), latest: new Map(Object.entries(m.packs)), asking: new Map(), gen: startGen, checked: realMs(), drops: dropped };
+      const changed = !was || m.sig !== was.sig;
+      held.delete(since);
+      held.set(since, next);
+      if (held.size > STATE_KEEP) held.delete(held.keys().next().value);
+      if (changed) onChange();
+      return next;
+    });
+  };
+  const start = (since, was, startGen) => {
+    const done = build(since, was, startGen).finally(() => {
+      if (running.get(since)?.done === done) running.delete(since);
+    });
+    running.set(since, { gen: startGen, done });
+    return done;
+  };
+  // the state as it stands: a build that began before the record last moved is followed by one that begins after it
+  const kick = (since) => {
+    const run = running.get(since);
+    const g = gen();
+    if (run) return run.gen === g ? run.done : run.done.then(() => kick(since), () => kick(since));
+    const was = held.get(since) ?? null;
+    if (!was) return start(since, null, g);
+    if (was.drops !== drops) return start(since, was, g);
+    if (g !== was.gen) {
+      // a build takes seconds on a busy board and the record moves every few seconds while the engine works: the window keeps the builds apart
+      const wait = windowOf(was) - (realMs() - was.at);
+      if (wait <= 0) return start(since, was, g);
+      if (!timers.has(since)) {
+        const t = setTimeout(() => {
+          timers.delete(since);
+          kick(since).catch(() => {});
+        }, wait);
+        t.unref();
+        timers.set(since, t);
+      }
+      return Promise.resolve(was);
+    }
+    if (realMs() - was.checked >= Math.max(STATE_MOMENT, windowOf(was)) || realMs() - was.at >= maxAge) return start(since, was, g);
+    return Promise.resolve(was);
+  };
+  // a request must not wait for a slow build: it answers from the state held while that build runs
+  // a moment answers with the state it holds for that moment only: another moment's state counts its changes from the wrong start
+  const answer = (since) => {
+    changes?.check();
+    const was = held.get(since) ?? null;
+    if (was && windowOf(was) > 0) {
+      kick(since).catch(() => {});
+      return was;
+    }
+    return kick(since);
+  };
+  // a request must not wait for a pack: a second not packed yet is answered with the newest pack held
+  const bodyOf = (h, since, age, enc) => {
+    const key = `${age}:${enc}`;
+    if (h.packs.has(key)) return h.packs.get(key);
+    if (!h.asking.has(key)) {
+      const asked = worker.ask({ kind: 'pack', since, age, enc }).then((m) => {
+        h.packs.set(key, m.body);
+        h.latest.set(enc, m.body);
+        for (const k of h.packs.keys()) if (k.endsWith(`:${enc}`) && Number(k.slice(0, k.indexOf(':'))) < age - 1) h.packs.delete(k);
+        return m.body;
+      });
+      h.asking.set(key, asked);
+      asked.catch(() => {}).finally(() => h.asking.delete(key));
+    }
+    return h.latest.get(enc) ?? h.asking.get(key);
+  };
+  return {
+    warm: () => { kick(null).catch(() => {}); },
+    drop: () => { drops += 1; },
+    send: async (res, since = null) => {
+      const h = await answer(since);
       const age = Math.round((realMs() - h.at) / 1000);
-      if (h.sent?.age !== age) h.sent = { age, json: JSON.stringify(aged(h.board, age * 1000)), packs: new Map() };
-      sendPacked(res, h.sent.json, h.sent.packs);
+      const enc = encodingOf(res.req.headers['accept-encoding']) ?? 'identity';
+      sendState(res, await bodyOf(h, since, age, enc), enc);
+    },
+    detail: (job) => worker.ask(job),
+    close: () => {
+      for (const t of timers.values()) clearTimeout(t);
+      timers.clear();
+      held.clear();
+      worker.close();
     },
   };
 }
@@ -264,6 +425,11 @@ export class Changes {
     this.clients = new Set();
     this.watchers = [];
     this.timer = null;
+    this.gen = 0;
+    this.closed = false;
+    this.newest = new Map();
+    // read once here: the first page to connect must not wait for the whole record
+    newestEventN(root, this.newest);
     for (const d of [['events'], ['local', 'shared', 'events'], ['local', 'runs'], ['local', 'agents']]) {
       const dir = path.join(root, '.minions', ...d);
       try {
@@ -283,18 +449,24 @@ export class Changes {
     const sig = changeSignature(this.root);
     if (sig === this.sig) return;
     this.sig = sig;
-    this.broadcast(`event: change\ndata: ${JSON.stringify({ n: highestN(this.root) })}\n\n`);
+    this.gen += 1;
+    this.announce();
+  }
+  announce() {
+    if (this.closed) return;
+    this.broadcast(`event: change\ndata: ${JSON.stringify({ n: newestEventN(this.root, this.newest) })}\n\n`);
   }
   broadcast(text) {
     for (const res of this.clients) res.write(text);
   }
   add(res) {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', ...NO_FRAMES });
-    res.write(`event: hello\ndata: ${JSON.stringify({ n: highestN(this.root) })}\n\n`);
+    res.write(`event: hello\ndata: ${JSON.stringify({ n: newestEventN(this.root, this.newest) })}\n\n`);
     this.clients.add(res);
     res.on('close', () => this.clients.delete(res));
   }
   close() {
+    this.closed = true;
     clearInterval(this.poll);
     clearInterval(this.ping);
     clearTimeout(this.timer);
@@ -346,7 +518,7 @@ function agentText(root, label, text) {
 
 export function makeServer(root, { token = randomBase36(24), id = randomBase36(16), allowHosts = [], hubbed = false } = {}) {
   const changes = new Changes(root);
-  const state = stateCache(root);
+  const state = stateCache(root, { changes, onChange: () => changes.announce() });
   const server = http.createServer(async (req, res) => {
     try {
       if (!hostAllowed(req.headers.host, allowHosts)) return send(res, 403, 'this server answers only on the loopback address');
@@ -360,17 +532,14 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
         if (!['tag', 'card', 'health'].some((k) => url.searchParams.has(k))) {
           const since = url.searchParams.has('since') ? Date.parse(url.searchParams.get('since')) : null;
           if (since != null && !Number.isFinite(since)) return sendJson(res, 400, { error: 'since is a time, such as 2026-12-08T09:00:00Z' });
-          return state.send(res, since);
+          return await state.send(res, since);
         }
-        const ctx = rootCtx(root);
-        try {
-          if (url.searchParams.has('tag')) return sendPacked(res, JSON.stringify(seriesState(ctx, url.searchParams.get('tag'))));
-          if (url.searchParams.has('card')) return sendPacked(res, JSON.stringify(cardState(ctx, url.searchParams.get('card'), { hubbed })));
-          if (url.searchParams.has('health')) return sendPacked(res, JSON.stringify(healthDetail(ctx, url.searchParams.get('health'))));
-        } catch (e) {
-          if (e instanceof Refusal) return sendJson(res, 404, { error: e.message });
-          throw e;
-        }
+        const detail = url.searchParams.has('tag') ? { kind: 'tag', arg: url.searchParams.get('tag') }
+          : url.searchParams.has('card') ? { kind: 'card', arg: url.searchParams.get('card'), hubbed }
+            : { kind: 'health', arg: url.searchParams.get('health') };
+        const r = await state.detail(detail);
+        if (r.refusal != null) return sendJson(res, 404, { error: r.refusal });
+        return sendPacked(res, r.json);
       }
       if (req.method === 'GET' && p === '/events') return changes.add(res);
       if (req.method === 'GET' && p === '/done') return sendJson(res, 200, { list: readDone(root) });
@@ -429,7 +598,10 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
       else res.end();
     }
   });
-  server.on('close', () => changes.close());
+  server.on('close', () => {
+    changes.close();
+    state.close();
+  });
   return { server, changes, state, token, id };
 }
 

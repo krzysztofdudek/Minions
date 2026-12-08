@@ -24,6 +24,16 @@ const unpacked = (r) => {
   return how === 'br' ? zlib.brotliDecompressSync(r.body) : how === 'gzip' ? zlib.gunzipSync(r.body) : r.body;
 };
 
+// a state of a board that takes long to build is answered from the one held until that build ends: a change shows once it is built
+async function untilBuilt(state, ok) {
+  let s = await state();
+  for (let i = 0; i < 100 && !ok(s); i += 1) {
+    await new Promise((done) => setTimeout(done, 100));
+    s = await state();
+  }
+  return s;
+}
+
 async function serving(root, token, fn) {
   const { server } = makeServer(root, { token });
   const port = await listenFree(server, '127.0.0.1', 0);
@@ -90,12 +100,12 @@ test('wire: the state is built once while nothing changes and again after the re
     testClock.shift(2000);
     assert.equal((await state()).at, first.at);
     e.ok(['add', 'a card', '--c', '[see] ok', '--words', 'w']);
-    const second = await state();
+    const second = await untilBuilt(state, (s) => s.columns.ready.length === 1);
     assert.equal(second.columns.ready.length, 1);
     fs.writeFileSync(path.join(e.dir, 'aside.txt'), 'aside\n');
     git(e.dir, 'add', 'aside.txt');
     git(e.dir, 'commit', '-q', '-m', 'aside');
-    const third = await state();
+    const third = await untilBuilt(state, (s) => s.health.side_work.value === second.health.side_work.value + 1);
     assert.equal(third.health.side_work.value, second.health.side_work.value + 1);
   });
 }));

@@ -157,6 +157,58 @@ function endsOpen(file) {
   }
 }
 
+// The highest number among the events, read from what was appended to each file since the last call: `seen` keeps how far each file was read.
+export function newestEventN(root, seen) {
+  let best = 0;
+  for (const d of eventDirs(root)) {
+    let files = [];
+    try {
+      files = fs.readdirSync(d).filter((f) => f.endsWith('.jsonl'));
+    } catch {
+      continue;
+    }
+    for (const f of files) {
+      const file = path.join(d, f);
+      let st;
+      try {
+        st = fs.statSync(file);
+      } catch {
+        continue;
+      }
+      let at = seen.get(file);
+      if (!at || at.ino !== st.ino || st.size < at.size) {
+        at = { ino: st.ino, size: 0, n: 0 };
+        seen.set(file, at);
+      }
+      if (st.size > at.size) {
+        const buf = Buffer.alloc(st.size - at.size);
+        let got = 0;
+        const fd = fs.openSync(file, 'r');
+        try {
+          while (got < buf.length) {
+            const k = fs.readSync(fd, buf, got, buf.length - got, at.size + got);
+            if (k === 0) break;
+            got += k;
+          }
+        } finally {
+          fs.closeSync(fd);
+        }
+        // a line still being written has no end yet: it is read by the next call
+        const cut = buf.subarray(0, got).lastIndexOf(0x0a);
+        if (cut >= 0) {
+          for (const line of buf.subarray(0, cut).toString('utf8').split('\n')) {
+            const e = parseEvent(line);
+            if (e && e.n > at.n) at.n = e.n;
+          }
+          at.size += cut + 1;
+        }
+      }
+      best = Math.max(best, at.n);
+    }
+  }
+  return best;
+}
+
 export function damagedLines(root) {
   const out = [];
   const seen = new Set();
