@@ -594,6 +594,13 @@ const CHECK_NAMED = /\bP\d+\b|\bprobes?\b|\bstanding checks?\b/i;
 const CHECK_CHANGED = /\b(?:replac|retir|rewrit|chang|remov|swap)/i;
 const checkKind = (text) => CHECK_NAMED.test(text ?? '') && CHECK_CHANGED.test(text ?? '');
 
+// the lead's own answers to earlier stops on the same card: each freed the card, so a card it meant to keep out came back in the next batch
+function stopsRuledBefore(b, q, card) {
+  return [...b.decisions.values()]
+    .filter((d) => d.by === 'lead' && d.answers && d.answers !== q.id && b.questions.get(d.answers)?.blocks.includes(card.id))
+    .sort((x, y) => x.n - y.n);
+}
+
 function earlierRuling(b, q) {
   if (!checkKind(q.text)) return null;
   return [...b.decisions.values()]
@@ -614,16 +621,21 @@ export function leadSituation(ctx, lead) {
     const card = q ? b.cards.get(q.card ?? q.blocks[0]) : null;
     const batch = card?.stuck ? b.batches.get(card.stuck.batch) : card ? b.batchOf(card) : null;
     const again = q ? earlierRuling(b, q) : null;
+    const before = q && card ? stopsRuledBefore(b, q, card) : [];
     const scopes = ['lead', ...(card && placeOf(card) ? [placeOf(card)] : [])];
     return {
       cards: card ? [card] : [],
       asked: q?.text ?? null,
       text: `Worker ${batch?.worker ?? '?'} of batch B${batch?.no ?? '?'} stopped on card ${card?.no ?? '?'}: "${q?.text ?? ''}".`,
-      again: again ? `A question of this kind was ruled before, and this one may be the same: ${cut(decisionLine(b, again), 300)}. If it is, this is its second time, and a rule answers it, not one more ruling.` : null,
+      again: [
+        ...(before.length ? [`Card ${card.no} stopped before, and the lead answered each stop itself (${before.map((d) => `D${d.no}`).join(' ')}; last: ${cut(decisionLine(b, before.at(-1)), 300)}). Each answer freed the card into Ready, and the next batch took it again: a ruling of yours keeps no card out of work.`] : []),
+        ...(again ? [`A question of this kind was ruled before, and this one may be the same: ${cut(decisionLine(b, again), 300)}. If it is, this is its second time, and a rule answers it, not one more ruling.`] : []),
+      ].join('\n') || null,
       moves: [
         `look at the rulings made so far before you rule: ${ctx.cmd('list decisions --all')}`,
-        `answer it yourself when it is yours to decide: ${ctx.cmd(`answer Q${q?.no} "…"`)}`,
+        `answer it yourself when it is yours to decide: ${ctx.cmd(`answer Q${q?.no} "…"`)}; your answer frees card ${card?.no ?? '?'}, and it goes on in work: its batch continues it, or it goes back to Ready and the next batch takes it`,
         `pass it to the owner when it is his: ${ownerAsk(ctx, `--blocks ${card?.no}`)}, then ${ctx.cmd(`answer Q${q?.no} "asked the owner: <Q2>"`)}`,
+        `when card ${card?.no ?? '?'} should stay out of work (set aside, put off, back to ideas), that is the owner's, since only he puts an accepted card away: pass it to him as above; his question holds the card, and no batch takes it until he answers`,
         ...(again ? [
           `on the second time, when it is technical: answer it as above and record the rule too, so that the next question of this kind follows it: ${ctx.cmd(`decide "<the rule, in plain words>" ${scopes.map((s) => `--scope ${s}`).join(' ')}`)}`,
           `on the second time, when it is his (a consent, a ban, a change in what he gets): pass it to him instead, with the rule as option 1; the text of option 1 is recorded as written, and picking it records the rule: ${ownerAsk(ctx, `--blocks ${card?.no}`, '<one question>?', ` --act "1 rule ${scopes.join(' ')}"`)}, then ${ctx.cmd(`answer Q${q?.no} "asked the owner: <Q2>"`)}`,
