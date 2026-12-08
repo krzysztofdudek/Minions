@@ -729,13 +729,13 @@ export class Board {
       if (card.mark === 'deferred' || this.seriesParked(card)) return 'parked';
       if (card.for === 'owner') return 'owner';
       if (!card.accepted) return this.considered(card) ? 'considering' : 'ideas';
-      return 'ready';
+      return card.considered ? 'considering' : 'ready';
     });
   }
 
   considered(card) {
-    if (card.accepted) return null;
-    const inWork = this.ledTo(card).find((c) => this.inOpenBatch(c)) ?? null;
+    if (card.accepted && !card.considered) return null;
+    const inWork = card.accepted ? null : (this.ledTo(card).find((c) => this.inOpenBatch(c)) ?? null);
     if (!card.considered && !inWork) return null;
     return { ...(card.considered ?? {}), explicit: !!card.considered, inWork };
   }
@@ -1995,6 +1995,7 @@ const HANDLERS = {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
       if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : 'accept', by: e.by, n: e.n };
+      if (c) c.considered = null;
       if (c && e.unshown) c.unshownWork = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
       if (c) pinAgreed(c, e);
     }

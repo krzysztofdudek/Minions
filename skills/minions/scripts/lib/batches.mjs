@@ -222,6 +222,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
   for (const c of cards) {
     const col = b.column(c);
     if (notWorked(b, c)) throw new Refusal(notWorked(b, c), c.for === 'owner' ? ctx.cmd(`tick ${c.no} --words "…"`) : ctx.cmd(`add "<a task cut from it>" --from ${c.no}`));
+    if (col === 'considering' && c.accepted) throw new Refusal(`card ${c.no} is out of Ready while it is analysed: nobody works it until it is back in Ready`, ctx.cmd(`consider ${c.no} --back`));
     if (col === 'ideas' || col === 'considering') throw new Refusal(`card ${c.no} waits in ${col}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "<the owner's exact words>"`));
     if (col !== 'ready') throw new Refusal(`card ${c.no} is ${col}, not ready`, ctx.cmd(`show ${c.no}`));
     if (b.waitsForRelease(c)) throw new Refusal(`card ${c.no} waits for the release: a probe reads ${CHANGELOG}, and a batch may not edit that file`, ctx.cmd(`show ${c.no}`));
@@ -2473,6 +2474,7 @@ export function landHere(ctx, cards, { since } = {}) {
   for (const c of cards) {
     const col = b.column(c);
     if (notWorked(b, c)) throw new Refusal(notWorked(b, c), c.for === 'owner' ? ctx.cmd(`tick ${c.no} --words "…"`) : ctx.cmd(`add "<a task cut from it>" --from ${c.no}`));
+    if (col === 'considering' && c.accepted) throw new Refusal(`card ${c.no} is out of Ready while it is analysed: nobody works it until it is back in Ready`, ctx.cmd(`consider ${c.no} --back`));
     if (col === 'ideas' || col === 'considering') throw new Refusal(`card ${c.no} waits in ${col}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "<the owner's exact words>"`));
     if (col !== 'ready') throw new Refusal(`card ${c.no} is ${col}, not ready`, ctx.cmd(`show ${c.no}`));
     if ((c.result ?? 'merge') !== 'merge') throw new Refusal(`card ${c.no}'s result is ${c.result}: work already on ${b.branchOf(c.repo ?? null)} is merged, so it cannot be attached to it`, ctx.cmd(`show ${c.no}`));

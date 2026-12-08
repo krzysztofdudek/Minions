@@ -467,6 +467,9 @@ export function classesText(cards) {
 export function cardLine(ctx, card) {
   const b = ctx.board();
   const col = b.column(card);
+  if (col === 'considering' && card.accepted) {
+    return `${card.no} out of Ready while it is analysed (${ctx.m} consider ${card.no} --back, or ${ctx.m} accept ${card.no} --words "…")`;
+  }
   if (col === 'ideas' || col === 'considering') {
     return `${card.no} ${col} (waits for the owner: ${ctx.m} accept ${card.no} --words "…")`;
   }
@@ -1119,15 +1122,20 @@ export function cmdAccept(ctx) {
   if (intake) leadNote(ctx);
   else ctx.requireOwner('accepting cards');
   const todo = cards.filter((c) => !c.accepted);
+  const back = cards.filter((c) => c.accepted && c.considered);
   const again = cards.filter((c) => c.accepted && changedSinceAgreed(c));
-  if (!todo.length && !again.length) throw new Refusal(`card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} ${cards.length > 1 ? 'are' : 'is'} accepted already`, ctx.cmd('next'));
-  ctx.append([...(todo.length ? [{ do: 'card.accept', cards: todo.map((c) => c.id), ...(intake ? { note: ctx.args.get('note') } : {}), ...dayLine(ctx, intake) }] : []), ...(again.length ? [{ do: 'card.agree', cards: again.map((c) => c.id) }] : [])]);
+  if (!todo.length && !back.length && !again.length) throw new Refusal(`card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} ${cards.length > 1 ? 'are' : 'is'} accepted already`, ctx.cmd('next'));
+  ctx.append([...(todo.length || back.length ? [{ do: 'card.accept', cards: [...todo, ...back].map((c) => c.id), ...(intake ? { note: ctx.args.get('note') } : {}), ...dayLine(ctx, intake) }] : []), ...(again.length ? [{ do: 'card.agree', cards: again.map((c) => c.id) }] : [])]);
   const joined = todo.length ? joinRemarks(ctx, todo) : [];
   const nb = ctx.board();
   if (todo.length) {
     const now = todo.map((c) => nb.cards.get(c.id));
     ctx.out(`accepted ${todo.map((c) => c.no).join(' ')}: ${[...new Set(now.map((c) => nb.column(c)))].join(', ')} · ${classesText(now)}`);
     joined.forEach((l) => ctx.out(l));
+  }
+  if (back.length) {
+    const now = back.map((c) => nb.cards.get(c.id));
+    ctx.out(`back in Ready: ${back.map((c) => c.no).join(' ')} · ${classesText(now)}`);
   }
   for (const c of again) {
     const r = nb.requirementState(nb.cards.get(c.id));
@@ -1180,9 +1188,9 @@ export function cmdConsider(ctx) {
       if (w) throw new Refusal(`card ${c.no} is in consideration while card ${w.no} is in work, and nobody moved it there: it goes back to ideas when card ${w.no} leaves Doing`, ctx.cmd(`show ${c.no}`));
       throw new Refusal(`card ${c.no} is not in consideration: it is ${col}`, ctx.cmd(`show ${c.no}`));
     }
-    if (c.accepted) throw new Refusal(`card ${c.no} is accepted already (${col}): only an idea is taken into consideration`, ctx.cmd(`show ${c.no}`));
     if (col === 'parked' || col === 'dropped') throw new Refusal(`card ${c.no} is ${col === 'parked' ? 'put away' : 'dropped'}: bring it back first`, ctx.cmd(`reopen ${c.no} --why "…"`));
     if (c.considered) throw new Refusal(`card ${c.no} is in consideration already`, ctx.cmd(`show ${c.no}`));
+    if (!(c.accepted ? col === 'ready' : col === 'ideas')) throw new Refusal(`card ${c.no} is ${col === 'owner' ? "the owner's own task" : col}: only an idea or a card in Ready is taken into consideration`, ctx.cmd(`show ${c.no}`));
   }
   ctx.append([{ do: 'card.consider', cards: cards.map((c) => c.id), note: a.get('note') ?? undefined, ...(back ? { back: true } : {}) }]);
   const nb = ctx.board();
@@ -1193,7 +1201,10 @@ export function cmdConsider(ctx) {
     ctx.out(`${nos} back: ${cols.join(', ')}`);
     return;
   }
-  ctx.out(`${nos} in consideration: nobody works ${now.length > 1 ? 'them' : 'it'} until the owner accepts; accept, defer or drop ${now.length > 1 ? 'them' : 'it'} as an idea`);
+  const ideas = now.filter((c) => !c.accepted).map((c) => c.no);
+  const ready = now.filter((c) => c.accepted).map((c) => c.no);
+  if (ideas.length) ctx.out(`${ideas.join(' ')} in consideration: nobody works ${ideas.length > 1 ? 'them' : 'it'} until the owner accepts; accept, defer or drop ${ideas.length > 1 ? 'them' : 'it'} as an idea`);
+  if (ready.length) ctx.out(`${ready.join(' ')} out of Ready while ${ready.length > 1 ? 'they are' : 'it is'} analysed: nobody works ${ready.length > 1 ? 'them' : 'it'} until ${ready.length > 1 ? 'they are' : 'it is'} back in Ready`);
   ctx.next(ctx.cmd(`accept ${nos} --words "<the owner's exact words>"`));
 }
 

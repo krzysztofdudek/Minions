@@ -314,6 +314,8 @@ export function digest(ctx, { withRules = true } = {}) {
   const k = columnCounts(b);
   const ready = `${k.ready} ready${k.blocked || k.unshaped ? ` (${[k.blocked ? `${k.blocked} blocked` : '', k.unshaped ? `${k.unshaped} unshaped` : ''].filter(Boolean).join(', ')})` : ''}`;
   lines.push(`cards: ${k.ideas} ideas${k.considering ? ` · ${k.considering} considering` : ''} · ${ready} · ${k.doing} doing in ${k.batches} batch${k.batches === 1 ? '' : 'es'} · ${k.checking} checking · ${k.done} done · ${k.parked} parked`);
+  const analysed = b.cardsIn('considering').filter((c) => c.accepted);
+  if (analysed.length) lines.push(`out of Ready while it is analysed, so nobody works it: ${analysed.map((c) => `card ${c.no} (${cut(c.title, 40)}), held by ${holderLine(ctx, c).text}`).join(' · ')}`);
   const series = [...b.series.values()].filter((s) => s.declared && s.state !== 'closed');
   if (series.length) lines.push(`tags: ${series.map((s) => { const p = b.seriesProgress(s.tag); return `${s.tag} ${p.done}/${p.total}${s.state === 'parked' ? ' (parked)' : ''}`; }).join(' · ')}`);
   const reviews = openReviewList(b);

@@ -166,6 +166,7 @@ export class Holders {
     const group = this.things.find((t) => t.kind === 'considering' && t.cards.some((c) => c.id === card.id));
     const plan = planningSession(this.b, group?.cards ?? [card], this.nowMs);
     if (plan?.on) return held(`the session ${plan.session}, which plans it with the owner, until it has left it alone for ${this.b.config.get('stale')} min`);
+    if (card.accepted) return none('the end of its analysis (accept it with his words, or consider --back)', { move: this.ctx.cmd(`consider ${card.no} --back`) });
     return this.calls(cardCalls(this.ctx, 'considering', card, this.things), 'a word on it after its analysis', [card.considered?.at, plan?.until], { move: this.ctx.cmd(`consider ${card.no} --back`) });
   }
 

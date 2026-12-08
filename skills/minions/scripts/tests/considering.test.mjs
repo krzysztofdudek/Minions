@@ -2,8 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, git } from './helpers.mjs';
+import { withEnv, git, PROCESSES } from './helpers.mjs';
 import { act } from '../lib/server.mjs';
+import { testClock } from '../lib/clock.mjs';
 
 const PLAIN = 'You would see the analysis before you decide.';
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -64,9 +65,9 @@ test('a card leaves Considering by accept, defer or drop as an idea does', withE
   assert.equal(e.json(['show', '2']).column, 'considering');
   const again = e.run(['consider', '2']);
   assert.match(again.err, /card 2 is in consideration already/);
-  const ready = e.run(['consider', '1']);
-  assert.equal(ready.code, 1);
-  assert.match(ready.err, /card 1 is accepted already \(ready\): only an idea is taken into consideration/);
+  assert.match(e.ok(['consider', '1', '--note', 'a card in Ready too']), /^1 out of Ready while it is analysed: nobody works it until it is back in Ready$/m);
+  assert.equal(e.json(['show', '1']).column, 'considering');
+  assert.match(e.run(['consider', '1']).err, /card 1 is in consideration already/);
   assert.match(e.run(['consider', '3']).err, /card 3 is dropped: bring it back first/);
   assert.match(e.run(['dispatch', '2']).err, /card 2 waits in considering: only accepted cards are worked/);
 }));
@@ -90,7 +91,7 @@ test('an idea shows as considered while a card that came from it is in work, and
   assert.equal(e.json(['show', '1']).column, 'ideas');
 }));
 
-test('the board takes an idea into consideration as its button does: an idea goes in, a card that is ready does not, and a second try is refused', withEnv({ git: false }, async (e) => {
+test('the board takes an idea into consideration as its button does: an idea goes in, a card in Ready goes out of Ready for analysis, and a second try is refused', withEnv({ git: false }, async (e) => {
   ideas(e);
   e.ok(['add', 'a ready card', '--c', '[see] ok', '--words', 'w']);
   const put = await act(e.dir, { do: 'consider', cards: '1' });
@@ -105,7 +106,59 @@ test('the board takes an idea into consideration as its button does: an idea goe
   assert.equal(again.ok, false);
   assert.equal(again.said, 'card 1 is in consideration already');
   const ready = await act(e.dir, { do: 'consider', cards: '3' });
-  assert.equal(ready.ok, false);
-  assert.equal(ready.said, 'card 3 is accepted already (ready): only an idea is taken into consideration');
-  assert.equal(e.json(['show', '3']).column, 'ready');
+  assert.equal(ready.ok, true, ready.said);
+  assert.match(ready.said, /^3 out of Ready while it is analysed: nobody works it until it is back in Ready$/m);
+  assert.equal(e.json(['show', '3']).column, 'considering');
+}));
+
+test('consider takes a card in Ready out of Ready for analysis: dispatch leaves it alone, next names it, accept puts it back in Ready', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'a ready card', '--c', '[see] ok', '--words', 'w']);
+  assert.equal(e.json(['show', '1']).column, 'ready');
+  const out = e.ok(['consider', '1', '--note', 'analysing it with him']);
+  assert.match(out, /^1 out of Ready while it is analysed: nobody works it until it is back in Ready$/m);
+  assert.match(out, /^next: minions accept 1 --words/m);
+  assert.equal(e.events().find((x) => x.do === 'card.consider').by, 'lead');
+  assert.equal(e.json(['show', '1']).column, 'considering');
+  assert.match(e.run(['dispatch', '1']).err, /card 1 is out of Ready while it is analysed: nobody works it until it is back in Ready/);
+  assert.match(e.ok(['next']), /^out of Ready while it is analysed, so nobody works it: card 1 \(a ready card\), held by the session lead/m);
+  assert.match(e.ok(['show', '1']), /^held by: the session lead, which plans it with the owner, until it has left it alone for 30 min$/m);
+  assert.match(e.ok(['accept', '1', '--words', 'go on with it']), /^back in Ready: 1 · /m);
+  assert.equal(e.json(['show', '1']).column, 'ready');
+}));
+
+test('show names the session that analyses a card taken out of Ready, and consider --back returns it without words', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'a ready card', '--c', '[see] ok', '--words', 'w']);
+  assert.match(e.ok(['consider', '1', '--note', 'analysing it'], { env: { MINIONS_BY: 'analyst-7' } }), /^1 out of Ready while it is analysed/m);
+  assert.equal(e.events().find((x) => x.do === 'card.consider').by, 'analyst-7');
+  assert.match(e.ok(['show', '1']), /^held by: the session analyst-7, which plans it with the owner, until it has left it alone for 30 min$/m);
+  assert.match(e.ok(['consider', '1', '--back']), /^1 back: ready$/m);
+  assert.equal(e.json(['show', '1']).column, 'ready');
+  assert.match(e.run(['consider', '1', '--back']).err, /card 1 is not in consideration: it is ready/);
+}));
+
+test('no lead call takes a card out of Ready while it is analysed, not even after the stale time', { skip: PROCESSES && 'the clock lives in the memory of the test process' }, withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'a ready card', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['consider', '1', '--note', 'analysing it']);
+  assert.deepEqual(e.json(['board']).settle.filter((x) => x.kind === 'considering'), []);
+  testClock.shift(31 * 60000);
+  assert.deepEqual(e.json(['board']).settle.filter((x) => x.kind === 'considering'), []);
+  assert.equal(e.json(['show', '1']).column, 'considering');
+  assert.doesNotMatch(e.ok(['show', '1']), /^held by: the session/m);
+}));
+
+test('a worker report leaves a card taken out of Ready where it is: dispatch refuses it until it is back in Ready', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'the card of the batch', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', 'a card under analysis', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['consider', '2']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  git(wt, 'commit', '-q', '--allow-empty', '-m', '1: work');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.equal(e.json(['show', '2']).column, 'considering');
+  assert.match(e.run(['dispatch', '2']).err, /card 2 is out of Ready while it is analysed: nobody works it until it is back in Ready/);
+  assert.match(e.ok(['consider', '2', '--back']), /^2 back: ready$/m);
+  assert.equal(e.json(['show', '2']).column, 'ready');
 }));
