@@ -4,7 +4,7 @@ import { REC } from './root.mjs';
 import { compareEvents, maxNumbers, KINDS, KIND_BY_DO, numberingWriter, labelBlock, LABEL_BLOCK, aliasPrefix, aliasSeq, aliasStem } from './ids.mjs';
 import { machineName } from './machine.mjs';
 import { noteWriter } from './copies.mjs';
-import { dirLock, ensureDir, nowIso, pidAlive, randomBase36, Refusal, hasWords } from './util.mjs';
+import { dirLock, drained, ensureDir, nowIso, pidAlive, randomBase36, Refusal, hasWords } from './util.mjs';
 
 export const NEXT = '+';
 
@@ -116,8 +116,14 @@ export function eventsMark(root) {
 }
 
 export function readEvents(root) {
+  return drained(readingEvents(root));
+}
+
+// the reading pauses every few hundred lines, so that a thread that must keep answering can read between the steps
+export function* readingEvents(root) {
   const seen = new Set();
   const events = [];
+  let k = 0;
   for (const d of eventDirs(root)) {
     let files = [];
     try {
@@ -126,8 +132,13 @@ export function readEvents(root) {
       continue;
     }
     for (const f of files) {
-      const text = fs.readFileSync(path.join(d, f), 'utf8');
-      for (const line of text.split('\n')) {
+      const text = fs.readFileSync(path.join(d, f));
+      for (let at = 0; at < text.length;) {
+        let end = text.indexOf(10, at);
+        if (end < 0) end = text.length;
+        const line = text.toString('utf8', at, end);
+        at = end + 1;
+        if (++k % 200 === 0) yield;
         if (!line.trim()) continue;
         const e = parseEvent(line);
         if (e && !seen.has(e.id)) {

@@ -1577,14 +1577,23 @@ function refreshDetails() {
   if (S.screen === 'work') Object.keys(S.tagData).forEach((t) => loadTag(t, true));
   if (S.screen === 'health') loadHealth(S.healthSel, true);
 }
+// details come from the board the server holds: one it is still rebuilding is asked again, and one it has not built yet leaves what is shown
+function getDetail(url, rec, again) {
+  const seen = {};
+  return getJson(url, seen).then((d) => {
+    if (seen.rebuilding && !rec.retry) rec.retry = setTimeout(() => { rec.retry = null; again(); }, 500);
+    if (d && d.building) throw Object.assign(new Error('building'), { building: true });
+    return d;
+  });
+}
 function loadCard(no, again) {
   const c = S.card[no];
   if (c && c.busy) { c.again = true; return; }
   if (c && c.data && !again) return;
   const rec = S.card[no] = Object.assign(c || {}, { busy: true });
   let changed = false;
-  getJson('state?card=' + encodeURIComponent(no)).then((d) => { changed = !same(rec.data, d.card) || !!rec.err; rec.data = d.card; rec.err = null; })
-    .catch((e) => { changed = rec.err !== e.message; rec.err = e.message; })
+  getDetail('state?card=' + encodeURIComponent(no), rec, () => loadCard(no, true)).then((d) => { changed = !same(rec.data, d.card) || !!rec.err; rec.data = d.card; rec.err = null; })
+    .catch((e) => { if (e.building) return; changed = rec.err !== e.message; rec.err = e.message; })
     .finally(() => { rec.busy = false; rec.changed = rec.changed || changed; if (rec.again) { rec.again = false; loadCard(no, true); } else if (rec.changed) { rec.changed = false; renderBodyKeep(); } });
 }
 function loadTag(tag, again) {
@@ -1593,8 +1602,8 @@ function loadTag(tag, again) {
   if (c && c.data && !again) return;
   const rec = S.tagData[tag] = Object.assign(c || {}, { busy: true });
   let changed = false;
-  getJson('state?tag=' + encodeURIComponent(tag)).then((d) => { changed = !same(rec.data, d) || !!rec.err; rec.data = d; rec.err = null; })
-    .catch((e) => { changed = rec.err !== e.message; rec.err = e.message; })
+  getDetail('state?tag=' + encodeURIComponent(tag), rec, () => loadTag(tag, true)).then((d) => { changed = !same(rec.data, d) || !!rec.err; rec.data = d; rec.err = null; })
+    .catch((e) => { if (e.building) return; changed = rec.err !== e.message; rec.err = e.message; })
     .finally(() => { rec.busy = false; if (changed && S.screen === 'work') renderPlanList(); else if (changed && S.screen === 'rules') renderRulesList(); if (rec.again) { rec.again = false; loadTag(tag, true); } });
 }
 function loadHealth(id, again) {
@@ -1604,8 +1613,8 @@ function loadHealth(id, again) {
   if (c && c.data && !again) return;
   const rec = S.health[id] = Object.assign(c || {}, { busy: true });
   let changed = false;
-  getJson('state?health=' + d.key).then((x) => { changed = !same(rec.data, x) || !!rec.err; rec.data = x; rec.err = null; })
-    .catch((e) => { changed = rec.err !== e.message; rec.err = e.message; })
+  getDetail('state?health=' + d.key, rec, () => loadHealth(id, true)).then((x) => { changed = !same(rec.data, x) || !!rec.err; rec.data = x; rec.err = null; })
+    .catch((e) => { if (e.building) return; changed = rec.err !== e.message; rec.err = e.message; })
     .finally(() => { rec.busy = false; if (rec.again) { rec.again = false; loadHealth(id, true); } else if (changed && S.screen === 'health') renderBodyKeep(); });
 }
 let source = null, retry = null;

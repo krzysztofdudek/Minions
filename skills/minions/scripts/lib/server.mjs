@@ -49,9 +49,10 @@ export function sendJson(res, status, obj) {
   send(res, status, JSON.stringify(obj), 'application/json; charset=utf-8');
 }
 
-export function sendPacked(res, json, packs = new Map()) {
+export function sendPacked(res, json, packs = new Map(), rebuilding = false) {
   const encoding = encodingOf(res.req.headers['accept-encoding']);
   const headers = { vary: 'accept-encoding', ...NO_FRAMES };
+  if (rebuilding) headers['x-minions-rebuilding'] = '1';
   let body = json;
   if (encoding) {
     if (!packs.has(encoding)) packs.set(encoding, packed(json, encoding, MOVING));
@@ -327,6 +328,8 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
   const running = new Map();
   const timers = new Map();
   const worker = stateWorker(root);
+  // details have a thread of their own: a build of the board takes seconds, and a card opened meanwhile must not wait behind it
+  const reader = stateWorker(root);
   let drops = 0;
   let builds = 0;
   const gen = () => changes?.gen ?? 0;
@@ -412,7 +415,10 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
     return h.latest.get(enc) ?? h.asking.get(key);
   };
   return {
-    warm: () => { kick(null).catch(() => {}); },
+    warm: () => {
+      kick(null).catch(() => {});
+      reader.ask({ kind: 'warm', drops, maxAge }).catch(() => {});
+    },
     drop: () => { drops += 1; },
     send: async (res, since = null) => {
       const a = await answer(since);
@@ -423,12 +429,13 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
     },
     builds: () => builds,
     state: (since = null) => ask({ kind: 'state', since, have: null }).then((m) => JSON.parse(m.packs.identity)),
-    detail: (job) => ask(job),
+    detail: (job) => reader.ask({ ...job, drops, maxAge }),
     close: () => {
       for (const t of timers.values()) clearTimeout(t);
       timers.clear();
       held.clear();
       worker.close();
+      reader.close();
     },
   };
 }
@@ -553,7 +560,7 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
             : { kind: 'health', arg: url.searchParams.get('health') };
         const r = await state.detail(detail);
         if (r.refusal != null) return sendJson(res, 404, { error: r.refusal });
-        return sendPacked(res, r.json);
+        return sendPacked(res, r.json, undefined, r.rebuilding);
       }
       if (req.method === 'GET' && p === '/events') return changes.add(res);
       if (req.method === 'GET' && p === '/done') return sendJson(res, 200, { list: readDone(root) });
