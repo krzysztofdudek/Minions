@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { locateRoot, isRecord } from './root.mjs';
-import { digest, consoleRules } from './views.mjs';
+import { digest, consoleRules, openTagRules } from './views.mjs';
 import { Ctx } from './context.mjs';
 import { awaitsFirstSync } from './store.mjs';
 import { parseArgs } from './args.mjs';
@@ -39,24 +39,27 @@ export function sessionContext(ctx) {
   if (series.length) lines.push(`Tags: ${series.map((s) => { const p = b.seriesProgress(s.tag); return `${s.tag} ${p.done}/${p.total}`; }).join(' · ')}`);
   const d = digest(ctx, { withRules: false });
   const { boundaries, rules } = consoleRules(b);
-  const section = (title, list, kept) => {
+  const tags = openTagRules(b).map(({ tag, count }) => `- tag ${tag}: ${count === 1 ? '1 rule' : `${count} rules`} (${ctx.m} rules tag:${tag})`);
+  const section = (title, list, kept, more = `${ctx.m} list decisions`) => {
     if (!list.length) return [];
-    const more = list.length - kept;
-    return [title, ...list.slice(0, kept), ...(more ? [`… ${more} more: ${ctx.m} list decisions`] : [])];
+    const left = list.length - kept;
+    return [title, ...list.slice(0, kept), ...(left ? [`… ${left} more: ${more}`] : [])];
   };
-  const text = (keptBoundaries, keptRules) => [
+  const text = (kept) => [
     ...lines,
-    ...section('Boundaries:', boundaries, keptBoundaries),
+    ...section('Boundaries:', boundaries, kept.boundaries),
     ...d.lines.slice(d.lines.findIndex((l) => l.startsWith('cards:'))),
-    ...section('rules for you:', rules, keptRules),
+    ...section('rules for you:', rules, kept.rules),
+    ...section('rules on open tags:', tags, kept.tags, `${ctx.m} list tags`),
     'Use the minions skill for how to work the board. Never work a card that is not in Ready. Never change the goal, the intake or a protection without the owner\'s words.',
     `The tool: ${ctx.m}`,
   ].join('\n');
-  let keptBoundaries = boundaries.length;
-  let keptRules = rules.length;
-  while (text(keptBoundaries, keptRules).length > LIMIT && keptRules) keptRules--;
-  while (text(keptBoundaries, keptRules).length > LIMIT && keptBoundaries) keptBoundaries--;
-  const out = text(keptBoundaries, keptRules);
+  const kept = { boundaries: boundaries.length, rules: rules.length, tags: tags.length };
+  const fits = () => text(kept).length <= LIMIT;
+  while (!fits() && kept.tags) kept.tags--;
+  while (!fits() && kept.rules) kept.rules--;
+  while (!fits() && kept.boundaries) kept.boundaries--;
+  const out = text(kept);
   return out.length > LIMIT ? out.slice(0, LIMIT - 1) + '…' : out;
 }
 
