@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, codeOf, SCRIPT, PATIENCE } from './helpers.mjs';
+import { withEnv, script, git, commitFile, codeOf, SCRIPT, PATIENCE, probeScript } from './helpers.mjs';
 import { PRESETS } from '../lib/presets.mjs';
 import { buildArgv, promptInput } from '../lib/runners.mjs';
 import { readMessages } from '../lib/agentlog.mjs';
@@ -64,7 +64,7 @@ test('bring: the prompt carries --root when the record is not at the top of the 
 
 test('bring: the first brief adopts a fitting checkout; report lands from there and removes it with its branch', withEnv({}, (e) => {
   setup(e);
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--probe', `${script(e, 'probe.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('made.txt') ? 0 : 1);\n")}`, '--words', 'w']);
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--probe', `${probeScript(e, 'probe.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('made.txt') ? 0 : 1);\n")}`, '--words', 'w']);
   e.ok(['dispatch', '1', '--bring']);
   const wt = own(e, 'mine');
   const out = e.ok(['brief', 'B1'], { cwd: wt });
@@ -277,7 +277,7 @@ test('bring: with dispatch.bring the engine starts the runner in {repo} with {re
   assert.equal(worker.repo, e.dir);
   assert.equal(worker.ref, 'main');
   assert.equal(worker.title, 'B1 - worker w1');
-  assert.equal(worker.prompt, `You are a Minions worker. In your own checkout of ${path.basename(e.dir)}, on a branch of your own from main, run: node ${SCRIPT.split(path.sep).join('/')} brief B1. Do what it prints. End with the one line the tool gives you.`);
+  assert.equal(worker.prompt, `You are a Minions worker. In your own checkout of ${path.basename(e.dir)}, on a branch of your own from main, run: node ${SCRIPT.split(path.sep).join('/')} brief B1. Do what it prints. Your agent number is A1. A question goes into a stuck report, never into your last message, and a run ends only with a report, done or stuck. End with the one line the tool gives you.`);
   assert.match(worker.prompt, /^[A-Za-z0-9 .,:\-_/]+$/);
   const open = of(e, 'batch.open')[0];
   assert.equal(open.bring, true);

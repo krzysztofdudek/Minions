@@ -2,9 +2,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, parts } from './helpers.mjs';
+import { withEnv, script, parts, probeScript } from './helpers.mjs';
 
 const column = (e, no) => e.json(['show', String(no)]).column;
+
+test('putting a tag away counts the cards it puts away: a dropped card is not one', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'a', '--tag', 'feature:x', '--c', '[see] ok', '--area', 'x', '--words', 'w']);
+  e.ok(['add', 'b', '--tag', 'feature:x', '--c', '[see] ok', '--area', 'x', '--words', 'w']);
+  e.ok(['tag', 'feature:x', '--title', 'x', '--words', 'w']);
+  e.ok(['drop', '1', '--why', 'not wanted', '--words', 'w']);
+  assert.match(e.ok(['tag', 'feature:x', '--park', '--why', 'later', '--words', 'later']), /^tag feature:x parked: 1 card put away$/m);
+}));
 
 test('series: progress counts, parking hides cards from Ready and proposals, an agent cannot close a declared series', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
@@ -26,6 +35,7 @@ test('series: progress counts, parking hides cards from Ready and proposals, an 
   const r = e.run(['tag', 'rel', '--close']);
   assert.equal(r.code, 1);
   assert.match(r.err, /closing the tag rel is the owner's/);
+  e.ok(['drop', '1-3', '--why', 'the release ships without them', '--words', 'w']);
   e.ok(['tag', 'rel', '--close', '--words', 'done with it']);
 }));
 
@@ -117,11 +127,11 @@ test('views: show, list, owner, health, stats, board text and json, move and edi
   assert.deepEqual(bj.waiting.map((w) => [w.kind, w.label]), [['idea', '4']]);
   assert.deepEqual(bj.settle.map((x) => [x.kind, x.cards]), []);
   assert.match(e.ok(['board']), /READY \(3\)/);
-  assert.match(e.ok(['owner']), /^1\. idea 4 · idea one: The owner would lose time {3}→ minions accept 4 --words "…"$/m);
+  assert.match(e.ok(['owner']), /^1\. 4 · idea · idea one: The owner would lose time {3}→ minions accept 4 --words "…"$/m);
   assert.match(e.ok(['health']), /side work: 0 commits/);
   assert.ok(e.json(['stats']).cards.columns.ready === 3);
   assert.match(e.ok(['list', 'decisions']), /no decisions/);
-  const fail = script(e, 'f.mjs', 'process.exit(2)');
+  const fail = probeScript(e, 'f.mjs', 'process.exit(1)');
   e.ok(['probe', '1', fail]);
   assert.match(e.ok(['probes']), /P1 card 1 · last red \(R1\)/);
 }));

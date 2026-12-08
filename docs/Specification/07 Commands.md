@@ -5,7 +5,7 @@
 - `init "<goal>" [--shared] [--target <branch>] [--intake <v>] [--mode <v>] [--check "<name>=<command>"]…` Creates the record, in any folder: the top of a repository, a folder under it, or a folder in no repository.
   The target is `--target`, else the branch checked out in the folder's repository; a folder in no repository gets `main`, the branch its named repositories land on, and `init` says so.
   In a linked worktree whose main checkout holds a record at the same place, `init` is refused, also when `--root` names that worktree: the tool would never read the second record (5). It writes nothing, names the board in force there and says how to make a throwaway board: a repository of its own in a temporary folder, named with `--root`.
-  Prints the effective configuration in four lines, where the list of checks marks the landing check with `(landing)`: the first `--check`, unless `land.check` is set.
+  Prints the effective configuration in four lines, where the list of checks says when each runs, and then when the standing probes run (`checks fast (before a landing), full (before a release) · standing probes every 5 landings`): the first `--check` before a landing, every other before a release, unless a setting says otherwise (4).
   When no landing check exists it says: `no landing check: work will land unverified by a machine (minions set checks.fast.cmd "<command>")`.
 - `tag …` (6.5); `set <key> <value>`; `mode <fast|balanced|strict>`; `config`.
 - `repo add <name> <path>`: records the path in `local/repos.json`.
@@ -42,8 +42,8 @@
   `show` prints these links as `<name>#<number>`.
   In the hub, the card's page on either board shows each as a link with the other card's title and column, computed from the records as they are then; served by `serve`, or when the hub does not find the other board, it is the plain text `<name>#<number>`.
   `send` leaves them out.
-- `edit <card> [the add flags] [--add-c "<criterion>"]… [--replace-c "<criterion>"]… [--title "…"] [--after none]`: `--after none` takes every wait off the card and takes no card beside it. `--c` sets the criteria of a card that has none; on a card that has some it refuses and names `--add-c` (adds one) and `--replace-c` (replaces the whole list), so no criterion is dropped silently.
-  `--ref` sets the card's whole list of references and `--out` the one it goes out under (6.7).
+- `edit <card> [the add flags] [--add-c "<criterion>"]… [--replace-c "<criterion>"]… [--unref <system>:<key>]… [--replace-ref <system>:<key>]… [--title "…"] [--after none]`: `--after none` takes every wait off the card and takes no card beside it. `--c` sets the criteria of a card that has none; on a card that has some it refuses and names `--add-c` (adds one) and `--replace-c` (replaces the whole list), so no criterion is dropped silently.
+  `--ref` adds references to the ones the card has and keeps them; `--unref` takes one away alone; `--replace-ref` sets the whole list, and `--replace-ref ""` empties it. `--ref ""` is refused while the card has references, and the refusal names those flags, so none is dropped silently. `--out` names the one it goes out under (6.7).
   All of it or none: when one part is refused, nothing is recorded.
   4.1 says which edits are the owner's.
   `--from` and `--related` add links to the ones the card has; a label that is not a card replaces the card's `from`.
@@ -62,20 +62,23 @@
   `show` prints each pick (`worker pick: …`), and its JSON carries `pick`.
 - `accept <cards|all> --words "…"`: its line names the class of every accepted card, as `add` does (`accepted 12 13 14: ready · class standard (default): 12 14 · class critical: 13`).
   On a requirement changed since agreed it agrees it again (`agreed again 12: …`, 6.1). The lead accepts an idea about work the owner commissioned (it came from a batch or from a review of one, or its `caused_by` or `from_cards` names an accepted card) with `--note "…"` instead of `--words`; the tool records it as the lead's decision. Any other idea is accepted by his words only.
-- `mark <cards> dropped|deferred|open --why "…"` (also `drop`, `defer`, `reopen`)
+  `--line "…"` on `accept` (the lead's take-in) is one plain sentence for the owner's daily line of what the lead took, put away and dropped, in the language he writes in: what was done with the card and why. It shows as written under the day's line on For you (10, 4.1 of `board-interface.md`), and the day's line is the lead's intake of the last 24 hours.
+- `mark <cards> dropped|deferred|open --why "…" [--line "…"]` (also `drop`, `defer`, `reopen`; `--line` as on `accept`, for the lead's intake: `drop` and `defer` take it too)
 - `move <card> --top | --bottom | --before <card> | --after <card>`: `--before` and `--after` put the card right before or after the other one in the whole order (6.1).
   The two may stand in different columns; a card that is in work, landed, declared done, dropped or a delivered requirement is refused on either side, and so is the card itself.
   `--top` and `--bottom` put the card before the first or after the last other card of its own column.
   Any caller may move a card, accepted or not.
   The answer gives the card's place in its column and, when the card has one, in the whole order: `12 is 2 of 5 in ready · 7 of 31 in the whole order`.
   The tool records `card.rank` for the moved card, and also for the cards right after its new place when their ranks leave no room between them; those keep their order.
-- `probe <card> "<command>" [--at <commit>]`; `probe retire <P> …`; `probes` (lists them with their last result)
+- `probe <card> "<command>" [--at <commit>]`; `probe retire <P> …`; `probe exclusive <P> [--off] --why "…"` (the probe runs alone at a landing and in a gate on an interval, 6.4); `probes` (lists them with their last result)
 - `exhibit <card> <file> [--caption "…"]`: copies the file into `local/exhibits/<card>/` and records it.
 - `send <cards> --to <file>`; `send --results <cards|all> --to <file>`; `send --back <cards>`; `take <file>` (7.10).
-- `decide "<text>" [--scope <s>]… [--replaces <D>] [--accepts "<selector>"] [--until <card, tag or date>] [--boundary]` Scopes: `lead` (the owner's default), `all`, `worker`, `reviewer`, `once` (recorded, reaches nobody), `area:<a>`, `tag:<t>`, `card:<cards>`.
-  Several scopes mean "and".
+- `decide "<text>" [--scope <s>]… [--replaces <D>] [--over <D>] [--accepts "<selector>"] [--until <card, tag or date>] [--boundary]` Scopes: `lead` (the owner's default), `all`, `worker`, `reviewer`, `once` (recorded, reaches nobody), `area:<a>`, `tag:<t>`, `card:<cards>`.
+  Several scopes of one kind (roles, areas, tags, cards) mean "or", and scopes of different kinds "and", met by one and the same card of a brief: `--scope tag:a --scope tag:b --scope area:api --scope reviewer` reaches the reviewer of a card in area `api` that carries `a` or `b`, and a brief whose one card is in `api` and whose other card carries `a` holds no such rule. A decision recorded before 0.4.0 keeps the meaning it was recorded with: each scope "and" the others, each met by any card of the brief.
   `card:<cards>` reaches a card and every card that came from it (`from_cards`), at any depth.
+  `tag:<t>` reaches every card that carries the tag or a tag under it, at any depth (6.5), read from the tree as it stands when a brief is written: a card filed later is reached, and after a tag moves to another parent its cards get the rules of the new branch and no longer those of the old one.
   An agent's decision without `--scope` is refused with the scopes to choose from, the areas and open tags of the board named, and nothing is recorded; `--scope once` is a scope.
+  A decision scoped to `tag:<t>` ends while that tag or a tag above it is closed (6.5).
   A decision with `--until` ends when that card is done or that tag is closed; one brought over from a Jarl loop also ends while that card is dropped or put away (7.11).
   `--until <YYYY-MM-DD>` is a date: the decision stops reaching anyone at the start of that day, by the local day of the machine that reads the record.
   A date that is not later than today, or not in the calendar, is refused and nothing is recorded.
@@ -83,10 +86,23 @@
   `--until` takes no reference, so a tag with a family may stand there with or without the prefix (`--until release:0.3.0`, `--until tag:release:0.3.0`).
   A tag written like a date or a card is named `tag:<t>`.
   `--boundary` marks a "do not" that every brief and the session digest print first.
-  The tool prints which roles the decision now reaches, then, under `in force over the same ground:`, every decision in force that reaches a role it reaches and a card it reaches (or that one of the two reaches with no card filter).
+  The tool prints which roles the decision now reaches, then, under `in force over the same ground:`, every decision in force that reaches a role it reaches and a card it reaches (or that one of the two reaches with no card filter, or that both reach by tags alone and one tag is the other's or under it, or that both reach by areas alone and one area is the other's or under it, whatever cards exist).
   With `--replaces`, the work built under a replaced decision is kept: no batch is held, sent back or listed.
+  `--over <D>` records a rule that holds over another where the two contradict each other: briefs print it below the other, and in a brief that holds both its line says `holds over D<n>` and the other's `gives way to D<n>`; `show D<n>`, `show <card>` and `list decisions` say the same of each rule in force.
+  The other must be in force, a rule and not a boundary, not replaced by the same decision, and meet this one: reach a role this one reaches and a card this one reaches (or either reaches every card), or, when both reach by tags alone and one tag is the other's or under it, or both reach by areas alone and one area is the other's or under it, meet whatever cards exist.
+  Otherwise it is refused and nothing is recorded; naming a decision of the owner needs his words.
   The page's End, which replaces a rule with a note that reaches nobody, keeps it too.
   Only `overturn`, and an answer that does not keep a question's default, send work back.
+- `narrow <D> --scope <s>…` or `narrow <D> --back`: any agent, without the owner's words, on a rule in force that is not a boundary (a boundary needs his words).
+  It records `decision.narrow` with the new scope: the rule keeps its number, text, author and words, and from then on reaches what the new scope names.
+  The new reach must lie inside the old one for every card and role, now and for cards filed later: its roles among the old ones (or the old one reaches every role), and each kind of ground the old one names met by grounds of the new one that sit on it or under it (a tag under the tag, an area under the area, a card that came from the card).
+  A narrowing never ends a rule: a reach on a tag in a closed branch is refused, and a closed branch ends a rule only through a tag of the reach it was given, never through a tag an agent narrowed it to, so `--back` still stands after that tag closes.
+  A wider reach, one only partly inside, the same reach, `once`, a new text and `--boundary` are refused and nothing is recorded; the refusal names `decide … --replaces D<n> --words "…"`, the owner's way to change it.
+  An agent's `decide` with the same text and `--replaces` of an owner's rule whose reach it narrows is refused with the `narrow` command instead.
+  `--back` gives the rule the reach the owner last gave it, past every narrowing an agent made since; it is refused when nothing is left to take back.
+  Work built under the rule is kept either way.
+  `show D<n>` lists each narrowing, who made it, when, and what the rule reached before.
+  The owner's daily line names each rule of his an agent narrowed in the last 24 hours, its reach before and now, and `narrow D<n> --back` while it can still be taken back.
 - `overturn <D> --words "…" ["<what holds instead>"]`: the owner's only.
   It ends the decision and records his ruling in its place, with the same scope and `overturns` naming it: the text he gives, or `D<n> no longer holds: <its text>`.
   Briefs from then on carry the new decision and not the old one.
@@ -99,7 +115,7 @@
   `--meanwhile <n>` makes option `<n>`'s choice the question's default; to the lead and outside `--default` gives it as text, and the two do not go together.
   A question with a default does not hold anything.
   A question holds exactly the cards in `--blocks` and the cards that carry a reference in `--blocks` (6.7): they are neither started nor merged.
-  A token with a colon in `--blocks` is a reference, except `tag:<t>`, which is a card list as everywhere else: the cards of that tag.
+  A token with a colon in `--blocks` is a reference, except `tag:<t>`, which is a card list as everywhere else: the cards of that tag and of the tags under it.
   A tag with a family is written with the prefix there (`--blocks tag:release:0.3.0`); `release:0.3.0` without it is a reference.
   `--rewrites Q<n>` replaces an open question to the owner that an agent or the tool asked: one without its five parts, or one written again, for instance in the owner's language (6.1).
   `--not-before <a date, a card or a tag>` is for a question to the owner that he cannot answer yet.
@@ -186,8 +202,8 @@ boundaries and rules for you:
   Ticks of the owner's criteria, the ideas without a plain line and those about work he commissioned, each card in consideration, each batch held for its conflict markers, the cards that would go out under no reference or under two (6.7), the cards in Ready whose repository has no checkout here (7.4), and each stalled review are not items of what waits on the owner, in `owner`, `board --json`, the page or the hub.
   Each is a move of the console, to settle or to write up for the owner as one question in the five parts, with the command that asks: `card 12 waits for the owner's tick on 1 criterion: settle it, or write it up for the owner → minions ask "<one question>?" --context "…" --option … --act "1 tick 12" --act "2 return 12" --recommend <n> --because "…" --nothing-waits --card 12 [--look <card>/<exhibit>]` (no `return` for a requirement), and for a tag `--act "1 tick tag:<tag>"` alone and `--tag <tag>` in place of `--card` (refused for a tag that was never given a title or criteria, closed or put away); the others hold their cards with `--blocks <cards>`.
   A tag waits for its tick here only once the work on every card of it is finished (done or landed, as a card's own tick waits).
-  The ideas are one move together (`3 ideas wait for a word: 4 5 6; 5 holds the release: …`, naming a confirmed blocker of a review), each card in consideration and each batch with markers one of its own (`B3 came back for conflict markers in <file:line, …>: …`, followed by `B3: when they are leftovers, a fresh worker takes it over → minions takeover B3 --worker <name> --why "…"`, `no takeover is left: cancel it → minions cancel B3 --why "…"` once it was taken over `takeovers` times), the cards with no one reference one together, the cards of one repository with no checkout one together (`cards 21 22 stay in Ready: no checkout of <name> here: …`), and a stalled review keeps its own command (`V2 of B3 is stalled: <how> → minions review B3`, `minions show L<n>` while a lead call on it is open).
-  A thing is no move while what its closed lead call named still holds it (8.4), while the question the engine asked the owner about it is open, after he picked the option that leaves it as it is, or while it is written up as its own command writes it: a tick while a question to the owner naming its card (`--card`) or its tag (`--tag`) is open, anything else while every one of its cards is held by an open question to the owner (`--blocks`); a question that only names a card with `--card` settles nothing but that card's tick.
+  The ideas are one move together (`3 ideas wait for a word: 4 5 6; 5 holds the release: …`, naming a confirmed blocker of a review), the cards in consideration of one tag one move together and a card in consideration of no tag one of its own (`10 cards of the tag rel are in consideration: 1 2 3 4 5 6 …`), each batch with markers one of its own (`B3 came back for conflict markers in <file:line, …>: …`, followed by `B3: when they are leftovers, a fresh worker takes it over → minions takeover B3 --worker <name> --why "…"`, `no takeover is left: cancel it → minions cancel B3 --why "…"` once it was taken over `takeovers` times), the cards with no one reference one together, the cards of one repository with no checkout one together (`cards 21 22 stay in Ready: no checkout of <name> here: …`), and a stalled review keeps its own command (`V2 of B3 is stalled: <how> → minions review B3`, `minions show L<n>` while a lead call on it is open).
+  A thing is no move while what its closed lead call named still holds it (8.4), while the question the engine asked the owner about it is open, after he picked the option that leaves it as it is, or while it is written up as its own command writes it: a tick while a question to the owner naming its card (`--card`) or its tag (`--tag`) is open, anything else while every one of its cards is held by an open question to the owner (`--blocks`) or is accepted by an option of one (`--act "<n> accept <cards>"`); a question that only names a card with `--card` settles nothing but that card's tick.
   An answer of his to such a question, given after the call closed or the question was asked, makes it a move again, so that what he said is acted on.
   For a tick, his answer also brings a move that files a card for what he says is missing, for words that do not tick it: `card 12: the owner answered Q3 "<his words>"; when that does not tick it, file a card for what he says is missing, and the tick waits until that card is done → minions add "<what is missing>" --c "<what he can check>" --caused-by 12 --plain "…" --from Q3` (a tag adds `--tag <tag>` and is caused by a card of it).
   While a card filed from that answer (`--from <Q>`) is neither done, landed nor dropped, the tick is settled; after that it is a move again, to ask him anew.
@@ -219,27 +235,33 @@ boundaries and rules for you:
   A card's links follow its other lines: `came from: <cards>`, `came from it: <cards>` (the cards whose `from` names it) and `related: <cards>`, each card as `<no> <title> (<column>)`.
   With `--tree` the first two follow the links to any depth, one card a line, indented by depth; a card met again on the way is marked `(shown above)` and not followed.
   A card with a plain line shows it first (`for the owner: …`) and its why under it as `why, for agents: …`; a card without one shows `why: …` as before.
-  A reported batch that a target red by itself holds (7.7) is not `reported, ready to land` but `reported, waits: main is red by itself; card 40 fixes it`; `list batches` and the batch's line in the Doing column of the page say the same.
-- `show <tag>`, or `show tag:<t>`, which a tag written like a label needs: its title, how many of its cards are done and its state; its criteria with the owner's ticks; his words when it was given a title or criteria; its cards with their columns; the rules scoped to it; and its history from the record, who did what, when and with which words.
-  `--json` gives `{ tag, family, title, state, declared, done, total, columns, criteria, rules, by, words, cards, history: [{ at, by, words, what }] }`.
+- `show <tag>`, or `show tag:<t>`, which a tag written like a label needs: its title, how many of its cards are done and its state; when it has a parent, the line `under: <root> › … › <tag>`; when tags stand under it, `tags under it:` and each of them at its depth, with its title, how many of its cards are done and its state; its criteria with the owner's ticks; his words when it was given a title or criteria; its cards with their columns; the rules scoped to it; and its history from the record, who did what, when and with which words.
+  `--json` gives `{ tag, family, title, state, declared, done, total, columns, criteria, rules, by, words, parent, ancestors: [<nearest first>], children: [{ tag, title, state, done, total, children }], cards, history: [{ at, by, words, what }] }`.
+- `rules <card>`, `rules tag:<t>` or `rules area:<a>`: the rules a brief would hold, each with its ground in brackets.
+  A card prints the boundaries and the rules of its worker brief: the brief of its open batch, or of the card alone when no open batch carries it.
+  A tag or an area prints the boundaries, the rules that hold on the whole board, and every rule that hangs on it or above it, for every role; each line names the role of its rule.
+  `--json` gives `{ rules: [{ label, text, by, boundary, reach }] }`, where `reach` holds the rule's `roles` and `filters`.
 - `show D<n>`: the decision, whether it is in force, what built under it, and, when its `accepts` let cards in, each of those cards with its column, also after the decision has ended (`let in 2 cards:`; `--json` gives `letIn`).
 - `show ref <system>:<key>`: every card that carries the reference, by column, under one line of where the whole stands (6.7) with how many of its cards stand in each column: `jira:ABC-12 · in work · 3 cards: 1 ideas · 1 ready · 1 done`.
   `--json` gives `{ ref, system, key, stand, columns, cards: [{ no, title, column, kind, class, refs }] }`.
   A card's own `show` prints its references as `refs: …`.
 - `list [cards|batches|runs|probes|reviews|decisions|questions|agents|tags|areas|refs] [--column <c>] [--area <a>] [--tag <t>] [--family <f>] [--from <card>]`: one line each.
   A line of `list decisions` for a ruling in force that is not the owner's ends with the command that overturns it.
+  `list decisions --json` and `show D<n> --json` give a ruling's `scope` with card numbers (`card:3`), the form `decide` takes, not the record ids the board keeps.
   `list refs` prints every reference a card carries, in the form of the first line of `show ref`; `--json` gives `{ refs: [{ ref, system, key, stand, columns, cards: [<no>…] }] }`.
   A card's line names its class, with `(default)` when nobody gave one.
   The filters narrow `list cards` only; `--from` keeps the cards that came from that card.
   `reach [<name>…] [--drop <name>]`: what this machine reaches (6.1), kept in `local/reach.json`.
   `list tags` prints every tag, whether a card carries it or only the tag itself has a title, criteria or a state, under the heading of its family, the families by name and the tags without one last under `no family:`.
   Each line holds the tag, its title when it has one, its state (`open`, `put away`, `closed`) and how many of its cards stand in each column, and under it each rule in force that is scoped to it.
-  `--family <f>` keeps one family.
-  `--json` gives `{ tags: [{ tag, family (or null), title, state (`open`, `parked`, `closed`), columns, criteria: [{ text, by, ticked }], rules }] }` in the same order.
+  A tag with a parent (6.5) is not listed under its own family but under its parent, whatever the parent's family, one level deeper for each ancestor and marked `└`; the headings are those of the tags without a parent.
+  `--family <f>` keeps one family, its tags listed flat, each with a parent ending in `· under <parent>`.
+  `--json` gives `{ tags: [{ tag, family (or null), title, state (`open`, `parked`, `closed`), columns, criteria: [{ text, by, ticked }], rules, parent (or null), children: [<tags right under it>] }] }` in the same order.
   `list areas` prints every area a card names, once for each repository: how many of its cards stand in each column, and the open batch in it or `no batch open`.
   A batch is in the area of its first card.
 - `owner`: the owner's digest, in three parts.
   First `waiting on you` (`waiting on you: nothing` when there is no question, own task or pull request to merge): the questions in the five parts, each with its command and under it its context, its options with what each leads to, the recommended one with why, what happens meanwhile and what there is to look at; each pull request that waits only on his merge (7.7.1); and each idea with a plain line that is not about work he commissioned, with `accept` and `drop` in his words. They are in the order of the page: the most cards held first, then questions, then pull requests, then ideas, the oldest first within each kind; then the pull requests to merge (7.7.1) and his own tasks under `what you do yourself:`.
+  Each item starts with the name the board page shows for it (`Q31`; a tick, an idea and his own task the card's number; a pull request its batch) and ends with the line `he answers an agent with: Q31: 1 · Q31: 2 · Q31: <your words> · Q31: later`, what the owner may say in the chat for it; a tick asked as a question is printed under the card's number (`3 · your tick, asked as Q2: …`) with `tick`, `back <what is wrong>` and `later`. `--json` carries the same as `name` and `say` (`said`, `means`) on each item.
   Nothing put off until later (7.2) is listed there.
   Ticks, the ideas without a plain line and those about work he commissioned, cards in consideration, conflict markers, cards with no one reference, missing checkouts and stalled reviews are no items of his: whoever leads the board settles them or writes each up as a question to him (7.3).
   Second, when there are any, under `to be written up for you, by whoever leads the board:`, each open question to him asked without its five parts and then each of those things, with the moves and commands `next` gives for it.
@@ -248,8 +270,8 @@ boundaries and rules for you:
   The lines of what holds the work (11.4) and, on a shared record that stands unsynced, of since when, come first.
   `owner` does not print the decisions made without asking him (`list decisions`, the board page), what was recorded in his name (`filed --all`), what landed (`list batches`) or Health (`health`).
   `--json` gives the same split: `waiting` (the questions and the pull requests that wait only on his merge, then his own tasks as items of kind `task`), `to_write_up` (`kind`, `line`, `cards`, `lead`, `moves` as `{ text, cmd }`), `later` (what is put off to be shown later; nothing puts a question off yet, so it is empty), and beside them `own`, `merges` (every pull request he merges, in care or ready), `outside`, `owed`, `reviews`, `holds`, `credit`, `unsynced`, and the record of what he did not see yet: `decided`, `words`, `landed` and `health`.
-- `plan [--by <level>[,<level>…]] [--tag <tag>] [--done]`: the outline of the screen Plan (10.3) as text, from the same `plan` and titles that the page reads, so that an agent and the owner speak of the same groups and cards.
-  A first line says how many cards are not done, how the outline is grouped and how many are done, a second line is the strip of the screen (the counts of `plan.changes` and since when, then his other acts in one line); under them each group, as its head and its rows.
+- `plan [--by <level>[,<level>…]] [--tag <tag>] [--done]`: the outline of the work as Work shows it (10.3), as text, from the same `plan` and titles that the page reads, so that an agent and the owner speak of the same groups and cards.
+  A first line says how many cards are not done, how the outline is grouped and how many are done, a second line is the strip of changes (the counts of `plan.changes` and since when, then his other acts in one line); under them each group, as its head and its rows.
   A group's head is its title, its tag when it has a title, `closed` or `put away`, how many changes it holds, how many of its cards are done, the others counted by state in words and, for a tag with criteria, how many of them hold; a closed tag's group is only its head, unless `--tag` narrows the outline.
   A row is one line, `<card> <plain line, else the title> · <marks of its change> · <state word> · requirement · waits for <what> · nothing cut from it yet · <references> · area <a> · <n> things to look at · also under <tags>`, a requirement first with the cards cut from it indented under it, then the other cards in the order work would be taken, each after the cards of the group it waits for; a card it waits for that stands in another group is named with that group.
   Done cards are one line per group (`3 cards done (plan --done shows them)`), listed with `--done`; cards put away or dropped show only while their change is unseen, as the page keeps them.
@@ -289,7 +311,7 @@ boundaries and rules for you:
   Run again for the same version it writes the same text.
   With `--batch <B>` it works in the checkout of that open batch, and that batch lands the change (7.7); it is run from the console's own folder, since the owner's yes is refused in a batch's checkout (4.1).
   The tool never commits or tags: the release does that with the version.
-- `gate [--tag <t>]`: release readiness: open cards (blockers first; a confirmed blocker that waits in `ideas` counts and is named), requirements (a line `requirements: 1 agreed with nothing cut from them · 2 in work · 3 delivered`, and every agreed requirement that is not delivered is a reason: `2 requirements not delivered`), debt, the checkpoint check at the tip, standing probes at the tip, ticks, questions (those to the owner or the lead hold the release, also one put off until later, whose number is followed by `(put off until …)`; one to someone outside is listed and holds nothing); with `deliver pr`, a target that does not hold the fetched `<remote>/<target>` (7.7.1).
+- `gate [--tag <t>]`: release readiness: open cards (blockers first; a confirmed blocker that waits in `ideas` counts and is named), requirements (a line `requirements: 1 agreed with nothing cut from them · 2 in work · 3 delivered`, and every agreed requirement that is not delivered is a reason: `2 requirements not delivered`), debt, every check at the tip whatever its setting (one with no run at the tip runs then in the checkout of the target, recorded with `where: target`: `full (before a release): green at abc1234 (R12)`), standing probes at the tip, what an interval gate found red that an open card fixes (`known red: …`), ticks, questions (those to the owner or the lead hold the release, also one put off until later, whose number is followed by `(put off until …)`; one to someone outside is listed and holds nothing); with `deliver pr`, a target that does not hold the fetched `<remote>/<target>` (7.7.1).
   Ends with `ready` or `not ready: <reasons>`.
   Exit code 0 or 1.
 - `board [--json]`: the board as text, or the JSON the page reads (10.2).
@@ -312,6 +334,8 @@ boundaries and rules for you:
    With `--here`: no branch; the base is the current HEAD of the target checkout; the work happens in that checkout.
 3. Runs every probe of the cards in the new worktree and records the runs (`expect: fail`).
    A probe that passes here is reported: `P4 passes before any work: card 21 may be done already`.
+   One that fails with an exit other than 1 is reported too: `P4 fails before any work for another reason than its fault, so it shows nothing of card 21: it exits 2, not 1: …` (6.4).
+   A defect whose fault no run shows on the target is refused: `card 21 is a defect with no reproduction red on main now, so no worker is given it`, and when its probe failed there with an exit other than 1 the refusal names that run: `; its probe fails for another reason than its fault: P4 (R12): it exits 2, not 1: …`.
 4. Default worker name: `w<no>`.
 5. Prints:
 
@@ -322,7 +346,7 @@ Raise a fresh agent with exactly this prompt:
 You are a Minions worker. Go to <worktree path> and run: minions brief B3. Do what it prints. End with the one line the tool gives you.
 ```
 
-A runner (11.2) gets the same prompt without the path, because it starts the agent in that directory: `You are a Minions worker. Run: minions brief B3. Do what it prints. End with the one line the tool gives you.`
+A runner (11.2) gets the same prompt without the path, because it starts the agent in that directory: `You are a Minions worker. Run: minions brief B3. Do what it prints. Your agent number is A3. A question goes into a stuck report, never into your last message, and a run ends only with a report, done or stuck. End with the one line the tool gives you.` The number is that of the agent the engine starts for this run; the brief has no room for it (8.5), so the prompt carries it.
 
 `brief <B|V|L>` prints the brief of that batch's worker, that review's reviewer or that lead call (8).
 `--raised` is for the prompt of an agent in another program's session (11.2).
@@ -334,6 +358,7 @@ With `--hand`, or while the engine is off, it prints a spawn prompt; with the en
 While no server or hub drives the engine, it says so instead, and that the worker starts only once one does (`serve`, or `hub`).
 The moves offer `--hand` for a batch a session holds.
 `cancel <B> --why "…"`: cards return to Ready; the worktree and the branch are removed when they hold no commit beyond the base, else the tool names them and leaves them; a record's worktree also stays, and is named, while it holds uncommitted changes, since a record's work need not be committed.
+An agent on the batch whose T3 run has ended while its thread still works is not stopped (11.2): `cancel` says so and that its thread is stopped in T3, the agent stays running until the thread ends, and the worktree and the branch stay; `tidy` keeps them too while that agent runs.
 
 ### 7.4.1 A checkout the platform made
 
@@ -342,7 +367,7 @@ They cannot be sent into a worktree the tool made.
 A batch can live in theirs.
 
 - `dispatch <cards> --bring` opens the batch with no branch and no worktree of the tool's.
-  The spawn prompt reads: `You are a Minions worker. In your own checkout of <repository>, on a branch of your own from <target>, run: minions brief B3. Do what it prints. End with the one line the tool gives you.` When the record is not at the top of that repository's main checkout, the command in the prompt carries `--root <root>`, or `--record <id>` in a runner's prompt that cannot hold the path (11).
+  The spawn prompt reads: `You are a Minions worker. In your own checkout of <repository>, on a branch of your own from <target>, run: minions brief B3. Do what it prints. End with the one line the tool gives you.` A runner the engine starts gets the same prompt with the number of its agent and the rule for questions after `Do what it prints.`, as 7.4 says. When the record is not at the top of that repository's main checkout, the command in the prompt carries `--root <root>`, or `--record <id>` in a runner's prompt that cannot hold the path (11).
 - The first `brief B3` that runs inside a checkout of the batch's repository **adopts** it, when that checkout is a linked worktree, is on a branch other than the target, and its HEAD contains the batch's base.
   The tool records `batch.adopt` with the worktree and the branch and writes `minions-root` into its git directory.
   From then on that checkout is the batch's worktree in every sense of this specification: runs, the report, the review, the landing, and its removal with the branch after the landing.
@@ -372,7 +397,7 @@ A batch can live in theirs.
 
 ### 7.5 Running checks and reporting
 
-- `run <check> [--cmd "<command>"] [--detach] [--not-covered "<text>"]` Runs the named check (or the given command under that name) through the system's shell (2.1) in the current checkout, after replacing `{dir}`, `{root}` and `{probes}`.
+- `run <check> [--cmd "<command>"] [--detach] [--not-covered "<text>"]` Runs the named check (or the given command under that name) through the system's shell (2.1) in the current checkout, after replacing `{dir}`, `{root}` and `{probes}`. In the checkout of an open batch whose target has changed a file that checkout changes too, one line follows the run's result: `B<n> <target> changed <files>, which this checkout changes too: merge <target> into your branch …`, the text of 8.1 `Catch up first`; it is printed only while the batch does not hold the target's tip, and it is no attempt.
   Environment: `MINIONS_DIR` (that checkout), `MINIONS_ROOT`, `MINIONS_PROBES` (`<root>/.minions/probes`); every other variable the check inherits from the command that runs it.
   The file the check is started from, under `local/runs/`, holds only those three variables, never the inherited environment with its tokens, and the tool creates it and its folder readable by their owner alone where the system has such a mode.
   An older version wrote the whole environment into these files and could leave one behind: every command that works on a record first removes each such file it finds under `local/runs/`.
@@ -414,14 +439,15 @@ A batch can live in theirs.
   The tool: refuses when the worktree has uncommitted changes (`try:` names them); refuses when `test_rewrites` is not a list of objects that each hold `test`, `file`, `old` and `new` as one string; refuses a `probe_twins` entry that is not well formed or whose twin is not red at its `at` and green on the tip (6.4); refuses when `found` is not a list or one of its entries is not well formed: each is an object with a `title` and a `plain` line (6.1); `why`, `plain`, `area` and `probe` are one string each; `class`, `kind` and `difficulty` are values a card takes (6.1); `tags` is one string, read as one tag, or a list of strings; each line of `criteria` is a string; `refs` (or `ref`) is one reference or a list of them, each `<system>:<key>` (6.7); `from` and `related` name cards, as one string or a list (the entry comes from the batch already, so `from` takes no other label), and every card they name exists; `doc` is one string of markdown of at most 20 000 characters; `requirement` names a card that is a requirement; `adds_to` names a card that exists, is not dropped, is not landed, declared done or delivered (its work is finished and nobody works it again, so the entry is a card of its own) and is not a card of this batch, and goes with no `probe` (a defect one command shows is a card of its own); refuses when a `found` entry carries a tag that does not exist (6.5); refuses a `stuck` card whose note is missing or holds fewer than three words, since that note becomes the question to the lead; refuses a card's `changelog` that is not `{group, line}` (or `"<group>: <line>"`, or null for none) with a group of the changelog (7.2) and a line with words, or that would change a line that went out with a version; refuses a merging batch whose commits, from where it parted from the target to its tip, change `CHANGELOG.md`, unless its tip holds the file as the target holds it now (it took the target's file back) or a `release` was written in its checkout: `B3 edits CHANGELOG.md, and a batch does not: a card's line for the changelog goes on the card, in the report ("changelog": {"group": "fixed", "line": "…"}), and the release writes CHANGELOG.md once from the cards it carries; nothing is recorded`, with `do: take the change to CHANGELOG.md out of <branch> (git checkout <target> -- CHANGELOG.md, then commit), put the line on the card in the report, report again`.
   A refused report records nothing.
   A card's `changelog` replaces its line; a report that gives none keeps the line it has.
-  Then it records the report; adds each `found` entry with `adds_to` to that card instead of filing one (`added to 17: <title>`; `show 17` gives `added by a finding of B3 (w3): <title>: <why>`, the brief of a worker or a reviewer of card 17 gives `added by a finding of B3: <title>: <why>` under its head line, the board state carries it in the card's `findings` and the page's card shows it under `Added by findings`); files every other `found` entry as a card `from` this batch (with its probe, when given and red), with the `area` it names and no area when it names none, never the area of the batch's cards, and cut from the requirement it names (`from_cards`, 6.1), so the requirement is not delivered while the finding is open; copies each exhibit; stores each note (a note replaces the older note of that area; at most 600 characters, longer text is cut and the tool says so); returns missing cards to Ready with their note, and turns each `stuck` note into a question `--to lead` that blocks that card.
-  A `stuck` card stays in its batch (a defect reported with `"reproduced": false` goes back to Ready instead, to wait for a probe that shows its fault), and the batch waits for the answer with its branch, its checkout and the work of its other cards: the report records a `batch.fail` of kind `question` (no attempt, not counted as a return), prints `card 12 waits in B3 on a question to the lead; after the answer a worker continues it in <worktree>, on branch <branch>` and `B3 waits for the answer, with its branch and checkout; nothing lands before the next report. Your part is done.`, and stops there: no probe runs and nothing lands.
+  Then it records the report; adds each `found` entry with `adds_to` to that card instead of filing one (`added to 17: <title>`; `show 17` gives `added by a finding of B3 (w3): <title>: <why>`, the brief of a worker or a reviewer of card 17 gives `added by a finding of B3: <title>: <why>` under its head line, the board state carries it in the card's `findings` and the page's card shows it under `Added by findings`); files every other `found` entry as a card `from` this batch (with its probe, when given and red), with the `area` it names and no area when it names none, never the area of the batch's cards, and cut from the requirement it names (`from_cards`, 6.1), so the requirement is not delivered while the finding is open; copies each exhibit; stores each note (a note replaces the older note of that area; at most 600 characters: a longer note is refused and nothing is recorded); returns missing cards to Ready with their note, and turns each `stuck` note into a question `--to lead` that blocks that card.
+  A `stuck` card stays in its batch (a defect reported with `"reproduced": false` goes back to Ready instead, to wait for a probe that shows its fault, unless no card of the batch is done and the batch holds committed work of its own: then every stuck card stays in the batch, so that the work is not dropped), and the batch waits for the answer with its branch, its checkout and the work of its other cards: the report records a `batch.fail` of kind `question` (no attempt, not counted as a return), prints `card 12 waits in B3 on a question to the lead; after the answer a worker continues it in <worktree>, on branch <branch>` and `B3 waits for the answer, with its branch and checkout; nothing lands before the next report. Your part is done.`, and stops there: no probe runs and nothing lands.
   While a question holds a card of it, the batch gives up its `wip` slot, so other ready cards start meanwhile; while every card of it still open waits on an answer, it gives up its area too, and holds the area again as soon as one of those answers comes in; it is not stale, `next` shows `B3 waits: card 12 waits on the answer to Q4; its worker continues in the same checkout after the answer`, and the engine starts no worker on it.
   After the answer the engine starts a worker in the same batch, at no attempt, as for a batch that came back, once a `wip` slot is free and before any new card is dispatched; its brief shows, under `What came back`, each question on its cards since the stop with its answer, and the commits made before the stop under `Already done here`.
+  A defect its worker stopped with `"reproduced": false` in this batch, whose question there is answered, is not asked about again when the next report stops it the same way, so a card nobody can reproduce does not raise a lead and a worker round after round: no question is written, the card goes back to Ready to wait for a probe that shows its fault (`card 12 back in Ready, still unreproduced after the answer to Q4: it waits there for a probe that shows its fault, and B3's committed work goes on without it`), and the batch's committed work lands with the card still open: its commits are not sent back as the work of a card that left, the review the card's class requires still applies, and a batch left with no other card goes on to its checks and its landing instead of ending.
   A card the owner takes out of the batch (`cancel`) still goes back to Ready.
-  A report that leaves the batch with no card ends the batch as `cancel` would, so its area and its slot are free.
+  A report that leaves the batch with no card ends the batch as `cancel` would, so its area and its slot are free, unless it holds committed work of a card ruled to land as above.
   Then:
-  - runs every probe of the batch's cards in the worktree; a probe that still fails sends the batch back: `B3 back to you: P4 still fails` and the tail;
+  - runs every probe of the batch's cards in the worktree, except one this report replaces (6.4); a probe that still fails sends the batch back: `B3 back to you: P4 still fails` and the tail;
   - when a review before landing is required and none has passed: `B3 reported: waits for a review. Your part is done.` The console sees the review among its moves; the worker is not told how to open one;
   - otherwise, when the engine lands (`land.auto` on, `deliver` local, the engine on and driven by a server or the hub on this machine): `B3 reported: the engine lands it with the other batches that are ready. Your part is done.`, or, while a question holds one of its cards, `B3 reported: card 21 is held by Q4; the engine lands it after the answer. Your part is done.`.
     The report waits for no landing; the engine lands the batch (7.7, Landing together);
@@ -495,12 +521,11 @@ The tool computes it:
 1. For each finding with `blocks: true` and a probe, the tool registers the probe (6.4) in the review worktree.
    A failing probe confirms the finding.
    A passing probe turns it into an ordinary finding and the answer says so.
-2. A finding with `blocks: true` and no probe is confirmed only when the scope is one batch that holds a critical card.
+2. A finding with `blocks: true` and no probe is confirmed only when the scope is one batch that holds a critical card or replaces a probe of its own card (6.4).
    Elsewhere it becomes an ordinary finding and the answer says so.
 3. Batch scope: confirmed findings → verdict `changes`: the batch goes back to its worker, the probes attach to the card in `about` (the first card of the batch when none is named), and the worker's brief lists the findings.
    No confirmed finding → `approve`: the answer starts `V2 approve: B3`, and the batch lands if `land.auto` is on.
-   When the landing is refused, the verdict still stands and exits 0: the answer says why, as `report` does (`B3 approved, not landed: main is red by itself (R12); landings in this repository wait until card 40 is fixed`, then `next: minions show 40`).
-   With `land.auto` off, a batch that waits on a red target is answered `B3 waits: main is red by itself; card 40 fixes it (minions show 40)` instead of `ready to land`.
+   When the landing is refused, the verdict still stands and exits 0: the answer says why, as `report` does (`B3 approved, not landed: …`, then `next: …`).
 4. Debt scope: verdict `findings`.
    Nothing goes back.
    The covered batches leave the debt.
@@ -539,6 +564,7 @@ The tool computes it:
 After `changes`, the worker fixes and reports again (7.5).
 When every confirmed finding had a probe and every probe passes, the batch needs no further review: it passes on its probes at the tip of the first report after the verdict that its probes did not send back.
 A confirmed finding without a probe needs a delta round.
+A batch that replaces a probe (6.4) passes only while a reviewer has approved that replacement as it stands: otherwise it waits for a review of the replacement and of every commit since the last review, also on a batch that has spent its `rounds`.
 
 A pass on probes, like an `approve` below, covers that tip and nothing after it.
 When the batch comes back after it (a red landing, a conflict) and its worker reports again with new commits, it waits for a full review of the commits since that tip, also on a batch that has spent its `rounds`.
@@ -570,19 +596,23 @@ A batch that has a worktree lands in that worktree, so the target is never touch
    While the batch waits that way, its markers count as a protection change (9), the engine starts no worker for it (11.1), and it is one of the things that wait on the owner: in the `on the owner` line of `next`, in `owner` and on For you.
    When the markers are leftovers, `takeover` sends the batch to a fresh worker, whose brief says which markers to remove.
    Once the owner has cleared them, the next landing takes markers in the files he cleared as they are and records them among the landing's protection changes as `conflict markers the owner cleared: <file:line, …>`, which needs no second `fine`; markers in any other file still send the batch back.
-4. Runs the landing check, when one is configured, and the probes (`land.probes`) there, on `M`, and records the runs.
+4. Runs there, on `M`, every check set to run before a landing (`checks.<name>.when landing`, in the order the board was given them; the first red one ends it), the probes of the batch's own cards, the twins it brings, and the standing probes when they run before every landing (`probes.when landing`), and records the runs.
    The tree is clean by construction, so what they prove is exact.
    These runs are recorded with `where: landing` and count as proof only once the batch has landed at that commit.
    Any red: the worktree goes back to the batch's branch (what the check changed in tracked files is discarded), a `batch.fail` of kind `red` (the check), `probe` (a probe of the batch's own cards) or `guard` (a standing probe) is recorded, and the answer carries the tail.
    Nothing has to be undone on the target.
 
-   When the landing check is red on `M` and the batch's reported tip is not already in the target, the tool runs the check once more, on the target's own tip, recorded with `where: target`.
+   When a landing check or a standing probe is red on `M` and the batch's reported tip is not already in the target, the tool runs each such red check once more, on the target's own tip, recorded with `where: target`; each is tried there as it is met, before the next check runs on `M`.
    Green there: the batch broke it, and it goes back as above.
-   Red there too: the target is broken by itself, and the batch is charged nothing.
-   No `batch.fail` of kind `red` is recorded, so the batch does not come back and uses no attempt.
-   The tool files a defect card `from` that red run (the intake lets it into Ready, 6.2), records a `batch.fail` of kind `waits` that names the card, leaves the batch reported and answers `B3 not charged: fast is red on main by itself (R12); filed 40 …; landings in this repository wait until card 40 is fixed, then: minions land B3`.
-   From then on, `land` in that repository refuses every batch except the one that carries that card, until the card has landed, is done, dropped or put away.
-   A batch held this way keeps its area but gives up its `wip` slot, and `next` shows it as waiting on that card.
+   Red there too, or unable to run there (git cannot check the tip out, or the check cannot start: its setup fails, not its assertion): the target is broken by itself, and the batch is charged nothing for it.
+   No `batch.fail` of kind `red` or `guard` is recorded for it, so it uses no attempt.
+   The tool files a defect card `from` that red run (the intake lets it into Ready, 6.2), or takes the open defect filed for that check before, records a `batch.fail` of kind `known` that names the check (`check` or `probe`), the card and the target's tip, and goes on: the batch lands when every other check is green, and the answer adds `B3 not charged for fast: it is red on main by itself too (R12); filed 40 …; it holds no landing until it is green on main again` (`card 40 fixes it already` when the defect was there).
+   From then on the check is **known and being fixed**: at every landing in that repository it still runs, but its red charges nobody and is not run again on the target, and the landing line says so (`fast red, known (R14)`, then `not charged, known red on main and being fixed: fast (card 40 fixes it)`).
+   It holds no landing, and a batch that waits for the engine with that check red at its reported tip counts as green there (Landing together, below); `next` shows it (`known red, being fixed, holding no landing: fast (card 40 fixes it) on main`), `board --json` lists it under `known`, and every worker's, visitor's and reviewer's brief names it under `Red on the target, known and being fixed` (8.1, 8.2), so it is not charged to them.
+   The one exception is the batch that carries the card that fixes it: for that batch the check guards as any other, and its brief leaves it out of that section.
+   A check an interval gate found red and filed (Gates on an interval, below) is known the same way, and a check known at a landing is known to the gates too, so neither files it twice.
+   A known check guards again as soon as it is green on the target: a green run of it on the target (where `target`) or at a landing that landed, or when its card has landed, is done, dropped or put away.
+   A record made before this kept such a fact as a `batch.fail` of kind `waits` for the landing check; it reads as `known` for that check.
 5. Green: the target moves to `M`.
    Where the target's branch is checked out, by `git merge --ff-only M` in that checkout; that leaves the owner's uncommitted work alone and fails only when it overlaps the landing.
    Then the batch stays reported with kind `busy`, `M` is kept under the ref `refs/minions/<loop>/<B>`, the worktree goes back to the batch's branch, `land` exits 1, and the next `land` repeats only this step when the target has not moved.
@@ -602,7 +632,7 @@ A merge commit of another loop is that loop's to record.
 **Landing together.**
 With the engine on, `land.auto` on and `deliver` local, the engine lands the reported batches (11.1, step 2b).
 When two or more of one repository are ready, it takes the landing lock without waiting and lands them as one candidate.
-In a worktree of its own at the target's tip, `<loop>-landing` under the `worktrees` pattern, it merges each batch's reported tip on the one before it, in report order, with the merge message and trailers of step 3.
+In a worktree of its own at the target's tip, named `<loop>-landing-<token>` with a new token each time, under the `worktrees` pattern, it merges each batch's reported tip on the one before it, in report order, with the merge message and trailers of step 3.
 A batch whose merge conflicts or leaves conflict markers stays out of the candidate, and so does one that `land` would refuse or treat apart: one that waits for a review or a question, stands on another open batch, has a twin, left work of a card on its branch, is busy, holds uncommitted changes or has no worktree.
 The landing check and the probes run once, on the last merge, recorded with `where: landing` and `group` naming the batches.
 Green: the target moves to the last merge, and each batch records its own `batch.land` with its merge commit, `checked` the last merge, its own protection changes, and the same run.
@@ -613,7 +643,7 @@ A batch reported while the candidate is checked is not in it; it lands on a late
 A batch that came back for a landing conflict and is reported again lands alone, before the others of its repository: the one that conflicted most often first, then in report order.
 While it is reported, the engine lands no batch later in that order that changes a file it conflicted on (every file its conflicts named): that one waits (`B3 waits: B1 came back for a conflict in <file> and lands first`), and what changes none of those files lands as above.
 This holds also while the first one waits for its review, and when it reports while the others are checked: their green result is then put aside, nothing is charged, and they land on a later tick (`B3 green, not landed: B1 came back for a conflict in <file> and lands first`; a group says `B3 B4 together: green, not landed: …, and B3 changes that file too`).
-It keeps nobody waiting when it cannot move by itself: a question holds it, the target is red by itself, uncommitted changes in the target's checkout block it, its landing was refused, its checkout is on another machine, its review is stalled, or it has used its `rounds`.
+It keeps nobody waiting when it cannot move by itself: a question holds it, uncommitted changes in the target's checkout block it, its landing was refused, its checkout is on another machine, its review is stalled, or it has used its `rounds`.
 `land` by hand does not wait for it.
 A reported batch that waits only for the engine to land it, and whose landing check is green at its reported tip (a run in its own worktree at that commit), holds neither its `wip` slot nor its area.
 Without the engine, or with the engine driven on another machine, a report lands as above.
@@ -629,9 +659,28 @@ It refuses a card that an open question holds.
 When the folder of a batch's worktree is gone and its branch is intact, `land` makes the worktree again.
 
 `revert <B>` is built the same way as a landing, in a detached worktree the tool makes for it and removes after: the revert commit (`git revert -m 1` for a merge), the landing check and the probes on it, then the target moves to it as in step 5.
+A batch that brought no commit of its own (6.4) is reverted in the record only, after the probes it brings back pass on the target's tip, whatever `probes.when` says: `B3 reverted in the record, since it brought no commit of its own; cards 21 back in Ready`.
+A probe that fails there refuses the revert, and nothing is recorded.
+A batch on a branch whose commits were on the target before it landed has no merge of its own there; when the tool cannot tell its commits from the rest of the target, `revert` refuses, names what stands between them and touches nothing.
 It records `batch.revert` and returns the cards to Ready.
+A probe that the batch's twin replaced comes back on guard, and the twin leaves guard, when the twin retired that probe (6.4).
 The owner's staged and unstaged work is never part of it.
 With `deliver pr` the revert moves nothing: it waits on a branch of its own for a pull request, and the cards go back to Ready only once the fetched target holds it (7.7.1, item 7).
+
+**Gates on an interval.**
+A check or the standing probes set to a number N (4) is an interval gate: it runs on the target's tip, beside the landings, once N landings have come since its last run, and also when no reported batch is left to land (none waits that needs no review, no answer and no fix of a red target) and a landing since its last run is not checked yet.
+The engine runs it in its landing thread after the landings of a pass (11.1, step 2b); without the engine, or with the engine on another machine, `land` and a report that lands run it after their landing.
+It runs in a folder of its own at the tip, named `<loop>-gate-<name>-<token>` under the `worktrees` pattern, removed after with its dev containers; its runs are recorded with `where: target`, and the record holds one `gate` event for each run.
+Green: `the standing probes (every 5 landings) at abc1234 after 5 landings: green 306/306`, or `check full (every 3 landings) at abc1234 after 3 landings: green (R40)`.
+Its standing probes run several at once, up to `land.parallel`, an exclusive one alone (6.4); a red probe does not end the run, so the gate knows each one that is red.
+The probes of finished cards that wait for a green run on the target (6.4) run with it.
+Red stops no landing.
+For each red part (the check, or each red probe) that no open defect of an earlier run fixes yet, the engine halves the landings since the last commit of the target that part was seen green at (a landing's run or a run on the target): it runs the red parts in the middle, and goes on in the older half when one is red there, in the newer one when none is, until one landing is left, the first where it is red. Parts still red that were green there broke at a later landing, and they are halved again the same way.
+It files a defect at the top of Ready, charged (`caused_by`) to the cards of the batch that landed there and found in that red run, so that it is taken like any defect of commissioned work: `Standing probe P42 of card 300 is red on main since B460 landed`, which carries P42's command as its own probe, so its fix lands only once that command passes; or `Check full is red on main since B460 landed`, done when `[run:full] full is green on main`.
+When no run of a part is known green on the target, the defect names no landing.
+`B460 landed and broke P42: filed card 820 at the top of Ready; landings go on`.
+While that card is open, the part is known and being fixed: a later run that finds it red files nothing (`known and being fixed: P42 by card 820`), and every worker's and reviewer's brief but the one that carries the card names it under `Red on the target, known and being fixed` (8.1, 8.2), so it is charged to nobody else.
+The release gate (`gate`) runs every gate whatever its setting, and a red one holds the release.
 
 ### 7.7.1 Delivery through pull requests
 
@@ -648,11 +697,11 @@ Every move that starts from the target or looks at what it holds fetches first a
 - a landing looks for the batch's work in it (item 4), and a revert is made on it (item 7).
   When the fetch fails, `dispatch` and `review --debt` go on from the copy fetched before and say so (`git could not fetch main from origin (…): B5 starts from origin/main as fetched before, at abc1234`), and are refused when there is none; `land` and `revert` are refused, since what they decide rests on what the remote holds now.
   A remote that does not answer at all is also a hold (11.4).
-  Checks the owner runs in the checkout of `<target>` (`run`, the checkpoint check and the standing probes at the tip, side work in `health`) read that checkout's branch: they are runs made there, and the owner pulls it.
+  Checks the owner runs in the checkout of `<target>` (`run`, the checks and the standing probes `gate` runs at the tip, side work in `health`) read that checkout's branch: they are runs made there, and the owner pulls it.
   So `gate` fetches too and is not ready while `<target>` does not hold the fetched `<remote>/<target>`: `main at abc1234 does not hold origin/main at def5678, where the work lands: pull it in the checkout of main, then minions run full there`, with the reason `main behind origin/main`.
   When the fetch fails it judges against the copy fetched before and says so.
 
-1. On a report (or `land`, when `land.auto` is off) the tool fetches the target from `deliver.remote` (`git fetch <remote> +refs/heads/<target>:refs/remotes/<remote>/<target>`) and does steps 1 to 4 above in the batch's worktree against that fetched tip: the merge `M`, the markers, the landing check and the probes, the target red by itself.
+1. On a report (or `land`, when `land.auto` is off) the tool fetches the target from `deliver.remote` (`git fetch <remote> +refs/heads/<target>:refs/remotes/<remote>/<target>`) and does steps 1 to 4 above in the batch's worktree against that fetched tip: the merge `M`, the markers, the landing check and the probes, a check red on the target by itself.
    A conflict and a red result send the batch back as above, with the remote target named (`B3 back to you: conflict with origin/main in …: merge origin/main into your branch, resolve, commit, report again`).
    When the fetched target holds the reported tip already at that first check (the pull request was merged before it, or `land <B> --commit <commit>` names a commit that brought it), nothing waits for a pull request: the tool goes on as in item 4, and since `M` was never made, it runs the landing check and the probes on the commit found, in the batch's worktree (refused while that holds uncommitted changes, 7.7 step 3): `origin/main held its work before the tool checked it: checked on abc1234, where its work is`.
    Red sends the batch back as in item 4; green lands it on those runs.
@@ -713,7 +762,8 @@ Every move that starts from the target or looks at what it holds fetches first a
      The batch stays landed and its cards stay where they are, so nothing is handed out again on top of the work still in the target; `show` and `next` name the waiting revert with the move `minions revert B3`.
      Refused, with nothing recorded and no branch kept: a red result, a conflict, a fetched target that no longer holds the landing, and a branch of that name already there.
    - Found: `revert <B>` again fetches and looks for the revert as `land` looks for work: by ancestry (recorded at the first commit of the target's first-parent line that holds it), or `--commit <commit>` names a commit of the fetched target that holds it (merging the revert into it changes nothing).
-     Then it records `batch.revert` with that commit and `checked` set to the revert commit when they differ, the cards go back to Ready, the local branch is deleted, and the answer is `B3 reverted at abc1234 · found in origin/main: the revert def5678 is in origin/main · cards 21 22 back in Ready`.
+     Then it records `batch.revert` with that commit and `checked` set to the revert commit when they differ, the probes change as 6.4 says, the cards go back to Ready, the local branch is deleted, and the answer is `B3 reverted at abc1234 · found in origin/main: the revert def5678 is in origin/main · cards 21 22 back in Ready`.
+     The probes it brings back then run on the fetched target's tip; a red one is not a refusal, since the target holds the revert already: it is recorded as known red (`batch.fail` of kind `known`) with a defect that carries the probe's command and names the undo, as 6.4 says.
      Not found: `B3 not reverted yet: origin/main at abc1234 does not hold its revert def5678 (branch …)` with the moves; nothing is recorded.
    - Closed: `revert <B> --closed --why "…"` records `batch.unreverting`, which forgets the waiting revert, and deletes its local branch.
      The batch stays landed, and a later `revert <B>` makes the revert anew from the fetched target.

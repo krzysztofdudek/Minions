@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { withEnv, makeRepo, SCRIPT, until, stopByCommand } from './helpers.mjs';
+import { withEnv, makeRepo, SCRIPT, until, stopByCommand, track } from './helpers.mjs';
 import { installedCopy, newerInstalled, newerVersion, restartWaits } from '../lib/hub.mjs';
 import { driverText, engineDriver, engineLockDir } from '../lib/engine.mjs';
-import { commonDir } from '../lib/git.mjs';
+import { landLock } from '../lib/batches.mjs';
 
 const ROOT = path.resolve(path.dirname(SCRIPT), '..', '..', '..');
 
@@ -75,11 +75,9 @@ test('hub: a restart waits for an engine round and for a landing that run, and g
   heldBy(process.ppid);
   fs.writeFileSync(round, JSON.stringify({ at: new Date().toISOString(), busy: null, gap: null }));
   assert.equal(restartWaits([board], board), null);
-  const lock = path.join(commonDir(board), 'minions-land.lock');
-  fs.mkdirSync(lock);
-  fs.writeFileSync(path.join(lock, 'owner'), `${process.pid}\n`);
+  const release = landLock({ invalidate() {} }, board, { waitMs: 30000 });
   assert.match(restartWaits([board], board), /^a landing runs in board$/);
-  fs.rmSync(lock, { recursive: true, force: true });
+  release();
   assert.equal(restartWaits([board], board), null);
 }));
 
@@ -99,7 +97,7 @@ test('hub: a hub started from an installed plugin restarts on the newer copy whe
     }
   };
   let said = '';
-  const hub = spawn(process.execPath, [old.script, 'hub', '--port', '0'], { cwd: e.base, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const hub = track(spawn(process.execPath, [old.script, 'hub', '--port', '0'], { cwd: e.base, env, stdio: ['ignore', 'pipe', 'pipe'] }));
   hub.stdout.on('data', (d) => (said += d));
   hub.stderr.on('data', (d) => (said += d));
   const urls = () => [...said.matchAll(/^(http:\/\/\S+)$/gm)].map((m) => m[1]);
@@ -140,7 +138,7 @@ test('hub: a plugin update onto a copy that does not load is reported, and the h
     }
   };
   let said = '';
-  const hub = spawn(process.execPath, [old.script, 'hub', '--port', '0'], { cwd: e.base, env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const hub = track(spawn(process.execPath, [old.script, 'hub', '--port', '0'], { cwd: e.base, env, stdio: ['ignore', 'pipe', 'pipe'] }));
   hub.stdout.on('data', (d) => (said += d));
   hub.stderr.on('data', (d) => (said += d));
   const urls = () => [...said.matchAll(/^(http:\/\/\S+)$/gm)].map((m) => m[1]);

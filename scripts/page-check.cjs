@@ -611,7 +611,7 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
 
   await goScreen(page, 't');
   const ids = await queueIds(page);
-  ok(ids.length === 3 && ids.every((id) => /^Q\d+$/.test(id)), 'the queue holds the three demo questions and nothing else: ' + ids.join(' '));
+  ok(ids.length === 7 && ids.filter((id) => /^Q\d+$/.test(id)).length === 3 && ids.filter((id) => /^idea-\d+$/.test(id)).length === 4, 'the queue holds the three demo questions and the four ideas that wait on the owner: ' + ids.join(' '));
   if (ids.length > 1) {
     await page.evaluate(() => document.activeElement.blur());
     await key(page, 'j');
@@ -623,69 +623,25 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
   await page.evaluate(() => { location.hash = '#/turn/Q2'; });
   await settle(page);
   await shot(page, 'turn-question');
+  const open = await page.evaluate(() => {
+    const it = document.querySelector('.fi.open');
+    return it && { name: it.querySelector('[data-k="st-name"]').textContent, say: it.querySelector('[data-k="say"]').innerText, acts: [...it.querySelectorAll('button, input, textarea, [data-act]')].map((e) => e.dataset.act || e.tagName), opts: it.querySelectorAll('.opts .opt').length };
+  });
+  ok(open && open.name === 'Q2' && /Q2: 1/.test(open.say) && /Q2: later/.test(open.say), 'the open question carries its name and what to tell an agent: ' + JSON.stringify(open));
+  ok(open && open.acts.length === 0 && open.opts >= 2, 'the open question has its options as text and no control: ' + JSON.stringify(open && open.acts));
   await page.evaluate(() => document.activeElement && document.activeElement.blur());
-  await key(page, '2');
-  ok(await page.$eval('[data-k="choice-0"]', (e) => e.getAttribute('aria-checked')) === 'true', '2 picks the second option as listed, the recommended one first');
-  await key(page, 'Enter');
-  await key(page, 'Control+Enter');
+  for (const k of ['1', '2', 'Enter', 'Control+Enter']) await key(page, k);
   await settle(page, 400);
-  ok((await queueIds(page)).includes('Q2') && !(await ask('show', 'Q2')).answer, 'Enter and Ctrl Enter outside the field answer nothing');
-  await page.click('[data-k="act-answer"]');
-  ok(!(await queueIds(page)).includes('Q2'), 'Answer takes Q2 off the queue at once');
-  ok(/Q2/.test(await toast(page)) && await undoOn(page), 'a note offers Undo for the answer: ' + await toast(page));
-  await key(page, 'u');
-  ok(await undoOn(page), 'U undoes nothing');
-  await page.click('#toast-u');
-  await settle(page, 300);
-  ok((await queueIds(page)).includes('Q2'), 'Undo brings Q2 back');
-  ok(/^Undone: your answer to Q2 was not sent/.test(await toast(page)), 'the undo says what it undid: ' + await toast(page));
-  await sleep(500);
-  ok(!(await ask('show', 'Q2')).answer, 'Undo sent nothing: Q2 has no answer in the record');
-  await page.evaluate(() => { location.hash = '#/turn/Q2'; });
-  await settle(page, 300);
-  await page.click('[data-k="choice-0"]');
-  await page.click('[data-k="act-answer"]');
-  await sleep(8000);
-  ok(await undoOn(page) && !(await ask('show', 'Q2')).answer, 'the Undo stays past the old six seconds and nothing is sent meanwhile');
-  await settle(page, 500); await shot(page, 'turn-undo');
-  await page.click('#toast-x');
-  const q2 = await until(async () => { const q = await ask('show', 'Q2'); return q.answer ? q : null; }, 15000);
-  ok(q2 && q2.answer && q2.answer.text === 'keep the original number', 'dismissing the note sends the answer: ' + JSON.stringify(q2 && q2.answer));
+  ok((await queueIds(page)).includes('Q2') && !(await ask('show', 'Q2')).answer, 'no key answers on For you');
+  for (const [q, pick] of [['Q2', 2], ['Q1', 1], ['Q3', 1]]) await ask('answer', q, '--pick', pick, '--words', q + ': ' + pick);
+  ok(await until(async () => !(await page.evaluate(() => window.__minions.S.data.waiting.some((w) => /^Q[123]$/.test(w.label))))), 'the page drops the questions an agent answered');
   const words1 = await ask('owner');
-  ok(words1.words.some((w) => w.words === 'keep the original number' && w.via === 'board'), 'the answer is recorded in the owner\'s words, via the board');
-  ok(await until(async () => !(await page.evaluate(() => window.__minions.S.data.waiting.some((w) => w.label === 'Q2')))), 'the page drops Q2 after the record changed');
-
-  await page.evaluate(() => { location.hash = '#/turn/Q1'; });
-  await settle(page);
-  const typed = 'Our own SMTP server, the one at mail.example — not the built-in one';
-  await page.fill('#ans-text', 'a first draft');
-  await key(page, 'Control+Enter');
-  ok(!(await queueIds(page)).includes('Q1'), 'Ctrl Enter in the field answers');
-  await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
-  await settle(page, 400);
-  ok((await queueIds(page)).includes('Q1') && !(await undoOn(page)), 'hiding the page drops the answer still undoable and brings Q1 back');
-  await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+  ok(words1.words.some((w) => w.words === 'Q2: 2'), 'the answer is recorded in the owner\'s words');
+  await page.click('[data-k="fold-ans"]');
   await settle(page, 300);
-  ok(/^Not sent, because the page was hidden/.test(await toast(page)) && /your answer to Q1/.test(await toast(page)), 'back on the page, a note says what was not sent: ' + await toast(page));
-  await sleep(500);
-  ok(!(await ask('show', 'Q1')).answer, 'the dropped answer never reached the record');
-  await page.evaluate(() => { location.hash = '#/turn/Q1'; });
-  await settle(page);
-  await page.fill('#ans-text', typed);
-  await page.focus('#ans-text');
-  await key(page, 'Control+Enter');
-
-  await page.evaluate(() => { location.hash = '#/turn/Q3'; });
-  await settle(page, 600);
-  ok(!(await page.$('.exh-v iframe')), 'a question without a look shows no exhibit frame');
-  await page.click('[data-k="choice-1"]');
-  await page.click('[data-k="act-answer"]');
-  const q1 = await until(async () => { const q = await ask('show', 'Q1'); return q.answer ? q : null; }, 15000);
-  ok(q1 && q1.answer && q1.answer.text === typed, 'the next act sends the held answer, as typed');
-  await page.click('#toast-x');
-  const q3 = await until(async () => { const q = await ask('show', 'Q3'); return q.answer ? q : null; }, 15000);
-  ok(!!q3, 'dismissing the note sends the answer to Q3');
-  ok(!(await queueIds(page)).length, 'with the three answered, For you holds nothing: ' + (await queueIds(page)).join(' '));
+  ok(/Q2: 2/.test(await page.innerText('[data-k="fold-ans-list"]')), 'For you shows under the list what was answered today');
+  const waiting = await queueIds(page);
+  ok(waiting.length === 4 && waiting.every((id) => /^idea-\d+$/.test(id)), 'with the three answered, For you holds only the four ideas: ' + waiting.join(' '));
 
   await goScreen(page, 'l');
   await settle(page, 1200);
@@ -992,7 +948,7 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
     const end = await confirmText(page);
     ok(new RegExp('^End ' + dec.label + ' · ').test(end), 'ending a rule asks first and says how many open briefs it leaves: ' + end);
     await confirmYes(page);
-    ok(!!(await until(async () => !(await ask('list', 'decisions')).decisions.find((d) => d.label === dec.label).inForce, 15000)), 'the rule ends in the record');
+    ok(!!(await until(async () => !(await ask('list', 'decisions', '--all')).decisions.find((d) => d.label === dec.label).inForce, 15000)), 'the rule ends in the record');
   }
   await settle(page, 800);
   await shot(page, 'rules');

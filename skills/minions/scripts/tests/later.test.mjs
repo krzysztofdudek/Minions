@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, commitFile, parts, git } from './helpers.mjs';
 import { act, listenFree, PAGE_FILE } from '../lib/server.mjs';
-import { makeHub, hubState, hubPage, HUB_PAGE } from '../lib/hub.mjs';
+import { makeHub, hubState, hubPage, HUB_PAGE, pagePiece } from '../lib/hub.mjs';
 import { localDay } from '../lib/util.mjs';
 import { tomorrow } from '../lib/later.mjs';
 
@@ -113,17 +113,16 @@ test('Not yet hides a question or a task of his own until what he names, or unti
   assert.deepEqual(waiting(e), ['task:1']);
 }));
 
-test('the page and the hub offer Not yet on their items, and the hub posts it to the board with its own token', withEnv({ git: false }, async (e) => {
+test('the page and the hub say on each item how to put it off through an agent, offer no Not yet of their own, and the hub page carries its own token', withEnv({ git: false }, async (e) => {
   const page = fs.readFileSync(PAGE_FILE, 'utf8');
-  assert.match(page, /function stageHead\(it, meta\) \{\n.*data-act="notyet"/);
-  for (const stage of ['stQuestion', 'stDo']) assert.match(page, new RegExp(`function ${stage}\\([^\\n]*\\n(?:  .*\\n)*?.*data-act="notyet"`), stage);
-  assert.match(page, /notyet: \(\) => \{ const it = curItem\(\); if \(it && it\.kind === 'task'\) ACT\.notyettask\(String\(it\.task\)\)/);
+  assert.doesNotMatch(page, /data-act="notyet"|notyet:|notyetsave/);
+  assert.match(page, /const later = say\.find\(\(x\) => \/: later\$\/\.test\(x\.said\)\);/);
+  assert.match(page, /' To put it off: ' \+ code\(later\.said\)/);
   const home0 = hubPage('t');
-  assert.match(home0, /function stQuestion\(it\) \{(?:\n  .*)*?data-act="notyet"/);
-  assert.match(home0, /function stDo\(it\) \{(?:\n  .*)*?data-act="notyet"/);
-  assert.match(fs.readFileSync(HUB_PAGE, 'utf8'), /notyet: \(\) => openNotYet\(curItem\(\)\),[^]*DLG\.notyetsave = [^]*?\{ board: it\.board, do: 'later', item: it\.item \}/);
+  assert.doesNotMatch(home0, /data-act="notyet"|notyet:|notyetsave/);
+  assert.ok(home0.includes(pagePiece(fs.readFileSync(PAGE_FILE, 'utf8').replace(/\r\n/g, '\n'), 'sayHtml')), 'the hub says it with the board page\'s own code');
   e.ok(['init', 'g', '--words', 'go']);
-  const hub = makeHub({ env: { ...e.env, MINIONS_HOME: path.join(e.base, 'home') }, syncEvery: 0 });
+  const hub = makeHub({ env: { ...e.env(), MINIONS_HOME: path.join(e.base, 'home') }, syncEvery: 0 });
   const port = await listenFree(hub.server, '127.0.0.1', 0);
   try {
     const home = await (await fetch(`http://127.0.0.1:${port}/`)).text();
@@ -174,7 +173,7 @@ test('Not yet hides a pull request that waits for his merge, and the work stays 
   assert.deepEqual(e.json(['owner']).merges.count, 0);
   assert.deepEqual(later(e), [['merge', 'B1', { day: FUTURE }, 'until 2999-01-01']]);
   assert.equal(e.json(['show', 'B1']).state, 'reported');
-  assert.match(e.ok(['owner']), /^- B1 .*later B1 --back --words "…"$/m);
+  assert.match(e.ok(['owner']), /^- B1 .*later B1 --back --words "…" \(he says B1: now\)$/m);
   assert.match(e.ok(['later', 'B1', '--back', '--words', 'now']), /^B1 is back on your list$/m);
   assert.deepEqual(waiting(e), ['merge:B1']);
 }));
@@ -192,7 +191,7 @@ test('what he put off is listed to him, and he can bring any of it back at once'
   e.ok(['later', '1', '--until', FUTURE, '--words', 'next century']);
   e.ok(['later', 'Q1', '--words', 'w']);
   assert.deepEqual(putOff(e), [['Q1', `until ${tomorrow()}`, 'w'], ['1', 'until 2999-01-01', 'next century']]);
-  assert.match(e.ok(['owner']), /^put off by you:\n- Q1 which way\? · until .*later Q1 --back --words "…"\n- 1 sign the paper · until 2999-01-01 .*later 1 --back --words "…"$/m);
+  assert.match(e.ok(['owner']), /^put off by you:\n- Q1 which way\? · until .*later Q1 --back --words "…" \(he says Q1: now\)\n- 1 sign the paper · until 2999-01-01 .*later 1 --back --words "…" \(he says 1: now\)$/m);
   const hub = hubState([e.dir]);
   assert.deepEqual(hub.later.map((x) => [x.item, x.kind, x.text, x.tags]), [['Q1', 'question', `until ${tomorrow()}`, []], ['1', 'task', 'until 2999-01-01', ['rel']]]);
   assert.ok(hub.boards.every((b) => !('later' in b)));
@@ -246,4 +245,19 @@ test('Not yet cannot wait for a card, or a tag, that itself waits for the item, 
   assert.match(q.all, /Q1 holds a card that card 3 waits for, so card 3 cannot be done until it is answered/);
   assert.equal(e.run(['ask', 'again?', ...parts({ blocks: 1 }), '--not-before', '2']).code, 1);
   assert.equal(e.events().length, before + 3);
+}));
+
+test('a question asked about one card is put off and brought back by the card number, and the put-off list names it by that number', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'the header reads like paper', '--c', '[owner] the header reads like the paper invoice', '--done', '--words', 'check the header']);
+  e.ok(['ask', 'does the header read like the paper invoice?', '--context', 'Only you can say.', '--option', 'it does => done', '--option', 'it does not => back', '--act', '1 tick 1', '--act', '2 return 1', '--recommend', '1', '--because', 'it matches', '--nothing-waits', '--card', '1']);
+  assert.match(e.ok(['later', '1', '--words', '1: later']), /^card 1 put off until .*: it leaves your list until then$/m);
+  assert.deepEqual(putOff(e), [['1', `until ${tomorrow()}`, '1: later']]);
+  assert.match(e.ok(['owner']), /^- 1 .* · until .*later 1 --back --words "…" \(he says 1: now\)$/m);
+  assert.match(e.ok(['later', '1', '--back', '--words', '1: now']), /^card 1 is back on your list$/m);
+  assert.deepEqual(putOff(e), []);
+  e.ok(['later', 'Q1', '--words', 'w']);
+  assert.deepEqual(putOff(e), [['1', `until ${tomorrow()}`, 'w']]);
+  e.ok(['later', '1', '--back', '--words', 'now']);
+  assert.deepEqual(waiting(e), ['question:Q1']);
 }));

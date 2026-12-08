@@ -10,11 +10,12 @@ import { readMessages, printMessage } from './agentlog.mjs';
 import { setConfig } from './cmd-board.mjs';
 import { limitInLog, limitOf } from './credit.mjs';
 import { gapEndedAcross } from './rounds.mjs';
-import { freshTarget } from './batches.mjs';
+import { freshTarget, releaseBatchEnvironment } from './batches.mjs';
 import { splitId } from './ids.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText } from './agents.mjs';
 import { randomBase36, ownerOnlyDir, pidAlive, readJson, writeJson, readText, cutTail, plural, Refusal, UsageError, nowIso } from './util.mjs';
-import { clockMs } from './clock.mjs';
+import { clockMs, realMs } from './clock.mjs';
+import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 import { freeAgentSeats } from './seats.mjs';
 import { usesWorkflows, workflowsOff, writeWorkflow, workflowsDir, TURN_ON, lingeringThread } from './t3flow.mjs';
 
@@ -204,16 +205,90 @@ export function agentPidFile(ctx, a) {
   return ctx.local('agents', `A${a.first}.pid`);
 }
 
-export function stopAgentTree(ctx, a) {
+// a process number means something only on the machine that started the agent: another clone's agent is stopped there
+export function startedElsewhere(ctx, a) {
+  return splitId(a.id)[0] !== writerId(ctx.root);
+}
+
+export function machineOfAgent(ctx, a) {
+  const writer = splitId(a.id)[0];
+  return ctx.board().events.filter((e) => e.do === 'clone' && e.machine && splitId(e.id)[0] === writer).pop()?.machine ?? null;
+}
+
+// a process number is given out again on Windows, so a stop record names what runs under the number when the stop is made
+export function whatRunsUnder(pid) {
+  const n = Number(pid);
+  if (process.platform === 'win32') {
+    const script = `$p = Get-Process -Id ${n} -ErrorAction SilentlyContinue; if ($p) { try { $t = $p.StartTime.ToString('o') } catch { $t = 'start time unknown' }; $p.ProcessName + ' started ' + $t }`;
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', timeout: 15000, windowsHide: true });
+    if (r.error) return `unknown: ${r.error.message}`;
+    return r.stdout.trim() || 'nothing runs under this number';
+  }
+  if (process.platform === 'linux') {
+    try {
+      const stat = fs.readFileSync(`/proc/${n}/stat`, 'utf8');
+      const name = stat.slice(stat.indexOf('(') + 1, stat.lastIndexOf(')'));
+      const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+      if (fields[0] === 'Z' || fields[0] === 'X') return `nothing runs under this number: ${name} has exited`;
+      const ticks = Number(fields[19]);
+      const boot = Number(/^btime (\d+)$/m.exec(fs.readFileSync('/proc/stat', 'utf8'))?.[1]);
+      // the kernel counts a process's start in clock ticks of 10 milliseconds, from the boot time
+      return `${name} started ${new Date((boot + ticks / 100) * 1000).toISOString()}`;
+    } catch (e) {
+      return e.code === 'ENOENT' ? 'nothing runs under this number' : `unknown: ${e.message}`;
+    }
+  }
+  const r = spawnSync('ps', ['-o', 'lstart=,comm=', '-p', String(n)], { encoding: 'utf8', timeout: 15000 });
+  if (r.error) return `unknown: ${r.error.message}`;
+  return r.stdout.trim() || 'nothing runs under this number';
+}
+
+// recorded before the kill: once the program is killed, its process number may name nothing, or another program
+function recordStop(ctx, a, part, pid, why) {
+  let under;
+  try {
+    under = whatRunsUnder(pid);
+  } catch (e) {
+    under = `unknown: ${e.message}`;
+  }
+  // the moment of a stop is the real one: a test that moves the tool's clock must not move the stops it writes
+  const line = `${JSON.stringify({ minions: 'stop', agent: `A${a.first}`, part, pid, why, under, at: new Date(realMs()).toISOString() })}\n`;
+  try {
+    fs.appendFileSync(ctx.local('agents', `A${a.first}.log`), line);
+  } catch {}
+  const shared = stopsFile();
+  if (shared) {
+    try {
+      fs.appendFileSync(shared, line);
+    } catch {}
+  }
+}
+
+// a stop of one test's engine can hit another test's command
+export function stopsFile(run = process.env.SUITE_RUN) {
+  return run ? path.join(os.tmpdir(), `minions-stops-${run}.log`) : null;
+}
+
+export function stopAgentTree(ctx, a, why = 'stopped by Minions') {
+  if (startedElsewhere(ctx, a)) return;
   let child = null;
   try {
     child = Number(fs.readFileSync(agentPidFile(ctx, a), 'utf8').trim()) || null;
   } catch {}
   // a dead leader's pid is not given out again while its group has members, so the group holds only what its wrapper started
-  if (a.pid && (pidAlive(a.pid) || process.platform !== 'win32')) killTree(a.pid);
-  if (child && pidAlive(child)) killTree(child);
+  if (a.pid && (pidAlive(a.pid) || process.platform !== 'win32')) {
+    recordStop(ctx, a, 'wrapper', a.pid, why);
+    killTree(a.pid);
+  }
+  if (child && pidAlive(child)) {
+    recordStop(ctx, a, 'process', child, why);
+    killTree(child);
+  }
   stopRun(ctx, a);
 }
+
+// The prompt is built before its agent has a number, so it carries this token where the number goes. Building it later would change which refusal comes first.
+export const AGENT_TOKEN = '{agent-number}';
 
 export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt, code, before = [], repo, gitRef, title, key }) {
   const b = ctx.board();
@@ -221,14 +296,15 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt,
   if (!runner) return null;
   refuseWorkflowsOff(ctx, runner.cmd, `the ${role} runner starts agents as T3 workflows, and they are off`);
   const dir = ownerOnlyDir(ctx.local('agents'));
-  for (const old of b.agents.values()) if (ref && old.ref === ref && old.state === 'running') stopAgentTree(ctx, old);
+  for (const old of b.agents.values()) if (ref && old.ref === ref && old.state === 'running') stopAgentTree(ctx, old, `${b.label(ref)} gets its next attempt`);
   const written = ctx.append([...before, (prev, nextNo) => {
     const no = nextNo('agent');
     const log = path.join(dir, `A${no}.log`);
     const usage = path.join(dir, `A${no}.usage.json`);
     const agent = `${writerId(ctx.root)}-A${no}`;
+    const text = prompt.replaceAll(AGENT_TOKEN, `A${no}`);
     const env = agentEnv(ctx.root, name, { ...process.env, ...ctx.env });
-    const vars = { prompt, dir: cwd, root: ctx.root, ...agentVars(choice), log, usage, repo: repo ?? cwd, ref: gitRef ?? '', title: title ?? '', agent };
+    const vars = { prompt: text, dir: cwd, root: ctx.root, ...agentVars(choice), log, usage, repo: repo ?? cwd, ref: gitRef ?? '', title: title ?? '', agent };
     const argv = buildArgv(runner.cmd, vars);
     const launch = launchSpec(argv, env);
     if (launch.viaCmd) {
@@ -237,7 +313,7 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt,
       if (key) throw new Refusal(`${key} holds a character that cmd.exe cannot take safely (" % ^ & | < > ! or a line break): the ${role} runner is not started`, `do: ask the owner to change ${key}`);
     }
     writeJson(path.join(dir, `A${no}.json`), {
-      argv: launch.argv, verbatim: launch.verbatim, input: promptInput(runner.cmd, prompt), cwd, set: { MINIONS_ROOT: ctx.root, MINIONS_BY: name, MINIONS_AGENT: agent }, bin: BIN, log, usage, usageKind: runner.usage, result: path.join(dir, `A${no}.result.json`), timeout: runner.timeout,
+      argv: launch.argv, verbatim: launch.verbatim, input: promptInput(runner.cmd, text), cwd, set: { MINIONS_ROOT: ctx.root, MINIONS_BY: name, MINIONS_AGENT: agent }, bin: BIN, log, usage, usageKind: runner.usage, result: path.join(dir, `A${no}.result.json`), timeout: runner.timeout,
       pidFile: path.join(dir, `A${no}.pid`), code: true, group: true,
     }, { mode: 0o600 });
     const childEnv = withoutCode({ ...process.env, ...ctx.env, MINIONS_ROOT: ctx.root });
@@ -358,7 +434,7 @@ export function reconcileAgents(ctx) {
       fs.rmSync(specFile, { force: true });
       fs.rmSync(agentPidFile(ctx, a), { force: true });
     } else if (!pidAlive(a.pid)) {
-      stopAgentTree(ctx, a);
+      stopAgentTree(ctx, a, 'its wrapper is gone, so what its group still holds is stopped');
       ends.push({ do: 'agent.end', agent: a.id, state: 'lost', exit: null, secs: Math.round((clockMs() - Date.parse(a.at)) / 1000), ...excuse(ctx, a, clockMs()) });
       fs.rmSync(specFile, { force: true });
       fs.rmSync(agentPidFile(ctx, a), { force: true });
@@ -372,6 +448,11 @@ export function reconcileAgents(ctx) {
       const said = dropVisitCheckout(ctx, a);
       if (said) ctx.out?.(said);
     }
+  }
+  for (const end of ends) {
+    const a = ctx.board().agents.get(end.agent);
+    const batch = a?.role === 'worker' && a.ref ? ctx.board().batches.get(a.ref) : null;
+    if (batch && !ctx.board().isOpenBatch(batch)) releaseBatchEnvironment(ctx, batch);
   }
   return ends;
 }
@@ -388,8 +469,11 @@ function dropVisitCheckout(ctx, a) {
   if (own) return `the checkout ${dir} that the visit A${a.no} ran in stays: its branch ${branch} holds commits that are nowhere else`;
   const loose = run(dir, ['rev-list', 'HEAD', ...(batch?.tip ? [`^${batch.tip}`] : []), '--not', '--branches', '--tags', '--remotes']);
   if (loose.status !== 0 || loose.stdout.trim()) return `the checkout ${dir} that the visit A${a.no} ran in stays: its HEAD holds commits that are nowhere else`;
+  const containers = devContainersOf(dir);
   const r = run(repoDir, ['worktree', 'remove', dir]);
   if (r.status !== 0) return `the checkout ${dir} that the visit A${a.no} ran in stays: ${String(r.stderr || r.stdout).trim().split('\n')[0]}`;
+  removeDevContainers(containers);
+  removeDevImages([dir]);
   if (branch) run(repoDir, ['branch', '-D', branch]);
   return null;
 }

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, parts } from './helpers.mjs';
+import { withEnv, script, git, commitFile, parts, probeScript } from './helpers.mjs';
 
 const col = (e, no) => e.json(['show', String(no)]).column;
 
@@ -10,7 +10,7 @@ test('init, bulk add, acceptance by each rule and intake, add --done', withEnv({
   const out = e.ok(['init', 'ship the board', '--words', 'ship it']);
   assert.match(out, /no landing check: work will land unverified by a machine \(minions set checks.fast.cmd "<command>"\)/);
   assert.equal(out.split('\n').filter((l) => l && !l.startsWith('no landing') && !l.startsWith('next:')).length, 4);
-  const fail = script(e, 'fail.mjs', 'process.exit(1)\n');
+  const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   const bulk = path.join(e.base, 'cards.json');
   fs.writeFileSync(bulk, JSON.stringify({ defaults: { area: 'ui' }, cards: [
     { plain: 'The owner would lose time.', title: 'an agent task' },
@@ -36,7 +36,7 @@ test('init, bulk add, acceptance by each rule and intake, add --done', withEnv({
   assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'from a run', '--kind', 'defect', '--from', 'R4']), /^8 ready \(defect from R4\)/m);
   e.ok(['drop', '6', '7', '8', '--why', 'done with them', '--words', 'drop them']);
   assert.equal(e.run(['decide', 'ui tasks go', '--accepts', 'kind:task area:ui']).code, 1);
-  e.ok(['decide', 'ui tasks go', '--accepts', 'kind:task area:ui', '--words', 'ui tasks are fine']);
+  e.ok(['decide', 'ui tasks go', '--scope', 'lead', '--accepts', 'kind:task area:ui', '--words', 'ui tasks are fine']);
   assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'ui task', '--area', 'ui']), /^9 ready \(rule D1\)/m);
   assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'api task', '--area', 'api']), /^10 ideas/m);
   e.ok(['set', 'intake', 'open', '--words', 'open it']);
@@ -58,7 +58,7 @@ test('init, bulk add, acceptance by each rule and intake, add --done', withEnv({
 
 test('owner-only changes are refused without words and recorded with them', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  const fail = script(e, 'fail.mjs', 'process.exit(1)\n');
+  const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   e.ok(['add', '--plain', 'The owner would lose time.', 'a card']);
   const cases = [
     [['goal', 'other']],
@@ -92,9 +92,9 @@ test('owner-only changes are refused without words and recorded with them', with
   assert.match(init.err, /starting a board is the owner's/);
   assert.ok(!fs.existsSync(path.join(other, '.minions')));
   e.ok(['set', 'wip', '2']);
-  e.ok(['decide', 'never push', '--words', 'nie pushuj']);
+  e.ok(['decide', 'never push', '--scope', 'lead', '--words', 'nie pushuj']);
   assert.equal(e.run(['decide', 'push is fine', '--replaces', 'D1']).code, 1);
-  e.ok(['decide', 'push is fine', '--replaces', 'D1', '--words', 'ok push']);
+  e.ok(['decide', 'push is fine', '--replaces', 'D1', '--scope', 'lead', '--words', 'ok push']);
   e.ok(['add', '--plain', 'The owner would lose time.', 'with probe', '--kind', 'defect', '--probe', fail]);
   assert.equal(e.run(['probe', 'retire', 'P1', '--why', 'x']).code, 1);
   e.ok(['probe', 'retire', 'P1', '--why', 'x', '--words', 'retire it']);
@@ -136,7 +136,7 @@ test('the interface has no language setting: config lists none, set refuses it, 
 
 test('with no land.check set, the first check a board was given is the landing check, and init names it', withEnv({}, (e) => {
   const out = e.ok(['init', 'g', '--words', 'go', '--check', 'test=node -e 0', '--check', 'fast=node -e 0']);
-  assert.match(out, /^checks test \(landing\), fast · /m);
+  assert.match(out, /^checks test \(before a landing\), fast \(before a release\) · standing probes every 5 landings · /m);
   assert.doesNotMatch(out, /no landing check/);
   assert.equal(e.json(['config'])['land.check'], 'test');
   e.ok(['set', 'land.check', 'fast', '--words', 'w']);

@@ -19,7 +19,7 @@
 | owner's words | acts recorded as the owner's since the last `seen`, by `via` |
 | damaged lines | only while a file of the record holds a line that cannot be read: how many, each with its file and line number. The fold skips them, `next` names their number at the end of its health line, and `doctor` lists them. A line held both by this clone and by the shared copy counts once |
 | requirements | only while a requirement is agreed or delivered: how many are agreed with nothing cut from them, in work (cards came from them, not all done) and delivered (`1 agreed with nothing cut from them · 2 in work · 3 delivered`), with the numbers of those nothing was cut from |
-| push after landing | only while `push.branch` is set: what the engine last pushed and where (`3f2a1c9 pushed to origin/next · CI green`), `CI not concluded yet`, `CI red, card 12`, `CI not followed: gh is not installed on this machine`, `not pushed: origin/next at 9e1d0b2 holds commits main lacks` (bad) or `not pushed to origin/next: <what git said>`; `next` adds it to its health line while it is not fine (11.1, step 2b) |
+| push after landing | only while `push.branch` is set: what the engine last pushed and where (`3f2a1c9 pushed to origin/next · CI green`), `CI not concluded yet`, `CI ended without a result: cancelled` (warn), `CI red, card 12`, `CI not followed: gh is not installed on this machine`, `not pushed: origin/next at 9e1d0b2 holds commits main lacks` (bad) or `not pushed to origin/next: <what git said>`; `next` adds it to its health line while it is not fine (11.1, step 2b) |
 
 ### 9.1 Who holds a card
 
@@ -29,7 +29,7 @@ The holders are the only list; a state that is not on it, also one the tool has 
 | Holder | When |
 |---|---|
 | an agent | it runs on the card's batch, on its review or on a lead call about it |
-| a session | it handed the batch out, or opened the review, and `stale` minutes have not passed without a sign |
+| a session | it handed the batch out, or opened the review, and `stale` minutes have not passed without a sign; or it acted last on a card in consideration, or on another card in consideration of its tag, less than `stale` minutes ago (`the session <name>, which plans it with the owner, until it has left it alone for <stale> min`) |
 | the owner | an open question of his holds the card, the idea is his to let in, a criterion is his to tick, a changed requirement is his to agree, `wip` is 0, he merges the pull request, or he chose to leave it as it is |
 | someone outside, or another board | an open question to them holds it, or it was sent there |
 | its place in the queue | it is ready and no slot is free |

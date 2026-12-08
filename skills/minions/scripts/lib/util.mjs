@@ -3,7 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { clockNow, realMs } from './clock.mjs';
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 
 export class Refusal extends Error {
   constructor(message, tryLine, code = 1) {
@@ -24,6 +24,13 @@ export function hasWords(w) {
 export class UsageError extends Refusal {
   constructor(message, tryLine) {
     super(message, tryLine, 2);
+  }
+}
+
+// callers test this class, not the message: a landing puts the lines it made before the refusal in front of the message
+export class LockHeld extends Refusal {
+  constructor(dir) {
+    super(`the lock ${dir} is held: another minions command is writing`, 'do: wait until that command ends, then run yours again');
   }
 }
 
@@ -242,6 +249,23 @@ export function plural(n, one, many) {
 
 export const OWNERLESS_MS = 10000;
 
+// a folder that cannot be removed (on Windows a program can hold one of its files open) is moved aside, as takeStale does, so the next taker finds the lock free
+function removeLockDir(dir) {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true });
+    return;
+  } catch {}
+  const away = `${dir}.released-${randomBase36(8)}`;
+  try {
+    fs.renameSync(dir, away);
+  } catch {
+    return;
+  }
+  try {
+    fs.rmSync(away, { recursive: true, force: true });
+  } catch {}
+}
+
 export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false, lost = null, onWait } = {}) {
   ensureDir(path.dirname(dir));
   const start = realMs();
@@ -263,7 +287,7 @@ export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false
       fs.writeFileSync(next, `${process.pid}\n${nowIso()}\n${token}\n`);
       fs.renameSync(next, ownerFile(dir));
       const release = () => {
-        if ((readOwner(dir) ?? '').split('\n')[2] === token) fs.rmSync(dir, { recursive: true, force: true });
+        if ((readOwner(dir) ?? '').split('\n')[2] === token) removeLockDir(dir);
       };
       release.token = token;
       release.held = () => (readOwner(dir) ?? '').split('\n')[2] === token;
@@ -286,12 +310,9 @@ export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false
       if (e.code === 'ENOENT') continue;
       stale = staleMs != null;
     }
-    if (stale) {
-      takeStale(dir, seen);
-      continue;
-    }
+    if (stale && takeStale(dir, seen)) continue;
     if (waitMs != null && realMs() - start > waitMs) {
-      throw new Refusal(`the lock ${dir} is held: another minions command is writing`, 'do: wait until that command ends, then run yours again');
+      throw new LockHeld(dir);
     }
     if (onWait && !told) {
       told = true;
@@ -316,7 +337,7 @@ export function adoptLock(dir, token) {
   return () => {
     let seen = null;
     try { seen = fs.readFileSync(owner, 'utf8'); } catch {}
-    if ((seen ?? '').split('\n')[2] === token) fs.rmSync(dir, { recursive: true, force: true });
+    if ((seen ?? '').split('\n')[2] === token) removeLockDir(dir);
   };
 }
 
@@ -325,7 +346,7 @@ function takeStale(dir, seen) {
   try {
     fs.renameSync(dir, away);
   } catch {
-    return;
+    return false;
   }
   let moved = null;
   try {
@@ -335,9 +356,13 @@ function takeStale(dir, seen) {
     try {
       fs.renameSync(away, dir);
     } catch {}
-    return;
+    return false;
   }
-  fs.rmSync(away, { recursive: true, force: true });
+  // the lock is free already, so a copy that cannot be removed is leftover and must not end the taking
+  try {
+    fs.rmSync(away, { recursive: true, force: true });
+  } catch {}
+  return true;
 }
 
 const CASELESS = process.platform === 'win32' || process.platform === 'darwin';

@@ -1,10 +1,10 @@
 import { liveAgent, handHeld, handHolder, sessionName } from './moves.mjs';
 import { reportInFlight } from './batches.mjs';
 import { landsAfter } from './turns.mjs';
-import { budgetReached, drivenElsewhere, escalates, escalationState, liveWorkers, reviewStalled, roundsUsed, shapeState, stallState } from './engine.mjs';
+import { budgetReached, drivenElsewhere, engineStarts, escalates, escalationState, liveWorkers, reviewStalled, roundsUsed, shapeState, stallState } from './engine.mjs';
 import { remoteDown } from './holds.mjs';
 import { runnerOf } from './runners.mjs';
-import { cardCalls, settleThings } from './settle.mjs';
+import { cardCalls, planningSession, settleThings } from './settle.mjs';
 import { stuckCalls } from './calls.mjs';
 import { clockMs } from './clock.mjs';
 
@@ -155,7 +155,7 @@ export class Holders {
     const asked = this.holding(card);
     if (asked) return asked;
     if (card.plain && !this.b.aboutCommissioned(card)) return held('the owner, whose word lets it in');
-    return this.calls(cardCalls(this.ctx, 'ideas', card, this.things), "the lead's word on this idea", [card.at, card.markAt], { move: this.ctx.cmd(`accept ${card.no} --note "…"`) });
+    return this.calls(cardCalls(this.ctx, 'ideas', card, this.things), "the lead's word on this idea", [card.at, card.markAt], { move: this.ctx.cmd(`accept ${card.no} --note "…" --line "…"`) });
   }
 
   in_considering(card) {
@@ -163,7 +163,10 @@ export class Holders {
     if (asked) return asked;
     const work = this.b.considered(card)?.inWork;
     if (work) return this.behindCard(work);
-    return this.calls(cardCalls(this.ctx, 'considering', card, this.things), 'a word on it after its analysis', [card.considered?.at], { move: this.ctx.cmd(`consider ${card.no} --back`) });
+    const group = this.things.find((t) => t.kind === 'considering' && t.cards.some((c) => c.id === card.id));
+    const plan = planningSession(this.b, group?.cards ?? [card], this.nowMs);
+    if (plan?.on) return held(`the session ${plan.session}, which plans it with the owner, until it has left it alone for ${this.b.config.get('stale')} min`);
+    return this.calls(cardCalls(this.ctx, 'considering', card, this.things), 'a word on it after its analysis', [card.considered?.at, plan?.until], { move: this.ctx.cmd(`consider ${card.no} --back`) });
   }
 
   in_ready(card) {
@@ -241,7 +244,7 @@ export class Holders {
     if (on) return on;
     const again = { move: ctx.cmd(r.kind === 'batch' ? `review ${b.label(r.batch)}` : 'review --debt') };
     const text = `the verdict of ${b.label(r)}`;
-    if (r.opener !== 'engine') return this.nowMs - Date.parse(r.at) < b.config.get('stale') * 60000 ? held(`${r.reviewer}, who reviews it in ${b.label(r)}`) : none(text, again);
+    if (!engineStarts(b, r)) return this.nowMs - Date.parse(r.at) < b.config.get('stale') * 60000 ? held(`${r.reviewer}, who reviews it in ${b.label(r)}`) : none(text, again);
     if (reviewStalled(b, r)) return this.calls(stallState(b, r), text, [r.at], again);
     return this.due(text, [r.at, ...[...b.agents.values()].filter((a) => a.ref === r.id).map((a) => a.endAt)], again);
   }
@@ -277,7 +280,6 @@ export class Holders {
       if (roundsUsed(b, x)) return this.escalation(x, at);
       return this.due(`a review of B${x.no}`, [at], { move: ctx.cmd(`review B${x.no}`) });
     }
-    if (b.heldByTarget(x)) return this.behindCard(b.targetWait(x.repo ?? null).card);
     const hold = b.batchHold(x);
     if (hold) return this.question(hold.question);
     if (b.inPr(x)) return held(b.mergeWaitsOnOwner(x) ? `the owner, who merges ${x.pr.url}` : `its pull request ${x.pr.url}`);

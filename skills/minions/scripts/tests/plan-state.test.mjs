@@ -1,9 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv, parts } from './helpers.mjs';
+import { Ctx } from '../lib/context.mjs';
+import { parseArgs } from '../lib/args.mjs';
 
 const plan = (e) => e.json(['board']).plan;
 const row = (e, no) => plan(e).cards.find((c) => c.no === no);
+
+// The command refuses to close a tag with an unfinished card under it, so the closed state is written to the record here.
+function closedOnRecord(e, tag) {
+  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
+  ctx.root = e.dir;
+  ctx.append([{ do: 'tag', tag, state: 'closed' }]);
+}
 
 test('the board state carries the plan: every tag with its family, title, state and criteria, and every card in the order work would be taken', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
@@ -19,7 +28,7 @@ test('the board state carries the plan: every tag with its family, title, state 
   e.ok(['drop', '8', '--why', 'no', '--words', 'no']);
   e.ok(['tag', 'release:0.1', '--title', 'The first release', '--c', '[owner] it reads well', '--c', '[owner] it prints well', '--words', 'w']);
   e.ok(['tick', 'release:0.1', '--words', 'it reads well']);
-  e.ok(['tag', 'release:0.2', '--close', '--words', 'w']);
+  closedOnRecord(e, 'release:0.2');
   e.ok(['dispatch', '7', '--here']);
   e.ok(['ask', 'Which printer?', ...parts({ blocks: '1' }), '--words', 'w']);
   const p = plan(e);

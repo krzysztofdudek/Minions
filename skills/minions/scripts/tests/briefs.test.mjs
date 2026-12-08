@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, commitFile, BIN, SCRIPT, parts } from './helpers.mjs';
+import { withEnv, script, commitFile, BIN, SCRIPT, parts, probeScript } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { openLead } from '../lib/briefs.mjs';
@@ -31,7 +31,7 @@ test('decisions reach exactly the briefs their scope names; --until ends one; a 
   assert.match(e.ok(['decide', 'ux series rule', '--scope', 'tag:ux']), /D2 recorded: reaches every brief holding tag ux/);
   e.ok(['decide', 'ui reviewers', '--scope', 'reviewer', '--scope', 'area:ui']);
   e.ok(['decide', 'until api done', '--scope', 'all', '--until', '2']);
-  e.ok(['decide', 'never push', '--boundary', '--words', 'nie pushuj']);
+  e.ok(['decide', 'never push', '--boundary', '--scope', 'all', '--words', 'nie pushuj']);
   assert.match(e.ok(['decide', 'note to self', '--scope', 'once']), /reaches nobody/);
   e.ok(['decide', 'lead rule', '--scope', 'lead']);
   const w1 = wtOf(e.ok(['dispatch', '1']));
@@ -89,6 +89,39 @@ test('a stuck card becomes a question to the lead; the lead brief states the sit
   assert.match(e.ok(['brief', `L${shape.no}`]), /Batch B1 \(cards 1 2\) has come back 0 times/);
 }));
 
+test('a lead whose question names a reported batch offers the move that sends the batch back to work, and no such move once it is taken over', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'pick a db', '--c', 'works', '--area', 'db', '--words', 'w']);
+  e.ok(['ask', 'which db?', ...parts({ meanwhile: 'postgres' }), '--card', '1']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'a.txt', 'a\n', '1: pick a db');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.equal(e.json(['show', 'B1']).state, 'reported');
+  e.ok(['answer', 'Q1', 'wybierz sqlite', '--words', 'wybierz sqlite']);
+  const ctx = libCtx(e);
+  const lead = openLead(ctx, 'keeps', e.events().find((x) => x.do === 'question').id);
+  const brief = e.ok(['brief', `L${lead.no}`]);
+  assert.match(brief, /Built under the default: B1 \(reported\)/);
+  assert.match(brief, /^- send B1 back to work: a fresh worker takes it over, and nothing lands it until that worker reports: minions takeover B1 --why "…"$/m);
+  e.ok(['takeover', 'B1', '--why', 'the answer changes the work']);
+  assert.equal(e.json(['show', 'B1']).state, 'open');
+  assert.doesNotMatch(e.ok(['brief', `L${lead.no}`]), /send B1 back to work/);
+}));
+
+test('a lead on a reported batch that waits to land offers the move that sends the batch back to work', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'pick a db', '--c', 'works', '--area', 'db', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'a.txt', 'a\n', '1: pick a db');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const ctx = libCtx(e);
+  const batch = ctx.board().batches.get(e.events().find((x) => x.do === 'batch.open').id);
+  const lead = openLead(ctx, 'wait', batch.id, { key: `unlanded:${batch.id}`, cards: batch.active });
+  assert.match(e.ok(['brief', `L${lead.no}`]), /^- send B1 back to work: a fresh worker takes it over, and nothing lands it until that worker reports: minions takeover B1 --why "…"$/m);
+  e.ok(['takeover', 'B1', '--why', 'it does not land as it is']);
+  assert.doesNotMatch(e.ok(['brief', `L${lead.no}`]), /send B1 back to work/);
+}));
+
 test('the budgets of 8.5: a worker brief under 3000 characters, a reviewer or lead brief under 2750, the digest of 200 cards under 3000', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'x', '--c', 'y', '--area', 'a', '--words', 'w']);
@@ -124,7 +157,7 @@ test('hook session-start: nothing without a record, a valid envelope per platfor
   const broken = e.run(['hook', 'session-start', '--platform', 'claude'], { input: 'not json', cwd: e.base });
   assert.equal(broken.code, 0);
   setup(e);
-  e.ok(['decide', 'never push', '--boundary', '--words', 'nie']);
+  e.ok(['decide', 'never push', '--boundary', '--scope', 'all', '--words', 'nie']);
   e.ok(['tag', 'rel', '--title', 'R', '--words', 'w']);
   const paths = { claude: ['hookSpecificOutput', 'additionalContext'], codex: ['hookSpecificOutput', 'additionalContext'], copilot: ['additionalContext'], cursor: ['additional_context'] };
   for (const [platform, keys] of Object.entries(paths)) {
@@ -160,10 +193,8 @@ test('gate: not ready with blockers, debt, a red checkpoint check or a red stand
   e.ok(['set', 'checks.full.cmd', full, '--words', 'w']);
   e.ok(['set', 'checkpoint.cards', '1', '--words', 'w']);
   const g0 = e.run(['gate']);
-  assert.equal(g0.code, 1);
-  assert.match(g0.out, /not ready: full not run at the tip/);
-  e.ok(['run', 'full']);
-  assert.equal(e.run(['gate']).code, 0);
+  assert.match(g0.out, /^full \(before a release\): green at \S+ \(R\d+\)$/m, 'the release gate runs a check that has not run at the tip');
+  assert.equal(g0.code, 0);
   assert.match(e.ok(['gate']), /^ready$/m);
   e.ok(['add', 'blocking', '--kind', 'defect', '--tag', 'blocker', '--c', '[see] ok', '--words', 'w']);
   assert.match(e.run(['gate']).out, /not ready: 1 open card \(1 blocker\)/);
@@ -182,7 +213,7 @@ test('gate: not ready with blockers, debt, a red checkpoint check or a red stand
   assert.match(e.run(['gate']).out, /not ready: full red at the tip/);
   fs.rmSync(flag);
   e.ok(['run', 'full']);
-  const pr = script(e, 'p.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('g.txt') ? 0 : 1);\n");
+  const pr = probeScript(e, 'p.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('g.txt') ? 0 : 1);\n");
   e.ok(['add', 'guarded', '--c', 'works', '--area', 'g', '--probe', pr, '--words', 'w']);
   const wt2 = wtOf(e.ok(['dispatch', '3']));
   commitFile(wt2, 'g.txt', 'g\n', '3: g');
@@ -289,3 +320,10 @@ test('a report keeps the test rewrites it lists and refuses a malformed one; the
   assert.match(vb, /Test rewrites: judge each one listed under What the tool saw\. A rewrite is right when its new expectation asserts the same act the old one guarded/);
   assert.match(vb, /Name each rewrite you judged in "covered"\./);
 }));
+
+test('a worker the engine starts is told its agent number and that a question goes into a stuck report; a reviewer is told neither', () => {
+  assert.match(runnerPrompt('worker', 'B1', '', null, 'A7'), /^You are a Minions worker\. Run: node \S+ brief B1\. Do what it prints\. Your agent number is A7\. A question goes into a stuck report, never into your last message, and a run ends only with a report, done or stuck\. End with the one line the tool gives you\.$/);
+  assert.equal(runnerPrompt('worker', 'B1'), runnerPrompt('worker', 'B1', '', null, null));
+  assert.doesNotMatch(runnerPrompt('worker', 'B1'), /agent number/);
+  assert.equal(runnerPrompt('reviewer', 'V1', '', null, 'A7'), runnerPrompt('reviewer', 'V1'));
+});

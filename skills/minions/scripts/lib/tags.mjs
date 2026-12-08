@@ -57,6 +57,18 @@ export const tagArg = (ctx, raw) => tagsArg(ctx, [raw])[0];
 
 const byNumbers = (x, y) => x.localeCompare(y, 'en', { numeric: true });
 
+export const sortTags = (tags) => [...tags].sort(byNumbers);
+
+export function tagAncestors(series, tag) {
+  const out = [];
+  const seen = new Set([tag]);
+  for (let p = series.get(tag)?.parent; p && !seen.has(p); p = series.get(p)?.parent) {
+    out.push(p);
+    seen.add(p);
+  }
+  return out;
+}
+
 export function byFamily(tags) {
   const groups = new Map();
   for (const tag of tags) {
@@ -73,7 +85,9 @@ export const familiesOf = (tags) => byFamily(tags).map((g) => g.family).filter(B
 export const actName = (kind) => (kind === 'series' ? 'tag' : kind);
 export const tickedTag = (e) => e.tag ?? e.series ?? null;
 
-export function tagEventText(e) {
+export function tagEventText(e, looped = false) {
+  if (looped) return `not put under ${e.parent}: ${e.parent} stood under it, and a tag is never its own ancestor`;
+  if ('parent' in e && !e.declare && e.title == null && !e.state) return e.parent ? `put under ${e.parent}` : 'taken out of the tree';
   if (e.declare || e.title != null || e.criteria?.length) return `declared${e.title ? `: ${e.title}` : ''}`;
   if (e.state === 'parked') return `put away${e.why ? `: ${e.why}` : ''}`;
   return e.state ?? 'changed';

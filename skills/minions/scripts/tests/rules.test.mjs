@@ -17,8 +17,12 @@ test('the worker of an open batch edits none of its cards; on an accepted card o
   assert.match(own.err, /you carry B1: its worker does not edit its cards/);
   assert.match(own.err, /^do: /m);
   e.ok(['cancel', 'B1', '--why', 'reshape']);
-  assert.equal(e.run(['edit', '1', '--c', '[run] it builds']).code, 1);
-  assert.equal(e.run(['edit', '1', '--c', '[run] it builds', '--c', '[see] it looks fine']).code, 1);
+  const drops = e.run(['edit', '1', '--replace-c', '[run] it builds']);
+  assert.equal(drops.code, 1);
+  assert.match(drops.err, /removing a criterion of card 1/);
+  const changes = e.run(['edit', '1', '--replace-c', '[run] it builds and starts', '--replace-c', '[see] it looks fine', '--replace-c', '[run] it has a title']);
+  assert.equal(changes.code, 1);
+  assert.match(changes.err, /changing the \[see\] criterion 2 of card 1/);
   assert.equal(e.run(['edit', '1', '--kind', 'idea']).code, 1);
   assert.equal(e.run(['edit', '1', '--class', 'routine']).code, 1);
   e.ok(['edit', '1', '--replace-c', '[run] it builds and starts', '--replace-c', '[see] it reads well', '--replace-c', '[run] it has a title']);
@@ -121,6 +125,50 @@ test('a stale lock is taken over by renaming it away; a lock the taker did not t
     assert.ok(fs.existsSync(dir), 'the release removed a lock it did not hold');
     assert.notEqual(fs.readFileSync(path.join(dir, 'owner'), 'utf8'), mine);
   } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('a stale lock whose moved-aside copy cannot be removed is taken anyway: the refused removal does not end the taking', () => {
+  const base = tmpDir();
+  const rmSync = fs.rmSync;
+  try {
+    const dir = path.join(base, 'lock');
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, 'owner'), '999999\n2020-01-01T00:00:00Z\nold\n');
+    fs.rmSync = (p, o) => {
+      if (String(p).includes('.stale-')) throw Object.assign(new Error(`EBUSY: ${p}`), { code: 'EBUSY' });
+      return rmSync(p, o);
+    };
+    const release = dirLock(dir, { waitMs: 0, staleMs: null, pidCheck: true });
+    fs.rmSync = rmSync;
+    assert.match(fs.readFileSync(path.join(dir, 'owner'), 'utf8'), new RegExp(`^${process.pid}\\n`));
+    release();
+    assert.ok(!fs.existsSync(dir));
+  } finally {
+    fs.rmSync = rmSync;
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('a lock whose folder cannot be removed at its release is free for the next taker at once', () => {
+  const base = tmpDir();
+  const rmSync = fs.rmSync;
+  try {
+    const dir = path.join(base, 'lock');
+    const release = dirLock(dir, { waitMs: 0, staleMs: null, pidCheck: true });
+    fs.rmSync = (p, o) => {
+      if (String(p) === dir) throw Object.assign(new Error(`EBUSY: ${p}`), { code: 'EBUSY' });
+      return rmSync(p, o);
+    };
+    release();
+    fs.rmSync = rmSync;
+    const again = dirLock(dir, { waitMs: 0, staleMs: null, pidCheck: true });
+    assert.match(fs.readFileSync(path.join(dir, 'owner'), 'utf8'), new RegExp(`^${process.pid}\\n`));
+    again();
+    assert.ok(!fs.existsSync(dir));
+  } finally {
+    fs.rmSync = rmSync;
     fs.rmSync(base, { recursive: true, force: true });
   }
 });

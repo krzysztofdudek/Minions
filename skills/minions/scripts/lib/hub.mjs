@@ -3,7 +3,8 @@ import { CONSOLE_LEADS } from './flags.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { ownerItems, ownJson, putOffItems, roleNames } from './views.mjs';
+import { ownerItems, ownJson, putOffItems, roleNames, intakeOf } from './views.mjs';
+import { saidToday } from './filed.mjs';
 import { spawn } from 'node:child_process';
 import readline from 'node:readline';
 import { engineStatus, boardLead, standsOn, STANDS } from './live.mjs';
@@ -38,11 +39,12 @@ export const SYNC_LIMIT = 300;
 const BOARD_PARTS = [
   'app', '$', '$$', 'CARD_LABEL', 'cno', 'esc', 'MAC', 'MOD', 'IC', 'ic', 'pad', 'ms', 'now', 'clock', 'MONTHS', 'dayLabel', 'sameDay', 'exact', 'ago', 'tm', 'plural', 'cap',
   'PR_PATH', 'prNo', 'prName', 'webUrl', 'cardsTag', 'cardsWord', 'sessionLeads', 'queueItem', 'ownItem', 'stopItems', 'turnOrder',
-  'KIND', 'itemTitle', 'lookHtml', 'lookItem', 'titleOf', 'whoText', 'optOrder', 'ifNot', 'heldText', 'boardLine', 'stQuestion', 'stDo', 'waitRow',
-  'cardName', 'cardsName', 'plain', 'whyNot', 'actWhat', 'refusedText', 'refused', 'notDoneText', 'answeredText',
+  'KIND', 'kindOf', 'itemName', 'itemTitle', 'waitsWord', 'sinceWord', 'sayHtml', 'meanwhileText', 'whyHtml', 'optionsHtml', 'lookHtmlOf', 'stageHtml', 'foldHtml', 'putOffHtml', 'viaWord', 'todayHtml',
+  'lookHtml', 'lookItem', 'titleOf', 'whoText', 'heldText', 'boardLine', 'waitRow',
+  'cardName', 'cardsName', 'plain', 'whyNot', 'actWhat', 'refusedText', 'refused',
   'UNDO_SHOWN_MS', 'UNDO', 'PENDING', 'paintToast', 'noteShows', 'lapseNote', 'showUndo', 'leftScreen', 'toast', 'endUndo', 'doUndo', 'dismissToast',
   'askedAgain', 'cardsOfHeld', 'unhold', 'HAND', 'fingerOn', 'handBusy', 'QUIET_MS', 'quietTimer', 'armQuiet', 'stirred', 'SENT_WHEN', 'holdAct', 'sendPending', 'flushPending', 'dropPending', 'announce', 'hint', 'focusStage',
-  'dlgReturn', 'openLayer', 'closeLayer', 'layerOpen', 'trapTab', 'dlgShell', 'DLG', 'confirmAct', 'DLG.confirmyes', 'openNotYet', 'isTyping', 'modeFor', 'compact',
+  'dlgReturn', 'openLayer', 'closeLayer', 'layerOpen', 'trapTab', 'dlgShell', 'DLG', 'confirmAct', 'DLG.confirmyes', 'isTyping', 'modeFor', 'compact',
 ];
 
 export function pagePiece(source, name) {
@@ -103,11 +105,11 @@ function itemId(w) {
 function boardItems(ctx, b, key, name) {
   const byNo = cardIndex(b);
   const roles = roleNames(b);
-  const asked = ownerItems(ctx).map(({ kind, item, label, title, default: def, options, parts, since, holds: held, cards, by, card, url, base, look, lookParts, why }) => (
-    { kind, item, label, title, default: def, options, ...(kind === 'question' ? { parts } : { url, base, look, lookParts }), ...(kind === 'idea' ? { why } : {}), since, holds: held, cards, by, card }
+  const asked = ownerItems(ctx).map(({ kind, item, label, name, say, tick, title, default: def, options, parts, since, holds: held, cards, by, card, url, base, look, lookParts, why, plains }) => (
+    { kind, item, label, name, say, tick, title, default: def, options, ...(kind === 'question' ? { parts } : { url, base, look, lookParts }), ...(kind === 'idea' ? { why, plains } : {}), since, holds: held, cards, by, card }
   ));
   const own = ownJson(b).map((t) => ({
-    kind: 'task', item: String(t.no), label: String(t.no), title: t.title, plain: t.plain, why: t.why, proposed: t.proposed, since: t.since,
+    kind: 'task', item: String(t.no), label: String(t.no), name: t.name, say: t.say, title: t.title, plain: t.plain, why: t.why, proposed: t.proposed, since: t.since,
     holds: t.holds.length, waits: t.holds, cards: [t.no], by: t.by, card: t.no,
   }));
   return [...asked, ...own].map((w) => ({
@@ -139,7 +141,7 @@ function laterRows(b, key, name) {
   return putOffItems(b).map((x) => {
     const cards = x.cards.map((n) => byNo.get(n)).filter(Boolean);
     return {
-      board: key, boardName: name, kind: x.kind, item: x.label, title: x.title, text: x.text, words: x.words, since: x.since,
+      board: key, boardName: name, kind: x.kind, item: x.label, name: x.name, title: x.title, text: x.text, words: x.words, since: x.since,
       tags: [...new Set(cards.flatMap((c) => c.tags ?? []))].sort(), refs: [...new Set(cards.flatMap((c) => c.refs ?? []))].sort(),
     };
   });
@@ -157,15 +159,16 @@ export function boardSummary(root, hubPid = process.pid) {
     const items = boardItems(ctx, b, key, name);
     const turn = turnOf(ctx, b);
     const later = laterRows(b, key, name);
+    const answered = saidToday(b).map((x) => ({ board: key, boardName: name, ...x }));
     const tags = [...new Set([...b.series.keys(), ...[...b.cards.values()].flatMap((c) => c.tags ?? [])])].sort();
     const d = engineDriver(root);
     const driver = d ? { via: d.via, url: d.url, pid: d.parent ?? d.pid, here: d.parent === hubPid, text: driverText(d) } : null;
     return {
       ...base, goal: b.goal ?? null, columns, batches: b.openBatches().length, lead: leadOf(ctx, b), waiting: items.length + stopCount(turn), stops: stopCount(turn), turn,
-      engine: { on: !!b.engine.on, machine: b.engine.machine ?? null, elsewhere: drivenElsewhere(b, ctx.env), driver }, stands: standsOn(ctx), tags, items, later, error: null,
+      engine: { on: !!b.engine.on, machine: b.engine.machine ?? null, elsewhere: drivenElsewhere(b, ctx.env), driver }, stands: standsOn(ctx), tags, items, later, answered, intake: intakeOf(ctx, b), error: null,
     };
   } catch (e) {
-    return { ...base, goal: null, columns: null, lead: null, waiting: 0, stops: 0, turn: null, engine: null, stands: null, tags: [], items: [], later: [], error: e.message || String(e) };
+    return { ...base, goal: null, columns: null, lead: null, waiting: 0, stops: 0, turn: null, engine: null, stands: null, tags: [], items: [], later: [], answered: [], error: e.message || String(e) };
   }
 }
 
@@ -193,7 +196,8 @@ export function hubState(roots, cache = new Map(), patterns = [], hubPid = proce
   return {
     at: nowIso(), patterns, machine: machineStands(boards, machineName(env), seatsView(env)),
     later: boards.flatMap((b) => b.later),
-    boards: boards.map(({ items: _i, later: _l, ...b }) => (b.engine ? { ...b, engine: { ...b.engine, process: processes.get(b.root) ?? null } } : b)),
+    answered: boards.flatMap((b) => b.answered).sort((x, y) => Date.parse(y.at) - Date.parse(x.at)),
+    boards: boards.map(({ items: _i, later: _l, answered: _a, ...b }) => (b.engine ? { ...b, engine: { ...b.engine, process: processes.get(b.root) ?? null } } : b)),
     items: boards.flatMap((b) => b.items).sort(order),
   };
 }

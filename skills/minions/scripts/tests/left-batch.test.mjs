@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, wtOf } from './helpers.mjs';
+import { withEnv, script, git, commitFile, wtOf, probeScript } from './helpers.mjs';
 
 const QUESTION = 'Which price should the bundle show: the list price or the discount?';
 
@@ -69,7 +69,7 @@ test('the old batch lands as before when the card that left has no commit of its
 
 test('a card reported stuck that no batch took keeps its work off the batch: the batch goes back until that work is taken out, then lands without it', withEnv({}, (e) => {
   const check = script(e, 'check.mjs', 'process.exit(0);\n');
-  const probe = script(e, 'probe.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('fixed.txt') ? 0 : 1);\n");
+  const probe = probeScript(e, 'probe.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('fixed.txt') ? 0 : 1);\n");
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
   e.ok(['add', 'one', '--c', '[run] green', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'two', '--kind', 'defect', '--probe', probe, '--area', 'a', '--words', 'w']);

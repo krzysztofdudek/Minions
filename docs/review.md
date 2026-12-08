@@ -27,10 +27,11 @@ Tell your agent how careful to be: `fast`, `balanced` or `strict`. A new board i
 - **Before it lands:** the batch waits. A reviewer who did not write it reads the change, and the batch lands only when the review found nothing that blocks.
 - **Later, all together:** the batch lands at once and joins the review debt. One review then reads everything that landed since the last one. It is opened when the debt grows, when a card has waited for a look longer than `checkpoint.look` (1440 minutes by default), or when nothing else is left to do. It also takes every other finished card that waits for a look, such as one finished by hand.
 - A line marked `[see]` always needs someone other than the author, whatever the class.
+- A batch that replaces a probe is always reviewed before it lands, whatever the class and the mode: a faulty probe of its own card, or a standing probe of another card that its cards deliberately change.
 
 ## What a review can do
 
-- A finding stops a batch only with a probe: one command that fails while the defect exists. The tool runs the probe itself. If it passes, the finding is an ordinary remark.
+- A finding stops a batch only with a probe: one command that fails while the defect exists. The tool runs the probe itself. If it passes, the finding is an ordinary remark. In a batch with a critical card, or one that replaces a probe of its own card, a blocking finding may come without a probe.
 - A batch goes back to its worker at most twice. After that the tool asks a lead agent, or you.
 - Every other remark becomes a card. With a failing probe, in work you asked for, it goes to Ready. Without one it waits in Ideas for your yes. A defect found in the fix of a defect waits for your yes even with a probe, so that reviews cannot keep the work going forever.
 - A reviewer hands in its verdict with a one-time code. The tool prints the code into the reviewer's prompt and keeps only a hash of it, so the worker of the batch cannot hand in a verdict on its own work.

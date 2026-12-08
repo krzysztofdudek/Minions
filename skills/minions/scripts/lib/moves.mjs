@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { byRank, twinText, twinToCancel } from './state.mjs';
+import { byRank, twinText, twinToCancel, staleDocumentText } from './state.mjs';
 import { askCommand } from './asked.mjs';
 import { actDoing, actText } from './optacts.mjs';
 import { actInPlace } from './inplace.mjs';
@@ -115,13 +115,10 @@ export function prText(b, batch) {
 
 export function heldText(ctx, batch) {
   const b = ctx.board();
-  if (!b.heldByTarget(batch)) {
-    const hold = batch.state === 'reported' ? b.batchHold(batch) : null;
-    if (hold) return `waits: card ${hold.card.no} is held by Q${hold.question.no}, so it is not merged`;
-    const turn = landsAfter(ctx, batch);
-    return turn ? `waits: ${turnText(turn)}` : null;
-  }
-  return `waits: ${b.branchOf(batch.repo ?? null)} is red by itself; card ${b.targetWait(batch.repo ?? null).card.no} fixes it`;
+  const hold = batch.state === 'reported' ? b.batchHold(batch) : null;
+  if (hold) return `waits: card ${hold.card.no} is held by Q${hold.question.no}, so it is not merged`;
+  const turn = landsAfter(ctx, batch);
+  return turn ? `waits: ${turnText(turn)}` : null;
 }
 
 function changedAt(root, file) {
@@ -253,6 +250,8 @@ export function consoleMoves(ctx, t) {
   return moves;
 }
 
+const DOCUMENT_COLUMNS = ['ideas', 'considering', 'ready', 'owner'];
+
 export function computeMoves(ctx, { engineOn } = {}) {
   const b = ctx.board();
   const m = ctx.m;
@@ -280,6 +279,11 @@ export function computeMoves(ctx, { engineOn } = {}) {
     add(`Q${q.no} was answered in his own words, and its options carry acts: an answer to act on ("${cut(ans.text, 60)}"; ${q.acts.map((x, i) => (x ? `option ${i + 1} ${actText(b, x)}` : null)).filter(Boolean).join(', ')})`, `${m} answer Q${q.no} --pick <n>|none ${words}`, { owner: true, engine: false });
   }
   for (const x of rewriteMoves(ctx)) add(x.text, x.cmd, { engine: false, rewrite: true });
+  for (const c of b.cards.values()) {
+    if (!DOCUMENT_COLUMNS.includes(b.column(c))) continue;
+    const stale = b.staleDecisions(c);
+    if (stale.length) add(staleDocumentText(c, stale), `${m} show ${c.no}`, { engine: false });
+  }
   for (const r of [...b.cardsIn('agreed'), ...b.cardsIn('delivered')]) {
     const st = b.requirementState(r);
     if (st.changed) add(`requirement ${r.no} changed since agreed: its cards not started wait until the owner agrees it again`, `${m} show ${r.no}`, { owner: true, engine: false });
@@ -314,8 +318,6 @@ export function computeMoves(ctx, { engineOn } = {}) {
       else if (open && reviewStalled(b, open)) continue;
       else if (open) add(`B${x.no} is in review ${b.label(open)}`, `${m} brief V${open.no}`, { engine: reviewer && open.opener === 'engine' });
       else add(`B${x.no} is reported and needs a review before it lands`, `${m} review B${x.no}`, { engine: reviewer });
-    } else if (b.heldByTarget(x)) {
-      add(`B${x.no} ${heldText(ctx, x)}`, `${m} show ${b.targetWait(x.repo ?? null).card.no}`, { engine: true });
     } else if (b.batchHold(x)) {
       add(`B${x.no} ${heldText(ctx, x)}`, `${m} show Q${b.batchHold(x).question.no}`, { engine: true });
     } else if (prText(b, x)) {

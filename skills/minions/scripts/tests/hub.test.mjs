@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, makeRepo, SCRIPT, PATIENCE, stopByCommand } from './helpers.mjs';
+import { withEnv, makeRepo, SCRIPT, PATIENCE, stopByCommand, track } from './helpers.mjs';
 import { pagePiece, hubPage } from '../lib/hub.mjs';
 import { PAGE_FILE } from '../lib/server.mjs';
 
@@ -23,7 +23,7 @@ function raw(url, { method = 'GET', path: p = '/', headers = {}, body } = {}) {
 }
 
 function startHub(e) {
-  const child = spawn(process.execPath, [SCRIPT, 'hub', '--port', '0'], { cwd: e.base, env: e.env() });
+  const child = track(spawn(process.execPath, [SCRIPT, 'hub', '--port', '0'], { cwd: e.base, env: e.env() }));
   return new Promise((resolve, reject) => {
     let out = '';
     child.stdout.on('data', (d) => {
@@ -208,7 +208,7 @@ test('hub: the first screen is the board page\'s own For you: the state carries 
     const script = page.match(/<script>\n([\s\S]*)<\/script>/)[1];
     new Function(script);
     const source = fs.readFileSync(PAGE_FILE, 'utf8').replace(/\r\n/g, '\n');
-    for (const name of ['stQuestion', 'stDo', 'waitRow', 'turnOrder', 'stopItems', 'holdAct', 'openNotYet']) assert.ok(script.includes(pagePiece(source, name)), `${name} is the board page's own`);
+    for (const name of ['stageHtml', 'optionsHtml', 'sayHtml', 'waitRow', 'turnOrder', 'stopItems', 'putOffHtml', 'todayHtml']) assert.ok(script.includes(pagePiece(source, name)), `${name} is the board page's own`);
     const stops = new Function(`${['ms', 'sessionLeads', 'stopItems'].map((n) => pagePiece(source, n)).join('\n')}\nreturn stopItems;`)();
     assert.deepEqual(stops({ st: { board: b.turn }, lead: { who: b.turn.lead }, ready: b.turn.ready, doing: [{ cards: b.turn.doing }] }).map((x) => [x.id, x.held]), [['stop-engine', [1]]]);
 

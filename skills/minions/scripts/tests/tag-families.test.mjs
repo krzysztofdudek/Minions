@@ -69,7 +69,7 @@ test('tag:release:0.3.0 works as a scope, an accepts selector, an end, a hold, a
   e.ok(['add', 'a', '--c', '[see] ok', '--tag', TAG, '--words', 'w']);
   e.ok(['add', 'other', '--c', '[see] ok', '--words', 'w']);
 
-  assert.match(e.ok(['decide', 'keep it small', '--scope', 'tag:Release:0.3.0']), /^D1 recorded: reaches every brief holding tag release:0\.3\.0$/m);
+  assert.match(e.ok(['decide', 'keep it small', '--scope', 'tag:Release:0.3.0']), /^D1 recorded: reaches every brief holding tag release:0\.3\.0 or a tag under it$/m);
   assert.deepEqual(decision(e, 'D1').scope, [`tag:${TAG}`]);
 
   e.ok(['decide', 'ideas of this release start', '--scope', 'once', '--accepts', 'tag:Release:0.3.0', '--words', 'w']);
@@ -92,6 +92,7 @@ test('tag:release:0.3.0 works as a scope, an accepts selector, an end, a hold, a
   assert.match(e.ok(['tag', 'tag:release:0.3.0', '--unpark', '--words', 'w']), /^tag release:0\.3\.0 back$/m);
   assert.notEqual(column(e, 1), 'parked');
 
+  e.ok(['drop', 'tag:release:0.3.0', '--why', 'the release ships without them', '--words', 'w']);
   e.ok(['tag', 'tag:release:0.3.0', '--close', '--words', 'w']);
   const inForce = e.json(['list', 'decisions']).decisions.filter((d) => d.inForce).map((d) => d.label);
   assert.ok(!inForce.includes('D3') && !inForce.includes('D4'), inForce.join(' '));

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { script, SCRIPT, git, PATIENCE } from './helpers.mjs';
+import { script, SCRIPT, git, PATIENCE, track } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
 export const S = JSON.stringify(SCRIPT);
@@ -106,7 +106,8 @@ export const of = (e, kind) => e.events().filter((x) => x.do === kind);
 export async function settle(e, ms = PATIENCE) {
   const end = Date.now() + ms;
   for (;;) {
-    const alive = of(e, 'agent.start').filter((a) => !fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', `A${a.no}.result.json`)) && !of(e, 'agent.end').some((x) => x.agent === a.id) && pidAlive(a.pid));
+    // an agent's wrapper writes its result before it exits, and a command that asks whether the agent is at work sees the process, not the result
+    const alive = of(e, 'agent.start').filter((a) => !of(e, 'agent.end').some((x) => x.agent === a.id) && pidAlive(a.pid));
     if (!alive.length) return;
     if (Date.now() > end) throw new Error(`agents still running: ${alive.map((a) => `A${a.no}`).join(' ')}`);
     await new Promise((r) => setTimeout(r, 100));
@@ -120,7 +121,7 @@ export const openQuestions = (e) => e.json(['list', 'questions']).questions.filt
 export const coming = (e) => e.json(['board']).next.map((x) => [x.kind, x.label, x.waits]);
 export const started = (e) => of(e, 'agent.start').map((a) => a.role);
 export function serveUntilUrl(e, extra = []) {
-  const child = spawn(process.execPath, [SCRIPT, 'serve', '--port', '0', ...extra], { cwd: e.dir, env: e.env() });
+  const child = track(spawn(process.execPath, [SCRIPT, 'serve', '--port', '0', ...extra], { cwd: e.dir, env: e.env() }));
   child.said = '';
   child.stderr.on('data', (d) => {
     child.said += d;
@@ -138,6 +139,8 @@ export function serveUntilUrl(e, extra = []) {
 export const LEAD_SEES = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), m('brief', label).stdout);
 m('lead', label, '--note', 'asked the owner');
 `;
+
+export const PROMPT_SEEN = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'prompt-' + label + '.txt'), process.argv[2]);\n`;
 
 export async function stallReview(e) {
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'dies.mjs', DIES), '--words', 'use the script']);

@@ -7,7 +7,7 @@ import { thisCopy, beatLost, beatFile, BEAT_MS, BEAT_LOST_MS } from './copies.mj
 import { parseArgs } from './args.mjs';
 import { NEXT } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
-import { reconcileAgents, startAgent, runnerOf, settleThread, threadEnd } from './runners.mjs';
+import { reconcileAgents, startAgent, runnerOf, settleThread, threadEnd, AGENT_TOKEN } from './runners.mjs';
 import { proposals, liveAgent, boardStill, handHeld } from './moves.mjs';
 import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, land, landLock, landTogether, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, reportInFlight } from './batches.mjs';
 import { budgetQuestion, budgetTexts, cannotStartQuestion, decisionQuestion, spentQuestion, takeoverQuestion, partsEvent } from './asked.mjs';
@@ -24,6 +24,7 @@ import { creditOut } from './credit.mjs';
 import { remoteDown, remoteTryDue } from './holds.mjs';
 import { landsAfter, byTurn, conflicted, turnText } from './turns.mjs';
 import { pushBranch, pushTarget, pushRefusedQuestion, followCi } from './pushes.mjs';
+import { dueGates, runGate } from './gates.mjs';
 import { beginRound, endRound } from './rounds.mjs';
 import { Lander } from './lander.mjs';
 import { isAttempt } from './state.mjs';
@@ -32,7 +33,7 @@ import { chooseAgent, choiceText, unplaced } from './agents.mjs';
 import { machineName } from './machine.mjs';
 import { takeSeat, fillSeat, freeSeat, leaveLine } from './seats.mjs';
 import { giveNumbers, handNumbers, handedText } from './cmd-board.mjs';
-import { dirLock, OWNERLESS_MS, sleepSync, randomBase36, pidAlive, readJson, writeJson, nowIso, cut, plural, short, Refusal, localDay, processCache } from './util.mjs';
+import { dirLock, OWNERLESS_MS, sleepSync, randomBase36, pidAlive, readJson, writeJson, nowIso, cut, plural, short, Refusal, LockHeld, localDay, processCache } from './util.mjs';
 import { clockMs, clockNow, realMs } from './clock.mjs';
 
 export const TICK_SECS = 15;
@@ -141,8 +142,14 @@ export function escalates(b, batch) {
   return roundsUsed(b, batch) || (batch.state !== 'reported' && workerTries(b, batch) >= b.config.get('attempts'));
 }
 
+// the engine raises the reviewer of its own reviews, and of a debt review opened by hand while it is on; a review a lead took over (taken) is no longer the engine's
+export function engineStarts(b, review) {
+  if (review.taken) return false;
+  return review.opener === 'engine' || (review.kind === 'debt' && b.engine.on);
+}
+
 export function reviewerDue(b, review) {
-  return review.opener === 'engine' && !liveAgent(b, review.id) && agentsOn(b, review.id, 'reviewer').length < b.config.get('attempts');
+  return engineStarts(b, review) && !liveAgent(b, review.id) && agentsOn(b, review.id, 'reviewer').length < b.config.get('attempts');
 }
 
 export function reviewerRuns(b, review) {
@@ -150,7 +157,7 @@ export function reviewerRuns(b, review) {
 }
 
 export function reviewStalled(b, review) {
-  return !review.verdict && review.opener === 'engine' && !liveAgent(b, review.id) && reviewerRuns(b, review).length >= b.config.get('attempts');
+  return !review.verdict && engineStarts(b, review) && !liveAgent(b, review.id) && reviewerRuns(b, review).length >= b.config.get('attempts');
 }
 
 export function stallText(b, review) {
@@ -326,7 +333,7 @@ export class Tick {
     const choice = chooseAgent(b, role === 'visit' ? 'worker' : role, cards);
     let a;
     try {
-      const text = typeof prompt === 'function' ? prompt(repoDir) : prompt ?? runnerPrompt(role, lbl, `${remote ? ' --raised' : ''}${bring || remote ? rootArg(this.ctx, repoDir, { runner: true }) : ''}`);
+      const text = typeof prompt === 'function' ? prompt(repoDir, AGENT_TOKEN) : prompt ?? runnerPrompt(role, lbl, `${remote ? ' --raised' : ''}${bring || remote ? rootArg(this.ctx, repoDir, { runner: true }) : ''}`, null, AGENT_TOKEN);
       a = startAgent(this.ctx, {
         role, ref, name, cwd: bring ? repoDir : cwd, prompt: text,
         choice, attempt, code, before, repo: repoDir, gitRef: gitRef ?? (b.target ? targetOf(b, repoOfRef(b, ref)).name : ''), title: agentTitle(lbl, role, name), key,
@@ -352,7 +359,7 @@ export class Tick {
     return this.start('worker', batch.id, {
       seat,
       name: batch.worker, cwd: batch.worktree, cards: b.cardsOf(batch.active), attempt: workerTries(b, batch) + 1,
-      repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, gitRef: b.target ? startOf(b, batch) : undefined, bring: batch.bring, prompt: batch.bring ? () => bringPrompt(this.ctx, batch, { runner: true }) : undefined,
+      repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, gitRef: b.target ? startOf(b, batch) : undefined, bring: batch.bring, prompt: batch.bring ? (repoDir, agent) => bringPrompt(this.ctx, batch, { runner: true, agent }) : undefined,
     });
   }
 
@@ -501,7 +508,7 @@ export class Tick {
         lookedAt.set(key, seen);
       } catch (e) {
         if (!(e instanceof Refusal)) throw e;
-        if (/^the lock /.test(e.message)) continue;
+        if (e instanceof LockHeld) continue;
         lookedAt.set(key, seen);
         this.say(`${e.message}${e.hint ? ` (${e.hint})` : ''}`);
       }
@@ -514,7 +521,7 @@ export class Tick {
     const repos = new Map();
     for (const { id } of this.b.openBatches()) {
       const batch = this.b.batches.get(id);
-      if (batch.state !== 'reported' || this.away(batch.repo) || this.ctx.awayBatch(batch) || this.b.needsReview(batch) || this.b.heldByTarget(batch) || this.b.batchHold(batch) || liveAgent(this.b, batch.id) || reportInFlight(this.ctx.root, batch.id)) continue;
+      if (batch.state !== 'reported' || this.away(batch.repo) || this.ctx.awayBatch(batch) || this.b.needsReview(batch) || this.b.batchHold(batch) || liveAgent(this.b, batch.id) || reportInFlight(this.ctx.root, batch.id)) continue;
       if (!this.ctx.repoDir(batch.repo ?? null, { quiet: true }) || lookedAt.get(this.landKey(batch)) === this.landSeen(batch)) continue;
       const repo = batch.repo ?? '';
       if (!repos.has(repo)) repos.set(repo, []);
@@ -525,7 +532,7 @@ export class Tick {
       let free = true;
       for (const { id } of first) {
         yield;
-        free = this.landOne(this.b.batches.get(id));
+        free = yield* this.landOneAndPush(this.b.batches.get(id));
         if (!free) break;
       }
       if (!free) continue;
@@ -538,15 +545,22 @@ export class Tick {
           rest = g.rest;
         } catch (e) {
           if (!(e instanceof Refusal)) throw e;
-          if (/^the lock /.test(e.message)) continue;
+          if (e instanceof LockHeld) continue;
           this.say(`${e.message}${e.hint ? ` (${e.hint})` : ''}`);
         }
+        yield* this.pushes();
       }
       for (const { id } of rest) {
         yield;
-        if (!this.landOne(this.b.batches.get(id))) break;
+        if (!(yield* this.landOneAndPush(this.b.batches.get(id)))) break;
       }
     }
+  }
+
+  *landOneAndPush(batch) {
+    const free = this.landOne(batch);
+    yield* this.pushes();
+    return free;
   }
 
   landKey(batch) {
@@ -579,19 +593,18 @@ export class Tick {
       if (r.yielded) return true;
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
-      if (/^the lock /.test(e.message)) return false;
+      if (e instanceof LockHeld) return false;
       this.say(`${e.message}${e.hint ? ` (${e.hint})` : ''}`);
     }
     lookedAt.set(this.landKey(batch), seen);
     return true;
   }
 
-  // after the landings of a round: the target's tip goes to push.branch, then the CI run of what was pushed is followed
+  // pushed before each landing check and at the start of each pass: a hub that restarts right after a landing pushes that tip first
   *pushes() {
     const b = this.b;
     if (!pushBranch(b)) return;
-    const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
-    for (const repo of repos) {
+    for (const repo of repoKeys(b)) {
       if (this.ctx.noCheckout(repo)) continue;
       yield;
       const r = pushTarget(this.ctx, repo, { pause: this.b.config.get('remote.pause') });
@@ -599,6 +612,16 @@ export class Tick {
       if (r?.state === 'refused') {
         this.askOnce(pushRefusedQuestion(r), { about: `push:${repo ?? ''}`, detail: `${r.target} not pushed: ${r.remote}/${r.branch} at ${short(r.theirs ?? r.tip)} holds commits ${r.target} lacks` });
       }
+    }
+  }
+
+  // a landing check holds the thread that lands, so the CI of what was pushed is read here, beside it
+  *follows() {
+    const b = this.b;
+    if (!pushBranch(b)) return;
+    for (const repo of repoKeys(b)) {
+      if (this.ctx.noCheckout(repo)) continue;
+      yield;
       const ci = followCi(this.ctx, repo);
       if (ci) this.say(ci);
     }
@@ -763,7 +786,7 @@ export class Tick {
   *reads() {
     if (!runnerOf(this.b, 'lead')) return;
     for (const q of this.b.questions.values()) {
-      if (this.b.defaultRead(q) !== 'unread' || [...this.b.leads.values()].some((l) => l.situation === 'keeps' && l.ref === q.id)) continue;
+      if (this.b.defaultRead(q) !== 'unread' || [...this.b.leads.values()].some((l) => l.state === 'open' && l.situation === 'keeps' && l.ref === q.id)) continue;
       yield;
       if (!this.canStart()) return;
       this.openLeadCall('keeps', q.id, { cards: this.b.builtUnder(q.id).flatMap((x) => x.active.length ? x.active : x.cards) });
@@ -783,9 +806,16 @@ export class Tick {
     if (!runnerOf(this.b, 'lead')) return;
     for (const t of things) {
       if (t.kind === 'stalled') continue;
-      for (const x of t.spent) {
-        yield;
-        this.askSpent(t.kind, { lead: x.lead, card: ['ideas', 'tick', 'considering'].includes(t.kind) ? x.card : null, cards: t.cards, tag: t.tag });
+      if (t.kind === 'considering' && t.tag) {
+        for (const lead of new Set(t.spent.map((x) => x.lead))) {
+          yield;
+          this.askSpent(t.kind, { lead, card: null, cards: t.spent.filter((x) => x.lead === lead).map((x) => x.card) });
+        }
+      } else {
+        for (const x of t.spent) {
+          yield;
+          this.askSpent(t.kind, { lead: x.lead, card: ['ideas', 'tick', 'considering'].includes(t.kind) ? x.card : null, cards: t.cards, tag: t.tag });
+        }
       }
       if (!t.raise) continue;
       yield;
@@ -945,9 +975,21 @@ export class Tick {
   *lands() {
     yield* this.remotes();
     yield* this.merged();
-    yield* this.landings();
     yield* this.pushes();
+    yield* this.landings();
+    yield* this.gates();
     yield* this.looks();
+  }
+
+  // an interval gate runs on the target's tip beside the landings: a red one stops none, it files what broke it
+  *gates() {
+    for (const repo of repoKeys(this.b)) {
+      if (this.away(repo) || !this.ctx.repoDir(repo, { quiet: true })) continue;
+      for (const g of dueGates(this.b, repo)) {
+        yield;
+        runGate(this.ctx, repo, g).forEach((l) => this.say(l));
+      }
+    }
   }
 
   *landingQuiet() {
@@ -978,6 +1020,7 @@ export class Tick {
     this.withdrawMoved();
     if (this.lander) yield* this.landsBeside();
     else yield* this.lands();
+    yield* this.follows();
     if (!runnerOf(this.b, 'worker')) return this.result('no worker runner');
     if (!this.canStart()) {
       yield* this.words();
@@ -1259,6 +1302,10 @@ export function elsewhereText(machine) {
 export function serverRecord(ctx) {
   const s = readJson(ctx.local('server.json'), null);
   return s && pidAlive(s.pid) ? s : null;
+}
+
+function repoKeys(b) {
+  return new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
 }
 
 function repoOfRef(b, ref) {

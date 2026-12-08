@@ -8,7 +8,8 @@ It finds the record from the `cwd` in the hook input.
 No record: prints nothing.
 A record: prints the context below, cut to 6000 characters, in the platform's envelope (`hookSpecificOutput.additionalContext` for claude and codex, `additionalContext` for copilot, `additional_context` for cursor).
 Each group of rules is the newest first.
-When the context is too long, rule lines are left out, the oldest first, the rules before the boundaries, and a line says how many more `list decisions` prints.
+Each open tag that has rules in force gets one line under `rules on open tags:`, with how many rules name it and the command that prints them. A tag in a closed branch gets none.
+When the context is too long, tag lines are left out first, then rule lines, the oldest first, then the boundaries; a line says how many more `list tags` or `list decisions` prints.
 
 ```
 Minions board at <root>. This is the state from the record, not a summary: act on it.
@@ -20,11 +21,14 @@ Boundaries:
 <the digest of `next` from the line "cards:" on, without its rules>
 rules for you:
 - D2 (lead): <text>
+rules on open tags:
+- tag <tag>: <n> rules (<tool> rules tag:<tag>)
 Use the minions skill for how to work the board. Never work a card that is not in Ready. Never change the goal, the intake or a protection without the owner's words.
 The tool: <the tool's own name, as in section 5>
 ```
 
 The digest carries the one line about the owner (7.3): how many questions to him are written and how many things wait to be written up, with `minions owner`.
+Under it, when anything waits on him, one line names each thing by the name he answers with, at most 12: `what waits on the owner, by the name he answers with (<name>: <answer>): Q1 question "…" · 4 idea "…" · 5 own task "…"`. `next` prints the same line.
 It counts nothing put off until later (7.2) and no agents' rulings.
 
 The second line says who the caller is.

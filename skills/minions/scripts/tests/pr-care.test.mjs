@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, SCRIPT, TOOL, PATIENCE, cloneRepo, parts } from './helpers.mjs';
+import { withEnv, script, git, commitFile, SCRIPT, TOOL, PATIENCE, cloneRepo, parts, stubDocker } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { fold } from '../lib/state.mjs';
 import { visitPeriod, visitWhy } from '../lib/care.mjs';
@@ -258,7 +258,7 @@ test('a decision of the owner that accepts cards from remarks lets them join at 
   e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
   e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
   assert.notEqual(e.run(['decide', 'fixes asked on a pull request join it', '--accepts', 'from:remarks', '--words', 'w']).code, 0);
-  e.ok(['decide', 'fixes asked on a pull request join it', '--accepts', 'from:remark', '--words', 'yes, let them join']);
+  e.ok(['decide', 'fixes asked on a pull request join it', '--scope', 'lead', '--accepts', 'from:remark', '--words', 'yes, let them join']);
   const filed = e.ok(['add', 'a typo', '--plain', 'A word on the page is misspelt.', '--c', '[run] green', '--area', 'pages', '--from', 'B1', '--remark', 'https://forge.example/pull/1#r9'], { env: { MINIONS_BY: 'w1' } });
   assert.match(filed, /^card 2 joins B1, in its pull request https:\/\/forge\.example\/pull\/1/m);
   assert.deepEqual(of(e, 'batch.join').map((x) => x.cards.length), [1]);
@@ -455,6 +455,43 @@ test('a visit started by a platform that makes a checkout of its own leaves none
   const second = made()[1];
   assert.ok(fs.existsSync(second), 'a checkout whose branch holds a commit that is nowhere else stays');
   assert.match(git(e.dir, 'branch', '--list', of(e, 'visit.checkout')[1].branch), /platform-/);
+}));
+
+test('a visit that ends removes the dev container started in the checkout a platform made for it, and keeps the one of a checkout that stays', { skip: process.platform === 'win32' && 'a stub run by its shebang line' }, withEnv({}, async (e) => {
+  prBoard(e);
+  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  const b1 = work(e, 1, [['page.txt', 'the page\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'platform.mjs', T3LIKE)} {repo} {ref} {prompt}`, '--words', 'use the platform']);
+  e.ok(['set', 'pr.visit', '0']);
+  const elsewhere = path.join(e.base, 'elsewhere');
+  const docker = stubDocker(e, { id9: elsewhere });
+  const was = process.env.PATH;
+  process.env.PATH = docker.PATH;
+  try {
+    e.ok(['engine', 'on', '--words', 'drive']);
+    plan(e, ['--gates', 'pending', '--mergeable', 'no']);
+    const made = () => fs.readFileSync(path.join(e.base, 'made.txt'), 'utf8').trim().split('\n');
+    assert.match(tick(e), /A1 visit w1 started on B1/);
+    await settle(e);
+    const first = made()[0];
+    docker.set({ ...docker.left(), id1: first });
+    fs.writeFileSync(path.join(e.base, 'commit-there'), '');
+    assert.match(tick(e), /A2 visit w1 started on B1/, 'the round that ends A1 starts the next visit');
+    assert.ok(!fs.existsSync(first));
+    assert.deepEqual(docker.calls('rm'), ['rm -f -v id1']);
+    assert.deepEqual(docker.left(), { id9: elsewhere });
+    await settle(e);
+    const second = made()[1];
+    docker.set({ ...docker.left(), id2: second });
+    tick(e);
+    assert.ok(fs.existsSync(second), 'a checkout whose branch holds a commit that is nowhere else stays');
+    assert.deepEqual(docker.calls('rm'), ['rm -f -v id1']);
+    assert.deepEqual(docker.left(), { id9: elsewhere, id2: second });
+  } finally {
+    process.env.PATH = was;
+  }
 }));
 
 test('a checkout a platform made without a branch goes when the visit ends, and stays when its HEAD holds a commit that is nowhere else', withEnv({}, async (e) => {

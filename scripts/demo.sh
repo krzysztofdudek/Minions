@@ -66,7 +66,7 @@ m tag ux-later --title "Later: export polish" --c "[see] an exported spreadsheet
 m tag ux-later --park --why "after the first paying client" --words "Park it until the first paying client." >/dev/null
 
 m decide "Amounts show two decimals and the currency code, never a bare sign" --scope worker --words "Two decimals, and the code next to every amount." >/dev/null
-m decide "Do not change the tax rules without asking me first" --boundary --words "Ask me before any change to the tax rules." >/dev/null
+m decide "Do not change the tax rules without asking me first" --boundary --scope all --words "Ask me before any change to the tax rules." >/dev/null
 
 card "Totals live in one module" --why "The preview and the PDF must agree on every total." --probe "test -f src/totals.js" --area invoices --tag invoicing --words "The totals come from one module."
 A=$NO

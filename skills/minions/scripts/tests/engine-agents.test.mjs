@@ -1,11 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { withEnv, script, until, midday } from './helpers.mjs';
+import { spawn } from 'node:child_process';
+import { withEnv, script, until, midday, explainFailure, firstPid, stubDocker, imageOf } from './helpers.mjs';
+import { whatRunsUnder, stopsFile } from '../lib/runners.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
+import { Ctx } from '../lib/context.mjs';
+import { parseArgs } from '../lib/args.mjs';
+import { NEXT } from '../lib/store.mjs';
 import { pidAlive } from '../lib/util.mjs';
-import { HEAD, GO, SLOW, go, DIES, APPROVE, runner, setup, tick, of, settle, budgetOfOne, openQuestions, coming, started } from './engine-kit.mjs';
+import { HEAD, GO, SLOW, go, DIES, APPROVE, PROMPT_SEEN, runner, setup, tick, of, settle, budgetOfOne, openQuestions, coming, started } from './engine-kit.mjs';
+import { world, onMachine } from './sync-kit.mjs';
 
 test('engine: with nothing ready it starts nothing and records nothing; a restart in the middle picks up from the record', withEnv({}, async (e) => {
   setup(e, { worker: SLOW });
@@ -63,9 +70,8 @@ test('engine: when the wrapper around an agent dies, what is left of the agent i
   setup(e, { worker: SLEEPER });
   e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
-  await until('the first agent wrote its pid', () => fs.existsSync(pids));
   await until('its wrapper recorded it', () => fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', 'A1.pid')));
-  const first = Number(fs.readFileSync(pids, 'utf8').trim());
+  const first = await firstPid(pids, 'the first agent wrote its pid');
   assert.ok(pidAlive(first));
   const wrapper = of(e, 'agent.start')[0].pid;
   process.kill(wrapper, 'SIGKILL');
@@ -90,8 +96,7 @@ test('engine: an agent whose wrapper dies before it records the agent is still s
   setup(e, { worker: SLEEPER });
   e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
-  await until('the first agent wrote its pid', () => fs.existsSync(pids));
-  const first = Number(fs.readFileSync(pids, 'utf8').trim());
+  const first = await firstPid(pids, 'the first agent wrote its pid');
   const wrapper = of(e, 'agent.start')[0].pid;
   process.kill(wrapper, 'SIGKILL');
   await until('the wrapper is gone', () => !pidAlive(wrapper));
@@ -187,13 +192,28 @@ test('engine: what is coming next leaves out a review opened by hand, which the 
   assert.deepEqual(started(e), ['worker']);
 }));
 
-test('engine: what is coming next leaves out a debt review opened by hand', withEnv({}, async (e) => {
+test('engine: a debt review opened by hand is coming next, and the engine raises its reviewer', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'approve.mjs', APPROVE), '--words', 'use the script']);
   e.ok(['set', 'checkpoint.cards', '0', '--words', 'w']);
   e.ok(['add', 'page', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
   tick(e);
   await settle(e);
+  e.ok(['review', '--debt']);
+  assert.deepEqual(coming(e).map((x) => x.slice(0, 2)), [['reviewer', 'V1']]);
+  tick(e);
+  await settle(e);
+  assert.deepEqual(started(e), ['worker', 'reviewer']);
+}));
+
+test('engine: a debt review a lead takes over again is left to that lead, so the engine starts no reviewer for it', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.reviewer.cmd', runner(e, 'approve.mjs', APPROVE), '--words', 'use the script']);
+  e.ok(['set', 'checkpoint.cards', '0', '--words', 'w']);
+  e.ok(['add', 'page', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  e.ok(['review', '--debt']);
   e.ok(['review', '--debt']);
   assert.deepEqual(coming(e), []);
   tick(e);
@@ -233,7 +253,7 @@ test('engine: a batch out of review rounds is coming as a lead call, not as its 
   assert.deepEqual(started(e), ['worker', 'reviewer']);
 }));
 
-test('engine: a worker over the limit of workers is coming only when a slot is free', withEnv({}, async (e) => {
+test('engine: a worker over the limit of workers is coming only when a slot is free', withEnv({}, explainFailure(async (e) => {
   setup(e, { worker: DIES });
   e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
@@ -241,7 +261,7 @@ test('engine: a worker over the limit of workers is coming only when a slot is f
   await settle(e);
   e.ok(['set', 'wip', '1', '--words', 'w']);
   assert.deepEqual(coming(e), [['worker', 'B1', null], ['worker', 'B2', 'a free slot']]);
-}));
+})));
 
 test('engine: cancelling a batch ends the worker running on it, and what the worker had not committed stays in its copy', withEnv({}, async (e) => {
   const pids = path.join(e.base, 'pids.txt');
@@ -249,8 +269,7 @@ test('engine: cancelling a batch ends the worker running on it, and what the wor
   setup(e, { worker: DRAFTER });
   e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
-  await until('the worker wrote its pid', () => fs.existsSync(pids));
-  const first = Number(fs.readFileSync(pids, 'utf8').trim());
+  const first = await firstPid(pids, 'the worker wrote its pid');
   assert.ok(pidAlive(first));
   const copy = e.json(['show', 'B1']).worktree;
   try {
@@ -268,14 +287,94 @@ test('engine: cancelling a batch ends the worker running on it, and what the wor
   }
 }));
 
+test('engine: each stop of an agent is written into its log, with the agent, the reason and what runs under its process number then', withEnv({}, explainFailure(async (e) => {
+  const pids = path.join(e.base, 'pids.txt');
+  const DRAFTER = `${HEAD}fs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetInterval(() => {}, 1000);\n`;
+  setup(e, { worker: DRAFTER });
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  const pidFile = path.join(e.dir, '.minions', 'local', 'agents', 'A1.pid');
+  const agentLog = path.join(e.dir, '.minions', 'local', 'agents', 'A1.log');
+  const child = await until('the agent recorded its process number', () => {
+    try {
+      return Number(fs.readFileSync(pidFile, 'utf8').trim()) || null;
+    } catch {
+      return null;
+    }
+  });
+  const first = await firstPid(pids, 'the worker wrote its pid');
+  const wrapper = of(e, 'agent.start')[0].pid;
+  try {
+    e.ok(['cancel', 'B1', '--why', 'not now']);
+    await until('the worker is gone', () => !pidAlive(first), 5000);
+    const stops = fs.readFileSync(agentLog, 'utf8').split('\n').filter((l) => l.startsWith('{"minions":"stop"')).map((l) => JSON.parse(l));
+    for (const s of stops) {
+      assert.equal(s.agent, 'A1');
+      assert.ok(!Number.isNaN(Date.parse(s.at)));
+    }
+    const stopped = stops.find((s) => s.why === 'B1 was cancelled: not now');
+    assert.equal(stopped?.part, 'wrapper');
+    assert.equal(stopped.pid, wrapper);
+    assert.match(stopped.under, /node/);
+    const shared = fs.readFileSync(stopsFile(), 'utf8').split('\n').filter((l) => l.startsWith('{"minions":"stop"')).map((l) => JSON.parse(l));
+    assert.ok(shared.some((s) => s.why === 'B1 was cancelled: not now' && s.pid === wrapper), 'the stop is in the shared file of the run');
+  } finally {
+    if (pidAlive(first)) process.kill(first, 'SIGKILL');
+    if (pidAlive(child)) process.kill(child, 'SIGKILL');
+  }
+})));
+
+test('a process number names what runs under it, and says so when nothing runs under it', () => {
+  assert.match(whatRunsUnder(process.pid), /node/);
+  assert.equal(whatRunsUnder(2147483646), 'nothing runs under this number');
+});
+
+test('a pid file read between its creation and its line gives no pid yet, so the wait goes on', async () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'minions-pid-')), 'pids.txt');
+  try {
+    fs.writeFileSync(file, '');
+    const read = firstPid(file);
+    await new Promise((r) => setTimeout(r, 200));
+    fs.appendFileSync(file, `${process.pid}\n`);
+    assert.equal(await read, process.pid);
+  } finally {
+    fs.rmSync(path.dirname(file), { recursive: true, force: true });
+  }
+});
+
+test('engine: a worker running on a batch that is cancelled gives up the dev container and the images of its copy once its run is over', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, async (e) => {
+  const pids = path.join(e.base, 'pids.txt');
+  const SLEEPER = `${HEAD}fs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetInterval(() => {}, 1000);\n`;
+  setup(e, { worker: SLEEPER });
+  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  const first = await firstPid(pids, 'the worker wrote its pid');
+  const copy = e.json(['show', 'B1']).worktree;
+  const docker = stubDocker(e, { id1: copy }, { [imageOf(copy)]: true });
+  const was = process.env.PATH;
+  process.env.PATH = docker.PATH;
+  try {
+    assert.match(e.ok(['cancel', 'B1', '--why', 'not now']), /B1 cancelled/);
+    await until('the worker is gone', () => !pidAlive(first), 5000);
+    e.ok(['engine', 'off']);
+    await until('the end of the worker is recorded', () => { tick(e); return of(e, 'agent.end').length; }, 5000);
+    assert.deepEqual(docker.calls('rm'), ['rm -f -v id1']);
+    assert.deepEqual(docker.left(), {});
+    assert.deepEqual(docker.calls('rmi'), [`rmi ${imageOf(copy)}`]);
+    assert.deepEqual(docker.imagesLeft(), {});
+  } finally {
+    process.env.PATH = was;
+    if (pidAlive(first)) process.kill(first, 'SIGKILL');
+  }
+}));
+
 test('engine: a worker that cancels its own batch is not stopped by its own cancel', withEnv({}, async (e) => {
   const pids = path.join(e.base, 'pids.txt');
   const SLEEPER = `${HEAD}fs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetInterval(() => {}, 1000);\n`;
   setup(e, { worker: SLEEPER });
   e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
-  await until('the worker wrote its pid', () => fs.existsSync(pids));
-  const first = Number(fs.readFileSync(pids, 'utf8').trim());
+  const first = await firstPid(pids, 'the worker wrote its pid');
   const writer = of(e, 'agent.start')[0].id.split('.')[0];
   try {
     const out = e.ok(['cancel', 'B1', '--why', 'not now'], { env: { MINIONS_AGENT: `${writer}-A1` } });
@@ -285,6 +384,33 @@ test('engine: a worker that cancels its own batch is not stopped by its own canc
     assert.ok(pidAlive(first));
   } finally {
     if (pidAlive(first)) process.kill(first, 'SIGKILL');
+  }
+}));
+
+test('engine: cancelling a batch leaves a worker that another machine started running, and says where it still runs', withEnv({ git: false }, async (e) => {
+  const bystander = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' });
+  let ended = null;
+  const gone = new Promise((r) => bystander.once('exit', (code, signal) => r((ended = signal ?? String(code)))));
+  try {
+    const w = world(e);
+    const mac = onMachine(e, w.one.m, 'Mac');
+    const gaia = onMachine(e, w.two.m, 'Gaia');
+    mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+    mac.ok(['add', 'the card', '--c', 'it shows', '--area', 'a', '--words', 'w']);
+    mac.ok(['dispatch', '1', '--here', '--worker', 'w-mac']);
+    mac.ok(['sync']);
+    gaia.ok(['sync']);
+    const ctx = new Ctx({ args: parseArgs([]), cwd: gaia.dir, env: e.env(), stdin: () => '', command: 'test' });
+    ctx.root = gaia.dir;
+    const batch = [...ctx.board().batches.values()][0];
+    ctx.append([{ do: 'agent.start', no: NEXT, role: 'worker', ref: batch.id, runner: 'x', pid: bystander.pid, attempt: 1 }]);
+    gaia.ok(['sync']);
+    mac.ok(['sync']);
+    assert.match(mac.ok(['cancel', 'B1', '--why', 'not now']), /is not stopped here: it worked on B1, which is cancelled, and still runs on Gaia/);
+    await Promise.race([gone, new Promise((r) => setTimeout(r, 2000))]);
+    assert.equal(ended, null, `cancelling a batch stopped a process of this machine (${ended}) that a worker of another machine had recorded`);
+  } finally {
+    if (ended == null) bystander.kill('SIGKILL');
   }
 }));
 
@@ -350,4 +476,13 @@ m('lead', label, '--note', 'asked the owner', '--made', 'Q1');\n`), '--words', '
   assert.equal(await endsDuringRound(e, 'L1'), '');
   assert.equal(e.json(['show', 'L1']).state, 'closed');
   assert.deepEqual(started(e), ['worker', 'worker', 'lead']);
+}));
+
+test('engine: the prompt of a worker the engine starts names the agent number of that run, and says a question goes into a stuck report', withEnv({}, async (e) => {
+  setup(e, { worker: PROMPT_SEEN });
+  e.ok(['add', 'x', '--c', 'y', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  await settle(e);
+  const prompt = fs.readFileSync(path.join(e.base, 'prompt-B1.txt'), 'utf8');
+  assert.match(prompt, /^You are a Minions worker\. Run: node .* brief B1\. Do what it prints\. Your agent number is A1\. A question goes into a stuck report, never into your last message, and a run ends only with a report, done or stuck\. End with the one line the tool gives you\.$/);
 }));

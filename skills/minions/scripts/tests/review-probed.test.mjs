@@ -22,7 +22,7 @@ function mergeMain(wt, text) {
   return git(wt, 'rev-parse', 'HEAD');
 }
 
-test('after a changes verdict whose findings all had probes, the fix lands on its probes, but commits added after the batch came back again wait for a review of those commits', withEnv({}, (e) => {
+test('after a changes verdict whose findings all had probes, the fix lands on its probes, but commits added after the batch caught up with main wait for a review of those commits', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['add', 'login', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'make login']);
   const wt = wtOf(e.ok(['dispatch', '1']));
@@ -32,7 +32,7 @@ test('after a changes verdict whose findings all had probes, the fix lands on it
   const fixed = commitFile(wt, 'safe.txt', 'safe\n', '1: safe');
   commitFile(e.dir, 'other.txt', 'landed by another batch\n', 'another batch lands');
   commitFile(e.dir, 'README.md', 'from main\n', 'main changes the readme');
-  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 back to you: conflict with main/);
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /^B1 main changed README\.md, which this checkout changes too: merge main into your branch/m);
   const merged = mergeMain(wt, 'resolved\n');
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 reported: waits for a review/);
   const land = e.run(['land', 'B1']);
@@ -81,7 +81,7 @@ test('a batch past its rounds whose last changes verdict had probes for every fi
   changesWithProbe(e, wt);
   commitFile(wt, 'safe.txt', 'safe\n', '1: safe');
   commitFile(e.dir, 'README.md', 'from main\n', 'main changes the readme');
-  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 back to you: conflict with main/);
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /^B1 main changed README\.md, which this checkout changes too: merge main into your branch/m);
   mergeMain(wt, 'resolved\n');
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 reported: waits for a review/);
   const v2 = e.ok(['review', 'B1']);
@@ -116,4 +116,22 @@ test('the review of a batch worked in place judges its own commits: its tip is a
   const opened = e.events().find((x) => x.do === 'review.open');
   assert.deepEqual([opened.from, opened.to, opened.merged], [base, tip, undefined]);
   assert.doesNotMatch(e.ok(['brief', 'V1', '--code', codeOf(v1)]), /The batch merged main/);
+}));
+
+test('a finding whose probe names a script by its full path outside the board is filed as a card without the probe, and the verdict says why', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['add', 'login', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'make login']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'login.txt', 'login\n', '1: login');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const v1 = e.ok(['review', 'B1']);
+  const red = path.join(e.base, 'elsewhere', 'red.mjs');
+  fs.mkdirSync(path.dirname(red), { recursive: true });
+  fs.writeFileSync(red, 'process.exit(1)\n');
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [{ plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', about: 1, probe: `node ${red}` }], covered: 'everything' }));
+  const out = e.ok(['verdict', 'V1', '--code', codeOf(v1)], { cwd: wt });
+  assert.match(out, /^"unsafe": the probe names .*red\.mjs by its full path, outside the board's folder: .*: it becomes a card without it$/m);
+  assert.match(out, /^V1 approve: B1 · 1 card filed/m);
+  assert.equal(e.events().filter((x) => x.do === 'probe.add').length, 0);
+  assert.ok(e.events().some((x) => x.do === 'card.add' && x.title === 'unsafe'));
 }));

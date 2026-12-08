@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { git, remoteGit, revParse } from './git.mjs';
+import { git, remoteGit, revParse, isAncestor } from './git.mjs';
 import { launchSpec } from './runners.mjs';
 import { fileCards } from './cmd-board.mjs';
 import { realMs } from './clock.mjs';
@@ -12,6 +12,10 @@ const POLL_MS = 60 * 1000;
 const FAILED = new Set(['failure', 'timed_out', 'startup_failure']);
 const PASSED = new Set(['success', 'neutral', 'skipped']);
 const MOST_TESTS = 20;
+const ENDED_AS = new Map([['action_required', 'waiting for approval']]);
+const MOST_FOLLOWED = 5;
+// GitHub cancels a job it never gave a machine before any of its steps ran: no code of the repository failed in it
+const unstartedJob = (j) => j.conclusion === 'cancelled' && !(j.steps ?? []).length;
 
 const keyOf = (repo) => repo ?? '';
 const firstLine = (r) => cut(String(r.err || r.out || r.error?.message || '').trim().split('\n')[0] ?? '', 200);
@@ -132,15 +136,22 @@ function testsNamed(b, repo) {
   return named;
 }
 
+// A red run of a commit that lacks the landed repair of a card belongs to that card; card 687 files a new one only for a commit that has the repair.
+function repairMissing(card, dir, commit) {
+  return !!dir && !!card.landed?.commit && !isAncestor(dir, card.landed.commit, commit);
+}
+
 function fileDefect(ctx, repo, push, failed) {
   const b = ctx.board();
+  const dir = ctx.repoDir(repo, { quiet: true });
   const jobs = [...new Set(failed.flatMap((f) => f.jobs))];
   const tests = [...new Set(failed.flatMap((f) => f.tests))];
   const runs = failed.map((f) => `${f.name}${f.url ? ` (${f.url})` : ''}`).join('; ');
-  const open = [...b.cards.values()].filter((c) => !['done', 'dropped'].includes(b.column(c)) && (c.repo ?? null) === (repo ?? null));
+  const open = [...b.cards.values()].filter((c) => !['done', 'dropped', 'parked', 'checking'].includes(b.column(c)) && (c.repo ?? null) === (repo ?? null));
   const named = testsNamed(b, repo);
   const holds = (c) => tests.filter((t) => named.get(c.id)?.has(t));
-  const holders = open.filter((c) => holds(c).length).sort((x, y) => holds(y).length - holds(x).length || compareNos(x, y));
+  const repaired = [...b.cards.values()].filter((c) => (c.repo ?? null) === (repo ?? null) && ['done', 'checking', 'parked'].includes(b.column(c)) && holds(c).length && repairMissing(c, dir, push.commit));
+  const holders = [...open, ...repaired].filter((c) => holds(c).length).sort((x, y) => holds(y).length - holds(x).length || compareNos(x, y));
   const fresh = tests.filter((t) => !holders.some((c) => holds(c).includes(t)));
   if (tests.length && !fresh.length) {
     const [card] = holders;
@@ -163,47 +174,104 @@ function fileDefect(ctx, repo, push, failed) {
   return { card: res.card, again: false };
 }
 
+function endedAs(runs, failed) {
+  const named = (r) => {
+    const f = failed.find((x) => x.id === r.databaseId);
+    if (f?.onlyUnstarted) return `GitHub could not start ${plural(f.unstarted.length, 'job')}: ${cut(f.unstarted.join(', '), 160)}`;
+    return ENDED_AS.get(r.conclusion) ?? r.conclusion;
+  };
+  return [...new Set(runs.filter((r) => !PASSED.has(r.conclusion)).map(named).filter(Boolean))].join(', ') || null;
+}
+
+function pushesToFollow(b, repo, branch) {
+  const pushed = b.events.filter((e) => e.do === 'push' && e.state === 'pushed' && (e.repo ?? null) === (repo ?? null) && e.branch === branch).sort((x, y) => y.n - x.n);
+  return pushed.filter((p, i) => pushed.findIndex((q) => q.commit === p.commit) === i);
+}
+
+// 'ended' is not sealed: a run started again for the same commit can still pass or fail
+function endedCommits(b, repo, branch) {
+  return new Set(b.events.filter((e) => e.do === 'ci' && (e.state === 'green' || e.state === 'red') && (e.repo ?? null) === (repo ?? null) && e.branch === branch).map((e) => e.commit));
+}
+
+// GitHub's limit is per account, so the rounds of one engine share one allowance of questions a minute for each repository
+function askedWithin(root, repo) {
+  const prefix = `${root}\0${keyOf(repo)}\0`;
+  const now = realMs();
+  let asked = 0;
+  for (const [key, at] of polledAt) if (key.startsWith(prefix) && now - at < POLL_MS) asked++;
+  return asked;
+}
+
 export function followCi(ctx, repo) {
   const b = ctx.board();
-  const push = b.pushes.get(keyOf(repo));
-  if (!pushBranch(b) || push?.state !== 'pushed') return null;
-  const seen = b.cis.get(keyOf(repo));
-  if (seen?.commit === push.commit && seen.state !== 'blind') return null;
-  const dir = ctx.repoDir(repo, { quiet: true });
+  const branch = pushBranch(b);
+  const dir = branch ? ctx.repoDir(repo, { quiet: true }) : null;
   if (!dir) return null;
-  const pollKey = `${ctx.root}\0${keyOf(repo)}\0${push.commit}`;
-  if (polledAt.has(pollKey) && realMs() - polledAt.get(pollKey) < POLL_MS) return null;
-  polledAt.set(pollKey, realMs());
-  const record = (ev) => {
+  const ended = endedCommits(b, repo, branch);
+  const seen = b.cis.get(keyOf(repo));
+  const record = (push, ev) => {
     const [e] = ctx.append([{ do: 'ci', repo: repo ?? undefined, commit: push.commit, branch: push.branch, ...ev }]);
     return e;
   };
-  const blind = (said) => {
+  const blind = (push, said) => {
     if (seen?.state === 'blind' && seen.said === said) return null;
-    record({ state: 'blind', said });
+    record(push, { state: 'blind', said });
     return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} not followed: ${said}`;
   };
-  const list = gh(ctx, dir, ['run', 'list', '--commit', push.commit, '--json', 'databaseId,name,workflowName,status,conclusion,url', '--limit', '50']);
-  if (list.missing) return blind('gh is not installed on this machine');
-  if (!list.ok) return blind(`gh run list ended with an error: ${cut(list.err.split('\n')[0] ?? '', 160)}`);
-  const runs = parseJson(list.out);
-  if (!Array.isArray(runs)) return blind('gh run list answered something the tool does not read');
-  if (!runs.length || runs.some((r) => r.status !== 'completed')) return null;
-  const failed = runs.filter((r) => FAILED.has(r.conclusion)).map((r) => {
-    const view = gh(ctx, dir, ['run', 'view', String(r.databaseId), '--json', 'jobs']);
-    const jobs = (parseJson(view.out)?.jobs ?? []).filter((j) => FAILED.has(j.conclusion)).map((j) => String(j.name));
-    const log = gh(ctx, dir, ['run', 'view', String(r.databaseId), '--log-failed']);
-    return { id: r.databaseId, name: String(r.workflowName || r.name || r.databaseId), url: r.url ?? null, jobs, tests: failedTests(log.out) };
-  });
-  const shown = runs.map((r) => ({ id: r.databaseId, name: String(r.workflowName || r.name || r.databaseId), conclusion: r.conclusion, url: r.url ?? undefined }));
-  if (!failed.length) {
-    if (!runs.every((r) => PASSED.has(r.conclusion))) return null;
-    record({ state: 'green', runs: shown });
-    return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is green: ${plural(runs.length, 'run')}`;
+  const unread = [];
+  for (const push of pushesToFollow(b, repo, branch)) {
+    if (ended.has(push.commit)) break;
+    unread.push(push);
   }
-  const { card, again } = fileDefect(ctx, repo, push, failed);
-  record({ state: 'red', runs: shown, jobs: [...new Set(failed.flatMap((f) => f.jobs))], tests: [...new Set(failed.flatMap((f) => f.tests))], card: card.id });
-  return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is red: ${again ? `card ${card.no} holds it already` : `filed card ${card.no}: ${card.title}`}`;
+  // the oldest push without a result is never passed over for a newer one, or a run that ends last is never read; the others take the rest, least recently asked first, the older first among those never asked
+  const oldest = unread.at(-1);
+  const pollKeyOf = (push) => `${ctx.root}\0${keyOf(repo)}\0${push.commit}`;
+  const gated = (push) => polledAt.has(pollKeyOf(push)) && realMs() - polledAt.get(pollKeyOf(push)) < POLL_MS;
+  const turns = unread.slice(0, -1).reverse().sort((x, y) => (polledAt.get(pollKeyOf(x)) ?? 0) - (polledAt.get(pollKeyOf(y)) ?? 0));
+  const room = MOST_FOLLOWED - askedWithin(ctx.root, repo);
+  const chosen = new Set();
+  if (oldest && !gated(oldest) && room > 0) chosen.add(oldest);
+  for (const push of turns) {
+    if (chosen.size >= room) break;
+    if (!gated(push)) chosen.add(push);
+  }
+  for (const push of unread) {
+    if (!chosen.has(push)) continue;
+    polledAt.set(pollKeyOf(push), realMs());
+    const list = gh(ctx, dir, ['run', 'list', '--commit', push.commit, '--json', 'databaseId,name,workflowName,status,conclusion,url', '--limit', '50']);
+    if (list.missing) return blind(push, 'gh is not installed on this machine');
+    if (!list.ok) return blind(push, `gh run list ended with an error: ${cut(list.err.split('\n')[0] ?? '', 160)}`);
+    const runs = parseJson(list.out);
+    if (!Array.isArray(runs)) return blind(push, 'gh run list answered something the tool does not read');
+    if (runs.some((r) => r.status !== 'completed')) continue;
+    if (!runs.length) continue;
+    const failed = runs.filter((r) => FAILED.has(r.conclusion)).map((r) => {
+      const view = gh(ctx, dir, ['run', 'view', String(r.databaseId), '--json', 'jobs']);
+      const all = parseJson(view.out)?.jobs ?? [];
+      const jobs = all.filter((j) => FAILED.has(j.conclusion)).map((j) => String(j.name));
+      const unstarted = all.filter(unstartedJob).map((j) => String(j.name));
+      const log = gh(ctx, dir, ['run', 'view', String(r.databaseId), '--log-failed']);
+      const tests = failedTests(log.out);
+      return { id: r.databaseId, name: String(r.workflowName || r.name || r.databaseId), url: r.url ?? null, jobs, tests, unstarted, onlyUnstarted: !jobs.length && !tests.length && unstarted.length > 0 };
+    });
+    const shown = runs.map((r) => ({ id: r.databaseId, name: String(r.workflowName || r.name || r.databaseId), conclusion: r.conclusion, url: r.url ?? undefined }));
+    const red = failed.filter((f) => !f.onlyUnstarted);
+    if (!red.length) {
+      if (runs.every((r) => PASSED.has(r.conclusion))) {
+        record(push, { state: 'green', runs: shown });
+        return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is green: ${plural(runs.length, 'run')}`;
+      }
+      const how = endedAs(runs, failed);
+      const last = b.events.findLast((e) => e.do === 'ci' && e.commit === push.commit && (e.repo ?? null) === (repo ?? null) && e.branch === branch);
+      if (last?.state === 'ended' && last.said === how) continue;
+      record(push, { state: 'ended', runs: shown, said: how });
+      return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} ended without a result${how ? `: ${how}` : ''}`;
+    }
+    const { card, again } = fileDefect(ctx, repo, push, red);
+    record(push, { state: 'red', runs: shown, jobs: [...new Set(red.flatMap((f) => f.jobs))], tests: [...new Set(red.flatMap((f) => f.tests))], card: card.id });
+    return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is red: ${again ? `card ${card.no} holds it already` : `filed card ${card.no}: ${card.title}`}`;
+  }
+  return null;
 }
 
 export function pushHealth(b, m) {
@@ -224,13 +292,16 @@ export function pushHealth(b, m) {
     text = `not pushed to ${where}: ${p.said}`;
   } else {
     text = `${short(p.commit)} pushed to ${where}`;
-    const ci = c?.commit === p.commit ? c : null;
+    const ci = b.events.findLast((e) => e.do === 'ci' && e.commit === p.commit && (e.repo ?? null) === null && e.branch === p.branch) ?? null;
     if (c?.state === 'blind') {
       level = 'warn';
       text += ` · CI not followed: ${c.said}`;
     } else if (!ci) text += ' · CI not concluded yet';
     else if (ci.state === 'green') text += ' · CI green';
-    else {
+    else if (ci.state === 'ended') {
+      level = 'warn';
+      text += ` · CI ended without a result${ci.said ? `: ${ci.said}` : ''}`;
+    } else {
       level = 'warn';
       const card = b.cards.get(ci.card);
       text += ` · CI red${card ? `, card ${card.no}` : ''}`;
