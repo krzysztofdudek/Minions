@@ -221,3 +221,24 @@ test('the release step lists the cards that wait for it with what to mend, and r
   assert.match(written, /^P2 of card 2: RED \(R\d+\)$/m);
   assert.match(fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8'), /## 0\.3\.0 \(2026-12-07\)\n\n### Fixed\n\n- A fix written before cards carried their lines\.\n- The owner command no longer lists ideas\.\n/);
 }));
+
+test('a card whose checks read the release notes is declared done by a release whose check passes on the section it wrote, and stays in ready with its reason when the check is red', withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'ideas', '--plain', 'The owner command lists ideas.', '--c', '[see] ideas are out', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'headers', '--plain', 'Exports have no headers.', '--c', '[see] headers come with exports', '--area', 'b', '--words', 'w']);
+  e.ok(['probe', '1', 'grep -q "The owner command no longer lists ideas" CHANGELOG.md']);
+  e.ok(['probe', '2', 'grep -q "Exports come with headers" CHANGELOG.md']);
+  e.ok(['changelog', '1', 'fixed: The owner command no longer lists ideas.']);
+  commitFile(e.dir, 'CHANGELOG.md', OLD.replace('- A fix written before cards carried their lines.', '- A fix written before cards carried their lines.\n- The owner command no longer lists ideas.'), 'mend the line');
+  const written = e.ok(['release', '0.3.0', '--date', '2026-12-07', '--write', '--words', 'yes, release it']);
+  assert.match(written, /^P1 of card 1: green \(R\d+\)$/m);
+  assert.match(written, /^card 1 is declared done, as its check passed on the section written · now in checking$/m);
+  assert.match(written, /^P2 of card 2: RED \(R\d+\)$/m);
+  assert.match(e.ok(['show', '1']), /^checking · /m);
+  assert.match(e.ok(['show', '2']), /^ready · /m);
+  assert.doesNotMatch(e.ok(['board']), /^.*\b1\b.*\(waits for the release\)$/m);
+  assert.match(e.ok(['board']), /^.*\b2\b.*\(waits for the release\)$/m);
+  const events = e.events();
+  const declared = events.map((x) => x.do).lastIndexOf('card.done');
+  assert.ok(events.slice(declared + 1).some((x) => x.do === 'run' && x.exit === 0), 'a check ran green after card 1 was declared done');
+}));
