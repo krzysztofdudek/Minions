@@ -12,10 +12,11 @@ const NAMES = [
   ['put away', 'park'], ['bring back', 'unpark'], ['engine on', 'engine'],
   ['accept', 'accept'], ['tick', 'tick'], ['return', 'return'], ['drop', 'drop'],
   ['fine', 'fine'], ['restore', 'restore'], ['retire', 'retire'], ['overturn', 'overturn'], ['done', 'done'], ['rule', 'rule'],
+  ['wait for', 'after'],
 ];
 const SPOKEN = Object.fromEntries(NAMES.map(([n, d]) => [d, n]));
 
-export const ACTS_HOW = 'accept <cards>, tick <card> [<criterion>] or tick <tag>, return <card>, put away <cards or tag:<tag>>, bring back <cards or tag:<tag>>, drop <cards>, fine <batch or probe>, restore <batch or probe>, retire <probes>, overturn <decision>, rule <lead, all, worker, reviewer, area:<a> or tag:<t>> (the option\'s choice is recorded as a rule for them), engine on, or done <card of the owner\'s own task>';
+export const ACTS_HOW = 'accept <cards>, tick <card> [<criterion>] or tick <tag>, return <card>, put away <cards or tag:<tag>>, bring back <cards or tag:<tag>>, drop <cards>, fine <batch or probe>, restore <batch or probe>, retire <probes>, overturn <decision>, rule <lead, all, worker, reviewer, area:<a> or tag:<t>> (the option\'s choice is recorded as a rule for them), wait for <card> (the cards the question holds wait until that card is done), engine on, or done <card of the owner\'s own task>';
 
 const nos = (b, ids) => ids.map((id) => b.cards.get(id)?.no).filter((n) => n != null);
 const cardsWord = (list) => `${list.length === 1 ? 'card' : 'cards'} ${list.join(' ')}`;
@@ -36,7 +37,7 @@ function seriesOf(ctx, token) {
   return hasSeries(ctx.board(), tag) ? tag : null;
 }
 
-function parseOne(ctx, n, name, rest, choice) {
+function parseOne(ctx, n, name, rest, choice, held) {
   const b = ctx.board();
   const tokens = splitTokens(rest ? [rest] : []);
   const cards = (what = 'cards') => parseCards(ctx, tokens, { what }).map((c) => c.id);
@@ -101,12 +102,20 @@ function parseOne(ctx, n, name, rest, choice) {
     case 'engine':
       if (tokens.length) throw new Refusal('engine on names nothing more');
       return { do: name };
+    case 'after': {
+      if (!held.length) throw new Refusal('wait for makes the cards the question holds wait, and it holds none: give the question --blocks <cards>');
+      const after = cards();
+      const self = held.find((id) => after.includes(id));
+      if (self) throw new Refusal(`card ${b.cards.get(self).no} cannot wait for itself`);
+      return { do: name, cards: [...held], after };
+    }
     default:
       throw new Refusal(`${name} is not an act`);
   }
 }
 
-export function parseActs(ctx, specs, count, choices = []) {
+// held: the cards the question holds, which a wait for another card is about
+export function parseActs(ctx, specs, count, choices = [], held = []) {
   const acts = Array.from({ length: count }, () => null);
   for (const raw of specs) {
     const s = String(raw ?? '').trim();
@@ -119,7 +128,7 @@ export function parseActs(ctx, specs, count, choices = []) {
     const hit = NAMES.find(([name]) => body.toLowerCase() === name || body.toLowerCase().startsWith(`${name} `));
     if (!hit) throw refuse(ctx, n, `"${body.split(/\s+/)[0]}" is not one of the acts`);
     try {
-      acts[n - 1] = parseOne(ctx, n, hit[1], body.slice(hit[0].length).trim(), choices[n - 1]);
+      acts[n - 1] = parseOne(ctx, n, hit[1], body.slice(hit[0].length).trim(), choices[n - 1], held);
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
       throw refuse(ctx, n, e.message);
@@ -129,7 +138,7 @@ export function parseActs(ctx, specs, count, choices = []) {
 }
 
 export function actSpec(b, act) {
-  const what = act.cards ? nos(b, act.cards).join(' ') : act.tag ? `tag:${act.tag}` : act.ref ? b.label(act.ref) : act.rule ? b.label(act.rule) : act.probes ? act.probes.map((id) => b.label(id)).join(' ') : act.scope ? act.scope.join(' ') : '';
+  const what = act.after ? nos(b, act.after).join(' ') : act.cards ? nos(b, act.cards).join(' ') : act.tag ? `tag:${act.tag}` : act.ref ? b.label(act.ref) : act.rule ? b.label(act.rule) : act.probes ? act.probes.map((id) => b.label(id)).join(' ') : act.scope ? act.scope.join(' ') : '';
   return [SPOKEN[act.do], what, act.index != null ? String(act.index + 1) : ''].filter(Boolean).join(' ');
 }
 
@@ -150,6 +159,7 @@ function phrase(b, act, form) {
     case 'done': return `${v('marks', 'marking', 'marked')} ${c}, your own task, done`;
     case 'retire': return `${v('retires', 'retiring', 'retired')} ${probesWord(b, act)}`;
     case 'rule': return `${v('records', 'recording', 'recorded')} a rule for ${act.scope.join(' ')}`;
+    case 'after': return `${v('makes', 'making', 'made')} ${c} wait for ${cardsWord(nos(b, act.after))} to be done`;
     default: return act.do;
   }
 }
@@ -199,6 +209,7 @@ function already(b, act) {
   if (act.do === 'done' && all((c) => !!c.done)) return `${name} is done already`;
   if (act.do === 'retire' && act.probes.every((id) => b.probes.get(id)?.retired)) return `${probesWord(b, act)} ${act.probes.length > 1 ? 'are' : 'is'} retired already`;
   if (act.do === 'engine' && b.engine?.on) return 'the engine is on already';
+  if (act.do === 'after' && all((c) => act.after.every((id) => c.after.includes(id)))) return `${name} ${cards.length > 1 ? 'wait' : 'waits'} for ${cardsWord(nos(b, act.after))} already`;
   return null;
 }
 
@@ -244,7 +255,17 @@ function argvOf(b, act, words, via) {
   }
 }
 
+// a card keeps the waits it has: the edit names them all
+function waitArgvs(b, act, words, via) {
+  const w = ['--words', words, ...(via ? ['--by', via] : [])];
+  return act.cards.map((id) => b.cards.get(id)).filter((c) => !act.after.every((x) => c.after.includes(x))).map((c) => {
+    const after = [...new Set([...c.after, ...act.after])].map((x) => String(b.cards.get(x)?.no)).filter((x) => x !== 'undefined');
+    return ['edit', 'cmdEdit', [String(c.no), '--after', after.join(','), ...w]];
+  });
+}
+
 function argvsOf(b, act, words, via) {
+  if (act.do === 'after') return waitArgvs(b, act, words, via);
   if (act.do !== 'retire') return [argvOf(b, act, words, via)];
   const w = ['--words', words, '--why', words, ...(via ? ['--by', via] : [])];
   return act.probes.filter((id) => !b.probes.get(id)?.retired).map((id) => ['probe', (B, x) => B.cmdProbe(x), ['retire', b.label(id), ...w]]);

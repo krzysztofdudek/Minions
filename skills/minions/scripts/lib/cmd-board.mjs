@@ -1779,7 +1779,7 @@ export function cmdAsk(ctx) {
     if (!Number.isInteger(m) || m < 1 || m > parts.options.length) throw new Refusal(`--meanwhile names the option the work goes on with: give one from 1 to ${parts.options.length}${parts.options.length ? '' : ' (there is no --option)'}`, ctx.retry());
     if (a.has('default')) throw new Refusal('--meanwhile and --default both say what happens meanwhile: give one', ctx.retry('', { drop: ['default'] }));
   }
-  parts.acts = parts.actSpecs.length ? parseActs(ctx, parts.actSpecs, parts.options.length, parts.options.map((o) => o.choice)) : undefined;
+  parts.acts = parts.actSpecs.length ? parseActs(ctx, parts.actSpecs, parts.options.length, parts.options.map((o) => o.choice), blocks.map((c) => c.id)) : undefined;
   let remark = null;
   if (a.has('remark')) {
     if (to !== 'owner') throw new Refusal(`a remark on a pull request is the owner's to answer: it goes --to owner, not to the ${to}`, ctx.retry('', { drop: ['to'] }));
@@ -1983,7 +1983,7 @@ export function cmdAnswer(ctx) {
   ]);
   const r = tryAct(ctx, ctx.board().questions.get(q.id), pick);
   if (r.refused) ctx.append([{ do: 'answer.act', question: q.id, pick, refused: r.refused }]);
-  const freed = ctx.board().cardsOf(heldBefore).filter((c) => !ctx.board().holdsOn(c).length).map((c) => c.no);
+  const freed = ctx.board().cardsOf(heldBefore).filter((c) => !ctx.board().blockers(c).length).map((c) => c.no);
   const acted = r.refused ? ` · not done: ${r.doing}, because ${r.refused}` : r.act ? ` · option ${pick} ${r.done}` : '';
   ctx.out(`Q${q.no} answered${who ? ` by ${who}` : ''}${pick ? ` with option ${pick}` : ''}: recorded as D${d.no}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}${acted}`);
   if (r.refused) ctx.out(`the answer stands; what it asked for is left for the console: ${ctx.cmd(`next`)}`);
@@ -2006,7 +2006,7 @@ function freedAgainLine(ctx, q, freed) {
   if (!again.length) return;
   const nos = again.map((c) => c.no).join(' ');
   const one = again.length === 1;
-  ctx.out(`card${one ? '' : 's'} ${nos} stopped before, and a ruling freed ${one ? 'it' : 'them'} then too: ${one ? 'it goes' : 'they go'} on in work again. A ruling keeps no card out of work; to keep ${one ? 'it' : 'them'} out until the owner decides, ask him: ${ctx.cmd(`ask "<one question>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks ${nos}`)}; his question holds ${one ? 'it' : 'them'} until he answers`);
+  ctx.out(`card${one ? '' : 's'} ${nos} stopped before, and a ruling freed ${one ? 'it' : 'them'} then too: ${one ? 'it goes' : 'they go'} on in work again. A ruling keeps no card out of work. When ${one ? 'it waits' : 'they wait'} for another card, record that wait: ${ctx.cmd(`edit ${again[0].no} --after <card>`)}. To keep ${one ? 'it' : 'them'} out until the owner decides, ask him: ${ctx.cmd(`ask "<one question>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks ${nos}`)}; his question holds ${one ? 'it' : 'them'} until he answers`);
 }
 
 export function cmdDone(ctx) {
