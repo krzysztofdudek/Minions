@@ -481,8 +481,11 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
           return res.end();
         }
         req.url = m[2] + url.search;
+        const acted = req.method === 'POST' && m[2] === '/act';
         const writeHead = res.writeHead;
         res.writeHead = function (status, ...rest) {
+          // a summary held from before the switch would show the old engine for three times its build, seconds on a slow machine
+          if (acted && status === 200) cache.delete(s.root);
           const i = rest.length - 1;
           if (i >= 0 && rest[i] && typeof rest[i] === 'object') rest[i] = framed(rest[i]);
           return writeHead.call(this, status, ...rest);
