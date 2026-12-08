@@ -266,8 +266,8 @@ test('engine: a worker over the limit of workers is coming only when a slot is f
 test('Waiting on Work names a ready card that waits for a free slot by that reason', withEnv({}, explainFailure(async (e) => {
   setup(e, { worker: DIES });
   e.ok(['set', 'wip', '1', '--words', 'w']);
-  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
   tick(e);
   await settle(e);
   const cards = e.json(['board']).tree.cards;
