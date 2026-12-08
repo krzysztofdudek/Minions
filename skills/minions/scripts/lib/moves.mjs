@@ -351,7 +351,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     add(`${b.label(review)} doubts the change to what protects in ${j?.ref ? b.label(j.ref) : '?'}; ${taken ? 'a lead asks the owner' : 'you ask the owner as the lead'} (L${l.no})`, `${m} brief L${l.no}`, { engine: taken });
   }
   for (const r of b.runs.values()) {
-    if (!r.detached || r.state === 'running' || r.state === 'gap') continue;
+    if (!r.detached || r.state === 'running' || r.state === 'gap' || r.state === 'cut') continue;
     const later = [...b.runs.values()].some((o) => o.n > r.n && o.check === r.check && o.commit === r.commit);
     if (later) continue;
     if (r.state === 'lost' || r.exit !== 0) add(`R${r.no} ${r.check} ${r.state === 'lost' ? 'was lost' : 'ended RED'} (detached)`, `${m} log R${r.no}`, { engine: false });
