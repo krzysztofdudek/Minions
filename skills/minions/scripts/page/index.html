@@ -1613,6 +1613,9 @@ function route() {
   S.branchSel = null;
   S.agentSel = null;
   if (scr === 'work') {
+    const no = p[2] != null ? cno(p[2]) : null;
+    // a card filed while the list is held is in the newest state only: the list gives way before the card is chosen
+    if (no != null && !treeOf(M()).P.rows[no] && treeOf(S.M).P.rows[no]) { S.held.work = 0; S.stale = false; S.MS = S.M; }
     const X = treeOf(M());
     const f = p[1] && p[1] !== '-' ? p[1] : null;
     S.focus = f && X.tags[f] ? f : null;
@@ -1620,7 +1623,6 @@ function route() {
     S.planChanged = q.view === 'changed';
     S.keep = Object.keys(q).filter((k) => !WORK_QUERY.includes(k) || (k === 'view' && q.view !== 'changed')).map((k) => k + (q[k] === '' ? '' : '=' + encodeURIComponent(q[k]).replace(/%3A/gi, ':')));
     S.now = 'now' in q || ((!!was || prev !== 'work' || !S.booted) && loadNow());
-    const no = p[2] != null ? cno(p[2]) : null;
     if (q.agent) S.agentSel = q.agent;
     let key = null;
     if (no != null && X.P.rows[no]) {
