@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { withEnv, script, wtOf, until } from './helpers.mjs';
 import { landLock } from '../lib/batches.mjs';
 
@@ -70,17 +71,18 @@ test('a check that fails ends its folder too, and the worker\'s checkout keeps w
   assert.equal(fs.existsSync(folder), false, `${folder} stays after its check`);
 }));
 
-test('a check of a batch does not wait for the landing lock its caller holds', withEnv({}, (e) => {
-  const { worker, file } = checkThatWrites(e, 'process.exit(0);');
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${file}`]);
-  e.ok(['add', 'work', '--c', '[run] green', '--words', 'do the work']);
-  const wt = wtOf(e.ok(['dispatch', '1']));
-  fs.writeFileSync(worker, wt);
+test('a check copy is made while the landing lock is held by the process that waits for the check', withEnv({}, (e) => {
+  const copy = path.join(e.base, 'check-copy');
+  const batches = new URL('../lib/batches.mjs', import.meta.url).href;
+  const code = `import { makeCheckCopy, endCheckCopy } from ${JSON.stringify(batches)};
+endCheckCopy(makeCheckCopy({ repoDir: ${JSON.stringify(e.dir)}, from: ${JSON.stringify(e.dir)}, wt: ${JSON.stringify(copy)} }));`;
   const release = landLock(null, e.dir);
+  let made;
   try {
-    const run = e.run(['run', 'fast'], { cwd: wt });
-    assert.equal(run.code, 0, run.all);
+    made = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 60000 });
   } finally {
     release();
   }
+  assert.equal(made.status, 0, `the copy waited for the landing lock its caller holds: ${made.signal ?? ''} ${made.stderr}`);
+  assert.equal(fs.existsSync(copy), false, `${copy} stays after its check`);
 }));
