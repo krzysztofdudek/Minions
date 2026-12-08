@@ -1,11 +1,12 @@
 // Builds and packs the board of a server: the thread that answers requests never parses or packs one.
-// A server runs this module in two threads: one builds and packs the board, the other answers the details of a card, a tag or a health tile.
+// A server runs this module in two threads: one builds and packs the board, the other answers the details of a card, a tag, a health tile or the requirements.
 import crypto from 'node:crypto';
 import { parentPort } from 'node:worker_threads';
 import { rootCtx, stateSignature, aged } from './server.mjs';
 import { boardJson, sinceState, withSince } from './views.mjs';
 import { seriesState, cardState } from './live.mjs';
 import { healthDetail } from './health.mjs';
+import { requirementsScreen } from './reqscreen.mjs';
 import { boardSummary } from './hub.mjs';
 import { realMs, testClock } from './clock.mjs';
 import { Refusal } from './util.mjs';
@@ -158,7 +159,7 @@ async function detail(job) {
   }
   const ctx = reading.ctx;
   try {
-    const value = job.kind === 'tag' ? seriesState(ctx, job.arg) : job.kind === 'card' ? cardState(ctx, job.arg, { hubbed: job.hubbed }) : healthDetail(ctx, job.arg);
+    const value = job.kind === 'tag' ? seriesState(ctx, job.arg) : job.kind === 'card' ? cardState(ctx, job.arg, { hubbed: job.hubbed }) : job.kind === 'requirements' ? requirementsScreen(ctx, job.arg) : healthDetail(ctx, job.arg);
     return { json: JSON.stringify(value), rebuilding: !fresh };
   } catch (e) {
     if (!(e instanceof Refusal)) throw e;

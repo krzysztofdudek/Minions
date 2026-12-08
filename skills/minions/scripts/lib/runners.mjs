@@ -424,6 +424,21 @@ function stoppedByTool(ctx, a) {
   return text.includes(`{"minions":"stop","agent":"A${a.first}",`);
 }
 
+// written into the agent's log before its stop, so its end reads as a pause, which uses up no attempt
+export function markPaused(ctx, a) {
+  try {
+    fs.appendFileSync(ctx.local('agents', `A${a.first}.log`), `${JSON.stringify({ minions: 'pause', agent: `A${a.first}`, at: new Date(realMs()).toISOString() })}\n`);
+  } catch {}
+}
+
+function pausedByTool(ctx, a) {
+  let text = '';
+  try {
+    text = fs.readFileSync(ctx.local('agents', `A${a.first}.log`), 'utf8');
+  } catch {}
+  return text.includes(`{"minions":"pause","agent":"A${a.first}",`);
+}
+
 export function reconcileAgents(ctx) {
   const b = ctx.board();
   const writer = writerId(ctx.root);
@@ -437,15 +452,16 @@ export function reconcileAgents(ctx) {
       const spec = readJson(specFile, null) ?? { usageKind: runnerOf(b, a.role)?.usage, log: ctx.local('agents', `A${a.first}.log`), usage: ctx.local('agents', `A${a.first}.usage.json`) };
       const usage = readUsage(spec.usageKind, spec);
       const limit = !res.timedOut && res.exit !== 0 ? limitInLog(spec.log ?? ctx.local('agents', `A${a.first}.log`), runnerOf(b, a.role)) : null;
-      const state = res.timedOut ? 'timeout' : limit ? 'limit' : res.exit === 0 ? 'done' : stoppedByTool(ctx, a) ? 'lost' : 'failed';
+      const state = res.timedOut ? 'timeout' : limit ? 'limit' : res.exit === 0 ? 'done' : pausedByTool(ctx, a) ? 'paused' : stoppedByTool(ctx, a) ? 'lost' : 'failed';
       if (state === 'timeout') stopRun(ctx, a);
-      ends.push({ do: 'agent.end', agent: a.id, state, exit: res.exit, secs: Math.round(res.secs * 10) / 10, usage: usage ?? undefined, limit: limit ?? undefined, ...(limit ? {} : excuse(ctx, a, mtime(resultFile))) });
+      ends.push({ do: 'agent.end', agent: a.id, state, exit: res.exit, secs: Math.round(res.secs * 10) / 10, usage: usage ?? undefined, limit: limit ?? undefined, ...(limit || state === 'paused' ? {} : excuse(ctx, a, mtime(resultFile))) });
       fs.rmSync(resultFile, { force: true });
       fs.rmSync(specFile, { force: true });
       fs.rmSync(agentPidFile(ctx, a), { force: true });
     } else if (!pidAlive(a.pid)) {
-      stopAgentTree(ctx, a, 'its wrapper is gone, so what its group still holds is stopped');
-      ends.push({ do: 'agent.end', agent: a.id, state: 'lost', exit: null, secs: Math.round((clockMs() - Date.parse(a.at)) / 1000), ...excuse(ctx, a, clockMs()) });
+      const paused = pausedByTool(ctx, a);
+      stopAgentTree(ctx, a, paused ? 'the board was paused' : 'its wrapper is gone, so what its group still holds is stopped');
+      ends.push({ do: 'agent.end', agent: a.id, state: paused ? 'paused' : 'lost', exit: null, secs: Math.round((clockMs() - Date.parse(a.at)) / 1000), ...(paused ? {} : excuse(ctx, a, clockMs())) });
       fs.rmSync(specFile, { force: true });
       fs.rmSync(agentPidFile(ctx, a), { force: true });
     }

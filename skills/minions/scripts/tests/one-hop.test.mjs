@@ -39,7 +39,7 @@ function ownerCardFixed(e, { see = false } = {}) {
   work(e, 1, 'B1');
   const d = e.ok(['review', '--debt']);
   const probe = probeFile(e, 'V1/two.mjs', until('card-2.txt'));
-  inbox(e, 'V1', { findings: [{ beyond: true, plain: 'The owner would lose time.', title: 'one misses a case', why: 'users hit it', blocks: true, probe, about: 1, ...(see ? { done: ['[see] the case reads right'] } : {}) }], covered: 'all' });
+  inbox(e, 'V1', { findings: [{ breaks: { card: 1, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'one misses a case', why: 'users hit it', blocks: true, probe, about: 1, ...(see ? { done: ['[see] the case reads right'] } : {}) }], covered: 'all' });
   e.ok(['verdict', 'V1', '--code', codeOf(d)]);
 }
 
@@ -78,7 +78,7 @@ test('one hop: a blocker of a debt review charged to the fix of a defect waits i
   assert.match(e.ok(['health']), /debt: 1 card/);
   const d = e.ok(['review', '--debt']);
   const probe = probeFile(e, 'V2/more.mjs', until('more.txt'));
-  inbox(e, 'V2', { findings: [{ beyond: true, plain: 'The owner would lose time.', title: 'the fix breaks paging', why: 'users lose rows', blocks: true, probe, about: 2 }] });
+  inbox(e, 'V2', { findings: [{ breaks: { card: 2, quote: 'the case reads right' }, plain: 'The owner would lose time.', title: 'the fix breaks paging', why: 'users lose rows', blocks: true, probe, about: 2 }] });
   assert.match(e.ok(['verdict', 'V2', '--code', codeOf(d)]), /^V2 findings: 1 batch leaves the debt · 1 card filed \(3\) · blocker 3 waits in ideas until the lead decides it$/m);
   assert.equal(col(e, 3), 'ideas');
   assert.deepEqual(e.json(['owner']).waiting, []);
@@ -98,7 +98,7 @@ test('one hop: under closed intake a blocker of a debt review holds the release 
   e.ok(['set', 'intake', 'closed', '--words', 'only what I accept']);
   const d = e.ok(['review', '--debt']);
   const probe = probeFile(e, 'V1/two.mjs', until('card-2.txt'));
-  inbox(e, 'V1', { findings: [{ beyond: true, plain: 'The owner would lose time.', title: 'one misses a case', why: 'users hit it', blocks: true, probe, about: 1 }] });
+  inbox(e, 'V1', { findings: [{ breaks: { card: 1, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'one misses a case', why: 'users hit it', blocks: true, probe, about: 1 }] });
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /blocker 2 waits in ideas until the lead decides it/);
   assert.match(e.run(['gate']).out, /^not ready: .*1 blocker waiting in ideas/m);
 }));
@@ -199,8 +199,8 @@ const fixed = "import fs from 'node:fs';\\nprocess.exit(fs.readdirSync('.').some
 fs.writeFileSync(path.join(dir, 'a.mjs'), fixed);
 fs.writeFileSync(path.join(dir, 'b.mjs'), fixed);
 fs.writeFileSync(path.join(root, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ findings: [
-  { beyond: true, plain: 'The owner would lose time.', title: 'first gap', why: 'users hit it', blocks: true, probe: 'node {probes}/' + label + '/a.mjs', about: 1 },
-  { beyond: true, plain: 'The owner would lose time.', title: 'second gap', why: 'users hit it', blocks: true, probe: 'node {probes}/' + label + '/b.mjs', about: 1 },
+  { breaks: { card: 1, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'first gap', why: 'users hit it', blocks: true, probe: 'node {probes}/' + label + '/a.mjs', about: 1 },
+  { breaks: { card: 1, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'second gap', why: 'users hit it', blocks: true, probe: 'node {probes}/' + label + '/b.mjs', about: 1 },
 ], covered: 'all', drift: [] }));
 m('verdict', label);
 `;

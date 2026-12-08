@@ -21,7 +21,12 @@ Then, in order:
    For the rest of the tick an agent this engine started is at work until its end is on the record, even when its process has ended since: it may have handed in after the tick read the record.
    So no step starts it again, opens a lead call or asks the owner about it, or lands its batch before the next tick, which records the end and reads the record again.
    Finish or undo a half-made landing (7.7).
-2. **Stop here** when the engine is off (`engine off`, or `serve --stop`, 10.1), or a daily budget is reached.
+   An agent whose log holds the pause (`pause`, 7.9) ends `paused`, which uses up no attempt.
+   **Leftovers.** The first tick of an engine process, and then one every ten minutes while no landing pass runs, removes what ended work left on this machine: the checkouts and branches of landed and cancelled batches, the dev containers of this board's checkouts whose folder is gone, the tool's test and probe folders in the system's temporary folder that no process holds and nothing touched within the hour, and the commands of checks whose starter is gone (a check's command carries `MINIONS_STARTER=<pid>@<record>`; only Linux shows it).
+   Once an hour it also removes the T3 checkouts of finished agents, as at `engine on`.
+   It never touches an open batch's checkout, a cancelled batch whose agent still runs, a checkout with uncommitted changes, or one whose commits are found in no other branch: one line names each, written again only when the set changes.
+   It writes one line with the counts: `leftovers of ended work: removed 1 checkout, 1 branch, 2 test folders`; `tidy --check` lists the same and exits 1 while any of it remains.
+2. **Stop here** when the engine is off (`engine off`, or `serve --stop`, 10.1), the board is paused (`pause`, 7.9), or a daily budget is reached.
    With the engine on it first tries the remotes that are due and the landings they stopped (11.4).
    A reached budget appends one question to the owner (`the daily budget of <x> is used: raise it or wait for tomorrow`, in his language, 6.1) and nothing more.
    It asks only while something is left that the engine would start.
