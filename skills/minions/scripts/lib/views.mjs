@@ -8,7 +8,7 @@ import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { health, healthDetail, wordsHealth, stats, targetTip, probesAtTip } from './health.mjs';
 import { criterionText } from './input.mjs';
 import { farText } from './boards.mjs';
-import { runLine, runCommand, verdictWord } from './runs.mjs';
+import { runLine, runCommand, verdictWord, CUT_OFF } from './runs.mjs';
 import { knownRedLines, sweptProbes } from './gates.mjs';
 import { whenText } from './config.mjs';
 import { runProbe, runWaitingProbes } from './probes.mjs';
@@ -455,7 +455,7 @@ export function evidence(ctx, card) {
       else {
         const check = it.detail?.check;
         const red = card.landed && check ? b.lastRun((r) => r.check === check && r.commit === card.landed.commit && r.state === 'done' && r.exit !== 0, b.runsOfCheck(check)) : null;
-        ev.push(red ? { level: 'failed', text: `${t}: R${red.no} ${check} RED` } : { level: 'pending', text: `${t}${check ? '' : ' (no landing check)'}` });
+        ev.push(red ? { level: red.exit === CUT_OFF ? 'pending' : 'failed', text: `${t}: R${red.no} ${check} ${verdictWord(red.exit)}` } : { level: 'pending', text: `${t}${check ? '' : ' (no landing check)'}` });
       }
     } else if (c.by === 'see') {
       if (it.ok) ev.push({ level: 'said', text: `${t}: ${it.detail.how === 'review' ? `${ctx.board().label(it.detail.review)} by ${it.detail.by}` : `seen by ${it.detail.by}${it.detail.note ? `: ${cut(it.detail.note, 80)}` : ''}`}` });
@@ -1388,6 +1388,9 @@ export function gate(ctx, tag) {
     if (!r) {
       reasons.push(`${c.name} not run at the tip`);
       lines.push(`${c.name} (${when}): not run at ${short(tip)} (${ctx.m} run ${c.name} in the target checkout)`);
+    } else if (r.exit === CUT_OFF) {
+      reasons.push(`${c.name} not run at the tip`);
+      lines.push(`${c.name} (${when}): not run at ${short(tip)}, stopped at its time limit (R${r.no})`);
     } else if (r.exit !== 0) {
       reasons.push(`${c.name} red at the tip`);
       lines.push(`${c.name} (${when}): RED at ${short(tip)} (R${r.no})`);
@@ -1699,7 +1702,7 @@ export function feedLine(b, e) {
         break;
       }
       text = `${L(e.batch)} ${e.kind}`; level = e.kind === 'busy' ? 'warn' : 'bad'; break;
-    case 'run': text = `R${e.no} ${e.probe ? 'probe' : e.check} ${e.state === 'running' ? 'started' : verdictWord(e.exit)}`; level = e.state === 'running' ? 'plain' : e.exit === 0 ? 'ok' : e.expect === 'fail' ? 'plain' : 'bad'; break;
+    case 'run': text = `R${e.no} ${e.probe ? 'probe' : e.check} ${e.state === 'running' ? 'started' : verdictWord(e.exit)}`; level = e.state === 'running' ? 'plain' : e.exit === 0 ? 'ok' : e.exit === CUT_OFF ? 'warn' : e.expect === 'fail' ? 'plain' : 'bad'; break;
     case 'review.verdict': text = `${L(e.review)} ${e.verdict}`; level = e.verdict === 'changes' ? 'warn' : 'ok'; break;
     case 'question': text = `Q${e.no} to ${askedTo(e)}: ${cut(e.text, 60)}`; level = 'warn'; break;
     case 'decision': text = `D${e.no}: ${cut(e.text, 60)}`; break;
