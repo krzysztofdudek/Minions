@@ -2539,8 +2539,7 @@ function nowModel(L) {
   const touches = (cards) => !scope || (cards || []).some((n) => scope.has(n));
   const b = L.st.board || {};
   const tiles = [];
-  const landed = (cards) => (cards || []).some((n) => ['checking', ...PLAN_DONE].includes((X.P.rows[n] || {}).column));
-  L.running.forEach((a) => { if (touches(a.cards)) tiles.push({ kind: 'agent', role: a.role, label: a.label, cards: a.cards || [], start: a.start, line: a.line && a.line !== a.state ? a.line : '', says: a.role === 'reviewer' && landed(a.cards) ? 'Being reviewed' : '', none: (NOCARD[a.role] || 'Work on the board') + (a.on ? ' · ' + a.on : '') }); });
+  L.running.forEach((a) => { if (touches(a.cards)) tiles.push({ kind: 'agent', role: a.role, label: a.label, cards: a.cards || [], start: a.start, line: a.line && a.line !== a.state ? a.line : '', says: a.role === 'reviewer' ? 'Being reviewed' : '', none: (NOCARD[a.role] || 'Work on the board') + (a.on ? ' · ' + a.on : '') }); });
   L.handed.forEach((h) => { if (touches(h.cards)) tiles.push({ kind: 'hand', role: 'worker', label: h.batch, cards: h.cards || [], start: h.start, session: h.session, none: 'Work on a batch' }); });
   const busy = new Set(tiles.flatMap((t) => t.cards));
   const back = [];
@@ -2584,7 +2583,9 @@ function nowTile(t, L) {
   const head = '<span class="ar">' + (t.kind === 'back' ? '<b class="x" aria-hidden="true">✕</b>' : '<i class="lamp run" aria-hidden="true"></i>') + '<b>' + (ROLE_WORD[t.role] || 'Agent') + '</b>' +
     (no == null ? '<span class="tchip">no card</span>' : '') + (isFinite(t.start) ? '<time data-since="' + t.start + '" title="Since ' + esc(clock(t.start)) + '">' + dur((now() - t.start) / 1000) + '</time>' : '') + '</span>';
   const what = '<span class="at">' + (no != null ? '<span class="no">' + no + '</span> ' + esc(row ? row.plain || row.title : titleOf(no)) + (t.cards.length > 1 ? ' <span class="andn">and ' + plural(t.cards.length - 1, 'more card') + '</span>' : '') : esc(t.none)) + '</span>';
-  const last = t.kind === 'back' ? '<span class="ab">' + esc(t.why) + '</span>' : t.session ? '<span class="al">led by the session ' + esc(t.session) + '</span>' : t.says ? '<span class="al">' + esc(t.says) + '</span>' : t.line ? '<span class="al">“' + esc(noUrl(t.line)) + '”</span>' : '';
+  const says = t.says ? '<span class="al">' + esc(t.says) + '</span>' : '';
+  const quote = t.line ? '<span class="al">“' + esc(noUrl(t.line)) + '”</span>' : '';
+  const last = t.kind === 'back' ? '<span class="ab">' + esc(t.why) + '</span>' : t.session ? '<span class="al">led by the session ' + esc(t.session) + '</span>' : says + quote;
   return '<a class="agt' + (on ? ' on' : '') + (t.kind === 'back' ? ' back' : '') + '" href="' + href + '" data-k="now-' + esc(t.label) + '" data-agent="' + esc(t.label) + '">' + head + what + last + '</a>';
 }
 function nowBody(L, m) {

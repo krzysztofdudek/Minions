@@ -209,9 +209,10 @@ function agentLog(ctx, a) {
 const SETTLES_A_ROUND = 10;
 
 export class Tick {
-  constructor(ctx, lander = null) {
+  constructor(ctx, lander = null, sweeper = null) {
     this.ctx = ctx;
     this.lander = lander;
+    this.sweeper = sweeper;
     this.checking = false;
     ctx.endsAgents = true;
     ctx.invalidate();
@@ -443,9 +444,12 @@ export class Tick {
     const ctx = this.ctx;
     reconcileRuns(ctx);
     sweepOwed(ctx);
-    for (const e of reconcileAgents(ctx)) this.say(`${this.b.label(e.agent)} ended: ${e.state}`);
+    for (const e of reconcileAgents(ctx)) {
+      this.say(`${this.b.label(e.agent)} ended: ${e.state}`);
+      if (e.note) this.say(e.note);
+    }
     // the landing that runs finishes a half-made one itself
-    if (this.lander?.busy) return;
+    if (this.lander?.busy || this.sweeper?.busy) return;
     const b = this.b;
     const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
     for (const repo of repos) {
@@ -956,14 +960,17 @@ export class Tick {
     const away = drivenElsewhere(this.b, this.ctx.env);
     if (away) {
       reconcileRuns(this.ctx);
-      for (const e of reconcileAgents(this.ctx)) this.say(`${this.b.label(e.agent)} ended: ${e.state}`);
+      for (const e of reconcileAgents(this.ctx)) {
+        this.say(`${this.b.label(e.agent)} ended: ${e.state}`);
+        if (e.note) this.say(e.note);
+      }
       return { done: this.done, started: 0, stop: 'elsewhere', machine: away };
     }
     beginRound(this.ctx);
     try {
       return yield* this.round();
     } finally {
-      endRound(this.ctx, this.lander?.busy);
+      endRound(this.ctx, this.lander?.busy || this.sweeper?.busy);
       if (!this.full) leaveLine(this.ctx.env, this.ctx.root);
     }
   }
@@ -976,12 +983,12 @@ export class Tick {
     this.say(`the engine of this shared board is driven on ${machine}: the record named no machine`);
   }
 
-  *lands() {
+  *lands({ sweeps = true } = {}) {
     yield* this.remotes();
     yield* this.merged();
     yield* this.pushes();
     yield* this.landings();
-    yield* this.gates();
+    if (sweeps) yield* this.gates();
     yield* this.looks();
   }
 
@@ -1012,6 +1019,19 @@ export class Tick {
     this.checking = this.lander.busy;
   }
 
+  // a sweep runs in a thread of its own, beside the landings: in the landing thread, no landing could start until it ended
+  *sweepsBeside() {
+    yield this.sweeper.quiet();
+    this.ctx.invalidate();
+    if (this.sweeper.busy) this.sweeper.again = true;
+    else {
+      this.sweeper.start();
+      yield this.sweeper.quiet();
+      this.ctx.invalidate();
+    }
+    this.checking ||= this.sweeper.busy;
+  }
+
   *round() {
     const handed = handNumbers(this.ctx);
     if (handed) this.say(handedText(handed));
@@ -1022,8 +1042,10 @@ export class Tick {
     this.withdrawBudgetQuestions();
     if (!this.b.engine.on) return this.result('off');
     this.withdrawMoved();
-    if (this.lander) yield* this.landsBeside();
-    else yield* this.lands();
+    if (this.lander) {
+      yield* this.landsBeside();
+      yield* this.sweepsBeside();
+    } else yield* this.lands();
     yield* this.follows();
     if (!runnerOf(this.b, 'worker')) return this.result('no worker runner');
     if (!this.canStart()) {
@@ -1066,8 +1088,8 @@ export function engineTick(ctx) {
 // a signal and the end of the input reach a process only when its event loop turns
 const turn = () => new Promise((r) => setImmediate(() => setImmediate(r)));
 
-async function engineRound(ctx, lander, ends, log) {
-  const t = new Tick(ctx, lander);
+async function engineRound(ctx, lander, sweeper, ends, log) {
+  const t = new Tick(ctx, lander, sweeper);
   const steps = t.run();
   try {
     for (;;) {
@@ -1196,7 +1218,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     }
     running = true;
     try {
-      const r = await engineRound(engineCtx(root), lander, () => {
+      const r = await engineRound(engineCtx(root), lander, sweeper, () => {
         if (parent && !pidAlive(parent)) stop();
         return stopped || paused;
       }, log);
@@ -1208,7 +1230,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     }
     running = false;
     if (stopped) {
-      if (!lander.busy) leave();
+      if (idle()) leave();
       return;
     }
     if (pending) {
@@ -1220,22 +1242,23 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     clearTimeout(timer);
     timer = setTimeout(tick, 300);
   };
-  const lander = new Lander(root, {
-    log,
-    ended: () => {
-      if (running) {
-        pending ||= lander.again;
-        return;
-      }
-      try {
-        endRound(engineCtx(root));
-      } catch (e) {
-        log(`engine: ${e.message}`);
-      }
-      if (stopped) leave();
-      else if (lander.again) soon();
-    },
-  });
+  const idle = () => !lander.busy && !sweeper.busy;
+  const passEnded = (lane) => {
+    if (running) {
+      pending ||= lane.again;
+      return;
+    }
+    try {
+      endRound(engineCtx(root), !idle());
+    } catch (e) {
+      log(`engine: ${e.message}`);
+    }
+    if (stopped) {
+      if (idle()) leave();
+    } else if (lane.again) soon();
+  };
+  const lander = new Lander(root, { log, ended: () => passEnded(lander) });
+  const sweeper = new Lander(root, { log, lane: 'sweep', ended: () => passEnded(sweeper) });
   for (const d of [path.join(root, '.minions', 'events'), path.join(root, '.minions', 'local', 'shared', 'events'), path.join(root, '.minions', 'local', 'agents')]) {
     try {
       fs.mkdirSync(d, { recursive: true });
@@ -1250,6 +1273,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     leave = () => {
       stopBeat();
       lander.close();
+      sweeper.close();
       release();
       resolve();
     };
@@ -1262,8 +1286,9 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
       for (const w of watchers) w.close();
       parentPipe?.destroy();
       lander.stop();
+      sweeper.stop();
       // a round that runs ends at its next step, a pass of landings after the landing it is in; the last of them lets go of the lock
-      if (!running && !lander.busy) leave();
+      if (!running && idle()) leave();
     };
     if (signal) signal.addEventListener('abort', stop, { once: true });
     if (parentPipe) {
@@ -1272,6 +1297,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
       parentPipe.once('data', () => {
         paused = true;
         lander.stop();
+        sweeper.stop();
       });
       parentPipe.resume();
     }

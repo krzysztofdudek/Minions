@@ -758,6 +758,7 @@ export async function cmdServe(ctx) {
     const { engineOnHere } = await import('./cmd-board.mjs');
     const r = engineOnHere(ctx);
     driven = r.moved ? `; the engine moved here from ${r.moved}` : r.was ? '; the engine was on already' : '; the engine is on now';
+    if (r.sweptText) driven += `; ${r.sweptText}`;
   }
   if (running) {
     ctx.out(`a server runs already for this record: ${running.url}${driven}`);
