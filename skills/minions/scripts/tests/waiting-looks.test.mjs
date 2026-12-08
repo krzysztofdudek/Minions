@@ -79,7 +79,7 @@ test('a look counts only for the work the review was opened on: a card finished 
   assert.equal(column(e, 1), 'done');
 }));
 
-test('the next review of an area takes what was only recorded there, and leaves out another area and what is shown, whose branch stays', withEnv({}, (e) => {
+test('the next review of an area takes what was only recorded there and what is shown, and leaves out another area; the branch of what is shown stays until the owner has looked', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'an analysis', '--result', 'record', '--c', '[see] read', '--area', 'ui', '--words', 'w']);
   e.ok(['add', 'a prototype', '--result', 'show', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
@@ -94,7 +94,22 @@ test('the next review of an area takes what was only recorded there, and leaves 
   const brief = e.ok(['brief', 'V1']);
   assert.match(brief, /^ {3}Three steps\.$/m);
   assert.match(brief, /^ {3}recorded .* \(B1\)$/m);
+  assert.match(brief, /^ *2 · a prototype .*reads well/m);
   verdict(e, 'V1', out);
-  assert.deepEqual([1, 2, 3].map((no) => column(e, no)), ['done', 'checking', 'checking']);
+  assert.deepEqual([1, 2, 3].map((no) => column(e, no)), ['done', 'done', 'checking']);
   assert.ok(git(e.dir, 'branch', '--list', kept));
+  e.ok(['see', '2', '--note', 'the page opens and reads well', '--words', 'the page reads well']);
+  assert.equal(git(e.dir, 'branch', '--list', kept), '');
+}));
+
+test('a shown card with no look criterion of its own waits for a look, and the next review gives it', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'a demo', '--result', 'show', '--c', 'the demo opens', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'd.html', 'd\n', '1: d');
+  e.ok(['run', 'fast'], { cwd: wt });
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, links: ['http://example.test/d'] }) });
+  assert.equal(column(e, 1), 'checking');
+  verdict(e, 'V1', e.ok(['review', '--debt']));
+  assert.equal(column(e, 1), 'done');
 }));

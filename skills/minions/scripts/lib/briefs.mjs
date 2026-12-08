@@ -56,7 +56,7 @@ function lookLines(b, batches, looks) {
   if (!waiting.length) return [];
   return [
     'Each card here waits for a look. This review gives it, unless a confirmed blocking finding is about the card: then the card waits for the card filed for that finding.',
-    ...waiting.map((c) => `${cardHead(b, c, false)}   ${c.criteria.filter((cr) => cr.by === 'see').map((cr) => critText(b, cr)).join(' · ')} · ${finishedText(b, c)}`),
+    ...waiting.map((c) => `${cardHead(b, c, false)}   ${c.criteria.filter((cr) => cr.by === 'see').map((cr) => critText(b, cr)).join(' · ') || 'the result it shows'} · ${finishedText(b, c)}`),
   ];
 }
 
