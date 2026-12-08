@@ -39,6 +39,7 @@ import { planChanges } from './planchanges.mjs';
 import { untilText } from './later.mjs';
 import { pruningLines, pruningJson, pruningRow, stageText, hangsText } from './requirements.mjs';
 import { changeLines, changeJson, changeRow } from './changes.mjs';
+import { showSource, originLines, originJson } from './sources.mjs';
 import { questionSay, tickSay, ideaSay, taskSay, mergeSay, laterSay, sayLine } from './foryou.mjs';
 import { saidToday } from './filed.mjs';
 import { planText, changesText, LEVELS } from './planview.mjs';
@@ -593,6 +594,7 @@ export function cmdShow(ctx) {
     return cmdNext(ctx);
   }
   if (t === 'ref') return showRef(ctx, ctx.args.pos.slice(1).join(' '));
+  if (t === 'source') return showSource(ctx, ctx.args.pos.slice(1).join(' '));
   const tag = shownTag(ctx, t);
   if (tag) return showTag(ctx, tag);
   const ent = ctx.resolve(t);
@@ -624,6 +626,7 @@ export function cmdShow(ctx) {
         out.push(`requirement: ${stageText(b, c)} · ${requirementText(b, c)}`);
         out.push(`hangs under: ${hangsText(b, c)}`);
       } else if (b.prunedBy(c).length) out.push(`pruned by ${b.prunedBy(c).map((p) => `X${p.no}`).join(' ')}`);
+      out.push(...originLines(b, c));
       out.push(...requirementLines(ctx, c));
       const ev = evidence(ctx, c);
       if (ev.length) {
@@ -656,7 +659,7 @@ export function cmdShow(ctx) {
       for (const r of c.returns) out.push(`returned by the owner: "${r.words ?? r.why}"`);
       if (c.mark) out.push(`${c.mark}${c.markWhy ? `: ${c.markWhy}` : ''}`);
       if (c.doc) out.push(`document (${plural(c.doc.length, 'character')}):`, ...c.doc.split('\n').map((l) => `  ${l}`.trimEnd()));
-      json = { ...json, ...cardJson(ctx, c), holder, changelog: changelogJson(c), decisions: decisionsAboutJson(b, c), difficulty: c.difficulty, pick: c.pick ?? null, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null, stage: b.requirementStage(c), ownRequirement: b.boundaryOf(c).own, pruned: b.prunedBy(c).map((p) => `X${p.no}`) };
+      json = { ...json, ...cardJson(ctx, c), holder, changelog: changelogJson(c), decisions: decisionsAboutJson(b, c), difficulty: c.difficulty, pick: c.pick ?? null, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null, stage: b.requirementStage(c), ownRequirement: b.boundaryOf(c).own, origin: originJson(b, c), pruned: b.prunedBy(c).map((p) => `X${p.no}`) };
       break;
     }
     case 'batch': {

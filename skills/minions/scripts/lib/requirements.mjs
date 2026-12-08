@@ -6,6 +6,7 @@ import { tagArg, sortTags } from './tags.mjs';
 import { byRank, isProposal } from './state.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
 import { proposeChange, waitsAsProposal, replayArgv } from './changes.mjs';
+import { linesText } from './sources.mjs';
 
 const NONE = 'nothing is recorded';
 
@@ -193,6 +194,7 @@ export function pruningLines(ctx, p) {
   out.push(`why: ${p.why}`);
   out.push(`by ${p.by}${p.words ? ` ("${p.words}")` : ''} on ${localDay(p.at)}`);
   if (p.until) out.push(untilWords(b, p.until));
+  for (const q of p.quotes ?? []) out.push(`quotes: ${q.ref}, ${linesText(q.lines)} of the copy of ${q.day}`);
   out.push(stateText(b, p));
   if (!p.lifted) {
     out.push(reachLine(b, p));
@@ -222,6 +224,7 @@ export function hangsText(b, c) {
 
 // The tree: tags hold the requirements tagged with them, a requirement holds what came from it, and a pruning stands on the branch it cuts.
 export function cmdRequirements(ctx) {
+  if (ctx.args.bool('undelivered')) return undelivered(ctx);
   const b = ctx.board();
   const raw = ctx.args.pos[0];
   const live = (c) => c.mark !== 'dropped';
@@ -282,4 +285,47 @@ export function cmdRequirements(ctx) {
   if (!lines.length) lines.push('no requirements and no prunings on the board');
   if (own) lines.push(`${plural(own, 'card')} came from no requirement: each is its own requirement, its criteria its boundary`);
   lines.forEach((l) => ctx.out(l));
+}
+
+// What is agreed and not delivered: the requirements the session proposes cards for. A card that is its own requirement is work already, so it is not listed.
+function undelivered(ctx) {
+  const b = ctx.board();
+  const raw = ctx.args.pos[0];
+  let under = () => true;
+  let where = '';
+  if (raw) {
+    const p = parseLabel(raw);
+    if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) {
+      const c = ctx.resolve(raw, ['card']);
+      under = (r) => b.lineage(r).has(c.id);
+      where = ` under ${branchText(b, c.id)}`;
+    } else {
+      const tag = tagArg(ctx, raw.replace(/^tag:/, ''));
+      if (!b.seriesTags().includes(tag)) throw new Refusal(`there is no tag ${tag} on the board`, ctx.cmd('list tags'));
+      under = (r) => b.hangsUnderTag(r, tag);
+      where = ` under tag ${tag}`;
+    }
+  }
+  const reqs = [...b.cards.values()]
+    .filter((c) => c.kind === 'requirement' && c.mark !== 'dropped' && ['agreed', 'stale'].includes(b.requirementStage(c)) && under(c))
+    .sort(byRank);
+  const rows = reqs.map((r) => {
+    const st = b.requirementState(r);
+    return { r, st, cut: st.cut.map((c) => ({ card: c.no, column: b.column(c) })) };
+  });
+  if (ctx.json) {
+    return { undelivered: rows.map(({ r, st, cut: cards }) => ({ card: r.no, title: r.title, stage: b.requirementStage(r), under: hangsText(b, r), cut: cards, done: st.done.length, cutFinished: !!st.cutFinished })) };
+  }
+  if (!rows.length) {
+    ctx.out(`every agreed requirement${where} is delivered`);
+    return;
+  }
+  ctx.out(`agreed and not delivered${where}: ${plural(rows.length, 'requirement')}`);
+  for (const { r, st, cut: cards } of rows) {
+    const above = b.staleAbove(r);
+    const stage = b.requirementStage(r) !== 'stale' ? '' : b.staleQuotes(r).length ? ' · stale: its source changed' : ` · stale: agreed under the earlier text of ${above.map((x) => `requirement ${x.no}`).join(', ')}`;
+    const cutText = !cards.length ? 'no card cut from it yet' : `${plural(cards.length, 'card')} cut, ${st.done.length} done${st.cutFinished ? '' : ', cutting not finished'}: ${cards.map((c) => `${c.card} (${c.column})`).join(' ')}`;
+    ctx.out(`${r.no} · ${cut(r.title, 80)} · under ${hangsText(b, r)}${stage} · ${cutText}`);
+  }
+  ctx.out(`the session proposes the cards for what is missing (${ctx.m} add "<title>" --from <requirement> …), and a card starts on the owner's word`);
 }

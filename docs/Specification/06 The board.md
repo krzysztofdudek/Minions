@@ -110,7 +110,8 @@ An edit applies only to the text it was proposed on: when the requirement change
 The owner's own words make the same change at once, and the answer names what it touched (`the change touches …`).
 
 A requirement agreed under an earlier text of a requirement above it is **stale**: the owner changed that text, or applied a change to it, after the requirement under it was agreed.
-A stale requirement is **suspended** until it is agreed again (`accept 13 --words "…"`), rewritten with his words, or pruned.
+A requirement that quotes a line its source no longer holds is stale too (`source`, 7.2).
+A stale requirement is **suspended** until it is agreed again (`accept 13 --words "…"`), rewritten with his words, or pruned; when its source changed, until it quotes the newest copy again, is rewritten or pruned.
 While suspended, no card is built toward it and no reviewer enforces it.
 `show` says `stale: agreed under the earlier text of requirement 12; suspended: …`, and `requirements` gives it the stage `stale`.
 Every card cut from it that is not in a batch, landed or done is held (`blocked by: requirement 13, stale: suspended until it is agreed again, rewritten or pruned`).
