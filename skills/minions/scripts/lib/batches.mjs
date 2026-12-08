@@ -8,6 +8,7 @@ import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf, worktreeList, firstParents } from './git.mjs';
 import { removeDevContainers, removeDevImages } from './containers.mjs';
 import { runCommand } from './runs.mjs';
+import { failuresOf } from './failures.mjs';
 import { runProbe, runProbes, runWaitingProbes, showsFault, unrunText } from './probes.mjs';
 import { twinEntries, proveTwins, runTwin, settleTwins, twinKey } from './twins.mjs';
 import { fileCards, addExhibit, cardLine, refuseNewTag, refuseClosedTags, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
@@ -837,30 +838,52 @@ function verifyLanding(ctx, batch, dir, how = {}) {
   return whileChecking(ctx, () => runLandingChecks(ctx, batch, dir, how));
 }
 
-// a check red on the target by itself is known: it charges nobody and holds no landing, except the landing of the batch that carries its fix
-function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false, group = null, returning = [], onTip = null } = {}) {
+// a check red on the target by itself is known: what the target fails by itself charges nobody and holds no landing, except the landing of the batch that carries its fix;
+// a failure the target's own run does not have is the landing's own, and the batch that carries the fix is not held to failures the target took from others since
+function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false, group = null, returning = [], onTip = null, tip = null } = {}) {
   const b = ctx.board();
   const members = group ?? [batch];
   const repo = members[0].repo ?? null;
   const of = group ? { group: group.map((x) => x.id) } : { batch: batch.id };
-  const out = { runs: [], checks: [], probes: { total: 0, green: 0 }, known: [], found: [], repo };
+  const out = { runs: [], checks: [], probes: { total: 0, green: 0 }, known: [], left: [], found: [], repo };
   const carried = new Set(members.flatMap((x) => x.active));
   const known = new Map(b.knownRed(repo).filter((k) => !carried.has(k.card.id)).map((k) => [k.key, k]));
-  const fixing = new Set(b.knownFixes(repo).filter((k) => carried.has(k.card.id)).map((k) => k.key));
+  const fixing = new Map(b.knownFixes(repo).filter((k) => carried.has(k.card.id)).map((k) => [k.key, { ...k, repo }]));
+  const target = b.branchOf(repo);
+  // the target may have moved since its last run: a merge that fails more than that run is compared with the tip before anyone is charged
+  const against = (k, r) => {
+    const sorted = sortFailures(ctx, k, r.red.run);
+    if (!sorted?.beyond.length || !onTip || sorted.base.commit === tip) return sorted;
+    onTip([r.item]);
+    return ctx.board().knownBase(k) ? sortFailures(ctx, k, r.red.run) : { green: true };
+  };
   const settle = (reds) => {
     const fresh = [];
     for (const r of reds) {
-      if (known.has(r.key)) out.known.push(known.get(r.key));
-      else fresh.push(r);
+      const k = known.get(r.key);
+      const f = fixing.get(r.key);
+      if (!k && (!f || r.red.run.tampered)) {
+        fresh.push(r);
+        continue;
+      }
+      const sorted = against(k ?? f, r);
+      if (f) {
+        if (sorted?.fixes && !sorted.beyond.length && !sorted.fixed.length) out.left.push({ k: f, base: sorted.base, failing: sorted.mine });
+        else fresh.push(r);
+        continue;
+      }
+      if (sorted?.green) return r.red;
+      if (sorted?.beyond.length) return { ...r.red, text: `${r.red.text}: it is known red on ${target}, but fails more here than on ${target} (R${sorted.base.no}): ${failText(sorted.beyond)}` };
+      out.known.push(k);
     }
     if (!fresh.length) return null;
     // a changed probe file is a protection matter, never a red of the target
     const kept = fresh.find((r) => fixing.has(r.key) || r.red.run.tampered);
     if (!onTip || kept) return (kept ?? fresh[0]).red;
-    const tip = onTip(fresh.map((r) => r.item));
+    const onTarget = onTip(fresh.map((r) => r.item));
     const back = [];
     fresh.forEach((r, i) => {
-      const t = tip[i];
+      const t = onTarget[i];
       if (t && t.exit === 0 && !t.tampered) back.push(r);
       else out.found.push({ key: r.key, check: r.item.check ?? null, probe: r.item.probe ?? null, run: t ?? null, merged: r.red.run });
     });
@@ -926,9 +949,33 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
   return out;
 }
 
+// the failures of a red run of a known check against the target's own last run: those the target does not have, and those the check's defect was filed for;
+// null when either run names no failing test, and then nothing tells them apart
+function sortFailures(ctx, k, run) {
+  const b = ctx.board();
+  const base = b.knownBase(k);
+  if (!base) return null;
+  const mine = [...failuresOf(ctx.root, run)];
+  const theirs = failuresOf(ctx.root, base);
+  if (!mine.length || !theirs.size) return null;
+  const filed = failuresOf(ctx.root, b.runs.get(k.run) ?? base);
+  return { base, mine, beyond: mine.filter((x) => !theirs.has(x)), fixed: mine.filter((x) => filed.has(x)), fixes: filed.size > 0 };
+}
+
+function failText(failing) {
+  const shown = failing.slice(0, 3).map((x) => cut(x, 120)).join('; ');
+  return failing.length > 3 ? `${shown}; and ${failing.length - 3} more` : shown;
+}
+
 // what the landing says of the checks it ran: the landing check, and every known red it did not charge
 function knownLines(b, v) {
-  return v.known?.length ? [`not charged, known red on ${b.branchOf(v.repo ?? null)} and being fixed: ${v.known.map((k) => b.knownText(k)).join(', ')}`] : [];
+  const target = b.branchOf(v.repo ?? null);
+  const out = v.known?.length ? [`not charged, known red on ${target} and being fixed: ${v.known.map((k) => b.knownText(k)).join(', ')}`] : [];
+  for (const l of v.left ?? []) {
+    const p = l.k.probe ? b.probes.get(l.k.probe) : null;
+    out.push(`not charged for what still fails in ${p ? `P${p.no}` : l.k.check}: it fails on ${target} too (R${l.base.no}) and is not what card ${l.k.card.no} fixes: ${failText(l.failing)}`);
+  }
+  return out;
 }
 
 function greenAtCommit(ctx, batch, commit) {
@@ -1608,7 +1655,7 @@ function mergeChecked(ctx, batch, { repoDir, tip, reported, target }) {
   const markers = conflictMarkers(wt, tip, commit);
   if (markers.length && !b.markersCleared(batch, markers)) return { answer: markersBack(ctx, batch, wt, markers, `${target} was not touched`) };
   const onTip = !isAncestor(repoDir, reported, tip) || b.broughtNothing(batch) ? (items) => checkTip(ctx, batch, wt, tip, commit, items) : null;
-  const v = verifyLanding(ctx, batch, wt, { onTip });
+  const v = verifyLanding(ctx, batch, wt, { onTip, tip });
   const known = recordKnown(ctx, batch, v, tip, repoDir);
   if (v.red) {
     backToBranch(wt, batch.branch);
@@ -1924,7 +1971,7 @@ function landTogetherBatches(ctx, batches, { lockWait = 0, turn } = {}) {
     for (const m of members) {
       const batch = ctx.board().batches.get(m.batch.id);
       const prot = withMarkers(protection(repoDir, m.parent, m.commit, b.config.get('land.size')), m.markers, batch);
-      const res = finishGreen(ctx, batch, { commit: m.commit, checked: m.commit === candidate ? undefined : candidate, v: { ...v, known: [] }, auto: true, repoDir, prot });
+      const res = finishGreen(ctx, batch, { commit: m.commit, checked: m.commit === candidate ? undefined : candidate, v: { ...v, known: [], left: [] }, auto: true, repoDir, prot });
       lines.push(...res.lines);
       landed.add(batch.id);
     }

@@ -145,7 +145,7 @@ test('a red interval gate stops no landing: halving finds the landing that broke
   assert.deepEqual(atLanding(marks[1]), [1], 'and fails where B3 landed');
   const wt = open(e, 6);
   const brief = e.ok(['brief', 'B5'], { cwd: wt });
-  assert.match(brief, new RegExp(`^## Red on the target, known and being fixed\\nstanding probe P1 is red on main since B3 landed: card ${defect.no} fixes it\\. It is not yours: a run of it that fails is not charged to you, and it is not filed again\\.$`, 'm'));
+  assert.match(brief, new RegExp(`^## Red on the target, known and being fixed\\nstanding probe P1 is red on main since B3 landed: card ${defect.no} fixes it\\. What it fails on main is not yours: it is not charged to you and not filed again; a test in it that fails with your work and not on main is yours\\.$`, 'm'));
   add('six.txt')(wt);
   e.ok(['report', 'B5', '--done', 'all'], { cwd: wt });
   const next = e.ok(['land', 'B5']);

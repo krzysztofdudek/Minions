@@ -466,8 +466,7 @@ export class Board {
         if (x.state !== 'landed' || (x.repo ?? null) !== (repo ?? null)) continue;
         for (const c of [x.landed.commit, x.landed.checked]) if (c) landedAt.add(c);
       }
-      const green = (k) => [...this.runs.values()].some((r) => r.n > k.n && r.state === 'done' && r.exit === 0 && !r.tampered && !r.dirty
-        && (k.probe ? r.probe === k.probe : !r.probe && r.check === k.check && r.configured)
+      const green = (k) => [...this.runs.values()].some((r) => r.n > k.n && r.state === 'done' && r.exit === 0 && !r.tampered && !r.dirty && this.runOfKnown(k, r)
         && (r.where === 'target' || (r.where === 'landing' && landedAt.has(r.commit))));
       const out = fixes.filter((k) => !green(k)).map((k) => ({ ...k, repo: repo ?? null, gate: null, part: k.probe ?? k.check, broke: [] }));
       for (const g of this.gateKnown(repo)) {
@@ -478,6 +477,21 @@ export class Board {
       }
       return out;
     });
+  }
+
+  runOfKnown(k, r) {
+    return k.probe ? r.probe === k.probe : !r.probe && r.check === k.check && r.configured;
+  }
+
+  // the newest run of a known check on its target while it is red there: what the target fails by itself, to tell a landing's own failures from it
+  knownBase(k) {
+    const since = this.runs.get(k.run)?.n ?? 0;
+    let last = null;
+    for (const r of this.runs.values()) {
+      if (r.n < since || r.state !== 'done' || r.tampered || r.dirty || (r.repo ?? null) !== (k.repo ?? null) || !this.runOfKnown(k, r) || !this.onTarget(r)) continue;
+      if (!last || r.n > last.n) last = r;
+    }
+    return last && last.exit !== 0 ? last : null;
   }
 
   allKnownRed() {
@@ -916,6 +930,29 @@ export class Board {
 
   unshaped(card) {
     return card.criteria.length === 0 && card.probes.filter((p) => !this.probes.get(p)?.retired).length === 0;
+  }
+
+  engineTags() {
+    return this.config.get('engine.tags');
+  }
+
+  engineTagsText() {
+    return this.engineTags()?.join(' ') ?? null;
+  }
+
+  inEngineTags(card) {
+    const list = this.engineTags();
+    if (!list?.length) return true;
+    return card.tags.some((t) => list.some((v) => t === v || this.tagAncestors(t).includes(v)));
+  }
+
+  outsideEngine(card) {
+    return this.column(card) === 'ready' && !this.inEngineTags(card);
+  }
+
+  engineTagsLine() {
+    const text = this.engineTagsText();
+    return text ? `engine tags: ${text} · the engine and the lead take Ready cards with one of these tags or a tag under one; the list changes with the owner's words` : null;
   }
 
   liveProbes(card) {

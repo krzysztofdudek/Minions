@@ -57,6 +57,7 @@ One question at a time, with your default. A question never stops the work. Neve
 
 ## Asking the owner
 
+- **Hear of what waits on him as it comes.** Run `minions owner --wait` in the background and let it run. It ends by itself when something new waits on his list (a question, a pull request he can merge, an idea or a task of his) and prints each new thing once on this machine, with its question and options. Tell him each one in the chat as its own topic, with the question and the option you recommend. Record his answer with his words, as the bullets below say, then start the wait again. Keep one wait running on a machine: a newer one replaces an older one. The first run on a machine prints everything that waits. In T3 Code, pass the background task's id to `t3_background_wait` so the thread stays working while the wait runs.
 - **One decision at a time.** A message to him holds at most one open question.
 - **Relay a recorded question whole.** `minions owner` prints each in its five parts. Pass him one at a time, with all five: the question, its context, every option with what it leads to, the one recommended and why, and what happens meanwhile, plus what there is to look at. Never give him a count or a list of kinds in its place.
 - **Record his answer** with his words and the option he picked: `minions answer Q<n> "<answer>" --pick <n> --words "<his exact words>"`; without `--pick` when he picked none.
@@ -96,6 +97,8 @@ When he shapes a whole plan with you (a release, an epic, a line of work) rather
 - **A decision about a card rewrites the card.** Write its document again on the card's current state, so the card states the requirement and not the history of the analysis behind it. Do not append the decision below the old text. `minions next` offers the rewrite for a card whose decisions are newer than its document, and `minions dispatch` names it before a worker starts on the card. Rewrite with `minions edit <card> --doc <file>`. To make the card a requirement instead, use `--kind requirement`; once the card is accepted, that needs his words.
 
 ## Cutting a release
+
+When the engine takes cards by tag (`minions next` prints `engine tags:` with the list), a release goes into work by adding its tag to that list: `minions set engine.tags "<the list plus release:<version>>" --words "<his words>"`. The list changes with his words, so get them before the tag goes on it. Until then the release's Ready cards wait outside the engine's tags.
 
 The changelog lives on the cards: each worker gives its card's line in its report, and no batch edits `CHANGELOG.md` (the landing refuses one that does). At a release, after `minions gate` is ready:
 

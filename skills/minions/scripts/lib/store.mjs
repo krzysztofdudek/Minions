@@ -92,11 +92,33 @@ function parseEvent(line) {
   }
 }
 
+function eventDirs(root) {
+  return [path.join(recDir(root), 'events'), sharedEventsDir(root)];
+}
+
+export function eventsMark(root) {
+  const parts = [];
+  for (const d of eventDirs(root)) {
+    let files = [];
+    try {
+      files = fs.readdirSync(d).filter((f) => f.endsWith('.jsonl'));
+    } catch {
+      continue;
+    }
+    for (const f of files) {
+      try {
+        const st = fs.statSync(path.join(d, f));
+        parts.push(`${f} ${st.size} ${st.mtimeMs}`);
+      } catch {}
+    }
+  }
+  return parts.sort().join('\n');
+}
+
 export function readEvents(root) {
-  const dir = path.join(recDir(root), 'events');
   const seen = new Set();
   const events = [];
-  for (const d of [dir, sharedEventsDir(root)]) {
+  for (const d of eventDirs(root)) {
     let files = [];
     try {
       files = fs.readdirSync(d).filter((f) => f.endsWith('.jsonl'));
