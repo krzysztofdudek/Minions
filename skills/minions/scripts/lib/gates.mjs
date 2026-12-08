@@ -46,7 +46,43 @@ export function dueGates(b, repo) {
 }
 
 function partsOf(b, g, repo) {
-  return g.probes ? b.standingProbes(repo) : b.config.check(g.name) ? [g.name] : [];
+  if (g.probes) return interval(g) ? sweptProbes(b, repo) : b.standingProbes(repo);
+  return b.config.check(g.name) ? [g.name] : [];
+}
+
+// the first event of the repository's last probes.recent landings, 0 while there are fewer
+function recentFrom(b, repo) {
+  const all = landings(b, repo);
+  const k = b.config.get('probes.recent');
+  return all.length >= k ? all[all.length - k].n : 0;
+}
+
+// the standing probes a sweep every N landings runs: those of cards landed from the recent landings on, and any probe red on the target from them on; standingProbes stays whole for the release
+export function sweptProbes(b, repo) {
+  const startOf = new Map();
+  const since = (r) => {
+    const key = r ?? null;
+    if (!startOf.has(key)) startOf.set(key, recentFrom(b, key));
+    return startOf.get(key);
+  };
+  const redAt = new Map();
+  for (const r of b.runs.values()) {
+    if (!r.probe || r.where !== 'target' || r.state !== 'done' || !(r.exit !== 0 || r.tampered)) continue;
+    redAt.set(r.probe, Math.max(redAt.get(r.probe) ?? -1, r.n));
+  }
+  return b.standingProbes(repo).filter((p) => {
+    const c = b.cards.get(p.card);
+    const start = since(c.repo);
+    return (c.landed?.n ?? c.done?.n ?? 0) >= start || (redAt.get(p.id) ?? -1) >= start;
+  });
+}
+
+// how the standing probes run, in words, for the owner and the lead
+export function probesRunText(b) {
+  const when = b.config.probesWhen();
+  if (when === 'landing') return 'before every landing';
+  if (when === 'release') return 'only before a release';
+  return `${whenText(when)} for the cards of the last ${plural(b.config.get('probes.recent'), 'landing')} and any red; the release runs all`;
 }
 
 function partText(b, g, part) {

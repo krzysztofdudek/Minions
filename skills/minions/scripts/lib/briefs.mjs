@@ -22,7 +22,7 @@ import { flagLines } from './flags.mjs';
 import { isAttempt } from './state.mjs';
 import { ageText, lookText, mergeByText, mergeByKey, blindSince, blindText } from './care.mjs';
 import { settles, settleSituation } from './settle.mjs';
-import { knownRedLines } from './gates.mjs';
+import { knownRedLines, probesRunText } from './gates.mjs';
 import { saidAbout } from './calls.mjs';
 
 const PLAN_HOW = 'When the cards were proposed without the owner (analysed, cut or filed by agents), close them with one question for each tag he plans by (a release, an epic), not one for each card: the five parts, --look plan:<tag> (and --look plan-changes when what changed is the point) so that he opens the branch of that tag on Work where he answers, and options that carry the acceptance with --act "<n> accept <cards>": all the proposed cards of the tag, a first part named in the option, or none (no act). The act names its cards now: picking the option accepts exactly them, and a card proposed later stays an idea. Use --nothing-waits: nothing starts until he answers.';
@@ -803,7 +803,9 @@ function noEngineTagsLine(ctx) {
 export function leadBrief(ctx, lead) {
   const b = ctx.board();
   const s = leadSituation(ctx, lead);
-  const out = [`# Lead brief · L${lead.no}`, `You decide one thing on the board "${cut(b.goal ?? '', 120)}" and then stop. You write no code.`, b.engineTagsLine() ?? noEngineTagsLine(ctx)];
+  const standing = b.standingProbes(undefined);
+  const probed = (s.cards ?? []).some((c) => standing.some((p) => p.card === c.id));
+  const out = [`# Lead brief · L${lead.no}`, `You decide one thing on the board "${cut(b.goal ?? '', 120)}" and then stop. You write no code.`, b.engineTagsLine() ?? noEngineTagsLine(ctx), ...(probed ? [`standing probes: ${probesRunText(b)}`] : [])];
   const dec = decisions(b, 'lead', s.cards);
   section(out, 'Boundaries', dec.boundaries);
   section(out, 'Situation', [s.text, ...heardBefore(b, lead, s.cards), ...(s.again ? [s.again] : [])]);
