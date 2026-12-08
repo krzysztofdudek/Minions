@@ -1085,6 +1085,13 @@ export function productSentences(dir, from, to) {
     .map((t) => `new sentence in the product description (${PRODUCT_DESCRIPTION}): ${cut(t, 100)}`);
 }
 
+export function ownChecks(b, batch) {
+  const carried = new Set(batch.cards);
+  return [...b.probes.values()]
+    .filter((p) => !p.retired && !p.replaces && !carried.has(p.card) && b.runs.get(p.run)?.batch === batch.id)
+    .map((p) => `new standing check P${p.no} guards card ${b.cards.get(p.card)?.no ?? '?'}, which this batch does not carry: ${cut(p.cmd, 80)}`);
+}
+
 export function protection(dir, from, to, maxSize = null) {
   const items = [];
   let lines = 0;
@@ -1099,6 +1106,7 @@ export function protection(dir, from, to, maxSize = null) {
     else if (line.startsWith('+') && PROTECT_PATH.test(file ?? '') && SKIP_RE.test(line)) items.push(`added skip: ${file}: ${cut(line.slice(1).trim(), 60)}`);
   }
   items.push(...fileFlags(dir, from, to, maxSize));
+  items.push(...productSentences(dir, from, to));
   return { items, lines };
 }
 
@@ -1521,7 +1529,9 @@ function broughtAt(dir, x, landed) {
 
 function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirty = [], away = null }) {
   const b = ctx.board();
-  ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, run: v.check?.id, auto: !!auto, protect: prot.items, lines: prot.lines, req: b.batchRequirement(b.batches.get(batch.id)) }]);
+  // the debt review reads only what a landing records: a batch without a review of its own has no other record of the checks it adds for other cards
+  const protect = [...prot.items, ...ownChecks(b, batch)];
+  ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, run: v.check?.id, auto: !!auto, protect, lines: prot.lines, req: b.batchRequirement(b.batches.get(batch.id)) }]);
   releaseBatchEnvironment(ctx, batch);
   const lines = settleTwins(ctx, batch, checked ?? commit, v.twins);
   if (ctx.board().broughtNothing(batch)) lines.unshift(`B${batch.no} brought no commit of its own`);
@@ -1536,7 +1546,7 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
   const waited = commit && ctx.board().config.probesWhen() === 'landing' ? runWaitingProbes(ctx, (c) => (c.repo ?? null) === (batch.repo ?? null)) : [];
   const nb = ctx.board().batches.get(batch.id);
   lines.unshift(`B${batch.no} landed at ${short(commit)} · ${checksLine(v)}${v.probes.total ? ` · probes ${v.probes.green}/${v.probes.total}` : ''} · ${doneLine(ctx, nb)}`, ...knownLines(ctx.board(), v));
-  if (prot.items.length) lines.push(`protection changes: ${prot.items.join('; ')}`);
+  if (protect.length) lines.push(`protection changes: ${protect.join('; ')}`);
   lines.push(...waited);
   const dl = debtLine(ctx, batch.repo ?? null);
   if (dl) lines.push(dl);
