@@ -310,8 +310,8 @@ export function settleSituation(ctx, lead) {
       cards,
       text: `${plural(cards.length, 'idea')} wait${cards.length > 1 ? '' : 's'} for a word: ${cards.map(plainOf).join('; ')}.${heard}`,
       moves: [
-        `take into Ready what is about work he commissioned, a defect in it or the finish of it: ${ctx.cmd('accept <cards> --note "…" --line "…"')}`,
-        `put away or drop what is not worth doing: ${ctx.cmd('defer <cards> --why "…" --line "…"')}, ${ctx.cmd('drop <cards> --why "…" --line "…"')}`,
+        `take into Ready what is about work he commissioned, a defect in it or the finish of it, only when a person using the product would plausibly hit it; the note says who hits it and when: ${ctx.cmd('accept <cards> --note "<who using the product hits it, and when>" --line "…"')}`,
+        `put away or drop what is not worth doing, and every case a person using the product would not plausibly hit (one that would never happen, or once a year to one person in a thousand): ${ctx.cmd('defer <cards> --why "…" --line "…"')}, ${ctx.cmd('drop <cards> --why "…" --line "…"')}`,
         `--line is one plain sentence for his daily line of what was taken, put away and dropped, in the language he writes in: what you did with the card and why`,
         `an idea with no plain line gets one, so that he can read it: ${ctx.cmd('edit <card> --plain "…"')}`,
         ...b.readyUntagged().map((c) => untaggedNote(ctx, c)),

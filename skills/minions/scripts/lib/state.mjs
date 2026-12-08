@@ -1809,7 +1809,7 @@ function acceptAtAdd(b, card, e) {
   if (e.imported) return null;
   const intake = b.config.get('intake');
   if (intake === 'closed') return null;
-  if (card.kind === 'defect' && foundInAskedWork(b, card) && toolSawIt(b, card)) return { rule: 'defect', by: e.by, n: e.n };
+  if (card.kind === 'defect' && !e.waits && foundInAskedWork(b, card) && toolSawIt(b, card)) return { rule: 'defect', by: e.by, n: e.n };
   for (const d of b.decisions.values()) {
     if (d.accepts && b.decisionInForce(d, e.at) && b.acceptsMatch(d.accepts, card, e.by)) return { rule: 'decision', decision: d.id, by: e.by, n: e.n };
   }
@@ -2038,6 +2038,8 @@ const HANDLERS = {
     card.source = e.source ?? null;
     card.addedAs = e.imported ? e : null;
     card.classGiven = e.class != null;
+    card.breaks = e.breaks ?? null;
+    card.beyond = !!e.beyond;
     b.create('card', e, card);
     accept(b, card, e);
   },
@@ -2089,7 +2091,7 @@ const HANDLERS = {
   },
   'card.finding'(b, e) {
     const c = b.cards.get(e.card);
-    if (c) (c.findings ??= []).push({ title: e.title ?? '', plain: e.plain ?? null, why: e.why ?? null, kind: e.kind ?? 'defect', from: e.from ?? null, requirement: e.requirement ?? null, by: e.by, n: e.n, at: e.at });
+    if (c) (c.findings ??= []).push({ title: e.title ?? '', plain: e.plain ?? null, why: e.why ?? null, kind: e.kind ?? 'defect', from: e.from ?? null, requirement: e.requirement ?? null, breaks: e.breaks ?? null, beyond: !!e.beyond, by: e.by, n: e.n, at: e.at });
   },
   'card.cut'(b, e) {
     const c = b.cards.get(e.card);
@@ -2512,7 +2514,7 @@ const HANDLERS = {
     }
     for (const f of r.verdict.findings) {
       const c = f.card ? b.cards.get(f.card) : null;
-      if (c && !c.accepted && c.from === r.id) accept(b, c, { by: c.by, n: e.n });
+      if (c && !c.accepted && c.from === r.id) accept(b, c, { by: c.by, n: e.n, waits: !!f.waits });
     }
     if (r.kind === 'batch') {
       const batch = b.batches.get(r.batch);
