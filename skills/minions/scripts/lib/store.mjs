@@ -219,23 +219,17 @@ function readAll(root, files) {
 }
 
 function readInto(held, file, known) {
-  const st = fileStat(file);
-  if (!st) return 0;
+  const st = fs.statSync(file);
   const from = known ? known.done : 0;
   const before = held.events.length;
-  let got;
-  try {
-    got = readLines(file, from, (line) => {
-      if (!line.trim()) return;
-      const e = parseEvent(line);
-      if (e && !held.seen.has(e.id)) {
-        held.seen.add(e.id);
-        held.events.push(freeze(e));
-      }
-    });
-  } catch {
-    return 0;
-  }
+  const got = readLines(file, from, (line) => {
+    if (!line.trim()) return;
+    const e = parseEvent(line);
+    if (e && !held.seen.has(e.id)) {
+      held.seen.add(e.id);
+      held.events.push(freeze(e));
+    }
+  });
   held.files.set(file, { ino: st.ino, size: got.size, mtimeMs: st.mtimeMs, done: got.done, edge: edgeOf(file, got.done) });
   return held.events.length - before;
 }
