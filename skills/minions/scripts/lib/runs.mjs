@@ -5,7 +5,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { SCRIPT } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
 import { git, head, dirtyFiles, topLevel } from './git.mjs';
-import { adoptLock, dirLock, ownerOnlyDir, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File } from './util.mjs';
+import { adoptLock, dirLock, ownerOnlyDir, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File, shq } from './util.mjs';
 import { splitId } from './ids.mjs';
 import { gapDuring } from './rounds.mjs';
 import { clockMs, realMs } from './clock.mjs';
@@ -23,6 +23,17 @@ export function substitute(cmd, vars) {
     if (q || !/\s/.test(token)) return q + token;
     return `"${token}"`;
   });
+}
+
+// A run in the dev container of its checkout (see probeBox): the host streams the run's own files in and runs the command there, with their folder as MINIONS_PROBES and the checkout as MINIONS_DIR, as on this machine. The MINIONS_ settings pass on, except the ones that name a folder of this machine or the review's code. A setup that fails leaves with 125, which no probe's exit 1 can be mistaken for; the time limit runs inside the container too, so a run ended here leaves nothing running there.
+const NOT_PASSED = new Set(['MINIONS_ROOT', 'MINIONS_DIR', 'MINIONS_PROBES', 'MINIONS_HOME', 'MINIONS_WORKTREES', 'MINIONS_REVIEW_CODE']);
+export function containerCommand({ top, probes, files, seconds }, template, env = {}) {
+  const cmd = substitute(template, { probes: '$MINIONS_PROBES', dir: '$MINIONS_DIR' });
+  const arrived = files.length ? `for f in ${files.map(shq).join(' ')}; do [ -f "$d/$f" ] || exit 1; done` : 'true';
+  const inner = `d=$(mktemp -d) || exit 125; if tar -C "$d" -xf - && ( ${arrived} ); then :; else rm -rf "$d"; exit 125; fi; export MINIONS_PROBES="$d" MINIONS_DIR="$PWD"; timeout -k 10 ${seconds} sh -c "$1"; s=$?; rm -rf "$d"; exit $s`;
+  const list = files.length ? files.map(shq).join(' ') : '-T /dev/null';
+  const passed = Object.entries(env).filter(([k, v]) => /^MINIONS_/.test(k) && !NOT_PASSED.has(k) && v != null).map(([k, v]) => `--remote-env ${shq(`${k}=${v}`)} `).join('');
+  return `devcontainer up --workspace-folder ${shq(top)} >/dev/null || exit 125; tar -C ${shq(probes)} -cf - ${list} | devcontainer exec --workspace-folder ${shq(top)} ${passed}sh -c ${shq(inner)} minions-probe ${shq(cmd)}`;
 }
 
 export function exclusiveLockDir(name) {
@@ -236,7 +247,7 @@ export function runCommand(ctx, o) {
   const tidy = !o.detach && batchWorktree(ctx, o, top);
   const before = tidy ? untracked(top) : null;
   const vars = { probes: o.probes ?? probesDir(ctx.root), dir: cwd, root: ctx.root };
-  const cmd = substitute(o.cmd, vars);
+  const cmd = o.inBox ? containerCommand(o.inBox, o.cmd, inherited(ctx)) : substitute(o.cmd, vars);
   const runsDir = ownerOnlyDir(ctx.local('runs'));
   const tmpLog = path.join(runsDir, `.log-${randomBase36(10)}.log`);
   const lock = o.exclusive ? exclusiveLockDir(o.check) : null;
@@ -327,7 +338,7 @@ function together(ctx, prepared, limit, many) {
   const tidyTops = [...new Set(prepared.filter((x) => x.tidy).map((x) => x.top))];
   const before = new Map(tidyTops.map((t) => [t, untracked(t)]));
   for (const x of prepared) {
-    const cmd = substitute(x.o.cmd, { probes: x.o.probes ?? probesDir(ctx.root), dir: x.o.cwd, root: ctx.root });
+    const cmd = x.o.inBox ? containerCommand(x.o.inBox, x.o.cmd, inherited(ctx)) : substitute(x.o.cmd, { probes: x.o.probes ?? probesDir(ctx.root), dir: x.o.cwd, root: ctx.root });
     fs.writeFileSync(x.log, '');
     writeJson(x.file, { cmd, cwd: x.o.cwd, set: runSet(ctx, x.o.cwd), shell: ctx.board().config.get('shell'), log: x.log, result: x.result, timeout: x.o.timeout, check: x.o.check }, { mode: 0o600 });
   }

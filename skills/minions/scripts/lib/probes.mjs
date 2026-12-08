@@ -41,8 +41,8 @@ function helpersOf(file) {
   return out;
 }
 
-export function probeFiles(root, cmd) {
-  const dir = probesDir(root);
+export function probeFiles(root, cmd, probes = probesDir(root)) {
+  const dir = probes;
   const out = [];
   const seen = new Set();
   const take = (file) => {
@@ -197,6 +197,26 @@ export function probeCwd(ctx, cmd, dir) {
   return runsFromBoardRoot(cmd) ? ctx.root : dir;
 }
 
+// A probe runs the project's code, so from a checkout with a dev container it runs in that container (containerCommand). It stays on this machine when it is already in a container, when its command names the board's folder, the board root or Docker, when a file it reads names the board's environment, the board's folder or Docker, or when its checkout has no dev container.
+const NEEDS_HERE = /MINIONS_ROOT|\.minions[\\/]|\bdocker\b/;
+
+function readsHere(file) {
+  try {
+    return NEEDS_HERE.test(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return false;
+  }
+}
+
+export function probeBox(root, cmd, dir, probes = probesDir(root), { inside = fs.existsSync('/.dockerenv') } = {}) {
+  if (inside || !dir || runsFromBoardRoot(cmd) || /\{root\}|\bdocker\b/.test(String(cmd))) return null;
+  const top = topLevel(dir);
+  if (!top || !fs.existsSync(path.join(top, '.devcontainer', 'devcontainer.json'))) return null;
+  const files = probeFiles(root, cmd, probes);
+  if (files.some((f) => readsHere(path.join(probes, ...f.path.split('/'))))) return null;
+  return { top, probes, files: files.map((f) => f.path), seconds: PROBE_TIMEOUT };
+}
+
 export function runProbe(ctx, probe, cwd, { expect = 'pass', where, batch, group, review } = {}) {
   const t = tamperedFile(ctx.root, probe);
   const card = ctx.board().cards.get(probe.card);
@@ -205,7 +225,7 @@ export function runProbe(ctx, probe, cwd, { expect = 'pass', where, batch, group
     const [ev] = ctx.append([{ do: 'run', no: NEXT, ...common, commit: null, dirty: false, state: 'done', exit: null, secs: 0, tail: `${t} changed since the probe was registered`, tampered: t }]);
     return ev;
   }
-  return runCommand(ctx, { ...common, cwd: probeCwd(ctx, probe.cmd, cwd), timeout: PROBE_TIMEOUT, probes: probeRoot(ctx.root, probe) });
+  return runCommand(ctx, { ...common, cwd: probeCwd(ctx, probe.cmd, cwd), timeout: PROBE_TIMEOUT, probes: probeRoot(ctx.root, probe), inBox: probeBox(ctx.root, probe.cmd, cwd, probeRoot(ctx.root, probe)) });
 }
 
 const red = (r) => r.exit !== 0 || !!r.tampered;
@@ -230,7 +250,7 @@ function togetherProbes(ctx, probes, cwd, { where, batch, group, review } = {}, 
   const b = ctx.board();
   const jobs = probes.map((p) => ({
     alone: !!p.exclusive,
-    o: { check: 'probe', cmd: p.cmd, repo: b.cards.get(p.card)?.repo ?? null, where: where ?? 'other', batch, group, review, probe: p.id, expect: 'pass', cwd: probeCwd(ctx, p.cmd, cwd), timeout: PROBE_TIMEOUT, probes: probeRoot(ctx.root, p) },
+    o: { check: 'probe', cmd: p.cmd, repo: b.cards.get(p.card)?.repo ?? null, where: where ?? 'other', batch, group, review, probe: p.id, expect: 'pass', cwd: probeCwd(ctx, p.cmd, cwd), timeout: PROBE_TIMEOUT, probes: probeRoot(ctx.root, p), inBox: probeBox(ctx.root, p.cmd, cwd, probeRoot(ctx.root, p)) },
   }));
   return runTogether(ctx, jobs, limit);
 }
@@ -295,7 +315,7 @@ export function registerProbe(ctx, card, cmd, { cwd, where, batch, review, by, f
   const outside = fileOutside(ctx.root, cmd, [dir]);
   if (outside) throw fileOutsideRefusal(ctx.root, outside);
   const files = probeFiles(ctx.root, cmd);
-  const run = runCommand(ctx, { check: 'probe', cmd, repo: card.repo ?? null, where: where ?? 'other', batch, review, cwd: probeCwd(ctx, cmd, dir), timeout: PROBE_TIMEOUT, expect: 'fail' });
+  const run = runCommand(ctx, { check: 'probe', cmd, repo: card.repo ?? null, where: where ?? 'other', batch, review, cwd: probeCwd(ctx, cmd, dir), timeout: PROBE_TIMEOUT, expect: 'fail', inBox: probeBox(ctx.root, cmd, dir) });
   if (run.exit === 0) return { passes: true, run };
   if (!showsFault(run)) return { unrun: true, run };
   const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: card.id, cmd, files, run: run.id, at: at ?? undefined, review: review ?? undefined, filed: filed || undefined, ...(by ? { by } : {}) }]);
