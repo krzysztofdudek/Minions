@@ -150,6 +150,26 @@ export function lingeringThread(env, runId) {
   return threadAlive(parsed(t3(['thread', 'show', threadId, '--json'], env).out)?.thread) ? threadId : null;
 }
 
+// a thread as T3 shows it now, with its newest messages: its status, its runs (latestRunId; the ordinal counts them) and when it last changed (updatedAt); null when T3 does not know it
+export function threadNow(env, threadId) {
+  const o = parsed(t3(['thread', 'show', threadId, '--json', '--messages', '10'], env).out);
+  return o?.thread && typeof o.thread === 'object' ? o : null;
+}
+
+// the thread a workflow run works in: the one its result names once it has ended, else the one of its step
+export function threadOfRun(env, runId) {
+  const o = parsed(t3(['workflow', 'show', runId, '--json'], env).out);
+  const result = o?.run?.result && typeof o.run.result === 'object' ? o.run.result.threadId : null;
+  const step = Array.isArray(o?.steps) ? o.steps.find((s) => typeof s?.threadId === 'string' && s.threadId) : null;
+  return (typeof result === 'string' && result) || step?.threadId || null;
+}
+
+// the ordinal of a thread's run: 1 for the run a thread starts with, and a lead's answer sent to the thread starts the next one
+export function runOrdinal(runId) {
+  const m = /:ordinal:(\d+)$/.exec(String(runId ?? ''));
+  return m ? Number(m[1]) : null;
+}
+
 export function waiterMain(argv, env = process.env) {
   const a = parseArgs(argv);
   const one = (k, d = '') => (a.flags[k] ? a.flags[k][a.flags[k].length - 1] : d);

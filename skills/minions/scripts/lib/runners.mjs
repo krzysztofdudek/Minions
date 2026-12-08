@@ -17,7 +17,7 @@ import { randomBase36, ownerOnlyDir, pidAlive, readJson, writeJson, readText, cu
 import { clockMs, realMs } from './clock.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 import { freeAgentSeats } from './seats.mjs';
-import { usesWorkflows, workflowsOff, writeWorkflow, workflowsDir, TURN_ON, lingeringThread } from './t3flow.mjs';
+import { usesWorkflows, workflowsOff, writeWorkflow, workflowsDir, TURN_ON, lingeringThread, threadNow, threadOfRun, runOrdinal } from './t3flow.mjs';
 import { endedCheckout } from './t3checkouts.mjs';
 
 export const ROLES = ['worker', 'reviewer', 'lead'];
@@ -187,6 +187,37 @@ export function lingeringThreadOf(ctx, a) {
   } catch {}
   const run = openRun(runner.output, text);
   return run ? lingeringThread({ ...process.env, ...ctx.env }, run) : null;
+}
+
+// the T3 thread of a workflow agent as T3 shows it now, found through the run its log names as open; null for another runner, or when T3 says nothing
+export function threadOfAgent(ctx, a) {
+  const runner = runnerOf(ctx.board(), a.role);
+  if (!runner || !usesWorkflows(runner.cmd)) return null;
+  let text = '';
+  try {
+    text = fs.readFileSync(ctx.local('agents', `A${a.first}.log`), 'utf8');
+  } catch {}
+  const run = openRun(runner.output, text);
+  if (!run) return null;
+  const env = { ...process.env, ...ctx.env };
+  const threadId = threadOfRun(env, run);
+  return threadId ? threadNow(env, threadId) : null;
+}
+
+// when the thread of a workflow agent last changed, in ms: every run of the thread counts, the one the log names or one a lead's answer started since
+export function threadChangedAt(ctx, a) {
+  const at = Date.parse(threadOfAgent(ctx, a)?.thread?.updatedAt ?? '');
+  return Number.isFinite(at) ? at : null;
+}
+
+// the run a lead's answer started on the thread of a running workflow agent, when it is past the run the log names: its ordinal, the thread's status and the newest words of that run; null otherwise
+export function continuedRun(ctx, a) {
+  const found = a.state === 'running' ? threadOfAgent(ctx, a) : null;
+  const latest = found?.thread?.latestRunId;
+  const ordinal = runOrdinal(latest);
+  if (!(ordinal > 1)) return null;
+  const said = [...(found.messages ?? [])].reverse().find((m) => m?.runId === latest && m.role === 'assistant' && typeof m.text === 'string' && m.text.trim());
+  return { line: null, kind: 'says', title: `run ${ordinal} · ${found.thread.status}`, text: said?.text ?? '', raw: '', service: false };
 }
 
 export function refuseWorkflowsOff(ctx, cmd, what) {
