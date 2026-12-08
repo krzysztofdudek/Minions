@@ -648,7 +648,7 @@ test('page: the details of a card in work open its agent\'s thread and what it w
 
 test('page: the details of the owner\'s own task do not say it is in Ready', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
-  const { treeCardWords } = new Function(`const viaWord = () => ''; const tc = () => '';\n${pageCode(html, 'esc')}\n${pageCode(html, 'treeCardWords')}\nreturn { treeCardWords };`)();
+  const { treeCardWords } = new Function('model', `const viaWord = () => ''; const tc = () => ''; const M = () => model;\n${pageCode(html, 'esc')}\n${pageCode(html, 'treeCardWords')}\nreturn { treeCardWords };`)({ st: { board: { engineTags: [] } } });
   const card = { class: 'standard', kind: 'task', why: 'w', accepted: 'owner' };
   assert.match(treeCardWords({ ...card, column: 'ready' }), /In Ready by: you/);
   for (const column of ['doing', 'checking', 'done', 'parked']) {
@@ -659,6 +659,15 @@ test('page: the details of the owner\'s own task do not say it is in Ready', () 
   assert.doesNotMatch(treeCardWords({ ...card, column: 'owner', for: 'owner' }), /Ready by/);
   assert.doesNotMatch(treeCardWords({ ...card, column: 'done', for: 'owner' }), /Ready by/);
   assert.match(pageCode(html, 'treeCardDetails'), /treeWhere\(c\) \+ treeCardWords\(c\)/, 'the details of every card carry them');
+});
+
+test('page: a Ready card outside the engine tags says so on its card page, with the list', () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  const { treeCardWords } = new Function('model', `const viaWord = () => ''; const tc = () => ''; const M = () => model;\n${pageCode(html, 'esc')}\n${pageCode(html, 'treeCardWords')}\nreturn { treeCardWords };`)({ st: { board: { engineTags: ['release:0.4.0', 'area:engine'] } } });
+  const outside = treeCardWords({ column: 'ready', accepted: 'owner', outside: true, holder: { text: 'the engine\'s tags (release:0.4.0 area:engine), which leave it out' } });
+  assert.match(outside, /data-k="card-holder">Waits outside the engine\S* tags: release:0\.4\.0 area:engine</);
+  assert.doesNotMatch(outside, /Held by/);
+  assert.match(treeCardWords({ column: 'ready', accepted: 'owner', holder: { text: 'x' } }), /Held by: x/);
 });
 
 test('page: the Undo in the note after several ideas are put away or dropped checks the cards before it asks', async () => {

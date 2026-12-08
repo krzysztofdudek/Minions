@@ -12,7 +12,7 @@ import { runLine, runCommand } from './runs.mjs';
 import { knownRedLines } from './gates.mjs';
 import { whenText } from './config.mjs';
 import { runProbe, runWaitingProbes } from './probes.mjs';
-import { cut, short, secs, pidAlive, nowIso, Refusal, plural, lineDiff } from './util.mjs';
+import { cut, short, secs, pidAlive, nowIso, Refusal, plural, lineDiff, dirLock, readJson, writeJson, randomBase36 } from './util.mjs';
 import { byRank, builtToEarlier, blockerText, agreedText } from './state.mjs';
 
 const DIFF_LINES = 40;
@@ -33,7 +33,8 @@ import { deliversPr, freshTarget } from './batches.mjs';
 import { isAncestor } from './git.mjs';
 import { lookWords } from './lookplan.mjs';
 import { ageText, lookText, lookParts, mergeByText, mergeByKey, blindSince, blindText, waitsOnPerson, visitPeriod } from './care.mjs';
-import { clockMs } from './clock.mjs';
+import { clockMs, realMs } from './clock.mjs';
+import { eventsMark } from './store.mjs';
 import { planChanges } from './planchanges.mjs';
 import { untilText } from './later.mjs';
 import { questionSay, tickSay, ideaSay, taskSay, mergeSay, laterSay, sayLine } from './foryou.mjs';
@@ -158,15 +159,17 @@ export function columnCounts(b) {
   const c = { ideas: 0, considering: 0, ready: 0, owner: 0, doing: 0, checking: 0, done: 0, agreed: 0, delivered: 0, parked: 0, dropped: 0 };
   let blocked = 0;
   let unshaped = 0;
+  let outside = 0;
   for (const card of b.cards.values()) {
     const col = b.column(card);
     c[col]++;
     if (col === 'ready') {
       if (b.blocked(card)) blocked++;
       if (b.unshaped(card)) unshaped++;
+      if (b.outsideEngine(card)) outside++;
     }
   }
-  return { ...c, blocked, unshaped, batches: b.openBatches().length };
+  return { ...c, blocked, unshaped, outside, batches: b.openBatches().length };
 }
 
 export function ownTasks(b) {
@@ -320,10 +323,12 @@ export function digest(ctx, { withRules = true } = {}) {
   lines.push(`Minions · ${cut(b.goal ?? '', 90)}`);
   lines.push(`${cfg.get('mode')} · intake ${cfg.get('intake')} · target ${b.target ?? 'none'} · landing check ${lc ?? 'none'} · engine ${b.engine.on ? 'on' : 'off'}`);
   const k = columnCounts(b);
-  const ready = `${k.ready} ready${k.blocked || k.unshaped ? ` (${[k.blocked ? `${k.blocked} blocked` : '', k.unshaped ? `${k.unshaped} unshaped` : ''].filter(Boolean).join(', ')})` : ''}`;
+  const ready = `${k.ready} ready${k.blocked || k.unshaped || k.outside ? ` (${[k.blocked ? `${k.blocked} blocked` : '', k.unshaped ? `${k.unshaped} unshaped` : '', k.outside ? `${k.outside} outside the engine's tags` : ''].filter(Boolean).join(', ')})` : ''}`;
   lines.push(`cards: ${k.ideas} ideas${k.considering ? ` · ${k.considering} considering` : ''} · ${ready} · ${k.doing} doing in ${k.batches} batch${k.batches === 1 ? '' : 'es'} · ${k.checking} checking · ${k.done} done · ${k.parked} parked`);
   const analysed = b.cardsIn('considering').filter((c) => c.accepted);
   if (analysed.length) lines.push(`out of Ready while it is analysed, so nobody works it: ${analysed.map((c) => `card ${c.no} (${cut(c.title, 40)}), held by ${holderLine(ctx, c).text}`).join(' · ')}`);
+  const engineLine = b.engineTagsLine();
+  if (engineLine) lines.push(engineLine);
   const series = [...b.series.values()].filter((s) => s.declared && s.state !== 'closed');
   if (series.length) lines.push(`tags: ${series.map((s) => { const p = b.seriesProgress(s.tag); return `${s.tag} ${p.done}/${p.total}${s.state === 'parked' ? ' (parked)' : ''}`; }).join(' · ')}`);
   const reviews = openReviewList(b);
@@ -456,7 +461,7 @@ export function cardJson(ctx, card) {
   const b = ctx.board();
   return {
     no: card.no, title: card.title, class: card.class, kind: card.kind, area: card.area, repo: card.repo ?? null, tags: card.tags, refs: card.refs, by: card.by,
-    blocked: b.blocked(card), unshaped: b.unshaped(card), evidence: evidence(ctx, card),
+    blocked: b.blocked(card), unshaped: b.unshaped(card), outside: b.outsideEngine(card), evidence: evidence(ctx, card),
     links: { from: b.cameFrom(card).map((c) => c.no), to: b.ledTo(card).map((c) => c.no), related: b.relatedOf(card).map((c) => c.no) },
     ...(b.placeOf(card) ? { place: b.placeOf(card) } : {}),
     ...(b.inOpenBatch(card) && b.batchOf(card).pr ? { pr: b.batchOf(card).pr.url, checks: b.lastLook(b.batchOf(card))?.gates ?? null } : {}),
@@ -590,7 +595,8 @@ export function cmdShow(ctx) {
       const bl = b.holdingBack(c);
       if (bl.length) out.push(`blocked by: ${bl.map((x) => blockerText(x)).join(', ')}`);
       const holder = holderLine(ctx, c);
-      if (holder) out.push(`held by: ${holder.text}`);
+      if (b.outsideEngine(c)) out.push(`waits outside the engine's tags (${b.engineTagsText()}): the engine takes Ready cards with one of them or a tag under one`);
+      else if (holder) out.push(`held by: ${holder.text}`);
       if (b.column(c) === 'ready' && ctx.noCheckout(c.repo)) out.push(`no checkout of ${c.repo} here: it stays in Ready (${ctx.m} repo add ${c.repo} <its folder>)`);
       if (c.result) out.push(`result: ${c.result}${c.on ? ` from ${c.on}` : ''}${c.result === 'show' ? ` · ${(() => { const x = c.landed ? b.batches.get(c.landed.batch) : c.batch ? b.batches.get(c.batch) : null; return x?.landed?.kept ? `kept on the branch ${x.landed.kept}${x.sweep ? ', removed when its cards were done or dropped' : ''}` : x ? `kept on the branch ${keptBranch(b, x)} when it is reported` : 'kept on a branch of its own, named when it is dispatched'; })()}` : ''}`);
       if (!notToWorker(c)) for (const r of PICK_ROLES) if (c.pick?.[r]) out.push(`${r} pick: ${pickText(c.pick[r])}`);
@@ -1083,6 +1089,7 @@ export function writeUpItems(ctx) {
 }
 
 export function cmdOwner(ctx) {
+  if (ctx.args.bool('wait')) return cmdOwnerWait(ctx);
   ctx.shortName();
   const b = ctx.board();
   const items = ownerItems(ctx);
@@ -1143,6 +1150,105 @@ export function cmdOwner(ctx) {
     ctx.out('reviews open:');
     for (const r of reviews) ctx.out(`- ${openReviewText(r)}`);
   }
+}
+
+// A newer wait on this machine replaces an older one, which ends saying only that it was replaced: an older wait left running must not take an item that nobody hears of.
+// Reading the whole record takes about half a second on a large board. So the record is read again when it changed, at most every lookMs, and in any case every idleLookMs, for what comes due with time.
+const WAIT = { checkMs: 1000, lookMs: 5000, idleLookMs: 60000, gatherMs: 2000 };
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const waitKey = (it) => `${it.kind}:${it.ref}`;
+
+function waitingOnOwner(ctx) {
+  const b = ctx.board();
+  return [...ownerItems(ctx), ...ownTasks(b).map((t) => ownWaiting(ctx, t))];
+}
+
+function waitFile(ctx) {
+  return readJson(ctx.local('owner-wait.json'), {});
+}
+
+function waitState(ctx, file) {
+  ctx.invalidate();
+  const waiting = waitingOnOwner(ctx);
+  const printed = file.printed ?? {};
+  const keys = new Set(waiting.map(waitKey));
+  return {
+    waiting,
+    printed,
+    fresh: waiting.filter((it) => !Object.hasOwn(printed, waitKey(it))),
+    gone: Object.keys(printed).some((k) => !keys.has(k)),
+  };
+}
+
+// The lock keeps two commands on this machine from working on the file at once.
+function underWaitLock(ctx, fn) {
+  const release = dirLock(ctx.local('owner-wait.lock'), { waitMs: 10000, staleMs: 60000, pidCheck: true });
+  try {
+    return fn();
+  } finally {
+    release();
+  }
+}
+
+function takeOver(ctx, token) {
+  underWaitLock(ctx, () => writeJson(ctx.local('owner-wait.json'), { waiter: token, printed: waitFile(ctx).printed ?? {} }));
+}
+
+function claimWaits(ctx, token) {
+  return underWaitLock(ctx, () => {
+    const file = waitFile(ctx);
+    if (file.waiter !== token) return { replaced: true, fresh: [] };
+    const { waiting, printed, fresh, gone } = waitState(ctx, file);
+    if (!fresh.length && !gone) return { replaced: false, fresh: [] };
+    const at = nowIso();
+    const kept = {};
+    for (const it of waiting) kept[waitKey(it)] = Object.hasOwn(printed, waitKey(it)) ? printed[waitKey(it)] : at;
+    writeJson(ctx.local('owner-wait.json'), { waiter: token, printed: kept });
+    return { replaced: false, fresh };
+  });
+}
+
+async function newWaits(ctx, token) {
+  let mark = null;
+  let looked = -Infinity;
+  for (;;) {
+    if (waitFile(ctx).waiter !== token) return { replaced: true, items: [] };
+    const now = realMs();
+    const next = eventsMark(ctx.root);
+    if (now - looked >= (next !== mark ? WAIT.lookMs : WAIT.idleLookMs)) {
+      mark = next;
+      looked = now;
+      const { fresh, gone } = waitState(ctx, waitFile(ctx));
+      if (fresh.length || gone) {
+        if (fresh.length) await pause(WAIT.gatherMs);
+        const got = claimWaits(ctx, token);
+        if (got.replaced) return { replaced: true, items: [] };
+        if (got.fresh.length) return { replaced: false, items: got.fresh };
+      }
+    }
+    await pause(WAIT.checkMs);
+  }
+}
+
+export async function cmdOwnerWait(ctx) {
+  ctx.shortName();
+  const token = randomBase36(12);
+  takeOver(ctx, token);
+  const { replaced, items } = await newWaits(ctx, token);
+  if (ctx.json) return { new: items.map((it) => ({ kind: it.kind, item: it.item, line: it.line, cmd: it.cmd, says: it.say.map((s) => s.said) })), replaced };
+  if (replaced) {
+    ctx.out('replaced by a newer wait on this machine: nothing is printed here');
+    return;
+  }
+  ctx.out(`new, waiting on you: ${items.length}`);
+  items.forEach((it, i) => {
+    ctx.out(it.kind === 'task' ? `${i + 1}. ${it.line}` : `${i + 1}. ${it.line}   → ${it.cmd}`);
+    if (it.kind === 'task' && it.plain) ctx.out(`   ${it.plain}`);
+    for (const l of it.partLines ?? []) ctx.out(`   ${l}`);
+    if (it.say.length) ctx.out(`   ${SAYS}${sayLine(it.say)}`);
+  });
 }
 
 export function cmdHealth(ctx) {
@@ -1433,7 +1539,7 @@ export function boardJson(ctx) {
   return {
     n: b.n, at: nowIso(),
     board: {
-      goal: b.goal, root: ctx.root, loop: b.loop, mode: cfg.get('mode'), intake: cfg.get('intake'), target: b.target, landCheck: cfg.landCheck(), push: cfg.get('push.branch'),
+      goal: b.goal, root: ctx.root, loop: b.loop, mode: cfg.get('mode'), intake: cfg.get('intake'), engineTags: b.engineTags(), target: b.target, landCheck: cfg.landCheck(), push: cfg.get('push.branch'),
       engine: engineStatus(ctx), lead: boardLead(ctx), engineAt: b.engine.at ?? null, wip: cfg.get('wip'), attempts: cfg.get('attempts'), seen: b.seen ? b.seen.at : null,
       budget: budgetUse(b),
       credit: creditJson(b),
@@ -1603,7 +1709,7 @@ export function cmdBoard(ctx) {
       continue;
     }
     const shown = name === 'done' ? cards.slice(-10) : cards;
-    for (const c of shown) ctx.out(`  ${cardShort(b, c)}${name === 'ready' && b.waitsForRelease(c) ? ' (waits for the release)' : b.blocked(c) ? ' (blocked)' : ''}${name === 'ready' && b.unshaped(c) ? ' (unshaped)' : ''}${name === 'ready' && ctx.noCheckout(c.repo) ? ` (no checkout of ${c.repo} here)` : ''}${name === 'ready' && ctx.lacks(c).length ? ` (needs ${ctx.lacks(c).join(', ')}: not reached here)` : ''}`);
+    for (const c of shown) ctx.out(`  ${cardShort(b, c)}${name === 'ready' && b.waitsForRelease(c) ? ' (waits for the release)' : b.blocked(c) ? ' (blocked)' : ''}${name === 'ready' && b.unshaped(c) ? ' (unshaped)' : ''}${b.outsideEngine(c) ? " (outside the engine's tags)" : ''}${name === 'ready' && ctx.noCheckout(c.repo) ? ` (no checkout of ${c.repo} here)` : ''}${name === 'ready' && ctx.lacks(c).length ? ` (needs ${ctx.lacks(c).join(', ')}: not reached here)` : ''}`);
     if (shown.length < cards.length) ctx.out(`  … ${cards.length - shown.length} more`);
   }
 }

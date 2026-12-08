@@ -1353,7 +1353,7 @@ function queueItem(w) {
 function ownItem(t) { return { kind: 'task', id: 'task-' + t.no, item: String(t.no), name: t.name || String(t.no), say: t.say || [], task: t.no, card: t.no, cards: [t.no], title: t.title, plain: t.plain, why: t.why, proposed: t.proposed, by: t.by, held: t.holds || [], since: ms(t.since) }; }
 function stopItems(L) {
   const b = L.st.board || {}, e = b.engine || {};
-  const left = L.ready.filter((c) => !c.blocked && !c.unshaped).map((c) => c.no).concat(L.doing.flatMap((x) => x.cards.map((c) => c.no)));
+  const left = L.ready.filter((c) => !c.blocked && !c.unshaped && !c.outside).map((c) => c.no).concat(L.doing.flatMap((x) => x.cards.map((c) => c.no)));
   const out = [];
   const credit = (b.holds || []).find((h) => h.kind === 'credit' && h.stops);
   if (credit) out.push({ kind: 'stop', id: 'stop-credit', stop: 'credit', title: 'No agent can run: the credit or the usage limit is used up', hold: credit, held: left, since: ms(credit.since) });
@@ -2091,6 +2091,7 @@ function stateLine(card) {
   if (col === 'ready') {
     if (c.blocked) return say('you', 'Waits for other cards');
     if (c.unshaped) return say('pending', 'Needs a criterion');
+    if (c.outside) { const tags = (((L.st || {}).board || {}).engineTags || []).join(' '); return say('pending', "Waits outside the engine's tags" + (tags ? ': ' + tags : '')); }
     const probe = (c.evidence || []).find((e) => /^probe P[\w-]+/.test(e.text));
     if (probe) return say('failed', 'Ready · red probe ' + probe.text.match(/\bP[\w-]+/)[0]);
     return say('pending', L.lead && sessionLeads(L) ? 'Ready · to be handed out' : 'Ready · waits for a worker');
@@ -2645,10 +2646,11 @@ function treeNow(no, c) {
   return '<section data-k="t-now"><span class="lbl">Now</span>' + out.join('') + '</section>';
 }
 function treeCardWords(c) {
+  const tags = ((((M() || {}).st || {}).board || {}).engineTags || []).join(' ');
   const words = [];
   if (c.words) words.push('<div class="words"><q>' + esc(c.words) + '</q><small>your words when you filed it, ' + esc(viaWord(c.via)) + '</small></div>');
   (c.returns || []).forEach((r) => words.push('<div class="words"><q>' + esc(r.words) + '</q><small>you sent it back · ' + tc(r.at) + '</small></div>'));
-  const more = (c.accepted && c.column !== 'owner' && c.for !== 'owner' ? '<p class="muted" style="font-size:12px;margin-top:8px">' + (c.column === 'ready' ? 'In Ready by: ' : 'Let into Ready by: ') + esc(c.accepted === 'owner' ? 'you' : c.accepted) + '</p>' : c.column === 'ideas' || c.column === 'considering' ? '<p class="muted" style="font-size:12px;margin-top:8px">Not accepted: nobody works it until you do.</p>' : '') + (c.considered ? '<p class="muted" style="font-size:12px;margin-top:4px" data-k="card-considered">' + esc(c.considered.replace(/^considered /, 'In consideration ')) + '</p>' : '') + (c.holder ? '<p class="muted" style="font-size:12px;margin-top:4px" data-k="card-holder">Held by: ' + esc(c.holder.text) + '</p>' : '');
+  const more = (c.accepted && c.column !== 'owner' && c.for !== 'owner' ? '<p class="muted" style="font-size:12px;margin-top:8px">' + (c.column === 'ready' ? 'In Ready by: ' : 'Let into Ready by: ') + esc(c.accepted === 'owner' ? 'you' : c.accepted) + '</p>' : c.column === 'ideas' || c.column === 'considering' ? '<p class="muted" style="font-size:12px;margin-top:8px">Not accepted: nobody works it until you do.</p>' : '') + (c.considered ? '<p class="muted" style="font-size:12px;margin-top:4px" data-k="card-considered">' + esc(c.considered.replace(/^considered /, 'In consideration ')) + '</p>' : '') + (c.outside ? '<p class="muted" style="font-size:12px;margin-top:4px" data-k="card-holder">' + esc("Waits outside the engine's tags" + (tags ? ': ' + tags : '')) + '</p>' : c.holder ? '<p class="muted" style="font-size:12px;margin-top:4px" data-k="card-holder">Held by: ' + esc(c.holder.text) + '</p>' : '');
   return words.length || more ? '<section data-k="t-words">' + words.join('') + more + '</section>' : '';
 }
 function treeLinks(c) {
@@ -3557,7 +3559,7 @@ function toggleEngine() {
   const b = L.st.board || {};
   const on = !!(b.engine || {}).on;
   const run = L.running.length;
-  const ready = L.ready.filter((c) => !c.blocked && !c.unshaped).length;
+  const ready = L.ready.filter((c) => !c.blocked && !c.unshaped && !c.outside).length;
   const wip = b.wip || 0;
   if (on) confirmAct({ title: 'Pause the engine?', body: '<p>' + (run ? plural(run, 'agent') + ' at work ' + (run === 1 ? 'finishes its' : 'finish their') + ' work; the engine starts nothing new until you resume it.' : 'No agent is at work; the engine starts nothing new until you resume it.') + '</p><p class="muted" style="font-size:12.5px;margin-top:8px">Ready keeps its order. Nothing is lost.</p>',
     yes: 'Pause · ' + (run ? plural(run, 'agent') + (run === 1 ? ' finishes, ' : ' finish, ') : '') + 'nothing new starts', icon: 'pause',
