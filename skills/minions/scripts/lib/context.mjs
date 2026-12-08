@@ -290,5 +290,5 @@ export class Ctx {
 }
 
 export function listName(kind) {
-  return { card: 'cards', batch: 'batches', run: 'runs', probe: 'probes', review: 'reviews', decision: 'decisions', question: 'questions', agent: 'agents', lead: 'agents', pruning: 'prunings' }[kind] ?? 'cards';
+  return { card: 'cards', batch: 'batches', run: 'runs', probe: 'probes', review: 'reviews', decision: 'decisions', question: 'questions', agent: 'agents', lead: 'agents', pruning: 'prunings', change: 'changes' }[kind] ?? 'cards';
 }
