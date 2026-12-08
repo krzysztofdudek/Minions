@@ -768,8 +768,10 @@ div.ag.ltile:hover { background: transparent; }
 .body.rules > .gone { flex: none; margin: 0; padding: 9px 12px; border: 1px solid rgba(230,161,92,.45); border-radius: 10px; color: var(--amber); font-size: 13px; }
 .rtools { align-items: flex-start; }
 .rtools .seg .n { font: 500 max(11px, var(--t-min, 0px)) var(--mono); opacity: .75; margin-left: 3px; }
-.rfind { flex: 1 1 260px; max-width: 460px; min-width: 0; display: flex; flex-direction: column; }
-.rfind .srch { max-width: none; }
+.rfind { flex: 1 1 260px; max-width: 520px; min-width: 0; display: flex; flex-direction: column; }
+.rfind .srch { max-width: none; flex: none; }
+.rsugg[hidden] { display: none; }
+#app:not([data-compact]) .rfind { margin-left: auto; }
 .rsugg .k { font: 600 max(10px, var(--t-min, 0px)) var(--mono); letter-spacing: .12em; text-transform: uppercase; }
 .rsugg .v { color: var(--bone); }
 .rsugg .c { font-family: var(--sans); }
@@ -1002,6 +1004,10 @@ div.ag.ltile:hover { background: transparent; }
 #app[data-mode="narrow"] .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #app[data-mode="mid"] .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #app[data-mode="narrow"] .toolbar .seg, #app[data-compact] .toolbar .seg { display: none; }
+#app .toolbar.rtools .seg { display: inline-flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+#app .toolbar.rtools .seg button { white-space: nowrap; flex: none; }
+#app[data-compact] .toolbar.rtools { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
+#app[data-compact] .toolbar.rtools .seg, #app[data-compact] .rfind { max-width: none; width: 100%; flex: none; }
 .coltabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex: none; }
 .coltabs::-webkit-scrollbar { display: none; }
 .coltabs button { flex: none; height: 32px; padding: 0 11px; border-radius: 9px; color: var(--gray); font-size: 12.5px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); }
@@ -2862,19 +2868,10 @@ function reachNow(r) {
 function decidedHtml(list) {
   if (!list.length) return '';
   return '<h3 class="lbl" style="margin-top:16px" data-k="decided-h">Decided without asking <span class="n">' + list.length + '</span></h3>' +
-    '<p class="muted" style="font-size:12.5px;margin-bottom:6px">Rulings agents made on their own since you last marked these seen. Open one to overturn it; work built under it is then held.</p>' +
-    '<ul class="wl" data-list="decided">' + list.map((d) => '<li class="tap" tabindex="0" role="button" aria-haspopup="dialog" data-act="decided" data-arg="' + d.label + '" data-k="decided-' + d.label + '"><div><b>' + esc(d.label) + '</b> ' + esc(d.text) + '</div><div class="how"><b>by ' + esc(whoText(d.by)) + '</b> · ' + esc(d.reach) + ' · ' + tm(d.at) + '</div></li>').join('') + '</ul>';
+    '<p class="muted" style="font-size:12.5px;margin-bottom:6px">Rulings agents made on their own since you last marked these seen. Open one to read it on Rules; to overturn it, tell an agent its label.</p>' +
+    '<ul class="wl" data-list="decided">' + list.map((d) => '<li class="tap" tabindex="0" role="button" data-act="decided" data-arg="' + d.label + '" data-k="decided-' + d.label + '"><div><b>' + esc(d.label) + '</b> ' + esc(d.text) + '</div><div class="how"><b>by ' + esc(whoText(d.by)) + '</b> · ' + esc(d.reach) + ' · ' + tm(d.at) + '</div></li>').join('') + '</ul>';
 }
-function openOverturnDialog(label) {
-  const d = (M().decided || []).find((x) => x.label === label) || (M().rules || []).find((x) => x.label === label) || (M().recordedOnce || []).find((x) => x.label === label);
-  if (!d) return;
-  const body = '<p style="font-size:14px">' + esc(d.text) + '</p><p class="muted" style="font-size:12.5px">decided by ' + esc(whoText(d.by)) + '</p>' +
-    '<label class="flabel" for="ov-words">Your words <small>recorded exactly as typed</small></label><textarea class="field" id="ov-words" rows="2" placeholder="Why it does not hold"></textarea><div class="err" id="ov-err" hidden>Say it in your words.</div>' +
-    '<label class="flabel" for="ov-text">What holds instead <small>optional; it reaches the same briefs</small></label><textarea class="field" id="ov-text" rows="2" placeholder="Leave empty when nothing replaces it"></textarea>';
-  const nb = d.holds || 0;
-  const foot = '<span class="note">' + esc(label) + ' ends. Work built under it and not landed yet is held.</span><button type="button" class="btn quiet" data-dlg="close">Cancel <kbd>Esc</kbd></button><button type="button" class="btn primary" data-dlg="overturnsave" data-rule="' + esc(label) + '">Overturn ' + esc(label) + ' · ' + (nb ? plural(nb, 'batch', 'batches') + ' held' : 'no batch built under it is held') + ' <kbd>' + MOD + ' ↵</kbd></button>';
-  openLayer(dlgShell('ov', 'Overturn ' + esc(label), '', body, foot), { focus: '#ov-words', onKey: (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); DLG.overturnsave($('[data-dlg="overturnsave"]')); return true; } return false; } });
-}
+
 // Rules draws every rule where it hangs, in the same tree as Work (design 7). The tool says where each rule hangs, whom it
 // reaches now, what it holds over, why it ended and what changed; the page only places the rows.
 const RV = { all: 'All', agents: 'By agents', idle: 'Reach nobody', changed: 'Changed' };
@@ -3570,7 +3567,6 @@ const ACT = {
   palette: () => openPalette(),
   keys: () => openKeys(),
   engine: () => toggleEngine(),
-  newrule: () => openRuleDialog(),
   prev: () => stepTurn(-1),
   next: () => stepTurn(1),
   undodone: (a) => undoDone(a),
@@ -3606,7 +3602,6 @@ const ACT = {
   parktag: (a) => askParkTag(a),
   closetag: (a) => askCloseTag(a),
   reopentag: (a) => askReopenTag(a),
-  replacerule: (a) => openRuleDialog(M().rules.find((r) => r.label === a)),
   rule: (a) => go('rules/-/' + a),
   decided: (a) => go('rules/-/' + a),
   rrule: (a) => { S.fromRules = true; go(S.ruleSel === a ? rulesPath(S.rfocus) : rulesPath(S.rfocus, a), true); },
@@ -3626,15 +3621,6 @@ const ACT = {
   rclear: (a) => {
     if (a === 'area') S.rarea = null; else if (a === 'kind') S.rkind = null; else if (a === 'q') S.rq = ''; else { S.rarea = null; S.rkind = null; S.rq = ''; S.rv = 'all'; }
     S.fromRules = true; go(rulesHere(), true);
-  },
-  overturn: (a) => openOverturnDialog(a),
-  endrule: (a) => {
-    const r = M().rules.find((x) => x.label === a); if (!r || isOnce(r)) return;
-    closeLayer(true);
-    const nb = openBriefs(r);
-    confirmAct({ title: 'End rule ' + a + '?', body: '<p style="font-size:14px">' + esc(r.text) + '</p><p class="muted" style="font-size:12.5px;margin-top:8px">' + esc(cap(reachNow(r))) + '. Briefs written from now on leave it out; it stays in the record as ended. Work built under it is kept.</p>',
-      yes: 'End ' + a + (nb ? ' · out of ' + plural(nb, 'open brief') : ' · no open brief holds it'),
-      run: () => doAct({ do: 'end', rule: a }, { text: 'Ended rule ' + a + ': briefs from now on leave it out.' }) });
   },
   seenwords: () => {
     const L = M();
@@ -3661,7 +3647,6 @@ function askBringBack(sel, word) {
   const name = cardsName(sel);
   confirmAct({ title: 'Bring back ' + plural(sel.length, word) + '?', body: '<p style="font-size:14px">' + esc(cap(name)) + ' come back to the board.</p>', yes: 'Bring back ' + plural(sel.length, word), icon: 'bringback', run: () => doAct({ do: 'unpark', cards: sel }, { text: 'Brought back ' + name + '.' }) });
 }
-function openBriefs(r) { const n = r.now || {}; return (n.batches || 0) + (n.reviews || 0); }
 function closeInspector() {
   if (S.screen === 'rules') {
     const k = S.ruleSel ? '[data-rule="' + S.ruleSel + '"] .trow' : S.rbranch ? '[data-k="rb-' + S.rbranch + '"]' : null;
@@ -3733,9 +3718,6 @@ function confirmAct(o) {
   openLayer(dlgShell('cf', esc(o.title), o.sub ? esc(o.sub) : '', o.body || '', foot, 'confirm-dlg'), { focus: '[data-k="confirm-no"]' });
 }
 DLG.confirmyes = () => { const f = DLG._confirm; DLG._confirm = null; closeLayer(true); if (f) f(); };
-DLG.rsreplace = (b) => { const r = M().rules.find((x) => x.label === b.dataset.rule); closeLayer(true); if (r) openRuleDialog(r); };
-DLG.rsend = (b) => ACT.endrule(b.dataset.rule);
-DLG.rsoverturn = (b) => { const l = b.dataset.rule; closeLayer(true); openOverturnDialog(l); };
 
 function openKeys() {
   const row = (label, keys) => '<div><span>' + label + '</span><span>' + keys.map((k) => '<kbd>' + k + '</kbd>').join('') + '</span></div>';
@@ -3761,53 +3743,6 @@ DLG.closeyes = () => {
   const tag = DLG._closeTag;
   closeLayer(true);
   doAct(Object.assign({ do: 'tag', tag, state: 'closed' }, words.trim() ? { words } : {}), { ask: () => askReopenTag(tag), text: 'Closed the tag ' + tag + ' on your word.' });
-};
-
-const REACH = [['all', 'Everyone'], ['lead', 'Lead'], ['worker', 'Workers'], ['reviewer', 'Reviewers']];
-const RULE_REACH = { opts: [], cur: ['all'] };
-Picker.define('reach', () => ({ label: 'Whom it reaches', all: 'Everyone', multi: true, value: RULE_REACH.cur, onChange: (v) => { const had = RULE_REACH.cur.includes('all'); RULE_REACH.cur = v.includes('all') && v.length > 1 ? (had ? v.filter((x) => x !== 'all') : ['all']) : v.length ? v : ['all']; }, options: RULE_REACH.opts.map((x) => ({ value: x[0], label: x[1] })) }));
-function openRuleDialog(replace) {
-  const r = replace || null;
-  const L = M();
-  const opts = REACH.concat(L.tags.map((s) => ['tag:' + s.tag, 'Tag ' + s.tag])).concat(L.areas.map((a) => ['area:' + a, 'Area ' + a]));
-  let cur = ['all'];
-  if (r) {
-    cur = (r.scope || []).filter((s) => s !== 'once');
-    if (!cur.length) cur = ['lead'];
-    for (const s of cur) if (!opts.some((o) => o[0] === s)) opts.push([s, s.replace(':', ' ')]);
-  }
-  RULE_REACH.opts = opts; RULE_REACH.cur = cur;
-  const body = '<label class="flabel" for="nr-text" style="margin-top:4px">The rule</label><textarea class="field" id="nr-text" rows="2" placeholder="What agents must do or never do">' + esc(r ? r.text : '') + '</textarea><div class="err" id="nr-err" hidden>A rule needs its text.</div>' +
-    '<span class="flabel" id="nr-reach-l">Whom it reaches</span>' + Picker.trigger('reach', 'wide') +
-    '<label class="chk"><input type="checkbox" id="nr-boundary"' + (r && r.boundary ? ' checked' : '') + '> A boundary: what no agent ever does, printed first in every brief</label>' +
-    '<label class="flabel" for="nr-words">Your words <small>recorded exactly as typed; leave empty to use the rule</small></label><textarea class="field" id="nr-words" rows="2" placeholder="Say it the way you would in chat"></textarea>';
-  const foot = '<span class="note">' + (r ? 'Rule ' + r.label + ' ends and the new one takes its place. Work built under it is kept.' : 'It reaches the next brief of everyone it names.') + '</span><button type="button" class="btn quiet" data-dlg="close">Cancel <kbd>Esc</kbd></button><button type="button" class="btn primary" data-dlg="rulesave" data-replace="' + (r ? r.label : '') + '">' + (r ? 'Replace rule' : 'Add rule') + ' <kbd>' + MOD + ' ↵</kbd></button>';
-  openLayer(dlgShell('nr', r ? 'Replace rule ' + r.label : 'New rule', '', body, foot), { focus: '#nr-text', onKey: (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); DLG.rulesave($('[data-dlg="rulesave"]')); return true; } return false; } });
-}
-DLG.overturnsave = (b) => {
-  const words = $('#ov-words').value;
-  if (!words.trim()) { $('#ov-err').hidden = false; $('#ov-words').focus(); return; }
-  const text = $('#ov-text').value;
-  const body = { do: 'overturn', rule: b.getAttribute('data-rule'), words };
-  if (text.trim()) body.text = text;
-  closeLayer(true);
-  doAct(body, { text: 'Overturned ' + body.rule + (body.text ? ': what holds instead reaches the same briefs.' : '.') + ' Work built under it and not landed yet is held.' });
-};
-DLG.rulesave = (b) => {
-  const text = $('#nr-text').value;
-  if (!text.trim()) { $('#nr-err').hidden = false; $('#nr-text').focus(); return; }
-  const words = $('#nr-words').value;
-  const scope = RULE_REACH.cur.length ? RULE_REACH.cur : ['all'];
-  const boundary = $('#nr-boundary').checked;
-  const rep = b.getAttribute('data-replace');
-  const body = { do: 'decide', text, scope, boundary };
-  if (words.trim()) body.words = words;
-  if (rep) body.replaces = rep;
-  closeLayer(true);
-  doAct(body, { text: (r) => { const d = String(r.said).match(/^(D[\w-]+)/); return (rep ? 'Replaced rule ' + rep + ' with ' : 'Recorded the new rule ') + (d ? d[1] + ': ' : ': ') + '“' + text + '”. It reaches the next briefs.'; } }).then((r) => {
-    const m = r.ok && String(r.said).match(/^(D[\w-]+)/);
-    if (m) { S.ruleSel = m[1]; history.replaceState(null, '', '#/rules/' + m[1]); render(); setTimeout(() => { const el = app.querySelector('[data-k="rule-' + m[1] + '"]'); if (el) { el.scrollIntoView({ block: 'nearest' }); el.focus({ preventScroll: true }); } }, 0); }
-  });
 };
 
 function filtersHtml() {

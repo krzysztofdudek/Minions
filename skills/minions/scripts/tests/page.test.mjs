@@ -219,9 +219,9 @@ test('page: who is at work, the owner\'s tasks and every list carry no act that 
   const acts = (code) => [...code.matchAll(/data-act="([a-z-]+)"/g)].map((m) => m[1]).filter((a) => RECORD_ACTS.includes(a));
   for (const name of ['waitRow', 'decidedHtml', 'vHealth', 'engineFacts', 'nowTile', 'nowBody', 'nowLine']) assert.deepEqual(acts(pageCode(html, name)), [], `${name} carries an act`);
   assert.deepEqual(acts(pageCode(html, 'nowHtml')), ['engine'], 'the line of who is at work carries the engine\'s switch and nothing else');
-  const rules = pageCode(html, 'vRules');
-  assert.deepEqual(acts(rules.slice(rules.indexOf('const ruleHtml'), rules.indexOf('const why'))), [], 'a rule in the list carries an act');
-  assert.match(rules, /data-act="rule" data-arg="' \+ r\.label/, 'a tap on a rule opens its sheet');
+  const rules = pageCode(html, 'ruleRow');
+  assert.deepEqual(acts(rules), [], 'a rule in the list carries an act');
+  assert.match(rules, /data-act="rrule" data-arg="' \+ esc\(r\.label\) \+ '"/, 'a tap on a rule chooses it, and its details open beside the tree');
   assert.doesNotMatch(html, /function hovActs|function colHtml|function cardBtn|function vLive|function endDrag/);
   const tile = pageCode(html, 'nowTile');
   assert.match(tile, /const href = no != null \? '#\/' \+ planPath\(treePlace\(no\), no\) : '#\/' \+ agentPath\(t\.label\);/, 'a tile chooses its card in the tree, or opens the agent with no card');
@@ -267,10 +267,10 @@ test('page: weighty acts ask first and name what they touch in numbers on their 
   assert.match(pageCode(html, 'askParkTag'), /confirmAct\([^]*yes: \(parked \? 'Bring back ' : 'Put away '\) \+ plural\(open, 'card'\)/);
   assert.match(pageCode(html, 'askReopenTag'), /confirmAct\([^]*yes: 'Reopen it · ' \+ plural\(info\.total, 'card'\)/);
   assert.match(pageCode(html, 'openCloseTag'), /'Close it · ' \+ info\.done \+ ' of ' \+ plural\(info\.total, 'card'\) \+ ' done/);
-  assert.match(body('endrule'), /confirmAct\([^]*yes: 'End ' \+ a \+ \(nb \? ' · out of ' \+ plural\(nb, 'open brief'\)/);
   assert.match(body('seenwords'), /confirmAct\([^]*yes: 'Mark ' \+ \[nw \? plural\(nw, 'act'\)/);
   assert.match(body('protok'), /confirmAct\([^]*yes: 'It is fine · ' \+ stays/);
-  assert.match(pageCode(html, 'openOverturnDialog'), /const nb = d\.holds \|\| 0;[^]*Overturn ' \+ esc\(label\) \+ ' · ' \+ \(nb \? plural\(nb, 'batch', 'batches'\) \+ ' held' : 'no batch built under it is held'\)/);
+  assert.doesNotMatch(acts, /\n  (endrule|replacerule|newrule|overturn): /, 'Rules records nothing: ending, replacing, recording and overturning a rule go to an agent');
+  assert.doesNotMatch(html, /function openOverturnDialog\(|function openRuleDialog\(/);
   assert.doesNotMatch(html, /function openStop|Stop the worker|do: 'stop'/, 'the page stops no agent: Stop went with Live');
   const confirm = pageCode(html, 'confirmAct');
   assert.match(confirm, /\{ focus: '\[data-k="confirm-no"\]' \}/, 'Cancel takes the focus, so Enter does not confirm');
