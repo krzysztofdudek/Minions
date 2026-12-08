@@ -481,6 +481,19 @@ function explanation(e) {
 // the processes still running in a process group: what a killed command left behind in its group, a git call it was waiting on among them
 function groupMembers(pgid) {
   if (!pgid || process.platform === 'win32') return [];
+  // the dev container has no ps, so Linux reads the table from /proc, as lib/bounded.mjs does
+  if (process.platform === 'linux') {
+    return fs.readdirSync('/proc').filter((n) => /^\d+$/.test(n)).flatMap((n) => {
+      try {
+        const stat = fs.readFileSync(`/proc/${n}/stat`, 'utf8');
+        if (Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[2]) !== pgid) return [];
+        const command = fs.readFileSync(`/proc/${n}/cmdline`, 'utf8').split('\0').filter(Boolean).join(' ');
+        return [{ pid: Number(n), command }];
+      } catch {
+        return [];
+      }
+    });
+  }
   const r = spawnSync('ps', ['-A', '-o', 'pid=,pgid=,command='], { encoding: 'utf8', timeout: 15000 });
   return (r.stdout ?? '').split('\n').flatMap((line) => {
     const m = line.trim().match(/^(\d+)\s+(\d+)\s+(.+)$/);
