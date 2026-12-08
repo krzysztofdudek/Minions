@@ -1264,7 +1264,7 @@ export class Board {
       if (k === 'kind') return card.kind === v;
       if (k === 'class') return card.class === v;
       if (k === 'area') return card.area === v || (card.area ?? '').startsWith(v + '/');
-      if (k === 'tag') return card.tags.includes(v);
+      if (k === 'tag') return card.tags.some((t) => t === v || this.tagAncestors(t).includes(v));
       if (k === 'ref') return card.refs.some((r) => r === v || r.startsWith(v.toLowerCase() + ':'));
       if (k === 'by') return v.endsWith('*') ? String(by).startsWith(v.slice(0, -1)) : by === v;
       if (k === 'from') return v === 'remark' && !!card.remark;
