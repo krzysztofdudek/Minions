@@ -71,7 +71,7 @@ Agents cannot change what protects.
 These always need the owner's words:
 
 - `init` and the goal;
-- every configuration key except `wip`, `batch.max`, `stale`, `pr.open` and `pr.visit`.
+- every configuration key except `wip`, `batch.max`, `stale`, `pr.open`, `pr.visit` and `pr.visit.max`.
   That covers the intake, the review mode and its keys, every key of a check (defining one, changing its command, its retries, its timeout), the landing keys, the checkpoint keys, `rounds`, `attempts`, `takeovers`, the models, the runners, the budgets, the shell, `pr.status`, `target` with every `target.<name>`, and `merge.by` with every `merge.by.<name>`;
 - turning the engine on;
 - a decision with `--accepts` or `--boundary`, and one that replaces or ends a decision of the owner;

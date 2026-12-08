@@ -1404,14 +1404,15 @@ function healthLook(M) { return healthTiles(M).filter((x) => x.level === 'warn' 
 function loopName(st) { const r = (st.board && st.board.root) || ''; const parts = r.split(/[\\/]/).filter(Boolean); return parts[parts.length - 1] || 'Minions'; }
 function shortPath(p) { p = String(p || ''); if (p.length <= 34) return p; return p.slice(0, 14) + '…' + p.slice(-18); }
 
-let loading = null, loadAgain = false;
+let loading = null, loadAgain = null;
 async function getJson(url) {
   const r = await fetch(url, { cache: 'no-store' });
   if (!r.ok) { const t = await r.text(); let msg = t; try { msg = JSON.parse(t).error || t; } catch (e) {} throw new Error(msg || ('the server answered ' + r.status)); }
   return r.json();
 }
 function loadState(reason) {
-  if (loading) { loadAgain = true; return loading; }
+  // a refresh that an act asks for keeps its reason while another refresh is in flight, so it is shown at once and not held as a background change
+  if (loading) { if (reason === 'act' || !loadAgain) loadAgain = reason; return loading; }
   loading = getJson('state').then((st) => {
     S.fetchedAt = now();
     if (S.ready && reason !== 'act' && S.loadErr == null && !S.stale && S.connected && timeless(S.data) === timeless(st)) { S.lastUpdate = now(); refreshDetails(); return; }
@@ -1430,7 +1431,7 @@ function loadState(reason) {
     if (!S.ready) skeleton(e.message);
   }).finally(() => {
     loading = null;
-    if (loadAgain) { loadAgain = false; loadState(reason); }
+    if (loadAgain) { const next = loadAgain; loadAgain = null; loadState(next); }
   });
   return loading;
 }

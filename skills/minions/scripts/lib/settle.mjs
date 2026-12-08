@@ -48,7 +48,8 @@ function rawThings(ctx) {
 // the cards in consideration of one tag are planned together, so they are one thing; a card of no tag is one of its own
 function consideredGroups(b) {
   const groups = new Map();
-  for (const c of b.cardsIn('considering').sort(byRank)) {
+  // a card taken out of Ready is no lead's call: a call could only bring it back to work
+  for (const c of b.cardsIn('considering').filter((x) => !x.accepted).sort(byRank)) {
     const tag = planTag(b, c);
     const key = tag ? `considering:tag:${tag}` : `considering:${c.id}`;
     if (!groups.has(key)) groups.set(key, { kind: 'considering', key, ref: tag ? null : c.id, tag: tag ?? undefined, group: true, cards: [], about: [] });

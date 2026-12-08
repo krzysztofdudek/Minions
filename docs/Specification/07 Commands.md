@@ -49,10 +49,10 @@
   `--from` and `--related` add links to the ones the card has; a label that is not a card replaces the card's `from`.
 - `owed`; `owed <system> enter:<column>|leave:<column>|done|back "<text>" --words "…"`; `owed <system> <moment> --off --words "…"`: the table of what is owed outside (6.8).
 - `duties [--all]`; `duty done <n> --note "…"`; `duty skip <n> --why "…"` (6.8).
-- `consider <cards|all> [--note "…"] [--back]`: takes ideas into consideration; `--back` returns them to `ideas`.
-  Any caller may do it, since it lets nothing into work.
-  It refuses a card that is accepted, put away, dropped or in consideration already, and `--back` refuses a card that only shows as considered because a card that came from it is in work (`card 12 is in consideration while card 20 is in work, and nobody moved it there: it goes back to ideas when card 20 leaves Doing`).
-  `accept all` takes the cards in consideration as well as the ideas.
+- `consider <cards|all> [--note "…"] [--back]`: takes ideas, and cards in Ready, into consideration; `--back` returns them to `ideas`, or a card taken out of Ready to Ready.
+  Any caller may do it, since it lets nothing into work; it needs no words of his, for a card in Ready too, and `--back` needs none either.
+  It refuses a card that is put away, dropped or in consideration already, and any card that is neither an idea nor in Ready. `--back` refuses a card that only shows as considered because a card that came from it is in work (`card 12 is in consideration while card 20 is in work, and nobody moved it there: it goes back to ideas when card 20 leaves Doing`).
+  `accept all` takes the cards in consideration as well as the ideas, and puts a card taken out of Ready back into Ready.
 - `pick <cards> [--worker "<model> [provider=<p>] effort=<level>, because <why>"] [--reviewer "…"] --data <yyyy-mm-dd>`: writes who works the cards (11.2): for the worker, the reviewer or both, a model, an effort, a provider when the host has more than one, one line of why, and `--data`, the day of the model data the pick was taken from.
   A pick without a model, an effort or a why, or without the day, is refused and nothing is recorded.
   A pick for one role keeps the other.
@@ -64,6 +64,7 @@
   On a requirement changed since agreed it agrees it again (`agreed again 12: …`, 6.1). The lead accepts an idea about work the owner commissioned (it came from a batch or from a review of one, or its `caused_by` or `from_cards` names an accepted card) with `--note "…"` instead of `--words`; the tool records it as the lead's decision. Any other idea is accepted by his words only.
   `--line "…"` on `accept` (the lead's take-in) is one plain sentence for the owner's daily line of what the lead took, put away and dropped, in the language he writes in: what was done with the card and why. It shows as written under the day's line on For you (10, 4.1 of `board-interface.md`), and the day's line is the lead's intake of the last 24 hours.
 - `mark <cards> dropped|deferred|open --why "…" [--line "…"]` (also `drop`, `defer`, `reopen`; `--line` as on `accept`, for the lead's intake: `drop` and `defer` take it too)
+  Dropping or putting away an accepted card without `--words` is refused: `putting away the accepted card <n> is the owner's: it needs his exact words; nothing is recorded`, and its next move, besides quoting him (left out when an agent of the board calls), is the question that keeps the card out of work until he decides: `ask … --blocks <n>`; his question holds it, and no batch takes it until he answers.
 - `move <card> --top | --bottom | --before <card> | --after <card>`: `--before` and `--after` put the card right before or after the other one in the whole order (6.1).
   The two may stand in different columns; a card that is in work, landed, declared done, dropped or a delivered requirement is refused on either side, and so is the card itself.
   `--top` and `--bottom` put the card before the first or after the last other card of its own column.
@@ -73,11 +74,11 @@
 - `probe <card> "<command>" [--at <commit>]`; `probe retire <P> …`; `probe exclusive <P> [--off] --why "…"` (the probe runs alone at a landing and in a gate on an interval, 6.4); `probes` (lists them with their last result)
 - `exhibit <card> <file> [--caption "…"]`: copies the file into `local/exhibits/<card>/` and records it.
 - `send <cards> --to <file>`; `send --results <cards|all> --to <file>`; `send --back <cards>`; `take <file>` (7.10).
-- `decide "<text>" [--scope <s>]… [--replaces <D>] [--over <D>] [--accepts "<selector>"] [--until <card, tag or date>] [--boundary]` Scopes: `lead` (the owner's default), `all`, `worker`, `reviewer`, `once` (recorded, reaches nobody), `area:<a>`, `tag:<t>`, `card:<cards>`.
+- `decide "<text>" [--scope <s>]… [--replaces <D>] [--over <D>] [--accepts "<selector>"] [--until <card, tag or date>] [--boundary]` Scopes: `lead`, `all`, `worker`, `reviewer`, `once` (recorded, reaches nobody), `area:<a>`, `tag:<t>`, `card:<cards>`. There is no default scope.
   Several scopes of one kind (roles, areas, tags, cards) mean "or", and scopes of different kinds "and", met by one and the same card of a brief: `--scope tag:a --scope tag:b --scope area:api --scope reviewer` reaches the reviewer of a card in area `api` that carries `a` or `b`, and a brief whose one card is in `api` and whose other card carries `a` holds no such rule. A decision recorded before 0.4.0 keeps the meaning it was recorded with: each scope "and" the others, each met by any card of the brief.
   `card:<cards>` reaches a card and every card that came from it (`from_cards`), at any depth.
   `tag:<t>` reaches every card that carries the tag or a tag under it, at any depth (6.5), read from the tree as it stands when a brief is written: a card filed later is reached, and after a tag moves to another parent its cards get the rules of the new branch and no longer those of the old one.
-  An agent's decision without `--scope` is refused with the scopes to choose from, the areas and open tags of the board named, and nothing is recorded; `--scope once` is a scope.
+  A decision without `--scope` is refused, whether it comes with the owner's words or without them: the refusal names the scopes to choose from, the areas and open tags of the board, and nothing is recorded; `--scope once` is a scope.
   A decision scoped to `tag:<t>` ends while that tag or a tag above it is closed (6.5).
   A decision with `--until` ends when that card is done or that tag is closed; one brought over from a Jarl loop also ends while that card is dropped or put away (7.11).
   `--until <YYYY-MM-DD>` is a date: the decision stops reaching anyone at the start of that day, by the local day of the machine that reads the record.
@@ -148,6 +149,7 @@
   An answer without `--pick` to a question whose options carry acts records only the answer, and `next` lists it as an answer to act on until every one of the acts holds or the console settles it; when one of them already held at the time of the answer, only the console settles it: `answer <Q> --pick <n>|none --words "…"` on the answered question does the act of option `<n>` (refused, it records nothing), or records that none is done.
   Anyone may record the answer to a question to someone outside; `--who` says who gave it, is required there and is refused for any other question.
   The decision reads `<question> Answer from <who>: <text>`.
+  A ruling keeps no card out of work: the lead's own answer to a stuck question frees the card it held. When the lead answered an earlier stuck question on the same card too, and the card is accepted and not done, the tool adds `card <n> stopped before, and a ruling freed it then too: it goes on in work again. A ruling keeps no card out of work; to keep it out until the owner decides, ask him: minions ask … --blocks <n>; his question holds it until he answers`.
   A lead that passes a stuck question to the owner answers it `answer <Q> "asked the owner: <Q2>"`, naming his open question: no decision is recorded, the cards the question held wait on Q2 as if it had been asked with `--blocks` (an option it gave meanwhile stops standing, and so does its default), and no worker starts until he answers Q2; his answer then becomes the answer to the lead's question, which the next brief of each card prints.
   When the question had a default and the answer does not keep it, the tool prints: `the default was in force since <time>: file what must be undone (minions add … --kind defect --from <Q>)`, then lists and holds the batches built under that default as `overturn` does.
   An answer with `--pick` (and every pick on the page) keeps the default exactly when the option picked is the default, in any language.
@@ -232,6 +234,7 @@ boundaries and rules for you:
 - `show <label> [--tree] [--doc]`: everything about one entity, compact.
   A card's document comes last, under `document (<n> characters):`, each line indented by two spaces; `show <card> --doc` prints the document alone, as it was filed, and refuses a card that has none.
   A card in consideration says who took it in, when and with what note (`considered: by lead at <time>: <note>`), or which card in work holds it there (`considered: while card 20 (<title>) is in work, with nobody moving it`).
+  Its `held by` line names the session that analyses it (`held by: the session <name>, which plans it with the owner, until it has left it alone for <stale> min`), for a card taken out of Ready too.
   A card's links follow its other lines: `came from: <cards>`, `came from it: <cards>` (the cards whose `from` names it) and `related: <cards>`, each card as `<no> <title> (<column>)`.
   With `--tree` the first two follow the links to any depth, one card a line, indented by depth; a card met again on the way is marked `(shown above)` and not followed.
   A card with a plain line shows it first (`for the owner: …`) and its why under it as `why, for agents: …`; a card without one shows `why: …` as before.
@@ -284,6 +287,7 @@ boundaries and rules for you:
   It does not take `--by` or `--done`, records nothing and does not move his `seen` (4.1).
   `plan --json` gives `{ plan, titles }`, as the board state carries them (10.2).
   `help plan` prints the usage.
+  `help kinds` prints one table: each kind and state, whether the engine works it, and the command that moves a card between work and analysis. The session start of a console prints the same table.
 - `filed --ref <system>:<key>…`: for a pass that feeds the board (6.7), for each reference given: `jira:ABC-12: filed as 12 (ready) "<title>", 14 (dropped) "<title>"`, or `jira:ABC-12: none filed`.
   `--json` gives `{ refs: [{ ref, cards: [{ no, title, column }] }] }`.
   It records nothing.

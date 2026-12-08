@@ -10,6 +10,8 @@ import { inEnglish } from './english.mjs';
 import { clockMs } from './clock.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
+// a batch sent back for what its worker did not cause costs it no attempt
+const FREE_BACKS = new Set(['below', 'question', 'criteria', 'wording']);
 const TOOL_TAGS = new Set(['blocker', 'flaky']);
 
 export const MARKERS_ITEM = 'conflict markers the owner cleared: ';
@@ -390,7 +392,7 @@ export class Board {
     const tips = new Set();
     let owed = 0;
     for (const f of batch.fails) {
-      if ((f.kind === 'below' || f.kind === 'question') && f.n > since) {
+      if (FREE_BACKS.has(f.kind) && f.n > since) {
         const next = workers.find((a) => a.n > f.n);
         if (next) free.add(next.id);
         else if (f.n === batch.lastBack?.n && workers.length) owed = 1;
@@ -410,7 +412,7 @@ export class Board {
   attemptsUsed(batch) {
     const since = batch.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
     if ([...this.agents.values()].some((a) => a.ref === batch.id && a.role === 'worker' && isAttempt(a) && a.n > since)) return this.workerAttempts(batch);
-    const backs = batch.backList.filter((f) => f.n > since && f.kind !== 'below' && f.kind !== 'question');
+    const backs = batch.backList.filter((f) => f.n > since && !FREE_BACKS.has(f.kind));
     const tips = new Set();
     let free = 0;
     backs.forEach((f, i) => {
@@ -743,13 +745,13 @@ export class Board {
       if (card.mark === 'deferred' || this.seriesParked(card)) return 'parked';
       if (card.for === 'owner') return 'owner';
       if (!card.accepted) return this.considered(card) ? 'considering' : 'ideas';
-      return 'ready';
+      return card.considered ? 'considering' : 'ready';
     });
   }
 
   considered(card) {
-    if (card.accepted) return null;
-    const inWork = this.ledTo(card).find((c) => this.inOpenBatch(c)) ?? null;
+    if (card.accepted && !card.considered) return null;
+    const inWork = card.accepted ? null : (this.ledTo(card).find((c) => this.inOpenBatch(c)) ?? null);
     if (!card.considered && !inWork) return null;
     return { ...(card.considered ?? {}), explicit: !!card.considered, inWork };
   }
@@ -1559,7 +1561,7 @@ export class Board {
       if (pending.length) out.push({ card: c, pending });
     }
     for (const s of this.series.values()) {
-      if (s.state === 'closed') continue;
+      if (this.tagInClosedBranch(s.tag)) continue;
       const pending = s.criteria.map((c, i) => ({ c, i })).filter((x) => x.c.by === 'owner' && !s.ticks.has(x.i) && !s.ticks.has('all'));
       if (pending.length) out.push({ series: s, pending });
     }
@@ -1592,6 +1594,11 @@ export class Board {
 
   tagInClosedBranch(tag) {
     return this.closedAbove(tag) !== null;
+  }
+
+  // a tag under a closed tag reads as closed; the record of the tag itself is left as it is
+  tagState(tag) {
+    return this.tagInClosedBranch(tag) ? 'closed' : (this.series.get(tag)?.state ?? 'open');
   }
 
   tagSubtree(tag) {
@@ -1728,6 +1735,8 @@ function toolSawIt(b, card) {
 }
 
 function acceptAtAdd(b, card, e) {
+  // this check comes before the owner's words: they would accept an idea otherwise
+  if (card.kind === 'idea') return null;
   if (e.by === 'owner') return { rule: 'owner', by: 'owner', n: e.n };
   if (card.for === 'owner') return null;
   if (e.imported) return null;
@@ -2049,6 +2058,7 @@ const HANDLERS = {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
       if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : 'accept', by: e.by, n: e.n };
+      if (c) c.considered = null;
       if (c && e.unshown) c.unshownWork = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
       if (c) pinAgreed(c, e);
     }
@@ -2237,7 +2247,7 @@ const HANDLERS = {
     batch.green = null;
     if (e.kind === 'closed') batch.pr = null;
     batch.state = 'back';
-    if (e.kind !== 'question') batch.backs++;
+    if (e.kind !== 'question' && e.kind !== 'criteria' && e.kind !== 'wording') batch.backs++;
     batch.backList.push(f);
     batch.lastBack = f;
     buildsUnder(b, batch, e.at);
