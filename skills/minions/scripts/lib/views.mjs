@@ -453,7 +453,8 @@ export function evidence(ctx, card) {
       if (it.ok) ev.push({ level: 'seen', text: `probe P${p.no} green at ${short(it.detail.run.commit)} (R${it.detail.run.no})` });
       else {
         const last = b.lastRun((r) => r.probe === p.id && r.state === 'done', b.runsOfProbe(p.id));
-        if (last && (last.exit !== 0 || last.tampered) && (card.landed || card.done || b.inOpenBatch(card))) ev.push({ level: last.expect === 'fail' ? 'pending' : 'failed', text: `probe P${p.no} red (R${last.no})${last.expect === 'fail' ? ' before the work' : ''}` });
+        if (last && last.exit === CUT_OFF && !last.tampered && (card.landed || card.done || b.inOpenBatch(card))) ev.push({ level: 'pending', text: `probe P${p.no} not run (R${last.no})${last.expect === 'fail' ? ' before the work' : ''}` });
+        else if (last && (last.exit !== 0 || last.tampered) && (card.landed || card.done || b.inOpenBatch(card))) ev.push({ level: last.expect === 'fail' ? 'pending' : 'failed', text: `probe P${p.no} red (R${last.no})${last.expect === 'fail' ? ' before the work' : ''}` });
         else ev.push({ level: 'pending', text: `probe P${p.no}: \`${cut(p.cmd, 80)}\`` });
       }
       continue;
@@ -991,7 +992,7 @@ export function cmdProbes(ctx) {
     const last = b.lastRun((r) => r.probe === p.id && r.state === 'done', b.runsOfProbe(p.id)) ?? b.runs.get(p.run);
     const standing = !p.retired && c && b.isDone(c);
     rows.push({
-      line: `P${p.no} card ${c?.no}${p.retired ? ' · retired' : standing ? ' · standing' : ''}${p.exclusive ? ' · runs alone' : ''} · last ${last ? (last.exit === 0 && !last.tampered ? 'green' : last.tampered ? 'tampered' : 'red') + ` (R${last.no})` : 'never run'} · ${cut(p.cmd, 70)}`,
+      line: `P${p.no} card ${c?.no}${p.retired ? ' · retired' : standing ? ' · standing' : ''}${p.exclusive ? ' · runs alone' : ''} · last ${last ? (last.exit === 0 && !last.tampered ? 'green' : last.tampered ? 'tampered' : last.exit === CUT_OFF ? 'not run' : 'red') + ` (R${last.no})` : 'never run'} · ${cut(p.cmd, 70)}`,
       json: { label: `P${p.no}`, card: c?.no, cmd: p.cmd, retired: !!p.retired, standing, exclusive: !!p.exclusive, last: last ? { run: `R${last.no}`, exit: last.exit } : null },
     });
   }

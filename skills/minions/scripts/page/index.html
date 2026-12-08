@@ -2881,7 +2881,7 @@ function treeTech(c) {
   if ((c.probes || []).length) t += '<section><span class="lbl">Probes</span>' + c.probes.map((p) => {
     const before = p.runs.filter((r) => r.expect === 'fail');
     const after = p.runs.filter((r) => r.expect !== 'fail');
-    const runEv = (r) => r ? ev(r.exit === 0 && !r.tampered ? 'seen' : 'failed', (r.exit === 0 && !r.tampered ? 'green' : r.tampered ? 'tampered' : 'red') + ' at ' + (r.commit || '?') + ' (' + r.label + ')', ' ') : ev('pending', 'runs at the landing', ' ');
+    const runEv = (r) => r ? (r.exit === 124 && !r.tampered ? ev('pending', 'not run at ' + (r.commit || '?') + ' (' + r.label + ')', ' ') : ev(r.exit === 0 && !r.tampered ? 'seen' : 'failed', (r.exit === 0 && !r.tampered ? 'green' : r.tampered ? 'tampered' : 'red') + ' at ' + (r.commit || '?') + ' (' + r.label + ')', ' ')) : ev('pending', 'runs at the landing', ' ');
     return '<div class="probe"><b class="mono" style="font-size:12px">' + esc(p.label) + '</b>' + (p.retired ? ' <span class="muted" style="font-size:12px">retired</span>' : '') + '<code>' + esc(p.cmd) + '</code><div class="pr"><span>before ' + runEv(before[before.length - 1] || p.runs[0]) + '</span><span>after ' + runEv(after[after.length - 1]) + '</span></div></div>';
   }).join('') + '</section>';
   if ((c.findings || []).length) t += '<section><span class="lbl">Added by findings</span><ul class="findings">' + c.findings.map((f) => '<li>' + esc(f.plain || f.title) + (f.from ? ' <span class="muted">· ' + esc(f.from) + '</span>' : '') + '</li>').join('') + '</ul></section>';
