@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { withEnv, script, wtOf, commitFile } from './helpers.mjs';
 
@@ -46,6 +47,8 @@ function spans(file, { first = false } = {}) {
 }
 
 const overlap = (a, b) => a.start < b.end && b.start < a.end;
+
+const atOnceOf = (at, names) => Math.max(...names.map((a) => names.filter((b) => at[b].start <= at[a].start && at[a].start < at[b].end).length));
 
 function probeRuns(e, from) {
   return e.events().filter((x) => x.do === 'run' && x.probe && x.n > from).map((x) => {
@@ -108,7 +111,7 @@ test('an interval gate runs the standing probes several at once, an exclusive on
   assert.match(e.ok(['report', 'B2', '--done', 'all'], { cwd: wt }), /B2 landed at /);
   const at = spans(times, { first: true });
   assert.deepEqual(Object.keys(at).sort(), ['p1', 'p2', 'p3', 'p4', 'p5']);
-  assert.ok(overlap(at.p1, at.p2), 'p1 and p2 run at once');
+  assert.equal(atOnceOf(at, ['p1', 'p2', 'p4', 'p5']), Math.min(2, Math.max(1, os.availableParallelism() - 1)), 'the standing probes run as many at once as the machine has cores less one, not land.parallel');
   for (const k of ['p1', 'p2', 'p4', 'p5']) assert.ok(!overlap(at.p3, at[k]), `the exclusive p3 runs without ${k}`);
   assert.deepEqual(probeRuns(e, from).filter((r) => r.where === 'target').map((r) => [r.probe, r.exit]), [['p1', 0], ['p2', 3], ['p3', 0], ['p4', 3], ['p5', 0]]);
   const g = e.events().filter((x) => x.do === 'gate' && x.gate === 'probes').at(-1);

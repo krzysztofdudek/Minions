@@ -211,9 +211,9 @@ export function runProbe(ctx, probe, cwd, { expect = 'pass', where, batch, group
 
 const red = (r) => r.exit !== 0 || !!r.tampered;
 
-// Runs probes that should pass, several at once up to land.parallel, and records them as one after another would: in the order given, ending with the first red.
+// Runs probes that should pass, several at once up to land.parallel (or the limit given), and records them as one after another would: in the order given, ending with the first red.
 export function runProbes(ctx, probes, cwd, opts = {}) {
-  const limit = ctx.board().config.get('land.parallel');
+  const limit = opts.limit ?? ctx.board().config.get('land.parallel');
   const out = [];
   let i = 0;
   while (i < probes.length) {
