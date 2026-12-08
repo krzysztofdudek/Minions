@@ -27,8 +27,8 @@ test('an [owner] criterion of a requirement is proven only by a tick given after
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
   e.ok(['done', '2', '--note', 'built']);
   e.ok(['see', '2', '--note', 'looked', '--by', 'tester']);
-  e.ok(['edit', '1', '--doc', '-'], { input: NEW_TAX });
-  e.ok(['accept', '1', '--words', 'eight percent']);
+  assert.match(e.ok(['edit', '1', '--doc', '-'], { input: NEW_TAX }), /^C1 proposed: the document of requirement 1 /m);
+  e.ok(['change', 'apply', 'C1', '--words', 'eight percent']);
   e.ok(['confirm', '2', '--note', 'the line takes the rate from the settings', '--by', 'tester']);
   e.ok(['cut', '1', '--finished', '--note', 'the line is all of it']);
   e.ok(['see', '1', '--note', 'an invoice shows 8%', '--by', 'tester']);
@@ -45,8 +45,8 @@ test('a card built to the earlier text keeps a requirement from being delivered 
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
   e.ok(['done', '2', '--note', 'built']);
   e.ok(['see', '2', '--note', 'looked', '--by', 'tester']);
-  e.ok(['edit', '1', '--doc', '-'], { input: NEW_TAX });
-  e.ok(['accept', '1', '--words', 'eight percent']);
+  assert.match(e.ok(['edit', '1', '--doc', '-'], { input: NEW_TAX }), /^C1 proposed: the document of requirement 1 /m);
+  e.ok(['change', 'apply', 'C1', '--words', 'eight percent']);
   e.ok(['cut', '1', '--finished', '--note', 'the line is all of it']);
   e.ok(['see', '1', '--note', 'an invoice shows a tax', '--by', 'tester']);
   assert.equal(e.json(['show', '1']).column, 'agreed');
@@ -64,12 +64,13 @@ test('a card back in Ready from a cancelled batch is built again, so it loses th
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[see] an invoice shows the tax', '--doc', '-', '--words', 'agreed'], { input: TAX });
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
   e.ok(['dispatch', '2']);
-  e.ok(['edit', '1', '--doc', '-'], { input: NEW_TAX });
+  assert.match(e.ok(['edit', '1', '--doc', '-'], { input: NEW_TAX }), /^C1 proposed: the document of requirement 1 /m);
+  assert.doesNotMatch(e.ok(['show', '2']), /built to the earlier text/, 'the earlier text holds while the change waits');
+  e.ok(['change', 'apply', 'C1', '--words', 'eight percent']);
   assert.match(e.ok(['show', '2']), /built to the earlier text of requirement 1/);
   e.ok(['cancel', 'B1', '--why', 'the rate changed', '--words', 'stop it']);
   assert.equal(e.json(['show', '2']).column, 'ready');
   assert.doesNotMatch(e.ok(['show', '2']), /built to the earlier text/);
-  e.ok(['accept', '1', '--words', 'eight percent']);
   assert.doesNotMatch(e.ok(['next']), /confirm 2/);
 }));
 

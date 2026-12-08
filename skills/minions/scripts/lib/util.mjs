@@ -460,3 +460,10 @@ export function lineDiff(was, now) {
   }
   return out;
 }
+
+export function drained(steps) {
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
+}

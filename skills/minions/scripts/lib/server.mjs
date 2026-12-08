@@ -49,9 +49,10 @@ export function sendJson(res, status, obj) {
   send(res, status, JSON.stringify(obj), 'application/json; charset=utf-8');
 }
 
-export function sendPacked(res, json, packs = new Map()) {
+export function sendPacked(res, json, packs = new Map(), rebuilding = false) {
   const encoding = encodingOf(res.req.headers['accept-encoding']);
   const headers = { vary: 'accept-encoding', ...NO_FRAMES };
+  if (rebuilding) headers['x-minions-rebuilding'] = '1';
   let body = json;
   if (encoding) {
     if (!packs.has(encoding)) packs.set(encoding, packed(json, encoding, MOVING));
@@ -197,7 +198,10 @@ export function changeSignature(root) {
 
 export const STATE_MAX_AGE = 30000;
 export const STATE_MOMENT = 1000;
-const STATE_KEEP = 4;
+// the age figures change in steps of this many seconds: each step packs the whole board again for every moment held
+const AGE_STEP = 10;
+// fewer moments than the open pages hold makes every request rebuild its moment
+const STATE_KEEP = 8;
 const STATE_WORKER = fileURLToPath(new URL('./state-worker.mjs', import.meta.url));
 
 // A running engine changes the record every few seconds, and a busy board takes seconds to build;
@@ -206,6 +210,7 @@ const STATE_WORKER = fileURLToPath(new URL('./state-worker.mjs', import.meta.url
 export const settle = (built) => ((built.took ?? 0) < 250 ? 0 : 3 * built.took);
 // a build shorter than this is redone on every change; a longer one waits for three times its own length, so that builds do not pile up
 const QUICK_BUILD = 100;
+const DETAILS_AFTER = 5000;
 const windowOf = (built) => ((built.took ?? 0) < QUICK_BUILD ? 0 : 3 * built.took);
 
 function stamp(file) {
@@ -327,8 +332,11 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
   const running = new Map();
   const timers = new Map();
   const worker = stateWorker(root);
+  // details have a thread of their own: a build of the board takes seconds, and a card opened meanwhile must not wait behind it
+  const reader = stateWorker(root);
   let drops = 0;
   let builds = 0;
+  let closed = false;
   const gen = () => changes?.gen ?? 0;
   // the worker reports the builds it made: one for each change of the board, however many moments read it
   const ask = (job) => worker.ask({ ...job, drops, maxAge }).then((r) => {
@@ -412,24 +420,37 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
     return h.latest.get(enc) ?? h.asking.get(key);
   };
   return {
-    warm: () => { kick(null).catch(() => {}); },
+    // the board comes first: the details thread starts reading once it is built, or after a few seconds on a board that takes longer,
+    // so that a small board is not slowed at the start and a large one does not make its details wait for the whole build
+    warm: () => {
+      let started = false;
+      const details = () => {
+        if (started || closed) return;
+        started = true;
+        reader.ask({ kind: 'warm', drops, maxAge }).catch(() => {});
+      };
+      setTimeout(details, DETAILS_AFTER).unref();
+      kick(null).then(details, details);
+    },
     drop: () => { drops += 1; },
     send: async (res, since = null) => {
       const a = await answer(since);
       if (a.building) return sendState(res, JSON.stringify({ building: true }), 'identity');
-      const age = Math.round((realMs() - a.h.at) / 1000);
+      const age = Math.floor((realMs() - a.h.at) / (AGE_STEP * 1000)) * AGE_STEP;
       const enc = encodingOf(res.req.headers['accept-encoding']) ?? 'identity';
       sendState(res, await bodyOf(a.h, a.h.since, age, enc), enc, a.rebuilding);
     },
     builds: () => builds,
     state: (since = null) => ask({ kind: 'state', since, have: null }).then((m) => JSON.parse(m.packs.identity)),
-    detail: (job) => ask(job),
+    detail: (job) => reader.ask({ ...job, drops, maxAge }),
     summary: (hubPid) => ask({ kind: 'summary', arg: hubPid }).then((r) => JSON.parse(r.json)),
     close: () => {
+      closed = true;
       for (const t of timers.values()) clearTimeout(t);
       timers.clear();
       held.clear();
       worker.close();
+      reader.close();
     },
   };
 }
@@ -556,7 +577,7 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
               : { kind: 'health', arg: url.searchParams.get('health') };
         const r = await state.detail(detail);
         if (r.refusal != null) return sendJson(res, 404, { error: r.refusal });
-        return sendPacked(res, r.json);
+        return sendPacked(res, r.json, undefined, r.rebuilding);
       }
       if (req.method === 'GET' && p === '/events') return changes.add(res);
       if (req.method === 'GET' && p === '/done') return sendJson(res, 200, { list: readDone(root) });
