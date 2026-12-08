@@ -1389,10 +1389,28 @@ function probeExclusive(ctx) {
 function probeRetire(ctx) {
   const a = ctx.args;
   const p = ctx.resolve(a.pos[1] ?? '', ['probe']);
+  if (a.has('decision')) return probeRetireUnder(ctx, p);
   ctx.requireOwner('retiring a probe');
   if (p.retired) throw new Refusal(`P${p.no} is retired already`, ctx.cmd('probes'));
   ctx.append([{ do: 'probe.retire', probe: p.id, why: a.get('why') }]);
   ctx.out(`P${p.no} retired: it guards nothing now`);
+}
+
+function probeRetireUnder(ctx, p) {
+  const a = ctx.args;
+  if (ctx.who.by !== 'lead') {
+    const from = ctx.isOwner ? 'the owner, who retires with his own words and no decision' : ctx.who.by;
+    throw new Refusal(`only the lead retires a probe under a decision: this call comes from ${from}; nothing is recorded`, ctx.retry('', { drop: ['decision'] }));
+  }
+  if (p.retired) throw new Refusal(`P${p.no} is retired already`, ctx.cmd('probes'));
+  const d = ctx.resolve(a.get('decision'), ['decision']);
+  const b = ctx.board();
+  if (d.by !== 'owner') throw new Refusal(`D${d.no} is not the owner's: only a standing decision of his covers a probe's retirement; nothing is recorded`, ctx.cmd('list decisions'));
+  if (!b.decisionInForce(d)) throw new Refusal(`D${d.no} is not in force, so it covers nothing; nothing is recorded`, ctx.cmd('list decisions'));
+  const card = b.cards.get(p.card);
+  if (!b.reaches(d, 'lead', card ? [card] : [])) throw new Refusal(`D${d.no} reaches nobody who would retire P${p.no}, so it covers nothing; nothing is recorded`, ctx.cmd('list decisions'));
+  ctx.append([{ do: 'probe.retire', probe: p.id, why: a.get('why') ?? d.text, decision: d.id }]);
+  ctx.out(`P${p.no} retired under D${d.no}: it guards nothing now`);
 }
 
 export function cmdExhibit(ctx) {
