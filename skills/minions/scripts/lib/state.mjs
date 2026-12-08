@@ -1337,7 +1337,7 @@ export class Board {
   }
 
   suspended(card) {
-    return card.kind === 'requirement' && this.requirementStage(card) === 'stale';
+    return card.kind === 'requirement' && !!card.accepted && (this.staleAbove(card).length > 0 || this.staleQuotes(card).length > 0) && !this.prunedBy(card).length;
   }
 
   suspendedUntil(card) {
