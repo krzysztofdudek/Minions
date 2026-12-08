@@ -136,6 +136,17 @@ You judge work you did not write. Scope: <from, 7 characters>..<to, 7 characters
    2. [see] <text>               said: "<worker's proof line>"
    3. probe P4                   seen: red before, green at <commit>
 
+## What you check
+This list is finite: the requirements below, the criteria of the cards in scope above, the prunings under Pruned in reach of your cards, and what the tool already guards. Nothing outside it is yours to enforce: a finding that breaks none of it is beyond.
+Requirements the cards deliver:
+- 8 · <title>   [agreed] · cards here: 21
+   1. [owner] <text>
+- card 22 came from no requirement: it is its own, and its criteria above are its boundary
+What the tool already guards, not yours to check again:
+- the landing check fast runs on every landing; what ran is under What the tool saw
+- 40 standing probes run on the target, 1 of them on cards under these requirements:
+   P3 (card 17): `<its command>`
+
 ## What the tool saw
 R12 fast green · 41 s · <commit>
 Not covered, as the worker said: <text>
@@ -153,7 +164,7 @@ Changes to what protects, not cleared (1); you judge each one:   (only with revi
 ## How you review
 1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. `minions log R12` shows its output.
 2. Look first at what was only said: the proof lines and the [see] criteria. Judge each card's changelog line by the changelog rules: one idea in the user's terms, true of what landed, in the right group. A change a user meets with no line, or a line for one nobody notices, is a finding with "blocks": false.      (the second and third sentences only when a card carries a line or the checkout has a CHANGELOG.md; each card with a line has `   changelog line: <Group>: <line>` after its criteria under Cards in scope)
-3. Hunt for what the criteria do not name. Write small probes of your own and run them. A probe is one command that exits 1 while the defect exists, and with another code when it cannot look: only exit 1 shows the defect. Keep probe files under <probes path>/V2-k3f9a0qz/ and name them in the command as {probes}/V2-k3f9a0qz/<file>.
+3. Hunt for what the proof does not show, inside what you check: the requirements and criteria of the cards in scope, the prunings in reach and what the tool already guards. Write small probes of your own and run them. A probe is one command that exits 1 while the defect exists, and with another code when it cannot look: only exit 1 shows the defect. Keep probe files under <probes path>/V2-k3f9a0qz/ and name them in the command as {probes}/V2-k3f9a0qz/<file>.
 4. A finding blocks only when a real user of the result would hit it, and only with a probe that fails now. If the probe passes, the finding becomes an ordinary card.
 5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. File only what a person using the product would plausibly hit, never a case that happens once a year to one in a thousand.
 6. Every finding carries "plain": 1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it; no file, function or setting names, no card or batch numbers, no terms of the tool. His words: "<the owner's latest words>". "title" and "why" are for agents. Give each finding a difficulty, how hard the work is: mechanical (one obvious way), ordinary (usual work), hard (the worker has to design or find a cause), hardest (a miss costs the most to find).
@@ -169,6 +180,8 @@ Then run: minions verdict V2
 
 9. Your last message is the tool's answer line and nothing else.
 ```
+
+`What you check` is the reviewer's whole list (requirement 1152, 4.3): each requirement the cards in scope stand under, nearest first, with its stage (`stale` when a quote of it went stale, else its column) and its own criteria, or `no criterion of its own: its document and the cards cut from it say what it holds`; a line for each card that came from no requirement; the landing checks; and the count of standing probes on the target, listing those (15 at most, then `and <n> more: minions list probes`) whose cards stand under the same requirements and are not in scope. The prunings in reach follow under `Pruned in reach of your cards` (8.1).
 
 When the brief lists changes to what protects (7.6), a rule follows the rules on findings: `Changes to what protects: judge each one listed under What the tool saw. Clear it when it is right (a test that went with the code it tested, a probe whose card changed, a file that is meant to be large), with the reason in one line; that reason is shown as what you said, never as something seen. Doubt it when it loosens what protects the owner without a reason the cards give: write one plain line for him, and the lead asks him whether to keep the change or file the card that restores it. A verdict that leaves one unjudged is refused.`, and the JSON example gains `"flags": [{"flag": "B3", "clear": "<why it is right>"}, {"flag": "P2", "doubt": "<one plain line for the owner>"}]`, with the labels of the first two listed.
 
