@@ -150,6 +150,9 @@ test('a proposal reaches the owner only when ordered work cannot finish without 
 
   const against = filedNo(round([finding({ title: 'a fee on top of the lines', argues: { owner: 'D1', quote: 'nikt nie płaci więcej' } })]));
   assert.match(item(against).line, /proposal, since it goes against your words in D1/);
+  assert.equal(item(against).name, String(against), 'a proposal is named by its card number, as an idea is');
+  assert.deepEqual(item(against).say.map((s) => s.said), [`${against}: accept`, `${against}: put away`, `${against}: drop`]);
+  assert.equal(item(against).say[0].means, 'it is agreed, and cards can be cut from it', 'accepting a proposed requirement agrees it');
 
   const ordered = Number(e.ok(['add', '--tag', 'feature:work', 'statements', '--from', '1', '--c', '[see] a statement lists every invoice', '--area', 'c', '--words', 'w']).match(/^(\d+)\b/m)[1]);
   const stopping = filedNo(round([finding({ title: 'a statement needs a cut-off day', beyond: true, stops: ordered })]));

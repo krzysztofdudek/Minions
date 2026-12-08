@@ -99,7 +99,7 @@ A rule on roles, areas or the whole board stands outside the tree and changes as
 The tool records a change above as a proposal `C<n>`, and nothing of it holds: the earlier text, the branch as it stands and the rule as it reads hold until it is applied.
 The proposal lists what it touches: `requirements under it: 2 (agreed)`, `cards in work under it: 3 (B2)`, `checks of those cards: card 3: [run] … · P1 of card 3`.
 One line counts them: `C1 touches 1 requirement, 1 card in work and 2 checks; 2 other cards hang under it`.
-`show C1` reads it back, with the difference it would make to a requirement's text; `list changes` lists those that wait.
+`show C1` reads it back, with the difference it would make to a requirement's text; `list changes` lists those that wait. A change that only his words apply (a pruning, a lift, or one his words alone make) waits on For you under the name `C1`, which he answers with `C1: yes`, `C1: drop` or `C1: later`; the session's own changes wait on the session, and reach him only as one question.
 The session applies a change that alters nothing the owner gets: `change apply C1 --note "<why it alters nothing he gets>"`.
 Such a change keeps the requirement agreed, and nothing under it turns stale.
 Any other change is one question to the owner with what it touches, applied on his yes (`change apply C1 --words "…"`).

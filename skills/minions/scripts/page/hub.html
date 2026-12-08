@@ -209,7 +209,7 @@ function dayBoards(boards) {
   }).join('');
 }
 
-const OFF_KIND = { question: 'question', merge: 'to merge', task: 'your task' };
+const OFF_KIND = { question: 'question', merge: 'to merge', task: 'your task', change: 'change above' };
 function putOffItem(it) {
   const key = it.board + ':' + it.item;
   const head = it.kind === 'merge' ? it.title : it.item + ' · ' + it.title;
