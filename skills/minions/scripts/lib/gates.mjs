@@ -267,7 +267,7 @@ export function knownRedLines(b, cards, repo) {
     const p = k.probe ? b.probes.get(k.probe) : null;
     const name = k.probe ? (p ? `standing probe P${p.no}` : 'a standing probe') : `check ${k.check}`;
     const since = k.broke.length ? ` since ${k.broke.map((id) => `B${b.batches.get(id)?.no}`).join(' ')} landed` : k.gate || !k.commit ? '' : ` since ${short(k.commit)}`;
-    out.push(`${name} is red on ${b.branchOf(k.repo)}${since}: card ${k.card.no} fixes it. It is not yours: a run of it that fails is not charged to you, and it is not filed again.`);
+    out.push(`${name} is red on ${b.branchOf(k.repo)}${since}: card ${k.card.no} fixes it. What it fails on ${b.branchOf(k.repo)} is not yours: it is not charged to you and not filed again; a test in it that fails with your work and not on ${b.branchOf(k.repo)} is yours.`);
   }
   return out;
 }
