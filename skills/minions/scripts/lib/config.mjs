@@ -25,6 +25,7 @@ const FIXED = {
   'land.check': {},
   'land.probes': { values: ['all', 'batch'] },
   'probes.when': { type: 'when' },
+  'probes.recent': { def: 50, type: 'int', min: 1 },
   'land.auto': { def: true, type: 'bool' },
   'land.size': { def: 1048576, type: 'int' },
   'land.parallel': { def: 4, type: 'int' },
@@ -125,6 +126,7 @@ export function parseValue(key, raw) {
   } else if (spec.type === 'int' || spec.type === 'num') {
     v = Number(raw);
     if (!Number.isFinite(v) || v < 0 || (spec.type === 'int' && !Number.isInteger(v))) return { error: `${key} is a number` };
+    if (spec.min && v < spec.min) return { error: `${key} is ${spec.min} or more` };
   } else if (spec.type === 'when') {
     v = whenValue(raw);
     if (v == null) return { error: `${key} is landing (before every landing), release (only before a release) or a number N (every N landings)` };
