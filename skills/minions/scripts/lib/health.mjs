@@ -11,7 +11,7 @@ import { clockMs } from './clock.mjs';
 import { seatsView } from './seats.mjs';
 import { filesOf, conflicted } from './turns.mjs';
 import { pushHealth } from './pushes.mjs';
-import { median, plural, short, realpath, Refusal, processCache } from './util.mjs';
+import { median, plural, short, realpath, cut, Refusal, processCache } from './util.mjs';
 
 export function targetTip(ctx, repo = null) {
   const b = ctx.board();
@@ -225,6 +225,33 @@ export function wordsHealth(ctx) {
   return { value: words.length, level: 'plain', detail: Object.entries(byVia).map(([k, v]) => `${k} ${v}`).join(', '), label: "owner's words", text: `${words.length} since the start of today`, cmd: `${ctx.m} owner` };
 }
 
+// Each finding the record keeps, counted once: a card filed from it, a finding added to a card, a finding closed under a pruning,
+// and a blocker of a batch review that got a probe. A standing knock is a proposal that a pruning closed, counted where it was filed.
+const namedBy = (x) => (x.beyond ? 'beyond' : x.argues != null ? 'argues' : x.breaks != null ? 'breaks' : null);
+
+export function findingRecords(b) {
+  const out = [];
+  for (const c of b.cards.values()) {
+    const kind = namedBy(c);
+    if (kind) out.push({ where: `card ${c.no}`, kind, title: c.title });
+    for (const f of c.findings ?? []) {
+      const k = namedBy(f);
+      if (k) out.push({ where: `card ${c.no}`, kind: k, title: f.title });
+    }
+  }
+  for (const p of b.prunings.values()) {
+    for (const k of p.knocks) {
+      const kind = namedBy(k);
+      if (kind && !k.standing) out.push({ where: `X${p.no}`, kind, title: k.title });
+    }
+  }
+  for (const pr of b.probes.values()) {
+    const r = pr.review ? b.reviews.get(pr.review) : null;
+    if (r?.kind === 'batch') out.push({ where: `card ${b.cards.get(pr.card)?.no ?? '?'}`, kind: 'breaks', title: `blocker of ${b.label(r)}, probe P${pr.no}` });
+  }
+  return out;
+}
+
 export function health(ctx) {
   const b = ctx.board();
   const m = ctx.m;
@@ -276,6 +303,10 @@ export function health(ctx) {
     conflict_loops: { value: loops.length, level: 'warn', label: 'batches back for conflicts twice or more', text: loops.map((x) => `B${x.batch.no} ${plural(x.times, 'time')} in ${x.files.join(', ')}`).join(' · '), detail: '', cmd: `${m} health conflict-loops` },
   } : {};
   const push = pushHealth(b, m);
+  const found = findingRecords(b);
+  const kinds = { breaks: 0, beyond: 0, argues: 0 };
+  for (const f of found) kinds[f.kind]++;
+  const inForce = [...b.prunings.values()].filter((p) => b.pruningInForce(p));
   const out = {
     side_work: { value: side.count, level: side.count ? 'warn' : 'ok', detail: side.commits.slice(0, 10).map((h) => h.slice(0, 7)).join(' '), label: 'side work', text: plural(side.count, 'commit'), cmd: `${m} health` },
     let_in: { value: liTotal, level: 'plain', detail: Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', '), label: 'cards let in without the owner', text: `${liTotal}${liTotal ? ` (${Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', ')})` : ''}`, cmd: `${m} list cards` },
@@ -295,6 +326,14 @@ export function health(ctx) {
     words: wordsHealth(ctx),
     ...damaged,
     ...requirements,
+    findings: {
+      value: found.length, ...kinds, level: 'plain', label: 'findings',
+      text: `${kinds.breaks} named what they broke · ${kinds.beyond} beyond what is written · ${kinds.argues} argued with what is written`, detail: '', cmd: `${m} health findings`,
+    },
+    prunings: {
+      value: inForce.length, knocks: inForce.reduce((s, p) => s + p.knocks.length, 0), level: 'plain', label: 'prunings',
+      text: inForce.length ? inForce.map((p) => `X${p.no} ${cut(p.what, 60)}, knocked on ${p.knocks.length}`).join('; ') : 'none in force', detail: '', cmd: `${m} list prunings`,
+    },
     ...seated,
     ...looping,
     ...(push ? { push } : {}),
@@ -511,6 +550,10 @@ export function healthDetail(ctx, key) {
       const held = [files && plural(files, 'changed file'), commits && plural(commits, 'commit')].filter(Boolean).join(' and ');
       return { label: w.path, branch: w.branch ?? null, changedFiles: files, commits, text: `${w.branch ? `branch ${w.branch}` : 'no branch'} · ${held ? `holds changes that exist nowhere else: ${held}` : 'holds no changes that exist nowhere else'}` };
     });
+  } else if (key === 'findings') {
+    items = findingRecords(b).map((f) => ({ label: f.where, text: `${f.kind}: ${cut(f.title, 100)}`, kind: f.kind, title: f.title }));
+  } else if (key === 'prunings') {
+    items = [...b.prunings.values()].filter((p) => b.pruningInForce(p)).map((p) => ({ label: `X${p.no}`, text: `${cut(p.what, 80)}, knocked on ${p.knocks.length}`, knocks: p.knocks.length }));
   } else if (key === 'words') {
     items = b.ownerWords(b.since.n).reverse().map((g) => ({ words: g.words, what: g.what.join(', '), via: g.via, at: g.at }));
   }
