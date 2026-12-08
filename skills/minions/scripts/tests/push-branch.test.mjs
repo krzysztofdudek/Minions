@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, git, script, until, PATIENCE } from './helpers.mjs';
+import { withEnv, git, script, until, PATIENCE, explainFailure } from './helpers.mjs';
 import { setup, settle, of } from './engine-kit.mjs';
 import { engineLoop } from '../lib/engine.mjs';
 
@@ -142,7 +142,7 @@ test('push: a branch on the remote that holds commits the target lacks is not ov
   assert.match(e.ok(['health']), /push after landing: not pushed: origin\/next at \w+ holds commits/);
 }));
 
-test('push: a failed CI run of the pushed commit files one defect naming its failing jobs and tests, and a second poll files nothing again', withEnv({}, async (e) => {
+test('push: a failed CI run of the pushed commit files one defect naming its failing jobs and tests, and a second poll files nothing again', withEnv({}, explainFailure(async (e) => {
   setup(e);
   bareRemote(e);
   const gh = fakeGh(e, 'pending');
@@ -173,7 +173,7 @@ test('push: a failed CI run of the pushed commit files one defect naming its fai
   assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 1, 'filed once');
   assert.equal(gh.lists(), lists, 'a concluded run is not asked about again');
   assert.match(e.ok(['health']), /push after landing: \w+ pushed to origin\/next · CI red, card 2/);
-}));
+})));
 
 test('push: without gh the CI is not followed and health says so once', withEnv({}, async (e) => {
   setup(e);
