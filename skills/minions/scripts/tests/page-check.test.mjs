@@ -22,9 +22,9 @@ test('the page check waits for the note with its Undo before it takes a put-away
   assert.match(js, /until\(async \(\) => \/\^Put away the tag clients[^\n]*await undoOn\(page\)\)[^\n]*\n\s*await page\.click\('#toast-u'\);/);
 });
 
-test('the page check reads the rows of Live output and their styles in one step', () => {
-  const rows = read('page-check.cjs').split('\n').find((l) => l.includes('const rows = () =>'));
-  assert.match(rows, /page\.evaluate\(\(\) => \[\.\.\.document\.querySelectorAll\('#term details\.msg'\)\]/);
+test('the page check reads an agent\'s thread as text in one step', () => {
+  const thread = read('page-check.cjs').split('\n').find((l) => l.includes('const thread = async () =>'));
+  assert.match(thread, /await reader\.goto\(new URL\(threadHref, BASE\)\.href\);/);
 });
 
 test('the touch check asks a lane to follow a swipe only where the lane has something to scroll', () => {
