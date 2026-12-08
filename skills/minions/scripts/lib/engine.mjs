@@ -69,8 +69,12 @@ export function budgetReached(b) {
   return BUDGETS.find((k) => usedUp(u, k)) ?? null;
 }
 
+function unshapedInTags(b) {
+  return b.cardsIn('ready').filter((c) => b.inEngineTags(c) && b.unshaped(c));
+}
+
 function shapingDue(b) {
-  const unshaped = b.cardsIn('ready').filter((c) => b.unshaped(c));
+  const unshaped = unshapedInTags(b);
   if (!unshaped.length) return false;
   const shapes = shapeCalls(b);
   if (shapes.some((l) => l.state === 'open')) return false;
@@ -82,9 +86,9 @@ function shapeCalls(b) {
   return [...b.leads.values()].filter((l) => l.situation === 'shape');
 }
 
-// the ready cards with no criterion that no open question holds
+// the ready cards inside the engine's tags with no criterion that no open question holds
 export function toShape(b) {
-  return b.cardsIn('ready').filter((c) => b.unshaped(c) && !b.holdsOn(c).length);
+  return unshapedInTags(b).filter((c) => !b.holdsOn(c).length);
 }
 
 // the calls are counted from the newest card that has to be shaped
@@ -295,7 +299,7 @@ export class Tick {
     const b = this.b;
     if (l.situation === 'stuck') return stuckWaits(b, b.questions.get(l.ref));
     if (l.situation === 'escalated') return lastTakeoverN(b.batches.get(l.ref) ?? { takeovers: [] }) < l.n && escalates(b, b.batches.get(l.ref));
-    if (l.situation === 'shape') return b.cardsIn('ready').some((c) => b.unshaped(c));
+    if (l.situation === 'shape') return unshapedInTags(b).length > 0;
     if (l.situation === 'wait') return [...unheldWaits(this.ctx), ...unshownWaits(this.ctx)].some((w) => w.key === l.key);
     return settles(l.situation) ? thingStands(this.ctx, l, card) : true;
   }

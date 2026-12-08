@@ -5,6 +5,7 @@ import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { cardWaits } from '../lib/waits.mjs';
 import { openLead } from '../lib/briefs.mjs';
+import { toShape } from '../lib/engine.mjs';
 
 const context = (e) => JSON.parse(e.ok(['hook', 'session-start', '--platform', 'claude'], { input: JSON.stringify({ cwd: e.dir }) })).hookSpecificOutput.additionalContext;
 const numberOf = (out) => out.match(/^(\d+) ready/m)[1];
@@ -151,6 +152,40 @@ test('the lead brief names the engine tags when they are set', withEnv({}, (e) =
   e.ok(['add', 'a card with no criterion', '--plain', 'The owner would lose time.', '--words', 'w']);
   const lead = openLead(libCtx(e), 'shape', null);
   assert.match(e.ok(['brief', `L${lead.no}`]), /^# Lead brief · L1\nYou decide one thing on the board "g" and then stop\. You write no code\.\nengine tags: release:0\.4\.0 · /);
+}));
+
+test('with no list, the lead brief says the engine takes no work and names the setting that gives it one', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'a card with no criterion', '--plain', 'The owner would lose time.', '--words', 'w']);
+  const lead = openLead(libCtx(e), 'shape', null);
+  assert.match(e.ok(['brief', `L${lead.no}`]), /^engine tags: none · the engine takes no work until a tag is listed, except a fix for a check red on the target; the list changes with the owner's words: .*set engine\.tags "<tags>" --words "<the owner's exact words>"$/m);
+}));
+
+test('the lead to shape a card is given only the Ready cards inside the engine tags', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['set', 'engine.tags', 'release:0.4.0', '--words', 'the release is on']);
+  const inside = numberOf(e.ok(['add', 'in the release', '--plain', 'The owner would lose time.', '--tag', 'release:0.4.0', '--words', 'w']));
+  e.ok(['add', 'after the release', '--plain', 'The owner would lose time.', '--tag', 'release:0.5.0', '--words', 'w']);
+  const ctx = libCtx(e);
+  assert.deepEqual(toShape(ctx.board()).map((c) => String(c.no)), [inside]);
+  const lead = openLead(ctx, 'shape', null);
+  const brief = e.ok(['brief', `L${lead.no}`]);
+  assert.match(brief, new RegExp(`${inside} in the release`));
+  assert.doesNotMatch(brief, /after the release/);
+}));
+
+test('a Ready card outside the engine tags that holds a card inside them is named by next, with the edit that puts it under them', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['set', 'engine.tags', 'release:0.4.0', '--words', 'the release is on']);
+  const holder = numberOf(e.ok(['add', 'the blocker', '--c', '[see] ok', '--tag', 'blocker', '--words', 'w']));
+  const held = numberOf(e.ok(['add', 'in the release', '--c', '[see] ok', '--tag', 'release:0.4.0', '--after', holder, '--words', 'w']));
+  const named = e.json(['next']).moves.find((m) => m.text === `card ${holder} holds card ${held} under the engine's tags, while it is outside them: the engine takes neither`);
+  assert.ok(named, 'next names the holder');
+  assert.match(named.cmd, new RegExp(`edit ${holder} --tag blocker --tag release:0\\.4\\.0`));
+  assert.doesNotMatch(dispatches(e), new RegExp(`dispatch ${holder}\\b`));
+  e.ok(['edit', holder, '--tag', 'blocker', '--tag', 'release:0.4.0', '--words', 'w']);
+  assert.doesNotMatch(e.ok(['next']), new RegExp(`card ${holder} holds`));
+  assert.match(dispatches(e), new RegExp(`dispatch ${holder}\\b`));
 }));
 
 test('the board page reads the engine tags and marks a Ready card outside them', withEnv({}, (e) => {

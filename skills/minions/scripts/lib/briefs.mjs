@@ -22,14 +22,14 @@ import { flagLines } from './flags.mjs';
 import { isAttempt } from './state.mjs';
 import { ageText, lookText, mergeByText, mergeByKey, blindSince, blindText } from './care.mjs';
 import { settles, settleSituation } from './settle.mjs';
-import { knownRedLines } from './gates.mjs';
+import { knownRedLines, redCheckCard } from './gates.mjs';
 import { saidAbout } from './calls.mjs';
 
 const PLAN_HOW = 'When the cards were proposed without the owner (analysed, cut or filed by agents), close them with one question for each tag he plans by (a release, an epic), not one for each card: the five parts, --look plan:<tag> (and --look plan-changes when what changed is the point) so that he opens the branch of that tag on Work where he answers, and options that carry the acceptance with --act "<n> accept <cards>": all the proposed cards of the tag, a first part named in the option, or none (no act). The act names its cards now: picking the option accepts exactly them, and a card proposed later stays an idea. Use --nothing-waits: nothing starts until he answers.';
 const SETTLE_HOW = 'Decide it yourself when it is technical and can be undone; otherwise write one question to the owner in the five parts. What you leave unsettled comes back to a lead, and to him once the tries are used up.';
 const TICK_HOW = 'The owner ticks this himself, so it is not yours to decide: write it up for him as one question in the five parts, with --card or --tag. Option 1 is his yes and option 2 his no; each carries its act (--act) as the command shows, so that his pick records it. When words of his already on the board settle it, quote them in its context: the tick stays his. When his answer does not tick it, file a card for what he says is missing and close the call with it. Close the call once it is written up.';
 
-const DIFFICULTY_HOW = 'how hard the work is: mechanical (one obvious way), ordinary (usual work), hard (the worker has to design or find a cause), hardest (a miss costs the most to find)';
+const DIFFICULTY_HOW = 'how hard the work is: mechanical (one obvious way), ordinary (usual work), hard (design or find a cause), hardest (a miss costs the most to find)';
 
 function section(out, title, lines) {
   if (!lines.length) return;
@@ -299,12 +299,13 @@ export function workerBrief(ctx, batch) {
   const own = ownProbes(b, batch);
   const twinHow = `write its twin, one command that exits 1 at a commit before the fix it guards and green on your tip, its files outside your checkout, written in ${path.join(probesDir(ctx.root), twinFolder(batch))}${path.sep} and named in the command as {probes}/${twinFolder(batch)}/<its file name>. List it under "probe_twins" as {replaces: "P<n>", cmd, files: [<their paths>], at: <that commit>, why}; the tool retires the old one when the batch lands.`;
   out.push('', '## How you work',
-    `1. Commit as you go. Start each commit message with the card number: "${n1}: <what changed>". The number goes in the commit subject only, never into a file you commit: there it outlives its card. Never use \`git stash\` (all worktrees share one list): commit instead.`,
+    `1. Commit as you go. Start each commit with the card number: "${n1}: <what changed>". The number goes in the commit subject only, never into a file you commit. Never use \`git stash\`: commit instead.`,
     `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records its output. A red run: fix the cause. Never weaken, skip or delete a test or a check to get green, except a test that asserts behaviour your cards deliberately change: rewrite it to assert the new behaviour in this batch, and list it in the report under "test_rewrites" as {test, file, old, new}. Any other test that is wrong stays as it is, and the report says so.`,
     ...(standing.length ? [`   The same for a standing probe whose act your cards deliberately change: ${twinHow} Never touch a probe your cards do not change.`] : []),
     ...(own.length ? [`   A probe of your own cards (${own.map((p) => `P${p.no}`).join(' ')}) must pass. Replace one only when the probe itself is faulty or cannot pass as written, never because your work does not pass it: ${standing.length ? 'its twin is written, listed and proved the same way.' : twinHow} The twin guards the same act, never less, and "why" says what is wrong with the old one. A reviewer judges it before the batch lands, whatever the class of its cards. When the twin is all a card needs, report without a commit. A check that would guard less, or none in its place, is the owner's to decide: report the card stuck.`] : []),
+    '   A standing probe drives a command or the page and never reads the tool\'s source: the tool refuses one that does.',
     '   A proof that needs a board makes its own, never this one: --root <temporary folder> on every command.',
-    '3. For a criterion marked [see], give one `proof` line in the report: what to look at and where. What a person sees gets an exhibit: a screenshot or an HTML page.',
+    '3. For a criterion marked [see], give one `proof` line: what to look at and where. What a person sees gets an exhibit: a screenshot or an HTML page.',
     ...(logged ? [`   Never edit ${CHANGELOG}: the landing refuses a batch that does, and the release writes it from the cards. A card a user will notice carries its line in the report, under "changelog": the group (${GROUPS_TEXT}) and one line in the user's terms that says who meets the change and what changed for them, by the changelog rules (an existing card's line is mended, not repeated). A card nobody using the product notices carries none.`] : []),
     '4. Something outside your cards, a defect or an idea, goes into `found`. Do not fix it. A defect one command shows by exiting 1 gets that command as its `probe` and goes straight to Ready; anything else waits for the owner\'s word.',
     `   ${plainHowLine(b, 'Each found entry')} Give each found entry a difficulty, ${DIFFICULTY_HOW}.`,
@@ -318,7 +319,7 @@ export function workerBrief(ctx, batch) {
     ' "found": [{"title": "…", "plain": "…", "why": "…", "kind": "defect", "difficulty": "…"}],',
     ` "exhibits": [{"card": ${JSON.stringify(n1)}, "path": "…", "caption": "…"}],`,
     ...(batch.result === 'show' ? [' "links": ["<an address to look at>"],'] : []),
-    ' "notes": {"<area>": "3-5 lines, 600 characters max, for the next worker here: where things are, traps, how to test"}}',
+    ' "notes": {"<area>": "3-5 lines, 600 characters max: where things are, traps, how to test"}}',
     '',
     `Then run: ${ctx.cmd(`report B${batch.no}`)}`,
     '',
@@ -694,7 +695,7 @@ export function leadSituation(ctx, lead) {
   if (lead.situation === 'wait') return waitSituation(ctx, lead);
   if (lead.situation === 'drift') return driftSituation(ctx, lead);
   if (lead.situation === 'doubt') return doubtSituation(ctx, lead);
-  const cards = b.cardsIn('ready').filter((c) => b.unshaped(c));
+  const cards = b.cardsIn('ready').filter((c) => b.inEngineTags(c) && b.unshaped(c));
   return {
     cards,
     text: `${cards.length} accepted cards have no criterion: ${cards.map((c) => `${c.no} ${c.title}`).join('; ')}.`,
@@ -726,9 +727,18 @@ function plainSituation(ctx, lead) {
   const c = b.cards.get(lead.ref);
   if (!c || c.plain) return { cards: [], text: 'The card this call was raised for no longer waits for its line.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it has its line"`)}`] };
   const said = ownerSample(b);
+  const heard = said ? ` His words on this board: "${said}".` : ' He has written nothing on this board, so English is assumed.';
+  if (redCheckCard(c)) return {
+    cards: [c],
+    text: `${c.no} ${c.title} is a check the tool filed itself, because it went red. A red check shows that it stopped passing, not that the problem it guards is back: a check can be out of date after the page changed, and nobody has looked yet whether the problem is there. Its why, for agents: ${c.why ?? 'none'}.${heard}`,
+    moves: [
+      `write the line in the language of his words, or in English when he has written none: say that the check went red and that whether the problem it guards came back is still being checked, and never that the problem is back: ${ctx.cmd(`edit ${c.no} --plain "<the check went red; whether what it guards came back is still being checked; what he meets meanwhile>"`)}`,
+      `then close the call: ${ctx.cmd(`lead L${lead.no} --made ${c.no} --note "<one line>"`)}`,
+    ],
+  };
   return {
     cards: [c],
-    text: `${c.no} ${c.title} is a defect the tool filed itself, and it has no line for the owner yet: the tool writes none, since he reads these in the language he writes in. Its why, for agents: ${c.why ?? 'none'}.${said ? ` His words on this board: "${said}".` : ' He has written nothing on this board, so English is assumed.'}`,
+    text: `${c.no} ${c.title} is a defect the tool filed itself, and it has no line for the owner yet: the tool writes none, since he reads these in the language he writes in. Its why, for agents: ${c.why ?? 'none'}.${heard}`,
     moves: [
       `write the line in the language of his words, or in English when he has written none: ${ctx.cmd(`edit ${c.no} --plain "<what goes wrong for the owner, when he meets it, and what he loses>"`)}`,
       `then close the call: ${ctx.cmd(`lead L${lead.no} --made ${c.no} --note "<one line>"`)}`,
@@ -795,10 +805,14 @@ function heardBefore(b, lead, cards) {
   return q ? [`The owner answered Q${q.no} about it: "${cut(q.answer.text, 300)}"; act on what he said.`] : [];
 }
 
+function noEngineTagsLine(ctx) {
+  return `engine tags: none · the engine takes no work until a tag is listed, except a fix for a check red on the target; the list changes with the owner's words: ${ctx.cmd(`set engine.tags "<tags>" --words "<the owner's exact words>"`)}`;
+}
+
 export function leadBrief(ctx, lead) {
   const b = ctx.board();
   const s = leadSituation(ctx, lead);
-  const out = [`# Lead brief · L${lead.no}`, `You decide one thing on the board "${cut(b.goal ?? '', 120)}" and then stop. You write no code.`, ...(b.engineTagsLine() ? [b.engineTagsLine()] : [])];
+  const out = [`# Lead brief · L${lead.no}`, `You decide one thing on the board "${cut(b.goal ?? '', 120)}" and then stop. You write no code.`, b.engineTagsLine() ?? noEngineTagsLine(ctx)];
   const dec = decisions(b, 'lead', s.cards);
   section(out, 'Boundaries', dec.boundaries);
   section(out, 'Situation', [s.text, ...heardBefore(b, lead, s.cards), ...(s.again ? [s.again] : [])]);

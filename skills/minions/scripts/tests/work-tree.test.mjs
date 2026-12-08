@@ -107,80 +107,103 @@ const CONTROLS = '#hdr :is(a, button, summary), #body :is(a, button, summary, in
 const allOpen = (page) => page.evaluate(() => {
   const { S, M, render } = window.__minions;
   const st = M().st;
-  for (const t of st.tree.tags) { S.treeOpen.add(t.tag); S.treeMore.add(t.tag); }
-  for (const k of ['~notag', '~away', '~finished']) { S.treeOpen.add(k); S.treeMore.add(k); }
-  for (const c of st.plan.cards) if (c.kind === 'requirement') S.treeOpen.add('~req:' + c.no);
+  for (const t of st.tree.tags) S.treeOpen.add(t.tag);
+  for (const k of ['~notag', '~away', '~finished']) S.treeOpen.add(k);
   render();
 });
 
-test('a board of 300 open cards in a tree five levels deep opens with its root branches alone, one line each; a branch opened stays open after a reload; every card not done, dropped or put away is in the tree, a card with two tags once in their common ancestor', { skip }, withEnv({}, async (e) => {
+test('a board of 300 open cards in a tree five levels deep opens with its root places alone, one line each; a place opened stays open after a reload; All work lists every open card, and a card with two tags stands in each of its places', { skip }, withEnv({}, async (e) => {
   world(e);
   const { child, url } = await serve(e);
   const { browser, page } = await open(url, 1440, 900);
   try {
     await work(page, url);
-    const roots = await page.$$eval('#plan-b .tree > .tb', (l) => l.map((x) => x.dataset.branch));
-    assert.deepEqual(roots, ['release:1', 'release:2', '~notag', '~away']);
-    assert.equal(await page.$$eval('#plan-b .kids', (l) => l.length), 0, 'every branch starts closed');
-    const heights = await page.$$eval('#plan-b .tree > .tb > .rw', (l) => l.map((x) => x.getBoundingClientRect().height));
+    const roots = await page.$$eval('#wplaces > .tb', (l) => l.map((x) => x.dataset.branch));
+    assert.deepEqual(roots, ['~all', 'release:1', 'release:2', '~notag', '~away']);
+    assert.equal(await page.$$eval('#wplaces .kids', (l) => l.length), 0, 'every branch starts closed');
+    const heights = await page.$$eval('#wplaces > .tb > .rw', (l) => l.map((x) => x.getBoundingClientRect().height));
     assert.ok(heights.every((h) => h <= 44), `one line each: ${heights}`);
     assert.equal(await text(page, '#h1'), '300 cards left');
-    await page.click('[data-k="tb-release:1"]');
-    await page.waitForSelector('.tb.open[data-branch="release:1"] [data-k="tb-feature:a"]');
+    await page.click('[data-k="wt-release:1"]');
+    await page.waitForSelector('.tb.open[data-branch="release:1"] [data-k="wt-feature:a"]');
     await page.reload();
-    await page.waitForSelector('#plan-b .tree');
+    await page.waitForSelector('#wplaces');
     assert.equal(await page.$$eval('.tb.open[data-branch="release:1"]', (l) => l.length), 1, 'release:1 stays open after a reload');
     await allOpen(page);
-    const shown = new Set(await page.$$eval('#plan-b .cd > .rw > [data-act="tcard"]', (l) => l.map((b) => Number(b.dataset.arg.split('|').pop()))));
+    const shown = new Set(await page.$$eval('#wcards .cd > .rw > [data-act="tcard"]', (l) => l.map((b) => Number(b.dataset.arg.split('|').pop()))));
     const st = await (await fetch(url + 'state')).json();
     const open = st.plan.cards.filter((c) => !['done', 'delivered', 'dropped', 'parked'].includes(c.column)).map((c) => c.no);
     assert.equal(open.length, 300);
-    assert.deepEqual([...shown].filter((n) => open.includes(n)).sort((a, b) => a - b), open.sort((a, b) => a - b), 'every open card stands in the tree');
+    assert.deepEqual([...shown].filter((n) => open.includes(n)).sort((a, b) => a - b), open.sort((a, b) => a - b), 'every open card stands in All work');
+    await page.click('[data-k="wp-~away"]');
+    await page.waitForSelector('#wcards .cd');
     const parked = st.plan.cards.filter((c) => c.column === 'parked').map((c) => c.no);
-    assert.equal(await page.$$eval('[data-branch="~away"] [data-act="tcard"]', (l) => l.length), parked.length, 'a card put away stands under Put away');
-    assert.equal(await page.$$eval('[data-k="tc-bit:a1x1-1"], [data-k="tc-part:a2-1"]', (l) => l.length), 2, 'card 1 stands under each of its tags');
-    assert.match(await text(page, '[data-k="tc-part:a2-1"]'), /also under bit:a1x1/);
-    assert.equal(await text(page, '[data-k="tb-feature:a"] .ct'), '0/180', 'feature:a holds 180 cards: card 1 counts once');
-    assert.equal(await text(page, '[data-k="tb-release:1"] .ct'), '0/190');
+    assert.equal(await page.$$eval('#wcards .cd', (l) => l.length), parked.length, 'a card put away stands under Put away');
+    await page.click('[data-k="wp-bit:a1x1"]');
+    await page.waitForSelector('#wcards [data-k="tc-bit:a1x1-1"]');
+    await page.click('[data-k="wp-part:a2"]');
+    await page.waitForSelector('#wcards [data-k="tc-part:a2-1"]');
+    await page.click('[data-k="wp-all"]');
+    await page.waitForSelector('#wcards [data-k="tc-~all-1"]');
+    assert.match(await text(page, '[data-k="tc-~all-1"]'), /bit:a1x1.*part:a2|part:a2.*bit:a1x1/, 'All work names both places of card 1');
+    assert.equal(await text(page, '[data-k="wp-feature:a"] .ct'), '180', 'feature:a holds 180 cards: card 1 counts once');
+    assert.equal(await text(page, '[data-k="wp-release:1"] .ct'), '190');
   } finally {
     await browser.close();
     await stopServer(e, child);
   }
 }));
 
-test('a closed branch shows how many cards below wait on the owner, how many agents came back and how many are at work; a branch of more than twelve cards lists twelve and Show n more; its done cards open from n done · show', { skip }, withEnv({}, async (e) => {
+test('a closed branch shows how many cards below wait on the owner and how many came back; a place lists every open card under it, and its done cards open from n done · show', { skip }, withEnv({}, async (e) => {
   world(e);
   const { child, url } = await serve(e);
   const { browser, page } = await open(url, 1440, 900);
   try {
     await work(page, url);
     const marks = async (k) => page.$eval(`[data-k="${k}"]`, (b) => ({
-      you: b.querySelector('.mk-you')?.textContent ?? null, back: b.querySelector('.mk-fx')?.textContent ?? null, work: b.querySelector('.mk-wk')?.textContent ?? null,
+      you: b.querySelector('.mk-you')?.textContent ?? null, back: b.querySelector('.mk-fx')?.textContent ?? null,
     }));
-    assert.deepEqual(await marks('tb-release:1'), { you: '1', back: '✕ 1', work: '1' });
-    assert.deepEqual(await marks('tb-release:2'), { you: null, back: null, work: null });
+    assert.deepEqual(await marks('wp-release:1'), { you: '1', back: '✕ 1' });
+    assert.deepEqual(await marks('wp-release:2'), { you: null, back: null });
     for (const k of ['release:1', 'feature:a', 'part:a1', 'piece:a1x']) {
-      await page.click(`[data-k="tb-${k}"]`);
+      await page.click(`[data-k="wt-${k}"]`);
       await page.waitForSelector(`.tb.open[data-branch="${k}"]`);
     }
-    assert.deepEqual(await marks('tb-part:a2'), { you: null, back: '✕ 1', work: null });
-    assert.deepEqual(await marks('tb-bit:a1x1'), { you: null, back: null, work: '1' });
-    await page.click('[data-k="tb-bit:a1x1"]');
-    await page.waitForSelector('.tb.open[data-branch="bit:a1x1"] [data-k="tm-bit:a1x1"]');
-    const own = () => page.$$eval('.tb[data-branch="bit:a1x1"] > .kids > .cd', (l) => l.length);
-    assert.equal(await own(), 12);
-    assert.equal(await text(page, '[data-k="tm-bit:a1x1"]'), 'Show 48 more');
-    await page.click('[data-k="tm-bit:a1x1"]');
-    await page.waitForFunction(() => document.querySelectorAll('.tb[data-branch="bit:a1x1"] > .kids > .cd').length === 60);
-    await page.click('[data-k="tb-release:2"]');
-    await page.click('[data-k="tb-feature:b"]');
+    assert.deepEqual(await marks('wp-part:a2'), { you: null, back: '✕ 1' });
+    assert.deepEqual(await marks('wp-bit:a1x1'), { you: null, back: null });
+    await page.click('[data-k="wp-bit:a1x1"]');
+    await page.waitForSelector('#wcards [data-k="tc-bit:a1x1-1"]');
+    assert.equal(await page.$$eval('#wcards .cd', (l) => l.length), 60, 'every open card under the place stands in its list');
+    assert.equal(await page.$('[data-k^="tm-"]'), null, 'no card waits behind a Show more');
+    await page.click('[data-k="wt-release:2"]');
+    await page.click('[data-k="wp-feature:b"]');
     await page.waitForSelector('[data-k="td-feature:b"]');
     assert.equal(await text(page, '[data-k="td-feature:b"]'), '5 done · show');
-    assert.equal(await page.$$eval('.tb[data-branch="feature:b"] .cd.done', (l) => l.length), 0);
+    assert.equal(await page.$$eval('#wcards .cd.done', (l) => l.length), 0);
     await page.click('[data-k="td-feature:b"]');
-    await page.waitForFunction(() => document.querySelectorAll('.tb[data-branch="feature:b"] .cd.done').length === 5);
+    await page.waitForFunction(() => document.querySelectorAll('#wcards .cd.done').length === 5);
     await page.waitForFunction(() => /landed [0-9a-f]{7}/.test(document.querySelector('[data-k="tc-feature:b-281"]').innerText));
     assert.equal(await text(page, '[data-k="td-feature:b"]'), '5 done · hide');
+  } finally {
+    await browser.close();
+    await stopServer(e, child);
+  }
+}));
+
+test('a card not done shows its evidence on the tree, as a done card does', { skip }, withEnv({}, async (e) => {
+  world(e);
+  const { child, url } = await serve(e);
+  const { browser, page } = await open(url, 1440, 900);
+  try {
+    await work(page, url);
+    await allOpen(page);
+    const { rows } = await (await fetch(url + 'state?tag=' + encodeURIComponent('release:1'))).json();
+    const withEvidence = Object.fromEntries(rows.filter((r) => r.column !== 'done' && (r.evidence || []).length).map((r) => [r.no, true]));
+    assert.ok(Object.keys(withEvidence).length > 0, 'release:1 holds cards with evidence that are not done');
+    await page.waitForFunction((want) => {
+      const shown = [...document.querySelectorAll('[data-act="tcard"]')].filter((b) => !b.closest('.cd.done') && want[b.dataset.arg.split('|').pop()]);
+      return shown.length > 0 && shown.every((b) => b.querySelector('.pev'));
+    }, withEvidence, { timeout: 15000 });
   } finally {
     await browser.close();
     await stopServer(e, child);
@@ -197,7 +220,8 @@ test('a chosen card shows its plain line, who works it or what it waits for, and
     await page.waitForSelector('#insp [data-k="t-rules"]');
     assert.equal(await text(page, '#insp h2'), 'The piece shows at its real size.');
     assert.match(await text(page, '#insp [data-k="t-now"]'), /^NOW WAITS FOR your answer to Q1 · read it in For you$/i);
-    assert.equal(await page.$eval(`[data-k="tc-piece:a1x-${piece}"]`, (b) => b.getAttribute('aria-current')), 'true', 'the branches above the card opened by themselves');
+    assert.equal(await page.$eval(`[data-k="tc-~all-${piece}"]`, (b) => b.getAttribute('aria-current')), 'true', 'the card is the chosen one in the list');
+    assert.ok(await page.$('.tb.open[data-branch="piece:a1x"]'), 'the places above the card opened by themselves');
     const groups = await page.$$eval('#insp [data-k="t-rules"] .rgrp > summary', (l) => l.map((s) => s.innerText.replace(/\s+/g, ' ').trim()));
     assert.deepEqual(groups, ['Boundary 1', 'From piece:a1x 1', 'From feature:a 1', 'From release:1 1', 'Everywhere 1']);
     assert.match(await text(page, '#insp [data-k="t-rules"]'), /Nearest first\. When two disagree, the nearer one holds\. A boundary always holds\./);
@@ -210,9 +234,9 @@ test('a chosen card shows its plain line, who works it or what it waits for, and
     await work(page, url, '/-/2');
     await page.waitForSelector('#insp [data-k="t-now"]');
     assert.match(await text(page, '#insp [data-k="t-now"]'), /^NOW A worker builds it for \d+ min/i);
-    assert.match(await text(page, '[data-k="tc-bit:a1x1-2"]'), /in work · \d+ min/);
+    assert.match(await text(page, '[data-k="tc-~all-2"]'), /in work · \d+ min/);
 
-    await work(page, url, '?branch=feature:a');
+    await work(page, url, '/feature:a?details');
     await page.waitForSelector('#insp [data-k="t-here"]');
     assert.equal(await text(page, '#insp h2'), 'feature:a');
     assert.match(await text(page, '#insp [data-k="t-left"]'), /^0 OF 180 DONE /i);
@@ -246,7 +270,7 @@ test('on a board where no tag has a parent the tree is the flat list of tags und
     await page.evaluate(() => window.__minions.reload());
     await page.waitForSelector('#plan-b .tree');
     assert.equal(await text(page, '[data-k="tree-flat"]'), 'No tag has a parent yet, so this is a flat list. Ask an agent to arrange them: a release, its features, their parts.');
-    assert.deepEqual(await page.$$eval('#plan-b .tree > .tb', (l) => l.map((x) => x.dataset.branch)), ['release:1', 'release:2', 'bugfixes', '~notag']);
+    assert.deepEqual(await page.$$eval('#wplaces > .tb', (l) => l.map((x) => x.dataset.branch)), ['~all', 'release:1', 'release:2', 'bugfixes', '~notag']);
     e.ok(['tag', 'release:1', '--parent', 'bugfixes', '--words', 'w']);
     await page.evaluate(() => window.__minions.reload());
     await page.waitForFunction(() => !document.querySelector('[data-k="tree-flat"]'));
@@ -258,18 +282,20 @@ test('on a board where no tag has a parent the tree is the flat list of tags und
     await page.reload();
     await page.waitForSelector('#plan-b .tree');
     assert.match(await text(page, '[data-k="w-lim"]'), /^Changed since you last looked, at \d\d:\d\d Count from the start of today 1 card Clear$/);
-    assert.deepEqual(await page.$$eval('#plan-b [data-act="tcard"]', (l) => l.map((b) => b.dataset.arg)), ['release:2|2']);
-    await page.click('[data-k="tc-release:2-2"]');
+    assert.deepEqual(await page.$$eval('#plan-b [data-act="tcard"]', (l) => l.map((b) => b.dataset.arg)), ['~all|2']);
+    await page.click('[data-k="tc-~all-2"]');
     await page.waitForFunction(() => location.hash === '#/work/-/2?view=changed');
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => location.hash === '#/work?view=changed');
     e.ok(['tag', 'bugfixes', '--park', '--why', 'not now', '--words', 'w']);
     await page.evaluate(() => window.__minions.reload());
     await work(page, url);
-    await page.waitForFunction(() => [...document.querySelectorAll('#plan-b .tree > .tb')].map((x) => x.dataset.branch).join(' ') === 'release:2 ~notag ~away', null, { timeout: PATIENCE }).catch(async () => { throw new Error('roots: ' + await page.evaluate(() => location.hash + ' ' + [...document.querySelectorAll('#plan-b .tree > .tb')].map((x) => x.dataset.branch).join(' '))); });
-    await page.click('[data-k="tb-~away"]');
-    await page.waitForSelector('.tb[data-branch="~away"] > .kids [data-k="tb-bugfixes"]');
-    assert.equal(await text(page, '[data-k="tb-~away"]'), '› Put away 1 tag that nobody works now 0/2');
+    await page.waitForFunction(() => [...document.querySelectorAll('#wplaces > .tb')].map((x) => x.dataset.branch).join(' ') === '~all release:2 ~notag ~away', null, { timeout: PATIENCE }).catch(async () => { throw new Error('roots: ' + await page.evaluate(() => location.hash + ' ' + [...document.querySelectorAll('#wplaces > .tb')].map((x) => x.dataset.branch).join(' '))); });
+    await page.click('[data-k="wt-~away"]');
+    await page.waitForSelector('.tb[data-branch="~away"] > .kids [data-k="wp-bugfixes"]');
+    await page.click('[data-k="wp-~away"]');
+    await page.waitForSelector('#wcards [data-k^="tc-~away-"]');
+    assert.match(await text(page, '#wcards'), /Work on bugfixes/, 'the tag put away has its card in the list');
   } finally {
     await browser.close();
     await stopServer(e, child);
