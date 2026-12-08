@@ -2197,7 +2197,7 @@ const HANDLERS = {
     b.cards.get(e.card)?.exhibits.push({ file: e.file, caption: e.caption ?? null, batch: e.batch ?? null, at: e.at, n: e.n, by: e.by, sha: e.sha ?? null, writer: splitId(e.id)[0], ...(e.board ? { board: e.board } : {}) });
   },
   'probe.add'(b, e) {
-    const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null, replaces: e.replaces ?? null, batch: e.batch ?? null, exclusive: false });
+    const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null, replaces: e.replaces ?? null, batch: e.batch ?? null, exclusive: false, repairs: [] });
     const green = e.green ? b.runs.get(e.green) : null;
     if (green && !green.probe) {
       green.probe = p.id;
@@ -2213,6 +2213,10 @@ const HANDLERS = {
     if (!p) return;
     const known = new Set(p.files.map((f) => f.path));
     p.files = [...p.files, ...(e.files ?? []).filter((f) => !known.has(f.path))];
+  },
+  'probe.repair'(b, e) {
+    const p = b.probes.get(e.probe);
+    if (p) p.repairs.push({ files: e.files ?? [], batch: e.batch ?? null, n: e.n, at: e.at });
   },
   'probe.retire'(b, e) {
     const p = b.probes.get(e.probe);

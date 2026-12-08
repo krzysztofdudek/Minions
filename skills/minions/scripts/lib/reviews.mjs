@@ -3,7 +3,7 @@ import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git, writeRootPointer, topLevel, head, gitDir, commonDir, scopeFrom } from './git.mjs';
 import { runCommand } from './runs.mjs';
-import { probeFiles, probeCwd, missingProbeFiles, probeMissingText, namesProbeFolder, probeFolderText, fileOutside, fileOutsideText, showsFault, unrunText, PROBE_TIMEOUT } from './probes.mjs';
+import { recordedFiles, probeCwd, missingProbeFiles, probeMissingText, namesProbeFolder, probeFolderText, fileOutside, fileOutsideText, showsFault, unrunText, PROBE_TIMEOUT } from './probes.mjs';
 import { fileCards, plainRefusal, KINDS, KINDS_TEXT, NEED_RE, RESULTS } from './cmd-board.mjs';
 import { plainProblem } from './plain.mjs';
 import { partsProblem, partsEvent, splitOption } from './asked.mjs';
@@ -338,7 +338,7 @@ export function verdict(ctx, review, data, code) {
     if (f.confirmed && review.kind === 'batch') {
       f.about ??= f.first;
       if (f.cmd && f.about) {
-        const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: f.about, cmd: f.cmd, files: probeFiles(ctx.root, f.cmd), run: f.run, review: review.id }], who);
+        const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: f.about, cmd: f.cmd, files: recordedFiles(ctx.root, f.cmd), run: f.run, review: review.id }], who);
         f.probe = p.id;
       }
       continue;
@@ -357,7 +357,7 @@ export function verdict(ctx, review, data, code) {
     }], { silent: true });
     f.card = res[0].card.id;
     if (guarded) {
-      const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: f.card, cmd: f.cmd, files: probeFiles(ctx.root, f.cmd), run: f.run, review: review.id }], who);
+      const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: f.card, cmd: f.cmd, files: recordedFiles(ctx.root, f.cmd), run: f.run, review: review.id }], who);
       f.probe = p.id;
     }
   }

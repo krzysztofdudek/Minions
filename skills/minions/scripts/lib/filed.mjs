@@ -74,6 +74,10 @@ function cardChanges(b, e) {
       const p = b.probes.get(e.probe);
       return p ? one(p.card, `probe P${p.no} retired${why}`) : [];
     }
+    case 'probe.repair': {
+      const p = b.probes.get(e.probe);
+      return p ? one(p.card, `probe P${p.no} changed in place`) : [];
+    }
     case 'probe.exclusive': {
       const p = b.probes.get(e.probe);
       return p ? one(p.card, `probe P${p.no} ${e.on ? 'runs alone' : 'runs beside other probes'}${why}`) : [];
