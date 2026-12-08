@@ -125,7 +125,7 @@ test('a requirement agreed under an earlier text above it is stale and suspended
   const d = e.run(['dispatch', '5']);
   assert.equal(d.code, 1, d.all);
   assert.match(d.err, /card 5 is blocked by requirement 2, stale/);
-  assert.match(e.ok(['brief', 'B2'], { cwd: wt }), /^ {3}came from the requirement 2 · the total adds the lines · stale: suspended until it is agreed again: do not build toward it; your card's own criteria are what you deliver$/m);
+  assert.match(e.ok(['brief', 'B2'], { cwd: wt }), /^ {3}came from the requirement 2 · the total adds the lines · stale: suspended until it is agreed again, rewritten or pruned: do not build toward it; your card's own criteria are what you deliver$/m);
 
   const review = e.ok(['review', '--debt']);
   const label = review.match(/^(V\d+) open/m)[1];
