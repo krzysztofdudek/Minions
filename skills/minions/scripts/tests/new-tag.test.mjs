@@ -55,7 +55,7 @@ test('a report whose found card brings a new tag is refused before anything is r
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a', '--c', '[see] ok', '--words', 'w']);
   e.ok(['dispatch', '1', '--here']);
-  const data = JSON.stringify({ cards: { 1: 'done' }, found: [{ plain: 'The owner would lose time.', title: 'seen on the way', tags: ['mine'] }] });
+  const data = JSON.stringify({ cards: { 1: 'done' }, found: [{ beyond: true, plain: 'The owner would lose time.', title: 'seen on the way', tags: ['mine'] }] });
   const r = e.run(['report', 'B1', '-'], { input: data });
   assert.equal(r.code, 1);
   assert.match(r.err, /there is no tag mine, .*\ndo: ask the owner whether to start it, then report again/);
