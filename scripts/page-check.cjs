@@ -6,7 +6,6 @@ const [W, H] = (process.env.SIZE || '1440x900').split('x').map(Number);
 const SHOTS = (process.env.SHOTS || '/tmp') + '/';
 const tag = W + 'x' + H;
 const phone = W < 760;
-const desktop = W >= 760;
 const compact = W < 1000;
 
 let pass = 0;
@@ -36,16 +35,9 @@ async function noScroll(page, label) {
   const r = await page.evaluate(() => ({ sh: document.scrollingElement.scrollHeight, ih: innerHeight, sw: document.scrollingElement.scrollWidth, iw: innerWidth }));
   ok((compact || r.sh <= r.ih) && r.sw <= r.iw, label + ': the window scrolls ' + JSON.stringify(r));
 }
-async function tapAct(page, sel) {
-  const k = /data-k="([^"]+)"/.exec(sel)[1];
-  if (await page.isVisible(sel)) return page.click(sel);
-  await page.click('[data-k="dock-more"]');
-  await page.click('#layer.on [data-k="more-' + k + '"]');
-}
 async function shot(page, name) { await page.screenshot({ path: SHOTS + tag + '-' + name + '.png' }); }
 async function key(page, k) { await page.keyboard.press(k); await sleep(160); }
 async function goScreen(page, letter) { await page.evaluate(() => document.activeElement && document.activeElement.blur && document.activeElement.blur()); await key(page, 'g'); await key(page, letter); await sleep(500); }
-async function toast(page) { return page.evaluate(() => { const t = document.getElementById('toast'); return t.classList.contains('on') ? document.getElementById('toast-t').textContent : ''; }); }
 async function settle(page, ms = 600) { await sleep(ms); }
 async function pick(page, id, value, done = true) {
   await page.click('[data-pk="' + id + '"]:visible');
@@ -58,12 +50,6 @@ async function confirmText(page) { const b = await until(() => page.$('#layer.on
 async function confirmFocus(page) { return page.evaluate(() => (document.activeElement && document.activeElement.textContent || '').trim()); }
 async function confirmYes(page) { await page.click('#layer.on [data-k="confirm-yes"]'); await settle(page, 500); }
 async function confirmNo(page) { await page.click('#layer.on [data-k="confirm-no"]'); await settle(page, 300); }
-async function undoOn(page) { return page.evaluate(() => { const t = document.getElementById('toast'); return t.classList.contains('on') && getComputedStyle(document.getElementById('toast-u')).display !== 'none'; }); }
-async function engineSwitch(page) {
-  if (phone) { await page.click('[data-k="tb-more"]'); await settle(page, 300); await page.click('#layer.on [data-dlg="eng"]'); }
-  else await page.click('[data-k="rail-engine"]');
-  await settle(page, 300);
-}
 
 const SCREENS = [['work', 'w'], ['turn', 't'], ['rules', 'r'], ['health', 'h']];
 
