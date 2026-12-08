@@ -165,6 +165,7 @@ export async function execMain(arg, parent = null) {
       const code = spec.code ? process.env.MINIONS_REVIEW_CODE : null;
       const fill = (s) => (code ? String(s).split(CODE_MARK).join(code) : s);
       const own = withAgentEnv(withoutCode(process.env), spec.set, spec.bin);
+      if (parent && spec.set?.MINIONS_ROOT) own[STARTER] = `${parent}@${spec.set.MINIONS_ROOT}`;
       const scoped = temp ? { ...own, TMPDIR: temp, TMP: temp, TEMP: temp } : own;
       const env = code ? { ...scoped, MINIONS_REVIEW_CODE: code } : watch ? withUncaughtHook(scoped, watch) : scoped;
       const input = spec.input != null ? fill(spec.input) : null;
@@ -240,6 +241,9 @@ function writeResult(file, result) {
 }
 
 export const CODE_MARK = 'MINIONSREVIEWCODE';
+
+// what a check's command inherits: the process that waits on it and the record it runs for, so a command whose starter is gone is found and stopped
+export const STARTER = 'MINIONS_STARTER';
 
 export function withoutCode(env) {
   const out = { ...env };
