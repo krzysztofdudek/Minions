@@ -48,7 +48,8 @@ export function debtFlags(b, repo, area) {
   for (const p of b.probes.values()) {
     if (!p.retired || probeRepo(b, p) !== (repo ?? null) || (area != null && probeArea(b, p) !== area)) continue;
     if (flagSettled(b, p.id) || doubtWaiting(b, p.id)) continue;
-    out.push({ ref: p.id, items: [`retired${p.retired.by ? ` by ${p.retired.by}` : ''}: ${p.retired.why ?? 'no reason given'}`] });
+    const cited = p.retired.decision ? b.decisions.get(p.retired.decision) : null;
+    out.push({ ref: p.id, items: [`retired${p.retired.by ? ` by ${p.retired.by}` : ''}${cited ? ` under D${cited.no}` : ''}: ${p.retired.why ?? 'no reason given'}`] });
   }
   return out;
 }

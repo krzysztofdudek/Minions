@@ -1667,8 +1667,10 @@ function route() {
     if (no != null && !treeOf(M()).P.rows[no] && treeOf(S.M).P.rows[no]) { S.held.work = 0; S.stale = false; S.MS = S.M; }
     const X = treeOf(M());
     const f = p[1] && p[1] !== '-' ? p[1] : null;
-    let tag = f && X.tags[f] ? f : q.branch && X.tags[q.branch] ? q.branch : null;
-    if (!tag && !f && !q.branch && p[2] == null && !S.booted) tag = (((M().st || {}).board || {}).engineTags || []).find((t) => X.tags[t] && X.tags[t].state !== 'closed' && !X.inParked(t)) || null;
+    const tag = f && X.tags[f] ? f : q.branch && X.tags[q.branch] ? q.branch : null;
+    // The place shown when Work opens with no place in its address: the release the engine works on, chosen in the tree only, so the address and the engine line still speak of the whole board.
+    if (!S.booted && !f && !q.branch) S.defPlace = (((M().st || {}).board || {}).engineTags || []).find((t) => X.tags[t] && X.tags[t].state !== 'closed' && !X.inParked(t)) || null;
+    if (tag || f || q.branch || (S.defPlace && !X.tags[S.defPlace])) S.defPlace = null;
     S.focus = tag;
     S.focusGone = f && !X.tags[f] ? f : null;
     S.part = tag && q.part ? q.part : null;
@@ -1684,7 +1686,7 @@ function route() {
     S.keep = Object.keys(q).filter((k) => !WORK_QUERY.includes(k) || (k === 'view' && !W_VIEWS[q.view])).map((k) => k + (q[k] === '' ? '' : '=' + encodeURIComponent(q[k]).replace(/%3A/gi, ':')));
     S.now = 'now' in q || ((!!was || prev !== 'work' || !S.booted) && loadNow());
     if (q.agent) S.agentSel = q.agent;
-    let key = S.focus || S.branchSel;
+    let key = S.focus || S.branchSel || S.defPlace;
     if (no != null && X.P.rows[no]) {
       S.sel = no;
       key = key && placeHas(key, no) ? key : treePlace(no);
@@ -2214,7 +2216,7 @@ function treeMatch(r) {
   if (S.wref && !r.refs.includes(S.wref)) return false;
   return wFound(r);
 }
-function pickKey() { return S.focus || S.branchSel || null; }
+function pickKey() { return S.focus || S.branchSel || S.defPlace || null; }
 function placeRows(key, part) {
   const X = treeOf(M());
   let list;
@@ -2307,7 +2309,7 @@ function placeBranch(key, depth, away) {
   const kids = treeKids(key, away);
   const areas = X.tags[key] ? placeAreas(key) : [];
   const more = kids.length > 0 || areas.length > 0;
-  const chosen = key === PLACE_ALL ? !pickKey() : TREE_NAME[key] ? S.branchSel === key : S.focus === key && !S.part;
+  const chosen = key === PLACE_ALL ? !pickKey() : TREE_NAME[key] ? S.branchSel === key : pickKey() === key && !S.part;
   const name = TREE_NAME[key] || key;
   const label = name + '. ' + plural(t.open, 'open card') + (t.owner ? ', ' + plural(t.owner, 'card waits', 'cards wait') + ' on you' : '') + (t.back ? ', ' + plural(t.back, 'card came back', 'cards came back') : '');
   const chev = more
@@ -2671,7 +2673,7 @@ function renderPlanList() {
 }
 const tagSeg = (t) => encodeURIComponent(t).replace(/%3A/gi, ':');
 function planPath(group, no, agent, part) {
-  const pick = pickKey();
+  const pick = S.focus || S.branchSel || null;
   const at = no != null ? (pick && placeHas(pick, no) ? pick : null) : group != null ? group : pick;
   const pa = part !== undefined ? part : at && at === S.focus ? S.part : null;
   const q = [];
@@ -3498,6 +3500,7 @@ const ACT = {
   ffold: (a) => { if (S.folds.has(a)) S.folds.delete(a); else S.folds.add(a); renderBodyKeep(); },
   wplace: (a) => {
     const i = a.indexOf('|'), k = i < 0 ? a : a.slice(0, i), part = i < 0 ? null : a.slice(i + 1);
+    S.defPlace = null;
     S.fromTree = true; S.details = false;
     go(planPath(k, null, null, part), true);
   },
