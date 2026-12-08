@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { branchText } from './requirements.mjs';
 import path from 'node:path';
 import { NEXT, writerId, loopFile } from './store.mjs';
 import { machineName } from './machine.mjs';
@@ -1167,18 +1168,40 @@ function takeUnshownIntoWork(ctx, cards) {
   ctx.out(`taken into work without a shown fault: ${cards.map((c) => c.no).join(' ')}`);
 }
 
+// Only three hands write in the tree: the owner's words, the session in a branch he set to decide, and nobody else.
+function sessionAgrees(ctx, b, cards) {
+  const reqs = cards.filter((c) => c.kind === 'requirement');
+  if (!reqs.length || ctx.args.has('words')) return false;
+  const list = reqs.map((c) => c.no).join(' ');
+  if (!ctx.isSession) {
+    const who = ctx.agentHere() ?? ctx.who.by;
+    throw new Refusal(`${who} only proposes a requirement: agreeing requirement ${list} takes the owner's words, or the session in a branch he set to decide; nothing is recorded`,
+      `do: leave it proposed; when work he ordered cannot be finished without it, ask him: ${ctx.cmd(`ask "<one question>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks <cards>`)}`);
+  }
+  if (reqs.length !== cards.length) throw new Refusal(`requirement ${list} is agreed apart from other cards: accept it alone; nothing is recorded`, ctx.cmd(`accept ${list}`));
+  const closed = reqs.filter((c) => b.branchSetting(c).setting !== 'decide');
+  if (closed.length) {
+    const c = closed[0];
+    const s = b.branchSetting(c);
+    throw new Refusal(`requirement ${c.no} stands in a branch that is ${s.setting === 'ask' ? 'set to ask me' : 'written only'}${s.on ? ` (${branchText(b, s.on)})` : ', as every branch is until the owner sets it'}: only the owner's words agree it; nothing is recorded`,
+      `do: show him the requirement and record his yes: ${ctx.cmd(`accept ${c.no} --words "<his exact words>"`)}; or he lets the session decide there: ${ctx.cmd(`branch <card or tag> decide --words "…"`)}`);
+  }
+  return true;
+}
+
 export function cmdAccept(ctx) {
   const b = ctx.board();
   const cards = parseCards(ctx, ctx.args.pos, { all: () => [...b.cardsIn('considering'), ...b.cardsIn('ideas')] });
-  if (ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => b.column(c) === 'ready')) return takeUnshownIntoWork(ctx, cards);
-  const intake = ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => !c.accepted && b.aboutCommissioned(c));
+  const session = sessionAgrees(ctx, b, cards);
+  if (!session && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => b.column(c) === 'ready')) return takeUnshownIntoWork(ctx, cards);
+  const intake = !session && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => !c.accepted && b.aboutCommissioned(c));
   if (intake) leadNote(ctx);
-  else ctx.requireOwner('accepting cards');
+  else if (!session) ctx.requireOwner('accepting cards');
   const todo = cards.filter((c) => !c.accepted);
   const back = cards.filter((c) => c.accepted && c.considered);
   const again = cards.filter((c) => c.accepted && changedSinceAgreed(c));
   if (!todo.length && !back.length && !again.length) throw new Refusal(`card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} ${cards.length > 1 ? 'are' : 'is'} accepted already`, ctx.cmd('next'));
-  ctx.append([...(todo.length || back.length ? [{ do: 'card.accept', cards: [...todo, ...back].map((c) => c.id), ...(intake ? { note: ctx.args.get('note') } : {}), ...dayLine(ctx, intake) }] : []), ...(again.length ? [{ do: 'card.agree', cards: again.map((c) => c.id) }] : [])]);
+  ctx.append([...(todo.length || back.length ? [{ do: 'card.accept', cards: [...todo, ...back].map((c) => c.id), ...(intake ? { note: ctx.args.get('note') } : {}), ...(session ? { session: true } : {}), ...dayLine(ctx, intake) }] : []), ...(again.length ? [{ do: 'card.agree', cards: again.map((c) => c.id) }] : [])]);
   const joined = todo.length ? joinRemarks(ctx, todo) : [];
   const nb = ctx.board();
   if (todo.length) {

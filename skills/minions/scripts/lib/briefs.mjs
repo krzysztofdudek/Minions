@@ -25,6 +25,7 @@ import { settles, settleSituation } from './settle.mjs';
 import { knownRedLines, probesRunText, redCheckCard } from './gates.mjs';
 import { saidAbout } from './calls.mjs';
 import { BREAKS_HOW } from './breaks.mjs';
+import { branchText } from './requirements.mjs';
 
 const PLAN_HOW = 'When the cards were proposed without the owner (analysed, cut or filed by agents), close them with one question for each tag he plans by (a release, an epic), not one for each card: the five parts, --look plan:<tag> (and --look plan-changes when what changed is the point) so that he opens the branch of that tag on Work where he answers, and options that carry the acceptance with --act "<n> accept <cards>": all the proposed cards of the tag, a first part named in the option, or none (no act). The act names its cards now: picking the option accepts exactly them, and a card proposed later stays an idea. Use --nothing-waits: nothing starts until he answers.';
 const SETTLE_HOW = 'Decide it yourself when it is technical and can be undone; otherwise write one question to the owner in the five parts. What you leave unsettled comes back to a lead, and to him once the tries are used up.';
@@ -280,6 +281,7 @@ export function workerBrief(ctx, batch) {
   section(out, 'Cards that left this batch', leftLines(b, batch));
   section(out, 'What it stands on', standsOnLines(ctx, batch));
   section(out, 'Rules in force for you', dec.rules);
+  pruningSection(out, b, cards);
   runningChoices(out, b, cards);
   const areas = [...new Set(cards.map((c) => c.area).filter(Boolean))];
   section(out, 'What earlier workers left about this area', areas.filter((a) => b.notes.get(a)).map((a) => `${a}: ${b.notes.get(a).text}`));
@@ -426,6 +428,19 @@ function findingLines(b, cards, known) {
   return said.length ? [`   ${said.join(' ')}`] : [];
 }
 
+// the prunings in force over the brief's cards: what the owner cut out of their branches, and why
+function pruningsInReach(b, cards) {
+  const seen = new Map();
+  for (const c of cards) for (const p of b.prunedBy(c)) seen.set(p.id, p);
+  return [...seen.values()].sort((x, y) => x.no - y.no);
+}
+
+function pruningSection(out, b, cards) {
+  const list = pruningsInReach(b, cards);
+  section(out, 'Pruned in reach of your cards', list.map((p) => `- X${p.no} on ${branchText(b, p.on)}: ${p.what} is out · why: ${p.why}${p.knocks.length ? ` · knocked on ${p.knocks.length === 1 ? 'once' : `${p.knocks.length} times`}` : ''}`));
+  if (list.length) out.push('What falls under one of these is not wanted: do not build it, and do not file it as work. A finding that falls under one names it, "pruned": "X<n>": it is closed there and counted, and becomes no card. One that is beyond or argues, on a branch one of these cuts, is closed there by itself.');
+}
+
 function knownAlready(b, cards) {
   const inScope = new Set(cards.map((c) => c.id));
   return [...b.cards.values()]
@@ -487,6 +502,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   section(out, 'Known already', known.map((c) => `${c.no} · ${c.title}   [${b.column(c)}]`));
   section(out, 'Red on the target, known and being fixed', knownRedLines(b, cards, review.repo ?? null));
   section(out, 'Rules in force for you', dec.rules);
+  pruningSection(out, b, cards);
   runningChoices(out, b, cards);
   const green = runs.filter((r) => r.exit === 0).pop() ?? runs.pop();
   const logRef = green ? `\`${ctx.cmd(`log R${green.no}`)}\` shows its output.` : `\`${ctx.cmd('runs')}\` lists what ran.`;
@@ -520,7 +536,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (twins.length) how.push(`${k++}. Probe replacements: judge each one listed under What the tool saw; the twins' files are under ${probesDir(ctx.root)}${path.sep}B<n>${path.sep}. A twin is right when it guards the same act as the probe it retires, changed only as its cards change it. One that guards less, or retires a probe whose act the cards do not change, is a finding: it blocks with a probe that fails now, and without one it is a card with "blocks": false. Name each replacement you judged in "covered".`);
   if (swaps.length) how.push(`   A probe of the batch's own card (${swaps.map((t) => b.label(t.probe)).join(' ')}) is replaced by the worker its work is judged by, and the batch lands only when you approve. It is right only when the old probe is faulty or cannot pass as written, and the new one guards the same act, never less. Read both commands and their files. One that is not right blocks, in any round.`);
   if (debt) how.push(`${k++}. Drift: does every change serve a card named in this brief, and every card what the owner asked for in his words? List what does not under "drift", one question each, written as the owner would be asked it; the board's lead decides whether it reaches him: the question, its context, two to four options and what each leads to, the one you recommend and why, and the option things stay with meanwhile, or that nothing waits. Ask only what he could answer from knowing the product alone.`);
-  if (flags.length) how.push(`${k++}. Changes to what protects: judge each one listed under What the tool saw. Clear it when it is right (a test that went with the code it tested, a probe whose card changed, a file that is meant to be large), with the reason in one line; that reason is shown as what you said, never as something seen. Doubt it when it loosens what protects the owner without a reason the cards give: write one plain line for him, and the lead asks him whether to keep the change or file the card that restores it. A verdict that leaves one unjudged is refused.`);
+  if (flags.length) how.push(`${k++}. Changes to what protects: judge each one listed under What the tool saw. Clear it when it is right (a test that went with the code it tested, a probe whose card changed, a file that is meant to be large), with the reason in one line; that reason is shown as what you said, never as something seen. A new sentence of the product description, or a new standing check on a card this batch does not carry, is judged the same way: clear it when a card of this batch or an accepted card delivers what it states. Doubt it when it loosens what protects the owner without a reason the cards give, or promises what no card delivers: write one plain line for him, and the lead asks him whether to keep the change or file the card that restores it. A verdict that leaves one unjudged is refused.`);
   const aboutNo = cards[0]?.no ?? 1;
   how.push(`${k++}. ${plainHowLine(b, 'Every finding')} "title" and "why" are for agents.${debt ? ' A drift entry may reach the owner as a question: write each of its parts the same way.' : ''} Give each finding a difficulty, ${DIFFICULTY_HOW}.`);
   how.push(`${k++}. Every finding must ${BREAKS_HOW}. Named, with a probe that fails now, it goes to Ready; beyond, or saying what is written is wrong ("argues" in place of "breaks"), it is a proposed requirement, never work.`);

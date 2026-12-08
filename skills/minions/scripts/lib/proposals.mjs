@@ -1,5 +1,6 @@
 import { isProposal } from './state.mjs';
 import { cut, plural } from './util.mjs';
+import { parseLabel } from './ids.mjs';
 
 const loose = (t) => String(t ?? '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
@@ -36,4 +37,36 @@ export function proposalLines(b, card, { again = false } = {}) {
   const asks = b.proposalAsks(card);
   if (asks.length) lines.push(`proposal ${card.no} goes to the owner, since ${asks.map((a) => a.text).join(', and ')}`);
   return lines;
+}
+
+// "pruned": "X<n>" says the finding falls under a pruning the brief listed
+export function prunedOf(b, raw) {
+  if (raw.pruned == null) return {};
+  const p = parseLabel(String(raw.pruned));
+  const x = p?.kind === 'pruning' ? b.findLabel(p) : null;
+  if (!x) return { problem: `"pruned" names the pruning it falls under, X<n>, got ${JSON.stringify(raw.pruned)}` };
+  if (!b.pruningInForce(x)) return { problem: `X${x.no} is not in force: leave "pruned" out` };
+  return { pruning: x };
+}
+
+// the pruning a finding falls under: the one it names, else, for a proposal, the nearest in force over the branch it would hang on
+export function pruningOf(b, f, { cards, tags }) {
+  if (f.pruned) return b.prunings.get(f.pruned.id ?? f.pruned) ?? null;
+  if (!proposes(f)) return null;
+  const to = f.addsTo ? b.cards.get(f.addsTo.id ?? f.addsTo) : null;
+  if (to && isProposal(to)) return b.pruningsOver({ cards: [to], tags: [] })[0] ?? null;
+  return b.pruningsOver({ cards, tags })[0] ?? null;
+}
+
+export function knockEvent(b, p, f, from) {
+  const to = f.addsTo ? b.cards.get(f.addsTo.id ?? f.addsTo) : null;
+  return {
+    do: 'prune.knock', pruning: p.id, title: f.title, plain: f.plain ?? undefined, why: f.why ?? undefined, kind: f.kind ?? undefined, from,
+    card: to && isProposal(to) && !to.mark ? to.id : undefined, breaks: f.breaks ?? undefined, beyond: f.beyond || undefined, argues: f.argues ?? undefined, named: f.pruned ? true : undefined,
+  };
+}
+
+export function knockLine(b, f, id) {
+  const p = b.prunings.get(id);
+  return `"${cut(f.title, 60)}" falls under X${p.no} (${cut(p.what, 60)}): closed there, no card and no question · X${p.no} knocked on ${plural(p.knocks.length, 'time')}`;
 }
