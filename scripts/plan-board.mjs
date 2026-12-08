@@ -63,6 +63,7 @@ try {
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 for (let r = 1; r <= RELEASES; r++) m('tag', `release:0.${r}`, '--title', `Release 0.${r}: invoices ${r <= 6 ? 'on paper' : 'by e-mail'}`, '--c', `[owner] release 0.${r} reads well`, '--words', `release 0.${r}`);
+m('tag', `release:0.${RELEASES}`, '--close', '--words', 'closed early');
 m('tick', 'release:0.1', '--words', 'it reads well');
 m('decide', 'Release 0.1 keeps the paper size', '--scope', 'tag:release:0.1', '--words', 'keep it');
 m('consider', String(house + 7), '--note', 'worth a look');
