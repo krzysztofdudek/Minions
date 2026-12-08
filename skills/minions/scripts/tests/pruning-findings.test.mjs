@@ -151,3 +151,19 @@ test('the brief of a worker and of a reviewer lists every pruning in reach of it
   e.ok(['add', 'a card on no branch', '--c', '[see] shown', '--area', 'c', '--words', 'w']);
   assert.doesNotMatch(e.ok(['brief', 'B2'], { cwd: wt2 }), /X1 on/);
 }));
+
+test('health counts each finding once by what it named, and each pruning with the findings it closed', withEnv({}, (e) => {
+  knockedThreeWays(e);
+  const h = e.json(['health']);
+  assert.equal(h.findings.value, 3, 'the proposal filed from the first review, and the two findings closed under X1; the knock that closes that proposal again is not a finding');
+  assert.deepEqual([h.findings.breaks, h.findings.beyond, h.findings.argues], [1, 2, 0]);
+  assert.deepEqual([h.prunings.value, h.prunings.knocks], [1, 3]);
+  assert.equal(h.prunings.text, 'X1 sending invoices on paper, knocked on 3');
+  assert.match(e.ok(['health']), /^findings: 1 named what they broke · 2 beyond what is written · 0 argued with what is written   → .+ health findings$/m);
+  assert.deepEqual(e.ok(['health', 'findings']).split('\n').filter(Boolean).slice(1), [
+    'card 3 · beyond: invoices could be sent by post',
+    'X1 · beyond: credit notes could be printed and posted',
+    'X1 · breaks: a paper invoice has no stamp',
+  ]);
+  assert.deepEqual(e.ok(['health', 'prunings']).split('\n').filter(Boolean).slice(1), ['X1 · sending invoices on paper, knocked on 3']);
+}));

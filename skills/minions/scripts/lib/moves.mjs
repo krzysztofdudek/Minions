@@ -17,6 +17,7 @@ import { driftEntries } from './drift.mjs';
 import { lookWho, blindSince, blindText } from './care.mjs';
 import { consoleThings, missingMove, thingMove } from './settle.mjs';
 import { clockMs } from './clock.mjs';
+import { keepable } from './changes.mjs';
 
 export function proposals(b, { every = false, lacks = () => [] } = {}) {
   const max = b.config.get('batch.max');
@@ -291,6 +292,11 @@ export function computeMoves(ctx, { engineOn } = {}) {
     if (st.changed) add(`requirement ${r.no} changed since agreed: its cards not started wait until the owner agrees it again`, `${m} show ${r.no}`, { owner: true, engine: false });
     for (const c of st.earlier) add(`card ${c.no} was built to the earlier text of requirement ${r.no}: someone confirms it holds to the text as it reads now`, `${m} confirm ${c.no} --note "…"`, { engine: false });
   }
+  for (const r of b.cards.values()) {
+    const above = b.staleAbove(r);
+    if (above.length && b.suspended(r)) add(`requirement ${r.no} is stale, agreed under the earlier text of ${above.map((x) => `requirement ${x.no}`).join(', ')}: suspended until it is agreed again, rewritten or pruned`, `${m} show ${r.no}`, { owner: true, engine: false });
+  }
+  for (const ch of b.pendingChanges()) add(`C${ch.no} waits: ${cut(ch.summary, 100)}; ${keepable(ch) ? 'the session applies it if it alters nothing the owner gets, else asks him one question' : 'it is the owner\'s: one question to him'}`, `${m} show C${ch.no}`, { owner: true, engine: false });
   for (const x of b.openBatches()) {
     if (x.state !== 'back' || ctx.awayBatch(x)) continue;
     if (b.markersWaiting(x)) continue;

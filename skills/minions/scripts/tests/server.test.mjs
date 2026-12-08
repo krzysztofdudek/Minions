@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, commitFile, SCRIPT, stopServer, PATIENCE, parts, track, oneLocalDay } from './helpers.mjs';
+import { withEnv, script, commitFile, SCRIPT, stopServer, PATIENCE, parts, track, oneLocalDay, boardOf } from './helpers.mjs';
 
 function startServer(e) {
   const child = track(spawn(process.execPath, [SCRIPT, 'serve', '--port', '0'], { cwd: e.dir, env: e.env() }));
@@ -87,7 +87,8 @@ test('server: /state matches board --json; /events emits a change after an appen
     assert.equal(again.code, 0);
     assert.match(again.out, new RegExp(`a server runs already for this record: ${url}`));
     assert.equal(e.ok(['serve', '--status']).trim(), url);
-    const state = await (await fetch(new URL('state', url))).json();
+    // a board that is still being built is answered with a notice at once: the state is asked again until the board is there
+    const state = await boardOf(async () => (await fetch(new URL('state', url))).json());
     assert.deepEqual(strip(state), strip(e.json(['board'])));
     for (const k of ['next', 'finished', 'landings', 'rules']) assert.ok(Array.isArray(state[k]), k);
     assert.deepEqual(Object.keys(state.board.engine), ['on', 'idle', 'why', 'waitsOnOwner']);
@@ -124,6 +125,30 @@ test('server: /state matches board --json; /events emits a change after an appen
   assert.equal(e.ok(['serve', '--status']).trim(), 'not running');
   assert.ok(!fs.existsSync(path.join(e.dir, '.minions', 'local', 'server.json')));
 })));
+
+test('server: on a small board a card\'s details show a change at once, and a card added since the server started is found', withEnv({}, async (e) => {
+  e.ok(['init', 'details', '--words', 'go']);
+  e.ok(['add', 'a card', '--c', '[see] ok', '--words', 'w']);
+  const { child, url } = await startServer(e);
+  try {
+    const detail = async (no) => {
+      const r = await fetch(new URL(`state?card=${no}`, url));
+      return { status: r.status, rebuilding: r.headers.get('x-minions-rebuilding'), body: r.status === 200 ? await r.json() : null };
+    };
+    assert.equal((await detail(1)).body.card.title, 'a card');
+    e.ok(['edit', '1', '--title', 'a card renamed', '--words', 'rename it']);
+    const renamed = await detail(1);
+    assert.equal(renamed.body.card.title, 'a card renamed');
+    assert.equal(renamed.rebuilding, null);
+    e.ok(['add', 'a later card', '--c', '[see] ok', '--words', 'w']);
+    const later = await detail(2);
+    assert.equal(later.status, 200);
+    assert.equal(later.body.card.title, 'a later card');
+    assert.equal((await detail(99)).status, 404);
+  } finally {
+    await stopServer(e, child);
+  }
+}));
 
 test('server: the engine switch is the one act the page makes, and every other act answers 404 without a record', withEnv({}, async (e) => {
   e.ok(['init', 'act on it', '--words', 'go']);

@@ -180,6 +180,16 @@ export function originLines(b, c) {
   return out;
 }
 
+export function sourceRows(b) {
+  const rows = [];
+  for (const ref of [...b.sources.keys()].sort()) {
+    const s = b.sourceLines(ref);
+    if (!s) continue;
+    rows.push({ line: `${ref} · the copy of ${s.copy.day} · ${countsLine(s)}`, json: { ref, day: s.copy.day, copies: s.copies.length, counts: countsOf(s) } });
+  }
+  return rows;
+}
+
 export function originJson(b, c) {
   const w = c.accepted?.rule === 'owner' && c.accepted.words ? { words: c.accepted.words, day: localDay(c.accepted.at) } : null;
   return {

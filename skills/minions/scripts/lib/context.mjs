@@ -66,18 +66,21 @@ export class Ctx {
   }
 
   board() {
-    if (!this._board) {
-      const b = fold(readEvents(this.root));
-      b.oracle = (repo, a, c) => {
-        const dir = this.repoDir(repo, { quiet: true });
-        return dir ? isAncestor(dir, a, c) : false;
-      };
-      b.ender = this.endsAgents ? writerId(this.root) : null;
-      b.landing = landingIds(this.root);
-      if (this.since != null) b.lookFrom(this.since);
-      this._board = b;
-    }
+    if (!this._board) this.take(fold(readEvents(this.root)));
     return this._board;
+  }
+
+  // a board folded by its caller, in steps between the requests it answers
+  take(b) {
+    b.oracle = (repo, a, c) => {
+      const dir = this.repoDir(repo, { quiet: true });
+      return dir ? isAncestor(dir, a, c) : false;
+    };
+    b.ender = this.endsAgents ? writerId(this.root) : null;
+    b.landing = landingIds(this.root);
+    if (this.since != null) b.lookFrom(this.since);
+    this._board = b;
+    return b;
   }
 
   invalidate() {
@@ -287,5 +290,5 @@ export class Ctx {
 }
 
 export function listName(kind) {
-  return { card: 'cards', batch: 'batches', run: 'runs', probe: 'probes', review: 'reviews', decision: 'decisions', question: 'questions', agent: 'agents', lead: 'agents', pruning: 'prunings' }[kind] ?? 'cards';
+  return { card: 'cards', batch: 'batches', run: 'runs', probe: 'probes', review: 'reviews', decision: 'decisions', question: 'questions', agent: 'agents', lead: 'agents', pruning: 'prunings', change: 'changes' }[kind] ?? 'cards';
 }
