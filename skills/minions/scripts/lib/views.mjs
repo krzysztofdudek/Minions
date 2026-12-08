@@ -38,7 +38,7 @@ import { eventsMark } from './store.mjs';
 import { planChanges } from './planchanges.mjs';
 import { untilText } from './later.mjs';
 import { pruningLines, pruningJson, pruningRow, stageText, hangsText } from './requirements.mjs';
-import { showSource, originLines, originJson } from './sources.mjs';
+import { showSource, originLines, originJson, sourceRows } from './sources.mjs';
 import { questionSay, tickSay, ideaSay, taskSay, mergeSay, laterSay, sayLine } from './foryou.mjs';
 import { saidToday } from './filed.mjs';
 import { planText, changesText, LEVELS } from './planview.mjs';
@@ -972,8 +972,10 @@ export function cmdList(ctx) {
     rows.push(...areaRows(b));
   } else if (what === 'refs') {
     rows.push(...refRows(b));
+  } else if (what === 'sources') {
+    rows.push(...sourceRows(b));
   } else {
-    throw new Refusal(`list takes cards, batches, runs, probes, reviews, decisions, prunings, questions, agents, tags, areas or refs, got ${what}`, `${ctx.m} list cards`);
+    throw new Refusal(`list takes cards, batches, runs, probes, reviews, decisions, prunings, questions, agents, tags, areas, refs or sources, got ${what}`, `${ctx.m} list cards`);
   }
   if (ctx.json) return { [what]: rows.map((r) => r.json) };
   if (!rows.length) ctx.out(`no ${what}`);

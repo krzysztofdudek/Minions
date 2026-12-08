@@ -104,3 +104,27 @@ test('a new copy that changes a quoted line makes the requirements quoting it st
   e.ok(['quote', '1', 'jira:ABC-12#3']);
   assert.equal(e.json(['show', '1']).stage, 'agreed', 'quoted from the new copy, it holds again');
 }));
+
+test('the list of sources gives each one its newest copy and the four counts of its lines', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  assert.equal(e.ok(['list', 'sources']).trim(), 'no sources');
+  copy(e, 'confluence:Billing', FIRST, ['--day', '2026-12-01']);
+  e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--words', 'agreed']);
+  e.ok(['add', 'credit notes cancel invoices', '--kind', 'requirement', '--plain', PLAIN]);
+  e.ok(['add', 'invoices by e-mail', '--kind', 'requirement', '--words', 'agreed']);
+  e.ok(['quote', '1', 'confluence:Billing#3']);
+  e.ok(['quote', '2', 'confluence:Billing#4']);
+  e.ok(['prune', '3', 'paper invoices', '--why', 'every customer has e-mail', '--words', 'tylko mail']);
+  e.ok(['quote', '3', 'confluence:Billing#6']);
+  copy(e, 'jira:ABC-12', ['Customers pay within thirty days.', 'Invoices are numbered.'].join('\n'), ['--day', '2026-12-03']);
+  e.ok(['add', 'payment terms', '--kind', 'requirement', '--words', 'agreed']);
+  e.ok(['quote', '4', 'jira:ABC-12#1']);
+  assert.deepEqual(e.ok(['list', 'sources']).split('\n').filter(Boolean), [
+    'confluence:Billing · the copy of 2026-12-01 · 1 quoted · 1 pruned · 1 proposed · 2 not decomposed yet',
+    'jira:ABC-12 · the copy of 2026-12-03 · 1 quoted · 0 pruned · 0 proposed · 1 not decomposed yet',
+  ]);
+  assert.deepEqual(e.json(['list', 'sources']).sources, [
+    { ref: 'confluence:Billing', day: '2026-12-01', copies: 1, counts: { quoted: 1, pruned: 1, proposed: 1, 'not decomposed yet': 2 } },
+    { ref: 'jira:ABC-12', day: '2026-12-03', copies: 1, counts: { quoted: 1, pruned: 0, proposed: 0, 'not decomposed yet': 1 } },
+  ]);
+}));

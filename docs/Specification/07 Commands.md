@@ -266,11 +266,12 @@ boundaries and rules for you:
 - `show ref <system>:<key>`: every card that carries the reference, by column, under one line of where the whole stands (6.7) with how many of its cards stand in each column: `jira:ABC-12 · in work · 3 cards: 1 ideas · 1 ready · 1 done`.
   `--json` gives `{ ref, system, key, stand, columns, cards: [{ no, title, column, kind, class, refs }] }`.
   A card's own `show` prints its references as `refs: …`.
-- `list [cards|batches|runs|probes|reviews|decisions|questions|agents|tags|areas|refs] [--column <c>] [--area <a>] [--tag <t>] [--family <f>] [--from <card>]`: one line each.
+- `list [cards|batches|runs|probes|reviews|decisions|questions|agents|tags|areas|refs|sources] [--column <c>] [--area <a>] [--tag <t>] [--family <f>] [--from <card>]`: one line each.
   A line of `list decisions` for a ruling in force that is not the owner's ends with the command that overturns it.
   `list decisions --json` and `show D<n> --json` give a ruling's `scope` with card numbers (`card:3`), the form `decide` takes, not the record ids the board keeps.
   `list refs` prints every reference a card carries, in the form of the first line of `show ref`; `--json` gives `{ refs: [{ ref, system, key, stand, columns, cards: [<no>…] }] }`.
   A card's line names its class, with `(default)` when nobody gave one.
+  `list sources` prints each source the record keeps: the day of its newest copy, and how many of its lines are quoted, pruned, proposed or not decomposed yet (`show source` gives the lines). `--json` gives `{ sources: [{ ref, day, copies, counts }] }`, with `counts` keyed by those four states.
   The filters narrow `list cards` only; `--from` keeps the cards that came from that card.
   `reach [<name>…] [--drop <name>]`: what this machine reaches (6.1), kept in `local/reach.json`.
   `list tags` prints every tag, whether a card carries it or only the tag itself has a title, criteria or a state, under the heading of its family, the families by name and the tags without one last under `no family:`.
