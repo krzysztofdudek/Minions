@@ -171,7 +171,7 @@ export class Holders {
 
   in_ready(card) {
     const { b, ctx } = this;
-    if (b.outsideEngine(card)) return held(`the engine's tags (${b.engineTagsText()}), which leave it out`);
+    if (b.outsideEngine(card)) return held(`the engine's tags (${b.engineTagsText() ?? 'none'}), which leave it out`);
     const blocking = b.dispatchBlockers(card).map((x) => {
       if (x.kind === 'question') return this.question(x.question);
       if (x.kind === 'after') return this.behindCard(x.card);

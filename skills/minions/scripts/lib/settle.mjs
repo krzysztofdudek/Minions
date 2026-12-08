@@ -2,7 +2,7 @@ import { byRank } from './state.mjs';
 import { markersHeld, leftoverMove, noOneRefText } from './moves.mjs';
 import { reviewStalled, reviewerRuns } from './engine.mjs';
 import { runnerOf } from './runners.mjs';
-import { awayCards } from './views.mjs';
+import { awayCards, untaggedNote } from './views.mjs';
 import { askedBy, callState, holds } from './calls.mjs';
 import { sessionName } from './moves.mjs';
 import { clockMs } from './clock.mjs';
@@ -313,6 +313,7 @@ export function settleSituation(ctx, lead) {
         `put away or drop what is not worth doing: ${ctx.cmd('defer <cards> --why "…" --line "…"')}, ${ctx.cmd('drop <cards> --why "…" --line "…"')}`,
         `--line is one plain sentence for his daily line of what was taken, put away and dropped, in the language he writes in: what you did with the card and why`,
         `an idea with no plain line gets one, so that he can read it: ${ctx.cmd('edit <card> --plain "…"')}`,
+        ...b.readyUntagged().map((c) => untaggedNote(ctx, c)),
       ],
     };
   }

@@ -83,6 +83,7 @@ export function board(e, name, { worker = WORKER, engine = true, shared = false 
   makeRepo(dir);
   e.ok(['init', `${name} goal`, '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`, ...(shared ? ['--shared'] : [])], { cwd: dir });
   e.ok(['set', 'runner.worker.cmd', `${script(e, `${name}-worker.mjs`, worker)} {prompt}`, '--words', 'use the script'], { cwd: dir });
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on'], { cwd: dir });
   if (engine) e.ok(['engine', 'on', '--words', 'drive'], { cwd: dir });
   return dir;
 }

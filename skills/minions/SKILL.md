@@ -98,7 +98,7 @@ When he shapes a whole plan with you (a release, an epic, a line of work) rather
 
 ## Cutting a release
 
-When the engine takes cards by tag (`minions next` prints `engine tags:` with the list), a release goes into work by adding its tag to that list: `minions set engine.tags "<the list plus release:<version>>" --words "<his words>"`. The list changes with his words, so get them before the tag goes on it. Until then the release's Ready cards wait outside the engine's tags.
+A release goes into work by adding its tag to the engine's list, with the owner's words: `minions set engine.tags "<the list plus release:<version>>" --words "<the owner's words>"`. The list changes with the owner's words, so get them before the tag goes on it. While the list is empty, nothing goes into work, except a fix for a check that is red on the target. Until the tag is on the list, the release's Ready cards wait outside the engine's tags.
 
 The changelog lives on the cards: each worker gives its card's line in its report, and no batch edits `CHANGELOG.md` (the landing refuses one that does). At a release, after `minions gate` is ready:
 

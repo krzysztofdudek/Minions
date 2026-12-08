@@ -41,7 +41,8 @@ test('a probe-less blocking finding of a critical batch: [see] holds after a del
 test('own name: outputs of several lines name the long form once; counts take singular and plural; init words show once', withEnv({}, (e) => {
   const chk = script(e, 'ok.mjs', 'process.exit(0)\n');
   e.ok(['init', 'g', '--words', 'start it', '--check', `fast=${chk}`]);
-  e.ok(['add', 'a', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', 'a', '--c', '[see] ok', '--area', 'a', '--tag', 'feature:work', '--words', 'w']);
   const noBin = { PATH: process.env.PATH };
   const long = `node "${SCRIPT}"`;
   for (const args of [['next'], ['owner'], ['health']]) {

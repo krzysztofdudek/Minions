@@ -72,6 +72,7 @@ function batch(e, no) {
 function board(e, { engine = true } = {}) {
   const check = script(e, 'check.mjs', 'process.exit(0)\n');
   e.ok(['init', 'An invoicing shop', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['set', 'engine.tags', 'release:1', '--words', 'the release is on']);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
   // the engine of the page's server starts nothing of its own: every agent on this board is one the test starts
   e.ok(['set', 'runner.worker.cmd', 'node -e 0', '--words', 'w']);
@@ -102,6 +103,7 @@ function board(e, { engine = true } = {}) {
 test('every agent at work is in the state the line reads, also past the last twenty agents; an ended one stays only among the last twenty', withEnv({}, (e) => {
   const check = script(e, 'check.mjs', 'process.exit(0)\n');
   e.ok(['init', 'An invoicing shop', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   for (let i = 1; i <= 23; i++) e.ok(['add', `step ${i}`, '--c', '[run] green', '--words', 'w']);
   const first = start(e, 'worker', id(e, 'batch', Number(batch(e, 1).label.slice(1))));
   end(e, first);

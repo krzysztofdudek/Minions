@@ -108,13 +108,15 @@ function standIns(e) {
 
 test('about twelve cards of mixed class and area go through the whole tool to a finished board', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
-  e.ok(['add', '-', '--words', 'make them'], { input: JSON.stringify({ cards: CARDS.map((c) => ({ ...c, c: ['[run] green'] })) }) });
+  e.ok(['add', '-', '--words', 'make them'], { input: JSON.stringify({ cards: CARDS.map((c) => ({ ...c, c: ['[run] green'], tags: ['feature:work'] })) }) });
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
 
   const standIn = standIns(e);
   let moves = e.json(['next']).moves;
   for (let made = 0; moves.length; made++) {
     assert.ok(made < 60, `the board does not finish: ${JSON.stringify(moves)}`);
     standIn.move(moves[0]);
+    for (const c of e.json(['list', 'cards', '--column', 'ready']).cards) if (!c.tags.length) e.ok(['edit', String(c.no), '--tag', 'feature:work', '--words', 'the work is on']);
     moves = e.json(['next']).moves;
   }
 

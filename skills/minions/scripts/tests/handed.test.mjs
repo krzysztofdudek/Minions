@@ -11,8 +11,8 @@ const started = (e, args) => e.ok(['dispatch', ...args]).match(/^B\d+ open: .* Â
 function setup(e) {
   fs.writeFileSync(path.join(e.base, 'ok.mjs'), 'process.exit(0)\n');
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=node "${path.join(e.base, 'ok.mjs')}"`]);
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'other', '--c', 'it works', '--area', 'b', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'other', '--c', 'it works', '--area', 'b', '--words', 'w']);
 }
 
 function report(e, no, wt, card) {
@@ -22,6 +22,7 @@ function report(e, no, wt, card) {
 
 test('handed out: a batch a session dispatched is running, led by that session, in board --json and in next, and never waits for the engine', withEnv({}, async (e) => {
   setup(e);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   assert.deepEqual(board(e).board.lead, { who: 'nobody', sessions: [] });
   assert.deepEqual(board(e).next.map((x) => x.waits), ['the engine to be on', 'the engine to be on']);
   started(e, ['1']);
@@ -75,6 +76,8 @@ test('handed out: the engine leads when it is on and a server runs it, and a ses
   started(e, ['1']);
   e.ok(['set', 'runner.worker.cmd', 'node -e 0 {prompt}', '--words', 'a stand-in']);
   e.ok(['engine', 'on', '--words', 'drive']);
+  e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   assert.equal(board(e).board.lead.who, 'session');
   fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'server.json'), JSON.stringify({ pid: process.pid, url: 'http://127.0.0.1:1/' }));
   const s = board(e);
@@ -86,7 +89,7 @@ test('handed out: the hub says who leads by the same answer as the board page, n
   setup(e);
   const lead = () => boardSummary(e.dir).lead;
   e.ok(['owed', 'jira', 'enter:ready', 'Select {key}', '--words', 'the table']);
-  e.ok(['add', 'owed', '--plain', 'You would get it.', '--ref', 'jira:A-1'], { env: { MINIONS_BY: 'console' } });
+  e.ok(['add', '--tag', 'feature:work', 'owed', '--plain', 'You would get it.', '--ref', 'jira:A-1'], { env: { MINIONS_BY: 'console' } });
   e.ok(['accept', '3', '--words', 'take it']);
   assert.deepEqual([lead().who, lead().line], [null, 'nobody']);
   const wt = started(e, ['1']);

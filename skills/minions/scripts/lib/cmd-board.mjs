@@ -18,7 +18,7 @@ import { tagsArg, tagArg, byFamily } from './tags.mjs';
 import { hasSeries } from './inplace.mjs';
 import { PLAN_CHANGES_LOOK, PLAN_LOOK } from './lookplan.mjs';
 import { DIFFICULTIES, PICK_ROLES, parsePick, pickText } from './agents.mjs';
-import { decisionLine, laterTarget, showTag } from './views.mjs';
+import { decisionLine, laterTarget, showTag, untaggedNote } from './views.mjs';
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { changedSinceAgreed, builtToEarlier, readsDefault, blockerText, byRank } from './state.mjs';
@@ -98,9 +98,8 @@ export function setConfig(ctx, key, raw) {
 
 function engineTagNotes(ctx, cards) {
   const b = ctx.board();
-  const list = b.engineTags();
-  if (!list?.length) return [];
-  return cards.filter((c) => c.tags.length && !b.inEngineTags(c)).map((c) => `the engine will not take card ${c.no}: none of its tags (${c.tags.join(' ')}) is on the engine's list (${list.join(' ')}). To put ${c.tags[0]} on the list: ${ctx.cmd(`set engine.tags ${quote([...list, c.tags[0]].join(' '))} --words "<the owner's exact words>"`)}`);
+  const list = b.engineTags() ?? [];
+  return cards.filter((c) => c.tags.length && !b.inEngineTags(c)).map((c) => `the engine will not take card ${c.no}: none of its tags (${c.tags.join(' ')}) is on the engine's list (${list.join(' ') || 'none'}). To put ${c.tags[0]} on the list: ${ctx.cmd(`set engine.tags ${quote([...list, c.tags[0]].join(' '))} --words "<the owner's exact words>"`)}`);
 }
 
 export function cmdSet(ctx) {
@@ -1136,6 +1135,7 @@ export function cmdAccept(ctx) {
     const now = todo.map((c) => nb.cards.get(c.id));
     ctx.out(`accepted ${todo.map((c) => c.no).join(' ')}: ${[...new Set(now.map((c) => nb.column(c)))].join(', ')} · ${classesText(now)}`);
     joined.forEach((l) => ctx.out(l));
+    now.filter((c) => !c.tags.length && nb.outsideEngine(c)).forEach((c) => ctx.out(untaggedNote(ctx, c)));
   }
   for (const c of again) {
     const r = nb.requirementState(nb.cards.get(c.id));

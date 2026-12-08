@@ -9,6 +9,7 @@ const PLAIN = 'Only you reach production, so the release waits for you.';
 
 test('the owner\'s own task is never dispatched nor planned, shows under what he does himself, holds the cards after it, and his tick closes it', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--intake', 'open', '--words', 'go']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   assert.match(e.ok(['add', 'deploy to production', '--for', 'owner', '--words', 'I deploy it myself']), /^1 the owner's own task: he does it himself; his tick closes it/m);
   e.ok(['add', 'announce the release', '--after', '1', '--c', '[see] sent', '--plain', PLAIN]);
   assert.equal(e.json(['show', '1']).column, 'owner');
@@ -37,7 +38,8 @@ test('the owner\'s own task is never dispatched nor planned, shows under what he
 
 test('an agent proposes a task for the owner with its plain line and what it is about; it waits as proposed until he takes it or drops it', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--intake', 'open', '--words', 'go']);
-  e.ok(['add', 'a task', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'a task', '--c', '[see] ok', '--words', 'w']);
   const bare = e.run(['add', 'ask legal', '--for', 'owner', '--plain', PLAIN]);
   assert.equal(bare.code, 1);
   assert.match(bare.err, /a task for the owner that an agent proposes says what it is about/);
@@ -56,7 +58,8 @@ test('an agent proposes a task for the owner with its plain line and what it is 
 
 test('a card needs what this machine reaches: the machine says so in its own local settings, dispatch refuses and the moves and the engine\'s plan name what is missing', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'run on the test machine', '--needs', 'test-vm', '--needs', 'vpn', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'run on the test machine', '--needs', 'test-vm', '--needs', 'vpn', '--c', '[see] ok', '--words', 'w']);
   assert.match(e.ok(['show', '1']), /^needs: test-vm \(this machine cannot reach it\), vpn \(this machine cannot reach it\)$/m);
   const d = e.run(['dispatch', '1', '--here']);
   assert.equal(d.code, 1);
@@ -92,7 +95,8 @@ test('the page shows the owner\'s own tasks as items of For you, each with what 
 
 test('a found entry carries for, needs, result and on; a takeover refuses what no worker here may carry; a card this machine cannot reach does not hold its area', withEnv({}, (e) => {
   e.ok(['init', 'g', '--intake', 'open', '--check', 'fast=node -e 0', '--words', 'go']);
-  e.ok(['add', 'a page', '--c', '[see] ok', '--area', 'pages', '--words', 'w']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[see] ok', '--area', 'pages', '--words', 'w']);
   const wt = e.ok(['dispatch', '1']).match(/^B\d+ open: .* · (.+)$/m)[1];
   fs.writeFileSync(path.join(wt, 'p.txt'), 'p\n');
   git(wt, 'add', '-A');
@@ -107,7 +111,7 @@ test('a found entry carries for, needs, result and on; a takeover refuses what n
   assert.equal(e.json(['show', '2']).column, 'owner');
   assert.match(e.ok(['show', '3']), /^needs: test-vm \(this machine cannot reach it\)$/m);
   assert.match(e.ok(['show', '4']), /^result: show/m);
-  e.ok(['add', 'rename the endpoint', '--area', 'import', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'rename the endpoint', '--area', 'import', '--c', '[see] ok', '--words', 'w']);
   assert.match(e.ok(['next']), /dispatch 5$/m);
   e.ok(['reach', 'test-vm']);
   e.ok(['dispatch', '3']);
@@ -122,10 +126,12 @@ test('cards handed to another board keep for, needs, result and on, both ways; w
   try {
     const file = path.join(a.base, 'handed.json');
     a.ok(['init', 'the product', '--words', 'go']);
+    a.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
     b.ok(['init', 'the test machine', '--words', 'go']);
-    a.ok(['add', 'sign the release', '--for', 'owner', '--c', '[see] signed', '--words', 'I do it']);
-    a.ok(['add', 'import on the test machine', '--needs', 'test-vm', '--c', '[see] ok', '--words', 'w']);
-    a.ok(['add', 'analyse the import', '--result', 'record', '--on', 'main', '--c', '[see] ok', '--words', 'w']);
+    b.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+    a.ok(['add', '--tag', 'feature:work', 'sign the release', '--for', 'owner', '--c', '[see] signed', '--words', 'I do it']);
+    a.ok(['add', '--tag', 'feature:work', 'import on the test machine', '--needs', 'test-vm', '--c', '[see] ok', '--words', 'w']);
+    a.ok(['add', '--tag', 'feature:work', 'analyse the import', '--result', 'record', '--on', 'main', '--c', '[see] ok', '--words', 'w']);
     a.ok(['send', '1', '2', '3', '--to', file]);
     const sent = JSON.parse(fs.readFileSync(file, 'utf8')).cards;
     assert.deepEqual(sent.map((c) => [c.for, c.needs, c.result, c.on]), [['owner', [], 'merge', null], [null, ['test-vm'], 'merge', null], [null, [], 'record', 'main']]);
@@ -138,7 +144,7 @@ test('cards handed to another board keep for, needs, result and on, both ways; w
     fs.writeFileSync(file, JSON.stringify(bad));
     assert.match(b.run(['take', file, '--words', 'again']).err, /card 2 of the file: a need is one word/);
     assert.match(a.run(['land', '--here', '2']).err, /this machine cannot reach test-vm: card 2 is not landed here/);
-    a.ok(['add', 'a page', '--c', '[see] ok', '--words', 'w']);
+    a.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[see] ok', '--words', 'w']);
     a.ok(['dispatch', '4', '--here']);
     assert.match(a.run(['edit', '4', '--needs', 'test-vm', '--words', 'w']).err, /card 4 is in work in B1: what it needs changes only out of a batch/);
     assert.match(a.run(['edit', '4', '--result', 'record', '--words', 'w']).err, /card 4 is in work in B1: where its result goes changes only out of a batch/);
@@ -150,7 +156,8 @@ test('cards handed to another board keep for, needs, result and on, both ways; w
 
 test('a reviewer\'s finding keeps for and needs and refuses a value a card would refuse; an agent changes what an accepted card needs only with the owner\'s words', withEnv({}, (e) => {
   e.ok(['init', 'g', '--check', 'fast=node -e 0', '--words', 'go']);
-  e.ok(['add', 'the import', '--c', '[see] ok', '--area', 'import', '--words', 'w']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'the import', '--c', '[see] ok', '--area', 'import', '--words', 'w']);
   const wt = e.ok(['dispatch', '1']).match(/^B\d+ open: .* · (.+)$/m)[1];
   fs.writeFileSync(path.join(wt, 'i.txt'), 'i\n');
   git(wt, 'add', '-A');
@@ -165,6 +172,6 @@ test('a reviewer\'s finding keeps for and needs and refuses a value a card would
   ], covered: 'all' }) });
   assert.match(e.ok(['show', '2']), /^needs: test-vm \(this machine cannot reach it\)$/m);
   assert.equal(e.json(['show', '3']).column, 'owner');
-  e.ok(['add', 'another', '--c', '[see] ok', '--needs', 'vpn', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'another', '--c', '[see] ok', '--needs', 'vpn', '--words', 'w']);
   assert.match(e.run(['edit', '4', '--needs', '']).err, /on an accepted card, changing what card 4 needs is the owner's/);
 }));

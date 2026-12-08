@@ -3201,6 +3201,11 @@ function rulesLoad() {
   if (S.rfocus) loadTag(S.rfocus);
   if (S.rbranch && X.tags[S.rbranch]) loadTag(S.rbranch);
 }
+// while the engine is on and no tag is listed, it takes nothing: one line says so and names the command
+function engineNoneHtml(b) {
+  if (!((b.engine || {}).on) || (b.engineTags || []).length) return '';
+  return '<p class="muted" data-k="engine-none">The engine takes nothing until a tag is listed: <code>' + esc('minions set engine.tags "<tag>" --words "<the owner\'s exact words>"') + '</code></p>';
+}
 // What left Live and the rail: the engine's limits, the budget, today's counts, the last landings and the feed (design 8).
 function engineFacts(L) {
   const b = L.st.board || {};
@@ -3212,7 +3217,7 @@ function engineFacts(L) {
   const lands = (L.st.landings || []).slice(0, 10);
   const by = (x) => (x.by === 'session' ? 'started by a session' + (x.session ? ' (' + x.session + ')' : '') : 'started by the engine');
   const feed = L.st.feed || [];
-  return '<section class="hsec" aria-label="The engine" data-k="h-engine"><h2 class="lbl">The engine</h2><div class="engst"><span class="lamp ' + e[0] + '" aria-hidden="true"></span><div>' + e[1] + '<small>' + esc(e[3] || '') + (b.engineAt ? ' · ' + (on ? 'on since ' : 'off since ') + (sameDay(ms(b.engineAt), now()) ? clock(ms(b.engineAt)) : dayLabel(ms(b.engineAt))) : '') + '</small></div></div>' +
+  return '<section class="hsec" aria-label="The engine" data-k="h-engine"><h2 class="lbl">The engine</h2><div class="engst"><span class="lamp ' + e[0] + '" aria-hidden="true"></span><div>' + e[1] + '<small>' + esc(e[3] || '') + (b.engineAt ? ' · ' + (on ? 'on since ' : 'off since ') + (sameDay(ms(b.engineAt), now()) ? clock(ms(b.engineAt)) : dayLabel(ms(b.engineAt))) : '') + '</small></div></div>' + engineNoneHtml(b) +
     '<dl class="kvl"><dt>Worker slots</dt><dd>' + (L.running.filter((a) => a.role === 'worker').length + L.handed.length) + ' of ' + (b.wip || 0) + '</dd><dt>Reviews running</dt><dd>' + L.running.filter((a) => a.role === 'reviewer').length + '</dd><dt>Attempts per batch</dt><dd>' + (b.attempts || 0) + '</dd><dt>Review mode</dt><dd>' + esc(b.mode || '') + '</dd><dt>Landing check</dt><dd>' + esc(b.landCheck || 'none') + '</dd><dt>Push after landing</dt><dd>' + esc(b.push || 'none') + '</dd></dl></section>' +
     '<section class="hsec" aria-label="Budget today" data-k="h-budget"><h2 class="lbl">Budget today</h2>' + meter('Agents started', bd.agents, (x) => String(x)) + meter('Tokens', bd.tokens, tok) + meter('Cost', bd.usd, (x) => '$' + Number(x).toFixed(2)) + '</section>' +
     '<section class="hsec" aria-label="Today" data-k="h-today"><h2 class="lbl">Today</h2><div class="nums"><div><b>' + t.landed + '</b><span>batch' + (t.landed === 1 ? '' : 'es') + ' landed</span></div><div><b>' + t.cards + '</b><span>card' + (t.cards === 1 ? '' : 's') + ' done</span></div><div><b>' + t.red + '</b><span>red landing' + (t.red === 1 ? '' : 's') + '</span></div></div></section>' +

@@ -14,9 +14,9 @@ test('hub drives every board whose engine is on, each in an engine process of it
   const alpha = board(e, 'alpha', { worker: WAITS });
   const beta = board(e, 'beta');
   const off = board(e, 'quiet', { engine: false });
-  e.ok(['add', 'alpha work', '--c', 'works', '--area', 'a', '--words', 'w'], { cwd: alpha });
-  e.ok(['add', 'beta work', '--c', 'works', '--area', 'b', '--words', 'w'], { cwd: beta });
-  e.ok(['add', 'quiet work', '--c', 'works', '--area', 'q', '--words', 'w'], { cwd: off });
+  e.ok(['add', '--tag', 'feature:work', 'alpha work', '--c', 'works', '--area', 'a', '--words', 'w'], { cwd: alpha });
+  e.ok(['add', '--tag', 'feature:work', 'beta work', '--c', 'works', '--area', 'b', '--words', 'w'], { cwd: beta });
+  e.ok(['add', '--tag', 'feature:work', 'quiet work', '--c', 'works', '--area', 'q', '--words', 'w'], { cwd: off });
   let hub = await startHub(e, h1);
   try {
     await until('beta lands', () => column(e, beta, 1) === 'done');
@@ -84,7 +84,7 @@ test('hub drives every board whose engine is on, each in an engine process of it
     assert.equal(e.json(['board'], { cwd: beta }).board.engine.on, true);
     assert.equal(e.json(['board'], { cwd: off }).board.engine.on, false);
 
-    e.ok(['add', 'beta later', '--c', 'works', '--area', 'b2', '--words', 'w'], { cwd: beta });
+    e.ok(['add', '--tag', 'feature:work', 'beta later', '--c', 'works', '--area', 'b2', '--words', 'w'], { cwd: beta });
     hub = await startHub(e, h1);
     await until(() => {
       const last = eventsOf(beta).slice(-8).map((x) => `${x.do}${x.text ? `: ${x.text}` : ''}`).join(' | ');
@@ -106,9 +106,10 @@ test('a shared board names the machine that drives it; an engine on another mach
   const at = (h) => ({ cwd: dir, env: { MINIONS_HOME: h } });
   e.ok(['init', 'shared goal', '--shared', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`], at(one));
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'worker.mjs', WORKER)} {prompt}`, '--words', 'use the script'], at(one));
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on'], at(one));
   assert.match(e.ok(['engine', 'on', '--words', 'drive'], at(one)), /^engine on · driven on one: /m);
   assert.equal(eventsOf(dir).filter((x) => x.do === 'engine').pop().machine, 'one');
-  e.ok(['add', 'shared work', '--c', 'works', '--area', 'a', '--words', 'w'], at(one));
+  e.ok(['add', '--tag', 'feature:work', 'shared work', '--c', 'works', '--area', 'a', '--words', 'w'], at(one));
 
   const away = e.ok(['_engine', '--once'], at(two));
   assert.match(away, /the engine of this shared board runs on one: this machine does not drive it; the owner's words move it here/);
@@ -141,7 +142,7 @@ test('a shared board names the machine that drives it; an engine on another mach
 test('the hub records the end of an agent that ends after the engine was turned off, then stops the engine', withEnv({ git: false }, async (e) => {
   const h = home(e, 'home1', { hub: { find: [path.join(e.base, 'boards', '*')] } });
   const dir = board(e, 'off-late', { worker: WAITS });
-  e.ok(['add', 'some work', '--c', 'works', '--area', 'a', '--words', 'w'], { cwd: dir });
+  e.ok(['add', '--tag', 'feature:work', 'some work', '--c', 'works', '--area', 'a', '--words', 'w'], { cwd: dir });
   const flag = path.join(e.base, 'boards', 'release-off-late');
   const hub = await startHub(e, h);
   try {
