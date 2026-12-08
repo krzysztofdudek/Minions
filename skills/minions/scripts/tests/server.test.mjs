@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, commitFile, SCRIPT, stopServer, PATIENCE, parts, track, oneLocalDay } from './helpers.mjs';
+import { withEnv, script, commitFile, SCRIPT, stopServer, PATIENCE, parts, track, oneLocalDay, boardOf } from './helpers.mjs';
 
 function startServer(e) {
   const child = track(spawn(process.execPath, [SCRIPT, 'serve', '--port', '0'], { cwd: e.dir, env: e.env() }));
@@ -87,7 +87,8 @@ test('server: /state matches board --json; /events emits a change after an appen
     assert.equal(again.code, 0);
     assert.match(again.out, new RegExp(`a server runs already for this record: ${url}`));
     assert.equal(e.ok(['serve', '--status']).trim(), url);
-    const state = await (await fetch(new URL('state', url))).json();
+    // a board that is still being built is answered with a notice at once: the state is asked again until the board is there
+    const state = await boardOf(async () => (await fetch(new URL('state', url))).json());
     assert.deepEqual(strip(state), strip(e.json(['board'])));
     for (const k of ['next', 'finished', 'landings', 'rules']) assert.ok(Array.isArray(state[k]), k);
     assert.deepEqual(Object.keys(state.board.engine), ['on', 'idle', 'why', 'waitsOnOwner']);
