@@ -1034,6 +1034,9 @@ export function removeWorktree(ctx, repoDir, wt, branch) {
   if (r.ok) {
     removeDevContainers(devContainers(dirs));
     removeDevImages(dirs);
+  } else if (!samePath(wt, repoDir)) {
+    // a checkout git cannot delete gives up its dev container too, as a group landing does; the main checkout keeps its own
+    removeDevContainers(devContainers(dirs));
   }
   if (branch) git(repoDir, ['branch', '-D', branch], { allowFail: true });
   return r.ok ? null : [`the worktree ${wt} stays: ${r.err}`, ...containerLines(dirs, wt)].join('\n');
