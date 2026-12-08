@@ -1228,7 +1228,8 @@ export class Board {
   }
 
   decisionsFor(role, cards, at) {
-    const list = this.decisionsInForce(at).filter((d) => this.reaches(d, role, cards));
+    const roles = Array.isArray(role) ? role : [role];
+    const list = this.decisionsInForce(at).filter((d) => roles.some((r) => this.reaches(d, r, cards)));
     return { boundaries: this.widestFirst(list.filter((d) => d.boundary), cards), rules: this.widestFirst(list.filter((d) => !d.boundary), cards) };
   }
 
