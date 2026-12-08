@@ -43,7 +43,7 @@ test('a worker\'s brief lists the open defects as known; a finding adds to a car
   });
   const out = e.ok(['report', 'B1', '-'], { cwd: wt, input });
   assert.match(out, /^added to 2: off by a cent again on long invoices$/m);
-  assert.match(out, /^filed 5 ideas/m);
+  assert.match(out, /^5 proposed as a requirement under requirement 1 \(1 proposal there\): no work and no question by itself$/m);
   assert.match(e.ok(['show', '2']), /^added by a finding of B1 \(w1\): off by a cent again on long invoices: twelve lines or more · beyond: it breaks nothing written$/m);
   assert.deepEqual(e.json(['show', '2']).findings.map((f) => [f.title, f.from]), [['off by a cent again on long invoices', 'B1']]);
   assert.match(fs.readFileSync(PAGE_FILE, 'utf8'), /<span class="lbl">Added by findings<\/span>/);

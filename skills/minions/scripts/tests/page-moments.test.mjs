@@ -26,19 +26,24 @@ const strip = (state) => {
 };
 const sinces = JSON.parse(moments).map((m) => (m == null ? null : Date.parse(m)));
 const cache = stateCache(root);
-const fromCache = () => sinces.map((since) => strip(cache.state(since)));
+const fromCache = async () => {
+  const out = [];
+  for (const since of sinces) out.push(strip(await cache.state(since)));
+  return out;
+};
 const fromScratch = () => sinces.map((since) => {
   const ctx = rootCtx(root);
   if (since != null) ctx.since = since;
   return strip(boardJson(ctx));
 });
-const got1 = fromCache();
+const got1 = await fromCache();
 const builds1 = cache.builds();
 const want1 = fromScratch();
 execFileSync(process.execPath, [cli, 'add', 'a later card', '--c', 'it works', '--area', 'a', '--words', 'w'], { cwd: root, env: process.env, stdio: 'pipe' });
-const got2 = fromCache();
+const got2 = await fromCache();
 const builds2 = cache.builds();
 const want2 = fromScratch();
+cache.close();
 process.stdout.write(JSON.stringify({ builds1, builds2, got1, want1, got2, want2 }));
 `;
 

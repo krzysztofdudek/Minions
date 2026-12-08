@@ -36,17 +36,18 @@ function landedOwnerCard(e) {
 
 const finding = (more) => ({ plain: PLAIN, title: 'long invoices drop their last line', why: 'twelve lines or more', blocks: false, about: 1, kind: 'defect', ...more });
 
-test('a finding that does not block waits as an idea even with a probe that fails now, and the lead takes it in with a note', withEnv({}, (e) => {
+test('a finding that does not block goes to Ready when it names what it breaks and its probe fails now; without the probe it waits as an idea, and the lead takes it in with a note', withEnv({}, (e) => {
   const d = landedOwnerCard(e);
   const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
-  inbox(e, 'V1', { findings: [finding({ probe: fail, breaks: { card: 1, criterion: 1, quote: 'the total of an invoice adds up every line' } })], covered: 'all' });
-  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /V1 findings: 1 batch leaves the debt · 1 card filed \(2\)/);
-  const two = e.json(['show', '2']);
-  assert.equal(two.column, 'ideas', 'a finding that does not block never goes into Ready by itself');
+  inbox(e, 'V1', { findings: [finding({ probe: fail, breaks: { card: 1, criterion: 1, quote: 'the total of an invoice adds up every line' } }), finding({ title: 'a credit line is counted twice', breaks: { card: 1, quote: 'adds up every line' } })], covered: 'all' });
+  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /V1 findings: 1 batch leaves the debt · 2 cards filed \(2 3\)/);
+  assert.equal(col(e, 2), 'ready', 'named, and shown by a probe that fails now');
   assert.equal(e.events().filter((x) => x.do === 'probe.add').length, 1, 'its probe stays with it');
-  assert.equal(e.events().find((x) => x.do === 'review.verdict').findings[0].waits, true);
-  e.ok(['accept', '2', '--note', 'every customer with a long invoice pays too much', '--line', 'Taken: long invoices lose a line.']);
-  assert.equal(col(e, 2), 'ready');
+  assert.equal(e.events().find((x) => x.do === 'review.verdict').findings[0].waits, undefined);
+  assert.equal(col(e, 3), 'ideas', 'a finding no probe shows never goes into Ready by itself');
+  assert.equal(e.events().find((x) => x.do === 'review.verdict').findings[1].waits, true);
+  e.ok(['accept', '3', '--note', 'every customer with a credit line pays too much', '--line', 'Taken: credit lines count twice.']);
+  assert.equal(col(e, 3), 'ready');
 }));
 
 test('a blocking finding of a debt review that its probe confirms still goes first in Ready', withEnv({}, (e) => {
@@ -60,8 +61,8 @@ test('a blocking finding of a debt review that its probe confirms still goes fir
 test('the reviewer brief tells it not to file a case nobody using the product would plausibly hit, and to name what each finding breaks', withEnv({}, (e) => {
   landedOwnerCard(e);
   const brief = e.ok(['brief', 'V1']);
-  assert.match(brief, /^5\. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false\. It waits as an idea, even with a probe that fails now\. File only what a person using the product would plausibly hit, never a case that happens once a year to one in a thousand\.$/m);
-  assert.match(brief, /^\d+\. Every finding must quote what it breaks: "breaks": \{"card": <n>, "quote": "…"\} for a criterion, \{"requirement": <n>, "quote": "…"\} or \{"owner": "D<n>", "quote": "…"\}; if it breaks nothing written, "beyond": true\.$/m);
+  assert.match(brief, /^5\. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false\. File only what a person using the product would plausibly hit, never a case that happens once a year to one in a thousand\.$/m);
+  assert.match(brief, /^\d+\. Every finding must quote what it breaks: "breaks": \{"card": <n>, "quote": "…"\} for a criterion, \{"requirement": <n>, "quote": "…"\} or \{"owner": "D<n>", "quote": "…"\}; if it breaks nothing written, "beyond": true\. Named, with a probe that fails now, it goes to Ready; beyond, or saying what is written is wrong \("argues" in place of "breaks"\), it is a proposed requirement, never work\.$/m);
 }));
 
 test('the lead\'s brief on ideas takes one into Ready only when a person using the product would plausibly hit it, and asks the note to say so', withEnv({}, (e) => {

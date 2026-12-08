@@ -13,7 +13,7 @@ import { knownRedLines, sweptProbes } from './gates.mjs';
 import { whenText } from './config.mjs';
 import { runProbe, runWaitingProbes } from './probes.mjs';
 import { cut, short, secs, pidAlive, nowIso, Refusal, plural, lineDiff, dirLock, readJson, writeJson, randomBase36 } from './util.mjs';
-import { byRank, builtToEarlier, blockerText, agreedText } from './state.mjs';
+import { byRank, builtToEarlier, blockerText, agreedText, isProposal } from './state.mjs';
 
 const DIFF_LINES = 40;
 import { reachText, classText, askedTo, requirementText, notToWorker } from './cmd-board.mjs';
@@ -37,6 +37,7 @@ import { clockMs, realMs } from './clock.mjs';
 import { eventsMark } from './store.mjs';
 import { planChanges } from './planchanges.mjs';
 import { untilText } from './later.mjs';
+import { pruningLines, pruningJson, pruningRow, stageText, hangsText } from './requirements.mjs';
 import { questionSay, tickSay, ideaSay, taskSay, mergeSay, laterSay, sayLine } from './foryou.mjs';
 import { saidToday } from './filed.mjs';
 import { planText, changesText, LEVELS } from './planview.mjs';
@@ -408,9 +409,17 @@ function requirementEvidence(b, card) {
   });
 }
 
+function proposalText(b, c) {
+  const asks = b.proposalAsks(c);
+  const times = 1 + (c.findings ?? []).length;
+  return `proposal: a finding proposed it${times > 1 ? `, and it came back ${times} times` : ''}; ${asks.length ? `it waits on the owner, since ${asks.map((x) => x.text).join(', and ')}` : 'no work and no question by itself: it reaches the owner only when work he ordered cannot be finished without deciding it, when it came back three times, or when it goes against his words'}`;
+}
+
 export function requirementLines(ctx, c) {
   const b = ctx.board();
   const out = [];
+  const offered = b.proposalsUnder(c);
+  if (offered.length) out.push(`proposed under it: ${plural(offered.length, 'proposal')} that findings left, no work until agreed: ${offered.map((x) => x.no).join(' ')}`);
   if (c.kind === 'requirement') {
     const r = b.requirementState(c);
     if (r.cutFinished) out.push(`cutting finished: ${r.cutFinished.by}${r.cutFinished.note ? `: ${cut(r.cutFinished.note, 120)}` : ''}`);
@@ -457,7 +466,7 @@ export function evidence(ctx, card) {
       else {
         const check = it.detail?.check;
         const red = card.landed && check ? b.lastRun((r) => r.check === check && r.commit === card.landed.commit && r.state === 'done' && r.exit !== 0, b.runsOfCheck(check)) : null;
-        ev.push(red ? { level: 'failed', text: `${t}: R${red.no} ${check} RED` } : { level: 'pending', text: `${t}${check ? '' : ' (no landing check)'}` });
+        ev.push(red ? { level: red.exit === CUT_OFF ? 'pending' : 'failed', text: `${t}: R${red.no} ${check} ${verdictWord(red.exit)}` } : { level: 'pending', text: `${t}${check ? '' : ' (no landing check)'}` });
       }
     } else if (c.by === 'see') {
       if (it.ok) ev.push({ level: 'said', text: `${t}: ${it.detail.how === 'review' ? `${ctx.board().label(it.detail.review)} by ${it.detail.by}` : `seen by ${it.detail.by}${it.detail.note ? `: ${cut(it.detail.note, 80)}` : ''}`}` });
@@ -485,6 +494,8 @@ export function cardJson(ctx, card) {
     ...(card.remark ? { remark: card.remark.url } : {}),
     ...((card.findings ?? []).length ? { findings: card.findings.map((f) => ({ title: f.title, plain: f.plain, why: f.why, from: f.from ? b.label(f.from) : null, by: f.by, ...breaksJson(b, f) })) } : {}),
     ...breaksJson(b, card),
+    ...(isProposal(card) ? { proposal: { times: 1 + (card.findings ?? []).length, asks: b.proposalAsks(card).map((x) => x.text) } } : {}),
+    ...(b.proposalsUnder(card).length ? { proposed: b.proposalsUnder(card).map((x) => x.no) } : {}),
     ...handoverJson(card),
   };
 }
@@ -601,10 +612,14 @@ export function cmdShow(ctx) {
       if (c.plain) out.push(`for the owner: ${c.plain}`);
       if (c.why) out.push(`${c.plain ? 'why, for agents' : 'why'}: ${c.why}`);
       if (breaksText(b, c)) out.push(breaksText(b, c));
+      if (isProposal(c)) out.push(proposalText(b, c));
       const cons = consideredText(b, c);
       if (cons) out.push(cons.replace(/^considered /, 'considered: '));
       if (c.accepted) out.push(`accepted: ${c.accepted.rule}${c.accepted.by && c.accepted.rule !== 'owner' ? ` (${c.accepted.by})` : ''}`);
-      if (c.kind === 'requirement') out.push(`requirement: ${b.column(c)}${c.accepted ? '' : ' when the owner agrees'} · ${requirementText(b, c)}`);
+      if (c.kind === 'requirement') {
+        out.push(`requirement: ${stageText(b, c)} · ${requirementText(b, c)}`);
+        out.push(`hangs under: ${hangsText(b, c)}`);
+      } else if (b.prunedBy(c).length) out.push(`pruned by ${b.prunedBy(c).map((p) => `X${p.no}`).join(' ')}`);
       out.push(...requirementLines(ctx, c));
       const ev = evidence(ctx, c);
       if (ev.length) {
@@ -637,7 +652,7 @@ export function cmdShow(ctx) {
       for (const r of c.returns) out.push(`returned by the owner: "${r.words ?? r.why}"`);
       if (c.mark) out.push(`${c.mark}${c.markWhy ? `: ${c.markWhy}` : ''}`);
       if (c.doc) out.push(`document (${plural(c.doc.length, 'character')}):`, ...c.doc.split('\n').map((l) => `  ${l}`.trimEnd()));
-      json = { ...json, ...cardJson(ctx, c), holder, changelog: changelogJson(c), decisions: decisionsAboutJson(b, c), difficulty: c.difficulty, pick: c.pick ?? null, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null };
+      json = { ...json, ...cardJson(ctx, c), holder, changelog: changelogJson(c), decisions: decisionsAboutJson(b, c), difficulty: c.difficulty, pick: c.pick ?? null, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null, stage: b.requirementStage(c), ownRequirement: b.boundaryOf(c).own, pruned: b.prunedBy(c).map((p) => `X${p.no}`) };
       break;
     }
     case 'batch': {
@@ -749,6 +764,10 @@ export function cmdShow(ctx) {
       out.push(`A${ent.no} ${ent.role} on ${b.label(ent.ref)} · ${ent.state} · model ${ent.model ?? '?'} · pid ${ent.pid}${ent.secs != null ? ` · ${secs(ent.secs)}` : ''}`);
       json = { ...json, role: ent.role, state: ent.state };
       break;
+    case 'pruning':
+      out.push(...pruningLines(ctx, ent));
+      json = { ...json, ...pruningJson(b, ent) };
+      break;
     case 'duty': {
       const d = dutyJson(b, ent);
       out.push(`O${ent.no} · ${ent.ref} · ${ent.state} · ${d.when} · since ${ent.at}`);
@@ -858,7 +877,8 @@ export function showTag(ctx, tag) {
   const ancestors = b.tagAncestors(tag);
   const children = tagTree(b, tag);
   const listed = (b.engineTags() ?? []).includes(tag);
-  if (ctx.json) return { ...facts, declared: !!s?.declared, done: p.done, total: p.total, by: s?.by ?? null, words: s?.words ?? null, parent: ancestors[0] ?? null, ancestors, children, cards: cards.map((c) => c.no), history, engineTag: listed };
+  const offered = b.proposalsInTag(tag);
+  if (ctx.json) return { ...facts, declared: !!s?.declared, done: p.done, total: p.total, ...(offered.length ? { proposed: offered.map((c) => c.no) } : {}), by: s?.by ?? null, words: s?.words ?? null, parent: ancestors[0] ?? null, ancestors, children, cards: cards.map((c) => c.no), history, engineTag: listed };
   ctx.out(`${tag}${facts.title ? ` (${facts.title})` : ''} ${p.done}/${p.total} · ${facts.state}${listed ? " · in the engine's tags" : ''}`);
   if (ancestors.length) ctx.out(`under: ${[...ancestors].reverse().join(' › ')} › ${tag}`);
   if (children.length) ctx.out('tags under it:');
@@ -867,7 +887,8 @@ export function showTag(ctx, tag) {
   facts.criteria.forEach((c, i) => ctx.out(`  ${i + 1}. ${c.ticked ? 'ticked: ' : c.by === 'owner' ? "waits for the owner's tick: " : ''}${c.text}`));
   if (s?.words) ctx.out(`the owner's words: "${s.words}"`);
   if (cards.length) ctx.out('cards:');
-  for (const c of cards) ctx.out(`  ${cardShort(b, c)} (${b.column(c)})`);
+  for (const c of cards) ctx.out(`  ${cardShort(b, c)} (${isProposal(c) ? 'proposed' : b.column(c)})`);
+  if (offered.length) ctx.out(`proposed under it: ${plural(offered.length, 'proposal')} that findings left, no work until agreed: ${offered.map((c) => c.no).join(' ')}`);
   for (const l of ruleLines(b, tag, inForce)) ctx.out(l);
   if (history.length) ctx.out('history:');
   for (const h of history) ctx.out(`  ${h.at} ${h.by}: ${h.what}${h.words ? ` ("${cut(h.words, 100)}")` : ''}`);
@@ -933,6 +954,8 @@ export function cmdList(ctx) {
     for (const r of b.reviews.values()) rows.push({ line: `V${r.no} ${r.kind === 'batch' ? b.label(r.batch) : 'debt'} round ${r.round} · ${r.reviewer} · ${r.verdict?.verdict ?? 'open'}`, json: { label: `V${r.no}`, kind: r.kind, verdict: r.verdict?.verdict ?? null } });
   } else if (what === 'decisions') {
     for (const d of [...b.decisions.values()].filter((x) => a.bool('all') || (b.decisionInForce(x) && !b.decisionReach(x).once))) rows.push({ line: `${decisionLine(b, d)}${b.decisionInForce(d) ? '' : ' (ended)'}${d.by !== 'owner' && b.decisionInForce(d) ? `   → ${ctx.m} overturn D${d.no} --words "…" ["<what holds instead>"]` : ''}`, json: { label: `D${d.no}`, text: d.text, scope: b.scopeCardNumbers(d.scope), inForce: b.decisionInForce(d) } });
+  } else if (what === 'prunings') {
+    for (const p of [...b.prunings.values()].filter((x) => a.bool('all') || b.pruningInForce(x))) rows.push(pruningRow(b, p));
   } else if (what === 'questions') {
     for (const q of b.questions.values()) rows.push({ line: `Q${q.no} to ${askedTo(q)}: ${cut(q.text, 100)}${q.answer ? (q.answer.rewritten ? ` · ${q.answer.text}` : ' · answered') : b.withdrawnOf(q) ? ' · withdrawn' : b.toRewrite(q) ? ` · to rewrite: ${rewriteText(b, q)}` : q.default ? ` · default: ${cut(q.default, 40)}` : ''}${q.review ? ` · drift seen by ${b.label(q.review)}` : ''}`, json: { label: `Q${q.no}`, text: q.text, answered: !!q.answer, withdrawn: b.withdrawnOf(q)?.why ?? null, to: q.to, rewrite: b.toRewrite(q), rewriteWhy: b.rewriteWhy(q), parts: partsJson(b, q) } });
   } else if (what === 'agents') {
@@ -947,7 +970,7 @@ export function cmdList(ctx) {
   } else if (what === 'refs') {
     rows.push(...refRows(b));
   } else {
-    throw new Refusal(`list takes cards, batches, runs, probes, reviews, decisions, questions, agents, tags, areas or refs, got ${what}`, `${ctx.m} list cards`);
+    throw new Refusal(`list takes cards, batches, runs, probes, reviews, decisions, prunings, questions, agents, tags, areas or refs, got ${what}`, `${ctx.m} list cards`);
   }
   if (ctx.json) return { [what]: rows.map((r) => r.json) };
   if (!rows.length) ctx.out(`no ${what}`);
@@ -984,7 +1007,7 @@ function heldBlockers(b) {
 }
 
 function ownerIdeas(b) {
-  return b.cardsIn('ideas').filter((c) => c.plain && !b.aboutCommissioned(c));
+  return b.cardsIn('ideas').filter((c) => c.plain && !b.aboutCommissioned(c) && (!isProposal(c) || b.proposalAsks(c).length));
 }
 
 const DAY_LABEL = "the lead's intake of the last day";
@@ -1069,7 +1092,7 @@ export function ownerItems(ctx) {
     items.push({ kind: 'merge', item: `B${x.no}`, label: `B${x.no}`, name: `B${x.no}`, say: mergeSay(`B${x.no}`), title: `${prTitle(x.pr.url)} can be merged (B${x.no})`, url: x.pr.url, base: x.pr.base ?? b.branchOf(x.repo ?? null), default: null, options: [], since: look.at, holds: cards.length, exhibits: [], ref: x.id, cards, by: look.tool ? 'the tool' : look.by, card: null, look: lookText(b, look), lookParts: lookParts(look), line: `B${x.no} (card${cards.length > 1 ? 's' : ''} ${cards.join(' ')}) can be merged: ${x.pr.url}${(x.pr.base ?? b.branchOf(x.repo ?? null)) !== b.branchOf(x.repo ?? null) ? ` into ${x.pr.base}` : ''} · ${lookText(b, look)}`, cmd: `merge it on the forge; the tool lands it when it finds the work${b.engine.on ? '' : `: ${ctx.m} land B${x.no}`}` });
   }
   for (const c of ownerIdeas(b)) {
-    items.push({ kind: 'idea', item: `${c.no}`, label: `${c.no}`, name: `${c.no}`, say: ideaSay(`${c.no}`), title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `${c.no} · idea · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, cmd: `${ctx.m} accept ${c.no} --words "…"`, partLines: [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`] });
+    items.push({ kind: 'idea', item: `${c.no}`, label: `${c.no}`, name: `${c.no}`, say: ideaSay(`${c.no}`), title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `${c.no} · ${isProposal(c) ? `proposal, since ${b.proposalAsks(c).map((x) => x.text).join(', and ')}` : 'idea'} · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, asks: isProposal(c) ? b.proposalAsks(c).map((x) => x.text) : undefined, cmd: `${ctx.m} accept ${c.no} --words "…"`, partLines: [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`] });
   }
   items.sort((x, y) => y.holds - x.holds || OWNER_KIND_ORDER[x.kind] - OWNER_KIND_ORDER[y.kind] || Date.parse(x.since) - Date.parse(y.since));
   return items;
@@ -1392,6 +1415,9 @@ export function gate(ctx, tag) {
     if (!r) {
       reasons.push(`${c.name} not run at the tip`);
       lines.push(`${c.name} (${when}): not run at ${short(tip)} (${ctx.m} run ${c.name} in the target checkout)`);
+    } else if (r.exit === CUT_OFF) {
+      reasons.push(`${c.name} not run at the tip`);
+      lines.push(`${c.name} (${when}): not run at ${short(tip)}, stopped at its time limit (R${r.no})`);
     } else if (r.exit !== 0) {
       reasons.push(`${c.name} red at the tip`);
       lines.push(`${c.name} (${when}): RED at ${short(tip)} (R${r.no})`);
@@ -1703,7 +1729,7 @@ export function feedLine(b, e) {
         break;
       }
       text = `${L(e.batch)} ${e.kind}`; level = e.kind === 'busy' ? 'warn' : 'bad'; break;
-    case 'run': text = `R${e.no} ${e.probe ? 'probe' : e.check} ${e.state === 'running' ? 'started' : verdictWord(e.exit)}`; level = e.state === 'running' ? 'plain' : e.exit === 0 ? 'ok' : e.expect === 'fail' ? 'plain' : 'bad'; break;
+    case 'run': text = `R${e.no} ${e.probe ? 'probe' : e.check} ${e.state === 'running' ? 'started' : verdictWord(e.exit)}`; level = e.state === 'running' ? 'plain' : e.exit === 0 ? 'ok' : e.exit === CUT_OFF ? 'warn' : e.expect === 'fail' ? 'plain' : 'bad'; break;
     case 'review.verdict': text = `${L(e.review)} ${e.verdict}`; level = e.verdict === 'changes' ? 'warn' : 'ok'; break;
     case 'question': text = `Q${e.no} to ${askedTo(e)}: ${cut(e.text, 60)}`; level = 'warn'; break;
     case 'decision': text = `D${e.no}: ${cut(e.text, 60)}`; break;

@@ -16,6 +16,8 @@ import { reviewersClear, debtFlags, flagAuthors, flagSettled, unjudgedItems } fr
 import { protection } from './batches.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { breaksOf } from './breaks.mjs';
+import { proposes, branchOf, sameProposal, proposalLines } from './proposals.mjs';
+import { isProposal } from './state.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 
 function refuseWorker(ctx, batches) {
@@ -297,7 +299,7 @@ export function verdict(ctx, review, data, code) {
         throw new Refusal(`${at}: ${what}; nothing is recorded`, fix);
       };
       const card = addsToTarget(ctx, raw.adds_to, {
-        refuse, probe: raw.probe, own: b.reviewScope(review), noun: 'a finding',
+        refuse, probe: raw.probe, own: b.reviewScope(review), noun: 'a finding', proposes: proposes(named),
         instead: () => 'leave adds_to out',
         finished: () => 'leave adds_to out',
         ownText: (c) => `card ${c.no} is in the scope of this review: leave adds_to out`,
@@ -318,7 +320,7 @@ export function verdict(ctx, review, data, code) {
     if (!raw || !raw.title) continue;
     const about = aboutCard(b, raw, review);
     if (about.outside) lines.push(`"${cut(String(raw.title), 60)}": card ${about.outside.no} is outside this review: charged to no card`);
-    const f = { title: String(raw.title), why: raw.why ?? null, plain: raw.plain.trim(), where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about.card?.id ?? null, first: about.first?.id ?? null, kind: raw.kind ?? 'defect', difficulty: raw.difficulty || null, for: raw.for ?? null, needs: [raw.needs ?? []].flat(), result: raw.result ?? null, on: raw.on ?? null, card: null, cmd: raw.probe ?? null, done: [raw.done ?? []].flat().filter((x) => typeof x === 'string' && x.trim()), failed: false, addsTo: addsTo.get(raw)?.id ?? null, breaks: breaks.get(raw).breaks ?? null, beyond: !!breaks.get(raw).beyond };
+    const f = { title: String(raw.title), why: raw.why ?? null, plain: raw.plain.trim(), where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about.card?.id ?? null, first: about.first?.id ?? null, kind: raw.kind ?? 'defect', difficulty: raw.difficulty || null, for: raw.for ?? null, needs: [raw.needs ?? []].flat(), result: raw.result ?? null, on: raw.on ?? null, card: null, cmd: raw.probe ?? null, done: [raw.done ?? []].flat().filter((x) => typeof x === 'string' && x.trim()), failed: false, addsTo: addsTo.get(raw)?.id ?? null, breaks: breaks.get(raw).breaks ?? null, beyond: !!breaks.get(raw).beyond, argues: breaks.get(raw).argues ?? null, stops: breaks.get(raw).stops ?? null };
     const missing = raw.probe ? missingProbeFiles(ctx.root, raw.probe) : [];
     const named = raw.probe && !missing.length && namesProbeFolder(ctx.root, raw.probe);
     const outside = raw.probe && !missing.length && !named ? fileOutside(ctx.root, raw.probe, [dir]) : null;
@@ -348,9 +350,24 @@ export function verdict(ctx, review, data, code) {
       }
       continue;
     }
+    const offered = proposes(f) && !f.confirmed;
+    if (offered && !f.addsTo) f.addsTo = sameProposal(ctx.board(), f.title)?.id ?? null;
     if (f.addsTo) {
-      ctx.append([{ do: 'card.finding', card: f.addsTo, title: f.title, plain: f.plain, why: [f.why, f.where ? `where: ${f.where}` : null].filter(Boolean).join(' · ') || null, kind: f.kind, from: review.id, breaks: f.breaks ?? undefined, beyond: f.beyond || undefined }], who);
-      lines.push(`added to ${ctx.board().cards.get(f.addsTo).no}: ${cut(f.title, 60)}`);
+      ctx.append([{ do: 'card.finding', card: f.addsTo, title: f.title, plain: f.plain, why: [f.why, f.where ? `where: ${f.where}` : null].filter(Boolean).join(' · ') || null, kind: f.kind, from: review.id, breaks: f.breaks ?? undefined, beyond: f.beyond || undefined, argues: f.argues ?? undefined, stops: f.stops ?? undefined }], who);
+      const to = ctx.board().cards.get(f.addsTo);
+      if (offered && isProposal(to)) lines.push(...proposalLines(ctx.board(), to, { again: true }));
+      else lines.push(`added to ${to.no}: ${cut(f.title, 60)}`);
+      continue;
+    }
+    if (offered) {
+      const scope = f.about ? [b.cards.get(f.about)] : b.cardsOf(b.reviewScope(review));
+      const res = fileCards(ctx, [{
+        title: f.title, why: [f.why, f.where ? `where: ${f.where}` : null].filter(Boolean).join(' · ') || null, plain: f.plain, criteria: f.done, fallback: false, probe: null,
+        class: null, difficulty: f.difficulty, kind: 'requirement', for: null, needs: [], result: null, on: null, area: null, tags: b.releaseTagsOf(scope),
+        after: [], caused_by: [], from: [`V${review.no}`, ...branchOf(b, f, scope).map((id) => String(b.cards.get(id).no))], related: f.about ? [String(b.cards.get(f.about).no)] : [], repo: review.repo ?? null, top: false, done: false, by, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined,
+      }], { silent: true });
+      f.card = res[0].card.id;
+      lines.push(...proposalLines(ctx.board(), res[0].card));
       continue;
     }
     const blocker = f.confirmed && review.kind === 'debt';
@@ -368,8 +385,8 @@ export function verdict(ctx, review, data, code) {
   }
   const confirmed = findings.filter((f) => f.confirmed);
   const word = review.kind === 'debt' ? 'findings' : confirmed.length ? 'changes' : 'approve';
-  // only findings marked waits stay ideas: a record written before the mark replays as it was, with such cards accepted
-  const stored = findings.map(({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, addsTo: added, breaks: named, beyond }) => ({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, ...(added ? { adds_to: added } : {}), ...(named ? { breaks: named } : {}), ...(beyond ? { beyond } : {}), ...(card && !c ? { waits: true } : {}) }));
+  // only findings marked waits stay ideas: a record written before the mark replays as it was, with such cards accepted; one that names what it breaks and that its probe shows goes in as a shown defect
+  const stored = findings.map(({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, addsTo: added, breaks: named, beyond, argues, stops, failed, cmd }) => ({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, ...(added ? { adds_to: added } : {}), ...(named ? { breaks: named } : {}), ...(beyond ? { beyond } : {}), ...(argues ? { argues } : {}), ...(stops ? { stops } : {}), ...(card && !c && !(named && failed && cmd) ? { waits: true } : {}) }));
   ctx.append([{ do: 'review.verdict', review: review.id, verdict: word, findings: stored, covered: data.covered ?? undefined, not_covered: data.not_covered ?? undefined, drift: drift.map(driftEntry), flags: judgments.length ? judgments : undefined }, ...drift.map((d, i) => openLeadEvent('drift', review.id, i + 1)), ...judgments.flatMap((j, i) => (j.doubt ? [openLeadEvent('doubt', review.id, i + 1)] : []))], who);
   b = ctx.board();
   const calls = b.driftCalls(review.id).map((l) => b.label(l));

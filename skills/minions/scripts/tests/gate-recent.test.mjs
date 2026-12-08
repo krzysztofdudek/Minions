@@ -82,6 +82,25 @@ test('a probe red on the target within the recent landings stays in the sweep af
   assert.equal(runsOf(e, (r) => r.probe === p2 && r.where === 'target' && r.commit === t4).length, 1, 'the release gate runs the probe the sweep left out');
 }));
 
+test('a probe added to a card that landed before the window runs at the sweep after the next landing, and is left out once a landing has come after that', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
+  e.ok(['set', 'probes.when', '1', '--words', 'standing probes after each landing']);
+  e.ok(['set', 'probes.recent', '1', '--words', 'the sweep looks back over the last landing']);
+  e.ok(['set', 'land.auto', 'false', '--words', 'w']);
+  e.ok(['set', 'wip', '9']);
+  const before = tip(e);
+  work(e, 1, 'B1', add('keep.txt'));
+  e.ok(['land', 'B1']);
+  e.ok(['probe', '1', has('keep.txt'), '--at', before]);
+  const p = e.events().filter((x) => x.do === 'probe.add').at(-1).id;
+  work(e, 2, 'B2', add('keep2.txt'));
+  e.ok(['land', 'B2']);
+  assert.equal(runsOf(e, (r) => r.probe === p && r.where === 'target' && r.commit === tip(e)).length, 1, 'the sweep after B2 runs the probe added to card 1 after it landed');
+  work(e, 3, 'B3', add('f3.txt'));
+  e.ok(['land', 'B3']);
+  assert.equal(runsOf(e, (r) => r.probe === p && r.commit === tip(e)).length, 0, 'the sweep after B3 leaves it out: two landings have come since it was added, and the sweep looks back over one');
+}));
+
 test('a lead about a card with a standing probe is shown how the probes run, with the bound; a lead about a card without one is not', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
