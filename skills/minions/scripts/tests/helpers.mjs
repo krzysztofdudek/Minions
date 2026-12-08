@@ -317,7 +317,6 @@ process.once('exit', () => {
 export class Env {
   constructor({ git: withGit = true, name = 'repo', processes = false, env = {}, plain = false } = {}) {
     this.processes = processes;
-    this.steps = [];
     this.base = plain ? plainTmpDir() : tmpDir();
     const tmp = path.join(this.base, 'tmp');
     if (plain) fs.mkdirSync(tmp);
@@ -340,14 +339,9 @@ export class Env {
     return e;
   }
   run(args, { cwd = this.dir, input, env = {}, processes = this.processes } = {}) {
-    const step = { n: this.steps.length + 1, args, cwd, ended: false };
-    this.steps.push(step);
     if (!processes && !startsProcess(args)) {
       const r = runInside(args, { cwd, env: this.env(env), input });
-      if (r) {
-        step.ended = true;
-        return r;
-      }
+      if (r) return r;
     }
     // input over the size of the socket buffer that Node passes it through hung a whole test file on macOS with Node 20:
     // the command reads it from a file, as from a shell's redirect
@@ -364,8 +358,7 @@ export class Env {
       if (fd != null) fs.closeSync(fd);
       if (file) fs.rmSync(file, { force: true });
     }
-    if (r.error?.code === 'ETIMEDOUT') throw new Error(`minions ${args.join(' ')} did not end within ${PATIENCE / 1000} s and was killed\n${r.stdout ?? ''}${r.stderr ?? ''}\n\n${stuckText(this, step)}`);
-    step.ended = true;
+    if (r.error?.code === 'ETIMEDOUT') throw new Error(`minions ${args.join(' ')} did not end within ${PATIENCE / 1000} s and was killed\n${r.stdout ?? ''}${r.stderr ?? ''}`);
     const res = { code: r.status, out: r.stdout ?? '', err: r.stderr ?? '' };
     res.all = res.out + res.err;
     return res;
@@ -485,26 +478,6 @@ function explanation(e) {
   const board = e.run(['board', '--json']);
   parts.push(`--- minions board --json\n${String(board.all ?? '')}`);
   return `the logs of the runs and agents this test made, and the engine's state:\n${parts.join('\n')}`;
-}
-
-// what a test started and had not finished when a command outlived its limit: the step it reached, the steps still open, and the processes still running
-export function stuckText(e, step) {
-  try {
-    const open = e.steps.filter((s) => !s.ended);
-    const procs = [
-      ...[...liveChildren].filter(alive).map((child) => `pid ${child.pid}, started by this test: ${(child.spawnargs ?? []).join(' ')}`),
-      ...agentDirs(e.base).flatMap((dir) => [...wrapperPids(dir), ...childPids(dir)]).filter((pid) => pidAlive(pid)).map((pid) => `pid ${pid}, an agent of a board this test made`),
-    ];
-    return [
-      `--- the step this test reached: step ${step.n} of ${e.steps.length}, minions ${step.args.join(' ')}, in ${step.cwd}`,
-      `--- steps started and not finished (${open.length}; the output of the one that was killed is above):`,
-      ...open.map((s) => `step ${s.n}: minions ${s.args.join(' ')}`),
-      `--- processes still running (${procs.length}):`,
-      ...(procs.length ? procs : ['none']),
-    ].join('\n');
-  } catch (err) {
-    return `--- the step this test reached could not be listed: ${err.message}`;
-  }
 }
 
 export function script(env, name, code) {
