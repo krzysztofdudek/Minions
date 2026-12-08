@@ -343,6 +343,11 @@ export function verdict(ctx, review, data, code) {
       if (review.kind === 'batch' && (critical || swaps)) f.confirmed = true;
       else lines.push(`"${cut(f.title, 60)}": a blocking finding without a probe ${review.kind === 'batch' ? 'blocks only in a batch with a critical card' : 'cannot hold a debt review'}: it becomes a card`);
     }
+    // a proposal is never work, whatever its probe shows: it blocks nothing (6.2)
+    if (proposes(f)) {
+      if (f.confirmed) lines.push(`"${cut(f.title, 60)}": ${f.beyond ? 'it breaks nothing written' : 'it argues with what is written'}, so it blocks nothing: it becomes a proposed requirement`);
+      f.confirmed = false;
+    }
     findings.push(f);
   }
   for (const f of findings) {
@@ -354,7 +359,7 @@ export function verdict(ctx, review, data, code) {
       }
       continue;
     }
-    const offered = proposes(f) && !f.confirmed;
+    const offered = proposes(f);
     if (offered && !f.addsTo) f.addsTo = sameProposal(ctx.board(), f.title)?.id ?? null;
     if (!f.confirmed) {
       const scope = f.about ? [b.cards.get(f.about)] : b.cardsOf(b.reviewScope(review));

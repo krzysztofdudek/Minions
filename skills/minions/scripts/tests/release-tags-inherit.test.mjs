@@ -72,7 +72,7 @@ test('a blocker a debt review files about a card of a release carries that relea
   e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 });
   const d = e.ok(['review', '--debt']);
   const probe = probeFile(e, 'V1/no-two.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('two.txt') ? 1 : 0);\n");
-  inbox(e, 'V1', { findings: [{ beyond: true, plain: PLAIN, title: 'two.txt must not ship', why: 'leaks', blocks: true, probe, about: 2 }] });
+  inbox(e, 'V1', { findings: [{ breaks: { card: 2, quote: 'reads well' }, plain: PLAIN, title: 'two.txt must not ship', why: 'leaks', blocks: true, probe, about: 2 }] });
   e.ok(['verdict', 'V1', '--code', codeOf(d)]);
   const blocker = e.json(['list', 'cards', '--column', 'ready']).cards.find((c) => c.tags.includes('blocker'));
   assert.deepEqual([...blocker.tags].sort(), ['blocker', 'release:0.4.0']);
