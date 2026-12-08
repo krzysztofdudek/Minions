@@ -1554,7 +1554,7 @@ function loadTag(tag, again) {
   let changed = false;
   getJson('state?tag=' + encodeURIComponent(tag)).then((d) => { changed = !same(rec.data, d) || !!rec.err; rec.data = d; rec.err = null; })
     .catch((e) => { changed = rec.err !== e.message; rec.err = e.message; })
-    .finally(() => { rec.busy = false; if (rec.again) { rec.again = false; loadTag(tag, true); } else if (changed && S.screen === 'work') renderPlanList(); else if (changed && S.screen === 'rules') renderRulesList(); });
+    .finally(() => { rec.busy = false; if (changed && S.screen === 'work') renderPlanList(); else if (changed && S.screen === 'rules') renderRulesList(); if (rec.again) { rec.again = false; loadTag(tag, true); } });
 }
 function loadHealth(id, again) {
   const d = HEALTH.find((x) => x.id === id); if (!d) return;
@@ -2010,13 +2010,11 @@ function vTurn() {
 function dayIntakeHtml(i) {
   if (!i) return '';
   const did = { taken: 'Taken into Ready', put: 'Put away', dropped: 'Dropped', handed: 'Given back to the agents' };
+  const ruleRows = (i.rules || []).map((r) => '<li class="dl-row" data-k="dl-' + esc(r.label) + '"><span class="dl-what">Your rule narrowed</span><span class="dl-card">' + esc(r.label) + ' · ' + esc(r.text) + '</span><span class="dl-card">by ' + esc(r.by) + ', ' + esc(r.reach) + '</span>' +
+    (r.say ? '<span class="dl-say-to" data-k="dl-undo-' + esc(r.label) + '">to undo: <code>' + esc(r.say) + '</code></span>' : '') + '</li>').join('');
   const rows = i.cards.map((c) => '<li class="dl-row" data-k="dl-' + c.no + '"><span class="dl-what">' + did[c.did] + '</span><span class="dl-card">card ' + c.no + ' · ' + esc(c.title) + '</span>' +
-    (c.undo ? '<span class="dl-say-to" data-k="dl-undo-' + c.no + '">to undo: <code>' + esc(c.no + ': ' + (c.undo === 'drop' ? 'drop' : 'bring back')) + '</code></span>' : '') + '</li>').join('') + dayRulesHtml(i.rules, '');
+    (c.undo ? '<span class="dl-say-to" data-k="dl-undo-' + c.no + '">to undo: <code>' + esc(c.no + ': ' + (c.undo === 'drop' ? 'drop' : 'bring back')) + '</code></span>' : '') + '</li>').join('') + ruleRows;
   return '<section class="dayline" aria-labelledby="dl-h"><h2 class="lbl" id="dl-h">' + esc(i.label) + '</h2><div class="dl-list" data-scroll="dayline"><ul class="olist">' + rows + '</ul>' + i.lines.map((l) => '<p class="dl-say">' + esc(l.text) + '</p>').join('') + '</div></section>';
-}
-function dayRulesHtml(rules, key) {
-  return (rules || []).map((r) => '<li class="dl-row" data-k="dl-' + key + esc(r.label) + '"><span class="dl-what">Your rule narrowed</span><span class="dl-card">' + esc(r.label) + ' · ' + esc(r.text) + '</span><span class="dl-card">by ' + esc(r.by) + ', ' + esc(r.reach) + '</span>' +
-    (r.say ? '<span class="dl-say-to" data-k="dl-undo-' + key + esc(r.label) + '">to undo: <code>' + esc(r.say) + '</code></span>' : '') + '</li>').join('');
 }
 function stageKey(it) { if (!it) return ''; return it.id + '|' + (it.cards || []).join(',') + '|' + (it.say || []).length; }
 function renderTurnSides() {
@@ -2321,6 +2319,7 @@ function placesHtml() {
   return '<nav class="wplaces tree" id="wplaces" data-scroll="places" aria-label="Places">' + flat + parts.join('') + '</nav>';
 }
 function wCardRow(r, key, extra) {
+  if (extra === undefined) { const evs = treeEvidenceSpans(r, key); extra = evs ? '<span class="meta"><span class="pev">' + evs + '</span></span>' : ''; }
   const X = treeOf(M());
   const live = treeOf(V()).P.rows[r.no] || r;
   const text = live.plain || live.title;
@@ -2348,11 +2347,23 @@ function wCardRow(r, key, extra) {
     '<span class="meta">' + meta.join('') + '</span>' + (extra || '') + '</button>';
   return '<div class="cd' + cls + '"' + (x ? ' data-chg="' + esc(x.kinds.join(' ')) + '"' : '') + '><div class="rw' + (chosen ? ' on' : '') + '">' + btn + '</div></div>';
 }
-function treeDoneRow(r, key) {
-  const rec = S.tagData[key];
-  const d = rec && rec.data && (rec.data.rows || []).find((x) => x.no === r.no);
+// A card's row in the loaded state of a tag: under the place it shows in, else under a tag it hangs on, so All work finds it too.
+function treeRowOf(r, key) {
+  for (const t of [key, ...(r.tags || [])]) {
+    const rec = t && S.tagData[t];
+    const d = rec && rec.data && (rec.data.rows || []).find((x) => x.no === r.no);
+    if (d) return d;
+  }
+  return null;
+}
+function treeEvidenceSpans(r, key) {
+  const d = treeRowOf(r, key);
   const lv = d ? (d.evidence || []).map((x) => x.level) : [];
-  const evs = ['seen', 'said', 'failed', 'pending'].filter((l) => lv.includes(l)).map((l) => ev(l, '', lv.filter((x) => x === l).length + ' ' + l)).join(' ');
+  return ['seen', 'said', 'failed', 'pending'].filter((l) => lv.includes(l)).map((l) => ev(l, '', lv.filter((x) => x === l).length + ' ' + l)).join(' ');
+}
+function treeDoneRow(r, key) {
+  const d = treeRowOf(r, key);
+  const evs = treeEvidenceSpans(r, key);
   const landed = d && d.landed ? (d.landed.commit ? 'landed ' + d.landed.commit : 'declared done') + ' · ' + (sameDay(ms(d.landed.at), now()) ? clock(ms(d.landed.at)) : dayLabel(ms(d.landed.at))) : '';
   const extra = [evs ? '<span class="pev">' + evs + '</span>' : '', landed ? '<span class="al2 mono">' + esc(landed) + '</span>' : '', d && d.proof ? '<span class="al2 mono" title="' + esc(d.proof.text) + '">proof ' + esc(d.proof.run) + '</span>' : ''].join('');
   return wCardRow(r, key, extra ? '<span class="meta">' + extra + '</span>' : '');
@@ -2468,7 +2479,8 @@ function treeLoad() {
   if (S.screen !== 'work') return;
   const X = treeOf(M());
   const pick = pickKey();
-  if (S.details && pick && X.tags[pick]) loadTag(pick);
+  if (pick && X.tags[pick]) loadTag(pick);
+  else Object.keys(X.tags).forEach((k) => loadTag(k));
   S.treeDone.forEach((k) => { if (X.tags[k]) loadTag(k); });
 }
 function V() { return S.M || M(); }
@@ -3804,6 +3816,7 @@ function renderBody() {
   if (page) app.dataset.page = page; else delete app.dataset.page;
   document.documentElement.classList.toggle('doc', compact() && page !== 'output');
   afterBody();
+  treeLoad();
 }
 function modeFor(w) { return w >= 1440 ? 'wide' : w >= 1100 ? 'mid' : w >= 1000 ? 'narrow' : w >= 760 ? 'tablet' : 'phone'; }
 const compact = () => S.mode === 'phone' || S.mode === 'tablet';
