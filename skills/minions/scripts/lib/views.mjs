@@ -28,6 +28,7 @@ import { handoverLines, handoverJson, boardName } from './handover.mjs';
 import { owedLines, openDuties, dutyJson, momentText } from './owed.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
 import { driftOf } from './drift.mjs';
+import { placesOf } from './requirements.mjs';
 import { holds, holdLines, holdJson } from './holds.mjs';
 import { deliversPr, freshTarget } from './batches.mjs';
 import { isAncestor } from './git.mjs';
@@ -588,6 +589,11 @@ export function batchLine(ctx, x) {
   return `B${x.no} ${state} · cards ${cards} · worker ${x.worker}${x.area ? ` · area ${x.area}` : ''}`;
 }
 
+function placesLines(p) {
+  if (!p.files.length) return ['places: none yet'];
+  return [`places: ${plural(p.files.length, 'file')}, changed by the commits of ${p.cards.length === 1 ? 'card' : 'cards'} ${p.cards.join(' ')}`, ...p.files.map((f) => `  ${f}`)];
+}
+
 export function cmdShow(ctx) {
   const t = ctx.args.pos[0];
   if (!t) {
@@ -622,9 +628,11 @@ export function cmdShow(ctx) {
       const cons = consideredText(b, c);
       if (cons) out.push(cons.replace(/^considered /, 'considered: '));
       if (c.accepted) out.push(`accepted: ${c.accepted.rule}${c.accepted.by && c.accepted.rule !== 'owner' ? ` (${c.accepted.by})` : ''}`);
+      const places = c.kind === 'requirement' ? placesOf(ctx, c) : null;
       if (c.kind === 'requirement') {
         out.push(`requirement: ${stageText(b, c)} · ${requirementText(b, c)}`);
         out.push(`hangs under: ${hangsText(b, c)}`);
+        out.push(...placesLines(places));
       } else if (b.prunedBy(c).length) out.push(`pruned by ${b.prunedBy(c).map((p) => `X${p.no}`).join(' ')}`);
       out.push(...originLines(b, c));
       out.push(...requirementLines(ctx, c));
@@ -659,7 +667,7 @@ export function cmdShow(ctx) {
       for (const r of c.returns) out.push(`returned by the owner: "${r.words ?? r.why}"`);
       if (c.mark) out.push(`${c.mark}${c.markWhy ? `: ${c.markWhy}` : ''}`);
       if (c.doc) out.push(`document (${plural(c.doc.length, 'character')}):`, ...c.doc.split('\n').map((l) => `  ${l}`.trimEnd()));
-      json = { ...json, ...cardJson(ctx, c), holder, changelog: changelogJson(c), decisions: decisionsAboutJson(b, c), difficulty: c.difficulty, pick: c.pick ?? null, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null, stage: b.requirementStage(c), ownRequirement: b.boundaryOf(c).own, origin: originJson(b, c), pruned: b.prunedBy(c).map((p) => `X${p.no}`) };
+      json = { ...json, ...cardJson(ctx, c), holder, changelog: changelogJson(c), decisions: decisionsAboutJson(b, c), difficulty: c.difficulty, pick: c.pick ?? null, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null, stage: b.requirementStage(c), ownRequirement: b.boundaryOf(c).own, origin: originJson(b, c), pruned: b.prunedBy(c).map((p) => `X${p.no}`), places };
       break;
     }
     case 'batch': {

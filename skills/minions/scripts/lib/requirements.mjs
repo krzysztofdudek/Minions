@@ -7,6 +7,7 @@ import { byRank, isProposal } from './state.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
 import { proposeChange, waitsAsProposal, replayArgv } from './changes.mjs';
 import { linesText } from './sources.mjs';
+import { git } from './git.mjs';
 
 const NONE = 'nothing is recorded';
 
@@ -285,6 +286,42 @@ export function cmdRequirements(ctx) {
   if (!lines.length) lines.push('no requirements and no prunings on the board');
   if (own) lines.push(`${plural(own, 'card')} came from no requirement: each is its own requirement, its criteria its boundary`);
   lines.forEach((l) => ctx.out(l));
+}
+
+// The places of a requirement: the files changed by the commits of the cards that delivered it. A commit belongs to each card whose number starts its subject or one of its "; " parts, as a commit that serves two cards does; a merge belongs to no card.
+export function placesOf(ctx, r) {
+  const b = ctx.board();
+  const delivered = [...b.cards.values()].filter((c) => c.kind !== 'requirement' && c.mark !== 'dropped' && b.isDone(c) && b.lineage(c).has(r.id));
+  const files = new Set();
+  const cards = [];
+  for (const repo of new Set(delivered.map((c) => c.repo ?? null))) {
+    const dir = ctx.repoDir(repo, { quiet: true });
+    if (!dir) continue;
+    const byNo = filesByNumber(dir, b.branchOf(repo));
+    for (const c of delivered) {
+      if ((c.repo ?? null) !== repo || !byNo.has(Number(c.no))) continue;
+      cards.push(c.no);
+      for (const f of byNo.get(Number(c.no))) files.add(f);
+    }
+  }
+  return { files: [...files].sort(), cards: cards.sort((x, y) => x - y) };
+}
+
+function filesByNumber(dir, branch) {
+  const byNo = new Map();
+  if (!branch) return byNo;
+  const r = git(dir, ['log', '--no-merges', '-E', '--grep=(^|; )[0-9]+:', '--format=%x1e%s', '--name-only', branch, '--'], { allowFail: true });
+  if (!r.ok) return byNo;
+  for (const rec of r.out.split('\x1e').slice(1)) {
+    const [subject, ...names] = rec.split('\n');
+    for (const [, digits] of subject.matchAll(/(?:^|; )(\d+):/g)) {
+      const no = Number(digits);
+      const set = byNo.get(no) ?? new Set();
+      for (const f of names) if (f) set.add(f);
+      byNo.set(no, set);
+    }
+  }
+  return byNo;
 }
 
 // What is agreed and not delivered: the requirements the session proposes cards for. A card that is its own requirement is work already, so it is not listed.
