@@ -1251,7 +1251,14 @@ export function cmdMark(ctx, forced) {
   const leadCards = cards.filter((c) => c.kind === 'defect' && c.for !== 'owner' && leadShown.has(c.id));
   if (leadCards.length && !hasWords(a.get('why'))) throw new UsageError(`card${leadCards.length > 1 ? 's' : ''} ${leadCards.map((c) => c.no).join(' ')} ${leadCards.length > 1 ? 'are' : 'is'} a defect that no command can show: the lead puts it away or drops it only with its reason, so --why needs words`, ctx.retry('--why "<why no command can show it, and what it decides>"', { drop: ['why'] }));
   const accepted = cards.filter((c) => (c.accepted || c.for === 'owner') && !leadCards.includes(c));
-  if (accepted.length) ctx.requireOwner(`${{ dropped: 'dropping', deferred: 'putting away', open: 'reopening' }[state]} the accepted card${accepted.length > 1 ? 's' : ''} ${accepted.map((c) => c.no).join(' ')}`);
+  if (accepted.length) {
+    const what = `${{ dropped: 'dropping', deferred: 'putting away', open: 'reopening' }[state]} the accepted card${accepted.length > 1 ? 's' : ''} ${accepted.map((c) => c.no).join(' ')}`;
+    if (state !== 'open' && !a.has('words')) {
+      const nos = accepted.map((c) => c.no).join(' ');
+      throw new Refusal(`${what} is the owner's: it needs his exact words; nothing is recorded`, `do: ${ctx.agentHere() ? '' : `quote him: ${ctx.retry(`--words "<the owner's exact words>"`, { drop: ['words'] })}; or, `}to keep ${accepted.length > 1 ? 'them' : 'it'} out of work until he decides, ask him: ${ctx.cmd(`ask "<one question>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks ${nos}`)}; his question holds ${accepted.length > 1 ? 'them' : 'it'}, and no batch takes ${accepted.length > 1 ? 'them' : 'it'} until he answers`);
+    }
+    ctx.requireOwner(what);
+  }
   for (const c of cards) {
     if (b.inOpenBatch(c)) {
       const bt = b.batchOf(c);
@@ -1895,6 +1902,7 @@ export function cmdAnswer(ctx) {
   const acted = r.refused ? ` · not done: ${r.doing}, because ${r.refused}` : r.act ? ` · option ${pick} ${r.done}` : '';
   ctx.out(`Q${q.no} answered${who ? ` by ${who}` : ''}${pick ? ` with option ${pick}` : ''}: recorded as D${d.no}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}${acted}`);
   if (r.refused) ctx.out(`the answer stands; what it asked for is left for the console: ${ctx.cmd(`next`)}`);
+  if (q.to === 'lead') freedAgainLine(ctx, q, freed);
   (r.lines ?? []).forEach((l) => ctx.out(l));
   if (!pick && q.acts.some(Boolean)) ctx.out(`its options carry acts, and no option was picked: the console does the one the answer asks for (${ctx.m} answer Q${q.no} --pick <n>|none --words "…")`);
   if (against) againstLines(ctx, q, held);
@@ -1903,6 +1911,16 @@ export function cmdAnswer(ctx) {
     const nb = ctx.board();
     overlapLines(nb, nb.decisions.get(d.id)).forEach((l) => ctx.out(l));
   }
+}
+
+function freedAgainLine(ctx, q, freed) {
+  const b = ctx.board();
+  const again = b.cardsOf(q.blocks).filter((c) => freed.includes(c.no) && c.accepted && !b.isDone(c)
+    && [...b.decisions.values()].some((d) => d.by === 'lead' && d.answers && d.answers !== q.id && b.questions.get(d.answers)?.blocks.includes(c.id)));
+  if (!again.length) return;
+  const nos = again.map((c) => c.no).join(' ');
+  const one = again.length === 1;
+  ctx.out(`card${one ? '' : 's'} ${nos} stopped before, and a ruling freed ${one ? 'it' : 'them'} then too: ${one ? 'it goes' : 'they go'} on in work again. A ruling keeps no card out of work; to keep ${one ? 'it' : 'them'} out until the owner decides, ask him: ${ctx.cmd(`ask "<one question>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks ${nos}`)}; his question holds ${one ? 'it' : 'them'} until he answers`);
 }
 
 export function cmdDone(ctx) {
