@@ -33,7 +33,7 @@ export function cmdPrune(ctx) {
   ctx.out(reachLine(b, p));
   const standing = [...b.cards.values()].filter((c) => isProposal(c) && !c.mark && b.prunesCard(p, c)).sort((x, y) => x.no - y.no);
   if (!standing.length) return;
-  ctx.append(standing.map((c) => ({ do: 'prune.knock', pruning: p.id, card: c.id, title: c.title, plain: c.plain ?? undefined, why: c.why ?? undefined, kind: 'requirement', from: c.from ?? undefined, beyond: c.beyond || undefined, argues: c.argues ?? undefined })));
+  ctx.append(standing.map((c) => ({ do: 'prune.knock', pruning: p.id, card: c.id, title: c.title, plain: c.plain ?? undefined, why: c.why ?? undefined, kind: 'requirement', from: c.from ?? undefined, beyond: c.beyond || undefined, argues: c.argues ?? undefined, standing: true })));
   ctx.out(`closed under X${p.no}, each counted there: ${standing.map((c) => `proposal ${c.no} (${cut(c.title, 60)})`).join(' · ')}`);
 }
 

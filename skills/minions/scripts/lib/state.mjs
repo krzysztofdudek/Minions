@@ -2455,7 +2455,7 @@ const HANDLERS = {
   'prune.knock'(b, e) {
     const p = b.prunings.get(e.pruning);
     if (!p) return;
-    p.knocks.push({ title: e.title ?? '', plain: e.plain ?? null, why: e.why ?? null, kind: e.kind ?? null, from: e.from ?? null, card: e.card ?? null, breaks: e.breaks ?? null, beyond: !!e.beyond, argues: e.argues ?? null, named: !!e.named, by: e.by, n: e.n, at: e.at });
+    p.knocks.push({ title: e.title ?? '', plain: e.plain ?? null, why: e.why ?? null, kind: e.kind ?? null, from: e.from ?? null, card: e.card ?? null, breaks: e.breaks ?? null, beyond: !!e.beyond, argues: e.argues ?? null, named: !!e.named, standing: !!e.standing, by: e.by, n: e.n, at: e.at });
     const c = e.card ? b.cards.get(e.card) : null;
     if (c && !c.mark) {
       c.mark = 'dropped';
