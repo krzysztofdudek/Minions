@@ -464,7 +464,7 @@ function readBody(req) {
   });
 }
 
-function agentMessages(root, label, text, after) {
+function agentReader(root, label) {
   const ctx = rootCtx(root);
   let agent = null;
   try {
@@ -472,11 +472,21 @@ function agentMessages(root, label, text, after) {
   } catch (e) {
     if (!(e instanceof Refusal)) throw e;
   }
-  const reader = (agent && ctx.board().config.get(`runner.${agent.role}.output`)) || 'text';
-  const open = !!agent && agent.state === 'running' && pidAlive(agent.pid);
+  return { reader: (agent && ctx.board().config.get(`runner.${agent.role}.output`)) || 'text', open: !!agent && agent.state === 'running' && pidAlive(agent.pid) };
+}
+
+function agentMessages(root, label, text, after) {
+  const { reader, open } = agentReader(root, label);
   const from = Number(after);
   const read = readMessages(reader, text, { after: Number.isInteger(from) && from > 0 ? from : 0, limit: LIMIT, open });
   return { next: read.next, items: read.items, more: read.more, reader };
+}
+
+// The page's link to an agent's thread opens this: what it said and did, as text a person reads.
+function agentText(root, label, text) {
+  const { reader, open } = agentReader(root, label);
+  const { items } = readMessages(reader, text, { open });
+  return items.filter((m) => !m.service).map((m) => (m.kind === 'other' && !m.title ? m.text : [m.title ? `${m.kind} · ${m.title}` : m.kind, m.text].filter(Boolean).join('\n'))).join('\n\n') + '\n';
 }
 
 export function makeServer(root, { token = randomBase36(24), id = randomBase36(16), allowHosts = [], hubbed = false } = {}) {
@@ -515,6 +525,7 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
         let text;
         try { text = readText(file); } catch { return send(res, 404, 'no log'); }
         if (kind === 'A' && url.searchParams.get('as') === 'messages') return sendJson(res, 200, agentMessages(root, `A${m[2]}`, text, url.searchParams.get('after')));
+        if (kind === 'A' && url.searchParams.get('as') === 'text') return send(res, 200, agentText(root, `A${m[2]}`, text));
         const tail = Number(url.searchParams.get('tail') ?? 200);
         const lines = text.replace(/\n$/, '').split('\n');
         return send(res, 200, (Number.isFinite(tail) && tail > 0 ? lines.slice(-tail) : lines).join('\n') + '\n');

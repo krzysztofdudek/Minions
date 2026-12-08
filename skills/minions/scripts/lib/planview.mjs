@@ -1,6 +1,6 @@
 import { plural } from './util.mjs';
 
-// The screen Plan as text. It reads what the page reads (`plan` and `titles` of the board state, 10.2), so that the two cannot speak of different things.
+// The work as Work shows it, as text. It reads what the page reads (`plan` and `titles` of the board state, 10.2), so that the two cannot speak of different things.
 
 const DONE = ['done', 'delivered'];
 const AWAY = ['parked', 'dropped'];

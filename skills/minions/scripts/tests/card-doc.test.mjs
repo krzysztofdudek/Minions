@@ -101,5 +101,5 @@ test('the page renders a card\'s document from the card state and runs nothing i
   assert.match(html, /\[click\]\(javascript:alert\(3\)\)/);
   assert.match(html, /<pre><code>&lt;b&gt;code&lt;\/b&gt;<\/code><\/pre>/);
   assert.match(html, /<table><thead><tr><th>a<\/th><th>b<\/th><\/tr><\/thead><tbody><tr><td>1<\/td><td><b>2<\/b><\/td><\/tr><\/tbody><\/table>/);
-  assert.match(page, /if \(c\.doc\) h \+= '<section data-k="card-doc"><span class="lbl">Document<\/span><div class="md">' \+ mdHtml\(c\.doc\)/);
+  assert.match(page, /const doc = c\.doc \? '<section data-k="card-doc"><span class="lbl">Document<\/span><div class="md">' \+ mdHtml\(c\.doc\)/);
 }));

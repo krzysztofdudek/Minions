@@ -1325,7 +1325,7 @@ function planWaits(b, c, col) {
   return out;
 }
 
-// What the screen Plan reads: every card, the ones not finished first in the order work would be taken. A row leaves out what is empty, and its title is in `titles`.
+// What Work reads for its rows: every card, the ones not finished first in the order work would be taken. A row leaves out what is empty, and its title is in `titles`.
 function planJson(b) {
   const started = (c) => ['doing', 'checking'].includes(b.column(c));
   const cards = [...b.cards.values()].sort((x, y) => (PLAN_LAST.includes(b.column(x)) - PLAN_LAST.includes(b.column(y))) || (started(y) - started(x)) || byRank(x, y));
@@ -1377,7 +1377,7 @@ function planLevels(ctx, b, plan) {
   return levels;
 }
 
-// The outline of the screen Plan as text, or what changed in its shape since the owner's last seen: it reads and records nothing.
+// The outline of the work as Work shows it, as text, or what changed in its shape since the owner's last seen: it reads and records nothing.
 export function cmdPlan(ctx) {
   const a = ctx.args;
   const b = ctx.board();
@@ -1405,7 +1405,7 @@ export function boardJson(ctx) {
     const session = handHeld(b, x) ? holderName(b, x) : null;
     const status = x.state === 'back' ? `back: ${backReason(b, x)}` : x.state === 'reported' ? (b.needsReview(x) ? 'waits for a review' : heldText(ctx, x) ?? prText(b, x) ?? 'ready to land') : checkoutWait(x) ?? 'working';
     return {
-      batch: `B${x.no}`, session, worker: x.worker, model: x.model ?? agent?.model ?? null, secs: Math.round((clockMs() - Date.parse(x.at)) / 1000),
+      batch: `B${x.no}`, session, worker: x.worker, model: x.model ?? agent?.model ?? null, secs: Math.round((clockMs() - Date.parse(x.at)) / 1000), attempt: Math.max(1, b.attemptsUsed(x)),
       line: (alive && x.state === 'open' && !checkoutWait(x) && lastLine(ctx.local('agents', `A${agent.first}.log`), cfg.get(outputKey(agent.role)))) || status, state: x.state, agent: agent ? `A${agent.no}` : null,
       alive, worktree: x.worktree, bring: x.bring, pr: x.pr?.url ?? null, checks: x.pr ? b.lastLook(x)?.gates ?? null : null, cards: b.cardsOf(x.active).map((c) => cardJson(ctx, c)),
     };
@@ -1453,7 +1453,7 @@ export function boardJson(ctx) {
     handed: handedList(ctx),
     owed: openDuties(b).map((d) => dutyJson(b, d)),
     waiting: ownerItems(ctx).map(({ kind, item, label, name, say, tick, title, default: def, options, parts, since, holds, exhibits, ref, cards, by, card, url, base, look, lookParts: seen, why, plains }) => ({ kind, item, label, name, say, tick, title, default: def, options, ...(kind === 'question' ? { parts } : {}), since, holds, exhibits, ref, cards, by, card, ...(kind === 'merge' ? { url, base, look, lookParts: seen } : {}), ...(kind === 'idea' ? { why, plains } : {}) })),
-    agents: [...b.agents.values()].slice(-20).map((a) => {
+    agents: [...b.agents.values()].filter((a, i, all) => a.state === 'running' || i >= all.length - 20).map((a) => {
       const alive = a.state === 'running' && pidAlive(a.pid);
       return {
         label: `A${a.no}`, by: a.by === 'engine' ? 'engine' : 'session', role: a.role, on: b.label(a.ref), name: b.batches.get(a.ref)?.worker && a.role === 'worker' ? b.batches.get(a.ref).worker : a.role === 'reviewer' ? b.reviews.get(a.ref)?.reviewer ?? null : null, cards: cardNos(b, a.ref), model: a.model, secs: a.secs ?? Math.round((clockMs() - Date.parse(a.at)) / 1000),

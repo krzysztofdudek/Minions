@@ -87,7 +87,7 @@ A reviewer never judges a change it made: a review whose list holds a change of 
 
 `seen` is not a command: only the board page records it, when the owner presses "I have seen these" on Rules, and the page asks first.
 The list of what was recorded in his name ends at the last `seen` that came from the board, so an agent cannot hide an invented act behind an invented `seen`.
-The same `seen` is the line the screen Plan marks its changes from (10.3): the board as it stood then is the record's events folded up to it, and with no `seen` yet it is the board at `init`.
+The same `seen` is the line Work marks its changes from (10.3): the board as it stood then is the record's events folded up to it, and with no `seen` yet it is the board at `init`.
 There is one mark of what he has seen, not one per screen.
 
 The worker of an open batch cannot edit the cards of that batch at all: it reports, and the report is the record.

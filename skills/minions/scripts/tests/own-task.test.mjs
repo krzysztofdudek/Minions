@@ -79,7 +79,7 @@ test('a card needs what this machine reaches: the machine says so in its own loc
   assert.match(e.run(['add', 'bad', '--needs', 'a b/c', '--words', 'w']).err, /a need is one word/);
 }));
 
-test('the page shows the owner\'s own tasks as items of For you, each with what it is, why, what waits for it and what he tells an agent; the card\'s sheet offers take, drop and done', () => {
+test('the page shows the owner\'s own tasks as items of For you, each with what it is, why, what waits for it and what he tells an agent; Work offers no take, drop or done', () => {
   const page = fs.readFileSync(PAGE_FILE, 'utf8');
   assert.match(page, /function ownItem\(t\) \{ return \{ kind: 'task', id: 'task-' \+ t\.no,/);
   assert.match(page, /\.concat\(\(st\.own \|\| \[\]\)\.filter\(\(t\) => !S\.hideCards\.has\(t\.no\)\)\.map\(ownItem\)/);
@@ -87,8 +87,7 @@ test('the page shows the owner\'s own tasks as items of For you, each with what 
   assert.match(page, /if \(w\.kind === 'task'\) return '<section class="sec"><h3 class="lbl">Why<\/h3><p data-k="task-why">/);
   assert.match(page, /name: t\.name \|\| String\(t\.no\), say: t\.say \|\| \[\]/);
   assert.doesNotMatch(page, /data-act="taskdone"|data-act="tasknotmine"/, 'For you records nothing; the agent records what he says');
-  assert.match(page, /if \(col === 'owner'\) \{ if \(c\.accepted\) acts\.push\(\['owndone', 'Done', '', 'check'\]\); else acts\.push\(\['accept', 'Take it', '', 'check'\], \['dropcard', 'Not mine', '', 'drop'\]\); \}/);
-  assert.match(page, /owndone: \(a\) => \{ const n = cno\(a\); const name = cardName\(n\); holdAct\(\{ do: 'tick', card: n \}/);
+  assert.doesNotMatch(page, /owndone|'Take it'|dropcard/, 'Work records nothing; the agent records what he says');
 });
 
 test('a found entry carries for, needs, result and on; a takeover refuses what no worker here may carry; a card this machine cannot reach does not hold its area', withEnv({}, (e) => {
