@@ -112,14 +112,13 @@ test('a card added on a clone that does not drive answers with its label, and th
   const port = await listenFree(server, '127.0.0.1', 0);
   const base = `http://127.0.0.1:${port}/`;
   try {
-    const r = await (await fetch(new URL('act', base), { method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': token }, body: JSON.stringify({ do: 'add', title: 'added on the page', c: [{ text: 'it shows', by: 'see' }], area: 'a', words: 'w' }) })).json();
-    assert.ok(r.ok, JSON.stringify(r));
-    const label = String(r.said).match(/^([a-z][a-z0-9]*(?:-[a-z0-9]+)*-\d+)\b/i)?.[1];
-    assert.match(String(label), /^[a-z][a-z0-9-]*-1$/, r.said);
+    const said = two.m.ok(['add', 'added on the clone', '--c', '[see] it shows', '--area', 'a', '--words', 'w']);
+    const label = said.match(/^([a-z][a-z0-9]*(?:-[a-z0-9]+)*-\d+)\b/im)?.[1];
+    assert.match(String(label), /^[a-z][a-z0-9-]*-1$/, said);
     const route = `#/work/-/${encodeURIComponent(label)}`.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
     assert.equal(page.cno(route[2]), label);
     const card = JSON.parse(await (await fetch(new URL(`state?card=${encodeURIComponent(label)}`, base))).text()).card;
-    assert.equal(card.title, 'added on the page');
+    assert.equal(card.title, 'added on the clone');
     assert.deepEqual([label, 12, 3].sort(page.byCardNo), [3, 12, label]);
   } finally {
     server.closeAllConnections?.();

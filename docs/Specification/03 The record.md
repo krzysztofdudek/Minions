@@ -155,7 +155,7 @@ Fields named `card`, `batch`, `review` and the like hold event ids.
 | `number` | `target`, `no` (the number the driving clone gives anything filed under a label, 3.3) |
 | `numbers.hand` | `engine`, `to` (the clone that numbered hands the numbering to the one that drives now, 3.3) |
 | `numbers.take` | `machine`, `from` (owner only: this clone gives the numbers from now on, 3.3) |
-| `seen` | (the owner looked at the board) |
+| `seen` | (an earlier page recorded that the owner looked at the board; it counts for nothing now, 4.1) |
 | `fine` | `label` (the owner looked at a protection change and it is fine) |
 | `engine` | `on`, `machine` (the name of the machine that turned it on, 10.1.1) |
 | `agent.start` | `no`, `role` (`worker`, `reviewer`, `lead`, or `visit`: a caretaking visit of a batch's pull request, 7.7.1 item 10), `ref` (batch, review or lead call), `runner`, `model`, `pid`, `attempt` |

@@ -16,7 +16,7 @@ const OTHER = { config: 'settings', decision: 'rules', engine: 'engine' };
 
 // The board as the owner last saw it: the record folded up to his last `seen` from the board, or up to `init` when he has none yet.
 function baseline(b) {
-  const upTo = b.seen?.n ?? b.init?.n ?? 0;
+  const upTo = b.since.n;
   return { upTo, board: fold(b.events.filter((e) => e.n <= upTo)) };
 }
 
@@ -75,7 +75,23 @@ function stateWords(was, now, c0, c1, agreedAgain) {
   return out;
 }
 
-// What changed in the shape of the plan since the owner last pressed "I have seen these" (4.1, 10.2): for each card the
+// What happened to the work since the same moment, beside the changes of the plan: the cards done and the batches that came back (10.2).
+function happened(b, upTo) {
+  const out = [];
+  for (const c of b.cards.values()) {
+    const d = c.landed ?? c.done;
+    if (d && d.n > upTo && b.isDone(c)) out.push({ no: c.no, kind: 'done', n: d.n, at: d.at });
+  }
+  const back = new Map();
+  for (const x of b.batches.values()) for (const f of x.backList ?? []) if (f.n > upTo) for (const id of x.cards) back.set(id, f);
+  for (const [id, f] of back) {
+    const c = b.cards.get(id);
+    if (c) out.push({ no: c.no, kind: 'back', n: f.n, at: f.at });
+  }
+  return out.sort((x, y) => y.n - x.n);
+}
+
+// What changed in the shape of the plan since the moment of 4.1 (10.2): for each card the
 // kinds of its changes and the earlier values. Going into work, landing and being done are not changes of the plan.
 export function planChanges(b) {
   return b.m('planChanges', () => {
@@ -155,7 +171,7 @@ export function planChanges(b) {
       others[k] = (others[k] ?? 0) + 1;
     }
     cards.sort((x, y) => y.n - x.n);
-    return { since: b.seen?.at ?? null, start: !b.seen, counts, others, cards };
+    return { since: b.since.at, start: !b.init || b.init.n > upTo, counts, others, cards, happened: happened(b, upTo) };
   });
 }
 

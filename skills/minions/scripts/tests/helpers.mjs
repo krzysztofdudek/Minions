@@ -565,3 +565,18 @@ if (args[0] === 'rmi') {
     calls: (verb) => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : []).filter((c) => c.startsWith(`${verb} `)),
   };
 }
+
+// Moves every event recorded so far to the day before, so what is recorded next counts as changed since the start of today (spec 4.1).
+export function yesterday(e) {
+  const dir = path.join(e.dir, '.minions', 'events');
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.jsonl'))) {
+    const file = path.join(dir, f);
+    const back = (l) => {
+      if (!l.trim()) return l;
+      const x = JSON.parse(l);
+      x.at = new Date(Date.parse(x.at) - 86400000).toISOString().slice(0, 19) + 'Z';
+      return JSON.stringify(x);
+    };
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').split('\n').map(back).join('\n'));
+  }
+}

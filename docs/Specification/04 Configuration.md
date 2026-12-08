@@ -85,10 +85,14 @@ Who clears a change to what protects (9): the owner, with `fine`, always.
 A reviewer, only while the owner has `review.clears` on: it clears a change listed in its brief with a reason, which the record keeps as what that reviewer said, never as something seen; or it doubts it, and then the change stays flagged until the owner answers the question the lead writes him (7.6).
 A reviewer never judges a change it made: a review whose list holds a change of a batch it worked, or a probe it retired, is refused, as for the scope of a verdict.
 
-`seen` is not a command: only the board page records it, when the owner presses "I have seen these" on Rules, and the page asks first.
-The list of what was recorded in his name ends at the last `seen` that came from the board, so an agent cannot hide an invented act behind an invented `seen`.
-The same `seen` is the line Work marks its changes from (10.3): the board as it stood then is the record's events folded up to it, and with no `seen` yet it is the board at `init`.
-There is one mark of what he has seen, not one per screen.
+Nothing records what the owner has seen.
+What changed is counted from a moment that no agent can move, and counting it records nothing:
+- the command line (`plan --changes`, `filed --all`, the owner's words in `health`, `board --json`) counts from the start of today on the machine's clock;
+- the board page counts from the moment the page was last on his screen, which that browser keeps, or from the start of today when he asks, and gives that moment to the server (`/state?since=<time>`, 10.1); with nothing kept yet it is the start of today.
+
+The board as it stood then is the record's events folded up to the last event before the moment; for a board started after it, that is an empty board, and every card is new.
+What was recorded in his name, the rulings decided without asking him, the changes of the plan and of the rules all count from the same moment.
+A `seen` that an earlier page recorded stays in the record and counts for nothing.
 
 The worker of an open batch cannot edit the cards of that batch at all: it reports, and the report is the record.
 

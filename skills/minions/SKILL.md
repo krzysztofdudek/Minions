@@ -120,7 +120,7 @@ When he shapes a whole plan with you (a release, an epic, a line of work) rather
 - **File and edit freely, work starts on his word only.** While you shape, the cards wait as ideas or in consideration and their requirements are not agreed. Work starts on a card only on his word about that very card: `minions accept <cards> --words "<his words>"` (the one exception is an idea about work he commissioned, which the lead decides: see Only accepted cards are worked). A card he has not named stays where it is, whatever the plan around it says.
 - **A card under analysis goes into consideration.** `minions consider <card> --note "…"` takes a card that is in Ready out of Ready while you look into it: nobody works it, and it comes back with `minions accept <card> --words "<his words>"`, or without words with `minions consider <card> --back`.
 - **Never move a card under analysis to Doing by hand.** Doing is for the batch that works the card; a card in consideration stays there, and the engine and dispatch leave it alone until it is back in Ready.
-- **Read `minions plan --changes` before you answer him.** It shows what changed in the plan since he last looked. You cannot press seen for him: he presses `I have seen these…` under `Recorded in your name` on Health himself.
+- **Read `minions plan --changes` before you answer him.** It shows what changed in the plan since the start of today; the page counts from when he last had it on his screen. Nothing records what he has seen, so nobody marks it for him.
 - **A reply after a change is two or three plain sentences:** what changed and why, the address of the changes on Work, and at most one question. That address is the one `minions serve` prints for the board with `#/work?view=changed` added (on the hub, the hub's address with `#/b/<board>/work?view=changed`); the bare address opens Work with everything, not the changes. When the talk turns to a branch or a card, give `#/work/<tag>` or `#/work/-/<card>` the same way. Never retell the plan; he reads it on Work.
 - **A decision about a card rewrites the card.** Write its document again on the card's current state, so the card states the requirement and not the history of the analysis behind it. Do not append the decision below the old text. `minions next` offers the rewrite for a card whose decisions are newer than its document, and `minions dispatch` names it before a worker starts on the card. Rewrite with `minions edit <card> --doc <file>`. To make the card a requirement instead, use `--kind requirement`; once the card is accepted, that needs his words.
 
@@ -199,7 +199,7 @@ You are a session of the owner's beside the board: a daily pass over a tracker, 
 
 `minions next` and `minions owner` only read too. The moves they print are the console's.
 
-An analysis session that hands a plan back to him follows the same rules as the console in [Shaping a plan with him](#shaping-a-plan-with-him): it reads `minions plan --changes` before it answers, never presses seen for him, and replies in two or three plain sentences with the address of the changes on Work and at most one question.
+An analysis session that hands a plan back to him follows the same rules as the console in [Shaping a plan with him](#shaping-a-plan-with-him): it reads `minions plan --changes` before it answers and replies in two or three plain sentences with the address of the changes on Work and at most one question.
 
 **File with where it came from.**
 
@@ -241,11 +241,11 @@ minions add "Totals round wrong" --plain "A total can be off by one cent." --c "
 2 ready (rule D1)
 ```
 
-He takes it back by replacing the decision with one that accepts nothing: "Stop letting the Jira pass into work by itself."
+He takes it back by ending the decision with a note that reaches nobody: "Stop letting the Jira pass into work by itself." A rule that replaces it with a reach of its own would keep letting the same cards in.
 
 ```
-minions decide "The Jira pass files ideas again" --scope lead --replaces D1 --words "Stop letting the Jira pass into work by itself."
-D2 recorded: reaches the lead · replaces D1
+minions decide "The Jira pass files ideas again" --scope once --replaces D1 --words "Stop letting the Jira pass into work by itself."
+D2 recorded: reaches nobody (recorded once) · replaces D1
 ```
 
 - Both parts of `by:jira-pass ref:jira` must match. `by:jira*` matches every name that starts so.
