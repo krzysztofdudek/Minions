@@ -695,7 +695,7 @@ export function leadSituation(ctx, lead) {
   if (lead.situation === 'wait') return waitSituation(ctx, lead);
   if (lead.situation === 'drift') return driftSituation(ctx, lead);
   if (lead.situation === 'doubt') return doubtSituation(ctx, lead);
-  const cards = b.cardsIn('ready').filter((c) => b.unshaped(c));
+  const cards = b.cardsIn('ready').filter((c) => b.inEngineTags(c) && b.unshaped(c));
   return {
     cards,
     text: `${cards.length} accepted cards have no criterion: ${cards.map((c) => `${c.no} ${c.title}`).join('; ')}.`,
