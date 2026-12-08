@@ -41,7 +41,7 @@ test('difficulty: a found entry carries it; a batch takes the hardest card; a re
   commitFile(wt, 'a.txt', 'a\n', '1: a');
   fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({
     cards: { 1: { state: 'done', proof: 'a' }, 2: { state: 'done', proof: 'a' } },
-    found: [{ title: 'seen on the way', plain: 'The owner would lose time.', difficulty: 'hardest' }],
+    found: [{ beyond: true, title: 'seen on the way', plain: 'The owner would lose time.', difficulty: 'hardest' }],
   }));
   e.ok(['report', 'B1'], { cwd: wt });
   assert.equal(show(e, 3), 'hardest');
@@ -56,7 +56,7 @@ test('difficulty: a bad found entry records nothing; a bad table entry is refuse
   e.ok(['add', '--tag', 'feature:work', 'one', '--c', '[see] ok', ...words]);
   const wt = e.ok(['dispatch', '1']).match(/^B1 open: .* · (.+)$/m)[1];
   commitFile(wt, 'a.txt', 'a\n', '1: a');
-  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({ cards: { 1: 'done' }, found: [{ title: 'x', plain: 'The owner would lose time.', difficulty: 'easy' }] }));
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({ cards: { 1: 'done' }, found: [{ beyond: true, title: 'x', plain: 'The owner would lose time.', difficulty: 'easy' }] }));
   assert.match(e.run(['report', 'B1'], { cwd: wt }).err, /found entry 1: difficulty is mechanical, ordinary, hard or hardest/);
   assert.equal(e.events().filter((x) => x.do === 'batch.report').length, 0);
   assert.match(e.run(['set', 'agents.worker.hard', 'one two', ...words]).err, /names two models/);
@@ -130,7 +130,7 @@ test('difficulty: a finding of a review takes it; another value is refused befor
   const rv = e.ok(['review', 'B1']);
   const inbox = path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json');
   fs.mkdirSync(path.dirname(inbox), { recursive: true });
-  const verdict = (difficulty) => JSON.stringify({ findings: [{ plain: 'The owner would lose time.', title: 'seen later', difficulty }], covered: 'a.txt', not_covered: 'nothing else' });
+  const verdict = (difficulty) => JSON.stringify({ findings: [{ beyond: true, plain: 'The owner would lose time.', title: 'seen later', difficulty }], covered: 'a.txt', not_covered: 'nothing else' });
   fs.writeFileSync(inbox, verdict('easy'));
   assert.match(e.run(['verdict', 'V1', '--code', codeOf(rv)], { cwd: wt }).err, /finding 1 \("seen later"\): difficulty is mechanical, ordinary, hard or hardest, got easy/);
   assert.equal(e.events().filter((x) => x.do === 'review.verdict').length, 0);

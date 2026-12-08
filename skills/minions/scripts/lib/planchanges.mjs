@@ -12,12 +12,55 @@ export function planWord(b, c) {
   return WORD[col] ?? col;
 }
 
+const nos = (b, ids) => b.cardsOf(ids).map((c) => c.no);
+const reqs = (b, c) => b.cardsOf(c.from_cards).filter((x) => x.kind === 'requirement' && x.id !== c.id).map((x) => x.no);
+
 const OTHER = { config: 'settings', decision: 'rules', engine: 'engine' };
 
-// The board as the owner last saw it: the record folded up to his last `seen` from the board, or up to `init` when he has none yet.
+// The cards as the owner last saw them: the record folded up to his last `seen` from the board, or up to `init` when he has none yet.
+// Folding the record up to that moment took up to a second on a long board, and the page builds its state again at every change:
+// what the comparison needs of each card is kept for as long as the events up to the moment stay the same. A whole folded board
+// with its events would hold over 100 MB on a long board.
+const baselines = [];
+const KEEP = 4;
+
+function snapshot(was) {
+  const cards = new Map();
+  for (const c of was.cards.values()) {
+    cards.set(c.id, {
+      id: c.id,
+      no: c.no,
+      rank: c.rank,
+      title: c.title,
+      plain: c.plain ?? null,
+      criteria: c.criteria.map((x) => ({ by: x.by, check: x.check, text: x.text })),
+      doc: c.doc ?? null,
+      tags: [...c.tags],
+      returns: c.returns.length,
+      considered: !!c.considered,
+      accepted: !!c.accepted,
+      reqs: reqs(was, c),
+      after: nos(was, c.after),
+      column: was.column(c),
+      word: planWord(was, c),
+    });
+  }
+  return { cards };
+}
+
 function baseline(b) {
   const upTo = b.since.n;
-  return { upTo, board: fold(b.events.filter((e) => e.n <= upTo)) };
+  const events = b.events.filter((e) => e.n <= upTo);
+  let h = 0x811c9dc5;
+  for (const e of events) for (let i = 0; i < e.id.length; i++) h = Math.imul(h ^ e.id.charCodeAt(i), 0x01000193);
+  const key = `${upTo}:${events.length}:${h >>> 0}`;
+  let hit = baselines.find((x) => x.key === key);
+  if (!hit) {
+    hit = { key, was: snapshot(fold(events)) };
+    baselines.unshift(hit);
+    baselines.length = Math.min(baselines.length, KEEP);
+  }
+  return { upTo, was: hit.was };
 }
 
 const ENDS = ['batch.land', 'batch.cancel', 'batch.revert'];
@@ -39,8 +82,6 @@ function touched(e) {
 
 const crit = (c) => c.criteria.map((x) => `[${x.by}${x.by === 'run' && x.check ? `:${x.check}` : ''}] ${x.text}`);
 const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
-const nos = (b, ids) => b.cardsOf(ids).map((c) => c.no);
-const reqs = (b, c) => b.cardsOf(c.from_cards).filter((x) => x.kind === 'requirement' && x.id !== c.id).map((x) => x.no);
 
 function orderMoves(was, now, common) {
   const kept = common.filter((id) => was.cards.get(id).rank === now.cards.get(id).rank);
@@ -60,11 +101,11 @@ function orderMoves(was, now, common) {
   return out;
 }
 
-function stateWords(was, now, c0, c1, agreedAgain) {
-  const col0 = was.column(c0);
+function stateWords(now, c0, c1, agreedAgain) {
+  const col0 = c0.column;
   const col1 = now.column(c1);
   const out = [];
-  if (c1.returns.length > c0.returns.length) out.push('returned');
+  if (c1.returns.length > c0.returns) out.push('returned');
   if (!c0.considered && c1.considered) out.push('taken into consideration');
   if (!c0.accepted && c1.accepted) {
     const ownTaskFinished = c1.for === 'owner' && ['done', 'delivered'].includes(col1);
@@ -95,7 +136,7 @@ function happened(b, upTo) {
 // kinds of its changes and the earlier values. Going into work, landing and being done are not changes of the plan.
 export function planChanges(b) {
   return b.m('planChanges', () => {
-    const { upTo, board: was } = baseline(b);
+    const { upTo, was } = baseline(b);
     const last = new Map();
     const agreed = new Set();
     let lastTag = null;
@@ -139,20 +180,20 @@ export function planChanges(b) {
           if (diff.length > DIFF_LINES) ch.more = diff.length - DIFF_LINES;
         }
         const moves = [];
-        if (moved.has(c1.id) && c1.returns.length === c0.returns.length) moves.push('order'), (wasParts.place = moved.get(c1.id));
+        if (moved.has(c1.id) && c1.returns.length === c0.returns) moves.push('order'), (wasParts.place = moved.get(c1.id));
         if (!same([...c0.tags].sort(), [...c1.tags].sort())) moves.push('tags'), (wasParts.tags = c0.tags);
-        if (!same(reqs(was, c0), reqs(b, c1))) moves.push('requirement'), (wasParts.requirement = reqs(was, c0));
-        if (!same(nos(was, c0.after), nos(b, c1.after))) moves.push('after'), (wasParts.after = nos(was, c0.after));
+        if (!same(c0.reqs, reqs(b, c1))) moves.push('requirement'), (wasParts.requirement = c0.reqs);
+        if (!same(c0.after, nos(b, c1.after))) moves.push('after'), (wasParts.after = c0.after);
         if (moves.length) kinds.push('moved'), (ch.moved = moves);
-        const states = stateWords(was, b, c0, c1, agreed.has(c1.id));
+        const states = stateWords(b, c0, c1, agreed.has(c1.id));
         if (states.length) {
           kinds.push('state');
           ch.states = states;
-          wasParts.word = planWord(was, c0);
+          wasParts.word = c0.word;
         }
         if (Object.keys(wasParts).length) ch.was = wasParts;
       }
-      if (col1 === 'dropped' && (!c0 || was.column(c0) !== 'dropped')) kinds.push('dropped');
+      if (col1 === 'dropped' && (!c0 || c0.column !== 'dropped')) kinds.push('dropped');
       if (col1 === 'parked' && !c0) kinds.push('state'), (ch.states = ['put away']);
       if (!kinds.length) continue;
       ch.kinds = kinds;
