@@ -49,6 +49,7 @@ export const COMMANDS = {
   import: { usage: 'import jarl <loop folder> [--dry] [--kind <jarl kind>=<card kind>]… [--ref <system>=<pattern>]… --words "…"', booleans: ['dry'], run: lazy('./import.mjs', 'cmdImport') },
   decide: { usage: 'decide "<text>" --scope <s>… [--replaces <D>] [--over <D>] [--accepts "<selector>"] [--until <card, tag or date>] [--boundary]', booleans: ['boundary'], run: lazy(B, 'cmdDecide') },
   prune: { usage: 'prune <card or tag> "<what is out>" --why "…" --words "…" [--until <a date, a card, a tag or words>]   or   prune lift <X> [--why "…"] --words "…"', run: lazy('./requirements.mjs', 'cmdPrune') },
+  branch: { usage: 'branch <card or tag> [written|decide|ask] --words "…"   (no setting: reads the one that holds)', run: lazy('./requirements.mjs', 'cmdBranch') },
   requirements: { usage: 'requirements [<card or tag>]   or   requirements --undelivered [<card or tag>]   (--json: the tree, or the list)', booleans: ['undelivered'], read: true, run: lazy('./requirements.mjs', 'cmdRequirements') },
   source: { usage: 'source <system>:<key> --file <path>|- [--day <YYYY-MM-DD>]   (show source <system>:<key> reads it back, line by line)', run: lazy('./sources.mjs', 'cmdSource') },
   quote: { usage: 'quote <card or X> <system>:<key>#<lines>…   (lines such as 3, 3-5 or 2,7-9; #none takes the quote off)', run: lazy('./sources.mjs', 'cmdQuote') },
