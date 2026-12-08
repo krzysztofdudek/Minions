@@ -731,6 +731,7 @@ div.ag.ltile:hover { background: transparent; }
 .wleg span::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; background: var(--c); }
 .wleg b { color: var(--bone); font-weight: 600; }
 .wdone { margin: 0 0 4px; }
+.wcards p.wdone { padding: 6px 8px; font-size: 12.5px; color: var(--gray); }
 .wcards .cd .tx { display: block; }
 .wcards .cd .rel { display: block; margin-top: 2px; font: 500 max(11.5px, var(--t-min, 0px)) var(--mono); color: var(--gray2); overflow-wrap: anywhere; }
 .wcards .cd .rel .wa { font-family: var(--sans); color: var(--gray); }
@@ -2365,7 +2366,8 @@ function cardsHtml() {
   const done = rows.filter((r) => PLAN_DONE.includes(r.column)).sort((a, b) => byCardNo(b.no, a.no));
   const doneShown = done.filter(treeMatch);
   const pk = key || PLACE_ALL;
-  const opened = S.treeDone.has(pk);
+  const limited = treeLimited();
+  const opened = limited || S.treeDone.has(pk);
   S.treeHits = shown.length + doneShown.length;
   const seg = { done: done.length, checking: 0, doing: 0, back: 0, you: 0, ready: 0 };
   rows.filter((r) => !PLAN_DONE.includes(r.column) && X.open(r)).forEach((r) => {
@@ -2381,7 +2383,7 @@ function cardsHtml() {
   const bar = total ? '<div class="wprog" aria-hidden="true">' + legend.map(([k, , c]) => '<i style="width:' + (100 * seg[k] / total) + '%;background:' + c + '"></i>').join('') + '</div><div class="wleg">' + legend.map(([k, l, c]) => '<span style="--c:' + c + '"><b>' + seg[k] + '</b> ' + l + '</span>').join('') + '</div>' : '';
   const desc = placeDesc(key, key && X.tags[key] ? S.part : null);
   const head = '<div class="whead"><nav class="wcrumb" aria-label="Path">' + placeCrumb(key, key && X.tags[key] ? S.part : null) + '</nav>' + (desc ? '<p class="wdesc">' + esc(desc) + '</p>' : '') + bar +
-    '<button type="button" class="fold wdone" data-act="tdone" data-arg="' + esc(pk) + '" data-k="td-' + esc(pk) + '" aria-expanded="' + opened + '">' + done.length + ' done · <u>' + (opened ? 'hide' : 'show') + '</u></button></div>';
+    (limited ? (doneShown.length ? '<p class="wdone" data-k="td-' + esc(pk) + '">' + doneShown.length + ' done · shown below</p>' : '') : '<button type="button" class="fold wdone" data-act="tdone" data-arg="' + esc(pk) + '" data-k="td-' + esc(pk) + '" aria-expanded="' + opened + '">' + done.length + ' done · <u>' + (opened ? 'hide' : 'show') + '</u></button>') + '</div>';
   const plainView = !S.wq.trim() && !S.warea && !S.wref;
   let empty = '';
   if (!shown.length && !(opened && doneShown.length)) {

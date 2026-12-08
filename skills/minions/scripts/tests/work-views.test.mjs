@@ -183,10 +183,7 @@ test('Work: Changed counts from when the page was last on the screen, or from th
   try {
     const before = e.events().length;
     await work(page, url, '?view=changed');
-    assert.deepEqual(await rows(page), [4, 8, 10, 12, 58]);
-    await page.click('[data-k="td-~all"]');
-    await page.waitForFunction(() => document.querySelectorAll('#plan-b [data-act="tcard"]').length === 6);
-    assert.deepEqual(await rows(page), [4, 8, 9, 10, 12, 58], 'the done card changed too: it waits behind the done line');
+    assert.deepEqual(await rows(page), [4, 8, 9, 10, 12, 58]);
     const marks = await page.$$eval('#plan-b .cd.chg', (l) => Object.fromEntries(l.map((x) => [x.querySelector('.no').textContent, [...x.querySelectorAll('.pchg')].map((m) => m.textContent).join(' ')])));
     assert.match(marks[58], /^new/);
     assert.match(marks[8], /^reworded/);
@@ -221,11 +218,8 @@ test('Work: one field finds a card by number, words and ticket, done cards too, 
     await work(page, url);
     await page.fill('#bsearch', '9');
     await page.waitForFunction(() => location.hash === '#/work?q=9');
-    await page.click('[data-k="td-~all"]');
     await page.waitForFunction(() => document.querySelector('#plan-b [data-k="tc-~all-9"]'));
-    assert.ok((await rows(page)).includes(9), 'a done card is found by its number, behind the done line');
-    await page.click('[data-k="td-~all"]');
-    await page.waitForFunction(() => !document.querySelector('#plan-b .dn'));
+    assert.ok((await rows(page)).includes(9), 'a done card is found by its number');
     await page.fill('#bsearch', 'INV-1');
     await page.waitForFunction(() => document.querySelectorAll('#plan-b [data-act="tcard"]').length === 1);
     assert.deepEqual(await rows(page), [1]);
