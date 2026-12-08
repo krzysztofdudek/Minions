@@ -122,7 +122,7 @@ test('a lead on a reported batch that waits to land offers the move that sends t
   assert.doesNotMatch(e.ok(['brief', `L${lead.no}`]), /send B1 back to work/);
 }));
 
-test('the budgets of 8.5: a worker or lead brief under 3000 characters, a reviewer brief under 2750, the digest of 200 cards under 3000', withEnv({}, (e) => {
+test('the budgets of 8.5: a worker, lead or reviewer brief under 3000 characters, the digest of 200 cards under 3000', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'x', '--c', 'y', '--area', 'a', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
@@ -135,7 +135,7 @@ test('the budgets of 8.5: a worker or lead brief under 3000 characters, a review
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   e.ok(['review', 'B1']);
   const rb = e.ok(['brief', 'V1']);
-  assert.ok(own(rb).length < 2750, `reviewer brief ${own(rb).length}`);
+  assert.ok(own(rb).length < 3000, `reviewer brief ${own(rb).length}`);
   const lead = openLead(libCtx(e), 'shape', null);
   assert.ok(own(e.ok(['brief', `L${lead.no}`])).length < 3000);
   const cards = [];

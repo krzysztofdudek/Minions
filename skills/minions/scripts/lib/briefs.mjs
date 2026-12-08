@@ -441,6 +441,41 @@ function pruningSection(out, b, cards) {
   if (list.length) out.push('What falls under one of these is not wanted: do not build it, and do not file it as work. A finding that falls under one names it, "pruned": "X<n>": it is closed there and counted, and becomes no card. One that is beyond or argues, on a branch one of these cuts, is closed there by itself.');
 }
 
+const GUARDS_SHOWN = 15;
+
+// The reviewer's list is finite: the requirements and criteria of its cards, the prunings in reach, and what the tool already guards.
+function checkLines(ctx, b, cards, repo) {
+  const out = ['Only this, and the prunings in reach:'];
+  const reqs = new Map();
+  for (const c of cards) {
+    const bound = b.boundaryOf(c);
+    if (bound.own) {
+      out.push(`- card ${c.no}: its own requirement, its criteria above`);
+      continue;
+    }
+    for (const r of bound.requirements) {
+      if (!reqs.has(r.id)) reqs.set(r.id, { r, cards: [] });
+      reqs.get(r.id).cards.push(c.no);
+    }
+  }
+  for (const { r, cards: nos } of reqs.values()) {
+    out.push(`- requirement ${r.no} · ${r.title}   [${b.staleQuotes(r).length ? 'stale' : b.column(r)}] · cards here: ${nos.join(' ')}`);
+    r.criteria.forEach((cr, i) => out.push(`   ${i + 1}. ${critText(b, cr)}`));
+    if (!r.criteria.length) out.push('   no criterion of its own: its document and its cards say what it holds');
+  }
+  const checks = b.config.landChecks();
+  const inScope = new Set(cards.map((c) => c.id));
+  const standing = b.standingProbes(repo);
+  const near = standing.filter((p) => {
+    const pc = b.cards.get(p.card);
+    return pc && !inScope.has(pc.id) && b.boundaryOf(pc).requirements.some((r) => reqs.has(r.id));
+  }).sort((x, y) => x.no - y.no);
+  out.push(`Guarded already, not yours to check again: ${checks.length ? `the check${checks.length > 1 ? 's' : ''} ${checks.join(', ')} on every landing` : 'no check on every landing'}; ${plural(standing.length, 'standing probe')}${near.length ? `, ${near.length} under these requirements:` : ''}`);
+  for (const p of near.slice(0, GUARDS_SHOWN)) out.push(`   P${p.no} (card ${b.cards.get(p.card).no}): \`${cut(p.cmd, 120)}\``);
+  if (near.length > GUARDS_SHOWN) out.push(`   and ${near.length - GUARDS_SHOWN} more: ${ctx.cmd('list probes')}`);
+  return out;
+}
+
 function knownAlready(b, cards) {
   const inScope = new Set(cards.map((c) => c.id));
   return [...b.cards.values()]
@@ -475,6 +510,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (looks.length) cl.push('Outside those batches, each waiting for a look. Its change may be older than the range above: judge it as it stands now, from its criteria and what was said.');
   for (const c of looks) cl.push(...reviewCardLines(ctx, c, review, null, budget, true), `   ${finishedText(b, c)}`, ...exhibitLines(ctx, c));
   section(out, 'Cards in scope', cl);
+  section(out, 'What you check', checkLines(ctx, b, cards, review.repo ?? null));
   if (debt) section(out, 'Waiting for a look', lookLines(b, batches, looks));
   if (debt) section(out, 'Also in this range, not yours to judge', alsoInRange(b, review).map((x) => `B${x.no}, landed at ${short(x.landed.commit)}: ${b.cardsOf(x.active).map((c) => `${c.no} ${c.title}`).join(' · ')}`));
   const saw = [];
@@ -525,7 +561,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     how.push(
       `1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. ${logRef}`,
       `2. Look first at what was only said: the proof lines and the [see] criteria.${cards.some((c) => c.changelog) || hasChangelog(reviewCheckout(ctx, review)) ? ` Judge each card's changelog line by the changelog rules: one idea in the user's terms, true of what landed, in the right group. A change a user meets with no line, or a line for one nobody notices, is a finding with "blocks": false.` : ''}`,
-      `3. Hunt for what the criteria do not name. Write small probes of your own and run them. A probe is one command that exits 1 while the defect exists, and with another code when it cannot look: only exit 1 shows the defect. Keep probe files under ${path.join(probesDir(ctx.root), folder)}${path.sep} and name them in the command as {probes}/${folder}/<file>.`,
+      `3. Hunt for what the proof does not show, inside What you check. Write small probes of your own and run them. A probe is one command that exits 1 while the defect exists, and with another code when it cannot look: only exit 1 shows the defect. Keep probe files under ${path.join(probesDir(ctx.root), folder)}${path.sep} and name them in the command as {probes}/${folder}/<file>.`,
       rule4,
       `5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. File only what a person using the product would plausibly hit, never a case that happens once a year to one in a thousand.${known.length ? ' Do not report again what stands under Known already.' : ''}`,
     );
