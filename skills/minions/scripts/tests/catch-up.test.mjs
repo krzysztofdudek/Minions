@@ -90,3 +90,49 @@ test('a batch that reports after the target changed a file it changes is told to
   assert.equal(state(e, 1), 'landed');
   assert.deepEqual(of(e, 'batch.fail'), []);
 }));
+
+function waiting(e, no, file, text) {
+  e.ok(['add', `card ${no}`, '--c', '[run] green', '--area', `a${no}`, '--class', 'critical', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', String(no)]));
+  commitFile(wt, file, text, `${no}: ${file}`);
+  assert.match(report(e, no, wt), new RegExp(`B${no} .*review`));
+  assert.equal(state(e, no), 'reported');
+  return wt;
+}
+
+test('a reported batch that a landing puts in conflict with the target goes back at once, its checkout untouched, and waits again once it catches up', withEnv({}, async (e) => {
+  board(e);
+  const one = waiting(e, 1, 'shared.txt', 'one\n');
+  fs.writeFileSync(path.join(one, 'notes.txt'), 'left here\n');
+  const before = git(one, 'rev-parse', 'HEAD');
+  const two = open(e, 2, 'shared.txt', 'two\n');
+  const landed = report(e, 2, two);
+  assert.match(landed, /B2 landed at /);
+  assert.match(landed, /^B1 back to its worker: B2 put it in conflict with main in shared\.txt while it waited to land: merge main into its branch, resolve, commit, report again$/m);
+  assert.equal(state(e, 1), 'back');
+  const fails = of(e, 'batch.fail');
+  assert.deepEqual(fails.map((f) => [f.kind, f.files, f.commit]), [['conflict', ['shared.txt'], git(e.dir, 'rev-parse', 'main')]]);
+  assert.equal(git(one, 'rev-parse', 'HEAD'), before);
+  assert.equal(fs.readFileSync(path.join(one, 'shared.txt'), 'utf8'), 'one\n');
+  assert.equal(fs.readFileSync(path.join(one, 'notes.txt'), 'utf8'), 'left here\n');
+  assert.match(brief(e, 1, one), /conflict with main in shared\.txt: merge main into your branch, resolve, commit, report again/);
+  fs.rmSync(path.join(one, 'notes.txt'));
+  git(one, 'merge', '-q', '-s', 'ours', '-m', '1: catch up with main', 'main');
+  commitFile(one, 'shared.txt', 'two\none\n', '1: both lines');
+  report(e, 1, one);
+  assert.equal(state(e, 1), 'reported');
+  assert.equal(of(e, 'batch.fail').length, 1);
+}));
+
+test('a reported batch that changes a file a landing changed, with no conflict, keeps waiting where it is', withEnv({}, async (e) => {
+  board(e);
+  commitFile(e.dir, 'shared.txt', 'a\nb\nc\nd\ne\nf\n', 'six lines');
+  const one = waiting(e, 1, 'shared.txt', 'one\nb\nc\nd\ne\nf\n');
+  const two = open(e, 2, 'shared.txt', 'a\nb\nc\nd\ne\ntwo\n');
+  const landed = report(e, 2, two);
+  assert.match(landed, /B2 landed at /);
+  assert.doesNotMatch(landed, /B1 back/);
+  assert.equal(state(e, 1), 'reported');
+  assert.deepEqual(of(e, 'batch.fail'), []);
+  assert.ok(one);
+}));

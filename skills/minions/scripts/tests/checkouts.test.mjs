@@ -107,7 +107,7 @@ test('removing a checkout removes the dev container started in it and no other',
   assert.deepEqual(docker.left(), { id2: other });
 }));
 
-test('a checkout that git cannot remove keeps its dev container', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
+test('the main checkout keeps its dev container when git cannot remove it', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
   const docker = stubDocker(e, { id1: e.dir });
   const warn = docker.run(() => removeWorktree({ inside: () => false }, e.dir, e.dir, null));
   assert.match(warn, /stays/);
@@ -115,6 +115,20 @@ test('a checkout that git cannot remove keeps its dev container', { skip: proces
   assert.ok(fs.existsSync(e.dir));
   assert.deepEqual(docker.calls('rm'), []);
   assert.deepEqual(docker.left(), { id1: e.dir });
+}));
+
+test('a checkout that git cannot remove loses its dev container, as a group landing does', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
+  const wt = path.join(e.base, 'checkouts', 'B1-landing');
+  git(e.dir, 'worktree', 'add', '-q', '--detach', wt, 'main');
+  git(e.dir, 'worktree', 'lock', wt);
+  const other = path.join(e.base, 'checkouts', 'B2-landing');
+  const docker = stubDocker(e, { id1: wt, id2: other });
+  const warn = docker.run(() => removeWorktree({ inside: () => false }, e.dir, wt, null));
+  assert.match(warn, /^the worktree .* stays: /);
+  assert.doesNotMatch(warn, /the dev container/);
+  assert.ok(fs.existsSync(wt));
+  assert.deepEqual(docker.calls('rm'), ['rm -f -v id1']);
+  assert.deepEqual(docker.left(), { id2: other });
 }));
 
 test('the dev container of a checkout reached through a link is found by its real path', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
