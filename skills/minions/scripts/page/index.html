@@ -253,7 +253,7 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .say a { color: var(--gold); }
 .say code, .fdone code, .dayline code { font: 600 13px var(--mono); color: var(--gold); background: var(--ink); border: 1px solid var(--lit); border-radius: 6px; padding: 1px 7px; white-space: nowrap; }
 .flist.under { gap: 0; margin-top: 4px; }
-.ffold { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 4px; font-size: 13px; color: var(--gray); width: 100%; text-align: left; }
+.ffold { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 4px; font-size: 13px; color: var(--gray); width: 100%; text-align: left; }
 .ffold:hover { color: var(--bone); }
 .ffold .ch { display: inline-block; transition: transform .15s var(--ease); }
 .ffold[aria-expanded="true"] .ch { transform: rotate(90deg); }
@@ -713,14 +713,14 @@ div.ag.ltile:hover { background: transparent; }
 .wplaces { border-right: 1px solid var(--border); }
 .wcards { padding-left: 18px; }
 .wplaces .hint { font-size: 12.5px; color: var(--gray); padding: 4px 8px 10px; }
-.wplaces .ch { flex: none; width: 22px; height: 34px; display: inline-grid; place-items: center; padding: 0; border-radius: 6px; background: none; border: 0; color: var(--gray2); font-size: 15px; }
+.wplaces .ch { flex: none; width: 44px; height: 44px; margin: -5px -11px; display: inline-grid; place-items: center; padding: 0; border-radius: 6px; background: none; border: 0; color: var(--gray2); font-size: 15px; }
 .wplaces .ch:hover { color: var(--bone); background: rgba(255,255,255,.03); }
 .wplaces .ch.nil { visibility: hidden; }
 .wplaces .nm.area { font: 500 13px var(--sans); color: var(--bone); }
 .wplaces .nm.area::before { content: ""; display: inline-block; width: 6px; height: 6px; border: 1px solid var(--gray); border-radius: 2px; margin-right: 8px; vertical-align: 1px; }
 .whead { padding: 2px 0 6px; }
 .wcrumb { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font: 600 13px var(--mono); }
-.wcrumb button { color: var(--gold-dim); }
+.wcrumb button { color: var(--gold-dim); min-height: 44px; margin: -12px 0; display: inline-flex; align-items: center; }
 .wcrumb button:hover { color: var(--gold); }
 .wcrumb button[aria-current="true"] { color: var(--bone); font: 700 17px var(--sans); }
 .wcrumb .gt { color: var(--gray2); }
@@ -809,9 +809,9 @@ div.ag.ltile:hover { background: transparent; }
 .lim { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 0 2px; font-size: 12.5px; color: var(--gray); min-height: 26px; }
 .lim[hidden] { display: none; }
 .lim b { color: var(--bone); font-weight: 600; }
-.lim .tk { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 9px; border: 1px solid var(--lit); border-radius: 20px; color: var(--bone); font-size: 12px; }
+.lim .tk { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: -9px 0; padding: 0 9px; border: 1px solid var(--lit); border-radius: 20px; color: var(--bone); font-size: 12px; }
 .lim .tk:hover { border-color: var(--gold-dim); }
-.lim .clr { color: var(--gold); }
+.lim .clr { color: var(--gold); min-width: 44px; min-height: 44px; margin: -12px -6px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
 .rlegend { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
 .rlegend .rq-mark { top: 3px; }
 .rlegend .rq-mark.a, .rlegend .rq-mark.b { top: 0; }
@@ -1137,7 +1137,7 @@ div.ag.ltile:hover { background: transparent; }
 .nxt .w { color: var(--gray); font-size: 12px; white-space: nowrap; }
 .nxt .more { align-self: flex-start; padding: 6px 4px; font-size: 12.5px; color: var(--gray); text-decoration: underline; text-underline-offset: 3px; }
 .body.work > .gone { flex: none; margin: 0; padding: 9px 12px; border: 1px solid rgba(230,161,92,.45); border-radius: 10px; color: var(--amber); font-size: 13px; }
-.kicker a.crumb { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.kicker a.crumb { color: inherit; text-decoration: underline; text-underline-offset: 3px; display: flex; align-items: center; min-height: 44px; margin: -15px 0; }
 .ro-note { margin: 0 0 0 17px; font-size: 12px; color: var(--gray); }
 #app[data-slim] .ro-note { display: none; }
 #app[data-page="card"] .body > .now, #app[data-page="card"] .body > .gone { display: none; }
