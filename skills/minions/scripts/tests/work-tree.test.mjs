@@ -363,3 +363,37 @@ test('the tree records nothing: the test presses every control of the screen and
     await stopServer(e, child);
   }
 }));
+
+test('on All work a change on the board asks the server for no tag, and a card that comes in shows its evidence there; with one place chosen a change asks for that place only', { skip }, withEnv({}, async (e) => {
+  world(e);
+  const { child, url } = await serve(e);
+  const { browser, page } = await open(url, 1440, 900);
+  try {
+    await work(page, url);
+    await page.waitForSelector('#wcards .cd');
+    await allOpen(page);
+    const asked = [];
+    page.on('request', (r) => {
+      const u = new URL(r.url());
+      if (u.pathname.endsWith('/state') && u.searchParams.has('tag')) asked.push(u.searchParams.get('tag'));
+    });
+    e.ok(['add', 'A step that comes in', '--c', '[see] it shows', '--tag', 'feature:a', '--words', 'w']);
+    await page.waitForFunction(() => [...document.querySelectorAll('#wcards .tx .pl')].some((x) => x.textContent === 'A step that comes in'));
+    assert.deepEqual(asked, [], 'a change on All work asked the server for these tags');
+    const evidence = await page.evaluate(() => {
+      const b = [...document.querySelectorAll('[data-act="tcard"]')].find((x) => x.querySelector('.pl')?.textContent === 'A step that comes in');
+      return b ? !!b.querySelector('.pev') : null;
+    });
+    assert.equal(evidence, true, 'the card that came in shows its evidence on All work');
+    await page.click('[data-k="wp-feature:a"]');
+    await page.waitForFunction(() => window.__minions.S.tagData['feature:a']?.data);
+    asked.length = 0;
+    await page.mouse.move(1, 1);
+    e.ok(['add', 'A second step', '--c', '[see] it shows', '--tag', 'feature:a', '--words', 'w']);
+    await page.waitForFunction(() => [...document.querySelectorAll('#wcards .tx .pl')].some((x) => x.textContent === 'A second step'));
+    assert.ok(asked.length > 0 && asked.every((t) => t === 'feature:a'), `with one place chosen, a change asked the server for that place only: ${asked}`);
+  } finally {
+    await browser.close();
+    await stopServer(e, child);
+  }
+}));

@@ -37,11 +37,11 @@ test('the board state carries the plan: every tag with its family, title, state 
   assert.deepEqual(tag('release:0.2'), { tag: 'release:0.2', family: 'release', title: null, state: 'closed', criteria: 0, hold: 0 });
   assert.deepEqual(tag('ux'), { tag: 'ux', family: null, title: 'Looks', state: 'open', criteria: 0, hold: 0 });
   assert.deepEqual(p.cards.map((c) => c.no), [7, 1, 2, 3, 4, 5, 6, 8], 'work in hand first, then the whole order, then what is finished');
-  assert.deepEqual(row(e, 7), { no: 7, column: 'doing', word: 'in work' });
-  assert.deepEqual(row(e, 1), { no: 1, plain: 'The invoice can be printed.', column: 'ready', word: 'ready', tags: ['release:0.1'], refs: ['jira:A-1'], area: 'print', waits: [{ text: 'the answer to Q1' }] });
-  assert.deepEqual(row(e, 2), { no: 2, column: 'ready', word: 'ready', tags: ['release:0.1', 'release:0.2'], after: [1], waits: [{ card: 1 }] });
-  assert.deepEqual(row(e, 3), { no: 3, plain: 'We agree what an invoice says.', kind: 'requirement', column: 'agreed', word: 'agreed', tags: ['release:0.2'], to: [4] });
-  assert.deepEqual(row(e, 4), { no: 4, column: 'ready', word: 'ready', tags: ['release:0.2'], from: [3] });
+  assert.deepEqual(row(e, 7), { no: 7, column: 'doing', word: 'in work', levels: ['pending'] });
+  assert.deepEqual(row(e, 1), { no: 1, plain: 'The invoice can be printed.', column: 'ready', word: 'ready', tags: ['release:0.1'], refs: ['jira:A-1'], area: 'print', waits: [{ text: 'the answer to Q1' }], levels: ['pending'] });
+  assert.deepEqual(row(e, 2), { no: 2, column: 'ready', word: 'ready', tags: ['release:0.1', 'release:0.2'], after: [1], waits: [{ card: 1 }], levels: ['pending'] });
+  assert.deepEqual(row(e, 3), { no: 3, plain: 'We agree what an invoice says.', kind: 'requirement', column: 'agreed', word: 'agreed', tags: ['release:0.2'], to: [4], levels: ['pending'] });
+  assert.deepEqual(row(e, 4), { no: 4, column: 'ready', word: 'ready', tags: ['release:0.2'], from: [3], levels: ['pending'] });
   assert.deepEqual(row(e, 5), { no: 5, plain: 'The page glares at night.', kind: 'idea', column: 'ideas', word: 'idea', tags: ['ux'] });
   assert.equal(row(e, 6).word, 'done');
   assert.equal(row(e, 8).word, 'dropped');
