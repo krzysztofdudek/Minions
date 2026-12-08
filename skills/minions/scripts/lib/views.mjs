@@ -604,8 +604,7 @@ export function cmdShow(ctx) {
       if (c.kind === 'requirement') {
         out.push(`requirement: ${stageText(b, c)} · ${requirementText(b, c)}`);
         out.push(`hangs under: ${hangsText(b, c)}`);
-      } else if (b.boundaryOf(c).own) out.push(`requirement: its own (${stageText(b, c)}), its criteria its boundary`);
-      else if (b.prunedBy(c).length) out.push(`pruned by ${b.prunedBy(c).map((p) => `X${p.no}`).join(' ')}`);
+      } else if (b.prunedBy(c).length) out.push(`pruned by ${b.prunedBy(c).map((p) => `X${p.no}`).join(' ')}`);
       out.push(...requirementLines(ctx, c));
       const ev = evidence(ctx, c);
       if (ev.length) {

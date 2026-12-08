@@ -105,6 +105,16 @@
   Work built under the rule is kept either way.
   `show D<n>` lists each narrowing, who made it, when, and what the rule reached before.
   The owner's daily line names each rule of his an agent narrowed in the last 24 hours, its reach before and now, and `narrow D<n> --back` while it can still be taken back.
+- `prune <card or tag> "<what is out>" --why "…" --words "…" [--until <a date, a card, a tag or words>]`: the owner's only.
+  It records `prune`: what is out of the branch, the reason, his words and the day, with an `until` that ends it on that date, when that card is done or when that tag closes; words that name none of these are only shown, and nothing but his words ends such a pruning.
+  A pruning reaches the card or tag it hangs on and everything under it: the cards that came from that card, and every card of the tag and of the tags under it, with the cards that came from a requirement of theirs. Nothing outside the branch is reached, and a card filed under it later is.
+  Without `--why` or without his words it is refused and nothing is recorded.
+  `prune lift <X> [--why "…"] --words "…"` lifts it, his words only; without them, or on a pruning lifted already, it is refused.
+  `show X<n>` reads it back with what it reaches; `list prunings` lists those in force, `--all` the lifted and ended too; `show <card>` names the prunings that reach the card.
+- `requirements [<card or tag>]`: the tree. A requirement hangs under the requirements it came from, else under its tags, else at the top; each tag holds the requirements filed directly under it, each requirement what came from it, and each pruning stands on its branch.
+  A requirement is `proposed` (not agreed), `agreed`, `delivered` or `pruned` (a pruning in force reaches it); `show <card>` gives the stage and where the requirement hangs.
+  Rules on a tag reach the cards that came from a requirement under that tag, and rules on a card reach every card that came from it.
+  A card that came from no requirement is its own requirement, and its criteria are its boundary: `requirements <card>` says so and lists them; for a card under requirements it names them, the nearest first.
 - `overturn <D> --words "…" ["<what holds instead>"]`: the owner's only.
   It ends the decision and records his ruling in its place, with the same scope and `overturns` naming it: the text he gives, or `D<n> no longer holds: <its text>`.
   Briefs from then on carry the new decision and not the old one.

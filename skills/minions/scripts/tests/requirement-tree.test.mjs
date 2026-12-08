@@ -75,7 +75,6 @@ test('a card with no requirement is treated as its own requirement, its criteria
   e.ok(['add', 'a lone task', '--c', '[see] the export opens', '--c', '[owner] the old export still works', '--words', 'w']);
   assert.equal(e.ok(['requirements', '6']), 'card 6 came from no requirement: it is its own requirement (agreed), and its criteria are its boundary:\n  1. [see] the export opens\n  2. [owner] the old export still works\n');
   assert.deepEqual(e.json(['requirements', '6']), { card: 6, own: true, stage: 'agreed', pruned: [], criteria: ['[see] the export opens', '[owner] the old export still works'] });
-  assert.match(e.ok(['show', '6']), /^requirement: its own \(agreed\), its criteria its boundary$/m);
   assert.equal(e.json(['show', '6']).ownRequirement, true);
   assert.equal(e.json(['show', '3']).ownRequirement, false);
   assert.match(e.ok(['requirements', '3']), /^card 3 hangs under requirement 2 \(the tax per line\), requirement 1 \(invoices show the tax\): /m);
