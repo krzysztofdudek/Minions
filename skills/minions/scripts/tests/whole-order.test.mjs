@@ -11,8 +11,9 @@ const column = (e, name) => e.json(['list', 'cards', '--column', name]).cards.ma
 // 1 and 2 ready, 3 idea, 4 in consideration, 5 requirement agreed, 6 the owner's own, 7 put away, 8 idea
 function mixed(e) {
   e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'first ready', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'second ready', '--c', '[see] ok', '--area', 'b', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'first ready', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'second ready', '--c', '[see] ok', '--area', 'b', '--words', 'w']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['add', 'an idea', '--kind', 'idea', '--plain', PLAIN]);
   e.ok(['add', 'looked at', '--kind', 'idea', '--plain', PLAIN]);
   e.ok(['consider', '4']);

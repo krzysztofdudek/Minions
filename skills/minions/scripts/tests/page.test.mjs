@@ -543,3 +543,12 @@ test('page: a state that differs from the last only in its stamp and the seconds
   await h.load(state('2026-12-06T10:00:13Z', 18, 'b'), 'act');
   assert.deepEqual(h.calls.slice(3), ['redraw act', 'details'], 'a change the owner made is always redrawn');
 });
+
+test('page: with the engine on and no tag listed, one line says the engine takes nothing and names the command; the line goes once a tag is listed or the engine is off', () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  const { engineNoneHtml } = pageHelpers(['esc', 'engineNoneHtml']);
+  assert.equal(engineNoneHtml({ engine: { on: true }, engineTags: [] }), '<p class="muted" data-k="engine-none">The engine takes nothing until a tag is listed: <code>minions set engine.tags &quot;&lt;tag&gt;&quot; --words &quot;&lt;the owner&#39;s exact words&gt;&quot;</code></p>');
+  assert.equal(engineNoneHtml({ engine: { on: false }, engineTags: [] }), '');
+  assert.equal(engineNoneHtml({ engine: { on: true }, engineTags: ['release:0.4.0'] }), '');
+  assert.match(pageCode(html, 'engineFacts'), /engineNoneHtml\(b\)/);
+});

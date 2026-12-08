@@ -127,7 +127,7 @@ const first = !fs.existsSync(${JSON.stringify(at('checks'))});
 fs.appendFileSync(${JSON.stringify(at('checks'))}, JSON.parse(fs.readFileSync(${JSON.stringify(path.join(h, 'hub.json'))}, 'utf8')).pid + '\\n');
 if (first) ${waitForGo(at('land'))}else ${waitForGo(at('land-rest'))}`);
     e.ok(['set', 'wip', '4', '--words', 'four'], { cwd: alpha });
-    for (const a of ['a', 'b', 'c', 'd']) e.ok(['add', `card ${a}`, '--c', 'it works', '--area', a, '--words', 'w'], { cwd: alpha });
+    for (const a of ['a', 'b', 'c', 'd']) e.ok(['add', '--tag', 'feature:work', `card ${a}`, '--c', 'it works', '--area', a, '--words', 'w'], { cwd: alpha });
     await until(said('four agents work'), () => did('agent.start').length === 4);
     go('report-B1');
     await until(said('the engine lands B1'), () => checks().length === 1);

@@ -18,7 +18,9 @@ fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ spec, token: process.
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'runner.worker.cmd', `${worker} {prompt}`, '--words', 'use the script']);
   e.ok(['engine', 'on', '--words', 'drive']);
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   e.ok(['_engine', '--once'], { env: { MINIONS_TEST_TOKEN: TOKEN } });
   const got = await jsonWhenWhole(seen, 'the worker did not start');
   await untilAgentsEnd(e);
@@ -67,7 +69,9 @@ console.log(JSON.stringify({ usage: { input_tokens: 10, output_tokens: 3 } }));
   e.ok(['set', 'runner.worker.cmd', `${worker} {prompt}`, '--words', 'use the script']);
   e.ok(['set', 'runner.worker.usage', 'claude-json', '--words', 'count']);
   e.ok(['engine', 'on', '--words', 'drive']);
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   e.ok(['_engine', '--once']);
   await until(() => fs.existsSync(started), 'the worker did not start');
 

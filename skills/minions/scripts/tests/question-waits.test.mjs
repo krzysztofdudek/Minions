@@ -28,7 +28,7 @@ if (!fs.existsSync(once)) {
 test('a question on the only card of a batch keeps the batch open with its branch and checkout; after the answer the next worker goes on in that batch from the earlier commits', withEnv({}, async (e) => {
   setup(e, { worker: TWICE });
   e.ok(['set', 'attempts', '1', '--words', 'one try']);
-  e.ok(['add', 'menu', '--c', 'works', '--area', 'ui', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'menu', '--c', 'works', '--area', 'ui', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
   await settle(e);
   const b1 = e.json(['show', 'B1']);

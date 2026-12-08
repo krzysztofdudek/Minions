@@ -34,7 +34,8 @@ function work(e, no, batch, input) {
 
 function ownerCardFixed(e, { see = false } = {}) {
   e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['add', 'owner card', '--c', '[see] reads well', '--area', 'a', '--words', 'make it']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'owner card', '--c', '[see] reads well', '--area', 'a', '--words', 'make it']);
   work(e, 1, 'B1');
   const d = e.ok(['review', '--debt']);
   const probe = probeFile(e, 'V1/two.mjs', until('card-2.txt'));
@@ -91,7 +92,8 @@ test('one hop: a blocker of a debt review charged to the fix of a defect waits i
 
 test('one hop: under closed intake a blocker of a debt review holds the release at the gate too', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['add', 'owner card', '--c', '[see] reads well', '--area', 'a', '--words', 'make it']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'owner card', '--c', '[see] reads well', '--area', 'a', '--words', 'make it']);
   work(e, 1, 'B1');
   e.ok(['set', 'intake', 'closed', '--words', 'only what I accept']);
   const d = e.ok(['review', '--debt']);
@@ -103,7 +105,8 @@ test('one hop: under closed intake a blocker of a debt review holds the release 
 
 test('one hop: a defect charged to a critical card is critical', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'make it safe']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'make it safe']);
   assert.match(work(e, 1, 'B1'), /waits for a review/);
   const rv = e.ok(['review', 'B1']);
   const probe = probeFile(e, 'V1/two.mjs', until('card-2.txt'));
@@ -150,9 +153,10 @@ test('one hop: an about outside the review\'s scope counts as none', withEnv({},
 
 test('one hop: the debt brief lists the batches in its range that it does not judge', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['add', 'invoices', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'invoice numbers never repeat', '--c', '[see] ok', '--class', 'critical', '--area', 'c', '--words', 'w']);
-  e.ok(['add', 'a typo', '--c', '[owner] looks right', '--class', 'routine', '--area', 'r', '--words', 'w']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'invoices', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'invoice numbers never repeat', '--c', '[see] ok', '--class', 'critical', '--area', 'c', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a typo', '--c', '[owner] looks right', '--class', 'routine', '--area', 'r', '--words', 'w']);
   work(e, 1, 'B1');
   work(e, 2, 'B2');
   const rv = e.ok(['review', 'B2']);
@@ -170,8 +174,8 @@ test('one hop: the debt brief lists the batches in its range that it does not ju
   assert.match(brief, /^6\. Drift: does every change serve a card named in this brief, and every card what the owner asked for in his words\? List what does not under "drift", one question each, written as the owner would be asked it; the board's lead decides whether it reaches him: the question, its context, two to four options and what each leads to, the one you recommend and why, and the option things stay with meanwhile, or that nothing waits\. Ask only what he could answer from knowing the product alone\.$/m);
   inbox(e, 'V2', { findings: [], covered: 'all' });
   e.ok(['verdict', 'V2', '--code', codeOf(d)]);
-  e.ok(['add', 'totals', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'a second typo', '--c', '[owner] looks right', '--class', 'routine', '--area', 'r', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'totals', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a second typo', '--c', '[owner] looks right', '--class', 'routine', '--area', 'r', '--words', 'w']);
   work(e, 4, 'B4');
   work(e, 5, 'B5');
   e.ok(['review', '--debt']);
@@ -202,9 +206,10 @@ m('verdict', label);
 
 test('one hop with the engine: a debt review finds two proven defects, both land, and the engine goes idle without another review', withEnv({}, async (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'worker.mjs', WORKER)} {prompt}`, '--words', 'use the script']);
   e.ok(['set', 'runner.reviewer.cmd', `${script(e, 'reviewer.mjs', REVIEWER)} {prompt}`, '--words', 'use the script']);
-  e.ok(['add', 'owner card', '--c', '[see] reads well', '--words', 'make it']);
+  e.ok(['add', '--tag', 'feature:work', 'owner card', '--c', '[see] reads well', '--words', 'make it']);
   e.ok(['engine', 'on', '--words', 'drive']);
   const of = (kind) => e.events().filter((x) => x.do === kind);
   const settle = async () => {
@@ -221,6 +226,7 @@ test('one hop with the engine: a debt review finds two proven defects, both land
     const before = e.events().length;
     e.ok(['_engine', '--once']);
     await settle();
+    for (const c of e.json(['list', 'cards', '--column', 'ready']).cards) if (!c.tags.length) e.ok(['edit', String(c.no), '--tag', 'feature:work', '--words', 'the work is on']);
     quiet = e.events().length === before ? quiet + 1 : 0;
   }
   assert.equal(quiet, 2, 'the engine did not settle');
@@ -236,7 +242,7 @@ test('one hop with the engine: a debt review finds two proven defects, both land
 test('a remark is filed in the territory it was found in: a finding in the area of its card; a found entry in the area it names, and in none when it names none', withEnv({}, (e) => {
   ownerCardFixed(e);
   assert.equal(e.json(['show', '2']).area, 'a');
-  e.ok(['add', 'another card', '--c', 'works', '--area', 'b', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'another card', '--c', 'works', '--area', 'b', '--words', 'w']);
   work(e, 3, 'B2', { cards: { 3: { done: true, proof: ['card-3.txt'] } }, found: [{ plain: 'The owner would lose time.', title: 'seen on the way', why: 'it is odd' }, { plain: 'The owner would lose time.', title: 'seen elsewhere', why: 'it is odd', area: 'c' }] });
   const byTitle = (t) => e.events().find((x) => x.do === 'card.add' && x.title === t);
   assert.equal(byTitle('seen on the way').area ?? null, null);

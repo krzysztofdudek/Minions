@@ -34,6 +34,7 @@ function prBoard(e, init = []) {
   git(e.dir, 'remote', 'add', 'origin', origin);
   git(e.dir, 'fetch', '-q', 'origin');
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`, ...init]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'deliver', 'pr', '--words', 'the collective branch comes after the pull requests']);
   const forge = path.join(e.base, 'forge');
   cloneRepo(origin, forge);
@@ -77,7 +78,7 @@ const tick = (e) => e.ok(['_engine', '--once']);
 test('a batch that waits for its pull request frees its worker slot and counts against pr.open, which the owner need not set', withEnv({}, (e) => {
   prBoard(e);
   e.ok(['set', 'wip', '1']);
-  for (const [t, a] of [['a page', 'pages'], ['a style', 'styles'], ['a menu', 'menus']]) e.ok(['add', t, '--c', '[run] green', '--area', a, '--words', 'w']);
+  for (const [t, a] of [['a page', 'pages'], ['a style', 'styles'], ['a menu', 'menus']]) e.ok(['add', '--tag', 'feature:work', t, '--c', '[run] green', '--area', a, '--words', 'w']);
   const b1 = work(e, 1, [['page.txt', 'the page\n']]);
   assert.deepEqual(e.json(['next']).moves.filter((m) => / dispatch /.test(m.cmd)), [], 'B1 at work holds the one slot');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
@@ -94,7 +95,7 @@ test('a batch that waits for its pull request frees its worker slot and counts a
 
 test('the engine starts a visit that opens the pull request and records what it saw; none while it waits only on the owner\'s merge, until a wake; a visit is no attempt', withEnv({}, async (e) => {
   prBoard(e);
-  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
   const b1 = work(e, 1, [['page.txt', 'the page\n']]);
   e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'visitor.mjs', VISITOR)} {prompt}`, '--words', 'use the script']);
@@ -158,7 +159,7 @@ test('the engine starts a visit that opens the pull request and records what it 
 
 test('pr.status is run by the tool, which records what it answered as its own; an answer it cannot read records nothing', withEnv({}, (e) => {
   prBoard(e);
-  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
   const b1 = work(e, 1, [['page.txt', 'the page\n']]);
   e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
   assert.notEqual(e.run(['pr', 'B1', '--look']).code, 0, 'no pr.status set');
@@ -189,7 +190,7 @@ test('merge.by says who merges each repository\'s pull requests: repo add and sh
   assert.match(e.ok(['repo', 'add', 'other', other]), /merged by the worker that stays with them/);
   assert.match(e.ok(['config']), /merge\.by\.other = worker/);
 
-  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
   const b1 = work(e, 1, [['page.txt', 'the page\n']]);
   e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
   e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
@@ -209,7 +210,7 @@ test('merge.by says who merges each repository\'s pull requests: repo add and sh
 
 test('a remark is filed once as a card or a question with its address; the card joins the pull request\'s batch when the owner accepts it, and lands with it', withEnv({}, (e) => {
   const { forge } = prBoard(e);
-  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
   const b1 = work(e, 1, [['page.txt', 'the page\n']]);
   e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
   e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
@@ -253,7 +254,7 @@ test('a remark is filed once as a card or a question with its address; the card 
 
 test('a decision of the owner that accepts cards from remarks lets them join at filing; a pull request merged before the joined card was reported lands without it', withEnv({}, (e) => {
   const { forge } = prBoard(e);
-  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
   const b1 = work(e, 1, [['page.txt', 'the page\n']]);
   e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
   e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
@@ -272,7 +273,7 @@ test('a decision of the owner that accepts cards from remarks lets them join at 
 
 test('with pr.status the engine looks by itself and starts a visit only for what the look asks: a red gate, a remark not filed, or a merge that is its worker\'s', withEnv({}, async (e) => {
   prBoard(e);
-  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
   const b1 = work(e, 1, [['page.txt', 'the page\n']]);
   e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
   e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
@@ -303,7 +304,7 @@ test('with pr.status the engine looks by itself and starts a visit only for what
 
 test('a pr.status that cannot answer is shown where the owner looks, and visits look after the pull request every pr.visit until it answers again', withEnv({}, async (e) => {
   prBoard(e);
-  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
   const b1 = work(e, 1, [['page.txt', 'the page\n']]);
   e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
   e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
@@ -343,8 +344,8 @@ test('a pr.status that cannot answer is shown where the owner looks, and visits 
 test('a pull request that goes into the branch of a batch below is never merged by its worker before that batch lands', withEnv({}, (e) => {
   prBoard(e);
   e.ok(['set', 'merge.by', 'worker', '--words', 'merge them yourselves']);
-  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
-  e.ok(['add', 'a style for the page', '--c', '[run] green', '--area', 'styles', '--after', '1', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a style for the page', '--c', '[run] green', '--area', 'styles', '--after', '1', '--words', 'w']);
   const b1 = work(e, 1, [['page.txt', 'the page\n']]);
   e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
   e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
@@ -357,7 +358,7 @@ test('a pull request that goes into the branch of a batch below is never merged 
 
 test('without pr.status a pull request that waits on someone is visited less often: the period doubles with each unchanged look up to pr.visit.max, a change or a wake brings it back', withEnv({}, (e) => {
   prBoard(e);
-  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
   const b1 = work(e, 1, [['page.txt', 'the page\n']]);
   e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
   e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
@@ -420,7 +421,7 @@ m(dir, 'pr', label, '--seen', ...plan);
 
 test('a visit started by a platform that makes a checkout of its own leaves none behind: the checkout and its branch go when the visit ends, unless they hold commits that are nowhere else', withEnv({}, async (e) => {
   prBoard(e);
-  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
   const b1 = work(e, 1, [['page.txt', 'the page\n']]);
   e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
   e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
@@ -459,7 +460,7 @@ test('a visit started by a platform that makes a checkout of its own leaves none
 
 test('a visit that ends removes the dev container started in the checkout a platform made for it, and keeps the one of a checkout that stays', { skip: process.platform === 'win32' && 'a stub run by its shebang line' }, withEnv({}, async (e) => {
   prBoard(e);
-  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
   const b1 = work(e, 1, [['page.txt', 'the page\n']]);
   e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
   e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
@@ -496,7 +497,7 @@ test('a visit that ends removes the dev container started in the checkout a plat
 
 test('a checkout a platform made without a branch goes when the visit ends, and stays when its HEAD holds a commit that is nowhere else', withEnv({}, async (e) => {
   prBoard(e);
-  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
   const b1 = work(e, 1, [['page.txt', 'the page\n']]);
   e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
   e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
