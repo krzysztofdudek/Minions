@@ -292,14 +292,18 @@ export function runCommand(ctx, o) {
   return recordDone(ctx, o, { commit, dirty, r, flaky, tmpLog });
 }
 
+// node prints this last after an error it did not catch: a run that ends so did not reach its own word, whatever its exit code says
+const UNCAUGHT_END = /(?:^|\n)Node\.js v\d+\.\d+\.\d+\s*$/;
+
 function recordDone(ctx, o, { commit, dirty, r, flaky = false, tmpLog }) {
   const output = readText(tmpLog);
   const tail = tailLines(output);
   const log = sha256File(tmpLog);
+  const uncaught = UNCAUGHT_END.test(output) || undefined;
   const [ev] = ctx.append([(prev, nextNo) => ({
     do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, group: o.group ?? undefined, review: o.review ?? undefined,
     probe: o.probe ?? undefined, commit, dirty, state: 'done', exit: r.exit, secs: Math.round(r.secs * 10) / 10, tail,
-    not_covered: o.notCovered ?? undefined, expect: o.expect ?? 'pass', flaky: flaky || undefined, tampered: o.tampered ?? undefined, log,
+    not_covered: o.notCovered ?? undefined, expect: o.expect ?? 'pass', flaky: flaky || undefined, tampered: o.tampered ?? undefined, uncaught, log,
   })]);
   fs.renameSync(tmpLog, path.join(ctx.local('runs'), `R${ev.no}.log`));
   if (flaky) ev.flakyCard = fileFlaky(ctx, o.check, ev);
