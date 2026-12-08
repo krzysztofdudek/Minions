@@ -28,7 +28,7 @@ function story(e) {
     commitFile(wt, 'card-1.txt', 'x\n', '1: work');
     step(['run', 'fast'], { cwd: wt });
     step(['report', 'B1', '-'], { cwd: wt, input: '{ not json' });
-    step(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found: [{ title: 'a loose end', plain: 'The owner loses a minute.', kind: 'defect', difficulty: 'mechanical' }] }) });
+    step(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found: [{ beyond: true, title: 'a loose end', plain: 'The owner loses a minute.', kind: 'defect', difficulty: 'mechanical' }] }) });
   }
   step(['show', '1', '--json']);
   step(['next']);

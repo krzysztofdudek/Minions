@@ -95,7 +95,7 @@ test('a found entry cannot go into a closed tag: the report is refused and nothi
   closedOnRecord(e, 'old');
   e.ok(['dispatch', '1', '--here']);
   const before = count(e);
-  const r = e.run(['report', 'B1', '-'], { input: JSON.stringify({ cards: { 1: 'done' }, found: [{ plain: 'The owner would lose time.', title: 'seen on the way', tags: 'old' }] }) });
+  const r = e.run(['report', 'B1', '-'], { input: JSON.stringify({ cards: { 1: 'done' }, found: [{ beyond: true, plain: 'The owner would lose time.', title: 'seen on the way', tags: 'old' }] }) });
   assert.equal(r.code, 1, r.all);
   assert.match(r.err, /the tag old is closed: a card cannot be filed into it, since the rules of old have ended; nothing is recorded/);
   assert.match(r.err, /then report again/);

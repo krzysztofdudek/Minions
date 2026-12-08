@@ -108,7 +108,7 @@ test('record: the worker gets a copy of the target, or of the branch --on names;
   assert.ok(!fs.existsSync(path.join(wt2, 'only-on-main.txt')));
   const wrong = e.run(['report', 'B1', '-'], { cwd: wt2, input: '{}' });
   assert.equal(wrong.code, 1);
-  e.ok(['report', 'B2', '-'], { cwd: wt2, input: JSON.stringify({ cards: { 2: 'done' }, found: [{ title: 'the branch lacks a test', plain: 'A part of the shared work has no check, so a break there goes unseen.', kind: 'idea' }] }) });
+  e.ok(['report', 'B2', '-'], { cwd: wt2, input: JSON.stringify({ cards: { 2: 'done' }, found: [{ beyond: true, title: 'the branch lacks a test', plain: 'A part of the shared work has no check, so a break there goes unseen.', kind: 'idea' }] }) });
   assert.equal(git(e.dir, 'rev-parse', 'main'), tip);
   assert.match(e.run(['report', 'B9', '-'], { cwd: e.dir, input: '{}' }).err, /there is no batch B9/);
 }));
