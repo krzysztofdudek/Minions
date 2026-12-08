@@ -1814,6 +1814,71 @@ export function checkApart(ctx, batch, repoDir, commit, lines = []) {
   }
 }
 
+// a check of a batch runs in a folder of its own: the batch's commit with the files the batch has changed, added or removed copied in. The folder is recorded like a landing's, so a sweep clears it when the run ends without closing it.
+export function openCheckCopy(ctx, batchDir, name) {
+  const repoDir = mainCheckout(batchDir);
+  const wt = landingPlace(ctx, repoDir, name.replace(/[^A-Za-z0-9._-]/g, '-'));
+  const hold = dirLock(sweepHold(repoDir, wt), { waitMs: 0, staleMs: null, pidCheck: true });
+  const copy = { ctx, repoDir, wt, hold };
+  try {
+    const release = landLock(ctx, repoDir);
+    try {
+      recordCheckout(repoDir, wt, true);
+      git(repoDir, ['worktree', 'add', '-q', '--detach', wt, head(batchDir)]);
+    } finally {
+      release();
+    }
+    copyChanges(batchDir, wt);
+  } catch (e) {
+    closeCheckCopy(copy);
+    throw e;
+  }
+  return copy;
+}
+
+// ends a folder openCheckCopy made, with its containers; the lines say what stays on the disk, and a later landing clears a folder recorded as still there
+export function closeCheckCopy({ ctx, repoDir, wt, hold }) {
+  try {
+    const release = landLock(ctx, repoDir);
+    try {
+      return endLandingFolder(ctx, repoDir, wt);
+    } finally {
+      release();
+    }
+  } finally {
+    hold();
+  }
+}
+
+// the changes of a batch's checkout, as git status lists them: its committed files are already in the commit the copy starts at
+function copyChanges(from, to) {
+  const r = git(from, ['status', '--porcelain=v1', '-z', '--untracked-files=all'], { raw: true });
+  const parts = r.out.split('\0');
+  const paths = [];
+  for (let i = 0; i < parts.length; i++) {
+    if (!parts[i]) continue;
+    paths.push(parts[i].slice(3));
+    // a rename or a copy names its old path in the next field
+    if (/[RC]/.test(parts[i].slice(0, 2))) paths.push(parts[++i]);
+  }
+  for (const rel of paths) copyPath(from, to, rel);
+}
+
+function copyPath(from, to, rel) {
+  const src = path.join(from, rel);
+  const dst = path.join(to, rel);
+  fs.rmSync(dst, { force: true, recursive: true });
+  let st;
+  try {
+    st = fs.lstatSync(src);
+  } catch {
+    return;
+  }
+  fs.mkdirSync(path.dirname(dst), { recursive: true });
+  if (st.isSymbolicLink()) fs.symlinkSync(fs.readlinkSync(src), dst);
+  else if (st.isFile()) fs.copyFileSync(src, dst);
+}
+
 // a folder of its own at one commit of the target, for a gate that runs beside the landings; it goes with its containers when fn ends
 export function atCommit(ctx, repoDir, name, commit, fn) {
   const wt = landingPlace(ctx, repoDir, name);

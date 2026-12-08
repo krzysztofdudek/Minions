@@ -5,12 +5,13 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { SCRIPT } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
-import { git, head, dirtyFiles, topLevel } from './git.mjs';
+import { head, dirtyFiles, topLevel } from './git.mjs';
 import { adoptLock, dirLock, ownerOnlyDir, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File, busyLoad, busyText, CALM_POLL_MS } from './util.mjs';
 import { splitId } from './ids.mjs';
 import { gapDuring } from './rounds.mjs';
 import { clockMs, realMs } from './clock.mjs';
 import { openPlainCall } from './plain.mjs';
+import { openCheckCopy, closeCheckCopy } from './batches.mjs';
 
 const UNCAUGHT_HOOK = fileURLToPath(new URL('./uncaught.cjs', import.meta.url));
 
@@ -210,23 +211,10 @@ function inherited(ctx) {
   return withoutCode({ ...process.env, ...ctx.env });
 }
 
-function untracked(top) {
-  const r = git(top, ['ls-files', '--others', '--exclude-standard', '-z'], { allowFail: true });
-  return r.ok ? r.out.split('\0').filter(Boolean) : [];
-}
-
 function batchWorktree(ctx, o, top) {
   if (!top || !o.batch) return false;
   const x = ctx.board().batches.get(o.batch);
   return !!x && !x.here && !!x.worktree && samePath(x.worktree, top);
-}
-
-function removeNew(top, before) {
-  const had = new Set(before);
-  for (const f of untracked(top)) {
-    if (had.has(f)) continue;
-    try { fs.rmSync(path.join(top, ...f.split('/')), { force: true, recursive: true }); } catch {}
-  }
 }
 
 function execOnce(ctx, { cmd, cwd, timeout, lock, check, log }) {
@@ -274,7 +262,6 @@ export function runCommand(ctx, o) {
   const commit = top ? head(top) : null;
   const dirty = top ? dirtyFiles(top, [ctx.rec], { tracked: true }).length > 0 : false;
   const tidy = !o.detach && batchWorktree(ctx, o, top);
-  const before = tidy ? untracked(top) : null;
   const vars = { probes: o.probes ?? probesDir(ctx.root), dir: cwd, root: ctx.root };
   const cmd = substitute(o.cmd, vars);
   const runsDir = ownerOnlyDir(ctx.local('runs'));
@@ -307,7 +294,7 @@ export function runCommand(ctx, o) {
   for (let i = 0; i < attempts; i++) {
     if (i > 0) fs.appendFileSync(tmpLog, `\nminions: attempt ${i + 1} of ${attempts}\n`);
     const started = clockMs();
-    r = execOnce(ctx, { cmd, cwd, timeout: o.timeout, lock, check: o.check, log: tmpLog });
+    r = tidy ? runInCopy(ctx, o, top, lock, tmpLog) : execOnce(ctx, { cmd, cwd, timeout: o.timeout, lock, check: o.check, log: tmpLog });
     if (r.exit === 0) {
       if (sawRed) flaky = true;
       break;
@@ -326,8 +313,25 @@ export function runCommand(ctx, o) {
     }
     sawRed = true;
   }
-  if (tidy) removeNew(top, before);
   return recordDone(ctx, o, { commit, dirty, r, flaky, tmpLog });
+}
+
+// a check of a batch runs in a folder of its own, ended when the attempt is: nothing it writes reaches the batch's checkout, and no file the batch writes meanwhile is removed
+function runInCopy(ctx, o, top, lock, tmpLog) {
+  let copy;
+  try {
+    copy = openCheckCopy(ctx, top, `${o.batch}-${o.check}`);
+  } catch (e) {
+    fs.appendFileSync(tmpLog, `minions: could not make the folder the check runs in: ${e.message}\n`);
+    return { exit: 1, signal: null, timedOut: false, secs: 0 };
+  }
+  try {
+    const cmd = substitute(o.cmd, { probes: o.probes ?? probesDir(ctx.root), dir: copy.wt, root: ctx.root });
+    return execOnce(ctx, { cmd, cwd: copy.wt, timeout: o.timeout, lock, check: o.check, log: tmpLog });
+  } finally {
+    const stays = closeCheckCopy(copy);
+    if (stays.length) fs.appendFileSync(tmpLog, `${stays.join('\n')}\n`);
+  }
 }
 
 // what a program prints last after an error it did not catch: Node's version line, or a Python traceback that ends in the error; read only when no Node process of the run could tell it, as in a container the run's environment does not reach, or when the program is not Node
@@ -379,19 +383,42 @@ export function runTogether(ctx, jobs, limit, { calm = false } = {}) {
   }
 }
 
+// the jobs of a group that work in a batch's checkout each run in a folder of their own, all ended when the group ends
 function together(ctx, prepared, limit, many, calm) {
-  const tidyTops = [...new Set(prepared.filter((x) => x.tidy).map((x) => x.top))];
-  const before = new Map(tidyTops.map((t) => [t, untracked(t)]));
-  for (const x of prepared) {
-    const cmd = substitute(x.o.cmd, { probes: x.o.probes ?? probesDir(ctx.root), dir: x.o.cwd, root: ctx.root });
-    fs.writeFileSync(x.log, '');
-    writeJson(x.file, { cmd, cwd: x.o.cwd, set: runSet(ctx, x.o.cwd), shell: ctx.board().config.get('shell'), log: x.log, result: x.result, timeout: x.o.timeout, check: x.o.check }, { mode: 0o600 });
+  const copies = [];
+  try {
+    for (const x of prepared) copies.push(x.tidy ? openCheckCopy(ctx, x.top, `${x.o.batch}-${x.o.check}`) : null);
+  } catch (e) {
+    for (const c of copies) if (c) closeCheckCopy(c);
+    // a job that cannot get its folder runs by itself, as runCommand runs it: none starts in a batch's checkout
+    const out = [];
+    for (const x of prepared) {
+      const ev = runCommand(ctx, x.o);
+      out.push(ev);
+      if (ev.exit !== 0) break;
+    }
+    return out;
   }
-  writeJson(many, { limit: Math.max(1, limit), calm, jobs: prepared.map((x) => ({ file: x.file, result: x.result, alone: x.alone })) }, { mode: 0o600 });
-  const started = clockMs();
-  spawnSync(process.execPath, [SCRIPT, '_exec-many', many], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: inherited(ctx) });
-  const ended = clockMs();
-  for (const [t, had] of before) removeNew(t, had);
+  let started;
+  let ended;
+  try {
+    prepared.forEach((x, i) => {
+      const dir = copies[i]?.wt ?? x.o.cwd;
+      const cmd = substitute(x.o.cmd, { probes: x.o.probes ?? probesDir(ctx.root), dir, root: ctx.root });
+      fs.writeFileSync(x.log, '');
+      writeJson(x.file, { cmd, cwd: dir, set: runSet(ctx, dir), shell: ctx.board().config.get('shell'), log: x.log, result: x.result, timeout: x.o.timeout, check: x.o.check }, { mode: 0o600 });
+    });
+    writeJson(many, { limit: Math.max(1, limit), calm, jobs: prepared.map((x) => ({ file: x.file, result: x.result, alone: x.alone })) }, { mode: 0o600 });
+    started = clockMs();
+    spawnSync(process.execPath, [SCRIPT, '_exec-many', many], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: inherited(ctx) });
+    ended = clockMs();
+  } finally {
+    copies.forEach((c, i) => {
+      if (!c) return;
+      const stays = closeCheckCopy(c);
+      if (stays.length) fs.appendFileSync(prepared[i].log, `${stays.join('\n')}\n`);
+    });
+  }
   const out = [];
   for (const x of prepared) {
     const r = readJson(x.result, null);
