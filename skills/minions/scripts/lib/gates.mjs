@@ -50,20 +50,19 @@ function partsOf(b, g, repo) {
   return b.config.check(g.name) ? [g.name] : [];
 }
 
-// the first event of the repository's last probes.recent landings, 0 while there are fewer
-function recentFrom(b, repo) {
-  const all = landings(b, repo);
-  const k = b.config.get('probes.recent');
-  return all.length >= k ? all[all.length - k].n : 0;
-}
-
-// the standing probes a sweep every N landings runs: those of cards landed from the recent landings on, and any probe red on the target from them on; standingProbes stays whole for the release
+// the standing probes a sweep every N landings runs: those of cards landed from the recent landings on, and any probe red on the target from them on; a probe added after its card landed counts from its addition, because counting from the card's landing would leave a twin of an older card out of the very next sweep; standingProbes stays whole for the release
 export function sweptProbes(b, repo) {
-  const startOf = new Map();
-  const since = (r) => {
+  const k = b.config.get('probes.recent');
+  const landedOf = new Map();
+  const landed = (r) => {
     const key = r ?? null;
-    if (!startOf.has(key)) startOf.set(key, recentFrom(b, key));
-    return startOf.get(key);
+    if (!landedOf.has(key)) landedOf.set(key, landings(b, key));
+    return landedOf.get(key);
+  };
+  // the first event of the repository's last probes.recent landings, 0 while there are fewer
+  const since = (r) => {
+    const all = landed(r);
+    return all.length >= k ? all[all.length - k].n : 0;
   };
   const redAt = new Map();
   for (const r of b.runs.values()) {
@@ -72,8 +71,10 @@ export function sweptProbes(b, repo) {
   }
   return b.standingProbes(repo).filter((p) => {
     const c = b.cards.get(p.card);
-    const start = since(c.repo);
-    return (c.landed?.n ?? c.done?.n ?? 0) >= start || (redAt.get(p.id) ?? -1) >= start;
+    const at = c.landed?.n ?? c.done?.n ?? 0;
+    if ((redAt.get(p.id) ?? -1) >= since(c.repo)) return true;
+    if (p.n > at) return landed(c.repo).filter((l) => l.n >= p.n).length <= k;
+    return at >= since(c.repo);
   });
 }
 
