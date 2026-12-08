@@ -832,6 +832,10 @@ function reportBatch(ctx, batch, data) {
       const p = ctx.board().probes.get(pid);
       if (!p || p.retired || swapped.has(p.id)) continue;
       const r = runProbe(ctx, p, wt, { expect: 'pass', where: 'batch', batch: batch.id });
+      if (r.exit === CUT_OFF) {
+        lines.push(`B${batch.no} waits: P${p.no} not run, stopped at its time limit twice (R${r.no}); the check runs again at the next landing. Your part is done.`);
+        return { lines, batch: ctx.board().batches.get(batch.id) };
+      }
       if (r.exit !== 0 || r.tampered) {
         ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'probe', detail: `P${p.no}`, run: r.id }]);
         // the answer comes last: a probe's output can print another batch's commands
