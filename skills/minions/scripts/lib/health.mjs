@@ -235,7 +235,7 @@ export function health(ctx) {
     if (x.reverted) landings.reverts++;
   }
   const stale = [...staleBatches(b), ...b.openReviews().filter((r) => reviewStalled(b, r))];
-  const words = b.ownerWords(b.seen?.n ?? 0);
+  const words = b.ownerWords(b.since.n);
   const byVia = {};
   for (const e of words) byVia[e.via ?? '?'] = (byVia[e.via ?? '?'] ?? 0) + 1;
   const ov = b.debtOver(debt);
@@ -287,7 +287,7 @@ export function health(ctx) {
     lead_calls: { value: calls.failed.length, closed: calls.closed, level: calls.failed.length ? 'warn' : 'ok', label: 'lead calls that recorded nothing', text: `${calls.failed.length} of ${calls.closed}`, detail: calls.failed.slice(-10).map((l) => `L${l.no} ${l.situation}`).join(', '), cmd: `${m} health lead-calls` },
     stalled: { value: stale.length, level: stale.length ? 'warn' : 'ok', detail: stale.map((x) => b.label(x)).join(' '), label: 'stale', text: `${stale.length}`, cmd: `${m} list batches` },
     checkouts: { value: t3.length, level: t3.length ? 'plain' : 'ok', label: 'T3 checkouts with no batch', text: String(t3.length), detail: '', cmd: `${m} health checkouts` },
-    words: { value: words.length, level: 'plain', detail: Object.entries(byVia).map(([k, v]) => `${k} ${v}`).join(', '), label: "owner's words", text: `${words.length} since the last seen`, cmd: `${m} owner` },
+    words: { value: words.length, level: 'plain', detail: Object.entries(byVia).map(([k, v]) => `${k} ${v}`).join(', '), label: "owner's words", text: `${words.length} since the start of today`, cmd: `${m} owner` },
     ...damaged,
     ...requirements,
     ...seated,
@@ -507,7 +507,7 @@ export function healthDetail(ctx, key) {
       return { label: w.path, branch: w.branch ?? null, changedFiles: files, commits, text: `${w.branch ? `branch ${w.branch}` : 'no branch'} · ${held ? `holds changes that exist nowhere else: ${held}` : 'holds no changes that exist nowhere else'}` };
     });
   } else if (key === 'words') {
-    items = b.ownerWords(b.seen?.n ?? 0).reverse().map((g) => ({ words: g.words, what: g.what.join(', '), via: g.via, at: g.at }));
+    items = b.ownerWords(b.since.n).reverse().map((g) => ({ words: g.words, what: g.what.join(', '), via: g.via, at: g.at }));
   }
   const { cmd, ...indicator } = h[key];
   return { key, indicator, items };

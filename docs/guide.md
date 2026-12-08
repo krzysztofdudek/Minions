@@ -6,7 +6,7 @@ You do not need this page to use Minions: your agent runs the tool for you. It i
 
 Some things on a board are yours alone: its goal, its test command, how much is reviewed, the budget, and which cards are worked. The tool records such a decision only together with the words you said, passed as `--words "…"`.
 
-- **Why.** The board then shows which decisions were yours and which an agent made, each with the sentence it came from. `minions filed --all` and the board page list what was recorded in your name since you last pressed "I have seen these".
+- **Why.** The board then shows which decisions were yours and which an agent made, each with the sentence it came from. `minions filed --all` lists what was recorded in your name since the start of today, and the board page what was recorded since you last had it on your screen.
 - **What needs them.** Starting a board, filing a card of your own, accepting or putting away a card, and changing any setting except six small ones: `wip`, `batch.max`, `stale`, `pr.open`, `pr.visit` and `pr.visit.max`.
 - **What happens without them.** A card filed without words is an agent's idea and waits in Ideas. With its plain line it is listed in `minions owner` for you to accept or put away:
 
@@ -226,11 +226,11 @@ minions add "Totals round wrong" --plain "A total can be off by one cent." --c "
 2 ready (rule D1)
 ```
 
-To take it back, say: "Stop letting the Jira pass into work by itself." The decision is replaced with one that accepts nothing, and what the pass files next waits in Ideas:
+To take it back, say: "Stop letting the Jira pass into work by itself." The decision is ended with a note that reaches nobody, and what the pass files next waits in Ideas. A rule that replaced it with a reach of its own would keep letting the same cards in.
 
 ```
-minions decide "The Jira pass files ideas again" --scope lead --replaces D1 --words "Stop letting the Jira pass into work by itself."
-D2 recorded: reaches the lead · replaces D1
+minions decide "The Jira pass files ideas again" --scope once --replaces D1 --words "Stop letting the Jira pass into work by itself."
+D2 recorded: reaches nobody (recorded once) · replaces D1
 ```
 
 - The rule is read when a card is filed. A card filed before it stays in Ideas, and a card it let in stays accepted after you take it back. `minions show D1` lists the cards it let in, each with its column. To take one out of work: `minions mark <card> deferred --why "…" --words "…"`. A card already handed out needs its batch cancelled first.

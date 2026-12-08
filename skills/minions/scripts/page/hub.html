@@ -117,64 +117,19 @@ a.chip.bd { color: var(--gold); border-color: rgba(248,215,148,.25); }
     <div class="frame" id="frame" hidden><iframe id="board" title="Board"></iframe></div>
   </div>
   <div id="tabbar" hidden></div>
-  <div class="toast" id="toast" role="status" aria-live="polite"><span class="tt" id="toast-t"></span><button class="btn sm" id="toast-u" type="button">Undo</button><button class="btn sm icon quiet" id="toast-x" type="button" aria-label="Dismiss" title="Dismiss"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"><span class="tt" id="toast-t"></span></div>
   <div class="layer" id="layer"></div>
   <div class="sr" id="announce" aria-live="polite"></div>
 </div>
 <script>
 'use strict';
 const S = {
-  data: null, err: null, connected: false, ready: false, screen: 'turn', mode: 'wide', turnId: null, turnShown: null, hide: new Set(), hideCards: new Set(), dropped: null, card: {},
-  MS: { cards: {}, st: { titles: {}, roles: {} } }, queue: [], total: 0, refused: {}, frameSrc: '', folds: new Set(),
+  data: null, err: null, connected: false, ready: false, screen: 'turn', mode: 'wide', turnId: null, turnShown: null, card: {},
+  MS: { cards: {}, st: { titles: {}, roles: {} } }, queue: [], total: 0, frameSrc: '', folds: new Set(),
 };
 /*__BOARD_CODE__*/
 
 function boardOf(key) { return ((S.data && S.data.boards) || []).find((b) => b.key === key) || null; }
-async function post(body) {
-  const { board, ...act } = body;
-  try {
-    const token = document.querySelector('meta[name="minions-token"]').content;
-    const res = await fetch('/b/' + encodeURIComponent(board) + '/act', { method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': token }, body: JSON.stringify(act) });
-    return await res.json();
-  } catch (e) {
-    return { ok: false, said: 'the hub did not answer: ' + e.message };
-  }
-}
-function doneAdd(text, undo, undone, expect, asked, board) {
-  if (!board) return null;
-  const e = { id: now().toString(36) + Math.random().toString(36).slice(2, 6), at: now(), text, undo: undo || null, undone: undone || null, expect: expect || null, asked: asked || null };
-  const token = document.querySelector('meta[name="minions-token"]').content;
-  fetch('/b/' + encodeURIComponent(board) + '/done', { method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': token }, body: JSON.stringify({ add: e }) }).catch(() => { /* the toast still says it */ });
-  return e.id;
-}
-async function doAct(body, opts) {
-  opts = opts || {};
-  endUndo();
-  const r = await post(body);
-  if (!r.ok) refused(r, actWhat(body));
-  else {
-    const said = typeof opts.text === 'function' ? opts.text(r) : opts.text;
-    const { board: _board, ...act } = body;
-    const asked = opts.ask && askedAgain(act) ? act : null;
-    const id = said ? doneAdd(said, opts.undo, opts.undone, opts.expect, asked, body.board) : null;
-    const undoOwn = async () => {
-      endUndo();
-      const u = await post({ board: body.board, ...opts.undo });
-      if (!u.ok) { refused(u, actWhat(body)); await loadState(); return; }
-      if (id) {
-        const token = document.querySelector('meta[name="minions-token"]').content;
-        fetch('/b/' + encodeURIComponent(body.board) + '/done', { method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': token }, body: JSON.stringify({ mark: { id, state: 'undone' } }) }).catch(() => { /* the toast still says it */ });
-      }
-      if (opts.undone) toast(opts.undone, null);
-      await loadState();
-    };
-    const undo = opts.ask || (opts.undo ? undoOwn : null);
-    toast(said, undo);
-  }
-  await loadState();
-  return r;
-}
-
 function inBoard(w) {
   const local = w.kind === 'task'
     ? ownItem({ no: w.card, title: w.title, plain: w.plain, why: w.why, proposed: w.proposed, by: w.by, holds: w.waits, since: w.since })
@@ -191,7 +146,7 @@ function boardStops(b) {
 function rebuild() {
   const d = S.data;
   if (!d) return;
-  const all = d.items.map(inBoard).concat(d.boards.flatMap(boardStops)).filter((w) => !S.hide.has(w.id));
+  const all = d.items.map(inBoard).concat(d.boards.flatMap(boardStops));
   all.forEach((w) => { const t = (boardOf(w.board) || {}).turn; if (t && w.kind === 'question' && w.by === 'engine' && /^the daily budget of .+ is used$/.test(t.engine.why || '') && /budget|limit/i.test(w.title || '')) w.stop = 'budget'; });
   all.sort(turnOrder);
   S.total = all.length;
@@ -205,14 +160,7 @@ function curItem() {
 }
 function turnHash(id) { return '#/turn' + (id ? '/' + encodeURIComponent(id) : ''); }
 function select(id) { S.turnId = id; history.replaceState(null, '', turnHash(id)); }
-function leaveItem(it) {
-  const i = S.queue.findIndex((w) => w.id === it.id);
-  const rest = S.queue.filter((w) => w.id !== it.id);
-  const next = rest[Math.min(Math.max(i, 0), rest.length - 1)];
-  select(next ? next.id : null);
-}
-function restoreTurn(id) { return () => select(id); }
-
+function focusStage() { setTimeout(() => { const h = $('#stage-title') || $('#h1'); if (h) h.focus({ preventScroll: true }); }, 0); }
 
 function route() {
   const p = location.hash.replace(/^#\/?/, '').split('/');
@@ -265,8 +213,7 @@ function putOffItem(it) {
   return '<li class="item" data-board="' + esc(it.board) + '">' +
     '<div class="meta"><a class="chip bd" href="#/b/' + encodeURIComponent(it.board) + '" title="Open the board"><span class="ct">' + esc(it.boardName) + '</span></a><span class="chip kind">' + esc(OFF_KIND[it.kind] || it.kind) + '</span><span>' + esc(it.text) + '</span></div>' +
     '<h3>' + esc(head) + '</h3>' + (it.words && it.words !== 'Not yet' ? '<p class="def"><b>Your words:</b> ' + esc(it.words) + '</p>' : '') +
-    (S.refused[key] ? '<p class="def" role="alert">' + esc(S.refused[key]) + '</p>' : '') +
-    '<div class="acts"><button type="button" class="btn" data-act="back" data-board="' + esc(it.board) + '" data-arg="' + esc(it.item) + '">Bring back</button></div></li>';
+    '<p class="say-to" data-k="off-say-' + esc(key) + '">To bring it back now, tell an agent: <code>' + esc(it.item) + ': now</code></p></li>';
 }
 const COLS = ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'parked'];
 function boardCard(b) {
@@ -297,7 +244,7 @@ function boardsHtml() {
 
 function render() {
   const r = route();
-  if (S.screen !== r.screen) { S.screen = r.screen; leftScreen(); }
+  if (S.screen !== r.screen) { S.screen = r.screen; hideNote(); }
   if (r.id) S.turnId = r.id;
   $('#view').hidden = !!r.board;
   $('#frame').hidden = !r.board;
@@ -335,18 +282,8 @@ function render() {
 
 const ACT = {
   ffold: (key) => { if (S.folds.has(key)) S.folds.delete(key); else S.folds.add(key); render(); },
-  back: (item, el) => {
-    const board = el.getAttribute('data-board');
-    const key = board + ':' + item;
-    post({ board, do: 'later', item, back: true }).then((r) => {
-      if (r.ok) delete S.refused[key]; else S.refused[key] = 'Not recorded: ' + whyNot(r.said) + '.';
-      loadState();
-    });
-  },
 };
 
-$('#toast-u').addEventListener('click', doUndo);
-$('#toast-x').addEventListener('click', dismissToast);
 $('#layer').addEventListener('mousedown', (e) => { if (e.target.id === 'layer') closeLayer(); });
 $('#layer').addEventListener('click', (e) => {
   const b = e.target.closest('[data-dlg]');
@@ -354,12 +291,6 @@ $('#layer').addEventListener('click', (e) => {
   const k = b.getAttribute('data-dlg');
   if (k === 'close') closeLayer();
   else if (DLG[k]) DLG[k](b, e);
-});
-['pointerdown', 'pointermove', 'pointerup', 'keydown', 'input', 'wheel', 'touchstart', 'touchmove', 'touchend'].forEach((e) => window.addEventListener(e, stirred, { capture: true, passive: true }));
-window.addEventListener('pagehide', dropPending);
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') { dropPending(); return; }
-  if (S.dropped) { const d = S.dropped; S.dropped = null; toast('Not sent, because the page was hidden before it went: ' + d.join('; ') + '. It waits for you again.', null, { warn: true, long: true }); }
 });
 $('#body').addEventListener('click', (e) => {
   const row = e.target.closest('.frow');
@@ -378,7 +309,6 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   const mod = e.metaKey || e.ctrlKey;
-  if (mod && (e.key === 'z' || e.key === 'Z') && !isTyping(a)) { if (doUndo()) e.preventDefault(); return; }
   if (e.key === 'Escape') { if (isTyping(a)) a.blur(); else if (S.screen !== 'turn') location.hash = '#/'; return; }
   if (mod || e.altKey || isTyping(a) || S.screen !== 'turn') return;
   const it = curItem(); if (!it) return;
