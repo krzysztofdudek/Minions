@@ -1065,7 +1065,11 @@ export class Board {
     if (ri.once || ro.once) return false;
     if (!ro.roles.includes('all') && (ri.roles.includes('all') || !ri.roles.every((x) => ro.roles.includes(x)))) return false;
     const ci = this.clauses(inner);
-    return this.clauses(outer).every((co) => ci.some((cl) => cl.every((f) => co.some((g) => this.filterImplies(f, g)))));
+    const co = this.clauses(outer);
+    const within = (cl, c) => cl.every((f) => c.some((g) => this.filterImplies(f, g)));
+    // A rule that meets reaches a brief through one card. An old rule is inside it only when one of the old rule's clauses sits inside every clause of it, so that one card meets them all.
+    if (!inner.meets && outer.meets && ci.length) return ci.some((cl) => co.every((c) => within(cl, c)));
+    return co.every((c) => ci.some((cl) => within(cl, c)));
   }
 
   filterImplies(f, g) {
