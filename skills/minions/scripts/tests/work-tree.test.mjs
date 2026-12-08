@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { withEnv, script, commitFile, parts, SCRIPT, stopServer, track, PATIENCE } from './helpers.mjs';
+import { withEnv, script, commitFile, parts, SCRIPT, stopServer, track, until, PATIENCE } from './helpers.mjs';
 import { append, NEXT } from '../lib/store.mjs';
 import { act } from '../lib/server.mjs';
 
@@ -306,6 +306,37 @@ test('the tree records nothing: the test presses every control of the screen and
     assert.ok(pressed > 40, `pressed ${pressed} controls`);
     await page.waitForTimeout(1500);
     assert.equal(e.events().length, before, 'the record holds the same number of events');
+  } finally {
+    await browser.close();
+    await stopServer(e, child);
+  }
+}));
+
+test('a refresh the owner asks for applies at once, even when a background refresh is under way', { skip }, withEnv({}, async (e) => {
+  e.ok(['init', 'An invoicing shop', '--words', 'go']);
+  e.ok(['add', 'Work on release one', '--c', '[see] it shows', '--tag', 'release:1', '--words', 'w']);
+  const { child, url } = await serve(e);
+  const { browser, page } = await open(url, 1440, 900);
+  try {
+    await work(page, url);
+    await page.waitForSelector('#plan-b .tree');
+    // a pointer resting over the list holds it: a change from outside waits there, as it does while someone reads
+    await page.hover('#plan-b .tree');
+    let armed = false;
+    let held = false;
+    let release;
+    await page.route((u) => u.pathname === '/state', async (route) => {
+      if (!armed || held) return route.continue();
+      held = true;
+      await new Promise((r) => (release = r));
+      return route.continue();
+    });
+    armed = true;
+    e.ok(['tag', 'release:1', '--park', '--why', 'not now', '--words', 'w']);
+    await until('the refresh that the change sets off', () => held);
+    await page.evaluate(() => { window.__minions.reload(); });
+    release();
+    await page.waitForFunction(() => [...document.querySelectorAll('#plan-b .tree > .tb')].some((x) => x.dataset.branch === '~away'), null, { timeout: 60000 });
   } finally {
     await browser.close();
     await stopServer(e, child);
