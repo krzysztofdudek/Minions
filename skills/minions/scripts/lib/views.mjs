@@ -325,6 +325,8 @@ export function digest(ctx, { withRules = true } = {}) {
   const k = columnCounts(b);
   const ready = `${k.ready} ready${k.blocked || k.unshaped || k.outside ? ` (${[k.blocked ? `${k.blocked} blocked` : '', k.unshaped ? `${k.unshaped} unshaped` : '', k.outside ? `${k.outside} outside the engine's tags` : ''].filter(Boolean).join(', ')})` : ''}`;
   lines.push(`cards: ${k.ideas} ideas${k.considering ? ` · ${k.considering} considering` : ''} · ${ready} · ${k.doing} doing in ${k.batches} batch${k.batches === 1 ? '' : 'es'} · ${k.checking} checking · ${k.done} done · ${k.parked} parked`);
+  const analysed = b.cardsIn('considering').filter((c) => c.accepted);
+  if (analysed.length) lines.push(`out of Ready while it is analysed, so nobody works it: ${analysed.map((c) => `card ${c.no} (${cut(c.title, 40)}), held by ${holderLine(ctx, c).text}`).join(' · ')}`);
   const engineLine = b.engineTagsLine();
   if (engineLine) lines.push(engineLine);
   const series = [...b.series.values()].filter((s) => s.declared && s.state !== 'closed');
