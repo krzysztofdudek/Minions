@@ -27,7 +27,7 @@ function spans(file) {
 // eight readings at the number of cores, which is not under it, and then a calm one: each process that reads the load waits four seconds before it starts a probe
 const busy = [...Array(8).fill(os.availableParallelism()), 0].join(',');
 
-test('a sweep starts its standing probes only while the load of the machine is under its cores: at the cores or above, none starts', withEnv({ env: { MINIONS_TEST_LOAD: busy } }, (e) => {
+test('a sweep starts its standing probes only while the load of the machine is under its cores: at the cores or above, none starts', withEnv({ env: { SUITE_LOAD: busy } }, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'land.parallel', '2', '--words', 'probes at once']);
   e.ok(['set', 'probes.when', '1', '--words', 'standing probes after each landing']);

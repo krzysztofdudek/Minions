@@ -388,7 +388,8 @@ export class Env {
 // every process a test file starts inherits this run key: test.sh names the run, and a plain run takes the number of the runner that started the file, which all its files share
 process.env.SUITE_RUN ||= String(process.ppid);
 // a busy machine must not hold the sweeps of the suite back: a test that wants a busy machine sets its own readings
-process.env.MINIONS_TEST_LOAD ||= '0';
+// not a MINIONS_ name: the demo test drops those, and its board would then read the real load of the machine
+process.env.SUITE_LOAD ||= '0';
 
 export function withEnv(opts, fn) {
   return async (t) => {
