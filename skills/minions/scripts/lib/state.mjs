@@ -2476,7 +2476,7 @@ const HANDLERS = {
   'run.end'(b, e) {
     const r = b.runs.get(e.run);
     if (!r) return;
-    r.state = ['lost', 'gap'].includes(e.state) ? e.state : 'done';
+    r.state = ['lost', 'gap', 'cut'].includes(e.state) ? e.state : 'done';
     r.exit = e.exit ?? null;
     r.secs = e.secs ?? r.secs;
     r.tail = e.tail ?? r.tail;

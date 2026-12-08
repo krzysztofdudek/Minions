@@ -9,6 +9,7 @@ const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 test('a probe that names the main checkout is refused on a card not yet landed, with the way to write it; the same probe written against the current directory is registered', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['add', 'the search box jumps', '--kind', 'defect', '--c', '[run] green', '--words', 'w']);
+  fs.writeFileSync(path.join(e.dir, 'check.mjs'), 'process.exit(1);\n');
   const refused = e.run(['probe', '1', `node ${e.dir}/check.mjs`]);
   assert.equal(refused.code, 1);
   assert.match(refused.all, /the probe names the main checkout, /);

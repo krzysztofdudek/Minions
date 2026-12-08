@@ -24,6 +24,7 @@ import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optac
 import { changedSinceAgreed, builtToEarlier, readsDefault, blockerText, byRank } from './state.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay } from './util.mjs';
 import { unshownIds } from './waits.mjs';
+import { sweepT3Checkouts } from './t3checkouts.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
 export const KINDS = ['task', 'defect', 'idea', 'requirement'];
@@ -302,6 +303,11 @@ export function cmdEngine(ctx) {
   }
   const r = engineOnHere(ctx);
   ctx.out(`engine on${r.moved ? `: moved here from ${r.moved}` : ''}${b.mode === 'shared' ? ` · driven on ${r.machine}` : ''}: it runs while ${ctx.m} hub or ${ctx.m} serve runs`);
+  if (r.sweptText) ctx.out(r.sweptText);
+}
+
+function sweptText(s) {
+  return `removed ${plural(s.removed, 'T3 checkout')} that finished agents left on this machine${s.stays ? ` · ${plural(s.stays, 'checkout')} stay: uncommitted changes or commits that exist nowhere else` : ''}`;
 }
 
 export function engineOnHere(ctx) {
@@ -310,7 +316,8 @@ export function engineOnHere(ctx) {
   const moved = b.engine.on && b.engine.machine && b.engine.machine !== machine ? b.engine.machine : null;
   const was = b.engine.on && b.engine.machine === machine;
   if (!was) ctx.append([{ do: 'engine', on: true, machine }]);
-  return { machine, moved, was: b.engine.on && !moved };
+  const swept = sweepT3Checkouts(ctx);
+  return { machine, moved, was: b.engine.on && !moved, swept, sweptText: swept && (swept.removed || swept.stays) ? sweptText(swept) : null };
 }
 
 function normalizeInputCard(raw, defaults) {
