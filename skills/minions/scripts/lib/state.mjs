@@ -933,7 +933,7 @@ export class Board {
 
   engineTagsLine() {
     const text = this.engineTagsText();
-    return text ? `engine tags: ${text} · the engine and the lead take only Ready cards with one of these tags or a tag under one; the list changes only with the owner's words` : null;
+    return text ? `engine tags: ${text} · the engine and the lead take Ready cards with one of these tags or a tag under one; the list changes with the owner's words` : null;
   }
 
   liveProbes(card) {
