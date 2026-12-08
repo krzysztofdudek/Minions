@@ -1,14 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { withEnv, parts } from './helpers.mjs';
+import { withEnv, parts, boardOf } from './helpers.mjs';
 import { makeServer, listenFree, PAGE_FILE } from '../lib/server.mjs';
 
 async function serve(e, fn) {
   const { server } = makeServer(e.dir);
   const port = await listenFree(server, '127.0.0.1', 0);
   const base = `http://127.0.0.1:${port}/`;
-  const json = async (p) => JSON.parse(await (await fetch(new URL(p, base))).text());
+  const json = (p) => boardOf(async () => JSON.parse(await (await fetch(new URL(p, base))).text()));
   try {
     await fn({ json });
   } finally {
