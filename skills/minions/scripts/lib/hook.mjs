@@ -35,7 +35,7 @@ export function sessionContext(ctx) {
     callerLine(ctx, b),
     `Goal: ${b.goal ?? ''}`,
   );
-  const series = [...b.series.values()].filter((s) => s.declared && s.state !== 'closed');
+  const series = [...b.series.values()].filter((s) => s.declared && !b.tagInClosedBranch(s.tag));
   if (series.length) lines.push(`Tags: ${series.map((s) => { const p = b.seriesProgress(s.tag); return `${s.tag} ${p.done}/${p.total}`; }).join(' · ')}`);
   const d = digest(ctx, { withRules: false });
   const { boundaries, rules } = consoleRules(b);

@@ -1507,7 +1507,7 @@ export class Board {
       if (pending.length) out.push({ card: c, pending });
     }
     for (const s of this.series.values()) {
-      if (s.state === 'closed') continue;
+      if (this.tagInClosedBranch(s.tag)) continue;
       const pending = s.criteria.map((c, i) => ({ c, i })).filter((x) => x.c.by === 'owner' && !s.ticks.has(x.i) && !s.ticks.has('all'));
       if (pending.length) out.push({ series: s, pending });
     }
@@ -1536,6 +1536,11 @@ export class Board {
 
   tagInClosedBranch(tag) {
     return this.closedAbove(tag) !== null;
+  }
+
+  // a tag under a closed tag reads as closed; the record of the tag itself is left as it is
+  tagState(tag) {
+    return this.tagInClosedBranch(tag) ? 'closed' : (this.series.get(tag)?.state ?? 'open');
   }
 
   tagSubtree(tag) {
