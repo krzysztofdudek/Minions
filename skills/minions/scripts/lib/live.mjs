@@ -195,6 +195,7 @@ export function standsOn(ctx) {
   const things = counts.owner ? `${plural(counts.owner, 'thing')} ${counts.owner === 1 ? 'waits' : 'wait'} on the owner` : '';
   const settle = consoleThings(ctx).length;
   const leads = settle ? `${plural(settle, 'thing')} ${settle === 1 ? 'waits' : 'wait'} for whoever leads the board` : '';
+  const waiting = b.engineTags()?.length ? 0 : b.cardsIn('ready').filter((c) => b.outsideEngine(c)).length;
   const text = {
     credit: credit ? `credit: ${creditLine(b, credit)}` : budget ? `credit: the daily budget of ${budget} is used` : '',
     owner: `the owner: ${plural(counts.owner, 'thing')}`,
@@ -208,7 +209,7 @@ export function standsOn(ctx) {
   if (!b.engine.on) {
     on = left || counts.owner ? 'owner' : 'nothing';
     held = on === 'owner' && left ? 'off' : null;
-    line = on === 'owner' ? `the owner: the engine is off${things ? `, ${things}` : ''}` : leads ? `nothing on the owner: the engine is off; ${leads}` : 'nothing: the engine is off and nothing is left to do';
+    line = on === 'owner' ? `the owner: the engine is off${things ? `, ${things}` : ''}` : leads ? `nothing on the owner: the engine is off; ${leads}` : waiting ? `nothing: the engine is off; ${plural(waiting, 'ready card')} ${waiting === 1 ? 'waits' : 'wait'} until a tag is listed for the engine` : 'nothing: the engine is off and nothing is left to do';
   } else if (elsewhere) {
     on = 'nothing';
     line = `nothing here: it runs on ${elsewhere}`;
@@ -230,7 +231,7 @@ export function standsOn(ctx) {
     line = 'nothing: work is starting';
   } else {
     on = STANDS.find((k) => counts[k]) ?? 'nothing';
-    line = on !== 'nothing' ? text[on] : leads ? `nothing on the owner: ${leads}` : 'nothing: nothing is left to do';
+    line = on !== 'nothing' ? text[on] : leads ? `nothing on the owner: ${leads}` : waiting ? `nothing: ${plural(waiting, 'ready card')} ${waiting === 1 ? 'waits' : 'wait'} until a tag is listed for the engine` : 'nothing: nothing is left to do';
   }
   const also = STANDS.filter((k) => k !== on && k !== 'credit' && counts[k]).map((k) => text[k]);
   const stale = [
@@ -241,7 +242,7 @@ export function standsOn(ctx) {
       return { label: `V${r.no}`, text: `V${r.no} is stalled: ${stallText(b, r)}`, move: l?.state === 'open' ? `${m} show L${l.no}` : `${m} ${again}` };
     }),
   ];
-  return { on, line: also.length ? `${line} · also ${also.join(', ')}` : line, counts, agents, starting: on === 'nothing' && line === 'nothing: work is starting', held, stale };
+  return { on, line: also.length ? `${line} · also ${also.join(', ')}` : line, counts, agents, starting: on === 'nothing' && line === 'nothing: work is starting', held, stale, waiting };
 }
 
 function outcome(b, a) {

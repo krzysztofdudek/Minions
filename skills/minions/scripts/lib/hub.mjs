@@ -207,6 +207,7 @@ export function machineStands(boards, name = machineName(), seats = null) {
   const counts = Object.fromEntries(STANDS.map((k) => [k, read.reduce((n, b) => n + (b.stands.counts[k] ?? 0), 0)]));
   const waits = counts.owner + read.reduce((n, b) => n + (b.stops ?? 0), 0);
   const agents = read.reduce((n, b) => n + b.stands.agents, 0);
+  const waiting = read.reduce((n, b) => n + (b.stands.waiting ?? 0), 0);
   const stale = read.flatMap((b) => b.stands.stale.map((x) => ({ ...x, board: b.key, boardName: b.name })));
   const live = read.filter((b) => b.engine?.on);
   const held = (k) => live.filter((b) => b.stands.on === k);
@@ -235,7 +236,7 @@ export function machineStands(boards, name = machineName(), seats = null) {
   if (on !== 'nothing') line = `${say[on]()}${read.length > 1 ? ` · holds ${holding} of ${plural(read.length, 'board')}` : ''}`;
   else if (agents) line = `nothing: ${plural(agents, 'agent')} at work`;
   else if (starting) line = `nothing: work is starting on ${plural(starting, 'board')}`;
-  else line = read.length ? 'nothing: nothing is left to do' : 'nothing: no board yet';
+  else line = read.length ? (waiting ? `nothing: ${plural(waiting, 'ready card')} ${waiting === 1 ? 'waits' : 'wait'} until a tag is listed for the engine` : 'nothing: nothing is left to do') : 'nothing: no board yet';
   const also = STANDS.filter((k) => k !== on && k !== 'credit' && counts[k]).map((k) => (k === 'owner' ? `the owner: ${plural(counts.owner, 'thing')}` : say[k]()));
   const driven = read.filter((b) => b.engine?.driver?.here).length;
   const head = [
