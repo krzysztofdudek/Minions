@@ -220,6 +220,7 @@ function readAll(root, files) {
 
 function readInto(held, file, known) {
   const st = fs.statSync(file);
+  if (!st.isFile()) throw new Error(`the record cannot be read: ${file} is not a file`);
   const from = known ? known.done : 0;
   const before = held.events.length;
   const got = readLines(file, from, (line) => {
