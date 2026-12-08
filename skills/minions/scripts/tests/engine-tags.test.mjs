@@ -90,6 +90,13 @@ test('the lead brief names the engine tags when they are set', withEnv({}, (e) =
   assert.match(e.ok(['brief', `L${lead.no}`]), /^# Lead brief · L1\nYou decide one thing on the board "g" and then stop\. You write no code\.\nengine tags: release:0\.4\.0 · /);
 }));
 
+test('with no list, the lead brief says the engine takes no work and names the setting that gives it one', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'a card with no criterion', '--plain', 'The owner would lose time.', '--words', 'w']);
+  const lead = openLead(libCtx(e), 'shape', null);
+  assert.match(e.ok(['brief', `L${lead.no}`]), /^engine tags: none · the engine takes no work until a tag is listed, except a fix for a check red on the target; the list changes with the owner's words: .*set engine\.tags "<tags>" --words "<the owner's exact words>"$/m);
+}));
+
 test('the board page reads the engine tags and marks a Ready card outside them', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'release:0.4.0', '--words', 'the release is on']);

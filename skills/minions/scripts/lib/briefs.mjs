@@ -795,10 +795,14 @@ function heardBefore(b, lead, cards) {
   return q ? [`The owner answered Q${q.no} about it: "${cut(q.answer.text, 300)}"; act on what he said.`] : [];
 }
 
+function noEngineTagsLine(ctx) {
+  return `engine tags: none · the engine takes no work until a tag is listed, except a fix for a check red on the target; the list changes with the owner's words: ${ctx.cmd(`set engine.tags "<tags>" --words "<the owner's exact words>"`)}`;
+}
+
 export function leadBrief(ctx, lead) {
   const b = ctx.board();
   const s = leadSituation(ctx, lead);
-  const out = [`# Lead brief · L${lead.no}`, `You decide one thing on the board "${cut(b.goal ?? '', 120)}" and then stop. You write no code.`, ...(b.engineTagsLine() ? [b.engineTagsLine()] : [])];
+  const out = [`# Lead brief · L${lead.no}`, `You decide one thing on the board "${cut(b.goal ?? '', 120)}" and then stop. You write no code.`, b.engineTagsLine() ?? noEngineTagsLine(ctx)];
   const dec = decisions(b, 'lead', s.cards);
   section(out, 'Boundaries', dec.boundaries);
   section(out, 'Situation', [s.text, ...heardBefore(b, lead, s.cards), ...(s.again ? [s.again] : [])]);
