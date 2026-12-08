@@ -249,7 +249,9 @@ export function plural(n, one, many) {
 
 export const OWNERLESS_MS = 10000;
 
-// a folder that cannot be removed (on Windows a program can hold one of its files open) is moved aside, as takeStale does, so the next taker finds the lock free
+const RELEASED = 'released';
+
+// a folder that cannot be removed (on Windows a program can hold one of its files open) is moved aside, as takeStale does, so the next taker finds the lock free; one that cannot be moved aside either is recorded as released, and the next taker takes it over
 function removeLockDir(dir) {
   try {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -259,10 +261,20 @@ function removeLockDir(dir) {
   try {
     fs.renameSync(dir, away);
   } catch {
+    recordReleased(dir);
     return;
   }
   try {
     fs.rmSync(away, { recursive: true, force: true });
+  } catch {}
+}
+
+// the pid line stays empty: every reader takes the first line as the pid of a live holder, and a released lock has none
+function recordReleased(dir) {
+  const next = path.join(dir, `owner.${randomBase36(12)}`);
+  try {
+    fs.writeFileSync(next, `\n${nowIso()}\n${RELEASED}\n`);
+    fs.renameSync(next, path.join(dir, 'owner'));
   } catch {}
 }
 
@@ -310,6 +322,7 @@ export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false
       if (e.code === 'ENOENT') continue;
       stale = staleMs != null;
     }
+    if ((seen ?? '').split('\n')[2] === RELEASED) stale = true;
     if (stale && takeStale(dir, seen)) continue;
     if (waitMs != null && realMs() - start > waitMs) {
       throw new LockHeld(dir);
