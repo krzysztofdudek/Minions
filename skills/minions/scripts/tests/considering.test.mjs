@@ -90,22 +90,21 @@ test('an idea shows as considered while a card that came from it is in work, and
   assert.equal(e.json(['show', '1']).column, 'ideas');
 }));
 
-test('the board takes an idea into consideration as its button does: an idea goes in, a card that is ready does not, and a second try is refused', withEnv({ git: false }, async (e) => {
+test('an idea goes into consideration by the command, a card that is ready does not, a second try is refused, and the board page has no such act', withEnv({ git: false }, async (e) => {
   ideas(e);
   e.ok(['add', 'a ready card', '--c', '[see] ok', '--words', 'w']);
-  const put = await act(e.dir, { do: 'consider', cards: '1' });
-  assert.equal(put.ok, true, put.said);
-  assert.match(put.said, /^1 in consideration: nobody works it until the owner accepts/);
+  assert.equal((await act(e.dir, { do: 'consider', cards: '1' })).ok, false, 'the page takes nothing into consideration');
+  assert.equal(e.json(['show', '1']).column, 'ideas');
+  assert.match(e.ok(['consider', '1', '--words', 'take it in']), /^1 in consideration: nobody works it until the owner accepts/m);
   const ev = e.events().find((x) => x.do === 'card.consider');
   assert.equal(ev.by, 'owner');
-  assert.equal(ev.via, 'board');
-  assert.equal(ev.words, 'Take into consideration');
+  assert.equal(ev.words, 'take it in');
   assert.equal(e.json(['show', '1']).column, 'considering');
-  const again = await act(e.dir, { do: 'consider', cards: '1' });
-  assert.equal(again.ok, false);
-  assert.equal(again.said, 'card 1 is in consideration already');
-  const ready = await act(e.dir, { do: 'consider', cards: '3' });
-  assert.equal(ready.ok, false);
-  assert.equal(ready.said, 'card 3 is accepted already (ready): only an idea is taken into consideration');
+  const again = e.run(['consider', '1', '--words', 'again']);
+  assert.equal(again.code, 1);
+  assert.match(again.all, /card 1 is in consideration already/);
+  const ready = e.run(['consider', '3', '--words', 'that one']);
+  assert.equal(ready.code, 1);
+  assert.match(ready.all, /card 3 is accepted already \(ready\): only an idea is taken into consideration/);
   assert.equal(e.json(['show', '3']).column, 'ready');
 }));

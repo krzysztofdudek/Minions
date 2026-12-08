@@ -2051,12 +2051,6 @@ export function giveNumbers(ctx) {
   return evs.map((e, i) => `${b.label(waiting[i])} → ${b.label({ kind_: waiting[i].kind_, no: e.no })}`);
 }
 
-export function cmdSeen(ctx) {
-  ctx.requireOwner('seen');
-  ctx.append([{ do: 'seen' }]);
-  ctx.out('seen: the owner digest starts from here');
-}
-
 export function cmdFine(ctx) {
   const t = ctx.args.pos[0];
   if (!t) throw new UsageError('fine needs the batch or the probe', `${ctx.m} fine B<n> --words "<the owner's exact words>"`);

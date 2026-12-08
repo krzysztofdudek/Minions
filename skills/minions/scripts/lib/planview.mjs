@@ -207,7 +207,7 @@ function walk(groups, depth, ctx, out) {
 }
 
 function sinceText(ch) {
-  return ch.start ? 'Since the board started (you have not marked anything seen yet)' : `Since you last marked these seen${ch.ago ? `, ${ch.ago}` : ''}`;
+  return ch.start ? 'Since the board started' : 'Since the start of today';
 }
 
 function strip(ch) {
@@ -219,13 +219,12 @@ function strip(ch) {
   return lines;
 }
 
-// `input`: { plan, titles, ago }; `opts`: { by: [level…], keep: (row) => bool, done }
+// `input`: { plan, titles }; `opts`: { by: [level…], keep: (row) => bool, done }
 export function planText(input, opts) {
   const { plan, titles } = input;
   const { rows, list } = rowsOf(plan, titles);
   const keep = opts.keep ?? (() => true);
   const changes = changesOf(plan, rows, keep);
-  changes.ago = input.ago;
   const levels = opts.by?.length ? opts.by : [''];
   const shown = list.filter(keep);
   const out = [];
@@ -254,7 +253,6 @@ export function changesText(input, opts) {
   const { plan, titles } = input;
   const { rows } = rowsOf(plan, titles);
   const ch = changesOf(plan, rows, opts.keep ?? (() => true));
-  ch.ago = input.ago;
   const out = strip(ch);
   for (const x of ch.cards) {
     const r = rows[x.no];

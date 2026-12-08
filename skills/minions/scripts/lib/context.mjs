@@ -74,6 +74,7 @@ export class Ctx {
       };
       b.ender = this.endsAgents ? writerId(this.root) : null;
       b.landing = landingIds(this.root);
+      if (this.since != null) b.lookFrom(this.since);
       this._board = b;
     }
     return this._board;

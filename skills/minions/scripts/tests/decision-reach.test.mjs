@@ -114,12 +114,11 @@ test("agents' rulings are in no digest; list decisions and the page keep them, a
   assert.equal(e.run(['overturn', 'D1', '--words', 'again']).code, 1);
   e.ok(['decide', 'one per line', '--scope', 'area:d']);
   assert.deepEqual(e.json(['board']).decided.map((d) => d.label), ['D4']);
-  assert.equal((await act(e.dir, { do: 'overturn', rule: 'D4', words: 'not that' })).ok, true);
+  e.ok(['overturn', 'D4', '--words', 'not that']);
   const d5 = e.events().filter((x) => x.do === 'decision').at(-1);
   assert.deepEqual([d5.no, d5.text, d5.words, d5.scope], [5, 'D4 no longer holds: one per line', 'not that', ['area:d']]);
   e.ok(['decide', 'two per line', '--scope', 'area:d']);
-  assert.equal((await act(e.dir, { do: 'seen' })).ok, true);
-  assert.deepEqual(e.json(['board']).decided, []);
+  assert.deepEqual(e.json(['board']).decided.map((d) => d.label), ['D6'], 'nothing marks a ruling seen: it stays listed for the day');
 }));
 
 test('the board page lists the rulings decided without asking, opens each on Rules where nothing offers to overturn it, and names none in its header', withEnv({ git: false }, async (e) => {
@@ -195,9 +194,8 @@ test('replacing or ending a rule holds no batch built under it: the work is kept
   assert.match(e.ok(['show', 'B2']), /^built under: D1 D2$/m);
   const replaced = e.ok(['decide', 'workers use the new names', '--scope', 'worker', '--replaces', 'D1', '--words', 'new names']);
   assert.doesNotMatch(replaced, /built under|held/);
-  const ended = await act(e.dir, { do: 'end', rule: 'D2' });
-  assert.equal(ended.ok, true, ended.said);
-  assert.doesNotMatch(ended.said, /built under|held/);
+  const ended = e.ok(['decide', 'Ended D2: workers write short messages', '--scope', 'once', '--replaces', 'D2', '--words', 'end it']);
+  assert.doesNotMatch(ended, /built under|held/);
   assert.deepEqual(e.events().filter((x) => x.do === 'batch.fail'), []);
   assert.equal(e.json(['show', 'B1']).state, 'reported');
   assert.equal(e.json(['show', 'B2']).state, 'open');

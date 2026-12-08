@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { withEnv, parts } from './helpers.mjs';
-import { makeServer, listenFree, act, PAGE_FILE } from '../lib/server.mjs';
+import { makeServer, listenFree, PAGE_FILE } from '../lib/server.mjs';
 
 async function serve(e, fn) {
   const { server } = makeServer(e.dir);
@@ -48,7 +48,7 @@ test("an answer with no scope reaches the card the question holds: it sits under
   await serve(e, async ({ json }) => {
     assert.deepEqual((await json('state')).recordedOnce, []);
   });
-  await act(e.dir, { do: 'overturn', rule: 'D1', words: 'no, small' });
+  e.ok(['overturn', 'D1', '--words', 'no, small']);
   assert.match(e.ok(['show', '1']), /^ {2}D1 \(owner: "large"\) \[card 1\]: which size\? Answer: large · ended by D2$/m);
   assert.match(e.ok(['show', '1']), /^ {2}D2 \(owner: "no, small"\) \[card 1\]: D1 no longer holds: which size\? Answer: large$/m);
   await serve(e, async ({ json }) => {
@@ -68,7 +68,7 @@ test('a ruling that answers a question sits in the history of the card the quest
     const history = (await json('state?card=1')).card.history;
     assert.deepEqual(history.filter((h) => h.rule).map((h) => [h.rule, h.text]), [['D1', 'D1: which size? Answer: large']]);
   });
-  await act(e.dir, { do: 'overturn', rule: 'D1', words: 'no, small' });
+  e.ok(['overturn', 'D1', '--words', 'no, small']);
   assert.match(e.ok(['show', '1']), /^ {2}D1 \(owner: "large"\): which size\? Answer: large · reaches nobody \(recorded once\) · ended by D2$/m);
   assert.match(e.ok(['show', '1']), /^ {2}D2 \(owner: "no, small"\): D1 no longer holds: which size\? Answer: large · reaches nobody \(recorded once\)$/m);
   await serve(e, async ({ json }) => {

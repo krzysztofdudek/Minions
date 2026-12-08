@@ -55,6 +55,12 @@ export function localDay(at = clockNow()) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+export function startOfDay(ms) {
+  const d = new Date(ms);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
 export function randomBase36(len) {
   const bytes = crypto.randomBytes(len);
   let s = '';

@@ -6,7 +6,7 @@ You do not need this page to use Minions: your agent runs the tool for you. It i
 
 Some things on a board are yours alone: its goal, its test command, how much is reviewed, the budget, and which cards are worked. The tool records such a decision only together with the words you said, passed as `--words "…"`.
 
-- **Why.** The board then shows which decisions were yours and which an agent made, each with the sentence it came from. `minions filed --all` and the board page list what was recorded in your name since you last pressed "I have seen these".
+- **Why.** The board then shows which decisions were yours and which an agent made, each with the sentence it came from. `minions filed --all` lists what was recorded in your name since the start of today, and the board page what was recorded since you last had it on your screen.
 - **What needs them.** Starting a board, filing a card of your own, accepting or putting away a card, and changing any setting except three small ones.
 - **What happens without them.** A card filed without words is an agent's idea and waits in Ideas. With its plain line it is listed in `minions owner` for you to accept or put away:
 
