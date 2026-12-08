@@ -10,6 +10,7 @@ export const KINDS = {
   lead: { do: 'lead.open', prefix: 'L', map: 'leads', name: 'lead call' },
   duty: { do: 'duty', prefix: 'O', map: 'duties', name: 'duty' },
   pruning: { do: 'prune', prefix: 'X', map: 'prunings', name: 'pruning' },
+  change: { do: 'change', prefix: 'C', map: 'changes', name: 'change' },
 };
 
 export const KIND_BY_DO = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [v.do, k]));

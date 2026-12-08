@@ -99,8 +99,10 @@ test('a new copy that changes a quoted line makes the requirements quoting it st
   assert.match(e.ok(['show', '1']), /^ {2}stale: the copy of \d{4}-\d{2}-\d{2} no longer holds "Every invoice shows the tax\."/m);
   assert.match(e.ok(['show', 'source', 'jira:ABC-12']), /^stale: requirement 1 \(invoices show the tax\) quotes lines this copy no longer holds/m);
   assert.match(e.ok(['requirements']), /^1 · invoices show the tax · requirement, stale$/m);
+  assert.match(e.ok(['show', '3']), /^blocked by: requirement 1, stale: suspended until it quotes the newest copy of its source again, is rewritten or pruned$/m, 'a stale requirement is suspended: the card cut from it waits');
   assert.equal(e.json(['show', 'source', 'jira:ABC-12']).lines.find((l) => l.no === 3).state, 'not decomposed yet', 'the new line waits to be decomposed');
 
   e.ok(['quote', '1', 'jira:ABC-12#3']);
   assert.equal(e.json(['show', '1']).stage, 'agreed', 'quoted from the new copy, it holds again');
+  assert.doesNotMatch(e.ok(['show', '3']), /^blocked by:/m, 'agreed again, it holds its card no longer');
 }));
