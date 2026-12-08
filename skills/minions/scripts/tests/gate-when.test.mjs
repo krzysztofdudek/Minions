@@ -194,12 +194,12 @@ test('a standing probe broken by a commit pushed straight to the target between 
   const out = e.ok(['land', 'B2']);
   assert.match(out, /^B2 landed at /m, 'no landing is stopped');
   assert.match(out, /^the standing probes \(every 2 landings\) at \S+ after 1 landing: RED P1 \(R\d+\)$/m);
-  assert.match(out, new RegExp(`^${short(broke)} and broke P1: filed card \\d+ at the top of Ready; landings go on$`, 'm'));
+  assert.match(out, new RegExp(`^${short(broke)} pushed straight to main and broke P1: filed card \\d+ at the top of Ready; landings go on$`, 'm'));
   assert.doesNotMatch(out, /B2 landed and broke P1/);
   const p1 = e.events().find((x) => x.do === 'probe.add' && x.no === 1).id;
   assert.deepEqual(runsOf(e, (r) => r.probe === p1 && r.commit === broke && r.where === 'target').map((r) => r.exit), [1], 'the probe fails at the commit pushed straight to the target');
   const filed = e.events().find((x) => x.id === gates(e, 'probes').at(-1).filed[0].card);
-  assert.equal(filed.title, `Standing probe P1 of card 1 is red on main since ${short(broke)}`);
+  assert.equal(filed.title, `Standing probe P1 of card 1 is red on main since ${short(broke)} pushed straight to main`);
 }));
 
 test('the release gate runs every gate whatever its setting, and a red one holds the release', withEnv({}, (e) => {
