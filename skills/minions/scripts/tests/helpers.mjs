@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { after } from 'node:test';
 import { findCommand } from '../lib/args.mjs';
 import { cli, prepareAll } from '../lib/cli.mjs';
-import { forgetProcessCaches, pidAlive } from '../lib/util.mjs';
+import { forgetProcessCaches, pidAlive, stopGroup } from '../lib/util.mjs';
 import { killTree } from '../lib/runs.mjs';
 import { stopsFile } from '../lib/runners.mjs';
 import { testClock } from '../lib/clock.mjs';
@@ -322,6 +322,51 @@ process.once('exit', () => {
   }
 });
 
+// a command runs in a process group of its own: a kill stops only the command, and the group is where what it started and left running is found
+const GROUPED = process.platform !== 'win32';
+
+function groupMembers(pgid) {
+  if (process.platform === 'linux') {
+    const found = [];
+    for (const n of fs.readdirSync('/proc')) {
+      if (!/^\d+$/.test(n)) continue;
+      let stat;
+      try {
+        stat = fs.readFileSync(`/proc/${n}/stat`, 'utf8');
+      } catch {
+        continue;
+      }
+      const [state, , group] = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+      if (state === 'Z' || state === 'X' || Number(group) !== pgid) continue;
+      let command = '';
+      try {
+        command = fs.readFileSync(`/proc/${n}/cmdline`, 'utf8').split('\0').filter(Boolean).join(' ');
+      } catch {}
+      found.push({ pid: Number(n), command });
+    }
+    return found;
+  }
+  const r = spawnSync('ps', ['-axo', 'pid=,pgid=,command='], { encoding: 'utf8', timeout: 15000 });
+  if (r.error) throw r.error;
+  return r.stdout.split('\n').flatMap((line) => {
+    const m = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
+    return m && Number(m[2]) === pgid ? [{ pid: Number(m[1]), command: m[3].trim() }] : [];
+  });
+}
+
+function leftRunning(pgid) {
+  if (!GROUPED || !pgid) return '';
+  let members;
+  try {
+    members = groupMembers(pgid).filter((m) => m.pid !== pgid);
+  } catch (err) {
+    return `\nthe processes it started could not be listed: ${err.message.split('\n')[0]}`;
+  }
+  stopGroup(pgid);
+  if (!members.length) return '\nnothing it started was still running';
+  return `\nprocesses it started that were still running after the kill (pid, then command; now stopped):\n${members.map((m) => `${m.pid} ${m.command}`).join('\n')}`;
+}
+
 export class Env {
   constructor({ git: withGit = true, name = 'repo', processes = false, env = {}, plain = false } = {}) {
     this.processes = processes;
@@ -361,12 +406,12 @@ export class Env {
     }
     let r;
     try {
-      r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8', stdio: [fd ?? 'pipe', 'pipe', 'pipe'], env: this.env(env), timeout: PATIENCE, killSignal: 'SIGKILL' });
+      r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8', stdio: [fd ?? 'pipe', 'pipe', 'pipe'], env: this.env(env), timeout: PATIENCE, killSignal: 'SIGKILL', detached: GROUPED });
     } finally {
       if (fd != null) fs.closeSync(fd);
       if (file) fs.rmSync(file, { force: true });
     }
-    if (r.error?.code === 'ETIMEDOUT') throw new Error(`minions ${args.join(' ')} did not end within ${PATIENCE / 1000} s and was killed\n${r.stdout ?? ''}${r.stderr ?? ''}`);
+    if (r.error?.code === 'ETIMEDOUT') throw new Error(`minions ${args.join(' ')} did not end within ${PATIENCE / 1000} s and was killed\n${r.stdout ?? ''}${r.stderr ?? ''}${leftRunning(r.pid)}`);
     const res = { code: r.status, out: r.stdout ?? '', err: r.stderr ?? '' };
     res.all = res.out + res.err;
     return res;
