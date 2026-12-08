@@ -245,19 +245,23 @@ test('Work: one field finds a card by number, words and ticket, done cards too, 
   }
 }));
 
-test('Work: a limited tree shows only branches with a match, each tag on its own line, opens the branches that match, and the address holds all of it', { skip }, withEnv({}, async (e) => {
+test('Work: a limited tree shows only branches with a match, joins a chain of single matches into one row, opens by itself up to forty matching cards and stays closed above that, and the address holds all of it', { skip }, withEnv({}, async (e) => {
   await world(e);
   const { child, url } = await serve(e);
   const { browser, context, page } = await open(url, 1440, 900);
   try {
     await work(page, url, '?q=Print');
-    const chain = await page.$$eval('#wplaces .tb', (l) => l.map((x) => x.dataset.branch));
-    assert.ok(['release:1', 'feature:a', 'part:a1'].every((t) => chain.includes(t)), `the matching chain stands tag by tag: ${chain}`);
-    assert.ok(!chain.includes('release:2'), 'a branch with no match stays out');
+    const rowsOf = await page.$$eval('#wplaces .tb', (l) => l.map((x) => [x.dataset.branch, x.dataset.joined || '']));
+    assert.deepEqual(rowsOf.find(([b]) => b === 'release:1'), ['release:1', 'release:1 feature:a part:a1'], `the matching chain shares one row: ${JSON.stringify(rowsOf)}`);
+    assert.ok(!rowsOf.some(([b]) => b === 'release:2'), 'a branch with no match stays out');
     assert.deepEqual(await rows(page), [1]);
+    await work(page, url, '?q=Pay');
+    assert.ok(await page.$('#wplaces .tb.open[data-branch="release:1"]'), 'a branch that matches opens by itself up to forty cards');
+    await page.click('[data-k="wt-feature:b"]');
+    await page.waitForFunction(() => !document.querySelector('#wplaces .tb.open[data-branch="release:1"]'), null, { timeout: 5000 });
     await work(page, url, '?q=Bulk');
     assert.equal(await text(page, '[data-k="w-hits"]'), '45 cards');
-    assert.ok(await page.$('#wplaces .tb.open[data-branch="release:1"]'), 'a limited tree opens the branches that match');
+    assert.equal(await page.$('#wplaces .tb.open'), null, 'above forty matching cards no branch opens by itself');
     await work(page, url, '/release:1?view=waiting&reason=card&q=mail');
     await page.click('[data-k="tc-release:1-3"]');
     await hash(page, '#/work/release:1/3?view=waiting&reason=card&q=mail');
