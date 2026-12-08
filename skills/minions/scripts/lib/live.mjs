@@ -154,6 +154,7 @@ export function engineStatus(ctx) {
   const x = budgetReached(b);
   let why;
   if (!on) why = 'the engine is off';
+  else if (b.paused) why = `the board is paused: ${ctx.m} resume lets its agents go on`;
   else if (!runnerOf(b, 'worker')) why = 'no worker runner';
   else if (drivenElsewhere(b, ctx.env)) why = `it runs on ${b.engine.machine}`;
   else if (!serverRecord(ctx) && !engineDriver(ctx.root)) why = `no server runs the engine: ${ctx.m} serve, or ${ctx.m} hub`;
