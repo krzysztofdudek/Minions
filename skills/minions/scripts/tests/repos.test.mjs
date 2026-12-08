@@ -34,7 +34,9 @@ test('a card of another repository is dispatched onto a branch and worktree ther
   assert.equal(git(e.dir, 'rev-parse', 'HEAD'), home);
   assert.equal(e.events().find((x) => x.do === 'batch.land').commit, landed);
   assert.equal(e.events().filter((x) => x.do === 'run').pop().repo, 'other');
-  assert.equal(fs.readFileSync(where, 'utf8'), wt);
+  const ranIn = fs.readFileSync(where, 'utf8');
+  assert.notEqual(ranIn, wt, 'the check ran in the worker\'s checkout');
+  assert.equal(fs.existsSync(ranIn), false, `${ranIn} stays after its check`);
   assert.equal(e.json(['show', '1']).column, 'done');
   assert.ok(!fs.existsSync(wt));
   assert.equal(git(other, 'branch', '--list', `minions/${loop}/B1-other-page`), '');
