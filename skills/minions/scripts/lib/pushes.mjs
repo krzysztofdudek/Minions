@@ -141,6 +141,16 @@ function repairMissing(card, dir, commit) {
   return !!dir && !!card.landed?.commit && !isAncestor(dir, card.landed.commit, commit);
 }
 
+// The jobs each open defect was filed for, read from the red runs it holds.
+function jobsNamed(b, repo) {
+  const named = new Map();
+  for (const e of b.events) {
+    if (e.do !== 'ci' || e.state !== 'red' || !e.card || (e.repo ?? null) !== (repo ?? null)) continue;
+    named.set(e.card, new Set([...(named.get(e.card) ?? []), ...(e.jobs ?? [])]));
+  }
+  return named;
+}
+
 function fileDefect(ctx, repo, push, failed) {
   const b = ctx.board();
   const dir = ctx.repoDir(repo, { quiet: true });
@@ -156,6 +166,15 @@ function fileDefect(ctx, repo, push, failed) {
   if (tests.length && !fresh.length) {
     const [card] = holders;
     const line = `the CI run of ${push.target} at ${short(push.commit)}, pushed to ${push.remote}/${push.branch}, failed on tests this defect already names: ${runs}`;
+    ctx.append([{ do: 'card.edit', card: card.id, set: { why: [card.why, line].filter(Boolean).join('. ') } }]);
+    return { card, again: true };
+  }
+  const jobNamed = jobsNamed(b, repo);
+  const holdsJobs = (c) => jobs.filter((j) => jobNamed.get(c.id)?.has(j));
+  const jobHolders = open.filter((c) => holdsJobs(c).length).sort((x, y) => holdsJobs(y).length - holdsJobs(x).length || compareNos(x, y));
+  if (!fresh.length && jobs.length && jobs.every((j) => jobHolders.some((c) => holdsJobs(c).includes(j)))) {
+    const [card] = jobHolders;
+    const line = `the CI run of ${push.target} at ${short(push.commit)}, pushed to ${push.remote}/${push.branch}, failed on jobs this defect already names: ${runs}`;
     ctx.append([{ do: 'card.edit', card: card.id, set: { why: [card.why, line].filter(Boolean).join('. ') } }]);
     return { card, again: true };
   }

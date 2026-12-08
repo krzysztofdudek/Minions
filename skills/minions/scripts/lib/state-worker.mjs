@@ -5,13 +5,14 @@ import { rootCtx, stateSignature, aged } from './server.mjs';
 import { boardJson, sinceState, withSince } from './views.mjs';
 import { seriesState, cardState } from './live.mjs';
 import { healthDetail } from './health.mjs';
+import { requirementsScreen } from './reqscreen.mjs';
 import { boardSummary } from './hub.mjs';
 import { realMs, testClock } from './clock.mjs';
 import { Refusal } from './util.mjs';
 import { packed, MOVING } from './wire.mjs';
 
-// the moments of one build that are kept: a page keeps its moment for the whole visit, so a few are enough
-const MOMENTS = 4;
+// the moments of one build that are kept: a page keeps its moment for the whole visit; fewer than the open pages hold makes every request rebuild its moment
+const MOMENTS = 8;
 
 // the one build of the board that every page shares
 let record = null;
@@ -89,7 +90,7 @@ function detail(job) {
     rec.moved = false;
   }
   try {
-    const value = job.kind === 'summary' ? boardSummary(job.root, job.arg, rec.ctx) : job.kind === 'tag' ? seriesState(rec.ctx, job.arg) : job.kind === 'card' ? cardState(rec.ctx, job.arg, { hubbed: job.hubbed }) : healthDetail(rec.ctx, job.arg);
+    const value = job.kind === 'summary' ? boardSummary(job.root, job.arg, rec.ctx) : job.kind === 'tag' ? seriesState(rec.ctx, job.arg) : job.kind === 'card' ? cardState(rec.ctx, job.arg, { hubbed: job.hubbed }) : job.kind === 'requirements' ? requirementsScreen(rec.ctx, job.arg) : healthDetail(rec.ctx, job.arg);
     return { json: JSON.stringify(value), built };
   } catch (e) {
     if (e instanceof Refusal) return { refusal: e.message, built };

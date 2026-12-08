@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { unheldWaits, unshownWaits } from './waits.mjs';
 import { NEXT } from './store.mjs';
-import { git } from './git.mjs';
+import { git, dirtyFiles } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
 import { targetOf, startOf, criteriaChanged, wordingChanged, mergeInLine, orphanText, keptBranch, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText } from './batches.mjs';
 import { probesDir, runLine, substitute, verdictWord } from './runs.mjs';
@@ -95,7 +95,7 @@ function requirementLines(ctx, c, budget, shown) {
   const b = ctx.board();
   const out = [];
   for (const r of b.requirementsOf(c)) {
-    const head = `   came from the requirement ${r.no} · ${r.title}`;
+    const head = `   came from the requirement ${r.no} · ${r.title}${b.suspended(r) ? ` · stale: suspended until ${b.suspendedUntil(r)}: do not build toward it; your card's own criteria are what you deliver` : ''}`;
     if (shown.has(r.id)) {
       out.push(`${head} (above)`);
       continue;
@@ -109,6 +109,20 @@ function requirementLines(ctx, c, budget, shown) {
     } else out.push(`${head}: its document does not fit here: ${ctx.cmd(`show ${r.no}`)}`);
   }
   return out;
+}
+
+function suspendedOver(b, cards) {
+  const seen = new Map();
+  for (const c of cards) for (const r of b.boundaryOf(c).requirements) if (r.kind === 'requirement' && b.suspended(r)) seen.set(r.id, r);
+  return [...seen.values()].sort((x, y) => x.no - y.no);
+}
+
+function suspendedLines(b, cards) {
+  return suspendedOver(b, cards).map((r) => {
+    const above = b.staleAbove(r);
+    const why = [...(above.length ? [`agreed under the earlier text of ${above.map((x) => `requirement ${x.no}`).join(', ')}`] : []), ...(b.staleQuotes(r).length ? ['its source changed'] : [])].join(', and ');
+    return `- requirement ${r.no} · ${r.title}: stale, ${why}. Suspended until ${b.suspendedUntil(r)}: no finding names it as what it breaks, and nothing goes back because of it.`;
+  });
 }
 
 const RULES_ORDER = 'A rule hangs on the ground in brackets, a tag with the tags above it, an area or a card; one without brackets holds on the whole board. They stand widest first: of two rules here that contradict each other, the lower one holds, and a boundary always holds, over any rule.';
@@ -210,6 +224,21 @@ function answeredLines(b, batch, f) {
   return lines;
 }
 
+// a worker the pause stopped left its work in this checkout as it was: the next one is told what is there, so it goes on instead of starting over
+function pausedLines(ctx, batch) {
+  const b = ctx.board();
+  const ended = [...b.agents.values()].filter((a) => a.ref === batch.id && a.role === 'worker' && a.state !== 'running').sort((x, y) => x.n - y.n);
+  const last = ended.at(-1);
+  if (!last || last.state !== 'paused' || batch.reports.some((r) => r.n > last.n) || !batch.worktree || batch.here) return [];
+  const lines = [`${b.label(last)} worked on this batch until the board was paused (${last.endAt}). It did not finish; the pause used up no attempt, and its work stays in this checkout as it left it.`];
+  const tip = git(batch.worktree, ['log', '-1', '--format=%h %s', ...(batch.base ? [`${batch.base}..HEAD`] : [])], { allowFail: true });
+  lines.push(tip.ok && tip.out ? `Its last commit here: ${tip.out}` : 'It made no commit here.');
+  const dirty = dirtyFiles(batch.worktree, [ctx.rec]);
+  if (dirty.length) lines.push(`Uncommitted changes it left: ${dirty.slice(0, 20).join(', ')}${dirty.length > 20 ? ` and ${dirty.length - 20} more` : ''}`);
+  lines.push('Go on from there: read what it left before you change anything, keep what is right, and do not start over.');
+  return lines;
+}
+
 export function workerBrief(ctx, batch) {
   const b = ctx.board();
   const cards = b.cardsOf(batch.active);
@@ -249,6 +278,7 @@ export function workerBrief(ctx, batch) {
     }
   }
   section(out, 'Cards', cl);
+  section(out, 'Where the previous worker stopped', pausedLines(ctx, batch));
   const takenFromMarkers = batch.state === 'open' && b.markersWaiting(batch);
   if ((batch.state === 'back' || batch.state === 'open') && batch.lastBack) {
     const since = batch.reports.at(-1)?.n ?? 0;
@@ -454,12 +484,13 @@ function checkLines(ctx, b, cards, repo) {
       continue;
     }
     for (const r of bound.requirements) {
+      if (b.suspended(r)) continue;
       if (!reqs.has(r.id)) reqs.set(r.id, { r, cards: [] });
       reqs.get(r.id).cards.push(c.no);
     }
   }
   for (const { r, cards: nos } of reqs.values()) {
-    out.push(`- requirement ${r.no} · ${r.title}   [${b.staleQuotes(r).length ? 'stale' : b.column(r)}] · cards here: ${nos.join(' ')}`);
+    out.push(`- requirement ${r.no} · ${r.title}   [${b.column(r)}] · cards here: ${nos.join(' ')}`);
     r.criteria.forEach((cr, i) => out.push(`   ${i + 1}. ${critText(b, cr)}`));
     if (!r.criteria.length) out.push('   no criterion of its own: its document and its cards say what it holds');
   }
@@ -511,6 +542,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   for (const c of looks) cl.push(...reviewCardLines(ctx, c, review, null, budget, true), `   ${finishedText(b, c)}`, ...exhibitLines(ctx, c));
   section(out, 'Cards in scope', cl);
   section(out, 'What you check', checkLines(ctx, b, cards, review.repo ?? null));
+  section(out, 'Suspended, not yours to enforce', suspendedLines(b, cards));
   if (debt) section(out, 'Waiting for a look', lookLines(b, batches, looks));
   if (debt) section(out, 'Also in this range, not yours to judge', alsoInRange(b, review).map((x) => `B${x.no}, landed at ${short(x.landed.commit)}: ${b.cardsOf(x.active).map((c) => `${c.no} ${c.title}`).join(' · ')}`));
   const saw = [];

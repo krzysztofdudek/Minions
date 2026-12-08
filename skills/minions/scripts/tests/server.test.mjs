@@ -87,6 +87,7 @@ test('server: /state matches board --json; /events emits a change after an appen
     assert.equal(again.code, 0);
     assert.match(again.out, new RegExp(`a server runs already for this record: ${url}`));
     assert.equal(e.ok(['serve', '--status']).trim(), url);
+    // a board that is still being built is answered with a notice at once: the state is asked again until the board is there
     const state = await boardOf(async () => (await fetch(new URL('state', url))).json());
     assert.deepEqual(strip(state), strip(e.json(['board'])));
     for (const k of ['next', 'finished', 'landings', 'rules']) assert.ok(Array.isArray(state[k]), k);

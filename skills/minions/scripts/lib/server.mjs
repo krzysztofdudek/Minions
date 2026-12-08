@@ -197,7 +197,10 @@ export function changeSignature(root) {
 
 export const STATE_MAX_AGE = 30000;
 export const STATE_MOMENT = 1000;
-const STATE_KEEP = 4;
+// the age figures change in steps of this many seconds: each step packs the whole board again for every moment held
+const AGE_STEP = 10;
+// fewer moments than the open pages hold makes every request rebuild its moment
+const STATE_KEEP = 8;
 const STATE_WORKER = fileURLToPath(new URL('./state-worker.mjs', import.meta.url));
 
 // A running engine changes the record every few seconds, and a busy board takes seconds to build;
@@ -417,7 +420,7 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
     send: async (res, since = null) => {
       const a = await answer(since);
       if (a.building) return sendState(res, JSON.stringify({ building: true }), 'identity');
-      const age = Math.round((realMs() - a.h.at) / 1000);
+      const age = Math.floor((realMs() - a.h.at) / (AGE_STEP * 1000)) * AGE_STEP;
       const enc = encodingOf(res.req.headers['accept-encoding']) ?? 'identity';
       sendState(res, await bodyOf(a.h, a.h.since, age, enc), enc, a.rebuilding);
     },
@@ -545,14 +548,15 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
       if (req.method === 'GET' && p === '/icon.svg') return sendStill(res, null, path.join(PAGE_DIR, 'yggdrasil.svg'));
       if (req.method === 'GET' && p.startsWith('/fonts/')) return sendFont(res, p.slice(7));
       if (req.method === 'GET' && p === '/state') {
-        if (!['tag', 'card', 'health'].some((k) => url.searchParams.has(k))) {
+        if (!['tag', 'card', 'health', 'requirements'].some((k) => url.searchParams.has(k))) {
           const since = url.searchParams.has('since') ? Date.parse(url.searchParams.get('since')) : null;
           if (since != null && !Number.isFinite(since)) return sendJson(res, 400, { error: 'since is a time, such as 2026-12-08T09:00:00Z' });
           return await state.send(res, since);
         }
         const detail = url.searchParams.has('tag') ? { kind: 'tag', arg: url.searchParams.get('tag') }
           : url.searchParams.has('card') ? { kind: 'card', arg: url.searchParams.get('card'), hubbed }
-            : { kind: 'health', arg: url.searchParams.get('health') };
+            : url.searchParams.has('requirements') ? { kind: 'requirements', arg: url.searchParams.get('requirements') }
+              : { kind: 'health', arg: url.searchParams.get('health') };
         const r = await state.detail(detail);
         if (r.refusal != null) return sendJson(res, 404, { error: r.refusal });
         return sendPacked(res, r.json);
