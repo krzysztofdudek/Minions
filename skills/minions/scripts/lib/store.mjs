@@ -168,17 +168,58 @@ export function damagedLines(root) {
       continue;
     }
     for (const f of files) {
-      const lines = fs.readFileSync(path.join(dir, f), 'utf8').split('\n');
-      lines.forEach((line, i) => {
-        if (!line.trim() || parseEvent(line)) return;
-        const key = `${f}\n${line}`;
-        if (shown !== 'events' && seen.has(key)) return;
+      for (const { line, text } of damagedOf(path.join(dir, f))) {
+        const key = `${f}\n${text}`;
+        if (shown !== 'events' && seen.has(key)) continue;
         seen.add(key);
-        out.push({ file: `${shown}/${f}`, line: i + 1 });
-      });
+        out.push({ file: `${shown}/${f}`, line });
+      }
     }
   }
   return out;
+}
+
+// The page asks for the damaged lines at every change; a file the record only appends to is read again from where the last
+// reading ended, and the whole file again when it was replaced, shortened or changed before that point.
+const damageCache = new Map();
+const TAIL = 4096;
+
+function readRange(fd, from, to) {
+  const buf = Buffer.alloc(to - from);
+  let got = 0;
+  while (got < buf.length) {
+    const k = fs.readSync(fd, buf, got, buf.length - got, from + got);
+    if (k === 0) break;
+    got += k;
+  }
+  return buf.subarray(0, got);
+}
+
+function damagedOf(file) {
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const st = fs.fstatSync(fd);
+    let at = damageCache.get(file);
+    if (at && (at.ino !== st.ino || at.born !== st.birthtimeMs || st.size < at.size || (st.size === at.size && st.mtimeMs !== at.mtimeMs) || !readRange(fd, Math.max(0, at.size - TAIL), at.size).equals(at.tail))) at = null;
+    if (!at) at = { ino: st.ino, born: st.birthtimeMs, size: 0, mtimeMs: 0, lines: 0, damaged: [], tail: Buffer.alloc(0) };
+    const fresh = readRange(fd, at.size, st.size);
+    const cut = fresh.lastIndexOf(0x0a);
+    const whole = cut >= 0 ? fresh.subarray(0, cut).toString('utf8').split('\n') : [];
+    const damaged = [...at.damaged];
+    whole.forEach((line, i) => {
+      if (line.trim() && !parseEvent(line)) damaged.push({ line: at.lines + i + 1, text: line });
+    });
+    const done = { ino: st.ino, born: st.birthtimeMs, size: at.size + cut + 1, mtimeMs: st.mtimeMs, lines: at.lines + whole.length, damaged };
+    done.tail = Buffer.from(readRange(fd, Math.max(0, done.size - TAIL), done.size));
+    damageCache.set(file, done);
+    const open = fresh.subarray(cut + 1).toString('utf8');
+    return open.trim() && !parseEvent(open) ? [...damaged, { line: done.lines + 1, text: open }] : damaged;
+  } catch {
+    return [];
+  } finally {
+    if (fd != null) fs.closeSync(fd);
+  }
 }
 
 export function withRecordLock(root, fn) {
