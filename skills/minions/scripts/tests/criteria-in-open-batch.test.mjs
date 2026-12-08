@@ -30,13 +30,32 @@ test('criteria changed on a card whose batch is open send the batch back to its 
   assert.match(out, /B1 landed at/);
 }));
 
-test('an edit that leaves the criteria of a card in an open batch as they were sends nothing back', withEnv({}, (e) => {
+test('an edit that leaves the criteria and the title of a card in an open batch as they were sends nothing back, and a new title sends the batch back to its worker', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'page', '--c', '[see] it has a title', '--words', 'make the page']);
   const wt = wtOf(e.ok(['dispatch', '1']));
-  const edited = e.ok(['edit', '1', '--add-c', '[see] it has a title', '--title', 'the page']);
-  assert.doesNotMatch(edited, /back to its worker/);
+  const same = e.ok(['edit', '1', '--add-c', '[see] it has a title', '--title', 'page']);
+  assert.doesNotMatch(same, /back to its worker/);
   assert.equal(e.json(['show', 'B1']).state, 'open');
+  const titled = e.ok(['edit', '1', '--title', 'the page']);
+  assert.match(titled, /B1 carries card 1: back to its worker, which reads the card's new title under Cards/);
+  assert.equal(e.json(['show', 'B1']).state, 'back');
+  commitFile(wt, 'page.txt', 'title\n', '1: title');
+  assert.match(e.ok(['report', 'B1', '--done', 'all', '--note', 'page.txt'], { cwd: wt }), /B1 landed at/);
+}));
+
+test('a new why on a card in an open batch sends the batch back to its worker, and the brief shows it under Cards', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'page', '--why', 'first why', '--c', '[see] it has a title', '--words', 'make the page']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  const edited = e.ok(['edit', '1', '--why', 'second why', '--words', 'a clearer why']);
+  assert.match(edited, /B1 carries card 1: back to its worker, which reads the card's new why under Cards/);
+  assert.equal(e.json(['show', 'B1']).state, 'back');
+
+  const brief = e.ok(['brief', 'B1'], { cwd: wt });
+  assert.match(brief, /why: second why/);
+  assert.match(brief, /What came back[\s\S]*the owner changed the why of card 1 after B1 was sent to its worker/);
+
   commitFile(wt, 'page.txt', 'title\n', '1: title');
   assert.match(e.ok(['report', 'B1', '--done', 'all', '--note', 'page.txt'], { cwd: wt }), /B1 landed at/);
 }));

@@ -465,6 +465,14 @@ export function criteriaChanged(batch) {
   return out;
 }
 
+// the cards whose title or why someone changed since the batch's last report, each with the latest change
+export function wordingChanged(batch) {
+  const since = batch.reports.at(-1)?.n ?? 0;
+  const out = new Map();
+  for (const f of batch.fails) if (f.kind === 'wording' && f.n > since && f.card && batch.active.includes(f.card)) out.set(f.card, f);
+  return out;
+}
+
 function reportRefusal(ctx, what) {
   return new Refusal(`${what}; nothing is recorded`, `do: fix the report, then ${ctx.retry()}`);
 }
