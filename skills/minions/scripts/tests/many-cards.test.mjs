@@ -34,7 +34,7 @@ function probeFor(e, label, file) {
 }
 
 function finding(e, label, about, blocks) {
-  return { plain: 'The owner would lose work.', title: `card ${about} misses a case`, why: 'users hit it', blocks, about, probe: probeFor(e, label, `fixed-${about}.txt`) };
+  return { beyond: true, plain: 'The owner would lose work.', title: `card ${about} misses a case`, why: 'users hit it', blocks, about, probe: probeFor(e, label, `fixed-${about}.txt`) };
 }
 
 function standIns(e) {
@@ -66,7 +66,7 @@ function standIns(e) {
     e.ok(['brief', label, '--code', code]);
     const findings = [];
     if (args[1] === '--debt') {
-      if (!seen.debtReviews++) findings.push(finding(e, label, FOUND_BY_DEBT_REVIEW, false));
+      if (!seen.debtReviews++) findings.push(finding(e, label, FOUND_BY_DEBT_REVIEW, true));
     } else {
       const batch = args[1];
       const nos = cardsOf(batch);
@@ -116,7 +116,7 @@ test('about twelve cards of mixed class and area go through the whole tool to a 
   for (let made = 0; moves.length; made++) {
     assert.ok(made < 60, `the board does not finish: ${JSON.stringify(moves)}`);
     standIn.move(moves[0]);
-    for (const c of e.json(['list', 'cards', '--column', 'ready']).cards) if (!c.tags.length) e.ok(['edit', String(c.no), '--tag', 'feature:work', '--words', 'the work is on']);
+    for (const c of e.json(['list', 'cards', '--column', 'ready']).cards) if (!c.tags.includes('feature:work')) e.ok(['edit', String(c.no), '--tag', 'feature:work', '--words', 'the work is on']);
     moves = e.json(['next']).moves;
   }
 

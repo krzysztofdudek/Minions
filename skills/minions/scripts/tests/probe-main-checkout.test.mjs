@@ -36,7 +36,7 @@ test('a probe a worker reports that names the main checkout does not refuse the 
   git(wt, 'commit', '-q', '-m', '1: page');
   const input = JSON.stringify({
     cards: { 1: { state: 'done', proof: 'shots/pin.png' } },
-    found: [{ plain: 'The owner would lose time.', title: 'header overlaps', why: 'on small screens', kind: 'defect', area: 'ui', probe: `node ${e.dir}/check.mjs` }],
+    found: [{ beyond: true, plain: 'The owner would lose time.', title: 'header overlaps', why: 'on small screens', kind: 'defect', area: 'ui', probe: `node ${e.dir}/check.mjs` }],
   });
   const out = e.ok(['report', 'B1', '-'], { cwd: wt, input });
   assert.match(out, /the probe names the main checkout, .*card filed without it: write the command against \{dir\}, the checkout the probe runs in/);
@@ -82,7 +82,7 @@ test('a probe that names a script by its full path outside the board is refused 
   git(wt, 'commit', '-q', '--allow-empty', '-m', '1: search box');
   const input = JSON.stringify({
     cards: { 1: { state: 'done', proof: 'green' } },
-    found: [{ plain: 'The owner would lose time.', title: 'header overlaps', why: 'on small screens', kind: 'defect', area: 'ui', probe: `node ${red}` }],
+    found: [{ beyond: true, plain: 'The owner would lose time.', title: 'header overlaps', why: 'on small screens', kind: 'defect', area: 'ui', probe: `node ${red}` }],
   });
   assert.match(e.ok(['report', 'B1', '-'], { cwd: wt, input }), /by its full path, outside the board's folder.*card filed without it/);
   assert.ok(e.events().some((x) => x.do === 'card.add' && x.title === 'header overlaps'));

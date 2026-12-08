@@ -255,7 +255,7 @@ test('engine: what is coming next names the engine\'s own review again only whil
 
 test('engine: a batch out of review rounds is coming as a lead call, not as its worker again', withEnv({}, async (e) => {
   setup(e);
-  const CHANGES = APPROVE.replace('findings: []', "findings: [{ plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', blocks: true, about: 1 }]");
+  const CHANGES = APPROVE.replace('findings: []', "findings: [{ beyond: true, plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', blocks: true, about: 1 }]");
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'changes.mjs', CHANGES), '--words', 'use the script']);
   e.ok(['set', 'rounds', '1', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);

@@ -49,11 +49,11 @@ test('a list of cards and a report\'s found entries carry the document as one st
   const wt = wtOf(e.ok(['dispatch', '2']));
   git(wt, 'commit', '-q', '--allow-empty', '-m', '2: page');
   const n = e.events().length;
-  const r = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 2: 'done' }, found: [{ title: 'seen', plain: PLAIN, doc: { text: 'x' } }] }) });
+  const r = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 2: 'done' }, found: [{ beyond: true, title: 'seen', plain: PLAIN, doc: { text: 'x' } }] }) });
   assert.equal(r.code, 1);
   assert.match(r.err, /found entry 1: the document is one string of markdown; nothing is recorded/);
   assert.equal(e.events().length, n);
-  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 2: 'done' }, found: [{ title: 'seen on the way', plain: PLAIN, doc: 'what I saw\n\nin detail' }] }) });
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 2: 'done' }, found: [{ beyond: true, title: 'seen on the way', plain: PLAIN, doc: 'what I saw\n\nin detail' }] }) });
   assert.equal(e.ok(['show', '3', '--doc']), 'what I saw\n\nin detail\n');
 }));
 
