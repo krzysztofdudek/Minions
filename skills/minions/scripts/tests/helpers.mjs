@@ -492,6 +492,7 @@ function explanation(e) {
   return `the logs of the runs and agents this test made, and the engine's state:\n${parts.join('\n')}`;
 }
 
+// the processes still running in a process group: what a killed command left behind in its group, a git call it was waiting on among them
 function groupMembers(pgid) {
   if (!pgid || process.platform === 'win32') return [];
   // the dev container has no ps, so Linux reads the table from /proc, as lib/bounded.mjs does
