@@ -37,6 +37,7 @@ import { clockMs, realMs } from './clock.mjs';
 import { eventsMark } from './store.mjs';
 import { planChanges } from './planchanges.mjs';
 import { untilText } from './later.mjs';
+import { pruningLines, pruningJson, pruningRow, stageText, hangsText } from './requirements.mjs';
 import { questionSay, tickSay, ideaSay, taskSay, mergeSay, laterSay, sayLine } from './foryou.mjs';
 import { saidToday } from './filed.mjs';
 import { planText, changesText, LEVELS } from './planview.mjs';
@@ -600,7 +601,11 @@ export function cmdShow(ctx) {
       const cons = consideredText(b, c);
       if (cons) out.push(cons.replace(/^considered /, 'considered: '));
       if (c.accepted) out.push(`accepted: ${c.accepted.rule}${c.accepted.by && c.accepted.rule !== 'owner' ? ` (${c.accepted.by})` : ''}`);
-      if (c.kind === 'requirement') out.push(`requirement: ${b.column(c)}${c.accepted ? '' : ' when the owner agrees'} · ${requirementText(b, c)}`);
+      if (c.kind === 'requirement') {
+        out.push(`requirement: ${stageText(b, c)} · ${requirementText(b, c)}`);
+        out.push(`hangs under: ${hangsText(b, c)}`);
+      } else if (b.boundaryOf(c).own) out.push(`requirement: its own (${stageText(b, c)}), its criteria its boundary`);
+      else if (b.prunedBy(c).length) out.push(`pruned by ${b.prunedBy(c).map((p) => `X${p.no}`).join(' ')}`);
       out.push(...requirementLines(ctx, c));
       const ev = evidence(ctx, c);
       if (ev.length) {
@@ -633,7 +638,7 @@ export function cmdShow(ctx) {
       for (const r of c.returns) out.push(`returned by the owner: "${r.words ?? r.why}"`);
       if (c.mark) out.push(`${c.mark}${c.markWhy ? `: ${c.markWhy}` : ''}`);
       if (c.doc) out.push(`document (${plural(c.doc.length, 'character')}):`, ...c.doc.split('\n').map((l) => `  ${l}`.trimEnd()));
-      json = { ...json, ...cardJson(ctx, c), holder, changelog: changelogJson(c), decisions: decisionsAboutJson(b, c), difficulty: c.difficulty, pick: c.pick ?? null, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null };
+      json = { ...json, ...cardJson(ctx, c), holder, changelog: changelogJson(c), decisions: decisionsAboutJson(b, c), difficulty: c.difficulty, pick: c.pick ?? null, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null, stage: b.requirementStage(c), ownRequirement: b.boundaryOf(c).own, pruned: b.prunedBy(c).map((p) => `X${p.no}`) };
       break;
     }
     case 'batch': {
@@ -744,6 +749,10 @@ export function cmdShow(ctx) {
     case 'agent':
       out.push(`A${ent.no} ${ent.role} on ${b.label(ent.ref)} · ${ent.state} · model ${ent.model ?? '?'} · pid ${ent.pid}${ent.secs != null ? ` · ${secs(ent.secs)}` : ''}`);
       json = { ...json, role: ent.role, state: ent.state };
+      break;
+    case 'pruning':
+      out.push(...pruningLines(ctx, ent));
+      json = { ...json, ...pruningJson(b, ent) };
       break;
     case 'duty': {
       const d = dutyJson(b, ent);
@@ -929,6 +938,8 @@ export function cmdList(ctx) {
     for (const r of b.reviews.values()) rows.push({ line: `V${r.no} ${r.kind === 'batch' ? b.label(r.batch) : 'debt'} round ${r.round} · ${r.reviewer} · ${r.verdict?.verdict ?? 'open'}`, json: { label: `V${r.no}`, kind: r.kind, verdict: r.verdict?.verdict ?? null } });
   } else if (what === 'decisions') {
     for (const d of [...b.decisions.values()].filter((x) => a.bool('all') || (b.decisionInForce(x) && !b.decisionReach(x).once))) rows.push({ line: `${decisionLine(b, d)}${b.decisionInForce(d) ? '' : ' (ended)'}${d.by !== 'owner' && b.decisionInForce(d) ? `   → ${ctx.m} overturn D${d.no} --words "…" ["<what holds instead>"]` : ''}`, json: { label: `D${d.no}`, text: d.text, scope: b.scopeCardNumbers(d.scope), inForce: b.decisionInForce(d) } });
+  } else if (what === 'prunings') {
+    for (const p of [...b.prunings.values()].filter((x) => a.bool('all') || b.pruningInForce(x))) rows.push(pruningRow(b, p));
   } else if (what === 'questions') {
     for (const q of b.questions.values()) rows.push({ line: `Q${q.no} to ${askedTo(q)}: ${cut(q.text, 100)}${q.answer ? (q.answer.rewritten ? ` · ${q.answer.text}` : ' · answered') : b.withdrawnOf(q) ? ' · withdrawn' : b.toRewrite(q) ? ` · to rewrite: ${rewriteText(b, q)}` : q.default ? ` · default: ${cut(q.default, 40)}` : ''}${q.review ? ` · drift seen by ${b.label(q.review)}` : ''}`, json: { label: `Q${q.no}`, text: q.text, answered: !!q.answer, withdrawn: b.withdrawnOf(q)?.why ?? null, to: q.to, rewrite: b.toRewrite(q), rewriteWhy: b.rewriteWhy(q), parts: partsJson(b, q) } });
   } else if (what === 'agents') {
@@ -943,7 +954,7 @@ export function cmdList(ctx) {
   } else if (what === 'refs') {
     rows.push(...refRows(b));
   } else {
-    throw new Refusal(`list takes cards, batches, runs, probes, reviews, decisions, questions, agents, tags, areas or refs, got ${what}`, `${ctx.m} list cards`);
+    throw new Refusal(`list takes cards, batches, runs, probes, reviews, decisions, prunings, questions, agents, tags, areas or refs, got ${what}`, `${ctx.m} list cards`);
   }
   if (ctx.json) return { [what]: rows.map((r) => r.json) };
   if (!rows.length) ctx.out(`no ${what}`);

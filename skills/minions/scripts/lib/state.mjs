@@ -1212,9 +1212,70 @@ export class Board {
     const k = f.slice(0, i);
     const v = f.slice(i + 1);
     if (k === 'area') return card.area === v || (card.area ?? '').startsWith(v + '/');
-    if (k === 'tag') return card.tags.some((t) => t === v || this.tagAncestors(t).includes(v));
+    if (k === 'tag') return this.hangsUnderTag(card, v);
     if (k === 'card') return v.split(',').some((id) => this.lineage(card).has(id));
     return false;
+  }
+
+  // what hangs under a requirement hangs where that requirement hangs, so a rule or a pruning on a tag reaches the cards cut from a requirement under it
+  hangsUnderTag(card, tag) {
+    const under = (c) => c.tags.some((t) => t === tag || this.tagAncestors(t).includes(tag));
+    if (under(card)) return true;
+    if (!card.from_cards?.length) return false;
+    for (const id of this.lineage(card)) {
+      const r = this.cards.get(id);
+      if (r && r.id !== card.id && r.kind === 'requirement' && under(r)) return true;
+    }
+    return false;
+  }
+
+  // where a requirement hangs: under the requirements it came from, else under its tags, else at the top of the tree
+  requirementParent(card) {
+    const reqs = this.requirementsOf(card);
+    if (reqs.length) return { kind: 'requirement', cards: reqs };
+    if (card.tags.length) return { kind: 'tag', tags: card.tags };
+    return null;
+  }
+
+  // a card cut from no requirement is its own requirement, and its criteria are its boundary
+  boundaryOf(card) {
+    if (card.kind === 'requirement') return { own: false, requirements: [card] };
+    const reqs = this.cardsOf([...this.lineage(card)]).filter((c) => c.kind === 'requirement' && c.id !== card.id).sort(byNo);
+    if (reqs.length) return { own: false, requirements: reqs };
+    return { own: true, requirements: [card], criteria: card.criteria };
+  }
+
+  requirementStage(card) {
+    if (card.kind !== 'requirement' && !this.boundaryOf(card).own) return null;
+    if (this.prunedBy(card).length) return 'pruned';
+    if (card.kind !== 'requirement') return card.accepted ? (this.isDone(card) ? 'delivered' : 'agreed') : 'proposed';
+    if (!card.accepted) return 'proposed';
+    return this.requirementState(card).delivered ? 'delivered' : 'agreed';
+  }
+
+  pruningInForce(p, at) {
+    if (p.lifted) return false;
+    const until = String(p.until ?? '');
+    if (until.startsWith('date:')) return localDay(at) < until.slice(5);
+    if (until.startsWith('tag:')) return !this.tagInClosedBranch(until.slice(4));
+    if (until && !until.startsWith('words:')) {
+      const c = this.cards.get(until);
+      if (c && this.isDone(c)) return false;
+    }
+    return true;
+  }
+
+  prunesCard(p, card) {
+    if (p.on.startsWith('tag:')) return this.hangsUnderTag(card, p.on.slice(4));
+    return this.lineage(card).has(p.on);
+  }
+
+  prunedBy(card) {
+    return [...this.prunings.values()].filter((p) => this.pruningInForce(p) && this.prunesCard(p, card));
+  }
+
+  prunedCards(p) {
+    return [...this.cards.values()].filter((c) => c.mark !== 'dropped' && this.prunesCard(p, c)).sort(byNo);
   }
 
   // Scopes of one kind are alternatives on a rule that meets on one card: it stands where the widest alternative that reached the brief's cards puts it.
@@ -2178,6 +2239,13 @@ const HANDLERS = {
     c.builtTo = null;
     c.tickedDelivered = null;
     if (c.kind === 'requirement') c.cutDone = null;
+  },
+  prune(b, e) {
+    b.create('pruning', e, { on: e.on, what: e.what ?? '', why: e.why ?? '', until: e.until ?? null, lifted: null });
+  },
+  'prune.lift'(b, e) {
+    const p = b.prunings.get(e.pruning);
+    if (p && !p.lifted) p.lifted = { by: e.by, words: e.words ?? null, why: e.why ?? null, n: e.n, at: e.at };
   },
   tick(b, e) {
     const idx = e.index == null ? 'all' : e.index;
