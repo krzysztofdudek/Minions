@@ -5,6 +5,7 @@ import { rootCtx, stateSignature, aged } from './server.mjs';
 import { boardJson, sinceState, withSince } from './views.mjs';
 import { seriesState, cardState } from './live.mjs';
 import { healthDetail } from './health.mjs';
+import { boardSummary } from './hub.mjs';
 import { realMs, testClock } from './clock.mjs';
 import { Refusal } from './util.mjs';
 import { packed, MOVING } from './wire.mjs';
@@ -39,6 +40,8 @@ function ensure(job) {
   const sig = crypto.createHash('sha1').update(stateSignature(job.root, process.env)).digest('hex');
   if (record && record.sig === sig && record.drops === job.drops && realMs() - record.at < job.maxAge) return { rec: record, sig, built: false };
   const at = realMs();
+  // the build it replaces is let go first: the two together held twice the board while the new one was made
+  record = null;
   const ctx = rootCtx(job.root);
   const board = boardJson(ctx);
   record = { sig, at, drops: job.drops, ctx, base: board.board.since, moved: false, dayStart: { board, packs: null }, moments: new Map() };
@@ -86,7 +89,7 @@ function detail(job) {
     rec.moved = false;
   }
   try {
-    const value = job.kind === 'tag' ? seriesState(rec.ctx, job.arg) : job.kind === 'card' ? cardState(rec.ctx, job.arg, { hubbed: job.hubbed }) : healthDetail(rec.ctx, job.arg);
+    const value = job.kind === 'summary' ? boardSummary(job.root, job.arg, rec.ctx) : job.kind === 'tag' ? seriesState(rec.ctx, job.arg) : job.kind === 'card' ? cardState(rec.ctx, job.arg, { hubbed: job.hubbed }) : healthDetail(rec.ctx, job.arg);
     return { json: JSON.stringify(value), built };
   } catch (e) {
     if (e instanceof Refusal) return { refusal: e.message, built };
@@ -94,7 +97,7 @@ function detail(job) {
   }
 }
 
-parentPort.on('message', async (job) => {
+parentPort.on('message', (job) => {
   let reply;
   try {
     adopt(job);
@@ -103,5 +106,4 @@ parentPort.on('message', async (job) => {
     reply = { error: e instanceof Error ? e.message : String(e) };
   }
   parentPort.postMessage({ id: job.id, ...reply });
-  if (process.env.MEMDIAG) { const v = (await import('node:v8')).getHeapStatistics(); process.stderr.write(`DIAG worker ${job.kind} heap ${Math.round(v.used_heap_size/1048576)} total ${Math.round(v.total_heap_size/1048576)} ext ${Math.round(process.memoryUsage().external/1048576)} ab ${Math.round(process.memoryUsage().arrayBuffers/1048576)} rss ${Math.round(process.memoryUsage().rss/1048576)} packs ${reply.packs ? Object.values(reply.packs).map(x=>x.length).join(',') : ''}\n`); }
 });

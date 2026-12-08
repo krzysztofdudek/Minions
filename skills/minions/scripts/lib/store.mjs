@@ -259,16 +259,16 @@ function caughtUp(held, files) {
   return held;
 }
 
-// a thread that hands its builds to another one reads the record seldom, and keeping it there would hold the record twice
-let keeping = true;
-export function keepEvents(on) {
-  keeping = on;
-  if (!on) parsed.clear();
+// a thread that hands the builds of a board to a thread of their own reads that record seldom, and keeping it would hold it twice
+const keptElsewhere = new Set();
+export function keepEventsElsewhere(root) {
+  keptElsewhere.add(root);
+  parsed.delete(root);
 }
 
 export function readEvents(root) {
   const files = eventFiles(root);
-  if (!keeping) return readAll(root, files).events;
+  if (keptElsewhere.has(root)) return readAll(root, files).events;
   let held = parsed.get(root);
   if (held) held = caughtUp(held, files);
   if (!held) {
@@ -276,6 +276,23 @@ export function readEvents(root) {
     parsed.set(root, held);
   }
   return held.events.slice();
+}
+
+// every event of the record, in no set order, without holding them all at once when this thread does not keep the record
+export function eachEvent(root, take) {
+  if (!keptElsewhere.has(root)) {
+    for (const e of readEvents(root)) take(e);
+    return;
+  }
+  for (const file of eventFiles(root)) {
+    const st = fs.statSync(file);
+    if (!st.isFile()) throw new Error(`the record cannot be read: ${file} is not a file`);
+    readLines(file, 0, (line) => {
+      if (!line.trim()) return;
+      const e = parseEvent(line);
+      if (e) take(e);
+    });
+  }
 }
 
 function endsOpen(file) {

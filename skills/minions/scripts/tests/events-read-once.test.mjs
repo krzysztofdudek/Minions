@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv } from './helpers.mjs';
-import { readEvents, sharedEventsDir } from '../lib/store.mjs';
+import { readEvents, sharedEventsDir, keepEventsElsewhere, eachEvent } from '../lib/store.mjs';
 import { fold } from '../lib/state.mjs';
 import { forgetProcessCaches } from '../lib/util.mjs';
 
@@ -69,4 +69,28 @@ test('the boards a process folds from the record it keeps are equal, and folding
   assert.deepEqual([...b.cards.values()].map((c) => [c.no, c.title, c.tags]), [...a.cards.values()].map((c) => [c.no, c.title, c.tags]));
   forgetProcessCaches();
   assert.deepEqual(readEvents(e.dir), events, 'what a fresh read gives is what the kept record holds');
+}));
+
+test('a thread that leaves a record to a thread of its own keeps none of it, and still reads all of it, appends included', withEnv({}, (e) => {
+  const file = board(e);
+  const kept = readEvents(e.dir);
+  assert.equal(readEvents(e.dir)[0], kept[0], 'a record this thread keeps gives the same events again');
+  keepEventsElsewhere(e.dir);
+  const first = readEvents(e.dir);
+  assert.deepEqual(first, kept);
+  assert.notEqual(readEvents(e.dir)[0], first[0], 'each read is a read of its own, and nothing of it is held after');
+  const added = next(first.at(-1), { do: 'run', no: 99, tail: 'appended' });
+  fs.appendFileSync(file, `${JSON.stringify(added)}\n`);
+  assert.equal(readEvents(e.dir).at(-1).tail, 'appended');
+  const seen = [];
+  eachEvent(e.dir, (x) => seen.push(x.id));
+  assert.deepEqual(seen.sort(), readEvents(e.dir).map((x) => x.id).sort(), 'every event is visited once');
+}));
+
+test('every event of a record this thread keeps is visited from what it keeps', withEnv({}, (e) => {
+  board(e);
+  const seen = [];
+  eachEvent(e.dir, (x) => seen.push(x));
+  assert.equal(seen.length, readEvents(e.dir).length);
+  assert.equal(seen[0], readEvents(e.dir)[0]);
 }));
