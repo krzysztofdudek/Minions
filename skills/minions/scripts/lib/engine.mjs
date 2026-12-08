@@ -444,7 +444,10 @@ export class Tick {
     const ctx = this.ctx;
     reconcileRuns(ctx);
     sweepOwed(ctx);
-    for (const e of reconcileAgents(ctx)) this.say(`${this.b.label(e.agent)} ended: ${e.state}`);
+    for (const e of reconcileAgents(ctx)) {
+      this.say(`${this.b.label(e.agent)} ended: ${e.state}`);
+      if (e.note) this.say(e.note);
+    }
     // the landing that runs finishes a half-made one itself
     if (this.lander?.busy || this.sweeper?.busy) return;
     const b = this.b;
@@ -957,7 +960,10 @@ export class Tick {
     const away = drivenElsewhere(this.b, this.ctx.env);
     if (away) {
       reconcileRuns(this.ctx);
-      for (const e of reconcileAgents(this.ctx)) this.say(`${this.b.label(e.agent)} ended: ${e.state}`);
+      for (const e of reconcileAgents(this.ctx)) {
+        this.say(`${this.b.label(e.agent)} ended: ${e.state}`);
+        if (e.note) this.say(e.note);
+      }
       return { done: this.done, started: 0, stop: 'elsewhere', machine: away };
     }
     beginRound(this.ctx);
