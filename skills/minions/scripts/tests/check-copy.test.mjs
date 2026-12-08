@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, wtOf, until } from './helpers.mjs';
+import { landLock } from '../lib/batches.mjs';
 
 // the check writes into the worker's checkout, as the worker does while a check runs, and leaves its own file where it runs
 function checkThatWrites(e, code) {
@@ -67,4 +68,19 @@ test('a check that fails ends its folder too, and the worker\'s checkout keeps w
   assert.equal(fs.existsSync(path.join(wt, 'check-output.txt')), false);
   const [folder] = fs.readFileSync(seen, 'utf8').trim().split('\n');
   assert.equal(fs.existsSync(folder), false, `${folder} stays after its check`);
+}));
+
+test('a check of a batch does not wait for the landing lock its caller holds', withEnv({}, (e) => {
+  const { worker, file } = checkThatWrites(e, 'process.exit(0);');
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${file}`]);
+  e.ok(['add', 'work', '--c', '[run] green', '--words', 'do the work']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  fs.writeFileSync(worker, wt);
+  const release = landLock(null, e.dir);
+  try {
+    const run = e.run(['run', 'fast'], { cwd: wt });
+    assert.equal(run.code, 0, run.all);
+  } finally {
+    release();
+  }
 }));
