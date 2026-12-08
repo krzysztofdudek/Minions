@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, git, PATIENCE, TOOL } from './helpers.mjs';
+import { withEnv, git, PATIENCE, TOOL, explainFailure } from './helpers.mjs';
 import { S, setup, of, settle } from './engine-kit.mjs';
 import { PRESETS } from '../lib/presets.mjs';
 import { buildArgv, promptInput } from '../lib/runners.mjs';
@@ -448,7 +448,7 @@ async function untilFirstEnd(e) {
 
 const addWork = (e) => e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
 
-test('t3-workflow: the checkout T3 made for a finished agent goes with its branch and its dev container, and a line names it', withEnv({}, async (e) => {
+test('t3-workflow: the checkout T3 made for a finished agent goes with its branch and its dev container, and a line names it', withEnv({}, explainFailure(async (e) => {
   const t = fakeT3(e);
   const docker = fakeDocker(e);
   setup(e);
@@ -464,7 +464,7 @@ test('t3-workflow: the checkout T3 made for a finished agent goes with its branc
   assert.equal(git(e.dir, 'branch', '--list', `t3/run-${key}`), '', 'its branch goes with it');
   assert.ok(printed.includes(`the T3 checkout ${wt} of A1 is removed with its branch t3/run-${key} and its dev container`), printed);
   assert.ok(docker.log().includes(`rm -f -v cid-${folderOf(key)}`), docker.log());
-}));
+})));
 
 test('t3-workflow: a T3 checkout with uncommitted changes stays when its agent ends; starting the board here removes it once it is clean, and says how many', withEnv({}, async (e) => {
   const t = fakeT3(e);
