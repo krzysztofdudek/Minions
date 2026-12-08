@@ -253,7 +253,7 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .say a { color: var(--gold); }
 .say code, .fdone code, .dayline code { font: 600 13px var(--mono); color: var(--gold); background: var(--ink); border: 1px solid var(--lit); border-radius: 6px; padding: 1px 7px; white-space: nowrap; }
 .flist.under { gap: 0; margin-top: 4px; }
-.ffold { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 4px; font-size: 13px; color: var(--gray); width: 100%; text-align: left; }
+.ffold { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 4px; font-size: 13px; color: var(--gray); width: 100%; text-align: left; }
 .ffold:hover { color: var(--bone); }
 .ffold .ch { display: inline-block; transition: transform .15s var(--ease); }
 .ffold[aria-expanded="true"] .ch { transform: rotate(90deg); }
@@ -713,14 +713,14 @@ div.ag.ltile:hover { background: transparent; }
 .wplaces { border-right: 1px solid var(--border); }
 .wcards { padding-left: 18px; }
 .wplaces .hint { font-size: 12.5px; color: var(--gray); padding: 4px 8px 10px; }
-.wplaces .ch { flex: none; width: 22px; height: 34px; display: inline-grid; place-items: center; padding: 0; border-radius: 6px; background: none; border: 0; color: var(--gray2); font-size: 15px; }
+.wplaces .ch { flex: none; width: 44px; height: 44px; margin: -5px -11px; display: inline-grid; place-items: center; padding: 0; border-radius: 6px; background: none; border: 0; color: var(--gray2); font-size: 15px; }
 .wplaces .ch:hover { color: var(--bone); background: rgba(255,255,255,.03); }
 .wplaces .ch.nil { visibility: hidden; }
 .wplaces .nm.area { font: 500 13px var(--sans); color: var(--bone); }
 .wplaces .nm.area::before { content: ""; display: inline-block; width: 6px; height: 6px; border: 1px solid var(--gray); border-radius: 2px; margin-right: 8px; vertical-align: 1px; }
 .whead { padding: 2px 0 6px; }
 .wcrumb { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font: 600 13px var(--mono); }
-.wcrumb button { color: var(--gold-dim); }
+.wcrumb button { color: var(--gold-dim); min-height: 44px; margin: -12px 0; display: inline-flex; align-items: center; }
 .wcrumb button:hover { color: var(--gold); }
 .wcrumb button[aria-current="true"] { color: var(--bone); font: 700 17px var(--sans); }
 .wcrumb .gt { color: var(--gray2); }
@@ -823,9 +823,9 @@ div.ag.ltile:hover { background: transparent; }
 .lim { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 0 2px; font-size: 12.5px; color: var(--gray); min-height: 26px; }
 .lim[hidden] { display: none; }
 .lim b { color: var(--bone); font-weight: 600; }
-.lim .tk { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 9px; border: 1px solid var(--lit); border-radius: 20px; color: var(--bone); font-size: 12px; }
+.lim .tk { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: -9px 0; padding: 0 9px; border: 1px solid var(--lit); border-radius: 20px; color: var(--bone); font-size: 12px; }
 .lim .tk:hover { border-color: var(--gold-dim); }
-.lim .clr { color: var(--gold); }
+.lim .clr { color: var(--gold); min-width: 44px; min-height: 44px; margin: -12px -6px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
 .rlegend { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
 .rlegend .rq-mark { top: 3px; }
 .rlegend .rq-mark.a, .rlegend .rq-mark.b { top: 0; }
@@ -1151,7 +1151,7 @@ div.ag.ltile:hover { background: transparent; }
 .nxt .w { color: var(--gray); font-size: 12px; white-space: nowrap; }
 .nxt .more { align-self: flex-start; min-height: 44px; padding: 6px 4px; font-size: 12.5px; color: var(--gray); text-decoration: underline; text-underline-offset: 3px; }
 .body.work > .gone { flex: none; margin: 0; padding: 9px 12px; border: 1px solid rgba(230,161,92,.45); border-radius: 10px; color: var(--amber); font-size: 13px; }
-.kicker a.crumb { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.kicker a.crumb { color: inherit; text-decoration: underline; text-underline-offset: 3px; display: flex; align-items: center; min-height: 44px; margin: -15px 0; }
 .ro-note { margin: 0 0 0 17px; font-size: 12px; color: var(--gray); }
 #app[data-slim] .ro-note { display: none; }
 #app[data-page="card"] .body > .now, #app[data-page="card"] .body > .gone { display: none; }
@@ -1299,7 +1299,7 @@ const S = {
   wv: 'all', why: [], wq: '', warea: null, wref: null, wsugg: false, sinceToday: false, lookedAt: null, phonePane: {},
   folds: new Set(),
   held: { work: 0, queue: 0 }, hover: { work: false, queue: false }, now: false, focus: null, part: null, details: false, focusGone: null, keep: [],
-  planGroup: null, branchSel: null, agentSel: null, treeOpen: new Set(), treeDone: new Set(), treeHits: 0, rfocus: null, rfocusGone: null, rbranch: null, rv: 'all', rq: '', rarea: null, rkind: null, rsugg: false, ropen: new Set(), rShut: new Set(), rShutSig: '', rHits: 0,
+  planGroup: null, branchSel: null, agentSel: null, treeOpen: new Set(), treeDone: new Set(), treeHits: 0, treeAll: 0, treeShut: new Set(), treeLim: new Set(), treeShutSig: '', rfocus: null, rfocusGone: null, rbranch: null, rv: 'all', rq: '', rarea: null, rkind: null, rsugg: false, ropen: new Set(), rShut: new Set(), rShutSig: '', rHits: 0,
   viewKey: null, scrolls: {}, ready: false, booted: false, nextAll: false,
   data: null, shown: null, M: null, MS: null, loadErr: null,
   card: {}, tagData: {}, health: {}
@@ -1574,7 +1574,7 @@ function refreshDetails() {
   if (S.sel) loadCard(S.sel, true);
   const it = S.screen === 'turn' ? curItem() : null;
   if (it && it.card && it.card !== S.sel) loadCard(it.card, true);
-  if (S.screen === 'work') Object.keys(S.tagData).forEach((t) => loadTag(t, true));
+  if (S.screen === 'work') Object.keys(S.tagData).forEach((t) => { if (t === pickKey() || t === S.rfocus || t === S.rbranch) loadTag(t, true); else S.tagData[t].stale = true; });
   if (S.screen === 'health') loadHealth(S.healthSel, true);
 }
 // details come from the board the server holds: one it is still rebuilding is asked again, and one it has not built yet leaves what is shown
@@ -1599,8 +1599,8 @@ function loadCard(no, again) {
 function loadTag(tag, again) {
   const c = S.tagData[tag];
   if (c && c.busy) { c.again = true; return; }
-  if (c && c.data && !again) return;
-  const rec = S.tagData[tag] = Object.assign(c || {}, { busy: true });
+  if (c && c.data && !again && !c.stale) return;
+  const rec = S.tagData[tag] = Object.assign(c || {}, { busy: true, stale: false });
   let changed = false;
   getDetail('state?tag=' + encodeURIComponent(tag), rec, () => loadTag(tag, true)).then((d) => { changed = !same(rec.data, d) || !!rec.err; rec.data = d; rec.err = null; })
     .catch((e) => { if (e.building) return; changed = rec.err !== e.message; rec.err = e.message; })
@@ -2333,6 +2333,36 @@ function areaRow(tag, area, depth) {
     '<button type="button" class="trow rb" data-act="wplace" data-arg="' + esc(arg) + '" data-k="wp-' + esc(arg) + '"' + (chosen ? ' aria-current="true"' : '') + ' aria-label="' + esc(name + ' in ' + tag + '. ' + plural(t.open, 'open card')) + '">' +
     '<span class="nm area">' + esc(name) + '</span><span class="mks">' + placeMarks(t) + '</span><span class="ct">' + (t.open || '') + '</span></button></div></div>';
 }
+// Spec 10: while a view or the field limits the tree, a branch opens by itself when forty cards or fewer match, and above that it stays
+// closed with its counts until he opens it. A tap folds a branch the limit opened, and the fold holds until the limit changes.
+function treeAuto() { return treeLimited() && S.treeAll <= TREE_AUTO; }
+function treeShut() {
+  const sig = JSON.stringify([S.wv, S.why, S.wq.trim(), S.warea, S.wref]);
+  if (S.treeShutSig !== sig) { S.treeShutSig = sig; S.treeShut = new Set(); S.treeLim = new Set(); }
+  return S.treeShut;
+}
+function treeLimOpen() { treeShut(); return S.treeLim; }
+function treeIsOpen(key) {
+  if (treeLimited()) return treeAuto() ? !treeShut().has(key) : treeLimOpen().has(key);
+  return S.treeOpen.has(key);
+}
+function placeHits(key) { const t = placeTally(key, null); return t.open + t.done; }
+// Spec 10: a chain of branches that each hold one matching branch and no matching card of their own shares one row, down to the branch
+// that holds the rest. The row is opened and folded at its foot.
+function treeJoined(key, away) {
+  const X = treeOf(M());
+  const chain = [key];
+  let last = key, under = away;
+  while (treeLimited() && key.charAt(0) !== '~') {
+    if ((X.own[last] || []).some((r) => (X.open(r) || PLAN_DONE.includes(r.column)) && treeMatch(r))) break;
+    const kids = treeKids(last, under).filter((k) => placeHits(k) > 0);
+    if (kids.length !== 1) break;
+    under = under || X.parked(kids[0]);
+    last = kids[0];
+    chain.push(last);
+  }
+  return { chain, last, away: under };
+}
 function placeBranch(key, depth, away) {
   const X = treeOf(M());
   const limited = treeLimited();
@@ -2340,28 +2370,32 @@ function placeBranch(key, depth, away) {
   if (limited && !t.open && !t.done) return '';
   const live = X.tags[key] && X.tags[key].state !== 'closed' && !X.inParked(key);
   if (!limited && live && !t.open && !(pickKey() && (pickKey() === key || branchTags(key).has(pickKey())))) return '';
-  const open = limited || S.treeOpen.has(key);
-  const kids = treeKids(key, away);
-  const areas = X.tags[key] ? placeAreas(key) : [];
+  const J = limited ? treeJoined(key, away) : { chain: [key], last: key, away };
+  const last = J.last;
+  const open = limited ? treeIsOpen(last) : S.treeOpen.has(key);
+  const areaOn = (a) => { const u = placeTally(last, a); return u.open + u.done > 0; };
+  const kids = treeKids(last, J.away).filter((k) => !limited || placeHits(k) > 0);
+  const areas = X.tags[last] ? placeAreas(last).filter((a) => !limited || areaOn(a)) : [];
   const more = kids.length > 0 || areas.length > 0;
-  const chosen = key === PLACE_ALL ? !pickKey() : TREE_NAME[key] ? S.branchSel === key : pickKey() === key && !S.part;
-  const name = TREE_NAME[key] || key;
+  const chosen = key === PLACE_ALL ? !pickKey() : TREE_NAME[key] ? S.branchSel === key : J.chain.includes(pickKey()) && !S.part;
+  const name = J.chain.map((k) => TREE_NAME[k] || k).join(' › ');
   const label = name + '. ' + plural(t.open, 'open card') + (t.owner ? ', ' + plural(t.owner, 'card waits', 'cards wait') + ' on you' : '') + (t.back ? ', ' + plural(t.back, 'card came back', 'cards came back') : '');
   const chev = more
-    ? '<button type="button" class="ch" data-act="wtoggle" data-arg="' + esc(key) + '" data-k="wt-' + esc(key) + '" aria-expanded="' + open + '" aria-label="' + esc((open ? 'Close ' : 'Open ') + name) + '">›</button>'
+    ? '<button type="button" class="ch" data-act="wtoggle" data-arg="' + esc(last) + '" data-k="wt-' + esc(last) + '" aria-expanded="' + open + '" aria-label="' + esc((open ? 'Close ' : 'Open ') + name) + '">›</button>'
     : '<span class="ch nil" aria-hidden="true"></span>';
   const row = '<div class="rw' + (chosen ? ' on' : '') + '">' + chev +
-    '<button type="button" class="trow rb" data-act="wplace" data-arg="' + esc(key) + '" data-k="wp-' + esc(key) + '"' + (chosen ? ' aria-current="true"' : '') + ' aria-label="' + esc(label) + '">' +
+    '<button type="button" class="trow rb" data-act="wplace" data-arg="' + esc(last) + '" data-k="wp-' + esc(last) + '"' + (chosen ? ' aria-current="true"' : '') + ' aria-label="' + esc(label) + '">' +
     '<span class="nm' + (TREE_NAME[key] ? ' dim' : '') + '">' + esc(name) + '</span><span class="mks">' + placeMarks(t) + '</span><span class="ct">' + (t.open || '') + '</span></button></div>';
   const body = open && more
-    ? '<div class="kids">' + kids.map((k) => placeBranch(k, depth + 1, away || X.parked(k))).join('') + areas.map((a) => areaRow(key, a, depth + 1)).join('') + '</div>'
+    ? '<div class="kids">' + kids.map((k) => placeBranch(k, depth + 1, J.away || X.parked(k))).join('') + areas.map((a) => areaRow(last, a, depth + 1)).join('') + '</div>'
     : '';
-  return '<div class="tb d' + Math.min(depth, 4) + (open && more ? ' open' : '') + '" data-branch="' + esc(key) + '">' + row + body + '</div>';
+  return '<div class="tb d' + Math.min(depth, 4) + (open && more ? ' open' : '') + '" data-branch="' + esc(key) + '"' + (J.chain.length > 1 ? ' data-joined="' + esc(J.chain.join(' ')) + '"' : '') + '>' + row + body + '</div>';
 }
 function placesHtml() {
   const X = treeOf(M());
   const pick = pickKey();
   const t = placeTally(PLACE_ALL, null);
+  S.treeAll = treeLimited() ? t.open + t.done : 0;
   const all = '<div class="tb d0" data-branch="' + PLACE_ALL + '"><div class="rw' + (!pick ? ' on' : '') + '"><span class="ch nil" aria-hidden="true"></span>' +
     '<button type="button" class="trow rb" data-act="wplace" data-arg="' + PLACE_ALL + '" data-k="wp-all"' + (!pick ? ' aria-current="true"' : '') + ' aria-label="' + esc('All work. ' + plural(t.open, 'open card')) + '">' +
     '<span class="nm dim">All work</span><span class="mks">' + placeMarks(t) + '</span><span class="ct">' + (t.open || '') + '</span></button></div></div>';
@@ -2374,7 +2408,7 @@ function placesHtml() {
   return '<nav class="wplaces tree" id="wplaces" data-scroll="places" aria-label="Places">' + parts.join('') + '</nav>';
 }
 function wCardRow(r, key, extra) {
-  if (extra === undefined) { const evs = treeEvidenceSpans(r, key); extra = evs ? '<span class="meta ev-line"><span class="pev">' + evs + '</span></span>' : ''; }
+  if (extra === undefined) { const evs = treeEvidenceSpans(r); extra = evs ? '<span class="meta ev-line"><span class="pev">' + evs + '</span></span>' : ''; }
   const X = treeOf(M());
   const live = treeOf(V()).P.rows[r.no] || r;
   const text = live.plain || live.title;
@@ -2397,35 +2431,26 @@ function wCardRow(r, key, extra) {
   if (early.length) meta.push('<span class="al2">built to the earlier text of requirement ' + esc(early.join(', ')) + ', until someone confirms it</span>');
   if (x) meta.push('<span class="cm">' + planMarks(x) + '</span>');
   if (hp) meta.push('<span class="cm"><span class="pchg ' + hp.kind + '">' + (hp.kind === 'done' ? 'done' : 'came back') + '</span></span>');
-  const evWords = treeEvidenceLevels(r, key).map(([l, n]) => n + ' ' + l).join(', ');
+  const evWords = treeEvidenceLevels(r).map(([l, n]) => n + ' ' + l).join(', ');
   const btn = '<button type="button" class="trow rb" data-act="tcard" data-arg="' + esc(pk) + '|' + r.no + '" data-k="tc-' + esc(pk) + '-' + r.no + '"' + (chosen ? ' aria-current="true"' : '') +
     ' aria-label="Card ' + r.no + ': ' + esc(text) + '. ' + esc(treeLive(r).text) + (req ? '. A requirement' : '') + (evWords ? '. Evidence: ' + esc(evWords) : '') + '">' +
     '<span class="no">' + r.no + '</span><span class="tx"><span class="pl">' + esc(text) + '</span>' + (req ? '<span class="tchip">requirement</span>' : '') + (rel ? '<span class="rel">' + rel + '</span>' : '') + '</span>' +
     '<span class="meta">' + meta.join('') + '</span>' + (extra || '') + '</button>';
   return '<div class="cd' + cls + '"' + (x ? ' data-chg="' + esc(x.kinds.join(' ')) + '"' : '') + '><div class="rw' + (chosen ? ' on' : '') + '">' + btn + '</div></div>';
 }
-// A card's row in the loaded state of a tag: under the place it shows in, else under a tag it hangs on, else in the No tag state, which holds the cards with no tag, so All work finds them too.
-function treeRowOf(r, key) {
-  for (const t of [key, ...(r.tags || []), TREE_NOTAG]) {
-    const rec = t && S.tagData[t];
-    const d = rec && rec.data && (rec.data.rows || []).find((x) => x.no === r.no);
-    if (d) return d;
-  }
-  return null;
-}
-function treeEvidenceLevels(r, key) {
-  const d = treeRowOf(r, key);
-  const lv = d ? (d.evidence || []).map((x) => x.level) : [];
+function liveRow(r) { return treeOf(V()).P.rows[r.no] || r; }
+function treeEvidenceLevels(r) {
+  const lv = liveRow(r).levels || [];
   return ['seen', 'said', 'failed', 'pending'].filter((l) => lv.includes(l)).map((l) => [l, lv.filter((x) => x === l).length]);
 }
-function treeEvidenceSpans(r, key) {
-  return treeEvidenceLevels(r, key).map(([l, n]) => ev(l, '', n + ' ' + l)).join(' ');
+function treeEvidenceSpans(r) {
+  return treeEvidenceLevels(r).map(([l, n]) => ev(l, '', n + ' ' + l)).join(' ');
 }
 function treeDoneRow(r, key) {
-  const d = treeRowOf(r, key);
-  const evs = treeEvidenceSpans(r, key);
-  const landed = d && d.landed ? (d.landed.commit ? 'landed ' + d.landed.commit : 'declared done') + ' · ' + (sameDay(ms(d.landed.at), now()) ? clock(ms(d.landed.at)) : dayLabel(ms(d.landed.at))) : '';
-  const extra = [evs ? '<span class="pev">' + evs + '</span>' : '', landed ? '<span class="al2 mono">' + esc(landed) + '</span>' : '', d && d.proof ? '<span class="al2 mono" title="' + esc(d.proof.text) + '">proof ' + esc(d.proof.run) + '</span>' : ''].join('');
+  const d = liveRow(r);
+  const evs = treeEvidenceSpans(r);
+  const landed = d.landed ? (d.landed.commit ? 'landed ' + d.landed.commit : 'declared done') + ' · ' + (sameDay(ms(d.landed.at), now()) ? clock(ms(d.landed.at)) : dayLabel(ms(d.landed.at))) : '';
+  const extra = [evs ? '<span class="pev">' + evs + '</span>' : '', landed ? '<span class="al2 mono">' + esc(landed) + '</span>' : '', d.proof ? '<span class="al2 mono" title="' + esc(d.proof.text) + '">proof ' + esc(d.proof.run) + '</span>' : ''].join('');
   return wCardRow(r, key, extra ? '<span class="meta">' + extra + '</span>' : '');
 }
 function cardsHtml() {
@@ -2490,6 +2515,7 @@ function treePlace(no) {
 function treeReveal(key, no) {
   if (!key) return;
   treeChain(key).forEach((k) => S.treeOpen.add(k));
+  if (treeLimited()) treeChain(key).concat(no != null ? [key] : []).forEach((k) => { treeShut().delete(k); treeLimOpen().add(k); });
   if (no != null) {
     S.treeOpen.add(key);
     const X = treeOf(M());
@@ -2540,9 +2566,6 @@ function treeLoad() {
   const X = treeOf(M());
   const pick = pickKey();
   if (pick && X.tags[pick]) loadTag(pick);
-  else Object.keys(X.tags).forEach((k) => loadTag(k));
-  S.treeDone.forEach((k) => { if (X.tags[k]) loadTag(k); });
-  if (X.noTag.length && !(pick && X.tags[pick])) loadTag(TREE_NOTAG);
 }
 function V() { return S.M || M(); }
 const ROLE_WORD = { worker: 'Worker', reviewer: 'Reviewer', lead: 'Lead' };
@@ -3545,7 +3568,11 @@ const ACT = {
     S.fromTree = true; S.details = false;
     go(planPath(k, null, null, part), true);
   },
-  wtoggle: (a) => { if (S.treeOpen.has(a)) S.treeOpen.delete(a); else S.treeOpen.add(a); savePlanPrefs(); renderPlanList(); },
+  wtoggle: (a) => {
+    if (treeLimited()) { if (treeIsOpen(a)) { treeShut().add(a); treeLimOpen().delete(a); } else { treeShut().delete(a); treeLimOpen().add(a); } }
+    else if (S.treeOpen.has(a)) S.treeOpen.delete(a); else S.treeOpen.add(a);
+    savePlanPrefs(); renderPlanList();
+  },
   wdetails: () => { S.details = true; go(planPath(null), true); },
   tcard: (a) => {
     const i = a.lastIndexOf('|'), key = a.slice(0, i), no = cno(a.slice(i + 1));

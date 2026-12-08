@@ -6,9 +6,10 @@ import { rootCtx, stateSignature, aged } from './server.mjs';
 import { boardJson, sinceState, withSince } from './views.mjs';
 import { seriesState, cardState } from './live.mjs';
 import { healthDetail } from './health.mjs';
+import { boardSummary } from './hub.mjs';
 import { realMs, testClock } from './clock.mjs';
 import { Refusal } from './util.mjs';
-import { readingEvents } from './store.mjs';
+import { readEvents } from './store.mjs';
 import { folding } from './state.mjs';
 import { packed, MOVING } from './wire.mjs';
 
@@ -49,13 +50,16 @@ function ensure(job) {
   const sig = sigOf(job.root);
   if (current(record, sig, job)) return { rec: record, sig, built: false };
   const at = realMs();
+  // the build it replaces is let go first: the two together held twice the board while the new one was made
+  record = null;
   const ctx = rootCtx(job.root);
   const board = boardJson(ctx);
-  record = { sig, at, drops: job.drops, ctx, dayStart: { board, packs: null }, moments: new Map() };
+  record = { sig, at, drops: job.drops, ctx, base: board.board.since, moved: false, dayStart: { board, packs: null }, moments: new Map() };
   return { rec: record, sig, built: true };
 }
 
-// a moment changes only the parts that count from it: they are derived from the shared build, and kept for that moment
+// a moment changes only the parts that count from it: they are derived from the shared build, and kept for that moment.
+// The derivation moves the shared board to the moment, so a summary puts it back to the start of the day first.
 function momentOf(rec, since) {
   if (since == null) return { m: rec.dayStart, fresh: false };
   const held = rec.moments.get(since);
@@ -66,6 +70,7 @@ function momentOf(rec, since) {
   }
   if (rec.moments.size >= MOMENTS) rec.moments.delete(rec.moments.keys().next().value);
   rec.ctx.board().lookFrom(since);
+  rec.moved = true;
   const m = { board: withSince(rec.dayStart.board, sinceState(rec.ctx)), packs: null };
   rec.moments.set(since, m);
   return { m, fresh: true };
@@ -79,6 +84,15 @@ function state(job) {
   if (!built && !fresh && job.have === sig) return { sig, same: true, at: rec.at, took: 0, built };
   m.packs ??= packsOf(m.board);
   return { sig, same: false, at: rec.at, took: realMs() - t0, built, packs: m.packs };
+}
+
+function summary(job) {
+  const { rec, built } = ensure(job);
+  if (rec.moved) {
+    rec.ctx.board().lookFrom(Date.parse(rec.base));
+    rec.moved = false;
+  }
+  return { json: JSON.stringify(boardSummary(job.root, job.arg, rec.ctx)), built };
 }
 
 function pack(job) {
@@ -117,7 +131,8 @@ function refold(job, sig) {
     await new Promise((resolve) => setImmediate(resolve));
     const at = realMs();
     const ctx = rootCtx(job.root);
-    const b = ctx.take(await sliced(folding(await sliced(readingEvents(job.root)))));
+    // this thread keeps what it parsed of the record and reads only what was appended since
+    const b = ctx.take(await sliced(folding(readEvents(job.root))));
     await sliced(settling(b));
     reading = { sig, at, took: realMs() - at, drops: job.drops, ctx };
   })().finally(() => {
@@ -157,6 +172,7 @@ parentPort.on('message', async (job) => {
     adopt(job);
     if (job.kind === 'state') reply = state(job);
     else if (job.kind === 'pack') reply = pack(job);
+    else if (job.kind === 'summary') reply = summary(job);
     else if (job.kind === 'warm') reply = { fresh: readable(job) };
     else reply = await detail(job);
   } catch (e) {

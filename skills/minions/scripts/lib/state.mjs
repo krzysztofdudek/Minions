@@ -44,6 +44,8 @@ export function engineApplies(state, e) {
   return e.by !== 'engine' || (!!state.on && !state.machine);
 }
 
+const SHARED = new Set(['run', 'run.end']);
+
 export function fold(events) {
   return drained(folding(events));
 }
@@ -90,6 +92,7 @@ export class Board {
     this.refStates = new Map();
     this.repointed = new Map();
     this.remotes = new Map();
+    this.branchSettings = new Map();
     this.pushes = new Map();
     this.cis = new Map();
     this.gateRuns = [];
@@ -119,7 +122,10 @@ export class Board {
   branchOf(repo) { return (repo ? this.config.get(`target.${repo}`) : null) ?? this.target; }
   get mode() { return this.init?.mode ?? 'local'; }
 
+  // A process shares the events it read between all the boards it folds (store.mjs), frozen; the handlers below keep and change
+  // parts of them, so a board works on its own copy of each, but for the check runs: they are most of a long record, and no handler changes one.
   apply(e) {
+    if (Object.isFrozen(e) && !SHARED.has(e.do)) e = structuredClone(e);
     this.events.push(e);
     this.byId.set(e.id, e);
     this.n = Math.max(this.n, e.n);
@@ -821,6 +827,7 @@ export class Board {
     const stopped = this.cardsOf([...new Set(said.map((f) => f.stops).filter(Boolean))]).filter((c) => c.accepted && c.mark !== 'dropped' && !this.isDone(c));
     if (stopped.length) out.push({ kind: 'stops', cards: stopped.map((c) => c.no), text: `work you ordered cannot be finished without deciding it: card${stopped.length > 1 ? 's' : ''} ${stopped.map((c) => c.no).join(' ')}` });
     if (said.length >= 3) out.push({ kind: 'again', times: said.length, text: `it came back ${said.length} times` });
+    if (this.branchSetting(card).setting === 'ask') out.push({ kind: 'branch', text: 'its branch is set to ask you' });
     const words = [...new Set(said.map((f) => f.argues?.ref).filter((id) => ['decision', 'question'].includes(this.entity(id)?.kind_)))];
     if (words.length) out.push({ kind: 'words', refs: words.map((id) => this.label(id)), text: `it goes against your words in ${words.map((id) => this.label(id)).join(' ')}` });
     return out;
@@ -1318,6 +1325,55 @@ export class Board {
 
   prunedCards(p) {
     return [...this.cards.values()].filter((c) => c.mark !== 'dropped' && this.prunesCard(p, c)).sort(byNo);
+  }
+
+  // the prunings in force over a place a finding would hang: under these cards and tags, nearest first
+  pruningsOver({ cards = [], tags = [] }) {
+    const under = (tag) => tags.some((t) => t === tag || this.tagAncestors(t).includes(tag)) || cards.some((c) => this.hangsUnderTag(c, tag));
+    const depth = (p) => {
+      if (p.on.startsWith('tag:')) return Infinity;
+      let best = Infinity;
+      for (const c of cards) {
+        let level = [c];
+        const seen = new Set();
+        for (let d = 0; level.length && d < best; d++) {
+          if (level.some((x) => x.id === p.on)) best = d;
+          const next = [];
+          for (const x of level) if (!seen.has(x.id)) { seen.add(x.id); next.push(...this.cameFrom(x)); }
+          level = next;
+        }
+      }
+      return best;
+    };
+    return [...this.prunings.values()]
+      .filter((p) => this.pruningInForce(p) && (p.on.startsWith('tag:') ? under(p.on.slice(4)) : cards.some((c) => this.lineage(c).has(p.on))))
+      .sort((x, y) => depth(x) - depth(y) || y.no - x.no);
+  }
+
+  // who may agree a requirement in a branch: 'written' (the owner's words only), 'decide' (the session too) or 'ask'; the nearest setting holds
+  branchSetting(card) {
+    const order = ['decide', 'written', 'ask'];
+    const pick = (list) => list.reduce((a, x) => (order.indexOf(x.setting) > order.indexOf(a.setting) ? x : a));
+    const seen = new Set();
+    let tags = [];
+    for (let level = [card]; level.length;) {
+      const found = level.map((c) => this.branchSettings.get(c.id)).filter(Boolean);
+      if (found.length) return pick(found);
+      const next = [];
+      for (const c of level) {
+        if (seen.has(c.id)) continue;
+        seen.add(c.id);
+        tags.push(...c.tags);
+        next.push(...this.cameFrom(c).filter((x) => !seen.has(x.id)));
+      }
+      level = next;
+    }
+    for (tags = [...new Set(tags)]; tags.length;) {
+      const found = tags.map((t) => this.branchSettings.get(`tag:${t}`)).filter(Boolean);
+      if (found.length) return pick(found);
+      tags = [...new Set(tags.map((t) => this.tagParent(t)).filter(Boolean))];
+    }
+    return { setting: 'written', on: null };
   }
 
   // Scopes of one kind are alternatives on a rule that meets on one card: it stands where the widest alternative that reached the brief's cards puts it.
@@ -1918,6 +1974,8 @@ function acceptAtAdd(b, card, e) {
   const intake = b.config.get('intake');
   if (intake === 'closed') return null;
   if (card.kind === 'defect' && !e.waits && foundInAskedWork(b, card) && toolSawIt(b, card)) return { rule: 'defect', by: e.by, n: e.n };
+  // a requirement is agreed by the owner's words, or by the session in a branch he set to decide; no rule agrees one for an agent
+  if (card.kind === 'requirement') return null;
   for (const d of b.decisions.values()) {
     if (d.accepts && b.decisionInForce(d, e.at) && b.acceptsMatch(d.accepts, card, e.by)) return { rule: 'decision', decision: d.id, by: e.by, n: e.n };
   }
@@ -2236,7 +2294,7 @@ const HANDLERS = {
   'card.accept'(b, e) {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
-      if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : 'accept', by: e.by, n: e.n };
+      if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : e.session ? 'session' : 'accept', by: e.by, n: e.n };
       if (c) c.considered = null;
       if (c && e.unshown) c.unshownWork = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
       if (c) pinAgreed(c, e);
@@ -2292,7 +2350,24 @@ const HANDLERS = {
     if (c.kind === 'requirement') c.cutDone = null;
   },
   prune(b, e) {
-    b.create('pruning', e, { on: e.on, what: e.what ?? '', why: e.why ?? '', until: e.until ?? null, lifted: null });
+    b.create('pruning', e, { on: e.on, what: e.what ?? '', why: e.why ?? '', until: e.until ?? null, lifted: null, knocks: [] });
+  },
+  // a finding or a proposed requirement that fell under a pruning: it is closed there, and the pruning counts it
+  'prune.knock'(b, e) {
+    const p = b.prunings.get(e.pruning);
+    if (!p) return;
+    p.knocks.push({ title: e.title ?? '', plain: e.plain ?? null, why: e.why ?? null, kind: e.kind ?? null, from: e.from ?? null, card: e.card ?? null, breaks: e.breaks ?? null, beyond: !!e.beyond, argues: e.argues ?? null, named: !!e.named, by: e.by, n: e.n, at: e.at });
+    const c = e.card ? b.cards.get(e.card) : null;
+    if (c && !c.mark) {
+      c.mark = 'dropped';
+      c.markWhy = `under X${p.no}: ${p.what}`;
+      c.markAt = e.at;
+      c.markN = e.n;
+      c.prunedUnder = p.id;
+    }
+  },
+  'branch.set'(b, e) {
+    b.branchSettings.set(e.on, { on: e.on, setting: e.setting, by: e.by, words: e.words ?? null, n: e.n, at: e.at });
   },
   'prune.lift'(b, e) {
     const p = b.prunings.get(e.pruning);

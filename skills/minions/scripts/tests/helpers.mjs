@@ -438,6 +438,8 @@ export class Env {
   }
   async cleanup() {
     testClock.reset();
+    // read before the removal begins: a removal that fails has deleted part of the folder by then
+    const left = leftBehind(this.dir);
     endAgents(this.base);
     // not rmSync's own maxRetries: on Node 22 it does not return while a process still writes into the folder
     for (let i = 0; ; i++) {
@@ -445,7 +447,7 @@ export class Env {
         fs.rmSync(this.base, { recursive: true, force: true });
         return;
       } catch (err) {
-        if (i >= 80 || !['EBUSY', 'EPERM', 'ENOTEMPTY'].includes(err.code)) throw err;
+        if (i >= 80 || !['EBUSY', 'EPERM', 'ENOTEMPTY'].includes(err.code)) throw failing(err, left);
         await new Promise((r) => setTimeout(r, 250));
       }
     }
@@ -515,25 +517,41 @@ function stopsText(started) {
   return `--- minions stops made while this test ran\n${lines.length ? lines.join('\n') : 'none'}`;
 }
 
-function explanation(e) {
-  const local = path.join(e.dir, '.minions', 'local');
+// the last lines of each log that the runs and the agents of a test folder wrote
+function runLogs(dir) {
+  const local = path.join(dir, '.minions', 'local');
   const parts = [];
-  for (const dir of ['runs', 'agents']) {
+  for (const sub of ['runs', 'agents']) {
     let names = [];
     try {
-      names = fs.readdirSync(path.join(local, dir)).filter((n) => n.endsWith('.log')).sort();
+      names = fs.readdirSync(path.join(local, sub)).filter((n) => n.endsWith('.log')).sort();
     } catch {}
     for (const n of names) {
       let text = '';
       try {
-        text = fs.readFileSync(path.join(local, dir, n), 'utf8');
+        text = fs.readFileSync(path.join(local, sub, n), 'utf8');
       } catch {}
-      parts.push(`--- ${dir}/${n}\n${text.split('\n').slice(-300).join('\n')}`);
+      parts.push(`--- ${sub}/${n}\n${text.split('\n').slice(-300).join('\n')}`);
     }
   }
+  return parts;
+}
+
+function explanation(e) {
+  const parts = runLogs(e.dir);
   const board = e.run(['board', '--json']);
   parts.push(`--- minions board --json\n${String(board.all ?? '')}`);
   return `the logs of the runs and agents this test made, and the engine's state:\n${parts.join('\n')}`;
+}
+
+// the logs and the end of the record of a test folder, read before its removal begins
+function leftBehind(dir) {
+  const events = path.join(dir, '.minions', 'events');
+  let record = '';
+  try {
+    record = fs.readdirSync(events).sort().flatMap((f) => fs.readFileSync(path.join(events, f), 'utf8').split(/\r?\n/).filter(Boolean)).slice(-100).join('\n');
+  } catch {}
+  return `the logs of the runs and agents this test made, and the end of its record, read before its folder was removed:\n${runLogs(dir).join('\n')}\n--- the record ends with\n${record}`;
 }
 
 export function script(env, name, code) {
@@ -647,6 +665,10 @@ export function yesterday(e) {
       x.at = new Date(Date.parse(x.at) - 86400000).toISOString().slice(0, 19) + 'Z';
       return JSON.stringify(x);
     };
+    const was = fs.statSync(file).mtimeMs;
     fs.writeFileSync(file, fs.readFileSync(file, 'utf8').split('\n').map(back).join('\n'));
+    // the rewrite keeps the size; a new time tells a process that keeps the record it read that the file changed
+    const at = new Date(Math.max(Date.now(), was + 1000));
+    fs.utimesSync(file, at, at);
   }
 }

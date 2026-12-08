@@ -9,7 +9,7 @@ import { git } from './git.mjs';
 import { settingsFile } from './machine.mjs';
 import { asset, encodingOf, packed, sendAsset, MOVING } from './wire.mjs';
 import { parseArgs } from './args.mjs';
-import { newestEventN } from './store.mjs';
+import { newestEventN, keepEventsElsewhere } from './store.mjs';
 import { readDone } from './done.mjs';
 import { sweepOwed } from './owed.mjs';
 import { sweepShown } from './batches.mjs';
@@ -430,6 +430,7 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
     builds: () => builds,
     state: (since = null) => ask({ kind: 'state', since, have: null }).then((m) => JSON.parse(m.packs.identity)),
     detail: (job) => reader.ask({ ...job, drops, maxAge }),
+    summary: (hubPid) => ask({ kind: 'summary', arg: hubPid }).then((r) => JSON.parse(r.json)),
     close: () => {
       for (const t of timers.values()) clearTimeout(t);
       timers.clear();
@@ -538,6 +539,7 @@ function agentText(root, label, text) {
 }
 
 export function makeServer(root, { token = randomBase36(24), id = randomBase36(16), allowHosts = [], hubbed = false } = {}) {
+  keepEventsElsewhere(root);
   const changes = new Changes(root);
   const state = stateCache(root, { changes, onChange: () => changes.announce() });
   const server = http.createServer(async (req, res) => {
@@ -793,6 +795,7 @@ export async function cmdServe(ctx) {
   const root = ctx.root;
   const shown = host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host.includes(':') ? `[${host}]` : host;
   const allowHosts = [...a.all('allow-host').map(String).filter(Boolean), shown];
+  ctx.invalidate();
   const { server, id, state } = makeServer(root, { allowHosts });
   try {
     port = await listenFree(server, host, port);

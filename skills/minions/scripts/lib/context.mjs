@@ -115,6 +115,11 @@ export class Ctx {
     return this.who.by === 'owner';
   }
 
+  // the session that leads the board with the owner: it records as the lead, and no agent of the board makes the call
+  get isSession() {
+    return ['lead', 'console'].includes(this.who.by) && !this.agentHere();
+  }
+
   blankWords() {
     throw new Refusal('--words holds no letter or digit: those are not the owner\'s words', this.retry(`--words "<the owner's exact words>"`, { drop: ['words'] }));
   }
