@@ -25,7 +25,7 @@ export function lookRaw(l) {
 
 const row = (b, c) => ({ no: c.no, title: c.title, plain: c.plain ?? null, word: planWord(b, c), column: b.column(c) });
 
-// What the owner opens in place from a question: the cards of a tag as Work lists them now, or the cards Work marks as changed since he last marked them seen.
+// What the owner opens in place from a question: the cards of a tag as Work lists them now, or the cards Work marks as changed since the moment of 4.1.
 export function lookJson(b, l) {
   if (l.plan) {
     const cards = [...b.cards.values()].filter((c) => c.tags.includes(l.plan) && c.mark !== 'dropped').sort(byRank).map((c) => row(b, c));

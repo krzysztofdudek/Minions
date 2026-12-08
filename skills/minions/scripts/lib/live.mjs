@@ -354,7 +354,7 @@ function isFail(b, e) {
 }
 
 function sinceSeen(b) {
-  const from = b.seen?.n ?? 0;
+  const from = b.since.n;
   const landedCards = new Set();
   const batches = new Set();
   const red = new Set();
@@ -369,7 +369,7 @@ function sinceSeen(b) {
     else if (e.do === 'batch.revert') reverts++;
   }
   const fixed = [...red].filter((id) => b.batches.get(id)?.state === 'landed').length;
-  return { at: b.seen?.at ?? null, cards: landedCards.size, batches: batches.size, red: red.size, fixed, reverts, words: b.ownerWords(from).length };
+  return { at: b.since.at, cards: landedCards.size, batches: batches.size, red: red.size, fixed, reverts, words: b.ownerWords(from).length };
 }
 
 function today(b) {

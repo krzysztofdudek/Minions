@@ -17,7 +17,7 @@ import { SCRIPT } from './context.mjs';
 import { engineApplies } from './state.mjs';
 import { isSharedRecord, syncInBackground } from './sync.mjs';
 import {
-  PAGE_DIR, PAGE_FILE, PICKER_FILE, TYPES, NO_FRAMES, send, sendJson, sendPacked, sendStill, sendFont, pageWithToken, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer, lookForServer, silentStatus, silentRefusal,
+  PAGE_DIR, PAGE_FILE, TYPES, NO_FRAMES, send, sendJson, sendPacked, sendStill, sendFont, pageWithToken, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer, lookForServer, silentStatus, silentRefusal,
 } from './server.mjs';
 import { userDir, settingsFile, readSettings, machineName } from './machine.mjs';
 import { seatsView, machineCap, capSetting } from './seats.mjs';
@@ -40,10 +40,8 @@ const BOARD_PARTS = [
   'app', '$', '$$', 'CARD_LABEL', 'cno', 'esc', 'MAC', 'MOD', 'IC', 'ic', 'pad', 'ms', 'now', 'clock', 'MONTHS', 'dayLabel', 'sameDay', 'exact', 'ago', 'tm', 'plural', 'cap',
   'PR_PATH', 'prNo', 'prName', 'webUrl', 'cardsTag', 'cardsWord', 'sessionLeads', 'queueItem', 'ownItem', 'stopItems', 'turnOrder',
   'KIND', 'kindOf', 'itemName', 'itemTitle', 'waitsWord', 'sinceWord', 'sayHtml', 'meanwhileText', 'whyHtml', 'optionsHtml', 'lookHtmlOf', 'stageHtml', 'foldHtml', 'putOffHtml', 'viaWord', 'todayHtml',
-  'lookHtml', 'lookItem', 'titleOf', 'whoText', 'heldText', 'boardLine', 'waitRow',
-  'cardName', 'cardsName', 'plain', 'whyNot', 'actWhat', 'refusedText', 'refused',
-  'UNDO_SHOWN_MS', 'UNDO', 'PENDING', 'paintToast', 'noteShows', 'lapseNote', 'showUndo', 'leftScreen', 'toast', 'endUndo', 'doUndo', 'dismissToast',
-  'askedAgain', 'cardsOfHeld', 'unhold', 'HAND', 'fingerOn', 'handBusy', 'QUIET_MS', 'quietTimer', 'armQuiet', 'stirred', 'SENT_WHEN', 'holdAct', 'sendPending', 'flushPending', 'dropPending', 'announce', 'hint', 'focusStage',
+  'lookHtml', 'lookItem', 'sinceMoment', 'sinceWords', 'titleOf', 'whoText', 'heldText', 'boardLine', 'waitRow',
+  'plain', 'whyNot', 'noteTimer', 'note', 'hideNote', 'HAND', 'fingerOn', 'handBusy', 'announce',
   'dlgReturn', 'openLayer', 'closeLayer', 'layerOpen', 'trapTab', 'dlgShell', 'DLG', 'confirmAct', 'DLG.confirmyes', 'isTyping', 'modeFor', 'compact',
 ];
 
@@ -460,7 +458,6 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
       if (p === '/ping') return sendJson(res, 200, { id, hub: true, pid: process.pid });
       if (p === '/' || p === '/index.html') return sendAsset(res, asset(`hub:${token}`, Buffer.from(hubPage(token))), TYPES['.html'], NO_FRAMES);
       if (p === '/icon.svg') return sendStill(res, null, path.join(PAGE_DIR, 'yggdrasil.svg'));
-      if (p === '/picker.js') return sendStill(res, null, PICKER_FILE);
       if (p.startsWith('/fonts/')) return sendFont(res, p.slice(7));
       if (p === '/state') {
         if (url.searchParams.has('scan')) scan();

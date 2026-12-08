@@ -58,20 +58,19 @@ test('an agent only proposes the act: asking records nothing of it, and the owne
   assert.match(e.ok(['show', 'Q1']), /picking it accepts cards 1 2/);
 }));
 
-test('the owner\'s pick on the page records the answer and the act by him, via the board, with the words he gave', withEnv({ git: false }, async (e) => {
+test('the page records no pick: the owner\'s pick said to an agent records the answer and the act by him, with the words he gave', withEnv({ git: false }, async (e) => {
   board(e);
   ask(e, ['--act', '1 accept 1']);
-  const r = await act(e.dir, { do: 'answer', q: 'Q1', text: 'take them', words: 'take them', pick: 1 });
-  assert.equal(r.ok, true, r.said);
-  assert.equal(r.said, 'Q1 answered with option 1: recorded as D1 · option 1 accepts card 1: 1 of the 1 it named let in');
+  assert.equal((await act(e.dir, { do: 'answer', q: 'Q1', text: 'take them', words: 'take them', pick: 1 })).ok, false, 'the page answers nothing');
+  assert.deepEqual(acts(e, 'answer'), []);
+  assert.match(e.ok(['answer', 'Q1', 'take them', '--pick', '1', '--words', 'take them']), /^Q1 answered with option 1: recorded as D1 · option 1 accepts card 1: 1 of the 1 it named let in$/m);
   const [answer] = acts(e, 'answer');
   const [accept] = acts(e, 'card.accept');
-  assert.deepEqual([answer.pick, answer.by, answer.via, answer.words], [1, 'owner', 'board', 'take them']);
-  assert.deepEqual([accept.by, accept.via, accept.words], ['owner', 'board', 'take them']);
+  assert.deepEqual([answer.pick, answer.by, answer.words], [1, 'owner', 'take them']);
+  assert.deepEqual([accept.by, accept.words], ['owner', 'take them']);
   assert.match(e.ok(['list', 'cards']), /^1 · invoice page .* · ready$/m);
   ask(e, ['--act', '2 drop 2']);
-  const typed = await act(e.dir, { do: 'answer', q: 'Q2', text: 'no, the mail can go', words: 'no, the mail can go', pick: 2 });
-  assert.match(typed.said, /option 2 drops card 2/);
+  assert.match(e.ok(['answer', 'Q2', 'no, the mail can go', '--pick', '2', '--words', 'no, the mail can go']), /option 2 drops card 2/);
   assert.deepEqual([acts(e, 'card.mark')[0].words, acts(e, 'card.mark')[0].state], ['no, the mail can go', 'dropped']);
 }));
 
@@ -100,9 +99,7 @@ test('an act refused at the pick still records the answer, says plainly what was
   ask(e, ['--act', '1 put away 1']);
   e.ok(['accept', '1', '--words', 'yes']);
   e.ok(['defer', '1', '--why', 'later', '--words', 'later']);
-  const r = await act(e.dir, { do: 'answer', q: 'Q1', text: 'take them', words: 'take them', pick: 1 });
-  assert.equal(r.ok, true);
-  assert.equal(r.said, 'Q1 answered with option 1: recorded as D1 · not done: putting away card 1, because card 1 is put away already');
+  assert.match(e.ok(['answer', 'Q1', 'take them', '--pick', '1', '--words', 'take them']), /^Q1 answered with option 1: recorded as D1 · not done: putting away card 1, because card 1 is put away already$/m);
   assert.deepEqual(acts(e, 'answer.act').map((x) => [x.pick, x.refused]), [[1, 'card 1 is put away already']]);
   assert.doesNotMatch(e.ok(['next']), /Q1/);
   ask(e, ['--act', '1 accept 2']);
@@ -160,13 +157,12 @@ test('an answer in words whose option asks for an act that already holds is sett
   assert.doesNotMatch(e.ok(['next']), /Q1/);
 }));
 
-test('keep on the page picks the option the work goes on with, and its act; weighty acts are flagged for the page to ask first', withEnv({ git: false }, async (e) => {
+test('the page keeps no default: picking the option the work goes on with through an agent does its act; weighty acts are flagged', withEnv({ git: false }, async (e) => {
   board(e);
   e.ok(['set', 'runner.worker.cmd', 'true {prompt}', '--words', 'w']);
   ask(e, ['--act', '2 accept 1'], { waits: ['--meanwhile', '2'] });
-  const kept = await act(e.dir, { do: 'keep', q: 'Q1' });
-  assert.equal(kept.ok, true, kept.said);
-  assert.match(kept.said, /option 2 accepts card 1/);
+  assert.equal((await act(e.dir, { do: 'keep', q: 'Q1' })).ok, false, 'the page keeps nothing');
+  assert.match(e.ok(['answer', 'Q1', 'keep it', '--pick', '2', '--words', 'keep it']), /option 2 accepts card 1/);
   e.ok(['add', 'invoice list', '--plain', 'The invoice list.', '--c', '[see] it lists them', '--tag', 'invoices', '--words', 'a tag for invoices']);
   assert.equal(ask(e, ['--act', '1 engine on', '--act', '2 put away tag:invoices']).code, 0);
   assert.equal(ask(e, ['--act', '1 accept 2']).code, 0);

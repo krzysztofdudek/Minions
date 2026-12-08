@@ -13,6 +13,9 @@ const STAGE = { doing: 0, checking: 1, ready: 2, owner: 2, agreed: 2, considerin
 const AGENT = { worker: 'in work', reviewer: 'in review', lead: 'the lead decides' };
 const CHECKS = { green: 'checks passed', red: 'checks failed', pending: 'checks running' };
 
+// what Waiting holds (design 4.1): work taken in that does not move, never an idea nobody took in
+const TAKEN_IN = (c, col) => !['ideas', 'considering'].includes(col) && !(col === 'owner' && !c.accepted);
+
 const minutes = (secs) => `${Math.max(0, Math.floor(secs / 60))} min`;
 const prNo = (url) => (/\/(?:pull|pulls|pull-requests|pullrequest|merge_requests)\/(\d+)/i.exec(String(url ?? '')) ?? [])[1] ?? null;
 
@@ -57,7 +60,7 @@ function waitedBy(b) {
 function nextWaits(ctx) {
   const out = new Map();
   try {
-    for (const x of enginePlan(ctx)) if (x.kind === 'worker' && x.waits) for (const no of x.cards) if (!out.has(no)) out.set(no, x.waits);
+    for (const x of enginePlan(ctx)) if (x.waits && (x.kind === 'worker' || (x.kind === 'dispatch' && /free slot/.test(x.waits)))) for (const no of x.cards) if (!out.has(no)) out.set(no, x.waits);
   } catch { /* a board the engine cannot plan for shows no next */ }
   return out;
 }
@@ -69,17 +72,18 @@ function stateOf(b, c, col, cx) {
   const batch = cx.batchOf.get(c.id);
   if (batch?.state === 'back') return { text: `came back · attempt ${Math.max(1, b.attemptsUsed(batch))} of ${b.config.get('attempts')}`, tone: 'back' };
   const own = cx.owner.get(c.no);
-  if (own) return { text: own, tone: 'owner' };
+  if (own) return { text: own, tone: 'owner', ...(TAKEN_IN(c, col) ? { wait: 'owner' } : {}) };
   if (batch?.pr?.url) {
     const gates = b.lastLook(batch)?.gates;
     return { text: `in pull request${prNo(batch.pr.url) ? ` #${prNo(batch.pr.url)}` : ''}${gates && CHECKS[gates] ? ` · ${CHECKS[gates]}` : ''}`, tone: 'plain' };
   }
   const word = col === 'agreed' && b.requirementState(c).changed ? 'changed since agreed' : col === 'owner' && !c.accepted ? 'idea' : WORD[col] ?? col;
   const next = cx.next.get(c.no);
-  if (next && col === 'ready') return { text: `next · waits for ${next}`, tone: 'plain' };
+  if (next && col === 'ready') return { text: `next · waits for ${next}`, tone: 'plain', ...(/free slot/.test(next) ? { wait: 'slot' } : {}) };
   const hold = b.holdingBack(c)[0];
-  if (hold?.kind === 'after') return { text: `${word} · waits for card ${hold.card.no}`, tone: 'plain' };
-  if (hold?.kind === 'question') return { text: `${word} · waits for the answer to Q${hold.question.no}`, tone: 'plain' };
+  const taken = TAKEN_IN(c, col);
+  if (hold?.kind === 'after') return { text: `${word} · waits for card ${hold.card.no}`, tone: 'plain', ...(taken ? { wait: 'card' } : {}) };
+  if (hold?.kind === 'question') return { text: `${word} · waits for the answer to Q${hold.question.no}`, tone: 'plain', ...(taken && hold.question.to === 'outside' ? { wait: 'outside' } : {}) };
   return { text: word, tone: 'plain' };
 }
 
@@ -244,7 +248,7 @@ function changeOf(b, d, upTo, end) {
 }
 
 export function rulesView(b) {
-  const upTo = b.seen?.n ?? b.init?.n ?? 0;
+  const upTo = b.since.n;
   const open = [...b.cards.values()].filter((c) => !CLOSED.includes(b.column(c)));
   const agents = agentsAtWork(b).map((x) => ({ label: `A${x.agent.no}`, role: x.agent.role, cards: b.cardsOf(x.cards) }));
   const among = new Set(b.decisionsInForce().map((d) => d.id));

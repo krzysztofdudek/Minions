@@ -403,14 +403,6 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .body.board { grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; }
 .toolbar .srch { flex: 1 1 180px; max-width: 260px; }
-/* On narrow and mid screens, three filter summaries at 260px push the search box onto the second row; 200px keeps it in the first. */
-#app[data-mode="narrow"] .board-filters .pk-t, #app[data-mode="mid"] .board-filters .pk-t { max-width: 200px; }
-/* Work has four filter summaries: at 1000 and 1100 pixels its search box starts at the 120-pixel minimum, so it stays in the first row and grows into what is left. */
-#app[data-mode="narrow"] .plan-filters .srch, #app[data-mode="mid"] .plan-filters .srch { flex-basis: 120px; }
-.fsheet { padding: 14px 16px 16px; }
-.fsh-h { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-.fsh-h h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 650; }
-.fsh-b { display: grid; gap: 10px; }
 .srch { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px 0 10px; border: 1px solid var(--lit); border-radius: 9px; background: var(--ink); flex: 0 1 220px; min-width: 120px; color: var(--gray); }
 .srch:focus-within { border-color: var(--gold-dim); }
 .srch input { flex: 1; min-width: 0; background: none; border: 0; font-size: 12.5px; }
@@ -758,7 +750,10 @@ div.ag.ltile:hover { background: transparent; }
 .tdet .tro p b { color: var(--bone); font-weight: 600; }
 .pchanged .diff div { white-space: pre-wrap; overflow-wrap: anywhere; }
 .pchg { display: inline-block; font: 500 max(10.5px, var(--t-min, 0px))/16px var(--mono); color: var(--gold); border: 1px solid var(--gold-dim); border-radius: 5px; padding: 0 5px; margin-right: 4px; white-space: nowrap; letter-spacing: 0; }
-.pchg.dropped { color: var(--fail); border-color: rgba(229,103,92,.5); }
+.pchg.dropped, .pchg.back { color: var(--fail); border-color: rgba(229,103,92,.5); }
+.pchg.done { color: var(--proof); border-color: rgba(69,212,131,.45); }
+.say-to { font-size: 12.5px; color: var(--gray); }
+.say-to code { font: 600 12.5px var(--mono); color: var(--gold); background: var(--ink); border: 1px solid var(--lit); border-radius: 6px; padding: 1px 7px; }
 .diff .ad { background: rgba(69,212,131,.07); }
 .diff .ad span:first-child { color: var(--proof); }
 .pchanged dl.kv { margin-top: 8px; }
@@ -770,11 +765,13 @@ div.ag.ltile:hover { background: transparent; }
 .rtools .seg .n { font: 500 max(11px, var(--t-min, 0px)) var(--mono); opacity: .75; margin-left: 3px; }
 .rfind { flex: 1 1 260px; max-width: 520px; min-width: 0; display: flex; flex-direction: column; }
 .rfind .srch { max-width: none; flex: none; }
-.rsugg[hidden] { display: none; }
+.rsugg[hidden], .wsugg[hidden] { display: none; }
+.wseg { display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 100%; }
+.wwhy button { font-size: 12px; }
 #app:not([data-compact]) .rfind { margin-left: auto; }
-.rsugg .k { font: 600 max(10px, var(--t-min, 0px)) var(--mono); letter-spacing: .12em; text-transform: uppercase; }
-.rsugg .v { color: var(--bone); }
-.rsugg .c { font-family: var(--sans); }
+.rsugg .k, .wsugg .k { font: 600 max(10px, var(--t-min, 0px)) var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+.rsugg .v, .wsugg .v { color: var(--bone); }
+.rsugg .c, .wsugg .c { font-family: var(--sans); }
 .lim { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 0 2px; font-size: 12.5px; color: var(--gray); min-height: 26px; }
 .lim[hidden] { display: none; }
 .lim b { color: var(--bone); font-weight: 600; }
@@ -1007,7 +1004,7 @@ div.ag.ltile:hover { background: transparent; }
 #app .toolbar.rtools .seg { display: inline-flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 #app .toolbar.rtools .seg button { white-space: nowrap; flex: none; }
 #app[data-compact] .toolbar.rtools { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
-#app[data-compact] .toolbar.rtools .seg, #app[data-compact] .rfind { max-width: none; width: 100%; flex: none; }
+#app[data-compact] .toolbar.rtools .seg, #app[data-compact] .wseg, #app[data-compact] .rfind { max-width: none; width: 100%; flex: none; }
 .coltabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex: none; }
 .coltabs::-webkit-scrollbar { display: none; }
 .coltabs button { flex: none; height: 32px; padding: 0 11px; border-radius: 9px; color: var(--gray); font-size: 12.5px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); }
@@ -1135,11 +1132,10 @@ div.ag.ltile:hover { background: transparent; }
   </div>
   <nav class="tabbar" id="tabbar" aria-label="Screens"></nav>
   <div class="gseq" id="gseq" aria-hidden="true"></div>
-  <div class="toast" id="toast" role="status" aria-live="polite"><span class="tt" id="toast-t"></span><button class="btn sm" id="toast-u" type="button">Undo</button><button class="btn sm icon quiet" id="toast-x" type="button" aria-label="Dismiss" title="Dismiss"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"><span class="tt" id="toast-t"></span></div>
   <div class="layer" id="layer"></div>
   <div class="sr" id="announce" aria-live="polite"></div>
 </div>
-<script src="picker.js"></script>
 <script>
 (function () {
 'use strict';
@@ -1252,12 +1248,12 @@ const ALL_SCREENS = SCREENS;
 const S = {
   screen: 'work', turnId: null, sel: null,
   ruleSel: null, healthSel: 'protection', mode: 'wide', connected: false, everConnected: false, asOf: null, lastUpdate: null,
-  f: { tags: [], areas: [], refs: [], q: '', label: 'tag', parked: false }, phonePane: {},
+  wv: 'all', why: [], wq: '', warea: null, wref: null, wsugg: false, sinceToday: false, lookedAt: null, phonePane: {},
   folds: new Set(),
   held: { work: 0, queue: 0 }, hover: { work: false, queue: false }, now: false, focus: null, focusGone: null, keep: [], tapGroup: null,
-  planGroup: null, planChanged: false, branchSel: null, agentSel: null, treeOpen: new Set(), treeMore: new Set(), treeDone: new Set(), treeHits: 0, treeShut: new Set(), treeShutSig: '', rfocus: null, rfocusGone: null, rbranch: null, rv: 'all', rq: '', rarea: null, rkind: null, rsugg: false, ropen: new Set(), rShut: new Set(), rShutSig: '', rHits: 0,
+  planGroup: null, branchSel: null, agentSel: null, treeOpen: new Set(), treeMore: new Set(), treeDone: new Set(), treeHits: 0, treeShut: new Set(), treeLim: new Set(), treeShutSig: '', rfocus: null, rfocusGone: null, rbranch: null, rv: 'all', rq: '', rarea: null, rkind: null, rsugg: false, ropen: new Set(), rShut: new Set(), rShutSig: '', rHits: 0,
   viewKey: null, scrolls: {}, ready: false, booted: false, nextAll: false,
-  data: null, shown: null, M: null, MS: null, hide: new Set(), hideCards: new Set(), dropped: null, hideWords: false, loadErr: null,
+  data: null, shown: null, M: null, MS: null, loadErr: null,
   card: {}, tagData: {}, health: {}
 };
 
@@ -1287,19 +1283,14 @@ function waitsOf(c, st) {
   if (/^\[owner\]/.test(pend.text)) return 'tick';
   return 'other';
 }
-function withoutHeldPrs(st, hide) {
-  const m = st.merges;
-  return m && m.batches ? { ...st, merges: { ...m, batches: m.batches.filter((x) => !hide.has('merge-' + x.batch)) } } : st;
-}
 function buildModel(raw) {
-  const st = withoutHeldPrs(raw, S.hide);
+  const st = raw;
   const M = { st, cards: {}, ready: [], ideas: [], considering: [], checking: [], doing: [], done: [], parked: [], doneCount: 0, parkedCount: 0, queue: [], agents: [], running: [], areas: [] };
   const put = (c, col, extra) => { const x = Object.assign({}, c, { col }, extra || {}); M.cards[c.no] = x; return x; };
   const cols = st.columns || {};
   M.requirements = (st.requirements || []).map((c) => put(c, c.column));
-  const shown = (list) => (list || []).filter((c) => !S.hideCards.has(c.no));
-  M.ideas = shown(cols.ideas).map((c) => put(c, 'ideas'));
-  M.considering = shown(cols.considering).map((c) => put(c, 'considering'));
+  M.ideas = (cols.ideas || []).map((c) => put(c, 'ideas'));
+  M.considering = (cols.considering || []).map((c) => put(c, 'considering'));
   M.ready = (cols.ready || []).map((c, i) => put(c, 'ready', { place: i + 1 }));
   M.doing = (cols.doing || []).map((b) => Object.assign({}, b, { cards: (b.cards || []).map((c) => put(c, 'doing', { batch: b.batch })) }));
   M.checking = (cols.checking || []).map((c) => put(c, 'checking'));
@@ -1319,15 +1310,15 @@ function buildModel(raw) {
   M.lead = (st.board || {}).lead || { who: 'nobody', sessions: [] };
   M.tags = st.tags || [];
   M.declared = M.tags.filter((t) => t.declared || t.title);
-  M.queue = waitingOf(st).map(queueItem).concat((st.own || []).filter((t) => !S.hideCards.has(t.no)).map(ownItem), stopItems(M)).filter((w) => !S.hide.has(w.id));
+  M.queue = waitingOf(st).map(queueItem).concat((st.own || []).map(ownItem), stopItems(M));
   const budget = /^the daily budget of .+ is used$/.test(((st.board || {}).engine || {}).why || '');
   M.queue.forEach((w) => { if (budget && w.kind === 'question' && w.by === 'engine' && /budget|limit/i.test(w.title || '')) w.stop = 'budget'; });
   M.queue.sort(turnOrder);
   M.rules = st.rules || [];
   M.rulesEnded = st.rulesEnded || [];
   M.recordedOnce = st.recordedOnce || [];
-  M.words = S.hideWords ? [] : (st.words || []);
-  M.decided = S.hideWords ? [] : (st.decided || []);
+  M.words = st.words || [];
+  M.decided = st.decided || [];
   return M;
 }
 function atWork(L) { return L.running.length + L.handed.length; }
@@ -1404,6 +1395,19 @@ function healthLook(M) { return healthTiles(M).filter((x) => x.level === 'warn' 
 function loopName(st) { const r = (st.board && st.board.root) || ''; const parts = r.split(/[\\/]/).filter(Boolean); return parts[parts.length - 1] || 'Minions'; }
 function shortPath(p) { p = String(p || ''); if (p.length <= 34) return p; return p.slice(0, 14) + '…' + p.slice(-18); }
 
+// The moment what changed counts from (spec 4.1): when the page was last on his screen in this browser, kept for the visit, or the start of today when he asks.
+const SEEN_KEY = 'minions:onscreen:' + location.pathname;
+function lookedAt() {
+  try { const v = Number(localStorage.getItem(SEEN_KEY)); S.lookedAt = v > 0 && v < now() ? v : null; } catch (e) { S.lookedAt = null; }
+  const mark = () => { try { localStorage.setItem(SEEN_KEY, String(now())); } catch (e) { /* a private window keeps no moment, so changes count from the start of today */ } };
+  setInterval(() => { if (document.visibilityState === 'visible') mark(); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') mark(); });
+  window.addEventListener('pagehide', mark);
+}
+function sinceMoment() { return S.sinceToday ? null : S.lookedAt; }
+function sinceWords() { const m = sinceMoment(); return m ? 'since you last looked, ' + (sameDay(m, now()) ? 'at ' + clock(m) : 'on ' + dayLabel(m) + ' at ' + clock(m)) : 'since the start of today'; }
+function sinceFrom(today) { if (today === S.sinceToday) return; S.sinceToday = today; if (S.ready) setTimeout(() => loadState('act'), 0); }
+function stateUrl() { const m = sinceMoment(); return 'state' + (m ? '?since=' + encodeURIComponent(new Date(m).toISOString()) : ''); }
 let loading = null, loadAgain = null;
 async function getJson(url) {
   const r = await fetch(url, { cache: 'no-store' });
@@ -1413,14 +1417,10 @@ async function getJson(url) {
 function loadState(reason) {
   // a refresh that an act asks for keeps its reason while another refresh is in flight, so it is shown at once and not held as a background change
   if (loading) { if (reason === 'act' || !loadAgain) loadAgain = reason; return loading; }
-  loading = getJson('state').then((st) => {
+  loading = getJson(stateUrl()).then((st) => {
     S.fetchedAt = now();
     if (S.ready && reason !== 'act' && S.loadErr == null && !S.stale && S.connected && timeless(S.data) === timeless(st)) { S.lastUpdate = now(); refreshDetails(); return; }
     S.data = st; S.loadErr = null; S.lastUpdate = now();
-    const ids = new Set((st.waiting || []).map((w) => queueItem(w).id));
-    S.hide.forEach((id) => { if (!ids.has(id) && !pendingHides().has(id)) S.hide.delete(id); });
-    if (S.hideWords && !pendingKind('seen')) S.hideWords = false;
-    S.hideCards.forEach((n) => { if (!PENDING.some((p) => cardsOfHeld(p).includes(n))) S.hideCards.delete(n); });
     S.M = buildModel(st);
     const first = !S.ready;
     if (first) { S.MS = S.M; S.ready = true; route(); S.booted = true; document.documentElement.setAttribute('data-ready', '1'); return; }
@@ -1545,9 +1545,8 @@ function catchUp(e) {
 }
 function connect() {
   try { source = new EventSource('events'); } catch (e) { disconnected(); return; }
-  source.addEventListener('hello', (e) => { const was = S.connected, first = !S.everConnected; S.connected = true; S.everConnected = true; S.asOf = null; if (first) catchUp(e); else { loadState('event'); loadDone(); } if (!was && S.ready) { renderRail(); renderHeader(); } });
+  source.addEventListener('hello', (e) => { const was = S.connected, first = !S.everConnected; S.connected = true; S.everConnected = true; S.asOf = null; if (first) catchUp(e); else loadState('event'); if (!was && S.ready) { renderRail(); renderHeader(); } });
   source.addEventListener('change', () => { S.connected = true; loadState('event'); });
-  source.addEventListener('done', loadDone);
   source.onerror = () => { disconnected(); };
 }
 function disconnected() {
@@ -1595,7 +1594,7 @@ function hashParts() {
   (query || '').split('&').filter(Boolean).forEach((x) => { const i = x.indexOf('='); const k = i < 0 ? x : x.slice(0, i); let v = i < 0 ? '' : x.slice(i + 1); try { v = decodeURIComponent(v.replace(/\+/g, ' ')); } catch (e) { /* keeps the raw text */ } q[k] = v; });
   return { p, q };
 }
-const WORK_QUERY = ['view', 'branch', 'agent', 'now', 'by'];
+const WORK_QUERY = ['view', 'branch', 'agent', 'now', 'by', 'reason', 'area', 'ref', 'q', 'since'];
 function route() {
   if (!S.ready) return;
   let { p, q } = hashParts();
@@ -1622,8 +1621,14 @@ function route() {
     const f = p[1] && p[1] !== '-' ? p[1] : null;
     S.focus = f && X.tags[f] ? f : null;
     S.focusGone = f && !X.tags[f] ? f : null;
-    S.planChanged = q.view === 'changed';
-    S.keep = Object.keys(q).filter((k) => !WORK_QUERY.includes(k) || (k === 'view' && q.view !== 'changed')).map((k) => k + (q[k] === '' ? '' : '=' + encodeURIComponent(q[k]).replace(/%3A/gi, ':')));
+    S.rfocus = S.focus; S.rfocusGone = null;
+    S.wv = W_VIEWS[q.view] ? q.view : 'all';
+    S.why = S.wv === 'waiting' && q.reason ? q.reason.split(',').filter((k, i, a) => W_WHY[k] && a.indexOf(k) === i) : [];
+    S.warea = q.area || null;
+    S.wref = q.ref || null;
+    S.wq = q.q || '';
+    sinceFrom(q.since === 'today');
+    S.keep = Object.keys(q).filter((k) => !WORK_QUERY.includes(k) || (k === 'view' && !W_VIEWS[q.view])).map((k) => k + (q[k] === '' ? '' : '=' + encodeURIComponent(q[k]).replace(/%3A/gi, ':')));
     S.now = 'now' in q || ((!!was || prev !== 'work' || !S.booted) && loadNow());
     if (q.agent) S.agentSel = q.agent;
     let key = null;
@@ -1648,6 +1653,7 @@ function route() {
     if (f && !lab && /^D\d+$/.test(f) && !X.tags[f]) { lab = f; f = null; }
     S.rfocus = f && X.tags[f] ? f : null;
     S.rfocusGone = f && !X.tags[f] ? f : null;
+    S.focus = S.rfocus; S.focusGone = null;
     S.rv = RV[q.view] ? q.view : 'all';
     S.rarea = q.area || null;
     S.rkind = R_KINDS.includes(q['agent-kind']) ? q['agent-kind'] : null;
@@ -1664,7 +1670,6 @@ function route() {
   if (prev !== scr) { S.held = { work: 0, queue: 0 }; S.MS = S.M; }
   else if (scr === 'work' && (S.held.work || S.stale) && !holding('work')) { S.held.work = 0; S.stale = false; S.MS = S.M; }
   render();
-  if (prev !== scr) leftScreen();
   if (prev !== scr && S.booted) {
     const h = $('#h1');
     if (h && (!document.activeElement || document.activeElement === document.body || !app.contains(document.activeElement))) h.focus({ preventScroll: true });
@@ -1785,7 +1790,7 @@ function renderRail() {
   $('#rail').innerHTML =
     '<div class="brand"><i aria-hidden="true"></i><b>MINIONS</b></div>' +
     '<div class="loop" title="' + esc(loopName(st) + ' · ' + (b.root || '')) + '"><b>' + esc(loopName(st)) + '</b><small>' + esc(shortPath(b.root)) + '</small></div>' +
-    '<nav class="nav" aria-label="Screens">' + SCREENS.map((s) => '<a href="#/' + s.id + '" data-k="nav-' + s.id + '"' + (S.screen === s.id ? ' aria-current="page"' : '') + ' title="' + s.label + ' · G then ' + s.key.toUpperCase() + '">' + ic(s.id) + '<span class="nl">' + s.label + '</span>' + navInd(s.id) + '<kbd class="hk" aria-hidden="true">G ' + s.key.toUpperCase() + '</kbd></a>').join('') + '</nav>' +
+    '<nav class="nav" aria-label="Screens">' + SCREENS.map((s) => '<a href="#/' + screenPath(s.id) + '" data-k="nav-' + s.id + '"' + (S.screen === s.id ? ' aria-current="page"' : '') + ' title="' + s.label + ' · G then ' + s.key.toUpperCase() + '">' + ic(s.id) + '<span class="nl">' + s.label + '</span>' + navInd(s.id) + '<kbd class="hk" aria-hidden="true">G ' + s.key.toUpperCase() + '</kbd></a>').join('') + '</nav>' +
     '<div class="railfoot">' +
       '<section class="eng bare" aria-label="Engine" data-k="rail-engine"><div class="eng-row"><span class="lamp ' + w.lamp + '" aria-hidden="true"></span><b>' + esc(w.word) + '</b></div><div class="eng-sub">' + esc(sub) + '</div>' +
       '<p class="ro-note">Read only. Agents change the board: tell yours what you want.</p></section>' +
@@ -1795,7 +1800,7 @@ function renderRail() {
 function renderTabbar() {
   if (S.mode !== 'phone') { $('#tabbar').innerHTML = ''; return; }
   const L = S.M;
-  const item = (id, label, extra) => '<a href="#/' + id + '"' + (S.screen === id ? ' aria-current="page"' : '') + ' data-k="tb-' + id + '">' + ic(id) + label + (extra || '') + '</a>';
+  const item = (id, label, extra) => '<a href="#/' + screenPath(id) + '"' + (S.screen === id ? ' aria-current="page"' : '') + ' data-k="tb-' + id + '">' + ic(id) + label + (extra || '') + '</a>';
   const n = thingsOnYou(L);
   $('#tabbar').innerHTML = item('work', 'Work') + item('turn', 'For you', n ? '<span class="badge">' + n + '</span>' : '') + item('rules', 'Rules') + item('health', 'Health');
 }
@@ -1806,10 +1811,6 @@ function hdr(kicker, title, sub, tools) {
 function globalTools() {
   return '<button type="button" class="btn icon quiet" data-act="palette" data-k="h-pal" title="Find (' + MOD + ' K)" aria-label="Find, ' + MOD + ' K">' + ic('search') + '</button>' +
     '<button type="button" class="btn icon quiet hide-ph" data-act="keys" data-k="h-keys" title="Keys (?)" aria-label="All keys">' + ic('help') + '</button>';
-}
-function primaryBtn(label, act, key, opts) {
-  opts = opts || {};
-  return '<button type="button" class="btn primary" data-act="' + act + '" data-k="h-primary"' + (opts.disabled ? ' aria-disabled="true"' : '') + (opts.title ? ' title="' + esc(opts.title) + '"' : '') + '>' + (opts.icon ? ic(opts.icon) : '') + label + (key ? '<kbd>' + key + '</kbd>' : '') + '</button>';
 }
 const SEP = '<span class="sep">·</span>';
 function renderHeader() {
@@ -2014,7 +2015,7 @@ function lookItem(l, it, exUrl) {
   if (!l.plan && !l.changes) return '<li><a href="' + esc(l.url || exUrl(l.exhibit)) + '" target="_blank" rel="noopener noreferrer">' + esc(l.url || l.exhibit) + '</a></li>';
   const cards = l.cards || [];
   const name = l.plan ? 'The branch ' + (l.title ? l.title + ' (' + l.plan + ')' : l.plan) : 'What changed on Work';
-  const facts = l.plan ? plural(cards.length, 'card') + ' · ' + l.accepted + ' already accepted' : cards.length ? plural(cards.length, 'card') + ' changed ' + (l.start ? 'since the board started' : 'since you last marked the changes seen') : 'nothing changed since you last marked the changes seen';
+  const facts = l.plan ? plural(cards.length, 'card') + ' · ' + l.accepted + ' already accepted' : cards.length ? plural(cards.length, 'card') + ' changed ' + (l.start ? 'since the board started' : sinceWords()) : 'nothing changed ' + sinceWords();
   const rows = cards.map((c) => '<li class="qpr" data-k="look-card-' + c.no + '"><span class="ref">card ' + c.no + '</span><span class="qpt">' + esc(c.title) + (c.plain ? '<small>' + esc(c.plain) + '</small>' : '') + '</span><span class="qpw">' + esc(l.changes ? (c.kinds || []).join(', ') : c.word) + '</span></li>').join('');
   const at = it.boardUrl ? '#' + it.boardUrl : '#/';
   const to = at + 'work' + (l.plan ? '/' + encodeURIComponent(l.plan).replace(/%3A/gi, ':') : l.changes ? '?view=changed' : '');
@@ -2027,50 +2028,7 @@ function critList(criteria) {
   return '<ul class="crits">' + criteria.map((k) => { const e = k.evidence || { level: 'pending', text: '' }; const parts = splitCrit(e.text || ''); const detail = noUrl(String(parts.rest || '').indexOf(k.text) === 0 ? parts.rest.slice(k.text.length).replace(/^:\s*/, '') : ''); return '<li><span class="ct">' + esc(k.text) + '</span><span class="mk">' + esc(MARK_WORD(k.by === 'run' ? (k.check ? 'run:' + k.check : 'run') : k.by)) + '</span><span class="cm">' + ev(e.level === 'pending' && k.by === 'owner' ? 'you' : e.level, detail, e.level === 'pending' && k.by === 'owner' ? 'your tick' : null) + '</span></li>'; }).join('') + '</ul>';
 }
 
-function filtered(list) {
-  const f = S.f;
-  const q = f.q.trim().toLowerCase();
-  return list.filter((c) => {
-    if (f.tags.length && !(c.tags || []).some((t) => f.tags.some((v) => (v.endsWith(':') ? t.indexOf(v) === 0 : t === v)))) return false;
-    if (f.areas.length && !f.areas.includes(c.area)) return false;
-    if (f.refs.length && !(c.refs || []).some((r) => f.refs.includes(r))) return false;
-    if (q) { const words = q.split(/\s+/); const hay = (c.no + ' ' + c.title + ' ' + (c.area || '') + ' ' + (c.tags || []).join(' ') + ' ' + (c.refs || []).join(' ') + ' ' + (c.by || '')).toLowerCase(); if (!words.every((w) => hay.includes(w))) return false; }
-    return true;
-  });
-}
-function anyFilter() { return S.f.tags.length || S.f.areas.length || S.f.refs.length || S.f.q.trim(); }
-function filterCount() { return S.f.tags.length + S.f.areas.length + S.f.refs.length; }
-const F_KEY = 'minions:filters:' + location.pathname;
-function loadFilters() {
-  let v = null;
-  try { v = JSON.parse(localStorage.getItem(F_KEY) || 'null'); } catch (e) { v = null; }
-  if (!v || typeof v !== 'object') return;
-  const strs = (x) => (Array.isArray(x) ? x.filter((y) => typeof y === 'string') : []);
-  S.f.tags = strs(v.tags); S.f.areas = strs(v.areas); S.f.refs = strs(v.refs);
-  if (['tag', 'area', 'ref', 'none'].includes(v.label)) S.f.label = v.label;
-  S.f.parked = v.parked === true;
-}
-function saveFilters() { try { localStorage.setItem(F_KEY, JSON.stringify({ tags: S.f.tags, areas: S.f.areas, refs: S.f.refs, label: S.f.label, parked: S.f.parked })); } catch (e) { /* a private window keeps the choice for this visit only */ } }
-function setF(patch) {
-  Object.assign(S.f, patch);
-  saveFilters();
-  render();
-  if ($('#fsh-t')) refreshFilters();
-}
-function openCount(pick) { const n = {}; ['requirements', 'ideas', 'considering', 'ready', 'doing', 'checking'].forEach((id) => colCards(id).forEach((c) => pick(c).forEach((k) => { n[k] = (n[k] || 0) + 1; }))); return (k) => (n[k] ? plural(n[k], 'open card') : 'no open card'); }
 const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
-const LABELS = [['tag', 'Tag'], ['area', 'Area'], ['ref', 'Reference'], ['none', 'None']];
-Picker.define('tag', () => {
-  const L = M();
-  const fam = {};
-  L.tags.forEach((x) => { if (x.family) { const f = fam[x.family] || (fam[x.family] = { n: 0, done: 0, total: 0 }); f.n += 1; f.done += x.done; f.total += x.total; } });
-  const families = Object.keys(fam).sort(natural).map((k) => ({ value: k + ':', label: k + ' · every tag of it', note: plural(fam[k].n, 'tag') + ' · ' + fam[k].done + ' of ' + fam[k].total + ' done', meter: fam[k].total ? fam[k].done / fam[k].total : 0 }));
-  const tags = L.tags.slice().sort((a, b) => natural(a.tag, b.tag)).map((x) => ({ value: x.tag, label: x.tag, note: (x.title && x.title !== x.tag ? x.title + ' · ' : '') + x.done + ' of ' + x.total + ' done' + (x.state === 'closed' ? ' · closed' : x.state === 'parked' ? ' · put away' : ''), meter: x.total ? x.done / x.total : 0 }));
-  return { label: 'Tag', all: 'All tags', multi: true, empty: 'No card carries a tag.', value: S.f.tags, onChange: (v) => setF({ tags: v }), onDone: closeFilterSheet, options: families.concat(tags) };
-});
-Picker.define('area', () => { const L = M(); const n = openCount((c) => (c.area ? [c.area] : [])); return { label: 'Area', all: 'All areas', multi: true, empty: 'No card names an area.', value: S.f.areas, onChange: (v) => setF({ areas: v }), onDone: closeFilterSheet, options: L.areas.slice().sort(natural).map((a) => ({ value: a, label: a, note: n(a) })) }; });
-Picker.define('ref', () => { const L = M(); const n = openCount((c) => c.refs || []); return { label: 'Reference', all: 'All references', multi: true, empty: 'No card carries a reference.', value: S.f.refs, onChange: (v) => setF({ refs: v }), onDone: closeFilterSheet, options: L.refs.slice().sort(natural).map((r) => ({ value: r, label: r, note: n(r) })) }; });
-Picker.define('label', () => ({ label: 'Label on cards', all: 'Tag', multi: false, value: S.f.label, onChange: (v) => setF({ label: v }), options: LABELS.map((x) => ({ value: x[0], label: x[1] })) }));
 function batchOfCard(c) {
   const L = M() || {};
   const open = (L.doing || []).find((x) => (x.cards || []).some((k) => k.no === c.no));
@@ -2141,10 +2099,12 @@ function planOf(L) {
   const titles = L.st.titles || {};
   const rows = {};
   const list = (p.cards || []).map((c, i) => (rows[c.no] = Object.assign({ tags: [], refs: [], after: [], from: [], to: [], waits: [], look: 0, kind: 'task', plain: null, area: null }, c, { title: titles[c.no] == null ? 'card ' + c.no : titles[c.no], idx: i })));
-  const ch = S.hideWords ? { cards: [], counts: {}, others: {} } : p.changes || { cards: [], counts: {}, others: {}, start: true };
+  const ch = p.changes || { cards: [], counts: {}, others: {}, happened: [], start: true };
   const changes = {};
   ch.cards.forEach((x) => { changes[x.no] = x; });
-  return (L.planBuilt = { list, rows, ch, changes });
+  const happened = {};
+  (ch.happened || []).forEach((x) => { if (!happened[x.no]) happened[x.no] = x; });
+  return (L.planBuilt = { list, rows, ch, changes, happened });
 }
 // The tree draws what the board sends: the tags in the order work would be taken, each with its parent and its counts, and the cards in that order with their state in words.
 function treeOf(L) {
@@ -2189,12 +2149,28 @@ function treeCards(key, away) {
   const X = treeOf(M());
   const list = key === TREE_NOTAG ? X.noTag : key === TREE_AWAY ? X.awayCards : key === TREE_FINISHED ? [] : X.own[key] || [];
   return {
-    rows: list.filter((r) => X.open(r) || (away && r.column === 'parked')),
+    rows: list.filter((r) => X.open(r) || (away && r.column === 'parked') || (S.wv === 'changed' && r.column === 'dropped')),
     done: list.filter((r) => PLAN_DONE.includes(r.column)).sort((a, b) => byCardNo(b.no, a.no))
   };
 }
-const treeLimited = () => anyFilter() || S.planChanged;
-function treeMatch(r) { return (!S.planChanged || !!treeOf(M()).P.changes[r.no]) && (!anyFilter() || filtered([Object.assign({}, r, { title: r.title + ' ' + (r.plain || '') })]).length > 0); }
+const W_VIEWS = { all: 'All', waiting: 'Waiting', changed: 'Changed' };
+const W_WHY = { owner: 'on you', card: 'on another card', slot: 'on a free slot', outside: 'on someone outside' };
+function wChange(no) { const P = treeOf(M()).P; return P.changes[no] || P.happened[no] || null; }
+function wWait(no) { return (treeOf(M()).T.cards[no] || {}).wait || null; }
+function wFound(r) {
+  const q = S.wq.trim().toLowerCase();
+  if (!q) return true;
+  const hay = (r.no + ' ' + r.title + ' ' + (r.plain || '') + ' ' + (r.area || '') + ' ' + r.tags.join(' ') + ' ' + r.refs.join(' ')).toLowerCase();
+  return q.split(/\s+/).every((w) => hay.includes(w));
+}
+const treeLimited = () => S.wv !== 'all' || !!S.wq.trim() || !!S.warea || !!S.wref;
+function treeMatch(r) {
+  if (S.wv === 'waiting') { const w = wWait(r.no); if (!w || (S.why.length && !S.why.includes(w))) return false; }
+  if (S.wv === 'changed' && !wChange(r.no)) return false;
+  if (S.warea && r.area !== S.warea) return false;
+  if (S.wref && !r.refs.includes(S.wref)) return false;
+  return wFound(r);
+}
 function treeHits(key, away, seen) {
   seen = seen || new Set();
   if (seen.has(key)) return 0;
@@ -2204,13 +2180,15 @@ function treeHits(key, away, seen) {
 }
 const treeAuto = () => treeLimited() && S.treeHits <= TREE_AUTO;
 // A branch the limit opened by itself folds on a tap until the limit changes (design 5.5).
+// Above the limit for opening by itself, a limited tree starts closed and remembers what he opened until the limit changes (design 5.5).
 function treeShut() {
-  const sig = JSON.stringify([S.f.tags, S.f.areas, S.f.refs, S.f.q.trim(), S.planChanged, S.focus]);
-  if (S.treeShutSig !== sig) { S.treeShutSig = sig; S.treeShut = new Set(); }
+  const sig = JSON.stringify([S.wv, S.why, S.wq.trim(), S.warea, S.wref, S.focus]);
+  if (S.treeShutSig !== sig) { S.treeShutSig = sig; S.treeShut = new Set(); S.treeLim = new Set(); }
   return S.treeShut;
 }
+function treeLimOpen() { treeShut(); return S.treeLim; }
 function treeIsOpen(key, away) {
-  if (treeAuto()) return treeHits(key, away) > 0 && !treeShut().has(key);
+  if (treeLimited()) return treeHits(key, away) > 0 && (treeAuto() ? !treeShut().has(key) : treeLimOpen().has(key));
   return S.treeOpen.has(key);
 }
 function treeChain(key) {
@@ -2236,6 +2214,7 @@ function treePlace(no) {
 function treeReveal(key, no) {
   if (!key) return;
   treeChain(key).forEach((k) => S.treeOpen.add(k));
+  if (treeLimited()) treeChain(key).concat(no != null ? [key] : []).forEach((k) => { treeShut().delete(k); treeLimOpen().add(k); });
   if (no != null) {
     S.treeOpen.add(key);
     const X = treeOf(M());
@@ -2277,21 +2256,39 @@ function treeSubtitle(key, f) {
   if (key === TREE_FINISHED) return plural(treeKids(TREE_FINISHED).length, 'closed branch', 'closed branches');
   return f.title || '';
 }
+// In a limited tree a branch whose only match is one branch below it shares its row with it, down the chain (design 5.5).
+function treeJoined(key, away) {
+  const X = treeOf(M());
+  const chain = [key];
+  let last = key, lastAway = away;
+  while (treeLimited()) {
+    const c = treeCards(last, lastAway);
+    if (c.rows.concat(c.done).some(treeMatch)) break;
+    const under = lastAway || last === TREE_AWAY || X.parked(last);
+    const kids = treeKids(last, under).filter((t) => treeHits(t, under || X.parked(t)) > 0);
+    if (kids.length !== 1 || last.charAt(0) === '~') break;
+    last = kids[0]; lastAway = under || X.parked(last);
+    chain.push(last);
+  }
+  return { chain, last, away: lastAway };
+}
 function treeBranch(key, depth, away) {
   const X = treeOf(M());
-  const f = treeBranchFacts(key);
   if (treeLimited() && !treeHits(key, away)) return '';
-  const opened = treeIsOpen(key, away);
-  const chosen = S.branchSel === key && S.sel == null;
-  const name = TREE_NAME[key] || key;
-  const special = key.charAt(0) === '~';
+  const J = treeJoined(key, away);
+  const last = J.last;
+  const f = treeBranchFacts(last);
+  const opened = treeIsOpen(last, J.away);
+  const chosen = J.chain.includes(S.branchSel) && S.sel == null;
+  const name = J.chain.map((k) => TREE_NAME[k] || k).join(' › ');
+  const special = last.charAt(0) === '~';
   const chip = !special && f.state === 'closed' ? '<span class="tchip">closed</span>' : !special && f.state === 'parked' ? '<span class="tchip">put away</span>' : '';
   const counts = treeLimited() ? '<span class="ct">' + treeHits(key, away) + '</span>' : '<span class="bar" aria-hidden="true"><i style="width:' + (f.all ? Math.round(100 * f.done / f.all) : 0) + '%"></i></span><span class="ct">' + f.done + '/' + f.all + '</span>';
-  const label = name + (f.title ? ', ' + f.title : '') + '. ' + f.done + ' of ' + f.all + ' done' + (f.owner ? ', ' + plural(f.owner, 'card waits', 'cards wait') + ' on you' : '') + (f.back ? ', ' + plural(f.back, 'agent') + ' came back' : '') + (f.work ? ', ' + plural(f.work, 'agent') + ' at work' : '');
-  const head = '<div class="rw' + (chosen ? ' on' : '') + '"><button type="button" class="trow rb" data-act="tbranch" data-arg="' + esc(key) + '" data-k="tb-' + esc(key) + '" aria-expanded="' + opened + '" aria-label="' + esc(label) + '"' + (chosen ? ' aria-current="true"' : '') + '>' +
-    '<span class="ch" aria-hidden="true">›</span><span class="nm' + (special ? ' dim' : '') + '">' + esc(name) + '</span>' + chip + '<span class="tt">' + esc(treeSubtitle(key, f)) + '</span>' +
+  const label = name + (f.title ? ', ' + f.title : '') + '. ' + (treeLimited() ? plural(treeHits(key, away), 'card') + ' match' : f.done + ' of ' + f.all + ' done') + (f.owner ? ', ' + plural(f.owner, 'card waits', 'cards wait') + ' on you' : '') + (f.back ? ', ' + plural(f.back, 'agent') + ' came back' : '') + (f.work ? ', ' + plural(f.work, 'agent') + ' at work' : '');
+  const head = '<div class="rw' + (chosen ? ' on' : '') + '"><button type="button" class="trow rb" data-act="tbranch" data-arg="' + esc(last) + '" data-k="tb-' + esc(key) + '" aria-expanded="' + opened + '" aria-label="' + esc(label) + '"' + (chosen ? ' aria-current="true"' : '') + '>' +
+    '<span class="ch" aria-hidden="true">›</span><span class="nm' + (special ? ' dim' : '') + '">' + esc(name) + '</span>' + chip + '<span class="tt">' + esc(treeSubtitle(last, f)) + '</span>' +
     '<span class="mks">' + treeMarks(f) + counts + '</span></button></div>';
-  return '<div class="tb d' + Math.min(depth, 4) + (opened ? ' open' : '') + '" data-branch="' + esc(key) + '">' + head + (opened ? '<div class="kids">' + treeBody(key, depth + 1, away || key === TREE_AWAY || X.parked(key)) + '</div>' : '') + '</div>';
+  return '<div class="tb d' + Math.min(depth, 4) + (opened ? ' open' : '') + '" data-branch="' + esc(key) + '"' + (J.chain.length > 1 ? ' data-joined="' + esc(J.chain.join(' ')) + '"' : '') + '>' + head + (opened ? '<div class="kids">' + treeBody(last, depth + 1, J.away || last === TREE_AWAY || X.parked(last)) + '</div>' : '') + '</div>';
 }
 // A row keeps the place it had when he started reading; its words come from the newest state, and a card that got done meanwhile says so where it stands (design 5.7).
 function treeLive(r) {
@@ -2323,10 +2320,12 @@ function treeCardRow(r, key, cut, extra) {
   const early = planEarlier(r.no);
   if (early.length) meta.push('<span class="al2">built to the earlier text of requirement ' + esc(early.join(', ')) + ', until someone confirms it</span>');
   if (x) meta.push('<span class="cm">' + planMarks(x) + '</span>');
+  const hp = S.wv === 'changed' ? X.P.happened[r.no] : null;
+  if (hp) meta.push('<span class="cm"><span class="pchg ' + hp.kind + '">' + (hp.kind === 'done' ? 'done' : 'came back') + '</span></span>');
   const also = r.tags.filter((t) => t !== key && X.tags[t]);
   if (also.length && key.charAt(0) !== '~') meta.push('<span class="al2">also under ' + esc(also.join(', ')) + '</span>');
   const chosen = S.sel === r.no && S.planGroup === key;
-  const cls = (req ? ' rq' : '') + (opened ? ' open' : '') + (PLAN_DONE.includes(r.column) || treeLive(r).tone === 'done' ? ' done' : '') + (x && x.struck ? ' gone' : '') + (x ? ' chg' : '');
+  const cls = (req ? ' rq' : '') + (opened ? ' open' : '') + (PLAN_DONE.includes(r.column) || treeLive(r).tone === 'done' ? ' done' : '') + (x && x.struck ? ' gone' : '') + (x || hp ? ' chg' : '');
   const btn = '<button type="button" class="trow rb" data-act="tcard" data-arg="' + esc(key) + '|' + r.no + '" data-k="tc-' + esc(key) + '-' + r.no + '"' + (fold ? ' aria-expanded="' + opened + '"' : '') + (chosen ? ' aria-current="true"' : '') +
     ' aria-label="Card ' + r.no + ': ' + esc(text) + '. ' + esc(treeLive(r).text) + (req ? '. A requirement' : '') + '">' +
     '<span class="ch' + (fold ? '' : ' nil') + '" aria-hidden="true">›</span><span class="no">' + r.no + '</span><span class="tx"><span class="pl">' + esc(text) + '</span>' + (req ? '<span class="tchip">requirement</span>' : '') + '<span class="meta">' + meta.join('') + '</span>' + (extra || '') + '</span></button>';
@@ -2359,7 +2358,8 @@ function treeBody(key, depth, away) {
   let h = kids + (more ? top.slice(0, TREE_SHOWN) : top).map((r) => treeCardRow(r, key, cutOf[r.no])).join('');
   if (top.length > TREE_SHOWN) h += '<button type="button" class="fold" data-act="tmore" data-arg="' + esc(key) + '" data-k="tm-' + esc(key) + '" aria-expanded="' + !more + '">' + (more ? 'Show ' + (top.length - TREE_SHOWN) + ' more' : 'Show the first ' + TREE_SHOWN + ' only') + '</button>';
   const done = c.done.filter(treeMatch);
-  if (done.length) {
+  if (done.length && treeLimited()) h += '<div class="dn">' + done.map((r) => treeDoneRow(r, key)).join('') + '</div>';
+  else if (done.length) {
     const shown = S.treeDone.has(key);
     h += '<button type="button" class="fold" data-act="tdone" data-arg="' + esc(key) + '" data-k="td-' + esc(key) + '" aria-expanded="' + shown + '">' + done.length + ' done · <u>' + (shown ? 'hide' : 'show') + '</u></button>';
     if (shown) h += '<div class="dn">' + done.map((r) => treeDoneRow(r, key)).join('') + '</div>';
@@ -2381,10 +2381,11 @@ function treeHtml() {
   }
   const shown = parts.filter(Boolean);
   const flat = X.flat && !fx ? '<p class="hint" data-k="tree-flat">No tag has a parent yet, so this is a flat list. Ask an agent to arrange them: a release, its features, their parts.</p>' : '';
-  const only = S.planChanged ? '<p class="hint" data-k="tree-changed">Only what changed since you last looked: ' + plural(S.treeHits, 'card') + '. <a class="lnk" href="#/' + focusPath(S.focus) + '" data-k="t-all">Show all the work</a></p>' : '';
-  if (!shown.length && S.planChanged && !anyFilter()) return '<div class="empty" data-k="tree-nochange"><span><b>Nothing changed since you last looked.</b><a class="lnk" href="#/' + focusPath(S.focus) + '" data-k="t-all">Show all the work</a></span></div>';
-  if (!shown.length) return only + flat + '<div class="empty"><span><b>Nothing here matches.</b>Something is limited above. <button type="button" class="lnk" data-act="clearf">Clear</button></span></div>';
-  return only + flat + '<div class="tree" role="list" aria-label="' + (fx ? 'The branch ' + esc(fx) : 'The tree of work') + '">' + shown.join('') + '</div>';
+  const plainView = !S.wq.trim() && !S.warea && !S.wref;
+  if (!shown.length && S.wv === 'changed' && plainView) return '<div class="empty" data-k="tree-nochange"><span><b>Nothing changed ' + esc(sinceWords()) + '.</b>' + (S.lookedAt && !S.sinceToday ? '<button type="button" class="lnk" data-act="wsince" data-k="t-today">Count from the start of today</button> · ' : '') + '<button type="button" class="lnk" data-act="wview" data-arg="all" data-k="t-all">Show all the work</button></span></div>';
+  if (!shown.length && S.wv === 'waiting' && plainView) return '<div class="empty" data-k="tree-nowait"><span><b>Nothing waits' + (S.why.length ? ' ' + esc(S.why.map((k) => W_WHY[k]).join(' or ')) : '') + '.</b>Work that was taken in moves. <button type="button" class="lnk" data-act="wview" data-arg="all" data-k="t-all">Show all the work</button></span></div>';
+  if (!shown.length) return flat + '<div class="empty" data-k="tree-nomatch"><span><b>Nothing here matches.</b>Something is limited above. <button type="button" class="lnk" data-act="wclear" data-k="t-clear">Clear</button></span></div>';
+  return flat + '<div class="tree" role="list" aria-label="' + (fx ? 'The branch ' + esc(fx) : 'The tree of work') + '">' + shown.join('') + '</div>';
 }
 function treeLoad() {
   if (S.screen !== 'work') return;
@@ -2486,26 +2487,73 @@ function renderNow() {
   el.outerHTML = nowHtml();
   restoreView(v);
 }
+function wCounts() {
+  const X = treeOf(M());
+  const inF = S.focus && X.tags[S.focus] ? focusNos() : null;
+  const n = { waiting: 0, changed: 0, why: { owner: 0, card: 0, slot: 0, outside: 0 } };
+  X.P.list.forEach((r) => { if (inF && !inF.has(r.no)) return; const w = wWait(r.no); if (w) { n.waiting++; n.why[w]++; } if (wChange(r.no)) n.changed++; });
+  return n;
+}
+// The card that holds the most others back, among the work in focus.
+function wHolder() {
+  const X = treeOf(M());
+  const inF = S.focus && X.tags[S.focus] ? focusNos() : null;
+  let top = null;
+  Object.keys(X.T.cards).forEach((k) => { const no = cno(k); const h = X.T.cards[k].holds || 0; if (h && (!inF || inF.has(no)) && (!top || h > top.n)) top = { no, n: h }; });
+  return top;
+}
+function wViews() {
+  const n = wCounts();
+  const seg = '<div class="seg wviews" id="wviews" role="group" aria-label="What to show">' + Object.keys(W_VIEWS).map((k) => '<button type="button" data-act="wview" data-arg="' + k + '" data-k="wv-' + k + '" aria-pressed="' + (S.wv === k) + '">' + W_VIEWS[k] + (k !== 'all' ? ' <span class="n">' + n[k] + '</span>' : '') + '</button>').join('') + '</div>';
+  const why = S.wv === 'waiting' ? '<div class="seg wwhy" role="group" aria-label="Waits">' + Object.keys(W_WHY).map((k) => '<button type="button" data-act="wwhy" data-arg="' + k + '" data-k="ww-' + k + '" aria-pressed="' + S.why.includes(k) + '">' + W_WHY[k] + ' <span class="n">' + n.why[k] + '</span></button>').join('') + '</div>' : '';
+  return '<div class="wseg" id="wseg">' + seg + why + '</div>';
+}
+function wSuggest(L) {
+  const q = S.wq.trim().toLowerCase();
+  const none = '<div class="sugg wsugg" id="wsugg" hidden></div>';
+  if (q.length < 2 || !S.wsugg) return none;
+  const out = [];
+  (L.areas || []).filter((a) => a.toLowerCase().includes(q)).slice(0, 3).forEach((a) => out.push(['area', a, 'Area', a, 'cards in it']));
+  (L.refs || []).filter((r) => r.toLowerCase().includes(q)).slice(0, 3).forEach((r) => out.push(['ref', r, 'Ticket', r, 'cards that name it']));
+  treeOf(L).T.tags.filter((t) => t.tag.toLowerCase().includes(q)).slice(0, 3).forEach((t) => out.push(['branch', t.tag, 'Branch', t.tag, 'focus on it']));
+  if (!out.length) return none;
+  return '<div class="sugg wsugg" id="wsugg" role="list" aria-label="Limit to">' + out.map((x) => '<button type="button" data-act="wsugg" data-arg="' + x[0] + '|' + esc(x[1]) + '" data-k="ws-' + x[0] + '-' + esc(x[1]) + '"><span class="k">' + x[2] + '</span> <span class="v">' + esc(x[3]) + '</span> <span class="c">' + x[4] + '</span></button>').join('') + '</div>';
+}
+function wLimitLine() {
+  const out = [];
+  if (S.focus) out.push('<button type="button" class="tk" data-act="wclear" data-arg="focus" data-k="w-x-focus">Branch ' + esc(S.focus) + ' ×</button>');
+  if (S.wv === 'waiting') {
+    out.push('<b>Waiting' + (S.why.length ? ' ' + esc(S.why.map((k) => W_WHY[k]).join(' or ')) : '') + '</b>');
+    const top = wHolder();
+    if (top && top.n >= 3) out.push('<a class="lnk" href="#/' + planPath(treePlace(top.no), top.no) + '" data-k="w-holder">card ' + top.no + ' holds ' + top.n + ' others</a>');
+  }
+  if (S.wv === 'changed') out.push('<b>Changed ' + esc(sinceWords()) + '</b>' + (S.lookedAt ? '<button type="button" class="lnk" data-act="wsince" data-k="w-since">' + (S.sinceToday ? 'Count from when you last looked' : 'Count from the start of today') + '</button>' : ''));
+  if (S.warea) out.push('<button type="button" class="tk" data-act="wclear" data-arg="area" data-k="w-x-area">Area ' + esc(S.warea) + ' ×</button>');
+  if (S.wref) out.push('<button type="button" class="tk" data-act="wclear" data-arg="ref" data-k="w-x-ref">Ticket ' + esc(S.wref) + ' ×</button>');
+  if (S.wq.trim()) out.push('<button type="button" class="tk" data-act="wclear" data-arg="q" data-k="w-x-q">“' + esc(S.wq.trim()) + '” ×</button>');
+  if (!out.length) return '<div class="lim" id="wlim" hidden></div>';
+  if (treeLimited()) out.push('<span data-k="w-hits">' + plural(S.treeHits, 'card') + '</span>');
+  out.push('<button type="button" class="clr lnk" data-act="wclear" data-k="w-clear">Clear</button>');
+  return '<div class="lim" id="wlim" data-k="w-lim">' + out.join('') + '</div>';
+}
 function vPlan() {
   const L = M();
-  const f = S.f;
-  const nOn = filterCount();
-  const tb = '<div class="toolbar board-filters plan-filters" role="toolbar" aria-label="Filters">' +
-    Picker.trigger('tag') + Picker.trigger('area') + (L.refs.length || f.refs.length ? Picker.trigger('ref') : '') +
-    '<label class="srch">' + ic('search') + '<input type="search" id="bsearch" data-k="bsearch" placeholder="Number or words" aria-label="Search cards" value="' + esc(f.q) + '"><kbd>/</kbd></label>' +
-    (anyFilter() ? '<button type="button" class="btn sm quiet ph-hide" data-act="clearf" data-k="f-clear">Clear filters</button>' : '') +
-    '<span class="grow"></span>' +
-    '<button type="button" class="btn ph-only" data-act="filters" data-k="f-sheet" aria-haspopup="dialog" aria-label="Filters' + (nOn ? ', ' + nOn + ' filters active' : '') + '">' + ic('filter') + 'Filters' + (nOn ? ' <span class="badge">' + nOn + '</span>' : '') + '</button></div>';
+  const tree = treeHtml();
+  const field = '<div class="rfind"><label class="srch">' + ic('search') + '<input type="search" id="bsearch" data-k="bsearch" autocomplete="off" placeholder="Number, words, ticket, area or branch" aria-label="Find cards" value="' + esc(S.wq) + '"><kbd>/</kbd></label>' + wSuggest(L) + '</div>';
+  const tb = '<div class="toolbar rtools wtools" role="toolbar" aria-label="Limit the work">' + wViews() + field + '</div>';
   const pill = S.held.work ? '<button type="button" class="pill" data-act="applyb" data-k="pill-p">' + plural(S.held.work, 'update') + ' · show</button>' : '';
   const gone = S.focusGone ? '<p class="gone" data-k="focus-gone">The branch ' + esc(S.focusGone) + ' is gone. Showing everything.</p>' : '';
   setTimeout(treeLoad, 0);
-  return nowHtml() + tb + gone + '<div class="boardmain planmain" id="planmain" data-hold="work">' + pill + '<section class="pane plan-p" aria-label="Work"><div class="pane-b" id="plan-b" data-scroll="plan">' + treeHtml() + '</div></section>' + treeDetails() + '</div>';
+  return nowHtml() + tb + wLimitLine() + gone + '<div class="boardmain planmain" id="planmain" data-hold="work">' + pill + '<section class="pane plan-p" aria-label="Work"><div class="pane-b" id="plan-b" data-scroll="plan">' + tree + '</div></section>' + treeDetails() + '</div>';
 }
 function renderPlanList() {
   const b = $('#plan-b'); if (!b || S.screen !== 'work') return;
   const v = snapshotView();
   const now = $('#now'); if (now) now.outerHTML = nowHtml();
   b.innerHTML = treeHtml();
+  const lim = $('#wlim'); if (lim) lim.outerHTML = wLimitLine();
+  const sg = $('#wsugg'); if (sg) sg.outerHTML = wSuggest(M());
+  const seg = $('#wseg'); if (seg) seg.outerHTML = wViews();
   const old = $('#insp'), fresh = treeDetails();
   if (old && fresh) old.outerHTML = fresh;
   else if (old) old.remove();
@@ -2518,7 +2566,12 @@ const tagSeg = (t) => encodeURIComponent(t).replace(/%3A/gi, ':');
 function planPath(group, no, agent) {
   const f = S.focus && (no != null ? focusNos().has(no) : !group || group === S.focus || focusTags().has(group)) ? S.focus : null;
   const q = [];
-  if (S.planChanged) q.push('view=changed');
+  if (S.wv !== 'all') q.push('view=' + S.wv);
+  if (S.wv === 'waiting' && S.why.length) q.push('reason=' + S.why.join(','));
+  if (S.warea) q.push('area=' + encodeURIComponent(S.warea));
+  if (S.wref) q.push('ref=' + encodeURIComponent(S.wref));
+  if (S.wq.trim()) q.push('q=' + encodeURIComponent(S.wq.trim()));
+  if (S.sinceToday) q.push('since=today');
   if (no == null && group) q.push('branch=' + tagSeg(group));
   else if (no == null && agent) q.push('agent=' + encodeURIComponent(agent));
   if (S.now) q.push('now');
@@ -2541,6 +2594,7 @@ function branchNos(key) {
 }
 function focusTags() { return S.focus ? branchTags(S.focus) : new Set(); }
 function focusNos() { return S.focus ? branchNos(S.focus) : new Set(); }
+function screenPath(id) { return S.focus && (id === 'work' || id === 'rules') ? id + '/' + tagSeg(S.focus) : id; }
 function focusPath(tag) { return 'work' + (tag ? '/' + tagSeg(tag) : '') + (S.now ? '?now' : ''); }
 function agentPath(label) { return planPath(null, null, label); }
 const NOW_KEY = 'minions:now:' + location.pathname;
@@ -2838,28 +2892,8 @@ function planChangedSection(no) {
   if (moves.length) kv.push(['Moved', esc(cap(moves.join(', ')))]);
   if (x.states) kv.push(['State', esc(cap(x.states.join(', '))) + (w.word ? ' <span class="muted">· was ' + esc(w.word) + '</span>' : '')]);
   const diff = (x.diff || []).length ? '<div class="diff" data-k="card-diff" aria-label="Before and after"><span class="hd">' + esc(cap((x.reworded || []).map((p) => PLAN_PART[p] || p).join(', '))) + ' · before and after</span>' + x.diff.map((l) => '<div class="' + (l[0] === '-' ? 'rm' : 'ad') + '"><span>' + (l[0] === '-' ? '−' : '+') + '</span><span>' + esc(l.slice(2)) + '</span></div>').join('') + (x.more ? '<div><span></span><span class="muted">… ' + plural(x.more, 'more changed line') + '</span></div>' : '') + '</div>' : '';
-  return '<section class="pchanged" data-k="card-changed"><span class="lbl">Changed since you last looked · ' + tc(x.at) + '</span><p>' + planMarks(x) + '</p>' + diff + (kv.length ? '<dl class="kv">' + kv.map((k) => '<dt>' + k[0] + '</dt><dd>' + k[1] + '</dd>').join('') + '</dl>' : '') + '</section>';
+  return '<section class="pchanged" data-k="card-changed"><span class="lbl">Changed ' + esc(sinceWords()) + ' · ' + tc(x.at) + '</span><p>' + planMarks(x) + '</p>' + diff + (kv.length ? '<dl class="kv">' + kv.map((k) => '<dt>' + k[0] + '</dt><dd>' + k[1] + '</dd>').join('') + '</dl>' : '') + '</section>';
 }
-function tagInfo(tag) {
-  const L = M();
-  const s = L.tags.find((x) => x.tag === tag) || {};
-  const d = S.tagData[tag] && S.tagData[tag].data;
-  const ds = d ? d.tag : {};
-  return { tag, title: ds.title || s.title || null, declared: d ? !!ds.declared : !!(s.declared || s.title), state: s.state || ds.state || 'open', done: d ? ds.done : s.done || 0, total: d ? ds.total : s.total || 0, data: d };
-}
-function closeMissing(tag) {
-  const info = tagInfo(tag);
-  if (!info.declared) return ['only a tag with criteria can be closed'];
-  if (!info.data) return ['loading the tag'];
-  const m = [];
-  const open = info.data.rows.filter((r) => r.column !== 'done' && r.column !== 'dropped').length;
-  if (open) m.push(plural(open, 'card') + ' not done');
-  const mine = (info.data.tag.criteria || []).filter((c) => c.by === 'owner' && !c.ok).length;
-  if (mine) m.push(plural(mine, 'criterion', 'criteria') + ' not ticked by you');
-  if (info.state === 'parked') m.push('it is put away');
-  return m;
-}
-
 function isOnce(r) { return (r.scope || []).includes('once'); }
 function reachNow(r) {
   if (isOnce(r)) return 'reaches nobody: recorded once';
@@ -2874,7 +2908,7 @@ function reachNow(r) {
 function decidedHtml(list) {
   if (!list.length) return '';
   return '<h3 class="lbl" style="margin-top:16px" data-k="decided-h">Decided without asking <span class="n">' + list.length + '</span></h3>' +
-    '<p class="muted" style="font-size:12.5px;margin-bottom:6px">Rulings agents made on their own since you last marked these seen. Open one to read it on Rules; to overturn it, tell an agent its label.</p>' +
+    '<p class="muted" style="font-size:12.5px;margin-bottom:6px">Rulings agents made on their own ' + esc(sinceWords()) + '. Open one to read it on Rules; to overturn it, tell an agent its label.</p>' +
     '<ul class="wl" data-list="decided">' + list.map((d) => '<li class="tap" tabindex="0" role="button" data-act="decided" data-arg="' + d.label + '" data-k="decided-' + d.label + '"><div><b>' + esc(d.label) + '</b> ' + esc(d.text) + '</div><div class="how"><b>by ' + esc(whoText(d.by)) + '</b> · ' + esc(d.reach) + ' · ' + tm(d.at) + '</div></li>').join('') + '</ul>';
 }
 
@@ -3108,7 +3142,7 @@ function rLimitLine(L) {
   if (S.rv === 'changed') {
     const by = {};
     allRules(L).filter((r) => r.change).forEach((r) => { const k = r.change.kind; by[k] = (by[k] || 0) + 1; });
-    out.push('<b>Changed since you last looked</b> <span>' + (Object.keys(by).map((k) => by[k] + ' ' + k).join(' · ') || 'nothing') + '</span>');
+    out.push('<b>Changed ' + esc(sinceWords()) + '</b> <span>' + (Object.keys(by).map((k) => by[k] + ' ' + k).join(' · ') || 'nothing') + '</span>');
   }
   if (S.rarea) out.push('<button type="button" class="tk" data-act="rclear" data-arg="area" data-k="r-x-area">Area ' + esc(S.rarea) + ' ×</button>');
   if (S.rkind) out.push('<button type="button" class="tk" data-act="rclear" data-arg="kind" data-k="r-x-kind">Reach ' + esc(KIND_MANY[S.rkind]) + ' ×</button>');
@@ -3160,7 +3194,7 @@ function ruleDetails(label) {
   } else reach = '<p class="idle" data-k="rd-nobody">Nobody now. It is in force and will reach the next card that fits.</p>';
   const against = (r.over || []).map((x) => '<p>Holds over <a class="lnk mono" href="#/rules/-/' + esc(x) + '">' + esc(x) + '</a> wherever both reach.</p>').concat((r.givesTo || []).map((x) => '<p>Gives way to <a class="lnk mono" href="#/rules/-/' + esc(x.label) + '">' + esc(x.label) + '</a> under ' + esc(x.where) + '.</p>'));
   const c = r.change;
-  const changed = c ? '<section data-k="rd-changed"><span class="lbl">Changed since you last looked</span><p>' + esc(changeWord(c)) + (c.at ? ' · ' + ago(ms(c.at)) : '') + (c.kind === 'narrowed' || c.kind === 'new' ? ' ' + esc(c.by === 'owner' ? 'from your words' : 'by ' + agentWord(c.by)) : '') + '</p>' +
+  const changed = c ? '<section data-k="rd-changed"><span class="lbl">Changed ' + esc(sinceWords()) + '</span><p>' + esc(changeWord(c)) + (c.at ? ' · ' + ago(ms(c.at)) : '') + (c.kind === 'narrowed' || c.kind === 'new' ? ' ' + esc(c.by === 'owner' ? 'from your words' : 'by ' + agentWord(c.by)) : '') + '</p>' +
     (c.kind === 'narrowed' ? '<div class="diff">before: reached ' + esc(c.before) + '</div>' : '') + ((c.replaces || []).length ? '<p class="muted">It replaces ' + esc(c.replaces.join(', ')) + '.</p>' : '') + '</section>' : '';
   const inner = head + '<h2 id="insp-title" tabindex="-1">' + esc(r.text) + '</h2>' + words + where + '<section data-k="rd-reach"><span class="lbl">Whom it reaches now</span>' + reach + '</section>' +
     (against.length ? '<section data-k="rd-against"><span class="lbl">Against other rules</span>' + against.join('') + '</section>' : '') + changed;
@@ -3225,18 +3259,16 @@ function engineFacts(L) {
     '<section class="hsec" aria-label="The last landings" data-k="h-landings"><h2 class="lbl">The last landings</h2>' + (lands.length ? '<ul class="lands titled">' + lands.map((l) => '<li>' + ev(l.ok ? 'seen' : 'failed', '', ' ') + '<span class="bt" title="' + esc(l.detail || '') + '"><b>' + aboutHtml(l.cards, 'A landing') + '</b><small class="nm">' + esc([l.batch, cardsTag(l.cards), l.commit, l.ok ? 'landed' : l.kind === 'conflict' ? 'conflict' : 'came back ' + l.kind, l.check ? (l.check.name || '') + ' ' + (l.check.green ? 'green' : 'red') : '', l.by ? by(l) : ''].filter(Boolean).join(' · ')) + '</small></span>' + tc(l.at) + '</li>').join('') + '</ul>' : '<p class="muted" style="font-size:13px">Nothing has landed yet.</p>') + '</section>' +
     '<section class="hsec" aria-label="Events on the board" data-k="h-feed"><h2 class="lbl">Events on the board</h2>' + (feed.length ? '<ol class="feed">' + feed.map((f) => '<li><time title="' + exact(ms(f.at)) + '">' + clock(ms(f.at), true) + '</time>' + ev(f.level === 'ok' ? 'seen' : f.level === 'bad' ? 'failed' : f.level === 'warn' ? 'you' : 'plain', '', ' ') + (f.cards && f.cards.length ? '<span><b class="ft">' + aboutHtml(f.cards, '') + '</b><small class="nm">' + esc(noUrl(f.text)) + '</small></span>' : '<span>' + esc(noUrl(f.text)) + '</span>') + '</li>').join('') + '</ol>' : '<p class="muted" style="font-size:13px">Nothing has happened yet.</p>') + '</section>';
 }
-// What was recorded as his words since he last marked them seen, from chat and from the board alike (design 8).
+// What was recorded as his words since the moment of spec 4.1, from chat and from the command line alike (design 8).
 function wordsHtml(L) {
   const fresh = L.words;
   const WHAT = { 'card.add': 'filed a card', 'card.accept': 'accepted cards', 'card.mark': 'marked cards', 'card.rank': 'moved a card', 'card.edit': 'edited a card', 'card.return': 'sent a card back', decision: 'a rule', answer: 'an answer', tick: 'a tick', series: 'a tag', tag: 'a tag', engine: 'the engine', config: 'a setting', goal: 'the goal', fine: 'a protection change is fine', 'probe.retire': 'retired a probe', init: 'started the board', close: 'closed the board', 'card.done': 'declared cards done', 'card.see': 'looked at cards', stop: 'stopped an agent', 'agent.end': 'stopped an agent', seen: 'marked as seen' };
   const what = (w) => String(w.what || '').split(', ').map((x) => WHAT[x] || x).join(', ');
   const wl = '<ul class="wl">' + fresh.map((w) => '<li>' + (w.words ? '<q>' + esc(w.words) + '</q>' : '<span class="muted">no words recorded</span>') + '<div class="what">' + esc(cap(what(w))) + '</div><div class="how"><b>' + esc(viaWord(w.via) || 'from the command line') + '</b> · ' + tm(w.at) + '</div></li>').join('') + '</ul>';
-  const seenAt = (L.st.board || {}).seen;
-  const total = S.hideWords ? 0 : Math.max(fresh.length, (L.st.since || {}).words || 0);
+  const total = Math.max(fresh.length, (L.st.since || {}).words || 0);
   return '<section class="hsec" aria-label="Recorded in your name" data-k="h-words"><h2 class="lbl">Recorded in your name <span class="n">' + total + ' new' + (total > fresh.length ? ' · the latest ' + fresh.length + ' shown' : '') + '</span></h2>' +
-    '<p class="muted" style="font-size:12.5px;margin-bottom:6px">Everything recorded as your words since you last marked them seen' + (seenAt ? ' (' + ago(ms(seenAt)) + ')' : '') + ', from chat and from the board alike. Check that each quote is yours.</p>' +
-    (fresh.length ? wl : '<div class="empty" style="padding:22px 4px"><span><b>Nothing new in your name.</b>New acts from chat and from the board appear here.</span></div>') + decidedHtml(L.decided) +
-    (fresh.length || L.decided.length ? '<button type="button" class="btn" style="margin-top:12px" data-act="seenwords" data-k="seen-words" aria-haspopup="dialog">' + ic('check') + 'I have seen these…</button>' : '') + '</section>';
+    '<p class="muted" style="font-size:12.5px;margin-bottom:6px">Everything recorded as your words ' + esc(sinceWords()) + ', from chat and from the command line alike. Check that each quote is yours.</p>' +
+    (fresh.length ? wl : '<div class="empty" style="padding:22px 4px"><span><b>Nothing new in your name.</b>What an agent records as your words appears here.</span></div>') + decidedHtml(L.decided) + '</section>';
 }
 function vHealth() {
   const L = M();
@@ -3266,8 +3298,8 @@ function healthDetail(t) {
       (p.cleared ? '<p style="margin-top:8px">Looked at by ' + esc(p.cleared.by) + ' in ' + esc(p.cleared.review) + ', who said: “' + esc(p.cleared.why) + '”</p>' : '') +
       (p.answered ? '<p style="margin-top:8px">' + esc(p.answered.review) + ' doubted it; you answered ' + esc(p.answered.question) + ': “' + esc(p.answered.answer) + '”</p>' : '') +
       (p.doubt ? '<p style="margin-top:8px">' + esc(p.doubt.by) + ' doubts it in ' + esc(p.doubt.review) + ': “' + esc(p.doubt.line) + '”</p>' : '') +
-      (p.fine ? '' : '<div class="row">' + (p.cards[0] ? '<a class="btn sm" href="#/work/-/' + p.cards[0].no + '" data-k="hp-open-' + p.label + '">Open the card <kbd>O</kbd></a>' : '') + '<button type="button" class="btn sm" data-act="protok" data-arg="' + esc(p.label) + '" data-k="hp-ok-' + p.label + '" aria-haspopup="dialog">' + ic('check') + 'It is fine…</button></div>') + '</div>').join('') +
-      '<p class="muted" style="font-size:12.5px;margin-top:12px">“It is fine” records your word and clears the flag. A reviewer’s clearance is shown as what the reviewer said; your word still counts on top of it. The lines stay removed either way.</p>';
+      (p.fine ? '' : '<div class="row">' + (p.cards[0] ? '<a class="btn sm" href="#/work/-/' + p.cards[0].no + '" data-k="hp-open-' + p.label + '">Open the card <kbd>O</kbd></a>' : '') + '<p class="say-to" data-k="hp-say-' + esc(p.label) + '">To clear it, tell an agent: <code>' + esc(p.label) + ' is fine</code></p></div>') + '</div>').join('') +
+      '<p class="muted" style="font-size:12.5px;margin-top:12px">Your word that a change is fine clears the flag; an agent records it with your words. A reviewer’s clearance is shown as what the reviewer said; your word still counts on top of it. The lines stay removed either way.</p>';
   }
   if (t.id === 'debt') {
     const x = d.indicator || {}; const lim = x.limit || {};
@@ -3286,60 +3318,17 @@ function healthDetail(t) {
   return '';
 }
 
-const UNDO_SHOWN_MS = 10000;
-let UNDO = null, toastTimer = null, toastInfo = false;
-const PENDING = [];
-function cardsOfHeld(p) { return p.hideCard == null ? [] : [].concat(p.hideCard); }
-function pendingHides() { return new Set(PENDING.map((p) => p.hide).filter(Boolean)); }
-function pendingKind(k) { return PENDING.some((p) => p.body.do === k); }
-function paintToast(text, undo, warn) {
+// The page records one act, the engine's switch; a short note says what came of it, and of Copy link (design 3).
+let noteTimer = null;
+function note(text, warn) {
   const t = $('#toast');
   $('#toast-t').textContent = text;
-  $('#toast-u').style.display = undo ? '' : 'none';
   t.classList.add('on');
-  t.classList.toggle('undo', !!undo);
   t.classList.toggle('warn', !!warn);
-  app.style.setProperty('--toast-h', t.offsetHeight + 'px');
-  app.classList.add('toasting');
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(hideNote, warn ? 7000 : 4200);
 }
-function noteShows(u) { return !!u && !u.away && (!u.held || u.on === S.screen); }
-function lapseNote(u) {
-  setTimeout(() => {
-    if (UNDO !== u || u.away) return;
-    const t = $('#toast');
-    if (!toastInfo && (t.matches(':hover') || t.contains(document.activeElement))) { lapseNote(u); return; }
-    u.away = true;
-    if (!toastInfo) showUndo();
-  }, UNDO_SHOWN_MS);
-}
-function showUndo() {
-  clearTimeout(toastTimer);
-  toastInfo = false;
-  if (UNDO && UNDO.on == null) { UNDO.on = S.screen; if (!UNDO.held) lapseNote(UNDO); }
-  if (noteShows(UNDO)) paintToast(UNDO.text, true, false); else { $('#toast').classList.remove('on'); app.classList.remove('toasting'); }
-}
-function leftScreen() {
-  if (!UNDO) return;
-  if (!UNDO.held && UNDO.on !== S.screen) UNDO.away = true;
-  if (!toastInfo) showUndo();
-}
-function toast(text, undo, opts) {
-  opts = opts || {};
-  clearTimeout(toastTimer);
-  if (undo) { UNDO = { text, fn: undo, held: opts.held || null }; showUndo(); return; }
-  toastInfo = true;
-  paintToast(text, false, opts.warn);
-  toastTimer = setTimeout(showUndo, opts.long ? 7000 : 4200);
-}
-function endUndo() { UNDO = null; flushPending(); }
-function doUndo() { if (!UNDO) return false; const u = UNDO; UNDO = null; showUndo(); u.fn(); return true; }
-function dismissToast() {
-  if (toastInfo && UNDO) { showUndo(); return; }
-  const u = UNDO; UNDO = null; showUndo();
-  if (u && u.held) sendPending(u.held);
-}
-$('#toast-u').addEventListener('click', doUndo);
-$('#toast-x').addEventListener('click', dismissToast);
+function hideNote() { clearTimeout(noteTimer); $('#toast').classList.remove('on'); }
 async function post(body) {
   try {
     const r = await fetch('act', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Minions-Token': TOKEN }, body: JSON.stringify(body) });
@@ -3363,201 +3352,15 @@ function whyNot(said) {
   const out = (parts.length ? parts.slice(0, 2).join(': ') : t.split(/[:;]/)[0]).replace(/\s*\([^)]*\)/g, '').replace(/[\s.,:;]+$/, '');
   return out || 'the board gave no reason';
 }
-function actWhat(b) {
-  b = b || {};
-  const list = (b.cards != null ? [].concat(b.cards) : b.card != null ? [b.card] : []).map((x) => cno(x)).filter((x) => x != null);
-  const nm = list.length ? cardsName(list) : 'the card';
-  switch (b.do) {
-    case 'later': return b.back ? 'bring ' + b.item + ' back' : 'put it off';
-    case 'answer': return 'send your answer to ' + b.q;
-    case 'keep': return 'keep the default of ' + b.q;
-    case 'tick': return list.length ? 'record your tick on ' + nm : 'tick the tag ' + b.card;
-    case 'return': return 'send ' + nm + ' back to Ready';
-    case 'accept': return 'accept ' + nm;
-    case 'consider': return 'take ' + nm + ' into consideration';
-    case 'drop': return 'drop ' + nm;
-    case 'park': return b.tag ? 'put away the tag ' + b.tag : 'put away ' + nm;
-    case 'unpark': return b.tag ? 'bring back the tag ' + b.tag : 'bring back ' + nm;
-    case 'move': return 'move ' + nm;
-    case 'add': return 'file the new card';
-    case 'edit': return 'save ' + nm;
-    case 'decide': return 'record the rule';
-    case 'end': return 'end rule ' + b.rule;
-    case 'overturn': return 'overturn ' + b.rule;
-    case 'tag': return (b.state === 'closed' ? 'close' : 'reopen') + ' the tag ' + b.tag;
-    case 'engine': return b.on ? 'resume the engine' : 'pause the engine';
-    case 'stop': return 'stop ' + b.agent;
-    case 'fine': return 'record that the change in ' + b.label + ' is fine';
-    case 'seen': return 'mark these as seen';
-    default: return 'do that';
-  }
-}
-function refusedText(r, what) { return 'Could not ' + what + ': ' + whyNot(r.said) + '.'; }
-function refused(r, what) { const t = refusedText(r, what || 'do that'); toast(t, null, { warn: true, long: true }); announce(t); }
-const DONE_MAX = 40;
-function doneAll() { return (S.done || []).filter((e) => e && sameDay(e.at, now())); }
-function doneSend(change) { fetch('done', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Minions-Token': TOKEN }, body: JSON.stringify(change) }).catch(() => { /* the entry stays on this page */ }); }
-function doneAdd(text, undo, undone, expect, asked) { const e = { id: now().toString(36) + Math.random().toString(36).slice(2, 6), at: now(), text, undo: undo || null, undone: undone || null, expect: expect || null, asked: asked || null, state: '' }; S.done = (S.done || []).concat(e).slice(-DONE_MAX); doneSend({ add: e }); return e.id; }
-function doneMark(id, state) { const e = (S.done || []).find((x) => x.id === id); if (e) { e.state = state; doneSend({ mark: { id, state } }); } }
-function loadDone() { getJson('done').then((d) => { if (same(S.done, d.list)) return; S.done = d.list; if (S.ready && S.screen === 'turn') renderBodyKeep(); }).catch(() => { /* an older server keeps no list */ }); }
-function tagNow(tag) { const L = S.M; return L.tags.find((y) => y.tag === tag) || {}; }
-function askedAgain(u) {
-  if (u.undoAs) u = u.undoAs;
-  if (u.do === 'engine') return true;
-  if (u.tag && (u.do === 'park' || u.do === 'unpark')) return true;
-  if ((u.do === 'park' || u.do === 'drop') && (u.cards || []).length > 1) return true;
-  return u.do === 'tag' && !!u.tag;
-}
-function undoAsk(u) {
-  if (u.undoAs) u = u.undoAs;
-  if (u.do === 'engine') {
-    const on = !!((S.M.st.board || {}).engine || {}).on;
-    return on !== !!u.on ? { stale: 'the engine is ' + (on ? 'on' : 'paused') + ' again already' } : { open: toggleEngine };
-  }
-  if ((u.do === 'park' || u.do === 'drop') && u.cards) return { open: () => askBringBack(u.cards, 'card'), expect: { cards: u.cards.slice(), cols: [u.do === 'park' ? 'parked' : 'dropped'] } };
-  if (u.do === 'park' || u.do === 'unpark') {
-    const parked = tagNow(u.tag).state === 'parked';
-    return parked !== (u.do === 'park') ? { stale: 'the tag ' + u.tag + ' is ' + (parked ? 'put away' : 'on the board') + ' again already' } : { open: () => askParkTag(u.tag) };
-  }
-  const closed = tagNow(u.tag).state === 'closed';
-  return closed !== (u.state === 'closed') ? { stale: 'the tag ' + u.tag + ' is ' + (closed ? 'closed' : 'open') + ' again already' } : { open: () => (closed ? askReopenTag(u.tag) : askCloseTag(u.tag)) };
-}
-async function undoMoved(x) {
-  if (!x) return null;
-  for (const no of x.cards || [x.card]) {
-    let col = null;
-    try { const d = await getJson('state?card=' + encodeURIComponent(no)); col = d.card && d.card.column; } catch (e) { return cardName(no) + ' cannot be read now'; }
-    if (!x.cols.includes(col)) return cardName(no) + ' has moved on since (' + (COLNAME[col] || col || 'gone').toLowerCase() + ')';
-  }
-  return null;
-}
-async function runUndo(e) {
-  if (e.asked) {
-    const q = undoAsk(e.asked);
-    if (q.stale) { doneMark(e.id, 'gone'); toast('Not undone: ' + q.stale + '.', null, { warn: true }); render(); return; }
-    const moved = await undoMoved(q.expect);
-    if (moved) { doneMark(e.id, 'gone'); toast('Not undone: ' + moved + '.', null, { warn: true }); render(); return; }
-    q.open();
-    return;
-  }
-  const moved = await undoMoved(e.expect);
-  if (moved) { doneMark(e.id, 'gone'); toast('Not undone: ' + moved + '.', null, { warn: true }); render(); return; }
-  doAct(Object.assign({ words: 'Undo' }, e.undo), { quiet: true, what: 'undo it' }).then((u) => { doneMark(e.id, u.ok ? 'undone' : 'gone'); if (u.ok) toast(e.undone || 'Undone.'); render(); });
-}
-function undoDone(id) {
-  const e = doneAll().find((x) => x.id === id);
-  if (!e || !(e.undo || e.asked) || e.state) return;
-  if (UNDO && UNDO.id === id) { doUndo(); return; }
-  runUndo(e);
-}
-function rebuild() { if (S.data) { S.M = buildModel(S.data); S.MS = S.M; } }
-async function doAct(body, opts) {
-  opts = opts || {};
-  endUndo();
-  const r = await post(body);
-  if (!r.ok) { refused(r, opts.what || actWhat(body)); if (opts.onFail) opts.onFail(r); loadState('act'); return r; }
-  if (opts.onOk) opts.onOk(r);
-  const ub = typeof opts.undo === 'function' ? opts.undo(r) : opts.undo;
-  const said = typeof opts.text === 'function' ? opts.text(r) : opts.text || 'Done: ' + actWhat(body).replace(/^(\w+)/, (w) => ({ send: 'sent', keep: 'kept', record: 'recorded', accept: 'accepted', take: 'took', drop: 'dropped', put: 'put', bring: 'brought', move: 'moved', file: 'filed', save: 'saved', end: 'ended', overturn: 'overturned', close: 'closed', reopen: 'reopened', resume: 'resumed', pause: 'paused', stop: 'stopped', mark: 'marked', tick: 'ticked' }[w] || w)) + '.';
-  const expect = typeof opts.expect === 'function' ? opts.expect(r) : opts.expect || null;
-  const asked = opts.ask && askedAgain(body) ? body : null;
-  const id = opts.quiet ? null : doneAdd(said, ub, opts.undone, expect, asked);
-  const undo = opts.ask ? opts.ask : ub ? () => runUndo({ id, undo: ub, undone: opts.undone, expect }) : null;
-  // Only cards are checked from the note: the engine and tag checks read the board's state, which is not loaded again yet.
-  const noted = asked && asked.cards ? () => runUndo({ id, asked }) : undo;
-  if (!opts.quiet) { toast(said, noted); if (UNDO && undo && !opts.ask) UNDO.id = id; }
+async function switchEngine(on) {
+  const r = await post({ do: 'engine', on });
+  const t = r.ok ? (on ? 'Resumed the engine: it starts agents by itself again.' : 'Paused the engine: nothing new starts.') : 'Could not ' + (on ? 'resume' : 'pause') + ' the engine: ' + whyNot(r.said) + '.';
+  if (!r.ok) note(t, true);
+  announce(t);
   await loadState('act');
   return r;
 }
-function unhold(p) {
-  const i = PENDING.indexOf(p); if (i >= 0) PENDING.splice(i, 1);
-  if (p.hide) S.hide.delete(p.hide);
-  cardsOfHeld(p).forEach((n) => S.hideCards.delete(n));
-}
-const QUIET_MS = 20000;
-let quietTimer = null;
-function armQuiet() { clearTimeout(quietTimer); quietTimer = setTimeout(() => { if (document.visibilityState !== 'visible') return; if (handBusy()) armQuiet(); else flushPending(); }, QUIET_MS); }
-function stirred() { if (PENDING.length) armQuiet(); }
-['pointerdown', 'pointermove', 'pointerup', 'keydown', 'input', 'wheel', 'touchstart', 'touchmove', 'touchend'].forEach((e) => window.addEventListener(e, stirred, { capture: true, passive: true }));
-const SENT_WHEN = 'at your next act, when you close this note, or once you leave the page untouched for ' + QUIET_MS / 1000 + ' seconds.';
-function holdAct(body, text, opts) {
-  opts = opts || {};
-  endUndo();
-  const p = { body, hide: opts.hide || null, hideCard: opts.hideCard == null ? null : opts.hideCard, what: opts.what || text, restore: opts.restore || null, sending: false };
-  PENDING.push(p);
-  armQuiet();
-  if (p.hide) S.hide.add(p.hide);
-  cardsOfHeld(p).forEach((n) => S.hideCards.add(n));
-  rebuild();
-  if (opts.after) opts.after();
-  render();
-  toast(text, () => {
-    unhold(p);
-    rebuild();
-    if (p.restore) p.restore();
-    render();
-    toast('Undone: ' + (opts.undone || 'nothing was recorded') + '.');
-  }, { held: p });
-}
-async function sendPending(p) {
-  if (p.sending || !PENDING.includes(p)) return;
-  p.sending = true;
-  if (UNDO && UNDO.held === p) { UNDO = null; showUndo(); }
-  const r = await post(p.body);
-  const i = PENDING.indexOf(p); if (i >= 0) PENDING.splice(i, 1);
-  if (!r.ok) { if (p.hide) S.hide.delete(p.hide); cardsOfHeld(p).forEach((n) => S.hideCards.delete(n)); rebuild(); render(); refused(r, actWhat(p.body)); }
-  else { doneAdd('Recorded ' + p.what + '.', null, null, null, null, p.body.board); announce('Recorded ' + p.what + '.'); }
-  loadState('act');
-}
-function flushPending() { PENDING.filter((p) => !p.sending).forEach((p) => sendPending(p)); }
-function dropPending() {
-  const gone = PENDING.filter((p) => !p.sending);
-  if (!gone.length) return;
-  gone.forEach((p) => { unhold(p); if (p.restore) p.restore(); });
-  if (UNDO && UNDO.held && gone.includes(UNDO.held)) UNDO = null;
-  showUndo();
-  S.dropped = (S.dropped || []).concat(gone.map((p) => p.what));
-  rebuild();
-  if (S.ready) render();
-}
-window.addEventListener('pagehide', dropPending);
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') { dropPending(); return; }
-  if (S.dropped) { const d = S.dropped; S.dropped = null; toast('Not sent, because the page was hidden before it went: ' + d.join('; ') + '. It waits for you again.', null, { warn: true, long: true }); }
-});
 function announce(text) { const a = $('#announce'); a.textContent = ''; setTimeout(() => { a.textContent = text; }, 30); }
-function hint(text) { const h = $('#st-hint'); if (h) { h.textContent = text; h.classList.add('warn'); } else toast(text); }
-function focusStage() { setTimeout(() => { const h = $('#stage-title') || $('#h1'); if (h) h.focus({ preventScroll: true }); }, 0); }
-function leaveItem(it) {
-  const q = queue();
-  const i = q.findIndex((w) => w.id === it.id);
-  const rest = q.filter((w) => w.id !== it.id);
-  const next = rest[Math.min(Math.max(i, 0), rest.length - 1)] || null;
-  S.turnId = next ? next.id : null;
-  history.replaceState(null, '', '#/turn' + (next ? '/' + encodeURIComponent(next.id) : ''));
-  if (next && next.card) loadCard(next.card);
-}
-function restoreTurn(id) { return () => { S.turnId = id; history.replaceState(null, '', '#/turn/' + encodeURIComponent(id)); }; }
-function cardName(no) { const c = (S.MS && S.MS.cards[no]) || (S.card[no] && S.card[no].data); const t = c && c.title != null ? c.title : ((S.MS && S.MS.st.titles) || {})[no]; return 'card ' + no + (t ? ' “' + t + '”' : ''); }
-function cardsName(list) { return list.length === 1 ? cardName(list[0]) : plural(list.length, 'card') + ' (' + list.slice(0, 6).join(', ') + (list.length > 6 ? ', …' : '') + ')'; }
-function askParkTag(tag) {
-  const info = tagInfo(tag);
-  const parked = info.state === 'parked';
-  const open = Math.max(0, info.total - info.done);
-  const name = info.title && info.title !== tag ? info.title + ' (' + tag + ')' : tag;
-  confirmAct({ title: (parked ? 'Bring back ' : 'Put away ') + name + '?', sub: info.done + ' of ' + info.total + ' done',
-    body: '<p style="font-size:14px">' + (parked ? 'Its ' + plural(open, 'card') + ' not done come back to the board; agents take the ones in Ready again.' : 'Its ' + plural(open, 'card') + ' not done leave the board; no agent takes them until you bring the tag back. Done cards stay done.') + '</p>',
-    yes: (parked ? 'Bring back ' : 'Put away ') + plural(open, 'card'), icon: parked ? 'bringback' : 'box',
-    run: () => doAct({ do: parked ? 'unpark' : 'park', tag }, { ask: () => askParkTag(tag), text: (parked ? 'Brought back the tag ' + tag + ': ' + plural(open, 'card') + ' are on the board again.' : 'Put away the tag ' + tag + ': ' + plural(open, 'card') + ' left the board.') }) });
-}
-function askCloseTag(tag) { const m = closeMissing(tag); if (m.length) { toast('Closing needs: ' + m.join(', ') + '.'); return; } openCloseTag(tag); }
-function askReopenTag(tag) {
-  const info = tagInfo(tag);
-  confirmAct({ title: 'Reopen ' + (info.title || tag) + '?', sub: tag + ' · closed on your word',
-    body: '<p style="font-size:14px">It counts as open again. Its ' + plural(info.total, 'card') + ' keep their state, and it closes only on your word again.</p>',
-    yes: 'Reopen it · ' + plural(info.total, 'card'), icon: 'bringback',
-    run: () => doAct({ do: 'tag', tag, state: 'open' }, { ask: () => askCloseTag(tag), text: 'Reopened the tag ' + tag + '.' }) });
-}
 function engineOffered(L) { return !sessionLeads(L); }
 function toggleEngine() {
   const L = S.M;
@@ -3569,10 +3372,10 @@ function toggleEngine() {
   const wip = b.wip || 0;
   if (on) confirmAct({ title: 'Pause the engine?', body: '<p>' + (run ? plural(run, 'agent') + ' at work ' + (run === 1 ? 'finishes its' : 'finish their') + ' work; the engine starts nothing new until you resume it.' : 'No agent is at work; the engine starts nothing new until you resume it.') + '</p><p class="muted" style="font-size:12.5px;margin-top:8px">Ready keeps its order. Nothing is lost.</p>',
     yes: 'Pause · ' + (run ? plural(run, 'agent') + (run === 1 ? ' finishes, ' : ' finish, ') : '') + 'nothing new starts', icon: 'pause',
-    run: () => doAct({ do: 'engine', on: false }, { ask: toggleEngine, text: 'Paused the engine: nothing new starts.' }) });
+    run: () => switchEngine(false) });
   else confirmAct({ title: 'Resume the engine?', body: '<p>The engine starts agents by itself again: up to ' + plural(wip, 'worker') + ' at once, top of Ready first. ' + (ready ? plural(ready, 'card') + ' in Ready can be taken now.' : 'Nothing in Ready can be taken now.') + '</p>',
     yes: 'Resume · ' + plural(ready, 'ready card') + ', up to ' + wip + ' at once', icon: 'play',
-    run: () => doAct({ do: 'engine', on: true }, { ask: toggleEngine, text: 'Resumed the engine: it starts agents by itself again.' }) });
+    run: () => switchEngine(true) });
 }
 const ACT = {
   palette: () => openPalette(),
@@ -3580,13 +3383,12 @@ const ACT = {
   engine: () => toggleEngine(),
   prev: () => stepTurn(-1),
   next: () => stepTurn(1),
-  undodone: (a) => undoDone(a),
-  laterback: (a) => doAct({ do: 'later', item: a, back: true }, { text: 'Brought ' + a + ' back.' }),
-  tickcard: (a) => { const w = queue().find((x) => x.tick === cno(a)); if (w) go('turn/' + encodeURIComponent(w.id)); },
   ffold: (a) => { if (S.folds.has(a)) S.folds.delete(a); else S.folds.add(a); renderBodyKeep(); },
   tbranch: (a, b) => {
     const was = b ? b.getAttribute('aria-expanded') === 'true' : S.treeOpen.has(a);
-    if (was && S.branchSel === a && S.sel == null) { S.treeOpen.delete(a); if (treeAuto()) treeShut().add(a); } else { S.treeOpen.add(a); treeShut().delete(a); }
+    const shut = was && S.branchSel === a && S.sel == null;
+    if (treeLimited()) { if (shut) { treeShut().add(a); treeLimOpen().delete(a); } else { treeShut().delete(a); treeLimOpen().add(a); } }
+    else if (shut) S.treeOpen.delete(a); else S.treeOpen.add(a);
     savePlanPrefs(); S.fromTree = true; go(planPath(a), true);
   },
   tcard: (a) => {
@@ -3598,21 +3400,29 @@ const ACT = {
   tmore: (a) => { if (S.treeMore.has(a)) S.treeMore.delete(a); else S.treeMore.add(a); renderPlanList(); },
   tdone: (a) => { if (S.treeDone.has(a)) S.treeDone.delete(a); else S.treeDone.add(a); renderPlanList(); },
   copylink: () => {
-    const done = () => toast('The link is copied. Paste it to an agent, or open it in another window.');
-    const fail = () => toast('This browser does not let the page copy. The address bar holds the same link.');
+    const done = () => note('The link is copied. Paste it to an agent, or open it in another window.');
+    const fail = () => note('This browser does not let the page copy. The address bar holds the same link.');
     try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(location.href).then(done, fail); else fail(); } catch (e) { fail(); }
   },
   closeinsp: () => closeInspector(),
-  clearf: () => { S.f.q = ''; setF({ tags: [], areas: [], refs: [] }); },
-  dockmore: () => openDockMore(),
-  filters: () => openFilters(),
+  wview: (a) => { S.wv = W_VIEWS[a] ? a : 'all'; if (S.wv !== 'waiting') S.why = []; go(herePath(), true); },
+  wwhy: (a) => { if (!W_WHY[a]) return; S.why = S.why.includes(a) ? S.why.filter((k) => k !== a) : S.why.concat([a]); go(herePath(), true); },
+  wsince: () => { S.sinceToday = !S.sinceToday; go(herePath(), true); loadState('act'); },
+  wsugg: (a) => {
+    const i = a.indexOf('|'), k = a.slice(0, i), v = a.slice(i + 1);
+    S.wq = ''; S.wsugg = false;
+    if (k === 'area') S.warea = v; else if (k === 'ref') S.wref = v; else if (k === 'branch') S.focus = v;
+    go(herePath(), true);
+  },
+  wclear: (a) => {
+    if (a === 'focus') S.focus = null; else if (a === 'area') S.warea = null; else if (a === 'ref') S.wref = null; else if (a === 'q') S.wq = '';
+    else { S.focus = null; S.warea = null; S.wref = null; S.wq = ''; S.wv = 'all'; S.why = []; }
+    go(herePath(), true);
+  },
   applyb: () => { S.held.work = 0; S.MS = S.M; render(); },
   now: () => { S.now = !S.now; saveNow(); history.replaceState(null, '', '#/' + herePath()); renderNow(); },
   nextall: () => { S.nextAll = !S.nextAll; renderNow(); },
   applyq: () => { S.held.queue = 0; S.MS = S.M; fixTurn(); render(); },
-  parktag: (a) => askParkTag(a),
-  closetag: (a) => askCloseTag(a),
-  reopentag: (a) => askReopenTag(a),
   rule: (a) => go('rules/-/' + a),
   decided: (a) => go('rules/-/' + a),
   rrule: (a) => { S.fromRules = true; go(S.ruleSel === a ? rulesPath(S.rfocus) : rulesPath(S.rfocus, a), true); },
@@ -3633,31 +3443,9 @@ const ACT = {
     if (a === 'area') S.rarea = null; else if (a === 'kind') S.rkind = null; else if (a === 'q') S.rq = ''; else { S.rarea = null; S.rkind = null; S.rq = ''; S.rv = 'all'; }
     S.fromRules = true; go(rulesHere(), true);
   },
-  seenwords: () => {
-    const L = M();
-    const nw = Math.max(L.words.length, (L.st.since || {}).words || 0), nd = (L.decided || []).length, nc = planOf(L).ch.cards.length;
-    const what = [nw ? plural(nw, 'act') + ' in your name' : '', nd ? plural(nd, 'ruling') + ' decided without asking' : ''].filter(Boolean).join(' and ');
-    const marks = nc ? 'The marks of ' + plural(nc, 'change') + ' on Work clear' + (what ? ', and ' + what + ' leave the list of what was recorded in your name' : '') + '.' : cap(what) + ' leave the list of what was recorded in your name.';
-    confirmAct({ title: 'Mark these as seen?', body: '<p style="font-size:14px">' + esc(marks) + ' The record keeps them; only the mark of what you have seen moves.</p>',
-      yes: 'Mark ' + [nw ? plural(nw, 'act') : '', nd ? plural(nd, 'ruling') : '', nc ? plural(nc, 'change') : ''].filter(Boolean).join(' and ') + ' as seen', icon: 'check',
-      run: () => doAct({ do: 'seen' }, { text: 'Marked ' + ([nc ? plural(nc, 'change') + ' on Work' : '', what].filter(Boolean).join(' and ') || 'everything') + ' as seen.' }) });
-  },
   htile: (a) => { go('health/' + a); },
   healthback: () => go('health'),
-  protok: (a) => {
-    const items = (S.health.protection && S.health.protection.data && S.health.protection.data.items) || [];
-    const p = items.find((x) => x.label === a); if (!p || p.fine) return;
-    const removed = p.files.reduce((k, f) => k + (f.removed || 0), 0), skips = p.files.filter((f) => f.skip).length, marks = p.files.filter((f) => f.markers).length;
-    const stays = p.kind === 'probe' ? 'probe ' + a + ' stays retired' : [removed ? plural(removed, 'test line') + ' stay removed' : '', skips ? plural(skips, 'skip') + ' stay' + (skips === 1 ? 's' : '') : '', marks ? plural(marks, 'file') + ' keep conflict markers' : ''].filter(Boolean).join(', ') || 'the change stays';
-    confirmAct({ title: 'The change in ' + a + ' is fine?', body: '<p style="font-size:14px">Your word clears the flag. Nothing is put back: ' + esc(stays) + '.</p>',
-      yes: 'It is fine · ' + stays, icon: 'check',
-      run: () => doAct({ do: 'fine', label: a }, { text: 'Recorded your word: the change in ' + a + ' is fine; ' + stays + '.' }) });
-  }
 };
-function askBringBack(sel, word) {
-  const name = cardsName(sel);
-  confirmAct({ title: 'Bring back ' + plural(sel.length, word) + '?', body: '<p style="font-size:14px">' + esc(cap(name)) + ' come back to the board.</p>', yes: 'Bring back ' + plural(sel.length, word), icon: 'bringback', run: () => doAct({ do: 'unpark', cards: sel }, { text: 'Brought back ' + name + '.' }) });
-}
 function closeInspector() {
   if (S.screen === 'rules') {
     const k = S.ruleSel ? '[data-rule="' + S.ruleSel + '"] .trow' : S.rbranch ? '[data-k="rb-' + S.rbranch + '"]' : null;
@@ -3733,38 +3521,14 @@ DLG.confirmyes = () => { const f = DLG._confirm; DLG._confirm = null; closeLayer
 function openKeys() {
   const row = (label, keys) => '<div><span>' + label + '</span><span>' + keys.map((k) => '<kbd>' + k + '</kbd>').join('') + '</span></div>';
   const body = '<div class="keys">' +
-    '<h3 class="lbl">Everywhere</h3>' + row('Find a card, tag, agent or rule', [MOD + ' K']) + row('Go to Work, For you', ['G', 'W · T']) + row('Go to Rules, Health', ['G', 'R · H']) + row('Move in the focused list', ['J', 'K']) + row('Open what is focused', ['↵']) + row('Close what is open', ['Esc']) + row('Undo the last act', [MOD + ' Z']) + row('All keys', ['?']) +
+    '<h3 class="lbl">Everywhere</h3>' + row('Find a card, tag, agent or rule', [MOD + ' K']) + row('Go to Work, For you', ['G', 'W · T']) + row('Go to Rules, Health', ['G', 'R · H']) + row('Move in the focused list', ['J', 'K']) + row('Open what is focused', ['↵']) + row('Close what is open', ['Esc']) + row('All keys', ['?']) +
     '<h3 class="lbl">Work</h3>' + row('Search', ['/']) +
     '<h3 class="lbl">For you</h3>' + row('Open the next or the previous item', ['J', 'K']) +
-    '<h3 class="lbl">Rules, Health</h3>' + row('Replace a rule', ['R']) + row('Open the card', ['O']) +
+    '<h3 class="lbl">Health</h3>' + row('Open the card of a change to what protects', ['O']) +
     '</div>';
-  openLayer(dlgShell('keys', 'Keys', 'Keys only move and open. Whatever changes the board takes a button, and the weighty ones ask first.', body, '', ''), { focus: '[data-dlg="close"]' });
+  openLayer(dlgShell('keys', 'Keys', 'Keys only move and open. The page changes nothing but the engine’s switch, which asks first.', body, '', ''), { focus: '[data-dlg="close"]' });
 }
 
-
-function openCloseTag(tag) {
-  const info = tagInfo(tag);
-  DLG._closeTag = tag;
-  const body = '<p style="font-size:14px">Every card of ' + esc(tag) + ' is done and your criteria are ticked. Closing records it as finished in your words; rules pinned until it closes end with it.</p><label class="flabel" for="cs-words">Your words <small>kept as you type them; empty uses the button’s label</small></label><textarea class="field" id="cs-words" rows="2" placeholder="Say it the way you would in chat"></textarea>';
-  const foot = '<button type="button" class="btn quiet" data-dlg="close">Cancel <kbd>Esc</kbd></button><button type="button" class="btn primary" data-dlg="closeyes" data-k="confirm-yes">' + ic('close') + 'Close it · ' + info.done + ' of ' + plural(info.total, 'card') + ' done <kbd>' + MOD + ' ↵</kbd></button>';
-  openLayer(dlgShell('cs', 'Close ' + esc(info.title || tag) + '?', esc(tag) + ' · ' + info.done + ' of ' + info.total + ' done', body, foot, 'close-dlg'), { focus: '#cs-words', onKey: (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); DLG.closeyes(); return true; } return false; } });
-}
-DLG.closeyes = () => {
-  const words = $('#cs-words').value;
-  const tag = DLG._closeTag;
-  closeLayer(true);
-  doAct(Object.assign({ do: 'tag', tag, state: 'closed' }, words.trim() ? { words } : {}), { ask: () => askReopenTag(tag), text: 'Closed the tag ' + tag + ' on your word.' });
-};
-
-function filtersHtml() {
-  const f = S.f; const L = M(); const n = filterCount();
-  return '<div class="sheet-menu fsheet" role="dialog" aria-modal="true" aria-labelledby="fsh-t"><div class="fsh-h"><h2 id="fsh-t">Filters' + (n ? ' <span class="badge">' + n + '</span>' : '') + '</h2><span class="grow"></span><button type="button" class="btn sm quiet" data-dlg="fclear"' + (n ? '' : ' disabled') + '>Clear all</button><button type="button" class="btn sm" data-dlg="close">Done</button></div>' +
-    '<div class="fsh-b">' + Picker.trigger('tag', 'wide') + Picker.trigger('area', 'wide') + (L.refs.length || f.refs.length ? Picker.trigger('ref', 'wide') : '') + '</div></div>';
-}
-function openFilters() { openLayer(filtersHtml(), { bottom: true, focus: '[data-pk="tag"]' }); }
-function closeFilterSheet() { if ($('#fsh-t')) closeLayer(); }
-function refreshFilters() { const L = $('#layer'); const a = document.activeElement; const k = a && L.contains(a) ? (a.getAttribute('data-k') ? '[data-k="' + CSS.escape(a.getAttribute('data-k')) + '"]' : a.id ? '#' + a.id : a.getAttribute('data-dlg') ? '[data-dlg="' + a.getAttribute('data-dlg') + '"]' : null) : null; L.innerHTML = filtersHtml(); const f = k && L.querySelector(k); if (f && !f.disabled) f.focus(); else if (k) { const d = L.querySelector('[data-dlg="close"]'); if (d) d.focus(); } }
-DLG.fclear = () => { S.f.q = ''; setF({ tags: [], areas: [], refs: [] }); };
 
 const PAL = { items: [], idx: 0 };
 function palItems(q) {
@@ -3774,7 +3538,7 @@ function palItems(q) {
   const actions = [
     ['Show all keys', ['?'], 'help', () => openKeys()]
   ];
-  ALL_SCREENS.forEach((s) => actions.push(['Go to ' + s.label, ['G', s.key.toUpperCase()], s.id, () => go(s.id)]));
+  ALL_SCREENS.forEach((s) => actions.push(['Go to ' + s.label, ['G', s.key.toUpperCase()], s.id, () => go(screenPath(s.id))]));
   const match = (s) => !q || q.split(/\s+/).every((w) => String(s).toLowerCase().includes(w));
   actions.filter((a) => a && match(a[0])).forEach((a) => out.push({ group: 'Actions', label: esc(a[0]), keys: a[1], icon: a[2], run: a[3] }));
   if (q) {
@@ -3829,20 +3593,16 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); openPalette(); return; }
-  if ((e.metaKey || e.ctrlKey) && (e.key === 'z' || e.key === 'Z') && !isTyping(a)) { if (doUndo()) e.preventDefault(); return; }
-  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-    return;
-  }
   if (e.key === 'Escape') {
     if (isTyping(a)) {
-      if (a.id === 'bsearch' && a.value) { a.value = ''; S.f.q = ''; renderPlanList(); return; }
+      if (a.id === 'bsearch' && a.value) { a.value = ''; S.wq = ''; S.wsugg = false; history.replaceState(null, '', '#/' + herePath()); renderPlanList(); return; }
       if (a.id === 'rsearch' && a.value) { a.value = ''; S.rq = ''; S.rsugg = false; history.replaceState(null, '', '#/' + rulesHere()); renderRulesList(); return; }
       a.blur(); return;
     }
     if (gPending) { gPending = false; showG(false); return; }
     if (S.screen === 'work' && (S.sel != null || S.branchSel || S.agentSel)) { e.preventDefault(); closeInspector(); return; }
     if (S.screen === 'rules' && (S.ruleSel || S.rbranch)) { e.preventDefault(); closeInspector(); return; }
-    if (toastInfo) { showUndo(); return; }
+    hideNote();
     return;
   }
   if (isTyping(a)) return;
@@ -3851,7 +3611,7 @@ document.addEventListener('keydown', (e) => {
   if (gPending) {
     gPending = false; showG(false); clearTimeout(gTimer);
     const s = ALL_SCREENS.find((x) => x.key === k.toLowerCase());
-    if (s) { e.preventDefault(); go(s.id); }
+    if (s) { e.preventDefault(); go(screenPath(s.id)); }
     return;
   }
   if ((k === 'g' || k === 'G') && !e.shiftKey) { gPending = true; showG(true); clearTimeout(gTimer); gTimer = setTimeout(() => { gPending = false; showG(false); }, 1600); return; }
@@ -3912,20 +3672,17 @@ function planMove(d, a) {
 app.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]');
   if (!b || !app.contains(b) || b.closest('#layer')) return;
-  if (b.getAttribute('aria-disabled') === 'true') { e.preventDefault(); if (b.dataset.act === 'closetag') ACT.closetag(b.dataset.arg); else if (S.screen === 'turn') turnPrimary(); return; }
-  if (b.tagName === 'INPUT' && b.type === 'checkbox') { ACT[b.dataset.act](b.dataset.arg, b, e); return; }
   e.preventDefault();
   const fn = ACT[b.dataset.act];
   if (fn) fn(b.dataset.arg, b, e);
 }, false);
 app.addEventListener('input', (e) => {
   const t = e.target;
-  if (t.id === 'bsearch') { S.f.q = t.value; renderPlanList(); }
+  if (t.id === 'bsearch') { S.wq = t.value; S.wsugg = true; history.replaceState(null, '', '#/' + herePath()); renderPlanList(); }
   if (t.id === 'rsearch') { S.rq = t.value; S.rsugg = true; history.replaceState(null, '', '#/' + rulesHere()); renderRulesList(); }
 });
 app.addEventListener('keydown', (e) => {
   const t = e.target;
-  if (t.matches && t.matches('tr[data-act="regrow"]') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); ACT.regrow(t.dataset.arg); }
   if (t.matches && t.matches('li[data-act][role="button"]') && (e.key === 'Enter' || e.key === ' ') && !layerOpen()) { e.preventDefault(); e.stopPropagation(); ACT[t.dataset.act](t.dataset.arg); }
 }, true);
 app.addEventListener('pointerover', (e) => { const h = e.target.closest && e.target.closest('[data-hold]'); setHover(h ? h.getAttribute('data-hold') : null); });
@@ -3967,7 +3724,6 @@ function renderBody() {
   const page = pageKind();
   if (page) app.dataset.page = page; else delete app.dataset.page;
   document.documentElement.classList.toggle('doc', compact() && page !== 'output');
-  setDock();
   afterBody();
 }
 function modeFor(w) { return w >= 1440 ? 'wide' : w >= 1100 ? 'mid' : w >= 1000 ? 'narrow' : w >= 760 ? 'tablet' : 'phone'; }
@@ -3991,22 +3747,6 @@ function viewKey() {
   const part = s === 'turn' ? '' : s === 'work' ? [S.focus, S.sel, S.branchSel, S.agentSel].join(',') : s === 'rules' ? [S.rfocus, S.ruleSel, S.rbranch].join(',') : s === 'health' && S.phonePane.health === 'detail' ? S.healthSel : '';
   return s + '|' + (part == null ? '' : part);
 }
-function dockBar() { return $('#body #insp .iacts, #body .odock'); }
-function setDock() {
-  const bar = app.dataset.page ? dockBar() : null;
-  const acts = bar ? $$(':scope > .btn', bar) : [];
-  if (!acts.length) return;
-  const main = acts.find((b) => b.classList.contains('primary')) || acts.find((b) => b.dataset.act === 'totop') || acts.find((b) => b.dataset.act === 'edit') || acts[0];
-  main.classList.remove('quiet');
-  main.classList.add('dock-main', 'primary');
-  if (acts.length > 1 && !$('.dock-more', bar)) bar.insertAdjacentHTML('beforeend', '<button type="button" class="btn dock-more" data-act="dockmore" data-k="dock-more" aria-haspopup="dialog">' + ic('more') + 'More</button>');
-}
-function openDockMore() {
-  const bar = dockBar(); if (!bar) return;
-  const rest = $$(':scope > .btn:not(.dock-main):not(.dock-more)', bar);
-  openLayer('<div class="sheet-menu" role="dialog" aria-modal="true" aria-label="More">' + rest.map((b) => '<button type="button" class="mi" data-dlg="proxy" data-k="more-' + esc(b.dataset.k) + '" data-for="' + esc(b.dataset.k) + '"' + (b.disabled || b.getAttribute('aria-disabled') === 'true' ? ' disabled' : '') + '>' + b.innerHTML + '</button>').join('') + '</div>', { bottom: true, focus: '.sheet-menu .mi:not([disabled])' });
-}
-DLG.proxy = (b) => { const k = b.dataset.for; closeLayer(true); const t = app.querySelector('#body [data-k="' + CSS.escape(k) + '"]'); if (t) t.click(); };
 // The window's width, not the app's: a scrollbar that comes with the compact layout must not flip the mode back.
 new ResizeObserver(() => {
   const m = modeFor(window.innerWidth);
@@ -4030,13 +3770,12 @@ function skeleton(err) {
   $('#body').innerHTML = sk + (compact() ? '' : sk) + (S.mode === 'wide' ? sk : '');
 }
 setMode(modeFor(window.innerWidth));
-loadFilters();
+lookedAt();
 loadPlanPrefs();
 loadRulePrefs();
 skeleton();
 connect();
 loadState('first');
-loadDone();
 setInterval(() => { if (!S.ready && !loading) loadState('first'); }, 4000);
 // A session's hold goes stale by the clock alone, which writes nothing to the record, so no change event comes.
 setInterval(() => { if (S.ready && S.connected && !loading && S.M.lead.who === 'session') loadState('event'); }, 30000);

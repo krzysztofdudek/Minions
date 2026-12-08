@@ -59,7 +59,7 @@ async function served(root, fn) {
   };
   const act = async (body) => (await fetch(new URL('act', base), {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': token }, body: JSON.stringify(body),
-  })).json();
+  })).status;
   try {
     await fn({ get, act });
   } finally {
@@ -159,7 +159,8 @@ test('a record in a folder under a repository\'s top works whole: add, dispatch,
     const card = JSON.parse((await get('state?card=1')).text);
     assert.equal(card.card.title, 'api page');
     assert.equal((await get(card.card.exhibits[0].url)).text, 'the picture');
-    assert.equal((await act({ do: 'add', card: { title: 'from the page', repo: 'web', c: ['[see] there'] } })).ok, true);
+    assert.equal((await act({ do: 'add', card: { title: 'from the page', repo: 'web', c: ['[see] there'] } })), 404);
+    m.ok(['add', 'from the page', '--repo', 'web', '--c', '[see] there', '--words', 'w']);
     assert.match(m.ok(['show', '5']), /· repo web · /);
   });
 }));

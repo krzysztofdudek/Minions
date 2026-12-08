@@ -16,7 +16,7 @@ One person: the owner of the loop. He opens the board between other work, on a w
 | "Look closer" | one card, one branch, one agent, with the evidence | the details on Work |
 | "Is it drifting?" | the signals of drift and what was recorded in his name | Health |
 
-He steers the work by telling an agent, by the name or number the page shows. The page records nothing on Work, For you and Rules except `Pause…` and `Resume…` of the engine, which ask first. Health keeps its `It is fine…` and `I have seen these…` until a later card of release 0.4.0 moves them to an agent too.
+He steers the work by telling an agent, by the name or number the page shows. The page changes nothing on the board except the engine's switch: `Pause…` and `Resume…`, which ask first. Everything else he says to an agent or runs as a command, and every detail ends by saying so with its name.
 
 A second reader exists and matters less: an agent session asked "show me the board". It gets the same data as text from the command line, not this page.
 
@@ -64,7 +64,7 @@ The rail answers "is it working and on track?" on every screen. Where it is too 
 
 **Keys**: `g` then `w`, `t`, `r` or `h` goes to Work, For you, Rules or Health. `j` and `k` move in the focused list. `Enter` opens what is focused; on an empty For you it opens who is at work on Work. `Esc` closes the details, a dialog, the find box. `/` focuses the field of Work or of Rules. `?` shows all keys.
 
-**Notes**: what the page still records (the engine on Work, `It is fine…` and `I have seen these…` on Health) shows the tool's answer line as a note at the bottom centre. A note never covers a button and hides 10 seconds after it appears (not while the pointer or the focus is on it). After pausing or resuming the engine, its `Undo` asks the counted question of the opposite act instead of reversing it on one tap.
+**Notes**: a short note at the bottom centre says what came of pausing or resuming the engine and of `Copy link`. It holds no button and hides by itself after a few seconds. The page has no `Undo`: the engine's switch asks the counted question again the other way.
 
 ## 4. Screens
 
@@ -90,13 +90,18 @@ All the work as a tree of tags, with who is at work above it. It answers "what i
   - **Starts next**, with `2 of 3 workers at work`: the first five cards the engine starts next, each with what it waits for (`waits for a free slot`, `starts next`, `waits to be handed out`), and a button for the rest.
   - `Pause…` on the right of the line while the engine leads, `Resume…` while it is off. It asks first (`Pause the engine?`, `Pause · 3 agents finish, nothing new starts`) and records the engine's state as the owner's act. While a session leads, the line has no switch. On a phone the button stays on the line.
 
-- **Toolbar**: the filters `Tag`, `Area` and `Reference` (the last one only when a card carries a reference), the search field (`/` focuses it) and `Clear filters` while one is set. Below 1000 px the filters are in a `Filters` sheet that counts the active ones. While a filter or the search holds, the tree shows only the branches that lead to a matching card, and opens them by itself when forty cards or fewer match. Every filter is the same picker: a search field, the values to tick, the chosen ones as chips, `Clear all` and `Done`; below 760 px it opens as a sheet from the bottom. The page keeps the filters per board, in that browser.
+- **Toolbar**: three views, one at a time: `All`, `Waiting 6`, `Changed 4`, and one field, `Number, words, ticket, area or branch` (`/` focuses it). There are no filters, no grouping and no choice of label.
+  - **Waiting** holds the work that was taken in and does not move, and what is the owner's to decide. Four toggles, one per reason, each with its count, limit it further: `on you`, `on another card`, `on a free slot`, `on someone outside`. An idea nobody took in is not in Waiting. When one card holds three or more others, the line names it: `card 41 holds 3 others`, a link to it.
+  - **Changed** holds what changed since the moment of 4.1 of the specification: here, when the page was last on the owner's screen in that browser, or the start of today when he asks (`Count from the start of today`). It shows what was done, filed, reworded, moved, dropped or came back, each with its mark. The board records nothing for it.
+  - **The field** finds a card by its number, its words and its ticket, done cards too. From two letters it offers what matches: `AREA` (cards in it), `TICKET` (cards that name it) and `BRANCH` (a focus on it).
+  - **The line under the toolbar** says what limits the tree, each part with `×`: the branch in focus, the view and its reasons, the area, the ticket, the words; then how many cards match and `Clear`.
+  - **A limited tree** shows only the branches with a match, joins a chain of branches that each hold only one matching branch into one row (`release:1 › feature:a › part:a1`), and lists the matching done cards in place. With forty cards or fewer it opens by itself; above that its branches stay closed with their counts until he opens one.
 - **The tree**: the roots are the tags with no parent, in the order of their first card that is not done, then by name. Under the roots stand three branches of their own, each only when it holds something: `No tag` (the cards with no tag), `Put away` (the tags and cards put away, each tag with its cards) and `Finished` (the closed roots). Every card that is not done, dropped or put away stands in the tree. On a board where no tag has a parent the roots are the flat list of tags, under the line `No tag has a parent yet, so this is a flat list. Ask an agent to arrange them: a release, its features, their parts.` An empty board says `No cards yet.`
 - **A branch row** is one line, closed by default: a chevron, the tag, its title in grey, then three marks that count everything below it, each shown only when it is not zero: a gold count of the cards that wait on the owner, a red `✕ n` of the agents whose work came back, and a pulsing dot with the agents at work. Then a bar and `done/all`. A card with two tags counts once in every branch above both. A press opens and closes the branch and chooses it; which branches are open is kept per board in that browser, so a reload shows the same tree.
-- **Focus**: `#/work/<tag>` makes one branch the whole tree: its own branches and cards, with the path above it in the header. The line of who is at work counts the agents of that branch, and its tiles are theirs. A focus on a tag that is gone says `The branch <tag> is gone. Showing everything.` and shows everything.
+- **Focus**: `#/work/<tag>` makes one branch the whole tree: its own branches and cards, with the path above it in the header. The focus holds on Work and on Rules alike, and moving between the two keeps it; it never reaches For you. The line of who is at work counts the agents of that branch, and its tiles are theirs. A focus on a tag that is gone says `The branch <tag> is gone. Showing everything.` and shows everything.
 - **Inside a branch**: first its own branches, then its cards in the order work would be taken (work in hand first, then the whole order, 6.1 of the specification). Twelve cards show, then `Show 36 more`. The done cards are behind one line `5 done · show`, each with its evidence, its landing (the commit, or `declared`) and its proof. A card with two tags stands under each and says `also under` the other.
 - **A card row** is its number in mono, its plain line (its title when it has none) and its state in words: `in work · 12 min`, `in review · 3 min`, `the lead decides · 2 min`, `came back · attempt 2 of 3`, `your answer to Q31`, `your tick`, `idea · yours to accept`, `your merge of B12`, `in pull request #40 · checks running`, `next · waits for the free slot`, `ready · waits for card 12`, `ready · waits for the answer to Q3`, or the column's word (`idea`, `being considered`, `agreed`, `ready`, `changed since agreed`). A card that just got done reads `done · just now` until it leaves the tree. A card that holds two or more others says so. A requirement is a row with a chevron of its own, and the cards cut from it stand under it.
-- **Marks of change**: a row that changed since the owner last pressed `I have seen these…` on Health carries a mark in gold beside its state: `new`, `reworded: title, plain line`, `moved: was after card 111`, `accepted · was idea`, and `dropped` in red. `?view=changed` limits the tree to the changed cards, with `Show all the work`.
+- **Marks of change**: a row that changed since the moment of 4.1 of the specification carries a mark in gold beside its state: `new`, `reworded: title, plain line`, `moved: was after card 111`, `accepted · was idea`, and `dropped` in red. In the view `Changed` a card done since then says `done` in green, and one whose work came back says `came back` in red.
 - **The details** stand beside the tree from 1440 px, over it from 1000 px, and as a page with `Back` below that.
   - **A card**: `Card 61` and its state, its plain line, where it hangs (the path of each tag, its area, its references), `Now` (who works it, for how long, its last line, its attempt, `Open its thread` and `What it was told`; or what it waits for, with a link to For you when it waits on the owner; and which cards it holds), `Changed since you last looked`, `Rules that reach it` with where each hangs, done when, `For agents`, its links, exhibits, document and history. A done card shows `Rules it was built under` instead: the rules its worker was told, and one that has ended since is marked.
   - **A branch**: the tag, its title, the path above it, `12 of 40 done` and what is left counted by state, `Left in it` (the first eight, or `At work in it`), its done-when criteria, the rules that hang on it (`They end when the branch closes.`), the ones that reach it from above, and how many rules hang below it, with `Show them in Rules`.
@@ -131,7 +136,7 @@ Every rule where it hangs, in the same tree as Work. It answers "which rules hol
 
 - **Opens from**: the menu. No dot or count calls the owner here.
 - **Header**: `RULES` · `20 rules in force` (`No rules yet`) · the legend with its counts: `“ your words 11 · ○ an agent’s 9 · ◇ boundary 1`. With a focus, the kicker is the path back (`All rules › release:1 ›`), the title is the tag, and the line under it says `The rules that hang on this branch and below it, and the ones that reach it from above` and `Its details`.
-- **Views**: `All`, `By agents 9` (rules an agent made without his words), `Reach nobody 1` (in force, with no open card under them now), `Changed 2` (new, narrowed, replaced or ended since he last pressed `I have seen these…` on Health, the same moment the marks of Work count from).
+- **Views**: `All`, `By agents 9` (rules an agent made without his words), `Reach nobody 1` (in force, with no open card under them now), `Changed 2` (new, narrowed, replaced or ended since the same moment the marks of Work count from).
 - **The field**: `Words, D-number, area, kind of agent`. Typing offers `AREA` (rules that hang on the area or reach its cards), `BRANCH` (a focus on it) and `AGENT` (rules that reach that kind of agent, shown in the line as `Reach reviewers ×`). What limits the tree stands in one line under the toolbar, each with `×`, and `Clear`. While a limit holds and forty rules or fewer match, the branches open by themselves, and a tap still folds one.
 - **The tree**, top to bottom:
   1. `BOUNDARIES` · `always hold, whatever hangs below`: the boundaries as rows.
@@ -153,14 +158,14 @@ Every rule where it hangs, in the same tree as Work. It answers "which rules hol
 - **Opens from**: the menu. It carries no dot and no count: the owner looks when he chooses to.
 - **Header**: `HEALTH` · "1 thing to look at", or "No signs of drift".
 - **Indicators**: eight tiles in two rows: work outside the board; changes to what protects; review debt (with its distance to the threshold as a meter); standing probes; cards let in without the owner; defaults in force; red landings, conflicts and reverts; stalled work. A tile shows the number, one line, and a level. A tile that needs a look is outlined in amber.
-- **Detail** (420 px): the selected tile's items. For "changes to what protects": the batch, the file, the lines removed, shown in mono, and two buttons: `Open the card`, `It is fine…` (which asks first, then records the owner's word and clears the flag).
+- **Detail** (420 px): the selected tile's items. For "changes to what protects": the batch, the file, the lines removed, shown in mono, `Open the card`, and the words that clear the flag, said to an agent: `To clear it, tell an agent: B12 is fine`.
 - **Under the tiles**:
   - `The engine`: its state and since when, the worker slots taken (`2 of 3`), the reviews running, the attempts per batch, the review mode, the landing check and where landed work is pushed.
   - `Budget today`: the agents started, the tokens and the cost, each as a meter against its daily limit, or `no limit`.
   - `Today`: batches landed, cards done, red landings.
   - `The last landings`: the last ten, each a dot, what landed, the batch, its cards, the commit, the check, and whether the engine or a session started it.
   - `Events on the board`: the board's last events as lines.
-  - `Recorded in your name`: everything recorded as the owner's since his last look: the words, what they became, how they arrived, when, and the rulings agents decided without asking. One button, `I have seen these…`, asks first. This is the audit against invented quotes, so it lists acts from chat and acts from the page alike. The same press clears the marks of change on Work.
+  - `Recorded in your name`: everything recorded as the owner's since the moment of 4.1 of the specification: the words, what they became, how they arrived, when, and the rulings agents decided without asking. This is the audit against invented quotes, so it lists acts from chat and from the command line alike.
 
 ## 5. Shared parts
 
@@ -230,14 +235,14 @@ Every screen and every choice has an address. A reload and a new window show the
 | `#/work/<tag>/<card>`, `#/work/-/<card>` | a card chosen, inside a focus or without one |
 | `?branch=<tag>` | a branch chosen without a focus |
 | `?agent=<label>` | an agent's details |
-| `?view=changed` | only what changed since the owner last looked |
+| `?view=waiting`, `changed` · `&reason=owner,card,slot,outside` · `&area=<area>` · `&ref=<ticket>` · `&q=<words>` · `&since=today` | the views of Work, the reasons of Waiting, the limits of the field, and Changed counted from the start of today |
 | `&now` | who is at work, open |
 | `#/turn`, `#/turn/<name>` | For you, a thing open |
 | `#/rules`, `#/rules/<tag>`, `#/rules/<tag>/<D-number>`, `#/rules/-/<D-number>` | Rules, a focus, a rule chosen; `#/rules/<D-number>` opens the rule too |
 | `?view=agents`, `idle`, `changed` · `&area=<area>` · `&agent-kind=worker`, `reviewer`, `lead` · `&q=<words>` · `?branch=<tag>` | the views, the limits and a chosen branch on Rules |
 | `#/health`, `#/health/<indicator>` | Health |
 
-The bare address opens `#/work`. `?view=waiting` stays in the address and shows everything until Work has that view.
+The bare address opens `#/work`. The address holds everything that limits Work, so a copied link opens the same tree in another window.
 
 **Old addresses** open the same thing on Work:
 
@@ -266,7 +271,7 @@ Board, Plan and Live became Work. Every act of those three screens and of the ra
 | Board | `New card`, `Edit`, `Accept`, `Take into consideration`, `Put away`, `Drop`, `Bring back`, `Move up`, `Move down`, `Move to top`, dragging in Ready | to an agent: the card's number and what he wants |
 | Board | `Around the board`: `Bring back`, `Undo`, `Done here today` | `Q27: now` to an agent; For you lists what was answered today |
 | Plan | `Close tag…`, `Reopen tag…`, `Put away…`, `Bring back…` | to an agent: the tag's name |
-| Plan, Rules | `I have seen these…` | `Recorded in your name` on Health |
+| Plan, Rules, Health | `I have seen these…` | nothing: what changed counts from the moment of 4.1 of the specification, which nobody records |
 | Live | `Stop worker…` | to an agent: the agent's label or its card |
 
 | Was on | Fact | Now |
@@ -280,7 +285,7 @@ Board, Plan and Live became Work. Every act of those three screens and of the ra
 | Board | the lane Put away | the branch `Put away` at the end of the tree |
 | Board | the order in Ready | the order inside a branch; `Starts next` |
 | Board | a batch's worker, model, timer and last line | its tile in who is at work; `Now` in the card's details |
-| Board | filters Tag, Area, Reference; search | the same filters and search on Work |
+| Board | filters Tag, Area, Reference; search | the field on Work, which offers the area, the ticket and the branch |
 | Board | the label shown on cards | gone: the tree says the tag, the details say the area and the references |
 | Board | the inspector: Overview, History, Batch | the card's details |
 | Around the board | pull requests in care | the state of the card (`in pull request #40 · checks running`) |
@@ -290,10 +295,10 @@ Board, Plan and Live became Work. Every act of those three screens and of the ra
 | Plan | `304 cards not done` | the title of Work |
 | Plan | the strip of changes and its counts | the marks of change and `?view=changed` |
 | Plan | `Also in your name since then` | `Recorded in your name` on Health |
-| Plan | `Group by` a tag family, Request, Area | the tree; the filters `Reference` and `Area` |
+| Plan | `Group by` a tag family, Request, Area | the tree, and a focus on a branch |
 | Plan | a group's head and the register of a tag | the branch row and the branch's details; the rows under `n done · show` |
 | Plan | requirements with the cards cut from them | the same, in the tree |
-| Plan | marks of change, before and after | the same marks; `Changed since you last looked` in the card |
+| Plan | marks of change, before and after | the same marks; `Changed since …` in the card |
 | Live | `3 agents at work · 2 of 3 slots · 1 review` | the line of who is at work |
 | Live | Running, Open reviews, Up next | `At work` and `Starts next` when the line is open |
 | Live | Finished today | the marks of change on Work; landings on Health |
@@ -301,3 +306,13 @@ Board, Plan and Live became Work. Every act of those three screens and of the ra
 | Live | Events, the board's feed | `Events on the board` on Health |
 | Live | the Engine pane: slots, attempts, meters, today's counts, landings | `The engine`, `Budget today`, `Today` and `The last landings` on Health |
 | Rules | In your name | `Recorded in your name` on Health; `Answered today` on For you |
+
+### Release 0.4.0, last: the page changes nothing but the engine's switch
+
+| Was on | Act | Now |
+|---|---|---|
+| Health | `It is fine…` on a change to what protects | to an agent: `B12 is fine`, as the detail says |
+| Health | `I have seen these…` | nothing: what changed counts from the moment of 4.1 of the specification |
+| every screen | `Undo`, held acts, the notes of acts, `Done here today` | nothing: the page records no act but the engine's switch |
+| hub | `Bring back` under `Put off by you` | to an agent: `Q27: now`, as the row says |
+| Work | the filters `Tag`, `Area`, `Reference` and the `Filters` sheet | the field and the views `Waiting` and `Changed` |

@@ -6,7 +6,6 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { withEnv, script, commitFile, parts, SCRIPT, stopServer, track, PATIENCE } from './helpers.mjs';
 import { append, NEXT } from '../lib/store.mjs';
-import { act } from '../lib/server.mjs';
 
 // the dev container installs Playwright globally; a machine without it (the CI runners) has no browser to drive
 const chromium = (() => {
@@ -251,11 +250,14 @@ test('on a board where no tag has a parent the tree is the flat list of tags und
     e.ok(['tag', 'release:1', '--parent', 'bugfixes', '--words', 'w']);
     await page.evaluate(() => window.__minions.reload());
     await page.waitForFunction(() => !document.querySelector('[data-k="tree-flat"]'));
-    assert.equal((await act(e.dir, { do: 'seen' })).ok, true);
+    await new Promise((r) => setTimeout(r, 1100));
+    const looked = Date.now();
     e.ok(['edit', '2', '--plain', 'Work on the second release.', '--words', 'w']);
-    await page.evaluate(() => window.__minions.reload());
+    await page.addInitScript((at) => localStorage.setItem('minions:onscreen:' + location.pathname, String(at)), looked);
     await work(page, url, '?view=changed');
-    assert.equal(await text(page, '[data-k="tree-changed"]'), 'Only what changed since you last looked: 1 card. Show all the work');
+    await page.reload();
+    await page.waitForSelector('#plan-b .tree');
+    assert.match(await text(page, '[data-k="w-lim"]'), /^Changed since you last looked, at \d\d:\d\d Count from the start of today 1 card Clear$/);
     assert.deepEqual(await page.$$eval('#plan-b [data-act="tcard"]', (l) => l.map((b) => b.dataset.arg)), ['release:2|2']);
     await page.click('[data-k="tc-release:2-2"]');
     await page.waitForFunction(() => location.hash === '#/work/-/2?view=changed');

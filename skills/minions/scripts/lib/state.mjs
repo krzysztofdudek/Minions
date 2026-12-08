@@ -1,6 +1,6 @@
 import { KINDS, KIND_BY_DO, label, compareNos, parseLabel, splitId } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
-import { localDay } from './util.mjs';
+import { localDay, startOfDay } from './util.mjs';
 import { tickedTag, tagAncestors, sortTags } from './tags.mjs';
 import { splitOption, partsComplete } from './asked.mjs';
 import { actInPlace } from './inplace.mjs';
@@ -70,7 +70,6 @@ export class Board {
     this.series = new Map();
     this.loopedParents = new Set();
     this.notes = new Map();
-    this.seen = null;
     this.engine = { on: false, at: null, machine: null };
     this.landing = new Set();
     this.ownerActs = [];
@@ -162,6 +161,25 @@ export class Board {
 
   scopeCardNumbers(scope) {
     return (scope ?? []).map((s) => (s.startsWith('card:') ? `card:${this.cardsOf(s.slice(5).split(',')).map((c) => c.no).join(',')}` : s));
+  }
+
+  // The moment what changed counts from (4.1): the start of today on the machine's clock, or the moment a page gives.
+  get since() {
+    if (!this._since) this._since = this.sinceAt(startOfDay(clockMs()));
+    return this._since;
+  }
+
+  lookFrom(ms) {
+    this._since = this.sinceAt(ms);
+    this.memo.clear();
+    return this;
+  }
+
+  // a record's time holds whole seconds, so an event in the same second as the moment counts as after it
+  sinceAt(ms) {
+    let n = 0;
+    for (const e of this.events) if (Date.parse(e.at) + 1000 <= ms && e.n > n) n = e.n;
+    return { n, at: new Date(ms).toISOString() };
   }
 
   m(key, fn) {
@@ -2570,9 +2588,8 @@ const HANDLERS = {
       b.dups.push(ent);
     } else nos.set(e.no, ent.id);
   },
-  seen(b, e) {
-    if (e.by === 'owner' && e.via === 'board') b.seen = { n: e.n, at: e.at };
-  },
+  // an earlier page recorded what the owner had seen; it counts for nothing now (4.1)
+  seen() {},
   fine(b, e) {
     if (e.by !== 'owner' || !e.ref) return;
     for (const d of b.flagDoubts(e.ref)) {

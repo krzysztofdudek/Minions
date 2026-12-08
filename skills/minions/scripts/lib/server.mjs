@@ -9,7 +9,7 @@ import { settingsFile } from './machine.mjs';
 import { asset, encodingOf, packed, sendAsset, MOVING } from './wire.mjs';
 import { parseArgs } from './args.mjs';
 import { readEvents } from './store.mjs';
-import { readDone, changeDone } from './done.mjs';
+import { readDone } from './done.mjs';
 import { boardJson } from './views.mjs';
 import { sweepOwed } from './owed.mjs';
 import { sweepShown } from './batches.mjs';
@@ -27,7 +27,6 @@ import { realMs } from './clock.mjs';
 export const PAGE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'page');
 export const PAGE_FILE = path.join(PAGE_DIR, 'index.html');
 export const FONTS_DIR = path.join(PAGE_DIR, 'fonts');
-export const PICKER_FILE = path.join(PAGE_DIR, 'picker.js');
 export const FIRST_PORT = 4517;
 
 export const TYPES = {
@@ -135,176 +134,19 @@ export function pageWithToken(token, file = PAGE_FILE) {
 }
 
 export function rootCtx(root, command = 'board', argv = [], stdin = '') {
-  const ctx = new Ctx({ args: parseArgs(argv, new Set(BOOLEANS[command] ?? [])), cwd: root, env: process.env, stdin: () => stdin, command });
+  const ctx = new Ctx({ args: parseArgs(argv, new Set()), cwd: root, env: process.env, stdin: () => stdin, command });
   ctx.root = root;
   return ctx;
 }
 
-const BOOLEANS = { later: ['back'], move: ['top', 'bottom'], tag: ['close', 'reopen', 'park', 'unpark'], add: ['top', 'done'], decide: ['boundary'] };
-
-const CRITERION_MARK = { test: 'run', run: 'run', see: 'see', owner: 'owner' };
-
-function criteriaOf(list) {
-  return (Array.isArray(list) ? list : list == null ? [] : [list]).map((c) => {
-    if (c && typeof c === 'object') {
-      const text = String(c.text ?? '').trim();
-      return text ? `[${CRITERION_MARK[c.by] ?? 'run'}] ${text}` : '';
-    }
-    return String(c ?? '').trim();
-  }).filter(Boolean);
-}
-
-function list(v) {
-  if (v == null || v === '') return [];
-  return (Array.isArray(v) ? v : String(v).split(/[\s,]+/)).map(String).filter(Boolean);
-}
-
-function need(v, what) {
-  if (v == null || String(v).trim() === '') throw new Refusal(`the action needs ${what}`, `{"do": "…", "${what}": "…"}`);
-  return String(v);
-}
-
-const LABELS = {
-  keep: 'Keep the default', tick: 'This is it', accept: 'Accept selected', consider: 'Take into consideration', drop: 'Drop', park: 'Put away', unpark: 'Bring back',
-  move: 'Move', seen: 'I have seen these', engineOn: 'Resume', engineOff: 'Pause', stop: 'Stop', fine: 'It is fine',
-  close: 'Close tag', reopen: 'Reopen tag', end: 'End', edit: 'Save card', overturn: 'Overturn',
-};
-
-function ctx0(root) {
-  return rootCtx(root);
-}
-
+// The page changes nothing but the engine's switch (design 1, the owner's word of 2026-12-07): every other act is said to an agent or run as a command.
 async function runAct(root, act) {
+  if (act.do !== 'engine') throw new Refusal(`there is no action ${act.do}`, '{"do": "engine", "on": true|false}');
   const typed = act.words != null && String(act.words).trim() !== '' ? String(act.words) : null;
-  const w = (label) => ['--words', typed ?? label, '--by', 'board'];
-  const call = async (command, fn, argv, stdin) => {
-    const ctx = rootCtx(root, command, argv, stdin);
-    await fn(ctx);
-    return ctx;
-  };
   const B = await import('./cmd-board.mjs');
-  switch (act.do) {
-    case 'answer': {
-      const text = need(act.text, 'text');
-      const pick = act.pick != null && act.pick !== '' ? ['--pick', String(act.pick)] : [];
-      return call('answer', B.cmdAnswer, [need(act.q, 'q'), text, ...pick, ...w(text)]);
-    }
-    case 'keep': {
-      const q = need(act.q, 'q');
-      const probe = rootCtx(root);
-      const ent = probe.resolve(q, ['question']);
-      const pick = ent.meanwhile != null && ent.default ? ['--pick', String(ent.meanwhile)] : [];
-      return call('answer', B.cmdAnswer, [q, `ok, keep the default${ent.default ? `: ${ent.default}` : ''}`, ...pick, ...w(LABELS.keep)]);
-    }
-    case 'later': {
-      const until = act.until != null && String(act.until).trim() !== '' ? ['--until', String(act.until).trim()] : [];
-      const back = act.back ? ['--back'] : [];
-      return call('later', B.cmdLater, [need(act.item, 'item'), ...until, ...back, ...w(act.back ? 'Bring back' : 'Not yet')]);
-    }
-    case 'tick': {
-      const pos = [String(need(act.card, 'card'))];
-      if (act.index != null && act.index !== '') pos.push(String(Number(act.index) + 1));
-      return call('tick', B.cmdTick, [...pos, ...w(LABELS.tick)]);
-    }
-    case 'return': {
-      const text = need(act.text ?? act.words, 'text');
-      return call('return', B.cmdReturn, [String(need(act.card, 'card')), '--words', text, '--by', 'board']);
-    }
-    case 'accept':
-      return call('accept', B.cmdAccept, [...list(need(act.cards, 'cards')), ...w(LABELS.accept)]);
-    case 'consider':
-      return call('consider', B.cmdConsider, [...list(need(act.cards, 'cards')), ...w(LABELS.consider)]);
-    case 'drop':
-      return call('drop', (c) => B.cmdMark(c, 'dropped'), [...list(need(act.cards, 'cards')), '--why', act.text ?? typed ?? LABELS.drop, ...w(act.text ?? LABELS.drop)]);
-    case 'park':
-    case 'unpark': {
-      const label = LABELS[act.do];
-      if (act.tag) return call('tag', B.cmdTag, [String(act.tag), act.do === 'park' ? '--park' : '--unpark', ...(act.text ? ['--why', act.text] : []), ...w(label)]);
-      return call(act.do === 'park' ? 'defer' : 'reopen', (c) => B.cmdMark(c, act.do === 'park' ? 'deferred' : 'open'), [...list(need(act.cards, 'cards')), '--why', act.text ?? label, ...w(label)]);
-    }
-    case 'move': {
-      const where = act.top ? ['--top'] : act.bottom ? ['--bottom'] : act.before != null ? ['--before', String(act.before)] : act.after != null ? ['--after', String(act.after)] : null;
-      if (!where) throw new Refusal('move needs before, after, top or bottom', '{"do": "move", "card": 12, "before": 9}');
-      return call('move', B.cmdMove, [String(need(act.card, 'card')), ...where, ...w(LABELS.move)]);
-    }
-    case 'add': {
-      const fields = { ...(act.card ?? act) };
-      for (const k of ['do', 'words']) delete fields[k];
-      need(fields.title, 'title');
-      if (fields.c != null || fields.criteria != null) {
-        fields.c = criteriaOf(fields.c ?? fields.criteria);
-        delete fields.criteria;
-      }
-      if (fields.probe != null && fields.probe !== '') throw new Refusal('the board files no probe: a probe is registered from the command line', `${ctx0(root).m} probe <card> "<command>"`);
-      return call('add', B.cmdAdd, ['-', ...w(String(fields.title))], JSON.stringify([fields]));
-    }
-    case 'decide': {
-      const text = need(act.text, 'text');
-      const scopes = list(act.scope).flatMap((s) => ['--scope', s]);
-      const replaces = list(act.replaces).flatMap((d) => ['--replaces', d]);
-      const replaced = list(act.replaces);
-      const decide = (c) => {
-        const old = replaced.length === 1 ? c.resolve(replaced[0], ['decision']) : null;
-        if (old && c.board().decisionInForce(old)) {
-          c.keptUntil = old.until ?? undefined;
-          if (!act.accepts && old.accepts) c.keptAccepts = old.accepts;
-        }
-        return B.cmdDecide(c);
-      };
-      const accepts = act.accepts ? ['--accepts', String(act.accepts)] : [];
-      return call('decide', decide, [text, ...scopes, ...replaces, ...accepts, ...(act.boundary ? ['--boundary'] : []), ...w(text)]);
-    }
-    case 'end': {
-      const rule = need(act.rule, 'rule');
-      const d = rootCtx(root).resolve(rule, ['decision']);
-      return call('decide', B.cmdDecide, [`Ended D${d.no}: ${d.text}`, '--scope', 'once', '--replaces', `D${d.no}`, ...w(LABELS.end)]);
-    }
-    case 'overturn': {
-      const rule = String(need(act.rule, 'rule'));
-      const instead = act.text != null && String(act.text).trim() ? [String(act.text)] : [];
-      return call('overturn', B.cmdOverturn, [rule, ...instead, ...w(LABELS.overturn)]);
-    }
-    // The page sends the older name of this action.
-    case 'series':
-    case 'tag': {
-      const tag = need(act.tag, 'tag');
-      const state = need(act.state, 'state');
-      const flag = { closed: '--close', close: '--close', open: '--reopen', reopen: '--reopen' }[state];
-      if (!flag) throw new Refusal(`a tag is closed or open, got ${state}`, '{"do": "tag", "tag": "…", "state": "closed"}');
-      return call('tag', B.cmdTag, [String(tag), flag, ...w(LABELS[flag === '--close' ? 'close' : 'reopen'])]);
-    }
-    case 'edit': {
-      const card = String(need(act.card, 'card'));
-      const argv = [card];
-      if (act.title != null) argv.push('--title', String(act.title));
-      if (act.why != null) argv.push('--why', String(act.why));
-      if (act.plain != null) argv.push('--plain', String(act.plain));
-      if (act.c != null || act.criteria != null) {
-        const c = criteriaOf(act.c ?? act.criteria);
-        if (c.length) for (const x of c) argv.push('--replace-c', x);
-      }
-      if (act.class != null) argv.push('--class', String(act.class));
-      if (act.area != null) argv.push('--area', String(act.area));
-      if (act.tags != null) {
-        const tags = list(act.tags);
-        if (tags.length) for (const t of tags) argv.push('--tag', t);
-        else argv.push('--tag', '');
-      }
-      return call('edit', B.cmdEdit, [...argv, ...w(LABELS.edit)]);
-    }
-    case 'engine':
-      return call('engine', B.cmdEngine, [act.on ? 'on' : 'off', ...w(act.on ? LABELS.engineOn : LABELS.engineOff)]);
-    case 'seen':
-      return call('seen', B.cmdSeen, w(LABELS.seen));
-    case 'stop': {
-      const W = await import('./cmd-work.mjs');
-      return call('stop', W.cmdStop, [String(need(act.agent, 'agent')), ...w(LABELS.stop)]);
-    }
-    case 'fine':
-      return call('fine', B.cmdFine, [String(need(act.label, 'label')), ...w(LABELS.fine)]);
-    default:
-      throw new Refusal(`there is no action ${act.do}`, '{"do": "answer|keep|later|tick|return|accept|consider|drop|park|unpark|move|add|edit|decide|end|overturn|tag|engine|stop|fine|seen", …}');
-  }
+  const ctx = rootCtx(root, 'engine', [act.on ? 'on' : 'off', '--words', typed ?? (act.on ? 'Resume' : 'Pause'), '--by', 'board']);
+  await B.cmdEngine(ctx);
+  return ctx;
 }
 
 export async function act(root, body) {
@@ -382,20 +224,26 @@ function aged(board, ms) {
   };
 }
 
+// One state per moment a page counts its changes from (4.1); a page keeps its moment for the whole visit, so a few are enough.
 export function stateCache(root, { maxAge = STATE_MAX_AGE } = {}) {
-  let held = null;
-  const fresh = () => {
+  const held = new Map();
+  const fresh = (since = null) => {
     const sig = stateSignature(root);
-    if (held && held.sig === sig && realMs() - held.at < maxAge) return held;
-    const board = boardJson(rootCtx(root));
-    held = { sig, at: realMs(), board, sent: null };
-    return held;
+    const was = held.get(since);
+    if (was && was.sig === sig && realMs() - was.at < maxAge) return was;
+    const ctx = rootCtx(root);
+    if (since != null) ctx.since = since;
+    const h = { sig, at: realMs(), board: boardJson(ctx), sent: null };
+    held.delete(since);
+    held.set(since, h);
+    if (held.size > 4) held.delete(held.keys().next().value);
+    return h;
   };
   return {
-    drop: () => { held = null; },
+    drop: () => { held.clear(); },
     warm: () => { fresh(); },
-    send: (res) => {
-      const h = fresh();
+    send: (res, since = null) => {
+      const h = fresh(since);
       const age = Math.round((realMs() - h.at) / 1000);
       if (h.sent?.age !== age) h.sent = { age, json: JSON.stringify(aged(h.board, age * 1000)), packs: new Map() };
       sendPacked(res, h.sent.json, h.sent.packs);
@@ -500,10 +348,13 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
       if (req.method === 'GET' && p === '/ping') return sendJson(res, 200, { id });
       if (req.method === 'GET' && (p === '/' || p === '/index.html')) return sendAsset(res, asset(`page:${token}`, Buffer.from(pageWithToken(token))), TYPES['.html'], NO_FRAMES);
       if (req.method === 'GET' && p === '/icon.svg') return sendStill(res, null, path.join(PAGE_DIR, 'yggdrasil.svg'));
-      if (req.method === 'GET' && p === '/picker.js') return sendStill(res, null, PICKER_FILE);
       if (req.method === 'GET' && p.startsWith('/fonts/')) return sendFont(res, p.slice(7));
       if (req.method === 'GET' && p === '/state') {
-        if (!['tag', 'card', 'health'].some((k) => url.searchParams.has(k))) return state.send(res);
+        if (!['tag', 'card', 'health'].some((k) => url.searchParams.has(k))) {
+          const since = url.searchParams.has('since') ? Date.parse(url.searchParams.get('since')) : null;
+          if (since != null && !Number.isFinite(since)) return sendJson(res, 400, { error: 'since is a time, such as 2026-12-08T09:00:00Z' });
+          return state.send(res, since);
+        }
         const ctx = rootCtx(root);
         try {
           if (url.searchParams.has('tag')) return sendPacked(res, JSON.stringify(seriesState(ctx, url.searchParams.get('tag'))));
@@ -550,28 +401,16 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
         if (file) return send(res, 200, fs.readFileSync(file), typeOf(rel), EXHIBIT_HEADERS);
         return sendFileUnder(res, base, p.slice(9), EXHIBIT_HEADERS);
       }
-      if (req.method === 'POST' && p === '/done') {
-        const why = actAllowed(req, token);
-        if (why) return sendJson(res, 403, { ok: false, said: why });
-        let body;
-        try {
-          body = JSON.parse((await readBody(req)) || '{}');
-        } catch (e) {
-          return sendJson(res, 400, { ok: false, said: `the body is not JSON: ${e.message}` });
-        }
-        if (!changeDone(root, body)) return sendJson(res, 422, { ok: false, said: 'it adds one entry or marks one' });
-        changes.broadcast('event: done\ndata: {}\n\n');
-        return sendJson(res, 200, { ok: true });
-      }
       if (req.method === 'POST' && p === '/act') {
-        const why = actAllowed(req, token);
-        if (why) return sendJson(res, 403, { ok: false, said: why });
         let body;
         try {
           body = JSON.parse((await readBody(req)) || '{}');
-        } catch (e) {
-          return sendJson(res, 400, { ok: false, said: `the body is not JSON: ${e.message}` });
+        } catch {
+          body = null;
         }
+        if (body?.do !== 'engine') return send(res, 404, 'not found');
+        const why = actAllowed(req, token);
+        if (why) return sendJson(res, 403, { ok: false, said: why });
         const r = await act(root, body);
         state.drop();
         changes.soon();

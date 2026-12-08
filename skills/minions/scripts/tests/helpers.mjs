@@ -258,8 +258,9 @@ function wrapperPids(agents) {
   });
 }
 
+// an agent with a result has ended: on Windows its process number can go to another process soon after, so it is not stopped
 function childPids(agents) {
-  return fs.readdirSync(agents).filter((f) => /^A[a-z0-9-]+\.pid$/i.test(f)).map((f) => Number(readOr(path.join(agents, f), 0)));
+  return fs.readdirSync(agents).filter((f) => /^A[a-z0-9-]+\.pid$/i.test(f) && !fs.existsSync(path.join(agents, f.replace(/\.pid$/i, '.result.json')))).map((f) => Number(readOr(path.join(agents, f), 0)));
 }
 
 // a detached agent the engine starts still writes into its board's folder after the command that started it has ended
@@ -563,4 +564,19 @@ if (args[0] === 'rmi') {
     imagesLeft: () => JSON.parse(fs.readFileSync(imagesState, 'utf8')),
     calls: (verb) => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : []).filter((c) => c.startsWith(`${verb} `)),
   };
+}
+
+// Moves every event recorded so far to the day before, so what is recorded next counts as changed since the start of today (spec 4.1).
+export function yesterday(e) {
+  const dir = path.join(e.dir, '.minions', 'events');
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.jsonl'))) {
+    const file = path.join(dir, f);
+    const back = (l) => {
+      if (!l.trim()) return l;
+      const x = JSON.parse(l);
+      x.at = new Date(Date.parse(x.at) - 86400000).toISOString().slice(0, 19) + 'Z';
+      return JSON.stringify(x);
+    };
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').split('\n').map(back).join('\n'));
+  }
 }

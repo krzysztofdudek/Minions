@@ -85,7 +85,7 @@ test('a card needs what this machine reaches: the machine says so in its own loc
 test('the page shows the owner\'s own tasks as items of For you, each with what it is, why, what waits for it and what he tells an agent; Work offers no take, drop or done', () => {
   const page = fs.readFileSync(PAGE_FILE, 'utf8');
   assert.match(page, /function ownItem\(t\) \{ return \{ kind: 'task', id: 'task-' \+ t\.no,/);
-  assert.match(page, /\.concat\(\(st\.own \|\| \[\]\)\.filter\(\(t\) => !S\.hideCards\.has\(t\.no\)\)\.map\(ownItem\)/);
+  assert.match(page, /\.concat\(\(st\.own \|\| \[\]\)\.map\(ownItem\)/);
   assert.match(page, /if \(w\.kind === 'task'\) return w\.plain \|\| w\.title;/);
   assert.match(page, /if \(w\.kind === 'task'\) return '<section class="sec"><h3 class="lbl">Why<\/h3><p data-k="task-why">/);
   assert.match(page, /name: t\.name \|\| String\(t\.no\), say: t\.say \|\| \[\]/);

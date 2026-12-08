@@ -32,7 +32,7 @@ import { holds, holdLines, holdJson } from './holds.mjs';
 import { deliversPr, freshTarget } from './batches.mjs';
 import { isAncestor } from './git.mjs';
 import { lookWords } from './lookplan.mjs';
-import { ageText, lookText, lookParts, mergeByText, mergeByKey, blindSince, blindText, waitsOnPerson, visitPeriod } from './care.mjs';
+import { lookText, lookParts, mergeByText, mergeByKey, blindSince, blindText, waitsOnPerson, visitPeriod } from './care.mjs';
 import { clockMs, realMs } from './clock.mjs';
 import { eventsMark } from './store.mjs';
 import { planChanges } from './planchanges.mjs';
@@ -140,7 +140,7 @@ export function decisionsAboutLines(b, card) {
 }
 
 export function decidedJson(b) {
-  return b.agentDecisionsSince(b.seen?.n ?? 0).map((d) => ({ label: `D${d.no}`, text: d.text, by: d.by, at: d.at, scope: b.scopeCardNumbers(d.scope), reach: reachText(b, d), answers: d.answers ? b.label(d.answers) : null, holds: b.heldIfEnded(d.id).length }));
+  return b.agentDecisionsSince(b.since.n).map((d) => ({ label: `D${d.no}`, text: d.text, by: d.by, at: d.at, scope: b.scopeCardNumbers(d.scope), reach: reachText(b, d), answers: d.answers ? b.label(d.answers) : null, holds: b.heldIfEnded(d.id).length }));
 }
 
 export function consoleRules(b) {
@@ -1113,7 +1113,7 @@ export function cmdOwner(ctx) {
   const own = ownTasks(b);
   const m = merges(b);
   const writeUp = writeUpItems(ctx);
-  const since = b.seen?.n ?? 0;
+  const since = b.since.n;
   const words = b.ownerWords(since);
   const landed = [...b.batches.values()].filter((x) => x.landed && x.landed.n > since);
   const reviews = openReviewList(b);
@@ -1516,7 +1516,7 @@ function planLevels(ctx, b, plan) {
   return levels;
 }
 
-// The outline of the work as Work shows it, as text, or what changed in its shape since the owner's last seen: it reads and records nothing.
+// The outline of the work as Work shows it, as text, or what changed in its shape since the start of today: it reads and records nothing.
 export function cmdPlan(ctx) {
   const a = ctx.args;
   const b = ctx.board();
@@ -1525,13 +1525,12 @@ export function cmdPlan(ctx) {
   if (ctx.json) return { plan, titles };
   const tag = a.has('tag') ? tagArg(ctx, a.get('tag')) : null;
   const keep = tag ? (r) => r.tags.includes(tag) : undefined;
-  const ago = b.seen?.at ? ageText(b.seen.at) : null;
   if (a.bool('changes')) {
     if (a.has('by') || a.bool('done')) throw new Refusal('--changes lists the changed rows flat: --by and --done do not apply to it', ctx.cmd('plan --changes'));
-    changesText({ plan, titles, ago }, { keep }).forEach((l) => ctx.out(l));
+    changesText({ plan, titles }, { keep }).forEach((l) => ctx.out(l));
     return;
   }
-  planText({ plan, titles, ago }, { by: planLevels(ctx, b, plan), keep, done: a.bool('done'), narrowed: !!tag }).forEach((l) => ctx.out(l));
+  planText({ plan, titles }, { by: planLevels(ctx, b, plan), keep, done: a.bool('done'), narrowed: !!tag }).forEach((l) => ctx.out(l));
 }
 
 export function boardJson(ctx) {
@@ -1552,12 +1551,12 @@ export function boardJson(ctx) {
   const done = b.cardsIn('done').sort((x, y) => (y.landed?.n ?? y.done?.n ?? 0) - (x.landed?.n ?? x.done?.n ?? 0));
   const parked = b.cardsIn('parked');
   const h = health(ctx);
-  const words = b.ownerWords(b.seen?.n ?? 0).slice(-30).reverse().map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at }));
+  const words = b.ownerWords(b.since.n).slice(-30).reverse().map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at }));
   return {
     n: b.n, at: nowIso(),
     board: {
       goal: b.goal, root: ctx.root, loop: b.loop, mode: cfg.get('mode'), intake: cfg.get('intake'), engineTags: b.engineTags(), target: b.target, landCheck: cfg.landCheck(), push: cfg.get('push.branch'),
-      engine: engineStatus(ctx), lead: boardLead(ctx), engineAt: b.engine.at ?? null, wip: cfg.get('wip'), attempts: cfg.get('attempts'), seen: b.seen ? b.seen.at : null,
+      engine: engineStatus(ctx), lead: boardLead(ctx), engineAt: b.engine.at ?? null, wip: cfg.get('wip'), attempts: cfg.get('attempts'), since: b.since.at,
       budget: budgetUse(b),
       credit: creditJson(b),
       unsynced: b.mode === 'shared' ? syncState(ctx) : null,
