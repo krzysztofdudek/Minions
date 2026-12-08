@@ -144,7 +144,7 @@ Neither `show` nor `record` is worked in place (`--here`) or attached with `land
 
 ### 6.2 Acceptance: what lets a card into Ready
 
-A card is accepted at `card.add` when one of these holds:
+A card of kind `idea` is never accepted at `card.add`: it waits in `ideas` whatever the words, the intake or a decision say, and only `accept` lets it in. Any other card is accepted at `card.add` when one of these holds:
 
 1. the owner filed it (`--words`, or the board page);
 2. its kind is `defect`, it names where it was found in work the owner asked for, and the tool saw it: it carries a probe that failed when it was registered.

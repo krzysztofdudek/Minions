@@ -114,7 +114,7 @@ Sending changes nothing on your board, so put a card away if nobody here should 
 
 ## Kinds of card and their risk
 
-- A card is a `task` unless you say otherwise. `--kind defect` marks something that is wrong now, and `--kind idea` a suggestion.
+- A card is a `task` unless you say otherwise. `--kind defect` marks something that is wrong now, and `--kind idea` a suggestion, which waits in Ideas until it is accepted.
 - A defect is best filed with a probe, a command that exits 1 while the defect exists: `minions add "…" --kind defect --probe "<command>"`. The tool runs the probe at once and refuses one that passes. Any other failure says the probe could not look (its setup broke, the code lacks an option it uses), so it shows nothing: such a probe is refused, and a defect whose probe fails that way on the target is not given to a worker. A probe written as a script exits 2 when its setup fails.
 - A probe can itself be faulty, so that finished work never passes it. The card's worker may then replace it with one that guards the same thing. The new probe has to fail on a commit from before the fix and pass on the finished work, and a reviewer judges it before the batch lands. A probe that would guard less, or no probe in its place, needs your words.
 - A card an agent files carries a plain line for you, `--plain "…"`: one to three sentences in your language on what goes wrong, when you would meet it and what you lose without it. You read it first, in `minions show`, on the page, and in the question the lead writes up for you from it; the title and the why stay for the agents. The tool refuses an agent's card without one. Your own cards need none.

@@ -1672,6 +1672,8 @@ function toolSawIt(b, card) {
 }
 
 function acceptAtAdd(b, card, e) {
+  // this check comes before the owner's words: they would accept an idea otherwise
+  if (card.kind === 'idea') return null;
   if (e.by === 'owner') return { rule: 'owner', by: 'owner', n: e.n };
   if (card.for === 'owner') return null;
   if (e.imported) return null;
