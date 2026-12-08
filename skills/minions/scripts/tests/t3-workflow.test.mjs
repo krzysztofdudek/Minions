@@ -529,3 +529,21 @@ test('t3-workflow: the checkout of an agent still running is never touched, also
   assert.ok(printed.includes(`the T3 checkout ${wt} of A1 is removed`), printed);
   assert.equal(fs.existsSync(wt), false);
 }));
+
+test('t3-workflow: a board started again while its engine is still on here removes the checkouts that finished agents left, and says how many', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  fakeDocker(e);
+  setup(e);
+  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  t.mode('dirty idle');
+  addWork(e);
+  const key = `minions-${writerOf(e)}-A1`;
+  const wt = checkoutOf(e, key);
+  const printed = await untilFirstEnd(e);
+  assert.ok(printed.includes(`the T3 checkout ${wt} of A1 stays: it holds uncommitted changes in 1 file`), printed);
+  fs.rmSync(path.join(wt, 'notes.txt'));
+  const started = e.ok(['engine', 'on', '--words', 'go on']);
+  assert.match(started, /^removed 1 T3 checkout that finished agents left on this machine$/m);
+  assert.equal(fs.existsSync(wt), false);
+  assert.equal(git(e.dir, 'branch', '--list', `t3/run-${key}`), '', 'its branch goes too');
+}));

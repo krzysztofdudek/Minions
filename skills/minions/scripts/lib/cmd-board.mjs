@@ -316,7 +316,7 @@ export function engineOnHere(ctx) {
   const moved = b.engine.on && b.engine.machine && b.engine.machine !== machine ? b.engine.machine : null;
   const was = b.engine.on && b.engine.machine === machine;
   if (!was) ctx.append([{ do: 'engine', on: true, machine }]);
-  const swept = was ? null : sweepT3Checkouts(ctx);
+  const swept = sweepT3Checkouts(ctx);
   return { machine, moved, was: b.engine.on && !moved, swept, sweptText: swept && (swept.removed || swept.stays) ? sweptText(swept) : null };
 }
 
