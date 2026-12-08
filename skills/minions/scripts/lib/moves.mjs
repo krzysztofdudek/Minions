@@ -7,6 +7,7 @@ import { actInPlace } from './inplace.mjs';
 import { numberingWriter, splitId } from './ids.mjs';
 import { writerId } from './store.mjs';
 import { pidAlive, cut, plural } from './util.mjs';
+import { CUT_OFF } from './runs.mjs';
 import { pickKey } from './agents.mjs';
 import { commitInfo, uncommittedPaths } from './git.mjs';
 import { reviewStalled, stallText, leadStarts } from './engine.mjs';
@@ -354,7 +355,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     if (!r.detached || r.state === 'running' || r.state === 'gap' || r.state === 'cut') continue;
     const later = [...b.runs.values()].some((o) => o.n > r.n && o.check === r.check && o.commit === r.commit);
     if (later) continue;
-    if (r.state === 'lost' || r.exit !== 0) add(`R${r.no} ${r.check} ${r.state === 'lost' ? 'was lost' : 'ended RED'} (detached)`, `${m} log R${r.no}`, { engine: false });
+    if (r.state === 'lost' || r.exit !== 0) add(`R${r.no} ${r.check} ${r.state === 'lost' ? 'was lost' : r.exit === CUT_OFF ? 'not run, stopped at its time limit' : 'ended RED'} (detached)`, `${m} log R${r.no}`, { engine: false });
   }
   for (const x of b.openBatches().filter((y) => b.orphanOf(y))) {
     const lower = b.orphanOf(x);

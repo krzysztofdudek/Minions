@@ -1,7 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { git, revParse, isAncestor, commonDir } from './git.mjs';
-import { runCommand } from './runs.mjs';
+import { runCommand, CUT_OFF } from './runs.mjs';
 import { runProbes, runWaitingProbes, readsToolSource } from './probes.mjs';
 import { fileCards } from './cmd-board.mjs';
 import { sweepAt, whileChecking, targetOf, engineLands, landLock } from './batches.mjs';
@@ -90,7 +90,9 @@ function partText(b, g, part) {
   return `P${part.no}`;
 }
 
-const isRed = (run) => run.exit !== 0 || !!run.tampered;
+// a run its time limit stopped twice did not run: it is neither red nor green
+const isRed = (run) => (run.exit !== 0 && run.exit !== CUT_OFF) || !!run.tampered;
+const isNotRun = (run) => run.exit === CUT_OFF && !run.tampered;
 
 const probesAtOnce = () => Math.max(1, os.availableParallelism() - 1);
 
@@ -105,6 +107,7 @@ function runCheck(ctx, name, dir, repo) {
 function runParts(ctx, g, parts, dir, repo) {
   const runs = [];
   const red = [];
+  const notRun = [];
   let i = 0;
   while (i < parts.length) {
     const got = g.probes ? runProbes(ctx, parts.slice(i), dir, { where: 'target', limit: probesAtOnce(), sweep: true }) : [runCheck(ctx, parts[i], dir, repo)];
@@ -112,8 +115,9 @@ function runParts(ctx, g, parts, dir, repo) {
     runs.push(...got);
     i += got.length;
     if (isRed(got.at(-1))) red.push({ part: parts[i - 1], run: got.at(-1) });
+    else if (isNotRun(got.at(-1))) notRun.push({ part: parts[i - 1], run: got.at(-1) });
   }
-  return { runs, red };
+  return { runs, red, notRun };
 }
 
 function greenRun(b, g, part, r) {
@@ -159,6 +163,8 @@ function halve(ctx, g, red, tip, dir, repo, repoDir) {
     const mid = (lo + hi) >> 1;
     if (!checkoutAt(dir, list[mid].commit)) break;
     const r = runParts(ctx, g, atHi.map((x) => x.part), dir, repo);
+    // a step the time limit stopped tells nothing: it is neither a red landing nor a green one, so the halving ends at the last red
+    if (r.notRun.length) break;
     if (r.red.length) {
       hi = mid;
       atHi = r.red;
@@ -307,10 +313,13 @@ function gateAt(ctx, repo, repoDir, g) {
   if (!res.made) return [`${gateText(g)} did not run at ${short(tip)}: ${lines.join('; ')}`];
   const { at, known, filed } = res.value;
   const head = `${gateText(g)} at ${short(tip)} after ${plural(since, 'landing')}`;
-  if (!at.red.length) {
+  const stopped = at.notRun.map((x) => `${partText(b, g, x.part)} (R${x.run.no})`).join(' ');
+  if (!at.red.length && !at.notRun.length) {
     ctx.append([{ ...ev, state: 'green', runs: at.runs.map((r) => r.id) }]);
     return [`${head}: green${g.probes ? ` ${at.runs.length}/${parts.length}` : ` (R${at.runs[0].no})`}`, ...waiting(), ...lines];
   }
+  // a part its time limit stopped twice is neither green nor red: nothing is recorded, so the gate is due again at its next pass
+  if (!at.red.length) return [`${head}: not run, stopped at its time limit: ${stopped}`, ...waiting(), ...lines];
   const stillKnown = at.red.filter((x) => known.has(keyOf(g, x.part)));
   const brokeBy = (f) => f.found?.landing.batches.map((x) => x.id) ?? [];
   ctx.append([{
@@ -318,6 +327,7 @@ function gateAt(ctx, repo, repoDir, g) {
     filed: filed.map((f) => ({ part: keyOf(g, f.part.part), card: f.card.id, broke: brokeBy(f) })),
   }]);
   const out = [`${head}: RED ${at.red.map((x) => `${partText(b, g, x.part)} (R${x.run.no})`).join(' ')}`];
+  if (at.notRun.length) out.push(`not run, stopped at its time limit: ${stopped}`);
   if (stillKnown.length) out.push(`known and being fixed: ${stillKnown.map((x) => `${partText(b, g, x.part)} by card ${known.get(keyOf(g, x.part)).no}`).join(', ')}`);
   for (const f of filed) out.push(`${f.found ? `${brokeText(b, f.found.landing, b.branchOf(repo))} and broke ${partText(b, g, f.part.part)}` : `no green run of ${partText(b, g, f.part.part)} is known`}: filed card ${f.card.no} at the top of Ready; landings go on`);
   return [...out, ...waiting(), ...lines];
