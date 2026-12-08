@@ -67,6 +67,7 @@ export class Ctx {
 
   board() {
     if (!this._board) {
+      this.beforeFold?.();
       const b = fold(readEvents(this.root));
       b.oracle = (repo, a, c) => {
         const dir = this.repoDir(repo, { quiet: true });
