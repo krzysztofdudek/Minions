@@ -90,6 +90,22 @@ test('engine: when the wrapper around an agent dies, what is left of the agent i
   }
 }));
 
+test('engine: an agent the tool stopped ends lost, even when its wrapper handed in an exit before the stop reached it', withEnv({}, async (e) => {
+  setup(e, { worker: `${HEAD}${GO}` });
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  const agents = path.join(e.dir, '.minions', 'local', 'agents');
+  // the stop is on the agent's log before its processes are killed; a process killed on Windows can hand in exit 1 first
+  fs.appendFileSync(path.join(agents, 'A1.log'), `${JSON.stringify({ minions: 'stop', agent: 'A1', part: 'wrapper', pid: 1, why: 'B1 was cancelled: not now', under: 'test', at: new Date().toISOString() })}\n`);
+  fs.writeFileSync(path.join(agents, 'A1.result.json'), `${JSON.stringify({ exit: 1, signal: null, timedOut: false, secs: 0.5 })}\n`);
+  e.ok(['engine', 'off']);
+  assert.match(tick(e), /A1 ended: lost/);
+  assert.equal(of(e, 'agent.end').pop().state, 'lost');
+  const wrapper = of(e, 'agent.start')[0].pid;
+  go(e, 'B1');
+  await until('the worker is gone', () => !pidAlive(wrapper));
+}));
+
 test('engine: an agent whose wrapper dies before it records the agent is still stopped before a new one starts', withEnv({}, async (e) => {
   const pids = path.join(e.base, 'pids.txt');
   const SLEEPER = `${HEAD}fs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetInterval(() => {}, 1000);\n`;
