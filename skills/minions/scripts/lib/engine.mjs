@@ -443,7 +443,10 @@ export class Tick {
     const ctx = this.ctx;
     reconcileRuns(ctx);
     sweepOwed(ctx);
-    for (const e of reconcileAgents(ctx)) this.say(`${this.b.label(e.agent)} ended: ${e.state}`);
+    for (const e of reconcileAgents(ctx)) {
+      this.say(`${this.b.label(e.agent)} ended: ${e.state}`);
+      if (e.note) this.say(e.note);
+    }
     // the landing that runs finishes a half-made one itself
     if (this.lander?.busy) return;
     const b = this.b;

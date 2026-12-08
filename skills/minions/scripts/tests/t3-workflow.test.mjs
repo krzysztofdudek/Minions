@@ -8,6 +8,7 @@ import { PRESETS } from '../lib/presets.mjs';
 import { buildArgv, promptInput } from '../lib/runners.mjs';
 import { WORKFLOW_SOURCE } from '../lib/t3flow.mjs';
 import { readMessages } from '../lib/agentlog.mjs';
+import { createHash } from 'node:crypto';
 
 const OFF = 'Workflows are off on this server. Turn them on in its Settings → Labs → Workflows, or without a desktop, set "workflowsEnabled": true in userdata/settings.json in its T3 home (~/.t3 by default).';
 
@@ -15,6 +16,7 @@ const OFF = 'Workflows are off on this server. Turn them on in its Settings → 
 const FAKE = (state) => `import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 const state = ${JSON.stringify(state)};
 const args = process.argv.slice(2);
 const flag = (k) => args[args.indexOf(k) + 1];
@@ -24,6 +26,8 @@ if (fs.existsSync(path.join(state, 'off'))) said(${JSON.stringify(OFF)});
 const modes = fs.existsSync(path.join(state, 'mode')) ? fs.readFileSync(path.join(state, 'mode'), 'utf8').trim().split(' ') : ['work'];
 const file = (id) => path.join(state, id + '.json');
 const thread = (id) => path.join(state, 'thread-' + id + '.json');
+// the folder T3 names a thread's checkout, t3-<8 hex>-<16 hex>
+const tname = (id) => { const h = createHash('sha256').update(id).digest('hex'); return 't3-' + h.slice(0, 8) + '-' + h.slice(8, 24); };
 const m = (dir, ...a) => spawnSync(process.execPath, [${S}, ...a], { cwd: dir, encoding: 'utf8' });
 const work = (label, dir) => {
   if (label.startsWith('B')) {
@@ -48,9 +52,14 @@ if (args[0] === 'thread' && sub === 'show') {
     t = { ...t, text: work(t.label, t.dir) };
     fs.writeFileSync(thread(id), JSON.stringify(t));
   }
-  const lingers = !!t.label && !t.text;
+  if (t.hold && !t.text && fs.existsSync(path.join(state, 'release'))) {
+    t = { ...t, text: 'released' };
+    fs.writeFileSync(thread(id), JSON.stringify(t));
+  }
+  const lingers = (!!t.label || !!t.hold) && !t.text;
   const status = lingers ? 'waiting' : 'completed';
-  process.stdout.write(JSON.stringify({ thread: { threadId: args[2], status, activeRunId: null, blockedOnThreadWait: false, pendingBackgroundTasks: lingers ? [{ id: 'checks' }] : [] }, messages: [{ role: 'assistant', text: lingers ? r.result.reply : t.text }], error: null }) + '\\n');
+  const dir = path.join(state, 'worktrees', tname(id));
+  process.stdout.write(JSON.stringify({ thread: { threadId: args[2], status, activeRunId: null, blockedOnThreadWait: false, pendingBackgroundTasks: lingers ? [{ id: 'checks' }] : [], worktreePath: fs.existsSync(dir) ? dir : null, branch: 't3/' + id }, messages: [{ role: 'assistant', text: lingers ? r.result.reply : t.text }], error: null }) + '\\n');
 } else if (sub === 'list') {
   process.stdout.write('[]\\n');
 } else if (sub === 'start') {
@@ -62,13 +71,26 @@ if (args[0] === 'thread' && sub === 'show') {
   let end = { status: 'running' };
   if (mode === 'work' || mode === 'linger') {
     const label = p.prompt.match(/brief ([BVL]\\d+)/)[1];
-    const dir = path.join(state, 'worktrees', id);
+    const dir = path.join(state, 'worktrees', tname(id));
     spawnSync('git', ['-C', p.project, 'worktree', 'add', '-q', '-b', 't3/' + id, dir, p.ref]);
     m(dir, 'brief', label);
     if (mode === 'linger') {
       fs.writeFileSync(thread(id), JSON.stringify({ label, dir }));
       end = { status: 'completed', result: { reply: 'I wait for the checks I started and finish then', threadId: 'workflow:' + id } };
     } else end = { status: 'completed', result: { reply: work(label, dir), threadId: 'workflow:' + id } };
+  }
+  // a step that leaves its checkout behind, as a thread that did no batch work does: it holds nothing, or something T3 must not lose
+  if (mode === 'idle' || mode === 'dirty' || mode === 'committed' || mode === 'hold') {
+    const dir = path.join(state, 'worktrees', tname(id));
+    spawnSync('git', ['-C', p.project, 'worktree', 'add', '-q', '-b', 't3/' + id, dir, p.ref]);
+    if (mode === 'dirty') fs.writeFileSync(path.join(dir, 'notes.txt'), 'half a thought\\n');
+    if (mode === 'committed') {
+      fs.writeFileSync(path.join(dir, 'made.txt'), 'x\\n');
+      spawnSync('git', ['-C', dir, 'add', '-A']);
+      spawnSync('git', ['-C', dir, 'commit', '-q', '-m', 'a commit only this checkout holds']);
+    }
+    if (mode === 'hold') fs.writeFileSync(thread(id), JSON.stringify({ hold: true, dir }));
+    end = { status: 'completed', result: { reply: mode === 'hold' ? 'I wait until the owner releases the thread' : 'nothing to do', threadId: 'workflow:' + id } };
   }
   if (mode === 'fail-then-off') fs.writeFileSync(path.join(state, 'off'), '');
   if (mode === 'fail' || mode === 'fail-then-off') end = { status: 'paused', detail: 'work: the provider refused the model' };
@@ -389,4 +411,121 @@ test('t3-workflow: a batch whose workflows went off after its first attempt gets
   const asked = of(e, 'question');
   assert.equal(asked.length, 1);
   assert.match(asked[0].detail, /the worker runner starts agents as T3 workflows, and they are off: T3 says "Workflows are off/);
+}));
+
+// stands in for docker: each checkout folder of a T3 thread has a dev container, listed by the folder's label; every call is logged
+function fakeDocker(e) {
+  const bin = path.join(e.base, 'docker-bin');
+  const log = path.join(e.base, 'docker.log');
+  fs.mkdirSync(bin, { recursive: true });
+  fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh
+echo "$@" >> '${log}'
+case "$1" in
+  ps) printf '%s\\n' "$@" | sed -n 's|^label=devcontainer.local_folder=||p' | while read -r folder; do case "$folder" in */t3-*) echo "cid-$(basename "$folder")";; esac; done ;;
+esac
+exit 0
+`, { mode: 0o755 });
+  e.fixed = { ...e.fixed, PATH: [bin, e.fixed.PATH].join(path.delimiter) };
+  return { log: () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '') };
+}
+
+// the folder T3 names the checkout of a run, as the fake names it
+const folderOf = (key) => { const h = createHash('sha256').update('run-' + key).digest('hex'); return 't3-' + h.slice(0, 8) + '-' + h.slice(8, 24); };
+const writerOf = (e) => fs.readFileSync(path.join(e.dir, '.minions', 'local', 'writer'), 'utf8').trim();
+const checkoutOf = (e, key) => path.join(fs.realpathSync(e.base), 't3', 'worktrees', folderOf(key));
+
+// drives the engine until its first agent has ended; returns what the engine printed on the way
+async function untilFirstEnd(e) {
+  let printed = '';
+  const deadline = Date.now() + PATIENCE;
+  while (!of(e, 'agent.end').length) {
+    if (Date.now() > deadline) throw new Error(`the first agent never ended: ${e.ok(['next'])}`);
+    printed += e.ok(['_engine', '--once']);
+    await settle(e);
+  }
+  return printed;
+}
+
+const addWork = (e) => e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+
+test('t3-workflow: the checkout T3 made for a finished agent goes with its branch and its dev container, and a line names it', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  const docker = fakeDocker(e);
+  setup(e);
+  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  t.mode('idle');
+  addWork(e);
+  const key = `minions-${writerOf(e)}-A1`;
+  const printed = await untilFirstEnd(e);
+  e.ok(['engine', 'off', '--words', 'by hand']);
+  const wt = checkoutOf(e, key);
+  assert.equal(of(e, 'agent.end')[0].state, 'done');
+  assert.equal(fs.existsSync(wt), false, 'the checkout goes when its thread has ended');
+  assert.equal(git(e.dir, 'branch', '--list', `t3/run-${key}`), '', 'its branch goes with it');
+  assert.ok(printed.includes(`the T3 checkout ${wt} of A1 is removed with its branch t3/run-${key} and its dev container`), printed);
+  assert.ok(docker.log().includes(`rm -f -v cid-${folderOf(key)}`), docker.log());
+}));
+
+test('t3-workflow: a T3 checkout with uncommitted changes stays when its agent ends; starting the board here removes it once it is clean, and says how many', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  fakeDocker(e);
+  setup(e);
+  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  t.mode('dirty');
+  addWork(e);
+  const key = `minions-${writerOf(e)}-A1`;
+  const wt = checkoutOf(e, key);
+  const printed = await untilFirstEnd(e);
+  e.ok(['engine', 'off', '--words', 'by hand']);
+  assert.ok(printed.includes(`the T3 checkout ${wt} of A1 stays: it holds uncommitted changes in 1 file`), printed);
+  assert.ok(fs.existsSync(path.join(wt, 'notes.txt')));
+  fs.rmSync(path.join(wt, 'notes.txt'));
+  const started = e.ok(['engine', 'on', '--words', 'go on']);
+  assert.match(started, /^removed 1 T3 checkout that finished agents left on this machine$/m);
+  assert.equal(fs.existsSync(wt), false);
+  assert.equal(git(e.dir, 'branch', '--list', `t3/run-${key}`), '', 'its branch goes too');
+}));
+
+test('t3-workflow: a T3 checkout whose branch holds a commit that exists nowhere else stays, with the commit named', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  fakeDocker(e);
+  setup(e);
+  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  t.mode('committed');
+  addWork(e);
+  const key = `minions-${writerOf(e)}-A1`;
+  const wt = checkoutOf(e, key);
+  const printed = await untilFirstEnd(e);
+  e.ok(['engine', 'off', '--words', 'by hand']);
+  assert.ok(printed.includes(`the T3 checkout ${wt} of A1 stays: it holds 1 commit that exists nowhere else`), printed);
+  assert.ok(fs.existsSync(wt));
+  assert.notEqual(git(e.dir, 'branch', '--list', `t3/run-${key}`), '', 'its branch stays with the commit');
+}));
+
+test('t3-workflow: the checkout of an agent still running is never touched, also when the board starts here; it goes when the agent ends', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  fakeDocker(e);
+  setup(e);
+  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  t.mode('hold');
+  addWork(e);
+  const key = `minions-${writerOf(e)}-A1`;
+  const wt = checkoutOf(e, key);
+  const shows = () => t.calls().filter((c) => c[0] === 'thread' && c[1] === 'show').length;
+  const deadline = Date.now() + PATIENCE;
+  while (shows() < 2) {
+    if (Date.now() > deadline) throw new Error('the thread never waited');
+    e.ok(['_engine', '--once']);
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  e.ok(['engine', 'off', '--words', 'by hand']);
+  assert.equal(e.json(['show', 'A1']).state, 'running');
+  e.ok(['engine', 'on', '--words', 'go on']);
+  assert.ok(fs.existsSync(wt), 'the checkout of the running agent stays');
+  assert.equal(of(e, 'agent.end').length, 0);
+  e.ok(['engine', 'off', '--words', 'by hand']);
+  fs.writeFileSync(path.join(t.state, 'release'), '');
+  const printed = await untilFirstEnd(e);
+  assert.ok(printed.includes(`the T3 checkout ${wt} of A1 is removed`), printed);
+  assert.equal(fs.existsSync(wt), false);
 }));
