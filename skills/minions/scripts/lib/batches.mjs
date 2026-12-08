@@ -1848,18 +1848,13 @@ export function reserveCheckCopy(ctx, batchDir, name) {
   return { repoDir, from: batchDir, wt: landingPlace(ctx, repoDir, name.replace(/[^A-Za-z0-9._-]/g, '-')) };
 }
 
-// makes the folder reserveCheckCopy named; it is recorded like a landing's, and held while the process that made it runs
+// makes the folder reserveCheckCopy named; it is recorded like a landing's, and held while the process that made it runs. It takes no landing lock: a landing that runs its checks in a batch's checkout holds that lock while it waits for them.
 export function makeCheckCopy({ repoDir, from, wt }) {
   const hold = dirLock(sweepHold(repoDir, wt), { waitMs: 0, staleMs: null, pidCheck: true });
   const copy = { repoDir, wt, hold };
   try {
-    const release = landLock(null, repoDir);
-    try {
-      recordCheckout(repoDir, wt, true);
-      git(repoDir, ['worktree', 'add', '-q', '--detach', wt, head(from)]);
-    } finally {
-      release();
-    }
+    recordCheckout(repoDir, wt, true);
+    git(repoDir, ['worktree', 'add', '-q', '--detach', wt, head(from)]);
     copyChanges(from, wt);
   } catch (e) {
     try {
@@ -1873,12 +1868,7 @@ export function makeCheckCopy({ repoDir, from, wt }) {
 // ends a folder makeCheckCopy made, with its containers; the lines say what stays on the disk, and a later landing clears a folder recorded as still there
 export function endCheckCopy({ repoDir, wt, hold }) {
   try {
-    const release = landLock(null, repoDir);
-    try {
-      return endLandingFolder(null, repoDir, wt);
-    } finally {
-      release();
-    }
+    return endLandingFolder(null, repoDir, wt);
   } finally {
     hold();
   }
@@ -2068,10 +2058,16 @@ function recordedCheckouts(repoDir) {
   return Array.isArray(list) ? list.filter((x) => typeof x === 'string') : [];
 }
 
+// the record is read and written under a lock that nothing holds while it waits for another, so the folders of checks that run side by side are all recorded
 function recordCheckout(repoDir, wt, add) {
-  const list = [...recordedCheckouts(repoDir).filter((x) => x !== wt), ...(add ? [wt] : [])];
-  if (list.length) writeJson(checkoutRecord(repoDir), list);
-  else fs.rmSync(checkoutRecord(repoDir), { force: true });
+  const release = dirLock(path.join(commonDir(repoDir), 'minions-landing-checkouts.lock'), { waitMs: 10000, pidCheck: true });
+  try {
+    const list = [...recordedCheckouts(repoDir).filter((x) => x !== wt), ...(add ? [wt] : [])];
+    if (list.length) writeJson(checkoutRecord(repoDir), list);
+    else fs.rmSync(checkoutRecord(repoDir), { force: true });
+  } finally {
+    release();
+  }
 }
 
 function dirsOf(wt) {
