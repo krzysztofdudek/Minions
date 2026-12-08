@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, tmpDir, waitForGo, PATIENCE } from './helpers.mjs';
+import { withEnv, script, git, commitFile, tmpDir, waitForGo, PATIENCE, yesterday } from './helpers.mjs';
 import { dirLock, OWNERLESS_MS } from '../lib/util.mjs';
 import { act } from '../lib/server.mjs';
 
@@ -246,7 +246,7 @@ test('a refusal with no single command that sets it right says what to do with a
   assert.doesNotMatch(r.err, /^try: /m);
 }));
 
-test('an act of the owner needs words with a letter or a digit; the board lists acts in his name until he has seen them on the board', withEnv({ git: false }, async (e) => {
+test('an act of the owner needs words with a letter or a digit; the board lists acts in his name for the day, and nothing marks them seen', withEnv({ git: false }, async (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   const r = e.run(['add', 'x', '--words', '...']);
   assert.equal(r.code, 1);
@@ -255,6 +255,8 @@ test('an act of the owner needs words with a letter or a digit; the board lists 
   assert.ok(e.json(['owner']).words.some((w) => w.words === '1'));
   assert.equal(e.run(['seen', '--words', 'seen it']).code, 2);
   assert.ok(e.json(['owner']).words.some((w) => w.words === '1'));
-  assert.equal((await act(e.dir, { do: 'seen' })).ok, true);
-  assert.ok(!e.json(['owner']).words.some((w) => w.words === '1'));
+  assert.equal((await act(e.dir, { do: 'seen' })).ok, false, 'the page marks nothing seen');
+  assert.ok(e.json(['owner']).words.some((w) => w.words === '1'));
+  yesterday(e);
+  assert.ok(!e.json(['owner']).words.some((w) => w.words === '1'), 'a new day starts the list again');
 }));

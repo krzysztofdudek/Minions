@@ -46,14 +46,13 @@ test('filed picks an earlier sentence by its start, and --all prints those since
   assert.deepEqual(words(e.json(['filed', '--all'])), ['go', 'Views must read well, in release one', 'and fix the crash']);
 }));
 
-test('--all starts again at the seen of the board page', withEnv({}, async (e) => {
+test('--all counts from the start of today, and nothing the board page does moves that moment', withEnv({}, async (e) => {
   board(e);
   const { act } = await import('../lib/server.mjs');
-  assert.equal((await act(e.dir, { do: 'seen' })).ok, true);
-  assert.match(e.ok(['filed', '--all']), /^nothing is recorded in the owner's name since he last pressed seen$/m);
-  assert.match(e.ok(['filed']), /^"and fix the crash"/);
+  assert.equal((await act(e.dir, { do: 'seen' })).ok, false, 'the page marks nothing seen');
+  assert.deepEqual(e.json(['filed', '--all']).sentences.map((s) => s.words), ['go', 'Views must read well, in release one', 'and fix the crash']);
   e.ok(['add', 'third', '--words', 'one more']);
-  assert.deepEqual(e.json(['filed', '--all']).sentences.map((s) => s.words), ['one more']);
+  assert.deepEqual(e.json(['filed', '--all']).sentences.map((s) => s.words), ['go', 'Views must read well, in release one', 'and fix the crash', 'one more']);
 }));
 
 test('the words that pick a sentence record nothing in the owner\'s name', withEnv({}, async (e) => {

@@ -45,13 +45,13 @@ test('the skill tells the console how to shape a plan with the owner: work start
   assert.match(part, /requirements are not agreed/);
   assert.match(part, /minions accept <cards> --words/);
   assert.match(part, /minions plan --changes/);
-  assert.match(part, /cannot press seen for him/);
+  assert.match(part, /Nothing records what he has seen, so nobody marks it for him/);
   assert.match(part, /two or three plain sentences/);
   assert.match(part, /at most one question/);
   assert.match(part, /Never retell the plan/);
   const outside = skill.slice(skill.indexOf('## A session that is not the console'));
   assert.match(outside, /analysis session that hands a plan back to him/);
-  assert.match(outside, /never presses seen for him/);
+  assert.doesNotMatch(outside, /presses seen/);
 });
 
 test('the skill tells the console that a decision about a card rewrites the card on its current state, and names the move that next and dispatch offer', () => {

@@ -77,9 +77,9 @@ test('host forms, cross-site reads and exhibits: what the server refuses and how
     }
     const page = await request(url);
     const token = page.body.match(/name="minions-token" content="([a-z0-9]+)"/)[1];
-    const viaQuery = await request(new URL(`act?token=${token}`, url), { method: 'POST', headers: { 'content-type': 'application/json', cookie: `token=${token}` }, body: JSON.stringify({ do: 'seen' }) });
+    const viaQuery = await request(new URL(`act?token=${token}`, url), { method: 'POST', headers: { 'content-type': 'application/json', cookie: `token=${token}` }, body: JSON.stringify({ do: 'engine', on: false }) });
     assert.equal(viaQuery.status, 403);
-    const foreign = await request(new URL('act', url), { method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': token, origin: 'null' }, body: JSON.stringify({ do: 'seen' }) });
+    const foreign = await request(new URL('act', url), { method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': token, origin: 'null' }, body: JSON.stringify({ do: 'engine', on: false }) });
     assert.equal(foreign.status, 403);
   } finally {
     await stopServer(e, child);

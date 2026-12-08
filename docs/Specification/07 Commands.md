@@ -89,6 +89,7 @@
   `--boundary` marks a "do not" that every brief and the session digest print first.
   The tool prints which roles the decision now reaches, then, under `in force over the same ground:`, every decision in force that reaches a role it reaches and a card it reaches (or that one of the two reaches with no card filter, or that both reach by tags alone and one tag is the other's or under it, or that both reach by areas alone and one area is the other's or under it, whatever cards exist).
   With `--replaces`, the work built under a replaced decision is kept: no batch is held, sent back or listed.
+  A decision that replaces exactly one decision in force, with a scope other than `once`, keeps what that one lets into Ready and until when it holds, unless it gives `--accepts` or `--until` of its own; one recorded `once` to end a rule keeps neither.
   `--over <D>` records a rule that holds over another where the two contradict each other: briefs print it below the other, and in a brief that holds both its line says `holds over D<n>` and the other's `gives way to D<n>`; `show D<n>`, `show <card>` and `list decisions` say the same of each rule in force.
   The other must be in force, a rule and not a boundary, not replaced by the same decision, and meet this one: reach a role this one reaches and a card this one reaches (or either reaches every card), or, when both reach by tags alone and one tag is the other's or under it, or both reach by areas alone and one area is the other's or under it, meet whatever cards exist.
   Otherwise it is refused and nothing is recorded; naming a decision of the owner needs his words.
@@ -110,9 +111,8 @@
   Each batch whose `built` names the old decision is listed: one that has landed with `file what must be undone (minions add … --kind defect --from B<n>)`; one open or reported is held, sent back with a `batch.fail` of kind `ruling` that its brief prints under `What came back`, its `commit` the tip of its checkout then (or its last reported tip); one already back is named as such.
   A report of that same tip is refused, since its worker may not have read what holds now: the worker changes what it built under the old ruling and commits, or says under `ruling` in the report why nothing it built depends on it (recorded on the `batch.report`).
   The state gives each ruling in force and each entry of `decided` a `holds`: how many batches built under it are open or reported, the ones an overturn holds.
-  The page offers it as `{"do": "overturn", "rule": "D4", "text": "…"}`, its button naming that number.
 - `ask "<question>?" --context "<what he needs to know>" --option "<choice> => <what it leads to>"… --recommend <n> --because "<why>" (--meanwhile <n> | --blocks <cards or references> | --nothing-waits) [--look <card>/<file>|<address>|plan:<tag>|plan-changes]… [--not-before <a date, a card or a tag>] [--act "<n> <act> <what it acts on>"]… [--card <card> | --tag <tag>] [--rewrites <Q>] [--remark <address> --from <B>]`, and to the lead or someone outside `ask "<question>" --to lead|outside [--who "<who outside>"] [--default "<what happens meanwhile>"] [--option "<a choice>"]… [--blocks <cards or references>]` A question to the owner has five parts (6.1); one an agent asks without his words is refused when it lacks any.
-  The options are the choices the asker sees; the board offers them as buttons, shows what each leads to and which one is recommended, and the owner may still answer in his own words.
+  The options are the choices the asker sees; the board shows them as text, numbered, with what each leads to and which one is recommended, and the owner may still answer in his own words.
   `--meanwhile <n>` makes option `<n>`'s choice the question's default; to the lead and outside `--default` gives it as text, and the two do not go together.
   A question with a default does not hold anything.
   A question holds exactly the cards in `--blocks` and the cards that carry a reference in `--blocks` (6.7): they are neither started nor merged.
@@ -137,8 +137,6 @@
   `accept` names its cards when the question is asked, and picking the option accepts exactly those: a card filed after that is not let in by it.
   A question that closes a plan made without the owner is one question for each tag he plans by (a release, an epic), in the five parts, with `--look plan:<tag>` and options whose acts accept all the proposed cards of the tag, a first part the option names, or none, and with `--nothing-waits`.
   The board shows each act under its option (`picking it accepts cards 12 13`), and `owner` and `show` print it after the option's line.
-  The page and the hub ask first before they send the pick of an option whose act is weighty, and say what it touches: more than one card, the engine, a whole tag, or an overturn that holds work.
-  Undo then offers what that act's own Undo offers on the page (the engine paused again, the cards or the tag brought back, or none); an answer whose act is not weighty is held as every answer is, and its Undo sends nothing.
   A question `--to outside` names who is asked (`--who`) and has a default: both are required, and `--who` goes with `outside` only.
   The work goes on with the default.
   Such a question is never counted as waiting on the owner (7.3).
@@ -278,13 +276,13 @@ boundaries and rules for you:
   A first line says how many cards are not done, how the outline is grouped and how many are done, a second line is the strip of changes (the counts of `plan.changes` and since when, then his other acts in one line); under them each group, as its head and its rows.
   A group's head is its title, its tag when it has a title, `closed` or `put away`, how many changes it holds, how many of its cards are done, the others counted by state in words and, for a tag with criteria, how many of them hold; a closed tag's group is only its head, unless `--tag` narrows the outline.
   A row is one line, `<card> <plain line, else the title> · <marks of its change> · <state word> · requirement · waits for <what> · nothing cut from it yet · <references> · area <a> · <n> things to look at · also under <tags>`, a requirement first with the cards cut from it indented under it, then the other cards in the order work would be taken, each after the cards of the group it waits for; a card it waits for that stands in another group is named with that group.
-  Done cards are one line per group (`3 cards done (plan --done shows them)`), listed with `--done`; cards put away or dropped show only while their change is unseen, as the page keeps them.
+  Done cards are one line per group (`3 cards done (plan --done shows them)`), listed with `--done`; cards put away or dropped show only while they changed since the start of today, as the page keeps them.
   The first line counts as `put away or dropped, not shown` only those that do not show.
-  `--by` takes one tag family, as the screen's picker does, and with several, separated by commas, a group is cut again by the next one inside it: `request` is one group per reference, named by it, a card with several standing under each and the others named on its row as `also under`, and `area` is the card's area, listed flat, each card cut from a requirement naming it as `cut from requirement <n> (<its plain line>)`; each has a last group for the cards that have none (`No request`, `No area`); without `--by` the tags with no family are the groups.
+  `--by` takes one tag family, and with several, separated by commas, a group is cut again by the next one inside it: `request` is one group per reference, named by it, a card with several standing under each and the others named on its row as `also under`, and `area` is the card's area, listed flat, each card cut from a requirement naming it as `cut from requirement <n> (<its plain line>)`; each has a last group for the cards that have none (`No request`, `No area`); without `--by` the tags with no family are the groups.
   A name that is no family and no level is refused with the families there are.
   `--tag` keeps the cards that carry the tag, in the outline and in `--changes`.
   `plan --changes` prints the strip and, under it, each changed row, the newest first: `<card> <plain line> · [reworded: title, plain line] [moved: was after card 3] [accepted · was idea] [new] [dropped]`, and for a reworded one the lines of the change under it, `- ` for the earlier line and `+ ` for the later, at most 40 and then how many more.
-  It does not take `--by` or `--done`, records nothing and does not move his `seen` (4.1).
+  It counts from the start of today on the machine's clock (4.1), does not take `--by` or `--done`, and records nothing.
   `plan --json` gives `{ plan, titles }`, as the board state carries them (10.2).
   `help plan` prints the usage.
   `help kinds` prints one table: each kind and state, whether the engine works it, and the command that moves a card between work and analysis. The session start of a console prints the same table.
@@ -295,7 +293,7 @@ boundaries and rules for you:
   A sentence is the words under which acts of his were recorded; every act with the same words belongs to it.
   Without a flag: the sentence of his most recent act.
   `--words` picks the most recent sentence that begins so, with case and runs of spaces set aside; here it only picks, and records nothing in his name.
-  `--all`: every sentence recorded since he last pressed seen, the oldest first, each with what was recorded since then.
+  `--all`: every sentence recorded since the start of today on the machine's clock (4.1), the oldest first, each with what was recorded since then.
   For each: the words, how the last of them arrived and when; each card filed, with its number, title, kind, class, tags, area, column and proof lines, as the card stands now; each rule, with its label, text, scope and what it replaces; each change to a card that existed before the sentence; and under `also:` every other act (a setting, a tag, an answer).
   Runs, agents and `seen` are not part of a sentence.
   `--json` gives `{ "sentences": [{ words, via, at, cards, rules, changes, also }] }`.

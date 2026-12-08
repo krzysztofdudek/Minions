@@ -139,9 +139,11 @@ test('hub: one page lists every board with its goal, columns, lead and waiting; 
   assert.equal(e.ok(['hub', '--status'], { cwd: e.base }).trim(), 'not running');
 }));
 
-test('hub: a board\'s own page opens inside the hub, its acts reach only that board, and the guards hold; serve on a held board says where to look', withEnv({ git: false }, async (e) => {
+test('hub: a board\'s own page opens inside the hub, its engine switch reaches only that board, every other act answers 404, and the guards hold; serve on a held board says where to look', withEnv({ git: false }, async (e) => {
   const alpha = board(e, 'alpha', 'alpha goal');
   e.ok(['ask', 'Which colour?', '--words', 'w'], { cwd: alpha });
+  e.ok(['set', 'wip', '0'], { cwd: alpha });
+  e.ok(['set', 'runner.worker.cmd', 'node -e 0', '--words', 'a runner'], { cwd: alpha });
   const beta = board(e, 'beta', 'beta goal');
   e.ok(['ask', 'Which size?', '--words', 'w'], { cwd: beta });
   e.ok(['hub', 'find', 'add', path.join(e.base, 'boards', '*')], { cwd: e.base });
@@ -164,15 +166,23 @@ test('hub: a board\'s own page opens inside the hub, its acts reach only that bo
     assert.equal(st.board.goal, 'alpha goal');
     assert.equal(JSON.parse((await raw(url, { path: `/b/${b}/state` })).body).board.goal, 'beta goal');
     const json = { 'content-type': 'application/json' };
-    const body = JSON.stringify({ do: 'answer', q: 'Q1', text: 'silver' });
+    const answer = JSON.stringify({ do: 'answer', q: 'Q1', text: 'silver' });
+    assert.equal((await raw(url, { method: 'POST', path: `/b/${a}/act`, headers: { ...json, 'x-minions-token': token, origin: `http://127.0.0.1:${port}` }, body: answer })).status, 404);
+    assert.equal((await raw(url, { method: 'POST', path: `/b/${a}/done`, headers: { ...json, 'x-minions-token': token, origin: `http://127.0.0.1:${port}` }, body: '{}' })).status, 404);
+    assert.doesNotMatch(e.ok(['show', 'Q1'], { cwd: alpha }), /silver/);
+    const body = JSON.stringify({ do: 'engine', on: true });
     assert.equal((await raw(url, { method: 'POST', path: `/b/${a}/act`, headers: { ...json, 'x-minions-token': 'guessed' }, body })).status, 403);
     assert.equal((await raw(url, { method: 'POST', path: `/b/${a}/act`, headers: { ...json, 'x-minions-token': token, origin: 'http://pages.example' }, body })).status, 403);
     assert.equal((await raw(url, { path: `/b/${a}/state`, headers: { host: `pages.example:${port}` } })).status, 403);
     assert.equal((await raw(url, { path: '/state', headers: { host: `pages.example:${port}` } })).status, 403);
     const own = await raw(url, { method: 'POST', path: `/b/${a}/act`, headers: { ...json, 'x-minions-token': token, origin: `http://127.0.0.1:${port}` }, body });
     assert.equal(own.status, 200, own.body);
-    assert.match(e.ok(['show', 'Q1'], { cwd: alpha }), /silver/);
-    assert.doesNotMatch(e.ok(['show', 'Q1'], { cwd: beta }), /silver/);
+    const after = await state(url);
+    assert.equal(after.boards.find((x) => x.key === a).turn.engine.on, true);
+    assert.equal(after.boards.find((x) => x.key === b).turn.engine.on, false);
+    const off = await raw(url, { method: 'POST', path: `/b/${a}/act`, headers: { ...json, 'x-minions-token': token, origin: `http://127.0.0.1:${port}` }, body: JSON.stringify({ do: 'engine', on: false }) });
+    assert.equal(off.status, 200, off.body);
+    assert.equal((await state(url)).boards.find((x) => x.key === a).turn.engine.on, false);
     assert.equal((await raw(url, { path: '/b/nothing-000000/state' })).status, 404);
     const served = e.run(['serve'], { cwd: alpha });
     assert.equal(served.code, 0, served.all);
@@ -183,7 +193,7 @@ test('hub: a board\'s own page opens inside the hub, its acts reach only that bo
   }
 }));
 
-test('hub: the first screen is the board page\'s own For you: the state carries the five parts, the owner\'s tasks and what a stopped board needs, and an answer picked there is recorded on its board with the act', withEnv({ git: false }, async (e) => {
+test('hub: the first screen is the board page\'s own For you: the state carries the five parts, the owner\'s tasks and what a stopped board needs; an answer sent from there answers 404 and the question stays open', withEnv({ git: false }, async (e) => {
   const alpha = board(e, 'alpha', 'alpha goal');
   e.ok(['add', 'a colour logo', '--kind', 'idea', '--plain', 'the logo in colour', '--by', 'w9'], { cwd: alpha });
   e.ok(['add', 'sign the contract', '--for', 'owner', '--plain', 'only you can sign', '--words', 'mine'], { cwd: alpha });
@@ -213,11 +223,10 @@ test('hub: the first screen is the board page\'s own For you: the state carries 
     assert.deepEqual(stops({ st: { board: b.turn }, lead: { who: b.turn.lead }, ready: b.turn.ready, doing: [{ cards: b.turn.doing }] }).map((x) => [x.id, x.held]), [['stop-engine', [1]]]);
 
     const token = page.match(/<meta name="minions-token" content="([a-z0-9]+)">/)[1];
-    const answer = await raw(url, { method: 'POST', path: `/b/${q.board}/act`, headers: { 'content-type': 'application/json', 'x-minions-token': token, origin: `http://127.0.0.1:${new URL(url).port}` }, body: JSON.stringify({ do: 'answer', q: 'Q1', text: 'yes', words: 'yes', pick: 1 }) });
-    assert.equal(answer.status, 200, answer.body);
-    assert.match(e.ok(['show', 'Q1'], { cwd: alpha }), /answered by owner/);
-    assert.match(e.ok(['show', '1'], { cwd: alpha }), /^ready · /m);
-    assert.deepEqual((await state(url, '?scan')).items.map((i) => i.kind), ['task']);
+    const answer = await raw(url, { method: 'POST', path: `/b/${q.board}/act`, headers: { 'content-type': 'application/json', 'x-minions-token': token, origin: `http://127.0.0.1:${new URL(url).port}` }, body: JSON.stringify({ do: 'answer', q: 'Q1', text: 'yes' }) });
+    assert.equal(answer.status, 404);
+    assert.doesNotMatch(e.ok(['show', 'Q1'], { cwd: alpha }), /answered by owner/);
+    assert.deepEqual((await state(url, '?scan')).items.map((i) => i.kind).sort(), ['idea', 'question', 'task']);
   } finally {
     await stopHub(e, child);
   }
@@ -248,45 +257,3 @@ test('hub: the board name in a put-off item ends in an ellipsis inside its frame
   assert.match(source, /^\.chip \.ct \{[^}]*min-width: 0;[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/m, 'a flex box ignores text-overflow on its own text, so the name sits in a span of its own');
 });
 
-test('hub: an act that asks before it can be undone is written with the act the board page undoes by asking, so its line there has Undo', async () => {
-  const source = fs.readFileSync(path.join(path.dirname(PAGE_FILE), 'hub.html'), 'utf8');
-  const board = fs.readFileSync(PAGE_FILE, 'utf8').replace(/\r\n/g, '\n');
-  const sent = [];
-  const pieces = [pagePiece(board, 'askedAgain'), pagePiece(source, 'doneAdd'), pagePiece(source, 'doAct')].join('\n');
-  const doAct = new Function('document', 'fetch', 'now', 'post', 'refused', 'actWhat', 'toast', 'endUndo', 'loadState', `${pieces}\nreturn doAct;`)(
-    { querySelector: () => ({ content: 'tok' }) }, (url, init) => { sent.push(JSON.parse(init.body)); return Promise.resolve(); }, () => Date.parse('2026-12-06T10:00:00Z'),
-    async () => ({ ok: true }), () => {}, () => 'do that', () => {}, () => {}, async () => {});
-  const ask = () => {};
-  await doAct({ board: 'a', do: 'engine', on: true }, { ask, text: 'Resumed the engine.' });
-  await doAct({ board: 'a', do: 'park', tag: 'x' }, { ask, text: 'Put away the tag x.' });
-  await doAct({ board: 'a', do: 'answer', q: 'Q1', text: 'yes', undoAs: { do: 'engine', on: false } }, { ask, text: 'Answered Q1.' });
-  await doAct({ board: 'a', do: 'drop', cards: [3] }, { undo: { do: 'unpark', cards: [3] }, text: 'Dropped 3.' });
-  await doAct({ board: 'a', do: 'park', cards: [3, 4] }, { ask, text: 'Put away two.' });
-  const by = (t) => sent.find((x) => x.add.text === t).add;
-  assert.deepEqual(by('Resumed the engine.').asked, { do: 'engine', on: true });
-  assert.deepEqual(by('Put away the tag x.').asked, { do: 'park', tag: 'x' });
-  assert.deepEqual(by('Answered Q1.').asked.undoAs, { do: 'engine', on: false });
-  assert.equal(by('Dropped 3.').asked, null, 'a plain undo is written as its plain undo');
-  assert.deepEqual(by('Put away two.').asked, { do: 'park', cards: [3, 4] });
-  for (const x of sent) assert.ok(!('board' in (x.add.asked || {})), 'the act written to the board does not carry the hub\'s board key');
-});
-
-test('hub: an act made on the hub is written to the Done here today list of its own board', () => {
-  const source = fs.readFileSync(path.join(path.dirname(PAGE_FILE), 'hub.html'), 'utf8');
-  const sent = [];
-  const make = new Function('document', 'fetch', 'now', `${pagePiece(source, 'doneAdd')}\nreturn doneAdd;`);
-  const doneAdd = make({ querySelector: () => ({ content: 'tok' }) }, (url, init) => { sent.push({ url, init }); return Promise.resolve(); }, () => Date.parse('2026-12-06T10:00:00Z'));
-  assert.equal(doneAdd('Answered Q3.', { do: 'unpark', cards: [4] }, 'Undone.', null, null, null), null, 'an act with no board is written nowhere');
-  assert.equal(sent.length, 0);
-  const id = doneAdd('Answered Q3.', { do: 'unpark', cards: [4] }, 'Undone.', null, null, 'a b');
-  assert.equal(typeof id, 'string');
-  assert.equal(sent.length, 1);
-  assert.equal(sent[0].url, '/b/a%20b/done');
-  assert.equal(sent[0].init.method, 'POST');
-  assert.equal(sent[0].init.headers['x-minions-token'], 'tok');
-  const { add } = JSON.parse(sent[0].init.body);
-  assert.deepEqual({ id: add.id, text: add.text, undo: add.undo, undone: add.undone }, { id, text: 'Answered Q3.', undo: { do: 'unpark', cards: [4] }, undone: 'Undone.' });
-  const page = hubPage('t');
-  assert.match(pagePiece(page, 'sendPending'), /doneAdd\('Recorded ' \+ p\.what \+ '\.', null, null, null, null, p\.body\.board\)/, 'an answer sent from a held note reaches its board');
-  assert.match(pagePiece(source, 'doAct'), /doneAdd\(said, opts\.undo, opts\.undone, opts\.expect, asked, body\.board\)/);
-});

@@ -202,7 +202,8 @@ test('a focus, a view or words set on the other screens change nothing on For yo
     await page.goto(url + '#/board');
     await page.waitForSelector('#bsearch');
     await page.fill('#bsearch', 'Pay');
-    await page.evaluate(() => { const f = window.__minions.S.f; f.tags = ['release:1']; f.areas = ['pay']; });
+    await page.goto(url + '#/work/release:1?view=waiting&reason=owner&area=pay&q=Pay');
+    await page.waitForSelector('#wlim');
     await page.goto(url + '#/rules');
     await page.waitForTimeout(500);
     assert.deepEqual(await shown(), whole);

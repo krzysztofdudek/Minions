@@ -170,16 +170,16 @@ export function cmdFiled(ctx) {
   if (a.has('words')) {
     const start = loose(a.get('words'));
     const found = latest(sentences(b, 0).filter((s) => loose(s.words).startsWith(start)));
-    if (!found) throw new Refusal(`no sentence of the owner starts with "${a.get('words')}"`, 'do: give the first words of something recorded in his name; filed --all shows what came since he last pressed seen');
+    if (!found) throw new Refusal(`no sentence of the owner starts with "${a.get('words')}"`, 'do: give the first words of something recorded in his name; filed --all shows what came since the start of today');
     list = [found];
   } else if (a.bool('all')) {
-    list = sentences(b, b.seen?.n ?? 0);
+    list = sentences(b, b.since.n);
   } else {
     list = [latest(sentences(b, 0))].filter(Boolean);
   }
   const out = list.map((s) => entry(b, s));
   if (ctx.json) return { sentences: out.map((s) => ({ ...s, cards: s.cards.map(({ classGiven, ...c }) => c) })) };
-  if (!out.length) ctx.out(a.bool('all') && b.seen ? 'nothing is recorded in the owner\'s name since he last pressed seen' : 'nothing is recorded in the owner\'s name');
+  if (!out.length) ctx.out(a.bool('all') ? 'nothing is recorded in the owner\'s name since the start of today' : 'nothing is recorded in the owner\'s name');
   out.forEach((s, i) => {
     if (i) ctx.out('');
     print(ctx, s);
