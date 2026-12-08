@@ -275,6 +275,13 @@ test('engine: a worker over the limit of workers is coming only when a slot is f
   e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
   tick(e);
   await settle(e);
+  // Windows gives a dead worker's process number to the next process soon, and the board reads a running agent by that number until a round records its end
+  e.ok(['engine', 'off', '--words', 'w']);
+  await until('both ends are recorded', () => {
+    tick(e);
+    return of(e, 'agent.end').length === 2;
+  }, 5000);
+  e.ok(['engine', 'on', '--words', 'w']);
   e.ok(['set', 'wip', '1', '--words', 'w']);
   assert.deepEqual(coming(e), [['worker', 'B1', null], ['worker', 'B2', 'a free slot']]);
 })));

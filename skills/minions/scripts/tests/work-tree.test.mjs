@@ -210,6 +210,27 @@ test('a card not done shows its evidence on the tree, as a done card does', { sk
   }
 }));
 
+test('a card with no tag shows its evidence on the tree, in work too, and a screen reader hears the evidence with the card', { skip }, withEnv({}, async (e) => {
+  world(e);
+  e.ok(['dispatch', '296']);
+  const { child, url } = await serve(e);
+  const { browser, page } = await open(url, 1440, 900);
+  try {
+    await work(page, url);
+    await allOpen(page);
+    const { rows } = await (await fetch(url + 'state?tag=' + encodeURIComponent('~notag'))).json();
+    const withEvidence = Object.fromEntries(rows.filter((r) => r.column !== 'done' && (r.evidence || []).length).map((r) => [r.no, true]));
+    assert.ok(rows.some((r) => ['doing', 'checking'].includes(r.column) && withEvidence[r.no]), 'a card with no tag is in work or in checking, with evidence');
+    await page.waitForFunction((want) => {
+      const shown = [...document.querySelectorAll('[data-act="tcard"]')].filter((b) => !b.closest('.cd.done') && want[b.dataset.arg.split('|').pop()]);
+      return shown.length > 0 && shown.every((b) => b.querySelector('.pev') && /Evidence: \d+ \w+/.test(b.getAttribute('aria-label')));
+    }, withEvidence, { timeout: 15000 });
+  } finally {
+    await browser.close();
+    await stopServer(e, child);
+  }
+}));
+
 test('a chosen card shows its plain line, who works it or what it waits for, and the rules that reach it nearest first with where each hangs; a chosen branch shows what is left, the rules on it and from above; a done card shows the rules it was built under', { skip }, withEnv({}, async (e) => {
   const { piece } = world(e);
   e.ok(['edit', String(piece), '--plain', 'The piece shows at its real size.', '--words', 'w']);

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, commitFile, SCRIPT, stopServer, PATIENCE, parts, track } from './helpers.mjs';
+import { withEnv, script, commitFile, SCRIPT, stopServer, PATIENCE, parts, track, oneLocalDay } from './helpers.mjs';
 
 function startServer(e) {
   const child = track(spawn(process.execPath, [SCRIPT, 'serve', '--port', '0'], { cwd: e.dir, env: e.env() }));
@@ -70,7 +70,7 @@ function strip(state) {
   return s;
 }
 
-test('server: /state matches board --json; /events emits a change after an append; logs, exhibits and the page are served; a second serve finds the first', withEnv({}, async (e) => {
+test('server: /state matches board --json; /events emits a change after an append; logs, exhibits and the page are served; a second serve finds the first', oneLocalDay(withEnv({}, async (e) => {
   const fail = script(e, 'fail.mjs', "console.log('line one');\nconsole.log('line two');\nprocess.exit(1);\n");
   e.ok(['init', 'serve it', '--words', 'go']);
   e.ok(['add', 'a card', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
@@ -123,7 +123,7 @@ test('server: /state matches board --json; /events emits a change after an appen
   }
   assert.equal(e.ok(['serve', '--status']).trim(), 'not running');
   assert.ok(!fs.existsSync(path.join(e.dir, '.minions', 'local', 'server.json')));
-}));
+})));
 
 test('server: the engine switch is the one act the page makes, and every other act answers 404 without a record', withEnv({}, async (e) => {
   e.ok(['init', 'act on it', '--words', 'go']);
