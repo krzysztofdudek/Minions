@@ -68,6 +68,7 @@ export const COMMANDS = {
   take: { usage: 'take <file>', run: lazy('./handover.mjs', 'cmdTake') },
   next: { usage: 'next [--check]', booleans: ['check'], read: true, run: lazy(V, 'cmdNext') },
   show: { usage: 'show <label or tag> [--tree] [--doc]   or   show ref <system>:<key>', booleans: ['tree', 'doc'], read: true, run: lazy(V, 'cmdShow') },
+  rules: { usage: 'rules <card>   or   rules tag:<t>   or   rules area:<a>   (--json: what it prints)', read: true, run: lazy('./briefs.mjs', 'cmdRules') },
   list: { usage: 'list [cards|batches|runs|probes|reviews|decisions|questions|agents|tags|areas|refs] [--column <c>] [--area <a>] [--tag <t>] [--family <f>] [--from <card>] [--all]', booleans: ['all'], read: true, run: lazy(V, 'cmdList') },
   plan: { usage: 'plan [--by <family|request|area>[,<family|request|area>…]] [--tag <tag>] [--done]   or   plan --changes [--tag <tag>]   (--json: what the page reads)', booleans: ['done', 'changes'], read: true, run: lazy(V, 'cmdPlan') },
   owner: { usage: 'owner', read: true, run: lazy(V, 'cmdOwner') },

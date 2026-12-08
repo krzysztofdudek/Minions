@@ -11,6 +11,7 @@ import { probeRoot } from './carried.mjs';
 import { replaceable, ownProbes, twinFolder, twinLines } from './twins.mjs';
 import { backReason, rewriteParts } from './moves.mjs';
 import { decisionLine } from './views.mjs';
+import { tagArg } from './tags.mjs';
 import { reviewerRuns, stallText } from './engine.mjs';
 import { cut, short, plural, Refusal, quote } from './util.mjs';
 import { inboxPath } from './input.mjs';
@@ -116,6 +117,50 @@ function decisions(b, role, cards) {
   const among = new Set([...d.boundaries, ...d.rules].map((x) => x.id));
   const rules = d.rules.map((x) => `- ${decisionLine(b, x, among)}`);
   return { boundaries: d.boundaries.map((x) => `- ${decisionLine(b, x, among)}`), rules: rules.length ? [...rules, RULES_ORDER] : [] };
+}
+
+const GROUND_ROLES = ['lead', 'worker', 'reviewer'];
+
+function groundCard(kind, value) {
+  return kind === 'tag'
+    ? { id: `ground tag:${value}`, tags: [value], area: null, from_cards: [], refs: [] }
+    : { id: `ground area:${value}`, tags: [], area: value, from_cards: [], refs: [] };
+}
+
+export function cmdRules(ctx) {
+  const word = String(ctx.args.pos[0] ?? '').trim();
+  if (!word) throw new Refusal('rules takes a card, tag:<t> or area:<a>', ctx.cmd('list decisions'));
+  const b = ctx.board();
+  let cards;
+  let roles;
+  let heading;
+  if (word.startsWith('tag:')) {
+    const tag = tagArg(ctx, word.slice(4));
+    cards = [groundCard('tag', tag)];
+    roles = GROUND_ROLES;
+    heading = `Rules on tag ${tag} and above it`;
+  } else if (word.startsWith('area:')) {
+    const area = word.slice(5);
+    cards = [groundCard('area', area)];
+    roles = GROUND_ROLES;
+    heading = `Rules on area ${area} and above it`;
+  } else {
+    const c = b.cards.get(ctx.resolve(word, ['card']).id);
+    const batch = b.inOpenBatch(c) ? b.batchOf(c) : null;
+    cards = batch ? b.cardsOf(batch.active) : [c];
+    roles = 'worker';
+    heading = 'Rules in force for you';
+  }
+  const d = b.decisionsFor(roles, cards);
+  if (ctx.json) return { rules: [...d.boundaries, ...d.rules].map((x) => ({ label: `D${x.no}`, text: x.text, by: x.by, boundary: !!x.boundary, reach: b.decisionReach(x) })) };
+  const among = new Set([...d.boundaries, ...d.rules].map((x) => x.id));
+  const boundaries = d.boundaries.map((x) => `- ${decisionLine(b, x, among)}`);
+  const rules = d.rules.map((x) => `- ${decisionLine(b, x, among)}`);
+  const out = [];
+  if (boundaries.length) out.push('## Boundaries', ...boundaries);
+  if (rules.length) out.push(...(out.length ? [''] : []), `## ${heading}`, ...rules, RULES_ORDER);
+  if (!out.length) out.push(`no rules hold for ${word}`);
+  out.forEach((line) => ctx.out(line));
 }
 
 export function inboxFile(ctx, lbl) {
