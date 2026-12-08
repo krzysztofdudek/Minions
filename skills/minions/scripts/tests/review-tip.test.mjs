@@ -32,7 +32,7 @@ test('a batch reported again with new commits after an approved review waits for
   assert.match(v2, /^V2 open: batch B1 · reviewer r2 · /m);
   const brief = e.ok(['brief', 'V2', '--code', codeOf(v2)]);
   assert.match(brief, /^V1 approved this batch at [0-9a-f]{7}; it came back and its worker committed again\. Judge the commits since [0-9a-f]{7} in full: anything in them may block\.$/m);
-  assert.match(brief, /^3\. Hunt for what the proof does not show, inside what you check: /m);
+  assert.match(brief, /^3\. Hunt for what the proof does not show, inside What you check\./m);
   assert.doesNotMatch(brief, /Judge only whether each open finding is resolved/);
   const opened = e.events().filter((x) => x.do === 'review.open');
   assert.deepEqual([opened[1].from, opened[1].to], [first, fixed]);

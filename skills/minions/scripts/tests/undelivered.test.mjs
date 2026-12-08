@@ -78,21 +78,17 @@ test('the reviewer\'s brief holds exactly the requirements and criteria of the b
   assert.ok(at >= 0, brief);
   const end = lines.findIndex((l, i) => i > at && l.startsWith('## '));
   const shown = lines.slice(at + 1, end).filter(Boolean);
-  assert.match(shown[0], /^This list is finite: the requirements below, the criteria of the cards in scope above, the prunings under Pruned in reach of your cards, and what the tool already guards\. Nothing outside it is yours to enforce/);
-  assert.deepEqual(shown.slice(1, 7), [
-    'Requirements the cards deliver:',
-    '- 2 · the tax per line   [agreed] · cards here: 3',
+  assert.deepEqual(shown, [
+    'Only this, and the prunings in reach:',
+    '- card 6: its own requirement, its criteria above',
+    '- requirement 2 · the tax per line   [agreed] · cards here: 3',
     '   1. [see] each line shows its rate',
-    '- 1 · invoices show the tax   [agreed] · cards here: 3',
+    '- requirement 1 · invoices show the tax   [agreed] · cards here: 3',
     '   1. [owner] every invoice shows its tax',
-    '- card 6 came from no requirement: it is its own, and its criteria above are its boundary',
+    'Guarded already, not yours to check again: the check fast on every landing; 1 standing probe, 1 under these requirements:',
+    `   P1 (card 7): \`${guard}\``,
   ], 'the requirements of the cards in scope, nearest first, and not requirement 4 of a card outside it');
-  assert.equal(shown[7], 'What the tool already guards, not yours to check again:');
-  assert.match(shown[8], /^- the landing check fast runs on every landing; what ran is under What the tool saw$/);
-  assert.match(shown[9], /^- 1 standing probe run on the target, 1 of them on cards under these requirements:$/);
-  assert.equal(shown[10], `   P1 (card 7): \`${guard}\``);
-  assert.equal(shown.length, 11, shown.join('\n'));
   assert.doesNotMatch(brief, /credit note/, 'nothing of a branch no card in scope stands on');
   assert.match(brief, /^- X1 on requirement 1 \(invoices show the tax\): rounding the tax per line is out · why: the client rounds once per invoice$/m);
-  assert.match(brief, /^3\. Hunt for what the proof does not show, inside what you check: the requirements and criteria of the cards in scope, the prunings in reach and what the tool already guards\./m);
+  assert.match(brief, /^3\. Hunt for what the proof does not show, inside What you check\./m);
 }));
