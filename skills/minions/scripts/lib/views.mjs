@@ -1501,7 +1501,14 @@ export function feedLine(b, e) {
     case 'batch.land': text = e.result === 'show' ? `${L(e.batch)} shown${e.kept ? ` on ${e.kept}` : ''}` : e.result === 'record' ? `${L(e.batch)} recorded` : `${L(e.batch)} landed at ${short(e.commit)}`; level = 'ok'; break;
     case 'batch.reverting': text = `${L(e.batch)} revert made on ${e.branch}, waits for its pull request`; break;
     case 'batch.unreverting': text = `${L(e.batch)} revert forgotten, its pull request was closed: ${e.why}`; break;
-    case 'batch.fail': text = `${L(e.batch)} ${e.kind}`; level = e.kind === 'busy' ? 'warn' : 'bad'; break;
+    case 'batch.fail':
+      if (e.kind === 'known') {
+        const fix = e.card ? b.cards?.get?.(e.card)?.no : null;
+        text = `${L(e.batch)} landed on a check already red on the target: ${cut(e.detail ?? '', 120)}${fix ? `, fixed by card ${fix}` : ''}`;
+        level = 'warn';
+        break;
+      }
+      text = `${L(e.batch)} ${e.kind}`; level = e.kind === 'busy' ? 'warn' : 'bad'; break;
     case 'run': text = `R${e.no} ${e.probe ? 'probe' : e.check} ${e.state === 'running' ? 'started' : e.exit === 0 ? 'green' : 'RED'}`; level = e.state === 'running' ? 'plain' : e.exit === 0 ? 'ok' : e.expect === 'fail' ? 'plain' : 'bad'; break;
     case 'review.verdict': text = `${L(e.review)} ${e.verdict}`; level = e.verdict === 'changes' ? 'warn' : 'ok'; break;
     case 'question': text = `Q${e.no} to ${askedTo(e)}: ${cut(e.text, 60)}`; level = 'warn'; break;
