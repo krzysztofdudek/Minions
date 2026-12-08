@@ -403,7 +403,7 @@ export function liveState(ctx) {
 
 export { budgetUse };
 
-function proofOf(b, card) {
+export function proofOf(b, card) {
   const st = b.cardStatus(card);
   const r = st.items.map((x) => x.detail?.run).find(Boolean);
   return r ? { run: `R${r.no}`, text: runLine(b, r) } : null;

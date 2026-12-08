@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, commitFile, wtOf, git, until, waitForGo, SCRIPT, PATIENCE } from './helpers.mjs';
+import { withEnv, script, commitFile, wtOf, git, until, waitForGo, SCRIPT, PATIENCE, explainFailure } from './helpers.mjs';
 import { of, settle, runner } from './engine-kit.mjs';
 
 const IDLE = 'process.exit(0)\n';
@@ -166,7 +166,7 @@ test('engine: while a landing is checked no worker starts on a batch worked in t
   }
 }));
 
-test('engine: a standing probe sweep runs beside the rounds, so a batch reported while it runs lands at once', withEnv({}, async (e) => {
+test('engine: a standing probe sweep runs beside the rounds, so a batch reported while it runs lands at once', withEnv({}, explainFailure(async (e) => {
   board(e);
   e.ok(['set', 'probes.when', '1', '--words', 'standing probes after each landing']);
   const dir = path.join(e.dir, '.minions', 'probes', 'x');
@@ -209,7 +209,7 @@ test('engine: a standing probe sweep runs beside the rounds, so a batch reported
   assert.equal(gate.state, 'green');
   assert.equal(gate.runs.length, 1, 'the sweep records the run of its probe');
   assert.equal(of(e, 'run').find((r) => r.id === gate.runs[0])?.exit, 0);
-}));
+})));
 
 test('engine: a standing probe sweep beside the rounds records its run and files the probe it finds red', withEnv({}, async (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, explainFailure } from './helpers.mjs';
+import { withEnv, explainFailure, Env } from './helpers.mjs';
 import { stopsFile } from '../lib/runners.mjs';
 
 test('a failing check ends its message with the logs of its runs and agents and the engine state', async () => {
@@ -47,5 +47,29 @@ test('a failing test names the stops its run made while it ran, and not the ones
     if (run === undefined) delete process.env.SUITE_RUN;
     else process.env.SUITE_RUN = run;
     fs.rmSync(file, { force: true });
+  }
+});
+
+test('a folder that cannot be removed ends the check with the logs of its runs and the end of its record', async () => {
+  const e = new Env({ git: false });
+  const events = path.join(e.dir, '.minions', 'events');
+  fs.mkdirSync(path.join(e.dir, '.minions', 'local', 'runs'), { recursive: true });
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'runs', 'R8.log'), 'the check was held\n');
+  fs.mkdirSync(events, { recursive: true });
+  fs.writeFileSync(path.join(events, 'a.jsonl'), '{"do":"run.end"}\n');
+  const removal = fs.rmSync;
+  fs.rmSync = () => {
+    throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' });
+  };
+  try {
+    await assert.rejects(e.cleanup(), (err) => {
+      assert.match(err.message, /^EACCES: permission denied/);
+      assert.match(err.message, /--- runs\/R8\.log\nthe check was held/);
+      assert.match(err.message, /--- the record ends with\n\{"do":"run\.end"\}/);
+      return true;
+    });
+  } finally {
+    fs.rmSync = removal;
+    fs.rmSync(e.base, { recursive: true, force: true });
   }
 });

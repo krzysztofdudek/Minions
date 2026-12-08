@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, codeOf, commitFile, git, until, midday, PROCESSES } from './helpers.mjs';
+import { withEnv, script, codeOf, commitFile, git, until, midday, PROCESSES, explainFailure } from './helpers.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
 import { partsProblem } from '../lib/asked.mjs';
 import { Refusal } from '../lib/util.mjs';
@@ -66,7 +66,7 @@ test('engine: a review whose reviewer never hands in a verdict opens a lead call
   assert.match(tick(e), /Q1 withdrawn: what it was about no longer waits/);
 }));
 
-test('a lead on a stalled review that gives it a fresh reviewer names that review as what it made', withEnv({}, async (e) => {
+test('a lead on a stalled review that gives it a fresh reviewer names that review as what it made', withEnv({}, explainFailure(async (e) => {
   setup(e);
   await stallReview(e);
   const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
@@ -77,7 +77,7 @@ test('a lead on a stalled review that gives it a fresh reviewer names that revie
   e.ok(['review', 'B1']);
   assert.match(e.ok(['lead', `L${lead.no}`, '--made', 'V1', '--note', 'a fresh reviewer finishes it']), /^L1 closed: made V1 · a fresh reviewer/m);
   assert.deepEqual(of(e, 'lead.close')[0].outcome, { made: of(e, 'review.open')[0].id });
-}));
+})));
 
 const drifts = async (e) => {
   setup(e);
