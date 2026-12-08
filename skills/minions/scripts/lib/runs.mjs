@@ -57,6 +57,19 @@ function takeExclusive(lock, check) {
   });
 }
 
+// a probe a time limit stops cannot remove its own folder, so the run that started it does
+async function removeTempFolder(dir) {
+  for (let i = 0; ; i++) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+      return;
+    } catch (err) {
+      if (i >= 40 || !['EBUSY', 'EPERM', 'ENOTEMPTY'].includes(err.code)) throw err;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  }
+}
+
 export async function execMain(arg) {
   const spec = readJson(execSpecFile(arg), null);
   if (!spec) return 2;
@@ -76,6 +89,7 @@ export async function execMain(arg) {
   // the engine started this wrapper as the leader of its own group: an agent kept in that group can be stopped through the recorded pid even when the wrapper dies before it writes the agent's
   const inGroup = !!spec.group && process.platform !== 'win32';
   const fd = fs.openSync(spec.log, 'a');
+  const temp = spec.check === 'probe' ? fs.mkdtempSync(path.join(os.tmpdir(), 'minions-probe-')) : null;
   const result = await new Promise((done) => {
     let timedOut = false;
     let child;
@@ -90,7 +104,8 @@ export async function execMain(arg) {
       const code = spec.code ? process.env.MINIONS_REVIEW_CODE : null;
       const fill = (s) => (code ? String(s).split(CODE_MARK).join(code) : s);
       const own = withAgentEnv(withoutCode(process.env), spec.set, spec.bin);
-      const env = code ? { ...own, MINIONS_REVIEW_CODE: code } : own;
+      const scoped = temp ? { ...own, TMPDIR: temp, TMP: temp, TEMP: temp } : own;
+      const env = code ? { ...scoped, MINIONS_REVIEW_CODE: code } : scoped;
       const input = spec.input != null ? fill(spec.input) : null;
       const opts = { cwd: spec.cwd, env, stdio: [input != null ? 'pipe' : 'ignore', fd, fd], detached: process.platform !== 'win32' && !inGroup, windowsHide: true, windowsVerbatimArguments: !!spec.verbatim };
       child = Array.isArray(spec.argv) ? spawn(fill(spec.argv[0]), spec.argv.slice(1).map(fill), opts) : spawn(spec.cmd, { ...opts, shell: spec.shell || true });
@@ -124,6 +139,7 @@ export async function execMain(arg) {
       resolve({ exit: timedOut ? 124 : code ?? (signal ? 128 : 1), signal: signal ?? null, timedOut });
     });
   });
+  if (temp) await removeTempFolder(temp).catch((err) => fs.writeSync(fd, `minions: could not remove the temporary folder ${temp}: ${err.message}\n`));
   fs.closeSync(fd);
   result.secs = (realMs() - started) / 1000;
   if (spec.commitAtEnd) {
