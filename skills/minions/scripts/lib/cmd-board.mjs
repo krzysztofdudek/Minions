@@ -144,9 +144,9 @@ export function cmdTag(ctx) {
   if (!a.pos[0]) {
     for (const s of b.series.values()) {
       const p = b.seriesProgress(s.tag);
-      ctx.out(`${s.tag}${s.title ? ` (${s.title})` : ''} ${p.done}/${p.total} · ${s.state}`);
+      ctx.out(`${s.tag}${s.title ? ` (${s.title})` : ''} ${p.done}/${p.total} · ${b.tagState(s.tag)}`);
     }
-    return { tags: [...b.series.values()].map((s) => ({ tag: s.tag, title: s.title, state: s.state, ...b.seriesProgress(s.tag) })) };
+    return { tags: [...b.series.values()].map((s) => ({ tag: s.tag, title: s.title, state: b.tagState(s.tag), ...b.seriesProgress(s.tag) })) };
   }
   const tag = tagArg(ctx, a.pos[0]);
   const s = b.series.get(tag);
