@@ -598,18 +598,18 @@ function foundEntries(ctx, found, batch) {
       if (!requirement) refuse(`${at}: requirement names a card that exists, got ${JSON.stringify(f.requirement)}`);
       if (requirement.kind !== 'requirement') refuse(`${at}: card ${requirement.no} is no requirement; name the card it is about in "from" or "related"`);
     }
-    const named = breaksOf(ctx.board(), f);
-    if (named.problem) refuse(`${at} ("${cut(f.title, 50)}"): ${named.problem}`);
     let addsTo = null;
     if (f.adds_to != null) {
       addsTo = addsToTarget(ctx, f.adds_to, {
-        refuse: (what) => refuse(`${at}: ${what}`), probe: f.probe, own: batch.cards, noun: 'an entry', proposes: proposes(named),
+        refuse: (what) => refuse(`${at}: ${what}`), probe: f.probe, own: batch.cards, noun: 'an entry', proposes: f.beyond === true || f.argues != null,
         instead: () => 'file the entry as a card of its own',
         finished: (c) => `file the entry as a card of its own (give it "from": ${c.no})`,
         ownText: (c) => `card ${c.no} is a card of this batch: say it in its proof or as stuck`,
         requirement: (c) => `file the entry as a card cut from it (give it "requirement": ${c.no})`,
       });
     }
+    const named = breaksOf(ctx.board(), f);
+    if (named.problem) refuse(`${at} ("${cut(f.title, 50)}"): ${named.problem}`);
     return { ...f, tags, criteria, linkFix, refs, requirement, addsTo, breaks: named.breaks ?? null, beyond: !!named.beyond, argues: named.argues ?? null, stops: named.stops ?? null };
   });
 }
@@ -776,7 +776,7 @@ function reportBatch(ctx, batch, data) {
   if (offered.length) {
     const scope = b.cardsOf(batch.cards);
     const res = fileCards(ctx, offered.map((f) => ({
-      title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: false, probe: null, class: null, kind: 'requirement', difficulty: null,
+      title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: false, probe: null, class: null, kind: 'requirement', difficulty: f.difficulty ?? null,
       area: null, tags: [...new Set([...f.tags, ...b.releaseTagsOf(scope)])], refs: f.refs, for: null, needs: [], result: null, on: null, after: [], caused_by: [],
       from: [`B${batch.no}`, ...new Set([...linkTokens(f.from), ...branchOf(b, f, scope).map((id) => String(b.cards.get(id).no))])], related: f.related ?? [], linkFix: f.linkFix, doc: f.doc ?? null,
       repo: batch.repo ?? null, top: false, done: false, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined,

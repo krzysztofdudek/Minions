@@ -363,7 +363,7 @@ export function verdict(ctx, review, data, code) {
       const scope = f.about ? [b.cards.get(f.about)] : b.cardsOf(b.reviewScope(review));
       const res = fileCards(ctx, [{
         title: f.title, why: [f.why, f.where ? `where: ${f.where}` : null].filter(Boolean).join(' · ') || null, plain: f.plain, criteria: f.done, fallback: false, probe: null,
-        class: null, difficulty: null, kind: 'requirement', for: null, needs: [], result: null, on: null, area: null, tags: b.releaseTagsOf(scope),
+        class: null, difficulty: f.difficulty, kind: 'requirement', for: null, needs: [], result: null, on: null, area: null, tags: b.releaseTagsOf(scope),
         after: [], caused_by: [], from: [`V${review.no}`, ...branchOf(b, f, scope).map((id) => String(b.cards.get(id).no))], related: f.about ? [String(b.cards.get(f.about).no)] : [], repo: review.repo ?? null, top: false, done: false, by, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined,
       }], { silent: true });
       f.card = res[0].card.id;

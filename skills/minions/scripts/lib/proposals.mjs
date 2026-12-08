@@ -26,7 +26,7 @@ function whereText(b, card) {
   const under = b.cardsOf(card.from_cards);
   if (under.length) return under.map((c) => `${c.kind === 'requirement' ? 'requirement' : 'card'} ${c.no} (${plural(b.proposalsUnder(c).length, 'proposal')} there)`).join(', ');
   const tag = card.tags[0];
-  return tag ? `the tag ${tag} (${plural(b.proposalsInTag(tag).length, 'proposal')} there)` : 'no branch';
+  return tag ? `the tag ${tag} (${plural(b.proposalsInTag(tag).length, 'proposal')} there)` : 'the top of the tree';
 }
 
 export function proposalLines(b, card, { again = false } = {}) {
