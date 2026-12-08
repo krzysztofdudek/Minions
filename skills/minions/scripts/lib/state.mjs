@@ -1,7 +1,7 @@
 import { KINDS, KIND_BY_DO, label, compareNos, parseLabel, splitId } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
 import { localDay, startOfDay } from './util.mjs';
-import { tickedTag, tagAncestors, sortTags } from './tags.mjs';
+import { tickedTag, tagAncestors, sortTags, familyOf } from './tags.mjs';
 import { splitOption, partsComplete } from './asked.mjs';
 import { actInPlace } from './inplace.mjs';
 import { lookEntry } from './lookplan.mjs';
@@ -980,6 +980,23 @@ export class Board {
     return this.column(card) === 'ready' && !this.inEngineTags(card);
   }
 
+  outsideHolds() {
+    const list = this.engineTags();
+    if (!list?.length) return [];
+    const holds = new Map();
+    for (const y of this.cardsIn('ready').sort(byNo)) {
+      if (!this.inEngineTags(y)) continue;
+      for (const x of this.dispatchBlockers(y)) {
+        if (x.kind !== 'after' || !this.outsideEngine(x.card)) continue;
+        if (!holds.has(x.card.id)) holds.set(x.card.id, { card: x.card, held: [], tags: [] });
+        const h = holds.get(x.card.id);
+        h.held.push(y);
+        for (const v of list) if (!h.tags.includes(v) && y.tags.some((t) => t === v || this.tagAncestors(t).includes(v))) h.tags.push(v);
+      }
+    }
+    return [...holds.values()];
+  }
+
   engineTagsLine() {
     const text = this.engineTagsText();
     return text ? `engine tags: ${text} · the engine and the lead take Ready cards with one of these tags or a tag under one; the list changes with the owner's words` : null;
@@ -1617,6 +1634,17 @@ export class Board {
   // a tag under a closed tag reads as closed; the record of the tag itself is left as it is
   tagState(tag) {
     return this.tagInClosedBranch(tag) ? 'closed' : (this.series.get(tag)?.state ?? 'open');
+  }
+
+  // filing refuses a card into a closed tag, so a closed release is not carried on
+  releaseTagsOf(cards) {
+    const out = new Set();
+    for (const c of cards) {
+      for (const t of c.tags) {
+        for (const v of [t, ...this.tagAncestors(t)]) if (familyOf(v) === 'release' && !this.tagInClosedBranch(v)) out.add(v);
+      }
+    }
+    return sortTags([...out]);
   }
 
   tagSubtree(tag) {

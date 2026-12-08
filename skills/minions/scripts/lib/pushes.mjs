@@ -168,8 +168,9 @@ function fileDefect(ctx, repo, push, failed) {
     jobs.length ? `failing jobs: ${jobs.join(', ')}` : null,
     tests.length ? `failing tests: ${tests.join('; ')}` : 'no failing test was named in the log: read the failed steps of the jobs',
   ].filter(Boolean).join('. ');
+  const landed = landedSinceGreen(b, repo, push);
   const [res] = fileCards(ctx, [{
-    title, why, criteria: [], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags: [], after: [], caused_by: landedSinceGreen(b, repo, push).map((c) => String(c.no)), repo: repo ?? undefined,
+    title, why, criteria: [], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf(landed), after: [], caused_by: landed.map((c) => String(c.no)), repo: repo ?? undefined,
   }], { silent: true, plainByLead: true });
   return { card: res.card, again: false };
 }
