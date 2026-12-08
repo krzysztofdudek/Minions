@@ -40,15 +40,14 @@ function meet(wt, no, text) {
   commitFile(wt, 'shared.txt', text, `${no}: both lines`);
 }
 
-// B1 reports before B2 lands on shared.txt, so B1 comes back for its conflict at its own landing (a report made after that landing is told to catch up instead); its worker merges main
+// B1 reports before B2 lands on shared.txt, so B2's landing sends B1 back for its conflict (a report made after that landing is told to catch up instead); its worker merges main
 function cameBack(e) {
   const one = open(e, 1, 'shared.txt', 'one\n');
   const two = open(e, 2, 'shared.txt', 'two\n');
   e.ok(['set', 'land.auto', 'false', '--words', 'land by hand']);
   report(e, 2, two);
   report(e, 1, one);
-  e.ok(['land', 'B2']);
-  assert.match(e.run(['land', 'B1']).all, /B1 back to you: conflict with main in shared\.txt/);
+  assert.match(e.ok(['land', 'B2']), /B1 back to its worker: B2 put it in conflict with main in shared\.txt/);
   e.ok(['set', 'land.auto', 'true', '--words', 'the default']);
   return one;
 }
@@ -64,7 +63,7 @@ test('a batch that came back for a conflict and reports again lands alone before
   [[3, three], [4, four], [5, five], [1, one]].forEach(([no, wt]) => report(e, no, wt));
   const out = tick(e);
   await settle(e);
-  assert.match(out, /B1 landed at [\s\S]*B4 B5 landed together at [\s\S]*B3 back to you: conflict with main in shared\.txt/);
+  assert.match(out, /B1 landed at [\s\S]*B3 back to its worker: B1 put it in conflict with main in shared\.txt[\s\S]*B4 B5 landed together at /);
   assert.deepEqual(landed(e), [2, 1, 4, 5]);
   const [, first] = of(e, 'batch.land');
   assert.equal(of(e, 'batch.fail').filter((f) => f.kind === 'conflict').length, 2);
@@ -138,7 +137,7 @@ test('health names an open batch that came back for conflicts twice, and it land
   drive(e);
   report(e, 3, three);
   report(e, 1, one);
-  assert.match(tick(e), /B1 landed at [\s\S]*B3 back to you: conflict/);
+  assert.match(tick(e), /B1 landed at [\s\S]*B3 back to its worker: B1 put it in conflict/);
   await settle(e);
   assert.doesNotMatch(e.ok(['health']), /B1 2 times/);
 }));
