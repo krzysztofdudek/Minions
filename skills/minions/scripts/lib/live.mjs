@@ -389,10 +389,16 @@ function today(b) {
   return { landed, cards: [...cards].filter((id) => { const c = b.cards.get(id); return c && b.column(c) === 'done'; }).length, red };
 }
 
-export function liveState(ctx) {
+// The rules, what changed in them and what changed since a page's moment: the parts of the state that depend on the moment.
+export function liveSince(ctx) {
   const b = ctx.board();
   const view = rulesView(b);
-  return { next: enginePlan(ctx), finished: finished(b), landings: landings(b), rules: rules(b, view), rulesEnded: view.ended, recordedOnce: recordedOnce(b), since: sinceSeen(b), today: today(b) };
+  return { rules: rules(b, view), rulesEnded: view.ended, since: sinceSeen(b) };
+}
+
+export function liveState(ctx) {
+  const b = ctx.board();
+  return { next: enginePlan(ctx), finished: finished(b), landings: landings(b), ...liveSince(ctx), recordedOnce: recordedOnce(b), today: today(b) };
 }
 
 export { budgetUse };

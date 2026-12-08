@@ -10,7 +10,7 @@ import { asset, encodingOf, packed, sendAsset, MOVING } from './wire.mjs';
 import { parseArgs } from './args.mjs';
 import { readEvents } from './store.mjs';
 import { readDone } from './done.mjs';
-import { boardJson } from './views.mjs';
+import { boardJson, sinceState, withSince } from './views.mjs';
 import { sweepOwed } from './owed.mjs';
 import { sweepShown } from './batches.mjs';
 import { seriesState, cardState } from './live.mjs';
@@ -229,31 +229,43 @@ function aged(board, ms) {
   };
 }
 
-// One state per moment a page counts its changes from (4.1); a page keeps its moment for the whole visit, so a few are enough.
+// Every page shares one build of the record per change: a build is synchronous, so a build per page holds the server up.
+// A page keeps its moment for the whole visit, so a few moments are enough.
 export function stateCache(root, { maxAge = STATE_MAX_AGE } = {}) {
-  const held = new Map();
-  const fresh = (since = null) => {
+  let held = null;
+  let builds = 0;
+  const fresh = () => {
     const sig = stateSignature(root);
-    const was = held.get(since);
-    if (was && realMs() - was.at < (was.sig === sig ? maxAge : settle(was))) return was;
+    if (held && realMs() - held.at < (held.sig === sig ? maxAge : settle(held))) return held;
     const ctx = rootCtx(root);
-    if (since != null) ctx.since = since;
     const t0 = realMs();
-    const h = { sig, at: realMs(), board: boardJson(ctx), sent: null };
+    const h = { sig, at: t0, ctx, board: boardJson(ctx), moments: new Map() };
+    h.dayStart = { board: h.board, sent: null };
     h.took = realMs() - t0;
-    held.delete(since);
-    held.set(since, h);
-    if (held.size > 4) held.delete(held.keys().next().value);
+    held = h;
+    builds++;
     return h;
   };
+  const moment = (h, since) => {
+    if (since == null) return h.dayStart;
+    if (!h.moments.has(since)) {
+      if (h.moments.size >= 4) h.moments.delete(h.moments.keys().next().value);
+      h.ctx.board().lookFrom(since);
+      h.moments.set(since, { board: withSince(h.board, sinceState(h.ctx)), sent: null });
+    }
+    return h.moments.get(since);
+  };
   return {
-    drop: () => { held.clear(); },
+    drop: () => { held = null; },
     warm: () => { fresh(); },
+    builds: () => builds,
+    state: (since = null) => moment(fresh(), since).board,
     send: (res, since = null) => {
-      const h = fresh(since);
+      const h = fresh();
+      const m = moment(h, since);
       const age = Math.round((realMs() - h.at) / 1000);
-      if (h.sent?.age !== age) h.sent = { age, json: JSON.stringify(aged(h.board, age * 1000)), packs: new Map() };
-      sendPacked(res, h.sent.json, h.sent.packs);
+      if (m.sent?.age !== age) m.sent = { age, json: JSON.stringify(aged(m.board, age * 1000)), packs: new Map() };
+      sendPacked(res, m.sent.json, m.sent.packs);
     },
   };
 }
