@@ -198,7 +198,7 @@ function faultWaits(ctx, b) {
   const tips = new Map();
   const out = [];
   for (const c of b.cardsIn('ready')) {
-    if (c.kind !== 'defect' || c.unshownWork || b.dispatchBlockers(c).some((x) => x.kind !== 'question' || !b.takeable(x.question)) || b.unshaped(c)) continue;
+    if (c.kind !== 'defect' || !b.inEngineTags(c) || c.unshownWork || b.dispatchBlockers(c).some((x) => x.kind !== 'question' || !b.takeable(x.question)) || b.unshaped(c)) continue;
     const start = reproStart(ctx, c, tips);
     if (!start) continue;
     const bare = b.needsRepro(c);

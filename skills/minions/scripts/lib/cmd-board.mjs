@@ -92,8 +92,15 @@ export function setConfig(ctx, key, raw) {
   const old = b.config.get(key);
   if (isOwnerOnlyKey(key)) ctx.requireOwner(`setting ${key}`);
   const written = ctx.append([{ do: 'config', key, value: p.value }]);
-  ctx.out(`${key} = ${p.value ?? '(none)'}${old != null && old !== p.value ? ` (was ${old})` : ''}`);
+  ctx.out(`${key} = ${Array.isArray(p.value) ? p.value.join(' ') : (p.value ?? '(none)')}${old != null && JSON.stringify(old) !== JSON.stringify(p.value) ? ` (was ${Array.isArray(old) ? old.join(' ') : old})` : ''}`);
   return written;
+}
+
+function engineTagNotes(ctx, cards) {
+  const b = ctx.board();
+  const list = b.engineTags();
+  if (!list?.length) return [];
+  return cards.filter((c) => c.tags.length && !b.inEngineTags(c)).map((c) => `the engine will not take card ${c.no}: none of its tags (${c.tags.join(' ')}) is on the engine's list (${list.join(' ')}). To put ${c.tags[0]} on the list: ${ctx.cmd(`set engine.tags ${quote([...list, c.tags[0]].join(' '))} --words "<the owner's exact words>"`)}`);
 }
 
 export function cmdSet(ctx) {
@@ -824,6 +831,7 @@ export function cmdAdd(ctx) {
   refuseWithoutPlain(ctx, inputs, !(a.has('file') || a.pos[0] === '-'));
   const res = fileCards(ctx, inputs);
   if (res.length) ctx.out(classesText(res.map((r) => r.card)));
+  engineTagNotes(ctx, res.map((r) => r.card)).forEach((n) => ctx.out(n));
   if (res.length === 1 && ctx.board().column(res[0].card) === 'ready' && ctx.board().unshaped(res[0].card)) {
     ctx.next(ctx.cmd(`edit ${res[0].card.no} --c "<criterion>"`));
   }
@@ -1014,7 +1022,7 @@ export function cmdEdit(ctx) {
     set.result = r.result;
     set.on = r.on;
   }
-  const notes = takeBackLinks(ctx, card, set);
+  const notes = [...takeBackLinks(ctx, card, set), ...engineTagNotes(ctx, 'tags' in set ? [{ no: card.no, tags: set.tags }] : [])];
   const keys = Object.keys(set);
   if (!keys.length && !a.has('probe')) throw new UsageError('edit needs at least one field', ctx.retry('--c "<criterion>"'));
   if (b.inOpenBatch(card) && !ctx.isOwner && !(keys.length === 1 && keys[0] === 'plain' && !a.has('probe'))) {

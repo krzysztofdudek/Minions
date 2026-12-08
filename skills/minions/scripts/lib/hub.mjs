@@ -125,14 +125,14 @@ function turnOf(ctx, b) {
   return {
     engine: { on: !!b.engine.on, why: engineStatus(ctx).why ?? null }, engineAt: b.engine.at ?? null, wip: b.config.get('wip'),
     holds: holds(b).map(holdJson), lead: boardLead(ctx).who,
-    ready: b.cardsIn('ready').map((c) => ({ ...row(c), blocked: b.blocked(c), unshaped: b.unshaped(c) })),
+    ready: b.cardsIn('ready').map((c) => ({ ...row(c), blocked: b.blocked(c), unshaped: b.unshaped(c), outside: b.outsideEngine(c) })),
     doing: b.openBatches().flatMap((x) => b.cardsOf(x.active)).map(row),
   };
 }
 
 export function stopCount(turn) {
   if (!turn) return 0;
-  const left = turn.ready.filter((c) => !c.blocked && !c.unshaped).length + turn.doing.length;
+  const left = turn.ready.filter((c) => !c.blocked && !c.unshaped && !c.outside).length + turn.doing.length;
   return (turn.holds.some((h) => h.kind === 'credit' && h.stops) ? 1 : 0) + (!turn.engine.on && turn.lead !== 'session' && left ? 1 : 0);
 }
 
