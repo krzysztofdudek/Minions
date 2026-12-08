@@ -44,7 +44,7 @@ export function coveredBy(answered, item) {
   });
 }
 
-const NO_ATTEMPT = new Set(['limit', 'gap', 'remote']);
+const NO_ATTEMPT = new Set(['limit', 'gap', 'remote', 'paused']);
 
 export function isAttempt(a) {
   return !NO_ATTEMPT.has(a.state);
@@ -88,6 +88,7 @@ export class Board {
     this.loopedParents = new Set();
     this.notes = new Map();
     this.engine = { on: false, at: null, machine: null };
+    this.paused = null;
     this.landing = new Set();
     this.ownerActs = [];
     this.fine = new Set();
@@ -2935,6 +2936,9 @@ const HANDLERS = {
   engine(b, e) {
     if (!engineApplies(b.engine, e)) return;
     b.engine = { on: !!e.on, at: e.at, n: e.n, machine: e.machine ?? null };
+  },
+  pause(b, e) {
+    b.paused = e.on === false ? null : { at: e.at, n: e.n, by: e.by ?? null };
   },
   'agent.start'(b, e) {
     b.create('agent', e, { role: e.role, ref: e.ref ?? null, runner: e.runner ?? null, model: e.model ?? null, pid: e.pid ?? null, attempt: e.attempt ?? 1, state: 'running', exit: null, secs: null, usage: null, key: e.key ?? null });

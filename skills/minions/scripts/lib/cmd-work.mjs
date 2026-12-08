@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { dispatch, dispatchLines, report, land, landHere, revert, closedRevert, takeover, cancel, adopt, waitsForCheckout, recordPr, closedPr, tidyFinished, catchUpOf, catchUpText } from './batches.mjs';
+import { leftovers } from './leftovers.mjs';
 import { gatesAfter } from './gates.mjs';
 import { openReview, openDebtReview, verdict, checkCode, reviewCode } from './reviews.mjs';
 import { brief, visitBrief, leadSituation } from './briefs.mjs';
@@ -20,7 +21,7 @@ import { printStats } from './views.mjs';
 import { Refusal, UsageError, cut, pidAlive, readJson, readText, samePath } from './util.mjs';
 import { runLogFile } from './carried.mjs';
 import { mentions, mayStay, unheldWaits, unshownWaits, waitIds } from './waits.mjs';
-import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf, continuedRun, startedElsewhere, machineOfAgent } from './runners.mjs';
+import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf, continuedRun, startedElsewhere, machineOfAgent, markPaused } from './runners.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { NEXT } from './store.mjs';
 import { limitIn, knownLimits, creditOut, creditLine } from './credit.mjs';
@@ -119,6 +120,12 @@ export function cmdCancel(ctx) {
 }
 
 export function cmdTidy(ctx) {
+  if (ctx.args.has('check')) {
+    const r = leftovers(ctx, { dry: true });
+    [...r.lines, ...r.kept, r.line].forEach((l) => ctx.out(l));
+    if (r.found) ctx.exitCode = 1;
+    return;
+  }
   tidyFinished(ctx, { dry: ctx.args.has('dry') }).forEach((l) => ctx.out(l));
 }
 
@@ -487,4 +494,50 @@ export function cmdStop(ctx) {
   const b = ctx.board();
   const ref = a.ref ? b.label(a.ref) : null;
   ctx.out(`A${a.no} stopped${ref ? `: ${ref} goes to its next attempt` : ''}`);
+}
+
+// The pause is written before any agent is stopped, so the engine starts nothing in their place; each agent's checkout and work stay as they are.
+export function cmdPause(ctx) {
+  ctx.requireOwner('pausing the board');
+  const b = ctx.board();
+  const running = [...b.agents.values()].filter((a) => a.state === 'running');
+  if (!b.paused) ctx.append([{ do: 'pause', on: true }]);
+  const lines = [];
+  const stopped = [];
+  for (const a of running) {
+    const on = a.ref ? ` on ${b.label(a.ref)}` : '';
+    if (startedElsewhere(ctx, a)) {
+      lines.push(`${b.label(a)}${on} runs on ${machineOfAgent(ctx, a) ?? 'another machine'}: run ${ctx.cmd('pause')} there to stop it`);
+      continue;
+    }
+    if (lingeringThreadOf(ctx, a)) {
+      lines.push(`${b.label(a)}${on} is not stopped: its run in T3 has ended, but its thread still works, and Minions cannot stop a T3 thread; it ends when the thread does`);
+      continue;
+    }
+    markPaused(ctx, a);
+    stopAgentTree(ctx, a, 'the board was paused');
+    stopped.push(a);
+  }
+  reconcileAgents(ctx);
+  const nb = ctx.board();
+  const where = stopped.map((a) => {
+    const x = nb.batches.get(a.ref) ?? nb.reviews.get(a.ref);
+    return `${nb.label(a)} (${a.role}${a.ref ? ` on ${nb.label(a.ref)}` : ''}${x?.worktree ? `, in ${x.worktree}` : ''})`;
+  });
+  ctx.out(`board paused${b.paused ? ' (it was already)' : ''}: ${stopped.length ? `stopped ${where.join(', ')}` : 'no agent of this machine was at work'}; nothing starts until ${ctx.cmd('resume')}`);
+  if (stopped.length) ctx.out('their checkouts and work stay as they are, and the pause uses up no attempt');
+  lines.forEach((l) => ctx.out(l));
+}
+
+export function cmdResume(ctx) {
+  ctx.requireOwner('resuming the board');
+  const b = ctx.board();
+  if (!b.paused) {
+    ctx.out('the board is not paused');
+    return;
+  }
+  const paused = [...b.agents.values()].filter((a) => a.state === 'paused' && a.endN > b.paused.n);
+  const refs = [...new Set(paused.map((a) => a.ref).filter(Boolean))];
+  ctx.append([{ do: 'pause', on: false }]);
+  ctx.out(`board resumed${refs.length ? `: ${refs.map((r) => b.label(r)).join(', ')} ${refs.length === 1 ? 'goes on where its agent' : 'go on where their agents'} stopped` : ''}${b.engine.on ? '' : `; the engine is off: ${ctx.cmd('engine on')} starts them`}`);
 }
