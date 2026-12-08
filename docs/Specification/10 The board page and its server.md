@@ -16,7 +16,7 @@ Nothing runs in the background unless someone starts `serve`.
 |---|---|
 | `GET /` | the page |
 | `GET /icon.svg` | the page's icon, `image/svg+xml` |
-| `GET /state` | the JSON of 10.2 |
+| `GET /state` | the JSON of 10.2, with what changed counted from the start of today; `GET /state?since=<time>` counts it from that moment instead (4.1), and records nothing |
 | `GET /events` | a server-sent event stream; one `change` event whenever the record's event files or a run's or agent's log change (file watching with a 2 s polling fallback), carrying the highest `n` |
 | `GET /done`, `POST /done` | what was done on the page today, kept by the board in `local/done.json` for two days, so every browser lists the same; `POST` takes the token like `/act` and either adds one entry (`{ "add": … }`) or marks one (`{ "mark": { "id", "state": "undone" or "gone" } }`), and an open page gets a `done` event |
 | `GET /log/<R or A>?tail=<n>` | the tail of a run's or an agent's output as text |
@@ -183,7 +183,7 @@ A card's `text` is its state in words: `in work · 12 min`, `in review · 3 min`
 The state of a card (`GET /state?card=<no>`) carries `rules`: the rules in force that reach it as worker, reviewer or lead, as `boundaries` and `rules` in the order a brief prints them, each with `label`, `text`, `by`, `words`, `via`, `from` (`On this card`, `From <the nearest tag>`, `From area <area>`, `Everywhere`), `where`, `kinds` and which rule it holds over; for a done card `built` is true and they are the rules of the last brief that built it, each that has ended since with `ended`.
 The state of a tag (`GET /state?tag=<tag>`) carries its `parent`, its `ancestors` nearest first, and `reach`: `here` (the rules that hang on it), `above` (the rules that reach it from its ancestors or from everywhere) and `below` (how many hang on its branches, on its cards and on the areas of its cards).
 
-`plan.changes` is what changed in the shape of the plan since the owner's last `seen` from the board (4.1).
+`plan.changes` is what changed in the shape of the plan since the moment of 4.1.
 `since` is when he pressed it, null with none, and then `start` is true and the baseline is the board at `init`.
 Each card that changed has `kinds`, one or more of:
 
@@ -198,7 +198,7 @@ A card that goes into work, lands or gets done is not a change of the plan: only
 Nor is what the worker of its open batch writes on it, such as the document a report hands in; `reworded` measures the card as last seen against every other edit since.
 A card dropped or put away since has `struck`; a dropped one also has `before`, the card not started that it stood before in the order (null at the end), so the page keeps it at its place.
 `n` and `at` are those of the last event that changed it, and `cards` is ordered by them, the newest first.
-`counts` counts the cards by kind, and `others` counts the owner's acts since the same `seen` that are not changes of the plan: rules, settings, the engine and the rest.
+`counts` counts the cards by kind, and `others` counts the owner's acts since the same moment that are not changes of the plan: rules, settings, the engine and the rest.
 
 A card in the JSON: `{ "no", "title", "class", "kind", "area", "tags", "refs", "by", "blocked", "unshaped", "evidence": [ { "level": "seen|said|pending|failed", "text" } ], "links": { "from", "to", "related" } }`, where `links` holds the numbers of the cards it came from, the cards that came from it, and the related cards.
 A card not started also has `place`, its place in the whole order (6.1), which `order` lists in full, also the cards put away that `parked.latest` leaves out.

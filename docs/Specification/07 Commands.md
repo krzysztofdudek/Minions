@@ -275,13 +275,13 @@ boundaries and rules for you:
   A first line says how many cards are not done, how the outline is grouped and how many are done, a second line is the strip of changes (the counts of `plan.changes` and since when, then his other acts in one line); under them each group, as its head and its rows.
   A group's head is its title, its tag when it has a title, `closed` or `put away`, how many changes it holds, how many of its cards are done, the others counted by state in words and, for a tag with criteria, how many of them hold; a closed tag's group is only its head, unless `--tag` narrows the outline.
   A row is one line, `<card> <plain line, else the title> · <marks of its change> · <state word> · requirement · waits for <what> · nothing cut from it yet · <references> · area <a> · <n> things to look at · also under <tags>`, a requirement first with the cards cut from it indented under it, then the other cards in the order work would be taken, each after the cards of the group it waits for; a card it waits for that stands in another group is named with that group.
-  Done cards are one line per group (`3 cards done (plan --done shows them)`), listed with `--done`; cards put away or dropped show only while their change is unseen, as the page keeps them.
+  Done cards are one line per group (`3 cards done (plan --done shows them)`), listed with `--done`; cards put away or dropped show only while they changed since the start of today, as the page keeps them.
   The first line counts as `put away or dropped, not shown` only those that do not show.
   `--by` takes one tag family, as the screen's picker does, and with several, separated by commas, a group is cut again by the next one inside it: `request` is one group per reference, named by it, a card with several standing under each and the others named on its row as `also under`, and `area` is the card's area, listed flat, each card cut from a requirement naming it as `cut from requirement <n> (<its plain line>)`; each has a last group for the cards that have none (`No request`, `No area`); without `--by` the tags with no family are the groups.
   A name that is no family and no level is refused with the families there are.
   `--tag` keeps the cards that carry the tag, in the outline and in `--changes`.
   `plan --changes` prints the strip and, under it, each changed row, the newest first: `<card> <plain line> · [reworded: title, plain line] [moved: was after card 3] [accepted · was idea] [new] [dropped]`, and for a reworded one the lines of the change under it, `- ` for the earlier line and `+ ` for the later, at most 40 and then how many more.
-  It does not take `--by` or `--done`, records nothing and does not move his `seen` (4.1).
+  It counts from the start of today on the machine's clock (4.1), does not take `--by` or `--done`, and records nothing.
   `plan --json` gives `{ plan, titles }`, as the board state carries them (10.2).
   `help plan` prints the usage.
 - `filed --ref <system>:<key>…`: for a pass that feeds the board (6.7), for each reference given: `jira:ABC-12: filed as 12 (ready) "<title>", 14 (dropped) "<title>"`, or `jira:ABC-12: none filed`.
@@ -291,7 +291,7 @@ boundaries and rules for you:
   A sentence is the words under which acts of his were recorded; every act with the same words belongs to it.
   Without a flag: the sentence of his most recent act.
   `--words` picks the most recent sentence that begins so, with case and runs of spaces set aside; here it only picks, and records nothing in his name.
-  `--all`: every sentence recorded since he last pressed seen, the oldest first, each with what was recorded since then.
+  `--all`: every sentence recorded since the start of today on the machine's clock (4.1), the oldest first, each with what was recorded since then.
   For each: the words, how the last of them arrived and when; each card filed, with its number, title, kind, class, tags, area, column and proof lines, as the card stands now; each rule, with its label, text, scope and what it replaces; each change to a card that existed before the sentence; and under `also:` every other act (a setting, a tag, an answer).
   Runs, agents and `seen` are not part of a sentence.
   `--json` gives `{ "sentences": [{ words, via, at, cards, rules, changes, also }] }`.
