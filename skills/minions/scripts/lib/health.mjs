@@ -157,7 +157,7 @@ export function probesAtTip(ctx, tip) {
   const red = [];
   const unknown = [];
   for (const p of standing) {
-    const last = b.lastRun((r) => r.probe === p.id && r.state === 'done' && r.commit === tip);
+    const last = b.lastRun((r) => r.probe === p.id && r.state === 'done' && r.commit === tip, b.runsOfProbe(p.id));
     if (!last) unknown.push(p);
     else if (last.exit === 0 && !last.tampered) green++;
     else red.push(p);
@@ -472,7 +472,7 @@ export function healthDetail(ctx, key) {
   } else if (key === 'probes') {
     const tip = targetTip(ctx);
     items = b.standingProbes(null).map((p) => {
-      const last = b.lastRun((r) => r.probe === p.id && r.state === 'done' && r.commit === tip);
+      const last = b.lastRun((r) => r.probe === p.id && r.state === 'done' && r.commit === tip, b.runsOfProbe(p.id));
       const c = b.cards.get(p.card);
       return { label: `P${p.no}`, cmd: p.cmd, card: c ? cardRef(c) : null, state: !last ? 'unknown' : last.exit === 0 && !last.tampered ? 'green' : 'red', run: last ? `R${last.no}` : null, at: last?.at ?? null };
     });

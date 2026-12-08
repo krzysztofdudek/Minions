@@ -409,8 +409,15 @@ function proofOf(b, card) {
   return r ? { run: `R${r.no}`, text: runLine(b, r) } : null;
 }
 
+// The Work tree's No tag branch asks for this name: the cards with no tag, which no tag's state holds, so their evidence comes from here.
+const NO_TAG = '~notag';
+
 export function seriesState(ctx, tag) {
   const b = ctx.board();
+  if (tag === NO_TAG) {
+    const cards = [...b.cards.values()].filter((c) => !c.tags.length).sort(compareNos);
+    return { tag: { tag, title: null, state: null, declared: false, by: null, words: null, done: null, total: null, criteria: [], rules: [], parent: null, ancestors: [] }, reach: [], rows: cardRows(ctx, cards) };
+  }
   const s = b.series.get(tag);
   const cards = b.tagCards(tag).sort(compareNos);
   if (!s && !cards.length) throw new Refusal(`there is no tag ${tag}`, ctx.cmd('list tags'));
@@ -423,12 +430,17 @@ export function seriesState(ctx, tag) {
       parent: b.tagParent(tag), ancestors: b.tagAncestors(tag),
     },
     reach: tagRules(b, tag),
-    rows: cards.map((c) => ({
-      ...cardJson(ctx, c), column: b.column(c),
-      landed: c.landed ? { batch: b.label(c.landed.batch), commit: short(c.landed.commit), at: c.landed.at } : c.done ? { batch: null, commit: null, at: c.done.at, note: c.done.note } : null,
-      proof: proofOf(b, c),
-    })),
+    rows: cardRows(ctx, cards),
   };
+}
+
+function cardRows(ctx, cards) {
+  const b = ctx.board();
+  return cards.map((c) => ({
+    ...cardJson(ctx, c), column: b.column(c),
+    landed: c.landed ? { batch: b.label(c.landed.batch), commit: short(c.landed.commit), at: c.landed.at } : c.done ? { batch: null, commit: null, at: c.done.at, note: c.done.note } : null,
+    proof: proofOf(b, c),
+  }));
 }
 
 function cardEvents(b, card) {
