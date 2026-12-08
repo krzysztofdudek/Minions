@@ -256,7 +256,7 @@ async function crowded(cdp, page) {
 
   const story = await page.evaluate(async () => (await (await fetch('/state')).json()).columns.ready.find((c) => c.title === 'The card with a long story').no);
   await go(page, '#/work/-/' + story);
-  ok(await has(main, '#insp [data-k="t-where"]'), 'the card sheet opens');
+  ok(await until(() => has(main, '#insp [data-k="t-where"]'), 5000), 'the card sheet opens');
   await audit(cdp, page, 'card sheet');
   await shot(page, 'card-sheet');
   if (compact) await click(main, '[data-k="insp-back"]'); else await shut(page);
