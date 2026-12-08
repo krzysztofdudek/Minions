@@ -8,7 +8,7 @@ import { fileCards, plainRefusal, KINDS, KINDS_TEXT, NEED_RE, RESULTS } from './
 import { plainProblem } from './plain.mjs';
 import { partsProblem, partsEvent, splitOption } from './asked.mjs';
 import { openLeadEvent } from './briefs.mjs';
-import { spawnLines, worktreePath, land, engineLands, newCode, hashCode, refuseOwnerName, targetOf, freshTarget, noTarget, addsToTarget } from './batches.mjs';
+import { spawnLines, notLandedLines, worktreePath, land, engineLands, newCode, hashCode, refuseOwnerName, targetOf, freshTarget, noTarget, addsToTarget } from './batches.mjs';
 import { Refusal, realpath, cut, short, ensureDir, plural, insidePath, samePath } from './util.mjs';
 import { liveAgent } from './moves.mjs';
 import { boardFolder } from './health.mjs';
@@ -409,7 +409,7 @@ export function verdict(ctx, review, data, code) {
       lines.push(...land(ctx, nb, { auto: true }).lines);
     } catch (e) {
       if (!(e instanceof Refusal)) throw e;
-      lines.push(`B${batch.no} approved, not landed: ${e.message.replace(/^B\S+ not landed: /, '')}`, /^do: /.test(e.tryLine ?? '') ? e.tryLine : `next: ${e.tryLine}`);
+      lines.push(...notLandedLines(`B${batch.no} approved, not landed:`, e.message), /^do: /.test(e.tryLine ?? '') ? e.tryLine : `next: ${e.tryLine}`);
     }
   } else if (nb.state === 'reported') {
     const hold = b.batchHold(nb);
