@@ -251,7 +251,7 @@ The questions to someone outside and the pull requests in care are never counted
   Every card that is not done, dropped or put away stands in the tree; a card with two tags stands under each, says so, and counts once in every branch above both.
   On a board where no tag has a parent the roots are the flat list of tags under a line that says so; an empty board says `No cards yet.`
   Every branch starts closed and is one line: its tag and title, a gold count of the cards below it that wait on the owner, a red count of the agents below whose work came back, a pulsing count of the agents at work below it, a bar and done/all; the branches open are kept per board in that browser.
-  Inside a branch stand its branches, then its cards in the order work would be taken: twelve, then `Show n more`, and the done ones behind `n done · show` with their evidence, landing and proof.
+  Inside a branch stand its branches, then its cards in the order work would be taken: twelve, then `Show n more`; each card shows its evidence, and the done ones stand behind `n done · show` with their landing and proof.
   A requirement is a row with a chevron, and the cards cut from it stand under it; a card built to the earlier text of its requirement (6.1) says so on its row until someone confirms it.
   A card row says its state in words as `tree.cards` gives it: who is at work on it and for how long, `came back · attempt a of n`, what waits on the owner (his own task reads `your task`, and `your task · yours to take` while proposed), its pull request, what it waits for, or the word of its column; a card that just got done reads `done · just now` until it leaves the tree.
   Every card opens on Work, wherever an address or a link names it.
