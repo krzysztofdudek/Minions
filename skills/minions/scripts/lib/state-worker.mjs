@@ -14,8 +14,8 @@ import { readEvents } from './store.mjs';
 import { folding } from './state.mjs';
 import { packed, MOVING } from './wire.mjs';
 
-// the moments of one build that are kept: a page keeps its moment for the whole visit, so a few are enough
-const MOMENTS = 4;
+// the moments of one build that are kept: a page keeps its moment for the whole visit; fewer than the open pages hold makes every request rebuild its moment
+const MOMENTS = 8;
 // the longest a request for details waits behind the fold of a changed board
 const SLICE_MS = 15;
 // a board folded quicker than this is folded again before its details answer, so a small board shows each change at once
