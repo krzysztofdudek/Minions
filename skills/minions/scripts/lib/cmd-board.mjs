@@ -7,7 +7,7 @@ import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME, whenText } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
-import { registerProbe, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal } from './probes.mjs';
+import { registerProbe, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, doubtedRepairProbe } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
@@ -1846,6 +1846,17 @@ function pickArg(ctx, q, raw, { none = false } = {}) {
   return n;
 }
 
+function keepDoubtedChange(ctx, q) {
+  const p = doubtedRepairProbe(ctx.board(), q);
+  if (!p) return [];
+  try {
+    return runOptionAct(ctx, { do: 'fine', ref: p.id }, ctx.who.words);
+  } catch (e) {
+    if (!(e instanceof Refusal)) throw e;
+    return [`the change in ${ctx.board().label(p)} is not marked fine: ${e.message}`];
+  }
+}
+
 function tryAct(ctx, q, pick) {
   const act = pick ? q.acts[pick - 1] : null;
   if (!act) return { act: null };
@@ -1868,6 +1879,7 @@ function settlePick(ctx, q, raw) {
   if (!pick) {
     ctx.append([{ do: 'answer.act', question: q.id }]);
     ctx.out(`Q${q.no}: no act of its options is done; the answer stands as recorded`);
+    keepDoubtedChange(ctx, q).forEach((l) => ctx.out(l));
     return;
   }
   if (!q.acts[pick - 1]) throw new Refusal(`option ${pick} of Q${q.no} carries no act: give the option whose act his answer asks for, or none`, ctx.retry('', { drop: ['pick'] }));
@@ -1977,6 +1989,7 @@ export function cmdAnswer(ctx) {
   if (r.refused) ctx.out(`the answer stands; what it asked for is left for the console: ${ctx.cmd(`next`)}`);
   if (q.to === 'lead') freedAgainLine(ctx, q, freed);
   (r.lines ?? []).forEach((l) => ctx.out(l));
+  if (pick && !r.act) keepDoubtedChange(ctx, q).forEach((l) => ctx.out(l));
   if (!pick && q.acts.some(Boolean)) ctx.out(`its options carry acts, and no option was picked: the console does the one the answer asks for (${ctx.m} answer Q${q.no} --pick <n>|none --words "…")`);
   if (against) againstLines(ctx, q, held);
   if (!read) ctx.out(`whether these words keep the default ("${cut(q.default, 60)}") is for whoever leads the board to read: until then the default stays in force and nothing is sent back (${ctx.m} answer Q${q.no} --read keeps|against --note "<how his words say it>")`);

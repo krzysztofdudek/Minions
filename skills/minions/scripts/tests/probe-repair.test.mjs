@@ -117,6 +117,37 @@ test('a change in place that the review doubts is not registered: it still reads
   assert.equal(tampered(e), 'p/about.mjs');
 }));
 
+function doubtedAndAsked(e) {
+  standingAbout(e);
+  e.ok(['set', 'review.clears', 'true', '--words', 'reviewers may clear what they looked at']);
+  reportInPlace(e, 'version two');
+  const d = e.ok(['review', 'B2']);
+  inbox(e, 'V1', { findings: [], flags: [{ flag: 'P1', doubt: 'The probe now checks a sentence the page does not show.' }] });
+  e.ok(['verdict', 'V1', '--code', codeOf(d)]);
+  e.ok(['ask', 'The check of the about page was changed in place: keep that?', '--context', 'A check that guards the about page was rewritten while other work was done.', '--option', 'keep the change => the check stays as it was rewritten', '--option', 'restore what protected => a card puts the first check back', '--recommend', '1', '--because', 'the page says version two now', '--meanwhile', '1', '--act', '2 restore P1']);
+  e.ok(['lead', 'L1', '--asked', 'Q1', '--note', 'his check']);
+}
+
+test('the owner keeps a change in place that the review doubted: his answer marks it fine, so the probe reads as unchanged, and a change after that reads as changed', withEnv({}, (e) => {
+  doubtedAndAsked(e);
+  assert.equal(tampered(e), 'p/about.mjs');
+  const kept = e.run(['answer', 'Q1', '--pick', '1', '--words', 'keep it, the check is right']);
+  assert.equal(kept.code, 0, kept.all);
+  assert.match(kept.all, /^P1: the protection change is fine; the flag clears$/m);
+  assert.equal(tampered(e), null);
+  writeFile(probeFile(e), SAYS('version three'));
+  assert.equal(tampered(e), 'p/about.mjs');
+}));
+
+test('the owner asks for a change in place to be put back: the card that does it asks for the recorded text, not for a retired probe to return', withEnv({}, (e) => {
+  doubtedAndAsked(e);
+  const restored = e.run(['answer', 'Q1', '--pick', '2', '--words', 'put the first check back']);
+  assert.equal(restored.code, 0, restored.all);
+  const titles = [...readBoard(e.dir).cards.values()].map((c) => c.title);
+  assert.ok(titles.includes('Put back the recorded text of probe P1'), titles.join(' | '));
+  assert.equal(tampered(e), 'p/about.mjs');
+}));
+
 test('a change in place that no batch review judged is listed for the next debt review, and a clearance there registers it', withEnv({}, (e) => {
   standingAbout(e);
   reportInPlace(e, 'version two');

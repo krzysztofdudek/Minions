@@ -265,6 +265,16 @@ export function batchRepairFlags(ctx, batch) {
   });
 }
 
+export function doubtedRepairProbe(b, q) {
+  for (const lead of b.leads.values()) {
+    if (lead.situation !== 'doubt' || lead.outcome?.question !== q.id) continue;
+    const j = b.reviews.get(lead.ref)?.verdict?.flags?.[lead.entry - 1];
+    const p = j?.ref ? b.probes.get(j.ref) : null;
+    if (p && !p.retired && openRepairs(p).length) return p;
+  }
+  return null;
+}
+
 export function debtRepairFlags(ctx, repo, area) {
   const b = ctx.board();
   return [...b.probes.values()].flatMap((p) => {
