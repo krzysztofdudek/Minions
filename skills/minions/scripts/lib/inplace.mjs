@@ -8,6 +8,7 @@ export function gone(b, act) {
   }
   if (act.tag && !hasSeries(b, act.tag)) return `the tag ${act.tag} is no longer on the board`;
   if (act.rule && !b.decisions.has(act.rule)) return 'the decision it names is no longer on the board';
+  if ((act.probes ?? []).some((id) => !b.probes.has(id))) return 'a probe it names is no longer on the board';
   return null;
 }
 
@@ -23,6 +24,7 @@ export function actInPlace(b, act) {
     case 'engine': return !!b.engine?.on;
     case 'overturn': return !b.decisionInForce(b.decisions.get(act.rule));
     case 'fine': return b.fine?.has?.(act.ref) ?? false;
+    case 'retire': return (act.probes ?? []).every((id) => !!b.probes.get(id)?.retired);
     case 'rule': return [...b.decisions.values()].some((d) => d.text === act.text && [...d.scope].sort().join(' ') === [...act.scope].sort().join(' '));
     default: return false;
   }
