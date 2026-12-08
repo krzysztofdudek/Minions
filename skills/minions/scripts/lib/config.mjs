@@ -1,5 +1,6 @@
 import { OUTPUTS } from './agentlog.mjs';
 import { parseEntry } from './agents.mjs';
+import { canonTag, tagProblem } from './tags.mjs';
 
 export const PRESETS = {
   fast: { routine: 'none', standard: 'none', critical: 'before' },
@@ -60,6 +61,7 @@ const FIXED = {
   'remote.pause': { def: 5, type: 'int' },
   'remote.timeout': { def: 60, type: 'int' },
   'engine.gap': { def: 5, type: 'int' },
+  'engine.tags': { def: null, type: 'tags' },
 };
 
 export const REPO_NAME = /^[A-Za-z0-9_.-]+$/;
@@ -126,6 +128,12 @@ export function parseValue(key, raw) {
   } else if (spec.type === 'when') {
     v = whenValue(raw);
     if (v == null) return { error: `${key} is landing (before every landing), release (only before a release) or a number N (every N landings)` };
+  } else if (spec.type === 'tags') {
+    const list = String(raw).split(/[\s,]+/).filter(Boolean);
+    if (!list.length || (list.length === 1 && list[0] === 'none')) return { value: null };
+    const problem = list.map((t) => tagProblem(t)).find(Boolean);
+    if (problem) return { error: `${key}: ${problem}` };
+    v = [...new Set(list.map((t) => canonTag(t)))];
   } else if (spec.type === 'branch') {
     if (!BRANCH.test(raw) || /\.\.|\/\/|\/\.|\.lock$|[./]$/.test(raw)) return { error: `${key} is the name of a branch, such as next, or none` };
   } else if (spec.values && !spec.values.includes(raw)) {

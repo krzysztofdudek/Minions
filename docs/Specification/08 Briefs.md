@@ -52,7 +52,7 @@ ui/board: <note>
 17 · <title>   [ready · area ui/board]
 
 ## Red on the target, known and being fixed   (only when there is one)
-standing probe P42 is red on main since B460 landed: card 820 fixes it. It is not yours: a run of it that fails is not charged to you, and it is not filed again.
+standing probe P42 is red on main since B460 landed: card 820 fixes it. What it fails on main is not yours: it is not charged to you and not filed again; a test in it that fails with your work and not on main is yours.
 
 ## Already done here                    (only when commits exist on the branch)
 <git log --oneline base..HEAD, at most 20 lines>

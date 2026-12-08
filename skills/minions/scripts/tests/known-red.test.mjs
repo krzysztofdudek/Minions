@@ -62,7 +62,7 @@ test('a standing probe red on the target by itself too lets the batch land, file
   e.ok(['add', 'footer', '--c', '[run] green', '--area', 'web', '--words', 'footer']);
   const out4 = e.ok(['dispatch', '4']);
   const wt4 = wtOf(out4);
-  assert.match(e.ok(['brief', 'B3'], { cwd: wt4 }), /^## Red on the target, known and being fixed\nstanding probe P1 is red on main since \w+: card 3 fixes it\. It is not yours: a run of it that fails is not charged to you, and it is not filed again\.$/m);
+  assert.match(e.ok(['brief', 'B3'], { cwd: wt4 }), /^## Red on the target, known and being fixed\nstanding probe P1 is red on main since \w+: card 3 fixes it\. What it fails on main is not yours: it is not charged to you and not filed again; a test in it that fails with your work and not on main is yours\.$/m);
   commitFile(wt4, 'footer.txt', 'footer\n', '4: footer');
   const r4 = e.run(['report', 'B3', '--done', 'all'], { cwd: wt4 }).all;
   assert.match(r4, /^B3 landed at \w+ · fast green in .* · probes 0\/1 · /m);
