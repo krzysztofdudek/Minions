@@ -2196,7 +2196,7 @@ const HANDLERS = {
   },
   'probe.retire'(b, e) {
     const p = b.probes.get(e.probe);
-    if (p) p.retired = { why: e.why, by: e.by, words: e.words, n: e.n, at: e.at, twin: e.twin ?? null };
+    if (p) p.retired = { why: e.why, by: e.by, words: e.words, n: e.n, at: e.at, twin: e.twin ?? null, decision: e.decision ?? null };
   },
   'probe.unretire'(b, e) {
     const p = b.probes.get(e.probe);
