@@ -49,7 +49,9 @@ export function runLogFile(root, r) {
 export function probeRoot(root, probe) {
   const files = probe.files ?? [];
   const here = probesDir(root);
-  if (files.every((f) => holds(path.join(here, ...f.path.split('/')), f.sha256))) return here;
+  const local = files.map((f) => path.join(here, ...f.path.split('/')));
+  if (files.every((f, i) => holds(local[i], f.sha256))) return here;
+  if (files.some((f, i) => holds(local[i], null) && !holds(local[i], f.sha256))) return here;
   if (!files.every((f) => holds(sharedFile(root, f.sha256), null))) return here;
   const there = localDir(root, 'shared', 'probes', probeFolder(probe));
   for (const f of files) {
