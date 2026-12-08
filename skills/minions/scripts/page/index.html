@@ -2362,25 +2362,29 @@ function wCardRow(r, key, extra) {
   if (early.length) meta.push('<span class="al2">built to the earlier text of requirement ' + esc(early.join(', ')) + ', until someone confirms it</span>');
   if (x) meta.push('<span class="cm">' + planMarks(x) + '</span>');
   if (hp) meta.push('<span class="cm"><span class="pchg ' + hp.kind + '">' + (hp.kind === 'done' ? 'done' : 'came back') + '</span></span>');
+  const evWords = treeEvidenceLevels(r, key).map(([l, n]) => n + ' ' + l).join(', ');
   const btn = '<button type="button" class="trow rb" data-act="tcard" data-arg="' + esc(pk) + '|' + r.no + '" data-k="tc-' + esc(pk) + '-' + r.no + '"' + (chosen ? ' aria-current="true"' : '') +
-    ' aria-label="Card ' + r.no + ': ' + esc(text) + '. ' + esc(treeLive(r).text) + (req ? '. A requirement' : '') + '">' +
+    ' aria-label="Card ' + r.no + ': ' + esc(text) + '. ' + esc(treeLive(r).text) + (req ? '. A requirement' : '') + (evWords ? '. Evidence: ' + esc(evWords) : '') + '">' +
     '<span class="no">' + r.no + '</span><span class="tx"><span class="pl">' + esc(text) + '</span>' + (req ? '<span class="tchip">requirement</span>' : '') + (rel ? '<span class="rel">' + rel + '</span>' : '') + '</span>' +
     '<span class="meta">' + meta.join('') + '</span>' + (extra || '') + '</button>';
   return '<div class="cd' + cls + '"' + (x ? ' data-chg="' + esc(x.kinds.join(' ')) + '"' : '') + '><div class="rw' + (chosen ? ' on' : '') + '">' + btn + '</div></div>';
 }
-// A card's row in the loaded state of a tag: under the place it shows in, else under a tag it hangs on, so All work finds it too.
+// A card's row in the loaded state of a tag: under the place it shows in, else under a tag it hangs on, else in the No tag state, which holds the cards with no tag, so All work finds them too.
 function treeRowOf(r, key) {
-  for (const t of [key, ...(r.tags || [])]) {
+  for (const t of [key, ...(r.tags || []), TREE_NOTAG]) {
     const rec = t && S.tagData[t];
     const d = rec && rec.data && (rec.data.rows || []).find((x) => x.no === r.no);
     if (d) return d;
   }
   return null;
 }
-function treeEvidenceSpans(r, key) {
+function treeEvidenceLevels(r, key) {
   const d = treeRowOf(r, key);
   const lv = d ? (d.evidence || []).map((x) => x.level) : [];
-  return ['seen', 'said', 'failed', 'pending'].filter((l) => lv.includes(l)).map((l) => ev(l, '', lv.filter((x) => x === l).length + ' ' + l)).join(' ');
+  return ['seen', 'said', 'failed', 'pending'].filter((l) => lv.includes(l)).map((l) => [l, lv.filter((x) => x === l).length]);
+}
+function treeEvidenceSpans(r, key) {
+  return treeEvidenceLevels(r, key).map(([l, n]) => ev(l, '', n + ' ' + l)).join(' ');
 }
 function treeDoneRow(r, key) {
   const d = treeRowOf(r, key);
@@ -2503,6 +2507,7 @@ function treeLoad() {
   if (pick && X.tags[pick]) loadTag(pick);
   else Object.keys(X.tags).forEach((k) => loadTag(k));
   S.treeDone.forEach((k) => { if (X.tags[k]) loadTag(k); });
+  if (X.noTag.length && !(pick && X.tags[pick])) loadTag(TREE_NOTAG);
 }
 function V() { return S.M || M(); }
 const ROLE_WORD = { worker: 'Worker', reviewer: 'Reviewer', lead: 'Lead' };
