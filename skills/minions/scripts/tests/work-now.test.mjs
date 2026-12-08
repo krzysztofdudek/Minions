@@ -173,7 +173,7 @@ test('the line says the engine and the agents at work by kind; open, it lists ea
     assert.equal(await page.evaluate(() => location.hash), '#/work?now');
     const tile = (label) => text(page, `#now [data-k="now-${label}"]`);
     assert.match(await tile(worker), /^Worker \d+:\d\d 1 step 1 “Writing the invoice header”$/);
-    assert.match(await tile(reviewer), /^Reviewer \d+:\d\d 6 step 6 Being reviewed$/);
+    assert.match(await tile(reviewer), /^Reviewer \d+:\d\d 6 step 6 Being reviewed “Reading the payment step”$/);
     assert.match(await tile(lead), /^Lead no card \d+:\d\d A decision for the lead · L\d+ “Sorting the ideas”$/);
     assert.match(await text(page, '#now .agt.back'), /^✕ Worker \d+:\d\d 2 step 2 Came back: .* · attempt 1 of \d+$/);
     assert.match(await text(page, '#nowb'), /STARTS NEXT · 1 of \d+ workers? at work/i);
