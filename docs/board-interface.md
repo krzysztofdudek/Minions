@@ -52,7 +52,7 @@ A second reader exists and matters less: an agent session asked "show me the boa
 
 - Brand: the gold bar and `MINIONS`.
 - Loop: its short name and, under it, its path in small mono type, cut in the middle when long. One server shows one loop, so there is no switcher.
-- Navigation, four items, each with an icon and a label: **Work**, **For you** (a gold count of the decisions that wait), **Rules** and **Health**. Nothing else in the rail counts or colours. A landing or a standing probe that is red is shown on Health and on the rows of Work, and does not call the owner from the rail.
+- Navigation, five items, each with an icon and a label: **Work**, **Requirements**, **For you** (a gold count of the decisions that wait), **Rules** and **Health**. Nothing else in the rail counts or colours. A landing or a standing probe that is red is shown on Health and on the rows of Work, and does not call the owner from the rail.
 - Engine: a lamp and one of `Engine on`, `Engine off`, `Led by the session <name>`, `Nobody leads this board`, or what holds every agent back (`Agents cannot run`); under it who is at work and who leads (`3 agents at work · led by the engine`, with the engine off `· nothing new starts`), or why the agents are held back. Under that, `Read only. Agents change the board: tell yours what you want.` The rail has no button.
 - Connection: a lamp and `Page updated 2 s ago`, or `Reconnecting…` in amber.
 
@@ -60,7 +60,7 @@ The rail answers "is it working and on track?" on every screen. Where it is too 
 
 **Header**: a kicker with the screen's name, a title that states the situation in words ("212 cards left", "3 decisions wait", "Nothing needs you"), one line of supporting text, then the find button and help. No screen has a primary button.
 
-**Find** (`⌘K`, `Ctrl K`): one input over a short list. It finds cards by number or words, tags, agents and rules, and opens what it finds on Work or Rules; it also offers `Show all keys` and the four screens. It runs no act. Arrow keys move, Enter opens, Esc closes.
+**Find** (`⌘K`, `Ctrl K`): one input over a short list. It finds cards by number or words, tags, agents and rules, and opens what it finds on Work or Rules; it also offers `Show all keys` and the five screens. It runs no act. Arrow keys move, Enter opens, Esc closes.
 
 **Keys**: `g` then `w`, `t`, `r` or `h` goes to Work, For you, Rules or Health. `j` and `k` move in the focused list. `Enter` opens what is focused; on an empty For you it opens who is at work on Work. `Esc` closes the details, a dialog, the find box. `/` focuses the field of Work or of Rules. `?` shows all keys.
 
@@ -153,6 +153,22 @@ Every rule where it hangs, in the same tree as Work. It answers "which rules hol
 - **Empty**: `No rules yet.` · `A rule shows here when you tell an agent how you want something done.` A limit that matches nothing: `No rule matches.` · `Clear`.
 - What was recorded in the owner's name is on Health (4.4).
 
+### 4.5 Requirements
+
+The tree of what the product must do, and what was pruned from it. It answers "what is agreed, what waits on me, what is broken inside what is agreed, and what did I cut and why?". It is read only: the owner prunes, agrees or changes a requirement by telling an agent, by the name the details end with.
+
+- **Opens from**: the menu, `G Q`. It carries no count in the menu.
+- **Header**: `REQUIREMENTS` · `3 requirements` (`No requirements yet`) · `2 agreed · 1 proposed` · `1 waits on you` (a link to For you) · `15 defects inside what is agreed` · `2 prunings in force`. With a branch chosen, the kicker is the path back (`All requirements › release:0.4.0 ›`), the title the branch and the line under it its title.
+- **The tree**: tags hold the requirements tagged with them, a requirement holds the requirements that came from it, and a branch shows only when a requirement or a pruning stands in it. A row: the tag or the requirement's number, the stage of a requirement (`proposed`, `proposed by a finding`, `agreed`, `delivered`, `pruned`), the plain line or the tag's title, and its marks: in gold how many things in it wait on the owner, `✕ 4` the defects inside what is agreed, `pruned 1` the prunings in force in it, and the count of requirements under it. The first level starts open; a tap chooses a row and opens it, a second tap on the chosen row folds it. Under the tree, one line says how many cards came from no requirement: each is its own requirement and shows on Work.
+- **A chosen branch** (the details, as on Work): `REQUIREMENT 1152` or `TAG`, its stage and title, how many requirements and cards stand in it, and for a requirement the setting of its branch and `Open it on Work`. Then:
+  - `WAITS ON YOU`: each thing in the branch that waits on him, by the name he answers by, as a link to it on For you, and for a proposal why it reached him.
+  - `PRUNED HERE`: each pruning in force in the branch with what is out, where it hangs, whose words and the day, until when, `Why:` and `Knocked on 3 times`, with the last findings closed under it; then `Pruned from above`, the prunings that reach the branch from higher up.
+  - `DEFECTS INSIDE WHAT IS AGREED`: the open accepted defects in the branch, each with its state and what it breaks, quoted.
+  - `REQUIREMENTS`: the branch's requirements, itself first, each with its stage and where it comes from: his words and the day, or the agent and the review or batch whose finding filed it, what that finding said it breaks, who agreed it, what it came from and the references it carries.
+  - `IF THIS BRANCH WERE PRUNED`: the requirements withdrawn, the cards in work that stop, the waiting cards that never start and the checks that retire, counted from the record; `Nothing happens from this page.`
+  - It ends in `Read only. To change it, tell an agent: requirement 1152.` with `Copy link`.
+- **Empty**: `No requirements yet.` · `Tell an agent what the product must do. Its requirements and their prunings show here as a tree.`
+
 ### 4.4 Health
 
 - **Opens from**: the menu. It carries no dot and no count: the owner looks when he chooses to.
@@ -240,6 +256,7 @@ Every screen and every choice has an address. A reload and a new window show the
 | `#/turn`, `#/turn/<name>` | For you, a thing open |
 | `#/rules`, `#/rules/<tag>`, `#/rules/<tag>/<D-number>`, `#/rules/-/<D-number>` | Rules, a focus, a rule chosen; `#/rules/<D-number>` opens the rule too |
 | `?view=agents`, `idle`, `changed` · `&area=<area>` · `&agent-kind=worker`, `reviewer`, `lead` · `&q=<words>` · `?branch=<tag>` | the views, the limits and a chosen branch on Rules |
+| `#/requirements`, `#/requirements/<tag>`, `#/requirements/-/<card>` | Requirements, a tag or a requirement chosen |
 | `#/health`, `#/health/<indicator>` | Health |
 
 The bare address opens `#/work`. The address holds everything that limits Work, so a copied link opens the same tree in another window.

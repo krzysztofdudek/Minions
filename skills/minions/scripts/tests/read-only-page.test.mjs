@@ -42,6 +42,9 @@ function world(e, dir) {
   e.ok(['ask', 'Which colour?', ...parts({ options: ['gold', 'bone'] }), '--act', '1 accept 2', '--words', 'w'], at);
   e.ok(['ask', 'Which file does the bank take?', '--to', 'outside', '--who', 'the bank', '--default', 'CSV', '--blocks', '4'], at);
   e.ok(['decide', 'keep it small', '--scope', 'worker', '--words', 'small'], at);
+  e.ok(['add', 'invoices add up', '--kind', 'requirement', '--tag', 'release:1', '--words', 'we promise this'], at);
+  e.ok(['add', 'invoice totals', '--from', '6', '--c', '[see] ok', '--words', 'w'], at);
+  e.ok(['prune', '6', 'invoices on paper', '--why', 'all go by e-mail', '--words', 'bez papieru'], at);
 }
 
 const CONTROLS = 'button, a[href], [data-act], [data-dlg], summary, [role="button"], [role="tab"], input[type="checkbox"], input[type="radio"]';
@@ -89,7 +92,7 @@ async function pressAll(page, base, start) {
   return pressed;
 }
 
-test('the board page and the hub change nothing when every control on Work, For you, Rules, Health and both hub screens is pressed; the engine switch after its question is the one act', { skip, timeout: 600000 }, withEnv({}, async (e) => {
+test('the board page and the hub change nothing when every control on Work, Requirements, For you, Rules, Health and both hub screens is pressed; the engine switch after its question is the one act', { skip, timeout: 600000 }, withEnv({}, async (e) => {
   const dir = e.dir;
   e.ok(['init', 'An invoicing shop', '--words', 'go']);
   world(e, dir);
@@ -106,7 +109,7 @@ test('the board page and the hub change nothing when every control on Work, For 
       const page = await context.newPage();
       const before = count();
       const pressed = {};
-      for (const at of ['#/turn', '#/work', '#/work/-/3', '#/work?view=waiting', '#/rules', '#/rules/-/D1', '#/health']) pressed[at] = (await pressAll(page, url, at)).size;
+      for (const at of ['#/turn', '#/work', '#/work/-/3', '#/work?view=waiting', '#/requirements', '#/requirements/-/6', '#/requirements/release:1', '#/rules', '#/rules/-/D1', '#/health']) pressed[at] = (await pressAll(page, url, at)).size;
       for (const [at, n] of Object.entries(pressed)) assert.ok(n >= 3, `${at}: only ${n} controls pressed`);
       assert.deepEqual(sent, [], 'no control but the engine switch sends anything');
       assert.equal(count(), before, 'the record is as it was');
@@ -167,6 +170,8 @@ test('each detail ends with Read only and the name to tell an agent, with Copy l
       ['#/work/-/3', 'card 3'],
       ['#/work/release:1?details', 'tag release:1'],
       ['#/rules/-/D1', 'rule D1'],
+      ['#/requirements/-/6', 'requirement 6'],
+      ['#/requirements/release:1', 'tag release:1'],
     ];
     for (const [at, name] of cases) {
       await page.goto(url + at);
