@@ -4,6 +4,7 @@ import { digest, consoleRules, openTagRules } from './views.mjs';
 import { Ctx } from './context.mjs';
 import { awaitsFirstSync } from './store.mjs';
 import { parseArgs } from './args.mjs';
+import { kindsTable } from './kinds.mjs';
 
 const ENVELOPES = {
   claude: (t) => ({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: t } }),
@@ -18,10 +19,19 @@ export const OUTSIDE_PART = 'A session that is not the console';
 
 const BRIEF_ONLY = 'If you were raised with a worker, reviewer or lead brief, follow only that brief.';
 
-function callerLine(ctx, b) {
+function callerName(ctx) {
   const named = String(ctx.env.MINIONS_BY ?? '').replace(/\s+/g, ' ').trim();
-  const name = named || ctx.batchHere()?.worker;
-  if (!name || ['lead', 'console', 'owner'].includes(name)) return `You are this board's console: you shape it with the owner and, when the engine is off, you may drive it. ${BRIEF_ONLY}`;
+  return named || ctx.batchHere()?.worker;
+}
+
+export function isConsole(ctx) {
+  const name = callerName(ctx);
+  return !name || ['lead', 'console', 'owner'].includes(name);
+}
+
+function callerLine(ctx, b) {
+  if (isConsole(ctx)) return `You are this board's console: you shape it with the owner and, when the engine is off, you may drive it. ${BRIEF_ONLY}`;
+  const name = callerName(ctx);
   const crew = [...b.batches.values()].some((x) => !x.here && x.workers.includes(name)) || [...b.reviews.values()].some((r) => r.reviewer === name);
   if (crew) return `You are not this board's console: you work on it as ${name}. Follow only your brief.`;
   return `You are not this board's console: this session is ${name}. Before you touch the board, read the part "${OUTSIDE_PART}" of the minions skill (docs/guide.md has it too). The moves below are the console's: make none of them. ${BRIEF_ONLY}`;
@@ -35,7 +45,7 @@ export function sessionContext(ctx) {
     callerLine(ctx, b),
     `Goal: ${b.goal ?? ''}`,
   );
-  const series = [...b.series.values()].filter((s) => s.declared && s.state !== 'closed');
+  const series = [...b.series.values()].filter((s) => s.declared && !b.tagInClosedBranch(s.tag));
   if (series.length) lines.push(`Tags: ${series.map((s) => { const p = b.seriesProgress(s.tag); return `${s.tag} ${p.done}/${p.total}`; }).join(' · ')}`);
   const d = digest(ctx, { withRules: false });
   const { boundaries, rules } = consoleRules(b);
@@ -45,12 +55,14 @@ export function sessionContext(ctx) {
     const left = list.length - kept;
     return [title, ...list.slice(0, kept), ...(left ? [`… ${left} more: ${more}`] : [])];
   };
+  const kinds = isConsole(ctx) ? kindsTable() : [];
   const text = (kept) => [
     ...lines,
     ...section('Boundaries:', boundaries, kept.boundaries),
     ...d.lines.slice(d.lines.findIndex((l) => l.startsWith('cards:'))),
     ...section('rules for you:', rules, kept.rules),
     ...section('rules on open tags:', tags, kept.tags, `${ctx.m} list tags`),
+    ...kinds,
     'Use the minions skill for how to work the board. Never work a card that is not in Ready. Never change the goal, the intake or a protection without the owner\'s words.',
     `The tool: ${ctx.m}`,
   ].join('\n');

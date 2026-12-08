@@ -114,7 +114,7 @@ export function treeJson(ctx) {
     const s = b.series.get(tag);
     const cards = b.tagCards(tag);
     const firsts = cards.map((c) => first.get(c.id)).filter((x) => x != null);
-    return { tag, parent: b.tagParent(tag), title: s?.title ?? null, state: s?.state ?? 'open', ...countsOf(b, cards, cx), first: firsts.length ? Math.min(...firsts) : null };
+    return { tag, parent: b.tagParent(tag), title: s?.title ?? null, state: b.tagState(tag), ...countsOf(b, cards, cx), first: firsts.length ? Math.min(...firsts) : null };
   });
   tags.sort((x, y) => (x.first == null) - (y.first == null) || (x.first ?? 0) - (y.first ?? 0) || x.tag.localeCompare(y.tag, 'en', { numeric: true }));
   const cards = {};

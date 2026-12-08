@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { withEnv, script, commitFile, parts, SCRIPT, stopServer, track } from './helpers.mjs';
+import { withEnv, script, commitFile, parts, SCRIPT, stopServer, track, PATIENCE } from './helpers.mjs';
 import { append, NEXT } from '../lib/store.mjs';
 
 // the dev container installs Playwright globally; a machine without it (the CI runners) has no browser to drive
@@ -35,6 +35,7 @@ async function open(url, width, height) {
   const context = await browser.newContext({ viewport: { width, height } });
   await context.route((u) => !u.href.startsWith(url), (r) => r.abort());
   const page = await context.newPage();
+  page.setDefaultTimeout(PATIENCE);
   context.on('page', (p) => { if (p !== page) p.close().catch(() => {}); });
   return { browser, page };
 }
@@ -265,7 +266,7 @@ test('on a board where no tag has a parent the tree is the flat list of tags und
     e.ok(['tag', 'bugfixes', '--park', '--why', 'not now', '--words', 'w']);
     await page.evaluate(() => window.__minions.reload());
     await work(page, url);
-    await page.waitForFunction(() => [...document.querySelectorAll('#plan-b .tree > .tb')].map((x) => x.dataset.branch).join(' ') === 'release:2 ~notag ~away', null, { timeout: 5000 }).catch(async () => { throw new Error('roots: ' + await page.evaluate(() => location.hash + ' ' + [...document.querySelectorAll('#plan-b .tree > .tb')].map((x) => x.dataset.branch).join(' '))); });
+    await page.waitForFunction(() => [...document.querySelectorAll('#plan-b .tree > .tb')].map((x) => x.dataset.branch).join(' ') === 'release:2 ~notag ~away', null, { timeout: PATIENCE }).catch(async () => { throw new Error('roots: ' + await page.evaluate(() => location.hash + ' ' + [...document.querySelectorAll('#plan-b .tree > .tb')].map((x) => x.dataset.branch).join(' '))); });
     await page.click('[data-k="tb-~away"]');
     await page.waitForSelector('.tb[data-branch="~away"] > .kids [data-k="tb-bugfixes"]');
     assert.equal(await text(page, '[data-k="tb-~away"]'), '› Put away 1 tag that nobody works now 0/2');

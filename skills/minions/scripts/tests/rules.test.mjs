@@ -173,6 +173,43 @@ test('a lock whose folder cannot be removed at its release is free for the next 
   }
 });
 
+test('a lock whose folder can be neither removed nor moved aside at its release is free for the next taker at once', () => {
+  const base = tmpDir();
+  const rmSync = fs.rmSync;
+  const renameSync = fs.renameSync;
+  try {
+    const dir = path.join(base, 'lock');
+    const owner = path.join(dir, 'owner');
+    const release = dirLock(dir, { waitMs: 0, staleMs: null, pidCheck: true });
+    const token = fs.readFileSync(owner, 'utf8').split('\n')[2];
+    const ownerBefore = fs.readFileSync(owner, 'utf8');
+    fs.rmSync = (p, o) => {
+      if (String(p) === dir) throw Object.assign(new Error(`EBUSY: ${p}`), { code: 'EBUSY' });
+      return rmSync(p, o);
+    };
+    fs.renameSync = (a, b) => {
+      if (String(a) === dir || String(b) === owner) throw Object.assign(new Error(`EPERM: ${a}`), { code: 'EPERM' });
+      return renameSync(a, b);
+    };
+    try {
+      release();
+    } finally {
+      fs.rmSync = rmSync;
+      fs.renameSync = renameSync;
+    }
+    assert.equal(fs.readFileSync(owner, 'utf8'), ownerBefore);
+    assert.ok(fs.existsSync(path.join(dir, `released.${token}`)));
+    const again = dirLock(dir, { waitMs: 0, staleMs: null, pidCheck: true });
+    assert.match(fs.readFileSync(owner, 'utf8'), new RegExp(`^${process.pid}\\n`));
+    again();
+    assert.ok(!fs.existsSync(dir));
+  } finally {
+    fs.rmSync = rmSync;
+    fs.renameSync = renameSync;
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
 test('a detached run whose checkout moved to another commit while it ran proves nothing', withEnv({}, async (e) => {
   const go = path.join(e.base, 'go');
   const slow = script(e, 'slow.mjs', waitForGo(go));

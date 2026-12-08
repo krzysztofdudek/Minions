@@ -13,7 +13,8 @@ test('the skill tells the console to take in what the owner says in four open st
   for (const cmd of ['minions list tags', 'minions list areas', 'minions list decisions', 'minions filed']) assert.ok(part.includes(cmd), cmd);
   assert.match(part, /A new tag is his decision/);
   assert.match(part, /narrowest scope that fits/);
-  assert.match(part, /put away at once so that it is not worked/);
+  assert.match(part, /It waits in Ideas whatever his words say/);
+  assert.doesNotMatch(part, /put away at once/);
   assert.match(part, /"Always" alone does not widen it/);
 });
 

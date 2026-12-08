@@ -65,7 +65,7 @@ function stateWords(was, now, c0, c1, agreedAgain) {
   const col1 = now.column(c1);
   const out = [];
   if (c1.returns.length > c0.returns.length) out.push('returned');
-  if (!c0.considered && c1.considered && !c1.accepted) out.push('taken into consideration');
+  if (!c0.considered && c1.considered) out.push('taken into consideration');
   if (!c0.accepted && c1.accepted) {
     const ownTaskFinished = c1.for === 'owner' && ['done', 'delivered'].includes(col1);
     if (!ownTaskFinished) out.push(c1.kind === 'requirement' ? 'agreed' : 'accepted');

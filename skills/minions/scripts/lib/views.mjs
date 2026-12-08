@@ -325,9 +325,11 @@ export function digest(ctx, { withRules = true } = {}) {
   const k = columnCounts(b);
   const ready = `${k.ready} ready${k.blocked || k.unshaped || k.outside ? ` (${[k.blocked ? `${k.blocked} blocked` : '', k.unshaped ? `${k.unshaped} unshaped` : '', k.outside ? `${k.outside} outside the engine's tags` : ''].filter(Boolean).join(', ')})` : ''}`;
   lines.push(`cards: ${k.ideas} ideas${k.considering ? ` · ${k.considering} considering` : ''} · ${ready} · ${k.doing} doing in ${k.batches} batch${k.batches === 1 ? '' : 'es'} · ${k.checking} checking · ${k.done} done · ${k.parked} parked`);
+  const analysed = b.cardsIn('considering').filter((c) => c.accepted);
+  if (analysed.length) lines.push(`out of Ready while it is analysed, so nobody works it: ${analysed.map((c) => `card ${c.no} (${cut(c.title, 40)}), held by ${holderLine(ctx, c).text}`).join(' · ')}`);
   const engineLine = b.engineTagsLine();
   if (engineLine) lines.push(engineLine);
-  const series = [...b.series.values()].filter((s) => s.declared && s.state !== 'closed');
+  const series = [...b.series.values()].filter((s) => s.declared && !b.tagInClosedBranch(s.tag));
   if (series.length) lines.push(`tags: ${series.map((s) => { const p = b.seriesProgress(s.tag); return `${s.tag} ${p.done}/${p.total}${s.state === 'parked' ? ' (parked)' : ''}`; }).join(' · ')}`);
   const reviews = openReviewList(b);
   for (const r of reviews) lines.push(`review open: ${openReviewText(r)}`);
@@ -771,7 +773,7 @@ function tagCriteria(s) {
 function tagFacts(b, tag, inForce) {
   const s = b.series.get(tag);
   return {
-    tag, family: familyOf(tag), title: s?.title ?? null, state: s?.state ?? 'open',
+    tag, family: familyOf(tag), title: s?.title ?? null, state: b.tagState(tag),
     columns: perColumn(b, b.tagCards(tag)),
     criteria: tagCriteria(s),
     rules: inForce.filter((d) => d.scope.includes(`tag:${tag}`)).map((d) => ({ label: `D${d.no}`, text: d.text, boundary: !!d.boundary, by: d.by, words: d.words ?? null })),
@@ -814,7 +816,7 @@ function tagRows(b, only) {
 function tagTree(b, tag, seen = new Set([tag])) {
   return b.tagChildren(tag).filter((t) => !seen.has(t) && seen.add(t)).map((t) => {
     const s = b.series.get(t);
-    return { tag: t, title: s?.title ?? null, state: s?.state ?? 'open', ...b.seriesProgress(t), children: tagTree(b, t, seen) };
+    return { tag: t, title: s?.title ?? null, state: b.tagState(t), ...b.seriesProgress(t), children: tagTree(b, t, seen) };
   });
 }
 
@@ -1453,7 +1455,7 @@ function planJson(b) {
     tags: b.seriesTags().map((tag) => {
       const s = b.series.get(tag);
       const crit = tagCriteria(s);
-      return { tag, family: familyOf(tag), title: s?.title ?? null, state: s?.state ?? 'open', criteria: crit.length, hold: crit.filter((x) => x.ticked).length };
+      return { tag, family: familyOf(tag), title: s?.title ?? null, state: b.tagState(tag), criteria: crit.length, hold: crit.filter((x) => x.ticked).length };
     }),
     cards: cards.map((c) => {
       const col = b.column(c);
@@ -1547,7 +1549,7 @@ export function boardJson(ctx) {
       const s = b.series.get(tag);
       const p = b.seriesProgress(tag);
       const rules = b.decisionsInForce().filter((d) => (d.scope ?? []).includes(`tag:${tag}`)).length;
-      return { tag, family: familyOf(tag), title: s?.title ?? null, declared: !!s?.declared, done: p.done, total: p.total, state: s?.state ?? 'open', notes: rules ? [`${rules} rule${rules > 1 ? 's' : ''} pinned`] : [] };
+      return { tag, family: familyOf(tag), title: s?.title ?? null, declared: !!s?.declared, done: p.done, total: p.total, state: b.tagState(tag), notes: rules ? [`${rules} rule${rules > 1 ? 's' : ''} pinned`] : [] };
     }),
     families: familiesOf(b.seriesTags()),
     plan: planJson(b),
