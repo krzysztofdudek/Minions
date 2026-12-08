@@ -477,12 +477,15 @@ async function demo(cdp, page) {
   await audit(cdp, page, 'live tiles');
   await page.waitForTimeout(6000);
   await go(page, '#/live/' + running[0]);
-  for (const t of ['output', 'brief', 'events', 'engine']) {
-    if (!(await has(main, '[data-k="lt-' + t + '"]'))) continue;
-    await click(main, '[data-k="lt-' + t + '"]');
-    await audit(cdp, page, 'live ' + t);
-    if (t === 'output') await shot(page, 'live-output');
-  }
+  await audit(cdp, page, 'live agent');
+  await shot(page, 'live-agent');
+  await page.goto(BASE + 'log/' + running[0] + '?as=text');
+  await sleep(800);
+  await audit(cdp, page, 'live thread');
+  await shot(page, 'live-thread');
+  await page.goto(BASE);
+  await page.waitForSelector('html[data-ready]', { timeout: 20000 });
+  await sleep(2500);
   const tick = await page.evaluate(() => (window.__minions.queue().find((w) => w.kind === 'tick') || {}).id);
   if (tick) {
     await go(page, '#/turn/' + tick);

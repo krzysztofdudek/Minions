@@ -763,7 +763,7 @@ function reportBatch(ctx, batch, data) {
   if (filed.length) {
     const inputs = filed.map((f) => ({
       title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: true, probe: f.probe ?? null, class: f.class ?? null, kind: f.kind ?? 'defect', difficulty: f.difficulty ?? null,
-      area: f.area ?? null, tags: f.tags, refs: f.refs, for: f.for ?? null, needs: f.needs ?? [], result: f.result ?? null, on: f.on ?? null, after: [], caused_by: [], from: [`B${batch.no}`, ...linkTokens(f.from), ...(f.requirement ? [String(f.requirement.no)] : [])], related: f.related ?? [], linkFix: f.linkFix, doc: f.doc ?? null,
+      area: f.area ?? null, tags: [...new Set([...f.tags, ...b.releaseTagsOf(b.cardsOf(batch.cards))])], refs: f.refs, for: f.for ?? null, needs: f.needs ?? [], result: f.result ?? null, on: f.on ?? null, after: [], caused_by: [], from: [`B${batch.no}`, ...linkTokens(f.from), ...(f.requirement ? [String(f.requirement.no)] : [])], related: f.related ?? [], linkFix: f.linkFix, doc: f.doc ?? null,
       repo: batch.repo ?? null, top: false, done: false,
       probeOpts: { cwd: wt, where: 'batch', batch: batch.id },
     }));
@@ -1641,7 +1641,7 @@ function recordKnownAt(ctx, batch, v, tip, dir) {
       const [res] = fileCards(ctx, [{
         title: `${target} is red by itself: ${p ? `P${p.no} (card ${pc.no}: ${pc.title})` : f.check} fails on ${short(tip)}`,
         why: `${p ? `the standing probe P${p.no}` : `the landing check ${f.check}`} is ${f.run ? 'red' : 'unable to run'} on ${target} with no batch merged (${f.run ? `R${f.run.no}` : `git could not check out ${short(tip)}`}, seen while landing B${batch.no}); until it is green on ${target} it is known and charges no landing`,
-        criteria: p ? [] : [`[run:${f.check}] ${f.check} is green on ${target}`], fallback: true, probe: p ? p.cmd : null, probeOpts: p ? { cwd: dir, where: 'target' } : undefined, class: null, kind: 'defect', area: null, tags: [], after: [], caused_by: [],
+        criteria: p ? [] : [`[run:${f.check}] ${f.check} is green on ${target}`], fallback: true, probe: p ? p.cmd : null, probeOpts: p ? { cwd: dir, where: 'target' } : undefined, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf(pc ? [pc] : []), after: [], caused_by: [],
         from: `R${run.no}`, repo: batch.repo ?? null, top: true, done: false,
       }], { silent: true, plainByLead: true });
       card = res.card;
@@ -2912,7 +2912,7 @@ function knownAfterUndo(ctx, batch, t, p, run, dir) {
     const [res] = fileCards(ctx, [{
       title: `P${p.no} (card ${pc?.no}: ${cut(pc?.title ?? '', 80)}) fails on ${target} after the undo of B${batch.no}`,
       why: `the undo of B${batch.no} brought P${p.no} back on guard, and P${p.no} is red on ${t.name} at ${short(t.tip)} (R${run.no}); the undo was merged through its pull request, so it could not be refused; work landed while P${p.no} was off guard is not charged: until P${p.no} is green on ${target} it is known and charges no landing`,
-      criteria: [], fallback: true, probe: p.cmd, probeOpts: { cwd: dir, where: 'target' }, class: null, kind: 'defect', area: null, tags: [], after: [], caused_by: [],
+      criteria: [], fallback: true, probe: p.cmd, probeOpts: { cwd: dir, where: 'target' }, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf(pc ? [pc] : []), after: [], caused_by: [],
       from: `R${run.no}`, repo: repo ?? undefined, top: true, done: false,
     }], { silent: true, plainByLead: true });
     card = res.card;

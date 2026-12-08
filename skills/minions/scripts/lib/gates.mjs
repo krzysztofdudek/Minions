@@ -168,7 +168,7 @@ function fileDefects(ctx, g, repo, { tip, found, red, since, dir }) {
     : `no run of it is known green on ${target}, so no landing is named`;
   const head = `${gateText(g)} ran on ${target} at ${short(tip)} after ${plural(since, 'landing')} and found ${red.map((x) => partText(b, g, x.part)).join(' ')} red (${red.map((x) => `R${x.run.no}`).join(' ')})`;
   const tail = 'a red interval gate stops no landing: the other agents are told it is known and being fixed';
-  const common = { fallback: true, class: null, kind: 'defect', area: null, tags: [], after: [], caused_by: cards.map((c) => String(c.no)), repo: repo ?? undefined, top: true, done: false };
+  const common = { fallback: true, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf(cards), after: [], caused_by: cards.map((c) => String(c.no)), repo: repo ?? undefined, top: true, done: false };
   if (!g.probes) {
     const run = named[0].run;
     const [res] = fileCards(ctx, [{
@@ -182,7 +182,7 @@ function fileDefects(ctx, g, repo, { tip, found, red, since, dir }) {
     const [res] = fileCards(ctx, [{
       ...common, title: `Standing probe P${x.part.no}${c ? ` of card ${c.no}` : ''} is red on ${target}${since_}`,
       why: [head, `${how}${found ? `: P${x.part.no} green at the commit before it, red at ${short(found.landing.commit)} (R${x.run.no})` : ''}`, `P${x.part.no} guards card ${c?.no}: ${cut(c?.title ?? '', 120)}`, ...(readsToolSource(ctx.root, x.part.cmd) ? [SOURCE_PROBE_TEXT] : []), tail].join('; '),
-      criteria: [], probe: x.part.cmd, probeOpts: { cwd: dir, where: 'target' }, from: `R${x.run.no}`,
+      criteria: [], probe: x.part.cmd, probeOpts: { cwd: dir, where: 'target' }, from: `R${x.run.no}`, tags: b.releaseTagsOf([...cards, ...(c ? [c] : [])]),
     }], { silent: true, plainByLead: true });
     return { card: res.card, part: x, found };
   });
