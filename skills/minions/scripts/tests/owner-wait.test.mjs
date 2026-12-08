@@ -16,7 +16,7 @@ function ask(e, text, context = 'The invoice page is plain grey today.') {
     '--recommend', '1', '--because', 'customers know the colour from the logo', '--nothing-waits']);
 }
 
-// The wait runs as a process of its own: it ends by itself once it has printed, and until then it keeps running.
+// The in-process helper refuses a command that keeps running, so the wait runs as a process of its own.
 function wait(e) {
   const child = track(spawn(process.execPath, [SCRIPT, 'owner', '--wait'], { cwd: e.dir, env: e.env(), stdio: ['ignore', 'pipe', 'pipe'] }));
   const got = { code: null, out: '', err: '' };
@@ -42,7 +42,6 @@ test('owner --wait prints what waits on him once and ends, keeps waiting while n
   assert.equal(count(first.out, 'Which colour should the receipt use?'), 1);
   assert.equal(count(first.out, 'search box'), 1);
 
-  // nothing is new now: the next wait prints nothing and keeps going
   const second = wait(e);
   await pause(3000);
   assert.equal(second.code, null, second.err);

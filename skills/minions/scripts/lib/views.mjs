@@ -1137,18 +1137,14 @@ export function cmdOwner(ctx) {
   }
 }
 
-// `owner --wait` ends with what is new on his list: a question, a pull request he can merge, an idea or a task of his.
-// This machine prints each thing once. A thing that stops waiting (he answers it or puts it off) is forgotten here, so it is new again when it waits again.
-// A newer wait on this machine replaces an older one, which ends without printing: an older wait left running must not take an item that nobody hears of.
+// A newer wait on this machine replaces an older one, which ends saying only that it was replaced: an older wait left running must not take an item that nobody hears of.
 // Reading the whole record takes about half a second on a large board. So the record is read again when it changed, at most every lookMs, and in any case every idleLookMs, for what comes due with time.
-// Items that come within gatherMs of the first one print together.
 const WAIT = { checkMs: 1000, lookMs: 5000, idleLookMs: 60000, gatherMs: 2000 };
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const waitKey = (it) => `${it.kind}:${it.ref}`;
 
-// what waits on him, in the order `owner` lists it
 function waitingOnOwner(ctx) {
   const b = ctx.board();
   return [...ownerItems(ctx), ...ownTasks(b).map((t) => ownWaiting(ctx, t))];
@@ -1185,7 +1181,6 @@ function takeOver(ctx, token) {
   underWaitLock(ctx, () => writeJson(ctx.local('owner-wait.json'), { waiter: token, printed: waitFile(ctx).printed ?? {} }));
 }
 
-// Under the lock, the wait that holds the file prints what is new and records it; a replaced wait prints nothing.
 function claimWaits(ctx, token) {
   return underWaitLock(ctx, () => {
     const file = waitFile(ctx);

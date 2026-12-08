@@ -92,12 +92,10 @@ function parseEvent(line) {
   }
 }
 
-// The folders of the record's event files: this machine's own and the ones it has from the other machines.
 function eventDirs(root) {
   return [path.join(recDir(root), 'events'), sharedEventsDir(root)];
 }
 
-// A change to the record shows in the size or the time of one of its event files, which a check can read without reading the record.
 export function eventsMark(root) {
   const parts = [];
   for (const d of eventDirs(root)) {
