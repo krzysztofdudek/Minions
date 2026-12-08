@@ -913,6 +913,29 @@ export class Board {
     return card.criteria.length === 0 && card.probes.filter((p) => !this.probes.get(p)?.retired).length === 0;
   }
 
+  engineTags() {
+    return this.config.get('engine.tags');
+  }
+
+  engineTagsText() {
+    return this.engineTags()?.join(' ') ?? null;
+  }
+
+  inEngineTags(card) {
+    const list = this.engineTags();
+    if (!list?.length) return true;
+    return card.tags.some((t) => list.some((v) => t === v || this.tagAncestors(t).includes(v)));
+  }
+
+  outsideEngine(card) {
+    return this.column(card) === 'ready' && !this.inEngineTags(card);
+  }
+
+  engineTagsLine() {
+    const text = this.engineTagsText();
+    return text ? `engine tags: ${text} · the engine and the lead take only Ready cards with one of these tags or a tag under one; the list changes only with the owner's words` : null;
+  }
+
   liveProbes(card) {
     return card.probes.map((id) => this.probes.get(id)).filter((p) => p && !p.retired);
   }
