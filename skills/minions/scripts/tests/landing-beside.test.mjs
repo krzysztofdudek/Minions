@@ -89,7 +89,7 @@ test('engine: while a landing is checked it starts a ready card, the worker of a
     assert.deepEqual(check.lines(), ['start'], 'one landing at a time');
     assert.deepEqual(of(e, 'batch.land'), []);
     check.go();
-    await until(() => `B1 and B2 land; the engine said:\n${engine.said()}\nthe landing steps: ${landingSteps(e)}`, () => of(e, 'batch.land').length === 2);
+    await until(() => `B1 and B2 land; the check wrote ${JSON.stringify(check.lines())}. The engine said:\n${engine.said()}\nthe landing steps: ${landingSteps(e)}`, () => of(e, 'batch.land').length === 2);
   } finally {
     check.go();
     await engine.stop();
@@ -116,9 +116,9 @@ test('engine: a reported batch that waits behind a landing being checked raises 
   e.ok(['engine', 'on', '--words', 'drive']);
   const engine = startEngine(e);
   try {
-    await until(() => `the check runs: ${engine.said()}\nthe landing steps: ${landingSteps(e)}`, () => check.lines().length === 1);
+    await until(() => `the check runs; the check wrote ${JSON.stringify(check.lines())}. The engine said:\n${engine.said()}\nthe landing steps: ${landingSteps(e)}`, () => check.lines().length === 1);
     e.ok(['add', '--tag', 'feature:work', 'card 2', '--c', 'it works', '--area', 'b', '--words', 'w']);
-    await until(() => `card 2 starts: ${engine.said()}\nthe landing steps: ${landingSteps(e)}`, () => of(e, 'agent.start').length > 0);
+    await until(() => `card 2 starts; the check wrote ${JSON.stringify(check.lines())}. The engine said:\n${engine.said()}\nthe landing steps: ${landingSteps(e)}`, () => of(e, 'agent.start').length > 0);
     assert.deepEqual(of(e, 'lead.open').filter((l) => l.situation === 'wait'), []);
   } finally {
     check.go();
