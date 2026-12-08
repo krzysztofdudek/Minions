@@ -49,9 +49,10 @@ test('a pruning records what is out, the reason, the owner\'s words, the day and
   const r = e.run(['prune', '2', 'something', '--words', 'w']);
   assert.equal(r.code, 1);
   assert.match(r.err, /a pruning keeps its reason/);
-  const noWords = e.run(['prune', '2', 'something', '--why', 'because']);
-  assert.equal(noWords.code, 1);
+  const noWords = e.run(['prune', '3', 'something', '--why', 'because']);
+  assert.equal(noWords.code, 1, 'nothing hangs under card 3: no change above to propose');
   assert.match(noWords.err, /a pruning is the owner's: it needs his exact words/);
+  assert.match(e.ok(['prune', '2', 'something', '--why', 'because']), /^C1 proposed: prune "something" out of requirement 2 \(the tax per line\) \(why: because\)\. Nothing of it holds until it is applied/m, 'card 3 hangs under requirement 2');
   assert.equal(e.events().filter((x) => x.do === 'prune').length, 5);
 }));
 
@@ -78,15 +79,22 @@ test('a pruning on a branch reaches every requirement and card under it, and not
   assert.match(e.ok(['show', '2']), /^requirement: pruned by X1 X2 X3 · /m);
 }));
 
-test('lifting a pruning without the owner\'s words is refused, and his words lift it', withEnv({ git: false }, (e) => {
+test('lifting a pruning without the owner\'s words never lifts it: refused, or a change above that waits for him; his words lift it', withEnv({ git: false }, (e) => {
   tree(e);
   e.ok(['prune', '2', 'rounding per line', '--why', 'per invoice', '--words', 'tnij']);
-  for (const args of [['prune', 'lift', 'X1', '--why', 'the client changed his mind'], ['prune', 'lift', 'X1', '--by', 'owner'], ['prune', 'lift', 'X1', '--by', 'lead']]) {
-    const r = e.run(args);
-    assert.equal(r.code, 1, r.all);
-    assert.match(r.err, /(lifting X1 is the owner's: it needs his exact words|does not make an act the owner's: it needs his exact words)/);
-  }
+  const owner = e.run(['prune', 'lift', 'X1', '--by', 'owner']);
+  assert.equal(owner.code, 1, owner.all);
+  assert.match(owner.err, /does not make an act the owner's: it needs his exact words/);
+  for (const args of [['prune', 'lift', 'X1', '--why', 'the client changed his mind'], ['prune', 'lift', 'X1', '--by', 'lead']]) assert.match(e.ok(args), /^C\d proposed: lift X1, so that "rounding per line" is no longer out of requirement 2 \(the tax per line\)\. Nothing of it holds until it is applied/m);
+  const session = e.run(['change', 'apply', 'C1', '--note', 'nothing changes for him']);
+  assert.equal(session.code, 1, session.all);
+  assert.match(session.err, /C1 is the owner's: it lifts a pruning, which alters what he gets/);
+  e.ok(['prune', '4', 'a total per page', '--why', 'one total', '--words', 'jedna']);
+  const leaf = e.run(['prune', 'lift', 'X2']);
+  assert.equal(leaf.code, 1, 'nothing hangs under card 4: no change above to propose');
+  assert.match(leaf.err, /lifting X2 is the owner's: it needs his exact words/);
   assert.equal(e.events().filter((x) => x.do === 'prune.lift').length, 0);
+  e.ok(['prune', 'lift', 'X2', '--words', 'jednak']);
   assert.equal(e.json(['show', 'X1']).inForce, true);
   assert.match(e.ok(['prune', 'lift', 'X1', '--words', 'wracamy do tego']), /^X1 lifted: rounding per line is no longer out of requirement 2 \(the tax per line\)$/m);
   const x1 = e.json(['show', 'X1']);
@@ -94,6 +102,6 @@ test('lifting a pruning without the owner\'s words is refused, and his words lif
   assert.deepEqual([x1.lifted.by, x1.lifted.words], ['owner', 'wracamy do tego']);
   assert.deepEqual(e.json(['show', '3']).pruned, []);
   assert.deepEqual(e.json(['list', 'prunings']).prunings, []);
-  assert.equal(e.json(['list', 'prunings', '--all']).prunings.length, 1);
+  assert.equal(e.json(['list', 'prunings', '--all']).prunings.length, 2);
   assert.match(e.run(['prune', 'lift', 'X1', '--words', 'again']).err, /X1 is lifted already/);
 }));
