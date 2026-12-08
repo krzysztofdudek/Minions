@@ -82,7 +82,9 @@ It is never in a batch: `dispatch` and `land --here` refuse it with `card 12 is 
 A card that waits `after` a requirement waits until it is delivered; a delivered requirement counts as done in a tag.
 
 Agreeing a requirement **pins its text**: the record keeps what it was agreed on, which is its title, its plain line, its criteria (with the check of each `[run]` one) and its document.
-Any of them may change later (`edit 12 --title`, `--plain`, `--c`, `--doc`); a change by an agent makes the requirement **changed since agreed**: its line says so, `show` prints `changed since agreed: its cards not started wait until the owner agrees it again (minions accept 12 --words "…")` and under it the difference, line by line (`- ` the agreed line, `+ ` the line now, each part as `title: …`, `for the owner: …`, `criterion: [run:fast] …` and the lines of the document after `document:`, 40 lines at most, then `minions show 12 --doc`), and the board state carries `changed` and `diff`.
+Any of them may change later (`edit 12 --title`, `--plain`, `--c`, `--doc`).
+An agent's change to a requirement that has anything under it is a change above, and it waits as a proposal (below).
+An agent's change to a requirement with nothing under it makes the requirement **changed since agreed**: its line says so, `show` prints `changed since agreed: its cards not started wait until the owner agrees it again (minions accept 12 --words "…")` and under it the difference, line by line (`- ` the agreed line, `+ ` the line now, each part as `title: …`, `for the owner: …`, `criterion: [run:fast] …` and the lines of the document after `document:`, 40 lines at most, then `minions show 12 --doc`), and the board state carries `changed` and `diff`.
 While it is changed, every card cut from it that is not in a batch, landed or done is held (`blocked by: requirement 12, changed since agreed`): `dispatch` and `land --here` refuse it, as they refuse a card that waits for an answer.
 Every card cut from it that was in a batch, landed or done when the text changed is **built to the earlier text** (`show 14`: `built to the earlier text of requirement 12: someone confirms it holds to the text as it reads now (minions confirm 14 --note "…")`) until someone who did not work it confirms it (`confirm 14 --note "<what you compared>"`); a card that comes back to Ready loses the mark, since it is built again: returned by the owner, its batch cancelled, reported missing, left out of a merged pull request, or its landing reverted.
 Every change of the agreed text also takes back the mark that cutting it is finished, since that mark was given for the earlier text.
@@ -90,6 +92,32 @@ Every change of the agreed text also takes back the mark that cutting it is fini
 A change the owner makes himself (`edit 12 … --words "…"`) is agreed at once, and only that change: the parts he set (title, plain line, criteria or document) become agreed as he set them, while a change an agent made to another part still waits, shown with its difference, until he agrees it (`accept`).
 His change still marks the started cards built to the earlier text and takes back the cut mark.
 `next` shows a changed requirement (`requirement 12 changed since agreed: …`, the owner's move) and each card built to an earlier text (`card 14 was built to the earlier text of requirement 12: …`, `confirm 14`), also once the owner's tick delivered the requirement; the engine takes neither.
+
+A **change above** is a change, made without the owner's words, to something that has requirements, cards or checks under it.
+There are three kinds: an agent's edit of the agreed text of a requirement with anything under it; a pruning or the lift of one (`prune`, `prune lift`); a rule replaced, overturned or narrowed (`decide --replaces`, `overturn`, `narrow`) when its tags or cards have a requirement under them.
+A rule on roles, areas or the whole board stands outside the tree and changes as before.
+The tool records a change above as a proposal `C<n>`, and nothing of it holds: the earlier text, the branch as it stands and the rule as it reads hold until it is applied.
+The proposal lists what it touches: `requirements under it: 2 (agreed)`, `cards in work under it: 3 (B2)`, `checks of those cards: card 3: [run] … · P1 of card 3`.
+One line counts them: `C1 touches 1 requirement, 1 card in work and 2 checks; 2 other cards hang under it`.
+`show C1` reads it back, with the difference it would make to a requirement's text; `list changes` lists those that wait.
+The session applies a change that alters nothing the owner gets: `change apply C1 --note "<why it alters nothing he gets>"`.
+Such a change keeps the requirement agreed, and nothing under it turns stale.
+Any other change is one question to the owner with what it touches, applied on his yes (`change apply C1 --words "…"`).
+A pruning, a lift, and a change that only his words make on an accepted card or a rule are always his.
+A worker, a reviewer or the lead proposes and never applies.
+The one who proposed it, the session or the owner drops it (`change drop C1 --why "…"`), and the earlier text holds.
+An edit applies only to the text it was proposed on: when the requirement changed since, the apply is refused, so an old proposal never undoes a newer change.
+The owner's own words make the same change at once, and the answer names what it touched (`the change touches …`).
+
+A requirement agreed under an earlier text of a requirement above it is **stale**: the owner changed that text, or applied a change to it, after the requirement under it was agreed.
+A requirement that quotes a line its source no longer holds is stale too (`source`, 7.2).
+A stale requirement is **suspended** until it is agreed again (`accept 13 --words "…"`), rewritten with his words, or pruned; when its source changed, until it quotes the newest copy again, is rewritten or pruned.
+While suspended, no card is built toward it and no reviewer enforces it.
+`show` says `stale: agreed under the earlier text of requirement 12; suspended: …`, and `requirements` gives it the stage `stale`.
+Every card cut from it that is not in a batch, landed or done is held (`blocked by: requirement 13, stale: suspended until it is agreed again, rewritten or pruned`).
+A worker's brief marks it where the card came from it, and says the card's own criteria are what the worker delivers.
+A reviewer's brief lists it under `Suspended, not yours to enforce`, and a finding that names it as what the work breaks is refused.
+`next` shows each stale requirement and each change that waits (`C1 waits: …`); the engine takes neither.
 
 A requirement is **delivered** only on its own proof, never by a count of the cards cut from it.
 It is delivered when the owner ticks it (`tick 12 --words "…"`, after it was last agreed), or when all of these hold: cutting it is marked finished (`cut 12 --finished --note "<why nothing more is cut from it>"`; `cut 12 --open --why "…"` takes the mark back), every card cut from it that is not dropped is done and none is built to the earlier text, and each of its own criteria is proven after the last of these moments (its agreement, the mark, the landing or `done` of each card cut from it, the owner's return of it): a `[run]` criterion by a green run of its check on the target, a `[see]` criterion by a `see` of the requirement by someone who worked or declared done no card cut from it, an `[owner]` criterion by his tick.
