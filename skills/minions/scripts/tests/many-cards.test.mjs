@@ -34,7 +34,7 @@ function probeFor(e, label, file) {
 }
 
 function finding(e, label, about, blocks) {
-  return { beyond: true, plain: 'The owner would lose work.', title: `card ${about} misses a case`, why: 'users hit it', blocks, about, probe: probeFor(e, label, `fixed-${about}.txt`) };
+  return { breaks: { card: about, quote: 'green' }, plain: 'The owner would lose work.', title: `card ${about} misses a case`, why: 'users hit it', blocks, about, probe: probeFor(e, label, `fixed-${about}.txt`) };
 }
 
 function standIns(e) {
