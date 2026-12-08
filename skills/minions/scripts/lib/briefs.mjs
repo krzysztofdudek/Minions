@@ -561,7 +561,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const critical = !debt && cards.some((c) => c.class === 'critical');
   const lbl = `V${review.first}`;
   const folder = reviewProbeFolder(review);
-  let rule4 = '4. A finding blocks only when a real user of the result would hit it, and only with a probe that fails now. If the probe passes, the finding becomes an ordinary card.';
+  let rule4 = '4. A finding blocks only when it breaks what is written, a real user of the result would hit it, and a probe fails now.';
   if (critical) rule4 += ' This batch holds a critical card: a blocking finding that no command can show (a design or security argument) may come without a probe; say exactly what breaks and for whom.';
   if (swaps.length) rule4 += ' This batch replaces a probe of its own card: a finding that the replacement is wrong may block without a probe; say what the old probe guarded and the new one does not.';
   if (debt) rule4 += ' A confirmed blocking finding becomes the first card in Ready and holds the release.';
