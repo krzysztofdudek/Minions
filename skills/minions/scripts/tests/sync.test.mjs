@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, makeRepo, git, SCRIPT } from './helpers.mjs';
+import { withEnv, makeRepo, git, SCRIPT, boardOf } from './helpers.mjs';
 import { TOPIC, at, clone, write, commit, world, snapshot, remoteTip, lineFiles, sameBoard, numbered, served } from './sync-kit.mjs';
 
 test('sync carries the record on a line of its own and never touches the working copy: committed and fetched always, pushed only with the owner\'s words, pushed again when another clone pushed first', withEnv({ git: false }, (e) => {
@@ -109,7 +109,7 @@ test('two clones that wrote one file differently stop the sync loudly with the f
   assert.match(two.m.ok(['owner']), new RegExp(`^the record stands unsynced since ${since}: ${why}`, 'm'));
   assert.equal(two.m.json(['owner']).unsynced.since, since);
   await served(two.m.dir, async (get) => {
-    const s = JSON.parse((await get('state')).text);
+    const s = await boardOf(async () => JSON.parse((await get('state')).text));
     assert.deepEqual(s.board.unsynced, { since, why, file, at: s.board.unsynced.at });
   });
   assert.match(two.m.run(['sync']).all, /sync stopped/);

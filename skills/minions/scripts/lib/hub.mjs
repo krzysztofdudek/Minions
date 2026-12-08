@@ -384,6 +384,7 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
     for (const [key, s] of served) {
       if (byKey.get(key) === s.root) continue;
       s.changes.close();
+      s.state.close();
       served.delete(key);
     }
     driver?.pass(roots);
@@ -423,7 +424,7 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
     let s = served.get(key);
     if (!s) {
       const made = makeServer(root, { token, id: randomBase36(16), allowHosts, hubbed: true });
-      s = { root, server: made.server, changes: made.changes };
+      s = { root, server: made.server, changes: made.changes, state: made.state };
       served.set(key, s);
     }
     return s;
@@ -483,7 +484,10 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
     clearInterval(keep);
     if (syncs) clearInterval(syncs);
     for (const res of clients) res.end();
-    for (const s of served.values()) s.changes.close();
+    for (const s of served.values()) {
+      s.changes.close();
+      s.state.close();
+    }
     served.clear();
   });
   return { server, token, id, boards: () => roots, scan };

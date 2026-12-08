@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { withEnv, script, commitFile, SCRIPT, stopServer, track } from './helpers.mjs';
+import { withEnv, script, commitFile, SCRIPT, stopServer, track, until } from './helpers.mjs';
 import { append, NEXT } from '../lib/store.mjs';
 
 // the dev container installs Playwright globally; a machine without it (the CI runners) has no browser to drive
@@ -201,7 +201,13 @@ test('Rules: a rule that names the rule it holds over shows so, and in the detai
     const lost = '#insp [data-k="t-rules"] .ru[data-rule="D4"]';
     assert.ok(await page.$eval(lost, (x) => x.classList.contains('lost')));
     assert.match(await text(page, lost), /gives way here to D5/);
-    assert.equal(await page.$eval(lost + ' .rt', (x) => getComputedStyle(x).textDecorationLine), 'line-through');
+    // the page draws the board again when its own moment's state arrives, which replaces the element read here: the read waits until it is drawn
+    let struck = '';
+    await until('the rule given way to is struck through', async () => {
+      struck = await page.$eval(lost + ' .rt', (x) => getComputedStyle(x).textDecorationLine).catch(() => '');
+      return struck === 'line-through';
+    });
+    assert.equal(struck, 'line-through');
   } finally {
     await browser.close();
     await stopServer(e, child);
@@ -214,6 +220,8 @@ test('Rules: a rule narrowed by an agent shows in Changed with what it reached b
   const { browser, page } = await open(url, 1440, 900, looked);
   try {
     await rules(page, url, '?view=changed');
+    // a moment that no page holds yet shows the board held, marked as being rebuilt: the count is read once the moment is answered from its own state
+    await until('the changes since the page last looked are counted', async () => (await text(page, '[data-k="rv-changed"]')) === 'Changed 2');
     assert.equal(await text(page, '[data-k="rv-changed"]'), 'Changed 2');
     assert.deepEqual((await shownRules(page)).sort(), ['D10', 'D11']);
     assert.ok((await chips(page, '.ru[data-rule="D10"]')).includes('narrowed'));

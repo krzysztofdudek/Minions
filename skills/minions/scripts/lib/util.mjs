@@ -89,10 +89,25 @@ export function machineCalm() {
   return machineLoad() < os.availableParallelism();
 }
 
+// the load while the machine is busy, null when it is calm: one reading, so the readings taken do not depend on whether the wait says so
+export function busyLoad() {
+  const load = machineLoad();
+  return load < os.availableParallelism() ? null : load;
+}
+
 export const CALM_POLL_MS = 500;
 
-export function waitForCalm() {
-  while (!machineCalm()) sleepSync(CALM_POLL_MS);
+export function busyText(load) {
+  return `the machine is busy (load ${load.toFixed(1)} on ${os.availableParallelism()} cores): the standing probes start once it is calm`;
+}
+
+export function waitForCalm(say = (text) => process.stderr.write(text + '\n')) {
+  const load = busyLoad();
+  if (load === null) return;
+  say(busyText(load));
+  do {
+    sleepSync(CALM_POLL_MS);
+  } while (machineLoad() >= os.availableParallelism());
 }
 
 // on Linux only: elsewhere a killed process can stay listed as a zombie until its parent reaps it, which a wait here would stall

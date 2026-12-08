@@ -626,6 +626,8 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
       ...(inp.by ? { by: inp.by } : {}),
       ...(inp.breaks ? { breaks: inp.breaks } : {}),
       ...(inp.beyond ? { beyond: true } : {}),
+      ...(inp.argues ? { argues: inp.argues } : {}),
+      ...(inp.stops ? { stops: inp.stops } : {}),
     };
     let probe = inp.probe;
     let probeNote = null;
