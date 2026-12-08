@@ -7,7 +7,7 @@ import { NEXT, markLanding, readEvents, writerId, localDir } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf, worktreeList, firstParents } from './git.mjs';
 import { removeDevContainers, removeDevImages } from './containers.mjs';
-import { runCommand } from './runs.mjs';
+import { runCommand, CUT_OFF } from './runs.mjs';
 import { failuresOf } from './failures.mjs';
 import { runProbe, runProbes, runWaitingProbes, showsFault, unrunText, noteRepairs } from './probes.mjs';
 import { twinEntries, proveTwins, runTwin, settleTwins, twinKey } from './twins.mjs';
@@ -811,6 +811,10 @@ function reportBatch(ctx, batch, data) {
       const p = ctx.board().probes.get(pid);
       if (!p || p.retired || swapped.has(p.id)) continue;
       const r = runProbe(ctx, p, wt, { expect: 'pass', where: 'batch', batch: batch.id });
+      if (r.exit === CUT_OFF && !r.tampered) {
+        lines.push(`B${batch.no} reported, not landed: P${p.no} not run, it stopped at its time limit twice; it is not sent back, and it runs again at the next landing. Your part is done.`);
+        return { lines, batch: ctx.board().batches.get(batch.id) };
+      }
       if (r.exit !== 0 || r.tampered) {
         ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'probe', detail: `P${p.no}`, run: r.id }]);
         // the answer comes last: a probe's output can print another batch's commands
@@ -864,6 +868,10 @@ export function whileChecking(ctx, fn) {
 
 function verifyLanding(ctx, batch, dir, how = {}) {
   return whileChecking(ctx, () => runLandingChecks(ctx, batch, dir, how));
+}
+
+function notRun(kind, run, what) {
+  return { kind, run, text: `${what} not run: it stopped at its time limit twice`, detail: what, held: true };
 }
 
 // a check red on the target by itself is known: what the target fails by itself charges nobody and holds no landing, except the landing of the batch that carries its fix;
@@ -940,6 +948,10 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
   const guards = skipOwn ? [...standing, ...returning] : standing;
   out.probes.total = mine.length + guards.length;
   for (const [k, r] of runProbes(ctx, mine, dir, { where, ...of }).entries()) {
+    if (r.exit === CUT_OFF && !r.tampered) {
+      out.red = notRun('probe', r, `P${mine[k].no}`);
+      return out;
+    }
     if (r.exit !== 0 || r.tampered) {
       out.red = { kind: 'probe', run: r, text: `P${mine[k].no} still fails after the merge`, detail: `P${mine[k].no}` };
       return out;
@@ -955,6 +967,10 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
     i += runs.length;
     out.probes.green += runs.filter((x) => x.exit === 0 && !x.tampered).length;
     if (r.exit === 0 && !r.tampered) continue;
+    if (r.exit === CUT_OFF && !r.tampered) {
+      out.red = notRun('guard', r, `P${p.no}`);
+      return out;
+    }
     const card = nb.cards.get(p.card);
     const red = settle([{ key: `probe:${p.id}`, item: { probe: p.id }, red: { kind: 'guard', run: r, text: `P${p.no} (card ${card.no}: ${card.title}) fails after this change`, detail: `P${p.no}` } }]);
     if (red) {
@@ -966,6 +982,10 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
   for (const { x, t } of twins) {
     const r = runTwin(ctx, x, t, dir, where, of);
     out.probes.total++;
+    if (r.exit === CUT_OFF && !r.tampered) {
+      out.red = notRun('probe', r, `the twin of P${nb.probes.get(t.probe)?.no}`);
+      return out;
+    }
     if (r.exit !== 0 || r.tampered) {
       const old = nb.probes.get(t.probe);
       out.red = { kind: 'probe', run: r, text: `the twin of P${old?.no} fails after the merge`, detail: `the twin of P${old?.no}` };
@@ -1685,6 +1705,10 @@ function mergeChecked(ctx, batch, { repoDir, tip, reported, target }) {
   const onTip = !isAncestor(repoDir, reported, tip) || b.broughtNothing(batch) ? (items) => checkTip(ctx, batch, wt, tip, commit, items) : null;
   const v = verifyLanding(ctx, batch, wt, { onTip, tip });
   const known = recordKnown(ctx, batch, v, tip, repoDir);
+  if (v.red?.held) {
+    backToBranch(wt, batch.branch);
+    return { answer: { lines: [`B${batch.no} not landed: ${v.red.text}; ${target} was not touched; it runs again at the next landing`], batch: ctx.board().batches.get(batch.id) } };
+  }
   if (v.red) {
     backToBranch(wt, batch.branch);
     ctx.append([{ do: 'batch.fail', batch: batch.id, kind: v.red.kind, detail: v.red.detail ?? v.red.text, run: v.red.run.id }]);
@@ -2449,6 +2473,7 @@ function landPrSteps(ctx, batch, { repoDir, auto, named, away }, lines) {
       v = verifyLanding(ctx, batch, wt);
       backToBranch(wt, batch.branch);
     }
+    if (v.red?.held) return { lines: [...lines, `B${batch.no} not landed: ${v.red.text}; ${t.name} was not touched; it runs again at the next landing`], batch: ctx.board().batches.get(batch.id) };
     if (v.red) {
       ctx.append([{ do: 'batch.fail', batch: batch.id, kind: v.red.kind, detail: v.red.detail ?? v.red.text, run: v.red.run.id, commit }]);
       const out = [...lines, `B${batch.no} back to you: ${t.name} holds its work at ${short(commit)}, ${green ? 'on a target that moved since the check' : 'merged before the tool checked it'}, and there ${v.red.text}: fix it on your branch, commit, report again`];
@@ -2581,6 +2606,7 @@ function landHereBatch(ctx, batch, { repoDir, auto }) {
   const markers = own.flatMap(([from, to]) => conflictMarkers(tc, from, to));
   if (markers.length && !ctx.board().markersCleared(batch, markers)) return markersBack(ctx, batch, null, markers, 'nothing was reset (the work is in place)');
   const v = verifyLanding(ctx, batch, tc);
+  if (v.red?.held) return { lines: [`B${batch.no} not landed: ${v.red.text}; nothing was reset (the work is in place); it runs again at the next landing`], batch: ctx.board().batches.get(batch.id) };
   if (v.red) {
     ctx.append([{ do: 'batch.fail', batch: batch.id, kind: v.red.kind, detail: v.red.detail ?? v.red.text, run: v.red.run.id }]);
     const lines = [];
@@ -2628,6 +2654,7 @@ function rangesProtection(dir, ranges, maxSize) {
 
 function landPlain(ctx, batch, { auto }) {
   const v = verifyLanding(ctx, batch, ctx.root);
+  if (v.red?.held) return { lines: [`B${batch.no} not landed: ${v.red.text}; it runs again at the next landing`], batch: ctx.board().batches.get(batch.id) };
   if (v.red) {
     ctx.append([{ do: 'batch.fail', batch: batch.id, kind: v.red.kind, detail: v.red.detail ?? v.red.text, run: v.red.run.id }]);
     // the answer comes last: a check's output can print another batch's commands
