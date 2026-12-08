@@ -28,7 +28,7 @@ test('a probe-less blocking finding of a critical batch: [see] holds after a del
   commitFile(wt, 'c.txt', 'c\n', '1: c');
   e.ok(['report', 'B1', '--done', 'all', '--note', 'c.txt'], { cwd: wt });
   const c1 = codeOf(e.ok(['review', 'B1']));
-  fs.writeFileSync(path.join(inboxDir(e), 'V1.json'), JSON.stringify({ findings: [{ plain: 'The owner would lose time.', title: 'unsafe', why: 'admins lose access', blocks: true, about: 1 }] }));
+  fs.writeFileSync(path.join(inboxDir(e), 'V1.json'), JSON.stringify({ findings: [{ beyond: true, plain: 'The owner would lose time.', title: 'unsafe', why: 'admins lose access', blocks: true, about: 1 }] }));
   assert.match(e.ok(['verdict', 'V1', '--code', c1]), /V1 changes/);
   commitFile(wt, 'c.txt', 'safe\n', '1: safe');
   assert.match(e.ok(['report', 'B1', '--done', 'all', '--note', 'c.txt'], { cwd: wt }), /waits for a review/);

@@ -7,7 +7,7 @@ import { withEnv, commitFile, codeOf } from './helpers.mjs';
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 const batchOf = (out) => out.match(/^(B\d+) open: /m)[1];
 
-const FILED = { plain: 'The owner would lose time.', title: 'the list misses a case', why: 'users hit it', blocks: false, kind: 'idea' };
+const FILED = { beyond: true, plain: 'The owner would lose time.', title: 'the list misses a case', why: 'users hit it', blocks: false, kind: 'idea' };
 
 function inbox(e, label, data) {
   const dir = path.join(e.dir, '.minions', 'local', 'inbox');
@@ -67,7 +67,7 @@ test('rule 5 of a reviewer brief says not to report again what stands under Know
   firstReview(e, [FILED]);
   const brief = secondBrief(e, 3);
   assert.ok(knownLines(brief), 'the brief has a Known already section');
-  assert.match(brief, /^5\. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false\. With a probe that fails now it goes straight to Ready; without one it waits for the owner's word\. Do not report again what stands under Known already\.$/m);
+  assert.match(brief, /^5\. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false\. It waits as an idea, even with a probe that fails now\. File only what a person using the product would plausibly hit, never a case that happens once a year to one in a thousand\. Do not report again what stands under Known already\.$/m);
 }));
 
 test('a brief with no such card has no such section and no such sentence', withEnv({}, (e) => {
@@ -90,7 +90,7 @@ test('a done or dropped card is not listed under Known already', withEnv({}, (e)
 }));
 
 test('the list under Known already stops at 30 cards, the newest first', withEnv({}, (e) => {
-  const findings = Array.from({ length: 31 }, (_, i) => ({ plain: 'The owner would lose time.', title: `remark ${i + 1}`, why: 'users hit it', blocks: false, kind: 'idea' }));
+  const findings = Array.from({ length: 31 }, (_, i) => ({ beyond: true, plain: 'The owner would lose time.', title: `remark ${i + 1}`, why: 'users hit it', blocks: false, kind: 'idea' }));
   firstReview(e, findings);
   const brief = secondBrief(e, 33);
   const known = knownLines(brief);
@@ -105,7 +105,7 @@ test('the debt brief lists the open cards of earlier reviews too, with the same 
   e.ok(['add', 'owner card', '--c', 'works', '--area', 'a', '--words', 'w']);
   reported(e, 1, 'one');
   const d1 = e.ok(['review', '--debt']);
-  inbox(e, 'V1', { findings: [{ ...FILED, about: 1 }], covered: 'all' });
+  inbox(e, 'V1', { findings: [{ beyond: true, ...FILED, about: 1 }], covered: 'all' });
   e.ok(['verdict', 'V1', '--code', codeOf(d1)]);
   e.ok(['add', 'second card', '--c', 'works', '--area', 'b', '--words', 'w']);
   reported(e, 3, 'two');
@@ -121,7 +121,7 @@ test('a card from a worker\'s report, or one charged to a card in scope, is list
   e.ok(['add', 'scope card', '--c', 'works', '--area', 'b', '--words', 'w']);
   const first = wtOf(e.ok(['dispatch', '1']));
   commitFile(first, 'one.txt', 'one\n', '1: one');
-  e.ok(['report', 'B1', '-'], { cwd: first, input: JSON.stringify({ cards: { 1: 'done' }, found: [{ plain: 'The owner would lose time.', title: 'the report found this', kind: 'idea' }] }) });
+  e.ok(['report', 'B1', '-'], { cwd: first, input: JSON.stringify({ cards: { 1: 'done' }, found: [{ beyond: true, plain: 'The owner would lose time.', title: 'the report found this', kind: 'idea' }] }) });
   e.ok(['add', '--plain', 'The owner would lose time.', 'charged remark', '--caused-by', '2', '--kind', 'idea']);
   const out = e.ok(['dispatch', '2']);
   const wt = wtOf(out);
@@ -136,7 +136,7 @@ test('a delta round keeps the list and ends with the same sentence', withEnv({},
   e.ok(['add', 'critical card', '--c', '[see] safe', '--class', 'critical', '--area', 'c', '--words', 'w']);
   const { batch, wt } = reported(e, 3, 'three');
   const first = e.ok(['review', batch]);
-  inbox(e, 'V2', { findings: [{ plain: 'The owner would lose time.', title: 'it leaks', why: 'anyone reads it', blocks: true, about: 3 }], covered: 'the diff', not_covered: 'nothing else' });
+  inbox(e, 'V2', { findings: [{ beyond: true, plain: 'The owner would lose time.', title: 'it leaks', why: 'anyone reads it', blocks: true, about: 3 }], covered: 'the diff', not_covered: 'nothing else' });
   e.ok(['verdict', 'V2', '--code', codeOf(first)], { cwd: wt });
   commitFile(wt, 'fix.txt', 'fix\n', '3: fix');
   e.ok(['report', batch, '--done', 'all'], { cwd: wt });

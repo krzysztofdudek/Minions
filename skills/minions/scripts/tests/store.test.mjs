@@ -139,7 +139,7 @@ test("two writers each open a review: the one that does not number takes a label
     assert.ok(brief.includes(`${dir}${path.sep}`), brief);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'pin.mjs'), `// ${who}\nprocess.exit(1);\n`);
-    const findings = [{ plain: 'The owner would lose time.', title: `found by ${who}`, why: 'x', blocks: true, about: 1, probe: `node {probes}/${folder}/pin.mjs` }];
+    const findings = [{ beyond: true, plain: 'The owner would lose time.', title: `found by ${who}`, why: 'x', blocks: true, about: 1, probe: `node {probes}/${folder}/pin.mjs` }];
     e.ok(['verdict', label, '-', '--code', codeOf(opened)], { cwd, input: JSON.stringify({ findings, covered: 'csv.txt' }) });
     git(cwd, 'add', '-A');
     git(cwd, 'commit', '-q', '-m', `review of ${who}`);
