@@ -1240,7 +1240,18 @@ export class Board {
   // a card cut from no requirement is its own requirement, and its criteria are its boundary
   boundaryOf(card) {
     if (card.kind === 'requirement') return { own: false, requirements: [card] };
-    const reqs = this.cardsOf([...this.lineage(card)]).filter((c) => c.kind === 'requirement' && c.id !== card.id).sort(byNo);
+    const reqs = [];
+    const seen = new Set([card.id]);
+    for (let level = this.cameFrom(card); level.length;) {
+      const next = [];
+      for (const c of level) {
+        if (seen.has(c.id)) continue;
+        seen.add(c.id);
+        if (c.kind === 'requirement') reqs.push(c);
+        next.push(...this.cameFrom(c));
+      }
+      level = next;
+    }
     if (reqs.length) return { own: false, requirements: reqs };
     return { own: true, requirements: [card], criteria: card.criteria };
   }
