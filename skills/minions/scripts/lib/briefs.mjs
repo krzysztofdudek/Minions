@@ -310,7 +310,6 @@ export function workerBrief(ctx, batch) {
     ...(logged ? [`   Never edit ${CHANGELOG}: the landing refuses a batch that does, and the release writes it from the cards. A card a user will notice carries its line in the report, under "changelog": the group (${GROUPS_TEXT}) and one line in the user's terms that says who meets the change and what changed for them, by the changelog rules (an existing card's line is mended, not repeated). A card nobody using the product notices carries none.`] : []),
     '4. Something outside your cards, a defect or an idea, goes into `found`. Do not fix it. A defect one command shows by exiting 1 gets that command as its `probe` and goes straight to Ready; anything else waits for the owner\'s word.',
     `   ${plainHowLine(b, 'Each found entry')} Give each found entry a difficulty, ${DIFFICULTY_HOW}.`,
-    `   Each found entry must ${BREAKS_HOW}. The tool refuses one that does neither.`,
     ...findingLines(b, cards, known),
     '5. Stuck, or a decision is not yours (the goal, a protection, anything that leaves this machine)? Stop. Report it "stuck": the question, context, 2-4 options and where each leads, your pick and why, what waits. The owner gets only what he can answer knowing just the product. Do not work around it.' + (cards.some((c) => c.kind === 'defect') ? ' A defect you cannot reproduce: report it "stuck" with "reproduced": false and what you tried.' : ''),
     '6. Everything committed: write your report as JSON into this file, with your file tool, not the shell:',
@@ -318,7 +317,7 @@ export function workerBrief(ctx, batch) {
     '',
     `{"cards": ${example},`,
     ' "not_covered": "what your proof does not show",',
-    ' "found": [{"title": "…", "plain": "…", "why": "…", "kind": "defect", "difficulty": "…", "breaks": {"card": <n>, "criterion": <k>, "quote": "…"}}],',
+    ' "found": [{"title": "…", "plain": "…", "why": "…", "kind": "defect", "difficulty": "…"}],',
     ` "exhibits": [{"card": ${JSON.stringify(n1)}, "path": "…", "caption": "…"}],`,
     ...(batch.result === 'show' ? [' "links": ["<an address to look at>"],'] : []),
     ' "notes": {"<area>": "3-5 lines, 600 characters max: where things are, traps, how to test"}}',
@@ -512,7 +511,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
       `2. Look first at what was only said: the proof lines and the [see] criteria.${cards.some((c) => c.changelog) || hasChangelog(reviewCheckout(ctx, review)) ? ` Judge each card's changelog line by the changelog rules: one idea in the user's terms, true of what landed, in the right group. A change a user meets with no line, or a line for one nobody notices, is a finding with "blocks": false.` : ''}`,
       `3. Hunt for what the criteria do not name. Write small probes of your own and run them. A probe is one command that exits 1 while the defect exists, and with another code when it cannot look (its setup broke): only exit 1 shows the defect. Keep probe files under ${path.join(probesDir(ctx.root), folder)}${path.sep} and name them in the command as {probes}/${folder}/<file>, so the fix is checked by running them again on any machine.`,
       rule4,
-      `5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. It waits as an idea, even with a probe that fails now, and the lead takes it into work only when a person using the product would plausibly hit it. Do not file a case a person using the product would not plausibly hit: one that would never happen, or would happen once a year to one person in a thousand.${known.length ? ' Do not report again what stands under Known already.' : ''}`,
+      `5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. It waits as an idea, even with a probe that fails now. File only what a person using the product would plausibly hit, never a case that happens once a year to one in a thousand.${known.length ? ' Do not report again what stands under Known already.' : ''}`,
     );
   }
   if (known.length) how.push('   To add to one of those cards, give the finding "adds_to": <its number> and "blocks": false.');
@@ -524,14 +523,13 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (flags.length) how.push(`${k++}. Changes to what protects: judge each one listed under What the tool saw. Clear it when it is right (a test that went with the code it tested, a probe whose card changed, a file that is meant to be large), with the reason in one line; that reason is shown as what you said, never as something seen. Doubt it when it loosens what protects the owner without a reason the cards give: write one plain line for him, and the lead asks him whether to keep the change or file the card that restores it. A verdict that leaves one unjudged is refused.`);
   const aboutNo = cards[0]?.no ?? 1;
   how.push(`${k++}. ${plainHowLine(b, 'Every finding, since any can become a card,')} "title" and "why" are for agents.${debt ? ' A drift entry may reach the owner as a question: write each of its parts the same way.' : ''} Give each finding a difficulty, ${DIFFICULTY_HOW}.`);
-  how.push(`${k++}. Every finding must ${BREAKS_HOW}. The tool refuses one that does neither.`);
+  how.push(`${k++}. Every finding must ${BREAKS_HOW}.`);
   how.push(
     `${k++}. One pass. Write your verdict as JSON into this file, with your file tool, not the shell:`,
     inboxFile(ctx, lbl),
     '',
     '{"findings": [{"title": "…", "plain": "…", "why": "what a user hits", "where": "file:line", "blocks": true,',
-    `               "probe": "<command>", "about": ${aboutNo}, "kind": "defect", "difficulty": "…",`,
-    `               "breaks": {"card": ${aboutNo}, "criterion": 1, "quote": "…"}}],`,
+    `               "probe": "<command>", "about": ${aboutNo}, "kind": "defect", "difficulty": "…"}],`,
     ` "covered": "what you read and probed", "not_covered": "what you did not look at"${flags.length ? `,\n "flags": [${(review.flags ?? []).slice(0, 2).map((f, i) => `{"flag": "${b.label(f.ref)}", ${i ? '"doubt": "<one plain line for the owner>"' : '"clear": "<why it is right>"'}}`).join(', ')}]` : ''}${debt ? ',\n "drift": [{"question": "…?", "context": "…", "options": ["<choice> => <what it leads to>", "…"], "recommend": 1, "because": "…", "meanwhile": 1}]}' : '}'}`,
     '',
     `Then run: ${ctx.cmd(`verdict ${lbl}${fromEnv ? '' : ` --code ${code || '<the code from your prompt>'}`}`)}`,

@@ -153,11 +153,11 @@ test('a found entry of a report carries references; a record written before refe
   fs.writeFileSync(path.join(wt, 'x.txt'), 'x');
   git(wt, 'add', '-A');
   git(wt, 'commit', '-q', '-m', '1: page');
-  const bad = JSON.stringify({ cards: { 1: { state: 'done', proof: 'x.txt' } }, found: [{ title: 'odd', plain: PLAIN, refs: ['nosystem'] }] });
+  const bad = JSON.stringify({ cards: { 1: { state: 'done', proof: 'x.txt' } }, found: [{ beyond: true, title: 'odd', plain: PLAIN, refs: ['nosystem'] }] });
   const r = e.run(['report', 'B1', '-'], { cwd: wt, input: bad });
   assert.equal(r.code, 1);
   assert.match(r.err, /found entry 1: "nosystem" has no system/);
-  const good = JSON.stringify({ cards: { 1: { state: 'done', proof: 'x.txt' } }, found: [{ title: 'odd', plain: PLAIN, kind: 'idea', refs: ['jira:Q-1', 'meet:standup'] }] });
+  const good = JSON.stringify({ cards: { 1: { state: 'done', proof: 'x.txt' } }, found: [{ beyond: true, title: 'odd', plain: PLAIN, kind: 'idea', refs: ['jira:Q-1', 'meet:standup'] }] });
   e.ok(['report', 'B1', '-'], { cwd: wt, input: good });
   assert.deepEqual(e.json(['show', '2']).refs, ['jira:Q-1', 'meet:standup']);
 

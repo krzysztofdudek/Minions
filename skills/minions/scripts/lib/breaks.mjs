@@ -1,7 +1,7 @@
 import { parseLabel } from './ids.mjs';
 import { cut } from './util.mjs';
 
-export const BREAKS_HOW = 'name and quote what it breaks: "breaks": {"requirement": <n>, "quote": "<its words>"}, {"card": <n>, "criterion": <k>, "quote": "<its words>"} for a criterion of an accepted card, or {"owner": "<D or Q>", "quote": "<his words>"} for words of the owner in a decision or an answer; or, when it breaks nothing written, "beyond": true';
+export const BREAKS_HOW = 'quote what it breaks: "breaks": {"card": <n>, "quote": "…"} for a criterion, {"requirement": <n>, "quote": "…"} or {"owner": "D<n>", "quote": "…"}; if it breaks nothing written, "beyond": true';
 
 const ELLIPSIS = /^(?:…|\.{3})+|(?:…|\.{3})+$/g;
 const loose = (t) => String(t ?? '').normalize('NFC').toLowerCase().replace(/[“”„«»"]/g, '"').replace(/[‘’`]/g, "'").replace(/\s+/g, ' ').trim();

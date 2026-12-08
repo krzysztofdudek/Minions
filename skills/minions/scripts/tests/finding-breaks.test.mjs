@@ -60,8 +60,8 @@ test('a blocking finding of a debt review that its probe confirms still goes fir
 test('the reviewer brief tells it not to file a case nobody using the product would plausibly hit, and to name what each finding breaks', withEnv({}, (e) => {
   landedOwnerCard(e);
   const brief = e.ok(['brief', 'V1']);
-  assert.match(brief, /^5\. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false\. It waits as an idea, even with a probe that fails now, and the lead takes it into work only when a person using the product would plausibly hit it\. Do not file a case a person using the product would not plausibly hit: one that would never happen, or would happen once a year to one person in a thousand\.$/m);
-  assert.match(brief, /^\d+\. Every finding must name and quote what it breaks: "breaks": \{"requirement": <n>, "quote": "<its words>"\}, .*; or, when it breaks nothing written, "beyond": true\. The tool refuses one that does neither\.$/m);
+  assert.match(brief, /^5\. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false\. It waits as an idea, even with a probe that fails now\. File only what a person using the product would plausibly hit, never a case that happens once a year to one in a thousand\.$/m);
+  assert.match(brief, /^\d+\. Every finding must quote what it breaks: "breaks": \{"card": <n>, "quote": "…"\} for a criterion, \{"requirement": <n>, "quote": "…"\} or \{"owner": "D<n>", "quote": "…"\}; if it breaks nothing written, "beyond": true\.$/m);
 }));
 
 test('the lead\'s brief on ideas takes one into Ready only when a person using the product would plausibly hit it, and asks the note to say so', withEnv({}, (e) => {
@@ -107,7 +107,7 @@ test('a finding that names nothing it breaks, or misquotes it, is refused with w
   inbox(e, 'V1', { findings: [finding()] });
   let r = e.run(['verdict', 'V1', '--code', code]);
   assert.notEqual(r.code, 0);
-  assert.match(r.all, /finding 1 \("long invoices drop their last line"\): it names nothing it breaks; name and quote what it breaks: "breaks": \{"requirement": <n>, "quote": "<its words>"\}, \{"card": <n>, "criterion": <k>, "quote": "<its words>"\} for a criterion of an accepted card, or \{"owner": "<D or Q>", "quote": "<his words>"\} for words of the owner in a decision or an answer; or, when it breaks nothing written, "beyond": true; nothing is recorded/);
+  assert.match(r.all, /finding 1 \("long invoices drop their last line"\): it names nothing it breaks; quote what it breaks: "breaks": \{"card": <n>, "quote": "…"\} for a criterion, \{"requirement": <n>, "quote": "…"\} or \{"owner": "D<n>", "quote": "…"\}; if it breaks nothing written, "beyond": true; nothing is recorded/);
   inbox(e, 'V1', { findings: [finding({ breaks: { card: 1, quote: 'the total is always rounded up' } })] });
   r = e.run(['verdict', 'V1', '--code', code]);
   assert.match(r.all, /card 1: its quote is not in what it names: copy the words exactly/);
@@ -125,7 +125,7 @@ test('a finding that names nothing it breaks, or misquotes it, is refused with w
   const report = (found) => e.run(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards: { 2: 'done' }, found }) });
   r = report([{ title: 'a side door', plain: PLAIN, kind: 'defect' }]);
   assert.notEqual(r.code, 0);
-  assert.match(r.all, /found entry 1 \("a side door"\): it names nothing it breaks; name and quote what it breaks: "breaks": /);
+  assert.match(r.all, /found entry 1 \("a side door"\): it names nothing it breaks; quote what it breaks: "breaks": /);
   assert.match(e.ok(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards: { 2: 'done' }, found: [{ title: 'a side door', plain: PLAIN, kind: 'defect', breaks: { card: 2, quote: 'a credit note lowers the total' } }] }) }), /filed 3 /);
   assert.deepEqual(e.json(['show', '3']).breaks, { card: 2, criterion: 1, quote: 'a credit note lowers the total' });
 }));

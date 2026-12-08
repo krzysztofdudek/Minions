@@ -101,12 +101,12 @@ test('a found entry carries for, needs, result and on; a takeover refuses what n
   fs.writeFileSync(path.join(wt, 'p.txt'), 'p\n');
   git(wt, 'add', '-A');
   git(wt, 'commit', '-q', '-m', '1: p');
-  const bad = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found: [{ title: 'x', plain: PLAIN, for: 'lead' }] }) });
+  const bad = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found: [{ beyond: true, title: 'x', plain: PLAIN, for: 'lead' }] }) });
   assert.match(bad.err, /found entry 1: for is owner/);
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found: [
-    { title: 'sign the release', plain: PLAIN, why: 'only he reaches production', kind: 'task', area: 'release', for: 'owner' },
-    { title: 'import on the test machine', plain: PLAIN, kind: 'task', area: 'import', needs: ['test-vm'] },
-    { title: 'a prototype', plain: PLAIN, kind: 'task', area: 'proto', result: 'show' },
+    { beyond: true, title: 'sign the release', plain: PLAIN, why: 'only he reaches production', kind: 'task', area: 'release', for: 'owner' },
+    { beyond: true, title: 'import on the test machine', plain: PLAIN, kind: 'task', area: 'import', needs: ['test-vm'] },
+    { beyond: true, title: 'a prototype', plain: PLAIN, kind: 'task', area: 'proto', result: 'show' },
   ] }) });
   assert.equal(e.json(['show', '2']).column, 'owner');
   assert.match(e.ok(['show', '3']), /^needs: test-vm \(this machine cannot reach it\)$/m);
@@ -164,11 +164,11 @@ test('a reviewer\'s finding keeps for and needs and refuses a value a card would
   git(wt, 'commit', '-q', '-m', '1: i');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   const code = e.ok(['review', '--debt']).match(/--code (\w+)/)[1];
-  const bad = e.run(['verdict', 'V1', '--code', code, '-'], { input: JSON.stringify({ findings: [{ title: 'x', plain: PLAIN, blocks: false, needs: ['a b'] }], covered: 'all' }) });
+  const bad = e.run(['verdict', 'V1', '--code', code, '-'], { input: JSON.stringify({ findings: [{ beyond: true, title: 'x', plain: PLAIN, blocks: false, needs: ['a b'] }], covered: 'all' }) });
   assert.match(bad.err, /finding 1 \("x"\): needs is a list of names/);
   e.ok(['verdict', 'V1', '--code', code, '-'], { input: JSON.stringify({ findings: [
-    { title: 'drops rows on the test machine', plain: PLAIN, why: 'rows go missing', blocks: false, about: 1, kind: 'task', needs: ['test-vm'] },
-    { title: 'rotate the production key', plain: PLAIN, why: 'only he reaches it', blocks: false, about: 1, kind: 'task', for: 'owner' },
+    { beyond: true, title: 'drops rows on the test machine', plain: PLAIN, why: 'rows go missing', blocks: false, about: 1, kind: 'task', needs: ['test-vm'] },
+    { beyond: true, title: 'rotate the production key', plain: PLAIN, why: 'only he reaches it', blocks: false, about: 1, kind: 'task', for: 'owner' },
   ], covered: 'all' }) });
   assert.match(e.ok(['show', '2']), /^needs: test-vm \(this machine cannot reach it\)$/m);
   assert.equal(e.json(['show', '3']).column, 'owner');

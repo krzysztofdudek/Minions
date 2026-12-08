@@ -152,7 +152,7 @@ test('the owner\'s keep on a doubted change covers what he was asked about: more
   commitFile(wt, 'tests/a.test.mjs', 'one\n', '1: trim the test');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   const r1 = e.ok(['review', 'B1']);
-  inbox(e, 'V1', { findings: [{ title: 'the parser drops the last line', plain: 'The last line of an import is lost.', why: 'a user loses data', about: 1, blocks: true }], flags: [{ flag: 'B1', doubt: DOUBT }] });
+  inbox(e, 'V1', { findings: [{ beyond: true, title: 'the parser drops the last line', plain: 'The last line of an import is lost.', why: 'a user loses data', about: 1, blocks: true }], flags: [{ flag: 'B1', doubt: DOUBT }] });
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(r1)], { cwd: wt }), /^V1 changes/m);
   e.ok(['ask', ...ASK, '--act', '2 restore B1']);
   e.ok(['lead', 'L1', '--asked', 'Q1', '--note', 'his checks']);
@@ -217,7 +217,7 @@ test('a batch sent back after a clearance and reported at another tip is judged 
   commitFile(wt, 'tests/a.test.mjs', 'one\n', '1: trim the test');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   const r1 = e.ok(['review', 'B1']);
-  inbox(e, 'V1', { findings: [{ title: 'the parser drops the last line', plain: 'The last line of an import is lost.', why: 'a user loses data', about: 1, blocks: true }], flags: [{ flag: 'B1', clear: 'the cases went with the code they tested' }] });
+  inbox(e, 'V1', { findings: [{ beyond: true, title: 'the parser drops the last line', plain: 'The last line of an import is lost.', why: 'a user loses data', about: 1, blocks: true }], flags: [{ flag: 'B1', clear: 'the cases went with the code they tested' }] });
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(r1)], { cwd: wt }), /^V1 changes/m);
   commitFile(wt, 'tests/b.test.mjs', 'one\n', '1: trim another test');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });

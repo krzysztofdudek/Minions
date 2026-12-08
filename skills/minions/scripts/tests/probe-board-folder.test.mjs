@@ -76,7 +76,7 @@ test('a reviewer finding whose probe names a script of the board folder by its f
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   writeProbeFile(e, 'V1/safe.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('safe.txt') ? 0 : 1);\n");
   const v1 = e.ok(['review', 'B1']);
-  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [{ plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', blocks: true, about: 1, probe: `node ${path.join(e.dir, '.minions', 'probes', 'V1', 'safe.mjs')}` }], covered: 'everything' }));
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [{ beyond: true, plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', blocks: true, about: 1, probe: `node ${path.join(e.dir, '.minions', 'probes', 'V1', 'safe.mjs')}` }], covered: 'everything' }));
   const out = e.ok(['verdict', 'V1', '--code', codeOf(v1)], { cwd: wt });
   assert.match(out, /"unsafe": the probe names a file of the board's folder/);
   assert.equal(e.events().filter((x) => x.do === 'probe.add').length, 0);
@@ -90,7 +90,7 @@ test('a reviewer finding whose probe names a script of the board folder by a rel
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   fs.writeFileSync(path.join(e.dir, '.minions', 'check.mjs'), 'process.exit(0)\n');
   const v1 = e.ok(['review', 'B1']);
-  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [{ plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', blocks: true, about: 1, probe: 'node .minions/check.mjs' }], covered: 'everything' }));
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [{ beyond: true, plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', blocks: true, about: 1, probe: 'node .minions/check.mjs' }], covered: 'everything' }));
   const out = e.ok(['verdict', 'V1', '--code', codeOf(v1)], { cwd: wt });
   assert.match(out, /"unsafe": its probe passes \(R\d+\): it becomes a card, not a blocker/);
   assert.doesNotMatch(out, /confirmed finding/);

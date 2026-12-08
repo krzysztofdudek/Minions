@@ -10,7 +10,7 @@ function changesWithProbe(e, wt) {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'safe.mjs'), "import fs from 'node:fs';\nprocess.exit(fs.existsSync('safe.txt') ? 0 : 1);\n");
   const v1 = e.ok(['review', 'B1']);
-  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [{ plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', blocks: true, about: 1, probe: 'node {probes}/V1/safe.mjs' }], covered: 'everything' }));
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [{ beyond: true, plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', blocks: true, about: 1, probe: 'node {probes}/V1/safe.mjs' }], covered: 'everything' }));
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(v1)], { cwd: wt }), /V1 changes: B1 back to w1 · 1 confirmed finding \(P1\)/);
 }
 
@@ -128,7 +128,7 @@ test('a finding whose probe names a script by its full path outside the board is
   const red = path.join(e.base, 'elsewhere', 'red.mjs');
   fs.mkdirSync(path.dirname(red), { recursive: true });
   fs.writeFileSync(red, 'process.exit(1)\n');
-  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [{ plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', about: 1, probe: `node ${red}` }], covered: 'everything' }));
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [{ beyond: true, plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', about: 1, probe: `node ${red}` }], covered: 'everything' }));
   const out = e.ok(['verdict', 'V1', '--code', codeOf(v1)], { cwd: wt });
   assert.match(out, /^"unsafe": the probe names .*red\.mjs by its full path, outside the board's folder: .*: it becomes a card without it$/m);
   assert.match(out, /^V1 approve: B1 · 1 card filed/m);
