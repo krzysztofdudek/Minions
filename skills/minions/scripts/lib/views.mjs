@@ -9,7 +9,7 @@ import { health, healthDetail, wordsHealth, stats, targetTip, probesAtTip } from
 import { criterionText } from './input.mjs';
 import { farText } from './boards.mjs';
 import { runLine, runCommand } from './runs.mjs';
-import { knownRedLines } from './gates.mjs';
+import { knownRedLines, sweptProbes } from './gates.mjs';
 import { whenText } from './config.mjs';
 import { runProbe, runWaitingProbes } from './probes.mjs';
 import { cut, short, secs, pidAlive, nowIso, Refusal, plural, lineDiff, dirLock, readJson, writeJson, randomBase36 } from './util.mjs';
@@ -952,18 +952,26 @@ export function cmdList(ctx) {
 
 export function cmdProbes(ctx) {
   const b = ctx.board();
+  const when = b.config.probesWhen();
+  const standingCount = b.standingProbes(undefined).length;
+  const sweptCount = sweptProbes(b, undefined).length;
+  const summary = typeof when === 'number' ? { when, standing: standingCount, every: sweptCount, release: standingCount - sweptCount } : { when, standing: standingCount };
+  const text = typeof when === 'number'
+    ? `standing probes: ${sweptCount} run ${whenText(when)} (for the cards of the last ${plural(b.config.get('probes.recent'), 'landing')} and any red), ${standingCount - sweptCount} only before a release`
+    : `standing probes: ${standingCount} run ${when === 'landing' ? 'before every landing' : 'only before a release'}`;
   const rows = [];
   for (const p of b.probes.values()) {
     const c = b.cards.get(p.card);
     const last = b.lastRun((r) => r.probe === p.id && r.state === 'done') ?? b.runs.get(p.run);
-    const standing = !p.retired && c && b.column(c) === 'done';
+    const standing = !p.retired && c && b.isDone(c);
     rows.push({
       line: `P${p.no} card ${c?.no}${p.retired ? ' · retired' : standing ? ' · standing' : ''}${p.exclusive ? ' · runs alone' : ''} · last ${last ? (last.exit === 0 && !last.tampered ? 'green' : last.tampered ? 'tampered' : 'red') + ` (R${last.no})` : 'never run'} · ${cut(p.cmd, 70)}`,
       json: { label: `P${p.no}`, card: c?.no, cmd: p.cmd, retired: !!p.retired, standing, exclusive: !!p.exclusive, last: last ? { run: `R${last.no}`, exit: last.exit } : null },
     });
   }
-  if (ctx.json) return { probes: rows.map((r) => r.json) };
+  if (ctx.json) return { summary, probes: rows.map((r) => r.json) };
   if (!rows.length) ctx.out('no probes');
+  else ctx.out(text);
   rows.forEach((r) => ctx.out(r.line));
 }
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
-import { withEnv, makeRepo, commitFile, git, codeOf, trackEvents, cloneRepo, parts } from './helpers.mjs';
+import { withEnv, makeRepo, commitFile, git, codeOf, trackEvents, cloneRepo, parts, midday } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 import { quote } from '../lib/util.mjs';
 
@@ -68,7 +68,21 @@ async function served(root, fn) {
   }
 }
 
-test('a record in a folder under a repository\'s top works whole: add, dispatch, report, land, review and the page, each card in its own repository', withEnv({ git: false }, async (e) => {
+// The page and the commands must agree on "today". One zone for the whole run keeps every read on one local day, so a run across midnight cannot split them.
+function oneLocalDay(fn) {
+  return async (t) => {
+    const zone = process.env.TZ;
+    Object.assign(process.env, midday());
+    try {
+      return await fn(t);
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
+  };
+}
+
+test('a record in a folder under a repository\'s top works whole: add, dispatch, report, land, review and the page, each card in its own repository', oneLocalDay(withEnv({ git: false }, async (e) => {
   const workspace = checked(e, path.join(e.base, 'Workspace'), 'workspace');
   const api = checked(e, path.join(e.base, 'code', 'api'), 'api');
   const web = checked(e, path.join(e.base, 'code', 'web'), 'web');
@@ -163,7 +177,7 @@ test('a record in a folder under a repository\'s top works whole: add, dispatch,
     m.ok(['add', 'from the page', '--repo', 'web', '--c', '[see] there', '--words', 'w']);
     assert.match(m.ok(['show', '5']), /· repo web · /);
   });
-}));
+})));
 
 test('a board in a topic folder counts as side work only commits that touch its folder, and its debt review covers that folder and what its batches changed', withEnv({ git: false }, (e) => {
   const workspace = makeRepo(path.join(e.base, 'Workspace'));

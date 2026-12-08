@@ -66,7 +66,7 @@ test('tree: a card with two tags stands under each, and each names the other', w
   assert.deepEqual(rowsOf(run, 'release:1'), [1]);
   assert.deepEqual(rowsOf(run, 'release:2'), [1]);
   assert.match(run('placeRel(treeOf(M()).P.rows[1], null)'), /release:1.*·.*release:2/, 'in All work its place names both tags');
-  assert.equal(run('placeRel(treeOf(M()).P.rows[1], "release:1")'), '<span class="wa">no area</span>', 'inside release:1 it is only its area');
+  assert.equal(run('placeRel(treeOf(M()).P.rows[1], "release:1")'), '', 'inside release:1 a card with no area names nothing');
 }));
 
 test('tree: branches nest as deep as the parents go, each keyed by its tag, and an address opens every branch above', withEnv({ git: false }, (e) => {

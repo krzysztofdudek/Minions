@@ -133,7 +133,8 @@ test('Work: a focus picks one place and keeps the whole tree with the path above
     assert.doesNotMatch(await text(page, '#hdr'), /feature:a/);
     await page.click('[data-k="nav-work"]');
     await hash(page, '#/work/feature:a');
-    await page.click('[data-k="w-x-focus"]');
+    assert.equal(await page.$$eval('[data-k="w-x-focus"]', (l) => l.length), 0, 'the place chosen in the tree is not repeated above the list');
+    await page.click('[data-k="wp-all"]');
     await hash(page, '#/work');
     await page.fill('#bsearch', 'part');
     await page.click('[data-k="ws-branch-part:a1"]');
@@ -266,7 +267,7 @@ test('Work: a limited tree shows only branches with a match, each tag on its own
     await other.goto(address);
     await other.waitForSelector('#insp-title');
     assert.deepEqual({ rows: await rows(other), line: await text(other, '[data-k="w-lim"]'), title: await text(other, '#insp-title') }, shown);
-    assert.equal(shown.line, 'Branch release:1 × Waiting on another card card 1 holds 3 others “mail” × 3 cards Clear');
+    assert.equal(shown.line, 'Waiting on another card card 1 holds 3 others “mail” × 3 cards Clear');
     await other.click('[data-k="w-clear"]');
     await hash(other, '#/work/-/3');
     await work(other, url, '/feature:gone');
