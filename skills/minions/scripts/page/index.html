@@ -1456,18 +1456,44 @@ function sinceMoment() { return S.sinceToday ? null : S.lookedAt; }
 function sinceWords() { const m = sinceMoment(); return m ? 'since you last looked, ' + (sameDay(m, now()) ? 'at ' + clock(m) : 'on ' + dayLabel(m) + ' at ' + clock(m)) : 'since the start of today'; }
 function sinceFrom(today) { if (today === S.sinceToday) return; S.sinceToday = today; if (S.ready) setTimeout(() => loadState('act'), 0); }
 function stateUrl() { const m = sinceMoment(); return 'state' + (m ? '?since=' + encodeURIComponent(new Date(m).toISOString()) : ''); }
-let loading = null, loadAgain = null;
-async function getJson(url) {
+let loading = null, loadAgain = null, askTimer = null;
+async function getJson(url, seen = {}) {
   const r = await fetch(url, { cache: 'no-store' });
   if (!r.ok) { const t = await r.text(); let msg = t; try { msg = JSON.parse(t).error || t; } catch (e) {} throw new Error(msg || ('the server answered ' + r.status)); }
+  seen.rebuilding = r.headers.get('x-minions-rebuilding') === '1';
   return r.json();
+}
+// the server answers at once while the board is being rebuilt, or before it is built: the page asks again until it has the board
+// an act of his that finds the board being rebuilt is asked again as an act for OWN_WAIT: the first board that comes back changed is shown at once, not held as a change in the background
+const OWN_WAIT = 10000;
+let ownUntil = 0;
+function askAgain(reason) {
+  clearTimeout(askTimer);
+  if (reason === 'act' && now() >= ownUntil) ownUntil = now() + OWN_WAIT;
+  askTimer = setTimeout(() => { askTimer = null; loadState(now() < ownUntil ? 'act' : 'again'); }, 500);
+}
+function setRebuilding(on) {
+  if (!!S.rebuilding === on) return;
+  S.rebuilding = on;
+  if (S.ready) renderRail();
 }
 function loadState(reason) {
   // a refresh that an act asks for keeps its reason while another refresh is in flight, so it is shown at once and not held as a background change
   if (loading) { if (reason === 'act' || !loadAgain) loadAgain = reason; return loading; }
-  loading = getJson(stateUrl()).then((st) => {
+  const seen = {};
+  loading = getJson(stateUrl(), seen).then((st) => {
     S.fetchedAt = now();
-    if (S.ready && reason !== 'act' && S.loadErr == null && !S.stale && S.connected && timeless(S.data) === timeless(st)) { S.lastUpdate = now(); refreshDetails(); return; }
+    if (st.building) {
+      S.building = true;
+      if (S.ready) setRebuilding(true); else skeleton();
+      askAgain(reason);
+      return;
+    }
+    S.building = false;
+    setRebuilding(!!seen.rebuilding);
+    if (seen.rebuilding) askAgain(reason);
+    // an act's answer that is still being rebuilt and is the board on screen is not drawn again; a changed one is drawn when it comes
+    if (S.ready && (reason !== 'act' || seen.rebuilding) && S.loadErr == null && !S.stale && S.connected && timeless(S.data) === timeless(st)) { S.lastUpdate = now(); refreshDetails(); return; }
     S.data = st; S.loadErr = null; S.lastUpdate = now();
     S.M = buildModel(st);
     const first = !S.ready;
@@ -1816,7 +1842,7 @@ function unsyncedHtml(L) {
   return '<div class="unsynced" data-k="rail-unsynced" title="' + esc(u.why) + '"><span class="lamp warn" aria-hidden="true"></span><span class="full">Record unsynced since ' + esc(unsyncedSince(u)) + '</span><span class="short">Unsynced</span></div>';
 }
 function updText() { if (!S.lastUpdate) return 'just now'; const s = Math.max(0, Math.round((now() - S.lastUpdate) / 1000)); return s < 1 ? 'just now' : s < 60 ? s + ' s ago' : ago(S.lastUpdate); }
-function connWords() { return S.connected ? 'Page updated <span class="upd">' + updText() + '</span>' : 'Reconnecting…' + (S.asOf ? ' · as of ' + clock(S.asOf) : ''); }
+function connWords() { if (S.connected && S.rebuilding) return 'Updating the board…'; return S.connected ? 'Page updated <span class="upd">' + updText() + '</span>' : 'Reconnecting…' + (S.asOf ? ' · as of ' + clock(S.asOf) : ''); }
 function connHtml() {
   if (S.connected) return '<div class="conn" title="Connected to the board server"><span class="lamp live" aria-hidden="true"></span><span class="full">' + connWords() + '</span></div>';
   return '<div class="conn warn" title="The board lost its connection to the server"><span class="lamp warn" aria-hidden="true"></span><span class="full">' + connWords() + '</span><span class="short">Offline</span></div>';
@@ -3911,7 +3937,7 @@ app.addEventListener('scroll', () => {
 }, true);
 function skeleton(err) {
   $('#rail').innerHTML = '<div class="brand"><i aria-hidden="true"></i><b>MINIONS</b></div><div class="loop"><b>&nbsp;</b><small>&nbsp;</small></div><nav class="nav" aria-label="Screens">' + SCREENS.map((s) => '<a href="#/' + s.id + '">' + ic(s.id) + '<span class="nl">' + s.label + '</span></a>').join('') + '</nav><div class="railfoot">' + connHtml() + '</div>';
-  $('#hdr').innerHTML = '<div class="ht"><div class="kicker">Minions</div><h1 id="h1" tabindex="-1">' + (err ? 'The board cannot be loaded' : 'Loading the board…') + '</h1><div class="sub">' + (err ? esc(err) + ' · it tries again when the server answers' : '&nbsp;') + '</div></div>';
+  $('#hdr').innerHTML = '<div class="ht"><div class="kicker">Minions</div><h1 id="h1" tabindex="-1">' + (err ? 'The board cannot be loaded' : 'Loading the board…') + '</h1><div class="sub">' + (err ? esc(err) + ' · it tries again when the server answers' : S.building ? 'The board is being built. It appears here when it is ready.' : '&nbsp;') + '</div></div>';
   const sk = '<div class="pane" style="padding:18px"><span class="skel" style="width:60%"></span><span class="skel" style="width:85%"></span><span class="skel" style="width:72%"></span><span class="skel" style="width:40%"></span></div>';
   $('#body').className = 'body turn' + (S.mode === 'wide' ? '' : compact() ? ' one' : ' two');
   $('#body').innerHTML = sk + (compact() ? '' : sk) + (S.mode === 'wide' ? sk : '');

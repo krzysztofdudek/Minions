@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { withEnv, script, commitFile, parts, SCRIPT, stopServer, track, PATIENCE } from './helpers.mjs';
+import { withEnv, script, commitFile, parts, SCRIPT, stopServer, track, PATIENCE, until } from './helpers.mjs';
 import { append, NEXT } from '../lib/store.mjs';
 
 // the dev container installs Playwright globally; a machine without it (the CI runners) has no browser to drive
@@ -291,6 +291,8 @@ test('on a board where no tag has a parent the tree is the flat list of tags wit
     await page.evaluate(() => window.__minions.reload());
     await page.waitForSelector('#plan-b .tree');
     assert.equal(await page.$$eval('[data-k="tree-flat"]', (l) => l.length), 0, 'no hint box stands above the places');
+    // a board that has just changed is answered from the board held, marked as being rebuilt: the places are read once they are all there
+    await until('the places of the board are shown', async () => JSON.stringify(await page.$$eval('#wplaces > .tb', (l) => l.map((x) => x.dataset.branch))) === JSON.stringify(['release:1', 'release:2', 'bugfixes', '~all', '~notag']));
     assert.deepEqual(await page.$$eval('#wplaces > .tb', (l) => l.map((x) => x.dataset.branch)), ['release:1', 'release:2', 'bugfixes', '~all', '~notag']);
     e.ok(['tag', 'release:1', '--parent', 'bugfixes', '--words', 'w']);
     await page.evaluate(() => window.__minions.reload());
@@ -302,6 +304,8 @@ test('on a board where no tag has a parent the tree is the flat list of tags wit
     await work(page, url, '?view=changed');
     await page.reload();
     await page.waitForSelector('#plan-b .tree');
+    // the moment is shown once it is answered from its own state; until then the board held is shown, marked as being rebuilt
+    await until('the card changed since the owner last looked is shown', async () => JSON.stringify(await page.$$eval('#plan-b [data-act="tcard"]', (l) => l.map((b) => b.dataset.arg))) === JSON.stringify(['~all|2']));
     assert.match(await text(page, '[data-k="w-lim"]'), /^Changed since you last looked, at \d\d:\d\d Count from the start of today 1 card Clear$/);
     assert.deepEqual(await page.$$eval('#plan-b [data-act="tcard"]', (l) => l.map((b) => b.dataset.arg)), ['~all|2']);
     await page.click('[data-k="tc-~all-2"]');
