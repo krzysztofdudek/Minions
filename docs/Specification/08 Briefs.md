@@ -261,7 +261,7 @@ While the engine is on and a lead runner can still take it, the engine does; oth
 
 ### 8.5 Budgets
 
-The static text of a worker's brief stays under 3000 characters, that of a reviewer's or a lead's brief under 2750; the cards' documents are not static text and have their own budget (8.1).
+The static text of a worker's or a lead's brief stays under 3000 characters, that of a reviewer's brief under 2750; the cards' documents are not static text and have their own budget (8.1).
 A test asserts it.
 The digest of `next` for a board of 200 cards stays under 3000 characters.
 A test asserts it.
