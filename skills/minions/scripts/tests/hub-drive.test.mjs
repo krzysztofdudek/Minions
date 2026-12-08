@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { withEnv, makeRepo, script, git } from './helpers.mjs';
+import { withEnv, makeRepo, script, git, explainFailure } from './helpers.mjs';
 import { engineDriver, engineLockDir } from '../lib/engine.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { S, WORKER, WAITS, state, rescanned, startHub, stopHub, until, home, board, column, eventsOf, agentsDone, hubsText } from './hub-drive-kit.mjs';
 
-test('hub drives every board whose engine is on, each in an engine process of its own; a serve or a second hub refuses and names it; a stop leaves the engines on and a restart goes on', withEnv({ git: false }, async (e) => {
+test('hub drives every board whose engine is on, each in an engine process of its own; a serve or a second hub refuses and names it; a stop leaves the engines on and a restart goes on', withEnv({ git: false }, explainFailure(async (e) => {
   const h1 = home(e, 'home1', { hub: { find: [path.join(e.base, 'boards', '*')] } });
   const h2 = home(e, 'home2', { hub: { find: [path.join(e.base, 'boards', '*')] } });
   const alpha = board(e, 'alpha', { worker: WAITS });
@@ -105,7 +105,7 @@ test('hub drives every board whose engine is on, each in an engine process of it
     await stopHub(e, h1, hub.child);
     await agentsDone([alpha, beta, off]);
   }
-}));
+})));
 
 test('a shared board names the machine that drives it; an engine on another machine does not drive it and names that machine; the owner\'s words move it', withEnv({ git: false }, async (e) => {
   const one = home(e, 'one', { machine: 'one' });
