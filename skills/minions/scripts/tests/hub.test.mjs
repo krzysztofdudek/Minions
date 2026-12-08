@@ -5,8 +5,8 @@ import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { withEnv, makeRepo, SCRIPT, PATIENCE, stopByCommand, track, boardOf } from './helpers.mjs';
-import { pagePiece, hubPage } from '../lib/hub.mjs';
-import { PAGE_FILE } from '../lib/server.mjs';
+import { pagePiece, hubPage, hubState, boardSummary } from '../lib/hub.mjs';
+import { PAGE_FILE, makeServer } from '../lib/server.mjs';
 
 function raw(url, { method = 'GET', path: p = '/', headers = {}, body } = {}) {
   const u = new URL(url);
@@ -258,3 +258,33 @@ test('hub: the board name in a put-off item ends in an ellipsis inside its frame
   assert.match(source, /^\.chip \.ct \{[^}]*min-width: 0;[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/m, 'a flex box ignores text-overflow on its own text, so the name sits in a span of its own');
 });
 
+
+test('hub: a board whose page it serves is summed up by that page\'s own thread, which says what the hub itself would; when that thread fails, the hub sums it up itself', withEnv({}, async (e) => {
+  e.ok(['init', 'summed up elsewhere', '--words', 'go']);
+  e.ok(['add', 'a card', '--c', 'it works', '--words', 'w']);
+  e.ok(['ask', 'Which colour?', '--words', 'w']);
+  const made = makeServer(e.dir, { allowHosts: [] });
+  try {
+    const there = await made.state.summary(process.pid);
+    const here = boardSummary(e.dir, process.pid);
+    for (const k of ['key', 'goal', 'columns', 'waiting', 'tags', 'error']) assert.deepEqual(there[k], here[k], k);
+    assert.deepEqual(there.items.map((x) => x.item), here.items.map((x) => x.item));
+
+    const asked = [];
+    const servedBy = (root) => ({ summary: async (pid) => { asked.push([root, pid]); return { ...here, goal: 'from its thread' }; } });
+    const cache = new Map();
+    const st = hubState([e.dir], cache, [], 7, new Map(), process.env, { servedBy });
+    assert.ok(st instanceof Promise, 'the answer waits for the thread');
+    assert.equal((await st).boards[0].goal, 'from its thread');
+    assert.deepEqual(asked, [[e.dir, 7]]);
+    assert.equal(hubState([e.dir], cache, [], 7, new Map(), process.env, { servedBy }).boards[0].goal, 'from its thread', 'a summary of an unchanged board is held');
+
+    const failing = () => ({ summary: async () => { throw new Error('the state worker stopped'); } });
+    assert.equal((await hubState([e.dir], new Map(), [], 7, new Map(), process.env, { servedBy: failing })).boards[0].goal, 'summed up elsewhere');
+    assert.equal(hubState([e.dir], new Map(), [], 7, new Map(), process.env).boards[0].goal, 'summed up elsewhere', 'with no page served, the hub sums the board up at once');
+  } finally {
+    made.state.close();
+    made.changes.close();
+    made.server.close();
+  }
+}));

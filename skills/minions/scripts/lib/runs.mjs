@@ -76,6 +76,29 @@ function takeExclusive(lock, check) {
   });
 }
 
+// A wrapper started for a command that waits on it (a check, a sweep, a landing's check) ends its command when that command is
+// gone, also when it was killed and could not clean up; a detached run and an agent's run carry no parent and outlive it on purpose.
+const PARENT_LOOK_MS = 200;
+
+function parentGone(parent) {
+  return process.ppid !== parent || !pidAlive(parent);
+}
+
+function onParentGone(parent, fn) {
+  if (!parent) return () => {};
+  const t = setInterval(() => {
+    if (!parentGone(parent)) return;
+    clearInterval(t);
+    fn();
+  }, PARENT_LOOK_MS);
+  t.unref();
+  return () => clearInterval(t);
+}
+
+function removeFiles(files) {
+  for (const f of files) if (f) fs.rmSync(f, { force: true });
+}
+
 // a probe a time limit stops cannot remove its own folder, so the run that started it does
 async function removeTempFolder(dir) {
   for (let i = 0; ; i++) {
@@ -89,9 +112,12 @@ async function removeTempFolder(dir) {
   }
 }
 
-export async function execMain(arg) {
-  const spec = readJson(execSpecFile(arg), null);
+export async function execMain(arg, parent = null) {
+  const specFile = execSpecFile(arg);
+  const spec = readJson(specFile, null);
   if (!spec) return 2;
+  parent = spec.parent ?? parent;
+  let orphaned = false;
   let release = null;
   if (spec.lock && spec.handover) {
     // the command that started this one holds the lock until this one ends: waiting for it here would never end
@@ -140,6 +166,11 @@ export async function execMain(arg) {
       resolve({ exit: 127 });
       return;
     }
+    const unwatch = onParentGone(parent, () => {
+      orphaned = true;
+      killTree(child.pid);
+    });
+    child.on('close', unwatch);
     const timer = spec.timeout ? setTimeout(() => {
       timedOut = true;
       if (inGroup) {
@@ -169,6 +200,10 @@ export async function execMain(arg) {
     result.commit = g.status === 0 ? g.stdout.trim() : null;
   }
   if (release) release();
+  if (orphaned || (parent && parentGone(parent))) {
+    removeFiles([spec.result, spec.log, spec.parent ? specFile : null]);
+    return 0;
+  }
   writeResult(spec.result, result);
   return 0;
 }
@@ -237,7 +272,7 @@ function execOnce(ctx, { cmd, cwd, timeout, lock, check, log }) {
   // the wait is told by this process, whose output reaches the person at the terminal and whoever runs the tool inside its own process; the wrapper then takes the lock over, since it and its check can outlive this process when it is killed
   const release = lock ? takeExclusive(lock, check) : null;
   try {
-    writeJson(specFile, { cmd, cwd, set: runSet(ctx, cwd), shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, check, lock: lock ?? undefined, handover: release?.token }, { mode: 0o600 });
+    writeJson(specFile, { cmd, cwd, set: runSet(ctx, cwd), shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, check, lock: lock ?? undefined, handover: release?.token, parent: process.pid }, { mode: 0o600 });
     spawnSync(process.execPath, [SCRIPT, '_exec', specFile], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: inherited(ctx) });
   } finally {
     if (release) release();
@@ -387,7 +422,7 @@ function together(ctx, prepared, limit, many, calm) {
     fs.writeFileSync(x.log, '');
     writeJson(x.file, { cmd, cwd: x.o.cwd, set: runSet(ctx, x.o.cwd), shell: ctx.board().config.get('shell'), log: x.log, result: x.result, timeout: x.o.timeout, check: x.o.check }, { mode: 0o600 });
   }
-  writeJson(many, { limit: Math.max(1, limit), calm, jobs: prepared.map((x) => ({ file: x.file, result: x.result, alone: x.alone })) }, { mode: 0o600 });
+  writeJson(many, { limit: Math.max(1, limit), calm, parent: process.pid, jobs: prepared.map((x) => ({ file: x.file, result: x.result, alone: x.alone })) }, { mode: 0o600 });
   const started = clockMs();
   spawnSync(process.execPath, [SCRIPT, '_exec-many', many], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: inherited(ctx) });
   const ended = clockMs();
@@ -419,10 +454,16 @@ export async function execManyMain(arg) {
   let alone = false;
   let red = false;
   let waiting = null;
+  let gone = false;
+  let pump = () => {};
+  const unwatch = onParentGone(spec.parent, () => {
+    gone = true;
+    pump();
+  });
   let said = false;
   await new Promise((done) => {
-    const pump = () => {
-      while (!red && !alone && next < jobs.length && running < spec.limit && !(jobs[next].alone && running > 0)) {
+    pump = () => {
+      while (!gone && !red && !alone && next < jobs.length && running < spec.limit && !(jobs[next].alone && running > 0)) {
         // a job starts only while the machine is calm; the pump looks again shortly, and says once that it waits
         const busy = spec.calm ? busyLoad() : null;
         if (busy !== null) {
@@ -439,17 +480,20 @@ export async function execManyMain(arg) {
         const job = jobs[next++];
         running++;
         if (job.alone) alone = true;
-        execMain(job.file).catch(() => {}).then(() => {
+        execMain(job.file, spec.parent).catch(() => {}).then(() => {
           running--;
           if (job.alone) alone = false;
           if ((readJson(job.result, null)?.exit ?? 1) !== 0) red = true;
           pump();
         });
       }
-      if (!running && (red || next >= jobs.length)) done();
+      if (!running && (gone || red || next >= jobs.length)) done();
     };
     pump();
   });
+  unwatch();
+  clearTimeout(waiting);
+  if (gone || (spec.parent && parentGone(spec.parent))) removeFiles([arg, ...jobs.flatMap((j) => [j.file, j.result, readJson(j.file, null)?.log])]);
   return 0;
 }
 

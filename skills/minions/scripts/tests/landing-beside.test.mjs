@@ -197,8 +197,13 @@ test('engine: a standing probe sweep runs beside the rounds, so a batch reported
     assert.equal(of(e, 'gate').length, sweeps, 'the sweep of B2 has not ended when B3 lands');
   } finally {
     fs.writeFileSync(release, '');
-    await engine.stop();
-    await settle(e);
+    // the gate is recorded when the sweep ends, and on Windows a stopped engine ends at once: the sweep must end while the engine runs
+    try {
+      if (fs.existsSync(started)) await during('the sweep of B2 records its gate', () => of(e, 'gate').length > sweeps);
+    } finally {
+      await engine.stop();
+      await settle(e);
+    }
   }
   const gate = of(e, 'gate')[sweeps];
   assert.equal(gate.state, 'green');
