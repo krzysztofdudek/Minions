@@ -201,7 +201,13 @@ test('Rules: a rule that names the rule it holds over shows so, and in the detai
     const lost = '#insp [data-k="t-rules"] .ru[data-rule="D4"]';
     assert.ok(await page.$eval(lost, (x) => x.classList.contains('lost')));
     assert.match(await text(page, lost), /gives way here to D5/);
-    assert.equal(await page.$eval(lost + ' .rt', (x) => getComputedStyle(x).textDecorationLine), 'line-through');
+    // the page draws the board again when its own moment's state arrives, which replaces the element read here: the read waits until it is drawn
+    let struck = '';
+    await until('the rule given way to is struck through', async () => {
+      struck = await page.$eval(lost + ' .rt', (x) => getComputedStyle(x).textDecorationLine).catch(() => '');
+      return struck === 'line-through';
+    });
+    assert.equal(struck, 'line-through');
   } finally {
     await browser.close();
     await stopServer(e, child);
