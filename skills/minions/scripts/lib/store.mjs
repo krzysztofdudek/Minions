@@ -235,7 +235,8 @@ function readInto(held, file, known) {
   return held.events.length - before;
 }
 
-// null when a file the process read was removed, replaced or changed other than by appending: then everything is read again
+// null when a file the process read was removed, replaced or changed other than by appending (a change that did not make it
+// longer is a rewrite): then everything is read again
 function caughtUp(held, files) {
   for (const file of held.files.keys()) if (!files.includes(file)) return null;
   const grown = [];
@@ -247,7 +248,7 @@ function caughtUp(held, files) {
     }
     const st = fileStat(file);
     if (st && st.ino === known.ino && st.size === known.size && st.mtimeMs === known.mtimeMs) continue;
-    if (!st || st.ino !== known.ino || st.size < known.done || !sameEdge(file, known)) return null;
+    if (!st || st.ino !== known.ino || st.size <= known.size || !sameEdge(file, known)) return null;
     grown.push([file, known]);
   }
   let added = 0;
