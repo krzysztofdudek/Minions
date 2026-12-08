@@ -8,6 +8,16 @@ import { of, settle, runner } from './engine-kit.mjs';
 
 const IDLE = 'process.exit(0)\n';
 
+// red until go.txt is on the target's tip, and holds its sweep open once go2.txt is there, until the test writes the release file
+const HOLD_SWEEP = `import fs from 'node:fs';
+const [release, started] = process.argv.slice(2);
+if (!fs.existsSync('go.txt')) process.exit(1);
+if (!fs.existsSync('go2.txt') || fs.existsSync(release)) process.exit(0);
+fs.writeFileSync(started, 'started');
+for (let i = 0; i < 600 && !fs.existsSync(release); i++) await new Promise((r) => setTimeout(r, 100));
+process.exit(fs.existsSync(release) ? 0 : 1);
+`;
+
 function startEngine(e) {
   const child = spawn(process.execPath, [SCRIPT, '_engine', '--root', e.dir], { cwd: e.dir, env: e.env() });
   let said = '';
@@ -154,4 +164,76 @@ test('engine: while a landing is checked no worker starts on a batch worked in t
     await engine.stop();
     await settle(e);
   }
+}));
+
+test('engine: a standing probe sweep runs beside the rounds, so a batch reported while it runs lands at once', withEnv({}, async (e) => {
+  board(e);
+  e.ok(['set', 'probes.when', '1', '--words', 'standing probes after each landing']);
+  const dir = path.join(e.dir, '.minions', 'probes', 'x');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'hold.mjs'), HOLD_SWEEP);
+  const release = path.join(e.base, 'release');
+  const started = path.join(e.base, 'started');
+  const reportGo = reported(e, 1, 'go');
+  e.ok(['probe', '1', `node {probes}/x/hold.mjs "${release}" "${started}"`]);
+  const reportGo2 = reported(e, 2, 'go2');
+  const reportThree = reported(e, 3, 'three');
+  reportGo();
+  e.ok(['set', 'land.auto', 'true', '--words', 'land']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  const engine = startEngine(e);
+  const batch = (no) => of(e, 'batch.open').find((x) => x.no === no)?.id;
+  const landed = (no) => of(e, 'batch.land').some((x) => x.batch === batch(no));
+  const during = (what, cond, ms) => until(() => `${what}. The engine said:\n${engine.said()}\nthe record ends with ${JSON.stringify(e.events().slice(-10))}`, cond, ms);
+  let sweeps = 0;
+  try {
+    await during('B1 lands', () => landed(1));
+    reportGo2();
+    await during('B2 lands', () => landed(2));
+    await during('the sweep of B2 holds its probe', () => fs.existsSync(started));
+    sweeps = of(e, 'gate').length;
+    reportThree();
+    await during('B3 lands while the sweep of B2 still runs', () => landed(3), 60000);
+    assert.equal(of(e, 'gate').length, sweeps, 'the sweep of B2 has not ended when B3 lands');
+  } finally {
+    fs.writeFileSync(release, '');
+    await engine.stop();
+    await settle(e);
+  }
+  const gate = of(e, 'gate')[sweeps];
+  assert.equal(gate.state, 'green');
+  assert.equal(gate.runs.length, 1, 'the sweep records the run of its probe');
+  assert.equal(of(e, 'run').find((r) => r.id === gate.runs[0])?.exit, 0);
+}));
+
+test('engine: a standing probe sweep beside the rounds records its run and files the probe it finds red', withEnv({}, async (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['set', 'probes.when', '1', '--words', 'standing probes after each landing']);
+  e.ok(['set', 'land.auto', 'false', '--words', 'wait']);
+  e.ok(['set', 'wip', '9', '--words', 'nine']);
+  e.ok(['set', 'runner.worker.cmd', runner(e, 'idle.mjs', IDLE), '--words', 'an idle worker']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  const dir = path.join(e.dir, '.minions', 'probes', 'x');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'keep.mjs'), "import fs from 'node:fs';\nif (!fs.existsSync('go.txt')) process.exit(1);\nprocess.exit(fs.existsSync('break.txt') ? 1 : 0);\n");
+  const reportGo = reported(e, 1, 'go');
+  e.ok(['probe', '1', 'node {probes}/x/keep.mjs']);
+  const reportBreak = reported(e, 2, 'break');
+  reportGo();
+  e.ok(['set', 'land.auto', 'true', '--words', 'land']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  const engine = startEngine(e);
+  const during = (what, cond) => until(() => `${what}. The engine said:\n${engine.said()}\nthe record ends with ${JSON.stringify(e.events().slice(-10))}`, cond);
+  try {
+    await during('the sweep of B1 records its green gate', () => of(e, 'gate').length === 1);
+    reportBreak();
+    await during('the sweep of B2 records its red gate', () => of(e, 'gate').some((g) => g.state === 'red'));
+  } finally {
+    await engine.stop();
+    await settle(e);
+  }
+  const red = of(e, 'gate').find((g) => g.state === 'red');
+  assert.equal(red.red.length, 1, 'the sweep names the probe it found red');
+  assert.equal(red.filed.length, 1, 'the sweep files a card for it');
+  assert.equal(of(e, 'run').find((r) => r.id === red.runs[0])?.exit, 1, 'the sweep records the red run');
 }));

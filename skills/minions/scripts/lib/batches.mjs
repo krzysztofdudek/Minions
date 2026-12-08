@@ -9,7 +9,7 @@ import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainChecko
 import { removeDevContainers, removeDevImages } from './containers.mjs';
 import { runCommand } from './runs.mjs';
 import { failuresOf } from './failures.mjs';
-import { runProbe, runProbes, runWaitingProbes, showsFault, unrunText } from './probes.mjs';
+import { runProbe, runProbes, runWaitingProbes, showsFault, unrunText, noteRepairs } from './probes.mjs';
 import { twinEntries, proveTwins, runTwin, settleTwins, twinKey } from './twins.mjs';
 import { fileCards, addExhibit, cardLine, refuseNewTag, refuseClosedTags, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
 import { parseLabel, splitId } from './ids.mjs';
@@ -801,6 +801,7 @@ function reportBatch(ctx, batch, data) {
     lines.push(`B${batch.no} ended: no card is done; its cards are back in Ready`, ...end.slice(1));
     return { lines, batch: ctx.board().batches.get(batch.id) };
   }
+  for (const p of ctx.board().standingProbes(batch.repo ?? null)) noteRepairs(ctx, p, batch.id);
   const swapped = new Set(b.swaps(batch).map((t) => t.probe));
   for (const c of b.cardsOf(batch.active)) {
     for (const pid of c.probes) {
