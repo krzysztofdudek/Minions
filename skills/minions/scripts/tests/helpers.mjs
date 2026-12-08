@@ -258,8 +258,9 @@ function wrapperPids(agents) {
   });
 }
 
+// an agent with a result has ended: on Windows its process number can go to another process soon after, so it is not stopped
 function childPids(agents) {
-  return fs.readdirSync(agents).filter((f) => /^A[a-z0-9-]+\.pid$/i.test(f)).map((f) => Number(readOr(path.join(agents, f), 0)));
+  return fs.readdirSync(agents).filter((f) => /^A[a-z0-9-]+\.pid$/i.test(f) && !fs.existsSync(path.join(agents, f.replace(/\.pid$/i, '.result.json')))).map((f) => Number(readOr(path.join(agents, f), 0)));
 }
 
 // a detached agent the engine starts still writes into its board's folder after the command that started it has ended
