@@ -237,6 +237,10 @@ boundaries and rules for you:
   A card with a plain line shows it first (`for the owner: …`) and its why under it as `why, for agents: …`; a card without one shows `why: …` as before.
 - `show <tag>`, or `show tag:<t>`, which a tag written like a label needs: its title, how many of its cards are done and its state; when it has a parent, the line `under: <root> › … › <tag>`; when tags stand under it, `tags under it:` and each of them at its depth, with its title, how many of its cards are done and its state; its criteria with the owner's ticks; his words when it was given a title or criteria; its cards with their columns; the rules scoped to it; and its history from the record, who did what, when and with which words.
   `--json` gives `{ tag, family, title, state, declared, done, total, columns, criteria, rules, by, words, parent, ancestors: [<nearest first>], children: [{ tag, title, state, done, total, children }], cards, history: [{ at, by, words, what }] }`.
+- `rules <card>`, `rules tag:<t>` or `rules area:<a>`: the rules a brief would hold, each with its ground in brackets.
+  A card prints the boundaries and the rules of its worker brief: the brief of its open batch, or of the card alone when no open batch carries it.
+  A tag or an area prints the boundaries, the rules that hold on the whole board, and every rule that hangs on it or above it, for every role; each line names the role of its rule.
+  `--json` gives `{ rules: [{ label, text, by, boundary, reach }] }`, where `reach` holds the rule's `roles` and `filters`.
 - `show D<n>`: the decision, whether it is in force, what built under it, and, when its `accepts` let cards in, each of those cards with its column, also after the decision has ended (`let in 2 cards:`; `--json` gives `letIn`).
 - `show ref <system>:<key>`: every card that carries the reference, by column, under one line of where the whole stands (6.7) with how many of its cards stand in each column: `jira:ABC-12 · in work · 3 cards: 1 ideas · 1 ready · 1 done`.
   `--json` gives `{ ref, system, key, stand, columns, cards: [{ no, title, column, kind, class, refs }] }`.
