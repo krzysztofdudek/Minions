@@ -196,7 +196,7 @@ An analysis session that hands a plan back to him follows the same rules as the 
 Whether what you prepare falls into Ready is how the owner sets you up. It takes one decision of his, with his words. He says: "Let what the Jira pass files from Jira go into work."
 
 ```
-minions decide "What the Jira pass files from Jira may be worked" --accepts "by:jira-pass ref:jira" --words "Let what the Jira pass files from Jira go into work."
+minions decide "What the Jira pass files from Jira may be worked" --scope lead --accepts "by:jira-pass ref:jira" --words "Let what the Jira pass files from Jira go into work."
 D1 recorded: reaches the lead
 ```
 
@@ -210,7 +210,7 @@ minions add "Totals round wrong" --plain "A total can be off by one cent." --c "
 He takes it back by replacing the decision with one that accepts nothing: "Stop letting the Jira pass into work by itself."
 
 ```
-minions decide "The Jira pass files ideas again" --replaces D1 --words "Stop letting the Jira pass into work by itself."
+minions decide "The Jira pass files ideas again" --scope lead --replaces D1 --words "Stop letting the Jira pass into work by itself."
 D2 recorded: reaches the lead · replaces D1
 ```
 

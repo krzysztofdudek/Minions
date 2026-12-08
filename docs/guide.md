@@ -104,7 +104,7 @@ Put your own paths in place of `/path/to/minions` and of `node` (`which node` pr
 Say a client's test environment opens only from a virtual machine, and your main board cannot reach it. Run a second board on that machine. One file goes there with what to test, and one file comes back with what happened. You carry them however files get in and out of the machine.
 
 1. On your board: `minions send 12 13 --to checks.json`. The file holds the cards with their documents, done-when lines, links and pictures.
-2. On the machine: `minions take checks.json`. The cards wait in Ideas for your yes. If you want them let in by themselves, say so once there: `minions decide "take what the main board sends" --accepts "by:board*" --words "…"`.
+2. On the machine: `minions take checks.json`. The cards wait in Ideas for your yes. If you want them let in by themselves, say so once there: `minions decide "take what the main board sends" --scope lead --accepts "by:board*" --words "…"`.
 3. Work them there as any cards. Then `minions send --results all --to results.json`.
 4. Back on your board: `minions take results.json`.
 
@@ -161,7 +161,7 @@ The session you talk to leads the board: it is the **console**. You can have oth
 You decide this once, in your own sentence. Say: "Let what the Jira pass files from Jira go into work." Your agent records it:
 
 ```
-minions decide "What the Jira pass files from Jira may be worked" --accepts "by:jira-pass ref:jira" --words "Let what the Jira pass files from Jira go into work."
+minions decide "What the Jira pass files from Jira may be worked" --scope lead --accepts "by:jira-pass ref:jira" --words "Let what the Jira pass files from Jira go into work."
 D1 recorded: reaches the lead
 ```
 
@@ -175,7 +175,7 @@ minions add "Totals round wrong" --plain "A total can be off by one cent." --c "
 To take it back, say: "Stop letting the Jira pass into work by itself." The decision is replaced with one that accepts nothing, and what the pass files next waits in Ideas:
 
 ```
-minions decide "The Jira pass files ideas again" --replaces D1 --words "Stop letting the Jira pass into work by itself."
+minions decide "The Jira pass files ideas again" --scope lead --replaces D1 --words "Stop letting the Jira pass into work by itself."
 D2 recorded: reaches the lead · replaces D1
 ```
 

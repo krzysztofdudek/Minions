@@ -1401,14 +1401,28 @@ function scopeChoices(b) {
   const live = [...b.cards.values()].filter((c) => c.mark !== 'dropped');
   const areas = [...new Set(live.map((c) => c.area).filter(Boolean))].sort();
   const tags = b.seriesTags().filter((t) => !b.tagInClosedBranch(t));
+  const tree = openTagTree(b, tags);
+  const shown = tree.length > 12 ? [...tree.slice(0, 12), `and ${tree.length - 12} more`] : tree;
   const some = (list) => (list.length > 8 ? `${list.slice(0, 8).join(', ')} and ${list.length - 8} more` : list.join(', '));
   return [
     'card:<cards> (the cards it is about and every card that came from them)',
     `area:<a>${areas.length ? ` (here: ${some(areas)})` : ''}`,
-    `tag:<t>${tags.length ? ` (here: ${some(tags)})` : ''}`,
-    'lead, worker, reviewer or all (whom it reaches)',
+    tags.length ? 'tag:<t> (a rule on a tag reaches the cards under it too; the open tags as a tree:)' : 'tag:<t> (no tag is open yet)',
+    ...shown.map((l) => `  ${l}`),
+    'lead, worker or reviewer (whom it reaches)',
+    'all (everywhere, every brief: say it outright with --scope all)',
     'once (recorded, reaches nobody)',
-  ].join('; ');
+  ];
+}
+
+function openTagTree(b, tags) {
+  const open = new Set(tags);
+  const seen = new Set();
+  const walk = (tag, depth) => {
+    seen.add(tag);
+    return [`${'  '.repeat(depth)}${tag}`, ...b.tagChildren(tag).filter((c) => open.has(c) && !seen.has(c)).flatMap((c) => walk(c, depth + 1))];
+  };
+  return tags.filter((t) => !open.has(b.tagParent(t))).flatMap((t) => (seen.has(t) ? [] : walk(t, 0)));
 }
 
 function overlapLines(b, d) {
@@ -1480,8 +1494,8 @@ export function cmdDecide(ctx) {
   }
   accepts ??= ctx.keptAccepts;
   if (a.bool('boundary')) ctx.requireOwner('a boundary');
-  if (!a.has('scope') && !ctx.isOwner) throw new Refusal(`a ruling of yours says what it is about: give --scope, as many as it needs. Scopes: ${scopeChoices(b)}; nothing is recorded`, ctx.retry('--scope card:<cards>', { drop: ['scope'] }));
-  const scope = parseScopes(ctx, a.all('scope'));
+  const scope = a.has('scope') ? parseScopes(ctx, a.all('scope')) : [];
+  if (!scope.length) throw new Refusal(`a ruling of yours says what it is about: give --scope, as many as it needs. Scopes:\n${scopeChoices(b).map((l) => `  ${l}`).join('\n')}\nnothing is recorded`, ctx.retry('--scope card:<cards>', { drop: ['scope'] }));
   for (const f of scope.filter((x) => x.startsWith('tag:'))) {
     const tag = f.slice(4);
     const closed = b.closedAbove(tag);
