@@ -97,6 +97,16 @@ test('a change in place that the review of its batch clears is registered as the
   assert.equal(tampered(e), 'p/about.mjs');
 }));
 
+test('the owner\'s fine on a standing probe changed in place registers the change: the probe reads as unchanged, and a change after that reads as changed', withEnv({}, (e) => {
+  standingAbout(e);
+  reportInPlace(e, 'version two');
+  assert.match(e.ok(['fine', 'P1', '--words', 'the probe checks version two now, that is right']), /^P1: the protection change is fine; the flag clears$/m);
+  assert.equal(tampered(e), null);
+  assert.equal(e.run(['fine', 'P1', '--words', 'again']).code, 1);
+  writeFile(probeFile(e), SAYS('version three'));
+  assert.equal(tampered(e), 'p/about.mjs');
+}));
+
 test('a change in place that the review doubts is not registered: it still reads as changed, and the doubt goes to the lead', withEnv({}, (e) => {
   standingAbout(e);
   e.ok(['set', 'review.clears', 'true', '--words', 'reviewers may clear what they looked at']);
