@@ -480,6 +480,46 @@ test('page: a card that loads while a finger holds redraws still shows once the 
   assert.match(pageCode(html, 'loadCard'), /rec\.changed = rec\.changed \|\| changed; if \(rec\.again\) \{ rec\.again = false; loadCard\(no, true\); \} else if \(rec\.changed\) \{ rec\.changed = false; renderBodyKeep\(\); \}/, 'a change found by a fetch that is fetched again still redraws');
 });
 
+test('page: a card filed while the Work list is held is chosen at the first press: the held list gives way before the card is looked up, and a card the held list shows keeps it held', () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  const h = new Function(`
+    const S = { ready: true, booted: true, screen: 'work', sel: null, branchSel: null, agentSel: null, hover: { work: false }, held: { work: 1, queue: 0 }, stale: false, treeOpen: new Set(), focus: null, focusGone: null, planChanged: false, keep: [], now: false, tapGroup: null, planGroup: null, fromTree: false, rbranch: null, MS: { rows: {} }, M: { rows: { 7: {} } } };
+    const ALL_SCREENS = [{ id: 'work' }, { id: 'turn' }, { id: 'rules' }, { id: 'health' }];
+    const location = { hash: '' };
+    const history = { replaceState: (a, b, url) => { location.hash = url; } };
+    const compact = () => false;
+    const loaded = [];
+    const loadCard = (no) => loaded.push(no);
+    const loadNow = () => false;
+    const loadHealth = () => {};
+    const treeOf = (L) => ({ P: { rows: L.rows }, tags: {} });
+    const treePlace = () => 'work';
+    const treeReveal = () => {};
+    const herePath = () => (S.sel != null ? 'work/-/' + S.sel : 'work');
+    const rulesHere = () => 'rules';
+    const render = () => {};
+    const leftScreen = () => {};
+    const $ = () => null;
+    ${['CARD_LABEL', 'cno', 'PLAN_CHANGES', 'WORK_QUERY', 'M', 'hashParts', 'oldAddress', 'holding', 'route'].map((n) => pageCode(html, n)).join('\n')}
+    return { S, route, loaded, location };`)();
+  const { S, route, loaded, location } = h;
+  S.MS = { rows: {} }; S.M = { rows: { 7: {} } }; S.held.work = 1;
+  location.hash = '#/work/-/7?now';
+  route();
+  assert.equal(S.sel, 7, 'the first press opens the card that came in meanwhile');
+  assert.deepEqual(loaded, [7]);
+  assert.equal(S.MS, S.M, 'the list shows the newest state from then on');
+  assert.equal(S.held.work, 0, 'the update that waited is taken');
+  assert.equal(location.hash, '#/work/-/7', 'the address keeps the card');
+  const held = { rows: { 7: {} } };
+  S.MS = held; S.M = { rows: { 7: {}, 8: {} } }; S.held.work = 1; S.sel = null;
+  location.hash = '#/work/-/7?now';
+  route();
+  assert.equal(S.MS, held, 'a card the held list shows does not release it');
+  assert.equal(S.held.work, 1);
+  assert.equal(S.sel, 7);
+});
+
 test('page: a held decision is sent once the page has been shown and untouched for a while, and not while it is used or hidden', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
   const h = new Function(`
