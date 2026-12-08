@@ -328,10 +328,16 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
   const timers = new Map();
   const worker = stateWorker(root);
   let drops = 0;
+  let builds = 0;
   const gen = () => changes?.gen ?? 0;
+  // the worker reports the builds it made: one for each change of the board, however many moments read it
+  const ask = (job) => worker.ask({ ...job, drops, maxAge }).then((r) => {
+    if (r.built) builds += 1;
+    return r;
+  });
   const build = (since, was, startGen) => {
     const dropped = drops;
-    return worker.ask({ kind: 'state', since, have: was?.sig ?? null, force: !!was && (was.drops !== dropped || realMs() - was.at >= maxAge) }).then((m) => {
+    return ask({ kind: 'state', since, have: was?.sig ?? null }).then((m) => {
       const next = m.same
         ? { ...was, gen: startGen, checked: realMs(), drops: dropped }
         : { sig: m.sig, at: m.at, took: m.took, packs: new Map(Object.entries(m.packs).map(([enc, body]) => [`0:${enc}`, body])), latest: new Map(Object.entries(m.packs)), asking: new Map(), gen: startGen, checked: realMs(), drops: dropped };
@@ -415,7 +421,9 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
       const enc = encodingOf(res.req.headers['accept-encoding']) ?? 'identity';
       sendState(res, await bodyOf(h, since, age, enc), enc);
     },
-    detail: (job) => worker.ask(job),
+    builds: () => builds,
+    state: (since = null) => ask({ kind: 'state', since, have: null }).then((m) => JSON.parse(m.packs.identity)),
+    detail: (job) => ask(job),
     close: () => {
       for (const t of timers.values()) clearTimeout(t);
       timers.clear();

@@ -1,17 +1,19 @@
-// Builds and packs the boards of a server: the thread that answers requests never parses or packs one.
+// Builds and packs the board of a server: the thread that answers requests never parses or packs one.
 import crypto from 'node:crypto';
 import { parentPort } from 'node:worker_threads';
 import { rootCtx, stateSignature, aged } from './server.mjs';
-import { boardJson } from './views.mjs';
+import { boardJson, sinceState, withSince } from './views.mjs';
 import { seriesState, cardState } from './live.mjs';
 import { healthDetail } from './health.mjs';
 import { realMs, testClock } from './clock.mjs';
 import { Refusal } from './util.mjs';
 import { packed, MOVING } from './wire.mjs';
 
-// the boards built here, by the since they were built for: a state is aged and packed from its board for any second
-const boards = new Map();
-const KEEP = 4;
+// the moments of one build that are kept: a page keeps its moment for the whole visit, so a few are enough
+const MOMENTS = 4;
+
+// the one build of the board that every page shares
+let record = null;
 
 // the server that asks sets this thread's environment and clock, so that the paths, the settings and the dates are its own
 function adopt(job) {
@@ -26,45 +28,62 @@ function packOf(board, age, enc) {
   return enc === 'identity' ? json : packed(json, enc, MOVING);
 }
 
-// the server asks for every build of a moment it holds, in the order it keeps its moments: a moment it still holds must find its board here
-function touch(key) {
-  const board = boards.get(key);
-  boards.delete(key);
-  boards.set(key, board);
-}
-
-function state(job) {
-  const key = job.since ?? null;
+// the build is redone when the board changed, when the server dropped it, or when it is older than the server allows
+function ensure(job) {
   const sig = crypto.createHash('sha1').update(stateSignature(job.root, process.env)).digest('hex');
-  if (sig === job.have && !job.force && boards.has(key)) {
-    touch(key);
-    return { sig, same: true };
-  }
+  if (record && record.sig === sig && record.drops === job.drops && realMs() - record.at < job.maxAge) return { rec: record, sig, built: false };
   const at = realMs();
   const ctx = rootCtx(job.root);
-  if (job.since != null) ctx.since = job.since;
   const board = boardJson(ctx);
-  const packs = { identity: packOf(board, 0, 'identity'), br: packOf(board, 0, 'br'), gzip: packOf(board, 0, 'gzip') };
-  const took = realMs() - at;
-  boards.delete(key);
-  boards.set(key, board);
-  if (boards.size > KEEP) boards.delete(boards.keys().next().value);
-  return { sig, same: false, at, took, packs };
+  record = { sig, at, drops: job.drops, ctx, base: board.board.since, moved: false, dayStart: { board, packs: null }, moments: new Map() };
+  return { rec: record, sig, built: true };
+}
+
+// a moment changes only the parts that count from it: they are derived from the shared build, and kept for that moment.
+// The derivation moves the shared board to the moment, so a detail read puts it back to the start of the day first.
+function momentOf(rec, since) {
+  if (since == null) return { m: rec.dayStart, fresh: false };
+  const held = rec.moments.get(since);
+  if (held) {
+    rec.moments.delete(since);
+    rec.moments.set(since, held);
+    return { m: held, fresh: false };
+  }
+  if (rec.moments.size >= MOMENTS) rec.moments.delete(rec.moments.keys().next().value);
+  rec.ctx.board().lookFrom(since);
+  rec.moved = true;
+  const m = { board: withSince(rec.dayStart.board, sinceState(rec.ctx)), packs: null };
+  rec.moments.set(since, m);
+  return { m, fresh: true };
+}
+
+// took is what the job cost the thread, its packs included: the server waits that long before it builds again
+function state(job) {
+  const t0 = realMs();
+  const { rec, sig, built } = ensure(job);
+  const { m, fresh } = momentOf(rec, job.since);
+  if (!built && !fresh && job.have === sig) return { sig, same: true, at: rec.at, took: 0, built };
+  m.packs ??= { identity: packOf(m.board, 0, 'identity'), br: packOf(m.board, 0, 'br'), gzip: packOf(m.board, 0, 'gzip') };
+  return { sig, same: false, at: rec.at, took: realMs() - t0, built, packs: m.packs };
 }
 
 function pack(job) {
-  const board = boards.get(job.since ?? null);
-  if (!board) throw new Error('the state is no longer held by its worker');
-  return { body: packOf(board, job.age, job.enc) };
+  if (!record) throw new Error('the state is no longer held by its worker');
+  const { m } = momentOf(record, job.since);
+  return { body: packOf(m.board, job.age, job.enc) };
 }
 
 function detail(job) {
-  const ctx = rootCtx(job.root);
+  const { rec, built } = ensure(job);
+  if (rec.moved) {
+    rec.ctx.board().lookFrom(Date.parse(rec.base));
+    rec.moved = false;
+  }
   try {
-    const value = job.kind === 'tag' ? seriesState(ctx, job.arg) : job.kind === 'card' ? cardState(ctx, job.arg, { hubbed: job.hubbed }) : healthDetail(ctx, job.arg);
-    return { json: JSON.stringify(value) };
+    const value = job.kind === 'tag' ? seriesState(rec.ctx, job.arg) : job.kind === 'card' ? cardState(rec.ctx, job.arg, { hubbed: job.hubbed }) : healthDetail(rec.ctx, job.arg);
+    return { json: JSON.stringify(value), built };
   } catch (e) {
-    if (e instanceof Refusal) return { refusal: e.message };
+    if (e instanceof Refusal) return { refusal: e.message, built };
     throw e;
   }
 }
