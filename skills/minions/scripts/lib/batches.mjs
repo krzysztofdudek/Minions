@@ -1074,6 +1074,17 @@ function greenAtCommit(ctx, batch, commit) {
 const PROTECT_PATH = /(^|\/)(tests?|specs?|__tests__|e2e|[^/]+\.tests?)\/|(^|\/)\.github\/workflows\/|(^|\/)([^/]*(\.(test|spec)|_(test|spec))\.[^/.]+|test_[^/]*\.py)$/i;
 const SKIP_RE = /(\.skip\(|\bxit\(|\bxdescribe\(|@pytest\.mark\.skip|t\.Skip\(|#\[ignore\])/;
 
+export const PRODUCT_DESCRIPTION = 'README.md';
+
+export function productSentences(dir, from, to) {
+  const diff = git(dir, ['diff', '--unified=0', from, to, '--', PRODUCT_DESCRIPTION], { allowFail: true }).out;
+  return diff.split('\n')
+    .filter((l) => l.startsWith('+') && !l.startsWith('+++'))
+    .map((l) => l.slice(1).trim())
+    .filter((t) => /[\p{L}\p{N}]/u.test(t) && !t.startsWith('```'))
+    .map((t) => `new sentence in the product description (${PRODUCT_DESCRIPTION}): ${cut(t, 100)}`);
+}
+
 export function protection(dir, from, to, maxSize = null) {
   const items = [];
   let lines = 0;

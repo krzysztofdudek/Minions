@@ -13,7 +13,7 @@ import { Refusal, realpath, cut, short, ensureDir, plural, insidePath, samePath 
 import { liveAgent } from './moves.mjs';
 import { boardFolder } from './health.mjs';
 import { reviewersClear, debtFlags, flagAuthors, flagBatches, flagSettled, unjudgedItems } from './flags.mjs';
-import { protection } from './batches.mjs';
+import { protection, productSentences } from './batches.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { breaksOf } from './breaks.mjs';
 import { proposes, branchOf, sameProposal, proposalLines, prunedOf, pruningOf, knockEvent, knockLine } from './proposals.mjs';
@@ -131,11 +131,20 @@ function batchFlags(ctx, batch, dir) {
   const b = ctx.board();
   const whole = batch.base && batch.tip && !b.broughtNothing(batch) ? scopeFrom(dir, batch.base, batch.tip, b.target ? targetOf(b, batch.repo ?? null) : null) : null;
   const items = whole ? protection(dir, whole.from, batch.tip, b.config.get('land.size')).items : [];
+  if (whole) items.push(...productSentences(dir, whole.from, batch.tip));
+  items.push(...ownChecks(b, batch));
   if (b.markersWaiting(batch)) items.push(`conflict markers in ${batch.lastBack.detail}, which sent it back`);
   const repairs = batchRepairFlags(ctx, batch);
   if (flagSettled(b, batch.id, items)) return repairs;
   const rest = unjudgedItems(b, batch.id, items);
   return [...(rest.length ? [{ ref: batch.id, items: rest }] : []), ...repairs];
+}
+
+function ownChecks(b, batch) {
+  const carried = new Set(batch.cards);
+  return [...b.probes.values()]
+    .filter((p) => !p.retired && !p.replaces && !carried.has(p.card) && b.runs.get(p.run)?.batch === batch.id)
+    .map((p) => `new standing check P${p.no} guards card ${b.cards.get(p.card)?.no ?? '?'}, which this batch does not carry: ${cut(p.cmd, 80)}`);
 }
 
 function debtPaths(ctx, repoDir, batches) {
