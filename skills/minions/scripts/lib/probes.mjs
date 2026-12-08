@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { NEXT } from './store.mjs';
+import { NEXT, localDir } from './store.mjs';
 import { splitId } from './ids.mjs';
 import { runCommand, runTogether, probesDir } from './runs.mjs';
 import { topLevel, commonDir } from './git.mjs';
-import { Refusal, sha256File, samePath, insidePath, waitForCalm } from './util.mjs';
+import { Refusal, sha256File, samePath, insidePath, ensureDir, cut, waitForCalm } from './util.mjs';
 import { probeRoot, holdsFile } from './carried.mjs';
 
 export const PROBE_TIMEOUT = 300;
@@ -187,6 +187,57 @@ export function tamperedFile(root, probe) {
   return null;
 }
 
+// The record holds the checksum of each probe file, not its text: the text it was recorded with is kept under that checksum, so a repair in place can be shown against it.
+function probeText(root, sha) {
+  return localDir(root, 'probe-texts', sha);
+}
+
+function keepText(root, file, sha) {
+  if (!holdsFile(file, sha)) return;
+  const kept = probeText(root, sha);
+  if (holdsFile(kept, sha)) return;
+  ensureDir(path.dirname(kept));
+  fs.copyFileSync(file, kept);
+}
+
+export function recordedFiles(root, cmd) {
+  const files = probeFiles(root, cmd);
+  for (const f of files) keepText(root, path.join(probesDir(root), ...f.path.split('/')), f.sha256);
+  return files;
+}
+
+// A standing probe whose file no longer holds the text it was recorded with was repaired in place. The new text is kept beside the recorded one, and the first batch to see the change records it, so that batch's review shows the difference.
+export function noteRepairs(ctx, probe, batch = null) {
+  const p = ctx.board().probes.get(probe.id);
+  if (!p || p.retired) return [];
+  const dir = probesDir(ctx.root);
+  const changed = [];
+  for (const f of p.files ?? []) {
+    const file = path.join(dir, ...f.path.split('/'));
+    const now = holdsFile(file, null) ? sha256File(file) : null;
+    if (now === f.sha256) continue;
+    const seen = (p.repairs ?? []).filter((r) => r.files.some((x) => x.path === f.path && x.after === now));
+    if (seen.some((r) => r.batch) || (!batch && seen.length)) continue;
+    changed.push({ path: f.path, before: f.sha256, after: now });
+  }
+  if (!changed.length) return [];
+  for (const x of changed) if (x.after) keepText(ctx.root, path.join(dir, ...x.path.split('/')), x.after);
+  return ctx.append([{ do: 'probe.repair', probe: p.id, files: changed, batch: batch ?? undefined }]);
+}
+
+export function repairLines(ctx, b, batches) {
+  const mine = new Set(batches.filter(Boolean).map((x) => x.id));
+  const text = (sha) => {
+    if (!sha) return 'nothing (the file is gone)';
+    try {
+      return `"${cut(fs.readFileSync(probeText(ctx.root, sha), 'utf8').replace(/\s+/g, ' ').trim(), 300)}"`;
+    } catch {
+      return 'text not kept';
+    }
+  };
+  return [...b.probes.values()].flatMap((p) => (p.repairs ?? []).filter((r) => mine.has(r.batch)).flatMap((r) => r.files.map((f) => `- P${p.no} (card ${b.cards.get(p.card)?.no}) \`${cut(p.cmd, 120)}\`, file ${f.path}, changed in place and seen by ${b.label(r.batch)}: recorded ${text(f.before)}; now ${text(f.after)}`)));
+}
+
 // The board's folder is not in git, so no batch or target checkout has it: a command that names a file there by a path from its own folder can run only from the board root.
 const BOARD_FOLDER_PATH = /(?:^|[\s"'])(?:\.\/)?\.minions[\\/]/;
 
@@ -199,6 +250,7 @@ export function probeCwd(ctx, cmd, dir) {
 }
 
 export function runProbe(ctx, probe, cwd, { expect = 'pass', where, batch, group, review } = {}) {
+  noteRepairs(ctx, probe, batch);
   const t = tamperedFile(ctx.root, probe);
   const card = ctx.board().cards.get(probe.card);
   const common = { check: 'probe', cmd: probe.cmd, repo: card?.repo ?? null, where: where ?? 'other', batch, group, review, probe: probe.id, expect };
@@ -213,6 +265,7 @@ const red = (r) => r.exit !== 0 || !!r.tampered;
 
 // Runs probes that should pass, several at once up to land.parallel (or the limit given), and records them as one after another would: in the order given, ending with the first red.
 export function runProbes(ctx, probes, cwd, opts = {}) {
+  for (const p of probes) noteRepairs(ctx, p, opts.batch);
   const limit = opts.limit ?? ctx.board().config.get('land.parallel');
   const out = [];
   let i = 0;
@@ -279,7 +332,7 @@ export function runWaitingProbes(ctx, wanted = () => true) {
   });
 }
 
-const TOOL_SOURCE = /skills[\\/]minions[\\/](?:scripts[\\/]lib|page)(?![\w.-])/;
+const TOOL_SOURCE = /skills[\\/]minions[\\/]scripts[\\/](?:lib|page)(?![\w.-])/;
 
 // a probe that reads or slices the tool's own lib or page folder breaks at every refactor of it, while what people see stays right
 export function readsToolSource(root, cmd) {
@@ -294,7 +347,7 @@ export function readsToolSource(root, cmd) {
 
 export function toolSourceRefusal() {
   return new Refusal(
-    "the probe reads a file of the tool's own source (skills/minions/scripts/lib or skills/minions/page): a refactor of the tool fails it while what people see stays right, so a probe drives a command or the page instead",
+    "the probe reads a file of the tool's own source (skills/minions/scripts/lib or skills/minions/scripts/page): a refactor of the tool fails it while what people see stays right, so a probe drives a command or the page instead",
     'do: write the probe to run a command of the tool or to open the page, then record it again',
   );
 }
@@ -317,7 +370,7 @@ export function registerProbe(ctx, card, cmd, { cwd, where, batch, review, by, f
   const dir = cwd ?? probeCheckout(ctx, card);
   const outside = fileOutside(ctx.root, cmd, [dir]);
   if (outside) throw fileOutsideRefusal(ctx.root, outside);
-  const files = probeFiles(ctx.root, cmd);
+  const files = recordedFiles(ctx.root, cmd);
   const run = runCommand(ctx, { check: 'probe', cmd, repo: card.repo ?? null, where: where ?? 'other', batch, review, cwd: probeCwd(ctx, cmd, dir), timeout: PROBE_TIMEOUT, expect: 'fail' });
   if (run.exit === 0) return { passes: true, run };
   if (!showsFault(run)) return { unrun: true, run };

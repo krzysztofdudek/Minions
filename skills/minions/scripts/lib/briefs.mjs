@@ -6,7 +6,7 @@ import { git } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
 import { targetOf, startOf, criteriaChanged, wordingChanged, mergeInLine, orphanText, keptBranch, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText } from './batches.mjs';
 import { probesDir, runLine, substitute, verdictWord } from './runs.mjs';
-import { reviewProbeFolder, showsFault } from './probes.mjs';
+import { reviewProbeFolder, showsFault, repairLines } from './probes.mjs';
 import { replaceable, ownProbes, twinFolder, twinLines } from './twins.mjs';
 import { backReason, rewriteParts } from './moves.mjs';
 import { decisionLine } from './views.mjs';
@@ -472,6 +472,8 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (rewrites.length) saw.push(`Test rewrites the worker reported, each to judge (${rewrites.length}):`, ...rewrites.map(({ x, t }) => `- ${t.test} in ${t.file} (B${x.no}): was ${cut(t.old, 200)}; now ${cut(t.new, 200)}`));
   const twins = twinLines(b, batches);
   if (twins.length) saw.push(`Probe replacements the worker reported, each to judge (${twins.length}):`, ...twins);
+  const repairs = repairLines(ctx, b, batches);
+  if (repairs.length) saw.push(`Standing probes changed in place, each to judge (${repairs.length}):`, ...repairs);
   const flags = b.config.get('review.clears') ? flagLines(b, review) : [];
   if (flags.length) saw.push(`Changes to what protects, not cleared (${flags.length}); you judge each one:`, ...flags.map((l) => `- ${l}`));
   section(out, 'What the tool saw', saw);

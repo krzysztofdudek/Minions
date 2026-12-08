@@ -13,7 +13,7 @@ test('a probe whose command reads a file of the tool\'s own source is refused wh
   oneCard(e);
   const r = e.run(['probe', '1', 'node -e "require(\'fs\').readFileSync(\'skills/minions/scripts/lib/gates.mjs\')"']);
   assert.equal(r.code, 1);
-  assert.match(r.err, /the probe reads a file of the tool's own source \(skills\/minions\/scripts\/lib or skills\/minions\/page\)/);
+  assert.match(r.err, /the probe reads a file of the tool's own source \(skills\/minions\/scripts\/lib or skills\/minions\/scripts\/page\)/);
   assert.match(r.err, /so a probe drives a command or the page instead/);
   assert.deepEqual(e.json(['probes']).probes, []);
 }));
@@ -22,7 +22,7 @@ test('a probe script in the probe folder that reads the page of the tool is refu
   oneCard(e);
   const dir = path.join(e.dir, '.minions', 'probes', 'x');
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'page.mjs'), "import fs from 'node:fs';\nprocess.exit(fs.readFileSync('skills/minions/page/index.html', 'utf8').includes('Live') ? 0 : 1);\n");
+  fs.writeFileSync(path.join(dir, 'page.mjs'), "import fs from 'node:fs';\nprocess.exit(fs.readFileSync('skills/minions/scripts/page/index.html', 'utf8').includes('Live') ? 0 : 1);\n");
   const r = e.run(['probe', '1', 'node {probes}/x/page.mjs']);
   assert.equal(r.code, 1);
   assert.match(r.err, /reads a file of the tool's own source/);
