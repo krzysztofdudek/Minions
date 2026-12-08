@@ -1289,17 +1289,33 @@ function keptWhy(batch, later) {
     : `${plural(later, 'commit')} on ${batch.branch} came after the report and did not land`;
 }
 
-export function tidyFinished(ctx, { dry = false } = {}) {
+function branchSet(repoDir) {
+  const r = git(repoDir, ['for-each-ref', '--format=%(refname:short)', 'refs/heads/'], { allowFail: true });
+  return r.ok ? new Set(r.out.split('\n').filter(Boolean)) : null;
+}
+
+// The checkouts and branches finished batches left on this machine. In a sweep (the engine's), a copy whose commits are found in no
+// other branch stays and is named, instead of being kept under a reference of the record and removed as tidy does.
+export function finishedCheckouts(ctx, { dry = false, sweep = false } = {}) {
   const b = ctx.board();
   const me = machineName(ctx.env);
   const trees = new Map();
+  const heads = new Map();
   const worktreesOf = (repoDir) => {
     if (!trees.has(repoDir)) trees.set(repoDir, worktreeList(repoDir));
     return trees.get(repoDir);
   };
-  const lines = [];
-  let cleared = 0;
-  let stayed = 0;
+  const branchHere = (repoDir, branch) => {
+    if (!heads.has(repoDir)) heads.set(repoDir, branchSet(repoDir));
+    const set = heads.get(repoDir);
+    return set ? set.has(branch) : !!revParse(repoDir, `refs/heads/${branch}`);
+  };
+  const out = { lines: [], cleared: 0, stayed: 0, checkouts: 0, branches: 0, kept: [] };
+  const stay = (line) => {
+    out.stayed += 1;
+    out.kept.push(line);
+    out.lines.push(line);
+  };
   for (const x of b.batches.values()) {
     if ((x.state !== 'landed' && x.state !== 'cancelled') || x.here || (!x.worktree && !x.branch)) continue;
     if (b.mode === 'shared' && x.machine && x.machine !== me) continue;
@@ -1308,56 +1324,68 @@ export function tidyFinished(ctx, { dry = false } = {}) {
     const listed = worktreesOf(repoDir);
     const dir = x.worktree ? listed.find((w) => samePath(w.path, x.worktree))?.path ?? null : null;
     if (dir && samePath(dir, listed[0]?.path ?? '')) continue;
-    const branch = x.branch && x.branch !== b.branchOf(x.repo ?? null) && x.branch !== x.landed?.kept && revParse(repoDir, `refs/heads/${x.branch}`) ? x.branch : null;
+    const branch = x.branch && x.branch !== b.branchOf(x.repo ?? null) && x.branch !== x.landed?.kept && branchHere(repoDir, x.branch) ? x.branch : null;
     if (!dir && !branch) continue;
     const user = openUserOf(b, dir, branch);
     if (user) {
-      stayed += 1;
-      lines.push(`B${x.no} ${x.state}: kept ${goneText(dir, branch)}, which B${user.no} works in now`);
+      stay(`B${x.no} ${x.state}: kept ${goneText(dir, branch)}, which B${user.no} works in now`);
       continue;
     }
     const what = goneText(dir, branch);
     const landed = x.state === 'landed';
     const working = landed ? null : [...b.agents.values()].find((a) => a.ref === x.id && a.state === 'running' && pidAlive(a.pid));
     if (working) {
-      stayed += 1;
-      lines.push(`B${x.no} cancelled: kept ${what}: ${b.label(working)} is still at work`);
+      stay(`B${x.no} cancelled: kept ${what}: ${b.label(working)} is still at work`);
       continue;
     }
     if (landed && (x.result ?? 'merge') !== 'merge') {
       const held = keptByResult(b, repoDir, x);
       if (held === null || held > 0) {
-        stayed += 1;
-        lines.push(`B${x.no} landed: kept ${what}: ${held === null ? `git could not compare its commits with ${b.branchOf(x.repo ?? null)}` : keptWhy(x, held)}`);
+        stay(`B${x.no} landed: kept ${what}: ${held === null ? `git could not compare its commits with ${b.branchOf(x.repo ?? null)}` : keptWhy(x, held)}`);
         continue;
       }
     }
     const dirty = dir ? dirtyFiles(dir, [ctx.rec]) : [];
     if (dirty.length) {
-      stayed += 1;
-      lines.push(`B${x.no} ${x.state}: its checkout ${dir} stays: it holds uncommitted changes in ${filesShown(dirty)}`);
+      if (sweep && !dry) releaseBatchEnvironment(ctx, x);
+      stay(`B${x.no} ${x.state}: its checkout ${dir} stays: it holds uncommitted changes in ${filesShown(dirty)}`);
       continue;
     }
-    if (dry) {
+    if (dry || sweep) {
       const work = unlandedWork(b, x, repoDir, dir, { landed, branch });
       if (work?.error) {
-        stayed += 1;
-        lines.push(`B${x.no} ${x.state}: kept ${what}: ${work.error}`);
+        stay(`B${x.no} ${x.state}: kept ${what}: ${work.error}`);
         continue;
       }
-      cleared += 1;
-      lines.push(`B${x.no} ${x.state}: would remove ${what}${work ? `; ${keptNote(work, { landed, branch, dry: true })}` : ''}`);
-      continue;
+      if (sweep && work) {
+        if (!dry) releaseBatchEnvironment(ctx, x);
+        stay(`B${x.no} ${x.state}: kept ${what}: ${plural(work.count, 'commit')} ${work.count === 1 ? 'is' : 'are'} found in no other branch`);
+        continue;
+      }
+      if (dry) {
+        out.cleared += 1;
+        if (dir) out.checkouts += 1;
+        if (branch) out.branches += 1;
+        out.lines.push(`B${x.no} ${x.state}: would remove ${what}${work ? `; ${keptNote(work, { landed, branch, dry: true })}` : ''}`);
+        continue;
+      }
     }
     const res = retireCheckout(ctx, x, repoDir, dir, { landed, branch });
     if (res.warn) {
-      stayed += 1;
-      lines.push(`B${x.no} ${x.state}: ${res.warn}`);
+      stay(`B${x.no} ${x.state}: ${res.warn}`);
       continue;
     }
-    cleared += 1;
-    lines.push(`B${x.no} ${x.state}: ${retiredLine(what, res)}`);
+    out.cleared += 1;
+    if (dir) out.checkouts += 1;
+    if (branch) out.branches += 1;
+    out.lines.push(`B${x.no} ${x.state}: ${retiredLine(what, res)}`);
   }
+  return out;
+}
+
+export function tidyFinished(ctx, { dry = false } = {}) {
+  const b = ctx.board();
+  const { lines, cleared, stayed } = finishedCheckouts(ctx, { dry });
   const open = b.openBatches().filter((x) => !x.here && x.worktree);
   const openHere = open.filter((x) => fs.existsSync(x.worktree)).length;
   lines.push(`${dry ? 'would clear' : 'cleared'} ${plural(cleared, 'finished batch', 'finished batches')} · ${plural(stayed, 'checkout')} kept · open batches with a checkout here: ${openHere} of ${open.length}`);

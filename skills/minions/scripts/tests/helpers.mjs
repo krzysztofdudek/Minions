@@ -614,8 +614,11 @@ const all = JSON.parse(fs.readFileSync(${JSON.stringify(state)}, 'utf8'));
 const imgs = JSON.parse(fs.readFileSync(${JSON.stringify(imagesState)}, 'utf8'));
 fs.appendFileSync(${JSON.stringify(log)}, args.join(' ') + '\\n');
 if (args[0] === 'ps') {
-  const label = args.find((a) => a.startsWith('label=devcontainer.local_folder=')).slice('label=devcontainer.local_folder='.length);
-  for (const [id, dir] of Object.entries(all)) if (dir === label) console.log(id);
+  const label = args.find((a) => a.startsWith('label=devcontainer.local_folder='))?.slice('label=devcontainer.local_folder='.length);
+  for (const [id, dir] of Object.entries(all)) {
+    if (label === undefined) console.log(id + '\\t' + dir);
+    else if (dir === label) console.log(id);
+  }
 }
 if (args[0] === 'rm') {
   for (const id of args.slice(1).filter((a) => !a.startsWith('-'))) delete all[id];
