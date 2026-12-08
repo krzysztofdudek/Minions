@@ -10,6 +10,8 @@ import { inEnglish } from './english.mjs';
 import { clockMs } from './clock.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
+// a batch sent back for what its worker did not cause costs it no attempt
+const FREE_BACKS = new Set(['below', 'question', 'criteria']);
 const TOOL_TAGS = new Set(['blocker', 'flaky']);
 
 export const MARKERS_ITEM = 'conflict markers the owner cleared: ';
@@ -390,7 +392,7 @@ export class Board {
     const tips = new Set();
     let owed = 0;
     for (const f of batch.fails) {
-      if ((f.kind === 'below' || f.kind === 'question') && f.n > since) {
+      if (FREE_BACKS.has(f.kind) && f.n > since) {
         const next = workers.find((a) => a.n > f.n);
         if (next) free.add(next.id);
         else if (f.n === batch.lastBack?.n && workers.length) owed = 1;
@@ -410,7 +412,7 @@ export class Board {
   attemptsUsed(batch) {
     const since = batch.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
     if ([...this.agents.values()].some((a) => a.ref === batch.id && a.role === 'worker' && isAttempt(a) && a.n > since)) return this.workerAttempts(batch);
-    const backs = batch.backList.filter((f) => f.n > since && f.kind !== 'below' && f.kind !== 'question');
+    const backs = batch.backList.filter((f) => f.n > since && !FREE_BACKS.has(f.kind));
     const tips = new Set();
     let free = 0;
     backs.forEach((f, i) => {
@@ -2226,7 +2228,7 @@ const HANDLERS = {
     batch.green = null;
     if (e.kind === 'closed') batch.pr = null;
     batch.state = 'back';
-    if (e.kind !== 'question') batch.backs++;
+    if (e.kind !== 'question' && e.kind !== 'criteria') batch.backs++;
     batch.backList.push(f);
     batch.lastBack = f;
     buildsUnder(b, batch, e.at);
