@@ -937,7 +937,7 @@ export class Tick {
       yield;
       this.ctx.append([{ do: 'batch.retry', batch: batch.id }]);
       try {
-        this.say(land(this.ctx, this.b.batches.get(batch.id), { auto: true }).lines[0]);
+        land(this.ctx, this.b.batches.get(batch.id), { auto: true }).lines.forEach((l) => this.say(l));
       } catch (e) {
         if (!(e instanceof Refusal)) throw e;
         this.say(e.message);

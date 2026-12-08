@@ -226,16 +226,26 @@ export function cmdRelease(ctx) {
     ctx.append([{ do: 'release', version, date, cards: cards.map((c) => c.id), batch: batch?.id ?? undefined, repo: repo ?? undefined }]);
   }
   const ran = write ? waits.flatMap((w) => w.probes.map((probe) => ({ card: w.card, probe, run: runProbe(ctx, probe, top, { expect: 'pass', where: batch ? 'batch' : 'target', batch: batch?.id }) }))) : [];
-  if (ctx.json) return { ...json, written: write, probes: ran.map(ranJson) };
+  const passed = (x) => x.run.exit === 0 && !x.run.tampered;
+  // a card whose every check reads the release notes is declared done once they pass on the section just written; the board counts only checks run after that declaration, so they run again
+  const closing = write ? waits.filter((w) => b.liveProbes(w.card).length === w.probes.length && w.probes.every((p) => ran.some((x) => x.probe.id === p.id && passed(x)))) : [];
+  if (closing.length) {
+    ctx.append([{ do: 'card.done', cards: closing.map((w) => w.card.id), note: `the release wrote ${CHANGELOG} and its check passed on it` }]);
+    for (const w of closing) for (const probe of w.probes) runProbe(ctx, probe, top, { expect: 'pass', where: batch ? 'batch' : 'target', batch: batch?.id });
+  }
+  if (ctx.json) return { ...json, written: write, probes: ran.map(ranJson), closed: closing.map((w) => w.card.no) };
   ctx.out(res.section.join('\n').trimEnd());
   ctx.out('');
   ctx.out(`${plural(cards.length, 'card')} carr${cards.length === 1 ? 'ies' : 'y'} a line: ${cards.map((c) => c.no).join(' ') || 'none'}${res.from ? `; the section starts from what ${CHANGELOG} holds under ${res.from === version ? version : res.from}` : ''}`);
   for (const line of waitLines(ctx, waits)) ctx.out(line);
-  const passed = (x) => x.run.exit === 0 && !x.run.tampered;
   const again = ctx.cmd(`release ${version}${a.has('date') ? ` --date ${date}` : ''}${repo ? ` --repo ${repo}` : ''}${batch ? ` --batch B${batch.no}` : ''} --write --words "<the owner's yes>"`);
   if (write) {
     ctx.out(`${file}: version ${version} written${batch ? `; B${batch.no} lands it` : ''}`);
     for (const x of ran) ctx.out(`P${x.probe.no} of card ${x.card.no}: ${passed(x) ? 'green' : 'RED'} (R${x.run.no})`);
+    for (const w of closing) {
+      const nb = ctx.board();
+      ctx.out(`card ${w.card.no} is declared done, as its check passed on the section written · now in ${nb.column(nb.cards.get(w.card.id))}`);
+    }
     const red = ran.filter((x) => !passed(x));
     for (const x of red) ctx.out(`card ${x.card.no} waits for the release and its check is red: mend ${CHANGELOG} by hand until P${x.probe.no} passes (${x.probe.cmd})`);
     ctx.out(red.length ? `next: do not tag ${version} yet; mend ${CHANGELOG} as above, then run the release again: ${again}` : 'next: commit it with the version, then tag it');

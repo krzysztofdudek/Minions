@@ -1081,6 +1081,9 @@ export function removeWorktree(ctx, repoDir, wt, branch) {
   if (r.ok) {
     removeDevContainers(devContainers(dirs));
     removeDevImages(dirs);
+  } else if (!samePath(wt, repoDir)) {
+    // a checkout git cannot delete gives up its dev container too, as a group landing does; the main checkout keeps its own
+    removeDevContainers(devContainers(dirs));
   }
   if (branch) git(repoDir, ['branch', '-D', branch], { allowFail: true });
   return r.ok ? null : [`the worktree ${wt} stays: ${r.err}`, ...containerLines(dirs, wt)].join('\n');
@@ -1420,7 +1423,30 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
   const dl = debtLine(ctx, batch.repo ?? null);
   if (dl) lines.push(dl);
   if (batch.here) lines.push(...changelogAsks(ctx, nb));
+  if (repoDir && commit) lines.push(...waitingConflicts(ctx, nb, repoDir));
   return { lines, batch: nb, landed: true };
+}
+
+// a reported batch nobody works in, which this landing put in conflict with the target, goes back now instead of at its own landing; git merges in memory, so its checkout is not touched
+function waitingConflicts(ctx, landed, repoDir) {
+  const b = ctx.board();
+  if (deliversPr(b)) return [];
+  const repo = landed.repo ?? null;
+  const target = b.branchOf(repo);
+  const tip = revParse(repoDir, targetRef(b, repo));
+  if (!tip) return [];
+  const lines = [];
+  for (const x of b.openBatches()) {
+    if (x.id === landed.id || x.state !== 'reported' || (x.repo ?? null) !== repo || x.here || (x.result ?? 'merge') !== 'merge' || !x.tip || !x.branch) continue;
+    if (x.busy || b.landing?.has(x.id) || b.batchHold(x) || b.orphanOf(x) || b.standsOn(x) || ctx.awayBatch(x) || !revParse(repoDir, x.tip)) continue;
+    const r = git(repoDir, ['merge-tree', '--write-tree', '--name-only', '--no-messages', tip, x.tip], { allowFail: true });
+    if (r.code !== 1) continue;
+    const files = [...new Set(r.out.split('\n').slice(1).map((l) => l.trim()).filter(Boolean))];
+    if (!files.length) continue;
+    ctx.append([{ do: 'batch.fail', batch: x.id, kind: 'conflict', detail: files.join(', '), files, commit: tip }]);
+    lines.push(`B${x.no} back to its worker: B${landed.no} put it in conflict with ${target} in ${files.join(', ')} while it waited to land: merge ${target} into its branch, resolve, commit, report again`);
+  }
+  return lines;
 }
 
 function checksLine(v) {
