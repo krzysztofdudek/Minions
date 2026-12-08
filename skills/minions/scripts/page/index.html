@@ -1574,7 +1574,10 @@ function refreshDetails() {
   if (S.sel) loadCard(S.sel, true);
   const it = S.screen === 'turn' ? curItem() : null;
   if (it && it.card && it.card !== S.sel) loadCard(it.card, true);
-  if (S.screen === 'work') Object.keys(S.tagData).forEach((t) => loadTag(t, true));
+  if (S.screen === 'work') {
+    const need = workTags();
+    Object.keys(S.tagData).forEach((t) => { if (need.has(t)) loadTag(t, true); else S.tagData[t].stale = true; });
+  }
   if (S.screen === 'health') loadHealth(S.healthSel, true);
 }
 function loadCard(no, again) {
@@ -1590,8 +1593,8 @@ function loadCard(no, again) {
 function loadTag(tag, again) {
   const c = S.tagData[tag];
   if (c && c.busy) { c.again = true; return; }
-  if (c && c.data && !again) return;
-  const rec = S.tagData[tag] = Object.assign(c || {}, { busy: true });
+  if (c && c.data && !again && !c.stale) return;
+  const rec = S.tagData[tag] = Object.assign(c || {}, { busy: true, stale: false });
   let changed = false;
   getJson('state?tag=' + encodeURIComponent(tag)).then((d) => { changed = !same(rec.data, d) || !!rec.err; rec.data = d; rec.err = null; })
     .catch((e) => { changed = rec.err !== e.message; rec.err = e.message; })
@@ -2526,14 +2529,20 @@ function treeState(r) {
   const tone = s.tone === 'work' ? ' w' : s.tone === 'back' ? ' f' : s.tone === 'owner' ? ' y' : '';
   return '<span class="st' + tone + '">' + (s.tone === 'work' ? '<i class="lamp run" aria-hidden="true"></i>' : s.tone === 'back' ? '<b aria-hidden="true">✕</b>' : '') + esc(s.text) + '</span>' + (s.holds ? '<span class="hd">holds ' + s.holds + '</span>' : '');
 }
-function treeLoad() {
-  if (S.screen !== 'work') return;
+// The tags whose state Work draws now: a place's details, and the proof of the done cards it shows; a tag nothing on the screen draws is not asked for.
+function workTags() {
   const X = treeOf(M());
   const pick = pickKey();
-  if (pick && X.tags[pick]) loadTag(pick);
-  else Object.keys(X.tags).forEach((k) => loadTag(k));
-  S.treeDone.forEach((k) => { if (X.tags[k]) loadTag(k); });
-  if (X.noTag.length && !(pick && X.tags[pick])) loadTag(TREE_NOTAG);
+  const need = new Set();
+  if (pick && X.tags[pick]) { if (S.details || S.treeDone.has(pick) || treeLimited()) need.add(pick); }
+  else Object.keys(X.tags).forEach((k) => need.add(k));
+  S.treeDone.forEach((k) => { if (X.tags[k]) need.add(k); });
+  if (X.noTag.length && !(pick && X.tags[pick])) need.add(TREE_NOTAG);
+  return need;
+}
+function treeLoad() {
+  if (S.screen !== 'work') return;
+  workTags().forEach((k) => loadTag(k));
 }
 function V() { return S.M || M(); }
 const ROLE_WORD = { worker: 'Worker', reviewer: 'Reviewer', lead: 'Lead' };
