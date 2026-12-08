@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -6,7 +5,7 @@ import path from 'node:path';
 import { NEXT, markLanding, readEvents, writerId, localDir } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf, worktreeList, firstParents } from './git.mjs';
-import { removeDevContainers, removeDevImages } from './containers.mjs';
+import { dockerSync, removeDevContainers, removeDevImages } from './containers.mjs';
 import { runCommand, CUT_OFF } from './runs.mjs';
 import { failuresOf } from './failures.mjs';
 import { runProbe, runProbes, runWaitingProbes, showsFault, unrunText, noteRepairs } from './probes.mjs';
@@ -1127,7 +1126,7 @@ export function conflictMarkers(dir, from, to) {
 // a dev container is found by the folder it was started for, and it keeps running after that folder is gone
 function devContainers(dirs) {
   const ids = dirs.flatMap((dir) => {
-    const r = spawnSync('docker', ['ps', '-aq', '--filter', `label=devcontainer.local_folder=${dir}`], { encoding: 'utf8', timeout: 60000, windowsHide: true });
+    const r = dockerSync(['ps', '-aq', '--filter', `label=devcontainer.local_folder=${dir}`], { encoding: 'utf8', timeout: 60000 });
     return r.status === 0 ? r.stdout.split('\n').map((x) => x.trim()).filter(Boolean) : [];
   });
   return [...new Set(ids)];
