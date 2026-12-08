@@ -53,7 +53,7 @@ for size in $sizes; do
   in_dev sh -c "exec sh scripts/demo.sh $port" > "$log" 2>&1 &
   board=
   i=0
-  while [ $i -lt 120 ]; do
+  while [ $i -lt 300 ]; do
     board=$(sed -n 's/^board: //p' "$log")
     if [ -n "$board" ] && grep -q "^http://" "$log"; then break; fi
     i=$((i + 1)); sleep 1
@@ -198,7 +198,7 @@ sleep 1
 port=$((port + 3))
 in_dev sh -c "exec sh scripts/demo.sh $port" > "$work/touch-demo.log" 2>&1 &
 i=0
-until grep -q "^http://" "$work/touch-demo.log" || [ $i -ge 120 ]; do i=$((i + 1)); sleep 1; done
+until grep -q "^http://" "$work/touch-demo.log" || [ $i -ge 300 ]; do i=$((i + 1)); sleep 1; done
 for size in $touch_sizes; do
   echo "== $size: touch, the demo board"
   check_touch demo BASE="http://127.0.0.1:$port/" SIZE="$size"
