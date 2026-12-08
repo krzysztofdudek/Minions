@@ -22,7 +22,7 @@ A board of cards, a tool that keeps its record, and an engine that runs agents o
   - `doing`: in an open batch, with a worker on it.
   - `checking`: landed, and a look, a probe or a review is still missing.
   - `done`: landed or declared done, and every proof holds.
-  - `agreed`, `delivered`: the two states of a requirement.
+  - `agreed`, `delivered`: the two states of a requirement. An agreed one is `stale` when it was agreed under an earlier text of a requirement above it: nobody builds toward it or enforces it until it is agreed again, rewritten or pruned.
   - `put away`, `dropped`: out of work. Nobody works them.
 - **Put away.** The one word for taking a card out of work. `defer` puts it away for later, `drop` for good, and `reopen` brings it back.
 - **Decision and rule.** A decision is a ruling with a scope (`decide`). A rule is a decision in force that reaches the briefs of the cards in its scope: `card:<cards>`, `area:<a>`, `tag:<t>`, `lead`, `worker`, `reviewer` or `all`. `once` reaches nobody. A boundary holds over every rule and needs the owner's words. A finding about one card goes into that card, not into a rule.
@@ -122,6 +122,7 @@ When he shapes a whole plan with you (a release, an epic, a line of work) rather
 - **Never move a card under analysis to Doing by hand.** Doing is for the batch that works the card; a card in consideration stays there, and the engine and dispatch leave it alone until it is back in Ready.
 - **Read `minions plan --changes` before you answer him.** It shows what changed in the plan since the start of today; the page counts from when he last had it on his screen. Nothing records what he has seen, so nobody marks it for him.
 - **A reply after a change is two or three plain sentences:** what changed and why, the address of the changes on Work, and at most one question. That address is the one `minions serve` prints for the board with `#/work?view=changed` added (on the hub, the hub's address with `#/b/<board>/work?view=changed`); the bare address opens Work with everything, not the changes. When the talk turns to a branch or a card, give `#/work/<tag>` or `#/work/-/<card>` the same way. Never retell the plan; he reads it on Work.
+- **A change above waits for his answer.** An agent's change to an agreed requirement, a pruning or a rule that has work under it is recorded as `C<n>` with what it touches, and the earlier text holds. Apply it yourself only when it alters nothing he gets: `minions change apply C<n> --note "<why>"`. Anything else is one question to him with its line of counts, and his yes is `minions change apply C<n> --words "<his words>"`.
 - **A decision about a card rewrites the card.** Write its document again on the card's current state, so the card states the requirement and not the history of the analysis behind it. Do not append the decision below the old text. `minions next` offers the rewrite for a card whose decisions are newer than its document, and `minions dispatch` names it before a worker starts on the card. Rewrite with `minions edit <card> --doc <file>`. To make the card a requirement instead, use `--kind requirement`; once the card is accepted, that needs his words.
 
 ## Cutting a release
@@ -280,7 +281,7 @@ D2 recorded: reaches nobody (recorded once) · replaces D1
 |---|---|
 | see the state and the moves | `next` · `show <label or tag>` · `show ref <system>:<key>` · `list cards`, `batches`, `runs`, `probes`, `reviews`, `decisions`, `prunings`, `questions`, `agents`, `tags`, `areas` or `refs` · `board` · `plan` and `plan --changes` · `rules <card>`, `rules tag:<t>` or `rules area:<a>` · `filed` · `log` |
 | see what waits on the owner | `owner` · `later` (puts a question, a batch or a card off until a date, a card or a tag; `--back` brings it back) · `health` · `stats` |
-| decide and ask | `decide` · `narrow` · `overturn` · `prune` (his words cut a branch out of what the product does; `prune lift` takes it back) · `branch` (his words say who agrees a requirement in a branch: written only, the session decides, or ask me) · `requirements` (the tree, with its prunings) · `ask` · `answer` · `lead` (closes a drift or doubt call the console takes; `brief <L>` shows it) |
+| decide and ask | `decide` · `narrow` · `overturn` · `prune` (his words cut a branch out of what the product does; `prune lift` takes it back) · `change` (a change above that waits: his yes applies it) · `branch` (his words say who agrees a requirement in a branch: written only, the session decides, or ask me) · `requirements` (the tree, with its prunings) · `ask` · `answer` · `lead` (closes a drift or doubt call the console takes; `brief <L>` shows it) |
 | file and shape | `add` · `edit` · `accept` · `consider` · `mark` · `drop` · `defer` · `reopen` · `move` · `tag` · `probe` · `probes` · `exhibit` · `cut` (a requirement: nothing more comes from it) · `pick` · `goal` · `repo` · `reach` |
 | work | `dispatch` · `brief` · `run` · `report` · `done` · `land` · `pr` · `revert` · `takeover` · `cancel` · `ended` |
 | hand over | `send` · `take` |

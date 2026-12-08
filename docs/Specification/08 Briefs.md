@@ -101,6 +101,7 @@ Both sentences stand only when they apply, so the brief's fixed text stays withi
 The worker builds on it, and an answer against it sends the work back (7.3).
 
 Under a card that came from a requirement, after its document, stand for each such requirement its number and title (`came from the requirement 12 · <title>`), then its document (`its document:`).
+A stale requirement (6.1) adds to that line `· stale: suspended until it is agreed again: do not build toward it; your card's own criteria are what you deliver`.
 The rules scoped to the requirement reach the brief under `Rules in force for you`, as every rule about a card a card came from does.
 
 Every brief (worker, reviewer and lead) prints its boundaries and its rules the same way.
@@ -135,6 +136,9 @@ You judge work you did not write. Scope: <from, 7 characters>..<to, 7 characters
    1. [run:fast] <text>          seen: R12 fast green at <commit>
    2. [see] <text>               said: "<worker's proof line>"
    3. probe P4                   seen: red before, green at <commit>
+
+## Suspended, not yours to enforce        (only when a card in scope came from a stale requirement, 6.1)
+- requirement 12 · <title>: stale, agreed under the earlier text of requirement 11. Suspended until it is agreed again, rewritten or pruned: no finding names it as what it breaks, and nothing goes back because of it.
 
 ## What the tool saw
 R12 fast green · 41 s · <commit>
