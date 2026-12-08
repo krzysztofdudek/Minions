@@ -44,7 +44,7 @@ Configuration is the fold of `config` events over these defaults.
 | `wip` | `3` | most open batches at once; a batch held by a target that is red by itself (7.7) does not count, nor one that waits only for the engine to land it, green at its reported tip (7.7, Landing together), nor one green at its reported tip that waits for its pull request, which counts against `pr.open` instead (7.7.1) |
 | `stale` | `30` | minutes without a commit, an uncommitted change or an event before a batch with no known process shows as stale |
 | `wait.limit` | `30` | minutes a wait nobody holds (9) may last before the engine raises a lead call `wait` on it (11.1, step 7a) |
-| `agent.silent` | `60` | minutes a running agent may go without a sign (its log, an event of its batch, a commit or change in its checkout) before it counts as a wait nobody holds (9) |
+| `agent.silent` | `60` | minutes a running agent may go without a sign (its log, an event of its batch, a commit or change in its checkout, a change in its T3 thread) before it counts as a wait nobody holds (9); a T3 thread that changed in the last ten minutes is never silent, whatever this is set to |
 | `worktrees` | `<repo parent>/<repo name>.minions/{name}` | pattern for worktree paths; `{repo}` and `{name}` are substituted and a leading `~` is the user's home folder; the environment variable `MINIONS_WORKTREES` overrides it |
 | `dispatch.bring` | `false` | batches are opened for a checkout the platform makes (7.4.1) |
 | `agents.<role>.<difficulty>` | none; `runner preset` writes them | what to start for a role at a difficulty: a model and `name=value` options, `provider=<id>` among them (11.2) |
