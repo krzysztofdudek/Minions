@@ -4,6 +4,7 @@ import { withEnv, script, commitFile } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { openLead } from '../lib/briefs.mjs';
+import { NEXT } from '../lib/store.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
@@ -18,6 +19,13 @@ function branch(e) {
   e.ok(['tag', 'release:2.2.0', '--title', 'R', '--words', 'w']);
   e.ok(['tag', 'feature:x', '--parent', 'release:2.2.0', '--words', 'w']);
   e.ok(['tag', 'ecom-template:1.0.0', '--parent', 'feature:x', '--words', 'w']);
+}
+
+// A card can still stand under a closed branch (an older record, a tag moved under a closed release), and the command refuses to file one there, so the card is written to the record here.
+function filedOnRecord(e, title, tag, area) {
+  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
+  ctx.root = e.dir;
+  ctx.append([{ do: 'card.add', no: NEXT, title, criteria: [{ text: 'works', by: 'see' }], class: 'standard', kind: 'task', area, tags: [tag] }]);
 }
 
 function libCtx(e) {
@@ -116,7 +124,9 @@ test('closing a branch lists its rules; they reach no brief afterwards, and one 
   const filed = e.run(['add', 'second page', '--c', 'works', '--tag', 'ecom-template:1.0.0', '--area', 'shop', '--words', 'w']);
   assert.equal(filed.code, 1, filed.all);
   assert.match(filed.err, /the tag ecom-template:1\.0\.0 stands under release:2\.2\.0, which is closed: a card cannot be filed under it/);
-  e.ok(['add', 'second page', '--c', 'works', '--area', 'shop', '--words', 'w']);
+  filedOnRecord(e, 'second page', 'ecom-template:1.0.0', 'shop');
+  e.ok(['accept', '2', '--words', 'w']);
+  assert.deepEqual(e.json(['show', '2']).tags, ['ecom-template:1.0.0']);
   const got = briefs(e, 2);
   for (const [role, brief] of Object.entries(got)) {
     assert.doesNotMatch(brief, /the release keeps its old api|nothing about payments|D2 /, `${role} brief carries no rule of the closed branch`);

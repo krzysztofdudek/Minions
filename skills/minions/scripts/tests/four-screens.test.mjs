@@ -62,22 +62,15 @@ test('the docs describe four screens, and where Rules and Health open', () => {
   assert.match(spec, /"tags": \[ \{ "tag", "family"/);
 });
 
-test('Plan keeps Group by to three levels and offers the families, Request and Area, in the order ticked', () => {
-  assert.match(html, /const PLAN_LEVELS = 3;/);
-  const pick = html.slice(html.indexOf("Picker.define('planby'"), html.indexOf("const COLNAME"));
-  assert.match(pick, /multi: true/);
-  assert.match(pick, /label: 'Request'/);
-  assert.match(pick, /label: 'Area'/);
-  assert.match(pick, /savePlanPrefs\(\)/);
-  assert.match(pageCode('planParam'), /\?by=/);
+test('Plan is the tree of tags: no Group by is left, and the branches open are kept per board in that browser, not in the address', () => {
+  assert.doesNotMatch(html, /Picker\.define\('planby'/);
+  assert.doesNotMatch(html, /const PLAN_LEVELS/);
+  assert.match(pageCode('savePlanPrefs'), /JSON\.stringify\(\{ open: Array\.from\(S\.treeOpen\) \}\)/);
+  assert.doesNotMatch(pageCode('planPath'), /\?by=/);
 });
 
-test('on a phone the groups of Plan are folded lines that open as pages, the strip of changes stays at the top, and controls reach 44 px', () => {
-  const ph = pageCode('planPhoneHtml');
-  assert.match(ph, /data-k="pg-back"/);
-  assert.match(pageCode('planLink'), /planFacts\(g\)/);
-  assert.match(html, /#plan-strip\s*\{[^}]*position: sticky/);
-  assert.match(html, /\.pane\.plan-p\s*\{[^}]*overflow: clip/);
-  assert.match(html, /\.pg-l\s*\{[^}]*min-height: 4[4-9]px/);
-  assert.match(html, /\.pg-bar \.btn[^{]*\{[^}]*min-height: 4[4-9]px/);
+test('on a phone a chosen card, branch or agent of Plan opens as a page with Back, and the rows of the tree reach 44 px', () => {
+  assert.match(pageCode('treeAside'), /how === 'sheet' \? '<button[^']*data-act="closeinsp" data-k="insp-back">/);
+  assert.match(pageCode('pageKind'), /S\.screen === 'plan'\) return S\.sel != null \|\| S\.branchSel \|\| S\.agentSel \? 'card' : ''/);
+  assert.match(html, /#app \.tree \.rb, #app \.tree \.fold, [^{]*\{ min-height: 44px; \}/);
 });
