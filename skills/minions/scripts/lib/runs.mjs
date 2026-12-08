@@ -5,12 +5,13 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { SCRIPT } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
-import { git, head, dirtyFiles, topLevel } from './git.mjs';
+import { head, dirtyFiles, topLevel } from './git.mjs';
 import { adoptLock, dirLock, ownerOnlyDir, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File, busyLoad, busyText, CALM_POLL_MS } from './util.mjs';
 import { splitId } from './ids.mjs';
 import { gapDuring } from './rounds.mjs';
 import { clockMs, realMs } from './clock.mjs';
 import { openPlainCall } from './plain.mjs';
+import { reserveCheckCopy, makeCheckCopy, endCheckCopy } from './batches.mjs';
 
 const UNCAUGHT_HOOK = fileURLToPath(new URL('./uncaught.cjs', import.meta.url));
 
@@ -136,6 +137,19 @@ export async function execMain(arg, parent = null) {
   const fd = fs.openSync(spec.log, 'a');
   const watch = !Array.isArray(spec.argv) && spec.result ? `${spec.result}.node` : null;
   if (watch) fs.rmSync(watch, { force: true });
+  // a check of a batch runs in a folder of its own, made here and ended here, so the run's checkout is never the batch's own
+  let copy = null;
+  if (spec.checkCopy) {
+    try {
+      copy = makeCheckCopy(spec.checkCopy);
+    } catch (e) {
+      fs.writeSync(fd, `minions: could not make the folder the check runs in: ${e.message}\n`);
+      fs.closeSync(fd);
+      if (release) release();
+      writeResult(spec.result, { exit: 1, signal: null, timedOut: false, secs: 0 });
+      return 0;
+    }
+  }
   const temp = spec.check === 'probe' ? fs.mkdtempSync(path.join(os.tmpdir(), 'minions-probe-')) : null;
   const result = await new Promise((done) => {
     let timedOut = false;
@@ -155,7 +169,7 @@ export async function execMain(arg, parent = null) {
       const scoped = temp ? { ...own, TMPDIR: temp, TMP: temp, TEMP: temp } : own;
       const env = code ? { ...scoped, MINIONS_REVIEW_CODE: code } : watch ? withUncaughtHook(scoped, watch) : scoped;
       const input = spec.input != null ? fill(spec.input) : null;
-      const opts = { cwd: spec.cwd, env, stdio: [input != null ? 'pipe' : 'ignore', fd, fd], detached: process.platform !== 'win32' && !inGroup, windowsHide: true, windowsVerbatimArguments: !!spec.verbatim };
+      const opts = { cwd: copy ? copy.wt : spec.cwd, env, stdio: [input != null ? 'pipe' : 'ignore', fd, fd], detached: process.platform !== 'win32' && !inGroup, windowsHide: true, windowsVerbatimArguments: !!spec.verbatim };
       child = Array.isArray(spec.argv) ? spawn(fill(spec.argv[0]), spec.argv.slice(1).map(fill), opts) : spawn(spec.cmd, { ...opts, shell: spec.shell || true });
       if (spec.pidFile) fs.writeFileSync(spec.pidFile, String(child.pid));
       if (input != null) {
@@ -193,6 +207,14 @@ export async function execMain(arg, parent = null) {
     });
   });
   if (temp) await removeTempFolder(temp).catch((err) => fs.writeSync(fd, `minions: could not remove the temporary folder ${temp}: ${err.message}\n`));
+  if (copy) {
+    try {
+      const stays = endCheckCopy(copy);
+      if (stays.length) fs.writeSync(fd, `${stays.join('\n')}\n`);
+    } catch (e) {
+      fs.writeSync(fd, `minions: could not end the folder the check ran in: ${e.message}\n`);
+    }
+  }
   fs.closeSync(fd);
   result.secs = (realMs() - started) / 1000;
   if (watch) result.uncaught = readUncaught(watch);
@@ -249,26 +271,13 @@ function inherited(ctx) {
   return withoutCode({ ...process.env, ...ctx.env });
 }
 
-function untracked(top) {
-  const r = git(top, ['ls-files', '--others', '--exclude-standard', '-z'], { allowFail: true });
-  return r.ok ? r.out.split('\0').filter(Boolean) : [];
-}
-
 function batchWorktree(ctx, o, top) {
   if (!top || !o.batch) return false;
   const x = ctx.board().batches.get(o.batch);
   return !!x && !x.here && !!x.worktree && samePath(x.worktree, top);
 }
 
-function removeNew(top, before) {
-  const had = new Set(before);
-  for (const f of untracked(top)) {
-    if (had.has(f)) continue;
-    try { fs.rmSync(path.join(top, ...f.split('/')), { force: true, recursive: true }); } catch {}
-  }
-}
-
-function execOnce(ctx, { cmd, cwd, timeout, lock, check, log }) {
+function execOnce(ctx, { cmd, cwd, timeout, lock, check, log, checkCopy }) {
   const token = randomBase36(10);
   const dir = ownerOnlyDir(ctx.local('runs'));
   const specFile = path.join(dir, `.x-${token}.json`);
@@ -276,7 +285,7 @@ function execOnce(ctx, { cmd, cwd, timeout, lock, check, log }) {
   // the wait is told by this process, whose output reaches the person at the terminal and whoever runs the tool inside its own process; the wrapper then takes the lock over, since it and its check can outlive this process when it is killed
   const release = lock ? takeExclusive(lock, check) : null;
   try {
-    writeJson(specFile, { cmd, cwd, set: runSet(ctx, cwd), shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, check, lock: lock ?? undefined, handover: release?.token, parent: process.pid }, { mode: 0o600 });
+    writeJson(specFile, { cmd, cwd, set: runSet(ctx, checkCopy?.wt ?? cwd), shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, check, lock: lock ?? undefined, handover: release?.token, parent: process.pid, checkCopy }, { mode: 0o600 });
     spawnSync(process.execPath, [SCRIPT, '_exec', specFile], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: inherited(ctx) });
   } finally {
     if (release) release();
@@ -312,10 +321,9 @@ export function runCommand(ctx, o) {
   const top = topLevel(cwd);
   const commit = top ? head(top) : null;
   const dirty = top ? dirtyFiles(top, [ctx.rec], { tracked: true }).length > 0 : false;
-  const tidy = !o.detach && batchWorktree(ctx, o, top);
-  const before = tidy ? untracked(top) : null;
-  const vars = { probes: o.probes ?? probesDir(ctx.root), dir: cwd, root: ctx.root };
-  const cmd = substitute(o.cmd, vars);
+  // a check of a batch runs in a folder of its own, made and ended by the process that runs it (execMain)
+  const copy = batchWorktree(ctx, o, top) ? reserveCheckCopy(ctx, top, `${o.batch}-${o.check}`) : null;
+  const cmd = substitute(o.cmd, { probes: o.probes ?? probesDir(ctx.root), dir: copy ? copy.wt : cwd, root: ctx.root });
   const runsDir = ownerOnlyDir(ctx.local('runs'));
   const tmpLog = path.join(runsDir, `.log-${randomBase36(10)}.log`);
   const lock = o.exclusive ? exclusiveLockDir(o.check) : null;
@@ -325,7 +333,7 @@ export function runCommand(ctx, o) {
       const no = nextNo('run');
       const log = path.join(runsDir, `R${no}.log`);
       const specFile = path.join(runsDir, `R${no}.json`);
-      writeJson(specFile, { cmd, cwd, set: runSet(ctx, cwd), shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top, started: clockMs(), limitRerun: !!o.limitRerun }, { mode: 0o600 });
+      writeJson(specFile, { cmd, cwd, set: runSet(ctx, copy ? copy.wt : cwd), shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top, started: clockMs(), limitRerun: !!o.limitRerun, checkCopy: copy ?? undefined }, { mode: 0o600 });
       const child = spawn(process.execPath, [SCRIPT, '_exec', `R${no}`], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...inherited(ctx), MINIONS_ROOT: ctx.root } });
       child.unref();
       return {
@@ -346,7 +354,7 @@ export function runCommand(ctx, o) {
   for (let i = 0; i < attempts; i++) {
     if (i > 0) fs.appendFileSync(tmpLog, `\nminions: attempt ${i + 1} of ${attempts}\n`);
     const started = clockMs();
-    r = execOnce(ctx, { cmd, cwd, timeout: o.timeout, lock, check: o.check, log: tmpLog });
+    r = execOnce(ctx, { cmd, cwd, timeout: o.timeout, lock, check: o.check, log: tmpLog, checkCopy: copy ?? undefined });
     if (r.exit === 0) {
       if (sawRed) flaky = true;
       break;
@@ -365,7 +373,6 @@ export function runCommand(ctx, o) {
     }
     sawRed = true;
   }
-  if (tidy) removeNew(top, before);
   return recordDone(ctx, o, { commit, dirty, r, flaky, tmpLog });
 }
 
@@ -403,7 +410,7 @@ export function runTogether(ctx, jobs, limit, { calm = false } = {}) {
       o, alone: !!alone, top,
       commit: top ? head(top) : null,
       dirty: top ? dirtyFiles(top, [ctx.rec], { tracked: true }).length > 0 : false,
-      tidy: batchWorktree(ctx, o, top),
+      copy: batchWorktree(ctx, o, top) ? reserveCheckCopy(ctx, top, `${o.batch}-${o.check}`) : null,
       log: path.join(runsDir, `.log-${token}-${i}.log`),
       file: path.join(runsDir, `.x-${token}-${i}.json`),
       result: path.join(runsDir, `.x-${token}-${i}.result.json`),
@@ -418,19 +425,18 @@ export function runTogether(ctx, jobs, limit, { calm = false } = {}) {
   }
 }
 
+// the jobs of a group that work in a batch's checkout each run in a folder of their own, made and ended by the process that runs each job
 function together(ctx, prepared, limit, many, calm) {
-  const tidyTops = [...new Set(prepared.filter((x) => x.tidy).map((x) => x.top))];
-  const before = new Map(tidyTops.map((t) => [t, untracked(t)]));
-  for (const x of prepared) {
-    const cmd = substitute(x.o.cmd, { probes: x.o.probes ?? probesDir(ctx.root), dir: x.o.cwd, root: ctx.root });
+  prepared.forEach((x) => {
+    const dir = x.copy?.wt ?? x.o.cwd;
+    const cmd = substitute(x.o.cmd, { probes: x.o.probes ?? probesDir(ctx.root), dir, root: ctx.root });
     fs.writeFileSync(x.log, '');
-    writeJson(x.file, { cmd, cwd: x.o.cwd, set: runSet(ctx, x.o.cwd), shell: ctx.board().config.get('shell'), log: x.log, result: x.result, timeout: x.o.timeout, check: x.o.check }, { mode: 0o600 });
-  }
+    writeJson(x.file, { cmd, cwd: x.o.cwd, set: runSet(ctx, dir), shell: ctx.board().config.get('shell'), log: x.log, result: x.result, timeout: x.o.timeout, check: x.o.check, checkCopy: x.copy ?? undefined }, { mode: 0o600 });
+  });
   writeJson(many, { limit: Math.max(1, limit), calm, parent: process.pid, jobs: prepared.map((x) => ({ file: x.file, result: x.result, alone: x.alone })) }, { mode: 0o600 });
   const started = clockMs();
   spawnSync(process.execPath, [SCRIPT, '_exec-many', many], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: inherited(ctx) });
   const ended = clockMs();
-  for (const [t, had] of before) removeNew(t, had);
   const out = [];
   for (const x of prepared) {
     const r = readJson(x.result, null);
