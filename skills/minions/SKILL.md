@@ -280,15 +280,15 @@ D2 recorded: reaches the lead · replaces D1
 |---|---|
 | see the state and the moves | `next` · `show <label or tag>` · `show ref <system>:<key>` · `list cards`, `batches`, `runs`, `probes`, `reviews`, `decisions`, `questions`, `agents`, `tags`, `areas` or `refs` · `board` · `plan` and `plan --changes` · `rules <card>`, `rules tag:<t>` or `rules area:<a>` · `filed` · `log` |
 | see what waits on the owner | `owner` · `later` (puts a question, a batch or a card off until a date, a card or a tag; `--back` brings it back) · `health` · `stats` |
-| decide and ask | `decide` · `narrow` · `overturn` · `ask` · `answer` |
+| decide and ask | `decide` · `narrow` · `overturn` · `ask` · `answer` · `lead` (closes a drift or doubt call the console takes; `brief <L>` shows it) |
 | file and shape | `add` · `edit` · `accept` · `consider` · `mark` · `drop` · `defer` · `reopen` · `move` · `tag` · `probe` · `probes` · `exhibit` · `cut` (a requirement: nothing more comes from it) · `pick` · `goal` · `repo` · `reach` |
 | work | `dispatch` · `brief` · `run` · `report` · `done` · `land` · `pr` · `revert` · `takeover` · `cancel` · `ended` |
 | hand over | `send` · `take` |
 | review | `review` · `verdict` · `see` · `tick` · `return` · `confirm` (a card built to a requirement's earlier text) |
 | owed outside | `owed` · `duties` · `duty done` · `duty skip` |
-| watch and steer | `engine` · `serve` · `hub` · `sync` · `tidy` · `fine` · `stop` |
+| watch and steer | `engine` · `serve` · `hub` · `sync` · `tidy` · `fine` · `stop` · `keep` (his words keep a finished batch's branch) |
 | release | `gate` · `changelog` (a card's line) · `release` (the version's section of `CHANGELOG.md`) |
-| set up | `init` · `set` · `mode` · `config` · `runner` · `doctor` · `close` |
+| set up | `init` · `set` · `mode` · `config` · `runner` · `doctor` · `close` · `renumber` (gives a duplicate number its next free one; `--take`, with his words, makes this clone number the cards) |
 | bring a Jarl loop over | `import jarl <loop folder> --dry`, then the same with `--kind <jarl kind>=<card kind>` and his words; run again, it also brings the cards up to date with the loop |
 
 `minions help <command>` prints one command's usage. A refusal ends with `try:` and the corrected command, or with `do:` and what to do when no single command sets it right.
