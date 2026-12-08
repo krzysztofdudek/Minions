@@ -208,7 +208,7 @@ test('an agent that starts, ends or comes back shows on the line and on its card
   try {
     await page.goto(url + '#/work');
     await until(page, '#now .nowl .nt', /3 agents at work/);
-    await page.click('[data-k="wt-release:1"]');
+    await page.waitForSelector('.tb.open[data-branch="release:1"] [data-k="wp-feature:a"]');
     await page.click('[data-k="wp-feature:a"]');
     await page.waitForSelector('[data-k="tc-feature:a-3"]');
     const b = batch(e, 3);
