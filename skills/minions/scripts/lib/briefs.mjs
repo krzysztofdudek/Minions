@@ -4,7 +4,7 @@ import { unheldWaits, unshownWaits } from './waits.mjs';
 import { NEXT } from './store.mjs';
 import { git } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
-import { targetOf, startOf, criteriaChanged, mergeInLine, orphanText, keptBranch, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText } from './batches.mjs';
+import { targetOf, startOf, criteriaChanged, wordingChanged, mergeInLine, orphanText, keptBranch, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText } from './batches.mjs';
 import { probesDir, runLine, substitute } from './runs.mjs';
 import { reviewProbeFolder, showsFault } from './probes.mjs';
 import { replaceable, ownProbes, twinFolder, twinLines } from './twins.mjs';
@@ -250,7 +250,8 @@ export function workerBrief(ctx, batch) {
   const takenFromMarkers = batch.state === 'open' && b.markersWaiting(batch);
   if ((batch.state === 'back' || batch.state === 'open') && batch.lastBack) {
     const since = batch.reports.at(-1)?.n ?? 0;
-    const f = batch.lastBack.kind === 'criteria' ? [...batch.backList].reverse().find((x) => x.kind !== 'criteria' && x.n > since) : batch.lastBack;
+    const noted = (kind) => kind === 'criteria' || kind === 'wording';
+    const f = noted(batch.lastBack.kind) ? [...batch.backList].reverse().find((x) => !noted(x.kind) && x.n > since) : batch.lastBack;
     const back = [];
     if (f?.kind === 'changes') {
       const r = b.reviews.get(f.review);
@@ -272,6 +273,7 @@ export function workerBrief(ctx, batch) {
       else back.push(`- ${backReason(b, batch)}`);
     }
     for (const c of criteriaChanged(batch).values()) back.push(`- ${c.detail}: its criteria under Cards are what holds now. Build what they ask, commit, and report the card with "criteria": how the work meets each of them now, also when nothing new had to be built`);
+    for (const w of wordingChanged(batch).values()) back.push(`- ${w.detail}`);
     section(out, 'What came back', back);
   }
   section(out, 'Cards that left this batch', leftLines(b, batch));
