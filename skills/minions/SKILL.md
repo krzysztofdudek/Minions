@@ -278,9 +278,9 @@ D2 recorded: reaches nobody (recorded once) · replaces D1
 
 | To | Run |
 |---|---|
-| see the state and the moves | `next` · `show <label or tag>` · `show ref <system>:<key>` · `list cards`, `batches`, `runs`, `probes`, `reviews`, `decisions`, `questions`, `agents`, `tags`, `areas` or `refs` · `board` · `plan` and `plan --changes` · `rules <card>`, `rules tag:<t>` or `rules area:<a>` · `filed` · `log` |
+| see the state and the moves | `next` · `show <label or tag>` · `show ref <system>:<key>` · `list cards`, `batches`, `runs`, `probes`, `reviews`, `decisions`, `prunings`, `questions`, `agents`, `tags`, `areas` or `refs` · `board` · `plan` and `plan --changes` · `rules <card>`, `rules tag:<t>` or `rules area:<a>` · `filed` · `log` |
 | see what waits on the owner | `owner` · `later` (puts a question, a batch or a card off until a date, a card or a tag; `--back` brings it back) · `health` · `stats` |
-| decide and ask | `decide` · `narrow` · `overturn` · `ask` · `answer` · `lead` (closes a drift or doubt call the console takes; `brief <L>` shows it) |
+| decide and ask | `decide` · `narrow` · `overturn` · `prune` (his words cut a branch out of what the product does; `prune lift` takes it back) · `requirements` (the tree, with its prunings) · `ask` · `answer` · `lead` (closes a drift or doubt call the console takes; `brief <L>` shows it) |
 | file and shape | `add` · `edit` · `accept` · `consider` · `mark` · `drop` · `defer` · `reopen` · `move` · `tag` · `probe` · `probes` · `exhibit` · `cut` (a requirement: nothing more comes from it) · `pick` · `goal` · `repo` · `reach` |
 | work | `dispatch` · `brief` · `run` · `report` · `done` · `land` · `pr` · `revert` · `takeover` · `cancel` · `ended` |
 | hand over | `send` · `take` |

@@ -1,0 +1,213 @@
+import { NEXT } from './store.mjs';
+import { parseLabel } from './ids.mjs';
+import { Refusal, UsageError, localDay, plural, cut } from './util.mjs';
+import { criterionText } from './input.mjs';
+import { tagArg, sortTags } from './tags.mjs';
+import { byRank } from './state.mjs';
+
+const NONE = 'nothing is recorded';
+
+export function cmdPrune(ctx) {
+  const a = ctx.args;
+  const [first, ...rest] = a.pos;
+  if (first === 'lift') return lift(ctx, rest);
+  if (!first) throw new UsageError('prune needs the branch it cuts and what is out', `${ctx.m} prune <card or tag> "<what is out>" --why "…" --words "…"`);
+  const what = rest.join(' ').trim();
+  if (!what) throw new UsageError(`prune needs what is out, in words: the whole of ${first}, or a situation under it`, ctx.retry('"<what is out>"'));
+  const why = String(a.get('why') ?? '').trim();
+  if (!why) throw new Refusal(`a pruning keeps its reason, so that whoever meets it later knows why the branch is out: give --why; ${NONE}`, ctx.retry('--why "…"', { drop: ['why'] }));
+  ctx.requireOwner('a pruning');
+  const on = branchOf(ctx, first);
+  const until = a.has('until') ? untilOf(ctx, a.get('until')) : undefined;
+  const [e] = ctx.append([{ do: 'prune', no: NEXT, on, what, why, until }]);
+  const b = ctx.board();
+  const p = b.prunings.get(e.id);
+  ctx.out(`X${p.no} recorded: ${what} is out of ${branchText(b, p.on)} · why: ${why}${p.until ? ` · ${untilWords(b, p.until)}` : ''}`);
+  ctx.out(reachLine(b, p));
+}
+
+function lift(ctx, rest) {
+  const label = rest[0];
+  if (!label) throw new UsageError('prune lift needs the pruning', `${ctx.m} prune lift <X> --why "…" --words "…"`);
+  const p = ctx.resolve(label, ['pruning']);
+  ctx.requireOwner(`lifting X${p.no}`);
+  const b = ctx.board();
+  if (p.lifted) throw new Refusal(`X${p.no} is lifted already, by ${p.lifted.by} on ${localDay(p.lifted.at)}; ${NONE}`, ctx.cmd(`show X${p.no}`));
+  const why = String(ctx.args.get('why') ?? '').trim() || undefined;
+  ctx.append([{ do: 'prune.lift', pruning: p.id, why }]);
+  ctx.out(`X${p.no} lifted: ${p.what} is no longer out of ${branchText(b, p.on)}`);
+}
+
+function branchOf(ctx, raw) {
+  const b = ctx.board();
+  const p = parseLabel(raw);
+  if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) {
+    const card = ctx.resolve(raw, ['card']);
+    if (card.mark === 'dropped') throw new Refusal(`card ${card.no} is dropped: nothing hangs under it to prune; ${NONE}`, ctx.cmd(`show ${card.no}`));
+    return card.id;
+  }
+  if (p) throw new Refusal(`${raw} is no card or tag: a pruning hangs on a requirement, a card or a tag; ${NONE}`, ctx.cmd('requirements'));
+  const tag = tagArg(ctx, raw.replace(/^tag:/, ''));
+  if (!b.seriesTags().includes(tag)) throw new Refusal(`there is no tag ${tag} on the board: a pruning hangs on a requirement, a card or a tag; ${NONE}`, ctx.cmd('list tags'));
+  return `tag:${tag}`;
+}
+
+function untilOf(ctx, raw) {
+  const b = ctx.board();
+  const text = String(raw ?? '').trim();
+  if (!text) throw new Refusal(`--until names a date, a card, a tag or words; ${NONE}`, ctx.retry('--until <YYYY-MM-DD, a card, a tag or words>', { drop: ['until'] }));
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+    const at = new Date(`${text}T00:00:00Z`);
+    if (Number.isNaN(at.getTime()) || at.toISOString().slice(0, 10) !== text) throw new Refusal(`--until ${text} is no date of the calendar; ${NONE}`, ctx.retry('--until <YYYY-MM-DD>', { drop: ['until'] }));
+    if (text <= localDay()) throw new Refusal(`--until ${text}: a pruning ends at the start of its date, so this one would never hold; give a later date than ${localDay()}; ${NONE}`, ctx.retry('--until <YYYY-MM-DD>', { drop: ['until'] }));
+    return `date:${text}`;
+  }
+  const p = parseLabel(text);
+  if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) return ctx.resolve(text, ['card']).id;
+  if (!/\s/.test(text)) {
+    let tag = null;
+    try {
+      tag = tagArg(ctx, text.replace(/^tag:/, ''));
+    } catch {
+      tag = null;
+    }
+    if (tag && b.seriesTags().includes(tag)) return `tag:${tag}`;
+  }
+  return `words:${text}`;
+}
+
+export function branchText(b, on) {
+  if (on.startsWith('tag:')) return `tag ${on.slice(4)}`;
+  const c = b.cards.get(on);
+  return c ? `${c.kind === 'requirement' ? 'requirement' : 'card'} ${c.no} (${cut(c.title, 60)})` : 'a card no longer on the board';
+}
+
+export function untilWords(b, until) {
+  if (until.startsWith('date:')) return `until ${until.slice(5)}`;
+  if (until.startsWith('tag:')) return `until the tag ${until.slice(4)} closes`;
+  if (until.startsWith('words:')) return `until "${until.slice(6)}" (only shown: nothing ends it but the owner's words)`;
+  return `until card ${b.cards.get(until)?.no ?? '?'} is done`;
+}
+
+function untilJson(b, until) {
+  if (!until) return null;
+  if (until.startsWith('date:')) return { day: until.slice(5) };
+  if (until.startsWith('tag:')) return { tag: until.slice(4) };
+  if (until.startsWith('words:')) return { words: until.slice(6) };
+  return { card: b.cards.get(until)?.no ?? null };
+}
+
+function reachLine(b, p) {
+  const cards = b.prunedCards(p);
+  return cards.length ? `reaches ${plural(cards.length, 'card')}: ${cards.map((c) => c.no).join(' ')}` : 'reaches no card yet: it holds for what is filed under it later';
+}
+
+function stateText(b, p) {
+  if (p.lifted) return `lifted by ${p.lifted.by}${p.lifted.words ? ` ("${p.lifted.words}")` : ''} on ${localDay(p.lifted.at)}${p.lifted.why ? `: ${p.lifted.why}` : ''}`;
+  return b.pruningInForce(p) ? 'in force' : 'ended';
+}
+
+export function pruningJson(b, p) {
+  return {
+    label: `X${p.no}`, what: p.what, why: p.why, on: p.on.startsWith('tag:') ? { tag: p.on.slice(4) } : { card: b.cards.get(p.on)?.no ?? null },
+    by: p.by, words: p.words ?? null, day: localDay(p.at), at: p.at, until: untilJson(b, p.until), inForce: b.pruningInForce(p),
+    lifted: p.lifted ? { by: p.lifted.by, words: p.lifted.words, why: p.lifted.why, day: localDay(p.lifted.at) } : null,
+    reaches: b.prunedCards(p).map((c) => c.no),
+  };
+}
+
+export function pruningLines(ctx, p) {
+  const b = ctx.board();
+  const out = [`X${p.no} · pruned: ${p.what}`];
+  out.push(`on: ${branchText(b, p.on)}, and everything under it`);
+  out.push(`why: ${p.why}`);
+  out.push(`by ${p.by}${p.words ? ` ("${p.words}")` : ''} on ${localDay(p.at)}`);
+  if (p.until) out.push(untilWords(b, p.until));
+  out.push(stateText(b, p));
+  if (!p.lifted) {
+    out.push(reachLine(b, p));
+    out.push(`only the owner's words lift it: ${ctx.m} prune lift X${p.no} --words "…"`);
+  }
+  return out;
+}
+
+export function pruningRow(b, p) {
+  return { line: `X${p.no} · ${branchText(b, p.on)} · ${cut(p.what, 80)} · ${stateText(b, p)}`, json: pruningJson(b, p) };
+}
+
+export function stageText(b, c) {
+  const stage = b.requirementStage(c);
+  if (!stage) return null;
+  return stage === 'pruned' ? `pruned by ${b.prunedBy(c).map((p) => `X${p.no}`).join(' ')}` : stage;
+}
+
+export function hangsText(b, c) {
+  const parent = b.requirementParent(c);
+  if (!parent) return 'the top of the tree';
+  if (parent.kind === 'requirement') return parent.cards.map((r) => `requirement ${r.no} (${cut(r.title, 60)})`).join(', ');
+  return parent.tags.map((t) => `tag ${t}`).join(', ');
+}
+
+// The tree: tags hold the requirements tagged with them, a requirement holds what came from it, and a pruning stands on the branch it cuts.
+export function cmdRequirements(ctx) {
+  const b = ctx.board();
+  const raw = ctx.args.pos[0];
+  const live = (c) => c.mark !== 'dropped';
+  const reqs = [...b.cards.values()].filter((c) => c.kind === 'requirement' && live(c)).sort(byRank);
+  const prunesOn = (on) => [...b.prunings.values()].filter((p) => p.on === on && b.pruningInForce(p));
+  const seen = new Set();
+  const cardNode = (c) => {
+    const again = seen.has(c.id);
+    seen.add(c.id);
+    const node = { card: c.no, title: c.title, kind: c.kind, stage: b.requirementStage(c), column: b.column(c), pruned: b.prunedBy(c).map((p) => `X${p.no}`), prunings: prunesOn(c.id).map((p) => pruningJson(b, p)), children: [] };
+    if (again) return { ...node, again: true };
+    node.children = b.ledTo(c).filter(live).map(cardNode);
+    return node;
+  };
+  const directly = (tag) => reqs.filter((r) => !b.requirementsOf(r).length && r.tags.includes(tag));
+  const holds = (tag) => [...b.tagSubtree(tag)].some((t) => directly(t).length || prunesOn(`tag:${t}`).length);
+  const tagNode = (tag) => ({ tag, prunings: prunesOn(`tag:${tag}`).map((p) => pruningJson(b, p)), children: [...b.tagChildren(tag).filter(holds).map(tagNode), ...directly(tag).map(cardNode)] });
+  let roots;
+  let own = null;
+  if (!raw) {
+    const tops = sortTags(b.seriesTags().filter((t) => !b.tagParent(t) && holds(t)));
+    roots = [...tops.map(tagNode), ...reqs.filter((r) => !b.requirementParent(r)).map(cardNode)];
+    own = [...b.cards.values()].filter((c) => live(c) && c.kind !== 'requirement' && b.boundaryOf(c).own).length;
+  } else {
+    const p = parseLabel(raw);
+    if (p && p.kind === 'card' && (!p.alias || b.find('card', p.no))) {
+      const c = ctx.resolve(raw, ['card']);
+      const bound = b.boundaryOf(c);
+      if (bound.own) {
+        const json = { card: c.no, own: true, stage: b.requirementStage(c), pruned: b.prunedBy(c).map((x) => `X${x.no}`), criteria: c.criteria.map((x) => criterionText(x)) };
+        if (ctx.json) return json;
+        ctx.out(`card ${c.no} came from no requirement: it is its own requirement (${stageText(b, c)}), and its criteria are its boundary${c.criteria.length ? ':' : '; it has none yet'}`);
+        c.criteria.forEach((x, i) => ctx.out(`  ${i + 1}. ${criterionText(x)}`));
+        return;
+      }
+      if (c.kind !== 'requirement') {
+        if (ctx.json) return { card: c.no, own: false, under: bound.requirements.map((r) => r.no) };
+        ctx.out(`card ${c.no} hangs under ${bound.requirements.map((r) => `requirement ${r.no} (${cut(r.title, 60)})`).join(', ')}: ${ctx.m} requirements ${bound.requirements[0].no}`);
+        return;
+      }
+      roots = [cardNode(c)];
+    } else {
+      const tag = tagArg(ctx, raw.replace(/^tag:/, ''));
+      if (!b.seriesTags().includes(tag)) throw new Refusal(`there is no tag ${tag} on the board`, ctx.cmd('list tags'));
+      roots = [tagNode(tag)];
+    }
+  }
+  if (ctx.json) return { tree: roots, own };
+  const lines = [];
+  const walk = (n, depth) => {
+    const pad = '  '.repeat(depth);
+    if (n.tag) lines.push(`${pad}tag ${n.tag}`);
+    else lines.push(`${pad}${n.card} · ${cut(n.title, 80)} · ${n.kind === 'requirement' ? `requirement, ${n.pruned.length ? `pruned by ${n.pruned.join(' ')}` : n.stage}` : n.pruned.length ? `${n.column}, pruned by ${n.pruned.join(' ')}` : n.column}${n.again ? ' (shown above)' : ''}`);
+    for (const p of n.prunings) lines.push(`${pad}  ${p.label} pruned: ${cut(p.what, 80)} (why: ${cut(p.why, 80)})`);
+    for (const c of n.children) walk(c, depth + 1);
+  };
+  roots.forEach((n) => walk(n, 0));
+  if (!lines.length) lines.push('no requirements and no prunings on the board');
+  if (own) lines.push(`${plural(own, 'card')} came from no requirement: each is its own requirement, its criteria its boundary`);
+  lines.forEach((l) => ctx.out(l));
+}
