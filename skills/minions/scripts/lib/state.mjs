@@ -87,7 +87,24 @@ export class Board {
     this.gateRuns = [];
     this.oracle = null;
     this.memo = new Map();
+    this.runIdx = { probe: new Map(), check: new Map(), batch: new Map() };
   }
+
+  // A page asks of each card and probe for its runs; scanning every recorded run for each of them took seconds on a long board.
+  indexRun(r, keys = ['probe', 'check', 'batch']) {
+    for (const k of keys) {
+      if (r[k] == null) continue;
+      const m = this.runIdx[k];
+      const list = m.get(r[k]);
+      if (!list) m.set(r[k], [r]);
+      else if (!list.length || list.at(-1).n <= r.n) list.push(r);
+      else list.splice(list.findIndex((x) => x.n > r.n), 0, r);
+    }
+  }
+
+  runsOfProbe(id) { return this.runIdx.probe.get(id) ?? []; }
+  runsOfCheck(check) { return this.runIdx.check.get(check) ?? []; }
+  runsOfBatch(id) { return this.runIdx.batch.get(id) ?? []; }
 
   get loop() { return this.init?.loop ?? null; }
   get target() { return this.config.get('target') ?? this.init?.target ?? null; }
@@ -258,7 +275,7 @@ export class Board {
     const lc = this.config.landCheck();
     if (!lc) return true;
     const known = this.knownRed(batch.repo ?? null).some((k) => k.check === lc && !batch.active.includes(k.card.id));
-    return this.m(`greenTip:${batch.id}:${batch.tip}`, () => [...this.runs.values()].some((r) => r.batch === batch.id && r.commit === batch.tip && r.check === lc && r.configured && r.state === 'done' && (r.exit === 0 || known) && !r.dirty && !r.tampered && (!r.detached || r.endCommit === r.commit)));
+    return this.m(`greenTip:${batch.id}:${batch.tip}`, () => this.runsOfBatch(batch.id).some((r) => r.batch === batch.id && r.commit === batch.tip && r.check === lc && r.configured && r.state === 'done' && (r.exit === 0 || known) && !r.dirty && !r.tampered && (!r.detached || r.endCommit === r.commit)));
   }
 
   dispatchSlots() {
@@ -486,7 +503,7 @@ export class Board {
         if (x.state !== 'landed' || (x.repo ?? null) !== (repo ?? null)) continue;
         for (const c of [x.landed.commit, x.landed.checked]) if (c) landedAt.add(c);
       }
-      const green = (k) => [...this.runs.values()].some((r) => r.n > k.n && r.state === 'done' && r.exit === 0 && !r.tampered && !r.dirty && this.runOfKnown(k, r)
+      const green = (k) => this.runsOfKnown(k).some((r) => r.n > k.n && r.state === 'done' && r.exit === 0 && !r.tampered && !r.dirty && this.runOfKnown(k, r)
         && (r.where === 'target' || (r.where === 'landing' && landedAt.has(r.commit))));
       const out = fixes.filter((k) => !green(k)).map((k) => ({ ...k, repo: repo ?? null, gate: null, part: k.probe ?? k.check, broke: [] }));
       for (const g of this.gateKnown(repo)) {
@@ -499,6 +516,10 @@ export class Board {
     });
   }
 
+  runsOfKnown(k) {
+    return k.probe ? this.runsOfProbe(k.probe) : this.runsOfCheck(k.check);
+  }
+
   runOfKnown(k, r) {
     return k.probe ? r.probe === k.probe : !r.probe && r.check === k.check && r.configured;
   }
@@ -507,7 +528,7 @@ export class Board {
   knownBase(k) {
     const since = this.runs.get(k.run)?.n ?? 0;
     let last = null;
-    for (const r of this.runs.values()) {
+    for (const r of this.runsOfKnown(k)) {
       if (r.n < since || r.state !== 'done' || r.tampered || r.dirty || (r.repo ?? null) !== (k.repo ?? null) || !this.runOfKnown(k, r) || !this.onTarget(r)) continue;
       if (!last || r.n > last.n) last = r;
     }
@@ -632,7 +653,7 @@ export class Board {
     if (!check) return null;
     const ok = (r) => r.check === check && r.configured && r.state === 'done' && r.exit === 0 && r.expect !== 'fail' && !r.dirty && !r.tampered
       && (!r.detached || (r.endCommit ?? null) === (r.commit ?? null));
-    return this.greenAt(card, ok);
+    return this.greenAt(card, ok, this.runsOfCheck(check));
   }
 
   onTarget(r) {
@@ -642,9 +663,9 @@ export class Board {
     return ids.map((id) => this.batches.get(id)).some((x) => !!x && (x.landed?.commit === r.commit || (!!x.landed?.checked && x.landed.checked === r.commit) || x.reverted?.commit === r.commit || (!!x.reverted?.checked && x.reverted.checked === r.commit)));
   }
 
-  greenAt(card, pred) {
+  greenAt(card, pred, runs = [...this.runs.values()]) {
     if (card.landed?.result) {
-      for (const r of this.runs.values()) {
+      for (const r of runs) {
         if (!pred(r) || r.n < card.resetN || r.batch !== card.landed.batch || r.commit == null) continue;
         if (card.landed.result === 'record' || r.commit === card.landed.tip) return r;
       }
@@ -652,20 +673,20 @@ export class Board {
     }
     if (card.landed) {
       const commit = card.landed.commit;
-      for (const r of this.runs.values()) {
+      for (const r of runs) {
         if (!pred(r) || r.n < card.resetN) continue;
         if (commit && (r.commit === commit || (card.landed.checked && r.commit === card.landed.checked))) return r;
         if (!commit && r.n > card.landed.n - 50 && (r.batch === card.landed.batch || r.where === 'target')) return r;
       }
       if (!commit) return null;
-      for (const r of this.runs.values()) {
+      for (const r of runs) {
         if (!pred(r) || r.n < card.landed.n || !this.onTarget(r)) continue;
         if ((r.repo ?? null) === (card.repo ?? null) && this.contains(card.repo, commit, r.commit)) return r;
       }
       return null;
     }
     if (card.done) {
-      for (const r of this.runs.values()) {
+      for (const r of runs) {
         if (!pred(r) || r.n <= card.done.n || r.n < card.resetN || r.commit == null) continue;
         if (r.probe || (this.onTarget(r) && (r.repo ?? null) === (card.repo ?? null))) return r;
       }
@@ -674,7 +695,7 @@ export class Board {
   }
 
   probeGreen(card, probe) {
-    return this.greenAt(card, (r) => r.probe === probe.id && r.state === 'done' && r.exit === 0 && !r.tampered);
+    return this.greenAt(card, (r) => r.probe === probe.id && r.state === 'done' && r.exit === 0 && !r.tampered, this.runsOfProbe(probe.id));
   }
 
   reviewsCovering(card) {
@@ -828,7 +849,7 @@ export class Board {
       if (c.by === 'run') {
         const check = c.check || landCheck;
         let run = null;
-        for (const r of this.runs.values()) {
+        for (const r of this.runsOfCheck(check)) {
           if (r.n <= since || r.probe || r.check !== check || !r.configured || r.state !== 'done' || r.exit !== 0 || r.expect === 'fail' || r.dirty || r.tampered) continue;
           if (!this.onTarget(r) || (r.repo ?? null) !== (card.repo ?? null)) continue;
           run = r;
@@ -1581,9 +1602,9 @@ export class Board {
     });
   }
 
-  lastRun(pred) {
+  lastRun(pred, runs = this.runs.values()) {
     let last = null;
-    for (const r of this.runs.values()) if (pred(r)) last = r;
+    for (const r of runs) if (pred(r)) last = r;
     return last;
   }
 
@@ -2178,7 +2199,10 @@ const HANDLERS = {
   'probe.add'(b, e) {
     const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null, replaces: e.replaces ?? null, batch: e.batch ?? null, exclusive: false });
     const green = e.green ? b.runs.get(e.green) : null;
-    if (green && !green.probe) green.probe = p.id;
+    if (green && !green.probe) {
+      green.probe = p.id;
+      b.indexRun(green, ['probe']);
+    }
     const c = b.cards.get(e.card);
     if (!c) return;
     c.probes.push(p.id);
@@ -2440,6 +2464,7 @@ const HANDLERS = {
       configured: !e.probe && e.check !== 'probe' && !!e.cmd && b.config.check(e.check)?.cmd === e.cmd,
     });
     const batch = r.batch ? b.batches.get(r.batch) : null;
+    b.indexRun(r);
     if (batch) touch(batch, e);
   },
   'run.end'(b, e) {

@@ -442,7 +442,7 @@ export function evidence(ctx, card) {
       const p = it.probe;
       if (it.ok) ev.push({ level: 'seen', text: `probe P${p.no} green at ${short(it.detail.run.commit)} (R${it.detail.run.no})` });
       else {
-        const last = b.lastRun((r) => r.probe === p.id && r.state === 'done');
+        const last = b.lastRun((r) => r.probe === p.id && r.state === 'done', b.runsOfProbe(p.id));
         if (last && (last.exit !== 0 || last.tampered) && (card.landed || card.done || b.inOpenBatch(card))) ev.push({ level: last.expect === 'fail' ? 'pending' : 'failed', text: `probe P${p.no} red (R${last.no})${last.expect === 'fail' ? ' before the work' : ''}` });
         else ev.push({ level: 'pending', text: `probe P${p.no}: \`${cut(p.cmd, 80)}\`` });
       }
@@ -454,7 +454,7 @@ export function evidence(ctx, card) {
       if (it.ok) ev.push({ level: 'seen', text: `${t}: R${it.detail.run.no} ${it.detail.run.check} green at ${short(it.detail.run.commit)}` });
       else {
         const check = it.detail?.check;
-        const red = card.landed && check ? b.lastRun((r) => r.check === check && r.commit === card.landed.commit && r.state === 'done' && r.exit !== 0) : null;
+        const red = card.landed && check ? b.lastRun((r) => r.check === check && r.commit === card.landed.commit && r.state === 'done' && r.exit !== 0, b.runsOfCheck(check)) : null;
         ev.push(red ? { level: 'failed', text: `${t}: R${red.no} ${check} RED` } : { level: 'pending', text: `${t}${check ? '' : ' (no landing check)'}` });
       }
     } else if (c.by === 'see') {
@@ -962,7 +962,7 @@ export function cmdProbes(ctx) {
   const rows = [];
   for (const p of b.probes.values()) {
     const c = b.cards.get(p.card);
-    const last = b.lastRun((r) => r.probe === p.id && r.state === 'done') ?? b.runs.get(p.run);
+    const last = b.lastRun((r) => r.probe === p.id && r.state === 'done', b.runsOfProbe(p.id)) ?? b.runs.get(p.run);
     const standing = !p.retired && c && b.isDone(c);
     rows.push({
       line: `P${p.no} card ${c?.no}${p.retired ? ' · retired' : standing ? ' · standing' : ''}${p.exclusive ? ' · runs alone' : ''} · last ${last ? (last.exit === 0 && !last.tampered ? 'green' : last.tampered ? 'tampered' : 'red') + ` (R${last.no})` : 'never run'} · ${cut(p.cmd, 70)}`,
