@@ -26,6 +26,7 @@ test('env: removing a folder ends the agent the engine started into it', async (
     assert.equal(fs.existsSync(e.base), false);
   } finally {
     if (agent.exitCode === null && agent.signalCode === null) killTree(agent.pid);
+    await e.cleanup();
   }
 });
 
@@ -48,6 +49,7 @@ test('env: removing a folder ends an agent that is still starting, and no proces
     assert.equal(fs.existsSync(e.base), false);
   } finally {
     for (const child of [numbered, labelled, bystander]) if (running(child)) killTree(child.pid);
+    await e.cleanup();
   }
 });
 
@@ -68,6 +70,7 @@ test('env: removing a folder waits for a process that still writes into it to st
     assert.equal(fs.existsSync(e.base), false);
   } finally {
     if (writing.exitCode === null && writing.signalCode === null) killTree(writing.pid);
+    await e.cleanup();
     fs.rmSync(stopDir, { recursive: true, force: true });
   }
 });
