@@ -159,3 +159,27 @@ test('a worker report leaves a card taken out of Ready where it is: dispatch ref
   assert.match(e.ok(['consider', '2', '--back']), /^2 back: ready$/m);
   assert.equal(e.json(['show', '2']).column, 'ready');
 }));
+
+test('an agent of the board is refused when it takes a card in Ready out for analysis, with nothing recorded and a question for the owner; the console and a session beside the board still take it out without words', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'the card of the batch', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', 'a ready card', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', 'another ready card', '--c', '[see] ok', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  const writer = e.events()[0].id.split('.')[0];
+  const before = e.events().length;
+  const refusal = (opts) => {
+    const r = e.run(['consider', '2', '--note', 'analysing it'], opts);
+    assert.equal(r.code, 1, r.all);
+    assert.match(r.err, /card 2 is in Ready: taking it out for analysis needs the owner's say-so, and this call comes from \S+, an agent of this board; nothing is recorded$/m);
+    assert.match(r.err, /^do: ask him whether card 2 goes out of Ready to be looked into: .* ask "<one question>\?" .* --blocks 2; his question holds it until he answers$/m);
+    assert.equal(e.events().length, before, 'nothing is recorded');
+  };
+  refusal({ cwd: wt });
+  refusal({ env: { MINIONS_AGENT: `${writer}-A7`, MINIONS_BY: 'lead', MINIONS_ROOT: e.dir } });
+  assert.equal(e.json(['show', '2']).column, 'ready');
+  assert.match(e.ok(['consider', '2', '--note', 'analysing it with him']), /^2 out of Ready while it is analysed: nobody works it until it is back in Ready$/m);
+  assert.equal(e.events().filter((x) => x.do === 'card.consider').at(-1).by, 'lead');
+  assert.match(e.ok(['consider', '3'], { env: { MINIONS_BY: 'analyst-8' } }), /^3 out of Ready while it is analysed/m);
+  assert.equal(e.events().filter((x) => x.do === 'card.consider').at(-1).by, 'analyst-8');
+}));
