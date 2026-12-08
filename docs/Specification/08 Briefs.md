@@ -136,6 +136,14 @@ You judge work you did not write. Scope: <from, 7 characters>..<to, 7 characters
    2. [see] <text>               said: "<worker's proof line>"
    3. probe P4                   seen: red before, green at <commit>
 
+## What you check
+Only this, and the prunings in reach:
+- card 22: its own requirement, its criteria above
+- requirement 8 · <title>   [agreed] · cards here: 21
+   1. [owner] <text>
+Guarded already, not yours to check again: the check fast on every landing; 40 standing probes, 1 under these requirements:
+   P3 (card 17): `<its command>`
+
 ## What the tool saw
 R12 fast green · 41 s · <commit>
 Not covered, as the worker said: <text>
@@ -153,7 +161,7 @@ Changes to what protects, not cleared (1); you judge each one:   (only with revi
 ## How you review
 1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. `minions log R12` shows its output.
 2. Look first at what was only said: the proof lines and the [see] criteria. Judge each card's changelog line by the changelog rules: one idea in the user's terms, true of what landed, in the right group. A change a user meets with no line, or a line for one nobody notices, is a finding with "blocks": false.      (the second and third sentences only when a card carries a line or the checkout has a CHANGELOG.md; each card with a line has `   changelog line: <Group>: <line>` after its criteria under Cards in scope)
-3. Hunt for what the criteria do not name. Write small probes of your own and run them. A probe is one command that exits 1 while the defect exists, and with another code when it cannot look: only exit 1 shows the defect. Keep probe files under <probes path>/V2-k3f9a0qz/ and name them in the command as {probes}/V2-k3f9a0qz/<file>.
+3. Hunt for what the proof does not show, inside What you check. Write small probes of your own and run them. A probe is one command that exits 1 while the defect exists, and with another code when it cannot look: only exit 1 shows the defect. Keep probe files under <probes path>/V2-k3f9a0qz/ and name them in the command as {probes}/V2-k3f9a0qz/<file>.
 4. A finding blocks only when a real user of the result would hit it, and only with a probe that fails now. If the probe passes, the finding becomes an ordinary card.
 5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. File only what a person using the product would plausibly hit, never a case that happens once a year to one in a thousand.
 6. Every finding carries "plain": 1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it; no file, function or setting names, no card or batch numbers, no terms of the tool. His words: "<the owner's latest words>". "title" and "why" are for agents. Give each finding a difficulty, how hard the work is: mechanical (one obvious way), ordinary (usual work), hard (the worker has to design or find a cause), hardest (a miss costs the most to find).
@@ -170,7 +178,9 @@ Then run: minions verdict V2
 9. Your last message is the tool's answer line and nothing else.
 ```
 
-When the brief lists changes to what protects (7.6), a rule follows the rules on findings: `Changes to what protects: judge each one listed under What the tool saw. Clear it when it is right (a test that went with the code it tested, a probe whose card changed, a file that is meant to be large), with the reason in one line; that reason is shown as what you said, never as something seen. Doubt it when it loosens what protects the owner without a reason the cards give: write one plain line for him, and the lead asks him whether to keep the change or file the card that restores it. A verdict that leaves one unjudged is refused.`, and the JSON example gains `"flags": [{"flag": "B3", "clear": "<why it is right>"}, {"flag": "P2", "doubt": "<one plain line for the owner>"}]`, with the labels of the first two listed.
+`What you check` is the reviewer's whole list, with the criteria under `Cards in scope` and the prunings under `Pruned in reach of your cards` (8.1): a line for each card that came from no requirement; each requirement the cards in scope stand under, nearest first, with its stage (`stale` when a quote of it went stale, else its column) and its own criteria, or `no criterion of its own: its document and its cards say what it holds`; then what the tool already guards: the landing checks and the count of standing probes on the target, listing those (15 at most, then `and <n> more: minions list probes`) whose cards stand under the same requirements and are not in scope. A finding that breaks nothing on it is beyond (rule 7).
+
+When the brief lists changes to what protects (7.6), a rule follows the rules on findings: `Changes to what protects: judge each one listed under What the tool saw. Clear it when it is right (a test that went with the code it tested, a probe whose card changed, a file that is meant to be large), with the reason in one line; that reason is shown as what you said, never as something seen. A new sentence of the product description, or a new standing check on a card this batch does not carry, is judged the same way: clear it when a card of this batch or an accepted card delivers what it states. Doubt it when it loosens what protects the owner without a reason the cards give, or promises what no card delivers: write one plain line for him, and the lead asks him whether to keep the change or file the card that restores it. A verdict that leaves one unjudged is refused.`, and the JSON example gains `"flags": [{"flag": "B3", "clear": "<why it is right>"}, {"flag": "P2", "doubt": "<one plain line for the owner>"}]`, with the labels of the first two listed.
 
 When the last report of a batch lists test rewrites (8.1), the brief lists each one under `What the tool saw`, after the not-covered line, as `- <test> in <file> (B<n>): was <old>; now <new>` (a debt review lists those of every batch it covers, 8.3), and a rule follows rule 5: `Test rewrites: judge each one listed under What the tool saw. A rewrite is right when its new expectation asserts the same act the old one guarded, changed only as its cards change it. One that loosens a check, or drops what it guarded for something the cards do not change, is a finding: it blocks with a probe that fails now, and without one it is a card with "blocks": false. In a round after changes, judge each rewrite those changes touched. Name each rewrite you judged in "covered".` The drift rule of 8.3 then takes the next number.
 
@@ -270,7 +280,7 @@ While the engine is on and a lead runner can still take it, the engine does; oth
 
 ### 8.5 Budgets
 
-The static text of a worker's or a lead's brief stays under 3000 characters, that of a reviewer's brief under 2750; the cards' documents are not static text and have their own budget (8.1).
+The static text of a worker's, a lead's or a reviewer's brief stays under 3000 characters; the cards' documents are not static text and have their own budget (8.1).
 A test asserts it.
 The digest of `next` for a board of 200 cards stays under 3000 characters.
 A test asserts it.

@@ -441,6 +441,41 @@ function pruningSection(out, b, cards) {
   if (list.length) out.push('What falls under one of these is not wanted: do not build it, and do not file it as work. A finding that falls under one names it, "pruned": "X<n>": it is closed there and counted, and becomes no card. One that is beyond or argues, on a branch one of these cuts, is closed there by itself.');
 }
 
+const GUARDS_SHOWN = 15;
+
+// The reviewer's list is finite: the requirements and criteria of its cards, the prunings in reach, and what the tool already guards.
+function checkLines(ctx, b, cards, repo) {
+  const out = ['Only this, and the prunings in reach:'];
+  const reqs = new Map();
+  for (const c of cards) {
+    const bound = b.boundaryOf(c);
+    if (bound.own) {
+      out.push(`- card ${c.no}: its own requirement, its criteria above`);
+      continue;
+    }
+    for (const r of bound.requirements) {
+      if (!reqs.has(r.id)) reqs.set(r.id, { r, cards: [] });
+      reqs.get(r.id).cards.push(c.no);
+    }
+  }
+  for (const { r, cards: nos } of reqs.values()) {
+    out.push(`- requirement ${r.no} · ${r.title}   [${b.staleQuotes(r).length ? 'stale' : b.column(r)}] · cards here: ${nos.join(' ')}`);
+    r.criteria.forEach((cr, i) => out.push(`   ${i + 1}. ${critText(b, cr)}`));
+    if (!r.criteria.length) out.push('   no criterion of its own: its document and its cards say what it holds');
+  }
+  const checks = b.config.landChecks();
+  const inScope = new Set(cards.map((c) => c.id));
+  const standing = b.standingProbes(repo);
+  const near = standing.filter((p) => {
+    const pc = b.cards.get(p.card);
+    return pc && !inScope.has(pc.id) && b.boundaryOf(pc).requirements.some((r) => reqs.has(r.id));
+  }).sort((x, y) => x.no - y.no);
+  out.push(`Guarded already, not yours to check again: ${checks.length ? `the check${checks.length > 1 ? 's' : ''} ${checks.join(', ')} on every landing` : 'no check on every landing'}; ${plural(standing.length, 'standing probe')}${near.length ? `, ${near.length} under these requirements:` : ''}`);
+  for (const p of near.slice(0, GUARDS_SHOWN)) out.push(`   P${p.no} (card ${b.cards.get(p.card).no}): \`${cut(p.cmd, 120)}\``);
+  if (near.length > GUARDS_SHOWN) out.push(`   and ${near.length - GUARDS_SHOWN} more: ${ctx.cmd('list probes')}`);
+  return out;
+}
+
 function knownAlready(b, cards) {
   const inScope = new Set(cards.map((c) => c.id));
   return [...b.cards.values()]
@@ -475,6 +510,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (looks.length) cl.push('Outside those batches, each waiting for a look. Its change may be older than the range above: judge it as it stands now, from its criteria and what was said.');
   for (const c of looks) cl.push(...reviewCardLines(ctx, c, review, null, budget, true), `   ${finishedText(b, c)}`, ...exhibitLines(ctx, c));
   section(out, 'Cards in scope', cl);
+  section(out, 'What you check', checkLines(ctx, b, cards, review.repo ?? null));
   if (debt) section(out, 'Waiting for a look', lookLines(b, batches, looks));
   if (debt) section(out, 'Also in this range, not yours to judge', alsoInRange(b, review).map((x) => `B${x.no}, landed at ${short(x.landed.commit)}: ${b.cardsOf(x.active).map((c) => `${c.no} ${c.title}`).join(' · ')}`));
   const saw = [];
@@ -525,7 +561,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     how.push(
       `1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. ${logRef}`,
       `2. Look first at what was only said: the proof lines and the [see] criteria.${cards.some((c) => c.changelog) || hasChangelog(reviewCheckout(ctx, review)) ? ` Judge each card's changelog line by the changelog rules: one idea in the user's terms, true of what landed, in the right group. A change a user meets with no line, or a line for one nobody notices, is a finding with "blocks": false.` : ''}`,
-      `3. Hunt for what the criteria do not name. Write small probes of your own and run them. A probe is one command that exits 1 while the defect exists, and with another code when it cannot look: only exit 1 shows the defect. Keep probe files under ${path.join(probesDir(ctx.root), folder)}${path.sep} and name them in the command as {probes}/${folder}/<file>.`,
+      `3. Hunt for what the proof does not show, inside What you check. Write small probes of your own and run them. A probe is one command that exits 1 while the defect exists, and with another code when it cannot look: only exit 1 shows the defect. Keep probe files under ${path.join(probesDir(ctx.root), folder)}${path.sep} and name them in the command as {probes}/${folder}/<file>.`,
       rule4,
       `5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. File only what a person using the product would plausibly hit, never a case that happens once a year to one in a thousand.${known.length ? ' Do not report again what stands under Known already.' : ''}`,
     );
@@ -536,7 +572,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (twins.length) how.push(`${k++}. Probe replacements: judge each one listed under What the tool saw; the twins' files are under ${probesDir(ctx.root)}${path.sep}B<n>${path.sep}. A twin is right when it guards the same act as the probe it retires, changed only as its cards change it. One that guards less, or retires a probe whose act the cards do not change, is a finding: it blocks with a probe that fails now, and without one it is a card with "blocks": false. Name each replacement you judged in "covered".`);
   if (swaps.length) how.push(`   A probe of the batch's own card (${swaps.map((t) => b.label(t.probe)).join(' ')}) is replaced by the worker its work is judged by, and the batch lands only when you approve. It is right only when the old probe is faulty or cannot pass as written, and the new one guards the same act, never less. Read both commands and their files. One that is not right blocks, in any round.`);
   if (debt) how.push(`${k++}. Drift: does every change serve a card named in this brief, and every card what the owner asked for in his words? List what does not under "drift", one question each, written as the owner would be asked it; the board's lead decides whether it reaches him: the question, its context, two to four options and what each leads to, the one you recommend and why, and the option things stay with meanwhile, or that nothing waits. Ask only what he could answer from knowing the product alone.`);
-  if (flags.length) how.push(`${k++}. Changes to what protects: judge each one listed under What the tool saw. Clear it when it is right (a test that went with the code it tested, a probe whose card changed, a file that is meant to be large), with the reason in one line; that reason is shown as what you said, never as something seen. Doubt it when it loosens what protects the owner without a reason the cards give: write one plain line for him, and the lead asks him whether to keep the change or file the card that restores it. A verdict that leaves one unjudged is refused.`);
+  if (flags.length) how.push(`${k++}. Changes to what protects: judge each one listed under What the tool saw. Clear it when it is right (a test that went with the code it tested, a probe whose card changed, a file that is meant to be large), with the reason in one line; that reason is shown as what you said, never as something seen. A new sentence of the product description, or a new standing check on a card this batch does not carry, is judged the same way: clear it when a card of this batch or an accepted card delivers what it states. Doubt it when it loosens what protects the owner without a reason the cards give, or promises what no card delivers: write one plain line for him, and the lead asks him whether to keep the change or file the card that restores it. A verdict that leaves one unjudged is refused.`);
   const aboutNo = cards[0]?.no ?? 1;
   how.push(`${k++}. ${plainHowLine(b, 'Every finding')} "title" and "why" are for agents.${debt ? ' A drift entry may reach the owner as a question: write each of its parts the same way.' : ''} Give each finding a difficulty, ${DIFFICULTY_HOW}.`);
   how.push(`${k++}. Every finding must ${BREAKS_HOW}. Named, with a probe that fails now, it goes to Ready; beyond, or saying what is written is wrong ("argues" in place of "breaks"), it is a proposed requirement, never work.`);

@@ -94,6 +94,7 @@ export class Board {
     this.remotes = new Map();
     this.branchSettings = new Map();
     this.pushes = new Map();
+    this.sources = new Map();
     this.cis = new Map();
     this.gateRuns = [];
     this.oracle = null;
@@ -1297,9 +1298,47 @@ export class Board {
   requirementStage(card) {
     if (card.kind !== 'requirement' && !this.boundaryOf(card).own) return null;
     if (this.prunedBy(card).length) return 'pruned';
-    if (card.kind !== 'requirement') return card.accepted ? (this.isDone(card) ? 'delivered' : 'agreed') : 'proposed';
     if (!card.accepted) return 'proposed';
+    if (this.staleQuotes(card).length) return 'stale';
+    if (card.kind !== 'requirement') return this.isDone(card) ? 'delivered' : 'agreed';
     return this.requirementState(card).delivered ? 'delivered' : 'agreed';
+  }
+
+  // a quote is stale when the newest copy of its source no longer holds a line it quoted
+  quoteChanges(q) {
+    const copy = this.sources.get(q.ref)?.copies.at(-1);
+    if (!copy || copy.n <= q.copyN) return [];
+    const now = new Set(copy.lines.map(sameLine));
+    return q.text.filter((t) => !now.has(sameLine(t)));
+  }
+
+  staleQuotes(card) {
+    return (card.quotes ?? []).filter((q) => this.quoteChanges(q).length);
+  }
+
+  // every line of the newest copy of a source, each quoted by an agreed requirement, pruned, proposed, or not decomposed yet
+  sourceLines(ref) {
+    const copy = this.sources.get(ref)?.copies.at(-1);
+    if (!copy) return null;
+    const quoting = (list) => list.filter((x) => (x.quotes ?? []).some((q) => q.ref === ref));
+    const cards = quoting([...this.cards.values()].filter((c) => c.mark !== 'dropped'));
+    const prunings = quoting([...this.prunings.values()].filter((p) => this.pruningInForce(p)));
+    const holds = (x, line) => x.quotes.some((q) => q.ref === ref && q.text.some((t) => sameLine(t) === line));
+    const lines = [];
+    copy.lines.forEach((text, i) => {
+      const line = sameLine(text);
+      if (!line) return;
+      const by = cards.filter((c) => holds(c, line));
+      const cut = prunings.filter((p) => holds(p, line));
+      const stage = (c) => this.requirementStage(c) ?? (c.accepted ? 'agreed' : 'proposed');
+      const agreed = by.filter((c) => !['pruned', 'proposed'].includes(stage(c)));
+      const pruned = [...cut, ...by.filter((c) => stage(c) === 'pruned')];
+      const proposed = by.filter((c) => stage(c) === 'proposed');
+      const state = agreed.length ? 'quoted' : pruned.length ? 'pruned' : proposed.length ? 'proposed' : 'not decomposed yet';
+      const named = state === 'quoted' ? agreed : state === 'pruned' ? pruned : proposed;
+      lines.push({ no: i + 1, text, state, by: named.sort((x, y) => x.no - y.no || String(x.kind_).localeCompare(String(y.kind_))) });
+    });
+    return { ref, copy, copies: this.sources.get(ref).copies, lines };
   }
 
   pruningInForce(p, at) {
@@ -1968,7 +2007,7 @@ function toolSawIt(b, card) {
 function acceptAtAdd(b, card, e) {
   // this check comes before the owner's words: they would accept an idea otherwise
   if (card.kind === 'idea' || isProposal(card)) return null;
-  if (e.by === 'owner') return { rule: 'owner', by: 'owner', n: e.n };
+  if (e.by === 'owner') return { rule: 'owner', by: 'owner', n: e.n, words: e.words ?? null, at: e.at };
   if (card.for === 'owner') return null;
   if (e.imported) return null;
   const intake = b.config.get('intake');
@@ -2014,6 +2053,8 @@ export function staleDocumentText(card, decisions) {
   const n = decisions.length;
   return `card ${card.no} has ${n} decision${n === 1 ? '' : 's'} since its document last changed: rewrite the card on its current state, or turn it into a requirement`;
 }
+
+export const sameLine = (t) => String(t ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
 
 export function changedSinceAgreed(card) {
   return card.kind === 'requirement' && !!card.agreed && agreedText(card) !== card.agreed.text;
@@ -2294,7 +2335,7 @@ const HANDLERS = {
   'card.accept'(b, e) {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
-      if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : e.session ? 'session' : 'accept', by: e.by, n: e.n };
+      if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : e.session ? 'session' : 'accept', by: e.by, n: e.n, ...(e.by === 'owner' ? { words: e.words ?? null, at: e.at } : {}) };
       if (c) c.considered = null;
       if (c && e.unshown) c.unshownWork = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
       if (c) pinAgreed(c, e);
@@ -2368,6 +2409,17 @@ const HANDLERS = {
   },
   'branch.set'(b, e) {
     b.branchSettings.set(e.on, { on: e.on, setting: e.setting, by: e.by, words: e.words ?? null, n: e.n, at: e.at });
+  },
+  'source.copy'(b, e) {
+    let s = b.sources.get(e.ref);
+    if (!s) b.sources.set(e.ref, (s = { ref: e.ref, copies: [] }));
+    s.copies.push({ day: e.day, lines: Array.isArray(e.lines) ? e.lines.map(String) : [], by: e.by, n: e.n, at: e.at });
+  },
+  quote(b, e) {
+    const on = b.cards.get(e.on) ?? b.prunings.get(e.on);
+    if (!on) return;
+    const kept = (on.quotes ?? []).filter((q) => q.ref !== e.ref);
+    on.quotes = e.lines?.length ? [...kept, { ref: e.ref, day: e.day, copyN: e.copy, lines: e.lines, text: e.text ?? [], by: e.by, n: e.n, at: e.at }] : kept;
   },
   'prune.lift'(b, e) {
     const p = b.prunings.get(e.pruning);
