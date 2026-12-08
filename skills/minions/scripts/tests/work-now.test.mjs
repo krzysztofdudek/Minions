@@ -250,6 +250,32 @@ test('an agent that starts, ends or comes back shows on the line and on its card
   }
 }));
 
+test('on a wide screen the open list of who is at work keeps its scroll while an agent says a new line', { skip }, withEnv({}, async (e) => {
+  board(e);
+  const leads = [];
+  for (let i = 1; i <= 16; i++) {
+    append(e.dir, { by: 'engine' }, [{ do: 'lead.open', no: NEXT, situation: 'sort', ref: null, cards: [] }]);
+    leads.push(start(e, 'lead', e.events().filter((x) => x.do === 'lead.open').pop().id, `Sorting ideas, round ${i}`));
+  }
+  const { child, url } = await serve(e);
+  const { browser, page } = await open(url, 1440, 900);
+  try {
+    await page.goto(url + '#/work?now');
+    await until(page, '#now .nowl .nt', /19 agents at work/);
+    await page.waitForSelector(`#now [data-k="now-${leads[15]}"]`);
+    const box = () => page.$eval('#nowb', (b) => ({ top: b.scrollTop, room: b.scrollHeight - b.clientHeight }));
+    assert.ok((await box()).room > 200, 'the list is longer than its box');
+    await page.$eval('#nowb', (b) => { b.scrollTop = 200; });
+    const said = leads[15];
+    fs.appendFileSync(path.join(e.dir, '.minions', 'local', 'agents', `${said}.log`), 'Sorting the last idea\n');
+    await until(page, `#now [data-k="now-${said}"]`, /Sorting the last idea/);
+    assert.equal((await box()).top, 200, 'the list stays where he scrolled it');
+  } finally {
+    await browser.close();
+    await stopServer(e, child);
+  }
+}));
+
 test('the line reads as the design says when the engine is off, when a session leads, when agents cannot run and when nobody is at work', { skip }, withEnv({}, async (e) => {
   const { worker, reviewer, lead } = board(e, { engine: false });
   const { child, url } = await serve(e);

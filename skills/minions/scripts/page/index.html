@@ -2405,7 +2405,7 @@ function nowHtml() {
   const sw = engineOffered(L) ? '<button type="button" class="btn sm" data-act="engine" data-k="now-engine" aria-haspopup="dialog" title="' + (on ? 'Pause the engine' : 'Resume the engine') + '; asks first">' + ic(on ? 'pause' : 'play') + '<span>' + (on ? 'Pause…' : 'Resume…') + '</span></button>' : '';
   return '<section class="now' + (S.now ? ' open' : '') + (ln.warn ? ' warn' : '') + '" id="now" aria-label="Who is at work"><div class="nowr"><button type="button" class="nowl" data-act="now" data-k="now-line" aria-expanded="' + !!S.now + '" aria-controls="nowb">' +
     '<i class="lamp ' + ln.lamp + '" aria-hidden="true"></i><span class="nt">' + ln.html + '</span><span class="who">Who <i aria-hidden="true">›</i></span></button>' + sw + '</div>' +
-    (S.now ? '<div class="nowb" id="nowb">' + nowBody(L, m) + '</div>' : '') + '</section>';
+    (S.now ? '<div class="nowb" id="nowb" data-scroll="now">' + nowBody(L, m) + '</div>' : '') + '</section>';
 }
 function renderNow() {
   const el = $('#now'); if (!el || S.screen !== 'work') return;
