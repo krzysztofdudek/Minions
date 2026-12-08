@@ -963,7 +963,7 @@ export function cmdProbes(ctx) {
   for (const p of b.probes.values()) {
     const c = b.cards.get(p.card);
     const last = b.lastRun((r) => r.probe === p.id && r.state === 'done') ?? b.runs.get(p.run);
-    const standing = !p.retired && c && b.column(c) === 'done';
+    const standing = !p.retired && c && b.isDone(c);
     rows.push({
       line: `P${p.no} card ${c?.no}${p.retired ? ' · retired' : standing ? ' · standing' : ''}${p.exclusive ? ' · runs alone' : ''} · last ${last ? (last.exit === 0 && !last.tampered ? 'green' : last.tampered ? 'tampered' : 'red') + ` (R${last.no})` : 'never run'} · ${cut(p.cmd, 70)}`,
       json: { label: `P${p.no}`, card: c?.no, cmd: p.cmd, retired: !!p.retired, standing, exclusive: !!p.exclusive, last: last ? { run: `R${last.no}`, exit: last.exit } : null },
