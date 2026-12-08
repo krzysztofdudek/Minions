@@ -4,20 +4,21 @@ import { NEXT, localDir } from './store.mjs';
 import { splitId } from './ids.mjs';
 import { runCommand, runTogether, probesDir } from './runs.mjs';
 import { topLevel, commonDir } from './git.mjs';
-import { Refusal, sha256File, samePath, insidePath, ensureDir, cut } from './util.mjs';
+import { Refusal, sha256File, samePath, insidePath, ensureDir, cut, waitForCalm } from './util.mjs';
 import { probeRoot, holdsFile } from './carried.mjs';
 
 export const PROBE_TIMEOUT = 300;
 
-// exit 1 is the probe's word that the fault is there; any other failure (a setup that broke, a missing option, a crash it caught, a timeout) says it could not look
+// exit 1 is the probe's word that the fault is there; any other failure (a setup that broke, a missing option, a crash it caught, an error it did not catch, a timeout) says it could not look
 export const FAULT_EXIT = 1;
 
 export function showsFault(run) {
-  return run?.state === 'done' && run.exit === FAULT_EXIT && !run.tampered;
+  return run?.state === 'done' && run.exit === FAULT_EXIT && !run.tampered && !run.uncaught;
 }
 
 export function unrunText(run) {
   if (run.tampered) return `a file of it changed (${run.tampered})`;
+  if (run.uncaught) return 'it stops on an error it does not catch: only a probe\'s own exit 1 shows its fault, and an error it does not catch says it could not run';
   return `it exits ${run.exit}, not 1: a probe exits 1 to show its fault, and any other failure says it could not run`;
 }
 
@@ -272,6 +273,7 @@ export function runProbes(ctx, probes, cwd, opts = {}) {
   while (i < probes.length) {
     let j = i;
     while (j < probes.length && !tamperedFile(ctx.root, probes[j])) j++;
+    if (opts.sweep) waitForCalm();
     const runs = limit > 1 && j - i > 1 ? togetherProbes(ctx, probes.slice(i, j), cwd, opts, limit) : [runProbe(ctx, probes[i], cwd, opts)];
     out.push(...runs);
     if (red(runs.at(-1))) return out;
@@ -280,13 +282,13 @@ export function runProbes(ctx, probes, cwd, opts = {}) {
   return out;
 }
 
-function togetherProbes(ctx, probes, cwd, { where, batch, group, review } = {}, limit) {
+function togetherProbes(ctx, probes, cwd, { where, batch, group, review, sweep } = {}, limit) {
   const b = ctx.board();
   const jobs = probes.map((p) => ({
     alone: !!p.exclusive,
     o: { check: 'probe', cmd: p.cmd, repo: b.cards.get(p.card)?.repo ?? null, where: where ?? 'other', batch, group, review, probe: p.id, expect: 'pass', cwd: probeCwd(ctx, p.cmd, cwd), timeout: PROBE_TIMEOUT, probes: probeRoot(ctx.root, p) },
   }));
-  return runTogether(ctx, jobs, limit);
+  return runTogether(ctx, jobs, limit, { calm: !!sweep });
 }
 
 export function probeCheckout(ctx, card) {
