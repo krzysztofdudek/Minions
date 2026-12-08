@@ -242,6 +242,7 @@ A probe written as a script exits 2 when its setup fails, so a fault it cannot r
   Those files are hashed (sha256) at registration.
   A file the command names there must exist at registration; a missing one is refused.
   Before every run the tool compares the hashes; a changed file makes the run `tampered`, which counts as red and names the file.
+  A change made in place is listed as a change to what protects, for the review of the batch that made it and for the next debt review, until a review clears it or the owner says it is fine. A cleared change is registered as the file's text, so the next run reads it as unchanged; a change not yet judged stays `tampered`.
 - A probe command that names a file of the board's folder by a path from its own folder (`.minions/probes/…`) runs from the board root, where that folder is: the folder is not in git, so no batch or target checkout has it.
   Every other probe runs in the checkout it is given, and a probe twin follows the same rule.
 - A probe command that names the main checkout by its absolute path, outside `{probes}`, is refused on a card not yet landed.
