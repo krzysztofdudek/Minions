@@ -415,9 +415,10 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
     return h.latest.get(enc) ?? h.asking.get(key);
   };
   return {
+    // the board comes first: the details thread starts reading once it is built, so the two do not slow each other at the start
     warm: () => {
-      kick(null).catch(() => {});
-      reader.ask({ kind: 'warm', drops, maxAge }).catch(() => {});
+      const details = () => reader.ask({ kind: 'warm', drops, maxAge }).catch(() => {});
+      kick(null).then(details, details);
     },
     drop: () => { drops += 1; },
     send: async (res, since = null) => {
