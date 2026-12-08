@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { unheldWaits, unshownWaits } from './waits.mjs';
 import { NEXT } from './store.mjs';
-import { git } from './git.mjs';
+import { git, dirtyFiles } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
 import { targetOf, startOf, criteriaChanged, wordingChanged, mergeInLine, orphanText, keptBranch, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText } from './batches.mjs';
 import { probesDir, runLine, substitute, verdictWord } from './runs.mjs';
@@ -224,6 +224,21 @@ function answeredLines(b, batch, f) {
   return lines;
 }
 
+// a worker the pause stopped left its work in this checkout as it was: the next one is told what is there, so it goes on instead of starting over
+function pausedLines(ctx, batch) {
+  const b = ctx.board();
+  const ended = [...b.agents.values()].filter((a) => a.ref === batch.id && a.role === 'worker' && a.state !== 'running').sort((x, y) => x.n - y.n);
+  const last = ended.at(-1);
+  if (!last || last.state !== 'paused' || batch.reports.some((r) => r.n > last.n) || !batch.worktree || batch.here) return [];
+  const lines = [`${b.label(last)} worked on this batch until the board was paused (${last.endAt}). It did not finish; the pause used up no attempt, and its work stays in this checkout as it left it.`];
+  const tip = git(batch.worktree, ['log', '-1', '--format=%h %s', ...(batch.base ? [`${batch.base}..HEAD`] : [])], { allowFail: true });
+  lines.push(tip.ok && tip.out ? `Its last commit here: ${tip.out}` : 'It made no commit here.');
+  const dirty = dirtyFiles(batch.worktree, [ctx.rec]);
+  if (dirty.length) lines.push(`Uncommitted changes it left: ${dirty.slice(0, 20).join(', ')}${dirty.length > 20 ? ` and ${dirty.length - 20} more` : ''}`);
+  lines.push('Go on from there: read what it left before you change anything, keep what is right, and do not start over.');
+  return lines;
+}
+
 export function workerBrief(ctx, batch) {
   const b = ctx.board();
   const cards = b.cardsOf(batch.active);
@@ -263,6 +278,7 @@ export function workerBrief(ctx, batch) {
     }
   }
   section(out, 'Cards', cl);
+  section(out, 'Where the previous worker stopped', pausedLines(ctx, batch));
   const takenFromMarkers = batch.state === 'open' && b.markersWaiting(batch);
   if ((batch.state === 'back' || batch.state === 'open') && batch.lastBack) {
     const since = batch.reports.at(-1)?.n ?? 0;

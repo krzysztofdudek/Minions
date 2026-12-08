@@ -364,7 +364,7 @@ test('the tree records nothing: the test presses every control of the screen and
   }
 }));
 
-test('on All work a change on the board asks the server for no tag, and a card that comes in shows its evidence there; with one place chosen a change asks for that place only', { skip }, withEnv({}, async (e) => {
+test('on All work a change on the board asks the server for no tag, and a card that comes in shows its evidence there; with one place chosen a change asks for no tag while its details are closed, and for that place only while they are open', { skip }, withEnv({}, async (e) => {
   world(e);
   const { child, url } = await serve(e);
   const { browser, page } = await open(url, 1440, 900);
@@ -386,12 +386,22 @@ test('on All work a change on the board asks the server for no tag, and a card t
     });
     assert.equal(evidence, true, 'the card that came in shows its evidence on All work');
     await page.click('[data-k="wp-feature:a"]');
-    await page.waitForFunction(() => window.__minions.S.tagData['feature:a']?.data);
+    await page.waitForFunction(() => window.__minions.S.focus === 'feature:a' || window.__minions.S.planGroup === 'feature:a');
     asked.length = 0;
     await page.mouse.move(1, 1);
     e.ok(['add', 'A second step', '--c', '[see] it shows', '--tag', 'feature:a', '--words', 'w']);
     await page.waitForFunction(() => [...document.querySelectorAll('#wcards .tx .pl')].some((x) => x.textContent === 'A second step'));
-    assert.ok(asked.length > 0 && asked.every((t) => t === 'feature:a'), `with one place chosen, a change asked the server for that place only: ${asked}`);
+    await page.waitForTimeout(1000);
+    assert.deepEqual(asked, [], 'with one place chosen and its details closed, a change asked the server for that place, which nothing on the screen shows');
+    await page.click('[data-k="h-details"]');
+    await page.waitForFunction(() => window.__minions.S.tagData['feature:a']?.data);
+    asked.length = 0;
+    await page.mouse.move(1, 1);
+    e.ok(['add', 'A third step', '--c', '[see] it shows', '--tag', 'feature:a', '--words', 'w']);
+    // with the details open the list holds new rows behind its pill, so the request for the place is what shows the change was seen
+    for (let i = 0; i < 360 && !asked.length; i++) await page.waitForTimeout(500);
+    await page.waitForFunction(() => !window.__minions.S.tagData['feature:a']?.busy);
+    assert.ok(asked.length > 0 && asked.every((t) => t === 'feature:a'), `with one place chosen and its details open, a change asked the server for that place only: ${asked}`);
   } finally {
     await browser.close();
     await stopServer(e, child);

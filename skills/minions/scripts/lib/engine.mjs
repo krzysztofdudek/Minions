@@ -31,6 +31,7 @@ import { isAttempt } from './state.mjs';
 import { lookDue, lookPr, visitWhy } from './care.mjs';
 import { chooseAgent, choiceText, unplaced } from './agents.mjs';
 import { machineName } from './machine.mjs';
+import { engineSweep } from './leftovers.mjs';
 import { takeSeat, fillSeat, freeSeat, leaveLine } from './seats.mjs';
 import { giveNumbers, handNumbers, handedText } from './cmd-board.mjs';
 import { dirLock, OWNERLESS_MS, sleepSync, randomBase36, pidAlive, readJson, writeJson, nowIso, cut, plural, short, Refusal, LockHeld, localDay, processCache } from './util.mjs';
@@ -467,6 +468,12 @@ export class Tick {
         release();
       }
     }
+  }
+
+  // a checkout a landing works in is a batch's still open: the sweep waits for a quiet moment all the same, as the recovery of a landing does
+  leftovers() {
+    if (this.lander?.busy || this.sweeper?.busy) return;
+    for (const l of engineSweep(this.ctx)) this.say(l);
   }
 
   // a finished agent's thread is settled once its work is in (see handedIn), through its runner's settle command when the runner has one
@@ -1039,8 +1046,10 @@ export class Tick {
     if (given.length) this.say(`numbered: ${given.join(', ')}`);
     this.reconcile();
     yield* this.threads();
+    this.leftovers();
     this.withdrawBudgetQuestions();
     if (!this.b.engine.on) return this.result('off');
+    if (this.b.paused) return this.result('paused');
     this.withdrawMoved();
     if (this.lander) {
       yield* this.landsBeside();

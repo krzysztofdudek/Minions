@@ -341,6 +341,31 @@ test('push: a red CI run whose failing tests an open defect already names is add
   assert.notEqual(of(e, 'ci').at(-1).card, one.card);
 }));
 
+test('push: a red CI run whose failing jobs an open defect already names is added to that defect, and only a job no open defect names files a new one', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const ci = fakeCi(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  await landCard(e, 'make it', ci.env);
+  const first = git(e.dir, 'rev-parse', 'HEAD');
+  ci.red(first, 11, ['test (windows-latest, 20, 1/3)', 'test (windows-latest, 22, 1/3)'], []);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${first.slice(0, 7)} on origin/next is red: filed card 2: CI fails on next: test \\(windows-latest, 20, 1/3\\), test \\(windows-latest, 22, 1/3\\)`));
+
+  await landCard(e, 'make more', ci.env);
+  const second = git(e.dir, 'rev-parse', 'HEAD');
+  ci.red(second, 12, ['test (windows-latest, 22, 1/3)'], []);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${second.slice(0, 7)} on origin/next is red: card 2 holds it already`));
+  assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 1, 'a red run on jobs the open defect names files nothing');
+  assert.match(e.json(['show', '2']).why, /failed on jobs this defect already names: CI \(https:\/\/github\.com\/o\/r\/actions\/runs\/12\)$/);
+
+  await landCard(e, 'make third', ci.env);
+  const third = git(e.dir, 'rev-parse', 'HEAD');
+  ci.red(third, 13, ['test (ubuntu-latest, 20, 1/3)'], []);
+  const filed = e.ok(['_engine', '--once'], { env: ci.env });
+  assert.match(filed, new RegExp(`CI of ${third.slice(0, 7)} on origin/next is red: filed card \\d+: CI fails on next: test \\(ubuntu-latest, 20, 1/3\\)`));
+  assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 2, 'a job no open defect names files a second one');
+}));
+
 test('push: the first of two batches that land in one pass is on the branch before the landing check of the second starts', withEnv({}, async (e) => {
   setup(e);
   const remote = bareRemote(e);
