@@ -538,5 +538,5 @@ export function cmdResume(ctx) {
   const paused = [...b.agents.values()].filter((a) => a.state === 'paused' && a.endN > b.paused.n);
   const refs = [...new Set(paused.map((a) => a.ref).filter(Boolean))];
   ctx.append([{ do: 'pause', on: false }]);
-  ctx.out(`board resumed${refs.length ? `: ${refs.map((r) => b.label(r)).join(', ')} go on where ${refs.length === 1 ? 'its agent' : 'their agents'} stopped` : ''}${b.engine.on ? '' : `; the engine is off: ${ctx.cmd('engine on')} starts them`}`);
+  ctx.out(`board resumed${refs.length ? `: ${refs.map((r) => b.label(r)).join(', ')} ${refs.length === 1 ? 'goes on where its agent' : 'go on where their agents'} stopped` : ''}${b.engine.on ? '' : `; the engine is off: ${ctx.cmd('engine on')} starts them`}`);
 }
