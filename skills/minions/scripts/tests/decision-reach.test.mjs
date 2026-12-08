@@ -122,12 +122,13 @@ test("agents' rulings are in no digest; list decisions and the page keep them, a
   assert.deepEqual(e.json(['board']).decided, []);
 }));
 
-test('the board page keeps the rulings decided without asking on Rules, offers to overturn each, and names none in its header', withEnv({ git: false }, async (e) => {
+test('the board page lists the rulings decided without asking, opens each on Rules where nothing offers to overturn it, and names none in its header', withEnv({ git: false }, async (e) => {
   const fs = await import('node:fs');
   const { PAGE_FILE } = await import('../lib/server.mjs');
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
   assert.match(html, /Decided without asking/);
-  assert.match(html, /do: 'overturn', rule:/);
+  assert.match(html, /^  decided: \(a\) => go\('rules\/-\/' \+ a\),$/m, 'a ruling decided without asking opens its details on Rules');
+  assert.match(html, /Open one to read it on Rules; to overturn it, tell an agent its label\./);
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a card', '--c', 'works', '--words', 'w']);
   e.ok(['decide', 'keep it', '--scope', 'card:1']);
@@ -135,7 +136,7 @@ test('the board page keeps the rulings decided without asking on Rules, offers t
   assert.equal(st.decided[0].label, 'D1');
   assert.equal(st.since.decided, undefined);
   assert.doesNotMatch(html, /function sinceLine\(/, 'For you gives no account since the last visit, so it names no rulings');
-  assert.match(html, /const theirs = !d && !o && x\.by !== 'owner';/);
+  assert.doesNotMatch(html, /function openRuleSheet\(|data-dlg="rsoverturn"|Overturn…/, 'Rules offers no overturn: the owner tells an agent');
 }));
 
 test('a batch records the rulings and defaults it was built under; an answer against a default or an overturn holds the batches not yet out and lists those out', withEnv({}, (e) => {
@@ -202,8 +203,7 @@ test('replacing or ending a rule holds no batch built under it: the work is kept
   assert.equal(e.json(['show', 'B2']).state, 'open');
   const { PAGE_FILE } = await import('../lib/server.mjs');
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
-  assert.match(html, /it stays in the record as ended\. Work built under it is kept\./);
-  assert.match(html, /ends and the new one takes its place\. Work built under it is kept\./);
+  assert.doesNotMatch(html, /do: 'end', rule:|it stays in the record as ended\.|ends and the new one takes its place\./, 'the page ends and replaces no rule: an agent does, and the work built under it is kept as above');
 }));
 
 test('an answer that keeps the default in other words, picking its option, holds nothing; a yes that changes it holds what was built under it', withEnv({}, (e) => {

@@ -192,3 +192,89 @@ export function tagRules(b, tag) {
   const a = listJson(b, fromAbove);
   return { here: [...h.boundaries, ...h.rules], above: { boundaries: a.boundaries, rules: a.rules }, below: { branches: onBranches, cards: onCards, areas: byArea } };
 }
+
+// What Rules reads (design 7): where each rule hangs, whom it reaches now, what it holds over, why it ended and what changed
+// since the owner last looked. The page places the rows by these and computes no reach of its own.
+const KIND_OF = (roles) => (roles.includes('all') ? [] : roles.filter((x) => ROLES.includes(x)));
+const CARD_GONE = { done: 'done', delivered: 'done', dropped: 'dropped', parked: 'put away' };
+
+function hangOf(b, d) {
+  const { roles, filters } = b.decisionReach(d);
+  const of = (k) => filters.filter((f) => f.startsWith(k + ':')).map((f) => f.slice(k.length + 1));
+  const cards = of('card').flatMap((v) => b.cardsOf(v.split(','))).map((c) => c.no);
+  const tags = of('tag');
+  const areas = of('area');
+  const hang = d.boundary ? 'boundary' : cards.length ? 'card' : tags.length ? 'tag' : areas.length ? 'area' : 'all';
+  return { hang, tags, areas, cards, kinds: d.boundary ? [] : KIND_OF(roles) };
+}
+
+function endedWhy(b, d) {
+  if (d.ended) {
+    const by = b.decisions.get(d.ended.by);
+    return { why: `${by && b.decisionReach(by).once ? 'ended' : 'replaced'} by ${b.label(d.ended.by)}`, work: false, kind: by && b.decisionReach(by).once ? 'ended' : 'replaced', n: d.ended.n };
+  }
+  const closed = ((d.given ?? d).scope ?? []).filter((f) => f.startsWith('tag:')).map((f) => b.closedAbove(f.slice(4))).find(Boolean);
+  if (closed) return { why: `${closed} closed`, work: true };
+  if (String(d.until ?? '').startsWith('tag:') && b.tagInClosedBranch(d.until.slice(4))) return { why: `${b.closedAbove(d.until.slice(4))} closed`, work: true };
+  const day = b.endDate(d);
+  if (day) return { why: `its day ${day} passed`, work: false };
+  const c = d.until ? b.cards.get(d.until) : null;
+  if (c) return { why: `card ${c.no} is ${CARD_GONE[b.column(c)] ?? 'closed'}`, work: true };
+  return null;
+}
+
+function cardsGone(b, d) {
+  const { filters } = b.decisionReach(d);
+  const ids = filters.filter((f) => f.startsWith('card:')).flatMap((f) => f.slice(5).split(','));
+  if (!ids.length || filters.some((f) => !f.startsWith('card:'))) return null;
+  const cards = b.cardsOf(ids);
+  if (!cards.length || cards.some((c) => !CARD_GONE[b.column(c)])) return null;
+  const words = [...new Set(cards.map((c) => CARD_GONE[b.column(c)]))];
+  return `${cards.length === 1 ? 'card' : 'cards'} ${cards.map((c) => c.no).join(', ')} ${cards.length === 1 ? 'is' : 'are'} ${words.join(' or ')}`;
+}
+
+function changeOf(b, d, upTo, end) {
+  if (end && end.n > upTo) return { kind: end.kind, by: end.why.split(' by ')[1], at: b.events.find((e) => e.n === end.n)?.at ?? null };
+  if (d.n > upTo) return { kind: 'new', at: d.at, by: d.by, replaces: (d.replaces ?? []).map((id) => b.label(id)) };
+  const since = (d.narrowed ?? []).filter((x) => x.n > upTo);
+  const last = since.at(-1);
+  if (!last || last.back || last.by === 'owner') return null;
+  const before = groundText(b, { ...d, scope: since[0].from, meets: since[0].meetsFrom }).replace(/^\[|\]$/g, '') || 'everywhere';
+  return { kind: 'narrowed', at: last.at, by: last.by, before };
+}
+
+export function rulesView(b) {
+  const upTo = b.seen?.n ?? b.init?.n ?? 0;
+  const open = [...b.cards.values()].filter((c) => !CLOSED.includes(b.column(c)));
+  const agents = agentsAtWork(b).map((x) => ({ label: `A${x.agent.no}`, role: x.agent.role, cards: b.cardsOf(x.cards) }));
+  const among = new Set(b.decisionsInForce().map((d) => d.id));
+  const facts = (d, end) => {
+    const reached = end ? [] : open.filter((c) => ROLES.some((r) => b.reaches(d, r, [c])));
+    const nos = new Set(reached.map((c) => c.no));
+    const at = end ? [] : agents.filter((a) => a.cards.some((c) => nos.has(c.no)) && b.reaches(d, a.role, a.cards));
+    const gives = [...among].map((id) => b.decisions.get(id)).filter((x) => (x.over ?? []).includes(d.id)).map((x) => ({ label: b.label(x.id), where: groundText(b, x).replace(/^\[|\]$/g, '') || 'everywhere' }));
+    return {
+      ...hangOf(b, d), where: groundText(b, d).replace(/^\[|\]$/g, '') || 'everywhere',
+      over: (d.over ?? []).map((id) => b.label(id)), givesTo: gives,
+      reached: { cards: reached.map((c) => c.no), agents: at.map((a) => a.label) },
+      ended: end ? end.why : null, endedWithWork: !!end?.work,
+      change: changeOf(b, d, upTo, end),
+    };
+  };
+  const live = new Map();
+  for (const d of b.decisionsInForce()) {
+    if (b.decisionReach(d).once) continue;
+    const gone = cardsGone(b, d);
+    live.set(d.id, facts(d, gone ? { why: gone, work: true } : null));
+  }
+  const ended = [];
+  for (const d of b.decisions.values()) {
+    if (among.has(d.id) || b.decisionReach(d).once) continue;
+    const end = endedWhy(b, d);
+    if (!end) continue;
+    const f = facts(d, end);
+    if (!f.endedWithWork && !f.change) continue;
+    ended.push({ label: `D${d.no}`, text: d.text, boundary: !!d.boundary, by: d.by, words: d.words ?? null, via: d.via ?? null, at: d.at, ...f });
+  }
+  return { live, ended };
+}
