@@ -647,6 +647,10 @@ export function yesterday(e) {
       x.at = new Date(Date.parse(x.at) - 86400000).toISOString().slice(0, 19) + 'Z';
       return JSON.stringify(x);
     };
+    const was = fs.statSync(file).mtimeMs;
     fs.writeFileSync(file, fs.readFileSync(file, 'utf8').split('\n').map(back).join('\n'));
+    // the rewrite keeps the size; a new time tells a process that keeps the record it read that the file changed
+    const at = new Date(Math.max(Date.now(), was + 1000));
+    fs.utimesSync(file, at, at);
   }
 }

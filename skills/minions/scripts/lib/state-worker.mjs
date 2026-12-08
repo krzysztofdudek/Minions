@@ -5,6 +5,7 @@ import { rootCtx, stateSignature, aged } from './server.mjs';
 import { boardJson, sinceState, withSince } from './views.mjs';
 import { seriesState, cardState } from './live.mjs';
 import { healthDetail } from './health.mjs';
+import { boardSummary } from './hub.mjs';
 import { realMs, testClock } from './clock.mjs';
 import { Refusal } from './util.mjs';
 import { packed, MOVING } from './wire.mjs';
@@ -39,6 +40,8 @@ function ensure(job) {
   const sig = crypto.createHash('sha1').update(stateSignature(job.root, process.env)).digest('hex');
   if (record && record.sig === sig && record.drops === job.drops && realMs() - record.at < job.maxAge) return { rec: record, sig, built: false };
   const at = realMs();
+  // the build it replaces is let go first: the two together held twice the board while the new one was made
+  record = null;
   const ctx = rootCtx(job.root);
   const board = boardJson(ctx);
   record = { sig, at, drops: job.drops, ctx, base: board.board.since, moved: false, dayStart: { board, packs: null }, moments: new Map() };
@@ -86,7 +89,7 @@ function detail(job) {
     rec.moved = false;
   }
   try {
-    const value = job.kind === 'tag' ? seriesState(rec.ctx, job.arg) : job.kind === 'card' ? cardState(rec.ctx, job.arg, { hubbed: job.hubbed }) : healthDetail(rec.ctx, job.arg);
+    const value = job.kind === 'summary' ? boardSummary(job.root, job.arg, rec.ctx) : job.kind === 'tag' ? seriesState(rec.ctx, job.arg) : job.kind === 'card' ? cardState(rec.ctx, job.arg, { hubbed: job.hubbed }) : healthDetail(rec.ctx, job.arg);
     return { json: JSON.stringify(value), built };
   } catch (e) {
     if (e instanceof Refusal) return { refusal: e.message, built };

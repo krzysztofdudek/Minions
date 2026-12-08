@@ -97,14 +97,21 @@ done
 node "$cli" add "Send the invoice of the other board yourself" --for owner --plain "The invoice only goes out when you send it." --words "mine" --root "$tmp/boards/other-1" >/dev/null
 
 node "$cli" hub find add "$tmp/boards/*" >/dev/null
-node "$cli" hub --port $((port + 1)) --host 0.0.0.0 > "$tmp/hub.log" 2>&1 &
-hub=$!
+# the board's server starts before the hub: a server that starts while a hub already runs yields the board to that hub
 node "$cli" serve --port "$port" --host 0.0.0.0 --root "$repo" > "$tmp/serve.log" 2>&1 &
 server=$!
 i=0
-until grep -q '^http://' "$tmp/serve.log" && grep -q '^http://' "$tmp/hub.log"; do
+until grep -q '^http://' "$tmp/serve.log"; do
   i=$((i + 1))
-  if [ $i -ge 60 ]; then cat "$tmp/serve.log" "$tmp/hub.log"; exit 1; fi
+  if [ $i -ge 60 ]; then cat "$tmp/serve.log"; exit 1; fi
+  sleep 1
+done
+node "$cli" hub --port $((port + 1)) --host 0.0.0.0 > "$tmp/hub.log" 2>&1 &
+hub=$!
+i=0
+until grep -q '^http://' "$tmp/hub.log"; do
+  i=$((i + 1))
+  if [ $i -ge 60 ]; then cat "$tmp/hub.log"; exit 1; fi
   sleep 1
 done
 echo ready

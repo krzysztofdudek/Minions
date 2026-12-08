@@ -4,7 +4,7 @@ import { REC } from './root.mjs';
 import { compareEvents, maxNumbers, KINDS, KIND_BY_DO, numberingWriter, labelBlock, LABEL_BLOCK, aliasPrefix, aliasSeq, aliasStem } from './ids.mjs';
 import { machineName } from './machine.mjs';
 import { noteWriter } from './copies.mjs';
-import { dirLock, ensureDir, nowIso, pidAlive, randomBase36, Refusal, hasWords } from './util.mjs';
+import { dirLock, ensureDir, nowIso, pidAlive, randomBase36, Refusal, hasWords, processCache } from './util.mjs';
 
 export const NEXT = '+';
 
@@ -115,30 +115,184 @@ export function eventsMark(root) {
   return parts.sort().join('\n');
 }
 
-export function readEvents(root) {
-  const seen = new Set();
-  const events = [];
+// A long-running process reads the record again on every change, and a board of tens of thousands of check runs holds
+// 50 MB of events: parsing all of it each time kept the engine and the board server at gigabytes. A process keeps what it
+// parsed and reads only what was appended since; the events are frozen because every board this process folds shares them.
+const parsed = processCache();
+const CHUNK = 4 << 20;
+const PROBE = 64;
+
+function freeze(v) {
+  if (v && typeof v === 'object' && !Object.isFrozen(v)) {
+    Object.freeze(v);
+    for (const x of Object.values(v)) freeze(x);
+  }
+  return v;
+}
+
+function fileStat(file) {
+  try {
+    const st = fs.statSync(file);
+    return st.isFile() ? st : null;
+  } catch {
+    return null;
+  }
+}
+
+function readSlice(fd, from, length, into = null) {
+  const buf = into ? into.subarray(0, length) : Buffer.alloc(length);
+  let got = 0;
+  while (got < length) {
+    const n = fs.readSync(fd, buf, got, length - got, from + got);
+    if (!n) break;
+    got += n;
+  }
+  return got < length ? buf.subarray(0, got) : buf;
+}
+
+// reads the file from `from` and hands each complete line to `take`; a last line with no newline is handed over too but
+// not passed, so the next read sees it again once its writer finishes it
+function readLines(file, from, take) {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const size = fs.fstatSync(fd).size;
+    let at = from;
+    let rest = '';
+    // one buffer for the whole file: a buffer per chunk stays outside the heap until a collection that may not come soon
+    const chunk = at < size ? Buffer.allocUnsafe(Math.min(CHUNK, size - at)) : null;
+    while (at < size) {
+      const buf = readSlice(fd, at, Math.min(CHUNK, size - at), chunk);
+      if (!buf.length) break;
+      at += buf.length;
+      const cut = buf.lastIndexOf(0x0a);
+      if (cut < 0) {
+        rest += buf.toString('utf8');
+        continue;
+      }
+      const lines = (rest + buf.toString('utf8', 0, cut)).split('\n');
+      rest = buf.toString('utf8', cut + 1);
+      for (const line of lines) take(line);
+    }
+    if (rest) take(rest);
+    return { size: at, done: at - Buffer.byteLength(rest) };
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function edgeOf(file, done) {
+  if (!done) return null;
+  const fd = fs.openSync(file, 'r');
+  try {
+    return readSlice(fd, Math.max(0, done - PROBE), Math.min(PROBE, done));
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function sameEdge(file, known) {
+  if (!known.edge) return true;
+  try {
+    return edgeOf(file, known.done)?.equals(known.edge) ?? false;
+  } catch {
+    return false;
+  }
+}
+
+function eventFiles(root) {
+  const files = [];
   for (const d of eventDirs(root)) {
-    let files = [];
+    let names = [];
     try {
-      files = fs.readdirSync(d).filter((f) => f.endsWith('.jsonl'));
+      names = fs.readdirSync(d).filter((f) => f.endsWith('.jsonl'));
     } catch {
       continue;
     }
-    for (const f of files) {
-      const text = fs.readFileSync(path.join(d, f), 'utf8');
-      for (const line of text.split('\n')) {
-        if (!line.trim()) continue;
-        const e = parseEvent(line);
-        if (e && !seen.has(e.id)) {
-          seen.add(e.id);
-          events.push(e);
-        }
-      }
-    }
+    for (const f of names) files.push(path.join(d, f));
   }
-  events.sort(compareEvents);
-  return events;
+  return files;
+}
+
+function readAll(root, files) {
+  const held = { files: new Map(), seen: new Set(), events: [] };
+  for (const file of files) readInto(held, file, null);
+  held.events.sort(compareEvents);
+  return held;
+}
+
+function readInto(held, file, known) {
+  const st = fs.statSync(file);
+  if (!st.isFile()) throw new Error(`the record cannot be read: ${file} is not a file`);
+  const from = known ? known.done : 0;
+  const before = held.events.length;
+  const got = readLines(file, from, (line) => {
+    if (!line.trim()) return;
+    const e = parseEvent(line);
+    if (e && !held.seen.has(e.id)) {
+      held.seen.add(e.id);
+      held.events.push(freeze(e));
+    }
+  });
+  held.files.set(file, { ino: st.ino, size: got.size, mtimeMs: st.mtimeMs, done: got.done, edge: edgeOf(file, got.done) });
+  return held.events.length - before;
+}
+
+// null when a file the process read was removed, replaced or changed other than by appending (a change that did not make it
+// longer is a rewrite): then everything is read again
+function caughtUp(held, files) {
+  for (const file of held.files.keys()) if (!files.includes(file)) return null;
+  const grown = [];
+  for (const file of files) {
+    const known = held.files.get(file);
+    if (!known) {
+      grown.push([file, null]);
+      continue;
+    }
+    const st = fileStat(file);
+    if (st && st.ino === known.ino && st.size === known.size && st.mtimeMs === known.mtimeMs) continue;
+    if (!st || st.ino !== known.ino || st.size <= known.size || !sameEdge(file, known)) return null;
+    grown.push([file, known]);
+  }
+  let added = 0;
+  for (const [file, known] of grown) added += readInto(held, file, known);
+  if (added) held.events.sort(compareEvents);
+  return held;
+}
+
+// a thread that hands the builds of a board to a thread of their own reads that record seldom, and keeping it would hold it twice
+const keptElsewhere = new Set();
+export function keepEventsElsewhere(root) {
+  keptElsewhere.add(root);
+  parsed.delete(root);
+}
+
+export function readEvents(root) {
+  const files = eventFiles(root);
+  if (keptElsewhere.has(root)) return readAll(root, files).events;
+  let held = parsed.get(root);
+  if (held) held = caughtUp(held, files);
+  if (!held) {
+    held = readAll(root, files);
+    parsed.set(root, held);
+  }
+  return held.events.slice();
+}
+
+// every event of the record, in no set order, without holding them all at once when this thread does not keep the record
+export function eachEvent(root, take) {
+  if (!keptElsewhere.has(root)) {
+    for (const e of readEvents(root)) take(e);
+    return;
+  }
+  for (const file of eventFiles(root)) {
+    const st = fs.statSync(file);
+    if (!st.isFile()) throw new Error(`the record cannot be read: ${file} is not a file`);
+    readLines(file, 0, (line) => {
+      if (!line.trim()) return;
+      const e = parseEvent(line);
+      if (e) take(e);
+    });
+  }
 }
 
 function endsOpen(file) {
@@ -181,27 +335,18 @@ export function newestEventN(root, seen) {
         seen.set(file, at);
       }
       if (st.size > at.size) {
-        const buf = Buffer.alloc(st.size - at.size);
-        let got = 0;
-        const fd = fs.openSync(file, 'r');
-        try {
-          while (got < buf.length) {
-            const k = fs.readSync(fd, buf, got, buf.length - got, at.size + got);
-            if (k === 0) break;
-            got += k;
-          }
-        } finally {
-          fs.closeSync(fd);
-        }
         // a line still being written has no end yet: it is read by the next call
-        const cut = buf.subarray(0, got).lastIndexOf(0x0a);
-        if (cut >= 0) {
-          for (const line of buf.subarray(0, cut).toString('utf8').split('\n')) {
-            const e = parseEvent(line);
-            if (e && e.n > at.n) at.n = e.n;
-          }
-          at.size += cut + 1;
-        }
+        let last = null;
+        const see = (line) => {
+          const e = parseEvent(line);
+          if (e && e.n > at.n) at.n = e.n;
+        };
+        const got = readLines(file, at.size, (line) => {
+          if (last != null) see(last);
+          last = line;
+        });
+        if (last != null && got.done === got.size) see(last);
+        at.size = got.done;
       }
       best = Math.max(best, at.n);
     }

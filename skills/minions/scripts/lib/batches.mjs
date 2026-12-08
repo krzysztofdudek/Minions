@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -6,7 +5,7 @@ import path from 'node:path';
 import { NEXT, markLanding, readEvents, writerId, localDir } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf, worktreeList, firstParents } from './git.mjs';
-import { removeDevContainers, removeDevImages } from './containers.mjs';
+import { dockerSync, removeDevContainers, removeDevImages } from './containers.mjs';
 import { runCommand, CUT_OFF } from './runs.mjs';
 import { failuresOf } from './failures.mjs';
 import { runProbe, runProbes, runWaitingProbes, showsFault, unrunText, noteRepairs } from './probes.mjs';
@@ -17,7 +16,7 @@ import { farParts, boardKey } from './boards.mjs';
 import { nameRecord } from './root.mjs';
 import { plainProblem } from './plain.mjs';
 import { breaksOf } from './breaks.mjs';
-import { proposes, branchOf, sameProposal, proposalTarget, proposalLines } from './proposals.mjs';
+import { proposes, branchOf, sameProposal, proposalTarget, proposalLines, prunedOf, pruningOf, knockEvent, knockLine } from './proposals.mjs';
 import { takeoverQuestion, askCommand } from './asked.mjs';
 import { refsOf } from './refs.mjs';
 import { tagsOf } from './tags.mjs';
@@ -610,7 +609,10 @@ function foundEntries(ctx, found, batch) {
     }
     const named = breaksOf(ctx.board(), f);
     if (named.problem) refuse(`${at} ("${cut(f.title, 50)}"): ${named.problem}`);
-    return { ...f, tags, criteria, linkFix, refs, requirement, addsTo, breaks: named.breaks ?? null, beyond: !!named.beyond, argues: named.argues ?? null, stops: named.stops ?? null };
+    const under = prunedOf(ctx.board(), f);
+    if (under.problem) refuse(`${at} ("${cut(f.title, 50)}"): ${under.problem}`);
+    if (under.pruning && addsTo && !isProposal(addsTo)) refuse(`${at}: an entry under X${under.pruning.no} is closed there and adds to no card: leave adds_to out`);
+    return { ...f, tags, criteria, linkFix, refs, requirement, addsTo, breaks: named.breaks ?? null, beyond: !!named.beyond, argues: named.argues ?? null, stops: named.stops ?? null, pruned: under.pruning?.id ?? null };
   });
 }
 
@@ -691,7 +693,7 @@ function reportBatch(ctx, batch, data) {
     const from = batch.here ? batch.base : targetOf(b, batch.repo ?? null).ref;
     if (changelogTouched(wt, from, head(wt))) throw new Refusal(`${changelogRefusal(ctx, batch)}; nothing is recorded`, `do: ${changelogUndo(batch, batch.here ? short(batch.base) : targetOf(b, batch.repo ?? null).name)}`);
   }
-  const found = foundEntries(ctx, data.found, batch);
+  let found = foundEntries(ctx, data.found, batch);
   const exhibits = exhibitEntries(ctx, data.exhibits);
   const noted = noteEntries(ctx, data.notes);
   refuseNewTag(ctx, found.flatMap((f) => f.tags), 'report again');
@@ -764,6 +766,17 @@ function reportBatch(ctx, batch, data) {
   const missing = batch.cards.filter((id) => !cards[id] && !batch.active.includes(id) && b.cards.get(id)?.stuck?.state === 'missing');
   if (missing.length) lines.push(`card${missing.length > 1 ? 's' : ''} ${b.cardsOf(missing).map((c) => c.no).join(' ')} missing from the report: back in Ready`);
   for (const f of found) if (!f.addsTo && proposes(f)) f.addsTo = sameProposal(ctx.board(), f.title);
+  const within = b.cardsOf(batch.cards);
+  for (const f of found) {
+    const p = pruningOf(b, f, { cards: b.cardsOf(branchOf(b, f, within)), tags: [...new Set([...f.tags, ...b.releaseTagsOf(within)])] });
+    if (p) f.under = p.id;
+  }
+  const knocked = found.filter((f) => f.under);
+  if (knocked.length) {
+    ctx.append(knocked.map((f) => knockEvent(ctx.board(), b.prunings.get(f.under), f, batch.id)));
+    for (const f of knocked) lines.push(knockLine(ctx.board(), f, f.under));
+    found = found.filter((f) => !f.under);
+  }
   const adds = found.filter((f) => f.addsTo);
   if (adds.length) {
     ctx.append(adds.map((f) => ({ do: 'card.finding', card: f.addsTo.id, title: f.title, plain: f.plain, why: f.why ?? null, kind: f.kind ?? 'defect', from: batch.id, requirement: f.requirement?.id ?? undefined, breaks: f.breaks ?? undefined, beyond: f.beyond || undefined, argues: f.argues ?? undefined, stops: f.stops ?? undefined })));
@@ -832,6 +845,10 @@ function reportBatch(ctx, batch, data) {
       const p = ctx.board().probes.get(pid);
       if (!p || p.retired || swapped.has(p.id)) continue;
       const r = runProbe(ctx, p, wt, { expect: 'pass', where: 'batch', batch: batch.id });
+      if (r.exit === CUT_OFF) {
+        lines.push(`B${batch.no} waits: P${p.no} not run, stopped at its time limit twice (R${r.no}); the check runs again at the next landing. Your part is done.`);
+        return { lines, batch: ctx.board().batches.get(batch.id) };
+      }
       if (r.exit !== 0 || r.tampered) {
         ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'probe', detail: `P${p.no}`, run: r.id }]);
         // the answer comes last: a probe's output can print another batch's commands
@@ -1127,7 +1144,7 @@ export function conflictMarkers(dir, from, to) {
 // a dev container is found by the folder it was started for, and it keeps running after that folder is gone
 function devContainers(dirs) {
   const ids = dirs.flatMap((dir) => {
-    const r = spawnSync('docker', ['ps', '-aq', '--filter', `label=devcontainer.local_folder=${dir}`], { encoding: 'utf8', timeout: 60000, windowsHide: true });
+    const r = dockerSync(['ps', '-aq', '--filter', `label=devcontainer.local_folder=${dir}`], { encoding: 'utf8', timeout: 60000 });
     return r.status === 0 ? r.stdout.split('\n').map((x) => x.trim()).filter(Boolean) : [];
   });
   return [...new Set(ids)];

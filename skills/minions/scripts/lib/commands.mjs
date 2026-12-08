@@ -49,6 +49,7 @@ export const COMMANDS = {
   import: { usage: 'import jarl <loop folder> [--dry] [--kind <jarl kind>=<card kind>]… [--ref <system>=<pattern>]… --words "…"', booleans: ['dry'], run: lazy('./import.mjs', 'cmdImport') },
   decide: { usage: 'decide "<text>" --scope <s>… [--replaces <D>] [--over <D>] [--accepts "<selector>"] [--until <card, tag or date>] [--boundary]', booleans: ['boundary'], run: lazy(B, 'cmdDecide') },
   prune: { usage: 'prune <card or tag> "<what is out>" --why "…" --words "…" [--until <a date, a card, a tag or words>]   or   prune lift <X> [--why "…"] --words "…"', run: lazy('./requirements.mjs', 'cmdPrune') },
+  branch: { usage: 'branch <card or tag> [written|decide|ask] --words "…"   (no setting: reads the one that holds)', run: lazy('./requirements.mjs', 'cmdBranch') },
   requirements: { usage: 'requirements [<card or tag>]   (--json: the tree)', read: true, run: lazy('./requirements.mjs', 'cmdRequirements') },
   narrow: { usage: 'narrow <D> --scope <s>…   or   narrow <D> --back', booleans: ['back'], run: lazy(B, 'cmdNarrow') },
   overturn: { usage: 'overturn <D> --words "…" ["<what holds instead>"]', run: lazy(B, 'cmdOverturn') },
