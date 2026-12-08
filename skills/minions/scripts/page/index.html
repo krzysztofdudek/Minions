@@ -2581,7 +2581,7 @@ function treeRo(name) {
 function treeAside(label, inner, name) {
   const how = S.mode === 'wide' ? '' : compact() ? 'sheet' : 'over';
   const back = how === 'sheet' ? '<button type="button" class="btn sm quiet" data-act="closeinsp" data-k="insp-back">' + ic('back') + 'Back</button>' : '';
-  return '<aside class="insp tdet ' + how + '" id="insp" aria-label="' + esc(label) + '" data-scroll="tdet"><div class="insp-b" id="insp-b">' +
+  return '<aside class="insp tdet ' + how + '" id="insp" aria-label="' + esc(label) + '"><div class="insp-b" id="insp-b" data-scroll="tdet">' +
     '<div class="tdh">' + back + '<span class="grow"></span><button type="button" class="btn sm icon quiet" data-act="closeinsp" data-k="insp-x" title="Close (Esc)" aria-label="Close, Escape">' + ic('x') + '</button></div>' + inner + treeRo(name) + '</div></aside>';
 }
 function treeDetails() {
