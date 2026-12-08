@@ -13,7 +13,7 @@ import { knownRedLines, sweptProbes } from './gates.mjs';
 import { whenText } from './config.mjs';
 import { runProbe, runWaitingProbes } from './probes.mjs';
 import { cut, short, secs, pidAlive, nowIso, Refusal, plural, lineDiff, dirLock, readJson, writeJson, randomBase36 } from './util.mjs';
-import { byRank, builtToEarlier, blockerText, agreedText } from './state.mjs';
+import { byRank, builtToEarlier, blockerText, agreedText, isProposal } from './state.mjs';
 
 const DIFF_LINES = 40;
 import { reachText, classText, askedTo, requirementText, notToWorker } from './cmd-board.mjs';
@@ -409,9 +409,17 @@ function requirementEvidence(b, card) {
   });
 }
 
+function proposalText(b, c) {
+  const asks = b.proposalAsks(c);
+  const times = 1 + (c.findings ?? []).length;
+  return `proposal: a finding proposed it${times > 1 ? `, and it came back ${times} times` : ''}; ${asks.length ? `it waits on the owner, since ${asks.map((x) => x.text).join(', and ')}` : 'no work and no question by itself: it reaches the owner only when work he ordered cannot be finished without deciding it, when it came back three times, or when it goes against his words'}`;
+}
+
 export function requirementLines(ctx, c) {
   const b = ctx.board();
   const out = [];
+  const offered = b.proposalsUnder(c);
+  if (offered.length) out.push(`proposed under it: ${plural(offered.length, 'proposal')} that findings left, no work until agreed: ${offered.map((x) => x.no).join(' ')}`);
   if (c.kind === 'requirement') {
     const r = b.requirementState(c);
     if (r.cutFinished) out.push(`cutting finished: ${r.cutFinished.by}${r.cutFinished.note ? `: ${cut(r.cutFinished.note, 120)}` : ''}`);
@@ -485,6 +493,8 @@ export function cardJson(ctx, card) {
     ...(card.remark ? { remark: card.remark.url } : {}),
     ...((card.findings ?? []).length ? { findings: card.findings.map((f) => ({ title: f.title, plain: f.plain, why: f.why, from: f.from ? b.label(f.from) : null, by: f.by, ...breaksJson(b, f) })) } : {}),
     ...breaksJson(b, card),
+    ...(isProposal(card) ? { proposal: { times: 1 + (card.findings ?? []).length, asks: b.proposalAsks(card).map((x) => x.text) } } : {}),
+    ...(b.proposalsUnder(card).length ? { proposed: b.proposalsUnder(card).map((x) => x.no) } : {}),
     ...handoverJson(card),
   };
 }
@@ -601,6 +611,7 @@ export function cmdShow(ctx) {
       if (c.plain) out.push(`for the owner: ${c.plain}`);
       if (c.why) out.push(`${c.plain ? 'why, for agents' : 'why'}: ${c.why}`);
       if (breaksText(b, c)) out.push(breaksText(b, c));
+      if (isProposal(c)) out.push(proposalText(b, c));
       const cons = consideredText(b, c);
       if (cons) out.push(cons.replace(/^considered /, 'considered: '));
       if (c.accepted) out.push(`accepted: ${c.accepted.rule}${c.accepted.by && c.accepted.rule !== 'owner' ? ` (${c.accepted.by})` : ''}`);
@@ -865,7 +876,8 @@ export function showTag(ctx, tag) {
   const ancestors = b.tagAncestors(tag);
   const children = tagTree(b, tag);
   const listed = (b.engineTags() ?? []).includes(tag);
-  if (ctx.json) return { ...facts, declared: !!s?.declared, done: p.done, total: p.total, by: s?.by ?? null, words: s?.words ?? null, parent: ancestors[0] ?? null, ancestors, children, cards: cards.map((c) => c.no), history, engineTag: listed };
+  const offered = b.proposalsInTag(tag);
+  if (ctx.json) return { ...facts, declared: !!s?.declared, done: p.done, total: p.total, ...(offered.length ? { proposed: offered.map((c) => c.no) } : {}), by: s?.by ?? null, words: s?.words ?? null, parent: ancestors[0] ?? null, ancestors, children, cards: cards.map((c) => c.no), history, engineTag: listed };
   ctx.out(`${tag}${facts.title ? ` (${facts.title})` : ''} ${p.done}/${p.total} · ${facts.state}${listed ? " · in the engine's tags" : ''}`);
   if (ancestors.length) ctx.out(`under: ${[...ancestors].reverse().join(' › ')} › ${tag}`);
   if (children.length) ctx.out('tags under it:');
@@ -874,7 +886,8 @@ export function showTag(ctx, tag) {
   facts.criteria.forEach((c, i) => ctx.out(`  ${i + 1}. ${c.ticked ? 'ticked: ' : c.by === 'owner' ? "waits for the owner's tick: " : ''}${c.text}`));
   if (s?.words) ctx.out(`the owner's words: "${s.words}"`);
   if (cards.length) ctx.out('cards:');
-  for (const c of cards) ctx.out(`  ${cardShort(b, c)} (${b.column(c)})`);
+  for (const c of cards) ctx.out(`  ${cardShort(b, c)} (${isProposal(c) ? 'proposed' : b.column(c)})`);
+  if (offered.length) ctx.out(`proposed under it: ${plural(offered.length, 'proposal')} that findings left, no work until agreed: ${offered.map((c) => c.no).join(' ')}`);
   for (const l of ruleLines(b, tag, inForce)) ctx.out(l);
   if (history.length) ctx.out('history:');
   for (const h of history) ctx.out(`  ${h.at} ${h.by}: ${h.what}${h.words ? ` ("${cut(h.words, 100)}")` : ''}`);
@@ -993,7 +1006,7 @@ function heldBlockers(b) {
 }
 
 function ownerIdeas(b) {
-  return b.cardsIn('ideas').filter((c) => c.plain && !b.aboutCommissioned(c));
+  return b.cardsIn('ideas').filter((c) => c.plain && !b.aboutCommissioned(c) && (!isProposal(c) || b.proposalAsks(c).length));
 }
 
 const DAY_LABEL = "the lead's intake of the last day";
@@ -1078,7 +1091,7 @@ export function ownerItems(ctx) {
     items.push({ kind: 'merge', item: `B${x.no}`, label: `B${x.no}`, name: `B${x.no}`, say: mergeSay(`B${x.no}`), title: `${prTitle(x.pr.url)} can be merged (B${x.no})`, url: x.pr.url, base: x.pr.base ?? b.branchOf(x.repo ?? null), default: null, options: [], since: look.at, holds: cards.length, exhibits: [], ref: x.id, cards, by: look.tool ? 'the tool' : look.by, card: null, look: lookText(b, look), lookParts: lookParts(look), line: `B${x.no} (card${cards.length > 1 ? 's' : ''} ${cards.join(' ')}) can be merged: ${x.pr.url}${(x.pr.base ?? b.branchOf(x.repo ?? null)) !== b.branchOf(x.repo ?? null) ? ` into ${x.pr.base}` : ''} · ${lookText(b, look)}`, cmd: `merge it on the forge; the tool lands it when it finds the work${b.engine.on ? '' : `: ${ctx.m} land B${x.no}`}` });
   }
   for (const c of ownerIdeas(b)) {
-    items.push({ kind: 'idea', item: `${c.no}`, label: `${c.no}`, name: `${c.no}`, say: ideaSay(`${c.no}`), title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `${c.no} · idea · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, cmd: `${ctx.m} accept ${c.no} --words "…"`, partLines: [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`] });
+    items.push({ kind: 'idea', item: `${c.no}`, label: `${c.no}`, name: `${c.no}`, say: ideaSay(`${c.no}`), title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `${c.no} · ${isProposal(c) ? `proposal, since ${b.proposalAsks(c).map((x) => x.text).join(', and ')}` : 'idea'} · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, asks: isProposal(c) ? b.proposalAsks(c).map((x) => x.text) : undefined, cmd: `${ctx.m} accept ${c.no} --words "…"`, partLines: [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`] });
   }
   items.sort((x, y) => y.holds - x.holds || OWNER_KIND_ORDER[x.kind] - OWNER_KIND_ORDER[y.kind] || Date.parse(x.since) - Date.parse(y.since));
   return items;

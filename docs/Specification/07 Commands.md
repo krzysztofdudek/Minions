@@ -531,6 +531,12 @@ Every finding names what it breaks and quotes it, or says it breaks nothing writ
 - `"breaks": {"requirement": <n>, "quote": "…"}`: a requirement that is not dropped; the quote is in its title, its line for the owner, a criterion or its document.
 - `"breaks": {"owner": "D<n>" or "Q<n>", "quote": "…"}`: the owner's words in a decision that rests on them (its words or its rule), or in his answer to a question.
 - `"beyond": true`: it breaks nothing written.
+- `"argues": {…}`, in the same three forms as `breaks`, in its place: it says what is written there is wrong.
+
+A finding that is `beyond` or `argues` may carry `"stops": <n>`: the card the owner ordered that cannot be finished without deciding it; the card is accepted, not a requirement, not dropped and not finished.
+A finding that `breaks` something carries no `stops`.
+Such a finding is a proposed requirement under its branch, no work and no question by itself (6.2); the answer says `31 proposed as a requirement under requirement 12 (2 proposals there): no work and no question by itself`, or `<title>: it came back, added to proposal 31 (2 times)`, and `proposal 31 goes to the owner, since it came back 3 times` when it reaches him.
+`show` gives `argues with requirement 12: "…"` and `proposal: …`, and `--json` gives `argues` and `proposal` (`times`, `asks`).
 
 The quote is compared without case, runs of white space, curly quotes or a leading or trailing ellipsis, and holds at least three words unless it is the whole of what it quotes.
 A finding that does neither, gives both, names something that is not there or quotes words that are not in it is refused before any probe runs, and records nothing; the refusal says what to add (`finding 1 ("…"): it names nothing it breaks; quote what it breaks: …`).
@@ -555,7 +561,8 @@ The tool computes it:
    Nothing goes back.
    The covered batches leave the debt.
 5. Every finding that is not a confirmed blocker of a batch and adds to no card becomes a card (under `closed` intake it waits in `ideas`, 6.2).
-   A finding that is not confirmed never goes into Ready by itself, even with a probe that fails now: the tool's rule that lets a shown defect in (6.2) does not take it, and it waits in `ideas` for the lead, who takes it in only when a person using the product would plausibly hit it (8.4); a rule of the owner's that accepts it (`--accepts`) or the `open` intake still does.
+   A finding that is not confirmed goes into Ready by itself only when it names what it breaks and its probe fails now (6.2); otherwise it waits in `ideas` for the lead (8.4), and a rule of the owner's that accepts it (`--accepts`) or the `open` intake still lets it in.
+   A finding that is `beyond` or `argues` is filed as a proposed requirement instead (6.2).
    A finding may carry its own `done` lines (criteria); one that carries neither such a line nor a probe gets the criterion `[see] resolved: <the finding's title>`, so the card is shaped and can be worked without anyone shaping it first.
    The same holds for the `found` entries of a worker's report.
    The card is filed like this: `kind` as given (`defect` by default, `idea` for suggestions), `difficulty` as given (`ordinary` by default), `from` this review, `caused_by` the card in `about`, in that card's area, so that it is batched with its neighbours and collisions are checked.

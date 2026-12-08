@@ -795,6 +795,29 @@ export class Board {
     return { ...(card.considered ?? {}), explicit: !!card.considered, inWork };
   }
 
+  // the proposals findings left under a branch, a requirement or a card that is its own requirement
+  proposalsUnder(card) {
+    return this.ledTo(card).filter((c) => isProposal(c) && c.mark !== 'dropped');
+  }
+
+  proposalsInTag(tag) {
+    const under = (c) => c.tags.some((t) => t === tag || this.tagAncestors(t).includes(tag));
+    return [...this.cards.values()].filter((c) => isProposal(c) && c.mark !== 'dropped' && (under(c) || this.cardsOf(c.from_cards).some(under))).sort(byNo);
+  }
+
+  // why a proposal reaches the owner: ordered work cannot finish without it, it came back three times, or it goes against his words
+  proposalAsks(card) {
+    if (!isProposal(card) || card.mark) return [];
+    const said = [card, ...(card.findings ?? [])];
+    const out = [];
+    const stopped = this.cardsOf([...new Set(said.map((f) => f.stops).filter(Boolean))]).filter((c) => c.accepted && c.mark !== 'dropped' && !this.isDone(c));
+    if (stopped.length) out.push({ kind: 'stops', cards: stopped.map((c) => c.no), text: `work you ordered cannot be finished without deciding it: card${stopped.length > 1 ? 's' : ''} ${stopped.map((c) => c.no).join(' ')}` });
+    if (said.length >= 3) out.push({ kind: 'again', times: said.length, text: `it came back ${said.length} times` });
+    const words = [...new Set(said.map((f) => f.argues?.ref).filter((id) => ['decision', 'question'].includes(this.entity(id)?.kind_)))];
+    if (words.length) out.push({ kind: 'words', refs: words.map((id) => this.label(id)), text: `it goes against your words in ${words.map((id) => this.label(id)).join(' ')}` });
+    return out;
+  }
+
   aboutCommissioned(card) {
     if (card.kind === 'idea' || card.kind === 'requirement') return false;
     if (this.cardsOf(card.caused_by).some((c) => c.accepted) || this.cardsOf(card.from_cards).some((c) => c.accepted)) return true;
@@ -828,7 +851,7 @@ export class Board {
   }
 
   requirementStateOf(card) {
-    const cut = this.ledTo(card).filter((c) => c.mark !== 'dropped');
+    const cut = this.ledTo(card).filter((c) => c.mark !== 'dropped' && !isProposal(c));
     const done = cut.filter((c) => this.isDone(c));
     const seen = cut.filter((c) => this.cardStatus(c).items.some((x) => x.ok && (x.type === 'probe' || x.c.by === 'run')));
     const earlier = cut.filter((c) => builtToEarlier(c, card));
@@ -1752,7 +1775,7 @@ export class Board {
   }
 
   seriesProgress(tag) {
-    const cards = this.tagCards(tag).filter((c) => c.mark !== 'dropped');
+    const cards = this.tagCards(tag).filter((c) => c.mark !== 'dropped' && !isProposal(c));
     return { done: cards.filter((c) => this.isDone(c)).length, total: cards.length };
   }
 
@@ -1849,6 +1872,11 @@ function redOnTarget(b, run) {
 
 const askedFor = (c) => !!c?.accepted && c.accepted.rule !== 'defect';
 
+// a requirement a finding proposed, beyond what is written or arguing with it, that nobody has agreed: it is no work and no question by itself
+export function isProposal(card) {
+  return card.kind === 'requirement' && !card.accepted && (card.beyond || !!card.argues);
+}
+
 function foundInAskedWork(b, card) {
   const src = card.from ? b.entity(card.from) : null;
   if (src?.kind_ === 'run' && redOnTarget(b, src)) return true;
@@ -1875,7 +1903,7 @@ function toolSawIt(b, card) {
 
 function acceptAtAdd(b, card, e) {
   // this check comes before the owner's words: they would accept an idea otherwise
-  if (card.kind === 'idea') return null;
+  if (card.kind === 'idea' || isProposal(card)) return null;
   if (e.by === 'owner') return { rule: 'owner', by: 'owner', n: e.n };
   if (card.for === 'owner') return null;
   if (e.imported) return null;
@@ -2112,6 +2140,8 @@ const HANDLERS = {
     card.classGiven = e.class != null;
     card.breaks = e.breaks ?? null;
     card.beyond = !!e.beyond;
+    card.argues = e.argues ?? null;
+    card.stops = e.stops ?? null;
     b.create('card', e, card);
     accept(b, card, e);
   },
@@ -2163,7 +2193,7 @@ const HANDLERS = {
   },
   'card.finding'(b, e) {
     const c = b.cards.get(e.card);
-    if (c) (c.findings ??= []).push({ title: e.title ?? '', plain: e.plain ?? null, why: e.why ?? null, kind: e.kind ?? 'defect', from: e.from ?? null, requirement: e.requirement ?? null, breaks: e.breaks ?? null, beyond: !!e.beyond, by: e.by, n: e.n, at: e.at });
+    if (c) (c.findings ??= []).push({ title: e.title ?? '', plain: e.plain ?? null, why: e.why ?? null, kind: e.kind ?? 'defect', from: e.from ?? null, requirement: e.requirement ?? null, breaks: e.breaks ?? null, beyond: !!e.beyond, argues: e.argues ?? null, stops: e.stops ?? null, by: e.by, n: e.n, at: e.at });
   },
   'card.cut'(b, e) {
     const c = b.cards.get(e.card);

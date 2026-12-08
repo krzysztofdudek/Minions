@@ -17,10 +17,11 @@ import { farParts, boardKey } from './boards.mjs';
 import { nameRecord } from './root.mjs';
 import { plainProblem } from './plain.mjs';
 import { breaksOf } from './breaks.mjs';
+import { proposes, branchOf, sameProposal, proposalTarget, proposalLines } from './proposals.mjs';
 import { takeoverQuestion, askCommand } from './asked.mjs';
 import { refsOf } from './refs.mjs';
 import { tagsOf } from './tags.mjs';
-import { fold, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText } from './state.mjs';
+import { fold, isProposal, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText } from './state.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { turnText } from './turns.mjs';
@@ -538,10 +539,15 @@ function cardOf(ctx, v) {
   return p?.kind === 'card' ? ctx.board().find('card', p.no) : null;
 }
 
-export function addsToTarget(ctx, value, { refuse, probe, own, noun, instead, finished, ownText, requirement }) {
+export function addsToTarget(ctx, value, { refuse, probe, own, noun, instead, finished, ownText, requirement, proposes = false }) {
   const card = cardOf(ctx, value);
   if (!card) refuse(`adds_to names a card that exists, got ${JSON.stringify(value)}`);
   if (card.mark === 'dropped') refuse(`card ${card.no} is dropped: ${instead()}`);
+  if (proposalTarget(ctx.board(), card)) {
+    if (!proposes) refuse(`card ${card.no} is a proposed requirement: only ${noun} that is beyond what is written or argues with it comes back to it; ${instead()}`);
+    if (probe) refuse(`${noun} that comes back to proposal ${card.no} carries no probe: a proposal is no work`);
+    return card;
+  }
   if (card.kind === 'requirement') refuse(`card ${card.no} is a requirement: nobody works it, so ${requirement(card)}`);
   if (card.landed || card.done || ctx.board().isDone(card)) refuse(`card ${card.no} is ${ctx.board().column(card)}: its work is finished and nobody works it again, so ${finished(card)}`);
   if (own.includes(card.id)) refuse(ownText(card));
@@ -595,7 +601,7 @@ function foundEntries(ctx, found, batch) {
     let addsTo = null;
     if (f.adds_to != null) {
       addsTo = addsToTarget(ctx, f.adds_to, {
-        refuse: (what) => refuse(`${at}: ${what}`), probe: f.probe, own: batch.cards, noun: 'an entry',
+        refuse: (what) => refuse(`${at}: ${what}`), probe: f.probe, own: batch.cards, noun: 'an entry', proposes: f.beyond === true || f.argues != null,
         instead: () => 'file the entry as a card of its own',
         finished: (c) => `file the entry as a card of its own (give it "from": ${c.no})`,
         ownText: (c) => `card ${c.no} is a card of this batch: say it in its proof or as stuck`,
@@ -604,7 +610,7 @@ function foundEntries(ctx, found, batch) {
     }
     const named = breaksOf(ctx.board(), f);
     if (named.problem) refuse(`${at} ("${cut(f.title, 50)}"): ${named.problem}`);
-    return { ...f, tags, criteria, linkFix, refs, requirement, addsTo, breaks: named.breaks ?? null, beyond: !!named.beyond };
+    return { ...f, tags, criteria, linkFix, refs, requirement, addsTo, breaks: named.breaks ?? null, beyond: !!named.beyond, argues: named.argues ?? null, stops: named.stops ?? null };
   });
 }
 
@@ -757,12 +763,27 @@ function reportBatch(ctx, batch, data) {
   }
   const missing = batch.cards.filter((id) => !cards[id] && !batch.active.includes(id) && b.cards.get(id)?.stuck?.state === 'missing');
   if (missing.length) lines.push(`card${missing.length > 1 ? 's' : ''} ${b.cardsOf(missing).map((c) => c.no).join(' ')} missing from the report: back in Ready`);
+  for (const f of found) if (!f.addsTo && proposes(f)) f.addsTo = sameProposal(ctx.board(), f.title);
   const adds = found.filter((f) => f.addsTo);
   if (adds.length) {
-    ctx.append(adds.map((f) => ({ do: 'card.finding', card: f.addsTo.id, title: f.title, plain: f.plain, why: f.why ?? null, kind: f.kind ?? 'defect', from: batch.id, requirement: f.requirement?.id ?? undefined, breaks: f.breaks ?? undefined, beyond: f.beyond || undefined })));
-    lines.push(`added to ${adds.map((f) => `${f.addsTo.no}: ${cut(f.title, 60)}`).join(' · ')}`);
+    ctx.append(adds.map((f) => ({ do: 'card.finding', card: f.addsTo.id, title: f.title, plain: f.plain, why: f.why ?? null, kind: f.kind ?? 'defect', from: batch.id, requirement: f.requirement?.id ?? undefined, breaks: f.breaks ?? undefined, beyond: f.beyond || undefined, argues: f.argues ?? undefined, stops: f.stops ?? undefined })));
+    const back = adds.filter((f) => proposes(f) && isProposal(f.addsTo));
+    const plain = adds.filter((f) => !back.includes(f));
+    if (plain.length) lines.push(`added to ${plain.map((f) => `${f.addsTo.no}: ${cut(f.title, 60)}`).join(' · ')}`);
+    for (const f of back) lines.push(...proposalLines(ctx.board(), ctx.board().cards.get(f.addsTo.id), { again: true }));
   }
-  const filed = found.filter((f) => !f.addsTo);
+  const offered = found.filter((f) => !f.addsTo && proposes(f));
+  if (offered.length) {
+    const scope = b.cardsOf(batch.cards);
+    const res = fileCards(ctx, offered.map((f) => ({
+      title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: false, probe: null, class: null, kind: 'requirement', difficulty: f.difficulty ?? null,
+      area: null, tags: [...new Set([...f.tags, ...b.releaseTagsOf(scope)])], refs: f.refs, for: null, needs: [], result: null, on: null, after: [], caused_by: [],
+      from: [`B${batch.no}`, ...new Set([...linkTokens(f.from), ...branchOf(b, f, scope).map((id) => String(b.cards.get(id).no))])], related: f.related ?? [], linkFix: f.linkFix, doc: f.doc ?? null,
+      repo: batch.repo ?? null, top: false, done: false, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined,
+    })), { silent: true });
+    for (const r of res) lines.push(...proposalLines(ctx.board(), r.card));
+  }
+  const filed = found.filter((f) => !f.addsTo && !proposes(f));
   if (filed.length) {
     const inputs = filed.map((f) => ({
       title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: true, probe: f.probe ?? null, class: f.class ?? null, kind: f.kind ?? 'defect', difficulty: f.difficulty ?? null,
