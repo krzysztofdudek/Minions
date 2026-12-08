@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { SCRIPT } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
 import { git, head, dirtyFiles, topLevel } from './git.mjs';
@@ -10,6 +11,24 @@ import { splitId } from './ids.mjs';
 import { gapDuring } from './rounds.mjs';
 import { clockMs, realMs } from './clock.mjs';
 import { openPlainCall } from './plain.mjs';
+
+const UNCAUGHT_HOOK = fileURLToPath(new URL('./uncaught.cjs', import.meta.url));
+
+// node reads NODE_OPTIONS with a backslash inside quotes as an escape, so a Windows path is written with each one doubled
+function withUncaughtHook(env, file) {
+  const kept = env.NODE_OPTIONS ?? '';
+  const hook = `--require "${UNCAUGHT_HOOK.replace(/[\\"]/g, (c) => `\\${c}`)}"`;
+  return { ...env, NODE_OPTIONS: kept ? `${kept} ${hook}` : hook, MINIONS_UNCAUGHT: file, MINIONS_UNCAUGHT_KEPT: kept };
+}
+
+// what the outermost Node process of a run said as it ended, the last one when several ran one after another; undefined when none did
+function readUncaught(file) {
+  let text = '';
+  try { text = fs.readFileSync(file, 'utf8'); } catch {}
+  fs.rmSync(file, { force: true });
+  const last = text.trim().split('\n').at(-1);
+  return last ? last === 'uncaught' : undefined;
+}
 
 export function probesDir(root) {
   return path.join(root, '.minions', 'probes');
@@ -76,6 +95,8 @@ export async function execMain(arg) {
   // the engine started this wrapper as the leader of its own group: an agent kept in that group can be stopped through the recorded pid even when the wrapper dies before it writes the agent's
   const inGroup = !!spec.group && process.platform !== 'win32';
   const fd = fs.openSync(spec.log, 'a');
+  const watch = !Array.isArray(spec.argv) && spec.result ? `${spec.result}.node` : null;
+  if (watch) fs.rmSync(watch, { force: true });
   const result = await new Promise((done) => {
     let timedOut = false;
     let child;
@@ -90,7 +111,7 @@ export async function execMain(arg) {
       const code = spec.code ? process.env.MINIONS_REVIEW_CODE : null;
       const fill = (s) => (code ? String(s).split(CODE_MARK).join(code) : s);
       const own = withAgentEnv(withoutCode(process.env), spec.set, spec.bin);
-      const env = code ? { ...own, MINIONS_REVIEW_CODE: code } : own;
+      const env = code ? { ...own, MINIONS_REVIEW_CODE: code } : watch ? withUncaughtHook(own, watch) : own;
       const input = spec.input != null ? fill(spec.input) : null;
       const opts = { cwd: spec.cwd, env, stdio: [input != null ? 'pipe' : 'ignore', fd, fd], detached: process.platform !== 'win32' && !inGroup, windowsHide: true, windowsVerbatimArguments: !!spec.verbatim };
       child = Array.isArray(spec.argv) ? spawn(fill(spec.argv[0]), spec.argv.slice(1).map(fill), opts) : spawn(spec.cmd, { ...opts, shell: spec.shell || true });
@@ -126,6 +147,7 @@ export async function execMain(arg) {
   });
   fs.closeSync(fd);
   result.secs = (realMs() - started) / 1000;
+  if (watch) result.uncaught = readUncaught(watch);
   if (spec.commitAtEnd) {
     const g = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: spec.cwd, encoding: 'utf8', windowsHide: true });
     result.commit = g.status === 0 ? g.stdout.trim() : null;
@@ -292,14 +314,14 @@ export function runCommand(ctx, o) {
   return recordDone(ctx, o, { commit, dirty, r, flaky, tmpLog });
 }
 
-// node prints this last after an error it did not catch: a run that ends so did not reach its own word, whatever its exit code says
+// node prints this last after an error it did not catch; read only when no Node process of the run could tell it, as in a container the run's environment does not reach
 const UNCAUGHT_END = /(?:^|\n)Node\.js v\d+\.\d+\.\d+\s*$/;
 
 function recordDone(ctx, o, { commit, dirty, r, flaky = false, tmpLog }) {
   const output = readText(tmpLog);
   const tail = tailLines(output);
   const log = sha256File(tmpLog);
-  const uncaught = UNCAUGHT_END.test(output) || undefined;
+  const uncaught = (r.uncaught ?? UNCAUGHT_END.test(output)) || undefined;
   const [ev] = ctx.append([(prev, nextNo) => ({
     do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, group: o.group ?? undefined, review: o.review ?? undefined,
     probe: o.probe ?? undefined, commit, dirty, state: 'done', exit: r.exit, secs: Math.round(r.secs * 10) / 10, tail,

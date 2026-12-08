@@ -16,6 +16,7 @@ import { parseLabel, splitId } from './ids.mjs';
 import { farParts, boardKey } from './boards.mjs';
 import { nameRecord } from './root.mjs';
 import { plainProblem } from './plain.mjs';
+import { breaksOf } from './breaks.mjs';
 import { takeoverQuestion, askCommand } from './asked.mjs';
 import { refsOf } from './refs.mjs';
 import { tagsOf } from './tags.mjs';
@@ -601,7 +602,9 @@ function foundEntries(ctx, found, batch) {
         requirement: (c) => `file the entry as a card cut from it (give it "requirement": ${c.no})`,
       });
     }
-    return { ...f, tags, criteria, linkFix, refs, requirement, addsTo };
+    const named = breaksOf(ctx.board(), f);
+    if (named.problem) refuse(`${at} ("${cut(f.title, 50)}"): ${named.problem}`);
+    return { ...f, tags, criteria, linkFix, refs, requirement, addsTo, breaks: named.breaks ?? null, beyond: !!named.beyond };
   });
 }
 
@@ -756,7 +759,7 @@ function reportBatch(ctx, batch, data) {
   if (missing.length) lines.push(`card${missing.length > 1 ? 's' : ''} ${b.cardsOf(missing).map((c) => c.no).join(' ')} missing from the report: back in Ready`);
   const adds = found.filter((f) => f.addsTo);
   if (adds.length) {
-    ctx.append(adds.map((f) => ({ do: 'card.finding', card: f.addsTo.id, title: f.title, plain: f.plain, why: f.why ?? null, kind: f.kind ?? 'defect', from: batch.id, requirement: f.requirement?.id ?? undefined })));
+    ctx.append(adds.map((f) => ({ do: 'card.finding', card: f.addsTo.id, title: f.title, plain: f.plain, why: f.why ?? null, kind: f.kind ?? 'defect', from: batch.id, requirement: f.requirement?.id ?? undefined, breaks: f.breaks ?? undefined, beyond: f.beyond || undefined })));
     lines.push(`added to ${adds.map((f) => `${f.addsTo.no}: ${cut(f.title, 60)}`).join(' · ')}`);
   }
   const filed = found.filter((f) => !f.addsTo);
@@ -764,7 +767,7 @@ function reportBatch(ctx, batch, data) {
     const inputs = filed.map((f) => ({
       title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: true, probe: f.probe ?? null, class: f.class ?? null, kind: f.kind ?? 'defect', difficulty: f.difficulty ?? null,
       area: f.area ?? null, tags: [...new Set([...f.tags, ...b.releaseTagsOf(b.cardsOf(batch.cards))])], refs: f.refs, for: f.for ?? null, needs: f.needs ?? [], result: f.result ?? null, on: f.on ?? null, after: [], caused_by: [], from: [`B${batch.no}`, ...linkTokens(f.from), ...(f.requirement ? [String(f.requirement.no)] : [])], related: f.related ?? [], linkFix: f.linkFix, doc: f.doc ?? null,
-      repo: batch.repo ?? null, top: false, done: false,
+      repo: batch.repo ?? null, top: false, done: false, breaks: f.breaks, beyond: f.beyond,
       probeOpts: { cwd: wt, where: 'batch', batch: batch.id },
     }));
     const res = fileCards(ctx, inputs, { silent: true });
