@@ -166,6 +166,8 @@ test('a titled tag under a closed release reads as closed, and its progress line
   assert.doesNotMatch(next, /waits for the owner's tick/);
   assert.match(e.ok(['list', 'tags']), /^ {4}└ feature:x \(Feature X\) · closed\b/m);
   assert.match(e.ok(['show', 'tag:release:2.2.0']), /^ {2}feature:x \(Feature X\) 1\/1 · closed$/m);
+  assert.equal(e.json(['list', 'tags']).tags.find((t) => t.tag === 'feature:x').state, 'closed');
+  assert.match(e.ok(['tag']), /^feature:x \(Feature X\) 1\/1 · closed$/m);
   assert.equal(e.json(['show', 'tag:feature:x']).state, 'closed');
   const hook = e.run(['hook', 'session-start', '--platform', 'claude'], { input: JSON.stringify({ cwd: e.dir }), cwd: e.base });
   assert.equal(hook.code, 0, hook.all);
