@@ -304,11 +304,11 @@ export function workerBrief(ctx, batch) {
     `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records its output. A red run: fix the cause. Never weaken, skip or delete a test or a check to get green, except a test that asserts behaviour your cards deliberately change: rewrite it to assert the new behaviour in this batch, and list it in the report under "test_rewrites" as {test, file, old, new}. Any other test that is wrong stays as it is, and the report says so.`,
     ...(standing.length ? [`   The same for a standing probe whose act your cards deliberately change: ${twinHow} Never touch a probe your cards do not change.`] : []),
     ...(own.length ? [`   A probe of your own cards (${own.map((p) => `P${p.no}`).join(' ')}) must pass. Replace one only when the probe itself is faulty or cannot pass as written, never because your work does not pass it: ${standing.length ? 'its twin is written, listed and proved the same way.' : twinHow} The twin guards the same act, never less, and "why" says what is wrong with the old one. A reviewer judges it before the batch lands, whatever the class of its cards. When the twin is all a card needs, report without a commit. A check that would guard less, or none in its place, is the owner's to decide: report the card stuck.`] : []),
-    '   A standing probe drives a command or the page and never reads the tool\'s source: the tool refuses one that does.',
+    '   A standing probe drives a command or the page, never the tool\'s source.',
     '   A proof that needs a board makes its own, never this one: --root <temporary folder> on every command.',
     '3. For a criterion marked [see], give one `proof` line: what to look at and where. What a person sees gets an exhibit: a screenshot or an HTML page.',
     ...(logged ? [`   Never edit ${CHANGELOG}: the landing refuses a batch that does, and the release writes it from the cards. A card a user will notice carries its line in the report, under "changelog": the group (${GROUPS_TEXT}) and one line in the user's terms that says who meets the change and what changed for them, by the changelog rules (an existing card's line is mended, not repeated). A card nobody using the product notices carries none.`] : []),
-    '4. Something outside your cards, a defect or an idea, goes into `found`. Do not fix it. A defect one command shows by exiting 1 gets that command as its `probe` and goes straight to Ready; anything else waits for the owner\'s word.',
+    '4. Something outside your cards goes into `found`. Do not fix it. One that quotes what it "breaks", with a `probe` command that exits 1, goes to Ready; one "beyond" what is written, or that "argues" it is wrong, is a proposed requirement, never work; anything else waits for the lead.',
     `   ${plainHowLine(b, 'Each found entry')} Give each found entry a difficulty, ${DIFFICULTY_HOW}.`,
     ...findingLines(b, cards, known),
     '5. Stuck, or a decision is not yours (the goal, a protection, anything that leaves this machine)? Stop. Report it "stuck": the question, context, 2-4 options and where each leads, your pick and why, what waits. The owner gets only what he can answer knowing just the product. Do not work around it.' + (cards.some((c) => c.kind === 'defect') ? ' A defect you cannot reproduce: report it "stuck" with "reproduced": false and what you tried.' : ''),
@@ -493,7 +493,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   const critical = !debt && cards.some((c) => c.class === 'critical');
   const lbl = `V${review.first}`;
   const folder = reviewProbeFolder(review);
-  let rule4 = '4. A finding blocks only when a real user of the result would hit it, and only with a probe that fails now. The tool runs your probe; if it passes, the finding becomes an ordinary card.';
+  let rule4 = '4. A finding blocks only when a real user of the result would hit it, and only with a probe that fails now. If the probe passes, the finding becomes an ordinary card.';
   if (critical) rule4 += ' This batch holds a critical card: a blocking finding that no command can show (a design or security argument) may come without a probe; say exactly what breaks and for whom.';
   if (swaps.length) rule4 += ' This batch replaces a probe of its own card: a finding that the replacement is wrong may block without a probe; say what the old probe guarded and the new one does not.';
   if (debt) rule4 += ' A confirmed blocking finding becomes the first card in Ready and holds the release.';
@@ -509,9 +509,9 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     how.push(
       `1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. ${logRef}`,
       `2. Look first at what was only said: the proof lines and the [see] criteria.${cards.some((c) => c.changelog) || hasChangelog(reviewCheckout(ctx, review)) ? ` Judge each card's changelog line by the changelog rules: one idea in the user's terms, true of what landed, in the right group. A change a user meets with no line, or a line for one nobody notices, is a finding with "blocks": false.` : ''}`,
-      `3. Hunt for what the criteria do not name. Write small probes of your own and run them. A probe is one command that exits 1 while the defect exists, and with another code when it cannot look (its setup broke): only exit 1 shows the defect. Keep probe files under ${path.join(probesDir(ctx.root), folder)}${path.sep} and name them in the command as {probes}/${folder}/<file>, so the fix is checked by running them again on any machine.`,
+      `3. Hunt for what the criteria do not name. Write small probes of your own and run them. A probe is one command that exits 1 while the defect exists, and with another code when it cannot look: only exit 1 shows the defect. Keep probe files under ${path.join(probesDir(ctx.root), folder)}${path.sep} and name them in the command as {probes}/${folder}/<file>.`,
       rule4,
-      `5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. It waits as an idea, even with a probe that fails now. File only what a person using the product would plausibly hit, never a case that happens once a year to one in a thousand.${known.length ? ' Do not report again what stands under Known already.' : ''}`,
+      `5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. File only what a person using the product would plausibly hit, never a case that happens once a year to one in a thousand.${known.length ? ' Do not report again what stands under Known already.' : ''}`,
     );
   }
   if (known.length) how.push('   To add to one of those cards, give the finding "adds_to": <its number> and "blocks": false.');
@@ -522,8 +522,8 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (debt) how.push(`${k++}. Drift: does every change serve a card named in this brief, and every card what the owner asked for in his words? List what does not under "drift", one question each, written as the owner would be asked it; the board's lead decides whether it reaches him: the question, its context, two to four options and what each leads to, the one you recommend and why, and the option things stay with meanwhile, or that nothing waits. Ask only what he could answer from knowing the product alone.`);
   if (flags.length) how.push(`${k++}. Changes to what protects: judge each one listed under What the tool saw. Clear it when it is right (a test that went with the code it tested, a probe whose card changed, a file that is meant to be large), with the reason in one line; that reason is shown as what you said, never as something seen. Doubt it when it loosens what protects the owner without a reason the cards give: write one plain line for him, and the lead asks him whether to keep the change or file the card that restores it. A verdict that leaves one unjudged is refused.`);
   const aboutNo = cards[0]?.no ?? 1;
-  how.push(`${k++}. ${plainHowLine(b, 'Every finding, since any can become a card,')} "title" and "why" are for agents.${debt ? ' A drift entry may reach the owner as a question: write each of its parts the same way.' : ''} Give each finding a difficulty, ${DIFFICULTY_HOW}.`);
-  how.push(`${k++}. Every finding must ${BREAKS_HOW}.`);
+  how.push(`${k++}. ${plainHowLine(b, 'Every finding')} "title" and "why" are for agents.${debt ? ' A drift entry may reach the owner as a question: write each of its parts the same way.' : ''} Give each finding a difficulty, ${DIFFICULTY_HOW}.`);
+  how.push(`${k++}. Every finding must ${BREAKS_HOW}. Named, with a probe that fails now, it goes to Ready; beyond, or saying what is written is wrong ("argues" in place of "breaks"), it is a proposed requirement, never work.`);
   how.push(
     `${k++}. One pass. Write your verdict as JSON into this file, with your file tool, not the shell:`,
     inboxFile(ctx, lbl),

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, codeOf, SCRIPT, PATIENCE, probeScript } from './helpers.mjs';
+import { withEnv, script, git, commitFile, codeOf, SCRIPT, PATIENCE, probeScript, boardOf } from './helpers.mjs';
 import { PRESETS } from '../lib/presets.mjs';
 import { buildArgv, promptInput } from '../lib/runners.mjs';
 import { readMessages } from '../lib/agentlog.mjs';
@@ -408,7 +408,7 @@ test('bring: the board, the inspector and the brief on the page read well for a 
     const brief = await (await fetch(new URL('brief/B1', base))).text();
     assert.match(brief, /It waits for its worker's checkout: a worktree on a branch of its own from main\. Do what the cards say and nothing else\./);
     assert.equal(of(e, 'batch.adopt').length, 0);
-    const st = await (await fetch(new URL('state', base))).json();
+    const st = await boardOf(async () => (await fetch(new URL('state', base))).json());
     assert.equal(st.columns.doing[0].line, WAITS);
     assert.ok(st.next.some((x) => x.text === 'worker w1 on B1 in a checkout of its own'), JSON.stringify(st.next));
   } finally {

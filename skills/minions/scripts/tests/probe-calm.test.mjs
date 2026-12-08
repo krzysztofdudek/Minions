@@ -51,3 +51,22 @@ test('a sweep starts its standing probes only while the load of the machine is u
   const first = Math.min(at.p1.start, at.p2.start);
   assert.ok(first - began >= 4000 * waits - 500, `the first probe started ${first - began} ms after the report began, while the load stood at the cores`);
 }));
+
+test('a report whose sweep waits for a busy machine says so, with the load it has', withEnv({ env: { SUITE_LOAD: [os.availableParallelism(), 0].join(',') } }, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['set', 'land.parallel', '2', '--words', 'probes at once']);
+  e.ok(['set', 'probes.when', '1', '--words', 'standing probes after each landing']);
+  const dir = path.join(e.dir, '.minions', 'probes', 'x');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'times.mjs'), PROBE);
+  const times = path.join(e.base, 'times.log');
+  for (let k = 1; k <= 2; k++) {
+    e.ok(['add', `part ${k}`, '--c', 'works', '--area', 'a', '--words', 'w']);
+    e.ok(['probe', String(k), `node {probes}/x/times.mjs p${k} "${times}"`]);
+  }
+  const wt = wtOf(e.ok(['dispatch', '1', '2']));
+  commitFile(wt, 'go.txt', 'go\n', '1: go');
+  const r = e.run(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.match(r.all, /^B1 landed at /m);
+  assert.match(r.all, /the machine is busy \(load \d+\.\d on \d+ cores\): the standing probes start once it is calm/);
+}));

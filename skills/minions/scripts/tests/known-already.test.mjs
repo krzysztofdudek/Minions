@@ -67,7 +67,7 @@ test('rule 5 of a reviewer brief says not to report again what stands under Know
   firstReview(e, [FILED]);
   const brief = secondBrief(e, 3);
   assert.ok(knownLines(brief), 'the brief has a Known already section');
-  assert.match(brief, /^5\. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false\. It waits as an idea, even with a probe that fails now\. File only what a person using the product would plausibly hit, never a case that happens once a year to one in a thousand\. Do not report again what stands under Known already\.$/m);
+  assert.match(brief, /^5\. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false\. File only what a person using the product would plausibly hit, never a case that happens once a year to one in a thousand\. Do not report again what stands under Known already\.$/m);
 }));
 
 test('a brief with no such card has no such section and no such sentence', withEnv({}, (e) => {

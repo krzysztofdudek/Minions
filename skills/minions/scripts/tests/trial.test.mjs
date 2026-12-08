@@ -24,32 +24,35 @@ function land(e, no, batch) {
   return e.ok(['report', batch, '--done', 'all', '--note', `card-${no}.txt`], { cwd: wt });
 }
 
+const SAFE = { card: 1, quote: 'it is safe' };
+const OK = { card: 1, quote: 'ok' };
+
 const fakeServer = (e) => {
   fs.mkdirSync(path.join(e.dir, '.minions', 'local'), { recursive: true });
   fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'server.json'), JSON.stringify({ pid: process.pid }));
 };
 
-test('a finding that does not block arrives shaped and waits in ideas; one with a failing probe waits there too and carries it', withEnv({}, (e) => {
+test('a finding that does not block arrives shaped and waits in ideas; one that names what it breaks with a failing probe goes to Ready and carries it', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['add', '--tag', 'feature:work', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'a', '--words', 'w']);
   assert.match(land(e, 1, 'B1'), /waits for a review/);
   const rv = e.ok(['review', 'B1']);
-  assert.match(e.ok(['brief', 'V1']), /^5\. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false\. It waits as an idea, even with a probe that fails now\. File only what a person using the product would plausibly hit, never a case that happens once a year to one in a thousand\.$/m);
+  assert.match(e.ok(['brief', 'V1']), /^5\. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false\. File only what a person using the product would plausibly hit, never a case that happens once a year to one in a thousand\.$/m);
   const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   const pass = probeScript(e, 'pass.mjs', 'process.exit(0)\n');
   inbox(e, 'V1', { findings: [
-    { beyond: true, plain: 'The owner would lose time.', title: 'a vague worry', why: 'maybe', blocks: false },
-    { beyond: true, plain: 'The owner would lose time.', title: 'with its own lines', blocks: false, done: ['[see] the wording is plain', '[owner] it reads right'] },
-    { beyond: true, plain: 'The owner would lose time.', title: 'shown by a command', blocks: false, probe: fail },
-    { beyond: true, plain: 'The owner would lose time.', title: 'shown by nothing', blocks: false, probe: pass },
-    { beyond: true, plain: 'The owner would lose time.', title: 'a probe whose file is missing', blocks: false, probe: 'node {probes}/V1/none.mjs' },
+    { breaks: SAFE, plain: 'The owner would lose time.', title: 'a vague worry', why: 'maybe', blocks: false },
+    { breaks: SAFE, plain: 'The owner would lose time.', title: 'with its own lines', blocks: false, done: ['[see] the wording is plain', '[owner] it reads right'] },
+    { breaks: SAFE, plain: 'The owner would lose time.', title: 'shown by a command', blocks: false, probe: fail },
+    { breaks: SAFE, plain: 'The owner would lose time.', title: 'shown by nothing', blocks: false, probe: pass },
+    { breaks: SAFE, plain: 'The owner would lose time.', title: 'a probe whose file is missing', blocks: false, probe: 'node {probes}/V1/none.mjs' },
   ] });
   const v = e.ok(['verdict', 'V1', '--code', codeOf(rv)]);
   assert.match(v, /"shown by nothing": its probe passes \(R\d+\): it becomes a card without it/);
   assert.deepEqual(card(e, 2), { column: 'ideas', criteria: ['[see] resolved: a vague worry'], unshaped: false });
   assert.deepEqual(card(e, 3), { column: 'ideas', criteria: ['[see] the wording is plain', '[owner] it reads right'], unshaped: false });
-  assert.equal(card(e, 4).column, 'ideas');
+  assert.equal(card(e, 4).column, 'ready');
   assert.equal(card(e, 4).criteria.length, 1);
   assert.match(card(e, 4).criteria[0], /^probe P1/);
   assert.deepEqual(card(e, 5), { column: 'ideas', criteria: ['[see] resolved: shown by nothing'], unshaped: false });
@@ -61,16 +64,16 @@ test('a found entry of a report arrives shaped; only a failing probe lets a foun
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['add', '--tag', 'feature:work', 'page', '--c', '[see] ok', '--area', 'ui', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
-  assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /gets that command as its `probe` and goes straight to Ready; anything else waits for the owner's word\.$/m);
+  assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /One that quotes what it "breaks", with a `probe` command that exits 1, goes to Ready; one "beyond" what is written, or that "argues" it is wrong, is a proposed requirement, never work; anything else waits for the lead\.$/m);
   commitFile(wt, 'p.txt', 'p\n', '1: p');
   const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   const pass = probeScript(e, 'pass.mjs', 'process.exit(0)\n');
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found: [
-    { beyond: true, plain: 'The owner would lose time.', title: 'seen by eye' },
-    { beyond: true, plain: 'The owner would lose time.', title: 'has a line', c: '[see] fixed on a phone' },
-    { beyond: true, plain: 'The owner would lose time.', title: 'has criteria', criteria: ['[owner] tick it'] },
-    { beyond: true, plain: 'The owner would lose time.', title: 'red command', probe: fail },
-    { beyond: true, plain: 'The owner would lose time.', title: 'green command', probe: pass },
+    { breaks: OK, plain: 'The owner would lose time.', title: 'seen by eye' },
+    { breaks: OK, plain: 'The owner would lose time.', title: 'has a line', c: '[see] fixed on a phone' },
+    { breaks: OK, plain: 'The owner would lose time.', title: 'has criteria', criteria: ['[owner] tick it'] },
+    { breaks: OK, plain: 'The owner would lose time.', title: 'red command', probe: fail },
+    { breaks: OK, plain: 'The owner would lose time.', title: 'green command', probe: pass },
   ] }) });
   assert.deepEqual(card(e, 2), { column: 'ideas', criteria: ['[see] resolved: seen by eye'], unshaped: false });
   assert.deepEqual(card(e, 3).criteria, ['[see] fixed on a phone']);

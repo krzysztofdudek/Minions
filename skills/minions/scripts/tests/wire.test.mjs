@@ -5,7 +5,7 @@ import http from 'node:http';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { testClock } from '../lib/clock.mjs';
-import { withEnv, git, PROCESSES } from './helpers.mjs';
+import { withEnv, git, PROCESSES, until, boardOf } from './helpers.mjs';
 import { makeServer, listenFree, FONTS_DIR, PAGE_FILE } from '../lib/server.mjs';
 import { encodingOf } from '../lib/wire.mjs';
 
@@ -23,6 +23,16 @@ const unpacked = (r) => {
   const how = r.headers['content-encoding'];
   return how === 'br' ? zlib.brotliDecompressSync(r.body) : how === 'gzip' ? zlib.gunzipSync(r.body) : r.body;
 };
+
+// a state of a board that takes long to build is answered from the one held until that build ends: a change shows once it is built
+async function untilBuilt(state, ok) {
+  let s = await state();
+  for (let i = 0; i < 100 && !ok(s); i += 1) {
+    await new Promise((done) => setTimeout(done, 100));
+    s = await state();
+  }
+  return s;
+}
 
 async function serving(root, token, fn) {
   const { server } = makeServer(root, { token });
@@ -66,7 +76,10 @@ test('wire: the page, the fonts and the state are compressed; the page and the f
       assert.equal(f.headers['content-encoding'], encoding);
       assert.deepEqual(unpacked(f), fs.readFileSync(path.join(FONTS_DIR, font)));
       assert.equal((await get(port, `/fonts/${font}`, { 'accept-encoding': encoding, 'if-none-match': f.headers.etag })).status, 304);
-      const state = await get(port, '/state', { 'accept-encoding': encoding });
+      const state = await until('the board is built', async () => {
+        const r = await get(port, '/state', { 'accept-encoding': encoding });
+        return JSON.parse(unpacked(r)).building ? null : r;
+      });
       assert.equal(state.headers['content-encoding'], encoding);
       assert.equal(state.headers['cache-control'], 'no-store');
       assert.equal(JSON.parse(unpacked(state)).board.goal, 'send it small');
@@ -86,16 +99,16 @@ test('wire: the state is built once while nothing changes and again after the re
   e.ok(['init', 'keep it', '--words', 'go']);
   await serving(e.dir, 'token', async (port) => {
     const state = async () => JSON.parse((await get(port, '/state')).body);
-    const first = await state();
+    const first = await boardOf(state);
     testClock.shift(2000);
     assert.equal((await state()).at, first.at);
     e.ok(['add', 'a card', '--c', '[see] ok', '--words', 'w']);
-    const second = await state();
+    const second = await untilBuilt(state, (s) => s.columns.ready.length === 1);
     assert.equal(second.columns.ready.length, 1);
     fs.writeFileSync(path.join(e.dir, 'aside.txt'), 'aside\n');
     git(e.dir, 'add', 'aside.txt');
     git(e.dir, 'commit', '-q', '-m', 'aside');
-    const third = await state();
+    const third = await untilBuilt(state, (s) => s.health.side_work.value === second.health.side_work.value + 1);
     assert.equal(third.health.side_work.value, second.health.side_work.value + 1);
   });
 }));
