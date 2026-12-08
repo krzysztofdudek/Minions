@@ -42,11 +42,11 @@ function worktreeOf(out) {
   return out.match(/^B\d+ open: .* · (.+)$/m)[1];
 }
 
-test('page: one file holds the four screens, the token meta and the event stream, and asks no other host; its fonts are served with their licences', () => {
+test('page: one file holds the five screens, the token meta and the event stream, and asks no other host; its fonts are served with their licences', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
   assert.match(html, /<meta name="minions-token" content="__MINIONS_TOKEN__">/);
   const screens = html.slice(html.indexOf('const SCREENS = ['), html.indexOf('];', html.indexOf('const SCREENS = [')));
-  assert.deepEqual([...screens.matchAll(/label: '([^']+)'/g)].map((m) => m[1]), ['Work', 'For you', 'Rules', 'Health']);
+  assert.deepEqual([...screens.matchAll(/label: '([^']+)'/g)].map((m) => m[1]), ['Work', 'Requirements', 'For you', 'Rules', 'Health']);
   assert.match(html, /EventSource\('events'\)/);
   const outside = html.match(/\b(?:https?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}[^\s"')]*/gi) ?? [];
   assert.deepEqual(outside.filter((u) => !/^\/\/www\.w3\.org\/2000\/svg$/.test(u.replace(/^https?:/, ''))), []);

@@ -136,7 +136,7 @@ test('a delta round keeps the list and ends with the same sentence', withEnv({},
   e.ok(['add', 'critical card', '--c', '[see] safe', '--class', 'critical', '--area', 'c', '--words', 'w']);
   const { batch, wt } = reported(e, 3, 'three');
   const first = e.ok(['review', batch]);
-  inbox(e, 'V2', { findings: [{ beyond: true, plain: 'The owner would lose time.', title: 'it leaks', why: 'anyone reads it', blocks: true, about: 3 }], covered: 'the diff', not_covered: 'nothing else' });
+  inbox(e, 'V2', { findings: [{ breaks: { card: 3, quote: 'safe' }, plain: 'The owner would lose time.', title: 'it leaks', why: 'anyone reads it', blocks: true, about: 3 }], covered: 'the diff', not_covered: 'nothing else' });
   e.ok(['verdict', 'V2', '--code', codeOf(first)], { cwd: wt });
   commitFile(wt, 'fix.txt', 'fix\n', '3: fix');
   e.ok(['report', batch, '--done', 'all'], { cwd: wt });

@@ -562,7 +562,7 @@ The reviewer does not choose a verdict word.
 The tool computes it:
 
 1. For each finding with `blocks: true` and a probe, the tool registers the probe (6.4) in the review worktree.
-   A failing probe confirms the finding.
+   A failing probe confirms the finding, unless the finding is beyond what is written or argues with it: such a finding is a proposed requirement and blocks nothing, with or without a probe (6.2).
    A passing probe turns it into an ordinary finding and the answer says so.
 2. A finding with `blocks: true` and no probe is confirmed only when the scope is one batch that holds a critical card or replaces a probe of its own card (6.4).
    Elsewhere it becomes an ordinary finding and the answer says so.
@@ -590,6 +590,7 @@ The tool computes it:
    A cleared flag leaves the count of `health` and is listed there as looked at by that reviewer in that review, with its reason (`B3 looked at: r2 cleared it in V2, said: …`); a batch review's clearance holds only when the batch lands from the tip it judged, and clearing conflict markers lets the next landing take them as they are.
    Each doubt opens a lead call `doubt` (8.4): the lead asks the owner one question in the five parts, whether to keep the change or file the card that restores what protected, and closes the call with `minions lead <L> --asked <Q> --note "…"`, nothing else.
    The flag stays open until he answers; his answer settles it (`B3 looked at: the owner answered Q4: …`).
+   When his answer to a doubt about a change in place to a standing probe picks no act of its options, the change is kept: it is marked fine as his `fine` marks it, and the probe's text is registered. Picking the act that restores what protected files the card that puts the recorded text back.
    His `fine` on a doubted flag settles it too: it closes the doubt's lead call if it is still open, and answers the question the call asked, if he has not answered it, with `the owner said the change in B3 is fine`, so it leaves his list.
    The answer ends `· cleared B3` and `· doubts P2 to the lead (L5)`; `show V2` says what became of each (`protection B3: cleared, said: …`).
    With `review.clears` off, nothing of this happens, and a review opened while it was off lists nothing.
@@ -918,7 +919,7 @@ Every move that starts from the target or looks at what it holds fetches first a
 
 ### 7.9 Housekeeping
 
-`renumber [--take --words "…"]`, `stop <A>` (stops one agent's process tree; its commits stay and the batch goes to its next attempt), `fine <label>` (the owner looked at a protection change of that batch or key and it is fine; the flag clears; on a batch that came back for conflict markers, those markers may land), `close [--summary "…"]` (refused while a batch is open; in local mode it prints the final `stats` and removes `.minions/`; in shared mode it appends `close` and every later write is refused), `doctor` (node and git versions, the record's mode, the writer id, the target checkout, stale locks, worktrees and branches of batches that no longer exist, a server or agents recorded as running whose process is gone), `help [<command>]`, `--version`.
+`renumber [--take --words "…"]`, `stop <A>` (stops one agent's process tree; its commits stay and the batch goes to its next attempt), `pause --words "…"` (the owner pauses the board: every agent of this machine at work is stopped, its checkout and its work stay as they are, its end reads `paused` and uses up no attempt, and the engine starts nothing and lands nothing until `resume`; the pause is in the record, so it holds across a restart of the machine), `resume --words "…"` (each paused batch goes on in its own checkout, and its next worker's brief says where the last one stopped: its last commit and the changes it left uncommitted), `tidy [--dry | --check]` (removes the checkouts and branches of finished batches; `--check` removes nothing, lists what ended work left on this machine and exits 1 while any of it remains), `fine <label>` (the owner looked at a protection change of that batch or key and it is fine; the flag clears; on a batch that came back for conflict markers, those markers may land), `close [--summary "…"]` (refused while a batch is open; in local mode it prints the final `stats` and removes `.minions/`; in shared mode it appends `close` and every later write is refused), `doctor` (node and git versions, the record's mode, the writer id, the target checkout, stale locks, worktrees and branches of batches that no longer exist, a server or agents recorded as running whose process is gone), `help [<command>]`, `--version`.
 
 ### 7.10 Handing cards to another board
 

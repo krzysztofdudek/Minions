@@ -286,7 +286,7 @@ D2 recorded: reaches nobody (recorded once) · replaces D1
 | hand over | `send` · `take` |
 | review | `review` · `verdict` · `see` · `tick` · `return` · `confirm` (a card built to a requirement's earlier text) |
 | owed outside | `owed` · `duties` · `duty done` · `duty skip` |
-| watch and steer | `engine` · `serve` · `hub` · `sync` · `tidy` · `fine` · `stop` · `keep` (his words keep a finished batch's branch) |
+| watch and steer | `engine` · `serve` · `hub` · `sync` · `tidy` · `fine` · `stop` · `pause` and `resume` (his words stop every agent at work and let them go on later where they stopped) · `keep` (his words keep a finished batch's branch) |
 | release | `gate` · `changelog` (a card's line) · `release` (the version's section of `CHANGELOG.md`) |
 | set up | `init` · `set` · `mode` · `config` · `runner` · `doctor` · `close` · `renumber` (gives a duplicate number its next free one; `--take`, with his words, makes this clone number the cards) |
 | bring a Jarl loop over | `import jarl <loop folder> --dry`, then the same with `--kind <jarl kind>=<card kind>` and his words; run again, it also brings the cards up to date with the loop |

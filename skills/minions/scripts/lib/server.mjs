@@ -548,14 +548,15 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
       if (req.method === 'GET' && p === '/icon.svg') return sendStill(res, null, path.join(PAGE_DIR, 'yggdrasil.svg'));
       if (req.method === 'GET' && p.startsWith('/fonts/')) return sendFont(res, p.slice(7));
       if (req.method === 'GET' && p === '/state') {
-        if (!['tag', 'card', 'health'].some((k) => url.searchParams.has(k))) {
+        if (!['tag', 'card', 'health', 'requirements'].some((k) => url.searchParams.has(k))) {
           const since = url.searchParams.has('since') ? Date.parse(url.searchParams.get('since')) : null;
           if (since != null && !Number.isFinite(since)) return sendJson(res, 400, { error: 'since is a time, such as 2026-12-08T09:00:00Z' });
           return await state.send(res, since);
         }
         const detail = url.searchParams.has('tag') ? { kind: 'tag', arg: url.searchParams.get('tag') }
           : url.searchParams.has('card') ? { kind: 'card', arg: url.searchParams.get('card'), hubbed }
-            : { kind: 'health', arg: url.searchParams.get('health') };
+            : url.searchParams.has('requirements') ? { kind: 'requirements', arg: url.searchParams.get('requirements') }
+              : { kind: 'health', arg: url.searchParams.get('health') };
         const r = await state.detail(detail);
         if (r.refusal != null) return sendJson(res, 404, { error: r.refusal });
         return sendPacked(res, r.json);
