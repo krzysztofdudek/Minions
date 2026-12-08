@@ -214,11 +214,14 @@ export function laterTarget(ctx, target, lacking = 'to put off') {
   return { name, keys: [found.key], cards: asked ? [ent.id] : found.cards, question: found.question ?? null };
 }
 
-// The owner names a question asked about one card by that card's number, as he names its tick, on For you and on the put-off list alike. Two open questions about one card keep their own numbers, so no two items share a name.
+// The owner names a question asked about one card by that card's number, as he names its tick, on For you and on the put-off list alike. A tick keeps that name; any other question about a card that has another open question keeps its own number, so no two items share a name.
 function questionName(b, q) {
   const card = q.card ? b.cards.get(q.card) : null;
-  const about = card ? b.questionsOpen().filter((x) => x.to === 'owner' && !b.toRewrite(x) && x.card === q.card) : [];
-  return card && about.length === 1 ? String(card.no) : `Q${q.no}`;
+  if (!card) return `Q${q.no}`;
+  const acts = (q.acts ?? []).filter((a) => a?.cards?.includes(q.card)).map((a) => a.do);
+  const tick = !q.series && acts.includes('tick') && acts.includes('return');
+  const others = b.questionsOpen().some((x) => x.id !== q.id && x.to === 'owner' && !b.toRewrite(x) && x.card === q.card);
+  return tick || !others ? String(card.no) : `Q${q.no}`;
 }
 
 function putOffLabel(b, x) {
