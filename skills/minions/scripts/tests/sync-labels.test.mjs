@@ -33,9 +33,9 @@ test('only the clone that drives a shared board gives card numbers: another file
   one.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
   one.ok(['sync']);
   two.ok(['sync']);
-  one.ok(['add', 'card of one', '--c', '[run] there', '--area', 'a', '--words', 'w']);
+  one.ok(['add', '--tag', 'feature:work', 'card of one', '--c', '[run] there', '--area', 'a', '--words', 'w']);
   assert.match(two.ok(['add', 'card of two', '--c', '[run] there', '--area', 'b', '--words', 'w']), /gaia-box-1/);
-  two.ok(['add', 'second of two', '--c', '[run] there', '--area', 'b', '--words', 'w']);
+  two.ok(['add', '--tag', 'feature:work', 'second of two', '--c', '[run] there', '--area', 'b', '--words', 'w']);
   assert.equal(one.json(['show', '1']).title, 'card of one');
   assert.equal(two.json(['show', 'gaia-box-1']).title, 'card of two');
   assert.equal(two.json(['show', 'gaia-box-2']).title, 'second of two');
@@ -79,7 +79,7 @@ test('when the machine that drove a shared board never syncs again, the owner ta
   const one = onMachine(e, w.one.m, 'Mac');
   const two = onMachine(e, w.two.m, 'Gaia');
   one.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
-  one.ok(['add', 'card of one', '--c', '[run] there', '--area', 'a', '--words', 'w']);
+  one.ok(['add', '--tag', 'feature:work', 'card of one', '--c', '[run] there', '--area', 'a', '--words', 'w']);
   one.ok(['sync']);
   two.ok(['sync']);
   two.ok(['runner', 'preset', 'claude', '--words', 'w']);
@@ -109,7 +109,7 @@ test('two batches opened on one card in two clones show as a conflict to settle 
   const one = onMachine(e, w.one.m, 'Mac');
   const two = onMachine(e, w.two.m, 'Gaia');
   one.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
-  one.ok(['add', 'the card', '--c', '[run] there', '--area', 'a', '--words', 'w']);
+  one.ok(['add', '--tag', 'feature:work', 'the card', '--c', '[run] there', '--area', 'a', '--words', 'w']);
   one.ok(['sync']);
   two.ok(['sync']);
   one.ok(['dispatch', '1', '--here', '--worker', 'w-one']);
@@ -311,8 +311,8 @@ test('a duty owed on a clone that does not drive the board takes a label until t
   const gaia = onMachine(e, w.two.m, 'Gaia');
   mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
   mac.ok(['owed', 'jira', 'enter:doing', 'Move {key} to In Progress', '--words', 'the table']);
-  mac.ok(['add', 'one', '--c', '[see] ok', '--ref', 'jira:A-1', '--area', 'a', '--words', 'w']);
-  mac.ok(['add', 'two', '--c', '[see] ok', '--ref', 'jira:A-2', '--area', 'b', '--words', 'w']);
+  mac.ok(['add', '--tag', 'feature:work', 'one', '--c', '[see] ok', '--ref', 'jira:A-1', '--area', 'a', '--words', 'w']);
+  mac.ok(['add', '--tag', 'feature:work', 'two', '--c', '[see] ok', '--ref', 'jira:A-2', '--area', 'b', '--words', 'w']);
   mac.ok(['sync']);
   gaia.ok(['sync']);
   gaia.ok(['dispatch', '2', '--here', '--worker', 'w-gaia']);
@@ -335,7 +335,8 @@ test('an agent started on a clone that does not number the board yet keeps its l
   const mac = onMachine(e, w.one.m, 'Mac');
   const gaia = onMachine(e, w.two.m, 'Gaia');
   mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
-  mac.ok(['add', 'the card', '--c', '[run] there', '--area', 'a', '--words', 'w']);
+  mac.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  mac.ok(['add', '--tag', 'feature:work', 'the card', '--c', '[run] there', '--area', 'a', '--words', 'w']);
   mac.ok(['sync']);
   gaia.ok(['sync']);
   const gate = path.join(e.base, 'let the worker end');

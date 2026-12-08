@@ -38,12 +38,12 @@ test('a machine limit of 2 agents holds over two boards the hub drives: never mo
   const env = { MINIONS_HOME: h };
   const alpha = board(e, 'alpha', { worker: SEATED });
   const beta = board(e, 'beta', { worker: SEATED });
-  for (const n of [1, 2, 3]) e.ok(['add', `alpha work ${n}`, '--c', 'works', '--area', `a${n}`, '--words', 'w'], { cwd: alpha });
+  for (const n of [1, 2, 3]) e.ok(['add', '--tag', 'feature:work', `alpha work ${n}`, '--c', 'works', '--area', `a${n}`, '--words', 'w'], { cwd: alpha });
   const release = (dir) => fs.writeFileSync(path.join(e.base, 'boards', `release-${path.basename(dir)}`), '');
   const hub = await startHub(e, h);
   try {
     await until('alpha takes both seats', () => seatLog(e).starts.filter((s) => s.board === 'alpha').length === 2);
-    for (const n of [1, 2, 3]) e.ok(['add', `beta work ${n}`, '--c', 'works', '--area', `b${n}`, '--words', 'w'], { cwd: beta });
+    for (const n of [1, 2, 3]) e.ok(['add', '--tag', 'feature:work', `beta work ${n}`, '--c', 'works', '--area', `b${n}`, '--words', 'w'], { cwd: beta });
     await until('beta waits for a seat', () => seatsView(env).waiting.some((w) => w.name === 'beta'));
     assert.equal(seatLog(e).starts.length, 2, 'nothing more starts while both seats are taken');
     assert.equal(seatsView(env).running, 2);

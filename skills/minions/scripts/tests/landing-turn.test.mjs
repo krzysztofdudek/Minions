@@ -15,6 +15,7 @@ function drive(e) {
 
 function board(e, check = 'process.exit(0)\n') {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', check)}`]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'an idle worker']);
   e.ok(['set', 'wip', '5', '--words', 'w']);
   e.ok(['engine', 'on', '--words', 'drive']);
@@ -22,7 +23,7 @@ function board(e, check = 'process.exit(0)\n') {
 }
 
 function open(e, no, file, text) {
-  e.ok(['add', `card ${no}`, '--c', '[run] green', '--area', `a${no}`, '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', `card ${no}`, '--c', '[run] green', '--area', `a${no}`, '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', String(no)]));
   commitFile(wt, file, text, `${no}: ${file}`);
   return wt;

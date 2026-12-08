@@ -952,13 +952,28 @@ export class Board {
   }
 
   engineTagsText() {
-    return this.engineTags()?.join(' ') ?? null;
+    return this.engineTags()?.join(' ') || null;
   }
 
   inEngineTags(card) {
+    if (this.isRedTargetFix(card)) return true;
     const list = this.engineTags();
-    if (!list?.length) return true;
+    if (!list?.length) return false;
     return card.tags.some((t) => list.some((v) => t === v || this.tagAncestors(t).includes(v)));
+  }
+
+  // taken whatever the list says: a board must not lock itself on a check that is red on its target
+  isRedTargetFix(card) {
+    if (!card?.id) return false;
+    return this.m(`redTargetFix:${card.repo ?? ''}`, () => new Set([
+      ...this.knownFixes(card.repo ?? null).map((k) => k.card.id),
+      ...this.gateKnown(card.repo ?? null).map((k) => k.card.id),
+      ...this.events.filter((e) => e.do === 'ci' && e.state === 'red' && e.card && (e.repo ?? null) === (card.repo ?? null)).map((e) => e.card),
+    ])).has(card.id);
+  }
+
+  readyUntagged() {
+    return this.cardsIn('ready').filter((c) => !c.tags.length && this.outsideEngine(c));
   }
 
   outsideEngine(card) {
@@ -1589,6 +1604,10 @@ export class Board {
 
   closedAbove(tag) {
     return [tag, ...this.tagAncestors(tag)].find((t) => this.series.get(t)?.state === 'closed') ?? null;
+  }
+
+  parkedAbove(tag) {
+    return [tag, ...this.tagAncestors(tag)].find((t) => this.series.get(t)?.state === 'parked') ?? null;
   }
 
   tagInClosedBranch(tag) {

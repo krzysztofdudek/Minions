@@ -22,14 +22,15 @@ function inbox(e, label, data) {
 
 function standingAbout(e, cls = 'critical') {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
-  e.ok(['add', 'about page', '--c', '[run] green', '--area', 'about', '--words', 'add an about page']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'about page', '--c', '[run] green', '--area', 'about', '--words', 'add an about page']);
   writeFile(path.join(e.dir, '.minions', 'probes', 'p', 'about.mjs'), SAYS('version one'));
   assert.match(e.ok(['probe', '1', 'node {probes}/p/about.mjs']), /^P1 guards card 1: red now/m);
   const before = git(e.dir, 'rev-parse', 'HEAD');
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'about.txt', 'version one\n', '1: about page');
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /^B1 landed at /m);
-  e.ok(['add', 'the about page says version two', '--c', '[run] green', '--class', cls, '--area', 'about', '--words', 'it says version two now']);
+  e.ok(['add', '--tag', 'feature:work', 'the about page says version two', '--c', '[run] green', '--class', cls, '--area', 'about', '--words', 'it says version two now']);
   return before;
 }
 
@@ -145,7 +146,7 @@ test('an owner\'s answer to a doubt about a probe replacement that a revert undi
   assert.equal(answered.answered.question, 'Q1');
 
   assert.match(e.ok(['revert', 'B2', '--why', 'not wanted']), /^P1 guards card 1 again: its twin P2 is retired$/m);
-  e.ok(['add', 'the about page says version three', '--c', '[run] green', '--class', 'critical', '--area', 'about', '--words', 'it says version three now']);
+  e.ok(['add', '--tag', 'feature:work', 'the about page says version three', '--c', '[run] green', '--class', 'critical', '--area', 'about', '--words', 'it says version three now']);
   const wt3 = wtOf(e.ok(['dispatch', '3']));
   commitFile(wt3, 'about.txt', 'version three\n', '3: version three');
   const threeFile = path.join(e.base, 'handed', 'about-three.mjs');
@@ -238,7 +239,7 @@ test('a batch that replaced another card\'s probe and landed before such a batch
   const r = e.ok(['review', '--debt']);
   inbox(e, 'V1', { findings: [], covered: 'both batches', not_covered: 'nothing' });
   e.ok(['verdict', 'V1', '--code', codeOf(r)]);
-  e.ok(['add', 'a third page', '--c', '[run] green', '--area', 'about', '--words', 'add it']);
+  e.ok(['add', '--tag', 'feature:work', 'a third page', '--c', '[run] green', '--area', 'about', '--words', 'add it']);
   land(3);
   const b = fold(e.events());
   const batch = (n) => [...b.batches.values()].find((x) => x.no === n);
@@ -247,7 +248,7 @@ test('a batch that replaced another card\'s probe and landed before such a batch
   assert.equal(batch(2).coveredBy, of(e, 'review.open')[0].id);
   assert.deepEqual(b.debtBatches().map((x) => x.no), [3]);
 
-  e.ok(['add', 'a fourth page', '--c', '[run] green', '--area', 'about', '--words', 'add it']);
+  e.ok(['add', '--tag', 'feature:work', 'a fourth page', '--c', '[run] green', '--area', 'about', '--words', 'add it']);
   const wt = wtOf(e.ok(['dispatch', '4']));
   commitFile(wt, 'about.txt', 'version 4\n', '4: version 4');
   const twinFile = path.join(e.base, 'handed', 'about-4.mjs');
@@ -259,7 +260,7 @@ test('a batch that replaced another card\'s probe and landed before such a batch
 
 function faultyProbe(e, { landed = false, here = false, start = () => e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]) } = {}) {
   start();
-  e.ok(['add', 'about page', '--c', '[run] green', '--class', 'routine', '--words', 'add an about page']);
+  e.ok(['add', '--tag', 'feature:work', 'about page', '--c', '[run] green', '--class', 'routine', '--words', 'add an about page']);
   writeFile(path.join(e.dir, '.minions', 'probes', 'p', 'about.mjs'), 'process.exit(1)\n');
   assert.match(e.ok(['probe', '1', 'node {probes}/p/about.mjs']), /^P1 guards card 1: red now/m);
   const before = git(e.dir, 'rev-parse', 'HEAD');
@@ -274,7 +275,7 @@ function faultyProbe(e, { landed = false, here = false, start = () => e.ok(['ini
 }
 
 function otherLands(e) {
-  e.ok(['add', 'a contact page', '--c', '[run] green', '--area', 'contact', '--words', 'add a contact page']);
+  e.ok(['add', '--tag', 'feature:work', 'a contact page', '--c', '[run] green', '--area', 'contact', '--words', 'add a contact page']);
   const wt = wtOf(e.ok(['dispatch', '2']));
   commitFile(wt, 'other.txt', 'other\n', 'contact page');
   assert.match(e.ok(['report', 'B2', '--done', 'all'], { cwd: wt }), /^B2 landed at /m);
@@ -492,7 +493,7 @@ test('the engine lands a batch that only replaces a probe of its own card togeth
   const lock = path.join(e.dir, '.minions', 'local', 'engine.lock');
   writeFile(path.join(lock, 'owner'), `${process.pid}\n${new Date().toISOString()}\nengine\n`);
   writeFile(path.join(lock, 'holder.json'), JSON.stringify({ pid: process.pid, via: 'serve', url: null, parent: null }));
-  e.ok(['add', 'a contact page', '--c', '[run] green', '--area', 'contact', '--words', 'add a contact page']);
+  e.ok(['add', '--tag', 'feature:work', 'a contact page', '--c', '[run] green', '--area', 'contact', '--words', 'add a contact page']);
   const other = wtOf(e.ok(['dispatch', '2']));
   commitFile(other, 'contact.txt', 'contact\n', '2: contact page');
   assert.match(e.ok(['report', 'B2', '--done', 'all'], { cwd: other }), /^B2 reported: the engine lands it/m);
@@ -516,7 +517,8 @@ test('with deliver pr a batch that only replaces a probe of its own card lands a
 
 function pageReplacedTwice(e, p1) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
-  e.ok(['add', 'about page', '--c', '[run] green', '--area', 'about', '--words', 'add an about page']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'about page', '--c', '[run] green', '--area', 'about', '--words', 'add an about page']);
   writeFile(path.join(e.dir, '.minions', 'probes', 'p', 'about.mjs'), HAS(p1));
   e.ok(['probe', '1', 'node {probes}/p/about.mjs']);
   const before = git(e.dir, 'rev-parse', 'HEAD');
@@ -524,7 +526,7 @@ function pageReplacedTwice(e, p1) {
   commitFile(wt1, 'about.txt', 'version one\n', '1: about page');
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt1 }), /^B1 landed at /m);
   const replace = (no, file, replaces, expr) => {
-    e.ok(['add', `work ${no}`, '--c', '[run] green', '--class', 'critical', '--area', 'about', '--words', 'do it']);
+    e.ok(['add', '--tag', 'feature:work', `work ${no}`, '--c', '[run] green', '--class', 'critical', '--area', 'about', '--words', 'do it']);
     const wt = wtOf(e.ok(['dispatch', `${no}`]));
     commitFile(wt, file, `${file}\n`, `${no}: ${file}`);
     const twinFile = path.join(e.base, 'handed', `twin-${no}.mjs`);
@@ -543,8 +545,9 @@ function pageReplacedTwice(e, p1) {
 
 function guardedAbout(e, expr) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'review.critical', 'none', '--words', 'no review here']);
-  e.ok(['add', 'about page', '--c', '[run] green', '--area', 'about', '--words', 'add an about page']);
+  e.ok(['add', '--tag', 'feature:work', 'about page', '--c', '[run] green', '--area', 'about', '--words', 'add an about page']);
   writeFile(path.join(e.dir, '.minions', 'probes', 'p', 'about.mjs'), HAS(expr));
   assert.match(e.ok(['probe', '1', 'node {probes}/p/about.mjs']), /^P1 guards card 1: red now/m);
   const before = git(e.dir, 'rev-parse', 'HEAD');
@@ -567,7 +570,7 @@ function landBatch(e, batch, opts) {
 }
 
 function replaceWithoutCommit(e, no, before) {
-  e.ok(['add', `work ${no}`, '--c', '[run] green', '--area', 'about', '--words', 'do it']);
+  e.ok(['add', '--tag', 'feature:work', `work ${no}`, '--c', '[run] green', '--area', 'about', '--words', 'do it']);
   const wt = wtOf(e.ok(['dispatch', `${no}`]));
   const twinFile = path.join(e.base, 'handed', `twin-B${no}.mjs`);
   writeFile(twinFile, HAS("has('about.txt', 'version one')"));
@@ -576,7 +579,7 @@ function replaceWithoutCommit(e, no, before) {
 }
 
 function landFile(e, no, file, text) {
-  e.ok(['add', `work ${no}`, '--c', '[run] green', '--area', 'about', '--words', 'do it']);
+  e.ok(['add', '--tag', 'feature:work', `work ${no}`, '--c', '[run] green', '--area', 'about', '--words', 'do it']);
   const wt = wtOf(e.ok(['dispatch', `${no}`]));
   commitFile(wt, file, text, `${no}: ${file}`);
   landBatch(e, `B${no}`, { cwd: wt, input: JSON.stringify({ cards: { [no]: { state: 'done', proof: file } }, probe_twins: [] }) });
@@ -634,17 +637,17 @@ test('with deliver pr, recording a merged revert runs the probe it brings back o
     assert.match(out, new RegExp(`^B${no} landed at `, 'm'));
     return out;
   };
-  e.ok(['add', 'about page', '--c', '[run] green', '--area', 'about', '--words', 'add it']);
+  e.ok(['add', '--tag', 'feature:work', 'about page', '--c', '[run] green', '--area', 'about', '--words', 'add it']);
   writeFile(path.join(e.dir, '.minions', 'probes', 'p', 'about.mjs'), HAS("has('about.txt', 'version one') && !has('banner.txt')"));
   e.ok(['probe', '1', 'node {probes}/p/about.mjs']);
   const at = git(e.dir, 'rev-parse', 'HEAD');
   land(1, 1, ['about.txt', 'version one\n']);
-  e.ok(['add', 'version two', '--c', '[run] green', '--area', 'about', '--words', 'do it']);
+  e.ok(['add', '--tag', 'feature:work', 'version two', '--c', '[run] green', '--area', 'about', '--words', 'do it']);
   const twin = path.join(e.base, 'handed', 'two.mjs');
   writeFile(twin, HAS("has('about.txt', 'version')"));
   land(2, 2, ['about.txt', 'version two\n'], [{ replaces: 'P1', cmd: 'node {probes}/B2/two.mjs', files: [twin], at, why: 'two now' }]);
   const branch = e.ok(['revert', 'B2', '--why', 'not wanted']).match(/on branch (\S+),/)[1];
-  e.ok(['add', 'banner', '--c', '[run] green', '--area', 'about', '--words', 'add a banner']);
+  e.ok(['add', '--tag', 'feature:work', 'banner', '--c', '[run] green', '--area', 'about', '--words', 'add a banner']);
   land(3, 3, ['banner.txt', 'a banner\n']);
   merge(branch, 9);
 
@@ -656,7 +659,7 @@ test('with deliver pr, recording a merged revert runs the probe it brings back o
   assert.match(filed.title, /P1 \(card 1: about page\) fails on main after the undo of B2/);
   assert.ok(!git(e.dir, 'worktree', 'list').includes('B2-revert'));
 
-  e.ok(['add', 'work 5', '--c', '[run] green', '--area', 'about', '--words', 'do it']);
+  e.ok(['add', '--tag', 'feature:work', 'work 5', '--c', '[run] green', '--area', 'about', '--words', 'do it']);
   const next = land(4, 5, ['unrelated.txt', 'x\n']);
   assert.match(next, new RegExp(`^known and being fixed: P1 by card ${said[1]}$`, 'm'));
   assert.doesNotMatch(next, /landed and broke P1/);
@@ -679,7 +682,7 @@ test('a revert takes back the probe replacements of its batch, whichever of two 
       assert.match(guards, /^P1 card 1 · standing/m);
       assert.match(guards, /^P2 card 1 · retired/m);
       assert.match(guards, /^P3 card 1 · retired/m);
-      e.ok(['add', 'work 4', '--c', '[run] green', '--area', 'about', '--words', 'do it']);
+      e.ok(['add', '--tag', 'feature:work', 'work 4', '--c', '[run] green', '--area', 'about', '--words', 'do it']);
       const wt4 = wtOf(e.ok(['dispatch', '4']));
       commitFile(wt4, 'unrelated.txt', 'x\n', '4: unrelated.txt');
       assert.match(e.ok(['report', 'B4', '--done', 'all'], { cwd: wt4 }), /^B4 landed at /m);
@@ -693,7 +696,7 @@ test('the next batch lands after the older of two batches that replaced the same
   assert.match(out, /^B2 reverted at /m);
   assert.match(out, /^P1 stays retired: its twin P2 was replaced by P3, which stands$/m);
   assert.match(e.ok(['list', 'probes']), /^P1 card 1 · retired/m);
-  e.ok(['add', 'work 4', '--c', '[run] green', '--area', 'about', '--words', 'do it']);
+  e.ok(['add', '--tag', 'feature:work', 'work 4', '--c', '[run] green', '--area', 'about', '--words', 'do it']);
   const wt4 = wtOf(e.ok(['dispatch', '4']));
   commitFile(wt4, 'unrelated.txt', 'x\n', '4: unrelated.txt');
   assert.match(e.ok(['report', 'B4', '--done', 'all'], { cwd: wt4 }), /^B4 landed at /m);

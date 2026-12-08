@@ -52,6 +52,8 @@ function setup(e) {
   e.ok(['set', 'runner.worker.limit', PRESETS.claude.limit, '--words', 'w']);
   e.ok(['set', 'attempts', '1', '--words', 'w']);
   e.ok(['engine', 'on', '--words', 'drive']);
+  e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
 }
 
 test('credit: the claude and t3 presets name what their platform printed when the weekly limit ran out', withEnv({}, (e) => {
@@ -107,8 +109,8 @@ test('credit: an agent that ends on the usage limit is no attempt; the engine ho
   setup(e);
   const flag = path.join(e.dir, '..', 'out-of-credit');
   fs.writeFileSync(flag, '');
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'other', '--c', 'it works', '--area', 'b', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'other', '--c', 'it works', '--area', 'b', '--words', 'w']);
   const t1 = tick(e);
   assert.match(t1, /A1 worker w1 started on B1/);
   assert.match(t1, /A2 worker w2 started on B2/);
@@ -163,7 +165,7 @@ test('credit: a reviewer that ends on the usage limit is no attempt: the review 
   setup(e);
   e.ok(['set', 'runner.reviewer.cmd', `${script(e, 'reviewer.mjs', `console.log(${JSON.stringify(CLAUDE_SAID)}); process.exit(1);\n`)} {prompt}`, '--words', 'use the script']);
   e.ok(['set', 'runner.reviewer.limit', PRESETS.claude.limit, '--words', 'w']);
-  e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
   tick(e);
   await settle(e);
   assert.match(tick(e), /A2 reviewer r1 started on V1/);
@@ -177,7 +179,7 @@ test('credit: a reviewer that ends on the usage limit is no attempt: the review 
 
 test('credit: a session that leads by hand tells the tool what its child printed and gets the same line', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   e.ok(['dispatch', '1']);
   const not = e.ok(['ended', 'B1', '--said', 'the worker crashed on a test']);
   assert.match(not, /not what a platform prints when credit or a usage limit ran out: nothing recorded on B1/);

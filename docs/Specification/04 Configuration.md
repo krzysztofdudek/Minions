@@ -58,6 +58,7 @@ Configuration is the fold of `config` events over these defaults.
 | `remote.pause` | `5` | minutes between the engine's tries of a remote that cannot be reached (11.4) |
 | `remote.timeout` | `60` | seconds a fetch, `ls-remote` or push may wait for a remote; one that has not answered by then cannot be reached (11.4); `0` sets no limit |
 | `engine.gap` | `5` | minutes without a round of the engine that count as a gap in its rounds; `0` counts none (11.4) |
+| `engine.tags` | none | the owner's: the tags of the Ready cards the engine and the lead take, a list set with his words (`none` clears it); a tag on the list reaches the tags under it, and a Ready card with none of them waits outside the engine; with no list every Ready card is taken (11) |
 | `budget.agents.day`, `budget.tokens.day`, `budget.usd.day` | none | ceilings per calendar day; the engine stops starting agents at the first one reached |
 | `shell` | the system's | shell that runs checks and probes, when the system's own is not wanted (for example a path to bash on Windows) |
 

@@ -306,7 +306,8 @@ test('server icon: /icon.svg answers the bytes of yggdrasil.svg under the Host a
 test('server: serve --drive beside a server that runs turns its engine on, says so, and refuses without the owner\'s words', withEnv({}, async (e) => {
   e.ok(['init', 'serve it', '--words', 'go']);
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', '')} {prompt}`, '--words', 'use the script']);
-  e.ok(['add', 'a card', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a card', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   const { child, url } = await startServer(e);
   try {
     const noWords = e.run(['serve', '--drive']);

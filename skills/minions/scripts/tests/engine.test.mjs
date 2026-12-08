@@ -11,7 +11,7 @@ import { S, HEAD, go, DIES, STUCK, STUCK_THEN_HELD, REVIEWER, APPROVE, SEEN, REM
 
 test('engine: a ready card is dispatched, worked, reported and landed by the running server with no other command', withEnv({}, async (e) => {
   setup(e);
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   const srv = track(spawn(process.execPath, [SCRIPT, 'serve', '--port', '0'], { cwd: e.dir, env: e.env() }));
   try {
     const end = Date.now() + PATIENCE;
@@ -37,7 +37,7 @@ test('engine: a ready card is dispatched, worked, reported and landed by the run
 test('engine: a reported batch that nothing lands is landed on the next round, once its worker has ended', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'land.auto', 'false', '--words', 'land by hand for now']);
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /B1 dispatched: 1 card\n.*A1 worker w1 started on B1/);
   await settle(e);
   assert.equal(e.json(['show', 'B1']).state, 'reported');
@@ -54,7 +54,7 @@ test('engine: a reported batch that nothing lands is landed on the next round, o
 test('engine: a reported batch waits while another landing holds the lock, and lands on the first round after the lock is free', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'land.auto', 'false', '--words', 'land by hand for now']);
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   tick(e);
   await settle(e);
   e.ok(['set', 'land.auto', 'true', '--words', 'land it']);
@@ -71,7 +71,7 @@ test('engine: a reported batch waits while another landing holds the lock, and l
 test('engine: a batch whose report is still being made is left to that report, and the engine lands it once the report has ended', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'land.auto', 'false', '--words', 'land by hand for now']);
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   tick(e);
   await settle(e);
   e.ok(['set', 'land.auto', 'true', '--words', 'land it']);
@@ -88,7 +88,7 @@ test('engine: a batch whose report is still being made is left to that report, a
 test('engine: a landing its worker records while a round of the engine runs is recorded once, not found again as a landing nobody recorded', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   const wt = e.ok(['dispatch', '1']).match(/^B\d+ open: .* · (.+)$/m)[1];
   commitFile(wt, 'a.txt', 'a\n', '1: a');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
@@ -108,7 +108,7 @@ test('engine: a landing its worker records while a round of the engine runs is r
 test('engine: a worker that dies is started again, then the batch escalates; without a lead runner the owner is asked once', withEnv({}, async (e) => {
   setup(e, { worker: DIES });
   e.ok(['set', 'attempts', '2', '--words', 'w']);
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /B1 dispatched: 1 card\n.*A1 worker w1 started on B1/);
   await settle(e);
   const t2 = tick(e);
@@ -136,7 +136,7 @@ test('engine: a batch that comes back after its last allowed takeover goes to th
   setup(e, { worker: DIES });
   e.ok(['set', 'attempts', '1', '--words', 'w']);
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD), '--words', 'use the script']);
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
   await settle(e);
   e.ok(['takeover', 'B1', '--why', 'one']);
@@ -159,7 +159,7 @@ test('engine: a batch that comes back after its last allowed takeover goes to th
 test('engine: a critical batch gets a reviewer; a confirmed finding goes back to a new worker; the fix lands', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'reviewer.mjs', REVIEWER), '--words', 'use the script']);
-  e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
   tick(e);
   await settle(e);
   assert.equal(e.json(['show', 'B1']).state, 'reported');
@@ -181,7 +181,7 @@ test('engine: a reviewer in the engine\'s own session gets its code only in the 
   setup(e);
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'seen.mjs', SEEN), '--words', 'use the script']);
   assert.doesNotMatch(e.ok(['runner']), /session/);
-  e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
   tick(e);
   await settle(e);
   assert.match(tick(e), /A2 reviewer r1 started on V1/);
@@ -202,7 +202,7 @@ test('engine: with runner.reviewer.session remote the prompt carries --code and 
   assert.equal(e.run(['set', 'runner.reviewer.session', 'elsewhere', '--words', 'w']).code, 1);
   e.ok(['set', 'runner.reviewer.session', 'remote', '--words', 'the reviewer runs in another session']);
   assert.match(e.ok(['runner']), /reviewer: .* · session remote/);
-  e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
   tick(e);
   await settle(e);
   assert.match(tick(e), /A2 reviewer r1 started on V1/);
@@ -225,7 +225,7 @@ test('engine: debt over the threshold gets a debt review', withEnv({}, async (e)
   setup(e);
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'approve.mjs', APPROVE), '--words', 'use the script']);
   e.ok(['set', 'checkpoint.cards', '0', '--words', 'w']);
-  e.ok(['add', 'page', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'page', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
   tick(e);
   await settle(e);
   assert.equal(e.json(['show', '1']).column, 'checking');
@@ -242,8 +242,8 @@ test('engine: debt over the threshold gets a debt review', withEnv({}, async (e)
 test('engine: with nothing else to do, a debt under the threshold gets a debt review so the board can finish', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'approve.mjs', APPROVE), '--words', 'use the script']);
-  e.ok(['add', 'page', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
-  e.ok(['add', 'later', '--c', '[see] ok', '--area', 'other', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'page', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'later', '--c', '[see] ok', '--area', 'other', '--words', 'w']);
   e.ok(['set', 'wip', '1']);
   tick(e);
   await settle(e);
@@ -264,8 +264,8 @@ test('engine: a card that waits for a look longer than checkpoint.look gets a de
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'approve.mjs', APPROVE), '--words', 'use the script']);
   e.ok(['set', 'checkpoint.look', '0', '--words', 'w']);
   e.ok(['set', 'wip', '1']);
-  e.ok(['add', 'page', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
-  e.ok(['add', 'later', '--c', 'works', '--area', 'other', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'page', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'later', '--c', 'works', '--area', 'other', '--words', 'w']);
   tick(e);
   await settle(e);
   assert.equal(e.json(['show', '1']).column, 'checking');
@@ -279,8 +279,8 @@ test('engine: a card that waits for a look longer than checkpoint.look gets a de
 test('engine: a stuck card raises a lead call, the lead answers it, and a worker goes on with it in the same batch and checkout', withEnv({}, async (e) => {
   setup(e, { worker: STUCK });
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD), '--words', 'use the script']);
-  e.ok(['add', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
-  e.ok(['add', 'two', '--c', 'works', '--area', 'db', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'db', '--words', 'w']);
   tick(e);
   await settle(e);
   const q = of(e, 'question')[0];
@@ -306,8 +306,8 @@ test('engine: a stuck card raises a lead call, the lead answers it, and a worker
 test('engine: a stuck call does not close with a decision while its question is open, and the refusal gives the answer command; after the answer the batch\'s worker is started', withEnv({}, async (e) => {
   setup(e, { worker: STUCK });
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', `${HEAD}m('decide', 'sqlite is the database', '--scope', 'card:2');\nm('lead', label, '--made', 'D1', '--note', 'decided');\n`), '--words', 'use the script']);
-  e.ok(['add', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
-  e.ok(['add', 'two', '--c', 'works', '--area', 'db', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'db', '--words', 'w']);
   tick(e);
   await settle(e);
   assert.match(tick(e), /L1 stuck on Q1\n.*lead lead started on L1/);
@@ -327,8 +327,8 @@ test('engine: a stuck question whose call was closed while it stayed open gets a
   setup(e, { worker: STUCK });
   e.ok(['set', 'attempts', '2', '--words', 'w']);
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', 'process.exit(0)\n'), '--words', 'use the script']);
-  e.ok(['add', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
-  e.ok(['add', 'two', '--c', 'works', '--area', 'db', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'db', '--words', 'w']);
   tick(e);
   await settle(e);
   for (const n of [1, 2]) {
@@ -347,8 +347,8 @@ test('engine: a stuck question whose call was closed while it stayed open gets a
 
 test('engine: a stuck call whose question was answered before its lead starts is closed without starting an agent', withEnv({}, async (e) => {
   setup(e, { worker: STUCK });
-  e.ok(['add', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
-  e.ok(['add', 'two', '--c', 'works', '--area', 'db', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'db', '--words', 'w']);
   tick(e);
   await settle(e);
   assert.equal(of(e, 'question')[0].to, 'lead');
@@ -385,8 +385,8 @@ if (!fs.existsSync(once)) {
 test('engine: a lead that answers its stuck question by asking the owner makes the card wait on his question, whatever the lead asked with: no worker starts until he answers, then one goes on in the same checkout with his answer', withEnv({}, async (e) => {
   setup(e, { worker: STUCK_THEN_SEES });
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', POINTS_AT_OWNER), '--words', 'use the script']);
-  e.ok(['add', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
-  e.ok(['add', 'two', '--c', 'works', '--area', 'db', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'db', '--words', 'w']);
   tick(e);
   await settle(e);
   const wt = e.json(['show', 'B1']).worktree;
@@ -415,8 +415,8 @@ test('engine: a lead that answers its stuck question by asking the owner makes t
 test('engine: a reached daily budget stops new agents and asks the owner once', withEnv({ env: midday() }, async (e) => {
   setup(e);
   e.ok(['set', 'budget.agents.day', '1', '--words', 'one a day']);
-  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
   const t1 = tick(e);
   assert.match(t1, /A1 worker w1 started on B1/);
   assert.match(t1, /Q1 to the owner: Today's limit on helpers started is reached: raise it, or wait for tomorrow\?/);
@@ -437,9 +437,9 @@ test('engine: a reached daily budget stops new agents and asks the owner once', 
 
 test('engine: with wip 1, a batch that waits on an answer lets the engine dispatch a ready card of another area', withEnv({}, async (e) => {
   setup(e, { worker: STUCK_THEN_HELD });
-  e.ok(['add', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
-  e.ok(['add', 'two', '--c', 'works', '--area', 'db', '--words', 'w']);
-  e.ok(['add', 'three', '--c', 'works', '--area', 'ui', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'db', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'three', '--c', 'works', '--area', 'ui', '--words', 'w']);
   e.ok(['set', 'wip', '1', '--words', 'one at a time']);
   tick(e);
   await settle(e);
@@ -455,10 +455,10 @@ test('engine: with wip 1, a batch that waits on an answer lets the engine dispat
 
 test('engine: a batch that waits on an answer gives up its slot; after the answer its worker goes on in its own checkout once a slot is free, before new cards start', withEnv({}, async (e) => {
   setup(e, { worker: STUCK_THEN_HELD });
-  e.ok(['add', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
-  e.ok(['add', 'two', '--c', 'works', '--area', 'db', '--words', 'w']);
-  e.ok(['add', 'three', '--c', 'works', '--area', 'ui', '--words', 'w']);
-  e.ok(['add', 'four', '--c', 'works', '--area', 'api', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'db', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'three', '--c', 'works', '--area', 'ui', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'four', '--c', 'works', '--area', 'api', '--words', 'w']);
   e.ok(['set', 'wip', '1', '--words', 'one at a time']);
   tick(e);
   await settle(e);
