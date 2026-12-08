@@ -189,7 +189,7 @@ On a card declared done with `done`, which has no landing commit, `[run]` is sat
 ### 6.4 Probes
 
 A probe is one shell command that exits 1 while the thing its card describes is wrong.
-Any other failure (another exit code, a timeout, a changed file) says the probe could not look: its setup broke, the code it runs lacks an option it needs, it was stopped.
+Any other failure (another exit code, a timeout, a changed file, an error the probe does not catch) says the probe could not look: its setup broke, the code it runs lacks an option it needs, it was stopped.
 Such a run is red wherever a probe must pass, but it shows no fault: registering a probe, showing a defect's fault before work (7.4), a twin's red run at its `at` and a reviewer's probe that confirms a finding (7.6) count only exit 1.
 A probe written as a script exits 2 when its setup fails, so a fault it cannot reach is never taken for the fault it looks for.
 

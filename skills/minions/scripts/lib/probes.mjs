@@ -9,15 +9,16 @@ import { probeRoot, holdsFile } from './carried.mjs';
 
 export const PROBE_TIMEOUT = 300;
 
-// exit 1 is the probe's word that the fault is there; any other failure (a setup that broke, a missing option, a crash it caught, a timeout) says it could not look
+// exit 1 is the probe's word that the fault is there; any other failure (a setup that broke, a missing option, a crash it caught, an error it did not catch, a timeout) says it could not look
 export const FAULT_EXIT = 1;
 
 export function showsFault(run) {
-  return run?.state === 'done' && run.exit === FAULT_EXIT && !run.tampered;
+  return run?.state === 'done' && run.exit === FAULT_EXIT && !run.tampered && !run.uncaught;
 }
 
 export function unrunText(run) {
   if (run.tampered) return `a file of it changed (${run.tampered})`;
+  if (run.uncaught) return 'it stops on an error it does not catch: only a probe\'s own exit 1 shows its fault, and an error it does not catch says it could not run';
   return `it exits ${run.exit}, not 1: a probe exits 1 to show its fault, and any other failure says it could not run`;
 }
 
