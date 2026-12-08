@@ -1464,9 +1464,10 @@ async function getJson(url, seen = {}) {
   return r.json();
 }
 // the server answers at once while the board is being rebuilt, or before it is built: the page asks again until it has the board
-function askAgain() {
+// an act of his that finds the board being rebuilt asks again as an act, so the board it gets is shown at once and not held as a change in the background
+function askAgain(reason) {
   clearTimeout(askTimer);
-  askTimer = setTimeout(() => { askTimer = null; loadState('again'); }, 500);
+  askTimer = setTimeout(() => { askTimer = null; loadState(reason === 'act' ? 'act' : 'again'); }, 500);
 }
 function setRebuilding(on) {
   if (!!S.rebuilding === on) return;
@@ -1482,12 +1483,12 @@ function loadState(reason) {
     if (st.building) {
       S.building = true;
       if (S.ready) setRebuilding(true); else skeleton();
-      askAgain();
+      askAgain(reason);
       return;
     }
     S.building = false;
     setRebuilding(!!seen.rebuilding);
-    if (seen.rebuilding) askAgain();
+    if (seen.rebuilding) askAgain(reason);
     if (S.ready && reason !== 'act' && S.loadErr == null && !S.stale && S.connected && timeless(S.data) === timeless(st)) { S.lastUpdate = now(); refreshDetails(); return; }
     S.data = st; S.loadErr = null; S.lastUpdate = now();
     S.M = buildModel(st);
