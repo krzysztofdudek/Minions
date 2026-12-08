@@ -17,11 +17,19 @@ export function tickSay(name) {
   ];
 }
 
-export function ideaSay(name) {
+export function ideaSay(name, proposal = false) {
   return [
-    one(`${name}: accept`, 'it goes into the work that is ready to start'),
+    one(`${name}: accept`, proposal ? 'it is agreed, and cards can be cut from it' : 'it goes into the work that is ready to start'),
     one(`${name}: put away`, 'nobody works on it until you bring it back'),
     one(`${name}: drop`, 'it leaves the board'),
+  ];
+}
+
+export function changeSay(name) {
+  return [
+    one(`${name}: yes`, 'it is applied, and what it touches changes now'),
+    one(`${name}: drop`, 'it is dropped and the earlier text holds'),
+    one(`${name}: later`, 'it waits until you can answer'),
   ];
 }
 
