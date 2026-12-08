@@ -149,11 +149,14 @@ function readable(job) {
   return fresh;
 }
 
+// one command writes several files of the record, so a fold that began while it wrote is already behind when it ends
+const QUICK_TRIES = 3;
+
 // details answer from the board held, marked as being rebuilt while it is older than the record; only the first fold after the server starts,
 // and the fold of a small board, are waited for. A card or tag the held board does not have yet is answered as being built, never refused.
 async function detail(job) {
   let fresh = readable(job);
-  if (!reading || (!fresh && reading.took < QUICK_FOLD)) {
+  for (let tries = 0; !reading || (!fresh && reading.took < QUICK_FOLD && tries < QUICK_TRIES); tries++) {
     await refolding;
     fresh = readable(job);
   }
