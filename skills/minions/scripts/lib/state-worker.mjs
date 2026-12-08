@@ -94,7 +94,7 @@ function detail(job) {
   }
 }
 
-parentPort.on('message', (job) => {
+parentPort.on('message', async (job) => {
   let reply;
   try {
     adopt(job);
@@ -103,4 +103,5 @@ parentPort.on('message', (job) => {
     reply = { error: e instanceof Error ? e.message : String(e) };
   }
   parentPort.postMessage({ id: job.id, ...reply });
+  if (process.env.MEMDIAG) { const v = (await import('node:v8')).getHeapStatistics(); process.stderr.write(`DIAG worker ${job.kind} heap ${Math.round(v.used_heap_size/1048576)} total ${Math.round(v.total_heap_size/1048576)} ext ${Math.round(process.memoryUsage().external/1048576)} ab ${Math.round(process.memoryUsage().arrayBuffers/1048576)} rss ${Math.round(process.memoryUsage().rss/1048576)} packs ${reply.packs ? Object.values(reply.packs).map(x=>x.length).join(',') : ''}\n`); }
 });

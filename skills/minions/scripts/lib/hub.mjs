@@ -777,6 +777,7 @@ function agentsCmd(ctx) {
 }
 
 export async function cmdHub(ctx) {
+  if (process.env.MEMDIAG) setInterval(async () => { const v = (await import('node:v8')).getHeapStatistics(); const m = process.memoryUsage(); process.stderr.write(`DIAG hubmain heap ${Math.round(v.used_heap_size/1048576)} total ${Math.round(v.total_heap_size/1048576)} ext ${Math.round(m.external/1048576)} ab ${Math.round(m.arrayBuffers/1048576)} rss ${Math.round(m.rss/1048576)}\n`); }, 250).unref();
   const a = ctx.args;
   const env = ctx.env;
   if (a.pos[0] === 'find') return findCmd(ctx);

@@ -139,8 +139,8 @@ function fileStat(file) {
   }
 }
 
-function readSlice(fd, from, length) {
-  const buf = Buffer.alloc(length);
+function readSlice(fd, from, length, into = null) {
+  const buf = into ? into.subarray(0, length) : Buffer.alloc(length);
   let got = 0;
   while (got < length) {
     const n = fs.readSync(fd, buf, got, length - got, from + got);
@@ -158,8 +158,10 @@ function readLines(file, from, take) {
     const size = fs.fstatSync(fd).size;
     let at = from;
     let rest = '';
+    // one buffer for the whole file: a buffer per chunk stays outside the heap until a collection that may not come soon
+    const chunk = at < size ? Buffer.allocUnsafe(Math.min(CHUNK, size - at)) : null;
     while (at < size) {
-      const buf = readSlice(fd, at, Math.min(CHUNK, size - at));
+      const buf = readSlice(fd, at, Math.min(CHUNK, size - at), chunk);
       if (!buf.length) break;
       at += buf.length;
       const cut = buf.lastIndexOf(0x0a);
@@ -257,8 +259,16 @@ function caughtUp(held, files) {
   return held;
 }
 
+// a thread that hands its builds to another one reads the record seldom, and keeping it there would hold the record twice
+let keeping = true;
+export function keepEvents(on) {
+  keeping = on;
+  if (!on) parsed.clear();
+}
+
 export function readEvents(root) {
   const files = eventFiles(root);
+  if (!keeping) return readAll(root, files).events;
   let held = parsed.get(root);
   if (held) held = caughtUp(held, files);
   if (!held) {
@@ -308,27 +318,18 @@ export function newestEventN(root, seen) {
         seen.set(file, at);
       }
       if (st.size > at.size) {
-        const buf = Buffer.alloc(st.size - at.size);
-        let got = 0;
-        const fd = fs.openSync(file, 'r');
-        try {
-          while (got < buf.length) {
-            const k = fs.readSync(fd, buf, got, buf.length - got, at.size + got);
-            if (k === 0) break;
-            got += k;
-          }
-        } finally {
-          fs.closeSync(fd);
-        }
         // a line still being written has no end yet: it is read by the next call
-        const cut = buf.subarray(0, got).lastIndexOf(0x0a);
-        if (cut >= 0) {
-          for (const line of buf.subarray(0, cut).toString('utf8').split('\n')) {
-            const e = parseEvent(line);
-            if (e && e.n > at.n) at.n = e.n;
-          }
-          at.size += cut + 1;
-        }
+        let last = null;
+        const see = (line) => {
+          const e = parseEvent(line);
+          if (e && e.n > at.n) at.n = e.n;
+        };
+        const got = readLines(file, at.size, (line) => {
+          if (last != null) see(last);
+          last = line;
+        });
+        if (last != null && got.done === got.size) see(last);
+        at.size = got.done;
       }
       best = Math.max(best, at.n);
     }

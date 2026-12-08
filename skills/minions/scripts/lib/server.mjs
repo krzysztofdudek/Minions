@@ -9,7 +9,7 @@ import { git } from './git.mjs';
 import { settingsFile } from './machine.mjs';
 import { asset, encodingOf, packed, sendAsset, MOVING } from './wire.mjs';
 import { parseArgs } from './args.mjs';
-import { newestEventN } from './store.mjs';
+import { newestEventN, keepEvents } from './store.mjs';
 import { readDone } from './done.mjs';
 import { sweepOwed } from './owed.mjs';
 import { sweepShown } from './batches.mjs';
@@ -724,6 +724,8 @@ export function silentRefusal(ctx, what, rec, file, again, also = '') {
 }
 
 export async function cmdServe(ctx) {
+  const D = (w) => { if (process.env.MEMDIAG) { const m = process.memoryUsage(); process.stderr.write(`DIAG at ${w} ext ${Math.round(m.external/1048576)} ab ${Math.round(m.arrayBuffers/1048576)} heap ${Math.round(m.heapUsed/1048576)} rss ${Math.round(m.rss/1048576)}\n`); } };
+  D('start');
   const a = ctx.args;
   const file = ctx.local('server.json');
   const { running, silent } = await lookForServer(file);
@@ -786,7 +788,11 @@ export async function cmdServe(ctx) {
   const root = ctx.root;
   const shown = host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host.includes(':') ? `[${host}]` : host;
   const allowHosts = [...a.all('allow-host').map(String).filter(Boolean), shown];
+  D('before keep');
+  keepEvents(false);
+  ctx.invalidate();
   const { server, id, state } = makeServer(root, { allowHosts });
+  D('made');
   try {
     port = await listenFree(server, host, port);
   } catch (e) {
@@ -801,6 +807,7 @@ export async function cmdServe(ctx) {
   writeJson(file, { pid: process.pid, engine: engine.pid, port, url, started: nowIso(), id });
   process.stdout.write(`${url}\n`);
   ctx.quiet = true;
+  if (process.env.MEMDIAG) setInterval(async () => { const v = (await import('node:v8')).getHeapStatistics(); const m = process.memoryUsage(); process.stderr.write(`DIAG main heap ${Math.round(v.used_heap_size/1048576)} total ${Math.round(v.total_heap_size/1048576)} ext ${Math.round(m.external/1048576)} ab ${Math.round(m.arrayBuffers/1048576)} rss ${Math.round(m.rss/1048576)}\n`); }, 300).unref();
   setImmediate(() => { try { state.warm(); } catch {} });
   await new Promise((resolve) => {
     const stop = () => {
