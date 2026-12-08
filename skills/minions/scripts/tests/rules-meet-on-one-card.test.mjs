@@ -30,8 +30,8 @@ test('a rule with two tags reaches a card of either; a tag and an area reach onl
   card(e, 'ui card of b', 'ui', 'b');
   card(e, 'api card of c', 'api', 'c');
   card(e, 'ui card of a', 'ui', 'a');
-  assert.match(e.ok(['decide', 'cards of a or b keep their names', '--scope', 'tag:a', '--scope', 'tag:b']), /D1 recorded: reaches every brief holding tag a or a tag under it, or tag b or a tag under it$/m);
-  assert.match(e.ok(['decide', 'api cards of a keep their routes', '--scope', 'tag:a', '--scope', 'area:api']), /D2 recorded: reaches every brief holding tag a or a tag under it and area api or an area under it$/m);
+  assert.match(e.ok(['decide', 'cards of a or b keep their names', '--scope', 'tag:a', '--scope', 'tag:b']), /D1 recorded: reaches every brief with a card holding tag a or a tag under it, or tag b or a tag under it$/m);
+  assert.match(e.ok(['decide', 'api cards of a keep their routes', '--scope', 'tag:a', '--scope', 'area:api']), /D2 recorded: reaches every brief with a card holding tag a or a tag under it and in area api or an area under it$/m);
   e.ok(['decide', 'reviewers of api cards of a read the routes', '--scope', 'tag:a', '--scope', 'area:api', '--scope', 'reviewer']);
   const wts = {};
   const worker = {};
@@ -50,6 +50,14 @@ test('a rule with two tags reaches a card of either; a tag and an area reach onl
   assert.match(v1, /^- D3 \(lead\) \[tag a · area api\]: reviewers of api cards of a read the routes$/m);
   assert.ok(!has(v4, 3), 'the reviewer of a card of a outside area api does not get it');
   assert.ok(has(v4, 1) && !has(v4, 2));
+}));
+
+test('a rule that meets on cards says what each card is, not that a card holds a card', withEnv({}, (e) => {
+  setup(e);
+  card(e, 'first card', 'api', 'a');
+  card(e, 'second card', 'ui', 'b');
+  assert.match(e.ok(['decide', 'both cards keep their names', '--scope', 'card:1', '--scope', 'card:2']), /^D1 recorded: reaches every brief with a card that is card 1 or a card that came from it, or card 2 or a card that came from it$/m);
+  assert.match(e.ok(['decide', 'the first card keeps its route', '--scope', 'card:1', '--scope', 'area:api']), /^D2 recorded: reaches every brief with a card that is card 1 or a card that came from it and in area api or an area under it$/m);
 }));
 
 test('two cards of one batch that meet the tag and the area separately do not bring the rule into the brief', withEnv({}, (e) => {

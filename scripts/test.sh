@@ -13,7 +13,7 @@ if [ -z "$cid" ]; then
 fi
 tagged='for f in /proc/[0-9]*/environ; do grep -qazx "SUITE_RUN=$1" "$f" 2>/dev/null || continue; p=${f#/proc/}; p=${p%/environ}; c=$(tr "\000" " " 2>/dev/null < "/proc/$p/cmdline"); printf "%s %s\n" "$p" "${c% }"; done'
 listed=$(devcontainer exec --workspace-folder . sh -c "$tagged" sh "$run") || { echo "cannot list the processes of the dev container" >&2; exit 1; }
-alive=$(printf '%s\n' "$listed" | grep -E '[_]engine( |$)|[m]inions[.]mjs serve' || true)
+alive=$(printf '%s\n' "$listed" | grep -E '[_]engine( |$)|[m]inions[.]mjs (serve|hub)( |$)' || true)
 if [ -n "$alive" ]; then
   echo "engines or servers started by this run are still alive in the dev container:" >&2
   echo "$alive" >&2

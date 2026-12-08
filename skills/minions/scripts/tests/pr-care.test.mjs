@@ -258,7 +258,7 @@ test('a decision of the owner that accepts cards from remarks lets them join at 
   e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
   e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
   assert.notEqual(e.run(['decide', 'fixes asked on a pull request join it', '--accepts', 'from:remarks', '--words', 'w']).code, 0);
-  e.ok(['decide', 'fixes asked on a pull request join it', '--accepts', 'from:remark', '--words', 'yes, let them join']);
+  e.ok(['decide', 'fixes asked on a pull request join it', '--scope', 'lead', '--accepts', 'from:remark', '--words', 'yes, let them join']);
   const filed = e.ok(['add', 'a typo', '--plain', 'A word on the page is misspelt.', '--c', '[run] green', '--area', 'pages', '--from', 'B1', '--remark', 'https://forge.example/pull/1#r9'], { env: { MINIONS_BY: 'w1' } });
   assert.match(filed, /^card 2 joins B1, in its pull request https:\/\/forge\.example\/pull\/1/m);
   assert.deepEqual(of(e, 'batch.join').map((x) => x.cards.length), [1]);

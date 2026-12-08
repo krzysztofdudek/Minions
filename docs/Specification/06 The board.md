@@ -196,7 +196,7 @@ A probe written as a script exits 2 when its setup fails, so a fault it cannot r
   The tool runs it at once in the target checkout (or in the current checkout when the call runs inside a checkout of the card's repository) and requires exit 1.
   A probe that passes is refused: `the probe passes already: it shows nothing`.
   A probe that fails with another code is refused too: `the probe shows nothing (R12): it exits 2, not 1: a probe exits 1 to show its fault, and any other failure says it could not run`; filed with a card (`add --probe`, a `found` entry, a gate's defect), the card is filed without it and the answer says why.
-  When the fix of the card is in already (a card reopened after it landed), `--at <commit>` runs the probe in a checkout of that commit, made for the run and removed after it, and requires the non-zero exit there; `probe.add` keeps the commit as `at`.
+  When the fix of the card is in already (a card reopened after it landed), `--at <commit>` runs the probe in a checkout of that commit, made for the run and removed after it, and requires exit 1 there; `probe.add` keeps the commit as `at`.
   Timeout 300 s.
 - The worker of the open batch that holds the card cannot register a probe for it.
 - A probe command names its files with the placeholder `{probes}` (`node {probes}/V2-k3f9a0qz/back-pin.mjs`), which the tool replaces with the record's `probes` directory on the machine that runs it.

@@ -52,7 +52,7 @@ test('list decisions and show --json name a card scope by card numbers, the ones
   assert.deepEqual(e.json(['show', 'D2']).scope, ['worker', 'card:2']);
 }));
 
-test("an agent's ruling with no scope is refused with the scopes to choose from; once and the owner's word still go", withEnv({ git: false }, (e) => {
+test("a ruling with no scope is refused with the scopes to choose from, the owner's words included; once and a scope still go", withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a card', '--area', 'ui', '--tag', 'ux', '--c', 'works', '--words', 'w']);
   const r = e.run(['decide', 'keep it short']);
@@ -64,14 +64,31 @@ test("an agent's ruling with no scope is refused with the scopes to choose from;
   assert.match(r.all, /try: minions decide "keep it short" --scope card:<cards>/);
   assert.equal(e.events().filter((x) => x.do === 'decision').length, 0);
   assert.match(e.ok(['decide', 'a note', '--scope', 'once']), /D1 recorded: reaches nobody/);
-  assert.match(e.ok(['decide', 'keep it short', '--words', 'short']), /D2 recorded: reaches the lead/);
+  assert.match(e.ok(['decide', 'keep it short', '--scope', 'lead', '--words', 'short']), /D2 recorded: reaches the lead/);
+}));
+
+test("the owner's words need a scope too: with none nothing is recorded, and the refusal lists the open tags as a tree, the areas and how to say everywhere", withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'a card', '--area', 'ui', '--tag', 'release:0.4.0', '--tag', 'feature:x', '--c', 'works', '--words', 'w']);
+  e.ok(['tag', 'feature:x', '--parent', 'release:0.4.0', '--words', 'w']);
+  const before = e.events().length;
+  const r = e.run(['decide', 'keep it short', '--words', 'short']);
+  assert.equal(r.code, 1);
+  assert.equal(e.events().length, before);
+  assert.match(r.all, /a ruling of yours says what it is about: give --scope/);
+  assert.match(r.all, /^ {4}release:0\.4\.0$/m);
+  assert.match(r.all, /^ {6}feature:x$/m);
+  assert.match(r.all, /area:<a> \(here: ui\)/);
+  assert.match(r.all, /^ {2}all \(everywhere, every brief: say it outright with --scope all\)$/m);
+  assert.match(r.all, /try: minions decide "keep it short" .*--scope card:<cards>/);
+  assert.match(e.ok(['decide', 'keep it short', '--scope', 'all', '--words', 'short']), /D1 recorded: reaches every brief/);
 }));
 
 test("agents' rulings are in no digest; list decisions and the page keep them, and the owner overturns one in one move; briefs stop carrying it", withEnv({}, async (e) => {
   setup(e);
   family(e);
   e.ok(['decide', 'dates stay as written', '--scope', 'card:1']);
-  e.ok(['decide', 'keep it short', '--words', 'short']);
+  e.ok(['decide', 'keep it short', '--scope', 'lead', '--words', 'short']);
   assert.doesNotMatch(e.ok(['next']), /decided without asking|on the owner/);
   assert.doesNotMatch(e.ok(['owner']), /decided without asking|dates stay as written/);
   assert.match(e.ok(['list', 'decisions']), /dates stay as written/);
@@ -402,10 +419,10 @@ test('a new ruling prints the rulings in force that overlap its scope', withEnv(
 
 test('a decision until a date reaches briefs before that day and nobody from its start, and keeps what it let in before', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  const refused = (day) => e.run(['decide', 'no releases', '--until', day, '--words', 'w']);
+  const refused = (day) => e.run(['decide', 'no releases', '--until', day, '--scope', 'lead', '--words', 'w']);
   assert.match(refused('2999-02-30').all, /is no date of the calendar/);
   assert.match(refused('2020-01-01').all, /would never be in force/);
-  assert.match(e.ok(['decide', 'take defects', '--accepts', 'kind:defect', '--until', '2999-01-01', '--words', 'w']), /D1 recorded: reaches the lead, until 2999-01-01/);
+  assert.match(e.ok(['decide', 'take defects', '--accepts', 'kind:defect', '--until', '2999-01-01', '--scope', 'lead', '--words', 'w']), /D1 recorded: reaches the lead, until 2999-01-01/);
   assert.equal(e.json(['show', 'D1']).inForce, true);
   e.ok(['add', 'it breaks', '--kind', 'defect', '--c', 'works', '--plain', 'The page breaks when you open it.', '--by', 'finder']);
   assert.equal(e.json(['show', '1']).column, 'ready');

@@ -45,7 +45,7 @@ export const COMMANDS = {
   probes: { usage: 'probes', read: true, run: lazy(V, 'cmdProbes') },
   exhibit: { usage: 'exhibit <card> <file> [--caption "…"]', run: lazy(B, 'cmdExhibit') },
   import: { usage: 'import jarl <loop folder> [--dry] [--kind <jarl kind>=<card kind>]… [--ref <system>=<pattern>]… --words "…"', booleans: ['dry'], run: lazy('./import.mjs', 'cmdImport') },
-  decide: { usage: 'decide "<text>" [--scope <s>]… [--replaces <D>] [--over <D>] [--accepts "<selector>"] [--until <card, tag or date>] [--boundary]', booleans: ['boundary'], run: lazy(B, 'cmdDecide') },
+  decide: { usage: 'decide "<text>" --scope <s>… [--replaces <D>] [--over <D>] [--accepts "<selector>"] [--until <card, tag or date>] [--boundary]', booleans: ['boundary'], run: lazy(B, 'cmdDecide') },
   narrow: { usage: 'narrow <D> --scope <s>…   or   narrow <D> --back', booleans: ['back'], run: lazy(B, 'cmdNarrow') },
   overturn: { usage: 'overturn <D> --words "…" ["<what holds instead>"]', run: lazy(B, 'cmdOverturn') },
   ask: { usage: 'ask "<question>?" --context "<what he needs to know>" --option "<choice> => <what it leads to>"… --recommend <n> --because "<why>" (--meanwhile <n> | --blocks <cards or references> | --nothing-waits) [--look <card>/<exhibit>|<http address>]… [--not-before <a date, a card or a tag>] [--act "<option> <act> <what it acts on>"]… [--card <card> | --tag <tag>] [--rewrites <Q>] [--remark <address> --from <B>]   or   ask "<question>" --to lead|outside [--who "<who outside>"] [--default "<what happens meanwhile>"] [--option "<a choice>"]… [--blocks <cards or references>]', booleans: ['nothing-waits'], run: lazy(B, 'cmdAsk') },

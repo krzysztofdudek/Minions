@@ -27,7 +27,7 @@ You carry batch B3 on the board "<goal, cut to 120 characters>". Work only in <w
    done when:
    1. [run:fast] <text>
    2. [see] <text>
-   3. probe P4 passes: `<command>` (fails now; you cannot change it)
+   3. probe P4 passes: `<command>` (fails now; if it cannot pass as written, replace it as the rules above say)
 
 ## What came back                       (only when the batch came back, also after a takeover)
 - landing check red (R31): <tail, cut to 600 characters>

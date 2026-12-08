@@ -77,7 +77,7 @@ One question at a time, with your default. A question never stops the work. Neve
 
 1. **File first.** Everything anybody saw or asked becomes a card before anything is touched: `minions add "<title>" --plain "…" --why "…" --c "[run] …" --c "[see] …"`. Many at once: write a JSON list to a file (each card with `"plain"`) and run `minions add --file <path>`.
 2. **A card filed without his words speaks to him.** `--plain` is what the owner reads first: one to three sentences in the language of his own words on this board, saying what goes wrong or what he gains, when he would meet it, and what he loses if it is not done. No file, function or setting names, no card or batch numbers, none of the tool's own terms. The title and `--why` stay for agents. The tool refuses a card filed without his words, and every `found` entry and finding, when the plain line is missing. A card that has none may get one at any time without his words: `minions edit <card> --plain "…"`.
-3. **A card says how it is proved.** `[run]` a check the tool runs, `[see]` someone who is not the author looks, `[owner]` he ticks, and only for what needs his eyes or his judgement: what a check, a command or someone's look can observe is `[run]` or `[see]`. An `[owner]` criterion also says what he looks at and where. A defect comes with a probe when one command can show it: `--probe "<command that fails now>"`.
+3. **A card says how it is proved.** `[run]` a check the tool runs, `[see]` someone who is not the author looks, `[owner]` he ticks, and only for what needs his eyes or his judgement: what a check, a command or someone's look can observe is `[run]` or `[see]`. An `[owner]` criterion also says what he looks at and where. A defect comes with a probe when one command can show it: `--probe "<command that exits 1 now>"`.
 4. **Class is the risk.** `routine` when a check catches a mistake, `critical` for security, a record format, a contract, anything that protects or cannot be undone, `standard` for the rest.
 5. **Difficulty is the kind of work, and it chooses the agent** (through the card's pick, below under What to start). Set it when you shape the card: `--difficulty mechanical` for a change with one obvious way, `ordinary` (the default) for usual work, `hard` where the worker has to design or to find a cause, `hardest` where a miss costs the most to find. It says how hard the work is; class says how much a mistake would cost. A batch takes the hardest of its cards and its reviewer one step above.
 6. **Area is the territory.** Cards with one area go to one worker; two batches never share an area.
@@ -196,7 +196,7 @@ An analysis session that hands a plan back to him follows the same rules as the 
 Whether what you prepare falls into Ready is how the owner sets you up. It takes one decision of his, with his words. He says: "Let what the Jira pass files from Jira go into work."
 
 ```
-minions decide "What the Jira pass files from Jira may be worked" --accepts "by:jira-pass ref:jira" --words "Let what the Jira pass files from Jira go into work."
+minions decide "What the Jira pass files from Jira may be worked" --scope lead --accepts "by:jira-pass ref:jira" --words "Let what the Jira pass files from Jira go into work."
 D1 recorded: reaches the lead
 ```
 
@@ -210,7 +210,7 @@ minions add "Totals round wrong" --plain "A total can be off by one cent." --c "
 He takes it back by replacing the decision with one that accepts nothing: "Stop letting the Jira pass into work by itself."
 
 ```
-minions decide "The Jira pass files ideas again" --replaces D1 --words "Stop letting the Jira pass into work by itself."
+minions decide "The Jira pass files ideas again" --scope lead --replaces D1 --words "Stop letting the Jira pass into work by itself."
 D2 recorded: reaches the lead · replaces D1
 ```
 

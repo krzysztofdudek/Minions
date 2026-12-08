@@ -13,14 +13,14 @@ test('next and the session context print every rule in force for the console, on
     assert.match(text, /^- D7 \(lead\): rule 7 second line of 7$/m);
     assert.doesNotMatch(text, /more: .*list decisions/);
   }
-  e.ok(['decide', 'never push', '--boundary', '--words', 'no push']);
+  e.ok(['decide', 'never push', '--boundary', '--scope', 'all', '--words', 'no push']);
   assert.deepEqual(numbers(e.ok(['next'])), [8, 7, 6, 5, 4, 3, 2, 1]);
   assert.deepEqual(numbers(context(e)), [8, 7, 6, 5, 4, 3, 2, 1]);
 }));
 
 test('a session context too long for its limit leaves out the oldest rules and keeps the newest and the closing lines', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['decide', 'never push', '--boundary', '--words', 'no push']);
+  e.ok(['decide', 'never push', '--boundary', '--scope', 'all', '--words', 'no push']);
   for (let i = 2; i <= 50; i++) e.ok(['decide', `rule ${i} ${'x'.repeat(150)}`, '--scope', 'lead']);
   assert.equal(numbers(e.ok(['next'])).length, 50);
   const text = context(e);

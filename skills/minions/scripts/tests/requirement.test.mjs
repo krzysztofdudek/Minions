@@ -14,7 +14,7 @@ test('a requirement moves through ideas, considering and agreed; only the owner\
   assert.match(e.ok(['accept', '1', '--words', 'agreed with the client']), /^accepted 1: agreed/m);
   assert.equal(e.json(['show', '1']).column, 'agreed');
   assert.match(e.ok(['show', '1']), /^requirement: agreed · nothing cut from it yet · cutting not finished · no \[run\] or \[see\] criterion of its own: only the owner's tick delivers it$/m);
-  e.ok(['decide', 'agreed requirements come in', '--accepts', 'kind:requirement', '--words', 'let them in']);
+  e.ok(['decide', 'agreed requirements come in', '--scope', 'lead', '--accepts', 'kind:requirement', '--words', 'let them in']);
   assert.match(e.ok(['add', 'credit notes show the tax', '--kind', 'requirement', '--plain', PLAIN]), /^2 agreed \(rule D1\) · nothing cut from it yet · /m);
   assert.match(e.ok(['add', 'a task', '--plain', PLAIN, '--c', '[see] it works']), /^3 ready \(open intake\)/m);
 }));

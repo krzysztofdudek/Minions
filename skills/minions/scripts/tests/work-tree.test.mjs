@@ -85,7 +85,7 @@ function world(e) {
   e.ok(['decide', 'No new sign-in screens in this release', '--scope', 'tag:release:1', '--words', 'no new sign-in']);
   e.ok(['decide', 'Feature a keeps the old layout', '--scope', 'tag:feature:a', '--words', 'keep the layout']);
   e.ok(['decide', 'Pieces are drawn small', '--scope', 'tag:piece:a1x', '--by', 'lead']);
-  e.ok(['decide', 'Never touch the payments', '--boundary', '--words', 'never the payments']);
+  e.ok(['decide', 'Never touch the payments', '--boundary', '--scope', 'all', '--words', 'never the payments']);
   const piece = 61;
   e.ok(['ask', 'Which size should the piece be?', ...parts({ blocks: String(piece) })]);
   const dones = [281, 282, 283, 284, 285].map((no) => lands(e, no));

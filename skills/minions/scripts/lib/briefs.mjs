@@ -194,7 +194,7 @@ export function workerBrief(ctx, batch) {
     const vars = { probes: probesDir(ctx.root), dir: batch.worktree ?? ctx.repoDir(batch.repo ?? null, { quiet: true }), root: ctx.root };
     for (const pid of c.probes) {
       const p = b.probes.get(pid);
-      if (p && !p.retired) items.push(`probe P${p.no} passes: \`${substitute(p.cmd, vars)}\` (fails now; you cannot change it)`);
+      if (p && !p.retired) items.push(`probe P${p.no} passes: \`${substitute(p.cmd, vars)}\` (fails now; if it cannot pass as written, replace it as the rules above say)`);
     }
     if (items.length) {
       cl.push('   done when:');

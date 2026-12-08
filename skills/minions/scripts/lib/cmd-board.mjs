@@ -1387,22 +1387,42 @@ export function reachText(b, d) {
   if (day && !d.ended && !b.decisionInForce(d)) return `reaches nobody (ended at the start of ${day})`;
   const roles = r.roles.includes('all') ? 'every brief' : r.roles.map((x) => (x === 'lead' ? 'the lead' : x + 's')).join(' and ');
   const one = (f) => (f.startsWith('card:') ? `card ${b.cardsOf(f.slice(5).split(',')).map((c) => c.no).join(' ')} or a card that came from it` : f.startsWith('tag:') ? `tag ${f.slice(4)} or a tag under it` : f.startsWith('area:') ? `area ${f.slice(5)} or an area under it` : f.replace(':', ' '));
-  const filters = b.clauses(d).map((cl) => cl.map(one).join(', or ')).join(' and ');
-  return `reaches ${roles}${filters ? ` holding ${filters}` : ''}${d.boundary ? ', printed first' : ''}${day ? `, until ${day}` : ''}`;
+  // A card holds a tag and sits in an area; it is never said to hold another card, so each ground of a rule that meets on one card says what the card is.
+  const verb = { card: 'that is', tag: 'holding', area: 'in' };
+  const onOneCard = d.meets && r.filters.length > 1;
+  const filters = b.clauses(d).map((cl) => {
+    const text = cl.map(one).join(', or ');
+    return onOneCard ? `${verb[cl[0].slice(0, cl[0].indexOf(':'))] ?? 'holding'} ${text}` : text;
+  }).join(' and ');
+  return `reaches ${roles}${filters ? ` ${onOneCard ? 'with a card' : 'holding'} ${filters}` : ''}${d.boundary ? ', printed first' : ''}${day ? `, until ${day}` : ''}`;
 }
 
 function scopeChoices(b) {
   const live = [...b.cards.values()].filter((c) => c.mark !== 'dropped');
   const areas = [...new Set(live.map((c) => c.area).filter(Boolean))].sort();
   const tags = b.seriesTags().filter((t) => !b.tagInClosedBranch(t));
+  const tree = openTagTree(b, tags);
+  const shown = tree.length > 12 ? [...tree.slice(0, 12), `and ${tree.length - 12} more`] : tree;
   const some = (list) => (list.length > 8 ? `${list.slice(0, 8).join(', ')} and ${list.length - 8} more` : list.join(', '));
   return [
     'card:<cards> (the cards it is about and every card that came from them)',
     `area:<a>${areas.length ? ` (here: ${some(areas)})` : ''}`,
-    `tag:<t>${tags.length ? ` (here: ${some(tags)})` : ''}`,
-    'lead, worker, reviewer or all (whom it reaches)',
+    tags.length ? 'tag:<t> (a rule on a tag reaches the cards under it too; the open tags as a tree:)' : 'tag:<t> (no tag is open yet)',
+    ...shown.map((l) => `  ${l}`),
+    'lead, worker or reviewer (whom it reaches)',
+    'all (everywhere, every brief: say it outright with --scope all)',
     'once (recorded, reaches nobody)',
-  ].join('; ');
+  ];
+}
+
+function openTagTree(b, tags) {
+  const open = new Set(tags);
+  const seen = new Set();
+  const walk = (tag, depth) => {
+    seen.add(tag);
+    return [`${'  '.repeat(depth)}${tag}`, ...b.tagChildren(tag).filter((c) => open.has(c) && !seen.has(c)).flatMap((c) => walk(c, depth + 1))];
+  };
+  return tags.filter((t) => !open.has(b.tagParent(t))).flatMap((t) => (seen.has(t) ? [] : walk(t, 0)));
 }
 
 function overlapLines(b, d) {
@@ -1474,8 +1494,8 @@ export function cmdDecide(ctx) {
   }
   accepts ??= ctx.keptAccepts;
   if (a.bool('boundary')) ctx.requireOwner('a boundary');
-  if (!a.has('scope') && !ctx.isOwner) throw new Refusal(`a ruling of yours says what it is about: give --scope, as many as it needs. Scopes: ${scopeChoices(b)}; nothing is recorded`, ctx.retry('--scope card:<cards>', { drop: ['scope'] }));
-  const scope = parseScopes(ctx, a.all('scope'));
+  const scope = a.has('scope') ? parseScopes(ctx, a.all('scope')) : [];
+  if (!scope.length) throw new Refusal(`a ruling of yours says what it is about: give --scope, as many as it needs. Scopes:\n${scopeChoices(b).map((l) => `  ${l}`).join('\n')}\nnothing is recorded`, ctx.retry('--scope card:<cards>', { drop: ['scope'] }));
   for (const f of scope.filter((x) => x.startsWith('tag:'))) {
     const tag = f.slice(4);
     const closed = b.closedAbove(tag);
@@ -1487,6 +1507,10 @@ export function cmdDecide(ctx) {
     const p = parseLabel(u);
     if (/^\d{4}-\d{2}-\d{2}$/.test(u)) until = untilDate(ctx, u);
     else until = p && p.kind === 'card' && (!p.alias || b.find('card', p.no)) ? ctx.resolve(u, ['card']).id : 'tag:' + tagArg(ctx, u);
+    if (until.startsWith('tag:')) {
+      const closed = b.closedAbove(until.slice(4));
+      if (closed) throw new Refusal(`${closed === until.slice(4) ? `the tag ${closed} is closed` : `the tag ${until.slice(4)} stands under ${closed}, which is closed`}: a rule that lasts until it would end at once and reach nobody, since the rules of ${closed} have ended; nothing is recorded`, 'use an open tag, a date or a card instead');
+    }
   }
   const over = overArg(ctx, { scope, boundary: a.bool('boundary'), replaces });
   const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), over: over.length ? over.map((x) => x.id) : undefined, accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined, meets: 'card' }]);

@@ -130,7 +130,7 @@ test('one hop: a decision that accepts defects lets a defect found in a fix in',
   ownerCardFixed(e);
   work(e, 2, 'B2');
   const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
-  e.ok(['decide', 'fix every defect', '--accepts', 'kind:defect', '--words', 'every defect is worked']);
+  e.ok(['decide', 'fix every defect', '--scope', 'lead', '--accepts', 'kind:defect', '--words', 'every defect is worked']);
   assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'the fix broke the footer', '--kind', 'defect', '--caused-by', '2', '--probe', fail]), /^3 ready \(rule D1\)/m);
   assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'the fix looks off', '--kind', 'defect', '--caused-by', '2']), /^4 ready \(rule D1\)/m);
 }));

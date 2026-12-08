@@ -1513,8 +1513,16 @@ function checkTip(ctx, batch, wt, tip, merged, items) {
   }
 }
 
-// each check red on the target by itself gets one open defect: the one filed for it before while it is open, else a new one from the red run
-function recordKnown(ctx, batch, v, tip) {
+// each check red on the target by itself gets one open defect: the one filed for it before while it is open, else a new one from the red run.
+// A probe's defect carries the probe's command and is registered in a folder at the tip: where the probe is red, not in the batch's checkout
+function recordKnown(ctx, batch, v, tip, repoDir) {
+  if (!v.found.some((f) => f.probe)) return recordKnownAt(ctx, batch, v, tip, null);
+  const made = atCommit(ctx, repoDir, `${ctx.board().loop}-B${batch.no}-known`, tip, (dir) => recordKnownAt(ctx, batch, v, tip, dir));
+  if (!made.made) throw new Refusal(`B${batch.no} not landed: ${made.lines.join('; ')}`, `do: look at ${repoDir}, then ${ctx.cmd(`land B${batch.no}`)}`);
+  return [...made.value, ...made.lines];
+}
+
+function recordKnownAt(ctx, batch, v, tip, dir) {
   const lines = [];
   const target = ctx.board().branchOf(batch.repo ?? null);
   for (const f of v.found) {
@@ -1529,7 +1537,7 @@ function recordKnown(ctx, batch, v, tip) {
       const [res] = fileCards(ctx, [{
         title: `${target} is red by itself: ${p ? `P${p.no} (card ${pc.no}: ${pc.title})` : f.check} fails on ${short(tip)}`,
         why: `${p ? `the standing probe P${p.no}` : `the landing check ${f.check}`} is ${f.run ? 'red' : 'unable to run'} on ${target} with no batch merged (${f.run ? `R${f.run.no}` : `git could not check out ${short(tip)}`}, seen while landing B${batch.no}); until it is green on ${target} it is known and charges no landing`,
-        criteria: [p ? `[run] P${p.no} is green on ${target}` : `[run:${f.check}] ${f.check} is green on ${target}`], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags: [], after: [], caused_by: [],
+        criteria: p ? [] : [`[run:${f.check}] ${f.check} is green on ${target}`], fallback: true, probe: p ? p.cmd : null, probeOpts: p ? { cwd: dir, where: 'target' } : undefined, class: null, kind: 'defect', area: null, tags: [], after: [], caused_by: [],
         from: `R${run.no}`, repo: batch.repo ?? null, top: true, done: false,
       }], { silent: true, plainByLead: true });
       card = res.card;
@@ -1568,7 +1576,7 @@ function mergeChecked(ctx, batch, { repoDir, tip, reported, target }) {
   if (markers.length && !b.markersCleared(batch, markers)) return { answer: markersBack(ctx, batch, wt, markers, `${target} was not touched`) };
   const onTip = !isAncestor(repoDir, reported, tip) || b.broughtNothing(batch) ? (items) => checkTip(ctx, batch, wt, tip, commit, items) : null;
   const v = verifyLanding(ctx, batch, wt, { onTip });
-  const known = recordKnown(ctx, batch, v, tip);
+  const known = recordKnown(ctx, batch, v, tip, repoDir);
   if (v.red) {
     backToBranch(wt, batch.branch);
     ctx.append([{ do: 'batch.fail', batch: batch.id, kind: v.red.kind, detail: v.red.detail ?? v.red.text, run: v.red.run.id }]);

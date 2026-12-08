@@ -87,7 +87,7 @@ test('every rule in a brief names its ground, widest first, and the brief says t
   e.ok(['decide', 'workers write short commits', '--scope', 'worker']);
   e.ok(['decide', 'the shop keeps its prices', '--scope', 'area:shop']);
   e.ok(['decide', 'feature x keeps its flag', '--scope', 'tag:feature:x']);
-  e.ok(['decide', 'never push', '--boundary', '--words', 'nie pushuj']);
+  e.ok(['decide', 'never push', '--boundary', '--scope', 'all', '--words', 'nie pushuj']);
   e.ok(['dispatch', '3']);
   const brief = e.ok(['brief', 'B1']);
   assert.match(brief, /## Boundaries\n- D8 \(owner: "nie pushuj"\): never push\n/);

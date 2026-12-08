@@ -68,7 +68,7 @@ test('cards go in one file with documents, exhibits and links, and arrive as ide
 test('a rule of the taking board lets sent cards in, and the owner\'s words keep their series', two((a, b, file) => {
   twoToTest(a);
   a.ok(['send', '1', '--to', file('c.json')]);
-  b.ok(['decide', 'take what the main board sends', '--accepts', 'by:board*', '--words', 'let them in']);
+  b.ok(['decide', 'take what the main board sends', '--scope', 'lead', '--accepts', 'by:board*', '--words', 'let them in']);
   assert.match(b.ok(['take', file('c.json')]), /^1 ready \(rule D1\)/m);
   a.ok(['send', '2', '--to', file('d.json')]);
   b.ok(['take', file('d.json'), '--words', 'work this one']);

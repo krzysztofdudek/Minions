@@ -145,8 +145,8 @@ function hunt(ctx, g, red, tip, dir, repo, repoDir) {
   return out;
 }
 
-function brokeText(b, landing) {
-  return landing.batches.length ? `${landing.batches.map((x) => `B${x.no}`).join(' ')} landed` : `${short(landing.commit)}`;
+function brokeText(b, landing, target) {
+  return landing.batches.length ? `${landing.batches.map((x) => `B${x.no}`).join(' ')} landed` : `${short(landing.commit)} pushed straight to ${target}`;
 }
 
 // one card for each part that broke: a probe's card carries that probe's command, red now, so its fix lands only once the command passes
@@ -156,9 +156,9 @@ function fileDefects(ctx, g, repo, { tip, found, red, since, dir }) {
   const named = found?.red ?? red;
   const landing = found?.landing ?? null;
   const cards = landing ? landing.batches.flatMap((x) => b.cardsOf(x.active)) : [];
-  const since_ = landing ? ` since ${brokeText(b, landing)}` : '';
+  const since_ = landing ? ` since ${brokeText(b, landing, target)}` : '';
   const how = found
-    ? `halving the landings since its last green run at ${short(found.bound.commit)} (R${found.bound.no}) found ${brokeText(b, found.landing)}${cards.length ? ` (cards ${cards.map((c) => c.no).join(' ')})` : ''}`
+    ? `halving the landings since its last green run at ${short(found.bound.commit)} (R${found.bound.no}) found ${brokeText(b, found.landing, target)}${cards.length ? ` (cards ${cards.map((c) => c.no).join(' ')})` : ''}`
     : `no run of it is known green on ${target}, so no landing is named`;
   const head = `${gateText(g)} ran on ${target} at ${short(tip)} after ${plural(since, 'landing')} and found ${red.map((x) => partText(b, g, x.part)).join(' ')} red (${red.map((x) => `R${x.run.no}`).join(' ')})`;
   const tail = 'a red interval gate stops no landing: the other agents are told it is known and being fixed';
@@ -243,7 +243,7 @@ function gateAt(ctx, repo, repoDir, g) {
   }]);
   const out = [`${head}: RED ${at.red.map((x) => `${partText(b, g, x.part)} (R${x.run.no})`).join(' ')}`];
   if (stillKnown.length) out.push(`known and being fixed: ${stillKnown.map((x) => `${partText(b, g, x.part)} by card ${known.get(keyOf(g, x.part)).no}`).join(', ')}`);
-  for (const f of filed) out.push(`${f.found ? `${brokeText(b, f.found.landing)} and broke ${partText(b, g, f.part.part)}` : `no green run of ${partText(b, g, f.part.part)} is known`}: filed card ${f.card.no} at the top of Ready; landings go on`);
+  for (const f of filed) out.push(`${f.found ? `${brokeText(b, f.found.landing, b.branchOf(repo))} and broke ${partText(b, g, f.part.part)}` : `no green run of ${partText(b, g, f.part.part)} is known`}: filed card ${f.card.no} at the top of Ready; landings go on`);
   return [...out, ...waiting(), ...lines];
 }
 
