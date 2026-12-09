@@ -25,8 +25,6 @@ const heapAfterGc = () => {
 const has = (file) => `node -e "process.exit(require('fs').existsSync('${file}')?0:1)"`;
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 const MB = 1024 * 1024;
-const spaces = () => v8.getHeapSpaceStatistics().map((s) => `${s.space_name.replace('_space', '')} ${Math.round(s.space_used_size / MB)}`).join(', ');
-const layout = (e) => { const d = path.join(e.dir, '.minions', 'events'); return fs.readdirSync(d).map((f) => `${f} ${fs.statSync(path.join(d, f)).size}`).join(', '); };
 
 function work(e, card, batch, change, probe) {
   const no = e.ok(['add', `card ${card}`, '--c', '[run] green', '--area', `a${card}`, ...(probe ? ['--probe', probe] : []), '--words', 'w']).match(/^(\d+) /m)[1];
@@ -63,7 +61,7 @@ function ready(e, batches) {
   lengthen(e);
 }
 
-// live objects are counted as well as the heap: on Node 20 a heap reading came out at zero or below for a board that holds tens of megabytes, so a heap reading alone cannot tell a held board from a freed one
+// the board and its record are counted as live objects, not measured in heap bytes: on Node 20 a heap reading came out at zero or below for a board that holds tens of megabytes
 // the record freezes its events as it reads them, so they are marked as they are parsed
 class Read {}
 const live = (ctor) => v8.queryObjects(ctor, { format: 'count' });
@@ -88,25 +86,22 @@ function landingWaits(e, act) {
   forgetProcessCaches();
   const ctx = engineCtx(e.dir, e.env());
   forgetEvents(e.dir);
-  const bare = heapAfterGc();
-  const bareSpaces = spaces();
-  ctx.board();
-  const held = heapAfterGc() - bare;
-  assert.ok(held > 20 * MB, `the board and its read of the record take ${Math.round(held / MB)} MB of heap (bare ${Math.round(bare / MB)} MB; spaces before ${bareSpaces}, after ${spaces()}; files ${layout(e)})`);
+  marking(() => ctx.board());
+  heapAfterGc();
+  const held = { boards: live(Board), reads: live(Read) };
+  assert.ok(held.boards > 0 && held.reads > 0, `the board and its read of the record are not counted while held (${held.boards} boards, ${held.reads} events)`);
   ctx.invalidate();
   forgetEvents(e.dir);
   ctx.freeWhileWaiting = true;
-  const at = [];
   const waited = [];
   const before = ctx.beforeWait.bind(ctx);
   ctx.beforeWait = () => {
     before();
-    at.push(heapAfterGc() - bare);
+    heapAfterGc();
     waited.push({ boards: live(Board), reads: live(Read) });
   };
   marking(() => act(ctx));
   assert.ok(waited.length > 0, 'the landing waited on its checks');
-  for (const used of at) assert.ok(used < held / 4, `while a check runs the landing holds ${Math.round(used / MB)} MB of heap, against ${Math.round(held / MB)} MB for the board (bare ${Math.round(bare / MB)} MB; files ${layout(e)})`);
   for (const w of waited) {
     assert.equal(w.boards, 0, 'a wait lets go of the board the landing held');
     assert.equal(w.reads, 0, 'a wait lets go of the record the landing read');
