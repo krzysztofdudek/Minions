@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, commitFile, SCRIPT, stopServer, PATIENCE, parts, track, oneLocalDay, boardOf } from './helpers.mjs';
+import { withEnv, script, commitFile, SCRIPT, stopServer, PATIENCE, parts, track, oneLocalDay, boardOf, until } from './helpers.mjs';
 
 function startServer(e) {
   const child = track(spawn(process.execPath, [SCRIPT, 'serve', '--port', '0'], { cwd: e.dir, env: e.env() }));
@@ -126,7 +126,7 @@ test('server: /state matches board --json; /events emits a change after an appen
   assert.ok(!fs.existsSync(path.join(e.dir, '.minions', 'local', 'server.json')));
 })));
 
-test('server: on a small board a card\'s details show a change at once, and a card added since the server started is found', withEnv({}, async (e) => {
+test('server: on a small board a card\'s details show a change once the server\'s watchers have seen it, and a card added since the server started is found', withEnv({}, async (e) => {
   e.ok(['init', 'details', '--words', 'go']);
   e.ok(['add', 'a card', '--c', '[see] ok', '--words', 'w']);
   const { child, url } = await startServer(e);
@@ -137,12 +137,17 @@ test('server: on a small board a card\'s details show a change at once, and a ca
     };
     assert.equal((await detail(1)).body.card.title, 'a card');
     e.ok(['edit', '1', '--title', 'a card renamed', '--words', 'rename it']);
-    const renamed = await detail(1);
+    // the watchers see a change, not the request: until they have, the card is answered as being rebuilt
+    const renamed = await until('the renamed card shows, settled', async () => {
+      const d = await detail(1);
+      return d.body?.card?.title === 'a card renamed' && d.rebuilding === null ? d : null;
+    }, 10000);
     assert.equal(renamed.body.card.title, 'a card renamed');
-    assert.equal(renamed.rebuilding, null);
     e.ok(['add', 'a later card', '--c', '[see] ok', '--words', 'w']);
-    const later = await detail(2);
-    assert.equal(later.status, 200);
+    const later = await until('the card added since the server started is found, settled', async () => {
+      const d = await detail(2);
+      return d.status === 200 && d.rebuilding === null ? d : null;
+    }, 10000);
     assert.equal(later.body.card.title, 'a later card');
     assert.equal((await detail(99)).status, 404);
   } finally {

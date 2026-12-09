@@ -43,12 +43,12 @@ function packsOf(board) {
   return { identity: Buffer.from(json), br: packed(json, 'br', MOVING) };
 }
 
-const sigOf = (root) => crypto.createHash('sha1').update(stateSignature(root, process.env)).digest('hex');
+const sigOf = (job) => crypto.createHash('sha1').update(stateSignature(job.root, process.env, job.change)).digest('hex');
 const current = (rec, sig, job) => !!rec && rec.sig === sig && rec.drops === job.drops && realMs() - rec.at < job.maxAge;
 
 // the build is redone when the board changed, when the server dropped it, or when it is older than the server allows
 function ensure(job) {
-  const sig = sigOf(job.root);
+  const sig = sigOf(job);
   if (current(record, sig, job)) return { rec: record, sig, built: false };
   const at = realMs();
   // the build it replaces is let go first: the two together held twice the board while the new one was made
@@ -143,7 +143,7 @@ function refold(job, sig) {
 }
 
 function readable(job) {
-  const sig = sigOf(job.root);
+  const sig = sigOf(job);
   const fresh = current(reading, sig, job);
   if (!fresh) refold(job, sig).catch(() => {});
   return fresh;
