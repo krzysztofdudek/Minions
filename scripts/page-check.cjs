@@ -6,6 +6,7 @@ const [W, H] = (process.env.SIZE || '1440x900').split('x').map(Number);
 const SHOTS = (process.env.SHOTS || '/tmp') + '/';
 const tag = W + 'x' + H;
 const phone = W < 760;
+const desktop = W >= 760;
 const compact = W < 1000;
 
 let pass = 0;
@@ -133,6 +134,28 @@ const SCREENS = [['work', 'w'], ['turn', 't'], ['rules', 'r'], ['health', 'h']];
     const changed = await page.$$eval('#plan-b .cd[data-chg] [data-k^="tc-"]', (x) => x.map((e) => e.textContent));
     ok(/view=changed/.test(await hash(page)) && /Changed/.test(await page.textContent('#wlim')) && changed.length >= 1, 'the Changed view shows the cards that changed: ' + changed.length + ' ' + (await page.textContent('#wlim')).slice(0, 80));
     ok(await page.$$eval('#plan-b .cd[data-chg]', (x) => x.some((e) => e.dataset.chg.split(' ').includes('new'))), 'the Changed view marks a card filed since as new');
+    const step8 = await page.evaluate(() => {
+      const e = [...document.querySelectorAll('#plan-b .cd[data-chg] [data-k^="tc-"]')].find((x) => x.textContent.includes('Step 8 of release 0.5:'));
+      return e ? e.dataset.k : null;
+    });
+    // the page records the look when it reloads; the card must change after that and the page must not reload again
+    await page.reload();
+    await settle(page, 900);
+    if (step8) await ask('edit', step8.split('-').pop(), '--plain', 'Step 8 of release 0.5: what the owner typed stays after a reload, a restart and a new tab.', '--words', 'a new tab');
+    if (!/view=changed/.test(await hash(page))) await page.click('[data-k="wv-changed"]');
+    await settle(page, 1200);
+    const reworded = await until(() => page.$('#plan-b .cd[data-chg~="reworded"] [data-k^="tc-"]'), 8000);
+    ok(!!reworded, 'the Changed view has a reworded card to tap');
+    if (reworded) {
+      await reworded.click();
+      await settle(page, 900);
+      const diff = await until(() => page.$('#insp [data-k="card-diff"]'));
+      const dt = diff ? await diff.textContent() : '';
+      ok(/−\s*for the owner: Step 8 of release 0\.5: what the owner typed stays on the page after a reload\./.test(dt) && /\+\s*for the owner: Step 8 of release 0\.5: what the owner typed stays after a reload, a restart and a new tab\./.test(dt), 'a tap on a reworded card shows the part before and after: ' + dt);
+      await shot(page, 'work-changed');
+      if (compact) await page.click('[data-k="insp-back"]'); else await key(page, 'Escape');
+      await settle(page, 600);
+    }
     await page.click('[data-k="wv-all"]');
     await settle(page, 600);
     ok(!/view=changed/.test(await hash(page)), 'and All shows every card again: ' + (await hash(page)));
@@ -157,6 +180,17 @@ const SCREENS = [['work', 'w'], ['turn', 't'], ['rules', 'r'], ['health', 'h']];
     const wide = await page.evaluate(() => [...document.querySelectorAll('#plan-b .trow, #wplaces .trow')].filter((e) => e.getBoundingClientRect().right > innerWidth + 0.5).length);
     ok(wide === 0, 'no row of the tree is wider than the screen: ' + wide);
     await shot(page, 'work-tree');
+    if (desktop) {
+      const box = await (await page.$('#plan-b')).boundingBox();
+      await page.mouse.move(box.x + box.width / 2, Math.max(box.y + 20, Math.min(box.y + box.height / 2, H * 0.6)));
+      await settle(page, 300);
+      await ask('add', 'A card filed while the owner reads Work', '--c', '[see] it shows', '--tag', 'release:0.1', '--words', 'from chat');
+      ok(!!(await until(() => page.$('[data-k="pill-p"]'), 10000)), 'a change while the pointer is on Work waits behind the updates pill');
+      ok(!(await page.evaluate(() => /filed while the owner reads/.test(document.getElementById('plan-b').textContent))), 'Work does not move under the pointer');
+      await page.mouse.move(5, H - 5);
+      await settle(page, 600);
+      ok(await until(() => page.evaluate(() => /filed while the owner reads/.test(document.getElementById('plan-b').textContent))), 'leaving Work shows the change');
+    }
     const clean = logs.filter((l) => !/ERR_FAILED|net::/.test(l));
     ok(clean.length === 0, 'the console is clean: ' + clean.join(' | '));
     console.log(tag + ' tree: ' + pass + ' passed, ' + fail + ' failed');
