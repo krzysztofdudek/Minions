@@ -427,7 +427,7 @@ test('t3-workflow: a worker whose thread changed in the last ten minutes is neve
   fs.writeFileSync(stamp, new Date(Date.now() - 5 * 60000).toISOString());
   assert.deepEqual(waits(e), [], 'a thread that changed five minutes ago is not silent');
   fs.writeFileSync(stamp, new Date(Date.now() - 30 * 60000).toISOString());
-  // the engine keeps T3's answer about a thread for one watch interval, which this test's runner sets to five seconds
+  // health waits runs inside this test's own process, which keeps T3's answer about a thread for one watch interval; the runner sets that interval to five seconds
   await new Promise((r) => setTimeout(r, 5100));
   const [w] = waits(e);
   assert.equal(w.kind, 'silent');
