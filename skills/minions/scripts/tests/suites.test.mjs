@@ -114,7 +114,7 @@ test('the limit on full suites is a setting of the machine: a higher one lets th
   assert.match(e.run(['hub', 'suites', '0']).all, /hub suites takes a whole number from 1, or none, got 0/);
 }));
 
-const SKIP = process.platform === 'win32' && 'the suite script is a shell script';
+const SKIP = process.platform !== 'linux' && 'the run reads /proc, as in the dev container';
 const ROOT = path.resolve(path.dirname(SCRIPT), '..', '..', '..');
 
 // a copy of the suite script with a Docker that answers and does nothing: the dev container is this one, so a run only takes its place and runs the test file it is given
@@ -126,7 +126,8 @@ function suiteCopy(e) {
   fs.cpSync(path.join(ROOT, 'skills', 'minions', 'scripts', 'lib'), path.join(dir, 'skills', 'minions', 'scripts', 'lib'), { recursive: true });
   fs.mkdirSync(bin, { recursive: true });
   fs.writeFileSync(path.join(bin, 'docker'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-  return { test: path.join(dir, 'scripts', 'test.sh'), dir, env: e.env({ PATH: [bin, process.env.PATH].join(path.delimiter), MINIONS_DEV_CONTAINER: '1' }) };
+  // NODE_TEST_CONTEXT: a node --test started inside a test run takes its file as that run's child and does not run it
+  return { test: path.join(dir, 'scripts', 'test.sh'), dir, env: e.env({ PATH: [bin, process.env.PATH].join(path.delimiter), MINIONS_DEV_CONTAINER: '1', NODE_TEST_CONTEXT: undefined }) };
 }
 
 // a test file that writes its start and its end to the log, and while it holds, waits for the go file between them
