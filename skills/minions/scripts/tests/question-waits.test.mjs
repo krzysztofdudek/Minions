@@ -254,3 +254,22 @@ test('a stopped card made to wait for a card whose pull request its batch stands
   stopOnCardOne(e, wt2);
   assert.doesNotMatch(e.ok(['next']), /B2 waits: card 2 waits for card 1/);
 }));
+
+test('a stopped card whose wait card has landed since its checkout was made is told to bring the target in before it goes on, and is not told once the checkout holds that work', withEnv({}, (e) => {
+  const check = script(e, 'check.mjs', 'process.exit(0)\n');
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['add', 'a style for the page', '--c', '[run] green', '--area', 'styles', '--words', 'style it']);
+  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'make the page']);
+  const wt1 = wtOf(e.ok(['dispatch', '1']));
+  const wt2 = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt1, 'style.txt', 'bold\n', '1: style');
+  e.ok(['report', 'B1', '-'], { cwd: wt1, input: JSON.stringify({ cards: { 1: { state: 'stuck', note: 'card 1 can be checked only once card 2 is done' } } }) });
+  e.ok(['edit', '1', '--after', '2', '--words', 'it waits for the page']);
+  e.ok(['answer', 'Q1', 'it waits for card 2']);
+  commitFile(wt2, 'page.txt', 'the page\n', '2: page');
+  e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 });
+  assert.equal(e.json(['show', '2']).column, 'done');
+  assert.match(e.ok(['brief', 'B1']), /card 2 landed in main, and this checkout does not hold its work yet: merge main into your branch \(git merge main\), then go on with card 1/);
+  git(wt1, 'merge', '-q', '--no-edit', 'main');
+  assert.doesNotMatch(e.ok(['brief', 'B1']), /does not hold its work yet/);
+}));

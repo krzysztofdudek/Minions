@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { unheldWaits, unshownWaits } from './waits.mjs';
 import { NEXT } from './store.mjs';
-import { git, dirtyFiles } from './git.mjs';
+import { git, dirtyFiles, revParse, isAncestor } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
 import { targetOf, startOf, criteriaChanged, wordingChanged, mergeInLine, orphanText, keptBranch, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText } from './batches.mjs';
 import { probesDir, runLine, substitute, verdictWord } from './runs.mjs';
@@ -220,7 +220,28 @@ function answeredLines(b, batch, f) {
   const first = Math.min(...(f.questions ?? []).map((id) => b.questions.get(id)?.n ?? f.n), f.n);
   const qs = [...b.questions.values()].filter((q) => q.n >= first && q.blocks.some((id) => batch.active.includes(id))).sort((x, y) => x.n - y.n);
   const lines = qs.map((q) => `- card ${b.cardsOf(q.blocks).map((c) => c.no).join(' ')} stopped on Q${q.no}: "${cut(q.text, 300)}" ${q.answer ? `Answer: "${cut(q.answer.text, 400)}"` : 'Not answered yet.'}`);
+  lines.push(...landedWaitLines(b, batch, b.cardsOf(batch.active).filter((c) => qs.some((q) => q.blocks.includes(c.id)))));
   lines.push('- the work committed before the question is on your branch: continue from it, commit, report every card again');
+  return lines;
+}
+
+// a card a stopped card waited for has landed in the target since this checkout was made: the checkout lacks its work, which the stopped card needs
+function landedWaitLines(b, batch, stopped) {
+  if (!batch.worktree || batch.here || (batch.result ?? 'merge') !== 'merge' || !fs.existsSync(batch.worktree)) return [];
+  const head = revParse(batch.worktree, 'HEAD');
+  if (!head) return [];
+  const t = targetOf(b, batch.repo ?? null);
+  const lines = [];
+  const seen = new Set();
+  for (const c of stopped) {
+    for (const id of c.after ?? []) {
+      const w = b.cards.get(id);
+      if (!w || seen.has(id) || batch.active.includes(id) || (w.repo ?? null) !== (batch.repo ?? null)) continue;
+      seen.add(id);
+      if (b.column(w) !== 'done' || !w.landed?.commit || isAncestor(batch.worktree, w.landed.commit, head)) continue;
+      lines.push(`- card ${w.no} landed in ${t.name}, and this checkout does not hold its work yet: ${t.remote ? `git fetch ${t.remote}, then ` : ''}merge ${t.name} into your branch (git merge ${t.name}), then go on with card ${c.no}`);
+    }
+  }
   return lines;
 }
 
