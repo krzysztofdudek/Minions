@@ -54,16 +54,21 @@ const NOT_PASSED = /^MINIONS_(DIR|HOME|WORKTREES|REVIEW_CODE|ROOT|PROBES)$/;
 // a Mac has no /proc: there ps shows each process's environment after its command
 const REAP = 'if [ -d /proc/self ]; then for f in /proc/[0-9]*/environ; do grep -qazx "MINIONS_RUN=$1" "$f" 2>/dev/null || continue; p=${f#/proc/}; kill -9 "${p%/environ}" 2>/dev/null; done; else ps -axeww 2>/dev/null | awk -v t="$1" \'index(" " $0 " ", " MINIONS_RUN=" t " ") { print $1 }\' | while read p; do kill -9 "$p" 2>/dev/null; done; fi';
 
+// a folder not made yet is resolved through the links of the folder above it, as the checkout is: on macOS the temporary folder lies under a link.
+// The native form, as git prints a checkout's top: on Windows the JavaScript form keeps a short name (RUNNER~1), which git's own path does not have
 function realFolder(p) {
   if (!p) return null;
-  // a folder not made yet is placed through the folder above it that exists: a Mac's temporary folder is a link, and git names the real one
-  const missing = [];
-  for (let at = path.resolve(p); ; at = path.dirname(at)) {
+  const abs = path.resolve(p);
+  const unmade = [];
+  let at = abs;
+  for (;;) {
     try {
-      return path.join(fs.realpathSync.native(at), ...missing.reverse());
+      return path.join(fs.realpathSync.native(at), ...unmade);
     } catch {
-      if (path.dirname(at) === at) return path.resolve(p);
-      missing.push(path.basename(at));
+      const up = path.dirname(at);
+      if (up === at) return abs;
+      unmade.unshift(path.basename(at));
+      at = up;
     }
   }
 }
@@ -94,9 +99,10 @@ export function outsideFolders(root, dir) {
 }
 
 export function containerCommand(box, template, env = {}, timeout) {
+  // a folder outside the checkout keeps its path, with forward slashes: a POSIX shell reads a backslash as an escape, and Windows takes the slash too
   const at = (f) => {
     const rel = relativeTo(box.top, f);
-    if (rel === null) return f;
+    if (rel === null) return f.split(path.sep).join('/');
     return rel ? `$MINIONS_WS/${rel.split(path.sep).join('/')}` : '$MINIONS_WS';
   };
   const cmd = substitute(template, { probes: at(box.probes), root: at(box.root), dir: at(box.dir) });

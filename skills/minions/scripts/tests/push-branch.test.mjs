@@ -5,6 +5,7 @@ import path from 'node:path';
 import { withEnv, git, script, until, PATIENCE, explainFailure } from './helpers.mjs';
 import { setup, settle, of } from './engine-kit.mjs';
 import { engineLoop } from '../lib/engine.mjs';
+import { forgetProcessCaches } from '../lib/util.mjs';
 
 const FAKE_GH = `import fs from 'node:fs';
 import path from 'node:path';
@@ -298,6 +299,8 @@ process.exit(fs.existsSync(${JSON.stringify(release)}) ? 0 : 1);
   try {
     await until('the landing check runs', () => fs.existsSync(started));
     gh.set('failure');
+    // a commit is asked of GitHub at most once a minute of real time, a limit of the account that this fake does not have
+    forgetProcessCaches();
     const red = await until('the red run is filed while the check runs', () => of(e, 'ci').find((c) => c.state === 'red'));
     assert.equal(red.commit, one);
     assert.equal(of(e, 'batch.land').length, 1, 'the second landing has not ended yet');

@@ -17,6 +17,20 @@ export const SCRIPT = path.resolve(HERE, '..', 'minions.mjs');
 export const TOOL = `node ${SCRIPT.split(path.sep).join('/')}`;
 export const BIN = path.resolve(HERE, '..', '..', '..', '..', 'bin');
 
+// a probe's command is POSIX shell text: on Windows there is no /bin/sh, so it runs under the bash the CI steps use
+export const POSIX_SHELL = process.platform === 'win32' ? 'bash' : '/bin/sh';
+// a path as a probe's command sees it: forward slashes, which a POSIX shell takes unchanged on Windows too
+export const shellPath = (p) => p.split(path.sep).join('/');
+// bash runs a file without an extension only when it is marked executable, which Node's mode does not do on Windows
+export function markRunnable(file) {
+  if (process.platform !== 'win32') {
+    fs.chmodSync(file, 0o755);
+    return;
+  }
+  const r = spawnSync(POSIX_SHELL, ['-c', `chmod +x "${shellPath(file)}"`], { encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`chmod +x failed: ${r.stderr}`);
+}
+
 // scripts/test.sh asks the tool for the folders its dev container must hold, from the skills folder beside it: a test folder that runs it gets that folder
 export function linkTool(dir) {
   const link = path.join(dir, 'skills');
@@ -139,16 +153,6 @@ export function pidsWhenWhole(file, what = `the pids written into ${file}`) {
 // a stand-in agent or check that must still run while the test acts waits for the test's go, not for a time
 export function waitForGo(file) {
   return `await (async () => { const fs = await import('node:fs'); const end = Date.now() + ${PATIENCE}; while (!fs.existsSync(${JSON.stringify(file)}) && Date.now() < end) await new Promise((r) => setTimeout(r, 50)); })();\n`;
-}
-
-// Windows has no /bin/sh: the shell of its Git Bash is sh on the search path
-export const SH = process.platform === 'win32' ? 'sh' : '/bin/sh';
-
-// Windows keeps the search path as Path: a second spelling beside it is not read reliably
-export function withPath(env, value) {
-  const out = Object.fromEntries(Object.entries(env).filter(([k]) => k.toUpperCase() !== 'PATH'));
-  out[process.platform === 'win32' ? 'Path' : 'PATH'] = value;
-  return out;
 }
 
 export function tmpDir(prefix = 'minions-test-') {
@@ -399,6 +403,8 @@ export class Env {
   env(extra = {}) {
     const PATH = [BIN, process.env.PATH].join(path.delimiter);
     const base = { ...process.env };
+    // Windows names this variable Path in any case, so a second key for it would give a command two PATHs
+    for (const k of Object.keys(base)) if (k.toUpperCase() === 'PATH') delete base[k];
     delete base.MINIONS_ROOT;
     delete base.MINIONS_DIR;
     delete base.MINIONS_BY;
@@ -634,20 +640,8 @@ export function imageOf(folder) {
   return `vsc-${path.basename(folder)}-${createHash('sha256').update(folder).digest('hex')}-uid:latest`;
 }
 
-// on Linux the stand-in is the script itself; on Windows Node starts only a .cmd or .exe, and sh does not run a shebang line that names a
-// Windows path, so both start the script with node
-function writeDockerStub(bin, body) {
-  if (process.platform !== 'win32') {
-    fs.writeFileSync(path.join(bin, 'docker'), `#!${process.execPath}\n${body}`, { mode: 0o755 });
-    return;
-  }
-  const script = path.join(bin, 'docker.cjs');
-  fs.writeFileSync(script, body);
-  fs.writeFileSync(path.join(bin, 'docker.cmd'), `@"${process.execPath}" "${script}" %*\r\n`);
-  fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh\nexec "${process.execPath.replace(/\\/g, '/')}" "${script.replace(/\\/g, '/')}" "$@"\n`, { mode: 0o755 });
-}
-
-// stands in for docker; the tool finds it only with PATH set to the returned PATH. `images` maps each image reference to true
+// stands in for docker; the tool finds it only with PATH set to the returned PATH. `containers` maps each id to the folder its dev container was made
+// for, or to { binds } for a container with no label that mounts those folders. `images` maps each image reference to true
 export function stubDocker(e, containers, images = {}) {
   const bin = path.join(e.base, 'docker-bin');
   const state = path.join(e.base, 'containers.json');
@@ -656,16 +650,26 @@ export function stubDocker(e, containers, images = {}) {
   fs.mkdirSync(bin, { recursive: true });
   fs.writeFileSync(state, JSON.stringify(containers));
   fs.writeFileSync(imagesState, JSON.stringify(images));
-  const body = `const fs = require('node:fs');
+  fs.writeFileSync(path.join(bin, 'docker'), `#!${process.execPath}
+const fs = require('node:fs');
 const args = process.argv.slice(2);
 const all = JSON.parse(fs.readFileSync(${JSON.stringify(state)}, 'utf8'));
 const imgs = JSON.parse(fs.readFileSync(${JSON.stringify(imagesState)}, 'utf8'));
 fs.appendFileSync(${JSON.stringify(log)}, args.join(' ') + '\\n');
 if (args[0] === 'ps') {
   const label = args.find((a) => a.startsWith('label=devcontainer.local_folder='))?.slice('label=devcontainer.local_folder='.length);
-  for (const [id, dir] of Object.entries(all)) {
-    if (label === undefined) console.log(id + '\\t' + dir);
+  for (const [id, v] of Object.entries(all)) {
+    const dir = typeof v === 'string' ? v : '';
+    if (label === undefined) console.log(args.some((a) => /^-[a-z]*q[a-z]*$/.test(a)) ? id : id + '\\t' + dir);
     else if (dir === label) console.log(id);
+  }
+}
+if (args[0] === 'inspect' && args.some((a) => a.includes('json .Mounts'))) {
+  for (const id of args.slice(args.findIndex((a) => a.includes('json .Mounts')) + 1)) {
+    if (!(id in all)) continue;
+    const dir = typeof all[id] === 'string' ? all[id] : null;
+    const binds = dir ? [dir] : (all[id].binds ?? []);
+    console.log([id, JSON.stringify(dir ? { 'devcontainer.local_folder': dir } : null), JSON.stringify(binds.map((s) => ({ Type: 'bind', Source: s, Destination: s })))].join('\\t'));
   }
 }
 if (args[0] === 'rm') {
@@ -681,8 +685,12 @@ if (args[0] === 'rmi') {
   for (const ref of args.slice(1)) delete imgs[ref];
   fs.writeFileSync(${JSON.stringify(imagesState)}, JSON.stringify(imgs));
 }
-`;
-  writeDockerStub(bin, body);
+`, { mode: 0o755 });
+  // Windows finds a program by its extension, so the stub is also a script beside a .cmd that runs it with node
+  if (process.platform === 'win32') {
+    fs.copyFileSync(path.join(bin, 'docker'), path.join(bin, 'docker.js'));
+    fs.writeFileSync(path.join(bin, 'docker.cmd'), `@"${process.execPath}" "%~dp0docker.js" %*\r\n`);
+  }
   return {
     PATH: `${bin}${path.delimiter}${process.env.PATH}`,
     set: (next) => fs.writeFileSync(state, JSON.stringify(next)),

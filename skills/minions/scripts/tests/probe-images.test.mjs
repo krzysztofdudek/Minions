@@ -8,10 +8,11 @@ const setup = (e) => {
   e.ok(['add', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box', '--words', 'w']);
 };
 
+// a probe's command runs in the host's shell, which on Windows is cmd.exe: that shell has no /dev/null, so no command here names one
 test('a probe that builds an image leaves none behind when it ends, and an image the probe did not make stays', withEnv({}, (e) => {
   setup(e);
   const docker = stubDocker(e, {}, { 'minions-other-image:latest': true });
-  e.run(['probe', '1', 'docker build -q -t minions-test-built . >/dev/null && docker run --rm minions-test-built'], { env: { PATH: docker.PATH } });
+  e.run(['probe', '1', 'docker build -q -t minions-test-built . && docker run --rm minions-test-built'], { env: { PATH: docker.PATH } });
   assert.equal(docker.calls('build').length, 1, 'the probe built its image');
   assert.deepEqual(docker.imagesLeft(), { 'minions-other-image:latest': true });
 }));
@@ -19,7 +20,7 @@ test('a probe that builds an image leaves none behind when it ends, and an image
 test('a probe that builds an image and then fails leaves none behind either', withEnv({}, (e) => {
   setup(e);
   const docker = stubDocker(e, {}, {});
-  e.run(['probe', '1', 'docker build -q -t minions-test-failed . >/dev/null && exit 1'], { env: { PATH: docker.PATH } });
+  e.run(['probe', '1', 'docker build -q -t minions-test-failed . && exit 1'], { env: { PATH: docker.PATH } });
   assert.equal(docker.calls('build').length, 1, 'the probe built its image');
   assert.deepEqual(docker.imagesLeft(), {});
 }));
