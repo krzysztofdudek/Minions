@@ -45,6 +45,13 @@ export function mergeSay(name) {
   return [one(`${name}: later`, 'it waits until you merge it')];
 }
 
+export function lookSay(name) {
+  return [
+    one(`${name}: looked`, 'you have looked at it: the branch of its result goes away'),
+    one(`${name}: later`, 'it waits until you can look'),
+  ];
+}
+
 export function laterSay(name) {
   return one(`${name}: now`, 'it comes back now');
 }
