@@ -7,6 +7,7 @@ import { launchSpec } from './runners.mjs';
 import { parseArgs } from './args.mjs';
 import { readJson, writeJson, sleepSync } from './util.mjs';
 import { localDir } from './store.mjs';
+import { realMs } from './clock.mjs';
 
 export const WORKFLOW = 'minions-agent';
 export const WAITER = '_t3-workflow';
@@ -133,7 +134,7 @@ const TAKE_SECS = 20;
 const STALE_COPY_MS = 10 * 60000;
 const WATCH_FOLDER = 't3-watch';
 
-const REAL_CLOCK = { now: () => Date.now(), sleep: (ms) => sleepSync(ms) };
+const REAL_CLOCK = { now: () => realMs(), sleep: (ms) => sleepSync(ms) };
 
 // the folder of the copies, in the board's folder of local records
 export function watchFolder(root) {
@@ -195,7 +196,7 @@ export function dropCopy(env, project) {
 }
 
 // the copies that nobody wrote for ten minutes: the watchers that wrote them were killed before they could take them away
-export function staleWatchCopies(root, now = Date.now()) {
+export function staleWatchCopies(root, now = realMs()) {
   const dir = watchFolder(root);
   let names = [];
   try {
@@ -237,7 +238,7 @@ export function watchSecsOf(cmd) {
 }
 
 // when T3 says a thread last changed; an answer is kept for --every seconds, so one thread is asked about at most that often
-export function threadUpdatedAt(env, threadId, every = WATCH_SECS, now = Date.now()) {
+export function threadUpdatedAt(env, threadId, every = WATCH_SECS, now = realMs()) {
   const seen = threadChanges.get(threadId);
   if (seen && now - seen.at < every * 1000) return seen.updatedAt;
   const o = parsed(t3(['thread', 'show', threadId, '--json'], env).out)?.thread;
@@ -256,7 +257,7 @@ function askDue(key, every, now) {
 }
 
 // a run as T3 has it now: the copy's when it holds the run, else T3's own answer; undefined while that answer is not due, false when T3 did not answer, null when T3 has no such run
-export function runWatch(env, project, run, every, now = Date.now()) {
+export function runWatch(env, project, run, every, now = realMs()) {
   const copy = runsCopy(env, project, every, now);
   const hit = copy?.runs?.[run.runId];
   if (hit) return hit;
@@ -271,7 +272,7 @@ export function runWatch(env, project, run, every, now = Date.now()) {
 }
 
 // a thread as T3 has it now, from the copy or else from T3's own answer; the same values as runWatch gives
-export function threadWatch(env, project, threadId, every, now = Date.now()) {
+export function threadWatch(env, project, threadId, every, now = realMs()) {
   const copy = threadsCopy(env, project, every, now);
   const hit = copy?.threads?.[threadId];
   if (hit) return hit;
