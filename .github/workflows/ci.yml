@@ -4,24 +4,7 @@ on:
   pull_request:
   workflow_dispatch:
 jobs:
-  # Linux runs the tests the way development does: in the dev container, through scripts/test.sh, with the dev container's Node.
-  dev-container:
-    name: test (dev container)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm install -g @devcontainers/cli@0.90.0
-      - run: scripts/test.sh --test-concurrency="$(nproc)" --test-timeout=900000 $(git ls-files -- '*.test.mjs' ':(exclude)skills/minions/scripts/tests/state-worker.test.mjs')
-        env:
-          MINIONS_TEST_PROCESSES: 1
-      - if: ${{ !cancelled() }}
-        run: scripts/test.sh --test-concurrency=1 --test-timeout=900000 skills/minions/scripts/tests/state-worker.test.mjs
-        env:
-          MINIONS_TEST_PROCESSES: 1
-  # The tool runs on macOS and Windows too, where the Linux dev container cannot: there the tests run on the runner itself.
+  # Linux is tested in the dev container (scripts/test.sh) at every landing; GitHub runs only what it cannot: macOS and Windows.
   test:
     name: test (${{ matrix.on.os }}, ${{ matrix.node }}, ${{ matrix.on.shard }})
     strategy:
