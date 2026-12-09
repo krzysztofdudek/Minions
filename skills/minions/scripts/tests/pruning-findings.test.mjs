@@ -36,7 +36,7 @@ function knockedThreeWays(e) {
   e.ok(['add', '--tag', 'feature:work', 'credit notes', '--from', '1', '--c', '[see] a credit note lowers the total', '--area', 'b', '--words', 'w']);
   const out = e.ok(['dispatch', '4']);
   const wt = wtOf(out);
-  const pruned = e.ok(['prune', '1', 'sending invoices on paper', '--why', 'every customer gets them by e-mail', '--words', 'papieru nie wysyłamy']);
+  const pruned = e.ok(['prune', '--branch', '1', 'sending invoices on paper', '--why', 'every customer gets them by e-mail', '--words', 'papieru nie wysyłamy']);
   assert.match(pruned, /^closed under X1, each counted there: proposal 3 \(invoices could be sent by post\)$/m);
   assert.equal(e.json(['show', '3']).column, 'dropped', 'the standing proposal is closed');
   assert.equal(knocks(e), 1);
@@ -99,8 +99,8 @@ test('the record keeps each closed finding, so the count reads back with the fin
   assert.ok(shown.some((l) => /^ {2}\d{4}-\d{2}-\d{2} · proposal 3 from V1: invoices could be sent by post · beyond: it breaks nothing written$/.test(l)), shown.join('\n'));
   assert.ok(shown.some((l) => /^ {2}\d{4}-\d{2}-\d{2} · finding from B2: credit notes could be printed and posted · beyond/.test(l)), shown.join('\n'));
   assert.ok(shown.some((l) => new RegExp(`^ {2}\\d{4}-\\d{2}-\\d{2} · finding from ${label}: a paper invoice has no stamp · breaks criterion 1 of card 4: "a credit note lowers the total" · named the pruning itself$`).test(l)), shown.join('\n'));
-  assert.match(e.ok(['list', 'prunings']), /^X1 · requirement 1 \(invoices are right\) · sending invoices on paper · in force · knocked on 3$/m);
-  assert.match(e.ok(['requirements']), /^ {4}X1 pruned: sending invoices on paper \(why: every customer gets them by e-mail\) · knocked on 3$/m);
+  assert.match(e.ok(['list', 'prunings']), /^X1 · branch · requirement 1 \(invoices are right\) · sending invoices on paper · in force · knocked on 3$/m);
+  assert.match(e.ok(['requirements']), /^ {4}X1 pruned branch: sending invoices on paper \(why: every customer gets them by e-mail\) · knocked on 3$/m);
   e.ok(['prune', 'lift', 'X1', '--words', 'wracamy']);
   assert.equal(e.json(['show', 'X1']).knocks, 3, 'a lifted pruning keeps its count and its findings');
 }));
@@ -134,8 +134,8 @@ test('the brief of a worker and of a reviewer lists every pruning in reach of it
   };
   const brief = e.ok(['brief', 'B1'], { cwd: wt });
   assert.deepEqual(listed(brief), [
-    '- X1 on requirement 1 (invoices show the tax): rounding the tax per line is out · why: the client rounds once per invoice',
-    '- X3 on tag release:2.2.0: a mobile app is out · why: the web is enough',
+    '- X1 on requirement 1 (invoices show the tax): rounding the tax per line is out, the rest of the branch stays at work · why: the client rounds once per invoice',
+    '- X3 on tag release:2.2.0: a mobile app is out, the rest of the branch stays at work · why: the web is enough',
   ], 'X2 stands on another branch, and X4 is lifted');
   assert.match(brief, /^What falls under one of these is not wanted: do not build it, and do not file it as work\. A finding that falls under one names it, "pruned": "X<n>": it is closed there and counted/m);
   commitFile(wt, 'card-2.txt', 'x\n', '2: work');
@@ -145,8 +145,8 @@ test('the brief of a worker and of a reviewer lists every pruning in reach of it
   assert.deepEqual(listed(review), listed(brief), 'the reviewer of the same card is given the same prunings');
 
   assert.deepEqual(listed(e.ok(['brief', 'B2'], { cwd: wt2 })), [
-    '- X2 on tag feature:y: credit notes in another currency is out · why: one currency is sold',
-    '- X3 on tag release:2.2.0: a mobile app is out · why: the web is enough',
+    '- X2 on tag feature:y: credit notes in another currency is out, the rest of the branch stays at work · why: one currency is sold',
+    '- X3 on tag release:2.2.0: a mobile app is out, the rest of the branch stays at work · why: the web is enough',
   ]);
   e.ok(['add', 'a card on no branch', '--c', '[see] shown', '--area', 'c', '--words', 'w']);
   assert.doesNotMatch(e.ok(['brief', 'B2'], { cwd: wt2 }), /X1 on/);

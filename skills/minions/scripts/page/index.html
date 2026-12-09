@@ -3575,7 +3575,7 @@ function qPruning(p, from) {
   const closed = (p.closed || []).map((k) => '<li>' + esc(k.plain || k.title) + ' <span class="muted">' + esc((k.proposal != null ? 'proposal ' + k.proposal + ', ' : '') + (k.by === 'owner' ? 'closed when you pruned' : 'from ' + agentWord(k.by)) + ', ' + k.day) + '</span></li>').join('');
   const knocked = p.knocks ? 'Knocked on ' + (p.knocks === 1 ? 'once' : p.knocks + ' times') + ': each finding that fell under it closed here.' : 'Nothing knocked on it yet.';
   return '<li class="qx" data-k="qx-' + esc(p.label) + '"><p><span class="mono">' + esc(p.label) + '</span> <b>' + esc(p.what) + '</b></p>' +
-    '<p class="muted">on ' + esc(p.on.tag ? 'tag ' + p.on.tag : 'card ' + p.on.card) + (from ? ', from above' : '') + ' · ' + esc(qWho(p.by, p.words)) + ' · ' + esc(p.day) + (p.until ? ' · ' + esc(qUntil(p.until)) : '') + '</p>' +
+    '<p class="muted">' + (p.kind === 'branch' ? 'the whole branch is out' : 'only this situation is out') + ' · on ' + esc(p.on.tag ? 'tag ' + p.on.tag : 'card ' + p.on.card) + (from ? ', from above' : '') + ' · ' + esc(qWho(p.by, p.words)) + ' · ' + esc(p.day) + (p.until ? ' · ' + esc(qUntil(p.until)) : '') + '</p>' +
     '<p>Why: ' + esc(p.why) + '</p><p class="qknock" data-k="qk-' + esc(p.label) + '">' + esc(knocked) + '</p>' + (closed ? '<ul class="tleft">' + closed + '</ul>' + (p.knocks > (p.closed || []).length ? '<p class="muted">the last ' + p.closed.length + ' shown</p>' : '') : '') + '</li>';
 }
 function qBreaks(x) {

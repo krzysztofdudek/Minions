@@ -48,7 +48,7 @@ function board(e) {
   fs.mkdirSync(inbox, { recursive: true });
   fs.writeFileSync(path.join(inbox, 'V1.json'), JSON.stringify({ covered: 'all', findings: [{ plain: PLAIN, title: 'invoices could be sent by post', why: 'some customers ask', blocks: false, about: 2, kind: 'defect', beyond: true }] }));
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /^3 proposed as a requirement under requirement 1/m);
-  e.ok(['prune', '1', 'sending invoices on paper', '--why', 'every customer gets them by e-mail', '--words', 'papieru nie wysyłamy']);
+  e.ok(['prune', '--branch', '1', 'sending invoices on paper', '--why', 'every customer gets them by e-mail', '--words', 'papieru nie wysyłamy']);
   e.ok(['add', '--tag', 'feature:work', 'credit notes', '--kind', 'requirement', '--plain', 'A credit note lowers what is owed.', '--words', 'agreed']);
   e.ok(['add', 'a credit note screen', '--from', '4', '--c', '[see] shown', '--words', 'w']);
   e.ok(['add', 'a credit note doubles the discount', '--kind', 'defect', '--from', '4', '--c', '[see] the discount counts once', '--words', 'fix it']);
@@ -128,7 +128,7 @@ test('the Requirements screen draws the tree and the details of a chosen branch,
       assert.match(await page.$eval('#insp .tro', (x) => x.innerText), /tell an agent: requirement 4\./);
       await page.goto(base + '#/requirements/-/1');
       await page.waitForSelector('[data-k="qx-X1"]');
-      assert.match(await text('qx-X1'), /X1 sending invoices on paper on card 1 · your words “papieru nie wysyłamy” · .* Why: every customer gets them by e-mail Knocked on once: each finding that fell under it closed here\. Invoices would go out on paper, so a customer waits for the post\. proposal 3, closed when you pruned, \d{4}-\d{2}-\d{2}$/);
+      assert.match(await text('qx-X1'), /X1 sending invoices on paper the whole branch is out · on card 1 · your words “papieru nie wysyłamy” · .* Why: every customer gets them by e-mail Knocked on once: each finding that fell under it closed here\. Invoices would go out on paper, so a customer waits for the post\. proposal 3, closed when you pruned, \d{4}-\d{2}-\d{2}$/);
       assert.match(await text('q-impact'), /It is pruned already\./);
       await page.goto(base + '#/requirements/feature:work');
       await page.waitForSelector('[data-k="q-pruned"] .qx');

@@ -42,7 +42,7 @@ test('a change to an agreed requirement, a pruning or a rule with anything under
   assert.match(edit, /^C1 touches 1 requirement, 1 card in work and 2 checks; 2 other cards hang under it$/m);
   assert.deepEqual(e.json(['show', 'C1']).touches.counts, { requirements: 1, inWork: 1, checks: 2, other: 2 });
 
-  const prune = e.ok(['prune', '2', 'credit notes', '--why', 'none are sold yet']);
+  const prune = e.ok(['prune', '--branch', '2', 'credit notes', '--why', 'none are sold yet']);
   assert.match(prune, /^C2 proposed: prune "credit notes" out of requirement 2 \(the total adds the lines\) \(why: none are sold yet\)\. Nothing of it holds/m);
   assert.match(prune, /^requirements under it: 2 \(agreed\)$/m);
   assert.match(prune, /^C2 touches 1 requirement, 1 card in work and 2 checks; 2 other cards hang under it$/m);
@@ -66,7 +66,7 @@ test('a change to an agreed requirement, a pruning or a rule with anything under
 test('until the owner answers, the earlier text holds; the session applies alone only a change that alters nothing he gets, and his yes or no settles the rest', withEnv({}, (e) => {
   const wt = tree(e);
   e.ok(['edit', '1', '--plain', 'Every invoice and credit note adds up.']);
-  e.ok(['prune', '2', 'credit notes', '--why', 'none are sold yet']);
+  e.ok(['prune', '--branch', '2', 'credit notes', '--why', 'none are sold yet']);
   e.ok(['decide', 'round the total once per line', '--scope', 'worker', '--scope', 'tag:feature:x', '--replaces', 'D1']);
 
   assert.match(e.ok(['show', '1']), /^for the owner: Every invoice adds up\.$/m);
@@ -148,7 +148,7 @@ test('a requirement agreed under an earlier text above it is stale and suspended
 
   e.ok(['edit', '1', '--plain', 'Every invoice adds up again.', '--words', 'wracamy']);
   assert.match(e.ok(['show', '2']), /^requirement: stale · /m);
-  e.ok(['prune', '2', 'the whole of it', '--why', 'the totals come from the shop now', '--words', 'tniemy']);
+  e.ok(['prune', '--branch', '2', 'the whole of it', '--why', 'the totals come from the shop now', '--words', 'tniemy']);
   assert.match(e.ok(['show', '2']), /^requirement: pruned by X1 · /m, 'pruned');
 
   e.ok(['edit', '1', '--title', 'invoices are right, always']);
@@ -161,7 +161,7 @@ test('a requirement agreed under an earlier text above it is stale and suspended
 
 test('a change above that only his words apply is on For you under its name C<n>, which he answers with yes, drop or later; a change the session may apply alone is not on it, and putting it off takes it away until it comes back', withEnv({}, (e) => {
   tree(e);
-  e.ok(['prune', '2', 'credit notes', '--why', 'none are sold yet']);
+  e.ok(['prune', '--branch', '2', 'credit notes', '--why', 'none are sold yet']);
   e.ok(['edit', '1', '--plain', 'Every invoice and credit note adds up.']);
   const waiting = () => e.json(['owner']).waiting;
 
