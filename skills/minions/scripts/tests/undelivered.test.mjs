@@ -65,10 +65,10 @@ test('the reviewer\'s brief holds exactly the requirements and criteria of the b
   fs.mkdirSync(inbox, { recursive: true });
   fs.writeFileSync(path.join(inbox, 'V1.json'), JSON.stringify({ covered: 'all', not_covered: 'none', findings: [] }));
   e.ok(['verdict', 'V1', '--code', codeOf(earlier)]);
+  const wt = wtOf(e.ok(['dispatch', '3', '6']));
   e.ok(['prune', '1', 'rounding the tax per line', '--why', 'the client rounds once per invoice', '--words', 'raz na fakturę']);
   e.ok(['prune', 'tag:feature:y', 'credit notes in another currency', '--why', 'one currency is sold', '--words', 'jedna waluta']);
 
-  const wt = wtOf(e.ok(['dispatch', '3', '6']));
   commitFile(wt, 'card-3.txt', 'x\n', '3: work');
   e.ok(['report', 'B2', '--done', 'all', '--note', 'card-3.txt'], { cwd: wt });
   const d = e.ok(['review', '--debt']);
