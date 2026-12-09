@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync, runToEnd } from './spawns.mjs';
 import { fileURLToPath } from 'node:url';
 import { SCRIPT } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
@@ -308,7 +308,7 @@ function execOnce(ctx, { cmd, cwd, timeout, lock, check, log, checkCopy }) {
   const release = lock ? takeExclusive(lock, check) : null;
   try {
     writeJson(specFile, { cmd, cwd, set: runSet(ctx, checkCopy?.wt ?? cwd), shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, check, lock: lock ?? undefined, handover: release?.token, parent: process.pid, checkCopy }, { mode: 0o600 });
-    spawnSync(process.execPath, [SCRIPT, '_exec', specFile], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: inherited(ctx) });
+    runToEnd(process.execPath, [SCRIPT, '_exec', specFile], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: inherited(ctx) });
   } finally {
     if (release) release();
   }
@@ -457,7 +457,7 @@ function together(ctx, prepared, limit, many, calm, halt) {
   });
   writeJson(many, { limit: Math.max(1, limit), calm, stop: halt?.file ?? undefined, parent: process.pid, jobs: prepared.map((x) => ({ file: x.file, result: x.result, alone: x.alone })) }, { mode: 0o600 });
   const started = clockMs();
-  spawnSync(process.execPath, [SCRIPT, '_exec-many', many], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: inherited(ctx) });
+  runToEnd(process.execPath, [SCRIPT, '_exec-many', many], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: inherited(ctx) });
   const ended = clockMs();
   const out = [];
   for (const x of prepared) {

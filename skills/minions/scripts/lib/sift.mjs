@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './spawns.mjs';
 import { randomUUID } from 'node:crypto';
 import { realMs } from './clock.mjs';
 import { git } from './git.mjs';
