@@ -57,7 +57,7 @@ function story(e, cmd) {
   e.ok(['add', '--tag', 'feature:work', 'invoices are right', '--kind', 'requirement', '--plain', 'Every invoice adds up.', '--c', '[owner] for every invoice, its total is the sum of its lines', '--words', 'we promise this']);
   e.ok(['add', '--tag', 'feature:work', 'receipts come out', '--kind', 'requirement', '--plain', 'A receipt comes out of every sale.', '--c', '[owner] for every sale, a receipt comes out', '--words', 'and this']);
   e.ok(['add', '--tag', 'feature:work', 'invoice totals', '--from', '1', '--c', '[see] the total of an invoice adds up every line', '--area', 'a', '--words', 'make it']);
-  e.ok(['prune', '2', 'printing receipts on paper', '--why', 'every receipt goes by e-mail', '--words', 'papieru nie drukujemy']);
+  e.ok(['prune', '--branch', '2', 'printing receipts on paper', '--why', 'every receipt goes by e-mail', '--words', 'papieru nie drukujemy']);
   const wt = wtOf(e.ok(['dispatch', '3']));
   commitFile(wt, 'card-3.txt', 'x\n', '3: work');
   const reported = e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 3: { state: 'done', proof: 'card-3.txt' } }, found: [
@@ -182,7 +182,7 @@ test('a decision model that does not answer in time is stopped with what it star
   e.ok(['set', 'sift.timeout', '1', '--words', 'tak']);
   e.ok(['add', 'receipts come out', '--kind', 'requirement', '--words', 'w']);
   e.ok(['add', 'a receipt by fax', '--c', '[see] faxed', '--words', 'w']);
-  e.ok(['prune', '1', 'printing receipts on paper', '--why', 'e-mail', '--words', 'nie']);
+  e.ok(['prune', '--branch', '1', 'printing receipts on paper', '--why', 'e-mail', '--words', 'nie']);
   assert.match(e.ok(['sift', '2']), /^sifted, card 2: the decision model gave no answer: no answer within 1 s \(sift\.timeout\)/m);
   const pid = Number(fs.readFileSync(pidFile, 'utf8'));
   await until('what the model started is stopped', () => !pidAlive(pid), 10000);

@@ -23,7 +23,7 @@ const offered = (e) => proposals(engineCtx(e.dir, e.env()).board(), { every: tru
 test('a card cut from a pruned requirement is held: dispatch refuses it naming the pruning, next does not offer it, and the engine starts nothing of it', withEnv({ git: false }, (e) => {
   tree(e);
   assert.deepEqual(offered(e), [3, 6]);
-  e.ok(['prune', '1', 'invoices show the tax', '--why', 'the client drops it', '--words', 'tnij']);
+  e.ok(['prune', '--branch', '1', 'invoices show the tax', '--why', 'the client drops it', '--words', 'tnij']);
   const d = e.run(['dispatch', '3', '--here']);
   assert.equal(d.code, 1);
   assert.match(d.err, /card 3 is blocked by requirement 1, pruned by X1/);
@@ -34,7 +34,7 @@ test('a card cut from a pruned requirement is held: dispatch refuses it naming t
 
 test('lifting the pruning lets a held card go to work again', withEnv({ git: false }, (e) => {
   tree(e);
-  e.ok(['prune', '1', 'invoices show the tax', '--why', 'the client drops it', '--words', 'tnij']);
+  e.ok(['prune', '--branch', '1', 'invoices show the tax', '--why', 'the client drops it', '--words', 'tnij']);
   assert.equal(e.run(['dispatch', '3', '--here']).code, 1);
   e.ok(['prune', 'lift', 'X1', '--why', 'the client wants it back', '--words', 'wracamy']);
   assert.deepEqual(offered(e), [3, 6]);
@@ -44,13 +44,13 @@ test('lifting the pruning lets a held card go to work again', withEnv({ git: fal
 test('a batch already open on a card cut from a pruned requirement is not held by the pruning', withEnv({ git: false }, (e) => {
   tree(e);
   assert.match(e.ok(['dispatch', '3', '--here']), /B1 open/);
-  e.ok(['prune', '1', 'invoices show the tax', '--why', 'the client drops it', '--words', 'tnij']);
+  e.ok(['prune', '--branch', '1', 'invoices show the tax', '--why', 'the client drops it', '--words', 'tnij']);
   assert.doesNotMatch(e.ok(['show', '3']), /blocked by/);
 }));
 
 test('a pruning on a tag holds the cards under the tag, and a card outside it is dispatched as before', withEnv({ git: false }, (e) => {
   tree(e);
-  e.ok(['prune', 'tag:feature:x', 'the invoices', '--why', 'the shop sells at home', '--words', 'tylko kraj']);
+  e.ok(['prune', '--branch', 'tag:feature:x', 'the invoices', '--why', 'the shop sells at home', '--words', 'tylko kraj']);
   assert.match(e.run(['dispatch', '6', '--here']).err, /card 6 is blocked by tag feature:x, pruned by X1/);
   assert.match(e.ok(['dispatch', '5', '--here']), /B1 open/);
 }));

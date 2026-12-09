@@ -1438,17 +1438,26 @@ export class Board {
     return true;
   }
 
-  prunesCard(p, card) {
+  // a pruning reaches its branch and everything under it; only a branch pruning puts what it reaches out, a situation pruning leaves it agreed and at work
+  reachesCard(p, card) {
     if (p.on.startsWith('tag:')) return this.hangsUnderTag(card, p.on.slice(4));
     return this.lineage(card).has(p.on);
+  }
+
+  prunesCard(p, card) {
+    return !!p.branch && this.reachesCard(p, card);
   }
 
   prunedBy(card) {
     return [...this.prunings.values()].filter((p) => this.pruningInForce(p) && this.prunesCard(p, card));
   }
 
+  pruningsReaching(card) {
+    return [...this.prunings.values()].filter((p) => this.pruningInForce(p) && this.reachesCard(p, card));
+  }
+
   prunedCards(p) {
-    return [...this.cards.values()].filter((c) => c.mark !== 'dropped' && this.prunesCard(p, c)).sort(byNo);
+    return [...this.cards.values()].filter((c) => c.mark !== 'dropped' && this.reachesCard(p, c)).sort(byNo);
   }
 
   prunedOnText(p) {
@@ -1458,7 +1467,7 @@ export class Board {
   }
 
   // the prunings in force over a place a finding would hang: under these cards and tags, nearest first
-  pruningsOver({ cards = [], tags = [] }) {
+  pruningsOver({ cards = [], tags = [], branch = false }) {
     const under = (tag) => tags.some((t) => t === tag || this.tagAncestors(t).includes(tag)) || cards.some((c) => this.hangsUnderTag(c, tag));
     const depth = (p) => {
       if (p.on.startsWith('tag:')) return Infinity;
@@ -1476,7 +1485,7 @@ export class Board {
       return best;
     };
     return [...this.prunings.values()]
-      .filter((p) => this.pruningInForce(p) && (p.on.startsWith('tag:') ? under(p.on.slice(4)) : cards.some((c) => this.lineage(c).has(p.on))))
+      .filter((p) => this.pruningInForce(p) && (!branch || p.branch) && (p.on.startsWith('tag:') ? under(p.on.slice(4)) : cards.some((c) => this.lineage(c).has(p.on))))
       .sort((x, y) => depth(x) - depth(y) || y.no - x.no);
   }
 
@@ -2498,7 +2507,7 @@ const HANDLERS = {
     if (c.kind === 'requirement') c.cutDone = null;
   },
   prune(b, e) {
-    b.create('pruning', e, { on: e.on, what: e.what ?? '', why: e.why ?? '', until: e.until ?? null, lifted: null, knocks: [] });
+    b.create('pruning', e, { on: e.on, branch: !!e.branch, what: e.what ?? '', why: e.why ?? '', until: e.until ?? null, lifted: null, knocks: [] });
   },
   // a finding or a proposed requirement that fell under a pruning: it is closed there, and the pruning counts it
   'prune.knock'(b, e) {
