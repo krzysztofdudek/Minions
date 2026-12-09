@@ -1,8 +1,9 @@
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { finishedCheckouts } from './batches.mjs';
-import { dockerSync, removeDevContainers } from './containers.mjs';
+import { devImageRefs, devImagesOf, dockerSync, removeDevContainers, removeImages } from './containers.mjs';
 import { worktreeList } from './git.mjs';
 import { killTree, STARTER } from './runs.mjs';
 import { endedRunProcesses } from './marks.mjs';
@@ -225,11 +226,40 @@ export function containerLeftovers(ctx) {
   return out;
 }
 
+// the devcontainer CLI names an image vsc-<folder name>-<sha256 of the folder path>, with the folder name lowercased and other characters dropped: a folder with capitals in its name is found through the record only
+function goneImageFolders(parents) {
+  const folders = new Set();
+  if (!parents.size) return folders;
+  for (const ref of devImageRefs()) {
+    const m = /^vsc-(.+)-([0-9a-f]{64})(?:-[a-z]+)?:/.exec(ref);
+    if (!m) continue;
+    for (const parent of parents) {
+      const folder = path.join(parent, m[1]);
+      if (!fs.existsSync(folder) && createHash('sha256').update(folder).digest('hex') === m[2]) folders.add(folder);
+    }
+  }
+  return folders;
+}
+
+function goneCheckoutFolders(ctx) {
+  const b = ctx.board();
+  const gone = new Set();
+  const add = (p) => {
+    if (p && !fs.existsSync(p)) gone.add(p);
+  };
+  for (const x of b.batches.values()) if (!x.here) add(x.worktree);
+  for (const r of b.reviews.values()) add(r.worktree);
+  for (const a of b.agents.values()) add(a.checkout?.path);
+  for (const folder of goneImageFolders(checkoutParents(ctx))) gone.add(folder);
+  return [...gone];
+}
+
 function countsLine(c, { dry = false } = {}) {
   const parts = [
     c.checkouts && plural(c.checkouts, 'checkout'),
     c.branches && plural(c.branches, 'branch', 'branches'),
     c.containers && plural(c.containers, 'container'),
+    c.images && plural(c.images, 'image'),
     c.folders && plural(c.folders, 'test folder'),
     c.copies && plural(c.copies, 'copy of T3 lists', 'copies of T3 lists'),
     c.processes && plural(c.processes, 'process', 'processes'),
@@ -240,7 +270,7 @@ function countsLine(c, { dry = false } = {}) {
 
 // Finds what ended work left on this machine; without dry, removes it. Work still running stays, and so does a cancelled batch's copy holding work found nowhere else while one of its cards is open.
 export function leftovers(ctx, { dry = false, t3 = false } = {}) {
-  const c = { checkouts: 0, branches: 0, containers: 0, folders: 0, processes: 0, copies: 0, kept: 0 };
+  const c = { checkouts: 0, branches: 0, containers: 0, images: 0, folders: 0, processes: 0, copies: 0, kept: 0 };
   const lines = [];
   const kept = [];
   const fin = finishedCheckouts(ctx, { dry, sweep: true });
@@ -264,6 +294,19 @@ export function leftovers(ctx, { dry = false, t3 = false } = {}) {
     }
     c.containers += 1;
     lines.push(`${dry ? 'would remove' : 'removed'} the dev container ${x.id} of ${x.folder}, which is gone`);
+  }
+  // an image stays while a container uses it, so the images of the gone checkouts go after the containers
+  const gone = goneCheckoutFolders(ctx);
+  const images = gone.length ? devImagesOf(gone) : [];
+  if (images.length && !dry) removeImages(images);
+  const imagesStay = images.length && !dry ? new Set(devImagesOf(gone)) : new Set();
+  for (const ref of images) {
+    if (imagesStay.has(ref)) {
+      lines.push(`the image ${ref}, of a checkout that is gone, stays: docker could not remove it`);
+      continue;
+    }
+    c.images += 1;
+    lines.push(`${dry ? 'would remove' : 'removed'} the image ${ref}, of a checkout that is gone`);
   }
   for (const dir of tempLeftovers(ctx.env)) {
     if (!dry && !removeFolder(dir)) {
@@ -289,7 +332,7 @@ export function leftovers(ctx, { dry = false, t3 = false } = {}) {
     lines.push(`${dry ? 'would stop' : 'stopped'} process ${p.pid}, whose starter ${p.starter} is gone: ${p.cmd.slice(0, 160)}`);
   }
   c.kept = kept.length;
-  const found = c.checkouts + c.branches + c.containers + c.folders + c.processes + c.copies;
+  const found = c.checkouts + c.branches + c.containers + c.images + c.folders + c.processes + c.copies;
   return { counts: c, found, lines, kept, line: countsLine(c, { dry }) };
 }
 

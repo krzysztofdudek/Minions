@@ -4,8 +4,14 @@ cd "$(dirname "$0")/.."
 # the whole suite runs on GitHub only: without test files it is refused here, and GitHub Actions (which sets GITHUB_ACTIONS) runs it
 if [ "${GITHUB_ACTIONS:-}" != true ]; then
   named=
+  skip=
   for arg in "$@"; do
-    case "$arg" in -*) ;; *) named=1; break ;; esac
+    if [ -n "$skip" ]; then skip=; continue; fi
+    case "$arg" in
+      --test-name-pattern|--test-skip-pattern|--test-reporter|--test-reporter-destination|--test-concurrency|--test-timeout|--test-shard|--import|--require|--loader) skip=1 ;;
+      -*) ;;
+      *) named=1; break ;;
+    esac
   done
   [ -n "$named" ] || { echo "the whole test suite runs on GitHub, not on this machine: push the branch and read its CI run there (gh run list --branch <branch>, gh run view <run>). Here run only the test files your change touches: scripts/test.sh <files>" >&2; exit 1; }
 fi
@@ -60,7 +66,7 @@ EOF
   fi
 fi
 # the dev container's own Docker starts with it; what the tests start there must be gone when they end
-inner='i=0; until docker info >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 60 ] || exit 1; sleep 1; done; docker ps -a --no-trunc --format "container {{.ID}} {{.Image}} {{.Names}}" && docker images -a --no-trunc --format "image {{.ID}} {{.Repository}}:{{.Tag}}"'
+inner='i=0; until docker info >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 60 ] || { echo "the end of /tmp/dockerd.log, the log of the dev container'"'"'s Docker:" >&2; tail -n 60 /tmp/dockerd.log >&2 || :; exit 1; }; sleep 1; done;docker ps -a --no-trunc --format "container {{.ID}} {{.Image}} {{.Names}}" && docker images -a --no-trunc --format "image {{.ID}} {{.Repository}}:{{.Tag}}"'
 before=$(in_container --workspace-folder . sh -c "$inner") || { echo "the Docker of the dev container does not answer" >&2; exit 1; }
 status=0
 # every process the suite starts inherits SUITE_RUN, so a process of this run is told from one an earlier run left; not a MINIONS_ name, because some tests drop those

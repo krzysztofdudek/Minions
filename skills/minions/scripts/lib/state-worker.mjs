@@ -34,13 +34,13 @@ function adopt(job) {
 
 function packOf(board, age, enc) {
   const json = JSON.stringify(aged(board, age * 1000));
-  return enc === 'identity' ? json : packed(json, enc, MOVING);
+  return enc === 'identity' ? Buffer.from(json) : packed(json, enc, MOVING);
 }
 
-// a board is serialised once for all three encodings
+// a board is serialised once for the two encodings a state is sent in
 function packsOf(board) {
   const json = JSON.stringify(board);
-  return { identity: json, br: packed(json, 'br', MOVING), gzip: packed(json, 'gzip', MOVING) };
+  return { identity: Buffer.from(json), br: packed(json, 'br', MOVING) };
 }
 
 const sigOf = (root) => crypto.createHash('sha1').update(stateSignature(root, process.env)).digest('hex');

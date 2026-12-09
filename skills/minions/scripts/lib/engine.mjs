@@ -758,7 +758,7 @@ export class Tick {
       // it works in the target's own checkout, where the check may run
       if (batch.here && this.checking) continue;
       if (this.ctx.lacks(b.cardsOf(batch.active)).length || b.cardsOf(batch.active).some((c) => notToWorker(c))) continue;
-      if (liveAgent(b, batch.id) || handHeld(b, batch) || b.answerWait(batch) || b.cardWait(batch)) continue;
+      if (liveAgent(b, batch.id) || handHeld(b, batch) || b.answerWait(batch) || b.cardWait(batch) || b.stopWait(batch)) continue;
       if (batch.state === 'back' && b.markersWaiting(batch)) continue;
       yield;
       if (batch.state === 'back' && roundsUsed(b, batch)) {

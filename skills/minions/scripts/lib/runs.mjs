@@ -7,7 +7,7 @@ import { SCRIPT } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
 import { head, dirtyFiles, topLevel, commonDir } from './git.mjs';
 import { adoptLock, dirLock, ownerOnlyDir, groupAlive, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File, busyLoad, busyText, CALM_POLL_MS, shq } from './util.mjs';
-import { ensureDevBox } from './containers.mjs';
+import { ensureDevBox, imageTagsOf, lockImageTags, removeImages } from './containers.mjs';
 import { splitId } from './ids.mjs';
 import { gapDuring } from './rounds.mjs';
 import { clockMs, realMs } from './clock.mjs';
@@ -309,6 +309,8 @@ export async function execMain(arg, parent = null) {
   if (copy && spec.probeOnCopy) spec.cmd = copyProbeCommand(spec.probeOnCopy, copy.wt) ?? spec.cmd;
   const temp = spec.check === 'probe' ? fs.mkdtempSync(path.join(os.tmpdir(), 'minions-probe-')) : null;
   const mark = spec.check ? runMarkFor(spec.set?.MINIONS_ROOT ?? '') : null;
+  const imageTags = spec.check === 'probe' ? imageTagsOf(spec.cmd) : [];
+  const unlockImages = imageTags.length ? lockImageTags(imageTags) : () => {};
   const result = await new Promise((done) => {
     let timedOut = false;
     let child;
@@ -370,6 +372,9 @@ export async function execMain(arg, parent = null) {
       // what the command started can still run after the command ended, so the result waits until its group and its marked processes are gone
       Promise.resolve(stopping).then(() => endMarked(mark)).then(() => resolve(outcome));
     });
+  }).finally(() => {
+    removeImages(imageTags);
+    unlockImages();
   });
   if (temp) await removeTempFolder(temp).catch((err) => fs.writeSync(fd, `minions: could not remove the temporary folder ${temp}: ${err.message}\n`));
   if (copy) {

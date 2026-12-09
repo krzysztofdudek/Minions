@@ -56,7 +56,9 @@ export function writeWorkflow(env = process.env) {
 
 export function t3(args, env = process.env) {
   const launch = launchSpec(['t3', ...args], env);
-  const r = spawnSync(launch.argv[0], launch.argv.slice(1), { env, encoding: 'utf8', timeout: 60000, windowsHide: true, windowsVerbatimArguments: launch.verbatim });
+  // T3 prints every thread of a project, so its output grows with the project's history: 2.5 MB for 2,415 threads on Private. A call whose
+  // output outgrows its buffer fails, and the copy then holds no list
+  const r = spawnSync(launch.argv[0], launch.argv.slice(1), { env, encoding: 'utf8', timeout: 60000, maxBuffer: 64 * 1024 * 1024, windowsHide: true, windowsVerbatimArguments: launch.verbatim });
   const said = r.error ? (r.error.code === 'ENOENT' ? 'the program t3 is not on the PATH' : r.error.message) : `${r.stdout ?? ''}${r.stderr ?? ''}`.trim();
   return { ok: !r.error && r.status === 0, out: r.stdout ?? '', said };
 }
