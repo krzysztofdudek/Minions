@@ -1,0 +1,92 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { SCRIPT, withEnv } from './helpers.mjs';
+
+const ROOT = path.resolve(path.dirname(SCRIPT), '..', '..', '..');
+const SKIP = process.platform !== 'linux' && 'the run reads /proc, as in the dev container';
+const quote = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
+
+function standIn(dir, name, code) {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, name), `#!/bin/sh\n${code}\n`, { mode: 0o755 });
+}
+
+// docker answers for both: the machine's (the dev container of the folder, made at `created`) and, through devcontainer exec, the dev container's own
+function setup(e, { created = '2000-01-01T00:00:00.123456789Z', inner = [] } = {}) {
+  const bin = path.join(e.base, 'stand-ins');
+  const calls = path.join(e.base, 'calls');
+  const things = path.join(e.base, 'inner');
+  fs.writeFileSync(things, inner.map((x) => `${x}\n`).join(''));
+  fs.mkdirSync(path.join(e.dir, 'scripts'), { recursive: true });
+  fs.mkdirSync(path.join(e.dir, '.devcontainer'), { recursive: true });
+  for (const f of ['test.sh', 'left-agents.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(e.dir, 'scripts', f));
+  fs.writeFileSync(path.join(e.dir, '.devcontainer', 'Dockerfile'), 'FROM registry.example/base:1\n');
+  standIn(bin, 'docker', `echo "docker $*" >> ${quote(calls)}
+case "$1 $2" in
+  "ps -q") echo c1 ;;
+  "ps -a") sed -n 's/^container /container /p' ${quote(things)} ;;
+  "images -a") sed -n 's/^image /image /p' ${quote(things)} ;;
+  "inspect -f") echo ${quote(created)} ;;
+esac`);
+  standIn(bin, 'devcontainer', `echo "devcontainer $1" >> ${quote(calls)}
+what=$1; shift 3; [ "$what" = up ] || exec "$@"`);
+  const run = (code = '') => {
+    fs.writeFileSync(path.join(e.dir, 'a.test.mjs'), code);
+    fs.writeFileSync(calls, '');
+    const r = spawnSync('sh', [path.join(e.dir, 'scripts', 'test.sh'), 'a.test.mjs'], {
+      cwd: e.dir,
+      encoding: 'utf8',
+      env: e.env({ PATH: [bin, process.env.PATH].join(path.delimiter), NODE_TEST_CONTEXT: undefined }),
+    });
+    return { code: r.status, all: r.stdout + r.stderr, calls: fs.readFileSync(calls, 'utf8').trim().split('\n') };
+  };
+  return { run, things };
+}
+
+const leave = (things, line) => `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(things)}, ${JSON.stringify(`${line}\n`)});\n`;
+
+test('scripts/test.sh: a container or an image the run leaves in the dev container\'s own Docker turns it red and is listed; one there before the run does not', { skip: SKIP }, withEnv({ git: false }, (e) => {
+  const { run, things } = setup(e, { inner: ['container 1aa minions-touch-probe early', 'image 2bb minions-touch-probe:latest'] });
+  const clean = run();
+  assert.equal(clean.code, 0, clean.all);
+  assert.doesNotMatch(clean.all, /still in the Docker/);
+
+  const box = run(leave(things, 'container 3cc busybox left-box'));
+  assert.equal(box.code, 1, box.all);
+  assert.match(box.all, /^containers or images started by this run are still in the Docker of the dev container:\ncontainer 3cc busybox left-box$/m);
+  assert.doesNotMatch(box.all, /early|2bb/);
+
+  const image = run(leave(things, 'image 4dd made-by-a-test:latest'));
+  assert.equal(image.code, 1, image.all);
+  assert.match(image.all, /^containers or images started by this run are still in the Docker of the dev container:\nimage 4dd made-by-a-test:latest$/m);
+  assert.doesNotMatch(image.all, /3cc/);
+}));
+
+test('scripts/test.sh: a dev container made before a file of .devcontainer changed is removed with its volumes and made again; a newer one is kept', { skip: SKIP }, withEnv({ git: false }, (e) => {
+  const old = setup(e, { created: '2000-01-01T00:00:00.123456789Z' }).run();
+  assert.equal(old.code, 0, old.all);
+  assert.match(old.all, /^the dev container was made before \.devcontainer\/Dockerfile changed: making it again$/m);
+  const rm = old.calls.indexOf('docker rm -f -v c1');
+  assert.ok(rm > old.calls.indexOf('devcontainer up'), old.all);
+  assert.equal(old.calls[rm + 1], 'devcontainer up', old.calls.join('\n'));
+
+  const fresh = setup(e, { created: '2999-01-01T00:00:00Z' }).run();
+  assert.equal(fresh.code, 0, fresh.all);
+  assert.doesNotMatch(fresh.all, /making it again/);
+  assert.deepEqual(fresh.calls.filter((c) => /^docker rm|^devcontainer up/.test(c)), ['devcontainer up']);
+}));
+
+test('scripts/test.sh: a dev container whose own Docker does not answer stops the run before the tests, saying so', { skip: SKIP }, withEnv({ git: false }, (e) => {
+  const { run } = setup(e);
+  const bin = path.join(e.base, 'stand-ins');
+  const docker = fs.readFileSync(path.join(bin, 'docker'), 'utf8');
+  fs.writeFileSync(path.join(bin, 'docker'), docker.replace('case "$1 $2" in', 'case "$1 $2" in\n  "info "*) exit 1 ;;'));
+  standIn(bin, 'sleep', 'exit 0');
+  const r = run(`import fs from 'node:fs';\nfs.writeFileSync(${JSON.stringify(path.join(e.base, 'ran'))}, 'x');\n`);
+  assert.equal(r.code, 1, r.all);
+  assert.match(r.all, /^the Docker of the dev container does not answer$/m);
+  assert.equal(fs.existsSync(path.join(e.base, 'ran')), false, 'the tests ran');
+}));
