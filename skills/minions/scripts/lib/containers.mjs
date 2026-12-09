@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from './spawns.mjs';
 import { createHash } from 'node:crypto';
-import { dirLock, realpath } from './util.mjs';
+import { dirLock, insidePath, realpath } from './util.mjs';
 import { launchSpec } from './runners.mjs';
 
 // docker is started the way the other tools are: on Windows a command kept as a .cmd script runs through the command line
@@ -93,6 +93,34 @@ export function devContainersOf(dir) {
 
 export function removeDevContainers(ids) {
   if (ids.length) dockerSync(['rm', '-f', '-v', ...ids], { stdio: 'ignore', timeout: 120000 });
+}
+
+export function containersOf() {
+  const ps = dockerSync(['ps', '-aq'], { encoding: 'utf8', timeout: 60000 });
+  if (ps.status !== 0) return [];
+  const ids = String(ps.stdout).split('\n').map((x) => x.trim()).filter(Boolean);
+  if (!ids.length) return [];
+  const r = dockerSync(['inspect', '-f', '{{.Id}}\t{{json .Config.Labels}}\t{{json .Mounts}}', ...ids], { encoding: 'utf8', timeout: 60000 });
+  const out = [];
+  for (const line of String(r.stdout ?? '').split('\n')) {
+    const [id, labels, mounts] = line.split('\t');
+    if (!id || !mounts) continue;
+    try {
+      out.push({
+        id,
+        folder: JSON.parse(labels)?.['devcontainer.local_folder'] ?? null,
+        binds: (JSON.parse(mounts) ?? []).filter((m) => m.Type === 'bind' && m.Source).map((m) => m.Source),
+      });
+    } catch {}
+  }
+  return out;
+}
+
+// a container a command starts with the checkout mounted has no dev container label, so its mount is what ties it to the checkout
+export function containersHolding(dirs) {
+  return containersOf()
+    .filter((c) => dirs.some((d) => (c.folder && insidePath(c.folder, d)) || c.binds.some((s) => insidePath(s, d))))
+    .map((c) => c.id);
 }
 
 export function devImageRefs() {

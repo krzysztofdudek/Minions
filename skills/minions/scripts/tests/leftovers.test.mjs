@@ -5,6 +5,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { withEnv, git, commitFile, wtOf, stubDocker, until, track, script, SCRIPT } from './helpers.mjs';
 import { killTree } from '../lib/runs.mjs';
+import { containerLeftovers } from '../lib/leftovers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
 const LINUX = process.platform === 'linux';
@@ -237,5 +238,47 @@ test('leftovers: a check whose wrapper and starter were both killed outright lea
     await until('the command is stopped', () => !pidAlive(pid), 10000);
   } finally {
     if (pidAlive(pid)) killTree(pid);
+  }
+}));
+
+test('leftovers: a container that mounts a checkout of this board goes once the checkout is gone or ended or no run works in it, and one that mounts a folder elsewhere stays', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
+  const { b1, b2, wt4 } = board(e);
+  const docker = stubDocker(e, {
+    p1: { binds: [b1.worktree] },
+    p2: { binds: [path.join(wt4, 'sub')] },
+    p3: { binds: [wt4] },
+    p4: { binds: [path.join(e.base, 'elsewhere', 'gone')] },
+    p5: { binds: [b2.worktree] },
+  });
+  const tmp = path.join(e.base, 'tmp');
+  fs.mkdirSync(tmp);
+  const out = e.ok(['_engine', '--once'], { env: { TMPDIR: tmp, TMP: tmp, TEMP: tmp, PATH: docker.PATH } });
+  assert.match(out, new RegExp(`${AT}leftovers of ended work: removed .*\\bcontainers\\b`, 'm'), out);
+  assert.deepEqual(Object.keys(docker.left()), ['p4'], `the containers of the gone, ended and idle checkouts go, and the one that mounts a folder elsewhere stays:\n${out}`);
+  assert.ok(fs.existsSync(wt4), 'the checkout of the batch still open is not touched');
+}));
+
+test('leftovers: a container that mounts the checkout of a batch an agent still runs in, or of a folder two open batches share, stays', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
+  const [one, two, shared] = ['B1', 'B2', 'B3'].map((name) => {
+    const dir = path.join(e.base, name);
+    fs.mkdirSync(dir);
+    return dir;
+  });
+  const docker = stubDocker(e, { p1: { binds: [one] }, p2: { binds: [two] }, p3: { binds: [shared] }, p4: { binds: [path.join(shared, 'sub')] } });
+  const open = (id, worktree) => ({ id, no: Number(id.slice(1)), repo: null, state: 'open', worktree, here: false });
+  const batches = [open('b1', one), open('b2', two), open('b3', shared), open('b4', shared)];
+  const board = {
+    batches: new Map(batches.map((x) => [x.id, x])),
+    reviews: new Map(),
+    agents: new Map([['w1', { id: 'w1', ref: 'b1', state: 'running' }]]),
+    openBatches: () => batches,
+  };
+  const ctx = { board: () => board, repoDir: () => e.dir };
+  const PATH = process.env.PATH;
+  process.env.PATH = docker.PATH;
+  try {
+    assert.deepEqual(containerLeftovers(ctx).map((x) => x.id), ['p2'], 'only the container of the batch no run works in goes');
+  } finally {
+    process.env.PATH = PATH;
   }
 }));

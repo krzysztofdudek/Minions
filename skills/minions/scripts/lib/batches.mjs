@@ -5,7 +5,7 @@ import path from 'node:path';
 import { NEXT, markLanding, readEvents, writerId, localDir } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf, worktreeList, firstParents } from './git.mjs';
-import { dockerSync, removeDevContainers, removeDevImages } from './containers.mjs';
+import { containersHolding, dockerSync, removeDevContainers, removeDevImages } from './containers.mjs';
 import { runCommand, CUT_OFF } from './runs.mjs';
 import { failuresOf } from './failures.mjs';
 import { runProbe, runProbes, runWaitingProbes, showsFault, unrunText, noteRepairs } from './probes.mjs';
@@ -1176,13 +1176,14 @@ export function conflictMarkers(dir, from, to) {
   return hits.filter((m) => realMarker(linesOf(m[1]), Number(m[2]) - 1)).map((m) => `${m[1]}:${m[2]}`);
 }
 
-// a dev container is found by the folder it was started for, and it keeps running after that folder is gone
+// a dev container is found by the folder it was started for, and it keeps running after that folder is gone; a container a command started
+// with the folder mounted has no such label, so it is found by its mount too
 function devContainers(dirs) {
   const ids = dirs.flatMap((dir) => {
     const r = dockerSync(['ps', '-aq', '--filter', `label=devcontainer.local_folder=${dir}`], { encoding: 'utf8', timeout: 60000 });
     return r.status === 0 ? r.stdout.split('\n').map((x) => x.trim()).filter(Boolean) : [];
   });
-  return [...new Set(ids)];
+  return [...new Set([...ids, ...containersHolding(dirs)])];
 }
 
 export function removeWorktree(ctx, repoDir, wt, branch) {

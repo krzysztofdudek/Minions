@@ -3,13 +3,13 @@ import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { finishedCheckouts } from './batches.mjs';
-import { devImageRefs, devImagesOf, dockerSync, removeDevContainers, removeImages } from './containers.mjs';
+import { containersOf, devImageRefs, devImagesOf, removeDevContainers, removeImages } from './containers.mjs';
 import { worktreeList } from './git.mjs';
 import { killTree, STARTER } from './runs.mjs';
 import { endedRunProcesses } from './marks.mjs';
 import { sweepT3Checkouts } from './t3checkouts.mjs';
 import { staleWatchCopies } from './t3flow.mjs';
-import { pidAlive, plural, readJson, realpath, processCache, sleepSync, writeJson } from './util.mjs';
+import { insidePath, pidAlive, plural, readJson, realpath, processCache, samePath, sleepSync, writeJson } from './util.mjs';
 import { localDir } from './store.mjs';
 import { realMs } from './clock.mjs';
 
@@ -211,17 +211,40 @@ function checkoutParents(ctx) {
   return dirs;
 }
 
+// a stopped run leaves its containers in its batch's folder, and they go once no agent runs in that folder any more
+function idleCheckoutFolders(ctx) {
+  const b = ctx.board();
+  const open = b.openBatches();
+  const folders = [];
+  for (const x of b.batches.values()) {
+    if (x.here || !x.worktree) continue;
+    const repoDir = ctx.repoDir(x.repo ?? null, { quiet: true });
+    if (repoDir && samePath(repoDir, x.worktree)) continue;
+    if (open.some((y) => y.id !== x.id && y.worktree && samePath(y.worktree, x.worktree))) continue;
+    if ([...b.agents.values()].some((a) => a.ref === x.id && a.state === 'running')) continue;
+    folders.push(x.worktree);
+  }
+  return folders;
+}
+
 export function containerLeftovers(ctx) {
-  const r = dockerSync(['ps', '-a', '--filter', 'label=devcontainer.local_folder', '--format', '{{.ID}}\t{{.Label "devcontainer.local_folder"}}'], { encoding: 'utf8', timeout: 60000 });
-  if (r.error || r.status !== 0) return [];
   const parents = checkoutParents(ctx);
   if (!parents.size) return [];
+  const idle = idleCheckoutFolders(ctx);
   const out = [];
-  for (const line of String(r.stdout).split('\n')) {
-    const [id, folder] = line.trim().split('\t');
-    if (!id || !folder || fs.existsSync(folder)) continue;
-    if (!parents.has(path.dirname(folder))) continue;
-    out.push({ id, folder });
+  for (const c of containersOf()) {
+    if (c.folder) {
+      if (fs.existsSync(c.folder) || !parents.has(path.dirname(c.folder))) continue;
+      out.push({ id: c.id, folder: c.folder, gone: true, dev: true });
+      continue;
+    }
+    const gone = c.binds.find((s) => !fs.existsSync(s) && parents.has(realpath(path.dirname(s))));
+    if (gone) {
+      out.push({ id: c.id, folder: gone, gone: true, dev: false });
+      continue;
+    }
+    const idleIn = idle.find((f) => c.binds.some((s) => insidePath(s, f)));
+    if (idleIn) out.push({ id: c.id, folder: idleIn, gone: false, dev: false });
   }
   return out;
 }
@@ -288,12 +311,13 @@ export function leftovers(ctx, { dry = false, t3 = false } = {}) {
   if (containers.length && !dry) removeDevContainers(containers.map((x) => x.id));
   const still = containers.length && !dry ? new Set(containerLeftovers(ctx).map((x) => x.id)) : new Set();
   for (const x of containers) {
+    const what = `the ${x.dev ? 'dev container' : 'container'} ${x.id} of ${x.folder}, ${x.gone ? 'which is gone' : 'which no run works in now'}`;
     if (still.has(x.id)) {
-      lines.push(`the dev container ${x.id} of ${x.folder}, which is gone, stays: docker could not remove it`);
+      lines.push(`${what}, stays: docker could not remove it`);
       continue;
     }
     c.containers += 1;
-    lines.push(`${dry ? 'would remove' : 'removed'} the dev container ${x.id} of ${x.folder}, which is gone`);
+    lines.push(`${dry ? 'would remove' : 'removed'} ${what}`);
   }
   // an image stays while a container uses it, so the images of the gone checkouts go after the containers
   const gone = goneCheckoutFolders(ctx);

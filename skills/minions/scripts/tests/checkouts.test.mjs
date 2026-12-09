@@ -50,8 +50,9 @@ test('health: lists the T3 checkouts that no batch names, with whether each hold
   for (const dir of [clean, dirty, loose, kept, named]) assert.ok(fs.existsSync(dir), dir);
 }));
 
-// stands in for docker: `ps` lists the containers whose folder label matches, `rm` removes the ones named, `images` lists the image
-// references of `images` (a map from reference to true), `rmi` removes the ones named, and each call is logged
+// stands in for docker: `ps` lists the containers whose folder label matches (with -q and no label, every id), `inspect` gives the mounts of
+// a container, which is a { binds } entry when it has no label, `rm` removes the ones named, `images` lists the image references of `images`
+// (a map from reference to true), `rmi` removes the ones named, and each call is logged
 function stubDocker(e, containers, images = {}) {
   const bin = path.join(e.base, 'docker-bin');
   const state = path.join(e.base, 'containers.json');
@@ -67,8 +68,20 @@ const all = JSON.parse(fs.readFileSync(${JSON.stringify(state)}, 'utf8'));
 const imgs = JSON.parse(fs.readFileSync(${JSON.stringify(imagesState)}, 'utf8'));
 fs.appendFileSync(${JSON.stringify(log)}, args.join(' ') + '\\n');
 if (args[0] === 'ps') {
-  const label = args.find((a) => a.startsWith('label=devcontainer.local_folder=')).slice('label=devcontainer.local_folder='.length);
-  for (const [id, dir] of Object.entries(all)) if (dir === label) console.log(id);
+  const label = args.find((a) => a.startsWith('label=devcontainer.local_folder='))?.slice('label=devcontainer.local_folder='.length);
+  for (const [id, v] of Object.entries(all)) {
+    const dir = typeof v === 'string' ? v : '';
+    if (label === undefined) { if (args.some((a) => /^-[a-z]*q[a-z]*$/.test(a))) console.log(id); }
+    else if (dir === label) console.log(id);
+  }
+}
+if (args[0] === 'inspect' && args.some((a) => a.includes('json .Mounts'))) {
+  for (const id of args.slice(args.findIndex((a) => a.includes('json .Mounts')) + 1)) {
+    if (!(id in all)) continue;
+    const dir = typeof all[id] === 'string' ? all[id] : null;
+    const binds = dir ? [dir] : (all[id].binds ?? []);
+    console.log([id, JSON.stringify(dir ? { 'devcontainer.local_folder': dir } : null), JSON.stringify(binds.map((s) => ({ Type: 'bind', Source: s, Destination: s })))].join('\\t'));
+  }
 }
 if (args[0] === 'rm') {
   for (const id of args.slice(1).filter((a) => !a.startsWith('-'))) delete all[id];
@@ -194,4 +207,18 @@ test('releasing a batch gives up its copy\'s dev container and images, unless an
   release([batch(7, 'reported', four)], [], batch(7, 'reported', four));
   assert.deepEqual(docker.left(), { c2: two, c4: four, cmain: e.dir });
   assert.deepEqual(docker.imagesLeft(), Object.fromEntries([two, four, e.dir].map((dir) => [imageOf(dir), true])));
+}));
+
+test('releasing a batch gives up the containers that mount its copy, labelled or not, and keeps the one that mounts another folder', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
+  const [one, other] = ['B1-copy', 'B2-copy'].map((name) => {
+    const dir = path.join(e.base, name);
+    fs.mkdirSync(dir);
+    return dir;
+  });
+  const docker = stubDocker(e, { c1: one, p1: { binds: [one] }, p2: { binds: [other] } });
+  const landed = { id: 'b1', no: 1, repo: null, state: 'landed', worktree: one, here: false };
+  const board = { batches: new Map([[landed.id, landed]]), agents: new Map(), isOpenBatch: () => false, openBatches: () => [] };
+  docker.run(() => releaseBatchEnvironment({ board: () => board, repoDir: () => e.dir }, landed));
+  assert.deepEqual(docker.left(), { p2: { binds: [other] } });
+  assert.deepEqual(docker.calls('rm'), ['rm -f -v c1 p1']);
 }));
