@@ -20,7 +20,9 @@ const leftovers = (inside) => withEnv({ git: false }, (e) => {
   const bin = path.join(e.base, 'stand-ins');
   const outside = path.join(e.base, 'outside');
   if (inside) {
-    for (const name of ['devcontainer', 'docker']) standIn(bin, name, `echo "${name} $*" >> ${JSON.stringify(outside)}; exit 1`);
+    standIn(bin, 'devcontainer', `echo "devcontainer $*" >> ${JSON.stringify(outside)}; exit 1`);
+    // inside, docker is the dev container's own: asked only what it holds, never the machine's questions
+    standIn(bin, 'docker', `case "$1 $2" in "info "|"ps -a"|"images -a") exit 0 ;; esac; echo "docker $*" >> ${JSON.stringify(outside)}; exit 1`);
   } else {
     standIn(bin, 'devcontainer', 'what=$1; shift 3; [ "$what" = up ] || exec "$@"');
     standIn(bin, 'docker', 'case "$1" in ps) echo c1 ;; esac');
@@ -66,4 +68,4 @@ const LINUX = process.platform !== 'linux' && 'reads /proc, as in the dev contai
 
 test('scripts/test.sh: a process the run leaves alive turns it red and is listed; one an earlier run left does not', { skip: LINUX }, leftovers(false));
 
-test('scripts/test.sh inside the dev container runs the suite there, without devcontainer or docker, and still turns red on a process the run leaves alive', { skip: LINUX }, leftovers(true));
+test('scripts/test.sh inside the dev container runs the suite there, without devcontainer or the machine\'s docker, and still turns red on a process the run leaves alive', { skip: LINUX }, leftovers(true));

@@ -17,8 +17,36 @@ else
       sleep 10
     done
   fi
-  devcontainer up --workspace-folder . >/dev/null
+  # a worktree keeps its git data in its repository's folder, which the dev container sees only when it is mounted there at the same path
+  common=$(git rev-parse --git-common-dir 2>/dev/null) && common=$(cd "$common" && pwd -P) || common=
+  case "$common" in "$(pwd -P)"/*) common= ;; esac
+  up() {
+    if [ -n "$common" ]; then
+      devcontainer up --workspace-folder . --mount "type=bind,source=$common,target=$common" >/dev/null
+    else
+      devcontainer up --workspace-folder . >/dev/null
+    fi
+  }
+  up
+  # devcontainer up starts the container it finds for the folder, however old: one made before the dev container's files last changed is made again
+  cid=$(docker ps -q --filter "label=devcontainer.local_folder=$(pwd -P)" | head -n 1)
+  created=$(docker inspect -f '{{.Created}}' "$cid" 2>/dev/null | sed -n 's/^\([0-9]\{4\}\)-\([0-9][0-9]\)-\([0-9][0-9]\)T\([0-9][0-9]\):\([0-9][0-9]\):\([0-9][0-9]\).*/\1\2\3\4\5.\6/p')
+  if [ -n "$created" ]; then
+    made=$(mktemp)
+    TZ=UTC touch -t "$created" "$made"
+    newer=$(find .devcontainer -type f -newer "$made" | head -n 1)
+    rm -f "$made"
+    if [ -n "$newer" ]; then
+      echo "the dev container was made before $newer changed: making it again" >&2
+      # with its unnamed volumes, which hold the images of its own Docker; devcontainer up --remove-existing-container would leave them
+      docker rm -f -v "$cid" >/dev/null
+      up
+    fi
+  fi
 fi
+# the dev container's own Docker starts with it; what the tests start there must be gone when they end
+inner='i=0; until docker info >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 60 ] || exit 1; sleep 1; done; docker ps -a --no-trunc --format "container {{.ID}} {{.Image}} {{.Names}}" && docker images -a --no-trunc --format "image {{.ID}} {{.Repository}}:{{.Tag}}"'
+before=$(in_container --workspace-folder . sh -c "$inner") || { echo "the Docker of the dev container does not answer" >&2; exit 1; }
 status=0
 # every process the suite starts inherits SUITE_RUN, so a process of this run is told from one an earlier run left; not a MINIONS_ name, because some tests drop those
 run="$(date +%s)-$$"
@@ -51,6 +79,13 @@ if [ -n "$alive" ]; then
   status=1
 fi
 # through devcontainer exec: a process's environment is readable only to the user it runs as
+after=$(in_container --workspace-folder . sh -c "$inner") || { echo "the Docker of the dev container does not answer" >&2; exit 1; }
+left=$(printf '%s\n' "$after" | while IFS= read -r x; do [ -z "$x" ] || printf '%s\n' "$before" | grep -qxF -- "$x" || printf '%s\n' "$x"; done)
+if [ -n "$left" ]; then
+  echo "containers or images started by this run are still in the Docker of the dev container:" >&2
+  echo "$left" >&2
+  status=1
+fi
 agents=$(in_container --workspace-folder . node scripts/left-agents.mjs "$run") || { echo "cannot list the agents left in the dev container" >&2; exit 1; }
 if [ -n "$agents" ]; then
   echo "agents started by this run are still alive in the dev container:" >&2
