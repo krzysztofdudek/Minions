@@ -333,7 +333,7 @@ export function workerBrief(ctx, batch) {
       else back.push(`- ${backReason(b, batch)}`);
     }
     for (const c of criteriaChanged(batch).values()) back.push(`- ${c.detail}: its criteria under Cards are what holds now. Build what they ask, commit, and report the card with "criteria": how the work meets each of them now, also when nothing new had to be built`);
-    for (const w of wordingChanged(batch).values()) back.push(`- ${w.detail}`);
+    for (const w of wordingChanged(batch).values()) back.push(`- ${w.detail}. Build what its title and why ask under Cards, commit, and report the card with "wording": how the work meets them now, also when nothing new had to be built`);
     section(out, 'What came back', back);
   }
   section(out, 'Cards that left this batch', leftLines(b, batch));

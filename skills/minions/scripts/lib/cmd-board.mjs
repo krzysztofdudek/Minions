@@ -1074,11 +1074,11 @@ export function cmdEdit(ctx) {
     if (r.unrun) throw new Refusal(`the probe shows nothing (R${r.run.no}): ${unrunText(r.run)}; nothing of the edit is recorded`, ctx.retry('', { drop: ['probe'] }) + ' --probe "<a command that exits 1 while the fault is there>"');
     probeLine = `P${r.probe.no} registered: red now (R${r.run.no})`;
   }
-  const back = criteriaBack(ctx, card, set) ?? wordingBack(ctx, card, set);
-  if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set }, ...(back ? [back.event] : [])]);
+  const backs = [criteriaBack(ctx, card, set), wordingBack(ctx, card, set)].filter(Boolean);
+  if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set }, ...backs.map((x) => x.event)]);
   if (probeLine) ctx.out(probeLine);
   ctx.out(`${card.no} edited${keys.length ? `: ${keys.join(', ')}` : ''} · ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
-  if (back) ctx.out(back.line);
+  backs.forEach((x) => ctx.out(x.line));
   if (staleBefore) aboveLines(ctx, card, staleBefore);
   notes.forEach((n) => ctx.out(n));
 }

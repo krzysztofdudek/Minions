@@ -423,6 +423,7 @@ function normReport(ctx, batch, data, docs = {}) {
   const out = {};
   const ignored = [];
   const changed = criteriaChanged(batch);
+  const reworded = wordingChanged(batch);
   for (const [k, v] of Object.entries(data.cards ?? {})) {
     const card = b.cardOf(k);
     if (!card || !batch.active.includes(card.id)) {
@@ -439,10 +440,14 @@ function normReport(ctx, batch, data, docs = {}) {
     }
     if (val.reproduced === false && (val.state !== 'stuck' || card.kind !== 'defect')) throw reportRefusal(ctx, `card ${card.no}: "reproduced": false goes with a defect reported stuck, and its note says what was tried`);
     if (val.criteria != null && typeof val.criteria !== 'string') throw reportRefusal(ctx, `card ${card.no}: criteria is one string`);
+    if (val.wording != null && typeof val.wording !== 'string') throw reportRefusal(ctx, `card ${card.no}: wording is one string`);
     if (val.state === 'done' && changed.has(card.id) && !hasWords(val.criteria ?? '')) {
       throw reportRefusal(ctx, `${changed.get(card.id).detail}, and this report answers the criteria it was sent with: read ${ctx.cmd(`brief B${batch.no}`)}, which lists them as they read now, build what they ask and commit; then report card ${card.no} in the JSON report with "criteria": how the work meets each of them now`);
     }
-    out[card.id] = { state: val.state, note: val.note ?? undefined, proof: val.proof ?? undefined, reproduced: val.reproduced === false ? false : undefined, criteria: hasWords(val.criteria ?? '') ? val.criteria.trim() : undefined };
+    if (val.state === 'done' && reworded.has(card.id) && !hasWords(val.wording ?? '')) {
+      throw reportRefusal(ctx, `${reworded.get(card.id).detail}, and this report answers the title and why as they read now: read ${ctx.cmd(`brief B${batch.no}`)}, build what they ask and commit; then report card ${card.no} in the JSON report with "wording": how the work meets them now`);
+    }
+    out[card.id] = { state: val.state, note: val.note ?? undefined, proof: val.proof ?? undefined, reproduced: val.reproduced === false ? false : undefined, criteria: hasWords(val.criteria ?? '') ? val.criteria.trim() : undefined, wording: hasWords(val.wording ?? '') ? val.wording.trim() : undefined };
     if (val.state === 'done' && 'changelog' in val) {
       const cl = parseChangelog(val.changelog);
       if (cl.error) throw reportRefusal(ctx, `card ${card.no}: ${cl.error}`);
