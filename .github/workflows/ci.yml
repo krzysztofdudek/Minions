@@ -3,6 +3,9 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   # Linux runs the tests in the dev container through scripts/test.sh, as on a developer's machine: its browser tests need the Playwright and Chromium the dev container installs.
   dev-container:
