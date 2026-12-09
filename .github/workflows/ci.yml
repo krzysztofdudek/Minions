@@ -3,6 +3,7 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+# A newer push cancels the older run of the same branch. Minions files no card for a cancelled run.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
