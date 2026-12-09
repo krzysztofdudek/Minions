@@ -1,14 +1,19 @@
+import path from 'node:path';
 import { spawnSync } from './spawns.mjs';
-import { git, remoteGit, revParse, isAncestor } from './git.mjs';
+import { git, remoteGit, revParse, isAncestor, commitInfo } from './git.mjs';
 import { launchSpec } from './runners.mjs';
 import { fileCards } from './cmd-board.mjs';
-import { realMs } from './clock.mjs';
+import { realMs, clockMs } from './clock.mjs';
 import { cut, short, plural, processCache } from './util.mjs';
 import { compareNos } from './ids.mjs';
 
 const triedAt = processCache();
 const polledAt = processCache();
+const heldAt = processCache();
+const saidHeld = processCache();
 const POLL_MS = 60 * 1000;
+// GitHub lists the run of a push some seconds after the push
+const LISTED_MS = 2 * 60 * 1000;
 const FAILED = new Set(['failure', 'timed_out', 'startup_failure']);
 const PASSED = new Set(['success', 'neutral', 'skipped']);
 const MOST_TESTS = 20;
@@ -65,6 +70,14 @@ export function pushTarget(ctx, repo, { pause }) {
   if (!git(dir, ['remote', 'get-url', remote], { allowFail: true }).ok) {
     return record('failed', { said: `there is no remote ${remote} in ${dir}` }) && { state: 'failed', line: `${target} not pushed: there is no remote ${remote} in ${dir}` };
   }
+  const run = heldBy(ctx, repo, dir, branch);
+  if (run) {
+    triedAt.delete(tryKey);
+    const sayKey = `${ctx.root}\0${keyOf(repo)}\0${tip}\0${run.commit ?? ''}`;
+    if (saidHeld.has(sayKey)) return null;
+    saidHeld.set(sayKey, realMs());
+    return { state: 'held', line: `${target} at ${short(tip)} waits for the CI run of ${run.commit ? short(run.commit) : 'an earlier push'} on ${remote}/${branch} to end: the push after it carries every landing made meanwhile` };
+  }
   const r = remoteGit(b, dir, ['push', '--porcelain', remote, `${tip}:refs/heads/${branch}`]);
   if (r.ok) {
     record('pushed');
@@ -79,10 +92,41 @@ export function pushTarget(ctx, repo, { pause }) {
   return record('failed', { said }) && { state: 'failed', line: `${target} not pushed to ${remote}/${branch}: ${said}` };
 }
 
+function lastPushed(b, repo, branch) {
+  return b.events.findLast((e) => e.do === 'push' && e.state === 'pushed' && (e.repo ?? null) === (repo ?? null) && e.branch === branch) ?? null;
+}
+
+// The branch has one CI run going at a time: while a run of it has not ended, the next push waits, and then carries every landing made meanwhile.
+// Without gh, or when gh cannot answer, nothing waits: the CI is not followed then either.
+function heldBy(ctx, repo, dir, branch) {
+  const b = ctx.board();
+  const last = lastPushed(b, repo, branch);
+  const key = `${ctx.root}\0${keyOf(repo)}\0${branch}`;
+  const mark = `${b.cis.get(keyOf(repo))?.n ?? 0}\0${last?.n ?? 0}`;
+  const kept = heldAt.get(key);
+  if (kept && kept.mark === mark && realMs() - kept.at < POLL_MS) return kept.run;
+  const run = unfinishedRun(ctx, dir, branch, last);
+  heldAt.set(key, { mark, at: realMs(), run });
+  return run;
+}
+
+function unfinishedRun(ctx, dir, branch, last) {
+  const list = gh(ctx, dir, ['run', 'list', '--branch', branch, '--json', 'databaseId,headSha,status', '--limit', '20']);
+  if (!list.ok) return null;
+  const runs = parseJson(list.out);
+  if (!Array.isArray(runs)) return null;
+  const going = runs.find((r) => r.status !== 'completed');
+  if (going) return { commit: going.headSha ?? null };
+  // a branch whose pushes start runs: the run of the last push is not listed yet
+  const fresh = last && clockMs() - Date.parse(last.at) < LISTED_MS;
+  if (fresh && runs.length && !runs.some((r) => r.headSha === last.commit)) return { commit: last.commit };
+  return null;
+}
+
 export function pushRefusedQuestion({ remote, branch, target }) {
   return {
-    text: `The copy of the main line of work on GitHub (${remote}/${branch}) holds changes this one lacks, so pushing after each landing stopped: set it straight by hand, or stop pushing?`,
-    context: `After each landing the tool pushes ${target} there, so that the tests on the other systems run on it. Someone added something there that is not here, and the tool never overwrites anything there.`,
+    text: `The copy of the main line of work on GitHub (${remote}/${branch}) holds changes this one lacks, so pushing after landings stopped: set it straight by hand, or stop pushing?`,
+    context: `After landings, once the tests of the push before have ended, the tool pushes ${target} there, so that the tests on the other systems run on it. Someone added something there that is not here, and the tool never overwrites anything there.`,
     options: [
       { choice: 'set it straight by hand', leads: 'you or a helper make it hold only what is here, and the next landing is pushed again' },
       { choice: 'stop pushing', leads: 'nothing goes to GitHub after a landing until you name a place again' },
@@ -128,6 +172,102 @@ export function failedTests(log) {
     if (out.length >= MOST_TESTS) break;
   }
   return out;
+}
+
+const FILE_LINES = [/^\s*test at (.+?):\d+:\d+\s*$/, /^\s*location: '(.+?):\d+:\d+'\s*$/];
+
+// the test files of the failing tests: node's spec reporter names each as "test at <file>:<line>:<column>", its tap reporter as "location: '<file>:…'"
+export function failedTestFiles(log) {
+  const out = [];
+  for (const raw of String(log).split(/\r?\n/)) {
+    const line = raw.replace(LOG_PREFIX, '');
+    for (const re of FILE_LINES) {
+      const m = re.exec(line);
+      if (!m) continue;
+      const file = m[1].trim().replace(/^file:\/\//, '').replaceAll('\\', '/');
+      if (file && !out.includes(file)) out.push(file);
+      break;
+    }
+  }
+  return out;
+}
+
+// the landings a push carried: those after the push before it, up to its commit
+function groupOf(b, dir, repo, push) {
+  const before = b.events.findLast((e) => e.do === 'push' && e.state === 'pushed' && (e.repo ?? null) === (repo ?? null) && e.branch === push.branch && e.n < push.n && e.commit !== push.commit);
+  return [...b.batches.values()]
+    .filter((x) => x.landed?.commit && (x.repo ?? null) === (repo ?? null) && x.landed.n < push.n && x.landed.n > (before?.n ?? 0) && isAncestor(dir, x.landed.commit, push.commit))
+    .sort((x, y) => x.landed.n - y.landed.n);
+}
+
+// a landing's merge against the target's tip before it, or the batch's own commits from where they left the target
+function changedBy(dir, x) {
+  const info = commitInfo(dir, x.landed.commit);
+  if (!info?.parents.length) return [];
+  const range = info.parents.length > 1 || !x.base ? [info.parents[0], x.landed.commit] : [`${x.base}...${x.landed.commit}`];
+  const r = git(dir, ['diff', '--name-only', ...range], { allowFail: true });
+  return r.ok ? r.out.split('\n').filter(Boolean) : [];
+}
+
+const IMPORTS = [/\bfrom\s*['"](\.{1,2}\/[^'"]+)['"]/g, /\bimport\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g, /\brequire\s*\(\s*['"](\.{1,2}\/[^'"]+)['"]/g];
+const MODULE_EXTS = ['', '.mjs', '.js', '.cjs', '.ts', '.mts'];
+
+// how far each file of the commit is from a test file through its relative imports: the test file itself 0, what it imports 1, and so on
+function reachOf(dir, commit, tracked, test) {
+  const read = (f) => git(dir, ['show', `${commit}:${f}`], { allowFail: true }).out ?? '';
+  const depth = new Map([[test, 0]]);
+  let wave = [test];
+  for (let d = 1; wave.length; d++) {
+    const next = [];
+    for (const f of wave) {
+      const text = read(f);
+      for (const re of IMPORTS) {
+        for (const m of text.matchAll(re)) {
+          const base = path.posix.normalize(path.posix.join(path.posix.dirname(f), m[1]));
+          const hit = MODULE_EXTS.map((x) => base + x).find((c) => tracked.has(c));
+          if (hit && !depth.has(hit)) {
+            depth.set(hit, d);
+            next.push(hit);
+          }
+        }
+      }
+    }
+    wave = next;
+  }
+  return depth;
+}
+
+// the landing whose changed files the failing tests reach closest, by their imports, when one stands out
+function culpritOf(dir, commit, group, files) {
+  if (!files.length || !group.length) return { named: null, reached: [] };
+  const ls = git(dir, ['ls-tree', '-r', '--name-only', commit], { allowFail: true });
+  if (!ls.ok) return { named: null, reached: [] };
+  const tracked = new Set(ls.out.split('\n').filter(Boolean));
+  const tests = [...new Set(files.map((f) => [...tracked].filter((t) => f === t || f.endsWith(`/${t}`)).sort((x, y) => y.length - x.length)[0]).filter(Boolean))];
+  const reaches = tests.map((t) => reachOf(dir, commit, tracked, t));
+  const scored = group.map((x) => {
+    const changed = changedBy(dir, x);
+    let level = Infinity;
+    let count = 0;
+    for (const reach of reaches) {
+      const d = Math.min(...changed.map((f) => reach.get(f) ?? Infinity));
+      if (d < level) [level, count] = [d, 1];
+      else if (d === level && d < Infinity) count++;
+    }
+    return { x, changed: changed.filter((f) => reaches.some((r) => r.get(f) === level)), level, count };
+  }).filter((s) => s.level < Infinity).sort((p, q) => p.level - q.level || q.count - p.count);
+  const [first, second] = scored;
+  const named = first && (!second || first.level < second.level || first.count > second.count) ? first : null;
+  return { named, reached: scored };
+}
+
+function cardsLandedBy(b, x) {
+  return [...b.cards.values()].filter((c) => c.landed?.batch === x.id).sort(compareNos);
+}
+
+function landingName(b, x) {
+  const nos = cardsLandedBy(b, x).map((c) => c.no);
+  return `B${x.no}${nos.length ? ` (${nos.length === 1 ? 'card' : 'cards'} ${nos.join(', ')})` : ''}`;
 }
 
 function landedSinceGreen(b, repo, push) {
@@ -199,9 +339,16 @@ function fileDefect(ctx, repo, push, failed) {
     jobs.length ? `failing jobs: ${jobs.join(', ')}` : null,
     tests.length ? `failing tests: ${tests.join('; ')}` : 'no failing test was named in the log: read the failed steps of the jobs',
   ].filter(Boolean).join('. ');
+  const group = dir ? groupOf(b, dir, repo, push) : [];
+  const { named: culprit, reached } = dir ? culpritOf(dir, push.commit, group, [...new Set(failed.flatMap((f) => f.files ?? []))]) : { named: null, reached: [] };
+  const groupLines = [
+    group.length ? `the landings this push carried: ${cut(group.map((x) => landingName(b, x)).join(', '), 400)}` : null,
+    culprit ? `the failing tests reach what ${landingName(b, culprit.x)} changed: ${cut(culprit.changed.join(', '), 200)}` : reached.length > 1 ? `the failing tests reach what more than one landing changed: ${reached.map((s) => `B${s.x.no}`).join(', ')}` : null,
+  ].filter(Boolean);
   const landed = landedSinceGreen(b, repo, push);
+  const blamed = culprit ? cardsLandedBy(b, culprit.x) : [];
   const [res] = fileCards(ctx, [{
-    title, why, criteria: [], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf(landed), after: [], caused_by: landed.map((c) => String(c.no)), repo: repo ?? undefined,
+    title, why: [why, ...groupLines].join('. '), criteria: [], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf(landed), after: [], caused_by: (blamed.length ? blamed : landed).map((c) => String(c.no)), repo: repo ?? undefined,
   }], { silent: true, plainByLead: true });
   return { card: res.card, again: false };
 }
@@ -284,7 +431,7 @@ export function followCi(ctx, repo) {
       const unstarted = all.filter(unstartedJob).map((j) => String(j.name));
       const log = gh(ctx, dir, ['run', 'view', String(r.databaseId), '--log-failed']);
       const tests = failedTests(log.out);
-      return { id: r.databaseId, name: String(r.workflowName || r.name || r.databaseId), url: r.url ?? null, jobs, tests, unstarted, onlyUnstarted: !jobs.length && !tests.length && unstarted.length > 0 };
+      return { id: r.databaseId, name: String(r.workflowName || r.name || r.databaseId), url: r.url ?? null, jobs, tests, files: failedTestFiles(log.out), unstarted, onlyUnstarted: !jobs.length && !tests.length && unstarted.length > 0 };
     });
     const shown = runs.map((r) => ({ id: r.databaseId, name: String(r.workflowName || r.name || r.databaseId), conclusion: r.conclusion, url: r.url ?? undefined }));
     const red = failed.filter((f) => !f.onlyUnstarted);
