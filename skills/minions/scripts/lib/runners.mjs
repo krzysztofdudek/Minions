@@ -298,7 +298,8 @@ function recordStop(ctx, a, part, pid, why) {
 
 // a stop of one test's engine can hit another test's command
 export function stopsFile(run = process.env.SUITE_RUN) {
-  return run ? path.join(os.tmpdir(), `minions-stops-${run}.log`) : null;
+  const dir = process.env.SUITE_STOPS;
+  return run && dir ? path.join(dir, `minions-stops-${run}.log`) : null;
 }
 
 export function stopAgentTree(ctx, a, why = 'stopped by Minions') {

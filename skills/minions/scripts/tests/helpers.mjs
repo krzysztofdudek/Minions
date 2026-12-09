@@ -164,6 +164,7 @@ export function git(cwd, ...args) {
 
 const own = tmpDir('minions-tests-');
 process.once('exit', () => fs.rmSync(own, { recursive: true, force: true }));
+process.env.SUITE_STOPS ||= own;
 
 // git in the tests and in every process they start reads no settings of the machine or the runner: identity, line endings and signing are the tests' own
 const gitConfig = path.join(own, 'gitconfig');
