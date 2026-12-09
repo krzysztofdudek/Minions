@@ -37,10 +37,10 @@ function packOf(board, age, enc) {
   return enc === 'identity' ? Buffer.from(json) : packed(json, enc, MOVING);
 }
 
-// a board is serialised once for the two encodings a state is sent in
-function packsOf(board) {
+// the brotli form is packed only once a page asks for brotli: a client that takes plain bodies would otherwise cost this thread a brotli pack of every moment at each change
+function packsOf(board, br) {
   const json = JSON.stringify(board);
-  return { identity: Buffer.from(json), br: packed(json, 'br', MOVING) };
+  return br ? { identity: Buffer.from(json), br: packed(json, 'br', MOVING) } : { identity: Buffer.from(json) };
 }
 
 const sigOf = (job) => crypto.createHash('sha1').update(stateSignature(job.root, process.env, job.change)).digest('hex');
@@ -83,7 +83,7 @@ function state(job) {
   const { rec, sig, built } = ensure(job);
   const { m, fresh } = momentOf(rec, job.since);
   if (!built && !fresh && job.have === sig) return { sig, same: true, at: rec.at, took: 0, built };
-  m.packs ??= packsOf(m.board);
+  m.packs ??= packsOf(m.board, job.br);
   return { sig, same: false, at: rec.at, took: realMs() - t0, built, packs: m.packs };
 }
 

@@ -343,6 +343,7 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
   let drops = 0;
   let builds = 0;
   let closed = false;
+  let brotli = false;
   const gen = () => changes?.gen ?? 0;
   // the worker reports the builds it made: one for each change of the board, however many moments read it
   const ask = (job) => worker.ask({ ...job, drops, maxAge }).then((r) => {
@@ -351,7 +352,7 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
   });
   const build = (since, was, startGen) => {
     const dropped = drops;
-    return ask({ kind: 'state', since, have: was?.sig ?? null }).then((m) => {
+    return ask({ kind: 'state', since, have: was?.sig ?? null, br: brotli }).then((m) => {
       const next = m.same
         ? { ...was, gen: startGen, checked: realMs(), drops: dropped }
         : { since, sig: m.sig, at: m.at, took: m.took, packs: new Map(Object.entries(m.packs).map(([enc, body]) => [`0:${enc}`, body])), latest: new Map(Object.entries(m.packs)), asking: new Map(), gen: startGen, checked: realMs(), drops: dropped };
@@ -439,10 +440,11 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
     },
     drop: () => { drops += 1; },
     send: async (res, since = null) => {
+      const enc = encodingOf(res.req.headers['accept-encoding'], STATE_ENCODINGS) ?? 'identity';
+      if (enc === 'br') brotli = true;
       const a = await answer(since);
       if (a.building) return sendState(res, JSON.stringify({ building: true }), 'identity');
       const age = Math.floor((realMs() - a.h.at) / (AGE_STEP * 1000)) * AGE_STEP;
-      const enc = encodingOf(res.req.headers['accept-encoding'], STATE_ENCODINGS) ?? 'identity';
       sendState(res, await bodyOf(a.h, a.h.since, age, enc), enc, a.rebuilding);
     },
     builds: () => builds,
