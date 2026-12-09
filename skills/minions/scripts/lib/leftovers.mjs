@@ -7,6 +7,7 @@ import { worktreeList } from './git.mjs';
 import { killTree, STARTER } from './runs.mjs';
 import { endedRunProcesses } from './marks.mjs';
 import { sweepT3Checkouts } from './t3checkouts.mjs';
+import { staleWatchCopies } from './t3flow.mjs';
 import { pidAlive, plural, readJson, realpath, processCache, sleepSync, writeJson } from './util.mjs';
 import { localDir } from './store.mjs';
 import { realMs } from './clock.mjs';
@@ -230,6 +231,7 @@ function countsLine(c, { dry = false } = {}) {
     c.branches && plural(c.branches, 'branch', 'branches'),
     c.containers && plural(c.containers, 'container'),
     c.folders && plural(c.folders, 'test folder'),
+    c.copies && plural(c.copies, 'copy of T3 lists', 'copies of T3 lists'),
     c.processes && plural(c.processes, 'process', 'processes'),
   ].filter(Boolean);
   const kept = c.kept ? ` · kept ${plural(c.kept, 'checkout')} with work in it` : '';
@@ -238,7 +240,7 @@ function countsLine(c, { dry = false } = {}) {
 
 // Finds what ended work left on this machine; without dry, removes it. Work still running stays, and so does a cancelled batch's copy holding work found nowhere else while one of its cards is open.
 export function leftovers(ctx, { dry = false, t3 = false } = {}) {
-  const c = { checkouts: 0, branches: 0, containers: 0, folders: 0, processes: 0, kept: 0 };
+  const c = { checkouts: 0, branches: 0, containers: 0, folders: 0, processes: 0, copies: 0, kept: 0 };
   const lines = [];
   const kept = [];
   const fin = finishedCheckouts(ctx, { dry, sweep: true });
@@ -271,6 +273,10 @@ export function leftovers(ctx, { dry = false, t3 = false } = {}) {
     c.folders += 1;
     lines.push(`${dry ? 'would remove' : 'removed'} the test folder ${dir}`);
   }
+  const copies = staleWatchCopies(ctx.root);
+  if (!dry) for (const f of copies) fs.rmSync(f, { force: true });
+  c.copies = copies.length;
+  if (copies.length) lines.push(`${dry ? 'would remove' : 'removed'} ${plural(copies.length, 'copy of T3 lists', 'copies of T3 lists')} that ended watchers left`);
   const ended = endedRunProcesses(ctx.root);
   const orphans = processLeftovers(ctx.root).filter((p) => !ended.some((x) => x.pid === p.pid));
   if (!dry) stopLeft([...ended, ...orphans].map((p) => p.pid));
@@ -283,7 +289,7 @@ export function leftovers(ctx, { dry = false, t3 = false } = {}) {
     lines.push(`${dry ? 'would stop' : 'stopped'} process ${p.pid}, whose starter ${p.starter} is gone: ${p.cmd.slice(0, 160)}`);
   }
   c.kept = kept.length;
-  const found = c.checkouts + c.branches + c.containers + c.folders + c.processes;
+  const found = c.checkouts + c.branches + c.containers + c.folders + c.processes + c.copies;
   return { counts: c, found, lines, kept, line: countsLine(c, { dry }) };
 }
 
