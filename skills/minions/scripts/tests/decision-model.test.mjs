@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { withEnv, commitFile, script, boardOf } from './helpers.mjs';
+import { withEnv, commitFile, script, boardOf, codeOf, until } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
+import { pidAlive } from '../lib/util.mjs';
 
 const chromium = (() => {
   try {
@@ -70,16 +71,18 @@ function story(e, cmd) {
   return { reported, change, source };
 }
 
+const timeless = (x) => JSON.parse(JSON.stringify(x, (k, v) => (['at', 'since'].includes(k) ? undefined : v)));
+
 // what the board does with its work: no answer of the decision model may change any of it
 function work(e) {
   const b = e.json(['board']);
-  const cards = e.json(['list', 'cards', '--all']).cards.map((c) => [c.no, c.column, c.kind]);
   return {
-    cards,
+    cards: e.json(['list', 'cards', '--all']).cards.map((c) => [c.no, c.column, c.kind, c.blocked]),
     prunings: e.json(['list', 'prunings']).prunings.map((p) => [p.label, p.knocks ?? null, p.state ?? null]),
     changes: e.json(['list', 'changes']).changes.map((c) => [c.label, c.state]),
-    questions: b.questions ?? null,
-    requirements: e.json(['requirements']),
+    questions: e.json(['list', 'questions']).questions.map((q) => [q.label, q.to, q.answered]),
+    waiting: timeless(b.waiting),
+    requirements: timeless(e.json(['requirements'])),
   };
 }
 
@@ -153,6 +156,39 @@ test('its answers show as sifted, never as seen or failed, and each call is reco
   assert.deepEqual(src.lines.map((l) => [l.state, l.sifted ?? null]), [['not decomposed yet', { level: 'sifted', requirement: '1', p: 0.66 }], ['not decomposed yet', { level: 'sifted', requirement: '1', p: 0.66 }]]);
   assert.match(e.ok(['show', 'source', 'doc:sales']), /^ {2}1 · not decomposed yet · sifted: under requirement 1 \(0\.66\) · Invoices add up/m);
   assert.match(e.ok(['stats']), /^decision model: 7 calls · tokens 7,035 · no answer 0 · finding 3 \(3,015 tokens\) · change 1 \(1,005 tokens\) · source 1 \(1,005 tokens\) · code 2 \(2,010 tokens\)$/m);
+}));
+
+test('a reviewer\'s findings are sifted as a worker\'s are, and stay where the review put them', withEnv({}, (e) => {
+  story(e, model(e));
+  const d = e.ok(['review', '--debt']);
+  const label = d.match(/^(V\d+) open/m)[1];
+  const dir = path.join(e.dir, '.minions', 'local', 'inbox');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `${label}.json`), JSON.stringify({ covered: 'all', findings: [
+    { title: 'a receipt could be faxed', plain: PLAIN, why: 'some shops ask', blocks: false, about: 3, kind: 'defect', beyond: true },
+  ] }));
+  const out = e.ok(['verdict', label, '--code', codeOf(d)]);
+  assert.match(out, /^7 proposed as a requirement under requirement 1/m);
+  assert.match(out, /^sifted, card 7: it may fall under X1 \(0\.90\), "printing receipts on paper" \(1,005 tokens; not proof/m);
+  assert.equal(e.json(['show', '7']).column, 'ideas', 'the proposal stands, not closed under X1');
+  assert.equal(e.json(['show', 'X1']).knocks, 0);
+}));
+
+test('a decision model that does not answer in time is stopped with what it started, and the call is recorded with no answer', { skip: process.platform === 'win32' ? 'Windows has no process groups to stop' : false }, withEnv({}, async (e) => {
+  const pidFile = path.join(e.base, 'child.pid');
+  const cmd = script(e, 'slow.cjs', `const { spawn } = require('child_process'); const c = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' }); require('fs').writeFileSync(${JSON.stringify(pidFile)}, String(c.pid)); setTimeout(() => {}, 60000);\n`);
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['set', 'sift.cmd', cmd, '--words', 'tak']);
+  e.ok(['set', 'sift.timeout', '1', '--words', 'tak']);
+  e.ok(['add', 'receipts come out', '--kind', 'requirement', '--words', 'w']);
+  e.ok(['add', 'a receipt by fax', '--c', '[see] faxed', '--words', 'w']);
+  e.ok(['prune', '1', 'printing receipts on paper', '--why', 'e-mail', '--words', 'nie']);
+  assert.match(e.ok(['sift', '2']), /^sifted, card 2: the decision model gave no answer: no answer within 1 s \(sift\.timeout\)/m);
+  const pid = Number(fs.readFileSync(pidFile, 'utf8'));
+  await until('what the model started is stopped', () => !pidAlive(pid), 10000);
+  const [x] = e.events().filter((v) => v.do === 'sift');
+  assert.equal(x.failed, 'no answer within 1 s (sift.timeout)');
+  assert.equal(x.tokens, null);
 }));
 
 test('a decision model that fails is recorded as a call with no answer, and the work goes on as without it', withEnv({}, (e) => {
