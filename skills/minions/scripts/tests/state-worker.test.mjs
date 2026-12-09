@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
-import { withEnv, SCRIPT, boardOf, until } from './helpers.mjs';
+import { withEnv, SCRIPT, boardOf, until, explainFailure } from './helpers.mjs';
 import { makeServer, STATE_MOMENT } from '../lib/server.mjs';
 import { newestEventN } from '../lib/store.mjs';
 
@@ -33,8 +33,10 @@ async function serving(e, fn) {
 const get = async (url, p) => {
   const t0 = performance.now();
   const r = await fetch(new URL(p, url));
+  const answer = performance.now() - t0;
   const body = await r.text();
-  return { ms: performance.now() - t0, status: r.status, body, headers: r.headers };
+  const ms = performance.now() - t0;
+  return { ms, answer, read: ms - answer, status: r.status, body, headers: r.headers };
 };
 
 const land = (e, title) => new Promise((done, fail) => execFile(process.execPath, [SCRIPT, 'add', title, '--c', '[see] ok', '--words', 'w'], { cwd: e.dir, env: e.env(), encoding: 'utf8' }, (err) => (err ? fail(err) : done())));
@@ -45,6 +47,14 @@ const bigBoard = (e) => {
   fs.writeFileSync(bulk, JSON.stringify({ defaults: { area: 'ui', c: ['[see] ok'], plain: 'The owner sees each card on the board.' }, cards: Array.from({ length: 2600 }, (_, i) => ({ title: `card ${i + 1}` })) }));
   e.ok(['add', '--file', bulk]);
 };
+
+function timingText(timed) {
+  const worst = (key) => Math.round(Math.max(...timed.map((t) => t[key])));
+  const slow = timed.filter((t) => t.ms > 200).sort((a, b) => b.ms - a.ms);
+  const lines = slow.slice(0, 20).map((t) => `  ${t.ask}: ${Math.round(t.ms)} ms in all, sending the answer ${Math.round(t.answer)} ms, reading the table ${Math.round(t.read)} ms`);
+  if (slow.length > 20) lines.push(`  and ${slow.length - 20} more`);
+  return [`over the minute, sending the answer took at most ${worst('answer')} ms and reading the table at most ${worst('read')} ms`, 'requests over 200 ms, slowest first:', ...lines].join('\n');
+}
 
 test('newestEventN: the highest number is read from what was appended since the last call, and a line still being written waits', withEnv({}, (e) => {
   const events = path.join(e.dir, '.minions', 'events');
@@ -85,7 +95,7 @@ test('state: the git side of the page is read once per moment, and requests in o
   });
 }));
 
-test('state: the page and its state answer every request within 200 ms for a minute, on a board of 2600 cards while work lands on it', withEnv({}, async (e) => {
+test('state: the page and its state answer every request within 200 ms for a minute, on a board of 2600 cards while work lands on it', withEnv({}, explainFailure(async (e) => {
   bigBoard(e);
   await serving(e, async (url) => {
     const ready = async () => (await boardOf(async () => JSON.parse((await get(url, 'state')).body))).columns.ready.length;
@@ -104,11 +114,14 @@ test('state: the page and its state answer every request within 200 ms for a min
     // the page, the board it loads, and a visit that opened at one of six moments no page holds: each of them within the minute
     const asks = ['/', 'state', ...[1, 2, 3, 4, 5, 6].map((h) => `state?since=${encodeURIComponent(new Date(Date.now() - h * 3600e3).toISOString())}`)];
     const slowest = [];
+    const timed = [];
     const statuses = [];
     const end = Date.now() + 60000;
     for (let i = 0; Date.now() < end; i += 1) {
-      const r = await get(url, asks[i % asks.length]);
+      const ask = asks[i % asks.length];
+      const r = await get(url, ask);
       slowest.push(r.ms);
+      timed.push({ ask, ms: r.ms, answer: r.answer, read: r.read });
       statuses.push(r.status);
       await sleep(50);
     }
@@ -117,7 +130,7 @@ test('state: the page and its state answer every request within 200 ms for a min
     const over = slowest.filter((ms) => ms > 200).length;
     assert.ok(landed >= 10, `only ${landed} changes landed in the minute`);
     assert.ok(statuses.every((s) => s === 200), 'every request answered');
-    assert.equal(over, 0, `${over} of ${slowest.length} requests took more than 200 ms (slowest ${Math.round(Math.max(...slowest))} ms)`);
+    assert.equal(over, 0, `${over} of ${slowest.length} requests took more than 200 ms (slowest ${Math.round(Math.max(...slowest))} ms)\n${timingText(timed)}`);
     let after = await ready();
     for (let i = 0; i < 100 && after !== before + landed; i += 1) {
       await sleep(100);
@@ -125,7 +138,7 @@ test('state: the page and its state answer every request within 200 ms for a min
     }
     assert.equal(after, before + landed, 'every change that landed shows on the board');
   });
-}));
+})));
 
 test('state: a board that is still being built is answered at once with a notice, and with the board once it is built', withEnv({}, async (e) => {
   e.ok(['init', 'a board that is built in a moment', '--words', 'go']);
