@@ -134,14 +134,24 @@ const SCREENS = [['work', 'w'], ['turn', 't'], ['rules', 'r'], ['health', 'h']];
     const changed = await page.$$eval('#plan-b .cd[data-chg] [data-k^="tc-"]', (x) => x.map((e) => e.textContent));
     ok(/view=changed/.test(await hash(page)) && /Changed/.test(await page.textContent('#wlim')) && changed.length >= 1, 'the Changed view shows the cards that changed: ' + changed.length + ' ' + (await page.textContent('#wlim')).slice(0, 80));
     ok(await page.$$eval('#plan-b .cd[data-chg]', (x) => x.some((e) => e.dataset.chg.split(' ').includes('new'))), 'the Changed view marks a card filed since as new');
-    const reworded = await until(() => page.$('#plan-b .cd[data-chg~="reworded"] [data-k^="tc-"]'), 4000);
+    const step8 = await page.evaluate(() => {
+      const e = [...document.querySelectorAll('#plan-b .cd[data-chg] [data-k^="tc-"]')].find((x) => x.textContent.includes('Step 8 of release 0.5:'));
+      return e ? e.dataset.k : null;
+    });
+    // the page records the look when it reloads; the card must change after that and the page must not reload again
+    await page.reload();
+    await settle(page, 900);
+    if (step8) await ask('edit', step8.split('-').pop(), '--plain', 'Step 8 of release 0.5: what the owner typed stays after a reload, a restart and a new tab.', '--words', 'a new tab');
+    if (!/view=changed/.test(await hash(page))) await page.click('[data-k="wv-changed"]');
+    await settle(page, 1200);
+    const reworded = await until(() => page.$('#plan-b .cd[data-chg~="reworded"] [data-k^="tc-"]'), 8000);
     ok(!!reworded, 'the Changed view has a reworded card to tap');
     if (reworded) {
       await reworded.click();
       await settle(page, 900);
       const diff = await until(() => page.$('#insp [data-k="card-diff"]'));
       const dt = diff ? await diff.textContent() : '';
-      ok(/−\s*for the owner: Step 8 of release 0\.5: what the owner typed stays on the page after a reload\./.test(dt) && /\+\s*for the owner: Step 8 of release 0\.5: what the owner typed stays after a reload and a restart\./.test(dt), 'a tap on a reworded card shows the part before and after: ' + dt);
+      ok(/−\s*for the owner: Step 8 of release 0\.5: what the owner typed stays on the page after a reload\./.test(dt) && /\+\s*for the owner: Step 8 of release 0\.5: what the owner typed stays after a reload, a restart and a new tab\./.test(dt), 'a tap on a reworded card shows the part before and after: ' + dt);
       await shot(page, 'work-changed');
       if (compact) await page.click('[data-k="insp-back"]'); else await key(page, 'Escape');
       await settle(page, 600);
