@@ -321,7 +321,12 @@ export function runProbes(ctx, probes, cwd, opts = {}) {
   while (i < probes.length && !halted()) {
     let j = i;
     while (j < probes.length && !tamperedFile(ctx.root, probes[j])) j++;
-    if (opts.sweep) waitForCalm(undefined, halted);
+    if (opts.sweep) {
+      waitForCalm((text) => {
+        ctx.beforeWait?.();
+        process.stderr.write(text + '\n');
+      }, halted);
+    }
     if (halted()) break;
     const runs = limit > 1 && j - i > 1 ? togetherProbes(ctx, probes.slice(i, j), cwd, opts, limit) : [runProbe(ctx, probes[i], cwd, opts)];
     out.push(...runs);
@@ -332,12 +337,16 @@ export function runProbes(ctx, probes, cwd, opts = {}) {
 }
 
 function togetherProbes(ctx, probes, cwd, { where, batch, group, review, sweep } = {}, limit) {
+  return runTogether(ctx, probeJobs(ctx, probes, cwd, { where, batch, group, review }), limit, { calm: !!sweep, halt: sweep ? ctx.halt : null });
+}
+
+// the board is read in a call of its own, so no frame holds it while the probes run
+function probeJobs(ctx, probes, cwd, { where, batch, group, review }) {
   const b = ctx.board();
-  const jobs = probes.map((p) => ({
+  return probes.map((p) => ({
     alone: !!p.exclusive,
     o: { check: 'probe', cmd: p.cmd, repo: b.cards.get(p.card)?.repo ?? null, where: where ?? 'other', batch, group, review, probe: p.id, expect: 'pass', cwd: probeCwd(ctx, p.cmd, cwd), timeout: PROBE_TIMEOUT, probes: probeRoot(ctx.root, p) },
   }));
-  return runTogether(ctx, jobs, limit, { calm: !!sweep, halt: sweep ? ctx.halt : null });
 }
 
 export function probeCheckout(ctx, card) {
@@ -357,15 +366,18 @@ export function probeCheckout(ctx, card) {
   return ctx.root;
 }
 
-export function runWaitingProbes(ctx, wanted = () => true) {
-  const b = ctx.board();
+function waitingProbes(b, wanted) {
   const waiting = [];
   for (const card of b.cards.values()) {
     if (!wanted(card) || card.landed?.result || b.column(card) !== 'checking') continue;
     for (const x of b.cardStatus(card).items) if (x.type === 'probe' && !x.ok) waiting.push({ card, probe: x.probe });
   }
+  return waiting;
+}
+
+export function runWaitingProbes(ctx, wanted = () => true) {
   const ran = [];
-  for (const { card, probe } of waiting) {
+  for (const { card, probe } of waitingProbes(ctx.board(), wanted)) {
     let dir;
     try {
       dir = ctx.targetCheckout(card.repo ?? null);
@@ -402,15 +414,17 @@ export function toolSourceRefusal() {
   );
 }
 
-export function registerProbe(ctx, card, cmd, { cwd, where, batch, review, by, filed, at } = {}) {
-  const b = ctx.board();
-  const who = by ?? ctx.who.by;
-  if (b.inOpenBatch(card)) {
-    const ob = b.batchOf(card);
-    if (ob.workers.includes(who) || ob.worker === who) {
-      throw new Refusal(`you carry ${b.label(ob)}: someone other than the worker writes the probe of card ${card.no}`, `do: say what the probe should show in your report, as a proof line or as a card in "found"`);
-    }
+function refuseOwnWorker(b, card, who) {
+  if (!b.inOpenBatch(card)) return;
+  const ob = b.batchOf(card);
+  if (ob.workers.includes(who) || ob.worker === who) {
+    throw new Refusal(`you carry ${b.label(ob)}: someone other than the worker writes the probe of card ${card.no}`, `do: say what the probe should show in your report, as a proof line or as a card in "found"`);
   }
+}
+
+// the board is read in calls of their own: no frame holds it while the probe runs
+export function registerProbe(ctx, card, cmd, { cwd, where, batch, review, by, filed, at } = {}) {
+  refuseOwnWorker(ctx.board(), card, by ?? ctx.who.by);
   if (card.landed?.result) throw new Refusal(`card ${card.no}'s result was ${card.landed.result === 'show' ? 'shown' : 'recorded'}, not merged: no run could ever count for a probe added now`, `do: file a card for what the probe should show, with the probe`);
   const missing = missingProbeFiles(ctx.root, cmd);
   if (missing.length) throw new Refusal(probeMissingText(missing), `do: write ${missing.map((f) => path.join(probesDir(ctx.root), ...f.split('/'))).join(', ')} first, then register the probe again`);
