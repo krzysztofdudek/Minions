@@ -51,8 +51,8 @@ export function substitute(cmd, vars) {
 // the project's code runs only in its dev container, so a path a probe names is the same inside and out: the board's folders are mounted
 // at their own paths, and the folders of this machine are not passed on, since they do not exist there
 const NOT_PASSED = /^MINIONS_(DIR|HOME|WORKTREES|REVIEW_CODE|ROOT|PROBES)$/;
-// a Mac has no /proc: there ps shows each process's environment after its command
-const TAGGED = 'tagged() { if [ -d /proc/self ]; then for f in /proc/[0-9]*/environ; do grep -qazx "MINIONS_RUN=$1" "$f" 2>/dev/null && { p=${f#/proc/}; echo "${p%/environ}"; }; done; else ps -axeww 2>/dev/null | awk -v t="$1" \'index(" " $0 " ", " MINIONS_RUN=" t " ") { print $1 }\'; fi; }';
+// a Mac has no /proc: there ps shows each process's environment after its command only with -E (on a Mac -e lists every process instead)
+const TAGGED = 'tagged() { if [ -d /proc/self ]; then for f in /proc/[0-9]*/environ; do grep -qazx "MINIONS_RUN=$1" "$f" 2>/dev/null && { p=${f#/proc/}; echo "${p%/environ}"; }; done; else ps -axEww 2>/dev/null | awk -v t="$1" \'index(" " $0 " ", " MINIONS_RUN=" t " ") { print $1 }\'; fi; }';
 // a killed process can still run for a moment after the kill, so the run waits until each one it killed is gone or a zombie
 const STATE = 'state() { if [ -d /proc/self ]; then awk \'/^State:/ { print substr($2, 1, 1) }\' "/proc/$1/status" 2>/dev/null; else ps -o stat= -p "$1" 2>/dev/null | tr -d \' \' | cut -c1; fi; }';
 const REAP = `${TAGGED}; ${STATE}; killed=; i=0; while :; do now=$(tagged "$1"); for p in $killed; do s=$(state "$p"); if [ -n "$s" ] && [ "$s" != Z ]; then now="$now $p"; fi; done; [ -n "$now" ] || break; i=$((i+1)); [ "$i" -le 50 ] || break; for p in $now; do kill -9 "$p" 2>/dev/null; done; killed="$killed $now"; sleep 0.1; done; rm -rf -- "$2"`;
