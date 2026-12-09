@@ -22,6 +22,7 @@ import {
 } from './server.mjs';
 import { userDir, settingsFile, readSettings, machineName } from './machine.mjs';
 import { seatsView, machineCap, capSetting } from './seats.mjs';
+import { suitesView, suitesSetting, holderText, SUITES_DEFAULT } from './suites.mjs';
 import { patternsOf, expandPattern, matchDirs, findBoards, boardKey } from './boards.mjs';
 import { readJson, writeJson, nowIso, randomBase36, Refusal, UsageError, plural, pidAlive, samePath } from './util.mjs';
 import { commonDir } from './git.mjs';
@@ -815,12 +816,32 @@ function agentsCmd(ctx) {
   return { cap: machineCap(env), running: v.running, waiting: v.waiting };
 }
 
+function suitesCmd(ctx) {
+  const env = ctx.env;
+  const [, value, ...extra] = ctx.args.pos;
+  const eg = `${ctx.m} hub suites ${SUITES_DEFAULT}`;
+  if (extra.length) throw new UsageError(`hub suites takes one value, got ${ctx.args.pos.slice(1).join(' ')}`, eg);
+  if (value != null) {
+    const none = value === 'none';
+    const n = Number(value);
+    if (!none && !(Number.isInteger(n) && n >= 1 && String(value).trim() !== '')) throw new UsageError(`hub suites takes a whole number from 1, or none, got ${value}`, eg);
+    suitesSetting(env, none ? 0 : n === SUITES_DEFAULT ? undefined : n);
+  }
+  const v = suitesView(env);
+  ctx.out(v.text);
+  for (const h of v.running) ctx.out(`- runs: ${holderText(h)}`);
+  for (const w of v.waiting) ctx.out(`- waits${w.first ? ' (a landing goes first)' : ''}: ${holderText(w)}`);
+  ctx.out(`settings: ${settingsFile(env)}`);
+  return { cap: v.cap, running: v.running.map(holderText), waiting: v.waiting.map(holderText) };
+}
+
 export async function cmdHub(ctx) {
   const a = ctx.args;
   const env = ctx.env;
   if (a.pos[0] === 'find') return findCmd(ctx);
   if (a.pos[0] === 'agents') return agentsCmd(ctx);
-  if (a.pos.length) throw new UsageError(`hub takes find, agents, --status or --stop, got ${a.pos[0]}`, `${ctx.m} hub --status`);
+  if (a.pos[0] === 'suites') return suitesCmd(ctx);
+  if (a.pos.length) throw new UsageError(`hub takes find, agents, suites, --status or --stop, got ${a.pos[0]}`, `${ctx.m} hub --status`);
   const file = hubFile(env);
   const { running, silent } = await lookForServer(file);
   if (a.bool('status')) {
