@@ -22,6 +22,8 @@ const boxesChecked = new Map();
 // mounts, or was made before the files that set it changed, is made again only when no such process runs in it. False tells the caller that
 // the probe cannot run there; when a process of the user is the reason, the answer is not kept, so a later check asks again
 export function ensureDevBox(box) {
+  // no probe runs in a container on Windows (see windowsRefusal), so none is made there
+  if (process.platform === 'win32') return false;
   const key = JSON.stringify([box.top, box.mounts, settingsChangedAt(box.top)]);
   if (boxesChecked.has(key)) return boxesChecked.get(key);
   devcontainerSync(['up', ...upArgs(box)], { stdio: 'ignore', timeout: 600000 });

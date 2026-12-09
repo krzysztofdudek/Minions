@@ -14,6 +14,8 @@ after(() => {
 
 const PROBE = 'import fs from "node:fs";\nconsole.log(JSON.stringify({ probes: process.env.MINIONS_PROBES, dir: process.env.MINIONS_DIR, root: process.env.MINIONS_ROOT, file: fs.existsSync(process.env.MINIONS_PROBES + "/B1/a.mjs") }));\nprocess.exit(Number(process.env.EXIT ?? 0));\n';
 
+const CONTAINER_PROBES = process.platform === 'win32' && 'dev-container probes are not supported on Windows';
+
 // a checkout whose commit holds a dev container, and a check copy of it made as a check is: a folder of its own, not there before
 function copyOf({ devcontainer = true } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-copy-checkout-'));
@@ -50,7 +52,7 @@ function shim(log) {
   return `${bin}${path.delimiter}${process.env.PATH}`;
 }
 
-test('a probe of a check copy runs in the dev container of the copy\'s own folder: that container is named by the folder, which exists by then, and the probe runs there', () => {
+test('a probe of a check copy runs in the dev container of the copy\'s own folder: that container is named by the folder, which exists by then, and the probe runs there', { skip: CONTAINER_PROBES }, () => {
   const { probes, wt, place, probeOnCopy } = copyOf();
   const log = path.join(place, 'container.log');
   const PATH = shim(log);
