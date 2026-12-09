@@ -203,6 +203,9 @@ const AGE_STEP = 10;
 // fewer moments than the open pages hold makes every request rebuild its moment
 const STATE_KEEP = 8;
 const STATE_WORKER = fileURLToPath(new URL('./state-worker.mjs', import.meta.url));
+// A state is brotli or plain, never gzip: a reader in the same process decodes a gzip body on the thread that serves it,
+// and under load that decode alone pushed a board of thousands of cards past its time limit.
+const STATE_ENCODINGS = ['br'];
 
 // A running engine changes the record every few seconds, and a busy board takes seconds to build;
 // rebuilding on every change lets the requests of open pages pile up until the hub stops answering.
@@ -437,11 +440,11 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
       const a = await answer(since);
       if (a.building) return sendState(res, JSON.stringify({ building: true }), 'identity');
       const age = Math.floor((realMs() - a.h.at) / (AGE_STEP * 1000)) * AGE_STEP;
-      const enc = encodingOf(res.req.headers['accept-encoding']) ?? 'identity';
+      const enc = encodingOf(res.req.headers['accept-encoding'], STATE_ENCODINGS) ?? 'identity';
       sendState(res, await bodyOf(a.h, a.h.since, age, enc), enc, a.rebuilding);
     },
     builds: () => builds,
-    state: (since = null) => ask({ kind: 'state', since, have: null }).then((m) => JSON.parse(m.packs.identity)),
+    state: (since = null) => ask({ kind: 'state', since, have: null }).then((m) => JSON.parse(Buffer.from(m.packs.identity).toString('utf8'))),
     detail: (job) => reader.ask({ ...job, drops, maxAge }),
     summary: (hubPid) => ask({ kind: 'summary', arg: hubPid }).then((r) => JSON.parse(r.json)),
     close: () => {
