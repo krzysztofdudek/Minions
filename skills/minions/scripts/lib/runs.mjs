@@ -52,7 +52,7 @@ export function substitute(cmd, vars) {
 // at their own paths, and the folders of this machine are not passed on, since they do not exist there
 const NOT_PASSED = /^MINIONS_(DIR|HOME|WORKTREES|REVIEW_CODE|ROOT|PROBES)$/;
 // a Mac has no /proc: there ps shows each process's environment after its command
-const REAP = 'if [ -d /proc/self ]; then for f in /proc/[0-9]*/environ; do grep -qazx "MINIONS_RUN=$1" "$f" 2>/dev/null || continue; p=${f#/proc/}; kill -9 "${p%/environ}" 2>/dev/null; done; else ps -axeww 2>/dev/null | awk -v t="$1" \'index(" " $0 " ", " MINIONS_RUN=" t " ") { print $1 }\' | while read p; do kill -9 "$p" 2>/dev/null; done; fi';
+const REAP = 'if [ -d /proc/self ]; then for f in /proc/[0-9]*/environ; do grep -qazx "MINIONS_RUN=$1" "$f" 2>/dev/null || continue; p=${f#/proc/}; kill -9 "${p%/environ}" 2>/dev/null; done; else ps -axeww 2>/dev/null | awk -v t="$1" \'index(" " $0 " ", " MINIONS_RUN=" t " ") { print $1 }\' | while read p; do kill -9 "$p" 2>/dev/null; done; fi; rm -rf -- "$2"';
 
 // a folder not made yet is resolved through the links of the folder above it, as the checkout is: on macOS the temporary folder lies under a link.
 // The native form, as git prints a checkout's top: on Windows the JavaScript form keeps a short name (RUNNER~1), which git's own path does not have
@@ -109,12 +109,15 @@ export function containerCommand(box, template, env = {}, timeout) {
   const passed = Object.entries(env).filter(([k, v]) => /^MINIONS_/.test(k) && !NOT_PASSED.test(k) && v != null).map(([k, v]) => `--remote-env ${shq(`${k}=${v}`)} `).join('');
   const mounts = box.mounts.map((m) => `--mount ${shq(`type=bind,source=${m},target=${m}`)} `).join('');
   const limit = timeout ? `timeout -k 10 ${timeout} ` : '';
-  const inner = `export MINIONS_WS="$PWD"; export MINIONS_DIR="${at(box.dir)}" MINIONS_ROOT="${at(box.root)}" MINIONS_PROBES="${at(box.probes)}"; cd "${at(box.dir)}" && exec ${limit}sh -c "$1"`;
+  const inner = `export MINIONS_WS="$PWD"; export MINIONS_DIR="${at(box.dir)}" MINIONS_ROOT="${at(box.root)}" MINIONS_PROBES="${at(box.probes)}"; mkdir -p "$TMPDIR" && cd "${at(box.dir)}" && exec ${limit}sh -c "$1"`;
   // the processes a run starts carry its tag, and the run ends them in the container when it ends and when it is stopped: a stop reaches the client of the container, not the processes it started there
   const tag = randomBase36(12);
+  // the container's /tmp is the machine's /tmp, so the run's own temporary folder is made there and the reap removes it with the processes
+  const work = `/tmp/minions-probe-${tag}`;
   const into = `devcontainer exec --workspace-folder ${shq(box.top)}`;
-  const reap = `${into} sh -c ${shq(REAP)} minions-reap ${shq(tag)} >/dev/null 2>&1`;
-  return `devcontainer up --workspace-folder ${shq(box.top)} ${mounts}>/dev/null || exit 125; reap() { ${reap}; }; trap 'reap; exit 143' HUP INT TERM; ${into} --remote-env ${shq(`MINIONS_RUN=${tag}`)} ${passed}sh -c ${shq(inner)} minions-probe ${shq(cmd)}; s=$?; trap - HUP INT TERM; reap; exit $s`;
+  const reap = `${into} sh -c ${shq(REAP)} minions-reap ${shq(tag)} ${shq(work)} >/dev/null 2>&1`;
+  const temp = [`TMPDIR=${work}`, `TMP=${work}`, `TEMP=${work}`].map((kv) => `--remote-env ${shq(kv)} `).join('');
+  return `devcontainer up --workspace-folder ${shq(box.top)} ${mounts}>/dev/null || exit 125; reap() { ${reap}; }; trap 'reap; exit 143' HUP INT TERM; ${into} --remote-env ${shq(`MINIONS_RUN=${tag}`)} ${temp}${passed}sh -c ${shq(inner)} minions-probe ${shq(cmd)}; s=$?; trap - HUP INT TERM; reap; exit $s`;
 }
 
 // dev-container probes are not supported on Windows, where a Linux container cannot hold a Windows checkout at its own path.

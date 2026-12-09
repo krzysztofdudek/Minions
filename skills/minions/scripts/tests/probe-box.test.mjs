@@ -326,3 +326,17 @@ test('a run that is stopped ends the processes its probe left running in its con
   await once(child, 'exit');
   assert.equal(alive(pid), false, 'the process it left is ended with the run');
 });
+
+test('a probe in a dev container keeps its temporary folder of its own, and the run removes that folder when it ends', { skip: CONTAINER_PROBES }, () => {
+  const { dir, root, probes } = setup();
+  const seen = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'probe-box-temp-')), 'seen');
+  made.push(path.dirname(seen));
+  fs.writeFileSync(path.join(probes, 'B1', 'temp.mjs'), `import fs from "node:fs";\nimport os from "node:os";\nimport path from "node:path";\nconst folder = os.tmpdir();\nfs.writeFileSync(path.join(folder, "board"), "left");\nfs.writeFileSync(${JSON.stringify(seen)}, folder);\n`);
+  const box = probeBox(root, dir, probes, { inside: false });
+  const cmd = containerCommand(box, 'node {probes}/B1/temp.mjs', {}, 60);
+  const run = spawnSync(POSIX_SHELL, ['-c', cmd], { encoding: 'utf8', env: { ...process.env, [PATH_KEY]: shimPath() } });
+  assert.equal(run.status, 0, run.stderr);
+  const folder = fs.readFileSync(seen, 'utf8');
+  assert.match(path.basename(folder), /^minions-probe-/);
+  assert.equal(fs.existsSync(folder), false, 'the folder is removed when the run ends');
+});
