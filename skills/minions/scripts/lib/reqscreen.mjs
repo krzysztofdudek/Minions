@@ -2,7 +2,7 @@ import { parseLabel } from './ids.mjs';
 import { Refusal, localDay } from './util.mjs';
 import { sortTags } from './tags.mjs';
 import { byRank, isProposal } from './state.mjs';
-import { pruningJson } from './requirements.mjs';
+import { placesOf, pruningJson } from './requirements.mjs';
 import { breaksJson } from './breaks.mjs';
 import { ownerItems } from './views.mjs';
 
@@ -174,6 +174,7 @@ function branchJson(ctx, key, h) {
     above: above.map((p) => pruningOut(b, p)),
     defects: list.filter(h.defect).sort(byRank).map((c) => defectRow(b, c)),
     requirements: reqs.map((c) => reqRow(b, c)),
+    places: self ? placesOf(ctx, self) : null,
     impact: {
       requirements: withdrawn.length, requirementNos: withdrawn.map((c) => c.no),
       inWork: openCards.filter((c) => b.inOpenBatch(c)).length, waiting: openCards.filter((c) => !b.inOpenBatch(c)).length, cardNos: openCards.map((c) => c.no),
