@@ -493,7 +493,7 @@ export function cardLine(ctx, card) {
     const extra = [];
     const bl = b.holdingBack(card).filter((x) => x.kind !== 'release');
     if (b.waitsForRelease(card)) extra.push('waits for the release');
-    if (bl.length) extra.push(`blocked by ${bl.map((x) => (x.kind === 'deep' || x.kind === 'two' ? blockerText(x) : x.kind === 'requirement' ? `requirement ${x.card.no}, changed since agreed` : x.kind === 'sent' ? 'another board' : x.card ? x.card.no : b.label(x.question))).join(' ')}`);
+    if (bl.length) extra.push(`blocked by ${bl.map((x) => (x.kind === 'deep' || x.kind === 'two' || x.kind === 'lands' ? blockerText(x) : x.kind === 'requirement' ? `requirement ${x.card.no}, changed since agreed` : x.kind === 'sent' ? 'another board' : x.card ? x.card.no : b.label(x.question))).join(' ')}`);
     if (b.unshaped(card)) extra.push('unshaped: no criterion');
     if (ctx.noCheckout(card.repo)) extra.push(`no checkout of ${card.repo} here`);
     for (const n of ctx.lacks(card)) extra.push(`needs ${n}: this machine cannot reach it`);

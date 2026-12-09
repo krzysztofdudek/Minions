@@ -653,14 +653,13 @@ export function reportInFlight(root, batchId) {
   return pidAlive(Number(owner.split('\n')[0]));
 }
 
-// a card that stopped unreproduced in this batch and whose question there is answered: asking again would only raise a lead and a worker each round
-function answeredUnreproduced(b, batch) {
+function answeredStuck(b, batch) {
   const out = new Map();
   for (const f of batch.fails) {
     if (f.kind !== 'question') continue;
     for (const q of (f.questions ?? []).map((id) => b.questions.get(id))) {
       if (!q?.answer) continue;
-      for (const id of q.blocks) if (batch.reports.some((r) => r.n < f.n && r.cards?.[id]?.reproduced === false)) out.set(id, q);
+      for (const id of q.blocks) if (batch.reports.some((r) => r.n < f.n && r.cards?.[id]?.state === 'stuck')) out.set(id, q);
     }
   }
   return out;
@@ -736,7 +735,7 @@ function reportBatch(ctx, batch, data) {
   }
   const twins = proveTwins(ctx, batch, twinsGiven, wt);
   const who = { by: batch.worker };
-  const answered = answeredUnreproduced(b, batch);
+  const answered = answeredStuck(b, batch);
   const ruledOut = batch.active.filter((id) => cards[id]?.state === 'stuck' && cards[id].reproduced === false && answered.has(id));
   const stuckEvents = [];
   for (const id of batch.active) {
