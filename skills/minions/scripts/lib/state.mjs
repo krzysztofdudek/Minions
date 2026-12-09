@@ -986,7 +986,7 @@ export class Board {
     const open = this.cardsOf(batch.active).filter((c) => reported[c.id]?.state !== 'done');
     let first = null;
     for (const card of open) {
-      const x = this.blockers(card).find((y) => y.kind === 'after' && !batch.active.includes(y.card.id));
+      const x = this.dispatchBlockers(card).find((y) => y.kind === 'after' && !batch.active.includes(y.card.id));
       if (!x) return null;
       first ??= { card, on: x.card };
     }
