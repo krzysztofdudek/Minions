@@ -1,8 +1,9 @@
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { finishedCheckouts } from './batches.mjs';
-import { dockerSync, devImagesOf, removeDevContainers, removeImages } from './containers.mjs';
+import { devImageRefs, devImagesOf, dockerSync, removeDevContainers, removeImages } from './containers.mjs';
 import { worktreeList } from './git.mjs';
 import { killTree, STARTER } from './runs.mjs';
 import { endedRunProcesses } from './marks.mjs';
@@ -225,6 +226,21 @@ export function containerLeftovers(ctx) {
   return out;
 }
 
+// the devcontainer CLI names an image vsc-<folder name>-<sha256 of the folder path>, with the folder name lowercased and other characters dropped: a folder with capitals in its name is found through the record only
+function goneImageFolders(parents) {
+  const folders = new Set();
+  if (!parents.size) return folders;
+  for (const ref of devImageRefs()) {
+    const m = /^vsc-(.+)-([0-9a-f]{64})(?:-[a-z]+)?:/.exec(ref);
+    if (!m) continue;
+    for (const parent of parents) {
+      const folder = path.join(parent, m[1]);
+      if (!fs.existsSync(folder) && createHash('sha256').update(folder).digest('hex') === m[2]) folders.add(folder);
+    }
+  }
+  return folders;
+}
+
 function goneCheckoutFolders(ctx) {
   const b = ctx.board();
   const gone = new Set();
@@ -234,6 +250,7 @@ function goneCheckoutFolders(ctx) {
   for (const x of b.batches.values()) if (!x.here) add(x.worktree);
   for (const r of b.reviews.values()) add(r.worktree);
   for (const a of b.agents.values()) add(a.checkout?.path);
+  for (const folder of goneImageFolders(checkoutParents(ctx))) gone.add(folder);
   return [...gone];
 }
 

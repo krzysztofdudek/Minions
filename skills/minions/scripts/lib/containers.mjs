@@ -49,12 +49,16 @@ export function removeDevContainers(ids) {
   if (ids.length) dockerSync(['rm', '-f', '-v', ...ids], { stdio: 'ignore', timeout: 120000 });
 }
 
+export function devImageRefs() {
+  const r = dockerSync(['images', '--format', '{{.Repository}}:{{.Tag}}'], { encoding: 'utf8', timeout: 60000 });
+  if (r.status !== 0) return [];
+  return r.stdout.split('\n').map((x) => x.trim()).filter(Boolean);
+}
+
 // the name comes from the devcontainer CLI: vsc-<folder name>-<sha256 of the folder path>, then -features or -uid for the layers built on top
 export function devImagesOf(dirs) {
   const hashes = [...new Set(dirs.flatMap((dir) => [dir, realpath(dir)]))].map((folder) => createHash('sha256').update(folder).digest('hex'));
-  const r = dockerSync(['images', '--format', '{{.Repository}}:{{.Tag}}'], { encoding: 'utf8', timeout: 60000 });
-  if (r.status !== 0) return [];
-  return r.stdout.split('\n').map((x) => x.trim()).filter((ref) => hashes.some((hash) => new RegExp(`^vsc-.+-${hash}(-[a-z]+)?:`).test(ref)));
+  return devImageRefs().filter((ref) => hashes.some((hash) => new RegExp(`^vsc-.+-${hash}(-[a-z]+)?:`).test(ref)));
 }
 
 export function removeDevImages(dirs) {
