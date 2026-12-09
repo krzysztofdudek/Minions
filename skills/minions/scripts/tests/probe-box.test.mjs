@@ -137,37 +137,101 @@ test('a container that cannot be brought up ends the run with 125, which no prob
   assert.equal(run.stdout, '', 'the probe did not run');
 });
 
-// stand-ins for docker and devcontainer that log every call: the container docker lists lacks the folder the box mounts
-function containerShims() {
+// stand-ins for docker and devcontainer, so the tests need no Docker. docker lists one container for the checkout, made at SHIM_CREATED; it
+// has the board's folder once SHIM_MOUNTED is set or it has been made again. SHIM_BUSY adds a process of the dev container's user to its list
+function containerShims({ created, folder, mounted = false, busy = false }) {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-box-docker-'));
-  made.push(bin);
+  const state = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-box-state-'));
+  made.push(bin, state);
   const log = path.join(bin, 'calls.log');
-  fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh\necho "docker $*" >> ${JSON.stringify(log)}\ncase "$1" in\n  ps) echo running-container ;;\n  inspect) echo /elsewhere ;;\nesac\n`, { mode: 0o755 });
-  fs.writeFileSync(path.join(bin, 'devcontainer'), `#!/bin/sh\necho "devcontainer $*" >> ${JSON.stringify(log)}\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh
+echo "docker $*" >> "$SHIM_LOG"
+case "$1" in
+  ps) echo running-container ;;
+  inspect) case "$*" in
+      *Created*) echo "$SHIM_CREATED" ;;
+      *Mounts*) { [ -e "$SHIM_STATE/made" ] || [ -n "$SHIM_MOUNTED" ]; } && echo "$SHIM_FOLDER" ;;
+    esac ;;
+  top) echo 'UID PID PPID C STIME TTY TIME CMD'; echo 'root 1 0 0 10:00 ? 00:00:00 sleep 1'; [ -n "$SHIM_BUSY" ] && echo 'me 42 1 0 10:01 ? 00:00:00 node --test' ;;
+  rm) touch "$SHIM_STATE/made" ;;
+esac
+exit 0
+`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'devcontainer'), `#!/bin/sh
+echo "devcontainer $*" >> "$SHIM_LOG"
+case "$1" in
+  up) exit 0 ;;
+  exec) shift; [ "$1" = --workspace-folder ] && { cd "$2" || exit 1; shift 2; }; while [ "$1" = --remote-env ]; do export "$2"; shift 2; done; exec "$@" ;;
+  *) exit 2 ;;
+esac
+`, { mode: 0o755 });
   for (const name of ['docker', 'devcontainer']) markRunnable(path.join(bin, name));
   // the tool starts docker itself, and Windows finds it only by an extension: the stub runs through bash beside a .cmd
   if (process.platform === 'win32') fs.writeFileSync(path.join(bin, 'docker.cmd'), '@bash "%~dp0docker" %*\r\n');
-  return { path: `${bin}${path.delimiter}${process.env.PATH}`, log };
+  const env = { PATH: `${bin}${path.delimiter}${process.env.PATH}`, SHIM_LOG: log, SHIM_STATE: state, SHIM_FOLDER: folder, SHIM_CREATED: created, SHIM_MOUNTED: mounted ? '1' : '', SHIM_BUSY: busy ? '1' : '' };
+  return { env, log };
 }
 
-test('a probe whose running dev container lacks a folder it needs stops nothing: the container is neither removed nor made again, and the probe does not run', () => {
+function withContainer(env, fn) {
+  const saved = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]));
+  Object.assign(process.env, env);
+  try {
+    return fn();
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+}
+
+function readCalls(log) {
+  return fs.readFileSync(log, 'utf8').trim().split('\n');
+}
+
+test('a probe whose dev container lacks a folder it needs, while a process of its user runs in it, stops nothing: the container is neither removed nor made again, and the probe does not run', () => {
   const { dir, root, probes } = setup();
   const box = probeBox(root, dir, probes, { inside: false });
-  const shims = containerShims();
-  const saved = process.env.PATH;
-  process.env.PATH = shims.path;
-  let run;
-  try {
-    const cmd = probeCommand(box, 'node {probes}/B1/a.mjs', {}, 60);
-    run = spawnSync(POSIX_SHELL, ['-c', cmd], { encoding: 'utf8', env: { ...process.env, EXIT: '0' } });
-    assert.equal(run.status, 125, run.stderr);
-    assert.equal(run.stdout, '', 'the probe did not run');
-  } finally {
-    process.env.PATH = saved;
-  }
-  const calls = fs.readFileSync(shims.log, 'utf8').trim().split('\n');
+  const shims = containerShims({ created: '2099-01-01T00:00:00Z', folder: fs.realpathSync(root), busy: true });
+  const cmd = withContainer(shims.env, () => probeCommand(box, 'node {probes}/B1/a.mjs', {}, 60));
+  const run = withContainer(shims.env, () => spawnSync(POSIX_SHELL, ['-c', cmd], { encoding: 'utf8', env: { ...process.env, EXIT: '0' } }));
+  assert.equal(run.status, 125, run.stderr);
+  assert.equal(run.stdout, '', 'the probe did not run');
+  const calls = readCalls(shims.log);
   assert.equal(calls.filter((c) => /^docker rm\b/.test(c)).length, 0, 'the container was not removed');
   assert.equal(calls.filter((c) => /^devcontainer up\b/.test(c)).length, 1, `the container was made once, not again; calls ${calls.join(' | ')}; errors ${run.stderr}`);
+});
+
+test('a probe whose dev container lacks a folder it needs, with no process of its user in it, gets the container made again with the folder, and the probe runs', () => {
+  const { dir, root, probes } = setup();
+  const box = probeBox(root, dir, probes, { inside: false });
+  const shims = containerShims({ created: '2099-01-01T00:00:00Z', folder: fs.realpathSync(root) });
+  const cmd = withContainer(shims.env, () => probeCommand(box, 'node {probes}/B1/a.mjs', {}, 60));
+  const run = withContainer(shims.env, () => spawnSync(POSIX_SHELL, ['-c', cmd], { encoding: 'utf8', env: { ...process.env, EXIT: '0' } }));
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(JSON.parse(run.stdout).file, true, 'the probe found its board');
+  assert.equal(readCalls(shims.log).filter((c) => /^docker rm\b/.test(c)).length, 1, 'the container was removed once, and made again');
+});
+
+test('a probe whose dev container was made before the files that set it changed gets the container made again, and the probe runs', () => {
+  const { dir, root, probes } = setup();
+  const box = probeBox(root, dir, probes, { inside: false });
+  const shims = containerShims({ created: '2000-01-01T00:00:00Z', folder: fs.realpathSync(root), mounted: true });
+  const cmd = withContainer(shims.env, () => probeCommand(box, 'node {probes}/B1/a.mjs', {}, 60));
+  const run = withContainer(shims.env, () => spawnSync(POSIX_SHELL, ['-c', cmd], { encoding: 'utf8', env: { ...process.env, EXIT: '0' } }));
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(JSON.parse(run.stdout).file, true, 'the probe found its board');
+  assert.equal(readCalls(shims.log).filter((c) => /^docker rm\b/.test(c)).length, 1, 'the container was removed once, and made again');
+});
+
+test('a probe whose dev container holds its folder and was made after the files that set it keeps the container: none is removed', () => {
+  const { dir, root, probes } = setup();
+  const box = probeBox(root, dir, probes, { inside: false });
+  const shims = containerShims({ created: '2099-01-01T00:00:00Z', folder: fs.realpathSync(root), mounted: true });
+  const cmd = withContainer(shims.env, () => probeCommand(box, 'node {probes}/B1/a.mjs', {}, 60));
+  const run = withContainer(shims.env, () => spawnSync(POSIX_SHELL, ['-c', cmd], { encoding: 'utf8', env: { ...process.env, EXIT: '0' } }));
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(readCalls(shims.log).filter((c) => /^docker rm\b/.test(c)).length, 0, 'the container was kept');
 });
 
 // a process of a probe in its own group, so that a signal to the run's group does not reach it: only the run's end can

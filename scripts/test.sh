@@ -31,7 +31,7 @@ else
       sleep 10
     done
   fi
-  # the board's folders and a worktree's git folder lie outside the checkout: the dev container sees each only when it is mounted there at the same path, and the tool never makes a container again that lacks one, so this run makes it with all of them
+  # the board's folders and a worktree's git folder lie outside the checkout: the dev container sees each only when it is mounted there at the same path, and the tool makes a container again that lacks one only when no process of its user runs in it, so this run makes it with all of them
   folders=$(node --input-type=module -e "
 import { locateRoot } from './skills/minions/scripts/lib/root.mjs';
 import { outsideFolders } from './skills/minions/scripts/lib/runs.mjs';
