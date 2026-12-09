@@ -8,6 +8,7 @@ import { commitFile, withEnv } from './helpers.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
 import { land } from '../lib/batches.mjs';
 import { forgetEvents } from '../lib/store.mjs';
+import { forgetProcessCaches } from '../lib/util.mjs';
 import { Board } from '../lib/state.mjs';
 
 v8.setFlagsFromString('--expose-gc');
@@ -83,6 +84,8 @@ function marking(act) {
 }
 
 function landingWaits(e, act) {
+  // a test that ran before in this process leaves its record in the process's caches; in process mode (MINIONS_TEST_PROCESSES) no command clears them, so this test starts without them
+  forgetProcessCaches();
   const ctx = engineCtx(e.dir, e.env());
   forgetEvents(e.dir);
   const bare = heapAfterGc();
