@@ -205,12 +205,13 @@ test('the command that reaches the decision model is the owner\'s, and no addres
   e.ok(['init', 'the goal', '--words', 'go']);
   const agent = e.run(['set', 'sift.cmd', 'sift-model'], { env: { MINIONS_BY: 'w1' } });
   assert.notEqual(agent.code, 0);
-  for (const cmd of ['curl -s https://gateway.example/v1/systemone -d @-', 'sift --at 100.64.0.7:3920', 'sift --token=abcdef123456', 'sift sk-ant-0123456789abcdef', 'sift -H "Authorization: Bearer abc"']) {
+  for (const cmd of ['curl -s https://gateway.example/v1/systemone -d @-', 'sift --at 100.64.0.7:3920', 'sift --token=abcdef123456', 'sift sk-ant-0123456789abcdef', 'sift -H "Authorization: Bearer abc"', 'sift 0123456789abcdef0123456789abcdef01234567']) {
     const r = e.run(['set', 'sift.cmd', cmd, '--words', 'tak']);
     assert.equal(r.code, 1, cmd);
     assert.match(r.all, /sift\.cmd names a command with no address and no key in it: every setting is kept in the record, which goes where the repository goes; let the command read the address and the key from its own environment/);
   }
   assert.equal(e.events().filter((x) => x.do === 'config' && x.key === 'sift.cmd').length, 0);
+  e.ok(['set', 'sift.cmd', 'node /tmp/minions-suite-1796776973-3718802/minions-test-oPsUiK/sift.cjs', '--words', 'tak']);
   e.ok(['set', 'sift.cmd', 'sift-model --token "$SIFT_TOKEN"', '--words', 'tak']);
   assert.equal(e.json(['config'])['sift.cmd'], 'sift-model --token "$SIFT_TOKEN"');
   e.ok(['set', 'sift.cmd', 'none', '--words', 'wyłącz']);

@@ -68,7 +68,7 @@ const FIXED = {
 };
 
 const ADDRESS = /[a-z][a-z0-9+.-]*:\/\/|\blocalhost:\d|\b\d{1,3}(?:\.\d{1,3}){3}\b/i;
-const KEY = /\b(?:sk|pk|rk|ghp|gho|ghs|xox[abprs])[-_][A-Za-z0-9_-]{8,}|\bbearer\s+[^\s'"$]+|\b(?:api[-_]?key|token|secret|password|passwd)\s*[=:]\s*['"]?[^\s'"$]+|(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{32,}/i;
+const KEY = /\b(?:sk|pk|rk|ghp|gho|ghs|xox[abprs])[-_][A-Za-z0-9_-]{8,}|\bbearer\s+[^\s'"$]+|\b(?:api[-_]?key|token|secret|password|passwd)\s*[=:]\s*['"]?[^\s'"$]+|(?:^|[\s'"=:])(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{32,}(?=$|[\s'"])/i;
 
 export const REPO_NAME = /^[A-Za-z0-9_.-]+$/;
 const BRANCH = /^[A-Za-z0-9_][A-Za-z0-9_./-]*$/;
