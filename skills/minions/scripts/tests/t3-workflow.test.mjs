@@ -157,10 +157,10 @@ async function drive(e, until, what) {
 const agentLog = (e, no) => fs.readFileSync(path.join(e.dir, '.minions', 'local', 'agents', `A${no}.log`), 'utf8');
 const waits = (e) => e.json(['health', 'waits']).items;
 
-// a board's watch looks at T3 every 30 seconds; the tests look every second, so they do not wait long for T3
-const presetQuick = (e) => {
+// a board's watch looks at T3 every 30 seconds; the tests look every five, the interval the watch had before its copies, so the suite asks T3 as often as before
+const presetTests = (e) => {
   e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
-  for (const role of ['worker', 'reviewer', 'lead']) e.ok(['set', `runner.${role}.cmd`, `${PRESETS['t3-workflow'].cmd} --every 1`, '--words', 'a test watches T3 every second']);
+  for (const role of ['worker', 'reviewer', 'lead']) e.ok(['set', `runner.${role}.cmd`, `${PRESETS['t3-workflow'].cmd} --every 5`, '--words', 'a test watches T3 every five seconds']);
 };
 
 test('t3-workflow: the preset writes the waiter, the workflow file and the templates; the waiter gets the prompt on standard input', withEnv({}, (e) => {
@@ -189,7 +189,7 @@ test('t3-workflow: the preset writes the waiter, the workflow file and the templ
 test('t3-workflow: the engine raises a worker as a workflow step, gets its reply, and lands its work', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
-  presetQuick(e);
+  presetTests(e);
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   await drive(e, () => e.json(['show', '1']).column === 'done' && of(e, 'agent.end').length === 1, 'the landing');
   const writer = fs.readFileSync(path.join(e.dir, '.minions', 'local', 'writer'), 'utf8').trim();
@@ -220,7 +220,7 @@ test('t3-workflow: the engine raises a worker as a workflow step, gets its reply
 test('t3-workflow: a worker whose run T3 ended while its thread still waits or works gets no second worker; its attempt ends with the thread', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
-  presetQuick(e);
+  presetTests(e);
   t.mode('linger');
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   const shows = () => t.calls().filter((c) => c[0] === 'thread' && c[1] === 'show').length;
@@ -246,7 +246,7 @@ test('t3-workflow: a worker whose run T3 ended while its thread still waits or w
 test('t3-workflow: an engine killed with SIGKILL while a worker\'s thread still works leaves the worker to the next engine, which takes it up and lands its work with no second worker', { skip: process.platform === 'win32' }, withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
-  presetQuick(e);
+  presetTests(e);
   t.mode('linger');
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   const shows = () => t.calls().filter((c) => c[0] === 'thread' && c[1] === 'show').length;
@@ -267,7 +267,7 @@ test('t3-workflow: an engine killed with SIGKILL while a worker\'s thread still 
 test('t3-workflow: stopping a worker whose run has ended while its thread still works is refused, and the worker ends with its thread', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
-  presetQuick(e);
+  presetTests(e);
   t.mode('linger');
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   const shows = () => t.calls().filter((c) => c[0] === 'thread' && c[1] === 'show').length;
@@ -294,7 +294,7 @@ test('t3-workflow: stopping a worker whose run has ended while its thread still 
 test('t3-workflow: cancelling a batch whose worker\'s run has ended while its thread still works says so, and keeps the worker running and its checkout until the thread ends', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
-  presetQuick(e);
+  presetTests(e);
   t.mode('linger');
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   const shows = () => t.calls().filter((c) => c[0] === 'thread' && c[1] === 'show').length;
@@ -339,7 +339,7 @@ test('t3-workflow: cancelling a batch whose worker\'s run has ended while its th
 test('t3-workflow: cancelling a batch whose worker\'s run has not ended stops the worker and cancels its run', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
-  presetQuick(e);
+  presetTests(e);
   t.mode('hang');
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   e.ok(['_engine', '--once']);
@@ -357,7 +357,7 @@ test('t3-workflow: cancelling a batch whose worker\'s run has not ended stops th
 test('t3-workflow: a failed or cancelled run is a failed attempt with T3\'s reason; a paused one is cancelled so T3 does not run it again', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
-  presetQuick(e);
+  presetTests(e);
   e.ok(['set', 'attempts', '2', '--words', 'w']);
   t.mode('fail cancelled');
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
@@ -377,7 +377,7 @@ test('t3-workflow: a failed or cancelled run is a failed attempt with T3\'s reas
 test('t3-workflow: a usage limit in T3\'s reason is no attempt', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
-  presetQuick(e);
+  presetTests(e);
   t.mode('limit');
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   await drive(e, () => of(e, 'agent.end').length >= 1, 'the end');
@@ -389,7 +389,7 @@ test('t3-workflow: a usage limit in T3\'s reason is no attempt', withEnv({}, asy
 test('t3-workflow: stopping an agent cancels its run in T3', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
-  presetQuick(e);
+  presetTests(e);
   t.mode('hang cancelled');
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   e.ok(['_engine', '--once']);
@@ -412,7 +412,7 @@ test('t3-workflow: stopping an agent cancels its run in T3', withEnv({}, async (
 test('t3-workflow: a worker whose thread changed in the last ten minutes is never reported silent, however small agent.silent is; a thread quiet for longer is', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
-  presetQuick(e);
+  presetTests(e);
   t.mode('hold');
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   const shows = () => t.calls().filter((c) => c[0] === 'thread' && c[1] === 'show').length;
@@ -427,8 +427,8 @@ test('t3-workflow: a worker whose thread changed in the last ten minutes is neve
   fs.writeFileSync(stamp, new Date(Date.now() - 5 * 60000).toISOString());
   assert.deepEqual(waits(e), [], 'a thread that changed five minutes ago is not silent');
   fs.writeFileSync(stamp, new Date(Date.now() - 30 * 60000).toISOString());
-  // the engine keeps T3's answer about a thread for one watch interval, which this test's runner sets to a second
-  await new Promise((r) => setTimeout(r, 1100));
+  // the engine keeps T3's answer about a thread for one watch interval, which this test's runner sets to five seconds
+  await new Promise((r) => setTimeout(r, 5100));
   const [w] = waits(e);
   assert.equal(w.kind, 'silent');
   assert.match(w.text, /^A1 \(worker on B1\) silent for /);
@@ -440,7 +440,7 @@ test('t3-workflow: a worker whose thread changed in the last ten minutes is neve
 test('t3-workflow: a lead\'s answer that continues a worker\'s thread in a new run is followed: the log shows that run, the thread\'s last change is the agent\'s silence, and a stop is refused while it works', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
-  presetQuick(e);
+  presetTests(e);
   t.mode('hold');
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   const shows = () => t.calls().filter((c) => c[0] === 'thread' && c[1] === 'show').length;
@@ -486,7 +486,7 @@ test('t3-workflow: with workflows off the preset says which setting to turn on a
 test('t3-workflow: with workflows off a dispatch says which setting to turn on, and neither it nor the engine starts anything', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
-  presetQuick(e);
+  presetTests(e);
   e.ok(['engine', 'off', '--words', 'by hand']);
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   t.off();
@@ -506,7 +506,7 @@ test('t3-workflow: with workflows off a dispatch says which setting to turn on, 
 test('t3-workflow: a batch whose workflows went off after its first attempt gets no new agent; the owner is asked once', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
-  presetQuick(e);
+  presetTests(e);
   e.ok(['set', 'attempts', '3', '--words', 'w']);
   t.mode('fail-then-off');
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
@@ -564,7 +564,7 @@ test('t3-workflow: the checkout T3 made for a finished agent goes with its branc
   const t = fakeT3(e);
   const docker = fakeDocker(e);
   setup(e);
-  presetQuick(e);
+  presetTests(e);
   t.mode('idle');
   addWork(e);
   const key = `minions-${writerOf(e)}-A1`;
@@ -582,7 +582,7 @@ test('t3-workflow: a T3 checkout with uncommitted changes stays when its agent e
   const t = fakeT3(e);
   fakeDocker(e);
   setup(e);
-  presetQuick(e);
+  presetTests(e);
   t.mode('dirty idle');
   addWork(e);
   const key = `minions-${writerOf(e)}-A1`;
@@ -602,7 +602,7 @@ test('t3-workflow: a T3 checkout whose branch holds a commit that exists nowhere
   const t = fakeT3(e);
   fakeDocker(e);
   setup(e);
-  presetQuick(e);
+  presetTests(e);
   t.mode('committed idle');
   addWork(e);
   const key = `minions-${writerOf(e)}-A1`;
@@ -618,7 +618,7 @@ test('t3-workflow: the checkout of an agent still running is never touched, also
   const t = fakeT3(e);
   fakeDocker(e);
   setup(e);
-  presetQuick(e);
+  presetTests(e);
   t.mode('hold idle');
   addWork(e);
   const key = `minions-${writerOf(e)}-A1`;
@@ -646,7 +646,7 @@ test('t3-workflow: a board started again while its engine is still on here remov
   const t = fakeT3(e);
   fakeDocker(e);
   setup(e);
-  presetQuick(e);
+  presetTests(e);
   t.mode('dirty idle');
   addWork(e);
   const key = `minions-${writerOf(e)}-A1`;
