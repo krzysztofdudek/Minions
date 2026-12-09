@@ -24,7 +24,10 @@ Then, in order:
    An agent whose log holds the pause (`pause`, 7.9) ends `paused`, which uses up no attempt.
    **Leftovers.** The first tick of an engine process, and then one every ten minutes while no landing pass runs, removes what ended work left on this machine: the checkouts and branches of landed and cancelled batches, the dev containers of this board's checkouts whose folder is gone, the tool's test and probe folders in the system's temporary folder that no process holds and nothing touched within the hour (where the processes cannot be seen, outside Linux, only a folder in which nothing at any depth was touched for a day), and the commands of checks whose starter is gone (a check's command carries `MINIONS_STARTER=<pid>@<record>`; only Linux shows it).
    Once an hour it also removes the T3 checkouts of finished agents, as at `engine on`.
-   It never touches an open batch's checkout, a cancelled batch whose agent still runs, a checkout with uncommitted changes, or one whose commits are found in no other branch: one line names each, written again only when the set changes.
+   It never touches an open batch's checkout, a cancelled batch whose agent still runs, or a checkout with uncommitted changes.
+   The checkout of a cancelled batch whose commits are found in no other branch stays while one of its cards is still open.
+   When every card is done or dropped, the checkout and its branch go, and the commits are kept under a ref of the record, as `tidy` keeps them.
+   One line names each checkout that stays. A restarted engine writes those lines again only when the set changes.
    It writes one line with the counts: `leftovers of ended work: removed 1 checkout, 1 branch, 2 test folders`; `tidy --check` lists the same and exits 1 while any of it remains.
 2. **Stop here** when the engine is off (`engine off`, or `serve --stop`, 10.1), the board is paused (`pause`, 7.9), or a daily budget is reached.
    With the engine on it first tries the remotes that are due and the landings they stopped (11.4).
