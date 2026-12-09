@@ -52,7 +52,10 @@ export function substitute(cmd, vars) {
 // at their own paths, and the folders of this machine are not passed on, since they do not exist there
 const NOT_PASSED = /^MINIONS_(DIR|HOME|WORKTREES|REVIEW_CODE|ROOT|PROBES)$/;
 // a Mac has no /proc: there ps shows each process's environment after its command
-const REAP = 'if [ -d /proc/self ]; then for f in /proc/[0-9]*/environ; do grep -qazx "MINIONS_RUN=$1" "$f" 2>/dev/null || continue; p=${f#/proc/}; kill -9 "${p%/environ}" 2>/dev/null; done; else ps -axeww 2>/dev/null | awk -v t="$1" \'index(" " $0 " ", " MINIONS_RUN=" t " ") { print $1 }\' | while read p; do kill -9 "$p" 2>/dev/null; done; fi; rm -rf -- "$2"';
+const TAGGED = 'tagged() { if [ -d /proc/self ]; then for f in /proc/[0-9]*/environ; do grep -qazx "MINIONS_RUN=$1" "$f" 2>/dev/null && { p=${f#/proc/}; echo "${p%/environ}"; }; done; else ps -axeww 2>/dev/null | awk -v t="$1" \'index(" " $0 " ", " MINIONS_RUN=" t " ") { print $1 }\'; fi; }';
+// a killed process can still run for a moment after the kill, so the run waits until each one it killed is gone or a zombie
+const STATE = 'state() { if [ -d /proc/self ]; then awk \'/^State:/ { print substr($2, 1, 1) }\' "/proc/$1/status" 2>/dev/null; else ps -o stat= -p "$1" 2>/dev/null | tr -d \' \' | cut -c1; fi; }';
+const REAP = `${TAGGED}; ${STATE}; killed=; i=0; while :; do now=$(tagged "$1"); for p in $killed; do s=$(state "$p"); if [ -n "$s" ] && [ "$s" != Z ]; then now="$now $p"; fi; done; [ -n "$now" ] || break; i=$((i+1)); [ "$i" -le 50 ] || break; for p in $now; do kill -9 "$p" 2>/dev/null; done; killed="$killed $now"; sleep 0.1; done; rm -rf -- "$2"`;
 
 // a folder not made yet is resolved through the links of the folder above it, as the checkout is: on macOS the temporary folder lies under a link.
 // The native form, as git prints a checkout's top: on Windows the JavaScript form keeps a short name (RUNNER~1), which git's own path does not have

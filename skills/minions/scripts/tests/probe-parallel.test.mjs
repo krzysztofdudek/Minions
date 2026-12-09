@@ -9,7 +9,7 @@ const PROBE = `import fs from 'node:fs';
 const [name, times] = process.argv.slice(2);
 if (!fs.existsSync('go.txt')) process.exit(1);
 fs.appendFileSync(times, \`start \${name} \${Date.now()}\\n\`);
-await new Promise((r) => setTimeout(r, 600));
+await new Promise((r) => setTimeout(r, 3000));
 fs.appendFileSync(times, \`end \${name} \${Date.now()}\\n\`);
 console.log(\`probe \${name} saw go.txt\`);
 process.exit(fs.existsSync(\`broken-\${name}.txt\`) ? 3 : 0);
