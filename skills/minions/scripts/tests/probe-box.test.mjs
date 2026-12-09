@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { once } from 'node:events';
 import { spawn, spawnSync } from 'node:child_process';
-import { probeBox, containerCommand } from '../lib/runs.mjs';
+import { probeBox, containerCommand, probeCommand } from '../lib/runs.mjs';
 import { git } from './helpers.mjs';
 
 const made = [];
@@ -120,6 +120,35 @@ test('a container that cannot be brought up ends the run with 125, which no prob
   const run = spawnSync('/bin/sh', ['-c', cmd], { encoding: 'utf8', env: { ...process.env, PATH: shimPath(), UP_FAILS: '1', EXIT: '0' } });
   assert.equal(run.status, 125, run.stderr);
   assert.equal(run.stdout, '', 'the probe did not run');
+});
+
+// stand-ins for docker and devcontainer that log every call: the container docker lists lacks the folder the box mounts
+function containerShims() {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-box-docker-'));
+  made.push(bin);
+  const log = path.join(bin, 'calls.log');
+  fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh\necho "docker $*" >> ${JSON.stringify(log)}\ncase "$1" in\n  ps) echo running-container ;;\n  inspect) echo /elsewhere ;;\nesac\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'devcontainer'), `#!/bin/sh\necho "devcontainer $*" >> ${JSON.stringify(log)}\n`, { mode: 0o755 });
+  return { path: `${bin}${path.delimiter}${process.env.PATH}`, log };
+}
+
+test('a probe whose running dev container lacks a folder it needs stops nothing: the container is neither removed nor made again, and the probe does not run', () => {
+  const { dir, root, probes } = setup();
+  const box = probeBox(root, dir, probes, { inside: false });
+  const shims = containerShims();
+  const saved = process.env.PATH;
+  process.env.PATH = shims.path;
+  try {
+    const cmd = probeCommand(box, 'node {probes}/B1/a.mjs', {}, 60);
+    const run = spawnSync('/bin/sh', ['-c', cmd], { encoding: 'utf8', env: { ...process.env, EXIT: '0' } });
+    assert.equal(run.status, 125, run.stderr);
+    assert.equal(run.stdout, '', 'the probe did not run');
+  } finally {
+    process.env.PATH = saved;
+  }
+  const calls = fs.readFileSync(shims.log, 'utf8').trim().split('\n');
+  assert.equal(calls.filter((c) => /^docker rm\b/.test(c)).length, 0, 'the container was not removed');
+  assert.equal(calls.filter((c) => /^devcontainer up\b/.test(c)).length, 1, 'the container was made once, not again');
 });
 
 // a process of a probe in its own group, so that a signal to the run's group does not reach it: only the run's end can

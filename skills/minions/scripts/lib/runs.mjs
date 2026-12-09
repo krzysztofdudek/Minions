@@ -94,6 +94,12 @@ export function containerCommand(box, template, env = {}, timeout) {
   return `devcontainer up --workspace-folder ${shq(box.top)} ${mounts}>/dev/null || exit 125; reap() { ${reap}; }; trap 'reap; exit 143' HUP INT TERM; ${into} --remote-env ${shq(`MINIONS_RUN=${tag}`)} ${passed}sh -c ${shq(inner)} minions-probe ${shq(cmd)}; s=$?; trap - HUP INT TERM; reap; exit $s`;
 }
 
+// a probe whose dev container lacks a folder it needs does not run: exit 125, as when the container cannot be brought up
+export function probeCommand(box, cmd, env = {}, timeout) {
+  if (ensureDevBox(box)) return containerCommand(box, cmd, env, timeout);
+  return `echo ${shq('the dev container of this checkout lacks a folder this probe needs, and is not made again while it may run a test')} >&2; exit 125`;
+}
+
 export function exclusiveLockDir(name) {
   return path.join(os.tmpdir(), `minions-exclusive-${name.replace(/[^A-Za-z0-9_-]/g, '_')}.lock`);
 }
@@ -424,9 +430,11 @@ export function runCommand(ctx, o) {
   // a check of a batch runs in a folder of its own, made and ended by the process that runs it (execMain)
   const copy = batchWorktree(ctx, o, top) ? reserveCheckCopy(ctx, top, `${o.batch}-${o.check}`) : null;
   const runDir = copy ? copy.wt : cwd;
-  const box = o.check === 'probe' ? probeBox(ctx.root, runDir, o.probes ?? probesDir(ctx.root)) : null;
-  if (box) ensureDevBox(box);
-  const cmd = box ? containerCommand(box, o.cmd, inherited(ctx), o.timeout) : substitute(o.cmd, { probes: o.probes ?? probesDir(ctx.root), dir: runDir, root: ctx.root });
+  const folders = probeBox(ctx.root, runDir, o.probes ?? probesDir(ctx.root));
+  const box = o.check === 'probe' ? folders : null;
+  // a check that is not a probe makes the checkout's dev container with the board's folders too, so a probe that runs there later finds them
+  if (folders && !box) ensureDevBox(folders);
+  const cmd = box ? probeCommand(box, o.cmd, inherited(ctx), o.timeout) : substitute(o.cmd, { probes: o.probes ?? probesDir(ctx.root), dir: runDir, root: ctx.root });
   const runsDir = ownerOnlyDir(ctx.local('runs'));
   const tmpLog = path.join(runsDir, `.log-${randomBase36(10)}.log`);
   const lock = o.exclusive ? exclusiveLockDir(o.check) : null;
@@ -539,7 +547,7 @@ export function runTogether(ctx, jobs, limit, { calm = false, halt = null } = {}
 function together(ctx, prepared, limit, many, calm, halt) {
   prepared.forEach((x) => {
     const dir = x.copy?.wt ?? x.o.cwd;
-    const cmd = x.box ? containerCommand(x.box, x.o.cmd, inherited(ctx), x.o.timeout) : substitute(x.o.cmd, { probes: x.o.probes ?? probesDir(ctx.root), dir, root: ctx.root });
+    const cmd = x.box ? probeCommand(x.box, x.o.cmd, inherited(ctx), x.o.timeout) : substitute(x.o.cmd, { probes: x.o.probes ?? probesDir(ctx.root), dir, root: ctx.root });
     fs.writeFileSync(x.log, '');
     writeJson(x.file, { cmd, cwd: x.o.cwd, set: runSet(ctx, dir), shell: ctx.board().config.get('shell'), log: x.log, result: x.result, timeout: x.o.timeout, check: x.o.check, checkCopy: x.copy ?? undefined }, { mode: 0o600 });
   });
