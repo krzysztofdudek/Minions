@@ -9,7 +9,7 @@ import { containersHolding, dockerSync, removeDevContainers, removeDevImages } f
 import { runCommand, CUT_OFF } from './runs.mjs';
 import { failuresOf } from './failures.mjs';
 import { runProbe, runProbes, runWaitingProbes, showsFault, unrunText, noteRepairs } from './probes.mjs';
-import { twinEntries, proveTwins, runTwin, settleTwins, twinKey } from './twins.mjs';
+import { twinEntries, proveTwins, keptTwins, runTwin, settleTwins, twinKey } from './twins.mjs';
 import { fileCards, addExhibit, cardLine, refuseNewTag, refuseClosedTags, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
 import { parseLabel, splitId } from './ids.mjs';
 import { farParts, boardKey } from './boards.mjs';
@@ -733,7 +733,7 @@ function reportBatch(ctx, batch, data) {
     if (tip) ctx.append([{ do: 'batch.mark', batch: batch.id, tip }]);
     return { lines: [`B${batch.no} ${catchUpText(ctx, batch, behind, 'report again')}`], batch };
   }
-  const twins = proveTwins(ctx, batch, twinsGiven, wt);
+  const twins = keptTwins(proveTwins(ctx, batch, twinsGiven, wt), twinsOf(batch), cards, ctx.board());
   const who = { by: batch.worker };
   const answered = answeredStuck(b, batch);
   const ruledOut = batch.active.filter((id) => cards[id]?.state === 'stuck' && cards[id].reproduced === false && answered.has(id));

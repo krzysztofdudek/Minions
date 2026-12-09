@@ -106,6 +106,13 @@ export function proveTwins(ctx, batch, entries, wt) {
   return out;
 }
 
+// a later report keeps the replacements an earlier one named, for each probe it does not name again: one that names none of them must not drop the probe the landing retires
+export function keptTwins(twins, previous, cards, b) {
+  const named = new Set(twins.map((t) => t.probe));
+  const kept = previous.filter((t) => !named.has(t.probe) && (!t.own || cards[t.own]?.state === 'done') && !b.probes.get(t.probe)?.retired);
+  return [...twins, ...kept];
+}
+
 export function twinKey(batch, twin) {
   return `${batch.id} ${twin.probe}`;
 }
