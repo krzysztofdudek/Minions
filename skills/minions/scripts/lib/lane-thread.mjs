@@ -7,6 +7,7 @@ parentPort?.on('message', () => {
   try {
     const ctx = engineCtx(workerData.root);
     ctx.checking = (checking) => parentPort.postMessage({ checking });
+    if (workerData.lane === 'sweep') ctx.halt = { stopped: () => Atomics.load(workerData.told, 0) !== 0, file: workerData.stopFile };
     t = new Tick(ctx);
     const pass = workerData.lane === 'sweep' ? t.gates() : t.lands({ sweeps: false });
     for (const _ of pass) {

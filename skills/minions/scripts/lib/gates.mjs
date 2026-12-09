@@ -110,7 +110,7 @@ function runParts(ctx, g, parts, dir, repo) {
   const red = [];
   const notRun = [];
   let i = 0;
-  while (i < parts.length) {
+  while (i < parts.length && !ctx.halt?.stopped()) {
     const got = g.probes ? runProbes(ctx, parts.slice(i), dir, { where: 'target', limit: probesAtOnce(), sweep: true }) : [runCheck(ctx, parts[i], dir, repo)];
     if (!got.length) break;
     runs.push(...got);
@@ -118,7 +118,7 @@ function runParts(ctx, g, parts, dir, repo) {
     if (isRed(got.at(-1))) red.push({ part: parts[i - 1], run: got.at(-1) });
     else if (isNotRun(got.at(-1))) notRun.push({ part: parts[i - 1], run: got.at(-1) });
   }
-  return { runs, red, notRun };
+  return { runs, red, notRun, cut: i < parts.length && !!ctx.halt?.stopped() };
 }
 
 function greenRun(b, g, part, r) {
@@ -150,6 +150,9 @@ function checkoutAt(dir, commit) {
   return true;
 }
 
+// a halving the engine stopped names no landing: it starts again with the sweep
+const CUT = Symbol('cut');
+
 // halving: the commit before the first landing is green, the last is red; each step runs the red parts in the middle
 function halve(ctx, g, red, tip, dir, repo, repoDir) {
   const b = ctx.board();
@@ -164,6 +167,7 @@ function halve(ctx, g, red, tip, dir, repo, repoDir) {
     const mid = (lo + hi) >> 1;
     if (!checkoutAt(dir, list[mid].commit)) break;
     const r = runParts(ctx, g, atHi.map((x) => x.part), dir, repo);
+    if (r.cut) return CUT;
     // a step the time limit stopped tells nothing: it is neither a red landing nor a green one, so the halving ends at the last red
     if (r.notRun.length) break;
     if (r.red.length) {
@@ -183,6 +187,7 @@ function hunt(ctx, g, red, tip, dir, repo, repoDir) {
   let left = red;
   while (left.length) {
     const found = halve(ctx, g, left, tip, dir, repo, repoDir);
+    if (found === CUT) return CUT;
     if (!found) {
       out.push({ found: null, red: left });
       break;
@@ -303,17 +308,21 @@ function gateAt(ctx, repo, repoDir, g) {
   }
   const res = sweepAt(ctx, repoDir, `${b.loop}-gate-${g.name}`, tip, (dir) => whileChecking(ctx, () => {
     const at = runParts(ctx, g, parts, dir, repo);
+    if (at.cut) return { at, cut: true };
     const known = knownKeys(ctx.board(), repo, g);
     const fresh = at.red.filter((x) => !known.has(keyOf(g, x.part)));
     const hunted = fresh.length ? hunt(ctx, g, fresh, tip, dir, repo, repoDir) : [];
+    if (hunted === CUT) return { at, cut: true };
     if (!hunted.length || !checkoutAt(dir, tip)) return { at, known, filed: [] };
     return { at, known, filed: hunted.flatMap((h) => fileDefects(ctx, g, repo, { tip, found: h.found, red: h.red, since, dir })) };
   }));
   if (res.busy) return [];
   const lines = [...res.lines];
   if (!res.made) return [`${gateText(g)} did not run at ${short(tip)}: ${lines.join('; ')}`];
-  const { at, known, filed } = res.value;
+  const { at, known, filed, cut: halted } = res.value;
   const head = `${gateText(g)} at ${short(tip)} after ${plural(since, 'landing')}`;
+  // nothing is recorded, so the gate is due again at the engine's next start
+  if (halted) return [`${head}: stopped with the engine after ${at.runs.length} of ${plural(parts.length, g.probes ? 'probe' : 'check')}; it runs again once the engine starts`, ...lines];
   const stopped = at.notRun.map((x) => `${partText(b, g, x.part)} (R${x.run.no})`).join(' ');
   if (!at.red.length && !at.notRun.length) {
     ctx.append([{ ...ev, state: 'green', runs: at.runs.map((r) => r.id) }]);
