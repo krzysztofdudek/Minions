@@ -96,6 +96,7 @@ test('scripts/test.sh: a dev container whose own Docker does not answer stops th
   standIn(bin, 'sleep', 'exit 0');
   const r = run(`import fs from 'node:fs';\nfs.writeFileSync(${JSON.stringify(path.join(e.base, 'ran'))}, 'x');\n`);
   assert.equal(r.code, 1, r.all);
+  assert.match(r.all, /^the end of \/tmp\/dockerd\.log, the log of the dev container's Docker:$/m);
   assert.match(r.all, /^the Docker of the dev container does not answer$/m);
   assert.equal(fs.existsSync(path.join(e.base, 'ran')), false, 'the tests ran');
 }));
