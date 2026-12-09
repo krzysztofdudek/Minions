@@ -43,7 +43,7 @@ export function substitute(cmd, vars) {
     const v = vars[name];
     if (v == null) return all;
     const token = v + rest;
-    if (q || !/\s/.test(token)) return q + token;
+    if (q || !/[\s\\]/.test(token)) return q + token;
     return `"${token}"`;
   });
 }
