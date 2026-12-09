@@ -48,7 +48,7 @@ This is a requirement of the owner, and these rules follow from it:
    A hook command is one `node` call of the script with its arguments; it may hold double quotes around the path and the platform's own variable for the plugin's root, or a relative path where the platform runs hooks from the plugin's folder, and nothing else that belongs to one shell.
 9. **The suite runs on all three.**
    Tests use Node's functions for files and `node -e` or small node scripts as check and probe commands.
-   `.github/workflows/ci.yml` runs the suite on Ubuntu, macOS and Windows with Node 20 and 22.
+   `.github/workflows/ci.yml` runs the suite in the dev container on Linux, and on macOS and Windows with Node 20 and 22.
 
 Code comments follow the repository owner's rule: none, unless the comment says what the code cannot (a constraint from outside, a trap someone would "fix", where a value comes from).
 
