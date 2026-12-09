@@ -407,3 +407,34 @@ test('on All work a change on the board asks the server for no tag, and a card t
     await stopServer(e, child);
   }
 }));
+
+test('a refresh the owner asks for applies at once, even when a background refresh is under way', { skip }, withEnv({}, async (e) => {
+  e.ok(['init', 'An invoicing shop', '--words', 'go']);
+  e.ok(['add', 'Work on release one', '--c', '[see] it shows', '--tag', 'release:1', '--words', 'w']);
+  const { child, url } = await serve(e);
+  const { browser, page } = await open(url, 1440, 900);
+  try {
+    await work(page, url);
+    await page.waitForSelector('#plan-b .tree');
+    // a pointer resting over the list holds it: a change from outside waits there, as it does while someone reads
+    await page.hover('#plan-b .tree');
+    let armed = false;
+    let held = false;
+    let release;
+    await page.route((u) => u.pathname === '/state', async (route) => {
+      if (!armed || held) return route.continue();
+      held = true;
+      await new Promise((r) => (release = r));
+      return route.continue();
+    });
+    armed = true;
+    e.ok(['tag', 'release:1', '--park', '--why', 'not now', '--words', 'w']);
+    await until('the refresh that the change sets off', () => held);
+    await page.evaluate(() => { window.__minions.reload(); });
+    release();
+    await page.waitForFunction(() => [...document.querySelectorAll('#wplaces > .tb')].some((x) => x.dataset.branch === '~away'), null, { timeout: 60000 });
+  } finally {
+    await browser.close();
+    await stopServer(e, child);
+  }
+}));
