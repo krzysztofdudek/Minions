@@ -43,6 +43,10 @@ function shim(log) {
   const file = path.join(bin, 'devcontainer');
   fs.writeFileSync(file, `#!/bin/sh\ncase "$1" in\n  up) echo "up $3 $([ -d "$3" ] && echo there || echo missing)" >> ${JSON.stringify(log)}; exit 0 ;;\n  exec) shift; [ "$1" = --workspace-folder ] && { cd "$2" || exit 1; shift 2; }; while [ "$1" = --remote-env ]; do export "$2"; shift 2; done; exec "$@" ;;\n  *) exit 2 ;;\nesac\n`);
   fs.chmodSync(file, 0o755);
+  // the container has timeout(1), which a Mac lacks: the shim stands in for it in the container's own command
+  const limit = path.join(bin, 'timeout');
+  fs.writeFileSync(limit, '#!/bin/sh\nwhile [ "$1" = -k ]; do shift 2; done; shift; exec "$@"\n');
+  fs.chmodSync(limit, 0o755);
   return `${bin}${path.delimiter}${process.env.PATH}`;
 }
 
