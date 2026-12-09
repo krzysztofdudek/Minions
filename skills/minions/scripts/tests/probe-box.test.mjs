@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { once } from 'node:events';
 import { spawn, spawnSync } from 'node:child_process';
-import { probeBox, containerCommand, probeCommand, substitute } from '../lib/runs.mjs';
+import { probeBox, containerCommand, probeCommand, substitute, windowsRefusal, WINDOWS_REFUSAL } from '../lib/runs.mjs';
 import { git, markRunnable, POSIX_SHELL, shellPath } from './helpers.mjs';
 
 const made = [];
@@ -14,6 +14,8 @@ after(() => {
 });
 
 const PROBE = 'import fs from "node:fs";\nconsole.log(JSON.stringify({ probes: process.env.MINIONS_PROBES, dir: process.env.MINIONS_DIR, root: process.env.MINIONS_ROOT, file: fs.existsSync(process.env.MINIONS_PROBES + "/B1/a.mjs") }));\nprocess.exit(Number(process.env.EXIT ?? 0));\n';
+
+const CONTAINER_PROBES = process.platform === 'win32' && 'dev-container probes are not supported on Windows';
 
 function setup({ devcontainer = true } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-box-checkout-'));
@@ -47,7 +49,7 @@ function shimPath() {
   return `${bin}${path.delimiter}${process.env.PATH}`;
 }
 
-test('a probe of a checkout with a dev container runs in that container: the checkout is its folder there, the board is at its own path, and its verdict is kept', () => {
+test('a probe of a checkout with a dev container runs in that container: the checkout is its folder there, the board is at its own path, and its verdict is kept', { skip: CONTAINER_PROBES }, () => {
   const { dir, root, probes } = setup();
   const box = probeBox(root, dir, probes, { inside: false });
   assert.ok(box, 'a probe of such a checkout gets a box');
@@ -61,7 +63,7 @@ test('a probe of a checkout with a dev container runs in that container: the che
   assert.equal(out.file, true);
 });
 
-test('a quote in a probe command reaches the container unchanged', () => {
+test('a quote in a probe command reaches the container unchanged', { skip: CONTAINER_PROBES }, () => {
   const { dir, root, probes } = setup();
   const box = probeBox(root, dir, probes, { inside: false });
   const cmd = containerCommand(box, `node -e "console.log(\\"it's fine\\")" {probes}/B1/a.mjs`, {}, 60);
@@ -86,6 +88,22 @@ test('every probe of a checkout with a dev container gets a box, whatever its co
   assert.equal(probeBox(bare.root, bare.dir, bare.probes, { inside: false }), null, 'a checkout with no dev container');
 });
 
+test('the refusal given to a dev-container probe on Windows is one line that says so and ends the run with 125', () => {
+  const run = spawnSync(windowsRefusal(), { encoding: 'utf8', shell: true });
+  assert.equal(run.status, 125, run.stderr);
+  assert.equal(run.stdout, '');
+  assert.equal(run.stderr.trim(), WINDOWS_REFUSAL);
+});
+
+test('a dev-container probe on Windows gets that refusal and does not run', { skip: process.platform !== 'win32' && 'the refusal is what Windows gets' }, () => {
+  const { dir, root, probes } = setup();
+  const box = probeBox(root, dir, probes, { inside: false });
+  const run = spawnSync(probeCommand(box, 'node {probes}/B1/a.mjs', {}, 60), { encoding: 'utf8', shell: true });
+  assert.equal(run.status, 125, run.stderr);
+  assert.equal(run.stdout, '', 'the probe did not run');
+  assert.equal(run.stderr.trim(), WINDOWS_REFUSAL);
+});
+
 test('the board is mounted at its own path when it lies outside the checkout, and a board that is the checkout needs no mount', () => {
   const { dir, root, probes } = setup();
   assert.deepEqual(probeBox(root, dir, probes, { inside: false }).mounts, [fs.realpathSync.native(root)]);
@@ -108,7 +126,7 @@ test('a folder not made yet is read through the links above it: a checkout reach
   assert.deepEqual(box.mounts, []);
 });
 
-test('a path inside the checkout is the checkout\'s folder in the container: a board that is the checkout names the same probes there', () => {
+test('a path inside the checkout is the checkout\'s folder in the container: a board that is the checkout names the same probes there', { skip: CONTAINER_PROBES }, () => {
   const board = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-box-own-'));
   made.push(board);
   git(board, 'init', '-q', '-b', 'main');
@@ -127,7 +145,7 @@ test('a path inside the checkout is the checkout\'s folder in the container: a b
   assert.equal(out.file, true);
 });
 
-test('the settings of the run reach the probe in its container, but not the folders of this machine nor the code of a review', () => {
+test('the settings of the run reach the probe in its container, but not the folders of this machine nor the code of a review', { skip: CONTAINER_PROBES }, () => {
   const { dir, root, probes } = setup();
   fs.writeFileSync(path.join(probes, 'B1', 'settings.mjs'), 'console.log(JSON.stringify({ by: process.env.MINIONS_BY ?? null, root: process.env.MINIONS_ROOT ?? null, home: process.env.MINIONS_HOME ?? null, code: process.env.MINIONS_REVIEW_CODE ?? null }));\n');
   const box = probeBox(root, dir, probes, { inside: false });
@@ -138,7 +156,7 @@ test('the settings of the run reach the probe in its container, but not the fold
   assert.deepEqual(JSON.parse(run.stdout), { by: 'A1409', root: shellPath(fs.realpathSync.native(root)), home: null, code: null });
 });
 
-test('a container that cannot be brought up ends the run with 125, which no probe\'s own exit can match: the probe does not run', () => {
+test('a container that cannot be brought up ends the run with 125, which no probe\'s own exit can match: the probe does not run', { skip: CONTAINER_PROBES }, () => {
   const { dir, root, probes } = setup();
   const box = probeBox(root, dir, probes, { inside: false });
   const cmd = containerCommand(box, 'node {probes}/B1/a.mjs', {}, 60);
@@ -201,7 +219,7 @@ function readCalls(log) {
   return fs.readFileSync(log, 'utf8').trim().split('\n');
 }
 
-test('a probe whose dev container lacks a folder it needs, while a process of its user runs in it, stops nothing: the container is neither removed nor made again, and the probe does not run', () => {
+test('a probe whose dev container lacks a folder it needs, while a process of its user runs in it, stops nothing: the container is neither removed nor made again, and the probe does not run', { skip: CONTAINER_PROBES }, () => {
   const { dir, root, probes } = setup();
   const box = probeBox(root, dir, probes, { inside: false });
   const shims = containerShims({ created: '2099-01-01T00:00:00Z', folder: fs.realpathSync(root), busy: true });
@@ -214,7 +232,7 @@ test('a probe whose dev container lacks a folder it needs, while a process of it
   assert.equal(calls.filter((c) => /^devcontainer up\b/.test(c)).length, 1, `the container was made once, not again; calls ${calls.join(' | ')}; errors ${run.stderr}`);
 });
 
-test('a probe whose dev container lacks a folder it needs, with no process of its user in it, gets the container made again with the folder, and the probe runs', () => {
+test('a probe whose dev container lacks a folder it needs, with no process of its user in it, gets the container made again with the folder, and the probe runs', { skip: CONTAINER_PROBES }, () => {
   const { dir, root, probes } = setup();
   const box = probeBox(root, dir, probes, { inside: false });
   const shims = containerShims({ created: '2099-01-01T00:00:00Z', folder: fs.realpathSync(root) });
@@ -225,7 +243,7 @@ test('a probe whose dev container lacks a folder it needs, with no process of it
   assert.equal(readCalls(shims.log).filter((c) => /^docker rm\b/.test(c)).length, 1, 'the container was removed once, and made again');
 });
 
-test('a probe whose dev container was made before the files that set it changed gets the container made again, and the probe runs', () => {
+test('a probe whose dev container was made before the files that set it changed gets the container made again, and the probe runs', { skip: CONTAINER_PROBES }, () => {
   const { dir, root, probes } = setup();
   const box = probeBox(root, dir, probes, { inside: false });
   const shims = containerShims({ created: '2000-01-01T00:00:00Z', folder: fs.realpathSync(root), mounted: true });
@@ -236,7 +254,7 @@ test('a probe whose dev container was made before the files that set it changed 
   assert.equal(readCalls(shims.log).filter((c) => /^docker rm\b/.test(c)).length, 1, 'the container was removed once, and made again');
 });
 
-test('a probe whose dev container holds its folder and was made after the files that set it keeps the container: none is removed', () => {
+test('a probe whose dev container holds its folder and was made after the files that set it keeps the container: none is removed', { skip: CONTAINER_PROBES }, () => {
   const { dir, root, probes } = setup();
   const box = probeBox(root, dir, probes, { inside: false });
   const shims = containerShims({ created: '2099-01-01T00:00:00Z', folder: fs.realpathSync(root), mounted: true });
@@ -280,7 +298,7 @@ async function waitFor(test, ms = 20000) {
   }
 }
 
-test('a process a probe leaves running in its container is ended when the run ends', () => {
+test('a process a probe leaves running in its container is ended when the run ends', { skip: CONTAINER_PROBES }, () => {
   const { dir, root, probes } = setup();
   fs.writeFileSync(path.join(probes, 'B1', 'leave.mjs'), LEAVE);
   const pidFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'probe-box-pid-')), 'pid');
@@ -292,7 +310,7 @@ test('a process a probe leaves running in its container is ended when the run en
   assert.equal(alive(Number(fs.readFileSync(pidFile, 'utf8'))), false, 'the process it left is ended');
 });
 
-test('a run that is stopped ends the processes its probe left running in its container too', async () => {
+test('a run that is stopped ends the processes its probe left running in its container too', { skip: CONTAINER_PROBES }, async () => {
   const { dir, root, probes } = setup();
   fs.writeFileSync(path.join(probes, 'B1', 'stay.mjs'), STAY);
   const pidFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'probe-box-pid-')), 'pid');

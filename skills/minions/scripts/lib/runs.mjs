@@ -117,8 +117,16 @@ export function containerCommand(box, template, env = {}, timeout) {
   return `devcontainer up --workspace-folder ${shq(box.top)} ${mounts}>/dev/null || exit 125; reap() { ${reap}; }; trap 'reap; exit 143' HUP INT TERM; ${into} --remote-env ${shq(`MINIONS_RUN=${tag}`)} ${passed}sh -c ${shq(inner)} minions-probe ${shq(cmd)}; s=$?; trap - HUP INT TERM; reap; exit $s`;
 }
 
+// dev-container probes are not supported on Windows, where a Linux container cannot hold a Windows checkout at its own path.
+// The refusal is a node command: cmd.exe, the system's shell there, does not end a command at a semicolon, so an echo and an exit would leave the exit code at 0 and the probe would count as passed
+export const WINDOWS_REFUSAL = 'Dev-container probes are not supported on Windows: run this probe on Linux or macOS, or in a checkout with no dev container, where it runs on the machine itself';
+export function windowsRefusal() {
+  return `node -e "process.stderr.write('${WINDOWS_REFUSAL}\\n'); process.exitCode = 125"`;
+}
+
 // a probe whose dev container lacks a folder it needs, and cannot be made again now, does not run: exit 125, as when the container cannot be brought up
 export function probeCommand(box, cmd, env = {}, timeout) {
+  if (process.platform === 'win32') return windowsRefusal();
   if (ensureDevBox(box)) return containerCommand(box, cmd, env, timeout);
   return `echo ${shq('the dev container of this checkout is out of date (it lacks a folder this probe needs, or was made before its settings changed) and could not be made again now: a process may be using it, or it could not be brought up')} >&2; exit 125`;
 }
