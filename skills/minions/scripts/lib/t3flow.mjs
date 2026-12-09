@@ -122,8 +122,8 @@ export function threadInfo(env, threadId) {
 }
 
 // T3 starts a process for every command it is asked, and each start costs most of its CPU in starting itself. The watchers of one
-// project therefore share one copy of T3's runs and threads, taken again once it is --every seconds old: what watching costs stays the
-// same whatever the number of agents at work
+// project therefore share one copy of T3's lists of runs and of threads, each taken again once it is --every seconds old: what watching
+// costs stays the same whatever the number of agents at work, and the list of threads, the costly one, is taken only while a thread lingers
 export const WATCH_SECS = 30;
 // the longest a watcher sleeps between two looks at the copy: an end T3 shows is seen within a few seconds of the copy that holds it
 export const LOOK_SECS = 5;
@@ -140,52 +140,58 @@ export function watchFolder(root) {
   return localDir(root, WATCH_FOLDER);
 }
 
-// the copy of one project; none when the board has no folder of its own
-export function copyPath(env, project) {
+// the copy of one part of one project, in the folder of its board; none when the board has no folder of its own
+export function copyPath(env, project, part) {
   if (!env.MINIONS_ROOT) return null;
   const key = createHash('sha1').update(path.resolve(project)).digest('hex').slice(0, 16);
-  return path.join(watchFolder(env.MINIONS_ROOT), `${key}.json`);
+  return path.join(watchFolder(env.MINIONS_ROOT), `${key}-${part}.json`);
 }
 
 const runFields = (o) => ({ status: o.status ?? null, detail: o.detail ?? null, result: o.result ?? null, startedAt: o.startedAt ?? null, endedAt: o.endedAt ?? null });
 const threadFields = (o) => ({ alive: threadAlive(o), status: o.status ?? null, updatedAt: o.updatedAt ?? null });
 
-// T3's runs and threads as its two list commands give them; a list T3 did not give is null, and whoever needs it asks T3 itself
-function takeCopy(env, project, now) {
+// T3's runs as its list command gives them; a list T3 did not give is null, and whoever needs it asks T3 itself
+function takeRuns(env, now) {
   const runs = parsed(t3(['workflow', 'list', '--json'], env).out);
-  const threads = parsed(t3(['thread', 'list', '--project', path.resolve(project), '--json'], env).out);
-  return {
-    at: now,
-    runs: Array.isArray(runs) ? Object.fromEntries(runs.filter((r) => typeof r?.runId === 'string').map((r) => [r.runId, runFields(r)])) : null,
-    threads: Array.isArray(threads) ? Object.fromEntries(threads.filter((t) => typeof t?.threadId === 'string').map((t) => [t.threadId, threadFields(t)])) : null,
-  };
+  return { at: now, runs: Array.isArray(runs) ? Object.fromEntries(runs.filter((r) => typeof r?.runId === 'string').map((r) => [r.runId, runFields(r)])) : null };
 }
 
-// the copy as it stands while it is at most --every seconds old, else taken again and kept for the other watchers; null when the board has no folder for it.
+// T3's threads of one project as its list command gives them: the costly list, since it holds every thread the project has had
+function takeThreads(env, project, now) {
+  const threads = parsed(t3(['thread', 'list', '--project', path.resolve(project), '--json'], env).out);
+  return { at: now, threads: Array.isArray(threads) ? Object.fromEntries(threads.filter((t) => typeof t?.threadId === 'string').map((t) => [t.threadId, threadFields(t)])) : null };
+}
+
+// one part of the copy as it stands while it is at most --every seconds old, else taken again and kept for the other watchers; null when the board has no folder for it.
 // A watcher that finds it due marks it as being taken before it asks T3, so the watchers that look meanwhile read it as it stands: one take serves all
-function watchCopy(env, project, every, now) {
-  const file = copyPath(env, project);
+function section(env, project, part, every, now) {
+  const file = copyPath(env, project, part);
   if (!file) return null;
   const old = readJson(file, null);
   if (old && Number.isFinite(old.at) && now >= old.at && now - old.at < every * 1000) return old;
   if (old?.taking && now >= old.taking && now - old.taking < TAKE_SECS * 1000) return old;
   try {
     writeJson(file, { ...old, taking: now });
-    const copy = takeCopy(env, project, now);
-    writeJson(file, copy);
-    return copy;
+    const fresh = part === 'runs' ? takeRuns(env, now) : takeThreads(env, project, now);
+    writeJson(file, fresh);
+    return fresh;
   } catch {
     return null;
   }
 }
 
-// the copy goes when the watcher that ends takes it away; a watcher still at work takes it again when it next looks
+const runsCopy = (env, project, every, now) => section(env, project, 'runs', every, now);
+const threadsCopy = (env, project, every, now) => section(env, project, 'threads', every, now);
+
+// the copies go when the watcher that ends takes them away; a watcher still at work takes them again when it next looks
 export function dropCopy(env, project) {
-  const file = copyPath(env, project);
-  if (!file) return;
-  try {
-    fs.rmSync(file, { force: true });
-  } catch {}
+  for (const part of ['runs', 'threads']) {
+    const file = copyPath(env, project, part);
+    if (!file) return;
+    try {
+      fs.rmSync(file, { force: true });
+    } catch {}
+  }
 }
 
 // the copies that nobody wrote for ten minutes: the watchers that wrote them were killed before they could take them away
@@ -251,7 +257,7 @@ function askDue(key, every, now) {
 
 // a run as T3 has it now: the copy's when it holds the run, else T3's own answer; undefined while that answer is not due, false when T3 did not answer, null when T3 has no such run
 export function runWatch(env, project, run, every, now = Date.now()) {
-  const copy = watchCopy(env, project, every, now);
+  const copy = runsCopy(env, project, every, now);
   const hit = copy?.runs?.[run.runId];
   if (hit) return hit;
   const started = Date.parse(run.startedAt ?? '');
@@ -266,7 +272,7 @@ export function runWatch(env, project, run, every, now = Date.now()) {
 
 // a thread as T3 has it now, from the copy or else from T3's own answer; the same values as runWatch gives
 export function threadWatch(env, project, threadId, every, now = Date.now()) {
-  const copy = watchCopy(env, project, every, now);
+  const copy = threadsCopy(env, project, every, now);
   const hit = copy?.threads?.[threadId];
   if (hit) return hit;
   if (!askDue(`thread:${threadId}`, every, now)) return undefined;

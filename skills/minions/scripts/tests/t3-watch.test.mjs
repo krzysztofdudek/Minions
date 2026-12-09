@@ -21,8 +21,11 @@ else if (a[0] === 'workflow' && a[1] === 'show') {
 } else process.exit(1);
 `;
 
-// one start of the t3 command line costs about 0.35-0.45 s of CPU on Private (measured 2026-12-09); the budget counts the upper figure
-const START_CPU_SECS = 0.45;
+// CPU seconds (user and system) of one start of the t3 command line, measured on Private on 2026-12-09 with 2,359 threads in the project:
+// the list of runs 0.46, the list of threads 0.69, one thread 0.45; the budget takes the rounded-up figures
+const CPU = { 'workflow list': 0.5, 'thread list': 0.7, 'thread show': 0.5, 'workflow show': 0.5 };
+const cost = (starts) => starts.reduce((sum, start) => sum + (CPU[start] ?? 0.5), 0);
+const BUDGET = 0.05;
 const WATCH = 30;
 const SKIP = process.platform === 'win32' && 'the stand-in for t3 is a shell script';
 const T3FLOW = new URL('../lib/t3flow.mjs', import.meta.url).href;
@@ -62,22 +65,35 @@ function setup() {
   };
 }
 
-test('t3-watch: seven agents at work for a minute start T3 four times, under 0.05 of a core', { skip: SKIP }, async () => {
+test('t3-watch: seven agents at work for a minute ask T3 for the runs twice and for no thread, under 0.05 of a core', { skip: SKIP }, async () => {
   const w = setup();
   try {
     w.put(Array.from({ length: 7 }, (_, i) => w.runOf(i + 1, 'running')), Array.from({ length: 7 }, (_, i) => w.threadOf(i + 1, true)));
     const watchers = [];
     for (let i = 0; i < 7; i++) watchers.push(await load());
     for (let now = 0; now < 60000; now += 5000) {
-      watchers.forEach((m, i) => {
-        m.runWatch(w.env, w.project, { runId: `run-${i + 1}` }, WATCH, now);
-        m.threadWatch(w.env, w.project, `thread-${i + 1}`, WATCH, now);
-      });
+      watchers.forEach((m, i) => m.runWatch(w.env, w.project, { runId: `run-${i + 1}` }, WATCH, now));
     }
     const starts = w.starts();
-    assert.deepEqual([...new Set(starts)].sort(), ['thread list', 'workflow list'], 'only the two lists are asked: one copy serves all seven');
-    assert.equal(starts.length, 4, 'a copy every 30 seconds, each of two lists');
-    assert.ok(starts.length * START_CPU_SECS / 60 < 0.05, `${starts.length} starts cost ${(starts.length * START_CPU_SECS / 60).toFixed(3)} of a core`);
+    assert.deepEqual(starts, ['workflow list', 'workflow list'], 'one copy of the runs serves all seven, taken every 30 seconds; no thread is asked while the agents only work');
+    assert.ok(cost(starts) / 60 < BUDGET, `${starts.length} starts cost ${cost(starts).toFixed(2)} seconds of CPU in a minute`);
+  } finally {
+    w.cleanup();
+  }
+});
+
+test('t3-watch: seven threads that linger for a minute ask T3 for the threads twice, under 0.05 of a core', { skip: SKIP }, async () => {
+  const w = setup();
+  try {
+    w.put(Array.from({ length: 7 }, (_, i) => w.runOf(i + 1, 'completed')), Array.from({ length: 7 }, (_, i) => w.threadOf(i + 1, true)));
+    const watchers = [];
+    for (let i = 0; i < 7; i++) watchers.push(await load());
+    for (let now = 0; now < 60000; now += 5000) {
+      watchers.forEach((m, i) => m.threadWatch(w.env, w.project, `thread-${i + 1}`, WATCH, now));
+    }
+    const starts = w.starts();
+    assert.deepEqual(starts, ['thread list', 'thread list'], 'one copy of the threads serves all seven, taken every 30 seconds');
+    assert.ok(cost(starts) / 60 < BUDGET, `${starts.length} starts cost ${cost(starts).toFixed(2)} seconds of CPU in a minute`);
   } finally {
     w.cleanup();
   }
@@ -135,23 +151,19 @@ test('t3-watch: a run that ends is seen by a following watcher within 35 seconds
   }
 });
 
-test('t3-watch: a watcher that finds a copy being taken reads it as it stands and asks T3 nothing; it takes it itself once the taking is too old', { skip: SKIP }, async () => {
+test('t3-watch: a watcher that finds the runs being taken reads them as they stand and asks T3 nothing; it takes them itself once the taking is too old', { skip: SKIP }, async () => {
   const w = setup();
   try {
-    w.put([w.runOf(1, 'running')], [w.threadOf(1, true)]);
+    w.put([w.runOf(1, 'running')], []);
     const m = await load();
-    fs.mkdirSync(path.dirname(m.copyPath(w.env, w.project)), { recursive: true });
-    fs.writeFileSync(m.copyPath(w.env, w.project), JSON.stringify({
-      at: 0,
-      taking: 34000,
-      runs: { 'run-1': w.runOf(1, 'running') },
-      threads: { 'thread-1': { alive: true, status: 'running', updatedAt: null } },
-    }));
-    const hit = m.threadWatch(w.env, w.project, 'thread-1', WATCH, 35000);
-    assert.equal(hit.alive, true);
+    const file = m.copyPath(w.env, w.project, 'runs');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ at: 0, taking: 34000, runs: { 'run-1': w.runOf(1, 'running') } }));
+    const hit = m.runWatch(w.env, w.project, { runId: 'run-1' }, WATCH, 35000);
+    assert.equal(hit.status, 'running');
     assert.deepEqual(w.starts(), []);
-    m.threadWatch(w.env, w.project, 'thread-1', WATCH, 55000);
-    assert.deepEqual(w.starts(), ['workflow list', 'thread list']);
+    m.runWatch(w.env, w.project, { runId: 'run-1' }, WATCH, 55000);
+    assert.deepEqual(w.starts(), ['workflow list']);
   } finally {
     w.cleanup();
   }
@@ -175,16 +187,19 @@ test('t3-watch: a thread is asked of T3 about its last change once per --every s
   }
 });
 
-test('t3-watch: the copy goes when its waiter drops it, and the sweep takes the copies nobody wrote for ten minutes', { skip: SKIP }, async () => {
+test('t3-watch: the copies go when their waiter drops them, and the sweep takes the copies nobody wrote for ten minutes', { skip: SKIP }, async () => {
   const w = setup();
   try {
     w.put([w.runOf(1, 'running')], [w.threadOf(1, true)]);
     const m = await load();
+    m.runWatch(w.env, w.project, { runId: 'run-1' }, WATCH, 0);
     m.threadWatch(w.env, w.project, 'thread-1', WATCH, 0);
-    assert.ok(fs.existsSync(m.copyPath(w.env, w.project)));
+    const runs = m.copyPath(w.env, w.project, 'runs');
+    const threads = m.copyPath(w.env, w.project, 'threads');
+    assert.ok(fs.existsSync(runs) && fs.existsSync(threads));
     m.dropCopy(w.env, w.project);
-    assert.ok(!fs.existsSync(m.copyPath(w.env, w.project)), 'the copy goes with its waiter');
-    const folder = path.dirname(m.copyPath(w.env, w.project));
+    assert.ok(!fs.existsSync(runs) && !fs.existsSync(threads), 'the copies go with their waiter');
+    const folder = path.dirname(runs);
     const stale = path.join(folder, 'left-by-a-killed-watcher.json');
     const fresh = path.join(folder, 'written-just-now.json');
     fs.writeFileSync(stale, '{}');
