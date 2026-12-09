@@ -53,12 +53,21 @@ export function substitute(cmd, vars) {
 const NOT_PASSED = /^MINIONS_(DIR|HOME|WORKTREES|REVIEW_CODE|ROOT|PROBES)$/;
 const REAP = 'for f in /proc/[0-9]*/environ; do grep -qazx "MINIONS_RUN=$1" "$f" 2>/dev/null || continue; p=${f#/proc/}; kill -9 "${p%/environ}" 2>/dev/null; done';
 
+// a folder not made yet is resolved through the links of the folder above it, as the checkout is: on macOS the temporary folder lies under a link
 function realFolder(p) {
   if (!p) return null;
-  try {
-    return fs.realpathSync(p);
-  } catch {
-    return path.resolve(p);
+  const abs = path.resolve(p);
+  const unmade = [];
+  let at = abs;
+  for (;;) {
+    try {
+      return path.join(fs.realpathSync(at), ...unmade);
+    } catch {
+      const up = path.dirname(at);
+      if (up === at) return abs;
+      unmade.unshift(path.basename(at));
+      at = up;
+    }
   }
 }
 

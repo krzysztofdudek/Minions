@@ -83,6 +83,17 @@ test('the board is mounted at its own path when it lies outside the checkout, an
   assert.deepEqual(probeBox(board, board, path.join(board, '.minions', 'probes'), { inside: false }).mounts, []);
 });
 
+test('a folder not made yet is read through the links above it: a checkout reached through a link keeps its probes inside it, with no mount for them', () => {
+  const { dir } = setup();
+  const alias = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'probe-box-alias-')), 'checkout');
+  made.push(path.dirname(alias));
+  fs.symlinkSync(dir, alias);
+  const box = probeBox(alias, alias, path.join(alias, '.minions', 'probes'), { inside: false });
+  assert.ok(box, 'a probe of such a checkout gets a box');
+  assert.equal(box.probes, path.join(fs.realpathSync(dir), '.minions', 'probes'));
+  assert.deepEqual(box.mounts, []);
+});
+
 test('a path inside the checkout is the checkout\'s folder in the container: a board that is the checkout names the same probes there', () => {
   const board = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-box-own-'));
   made.push(board);
