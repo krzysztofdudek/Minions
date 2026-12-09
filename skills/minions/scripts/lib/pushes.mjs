@@ -97,7 +97,7 @@ function lastPushed(b, repo, branch) {
 }
 
 // The branch has one CI run going at a time: while a run of it has not ended, the next push waits, and then carries every landing made meanwhile.
-// Without gh, or when gh cannot answer, nothing waits: the CI is not followed then either.
+// A push cancels the older run of the branch (ci.yml), so while gh is there but cannot answer, the push waits until the CI of the last push has a green or red result. Without gh, nothing waits, and the engine does not follow the CI.
 function heldBy(ctx, repo, dir, branch) {
   const b = ctx.board();
   const last = lastPushed(b, repo, branch);
@@ -105,16 +105,17 @@ function heldBy(ctx, repo, dir, branch) {
   const mark = `${b.cis.get(keyOf(repo))?.n ?? 0}\0${last?.n ?? 0}`;
   const kept = heldAt.get(key);
   if (kept && kept.mark === mark && realMs() - kept.at < POLL_MS) return kept.run;
-  const run = unfinishedRun(ctx, dir, branch, last);
+  const ifUnanswered = last && !endedCommits(b, repo, branch).has(last.commit) ? (kept?.run ?? { commit: last.commit }) : null;
+  const run = unfinishedRun(ctx, dir, branch, last, ifUnanswered);
   heldAt.set(key, { mark, at: realMs(), run });
   return run;
 }
 
-function unfinishedRun(ctx, dir, branch, last) {
+function unfinishedRun(ctx, dir, branch, last, ifUnanswered) {
   const list = gh(ctx, dir, ['run', 'list', '--branch', branch, '--json', 'databaseId,headSha,status', '--limit', '20']);
-  if (!list.ok) return null;
-  const runs = parseJson(list.out);
-  if (!Array.isArray(runs)) return null;
+  if (list.missing) return null;
+  const runs = list.ok ? parseJson(list.out) : null;
+  if (!Array.isArray(runs)) return ifUnanswered;
   const going = runs.find((r) => r.status !== 'completed');
   if (going) return { commit: going.headSha ?? null };
   // a branch whose pushes start runs: the run of the last push is not listed yet
