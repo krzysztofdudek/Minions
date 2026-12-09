@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { withEnv, script, commitFile, BIN, SCRIPT, parts, probeScript } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
@@ -345,4 +346,25 @@ test('a worker brief of a board with no full check says nothing about GitHub', w
   e.ok(['add', 'flags card', '--c', 'works', '--area', 'a', '--words', 'w']);
   e.ok(['dispatch', '1']);
   assert.doesNotMatch(e.ok(['brief', 'B1']), /GitHub/);
+}));
+
+test('printing a worker brief starts no dev container and no Docker process', withEnv({}, (e) => {
+  commitFile(e.dir, '.devcontainer/devcontainer.json', '{ "name": "brief" }\n', 'a dev container for the checkout');
+  setup(e);
+  const pr = probeScript(e, 'p.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('g.txt') ? 0 : 1);\n");
+  e.ok(['add', 'guarded', '--c', 'works', '--area', 'g', '--probe', pr, '--words', 'w']);
+  e.ok(['dispatch', '1']);
+  const bin = path.join(e.base, 'container-bin');
+  const log = path.join(e.base, 'container-calls.log');
+  fs.mkdirSync(bin, { recursive: true });
+  for (const name of ['devcontainer', 'docker']) {
+    fs.writeFileSync(path.join(bin, name), `#!${process.execPath}\nrequire('node:fs').appendFileSync(${JSON.stringify(log)}, [${JSON.stringify(name)}, ...process.argv.slice(2)].join(' ') + '\\n');\n`, { mode: 0o755 });
+  }
+  // the dev container a test runs in has /.dockerenv, which makes the brief take its checkout for one inside a container: the file is hidden here
+  const hide = path.join(e.base, 'hide-dockerenv.cjs');
+  fs.writeFileSync(hide, "const fs = require('node:fs');\nconst exists = fs.existsSync;\nfs.existsSync = (p) => (p === '/.dockerenv' ? false : exists(p));\n");
+  const r = spawnSync(process.execPath, ['-r', hide, SCRIPT, 'brief', 'B1'], { cwd: e.dir, encoding: 'utf8', env: e.env({ PATH: [bin, process.env.PATH].join(path.delimiter) }) });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /passes in the dev container of its checkout: `devcontainer up /);
+  assert.equal(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '', '', 'the brief started no container and no Docker process');
 }));
