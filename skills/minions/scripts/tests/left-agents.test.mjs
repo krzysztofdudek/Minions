@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { SCRIPT, withEnv } from './helpers.mjs';
+import { SCRIPT, withEnv, linkTool } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { killTree } from '../lib/runs.mjs';
 
@@ -17,6 +17,7 @@ function standIn(dir, name, code) {
 const leftovers = (inside) => withEnv({ git: false }, (e) => {
   fs.mkdirSync(path.join(e.dir, 'scripts'));
   for (const f of ['test.sh', 'left-agents.mjs']) fs.copyFileSync(path.join(SCRIPTS, f), path.join(e.dir, 'scripts', f));
+  linkTool(e.dir);
   const bin = path.join(e.base, 'stand-ins');
   const outside = path.join(e.base, 'outside');
   if (inside) {

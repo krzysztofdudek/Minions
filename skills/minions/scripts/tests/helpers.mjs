@@ -17,6 +17,12 @@ export const SCRIPT = path.resolve(HERE, '..', 'minions.mjs');
 export const TOOL = `node ${SCRIPT.split(path.sep).join('/')}`;
 export const BIN = path.resolve(HERE, '..', '..', '..', '..', 'bin');
 
+// scripts/test.sh asks the tool for the folders its dev container must hold, from the skills folder beside it: a test folder that runs it gets that folder
+export function linkTool(dir) {
+  const link = path.join(dir, 'skills');
+  if (!fs.existsSync(link)) fs.symlinkSync(path.resolve(HERE, '..', '..', '..'), link, 'dir');
+}
+
 export function readSpec() {
   const docs = path.resolve(HERE, '..', '..', '..', '..', 'docs');
   const index = fs.readFileSync(path.join(docs, 'spec.md'), 'utf8');

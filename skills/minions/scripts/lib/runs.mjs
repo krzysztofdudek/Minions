@@ -83,6 +83,15 @@ export function probeBox(root, dir, probes = probesDir(root), { inside = fs.exis
   return { top, root: realFolder(root), probes: realFolder(probes), dir: realFolder(dir), mounts };
 }
 
+// the folders outside a checkout that its dev container must hold at their own paths, the ones that exist: the board's root and probes
+// folders and a worktree's git folder. The tool never makes a container again that lacks one, so the test run that makes it holds them all
+export function outsideFolders(root, dir) {
+  const top = realFolder(topLevel(dir));
+  if (!top) return [];
+  const folders = [...new Set([root, root ? probesDir(root) : null, commonDir(top)].filter(Boolean).map(realFolder))];
+  return folders.filter((f) => relativeTo(top, f) === null && fs.existsSync(f));
+}
+
 export function containerCommand(box, template, env = {}, timeout) {
   const at = (f) => {
     const rel = relativeTo(box.top, f);
