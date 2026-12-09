@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readEvents, append, appendWith, landingIds, localDir, recDir, writerId } from './store.mjs';
+import { readEvents, forgetEvents, append, appendWith, landingIds, localDir, recDir, writerId } from './store.mjs';
 import { fold } from './state.mjs';
 import { requireRoot } from './root.mjs';
 import { topLevel, isAncestor, checkoutOf, forgetPlaces, readAgentMark } from './git.mjs';
@@ -109,6 +109,15 @@ export class Ctx {
 
   invalidate() {
     this._board = null;
+  }
+
+  // a thread that waits minutes on a process between the moments it needs the board, as a sweep on its probes, holds neither the board nor its read of the record while it waits
+  beforeWait() {
+    if (!this.freeWhileWaiting) return;
+    this.invalidate();
+    forgetEvents(this.root);
+    // a collection that ends a marking V8 began while the board was still held keeps the board; the second one frees it
+    for (let i = 0; i < 2; i++) globalThis.gc?.({ type: 'major', execution: 'sync', flavor: 'last-resort' });
   }
 
   get who() {

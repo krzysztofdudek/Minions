@@ -1,0 +1,97 @@
+import fs from 'node:fs';
+import { randomBase36 } from './util.mjs';
+
+// Every process a probe or a check starts inherits this variable. Its value is the run's mark: the process that started the run (its pid and
+// start time, in the pid namespace it runs in) and the board it runs for. A detached process keeps the variable, so it is found by the mark
+// after it left the group of the command that started it.
+export const RUN_MARK = 'MINIONS_RUN';
+const PREFIX = `${RUN_MARK}=`;
+const MARK = /^([^.@]+)\.(\d+)\.([^.@]+)\.[a-z0-9]+@([\s\S]*)$/;
+
+function statOf(pid) {
+  try {
+    const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+    const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+    return { state: fields[0], start: fields[19] };
+  } catch {
+    return null;
+  }
+}
+
+function namespaceOf(pid) {
+  try {
+    return fs.readlinkSync(`/proc/${pid}/ns/pid`).match(/\[(\d+)\]/)?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+// called by the process that starts the command: that process is the one the mark names
+export function runMarkFor(root) {
+  const start = statOf(process.pid)?.start ?? 'none';
+  return `${namespaceOf(process.pid) ?? 'none'}.${process.pid}.${start}.${randomBase36(12)}@${root}`;
+}
+
+// the processes whose environment carries a run mark, with the mark; nothing where the processes cannot be read
+function inheritors() {
+  let names;
+  try {
+    names = fs.readdirSync('/proc');
+  } catch {
+    return [];
+  }
+  const out = [];
+  for (const name of names) {
+    if (!/^\d+$/.test(name)) continue;
+    let env;
+    try {
+      env = fs.readFileSync(`/proc/${name}/environ`, 'utf8').split('\0');
+    } catch {
+      continue;
+    }
+    const v = env.find((x) => x.startsWith(PREFIX));
+    if (v) out.push({ pid: Number(name), mark: v.slice(PREFIX.length) });
+  }
+  return out;
+}
+
+export function markedPids(mark) {
+  if (!mark) return [];
+  return inheritors().filter((x) => x.mark === mark).map((x) => x.pid);
+}
+
+export function signalMarked(mark, signal) {
+  for (const pid of markedPids(mark)) {
+    try {
+      process.kill(pid, signal);
+    } catch {}
+  }
+}
+
+// the process that started a run is gone when it has ended, became a zombie, or its pid was taken by another process since
+function runGoes(pid, start) {
+  const s = statOf(pid);
+  return !!s && s.start === start && s.state !== 'Z' && s.state !== 'X';
+}
+
+function cmdOf(pid) {
+  try {
+    return fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').filter(Boolean).join(' ');
+  } catch {
+    return '';
+  }
+}
+
+// processes a run started whose run is gone: only those of this pid namespace and this board, and never the process that asks
+export function endedRunProcesses(root) {
+  const ns = namespaceOf(process.pid);
+  if (!ns) return [];
+  const out = [];
+  for (const { pid, mark } of inheritors()) {
+    if (pid === process.pid) continue;
+    const m = mark.match(MARK);
+    if (!m || m[1] !== ns || m[4] !== root || runGoes(m[2], m[3])) continue;
+    out.push({ pid, cmd: cmdOf(pid) });
+  }
+  return out;
+}

@@ -86,7 +86,7 @@ export function probesRunText(b) {
   return `${whenText(when)} for the cards of the last ${plural(b.config.get('probes.recent'), 'landing')} and any red; the release runs all`;
 }
 
-function partText(b, g, part) {
+function partText(g, part) {
   if (!g.probes) return g.name;
   return `P${part.no}`;
 }
@@ -155,8 +155,7 @@ const CUT = Symbol('cut');
 
 // halving: the commit before the first landing is green, the last is red; each step runs the red parts in the middle
 function halve(ctx, g, red, tip, dir, repo, repoDir) {
-  const b = ctx.board();
-  const bound = sinceGreen(b, { ...g, repo }, red.map((x) => x.part), tip, repoDir);
+  const bound = sinceGreen(ctx.board(), { ...g, repo }, red.map((x) => x.part), tip, repoDir);
   if (!bound) return null;
   const { list } = bound;
   let lo = -1;
@@ -199,7 +198,7 @@ function hunt(ctx, g, red, tip, dir, repo, repoDir) {
   return out;
 }
 
-function brokeText(b, landing, target) {
+function brokeText(landing, target) {
   return landing.batches.length ? `${landing.batches.map((x) => `B${x.no}`).join(' ')} landed` : `${short(landing.commit)} pushed straight to ${target}`;
 }
 
@@ -207,35 +206,43 @@ function brokeText(b, landing, target) {
 export const redCheckCard = (c) => /^(?:Standing probe P\d+(?: of card \d+)?|Check .+?) is red on \S+(?: since |$)/.test(c.title);
 
 // one card for each part that broke: a probe's card carries that probe's command, red now, so its fix lands only once the command passes
-function fileDefects(ctx, g, repo, { tip, found, red, since, dir }) {
-  const b = ctx.board();
+function fileDefects(ctx, g, repo, how) {
+  return defectsToFile(ctx.board(), ctx, g, repo, how).map(({ spec, part }) => {
+    const [res] = fileCards(ctx, [spec], { silent: true, plainByLead: true });
+    return { card: res.card, part, found: how.found };
+  });
+}
+
+// the cards are written from the board in a call of its own: filing a probe's card runs the probe, and no frame holds the board meanwhile
+function defectsToFile(b, ctx, g, repo, { tip, found, red, since, dir }) {
   const target = b.branchOf(repo);
   const named = found?.red ?? red;
   const landing = found?.landing ?? null;
   const cards = landing ? landing.batches.flatMap((x) => b.cardsOf(x.active)) : [];
-  const since_ = landing ? ` since ${brokeText(b, landing, target)}` : '';
+  const since_ = landing ? ` since ${brokeText(landing, target)}` : '';
   const how = found
-    ? `halving the landings since its last green run at ${short(found.bound.commit)} (R${found.bound.no}) found ${brokeText(b, found.landing, target)}${cards.length ? ` (cards ${cards.map((c) => c.no).join(' ')})` : ''}`
+    ? `halving the landings since its last green run at ${short(found.bound.commit)} (R${found.bound.no}) found ${brokeText(found.landing, target)}${cards.length ? ` (cards ${cards.map((c) => c.no).join(' ')})` : ''}`
     : `no run of it is known green on ${target}, so no landing is named`;
-  const head = `${gateText(g)} ran on ${target} at ${short(tip)} after ${plural(since, 'landing')} and found ${red.map((x) => partText(b, g, x.part)).join(' ')} red (${red.map((x) => `R${x.run.no}`).join(' ')})`;
+  const head = `${gateText(g)} ran on ${target} at ${short(tip)} after ${plural(since, 'landing')} and found ${red.map((x) => partText(g, x.part)).join(' ')} red (${red.map((x) => `R${x.run.no}`).join(' ')})`;
   const tail = 'a red interval gate stops no landing: the other agents are told it is known and being fixed';
   const common = { fallback: true, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf(cards), after: [], caused_by: cards.map((c) => String(c.no)), repo: repo ?? undefined, top: true, done: false };
   if (!g.probes) {
     const run = named[0].run;
-    const [res] = fileCards(ctx, [{
-      ...common, title: `Check ${g.name} is red on ${target}${since_}`, why: [head, `${how}${found ? `: green at the commit before it${found.green ? ` (R${found.green.no})` : ''}, red at ${short(found.landing.commit)} (R${run.no})` : ''}`, tail].join('; '),
-      criteria: [`[run:${g.name}] ${g.name} is green on ${target}`], probe: null, from: `R${run.no}`,
-    }], { silent: true, plainByLead: true });
-    return [{ card: res.card, part: named[0], found }];
+    return [{
+      part: named[0],
+      spec: {
+        ...common, title: `Check ${g.name} is red on ${target}${since_}`, why: [head, `${how}${found ? `: green at the commit before it${found.green ? ` (R${found.green.no})` : ''}, red at ${short(found.landing.commit)} (R${run.no})` : ''}`, tail].join('; '),
+        criteria: [`[run:${g.name}] ${g.name} is green on ${target}`], probe: null, from: `R${run.no}`,
+      },
+    }];
   }
   return named.map((x) => {
     const c = b.cards.get(x.part.card);
-    const [res] = fileCards(ctx, [{
+    return { part: x, spec: {
       ...common, title: `Standing probe P${x.part.no}${c ? ` of card ${c.no}` : ''} is red on ${target}${since_}`,
       why: [head, `${how}${found ? `: P${x.part.no} green at the commit before it, red at ${short(found.landing.commit)} (R${x.run.no})` : ''}`, `P${x.part.no} guards card ${c?.no}: ${cut(c?.title ?? '', 120)}`, ...(readsToolSource(ctx.root, x.part.cmd) ? [SOURCE_PROBE_TEXT] : []), tail].join('; '),
       criteria: [], probe: x.part.cmd, probeOpts: { cwd: dir, where: 'target' }, from: `R${x.run.no}`, tags: b.releaseTagsOf([...cards, ...(c ? [c] : [])]),
-    }], { silent: true, plainByLead: true });
-    return { card: res.card, part: x, found };
+    } };
   });
 }
 
@@ -292,13 +299,19 @@ function landingHolds(ctx, repoDir) {
   return false;
 }
 
-function gateAt(ctx, repo, repoDir, g) {
-  if (landingHolds(ctx, repoDir)) return [];
+// what a gate needs of the board, read in a call of its own: the sweep holds no board while its probes run
+function gatePlan(ctx, repo, repoDir, g) {
   const b = ctx.board();
   const tip = revParse(repoDir, targetOf(b, repo).ref);
-  if (!tip) return [];
-  const since = g.since?.length ?? landings(b, repo, b.lastGate(repo, g.name)?.n ?? 0).length;
-  const parts = partsOf(b, g, repo);
+  if (!tip) return null;
+  return { tip, loop: b.loop, target: b.branchOf(repo), since: g.since?.length ?? landings(b, repo, b.lastGate(repo, g.name)?.n ?? 0).length, parts: partsOf(b, g, repo) };
+}
+
+function gateAt(ctx, repo, repoDir, g) {
+  if (landingHolds(ctx, repoDir)) return [];
+  const plan = gatePlan(ctx, repo, repoDir, g);
+  if (!plan) return [];
+  const { tip, since, parts, target } = plan;
   const ev = { do: 'gate', gate: g.name, repo: repo ?? undefined, commit: tip, landings: since };
   // the probe a finished card still waits on runs where the standing probes run
   const waiting = () => (g.probes ? underLandLock(ctx, repoDir, () => runWaitingProbes(ctx, (c) => (c.repo ?? null) === (repo ?? null))) : []);
@@ -306,7 +319,7 @@ function gateAt(ctx, repo, repoDir, g) {
     ctx.append([{ ...ev, state: 'green', runs: [] }]);
     return waiting();
   }
-  const res = sweepAt(ctx, repoDir, `${b.loop}-gate-${g.name}`, tip, (dir) => whileChecking(ctx, () => {
+  const res = sweepAt(ctx, repoDir, `${plan.loop}-gate-${g.name}`, tip, (dir) => whileChecking(ctx, () => {
     const at = runParts(ctx, g, parts, dir, repo);
     if (at.cut) return { at, cut: true };
     const known = knownKeys(ctx.board(), repo, g);
@@ -323,7 +336,7 @@ function gateAt(ctx, repo, repoDir, g) {
   const head = `${gateText(g)} at ${short(tip)} after ${plural(since, 'landing')}`;
   // nothing is recorded, so the gate is due again at the engine's next start
   if (halted) return [`${head}: stopped with the engine after ${at.runs.length} of ${plural(parts.length, g.probes ? 'probe' : 'check')}; it runs again once the engine starts`, ...lines];
-  const stopped = at.notRun.map((x) => `${partText(b, g, x.part)} (R${x.run.no})`).join(' ');
+  const stopped = at.notRun.map((x) => `${partText(g, x.part)} (R${x.run.no})`).join(' ');
   if (!at.red.length && !at.notRun.length) {
     ctx.append([{ ...ev, state: 'green', runs: at.runs.map((r) => r.id) }]);
     return [`${head}: green${g.probes ? ` ${at.runs.length}/${parts.length}` : ` (R${at.runs[0].no})`}`, ...waiting(), ...lines];
@@ -336,10 +349,10 @@ function gateAt(ctx, repo, repoDir, g) {
     ...ev, state: 'red', runs: at.runs.map((r) => r.id), red: at.red.map((x) => keyOf(g, x.part)), known: stillKnown.map((x) => keyOf(g, x.part)), broke: [...new Set(filed.flatMap(brokeBy))],
     filed: filed.map((f) => ({ part: keyOf(g, f.part.part), card: f.card.id, broke: brokeBy(f) })),
   }]);
-  const out = [`${head}: RED ${at.red.map((x) => `${partText(b, g, x.part)} (R${x.run.no})`).join(' ')}`];
+  const out = [`${head}: RED ${at.red.map((x) => `${partText(g, x.part)} (R${x.run.no})`).join(' ')}`];
   if (at.notRun.length) out.push(`not run, stopped at its time limit: ${stopped}`);
-  if (stillKnown.length) out.push(`known and being fixed: ${stillKnown.map((x) => `${partText(b, g, x.part)} by card ${known.get(keyOf(g, x.part)).no}`).join(', ')}`);
-  for (const f of filed) out.push(`${f.found ? `${brokeText(b, f.found.landing, b.branchOf(repo))} and broke ${partText(b, g, f.part.part)}` : `no green run of ${partText(b, g, f.part.part)} is known`}: filed card ${f.card.no} at the top of Ready; landings go on`);
+  if (stillKnown.length) out.push(`known and being fixed: ${stillKnown.map((x) => `${partText(g, x.part)} by card ${known.get(keyOf(g, x.part)).no}`).join(', ')}`);
+  for (const f of filed) out.push(`${f.found ? `${brokeText(f.found.landing, target)} and broke ${partText(g, f.part.part)}` : `no green run of ${partText(g, f.part.part)} is known`}: filed card ${f.card.no} at the top of Ready; landings go on`);
   return [...out, ...waiting(), ...lines];
 }
 
