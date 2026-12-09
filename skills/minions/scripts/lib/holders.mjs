@@ -179,6 +179,7 @@ export class Holders {
       if (x.kind === 'question') return this.question(x.question);
       if (x.kind === 'after') return this.behindCard(x.card);
       if (x.kind === 'requirement') return held(`the owner, who agrees requirement ${x.card.no} again`);
+      if (x.kind === 'pruned') return held(`the owner, who lifts X${x.pruning.no}, unless it ends first`);
       if (x.kind === 'sent') return held('the board it was sent to');
       if (x.kind === 'release') return held('the release');
       if (x.kind === 'lands') return held(`B${x.batch.no}, which lands its work with the card back in Ready`);

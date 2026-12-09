@@ -33,14 +33,14 @@ function knockedThreeWays(e) {
   const d = landedUnderRequirement(e);
   inbox(e, 'V1', { covered: 'all', findings: [finding({ title: 'invoices could be sent by post', beyond: true })] });
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /^3 proposed as a requirement under requirement 1/m);
+  e.ok(['add', '--tag', 'feature:work', 'credit notes', '--from', '1', '--c', '[see] a credit note lowers the total', '--area', 'b', '--words', 'w']);
+  const out = e.ok(['dispatch', '4']);
+  const wt = wtOf(out);
   const pruned = e.ok(['prune', '1', 'sending invoices on paper', '--why', 'every customer gets them by e-mail', '--words', 'papieru nie wysyłamy']);
   assert.match(pruned, /^closed under X1, each counted there: proposal 3 \(invoices could be sent by post\)$/m);
   assert.equal(e.json(['show', '3']).column, 'dropped', 'the standing proposal is closed');
   assert.equal(knocks(e), 1);
 
-  e.ok(['add', '--tag', 'feature:work', 'credit notes', '--from', '1', '--c', '[see] a credit note lowers the total', '--area', 'b', '--words', 'w']);
-  const out = e.ok(['dispatch', '4']);
-  const wt = wtOf(out);
   commitFile(wt, 'card-4.txt', 'x\n', '4: work');
   const reported = e.ok(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards: { 4: 'done' }, found: [
     { title: 'credit notes could be printed and posted', plain: PLAIN, kind: 'defect', beyond: true },
@@ -67,7 +67,7 @@ test('a finding or a proposed requirement under a pruning is closed with a point
   assert.equal(e.json(['show', '3']).column, 'dropped');
   assert.match(e.ok(['show', '3']), /under X1: sending invoices on paper/);
 
-  e.ok(['add', '--tag', 'feature:work', 'statements', '--from', '1', '--c', '[see] a statement lists every invoice', '--area', 'c', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'statements', '--c', '[see] a statement lists every invoice', '--area', 'c', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '5']));
   commitFile(wt, 'card-5.txt', 'x\n', '5: work');
   const fail = probeScript(e, 'fail2.mjs', 'process.exit(1)\n');
@@ -114,13 +114,14 @@ test('the brief of a worker and of a reviewer lists every pruning in reach of it
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] shown', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'credit notes', '--kind', 'requirement', '--tag', 'feature:y', '--words', 'agreed']);
   e.ok(['add', 'a credit note screen', '--from', '3', '--c', '[see] shown', '--area', 'b', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '2']));
+  const wt2 = wtOf(e.ok(['dispatch', '4']));
   e.ok(['prune', '1', 'rounding the tax per line', '--why', 'the client rounds once per invoice', '--words', 'raz na fakturę']);
   e.ok(['prune', 'tag:feature:y', 'credit notes in another currency', '--why', 'one currency is sold', '--words', 'jedna waluta']);
   e.ok(['prune', 'tag:release:2.2.0', 'a mobile app', '--why', 'the web is enough', '--words', 'bez aplikacji']);
   e.ok(['prune', '1', 'a tax per country', '--why', 'one country', '--words', 'jeden kraj']);
   e.ok(['prune', 'lift', 'X4', '--words', 'jednak tak']);
 
-  const wt = wtOf(e.ok(['dispatch', '2']));
   const listed = (brief) => {
     const at = brief.split('\n').indexOf('## Pruned in reach of your cards');
     assert.ok(at >= 0, brief);
@@ -143,7 +144,6 @@ test('the brief of a worker and of a reviewer lists every pruning in reach of it
   const review = e.ok(['brief', d.match(/^(V\d+) open/m)[1]]);
   assert.deepEqual(listed(review), listed(brief), 'the reviewer of the same card is given the same prunings');
 
-  const wt2 = wtOf(e.ok(['dispatch', '4']));
   assert.deepEqual(listed(e.ok(['brief', 'B2'], { cwd: wt2 })), [
     '- X2 on tag feature:y: credit notes in another currency is out · why: one currency is sold',
     '- X3 on tag release:2.2.0: a mobile app is out · why: the web is enough',
