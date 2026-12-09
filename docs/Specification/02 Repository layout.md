@@ -10,7 +10,7 @@ skills/minions/scripts/page/              the board page (one HTML file with inl
 skills/minions/scripts/tests/*.test.mjs   node:test suites
 docs/spec.md                              this file
 .devcontainer/                            Dockerfile + devcontainer.json (node 22, git)
-scripts/test.sh                           runs the suite inside the dev container
+scripts/test.sh                           runs named test files inside the dev container; the whole suite runs on GitHub
 ```
 
 The plugin's files for the four platforms sit beside this: `plugin.json` (Codex and Copilot CLI), `.claude-plugin/`, `.codex-plugin/`, `.cursor-plugin/`, `.agents/plugins/` and `.github/plugin/` (marketplace files), `hooks/` (one hook file per platform, none named `hooks.json`, because two platforms would read that name by default with the wrong platform argument), `agents/` and `com.github.copilot/` (the three role definitions and Copilot's hook).

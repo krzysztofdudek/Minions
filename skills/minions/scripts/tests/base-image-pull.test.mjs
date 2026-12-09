@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { SCRIPT, withEnv } from './helpers.mjs';
+import { SCRIPT, withEnv, linkTool } from './helpers.mjs';
 
 const ROOT = path.resolve(path.dirname(SCRIPT), '..', '..', '..');
 const IMAGE = 'registry.example/base:1';
@@ -22,6 +22,7 @@ function runScript(e, { present, failing }) {
   fs.mkdirSync(path.join(e.dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(e.dir, '.devcontainer'), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'scripts', 'test.sh'), path.join(e.dir, 'scripts', 'test.sh'));
+  linkTool(e.dir);
   fs.writeFileSync(path.join(e.dir, '.devcontainer', 'Dockerfile'), `FROM ${IMAGE}\nRUN true\n`);
   standIn(bin, 'docker', `echo "docker $*" >> ${quote(calls)}
 case "$1" in
@@ -36,7 +37,7 @@ case "$1" in
 esac`);
   standIn(bin, 'devcontainer', `echo "devcontainer $1" >> ${quote(calls)}`);
   standIn(bin, 'sleep', `echo "sleep $1" >> ${quote(calls)}`);
-  const r = spawnSync('sh', [path.join(e.dir, 'scripts', 'test.sh')], {
+  const r = spawnSync('sh', [path.join(e.dir, 'scripts', 'test.sh'), 'a.test.mjs'], {
     cwd: e.dir,
     encoding: 'utf8',
     env: e.env({ PATH: [bin, process.env.PATH].join(path.delimiter), MINIONS_DEV_CONTAINER: undefined }),

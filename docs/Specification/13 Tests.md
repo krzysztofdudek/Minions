@@ -1,6 +1,6 @@
 ## 13. Tests
 
-`scripts/test.sh` runs `node --test` from the repository root inside the dev container (Node 22 takes no directory there and finds `*.test.mjs` itself). When the machine lacks the dev container's base image, `scripts/test.sh` pulls it first, in three tries, and shows the registry's answer when a try fails.
+`scripts/test.sh <files>` runs the named test files with `node --test` from the repository root inside the dev container. Without files, on a machine outside GitHub Actions, it refuses at once and starts no dev container: the whole suite runs on GitHub, where `GITHUB_ACTIONS` is `true` and a run without files still runs every test file (Node 22 takes no directory there and finds `*.test.mjs` itself). When the machine lacks the dev container's base image, `scripts/test.sh` pulls it first, in three tries, and shows the registry's answer when a try fails.
 The suite builds throwaway git repositories under the system temporary directory (`mkdtemp`) and removes them; a run leaves nothing there.
 git in the tests, and in every process they start, reads a configuration of the tests' own (identity, line endings, no signing), never the machine's.
 The tool reads the time only through `lib/clock.mjs`: a test moves that clock in memory for the commands it runs in its own process, no setting, variable or flag reaches it, and a test refuses any other read of the clock in the tool.

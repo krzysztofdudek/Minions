@@ -1,6 +1,14 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+# the whole suite runs on GitHub only: without test files it is refused here, and GitHub Actions (which sets GITHUB_ACTIONS) runs it
+if [ "${GITHUB_ACTIONS:-}" != true ]; then
+  named=
+  for arg in "$@"; do
+    case "$arg" in -*) ;; *) named=1; break ;; esac
+  done
+  [ -n "$named" ] || { echo "the whole test suite runs on GitHub, not on this machine: push the branch and read its CI run there (gh run list --branch <branch>, gh run view <run>). Here run only the test files your change touches: scripts/test.sh <files>" >&2; exit 1; }
+fi
 # inside the dev container (its Dockerfile sets MINIONS_DEV_CONTAINER) the suite and its checks run where they are; outside, through devcontainer exec
 if [ -n "${MINIONS_DEV_CONTAINER:-}" ]; then
   in_container() { shift 2; "$@"; }
@@ -17,15 +25,22 @@ else
       sleep 10
     done
   fi
-  # a worktree keeps its git data in its repository's folder, which the dev container sees only when it is mounted there at the same path
-  common=$(git rev-parse --git-common-dir 2>/dev/null) && common=$(cd "$common" && pwd -P) || common=
-  case "$common" in "$(pwd -P)"/*) common= ;; esac
+  # the board's folders and a worktree's git folder lie outside the checkout: the dev container sees each only when it is mounted there at the same path, and the tool never makes a container again that lacks one, so this run makes it with all of them
+  folders=$(node --input-type=module -e "
+import { locateRoot } from './skills/minions/scripts/lib/root.mjs';
+import { outsideFolders } from './skills/minions/scripts/lib/runs.mjs';
+const cwd = process.cwd();
+console.log(outsideFolders(locateRoot({ cwd, env: process.env })?.root ?? null, cwd).join('\n'));
+") || { echo "cannot read the board's folders of this checkout" >&2; exit 1; }
   up() {
-    if [ -n "$common" ]; then
-      devcontainer up --workspace-folder . --mount "type=bind,source=$common,target=$common" >/dev/null
-    else
-      devcontainer up --workspace-folder . >/dev/null
-    fi
+    set -- --workspace-folder .
+    while IFS= read -r f; do
+      [ -n "$f" ] || continue
+      set -- "$@" --mount "type=bind,source=$f,target=$f"
+    done <<EOF
+$folders
+EOF
+    devcontainer up "$@" >/dev/null
   }
   up
   # devcontainer up starts the container it finds for the folder, however old: one made before the dev container's files last changed is made again
