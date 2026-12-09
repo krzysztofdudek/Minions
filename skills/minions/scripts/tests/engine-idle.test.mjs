@@ -24,7 +24,7 @@ test('engine: its own thread folds the board again only once the record has a ne
   assert.ok([...after.cards.values()].some((c) => c.title === 'another card'));
 }));
 
-test('engine: a lane runs a pass only when what it reads changed since its last pass began, when that pass asked for another, or after its rest', withEnv({}, async (e) => {
+test('engine: a lane runs a pass only when what it reads changed since its last pass began and the board shows it work, when that pass asked for another, or after its rest', withEnv({}, async (e) => {
   board(e);
   let ended = null;
   const lane = new Lander(e.dir, { log: () => {}, ended: () => ended?.() });
@@ -34,16 +34,17 @@ test('engine: a lane runs a pass only when what it reads changed since its last 
     lane.again = again;
   });
   try {
-    assert.ok(lane.due('a'), 'the first round of an engine runs a pass');
+    assert.ok(lane.due('a', true), 'the first round of an engine runs a pass');
     await pass('a');
-    assert.equal(lane.due('a'), false, 'nothing changed: no pass');
-    assert.ok(lane.due('b'), 'the record or a target moved: a pass');
+    assert.equal(lane.due('a', true), false, 'nothing changed: no pass');
+    assert.ok(lane.due('b', true), 'the record or a target moved: a pass');
+    assert.equal(lane.due('b', false), false, 'the record moved, but the board shows the lane no work: no pass');
     await pass('a', true);
-    assert.ok(lane.due('a'), 'a pass asked for another');
+    assert.ok(lane.due('a', true), 'a pass asked for another');
     await pass('a');
-    assert.equal(lane.due('a'), false);
+    assert.equal(lane.due('a', true), false);
     testClock.shift(LANE_REST_MS);
-    assert.ok(lane.due('a'), 'after its rest a lane runs a pass for what only the clock moves');
+    assert.ok(lane.due('a', true), 'after its rest a lane runs a pass for what only the clock moves');
   } finally {
     testClock.reset();
     lane.close();

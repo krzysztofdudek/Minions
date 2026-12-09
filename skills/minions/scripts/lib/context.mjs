@@ -32,6 +32,11 @@ export function ownName(env = process.env) {
 // the record mostly stands still: a context that keeps its board folds again only once the record has an event it lacks.
 const keptBoards = processCache();
 
+// while a lane folds a board of its own the record moves under it anyway, and two boards held at once cost more than the folds saved
+export function dropKeptBoard(root) {
+  keptBoards.delete(root);
+}
+
 function sameEvents(a, b) {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { Worker } from 'node:worker_threads';
 import { CONSOLE_LEADS } from './flags.mjs';
 import path from 'node:path';
-import { Ctx } from './context.mjs';
+import { Ctx, dropKeptBoard } from './context.mjs';
 import { thisCopy, beatLost, beatFile, BEAT_MS, BEAT_LOST_MS } from './copies.mjs';
 import { parseArgs } from './args.mjs';
 import { NEXT, eventsMark } from './store.mjs';
@@ -23,7 +23,7 @@ import { sweepOwed } from './owed.mjs';
 import { creditOut } from './credit.mjs';
 import { remoteDown, remoteTryDue } from './holds.mjs';
 import { landsAfter, byTurn, conflicted, turnText } from './turns.mjs';
-import { pushBranch, pushTarget, pushRefusedQuestion, followCi } from './pushes.mjs';
+import { pushBranch, pushTarget, pushRefusedQuestion, followCi, unpushed } from './pushes.mjs';
 import { dueGates, runGate } from './gates.mjs';
 import { beginRound, endRound } from './rounds.mjs';
 import { Lander } from './lander.mjs';
@@ -1048,13 +1048,20 @@ export class Tick {
     yield* this.quietOf(this.lander);
   }
 
-  // what a lane's pass reads besides the clock and the forge
-  laneMark() {
-    const tips = [...repoKeys(this.b)].map((repo) => {
+  // the target tips a lane reads, and all it reads besides the clock and the forge
+  laneState() {
+    const tips = new Map([...repoKeys(this.b)].map((repo) => {
       const dir = this.ctx.repoDir(repo, { quiet: true });
-      return dir ? revParse(dir, `refs/heads/${this.b.branchOf(repo)}`) : null;
-    });
-    return `${eventsMark(this.ctx.root)}\n${tips.join(' ')}`;
+      return [repo, dir ? revParse(dir, `refs/heads/${this.b.branchOf(repo)}`) : null];
+    }));
+    return { tips, mark: `${eventsMark(this.ctx.root)}\n${[...tips.values()].join(' ')}` };
+  }
+
+  // a landing pass has work with a batch the engine may land or a tip not pushed; the probes a sweep runs write the record often, and none of them lands anything
+  landWork(tips) {
+    const b = this.b;
+    const lands = b.config.get('land.auto') && b.openBatches().some((x) => x.state === 'reported' && !b.needsReview(x) && !b.batchHold(x));
+    return lands || [...tips].some(([repo, tip]) => unpushed(b, repo, tip));
   }
 
   // the round goes on once the landings are done or one of them is in its check; the rest of that pass runs beside this round and the next ones
@@ -1063,8 +1070,8 @@ export class Tick {
     yield* this.landingQuiet();
     if (this.lander.busy) this.lander.again = true;
     else {
-      const mark = this.laneMark();
-      if (deliversPr(this.b) || this.b.config.get('pr.status') || this.lander.due(mark)) {
+      const { tips, mark } = this.laneState();
+      if (deliversPr(this.b) || this.b.config.get('pr.status') || this.lander.due(mark, this.landWork(tips))) {
         this.lander.start(mark);
         yield* this.landingQuiet();
       }
@@ -1076,12 +1083,9 @@ export class Tick {
   *sweepsBeside() {
     yield* this.quietOf(this.sweeper);
     if (this.sweeper.busy) this.sweeper.again = true;
-    else {
-      const mark = this.laneMark();
-      if (this.sweeper.due(mark)) {
-        this.sweeper.start(mark);
-        yield* this.quietOf(this.sweeper);
-      }
+    else if ([...repoKeys(this.b)].some((repo) => dueGates(this.b, repo).length) || this.sweeper.due()) {
+      this.sweeper.start();
+      yield* this.quietOf(this.sweeper);
     }
     this.checking ||= this.sweeper.busy;
   }
@@ -1285,6 +1289,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
       log(`engine: ${e.message}`);
     }
     running = false;
+    if (!idle()) dropKeptBoard(root);
     collectSoon();
     if (stopped) {
       if (idle()) leave();
@@ -1310,6 +1315,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     } catch (e) {
       log(`engine: ${e.message}`);
     }
+    if (!idle()) dropKeptBoard(root);
     collectSoon();
     if (stopped) {
       if (idle()) leave();
