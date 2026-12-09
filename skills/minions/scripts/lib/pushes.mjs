@@ -213,8 +213,7 @@ const IMPORTS = [/\bfrom\s*['"](\.{1,2}\/[^'"]+)['"]/g, /\bimport\s*\(?\s*['"](\
 const MODULE_EXTS = ['', '.mjs', '.js', '.cjs', '.ts', '.mts'];
 
 // how far each file of the commit is from a test file through its relative imports: the test file itself 0, what it imports 1, and so on
-function reachOf(dir, commit, tracked, test) {
-  const read = (f) => git(dir, ['show', `${commit}:${f}`], { allowFail: true }).out ?? '';
+function reachOf(read, tracked, test) {
   const depth = new Map([[test, 0]]);
   let wave = [test];
   for (let d = 1; wave.length; d++) {
@@ -243,8 +242,13 @@ function culpritOf(dir, commit, group, files) {
   const ls = git(dir, ['ls-tree', '-r', '--name-only', commit], { allowFail: true });
   if (!ls.ok) return { named: null, reached: [] };
   const tracked = new Set(ls.out.split('\n').filter(Boolean));
-  const tests = [...new Set(files.map((f) => [...tracked].filter((t) => f === t || f.endsWith(`/${t}`)).sort((x, y) => y.length - x.length)[0]).filter(Boolean))];
-  const reaches = tests.map((t) => reachOf(dir, commit, tracked, t));
+  const tests = [...new Set(files.map((f) => [...tracked].filter((t) => f === t || f.endsWith(`/${t}`)).sort((x, y) => y.length - x.length)[0]).filter(Boolean))].slice(0, MOST_TESTS);
+  const texts = new Map();
+  const read = (f) => {
+    if (!texts.has(f)) texts.set(f, git(dir, ['show', `${commit}:${f}`], { allowFail: true }).out ?? '');
+    return texts.get(f);
+  };
+  const reaches = tests.map((t) => reachOf(read, tracked, t));
   const scored = group.map((x) => {
     const changed = changedBy(dir, x);
     let level = Infinity;
