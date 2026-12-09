@@ -140,6 +140,8 @@ function containerShims({ created, folder, mounted = false, busy = false }) {
   const state = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-box-state-'));
   made.push(bin, state);
   const log = path.join(bin, 'calls.log');
+  // the container command runs timeout(1), which a Mac does not have: the shim stands in for it
+  fs.writeFileSync(path.join(bin, 'timeout'), '#!/bin/sh\nwhile [ "$1" = -k ]; do shift 2; done; shift; exec "$@"\n', { mode: 0o755 });
   fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh
 echo "docker $*" >> "$SHIM_LOG"
 case "$1" in
