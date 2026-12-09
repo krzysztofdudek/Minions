@@ -24,6 +24,14 @@ export function pushBranch(b) {
   return b.config.get('deliver') === 'pr' ? null : b.config.get('push.branch');
 }
 
+// a tip of the target the record does not show pushed to the branch, or whose last push failed: pushTarget has work for it
+export function unpushed(b, repo, tip) {
+  const branch = pushBranch(b);
+  if (!branch || !tip) return false;
+  const last = b.pushes.get(keyOf(repo));
+  return !(last && last.commit === tip && last.branch === branch && last.remote === b.config.get('deliver.remote') && last.state !== 'failed');
+}
+
 function remoteSha(b, dir, remote, branch) {
   const r = remoteGit(b, dir, ['ls-remote', remote, `refs/heads/${branch}`]);
   return r.ok ? r.out.split(/\s/)[0] || null : null;
