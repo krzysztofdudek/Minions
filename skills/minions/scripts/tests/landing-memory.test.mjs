@@ -11,7 +11,11 @@ import { forgetEvents } from '../lib/store.mjs';
 
 v8.setFlagsFromString('--expose-gc');
 const gc = globalThis.gc ?? runInNewContext('gc');
+// the engine runs with the collector exposed, and its wait frees the board with two collections: the test process has the same
+globalThis.gc ??= gc;
+// a marking begun while the board was held keeps it through one collection, so the measure takes two
 const heapAfterGc = () => {
+  gc({ type: 'major', execution: 'sync', flavor: 'last-resort' });
   gc({ type: 'major', execution: 'sync', flavor: 'last-resort' });
   return v8.getHeapStatistics().used_heap_size;
 };
