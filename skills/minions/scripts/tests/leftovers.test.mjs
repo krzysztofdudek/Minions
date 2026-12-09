@@ -145,6 +145,29 @@ test('leftovers: a cancelled batch whose card landed in another batch goes on th
   if (docker) assert.deepEqual(docker.left(), {}, 'and the dev container of the checkout');
 }));
 
+test('leftovers: a landed batch whose checkout holds a commit made after its report goes on the next pass, the commit kept under a reference of the record and its dev container with it', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, '--mode', 'fast']);
+  e.ok(['set', 'land.auto', 'false', '--words', 'w']);
+  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  const w1 = wtOf(e.ok(['dispatch', '1']));
+  const reported = commitFile(w1, 'one.txt', '1\n', '1: one');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: w1 });
+  e.ok(['land', 'B1']);
+  const b1 = leftBehind(e, 1, reported);
+  const late = commitFile(b1.worktree, 'late.txt', 'late\n', '1: late');
+  const tmp = path.join(e.base, 'tmp');
+  fs.mkdirSync(tmp);
+  const docker = DOCKER ? stubDocker(e, { c1: fs.realpathSync(b1.worktree) }) : null;
+  const env = { TMPDIR: tmp, TMP: tmp, TEMP: tmp, ...(docker ? { PATH: docker.PATH } : {}) };
+  const out = e.ok(['_engine', '--once'], { env });
+  assert.match(out, new RegExp(`${AT}leftovers of ended work: removed 1 checkout, 1 branch`, 'm'), out);
+  assert.doesNotMatch(out, /kept/, 'nothing of it stays');
+  assert.ok(!fs.existsSync(b1.worktree), 'the checkout is removed');
+  assert.ok(!branchesOf(e).includes(b1.branch), 'and its branch');
+  assert.ok(git(e.dir, 'for-each-ref', '--format=%(objectname)', 'refs/minions/').split('\n').includes(late), 'its commit stays under a reference of the record');
+  if (docker) assert.deepEqual(docker.left(), {}, 'and the dev container of the checkout');
+}));
+
 test('leftovers: the standing check fails while a leftover stays on the machine, and names it', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   const tmp = path.join(e.base, 'tmp');
