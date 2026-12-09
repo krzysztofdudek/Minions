@@ -1382,7 +1382,7 @@ export function finishedCheckouts(ctx, { dry = false, sweep = false } = {}) {
         stay(`B${x.no} ${x.state}: kept ${what}: ${work.error}`);
         continue;
       }
-      const superseded = x.state === 'cancelled' && b.allFinished(b.cardsOf(x.active));
+      const superseded = x.state === 'cancelled' && b.allFinished(b.cardsOf([...new Set([...x.cards, ...(x.left ?? []).map((l) => l.card)])]));
       if (sweep && work && !superseded) {
         if (!dry) releaseBatchEnvironment(ctx, x);
         stay(`B${x.no} ${x.state}: kept ${what}: ${plural(work.count, 'commit')} ${work.count === 1 ? 'is' : 'are'} found in no other branch`);
