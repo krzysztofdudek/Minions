@@ -5,8 +5,9 @@ import { spawn, spawnSync, runToEnd } from './spawns.mjs';
 import { fileURLToPath } from 'node:url';
 import { SCRIPT } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
-import { head, dirtyFiles, topLevel } from './git.mjs';
-import { adoptLock, dirLock, ownerOnlyDir, groupAlive, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File, busyLoad, busyText, CALM_POLL_MS } from './util.mjs';
+import { head, dirtyFiles, topLevel, commonDir } from './git.mjs';
+import { adoptLock, dirLock, ownerOnlyDir, groupAlive, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File, busyLoad, busyText, CALM_POLL_MS, shq } from './util.mjs';
+import { ensureDevBox } from './containers.mjs';
 import { splitId } from './ids.mjs';
 import { gapDuring } from './rounds.mjs';
 import { clockMs, realMs } from './clock.mjs';
@@ -44,6 +45,60 @@ export function substitute(cmd, vars) {
     if (q || !/\s/.test(token)) return q + token;
     return `"${token}"`;
   });
+}
+
+// the project's code runs only in its dev container, so a path a probe names is the same inside and out: the board's folders are mounted
+// at their own paths, and the folders of this machine are not passed on, since they do not exist there
+const NOT_PASSED = /^MINIONS_(DIR|HOME|WORKTREES|REVIEW_CODE|ROOT|PROBES)$/;
+const REAP = 'for f in /proc/[0-9]*/environ; do grep -qazx "MINIONS_RUN=$1" "$f" 2>/dev/null || continue; p=${f#/proc/}; kill -9 "${p%/environ}" 2>/dev/null; done';
+
+function realFolder(p) {
+  if (!p) return null;
+  try {
+    return fs.realpathSync(p);
+  } catch {
+    return path.resolve(p);
+  }
+}
+
+function relativeTo(parent, child) {
+  const rel = path.relative(parent, child);
+  if (rel === '') return '';
+  return rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel) ? null : rel;
+}
+
+export function probeBox(root, dir, probes = probesDir(root), { inside = fs.existsSync('/.dockerenv') } = {}) {
+  if (inside || !dir) return null;
+  const top = realFolder(topLevel(dir));
+  if (!top || !(fs.existsSync(path.join(top, '.devcontainer', 'devcontainer.json')) || fs.existsSync(path.join(top, '.devcontainer.json')))) return null;
+  const folders = [...new Set([root, probes, commonDir(top)].filter(Boolean).map(realFolder))];
+  const outside = folders.filter((f) => relativeTo(top, f) === null);
+  const mounts = outside.filter((f) => !outside.some((g) => g !== f && relativeTo(g, f) !== null));
+  return { top, root: realFolder(root), probes: realFolder(probes), dir: realFolder(dir), mounts };
+}
+
+export function containerCommand(box, template, env = {}, timeout) {
+  const at = (f) => {
+    const rel = relativeTo(box.top, f);
+    if (rel === null) return f;
+    return rel ? `$MINIONS_WS/${rel.split(path.sep).join('/')}` : '$MINIONS_WS';
+  };
+  const cmd = substitute(template, { probes: at(box.probes), root: at(box.root), dir: at(box.dir) });
+  const passed = Object.entries(env).filter(([k, v]) => /^MINIONS_/.test(k) && !NOT_PASSED.test(k) && v != null).map(([k, v]) => `--remote-env ${shq(`${k}=${v}`)} `).join('');
+  const mounts = box.mounts.map((m) => `--mount ${shq(`type=bind,source=${m},target=${m}`)} `).join('');
+  const limit = timeout ? `timeout -k 10 ${timeout} ` : '';
+  const inner = `export MINIONS_WS="$PWD"; export MINIONS_DIR="${at(box.dir)}" MINIONS_ROOT="${at(box.root)}" MINIONS_PROBES="${at(box.probes)}"; cd "${at(box.dir)}" && exec ${limit}sh -c "$1"`;
+  // the processes a run starts carry its tag, and the run ends them in the container when it ends and when it is stopped: a stop reaches the client of the container, not the processes it started there
+  const tag = randomBase36(12);
+  const into = `devcontainer exec --workspace-folder ${shq(box.top)}`;
+  const reap = `${into} sh -c ${shq(REAP)} minions-reap ${shq(tag)} >/dev/null 2>&1`;
+  return `devcontainer up --workspace-folder ${shq(box.top)} ${mounts}>/dev/null || exit 125; reap() { ${reap}; }; trap 'reap; exit 143' HUP INT TERM; ${into} --remote-env ${shq(`MINIONS_RUN=${tag}`)} ${passed}sh -c ${shq(inner)} minions-probe ${shq(cmd)}; s=$?; trap - HUP INT TERM; reap; exit $s`;
+}
+
+// a probe whose dev container lacks a folder it needs does not run: exit 125, as when the container cannot be brought up
+export function probeCommand(box, cmd, env = {}, timeout) {
+  if (ensureDevBox(box)) return containerCommand(box, cmd, env, timeout);
+  return `echo ${shq('the dev container of this checkout lacks a folder this probe needs, and is not made again while it may run a test')} >&2; exit 125`;
 }
 
 export function exclusiveLockDir(name) {
@@ -393,7 +448,12 @@ export function runCommand(ctx, o) {
   const dirty = top ? dirtyFiles(top, [ctx.rec], { tracked: true }).length > 0 : false;
   // a check of a batch runs in a folder of its own, made and ended by the process that runs it (execMain)
   const copy = batchWorktree(ctx, o, top) ? reserveCheckCopy(ctx, top, `${o.batch}-${o.check}`) : null;
-  const cmd = substitute(o.cmd, { probes: o.probes ?? probesDir(ctx.root), dir: copy ? copy.wt : cwd, root: ctx.root });
+  const runDir = copy ? copy.wt : cwd;
+  const folders = probeBox(ctx.root, runDir, o.probes ?? probesDir(ctx.root));
+  const box = o.check === 'probe' ? folders : null;
+  // a check that is not a probe makes the checkout's dev container with the board's folders too, so a probe that runs there later finds them
+  if (folders && !box) ensureDevBox(folders);
+  const cmd = box ? probeCommand(box, o.cmd, inherited(ctx), o.timeout) : substitute(o.cmd, { probes: o.probes ?? probesDir(ctx.root), dir: runDir, root: ctx.root });
   const runsDir = ownerOnlyDir(ctx.local('runs'));
   const tmpLog = path.join(runsDir, `.log-${randomBase36(10)}.log`);
   const lock = o.exclusive ? exclusiveLockDir(o.check) : null;
@@ -476,16 +536,23 @@ export function runTogether(ctx, jobs, limit, { calm = false, halt = null } = {}
   const token = randomBase36(10);
   const prepared = jobs.map(({ o, alone }, i) => {
     const top = topLevel(o.cwd);
+    const copy = batchWorktree(ctx, o, top) ? reserveCheckCopy(ctx, top, `${o.batch}-${o.check}`) : null;
+    const box = o.check === 'probe' ? probeBox(ctx.root, copy ? copy.wt : o.cwd, o.probes ?? probesDir(ctx.root)) : null;
     return {
-      o, alone: !!alone, top,
+      o, alone: !!alone, top, copy, box,
       commit: top ? head(top) : null,
       dirty: top ? dirtyFiles(top, [ctx.rec], { tracked: true }).length > 0 : false,
-      copy: batchWorktree(ctx, o, top) ? reserveCheckCopy(ctx, top, `${o.batch}-${o.check}`) : null,
       log: path.join(runsDir, `.log-${token}-${i}.log`),
       file: path.join(runsDir, `.x-${token}-${i}.json`),
       result: path.join(runsDir, `.x-${token}-${i}.result.json`),
     };
   });
+  const made = new Set();
+  for (const x of prepared) {
+    if (!x.box || made.has(JSON.stringify([x.box.top, x.box.mounts]))) continue;
+    made.add(JSON.stringify([x.box.top, x.box.mounts]));
+    ensureDevBox(x.box);
+  }
   const many = path.join(runsDir, `.x-${token}.json`);
   try {
     return together(ctx, prepared, limit, many, calm, halt);
@@ -499,7 +566,7 @@ export function runTogether(ctx, jobs, limit, { calm = false, halt = null } = {}
 function together(ctx, prepared, limit, many, calm, halt) {
   prepared.forEach((x) => {
     const dir = x.copy?.wt ?? x.o.cwd;
-    const cmd = substitute(x.o.cmd, { probes: x.o.probes ?? probesDir(ctx.root), dir, root: ctx.root });
+    const cmd = x.box ? probeCommand(x.box, x.o.cmd, inherited(ctx), x.o.timeout) : substitute(x.o.cmd, { probes: x.o.probes ?? probesDir(ctx.root), dir, root: ctx.root });
     fs.writeFileSync(x.log, '');
     writeJson(x.file, { cmd, cwd: x.o.cwd, set: runSet(ctx, dir), shell: ctx.board().config.get('shell'), log: x.log, result: x.result, timeout: x.o.timeout, check: x.o.check, checkCopy: x.copy ?? undefined }, { mode: 0o600 });
   });
