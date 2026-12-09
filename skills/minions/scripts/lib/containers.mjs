@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './spawns.mjs';
 import { createHash } from 'node:crypto';
 import { realpath } from './util.mjs';
 import { launchSpec } from './runners.mjs';

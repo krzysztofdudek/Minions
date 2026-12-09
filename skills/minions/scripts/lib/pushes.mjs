@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './spawns.mjs';
 import { git, remoteGit, revParse, isAncestor } from './git.mjs';
 import { launchSpec } from './runners.mjs';
 import { fileCards } from './cmd-board.mjs';

@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { Worker } from 'node:worker_threads';
+import { spawnLock, releaseSpawnLock } from './spawns.mjs';
 
 // The engine's landings and its standing-probe sweeps each run in a thread of their own (a lane), one pass at a time, so a landing check or a sweep of minutes holds back nothing else.
 export class Lander {
@@ -20,7 +21,9 @@ export class Lander {
   }
 
   open() {
-    const w = new Worker(new URL('./lane-thread.mjs', import.meta.url), { workerData: { root: this.root, told: this.told, lane: this.lane, stopFile: this.stopFile } });
+    const w = new Worker(new URL('./lane-thread.mjs', import.meta.url), { workerData: { root: this.root, told: this.told, lane: this.lane, stopFile: this.stopFile, spawnLock } });
+    const thread = w.threadId;
+    this.thread = thread;
     w.on('message', (m) => {
       if (m.said != null) this.log(m.said);
       if (m.checking != null) this.checking = m.checking;
@@ -29,6 +32,7 @@ export class Lander {
     });
     w.on('error', (e) => this.log(`engine: the thread that lands ended: ${e.message}`));
     w.on('exit', () => {
+      releaseSpawnLock(thread);
       if (this.worker === w) this.worker = null;
       if (this.busy) this.end();
     });
@@ -72,8 +76,10 @@ export class Lander {
     }
   }
 
+  // a thread ended in the middle of starting a process never lets go of the lock itself
   close() {
     this.worker?.terminate();
+    if (this.worker) releaseSpawnLock(this.thread);
     if (this.stopFile) fs.rmSync(this.stopFile, { force: true });
   }
 }
