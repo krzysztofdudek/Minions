@@ -150,3 +150,26 @@ test('a rule that lasts until a tag in a closed branch is refused and names the 
   assert.match(r.err, /the tag feature:x stands under release:2\.2\.0, which is closed/);
   assert.equal(e.json(['list', 'decisions']).decisions.length, 0);
 }));
+
+test('a titled tag under a closed release reads as closed, and its progress line and owner tick go with the release', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'the feature page', '--c', '[see] ok', '--tag', 'feature:x', '--words', 'w']);
+  e.ok(['tag', 'release:2.2.0', '--title', 'R', '--words', 'w']);
+  e.ok(['tag', 'feature:x', '--parent', 'release:2.2.0', '--title', 'Feature X', '--c', '[owner] ships', '--words', 'w']);
+  finish(e, 1);
+  assert.match(e.ok(['next']), /^tags: .*feature:x 1\/1/m);
+  assert.match(e.ok(['next']), /^\d+\. the tag feature:x waits for the owner's tick on "ships"/m);
+
+  e.ok(['tag', 'release:2.2.0', '--close', '--words', 'it shipped']);
+  const next = e.ok(['next']);
+  assert.doesNotMatch(next, /^tags:/m);
+  assert.doesNotMatch(next, /waits for the owner's tick/);
+  assert.match(e.ok(['list', 'tags']), /^ {4}└ feature:x \(Feature X\) · closed\b/m);
+  assert.match(e.ok(['show', 'tag:release:2.2.0']), /^ {2}feature:x \(Feature X\) 1\/1 · closed$/m);
+  assert.equal(e.json(['list', 'tags']).tags.find((t) => t.tag === 'feature:x').state, 'closed');
+  assert.match(e.ok(['tag']), /^feature:x \(Feature X\) 1\/1 · closed$/m);
+  assert.equal(e.json(['show', 'tag:feature:x']).state, 'closed');
+  const hook = e.run(['hook', 'session-start', '--platform', 'claude'], { input: JSON.stringify({ cwd: e.dir }), cwd: e.base });
+  assert.equal(hook.code, 0, hook.all);
+  assert.doesNotMatch(JSON.parse(hook.out).hookSpecificOutput.additionalContext, /^Tags: /m);
+}));

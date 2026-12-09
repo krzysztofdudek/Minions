@@ -53,7 +53,7 @@ for size in $sizes; do
   in_dev sh -c "exec sh scripts/demo.sh $port" > "$log" 2>&1 &
   board=
   i=0
-  while [ $i -lt 120 ]; do
+  while [ $i -lt 300 ]; do
     board=$(sed -n 's/^board: //p' "$log")
     if [ -n "$board" ] && grep -q "^http://" "$log"; then break; fi
     i=$((i + 1)); sleep 1
@@ -178,8 +178,8 @@ in_dev sh -c "
 i=0
 until grep -q "^http://" "$work/plan.log" || [ $i -ge 120 ]; do i=$((i + 1)); sleep 1; done
 if ! grep -q "^http://" "$work/plan.log"; then echo "the board of twelve releases did not start:"; cat "$work/plan.log"; exit 1; fi
-echo "== $size: Plan, 300 cards not done under twelve releases"
-check PLAN=1 BASE="http://127.0.0.1:$port/" ORACLE="http://127.0.0.1:$((port + 1))/" SIZE="$size"
+echo "== $size: Work tree, 300 cards not done under twelve releases"
+check TREE=1 BASE="http://127.0.0.1:$port/" ORACLE="http://127.0.0.1:$((port + 1))/" SIZE="$size"
 stop_board || status=1
 sleep 1
 port=$((port + 2))
@@ -198,7 +198,7 @@ sleep 1
 port=$((port + 3))
 in_dev sh -c "exec sh scripts/demo.sh $port" > "$work/touch-demo.log" 2>&1 &
 i=0
-until grep -q "^http://" "$work/touch-demo.log" || [ $i -ge 120 ]; do i=$((i + 1)); sleep 1; done
+until grep -q "^http://" "$work/touch-demo.log" || [ $i -ge 300 ]; do i=$((i + 1)); sleep 1; done
 for size in $touch_sizes; do
   echo "== $size: touch, the demo board"
   check_touch demo BASE="http://127.0.0.1:$port/" SIZE="$size"

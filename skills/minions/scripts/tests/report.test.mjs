@@ -21,7 +21,7 @@ test('report from stdin files found cards with probes, copies exhibits, keeps no
   const fail = probeScript(e, 'f.mjs', 'process.exit(1)\n');
   const input = JSON.stringify({
     cards: { 1: { state: 'done', proof: 'shots/pin.png' } }, not_covered: 'mobile',
-    found: [{ plain: 'The owner would lose time.', title: 'header overlaps', why: 'on small screens', kind: 'defect', area: 'ui', probe: fail }, { plain: 'The owner would lose time.', title: 'dark mode', kind: 'idea' }],
+    found: [{ breaks: { card: 1, quote: 'looks right' }, plain: 'The owner would lose time.', title: 'header overlaps', why: 'on small screens', kind: 'defect', area: 'ui', probe: fail }, { breaks: { card: 1, quote: 'looks right' }, plain: 'The owner would lose time.', title: 'dark mode', kind: 'idea' }],
     exhibits: [{ card: 1, path: 'shots/pin.png', caption: 'the pin' }],
     notes: { ui: 'pages live in shots/' },
   });
@@ -105,7 +105,7 @@ test('a found entry whose tags are one string is read as one tag', withEnv({}, (
   e.ok(['tag', 'one', '--title', 'One', '--words', 'w']);
   e.ok(['add', 'a', '--c', '[see] ok', '--words', 'w']);
   e.ok(['dispatch', '1', '--here']);
-  e.ok(['report', 'B1', '-'], { input: JSON.stringify({ cards: { 1: 'done' }, found: [{ plain: 'The owner would lose time.', title: 'seen on the way', tags: 'one' }] }) });
+  e.ok(['report', 'B1', '-'], { input: JSON.stringify({ cards: { 1: 'done' }, found: [{ breaks: { card: 1, quote: 'ok' }, plain: 'The owner would lose time.', title: 'seen on the way', tags: 'one' }] }) });
   assert.deepEqual(e.json(['list', 'cards']).cards.find((c) => c.title === 'seen on the way').tags, ['one']);
 }));
 
@@ -113,7 +113,7 @@ test('a report with a found entry that is not well formed records nothing', with
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a', '--c', '[see] ok', '--words', 'w']);
   e.ok(['dispatch', '1', '--here']);
-  const good = { plain: 'The owner would lose time.', title: 'fine' };
+  const good = { beyond: true, plain: 'The owner would lose time.', title: 'fine' };
   const cases = [
     [{ plain: 'The owner would lose time.', title: 't' }, /found is a list/],
     ['t', /found is a list/],

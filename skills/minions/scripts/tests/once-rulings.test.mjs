@@ -1,14 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { withEnv, parts } from './helpers.mjs';
-import { makeServer, listenFree, act, PAGE_FILE } from '../lib/server.mjs';
+import { withEnv, parts, boardOf } from './helpers.mjs';
+import { makeServer, listenFree, PAGE_FILE } from '../lib/server.mjs';
 
 async function serve(e, fn) {
   const { server } = makeServer(e.dir);
   const port = await listenFree(server, '127.0.0.1', 0);
   const base = `http://127.0.0.1:${port}/`;
-  const json = async (p) => JSON.parse(await (await fetch(new URL(p, base))).text());
+  const json = (p) => boardOf(async () => JSON.parse(await (await fetch(new URL(p, base))).text()));
   try {
     await fn({ json });
   } finally {
@@ -48,7 +48,7 @@ test("an answer with no scope reaches the card the question holds: it sits under
   await serve(e, async ({ json }) => {
     assert.deepEqual((await json('state')).recordedOnce, []);
   });
-  await act(e.dir, { do: 'overturn', rule: 'D1', words: 'no, small' });
+  e.ok(['overturn', 'D1', '--words', 'no, small']);
   assert.match(e.ok(['show', '1']), /^ {2}D1 \(owner: "large"\) \[card 1\]: which size\? Answer: large · ended by D2$/m);
   assert.match(e.ok(['show', '1']), /^ {2}D2 \(owner: "no, small"\) \[card 1\]: D1 no longer holds: which size\? Answer: large$/m);
   await serve(e, async ({ json }) => {
@@ -68,7 +68,7 @@ test('a ruling that answers a question sits in the history of the card the quest
     const history = (await json('state?card=1')).card.history;
     assert.deepEqual(history.filter((h) => h.rule).map((h) => [h.rule, h.text]), [['D1', 'D1: which size? Answer: large']]);
   });
-  await act(e.dir, { do: 'overturn', rule: 'D1', words: 'no, small' });
+  e.ok(['overturn', 'D1', '--words', 'no, small']);
   assert.match(e.ok(['show', '1']), /^ {2}D1 \(owner: "large"\): which size\? Answer: large · reaches nobody \(recorded once\) · ended by D2$/m);
   assert.match(e.ok(['show', '1']), /^ {2}D2 \(owner: "no, small"\): D1 no longer holds: which size\? Answer: large · reaches nobody \(recorded once\)$/m);
   await serve(e, async ({ json }) => {
@@ -87,3 +87,24 @@ test('the board page folds the rulings recorded once under the rules of Rules, a
   assert.match(html, /if \(f && !lab && \/\^D\\d\+\$\/\.test\(f\) && !X\.tags\[f\]\) \{ lab = f; f = null; \}/, '#/rules/<label> chooses that rule');
   assert.doesNotMatch(html, /data-act="overturn"|data-act="oncelist"|function openOnceList\(/, 'nothing on the page opens an overturn or a list of its own');
 });
+
+test('a rule reworded with decide --replaces keeps what it lets into Ready and until when it holds, unless the new one says otherwise; ending it keeps neither', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'rules', '--words', 'go']);
+  e.ok(['add', 'a card', '--c', '[see] ok', '--tag', 'x', '--words', 'w']);
+  e.ok(['add', 'the end', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['decide', 'let the owner-less ones in', '--scope', 'tag:x', '--scope', 'worker', '--accepts', 'by:lead', '--until', '2', '--words', 'a rule']);
+  const rule = (text) => e.json(['board']).rules.find((d) => d.text === text);
+  const first = rule('let the owner-less ones in');
+  e.ok(['decide', 'the same, reworded', '--scope', 'tag:x', '--scope', 'worker', '--replaces', 'D1', '--words', 'reword it']);
+  const reworded = rule('the same, reworded');
+  assert.equal(reworded.accepts, 'by:lead');
+  assert.equal(reworded.until, first.until);
+  assert.deepEqual(reworded.scope, ['tag:x', 'worker']);
+  e.ok(['decide', 'now only ideas', '--scope', 'tag:x', '--scope', 'worker', '--replaces', 'D2', '--accepts', 'kind:idea', '--words', 'only ideas']);
+  assert.equal(rule('now only ideas').accepts, 'kind:idea');
+  assert.equal(rule('now only ideas').until, first.until);
+  e.ok(['decide', 'Ended D3: now only ideas', '--scope', 'once', '--replaces', 'D3', '--words', 'end it']);
+  const ended = e.events().filter((x) => x.do === 'decision').at(-1);
+  assert.equal(ended.accepts, undefined);
+  assert.equal(ended.until, undefined);
+}));

@@ -1,11 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv } from './helpers.mjs';
+import { withEnv, yesterday } from './helpers.mjs';
 
-const seen = async (e) => {
-  const { act } = await import('../lib/server.mjs');
-  assert.equal((await act(e.dir, { do: 'seen' })).ok, true);
-};
 
 function fill(e) {
   e.ok(['init', 'g', '--words', 'go']);
@@ -76,18 +72,18 @@ test('plan --done lists the done cards of each group', withEnv({}, (e) => {
 test('plan --changes counts what the strip counts, lists each changed row, and records nothing', withEnv({}, async (e) => {
   fill(e);
   const first = e.ok(['plan', '--changes']);
-  assert.match(first, /^Since the board started \(you have not marked anything seen yet\): 5 new$/m);
-  await seen(e);
-  assert.match(e.ok(['plan', '--changes']), /^Nothing in the plan changed\. Since you last marked these seen, just now\.$/m);
+  assert.match(first, /^Since the board started: 5 new$/m);
+  yesterday(e);
+  assert.match(e.ok(['plan', '--changes']), /^Nothing in the plan changed\. Since the start of today\.$/m);
   e.ok(['edit', '1', '--title', 'Print the invoice on paper', '--words', 'w']);
   e.ok(['move', '2', '--top']);
   e.ok(['accept', '4', '--words', 'take it']);
   e.ok(['set', 'attempts', '5', '--words', 'five tries']);
   const before = e.events().length;
-  const stateBefore = e.json(['board']).board.seen;
+  const stateBefore = e.json(['board']).board.since;
   const out = e.ok(['plan', '--changes']);
   const lines = out.split('\n');
-  assert.match(lines[0], /^Since you last marked these seen, just now: 1 reworded · 1 moved · 1 state changed$/);
+  assert.match(lines[0], /^Since the start of today: 1 reworded · 1 moved · 1 state changed$/);
   assert.match(lines[1], /^Also in your name since then: 1 setting$/);
   assert.match(out, /^1 Invoices print\. · \[reworded: title\]$/m);
   assert.match(out, /^ {4}- title: Print the invoice$/m);
@@ -95,7 +91,7 @@ test('plan --changes counts what the strip counts, lists each changed row, and r
   assert.match(out, /^2 Invoices mail\. · \[moved: was after card 1\]$/m);
   assert.match(out, /^4 The page glares at night\. · \[accepted · was idea\]$/m);
   assert.equal(e.events().length, before, 'it records nothing');
-  assert.deepEqual(e.json(['board']).board.seen, stateBefore, 'the owner\'s seen does not move');
+  assert.deepEqual(e.json(['board']).board.since, stateBefore, 'reading the changes moves nothing');
   const narrow = e.ok(['plan', '--changes', '--tag', 'release:0.1']);
   assert.match(narrow, /1 reworded · 1 moved$/m);
   assert.doesNotMatch(narrow, /glares/);
@@ -103,7 +99,7 @@ test('plan --changes counts what the strip counts, lists each changed row, and r
 
 test('the outline marks the changed rows as the screen does', withEnv({}, async (e) => {
   fill(e);
-  await seen(e);
+  yesterday(e);
   e.ok(['edit', '1', '--title', 'Print the invoice on paper', '--words', 'w']);
   const out = e.ok(['plan', '--by', 'release']);
   assert.match(out, /^ {2}1 Invoices print\. · \[reworded: title\] · ready/m);

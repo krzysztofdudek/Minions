@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import { withEnv, git, SCRIPT } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 import { tamperedFile } from '../lib/probes.mjs';
+import { readBoard } from '../lib/boards.mjs';
 import { TOPIC, at, clone, write, commit, world, lineFiles, served } from './sync-kit.mjs';
 
 test('pictures and run logs travel with sync: the other clone shows the log and the picture, also when both clones attached a picture of one name to one card', withEnv({ git: false }, async (e) => {
@@ -49,6 +50,22 @@ test('probe files travel with sync: a probe registered on one clone runs on the 
   commit(two.dir, 'a.txt', 'a\n', '1: a');
   assert.match(two.m.ok(['report', opened, '--done', 'all']), new RegExp(`${opened} landed at .* · probes 1/1`));
   assert.ok(!fs.existsSync(path.join(two.m.dir, '.minions', 'probes', 'x', 'has-a.mjs')), 'sync wrote nothing into the working copy');
+}));
+
+test('a probe file written by hand on the clone that got the probe by sync is a change to the probe, not hidden behind the copy sync brought', withEnv({ git: false }, (e) => {
+  const { one, two } = world(e);
+  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  one.m.ok(['add', 'make a', '--c', '[run] works', '--area', 'a', '--words', 'w']);
+  write(one.m.dir, '.minions/probes/x/has-a.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('a.txt') ? 0 : 1);\n");
+  one.m.ok(['probe', '1', 'node {probes}/x/has-a.mjs']);
+  one.m.ok(['sync']);
+  two.m.ok(['sync']);
+  write(two.m.dir, '.minions/probes/x/has-a.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('b.txt') ? 0 : 1);\n");
+  const p = [...readBoard(two.m.dir).probes.values()].find((x) => x.no === 1);
+  assert.equal(tamperedFile(two.m.dir, p), 'x/has-a.mjs');
+  const opened = two.m.ok(['dispatch', '1', '--here']).match(/^(B[\w-]+) open/m)[1];
+  commit(two.dir, 'b.txt', 'b\n', '1: b');
+  assert.match(two.m.ok(['report', opened, '--done', 'all']), /x\/has-a\.mjs changed since the probe was registered/);
 }));
 
 test('the files a probe file imports beside it travel with it, and a change to one of them is a change to the probe', withEnv({ git: false }, (e) => {
@@ -112,14 +129,13 @@ test('a card added on a clone that does not drive answers with its label, and th
   const port = await listenFree(server, '127.0.0.1', 0);
   const base = `http://127.0.0.1:${port}/`;
   try {
-    const r = await (await fetch(new URL('act', base), { method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': token }, body: JSON.stringify({ do: 'add', title: 'added on the page', c: [{ text: 'it shows', by: 'see' }], area: 'a', words: 'w' }) })).json();
-    assert.ok(r.ok, JSON.stringify(r));
-    const label = String(r.said).match(/^([a-z][a-z0-9]*(?:-[a-z0-9]+)*-\d+)\b/i)?.[1];
-    assert.match(String(label), /^[a-z][a-z0-9-]*-1$/, r.said);
+    const said = two.m.ok(['add', 'added on the clone', '--c', '[see] it shows', '--area', 'a', '--words', 'w']);
+    const label = said.match(/^([a-z][a-z0-9]*(?:-[a-z0-9]+)*-\d+)\b/im)?.[1];
+    assert.match(String(label), /^[a-z][a-z0-9-]*-1$/, said);
     const route = `#/work/-/${encodeURIComponent(label)}`.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
     assert.equal(page.cno(route[2]), label);
     const card = JSON.parse(await (await fetch(new URL(`state?card=${encodeURIComponent(label)}`, base))).text()).card;
-    assert.equal(card.title, 'added on the page');
+    assert.equal(card.title, 'added on the clone');
     assert.deepEqual([label, 12, 3].sort(page.byCardNo), [3, 12, label]);
   } finally {
     server.closeAllConnections?.();

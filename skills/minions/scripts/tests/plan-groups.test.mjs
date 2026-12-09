@@ -25,7 +25,7 @@ function page(st) {
   return run;
 }
 
-const rowsOf = (run, key) => run.v(`treeCards(${JSON.stringify(key)}, false).rows.map((r) => r.no)`);
+const rowsOf = (run, key) => run.v(`placeRows(${JSON.stringify(key)}, null).map((r) => r.no)`);
 
 test('tree: the branches come from the parents of the tags, not from levels the owner picks', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
@@ -47,7 +47,7 @@ test('tree: a card with no tag stands under No tag, the last branch', withEnv({ 
   e.ok(['add', 'loose', '--c', '[see] ok', '--words', 'w']);
   const run = page(e.json(['board']));
   assert.deepEqual(rowsOf(run, '~notag'), [2]);
-  const html = run('treeHtml()');
+  const html = run('placesHtml()');
   assert.ok(html.indexOf('data-branch="release:1"') < html.indexOf('data-branch="~notag"'));
 }));
 
@@ -65,8 +65,8 @@ test('tree: a card with two tags stands under each, and each names the other', w
   const run = page(e.json(['board']));
   assert.deepEqual(rowsOf(run, 'release:1'), [1]);
   assert.deepEqual(rowsOf(run, 'release:2'), [1]);
-  assert.match(run('treeCardRow(treeOf(M()).P.rows[1], "release:1")'), /also under release:2/);
-  assert.match(run('treeCardRow(treeOf(M()).P.rows[1], "release:2")'), /also under release:1/);
+  assert.match(run('placeRel(treeOf(M()).P.rows[1], null)'), /release:1.*·.*release:2/, 'in All work its place names both tags');
+  assert.equal(run('placeRel(treeOf(M()).P.rows[1], "release:1")'), '', 'inside release:1 a card with no area names nothing');
 }));
 
 test('tree: branches nest as deep as the parents go, each keyed by its tag, and an address opens every branch above', withEnv({ git: false }, (e) => {
@@ -80,16 +80,17 @@ test('tree: branches nest as deep as the parents go, each keyed by its tag, and 
   assert.deepEqual(run.v('[...S.treeOpen].sort()'), chain);
 }));
 
-test('tree: a requirement is a row with a chevron, and the cards cut from it stand under it', withEnv({ git: false }, (e) => {
+test('tree: a requirement is a card row with its mark; the cards cut from it are rows of their own, and no branch hangs under it', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[see] an invoice shows it', '--tag', 'release:1', '--words', 'agreed']);
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', '--tag', 'release:1', '--words', 'w']);
   const run = page(e.json(['board']));
-  const closed = run('treeBody("release:1", 1, false)');
-  assert.match(closed, /data-k="tc-release:1-1" aria-expanded="false"/);
-  assert.doesNotMatch(closed, /data-k="tc-release:1-2"/);
-  run('S.treeOpen.add("~req:1")');
-  assert.match(run('treeBody("release:1", 1, false)'), /data-k="tc-release:1-1" aria-expanded="true"[\s\S]*data-k="tc-release:1-2"/);
+  const list = run('cardsHtml()');
+  const row = (k) => (list.match(new RegExp('<button[^>]*data-k="' + k + '"[\\s\\S]*?</button>')) || [''])[0];
+  assert.match(row('tc-~all-1'), /<span class="tchip">requirement<\/span>/);
+  assert.match(row('tc-~all-2'), /data-k="tc-~all-2"/);
+  assert.doesNotMatch(row('tc-~all-2'), /tchip/);
+  assert.doesNotMatch(run('placesHtml()'), /~req:/);
 }));
 
 test('tree: a root stands where its first unfinished card stands, and one with nothing unfinished comes after those', withEnv({ git: false }, (e) => {

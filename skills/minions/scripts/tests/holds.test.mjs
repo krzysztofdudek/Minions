@@ -55,9 +55,11 @@ function setup(e, check = 'process.exit(0)\n') {
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'worker.mjs', WORKER)} {prompt}`, '--words', 'use the script']);
   e.ok(['set', 'attempts', '1', '--words', 'w']);
   e.ok(['engine', 'on', '--words', 'drive']);
+  e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
 }
 
-const add = (e, title, area) => e.ok(['add', title, '--c', 'it works', '--area', area, '--words', 'w']);
+const add = (e, title, area) => e.ok(['add', '--tag', 'feature:work', title, '--c', 'it works', '--area', area, '--words', 'w']);
 const flag = (e, name, on = true) => (on ? fs.writeFileSync(path.join(e.base, name), '') : fs.rmSync(path.join(e.base, name), { force: true }));
 
 test('gap: an agent that ended across a gap in the rounds is no attempt, the engine starts it again and says so', withEnv({}, async (e) => {

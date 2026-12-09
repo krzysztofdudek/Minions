@@ -221,6 +221,7 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .ev.pending > b { color: var(--bone); } .ev.pending > i { border-radius: 50%; border: 1.5px solid var(--gray); }
 .ev.you > b { color: var(--gold); } .ev.you > i { border-radius: 50%; border: 1.5px solid var(--gold); }
 .ev.plain > b { color: var(--gray); } .ev.plain > i { border-radius: 2px; background: var(--gray2); width: 7px; height: 7px; }
+.ev.sifted > b { color: var(--bone); font-weight: 500; } .ev.sifted > i { width: 7px; height: 7px; border: 1.5px dashed var(--gray); transform: rotate(45deg); }
 .mk { display: inline-block; font: 500 max(10.5px, var(--t-min, 0px))/16px var(--mono); color: var(--gray); border: 1px solid var(--lit); border-radius: 5px; padding: 0 5px; white-space: nowrap; letter-spacing: 0; }
 .crit-l { display: inline-flex; align-items: center; gap: 5px; font: 500 max(11px, var(--t-min, 0px)) var(--mono); color: var(--bone); white-space: nowrap; }
 .crit-l::before { content: ""; width: 7px; height: 7px; background: var(--amber); transform: rotate(45deg); flex: none; }
@@ -253,7 +254,7 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .say a { color: var(--gold); }
 .say code, .fdone code, .dayline code { font: 600 13px var(--mono); color: var(--gold); background: var(--ink); border: 1px solid var(--lit); border-radius: 6px; padding: 1px 7px; white-space: nowrap; }
 .flist.under { gap: 0; margin-top: 4px; }
-.ffold { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 4px; font-size: 13px; color: var(--gray); width: 100%; text-align: left; }
+.ffold { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 4px; font-size: 13px; color: var(--gray); width: 100%; text-align: left; }
 .ffold:hover { color: var(--bone); }
 .ffold .ch { display: inline-block; transition: transform .15s var(--ease); }
 .ffold[aria-expanded="true"] .ch { transform: rotate(90deg); }
@@ -403,14 +404,6 @@ input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--gold); m
 .body.board { grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-width: 0; }
 .toolbar .srch { flex: 1 1 180px; max-width: 260px; }
-/* On narrow and mid screens, three filter summaries at 260px push the search box onto the second row; 200px keeps it in the first. */
-#app[data-mode="narrow"] .board-filters .pk-t, #app[data-mode="mid"] .board-filters .pk-t { max-width: 200px; }
-/* Work has four filter summaries: at 1000 and 1100 pixels its search box starts at the 120-pixel minimum, so it stays in the first row and grows into what is left. */
-#app[data-mode="narrow"] .plan-filters .srch, #app[data-mode="mid"] .plan-filters .srch { flex-basis: 120px; }
-.fsheet { padding: 14px 16px 16px; }
-.fsh-h { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-.fsh-h h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 650; }
-.fsh-b { display: grid; gap: 10px; }
 .srch { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px 0 10px; border: 1px solid var(--lit); border-radius: 9px; background: var(--ink); flex: 0 1 220px; min-width: 120px; color: var(--gray); }
 .srch:focus-within { border-color: var(--gold-dim); }
 .srch input { flex: 1; min-width: 0; background: none; border: 0; font-size: 12.5px; }
@@ -706,14 +699,62 @@ div.ag.ltile:hover { background: transparent; }
   .tree .kids { margin-left: 7px; padding-left: 6px; }
   .tree .bar { display: none; }
   .tree .tt { display: none; }
-  .tree .cd .rb { align-items: flex-start; }
+  .tree .cd .rb { align-items: flex-start; flex-wrap: wrap; }
   .tree .cd .no { padding-top: 2px; width: 30px; }
-  .tree .cd .tx { display: block; }
+  .tree .cd .tx { display: block; flex: 1 1 0; }
+  .tree .cd .ev-line { flex-basis: 100%; }
   .tree .cd .pl { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .tree .cd .meta { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 2px 10px; margin-top: 2px; max-width: none; }
   .tree .st { white-space: normal; align-items: baseline; }
   .tree .rb { gap: 7px; padding: 6px; }
   .tree .fold { padding-left: 22px; }
+}
+.wgrid { flex: 1 1 auto; min-height: 0; min-width: 0; display: grid; grid-template-columns: minmax(230px, 300px) minmax(0, 1fr); }
+.wplaces, .wcards { min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; padding: 8px 12px 14px; }
+.wplaces { border-right: 1px solid var(--border); }
+.wcards { padding-left: 18px; }
+.wplaces .hint { font-size: 12.5px; color: var(--gray); padding: 4px 8px 10px; }
+.wplaces .ch { flex: none; width: 44px; height: 44px; margin: -5px -11px; display: inline-grid; place-items: center; padding: 0; border-radius: 6px; background: none; border: 0; color: var(--gray2); font-size: 15px; }
+.wplaces .ch:hover { color: var(--bone); background: rgba(255,255,255,.03); }
+.wplaces .ch.nil { visibility: hidden; }
+.wplaces .nm.area { font: 500 13px var(--sans); color: var(--bone); }
+.wplaces .nm.area::before { content: ""; display: inline-block; width: 6px; height: 6px; border: 1px solid var(--gray); border-radius: 2px; margin-right: 8px; vertical-align: 1px; }
+.whead { padding: 2px 0 6px; }
+.wcrumb { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font: 600 13px var(--mono); }
+.wcrumb button { color: var(--gold-dim); min-height: 44px; margin: -12px 0; display: inline-flex; align-items: center; }
+.wcrumb button:hover { color: var(--gold); }
+.wcrumb button[aria-current="true"] { color: var(--bone); font: 700 17px var(--sans); }
+.wcrumb .gt { color: var(--gray2); }
+.wcrumb span.here { color: var(--bone); font: 700 17px var(--sans); }
+.wdesc { margin: 6px 0 10px; color: var(--gray); font-size: 13.5px; }
+.wprog { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--panel2); }
+.wprog i { display: block; }
+.wleg { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0 10px; font: 500 12px var(--mono); color: var(--gray); }
+.wleg span::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; background: var(--c); }
+.wleg b { color: var(--bone); font-weight: 600; }
+.wdone { margin: 0 0 4px; }
+.wcards p.wdone { padding: 6px 8px; font-size: 12.5px; color: var(--gray); }
+.wcards .cd .rb { display: grid; grid-template-columns: 40px minmax(0, 1fr) minmax(0, 200px); align-items: start; gap: 4px 12px; padding: 9px 8px; }
+.wcards .cd .no { width: auto; padding-top: 2px; }
+.wcards .cd .tx { display: block; min-width: 0; }
+.wcards .cd .pl { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; overflow-wrap: anywhere; line-height: 1.45; }
+.wcards .cd .tx .tchip { margin-top: 4px; }
+.wcards .cd .rb > .meta { display: flex; flex-direction: column; align-items: flex-end; text-align: right; gap: 2px; max-width: none; min-width: 0; }
+.wcards .cd .rb > .meta .st { white-space: normal; justify-content: flex-end; }
+.wcards .cd .rb > .meta > *, .wcards .cd .meta .pchg { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.wcards .cd .rb > .meta ~ .meta { grid-column: 2 / -1; flex-direction: row; flex-wrap: wrap; align-items: baseline; justify-content: flex-start; text-align: left; gap: 2px 10px; }
+.wcards .wdone { margin: 4px 0 0; border-top: 1px solid var(--border); border-radius: 0; padding-left: 8px; }
+.wcards .cd .rel { display: block; margin-top: 2px; font: 500 max(11.5px, var(--t-min, 0px)) var(--mono); color: var(--gray2); overflow-wrap: anywhere; }
+.wcards .cd .rel .wa { font-family: var(--sans); color: var(--gray); }
+@container (max-width: 560px) {
+  .wcards .cd .rb { grid-template-columns: 34px minmax(0, 1fr); }
+  .wcards .cd .rb > .meta { grid-column: 2; align-items: flex-start; text-align: left; }
+  .wcards .cd .rb > .meta .st { justify-content: flex-start; }
+}
+@media (max-width: 900px) {
+  .wgrid { grid-template-columns: minmax(0, 1fr); }
+  .wplaces { border-right: 0; border-bottom: 1px solid var(--border); }
+  .wcards { padding-left: 12px; }
 }
 .insp.tdet { width: 380px; }
 @media (max-width: 1199px) { .insp.tdet { width: 330px; } }
@@ -758,7 +799,10 @@ div.ag.ltile:hover { background: transparent; }
 .tdet .tro p b { color: var(--bone); font-weight: 600; }
 .pchanged .diff div { white-space: pre-wrap; overflow-wrap: anywhere; }
 .pchg { display: inline-block; font: 500 max(10.5px, var(--t-min, 0px))/16px var(--mono); color: var(--gold); border: 1px solid var(--gold-dim); border-radius: 5px; padding: 0 5px; margin-right: 4px; white-space: nowrap; letter-spacing: 0; }
-.pchg.dropped { color: var(--fail); border-color: rgba(229,103,92,.5); }
+.pchg.dropped, .pchg.back { color: var(--fail); border-color: rgba(229,103,92,.5); }
+.pchg.done { color: var(--proof); border-color: rgba(69,212,131,.45); }
+.say-to { font-size: 12.5px; color: var(--gray); }
+.say-to code { font: 600 12.5px var(--mono); color: var(--gold); background: var(--ink); border: 1px solid var(--lit); border-radius: 6px; padding: 1px 7px; }
 .diff .ad { background: rgba(69,212,131,.07); }
 .diff .ad span:first-child { color: var(--proof); }
 .pchanged dl.kv { margin-top: 8px; }
@@ -770,17 +814,19 @@ div.ag.ltile:hover { background: transparent; }
 .rtools .seg .n { font: 500 max(11px, var(--t-min, 0px)) var(--mono); opacity: .75; margin-left: 3px; }
 .rfind { flex: 1 1 260px; max-width: 520px; min-width: 0; display: flex; flex-direction: column; }
 .rfind .srch { max-width: none; flex: none; }
-.rsugg[hidden] { display: none; }
+.rsugg[hidden], .wsugg[hidden] { display: none; }
+.wseg { display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 100%; }
+.wwhy button { font-size: 12px; }
 #app:not([data-compact]) .rfind { margin-left: auto; }
-.rsugg .k { font: 600 max(10px, var(--t-min, 0px)) var(--mono); letter-spacing: .12em; text-transform: uppercase; }
-.rsugg .v { color: var(--bone); }
-.rsugg .c { font-family: var(--sans); }
+.rsugg .k, .wsugg .k { font: 600 max(10px, var(--t-min, 0px)) var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+.rsugg .v, .wsugg .v { color: var(--bone); }
+.rsugg .c, .wsugg .c { font-family: var(--sans); }
 .lim { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: 0 2px; font-size: 12.5px; color: var(--gray); min-height: 26px; }
 .lim[hidden] { display: none; }
 .lim b { color: var(--bone); font-weight: 600; }
-.lim .tk { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 9px; border: 1px solid var(--lit); border-radius: 20px; color: var(--bone); font-size: 12px; }
+.lim .tk { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; margin: -9px 0; padding: 0 9px; border: 1px solid var(--lit); border-radius: 20px; color: var(--bone); font-size: 12px; }
 .lim .tk:hover { border-color: var(--gold-dim); }
-.lim .clr { color: var(--gold); }
+.lim .clr { color: var(--gold); min-width: 44px; min-height: 44px; margin: -12px -6px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
 .rlegend { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
 .rlegend .rq-mark { top: 3px; }
 .rlegend .rq-mark.a, .rlegend .rq-mark.b { top: 0; }
@@ -798,6 +844,18 @@ div.ag.ltile:hover { background: transparent; }
 .rtree .ct.rct { min-width: 0; white-space: nowrap; }
 .rtree > .fold, .rtree > .dn { margin-top: 6px; }
 .tchip.g { color: var(--gold-dim); border-color: rgba(201,169,95,.45); }
+.qtree .nm.mono { font: 600 12.5px var(--mono); color: var(--gold-dim); }
+.qlegend { margin: 14px 8px 0; font-size: 12px; color: var(--gray2); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.qown { margin: 10px 8px 0; font-size: 12.5px; }
+.qxs { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 10px; }
+.qx { border: 1px solid var(--lit); border-radius: 10px; padding: 9px 11px; }
+.qx p { margin: 2px 0; font-size: 13px; }
+.qknock { color: var(--bone); }
+.qfacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 6px; }
+.qfacts > div { border: 1px solid var(--lit); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; }
+.qfacts b { font: 650 18px var(--sans); }
+.qfacts span { font-size: 12px; color: var(--gray); }
+.tdet .gold { color: var(--gold); }
 .rtree .idle, .tdet .idle { font-size: 12px; color: var(--amber); }
 .rtree .rc { font-size: 12px; color: var(--gray); }
 @container (max-width: 560px) {
@@ -970,7 +1028,7 @@ div.ag.ltile:hover { background: transparent; }
 #app[data-mode="tablet"] .rail { position: sticky; top: 0; height: var(--app-h); align-self: start; }
 #app[data-mode="phone"] .tabbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
 #app[data-mode="phone"] .main { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
-#app[data-compact]:not([data-page="output"]) :is(.pane, .col, .pane-b, .col-b, .stage-col, .stage-wrap, .boardmain, .regwrap, .insp, .insp-b, .empty-turn, .fwrap, .around) { overflow: visible; min-height: 0; flex: none; }
+#app[data-compact]:not([data-page="output"]) :is(.pane, .col, .pane-b, .col-b, .stage-col, .stage-wrap, .boardmain, .wgrid, .wplaces, .wcards, .regwrap, .insp, .insp-b, .empty-turn, .fwrap, .around) { overflow: visible; min-height: 0; flex: none; }
 #app[data-compact] .col-b { padding-bottom: 4px; }
 #app[data-compact] .boardmain { display: block; position: static; }
 #app[data-compact] .lanes { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
@@ -1007,7 +1065,7 @@ div.ag.ltile:hover { background: transparent; }
 #app .toolbar.rtools .seg { display: inline-flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 #app .toolbar.rtools .seg button { white-space: nowrap; flex: none; }
 #app[data-compact] .toolbar.rtools { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
-#app[data-compact] .toolbar.rtools .seg, #app[data-compact] .rfind { max-width: none; width: 100%; flex: none; }
+#app[data-compact] .toolbar.rtools .seg, #app[data-compact] .wseg, #app[data-compact] .rfind { max-width: none; width: 100%; flex: none; }
 .coltabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex: none; }
 .coltabs::-webkit-scrollbar { display: none; }
 .coltabs button { flex: none; height: 32px; padding: 0 11px; border-radius: 9px; color: var(--gray); font-size: 12.5px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); }
@@ -1026,7 +1084,7 @@ div.ag.ltile:hover { background: transparent; }
 .loadline { padding: 16px 18px; }
 .qi .qc .dim { color: var(--gray); }
 .rgroup h2 .why { color: var(--gray2); }
-.ev.said > span, .ev.seen > span, .ev.failed > span, .ev.pending > span { max-width: 100%; }
+.ev.said > span, .ev.seen > span, .ev.failed > span, .ev.pending > span, .ev.sifted > span { max-width: 100%; }
 .crits .cm .ev { white-space: normal; }
 .crits .cm .ev > span { white-space: normal; }
 .nm { font: 500 max(11px, var(--t-min, 0px)) var(--mono); color: var(--gray); }
@@ -1100,13 +1158,13 @@ div.ag.ltile:hover { background: transparent; }
 .agt .al { display: block; margin-top: 3px; font-size: 12px; color: var(--gray); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .agt .ab { display: block; margin-top: 3px; font-size: 12px; color: var(--fail); }
 .nxt { display: flex; flex-direction: column; gap: 2px; }
-.nxt > a, .nxt > .row { display: flex; gap: 10px; align-items: baseline; min-height: 30px; padding: 5px 4px; border-radius: 7px; font-size: 13px; }
+.nxt > a, .nxt > .row { display: flex; gap: 10px; align-items: center; min-height: 44px; padding: 5px 4px; border-radius: 7px; font-size: 13px; }
 .nxt > a:hover { background: rgba(255,255,255,.022); }
 .nxt .p { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nxt .w { color: var(--gray); font-size: 12px; white-space: nowrap; }
-.nxt .more { align-self: flex-start; padding: 6px 4px; font-size: 12.5px; color: var(--gray); text-decoration: underline; text-underline-offset: 3px; }
+.nxt .more { align-self: flex-start; min-height: 44px; padding: 6px 4px; font-size: 12.5px; color: var(--gray); text-decoration: underline; text-underline-offset: 3px; }
 .body.work > .gone { flex: none; margin: 0; padding: 9px 12px; border: 1px solid rgba(230,161,92,.45); border-radius: 10px; color: var(--amber); font-size: 13px; }
-.kicker a.crumb { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.kicker a.crumb { color: inherit; text-decoration: underline; text-underline-offset: 3px; display: flex; align-items: center; min-height: 44px; margin: -15px 0; }
 .ro-note { margin: 0 0 0 17px; font-size: 12px; color: var(--gray); }
 #app[data-slim] .ro-note { display: none; }
 #app[data-page="card"] .body > .now, #app[data-page="card"] .body > .gone { display: none; }
@@ -1135,11 +1193,10 @@ div.ag.ltile:hover { background: transparent; }
   </div>
   <nav class="tabbar" id="tabbar" aria-label="Screens"></nav>
   <div class="gseq" id="gseq" aria-hidden="true"></div>
-  <div class="toast" id="toast" role="status" aria-live="polite"><span class="tt" id="toast-t"></span><button class="btn sm" id="toast-u" type="button">Undo</button><button class="btn sm icon quiet" id="toast-x" type="button" aria-label="Dismiss" title="Dismiss"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="toast" id="toast" role="status" aria-live="polite"><span class="tt" id="toast-t"></span></div>
   <div class="layer" id="layer"></div>
   <div class="sr" id="announce" aria-live="polite"></div>
 </div>
-<script src="picker.js"></script>
 <script>
 (function () {
 'use strict';
@@ -1163,6 +1220,7 @@ const IC = {
   plan: '<path d="M4 5.5h16M8.5 10.5h11.5M8.5 15.5h11.5M4 20h16"/><path d="M5 9.5v7"/>',
   work: '<path d="M4 5.5h16M8.5 10.5h11.5M8.5 15.5h11.5M4 20h16"/><path d="M5 9.5v7"/>',
   rules: '<path d="M7 3.5h7.5L18 7v13.5H7z"/><path d="M10 11h5M10 15h3.5"/>',
+  requirements: '<path d="M12 20.5V9.5M12 14l-5-3.5M12 12.5l5-4"/><circle cx="12" cy="6.5" r="2.5"/><circle cx="6" cy="9" r="1.8"/><circle cx="18" cy="7.5" r="1.8"/>',
   health: '<path d="M12 3.5l7 2.8v5.2c0 4.4-2.9 7.6-7 9-4.1-1.4-7-4.6-7-9V6.3z"/>',
   more: '<circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
@@ -1223,7 +1281,7 @@ const plural = (n, one, many) => n + ' ' + (n === 1 ? one : (many || one + 's'))
 const tok = (n) => n >= 1e6 ? (n / 1e6).toFixed(2).replace(/\.?0+$/, '') + 'M' : n >= 1000 ? Math.round(n / 1000) + 'k' : String(n);
 const cap = (s) => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
 function ev(level, text, word) {
-  const w = word != null ? word : { seen: 'seen', failed: 'failed', said: 'said', pending: 'pending', you: 'waits on you', plain: '' }[level];
+  const w = word != null ? word : { seen: 'seen', failed: 'failed', said: 'said', pending: 'pending', you: 'waits on you', sifted: 'sifted', plain: '' }[level];
   return '<span class="ev ' + level + '"><i aria-hidden="true"></i>' + (w ? '<b>' + esc(w) + '</b>' : '') + (text ? '<span>' + esc(text) + '</span>' : '') + '</span>';
 }
 const MARK_RE = /^\[(run(?::[^\]]+)?|test|check|see|read|review|owner)\]\s*/;
@@ -1244,21 +1302,23 @@ const webUrl = (url) => /^https?:\/\//.test(url || '');
 const CHECKS = { green: 'checks passed', red: 'checks failed', pending: 'checks running' };
 const SCREENS = [
   { id: 'work', label: 'Work', key: 'w' },
+  { id: 'requirements', label: 'Requirements', key: 'q' },
   { id: 'turn', label: 'For you', key: 't' },
   { id: 'rules', label: 'Rules', key: 'r' },
   { id: 'health', label: 'Health', key: 'h' }
 ];
 const ALL_SCREENS = SCREENS;
 const S = {
-  screen: 'work', turnId: null, sel: null,
+  screen: 'work', turnId: null, turnPos: 0, sel: null,
   ruleSel: null, healthSel: 'protection', mode: 'wide', connected: false, everConnected: false, asOf: null, lastUpdate: null,
-  f: { tags: [], areas: [], refs: [], q: '', label: 'tag', parked: false }, phonePane: {},
+  wv: 'all', why: [], wq: '', warea: null, wref: null, wsugg: false, sinceToday: false, lookedAt: null, phonePane: {},
   folds: new Set(),
-  held: { work: 0, queue: 0 }, hover: { work: false, queue: false }, now: false, focus: null, focusGone: null, keep: [], tapGroup: null,
-  planGroup: null, planChanged: false, branchSel: null, agentSel: null, treeOpen: new Set(), treeMore: new Set(), treeDone: new Set(), treeHits: 0, treeShut: new Set(), treeShutSig: '', rfocus: null, rfocusGone: null, rbranch: null, rv: 'all', rq: '', rarea: null, rkind: null, rsugg: false, ropen: new Set(), rShut: new Set(), rShutSig: '', rHits: 0,
+  held: { work: 0, queue: 0 }, hover: { work: false, queue: false }, now: false, focus: null, part: null, details: false, focusGone: null, keep: [],
+  planGroup: null, branchSel: null, agentSel: null, treeOpen: new Set(), treeDone: new Set(), treeHits: 0, treeAll: 0, treeShut: new Set(), treeLim: new Set(), treeShutSig: '', rfocus: null, rfocusGone: null, rbranch: null, rv: 'all', rq: '', rarea: null, rkind: null, rsugg: false, ropen: new Set(), rShut: new Set(), rShutSig: '', rHits: 0,
   viewKey: null, scrolls: {}, ready: false, booted: false, nextAll: false,
-  data: null, shown: null, M: null, MS: null, hide: new Set(), hideCards: new Set(), dropped: null, hideWords: false, loadErr: null,
-  card: {}, tagData: {}, health: {}
+  data: null, shown: null, M: null, MS: null, loadErr: null,
+  card: {}, tagData: {}, health: {},
+  reqKey: '', req: {}, reqLast: null, reqFold: {}, reqTab: 'details'
 };
 
 const HEALTH = [
@@ -1287,19 +1347,14 @@ function waitsOf(c, st) {
   if (/^\[owner\]/.test(pend.text)) return 'tick';
   return 'other';
 }
-function withoutHeldPrs(st, hide) {
-  const m = st.merges;
-  return m && m.batches ? { ...st, merges: { ...m, batches: m.batches.filter((x) => !hide.has('merge-' + x.batch)) } } : st;
-}
 function buildModel(raw) {
-  const st = withoutHeldPrs(raw, S.hide);
+  const st = raw;
   const M = { st, cards: {}, ready: [], ideas: [], considering: [], checking: [], doing: [], done: [], parked: [], doneCount: 0, parkedCount: 0, queue: [], agents: [], running: [], areas: [] };
   const put = (c, col, extra) => { const x = Object.assign({}, c, { col }, extra || {}); M.cards[c.no] = x; return x; };
   const cols = st.columns || {};
   M.requirements = (st.requirements || []).map((c) => put(c, c.column));
-  const shown = (list) => (list || []).filter((c) => !S.hideCards.has(c.no));
-  M.ideas = shown(cols.ideas).map((c) => put(c, 'ideas'));
-  M.considering = shown(cols.considering).map((c) => put(c, 'considering'));
+  M.ideas = (cols.ideas || []).map((c) => put(c, 'ideas'));
+  M.considering = (cols.considering || []).map((c) => put(c, 'considering'));
   M.ready = (cols.ready || []).map((c, i) => put(c, 'ready', { place: i + 1 }));
   M.doing = (cols.doing || []).map((b) => Object.assign({}, b, { cards: (b.cards || []).map((c) => put(c, 'doing', { batch: b.batch })) }));
   M.checking = (cols.checking || []).map((c) => put(c, 'checking'));
@@ -1319,15 +1374,15 @@ function buildModel(raw) {
   M.lead = (st.board || {}).lead || { who: 'nobody', sessions: [] };
   M.tags = st.tags || [];
   M.declared = M.tags.filter((t) => t.declared || t.title);
-  M.queue = waitingOf(st).map(queueItem).concat((st.own || []).filter((t) => !S.hideCards.has(t.no)).map(ownItem), stopItems(M)).filter((w) => !S.hide.has(w.id));
+  M.queue = waitingOf(st).map(queueItem).concat((st.own || []).map(ownItem), stopItems(M));
   const budget = /^the daily budget of .+ is used$/.test(((st.board || {}).engine || {}).why || '');
   M.queue.forEach((w) => { if (budget && w.kind === 'question' && w.by === 'engine' && /budget|limit/i.test(w.title || '')) w.stop = 'budget'; });
   M.queue.sort(turnOrder);
   M.rules = st.rules || [];
   M.rulesEnded = st.rulesEnded || [];
   M.recordedOnce = st.recordedOnce || [];
-  M.words = S.hideWords ? [] : (st.words || []);
-  M.decided = S.hideWords ? [] : (st.decided || []);
+  M.words = st.words || [];
+  M.decided = st.decided || [];
   return M;
 }
 function atWork(L) { return L.running.length + L.handed.length; }
@@ -1345,6 +1400,7 @@ function queueItem(w) {
   else if (w.kind === 'considering') id = 'considering';
   else if (w.kind === 'refs') id = 'refs';
   else if (w.kind === 'idea') id = 'idea-' + w.label;
+  else if (w.kind === 'change') id = 'change-' + w.label;
   else id = w.release ? 'B' + w.label : 'ideas';
   const held = w.kind === 'question' ? (w.cards || []) : w.kind === 'tick' && w.card ? [w.card] : w.release || w.kind === 'away' || w.kind === 'markers' || w.kind === 'merge' || (w.kind === 'stalled' && w.review.kind === 'batch') ? (w.cards || []) : [];
   const assumed = w.kind === 'question' && !!(w.default || (w.parts && w.parts.complete && w.parts.waits && w.parts.waits.kind === 'meanwhile'));
@@ -1404,22 +1460,58 @@ function healthLook(M) { return healthTiles(M).filter((x) => x.level === 'warn' 
 function loopName(st) { const r = (st.board && st.board.root) || ''; const parts = r.split(/[\\/]/).filter(Boolean); return parts[parts.length - 1] || 'Minions'; }
 function shortPath(p) { p = String(p || ''); if (p.length <= 34) return p; return p.slice(0, 14) + '…' + p.slice(-18); }
 
-let loading = null, loadAgain = false;
-async function getJson(url) {
+// The moment what changed counts from (spec 4.1): when the page was last on his screen in this browser, kept for the visit, or the start of today when he asks.
+const SEEN_KEY = 'minions:onscreen:' + location.pathname;
+function lookedAt() {
+  try { const v = Number(localStorage.getItem(SEEN_KEY)); S.lookedAt = v > 0 && v < now() ? v : null; } catch (e) { S.lookedAt = null; }
+  const mark = () => { try { localStorage.setItem(SEEN_KEY, String(now())); } catch (e) { /* a private window keeps no moment, so changes count from the start of today */ } };
+  setInterval(() => { if (document.visibilityState === 'visible') mark(); }, 30000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') mark(); });
+  window.addEventListener('pagehide', mark);
+}
+function sinceMoment() { return S.sinceToday ? null : S.lookedAt; }
+function sinceWords() { const m = sinceMoment(); return m ? 'since you last looked, ' + (sameDay(m, now()) ? 'at ' + clock(m) : 'on ' + dayLabel(m) + ' at ' + clock(m)) : 'since the start of today'; }
+function sinceFrom(today) { if (today === S.sinceToday) return; S.sinceToday = today; if (S.ready) setTimeout(() => loadState('act'), 0); }
+function stateUrl() { const m = sinceMoment(); return 'state' + (m ? '?since=' + encodeURIComponent(new Date(m).toISOString()) : ''); }
+let loading = null, loadAgain = null, askTimer = null;
+async function getJson(url, seen = {}) {
   const r = await fetch(url, { cache: 'no-store' });
   if (!r.ok) { const t = await r.text(); let msg = t; try { msg = JSON.parse(t).error || t; } catch (e) {} throw new Error(msg || ('the server answered ' + r.status)); }
+  seen.rebuilding = r.headers.get('x-minions-rebuilding') === '1';
   return r.json();
 }
+// the server answers at once while the board is being rebuilt, or before it is built: the page asks again until it has the board
+// an act of his that finds the board being rebuilt is asked again as an act for OWN_WAIT: the first board that comes back changed is shown at once, not held as a change in the background
+const OWN_WAIT = 10000;
+let ownUntil = 0;
+function askAgain(reason) {
+  clearTimeout(askTimer);
+  if (reason === 'act' && now() >= ownUntil) ownUntil = now() + OWN_WAIT;
+  askTimer = setTimeout(() => { askTimer = null; loadState(now() < ownUntil ? 'act' : 'again'); }, 500);
+}
+function setRebuilding(on) {
+  if (!!S.rebuilding === on) return;
+  S.rebuilding = on;
+  if (S.ready) renderRail();
+}
 function loadState(reason) {
-  if (loading) { loadAgain = true; return loading; }
-  loading = getJson('state').then((st) => {
+  // a refresh that an act asks for keeps its reason while another refresh is in flight, so it is shown at once and not held as a background change
+  if (loading) { if (reason === 'act' || !loadAgain) loadAgain = reason; return loading; }
+  const seen = {};
+  loading = getJson(stateUrl(), seen).then((st) => {
     S.fetchedAt = now();
-    if (S.ready && reason !== 'act' && S.loadErr == null && !S.stale && S.connected && timeless(S.data) === timeless(st)) { S.lastUpdate = now(); refreshDetails(); return; }
+    if (st.building) {
+      S.building = true;
+      if (S.ready) setRebuilding(true); else skeleton();
+      askAgain(reason);
+      return;
+    }
+    S.building = false;
+    setRebuilding(!!seen.rebuilding);
+    if (seen.rebuilding) askAgain(reason);
+    // an act's answer that is still being rebuilt and is the board on screen is not drawn again; a changed one is drawn when it comes
+    if (S.ready && (reason !== 'act' || seen.rebuilding) && S.loadErr == null && !S.stale && S.connected && timeless(S.data) === timeless(st)) { S.lastUpdate = now(); refreshDetails(); return; }
     S.data = st; S.loadErr = null; S.lastUpdate = now();
-    const ids = new Set((st.waiting || []).map((w) => queueItem(w).id));
-    S.hide.forEach((id) => { if (!ids.has(id) && !pendingHides().has(id)) S.hide.delete(id); });
-    if (S.hideWords && !pendingKind('seen')) S.hideWords = false;
-    S.hideCards.forEach((n) => { if (!PENDING.some((p) => cardsOfHeld(p).includes(n))) S.hideCards.delete(n); });
     S.M = buildModel(st);
     const first = !S.ready;
     if (first) { S.MS = S.M; S.ready = true; route(); S.booted = true; document.documentElement.setAttribute('data-ready', '1'); return; }
@@ -1430,7 +1522,7 @@ function loadState(reason) {
     if (!S.ready) skeleton(e.message);
   }).finally(() => {
     loading = null;
-    if (loadAgain) { loadAgain = false; loadState(reason); }
+    if (loadAgain) { const next = loadAgain; loadAgain = null; loadState(next); }
   });
   return loading;
 }
@@ -1499,8 +1591,21 @@ function refreshDetails() {
   if (S.sel) loadCard(S.sel, true);
   const it = S.screen === 'turn' ? curItem() : null;
   if (it && it.card && it.card !== S.sel) loadCard(it.card, true);
-  if (S.screen === 'work') Object.keys(S.tagData).forEach((t) => loadTag(t, true));
+  if (S.screen === 'work') {
+    const need = workTags();
+    Object.keys(S.tagData).forEach((t) => { if (need.has(t)) loadTag(t, true); else S.tagData[t].stale = true; });
+  }
   if (S.screen === 'health') loadHealth(S.healthSel, true);
+  if (S.screen === 'requirements') { S.req = S.req[S.reqKey] ? { [S.reqKey]: S.req[S.reqKey] } : {}; loadReq(S.reqKey, true); }
+}
+// details come from the board the server holds: one it is still rebuilding is asked again, and one it has not built yet leaves what is shown
+function getDetail(url, rec, again) {
+  const seen = {};
+  return getJson(url, seen).then((d) => {
+    if (seen.rebuilding && !rec.retry) rec.retry = setTimeout(() => { rec.retry = null; again(); }, 500);
+    if (d && d.building) throw Object.assign(new Error('building'), { building: true });
+    return d;
+  });
 }
 function loadCard(no, again) {
   const c = S.card[no];
@@ -1508,19 +1613,19 @@ function loadCard(no, again) {
   if (c && c.data && !again) return;
   const rec = S.card[no] = Object.assign(c || {}, { busy: true });
   let changed = false;
-  getJson('state?card=' + encodeURIComponent(no)).then((d) => { changed = !same(rec.data, d.card) || !!rec.err; rec.data = d.card; rec.err = null; })
-    .catch((e) => { changed = rec.err !== e.message; rec.err = e.message; })
+  getDetail('state?card=' + encodeURIComponent(no), rec, () => loadCard(no, true)).then((d) => { changed = !same(rec.data, d.card) || !!rec.err; rec.data = d.card; rec.err = null; })
+    .catch((e) => { if (e.building) return; changed = rec.err !== e.message; rec.err = e.message; })
     .finally(() => { rec.busy = false; rec.changed = rec.changed || changed; if (rec.again) { rec.again = false; loadCard(no, true); } else if (rec.changed) { rec.changed = false; renderBodyKeep(); } });
 }
 function loadTag(tag, again) {
   const c = S.tagData[tag];
   if (c && c.busy) { c.again = true; return; }
-  if (c && c.data && !again) return;
-  const rec = S.tagData[tag] = Object.assign(c || {}, { busy: true });
+  if (c && c.data && !again && !c.stale) return;
+  const rec = S.tagData[tag] = Object.assign(c || {}, { busy: true, stale: false });
   let changed = false;
-  getJson('state?tag=' + encodeURIComponent(tag)).then((d) => { changed = !same(rec.data, d) || !!rec.err; rec.data = d; rec.err = null; })
-    .catch((e) => { changed = rec.err !== e.message; rec.err = e.message; })
-    .finally(() => { rec.busy = false; if (rec.again) { rec.again = false; loadTag(tag, true); } else if (changed && S.screen === 'work') renderPlanList(); else if (changed && S.screen === 'rules') renderRulesList(); });
+  getDetail('state?tag=' + encodeURIComponent(tag), rec, () => loadTag(tag, true)).then((d) => { changed = !same(rec.data, d) || !!rec.err; rec.data = d; rec.err = null; })
+    .catch((e) => { if (e.building) return; changed = rec.err !== e.message; rec.err = e.message; })
+    .finally(() => { rec.busy = false; if (changed && S.screen === 'work') renderPlanList(); else if (changed && S.screen === 'rules') renderRulesList(); if (rec.again) { rec.again = false; loadTag(tag, true); } });
 }
 function loadHealth(id, again) {
   const d = HEALTH.find((x) => x.id === id); if (!d) return;
@@ -1529,9 +1634,24 @@ function loadHealth(id, again) {
   if (c && c.data && !again) return;
   const rec = S.health[id] = Object.assign(c || {}, { busy: true });
   let changed = false;
-  getJson('state?health=' + d.key).then((x) => { changed = !same(rec.data, x) || !!rec.err; rec.data = x; rec.err = null; })
-    .catch((e) => { changed = rec.err !== e.message; rec.err = e.message; })
+  getDetail('state?health=' + d.key, rec, () => loadHealth(id, true)).then((x) => { changed = !same(rec.data, x) || !!rec.err; rec.data = x; rec.err = null; })
+    .catch((e) => { if (e.building) return; changed = rec.err !== e.message; rec.err = e.message; })
     .finally(() => { rec.busy = false; if (rec.again) { rec.again = false; loadHealth(id, true); } else if (changed && S.screen === 'health') renderBodyKeep(); });
+}
+// The Requirements screen reads one answer: the tree, and the details of the branch it shows.
+function loadReq(key, again) {
+  const c = S.req[key];
+  if (c && c.busy) { if (again) c.again = true; return; }
+  if (c && (c.data || c.err) && !again) return;
+  const rec = S.req[key] = Object.assign(c || {}, { busy: true });
+  let changed = false;
+  getDetail('state?requirements=' + encodeURIComponent(key), rec, () => loadReq(key, true)).then((d) => { changed = !same(rec.data, d) || !!rec.err; rec.data = d; rec.err = null; S.reqLast = d; })
+    .catch((e) => { if (e.building) return; changed = rec.err !== e.message; rec.err = e.message; })
+    .finally(() => {
+      rec.busy = false; rec.changed = rec.changed || changed;
+      if (rec.again) { rec.again = false; loadReq(key, true); return; }
+      if (rec.changed && S.screen === 'requirements') { rec.changed = false; renderHeader(); renderBodyKeep(); }
+    });
 }
 let source = null, retry = null;
 function catchUp(e) {
@@ -1544,9 +1664,8 @@ function catchUp(e) {
 }
 function connect() {
   try { source = new EventSource('events'); } catch (e) { disconnected(); return; }
-  source.addEventListener('hello', (e) => { const was = S.connected, first = !S.everConnected; S.connected = true; S.everConnected = true; S.asOf = null; if (first) catchUp(e); else { loadState('event'); loadDone(); } if (!was && S.ready) { renderRail(); renderHeader(); } });
+  source.addEventListener('hello', (e) => { const was = S.connected, first = !S.everConnected; S.connected = true; S.everConnected = true; S.asOf = null; if (first) catchUp(e); else loadState('event'); if (!was && S.ready) { renderRail(); renderHeader(); } });
   source.addEventListener('change', () => { S.connected = true; loadState('event'); });
-  source.addEventListener('done', loadDone);
   source.onerror = () => { disconnected(); };
 }
 function disconnected() {
@@ -1563,8 +1682,8 @@ function go(path, replace) {
 }
 function M() { return S.MS; }
 function queue() { return S.MS ? S.MS.queue : []; }
-function curItem() { const q = queue(); return q.find((w) => w.id === S.turnId) || q[0] || null; }
-function fixTurn() { const q = queue(); if (!q.some((w) => w.id === S.turnId)) { S.turnId = q[0] ? q[0].id : null; if (S.screen === 'turn') history.replaceState(null, '', '#/turn' + (S.turnId ? '/' + encodeURIComponent(S.turnId) : '')); } }
+function curItem() { const q = queue(); const i = q.findIndex((w) => w.id === S.turnId); if (i >= 0) S.turnPos = i; return q[i >= 0 ? i : Math.min(S.turnPos, q.length - 1)] || null; }
+function fixTurn() { const q = queue(); if (!q.some((w) => w.id === S.turnId)) { const it = curItem(); S.turnId = it ? it.id : null; if (S.screen === 'turn') history.replaceState(null, '', '#/turn' + (S.turnId ? '/' + encodeURIComponent(S.turnId) : '')); } }
 function agentByLabel(l) { return S.MS.agents.find((a) => a.label === l) || null; }
 // The addresses of Board, Plan and Live open the same thing on Work (design 9).
 function oldAddress(p, q) {
@@ -1594,7 +1713,7 @@ function hashParts() {
   (query || '').split('&').filter(Boolean).forEach((x) => { const i = x.indexOf('='); const k = i < 0 ? x : x.slice(0, i); let v = i < 0 ? '' : x.slice(i + 1); try { v = decodeURIComponent(v.replace(/\+/g, ' ')); } catch (e) { /* keeps the raw text */ } q[k] = v; });
   return { p, q };
 }
-const WORK_QUERY = ['view', 'branch', 'agent', 'now', 'by'];
+const WORK_QUERY = ['view', 'branch', 'agent', 'now', 'by', 'reason', 'area', 'ref', 'q', 'since', 'part', 'details'];
 function route() {
   if (!S.ready) return;
   let { p, q } = hashParts();
@@ -1619,19 +1738,31 @@ function route() {
     if (no != null && !treeOf(M()).P.rows[no] && treeOf(S.M).P.rows[no]) { S.held.work = 0; S.stale = false; S.MS = S.M; }
     const X = treeOf(M());
     const f = p[1] && p[1] !== '-' ? p[1] : null;
-    S.focus = f && X.tags[f] ? f : null;
+    const tag = f && X.tags[f] ? f : q.branch && X.tags[q.branch] ? q.branch : null;
+    // The place shown when Work opens with no place in its address: the release the engine works on, chosen in the tree only, so the address and the engine line still speak of the whole board.
+    if (!S.booted && !f && !q.branch) S.defPlace = (((M().st || {}).board || {}).engineTags || []).find((t) => X.tags[t] && X.tags[t].state !== 'closed' && !X.inParked(t)) || null;
+    if (tag || f || q.branch || (S.defPlace && !X.tags[S.defPlace])) S.defPlace = null;
+    S.focus = tag;
     S.focusGone = f && !X.tags[f] ? f : null;
-    S.planChanged = q.view === 'changed';
-    S.keep = Object.keys(q).filter((k) => !WORK_QUERY.includes(k) || (k === 'view' && q.view !== 'changed')).map((k) => k + (q[k] === '' ? '' : '=' + encodeURIComponent(q[k]).replace(/%3A/gi, ':')));
+    S.part = tag && q.part ? q.part : null;
+    S.branchSel = !tag && q.branch && TREE_NAME[q.branch] ? q.branch : null;
+    S.details = 'details' in q && !!(tag || S.branchSel);
+    S.rfocus = S.focus; S.rfocusGone = null;
+    S.wv = W_VIEWS[q.view] ? q.view : 'all';
+    S.why = S.wv === 'waiting' && q.reason ? q.reason.split(',').filter((k, i, a) => W_WHY[k] && a.indexOf(k) === i) : [];
+    S.warea = q.area || null;
+    S.wref = q.ref || null;
+    S.wq = q.q || '';
+    sinceFrom(q.since === 'today');
+    S.keep = Object.keys(q).filter((k) => !WORK_QUERY.includes(k) || (k === 'view' && !W_VIEWS[q.view])).map((k) => k + (q[k] === '' ? '' : '=' + encodeURIComponent(q[k]).replace(/%3A/gi, ':')));
     S.now = 'now' in q || ((!!was || prev !== 'work' || !S.booted) && loadNow());
     if (q.agent) S.agentSel = q.agent;
-    let key = null;
+    let key = S.focus || S.branchSel || S.defPlace;
     if (no != null && X.P.rows[no]) {
       S.sel = no;
-      key = S.tapGroup && S.tapGroup.no === no ? S.tapGroup.key : treePlace(no);
+      key = key && placeHas(key, no) ? key : treePlace(no);
       loadCard(no);
-    } else if (q.branch && (X.tags[q.branch] || TREE_NAME[q.branch])) { key = q.branch; S.branchSel = key; }
-    S.tapGroup = null;
+    }
     S.planGroup = key;
     if (key && S.sel == null && !S.fromTree) S.treeOpen.add(key);
     S.fromTree = false;
@@ -1647,6 +1778,7 @@ function route() {
     if (f && !lab && /^D\d+$/.test(f) && !X.tags[f]) { lab = f; f = null; }
     S.rfocus = f && X.tags[f] ? f : null;
     S.rfocusGone = f && !X.tags[f] ? f : null;
+    S.focus = S.rfocus; S.focusGone = null;
     S.rv = RV[q.view] ? q.view : 'all';
     S.rarea = q.area || null;
     S.rkind = R_KINDS.includes(q['agent-kind']) ? q['agent-kind'] : null;
@@ -1659,11 +1791,17 @@ function route() {
     const want = '#/' + rulesHere();
     if (location.hash !== want) history.replaceState(null, '', want);
   }
+  if (scr === 'requirements') {
+    const no = p[2] != null ? cno(p[2]) : null;
+    S.reqKey = p[1] && p[1] !== '-' ? 'tag:' + p[1] : no != null ? String(no) : '';
+    const want = '#/' + reqPath(S.reqKey);
+    if (location.hash !== want) history.replaceState(null, '', want);
+    loadReq(S.reqKey);
+  }
   if (scr === 'health') { if (p[1] && HEALTH.some((t) => t.id === p[1])) S.healthSel = p[1]; S.phonePane.health = p[1] ? 'detail' : 'list'; loadHealth(S.healthSel); }
   if (prev !== scr) { S.held = { work: 0, queue: 0 }; S.MS = S.M; }
   else if (scr === 'work' && (S.held.work || S.stale) && !holding('work')) { S.held.work = 0; S.stale = false; S.MS = S.M; }
   render();
-  if (prev !== scr) leftScreen();
   if (prev !== scr && S.booted) {
     const h = $('#h1');
     if (h && (!document.activeElement || document.activeElement === document.body || !app.contains(document.activeElement))) h.focus({ preventScroll: true });
@@ -1756,7 +1894,7 @@ function unsyncedHtml(L) {
   return '<div class="unsynced" data-k="rail-unsynced" title="' + esc(u.why) + '"><span class="lamp warn" aria-hidden="true"></span><span class="full">Record unsynced since ' + esc(unsyncedSince(u)) + '</span><span class="short">Unsynced</span></div>';
 }
 function updText() { if (!S.lastUpdate) return 'just now'; const s = Math.max(0, Math.round((now() - S.lastUpdate) / 1000)); return s < 1 ? 'just now' : s < 60 ? s + ' s ago' : ago(S.lastUpdate); }
-function connWords() { return S.connected ? 'Page updated <span class="upd">' + updText() + '</span>' : 'Reconnecting…' + (S.asOf ? ' · as of ' + clock(S.asOf) : ''); }
+function connWords() { if (S.connected && S.rebuilding) return 'Updating the board…'; return S.connected ? 'Page updated <span class="upd">' + updText() + '</span>' : 'Reconnecting…' + (S.asOf ? ' · as of ' + clock(S.asOf) : ''); }
 function connHtml() {
   if (S.connected) return '<div class="conn" title="Connected to the board server"><span class="lamp live" aria-hidden="true"></span><span class="full">' + connWords() + '</span></div>';
   return '<div class="conn warn" title="The board lost its connection to the server"><span class="lamp warn" aria-hidden="true"></span><span class="full">' + connWords() + '</span><span class="short">Offline</span></div>';
@@ -1784,7 +1922,7 @@ function renderRail() {
   $('#rail').innerHTML =
     '<div class="brand"><i aria-hidden="true"></i><b>MINIONS</b></div>' +
     '<div class="loop" title="' + esc(loopName(st) + ' · ' + (b.root || '')) + '"><b>' + esc(loopName(st)) + '</b><small>' + esc(shortPath(b.root)) + '</small></div>' +
-    '<nav class="nav" aria-label="Screens">' + SCREENS.map((s) => '<a href="#/' + s.id + '" data-k="nav-' + s.id + '"' + (S.screen === s.id ? ' aria-current="page"' : '') + ' title="' + s.label + ' · G then ' + s.key.toUpperCase() + '">' + ic(s.id) + '<span class="nl">' + s.label + '</span>' + navInd(s.id) + '<kbd class="hk" aria-hidden="true">G ' + s.key.toUpperCase() + '</kbd></a>').join('') + '</nav>' +
+    '<nav class="nav" aria-label="Screens">' + SCREENS.map((s) => '<a href="#/' + screenPath(s.id) + '" data-k="nav-' + s.id + '"' + (S.screen === s.id ? ' aria-current="page"' : '') + ' title="' + s.label + ' · G then ' + s.key.toUpperCase() + '">' + ic(s.id) + '<span class="nl">' + s.label + '</span>' + navInd(s.id) + '<kbd class="hk" aria-hidden="true">G ' + s.key.toUpperCase() + '</kbd></a>').join('') + '</nav>' +
     '<div class="railfoot">' +
       '<section class="eng bare" aria-label="Engine" data-k="rail-engine"><div class="eng-row"><span class="lamp ' + w.lamp + '" aria-hidden="true"></span><b>' + esc(w.word) + '</b></div><div class="eng-sub">' + esc(sub) + '</div>' +
       '<p class="ro-note">Read only. Agents change the board: tell yours what you want.</p></section>' +
@@ -1794,9 +1932,9 @@ function renderRail() {
 function renderTabbar() {
   if (S.mode !== 'phone') { $('#tabbar').innerHTML = ''; return; }
   const L = S.M;
-  const item = (id, label, extra) => '<a href="#/' + id + '"' + (S.screen === id ? ' aria-current="page"' : '') + ' data-k="tb-' + id + '">' + ic(id) + label + (extra || '') + '</a>';
+  const item = (id, label, extra) => '<a href="#/' + screenPath(id) + '"' + (S.screen === id ? ' aria-current="page"' : '') + ' data-k="tb-' + id + '">' + ic(id) + label + (extra || '') + '</a>';
   const n = thingsOnYou(L);
-  $('#tabbar').innerHTML = item('work', 'Work') + item('turn', 'For you', n ? '<span class="badge">' + n + '</span>' : '') + item('rules', 'Rules') + item('health', 'Health');
+  $('#tabbar').innerHTML = item('work', 'Work') + item('requirements', 'Requirements') + item('turn', 'For you', n ? '<span class="badge">' + n + '</span>' : '') + item('rules', 'Rules') + item('health', 'Health');
 }
 
 function hdr(kicker, title, sub, tools) {
@@ -1805,10 +1943,6 @@ function hdr(kicker, title, sub, tools) {
 function globalTools() {
   return '<button type="button" class="btn icon quiet" data-act="palette" data-k="h-pal" title="Find (' + MOD + ' K)" aria-label="Find, ' + MOD + ' K">' + ic('search') + '</button>' +
     '<button type="button" class="btn icon quiet hide-ph" data-act="keys" data-k="h-keys" title="Keys (?)" aria-label="All keys">' + ic('help') + '</button>';
-}
-function primaryBtn(label, act, key, opts) {
-  opts = opts || {};
-  return '<button type="button" class="btn primary" data-act="' + act + '" data-k="h-primary"' + (opts.disabled ? ' aria-disabled="true"' : '') + (opts.title ? ' title="' + esc(opts.title) + '"' : '') + '>' + (opts.icon ? ic(opts.icon) : '') + label + (key ? '<kbd>' + key + '</kbd>' : '') + '</button>';
 }
 const SEP = '<span class="sep">·</span>';
 function renderHeader() {
@@ -1827,7 +1961,7 @@ function renderHeader() {
       for (let x = t.parent; x && X.tags[x]; x = X.tags[x].parent) up.unshift(x);
       const kicker = '<a class="crumb" href="#/' + focusPath(null) + '" data-k="h-all">All work</a> › ' + up.map((x) => '<a class="crumb" href="#/' + focusPath(x) + '" data-k="h-up-' + esc(x) + '">' + esc(x) + '</a> › ').join('');
       const you = t.owner ? '<a class="lnk gold" href="#/turn" data-k="h-you">' + t.owner + ' wait' + (t.owner === 1 ? 's' : '') + ' on you here</a>' : 'Nothing waits on you here';
-      hdr(kicker, esc(S.focus), [t.title ? esc(t.title) : '', t.done + ' of ' + t.all + ' done', you, '<a class="lnk" href="#/' + planPath(S.focus) + '" data-k="h-details">Its rules and details</a>'].filter(Boolean).join(SEP), '');
+      hdr(kicker, esc(S.focus), [t.title ? esc(t.title) : '', t.done + ' of ' + t.all + ' done', you, '<a class="lnk" href="#/' + planPath(S.focus) + '" data-act="wdetails" data-k="h-details">Its rules and details</a>'].filter(Boolean).join(SEP), '');
     } else {
       const done = X.P.list.filter((r) => PLAN_DONE.includes(r.column)).length;
       hdr('Work', X.left ? plural(X.left, 'card') + ' left' : X.P.list.length ? 'No cards left' : 'No cards yet', (n ? '<a class="lnk gold" href="#/turn" data-k="h-you">' + n + ' wait' + (n === 1 ? 's' : '') + ' on you</a>' : 'Nothing waits on you') + SEP + done + ' done', '');
@@ -1844,13 +1978,27 @@ function renderHeader() {
       const own = live.filter((r) => !r.boundary && r.by === 'owner').length, theirs = live.filter((r) => !r.boundary && r.by !== 'owner').length, bounds = live.filter((r) => r.boundary).length;
       hdr('Rules', live.length ? plural(live.length, 'rule') + ' in force' : 'No rules yet', '<span class="rlegend" data-k="r-legend"><span class="rq-mark">“</span> your words ' + own + SEP + '<span class="rq-mark a"></span> an agent’s ' + theirs + SEP + '<span class="rq-mark b"></span> boundary ' + bounds + '</span>', '');
     }
+  } else if (s === 'requirements') {
+    const d = qData();
+    const t = d && d.totals;
+    const br = d && S.reqKey && S.req[S.reqKey] && S.req[S.reqKey].data ? d.branch : null;
+    if (S.reqKey) {
+      const up = br ? br.up || [] : [];
+      const kicker = '<a class="crumb" href="#/requirements" data-k="h-all">All requirements</a> › ' + up.map((x) => '<a class="crumb" href="#/' + reqPath(x.key) + '" data-k="h-up-' + esc(x.key) + '">' + esc(x.tag || x.no) + '</a> › ').join('');
+      hdr(kicker, esc(qName(S.reqKey)), br ? esc(br.kind === 'tag' ? br.title || 'A tag' : br.title) : 'Reading the branch…', '');
+    } else if (!t) hdr('Requirements', 'Reading the tree…', '', '');
+    else {
+      const st = t.stages || {};
+      const bits = ['agreed', 'delivered', 'proposed', 'pruned'].filter((k) => st[k]).map((k) => st[k] + ' ' + k);
+      hdr('Requirements', t.requirements ? plural(t.requirements, 'requirement') : 'No requirements yet', [bits.join(' · '), t.you ? '<a class="lnk gold" href="#/turn" data-k="h-you">' + t.you + ' wait' + (t.you === 1 ? 's' : '') + ' on you</a>' : 'Nothing waits on you here', plural(t.defects, 'defect') + ' inside what is agreed', plural(t.pruned, 'pruning') + ' in force'].filter(Boolean).join(SEP), '');
+    }
   } else if (s === 'health') {
     const n = healthLook(L);
     hdr('Health', n ? plural(n, 'thing') + ' to look at' : 'No signs of drift', healthTiles(L).length + ' indicators' + SEP + 'computed from the record and the target each time the board changes', '');
   }
 }
 
-const KIND = { task: ['Your task', 'check'], stop: ['Work stopped', 'pause'], question: ['Question', 'question'], tick: ['Your tick', 'tick'], idea: ['Idea', 'ideas'], merge: ['To merge', 'check'] };
+const KIND = { task: ['Your task', 'check'], stop: ['Work stopped', 'pause'], question: ['Question', 'question'], tick: ['Your tick', 'tick'], idea: ['Idea', 'ideas'], merge: ['To merge', 'check'], change: ['Change above', 'ideas'] };
 function kindOf(w) { return w.tick ? 'tick' : KIND[w.kind] ? w.kind : 'question'; }
 function itemName(w) { return w.stop ? (w.stop === 'engine' ? 'engine' : w.stop === 'credit' ? 'credit' : w.name || w.label) : w.name || w.label || w.item || ''; }
 function itemTitle(w) {
@@ -1861,13 +2009,14 @@ function itemTitle(w) {
 }
 function waitsWord(w) {
   const n = w.held.length;
+  if (w.kind === 'change') return '<b>the earlier text holds</b>';
   return w.stop ? '<b>all work waits</b>' : n ? '<b>' + plural(n, 'card') + ' wait' + (n === 1 ? 's' : '') + '</b>' : 'nothing waits';
 }
 function sinceWord(w) {
   if (!isFinite(w.since)) return '';
   const when = tm(new Date(w.since).toISOString());
   if (w.kind === 'question') return (w.by ? 'asked by ' + esc(whoText(w.by)) + ' ' : 'asked ') + when;
-  if (w.kind === 'idea') return 'proposed ' + when;
+  if (w.kind === 'idea' || w.kind === 'change') return 'proposed ' + when;
   if (w.kind === 'merge') return 'looked at ' + when;
   if (w.kind === 'stop') return 'since ' + when;
   return 'since ' + when;
@@ -1900,12 +2049,14 @@ function meanwhileText(w) {
     return held ? 'Until you answer, ' + held.toLowerCase() + '.' : 'Nothing waits for your answer, and nothing is done about it.';
   }
   if (w.kind === 'idea') return 'Nobody works on it until you accept it.';
+  if (w.kind === 'change') return 'Until you answer, the earlier text holds.';
   if (w.kind === 'task') return held ? cap(held.toLowerCase()) + ' until it is done.' : 'Nothing waits for it.';
   if (w.kind === 'merge') return w.held.length ? cardsWord(w.held) + (w.held.length === 1 ? ' lands' : ' land') + ' once it is merged.' : 'Nothing else waits for it.';
   if (w.stop) { const n = w.held.length; return n ? plural(n, 'card') + ' in Ready and in work ' + (n === 1 ? 'waits' : 'wait') + ': ' + esc(heldText(w.held.slice(0, 3))) + (n > 3 ? ' and ' + (n - 3) + ' more' : '') + '.' : 'Nothing waits.'; }
   return held ? held + '.' : 'Nothing waits.';
 }
 function whyHtml(w) {
+  if (w.kind === 'change') return '<section class="sec"><h3 class="lbl">What it touches</h3><ul class="muted" data-k="change-touches">' + (w.touches || []).map((l) => '<li>' + esc(l) + '</li>').join('') + '</ul></section>';
   if (w.kind === 'question' && w.parts && w.parts.complete && w.parts.context) return '<section class="sec"><h3 class="lbl">' + (w.tick ? 'Why' : 'What it is about') + '</h3><p data-k="ctx">' + esc(w.parts.context) + '</p></section>';
   if (w.kind === 'idea') return '<section class="sec"><h3 class="lbl">Why</h3><p data-k="idea-title">Card ' + esc(w.card) + ': ' + esc(w.title) + '</p>' + (w.why ? '<p class="muted" data-k="idea-why">' + esc(w.why) + '</p>' : '') + '</section>';
   if (w.kind === 'task') return '<section class="sec"><h3 class="lbl">Why</h3><p data-k="task-why">' + (w.plain ? 'Card ' + esc(w.task) + ': ' + esc(w.title) + '. ' : '') + esc(w.why || 'Only you can do it.') + (w.proposed ? ' <span class="muted">Proposed by ' + esc(whoText(w.by) || 'an agent') + '.</span>' : '') + '</p></section>';
@@ -1972,13 +2123,11 @@ function vTurn() {
 function dayIntakeHtml(i) {
   if (!i) return '';
   const did = { taken: 'Taken into Ready', put: 'Put away', dropped: 'Dropped', handed: 'Given back to the agents' };
+  const ruleRows = (i.rules || []).map((r) => '<li class="dl-row" data-k="dl-' + esc(r.label) + '"><span class="dl-what">Your rule narrowed</span><span class="dl-card">' + esc(r.label) + ' · ' + esc(r.text) + '</span><span class="dl-card">by ' + esc(r.by) + ', ' + esc(r.reach) + '</span>' +
+    (r.say ? '<span class="dl-say-to" data-k="dl-undo-' + esc(r.label) + '">to undo: <code>' + esc(r.say) + '</code></span>' : '') + '</li>').join('');
   const rows = i.cards.map((c) => '<li class="dl-row" data-k="dl-' + c.no + '"><span class="dl-what">' + did[c.did] + '</span><span class="dl-card">card ' + c.no + ' · ' + esc(c.title) + '</span>' +
-    (c.undo ? '<span class="dl-say-to" data-k="dl-undo-' + c.no + '">to undo: <code>' + esc(c.no + ': ' + (c.undo === 'drop' ? 'drop' : 'bring back')) + '</code></span>' : '') + '</li>').join('') + dayRulesHtml(i.rules, '');
+    (c.undo ? '<span class="dl-say-to" data-k="dl-undo-' + c.no + '">to undo: <code>' + esc(c.no + ': ' + (c.undo === 'drop' ? 'drop' : 'bring back')) + '</code></span>' : '') + '</li>').join('') + ruleRows;
   return '<section class="dayline" aria-labelledby="dl-h"><h2 class="lbl" id="dl-h">' + esc(i.label) + '</h2><div class="dl-list" data-scroll="dayline"><ul class="olist">' + rows + '</ul>' + i.lines.map((l) => '<p class="dl-say">' + esc(l.text) + '</p>').join('') + '</div></section>';
-}
-function dayRulesHtml(rules, key) {
-  return (rules || []).map((r) => '<li class="dl-row" data-k="dl-' + key + esc(r.label) + '"><span class="dl-what">Your rule narrowed</span><span class="dl-card">' + esc(r.label) + ' · ' + esc(r.text) + '</span><span class="dl-card">by ' + esc(r.by) + ', ' + esc(r.reach) + '</span>' +
-    (r.say ? '<span class="dl-say-to" data-k="dl-undo-' + key + esc(r.label) + '">to undo: <code>' + esc(r.say) + '</code></span>' : '') + '</li>').join('');
 }
 function stageKey(it) { if (!it) return ''; return it.id + '|' + (it.cards || []).join(',') + '|' + (it.say || []).length; }
 function renderTurnSides() {
@@ -2013,7 +2162,7 @@ function lookItem(l, it, exUrl) {
   if (!l.plan && !l.changes) return '<li><a href="' + esc(l.url || exUrl(l.exhibit)) + '" target="_blank" rel="noopener noreferrer">' + esc(l.url || l.exhibit) + '</a></li>';
   const cards = l.cards || [];
   const name = l.plan ? 'The branch ' + (l.title ? l.title + ' (' + l.plan + ')' : l.plan) : 'What changed on Work';
-  const facts = l.plan ? plural(cards.length, 'card') + ' · ' + l.accepted + ' already accepted' : cards.length ? plural(cards.length, 'card') + ' changed ' + (l.start ? 'since the board started' : 'since you last marked the changes seen') : 'nothing changed since you last marked the changes seen';
+  const facts = l.plan ? plural(cards.length, 'card') + ' · ' + l.accepted + ' already accepted' : cards.length ? plural(cards.length, 'card') + ' changed ' + (l.start ? 'since the board started' : sinceWords()) : 'nothing changed ' + sinceWords();
   const rows = cards.map((c) => '<li class="qpr" data-k="look-card-' + c.no + '"><span class="ref">card ' + c.no + '</span><span class="qpt">' + esc(c.title) + (c.plain ? '<small>' + esc(c.plain) + '</small>' : '') + '</span><span class="qpw">' + esc(l.changes ? (c.kinds || []).join(', ') : c.word) + '</span></li>').join('');
   const at = it.boardUrl ? '#' + it.boardUrl : '#/';
   const to = at + 'work' + (l.plan ? '/' + encodeURIComponent(l.plan).replace(/%3A/gi, ':') : l.changes ? '?view=changed' : '');
@@ -2026,50 +2175,7 @@ function critList(criteria) {
   return '<ul class="crits">' + criteria.map((k) => { const e = k.evidence || { level: 'pending', text: '' }; const parts = splitCrit(e.text || ''); const detail = noUrl(String(parts.rest || '').indexOf(k.text) === 0 ? parts.rest.slice(k.text.length).replace(/^:\s*/, '') : ''); return '<li><span class="ct">' + esc(k.text) + '</span><span class="mk">' + esc(MARK_WORD(k.by === 'run' ? (k.check ? 'run:' + k.check : 'run') : k.by)) + '</span><span class="cm">' + ev(e.level === 'pending' && k.by === 'owner' ? 'you' : e.level, detail, e.level === 'pending' && k.by === 'owner' ? 'your tick' : null) + '</span></li>'; }).join('') + '</ul>';
 }
 
-function filtered(list) {
-  const f = S.f;
-  const q = f.q.trim().toLowerCase();
-  return list.filter((c) => {
-    if (f.tags.length && !(c.tags || []).some((t) => f.tags.some((v) => (v.endsWith(':') ? t.indexOf(v) === 0 : t === v)))) return false;
-    if (f.areas.length && !f.areas.includes(c.area)) return false;
-    if (f.refs.length && !(c.refs || []).some((r) => f.refs.includes(r))) return false;
-    if (q) { const words = q.split(/\s+/); const hay = (c.no + ' ' + c.title + ' ' + (c.area || '') + ' ' + (c.tags || []).join(' ') + ' ' + (c.refs || []).join(' ') + ' ' + (c.by || '')).toLowerCase(); if (!words.every((w) => hay.includes(w))) return false; }
-    return true;
-  });
-}
-function anyFilter() { return S.f.tags.length || S.f.areas.length || S.f.refs.length || S.f.q.trim(); }
-function filterCount() { return S.f.tags.length + S.f.areas.length + S.f.refs.length; }
-const F_KEY = 'minions:filters:' + location.pathname;
-function loadFilters() {
-  let v = null;
-  try { v = JSON.parse(localStorage.getItem(F_KEY) || 'null'); } catch (e) { v = null; }
-  if (!v || typeof v !== 'object') return;
-  const strs = (x) => (Array.isArray(x) ? x.filter((y) => typeof y === 'string') : []);
-  S.f.tags = strs(v.tags); S.f.areas = strs(v.areas); S.f.refs = strs(v.refs);
-  if (['tag', 'area', 'ref', 'none'].includes(v.label)) S.f.label = v.label;
-  S.f.parked = v.parked === true;
-}
-function saveFilters() { try { localStorage.setItem(F_KEY, JSON.stringify({ tags: S.f.tags, areas: S.f.areas, refs: S.f.refs, label: S.f.label, parked: S.f.parked })); } catch (e) { /* a private window keeps the choice for this visit only */ } }
-function setF(patch) {
-  Object.assign(S.f, patch);
-  saveFilters();
-  render();
-  if ($('#fsh-t')) refreshFilters();
-}
-function openCount(pick) { const n = {}; ['requirements', 'ideas', 'considering', 'ready', 'doing', 'checking'].forEach((id) => colCards(id).forEach((c) => pick(c).forEach((k) => { n[k] = (n[k] || 0) + 1; }))); return (k) => (n[k] ? plural(n[k], 'open card') : 'no open card'); }
 const natural = (a, b) => String(a).localeCompare(String(b), undefined, { numeric: true });
-const LABELS = [['tag', 'Tag'], ['area', 'Area'], ['ref', 'Reference'], ['none', 'None']];
-Picker.define('tag', () => {
-  const L = M();
-  const fam = {};
-  L.tags.forEach((x) => { if (x.family) { const f = fam[x.family] || (fam[x.family] = { n: 0, done: 0, total: 0 }); f.n += 1; f.done += x.done; f.total += x.total; } });
-  const families = Object.keys(fam).sort(natural).map((k) => ({ value: k + ':', label: k + ' · every tag of it', note: plural(fam[k].n, 'tag') + ' · ' + fam[k].done + ' of ' + fam[k].total + ' done', meter: fam[k].total ? fam[k].done / fam[k].total : 0 }));
-  const tags = L.tags.slice().sort((a, b) => natural(a.tag, b.tag)).map((x) => ({ value: x.tag, label: x.tag, note: (x.title && x.title !== x.tag ? x.title + ' · ' : '') + x.done + ' of ' + x.total + ' done' + (x.state === 'closed' ? ' · closed' : x.state === 'parked' ? ' · put away' : ''), meter: x.total ? x.done / x.total : 0 }));
-  return { label: 'Tag', all: 'All tags', multi: true, empty: 'No card carries a tag.', value: S.f.tags, onChange: (v) => setF({ tags: v }), onDone: closeFilterSheet, options: families.concat(tags) };
-});
-Picker.define('area', () => { const L = M(); const n = openCount((c) => (c.area ? [c.area] : [])); return { label: 'Area', all: 'All areas', multi: true, empty: 'No card names an area.', value: S.f.areas, onChange: (v) => setF({ areas: v }), onDone: closeFilterSheet, options: L.areas.slice().sort(natural).map((a) => ({ value: a, label: a, note: n(a) })) }; });
-Picker.define('ref', () => { const L = M(); const n = openCount((c) => c.refs || []); return { label: 'Reference', all: 'All references', multi: true, empty: 'No card carries a reference.', value: S.f.refs, onChange: (v) => setF({ refs: v }), onDone: closeFilterSheet, options: L.refs.slice().sort(natural).map((r) => ({ value: r, label: r, note: n(r) })) }; });
-Picker.define('label', () => ({ label: 'Label on cards', all: 'Tag', multi: false, value: S.f.label, onChange: (v) => setF({ label: v }), options: LABELS.map((x) => ({ value: x[0], label: x[1] })) }));
 function batchOfCard(c) {
   const L = M() || {};
   const open = (L.doing || []).find((x) => (x.cards || []).some((k) => k.no === c.no));
@@ -2125,7 +2231,6 @@ const PLAN_AWAY = ['parked', 'dropped'];
 const TREE_NOTAG = '~notag';
 const TREE_AWAY = '~away';
 const TREE_FINISHED = '~finished';
-const TREE_SHOWN = 12;
 const TREE_AUTO = 40;
 const TREE_NAME = { '~notag': 'No tag', '~away': 'Put away', '~finished': 'Finished' };
 function loadPlanPrefs() {
@@ -2140,10 +2245,12 @@ function planOf(L) {
   const titles = L.st.titles || {};
   const rows = {};
   const list = (p.cards || []).map((c, i) => (rows[c.no] = Object.assign({ tags: [], refs: [], after: [], from: [], to: [], waits: [], look: 0, kind: 'task', plain: null, area: null }, c, { title: titles[c.no] == null ? 'card ' + c.no : titles[c.no], idx: i })));
-  const ch = S.hideWords ? { cards: [], counts: {}, others: {} } : p.changes || { cards: [], counts: {}, others: {}, start: true };
+  const ch = p.changes || { cards: [], counts: {}, others: {}, happened: [], start: true };
   const changes = {};
   ch.cards.forEach((x) => { changes[x.no] = x; });
-  return (L.planBuilt = { list, rows, ch, changes });
+  const happened = {};
+  (ch.happened || []).forEach((x) => { if (!happened[x.no]) happened[x.no] = x; });
+  return (L.planBuilt = { list, rows, ch, changes, happened });
 }
 // The tree draws what the board sends: the tags in the order work would be taken, each with its parent and its counts, and the cards in that order with their state in words.
 function treeOf(L) {
@@ -2184,33 +2291,266 @@ function treeRoots() {
   const X = treeOf(M());
   return X.roots.filter((t) => !X.parked(t) && X.tags[t].state !== 'closed');
 }
-function treeCards(key, away) {
+const W_VIEWS = { all: 'All', waiting: 'Waiting', changed: 'Changed' };
+const W_WHY = { owner: 'on you', card: 'on another card', slot: 'on a free slot', outside: 'on someone outside' };
+const PLACE_ALL = '~all';
+const PLACE_NOAREA = '~noarea';
+function wChange(no) { const P = treeOf(M()).P; return P.changes[no] || P.happened[no] || null; }
+function wWait(no) { return (treeOf(M()).T.cards[no] || {}).wait || null; }
+function wFound(r) {
+  const q = S.wq.trim().toLowerCase();
+  if (!q) return true;
+  const hay = (r.no + ' ' + r.title + ' ' + (r.plain || '') + ' ' + (r.area || '') + ' ' + r.tags.join(' ') + ' ' + r.refs.join(' ')).toLowerCase();
+  return q.split(/\s+/).every((w) => hay.includes(w));
+}
+const treeLimited = () => S.wv !== 'all' || !!S.wq.trim() || !!S.warea || !!S.wref;
+function treeMatch(r) {
+  if (S.wv === 'waiting') { const w = wWait(r.no); if (!w || (S.why.length && !S.why.includes(w))) return false; }
+  if (S.wv === 'changed' && !wChange(r.no)) return false;
+  if (S.warea && (r.area || PLACE_NOAREA) !== S.warea) return false;
+  if (S.wref && !r.refs.includes(S.wref)) return false;
+  return wFound(r);
+}
+function pickKey() { return S.focus || S.branchSel || S.defPlace || null; }
+function placeRows(key, part) {
   const X = treeOf(M());
-  const list = key === TREE_NOTAG ? X.noTag : key === TREE_AWAY ? X.awayCards : key === TREE_FINISHED ? [] : X.own[key] || [];
+  let list;
+  if (!key || key === PLACE_ALL) list = X.P.list;
+  else if (key === TREE_NOTAG) list = X.noTag;
+  else if (key === TREE_AWAY) list = X.P.list.filter((r) => r.column === 'parked' || r.tags.some((t) => X.inParked(t)));
+  else if (key === TREE_FINISHED) {
+    const under = new Set();
+    treeKids(TREE_FINISHED).forEach((t) => branchTags(t).forEach((x) => under.add(x)));
+    list = X.P.list.filter((r) => r.tags.some((t) => under.has(t)));
+  } else if (part) list = (X.own[key] || []).filter((r) => (r.area || PLACE_NOAREA) === part);
+  else { const tags = branchTags(key); list = X.P.list.filter((r) => r.tags.some((t) => tags.has(t))); }
+  const away = key === TREE_AWAY || (!!X.tags[key] && X.inParked(key));
+  return list.filter((r) => X.open(r) || PLAN_DONE.includes(r.column) || (away && r.column === 'parked') || (S.wv === 'changed' && r.column === 'dropped'));
+}
+function placeHas(key, no) { return placeRows(key, key === S.focus ? S.part : null).some((r) => r.no === no); }
+function placeTally(key, part) {
+  const X = treeOf(M());
+  const rows = placeRows(key, part).filter(treeMatch);
+  const open = rows.filter((r) => !PLAN_DONE.includes(r.column));
+  const tone = (r) => (X.T.cards[r.no] || {}).tone;
   return {
-    rows: list.filter((r) => X.open(r) || (away && r.column === 'parked')),
-    done: list.filter((r) => PLAN_DONE.includes(r.column)).sort((a, b) => byCardNo(b.no, a.no))
+    open: open.length,
+    done: rows.length - open.length,
+    owner: open.filter((r) => tone(r) === 'owner').length,
+    back: open.filter((r) => tone(r) === 'back').length
   };
 }
-const treeLimited = () => anyFilter() || S.planChanged;
-function treeMatch(r) { return (!S.planChanged || !!treeOf(M()).P.changes[r.no]) && (!anyFilter() || filtered([Object.assign({}, r, { title: r.title + ' ' + (r.plain || '') })]).length > 0); }
-function treeHits(key, away, seen) {
-  seen = seen || new Set();
-  if (seen.has(key)) return 0;
-  seen.add(key);
-  const c = treeCards(key, away);
-  return c.rows.concat(c.done).filter(treeMatch).length + treeKids(key, away || key === TREE_AWAY).reduce((n, t) => n + treeHits(t, away || key === TREE_AWAY, seen), 0);
+function placeMarks(t) { return treeMarks({ owner: t.owner, back: t.back }); }
+function placeAreas(tag) {
+  const X = treeOf(M());
+  const names = [...new Set((X.own[tag] || []).map((r) => r.area).filter(Boolean))];
+  return names.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
 }
-const treeAuto = () => treeLimited() && S.treeHits <= TREE_AUTO;
-// A branch the limit opened by itself folds on a tap until the limit changes (design 5.5).
+function placeRel(r, key) {
+  const X = treeOf(M());
+  const stop = key && X.tags[key] ? key : null;
+  const inside = stop ? branchTags(stop) : null;
+  const area = r.area ? '<span class="wa">' + esc(r.area) + '</span>' : '';
+  const paths = r.tags.filter((t) => X.tags[t] && (!inside || inside.has(t))).map((t) => {
+    const up = [];
+    for (let x = t; x && X.tags[x] && x !== stop; x = X.tags[x].parent) up.unshift(x);
+    return up;
+  });
+  if (!paths.length) return area;
+  return paths.map((up) => up.map((x) => esc(x)).concat(area ? [area] : []).join(' › ')).join(' · ');
+}
+function wStage(r) {
+  const tone = (treeOf(M()).T.cards[r.no] || {}).tone;
+  if (tone === 'owner') return 0;
+  if (tone === 'back') return 1;
+  if (tone === 'work') return 2;
+  return r.column === 'checking' ? 3 : 4;
+}
+function placeCrumb(key, part) {
+  const X = treeOf(M());
+  if (!key || key === PLACE_ALL) return '<span class="here">All work</span>';
+  if (TREE_NAME[key]) return '<span class="here">' + esc(TREE_NAME[key]) + '</span>';
+  const up = [];
+  for (let x = key; x && X.tags[x]; x = X.tags[x].parent) up.unshift(x);
+  const steps = up.map((x) => ({ label: x, arg: x }));
+  if (part) steps.push({ label: part === PLACE_NOAREA ? 'No area' : part, arg: key + '|' + part });
+  return steps.map((s, i) => '<button type="button" data-act="wplace" data-arg="' + esc(s.arg) + '" data-k="wc-' + esc(s.arg) + '"' + (i === steps.length - 1 ? ' aria-current="true"' : '') + '>' + esc(s.label) + '</button>').join('<span class="gt">›</span>');
+}
+function placeDesc(key, part) {
+  const X = treeOf(M());
+  if (!key || key === PLACE_ALL) return 'Every open card, with the ones that wait on you first.';
+  if (TREE_NAME[key]) return treeSubtitle(key, {});
+  if (part) return (part === PLACE_NOAREA ? 'Cards with no area' : 'The area ' + part) + ' under ' + key + '.';
+  return (X.tags[key] && X.tags[key].title) || '';
+}
+function areaRow(tag, area, depth) {
+  const t = placeTally(tag, area);
+  const chosen = S.focus === tag && S.part === area;
+  if (!t.open && !chosen && (!treeLimited() || !t.done)) return '';
+  const name = area === PLACE_NOAREA ? 'No area' : area;
+  const arg = tag + '|' + area;
+  return '<div class="tb d' + Math.min(depth, 4) + ' leaf" data-branch="' + esc(arg) + '"><div class="rw' + (chosen ? ' on' : '') + '"><span class="ch nil" aria-hidden="true"></span>' +
+    '<button type="button" class="trow rb" data-act="wplace" data-arg="' + esc(arg) + '" data-k="wp-' + esc(arg) + '"' + (chosen ? ' aria-current="true"' : '') + ' aria-label="' + esc(name + ' in ' + tag + '. ' + plural(t.open, 'open card')) + '">' +
+    '<span class="nm area">' + esc(name) + '</span><span class="mks">' + placeMarks(t) + '</span><span class="ct">' + (t.open || '') + '</span></button></div></div>';
+}
+// Spec 10: while a view or the field limits the tree, a branch opens by itself when forty cards or fewer match, and above that it stays
+// closed with its counts until he opens it. A tap folds a branch the limit opened, and the fold holds until the limit changes.
+function treeAuto() { return treeLimited() && S.treeAll <= TREE_AUTO; }
 function treeShut() {
-  const sig = JSON.stringify([S.f.tags, S.f.areas, S.f.refs, S.f.q.trim(), S.planChanged, S.focus]);
-  if (S.treeShutSig !== sig) { S.treeShutSig = sig; S.treeShut = new Set(); }
+  const sig = JSON.stringify([S.wv, S.why, S.wq.trim(), S.warea, S.wref]);
+  if (S.treeShutSig !== sig) { S.treeShutSig = sig; S.treeShut = new Set(); S.treeLim = new Set(); }
   return S.treeShut;
 }
-function treeIsOpen(key, away) {
-  if (treeAuto()) return treeHits(key, away) > 0 && !treeShut().has(key);
+function treeLimOpen() { treeShut(); return S.treeLim; }
+function treeIsOpen(key) {
+  if (treeLimited()) return treeAuto() ? !treeShut().has(key) : treeLimOpen().has(key);
   return S.treeOpen.has(key);
+}
+function placeHits(key) { const t = placeTally(key, null); return t.open + t.done; }
+// Spec 10: a chain of branches that each hold one matching branch and no matching card of their own shares one row, down to the branch
+// that holds the rest. The row is opened and folded at its foot.
+function treeJoined(key, away) {
+  const X = treeOf(M());
+  const chain = [key];
+  let last = key, under = away;
+  while (treeLimited() && key.charAt(0) !== '~') {
+    if ((X.own[last] || []).some((r) => (X.open(r) || PLAN_DONE.includes(r.column)) && treeMatch(r))) break;
+    const kids = treeKids(last, under).filter((k) => placeHits(k) > 0);
+    if (kids.length !== 1) break;
+    under = under || X.parked(kids[0]);
+    last = kids[0];
+    chain.push(last);
+  }
+  return { chain, last, away: under };
+}
+function placeBranch(key, depth, away) {
+  const X = treeOf(M());
+  const limited = treeLimited();
+  const t = placeTally(key, null);
+  if (limited && !t.open && !t.done) return '';
+  const live = X.tags[key] && X.tags[key].state !== 'closed' && !X.inParked(key);
+  if (!limited && live && !t.open && !(pickKey() && (pickKey() === key || branchTags(key).has(pickKey())))) return '';
+  const J = limited ? treeJoined(key, away) : { chain: [key], last: key, away };
+  const last = J.last;
+  const open = limited ? treeIsOpen(last) : S.treeOpen.has(key);
+  const areaOn = (a) => { const u = placeTally(last, a); return u.open + u.done > 0; };
+  const kids = treeKids(last, J.away).filter((k) => !limited || placeHits(k) > 0);
+  const areas = X.tags[last] ? placeAreas(last).filter((a) => !limited || areaOn(a)) : [];
+  const more = kids.length > 0 || areas.length > 0;
+  const chosen = key === PLACE_ALL ? !pickKey() : TREE_NAME[key] ? S.branchSel === key : J.chain.includes(pickKey()) && !S.part;
+  const name = J.chain.map((k) => TREE_NAME[k] || k).join(' › ');
+  const label = name + '. ' + plural(t.open, 'open card') + (t.owner ? ', ' + plural(t.owner, 'card waits', 'cards wait') + ' on you' : '') + (t.back ? ', ' + plural(t.back, 'card came back', 'cards came back') : '');
+  const chev = more
+    ? '<button type="button" class="ch" data-act="wtoggle" data-arg="' + esc(last) + '" data-k="wt-' + esc(last) + '" aria-expanded="' + open + '" aria-label="' + esc((open ? 'Close ' : 'Open ') + name) + '">›</button>'
+    : '<span class="ch nil" aria-hidden="true"></span>';
+  const row = '<div class="rw' + (chosen ? ' on' : '') + '">' + chev +
+    '<button type="button" class="trow rb" data-act="wplace" data-arg="' + esc(last) + '" data-k="wp-' + esc(last) + '"' + (chosen ? ' aria-current="true"' : '') + ' aria-label="' + esc(label) + '">' +
+    '<span class="nm' + (TREE_NAME[key] ? ' dim' : '') + '">' + esc(name) + '</span><span class="mks">' + placeMarks(t) + '</span><span class="ct">' + (t.open || '') + '</span></button></div>';
+  const body = open && more
+    ? '<div class="kids">' + kids.map((k) => placeBranch(k, depth + 1, J.away || X.parked(k))).join('') + areas.map((a) => areaRow(last, a, depth + 1)).join('') + '</div>'
+    : '';
+  return '<div class="tb d' + Math.min(depth, 4) + (open && more ? ' open' : '') + '" data-branch="' + esc(key) + '"' + (J.chain.length > 1 ? ' data-joined="' + esc(J.chain.join(' ')) + '"' : '') + '>' + row + body + '</div>';
+}
+function placesHtml() {
+  const X = treeOf(M());
+  const pick = pickKey();
+  const t = placeTally(PLACE_ALL, null);
+  S.treeAll = treeLimited() ? t.open + t.done : 0;
+  const all = '<div class="tb d0" data-branch="' + PLACE_ALL + '"><div class="rw' + (!pick ? ' on' : '') + '"><span class="ch nil" aria-hidden="true"></span>' +
+    '<button type="button" class="trow rb" data-act="wplace" data-arg="' + PLACE_ALL + '" data-k="wp-all"' + (!pick ? ' aria-current="true"' : '') + ' aria-label="' + esc('All work. ' + plural(t.open, 'open card')) + '">' +
+    '<span class="nm dim">All work</span><span class="mks">' + placeMarks(t) + '</span><span class="ct">' + (t.open || '') + '</span></button></div></div>';
+  const parts = [];
+  treeRoots().forEach((r) => parts.push(placeBranch(r, 0, false)));
+  parts.push(all);
+  if (X.noTag.some((r) => X.open(r) || PLAN_DONE.includes(r.column))) parts.push(placeBranch(TREE_NOTAG, 0, false));
+  if (treeKids(TREE_AWAY).length || X.awayCards.length) parts.push(placeBranch(TREE_AWAY, 0, true));
+  if (treeKids(TREE_FINISHED).length) parts.push(placeBranch(TREE_FINISHED, 0, false));
+  return '<nav class="wplaces tree" id="wplaces" data-scroll="places" aria-label="Places">' + parts.join('') + '</nav>';
+}
+function wCardRow(r, key, extra) {
+  if (extra === undefined) { const evs = treeEvidenceSpans(r); extra = evs ? '<span class="meta ev-line"><span class="pev">' + evs + '</span></span>' : ''; }
+  const X = treeOf(M());
+  const live = treeOf(V()).P.rows[r.no] || r;
+  const text = live.plain || live.title;
+  const req = r.kind === 'requirement';
+  const pk = key || PLACE_ALL;
+  const x = S.wv === 'changed' ? X.P.changes[r.no] : null;
+  const hp = S.wv === 'changed' ? X.P.happened[r.no] : null;
+  const chosen = S.sel === r.no;
+  const done = PLAN_DONE.includes(r.column) || treeLive(r).tone === 'done';
+  const cls = (req ? ' rq' : '') + (done ? ' done' : '') + (x && x.struck ? ' gone' : '') + (x || hp ? ' chg' : '');
+  const meta = [treeState(r)];
+  if (req) {
+    const q = (M().requirements || []).find((y) => y.no === r.no);
+    if (q) meta.push('<span class="al2">' + q.done + ' of ' + (q.cut || []).length + ' cut cards done</span>');
+    const built = planBuiltEarlier(r.no);
+    if (built.length) meta.push('<span class="al2">' + esc(built.length === 1 ? 'card ' + built[0] + ' was built to its earlier text, until someone confirms it' : 'cards ' + built.join(', ') + ' were built to its earlier text, until someone confirms them') + '</span>');
+  }
+  const rel = placeRel(r, key);
+  const early = planEarlier(r.no);
+  if (early.length) meta.push('<span class="al2">built to the earlier text of requirement ' + esc(early.join(', ')) + ', until someone confirms it</span>');
+  if (x) meta.push('<span class="cm">' + planMarks(x) + '</span>');
+  if (hp) meta.push('<span class="cm"><span class="pchg ' + hp.kind + '">' + (hp.kind === 'done' ? 'done' : 'came back') + '</span></span>');
+  const evWords = treeEvidenceLevels(r).map(([l, n]) => n + ' ' + l).join(', ');
+  const btn = '<button type="button" class="trow rb" data-act="tcard" data-arg="' + esc(pk) + '|' + r.no + '" data-k="tc-' + esc(pk) + '-' + r.no + '"' + (chosen ? ' aria-current="true"' : '') +
+    ' aria-label="Card ' + r.no + ': ' + esc(text) + '. ' + esc(treeLive(r).text) + (req ? '. A requirement' : '') + (evWords ? '. Evidence: ' + esc(evWords) : '') + '">' +
+    '<span class="no">' + r.no + '</span><span class="tx"><span class="pl">' + esc(text) + '</span>' + (req ? '<span class="tchip">requirement</span>' : '') + (rel ? '<span class="rel">' + rel + '</span>' : '') + '</span>' +
+    '<span class="meta">' + meta.join('') + '</span>' + (extra || '') + '</button>';
+  return '<div class="cd' + cls + '"' + (x ? ' data-chg="' + esc(x.kinds.join(' ')) + '"' : '') + '><div class="rw' + (chosen ? ' on' : '') + '">' + btn + '</div></div>';
+}
+function liveRow(r) { return treeOf(V()).P.rows[r.no] || r; }
+function treeEvidenceLevels(r) {
+  const lv = liveRow(r).levels || [];
+  return ['seen', 'said', 'failed', 'pending'].filter((l) => lv.includes(l)).map((l) => [l, lv.filter((x) => x === l).length]);
+}
+function treeEvidenceSpans(r) {
+  return treeEvidenceLevels(r).map(([l, n]) => ev(l, '', n + ' ' + l)).join(' ');
+}
+function treeDoneRow(r, key) {
+  const d = liveRow(r);
+  const evs = treeEvidenceSpans(r);
+  const landed = d.landed ? (d.landed.commit ? 'landed ' + d.landed.commit : 'declared done') + ' · ' + (sameDay(ms(d.landed.at), now()) ? clock(ms(d.landed.at)) : dayLabel(ms(d.landed.at))) : '';
+  const extra = [evs ? '<span class="pev">' + evs + '</span>' : '', landed ? '<span class="al2 mono">' + esc(landed) + '</span>' : '', d.proof ? '<span class="al2 mono" title="' + esc(d.proof.text) + '">proof ' + esc(d.proof.run) + '</span>' : ''].join('');
+  return wCardRow(r, key, extra ? '<span class="meta">' + extra + '</span>' : '');
+}
+function cardsHtml() {
+  const X = treeOf(M());
+  if (!X.P.list.length) return '<section class="wcards tree" id="wcards" data-scroll="cards" aria-label="Cards"><div class="empty" data-k="tree-empty"><span><b>No cards yet.</b>Tell an agent in the chat what you want built. Its cards show here.</span></div></section>';
+  const key = pickKey();
+  const rows = placeRows(key, key && X.tags[key] ? S.part : null);
+  const shown = rows.filter((r) => !PLAN_DONE.includes(r.column) && treeMatch(r)).sort((a, b) => wStage(a) - wStage(b) || X.byRank(a, b));
+  const done = rows.filter((r) => PLAN_DONE.includes(r.column)).sort((a, b) => byCardNo(b.no, a.no));
+  const doneShown = done.filter(treeMatch);
+  const pk = key || PLACE_ALL;
+  const limited = treeLimited();
+  const opened = limited || S.treeDone.has(pk);
+  S.treeHits = shown.length + doneShown.length;
+  const seg = { done: done.length, checking: 0, doing: 0, back: 0, you: 0, ready: 0 };
+  rows.filter((r) => !PLAN_DONE.includes(r.column) && X.open(r)).forEach((r) => {
+    const tone = (X.T.cards[r.no] || {}).tone;
+    if (tone === 'owner') seg.you++;
+    else if (tone === 'back') seg.back++;
+    else if (tone === 'work') seg.doing++;
+    else if (r.column === 'checking') seg.checking++;
+    else seg.ready++;
+  });
+  const total = Object.values(seg).reduce((a, b) => a + b, 0);
+  const legend = [['done', 'done', 'var(--proof)'], ['checking', 'checking', 'var(--check)'], ['doing', 'in work', 'var(--work)'], ['back', 'came back', 'var(--fail)'], ['you', 'waits on you', 'var(--gold)'], ['ready', 'queued', 'var(--gray2)']].filter(([k]) => seg[k]);
+  const bar = total ? '<div class="wprog" aria-hidden="true">' + legend.map(([k, , c]) => '<i style="width:' + (100 * seg[k] / total) + '%;background:' + c + '"></i>').join('') + '</div><div class="wleg">' + legend.map(([k, l, c]) => '<span style="--c:' + c + '"><b>' + seg[k] + '</b> ' + l + '</span>').join('') + '</div>' : '';
+  const desc = placeDesc(key, key && X.tags[key] ? S.part : null);
+  const head = '<div class="whead"><nav class="wcrumb" aria-label="Path">' + placeCrumb(key, key && X.tags[key] ? S.part : null) + '</nav>' + (desc ? '<p class="wdesc">' + esc(desc) + '</p>' : '') + bar + '</div>';
+  const doneLine = limited ? (doneShown.length ? '<p class="wdone" data-k="td-' + esc(pk) + '">' + doneShown.length + ' done</p>' : '') : done.length ? '<button type="button" class="fold wdone" data-act="tdone" data-arg="' + esc(pk) + '" data-k="td-' + esc(pk) + '" aria-expanded="' + opened + '">' + done.length + ' done · <u>' + (opened ? 'hide' : 'show') + '</u></button>' : '';
+  const plainView = !S.wq.trim() && !S.warea && !S.wref;
+  let empty = '';
+  if (!shown.length && !(opened && doneShown.length)) {
+    if (S.wv === 'changed' && plainView) empty = '<div class="empty" data-k="tree-nochange"><span><b>Nothing changed ' + esc(sinceWords()) + '.</b>' + (S.lookedAt && !S.sinceToday ? '<button type="button" class="lnk" data-act="wsince" data-k="t-today">Count from the start of today</button> · ' : '') + '<button type="button" class="lnk" data-act="wview" data-arg="all" data-k="t-all">Show all the work</button></span></div>';
+    else if (S.wv === 'waiting' && plainView) empty = '<div class="empty" data-k="tree-nowait"><span><b>Nothing waits' + (S.why.length ? ' ' + esc(S.why.map((k) => W_WHY[k]).join(' or ')) : '') + '.</b>Work that was taken in moves. <button type="button" class="lnk" data-act="wview" data-arg="all" data-k="t-all">Show all the work</button></span></div>';
+    else if (!rows.length) empty = '<div class="empty" data-k="tree-none"><span>Nothing open here.</span></div>';
+    else empty = '<div class="empty" data-k="tree-nomatch"><span><b>Nothing here matches.</b>Something is limited above. <button type="button" class="lnk" data-act="wclear" data-k="t-clear">Clear</button></span></div>';
+  }
+  const list = shown.map((r) => wCardRow(r, key)).join('');
+  const doneList = opened && doneShown.length ? '<div class="dn">' + doneShown.map((r) => treeDoneRow(r, key)).join('') + '</div>' : '';
+  return '<section class="wcards tree" id="wcards" data-scroll="cards" aria-label="Cards">' + head + (empty || '<div class="wlist">' + list + '</div>') + doneLine + doneList + '</section>';
 }
 function treeChain(key) {
   const X = treeOf(M());
@@ -2235,22 +2575,18 @@ function treePlace(no) {
 function treeReveal(key, no) {
   if (!key) return;
   treeChain(key).forEach((k) => S.treeOpen.add(k));
+  if (treeLimited()) treeChain(key).concat(no != null ? [key] : []).forEach((k) => { treeShut().delete(k); treeLimOpen().add(k); });
   if (no != null) {
     S.treeOpen.add(key);
     const X = treeOf(M());
     const r = X.P.rows[no];
     if (r && PLAN_DONE.includes(r.column)) { S.treeDone.add(key); if (X.tags[key]) loadTag(key); }
-    if (r && !PLAN_DONE.includes(r.column)) {
-      const list = treeCards(key, X.inParked(key) || key === TREE_AWAY).rows;
-      if (list.findIndex((x) => x.no === no) >= TREE_SHOWN) S.treeMore.add(key);
-      r.from.forEach((n) => S.treeOpen.add('~req:' + n));
-    }
   }
   savePlanPrefs();
 }
 function treeMarks(o) {
   return (o.owner ? '<span class="mk-you" title="' + plural(o.owner, 'card waits', 'cards wait') + ' on you">' + o.owner + '</span>' : '') +
-    (o.back ? '<span class="mk-fx" title="' + plural(o.back, 'agent') + ' came back">✕ ' + o.back + '</span>' : '') +
+    (o.back ? '<span class="mk-fx" title="' + plural(o.back, 'card', 'cards') + ' came back">✕ ' + o.back + '</span>' : '') +
     (o.work ? '<span class="mk-wk" title="' + plural(o.work, 'agent') + ' at work"><i class="lamp run" aria-hidden="true"></i>' + o.work + '</span>' : '');
 }
 function treeCountsOf(rows) {
@@ -2276,23 +2612,6 @@ function treeSubtitle(key, f) {
   if (key === TREE_FINISHED) return plural(treeKids(TREE_FINISHED).length, 'closed branch', 'closed branches');
   return f.title || '';
 }
-function treeBranch(key, depth, away) {
-  const X = treeOf(M());
-  const f = treeBranchFacts(key);
-  if (treeLimited() && !treeHits(key, away)) return '';
-  const opened = treeIsOpen(key, away);
-  const chosen = S.branchSel === key && S.sel == null;
-  const name = TREE_NAME[key] || key;
-  const special = key.charAt(0) === '~';
-  const chip = !special && f.state === 'closed' ? '<span class="tchip">closed</span>' : !special && f.state === 'parked' ? '<span class="tchip">put away</span>' : '';
-  const counts = treeLimited() ? '<span class="ct">' + treeHits(key, away) + '</span>' : '<span class="bar" aria-hidden="true"><i style="width:' + (f.all ? Math.round(100 * f.done / f.all) : 0) + '%"></i></span><span class="ct">' + f.done + '/' + f.all + '</span>';
-  const label = name + (f.title ? ', ' + f.title : '') + '. ' + f.done + ' of ' + f.all + ' done' + (f.owner ? ', ' + plural(f.owner, 'card waits', 'cards wait') + ' on you' : '') + (f.back ? ', ' + plural(f.back, 'agent') + ' came back' : '') + (f.work ? ', ' + plural(f.work, 'agent') + ' at work' : '');
-  const head = '<div class="rw' + (chosen ? ' on' : '') + '"><button type="button" class="trow rb" data-act="tbranch" data-arg="' + esc(key) + '" data-k="tb-' + esc(key) + '" aria-expanded="' + opened + '" aria-label="' + esc(label) + '"' + (chosen ? ' aria-current="true"' : '') + '>' +
-    '<span class="ch" aria-hidden="true">›</span><span class="nm' + (special ? ' dim' : '') + '">' + esc(name) + '</span>' + chip + '<span class="tt">' + esc(treeSubtitle(key, f)) + '</span>' +
-    '<span class="mks">' + treeMarks(f) + counts + '</span></button></div>';
-  return '<div class="tb d' + Math.min(depth, 4) + (opened ? ' open' : '') + '" data-branch="' + esc(key) + '">' + head + (opened ? '<div class="kids">' + treeBody(key, depth + 1, away || key === TREE_AWAY || X.parked(key)) + '</div>' : '') + '</div>';
-}
-// A row keeps the place it had when he started reading; its words come from the newest state, and a card that got done meanwhile says so where it stands (design 5.7).
 function treeLive(r) {
   const s = treeOf(V()).T.cards[r.no] || treeOf(M()).T.cards[r.no] || { text: r.word, tone: 'plain' };
   return s.tone === 'done' && !PLAN_DONE.includes(r.column) ? Object.assign({}, s, { text: 'done · just now' }) : s;
@@ -2302,96 +2621,18 @@ function treeState(r) {
   const tone = s.tone === 'work' ? ' w' : s.tone === 'back' ? ' f' : s.tone === 'owner' ? ' y' : '';
   return '<span class="st' + tone + '">' + (s.tone === 'work' ? '<i class="lamp run" aria-hidden="true"></i>' : s.tone === 'back' ? '<b aria-hidden="true">✕</b>' : '') + esc(s.text) + '</span>' + (s.holds ? '<span class="hd">holds ' + s.holds + '</span>' : '');
 }
-function treeCardRow(r, key, cut, extra) {
+// The tags whose state Work draws now: only a place's details read it, so a place shown with its details closed is not asked for.
+function workTags() {
   const X = treeOf(M());
-  const x = X.P.changes[r.no];
-  const live = treeOf(V()).P.rows[r.no] || r;
-  const text = live.plain || live.title;
-  const req = r.kind === 'requirement';
-  const rk = '~req:' + r.no;
-  const elsewhere = req ? r.to.filter((n) => !(cut || []).some((c) => c.no === n) && X.P.rows[n] && X.open(X.P.rows[n])).length : 0;
-  const fold = req && ((cut || []).length > 0 || elsewhere > 0);
-  const opened = fold && S.treeOpen.has(rk);
-  const meta = [treeState(r)];
-  if (req) {
-    const q = (M().requirements || []).find((y) => y.no === r.no);
-    if (q) meta.push('<span class="al2">' + q.done + ' of ' + (q.cut || []).length + ' cut cards done</span>');
-    const built = planBuiltEarlier(r.no);
-    if (built.length) meta.push('<span class="al2">' + esc(built.length === 1 ? 'card ' + built[0] + ' was built to its earlier text, until someone confirms it' : 'cards ' + built.join(', ') + ' were built to its earlier text, until someone confirms them') + '</span>');
-  }
-  const early = planEarlier(r.no);
-  if (early.length) meta.push('<span class="al2">built to the earlier text of requirement ' + esc(early.join(', ')) + ', until someone confirms it</span>');
-  if (x) meta.push('<span class="cm">' + planMarks(x) + '</span>');
-  const also = r.tags.filter((t) => t !== key && X.tags[t]);
-  if (also.length && key.charAt(0) !== '~') meta.push('<span class="al2">also under ' + esc(also.join(', ')) + '</span>');
-  const chosen = S.sel === r.no && S.planGroup === key;
-  const cls = (req ? ' rq' : '') + (opened ? ' open' : '') + (PLAN_DONE.includes(r.column) || treeLive(r).tone === 'done' ? ' done' : '') + (x && x.struck ? ' gone' : '') + (x ? ' chg' : '');
-  const btn = '<button type="button" class="trow rb" data-act="tcard" data-arg="' + esc(key) + '|' + r.no + '" data-k="tc-' + esc(key) + '-' + r.no + '"' + (fold ? ' aria-expanded="' + opened + '"' : '') + (chosen ? ' aria-current="true"' : '') +
-    ' aria-label="Card ' + r.no + ': ' + esc(text) + '. ' + esc(treeLive(r).text) + (req ? '. A requirement' : '') + '">' +
-    '<span class="ch' + (fold ? '' : ' nil') + '" aria-hidden="true">›</span><span class="no">' + r.no + '</span><span class="tx"><span class="pl">' + esc(text) + '</span>' + (req ? '<span class="tchip">requirement</span>' : '') + '<span class="meta">' + meta.join('') + '</span>' + (extra || '') + '</span></button>';
-  let kids = '';
-  if (opened) {
-    const cuts = (cut || []).map((c) => treeCardRow(c, key)).join('');
-    kids = '<div class="kids">' + cuts + (elsewhere ? '<p class="fold">' + plural(elsewhere, 'card') + ' cut from it ' + (elsewhere === 1 ? 'stands' : 'stand') + ' under other branches</p>' : '') + '</div>';
-  }
-  return '<div class="cd' + cls + '"' + (x ? ' data-chg="' + esc(x.kinds.join(' ')) + '"' : '') + '><div class="rw' + (chosen ? ' on' : '') + '">' + btn + '</div>' + kids + '</div>';
-}
-function treeDoneRow(r, key) {
-  const rec = S.tagData[key];
-  const d = rec && rec.data && (rec.data.rows || []).find((x) => x.no === r.no);
-  const lv = d ? (d.evidence || []).map((x) => x.level) : [];
-  const evs = ['seen', 'said', 'failed', 'pending'].filter((l) => lv.includes(l)).map((l) => ev(l, '', lv.filter((x) => x === l).length + ' ' + l)).join(' ');
-  const landed = d && d.landed ? (d.landed.commit ? 'landed ' + d.landed.commit : 'declared done') + ' · ' + (sameDay(ms(d.landed.at), now()) ? clock(ms(d.landed.at)) : dayLabel(ms(d.landed.at))) : '';
-  const extra = [evs ? '<span class="pev">' + evs + '</span>' : '', landed ? '<span class="al2 mono">' + esc(landed) + '</span>' : '', d && d.proof ? '<span class="al2 mono" title="' + esc(d.proof.text) + '">proof ' + esc(d.proof.run) + '</span>' : ''].join('');
-  return treeCardRow(r, key, null, extra ? '<span class="meta">' + extra + '</span>' : '');
-}
-function treeBody(key, depth, away) {
-  const X = treeOf(M());
-  const kids = treeKids(key, away).map((t) => treeBranch(t, depth, away || X.parked(t))).join('');
-  const c = treeCards(key, away);
-  const rows = c.rows.filter((r) => treeMatch(r) || (r.kind === 'requirement' && c.rows.some((y) => y.from.includes(r.no) && treeMatch(y))));
-  const reqs = new Set(rows.filter((r) => r.kind === 'requirement').map((r) => r.no));
-  const cutOf = {};
-  const top = [];
-  rows.forEach((r) => { const q = r.from.find((n) => reqs.has(n)); if (q != null) (cutOf[q] = cutOf[q] || []).push(r); else top.push(r); });
-  const more = top.length > TREE_SHOWN && !S.treeMore.has(key);
-  let h = kids + (more ? top.slice(0, TREE_SHOWN) : top).map((r) => treeCardRow(r, key, cutOf[r.no])).join('');
-  if (top.length > TREE_SHOWN) h += '<button type="button" class="fold" data-act="tmore" data-arg="' + esc(key) + '" data-k="tm-' + esc(key) + '" aria-expanded="' + !more + '">' + (more ? 'Show ' + (top.length - TREE_SHOWN) + ' more' : 'Show the first ' + TREE_SHOWN + ' only') + '</button>';
-  const done = c.done.filter(treeMatch);
-  if (done.length) {
-    const shown = S.treeDone.has(key);
-    h += '<button type="button" class="fold" data-act="tdone" data-arg="' + esc(key) + '" data-k="td-' + esc(key) + '" aria-expanded="' + shown + '">' + done.length + ' done · <u>' + (shown ? 'hide' : 'show') + '</u></button>';
-    if (shown) h += '<div class="dn">' + done.map((r) => treeDoneRow(r, key)).join('') + '</div>';
-  }
-  if (!h) h = '<p class="fold">' + (key === TREE_FINISHED ? 'No branch is closed yet.' : 'Nothing is left in it.') + '</p>';
-  return h;
-}
-function treeHtml() {
-  const X = treeOf(M());
-  if (!X.P.list.length) return '<div class="empty" data-k="tree-empty"><span><b>No cards yet.</b>Tell an agent in the chat what you want built. Its cards show here.</span></div>';
-  const fx = S.focus && X.tags[S.focus] ? S.focus : null;
-  S.treeHits = treeLimited() ? (fx ? treeHits(fx, X.inParked(fx)) : X.P.list.filter(treeMatch).length) : 0;
-  // A focus makes one branch the whole tree (design 5.3): its own cards and the branches below it.
-  const parts = fx ? [treeBody(fx, 0, X.inParked(fx))] : treeRoots().map((t) => treeBranch(t, 0, false));
-  if (!fx) {
-  if (X.noTag.some((r) => X.open(r) || PLAN_DONE.includes(r.column))) parts.push(treeBranch(TREE_NOTAG, 0, false));
-  if (treeKids(TREE_AWAY).length || X.awayCards.length) parts.push(treeBranch(TREE_AWAY, 0, true));
-  if (treeKids(TREE_FINISHED).length) parts.push(treeBranch(TREE_FINISHED, 0, false));
-  }
-  const shown = parts.filter(Boolean);
-  const flat = X.flat && !fx ? '<p class="hint" data-k="tree-flat">No tag has a parent yet, so this is a flat list. Ask an agent to arrange them: a release, its features, their parts.</p>' : '';
-  const only = S.planChanged ? '<p class="hint" data-k="tree-changed">Only what changed since you last looked: ' + plural(S.treeHits, 'card') + '. <a class="lnk" href="#/' + focusPath(S.focus) + '" data-k="t-all">Show all the work</a></p>' : '';
-  if (!shown.length && S.planChanged && !anyFilter()) return '<div class="empty" data-k="tree-nochange"><span><b>Nothing changed since you last looked.</b><a class="lnk" href="#/' + focusPath(S.focus) + '" data-k="t-all">Show all the work</a></span></div>';
-  if (!shown.length) return only + flat + '<div class="empty"><span><b>Nothing here matches.</b>Something is limited above. <button type="button" class="lnk" data-act="clearf">Clear</button></span></div>';
-  return only + flat + '<div class="tree" role="list" aria-label="' + (fx ? 'The branch ' + esc(fx) : 'The tree of work') + '">' + shown.join('') + '</div>';
+  const pick = pickKey();
+  const need = new Set();
+  if (S.details && pick && X.tags[pick]) need.add(pick);
+  return need;
 }
 function treeLoad() {
   if (S.screen !== 'work') return;
-  const X = treeOf(M());
-  if (S.branchSel && X.tags[S.branchSel]) loadTag(S.branchSel);
-  S.treeDone.forEach((k) => { if (X.tags[k]) loadTag(k); });
+  workTags().forEach((k) => loadTag(k));
 }
-// The tree keeps the rows it shows while he reads; their words, states, counts and marks come from the newest state (design 5.7).
 function V() { return S.M || M(); }
 const ROLE_WORD = { worker: 'Worker', reviewer: 'Reviewer', lead: 'Lead' };
 // Who is at work: one line under the header that opens in place (design 5.2). It reads the newest state.
@@ -2401,7 +2642,7 @@ function nowModel(L) {
   const touches = (cards) => !scope || (cards || []).some((n) => scope.has(n));
   const b = L.st.board || {};
   const tiles = [];
-  L.running.forEach((a) => { if (touches(a.cards)) tiles.push({ kind: 'agent', role: a.role, label: a.label, cards: a.cards || [], start: a.start, line: a.line && a.line !== a.state ? a.line : '', none: (NOCARD[a.role] || 'Work on the board') + (a.on ? ' · ' + a.on : '') }); });
+  L.running.forEach((a) => { if (touches(a.cards)) tiles.push({ kind: 'agent', role: a.role, label: a.label, cards: a.cards || [], start: a.start, line: a.line && a.line !== a.state ? a.line : '', says: a.role === 'reviewer' ? 'Being reviewed' : '', none: (NOCARD[a.role] || 'Work on the board') + (a.on ? ' · ' + a.on : '') }); });
   L.handed.forEach((h) => { if (touches(h.cards)) tiles.push({ kind: 'hand', role: 'worker', label: h.batch, cards: h.cards || [], start: h.start, session: h.session, none: 'Work on a batch' }); });
   const busy = new Set(tiles.flatMap((t) => t.cards));
   const back = [];
@@ -2445,7 +2686,9 @@ function nowTile(t, L) {
   const head = '<span class="ar">' + (t.kind === 'back' ? '<b class="x" aria-hidden="true">✕</b>' : '<i class="lamp run" aria-hidden="true"></i>') + '<b>' + (ROLE_WORD[t.role] || 'Agent') + '</b>' +
     (no == null ? '<span class="tchip">no card</span>' : '') + (isFinite(t.start) ? '<time data-since="' + t.start + '" title="Since ' + esc(clock(t.start)) + '">' + dur((now() - t.start) / 1000) + '</time>' : '') + '</span>';
   const what = '<span class="at">' + (no != null ? '<span class="no">' + no + '</span> ' + esc(row ? row.plain || row.title : titleOf(no)) + (t.cards.length > 1 ? ' <span class="andn">and ' + plural(t.cards.length - 1, 'more card') + '</span>' : '') : esc(t.none)) + '</span>';
-  const last = t.kind === 'back' ? '<span class="ab">' + esc(t.why) + '</span>' : t.session ? '<span class="al">led by the session ' + esc(t.session) + '</span>' : t.line ? '<span class="al">“' + esc(noUrl(t.line)) + '”</span>' : '';
+  const says = t.says ? '<span class="al">' + esc(t.says) + '</span>' : '';
+  const quote = t.line ? '<span class="al">“' + esc(noUrl(t.line)) + '”</span>' : '';
+  const last = t.kind === 'back' ? '<span class="ab">' + esc(t.why) + '</span>' : t.session ? '<span class="al">led by the session ' + esc(t.session) + '</span>' : says + quote;
   return '<a class="agt' + (on ? ' on' : '') + (t.kind === 'back' ? ' back' : '') + '" href="' + href + '" data-k="now-' + esc(t.label) + '" data-agent="' + esc(t.label) + '">' + head + what + last + '</a>';
 }
 function nowBody(L, m) {
@@ -2485,26 +2728,72 @@ function renderNow() {
   el.outerHTML = nowHtml();
   restoreView(v);
 }
+function wCounts() {
+  const X = treeOf(M());
+  const inF = S.focus && X.tags[S.focus] ? focusNos() : null;
+  const n = { waiting: 0, changed: 0, why: { owner: 0, card: 0, slot: 0, outside: 0 } };
+  X.P.list.forEach((r) => { if (inF && !inF.has(r.no)) return; const w = wWait(r.no); if (w) { n.waiting++; n.why[w]++; } if (wChange(r.no)) n.changed++; });
+  return n;
+}
+// The card that holds the most others back, among the work in focus.
+function wHolder() {
+  const X = treeOf(M());
+  const inF = S.focus && X.tags[S.focus] ? focusNos() : null;
+  let top = null;
+  Object.keys(X.T.cards).forEach((k) => { const no = cno(k); const h = X.T.cards[k].holds || 0; if (h && (!inF || inF.has(no)) && (!top || h > top.n)) top = { no, n: h }; });
+  return top;
+}
+function wViews() {
+  const n = wCounts();
+  const seg = '<div class="seg wviews" id="wviews" role="group" aria-label="What to show">' + Object.keys(W_VIEWS).map((k) => '<button type="button" data-act="wview" data-arg="' + k + '" data-k="wv-' + k + '" aria-pressed="' + (S.wv === k) + '">' + W_VIEWS[k] + (k !== 'all' ? ' <span class="n">' + n[k] + '</span>' : '') + '</button>').join('') + '</div>';
+  const why = S.wv === 'waiting' ? '<div class="seg wwhy" role="group" aria-label="Waits">' + Object.keys(W_WHY).map((k) => '<button type="button" data-act="wwhy" data-arg="' + k + '" data-k="ww-' + k + '" aria-pressed="' + S.why.includes(k) + '">' + W_WHY[k] + ' <span class="n">' + n.why[k] + '</span></button>').join('') + '</div>' : '';
+  return '<div class="wseg" id="wseg">' + seg + why + '</div>';
+}
+function wSuggest(L) {
+  const q = S.wq.trim().toLowerCase();
+  const none = '<div class="sugg wsugg" id="wsugg" hidden></div>';
+  if (q.length < 2 || !S.wsugg) return none;
+  const out = [];
+  (L.areas || []).filter((a) => a.toLowerCase().includes(q)).slice(0, 3).forEach((a) => out.push(['area', a, 'Area', a, 'cards in it']));
+  (L.refs || []).filter((r) => r.toLowerCase().includes(q)).slice(0, 3).forEach((r) => out.push(['ref', r, 'Ticket', r, 'cards that name it']));
+  treeOf(L).T.tags.filter((t) => t.tag.toLowerCase().includes(q)).slice(0, 3).forEach((t) => out.push(['branch', t.tag, 'Branch', t.tag, 'focus on it']));
+  if (!out.length) return none;
+  return '<div class="sugg wsugg" id="wsugg" role="list" aria-label="Limit to">' + out.map((x) => '<button type="button" data-act="wsugg" data-arg="' + x[0] + '|' + esc(x[1]) + '" data-k="ws-' + x[0] + '-' + esc(x[1]) + '"><span class="k">' + x[2] + '</span> <span class="v">' + esc(x[3]) + '</span> <span class="c">' + x[4] + '</span></button>').join('') + '</div>';
+}
+function wLimitLine() {
+  const out = [];
+  if (S.wv === 'waiting') {
+    out.push('<b>Waiting' + (S.why.length ? ' ' + esc(S.why.map((k) => W_WHY[k]).join(' or ')) : '') + '</b>');
+    const top = wHolder();
+    if (top && top.n >= 3) out.push('<a class="lnk" href="#/' + planPath(treePlace(top.no), top.no) + '" data-k="w-holder">card ' + top.no + ' holds ' + top.n + ' others</a>');
+  }
+  if (S.wv === 'changed') out.push('<b>Changed ' + esc(sinceWords()) + '</b>' + (S.lookedAt ? '<button type="button" class="lnk" data-act="wsince" data-k="w-since">' + (S.sinceToday ? 'Count from when you last looked' : 'Count from the start of today') + '</button>' : ''));
+  if (S.warea) out.push('<button type="button" class="tk" data-act="wclear" data-arg="area" data-k="w-x-area">Area ' + esc(S.warea) + ' ×</button>');
+  if (S.wref) out.push('<button type="button" class="tk" data-act="wclear" data-arg="ref" data-k="w-x-ref">Ticket ' + esc(S.wref) + ' ×</button>');
+  if (S.wq.trim()) out.push('<button type="button" class="tk" data-act="wclear" data-arg="q" data-k="w-x-q">“' + esc(S.wq.trim()) + '” ×</button>');
+  if (!out.length) return '<div class="lim" id="wlim" hidden></div>';
+  if (treeLimited()) out.push('<span data-k="w-hits">' + plural(S.treeHits, 'card') + '</span>');
+  out.push('<button type="button" class="clr lnk" data-act="wclear" data-k="w-clear">Clear</button>');
+  return '<div class="lim" id="wlim" data-k="w-lim">' + out.join('') + '</div>';
+}
 function vPlan() {
   const L = M();
-  const f = S.f;
-  const nOn = filterCount();
-  const tb = '<div class="toolbar board-filters plan-filters" role="toolbar" aria-label="Filters">' +
-    Picker.trigger('tag') + Picker.trigger('area') + (L.refs.length || f.refs.length ? Picker.trigger('ref') : '') +
-    '<label class="srch">' + ic('search') + '<input type="search" id="bsearch" data-k="bsearch" placeholder="Number or words" aria-label="Search cards" value="' + esc(f.q) + '"><kbd>/</kbd></label>' +
-    (anyFilter() ? '<button type="button" class="btn sm quiet ph-hide" data-act="clearf" data-k="f-clear">Clear filters</button>' : '') +
-    '<span class="grow"></span>' +
-    '<button type="button" class="btn ph-only" data-act="filters" data-k="f-sheet" aria-haspopup="dialog" aria-label="Filters' + (nOn ? ', ' + nOn + ' filters active' : '') + '">' + ic('filter') + 'Filters' + (nOn ? ' <span class="badge">' + nOn + '</span>' : '') + '</button></div>';
+  const tree = placesHtml() + cardsHtml();
+  const field = '<div class="rfind"><label class="srch">' + ic('search') + '<input type="search" id="bsearch" data-k="bsearch" autocomplete="off" placeholder="Number, words, ticket, area or branch" aria-label="Find cards" value="' + esc(S.wq) + '"><kbd>/</kbd></label>' + wSuggest(L) + '</div>';
+  const tb = '<div class="toolbar rtools wtools" role="toolbar" aria-label="Limit the work">' + wViews() + field + '</div>';
   const pill = S.held.work ? '<button type="button" class="pill" data-act="applyb" data-k="pill-p">' + plural(S.held.work, 'update') + ' · show</button>' : '';
   const gone = S.focusGone ? '<p class="gone" data-k="focus-gone">The branch ' + esc(S.focusGone) + ' is gone. Showing everything.</p>' : '';
   setTimeout(treeLoad, 0);
-  return nowHtml() + tb + gone + '<div class="boardmain planmain" id="planmain" data-hold="work">' + pill + '<section class="pane plan-p" aria-label="Work"><div class="pane-b" id="plan-b" data-scroll="plan">' + treeHtml() + '</div></section>' + treeDetails() + '</div>';
+  return nowHtml() + tb + wLimitLine() + gone + '<div class="boardmain planmain" id="planmain" data-hold="work">' + pill + '<section class="pane plan-p" aria-label="Work"><div class="wgrid" id="plan-b">' + tree + '</div></section>' + treeDetails() + '</div>';
 }
 function renderPlanList() {
   const b = $('#plan-b'); if (!b || S.screen !== 'work') return;
   const v = snapshotView();
   const now = $('#now'); if (now) now.outerHTML = nowHtml();
-  b.innerHTML = treeHtml();
+  b.innerHTML = placesHtml() + cardsHtml();
+  const lim = $('#wlim'); if (lim) lim.outerHTML = wLimitLine();
+  const sg = $('#wsugg'); if (sg) sg.outerHTML = wSuggest(M());
+  const seg = $('#wseg'); if (seg) seg.outerHTML = wViews();
   const old = $('#insp'), fresh = treeDetails();
   if (old && fresh) old.outerHTML = fresh;
   else if (old) old.remove();
@@ -2513,18 +2802,27 @@ function renderPlanList() {
   treeLoad();
 }
 const tagSeg = (t) => encodeURIComponent(t).replace(/%3A/gi, ':');
-// The address of Work on a card or a branch: the focus stays while what it names is inside it.
-function planPath(group, no, agent) {
-  const f = S.focus && (no != null ? focusNos().has(no) : !group || group === S.focus || focusTags().has(group)) ? S.focus : null;
+function planPath(group, no, agent, part) {
+  const pick = S.focus || S.branchSel || null;
+  const at = no != null ? (pick && placeHas(pick, no) ? pick : null) : group != null ? group : pick;
+  const pa = part !== undefined ? part : at && at === S.focus ? S.part : null;
   const q = [];
-  if (S.planChanged) q.push('view=changed');
-  if (no == null && group) q.push('branch=' + tagSeg(group));
-  else if (no == null && agent) q.push('agent=' + encodeURIComponent(agent));
+  if (S.wv !== 'all') q.push('view=' + S.wv);
+  if (S.wv === 'waiting' && S.why.length) q.push('reason=' + S.why.join(','));
+  if (S.warea) q.push('area=' + encodeURIComponent(S.warea));
+  if (S.wref) q.push('ref=' + encodeURIComponent(S.wref));
+  if (S.wq.trim()) q.push('q=' + encodeURIComponent(S.wq.trim()));
+  if (S.sinceToday) q.push('since=today');
+  if (no == null && agent) q.push('agent=' + encodeURIComponent(agent));
   if (S.now) q.push('now');
   S.keep.forEach((k) => q.push(k));
-  return 'work' + (f ? '/' + tagSeg(f) : no != null ? '/-' : '') + (no != null ? '/' + no : '') + (q.length ? '?' + q.join('&') : '');
+  const tag = at && treeOf(M()).tags[at] ? at : null;
+  if (tag && pa) q.push('part=' + encodeURIComponent(pa));
+  if (at && TREE_NAME[at]) q.push('branch=' + tagSeg(at));
+  if (S.details && no == null && at) q.push('details');
+  return 'work' + (tag ? '/' + tagSeg(tag) : no != null ? '/-' : '') + (no != null ? '/' + no : '') + (q.length ? '?' + q.join('&') : '');
 }
-function herePath() { return planPath(S.sel != null ? S.planGroup : S.branchSel, S.sel, S.sel == null && !S.branchSel ? S.agentSel : null); }
+function herePath() { return planPath(null, S.sel, S.sel == null ? S.agentSel : null); }
 function branchTags(key) {
   const X = treeOf(M());
   const out = new Set();
@@ -2540,6 +2838,7 @@ function branchNos(key) {
 }
 function focusTags() { return S.focus ? branchTags(S.focus) : new Set(); }
 function focusNos() { return S.focus ? branchNos(S.focus) : new Set(); }
+function screenPath(id) { return S.focus && (id === 'work' || id === 'rules') ? id + '/' + tagSeg(S.focus) : id; }
 function focusPath(tag) { return 'work' + (tag ? '/' + tagSeg(tag) : '') + (S.now ? '?now' : ''); }
 function agentPath(label) { return planPath(null, null, label); }
 const NOW_KEY = 'minions:now:' + location.pathname;
@@ -2589,7 +2888,7 @@ function treeDetails() {
   if (S.screen !== 'work') return '';
   if (S.agentSel) return treeAgentDetails(S.agentSel);
   if (S.sel != null) return treeCardDetails(S.sel);
-  if (S.branchSel) return treeBranchDetails(S.branchSel);
+  if (S.details && pickKey()) return treeBranchDetails(pickKey());
   return '';
 }
 function rulesMark(r) { return r.boundary ? '<span class="rq-mark b" title="A boundary"></span>' : r.by === 'owner' ? '<span class="rq-mark" title="Your words stand behind it">“</span>' : '<span class="rq-mark a" title="An agent made it without your words"></span>'; }
@@ -2680,11 +2979,19 @@ function treeTech(c) {
   if ((c.probes || []).length) t += '<section><span class="lbl">Probes</span>' + c.probes.map((p) => {
     const before = p.runs.filter((r) => r.expect === 'fail');
     const after = p.runs.filter((r) => r.expect !== 'fail');
-    const runEv = (r) => r ? ev(r.exit === 0 && !r.tampered ? 'seen' : 'failed', (r.exit === 0 && !r.tampered ? 'green' : r.tampered ? 'tampered' : 'red') + ' at ' + (r.commit || '?') + ' (' + r.label + ')', ' ') : ev('pending', 'runs at the landing', ' ');
+    const runEv = (r) => r ? (r.exit === 124 && !r.tampered ? ev('pending', 'not run at ' + (r.commit || '?') + ' (' + r.label + ')', ' ') : ev(r.exit === 0 && !r.tampered ? 'seen' : 'failed', (r.exit === 0 && !r.tampered ? 'green' : r.tampered ? 'tampered' : 'red') + ' at ' + (r.commit || '?') + ' (' + r.label + ')', ' ')) : ev('pending', 'runs at the landing', ' ');
     return '<div class="probe"><b class="mono" style="font-size:12px">' + esc(p.label) + '</b>' + (p.retired ? ' <span class="muted" style="font-size:12px">retired</span>' : '') + '<code>' + esc(p.cmd) + '</code><div class="pr"><span>before ' + runEv(before[before.length - 1] || p.runs[0]) + '</span><span>after ' + runEv(after[after.length - 1]) + '</span></div></div>';
   }).join('') + '</section>';
   if ((c.findings || []).length) t += '<section><span class="lbl">Added by findings</span><ul class="findings">' + c.findings.map((f) => '<li>' + esc(f.plain || f.title) + (f.from ? ' <span class="muted">· ' + esc(f.from) + '</span>' : '') + '</li>').join('') + '</ul></section>';
   return '<details class="tech"><summary data-k="t-tech">Technical details <small>class, kind, area, repository, batch, probes, findings</small></summary>' + facts + t + treeBatch(c) + '</details>';
+}
+const SIFT_CAP = 'Answers of the decision model this project turned on. They are not proof: they create, close and change nothing. The lead or you decide.';
+function siftedList(list) {
+  return '<ul class="crits">' + list.map((x) => '<li><span class="ct">' + esc(x.text) + '</span><span class="cm">' + ev('sifted', x.tokens != null ? tok(x.tokens) + ' tokens' + (x.calls > 1 ? ' in ' + x.calls + ' calls' : '') : '') + '</span></li>').join('') + '</ul>';
+}
+function treeSifted(c) {
+  const list = c.sifted || [];
+  return list.length ? '<section data-k="card-sifted"><span class="lbl">Sifted · ' + list.length + '</span><p class="cap">' + esc(SIFT_CAP) + '</p>' + siftedList(list) + '</section>' : '';
 }
 function treeCardDetails(no) {
   const rec = S.card[no];
@@ -2707,7 +3014,7 @@ function treeCardDetails(no) {
   const doc = c.doc ? '<section data-k="card-doc"><span class="lbl">Document</span><div class="md">' + mdHtml(c.doc) + '</div></section>' : '';
   const hist = '<details class="thist"><summary data-k="t-history">History · ' + (c.history || []).length + '</summary>' + ((c.history || []).length ? '<ol class="hist">' + c.history.map((h) => '<li>' + tc(h.at) + '<span>' + esc(noUrl(h.text)) + (h.rule ? ' <a href="#/rules/' + esc(h.rule) + '" data-k="hist-rule">' + esc(h.rule) + ' on Rules</a>' : '') + '</span></li>').join('') + '</ol>' : '<p class="muted">No events yet.</p>') + '</details>';
   const inner = head + treeWhere(c) + treeCardWords(c) + treeNow(no, c) + planChangedSection(no) + rulesHtml +
-    '<section><span class="lbl">Done when</span>' + ((c.criteria || []).length ? critList(c.criteria) : '<p class="muted">No criterion yet.</p>') + '</section>' + chl + agents + treeLinks(c) + ex + doc + treeTech(c) + hist;
+    '<section><span class="lbl">Done when</span>' + ((c.criteria || []).length ? critList(c.criteria) : '<p class="muted">No criterion yet.</p>') + '</section>' + treeSifted(c) + chl + agents + treeLinks(c) + ex + doc + treeTech(c) + hist;
   return treeAside('Card ' + no, inner, 'card ' + no);
 }
 function treeBranchDetails(key) {
@@ -2837,28 +3144,8 @@ function planChangedSection(no) {
   if (moves.length) kv.push(['Moved', esc(cap(moves.join(', ')))]);
   if (x.states) kv.push(['State', esc(cap(x.states.join(', '))) + (w.word ? ' <span class="muted">· was ' + esc(w.word) + '</span>' : '')]);
   const diff = (x.diff || []).length ? '<div class="diff" data-k="card-diff" aria-label="Before and after"><span class="hd">' + esc(cap((x.reworded || []).map((p) => PLAN_PART[p] || p).join(', '))) + ' · before and after</span>' + x.diff.map((l) => '<div class="' + (l[0] === '-' ? 'rm' : 'ad') + '"><span>' + (l[0] === '-' ? '−' : '+') + '</span><span>' + esc(l.slice(2)) + '</span></div>').join('') + (x.more ? '<div><span></span><span class="muted">… ' + plural(x.more, 'more changed line') + '</span></div>' : '') + '</div>' : '';
-  return '<section class="pchanged" data-k="card-changed"><span class="lbl">Changed since you last looked · ' + tc(x.at) + '</span><p>' + planMarks(x) + '</p>' + diff + (kv.length ? '<dl class="kv">' + kv.map((k) => '<dt>' + k[0] + '</dt><dd>' + k[1] + '</dd>').join('') + '</dl>' : '') + '</section>';
+  return '<section class="pchanged" data-k="card-changed"><span class="lbl">Changed ' + esc(sinceWords()) + ' · ' + tc(x.at) + '</span><p>' + planMarks(x) + '</p>' + diff + (kv.length ? '<dl class="kv">' + kv.map((k) => '<dt>' + k[0] + '</dt><dd>' + k[1] + '</dd>').join('') + '</dl>' : '') + '</section>';
 }
-function tagInfo(tag) {
-  const L = M();
-  const s = L.tags.find((x) => x.tag === tag) || {};
-  const d = S.tagData[tag] && S.tagData[tag].data;
-  const ds = d ? d.tag : {};
-  return { tag, title: ds.title || s.title || null, declared: d ? !!ds.declared : !!(s.declared || s.title), state: s.state || ds.state || 'open', done: d ? ds.done : s.done || 0, total: d ? ds.total : s.total || 0, data: d };
-}
-function closeMissing(tag) {
-  const info = tagInfo(tag);
-  if (!info.declared) return ['only a tag with criteria can be closed'];
-  if (!info.data) return ['loading the tag'];
-  const m = [];
-  const open = info.data.rows.filter((r) => r.column !== 'done' && r.column !== 'dropped').length;
-  if (open) m.push(plural(open, 'card') + ' not done');
-  const mine = (info.data.tag.criteria || []).filter((c) => c.by === 'owner' && !c.ok).length;
-  if (mine) m.push(plural(mine, 'criterion', 'criteria') + ' not ticked by you');
-  if (info.state === 'parked') m.push('it is put away');
-  return m;
-}
-
 function isOnce(r) { return (r.scope || []).includes('once'); }
 function reachNow(r) {
   if (isOnce(r)) return 'reaches nobody: recorded once';
@@ -2873,7 +3160,7 @@ function reachNow(r) {
 function decidedHtml(list) {
   if (!list.length) return '';
   return '<h3 class="lbl" style="margin-top:16px" data-k="decided-h">Decided without asking <span class="n">' + list.length + '</span></h3>' +
-    '<p class="muted" style="font-size:12.5px;margin-bottom:6px">Rulings agents made on their own since you last marked these seen. Open one to read it on Rules; to overturn it, tell an agent its label.</p>' +
+    '<p class="muted" style="font-size:12.5px;margin-bottom:6px">Rulings agents made on their own ' + esc(sinceWords()) + '. Open one to read it on Rules; to overturn it, tell an agent its label.</p>' +
     '<ul class="wl" data-list="decided">' + list.map((d) => '<li class="tap" tabindex="0" role="button" data-act="decided" data-arg="' + d.label + '" data-k="decided-' + d.label + '"><div><b>' + esc(d.label) + '</b> ' + esc(d.text) + '</div><div class="how"><b>by ' + esc(whoText(d.by)) + '</b> · ' + esc(d.reach) + ' · ' + tm(d.at) + '</div></li>').join('') + '</ul>';
 }
 
@@ -3107,7 +3394,7 @@ function rLimitLine(L) {
   if (S.rv === 'changed') {
     const by = {};
     allRules(L).filter((r) => r.change).forEach((r) => { const k = r.change.kind; by[k] = (by[k] || 0) + 1; });
-    out.push('<b>Changed since you last looked</b> <span>' + (Object.keys(by).map((k) => by[k] + ' ' + k).join(' · ') || 'nothing') + '</span>');
+    out.push('<b>Changed ' + esc(sinceWords()) + '</b> <span>' + (Object.keys(by).map((k) => by[k] + ' ' + k).join(' · ') || 'nothing') + '</span>');
   }
   if (S.rarea) out.push('<button type="button" class="tk" data-act="rclear" data-arg="area" data-k="r-x-area">Area ' + esc(S.rarea) + ' ×</button>');
   if (S.rkind) out.push('<button type="button" class="tk" data-act="rclear" data-arg="kind" data-k="r-x-kind">Reach ' + esc(KIND_MANY[S.rkind]) + ' ×</button>');
@@ -3159,7 +3446,7 @@ function ruleDetails(label) {
   } else reach = '<p class="idle" data-k="rd-nobody">Nobody now. It is in force and will reach the next card that fits.</p>';
   const against = (r.over || []).map((x) => '<p>Holds over <a class="lnk mono" href="#/rules/-/' + esc(x) + '">' + esc(x) + '</a> wherever both reach.</p>').concat((r.givesTo || []).map((x) => '<p>Gives way to <a class="lnk mono" href="#/rules/-/' + esc(x.label) + '">' + esc(x.label) + '</a> under ' + esc(x.where) + '.</p>'));
   const c = r.change;
-  const changed = c ? '<section data-k="rd-changed"><span class="lbl">Changed since you last looked</span><p>' + esc(changeWord(c)) + (c.at ? ' · ' + ago(ms(c.at)) : '') + (c.kind === 'narrowed' || c.kind === 'new' ? ' ' + esc(c.by === 'owner' ? 'from your words' : 'by ' + agentWord(c.by)) : '') + '</p>' +
+  const changed = c ? '<section data-k="rd-changed"><span class="lbl">Changed ' + esc(sinceWords()) + '</span><p>' + esc(changeWord(c)) + (c.at ? ' · ' + ago(ms(c.at)) : '') + (c.kind === 'narrowed' || c.kind === 'new' ? ' ' + esc(c.by === 'owner' ? 'from your words' : 'by ' + agentWord(c.by)) : '') + '</p>' +
     (c.kind === 'narrowed' ? '<div class="diff">before: reached ' + esc(c.before) + '</div>' : '') + ((c.replaces || []).length ? '<p class="muted">It replaces ' + esc(c.replaces.join(', ')) + '.</p>' : '') + '</section>' : '';
   const inner = head + '<h2 id="insp-title" tabindex="-1">' + esc(r.text) + '</h2>' + words + where + '<section data-k="rd-reach"><span class="lbl">Whom it reaches now</span>' + reach + '</section>' +
     (against.length ? '<section data-k="rd-against"><span class="lbl">Against other rules</span>' + against.join('') + '</section>' : '') + changed;
@@ -3201,6 +3488,11 @@ function rulesLoad() {
   if (S.rfocus) loadTag(S.rfocus);
   if (S.rbranch && X.tags[S.rbranch]) loadTag(S.rbranch);
 }
+// while the engine is on and no tag is listed, it takes nothing: one line says so and names the command
+function engineNoneHtml(b) {
+  if (!((b.engine || {}).on) || (b.engineTags || []).length) return '';
+  return '<p class="muted" data-k="engine-none">The engine takes nothing until a tag is listed: <code>' + esc('minions set engine.tags "<tag>" --words "<the owner\'s exact words>"') + '</code></p>';
+}
 // What left Live and the rail: the engine's limits, the budget, today's counts, the last landings and the feed (design 8).
 function engineFacts(L) {
   const b = L.st.board || {};
@@ -3212,25 +3504,141 @@ function engineFacts(L) {
   const lands = (L.st.landings || []).slice(0, 10);
   const by = (x) => (x.by === 'session' ? 'started by a session' + (x.session ? ' (' + x.session + ')' : '') : 'started by the engine');
   const feed = L.st.feed || [];
-  return '<section class="hsec" aria-label="The engine" data-k="h-engine"><h2 class="lbl">The engine</h2><div class="engst"><span class="lamp ' + e[0] + '" aria-hidden="true"></span><div>' + e[1] + '<small>' + esc(e[3] || '') + (b.engineAt ? ' · ' + (on ? 'on since ' : 'off since ') + (sameDay(ms(b.engineAt), now()) ? clock(ms(b.engineAt)) : dayLabel(ms(b.engineAt))) : '') + '</small></div></div>' +
+  return '<section class="hsec" aria-label="The engine" data-k="h-engine"><h2 class="lbl">The engine</h2><div class="engst"><span class="lamp ' + e[0] + '" aria-hidden="true"></span><div>' + e[1] + '<small>' + esc(e[3] || '') + (b.engineAt ? ' · ' + (on ? 'on since ' : 'off since ') + (sameDay(ms(b.engineAt), now()) ? clock(ms(b.engineAt)) : dayLabel(ms(b.engineAt))) : '') + '</small></div></div>' + engineNoneHtml(b) +
     '<dl class="kvl"><dt>Worker slots</dt><dd>' + (L.running.filter((a) => a.role === 'worker').length + L.handed.length) + ' of ' + (b.wip || 0) + '</dd><dt>Reviews running</dt><dd>' + L.running.filter((a) => a.role === 'reviewer').length + '</dd><dt>Attempts per batch</dt><dd>' + (b.attempts || 0) + '</dd><dt>Review mode</dt><dd>' + esc(b.mode || '') + '</dd><dt>Landing check</dt><dd>' + esc(b.landCheck || 'none') + '</dd><dt>Push after landing</dt><dd>' + esc(b.push || 'none') + '</dd></dl></section>' +
     '<section class="hsec" aria-label="Budget today" data-k="h-budget"><h2 class="lbl">Budget today</h2>' + meter('Agents started', bd.agents, (x) => String(x)) + meter('Tokens', bd.tokens, tok) + meter('Cost', bd.usd, (x) => '$' + Number(x).toFixed(2)) + '</section>' +
     '<section class="hsec" aria-label="Today" data-k="h-today"><h2 class="lbl">Today</h2><div class="nums"><div><b>' + t.landed + '</b><span>batch' + (t.landed === 1 ? '' : 'es') + ' landed</span></div><div><b>' + t.cards + '</b><span>card' + (t.cards === 1 ? '' : 's') + ' done</span></div><div><b>' + t.red + '</b><span>red landing' + (t.red === 1 ? '' : 's') + '</span></div></div></section>' +
     '<section class="hsec" aria-label="The last landings" data-k="h-landings"><h2 class="lbl">The last landings</h2>' + (lands.length ? '<ul class="lands titled">' + lands.map((l) => '<li>' + ev(l.ok ? 'seen' : 'failed', '', ' ') + '<span class="bt" title="' + esc(l.detail || '') + '"><b>' + aboutHtml(l.cards, 'A landing') + '</b><small class="nm">' + esc([l.batch, cardsTag(l.cards), l.commit, l.ok ? 'landed' : l.kind === 'conflict' ? 'conflict' : 'came back ' + l.kind, l.check ? (l.check.name || '') + ' ' + (l.check.green ? 'green' : 'red') : '', l.by ? by(l) : ''].filter(Boolean).join(' · ')) + '</small></span>' + tc(l.at) + '</li>').join('') + '</ul>' : '<p class="muted" style="font-size:13px">Nothing has landed yet.</p>') + '</section>' +
     '<section class="hsec" aria-label="Events on the board" data-k="h-feed"><h2 class="lbl">Events on the board</h2>' + (feed.length ? '<ol class="feed">' + feed.map((f) => '<li><time title="' + exact(ms(f.at)) + '">' + clock(ms(f.at), true) + '</time>' + ev(f.level === 'ok' ? 'seen' : f.level === 'bad' ? 'failed' : f.level === 'warn' ? 'you' : 'plain', '', ' ') + (f.cards && f.cards.length ? '<span><b class="ft">' + aboutHtml(f.cards, '') + '</b><small class="nm">' + esc(noUrl(f.text)) + '</small></span>' : '<span>' + esc(noUrl(f.text)) + '</span>') + '</li>').join('') + '</ol>' : '<p class="muted" style="font-size:13px">Nothing has happened yet.</p>') + '</section>';
 }
-// What was recorded as his words since he last marked them seen, from chat and from the board alike (design 8).
+// What was recorded as his words since the moment of spec 4.1, from chat and from the command line alike (design 8).
 function wordsHtml(L) {
   const fresh = L.words;
   const WHAT = { 'card.add': 'filed a card', 'card.accept': 'accepted cards', 'card.mark': 'marked cards', 'card.rank': 'moved a card', 'card.edit': 'edited a card', 'card.return': 'sent a card back', decision: 'a rule', answer: 'an answer', tick: 'a tick', series: 'a tag', tag: 'a tag', engine: 'the engine', config: 'a setting', goal: 'the goal', fine: 'a protection change is fine', 'probe.retire': 'retired a probe', init: 'started the board', close: 'closed the board', 'card.done': 'declared cards done', 'card.see': 'looked at cards', stop: 'stopped an agent', 'agent.end': 'stopped an agent', seen: 'marked as seen' };
   const what = (w) => String(w.what || '').split(', ').map((x) => WHAT[x] || x).join(', ');
   const wl = '<ul class="wl">' + fresh.map((w) => '<li>' + (w.words ? '<q>' + esc(w.words) + '</q>' : '<span class="muted">no words recorded</span>') + '<div class="what">' + esc(cap(what(w))) + '</div><div class="how"><b>' + esc(viaWord(w.via) || 'from the command line') + '</b> · ' + tm(w.at) + '</div></li>').join('') + '</ul>';
-  const seenAt = (L.st.board || {}).seen;
-  const total = S.hideWords ? 0 : Math.max(fresh.length, (L.st.since || {}).words || 0);
+  const total = Math.max(fresh.length, (L.st.since || {}).words || 0);
   return '<section class="hsec" aria-label="Recorded in your name" data-k="h-words"><h2 class="lbl">Recorded in your name <span class="n">' + total + ' new' + (total > fresh.length ? ' · the latest ' + fresh.length + ' shown' : '') + '</span></h2>' +
-    '<p class="muted" style="font-size:12.5px;margin-bottom:6px">Everything recorded as your words since you last marked them seen' + (seenAt ? ' (' + ago(ms(seenAt)) + ')' : '') + ', from chat and from the board alike. Check that each quote is yours.</p>' +
-    (fresh.length ? wl : '<div class="empty" style="padding:22px 4px"><span><b>Nothing new in your name.</b>New acts from chat and from the board appear here.</span></div>') + decidedHtml(L.decided) +
-    (fresh.length || L.decided.length ? '<button type="button" class="btn" style="margin-top:12px" data-act="seenwords" data-k="seen-words" aria-haspopup="dialog">' + ic('check') + 'I have seen these…</button>' : '') + '</section>';
+    '<p class="muted" style="font-size:12.5px;margin-bottom:6px">Everything recorded as your words ' + esc(sinceWords()) + ', from chat and from the command line alike. Check that each quote is yours.</p>' +
+    (fresh.length ? wl : '<div class="empty" style="padding:22px 4px"><span><b>Nothing new in your name.</b>What an agent records as your words appears here.</span></div>') + decidedHtml(L.decided) + '</section>';
+}
+// The Requirements screen (design 4.5): the tree of tags and requirements, and the details of one branch. It reads; agents change.
+const Q_STAGE = { proposed: 'proposed', agreed: 'agreed', delivered: 'delivered', pruned: 'pruned' };
+function reqPath(key) { return !key ? 'requirements' : key.indexOf('tag:') === 0 ? 'requirements/' + tagSeg(key.slice(4)) : 'requirements/-/' + key; }
+function qName(key) { return key.indexOf('tag:') === 0 ? 'tag ' + key.slice(4) : 'requirement ' + key; }
+function qData() { const r = S.req[S.reqKey]; return (r && r.data) || S.reqLast; }
+function qOpen(key, depth) { return key in S.reqFold ? S.reqFold[key] : depth === 0; }
+function qMarks(m) {
+  return '<span class="mks">' + (m.you ? '<span class="mk-you" title="' + plural(m.you, 'thing') + ' here wait on you">' + m.you + '</span>' : '') +
+    (m.defects ? '<span class="mk-fx" title="' + plural(m.defects, 'defect') + ' inside what is agreed">✕ ' + m.defects + '</span>' : '') +
+    (m.pruned ? '<span class="tchip" title="' + plural(m.pruned, 'pruning') + ' in force">pruned ' + m.pruned + '</span>' : '') +
+    '<span class="ct rct" title="' + plural(m.requirements, 'requirement') + ' under it">' + m.requirements + '</span></span>';
+}
+function qStageChip(n) {
+  if (n.kind !== 'requirement') return n.state === 'closed' ? '<span class="tchip">closed</span>' : n.state === 'parked' ? '<span class="tchip">put away</span>' : '';
+  const word = n.proposal ? 'proposed by a finding' : Q_STAGE[n.stage] || n.stage || '';
+  return word ? '<span class="tchip' + (n.stage === 'agreed' || n.stage === 'delivered' ? ' g' : '') + '">' + esc(word) + '</span>' : '';
+}
+function qNode(n, depth) {
+  const kids = n.again ? [] : n.children || [];
+  const opened = kids.length > 0 && qOpen(n.key, depth);
+  const chosen = S.reqKey === n.key;
+  const name = n.kind === 'tag' ? n.tag : String(n.no);
+  const text = n.kind === 'tag' ? n.title || '' : n.plain || n.title;
+  const m = n.marks || {};
+  const said = [m.you ? m.you + ' wait on you' : '', m.defects ? plural(m.defects, 'defect') : '', m.pruned ? plural(m.pruned, 'pruning') : '', plural(m.requirements || 0, 'requirement') + ' under it'].filter(Boolean).join(', ');
+  const head = '<div class="rw' + (chosen ? ' on' : '') + '"><button type="button" class="trow rb" data-act="qbranch" data-arg="' + esc(n.key) + '" data-k="qb-' + esc(n.key) + '"' + (kids.length ? ' aria-expanded="' + opened + '"' : '') + (chosen ? ' aria-current="true"' : '') + ' aria-label="' + esc((n.kind === 'tag' ? 'Tag ' : 'Requirement ') + name + ', ' + text + '. ' + said) + '">' +
+    '<span class="ch' + (kids.length ? '' : ' nil') + '" aria-hidden="true">›</span><span class="nm' + (n.kind === 'tag' ? '' : ' mono') + '">' + esc(name) + '</span>' + qStageChip(n) + '<span class="tt">' + esc(text) + (n.again ? ' (shown above)' : '') + '</span>' + qMarks(m) + '</button></div>';
+  const body = opened ? '<div class="kids">' + kids.map((k) => qNode(k, depth + 1)).join('') + '</div>' : '';
+  return '<div class="tb d' + Math.min(depth, 4) + (opened ? ' open' : '') + '" role="listitem" data-qkey="' + esc(n.key) + '">' + head + body + '</div>';
+}
+function vReq() {
+  const d = qData();
+  const rec = S.req[S.reqKey];
+  setTimeout(() => { if (S.screen === 'requirements') loadReq(S.reqKey); }, 0);
+  const br = rec && rec.data ? rec.data.branch : null;
+  if (br && br.up) br.up.forEach((x) => { if (!(x.key in S.reqFold)) S.reqFold[x.key] = true; });
+  let tree;
+  if (!d) tree = rec && rec.err ? '<p class="err-line">' + esc(rec.err) + '</p>' : '<span class="skel" style="width:60%"></span><span class="skel" style="width:45%"></span><span class="skel" style="width:52%"></span>';
+  else if (!d.tree.length) tree = '<div class="empty" data-k="q-empty"><span><b>No requirements yet.</b>Tell an agent what the product must do. Its requirements and their prunings show here as a tree.</span></div>';
+  else tree = '<div class="tree qtree" role="list" aria-label="The requirements" data-k="q-tree">' + d.tree.map((n) => qNode(n, 0)).join('') + '</div>' +
+    '<p class="qlegend" data-k="q-legend"><span class="mk-you">n</span> waits on you <span class="mk-fx">✕ n</span> defects inside what is agreed <span class="tchip">pruned n</span> prunings in force · the last number counts the requirements under it</p>';
+  const own = d && d.own ? '<p class="muted qown" data-k="q-own">' + plural(d.own, 'card') + ' came from no requirement: each is its own requirement, its criteria its boundary. <a class="lnk" href="#/work">They show on Work.</a></p>' : '';
+  const gone = S.reqKey && rec && rec.err ? '<p class="gone" data-k="q-gone">The ' + esc(qName(S.reqKey)) + ' is not in the tree: ' + esc(rec.err) + '.</p>' : '';
+  return gone + '<div class="boardmain planmain" id="reqmain"><section class="pane plan-p" aria-label="Requirements"><div class="pane-b" id="req-b" data-scroll="req" data-list="req">' + tree + own + '</div></section>' + reqDetails() + '</div>';
+}
+function qTurnId(w) { return w.kind === 'question' ? w.label : w.kind === 'idea' ? 'idea-' + w.label : w.kind === 'change' ? 'change-' + w.label : w.kind === 'merge' ? 'merge-' + w.label : w.kind === 'tick' ? 'T' + w.label : w.label; }
+function qSec(k, label, n, body, cap) { return '<section data-k="' + k + '"><span class="lbl">' + esc(label) + (n != null ? ' · ' + n : '') + '</span>' + (cap ? '<p class="cap">' + esc(cap) + '</p>' : '') + body + '</section>'; }
+function qUntil(u) { return !u ? '' : u.day ? 'until ' + u.day : u.tag ? 'until the tag ' + u.tag + ' closes' : u.words ? 'until “' + u.words + '”' : u.card != null ? 'until card ' + u.card + ' is done' : ''; }
+function qWho(by, words) { return by === 'owner' ? 'your words' + (words ? ' “' + words + '”' : '') : 'by ' + agentWord(by); }
+function qPruning(p, from) {
+  const closed = (p.closed || []).map((k) => '<li>' + esc(k.plain || k.title) + ' <span class="muted">' + esc((k.proposal != null ? 'proposal ' + k.proposal + ', ' : '') + (k.by === 'owner' ? 'closed when you pruned' : 'from ' + agentWord(k.by)) + ', ' + k.day) + '</span></li>').join('');
+  const knocked = p.knocks ? 'Knocked on ' + (p.knocks === 1 ? 'once' : p.knocks + ' times') + ': each finding that fell under it closed here.' : 'Nothing knocked on it yet.';
+  return '<li class="qx" data-k="qx-' + esc(p.label) + '"><p><span class="mono">' + esc(p.label) + '</span> <b>' + esc(p.what) + '</b></p>' +
+    '<p class="muted">on ' + esc(p.on.tag ? 'tag ' + p.on.tag : 'card ' + p.on.card) + (from ? ', from above' : '') + ' · ' + esc(qWho(p.by, p.words)) + ' · ' + esc(p.day) + (p.until ? ' · ' + esc(qUntil(p.until)) : '') + '</p>' +
+    '<p>Why: ' + esc(p.why) + '</p><p class="qknock" data-k="qk-' + esc(p.label) + '">' + esc(knocked) + '</p>' + (closed ? '<ul class="tleft">' + closed + '</ul>' + (p.knocks > (p.closed || []).length ? '<p class="muted">the last ' + p.closed.length + ' shown</p>' : '') : '') + '</li>';
+}
+function qBreaks(x) {
+  const what = (w) => w.requirement != null ? 'requirement ' + w.requirement : w.card != null ? 'criterion ' + w.criterion + ' of card ' + w.card : w.owner ? 'your words in ' + w.owner : 'something gone';
+  if (x.beyond) return 'beyond what is written';
+  if (x.argues) return 'argues with ' + what(x.argues) + ': “' + x.argues.quote + '”';
+  if (x.breaks) return 'breaks ' + what(x.breaks) + ': “' + x.breaks.quote + '”';
+  return '';
+}
+function qSource(src) {
+  const bits = [];
+  if (src.by === 'owner') bits.push(src.words ? 'your words “' + src.words + '”, ' + src.day : 'filed on your word, ' + src.day);
+  else bits.push('filed by ' + agentWord(src.by) + (src.found ? ' from ' + src.found : '') + ', ' + src.day);
+  const br = qBreaks(src);
+  if (br) bits.push('a finding ' + br);
+  if (src.agreed) bits.push(src.agreed.by === 'owner' ? 'agreed by you' : 'agreed by ' + agentWord(src.agreed.by));
+  if ((src.cameFrom || []).length) bits.push('came from ' + src.cameFrom.join(', '));
+  if ((src.refs || []).length) bits.push('refers to ' + src.refs.join(', '));
+  return bits.join(' · ');
+}
+function qTabs() {
+  return '<div class="seg qtabs" role="group" aria-label="What to show">' + [['details', 'Details'], ['code', 'Code']].map(([k, t]) => '<button type="button" data-act="qtab" data-arg="' + k + '" data-k="qt-' + k + '" aria-pressed="' + (S.reqTab === k) + '">' + t + '</button>').join('') + '</div>';
+}
+function qCode(d) {
+  const p = d.places || { files: [], cards: [] };
+  const cards = p.cards.map((no) => '<a class="lnk" href="#/work/-/' + no + '">' + no + '</a>').join(', ');
+  const body = p.files.length
+    ? '<ul class="tleft">' + p.files.map((f) => '<li><span class="mono">' + esc(f) + '</span></li>').join('') + '</ul><p class="muted">Changed by the commits of ' + (p.cards.length === 1 ? 'card ' : 'cards ') + cards + '.</p>'
+    : '<p class="muted">No file yet: no card that delivered this requirement has landed.</p>';
+  const read = (d.sifted || []).filter((x) => x.task === 'code');
+  return qSec('q-code', 'Places in code', p.files.length, body, 'Files changed by the commits of the cards that delivered it.') +
+    (read.length ? qSec('q-sifted', 'Sifted against its places', read.length, siftedList(read), SIFT_CAP) : '');
+}
+function reqDetails() {
+  if (S.screen !== 'requirements' || !S.reqKey) return '';
+  const key = S.reqKey;
+  const name = qName(key);
+  const rec = S.req[key];
+  const d = rec && rec.data && rec.data.branch;
+  const kind = key.indexOf('tag:') === 0 ? 'Tag' : 'Requirement';
+  if (!d) {
+    const head = '<div class="tdk"><span class="kind">' + kind + '</span></div><h2 class="muted">' + esc(key.indexOf('tag:') === 0 ? key.slice(4) : key) + '</h2>';
+    return treeAside(cap(name), head + (rec && rec.err ? '<p class="err-line">' + esc(rec.err) + '</p>' : '<span class="skel" style="width:60%"></span><span class="skel" style="width:45%"></span>'), name);
+  }
+  const title = d.kind === 'tag' ? d.tag : d.plain || d.title;
+  const head = '<div class="tdk"><span class="kind">' + kind + (d.kind === 'tag' ? '' : ' ' + esc(d.no)) + '</span> ' + qStageChip(d) + '</div><h2 id="insp-title" tabindex="-1">' + esc(title) + '</h2>' +
+    (d.kind === 'tag' ? (d.title ? '<p class="muted">' + esc(d.title) + '</p>' : '') : (d.plain ? '<p class="muted">' + esc(d.title) + '</p>' : '')) +
+    '<p class="muted" data-k="q-facts">' + esc(plural(d.requirements.length, 'requirement') + ' · ' + plural(d.cards.all, 'card') + ' cut from it, ' + d.cards.done + ' done' + (d.setting ? ' · new requirements here: ' + (d.setting === 'decide' ? 'the session decides' : d.setting === 'ask' ? 'ask you' : 'written only') : '')) + '</p>' +
+    (d.kind === 'tag' ? '' : '<p class="tlinks"><a class="lnk" href="#/work/-/' + esc(d.no) + '" data-k="q-card">Open it on Work</a></p>');
+  const waits = qSec('q-waits', 'Waits on you', d.waits.length, d.waits.length ? '<ul class="tleft">' + d.waits.map((w) => '<li><a class="lnk" href="#/turn/' + encodeURIComponent(qTurnId(w)) + '"><b class="gold">' + esc(w.name) + '</b> ' + esc(w.plain || w.title) + '</a>' + ((w.asks || []).length ? ' <span class="muted">it reaches you since ' + esc(w.asks.join(', and ')) + '</span>' : '') + '</li>').join('') + '</ul>' : '<p class="muted">Nothing here waits on you.</p>');
+  const pruned = qSec('q-pruned', 'Pruned here', d.prunings.length, (d.prunings.length ? '<ul class="qxs">' + d.prunings.map((p) => qPruning(p, false)).join('') + '</ul>' : '<p class="muted">Nothing is pruned in this branch.</p>') +
+    (d.above.length ? '<p class="cap">Pruned from above · ' + d.above.length + '</p><ul class="qxs">' + d.above.map((p) => qPruning(p, true)).join('') + '</ul>' : ''), 'Nobody builds or reports what is pruned again. Only your words lift a pruning.');
+  const defects = qSec('q-defects', 'Defects inside what is agreed', d.defects.length, d.defects.length ? '<ul class="tleft">' + d.defects.map((x) => '<li><a class="lnk" href="#/work/-/' + esc(x.no) + '"><span class="mono">' + esc(x.no) + '</span> ' + esc(x.plain || x.title) + '</a> <span class="muted">' + esc((x.inWork ? 'in work' : COLNAME[x.column] || x.column) + (qBreaks(x) ? ' · ' + qBreaks(x) : '')) + '</span></li>').join('') + '</ul>' : '<p class="muted">No open defect inside what is agreed here.</p>');
+  const reqs = qSec('q-reqs', 'Requirements', d.requirements.length, d.requirements.length ? '<ul class="tleft">' + d.requirements.map((r) => '<li><a class="lnk" href="#/' + reqPath(String(r.no)) + '"><span class="mono">' + esc(r.no) + '</span> ' + esc(r.plain || r.title) + '</a> ' + qStageChip(Object.assign({ kind: 'requirement' }, r)) + '<br><span class="muted" data-k="q-src-' + esc(r.no) + '">' + esc(qSource(r.source)) + '</span></li>').join('') + '</ul>' : '<p class="muted">No requirement hangs here yet.</p>', 'Where each comes from');
+  const im = d.impact;
+  const impact = qSec('q-impact', 'If this branch were pruned', null, im.already ? '<p class="muted">It is pruned already.</p>' :
+    '<div class="qfacts"><div><b>' + im.requirements + '</b><span>' + (im.requirements === 1 ? 'requirement' : 'requirements') + ' withdrawn</span></div><div><b>' + im.inWork + '</b><span>' + (im.inWork === 1 ? 'card' : 'cards') + ' in work stop</span></div><div><b>' + im.waiting + '</b><span>waiting ' + (im.waiting === 1 ? 'card' : 'cards') + ' never start</span></div><div><b>' + im.checks + '</b><span>' + (im.checks === 1 ? 'check retires' : 'checks retire') + '</span></div></div>' +
+    '<p class="muted">Counted from the record. Nothing happens from this page.</p>');
+  const onCode = d.kind !== 'tag' && S.reqTab === 'code';
+  const asked = (d.sifted || []).filter((x) => x.task !== 'code');
+  const sifted = asked.length ? qSec('q-sifted', 'Sifted', asked.length, siftedList(asked), SIFT_CAP) : '';
+  const sections = onCode ? qCode(d) : waits + sifted + pruned + defects + reqs + impact;
+  return treeAside(cap(name), head + (d.kind === 'tag' ? '' : qTabs()) + sections, name);
 }
 function vHealth() {
   const L = M();
@@ -3260,8 +3668,8 @@ function healthDetail(t) {
       (p.cleared ? '<p style="margin-top:8px">Looked at by ' + esc(p.cleared.by) + ' in ' + esc(p.cleared.review) + ', who said: “' + esc(p.cleared.why) + '”</p>' : '') +
       (p.answered ? '<p style="margin-top:8px">' + esc(p.answered.review) + ' doubted it; you answered ' + esc(p.answered.question) + ': “' + esc(p.answered.answer) + '”</p>' : '') +
       (p.doubt ? '<p style="margin-top:8px">' + esc(p.doubt.by) + ' doubts it in ' + esc(p.doubt.review) + ': “' + esc(p.doubt.line) + '”</p>' : '') +
-      (p.fine ? '' : '<div class="row">' + (p.cards[0] ? '<a class="btn sm" href="#/work/-/' + p.cards[0].no + '" data-k="hp-open-' + p.label + '">Open the card <kbd>O</kbd></a>' : '') + '<button type="button" class="btn sm" data-act="protok" data-arg="' + esc(p.label) + '" data-k="hp-ok-' + p.label + '" aria-haspopup="dialog">' + ic('check') + 'It is fine…</button></div>') + '</div>').join('') +
-      '<p class="muted" style="font-size:12.5px;margin-top:12px">“It is fine” records your word and clears the flag. A reviewer’s clearance is shown as what the reviewer said; your word still counts on top of it. The lines stay removed either way.</p>';
+      (p.fine ? '' : '<div class="row">' + (p.cards[0] ? '<a class="btn sm" href="#/work/-/' + p.cards[0].no + '" data-k="hp-open-' + p.label + '">Open the card <kbd>O</kbd></a>' : '') + '<p class="say-to" data-k="hp-say-' + esc(p.label) + '">To clear it, tell an agent: <code>' + esc(p.label) + ' is fine</code></p></div>') + '</div>').join('') +
+      '<p class="muted" style="font-size:12.5px;margin-top:12px">Your word that a change is fine clears the flag; an agent records it with your words. A reviewer’s clearance is shown as what the reviewer said; your word still counts on top of it. The lines stay removed either way.</p>';
   }
   if (t.id === 'debt') {
     const x = d.indicator || {}; const lim = x.limit || {};
@@ -3280,60 +3688,17 @@ function healthDetail(t) {
   return '';
 }
 
-const UNDO_SHOWN_MS = 10000;
-let UNDO = null, toastTimer = null, toastInfo = false;
-const PENDING = [];
-function cardsOfHeld(p) { return p.hideCard == null ? [] : [].concat(p.hideCard); }
-function pendingHides() { return new Set(PENDING.map((p) => p.hide).filter(Boolean)); }
-function pendingKind(k) { return PENDING.some((p) => p.body.do === k); }
-function paintToast(text, undo, warn) {
+// The page records one act, the engine's switch; a short note says what came of it, and of Copy link (design 3).
+let noteTimer = null;
+function note(text, warn) {
   const t = $('#toast');
   $('#toast-t').textContent = text;
-  $('#toast-u').style.display = undo ? '' : 'none';
   t.classList.add('on');
-  t.classList.toggle('undo', !!undo);
   t.classList.toggle('warn', !!warn);
-  app.style.setProperty('--toast-h', t.offsetHeight + 'px');
-  app.classList.add('toasting');
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(hideNote, warn ? 7000 : 4200);
 }
-function noteShows(u) { return !!u && !u.away && (!u.held || u.on === S.screen); }
-function lapseNote(u) {
-  setTimeout(() => {
-    if (UNDO !== u || u.away) return;
-    const t = $('#toast');
-    if (!toastInfo && (t.matches(':hover') || t.contains(document.activeElement))) { lapseNote(u); return; }
-    u.away = true;
-    if (!toastInfo) showUndo();
-  }, UNDO_SHOWN_MS);
-}
-function showUndo() {
-  clearTimeout(toastTimer);
-  toastInfo = false;
-  if (UNDO && UNDO.on == null) { UNDO.on = S.screen; if (!UNDO.held) lapseNote(UNDO); }
-  if (noteShows(UNDO)) paintToast(UNDO.text, true, false); else { $('#toast').classList.remove('on'); app.classList.remove('toasting'); }
-}
-function leftScreen() {
-  if (!UNDO) return;
-  if (!UNDO.held && UNDO.on !== S.screen) UNDO.away = true;
-  if (!toastInfo) showUndo();
-}
-function toast(text, undo, opts) {
-  opts = opts || {};
-  clearTimeout(toastTimer);
-  if (undo) { UNDO = { text, fn: undo, held: opts.held || null }; showUndo(); return; }
-  toastInfo = true;
-  paintToast(text, false, opts.warn);
-  toastTimer = setTimeout(showUndo, opts.long ? 7000 : 4200);
-}
-function endUndo() { UNDO = null; flushPending(); }
-function doUndo() { if (!UNDO) return false; const u = UNDO; UNDO = null; showUndo(); u.fn(); return true; }
-function dismissToast() {
-  if (toastInfo && UNDO) { showUndo(); return; }
-  const u = UNDO; UNDO = null; showUndo();
-  if (u && u.held) sendPending(u.held);
-}
-$('#toast-u').addEventListener('click', doUndo);
-$('#toast-x').addEventListener('click', dismissToast);
+function hideNote() { clearTimeout(noteTimer); $('#toast').classList.remove('on'); }
 async function post(body) {
   try {
     const r = await fetch('act', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Minions-Token': TOKEN }, body: JSON.stringify(body) });
@@ -3357,201 +3722,15 @@ function whyNot(said) {
   const out = (parts.length ? parts.slice(0, 2).join(': ') : t.split(/[:;]/)[0]).replace(/\s*\([^)]*\)/g, '').replace(/[\s.,:;]+$/, '');
   return out || 'the board gave no reason';
 }
-function actWhat(b) {
-  b = b || {};
-  const list = (b.cards != null ? [].concat(b.cards) : b.card != null ? [b.card] : []).map((x) => cno(x)).filter((x) => x != null);
-  const nm = list.length ? cardsName(list) : 'the card';
-  switch (b.do) {
-    case 'later': return b.back ? 'bring ' + b.item + ' back' : 'put it off';
-    case 'answer': return 'send your answer to ' + b.q;
-    case 'keep': return 'keep the default of ' + b.q;
-    case 'tick': return list.length ? 'record your tick on ' + nm : 'tick the tag ' + b.card;
-    case 'return': return 'send ' + nm + ' back to Ready';
-    case 'accept': return 'accept ' + nm;
-    case 'consider': return 'take ' + nm + ' into consideration';
-    case 'drop': return 'drop ' + nm;
-    case 'park': return b.tag ? 'put away the tag ' + b.tag : 'put away ' + nm;
-    case 'unpark': return b.tag ? 'bring back the tag ' + b.tag : 'bring back ' + nm;
-    case 'move': return 'move ' + nm;
-    case 'add': return 'file the new card';
-    case 'edit': return 'save ' + nm;
-    case 'decide': return 'record the rule';
-    case 'end': return 'end rule ' + b.rule;
-    case 'overturn': return 'overturn ' + b.rule;
-    case 'tag': return (b.state === 'closed' ? 'close' : 'reopen') + ' the tag ' + b.tag;
-    case 'engine': return b.on ? 'resume the engine' : 'pause the engine';
-    case 'stop': return 'stop ' + b.agent;
-    case 'fine': return 'record that the change in ' + b.label + ' is fine';
-    case 'seen': return 'mark these as seen';
-    default: return 'do that';
-  }
-}
-function refusedText(r, what) { return 'Could not ' + what + ': ' + whyNot(r.said) + '.'; }
-function refused(r, what) { const t = refusedText(r, what || 'do that'); toast(t, null, { warn: true, long: true }); announce(t); }
-const DONE_MAX = 40;
-function doneAll() { return (S.done || []).filter((e) => e && sameDay(e.at, now())); }
-function doneSend(change) { fetch('done', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Minions-Token': TOKEN }, body: JSON.stringify(change) }).catch(() => { /* the entry stays on this page */ }); }
-function doneAdd(text, undo, undone, expect, asked) { const e = { id: now().toString(36) + Math.random().toString(36).slice(2, 6), at: now(), text, undo: undo || null, undone: undone || null, expect: expect || null, asked: asked || null, state: '' }; S.done = (S.done || []).concat(e).slice(-DONE_MAX); doneSend({ add: e }); return e.id; }
-function doneMark(id, state) { const e = (S.done || []).find((x) => x.id === id); if (e) { e.state = state; doneSend({ mark: { id, state } }); } }
-function loadDone() { getJson('done').then((d) => { if (same(S.done, d.list)) return; S.done = d.list; if (S.ready && S.screen === 'turn') renderBodyKeep(); }).catch(() => { /* an older server keeps no list */ }); }
-function tagNow(tag) { const L = S.M; return L.tags.find((y) => y.tag === tag) || {}; }
-function askedAgain(u) {
-  if (u.undoAs) u = u.undoAs;
-  if (u.do === 'engine') return true;
-  if (u.tag && (u.do === 'park' || u.do === 'unpark')) return true;
-  if ((u.do === 'park' || u.do === 'drop') && (u.cards || []).length > 1) return true;
-  return u.do === 'tag' && !!u.tag;
-}
-function undoAsk(u) {
-  if (u.undoAs) u = u.undoAs;
-  if (u.do === 'engine') {
-    const on = !!((S.M.st.board || {}).engine || {}).on;
-    return on !== !!u.on ? { stale: 'the engine is ' + (on ? 'on' : 'paused') + ' again already' } : { open: toggleEngine };
-  }
-  if ((u.do === 'park' || u.do === 'drop') && u.cards) return { open: () => askBringBack(u.cards, 'card'), expect: { cards: u.cards.slice(), cols: [u.do === 'park' ? 'parked' : 'dropped'] } };
-  if (u.do === 'park' || u.do === 'unpark') {
-    const parked = tagNow(u.tag).state === 'parked';
-    return parked !== (u.do === 'park') ? { stale: 'the tag ' + u.tag + ' is ' + (parked ? 'put away' : 'on the board') + ' again already' } : { open: () => askParkTag(u.tag) };
-  }
-  const closed = tagNow(u.tag).state === 'closed';
-  return closed !== (u.state === 'closed') ? { stale: 'the tag ' + u.tag + ' is ' + (closed ? 'closed' : 'open') + ' again already' } : { open: () => (closed ? askReopenTag(u.tag) : askCloseTag(u.tag)) };
-}
-async function undoMoved(x) {
-  if (!x) return null;
-  for (const no of x.cards || [x.card]) {
-    let col = null;
-    try { const d = await getJson('state?card=' + encodeURIComponent(no)); col = d.card && d.card.column; } catch (e) { return cardName(no) + ' cannot be read now'; }
-    if (!x.cols.includes(col)) return cardName(no) + ' has moved on since (' + (COLNAME[col] || col || 'gone').toLowerCase() + ')';
-  }
-  return null;
-}
-async function runUndo(e) {
-  if (e.asked) {
-    const q = undoAsk(e.asked);
-    if (q.stale) { doneMark(e.id, 'gone'); toast('Not undone: ' + q.stale + '.', null, { warn: true }); render(); return; }
-    const moved = await undoMoved(q.expect);
-    if (moved) { doneMark(e.id, 'gone'); toast('Not undone: ' + moved + '.', null, { warn: true }); render(); return; }
-    q.open();
-    return;
-  }
-  const moved = await undoMoved(e.expect);
-  if (moved) { doneMark(e.id, 'gone'); toast('Not undone: ' + moved + '.', null, { warn: true }); render(); return; }
-  doAct(Object.assign({ words: 'Undo' }, e.undo), { quiet: true, what: 'undo it' }).then((u) => { doneMark(e.id, u.ok ? 'undone' : 'gone'); if (u.ok) toast(e.undone || 'Undone.'); render(); });
-}
-function undoDone(id) {
-  const e = doneAll().find((x) => x.id === id);
-  if (!e || !(e.undo || e.asked) || e.state) return;
-  if (UNDO && UNDO.id === id) { doUndo(); return; }
-  runUndo(e);
-}
-function rebuild() { if (S.data) { S.M = buildModel(S.data); S.MS = S.M; } }
-async function doAct(body, opts) {
-  opts = opts || {};
-  endUndo();
-  const r = await post(body);
-  if (!r.ok) { refused(r, opts.what || actWhat(body)); if (opts.onFail) opts.onFail(r); loadState('act'); return r; }
-  if (opts.onOk) opts.onOk(r);
-  const ub = typeof opts.undo === 'function' ? opts.undo(r) : opts.undo;
-  const said = typeof opts.text === 'function' ? opts.text(r) : opts.text || 'Done: ' + actWhat(body).replace(/^(\w+)/, (w) => ({ send: 'sent', keep: 'kept', record: 'recorded', accept: 'accepted', take: 'took', drop: 'dropped', put: 'put', bring: 'brought', move: 'moved', file: 'filed', save: 'saved', end: 'ended', overturn: 'overturned', close: 'closed', reopen: 'reopened', resume: 'resumed', pause: 'paused', stop: 'stopped', mark: 'marked', tick: 'ticked' }[w] || w)) + '.';
-  const expect = typeof opts.expect === 'function' ? opts.expect(r) : opts.expect || null;
-  const asked = opts.ask && askedAgain(body) ? body : null;
-  const id = opts.quiet ? null : doneAdd(said, ub, opts.undone, expect, asked);
-  const undo = opts.ask ? opts.ask : ub ? () => runUndo({ id, undo: ub, undone: opts.undone, expect }) : null;
-  // Only cards are checked from the note: the engine and tag checks read the board's state, which is not loaded again yet.
-  const noted = asked && asked.cards ? () => runUndo({ id, asked }) : undo;
-  if (!opts.quiet) { toast(said, noted); if (UNDO && undo && !opts.ask) UNDO.id = id; }
+async function switchEngine(on) {
+  const r = await post({ do: 'engine', on });
+  const t = r.ok ? (on ? 'Resumed the engine: it starts agents by itself again.' : 'Paused the engine: nothing new starts.') : 'Could not ' + (on ? 'resume' : 'pause') + ' the engine: ' + whyNot(r.said) + '.';
+  if (!r.ok) note(t, true);
+  announce(t);
   await loadState('act');
   return r;
 }
-function unhold(p) {
-  const i = PENDING.indexOf(p); if (i >= 0) PENDING.splice(i, 1);
-  if (p.hide) S.hide.delete(p.hide);
-  cardsOfHeld(p).forEach((n) => S.hideCards.delete(n));
-}
-const QUIET_MS = 20000;
-let quietTimer = null;
-function armQuiet() { clearTimeout(quietTimer); quietTimer = setTimeout(() => { if (document.visibilityState !== 'visible') return; if (handBusy()) armQuiet(); else flushPending(); }, QUIET_MS); }
-function stirred() { if (PENDING.length) armQuiet(); }
-['pointerdown', 'pointermove', 'pointerup', 'keydown', 'input', 'wheel', 'touchstart', 'touchmove', 'touchend'].forEach((e) => window.addEventListener(e, stirred, { capture: true, passive: true }));
-const SENT_WHEN = 'at your next act, when you close this note, or once you leave the page untouched for ' + QUIET_MS / 1000 + ' seconds.';
-function holdAct(body, text, opts) {
-  opts = opts || {};
-  endUndo();
-  const p = { body, hide: opts.hide || null, hideCard: opts.hideCard == null ? null : opts.hideCard, what: opts.what || text, restore: opts.restore || null, sending: false };
-  PENDING.push(p);
-  armQuiet();
-  if (p.hide) S.hide.add(p.hide);
-  cardsOfHeld(p).forEach((n) => S.hideCards.add(n));
-  rebuild();
-  if (opts.after) opts.after();
-  render();
-  toast(text, () => {
-    unhold(p);
-    rebuild();
-    if (p.restore) p.restore();
-    render();
-    toast('Undone: ' + (opts.undone || 'nothing was recorded') + '.');
-  }, { held: p });
-}
-async function sendPending(p) {
-  if (p.sending || !PENDING.includes(p)) return;
-  p.sending = true;
-  if (UNDO && UNDO.held === p) { UNDO = null; showUndo(); }
-  const r = await post(p.body);
-  const i = PENDING.indexOf(p); if (i >= 0) PENDING.splice(i, 1);
-  if (!r.ok) { if (p.hide) S.hide.delete(p.hide); cardsOfHeld(p).forEach((n) => S.hideCards.delete(n)); rebuild(); render(); refused(r, actWhat(p.body)); }
-  else { doneAdd('Recorded ' + p.what + '.', null, null, null, null, p.body.board); announce('Recorded ' + p.what + '.'); }
-  loadState('act');
-}
-function flushPending() { PENDING.filter((p) => !p.sending).forEach((p) => sendPending(p)); }
-function dropPending() {
-  const gone = PENDING.filter((p) => !p.sending);
-  if (!gone.length) return;
-  gone.forEach((p) => { unhold(p); if (p.restore) p.restore(); });
-  if (UNDO && UNDO.held && gone.includes(UNDO.held)) UNDO = null;
-  showUndo();
-  S.dropped = (S.dropped || []).concat(gone.map((p) => p.what));
-  rebuild();
-  if (S.ready) render();
-}
-window.addEventListener('pagehide', dropPending);
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') { dropPending(); return; }
-  if (S.dropped) { const d = S.dropped; S.dropped = null; toast('Not sent, because the page was hidden before it went: ' + d.join('; ') + '. It waits for you again.', null, { warn: true, long: true }); }
-});
 function announce(text) { const a = $('#announce'); a.textContent = ''; setTimeout(() => { a.textContent = text; }, 30); }
-function hint(text) { const h = $('#st-hint'); if (h) { h.textContent = text; h.classList.add('warn'); } else toast(text); }
-function focusStage() { setTimeout(() => { const h = $('#stage-title') || $('#h1'); if (h) h.focus({ preventScroll: true }); }, 0); }
-function leaveItem(it) {
-  const q = queue();
-  const i = q.findIndex((w) => w.id === it.id);
-  const rest = q.filter((w) => w.id !== it.id);
-  const next = rest[Math.min(Math.max(i, 0), rest.length - 1)] || null;
-  S.turnId = next ? next.id : null;
-  history.replaceState(null, '', '#/turn' + (next ? '/' + encodeURIComponent(next.id) : ''));
-  if (next && next.card) loadCard(next.card);
-}
-function restoreTurn(id) { return () => { S.turnId = id; history.replaceState(null, '', '#/turn/' + encodeURIComponent(id)); }; }
-function cardName(no) { const c = (S.MS && S.MS.cards[no]) || (S.card[no] && S.card[no].data); const t = c && c.title != null ? c.title : ((S.MS && S.MS.st.titles) || {})[no]; return 'card ' + no + (t ? ' “' + t + '”' : ''); }
-function cardsName(list) { return list.length === 1 ? cardName(list[0]) : plural(list.length, 'card') + ' (' + list.slice(0, 6).join(', ') + (list.length > 6 ? ', …' : '') + ')'; }
-function askParkTag(tag) {
-  const info = tagInfo(tag);
-  const parked = info.state === 'parked';
-  const open = Math.max(0, info.total - info.done);
-  const name = info.title && info.title !== tag ? info.title + ' (' + tag + ')' : tag;
-  confirmAct({ title: (parked ? 'Bring back ' : 'Put away ') + name + '?', sub: info.done + ' of ' + info.total + ' done',
-    body: '<p style="font-size:14px">' + (parked ? 'Its ' + plural(open, 'card') + ' not done come back to the board; agents take the ones in Ready again.' : 'Its ' + plural(open, 'card') + ' not done leave the board; no agent takes them until you bring the tag back. Done cards stay done.') + '</p>',
-    yes: (parked ? 'Bring back ' : 'Put away ') + plural(open, 'card'), icon: parked ? 'bringback' : 'box',
-    run: () => doAct({ do: parked ? 'unpark' : 'park', tag }, { ask: () => askParkTag(tag), text: (parked ? 'Brought back the tag ' + tag + ': ' + plural(open, 'card') + ' are on the board again.' : 'Put away the tag ' + tag + ': ' + plural(open, 'card') + ' left the board.') }) });
-}
-function askCloseTag(tag) { const m = closeMissing(tag); if (m.length) { toast('Closing needs: ' + m.join(', ') + '.'); return; } openCloseTag(tag); }
-function askReopenTag(tag) {
-  const info = tagInfo(tag);
-  confirmAct({ title: 'Reopen ' + (info.title || tag) + '?', sub: tag + ' · closed on your word',
-    body: '<p style="font-size:14px">It counts as open again. Its ' + plural(info.total, 'card') + ' keep their state, and it closes only on your word again.</p>',
-    yes: 'Reopen it · ' + plural(info.total, 'card'), icon: 'bringback',
-    run: () => doAct({ do: 'tag', tag, state: 'open' }, { ask: () => askCloseTag(tag), text: 'Reopened the tag ' + tag + '.' }) });
-}
 function engineOffered(L) { return !sessionLeads(L); }
 function toggleEngine() {
   const L = S.M;
@@ -3563,10 +3742,10 @@ function toggleEngine() {
   const wip = b.wip || 0;
   if (on) confirmAct({ title: 'Pause the engine?', body: '<p>' + (run ? plural(run, 'agent') + ' at work ' + (run === 1 ? 'finishes its' : 'finish their') + ' work; the engine starts nothing new until you resume it.' : 'No agent is at work; the engine starts nothing new until you resume it.') + '</p><p class="muted" style="font-size:12.5px;margin-top:8px">Ready keeps its order. Nothing is lost.</p>',
     yes: 'Pause · ' + (run ? plural(run, 'agent') + (run === 1 ? ' finishes, ' : ' finish, ') : '') + 'nothing new starts', icon: 'pause',
-    run: () => doAct({ do: 'engine', on: false }, { ask: toggleEngine, text: 'Paused the engine: nothing new starts.' }) });
+    run: () => switchEngine(false) });
   else confirmAct({ title: 'Resume the engine?', body: '<p>The engine starts agents by itself again: up to ' + plural(wip, 'worker') + ' at once, top of Ready first. ' + (ready ? plural(ready, 'card') + ' in Ready can be taken now.' : 'Nothing in Ready can be taken now.') + '</p>',
     yes: 'Resume · ' + plural(ready, 'ready card') + ', up to ' + wip + ' at once', icon: 'play',
-    run: () => doAct({ do: 'engine', on: true }, { ask: toggleEngine, text: 'Resumed the engine: it starts agents by itself again.' }) });
+    run: () => switchEngine(true) });
 }
 const ACT = {
   palette: () => openPalette(),
@@ -3574,39 +3753,48 @@ const ACT = {
   engine: () => toggleEngine(),
   prev: () => stepTurn(-1),
   next: () => stepTurn(1),
-  undodone: (a) => undoDone(a),
-  laterback: (a) => doAct({ do: 'later', item: a, back: true }, { text: 'Brought ' + a + ' back.' }),
-  tickcard: (a) => { const w = queue().find((x) => x.tick === cno(a)); if (w) go('turn/' + encodeURIComponent(w.id)); },
   ffold: (a) => { if (S.folds.has(a)) S.folds.delete(a); else S.folds.add(a); renderBodyKeep(); },
-  tbranch: (a, b) => {
-    const was = b ? b.getAttribute('aria-expanded') === 'true' : S.treeOpen.has(a);
-    if (was && S.branchSel === a && S.sel == null) { S.treeOpen.delete(a); if (treeAuto()) treeShut().add(a); } else { S.treeOpen.add(a); treeShut().delete(a); }
-    savePlanPrefs(); S.fromTree = true; go(planPath(a), true);
+  wplace: (a) => {
+    const i = a.indexOf('|'), k = i < 0 ? a : a.slice(0, i), part = i < 0 ? null : a.slice(i + 1);
+    S.defPlace = null;
+    S.fromTree = true; S.details = false;
+    go(planPath(k, null, null, part), true);
   },
+  wtoggle: (a) => {
+    if (treeLimited()) { if (treeIsOpen(a)) { treeShut().add(a); treeLimOpen().delete(a); } else { treeShut().delete(a); treeLimOpen().add(a); } }
+    else if (S.treeOpen.has(a)) S.treeOpen.delete(a); else S.treeOpen.add(a);
+    savePlanPrefs(); renderPlanList();
+  },
+  wdetails: () => { S.details = true; go(planPath(null), true); },
   tcard: (a) => {
     const i = a.lastIndexOf('|'), key = a.slice(0, i), no = cno(a.slice(i + 1));
-    const r = planOf(M()).rows[no];
-    if (r && r.kind === 'requirement') { const k = '~req:' + no; if (S.treeOpen.has(k) && S.sel === no) S.treeOpen.delete(k); else S.treeOpen.add(k); savePlanPrefs(); }
-    if (S.sel === no && S.planGroup === key && !(r && r.kind === 'requirement')) go(planPath(null), true); else go(planPath(key, no), true);
+    if (S.sel === no) go(planPath(null), true); else go(planPath(key, no), true);
   },
-  tmore: (a) => { if (S.treeMore.has(a)) S.treeMore.delete(a); else S.treeMore.add(a); renderPlanList(); },
   tdone: (a) => { if (S.treeDone.has(a)) S.treeDone.delete(a); else S.treeDone.add(a); renderPlanList(); },
   copylink: () => {
-    const done = () => toast('The link is copied. Paste it to an agent, or open it in another window.');
-    const fail = () => toast('This browser does not let the page copy. The address bar holds the same link.');
+    const done = () => note('The link is copied. Paste it to an agent, or open it in another window.');
+    const fail = () => note('This browser does not let the page copy. The address bar holds the same link.');
     try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(location.href).then(done, fail); else fail(); } catch (e) { fail(); }
   },
   closeinsp: () => closeInspector(),
-  clearf: () => { S.f.q = ''; setF({ tags: [], areas: [], refs: [] }); },
-  dockmore: () => openDockMore(),
-  filters: () => openFilters(),
+  wview: (a) => { S.wv = W_VIEWS[a] ? a : 'all'; if (S.wv !== 'waiting') S.why = []; go(herePath(), true); },
+  wwhy: (a) => { if (!W_WHY[a]) return; S.why = S.why.includes(a) ? S.why.filter((k) => k !== a) : S.why.concat([a]); go(herePath(), true); },
+  wsince: () => { S.sinceToday = !S.sinceToday; go(herePath(), true); loadState('act'); },
+  wsugg: (a) => {
+    const i = a.indexOf('|'), k = a.slice(0, i), v = a.slice(i + 1);
+    S.wq = ''; S.wsugg = false;
+    if (k === 'area') S.warea = v; else if (k === 'ref') S.wref = v; else if (k === 'branch') { S.focus = v; S.part = null; S.branchSel = null; }
+    go(herePath(), true);
+  },
+  wclear: (a) => {
+    if (a === 'focus') { S.focus = null; S.part = null; } else if (a === 'area') S.warea = null; else if (a === 'ref') S.wref = null; else if (a === 'q') S.wq = '';
+    else { S.focus = null; S.part = null; S.branchSel = null; S.warea = null; S.wref = null; S.wq = ''; S.wv = 'all'; S.why = []; }
+    go(herePath(), true);
+  },
   applyb: () => { S.held.work = 0; S.MS = S.M; render(); },
   now: () => { S.now = !S.now; saveNow(); history.replaceState(null, '', '#/' + herePath()); renderNow(); },
   nextall: () => { S.nextAll = !S.nextAll; renderNow(); },
   applyq: () => { S.held.queue = 0; S.MS = S.M; fixTurn(); render(); },
-  parktag: (a) => askParkTag(a),
-  closetag: (a) => askCloseTag(a),
-  reopentag: (a) => askReopenTag(a),
   rule: (a) => go('rules/-/' + a),
   decided: (a) => go('rules/-/' + a),
   rrule: (a) => { S.fromRules = true; go(S.ruleSel === a ? rulesPath(S.rfocus) : rulesPath(S.rfocus, a), true); },
@@ -3627,32 +3815,22 @@ const ACT = {
     if (a === 'area') S.rarea = null; else if (a === 'kind') S.rkind = null; else if (a === 'q') S.rq = ''; else { S.rarea = null; S.rkind = null; S.rq = ''; S.rv = 'all'; }
     S.fromRules = true; go(rulesHere(), true);
   },
-  seenwords: () => {
-    const L = M();
-    const nw = Math.max(L.words.length, (L.st.since || {}).words || 0), nd = (L.decided || []).length, nc = planOf(L).ch.cards.length;
-    const what = [nw ? plural(nw, 'act') + ' in your name' : '', nd ? plural(nd, 'ruling') + ' decided without asking' : ''].filter(Boolean).join(' and ');
-    const marks = nc ? 'The marks of ' + plural(nc, 'change') + ' on Work clear' + (what ? ', and ' + what + ' leave the list of what was recorded in your name' : '') + '.' : cap(what) + ' leave the list of what was recorded in your name.';
-    confirmAct({ title: 'Mark these as seen?', body: '<p style="font-size:14px">' + esc(marks) + ' The record keeps them; only the mark of what you have seen moves.</p>',
-      yes: 'Mark ' + [nw ? plural(nw, 'act') : '', nd ? plural(nd, 'ruling') : '', nc ? plural(nc, 'change') : ''].filter(Boolean).join(' and ') + ' as seen', icon: 'check',
-      run: () => doAct({ do: 'seen' }, { text: 'Marked ' + ([nc ? plural(nc, 'change') + ' on Work' : '', what].filter(Boolean).join(' and ') || 'everything') + ' as seen.' }) });
+  qbranch: (a, b) => {
+    const was = b ? b.getAttribute('aria-expanded') === 'true' : false;
+    if (b && b.hasAttribute('aria-expanded') && (!was || S.reqKey === a)) S.reqFold[a] = !was;
+    go(reqPath(a), true);
   },
+  qtab: (a) => { S.reqTab = a === 'code' ? 'code' : 'details'; renderBodyKeep(); },
   htile: (a) => { go('health/' + a); },
   healthback: () => go('health'),
-  protok: (a) => {
-    const items = (S.health.protection && S.health.protection.data && S.health.protection.data.items) || [];
-    const p = items.find((x) => x.label === a); if (!p || p.fine) return;
-    const removed = p.files.reduce((k, f) => k + (f.removed || 0), 0), skips = p.files.filter((f) => f.skip).length, marks = p.files.filter((f) => f.markers).length;
-    const stays = p.kind === 'probe' ? 'probe ' + a + ' stays retired' : [removed ? plural(removed, 'test line') + ' stay removed' : '', skips ? plural(skips, 'skip') + ' stay' + (skips === 1 ? 's' : '') : '', marks ? plural(marks, 'file') + ' keep conflict markers' : ''].filter(Boolean).join(', ') || 'the change stays';
-    confirmAct({ title: 'The change in ' + a + ' is fine?', body: '<p style="font-size:14px">Your word clears the flag. Nothing is put back: ' + esc(stays) + '.</p>',
-      yes: 'It is fine · ' + stays, icon: 'check',
-      run: () => doAct({ do: 'fine', label: a }, { text: 'Recorded your word: the change in ' + a + ' is fine; ' + stays + '.' }) });
-  }
 };
-function askBringBack(sel, word) {
-  const name = cardsName(sel);
-  confirmAct({ title: 'Bring back ' + plural(sel.length, word) + '?', body: '<p style="font-size:14px">' + esc(cap(name)) + ' come back to the board.</p>', yes: 'Bring back ' + plural(sel.length, word), icon: 'bringback', run: () => doAct({ do: 'unpark', cards: sel }, { text: 'Brought back ' + name + '.' }) });
-}
 function closeInspector() {
+  if (S.screen === 'requirements') {
+    const k = S.reqKey;
+    go('requirements');
+    setTimeout(() => { const el = k && app.querySelector('#req-b [data-k="qb-' + CSS.escape(k) + '"]'); if (el) el.focus({ preventScroll: true }); }, 0);
+    return;
+  }
   if (S.screen === 'rules') {
     const k = S.ruleSel ? '[data-rule="' + S.ruleSel + '"] .trow' : S.rbranch ? '[data-k="rb-' + S.rbranch + '"]' : null;
     S.fromRules = true; go(rulesPath(S.rfocus));
@@ -3660,8 +3838,9 @@ function closeInspector() {
     return;
   }
   const n = S.sel;
-  const g = S.planGroup;
-  const k = n != null ? 'tc-' + g + '-' + n : S.branchSel ? 'tb-' + S.branchSel : S.agentSel ? 'now-' + S.agentSel : null;
+  const pk = pickKey() || PLACE_ALL;
+  const k = n != null ? 'tc-' + pk + '-' + n : S.details && pickKey() ? 'wp-' + pickKey() : S.agentSel ? 'now-' + S.agentSel : null;
+  S.details = false;
   go(planPath(null));
   setTimeout(() => { const el = k && app.querySelector('#plan-b [data-k="' + CSS.escape(k) + '"], #now [data-k="' + CSS.escape(k) + '"]'); if (el) el.focus({ preventScroll: true }); }, 0);
 }
@@ -3727,38 +3906,14 @@ DLG.confirmyes = () => { const f = DLG._confirm; DLG._confirm = null; closeLayer
 function openKeys() {
   const row = (label, keys) => '<div><span>' + label + '</span><span>' + keys.map((k) => '<kbd>' + k + '</kbd>').join('') + '</span></div>';
   const body = '<div class="keys">' +
-    '<h3 class="lbl">Everywhere</h3>' + row('Find a card, tag, agent or rule', [MOD + ' K']) + row('Go to Work, For you', ['G', 'W · T']) + row('Go to Rules, Health', ['G', 'R · H']) + row('Move in the focused list', ['J', 'K']) + row('Open what is focused', ['↵']) + row('Close what is open', ['Esc']) + row('Undo the last act', [MOD + ' Z']) + row('All keys', ['?']) +
+    '<h3 class="lbl">Everywhere</h3>' + row('Find a card, tag, agent or rule', [MOD + ' K']) + row('Go to Work, Requirements, For you', ['G', 'W · Q · T']) + row('Go to Rules, Health', ['G', 'R · H']) + row('Move in the focused list', ['J', 'K']) + row('Open what is focused', ['↵']) + row('Close what is open', ['Esc']) + row('All keys', ['?']) +
     '<h3 class="lbl">Work</h3>' + row('Search', ['/']) +
     '<h3 class="lbl">For you</h3>' + row('Open the next or the previous item', ['J', 'K']) +
-    '<h3 class="lbl">Rules, Health</h3>' + row('Replace a rule', ['R']) + row('Open the card', ['O']) +
+    '<h3 class="lbl">Health</h3>' + row('Open the card of a change to what protects', ['O']) +
     '</div>';
-  openLayer(dlgShell('keys', 'Keys', 'Keys only move and open. Whatever changes the board takes a button, and the weighty ones ask first.', body, '', ''), { focus: '[data-dlg="close"]' });
+  openLayer(dlgShell('keys', 'Keys', 'Keys only move and open. The page changes nothing but the engine’s switch, which asks first.', body, '', ''), { focus: '[data-dlg="close"]' });
 }
 
-
-function openCloseTag(tag) {
-  const info = tagInfo(tag);
-  DLG._closeTag = tag;
-  const body = '<p style="font-size:14px">Every card of ' + esc(tag) + ' is done and your criteria are ticked. Closing records it as finished in your words; rules pinned until it closes end with it.</p><label class="flabel" for="cs-words">Your words <small>kept as you type them; empty uses the button’s label</small></label><textarea class="field" id="cs-words" rows="2" placeholder="Say it the way you would in chat"></textarea>';
-  const foot = '<button type="button" class="btn quiet" data-dlg="close">Cancel <kbd>Esc</kbd></button><button type="button" class="btn primary" data-dlg="closeyes" data-k="confirm-yes">' + ic('close') + 'Close it · ' + info.done + ' of ' + plural(info.total, 'card') + ' done <kbd>' + MOD + ' ↵</kbd></button>';
-  openLayer(dlgShell('cs', 'Close ' + esc(info.title || tag) + '?', esc(tag) + ' · ' + info.done + ' of ' + info.total + ' done', body, foot, 'close-dlg'), { focus: '#cs-words', onKey: (e) => { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); DLG.closeyes(); return true; } return false; } });
-}
-DLG.closeyes = () => {
-  const words = $('#cs-words').value;
-  const tag = DLG._closeTag;
-  closeLayer(true);
-  doAct(Object.assign({ do: 'tag', tag, state: 'closed' }, words.trim() ? { words } : {}), { ask: () => askReopenTag(tag), text: 'Closed the tag ' + tag + ' on your word.' });
-};
-
-function filtersHtml() {
-  const f = S.f; const L = M(); const n = filterCount();
-  return '<div class="sheet-menu fsheet" role="dialog" aria-modal="true" aria-labelledby="fsh-t"><div class="fsh-h"><h2 id="fsh-t">Filters' + (n ? ' <span class="badge">' + n + '</span>' : '') + '</h2><span class="grow"></span><button type="button" class="btn sm quiet" data-dlg="fclear"' + (n ? '' : ' disabled') + '>Clear all</button><button type="button" class="btn sm" data-dlg="close">Done</button></div>' +
-    '<div class="fsh-b">' + Picker.trigger('tag', 'wide') + Picker.trigger('area', 'wide') + (L.refs.length || f.refs.length ? Picker.trigger('ref', 'wide') : '') + '</div></div>';
-}
-function openFilters() { openLayer(filtersHtml(), { bottom: true, focus: '[data-pk="tag"]' }); }
-function closeFilterSheet() { if ($('#fsh-t')) closeLayer(); }
-function refreshFilters() { const L = $('#layer'); const a = document.activeElement; const k = a && L.contains(a) ? (a.getAttribute('data-k') ? '[data-k="' + CSS.escape(a.getAttribute('data-k')) + '"]' : a.id ? '#' + a.id : a.getAttribute('data-dlg') ? '[data-dlg="' + a.getAttribute('data-dlg') + '"]' : null) : null; L.innerHTML = filtersHtml(); const f = k && L.querySelector(k); if (f && !f.disabled) f.focus(); else if (k) { const d = L.querySelector('[data-dlg="close"]'); if (d) d.focus(); } }
-DLG.fclear = () => { S.f.q = ''; setF({ tags: [], areas: [], refs: [] }); };
 
 const PAL = { items: [], idx: 0 };
 function palItems(q) {
@@ -3768,7 +3923,7 @@ function palItems(q) {
   const actions = [
     ['Show all keys', ['?'], 'help', () => openKeys()]
   ];
-  ALL_SCREENS.forEach((s) => actions.push(['Go to ' + s.label, ['G', s.key.toUpperCase()], s.id, () => go(s.id)]));
+  ALL_SCREENS.forEach((s) => actions.push(['Go to ' + s.label, ['G', s.key.toUpperCase()], s.id, () => go(screenPath(s.id))]));
   const match = (s) => !q || q.split(/\s+/).every((w) => String(s).toLowerCase().includes(w));
   actions.filter((a) => a && match(a[0])).forEach((a) => out.push({ group: 'Actions', label: esc(a[0]), keys: a[1], icon: a[2], run: a[3] }));
   if (q) {
@@ -3823,20 +3978,16 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) { e.preventDefault(); openPalette(); return; }
-  if ((e.metaKey || e.ctrlKey) && (e.key === 'z' || e.key === 'Z') && !isTyping(a)) { if (doUndo()) e.preventDefault(); return; }
-  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-    return;
-  }
   if (e.key === 'Escape') {
     if (isTyping(a)) {
-      if (a.id === 'bsearch' && a.value) { a.value = ''; S.f.q = ''; renderPlanList(); return; }
+      if (a.id === 'bsearch' && a.value) { a.value = ''; S.wq = ''; S.wsugg = false; history.replaceState(null, '', '#/' + herePath()); renderPlanList(); return; }
       if (a.id === 'rsearch' && a.value) { a.value = ''; S.rq = ''; S.rsugg = false; history.replaceState(null, '', '#/' + rulesHere()); renderRulesList(); return; }
       a.blur(); return;
     }
     if (gPending) { gPending = false; showG(false); return; }
-    if (S.screen === 'work' && (S.sel != null || S.branchSel || S.agentSel)) { e.preventDefault(); closeInspector(); return; }
+    if (S.screen === 'work' && (S.sel != null || S.details || S.agentSel)) { e.preventDefault(); closeInspector(); return; }
     if (S.screen === 'rules' && (S.ruleSel || S.rbranch)) { e.preventDefault(); closeInspector(); return; }
-    if (toastInfo) { showUndo(); return; }
+    hideNote();
     return;
   }
   if (isTyping(a)) return;
@@ -3845,7 +3996,7 @@ document.addEventListener('keydown', (e) => {
   if (gPending) {
     gPending = false; showG(false); clearTimeout(gTimer);
     const s = ALL_SCREENS.find((x) => x.key === k.toLowerCase());
-    if (s) { e.preventDefault(); go(s.id); }
+    if (s) { e.preventDefault(); go(screenPath(s.id)); }
     return;
   }
   if ((k === 'g' || k === 'G') && !e.shiftKey) { gPending = true; showG(true); clearTimeout(gTimer); gTimer = setTimeout(() => { gPending = false; showG(false); }, 1600); return; }
@@ -3880,6 +4031,7 @@ function listMove(d, e, a) {
   const s = S.screen;
   if (s === 'turn') { const row = a && a.closest ? a.closest('[data-k^="qi-"]') : null; if (row) { const q = queue(); const i = q.findIndex((w) => 'qi-' + w.id === row.getAttribute('data-k')); const n = q[i + d]; if (n) { go('turn/' + encodeURIComponent(n.id), true); setTimeout(() => { const el = app.querySelector('[data-k="qi-' + CSS.escape(n.id) + '"]'); if (el) el.focus(); }, 0); } return true; } stepTurn(d); return true; }
   if (s === 'work') return planMove(d, a);
+  if (s === 'requirements') { const rows = $$('#req-b .trow'); const i = rows.indexOf(a && a.closest ? a.closest('#req-b .trow') : null); const n = rows[i < 0 ? 0 : i + d]; if (n) { n.focus({ preventScroll: true }); n.scrollIntoView({ block: 'nearest' }); } return true; }
   if (s === 'rules') { const rows = $$('#rules-b .trow'); const i = rows.indexOf(a && a.closest ? a.closest('#rules-b .trow') : null); const n = rows[i < 0 ? 0 : i + d]; if (n) { n.focus({ preventScroll: true }); n.scrollIntoView({ block: 'nearest' }); } return true; }
   if (s === 'health') { const t = healthTiles(M()); const i = t.findIndex((x) => x.id === S.healthSel); const n = t[i + d]; if (n) { go('health/' + n.id, true); setTimeout(() => { const el = app.querySelector('[data-k="ht-' + n.id + '"]'); if (el) el.focus(); }, 0); } return true; }
   return false;
@@ -3888,7 +4040,7 @@ function planMove(d, a) {
   const all = $$('#plan-b .trow');
   const rows = S.sel != null ? all.filter((x) => x.dataset.act === 'tcard') : all;
   const focused = a && a.closest ? a.closest('#plan-b .trow') : null;
-  const open = S.sel != null && S.planGroup ? app.querySelector('#plan-b [data-k="tc-' + CSS.escape(S.planGroup) + '-' + S.sel + '"]') : null;
+  const open = S.sel != null ? all.find((x) => x.dataset.act === 'tcard' && cno(x.dataset.arg.slice(x.dataset.arg.lastIndexOf('|') + 1)) === S.sel) : null;
   const ref = focused && rows.includes(focused) ? focused : open;
   const n = ref ? rows[rows.indexOf(ref) + d] : rows[0];
   if (!n) return true;
@@ -3906,20 +4058,17 @@ function planMove(d, a) {
 app.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]');
   if (!b || !app.contains(b) || b.closest('#layer')) return;
-  if (b.getAttribute('aria-disabled') === 'true') { e.preventDefault(); if (b.dataset.act === 'closetag') ACT.closetag(b.dataset.arg); else if (S.screen === 'turn') turnPrimary(); return; }
-  if (b.tagName === 'INPUT' && b.type === 'checkbox') { ACT[b.dataset.act](b.dataset.arg, b, e); return; }
   e.preventDefault();
   const fn = ACT[b.dataset.act];
   if (fn) fn(b.dataset.arg, b, e);
 }, false);
 app.addEventListener('input', (e) => {
   const t = e.target;
-  if (t.id === 'bsearch') { S.f.q = t.value; renderPlanList(); }
+  if (t.id === 'bsearch') { S.wq = t.value; S.wsugg = true; history.replaceState(null, '', '#/' + herePath()); renderPlanList(); }
   if (t.id === 'rsearch') { S.rq = t.value; S.rsugg = true; history.replaceState(null, '', '#/' + rulesHere()); renderRulesList(); }
 });
 app.addEventListener('keydown', (e) => {
   const t = e.target;
-  if (t.matches && t.matches('tr[data-act="regrow"]') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); ACT.regrow(t.dataset.arg); }
   if (t.matches && t.matches('li[data-act][role="button"]') && (e.key === 'Enter' || e.key === ' ') && !layerOpen()) { e.preventDefault(); e.stopPropagation(); ACT[t.dataset.act](t.dataset.arg); }
 }, true);
 app.addEventListener('pointerover', (e) => { const h = e.target.closest && e.target.closest('[data-hold]'); setHover(h ? h.getAttribute('data-hold') : null); });
@@ -3930,7 +4079,7 @@ function setHover(which) {
   prev.forEach((k) => { if (k !== which) releaseHold(k); });
 }
 function holding(which) {
-  if (which === 'work') { const chosen = S.sel != null || !!S.branchSel || !!S.agentSel; return S.screen === 'work' && (compact() ? !chosen && S.hover.work : S.hover.work || chosen); }
+  if (which === 'work') { const chosen = S.sel != null || !!S.details || !!S.agentSel; return S.screen === 'work' && (compact() ? !chosen && S.hover.work : S.hover.work || chosen); }
   if (which === 'queue') return S.screen === 'turn' && S.hover.queue;
   return false;
 }
@@ -3955,14 +4104,14 @@ function afterBody() {
 }
 function renderBody() {
   const b = $('#body');
-  const fn = { work: vPlan, turn: vTurn, rules: vRules, health: vHealth }[S.screen];
+  const fn = { work: vPlan, requirements: vReq, turn: vTurn, rules: vRules, health: vHealth }[S.screen];
   b.className = 'body ' + S.screen;
   b.innerHTML = fn(b);
   const page = pageKind();
   if (page) app.dataset.page = page; else delete app.dataset.page;
   document.documentElement.classList.toggle('doc', compact() && page !== 'output');
-  setDock();
   afterBody();
+  treeLoad();
 }
 function modeFor(w) { return w >= 1440 ? 'wide' : w >= 1100 ? 'mid' : w >= 1000 ? 'narrow' : w >= 760 ? 'tablet' : 'phone'; }
 const compact = () => S.mode === 'phone' || S.mode === 'tablet';
@@ -3976,31 +4125,16 @@ function setMode(m) {
 }
 function pageKind() {
   if (!compact() || !S.ready) return '';
-  if (S.screen === 'work') return S.sel != null || S.branchSel || S.agentSel ? 'card' : '';
+  if (S.screen === 'work') return S.sel != null || S.details || S.agentSel ? 'card' : '';
   if (S.screen === 'rules') return S.ruleSel || S.rbranch ? 'card' : '';
+  if (S.screen === 'requirements') return S.reqKey ? 'card' : '';
   return '';
 }
 function viewKey() {
   const s = S.screen;
-  const part = s === 'turn' ? '' : s === 'work' ? [S.focus, S.sel, S.branchSel, S.agentSel].join(',') : s === 'rules' ? [S.rfocus, S.ruleSel, S.rbranch].join(',') : s === 'health' && S.phonePane.health === 'detail' ? S.healthSel : '';
+  const part = s === 'turn' ? '' : s === 'work' ? [S.focus, S.part, S.branchSel, S.sel, S.details, S.agentSel].join(',') : s === 'rules' ? [S.rfocus, S.ruleSel, S.rbranch].join(',') : s === 'requirements' ? S.reqKey : s === 'health' && S.phonePane.health === 'detail' ? S.healthSel : '';
   return s + '|' + (part == null ? '' : part);
 }
-function dockBar() { return $('#body #insp .iacts, #body .odock'); }
-function setDock() {
-  const bar = app.dataset.page ? dockBar() : null;
-  const acts = bar ? $$(':scope > .btn', bar) : [];
-  if (!acts.length) return;
-  const main = acts.find((b) => b.classList.contains('primary')) || acts.find((b) => b.dataset.act === 'totop') || acts.find((b) => b.dataset.act === 'edit') || acts[0];
-  main.classList.remove('quiet');
-  main.classList.add('dock-main', 'primary');
-  if (acts.length > 1 && !$('.dock-more', bar)) bar.insertAdjacentHTML('beforeend', '<button type="button" class="btn dock-more" data-act="dockmore" data-k="dock-more" aria-haspopup="dialog">' + ic('more') + 'More</button>');
-}
-function openDockMore() {
-  const bar = dockBar(); if (!bar) return;
-  const rest = $$(':scope > .btn:not(.dock-main):not(.dock-more)', bar);
-  openLayer('<div class="sheet-menu" role="dialog" aria-modal="true" aria-label="More">' + rest.map((b) => '<button type="button" class="mi" data-dlg="proxy" data-k="more-' + esc(b.dataset.k) + '" data-for="' + esc(b.dataset.k) + '"' + (b.disabled || b.getAttribute('aria-disabled') === 'true' ? ' disabled' : '') + '>' + b.innerHTML + '</button>').join('') + '</div>', { bottom: true, focus: '.sheet-menu .mi:not([disabled])' });
-}
-DLG.proxy = (b) => { const k = b.dataset.for; closeLayer(true); const t = app.querySelector('#body [data-k="' + CSS.escape(k) + '"]'); if (t) t.click(); };
 // The window's width, not the app's: a scrollbar that comes with the compact layout must not flip the mode back.
 new ResizeObserver(() => {
   const m = modeFor(window.innerWidth);
@@ -4018,19 +4152,18 @@ app.addEventListener('scroll', () => {
 }, true);
 function skeleton(err) {
   $('#rail').innerHTML = '<div class="brand"><i aria-hidden="true"></i><b>MINIONS</b></div><div class="loop"><b>&nbsp;</b><small>&nbsp;</small></div><nav class="nav" aria-label="Screens">' + SCREENS.map((s) => '<a href="#/' + s.id + '">' + ic(s.id) + '<span class="nl">' + s.label + '</span></a>').join('') + '</nav><div class="railfoot">' + connHtml() + '</div>';
-  $('#hdr').innerHTML = '<div class="ht"><div class="kicker">Minions</div><h1 id="h1" tabindex="-1">' + (err ? 'The board cannot be loaded' : 'Loading the board…') + '</h1><div class="sub">' + (err ? esc(err) + ' · it tries again when the server answers' : '&nbsp;') + '</div></div>';
+  $('#hdr').innerHTML = '<div class="ht"><div class="kicker">Minions</div><h1 id="h1" tabindex="-1">' + (err ? 'The board cannot be loaded' : 'Loading the board…') + '</h1><div class="sub">' + (err ? esc(err) + ' · it tries again when the server answers' : S.building ? 'The board is being built. It appears here when it is ready.' : '&nbsp;') + '</div></div>';
   const sk = '<div class="pane" style="padding:18px"><span class="skel" style="width:60%"></span><span class="skel" style="width:85%"></span><span class="skel" style="width:72%"></span><span class="skel" style="width:40%"></span></div>';
   $('#body').className = 'body turn' + (S.mode === 'wide' ? '' : compact() ? ' one' : ' two');
   $('#body').innerHTML = sk + (compact() ? '' : sk) + (S.mode === 'wide' ? sk : '');
 }
 setMode(modeFor(window.innerWidth));
-loadFilters();
+lookedAt();
 loadPlanPrefs();
 loadRulePrefs();
 skeleton();
 connect();
 loadState('first');
-loadDone();
 setInterval(() => { if (!S.ready && !loading) loadState('first'); }, 4000);
 // A session's hold goes stale by the clock alone, which writes nothing to the record, so no change event comes.
 setInterval(() => { if (S.ready && S.connected && !loading && S.M.lead.who === 'session') loadState('event'); }, 30000);

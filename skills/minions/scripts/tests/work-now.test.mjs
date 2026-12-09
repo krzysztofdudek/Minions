@@ -72,6 +72,7 @@ function batch(e, no) {
 function board(e, { engine = true } = {}) {
   const check = script(e, 'check.mjs', 'process.exit(0)\n');
   e.ok(['init', 'An invoicing shop', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['set', 'engine.tags', 'release:1', '--words', 'the release is on']);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
   // the engine of the page's server starts nothing of its own: every agent on this board is one the test starts
   e.ok(['set', 'runner.worker.cmd', 'node -e 0', '--words', 'w']);
@@ -102,6 +103,7 @@ function board(e, { engine = true } = {}) {
 test('every agent at work is in the state the line reads, also past the last twenty agents; an ended one stays only among the last twenty', withEnv({}, (e) => {
   const check = script(e, 'check.mjs', 'process.exit(0)\n');
   e.ok(['init', 'An invoicing shop', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   for (let i = 1; i <= 23; i++) e.ok(['add', `step ${i}`, '--c', '[run] green', '--words', 'w']);
   const first = start(e, 'worker', id(e, 'batch', Number(batch(e, 1).label.slice(1))));
   end(e, first);
@@ -111,7 +113,7 @@ test('every agent at work is in the state the line reads, also past the last twe
   assert.ok(!agents.some((a) => a.label === first), 'an agent that ended before the last twenty is not listed');
 }));
 
-test('Work, For you, Rules and Health are the menu, the bare address opens Work, and every address of Board, Plan and Live opens the same thing on Work', { skip }, withEnv({}, async (e) => {
+test('Work, Requirements, For you, Rules and Health are the menu, the bare address opens Work, and every address of Board, Plan and Live opens the same thing on Work', { skip }, withEnv({}, async (e) => {
   const { worker } = board(e);
   const { child, url } = await serve(e);
   const { browser, page } = await open(url, 1440, 900);
@@ -119,7 +121,7 @@ test('Work, For you, Rules and Health are the menu, the bare address opens Work,
     await page.goto(url);
     await hash(page, '#/work');
     await page.waitForSelector('#plan-b .tree');
-    assert.deepEqual(await page.$$eval('#rail nav a .nl', (l) => l.map((x) => x.textContent)), ['Work', 'For you', 'Rules', 'Health']);
+    assert.deepEqual(await page.$$eval('#rail nav a .nl', (l) => l.map((x) => x.textContent)), ['Work', 'Requirements', 'For you', 'Rules', 'Health']);
     assert.equal(await text(page, '#h1'), '8 cards left');
     const cases = [
       ['#/board', '#/work'],
@@ -171,7 +173,7 @@ test('the line says the engine and the agents at work by kind; open, it lists ea
     assert.equal(await page.evaluate(() => location.hash), '#/work?now');
     const tile = (label) => text(page, `#now [data-k="now-${label}"]`);
     assert.match(await tile(worker), /^Worker \d+:\d\d 1 step 1 “Writing the invoice header”$/);
-    assert.match(await tile(reviewer), /^Reviewer \d+:\d\d 6 step 6 “Reading the payment step”$/);
+    assert.match(await tile(reviewer), /^Reviewer \d+:\d\d 6 step 6 Being reviewed “Reading the payment step”$/);
     assert.match(await tile(lead), /^Lead no card \d+:\d\d A decision for the lead · L\d+ “Sorting the ideas”$/);
     assert.match(await text(page, '#now .agt.back'), /^✕ Worker \d+:\d\d 2 step 2 Came back: .* · attempt 1 of \d+$/);
     assert.match(await text(page, '#nowb'), /STARTS NEXT · 1 of \d+ workers? at work/i);
@@ -206,21 +208,21 @@ test('an agent that starts, ends or comes back shows on the line and on its card
   try {
     await page.goto(url + '#/work');
     await until(page, '#now .nowl .nt', /3 agents at work/);
-    await page.click('[data-k="tb-release:1"]');
-    await page.click('[data-k="tb-feature:a"]');
+    await page.waitForSelector('.tb.open[data-branch="release:1"] [data-k="wp-feature:a"]');
+    await page.click('[data-k="wp-feature:a"]');
     await page.waitForSelector('[data-k="tc-feature:a-3"]');
     const b = batch(e, 3);
     const started = start(e, 'worker', id(e, 'batch', Number(b.label.slice(1))), 'Started on step 3');
-    await until(page, '#now .nowl .nt', /4 agents at work: 2 workers/);
+    await until(page, '#now .nowl .nt', /2 of 4 agents work here: 2 workers/);
     await until(page, '[data-k="tc-feature:a-3"]', /in work · 0 min/);
     end(e, started);
     append(e.dir, { by: 'engine' }, [{ do: 'batch.fail', batch: id(e, 'batch', Number(b.label.slice(1))), kind: 'red', detail: 'the check was red' }]);
-    await until(page, '#now .nowl .nt', /3 agents at work.* · 2 came back/);
+    await until(page, '#now .nowl .nt', /1 of 3 agents work here.*2 came back/);
     await until(page, '[data-k="tc-feature:a-3"]', /came back · attempt 1 of \d+/);
 
-    await page.goto(url + '#/work/-/5');
+    await page.goto(url + '#/work/feature:a/5');
     await page.waitForSelector('#insp [data-k="t-now"], #insp h2');
-    const rows = () => page.$$eval('#plan-b .tb[data-branch="feature:a"] > .kids > .cd [data-act="tcard"]', (l) => l.map((x) => x.dataset.arg));
+    const rows = () => page.$$eval('#wcards .cd [data-act="tcard"]', (l) => l.map((x) => x.dataset.arg));
     const before = await rows();
     e.ok(['add', 'step 10', '--c', '[run] green', '--tag', 'feature:a', '--words', 'w']);
     await page.waitForSelector('[data-k="pill-p"]', { timeout: 10000 });
@@ -264,6 +266,8 @@ test('on a wide screen the open list of who is at work keeps its scroll while an
     await until(page, '#now .nowl .nt', /19 agents at work/);
     await page.waitForSelector(`#now [data-k="now-${leads[15]}"]`);
     const box = () => page.$eval('#nowb', (b) => ({ top: b.scrollTop, room: b.scrollHeight - b.clientHeight }));
+    // the list is drawn after the state comes in: measure it once it is longer than its box
+    await page.waitForFunction(() => { const b = document.getElementById('nowb'); return !!b && b.scrollHeight - b.clientHeight > 200; }, null, { timeout: 10000 });
     assert.ok((await box()).room > 200, 'the list is longer than its box');
     await page.$eval('#nowb', (b) => { b.scrollTop = 200; });
     const said = leads[15];
@@ -293,10 +297,38 @@ test('the line reads as the design says when the engine is off, when a session l
 
     const ran = start(e, 'worker', id(e, 'batch', Number(batch(e, 8).label.slice(1))));
     append(e.dir, { by: 'engine' }, [{ do: 'agent.end', agent: e.events().find((x) => x.do === 'agent.start' && `A${x.no}` === ran).id, state: 'limit', limit: 'the usage limit is reached' }]);
-    await until(page, '#now .nowl .nt', /^Agents cannot run: .+ · next try at \d\d:\d\d$/);
+    await until(page, '#now .nowl .nt', /^Agents cannot run: .+ · next try at (\d{1,2} [A-Z][a-z]{2} )?\d\d:\d\d$/);
     assert.equal(await page.$eval('#now', (x) => x.classList.contains('warn')), true, 'in amber');
   } finally {
     await browser.close();
+    await stopServer(e, child);
+  }
+}));
+
+test('the line names the day of the next try only when that try falls on another day than the page clock', { skip }, withEnv({}, async (e) => {
+  const { worker, reviewer, lead } = board(e, { engine: false });
+  for (const a of [worker, reviewer, lead]) end(e, a);
+  e.ok(['engine', 'on', '--words', 'go']);
+  const ran = start(e, 'worker', id(e, 'batch', Number(batch(e, 8).label.slice(1))));
+  append(e.dir, { by: 'engine' }, [{ do: 'agent.end', agent: e.events().find((x) => x.do === 'agent.start' && `A${x.no}` === ran).id, state: 'limit', limit: 'the usage limit is reached' }]);
+  const endAt = Date.parse(e.events().filter((x) => x.do === 'agent.end').pop().at);
+  const next = endAt + 30 * 60 * 1000;
+  const startOfDay = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const { child, url } = await serve(e);
+  const check = async (clockAt, shape) => {
+    const { browser, page } = await open(url, 1440, 900);
+    try {
+      await page.clock.setFixedTime(new Date(clockAt));
+      await page.goto(url + '#/work?now');
+      await until(page, '#now .nowl .nt', shape);
+    } finally {
+      await browser.close();
+    }
+  };
+  try {
+    await check(startOfDay(next) - 10 * 60 * 1000, /^Agents cannot run: .+ · next try at \d{1,2} [A-Z][a-z]{2} \d\d:\d\d$/);
+    await check(Math.max(next - 5 * 60 * 1000, startOfDay(next)), /^Agents cannot run: .+ · next try at \d\d:\d\d$/);
+  } finally {
     await stopServer(e, child);
   }
 }));

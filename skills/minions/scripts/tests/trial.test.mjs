@@ -24,25 +24,29 @@ function land(e, no, batch) {
   return e.ok(['report', batch, '--done', 'all', '--note', `card-${no}.txt`], { cwd: wt });
 }
 
+const SAFE = { card: 1, quote: 'it is safe' };
+const OK = { card: 1, quote: 'ok' };
+
 const fakeServer = (e) => {
   fs.mkdirSync(path.join(e.dir, '.minions', 'local'), { recursive: true });
   fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'server.json'), JSON.stringify({ pid: process.pid }));
 };
 
-test('a finding without a probe arrives shaped and waits in ideas; one with a failing probe goes to Ready and carries it', withEnv({}, (e) => {
+test('a finding that does not block arrives shaped and waits in ideas; one that names what it breaks with a failing probe goes to Ready and carries it', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'a', '--words', 'w']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'a', '--words', 'w']);
   assert.match(land(e, 1, 'B1'), /waits for a review/);
   const rv = e.ok(['review', 'B1']);
-  assert.match(e.ok(['brief', 'V1']), /^5\. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false\. With a probe that fails now it goes straight to Ready; without one it waits for the owner's word\.$/m);
+  assert.match(e.ok(['brief', 'V1']), /^5\. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false\. File only what a person using the product would plausibly hit, never a case that happens once a year to one in a thousand\.$/m);
   const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   const pass = probeScript(e, 'pass.mjs', 'process.exit(0)\n');
   inbox(e, 'V1', { findings: [
-    { plain: 'The owner would lose time.', title: 'a vague worry', why: 'maybe', blocks: false },
-    { plain: 'The owner would lose time.', title: 'with its own lines', blocks: false, done: ['[see] the wording is plain', '[owner] it reads right'] },
-    { plain: 'The owner would lose time.', title: 'shown by a command', blocks: false, probe: fail },
-    { plain: 'The owner would lose time.', title: 'shown by nothing', blocks: false, probe: pass },
-    { plain: 'The owner would lose time.', title: 'a probe whose file is missing', blocks: false, probe: 'node {probes}/V1/none.mjs' },
+    { breaks: SAFE, plain: 'The owner would lose time.', title: 'a vague worry', why: 'maybe', blocks: false },
+    { breaks: SAFE, plain: 'The owner would lose time.', title: 'with its own lines', blocks: false, done: ['[see] the wording is plain', '[owner] it reads right'] },
+    { breaks: SAFE, plain: 'The owner would lose time.', title: 'shown by a command', blocks: false, probe: fail },
+    { breaks: SAFE, plain: 'The owner would lose time.', title: 'shown by nothing', blocks: false, probe: pass },
+    { breaks: SAFE, plain: 'The owner would lose time.', title: 'a probe whose file is missing', blocks: false, probe: 'node {probes}/V1/none.mjs' },
   ] });
   const v = e.ok(['verdict', 'V1', '--code', codeOf(rv)]);
   assert.match(v, /"shown by nothing": its probe passes \(R\d+\): it becomes a card without it/);
@@ -57,18 +61,19 @@ test('a finding without a probe arrives shaped and waits in ideas; one with a fa
 
 test('a found entry of a report arrives shaped; only a failing probe lets a found defect into Ready', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['add', 'page', '--c', '[see] ok', '--area', 'ui', '--words', 'w']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'page', '--c', '[see] ok', '--area', 'ui', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
-  assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /gets that command as its `probe` and goes straight to Ready; anything else waits for the owner's word\.$/m);
+  assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /One that quotes what it "breaks", with a `probe` command that exits 1, goes to Ready; one "beyond" what is written, or that "argues" it is wrong, is a proposed requirement, never work; anything else waits for the lead\.$/m);
   commitFile(wt, 'p.txt', 'p\n', '1: p');
   const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   const pass = probeScript(e, 'pass.mjs', 'process.exit(0)\n');
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found: [
-    { plain: 'The owner would lose time.', title: 'seen by eye' },
-    { plain: 'The owner would lose time.', title: 'has a line', c: '[see] fixed on a phone' },
-    { plain: 'The owner would lose time.', title: 'has criteria', criteria: ['[owner] tick it'] },
-    { plain: 'The owner would lose time.', title: 'red command', probe: fail },
-    { plain: 'The owner would lose time.', title: 'green command', probe: pass },
+    { breaks: OK, plain: 'The owner would lose time.', title: 'seen by eye' },
+    { breaks: OK, plain: 'The owner would lose time.', title: 'has a line', c: '[see] fixed on a phone' },
+    { breaks: OK, plain: 'The owner would lose time.', title: 'has criteria', criteria: ['[owner] tick it'] },
+    { breaks: OK, plain: 'The owner would lose time.', title: 'red command', probe: fail },
+    { breaks: OK, plain: 'The owner would lose time.', title: 'green command', probe: pass },
   ] }) });
   assert.deepEqual(card(e, 2), { column: 'ideas', criteria: ['[see] resolved: seen by eye'], unshaped: false });
   assert.deepEqual(card(e, 3).criteria, ['[see] fixed on a phone']);
@@ -82,9 +87,10 @@ test('a found entry of a report arrives shaped; only a failing probe lets a foun
 
 test('the debt review does not wait on a card that cannot be dispatched', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['add', 'landed', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'asked about', '--c', '[see] ok', '--area', 'b', '--words', 'w']);
-  e.ok(['add', 'no criterion', '--words', 'w']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'landed', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'asked about', '--c', '[see] ok', '--area', 'b', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'no criterion', '--words', 'w']);
   land(e, 1, 'B1');
   assert.doesNotMatch(e.ok(['next']), /review --debt/);
   e.ok(['ask', 'which colour?', ...parts({ blocks: '2' })]);
@@ -97,8 +103,9 @@ test('the debt review does not wait on a card that cannot be dispatched', withEn
 
 test('an idle engine says what waits on the owner: questions that hold cards; ticks and ideas wait on the owner too', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
-  e.ok(['add', 'asked about', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'asked about', '--c', '[see] ok', '--words', 'w']);
   e.ok(['ask', 'which colour?', ...parts({ blocks: '1' })]);
   e.ok(['ask', 'keep the old name?', ...parts({ meanwhile: 'keep it' })]);
   fakeServer(e);
@@ -109,7 +116,7 @@ test('an idle engine says what waits on the owner: questions that hold cards; ti
   e.ok(['add', '--plain', 'The owner would lose time.', 'an idea', '--kind', 'idea']);
   e.ok(['add', '--plain', 'The owner would lose time.', 'another idea', '--kind', 'idea']);
   assert.equal(engine().why, 'waits on the owner: 1 question');
-  e.ok(['add', 'to be ticked', '--c', '[owner] looks right', '--done', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'to be ticked', '--c', '[owner] looks right', '--done', '--words', 'w']);
   assert.deepEqual(engine(), { on: true, idle: true, why: 'waits on the owner: 1 question', waitsOnOwner: 1 });
   e.ok(['answer', 'Q2', 'keep it', '--words', 'keep it']);
   e.ok(['drop', '1', '--why', 'not needed', '--words', 'not needed']);
@@ -117,15 +124,16 @@ test('an idle engine says what waits on the owner: questions that hold cards; ti
   assert.notEqual(refused.code, 0);
   assert.match(refused.all, /Q1 is withdrawn/);
   assert.deepEqual(engine(), { on: true, idle: true, why: 'nothing to start: 2 things wait on the owner', waitsOnOwner: 0 });
-  e.ok(['add', 'work to do', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'work to do', '--c', '[see] ok', '--words', 'w']);
   assert.deepEqual(engine(), { on: true, idle: false, why: 'starting work', waitsOnOwner: 0 });
 }));
 
 test('an engine with no reviewer runner and only a debt left does not claim to be starting work', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
-  e.ok(['add', 'landed', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'asked about', '--c', '[see] ok', '--area', 'b', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'landed', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'asked about', '--c', '[see] ok', '--area', 'b', '--words', 'w']);
   land(e, 1, 'B1');
   e.ok(['ask', 'which colour?', ...parts({ blocks: '2' })]);
   e.ok(['engine', 'on', '--words', 'drive']);
@@ -137,8 +145,9 @@ test('an engine with no reviewer runner and only a debt left does not claim to b
 
 test('the question of a lead call counts as waiting on the owner', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
-  e.ok(['add', 'no criterion', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'no criterion', '--words', 'w']);
   e.ok(['engine', 'on', '--words', 'drive']);
   assert.match(e.ok(['_engine', '--once']), /Q1 to the owner/);
   fakeServer(e);
@@ -147,6 +156,7 @@ test('the question of a lead call counts as waiting on the owner', withEnv({}, (
 
 test('acts written in one go are one line with a count', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['runner', 'preset', 'claude', '--words', 'use claude']);
   const written = e.events().filter((x) => x.do === 'config' && x.words === 'use claude').length;
   assert.ok(written > 1);
@@ -159,10 +169,11 @@ test('acts written in one go are one line with a count', withEnv({}, (e) => {
 
 test('stats prints money with four decimals at most and large counts with thousands separators', withEnv({}, async (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   const worker = script(e, 'spend.mjs', "console.log(JSON.stringify({ total_cost_usd: 0.123456789, usage: { input_tokens: 1234000, output_tokens: 567 } }));\n");
   e.ok(['set', 'runner.worker.cmd', `${worker} {prompt}`, '--words', 'w']);
   e.ok(['set', 'runner.worker.usage', 'claude-json', '--words', 'w']);
-  e.ok(['add', 'work', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'work', '--c', '[see] ok', '--words', 'w']);
   e.ok(['engine', 'on', '--words', 'drive']);
   e.ok(['_engine', '--once']);
   const result = path.join(e.dir, '.minions', 'local', 'agents', 'A1.result.json');

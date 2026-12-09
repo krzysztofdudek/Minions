@@ -105,12 +105,12 @@ test('a found entry of a report needs a plain line, is refused before anything i
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'p.txt', 'p\n', '1: p');
   const before = e.events().length;
-  const bad = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found: [{ title: 'the list forgets', why: 'cache' }] }) });
+  const bad = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found: [{ beyond: true, title: 'the list forgets', why: 'cache' }] }) });
   assert.equal(bad.code, 1);
   assert.match(bad.err, /found entry 1 \("the list forgets"\) needs a plain line for the owner, and it is missing/);
   assert.match(tryLine(bad), /^do: give it "plain": "<what goes wrong for the owner, and what he loses>" in the report, then minions report B1 -$/);
   assert.equal(e.events().length, before);
-  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found: [{ title: 'the list forgets', why: 'cache', plain: PLAIN }] }) });
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found: [{ beyond: true, title: 'the list forgets', why: 'cache', plain: PLAIN }] }) });
   assert.equal(e.json(['show', '2']).plain, PLAIN);
 }));
 
@@ -122,13 +122,13 @@ test('a finding of a verdict needs a plain line, refused before its probe runs',
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   const rv = e.ok(['review', 'B1']);
   const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
-  inbox(e, 'V1', { findings: [{ title: 'a nicer word', why: 'reads oddly', blocks: false, plain: 'Words on the page read better.' }, { title: 'auth stays open', why: 'anyone gets in', blocks: true, probe: fail, about: 1 }] });
+  inbox(e, 'V1', { findings: [{ beyond: true, title: 'a nicer word', why: 'reads oddly', blocks: false, plain: 'Words on the page read better.' }, { breaks: { card: 1, quote: 'works' }, title: 'auth stays open', why: 'anyone gets in', blocks: true, probe: fail, about: 1 }] });
   const before = e.events().length;
   const bad = e.run(['verdict', 'V1', '--code', codeOf(rv)], { cwd: wt });
   assert.equal(bad.code, 1);
   assert.match(bad.err, /finding 2 \("auth stays open"\), which becomes a card unless its probe confirms it, needs a plain line for the owner/);
   assert.equal(e.events().length, before);
-  inbox(e, 'V1', { findings: [{ title: 'a nicer word', why: 'reads oddly', blocks: false, plain: 'Words on the page read better.' }, { title: 'auth stays open', why: 'anyone gets in', blocks: true, probe: fail, about: 1, plain: 'Anyone can get in without a password.' }] });
+  inbox(e, 'V1', { findings: [{ beyond: true, title: 'a nicer word', why: 'reads oddly', blocks: false, plain: 'Words on the page read better.' }, { breaks: { card: 1, quote: 'works' }, title: 'auth stays open', why: 'anyone gets in', blocks: true, probe: fail, about: 1, plain: 'Anyone can get in without a password.' }] });
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(rv)], { cwd: wt }), /V1 changes/);
   assert.equal(e.json(['show', '2']).plain, 'Words on the page read better.');
   assert.equal(e.events().find((x) => x.do === 'review.verdict').findings[1].plain, 'Anyone can get in without a password.');
@@ -179,10 +179,10 @@ test('an idea on For you carries the reason its agent gave, from the owner list 
   const hub = fs.readFileSync(path.join(root, 'lib', 'hub.mjs'), 'utf8');
   const page = fs.readFileSync(path.join(root, 'page', 'index.html'), 'utf8');
   const hubPage = fs.readFileSync(path.join(root, 'page', 'hub.html'), 'utf8');
-  assert.match(views, /kind: 'idea', item: `\${c\.no}`, label: `\${c\.no}`, name: `\${c\.no}`, say: ideaSay\(`\${c\.no}`\), title: c\.title, why: c\.why \?\? null,/);
-  assert.match(views, /lookParts: seen, why, plains \}\) => \(\{/);
+  assert.match(views, /kind: 'idea', item: `\${c\.no}`, label: `\${c\.no}`, name: `\${c\.no}`, say: ideaSay\(`\${c\.no}`(?:, isProposal\(c\))?\), title: c\.title, why: c\.why \?\? null,/);
+  assert.match(views, /lookParts: seen, why, plains, touches \}\) => \(\{/);
   assert.match(views, /\.\.\.\(kind === 'idea' \? \{ why, plains \} : \{\}\)/);
-  assert.match(hub, /lookParts, why, plains \}\) => \(/);
+  assert.match(hub, /lookParts, why, plains, touches \}\) => \(/);
   assert.match(hub, /\.\.\.\(kind === 'idea' \? \{ why, plains \} : \{\}\)/);
   assert.match(page, /\.\.\.\(w\.kind === 'idea' \? \{ whys: \{ \[w\.cards\[0\]\]: w\.why \} \} : \{\}\)/);
   assert.match(page, /<p class="muted" data-k="idea-why">' \+ esc\(w\.why\)/);

@@ -18,8 +18,9 @@ Configuration is the fold of `config` events over these defaults.
 | `checks.<name>.timeout` | `1800` | seconds |
 | `checks.<name>.when` | `landing` for the first check the board was given, whatever its name; `release` for every other | when the check runs as a gate (7.7, Gates on an interval): `landing` (on the merged result before every landing; red sends the batch back), a number N (on the target's tip after every N landings, beside them), or `release` (only at the release gate, `gate`); every check runs at the release gate whatever its setting |
 | `probes.when` | `5` | when the standing probes run, as one gate, with the same values as `checks.<name>.when`; the probes of the batch's own cards and the twins it brings run before every landing whatever it says |
+| `probes.recent` | `50` | with `probes.when` a number N: how many landings of a repository the sweep every N landings looks back over. It runs the standing probes of the cards landed in them, the probes added to an older card for the next `probes.recent` landings after their addition, and any probe red on the target within them; the release gate runs every standing probe whatever this says (7.7) |
 | `land.check`, `land.probes`, `checkpoint.check` | none | the older way, still read: `land.check <name>` (or `none`) reads as `checks.<name>.when landing` for that check and `release` for every other, unless a check has its own `when`; `land.probes all` reads as `probes.when landing` and `batch` as `release`, unless `probes.when` is set; `checkpoint.check` reads as `release` for that check, which every check is at the release gate anyway; nothing is written into the record when they are read |
-| `land.parallel` | `4` | how many probes of one landing or one gate on an interval run at once; `1` runs them one after another (6.4) |
+| `land.parallel` | `4` | how many probes of one landing run at once; `1` runs them one after another (6.4). A gate on an interval runs its standing probes as many at once as the machine has cores, less one, and starts a new one only while the machine's load is under its cores (7.7) |
 | `land.auto` | `true` | land at report time when the gate allows; with the engine driven on this machine, the engine lands instead (7.7, Landing together) |
 | `land.size` | `1048576` | bytes; a landing that adds or changes a file larger than this is flagged as a protection change (9) |
 | `deliver` | `local` | how work reaches the target: `local` (the tool moves the target after the landing check, 7.7) or `pr` (through pull requests into the target on the remote, 7.7.1) |
@@ -43,7 +44,7 @@ Configuration is the fold of `config` events over these defaults.
 | `wip` | `3` | most open batches at once; a batch held by a target that is red by itself (7.7) does not count, nor one that waits only for the engine to land it, green at its reported tip (7.7, Landing together), nor one green at its reported tip that waits for its pull request, which counts against `pr.open` instead (7.7.1) |
 | `stale` | `30` | minutes without a commit, an uncommitted change or an event before a batch with no known process shows as stale |
 | `wait.limit` | `30` | minutes a wait nobody holds (9) may last before the engine raises a lead call `wait` on it (11.1, step 7a) |
-| `agent.silent` | `60` | minutes a running agent may go without a sign (its log, an event of its batch, a commit or change in its checkout) before it counts as a wait nobody holds (9) |
+| `agent.silent` | `60` | minutes a running agent may go without a sign (its log, an event of its batch, a commit or change in its checkout, a change in its T3 thread) before it counts as a wait nobody holds (9); a T3 thread that changed in the last ten minutes is never silent, whatever this is set to |
 | `worktrees` | `<repo parent>/<repo name>.minions/{name}` | pattern for worktree paths; `{repo}` and `{name}` are substituted and a leading `~` is the user's home folder; the environment variable `MINIONS_WORKTREES` overrides it |
 | `dispatch.bring` | `false` | batches are opened for a checkout the platform makes (7.4.1) |
 | `agents.<role>.<difficulty>` | none; `runner preset` writes them | what to start for a role at a difficulty: a model and `name=value` options, `provider=<id>` among them (11.2) |
@@ -58,8 +59,11 @@ Configuration is the fold of `config` events over these defaults.
 | `remote.pause` | `5` | minutes between the engine's tries of a remote that cannot be reached (11.4) |
 | `remote.timeout` | `60` | seconds a fetch, `ls-remote` or push may wait for a remote; one that has not answered by then cannot be reached (11.4); `0` sets no limit |
 | `engine.gap` | `5` | minutes without a round of the engine that count as a gap in its rounds; `0` counts none (11.4) |
+| `engine.tags` | none | the owner's: the tags of the Ready cards the engine and the lead take, a list set with his words (`none` clears it); a tag on the list reaches the tags under it, and a Ready card with none of them waits outside the engine; with no list nothing goes into work, except a fix for a check that is red on the target (11) |
 | `budget.agents.day`, `budget.tokens.day`, `budget.usd.day` | none | ceilings per calendar day; the engine stops starting agents at the first one reached |
 | `shell` | the system's | shell that runs checks and probes, when the system's own is not wanted (for example a path to bash on Windows) |
+| `sift.cmd` | none | the owner's: the command that reaches the decision model (4.2); none, the default, keeps it off, and `none` turns it off again. It holds no address and no key: a value with an address (`://`, an IP address, `localhost:<port>`) or something that reads as a key (a token, a bearer, `key=…`, a long run of letters and digits) is refused, since every setting is kept in the record and the record goes where the repository goes; the command reads them from its own environment (`$NAME` in the value is fine) |
+| `sift.timeout` | `120` | seconds one call of the decision model may take; one that has not answered by then is stopped, with what it started, and recorded with no answer |
 
 ### 4.1 What only the owner changes
 
@@ -71,8 +75,8 @@ Agents cannot change what protects.
 These always need the owner's words:
 
 - `init` and the goal;
-- every configuration key except `wip`, `batch.max`, `stale`, `pr.open` and `pr.visit`.
-  That covers the intake, the review mode and its keys, every key of a check (defining one, changing its command, its retries, its timeout), the landing keys, the checkpoint keys, `rounds`, `attempts`, `takeovers`, the models, the runners, the budgets, the shell, `pr.status`, `target` with every `target.<name>`, and `merge.by` with every `merge.by.<name>`;
+- every configuration key except `wip`, `batch.max`, `stale`, `pr.open`, `pr.visit` and `pr.visit.max`.
+  That covers the intake, the review mode and its keys, every key of a check (defining one, changing its command, its retries, its timeout), the landing keys, the checkpoint keys, `rounds`, `attempts`, `takeovers`, the models, the runners, the budgets, the shell, `pr.status`, the decision model (`sift.cmd`, `sift.timeout`), `target` with every `target.<name>`, and `merge.by` with every `merge.by.<name>`;
 - turning the engine on;
 - a decision with `--accepts` or `--boundary`, and one that replaces or ends a decision of the owner;
 - accepting a card; dropping, putting away or reopening an accepted card; giving a tag a title or criteria, closing it, reopening it, putting it away or bringing it back;
@@ -85,10 +89,14 @@ Who clears a change to what protects (9): the owner, with `fine`, always.
 A reviewer, only while the owner has `review.clears` on: it clears a change listed in its brief with a reason, which the record keeps as what that reviewer said, never as something seen; or it doubts it, and then the change stays flagged until the owner answers the question the lead writes him (7.6).
 A reviewer never judges a change it made: a review whose list holds a change of a batch it worked, or a probe it retired, is refused, as for the scope of a verdict.
 
-`seen` is not a command: only the board page records it, when the owner presses "I have seen these" on Rules, and the page asks first.
-The list of what was recorded in his name ends at the last `seen` that came from the board, so an agent cannot hide an invented act behind an invented `seen`.
-The same `seen` is the line Work marks its changes from (10.3): the board as it stood then is the record's events folded up to it, and with no `seen` yet it is the board at `init`.
-There is one mark of what he has seen, not one per screen.
+Nothing records what the owner has seen.
+What changed is counted from a moment that no agent can move, and counting it records nothing:
+- the command line (`plan --changes`, `filed --all`, the owner's words in `health`, `board --json`) counts from the start of today on the machine's clock;
+- the board page counts from the moment the page was last on his screen, which that browser keeps, or from the start of today when he asks, and gives that moment to the server (`/state?since=<time>`, 10.1); with nothing kept yet it is the start of today.
+
+The board as it stood then is the record's events folded up to the last event before the moment; for a board started after it, that is an empty board, and every card is new.
+What was recorded in his name, the rulings decided without asking him, the changes of the plan and of the rules all count from the same moment.
+A `seen` that an earlier page recorded stays in the record and counts for nothing.
 
 The worker of an open batch cannot edit the cards of that batch at all: it reports, and the report is the record.
 
@@ -110,3 +118,28 @@ Nothing here proves who is typing: agents and the owner are the same user of the
 A program of that user can read the page's token and the reviewer's code and can post to the board's own route.
 What the tool guarantees is narrower and checkable: nothing of the owner's is recorded without words, or from an agent it knows by the marks above, every act says how it arrived, and the board lists everything recorded in his name since his last visit, so an invented quote is seen.
 The name `owner` is refused as the name of a worker or a reviewer.
+
+### 4.2 The decision model
+
+A project may turn on a decision model: a cheap model that sifts what a finding, a change and a source say, so the lead or the owner decides faster.
+It is off by default, and everything else works the same without it.
+Turned on, its answers create, close and change no work: they are recorded and shown as `sifted`, a kind of evidence of their own that is never drawn as seen or failed and never counts as proof (3.4, 7.2, 10).
+
+The tool runs `sift.cmd` through the shell (`shell`), in the record's repository, writes one JSON object to its standard input and reads one from its standard output:
+
+```
+in:  {"state": "<what is judged>", "questions": {"<id>": {"type": "choice", "instructions": "<the question>", "criteria": {"<answer>": "<what it means>", …}}, …}}
+out: {"answers": {"<id>": {"choice": "<answer>", "probabilities": {"<answer>": <0 to 1>, …}}, …}, "usage": {"input_tokens": <n>, "output_tokens": <n>}}
+```
+
+An answer whose choice is not one of its question's answers is left out; `"tokens": <n>` stands for `usage` when the command counts them itself.
+A command that ends with another exit code, prints no such object, answers no question or takes longer than `sift.timeout` gives no answer, and that call is recorded too, with why.
+Each call is one `sift` event with its token count (3.4); `stats` adds them up (9).
+
+It does five things, each where the work meets it:
+
+- a finding that names and quotes what it breaks or argues with (6.2, 7.5, 7.6): does the quote cover the finding (`covers`, `misses`);
+- every finding that is not closed under a pruning: does it fall under one of the prunings in force, the newest 40 (`under`, `apart`); the tool's own closing of a finding under a pruning (7.6) does not change;
+- a change above (6.1): which agreed requirements outside what it touches it may also turn stale, the first 80 by number (`unrelated`, `agrees`, `stale`);
+- a new copy of a source (`source`, 7.2): under which requirement each line not decomposed yet belongs, up to 80 lines and the newest 40 requirements (`R<n>`, or `none`);
+- on request, `sift <requirement>` (7.2): each file of its places in code (6.1), as the target branch holds it, against each of its criteria (`unrelated`, `holds`, `contradicts`); a file over 512 KB or one that is not text is skipped.

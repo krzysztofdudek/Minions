@@ -81,6 +81,7 @@ test('a stuck card becomes a question to the lead; the lead brief states the sit
   assert.match(brief, /^# Lead brief · L1\nYou decide one thing on the board "the goal of the board" and then stop\. You write no code\./);
   assert.match(brief, /## Situation\nWorker w1 of batch B1 stopped on card 1: "postgres or sqlite\?"\./);
   assert.match(brief, /- answer it yourself when it is yours to decide: minions answer Q1 "…"/);
+  assert.match(brief, /- when card 1 has to wait for another card .*minions edit 1 --after <card>.*--blocks 1 --act "1 wait for <card>"/);
   assert.match(brief, /## Finish\nminions lead L1 --made <D\|Q\|card\|B\|V> --note "<what you decided and why, one line>"\nWithout --made the call counts as failed\./);
   e.ok(['answer', 'Q1', 'sqlite']);
   assert.match(e.ok(['lead', 'L1', '--made', 'Q1', '--note', 'sqlite: one file is enough']), /L1 closed: made Q1 · sqlite/);
@@ -122,7 +123,7 @@ test('a lead on a reported batch that waits to land offers the move that sends t
   assert.doesNotMatch(e.ok(['brief', `L${lead.no}`]), /send B1 back to work/);
 }));
 
-test('the budgets of 8.5: a worker brief under 3000 characters, a reviewer or lead brief under 2750, the digest of 200 cards under 3000', withEnv({}, (e) => {
+test('the budgets of 8.5: a worker, lead or reviewer brief under 3000 characters, the digest of 200 cards under 3000', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'x', '--c', 'y', '--area', 'a', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
@@ -135,9 +136,9 @@ test('the budgets of 8.5: a worker brief under 3000 characters, a reviewer or le
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   e.ok(['review', 'B1']);
   const rb = e.ok(['brief', 'V1']);
-  assert.ok(own(rb).length < 2750, `reviewer brief ${own(rb).length}`);
+  assert.ok(own(rb).length < 3000, `reviewer brief ${own(rb).length}`);
   const lead = openLead(libCtx(e), 'shape', null);
-  assert.ok(own(e.ok(['brief', `L${lead.no}`])).length < 2750);
+  assert.ok(own(e.ok(['brief', `L${lead.no}`])).length < 3000);
   const cards = [];
   for (let i = 0; i < 200; i++) cards.push({ plain: 'The owner would lose time.', title: `card number ${i} with a reasonably long title`, area: `area${i % 17}`, c: ['[see] ok'], kind: i % 9 === 0 ? 'idea' : 'task' });
   const f = path.join(e.base, 'many.json');

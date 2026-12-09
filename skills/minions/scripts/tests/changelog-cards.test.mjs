@@ -187,7 +187,8 @@ test('a card landed by hand is asked for its line for the release notes when it 
 
 test('a card whose probe reads CHANGELOG.md is not dispatched: it is shown as waiting for the release, and no lead is raised for it', withEnv({}, (e) => {
   board(e);
-  e.ok(['add', 'ideas', '--plain', 'The owner command lists ideas again.', '--c', '[see] ideas stay out of the list', '--area', 'a', '--words', 'w']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', 'ideas', '--plain', 'The owner command lists ideas again.', '--c', '[see] ideas stay out of the list', '--area', 'a', '--tag', 'feature:work', '--words', 'w']);
   e.ok(['add', 'tidy', '--plain', 'Nothing you see changes.', '--c', '[see] tidy', '--area', 'b', '--words', 'w']);
   e.ok(['probe', '1', 'grep -q "Ideas stay out of the owner command" CHANGELOG.md']);
   const refused = e.run(['dispatch', '1']);
@@ -224,8 +225,9 @@ test('the release step lists the cards that wait for it with what to mend, and r
 
 test('a card whose checks read the release notes is declared done by a release whose check passes on the section it wrote, and stays in ready with its reason when the check is red', withEnv({}, (e) => {
   board(e);
-  e.ok(['add', 'ideas', '--plain', 'The owner command lists ideas.', '--c', '[see] ideas are out', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'headers', '--plain', 'Exports have no headers.', '--c', '[see] headers come with exports', '--area', 'b', '--words', 'w']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', 'ideas', '--plain', 'The owner command lists ideas.', '--c', '[see] ideas are out', '--area', 'a', '--tag', 'feature:work', '--words', 'w']);
+  e.ok(['add', 'headers', '--plain', 'Exports have no headers.', '--c', '[see] headers come with exports', '--area', 'b', '--tag', 'feature:work', '--words', 'w']);
   e.ok(['probe', '1', 'grep -q "The owner command no longer lists ideas" CHANGELOG.md']);
   e.ok(['probe', '2', 'grep -q "Exports come with headers" CHANGELOG.md']);
   e.ok(['changelog', '1', 'fixed: The owner command no longer lists ideas.']);

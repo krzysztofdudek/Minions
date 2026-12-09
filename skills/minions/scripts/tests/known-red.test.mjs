@@ -120,3 +120,19 @@ test('a check red on the target again while the defect filed for it is still ope
   assert.equal(e.events().filter((x) => x.do === 'card.add').length, 4);
   assert.deepEqual(e.json(['board']).known.map((k) => [k.check, k.card]), [['fast', 2]]);
 }));
+
+test('with no engine tags listed, the engine still takes the defect filed for a check red on the target, and no other untagged card', withEnv({}, (e) => {
+  standingProbe(e);
+  git(e.dir, 'rm', '-q', 'a.txt');
+  git(e.dir, 'commit', '-q', '-m', 'someone takes a out of main');
+  e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
+  landCard(e, 2, (wt) => commitFile(wt, 'menu.txt', 'menu\n', '2: menu'));
+  assert.equal(e.json(['show', '3']).kind, 'defect');
+  e.ok(['add', 'footer', '--c', '[run] green', '--area', 'web', '--words', 'footer']);
+  const moves = () => e.json(['next']).moves.map((m) => m.cmd).join('\n');
+  assert.match(moves(), /dispatch 3\b/, 'no list: the defect is taken');
+  assert.doesNotMatch(moves(), /dispatch 4\b/, 'no list: an ordinary untagged card is not');
+  e.ok(['set', 'engine.tags', 'release:0.4.0', '--words', 'the release is on']);
+  assert.match(moves(), /dispatch 3\b/, 'a list that leaves the defect out takes it all the same');
+  assert.doesNotMatch(moves(), /dispatch 4\b/);
+}));

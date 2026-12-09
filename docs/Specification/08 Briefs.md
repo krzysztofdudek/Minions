@@ -32,6 +32,7 @@ You carry batch B3 on the board "<goal, cut to 120 characters>". Work only in <w
 ## What came back                       (only when the batch came back, also after a takeover)
 - landing check red (R31): <tail, cut to 600 characters>
 - V2 finding: <title>: <why> (<where>). Its probe P9 must pass.
+- card 12 is a defect (its question is answered): if the answer rules to land its work with the card back in Ready, report it stuck with `"reproduced": false` and say in its note what the answer ruled; the commits made before the question then land, and the card waits in Ready.
 
 ## What it stands on                     (only for a batch that stands on another's pull request, 7.7.1 item 8)
 B3 (cards 18 19) waits in its pull request <address>, not merged yet. This batch starts from its branch <branch> at <commit>: …
@@ -41,6 +42,11 @@ B3 (cards 18 19) waits in its pull request <address>, not merged yet. This batch
 - D6 (lead) [tag release:2.2.0 › feature:x]: <text>
 - D9 (lead) [card 21] holds over D6: <text>
 A rule hangs on the ground in brackets, a tag with the tags above it, an area or a card; one without brackets holds on the whole board. They stand widest first: of two rules here that contradict each other, the lower one holds, and a boundary always holds, over any rule.
+
+## Pruned in reach of your cards        (only when a pruning in force reaches a card of the batch)
+- X1 on requirement 12 (<title>): <what is out> is out · why: <why> · knocked on 3 times
+What falls under one of these is not wanted: do not build it, and do not file it as work. A finding that falls under one names it, "pruned": "X<n>": it is closed there and counted, and becomes no card. One that is beyond or argues, on a branch one of these cuts, is closed there by itself.
+Every pruning in force that reaches a card of the batch is listed, with its reason, and no other.
 
 ## Choices that run until the owner answers   (only when there is one)
 - Q3: <the question> → <the choice that runs>
@@ -69,7 +75,7 @@ full: <command> (heavy: do not run it)
    A proof that needs a board makes its own, never this one: --root <temporary folder> on every command.
 3. For a criterion marked [see], give one `proof` line in the report: what to look at and where. What a person sees gets an exhibit: a screenshot or an HTML page.
    Never edit CHANGELOG.md: the landing refuses a batch that does, and the release writes it from the cards. A card a user will notice carries its line in the report, under "changelog": the group (upgrade, added, changed, fixed, removed, deprecated, security) and one line in the user's terms that says who meets the change and what changed for them, by the changelog rules (an existing card's line is mended, not repeated). A card nobody using the product notices carries none.      (only for a merging batch whose checkout has a CHANGELOG.md; the example's first card then carries "changelog")
-4. Something outside your cards, a defect or an idea, goes into `found`. Do not fix it. A defect one command shows by exiting 1 gets that command as its `probe` and goes straight to Ready; anything else waits for the owner's word.
+4. Something outside your cards goes into `found`. Do not fix it. One that quotes what it "breaks", with a `probe` command that exits 1, goes to Ready; one "beyond" what is written, or that "argues" it is wrong, is a proposed requirement, never work; anything else waits for the lead.
    Each found entry carries "plain": 1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it; no file, function or setting names, no card or batch numbers, no terms of the tool. His words: "<the owner's latest words>". Give each found entry a difficulty, how hard the work is: mechanical (one obvious way), ordinary (usual work), hard (the worker has to design or find a cause), hardest (a miss costs the most to find).
    Do not file again what stands under Known already: to add to one of those cards, give the entry "adds_to": <its number> instead. An entry about a requirement names it: "requirement": <its number>.      (only when there is something under Known already, or a card came from a requirement; each sentence only then)
 5. Stuck, or a decision is not yours (the goal, a protection, anything that leaves this machine)? Stop. Report it "stuck": the question, context, 2-4 options and where each leads, your pick and why, what waits. The owner gets only what he can answer knowing just the product. Do not work around it.
@@ -96,6 +102,7 @@ Both sentences stand only when they apply, so the brief's fixed text stays withi
 The worker builds on it, and an answer against it sends the work back (7.3).
 
 Under a card that came from a requirement, after its document, stand for each such requirement its number and title (`came from the requirement 12 · <title>`), then its document (`its document:`).
+A stale requirement (6.1) adds to that line `· stale: suspended until it is agreed again, rewritten or pruned: do not build toward it; your card's own criteria are what you deliver`; one stale by its source names quoting the newest copy again instead of agreeing it.
 The rules scoped to the requirement reach the brief under `Rules in force for you`, as every rule about a card a card came from does.
 
 Every brief (worker, reviewer and lead) prints its boundaries and its rules the same way.
@@ -131,6 +138,17 @@ You judge work you did not write. Scope: <from, 7 characters>..<to, 7 characters
    2. [see] <text>               said: "<worker's proof line>"
    3. probe P4                   seen: red before, green at <commit>
 
+## What you check
+Only this, and the prunings in reach:
+- card 22: its own requirement, its criteria above
+- requirement 8 · <title>   [agreed] · cards here: 21
+   1. [owner] <text>
+Guarded already, not yours to check again: the check fast on every landing; 40 standing probes, 1 under these requirements:
+   P3 (card 17): `<its command>`
+
+## Suspended, not yours to enforce        (only when a card in scope came from a stale requirement, 6.1)
+- requirement 12 · <title>: stale, agreed under the earlier text of requirement 11. Suspended until it is agreed again, rewritten or pruned: no finding names it as what it breaks, and nothing goes back because of it.
+
 ## What the tool saw
 R12 fast green · 41 s · <commit>
 Not covered, as the worker said: <text>
@@ -143,15 +161,17 @@ Changes to what protects, not cleared (1); you judge each one:   (only with revi
 ## Red on the target, known and being fixed   (only when there is one; as in 8.1)
 
 ## Rules in force for you
+## Pruned in reach of your cards        (only when there is one; as in 8.1, for the cards in scope)
 ## Choices that run until the owner answers   (only when there is one; as in 8.1)
 ## How you review
 1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. `minions log R12` shows its output.
 2. Look first at what was only said: the proof lines and the [see] criteria. Judge each card's changelog line by the changelog rules: one idea in the user's terms, true of what landed, in the right group. A change a user meets with no line, or a line for one nobody notices, is a finding with "blocks": false.      (the second and third sentences only when a card carries a line or the checkout has a CHANGELOG.md; each card with a line has `   changelog line: <Group>: <line>` after its criteria under Cards in scope)
-3. Hunt for what the criteria do not name. Write small probes of your own and run them. A probe is one command that exits 1 while the defect exists, and with another code when it cannot look (its setup broke): only exit 1 shows the defect. Keep probe files under <probes path>/V2-k3f9a0qz/ and name them in the command as {probes}/V2-k3f9a0qz/<file>, so the fix is checked by running them again on any machine.
-4. A finding blocks only when a real user of the result would hit it, and only with a probe that fails now. The tool runs your probe; if it passes, the finding becomes an ordinary card.
-5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. With a probe that fails now it goes straight to Ready; without one it waits for the owner's word.
-6. Every finding, since any can become a card, carries "plain": 1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it; no file, function or setting names, no card or batch numbers, no terms of the tool. His words: "<the owner's latest words>". "title" and "why" are for agents. Give each finding a difficulty, how hard the work is: mechanical (one obvious way), ordinary (usual work), hard (the worker has to design or find a cause), hardest (a miss costs the most to find).
-7. One pass. Write your verdict as JSON into this file, with your file tool, not the shell:
+3. Hunt for what the proof does not show, inside What you check. Write small probes of your own and run them. A probe is one command that exits 1 while the defect exists, and with another code when it cannot look: only exit 1 shows the defect. Keep probe files under <probes path>/V2-k3f9a0qz/ and name them in the command as {probes}/V2-k3f9a0qz/<file>.
+4. A finding blocks only when it breaks what is written, a real user of the result would hit it, and a probe fails now.
+5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. File only what a person using the product would plausibly hit, never a case that happens once a year to one in a thousand.
+6. Every finding carries "plain": 1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it; no file, function or setting names, no card or batch numbers, no terms of the tool. His words: "<the owner's latest words>". "title" and "why" are for agents. Give each finding a difficulty, how hard the work is: mechanical (one obvious way), ordinary (usual work), hard (the worker has to design or find a cause), hardest (a miss costs the most to find).
+7. Every finding must quote what it breaks: "breaks": {"card": <n>, "quote": "…"} for a criterion, {"requirement": <n>, "quote": "…"} or {"owner": "D<n>", "quote": "…"}; if it breaks nothing written, "beyond": true. Named, with a probe that fails now, it goes to Ready; beyond, or saying what is written is wrong ("argues" in place of "breaks"), it is a proposed requirement, never work.
+8. One pass. Write your verdict as JSON into this file, with your file tool, not the shell:
 <inbox path>/V2.json
 
 {"findings": [{"title": "…", "plain": "…", "why": "what a user hits", "where": "file:line", "blocks": true,
@@ -160,10 +180,12 @@ Changes to what protects, not cleared (1); you judge each one:   (only with revi
 
 Then run: minions verdict V2
 
-8. Your last message is the tool's answer line and nothing else.
+9. Your last message is the tool's answer line and nothing else.
 ```
 
-When the brief lists changes to what protects (7.6), a rule follows the rules on findings: `Changes to what protects: judge each one listed under What the tool saw. Clear it when it is right (a test that went with the code it tested, a probe whose card changed, a file that is meant to be large), with the reason in one line; that reason is shown as what you said, never as something seen. Doubt it when it loosens what protects the owner without a reason the cards give: write one plain line for him, and the lead asks him whether to keep the change or file the card that restores it. A verdict that leaves one unjudged is refused.`, and the JSON example gains `"flags": [{"flag": "B3", "clear": "<why it is right>"}, {"flag": "P2", "doubt": "<one plain line for the owner>"}]`, with the labels of the first two listed.
+`What you check` is the reviewer's whole list, with the criteria under `Cards in scope` and the prunings under `Pruned in reach of your cards` (8.1): a line for each card that came from no requirement; each requirement the cards in scope stand under, nearest first, with its stage (`stale` when a quote of it went stale, else its column) and its own criteria, or `no criterion of its own: its document and its cards say what it holds`; then what the tool already guards: the landing checks and the count of standing probes on the target, listing those (15 at most, then `and <n> more: minions list probes`) whose cards stand under the same requirements and are not in scope. A finding that breaks nothing on it is beyond (rule 7).
+
+When the brief lists changes to what protects (7.6), a rule follows the rules on findings: `Changes to what protects: judge each one listed under What the tool saw. Clear it when it is right (a test that went with the code it tested, a probe whose card changed, a file that is meant to be large), with the reason in one line; that reason is shown as what you said, never as something seen. A new sentence of the product description, or a new standing check on a card this batch does not carry, is judged the same way: clear it when a card of this batch or an accepted card delivers what it states. Doubt it when it loosens what protects the owner without a reason the cards give, or promises what no card delivers: write one plain line for him, and the lead asks him whether to keep the change or file the card that restores it. A verdict that leaves one unjudged is refused.`, and the JSON example gains `"flags": [{"flag": "B3", "clear": "<why it is right>"}, {"flag": "P2", "doubt": "<one plain line for the owner>"}]`, with the labels of the first two listed.
 
 When the last report of a batch lists test rewrites (8.1), the brief lists each one under `What the tool saw`, after the not-covered line, as `- <test> in <file> (B<n>): was <old>; now <new>` (a debt review lists those of every batch it covers, 8.3), and a rule follows rule 5: `Test rewrites: judge each one listed under What the tool saw. A rewrite is right when its new expectation asserts the same act the old one guarded, changed only as its cards change it. One that loosens a check, or drops what it guarded for something the cards do not change, is a finding: it blocks with a probe that fails now, and without one it is a card with "blocks": false. In a round after changes, judge each rewrite those changes touched. Name each rewrite you judged in "covered".` The drift rule of 8.3 then takes the next number.
 
@@ -218,6 +240,8 @@ Without --made the call counts as failed.
 Your last message is the tool's answer line and nothing else.
 ```
 
+The line `standing probes: …` after the engine tags line says how the standing probes run, with the bound of `probes.recent`; it stands only when a card of the call's situation has a standing probe, so the budget of 8.5 holds for the other calls.
+
 A lead names the record its call made with `--made`: a decision, a question, a card it changed, a batch it landed or cancelled, or a review it gave a fresh reviewer, written or changed after the call opened; anything else is refused and records nothing (`<ref> was not written or changed since L4 opened: …`).
 A hand-in without `--made` closes the call as a failed call (`L4 closed: no record named, a failed call · <note>`): `show L4` says `made: nothing named, a failed call`, and `health` counts it.
 A call closes only once the board shows that what it was raised for moved, or `--made` names what holds it: an open question to the owner, or an open batch or card other than the thing itself.
@@ -234,12 +258,12 @@ Situations and their moves:
 
 | Kind | Situation text | Moves offered |
 |---|---|---|
-| `stuck` | `Worker <w> of batch <B> stopped on card <n>: "<question>".` | answer it yourself when it is yours to decide (`minions answer <Q> "…"`); pass it to the owner when it is his (`minions ask "<one question>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks <n>`, then `minions answer <Q> "asked the owner: <Q2>"`); before ruling, `minions list decisions --all`. When a lead ruled before a question about a standing check that a card changes on purpose (replaced, retired, rewritten, removed or changed; a check named by its P-number, or as a probe or a standing check), the situation also reads `A question of this kind was ruled before, and this one may be the same: D<n> (lead): <the ruling, cut to 300 characters>. If it is, this is its second time, and a rule answers it, not one more ruling.`, and the moves on the second time are: a rule when it is technical (`minions decide "<the rule, in plain words>" --scope lead --scope area:<a>`, the card's area, or else its first tag, left out when the card has neither), or, when it is the owner's, the question to him with the rule as option 1 (`--act "1 rule lead area:<a>"`: picking it records the option's text as a rule) |
+| `stuck` | `Worker <w> of batch <B> stopped on card <n>: "<question>".` | answer it yourself when it is yours to decide (`minions answer <Q> "…"`); pass it to the owner when it is his (`minions ask "<one question>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks <n>`, then `minions answer <Q> "asked the owner: <Q2>"`); a move of its own says that an answer of the lead frees the card, which goes on in work (its batch continues it, or it goes back to Ready and the next batch takes it), and that keeping it out of work (set aside, put off, back to ideas) is the owner's, since only he puts an accepted card away: the lead passes it to him the same way, and his question holds the card until he answers; before ruling, `minions list decisions --all`. When the lead answered an earlier stop on the same card itself, the situation also reads `Card <n> stopped before, and the lead answered each stop itself (D<n> …; last: <the last of them, cut to 300 characters>). Each answer freed the card into Ready, and the next batch took it again: a ruling of yours keeps no card out of work.` When a lead ruled before a question about a standing check that a card changes on purpose (replaced, retired, rewritten, removed or changed; a check named by its P-number, or as a probe or a standing check), the situation also reads `A question of this kind was ruled before, and this one may be the same: D<n> (lead): <the ruling, cut to 300 characters>. If it is, this is its second time, and a rule answers it, not one more ruling.`, and the moves on the second time are: a rule when it is technical (`minions decide "<the rule, in plain words>" --scope lead --scope area:<a>`, the card's area, or else its first tag, left out when the card has neither), or, when it is the owner's, the question to him with the rule as option 1 (`--act "1 rule lead area:<a>"`: picking it records the option's text as a rule) |
 | `escalated` | `Batch <B> (cards …) has come back <k> times. Last: <reason and tail>.` or `… has used its <rounds> review rounds.` | hand it to a fresh worker with a changed approach (`minions takeover <B> --why "…"`, refused once the batch has been taken over `takeovers` times); propose smaller cards and ask the owner to swap them in (`minions add … --plain "…" --kind idea --from <card>`, then the same `ask` with the swap you propose, in plain words, as the question and `--blocks <n>`); ask the owner (`ask` with its five parts and `--meanwhile <n>` or `--nothing-waits`) |
 | `stalled` | `Review <V> of batch <B> (cards …) is stalled: its reviewer ended <k> times without a verdict (last: <how it ended>, <A>). The engine starts it no more; nothing lands meanwhile.` (`of the debt` for a debt review) | read what the last reviewer printed (`minions log <A>`); have a fresh reviewer finish it by hand (`minions review <B>`, or `review --debt` for a debt review, gives the review a new code and prints the reviewer's prompt; the engine starts it no more); ask the owner, with what was found: raise `attempts`, so the engine starts the reviewer again; change the reviewer runner; or cancel the batch |
 | `shape` | `<k> accepted cards have no criterion: <numbers and titles>.` | give each card criteria, a class, a difficulty and an area (`minions edit <n> --c "…" --class … --difficulty … --area …`). The difficulty is how hard the work is: mechanical (one obvious way), ordinary (usual work), hard (the worker has to design or find a cause), hardest (a miss costs the most to find); ask the owner where his intent is not clear from his words |
 | `tick` | `Card <n> (<title>) is done, and <k> criteria of the owner wait for his tick: "<criterion>"; …. Its exhibits: <file> (<caption>), ….` (`The tag <tag> is open, and …` for a tag) | write it up for him, quoting his own words when they already settle it (`ask` with its five parts, `--act "1 tick <n>" --act "2 return <n>" --nothing-waits --card <n> --look <card>/<exhibit>`, with what he looks at and where; a requirement has no `return`; a tag has `--act "1 tick tag:<tag>"` alone, and `--tag <tag>` in place of `--card`): option 1 is his yes and option 2 his no, and his pick records it |
-| `ideas` | `<k> ideas wait for a word: <no> <title>: <plain line>; … (a confirmed blocker of <V>: it holds the release)` | take in for analysis what needs one (`minions consider <cards> --note "…"`); put away or drop what is not worth doing (`defer`, `drop` with `--why`); an idea about work he commissioned goes into Ready with `accept <cards> --note "…" --line "…"`, which the tool records as the lead's decision, and the `--line` sentence goes into the owner's daily line; each `accept`, `defer` and `drop` the lead makes carries its `--line` the same way (`--line` is one plain sentence in the language he writes in: what was done with the card and why); an idea with no plain line gets one (`edit <card> --plain "…"`), and then it is his to accept |
+| `ideas` | `<k> ideas wait for a word: <no> <title>: <plain line>; … (a confirmed blocker of <V>: it holds the release)` | take in for analysis what needs one (`minions consider <cards> --note "…"`); put away or drop what is not worth doing, and every case a person using the product would not plausibly hit (`defer`, `drop` with `--why`); an idea about work he commissioned goes into Ready only when a person using the product would plausibly hit it, with `accept <cards> --note "<who using the product hits it, and when>" --line "…"`, which the tool records as the lead's decision, and the `--line` sentence goes into the owner's daily line; each `accept`, `defer` and `drop` the lead makes carries its `--line` the same way (`--line` is one plain sentence in the language he writes in: what was done with the card and why); an idea with no plain line gets one (`edit <card> --plain "…"`), and then it is his to accept |
 | `considering` | `<k> cards of the tag <tag> are in consideration, and they are settled together.` (for the cards of a tag) then, for each card, `Card <n> (<title>) is in consideration: <who took it in and why, or the card in work that holds it there>. For the owner: <plain line>. Its exhibits: ….` | send them back to ideas (`minions consider <cards> --back`); put away or drop what the analysis rules out; take into Ready what is about work he commissioned (`accept <cards> --note`); letting the others into Ready is the owner's: one question for the tag, `ask … --nothing-waits --look plan:<tag> --act "1 accept <cards>"` |
 | `markers` | `Batch <B> (cards …) came back for conflict markers in <file:line, …>. No worker starts on it until someone says whether they are meant to be there.` | read them on its branch: when they are leftovers, `minions takeover <B> --why "…"` (`cancel` once no takeover is left); letting them land as they are is the owner's (`fine`): `ask … --blocks <cards>` |
 | `refs` | `<k> cards would go out under no reference or under two: <no> <title> (<references or none>); ….` | a card with no reference gets its one: `minions edit <card> --ref <reference>` (a reference reads `system:key`); a card with two keeps the one it goes out under: `minions edit <card> --out <one of its references>`; where only the owner knows it: `ask … --blocks <cards>` |
@@ -261,7 +285,7 @@ While the engine is on and a lead runner can still take it, the engine does; oth
 
 ### 8.5 Budgets
 
-The static text of a worker's brief stays under 3000 characters, that of a reviewer's or a lead's brief under 2750; the cards' documents are not static text and have their own budget (8.1).
+The static text of a worker's, a lead's or a reviewer's brief stays under 3000 characters; the cards' documents are not static text and have their own budget (8.1).
 A test asserts it.
 The digest of `next` for a board of 200 cards stays under 3000 characters.
 A test asserts it.

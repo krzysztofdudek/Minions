@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from './spawns.mjs';
 import { carriedFiles, spentFiles, sharedFile, holdsFile } from './carried.mjs';
 import { git as plainGit, remoteGit as plainRemoteGit, topLevel, currentBranch, revParse, isAncestor } from './git.mjs';
 import { writerId, sharedEventsDir, sharedLoop, localDir } from './store.mjs';

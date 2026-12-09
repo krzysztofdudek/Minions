@@ -21,7 +21,12 @@ Then, in order:
    For the rest of the tick an agent this engine started is at work until its end is on the record, even when its process has ended since: it may have handed in after the tick read the record.
    So no step starts it again, opens a lead call or asks the owner about it, or lands its batch before the next tick, which records the end and reads the record again.
    Finish or undo a half-made landing (7.7).
-2. **Stop here** when the engine is off (`engine off`, or `serve --stop`, 10.1), or a daily budget is reached.
+   An agent whose log holds the pause (`pause`, 7.9) ends `paused`, which uses up no attempt.
+   **Leftovers.** The first tick of an engine process, and then one every ten minutes while no landing pass runs, removes what ended work left on this machine: the checkouts and branches of landed and cancelled batches, the dev containers of this board's checkouts whose folder is gone, the tool's test and probe folders in the system's temporary folder that no process holds and nothing touched within the hour (where the processes cannot be seen, outside Linux, only a folder in which nothing at any depth was touched for a day), and the commands of checks whose starter is gone (a check's command carries `MINIONS_STARTER=<pid>@<record>`; only Linux shows it).
+   Once an hour it also removes the T3 checkouts of finished agents, as at `engine on`.
+   It never touches an open batch's checkout, a cancelled batch whose agent still runs, a checkout with uncommitted changes, or one whose commits are found in no other branch: one line names each, written again only when the set changes.
+   It writes one line with the counts: `leftovers of ended work: removed 1 checkout, 1 branch, 2 test folders`; `tidy --check` lists the same and exits 1 while any of it remains.
+2. **Stop here** when the engine is off (`engine off`, or `serve --stop`, 10.1), the board is paused (`pause`, 7.9), or a daily budget is reached.
    With the engine on it first tries the remotes that are due and the landings they stopped (11.4).
    A reached budget appends one question to the owner (`the daily budget of <x> is used: raise it or wait for tomorrow`, in his language, 6.1) and nothing more.
    It asks only while something is left that the engine would start.
@@ -86,7 +91,7 @@ Then, in order:
    **What waits for whoever leads the board** (7.3).
    First close each open lead call of the kinds `tick`, `ideas`, `considering`, `markers`, `refs` and `away` on which no lead runs and whose thing no longer waits or is settled (`lead.close`, note `what it was raised for no longer waits`).
    Then, with a `lead` runner set, open a lead call for each such thing that is not settled and has no call open (one per card ticked, tag, batch with markers and repository with no checkout; one for the cards in consideration of one tag that no call holds yet, and one per card in consideration of no tag; one for all the waiting ideas that no call holds yet, and one for the cards with no one reference that no call holds yet), recording what it was raised for (`ref`, or `key` and `cards`), and start a lead on it (stalled reviews get theirs in step 3).
-   Cards in consideration get no call while the session that took them in plans them with the owner: until `stale` minutes have passed since the last act on any card of the tag by anyone but the engine. A card that an option of an open question to the owner accepts (`--act "<n> accept <cards>"`) gets no call either: he is asked about it already.
+   Cards in consideration get no call while the session that took them in plans them with the owner: until `stale` minutes have passed since the last act on any card of the tag by anyone but the engine. A card that an option of an open question to the owner accepts (`--act "<n> accept <cards>"`) gets no call either: he is asked about it already. A card taken out of Ready for analysis gets no call at all: a call could only bring it back to work.
    **A call that closed does not settle its thing; the board does.**
    A thing that still stands after its call closed gets another call, with nothing new written on it, unless what the call named with `--made` still holds it (8.4).
    At most `attempts` calls are opened, counted from the thing's last move or the owner's last answer about it; what a lead writes does not start the count again.
@@ -190,6 +195,8 @@ An agent in another program goes on when its command is killed.
 `runner.<role>.stop` names the command that stops it, with `{run}`: the last run id the runner printed (a JSON object with `runId`) that has no end yet.
 When the tool stops an agent (`minions stop`, a new start on the same batch, review or lead call, an agent lost or stopped at its timeout), it runs that command, and on success adds `{"runId", "status": "cancelled", "error": "stopped by Minions"}` to the agent's output, so the same run is not stopped twice.
 T3's command line cannot stop a thread: when an agent's T3 run has ended while its thread still works, `stop` is refused and `cancel` leaves the agent running; both say to stop the thread in T3, and the agent ends when the thread does.
+A lead's answer sent to such a thread can start a later run on it, which T3 numbers by ordinal (`latestRunId`, `…:ordinal:2`).
+The tool follows the thread then: `log` ends with that run, its ordinal, the thread's status and its newest words, the thread's last change counts as the agent's sign for silence (a thread that changed in the last ten minutes is never silent), and `stop` is refused while the thread works.
 A preset without a stop command clears one left by another.
 
 **Where the agent runs.**

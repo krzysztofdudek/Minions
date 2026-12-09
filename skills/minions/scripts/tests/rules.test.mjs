@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, tmpDir, waitForGo, PATIENCE } from './helpers.mjs';
+import { withEnv, script, git, commitFile, tmpDir, waitForGo, PATIENCE, yesterday } from './helpers.mjs';
 import { dirLock, OWNERLESS_MS } from '../lib/util.mjs';
 import { act } from '../lib/server.mjs';
 
@@ -173,6 +173,43 @@ test('a lock whose folder cannot be removed at its release is free for the next 
   }
 });
 
+test('a lock whose folder can be neither removed nor moved aside at its release is free for the next taker at once', () => {
+  const base = tmpDir();
+  const rmSync = fs.rmSync;
+  const renameSync = fs.renameSync;
+  try {
+    const dir = path.join(base, 'lock');
+    const owner = path.join(dir, 'owner');
+    const release = dirLock(dir, { waitMs: 0, staleMs: null, pidCheck: true });
+    const token = fs.readFileSync(owner, 'utf8').split('\n')[2];
+    const ownerBefore = fs.readFileSync(owner, 'utf8');
+    fs.rmSync = (p, o) => {
+      if (String(p) === dir) throw Object.assign(new Error(`EBUSY: ${p}`), { code: 'EBUSY' });
+      return rmSync(p, o);
+    };
+    fs.renameSync = (a, b) => {
+      if (String(a) === dir || String(b) === owner) throw Object.assign(new Error(`EPERM: ${a}`), { code: 'EPERM' });
+      return renameSync(a, b);
+    };
+    try {
+      release();
+    } finally {
+      fs.rmSync = rmSync;
+      fs.renameSync = renameSync;
+    }
+    assert.equal(fs.readFileSync(owner, 'utf8'), ownerBefore);
+    assert.ok(fs.existsSync(path.join(dir, `released.${token}`)));
+    const again = dirLock(dir, { waitMs: 0, staleMs: null, pidCheck: true });
+    assert.match(fs.readFileSync(owner, 'utf8'), new RegExp(`^${process.pid}\\n`));
+    again();
+    assert.ok(!fs.existsSync(dir));
+  } finally {
+    fs.rmSync = rmSync;
+    fs.renameSync = renameSync;
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
 test('a detached run whose checkout moved to another commit while it ran proves nothing', withEnv({}, async (e) => {
   const go = path.join(e.base, 'go');
   const slow = script(e, 'slow.mjs', waitForGo(go));
@@ -209,7 +246,7 @@ test('a refusal with no single command that sets it right says what to do with a
   assert.doesNotMatch(r.err, /^try: /m);
 }));
 
-test('an act of the owner needs words with a letter or a digit; the board lists acts in his name until he has seen them on the board', withEnv({ git: false }, async (e) => {
+test('an act of the owner needs words with a letter or a digit; the board lists acts in his name for the day, and nothing marks them seen', withEnv({ git: false }, async (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   const r = e.run(['add', 'x', '--words', '...']);
   assert.equal(r.code, 1);
@@ -218,6 +255,8 @@ test('an act of the owner needs words with a letter or a digit; the board lists 
   assert.ok(e.json(['owner']).words.some((w) => w.words === '1'));
   assert.equal(e.run(['seen', '--words', 'seen it']).code, 2);
   assert.ok(e.json(['owner']).words.some((w) => w.words === '1'));
-  assert.equal((await act(e.dir, { do: 'seen' })).ok, true);
-  assert.ok(!e.json(['owner']).words.some((w) => w.words === '1'));
+  assert.equal((await act(e.dir, { do: 'seen' })).ok, false, 'the page marks nothing seen');
+  assert.ok(e.json(['owner']).words.some((w) => w.words === '1'));
+  yesterday(e);
+  assert.ok(!e.json(['owner']).words.some((w) => w.words === '1'), 'a new day starts the list again');
 }));

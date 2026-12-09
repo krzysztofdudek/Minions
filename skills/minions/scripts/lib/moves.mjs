@@ -7,6 +7,7 @@ import { actInPlace } from './inplace.mjs';
 import { numberingWriter, splitId } from './ids.mjs';
 import { writerId } from './store.mjs';
 import { pidAlive, cut, plural } from './util.mjs';
+import { CUT_OFF } from './runs.mjs';
 import { pickKey } from './agents.mjs';
 import { commitInfo, uncommittedPaths } from './git.mjs';
 import { reviewStalled, stallText, leadStarts } from './engine.mjs';
@@ -16,6 +17,7 @@ import { driftEntries } from './drift.mjs';
 import { lookWho, blindSince, blindText } from './care.mjs';
 import { consoleThings, missingMove, thingMove } from './settle.mjs';
 import { clockMs } from './clock.mjs';
+import { keepable } from './changes.mjs';
 
 export function proposals(b, { every = false, lacks = () => [] } = {}) {
   const max = b.config.get('batch.max');
@@ -53,8 +55,9 @@ export function offeredProposals(ctx, waiting = new Set(unshownWaits(ctx).flatMa
     .filter((p) => p.cards.length);
 }
 
+// a batch that waits on the owner's answer moves only once he gives it, so the debt review does not wait for that
 export function boardStill(b) {
-  if (b.openBatches().length) return false;
+  if (b.openBatches().some((x) => !b.waitsOnOwner(x))) return false;
   return !b.cardsIn('ready').some((c) => b.inEngineTags(c) && !b.blocked(c) && !b.unshaped(c) && !b.needsRepro(c));
 }
 
@@ -79,11 +82,14 @@ export function backReason(b, batch) {
   if (f.kind === 'changes') return `${b.label(f.review)} asked for changes`;
   if (f.kind === 'closed') return `its pull request was closed: ${f.detail}`;
   if (f.kind === 'ruling') return f.detail;
+  if (f.kind === 'criteria' || f.kind === 'wording') return f.detail;
   if (f.kind === 'below') return f.detail;
   if (f.kind === 'left') return f.detail;
   if (f.kind === 'question') {
     const w = b.answerWait(batch);
-    return w ? `card ${w.card.no} waits on the answer to Q${w.question.no}` : `${f.detail}, and it is answered`;
+    if (w) return `card ${w.card.no} waits on the answer to Q${w.question.no}`;
+    const c = b.cardWait(batch);
+    return c ? `card ${c.card.no} waits for card ${c.on.no} to be done` : `${f.detail}, and it is answered`;
   }
   if (f.kind === 'changelog') return `it edits ${f.detail ?? 'the changelog'}: the line goes on the card, and the release writes the file`;
   if (f.kind === 'markers') return `conflict markers in ${f.detail}${batch.markersFine?.n > f.n ? ' (the owner let them land as they are: report again)' : ''}`;
@@ -134,7 +140,7 @@ function changedAt(root, file) {
 export function isStale(b, x, nowMs = clockMs()) {
   const limit = b.config.get('stale') * 60 * 1000;
   if (!b.isOpenBatch(x) || x.state === 'reported') return false;
-  if (liveAgent(b, x.id) || b.answerWait(x)) return false;
+  if (liveAgent(b, x.id) || b.answerWait(x) || b.cardWait(x)) return false;
   if (nowMs - Date.parse(x.lastEventAt) < limit) return false;
   if (!x.worktree || x.here) return true;
   const seen = checkoutSeen(b, x.worktree);
@@ -289,12 +295,22 @@ export function computeMoves(ctx, { engineOn } = {}) {
     if (st.changed) add(`requirement ${r.no} changed since agreed: its cards not started wait until the owner agrees it again`, `${m} show ${r.no}`, { owner: true, engine: false });
     for (const c of st.earlier) add(`card ${c.no} was built to the earlier text of requirement ${r.no}: someone confirms it holds to the text as it reads now`, `${m} confirm ${c.no} --note "…"`, { engine: false });
   }
+  for (const r of b.cards.values()) {
+    const above = b.staleAbove(r);
+    if (above.length && b.suspended(r)) add(`requirement ${r.no} is stale, agreed under the earlier text of ${above.map((x) => `requirement ${x.no}`).join(', ')}: suspended until it is agreed again, rewritten or pruned`, `${m} show ${r.no}`, { owner: true, engine: false });
+  }
+  for (const ch of b.pendingChanges()) add(`C${ch.no} waits: ${cut(ch.summary, 100)}; ${keepable(ch) ? 'the session applies it if it alters nothing the owner gets, else asks him one question' : 'it is the owner\'s: one question to him'}`, `${m} show C${ch.no}`, { owner: true, engine: false });
   for (const x of b.openBatches()) {
     if (x.state !== 'back' || ctx.awayBatch(x)) continue;
     if (b.markersWaiting(x)) continue;
     const wait = b.answerWait(x);
     if (wait) {
       add(`B${x.no} waits: ${backReason(b, x)}; its worker continues in the same checkout after the answer`, `${m} show Q${wait.question.no}`, { engine: true });
+      continue;
+    }
+    const after = b.cardWait(x);
+    if (after) {
+      add(`B${x.no} waits: ${backReason(b, x)}; its worker continues in the same checkout once it is`, `${m} show ${after.on.no}`, { engine: true });
       continue;
     }
     const lack = ctx.lacks(b.cardsOf(x.active));
@@ -350,10 +366,10 @@ export function computeMoves(ctx, { engineOn } = {}) {
     add(`${b.label(review)} doubts the change to what protects in ${j?.ref ? b.label(j.ref) : '?'}; ${taken ? 'a lead asks the owner' : 'you ask the owner as the lead'} (L${l.no})`, `${m} brief L${l.no}`, { engine: taken });
   }
   for (const r of b.runs.values()) {
-    if (!r.detached || r.state === 'running' || r.state === 'gap') continue;
+    if (!r.detached || r.state === 'running' || r.state === 'gap' || r.state === 'cut') continue;
     const later = [...b.runs.values()].some((o) => o.n > r.n && o.check === r.check && o.commit === r.commit);
     if (later) continue;
-    if (r.state === 'lost' || r.exit !== 0) add(`R${r.no} ${r.check} ${r.state === 'lost' ? 'was lost' : 'ended RED'} (detached)`, `${m} log R${r.no}`, { engine: false });
+    if (r.state === 'lost' || r.exit !== 0) add(`R${r.no} ${r.check} ${r.state === 'lost' ? 'was lost' : r.exit === CUT_OFF ? 'not run, stopped at its time limit' : 'ended RED'} (detached)`, `${m} log R${r.no}`, { engine: false });
   }
   for (const x of b.openBatches().filter((y) => b.orphanOf(y))) {
     const lower = b.orphanOf(x);
@@ -376,6 +392,10 @@ export function computeMoves(ctx, { engineOn } = {}) {
   }
   const unshaped = b.cardsIn('ready').filter((c) => b.unshaped(c));
   if (unshaped.length) add(`${unshaped.length} ready card${unshaped.length > 1 ? 's have' : ' has'} no criterion: ${unshaped.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} edit ${unshaped[0].no} --c "…" --class … --area …`, { engine: true });
+  for (const h of b.outsideHolds()) {
+    const tags = [...new Set([...h.card.tags, ...h.tags])];
+    add(`card ${h.card.no} holds card${h.held.length > 1 ? 's' : ''} ${h.held.map((c) => c.no).join(' ')} under the engine's tags, while it is outside them: the engine takes neither`, `${m} edit ${h.card.no} --tag ${tags.join(' --tag ')}${h.card.accepted ? ' --words "<the owner\'s exact words>"' : ''}`, { owner: !!h.card.accepted, engine: false });
+  }
   const bare = b.cardsIn('ready').filter((c) => b.needsRepro(c));
   if (bare.length) add(`${bare.length} ready defect card${bare.length > 1 ? 's have' : ' has'} nothing a command can run to show its fault: ${bare.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} probe ${bare[0].no} "<a command that fails now>"`);
   const faultWaiting = unshownWaits(ctx);

@@ -8,6 +8,7 @@ import { of } from './engine-kit.mjs';
 
 function board(e) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'an idle worker']);
   e.ok(['set', 'wip', '5', '--words', 'w']);
   e.ok(['engine', 'on', '--words', 'drive']);
@@ -15,7 +16,7 @@ function board(e) {
 }
 
 function open(e, no, file, text) {
-  e.ok(['add', `card ${no}`, '--c', '[run] green', '--area', `a${no}`, '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', `card ${no}`, '--c', '[run] green', '--area', `a${no}`, '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', String(no)]));
   commitFile(wt, file, text, `${no}: ${file}`);
   return wt;
@@ -92,7 +93,7 @@ test('a batch that reports after the target changed a file it changes is told to
 }));
 
 function waiting(e, no, file, text) {
-  e.ok(['add', `card ${no}`, '--c', '[run] green', '--area', `a${no}`, '--class', 'critical', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', `card ${no}`, '--c', '[run] green', '--area', `a${no}`, '--class', 'critical', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', String(no)]));
   commitFile(wt, file, text, `${no}: ${file}`);
   assert.match(report(e, no, wt), new RegExp(`B${no} .*review`));

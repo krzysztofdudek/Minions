@@ -21,7 +21,7 @@ function libCtx(e) {
 const QUIET = `${HEAD}process.exit(0);\n`;
 const lead = (e, code = QUIET) => e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', code), '--words', 'use the script']);
 const atOnce = (e) => e.ok(['set', 'wait.limit', '0', '--words', 'at once']);
-const add = (e, title, ...more) => e.ok(['add', title, '--words', 'w', ...more]).match(/^(\d+)/m)[1];
+const add = (e, title, ...more) => e.ok(['add', '--tag', 'feature:work', title, '--words', 'w', ...more]).match(/^(\d+)/m)[1];
 const cardOf = (b, no) => [...b.cards.values()].find((c) => String(c.no) === String(no));
 const waitCalls = (e) => of(e, 'lead.open').filter((l) => l.situation === 'wait');
 
@@ -47,15 +47,15 @@ function everyCardAnswered(e, where) {
 // each state: what makes it (it answers the card's number), who holds the card now, and who does two days later (null: nobody, so a lead is called)
 const STATES = {
   ideas: {
-    'an idea of the owner\'s to let in': [(e) => e.ok(['add', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']).match(/^(\d+)/m)[1], /^the owner, whose word lets it in$/, /^the owner/],
+    'an idea of the owner\'s to let in': [(e) => e.ok(['add', '--tag', 'feature:work', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']).match(/^(\d+)/m)[1], /^the owner, whose word lets it in$/, /^the owner/],
     'an idea about commissioned work': [(e) => {
       const first = add(e, 'the first card', '--done', '--note', 'in 0.9');
-      return e.ok(['add', 'a defect in it', '--kind', 'defect', '--c', 'it works', '--caused-by', first, '--plain', 'You would find things sooner.']).match(/^(\d+)/m)[1];
+      return e.ok(['add', '--tag', 'feature:work', 'a defect in it', '--kind', 'defect', '--c', 'it works', '--caused-by', first, '--plain', 'You would find things sooner.']).match(/^(\d+)/m)[1];
     }, /^the engine: the lead's word on this idea$/, null],
   },
   considering: {
     'taken in for analysis': [(e) => {
-      const no = e.ok(['add', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']).match(/^(\d+)/m)[1];
+      const no = e.ok(['add', '--tag', 'feature:work', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']).match(/^(\d+)/m)[1];
       e.ok(['consider', no, '--note', 'worth a look']);
       return no;
     }, /^the session lead, which plans it with the owner, until it has left it alone for 30 min$/, null],
@@ -73,7 +73,7 @@ const STATES = {
       e.ok(['ask', 'Blue or red?', '--context', 'The button needs a colour.', '--option', 'blue => it is blue', '--option', 'red => it is red', '--recommend', '1', '--because', 'it is calmer', '--blocks', no]);
       return no;
     }, /^the owner, asked in Q1$/, /^the owner, asked in Q1$/],
-    'after a card that is held': [(e) => add(e, 'two', '--c', '[run] it works', '--after', e.ok(['add', 'an idea', '--kind', 'idea', '--plain', 'You would wait less.']).match(/^(\d+)/m)[1]), /^card 1, held by the owner/, /^card 1, held by the owner/],
+    'after a card that is held': [(e) => add(e, 'two', '--c', '[run] it works', '--after', e.ok(['add', '--tag', 'feature:work', 'an idea', '--kind', 'idea', '--plain', 'You would wait less.']).match(/^(\d+)/m)[1]), /^card 1, held by the owner/, /^card 1, held by the owner/],
     'after a card nobody holds': [(e) => add(e, 'two', '--c', '[run] it works', '--after', add(e, 'one', '--c', '[run] it works', '--needs', 'vpn')), null, null],
     'after a card that is put away': [(e) => {
       const first = add(e, 'one', '--c', '[run] it works');
@@ -284,6 +284,8 @@ function reportedUnderQuestion(e) {
   atOnce(e);
   e.ok(['set', 'runner.worker.cmd', runner(e, 'worker.mjs', QUIET), '--words', 'use the script']);
   e.ok(['engine', 'on', '--words', 'drive']);
+  e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   add(e, 'the search box jumps', '--c', '[run] it works');
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'search.txt', 'search\n', '1: the search box');

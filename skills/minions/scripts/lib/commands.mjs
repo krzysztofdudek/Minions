@@ -1,3 +1,5 @@
+import { kindsTable } from './kinds.mjs';
+
 const loaded = new Map();
 
 export async function loadModule(mod) {
@@ -41,11 +43,18 @@ export const COMMANDS = {
   defer: { usage: 'defer <cards> --why "…" (the lead, for its intake: --line "…")', run: lazy(B, 'cmdMark', 'deferred') },
   reopen: { usage: 'reopen <cards> --why "…"', run: lazy(B, 'cmdMark', 'open') },
   move: { usage: 'move <card> --top | --bottom | --before <card> | --after <card>', booleans: ['top', 'bottom'], run: lazy(B, 'cmdMove') },
-  probe: { usage: 'probe <card> "<command>" [--at <commit>]   or   probe retire <P> --why "…" --words "…"   or   probe exclusive <P> [--off] --why "…"', booleans: ['off'], run: lazy(B, 'cmdProbe') },
+  probe: { usage: 'probe <card> "<command>" [--at <commit>]   or   probe retire <P> --why "…" --words "…"   or   probe retire <P> --decision <D> --why "…"   or   probe exclusive <P> [--off] --why "…"', booleans: ['off'], run: lazy(B, 'cmdProbe') },
   probes: { usage: 'probes', read: true, run: lazy(V, 'cmdProbes') },
   exhibit: { usage: 'exhibit <card> <file> [--caption "…"]', run: lazy(B, 'cmdExhibit') },
   import: { usage: 'import jarl <loop folder> [--dry] [--kind <jarl kind>=<card kind>]… [--ref <system>=<pattern>]… --words "…"', booleans: ['dry'], run: lazy('./import.mjs', 'cmdImport') },
   decide: { usage: 'decide "<text>" --scope <s>… [--replaces <D>] [--over <D>] [--accepts "<selector>"] [--until <card, tag or date>] [--boundary]', booleans: ['boundary'], run: lazy(B, 'cmdDecide') },
+  prune: { usage: 'prune <card or tag> "<what is out>" --why "…" --words "…" [--until <a date, a card, a tag or words>]   or   prune lift <X> [--why "…"] --words "…"', run: lazy('./requirements.mjs', 'cmdPrune') },
+  branch: { usage: 'branch <card or tag> [written|decide|ask] --words "…"   (no setting: reads the one that holds)', run: lazy('./requirements.mjs', 'cmdBranch') },
+  change: { usage: 'change [list] [--all]   or   change apply <C> --words "…"   or, by the session, on a change that alters nothing the owner gets,   change apply <C> --note "…"   or   change drop <C> --why "…"', booleans: ['all'], run: lazy('./changes.mjs', 'cmdChange') },
+  requirements: { usage: 'requirements [<card or tag>]   or   requirements --undelivered [<card or tag>]   (--json: the tree, or the list)', booleans: ['undelivered'], read: true, run: lazy('./requirements.mjs', 'cmdRequirements') },
+  source: { usage: 'source <system>:<key> --file <path>|- [--day <YYYY-MM-DD>]   (show source <system>:<key> reads it back, line by line)', run: lazy('./sources.mjs', 'cmdSource') },
+  sift: { usage: 'sift <requirement>   (reads it against its places in code)   or   sift <card> | C<n> | <system>:<key>   (asks the decision model again)', run: lazy('./sift.mjs', 'cmdSift') },
+  quote: { usage: 'quote <card or X> <system>:<key>#<lines>…   (lines such as 3, 3-5 or 2,7-9; #none takes the quote off)', run: lazy('./sources.mjs', 'cmdQuote') },
   narrow: { usage: 'narrow <D> --scope <s>…   or   narrow <D> --back', booleans: ['back'], run: lazy(B, 'cmdNarrow') },
   overturn: { usage: 'overturn <D> --words "…" ["<what holds instead>"]', run: lazy(B, 'cmdOverturn') },
   ask: { usage: 'ask "<question>?" --context "<what he needs to know>" --option "<choice> => <what it leads to>"… --recommend <n> --because "<why>" (--meanwhile <n> | --blocks <cards or references> | --nothing-waits) [--look <card>/<exhibit>|<http address>]… [--not-before <a date, a card or a tag>] [--act "<option> <act> <what it acts on>"]… [--card <card> | --tag <tag>] [--rewrites <Q>] [--remark <address> --from <B>]   or   ask "<question>" --to lead|outside [--who "<who outside>"] [--default "<what happens meanwhile>"] [--option "<a choice>"]… [--blocks <cards or references>]', booleans: ['nothing-waits'], run: lazy(B, 'cmdAsk') },
@@ -64,12 +73,14 @@ export const COMMANDS = {
   duty: { usage: 'duty done <n> --note "<what was done outside>"   or   duty skip <n> --why "…"', run: lazy('./owed.mjs', 'cmdDuty') },
   fine: { usage: 'fine <B|P> --words "…"', run: lazy(B, 'cmdFine') },
   stop: { usage: 'stop <A> --words "…"', run: lazy(W, 'cmdStop') },
+  pause: { usage: 'pause --words "…"', run: lazy(W, 'cmdPause') },
+  resume: { usage: 'resume --words "…"', run: lazy(W, 'cmdResume') },
   send: { usage: 'send <cards> --to <file>   or   send --results <cards|all> --to <file>   or   send --back <cards>', booleans: ['results', 'back'], run: lazy('./handover.mjs', 'cmdSend') },
   take: { usage: 'take <file>', run: lazy('./handover.mjs', 'cmdTake') },
   next: { usage: 'next [--check]', booleans: ['check'], read: true, run: lazy(V, 'cmdNext') },
-  show: { usage: 'show <label or tag> [--tree] [--doc]   or   show ref <system>:<key>', booleans: ['tree', 'doc'], read: true, run: lazy(V, 'cmdShow') },
+  show: { usage: 'show <label or tag> [--tree] [--doc]   or   show ref <system>:<key>   or   show source <system>:<key>', booleans: ['tree', 'doc'], read: true, run: lazy(V, 'cmdShow') },
   rules: { usage: 'rules <card>   or   rules tag:<t>   or   rules area:<a>   (--json: what it prints)', read: true, run: lazy('./briefs.mjs', 'cmdRules') },
-  list: { usage: 'list [cards|batches|runs|probes|reviews|decisions|questions|agents|tags|areas|refs] [--column <c>] [--area <a>] [--tag <t>] [--family <f>] [--from <card>] [--all]', booleans: ['all'], read: true, run: lazy(V, 'cmdList') },
+  list: { usage: 'list [cards|batches|runs|probes|reviews|decisions|prunings|changes|questions|agents|tags|areas|refs|sources] [--column <c>] [--area <a>] [--tag <t>] [--family <f>] [--from <card>] [--all]', booleans: ['all'], read: true, run: lazy(V, 'cmdList') },
   plan: { usage: 'plan [--by <family|request|area>[,<family|request|area>…]] [--tag <tag>] [--done]   or   plan --changes [--tag <tag>]   (--json: what the page reads)', booleans: ['done', 'changes'], read: true, run: lazy(V, 'cmdPlan') },
   owner: { usage: 'owner [--wait]', booleans: ['wait'], read: true, run: lazy(V, 'cmdOwner') },
   filed: { usage: 'filed [--words "<start of a sentence>" | --all | --ref <system>:<key>…]', booleans: ['all'], wordsFilter: true, read: true, run: lazy('./filed.mjs', 'cmdFiled') },
@@ -83,7 +94,7 @@ export const COMMANDS = {
   ended: { usage: 'ended <B|V|L> --said "<what its platform printed last>"', run: lazy(W, 'cmdEnded') },
   takeover: { usage: 'takeover <B> [--worker <name>] [--model "<text>"] [--hand] --why "…"', booleans: ['hand'], run: lazy(W, 'cmdTakeover') },
   cancel: { usage: 'cancel <B> --why "…"', run: lazy(W, 'cmdCancel') },
-  tidy: { usage: 'tidy [--dry]', booleans: ['dry'], run: lazy(W, 'cmdTidy') },
+  tidy: { usage: 'tidy [--dry | --check]', booleans: ['dry', 'check'], run: lazy(W, 'cmdTidy') },
   run: { usage: 'run <check> [--cmd "<command>"] [--detach] [--not-covered "<text>"]', booleans: ['detach'], run: lazy(W, 'cmdRun') },
   runs: { usage: 'runs', read: true, run: lazy(W, 'cmdRuns') },
   log: { usage: 'log <R|A> [--tail <n>] [--grep <pattern>] [--raw] [--all]', booleans: ['raw', 'all'], read: true, run: lazy(W, 'cmdLog') },
@@ -132,6 +143,10 @@ export function unknownFlag(command, given) {
 
 function helpCmd(ctx) {
   const name = ctx.args.pos[0];
+  if (name === 'kinds') {
+    for (const line of kindsTable()) ctx.out(line);
+    return;
+  }
   if (name && COMMANDS[name]) {
     ctx.out(`${ctx.m} ${COMMANDS[name].usage}`);
     return;

@@ -3,21 +3,27 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { withEnv, makeRepo, script, git } from './helpers.mjs';
+import { withEnv, makeRepo, script, git, explainFailure } from './helpers.mjs';
 import { engineDriver, engineLockDir } from '../lib/engine.mjs';
 import { pidAlive } from '../lib/util.mjs';
-import { S, WORKER, WAITS, state, rescanned, startHub, stopHub, until, home, board, column, eventsOf, agentsDone } from './hub-drive-kit.mjs';
+import { S, WORKER, WAITS, state, rescanned, startHub, stopHub, until, home, board, column, eventsOf, agentsDone, hubsText } from './hub-drive-kit.mjs';
 
-test('hub drives every board whose engine is on, each in an engine process of its own; a serve or a second hub refuses and names it; a stop leaves the engines on and a restart goes on', withEnv({ git: false }, async (e) => {
+test('hub drives every board whose engine is on, each in an engine process of its own; a serve or a second hub refuses and names it; a stop leaves the engines on and a restart goes on', withEnv({ git: false }, explainFailure(async (e) => {
   const h1 = home(e, 'home1', { hub: { find: [path.join(e.base, 'boards', '*')] } });
   const h2 = home(e, 'home2', { hub: { find: [path.join(e.base, 'boards', '*')] } });
   const alpha = board(e, 'alpha', { worker: WAITS });
   const beta = board(e, 'beta');
   const off = board(e, 'quiet', { engine: false });
-  e.ok(['add', 'alpha work', '--c', 'works', '--area', 'a', '--words', 'w'], { cwd: alpha });
-  e.ok(['add', 'beta work', '--c', 'works', '--area', 'b', '--words', 'w'], { cwd: beta });
-  e.ok(['add', 'quiet work', '--c', 'works', '--area', 'q', '--words', 'w'], { cwd: off });
-  let hub = await startHub(e, h1);
+  e.ok(['add', '--tag', 'feature:work', 'alpha work', '--c', 'works', '--area', 'a', '--words', 'w'], { cwd: alpha });
+  e.ok(['add', '--tag', 'feature:work', 'beta work', '--c', 'works', '--area', 'b', '--words', 'w'], { cwd: beta });
+  e.ok(['add', '--tag', 'feature:work', 'quiet work', '--c', 'works', '--area', 'q', '--words', 'w'], { cwd: off });
+  const hubs = [];
+  const started = async (name, h) => {
+    const one = await startHub(e, h);
+    hubs.push({ name, ...one });
+    return one;
+  };
+  let hub = await started('of home1', h1);
   try {
     await until('beta lands', () => column(e, beta, 1) === 'done');
     assert.notEqual(column(e, alpha, 1), 'done', 'alpha\'s worker still waits, and beta landed meanwhile');
@@ -41,7 +47,7 @@ test('hub drives every board whose engine is on, each in an engine process of it
     const clash = e.run(['hub', '--port', port], { cwd: e.base, env: { MINIONS_HOME: h2 } });
     assert.equal(clash.code, 1, clash.all);
     assert.match(clash.err, new RegExp(`another hub runs on port ${port}: http://127\\.0\\.0\\.1:${port}/ \\(pid ${hub.child.pid}\\)`));
-    const second = await startHub(e, h2);
+    const second = await started('of home2', h2);
     try {
       const d = await state(second.url);
       for (const name of ['alpha', 'beta']) {
@@ -84,19 +90,22 @@ test('hub drives every board whose engine is on, each in an engine process of it
     assert.equal(e.json(['board'], { cwd: beta }).board.engine.on, true);
     assert.equal(e.json(['board'], { cwd: off }).board.engine.on, false);
 
-    e.ok(['add', 'beta later', '--c', 'works', '--area', 'b2', '--words', 'w'], { cwd: beta });
-    hub = await startHub(e, h1);
+    e.ok(['add', '--tag', 'feature:work', 'beta later', '--c', 'works', '--area', 'b2', '--words', 'w'], { cwd: beta });
+    hub = await started('of home1, started again', h1);
     await until(() => {
       const last = eventsOf(beta).slice(-8).map((x) => `${x.do}${x.text ? `: ${x.text}` : ''}`).join(' | ');
       return `beta goes on after the restart\nbeta's engine: ${JSON.stringify(engineDriver(beta))}\nbeta's last events: ${last}\nthe hub said:\n${hub.out()}`;
     }, () => column(e, beta, 2) === 'done');
     assert.equal(engineDriver(alpha).parent, hub.child.pid);
+  } catch (err) {
+    err.message += `\n${hubsText(hubs)}`;
+    throw err;
   } finally {
     fs.writeFileSync(path.join(e.base, 'boards', 'release-alpha'), '');
     await stopHub(e, h1, hub.child);
     await agentsDone([alpha, beta, off]);
   }
-}));
+})));
 
 test('a shared board names the machine that drives it; an engine on another machine does not drive it and names that machine; the owner\'s words move it', withEnv({ git: false }, async (e) => {
   const one = home(e, 'one', { machine: 'one' });
@@ -106,9 +115,10 @@ test('a shared board names the machine that drives it; an engine on another mach
   const at = (h) => ({ cwd: dir, env: { MINIONS_HOME: h } });
   e.ok(['init', 'shared goal', '--shared', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`], at(one));
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'worker.mjs', WORKER)} {prompt}`, '--words', 'use the script'], at(one));
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on'], at(one));
   assert.match(e.ok(['engine', 'on', '--words', 'drive'], at(one)), /^engine on · driven on one: /m);
   assert.equal(eventsOf(dir).filter((x) => x.do === 'engine').pop().machine, 'one');
-  e.ok(['add', 'shared work', '--c', 'works', '--area', 'a', '--words', 'w'], at(one));
+  e.ok(['add', '--tag', 'feature:work', 'shared work', '--c', 'works', '--area', 'a', '--words', 'w'], at(one));
 
   const away = e.ok(['_engine', '--once'], at(two));
   assert.match(away, /the engine of this shared board runs on one: this machine does not drive it; the owner's words move it here/);
@@ -141,7 +151,7 @@ test('a shared board names the machine that drives it; an engine on another mach
 test('the hub records the end of an agent that ends after the engine was turned off, then stops the engine', withEnv({ git: false }, async (e) => {
   const h = home(e, 'home1', { hub: { find: [path.join(e.base, 'boards', '*')] } });
   const dir = board(e, 'off-late', { worker: WAITS });
-  e.ok(['add', 'some work', '--c', 'works', '--area', 'a', '--words', 'w'], { cwd: dir });
+  e.ok(['add', '--tag', 'feature:work', 'some work', '--c', 'works', '--area', 'a', '--words', 'w'], { cwd: dir });
   const flag = path.join(e.base, 'boards', 'release-off-late');
   const hub = await startHub(e, h);
   try {

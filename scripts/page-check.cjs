@@ -36,16 +36,9 @@ async function noScroll(page, label) {
   const r = await page.evaluate(() => ({ sh: document.scrollingElement.scrollHeight, ih: innerHeight, sw: document.scrollingElement.scrollWidth, iw: innerWidth }));
   ok((compact || r.sh <= r.ih) && r.sw <= r.iw, label + ': the window scrolls ' + JSON.stringify(r));
 }
-async function tapAct(page, sel) {
-  const k = /data-k="([^"]+)"/.exec(sel)[1];
-  if (await page.isVisible(sel)) return page.click(sel);
-  await page.click('[data-k="dock-more"]');
-  await page.click('#layer.on [data-k="more-' + k + '"]');
-}
 async function shot(page, name) { await page.screenshot({ path: SHOTS + tag + '-' + name + '.png' }); }
 async function key(page, k) { await page.keyboard.press(k); await sleep(160); }
 async function goScreen(page, letter) { await page.evaluate(() => document.activeElement && document.activeElement.blur && document.activeElement.blur()); await key(page, 'g'); await key(page, letter); await sleep(500); }
-async function toast(page) { return page.evaluate(() => { const t = document.getElementById('toast'); return t.classList.contains('on') ? document.getElementById('toast-t').textContent : ''; }); }
 async function settle(page, ms = 600) { await sleep(ms); }
 async function pick(page, id, value, done = true) {
   await page.click('[data-pk="' + id + '"]:visible');
@@ -58,14 +51,8 @@ async function confirmText(page) { const b = await until(() => page.$('#layer.on
 async function confirmFocus(page) { return page.evaluate(() => (document.activeElement && document.activeElement.textContent || '').trim()); }
 async function confirmYes(page) { await page.click('#layer.on [data-k="confirm-yes"]'); await settle(page, 500); }
 async function confirmNo(page) { await page.click('#layer.on [data-k="confirm-no"]'); await settle(page, 300); }
-async function undoOn(page) { return page.evaluate(() => { const t = document.getElementById('toast'); return t.classList.contains('on') && getComputedStyle(document.getElementById('toast-u')).display !== 'none'; }); }
-async function engineSwitch(page) {
-  if (phone) { await page.click('[data-k="tb-more"]'); await settle(page, 300); await page.click('#layer.on [data-dlg="eng"]'); }
-  else await page.click('[data-k="rail-engine"]');
-  await settle(page, 300);
-}
 
-const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['rules', 'r'], ['health', 'h']];
+const SCREENS = [['work', 'w'], ['turn', 't'], ['rules', 'r'], ['health', 'h']];
 
 (async () => {
   const browser = await chromium.launch();
@@ -74,15 +61,14 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
   const logs = [];
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') logs.push(m.type() + ': ' + m.text()); });
   page.on('pageerror', (e) => logs.push('pageerror: ' + e.message));
-  const asked = [];
-  page.on('request', (r) => { if (/\/log\//.test(r.url())) asked.push(new URL(r.url())); });
   await page.goto(BASE);
   await page.waitForSelector('html[data-ready]', { timeout: 20000 });
   await page.evaluate(() => document.fonts.ready);
   await settle(page, 1500);
   if (process.env.EMPTY) {
-    ok(/#\/turn$/.test(await hash(page)), 'an empty board opens on For you: ' + (await hash(page)));
-    ok(await page.isVisible('[data-k="empty-live"]') && !(await page.$('[data-k="stands"], [data-k="done-today"]')), 'it says that nothing needs the owner and links to Live, and nothing else');
+    ok(/^#\/work$/.test(await hash(page)), 'an empty board opens on Work: ' + (await hash(page)));
+    await goScreen(page, 't');
+    ok(await page.isVisible('[data-k="empty-live"]') && !(await page.$('[data-list="queue"]')), 'it says that nothing needs the owner and links to Who is at work, and lists nothing');
     for (const [s, k] of SCREENS) {
       await goScreen(page, k);
       await settle(page, 900);
@@ -91,356 +77,165 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
     }
     await goScreen(page, 't');
     ok(/Nothing needs you/.test(await page.textContent('#body')), 'For you says that nothing needs him');
-    await page.evaluate(() => { location.hash = '#/board/around'; });
+    await page.click('[data-k="empty-live"]');
     await settle(page, 600);
-    ok(await page.isVisible('[data-k="done-today"]'), 'what was done here today is under Around the board');
-    await goScreen(page, 'l');
-    ok(/engine is off/i.test(await page.textContent('#body')), 'Live says the engine is off and nothing is watched');
+    ok(/#\/work\?now/.test(await hash(page)) && (await page.isVisible('#nowb')), 'the link opens Who is at work on Work: ' + (await hash(page)));
+    ok(/Engine off/.test(await page.textContent('#now .nt')) && /nothing new starts/.test(await page.textContent('#now .nt')), 'Who is at work says the engine is off and nothing new starts: ' + (await page.textContent('#now .nt')));
     const clean = logs.filter((l) => !/ERR_FAILED|net::/.test(l));
     ok(clean.length === 0, 'the console is clean: ' + clean.join(' | '));
     console.log(tag + ' empty: ' + pass + ' passed, ' + fail + ' failed');
     await browser.close();
     process.exit(fail ? 1 : 0);
   }
-  if (process.env.PLAN) {
-    const groups = () => page.$$eval('#plan-b .pg', (x) => x.map((g) => ({ key: g.getAttribute('data-group'), open: g.querySelector('.pg-h').getAttribute('aria-expanded') === 'true', head: g.querySelector('.pg-h').textContent, rows: g.querySelectorAll('.prow').length })));
-    const rowsOf = (key) => page.$$eval('#plan-b .pg[data-group="' + key + '"] .plist > .pli:not(.done):not(.away) .prow, #plan-b .pg[data-group="' + key + '"] .pcut .prow', (x) => x.map((r) => ({ no: +r.querySelector('.no').textContent, text: r.textContent, cut: !!r.closest('.pcut') })));
-    await goScreen(page, 'p');
-    await settle(page, 900);
-    ok(/^#\/plan/.test(await hash(page)), 'G then P opens Plan: ' + (await hash(page)));
-    if (phone) {
-      await page.evaluate(() => { location.hash = '#/plan?by=release'; });
-      await settle(page, 900);
-      const links = () => page.$$eval('#plan-b .pgl > li > .pg-l', (x) => x.map((a) => ({ key: a.getAttribute('data-group'), text: a.textContent })));
-      const ls = await links();
-      ok(ls.length === 13 && ls[12].key === '~none' && /No release/.test(ls[12].text), 'on a phone the groups are a list of links, the cards with no release last: ' + ls.map((g) => g.key).join(' '));
-      ok(!(await page.$('#plan-b .prow')), 'every group is folded at first: no row of a card is shown');
-      const r1 = ls.find((g) => g.key === 'release:0.1');
-      ok(r1 && /Release 0\.1: invoices on paper/.test(r1.text) && /2 of 2[78] done/.test(r1.text) && /1 in work/.test(r1.text) && /\d+ ready/.test(r1.text), 'a folded group shows its title and its cards counted by state: ' + (r1 && r1.text));
-      const r5 = ls.find((g) => g.key === 'release:0.5');
-      ok(r5 && /5 changes/.test(r5.text), 'and its number of changes: ' + (r5 && r5.text));
-      await noScroll(page, 'plan groups');
-      await shot(page, 'plan-phone');
-      await page.evaluate(() => scrollTo(0, 700));
-      await settle(page, 300);
-      const stuck = await page.$eval('#plan-strip', (e) => Math.round(e.getBoundingClientRect().top));
-      ok(stuck >= -1 && stuck <= 2, 'the strip of changes stays at the top while the list scrolls: ' + stuck);
-      await page.evaluate(() => scrollTo(0, 0));
-      await settle(page, 300);
-      const frame = await page.$eval('.plan-p', (e) => { const c = getComputedStyle(e); return { ov: c.overflow, rad: parseFloat(c.borderTopLeftRadius) }; });
-      ok(frame.rad > 0 && /clip|hidden/.test(frame.ov), 'the strip of changes does not paint over the rounded corners of the frame around it: ' + JSON.stringify(frame));
-      await shot(page, 'plan-phone-frame');
-      await page.evaluate(() => scrollTo(0, 0));
-      await page.click('#plan-b .pg-l[data-group="release:0.5"]');
-      await settle(page, 900);
-      ok(/^#\/plan\/release(%3A|:)0\.5\?by=release$/.test(await hash(page)), 'a tap opens the group as a page with its own address: ' + (await hash(page)));
-      ok(!!(await page.$('#plan-b .pg.page [data-k="pg-back"]')) && (await page.$$('#plan-b .prow')).length >= 20, 'the page has Back and its rows');
-      ok(!!(await page.$('#plan-b [data-k="reg-release:0.5"] .scrit')), 'a tag with criteria shows its register inside the page');
-      await noScroll(page, 'plan group page');
-      await shot(page, 'plan-phone-group');
-      await page.click('#plan-b .prow');
-      await settle(page, 900);
-      ok(!!(await until(() => page.$('#insp [data-k="insp-state"]'))) && !!(await page.$('[data-k="insp-back"]')), 'a row opens the card as a page with Back');
-      await page.click('[data-k="insp-back"]');
-      await settle(page, 600);
-      ok(/^#\/plan\/release(%3A|:)0\.5\?by=release$/.test(await hash(page)), 'Back returns to the group: ' + (await hash(page)));
-      await page.click('[data-k="pg-back"]');
-      await settle(page, 600);
-      ok(/^#\/plan\?by=release$/.test(await hash(page)) && (await links()).length === 13, 'Back from the group returns to the list of groups: ' + (await hash(page)));
-      await page.click('[data-k="plan-only"]');
-      await settle(page, 900);
-      ok(/^#\/plan\/changes\?by=release$/.test(await hash(page)) && (await page.$$('#plan-b .prow')).length === 5 && !!(await page.$('[data-k="pg-back"]')), 'Show only these opens the flat list as a page with Back: ' + (await hash(page)));
-      await page.click('[data-k="pg-back"]');
-      await settle(page, 600);
-      await page.evaluate(() => { location.hash = '#/series/release:0.1'; });
-      await settle(page, 900);
-      ok(/^#\/plan\/release(%3A|:)0\.1\?by=release$/.test(await hash(page)), 'the old address of a tag opens it on Plan: ' + (await hash(page)));
-      const wide = await page.evaluate(() => [...document.querySelectorAll('#plan-b .prow, #plan-b .pg-l, #plan-strip')].filter((e) => e.getBoundingClientRect().right > innerWidth + 0.5).length);
-      ok(wide === 0, 'no row is wider than the screen: ' + wide);
-      await page.evaluate(() => { location.hash = '#/plan'; });
-      await settle(page, 900);
-      await page.click('[data-k="f-sheet"]');
-      await page.click('[data-pk="planby"]:visible');
-      await until(() => page.$('.pk-root.on .pk-done'), 3000);
-      const clearBy = await page.$('.pk-root.on .pk-clear:not([disabled])');
-      if (clearBy) await clearBy.click();
-      await page.click('.pk-root.on [data-pkv="release"]');
-      await page.click('.pk-root.on .pk-done');
-      ok(!(await page.$('#layer.on')), 'on a phone one Done closes the Filters sheet after Group by');
-      await settle(page, 900);
-      ok(/\?by=release$/.test(await hash(page)), 'the grouping chosen shows in the address: ' + (await hash(page)));
-      await shot(page, 'plan-group-done');
-      const clean = logs.filter((l) => !/ERR_FAILED|net::/.test(l));
-      ok(clean.length === 0, 'the console is clean: ' + clean.join(' | '));
-      console.log(tag + ' plan: ' + pass + ' passed, ' + fail + ' failed');
-      if (fails.length) console.log(fails.map((f) => '  - ' + f).join('\n'));
-      await browser.close();
-      process.exit(fail ? 1 : 0);
-    }
-    ok(!(await page.$('#plan-b [data-act]:not([data-act="plancard"]):not([data-act="planfold"]):not([data-act="plandone"]):not([data-act="clearf"]):not([data-act="parktag"]):not([data-act="closetag"]):not([data-act="reopentag"])')) && !(await page.$('#hdr .btn.primary')), 'the screen holds no act that changes the board but the ones of a tag\'s register, and each of those asks first');
-    if (compact) await page.click('[data-k="f-sheet"]');
-    await pick(page, 'planby', 'release');
-    if (compact) ok(!(await page.$('#layer.on')), 'on a phone one Done closes the Filters sheet after Group by');
-    await settle(page, 900);
-    if (compact) await shot(page, 'plan-group-done');
-    ok(/\?by=release$/.test(await hash(page)), 'the family picked shows in the address: ' + (await hash(page)));
-    let gs = await groups();
-    ok(gs.length === 13 && gs[12].key === '~none' && /No release/.test(gs[12].head), 'twelve releases and, last, the cards with no release: ' + gs.map((g) => g.key).join(' '));
-    const closed = gs.find((g) => g.key === 'release:0.12');
-    ok(closed && !closed.open && /closed/.test(closed.head) && closed.rows === 0, 'the closed release is folded and says closed: ' + (closed && closed.head));
-    const first = gs.find((g) => g.key === 'release:0.1');
-    ok(first && /Release 0\.1: invoices on paper/.test(first.head) && /2 of 2[78] done/.test(first.head) && /1 in work/.test(first.head) && /1 criterion of 1 holds/.test(first.head) && /\d+ ready/.test(first.head) && /1 idea/.test(first.head) && /1 being considered/.test(first.head), 'a group names its title, what is done, what is not by state and its criteria: ' + (first && first.head));
-    const r3 = gs.find((g) => g.key === 'release:0.3');
-    ok(r3 && /1 requirement with nothing cut from it/.test(r3.head), 'a release with a requirement agreed and nothing cut from it says so: ' + (r3 && r3.head));
-    let all = 0;
-    for (const g of gs) {
-      const h = '#plan-b .pg[data-group="' + g.key + '"] .pg-h';
-      await page.click(h);
-      await settle(page, 150);
-      const once = (await groups()).find((x) => x.key === g.key);
-      await page.click(h);
-      await settle(page, 150);
-      const twice = (await groups()).find((x) => x.key === g.key);
-      if (once.open === !g.open && twice.open === g.open && (once.open ? once.rows > 0 : once.rows === 0) && (twice.open ? twice.rows > 0 : twice.rows === 0)) all++;
-    }
-    ok(all === gs.length, 'every group folds and unfolds: ' + all + ' of ' + gs.length);
-    gs = await groups();
-    const counted = gs.filter((g) => g.key !== '~none' && g.key !== 'release:0.12').reduce((n, g) => n + g.rows, 0);
-    ok(counted >= 275, 'the open releases list their cards: ' + counted);
-    const one = await rowsOf('release:0.1');
-    ok(one[0] && /agree what an invoice says/.test(one[0].text) && one.slice(1, 4).every((r) => r.cut) && !one[4].cut, 'the requirement stands first with the cards cut from it indented under it: ' + one.slice(0, 5).map((r) => r.no + (r.cut ? '>' : '')).join(' '));
-    const i6 = one.findIndex((r) => r.no === 6), i8 = one.findIndex((r) => r.no === 8);
-    ok(i8 >= 0 && i6 > i8 && /waits for card 8/.test(one[i6].text), 'a card stands after the card it waits for in its group: ' + i8 + ' ' + i6);
-    const two = await rowsOf('release:0.2');
-    const across = two.find((r) => r.no === 32);
-    ok(across && /waits for card 11 under Release 0\.1/.test(across.text), 'a card that waits for one in another group says where it is: ' + (across && across.text));
-    const both = two.find((r) => r.no === 10);
-    ok(both && /also under Release 0\.2/.test((await rowsOf('release:0.1')).find((r) => r.no === 10).text) && /also under Release 0\.1/.test(both.text), 'a card with two releases shows under each and says so');
-    const line = one.find((r) => r.no === 12);
-    ok(line && /ready/.test(line.text) && /jira:REL-112/.test(line.text) && /area area-3/.test(line.text), 'a row says its state, its reference and its area: ' + (line && line.text));
-    await page.click('#plan-b .pg[data-group="release:0.2"] [data-act="plandone"]');
-    await settle(page, 300);
-    ok((await page.$$('#plan-b .pg[data-group="release:0.2"] .pli.done')).length >= 1, 'the line of done cards opens');
-    const away = () => page.$$eval('#plan-b .pli.away', (x) => x.length);
-    ok((await away()) === 0, 'cards put away or dropped are not shown at first');
-    if (!compact) { await page.click('[data-k="p-away"]'); await settle(page, 500); ok((await away()) === 2, 'the toggle shows the card put away and the dropped one: ' + (await away())); await page.click('[data-k="p-away"]'); await settle(page, 300); }
-    await noScroll(page, 'plan');
-    await shot(page, 'plan');
+  if (process.env.TREE) {
+    const rowsIn = (key) => page.$$eval('#plan-b [data-k^="tc-' + key + '-"]', (x) => x.map((e) => ({ no: +/(\d+)$/.exec(e.dataset.k)[1], text: e.textContent })));
+    const places = () => page.$$eval('#wplaces [data-k^="wp-"]', (x) => x.map((e) => e.dataset.k.slice(3)));
+    const expanded = (key) => page.getAttribute('#plan-b [data-k="wt-' + key + '"]', 'aria-expanded');
     await page.evaluate(() => { location.hash = '#/plan?by=release'; });
     await settle(page, 900);
-    const strip = await page.textContent('#plan-strip');
-    ok(/Since you last marked these seen/.test(strip) && /1 new/.test(strip) && /1 reworded/.test(strip) && /1 moved/.test(strip) && /1 state changed/.test(strip) && /1 dropped/.test(strip), 'the strip counts the changes by kind and says since when: ' + strip);
-    const five = await rowsOf('release:0.5');
-    const chg = (no) => five.find((r) => r.no === no);
-    ok(chg(100) && /reworded: plain line/.test(chg(100).text), 'a reworded row says what changed in it: ' + (chg(100) && chg(100).text));
-    ok(chg(112) && /moved: was after card 111/.test(chg(112).text), 'a moved row says where it was: ' + (chg(112) && chg(112).text));
-    ok(chg(291) && /accepted · was idea/.test(chg(291).text), 'a row whose state changed says it and what it was: ' + (chg(291) && chg(291).text));
-    ok(chg(315) && /new/.test(chg(315).text), 'a card filed since is marked new: ' + (chg(315) && chg(315).text));
-    const i109 = five.findIndex((r) => r.no === 109), i110 = five.findIndex((r) => r.no === 110), i111 = five.findIndex((r) => r.no === 111);
-    ok(i110 > i109 && i111 > i110 && /dropped/.test(five[i110].text), 'a dropped row stays at its place: ' + [i109, i110, i111].join(' '));
-    ok(await page.$eval('#plan-b .pg[data-group="release:0.5"] [data-k="pr-release:0.5-110"]', (x) => getComputedStyle(x.querySelector('.ptx')).textDecorationLine === 'line-through'), 'a dropped row is struck through');
-    ok(/5 changes/.test(await page.textContent('#plan-b .pg[data-group="release:0.5"] .pg-h')), 'a group says how many changes it holds');
-    const setBy = async (values) => {
-      if (compact) await page.click('[data-k="f-sheet"]');
-      await page.click('[data-pk="planby"]:visible');
-      await until(() => page.$('.pk-root.on .pk-done'), 3000);
-      const clear = await page.$('.pk-root.on .pk-clear:not([disabled])');
-      if (clear) await clear.click();
-      for (const v of values) { await page.click('.pk-root.on [data-pkv="' + v + '"]'); await sleep(120); }
-      await page.click('.pk-root.on .pk-done');
-      if (compact) ok(!(await page.$('#layer.on')), 'on a phone one Done closes the Filters sheet after Group by');
-      await settle(page, 900);
-    };
-    const kids = (key) => page.$$eval('#plan-b .pg[data-group="' + key + '"] > .pkids > .pg', (x) => x.map((g) => ({ key: g.getAttribute('data-group'), open: g.querySelector('.pg-h').getAttribute('aria-expanded') === 'true', head: g.querySelector('.pg-h').textContent })));
-    await setBy(['release', 'epic']);
-    const sums = await page.$$eval('#plan-b .pg[data-group="release:0.5"] .pg-h, #plan-b .pg[data-group^="release:0.5 › "] .pg-h', (x) => x.map((h) => h.textContent));
-    ok(/5 changes/.test(sums[0]) && sums.slice(1).some((t) => /\d+ changes?/.test(t)), 'a group at every level says how many changes it holds: ' + sums.join(' | '));
-    await page.evaluate(() => { location.hash = '#/plan?by=release'; });
+    ok(/^#\/work$/.test(await hash(page)), 'an old address of Plan opens Work: ' + (await hash(page)));
+    await page.evaluate(() => { location.hash = '#/series/release:0.1'; });
     await settle(page, 900);
-    await page.click('[data-k="plan-only"]');
+    ok(/^#\/work\/release(%3A|:)0\.1(\?|$)/.test(await hash(page)), 'the old address of a tag opens it on Work: ' + (await hash(page)));
+    await page.evaluate(() => { location.hash = '#/work'; });
     await settle(page, 900);
-    ok(/^#\/plan\/changes\?by=release$/.test(await hash(page)), 'Show only these has its address: ' + (await hash(page)));
-    const flat = await page.$$eval('#plan-b .prow', (x) => x.map((r) => +r.querySelector('.no').textContent));
-    ok(flat.length === 5 && flat[0] === 291 && flat[4] === 315, 'only the changed rows, the newest first: ' + flat.join(' '));
-    await page.click('#plan-b [data-k="pr-changes-100"]');
+    const ps = await places();
+    const releases = ps.filter((k) => /^release:0\.\d+$/.test(k));
+    ok(ps.slice(-2).join(' ') === 'all ~notag' && releases.length === 12, 'the places are twelve releases, then All work and the cards with no tag: ' + ps.join(' '));
+    await page.click('[data-k="wp-release:0.1"]');
     await settle(page, 900);
-    const diff = await until(() => page.$('#insp [data-k="card-diff"]'));
-    const dt = diff ? await diff.textContent() : '';
-    ok(/−\s*for the owner: Step 8 of release 0\.5: what the owner typed stays on the page after a reload\./.test(dt) && /\+\s*for the owner: Step 8 of release 0\.5: what the owner typed stays after a reload and a restart\./.test(dt), 'a tap on a reworded row shows the part before and after: ' + dt);
-    await shot(page, 'plan-changed');
-    if (compact) await page.click('[data-k="insp-back"]'); else await key(page, 'Escape');
+    ok(/^#\/work\/release(%3A|:)0\.1/.test(await hash(page)) && !(await page.$('#wlim [data-k="w-x-focus"]')), 'a tap on a release chooses it in the tree, and the line above the list does not repeat it: ' + (await hash(page)));
+    const one = await rowsIn('release:0.1');
+    ok(one.length > 0 && (await page.$$eval('#plan-b [data-k^="tc-release:0.1-"] .wa', (x) => x.length)) > 0, 'the release lists its cards with their areas: ' + one.length);
+    await page.click('[data-k="wp-all"]');
     await settle(page, 600);
-    await page.click('[data-k="plan-seen"]');
+    ok(!/#\/work\/release/.test(await hash(page)), 'All work lets the release go: ' + (await hash(page)));
+    const before = await expanded('release:0.1');
+    await page.click('[data-k="wt-release:0.1"]');
+    await settle(page, 600);
+    const flipped = await expanded('release:0.1');
+    const epicNow = !!(await page.$('#plan-b .tb[data-branch="release:0.1"] [data-branch="epic:paper"]'));
+    ok(flipped !== before && epicNow === (flipped === 'true'), 'the arrow of a release with epics shows or hides them: ' + before + ' then ' + flipped);
+    await page.click('[data-k="wt-release:0.1"]');
+    await settle(page, 600);
+    ok((await expanded('release:0.1')) === before, 'and a second tap puts it back as it was: ' + before);
+    await page.click('[data-k="wp-all"]');
+    await settle(page, 600);
+    const doneBefore = await page.getAttribute('[data-k="td-~all"]', 'aria-expanded');
+    ok(doneBefore === 'false' && (await page.$$('#plan-b .dn [data-k^="tc-~all-"]')).length === 0, 'the done cards of All work stay folded at first');
+    await page.click('[data-k="td-~all"]');
+    await settle(page, 600);
+    const doneRows = (await page.$$('#plan-b .dn [data-k^="tc-~all-"]')).length;
+    ok(doneRows >= 1 && (await page.getAttribute('[data-k="td-~all"]', 'aria-expanded')) === 'true', 'and opens to show them: ' + doneRows);
+    await page.click('[data-k="td-~all"]');
     await settle(page, 400);
-    ok(/5 changes on Plan clear/.test(await page.textContent('#layer')), 'I have seen these asks first and says the marks clear: ' + (await page.textContent('#layer')));
-    await page.click('#layer [data-k="confirm-yes"]');
-    ok(await until(() => page.evaluate(() => /Nothing in the plan changed/.test(document.getElementById('plan-strip').textContent) && !document.querySelector('#plan-b .pli.chg')), 10000), 'I have seen these clears the marks');
-    await page.evaluate(() => { location.hash = '#/plan?by=release'; });
-    await settle(page, 600);
-    const tapped = await page.$('#plan-b .pg[data-group="release:0.4"] .prow');
-    await tapped.scrollIntoViewIfNeeded();
-    const before = await page.evaluate(() => document.getElementById('plan-b').scrollTop);
-    await tapped.click();
+    await page.click('[data-k="wv-changed"]');
     await settle(page, 900);
-    if (!compact) ok(Math.abs((await page.evaluate(() => document.getElementById('plan-b').scrollTop)) - before) < 2, 'opening a card does not move the list under the pointer');
-    ok(/^#\/plan\/release%3A0\.4\/\d+\?by=release$/.test(await hash(page)) || /^#\/plan\/release:0\.4\/\d+\?by=release$/.test(await hash(page)), 'a row opens the card in its address: ' + (await hash(page)));
-    ok(!!(await until(() => page.$('#insp [data-k="insp-state"]'))), 'a tap on a row opens the card\'s sheet');
-    await shot(page, 'plan-card');
-    if (compact) await page.click('[data-k="insp-back"]'); else await key(page, 'Escape');
-    await settle(page, 600);
-    ok(!(await page.$('#insp')) && /^#\/plan\/release/.test(await hash(page)), 'closing the sheet goes back to Plan: ' + (await hash(page)));
-    await page.evaluate(() => { location.hash = '#/plan'; });
+    const changed = await page.$$eval('#plan-b .cd[data-chg] [data-k^="tc-"]', (x) => x.map((e) => e.textContent));
+    ok(/view=changed/.test(await hash(page)) && /Changed/.test(await page.textContent('#wlim')) && changed.length >= 1, 'the Changed view shows the cards that changed: ' + changed.length + ' ' + (await page.textContent('#wlim')).slice(0, 80));
+    ok(await page.$$eval('#plan-b .cd[data-chg]', (x) => x.some((e) => e.dataset.chg.split(' ').includes('new'))), 'the Changed view marks a card filed since as new');
+    const step8 = await page.evaluate(() => {
+      const e = [...document.querySelectorAll('#plan-b .cd[data-chg] [data-k^="tc-"]')].find((x) => x.textContent.includes('Step 8 of release 0.5:'));
+      return e ? e.dataset.k : null;
+    });
+    // the page records the look when it reloads; the card must change after that and the page must not reload again
     await page.reload();
-    await page.waitForSelector('html[data-ready]', { timeout: 20000 });
     await settle(page, 900);
-    ok(/^#\/plan\?by=release$/.test(await hash(page)), 'the family picked is kept for this board after a reload: ' + (await hash(page)));
-    await page.evaluate(() => { location.hash = '#/plan/release:0.9/189'; });
-    await settle(page, 900);
-    ok(!!(await until(() => page.$('#insp'))) && /^#\/plan\/release[^/]*0\.9\/189\?by=release$/.test(await hash(page)), 'an address of a card in a group opens it: ' + (await hash(page)));
-    if (compact) await page.click('[data-k="insp-back"]'); else await key(page, 'Escape');
+    if (step8) await ask('edit', step8.split('-').pop(), '--plain', 'Step 8 of release 0.5: what the owner typed stays after a reload, a restart and a new tab.', '--words', 'a new tab');
+    if (!/view=changed/.test(await hash(page))) await page.click('[data-k="wv-changed"]');
+    await settle(page, 1200);
+    const reworded = await until(() => page.$('#plan-b .cd[data-chg~="reworded"] [data-k^="tc-"]'), 8000);
+    ok(!!reworded, 'the Changed view has a reworded card to tap');
+    if (reworded) {
+      await reworded.click();
+      await settle(page, 900);
+      const diff = await until(() => page.$('#insp [data-k="card-diff"]'));
+      const dt = diff ? await diff.textContent() : '';
+      ok(/−\s*for the owner: Step 8 of release 0\.5: what the owner typed stays on the page after a reload\./.test(dt) && /\+\s*for the owner: Step 8 of release 0\.5: what the owner typed stays after a reload, a restart and a new tab\./.test(dt), 'a tap on a reworded card shows the part before and after: ' + dt);
+      await shot(page, 'work-changed');
+      if (compact) await page.click('[data-k="insp-back"]'); else await key(page, 'Escape');
+      await settle(page, 600);
+    }
+    await page.click('[data-k="wv-all"]');
     await settle(page, 600);
+    ok(!/view=changed/.test(await hash(page)), 'and All shows every card again: ' + (await hash(page)));
+    ok((await page.$$('#plan-b [data-k^="tc-~away-"]')).length === 0 && !(await page.$('#wplaces [data-k="wp-~away"]')), 'no Put away place shows while no card is put away, and All work does not list the dropped ones');
     await page.fill('#bsearch', 'step 13');
-    await settle(page, 400);
-    const found = await page.$$eval('#plan-b .prow', (x) => x.map((e) => e.textContent));
+    await settle(page, 500);
+    const found = await page.$$eval('#plan-b [data-k^="tc-"]', (x) => x.map((e) => e.textContent));
     ok(found.length >= 11 && found.every((t) => /step/i.test(t) && /13/.test(t)), 'the search keeps only matching cards: ' + found.length);
     await page.fill('#bsearch', '');
-    await page.evaluate(() => document.activeElement.blur());
+    await page.evaluate(() => document.activeElement && document.activeElement.blur());
     await settle(page, 400);
+    ok(await page.$$eval('#plan-b [data-k^="tc-~all-"] .rel', (x) => x.some((e) => e.textContent.includes(' · '))), 'a card under two releases shows under each, with both paths');
+    await page.evaluate(() => { location.hash = '#/work/release:0.9/189'; });
+    await settle(page, 900);
+    ok(!!(await until(() => page.$('#insp [data-k="t-where"]'))) && /\/189(\?|$)/.test(await hash(page)), 'an address of a card in a place opens its sheet: ' + (await hash(page)));
+    if (compact) await page.click('[data-k="insp-back"]'); else await key(page, 'Escape');
+    await settle(page, 600);
+    ok(!(await page.$('#insp')) && /^#\/work/.test(await hash(page)), 'closing the sheet goes back to Work: ' + (await hash(page)));
+    await page.evaluate(() => { location.hash = '#/work'; });
+    await settle(page, 900);
+    await noScroll(page, 'work tree');
+    const wide = await page.evaluate(() => [...document.querySelectorAll('#plan-b .trow, #wplaces .trow')].filter((e) => e.getBoundingClientRect().right > innerWidth + 0.5).length);
+    ok(wide === 0, 'no row of the tree is wider than the screen: ' + wide);
+    await shot(page, 'work-tree');
     if (desktop) {
       const box = await (await page.$('#plan-b')).boundingBox();
       await page.mouse.move(box.x + box.width / 2, Math.max(box.y + 20, Math.min(box.y + box.height / 2, H * 0.6)));
       await settle(page, 300);
-      await ask('add', 'A card filed while the owner reads the plan', '--c', '[see] it shows', '--tag', 'release:0.1', '--words', 'from chat');
-      ok(!!(await until(() => page.$('[data-k="pill-p"]'), 10000)), 'a change while the pointer is on the plan waits behind the updates pill');
-      ok(!(await page.evaluate(() => /filed while the owner reads/.test(document.getElementById('plan-b').textContent))), 'the plan does not move under the pointer');
+      await ask('add', 'A card filed while the owner reads Work', '--c', '[see] it shows', '--tag', 'release:0.1', '--words', 'from chat');
+      ok(!!(await until(() => page.$('[data-k="pill-p"]'), 10000)), 'a change while the pointer is on Work waits behind the updates pill');
+      ok(!(await page.evaluate(() => /filed while the owner reads/.test(document.getElementById('plan-b').textContent))), 'Work does not move under the pointer');
       await page.mouse.move(5, H - 5);
       await settle(page, 600);
-      ok(await until(() => page.evaluate(() => /filed while the owner reads/.test(document.getElementById('plan-b').textContent))), 'leaving the plan shows the change');
+      ok(await until(() => page.evaluate(() => /filed while the owner reads/.test(document.getElementById('plan-b').textContent))), 'leaving Work shows the change');
     }
-    await page.evaluate(() => { location.hash = '#/plan'; });
-    await settle(page, 600);
-    await setBy(['release', 'epic']);
-    ok(/^#\/plan\?by=release,epic$/.test(await hash(page)), 'two levels show in the address: ' + (await hash(page)));
-    const sub = await kids('release:0.1');
-    ok(sub.length === 3 && sub[0].key === 'release:0.1 › epic:paper' && sub[1].key === 'release:0.1 › epic:mail' && sub[2].key === 'release:0.1 › ~none' && /No epic/.test(sub[2].head), 'a release holds its epics, the cards with no epic last and named for it: ' + sub.map((g) => g.key).join(' | '));
-    const inPaper = await page.$$eval('#plan-b .pg[data-group="release:0.1 › epic:paper"] .prow', (x) => x.map((r) => ({ no: +r.querySelector('.no').textContent, text: r.textContent })));
-    const inMail = await page.$$eval('#plan-b .pg[data-group="release:0.1 › epic:mail"] .prow', (x) => x.map((r) => ({ no: +r.querySelector('.no').textContent, text: r.textContent })));
-    const bothP = inPaper.find((r) => r.no === 13), bothM = inMail.find((r) => r.no === 13);
-    ok(bothP && bothM && /also under epic:mail/.test(bothP.text) && /also under epic:paper/.test(bothM.text), 'a card with two epics shows under each and says so');
-    await page.click('#plan-b .pg[data-group="release:0.1 › epic:paper"] .pg-h');
-    await settle(page, 300);
-    const foldedKid = (await kids('release:0.1'))[0];
-    ok(!foldedKid.open && /\d+ of \d+ done/.test(foldedKid.head) && /\d+ ready/.test(foldedKid.head), 'a folded group at the second level shows how many rows it holds by state: ' + foldedKid.head);
-    await page.click('#plan-b .pg[data-group="release:0.1"] > .pg-h');
-    await settle(page, 300);
-    ok(/\d+ of \d+ done/.test((await groups())[0].head) && !(await page.$('#plan-b .pg[data-group="release:0.1 › epic:mail"]')), 'a folded release holds its epics folded with it');
-    await page.click('#plan-b .pg[data-group="release:0.1"] > .pg-h');
-    await shot(page, 'plan-two-levels');
-    await setBy(['release', 'epic', '~area']);
-    await setBy(['release', 'epic', '~area', '~request']);
-    ok(/^#\/plan\?by=release,epic,~area$/.test(await hash(page)), 'a plan takes up to three levels: ' + (await hash(page)));
-    await setBy(['release', '~area']);
-    const flatRows = await page.$$eval('#plan-b .pg[data-group="release:0.1 › ~area:area-3"] .pli', (x) => x.map((r) => ({ cut: !!r.closest('.pcut'), req: r.classList.contains('req'), text: r.textContent })));
-    ok(flatRows.length > 0 && flatRows.every((r) => !r.cut && !r.req), 'where Area is the innermost level the rows are a flat list');
-    ok(flatRows.some((r) => /cut from requirement 1 \(/.test(r.text)), 'and each card names the requirement it was cut from: ' + flatRows.slice(0, 2).map((r) => r.text).join(' | '));
-    await setBy(['~request']);
-    const refGroups = await groups();
-    const jr = refGroups.find((g) => g.key === '~ref:jira:REL-1');
-    ok(jr && /REL-1/.test(jr.head) && /\d+ of \d+ done/.test(jr.head) && refGroups[refGroups.length - 1].key === '~none' && /No request/.test(refGroups[refGroups.length - 1].head), 'a request is one group per reference with where it stands, the cards with no reference last: ' + refGroups.length);
-    const twoRefs = await rowsOf('~ref:jira:REL-1');
-    ok(twoRefs.some((r) => /also under jira:REL-2/.test(r.text)), 'a card with two references shows under each and says so');
-    await setBy(['release']);
-    await page.evaluate(() => { location.hash = '#/series/release:0.1'; });
-    await settle(page, 1200);
-    ok(/^#\/plan\/release(%3A|:)0\.1\?by=release$/.test(await hash(page)), 'the old address of a tag opens it on Plan: ' + (await hash(page)));
-    const reg = '#plan-b [data-k="reg-release:0.1"]';
-    const regText = await page.textContent(reg);
-    ok(/release 0\.1 reads well/.test(regText) && /ticked by you/.test(regText) && /Release 0\.1 keeps the paper size/.test(regText), 'the register shows the criteria with their ticks and the rules pinned to the tag: ' + regText.slice(0, 160));
-    const proofs = await page.$$eval('#plan-b .pg[data-group="release:0.1"] .pli.done .pproof', (x) => x.map((e) => e.textContent));
-    ok(proofs.length >= 1 && proofs.every((t) => /landed/.test(t)), 'with its done cards shown each carries its landing: ' + proofs.slice(0, 2).join(' | '));
-    await page.click('[data-k="rg-park-release:0.1"]');
-    ok(/^Put away \d+ cards?$/.test(await confirmText(page)), 'Put away asks first and counts its cards');
-    await confirmNo(page);
-    ok(await page.$eval('[data-k="rg-close-release:0.1"]', (b) => b.getAttribute('aria-disabled') === 'true') && /not done/.test(await page.textContent('[data-k="rg-why-release:0.1"]')), 'Close tag is disabled and says what is missing');
-    await page.evaluate(() => { location.hash = '#/plan?by=release'; });
-    await settle(page, 600);
-    await page.click('#plan-b .pg[data-group="release:0.12"] > .pg-h');
-    await settle(page, 1200);
-    await page.click('[data-k="rg-reopen-release:0.12"]');
-    ok(/^Reopen it · \d+ cards?$/.test(await confirmText(page)), 'Reopen tag asks first');
-    await confirmNo(page);
-    ok((await ask('tag')).tags.find((t) => t.tag === 'release:0.12').state === 'closed', 'and sends nothing before the answer');
-    await page.evaluate(() => { location.hash = '#/series'; });
-    await settle(page, 600);
-    ok(/^#\/plan/.test(await hash(page)), 'the old address of the register opens Plan: ' + (await hash(page)));
-    await page.evaluate(() => { location.hash = '#/plan?by=release'; });
-    await settle(page, 600);
-    const st = await ask('board');
-    const shown = await page.evaluate(() => window.__minions.S.data);
-    ok(JSON.stringify(st.plan) === JSON.stringify(shown.plan), 'board --json carries the plan the page reads');
     const clean = logs.filter((l) => !/ERR_FAILED|net::/.test(l));
     ok(clean.length === 0, 'the console is clean: ' + clean.join(' | '));
-    console.log(tag + ' plan: ' + pass + ' passed, ' + fail + ' failed');
+    console.log(tag + ' tree: ' + pass + ' passed, ' + fail + ' failed');
     if (fails.length) console.log(fails.map((f) => '  - ' + f).join('\n'));
     await browser.close();
     process.exit(fail ? 1 : 0);
   }
   if (process.env.WAITS) {
-    const said = '1 question';
-    const railLink = '#rail .eng.you a[href="#/turn"]';
     for (const [s, k] of SCREENS) {
       await goScreen(page, k);
       await settle(page, 900);
       await noScroll(page, 'waits ' + s);
-      if (!phone) {
-        ok(await page.isVisible(railLink), s + ': the rail links to For you while the engine waits');
-        ok(await page.evaluate((q) => { const a = document.querySelector(q); return !!a && getComputedStyle(a).color === 'rgb(248, 215, 148)'; }, railLink), s + ': the waiting engine is in gold');
-        const text = await page.textContent('#rail .eng');
-        ok(text.includes('Waits on you') && text.includes(said), s + ': the rail says what waits: ' + text);
-      }
+      const n = (await queueIds(page)).length;
+      const shownCount = await page.$eval(phone ? '#tabbar [data-k="tb-turn"]' : '#rail [data-k="nav-turn"]', (a) => { const b = a.querySelector('.badge'); return b ? +b.textContent : 0; });
+      ok(n > 0 && shownCount === n, s + ': For you counts the ' + n + ' things that wait on the owner: ' + shownCount);
       await shot(page, 'waits-' + s);
     }
-    await goScreen(page, 'l');
+    await goScreen(page, 'w');
     await settle(page, 900);
-    ok(await page.isVisible('.engwait'), 'Live shows the waiting state where the running agents would be');
-    const empty = await page.textContent('.engwait');
-    ok(empty.includes('The engine waits on you.') && empty.includes(said + ' holds the work.'), 'the Live empty state says what waits: ' + empty);
-    ok((await page.$$('.engwait a, .engwait button')).length === 1, 'the Live empty state has one button');
-    await page.click('.engwait a');
+    const now = await page.textContent('#now .nt');
+    ok(/Nobody is at work/.test(now) && /what is left waits: \d+ on you/.test(now), 'Who is at work says what waits on the owner: ' + now);
+    const you = await page.textContent('#hdr [data-k="h-you"]');
+    ok(/waits? on you/.test(you) && (await page.getAttribute('#hdr [data-k="h-you"]', 'href')) === '#/turn', 'the header of Work says what waits and links to For you: ' + you);
+    await page.click('#hdr [data-k="h-you"]');
     await settle(page, 600);
-    ok(/#\/turn/.test(await hash(page)), 'its button opens For you');
-    if (phone) {
-      await page.click('[data-k="tb-more"]');
-      await settle(page, 400);
-      ok(await page.isVisible('.sheet-menu a.eng-go'), 'on a phone the More sheet says the engine waits');
-      await shot(page, 'waits-more');
-      await page.click('.sheet-menu a.eng-go');
-      await settle(page, 400);
-      ok(!(await page.$('#layer.on')), 'its link closes the sheet');
-    } else {
-      await goScreen(page, 'b');
-      await page.click(railLink);
-      await settle(page, 600);
-      ok(/#\/turn/.test(await hash(page)), 'the rail link opens For you');
-    }
-    await goScreen(page, 'l');
-    ok(!(await page.$('#hdr [data-k="h-primary"]')), 'the Live header carries no engine switch');
+    ok(/#\/turn/.test(await hash(page)), 'its link opens For you');
+    await goScreen(page, 'w');
+    await settle(page, 600);
+    ok(!!(await page.$('[data-k="now-engine"]')), 'Who is at work offers the engine switch while nothing leads the board');
     await page.evaluate(() => document.activeElement && document.activeElement.blur());
     await key(page, 'Shift+P');
     await settle(page, 800);
     ok((await page.evaluate(() => fetch('/state').then((r) => r.json()).then((x) => x.board.engine.on))) === true && !(await page.$('#layer.on')), 'Shift P switches nothing');
-    await engineSwitch(page);
+    await page.click('[data-k="now-engine"]');
     const pause = await confirmText(page);
     ok(/^Pause · /.test(pause) && /nothing new starts/.test(pause), 'the engine switch asks first and names what pausing does: ' + pause);
     ok(/^Cancel/.test(await confirmFocus(page)), 'the question starts on Cancel');
     await settle(page, 500); await shot(page, 'waits-engine-confirm');
     await confirmYes(page);
-    ok(!!(await until(() => page.evaluate(() => !document.querySelector('.engwait') && !document.querySelector('.eng.you')))), 'a paused engine no longer says it waits on you');
-    await engineSwitch(page);
+    ok(!!(await until(() => page.evaluate(() => /Engine off/.test(document.getElementById('now').textContent)))), 'a paused engine says it is off');
+    await page.click('[data-k="now-engine"]');
     const resume = await confirmText(page);
     ok(/^Resume · \d+ ready cards?, up to \d+ at once$/.test(resume), 'resuming names how many ready cards and how many at once: ' + resume);
     await confirmYes(page);
-    ok(!!(await until(() => page.$('.engwait'))), 'resumed, it says so again');
+    ok(!!(await until(async () => /on you/.test(await page.textContent('#now .nt')))), 'resumed, it says what waits on the owner again');
     const clean = logs.filter((l) => !/ERR_FAILED|net::/.test(l));
     ok(clean.length === 0, 'the console is clean: ' + clean.join(' | '));
     console.log(tag + ' waits: ' + pass + ' passed, ' + fail + ' failed');
@@ -456,13 +251,15 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
     ok((await page.textContent('#hdr h1')) === 'Nothing needs you', 'For you says nothing needs the owner: ' + (await page.textContent('#hdr h1')));
     await noScroll(page, 'stalled queue');
     await shot(page, 'stalled-queue');
-    await goScreen(page, 'l');
+    await goScreen(page, 'w');
     await settle(page, 900);
-    ok((await page.textContent('#body')).includes('stalled: its reviewer ended 1 time without a verdict'), 'Live marks the open review as stalled');
+    await page.click('[data-k="now-line"]');
+    await settle(page, 900);
+    ok(/stalled: its reviewer ended 1 time without a verdict/i.test(await page.textContent('#now')), 'Who is at work marks the open review as stalled');
     const why = await page.evaluate(() => fetch('/state').then((r) => r.json()).then((s) => s.board.engine.why));
     ok(why.includes('3 things wait for whoever leads the board'), 'the engine line counts the stalled review, the missing checkout and the markers as waiting for whoever leads the board: ' + why);
-    await noScroll(page, 'stalled live');
-    await shot(page, 'stalled-live');
+    await noScroll(page, 'stalled work');
+    await shot(page, 'stalled-work');
     const clean = logs.filter((l) => !/ERR_FAILED|net::/.test(l));
     ok(clean.length === 0, 'the console is clean: ' + clean.join(' | '));
     console.log(tag + ' stalled: ' + pass + ' passed, ' + fail + ' failed');
@@ -471,44 +268,32 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
   }
   if (process.env.BRING) {
     const WAIT = "waits for its worker's checkout";
-    await goScreen(page, 'b');
-    if (phone) await page.click('[data-k="pc-doing"]');
+    await goScreen(page, 'w');
     await settle(page, 900);
-    const doing = await page.textContent('#cols .col[data-colid="doing"]');
-    ok(doing.includes('B1') && doing.includes(WAIT), 'the Doing column says the batch waits for its worker\'s checkout: ' + doing);
-    await noScroll(page, 'bring board');
-    await shot(page, 'bring-board');
-    await page.evaluate(() => { location.hash = '#/board/1/batch'; });
-    const co = await until(() => page.$('[data-k="batch-checkout"]'));
-    ok(!!co && (await co.textContent()) === WAIT, 'the Batch tab says what its checkout waits for');
-    const tab = await page.textContent('#insp-b');
-    ok(tab.includes('B1') && !/null|undefined/.test(tab), 'the Batch tab shows no empty value: ' + tab);
-    await noScroll(page, 'bring batch tab');
-    await shot(page, 'bring-batch');
+    await noScroll(page, 'bring work');
+    await shot(page, 'bring-work');
+    await page.click('#plan-b [data-k="tc-~all-1"]');
+    await until(() => page.$('#insp [data-k="batch-checkout"]'));
+    await settle(page, 600);
+    ok((await hash(page)) === '#/work/-/1', 'a tap on the card opens its sheet over Work: ' + (await hash(page)));
+    const co = await page.$('#insp [data-k="batch-checkout"]');
+    ok(!!co && (await co.textContent()) === WAIT, 'the sheet of the card says what its batch waits for');
+    const tab = await page.textContent('#insp');
+    ok(tab.includes('B1') && !/null|undefined/.test(tab), 'the sheet shows its batch with no empty value: ' + tab.slice(0, 200));
+    ok(/handed it by the session lead/.test(await page.textContent('#insp [data-k="card-holder"]')), 'the sheet says the session handed the card out');
+    ok(!!(await page.$('#insp [data-k="t-ro"]')), 'the sheet is read only');
+    await noScroll(page, 'bring sheet');
+    await shot(page, 'bring-sheet');
     await key(page, 'Escape');
-    await goScreen(page, 'l');
-    await settle(page, 900);
-    const live = await page.textContent('#body');
-    ok(live.toLowerCase().includes(WAIT), 'Live lists the batch with what it waits for: ' + live.slice(0, 300));
-    ok(!/null|undefined/.test(live), 'Live shows no empty value');
-    await noScroll(page, 'bring live');
-    await shot(page, 'bring-live');
+    await settle(page, 400);
+    await page.click('[data-k="now-line"]');
+    await settle(page, 600);
+    const live = await page.textContent('#now');
+    ok(/Led by the session lead/.test(live), 'Who is at work says a session leads this board: ' + live.slice(0, 160));
     ok((await page.evaluate(() => window.__minions.M().lead.who)) === 'session', 'a session leads this board');
-    ok(!(await page.$('[data-k="rail-engine"], [data-act="engine"]')), 'while a session leads, the engine switch is not offered');
-    if (phone) { await page.click('[data-k="tb-more"]'); await settle(page, 300); ok(!(await page.$('#layer.on [data-dlg="eng"]')), 'nor in the More sheet'); await key(page, 'Escape'); }
-    const hand = await page.$('[data-k="hand-B1"]');
-    ok(!!hand, 'Live lists the work the session handed out');
-    if (hand) {
-      await hand.click();
-      await until(() => page.$('#insp .facts'));
-      ok((await hash(page)) === '#/live/card/1', 'a tap on it opens a sheet over Live: ' + (await hash(page)));
-      ok(!!(await page.$('#insp [data-k="insp-ro"]')) && !(await page.$('#insp .iacts')), 'the sheet is read only');
-      await noScroll(page, 'bring live sheet');
-      await settle(page, 500); await shot(page, 'bring-live-sheet');
-      if (phone) await page.click('[data-k="insp-back"]'); else await page.click('[data-k="insp-x"]');
-      await settle(page, 400);
-      ok((await hash(page)) === '#/live', 'Back returns to Live: ' + (await hash(page)));
-    }
+    ok(!(await page.$('[data-k="now-engine"]')), 'while a session leads, the engine switch is not offered');
+    await noScroll(page, 'bring now');
+    await shot(page, 'bring-now');
     const st = await page.evaluate(() => fetch('/state').then((r) => r.json()));
     const d = st.columns.doing[0] || {};
     ok(d.line === WAIT && d.worktree === null && d.bring === true, 'the state object says so: ' + JSON.stringify({ line: d.line, worktree: d.worktree, bring: d.bring }));
@@ -518,7 +303,7 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
     await browser.close();
     process.exit(fail ? 1 : 0);
   }
-  ok(/#\/turn/.test(await hash(page)), 'the board opens on For you when something waits');
+  ok(/^#\/work$/.test(await hash(page)), 'the board opens on Work: ' + (await hash(page)));
   ok(await page.evaluate(() => document.fonts.check('14px Inter') && document.fonts.check('12px "JetBrains Mono"')), 'both fonts load from the server');
 
   for (const [s, k] of SCREENS) {
@@ -530,27 +315,13 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
   }
 
   const entries = await page.$$eval(phone ? '#tabbar > *' : '#rail .nav a', (x) => x.map((a) => a.getAttribute('data-k')));
-  ok(entries.join(' ') === (phone ? 'tb-turn tb-plan tb-board tb-live tb-more' : 'nav-turn nav-plan nav-board nav-live'), 'the ' + (phone ? 'bar' : 'rail') + ' holds For you, Plan, Board and Live' + (phone ? ' and More' : '') + ': ' + entries.join(' '));
+  ok(entries.join(' ') === (phone ? 'tb-work tb-turn tb-rules tb-health' : 'nav-work nav-turn nav-rules nav-health'), 'the ' + (phone ? 'bar' : 'rail') + ' holds Work, For you, Rules and Health: ' + entries.join(' '));
   ok(!(await page.$('#rail .hdot, #tabbar .hdot')), 'nothing in the navigation carries a coloured dot');
   const counted = await page.$$eval(phone ? '#tabbar > *' : '#rail .nav a', (x) => x.filter((a) => a.querySelector('.badge, .cnt, .ind')).map((a) => a.getAttribute('data-k')));
-  ok(counted.every((k) => /turn|live/.test(k)), 'only For you and Live count: ' + counted.join(' '));
-  await goScreen(page, 'b');
-  if (phone) {
-    await page.click('[data-k="tb-more"]');
-    await settle(page, 300);
-    ok(!!(await page.$('.sheet-menu a[href="#/rules"]')) && !!(await page.$('.sheet-menu a[href="#/health"]')) && !(await page.$('.sheet-menu .hdot')), 'on a phone Rules and Health open from More, with no dot');
-    await page.click('.sheet-menu a[href="#/rules"]');
-  } else {
-    ok(!!(await page.$('[data-k="h-health"]')), 'Health opens from the Board header');
-    await page.click('[data-k="h-rules"]');
-  }
-  await settle(page, 500);
-  ok(/^#\/rules/.test(await hash(page)), 'Rules opens from Board: ' + (await hash(page)));
-  await goScreen(page, 'b');
-  await settle(page, 300);
-  await goScreen(page, 'h');
-  ok(/^#\/health/.test(await hash(page)), 'G then H still opens Health');
-  await goScreen(page, 'b');
+  ok(counted.every((k) => /turn/.test(k)), 'only For you counts: ' + counted.join(' '));
+
+  await goScreen(page, 'w');
+  await settle(page, 600);
   await key(page, '?');
   ok(!!(await page.$('#layer.on [role="dialog"]')), '? opens the keys');
   await key(page, 'Escape');
@@ -561,59 +332,43 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
   await sleep(200);
   await key(page, 'Enter');
   await settle(page);
-  ok(/#\/board\/6$/.test(await hash(page)), 'the palette opens card 6 (' + (await hash(page)) + ')');
-  await until(() => page.$('#insp .facts'));
-  ok(!!(await page.$('#insp .facts')), 'the inspector shows card 6');
+  ok(/#\/work\/-\/6$/.test(await hash(page)), 'the palette opens card 6 (' + (await hash(page)) + ')');
+  await until(() => page.$('#insp [data-k="t-where"]'));
+  const sheet6 = await page.textContent('#insp');
+  ok(/Card 6\b/.test(sheet6), 'the sheet shows card 6');
+  ok(/jira:BRN-14/.test(sheet6) && /meet:2026-11-28-kickoff/.test(sheet6), 'the sheet lists the references of card 6');
   await shot(page, 'inspector');
   await key(page, 'Escape');
   await settle(page, 300);
-  ok(/#\/board$/.test(await hash(page)), 'Esc closes the inspector');
+  ok(/#\/work$/.test(await hash(page)), 'Esc closes the sheet: ' + (await hash(page)));
   await page.goBack();
   await settle(page);
-  ok(/#\/board\/6$/.test(await hash(page)), 'Back reopens the card');
-  const facts = await page.$eval('#insp .facts', (e) => e.textContent);
-  ok(/references jira:BRN-14, meet:2026-11-28-kickoff/.test(facts), 'the inspector lists the references of card 6: ' + facts);
+  ok(/#\/work\/-\/6$/.test(await hash(page)), 'Back reopens the card');
   await key(page, 'Escape');
   await settle(page, 300);
-  const carriers = (await ask('show', 'ref', 'jira:BRN-12')).cards.filter((c) => ['ready', 'doing', 'checking', 'done'].includes(c.column)).map((c) => c.no).sort((x, y) => x - y);
-  if (phone) {
-    await page.click('[data-act="filters"]');
-    await until(() => page.$('#layer [data-pk="ref"]'));
-    await pick(page, 'ref', 'jira:BRN-12');
-    await settle(page);
-    await shot(page, 'board-ref-sheet');
-    if (await page.$('[data-dlg="close"]')) await page.click('[data-dlg="close"]');
-  } else {
-    await pick(page, 'ref', 'jira:BRN-12');
-  }
+
+  const carriers = (await ask('show', 'ref', 'jira:BRN-12')).cards.filter((c) => !['parked', 'dropped'].includes(c.column)).map((c) => c.no).sort((x, y) => x - y);
+  await page.click('[data-k="wp-all"]');
+  await settle(page, 400);
+  await page.fill('#bsearch', 'jira:BRN-12');
+  await settle(page, 400);
+  await page.click('#wsugg [data-k="ws-ref-jira:BRN-12"]');
   await settle(page);
-  const shown = await page.evaluate(() => Array.from(document.querySelectorAll('[data-card]')).map((e) => +e.dataset.card).filter((n, i, a) => a.indexOf(n) === i).sort((x, y) => x - y));
-  ok(desktop ? JSON.stringify(shown) === JSON.stringify(carriers) : shown.every((n) => carriers.includes(n)), 'the reference filter shows the cards that carry jira:BRN-12 (' + carriers.join(' ') + '), got ' + shown.join(' '));
-  await noScroll(page, 'board filtered by reference');
-  await shot(page, 'board-ref');
-  if (phone) {
-    await page.click('[data-act="filters"]');
-    await until(() => page.$('[data-dlg="fclear"]'));
-    await page.click('[data-dlg="fclear"]');
-    await settle(page, 300);
-    if (await page.$('[data-dlg="close"]')) await page.click('[data-dlg="close"]');
-    await settle(page, 300);
-  } else {
-    await page.click('[data-k="f-clear"]');
-  }
+  ok(/jira:BRN-12/.test(await page.textContent('#wlim')), 'the ticket limits Work and the line says so: ' + (await page.textContent('#wlim')));
+  const shown = await page.$$eval('#plan-b [data-k^="tc-"]', (x) => x.map((e) => +/(\d+)$/.exec(e.dataset.k)[1]).filter((n, i, a) => a.indexOf(n) === i).sort((x, y) => x - y));
+  ok(JSON.stringify(shown) === JSON.stringify(carriers), 'the ticket shows the open cards that carry jira:BRN-12 (' + carriers.join(' ') + '), got ' + shown.join(' '));
+  await noScroll(page, 'work limited by ticket');
+  await shot(page, 'work-ref');
+  await page.click('[data-k="w-x-ref"]');
   await settle(page);
-  await key(page, 'n');
-  ok(!!(await page.$('#nc-title')), 'N opens the new card dialog');
-  for (let i = 0; i < 30; i++) await page.keyboard.press('Tab');
-  ok(await page.evaluate(() => document.getElementById('layer').contains(document.activeElement)), 'focus stays in the dialog');
-  await key(page, 'Escape');
-  ok(!(await page.$('#layer.on')), 'Esc closes the dialog');
+  ok(!(await page.$('#wlim [data-k="w-x-ref"]')), 'the ticket can be taken off again');
 
   await goScreen(page, 't');
+  await settle(page, 600);
   const ids = await queueIds(page);
-  ok(ids.length === 7 && ids.filter((id) => /^Q\d+$/.test(id)).length === 3 && ids.filter((id) => /^idea-\d+$/.test(id)).length === 4, 'the queue holds the three demo questions and the four ideas that wait on the owner: ' + ids.join(' '));
+  ok(ids.filter((id) => /^Q\d+$/.test(id)).length === 3, 'For you holds the three demo questions: ' + ids.join(' '));
   if (ids.length > 1) {
-    await page.evaluate(() => document.activeElement.blur());
+    await page.evaluate(() => document.activeElement && document.activeElement.blur());
     await key(page, 'j');
     ok((await hash(page)) === '#/turn/' + encodeURIComponent(ids[1]), 'J moves to the next item');
     await key(page, 'k');
@@ -634,389 +389,138 @@ const SCREENS = [['turn', 't'], ['plan', 'p'], ['board', 'b'], ['live', 'l'], ['
   await settle(page, 400);
   ok((await queueIds(page)).includes('Q2') && !(await ask('show', 'Q2')).answer, 'no key answers on For you');
   for (const [q, pick] of [['Q2', 2], ['Q1', 1], ['Q3', 1]]) await ask('answer', q, '--pick', pick, '--words', q + ': ' + pick);
-  ok(await until(async () => !(await page.evaluate(() => window.__minions.S.data.waiting.some((w) => /^Q[123]$/.test(w.label))))), 'the page drops the questions an agent answered');
+  const pill = await until(() => page.$('[data-k="pill-q"]'), 8000);
+  ok(!!pill, 'an answer that arrives while a question is open waits behind the updates pill');
+  const dropped = await until(async () => {
+    const p = await page.$('[data-k="pill-q"]');
+    if (p) await p.click().catch(() => {});
+    return !(await page.evaluate(() => window.__minions.queue().some((w) => /^Q[123]$/.test(w.id))));
+  }, 15000, 400);
+  ok(!!dropped, 'the page drops the questions an agent answered');
   const words1 = await ask('owner');
   ok(words1.words.some((w) => w.words === 'Q2: 2'), 'the answer is recorded in the owner\'s words');
   await page.click('[data-k="fold-ans"]');
   await settle(page, 300);
   ok(/Q2: 2/.test(await page.innerText('[data-k="fold-ans-list"]')), 'For you shows under the list what was answered today');
   const waiting = await queueIds(page);
-  ok(waiting.length === 4 && waiting.every((id) => /^idea-\d+$/.test(id)), 'with the three answered, For you holds only the four ideas: ' + waiting.join(' '));
+  ok(!waiting.some((id) => /^Q\d+$/.test(id)), 'with the three answered, For you holds no question: ' + waiting.join(' '));
 
-  await goScreen(page, 'l');
+  await goScreen(page, 'w');
+  await settle(page, 1200);
+  await page.click('[data-k="now-line"]');
   await settle(page, 1200);
   const running = await page.evaluate(() => window.__minions.M().running.map((a) => a.label));
-  ok(running.length > 0, 'Live shows running agents: ' + running.join(' '));
-  const unnamed = await page.evaluate(() => {
-    const titles = Object.values(window.__minions.M().st.titles);
-    return [...document.querySelectorAll('.agl .ag .an, .upn b')].map((e) => e.textContent).filter((t) => !titles.some((x) => t.startsWith(x)) && !/^(A review of landed work|A decision for the lead|Work on a batch|Cards to be taken up)/.test(t));
-  });
-  ok(unnamed.length === 0, 'every row of Running, Up next and Finished leads with the title of its card: ' + unnamed.join(' | '));
-  const tileText = await page.textContent('#body .pane[data-hold="agents"]');
+  ok(running.length > 0, 'Who is at work shows running agents: ' + running.join(' '));
+  const tileText = await page.textContent('#nowb');
   ok(!/tokens|claude|slot|\bA\d+\b/.test(tileText), 'a tile shows no tokens, model, slots or agent label: ' + tileText.slice(0, 200));
-  ok(!(await page.$('#term')) && !(await page.$('.engp')), 'technical details are closed at first');
-  ok(phone ? !(await page.$('[data-k="live-tech"]')) : await page.isVisible('[data-k="live-tech"]'), phone ? 'a phone offers no technical details' : 'a laptop offers them, closed');
-  await shot(page, 'live-tiles');
+  await shot(page, 'now-tiles');
   if (running.length && !phone) {
-    await page.evaluate((l) => { location.hash = '#/live/' + l; }, running[0]);
+    const label = running[0];
+    await page.locator('#nowb a').first().click();
     await settle(page, 1500);
-    const rows = () => page.evaluate(() => [...document.querySelectorAll('#term details.msg')].map((e) => ({ key: e.dataset.msg, kind: e.classList[1], word: e.querySelector('.mk2').textContent, title: (e.querySelector('.mt') || {}).textContent || '', text: e.querySelector('.mx').textContent, font: getComputedStyle(e.querySelector('.mb')).fontFamily, mark: getComputedStyle(e.querySelector('.mk2 i')).clipPath + ' ' + getComputedStyle(e.querySelector('.mk2 i')).borderRadius + ' ' + getComputedStyle(e.querySelector('.mk2 i')).height })));
-    const svc = () => page.$eval('[data-act="svc"]', (b) => ({ text: b.textContent, pressed: b.getAttribute('aria-pressed') })).catch(() => null);
-    const hidden = await rows();
-    ok(hidden.length > 10 && !hidden.some((m) => m.kind === 'other'), 'service rows are hidden at first');
-    const s0 = await svc();
-    ok(!!s0 && /^\d+ service rows? hidden$/.test(s0.text) && s0.pressed === 'false', 'one quiet control counts the hidden service rows: ' + JSON.stringify(s0));
-    await noScroll(page, 'the service control');
-    await page.click('[data-act="svc"]');
-    await settle(page, 300);
-    const s1 = await svc();
-    ok(!!s1 && /^Hide \d+ service rows?$/.test(s1.text) && s1.pressed === 'true', 'the control reveals them: ' + JSON.stringify(s1));
-    const first = await rows();
-    ok(first.some((m) => m.kind === 'other' && m.title === 'system' && m.text === 'init'), 'a revealed service row shows as other: system · init');
-    ok(first.length > 10, 'the output of ' + running[0] + ' is a list of messages: ' + first.length);
-    ok(['says', 'does', 'gets', 'other'].every((k) => first.some((m) => m.kind === k && m.word === k)), 'each row says its kind in a word');
-    ok(new Set(['says', 'does', 'gets', 'other'].map((k) => (first.find((m) => m.kind === k) || {}).mark)).size === 4, 'each kind has its own shape');
-    const does = first.find((m) => m.kind === 'does' && m.title === 'Bash');
-    ok(!!does && /JetBrains Mono/.test(does.font) && does.text === 'minions brief B2', 'a does row shows the tool and its command in mono: ' + JSON.stringify(does));
-    const lines = first.map((m) => m.key.split('-').slice(1).map(Number));
-    ok(lines.every((l, i) => !i || l[0] > lines[i - 1][0] || (l[0] === lines[i - 1][0] && l[1] > lines[i - 1][1])), 'the messages come in the order they were printed');
+    const threadHref = await page.getAttribute('[data-k="t-thread"]', 'href');
+    ok(threadHref === 'log/' + label + '?as=text', 'the agent\'s page opens its thread as text: ' + threadHref);
+    const briefHref = await page.getAttribute('[data-k="t-brief"]', 'href');
+    ok(!!briefHref && /^brief\/B\d+$/.test(briefHref), 'and the brief of the batch it works on: ' + briefHref);
+    await shot(page, 'agent');
+    const reader = await page.context().newPage();
+    const KINDS = ['says', 'does', 'gets', 'ends'];
+    const kindCount = (t, k) => (t.match(new RegExp('^' + k + '( · |$)', 'gm')) || []).length;
+    const total = (t) => KINDS.reduce((n, k) => n + kindCount(t, k), 0);
+    const thread = async () => { await reader.goto(new URL(threadHref, BASE).href); return reader.evaluate(() => document.body.innerText); };
+    const first = await thread();
+    const api = await (await reader.request.get(new URL('log/' + label + '?as=messages', BASE).href)).json();
+    const shownMsgs = api.items.filter((m) => !m.service);
+    ok(shownMsgs.length > 10 && ['says', 'does', 'gets'].every((k) => kindCount(first, k) > 0), 'the thread lists the messages of ' + label + ', each kind in a word: ' + shownMsgs.length);
+    ok(!first.includes('other · system'), 'service rows are left out of the thread');
+    ok(first.includes('does · Bash\nminions brief B2'), 'a does line shows the tool and its command');
+    ok(['says', 'does', 'gets'].every((k) => kindCount(first, k) === shownMsgs.filter((m) => m.kind === k).length), 'each message is listed once, under its kind');
+    const order = shownMsgs.map((m) => m.line);
+    ok(order.every((n, i) => !i || n > order[i - 1]), 'the messages come in the order they were printed');
     await sleep(7000);
-    const later = await rows();
-    ok(later.length > first.length, 'the output of ' + running[0] + ' streams (' + first.length + ' then ' + later.length + ' messages)');
-    ok(new Set(later.map((m) => m.key)).size === later.length, 'no message shows twice');
-    const mine = asked.filter((u) => u.pathname === '/log/' + running[0]);
-    const after = mine.map((u) => Number(u.searchParams.get('after')));
-    ok(mine.every((u) => u.searchParams.get('as') === 'messages' && !u.searchParams.has('tail')), 'the page asks for messages, never for the tail');
-    ok(after[0] === 0 && after.length > 1 && after.slice(1).every((n, i) => n > 0 && n >= after[i]), 'after the first load it asks only for what came after its last line: ' + after.join(' '));
-    const tall = await page.$eval('#term', (t) => t.scrollHeight > t.clientHeight + 30);
-    ok(tall, 'the output is long enough to scroll');
-    if (tall) {
-      await page.$eval('#term', (t) => { t.scrollTop = 0; });
-      await settle(page, 400);
-      ok(!!(await page.$('[data-act="jump"]')), 'scrolling up shows Jump to live');
-      await page.evaluate(() => document.activeElement.blur());
-      await key(page, 'End');
-      ok(!(await page.$('[data-act="jump"]')), 'End jumps back to the live end');
-    }
-    await settle(page, 400);
-    await shot(page, 'live-output');
-    const target = '#term details[data-msg="' + does.key + '"]';
-    ok(await page.$eval(target, (d) => !d.open && d.querySelector('.raw').textContent === ''), 'a row starts closed');
-    await page.focus(target + ' summary');
-    await key(page, 'Enter');
-    const raw = await page.$eval(target + ' .raw', (p) => p.textContent);
-    ok(await page.$eval(target, (d) => d.open) && /^\{\n  "type": "assistant"/.test(raw) && JSON.parse(raw).message.content[0].input.command === does.text, 'Enter on a row opens its raw line, pretty-printed');
-    ok(!!(await page.$('[data-act="jump"]')), 'opening a row away from the end stops following, so it stays in view');
-    const count = (await rows()).length;
-    await until(async () => (await rows()).length > count, 12000);
-    ok(await page.$eval(target, (d) => d.open && d.querySelector('.raw').textContent.length > 0), 'the row stays open while new messages come');
-    ok(await page.evaluate((q) => document.activeElement === document.querySelector(q), target + ' summary'), 'and keeps the focus');
-    await settle(page, 300);
-    ok(/new message/.test(await page.textContent('[data-act="jump"]')), 'Jump to live counts the new messages');
-    await shot(page, 'live-raw');
-    await noScroll(page, 'a row open');
-    ok(await page.$eval('#term', (t) => t.scrollWidth <= t.clientWidth), 'the output does not scroll sideways');
-    await key(page, 'Space');
-    ok(await page.$eval(target, (d) => !d.open), 'Space closes the row');
-    await page.click('[data-act="jump"]');
-    const end = { line: 100000, kind: 'ends', title: '41 s · 15 in, 4 out · $0.0123', text: 'The search finds a client by any part of the name.', raw: '{"type":"result"}' };
-    let sent = false;
-    await page.route('**/log/**', async (route) => {
+    const later = await thread();
+    ok(total(later) > total(first), 'the thread grows while the agent works (' + total(first) + ' then ' + total(later) + ' messages)');
+    ok(await reader.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), 'the thread does not scroll sideways');
+    await reader.screenshot({ path: SHOTS + tag + '-agent-thread.png' });
+    const endLine = 'ends · 41 s · 15 in, 4 out · $0.0123\nThe search finds a client by any part of the name.';
+    await reader.route('**/log/**', async (route) => {
       const res = await route.fetch();
-      const body = await res.json();
-      if (!sent) { body.items.push(end); sent = true; }
-      await route.fulfill({ response: res, json: body });
+      await route.fulfill({ response: res, body: (await res.text()) + '\n' + endLine + '\n' });
     });
-    ok(!!(await until(() => page.$('#term details.ends'), 12000)), 'a result shows as an ends row');
-    await settle(page, 400);
-    ok(await page.$eval('#term details.ends', (d) => d.querySelector('.mt').textContent.startsWith('41 s') && d.querySelector('.mk2').textContent === 'ends'), 'with its time, tokens and cost');
-    await page.$eval('#term', (t) => { t.scrollTop = t.scrollHeight; });
-    await settle(page, 300);
-    await shot(page, 'live-ends');
-    await page.unroute('**/log/**');
-    const as = await page.context().newPage();
+    ok((await thread()).includes(endLine), 'a result shows as an ends line with its time, tokens and cost');
+    await reader.unroute('**/log/**');
     await ask('set', 'runner.worker.output', 'text', '--words', 'plain lines');
-    await as.goto(BASE + '#/live/' + running[0]);
-    await as.waitForSelector('#term .ln .tx', { timeout: 20000 });
-    ok(!!(await until(() => as.$$eval('#term .ln[data-seq] .tx', (x) => x.length > 10 && x.every((e) => e.textContent === '' || e.textContent.startsWith('{'))))) && !(await as.$('#term details.msg')), 'an agent with a text reader shows its lines as they are');
+    const plain = await until(async () => { const t = await thread(); const ls = t.split('\n').filter(Boolean); return ls.length > 10 && ls.every((l) => l.startsWith('{')) && t; }, 20000);
+    ok(!!plain && !KINDS.some((k) => kindCount(plain, k) > 0), 'an agent with a text reader shows its lines as they are');
     await ask('set', 'runner.worker.output', 'claude-stream', '--words', 'a stream again');
-    await as.close();
+    await reader.goto(new URL(briefHref, BASE).href);
+    ok((await reader.innerText('body')).includes('# Worker brief'), 'What it was told shows the worker brief');
+    await reader.close();
     await page.bringToFront();
     await settle(page, 600);
-    await page.click('[data-k="lt-brief"]');
-    await until(() => page.$eval('.brief', (b) => /# Worker brief/.test(b.textContent)));
-    ok(await page.$eval('.brief', (b) => /# Worker brief/.test(b.textContent)), 'the Brief tab shows the worker brief');
-    await page.click('[data-k="lt-output"]');
-    await page.evaluate(() => document.activeElement.blur());
-    await key(page, 's');
-    const stop = await confirmText(page);
-    ok(/^Stop the worker on \d+ cards?$/.test(stop), 'S asks before it stops an agent and names its cards: ' + stop);
-    ok(/^Keep it running/.test(await confirmFocus(page)), 'the question starts on Keep it running');
-    await page.click('[data-dlg="stopyes"]');
-    ok(!!(await until(async () => (await ask('show', running[0])).state !== 'running')), 'stopping ' + running[0] + ' ends it in the record');
+    await key(page, 'Escape');
+    await settle(page, 400);
   }
 
-  ok(!(await page.$('#hdr [data-k="h-primary"]')), 'the Live header carries no engine switch');
   const sheetNo = (await ask('list', 'cards', '--column', 'ready')).cards[0].no;
-  await page.evaluate((n) => { location.hash = '#/live/card/' + n; }, sheetNo);
-  await until(() => page.$('#insp .facts'));
-  ok(!!(await page.$('#insp [data-k="insp-ro"]')) && !(await page.$('#insp .iacts [data-act="park"], #insp .iacts [data-act="totop"], #insp .iacts [data-act="edit"]')), 'work opened in Live shows in a sheet that is read only');
-  await settle(page, 500); await shot(page, 'live-sheet');
-  if (phone) await page.click('[data-k="insp-back"]'); else await key(page, 'Escape');
+  await page.evaluate((n) => { location.hash = '#/work/-/' + n; }, sheetNo);
+  await until(() => page.$('#insp [data-k="t-where"]'));
+  ok(!!(await page.$('#insp [data-k="t-ro"]')) && !(await page.$('#insp [data-act="park"], #insp [data-act="totop"], #insp [data-act="edit"]')), 'work opened on Work shows in a sheet that is read only');
+  await settle(page, 500); await shot(page, 'work-sheet');
+  await key(page, 'Escape');
   await settle(page, 400);
-  ok((await hash(page)) === '#/live', 'Back returns to Live: ' + (await hash(page)));
-  await page.evaluate(() => document.activeElement.blur());
+
+  await goScreen(page, 'w');
+  await settle(page, 600);
+  const acts = await page.$$eval('#hdr [data-act], #now [data-act], #planmain [data-act]', (x) => [...new Set(x.map((e) => e.dataset.act))].sort());
+  console.log(tag + ' work acts: ' + acts.join(' '));
+  ok(acts.every((a) => ['engine', 'now', 'palette', 'keys', 'wview', 'wwhy', 'wsugg', 'wclear', 'wsince', 'wdetails', 'planfold', 'plancard', 'closeinsp', 'tcard', 'tdone', 'wplace', 'wtoggle', 'nextall', 'applyb'].includes(a)), 'Work offers no act that changes the board but the engine switch: ' + acts.join(' '));
+
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
   await key(page, 'Shift+P');
   await settle(page, 600);
   ok((await ask('board')).board.engine.on === true, 'Shift P switches nothing');
-  await engineSwitch(page);
-  ok(/^Pause · /.test(await confirmText(page)), 'the engine switch asks first');
-  await confirmYes(page);
-  ok(!!(await until(async () => (await ask('board')).board.engine.on === false)), 'confirmed, the engine pauses');
-  ok(await until(() => page.evaluate(() => /Engine off/.test((document.querySelector('.eng') || document.body).textContent) || window.__minions.S.data.board.engine.on === false)), 'the page shows the engine off');
-  await settle(page, 800);
-  await shot(page, 'live-paused');
-  await goScreen(page, 'b');
-  await settle(page, 800);
-  const ready = (await ask('list', 'cards', '--column', 'ready')).cards.map((c) => c.no);
-  const third = ready[2];
-  await page.evaluate((n) => { location.hash = '#/board/' + n; }, third);
-  await until(() => page.$('#insp .facts'));
-  ok(!(await page.$('#cols .hov, #cols .ci button:not([data-act="card"])')), 'the lanes carry no act buttons');
-  await page.evaluate(() => document.activeElement.blur());
+  await page.click('[data-k="now-engine"]');
+  const pause = await confirmText(page);
+  ok(/^Pause · /.test(pause) && /nothing new starts/.test(pause), 'the engine switch asks first and names what pausing does: ' + pause);
+  ok(/^Cancel/.test(await confirmFocus(page)), 'the question starts on Cancel');
+  await confirmNo(page);
+  ok((await ask('board')).board.engine.on === true, 'Cancel leaves the engine running');
+
+  const third = (await ask('list', 'cards', '--column', 'ready')).cards.map((c) => c.no)[2];
+  await page.evaluate((n) => { location.hash = '#/work/-/' + n; }, third);
+  await until(() => page.$('#insp [data-k="t-where"]'));
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
   for (const k of ['t', 'p', 'Alt+ArrowUp']) await key(page, k);
   await settle(page, 600);
   ok((await ask('list', 'cards', '--column', 'ready')).cards.map((c) => c.no).indexOf(third) === 2 && (await ask('show', third)).column === 'ready', 'T, P and Alt Up change nothing');
-  const orderBefore = (await ask('board')).order;
-  await page.click('#insp [data-k="ia-totop"]');
-  const top = await until(async () => { const r = (await ask('list', 'cards', '--column', 'ready')).cards.map((c) => c.no); return r[0] === third ? r : null; });
-  ok(!!top, 'Move to top moves card ' + third + ' to the top of Ready');
-  ok(await until(() => page.evaluate((n) => { const el = document.querySelector('#cols .col[data-colid="ready"] [data-card]'); return el && +el.dataset.card === n; }, third)), 'the page shows card ' + third + ' first in Ready');
-  ok(new RegExp('^Moved card ' + third + ' “[^”]+” to place 1 in Ready\\.$').test(await toast(page)), 'the note says what moved where: ' + await toast(page));
-  await sleep(7000);
-  ok(await undoOn(page), 'the Undo is still there after seven seconds');
-  await page.click('#toast-u');
-  const undone = await until(async () => { const r = (await ask('list', 'cards', '--column', 'ready')).cards.map((c) => c.no); return r.indexOf(third) === 2 ? r : null; });
-  ok(!!undone, 'Undo puts card ' + third + ' back at place 3');
-  ok(JSON.stringify((await ask('board')).order) === JSON.stringify(orderBefore), 'and every card of every column stands where it did: ' + JSON.stringify((await ask('board')).order) + ' against ' + JSON.stringify(orderBefore));
-  ok(await until(async () => /^Undone: card \d+ “[^”]+” is back at place 3\.$/.test(await toast(page))), 'and says so: ' + await toast(page));
-
-  const parkNo = ready[1];
-  await page.evaluate((n) => { location.hash = '#/board/' + n; }, parkNo);
-  await until(() => page.$('#insp .facts'));
-  await tapAct(page, '#insp [data-k="ia-park"]');
-  ok(!!(await until(async () => (await ask('show', parkNo)).column === 'parked')), 'Put away puts card ' + parkNo + ' away');
-  ok(!!(await until(async () => /^Put away card \d+ “/.test(await toast(page)), 5000)), 'the note names the card: ' + await toast(page));
   await key(page, 'Escape');
+  await settle(page, 400);
 
-  if (desktop) {
-    const list = (await ask('list', 'cards', '--column', 'ready')).cards.map((c) => c.no);
-    const mover = list[3];
-    await page.evaluate(() => { location.hash = '#/board'; });
-    await settle(page, 800);
-    await page.$eval('#cols .col[data-colid="ready"] .col-b', (b) => { b.scrollTop = 0; });
-    const src = await page.$('#cols [data-card="' + mover + '"]');
-    const dst = await page.$('#cols .col[data-colid="ready"] li.ci');
-    if (src && dst) {
-      await src.scrollIntoViewIfNeeded();
-      const a = await src.boundingBox();
-      const b = await dst.boundingBox();
-      await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
-      await page.mouse.down();
-      await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2 - 20, { steps: 4 });
-      await page.mouse.move(b.x + b.width / 2, b.y + 6, { steps: 12 });
-      await page.mouse.up();
-      ok(!!(await until(async () => (await ask('list', 'cards', '--column', 'ready')).cards[0].no === mover)), 'dragging card ' + mover + ' to the top of Ready reorders the record');
-    } else ok(false, 'the card to drag is on the page');
-  }
-
-  await goScreen(page, 'b');
+  await goScreen(page, 'w');
   await settle(page, 600);
-  const word = await page.$eval('#cols .col[data-colid="ready"] [data-card] .t', (t) => t.textContent.replace(/^\d+/, '').trim());
+  const word = ((await ask('show', third)).title.split(/\s+/).find((w) => w.length > 4) || '').replace(/[^A-Za-z0-9-]/g, '');
+  await page.click('[data-k="wp-all"]');
+  await settle(page, 400);
   await page.fill('#bsearch', word);
-  await settle(page, 300);
-  const found = await page.$$eval('#cols [data-card]', (x) => x.map((e) => e.textContent));
-  ok(found.length >= 1 && found.every((t) => word.toLowerCase().split(/\s+/).every((w) => t.toLowerCase().includes(w))), 'the search for "' + word + '" keeps only matching cards: ' + found.length);
+  await settle(page, 400);
+  const found = await page.$$eval('#plan-b [data-k^="tc-"]', (x) => x.map((e) => e.textContent));
+  ok(found.length >= 1 && found.every((t) => t.toLowerCase().includes(word.toLowerCase())), 'the search for "' + word + '" keeps only matching cards: ' + found.length);
   await page.fill('#bsearch', '');
-  await page.evaluate(() => document.activeElement.blur());
-  if (desktop) {
-    const col = await page.$('#cols .col[data-colid="ready"]');
-    const box = await col.boundingBox();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await settle(page, 300);
-    await ask('add', 'A card filed from the console', '--c', '[see] it shows', '--words', 'from chat');
-    ok(!!(await until(() => page.$('[data-k="pill-b"]'), 10000)), 'a change while the pointer is on the board waits behind the updates pill');
-    ok(!(await page.evaluate(() => [...document.querySelectorAll('#cols [data-card]')].some((e) => /filed from the console/.test(e.textContent)))), 'the board does not move under the pointer');
-    await page.mouse.move(5, H - 5);
-    await settle(page, 600);
-    ok(await until(() => page.evaluate(() => [...document.querySelectorAll('#cols [data-card]')].some((e) => /filed from the console/.test(e.textContent)))), 'leaving the board applies the update');
-  }
-  await key(page, 'n');
-  await page.fill('#nc-title', 'Credit notes print in red');
-  await page.fill('#nc-why', 'Mój księgowy chce, żeby korekty było widać od razu');
-  await page.fill('#nc-crit input[data-ci="0"]', 'a credit note prints its total in red');
-  await page.click('#nc-cls [data-v="critical"]');
-  await page.fill('#nc-tags', 'invoicing');
-  await key(page, 'Control+Enter');
-  const added = await until(async () => { const l = (await ask('list', 'cards')).cards; return l.find((c) => c.title === 'Credit notes print in red'); });
-  ok(!!added && added.column === 'ready' && added.class === 'critical', 'the new card goes straight to Ready as critical: ' + JSON.stringify(added && [added.column, added.class]));
-  const w3 = await ask('owner');
-  ok(w3.words.some((w) => w.words === 'Mój księgowy chce, żeby korekty było widać od razu'), 'the new card carries the owner\'s words as typed');
-  if (added) ok(await until(async () => (await hash(page)) === '#/board/' + added.no), 'the page opens the new card');
-  await shot(page, 'board-after');
+  await page.evaluate(() => document.activeElement && document.activeElement.blur());
+  await settle(page, 300);
 
-  const unshaped = (await ask('list', 'cards', '--column', 'ready')).cards.find((c) => c.unshaped);
-  if (unshaped) {
-    await page.evaluate((n) => { location.hash = '#/board/' + n; }, unshaped.no);
-    await until(() => page.$('#insp .facts'));
-    await key(page, 'e');
-    await until(() => page.$('#nc-crit input'));
-    await page.fill('#nc-crit input[data-ci="0"]', 'the footer shows the bank account');
-    await key(page, 'Control+Enter');
-    ok(!!(await until(async () => !(await ask('show', unshaped.no)).unshaped)), 'Edit gives card ' + unshaped.no + ' its criterion');
-    await key(page, 'Escape');
-  }
-
-  await goScreen(page, 'p');
-  await page.evaluate(() => { location.hash = '#/series/clients'; });
-  await settle(page, 1200);
-  ok(/^#\/plan\/clients/.test(await hash(page)), 'the old address of a tag opens it on Plan: ' + (await hash(page)));
-  ok(!!(await page.$('[data-k="reg-clients"] .scrit')), 'the group of a tag with criteria shows its register: the criteria with their ticks');
-  ok(/Put away/.test(await page.$eval('[data-k="rg-park-clients"]', (b) => b.innerText)), 'the Put away button shows its words');
-  await page.click('[data-k="rg-park-clients"]');
-  const park = await confirmText(page);
-  ok(/^Put away \d+ cards?$/.test(park), 'putting a tag away asks first and counts its cards: ' + park);
-  await settle(page, 500); await shot(page, 'tag-park-confirm');
+  await page.click('[data-k="now-engine"]');
+  ok(/^Pause · /.test(await confirmText(page)), 'the engine switch asks before it pauses');
   await confirmYes(page);
-  ok(!!(await until(async () => (await ask('tag')).tags.find((s) => s.tag === 'clients').state === 'parked')), 'Put away parks the tag');
-  ok(await until(async () => /^Put away the tag clients: \d+ cards? left the board\.$/.test(await toast(page)) && await undoOn(page)), 'the note says what left and offers Undo: ' + await toast(page));
-  await page.click('#toast-u');
-  const again = await confirmText(page);
-  ok(/^Bring back \d+ cards?$/.test(again), 'Undo of putting a tag away asks the counted question again: ' + again);
-  await sleep(800);
-  ok((await ask('tag')).tags.find((s) => s.tag === 'clients').state === 'parked', 'nothing is sent before the answer');
-  await confirmYes(page);
-  ok(!!(await until(async () => (await ask('tag')).tags.find((s) => s.tag === 'clients').state === 'open')), 'confirmed, Undo brings the tag back');
-  await page.evaluate(() => { location.hash = '#/plan/invoicing'; });
-  await settle(page, 1200);
-  ok(await page.$eval('[data-k="rg-close-invoicing"]', (b) => b.getAttribute('aria-disabled') === 'true'), 'Close tag is disabled while cards are open');
-  ok(/not done/.test(await page.textContent('[data-k="rg-why-invoicing"]')), 'and says what is missing');
-  await shot(page, 'tag-invoicing');
+  ok(!!(await until(async () => (await ask('board')).board.engine.on === false)), 'a confirmed pause stops the engine');
+  ok(!!(await until(() => page.evaluate(() => /Led by the session/.test(document.getElementById('now').textContent)))), 'while the agents finish what they hold, the session leads the board');
+  ok(!(await page.$('[data-k="now-engine"]')), 'while a session leads, no engine switch is offered');
 
-  await goScreen(page, 'r');
-  await key(page, 'Enter');
-  await until(() => page.$('#nr-text'));
-  await page.fill('#nr-text', 'Every amount on a PDF uses the firm\'s locale');
-  await pick(page, 'reach', 'worker');
-  await page.fill('#nr-words', 'liczby po polsku na PDF-ach');
-  await key(page, 'Control+Enter');
-  let dec = await until(async () => (await ask('list', 'decisions')).decisions.find((d) => d.text === 'Every amount on a PDF uses the firm\'s locale'));
-  ok(!!dec, 'New rule records the decision');
-  const w4 = await ask('owner');
-  ok(w4.words.some((w) => w.words === 'liczby po polsku na PDF-ach'), 'the rule carries the owner\'s words as typed');
-  if (dec) {
-    const reach = (text) => page.evaluate((t) => { const r = window.__minions.M().rules.find((x) => x.text === t); return r ? r.scope.slice().sort() : null; }, text);
-    ok(JSON.stringify(await reach('Every amount on a PDF uses the firm\'s locale')) === '["worker"]', 'the new rule reaches workers only: ' + JSON.stringify(await reach('Every amount on a PDF uses the firm\'s locale')));
-    await settle(page, 600);
-    await page.click('[data-k="rule-' + dec.label + '"]');
-    await until(() => page.$('#layer.on [data-k="rs-rsreplace"]'), 4000);
-    await page.click('#layer.on [data-k="rs-rsreplace"]');
-    await until(() => page.$('#nr-text'));
-    ok(/Workers/.test(await page.textContent('[data-pk="reach"]')), 'Replace opens on what the rule reaches: ' + await page.textContent('[data-pk="reach"]'));
-    await pick(page, 'reach', 'reviewer');
-    const both = await page.getAttribute('[data-pk="reach"]', 'aria-label');
-    ok(/Workers/.test(both) && /Reviewers/.test(both), 'a rule can reach several things at once: ' + both);
-    await shot(page, 'rule-replace-reach');
-    await page.fill('#nr-text', 'Every amount on a PDF uses the firm\'s locale, always');
-    await key(page, 'Control+Enter');
-    ok(!!(await until(async () => (await reach('Every amount on a PDF uses the firm\'s locale, always')) !== null)), 'the replaced rule is in force');
-    ok(JSON.stringify(await reach('Every amount on a PDF uses the firm\'s locale, always')) === '["reviewer","worker"]', 'the replacing rule keeps every thing it reaches: ' + JSON.stringify(await reach('Every amount on a PDF uses the firm\'s locale, always')));
-    dec = await until(async () => (await ask('list', 'decisions')).decisions.find((d) => d.inForce && d.text === 'Every amount on a PDF uses the firm\'s locale, always'));
-    ok(!!dec, 'the replacing rule is on the list');
-  }
-  if (dec) {
-    await settle(page, 800);
-    ok(!(await page.$('[data-k="rule-' + dec.label + '"] button')), 'a rule in the list carries no button');
-    await page.focus('[data-k="rule-' + dec.label + '"]');
-    await key(page, 'e');
-    await settle(page, 400);
-    ok(!(await page.$('#layer.on')) && (await ask('list', 'decisions')).decisions.find((d) => d.label === dec.label).inForce, 'E ends nothing');
-    await key(page, 'Enter');
-    ok(!!(await until(() => page.$('#layer.on [data-k="rs-rsend"]'), 4000)), 'Enter opens the rule');
-    await settle(page, 500); await shot(page, 'rule-sheet');
-    await page.click('#layer.on [data-k="rs-rsend"]');
-    const end = await confirmText(page);
-    ok(new RegExp('^End ' + dec.label + ' · ').test(end), 'ending a rule asks first and says how many open briefs it leaves: ' + end);
-    await confirmYes(page);
-    ok(!!(await until(async () => !(await ask('list', 'decisions', '--all')).decisions.find((d) => d.label === dec.label).inForce, 15000)), 'the rule ends in the record');
-  }
-  await settle(page, 800);
-  await shot(page, 'rules');
-  if (phone) { await page.click('[data-k="fr-words"]'); await settle(page, 300); }
-  const seenBtn = await page.$('[data-k="seen-words"]');
-  ok(!!seenBtn, 'In your name offers I have seen these');
-  if (seenBtn) {
-    await seenBtn.click();
-    const seen = await confirmText(page);
-    ok(/^Mark \d+ acts?( and \d+ changes?)? as seen$/.test(seen), 'I have seen these asks first and counts: ' + seen);
-    await confirmYes(page);
-    ok(!!(await until(async () => (await ask('owner')).words.length === 0, 15000)), 'I have seen these records seen');
-  }
-
-  await goScreen(page, 'h');
-  await page.evaluate(() => { location.hash = '#/health/protection'; });
-  await settle(page, 1200);
-  await shot(page, 'health-protection');
-  ok(await page.$$eval('.hdet .diff .rm', (x) => x.length) >= 2, 'the protection detail shows the removed test lines');
-  await page.evaluate(() => document.activeElement.blur());
-  await key(page, 'f');
-  await settle(page, 600);
-  ok((await ask('health')).protection.value > 0, 'F records nothing');
-  await page.click('[data-act="protok"]');
-  const fine = await confirmText(page);
-  ok(/^It is fine · \d+ test lines? stays? removed/.test(fine), 'It is fine asks first and says what stays: ' + fine);
-  await confirmYes(page);
-  ok(!!(await until(async () => (await ask('health')).protection.value === 0, 15000)), 'confirmed, the change is fine');
-
-  await page.evaluate(() => { location.hash = '#/health/debt'; });
-  await settle(page, 1000);
-  await shot(page, 'health-debt');
-
-  if (await page.evaluate(() => window.__minions.M().lead.who === 'session')) {
-    ok(!(await page.$('[data-k="rail-engine"]')), 'while a session leads, the page offers no engine switch');
-    await ask('engine', 'on', '--words', 'on again');
-  } else {
-    await engineSwitch(page);
-    ok(/^Resume · /.test(await confirmText(page)), 'resuming asks first');
-    await confirmYes(page);
-  }
-  ok(!!(await until(async () => (await ask('board')).board.engine.on === true)), 'the engine is on again');
-
-  for (const [s, k] of SCREENS) {
-    await goScreen(page, k);
-    await settle(page, 900);
-    await noScroll(page, s + ' after the acts');
-    await shot(page, s + '-after');
-  }
-
-  await page.route('**/events', (r) => r.abort());
-  await page.evaluate(() => { location.hash = '#/board'; });
-  await page.reload();
-  await page.waitForSelector('html[data-ready]', { timeout: 20000 });
-  ok(await until(() => page.evaluate(() => /Reconnecting/.test(document.getElementById('rail').textContent + document.getElementById('tabbar').textContent) || !window.__minions.S.connected)), 'without the event stream the page says it reconnects');
-  await shot(page, 'disconnected');
-
-  const reduced = await browser.newContext({ viewport: { width: W, height: H }, reducedMotion: 'reduce' });
-  const rp = await reduced.newPage();
-  await rp.goto(BASE + '#/board');
-  await rp.waitForSelector('html[data-ready]', { timeout: 20000 });
-  ok(await rp.evaluate(() => getComputedStyle(document.querySelector('.pulse, .lamp') || document.body).animationName === 'none'), 'reduced motion stops the animations');
-  await reduced.close();
-
-  const clean = logs.filter((l) => !/ERR_FAILED|net::|events/.test(l));
+  const clean = logs.filter((l) => !/ERR_FAILED|net::/.test(l));
   ok(clean.length === 0, 'the console is clean: ' + clean.join(' | '));
-  console.log(tag + ': ' + pass + ' passed, ' + fail + ' failed');
+  console.log(tag + ' demo: ' + pass + ' passed, ' + fail + ' failed');
   if (fails.length) console.log(fails.map((f) => '  - ' + f).join('\n'));
   await browser.close();
   process.exit(fail ? 1 : 0);
-})().catch((e) => { console.error(tag, e); process.exit(2); });
+})();

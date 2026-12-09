@@ -1,4 +1,4 @@
-import { MARKERS_ITEM, coveredBy } from './state.mjs';
+import { MARKERS_ITEM, coveredBy, openRepairs } from './state.mjs';
 import { cut } from './util.mjs';
 
 export const CONSOLE_LEADS = new Set(['drift', 'doubt']);
@@ -48,16 +48,23 @@ export function debtFlags(b, repo, area) {
   for (const p of b.probes.values()) {
     if (!p.retired || probeRepo(b, p) !== (repo ?? null) || (area != null && probeArea(b, p) !== area)) continue;
     if (flagSettled(b, p.id) || doubtWaiting(b, p.id)) continue;
-    out.push({ ref: p.id, items: [`retired${p.retired.by ? ` by ${p.retired.by}` : ''}: ${p.retired.why ?? 'no reason given'}`] });
+    const cited = p.retired.decision ? b.decisions.get(p.retired.decision) : null;
+    out.push({ ref: p.id, items: [`retired${p.retired.by ? ` by ${p.retired.by}` : ''}${cited ? ` under D${cited.no}` : ''}: ${p.retired.why ?? 'no reason given'}`] });
   }
   return out;
+}
+
+export function flagBatches(b, flag) {
+  const x = b.batches.get(flag.ref);
+  if (x) return [x];
+  const p = b.probes.get(flag.ref);
+  return p ? openRepairs(p).map((r) => (r.batch ? b.batches.get(r.batch) : null)).filter(Boolean) : [];
 }
 
 export function flagAuthors(b, flags) {
   const out = new Set();
   for (const f of flags) {
-    const x = b.batches.get(f.ref);
-    if (x) x.workers.forEach((w) => out.add(w));
+    for (const x of flagBatches(b, f)) x.workers.forEach((w) => out.add(w));
     const p = b.probes.get(f.ref);
     if (p?.retired?.by) out.add(p.retired.by);
   }

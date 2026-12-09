@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv, script, git, commitFile } from './helpers.mjs';
-import { act } from '../lib/server.mjs';
 import { engineCtx, engineTick } from '../lib/engine.mjs';
 import { sessionContext } from '../lib/hook.mjs';
 
@@ -179,13 +178,13 @@ test('a change of references records no duty, whether a card is pointed at anoth
   assert.deepEqual(duties(e).map((d) => d.text), ['Unselect A-1', 'Select C-3'], 'a reference that lost every card starts from nothing');
 }));
 
-test('open duties show apart from what waits on the owner in next, owner, board --json, the session start and the page; an act on the page and the engine record them too', withEnv({}, async (e) => {
+test('open duties show apart from what waits on the owner in next, owner, board --json, the session start and the page; an accept and the engine record them too', withEnv({}, async (e) => {
   board(e);
   e.ok(['owed', 'jira', 'enter:ready', 'Select {key}', '--words', 'the table']);
   e.ok(['add', 'idea', '--plain', PLAIN, '--ref', 'jira:A-9']);
   assert.deepEqual(duties(e), [], 'an idea is not in ready');
-  assert.equal((await act(e.dir, { do: 'accept', cards: '1' })).ok, true);
-  assert.deepEqual(e.events().filter((x) => x.do === 'duty').map((x) => x.text), ['Select A-9'], 'the page records the duty');
+  e.ok(['accept', '1', '--words', 'yes']);
+  assert.deepEqual(e.events().filter((x) => x.do === 'duty').map((x) => x.text), ['Select A-9'], 'the accept records the duty');
 
   const next = e.ok(['next']);
   assert.match(next, /^owed outside: 1 duty, for a caller with access to that system {5}→ .* duties$/m);

@@ -32,7 +32,7 @@ test('a batch reported again with new commits after an approved review waits for
   assert.match(v2, /^V2 open: batch B1 · reviewer r2 · /m);
   const brief = e.ok(['brief', 'V2', '--code', codeOf(v2)]);
   assert.match(brief, /^V1 approved this batch at [0-9a-f]{7}; it came back and its worker committed again\. Judge the commits since [0-9a-f]{7} in full: anything in them may block\.$/m);
-  assert.match(brief, /^3\. Hunt for what the criteria do not name\./m);
+  assert.match(brief, /^3\. Hunt for what the proof does not show, inside What you check\./m);
   assert.doesNotMatch(brief, /Judge only whether each open finding is resolved/);
   const opened = e.events().filter((x) => x.do === 'review.open');
   assert.deepEqual([opened[1].from, opened[1].to], [first, fixed]);
@@ -87,7 +87,7 @@ test('a round that asked for changes still counts: after changes, an approval an
   commitFile(wt, 'README.md', 'from the batch\n', '1: readme');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   const v1 = e.ok(['review', 'B1']);
-  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [{ plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', blocks: true, about: 1 }], covered: 'everything' }));
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [{ breaks: { card: 1, quote: 'it is safe' }, plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', blocks: true, about: 1 }], covered: 'everything' }));
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(v1)], { cwd: wt }), /V1 changes: B1 back/);
   commitFile(wt, 'safe.txt', 'safe\n', '1: safe');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });

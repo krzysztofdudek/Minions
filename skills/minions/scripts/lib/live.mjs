@@ -86,6 +86,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
     }
     if (handHeld(b, x)) add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards, handHeldText(b, x), { hand: true });
     else if (b.answerWait(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `the answer to Q${b.answerWait(x).question.no}`);
+    else if (b.cardWait(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `card ${b.cardWait(x).on.no} to be done`);
     else if (x.state === 'back' && b.markersWaiting(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `a word on its conflict markers, from whoever leads the board`);
     else if (x.state === 'back' && roundsUsed(b, x)) escalation(x, cards, `it has used its ${plural(b.config.get('rounds'), 'review round')}`);
     else if (workerTries(b, x) >= attempts) escalation(x, cards, `it came back ${plural(x.backs, 'time')}`);
@@ -154,6 +155,7 @@ export function engineStatus(ctx) {
   const x = budgetReached(b);
   let why;
   if (!on) why = 'the engine is off';
+  else if (b.paused) why = `the board is paused: ${ctx.m} resume lets its agents go on`;
   else if (!runnerOf(b, 'worker')) why = 'no worker runner';
   else if (drivenElsewhere(b, ctx.env)) why = `it runs on ${b.engine.machine}`;
   else if (!serverRecord(ctx) && !engineDriver(ctx.root)) why = `no server runs the engine: ${ctx.m} serve, or ${ctx.m} hub`;
@@ -195,6 +197,7 @@ export function standsOn(ctx) {
   const things = counts.owner ? `${plural(counts.owner, 'thing')} ${counts.owner === 1 ? 'waits' : 'wait'} on the owner` : '';
   const settle = consoleThings(ctx).length;
   const leads = settle ? `${plural(settle, 'thing')} ${settle === 1 ? 'waits' : 'wait'} for whoever leads the board` : '';
+  const waiting = b.engineTags()?.length ? 0 : b.cardsIn('ready').filter((c) => b.outsideEngine(c)).length;
   const text = {
     credit: credit ? `credit: ${creditLine(b, credit)}` : budget ? `credit: the daily budget of ${budget} is used` : '',
     owner: `the owner: ${plural(counts.owner, 'thing')}`,
@@ -208,7 +211,7 @@ export function standsOn(ctx) {
   if (!b.engine.on) {
     on = left || counts.owner ? 'owner' : 'nothing';
     held = on === 'owner' && left ? 'off' : null;
-    line = on === 'owner' ? `the owner: the engine is off${things ? `, ${things}` : ''}` : leads ? `nothing on the owner: the engine is off; ${leads}` : 'nothing: the engine is off and nothing is left to do';
+    line = on === 'owner' ? `the owner: the engine is off${things ? `, ${things}` : ''}` : leads ? `nothing on the owner: the engine is off; ${leads}` : waiting ? `nothing: the engine is off; ${plural(waiting, 'ready card')} ${waiting === 1 ? 'waits' : 'wait'} until a tag is listed for the engine` : 'nothing: the engine is off and nothing is left to do';
   } else if (elsewhere) {
     on = 'nothing';
     line = `nothing here: it runs on ${elsewhere}`;
@@ -230,7 +233,7 @@ export function standsOn(ctx) {
     line = 'nothing: work is starting';
   } else {
     on = STANDS.find((k) => counts[k]) ?? 'nothing';
-    line = on !== 'nothing' ? text[on] : leads ? `nothing on the owner: ${leads}` : 'nothing: nothing is left to do';
+    line = on !== 'nothing' ? text[on] : leads ? `nothing on the owner: ${leads}` : waiting ? `nothing: ${plural(waiting, 'ready card')} ${waiting === 1 ? 'waits' : 'wait'} until a tag is listed for the engine` : 'nothing: nothing is left to do';
   }
   const also = STANDS.filter((k) => k !== on && k !== 'credit' && counts[k]).map((k) => text[k]);
   const stale = [
@@ -241,7 +244,7 @@ export function standsOn(ctx) {
       return { label: `V${r.no}`, text: `V${r.no} is stalled: ${stallText(b, r)}`, move: l?.state === 'open' ? `${m} show L${l.no}` : `${m} ${again}` };
     }),
   ];
-  return { on, line: also.length ? `${line} · also ${also.join(', ')}` : line, counts, agents, starting: on === 'nothing' && line === 'nothing: work is starting', held, stale };
+  return { on, line: also.length ? `${line} · also ${also.join(', ')}` : line, counts, agents, starting: on === 'nothing' && line === 'nothing: work is starting', held, stale, waiting };
 }
 
 function outcome(b, a) {
@@ -353,7 +356,7 @@ function isFail(b, e) {
 }
 
 function sinceSeen(b) {
-  const from = b.seen?.n ?? 0;
+  const from = b.since.n;
   const landedCards = new Set();
   const batches = new Set();
   const red = new Set();
@@ -368,7 +371,7 @@ function sinceSeen(b) {
     else if (e.do === 'batch.revert') reverts++;
   }
   const fixed = [...red].filter((id) => b.batches.get(id)?.state === 'landed').length;
-  return { at: b.seen?.at ?? null, cards: landedCards.size, batches: batches.size, red: red.size, fixed, reverts, words: b.ownerWords(from).length };
+  return { at: b.since.at, cards: landedCards.size, batches: batches.size, red: red.size, fixed, reverts, words: b.ownerWords(from).length };
 }
 
 function today(b) {
@@ -388,40 +391,58 @@ function today(b) {
   return { landed, cards: [...cards].filter((id) => { const c = b.cards.get(id); return c && b.column(c) === 'done'; }).length, red };
 }
 
-export function liveState(ctx) {
+// The rules, what changed in them and what changed since a page's moment: the parts of the state that depend on the moment.
+export function liveSince(ctx) {
   const b = ctx.board();
   const view = rulesView(b);
-  return { next: enginePlan(ctx), finished: finished(b), landings: landings(b), rules: rules(b, view), rulesEnded: view.ended, recordedOnce: recordedOnce(b), since: sinceSeen(b), today: today(b) };
+  return { rules: rules(b, view), rulesEnded: view.ended, since: sinceSeen(b) };
+}
+
+export function liveState(ctx) {
+  const b = ctx.board();
+  return { next: enginePlan(ctx), finished: finished(b), landings: landings(b), ...liveSince(ctx), recordedOnce: recordedOnce(b), today: today(b) };
 }
 
 export { budgetUse };
 
-function proofOf(b, card) {
+export function proofOf(b, card) {
   const st = b.cardStatus(card);
   const r = st.items.map((x) => x.detail?.run).find(Boolean);
   return r ? { run: `R${r.no}`, text: runLine(b, r) } : null;
 }
 
+// The Work tree's No tag branch asks for this name: the cards with no tag, which no tag's state holds, so their evidence comes from here.
+const NO_TAG = '~notag';
+
 export function seriesState(ctx, tag) {
   const b = ctx.board();
+  if (tag === NO_TAG) {
+    const cards = [...b.cards.values()].filter((c) => !c.tags.length).sort(compareNos);
+    return { tag: { tag, title: null, state: null, declared: false, by: null, words: null, done: null, total: null, criteria: [], rules: [], parent: null, ancestors: [] }, reach: [], rows: cardRows(ctx, cards) };
+  }
   const s = b.series.get(tag);
   const cards = b.tagCards(tag).sort(compareNos);
   if (!s && !cards.length) throw new Refusal(`there is no tag ${tag}`, ctx.cmd('list tags'));
   const p = b.seriesProgress(tag);
   return {
     tag: {
-      tag, title: s?.title ?? null, state: s?.state ?? 'open', declared: !!s?.declared, by: s?.by ?? null, words: s?.words ?? null, done: p.done, total: p.total,
+      tag, title: s?.title ?? null, state: b.tagState(tag), declared: !!s?.declared, by: s?.by ?? null, words: s?.words ?? null, done: p.done, total: p.total,
       criteria: (s?.criteria ?? []).map((c, i) => ({ text: criterionText(c), by: c.by, ok: c.by === 'owner' ? s.ticks.has(i) || s.ticks.has('all') : null })),
       rules: rules(b).filter((d) => d.scope.includes(`tag:${tag}`)),
       parent: b.tagParent(tag), ancestors: b.tagAncestors(tag),
     },
     reach: tagRules(b, tag),
-    rows: cards.map((c) => ({
-      ...cardJson(ctx, c), column: b.column(c),
-      landed: c.landed ? { batch: b.label(c.landed.batch), commit: short(c.landed.commit), at: c.landed.at } : c.done ? { batch: null, commit: null, at: c.done.at, note: c.done.note } : null,
-      proof: proofOf(b, c),
-    })),
+    rows: cardRows(ctx, cards),
   };
+}
+
+function cardRows(ctx, cards) {
+  const b = ctx.board();
+  return cards.map((c) => ({
+    ...cardJson(ctx, c), column: b.column(c),
+    landed: c.landed ? { batch: b.label(c.landed.batch), commit: short(c.landed.commit), at: c.landed.at } : c.done ? { batch: null, commit: null, at: c.done.at, note: c.done.note } : null,
+    proof: proofOf(b, c),
+  }));
 }
 
 function cardEvents(b, card) {
@@ -430,7 +451,8 @@ function cardEvents(b, card) {
   return b.events.filter((e) => e.id === card.id || e.card === card.id || (Array.isArray(e.cards) && e.cards.includes(card.id))
     || (e.batch && batches.has(e.batch) && ['batch.adopt', 'batch.report', 'batch.green', 'batch.pr', 'batch.fail', 'batch.land', 'batch.reverting', 'batch.unreverting', 'batch.revert', 'batch.takeover', 'batch.cancel'].includes(e.do))
     || (e.do === 'batch.open' && batches.has(e.id))
-    || (e.do === 'decision' && rulings.has(e.id)));
+    || (e.do === 'decision' && rulings.has(e.id))
+    || (e.do === 'sift' && e.on === card.id));
 }
 
 export function cardState(ctx, no, { hubbed = false } = {}) {

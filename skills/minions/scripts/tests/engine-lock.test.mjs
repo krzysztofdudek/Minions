@@ -17,7 +17,7 @@ test('engine: serve --stop turns the engine off, a plain serve then starts no ag
   assert.equal(e.json(['board']).board.engine.on, false);
   assert.equal(of(e, 'engine').pop().on, false);
   assert.equal(e.ok(['serve', '--stop']).trim(), 'not running');
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   const since = Date.now();
   child = await serveUntilUrl(e);
   try {

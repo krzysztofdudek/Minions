@@ -4,9 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { withEnv, script, commitFile, SCRIPT, stopServer, track } from './helpers.mjs';
+import { withEnv, script, commitFile, SCRIPT, stopServer, track, until } from './helpers.mjs';
 import { append, NEXT } from '../lib/store.mjs';
-import { act } from '../lib/server.mjs';
 
 // the dev container installs Playwright globally; a machine without it (the CI runners) has no browser to drive
 const chromium = (() => {
@@ -31,10 +30,12 @@ function serve(e) {
   });
 }
 
-async function open(url, width, height) {
+// looked: when the page was last on the owner's screen, which the browser keeps (spec 4.1)
+async function open(url, width, height, looked) {
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width, height } });
   await context.route((u) => !u.href.startsWith(url), (r) => r.abort());
+  if (looked) await context.addInitScript((at) => localStorage.setItem('minions:onscreen:' + location.pathname, String(at)), looked);
   return { browser, page: await context.newPage() };
 }
 
@@ -93,15 +94,17 @@ async function world(e) {
   const work = e.ok(['dispatch', '6']).match(/^(B\d+) open/m)[1];
   const id = e.events().find((x) => x.do === 'batch.open' && `B${x.no}` === work).id;
   append(e.dir, 'tester', [{ do: 'agent.start', no: NEXT, role: 'worker', ref: id, runner: 'test', pid: process.pid, attempt: 1 }]);
-  assert.equal((await act(e.dir, { do: 'seen' })).ok, true);
+  await new Promise((r) => setTimeout(r, 1100));
+  const looked = Date.now();
   e.ok(['narrow', 'D10', '--scope', 'area:pay/checkout'], LEAD);
   e.ok(['decide', 'Feature b keeps its menu', '--scope', 'tag:feature:b'], LEAD);
+  return looked;
 }
 
 test('Rules: a rule with a tag, an area and a kind of agent stands on its branch with the area and the kind named; a rule of a card only under + n on single cards of its branch; a rule whose card is done or whose tag closed only under the ended ones', { skip }, withEnv({}, async (e) => {
-  await world(e);
+  const looked = await world(e);
   const { child, url } = await serve(e);
-  const { browser, page } = await open(url, 1440, 900);
+  const { browser, page } = await open(url, 1440, 900, looked);
   try {
     await rules(page, url);
     assert.deepEqual(await page.$$eval('#rules-b .sechd .lbl', (l) => l.map((x) => x.innerText.trim().toLowerCase())), ['boundaries', 'parts of the product', 'the tree of work']);
@@ -138,9 +141,9 @@ test('Rules: a rule with a tag, an area and a kind of agent stands on its branch
 }));
 
 test('Rules: each rule shows whether the owner\'s words stand behind it or an agent made it; its details show the words, where it hangs and the open cards and agents it reaches; a rule that reaches nobody says so and counts in Reach nobody', { skip }, withEnv({}, async (e) => {
-  await world(e);
+  const looked = await world(e);
   const { child, url } = await serve(e);
-  const { browser, page } = await open(url, 1440, 900);
+  const { browser, page } = await open(url, 1440, 900, looked);
   try {
     await rules(page, url);
     assert.match(await text(page, '#h1'), /^9 rules in force$/);
@@ -182,9 +185,9 @@ test('Rules: each rule shows whether the owner\'s words stand behind it or an ag
 }));
 
 test('Rules: a rule that names the rule it holds over shows so, and in the details of a card both reach the other one is struck with gives way here to', { skip }, withEnv({}, async (e) => {
-  await world(e);
+  const looked = await world(e);
   const { child, url } = await serve(e);
-  const { browser, page } = await open(url, 1440, 900);
+  const { browser, page } = await open(url, 1440, 900, looked);
   try {
     await rules(page, url, '/-/D5');
     await page.waitForSelector('#insp [data-k="rd-against"]');
@@ -198,7 +201,13 @@ test('Rules: a rule that names the rule it holds over shows so, and in the detai
     const lost = '#insp [data-k="t-rules"] .ru[data-rule="D4"]';
     assert.ok(await page.$eval(lost, (x) => x.classList.contains('lost')));
     assert.match(await text(page, lost), /gives way here to D5/);
-    assert.equal(await page.$eval(lost + ' .rt', (x) => getComputedStyle(x).textDecorationLine), 'line-through');
+    // the page draws the board again when its own moment's state arrives, which replaces the element read here: the read waits until it is drawn
+    let struck = '';
+    await until('the rule given way to is struck through', async () => {
+      struck = await page.$eval(lost + ' .rt', (x) => getComputedStyle(x).textDecorationLine).catch(() => '');
+      return struck === 'line-through';
+    });
+    assert.equal(struck, 'line-through');
   } finally {
     await browser.close();
     await stopServer(e, child);
@@ -206,18 +215,20 @@ test('Rules: a rule that names the rule it holds over shows so, and in the detai
 }));
 
 test('Rules: a rule narrowed by an agent shows in Changed with what it reached before, and By agents lists the rules that carry no words of the owner', { skip }, withEnv({}, async (e) => {
-  await world(e);
+  const looked = await world(e);
   const { child, url } = await serve(e);
-  const { browser, page } = await open(url, 1440, 900);
+  const { browser, page } = await open(url, 1440, 900, looked);
   try {
     await rules(page, url, '?view=changed');
+    // a moment that no page holds yet shows the board held, marked as being rebuilt: the count is read once the moment is answered from its own state
+    await until('the changes since the page last looked are counted', async () => (await text(page, '[data-k="rv-changed"]')) === 'Changed 2');
     assert.equal(await text(page, '[data-k="rv-changed"]'), 'Changed 2');
     assert.deepEqual((await shownRules(page)).sort(), ['D10', 'D11']);
     assert.ok((await chips(page, '.ru[data-rule="D10"]')).includes('narrowed'));
     assert.ok((await chips(page, '.ru[data-rule="D11"]')).includes('new'));
     await page.click('[data-rule="D10"] .trow');
     await page.waitForSelector('#insp [data-k="rd-changed"]');
-    assert.match(await text(page, '#insp [data-k="rd-changed"]'), /^CHANGED SINCE YOU LAST LOOKED narrowed · .+ by the lead before: reached area pay$/i);
+    assert.match(await text(page, '#insp [data-k="rd-changed"]'), /^CHANGED SINCE YOU LAST LOOKED, AT \d\d:\d\d narrowed · .+ by the lead before: reached area pay$/i);
     assert.match(await text(page, '#insp [data-k="rd-where"]'), /area pay\/checkout/);
     await page.click('[data-k="rv-agents"]');
     await page.waitForFunction(() => /view=agents/.test(location.hash));

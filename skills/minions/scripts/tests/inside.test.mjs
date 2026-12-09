@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Env, script, commitFile } from './helpers.mjs';
+import { Env, script, commitFile, oneLocalDay } from './helpers.mjs';
 
 function story(e) {
   const steps = [];
@@ -28,7 +28,7 @@ function story(e) {
     commitFile(wt, 'card-1.txt', 'x\n', '1: work');
     step(['run', 'fast'], { cwd: wt });
     step(['report', 'B1', '-'], { cwd: wt, input: '{ not json' });
-    step(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found: [{ title: 'a loose end', plain: 'The owner loses a minute.', kind: 'defect', difficulty: 'mechanical' }] }) });
+    step(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found: [{ beyond: true, title: 'a loose end', plain: 'The owner loses a minute.', kind: 'defect', difficulty: 'mechanical' }] }) });
   }
   step(['show', '1', '--json']);
   step(['next']);
@@ -52,7 +52,7 @@ function same(e, value) {
   return JSON.parse(text.replace(MEASURED, '"secs":"<v>"').replace(VARYING, '<v>'));
 }
 
-test('a script gives the same output, exit codes and events whether its commands run in the test process or as processes', async () => {
+test('a script gives the same output, exit codes and events whether its commands run in the test process or as processes', oneLocalDay(async () => {
   const inside = new Env();
   const apart = new Env({ processes: true });
   try {
@@ -69,4 +69,4 @@ test('a script gives the same output, exit codes and events whether its commands
     await inside.cleanup();
     await apart.cleanup();
   }
-});
+}));

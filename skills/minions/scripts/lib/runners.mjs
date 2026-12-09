@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from './spawns.mjs';
 import { SCRIPT, BIN } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
 import { killTree, withoutCode, withAgentEnv, pathKey } from './runs.mjs';
@@ -17,7 +17,8 @@ import { randomBase36, ownerOnlyDir, pidAlive, readJson, writeJson, readText, cu
 import { clockMs, realMs } from './clock.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 import { freeAgentSeats } from './seats.mjs';
-import { usesWorkflows, workflowsOff, writeWorkflow, workflowsDir, TURN_ON, lingeringThread } from './t3flow.mjs';
+import { usesWorkflows, workflowsOff, writeWorkflow, workflowsDir, TURN_ON, lingeringThread, threadNow, threadOfRun, runOrdinal } from './t3flow.mjs';
+import { endedCheckout } from './t3checkouts.mjs';
 
 export const ROLES = ['worker', 'reviewer', 'lead'];
 
@@ -186,6 +187,37 @@ export function lingeringThreadOf(ctx, a) {
   } catch {}
   const run = openRun(runner.output, text);
   return run ? lingeringThread({ ...process.env, ...ctx.env }, run) : null;
+}
+
+// the T3 thread of a workflow agent as T3 shows it now, found through the run its log names as open; null for another runner, or when T3 says nothing
+export function threadOfAgent(ctx, a) {
+  const runner = runnerOf(ctx.board(), a.role);
+  if (!runner || !usesWorkflows(runner.cmd)) return null;
+  let text = '';
+  try {
+    text = fs.readFileSync(ctx.local('agents', `A${a.first}.log`), 'utf8');
+  } catch {}
+  const run = openRun(runner.output, text);
+  if (!run) return null;
+  const env = { ...process.env, ...ctx.env };
+  const threadId = threadOfRun(env, run);
+  return threadId ? threadNow(env, threadId) : null;
+}
+
+// when the thread of a workflow agent last changed, in ms: every run of the thread counts, the one the log names or one a lead's answer started since
+export function threadChangedAt(ctx, a) {
+  const at = Date.parse(threadOfAgent(ctx, a)?.thread?.updatedAt ?? '');
+  return Number.isFinite(at) ? at : null;
+}
+
+// the run a lead's answer started on the thread of a running workflow agent, when it is past the run the log names: its ordinal, the thread's status and the newest words of that run; null otherwise
+export function continuedRun(ctx, a) {
+  const found = a.state === 'running' ? threadOfAgent(ctx, a) : null;
+  const latest = found?.thread?.latestRunId;
+  const ordinal = runOrdinal(latest);
+  if (!(ordinal > 1)) return null;
+  const said = [...(found.messages ?? [])].reverse().find((m) => m?.runId === latest && m.role === 'assistant' && typeof m.text === 'string' && m.text.trim());
+  return { line: null, kind: 'says', title: `run ${ordinal} · ${found.thread.status}`, text: said?.text ?? '', raw: '', service: false };
 }
 
 export function refuseWorkflowsOff(ctx, cmd, what) {
@@ -414,6 +446,30 @@ function mtime(file) {
   }
 }
 
+// The tool writes a stop into the agent's log before it kills the agent. On Windows a killed process can still hand in exit 1 first, so a stop in the log makes the end lost.
+function stoppedByTool(ctx, a) {
+  let text = '';
+  try {
+    text = fs.readFileSync(ctx.local('agents', `A${a.first}.log`), 'utf8');
+  } catch {}
+  return text.includes(`{"minions":"stop","agent":"A${a.first}",`);
+}
+
+// written into the agent's log before its stop, so its end reads as a pause, which uses up no attempt
+export function markPaused(ctx, a) {
+  try {
+    fs.appendFileSync(ctx.local('agents', `A${a.first}.log`), `${JSON.stringify({ minions: 'pause', agent: `A${a.first}`, at: new Date(realMs()).toISOString() })}\n`);
+  } catch {}
+}
+
+function pausedByTool(ctx, a) {
+  let text = '';
+  try {
+    text = fs.readFileSync(ctx.local('agents', `A${a.first}.log`), 'utf8');
+  } catch {}
+  return text.includes(`{"minions":"pause","agent":"A${a.first}",`);
+}
+
 export function reconcileAgents(ctx) {
   const b = ctx.board();
   const writer = writerId(ctx.root);
@@ -427,15 +483,16 @@ export function reconcileAgents(ctx) {
       const spec = readJson(specFile, null) ?? { usageKind: runnerOf(b, a.role)?.usage, log: ctx.local('agents', `A${a.first}.log`), usage: ctx.local('agents', `A${a.first}.usage.json`) };
       const usage = readUsage(spec.usageKind, spec);
       const limit = !res.timedOut && res.exit !== 0 ? limitInLog(spec.log ?? ctx.local('agents', `A${a.first}.log`), runnerOf(b, a.role)) : null;
-      const state = res.timedOut ? 'timeout' : limit ? 'limit' : res.exit === 0 ? 'done' : 'failed';
+      const state = res.timedOut ? 'timeout' : limit ? 'limit' : res.exit === 0 ? 'done' : pausedByTool(ctx, a) ? 'paused' : stoppedByTool(ctx, a) ? 'lost' : 'failed';
       if (state === 'timeout') stopRun(ctx, a);
-      ends.push({ do: 'agent.end', agent: a.id, state, exit: res.exit, secs: Math.round(res.secs * 10) / 10, usage: usage ?? undefined, limit: limit ?? undefined, ...(limit ? {} : excuse(ctx, a, mtime(resultFile))) });
+      ends.push({ do: 'agent.end', agent: a.id, state, exit: res.exit, secs: Math.round(res.secs * 10) / 10, usage: usage ?? undefined, limit: limit ?? undefined, ...(limit || state === 'paused' ? {} : excuse(ctx, a, mtime(resultFile))) });
       fs.rmSync(resultFile, { force: true });
       fs.rmSync(specFile, { force: true });
       fs.rmSync(agentPidFile(ctx, a), { force: true });
     } else if (!pidAlive(a.pid)) {
-      stopAgentTree(ctx, a, 'its wrapper is gone, so what its group still holds is stopped');
-      ends.push({ do: 'agent.end', agent: a.id, state: 'lost', exit: null, secs: Math.round((clockMs() - Date.parse(a.at)) / 1000), ...excuse(ctx, a, clockMs()) });
+      const paused = pausedByTool(ctx, a);
+      stopAgentTree(ctx, a, paused ? 'the board was paused' : 'its wrapper is gone, so what its group still holds is stopped');
+      ends.push({ do: 'agent.end', agent: a.id, state: paused ? 'paused' : 'lost', exit: null, secs: Math.round((clockMs() - Date.parse(a.at)) / 1000), ...(paused ? {} : excuse(ctx, a, clockMs())) });
       fs.rmSync(specFile, { force: true });
       fs.rmSync(agentPidFile(ctx, a), { force: true });
     }
@@ -453,6 +510,14 @@ export function reconcileAgents(ctx) {
     const a = ctx.board().agents.get(end.agent);
     const batch = a?.role === 'worker' && a.ref ? ctx.board().batches.get(a.ref) : null;
     if (batch && !ctx.board().isOpenBatch(batch)) releaseBatchEnvironment(ctx, batch);
+  }
+  for (const end of ends) {
+    const a = ctx.board().agents.get(end.agent);
+    const said = a ? endedCheckout(ctx, a) : null;
+    if (said) {
+      end.note = said;
+      ctx.out?.(said);
+    }
   }
   return ends;
 }

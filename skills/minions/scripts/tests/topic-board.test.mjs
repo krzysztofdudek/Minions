@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
-import { withEnv, makeRepo, commitFile, git, codeOf, trackEvents, cloneRepo, parts } from './helpers.mjs';
+import { withEnv, makeRepo, commitFile, git, codeOf, trackEvents, cloneRepo, parts, oneLocalDay, boardOf } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 import { quote } from '../lib/util.mjs';
 
@@ -59,7 +59,7 @@ async function served(root, fn) {
   };
   const act = async (body) => (await fetch(new URL('act', base), {
     method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': token }, body: JSON.stringify(body),
-  })).json();
+  })).status;
   try {
     await fn({ get, act });
   } finally {
@@ -68,7 +68,7 @@ async function served(root, fn) {
   }
 }
 
-test('a record in a folder under a repository\'s top works whole: add, dispatch, report, land, review and the page, each card in its own repository', withEnv({ git: false }, async (e) => {
+test('a record in a folder under a repository\'s top works whole: add, dispatch, report, land, review and the page, each card in its own repository', oneLocalDay(withEnv({ git: false }, async (e) => {
   const workspace = checked(e, path.join(e.base, 'Workspace'), 'workspace');
   const api = checked(e, path.join(e.base, 'code', 'api'), 'api');
   const web = checked(e, path.join(e.base, 'code', 'web'), 'web');
@@ -151,7 +151,7 @@ test('a record in a folder under a repository\'s top works whole: add, dispatch,
   assert.match(m.ok(['doctor']), /^target main checked out at /m);
 
   await served(topic, async ({ get, act }) => {
-    const state = JSON.parse((await get('state')).text);
+    const state = await boardOf(async () => JSON.parse((await get('state')).text));
     assert.deepEqual(strip(state), strip(m.json(['board'])));
     assert.equal(state.board.root, topic);
     assert.equal(state.columns.done.count, 4);
@@ -159,10 +159,11 @@ test('a record in a folder under a repository\'s top works whole: add, dispatch,
     const card = JSON.parse((await get('state?card=1')).text);
     assert.equal(card.card.title, 'api page');
     assert.equal((await get(card.card.exhibits[0].url)).text, 'the picture');
-    assert.equal((await act({ do: 'add', card: { title: 'from the page', repo: 'web', c: ['[see] there'] } })).ok, true);
+    assert.equal((await act({ do: 'add', card: { title: 'from the page', repo: 'web', c: ['[see] there'] } })), 404);
+    m.ok(['add', 'from the page', '--repo', 'web', '--c', '[see] there', '--words', 'w']);
     assert.match(m.ok(['show', '5']), /· repo web · /);
   });
-}));
+})));
 
 test('a board in a topic folder counts as side work only commits that touch its folder, and its debt review covers that folder and what its batches changed', withEnv({ git: false }, (e) => {
   const workspace = makeRepo(path.join(e.base, 'Workspace'));

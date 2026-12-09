@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { after } from 'node:test';
 import { findCommand } from '../lib/args.mjs';
 import { cli, prepareAll } from '../lib/cli.mjs';
-import { forgetProcessCaches, pidAlive } from '../lib/util.mjs';
+import { forgetProcessCaches, pidAlive, stopGroup } from '../lib/util.mjs';
 import { killTree } from '../lib/runs.mjs';
 import { stopsFile } from '../lib/runners.mjs';
 import { testClock } from '../lib/clock.mjs';
@@ -85,6 +85,14 @@ export async function until(what, cond, ms = PATIENCE) {
     if (Date.now() > end) throw new Error(`timed out: ${typeof what === 'function' ? what() : what}`);
     await new Promise((r) => setTimeout(r, 50));
   }
+}
+
+// a board that is still being built is answered with a notice at once: the state is asked again until the board is there
+export function boardOf(ask, what = 'the board is built') {
+  return until(what, async () => {
+    const s = await ask();
+    return s && !s.building ? s : null;
+  });
 }
 
 // a file another process writes can be read while it is half written
@@ -222,6 +230,20 @@ export function midday(now = Date.now()) {
   return { TZ: offset === 0 ? 'Etc/GMT' : `Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}` };
 }
 
+// The page and the commands must agree on "today". One zone for the whole run keeps every read on one local day, so a run across midnight cannot split them.
+export function oneLocalDay(fn) {
+  return async (t) => {
+    const zone = process.env.TZ;
+    Object.assign(process.env, midday());
+    try {
+      return await fn(t);
+    } finally {
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
+  };
+}
+
 function agentDirs(dir) {
   let entries;
   try {
@@ -258,8 +280,9 @@ function wrapperPids(agents) {
   });
 }
 
+// an agent with a result has ended: on Windows its process number can go to another process soon after, so it is not stopped
 function childPids(agents) {
-  return fs.readdirSync(agents).filter((f) => /^A[a-z0-9-]+\.pid$/i.test(f)).map((f) => Number(readOr(path.join(agents, f), 0)));
+  return fs.readdirSync(agents).filter((f) => /^A[a-z0-9-]+\.pid$/i.test(f) && !fs.existsSync(path.join(agents, f.replace(/\.pid$/i, '.result.json')))).map((f) => Number(readOr(path.join(agents, f), 0)));
 }
 
 // a detached agent the engine starts still writes into its board's folder after the command that started it has ended
@@ -298,6 +321,51 @@ process.once('exit', () => {
     if (alive(child)) { try { child.kill('SIGKILL'); } catch {} }
   }
 });
+
+// a command runs in a process group of its own: a kill stops only the command, and the group is where what it started and left running is found
+const GROUPED = process.platform !== 'win32';
+
+function groupMembers(pgid) {
+  if (process.platform === 'linux') {
+    const found = [];
+    for (const n of fs.readdirSync('/proc')) {
+      if (!/^\d+$/.test(n)) continue;
+      let stat;
+      try {
+        stat = fs.readFileSync(`/proc/${n}/stat`, 'utf8');
+      } catch {
+        continue;
+      }
+      const [state, , group] = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+      if (state === 'Z' || state === 'X' || Number(group) !== pgid) continue;
+      let command = '';
+      try {
+        command = fs.readFileSync(`/proc/${n}/cmdline`, 'utf8').split('\0').filter(Boolean).join(' ');
+      } catch {}
+      found.push({ pid: Number(n), command });
+    }
+    return found;
+  }
+  const r = spawnSync('ps', ['-axo', 'pid=,pgid=,command='], { encoding: 'utf8', timeout: 15000 });
+  if (r.error) throw r.error;
+  return r.stdout.split('\n').flatMap((line) => {
+    const m = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line);
+    return m && Number(m[2]) === pgid ? [{ pid: Number(m[1]), command: m[3].trim() }] : [];
+  });
+}
+
+function leftRunning(pgid) {
+  if (!GROUPED || !pgid) return '';
+  let members;
+  try {
+    members = groupMembers(pgid).filter((m) => m.pid !== pgid);
+  } catch (err) {
+    return `\nthe processes it started could not be listed: ${err.message.split('\n')[0]}`;
+  }
+  stopGroup(pgid);
+  if (!members.length) return '\nnothing it started was still running';
+  return `\nprocesses it started that were still running after the kill (pid, then command; now stopped):\n${members.map((m) => `${m.pid} ${m.command}`).join('\n')}`;
+}
 
 export class Env {
   constructor({ git: withGit = true, name = 'repo', processes = false, env = {}, plain = false } = {}) {
@@ -338,12 +406,12 @@ export class Env {
     }
     let r;
     try {
-      r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8', stdio: [fd ?? 'pipe', 'pipe', 'pipe'], env: this.env(env), timeout: PATIENCE, killSignal: 'SIGKILL' });
+      r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8', stdio: [fd ?? 'pipe', 'pipe', 'pipe'], env: this.env(env), timeout: PATIENCE, killSignal: 'SIGKILL', detached: GROUPED });
     } finally {
       if (fd != null) fs.closeSync(fd);
       if (file) fs.rmSync(file, { force: true });
     }
-    if (r.error?.code === 'ETIMEDOUT') throw new Error(`minions ${args.join(' ')} did not end within ${PATIENCE / 1000} s and was killed\n${r.stdout ?? ''}${r.stderr ?? ''}`);
+    if (r.error?.code === 'ETIMEDOUT') throw new Error(`minions ${args.join(' ')} did not end within ${PATIENCE / 1000} s and was killed\n${r.stdout ?? ''}${r.stderr ?? ''}${leftRunning(r.pid)}`);
     const res = { code: r.status, out: r.stdout ?? '', err: r.stderr ?? '' };
     res.all = res.out + res.err;
     return res;
@@ -370,6 +438,8 @@ export class Env {
   }
   async cleanup() {
     testClock.reset();
+    // read before the removal begins: a removal that fails has deleted part of the folder by then
+    const left = leftBehind(this.dir);
     endAgents(this.base);
     // not rmSync's own maxRetries: on Node 22 it does not return while a process still writes into the folder
     for (let i = 0; ; i++) {
@@ -377,7 +447,7 @@ export class Env {
         fs.rmSync(this.base, { recursive: true, force: true });
         return;
       } catch (err) {
-        if (i >= 80 || !['EBUSY', 'EPERM', 'ENOTEMPTY'].includes(err.code)) throw err;
+        if (i >= 80 || !['EBUSY', 'EPERM', 'ENOTEMPTY'].includes(err.code)) throw failing(err, left);
         await new Promise((r) => setTimeout(r, 250));
       }
     }
@@ -386,6 +456,9 @@ export class Env {
 
 // every process a test file starts inherits this run key: test.sh names the run, and a plain run takes the number of the runner that started the file, which all its files share
 process.env.SUITE_RUN ||= String(process.ppid);
+// a busy machine must not hold the sweeps of the suite back: a test that wants a busy machine sets its own readings
+// not a MINIONS_ name: the demo test drops those, and its board would then read the real load of the machine
+process.env.SUITE_LOAD ||= '0';
 
 export function withEnv(opts, fn) {
   return async (t) => {
@@ -444,25 +517,41 @@ function stopsText(started) {
   return `--- minions stops made while this test ran\n${lines.length ? lines.join('\n') : 'none'}`;
 }
 
-function explanation(e) {
-  const local = path.join(e.dir, '.minions', 'local');
+// the last lines of each log that the runs and the agents of a test folder wrote
+function runLogs(dir) {
+  const local = path.join(dir, '.minions', 'local');
   const parts = [];
-  for (const dir of ['runs', 'agents']) {
+  for (const sub of ['runs', 'agents']) {
     let names = [];
     try {
-      names = fs.readdirSync(path.join(local, dir)).filter((n) => n.endsWith('.log')).sort();
+      names = fs.readdirSync(path.join(local, sub)).filter((n) => n.endsWith('.log')).sort();
     } catch {}
     for (const n of names) {
       let text = '';
       try {
-        text = fs.readFileSync(path.join(local, dir, n), 'utf8');
+        text = fs.readFileSync(path.join(local, sub, n), 'utf8');
       } catch {}
-      parts.push(`--- ${dir}/${n}\n${text.split('\n').slice(-300).join('\n')}`);
+      parts.push(`--- ${sub}/${n}\n${text.split('\n').slice(-300).join('\n')}`);
     }
   }
+  return parts;
+}
+
+function explanation(e) {
+  const parts = runLogs(e.dir);
   const board = e.run(['board', '--json']);
   parts.push(`--- minions board --json\n${String(board.all ?? '')}`);
   return `the logs of the runs and agents this test made, and the engine's state:\n${parts.join('\n')}`;
+}
+
+// the logs and the end of the record of a test folder, read before its removal begins
+function leftBehind(dir) {
+  const events = path.join(dir, '.minions', 'events');
+  let record = '';
+  try {
+    record = fs.readdirSync(events).sort().flatMap((f) => fs.readFileSync(path.join(events, f), 'utf8').split(/\r?\n/).filter(Boolean)).slice(-100).join('\n');
+  } catch {}
+  return `the logs of the runs and agents this test made, and the end of its record, read before its folder was removed:\n${runLogs(dir).join('\n')}\n--- the record ends with\n${record}`;
 }
 
 export function script(env, name, code) {
@@ -543,8 +632,11 @@ const all = JSON.parse(fs.readFileSync(${JSON.stringify(state)}, 'utf8'));
 const imgs = JSON.parse(fs.readFileSync(${JSON.stringify(imagesState)}, 'utf8'));
 fs.appendFileSync(${JSON.stringify(log)}, args.join(' ') + '\\n');
 if (args[0] === 'ps') {
-  const label = args.find((a) => a.startsWith('label=devcontainer.local_folder=')).slice('label=devcontainer.local_folder='.length);
-  for (const [id, dir] of Object.entries(all)) if (dir === label) console.log(id);
+  const label = args.find((a) => a.startsWith('label=devcontainer.local_folder='))?.slice('label=devcontainer.local_folder='.length);
+  for (const [id, dir] of Object.entries(all)) {
+    if (label === undefined) console.log(id + '\\t' + dir);
+    else if (dir === label) console.log(id);
+  }
 }
 if (args[0] === 'rm') {
   for (const id of args.slice(1).filter((a) => !a.startsWith('-'))) delete all[id];
@@ -563,4 +655,23 @@ if (args[0] === 'rmi') {
     imagesLeft: () => JSON.parse(fs.readFileSync(imagesState, 'utf8')),
     calls: (verb) => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n') : []).filter((c) => c.startsWith(`${verb} `)),
   };
+}
+
+// Moves every event recorded so far to the day before, so what is recorded next counts as changed since the start of today (spec 4.1).
+export function yesterday(e) {
+  const dir = path.join(e.dir, '.minions', 'events');
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.jsonl'))) {
+    const file = path.join(dir, f);
+    const back = (l) => {
+      if (!l.trim()) return l;
+      const x = JSON.parse(l);
+      x.at = new Date(Date.parse(x.at) - 86400000).toISOString().slice(0, 19) + 'Z';
+      return JSON.stringify(x);
+    };
+    const was = fs.statSync(file).mtimeMs;
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').split('\n').map(back).join('\n'));
+    // the rewrite keeps the size; a new time tells a process that keeps the record it read that the file changed
+    const at = new Date(Math.max(Date.now(), was + 1000));
+    fs.utimesSync(file, at, at);
+  }
 }

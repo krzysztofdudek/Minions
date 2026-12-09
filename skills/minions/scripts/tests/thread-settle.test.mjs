@@ -23,7 +23,7 @@ const settled = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').t
 test('the thread of a worker is settled once its batch lands, with the thread its runner printed', withEnv({}, async (e) => {
   setup(e, { worker: T3_WORKER });
   const file = settleTo(e);
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   tick(e);
   await settle(e);
   assert.deepEqual(settled(file), [], 'reported is not landed');
@@ -39,7 +39,7 @@ test('the thread of a worker whose agent failed stays active', withEnv({}, async
   setup(e, { worker: `${HEAD}console.log(JSON.stringify({ threadId: 'th-' + label, runId: 'ru-3', status: 'failed', reply: null, error: 'the provider refused' }));\nprocess.exit(1);\n` });
   const file = settleTo(e);
   e.ok(['set', 'attempts', '1', '--words', 'w']);
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   tick(e);
   await settle(e);
   for (let i = 0; i < 3; i++) tick(e);
@@ -63,7 +63,7 @@ test('the thread of a lead is settled once its call is closed', withEnv({}, asyn
 
 test('a runner with no settle command settles nothing', withEnv({}, async (e) => {
   setup(e, { worker: T3_WORKER });
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   tick(e);
   await settle(e);
   for (let i = 0; i < 5 && of(e, 'batch.land').length === 0; i++) tick(e);

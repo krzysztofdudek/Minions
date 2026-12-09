@@ -57,7 +57,7 @@ A line that does not parse is skipped by the fold and named by `doctor`; it neve
 ### 3.3 Entities and numbers
 
 Every entity is identified inside events by the `id` of the event that created it.
-People and agents use short labels: cards `12`, batches `B3`, runs `R7`, probes `P4`, reviews `V2`, decisions `D4`, questions `Q1`, agents `A9`, lead calls `L2`, duties owed outside `O3`.
+People and agents use short labels: cards `12`, batches `B3`, runs `R7`, probes `P4`, reviews `V2`, decisions `D4`, questions `Q1`, agents `A9`, lead calls `L2`, duties owed outside `O3`, prunings `X1`.
 
 The creating event carries the proposed number (`no`): the highest number of that kind in the fold plus one.
 The CLI resolves labels to event ids when it writes, so events never reference labels.
@@ -72,7 +72,7 @@ When that clone will not sync again, the owner takes the numbering on the new on
 A number the old clone gave before it saw the take can then meet one given by the new clone; the board shows it as a duplicate.
 Any other clone files a card under a label of its own, its machine's name and a sequence (`gaia-3`: the name in lower case, every run of other characters one `-`, `m-` in front when it does not start with a letter).
 That label is the card's `no` in `card.add`.
-It files every other numbered kind the same way, with the kind's letter in lower case before the sequence: a batch `gaia-b1`, a review `gaia-v1`, a question `gaia-q1`, a decision `gaia-d1`, a run `gaia-r1`, a probe `gaia-p1`, an agent `gaia-a1`, a lead call `gaia-l1`, a duty `gaia-o1`.
+It files every other numbered kind the same way, with the kind's letter in lower case before the sequence: a batch `gaia-b1`, a review `gaia-v1`, a question `gaia-q1`, a decision `gaia-d1`, a run `gaia-r1`, a probe `gaia-p1`, an agent `gaia-a1`, a lead call `gaia-l1`, a duty `gaia-o1`, a pruning `gaia-x1`.
 Such a label is shown with the kind's letter in front, as a number is (`Bgaia-b1`), and read with or without that letter.
 It is the `no` of the creating event.
 The branch, the worker's or reviewer's name, the report or verdict file and the files of a run or an agent on that machine are named by it, and keep that name after the number comes.
@@ -99,8 +99,8 @@ Fields named `card`, `batch`, `review` and the like hold event ids.
 | `goal` | `goal` (owner only) |
 | `tag` | `tag`, `title`, `criteria[]`, `state` (`open`, `closed`, `parked`), `why`, `declare` (a tag is given a title or criteria, closed, reopened, put away or brought back, 6.5), `parent` (the tag it is put under, or null when it is taken out of the tree; absent when the event does not touch its parent, and on older records, read as no parent). A record written by an earlier version holds this event under the name `series`, with the same fields |
 | `card.add` | `no`, `title`, `why`, `plain`, `criteria[]` (`{text, by, check?}`), `class`, `difficulty`, `kind`, `area`, `tags[]`, `after[]`, `caused_by[]`, `from`, `from_cards[]` (the cards it came from), `related[]` (cards linked with no direction), `far_from[]`, `far_related[]` (the same two links to a card of another board: `board` (its id), `name` (its folder), `no`; absent on older records, read as none), `repo`, `rank`, `doc` (the card's document, markdown), `refs[]` (`"<system>:<key>"`, 6.7; absent on older records, read as none), `remark` (`{batch, url}`: the remark on a batch's pull request the card came from, 7.7.1 item 12), `out` (the one of `refs` the card goes out under, 6.7; absent on older records), `for` (`owner`), `needs[]`, `result` (`show`, `record`; absent is `merge`), `on` (the branch a record is made from), `origin{}` (a card taken from another board, 7.10: `board`, `name`, `card` (its id there), `no`, `linked[]`, `without[]`), `imported` (where a card brought over from a Jarl loop came from, 7.11), `source` (what the loop said about that issue then, 7.11; absent on older records) |
-| `card.edit` | `card`, `set{}` (any `card.add` field) |
-| `card.accept` | `cards[]`, `note` (the lead's or the owner's words for taking them, absent when none), `unshown` (`true` when the lead takes a defect that no command shows into work), `line` (the lead's one sentence for the day line, 10.2; absent when the act is not the lead's intake) |
+| `card.edit` | `card`, `set{}` (any `card.add` field), `change` (the change above this edit applies, 6.1), `keeps` (`true` when the session applied it as altering nothing the owner gets: the requirement stays agreed under the new text) |
+| `card.accept` | `cards[]`, `note` (the lead's or the owner's words for taking them, absent when none), `session` (`true` when the session agrees a requirement in a branch set to decide, 7.3), `unshown` (`true` when the lead takes a defect that no command shows into work), `line` (the lead's one sentence for the day line, 10.2; absent when the act is not the lead's intake) |
 | `card.consider` | `cards[]`, `note`, `back` (`true` takes the cards out of consideration) |
 | `card.mark` | `cards[]`, `state` (`dropped`, `deferred`, `open`), `why`, `line` (the lead's one sentence for the day line, 10.2; absent when the act is not the lead's intake) |
 | `card.rank` | `card`, `rank` |
@@ -155,7 +155,7 @@ Fields named `card`, `batch`, `review` and the like hold event ids.
 | `number` | `target`, `no` (the number the driving clone gives anything filed under a label, 3.3) |
 | `numbers.hand` | `engine`, `to` (the clone that numbered hands the numbering to the one that drives now, 3.3) |
 | `numbers.take` | `machine`, `from` (owner only: this clone gives the numbers from now on, 3.3) |
-| `seen` | (the owner looked at the board) |
+| `seen` | (an earlier page recorded that the owner looked at the board; it counts for nothing now, 4.1) |
 | `fine` | `label` (the owner looked at a protection change and it is fine) |
 | `engine` | `on`, `machine` (the name of the machine that turned it on, 10.1.1) |
 | `agent.start` | `no`, `role` (`worker`, `reviewer`, `lead`, or `visit`: a caretaking visit of a batch's pull request, 7.7.1 item 10), `ref` (batch, review or lead call), `runner`, `model`, `pid`, `attempt` |
@@ -173,4 +173,14 @@ Fields named `card`, `batch`, `review` and the like hold event ids.
 | `duty` | `no`, `system`, `moment`, `ref`, `text` (with the reference filled in), `line` (the `owed.line` it comes from), `cards[]` (the cards that carried the reference) |
 | `duty.done` | `duty`, `note` (what was done outside) |
 | `duty.skip` | `duty`, `why` |
+| `prune` | `no`, `on` (the card it cuts, or `tag:<t>`), `what` (what is out, in words), `why`, `until` (`date:<day>`, a card, `tag:<t>`, or `words:<text>` that is only shown) (owner only) |
+| `prune.lift` | `pruning`, `why` (owner only) |
+| `source.copy` | `ref` (`<system>:<key>`), `day` (the day the text was copied), `lines[]` (the text, line by line) |
+| `sift` | `task` (`finding`, `change`, `source`, `code`), `on` (the card, the change, or `source:<ref>`), `finding` (the title of the finding asked about), `file` and `run` (with `code`: the file read and the request it belongs to), `copy` (with `source`: the `n` of the copy asked about), `asked` (how many questions), `answers{<id>: {choice, p}}`, `tokens` (what the call took, as the command reported it; null when it did not), `secs`, `failed` (why the call gave no answer): one call of the decision model, which changes nothing else (4.2) |
+| `quote` | `on` (a card or a pruning), `ref`, `day` and `copy` (the `n` of the copy it quotes), `lines[]` (line numbers), `text[]` (those lines as the copy has them); `lines` empty takes the quote off |
+| `branch.set` | `on` (a card, or `tag:<t>`), `setting` (`written`, `decide` or `ask`) (owner only) |
+| `prune.knock` | `pruning`, `title`, `plain`, `why`, `kind`, `from` (the batch or review it was found in, or where a proposal came from), `card` (a standing proposal it closes, dropped with the pointer), `breaks`, `beyond`, `argues`, `named` (the finding named the pruning itself), `standing` (a proposal the pruning closed when it was recorded: counted under the pruning, not a finding again): a finding or a proposed requirement closed under a pruning, which counts it (7.6) |
+| `change` | `no`, `what` (`edit`, `prune`, `lift` or `rule`), `on` (the requirement it edits, the branch it prunes or the pruning it lifts), `set{}` and `base` (for an edit: the fields it sets, and the agreed text it was proposed on), `argv[]` (for any other: the command to run again when it is applied), `rules[]` and `scope[]` (for a rule: the rules it changes and the reach it gives), `summary`, `touched` (the counts when proposed: `requirements`, `inWork`, `checks`, `other`), `owner` (`true` when only his yes applies it): a change above that waits (6.1) |
+| `change.apply` | `change`, `keeps` and `note` (the session applied it as altering nothing the owner gets, and why) |
+| `change.drop` | `change`, `why` |
 | `close` | `summary` |
