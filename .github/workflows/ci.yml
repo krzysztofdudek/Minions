@@ -25,7 +25,14 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: git config --global user.name ci && git config --global user.email ci@example.com
       # Node applies --test-timeout to each test and also to each test file as a whole, so it must stay above the slowest file.
-      - run: node --test --test-concurrency="$(node -p 'os.availableParallelism()')" --test-timeout=900000 --test-shard=${{ matrix.on.shard }}
+      - run: node --test --test-concurrency="$(node -p 'os.availableParallelism()')" --test-timeout=900000 --test-shard=${{ matrix.on.shard }} $(git ls-files -- '*.test.mjs' ':(exclude)skills/minions/scripts/tests/state-worker.test.mjs')
+        shell: bash
+        env:
+          MINIONS_TEST_PROCESSES: 1
+      # The state tests time each answer against 200 ms. Beside the other test files, one per core, the runner's few cores are
+      # all busy and the test process waits for a core for up to 200 ms, so these tests run after them, alone, once per system and Node.
+      - if: ${{ !cancelled() && startsWith(matrix.on.shard, '1/') }}
+        run: node --test --test-concurrency=1 --test-timeout=900000 skills/minions/scripts/tests/state-worker.test.mjs
         shell: bash
         env:
           MINIONS_TEST_PROCESSES: 1
