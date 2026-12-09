@@ -37,6 +37,10 @@ function shimPath() {
   const file = path.join(bin, 'devcontainer');
   fs.writeFileSync(file, '#!/bin/sh\ncase "$1" in\n  up) [ -n "$UP_FAILS" ] && exit 1; exit 0 ;;\n  exec) shift; [ "$1" = --workspace-folder ] && { cd "$2" || exit 1; shift 2; }; while [ "$1" = --remote-env ]; do export "$2"; shift 2; done; exec "$@" ;;\n  *) exit 2 ;;\nesac\n');
   fs.chmodSync(file, 0o755);
+  // the container has timeout(1), which a Mac does not: the shim stands in for it in the container's own command
+  const limit = path.join(bin, 'timeout');
+  fs.writeFileSync(limit, '#!/bin/sh\nwhile [ "$1" = -k ]; do shift 2; done; shift; exec "$@"\n');
+  fs.chmodSync(limit, 0o755);
   return `${bin}${path.delimiter}${process.env.PATH}`;
 }
 
@@ -155,8 +159,12 @@ test('a probe whose running dev container lacks a folder it needs stops nothing:
 const LEAVE = "import fs from 'node:fs';\nimport { spawn } from 'node:child_process';\nconst c = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', detached: true });\nc.unref();\nfs.writeFileSync(process.env.PID_FILE, String(c.pid));\n";
 const STAY = `${LEAVE}setTimeout(() => {}, 60000);\n`;
 
-// a process that is alive: a zombie has ended, and reads as ended
+// a process that is alive: a zombie has ended, and reads as ended; a Mac has no /proc, and ps reads the state there
 function alive(pid) {
+  if (process.platform !== 'linux') {
+    const state = spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim();
+    return state !== '' && !state.startsWith('Z');
+  }
   try {
     return !/^State:\s+Z/m.test(fs.readFileSync(`/proc/${pid}/status`, 'utf8'));
   } catch {
