@@ -14,18 +14,25 @@ function standIn(dir, name, code) {
   fs.writeFileSync(path.join(dir, name), `#!/bin/sh\n${code}\n`, { mode: 0o755 });
 }
 
-test('scripts/test.sh: a process the run leaves alive turns it red and is listed; one an earlier run left does not', { skip: process.platform !== 'linux' && 'reads /proc, as in the dev container' }, withEnv({ git: false }, (e) => {
+const leftovers = (inside) => withEnv({ git: false }, (e) => {
   fs.mkdirSync(path.join(e.dir, 'scripts'));
   for (const f of ['test.sh', 'left-agents.mjs']) fs.copyFileSync(path.join(SCRIPTS, f), path.join(e.dir, 'scripts', f));
   const bin = path.join(e.base, 'stand-ins');
-  standIn(bin, 'devcontainer', 'what=$1; shift 3; [ "$what" = up ] || exec "$@"');
-  standIn(bin, 'docker', 'case "$1" in ps) echo c1 ;; esac');
+  const outside = path.join(e.base, 'outside');
+  if (inside) {
+    standIn(bin, 'devcontainer', `echo "devcontainer $*" >> ${JSON.stringify(outside)}; exit 1`);
+    // inside, docker is the dev container's own: asked only what it holds, never the machine's questions
+    standIn(bin, 'docker', `case "$1 $2" in "info "|"ps -a"|"images -a") exit 0 ;; esac; echo "docker $*" >> ${JSON.stringify(outside)}; exit 1`);
+  } else {
+    standIn(bin, 'devcontainer', 'what=$1; shift 3; [ "$what" = up ] || exec "$@"');
+    standIn(bin, 'docker', 'case "$1" in ps) echo c1 ;; esac');
+  }
   const pidsFile = path.join(e.base, 'pids');
   const pids = () => (fs.existsSync(pidsFile) ? fs.readFileSync(pidsFile, 'utf8').trim().split('\n').map(Number) : []);
   fs.writeFileSync(path.join(e.base, 'idle.mjs'), 'setInterval(() => {}, 1000);\n');
   const suite = (name, code) => {
     fs.writeFileSync(path.join(e.dir, name), code);
-    const env = e.env({ PATH: [bin, process.env.PATH].join(path.delimiter), NODE_TEST_CONTEXT: undefined });
+    const env = e.env({ PATH: [bin, process.env.PATH].join(path.delimiter), NODE_TEST_CONTEXT: undefined, MINIONS_DEV_CONTAINER: inside ? '1' : undefined });
     const r = spawnSync('sh', [path.join(e.dir, 'scripts', 'test.sh'), name], { encoding: 'utf8', env });
     return { code: r.status, all: r.stdout + r.stderr };
   };
@@ -51,7 +58,14 @@ test('scripts/test.sh: a process the run leaves alive turns it red and is listed
     assert.ok(pids().every(pidAlive), 'the processes of the earlier run still run');
     assert.equal(next.code, 0, next.all);
     assert.doesNotMatch(next.all, /still alive/);
+    assert.equal(fs.existsSync(outside) ? fs.readFileSync(outside, 'utf8') : '', '');
   } finally {
     for (const pid of pids()) killTree(pid);
   }
-}));
+});
+
+const LINUX = process.platform !== 'linux' && 'reads /proc, as in the dev container';
+
+test('scripts/test.sh: a process the run leaves alive turns it red and is listed; one an earlier run left does not', { skip: LINUX }, leftovers(false));
+
+test('scripts/test.sh inside the dev container runs the suite there, without devcontainer or the machine\'s docker, and still turns red on a process the run leaves alive', { skip: LINUX }, leftovers(true));

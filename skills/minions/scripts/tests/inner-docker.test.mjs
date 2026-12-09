@@ -15,7 +15,7 @@ function standIn(dir, name, code) {
 }
 
 // docker answers for both: the machine's (the dev container of the folder, made at `created`) and, through devcontainer exec, the dev container's own
-function setup(e, { created = '2000-01-01T00:00:00.123456789Z', inner = [], dir = e.dir } = {}) {
+function setup(e, { created = '2000-01-01T00:00:00.123456789Z', inner = [], dir = e.dir, inside = false } = {}) {
   const bin = path.join(e.base, 'stand-ins');
   const calls = path.join(e.base, 'calls');
   const things = path.join(e.base, 'inner');
@@ -41,7 +41,7 @@ what=$1; shift 3; [ "$what" = up ] || exec "$@"`);
     const r = spawnSync('sh', [path.join(dir, 'scripts', 'test.sh'), 'a.test.mjs'], {
       cwd: dir,
       encoding: 'utf8',
-      env: e.env({ PATH: [bin, process.env.PATH].join(path.delimiter), NODE_TEST_CONTEXT: undefined }),
+      env: e.env({ PATH: [bin, process.env.PATH].join(path.delimiter), NODE_TEST_CONTEXT: undefined, MINIONS_DEV_CONTAINER: inside ? '1' : undefined }),
     });
     return { code: r.status, all: r.stdout + r.stderr, calls: fs.readFileSync(calls, 'utf8').trim().split('\n'), ups: fs.readFileSync(calls + '-up', 'utf8').trim().split('\n') };
   };
@@ -50,8 +50,8 @@ what=$1; shift 3; [ "$what" = up ] || exec "$@"`);
 
 const leave = (things, line) => `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(things)}, ${JSON.stringify(`${line}\n`)});\n`;
 
-test('scripts/test.sh: a container or an image the run leaves in the dev container\'s own Docker turns it red and is listed; one there before the run does not', { skip: SKIP }, withEnv({ git: false }, (e) => {
-  const { run, things } = setup(e, { inner: ['container 1aa minions-touch-probe early', 'image 2bb minions-touch-probe:latest'] });
+const leftInDocker = (inside) => withEnv({ git: false }, (e) => {
+  const { run, things } = setup(e, { inside, inner: ['container 1aa minions-touch-probe early', 'image 2bb minions-touch-probe:latest'] });
   const clean = run();
   assert.equal(clean.code, 0, clean.all);
   assert.doesNotMatch(clean.all, /still in the Docker/);
@@ -65,7 +65,12 @@ test('scripts/test.sh: a container or an image the run leaves in the dev contain
   assert.equal(image.code, 1, image.all);
   assert.match(image.all, /^containers or images started by this run are still in the Docker of the dev container:\nimage 4dd made-by-a-test:latest$/m);
   assert.doesNotMatch(image.all, /3cc/);
-}));
+  if (inside) assert.deepEqual(image.calls.filter((c) => /^devcontainer|^docker (ps -q|image |pull|inspect|rm)/.test(c)), []);
+});
+
+test('scripts/test.sh: a container or an image the run leaves in the dev container\'s own Docker turns it red and is listed; one there before the run does not', { skip: SKIP }, leftInDocker(false));
+
+test('scripts/test.sh run inside the dev container: a container or an image the run leaves in its own Docker turns it red and is listed; one there before the run does not', { skip: SKIP }, leftInDocker(true));
 
 test('scripts/test.sh: a dev container made before a file of .devcontainer changed is removed with its volumes and made again; a newer one is kept', { skip: SKIP }, withEnv({ git: false }, (e) => {
   const old = setup(e, { created: '2000-01-01T00:00:00.123456789Z' }).run();

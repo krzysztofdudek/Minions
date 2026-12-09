@@ -6,3 +6,4 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright NODE_PATH=/usr/local/lib/node_module
 RUN npm install -g playwright@1.49.0 \
  && playwright install --with-deps chromium \
  && rm -rf /var/lib/apt/lists/*
+ENV MINIONS_DEV_CONTAINER=1
