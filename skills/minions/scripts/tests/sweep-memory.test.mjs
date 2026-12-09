@@ -19,6 +19,8 @@ const heapAfterGc = () => {
 const has = (file) => `node -e "process.exit(require('fs').existsSync('${file}')?0:1)"`;
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 const MB = 1024 * 1024;
+// temporary, for the heap checks red on macOS and Windows: the record's files and sizes, read after the measures
+const layout = (e) => { const d = path.join(e.dir, '.minions', 'events'); return fs.readdirSync(d).map((f) => `${f} ${fs.statSync(path.join(d, f)).size}`).join(', '); };
 
 function work(e, card, batch, change, probe) {
   const no = e.ok(['add', `card ${card}`, '--c', '[run] green', '--area', `a${card}`, ...(probe ? ['--probe', probe] : []), '--words', 'w']).match(/^(\d+) /m)[1];
@@ -50,7 +52,7 @@ function sweepWaits(e, check) {
   const bare = heapAfterGc();
   ctx.board();
   const held = heapAfterGc() - bare;
-  assert.ok(held > 20 * MB, `the board and its read of the record take ${Math.round(held / MB)} MB of heap`);
+  assert.ok(held > 20 * MB, `the board and its read of the record take ${Math.round(held / MB)} MB of heap (bare ${Math.round(bare / MB)} MB; files ${layout(e)})`);
   ctx.invalidate();
   forgetEvents(e.dir);
   ctx.freeWhileWaiting = true;
@@ -64,7 +66,7 @@ function sweepWaits(e, check) {
   const lines = runGate(ctx, null, gate);
   check(lines);
   assert.ok(at.length > 0, 'the sweep waited on its probes');
-  for (const used of at) assert.ok(used < held / 4, `while a probe runs the sweep holds ${Math.round(used / MB)} MB of heap, against ${Math.round(held / MB)} MB for the board`);
+  for (const used of at) assert.ok(used < held / 4, `while a probe runs the sweep holds ${Math.round(used / MB)} MB of heap, against ${Math.round(held / MB)} MB for the board (bare ${Math.round(bare / MB)} MB; files ${layout(e)})`);
   return at.length;
 }
 
