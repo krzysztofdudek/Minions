@@ -640,7 +640,8 @@ export function imageOf(folder) {
   return `vsc-${path.basename(folder)}-${createHash('sha256').update(folder).digest('hex')}-uid:latest`;
 }
 
-// stands in for docker; the tool finds it only with PATH set to the returned PATH. `images` maps each image reference to true
+// stands in for docker; the tool finds it only with PATH set to the returned PATH. `containers` maps each id to the folder its dev container was made
+// for, or to { binds } for a container with no label that mounts those folders. `images` maps each image reference to true
 export function stubDocker(e, containers, images = {}) {
   const bin = path.join(e.base, 'docker-bin');
   const state = path.join(e.base, 'containers.json');
@@ -657,9 +658,18 @@ const imgs = JSON.parse(fs.readFileSync(${JSON.stringify(imagesState)}, 'utf8'))
 fs.appendFileSync(${JSON.stringify(log)}, args.join(' ') + '\\n');
 if (args[0] === 'ps') {
   const label = args.find((a) => a.startsWith('label=devcontainer.local_folder='))?.slice('label=devcontainer.local_folder='.length);
-  for (const [id, dir] of Object.entries(all)) {
-    if (label === undefined) console.log(id + '\\t' + dir);
+  for (const [id, v] of Object.entries(all)) {
+    const dir = typeof v === 'string' ? v : '';
+    if (label === undefined) console.log(args.some((a) => /^-[a-z]*q[a-z]*$/.test(a)) ? id : id + '\\t' + dir);
     else if (dir === label) console.log(id);
+  }
+}
+if (args[0] === 'inspect' && args.some((a) => a.includes('json .Mounts'))) {
+  for (const id of args.slice(args.findIndex((a) => a.includes('json .Mounts')) + 1)) {
+    if (!(id in all)) continue;
+    const dir = typeof all[id] === 'string' ? all[id] : null;
+    const binds = dir ? [dir] : (all[id].binds ?? []);
+    console.log([id, JSON.stringify(dir ? { 'devcontainer.local_folder': dir } : null), JSON.stringify(binds.map((s) => ({ Type: 'bind', Source: s, Destination: s })))].join('\\t'));
   }
 }
 if (args[0] === 'rm') {
