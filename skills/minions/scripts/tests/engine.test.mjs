@@ -259,6 +259,39 @@ test('engine: with nothing else to do, a debt under the threshold gets a debt re
   assert.equal(e.json(['show', '2']).column, 'done');
 }));
 
+const STUCK_LATER = `${HEAD}const once = path.join(process.env.MINIONS_ROOT, '..', 'stuck-' + label);
+fs.writeFileSync('work-' + label + '.txt', 'x\\n');
+git('add', '-A');
+git('commit', '-q', '-m', 'work');
+if (label === 'B2' && !fs.existsSync(once)) {
+  fs.writeFileSync(once, '');
+  fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', 'B2.json'), JSON.stringify({ cards: { 2: { state: 'stuck', note: 'which database, postgres or sqlite?' } } }));
+  m('report', 'B2');
+} else m('report', label, '--done', 'all');
+`;
+
+test('engine: a debt with cards gets its review while the only open batch waits on the owner\'s answer', withEnv({}, async (e) => {
+  setup(e, { worker: STUCK_LATER });
+  e.ok(['set', 'runner.reviewer.cmd', runner(e, 'approve.mjs', APPROVE), '--words', 'use the script']);
+  e.ok(['add', '--tag', 'feature:work', 'page', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'menu', '--c', 'works', '--area', 'db', '--words', 'w']);
+  e.ok(['set', 'wip', '1']);
+  tick(e);
+  await settle(e);
+  assert.equal(e.json(['show', '1']).column, 'checking');
+  assert.doesNotMatch(tick(e), /opened on the debt/);
+  await settle(e);
+  assert.equal(e.json(['show', '2']).column, 'doing');
+  e.ok(['ask', 'Which database should the menu use?', '--blocks', '2', '--context', 'The menu is stored in a database, and two are possible.', '--option', 'postgres => the menu lives on the shared server', '--option', 'sqlite => the menu lives in one file', '--recommend', '1', '--because', 'the shared server is already in use']);
+  e.ok(['answer', 'Q1', 'asked the owner: Q2']);
+  assert.match(tick(e), /V1 opened on the debt/);
+  await settle(e);
+  tick(e);
+  assert.equal(e.json(['show', '1']).column, 'done');
+  assert.equal(e.json(['show', '2']).column, 'doing');
+  assert.deepEqual(openQuestions(e), ['Q2']);
+}));
+
 test('engine: a card that waits for a look longer than checkpoint.look gets a debt review, far under the card count', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'approve.mjs', APPROVE), '--words', 'use the script']);
