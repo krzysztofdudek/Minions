@@ -403,6 +403,8 @@ export class Env {
   env(extra = {}) {
     const PATH = [BIN, process.env.PATH].join(path.delimiter);
     const base = { ...process.env };
+    // Windows names this variable Path in any case, so a second key for it would give a command two PATHs
+    for (const k of Object.keys(base)) if (k.toUpperCase() === 'PATH') delete base[k];
     delete base.MINIONS_ROOT;
     delete base.MINIONS_DIR;
     delete base.MINIONS_BY;
