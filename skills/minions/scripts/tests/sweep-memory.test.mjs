@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import v8 from 'node:v8';
 import { git, commitFile, withEnv } from './helpers.mjs';
 import { engineCtx } from '../lib/engine.mjs';
 import { runGate } from '../lib/gates.mjs';
-import { forgetEvents, readEvents } from '../lib/store.mjs';
+import { forgetEvents } from '../lib/store.mjs';
+import { Board } from '../lib/state.mjs';
 
 const has = (file) => `node -e "process.exit(require('fs').existsSync('${file}')?0:1)"`;
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -15,7 +17,26 @@ function work(e, card, batch, change, probe) {
   e.ok(['report', batch, '--done', 'all'], { cwd: wt });
 }
 
-// the references are read, not the heap: on Node 20 a heap reading came out at zero or below for a board that holds tens of megabytes, so it cannot tell a held board from a freed one
+// live objects are counted, not the heap: on Node 20 a heap reading came out at zero or below for a board that holds tens of megabytes, so it cannot tell a held board from a freed one
+// the record freezes its events as it reads them, so they are marked as they are parsed
+class Read {}
+const live = (ctor) => v8.queryObjects(ctor, { format: 'count' });
+// the first search raises Node's experimental warning, whose stack keeps what was on it until the warning is printed: it is raised here, before any board exists
+live(Read);
+function marking(act) {
+  const parse = JSON.parse;
+  JSON.parse = (...a) => {
+    const v = parse(...a);
+    if (v && typeof v === 'object' && v.id && typeof v.n === 'number' && v.do) Object.setPrototypeOf(v, Read.prototype);
+    return v;
+  };
+  try {
+    return act();
+  } finally {
+    JSON.parse = parse;
+  }
+}
+
 function sweepWaits(e, check) {
   const ctx = engineCtx(e.dir, e.env());
   forgetEvents(e.dir);
@@ -23,19 +44,15 @@ function sweepWaits(e, check) {
   const waited = [];
   const before = ctx.beforeWait.bind(ctx);
   ctx.beforeWait = () => {
-    const board = ctx.board();
-    const read = readEvents(e.dir)[0];
     before();
-    waited.push({ board, read, rebuilt: ctx.board() });
+    waited.push({ boards: live(Board), reads: live(Read) });
   };
-  const gate = ctx.board().config.gates().find((g) => g.probes);
-  const lines = runGate(ctx, null, gate);
+  const lines = marking(() => runGate(ctx, null, ctx.board().config.gates().find((g) => g.probes)));
   check(lines);
   assert.ok(waited.length > 0, 'the sweep waited on its probes');
-  const record = readEvents(e.dir)[0];
   for (const w of waited) {
-    assert.notStrictEqual(w.rebuilt, w.board, 'a wait lets go of the board the sweep held');
-    assert.notStrictEqual(record, w.read, 'a wait lets go of the record the sweep read');
+    assert.equal(w.boards, 0, 'a wait lets go of the board the sweep held');
+    assert.equal(w.reads, 0, 'a wait lets go of the record the sweep read');
   }
   return waited.length;
 }
