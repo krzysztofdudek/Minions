@@ -102,6 +102,12 @@ export function probeCommand(box, cmd, env = {}, timeout) {
   return `echo ${shq('the dev container of this checkout lacks a folder this probe needs, and is not made again while it may run a test')} >&2; exit 125`;
 }
 
+// the command of a probe that runs in a check copy: the copy's own folder is its dev container's folder, so the box is found only once that folder exists
+export function copyProbeCommand(probeOnCopy, wt, options) {
+  const box = probeBox(probeOnCopy.root, wt, probeOnCopy.probes, options);
+  return box ? probeCommand(box, probeOnCopy.cmd, probeOnCopy.env, probeOnCopy.timeout) : null;
+}
+
 export function exclusiveLockDir(name) {
   return path.join(os.tmpdir(), `minions-exclusive-${name.replace(/[^A-Za-z0-9_-]/g, '_')}.lock`);
 }
@@ -286,6 +292,7 @@ export async function execMain(arg, parent = null) {
       return 0;
     }
   }
+  if (copy && spec.probeOnCopy) spec.cmd = copyProbeCommand(spec.probeOnCopy, copy.wt) ?? spec.cmd;
   const temp = spec.check === 'probe' ? fs.mkdtempSync(path.join(os.tmpdir(), 'minions-probe-')) : null;
   const mark = spec.check ? runMarkFor(spec.set?.MINIONS_ROOT ?? '') : null;
   const result = await new Promise((done) => {
@@ -421,6 +428,13 @@ function batchWorktree(ctx, o, top) {
   return !!x && !x.here && !!x.worktree && samePath(x.worktree, top);
 }
 
+// the folder of a check copy does not exist where the run is set up, and a dev container is found from a folder that exists: so the
+// process that runs the probe makes the folder (execMain) and finds the container there, from what it is given here
+function copyProbe(ctx, o) {
+  const env = Object.fromEntries(Object.entries(inherited(ctx)).filter(([k, v]) => /^MINIONS_/.test(k) && v != null));
+  return { root: ctx.root, probes: o.probes ?? probesDir(ctx.root), cmd: o.cmd, env, timeout: o.timeout };
+}
+
 // a run of a configured check is a full suite and takes a place among the machine's suites; a landing's, a gate's or a release's check goes ahead of a worker's proof run
 function suiteOf(ctx, o) {
   if (o.probe || o.check === 'probe') return undefined;
@@ -435,7 +449,7 @@ function suiteOf(ctx, o) {
   return { what, board: path.basename(ctx.root), first };
 }
 
-function execOnce(ctx, { cmd, cwd, timeout, lock, check, log, checkCopy, suite }) {
+function execOnce(ctx, { cmd, cwd, timeout, lock, check, log, checkCopy, suite, probeOnCopy }) {
   const token = randomBase36(10);
   const dir = ownerOnlyDir(ctx.local('runs'));
   const specFile = path.join(dir, `.x-${token}.json`);
@@ -443,7 +457,7 @@ function execOnce(ctx, { cmd, cwd, timeout, lock, check, log, checkCopy, suite }
   // the wait is told by this process, whose output reaches the person at the terminal and whoever runs the tool inside its own process; the wrapper then takes the lock over, since it and its check can outlive this process when it is killed
   const release = lock ? takeExclusive(lock, check) : null;
   try {
-    writeJson(specFile, { cmd, cwd, set: runSet(ctx, checkCopy?.wt ?? cwd), shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, check, lock: lock ?? undefined, handover: release?.token, parent: process.pid, checkCopy, suite }, { mode: 0o600 });
+    writeJson(specFile, { cmd, cwd, set: runSet(ctx, checkCopy?.wt ?? cwd), shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, check, lock: lock ?? undefined, handover: release?.token, parent: process.pid, checkCopy, probeOnCopy, suite }, { mode: 0o600 });
     ctx.beforeWait?.();
     runToEnd(process.execPath, [SCRIPT, '_exec', specFile], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: inherited(ctx) });
   } finally {
@@ -483,11 +497,12 @@ export function runCommand(ctx, o) {
   // a check of a batch runs in a folder of its own, made and ended by the process that runs it (execMain)
   const copy = batchWorktree(ctx, o, top) ? reserveCheckCopy(ctx, top, `${o.batch}-${o.check}`) : null;
   const runDir = copy ? copy.wt : cwd;
-  const folders = probeBox(ctx.root, runDir, o.probes ?? probesDir(ctx.root));
+  const folders = copy ? null : probeBox(ctx.root, runDir, o.probes ?? probesDir(ctx.root));
   const box = o.check === 'probe' ? folders : null;
   // a check that is not a probe makes the checkout's dev container with the board's folders too, so a probe that runs there later finds them
   if (folders && !box) ensureDevBox(folders);
   const cmd = box ? probeCommand(box, o.cmd, inherited(ctx), o.timeout) : substitute(o.cmd, { probes: o.probes ?? probesDir(ctx.root), dir: runDir, root: ctx.root });
+  const onCopy = copy && o.check === 'probe' ? copyProbe(ctx, o) : undefined;
   const runsDir = ownerOnlyDir(ctx.local('runs'));
   const tmpLog = path.join(runsDir, `.log-${randomBase36(10)}.log`);
   const lock = o.exclusive ? exclusiveLockDir(o.check) : null;
@@ -498,7 +513,7 @@ export function runCommand(ctx, o) {
       const no = nextNo('run');
       const log = path.join(runsDir, `R${no}.log`);
       const specFile = path.join(runsDir, `R${no}.json`);
-      writeJson(specFile, { cmd, cwd, set: runSet(ctx, copy ? copy.wt : cwd), shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top, started: clockMs(), limitRerun: !!o.limitRerun, checkCopy: copy ?? undefined, suite }, { mode: 0o600 });
+      writeJson(specFile, { cmd, cwd, set: runSet(ctx, copy ? copy.wt : cwd), shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top, started: clockMs(), limitRerun: !!o.limitRerun, checkCopy: copy ?? undefined, probeOnCopy: onCopy, suite }, { mode: 0o600 });
       const child = spawn(process.execPath, [SCRIPT, '_exec', `R${no}`], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...inherited(ctx), MINIONS_ROOT: ctx.root } });
       child.unref();
       return {
@@ -519,7 +534,7 @@ export function runCommand(ctx, o) {
   for (let i = 0; i < attempts; i++) {
     if (i > 0) fs.appendFileSync(tmpLog, `\nminions: attempt ${i + 1} of ${attempts}\n`);
     const started = clockMs();
-    r = execOnce(ctx, { cmd, cwd, timeout: o.timeout, lock, check: o.check, log: tmpLog, checkCopy: copy ?? undefined, suite });
+    r = execOnce(ctx, { cmd, cwd, timeout: o.timeout, lock, check: o.check, log: tmpLog, checkCopy: copy ?? undefined, probeOnCopy: onCopy, suite });
     if (r.exit === 0) {
       if (sawRed) flaky = true;
       break;
@@ -572,9 +587,9 @@ export function runTogether(ctx, jobs, limit, { calm = false, halt = null } = {}
   const prepared = jobs.map(({ o, alone }, i) => {
     const top = topLevel(o.cwd);
     const copy = batchWorktree(ctx, o, top) ? reserveCheckCopy(ctx, top, `${o.batch}-${o.check}`) : null;
-    const box = o.check === 'probe' ? probeBox(ctx.root, copy ? copy.wt : o.cwd, o.probes ?? probesDir(ctx.root)) : null;
+    const box = o.check === 'probe' && !copy ? probeBox(ctx.root, o.cwd, o.probes ?? probesDir(ctx.root)) : null;
     return {
-      o, alone: !!alone, top, copy, box,
+      o, alone: !!alone, top, copy, box, probeOnCopy: copy && o.check === 'probe' ? copyProbe(ctx, o) : undefined,
       commit: top ? head(top) : null,
       dirty: top ? dirtyFiles(top, [ctx.rec], { tracked: true }).length > 0 : false,
       log: path.join(runsDir, `.log-${token}-${i}.log`),
@@ -603,7 +618,7 @@ function together(ctx, prepared, limit, many, calm, halt) {
     const dir = x.copy?.wt ?? x.o.cwd;
     const cmd = x.box ? probeCommand(x.box, x.o.cmd, inherited(ctx), x.o.timeout) : substitute(x.o.cmd, { probes: x.o.probes ?? probesDir(ctx.root), dir, root: ctx.root });
     fs.writeFileSync(x.log, '');
-    writeJson(x.file, { cmd, cwd: x.o.cwd, set: runSet(ctx, dir), shell: ctx.board().config.get('shell'), log: x.log, result: x.result, timeout: x.o.timeout, check: x.o.check, checkCopy: x.copy ?? undefined }, { mode: 0o600 });
+    writeJson(x.file, { cmd, cwd: x.o.cwd, set: runSet(ctx, dir), shell: ctx.board().config.get('shell'), log: x.log, result: x.result, timeout: x.o.timeout, check: x.o.check, checkCopy: x.copy ?? undefined, probeOnCopy: x.probeOnCopy }, { mode: 0o600 });
   });
   writeJson(many, { limit: Math.max(1, limit), calm, stop: halt?.file ?? undefined, parent: process.pid, jobs: prepared.map((x) => ({ file: x.file, result: x.result, alone: x.alone })) }, { mode: 0o600 });
   ctx.beforeWait?.();
