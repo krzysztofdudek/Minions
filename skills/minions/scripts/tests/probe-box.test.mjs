@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { once } from 'node:events';
 import { spawn, spawnSync } from 'node:child_process';
-import { probeBox, containerCommand, probeCommand } from '../lib/runs.mjs';
+import { probeBox, containerCommand, probeCommand, substitute } from '../lib/runs.mjs';
 import { git, markRunnable, POSIX_SHELL, shellPath } from './helpers.mjs';
 
 const made = [];
@@ -72,7 +72,7 @@ test('a quote in a probe command reaches the container unchanged', () => {
 
 test('a path with backslashes, as a Windows board has, reaches the shell whole: its backslashes are not read as escapes', () => {
   const windows = 'C:\\Users\\runner\\probes';
-  const run = spawnSync(SH, ['-c', substitute('printf %s {probes}/B1/a.mjs', { probes: windows })], { encoding: 'utf8' });
+  const run = spawnSync(POSIX_SHELL, ['-c', substitute('printf %s {probes}/B1/a.mjs', { probes: windows })], { encoding: 'utf8' });
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.stdout, `${windows}/B1/a.mjs`);
 });
