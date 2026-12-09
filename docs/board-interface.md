@@ -25,7 +25,7 @@ A second reader exists and matters less: an agent session asked "show me the boa
 1. **An application, not a page.** The window never scrolls as a whole. A fixed shell fills the viewport; only panes scroll, each on its own.
 2. **One screen, one job.** Each screen has its own composition. Work and For you have no primary button: they are read. `Enter` opens what is focused and never answers, ticks or accepts.
 3. **Overview first, detail on demand.** A row on Work shows its number, its plain line and the one fact that matters now, its state in words. Everything else is one click away in the details, which open beside the tree and never hide it on a wide screen.
-4. **Colour carries meaning, never decoration.** Green and red appear only on what the tool observed: a run, a probe, a landing. Gold marks what a person said and what waits on the owner. Everything else is bone and warm gray. No fact is told by colour alone: each state also has a shape (filled dot seen, ring pending, cross failed, quote mark said).
+4. **Colour carries meaning, never decoration.** Green and red appear only on what the tool observed: a run, a probe, a landing. Gold marks what a person said and what waits on the owner. Everything else is bone and warm gray. No fact is told by colour alone: each state also has a shape (filled dot seen, ring pending, cross failed, quote mark said, dashed diamond sifted).
 5. **Live and calm.** The board updates by itself. A value changes in place: a timer, the words of a row, a count. A row that would appear, leave or move while the owner points at the tree or has something chosen waits behind a small `2 updates · show` pill, and nothing redraws while a finger is down or a scroll still coasts. Nothing flashes.
 6. **A tap opens.** A tap or a click on a row, a branch or a tile only opens it. The one switch on Work, `Pause…` or `Resume…` on the line of who is at work, asks first and says how many agents finish.
 7. **Keys move and open.** Keys go between screens, lists and rows and open what is there. Everything also works with the pointer alone.
@@ -185,7 +185,7 @@ The tree of what the product must do, and what was pruned from it. It answers "w
 
 ## 5. Shared parts
 
-- **Evidence vocabulary**, the same everywhere: `seen` (a filled green dot: the tool observed it), `failed` (a red cross: the tool observed it fail), `said` (a gold quote mark: someone stated it), `pending` (a ring: still missing). Each chip has its word next to the shape.
+- **Evidence vocabulary**, the same everywhere: `seen` (a filled green dot: the tool observed it), `failed` (a red cross: the tool observed it fail), `said` (a gold quote mark: someone stated it), `pending` (a ring: still missing), and `sifted` (a dashed bone diamond: what the decision model a project turned on answered; never green or red, never a proof, and never in a criterion's place). Each chip has its word next to the shape.
 - **Times** are relative ("40 min ago") with the exact time on hover.
 - **Numbers of things** are mono: card numbers, batches, runs, commits.
 - **Dialogs** trap focus and return it to what opened them.

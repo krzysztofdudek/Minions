@@ -62,6 +62,8 @@ Configuration is the fold of `config` events over these defaults.
 | `engine.tags` | none | the owner's: the tags of the Ready cards the engine and the lead take, a list set with his words (`none` clears it); a tag on the list reaches the tags under it, and a Ready card with none of them waits outside the engine; with no list nothing goes into work, except a fix for a check that is red on the target (11) |
 | `budget.agents.day`, `budget.tokens.day`, `budget.usd.day` | none | ceilings per calendar day; the engine stops starting agents at the first one reached |
 | `shell` | the system's | shell that runs checks and probes, when the system's own is not wanted (for example a path to bash on Windows) |
+| `sift.cmd` | none | the owner's: the command that reaches the decision model (4.2); none, the default, keeps it off, and `none` turns it off again. It holds no address and no key: a value with an address (`://`, an IP address, `localhost:<port>`) or something that reads as a key (a token, a bearer, `key=…`, a long run of letters and digits) is refused, since every setting is kept in the record and the record goes where the repository goes; the command reads them from its own environment (`$NAME` in the value is fine) |
+| `sift.timeout` | `120` | seconds one call of the decision model may take; one that has not answered by then is stopped, with what it started, and recorded with no answer |
 
 ### 4.1 What only the owner changes
 
@@ -74,7 +76,7 @@ These always need the owner's words:
 
 - `init` and the goal;
 - every configuration key except `wip`, `batch.max`, `stale`, `pr.open`, `pr.visit` and `pr.visit.max`.
-  That covers the intake, the review mode and its keys, every key of a check (defining one, changing its command, its retries, its timeout), the landing keys, the checkpoint keys, `rounds`, `attempts`, `takeovers`, the models, the runners, the budgets, the shell, `pr.status`, `target` with every `target.<name>`, and `merge.by` with every `merge.by.<name>`;
+  That covers the intake, the review mode and its keys, every key of a check (defining one, changing its command, its retries, its timeout), the landing keys, the checkpoint keys, `rounds`, `attempts`, `takeovers`, the models, the runners, the budgets, the shell, `pr.status`, the decision model (`sift.cmd`, `sift.timeout`), `target` with every `target.<name>`, and `merge.by` with every `merge.by.<name>`;
 - turning the engine on;
 - a decision with `--accepts` or `--boundary`, and one that replaces or ends a decision of the owner;
 - accepting a card; dropping, putting away or reopening an accepted card; giving a tag a title or criteria, closing it, reopening it, putting it away or bringing it back;
@@ -116,3 +118,28 @@ Nothing here proves who is typing: agents and the owner are the same user of the
 A program of that user can read the page's token and the reviewer's code and can post to the board's own route.
 What the tool guarantees is narrower and checkable: nothing of the owner's is recorded without words, or from an agent it knows by the marks above, every act says how it arrived, and the board lists everything recorded in his name since his last visit, so an invented quote is seen.
 The name `owner` is refused as the name of a worker or a reviewer.
+
+### 4.2 The decision model
+
+A project may turn on a decision model: a cheap model that sifts what a finding, a change and a source say, so the lead or the owner decides faster.
+It is off by default, and everything else works the same without it.
+Turned on, its answers create, close and change no work: they are recorded and shown as `sifted`, a kind of evidence of their own that is never drawn as seen or failed and never counts as proof (3.4, 7.2, 10).
+
+The tool runs `sift.cmd` through the shell (`shell`), in the record's repository, writes one JSON object to its standard input and reads one from its standard output:
+
+```
+in:  {"state": "<what is judged>", "questions": {"<id>": {"type": "choice", "instructions": "<the question>", "criteria": {"<answer>": "<what it means>", …}}, …}}
+out: {"answers": {"<id>": {"choice": "<answer>", "probabilities": {"<answer>": <0 to 1>, …}}, …}, "usage": {"input_tokens": <n>, "output_tokens": <n>}}
+```
+
+An answer whose choice is not one of its question's answers is left out; `"tokens": <n>` stands for `usage` when the command counts them itself.
+A command that ends with another exit code, prints no such object, answers no question or takes longer than `sift.timeout` gives no answer, and that call is recorded too, with why.
+Each call is one `sift` event with its token count (3.4); `stats` adds them up (9).
+
+It does five things, each where the work meets it:
+
+- a finding that names and quotes what it breaks or argues with (6.2, 7.5, 7.6): does the quote cover the finding (`covers`, `misses`);
+- every finding that is not closed under a pruning: does it fall under one of the prunings in force, the newest 40 (`under`, `apart`); the tool's own closing of a finding under a pruning (7.6) does not change;
+- a change above (6.1): which agreed requirements outside what it touches it may also turn stale, the first 80 by number (`unrelated`, `agrees`, `stale`);
+- a new copy of a source (`source`, 7.2): under which requirement each line not decomposed yet belongs, up to 80 lines and the newest 40 requirements (`R<n>`, or `none`);
+- on request, `sift <requirement>` (7.2): each file of its places in code (6.1), as the target branch holds it, against each of its criteria (`unrelated`, `holds`, `contradicts`); a file over 512 KB or one that is not text is skipped.
