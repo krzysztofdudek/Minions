@@ -1,6 +1,14 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+# the whole suite runs on GitHub only: without test files it is refused here, and GitHub Actions (which sets GITHUB_ACTIONS) runs it
+if [ "${GITHUB_ACTIONS:-}" != true ]; then
+  named=
+  for arg in "$@"; do
+    case "$arg" in -*) ;; *) named=1; break ;; esac
+  done
+  [ -n "$named" ] || { echo "the whole test suite runs on GitHub, not on this machine: push the branch and read its CI run there (gh run list --branch <branch>, gh run view <run>). Here run only the test files your change touches: scripts/test.sh <files>" >&2; exit 1; }
+fi
 # inside the dev container (its Dockerfile sets MINIONS_DEV_CONTAINER) the suite and its checks run where they are; outside, through devcontainer exec
 if [ -n "${MINIONS_DEV_CONTAINER:-}" ]; then
   in_container() { shift 2; "$@"; }

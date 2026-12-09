@@ -36,7 +36,7 @@ case "$1" in
 esac`);
   standIn(bin, 'devcontainer', `echo "devcontainer $1" >> ${quote(calls)}`);
   standIn(bin, 'sleep', `echo "sleep $1" >> ${quote(calls)}`);
-  const r = spawnSync('sh', [path.join(e.dir, 'scripts', 'test.sh')], {
+  const r = spawnSync('sh', [path.join(e.dir, 'scripts', 'test.sh'), 'a.test.mjs'], {
     cwd: e.dir,
     encoding: 'utf8',
     env: e.env({ PATH: [bin, process.env.PATH].join(path.delimiter), MINIONS_DEV_CONTAINER: undefined }),
