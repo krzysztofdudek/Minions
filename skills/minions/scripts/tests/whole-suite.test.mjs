@@ -57,6 +57,16 @@ test('scripts/test.sh: without test files it is refused on this machine at once;
   }
 }));
 
+test('scripts/test.sh: a flag and its value name no test file, so the run is refused here as the whole suite', { skip: SKIP }, withEnv({ git: false }, (e) => {
+  const run = setup(e);
+  for (const args of [['--test-name-pattern', 'every request'], ['--test-reporter', 'spec'], ['--test-concurrency', '1']]) {
+    const r = run(args);
+    assert.notEqual(r.code, 0, r.all);
+    assert.match(r.all, /the whole test suite runs on GitHub, not on this machine/, r.all);
+    assert.deepEqual(r.calls, [], r.all);
+  }
+}));
+
 test('scripts/test.sh: with named test files it runs them in the dev container, as before', { skip: LINUX }, withEnv({ git: false }, (e) => {
   const run = setup(e);
   const r = run(['--test-concurrency=1', 'a.test.mjs']);

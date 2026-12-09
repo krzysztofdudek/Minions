@@ -99,6 +99,24 @@ test('t3-watch: seven threads that linger for a minute ask T3 for the threads tw
   }
 });
 
+test('t3-watch: a list of threads over a megabyte is read whole, so seven threads that linger for a minute ask T3 for the list twice and for no thread', { skip: SKIP }, async () => {
+  const w = setup();
+  try {
+    const threads = Array.from({ length: 2415 }, (_, i) => ({ ...w.threadOf(i + 1, i < 7), summary: 'x'.repeat(600) }));
+    w.put(Array.from({ length: 7 }, (_, i) => w.runOf(i + 1, 'completed')), threads);
+    const watchers = [];
+    for (let i = 0; i < 7; i++) watchers.push(await load());
+    for (let now = 0; now < 60000; now += 5000) {
+      watchers.forEach((m, i) => m.threadWatch(w.env, w.project, `thread-${i + 1}`, WATCH, now));
+    }
+    const starts = w.starts();
+    assert.deepEqual(starts, ['thread list', 'thread list'], 'the whole list is in the copy, so no thread is asked of T3 on its own');
+    assert.ok(cost(starts) / 60 < BUDGET, `${starts.length} starts cost ${cost(starts).toFixed(2)} seconds of CPU in a minute`);
+  } finally {
+    w.cleanup();
+  }
+});
+
 test('t3-watch: a thread that ends is seen by a lingering watcher within 35 seconds of its end, and its last word is given', { skip: SKIP }, async () => {
   const w = setup();
   try {
