@@ -53,7 +53,8 @@ export function substitute(cmd, vars) {
 const NOT_PASSED = /^MINIONS_(DIR|HOME|WORKTREES|REVIEW_CODE|ROOT|PROBES)$/;
 const REAP = 'for f in /proc/[0-9]*/environ; do grep -qazx "MINIONS_RUN=$1" "$f" 2>/dev/null || continue; p=${f#/proc/}; kill -9 "${p%/environ}" 2>/dev/null; done';
 
-// a folder not made yet is resolved through the links of the folder above it, as the checkout is: on macOS the temporary folder lies under a link
+// a folder not made yet is resolved through the links of the folder above it, as the checkout is: on macOS the temporary folder lies under a link.
+// The native form, as git prints a checkout's top: on Windows the JavaScript form keeps a short name (RUNNER~1), which git's own path does not have
 function realFolder(p) {
   if (!p) return null;
   const abs = path.resolve(p);
@@ -61,7 +62,7 @@ function realFolder(p) {
   let at = abs;
   for (;;) {
     try {
-      return path.join(fs.realpathSync(at), ...unmade);
+      return path.join(fs.realpathSync.native(at), ...unmade);
     } catch {
       const up = path.dirname(at);
       if (up === at) return abs;
