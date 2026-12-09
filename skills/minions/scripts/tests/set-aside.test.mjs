@@ -30,7 +30,7 @@ function stopOn(e, batch, wt) {
   return e.ok(['report', batch], { cwd: wt });
 }
 
-test('a lead that answers a second stop on the same card is told its answer lets the card back into work, and how a question to the owner holds it', withEnv({}, (e) => {
+test('a lead that answers a second stop on the same card is told the card stays out of work until the owner answers, and how to ask him', withEnv({}, (e) => {
   setup(e);
   stopOn(e, 'B1', wtOf(e.ok(['dispatch', '1', '2'])));
   const ctx = libCtx(e);
@@ -48,8 +48,11 @@ test('a lead that answers a second stop on the same card is told its answer lets
   const againQ = e.events().filter((x) => x.do === 'question').at(-1).id;
   const second = e.ok(['brief', `L${openLead(libCtx(e), 'stuck', againQ).no}`]);
   assert.match(second, /^Card 1 stopped before, and the lead answered each stop itself \(D1; last: D1 \(lead\)[^\n]*leave card 1 out until the owner decides[^\n]*\)\. Each answer freed the card into Ready, and the next batch took it again: a ruling of yours keeps no card out of work\.$/m);
+  assert.match(second, /^This is card 1's stop number 2 since the owner last answered about it: an answer of yours no longer frees it, and the card stays out of work until he answers\. Pass it to him\.$/m);
   const twice = e.ok(['answer', 'Q2', 'leave card 1 out until the owner decides']);
-  assert.match(twice, /^card 1 stopped before, and a ruling freed it then too: it goes on in work again\. A ruling keeps no card out of work\. When it waits for another card, record that wait: minions edit 1 --after <card>\. To keep it out until the owner decides, ask him: minions ask "<one question>\?" .* --blocks 1; his question holds it until he answers$/m);
+  assert.doesNotMatch(twice, /cards? 1 free/);
+  assert.match(twice, /^card 1 stays out of work: it stopped 2 times on a question \(Q1 Q2\) since the owner last answered about it, and no answer but his frees it\. Ask him: minions ask "<one question>\?" .* --blocks 1; an option that accepts the proof carries the act that lets the work land, such as --act "1 retire <the probe it cannot pass>"$/m);
+  assert.equal(e.json(['show', '1']).blocked, true, 'held before he is asked');
   e.ok(['cancel', 'B2', '--why', 'the lead leaves card 1 out']);
 
   const refused = e.run(['defer', '1', '--why', 'set aside by the lead']);

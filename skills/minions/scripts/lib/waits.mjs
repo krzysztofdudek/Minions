@@ -34,10 +34,6 @@ function checkoutSign(dir) {
   return Math.max(commit, changed);
 }
 
-function stopsOf(b, c) {
-  return [...b.questions.values()].filter((q) => q.to === 'lead' && q.card === c.id).sort((x, y) => x.n - y.n);
-}
-
 function unlanded(ctx, b) {
   if (b.deliversPr()) return [];
   const out = [];
@@ -52,16 +48,11 @@ function unlanded(ctx, b) {
 function stoppedTwice(ctx, b) {
   const out = [];
   for (const c of b.cards.values()) {
-    if (c.landed || c.done || c.mark) continue;
-    const stops = stopsOf(b, c);
-    if (stops.length < 2) continue;
-    const last = stops[stops.length - 1];
-    const ruled = b.decisionsInForce().some((d) => d.n > last.n && b.reaches(d, 'worker', [c]));
-    if (ruled) continue;
-    const scope = c.area ? ` --scope area:${c.area}` : '';
+    const hold = b.stopHold(c);
+    if (!hold || b.questionsOpen().some((q) => q.to === 'owner' && (q.blocks.includes(c.id) || q.card === c.id))) continue;
     out.push({
-      kind: 'stopped', key: `stopped:${c.id}`, ref: c.id, cards: [c.id], since: last.at, what: `card ${c.no} stopped ${plural(stops.length, 'time')} on a question (${stops.map((q) => `Q${q.no}`).join(' ')})`,
-      move: ctx.cmd(`decide "<the rule that answers it>" --scope worker${scope}`),
+      kind: 'stopped', key: `stopped:${c.id}`, ref: c.id, cards: [c.id], since: hold.last.answer.at, what: `card ${c.no} stopped ${plural(hold.questions.length, 'time')} on a question (${hold.questions.map((q) => `Q${q.no}`).join(' ')}) and stays out of work until the owner answers`,
+      move: ctx.cmd(`ask "<one question>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks ${c.no}`),
     });
   }
   return out;
@@ -231,9 +222,9 @@ export function failedCall(l) {
   return l.state === 'closed' && !!l.outcome?.failed;
 }
 
-// a silent agent still runs and a card that stopped twice is still in its batch or the queue: a lead that looked may leave them as they are
+// a silent agent still runs: a lead that looked may leave it as it is
 export function mayStay(w) {
-  return w.kind === 'stopped' || w.kind === 'silent';
+  return w.kind === 'silent';
 }
 
 export function waitIds(w) {

@@ -964,6 +964,8 @@ export class Board {
     const ruled = card.stuck?.lands ? this.batches.get(card.stuck.batch) : null;
     if (ruled && !['landed', 'cancelled', 'reverted'].includes(ruled.state)) out.push({ kind: 'lands', batch: ruled });
     for (const q of this.holdsOn(card)) out.push({ kind: 'question', question: q });
+    const stopped = this.stopHold(card);
+    if (stopped) out.push({ kind: 'stopped', hold: stopped });
     return out;
   }
 
@@ -977,6 +979,54 @@ export class Board {
 
   holdsOn(card) {
     return this.questionsOpen().filter((q) => q.blocks.includes(card.id) || q.refs.some((r) => card.refs.includes(r)));
+  }
+
+  stopsOf(card) {
+    return this.m('stops', () => {
+      const by = new Map();
+      for (const q of [...this.questions.values()].sort((x, y) => x.n - y.n)) {
+        if (q.to !== 'lead' || !q.card) continue;
+        if (!by.has(q.card)) by.set(q.card, []);
+        by.get(q.card).push(q);
+      }
+      return by;
+    }).get(card.id) ?? [];
+  }
+
+  ownerWordOn(card) {
+    return this.m('ownerWords', () => {
+      const by = new Map();
+      const note = (id, n) => by.set(id, Math.max(by.get(id) ?? 0, n));
+      for (const q of this.questions.values()) {
+        const a = q.answer;
+        if (a?.by !== 'owner' || a.takenBack) continue;
+        for (const id of new Set([...q.blocks, ...(q.card ? [q.card] : [])])) note(id, a.n);
+      }
+      for (const d of this.decisions.values()) {
+        if (d.by !== 'owner') continue;
+        for (const s of d.scope) if (s.startsWith('card:')) for (const id of s.slice(5).split(',')) note(id, d.n);
+      }
+      return by;
+    }).get(card.id) ?? 0;
+  }
+
+  // a card that stopped twice on a question since the owner last spoke about it stays out of work until he answers: a ruling of the lead freed it each time, and the next worker stopped on the same thing
+  stopHold(card) {
+    if (card.landed || card.done || card.mark || this.stopsOf(card).length < 2) return null;
+    const since = this.ownerWordOn(card);
+    const stops = this.stopsOf(card).filter((q) => q.n > since);
+    if (stops.length < 2 || !stops.at(-1).answer) return null;
+    return { card, questions: stops, last: stops.at(-1) };
+  }
+
+  // an open batch whose worker stopped twice on a card: no worker goes on with it until the owner answers
+  stopWait(batch) {
+    if (!['open', 'back'].includes(batch.state)) return null;
+    for (const card of this.cardsOf(batch.active)) {
+      const hold = this.stopHold(card);
+      if (hold) return hold;
+    }
+    return null;
   }
 
   heldCards(q) {
@@ -2152,7 +2202,12 @@ export function blockerText(x) {
   if (x.kind === 'deep') return `${x.card ? `card ${x.card.no}, in` : `area ${x.area}, held by`} B${x.batch.no}'s pull request (a batch on it would go over pr.depth)`;
   if (x.kind === 'two') return `the pull requests of ${x.batches.map((y) => `B${y.no}`).join(' and ')} (a batch stands on one)`;
   if (x.kind === 'sent') return `another board (sent there; minions send --back ${x.of.no})`;
+  if (x.kind === 'stopped') return stoppedText(x.hold);
   return `Q${x.question.no}`;
+}
+
+export function stoppedText(hold) {
+  return `Q${hold.last.no}, the same stop again (${hold.questions.map((q) => `Q${q.no}`).join(' ')}): only the owner's answer settles it`;
 }
 
 export function agreedText(card) {
