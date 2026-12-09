@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { spawn, spawnSync } from 'node:child_process';
 import { probeBox, containerCommand } from '../lib/runs.mjs';
 import { git } from './helpers.mjs';
 
@@ -14,7 +15,6 @@ after(() => {
 
 const PROBE = 'import fs from "node:fs";\nconsole.log(JSON.stringify({ probes: process.env.MINIONS_PROBES, dir: process.env.MINIONS_DIR, root: process.env.MINIONS_ROOT, file: fs.existsSync(process.env.MINIONS_PROBES + "/B1/a.mjs") }));\nprocess.exit(Number(process.env.EXIT ?? 0));\n';
 
-// a checkout (with a dev container unless told otherwise), and a board folder beside it holding one probe that prints what it sees
 function setup({ devcontainer = true } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-box-checkout-'));
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-box-board-'));
@@ -30,7 +30,7 @@ function setup({ devcontainer = true } = {}) {
   return { dir, root, probes };
 }
 
-// a stand-in for the devcontainer command: up does nothing, or fails when UP_FAILS is set; exec runs the rest here, in the workspace folder, with the run's settings as its environment
+// a stand-in for the devcontainer command, so the tests need no Docker
 function shimPath() {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-box-bin-'));
   made.push(bin);
@@ -120,4 +120,53 @@ test('a container that cannot be brought up ends the run with 125, which no prob
   const run = spawnSync('/bin/sh', ['-c', cmd], { encoding: 'utf8', env: { ...process.env, PATH: shimPath(), UP_FAILS: '1', EXIT: '0' } });
   assert.equal(run.status, 125, run.stderr);
   assert.equal(run.stdout, '', 'the probe did not run');
+});
+
+// a process of a probe in its own group, so that a signal to the run's group does not reach it: only the run's end can
+const LEAVE = "import fs from 'node:fs';\nimport { spawn } from 'node:child_process';\nconst c = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', detached: true });\nc.unref();\nfs.writeFileSync(process.env.PID_FILE, String(c.pid));\n";
+const STAY = `${LEAVE}setTimeout(() => {}, 60000);\n`;
+
+// a process that is alive: a zombie has ended, and reads as ended
+function alive(pid) {
+  try {
+    return !/^State:\s+Z/m.test(fs.readFileSync(`/proc/${pid}/status`, 'utf8'));
+  } catch {
+    return false;
+  }
+}
+
+async function waitFor(test, ms = 20000) {
+  const end = Date.now() + ms;
+  while (!test()) {
+    if (Date.now() > end) throw new Error('timed out');
+    await new Promise((done) => setTimeout(done, 50));
+  }
+}
+
+test('a process a probe leaves running in its container is ended when the run ends', () => {
+  const { dir, root, probes } = setup();
+  fs.writeFileSync(path.join(probes, 'B1', 'leave.mjs'), LEAVE);
+  const pidFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'probe-box-pid-')), 'pid');
+  made.push(path.dirname(pidFile));
+  const box = probeBox(root, dir, probes, { inside: false });
+  const cmd = containerCommand(box, 'node {probes}/B1/leave.mjs', {}, 60);
+  const run = spawnSync('/bin/sh', ['-c', cmd], { encoding: 'utf8', env: { ...process.env, PATH: shimPath(), PID_FILE: pidFile } });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(alive(Number(fs.readFileSync(pidFile, 'utf8'))), false, 'the process it left is ended');
+});
+
+test('a run that is stopped ends the processes its probe left running in its container too', async () => {
+  const { dir, root, probes } = setup();
+  fs.writeFileSync(path.join(probes, 'B1', 'stay.mjs'), STAY);
+  const pidFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'probe-box-pid-')), 'pid');
+  made.push(path.dirname(pidFile));
+  const box = probeBox(root, dir, probes, { inside: false });
+  const cmd = containerCommand(box, 'node {probes}/B1/stay.mjs', {}, 120);
+  const child = spawn('/bin/sh', ['-c', cmd], { env: { ...process.env, PATH: shimPath(), PID_FILE: pidFile }, detached: true, stdio: 'ignore' });
+  await waitFor(() => fs.existsSync(pidFile) && fs.readFileSync(pidFile, 'utf8').trim() !== '');
+  const pid = Number(fs.readFileSync(pidFile, 'utf8'));
+  assert.equal(alive(pid), true, 'the process it left runs while the run goes on');
+  process.kill(-child.pid, 'SIGTERM');
+  await once(child, 'exit');
+  assert.equal(alive(pid), false, 'the process it left is ended with the run');
 });

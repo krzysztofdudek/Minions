@@ -46,11 +46,10 @@ export function substitute(cmd, vars) {
   });
 }
 
-// A probe of a checkout with a dev container runs in that container: the project's code never runs on this machine. The board's root and
-// the repository's git folder are mounted at their own paths when they lie outside the checkout, so a path a probe names is the same inside
-// and out; a path inside the checkout is the checkout's folder there. The settings of the run reach the container, except the folders of
-// this machine and the review's code, and a run is ended with its time limit inside the container too.
+// the project's code runs only in its dev container, so a path a probe names is the same inside and out: the board's folders are mounted
+// at their own paths, and the folders of this machine are not passed on, since they do not exist there
 const NOT_PASSED = /^MINIONS_(DIR|HOME|WORKTREES|REVIEW_CODE|ROOT|PROBES)$/;
+const REAP = 'for f in /proc/[0-9]*/environ; do grep -qazx "MINIONS_RUN=$1" "$f" 2>/dev/null || continue; p=${f#/proc/}; kill -9 "${p%/environ}" 2>/dev/null; done';
 
 function realFolder(p) {
   if (!p) return null;
@@ -61,7 +60,6 @@ function realFolder(p) {
   }
 }
 
-// the path of child inside parent, '' when they are the same folder, null when child is not inside parent
 function relativeTo(parent, child) {
   const rel = path.relative(parent, child);
   if (rel === '') return '';
@@ -89,7 +87,11 @@ export function containerCommand(box, template, env = {}, timeout) {
   const mounts = box.mounts.map((m) => `--mount ${shq(`type=bind,source=${m},target=${m}`)} `).join('');
   const limit = timeout ? `timeout -k 10 ${timeout} ` : '';
   const inner = `export MINIONS_WS="$PWD"; export MINIONS_DIR="${at(box.dir)}" MINIONS_ROOT="${at(box.root)}" MINIONS_PROBES="${at(box.probes)}"; cd "${at(box.dir)}" && exec ${limit}sh -c "$1"`;
-  return `devcontainer up --workspace-folder ${shq(box.top)} ${mounts}>/dev/null || exit 125; devcontainer exec --workspace-folder ${shq(box.top)} ${passed}sh -c ${shq(inner)} minions-probe ${shq(cmd)}`;
+  // the processes a run starts carry its tag, and the run ends them in the container when it ends and when it is stopped: a stop reaches the client of the container, not the processes it started there
+  const tag = randomBase36(12);
+  const into = `devcontainer exec --workspace-folder ${shq(box.top)}`;
+  const reap = `${into} sh -c ${shq(REAP)} minions-reap ${shq(tag)} >/dev/null 2>&1`;
+  return `devcontainer up --workspace-folder ${shq(box.top)} ${mounts}>/dev/null || exit 125; reap() { ${reap}; }; trap 'reap; exit 143' HUP INT TERM; ${into} --remote-env ${shq(`MINIONS_RUN=${tag}`)} ${passed}sh -c ${shq(inner)} minions-probe ${shq(cmd)}; s=$?; trap - HUP INT TERM; reap; exit $s`;
 }
 
 export function exclusiveLockDir(name) {

@@ -14,8 +14,12 @@ export function devcontainerSync(args, opts) {
   return spawnSync(launch.argv[0], launch.argv.slice(1), { ...opts, windowsHide: true, windowsVerbatimArguments: launch.verbatim });
 }
 
+const boxesChecked = new Set();
 // the dev container of a probe box holds the folders the box mounts at their own paths; one made without them is made again
 export function ensureDevBox(box) {
+  const key = JSON.stringify([box.top, box.mounts]);
+  if (boxesChecked.has(key)) return;
+  boxesChecked.add(key);
   const mounts = box.mounts.flatMap((m) => ['--mount', `type=bind,source=${m},target=${m}`]);
   const up = () => devcontainerSync(['up', '--workspace-folder', box.top, ...mounts], { stdio: 'ignore', timeout: 600000 });
   up();
