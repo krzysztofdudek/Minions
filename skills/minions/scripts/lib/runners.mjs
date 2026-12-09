@@ -17,7 +17,7 @@ import { randomBase36, ownerOnlyDir, pidAlive, readJson, writeJson, readText, cu
 import { clockMs, realMs } from './clock.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 import { freeAgentSeats } from './seats.mjs';
-import { usesWorkflows, workflowsOff, writeWorkflow, workflowsDir, TURN_ON, lingeringThread, threadNow, threadOfRun, runOrdinal } from './t3flow.mjs';
+import { usesWorkflows, workflowsOff, writeWorkflow, workflowsDir, TURN_ON, lingeringThread, threadNow, threadOfRun, threadIdOfRun, threadUpdatedAt, watchSecsOf, runOrdinal } from './t3flow.mjs';
 import { endedCheckout } from './t3checkouts.mjs';
 
 export const ROLES = ['worker', 'reviewer', 'lead'];
@@ -191,22 +191,32 @@ export function lingeringThreadOf(ctx, a) {
 
 // the T3 thread of a workflow agent as T3 shows it now, found through the run its log names as open; null for another runner, or when T3 says nothing
 export function threadOfAgent(ctx, a) {
-  const runner = runnerOf(ctx.board(), a.role);
-  if (!runner || !usesWorkflows(runner.cmd)) return null;
-  let text = '';
-  try {
-    text = fs.readFileSync(ctx.local('agents', `A${a.first}.log`), 'utf8');
-  } catch {}
-  const run = openRun(runner.output, text);
+  const run = openRunOf(ctx, a);
   if (!run) return null;
   const env = { ...process.env, ...ctx.env };
   const threadId = threadOfRun(env, run);
   return threadId ? threadNow(env, threadId) : null;
 }
 
+// the run a workflow agent's log names as open; null for an agent of another runner, or when the log names none
+function openRunOf(ctx, a) {
+  const runner = runnerOf(ctx.board(), a.role);
+  if (!runner || !usesWorkflows(runner.cmd)) return null;
+  let text = '';
+  try {
+    text = fs.readFileSync(ctx.local('agents', `A${a.first}.log`), 'utf8');
+  } catch {}
+  return openRun(runner.output, text) ?? null;
+}
+
 // when the thread of a workflow agent last changed, in ms: every run of the thread counts, the one the log names or one a lead's answer started since
 export function threadChangedAt(ctx, a) {
-  const at = Date.parse(threadOfAgent(ctx, a)?.thread?.updatedAt ?? '');
+  const run = openRunOf(ctx, a);
+  if (!run) return null;
+  const env = { ...process.env, ...ctx.env };
+  const threadId = threadIdOfRun(env, run);
+  const every = watchSecsOf(runnerOf(ctx.board(), a.role)?.cmd);
+  const at = Date.parse((threadId && threadUpdatedAt(env, threadId, every)) ?? '');
   return Number.isFinite(at) ? at : null;
 }
 
