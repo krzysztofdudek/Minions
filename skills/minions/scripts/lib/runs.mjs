@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { SCRIPT } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
 import { head, dirtyFiles, topLevel } from './git.mjs';
-import { adoptLock, dirLock, ownerOnlyDir, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File, busyLoad, busyText, CALM_POLL_MS } from './util.mjs';
+import { adoptLock, dirLock, ownerOnlyDir, groupAlive, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File, busyLoad, busyText, CALM_POLL_MS } from './util.mjs';
 import { splitId } from './ids.mjs';
 import { gapDuring } from './rounds.mjs';
 import { clockMs, realMs } from './clock.mjs';
@@ -63,24 +63,47 @@ export function killTree(pid) {
 }
 
 // a command told to stop gets the time to end what it started where its process tree does not reach: a process started in a dev container
-// goes on when the client that started it is killed. What still runs after that, or after the command ended, is killed
+// goes on when the client that started it is killed. The shell that runs a check can end before the script it runs does, while the script's
+// stop handler still runs, so the wait is for the whole group to be empty, not for the command to exit. What still runs after the grace is killed
 const STOP_GRACE_MS = 30000;
+const STOP_LOOK_MS = 200;
+
+// whether any process of the group still runs: on Linux a zombie does not count, as the process table shows it; elsewhere it counts until
+// its parent reaps it, which the grace bounds
+function groupRuns(pgid) {
+  if (process.platform === 'linux') return groupAlive(pgid);
+  try {
+    process.kill(-pgid, 0);
+    return true;
+  } catch (e) {
+    return e.code !== 'ESRCH';
+  }
+}
 
 function stopTree(child) {
-  if (process.platform === 'win32' || child.exitCode != null || child.signalCode != null) {
+  if (process.platform === 'win32' || !child.pid) {
     killTree(child.pid);
-    return;
+    return Promise.resolve();
   }
   try {
     process.kill(-child.pid, 'SIGTERM');
   } catch {
     killTree(child.pid);
-    return;
+    return Promise.resolve();
   }
-  const late = setTimeout(() => killTree(child.pid), STOP_GRACE_MS);
-  child.once('exit', () => {
-    clearTimeout(late);
-    killTree(child.pid);
+  return new Promise((done) => {
+    const finish = () => {
+      clearTimeout(late);
+      clearInterval(look);
+      done();
+    };
+    const late = setTimeout(() => {
+      killTree(child.pid);
+      finish();
+    }, STOP_GRACE_MS);
+    const look = setInterval(() => {
+      if (!groupRuns(child.pid)) finish();
+    }, STOP_LOOK_MS);
   });
 }
 
@@ -203,9 +226,13 @@ export async function execMain(arg, parent = null) {
       resolve({ exit: 127 });
       return;
     }
+    let stopping = null;
+    const stop = () => {
+      stopping ??= stopTree(child);
+    };
     const unwatch = onParentGone(parent, () => {
       orphaned = true;
-      stopTree(child);
+      stop();
     });
     child.on('close', unwatch);
     const timer = spec.timeout ? setTimeout(() => {
@@ -215,7 +242,7 @@ export async function execMain(arg, parent = null) {
         writeResult(spec.result, { exit: 124, signal: null, timedOut, secs: (realMs() - started) / 1000 });
         stopGroup(process.pid);
       }
-      stopTree(child);
+      stop();
     }, spec.timeout * 1000) : null;
     child.on('error', (e) => {
       fs.writeSync(fd, `minions: could not start the command: ${e.message}\n`);
@@ -225,7 +252,9 @@ export async function execMain(arg, parent = null) {
     child.on('close', (code, signal) => {
       if (timer) clearTimeout(timer);
       if (timedOut) fs.writeSync(fd, `\nminions: stopped after ${spec.timeout} s (timeout)\n`);
-      resolve({ exit: timedOut ? 124 : code ?? (signal ? 128 : 1), signal: signal ?? null, timedOut });
+      const outcome = { exit: timedOut ? 124 : code ?? (signal ? 128 : 1), signal: signal ?? null, timedOut };
+      // what the command started can still run after the command ended, so the result waits until its group is empty
+      Promise.resolve(stopping).then(() => resolve(outcome));
     });
   });
   if (temp) await removeTempFolder(temp).catch((err) => fs.writeSync(fd, `minions: could not remove the temporary folder ${temp}: ${err.message}\n`));
