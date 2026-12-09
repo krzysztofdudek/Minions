@@ -1,7 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { PerformanceObserver } from 'node:perf_hooks';
 import { execFile } from 'node:child_process';
 import { withEnv, SCRIPT, boardOf, until, explainFailure } from './helpers.mjs';
 import { makeServer, STATE_MOMENT } from '../lib/server.mjs';
@@ -36,7 +38,7 @@ const get = async (url, p) => {
   const answer = performance.now() - t0;
   const body = await r.text();
   const ms = performance.now() - t0;
-  return { ms, answer, read: ms - answer, status: r.status, body, headers: r.headers };
+  return { t0, ms, answer, read: ms - answer, status: r.status, body, headers: r.headers };
 };
 
 const land = (e, title) => new Promise((done, fail) => execFile(process.execPath, [SCRIPT, 'add', title, '--c', '[see] ok', '--words', 'w'], { cwd: e.dir, env: e.env(), encoding: 'utf8' }, (err) => (err ? fail(err) : done())));
@@ -48,12 +50,65 @@ const bigBoard = (e) => {
   e.ok(['add', '--file', bulk]);
 };
 
-function timingText(timed) {
+// what the machine and this process did while the requests ran, so that a slow request on a CI machine names its cause:
+// this thread held up (a gap in its own timer, a pause to collect garbage) or the machine busy with other work
+function watching() {
+  const gaps = [];
+  const gcs = [];
+  const loads = [];
+  let last = performance.now();
+  const tick = setInterval(() => {
+    const now = performance.now();
+    if (now - last > 50) gaps.push({ at: last, ms: now - last });
+    last = now;
+  }, 10);
+  tick.unref();
+  const busy = (cpus) => cpus.reduce((a, c) => a + c.times.user + c.times.nice + c.times.sys + c.times.irq, 0);
+  const all = (cpus) => cpus.reduce((a, c) => a + Object.values(c.times).reduce((x, y) => x + y, 0), 0);
+  let prev = { at: performance.now(), cpus: os.cpus(), own: process.cpuUsage() };
+  const sample = setInterval(() => {
+    const at = performance.now();
+    const cpus = os.cpus();
+    const own = process.cpuUsage();
+    const total = all(cpus) - all(prev.cpus);
+    const wall = (at - prev.at) * 1000;
+    loads.push({ from: prev.at, to: at, machine: total > 0 ? (busy(cpus) - busy(prev.cpus)) / total : 0, own: wall > 0 ? (own.user + own.system - prev.own.user - prev.own.system) / wall : 0 });
+    prev = { at, cpus, own };
+  }, 250);
+  sample.unref();
+  const gc = new PerformanceObserver((list) => {
+    for (const x of list.getEntries()) gcs.push({ at: x.startTime, ms: x.duration });
+  });
+  gc.observe({ entryTypes: ['gc'] });
+  return {
+    stop() {
+      clearInterval(tick);
+      clearInterval(sample);
+      gc.disconnect();
+    },
+    during(t0, ms) {
+      const within = (at) => at >= t0 && at <= t0 + ms;
+      const gap = Math.max(0, ...gaps.filter((g) => within(g.at + g.ms)).map((g) => g.ms));
+      const paused = gcs.filter((g) => within(g.at));
+      const near = loads.filter((l) => l.to >= t0 && l.from <= t0 + ms + 250);
+      const pct = (x) => `${Math.round(x * 100)}%`;
+      const load = near.length ? `machine busy ${near.map((l) => pct(l.machine)).join('/')}, this process ${near.map((l) => pct(l.own)).join('/')} of one core` : 'no load sample';
+      return `this thread's longest gap ${Math.round(gap)} ms, ${paused.length} garbage pauses of ${Math.round(paused.reduce((a, g) => a + g.ms, 0))} ms, ${load}`;
+    },
+    summary() {
+      const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+      const machine = loads.map((l) => l.machine);
+      return `over the minute: ${os.cpus().length} cores, the machine busy ${Math.round(mean(machine) * 100)}% on average and ${Math.round(Math.max(0, ...machine) * 100)}% at most, this thread held up over 50 ms ${gaps.length} times (longest ${Math.round(Math.max(0, ...gaps.map((g) => g.ms)))} ms), ${gcs.length} garbage pauses (longest ${Math.round(Math.max(0, ...gcs.map((g) => g.ms)))} ms)`;
+    },
+  };
+}
+
+function timingText(timed, watched) {
   const worst = (key) => Math.round(Math.max(...timed.map((t) => t[key])));
   const slow = timed.filter((t) => t.ms > 200).sort((a, b) => b.ms - a.ms);
-  const lines = slow.slice(0, 20).map((t) => `  ${t.ask}: ${Math.round(t.ms)} ms in all, sending the answer ${Math.round(t.answer)} ms, reading the table ${Math.round(t.read)} ms`);
+  const lines = slow.slice(0, 20).map((t) => `  ${t.ask}: ${Math.round(t.ms)} ms in all, sending the answer ${Math.round(t.answer)} ms, reading the table ${Math.round(t.read)} ms (${t.size} characters, packed as ${t.enc ?? 'nothing'}); ${watched.during(t.t0, t.ms)}`);
   if (slow.length > 20) lines.push(`  and ${slow.length - 20} more`);
-  return [`over the minute, sending the answer took at most ${worst('answer')} ms and reading the table at most ${worst('read')} ms`, 'requests over 200 ms, slowest first:', ...lines].join('\n');
+  return [`over the minute, sending the answer took at most ${worst('answer')} ms and reading the table at most ${worst('read')} ms`, watched.summary(), 'requests over 200 ms, slowest first:', ...lines].join('\n');
 }
 
 test('newestEventN: the highest number is read from what was appended since the last call, and a line still being written waits', withEnv({}, (e) => {
@@ -116,21 +171,23 @@ test('state: the page and its state answer every request within 200 ms for a min
     const slowest = [];
     const timed = [];
     const statuses = [];
+    const watched = watching();
     const end = Date.now() + 60000;
     for (let i = 0; Date.now() < end; i += 1) {
       const ask = asks[i % asks.length];
       const r = await get(url, ask);
       slowest.push(r.ms);
-      timed.push({ ask, ms: r.ms, answer: r.answer, read: r.read });
+      timed.push({ ask, t0: r.t0, ms: r.ms, answer: r.answer, read: r.read, size: r.body.length, enc: r.headers.get('content-encoding') });
       statuses.push(r.status);
       await sleep(50);
     }
+    watched.stop();
     writing = false;
     await writer;
     const over = slowest.filter((ms) => ms > 200).length;
     assert.ok(landed >= 10, `only ${landed} changes landed in the minute`);
     assert.ok(statuses.every((s) => s === 200), 'every request answered');
-    assert.equal(over, 0, `${over} of ${slowest.length} requests took more than 200 ms (slowest ${Math.round(Math.max(...slowest))} ms)\n${timingText(timed)}`);
+    assert.equal(over, 0, `${over} of ${slowest.length} requests took more than 200 ms (slowest ${Math.round(Math.max(...slowest))} ms)\n${timingText(timed, watched)}`);
     let after = await ready();
     for (let i = 0; i < 100 && after !== before + landed; i += 1) {
       await sleep(100);
