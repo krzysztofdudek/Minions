@@ -5,6 +5,7 @@ import { finishedCheckouts } from './batches.mjs';
 import { dockerSync, removeDevContainers } from './containers.mjs';
 import { worktreeList } from './git.mjs';
 import { killTree, STARTER } from './runs.mjs';
+import { endedRunProcesses } from './marks.mjs';
 import { sweepT3Checkouts } from './t3checkouts.mjs';
 import { pidAlive, plural, readJson, realpath, processCache, sleepSync, writeJson } from './util.mjs';
 import { localDir } from './store.mjs';
@@ -270,9 +271,14 @@ export function leftovers(ctx, { dry = false, t3 = false } = {}) {
     c.folders += 1;
     lines.push(`${dry ? 'would remove' : 'removed'} the test folder ${dir}`);
   }
-  const left = processLeftovers(ctx.root);
-  if (!dry) stopLeft(left.map((p) => p.pid));
-  for (const p of left) {
+  const ended = endedRunProcesses(ctx.root);
+  const orphans = processLeftovers(ctx.root).filter((p) => !ended.some((x) => x.pid === p.pid));
+  if (!dry) stopLeft([...ended, ...orphans].map((p) => p.pid));
+  for (const p of ended) {
+    c.processes += 1;
+    lines.push(`${dry ? 'would stop' : 'stopped'} process ${p.pid}, whose run has ended: ${p.cmd.slice(0, 160)}`);
+  }
+  for (const p of orphans) {
     c.processes += 1;
     lines.push(`${dry ? 'would stop' : 'stopped'} process ${p.pid}, whose starter ${p.starter} is gone: ${p.cmd.slice(0, 160)}`);
   }
