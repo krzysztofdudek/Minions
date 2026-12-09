@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { copyProbeCommand } from '../lib/runs.mjs';
-import { git, POSIX_SHELL, shellPath } from './helpers.mjs';
+import { git, markRunnable, POSIX_SHELL, shellPath } from './helpers.mjs';
 
 const made = [];
 after(() => {
@@ -42,11 +42,11 @@ function shim(log) {
   made.push(bin);
   const file = path.join(bin, 'devcontainer');
   fs.writeFileSync(file, `#!/bin/sh\ncase "$1" in\n  up) echo "up $3 $([ -d "$3" ] && echo there || echo missing)" >> ${JSON.stringify(log)}; exit 0 ;;\n  exec) shift; [ "$1" = --workspace-folder ] && { cd "$2" || exit 1; shift 2; }; while [ "$1" = --remote-env ]; do export "$2"; shift 2; done; exec "$@" ;;\n  *) exit 2 ;;\nesac\n`);
-  fs.chmodSync(file, 0o755);
+  markRunnable(file);
   // the container's timeout(1) bounds a probe there; a macOS host has none, so this stand-in only runs the command
   const limit = path.join(bin, 'timeout');
   fs.writeFileSync(limit, '#!/bin/sh\n[ "$1" = -k ] && shift 2\nshift\nexec "$@"\n');
-  fs.chmodSync(limit, 0o755);
+  markRunnable(limit);
   return `${bin}${path.delimiter}${process.env.PATH}`;
 }
 

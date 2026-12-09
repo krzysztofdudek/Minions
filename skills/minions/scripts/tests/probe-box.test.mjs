@@ -6,7 +6,7 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { spawn, spawnSync } from 'node:child_process';
 import { probeBox, containerCommand, probeCommand } from '../lib/runs.mjs';
-import { git, POSIX_SHELL, shellPath } from './helpers.mjs';
+import { git, markRunnable, POSIX_SHELL, shellPath } from './helpers.mjs';
 
 const made = [];
 after(() => {
@@ -36,11 +36,11 @@ function shimPath() {
   made.push(bin);
   const file = path.join(bin, 'devcontainer');
   fs.writeFileSync(file, '#!/bin/sh\ncase "$1" in\n  up) [ -n "$UP_FAILS" ] && exit 1; exit 0 ;;\n  exec) shift; [ "$1" = --workspace-folder ] && { cd "$2" || exit 1; shift 2; }; while [ "$1" = --remote-env ]; do export "$2"; shift 2; done; exec "$@" ;;\n  *) exit 2 ;;\nesac\n');
-  fs.chmodSync(file, 0o755);
+  markRunnable(file);
   // the container's timeout(1) bounds a probe there; a macOS host has none, so this stand-in only runs the command
   const limit = path.join(bin, 'timeout');
   fs.writeFileSync(limit, '#!/bin/sh\n[ "$1" = -k ] && shift 2\nshift\nexec "$@"\n');
-  fs.chmodSync(limit, 0o755);
+  markRunnable(limit);
   return `${bin}${path.delimiter}${process.env.PATH}`;
 }
 
@@ -144,12 +144,9 @@ function containerShims() {
   const log = path.join(bin, 'calls.log');
   fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh\necho "docker $*" >> ${JSON.stringify(log)}\ncase "$1" in\n  ps) echo running-container ;;\n  inspect) echo /elsewhere ;;\nesac\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(bin, 'devcontainer'), `#!/bin/sh\necho "devcontainer $*" >> ${JSON.stringify(log)}\n`, { mode: 0o755 });
+  for (const name of ['docker', 'devcontainer']) markRunnable(path.join(bin, name));
   // the tool starts docker itself, and Windows finds it only by an extension: the stub runs through bash beside a .cmd
-  if (process.platform === 'win32') {
-    fs.writeFileSync(path.join(bin, 'docker.cmd'), '@bash "%~dp0docker" %*\r\n');
-    // a probe's bash finds a file without an extension only when it is marked executable, which the mode above does not do on Windows
-    for (const name of ['docker', 'devcontainer']) spawnSync(POSIX_SHELL, ['-c', `chmod +x "${shellPath(path.join(bin, name))}"`]);
-  }
+  if (process.platform === 'win32') fs.writeFileSync(path.join(bin, 'docker.cmd'), '@bash "%~dp0docker" %*\r\n');
   return { path: `${bin}${path.delimiter}${process.env.PATH}`, log };
 }
 
@@ -177,8 +174,16 @@ test('a probe whose running dev container lacks a folder it needs stops nothing:
 const LEAVE = "import fs from 'node:fs';\nimport { spawn } from 'node:child_process';\nconst c = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', detached: true });\nc.unref();\nfs.writeFileSync(process.env.PID_FILE, String(c.pid));\n";
 const STAY = `${LEAVE}setTimeout(() => {}, 60000);\n`;
 
-// a process that is alive: a zombie has ended, and reads as ended; a macOS host has no /proc, so there ps reads the state
+// a process that is alive: a zombie has ended, and reads as ended; a macOS host has no /proc, so there ps reads the state; Windows has neither, so a signal of 0 asks whether it exists
 function alive(pid) {
+  if (process.platform === 'win32') {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (e) {
+      return e.code === 'EPERM';
+    }
+  }
   if (process.platform === 'linux') {
     try {
       return !/^State:\s+Z/m.test(fs.readFileSync(`/proc/${pid}/status`, 'utf8'));
