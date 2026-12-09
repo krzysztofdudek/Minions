@@ -12,6 +12,7 @@ import { gapDuring } from './rounds.mjs';
 import { clockMs, realMs } from './clock.mjs';
 import { openPlainCall } from './plain.mjs';
 import { reserveCheckCopy, makeCheckCopy, endCheckCopy } from './batches.mjs';
+import { takeSuite, IN_SUITE } from './suites.mjs';
 
 const UNCAUGHT_HOOK = fileURLToPath(new URL('./uncaught.cjs', import.meta.url));
 
@@ -176,6 +177,24 @@ export async function execMain(arg, parent = null) {
   } else if (spec.lock) {
     release = takeExclusive(spec.lock, spec.check);
   }
+  let suiteFree = null;
+  if (spec.suite && !process.env[IN_SUITE]) {
+    const say = (text) => {
+      process.stderr.write(`${text}\n`);
+      try { fs.appendFileSync(spec.log, `${text}\n`); } catch {}
+    };
+    suiteFree = await takeSuite(process.env, spec.suite, { say, gone: () => !!parent && parentGone(parent) });
+    if (!suiteFree) {
+      if (release) release();
+      removeFiles([spec.result, spec.log, spec.parent ? specFile : null]);
+      return 0;
+    }
+  }
+  const free = () => {
+    if (suiteFree) suiteFree();
+    suiteFree = null;
+    if (release) release();
+  };
   const started = realMs();
   // the engine started this wrapper as the leader of its own group: an agent kept in that group can be stopped through the recorded pid even when the wrapper dies before it writes the agent's
   const inGroup = !!spec.group && process.platform !== 'win32';
@@ -190,7 +209,7 @@ export async function execMain(arg, parent = null) {
     } catch (e) {
       fs.writeSync(fd, `minions: could not make the folder the check runs in: ${e.message}\n`);
       fs.closeSync(fd);
-      if (release) release();
+      free();
       writeResult(spec.result, { exit: 1, signal: null, timedOut: false, secs: 0 });
       return 0;
     }
@@ -209,7 +228,7 @@ export async function execMain(arg, parent = null) {
     try {
       const code = spec.code ? process.env.MINIONS_REVIEW_CODE : null;
       const fill = (s) => (code ? String(s).split(CODE_MARK).join(code) : s);
-      const own = withAgentEnv(withoutCode(process.env), spec.set, spec.bin);
+      const own = withAgentEnv(withoutCode(process.env), spec.suite ? { ...spec.set, [IN_SUITE]: '1' } : spec.set, spec.bin);
       if (parent && spec.set?.MINIONS_ROOT) own[STARTER] = `${parent}@${spec.set.MINIONS_ROOT}`;
       const scoped = temp ? { ...own, TMPDIR: temp, TMP: temp, TEMP: temp } : own;
       const env = code ? { ...scoped, MINIONS_REVIEW_CODE: code } : watch ? withUncaughtHook(scoped, watch) : scoped;
@@ -273,7 +292,7 @@ export async function execMain(arg, parent = null) {
     const g = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: spec.cwd, encoding: 'utf8', windowsHide: true });
     result.commit = g.status === 0 ? g.stdout.trim() : null;
   }
-  if (release) release();
+  free();
   if (orphaned || (parent && parentGone(parent))) {
     removeFiles([spec.result, spec.log, spec.parent ? specFile : null]);
     return 0;
@@ -328,7 +347,21 @@ function batchWorktree(ctx, o, top) {
   return !!x && !x.here && !!x.worktree && samePath(x.worktree, top);
 }
 
-function execOnce(ctx, { cmd, cwd, timeout, lock, check, log, checkCopy }) {
+// a run of a configured check is a full suite and takes a place among the machine's suites; a landing's, a gate's or a release's check goes ahead of a worker's proof run
+function suiteOf(ctx, o) {
+  if (o.probe || o.check === 'probe') return undefined;
+  const b = ctx.board();
+  if (!b.config.check(o.check)) return undefined;
+  const of = (o.group ?? (o.batch ? [o.batch] : [])).map((id) => b.label(id)).join(' ');
+  const first = o.where === 'landing' || o.where === 'target';
+  const what = o.where === 'landing' ? `the landing check ${o.check}${of ? ` of ${of}` : ''}`
+    : o.where === 'target' ? `check ${o.check} on the target${of ? ` for the landing of ${of}` : ''}`
+      : o.where === 'review' ? `check ${o.check} of a review`
+        : `check ${o.check}${of ? ` of ${of}` : ''}`;
+  return { what, board: path.basename(ctx.root), first };
+}
+
+function execOnce(ctx, { cmd, cwd, timeout, lock, check, log, checkCopy, suite }) {
   const token = randomBase36(10);
   const dir = ownerOnlyDir(ctx.local('runs'));
   const specFile = path.join(dir, `.x-${token}.json`);
@@ -336,7 +369,7 @@ function execOnce(ctx, { cmd, cwd, timeout, lock, check, log, checkCopy }) {
   // the wait is told by this process, whose output reaches the person at the terminal and whoever runs the tool inside its own process; the wrapper then takes the lock over, since it and its check can outlive this process when it is killed
   const release = lock ? takeExclusive(lock, check) : null;
   try {
-    writeJson(specFile, { cmd, cwd, set: runSet(ctx, checkCopy?.wt ?? cwd), shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, check, lock: lock ?? undefined, handover: release?.token, parent: process.pid, checkCopy }, { mode: 0o600 });
+    writeJson(specFile, { cmd, cwd, set: runSet(ctx, checkCopy?.wt ?? cwd), shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, check, lock: lock ?? undefined, handover: release?.token, parent: process.pid, checkCopy, suite }, { mode: 0o600 });
     runToEnd(process.execPath, [SCRIPT, '_exec', specFile], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: inherited(ctx) });
   } finally {
     if (release) release();
@@ -378,13 +411,14 @@ export function runCommand(ctx, o) {
   const runsDir = ownerOnlyDir(ctx.local('runs'));
   const tmpLog = path.join(runsDir, `.log-${randomBase36(10)}.log`);
   const lock = o.exclusive ? exclusiveLockDir(o.check) : null;
+  const suite = suiteOf(ctx, o);
 
   if (o.detach) {
     const [ev] = ctx.append([(prev, nextNo) => {
       const no = nextNo('run');
       const log = path.join(runsDir, `R${no}.log`);
       const specFile = path.join(runsDir, `R${no}.json`);
-      writeJson(specFile, { cmd, cwd, set: runSet(ctx, copy ? copy.wt : cwd), shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top, started: clockMs(), limitRerun: !!o.limitRerun, checkCopy: copy ?? undefined }, { mode: 0o600 });
+      writeJson(specFile, { cmd, cwd, set: runSet(ctx, copy ? copy.wt : cwd), shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top, started: clockMs(), limitRerun: !!o.limitRerun, checkCopy: copy ?? undefined, suite }, { mode: 0o600 });
       const child = spawn(process.execPath, [SCRIPT, '_exec', `R${no}`], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...inherited(ctx), MINIONS_ROOT: ctx.root } });
       child.unref();
       return {
@@ -405,7 +439,7 @@ export function runCommand(ctx, o) {
   for (let i = 0; i < attempts; i++) {
     if (i > 0) fs.appendFileSync(tmpLog, `\nminions: attempt ${i + 1} of ${attempts}\n`);
     const started = clockMs();
-    r = execOnce(ctx, { cmd, cwd, timeout: o.timeout, lock, check: o.check, log: tmpLog, checkCopy: copy ?? undefined });
+    r = execOnce(ctx, { cmd, cwd, timeout: o.timeout, lock, check: o.check, log: tmpLog, checkCopy: copy ?? undefined, suite });
     if (r.exit === 0) {
       if (sawRed) flaky = true;
       break;
