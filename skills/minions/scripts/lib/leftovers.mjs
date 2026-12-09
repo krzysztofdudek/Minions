@@ -249,7 +249,7 @@ function countsLine(c, { dry = false } = {}) {
   return `leftovers of ended work: ${parts.length ? `${dry ? 'found' : 'removed'} ${parts.join(', ')}` : dry ? 'found none' : 'nothing to remove'}${kept}`;
 }
 
-// Finds what ended work left on this machine; without dry, removes it. Work still running and a copy holding work found nowhere else stay.
+// Finds what ended work left on this machine; without dry, removes it. Work still running stays, and so does a cancelled batch's copy holding work found nowhere else while one of its cards is open.
 export function leftovers(ctx, { dry = false, t3 = false } = {}) {
   const c = { checkouts: 0, branches: 0, containers: 0, images: 0, folders: 0, processes: 0, kept: 0 };
   const lines = [];
