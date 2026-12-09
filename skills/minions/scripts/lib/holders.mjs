@@ -298,6 +298,8 @@ export class Holders {
     const cards = b.cardsOf(x.active);
     const wait = b.answerWait(x);
     if (wait) return this.question(wait.question);
+    const after = b.cardWait(x);
+    if (after) return this.behindCard(after.on);
     if (handHeld(b, x, this.nowMs)) {
       const h = handHolder(b, x);
       return held(`worker ${x.worker}, handed it by the session ${sessionName(h.by, h.via)}`);

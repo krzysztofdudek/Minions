@@ -144,3 +144,37 @@ test('an answer the lead gives to a question that holds a card, with no scope, r
   e.ok(['dispatch', '1']);
   assert.match(e.ok(['brief', 'B1']), /which menu, the top or the side one\? Answer: the top menu/);
 }));
+
+const WAITS = `${HEAD}const once = path.join(process.env.MINIONS_ROOT, '..', 'stuck-' + label);
+fs.writeFileSync(fs.existsSync(once) ? 'again-' + label + '.txt' : 'work-' + label + '.txt', 'x\\n');
+git('add', '-A');
+git('commit', '-q', '-m', 'work');
+if (label === 'B1' && !fs.existsSync(once)) {
+  fs.writeFileSync(once, '');
+  fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({ cards: { 1: { state: 'stuck', note: 'card 1 can be checked only once card 2 is done' } } }));
+  m('report', 'B1');
+} else m('report', label, '--done', 'all');
+`;
+
+test('a card that stopped in its batch and is then made to wait for another card rests with its batch, which gives up its area; its worker goes on once that card is done', withEnv({}, async (e) => {
+  setup(e, { worker: WAITS });
+  e.ok(['add', '--tag', 'feature:work', 'first piece', '--c', 'works', '--area', 'ui', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'second piece', '--c', 'works', '--area', 'ui', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  await settle(e);
+  assert.equal(e.json(['show', 'B1']).state, 'back');
+  e.ok(['edit', '1', '--after', '2', '--words', 'it waits for the second piece']);
+  e.ok(['answer', 'Q1', 'it waits for card 2']);
+  assert.deepEqual(coming(e).filter((x) => x[0] === 'worker' && x[1] === 'B1'), [['worker', 'B1', 'card 2 to be done']]);
+  assert.match(e.ok(['next']), /B1 waits: card 1 waits for card 2 to be done; its worker continues in the same checkout once it is/);
+  const t1 = tick(e);
+  assert.doesNotMatch(t1, /started on B1/);
+  assert.match(t1, /B2 dispatched/);
+  await settle(e);
+  assert.match(tick(e), /worker w1 started on B1/);
+  assert.equal(e.json(['show', '2']).column, 'done');
+  await settle(e);
+  tick(e);
+  assert.equal(e.json(['show', '1']).column, 'done');
+  assert.ok(fs.existsSync(path.join(e.dir, 'again-B1.txt')));
+}));
