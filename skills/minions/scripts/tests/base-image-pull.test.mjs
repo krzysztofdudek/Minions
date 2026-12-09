@@ -39,7 +39,7 @@ esac`);
   const r = spawnSync('sh', [path.join(e.dir, 'scripts', 'test.sh')], {
     cwd: e.dir,
     encoding: 'utf8',
-    env: e.env({ PATH: [bin, process.env.PATH].join(path.delimiter) }),
+    env: e.env({ PATH: [bin, process.env.PATH].join(path.delimiter), MINIONS_DEV_CONTAINER: undefined }),
   });
   const log = fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim().split('\n') : [];
   return { code: r.status, all: r.stdout + r.stderr, calls: log };

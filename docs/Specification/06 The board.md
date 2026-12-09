@@ -115,6 +115,7 @@ A stale requirement is **suspended** until it is agreed again (`accept 13 --word
 While suspended, no card is built toward it and no reviewer enforces it.
 `show` says `stale: agreed under the earlier text of requirement 12; suspended: …`, and `requirements` gives it the stage `stale`.
 Every card cut from it that is not in a batch, landed or done is held (`blocked by: requirement 13, stale: suspended until it is agreed again, rewritten or pruned`).
+A branch pruning in force (`prune --branch`) holds the same way every card it reaches that is not in a batch, landed or done (`blocked by: requirement 12, pruned by X1`), until it is lifted or ends; a situation pruning holds nothing, and the cards it reaches carry its sentence in their briefs.
 A worker's brief marks it where the card came from it, and says the card's own criteria are what the worker delivers.
 A reviewer's brief lists it under `Suspended, not yours to enforce`, and a finding that names it as what the work breaks is refused.
 `next` shows each stale requirement and each change that waits (`C1 waits: …`); the engine takes neither.

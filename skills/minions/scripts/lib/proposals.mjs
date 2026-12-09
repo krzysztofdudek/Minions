@@ -49,13 +49,13 @@ export function prunedOf(b, raw) {
   return { pruning: x };
 }
 
-// the pruning a finding falls under: the one it names, else, for a proposal, the nearest in force over the branch it would hang on
+// the pruning a finding falls under: the one it names, else, for a proposal, the nearest branch pruning in force over the branch it would hang on; a situation pruning closes only what names it
 export function pruningOf(b, f, { cards, tags }) {
   if (f.pruned) return b.prunings.get(f.pruned.id ?? f.pruned) ?? null;
   if (!proposes(f)) return null;
   const to = f.addsTo ? b.cards.get(f.addsTo.id ?? f.addsTo) : null;
-  if (to && isProposal(to)) return b.pruningsOver({ cards: [to], tags: [] })[0] ?? null;
-  return b.pruningsOver({ cards, tags })[0] ?? null;
+  if (to && isProposal(to)) return b.pruningsOver({ cards: [to], tags: [], branch: true })[0] ?? null;
+  return b.pruningsOver({ cards, tags, branch: true })[0] ?? null;
 }
 
 export function knockEvent(b, p, f, from) {

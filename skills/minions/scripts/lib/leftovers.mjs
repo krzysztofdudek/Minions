@@ -6,7 +6,8 @@ import { dockerSync, removeDevContainers } from './containers.mjs';
 import { worktreeList } from './git.mjs';
 import { killTree, STARTER } from './runs.mjs';
 import { sweepT3Checkouts } from './t3checkouts.mjs';
-import { pidAlive, plural, realpath, processCache, sleepSync } from './util.mjs';
+import { pidAlive, plural, readJson, realpath, processCache, sleepSync, writeJson } from './util.mjs';
+import { localDir } from './store.mjs';
 import { realMs } from './clock.mjs';
 
 // the folders the tool, its probes and its test suites make in the system's temporary folder
@@ -281,8 +282,15 @@ export function leftovers(ctx, { dry = false, t3 = false } = {}) {
 }
 
 const lastSweep = processCache();
-const keptSaid = processCache();
 let t3Since = null;
+
+// what the sweep last said about the checkouts it keeps, kept on this machine: a restarted engine repeats it only when the set changes
+const saidFile = (root) => localDir(root, 'sweep.json');
+
+function keptSaidOf(root) {
+  const said = readJson(saidFile(root), null);
+  return typeof said?.kept === 'string' ? said.kept : null;
+}
 
 // The engine's pass: the first one of an engine process and then one every ten minutes; T3's checkouts once an hour, as T3 is asked about each agent.
 export function sweepDue(root, now = realMs()) {
@@ -300,10 +308,11 @@ export function engineSweep(ctx, now = realMs()) {
   const said = [];
   if (r.found) said.push(r.line);
   const keptKey = r.kept.join('\n');
-  if (r.kept.length && keptSaid.get(ctx.root) !== keptKey) {
+  const was = keptSaidOf(ctx.root);
+  if (r.kept.length && was !== keptKey) {
     if (!r.found) said.push(r.line);
     said.push(...r.kept);
   }
-  keptSaid.set(ctx.root, keptKey);
+  if (was !== keptKey) writeJson(saidFile(ctx.root), { kept: keptKey });
   return said;
 }

@@ -44,7 +44,7 @@ function world(e, dir) {
   e.ok(['decide', 'keep it small', '--scope', 'worker', '--words', 'small'], at);
   e.ok(['add', 'invoices add up', '--kind', 'requirement', '--tag', 'release:1', '--words', 'we promise this'], at);
   e.ok(['add', 'invoice totals', '--from', '6', '--c', '[see] ok', '--words', 'w'], at);
-  e.ok(['prune', '6', 'invoices on paper', '--why', 'all go by e-mail', '--words', 'bez papieru'], at);
+  e.ok(['prune', '--branch', '6', 'invoices on paper', '--why', 'all go by e-mail', '--words', 'bez papieru'], at);
 }
 
 const CONTROLS = 'button, a[href], [data-act], [data-dlg], summary, [role="button"], [role="tab"], input[type="checkbox"], input[type="radio"]';
