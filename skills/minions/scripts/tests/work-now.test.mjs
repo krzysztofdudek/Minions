@@ -295,10 +295,38 @@ test('the line reads as the design says when the engine is off, when a session l
 
     const ran = start(e, 'worker', id(e, 'batch', Number(batch(e, 8).label.slice(1))));
     append(e.dir, { by: 'engine' }, [{ do: 'agent.end', agent: e.events().find((x) => x.do === 'agent.start' && `A${x.no}` === ran).id, state: 'limit', limit: 'the usage limit is reached' }]);
-    await until(page, '#now .nowl .nt', /^Agents cannot run: .+ · next try at \d\d:\d\d$/);
+    await until(page, '#now .nowl .nt', /^Agents cannot run: .+ · next try at (\d{1,2} [A-Z][a-z]{2} )?\d\d:\d\d$/);
     assert.equal(await page.$eval('#now', (x) => x.classList.contains('warn')), true, 'in amber');
   } finally {
     await browser.close();
+    await stopServer(e, child);
+  }
+}));
+
+test('the line names the day of the next try only when that try falls on another day than the page clock', { skip }, withEnv({}, async (e) => {
+  const { worker, reviewer, lead } = board(e, { engine: false });
+  for (const a of [worker, reviewer, lead]) end(e, a);
+  e.ok(['engine', 'on', '--words', 'go']);
+  const ran = start(e, 'worker', id(e, 'batch', Number(batch(e, 8).label.slice(1))));
+  append(e.dir, { by: 'engine' }, [{ do: 'agent.end', agent: e.events().find((x) => x.do === 'agent.start' && `A${x.no}` === ran).id, state: 'limit', limit: 'the usage limit is reached' }]);
+  const endAt = Date.parse(e.events().filter((x) => x.do === 'agent.end').pop().at);
+  const next = endAt + 30 * 60 * 1000;
+  const startOfDay = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const { child, url } = await serve(e);
+  const check = async (clockAt, shape) => {
+    const { browser, page } = await open(url, 1440, 900);
+    try {
+      await page.clock.setFixedTime(new Date(clockAt));
+      await page.goto(url + '#/work?now');
+      await until(page, '#now .nowl .nt', shape);
+    } finally {
+      await browser.close();
+    }
+  };
+  try {
+    await check(startOfDay(next) - 10 * 60 * 1000, /^Agents cannot run: .+ · next try at \d{1,2} [A-Z][a-z]{2} \d\d:\d\d$/);
+    await check(Math.max(next - 5 * 60 * 1000, startOfDay(next)), /^Agents cannot run: .+ · next try at \d\d:\d\d$/);
+  } finally {
     await stopServer(e, child);
   }
 }));
