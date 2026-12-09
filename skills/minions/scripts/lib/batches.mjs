@@ -123,7 +123,7 @@ export function worktreePath(ctx, repoDir, name) {
 export function landLock(ctx, repoDir, { waitMs = 4 * 3600 * 1000 } = {}) {
   const dir = path.join(commonDir(repoDir), 'minions-land.lock');
   const release = dirLock(dir, { waitMs, staleMs: null, pidCheck: true, onWait: (pid) => process.stderr.write(`waiting for the landing lock of ${repoDir}${pid ? ` (pid ${pid})` : ''}\n`) });
-  ctx.invalidate();
+  ctx?.invalidate();
   return release;
 }
 
@@ -1880,6 +1880,67 @@ export function checkApart(ctx, batch, repoDir, commit, lines = []) {
   }
 }
 
+// a check of a batch runs in a folder of its own: the batch's commit with the files the batch has changed, added or removed copied in. The process that runs the check makes that folder and ends it (execMain), so a sweep clears one only when that process has died.
+export function reserveCheckCopy(ctx, batchDir, name) {
+  const repoDir = mainCheckout(batchDir);
+  return { repoDir, from: batchDir, wt: landingPlace(ctx, repoDir, name.replace(/[^A-Za-z0-9._-]/g, '-')) };
+}
+
+// makes the folder reserveCheckCopy named; it is recorded like a landing's, and held while the process that made it runs. It takes no landing lock: a landing that runs its checks in a batch's checkout holds that lock while it waits for them.
+export function makeCheckCopy({ repoDir, from, wt }) {
+  const hold = dirLock(sweepHold(repoDir, wt), { waitMs: 0, staleMs: null, pidCheck: true });
+  const copy = { repoDir, wt, hold };
+  try {
+    recordCheckout(repoDir, wt, true);
+    git(repoDir, ['worktree', 'add', '-q', '--detach', wt, head(from)]);
+    copyChanges(from, wt);
+  } catch (e) {
+    try {
+      endCheckCopy(copy);
+    } catch {}
+    throw e;
+  }
+  return copy;
+}
+
+// ends a folder makeCheckCopy made, with its containers; the lines say what stays on the disk, and a later landing clears a folder recorded as still there
+export function endCheckCopy({ repoDir, wt, hold }) {
+  try {
+    return endLandingFolder(null, repoDir, wt);
+  } finally {
+    hold();
+  }
+}
+
+// the changes of a batch's checkout, as git status lists them: its committed files are already in the commit the copy starts at
+function copyChanges(from, to) {
+  const r = git(from, ['status', '--porcelain=v1', '-z', '--untracked-files=all'], { raw: true });
+  const parts = r.out.split('\0');
+  const paths = [];
+  for (let i = 0; i < parts.length; i++) {
+    if (!parts[i]) continue;
+    paths.push(parts[i].slice(3));
+    // a rename or a copy names its old path in the next field
+    if (/[RC]/.test(parts[i].slice(0, 2))) paths.push(parts[++i]);
+  }
+  for (const rel of paths) copyPath(from, to, rel);
+}
+
+function copyPath(from, to, rel) {
+  const src = path.join(from, rel);
+  const dst = path.join(to, rel);
+  fs.rmSync(dst, { force: true, recursive: true });
+  let st;
+  try {
+    st = fs.lstatSync(src);
+  } catch {
+    return;
+  }
+  fs.mkdirSync(path.dirname(dst), { recursive: true });
+  if (st.isSymbolicLink()) fs.symlinkSync(fs.readlinkSync(src), dst);
+  else if (st.isFile()) fs.copyFileSync(src, dst);
+}
+
 // a folder of its own at one commit of the target, for a gate that runs beside the landings; it goes with its containers when fn ends
 export function atCommit(ctx, repoDir, name, commit, fn) {
   const wt = landingPlace(ctx, repoDir, name);
@@ -2035,10 +2096,16 @@ function recordedCheckouts(repoDir) {
   return Array.isArray(list) ? list.filter((x) => typeof x === 'string') : [];
 }
 
+// the record is read and written under a lock that nothing holds while it waits for another, so the folders of checks that run side by side are all recorded
 function recordCheckout(repoDir, wt, add) {
-  const list = [...recordedCheckouts(repoDir).filter((x) => x !== wt), ...(add ? [wt] : [])];
-  if (list.length) writeJson(checkoutRecord(repoDir), list);
-  else fs.rmSync(checkoutRecord(repoDir), { force: true });
+  const release = dirLock(path.join(commonDir(repoDir), 'minions-landing-checkouts.lock'), { waitMs: 10000, pidCheck: true });
+  try {
+    const list = [...recordedCheckouts(repoDir).filter((x) => x !== wt), ...(add ? [wt] : [])];
+    if (list.length) writeJson(checkoutRecord(repoDir), list);
+    else fs.rmSync(checkoutRecord(repoDir), { force: true });
+  } finally {
+    release();
+  }
 }
 
 function dirsOf(wt) {

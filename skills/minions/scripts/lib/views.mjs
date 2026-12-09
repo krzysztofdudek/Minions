@@ -38,9 +38,9 @@ import { eventsMark } from './store.mjs';
 import { planChanges } from './planchanges.mjs';
 import { untilText } from './later.mjs';
 import { pruningLines, pruningJson, pruningRow, stageText, hangsText } from './requirements.mjs';
-import { changeLines, changeJson, changeRow } from './changes.mjs';
+import { changeLines, changeJson, changeRow, keepable, touchOf, touchLines, countsText } from './changes.mjs';
 import { showSource, originLines, originJson, sourceRows } from './sources.mjs';
-import { questionSay, tickSay, ideaSay, taskSay, mergeSay, laterSay, sayLine } from './foryou.mjs';
+import { questionSay, tickSay, ideaSay, taskSay, mergeSay, changeSay, laterSay, sayLine } from './foryou.mjs';
 import { saidToday } from './filed.mjs';
 import { planText, changesText, LEVELS } from './planview.mjs';
 import { treeJson } from './worktree.mjs';
@@ -203,16 +203,17 @@ function laterCandidates(b) {
   const questions = b.questionsOpen().filter((q) => q.to === 'owner' && !b.toRewrite(q)).map((q) => ({ kind: 'question', key: `q:${q.id}`, label: `Q${q.no}`, title: q.text, question: q, cards: [], about: [...b.heldCards(q).map((c) => c.id), ...(q.card ? [q.card] : [])] }));
   const prs = b.prBatches().filter((x) => b.ownerMerges(x)).map((x) => ({ kind: 'merge', key: `merge:${x.id}`, label: `B${x.no}`, title: `${prTitle(x.pr.url)} ${b.mergeWaitsOnOwner(x) ? 'can be merged' : 'waits to be merged'} (B${x.no})`, cards: x.active }));
   const tasks = b.cardsIn('owner').map((c) => ({ kind: 'task', key: `task:${c.id}`, label: String(c.no), title: c.title, cards: [c.id] }));
-  return [...questions, ...prs, ...tasks];
+  const changes = b.pendingChanges().filter((ch) => !keepable(ch)).map((ch) => ({ kind: 'change', key: `change:${ch.id}`, label: `C${ch.no}`, title: ch.summary, cards: [] }));
+  return [...questions, ...prs, ...tasks, ...changes];
 }
 
 export function laterTarget(ctx, target, lacking = 'to put off') {
   const b = ctx.board();
   const word = String(target).trim();
   const p = parseLabel(word);
-  const kind = p?.kind === 'question' ? 'question' : p?.kind === 'batch' ? 'merge' : 'task';
+  const kind = p?.kind === 'question' ? 'question' : p?.kind === 'batch' ? 'merge' : p?.kind === 'change' ? 'change' : 'task';
   const ent = ctx.resolve(word, [kind === 'task' ? 'card' : p.kind]);
-  const label = b.label(ent);
+  const label = kind === 'change' ? `C${ent.no}` : b.label(ent);
   const candidates = laterCandidates(b);
   const asked = kind === 'task' ? candidates.find((x) => x.kind === 'question' && x.question?.card === ent.id) : null;
   const found = candidates.find((x) => x.kind === kind && x.label === label) ?? asked;
@@ -1085,9 +1086,14 @@ export function intakeOut(ctx, b, { sentences = Infinity } = {}) {
   return [`${i.label}: ${parts.join(' · ')}${undo}`, ...rules, ...shown.map((l) => `  ${l.text}`), ...(more ? [`  …and ${more} more: ${ctx.m} owner`] : [])];
 }
 
-const OWNER_KIND_ORDER = { question: 0, merge: 1, idea: 2 };
+const OWNER_KIND_ORDER = { question: 0, merge: 1, idea: 2, change: 3 };
 
 export const SAYS = 'he answers an agent with: ';
+
+// a change above waits on him when only his words may apply it (a pruning, a lift, or one his words alone make); the session applies the rest itself or asks him one question about it
+function ownerChanges(b) {
+  return b.pendingChanges().filter((ch) => !keepable(ch) && !b.laterOf(`change:${ch.id}`));
+}
 
 export function ownerItems(ctx) {
   const b = ctx.board();
@@ -1106,8 +1112,13 @@ export function ownerItems(ctx) {
     const look = b.lastLook(x);
     items.push({ kind: 'merge', item: `B${x.no}`, label: `B${x.no}`, name: `B${x.no}`, say: mergeSay(`B${x.no}`), title: `${prTitle(x.pr.url)} can be merged (B${x.no})`, url: x.pr.url, base: x.pr.base ?? b.branchOf(x.repo ?? null), default: null, options: [], since: look.at, holds: cards.length, exhibits: [], ref: x.id, cards, by: look.tool ? 'the tool' : look.by, card: null, look: lookText(b, look), lookParts: lookParts(look), line: `B${x.no} (card${cards.length > 1 ? 's' : ''} ${cards.join(' ')}) can be merged: ${x.pr.url}${(x.pr.base ?? b.branchOf(x.repo ?? null)) !== b.branchOf(x.repo ?? null) ? ` into ${x.pr.base}` : ''} · ${lookText(b, look)}`, cmd: `merge it on the forge; the tool lands it when it finds the work${b.engine.on ? '' : `: ${ctx.m} land B${x.no}`}` });
   }
+  for (const ch of ownerChanges(b)) {
+    const t = touchOf(b, ch);
+    const name = `C${ch.no}`;
+    items.push({ kind: 'change', item: name, label: name, name, say: changeSay(name), title: ch.summary, why: null, default: null, options: [], since: ch.at, holds: 0, exhibits: [], ref: ch.id, cards: [], by: ch.by, card: null, touches: touchLines(b, t), line: `${name} · change above: ${ch.summary} · touches ${countsText(t)}`, cmd: `${ctx.m} change apply ${name} --words "…"`, partLines: [`or drop it: ${ctx.m} change drop ${name} --words "…"`] });
+  }
   for (const c of ownerIdeas(b)) {
-    items.push({ kind: 'idea', item: `${c.no}`, label: `${c.no}`, name: `${c.no}`, say: ideaSay(`${c.no}`), title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `${c.no} · ${isProposal(c) ? `proposal, since ${b.proposalAsks(c).map((x) => x.text).join(', and ')}` : 'idea'} · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, asks: isProposal(c) ? b.proposalAsks(c).map((x) => x.text) : undefined, cmd: `${ctx.m} accept ${c.no} --words "…"`, partLines: [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`] });
+    items.push({ kind: 'idea', item: `${c.no}`, label: `${c.no}`, name: `${c.no}`, say: ideaSay(`${c.no}`, isProposal(c)), title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `${c.no} · ${isProposal(c) ? `proposal, since ${b.proposalAsks(c).map((x) => x.text).join(', and ')}` : 'idea'} · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, asks: isProposal(c) ? b.proposalAsks(c).map((x) => x.text) : undefined, cmd: `${ctx.m} accept ${c.no} --words "…"`, partLines: [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`] });
   }
   items.sort((x, y) => y.holds - x.holds || OWNER_KIND_ORDER[x.kind] - OWNER_KIND_ORDER[y.kind] || Date.parse(x.since) - Date.parse(y.since));
   return items;
@@ -1141,7 +1152,7 @@ function ownWaiting(ctx, t) {
   return { kind: 'task', item: String(c.no), label: String(c.no), name: String(c.no), say: taskSay(String(c.no), t.proposed), title: c.title, plain: c.plain ?? null, proposed: t.proposed, default: null, options: [], since: c.at, holds: t.holds.length, exhibits: [], ref: c.id, cards: [c.no], by: c.by, card: c.no, line: ownTaskLine(ctx, t), cmd };
 }
 
-const NAME_KIND = { question: 'question', tick: 'tick', merge: 'pull request to merge', idea: 'idea', task: 'own task' };
+const NAME_KIND = { question: 'question', tick: 'tick', merge: 'pull request to merge', idea: 'idea', change: 'change above', task: 'own task' };
 
 function namedText(x) {
   return `${x.name} ${x.kind} "${cut(x.title, 50)}"${x.said ? ` (${x.said})` : ''}`;
@@ -1658,7 +1669,7 @@ export function boardJson(ctx) {
     merges: merges(b),
     handed: handedList(ctx),
     owed: openDuties(b).map((d) => dutyJson(b, d)),
-    waiting: ownerItems(ctx).map(({ kind, item, label, name, say, tick, title, default: def, options, parts, since, holds, exhibits, ref, cards, by, card, url, base, look, lookParts: seen, why, plains }) => ({ kind, item, label, name, say, tick, title, default: def, options, ...(kind === 'question' ? { parts } : {}), since, holds, exhibits, ref, cards, by, card, ...(kind === 'merge' ? { url, base, look, lookParts: seen } : {}), ...(kind === 'idea' ? { why, plains } : {}) })),
+    waiting: ownerItems(ctx).map(({ kind, item, label, name, say, tick, title, default: def, options, parts, since, holds, exhibits, ref, cards, by, card, url, base, look, lookParts: seen, why, plains, touches }) => ({ kind, item, label, name, say, tick, title, default: def, options, ...(kind === 'question' ? { parts } : {}), since, holds, exhibits, ref, cards, by, card, ...(kind === 'merge' ? { url, base, look, lookParts: seen } : {}), ...(kind === 'idea' ? { why, plains } : {}), ...(kind === 'change' ? { touches } : {}) })),
     agents: [...b.agents.values()].filter((a, i, all) => a.state === 'running' || i >= all.length - 20).map((a) => {
       const alive = a.state === 'running' && pidAlive(a.pid);
       return {

@@ -21,7 +21,7 @@ import { printStats } from './views.mjs';
 import { Refusal, UsageError, cut, pidAlive, readJson, readText, samePath } from './util.mjs';
 import { runLogFile } from './carried.mjs';
 import { mentions, mayStay, unheldWaits, unshownWaits, waitIds } from './waits.mjs';
-import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf, startedElsewhere, machineOfAgent, markPaused } from './runners.mjs';
+import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf, continuedRun, startedElsewhere, machineOfAgent, markPaused } from './runners.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { NEXT } from './store.mjs';
 import { limitIn, knownLimits, creditOut, creditLine } from './credit.mjs';
@@ -197,7 +197,8 @@ export function cmdLog(ctx) {
   };
   if (ent.kind_ === 'agent' && !a.bool('raw')) {
     const reader = ctx.board().config.get(`runner.${ent.role}.output`) ?? 'text';
-    const items = narrow(readMessages(reader, text).items.filter((m) => a.bool('all') || !m.service), (m) => printMessage(m).join('\n'));
+    const later = continuedRun(ctx, ent);
+    const items = narrow([...readMessages(reader, text).items.filter((m) => a.bool('all') || !m.service), ...(later ? [later] : [])], (m) => printMessage(m).join('\n'));
     if (ctx.json) return { label: ctx.board().label(ent), items };
     items.forEach((m) => printMessage(m).forEach((l) => ctx.out(l)));
     return;

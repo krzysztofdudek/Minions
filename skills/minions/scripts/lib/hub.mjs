@@ -104,8 +104,8 @@ function itemId(w) {
 function boardItems(ctx, b, key, name) {
   const byNo = cardIndex(b);
   const roles = roleNames(b);
-  const asked = ownerItems(ctx).map(({ kind, item, label, name, say, tick, title, default: def, options, parts, since, holds: held, cards, by, card, url, base, look, lookParts, why, plains }) => (
-    { kind, item, label, name, say, tick, title, default: def, options, ...(kind === 'question' ? { parts } : { url, base, look, lookParts }), ...(kind === 'idea' ? { why, plains } : {}), since, holds: held, cards, by, card }
+  const asked = ownerItems(ctx).map(({ kind, item, label, name, say, tick, title, default: def, options, parts, since, holds: held, cards, by, card, url, base, look, lookParts, why, plains, touches }) => (
+    { kind, item, label, name, say, tick, title, default: def, options, ...(kind === 'question' ? { parts } : { url, base, look, lookParts }), ...(kind === 'idea' ? { why, plains } : {}), ...(kind === 'change' ? { touches } : {}), since, holds: held, cards, by, card }
   ));
   const own = ownJson(b).map((t) => ({
     kind: 'task', item: String(t.no), label: String(t.no), name: t.name, say: t.say, title: t.title, plain: t.plain, why: t.why, proposed: t.proposed, since: t.since,
@@ -481,8 +481,11 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
           return res.end();
         }
         req.url = m[2] + url.search;
+        const acted = req.method === 'POST' && m[2] === '/act';
         const writeHead = res.writeHead;
         res.writeHead = function (status, ...rest) {
+          // a summary held from before the switch would show the old engine for three times its build, seconds on a slow machine
+          if (acted && status === 200) cache.delete(s.root);
           const i = rest.length - 1;
           if (i >= 0 && rest[i] && typeof rest[i] === 'object') rest[i] = framed(rest[i]);
           return writeHead.call(this, status, ...rest);

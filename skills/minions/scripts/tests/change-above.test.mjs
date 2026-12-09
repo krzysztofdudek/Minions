@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, commitFile, codeOf, probeScript } from './helpers.mjs';
+import { withEnv, commitFile, codeOf, probeScript, SCRIPT } from './helpers.mjs';
 
 const PLAIN = 'Invoices would show a wrong total, so a customer pays too much.';
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -157,4 +157,36 @@ test('a requirement agreed under an earlier text above it is stale and suspended
   e.ok(['edit', '1', '--title', 'invoices are right, every time']);
   e.ok(['change', 'apply', 'C3', '--note', 'a wording fix of the same promise']);
   assert.match(e.ok(['show', '6']), /^requirement: agreed · /m, 'a change that alters nothing makes nothing stale');
+}));
+
+test('a change above that only his words apply is on For you under its name C<n>, which he answers with yes, drop or later; a change the session may apply alone is not on it, and putting it off takes it away until it comes back', withEnv({}, (e) => {
+  tree(e);
+  e.ok(['prune', '2', 'credit notes', '--why', 'none are sold yet']);
+  e.ok(['edit', '1', '--plain', 'Every invoice and credit note adds up.']);
+  const waiting = () => e.json(['owner']).waiting;
+
+  const c1 = waiting().find((x) => x.name === 'C1');
+  assert.equal(c1.kind, 'change');
+  assert.deepEqual(c1.say.map((s) => s.said), ['C1: yes', 'C1: drop', 'C1: later']);
+  assert.match(c1.line, /^C1 · change above: prune "credit notes" out of requirement 2 .* · touches 1 requirement, 1 card in work and 2 checks; 2 other cards hang under it$/);
+  assert.deepEqual(c1.touches, ['requirements under it: 2 (agreed)', 'cards in work under it: 3 (B2)', 'checks of those cards: card 3: [run] the total tests pass · P1 of card 3']);
+  assert.equal(waiting().find((x) => x.name === 'C2'), undefined, 'the session may apply it alone, so it is not his to answer');
+
+  const owner = e.ok(['owner']);
+  assert.match(owner, /^\d\. C1 · change above: prune "credit notes" .* {3}→ minions change apply C1 --words "…"$/m);
+  assert.match(owner, /^ {3}or drop it: minions change drop C1 --words "…"\n {3}he answers an agent with: C1: yes · C1: drop · C1: later$/m);
+
+  e.ok(['later', 'C1', '--words', 'później']);
+  assert.equal(waiting().find((x) => x.name === 'C1'), undefined, 'put off: it leaves the list until then');
+  assert.deepEqual(e.json(['owner']).later.map((x) => x.label), ['C1']);
+  e.ok(['later', 'C1', '--back', '--words', 'wracam']);
+  assert.ok(waiting().find((x) => x.name === 'C1'), 'brought back: it is on the list again');
+
+  e.ok(['change', 'apply', 'C1', '--words', 'tak']);
+  assert.equal(waiting().find((x) => x.name === 'C1'), undefined, 'his yes applies it, and it leaves the list');
+  assert.equal(waiting().find((x) => x.name === 'C2'), undefined, 'still the session\'s to apply');
+  const skill = fs.readFileSync(path.join(path.dirname(SCRIPT), '..', 'SKILL.md'), 'utf8');
+  assert.match(skill, /`C1: yes` is `change apply C1 --words "…"`/);
+  assert.match(skill, /`C1: drop` is `change drop C1 --words "…"`/);
+  assert.match(skill, /`C1: later` puts it off \(`later C1 --words "…"`\)/);
 }));
