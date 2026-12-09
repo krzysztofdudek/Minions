@@ -2284,7 +2284,7 @@ export function goneCards(b, batch) {
 
 export function leftCommits(b, batch, dir, tip, omitted = []) {
   const left = [...goneCards(b, batch), ...omitted.map((card) => ({ card, to: null, why: 'missing' }))];
-  if (!left.length || !dir || !tip || !revParse(dir, tip)) return [];
+  if (!dir || !tip || !revParse(dir, tip)) return [];
   const t = targetOf(b, batch.repo ?? null);
   const from = revParse(dir, t.ref) ? t.ref : batch.base;
   if (!from) return [];
@@ -2296,11 +2296,29 @@ export function leftCommits(b, batch, dir, tip, omitted = []) {
   });
   const reverted = commits.flatMap((c) => [...c.body.matchAll(/This reverts commit ([0-9a-f]{7,40})/g)].map((m) => m[1]));
   const standing = commits.filter((c) => !reverted.some((r) => c.sha.startsWith(r)));
-  return left.map((l) => ({ ...l, commits: standing.filter((c) => subjectCards(c.subject).includes(String(l.card.no).toLowerCase())) })).filter((l) => l.commits.length);
+  return [...left.map((l) => ({ ...l, commits: standing.filter((c) => subjectCards(c.subject).includes(String(l.card.no).toLowerCase())) })), ...unheldCommits(b, batch, dir, standing)].filter((l) => l.commits.length);
+}
+
+// A batch that stands on another one carries that batch's commits, which land with it. They are not counted here: a stacked batch would be sent back for work it must keep.
+function unheldCommits(b, batch, dir, commits) {
+  const held = new Set([...batch.cards, ...(batch.left ?? []).map((l) => l.card)]);
+  const byNo = new Map([...b.cards.values()].map((c) => [String(c.no).toLowerCase(), c]));
+  const below = [b.batches.get(batch.on)?.tip, batch.onTip].filter((x) => x && revParse(dir, x));
+  const out = new Map();
+  for (const c of commits) {
+    const named = subjectCards(c.subject).map((no) => byNo.get(no)).filter((card) => card && !held.has(card.id));
+    if (!named.length || below.some((x) => isAncestor(dir, c.sha, x))) continue;
+    for (const card of named) {
+      if (!out.has(card.id)) out.set(card.id, { card, to: null, why: null, outside: true, commits: [] });
+      out.get(card.id).commits.push(c);
+    }
+  }
+  return [...out.values()];
 }
 
 export function leftText(b, l) {
-  return `card ${l.card.no} ${l.to ? `went to ${b.label(l.to)}` : `came back to Ready as ${l.why}`}, and its work is still on this branch: ${l.commits.map((c) => `${short(c.sha)} ${cut(c.subject, 60)}`).join(', ')}; take it out (git revert --no-edit ${l.commits.map((c) => short(c.sha)).join(' ')}), commit, report again`;
+  const what = l.outside ? 'is not in this batch' : l.to ? `went to ${b.label(l.to)}` : `came back to Ready as ${l.why}`;
+  return `card ${l.card.no} ${what}, and its work is still on this branch: ${l.commits.map((c) => `${short(c.sha)} ${cut(c.subject, 60)}`).join(', ')}; take it out (git revert --no-edit ${l.commits.map((c) => short(c.sha)).join(' ')}), commit, report again`;
 }
 
 function leftBack(ctx, batch, gone) {
