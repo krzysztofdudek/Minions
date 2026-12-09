@@ -260,14 +260,15 @@ function refsOf(dir) {
   return out;
 }
 
-export function stateSignature(root, env = process.env) {
+// the change part comes from the server's poll and watchers: a state never scans the agent logs for it, since every request would pay for every run
+export function stateSignature(root, env, change) {
   const local = path.join(root, '.minions', 'local');
   let names = [];
   try { names = fs.readdirSync(local).sort(); } catch {}
   const files = [...names.map((n) => path.join(local, n)), path.join(local, 'engine.lock', 'holder.json'), settingsFile(env)];
   const repos = [root, ...Object.values(readJson(path.join(local, 'repos.json'), {}))];
   const refs = repos.map((dir) => refsOf(dir));
-  return [changeSignature(root), ...files.map(stamp), ...refs].join('|');
+  return [change, ...files.map(stamp), ...refs].join('|');
 }
 
 export function aged(board, ms) {
@@ -282,7 +283,7 @@ export function aged(board, ms) {
 
 // The state of a board is built by a worker thread of its own (lib/state-worker.mjs): a build of a busy board takes seconds,
 // and no request of the page may wait for one.
-function stateWorker(root) {
+function stateWorker(root, changeOf) {
   let worker = null;
   let seq = 0;
   let closed = false;
@@ -315,7 +316,7 @@ function stateWorker(root) {
         worker ??= start();
         const id = ++seq;
         pending.set(id, { resolve, reject });
-        worker.postMessage({ ...job, id, root, env: { ...process.env }, clockShift: clockShift() });
+        worker.postMessage({ ...job, id, root, env: { ...process.env }, clockShift: clockShift(), change: changeOf() });
       });
     },
     close() {
@@ -334,9 +335,11 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
   const held = new Map();
   const running = new Map();
   const timers = new Map();
-  const worker = stateWorker(root);
+  // a request never scans the agent logs for the change part: the server's poll and watchers keep it
+  const changeOf = () => (changes ? changes.sig : changeSignature(root));
+  const worker = stateWorker(root, changeOf);
   // details have a thread of their own: a build of the board takes seconds, and a card opened meanwhile must not wait behind it
-  const reader = stateWorker(root);
+  const reader = stateWorker(root, changeOf);
   let drops = 0;
   let builds = 0;
   let closed = false;
@@ -397,7 +400,6 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
   // marked as being rebuilt, since a moment counts its changes from its own start. Only with no state held at all does it say so.
   const pending = (since) => running.has(since) || timers.has(since);
   const answer = (since) => {
-    changes?.check();
     const was = held.get(since) ?? null;
     const other = was ?? held.get(null) ?? held.values().next().value ?? null;
     if (!other) {
@@ -405,7 +407,7 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
       return { building: true };
     }
     kick(since).catch(() => {});
-    return { h: other, rebuilding: !was || pending(since) };
+    return { h: other, rebuilding: !was || pending(since) || !!changes?.waiting() };
   };
   // a request must not wait for a pack: a second not packed yet is answered with the newest pack held
   const bodyOf = (h, since, age, enc) => {
@@ -447,7 +449,7 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
     },
     builds: () => builds,
     state: (since = null) => ask({ kind: 'state', since, have: null }).then((m) => JSON.parse(Buffer.from(m.packs.identity).toString('utf8'))),
-    detail: (job) => reader.ask({ ...job, drops, maxAge }),
+    detail: (job) => reader.ask({ ...job, drops, maxAge }).then((r) => ({ ...r, rebuilding: !!r.rebuilding || !!changes?.waiting() })),
     summary: (hubPid) => ask({ kind: 'summary', arg: hubPid }).then((r) => JSON.parse(r.json)),
     close: () => {
       closed = true;
@@ -484,7 +486,14 @@ export class Changes {
   }
   soon() {
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.check(), 150);
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.check();
+    }, 150);
+  }
+  // a change the watchers have seen and not yet checked: a state answered before the check says that it is being rebuilt
+  waiting() {
+    return this.timer != null;
   }
   check() {
     const sig = changeSignature(this.root);
