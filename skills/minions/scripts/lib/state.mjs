@@ -220,6 +220,13 @@ export class Board {
     return this._since;
   }
 
+  // a board kept for a later round counts its day again, from that round
+  reused() {
+    this._since = null;
+    this.memo.clear();
+    return this;
+  }
+
   lookFrom(ms) {
     this._since = this.sinceAt(ms);
     this.memo.clear();
