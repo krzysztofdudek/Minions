@@ -644,6 +644,10 @@ if (args[0] === 'rm') {
   fs.writeFileSync(${JSON.stringify(state)}, JSON.stringify(all));
 }
 if (args[0] === 'images') for (const ref of Object.keys(imgs)) console.log(ref);
+if (args[0] === 'build' && args.includes('-t')) {
+  imgs[args[args.indexOf('-t') + 1]] = true;
+  fs.writeFileSync(${JSON.stringify(imagesState)}, JSON.stringify(imgs));
+}
 if (args[0] === 'rmi') {
   for (const ref of args.slice(1)) delete imgs[ref];
   fs.writeFileSync(${JSON.stringify(imagesState)}, JSON.stringify(imgs));

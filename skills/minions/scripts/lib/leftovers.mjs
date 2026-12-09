@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { finishedCheckouts } from './batches.mjs';
-import { dockerSync, removeDevContainers } from './containers.mjs';
+import { dockerSync, devImagesOf, removeDevContainers, removeImages } from './containers.mjs';
 import { worktreeList } from './git.mjs';
 import { killTree, STARTER } from './runs.mjs';
 import { endedRunProcesses } from './marks.mjs';
@@ -224,11 +224,24 @@ export function containerLeftovers(ctx) {
   return out;
 }
 
+function goneCheckoutFolders(ctx) {
+  const b = ctx.board();
+  const gone = new Set();
+  const add = (p) => {
+    if (p && !fs.existsSync(p)) gone.add(p);
+  };
+  for (const x of b.batches.values()) if (!x.here) add(x.worktree);
+  for (const r of b.reviews.values()) add(r.worktree);
+  for (const a of b.agents.values()) add(a.checkout?.path);
+  return [...gone];
+}
+
 function countsLine(c, { dry = false } = {}) {
   const parts = [
     c.checkouts && plural(c.checkouts, 'checkout'),
     c.branches && plural(c.branches, 'branch', 'branches'),
     c.containers && plural(c.containers, 'container'),
+    c.images && plural(c.images, 'image'),
     c.folders && plural(c.folders, 'test folder'),
     c.processes && plural(c.processes, 'process', 'processes'),
   ].filter(Boolean);
@@ -238,7 +251,7 @@ function countsLine(c, { dry = false } = {}) {
 
 // Finds what ended work left on this machine; without dry, removes it. Work still running and a copy holding work found nowhere else stay.
 export function leftovers(ctx, { dry = false, t3 = false } = {}) {
-  const c = { checkouts: 0, branches: 0, containers: 0, folders: 0, processes: 0, kept: 0 };
+  const c = { checkouts: 0, branches: 0, containers: 0, images: 0, folders: 0, processes: 0, kept: 0 };
   const lines = [];
   const kept = [];
   const fin = finishedCheckouts(ctx, { dry, sweep: true });
@@ -263,6 +276,19 @@ export function leftovers(ctx, { dry = false, t3 = false } = {}) {
     c.containers += 1;
     lines.push(`${dry ? 'would remove' : 'removed'} the dev container ${x.id} of ${x.folder}, which is gone`);
   }
+  // an image stays while a container uses it, so the images of the gone checkouts go after the containers
+  const gone = goneCheckoutFolders(ctx);
+  const images = gone.length ? devImagesOf(gone) : [];
+  if (images.length && !dry) removeImages(images);
+  const imagesStay = images.length && !dry ? new Set(devImagesOf(gone)) : new Set();
+  for (const ref of images) {
+    if (imagesStay.has(ref)) {
+      lines.push(`the image ${ref}, of a checkout that is gone, stays: docker could not remove it`);
+      continue;
+    }
+    c.images += 1;
+    lines.push(`${dry ? 'would remove' : 'removed'} the image ${ref}, of a checkout that is gone`);
+  }
   for (const dir of tempLeftovers(ctx.env)) {
     if (!dry && !removeFolder(dir)) {
       lines.push(`the test folder ${dir} stays: it could not be removed`);
@@ -283,7 +309,7 @@ export function leftovers(ctx, { dry = false, t3 = false } = {}) {
     lines.push(`${dry ? 'would stop' : 'stopped'} process ${p.pid}, whose starter ${p.starter} is gone: ${p.cmd.slice(0, 160)}`);
   }
   c.kept = kept.length;
-  const found = c.checkouts + c.branches + c.containers + c.folders + c.processes;
+  const found = c.checkouts + c.branches + c.containers + c.images + c.folders + c.processes;
   return { counts: c, found, lines, kept, line: countsLine(c, { dry }) };
 }
 
