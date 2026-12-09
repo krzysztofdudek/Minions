@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { SCRIPT, POSIX_SHELL, withEnv, git, linkTool } from './helpers.mjs';
-import { probeBox, probeCommand, probesDir } from '../lib/runs.mjs';
+import { probeBox, probeFolderOf, probeRun, probesDir } from '../lib/runs.mjs';
 
 const ROOT = path.resolve(path.dirname(SCRIPT), '..', '..', '..');
 const SKIP = process.platform !== 'linux' && 'the run reads /proc, as in the dev container';
@@ -169,9 +169,14 @@ esac`);
   process.env.PATH = PATH;
   try {
     const box = probeBox(repo, wt, probesDir(repo), { inside: false });
-    const probe = spawnSync(POSIX_SHELL, ['-c', probeCommand(box, 'node {probes}/B1/a.mjs', {}, 60)], { encoding: 'utf8', env: { ...process.env } });
-    assert.equal(probe.status, 0, probe.stderr);
-    assert.equal(probe.stdout.trim(), 'probe ran');
+    const run = probeRun(box, 'node {probes}/B1/a.mjs', {}, 60);
+    try {
+      const probe = spawnSync(POSIX_SHELL, ['-c', run.cmd], { encoding: 'utf8', env: { ...process.env } });
+      assert.equal(probe.status, 0, probe.stderr);
+      assert.equal(probe.stdout.trim(), 'probe ran');
+    } finally {
+      if (run.folder) fs.rmSync(probeFolderOf(run.folder.tag), { recursive: true, force: true });
+    }
   } finally {
     process.env.PATH = saved;
   }

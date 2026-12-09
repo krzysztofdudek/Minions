@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { copyProbeCommand } from '../lib/runs.mjs';
+import { copyProbeCommand, copyProbeRun, probeFolderOf } from '../lib/runs.mjs';
 import { git, markRunnable, POSIX_SHELL, shellPath } from './helpers.mjs';
 
 const made = [];
@@ -58,14 +58,15 @@ test('a probe of a check copy runs in the dev container of the copy\'s own folde
   const PATH = shim(log);
   const saved = process.env.PATH;
   process.env.PATH = PATH;
-  let cmd;
+  let copied;
   try {
-    cmd = copyProbeCommand(probeOnCopy, wt, { inside: false });
+    copied = copyProbeRun(probeOnCopy, wt, { inside: false });
   } finally {
     process.env.PATH = saved;
   }
-  assert.ok(cmd, 'a copy of a checkout with a dev container gets a box');
-  const run = spawnSync(POSIX_SHELL, ['-c', cmd], { encoding: 'utf8', env: { ...process.env, PATH, EXIT: '0' } });
+  assert.ok(copied, 'a copy of a checkout with a dev container gets a box');
+  if (copied.folder) made.push(probeFolderOf(copied.folder.tag));
+  const run = spawnSync(POSIX_SHELL, ['-c', copied.cmd], { encoding: 'utf8', env: { ...process.env, PATH, EXIT: '0' } });
   assert.equal(run.status, 0, run.stderr);
   const out = JSON.parse(run.stdout);
   assert.equal(out.dir, shellPath(fs.realpathSync.native(wt)));
