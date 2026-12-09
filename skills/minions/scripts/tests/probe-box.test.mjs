@@ -170,13 +170,18 @@ test('a probe whose running dev container lacks a folder it needs stops nothing:
 const LEAVE = "import fs from 'node:fs';\nimport { spawn } from 'node:child_process';\nconst c = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', detached: true });\nc.unref();\nfs.writeFileSync(process.env.PID_FILE, String(c.pid));\n";
 const STAY = `${LEAVE}setTimeout(() => {}, 60000);\n`;
 
-// a process that is alive: a zombie has ended, and reads as ended
+// a process that is alive: a zombie has ended, and reads as ended; a macOS host has no /proc, so there ps reads the state
 function alive(pid) {
-  try {
-    return !/^State:\s+Z/m.test(fs.readFileSync(`/proc/${pid}/status`, 'utf8'));
-  } catch {
-    return false;
+  if (process.platform === 'linux') {
+    try {
+      return !/^State:\s+Z/m.test(fs.readFileSync(`/proc/${pid}/status`, 'utf8'));
+    } catch {
+      return false;
+    }
   }
+  const r = spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' });
+  const state = r.status === 0 ? r.stdout.trim() : '';
+  return state !== '' && !state.startsWith('Z');
 }
 
 async function waitFor(test, ms = 20000) {
