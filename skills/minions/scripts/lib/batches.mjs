@@ -29,6 +29,7 @@ import { SCRIPT } from './context.mjs';
 import { gatesAfter } from './gates.mjs';
 import { CHANGELOG, parseChangelog, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
 import { Refusal, LockHeld, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
+import { siftFindings } from './sift.mjs';
 
 export function workerPrompt(ctx, role, lbl, dir, code) {
   return `You are a Minions ${role}. Go to ${dir} and run: ${ctx.m} brief ${lbl}${code ? ` --code ${code}` : ''}. Do what it prints. End with the one line the tool gives you.`;
@@ -777,7 +778,9 @@ function reportBatch(ctx, batch, data) {
     for (const f of knocked) lines.push(knockLine(ctx.board(), f, f.under));
     found = found.filter((f) => !f.under);
   }
+  const sifting = [];
   const adds = found.filter((f) => f.addsTo);
+  sifting.push(...adds.map((f) => ({ card: f.addsTo.id, finding: f })));
   if (adds.length) {
     ctx.append(adds.map((f) => ({ do: 'card.finding', card: f.addsTo.id, title: f.title, plain: f.plain, why: f.why ?? null, kind: f.kind ?? 'defect', from: batch.id, requirement: f.requirement?.id ?? undefined, breaks: f.breaks ?? undefined, beyond: f.beyond || undefined, argues: f.argues ?? undefined, stops: f.stops ?? undefined })));
     const back = adds.filter((f) => proposes(f) && isProposal(f.addsTo));
@@ -795,6 +798,7 @@ function reportBatch(ctx, batch, data) {
       repo: batch.repo ?? null, top: false, done: false, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined,
     })), { silent: true });
     for (const r of res) lines.push(...proposalLines(ctx.board(), r.card));
+    sifting.push(...res.map((r, i) => ({ card: r.card.id, finding: offered[i] })));
   }
   const filed = found.filter((f) => !f.addsTo && !proposes(f));
   if (filed.length) {
@@ -807,7 +811,9 @@ function reportBatch(ctx, batch, data) {
     const res = fileCards(ctx, inputs, { silent: true });
     lines.push(`filed ${res.map((r) => cardLine(ctx, r.card)).join(' · ')}`);
     for (const r of res) if (r.probeNote) lines.push(r.probeNote);
+    sifting.push(...res.map((r, i) => ({ card: r.card.id, finding: filed[i] })));
   }
+  lines.push(...siftFindings(ctx, sifting));
   for (const x of exhibits) {
     const card = ctx.board().cardOf(x.card);
     if (!card) continue;

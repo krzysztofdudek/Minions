@@ -19,6 +19,7 @@ import { breaksOf } from './breaks.mjs';
 import { proposes, branchOf, sameProposal, proposalLines, prunedOf, pruningOf, knockEvent, knockLine } from './proposals.mjs';
 import { isProposal } from './state.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
+import { siftFindings } from './sift.mjs';
 
 function refuseWorker(ctx, batches) {
   const by = ctx.who.by;
@@ -410,6 +411,7 @@ export function verdict(ctx, review, data, code) {
   // only findings marked waits stay ideas: a record written before the mark replays as it was, with such cards accepted; one that names what it breaks and that its probe shows goes in as a shown defect
   const stored = findings.map(({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, addsTo: added, breaks: named, beyond, argues, stops, failed, cmd, pruned }) => ({ title, why, plain, where, blocks, confirmed: c, probe, about, kind, difficulty, card, ...(added ? { adds_to: added } : {}), ...(named ? { breaks: named } : {}), ...(beyond ? { beyond } : {}), ...(argues ? { argues } : {}), ...(stops ? { stops } : {}), ...(pruned ? { pruned } : {}), ...(card && !c && !(named && failed && cmd) ? { waits: true } : {}) }));
   ctx.append([{ do: 'review.verdict', review: review.id, verdict: word, findings: stored, covered: data.covered ?? undefined, not_covered: data.not_covered ?? undefined, drift: drift.map(driftEntry), flags: judgments.length ? judgments : undefined }, ...drift.map((d, i) => openLeadEvent('drift', review.id, i + 1)), ...judgments.flatMap((j, i) => (j.doubt ? [openLeadEvent('doubt', review.id, i + 1)] : []))], who);
+  lines.push(...siftFindings(ctx, findings.filter((f) => !f.pruned && !(f.confirmed && review.kind === 'batch') && (f.card || f.addsTo)).map((f) => ({ card: f.card ?? f.addsTo, finding: f })), who));
   b = ctx.board();
   const calls = b.driftCalls(review.id).map((l) => b.label(l));
   const driftText = (calls.length ? ` · ${plural(calls.length, 'drift entry', 'drift entries')} to the lead (${calls.join(' ')})` : '') + flagsText(b, review.id, judgments);

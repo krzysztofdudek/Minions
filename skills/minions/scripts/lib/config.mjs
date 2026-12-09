@@ -63,7 +63,12 @@ const FIXED = {
   'remote.timeout': { def: 60, type: 'int' },
   'engine.gap': { def: 5, type: 'int' },
   'engine.tags': { def: null, type: 'tags' },
+  'sift.cmd': { def: null, type: 'command' },
+  'sift.timeout': { def: 120, type: 'int', min: 1 },
 };
+
+const ADDRESS = /[a-z][a-z0-9+.-]*:\/\/|\blocalhost:\d|\b\d{1,3}(?:\.\d{1,3}){3}\b/i;
+const KEY = /\b(?:sk|pk|rk|ghp|gho|ghs|xox[abprs])[-_][A-Za-z0-9_-]{8,}|\bbearer\s+[^\s'"$]+|\b(?:api[-_]?key|token|secret|password|passwd)\s*[=:]\s*['"]?[^\s'"$]+|(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{32,}/i;
 
 export const REPO_NAME = /^[A-Za-z0-9_.-]+$/;
 const BRANCH = /^[A-Za-z0-9_][A-Za-z0-9_./-]*$/;
@@ -136,6 +141,9 @@ export function parseValue(key, raw) {
     const problem = list.map((t) => tagProblem(t)).find(Boolean);
     if (problem) return { error: `${key}: ${problem}` };
     v = [...new Set(list.map((t) => canonTag(t)))];
+  } else if (spec.type === 'command') {
+    if (raw === 'none' || !String(raw).trim()) return { value: null };
+    if (ADDRESS.test(raw) || KEY.test(raw)) return { error: `${key} names a command with no address and no key in it: every setting is kept in the record, which goes where the repository goes; let the command read the address and the key from its own environment` };
   } else if (spec.type === 'branch') {
     if (!BRANCH.test(raw) || /\.\.|\/\/|\/\.|\.lock$|[./]$/.test(raw)) return { error: `${key} is the name of a branch, such as next, or none` };
   } else if (spec.values && !spec.values.includes(raw)) {

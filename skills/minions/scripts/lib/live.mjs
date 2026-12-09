@@ -450,7 +450,8 @@ function cardEvents(b, card) {
   return b.events.filter((e) => e.id === card.id || e.card === card.id || (Array.isArray(e.cards) && e.cards.includes(card.id))
     || (e.batch && batches.has(e.batch) && ['batch.adopt', 'batch.report', 'batch.green', 'batch.pr', 'batch.fail', 'batch.land', 'batch.reverting', 'batch.unreverting', 'batch.revert', 'batch.takeover', 'batch.cancel'].includes(e.do))
     || (e.do === 'batch.open' && batches.has(e.id))
-    || (e.do === 'decision' && rulings.has(e.id)));
+    || (e.do === 'decision' && rulings.has(e.id))
+    || (e.do === 'sift' && e.on === card.id));
 }
 
 export function cardState(ctx, no, { hubbed = false } = {}) {

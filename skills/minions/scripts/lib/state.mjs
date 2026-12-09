@@ -111,6 +111,8 @@ export class Board {
     this.branchSettings = new Map();
     this.pushes = new Map();
     this.sources = new Map();
+    this.sifts = [];
+    this.siftIdx = new Map();
     this.cis = new Map();
     this.gateRuns = [];
     this.oracle = null;
@@ -131,6 +133,7 @@ export class Board {
   }
 
   runsOfProbe(id) { return this.runIdx.probe.get(id) ?? []; }
+  siftsOn(on) { return this.siftIdx.get(on) ?? []; }
   runsOfCheck(check) { return this.runIdx.check.get(check) ?? []; }
   runsOfBatch(id) { return this.runIdx.batch.get(id) ?? []; }
 
@@ -2486,6 +2489,14 @@ const HANDLERS = {
   'change.drop'(b, e) {
     const ch = b.changes.get(e.change);
     if (ch && !ch.applied && !ch.dropped) ch.dropped = { by: e.by, words: e.words ?? null, why: e.why ?? null, n: e.n, at: e.at };
+  },
+  sift(b, e) {
+    if (e.on == null) return;
+    const s = { task: e.task ?? null, on: e.on, finding: e.finding ?? null, file: e.file ?? null, run: e.run ?? null, copy: e.copy ?? null, asked: e.asked ?? 0, answers: e.answers && typeof e.answers === 'object' ? e.answers : {}, tokens: Number.isFinite(e.tokens) ? e.tokens : null, secs: e.secs ?? null, failed: e.failed ?? null, by: e.by, n: e.n, at: e.at };
+    b.sifts.push(s);
+    const list = b.siftIdx.get(e.on);
+    if (list) list.push(s);
+    else b.siftIdx.set(e.on, [s]);
   },
   'source.copy'(b, e) {
     let s = b.sources.get(e.ref);

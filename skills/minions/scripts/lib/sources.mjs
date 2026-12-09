@@ -4,6 +4,7 @@ import { parseLabel } from './ids.mjs';
 import { oneRef, refProblem, parseRef } from './refs.mjs';
 import { Refusal, UsageError, localDay, plural, cut } from './util.mjs';
 import { sameLine } from './state.mjs';
+import { siftSource, sourceMounts, NOT_PROOF } from './sift.mjs';
 
 const NONE = 'nothing is recorded';
 export const LINE_STATES = ['quoted', 'pruned', 'proposed', 'not decomposed yet'];
@@ -56,6 +57,7 @@ export function cmdSource(ctx) {
     const gone = b.quoteChanges(q);
     ctx.out(`${quoterText(b, x)} (${cut(x.title, 60)}) is stale: this copy no longer holds ${gone.length === 1 ? 'the line' : `${gone.length} lines`} it quotes (${gone.map((t) => `"${cut(t, 60)}"`).join(', ')}); nobody builds toward it until it quotes this copy again (${ctx.m} quote ${x.no} ${ref}#<lines>), is rewritten or pruned`);
   }
+  siftSource(ctx, ref).forEach((l) => ctx.out(l));
   return { ref, day, copies: s.copies.length, stale: stale.map((x) => x.no) };
 }
 
@@ -78,16 +80,22 @@ export function showSource(ctx, raw) {
   const s = b.sourceLines(ref);
   if (!s) throw new Refusal(`no copy of ${ref} is kept: the session brings its text with ${ctx.m} source ${ref} --file <path>`, ctx.cmd(`source ${ref} --file <path>`));
   const stale = staleUnder(b, ref);
+  const mounts = sourceMounts(b, ref);
+  const mount = (l) => (l.state === 'not decomposed yet' ? mounts.get(l.no) ?? null : null);
   if (ctx.json) {
     return {
       ref, day: s.copy.day, copies: s.copies.map((c) => ({ day: c.day, lines: c.lines.length, by: c.by })), counts: countsOf(s),
-      lines: s.lines.map((l) => ({ no: l.no, text: l.text, state: l.state, by: l.by.map((x) => (x.kind_ === 'pruning' ? `X${x.no}` : x.no)) })),
+      lines: s.lines.map((l) => ({ no: l.no, text: l.text, state: l.state, by: l.by.map((x) => (x.kind_ === 'pruning' ? `X${x.no}` : x.no)), ...(mount(l) ? { sifted: { level: 'sifted', requirement: mount(l).requirement, p: mount(l).p } } : {}) })),
       stale: stale.map((c) => c.no),
     };
   }
   ctx.out(`source ${ref} · the copy of ${s.copy.day}${s.copies.length > 1 ? ` (${plural(s.copies.length, 'copy', 'copies')})` : ''} · ${countsLine(s)}`);
   const width = String(s.lines.at(-1)?.no ?? 1).length;
-  for (const l of s.lines) ctx.out(`  ${String(l.no).padStart(width)} · ${l.state}${l.by.length ? ` by ${l.by.map((x) => quoterText(b, x)).join(', ')}` : ''} · ${l.text.trim()}`);
+  for (const l of s.lines) {
+    const m = mount(l);
+    ctx.out(`  ${String(l.no).padStart(width)} · ${l.state}${l.by.length ? ` by ${l.by.map((x) => quoterText(b, x)).join(', ')}` : ''}${m ? ` · sifted: under requirement ${m.requirement}${m.p != null ? ` (${m.p.toFixed(2)})` : ''}` : ''} · ${l.text.trim()}`);
+  }
+  if (s.lines.some((l) => mount(l))) ctx.out(`the sifted lines are the decision model's answers, ${NOT_PROOF}: a line is mounted only by a quote (${ctx.m} quote <card> ${ref}#<lines>)`);
   for (const c of stale) ctx.out(`stale: ${quoterText(b, c)} (${cut(c.title, 60)}) quotes lines this copy no longer holds: ${ctx.m} quote ${c.no} ${ref}#<lines>`);
 }
 

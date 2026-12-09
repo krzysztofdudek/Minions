@@ -5,6 +5,7 @@ import { byRank, isProposal } from './state.mjs';
 import { placesOf, pruningJson } from './requirements.mjs';
 import { breaksJson } from './breaks.mjs';
 import { ownerItems } from './views.mjs';
+import { siftedJson } from './sift.mjs';
 
 const live = (c) => c.mark !== 'dropped';
 const tagKey = (t) => `tag:${t}`;
@@ -175,6 +176,7 @@ function branchJson(ctx, key, h) {
     defects: list.filter(h.defect).sort(byRank).map((c) => defectRow(b, c)),
     requirements: reqs.map((c) => reqRow(b, c)),
     places: self ? placesOf(ctx, self) : null,
+    ...(self && b.siftsOn(self.id).length ? { sifted: siftedJson(b, self.id) } : {}),
     impact: {
       requirements: withdrawn.length, requirementNos: withdrawn.map((c) => c.no),
       inWork: openCards.filter((c) => b.inOpenBatch(c)).length, waiting: openCards.filter((c) => !b.inOpenBatch(c)).length, cardNos: openCards.map((c) => c.no),

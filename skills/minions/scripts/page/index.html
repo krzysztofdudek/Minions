@@ -221,6 +221,7 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .ev.pending > b { color: var(--bone); } .ev.pending > i { border-radius: 50%; border: 1.5px solid var(--gray); }
 .ev.you > b { color: var(--gold); } .ev.you > i { border-radius: 50%; border: 1.5px solid var(--gold); }
 .ev.plain > b { color: var(--gray); } .ev.plain > i { border-radius: 2px; background: var(--gray2); width: 7px; height: 7px; }
+.ev.sifted > b { color: var(--bone); font-weight: 500; } .ev.sifted > i { width: 7px; height: 7px; border: 1.5px dashed var(--gray); transform: rotate(45deg); }
 .mk { display: inline-block; font: 500 max(10.5px, var(--t-min, 0px))/16px var(--mono); color: var(--gray); border: 1px solid var(--lit); border-radius: 5px; padding: 0 5px; white-space: nowrap; letter-spacing: 0; }
 .crit-l { display: inline-flex; align-items: center; gap: 5px; font: 500 max(11px, var(--t-min, 0px)) var(--mono); color: var(--bone); white-space: nowrap; }
 .crit-l::before { content: ""; width: 7px; height: 7px; background: var(--amber); transform: rotate(45deg); flex: none; }
@@ -1083,7 +1084,7 @@ div.ag.ltile:hover { background: transparent; }
 .loadline { padding: 16px 18px; }
 .qi .qc .dim { color: var(--gray); }
 .rgroup h2 .why { color: var(--gray2); }
-.ev.said > span, .ev.seen > span, .ev.failed > span, .ev.pending > span { max-width: 100%; }
+.ev.said > span, .ev.seen > span, .ev.failed > span, .ev.pending > span, .ev.sifted > span { max-width: 100%; }
 .crits .cm .ev { white-space: normal; }
 .crits .cm .ev > span { white-space: normal; }
 .nm { font: 500 max(11px, var(--t-min, 0px)) var(--mono); color: var(--gray); }
@@ -1280,7 +1281,7 @@ const plural = (n, one, many) => n + ' ' + (n === 1 ? one : (many || one + 's'))
 const tok = (n) => n >= 1e6 ? (n / 1e6).toFixed(2).replace(/\.?0+$/, '') + 'M' : n >= 1000 ? Math.round(n / 1000) + 'k' : String(n);
 const cap = (s) => String(s || '').charAt(0).toUpperCase() + String(s || '').slice(1);
 function ev(level, text, word) {
-  const w = word != null ? word : { seen: 'seen', failed: 'failed', said: 'said', pending: 'pending', you: 'waits on you', plain: '' }[level];
+  const w = word != null ? word : { seen: 'seen', failed: 'failed', said: 'said', pending: 'pending', you: 'waits on you', sifted: 'sifted', plain: '' }[level];
   return '<span class="ev ' + level + '"><i aria-hidden="true"></i>' + (w ? '<b>' + esc(w) + '</b>' : '') + (text ? '<span>' + esc(text) + '</span>' : '') + '</span>';
 }
 const MARK_RE = /^\[(run(?::[^\]]+)?|test|check|see|read|review|owner)\]\s*/;
@@ -2984,6 +2985,14 @@ function treeTech(c) {
   if ((c.findings || []).length) t += '<section><span class="lbl">Added by findings</span><ul class="findings">' + c.findings.map((f) => '<li>' + esc(f.plain || f.title) + (f.from ? ' <span class="muted">· ' + esc(f.from) + '</span>' : '') + '</li>').join('') + '</ul></section>';
   return '<details class="tech"><summary data-k="t-tech">Technical details <small>class, kind, area, repository, batch, probes, findings</small></summary>' + facts + t + treeBatch(c) + '</details>';
 }
+const SIFT_CAP = 'Answers of the decision model this project turned on. They are not proof: they create, close and change nothing. The lead or you decide.';
+function siftedList(list) {
+  return '<ul class="crits">' + list.map((x) => '<li><span class="ct">' + esc(x.text) + '</span><span class="cm">' + ev('sifted', x.tokens != null ? tok(x.tokens) + ' tokens' + (x.calls > 1 ? ' in ' + x.calls + ' calls' : '') : '') + '</span></li>').join('') + '</ul>';
+}
+function treeSifted(c) {
+  const list = c.sifted || [];
+  return list.length ? '<section data-k="card-sifted"><span class="lbl">Sifted · ' + list.length + '</span><p class="cap">' + esc(SIFT_CAP) + '</p>' + siftedList(list) + '</section>' : '';
+}
 function treeCardDetails(no) {
   const rec = S.card[no];
   const c = rec && rec.data;
@@ -3005,7 +3014,7 @@ function treeCardDetails(no) {
   const doc = c.doc ? '<section data-k="card-doc"><span class="lbl">Document</span><div class="md">' + mdHtml(c.doc) + '</div></section>' : '';
   const hist = '<details class="thist"><summary data-k="t-history">History · ' + (c.history || []).length + '</summary>' + ((c.history || []).length ? '<ol class="hist">' + c.history.map((h) => '<li>' + tc(h.at) + '<span>' + esc(noUrl(h.text)) + (h.rule ? ' <a href="#/rules/' + esc(h.rule) + '" data-k="hist-rule">' + esc(h.rule) + ' on Rules</a>' : '') + '</span></li>').join('') + '</ol>' : '<p class="muted">No events yet.</p>') + '</details>';
   const inner = head + treeWhere(c) + treeCardWords(c) + treeNow(no, c) + planChangedSection(no) + rulesHtml +
-    '<section><span class="lbl">Done when</span>' + ((c.criteria || []).length ? critList(c.criteria) : '<p class="muted">No criterion yet.</p>') + '</section>' + chl + agents + treeLinks(c) + ex + doc + treeTech(c) + hist;
+    '<section><span class="lbl">Done when</span>' + ((c.criteria || []).length ? critList(c.criteria) : '<p class="muted">No criterion yet.</p>') + '</section>' + treeSifted(c) + chl + agents + treeLinks(c) + ex + doc + treeTech(c) + hist;
   return treeAside('Card ' + no, inner, 'card ' + no);
 }
 function treeBranchDetails(key) {
@@ -3596,7 +3605,9 @@ function qCode(d) {
   const body = p.files.length
     ? '<ul class="tleft">' + p.files.map((f) => '<li><span class="mono">' + esc(f) + '</span></li>').join('') + '</ul><p class="muted">Changed by the commits of ' + (p.cards.length === 1 ? 'card ' : 'cards ') + cards + '.</p>'
     : '<p class="muted">No file yet: no card that delivered this requirement has landed.</p>';
-  return qSec('q-code', 'Places in code', p.files.length, body, 'Files changed by the commits of the cards that delivered it.');
+  const read = (d.sifted || []).filter((x) => x.task === 'code');
+  return qSec('q-code', 'Places in code', p.files.length, body, 'Files changed by the commits of the cards that delivered it.') +
+    (read.length ? qSec('q-sifted', 'Sifted against its places', read.length, siftedList(read), SIFT_CAP) : '');
 }
 function reqDetails() {
   if (S.screen !== 'requirements' || !S.reqKey) return '';
@@ -3624,7 +3635,9 @@ function reqDetails() {
     '<div class="qfacts"><div><b>' + im.requirements + '</b><span>' + (im.requirements === 1 ? 'requirement' : 'requirements') + ' withdrawn</span></div><div><b>' + im.inWork + '</b><span>' + (im.inWork === 1 ? 'card' : 'cards') + ' in work stop</span></div><div><b>' + im.waiting + '</b><span>waiting ' + (im.waiting === 1 ? 'card' : 'cards') + ' never start</span></div><div><b>' + im.checks + '</b><span>' + (im.checks === 1 ? 'check retires' : 'checks retire') + '</span></div></div>' +
     '<p class="muted">Counted from the record. Nothing happens from this page.</p>');
   const onCode = d.kind !== 'tag' && S.reqTab === 'code';
-  const sections = onCode ? qCode(d) : waits + pruned + defects + reqs + impact;
+  const asked = (d.sifted || []).filter((x) => x.task !== 'code');
+  const sifted = asked.length ? qSec('q-sifted', 'Sifted', asked.length, siftedList(asked), SIFT_CAP) : '';
+  const sections = onCode ? qCode(d) : waits + sifted + pruned + defects + reqs + impact;
   return treeAside(cap(name), head + (d.kind === 'tag' ? '' : qTabs()) + sections, name);
 }
 function vHealth() {
