@@ -14,7 +14,9 @@ fs.appendFileSync(path.join(here, 'calls.txt'), args.join(' ') + '\\n');
 const at = args.indexOf('--commit');
 const own = at >= 0 && fs.existsSync(path.join(here, 'state-' + args[at + 1] + '.txt')) ? path.join(here, 'state-' + args[at + 1] + '.txt') : path.join(here, 'state.txt');
 const state = fs.existsSync(own) ? fs.readFileSync(own, 'utf8').trim() : 'none';
-if (args[0] === 'run' && args[1] === 'list') {
+// the runs of the whole branch, which hold the next push while one goes: none listed here; push-groups.test.mjs fakes them
+if (args[0] === 'run' && args[1] === 'list' && args.includes('--branch')) process.stdout.write('[]');
+else if (args[0] === 'run' && args[1] === 'list') {
   const runs = state === 'none' ? [] : [{ databaseId: 7, name: 'ci', workflowName: 'CI', status: state === 'pending' ? 'in_progress' : 'completed', conclusion: state === 'pending' ? '' : state, url: 'https://github.com/o/r/actions/runs/7' }];
   process.stdout.write(JSON.stringify(runs));
 } else if (args[0] === 'run' && args[1] === 'view' && args.includes('--json')) {

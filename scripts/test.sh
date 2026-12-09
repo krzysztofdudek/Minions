@@ -13,7 +13,7 @@ if [ "${GITHUB_ACTIONS:-}" != true ]; then
       *) named=1; break ;;
     esac
   done
-  [ -n "$named" ] || { echo "the whole test suite runs on GitHub, not on this machine: push the branch and read its CI run there (gh run list --branch <branch>, gh run view <run>). Here run only the test files your change touches: scripts/test.sh <files>" >&2; exit 1; }
+  [ -n "$named" ] || { echo "the whole test suite runs on GitHub, not on this machine: it runs in groups on the board's pushes of next, so a branch is not pushed for a run of its own; read the runs of next there (gh run list --branch next, gh run view <run>). Here run only the test files your change touches: scripts/test.sh <files>" >&2; exit 1; }
 fi
 # inside the dev container (its Dockerfile sets MINIONS_DEV_CONTAINER) the suite and its checks run where they are; outside, through devcontainer exec
 if [ -n "${MINIONS_DEV_CONTAINER:-}" ]; then
