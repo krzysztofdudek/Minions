@@ -5,7 +5,7 @@ import { readEvents, append, appendWith, landingIds, localDir, recDir, writerId 
 import { fold } from './state.mjs';
 import { requireRoot } from './root.mjs';
 import { topLevel, isAncestor, checkoutOf, forgetPlaces, readAgentMark } from './git.mjs';
-import { quote, readJson, realpath, samePath, insidePath, Refusal, hasWords } from './util.mjs';
+import { quote, readJson, realpath, samePath, insidePath, Refusal, hasWords, processCache } from './util.mjs';
 import { parseLabel, KINDS, splitId } from './ids.mjs';
 import { machineName } from './machine.mjs';
 
@@ -26,6 +26,16 @@ export function ownName(env = process.env) {
     }
   }
   return `node "${SCRIPT}"`;
+}
+
+// A board of 80,000 events takes a second to fold, and the engine asks for its board several times a round, every round, while
+// the record mostly stands still: a context that keeps its board folds again only once the record has an event it lacks.
+const keptBoards = processCache();
+
+function sameEvents(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
 }
 
 const BOOL_FLAGS = new Set(['json', 'help', 'version', 'shared', 'close', 'reopen', 'park', 'unpark', 'top', 'done', 'bottom', 'boundary', 'here', 'bring', 'force', 'detach', 'debt', 'drive', 'stop', 'status', 'once', 'again', 'all', 'tree', 'back', 'off', 'results', 'nothing-waits', 'raised']);
@@ -67,8 +77,14 @@ export class Ctx {
 
   board() {
     if (!this._board) {
+      const events = readEvents(this.root);
+      const kept = this.keepsBoard ? keptBoards.get(this.root) : null;
+      if (kept && sameEvents(kept.events, events)) return this.take(kept.board.reused());
+      keptBoards.delete(this.root);
       this.beforeFold?.();
-      this.take(fold(readEvents(this.root)));
+      const b = fold(events);
+      if (this.keepsBoard) keptBoards.set(this.root, { events, board: b });
+      this.take(b);
     }
     return this._board;
   }

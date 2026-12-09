@@ -1,6 +1,12 @@
 import fs from 'node:fs';
 import { Worker } from 'node:worker_threads';
 import { spawnLock, releaseSpawnLock } from './spawns.mjs';
+import { clockMs } from './clock.mjs';
+
+// A pass folds the whole board in its thread, a second on a long record, so a lane runs one only when what it reads changed
+// since its last pass began (the record, a target's tip), when that pass asked for another, or once this long has passed:
+// a push tried again after its pause.
+export const LANE_REST_MS = 5 * 60000;
 
 // The engine's landings and its standing-probe sweeps each run in a thread of their own (a lane), one pass at a time, so a landing check or a sweep of minutes holds back nothing else.
 export class Lander {
@@ -15,6 +21,9 @@ export class Lander {
     this.busy = false;
     this.checking = false;
     this.again = false;
+    this.owed = true;
+    this.mark = null;
+    this.began = 0;
     this.waiting = [];
     // opened with the engine, so both run the same code: a landing can replace the files on disk later
     this.worker = this.open();
@@ -39,7 +48,14 @@ export class Lander {
     return w;
   }
 
-  start() {
+  due(mark) {
+    return this.owed || mark !== this.mark || clockMs() - this.began >= LANE_REST_MS;
+  }
+
+  start(mark = null) {
+    this.mark = mark;
+    this.began = clockMs();
+    this.owed = false;
     this.busy = true;
     this.again = false;
     this.worker ??= this.open();
@@ -49,6 +65,7 @@ export class Lander {
   end() {
     this.busy = false;
     this.checking = false;
+    this.owed ||= this.again;
     this.wake();
     this.ended();
   }

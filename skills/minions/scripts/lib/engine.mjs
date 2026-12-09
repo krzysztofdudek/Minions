@@ -5,7 +5,7 @@ import path from 'node:path';
 import { Ctx } from './context.mjs';
 import { thisCopy, beatLost, beatFile, BEAT_MS, BEAT_LOST_MS } from './copies.mjs';
 import { parseArgs } from './args.mjs';
-import { NEXT } from './store.mjs';
+import { NEXT, eventsMark } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf, settleThread, threadEnd, AGENT_TOKEN } from './runners.mjs';
 import { proposals, liveAgent, boardStill, handHeld } from './moves.mjs';
@@ -65,9 +65,11 @@ function collectSoon() {
 const fetchedAt = processCache();
 const lookedAt = processCache();
 
-export function engineCtx(root, env = process.env) {
+// the engine's own thread keeps its board from round to round; a lane folds its own for each pass and lets go of it after
+export function engineCtx(root, env = process.env, { keep = false } = {}) {
   const ctx = new Ctx({ args: parseArgs(['--by', 'engine']), cwd: root, env, stdin: () => '', command: 'engine' });
   ctx.root = root;
+  ctx.keepsBoard = keep;
   ctx.beforeFold = () => globalThis.gc?.();
   return ctx;
 }
@@ -1034,10 +1036,10 @@ export class Tick {
     }
   }
 
-  // the board is folded again once the lane is quiet: the one held now is let go of before the wait, while the lane folds its own
+  // the board is read again once the lane is quiet, for what the lane wrote
   *quietOf(lane) {
     this.ctx.invalidate();
-    globalThis.gc?.();
+    if (lane.busy) globalThis.gc?.();
     yield lane.quiet();
     this.ctx.invalidate();
   }
@@ -1046,13 +1048,26 @@ export class Tick {
     yield* this.quietOf(this.lander);
   }
 
+  // what a lane's pass reads besides the clock and the forge
+  laneMark() {
+    const tips = [...repoKeys(this.b)].map((repo) => {
+      const dir = this.ctx.repoDir(repo, { quiet: true });
+      return dir ? revParse(dir, `refs/heads/${this.b.branchOf(repo)}`) : null;
+    });
+    return `${eventsMark(this.ctx.root)}\n${tips.join(' ')}`;
+  }
+
   // the round goes on once the landings are done or one of them is in its check; the rest of that pass runs beside this round and the next ones
+  // a pull request merged or looked at on the forge is seen only by asking it, so with pull requests a pass runs every round
   *landsBeside() {
     yield* this.landingQuiet();
     if (this.lander.busy) this.lander.again = true;
     else {
-      this.lander.start();
-      yield* this.landingQuiet();
+      const mark = this.laneMark();
+      if (deliversPr(this.b) || this.b.config.get('pr.status') || this.lander.due(mark)) {
+        this.lander.start(mark);
+        yield* this.landingQuiet();
+      }
     }
     this.checking = this.lander.busy;
   }
@@ -1062,8 +1077,11 @@ export class Tick {
     yield* this.quietOf(this.sweeper);
     if (this.sweeper.busy) this.sweeper.again = true;
     else {
-      this.sweeper.start();
-      yield* this.quietOf(this.sweeper);
+      const mark = this.laneMark();
+      if (this.sweeper.due(mark)) {
+        this.sweeper.start(mark);
+        yield* this.quietOf(this.sweeper);
+      }
     }
     this.checking ||= this.sweeper.busy;
   }
@@ -1256,7 +1274,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     }
     running = true;
     try {
-      const r = await engineRound(engineCtx(root), lander, sweeper, () => {
+      const r = await engineRound(engineCtx(root, process.env, { keep: true }), lander, sweeper, () => {
         if (parent && !pidAlive(parent)) stop();
         return stopped || paused;
       }, log);
@@ -1288,7 +1306,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
       return;
     }
     try {
-      endRound(engineCtx(root), !idle());
+      endRound(engineCtx(root, process.env, { keep: true }), !idle());
     } catch (e) {
       log(`engine: ${e.message}`);
     }
