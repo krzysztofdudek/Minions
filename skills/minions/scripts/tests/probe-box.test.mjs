@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { once } from 'node:events';
 import { spawn, spawnSync } from 'node:child_process';
-import { probeBox, containerCommand, probeCommand, windowsRefusal, WINDOWS_REFUSAL } from '../lib/runs.mjs';
+import { probeBox, containerCommand, probeCommand, substitute, windowsRefusal, WINDOWS_REFUSAL } from '../lib/runs.mjs';
 import { git, markRunnable, POSIX_SHELL, shellPath } from './helpers.mjs';
 
 const made = [];
@@ -70,6 +70,13 @@ test('a quote in a probe command reaches the container unchanged', { skip: CONTA
   const run = spawnSync(POSIX_SHELL, ['-c', cmd], { encoding: 'utf8', env: { ...process.env, [PATH_KEY]: shimPath(), EXIT: '0' } });
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /^it's fine$/m);
+});
+
+test('a path with backslashes, as a Windows board has, reaches the shell whole: its backslashes are not read as escapes', () => {
+  const windows = 'C:\\Users\\runner\\probes';
+  const run = spawnSync(POSIX_SHELL, ['-c', substitute('printf %s {probes}/B1/a.mjs', { probes: windows })], { encoding: 'utf8' });
+  assert.equal(run.status, 0, run.stderr);
+  assert.equal(run.stdout, `${windows}/B1/a.mjs`);
 });
 
 test('every probe of a checkout with a dev container gets a box, whatever its command names; inside a container, with no checkout, or with no dev container there is none', () => {
@@ -165,6 +172,8 @@ function containerShims({ created, folder, mounted = false, busy = false }) {
   const state = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-box-state-'));
   made.push(bin, state);
   const log = path.join(bin, 'calls.log');
+  // the container command runs timeout(1), which a Mac does not have: the shim stands in for it
+  fs.writeFileSync(path.join(bin, 'timeout'), '#!/bin/sh\nwhile [ "$1" = -k ]; do shift 2; done; shift; exec "$@"\n', { mode: 0o755 });
   fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh
 echo "docker $*" >> "$SHIM_LOG"
 case "$1" in
@@ -312,7 +321,8 @@ test('a run that is stopped ends the processes its probe left running in its con
   await waitFor(() => fs.existsSync(pidFile) && fs.readFileSync(pidFile, 'utf8').trim() !== '');
   const pid = Number(fs.readFileSync(pidFile, 'utf8'));
   assert.equal(alive(pid), true, 'the process it left runs while the run goes on');
-  process.kill(-child.pid, 'SIGTERM');
+  if (process.platform === 'win32') spawnSync('taskkill', ['/T', '/F', '/PID', String(child.pid)], { stdio: 'ignore' });
+  else process.kill(-child.pid, 'SIGTERM');
   await once(child, 'exit');
   assert.equal(alive(pid), false, 'the process it left is ended with the run');
 });

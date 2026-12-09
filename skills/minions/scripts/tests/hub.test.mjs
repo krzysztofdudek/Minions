@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { withEnv, makeRepo, SCRIPT, PATIENCE, stopByCommand, track, boardOf } from './helpers.mjs';
 import { pagePiece, hubPage, hubState, boardSummary } from '../lib/hub.mjs';
 import { PAGE_FILE, makeServer } from '../lib/server.mjs';
+import { engineDriver } from '../lib/engine.mjs';
 
 function raw(url, { method = 'GET', path: p = '/', headers = {}, body } = {}) {
   const u = new URL(url);
@@ -183,6 +184,8 @@ test('hub: a board\'s own page opens inside the hub, its engine switch reaches o
     const off = await raw(url, { method: 'POST', path: `/b/${a}/act`, headers: { ...json, 'x-minions-token': token, origin: `http://127.0.0.1:${port}` }, body: JSON.stringify({ do: 'engine', on: false }) });
     assert.equal(off.status, 200, off.body);
     assert.equal(await engineOf(a), false);
+    // the switch answers before the engine that the hub started has stopped: its lock is free a moment later
+    await until(() => engineDriver(alpha) === null);
     assert.equal((await raw(url, { path: '/b/nothing-000000/state' })).status, 404);
     const served = e.run(['serve'], { cwd: alpha });
     assert.equal(served.code, 0, served.all);

@@ -354,7 +354,13 @@ test('printing a worker brief starts no dev container and no Docker process', { 
   commitFile(e.dir, '.devcontainer/devcontainer.json', '{ "name": "brief" }\n', 'a dev container for the checkout');
   setup(e);
   const pr = probeScript(e, 'p.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('g.txt') ? 0 : 1);\n");
-  e.ok(['add', 'guarded', '--c', 'works', '--area', 'g', '--probe', pr, '--words', 'w']);
+  // registering the probe runs it once, in the checkout's dev container: a stand-in that runs the command here, as a Mac has no
+  // devcontainer and no timeout(1) to run it with
+  const runBin = path.join(e.base, 'run-bin');
+  fs.mkdirSync(runBin, { recursive: true });
+  fs.writeFileSync(path.join(runBin, 'devcontainer'), '#!/bin/sh\ncase "$1" in\n  up) exit 0 ;;\n  exec) shift; [ "$1" = --workspace-folder ] && { cd "$2" || exit 1; shift 2; }; while [ "$1" = --remote-env ]; do export "$2"; shift 2; done; exec "$@" ;;\n  *) exit 2 ;;\nesac\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(runBin, 'timeout'), '#!/bin/sh\nwhile [ "$1" = -k ]; do shift 2; done; shift; exec "$@"\n', { mode: 0o755 });
+  e.ok(['add', 'guarded', '--c', 'works', '--area', 'g', '--probe', pr, '--words', 'w'], { env: { PATH: [runBin, process.env.PATH].join(path.delimiter) } });
   e.ok(['dispatch', '1']);
   const bin = path.join(e.base, 'container-bin');
   const log = path.join(e.base, 'container-calls.log');
