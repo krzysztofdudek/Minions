@@ -1,0 +1,100 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import v8 from 'node:v8';
+import { runInNewContext } from 'node:vm';
+import { git, commitFile, withEnv } from './helpers.mjs';
+import { engineCtx } from '../lib/engine.mjs';
+import { runGate } from '../lib/gates.mjs';
+import { forgetEvents } from '../lib/store.mjs';
+
+v8.setFlagsFromString('--expose-gc');
+const gc = globalThis.gc ?? runInNewContext('gc');
+const heapAfterGc = () => {
+  gc({ type: 'major', execution: 'sync', flavor: 'last-resort' });
+  return v8.getHeapStatistics().used_heap_size;
+};
+
+const has = (file) => `node -e "process.exit(require('fs').existsSync('${file}')?0:1)"`;
+const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
+const MB = 1024 * 1024;
+
+function work(e, card, batch, change, probe) {
+  const no = e.ok(['add', `card ${card}`, '--c', '[run] green', '--area', `a${card}`, ...(probe ? ['--probe', probe] : []), '--words', 'w']).match(/^(\d+) /m)[1];
+  const wt = wtOf(e.ok(['dispatch', no]));
+  change(wt);
+  e.ok(['report', batch, '--done', 'all'], { cwd: wt });
+}
+
+// a long board in a few events: runs whose output fills the heap the way 80,000 events do
+function lengthen(e, count = 24) {
+  const dir = path.join(e.dir, '.minions', 'events');
+  const file = path.join(dir, fs.readdirSync(dir).find((f) => f.endsWith('.jsonl')));
+  const events = fs.readFileSync(file, 'utf8').trimEnd().split('\n').map((l) => JSON.parse(l));
+  let last = events.at(-1);
+  let no = Math.max(...events.filter((x) => x.do === 'run').map((x) => x.no));
+  const writer = last.id.slice(0, last.id.lastIndexOf('.'));
+  let seq = Number(last.id.slice(last.id.lastIndexOf('.') + 1));
+  const lines = [];
+  for (let i = 0; i < count; i++) {
+    last = { id: `${writer}.${++seq}`, n: last.n + 1, at: last.at, by: 'engine', do: 'run', no: ++no, check: 'fast', cmd: 'node -e 0', repo: null, where: 'other', commit: null, dirty: false, state: 'done', exit: 0, secs: 0, tail: `${i} ${'x'.repeat(MB)}`, expect: 'pass' };
+    lines.push(JSON.stringify(last));
+  }
+  fs.appendFileSync(file, lines.join('\n') + '\n');
+}
+
+function sweepWaits(e, check) {
+  const ctx = engineCtx(e.dir, e.env());
+  forgetEvents(e.dir);
+  const bare = heapAfterGc();
+  ctx.board();
+  const held = heapAfterGc() - bare;
+  assert.ok(held > 20 * MB, `the board and its read of the record take ${Math.round(held / MB)} MB of heap`);
+  ctx.invalidate();
+  forgetEvents(e.dir);
+  ctx.freeWhileWaiting = true;
+  const at = [];
+  const before = ctx.beforeWait.bind(ctx);
+  ctx.beforeWait = () => {
+    before();
+    at.push(heapAfterGc() - bare);
+  };
+  const gate = ctx.board().config.gates().find((g) => g.probes);
+  const lines = runGate(ctx, null, gate);
+  check(lines);
+  assert.ok(at.length > 0, 'the sweep waited on its probes');
+  for (const used of at) assert.ok(used < held / 4, `while a probe runs the sweep holds ${Math.round(used / MB)} MB of heap, against ${Math.round(held / MB)} MB for the board`);
+  return at.length;
+}
+
+test('while its standing probes run, a sweep holds neither the board nor its read of the record', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
+  e.ok(['set', 'probes.when', '9', '--words', 'standing probes every nine landings']);
+  e.ok(['set', 'land.auto', 'false', '--words', 'w']);
+  e.ok(['set', 'wip', '9']);
+  work(e, 1, 'B1', (wt) => commitFile(wt, 'keep.txt', 'x\n', 'add keep.txt'), has('keep.txt'));
+  e.ok(['land', 'B1']);
+  work(e, 2, 'B2', (wt) => commitFile(wt, 'keep2.txt', 'x\n', 'add keep2.txt'), has('keep2.txt'));
+  e.ok(['land', 'B2']);
+  lengthen(e);
+  sweepWaits(e, (lines) => assert.match(lines.join('\n'), /^the standing probes \(every 9 landings\) at \S+ after \d+ landings?: green 2\/2$/m));
+}));
+
+test('a sweep that finds a probe red holds no board while it halves the commits and files the card', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
+  e.ok(['set', 'probes.when', '9', '--words', 'standing probes every nine landings']);
+  e.ok(['set', 'land.auto', 'false', '--words', 'w']);
+  e.ok(['set', 'wip', '9']);
+  work(e, 1, 'B1', (wt) => commitFile(wt, 'keep.txt', 'x\n', 'add keep.txt'), has('keep.txt'));
+  e.ok(['land', 'B1']);
+  e.run(['gate']);
+  work(e, 2, 'B2', (wt) => commitFile(wt, 'other.txt', 'x\n', 'add other.txt'));
+  e.ok(['land', 'B2']);
+  commitFile(e.dir, 'third.txt', 'x\n', 'add third.txt');
+  git(e.dir, 'rm', '-q', 'keep.txt');
+  git(e.dir, 'commit', '-q', '-m', 'drop keep.txt');
+  lengthen(e);
+  const waits = sweepWaits(e, (lines) => assert.match(lines.join('\n'), /pushed straight to main and broke P1: filed card \d+ at the top of Ready/));
+  assert.ok(waits >= 3, `the sweep, the halving and the filing each waited on the probe (${waits} waits)`);
+}));
