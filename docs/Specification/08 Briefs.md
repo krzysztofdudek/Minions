@@ -32,6 +32,7 @@ You carry batch B3 on the board "<goal, cut to 120 characters>". Work only in <w
 ## What came back                       (only when the batch came back, also after a takeover)
 - landing check red (R31): <tail, cut to 600 characters>
 - V2 finding: <title>: <why> (<where>). Its probe P9 must pass.
+- card 12 is a defect (its question is answered): if the answer rules to land its work with the card back in Ready, report it stuck with `"reproduced": false` and say in its note what the answer ruled; the commits made before the question then land, and the card waits in Ready.
 
 ## What it stands on                     (only for a batch that stands on another's pull request, 7.7.1 item 8)
 B3 (cards 18 19) waits in its pull request <address>, not merged yet. This batch starts from its branch <branch> at <commit>: …

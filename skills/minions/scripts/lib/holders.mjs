@@ -181,6 +181,7 @@ export class Holders {
       if (x.kind === 'requirement') return held(`the owner, who agrees requirement ${x.card.no} again`);
       if (x.kind === 'sent') return held('the board it was sent to');
       if (x.kind === 'release') return held('the release');
+      if (x.kind === 'lands') return held(`B${x.batch.no}, which lands its work with the card back in Ready`);
       return none('what blocks it');
     });
     if (blocking.length) return this.all(blocking);

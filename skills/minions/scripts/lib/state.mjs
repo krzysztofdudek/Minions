@@ -947,6 +947,9 @@ export class Board {
       if (card.sent) out.push({ kind: 'sent', of: card });
     }
     if (this.waitsForRelease(card)) out.push({ kind: 'release', card });
+    // a card ruled to land with its batch waits in Ready for that batch to land: a new batch for it would leave the old batch's commit to be taken out
+    const ruled = card.stuck?.lands ? this.batches.get(card.stuck.batch) : null;
+    if (ruled && !['landed', 'cancelled', 'reverted'].includes(ruled.state)) out.push({ kind: 'lands', batch: ruled });
     for (const q of this.holdsOn(card)) out.push({ kind: 'question', question: q });
     return out;
   }
@@ -2116,6 +2119,7 @@ export function blockerText(x) {
   if (x.kind === 'requirement') return `requirement ${x.card.no}, changed since agreed`;
   if (x.kind === 'stale') return `requirement ${x.card.no}, stale: suspended until ${x.until}`;
   if (x.kind === 'release') return `the release (a probe reads ${RELEASE_NOTES})`;
+  if (x.kind === 'lands') return `B${x.batch.no}, which lands its work with the card back in Ready`;
   if (x.kind === 'deep') return `${x.card ? `card ${x.card.no}, in` : `area ${x.area}, held by`} B${x.batch.no}'s pull request (a batch on it would go over pr.depth)`;
   if (x.kind === 'two') return `the pull requests of ${x.batches.map((y) => `B${y.no}`).join(' and ')} (a batch stands on one)`;
   if (x.kind === 'sent') return `another board (sent there; minions send --back ${x.of.no})`;
