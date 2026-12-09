@@ -62,6 +62,28 @@ export function killTree(pid) {
   }
 }
 
+// a command told to stop gets the time to end what it started where its process tree does not reach: a process started in a dev container
+// goes on when the client that started it is killed. What still runs after that, or after the command ended, is killed
+const STOP_GRACE_MS = 30000;
+
+function stopTree(child) {
+  if (process.platform === 'win32' || child.exitCode != null || child.signalCode != null) {
+    killTree(child.pid);
+    return;
+  }
+  try {
+    process.kill(-child.pid, 'SIGTERM');
+  } catch {
+    killTree(child.pid);
+    return;
+  }
+  const late = setTimeout(() => killTree(child.pid), STOP_GRACE_MS);
+  child.once('exit', () => {
+    clearTimeout(late);
+    killTree(child.pid);
+  });
+}
+
 export function execSpecFile(arg, env = process.env) {
   if (!arg) return null;
   if (arg.endsWith('.json')) return arg;
@@ -183,7 +205,7 @@ export async function execMain(arg, parent = null) {
     }
     const unwatch = onParentGone(parent, () => {
       orphaned = true;
-      killTree(child.pid);
+      stopTree(child);
     });
     child.on('close', unwatch);
     const timer = spec.timeout ? setTimeout(() => {
@@ -193,7 +215,7 @@ export async function execMain(arg, parent = null) {
         writeResult(spec.result, { exit: 124, signal: null, timedOut, secs: (realMs() - started) / 1000 });
         stopGroup(process.pid);
       }
-      killTree(child.pid);
+      stopTree(child);
     }, spec.timeout * 1000) : null;
     child.on('error', (e) => {
       fs.writeSync(fd, `minions: could not start the command: ${e.message}\n`);

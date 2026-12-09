@@ -18,6 +18,14 @@ status=0
 run="$(date +%s)-$$"
 # the tests of this run take this folder for their temporary files, and the run removes it when it ends, so a test that fails or is stopped leaves nothing in the dev container's /tmp
 suite="/tmp/minions-suite-$run"
+# a process started by devcontainer exec goes on when the client that started it is killed: a run told to stop ends its processes in the dev container itself
+ended='for f in /proc/[0-9]*/environ; do grep -qazx "SUITE_RUN=$1" "$f" 2>/dev/null || continue; p=${f#/proc/}; kill -9 "${p%/environ}" 2>/dev/null; done; rm -rf "$2"'
+stop() {
+  trap - HUP INT TERM
+  devcontainer exec --workspace-folder . sh -c "$ended" sh "$run" "$suite" >/dev/null 2>&1
+  exit 143
+}
+trap stop HUP INT TERM
 devcontainer exec --workspace-folder . mkdir -p "$suite" || { echo "cannot make the folder $suite in the dev container" >&2; exit 1; }
 devcontainer exec --workspace-folder . env SUITE_RUN="$run" TMPDIR="$suite" MINIONS_TEST_PROCESSES="${MINIONS_TEST_PROCESSES:-}" node --test "$@" || status=$?
 devcontainer exec --workspace-folder . node -e 'require("fs").rmSync(process.argv[1], { recursive: true, force: true })' "$suite" || { echo "cannot remove the folder $suite of this run in the dev container" >&2; status=1; }

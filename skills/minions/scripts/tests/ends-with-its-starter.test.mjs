@@ -63,3 +63,16 @@ test('a landing killed with SIGKILL while its sweep runs standing probes leaves 
   await until('no standing probe of the killed sweep runs', () => pidsIn(pids).every((p) => !pidAlive(p)), 10000);
   await until('the killed sweep left no files of its probes', () => leftInRuns(e).length === 0, 10000);
 }));
+
+test('a check whose starter is killed with SIGKILL is told to stop first, so its command can end what it started where its process tree does not reach', { skip: process.platform === 'win32' }, withEnv({}, async (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  const pids = path.join(e.base, 'pids');
+  const ended = path.join(e.base, 'ended');
+  const run = track(spawn(process.execPath, [SCRIPT, 'run', 'guard', '--cmd', `trap 'echo ended > "${ended}"; exit 0' TERM; echo $$ >> "${pids}"; sleep 60 & wait`], { cwd: e.dir, env: e.env(), stdio: 'ignore' }));
+  await until('the command has started', () => pidsIn(pids).length === 1);
+  const [pid] = pidsIn(pids);
+  await killedHard(run);
+  await until('the command of the killed check has ended', () => !pidAlive(pid), 10000);
+  assert.ok(fs.existsSync(ended), 'the command was killed before it could end what it started');
+  await until('the killed check left no files', () => leftInRuns(e).length === 0, 10000);
+}));

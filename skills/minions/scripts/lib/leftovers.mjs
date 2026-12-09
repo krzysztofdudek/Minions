@@ -6,7 +6,7 @@ import { dockerSync, removeDevContainers } from './containers.mjs';
 import { worktreeList } from './git.mjs';
 import { killTree, STARTER } from './runs.mjs';
 import { sweepT3Checkouts } from './t3checkouts.mjs';
-import { pidAlive, plural, realpath, processCache } from './util.mjs';
+import { pidAlive, plural, realpath, processCache, sleepSync } from './util.mjs';
 import { realMs } from './clock.mjs';
 
 // the folders the tool, its probes and its test suites make in the system's temporary folder
@@ -16,6 +16,7 @@ const TEMP_QUIET_MS = 60 * 60 * 1000;
 // where the processes cannot be seen, a process may sit in a folder without touching it, so only a long quiet over the whole folder tells it is left over
 const TEMP_UNSEEN_QUIET_MS = 24 * 60 * 60 * 1000;
 const SWEEP_EVERY_MS = 10 * 60 * 1000;
+const LEFT_GRACE_MS = 5000;
 const T3_EVERY_MS = 60 * 60 * 1000;
 
 function tempDir(env) {
@@ -137,9 +138,39 @@ function removeFolder(dir) {
   }
 }
 
+const parentOf = (pid) => {
+  const stat = procRead(pid, 'stat')?.[0] ?? '';
+  return Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]) || null;
+};
+
+// the wrapper of a check that still runs stops its command itself, giving it the time to end what it started
+const underWrapper = (pid, found) => {
+  let p = parentOf(pid);
+  while (p && found.has(p)) p = parentOf(p);
+  return !!p && pidAlive(p) && (procRead(p, 'cmdline') ?? []).some((a) => a === '_exec' || a === '_exec-many');
+};
+
+// told to stop first, so a command can end what it started where no process of this machine shows it, as a dev container's processes
+function stopLeft(pids) {
+  for (const pid of pids) {
+    try {
+      process.kill(pid, 'SIGTERM');
+    } catch {}
+  }
+  const end = realMs() + LEFT_GRACE_MS;
+  while (pids.some((p) => pidAlive(p)) && realMs() < end) sleepSync(100);
+  for (const pid of pids) if (pidAlive(pid)) killTree(pid);
+}
+
 // a check's command whose starter is gone, found by what it inherited; only Linux shows another process's environment
 export function processLeftovers(root) {
   if (process.platform !== 'linux') return [];
+  const found = orphanedCommands(root);
+  const pids = new Set(found.map((p) => p.pid));
+  return found.filter((p) => !underWrapper(p.pid, pids));
+}
+
+function orphanedCommands(root) {
   const out = [];
   const suffix = `@${root}`;
   for (const pid of procEntries() ?? []) {
@@ -238,8 +269,9 @@ export function leftovers(ctx, { dry = false, t3 = false } = {}) {
     c.folders += 1;
     lines.push(`${dry ? 'would remove' : 'removed'} the test folder ${dir}`);
   }
-  for (const p of processLeftovers(ctx.root)) {
-    if (!dry) killTree(p.pid);
+  const left = processLeftovers(ctx.root);
+  if (!dry) stopLeft(left.map((p) => p.pid));
+  for (const p of left) {
     c.processes += 1;
     lines.push(`${dry ? 'would stop' : 'stopped'} process ${p.pid}, whose starter ${p.starter} is gone: ${p.cmd.slice(0, 160)}`);
   }
