@@ -59,6 +59,35 @@ test('a worker replaces a standing probe its card deliberately changes: the batc
   assert.deepEqual(probes.map((p) => [p.label, p.state]), [['P2', 'green']]);
 }));
 
+test('a second report that names no twin keeps the replacement of the first one: the review judges it, and the landing retires the old probe', withEnv({}, (e) => {
+  const before = standingAbout(e);
+  const wt = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt, 'about.txt', 'version two\n', '2: version two');
+  const twinFile = path.join(e.base, 'handed', 'about-two.mjs');
+  writeFile(twinFile, SAYS('version two'));
+  const cards = { 2: { state: 'done', proof: 'about.txt' } };
+  const twin = { replaces: 'P1', cmd: 'node {probes}/B2/about-two.mjs', files: [twinFile], at: before, why: 'the page says version two now' };
+  assert.match(e.ok(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards, probe_twins: [twin] }) }), /^B2 reported: waits for a review/m);
+  const sent = e.ok(['review', 'B2']);
+  const first = sent.match(/\bV\d+\b/)[0];
+  inbox(e, first, { findings: [{ breaks: { card: 2, quote: 'green' }, title: 'the page is not checked', plain: 'The page could say anything.', why: 'it guards less', blocks: true }], covered: 'the twin guards what the page says', not_covered: 'nothing' });
+  assert.match(e.ok(['verdict', first, '--code', codeOf(sent)]), new RegExp(`^${first} changes: B2 back to`, 'm'));
+
+  assert.match(e.ok(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards }) }), /^B2 reported: waits for a review/m);
+  const second = e.events().filter((x) => x.do === 'batch.report').at(-1);
+  assert.equal(second.probe_twins.length, 1);
+  assert.equal(second.probe_twins[0].cmd, twin.cmd);
+  assert.equal(second.probe_twins[0].at, before);
+
+  const again = e.ok(['review', 'B2']);
+  const label = again.match(/\bV\d+\b/)[0];
+  assert.match(e.ok(['brief', label]), /Probe replacements the worker reported, each to judge \(1\):\n- P1 \(card 1: about page\) `node \{probes\}\/p\/about\.mjs` retired for its twin `node \{probes\}\/B2\/about-two\.mjs` \(B2\)/);
+  inbox(e, label, { findings: [], covered: 'the twin guards what the page says', not_covered: 'nothing' });
+  const out = e.ok(['verdict', label, '--code', codeOf(again)]);
+  assert.match(out, /^B2 landed at /m);
+  assert.match(out, /^P1 retired: its twin P2 guards card 1 now$/m);
+}));
+
 test('a standing probe a batch turns red without naming a twin still sends the batch back', withEnv({}, (e) => {
   standingAbout(e);
   e.ok(['set', 'probes.when', 'landing', '--words', 'the standing probes guard every landing']);
