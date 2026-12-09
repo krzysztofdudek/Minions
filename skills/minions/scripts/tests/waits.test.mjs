@@ -121,7 +121,7 @@ test('a reported batch the engine has not landed shows in health with how long a
   assert.equal(e.json(['health']).waits.text, '0');
 }));
 
-test('a card that stopped twice on a question shows in health with how long and the rule as its move; the engine raises one lead on it, and a rule for its workers ends the wait', withEnv({}, async (e) => {
+test('a card that stopped twice on a question shows in health with how long and a question to the owner as its move; the engine raises one lead on it, a rule of the lead does not end the wait, and the owner\'s question does', withEnv({}, async (e) => {
   setup(e, { check: true });
   e.ok(['engine', 'off', '--words', 'by hand']);
   e.ok(['add', '--tag', 'feature:work', 'pick a db', '--c', '[run] it works', '--area', 'db', '--words', 'w']);
@@ -137,9 +137,11 @@ test('a card that stopped twice on a question shows in health with how long and 
   e.ok(['answer', 'Q1', 'sqlite']);
   assert.deepEqual(waits(e), [], 'one stop is no wait');
   stop('postgres or sqlite, again?');
+  assert.deepEqual(waits(e), [], 'its question still waits for the lead');
+  e.ok(['answer', 'Q2', 'sqlite, as before']);
   const [w] = waits(e);
   assert.equal(w.kind, 'stopped');
-  assert.match(w.text, /^card 1 stopped 2 times on a question \(Q1 Q2\) for under a minute, since \S+ → minions decide "<the rule that answers it>" --scope worker --scope area:db$/);
+  assert.match(w.text, /^card 1 stopped 2 times on a question \(Q1 Q2\) and stays out of work until the owner answers for under a minute, since \S+ → minions ask "<one question>\?" .* --blocks 1$/);
   lead(e);
   e.ok(['set', 'wait.limit', '0', '--words', 'at once']);
   e.ok(['engine', 'on', '--words', 'drive']);
@@ -150,7 +152,9 @@ test('a card that stopped twice on a question shows in health with how long and 
   tick(e);
   assert.equal(waitCalls(e).length, 1, 'one lead for one wait');
   e.ok(['decide', 'use sqlite everywhere', '--scope', 'worker', '--scope', 'area:db']);
-  assert.deepEqual(waits(e), []);
+  assert.equal(waits(e).length, 1, 'a rule of the lead does not free it');
+  e.ok(['ask', 'Which database does the app use?', '--context', 'Its worker asked twice.', '--option', 'sqlite => one file', '--option', 'postgres => a server', '--recommend', '1', '--because', 'it is simpler', '--blocks', '1']);
+  assert.deepEqual(waits(e), [], 'his question holds it');
 }));
 
 test('an agent silent past agent.silent shows in health with how long and its log as the move; the engine raises a lead on it, again after wait.limit while it stays silent, and then asks the owner once', withEnv({}, async (e) => {

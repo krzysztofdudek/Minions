@@ -25,15 +25,22 @@ else
       sleep 10
     done
   fi
-  # a worktree keeps its git data in its repository's folder, which the dev container sees only when it is mounted there at the same path
-  common=$(git rev-parse --git-common-dir 2>/dev/null) && common=$(cd "$common" && pwd -P) || common=
-  case "$common" in "$(pwd -P)"/*) common= ;; esac
+  # the board's folders and a worktree's git folder lie outside the checkout: the dev container sees each only when it is mounted there at the same path, and the tool never makes a container again that lacks one, so this run makes it with all of them
+  folders=$(node --input-type=module -e "
+import { locateRoot } from './skills/minions/scripts/lib/root.mjs';
+import { outsideFolders } from './skills/minions/scripts/lib/runs.mjs';
+const cwd = process.cwd();
+console.log(outsideFolders(locateRoot({ cwd, env: process.env })?.root ?? null, cwd).join('\n'));
+") || { echo "cannot read the board's folders of this checkout" >&2; exit 1; }
   up() {
-    if [ -n "$common" ]; then
-      devcontainer up --workspace-folder . --mount "type=bind,source=$common,target=$common" >/dev/null
-    else
-      devcontainer up --workspace-folder . >/dev/null
-    fi
+    set -- --workspace-folder .
+    while IFS= read -r f; do
+      [ -n "$f" ] || continue
+      set -- "$@" --mount "type=bind,source=$f,target=$f"
+    done <<EOF
+$folders
+EOF
+    devcontainer up "$@" >/dev/null
   }
   up
   # devcontainer up starts the container it finds for the folder, however old: one made before the dev container's files last changed is made again
@@ -53,7 +60,7 @@ else
   fi
 fi
 # the dev container's own Docker starts with it; what the tests start there must be gone when they end
-inner='i=0; until docker info >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 60 ] || exit 1; sleep 1; done; docker ps -a --no-trunc --format "container {{.ID}} {{.Image}} {{.Names}}" && docker images -a --no-trunc --format "image {{.ID}} {{.Repository}}:{{.Tag}}"'
+inner='i=0; until docker info >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 60 ] || { echo "the end of /tmp/dockerd.log, the log of the dev container'"'"'s Docker:" >&2; tail -n 60 /tmp/dockerd.log >&2 || :; exit 1; }; sleep 1; done;docker ps -a --no-trunc --format "container {{.ID}} {{.Image}} {{.Names}}" && docker images -a --no-trunc --format "image {{.ID}} {{.Repository}}:{{.Tag}}"'
 before=$(in_container --workspace-folder . sh -c "$inner") || { echo "the Docker of the dev container does not answer" >&2; exit 1; }
 status=0
 # every process the suite starts inherits SUITE_RUN, so a process of this run is told from one an earlier run left; not a MINIONS_ name, because some tests drop those

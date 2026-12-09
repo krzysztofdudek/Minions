@@ -358,14 +358,10 @@ export function workerBrief(ctx, batch) {
   const example = cards.length > 1 ? `{"${n1}": {"state": "done", "proof": "…"${docPart}${logPart}}, "${cards[1].no}": "done"}` : `{"${n1}": {"state": "done", "proof": "…"${docPart}${logPart}}}`;
   const standing = replaceable(b, batch);
   const own = ownProbes(b, batch);
-  const checkout = batch.worktree ?? ctx.repoDir(batch.repo ?? null, { quiet: true });
-  const testFiles = checkout && fs.existsSync(path.join(checkout, 'scripts', 'test.sh')) ? ' (scripts/test.sh <files>)' : '';
-  const suiteLine = b.config.check('full') ? `   The whole test suite runs on GitHub, not on this machine: push your branch and read its CI run there (gh run list, gh run view). Here run only the test files your change touches${testFiles}.` : null;
   const twinHow = `write its twin, one command that exits 1 at a commit before the fix it guards and green on your tip, its files outside your checkout, written in ${path.join(probesDir(ctx.root), twinFolder(batch))}${path.sep} and named in the command as {probes}/${twinFolder(batch)}/<its file name>. List it under "probe_twins" as {replaces: "P<n>", cmd, files: [<their paths>], at: <that commit>, why}; the tool retires the old one when the batch lands.`;
   out.push('', '## How you work',
     `1. Commit as you go. Start each commit with the card number: "${n1}: <what changed>". The number goes in the commit subject only, never into a file you commit. Never use \`git stash\`: commit instead.`,
     `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records its output. A red run: fix the cause. Never weaken, skip or delete a test or a check to get green, except a test that asserts behaviour your cards deliberately change: rewrite it to assert the new behaviour in this batch, and list it in the report under "test_rewrites" as {test, file, old, new}. Any other test that is wrong stays as it is, and the report says so.`,
-    ...(suiteLine ? [suiteLine] : []),
     ...(standing.length ? [`   The same for a standing probe whose act your cards deliberately change: ${twinHow} Never touch a probe your cards do not change.`] : []),
     ...(own.length ? [`   A probe of your own cards (${own.map((p) => `P${p.no}`).join(' ')}) must pass. Replace one only when the probe itself is faulty or cannot pass as written, never because your work does not pass it: ${standing.length ? 'its twin is written, listed and proved the same way.' : twinHow} The twin guards the same act, never less, and "why" says what is wrong with the old one. A reviewer judges it before the batch lands, whatever the class of its cards. When the twin is all a card needs, report without a commit. A check that would guard less, or none in its place, is the owner's to decide: report the card stuck.`] : []),
     '   A standing probe drives a command or the page, never the tool\'s source.',
@@ -747,6 +743,8 @@ export function leadSituation(ctx, lead) {
     const batch = card?.stuck ? b.batches.get(card.stuck.batch) : card ? b.batchOf(card) : null;
     const again = q ? earlierRuling(b, q) : null;
     const before = q && card ? stopsRuledBefore(b, q, card) : [];
+    let repeated = q && card ? b.stopsOf(card).filter((x) => x.n > b.ownerWordOn(card) && x.n <= q.n).length : 0;
+    if (repeated < 2) repeated = 0;
     const scopes = ['lead', ...(card && placeOf(card) ? [placeOf(card)] : [])];
     return {
       cards: card ? [card] : [],
@@ -755,6 +753,7 @@ export function leadSituation(ctx, lead) {
       again: [
         ...(before.length ? [`Card ${card.no} stopped before, and the lead answered each stop itself (${before.map((d) => `D${d.no}`).join(' ')}; last: ${cut(decisionLine(b, before.at(-1)), 300)}). Each answer freed the card into Ready, and the next batch took it again: a ruling of yours keeps no card out of work.`] : []),
         ...(again ? [`A question of this kind was ruled before, and this one may be the same: ${cut(decisionLine(b, again), 300)}. If it is, this is its second time, and a rule answers it, not one more ruling.`] : []),
+        ...(card && repeated ? [`This is card ${card.no}'s stop number ${repeated} since the owner last answered about it: an answer of yours no longer frees it, and the card stays out of work until he answers. Pass it to him.`] : []),
       ].join('\n') || null,
       moves: [
         `look at the rulings made so far before you rule: ${ctx.cmd('list decisions --all')}`,
@@ -897,7 +896,7 @@ function waitSituation(ctx, lead) {
   const answer = w.kind === 'unshown' ? [...b.questions.values()].filter((q) => q.answer && !q.answer.takenBack && q.answer.by !== 'engine' && (q.blocks.includes(w.ref) || (q.card === w.ref && b.leads.has(q.lead)))).pop() : null;
   const own = {
     unlanded: [`land it: ${w.move}; when it cannot land, the tool says why, and that reason is what you settle`, `cancel it when its work is no longer wanted: ${ctx.cmd(`cancel ${b.label(w.ref)} --why "…"`)}`],
-    stopped: [`read the questions it stopped on: ${ctx.cmd(`show ${cardNo}`)}`, `when the answer is technical, record it as a rule the next worker follows, so it does not stop again: ${w.move}`],
+    stopped: [`read the questions it stopped on: ${ctx.cmd(`show ${cardNo}`)}`, `it stopped on the same thing after an answer, so no ruling of yours frees it: pass it to the owner, and his question holds the card until he answers: ${w.move}. When the stop is about a proof the tool refuses, give an option that accepts it the act that lets the work land, such as --act "1 retire <the probe it cannot pass>"; his pick does it, and the next worker lands the card without asking again`],
     twin: [`keep one batch and cancel the other: ${w.move}`],
     unheld: [`read it and what it waits for: ${ctx.cmd(`show ${b.cards.has(w.ref) ? cardNo : b.label(w.ref)}`)}`, `bring what it waits for, or free it from that: ${w.move}`],
     silent: [`read what it printed last: ${w.move}`, 'stopping it is the owner\'s (minions stop): write that up for him when it hangs'],

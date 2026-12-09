@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { SCRIPT, withEnv, git } from './helpers.mjs';
+import { SCRIPT, withEnv, git, linkTool } from './helpers.mjs';
+import { probeBox, probeCommand, probesDir } from '../lib/runs.mjs';
 
 const ROOT = path.resolve(path.dirname(SCRIPT), '..', '..', '..');
 const SKIP = process.platform !== 'linux' && 'the run reads /proc, as in the dev container';
@@ -23,6 +24,7 @@ function setup(e, { created = '2000-01-01T00:00:00.123456789Z', inner = [], dir 
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, '.devcontainer'), { recursive: true });
   for (const f of ['test.sh', 'left-agents.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
+  linkTool(dir);
   fs.writeFileSync(path.join(dir, '.devcontainer', 'Dockerfile'), 'FROM registry.example/base:1\n');
   standIn(bin, 'docker', `echo "docker $*" >> ${quote(calls)}
 case "$1 $2" in
@@ -94,6 +96,7 @@ test('scripts/test.sh: a dev container whose own Docker does not answer stops th
   standIn(bin, 'sleep', 'exit 0');
   const r = run(`import fs from 'node:fs';\nfs.writeFileSync(${JSON.stringify(path.join(e.base, 'ran'))}, 'x');\n`);
   assert.equal(r.code, 1, r.all);
+  assert.match(r.all, /^the end of \/tmp\/dockerd\.log, the log of the dev container's Docker:$/m);
   assert.match(r.all, /^the Docker of the dev container does not answer$/m);
   assert.equal(fs.existsSync(path.join(e.base, 'ran')), false, 'the tests ran');
 }));
@@ -113,4 +116,63 @@ test('scripts/test.sh: the dev container of a worktree is made with its reposito
   const own = setup(e, { dir: repo, created: '2000-01-01T00:00:00Z' }).run();
   assert.equal(own.code, 0, own.all);
   assert.deepEqual(own.ups, ['up --workspace-folder .', 'up --workspace-folder .']);
+}));
+
+test('scripts/test.sh: the dev container it makes of a worktree holds the board\'s folders at their own paths, so a probe that runs there after finds them and passes', { skip: SKIP }, withEnv({ git: false }, (e) => {
+  const repo = e.dir;
+  fs.mkdirSync(path.join(repo, '.minions', 'events'), { recursive: true });
+  fs.mkdirSync(path.join(repo, '.minions', 'probes', 'B1'), { recursive: true });
+  fs.writeFileSync(path.join(repo, '.minions', 'probes', 'B1', 'a.mjs'), 'console.log("probe ran");\n');
+  fs.mkdirSync(path.join(repo, '.devcontainer'));
+  fs.writeFileSync(path.join(repo, '.devcontainer', 'devcontainer.json'), '{ "name": "test checkout" }\n');
+  fs.writeFileSync(path.join(repo, '.devcontainer', 'Dockerfile'), 'FROM registry.example/base:1\n');
+  git(repo, 'init', '-q', '-b', 'main');
+  git(repo, 'add', '.devcontainer');
+  git(repo, '-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'start');
+  const wt = path.join(e.base, 'worktree');
+  git(repo, 'worktree', 'add', '-q', '-b', 'side', wt);
+  fs.mkdirSync(path.join(wt, 'scripts'));
+  for (const f of ['test.sh', 'left-agents.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(wt, 'scripts', f));
+  linkTool(wt);
+  fs.writeFileSync(path.join(wt, 'a.test.mjs'), '');
+
+  // the mounts of the container are written when it is made: an up that finds it starts it as it is
+  const bin = path.join(e.base, 'stand-ins');
+  const calls = path.join(e.base, 'calls');
+  const made = path.join(e.base, 'container');
+  standIn(bin, 'docker', `echo "docker $*" >> ${quote(calls)}
+case "$1" in
+  info) exit 0 ;;
+  ps) case "$2" in -q|-aq) [ -f ${quote(made)} ] && echo c1 ;; esac ;;
+  inspect) case "$3" in *Mounts*) cat ${quote(made)} ;; *) echo 2999-01-01T00:00:00Z ;; esac ;;
+esac`);
+  standIn(bin, 'devcontainer', `echo "devcontainer $*" >> ${quote(calls)}
+case "$1" in
+  up)
+    if [ ! -f ${quote(made)} ]; then
+      : > ${quote(made)}
+      for a in "$@"; do case "$a" in type=bind,*) echo "\${a##*,target=}" >> ${quote(made)} ;; esac; done
+    fi ;;
+  exec) shift; [ "$1" = --workspace-folder ] && { cd "$2" || exit 1; shift 2; }; while [ "$1" = --remote-env ]; do export "$2"; shift 2; done; exec "$@" ;;
+esac`);
+  const PATH = [bin, process.env.PATH].join(path.delimiter);
+  const r = spawnSync('sh', [path.join(wt, 'scripts', 'test.sh'), 'a.test.mjs'], {
+    cwd: wt,
+    encoding: 'utf8',
+    env: e.env({ PATH, NODE_TEST_CONTEXT: undefined, MINIONS_DEV_CONTAINER: undefined }),
+  });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const board = fs.realpathSync(repo);
+  assert.deepEqual(fs.readFileSync(made, 'utf8').trim().split('\n'), [board, path.join(board, '.minions', 'probes'), path.join(board, '.git')]);
+
+  const saved = process.env.PATH;
+  process.env.PATH = PATH;
+  try {
+    const box = probeBox(repo, wt, probesDir(repo), { inside: false });
+    const probe = spawnSync('/bin/sh', ['-c', probeCommand(box, 'node {probes}/B1/a.mjs', {}, 60)], { encoding: 'utf8', env: { ...process.env } });
+    assert.equal(probe.status, 0, probe.stderr);
+    assert.equal(probe.stdout.trim(), 'probe ran');
+  } finally {
+    process.env.PATH = saved;
+  }
 }));

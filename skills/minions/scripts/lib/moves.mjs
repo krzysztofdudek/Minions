@@ -89,7 +89,9 @@ export function backReason(b, batch) {
     const w = b.answerWait(batch);
     if (w) return `card ${w.card.no} waits on the answer to Q${w.question.no}`;
     const c = b.cardWait(batch);
-    return c ? `card ${c.card.no} waits for card ${c.on.no} to be done` : `${f.detail}, and it is answered`;
+    if (c) return `card ${c.card.no} waits for card ${c.on.no} to be done`;
+    const s = b.stopWait(batch);
+    return s ? `the owner's answer: card ${s.card.no} stopped on the same question again (${s.questions.map((q) => `Q${q.no}`).join(' ')})` : `${f.detail}, and it is answered`;
   }
   if (f.kind === 'changelog') return `it edits ${f.detail ?? 'the changelog'}: the line goes on the card, and the release writes the file`;
   if (f.kind === 'markers') return `conflict markers in ${f.detail}${batch.markersFine?.n > f.n ? ' (the owner let them land as they are: report again)' : ''}`;
@@ -311,6 +313,12 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const after = b.cardWait(x);
     if (after) {
       add(`B${x.no} waits: ${backReason(b, x)}; its worker continues in the same checkout once it is`, `${m} show ${after.on.no}`, { engine: true });
+      continue;
+    }
+    const stopped = b.stopWait(x);
+    if (stopped) {
+      const asked = b.questionsOpen().find((q) => q.to === 'owner' && (q.blocks.includes(stopped.card.id) || q.card === stopped.card.id));
+      add(`B${x.no} waits for ${backReason(b, x)}; its worker continues in the same checkout after he answers${asked ? ` Q${asked.no}` : ', and nobody has asked him yet'}`, asked ? `${m} show Q${asked.no}` : `${m} ask "<one question>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks ${stopped.card.no}`, asked ? { engine: true } : { engine: false });
       continue;
     }
     const lack = ctx.lacks(b.cardsOf(x.active));
