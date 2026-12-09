@@ -1317,7 +1317,7 @@ const S = {
   viewKey: null, scrolls: {}, ready: false, booted: false, nextAll: false,
   data: null, shown: null, M: null, MS: null, loadErr: null,
   card: {}, tagData: {}, health: {},
-  reqKey: '', req: {}, reqLast: null, reqFold: {}
+  reqKey: '', req: {}, reqLast: null, reqFold: {}, reqTab: 'details'
 };
 
 const HEALTH = [
@@ -3587,6 +3587,17 @@ function qSource(src) {
   if ((src.refs || []).length) bits.push('refers to ' + src.refs.join(', '));
   return bits.join(' · ');
 }
+function qTabs() {
+  return '<div class="seg qtabs" role="group" aria-label="What to show">' + [['details', 'Details'], ['code', 'Code']].map(([k, t]) => '<button type="button" data-act="qtab" data-arg="' + k + '" data-k="qt-' + k + '" aria-pressed="' + (S.reqTab === k) + '">' + t + '</button>').join('') + '</div>';
+}
+function qCode(d) {
+  const p = d.places || { files: [], cards: [] };
+  const cards = p.cards.map((no) => '<a class="lnk" href="#/work/-/' + no + '">' + no + '</a>').join(', ');
+  const body = p.files.length
+    ? '<ul class="tleft">' + p.files.map((f) => '<li><span class="mono">' + esc(f) + '</span></li>').join('') + '</ul><p class="muted">Changed by the commits of ' + (p.cards.length === 1 ? 'card ' : 'cards ') + cards + '.</p>'
+    : '<p class="muted">No file yet: no card that delivered this requirement has landed.</p>';
+  return qSec('q-code', 'Places in code', p.files.length, body, 'Files changed by the commits of the cards that delivered it.');
+}
 function reqDetails() {
   if (S.screen !== 'requirements' || !S.reqKey) return '';
   const key = S.reqKey;
@@ -3612,7 +3623,9 @@ function reqDetails() {
   const impact = qSec('q-impact', 'If this branch were pruned', null, im.already ? '<p class="muted">It is pruned already.</p>' :
     '<div class="qfacts"><div><b>' + im.requirements + '</b><span>' + (im.requirements === 1 ? 'requirement' : 'requirements') + ' withdrawn</span></div><div><b>' + im.inWork + '</b><span>' + (im.inWork === 1 ? 'card' : 'cards') + ' in work stop</span></div><div><b>' + im.waiting + '</b><span>waiting ' + (im.waiting === 1 ? 'card' : 'cards') + ' never start</span></div><div><b>' + im.checks + '</b><span>' + (im.checks === 1 ? 'check retires' : 'checks retire') + '</span></div></div>' +
     '<p class="muted">Counted from the record. Nothing happens from this page.</p>');
-  return treeAside(cap(name), head + waits + pruned + defects + reqs + impact, name);
+  const onCode = d.kind !== 'tag' && S.reqTab === 'code';
+  const sections = onCode ? qCode(d) : waits + pruned + defects + reqs + impact;
+  return treeAside(cap(name), head + (d.kind === 'tag' ? '' : qTabs()) + sections, name);
 }
 function vHealth() {
   const L = M();
@@ -3794,6 +3807,7 @@ const ACT = {
     if (b && b.hasAttribute('aria-expanded') && (!was || S.reqKey === a)) S.reqFold[a] = !was;
     go(reqPath(a), true);
   },
+  qtab: (a) => { S.reqTab = a === 'code' ? 'code' : 'details'; renderBodyKeep(); },
   htile: (a) => { go('health/' + a); },
   healthback: () => go('health'),
 };
