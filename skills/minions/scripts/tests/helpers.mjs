@@ -634,6 +634,19 @@ export function imageOf(folder) {
   return `vsc-${path.basename(folder)}-${createHash('sha256').update(folder).digest('hex')}-uid:latest`;
 }
 
+// on Linux the stand-in is the script itself; on Windows Node starts only a .cmd or .exe, and sh does not run a shebang line that names a
+// Windows path, so both start the script with node
+function writeDockerStub(bin, body) {
+  if (process.platform !== 'win32') {
+    fs.writeFileSync(path.join(bin, 'docker'), `#!${process.execPath}\n${body}`, { mode: 0o755 });
+    return;
+  }
+  const script = path.join(bin, 'docker.cjs');
+  fs.writeFileSync(script, body);
+  fs.writeFileSync(path.join(bin, 'docker.cmd'), `@"${process.execPath}" "${script}" %*\r\n`);
+  fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh\nexec "${process.execPath.replace(/\\/g, '/')}" "${script.replace(/\\/g, '/')}" "$@"\n`, { mode: 0o755 });
+}
+
 // stands in for docker; the tool finds it only with PATH set to the returned PATH. `images` maps each image reference to true
 export function stubDocker(e, containers, images = {}) {
   const bin = path.join(e.base, 'docker-bin');
@@ -643,8 +656,7 @@ export function stubDocker(e, containers, images = {}) {
   fs.mkdirSync(bin, { recursive: true });
   fs.writeFileSync(state, JSON.stringify(containers));
   fs.writeFileSync(imagesState, JSON.stringify(images));
-  fs.writeFileSync(path.join(bin, 'docker'), `#!${process.execPath}
-const fs = require('node:fs');
+  const body = `const fs = require('node:fs');
 const args = process.argv.slice(2);
 const all = JSON.parse(fs.readFileSync(${JSON.stringify(state)}, 'utf8'));
 const imgs = JSON.parse(fs.readFileSync(${JSON.stringify(imagesState)}, 'utf8'));
@@ -669,7 +681,8 @@ if (args[0] === 'rmi') {
   for (const ref of args.slice(1)) delete imgs[ref];
   fs.writeFileSync(${JSON.stringify(imagesState)}, JSON.stringify(imgs));
 }
-`, { mode: 0o755 });
+`;
+  writeDockerStub(bin, body);
   return {
     PATH: `${bin}${path.delimiter}${process.env.PATH}`,
     set: (next) => fs.writeFileSync(state, JSON.stringify(next)),
