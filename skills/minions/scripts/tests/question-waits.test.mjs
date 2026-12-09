@@ -173,6 +173,27 @@ test('a card ruled to land with its batch is given to no new batch while that ba
   assert.equal(e.json(['show', 'B1']).state, 'back');
 }));
 
+test('a card ruled to land whose batch then ends on a red landing check: once the check is green, the next report lands the batch\'s work and the batch is not cancelled', withEnv({}, (e) => {
+  const red = path.join(e.base, 'red-now');
+  fs.writeFileSync(red, '');
+  const check = script(e, 'check.mjs', `import fs from 'node:fs';\nprocess.exit(fs.existsSync('work.txt') && fs.existsSync(${JSON.stringify(red)}) ? 1 : 0);\n`);
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['add', 'the menu jumps', '--kind', 'defect', '--probe', 'node -e "process.exit(1)"', '--area', 'ui', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'work.txt', 'the fix\n', '1: the fix');
+  const stuck = (note) => JSON.stringify({ cards: { 1: { state: 'stuck', note, reproduced: false } } });
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: stuck('land this batch with card 1 back in Ready?') });
+  e.ok(['answer', 'Q1', 'Land this batch now, with card 1 back in Ready']);
+  assert.match(e.ok(['report', 'B1', '-'], { cwd: wt, input: stuck('landed as the lead ruled; the fault is still not reproduced') }), /landing check fast RED/);
+  assert.equal(e.json(['show', 'B1']).state, 'back');
+  fs.rmSync(red);
+  const out = e.ok(['report', 'B1', '-'], { cwd: wt, input: stuck('landed as the lead ruled; the fault is still not reproduced') });
+  assert.match(out, /B1 landed at /);
+  assert.doesNotMatch(out, /B1 ended/);
+  assert.equal(fs.readFileSync(path.join(e.dir, 'work.txt'), 'utf8'), 'the fix\n');
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
+}));
+
 test('the brief of a defect whose question is answered says how to report a ruling to land it with the card back in Ready', withEnv({}, (e) => {
   const check = script(e, 'check.mjs', 'process.exit(0)\n');
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);

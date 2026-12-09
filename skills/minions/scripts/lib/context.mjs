@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readEvents, append, appendWith, landingIds, localDir, recDir, writerId } from './store.mjs';
+import { readEvents, forgetEvents, append, appendWith, landingIds, localDir, recDir, writerId } from './store.mjs';
 import { fold } from './state.mjs';
 import { requireRoot } from './root.mjs';
 import { topLevel, isAncestor, checkoutOf, forgetPlaces, readAgentMark } from './git.mjs';
-import { quote, readJson, realpath, samePath, insidePath, Refusal, hasWords } from './util.mjs';
+import { quote, readJson, realpath, samePath, insidePath, Refusal, hasWords, processCache } from './util.mjs';
 import { parseLabel, KINDS, splitId } from './ids.mjs';
 import { machineName } from './machine.mjs';
 
@@ -26,6 +26,21 @@ export function ownName(env = process.env) {
     }
   }
   return `node "${SCRIPT}"`;
+}
+
+// A board of 80,000 events takes a second to fold, and the engine asks for its board several times a round, every round, while
+// the record mostly stands still: a context that keeps its board folds again only once the record has an event it lacks.
+const keptBoards = processCache();
+
+// while a lane folds a board of its own the record moves under it anyway, and two boards held at once cost more than the folds saved
+export function dropKeptBoard(root) {
+  keptBoards.delete(root);
+}
+
+function sameEvents(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
 }
 
 const BOOL_FLAGS = new Set(['json', 'help', 'version', 'shared', 'close', 'reopen', 'park', 'unpark', 'top', 'done', 'bottom', 'boundary', 'here', 'bring', 'force', 'detach', 'debt', 'drive', 'stop', 'status', 'once', 'again', 'all', 'tree', 'back', 'off', 'results', 'nothing-waits', 'raised']);
@@ -67,8 +82,14 @@ export class Ctx {
 
   board() {
     if (!this._board) {
+      const events = readEvents(this.root);
+      const kept = this.keepsBoard ? keptBoards.get(this.root) : null;
+      if (kept && sameEvents(kept.events, events)) return this.take(kept.board.reused());
+      keptBoards.delete(this.root);
       this.beforeFold?.();
-      this.take(fold(readEvents(this.root)));
+      const b = fold(events);
+      if (this.keepsBoard) keptBoards.set(this.root, { events, board: b });
+      this.take(b);
     }
     return this._board;
   }
@@ -88,6 +109,15 @@ export class Ctx {
 
   invalidate() {
     this._board = null;
+  }
+
+  // a thread that waits minutes on a process between the moments it needs the board, as a sweep on its probes, holds neither the board nor its read of the record while it waits
+  beforeWait() {
+    if (!this.freeWhileWaiting) return;
+    this.invalidate();
+    forgetEvents(this.root);
+    // a collection that ends a marking V8 began while the board was still held keeps the board; the second one frees it
+    for (let i = 0; i < 2; i++) globalThis.gc?.({ type: 'major', execution: 'sync', flavor: 'last-resort' });
   }
 
   get who() {
