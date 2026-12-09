@@ -177,13 +177,12 @@ test('hub: a board\'s own page opens inside the hub, its engine switch reaches o
     assert.equal((await raw(url, { path: '/state', headers: { host: `pages.example:${port}` } })).status, 403);
     const own = await raw(url, { method: 'POST', path: `/b/${a}/act`, headers: { ...json, 'x-minions-token': token, origin: `http://127.0.0.1:${port}` }, body });
     assert.equal(own.status, 200, own.body);
-    // the hub answers with the summary it holds until a board it changed has settled, so the switch is read once it shows
     const engineOf = async (key) => (await state(url)).boards.find((x) => x.key === key).turn.engine.on;
-    await until(async () => (await engineOf(a)) === true);
+    assert.equal(await engineOf(a), true);
     assert.equal(await engineOf(b), false);
     const off = await raw(url, { method: 'POST', path: `/b/${a}/act`, headers: { ...json, 'x-minions-token': token, origin: `http://127.0.0.1:${port}` }, body: JSON.stringify({ do: 'engine', on: false }) });
     assert.equal(off.status, 200, off.body);
-    await until(async () => (await engineOf(a)) === false);
+    assert.equal(await engineOf(a), false);
     assert.equal((await raw(url, { path: '/b/nothing-000000/state' })).status, 404);
     const served = e.run(['serve'], { cwd: alpha });
     assert.equal(served.code, 0, served.all);
