@@ -178,3 +178,33 @@ test('a card that stopped in its batch and is then made to wait for another card
   assert.equal(e.json(['show', '1']).column, 'done');
   assert.ok(fs.existsSync(path.join(e.dir, 'again-B1.txt')));
 }));
+
+const WAITS_IN_BATCH = `${HEAD}const once = path.join(process.env.MINIONS_ROOT, '..', 'stuck-' + label);
+fs.writeFileSync(fs.existsSync(once) ? 'again-' + label + '.txt' : 'work-' + label + '.txt', 'x\\n');
+git('add', '-A');
+git('commit', '-q', '-m', 'work');
+if (label === 'B1' && !fs.existsSync(once)) {
+  fs.writeFileSync(once, '');
+  fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({ cards: { 1: { state: 'stuck', note: 'card 1 can be checked only once card 2 is done' }, 2: { state: 'done', proof: 'it works' } } }));
+  m('report', 'B1');
+} else m('report', label, '--done', 'all');
+`;
+
+test('a stopped card made to wait for a card its own batch already has done does not rest the batch: its worker goes on and both land together', withEnv({}, async (e) => {
+  setup(e, { worker: WAITS_IN_BATCH });
+  e.ok(['add', '--tag', 'feature:work', 'first piece', '--c', 'works', '--area', 'ui', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'second piece', '--c', 'works', '--area', 'ui', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  assert.deepEqual(e.json(['show', 'B1']).cards.sort(), [1, 2]);
+  await settle(e);
+  assert.equal(e.json(['show', 'B1']).state, 'back');
+  e.ok(['edit', '1', '--after', '2', '--words', 'it waits for the second piece']);
+  e.ok(['answer', 'Q1', 'it waits for card 2']);
+  assert.doesNotMatch(e.ok(['next']), /B1 waits: card 1 waits for card 2/);
+  assert.match(tick(e), /worker w1 started on B1/);
+  await settle(e);
+  tick(e);
+  assert.equal(e.json(['show', '1']).column, 'done');
+  assert.equal(e.json(['show', '2']).column, 'done');
+  assert.equal(of(e, 'batch.land').length, 1);
+}));
