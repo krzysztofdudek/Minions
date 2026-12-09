@@ -637,6 +637,8 @@ export function cmdShow(ctx) {
         out.push(`hangs under: ${hangsText(b, c)}`);
         out.push(...placesLines(places));
       } else if (b.prunedBy(c).length) out.push(`pruned by ${b.prunedBy(c).map((p) => `X${p.no}`).join(' ')}`);
+      const situations = b.pruningsReaching(c).filter((p) => !p.branch);
+      if (situations.length) out.push(`a situation is pruned in its branch: ${situations.map((p) => `X${p.no} (${cut(p.what, 60)})`).join(' · ')}`);
       out.push(...originLines(b, c));
       out.push(...requirementLines(ctx, c));
       const ev = evidence(ctx, c);

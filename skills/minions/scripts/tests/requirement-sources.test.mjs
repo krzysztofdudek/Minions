@@ -49,10 +49,10 @@ test('for a source, every line reads as quoted, pruned, proposed or not decompos
   e.ok(['add', 'invoices by e-mail', '--kind', 'requirement', '--words', 'agreed']);
   e.ok(['quote', '1', 'confluence:Billing#3']);
   e.ok(['quote', '2', 'confluence:Billing#4']);
-  e.ok(['prune', '3', 'paper invoices', '--why', 'every customer has e-mail', '--words', 'tylko mail']);
+  e.ok(['prune', '--branch', '3', 'paper invoices', '--why', 'every customer has e-mail', '--words', 'tylko mail']);
   e.ok(['quote', '3', 'confluence:Billing#6']);
   e.ok(['add', 'prices', '--kind', 'requirement', '--words', 'agreed']);
-  e.ok(['prune', '4', 'other currencies', '--why', 'one currency', '--words', 'jedna waluta']);
+  e.ok(['prune', '--branch', '4', 'other currencies', '--why', 'one currency', '--words', 'jedna waluta']);
   e.ok(['quote', 'X2', 'confluence:Billing#5']);
   e.ok(['edit', '4', '--title', 'prices in euro']);
   assert.equal(e.ok(['show', 'source', 'confluence:Billing']), [
@@ -116,7 +116,7 @@ test('the list of sources gives each one its newest copy and the four counts of 
   e.ok(['add', 'invoices by e-mail', '--kind', 'requirement', '--words', 'agreed']);
   e.ok(['quote', '1', 'confluence:Billing#3']);
   e.ok(['quote', '2', 'confluence:Billing#4']);
-  e.ok(['prune', '3', 'paper invoices', '--why', 'every customer has e-mail', '--words', 'tylko mail']);
+  e.ok(['prune', '--branch', '3', 'paper invoices', '--why', 'every customer has e-mail', '--words', 'tylko mail']);
   e.ok(['quote', '3', 'confluence:Billing#6']);
   copy(e, 'jira:ABC-12', ['Customers pay within thirty days.', 'Invoices are numbered.'].join('\n'), ['--day', '2026-12-03']);
   e.ok(['add', 'payment terms', '--kind', 'requirement', '--words', 'agreed']);

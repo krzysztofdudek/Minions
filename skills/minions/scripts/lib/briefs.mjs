@@ -485,14 +485,14 @@ function findingLines(b, cards, known) {
 // the prunings in force over the brief's cards: what the owner cut out of their branches, and why
 function pruningsInReach(b, cards) {
   const seen = new Map();
-  for (const c of cards) for (const p of b.prunedBy(c)) seen.set(p.id, p);
+  for (const c of cards) for (const p of b.pruningsReaching(c)) seen.set(p.id, p);
   return [...seen.values()].sort((x, y) => x.no - y.no);
 }
 
 function pruningSection(out, b, cards) {
   const list = pruningsInReach(b, cards);
-  section(out, 'Pruned in reach of your cards', list.map((p) => `- X${p.no} on ${branchText(b, p.on)}: ${p.what} is out · why: ${p.why}${p.knocks.length ? ` · knocked on ${p.knocks.length === 1 ? 'once' : `${p.knocks.length} times`}` : ''}`));
-  if (list.length) out.push('What falls under one of these is not wanted: do not build it, and do not file it as work. A finding that falls under one names it, "pruned": "X<n>": it is closed there and counted, and becomes no card. One that is beyond or argues, on a branch one of these cuts, is closed there by itself.');
+  section(out, 'Pruned in reach of your cards', list.map((p) => `- X${p.no} on ${branchText(b, p.on)}: ${p.branch ? `the whole branch is out (${p.what})` : `${p.what} is out, the rest of the branch stays at work`} · why: ${p.why}${p.knocks.length ? ` · knocked on ${p.knocks.length === 1 ? 'once' : `${p.knocks.length} times`}` : ''}`));
+  if (list.length) out.push('What falls under one of these is not wanted: do not build it, and do not file it as work. A finding that falls under one names it, "pruned": "X<n>": it is closed there and counted, and becomes no card. One that is beyond or argues, on a branch one of these puts out whole, is closed there by itself.');
 }
 
 const GUARDS_SHOWN = 15;

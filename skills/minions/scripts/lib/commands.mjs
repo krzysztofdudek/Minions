@@ -48,7 +48,7 @@ export const COMMANDS = {
   exhibit: { usage: 'exhibit <card> <file> [--caption "…"]', run: lazy(B, 'cmdExhibit') },
   import: { usage: 'import jarl <loop folder> [--dry] [--kind <jarl kind>=<card kind>]… [--ref <system>=<pattern>]… --words "…"', booleans: ['dry'], run: lazy('./import.mjs', 'cmdImport') },
   decide: { usage: 'decide "<text>" --scope <s>… [--replaces <D>] [--over <D>] [--accepts "<selector>"] [--until <card, tag or date>] [--boundary]', booleans: ['boundary'], run: lazy(B, 'cmdDecide') },
-  prune: { usage: 'prune <card or tag> "<what is out>" --why "…" --words "…" [--until <a date, a card, a tag or words>]   or   prune lift <X> [--why "…"] --words "…"', run: lazy('./requirements.mjs', 'cmdPrune') },
+  prune: { usage: 'prune <card or tag> "<what is out>" [--branch] --why "…" --words "…" [--until <a date, a card, a tag or words>]   or   prune lift <X> [--why "…"] --words "…"', booleans: ['branch'], run: lazy('./requirements.mjs', 'cmdPrune') },
   branch: { usage: 'branch <card or tag> [written|decide|ask] --words "…"   (no setting: reads the one that holds)', run: lazy('./requirements.mjs', 'cmdBranch') },
   change: { usage: 'change [list] [--all]   or   change apply <C> --words "…"   or, by the session, on a change that alters nothing the owner gets,   change apply <C> --note "…"   or   change drop <C> --why "…"', booleans: ['all'], run: lazy('./changes.mjs', 'cmdChange') },
   requirements: { usage: 'requirements [<card or tag>]   or   requirements --undelivered [<card or tag>]   (--json: the tree, or the list)', booleans: ['undelivered'], read: true, run: lazy('./requirements.mjs', 'cmdRequirements') },

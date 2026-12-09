@@ -48,7 +48,7 @@ function reached(b, ch) {
   }
   if (ch.what === 'prune' || ch.what === 'lift') {
     const p = ch.what === 'lift' ? b.prunings.get(ch.on) : { on: ch.on };
-    const hit = p ? all.filter((c) => b.prunesCard(p, c)) : [];
+    const hit = p ? all.filter((c) => b.reachesCard(p, c)) : [];
     return { reached: hit, under: hit.filter((c) => c.id !== p?.on) };
   }
   const scopes = [...(ch.rules ?? []).flatMap((id) => b.decisions.get(id)?.scope ?? []), ...(ch.scope ?? [])];
@@ -202,7 +202,7 @@ export function changeRow(b, ch) {
 }
 
 const REPLAY = {
-  prune: { run: (x) => R.cmdPrune(x), booleans: [] },
+  prune: { run: (x) => R.cmdPrune(x), booleans: ['branch'] },
   decide: { run: (x) => B.cmdDecide(x), booleans: ['boundary'] },
   overturn: { run: (x) => B.cmdOverturn(x), booleans: [] },
   narrow: { run: (x) => B.cmdNarrow(x), booleans: ['back'] },

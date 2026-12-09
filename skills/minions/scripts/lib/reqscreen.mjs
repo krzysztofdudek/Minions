@@ -161,7 +161,7 @@ function branchJson(ctx, key, h) {
     ? { key: String(self.no), kind: 'requirement', no: self.no, title: self.title, plain: self.plain ?? null, why: self.why ?? null, stage: b.requirementStage(self), proposal: isProposal(self), setting: b.branchSetting(self).setting, up: upOf(b, self, h.parents) }
     : { key: tagKey(tag), kind: 'tag', tag, title: b.series.get(tag)?.title ?? null, state: b.tagState(tag), up: b.tagAncestors(tag).slice().reverse().map((t) => ({ key: tagKey(t), tag: t })) };
   const here = h.prunedUnder(key);
-  const above = (self ? b.prunedBy(self) : h.inForce.filter((p) => p.on.startsWith('tag:') && b.tagAncestors(tag).includes(p.on.slice(4)))).filter((p) => !here.includes(p));
+  const above = (self ? b.pruningsReaching(self) : h.inForce.filter((p) => p.on.startsWith('tag:') && b.tagAncestors(tag).includes(p.on.slice(4)))).filter((p) => !here.includes(p));
   const reqs = list.filter((c) => c.kind === 'requirement').sort((x, y) => (x.id === key ? -1 : y.id === key ? 1 : byRank(x, y)));
   const openCards = list.filter((c) => c.kind !== 'requirement' && h.open(c));
   const nos = new Set(list.map((c) => c.id));
@@ -181,7 +181,7 @@ function branchJson(ctx, key, h) {
       requirements: withdrawn.length, requirementNos: withdrawn.map((c) => c.no),
       inWork: openCards.filter((c) => b.inOpenBatch(c)).length, waiting: openCards.filter((c) => !b.inOpenBatch(c)).length, cardNos: openCards.map((c) => c.no),
       checks: probes.length,
-      already: here.length > 0 || (self ? b.prunedBy(self).length > 0 : false),
+      already: here.some((p) => p.branch) || (self ? b.prunedBy(self).length > 0 : false),
     },
   };
 }
