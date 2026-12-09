@@ -55,10 +55,15 @@ const REAP = 'for f in /proc/[0-9]*/environ; do grep -qazx "MINIONS_RUN=$1" "$f"
 
 function realFolder(p) {
   if (!p) return null;
-  try {
-    return fs.realpathSync(p);
-  } catch {
-    return path.resolve(p);
+  // a folder not made yet is placed through the folder above it that exists: a Mac's temporary folder is a link, and git names the real one
+  const missing = [];
+  for (let at = path.resolve(p); ; at = path.dirname(at)) {
+    try {
+      return path.join(fs.realpathSync(at), ...missing.reverse());
+    } catch {
+      if (path.dirname(at) === at) return path.resolve(p);
+      missing.push(path.basename(at));
+    }
   }
 }
 
