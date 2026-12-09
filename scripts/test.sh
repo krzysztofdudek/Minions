@@ -12,7 +12,17 @@ if ! docker image inspect "$base" >/dev/null 2>&1; then
     sleep 10
   done
 fi
-devcontainer up --workspace-folder . >/dev/null
+# a worktree keeps its git data in its repository's folder, which the dev container sees only when it is mounted there at the same path
+common=$(git rev-parse --git-common-dir 2>/dev/null) && common=$(cd "$common" && pwd -P) || common=
+case "$common" in "$(pwd -P)"/*) common= ;; esac
+up() {
+  if [ -n "$common" ]; then
+    devcontainer up --workspace-folder . --mount "type=bind,source=$common,target=$common" >/dev/null
+  else
+    devcontainer up --workspace-folder . >/dev/null
+  fi
+}
+up
 # devcontainer up starts the container it finds for the folder, however old: one made before the dev container's files last changed is made again
 cid=$(docker ps -q --filter "label=devcontainer.local_folder=$(pwd -P)" | head -n 1)
 created=$(docker inspect -f '{{.Created}}' "$cid" 2>/dev/null | sed -n 's/^\([0-9]\{4\}\)-\([0-9][0-9]\)-\([0-9][0-9]\)T\([0-9][0-9]\):\([0-9][0-9]\):\([0-9][0-9]\).*/\1\2\3\4\5.\6/p')
@@ -25,7 +35,7 @@ if [ -n "$created" ]; then
     echo "the dev container was made before $newer changed: making it again" >&2
     # with its unnamed volumes, which hold the images of its own Docker; devcontainer up --remove-existing-container would leave them
     docker rm -f -v "$cid" >/dev/null
-    devcontainer up --workspace-folder . >/dev/null
+    up
   fi
 fi
 # the dev container's own Docker starts with it; what the tests start there must be gone when they end
