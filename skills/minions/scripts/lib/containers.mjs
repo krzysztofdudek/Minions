@@ -1,4 +1,5 @@
 import os from 'node:os';
+import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from './spawns.mjs';
 import { createHash } from 'node:crypto';
@@ -17,22 +18,67 @@ export function devcontainerSync(args, opts) {
 }
 
 const boxesChecked = new Map();
-// the dev container of a probe box holds the folders the box mounts at their own paths. One that lacks them is never removed or made again:
-// a test may be running in it. False tells the caller that the probe cannot run there
+// a check never stops a process of the dev container's user (a test, a probe, an agent or a shell). A container that lacks a folder the box
+// mounts, or was made before the files that set it changed, is made again only when no such process runs in it. False tells the caller that
+// the probe cannot run there; when a process of the user is the reason, the answer is not kept, so a later check asks again
 export function ensureDevBox(box) {
   const key = JSON.stringify([box.top, box.mounts]);
   if (boxesChecked.has(key)) return boxesChecked.get(key);
-  const mounts = box.mounts.flatMap((m) => ['--mount', `type=bind,source=${m},target=${m}`]);
-  devcontainerSync(['up', '--workspace-folder', box.top, ...mounts], { stdio: 'ignore', timeout: 600000 });
-  const [id] = devContainersOf(box.top);
+  devcontainerSync(['up', ...upArgs(box)], { stdio: 'ignore', timeout: 600000 });
+  let ids = devContainersOf(box.top);
   let ok = true;
-  if (id) {
-    const seen = dockerSync(['inspect', '-f', '{{range .Mounts}}{{.Destination}}\n{{end}}', id], { encoding: 'utf8', timeout: 60000 });
-    const have = String(seen.stdout ?? '').split('\n');
-    ok = box.mounts.every((m) => have.includes(m));
+  if (ids.length && !devBoxCurrent(box, ids[0])) {
+    if (userRunning(ids[0])) return false;
+    removeDevContainers(ids);
+    devcontainerSync(['up', ...upArgs(box)], { stdio: 'ignore', timeout: 600000 });
+    ids = devContainersOf(box.top);
+    ok = ids.length > 0 && devBoxHolds(box, ids[0]);
   }
   boxesChecked.set(key, ok);
   return ok;
+}
+
+function upArgs(box) {
+  return ['--workspace-folder', box.top, ...box.mounts.flatMap((m) => ['--mount', `type=bind,source=${m},target=${m}`])];
+}
+
+function devBoxHolds(box, id) {
+  const seen = dockerSync(['inspect', '-f', '{{range .Mounts}}{{.Destination}}\n{{end}}', id], { encoding: 'utf8', timeout: 60000 });
+  const have = String(seen.stdout ?? '').split('\n');
+  return box.mounts.every((m) => have.includes(m));
+}
+
+function devBoxCurrent(box, id) {
+  if (!devBoxHolds(box, id)) return false;
+  const made = madeAt(id);
+  return made === null || made >= settingsChangedAt(box.top);
+}
+
+function madeAt(id) {
+  const r = dockerSync(['inspect', '-f', '{{.Created}}', id], { encoding: 'utf8', timeout: 60000 });
+  const t = Date.parse(String(r.stdout ?? '').trim().replace(/(\.\d{3})\d+Z$/, '$1Z'));
+  return Number.isNaN(t) ? null : t;
+}
+
+function settingsChangedAt(top) {
+  let newest = 0;
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else newest = Math.max(newest, fs.statSync(p).mtimeMs);
+    }
+  };
+  if (fs.existsSync(path.join(top, '.devcontainer'))) walk(path.join(top, '.devcontainer'));
+  if (fs.existsSync(path.join(top, '.devcontainer.json'))) newest = Math.max(newest, fs.statSync(path.join(top, '.devcontainer.json')).mtimeMs);
+  return newest;
+}
+
+// the container's own system (its init and its Docker) runs as root; the processes of its user do not
+function userRunning(id) {
+  const r = dockerSync(['top', id], { encoding: 'utf8', timeout: 60000 });
+  if (r.status !== 0) return true;
+  return String(r.stdout).split('\n').slice(1).some((row) => row.trim() && !/^(root|0)\s/.test(row.trim()));
 }
 
 // a dev container is found by the folder it was started for, and keeps running once git has removed that folder, so its ids are read

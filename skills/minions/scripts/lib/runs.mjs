@@ -79,7 +79,7 @@ export function probeBox(root, dir, probes = probesDir(root), { inside = fs.exis
 }
 
 // the folders outside a checkout that its dev container must hold at their own paths, the ones that exist: the board's root and probes
-// folders and a worktree's git folder. The tool never makes a container again that lacks one, so the test run that makes it holds them all
+// folders and a worktree's git folder. The tool makes a container again that lacks one only when no process of its user runs in it, so the test run that makes it holds them all
 export function outsideFolders(root, dir) {
   const top = realFolder(topLevel(dir));
   if (!top) return [];
@@ -105,10 +105,10 @@ export function containerCommand(box, template, env = {}, timeout) {
   return `devcontainer up --workspace-folder ${shq(box.top)} ${mounts}>/dev/null || exit 125; reap() { ${reap}; }; trap 'reap; exit 143' HUP INT TERM; ${into} --remote-env ${shq(`MINIONS_RUN=${tag}`)} ${passed}sh -c ${shq(inner)} minions-probe ${shq(cmd)}; s=$?; trap - HUP INT TERM; reap; exit $s`;
 }
 
-// a probe whose dev container lacks a folder it needs does not run: exit 125, as when the container cannot be brought up
+// a probe whose dev container lacks a folder it needs, and cannot be made again now, does not run: exit 125, as when the container cannot be brought up
 export function probeCommand(box, cmd, env = {}, timeout) {
   if (ensureDevBox(box)) return containerCommand(box, cmd, env, timeout);
-  return `echo ${shq('the dev container of this checkout lacks a folder this probe needs, and is not made again while it may run a test')} >&2; exit 125`;
+  return `echo ${shq('the dev container of this checkout is out of date (it lacks a folder this probe needs, or was made before its settings changed) and could not be made again now: a process may be using it, or it could not be brought up')} >&2; exit 125`;
 }
 
 // the command of a probe that runs in a check copy: the copy's own folder is its dev container's folder, so the box is found only once that folder exists
