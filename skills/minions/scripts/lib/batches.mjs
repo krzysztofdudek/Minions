@@ -839,7 +839,9 @@ function reportBatch(ctx, batch, data) {
     lines.push(`B${batch.no} waits for the answer, with its branch and checkout; nothing lands before the next report. Your part is done.`);
     return { lines, batch };
   }
-  if (!batch.active.length && !(ruledOut.length && keepsWork)) {
+  // ruledOut is empty in a report after a red landing check: the card ruled to land is already out of the batch, and its work still waits for the landing
+  const ruledHeld = b.cardsOf(batch.cards).filter((c) => !batch.active.includes(c.id) && c.stuck?.lands && c.stuck.batch === batch.id);
+  if (!batch.active.length && !((ruledOut.length || ruledHeld.length) && keepsWork)) {
     const end = cancel(ctx, batch, 'the report left no card in the batch');
     lines.push(`B${batch.no} ended: no card is done; its cards are back in Ready`, ...end.slice(1));
     return { lines, batch: ctx.board().batches.get(batch.id) };
