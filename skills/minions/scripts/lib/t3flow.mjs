@@ -308,9 +308,13 @@ export function lingers(env, project, threadId, every, clock = REAL_CLOCK) {
 }
 
 // T3's command line cannot stop a thread: once its run has ended, a stop cannot end the thread's work
+// a run cancelled before its step ended names no thread in its result, only in its step
 export function lingeringThread(env, runId) {
-  const run = parsed(t3(['workflow', 'show', runId, '--json'], env).out)?.run;
-  const threadId = run && ENDS.has(run.status) && run.result && typeof run.result === 'object' ? run.result.threadId : null;
+  const o = parsed(t3(['workflow', 'show', runId, '--json'], env).out);
+  const run = o?.run;
+  if (!run || !ENDS.has(run.status)) return null;
+  const step = Array.isArray(o.steps) ? o.steps.find((s) => typeof s?.threadId === 'string' && s.threadId) : null;
+  const threadId = (run.result && typeof run.result === 'object' && run.result.threadId) || step?.threadId || null;
   if (!threadId) return null;
   return threadAlive(parsed(t3(['thread', 'show', threadId, '--json'], env).out)?.thread) ? threadId : null;
 }
