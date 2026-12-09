@@ -17,6 +17,20 @@ export const SCRIPT = path.resolve(HERE, '..', 'minions.mjs');
 export const TOOL = `node ${SCRIPT.split(path.sep).join('/')}`;
 export const BIN = path.resolve(HERE, '..', '..', '..', '..', 'bin');
 
+// a probe's command is POSIX shell text: on Windows there is no /bin/sh, so it runs under the bash the CI steps use
+export const POSIX_SHELL = process.platform === 'win32' ? 'bash' : '/bin/sh';
+// a path as a probe's command sees it: forward slashes, which a POSIX shell takes unchanged on Windows too
+export const shellPath = (p) => p.split(path.sep).join('/');
+// bash runs a file without an extension only when it is marked executable, which Node's mode does not do on Windows
+export function markRunnable(file) {
+  if (process.platform !== 'win32') {
+    fs.chmodSync(file, 0o755);
+    return;
+  }
+  const r = spawnSync(POSIX_SHELL, ['-c', `chmod +x "${shellPath(file)}"`], { encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`chmod +x failed: ${r.stderr}`);
+}
+
 // scripts/test.sh asks the tool for the folders its dev container must hold, from the skills folder beside it: a test folder that runs it gets that folder
 export function linkTool(dir) {
   const link = path.join(dir, 'skills');
@@ -389,6 +403,8 @@ export class Env {
   env(extra = {}) {
     const PATH = [BIN, process.env.PATH].join(path.delimiter);
     const base = { ...process.env };
+    // Windows names this variable Path in any case, so a second key for it would give a command two PATHs
+    for (const k of Object.keys(base)) if (k.toUpperCase() === 'PATH') delete base[k];
     delete base.MINIONS_ROOT;
     delete base.MINIONS_DIR;
     delete base.MINIONS_BY;
@@ -660,6 +676,11 @@ if (args[0] === 'rmi') {
   fs.writeFileSync(${JSON.stringify(imagesState)}, JSON.stringify(imgs));
 }
 `, { mode: 0o755 });
+  // Windows finds a program by its extension, so the stub is also a script beside a .cmd that runs it with node
+  if (process.platform === 'win32') {
+    fs.copyFileSync(path.join(bin, 'docker'), path.join(bin, 'docker.js'));
+    fs.writeFileSync(path.join(bin, 'docker.cmd'), `@"${process.execPath}" "%~dp0docker.js" %*\r\n`);
+  }
   return {
     PATH: `${bin}${path.delimiter}${process.env.PATH}`,
     set: (next) => fs.writeFileSync(state, JSON.stringify(next)),

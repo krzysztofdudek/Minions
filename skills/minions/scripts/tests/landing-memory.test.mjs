@@ -11,7 +11,11 @@ import { forgetEvents } from '../lib/store.mjs';
 
 v8.setFlagsFromString('--expose-gc');
 const gc = globalThis.gc ?? runInNewContext('gc');
+// the engine runs with the collector exposed, and its wait frees the board with two collections: the test process has the same
+globalThis.gc ??= gc;
+// a marking begun while the board was held keeps it through one collection, so the measure takes two
 const heapAfterGc = () => {
+  gc({ type: 'major', execution: 'sync', flavor: 'last-resort' });
   gc({ type: 'major', execution: 'sync', flavor: 'last-resort' });
   return v8.getHeapStatistics().used_heap_size;
 };
@@ -19,6 +23,10 @@ const heapAfterGc = () => {
 const has = (file) => `node -e "process.exit(require('fs').existsSync('${file}')?0:1)"`;
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 const MB = 1024 * 1024;
+// temporary, for the heap checks red on Windows with Node 20: the heap's spaces in MB, read after the measures
+const spaces = () => v8.getHeapSpaceStatistics().map((s) => `${s.space_name.replace('_space', '')} ${Math.round(s.space_used_size / MB)}`).join(', ');
+// temporary, for the heap checks red on macOS and Windows: the record's files and sizes, read after the measures
+const layout = (e) => { const d = path.join(e.dir, '.minions', 'events'); return fs.readdirSync(d).map((f) => `${f} ${fs.statSync(path.join(d, f)).size}`).join(', '); };
 
 function work(e, card, batch, change, probe) {
   const no = e.ok(['add', `card ${card}`, '--c', '[run] green', '--area', `a${card}`, ...(probe ? ['--probe', probe] : []), '--words', 'w']).match(/^(\d+) /m)[1];
@@ -59,9 +67,10 @@ function landingWaits(e, act) {
   const ctx = engineCtx(e.dir, e.env());
   forgetEvents(e.dir);
   const bare = heapAfterGc();
+  const bareSpaces = spaces();
   ctx.board();
   const held = heapAfterGc() - bare;
-  assert.ok(held > 20 * MB, `the board and its read of the record take ${Math.round(held / MB)} MB of heap`);
+  assert.ok(held > 20 * MB, `the board and its read of the record take ${Math.round(held / MB)} MB of heap (bare ${Math.round(bare / MB)} MB; spaces before ${bareSpaces}, after ${spaces()}; files ${layout(e)})`);
   ctx.invalidate();
   forgetEvents(e.dir);
   ctx.freeWhileWaiting = true;
@@ -73,7 +82,7 @@ function landingWaits(e, act) {
   };
   act(ctx);
   assert.ok(at.length > 0, 'the landing waited on its checks');
-  for (const used of at) assert.ok(used < held / 4, `while a check runs the landing holds ${Math.round(used / MB)} MB of heap, against ${Math.round(held / MB)} MB for the board`);
+  for (const used of at) assert.ok(used < held / 4, `while a check runs the landing holds ${Math.round(used / MB)} MB of heap, against ${Math.round(held / MB)} MB for the board (bare ${Math.round(bare / MB)} MB; files ${layout(e)})`);
   return at.length;
 }
 
