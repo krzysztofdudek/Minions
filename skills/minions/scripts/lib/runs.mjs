@@ -52,7 +52,7 @@ export function substitute(cmd, vars) {
 // at their own paths, and the folders of this machine are not passed on, since they do not exist there
 const NOT_PASSED = /^MINIONS_(DIR|HOME|WORKTREES|REVIEW_CODE|ROOT|PROBES)$/;
 // a Mac has no /proc: there ps shows each process's environment after its command
-const REAP = 'if [ -d /proc/self ]; then for f in /proc/[0-9]*/environ; do grep -qazx "MINIONS_RUN=$1" "$f" 2>/dev/null || continue; p=${f#/proc/}; kill -9 "${p%/environ}" 2>/dev/null; done; else ps -axeww -o pid= -o command= 2>/dev/null | awk -v t="$1" \'index(" " $0 " ", " MINIONS_RUN=" t " ") { print $1 }\' | while read p; do kill -9 "$p" 2>/dev/null; done; fi';
+const REAP = 'if [ -d /proc/self ]; then for f in /proc/[0-9]*/environ; do grep -qazx "MINIONS_RUN=$1" "$f" 2>/dev/null || continue; p=${f#/proc/}; kill -9 "${p%/environ}" 2>/dev/null; done; else ps -axeww 2>/dev/null | awk -v t="$1" \'index(" " $0 " ", " MINIONS_RUN=" t " ") { print $1 }\' | while read p; do kill -9 "$p" 2>/dev/null; done; fi';
 
 function realFolder(p) {
   if (!p) return null;
