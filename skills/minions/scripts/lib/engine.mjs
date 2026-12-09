@@ -521,8 +521,7 @@ export class Tick {
   }
 
   *merged() {
-    const b = this.b;
-    const waiting = b.prBatches().filter((x) => !x.here && !this.away(x.repo));
+    const waiting = this.b.prBatches().filter((x) => !x.here && !this.away(x.repo));
     const targets = new Map();
     for (const batch of waiting) {
       const repoDir = this.ctx.repoDir(batch.repo ?? null, { quiet: true });
