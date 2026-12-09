@@ -1497,15 +1497,21 @@ export function gate(ctx, tag) {
     lines.push(`ticks: ${ticks.map((t) => (t.card ? t.card.no : t.series.tag)).join(' ')}`);
   }
   const qs = b.questionsOpen().filter((q) => !tag || (!q.blocks.length && !q.refs.length) || b.heldCards(q).some(inScope));
-  const asked = qs.filter((q) => q.to !== 'outside');
+  const off = (q) => {
+    const l = b.laterOf(`q:${q.id}`);
+    return l ? ` (put off ${untilText(b, l.until)})` : '';
+  };
+  const waitsAfter = (q) => {
+    const l = tag ? b.laterOf(`q:${q.id}`) : null;
+    return !!l?.until.tag && tree.has(l.until.tag);
+  };
+  const asked = qs.filter((q) => q.to !== 'outside' && !waitsAfter(q));
   if (asked.length) {
     reasons.push(`${asked.length} open question${asked.length > 1 ? 's' : ''}`);
-    const off = (q) => {
-      const l = b.laterOf(`q:${q.id}`);
-      return l ? ` (put off ${untilText(b, l.until)})` : '';
-    };
     lines.push(`questions: ${asked.map((q) => `Q${q.no}${off(q)}`).join(' ')}`);
   }
+  const afterTag = qs.filter((q) => q.to !== 'outside' && waitsAfter(q));
+  if (afterTag.length) lines.push(`waiting after the release, not holding it: ${afterTag.map((q) => `Q${q.no}${off(q)}`).join(' ')}`);
   const outside = qs.filter((q) => q.to === 'outside');
   if (outside.length) lines.push(`waiting outside, not holding the release: ${outside.map((q) => `Q${q.no}`).join(' ')}`);
   return { ready: !reasons.length, reasons, lines };

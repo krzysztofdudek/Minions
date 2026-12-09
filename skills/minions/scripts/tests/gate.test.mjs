@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, commitFile } from './helpers.mjs';
+import { withEnv, commitFile, parts } from './helpers.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
@@ -34,4 +34,22 @@ test('gate --tag: the review debt of another series does not count', withEnv({},
   const alpha = e.run(['gate', '--tag', 'alpha']);
   assert.equal(alpha.code, 0);
   assert.match(alpha.out, /^ready$/m);
+}));
+
+test('gate --tag: a question put off until the tag, or a tag under it, holds no gate and is listed as waiting after the release', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['tag', 'rel', '--title', 'The release', '--words', 'w']);
+  e.ok(['tag', 'part', '--parent', 'rel', '--words', 'w']);
+  e.ok(['add', 'rel work', '--c', '[see] ok', '--tag', 'rel', '--plain', 'the release work is left to do']);
+  e.ok(['add', 'part work', '--c', '[see] ok', '--tag', 'part', '--plain', 'the part work is left to do']);
+  e.ok(['ask', 'Should this wait?', ...parts()]);
+  e.ok(['ask', 'Should that wait?', ...parts()]);
+  e.ok(['later', 'Q1', '--until', 'rel', '--words', 'after the release']);
+  e.ok(['later', 'Q2', '--until', 'part', '--words', 'after the part']);
+  const rel = e.run(['gate', '--tag', 'rel']);
+  assert.equal(rel.code, 0, rel.all);
+  assert.match(rel.out, /^ready$/m);
+  assert.match(rel.out, /^waiting after the release, not holding it: Q1 \(put off until the cards of rel are done\) Q2 \(put off until the cards of part are done\)$/m);
+  assert.match(e.run(['gate']).out, /^not ready: 2 open questions$/m);
+  assert.match(e.run(['gate']).out, /^questions: Q1 \(put off until the cards of rel are done\) Q2 \(put off until the cards of part are done\)$/m);
 }));
