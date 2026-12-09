@@ -16,7 +16,7 @@ import { sweepShown } from './batches.mjs';
 import { brief } from './briefs.mjs';
 import { exhibitFile, runLogFile } from './carried.mjs';
 import { runnerOf } from './runners.mjs';
-import { engineDriver, driverText, orphaned } from './engine.mjs';
+import { engineDriver, driverText, orphaned, ENGINE_NODE_FLAGS, engineEnv } from './engine.mjs';
 import { readMessages, LIMIT } from './agentlog.mjs';
 import { parseLabel } from './ids.mjs';
 import { pidAlive, readJson, writeJson, readText, Refusal, UsageError, nowIso, sleepSync, randomBase36 } from './util.mjs';
@@ -819,8 +819,8 @@ export async function cmdServe(ctx) {
   }
   const url = `http://${shown}:${port}/`;
   // as the hub's: Windows ends a child that is not detached together with the server, halfway through its round with its locks held
-  const engine = spawn(process.execPath, [SCRIPT, '_engine', '--root', root, '--parent', String(process.pid), '--parent-pipe', '--via', 'serve', '--url', url], {
-    cwd: root, stdio: ['pipe', 'inherit', 'inherit'], windowsHide: true, detached: process.platform === 'win32', env: process.env,
+  const engine = spawn(process.execPath, [...ENGINE_NODE_FLAGS, SCRIPT, '_engine', '--root', root, '--parent', String(process.pid), '--parent-pipe', '--via', 'serve', '--url', url], {
+    cwd: root, stdio: ['pipe', 'inherit', 'inherit'], windowsHide: true, detached: process.platform === 'win32', env: engineEnv(process.env),
   });
   const engineGone = new Promise((r) => engine.once('exit', r));
   writeJson(file, { pid: process.pid, engine: engine.pid, port, url, started: nowIso(), id });

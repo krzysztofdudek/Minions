@@ -39,12 +39,36 @@ import { clockMs, clockNow, realMs } from './clock.mjs';
 
 export const TICK_SECS = 15;
 
+// The engine folds the whole board many times a round, in its main thread and in each lane. Left to itself, V8 keeps a large
+// nursery for new objects in every thread, lets the garbage of many folds pile up and keeps the heap it grew once it is free
+// again, and glibc keeps what each thread freed in an arena of that thread's: on a board of 80,000 events that held the engine
+// at 500 to 900 MB. Whatever starts an engine passes these; a round or a pass that ends collects and gives the free heap back
+// (the last-resort kind, about 0.1 s against a fold's second), once the function that held its board has returned.
+export const ENGINE_NODE_FLAGS = ['--max-semi-space-size=4', '--expose-gc'];
+const ARENAS = 'MALLOC_ARENA_MAX';
+export function engineEnv(env) {
+  return { ...env, [ARENAS]: '2' };
+}
+export function collectGarbage() {
+  globalThis.gc?.({ type: 'major', execution: 'sync', flavor: 'last-resort' });
+}
+let collecting = false;
+function collectSoon() {
+  if (collecting) return;
+  collecting = true;
+  setImmediate(() => {
+    collecting = false;
+    collectGarbage();
+  });
+}
+
 const fetchedAt = processCache();
 const lookedAt = processCache();
 
 export function engineCtx(root, env = process.env) {
   const ctx = new Ctx({ args: parseArgs(['--by', 'engine']), cwd: root, env, stdin: () => '', command: 'engine' });
   ctx.root = root;
+  ctx.beforeFold = () => globalThis.gc?.();
   return ctx;
 }
 
@@ -733,7 +757,7 @@ export class Tick {
       // it works in the target's own checkout, where the check may run
       if (batch.here && this.checking) continue;
       if (this.ctx.lacks(b.cardsOf(batch.active)).length || b.cardsOf(batch.active).some((c) => notToWorker(c))) continue;
-      if (liveAgent(b, batch.id) || handHeld(b, batch) || b.answerWait(batch)) continue;
+      if (liveAgent(b, batch.id) || handHeld(b, batch) || b.answerWait(batch) || b.cardWait(batch)) continue;
       if (batch.state === 'back' && b.markersWaiting(batch)) continue;
       yield;
       if (batch.state === 'back' && roundsUsed(b, batch)) {
@@ -1010,9 +1034,16 @@ export class Tick {
     }
   }
 
-  *landingQuiet() {
-    yield this.lander.quiet();
+  // the board is folded again once the lane is quiet: the one held now is let go of before the wait, while the lane folds its own
+  *quietOf(lane) {
     this.ctx.invalidate();
+    globalThis.gc?.();
+    yield lane.quiet();
+    this.ctx.invalidate();
+  }
+
+  *landingQuiet() {
+    yield* this.quietOf(this.lander);
   }
 
   // the round goes on once the landings are done or one of them is in its check; the rest of that pass runs beside this round and the next ones
@@ -1028,13 +1059,11 @@ export class Tick {
 
   // a sweep runs in a thread of its own, beside the landings: in the landing thread, no landing could start until it ended
   *sweepsBeside() {
-    yield this.sweeper.quiet();
-    this.ctx.invalidate();
+    yield* this.quietOf(this.sweeper);
     if (this.sweeper.busy) this.sweeper.again = true;
     else {
       this.sweeper.start();
-      yield this.sweeper.quiet();
-      this.ctx.invalidate();
+      yield* this.quietOf(this.sweeper);
     }
     this.checking ||= this.sweeper.busy;
   }
@@ -1238,6 +1267,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
       log(`engine: ${e.message}`);
     }
     running = false;
+    collectSoon();
     if (stopped) {
       if (idle()) leave();
       return;
@@ -1262,6 +1292,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     } catch (e) {
       log(`engine: ${e.message}`);
     }
+    collectSoon();
     if (stopped) {
       if (idle()) leave();
     } else if (lane.again) soon();
@@ -1324,6 +1355,8 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
 }
 
 export async function cmdEngineLoop(ctx) {
+  // glibc read it when this process started; the checks and agents the engine starts do not get it
+  delete process.env[ARENAS];
   // the hub or server that reads this output may be gone: the engine still ends its step and lets go of its lock
   for (const s of [process.stdout, process.stderr]) s.on('error', () => {});
   const root = ctx.root;

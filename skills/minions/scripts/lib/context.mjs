@@ -66,7 +66,10 @@ export class Ctx {
   }
 
   board() {
-    if (!this._board) this.take(fold(readEvents(this.root)));
+    if (!this._board) {
+      this.beforeFold?.();
+      this.take(fold(readEvents(this.root)));
+    }
     return this._board;
   }
 

@@ -10,7 +10,7 @@ import readline from 'node:readline';
 import { engineStatus, boardLead, standsOn, STANDS } from './live.mjs';
 import { holds, holdJson } from './holds.mjs';
 import { sessionName, liveAgent } from './moves.mjs';
-import { engineDriver, driverText, drivenElsewhere, orphaned, serverRecord } from './engine.mjs';
+import { engineDriver, driverText, drivenElsewhere, orphaned, serverRecord, ENGINE_NODE_FLAGS, engineEnv } from './engine.mjs';
 import { eachEvent, localDir, awaitsFirstSync, unsyncedClone } from './store.mjs';
 import { compareEvents } from './ids.mjs';
 import { asset, sendAsset } from './wire.mjs';
@@ -346,8 +346,8 @@ export function makeDriver({ env = process.env, log = () => {} } = {}) {
     // a lock left behind whose process number a new process takes makes the board look driven while nothing drives it.
     // Windows also gives a freed process number to the next new process at once, so the engine learns that the hub is gone
     // from the end of its input, which only the hub holds open, and not from the hub's process number alone
-    const child = spawn(process.execPath, [SCRIPT, '_engine', '--root', root, '--parent', String(process.pid), '--parent-pipe', '--via', 'hub', '--url', `${url}b/${key}/`], {
-      cwd: root, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform === 'win32', env,
+    const child = spawn(process.execPath, [...ENGINE_NODE_FLAGS, SCRIPT, '_engine', '--root', root, '--parent', String(process.pid), '--parent-pipe', '--via', 'hub', '--url', `${url}b/${key}/`], {
+      cwd: root, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform === 'win32', env: engineEnv(env),
     });
     // a write to an engine that has just ended fails here, and its exit is handled below
     child.stdin.on('error', () => {});

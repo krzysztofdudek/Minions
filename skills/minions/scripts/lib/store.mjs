@@ -118,14 +118,23 @@ export function eventsMark(root) {
 // A long-running process reads the record again on every change, and a board of tens of thousands of check runs holds
 // 50 MB of events: parsing all of it each time kept the engine and the board server at gigabytes. A process keeps what it
 // parsed and reads only what was appended since; the events are frozen because every board this process folds shares them.
+// Equal texts are held once: tens of thousands of check runs repeat the same command, commit and batch, and a text parsed
+// anew for each of them doubled the memory the record takes.
 const parsed = processCache();
 const CHUNK = 4 << 20;
 const PROBE = 64;
 
-function freeze(v) {
+function settle(v, texts) {
+  if (typeof v === 'string') {
+    const kept = texts.get(v);
+    if (kept !== undefined) return kept;
+    texts.set(v, v);
+    return v;
+  }
   if (v && typeof v === 'object' && !Object.isFrozen(v)) {
+    if (Array.isArray(v)) for (let i = 0; i < v.length; i++) v[i] = settle(v[i], texts);
+    else for (const k of Object.keys(v)) v[k] = settle(v[k], texts);
     Object.freeze(v);
-    for (const x of Object.values(v)) freeze(x);
   }
   return v;
 }
@@ -215,12 +224,13 @@ function eventFiles(root) {
 
 function readAll(root, files) {
   const held = { files: new Map(), seen: new Set(), events: [] };
-  for (const file of files) readInto(held, file, null);
+  const texts = new Map();
+  for (const file of files) readInto(held, file, null, texts);
   held.events.sort(compareEvents);
   return held;
 }
 
-function readInto(held, file, known) {
+function readInto(held, file, known, texts) {
   const st = fs.statSync(file);
   if (!st.isFile()) throw new Error(`the record cannot be read: ${file} is not a file`);
   const from = known ? known.done : 0;
@@ -230,7 +240,7 @@ function readInto(held, file, known) {
     const e = parseEvent(line);
     if (e && !held.seen.has(e.id)) {
       held.seen.add(e.id);
-      held.events.push(freeze(e));
+      held.events.push(settle(e, texts));
     }
   });
   held.files.set(file, { ino: st.ino, size: got.size, mtimeMs: st.mtimeMs, done: got.done, edge: edgeOf(file, got.done) });
@@ -254,7 +264,8 @@ function caughtUp(held, files) {
     grown.push([file, known]);
   }
   let added = 0;
-  for (const [file, known] of grown) added += readInto(held, file, known);
+  const texts = new Map();
+  for (const [file, known] of grown) added += readInto(held, file, known, texts);
   if (added) held.events.sort(compareEvents);
   return held;
 }
@@ -263,6 +274,11 @@ function caughtUp(held, files) {
 const keptElsewhere = new Set();
 export function keepEventsElsewhere(root) {
   keptElsewhere.add(root);
+  parsed.delete(root);
+}
+
+// a thread that reads the record only now and then lets go of it in between
+export function forgetEvents(root) {
   parsed.delete(root);
 }
 

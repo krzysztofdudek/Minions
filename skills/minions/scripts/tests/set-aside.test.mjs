@@ -49,7 +49,7 @@ test('a lead that answers a second stop on the same card is told its answer lets
   const second = e.ok(['brief', `L${openLead(libCtx(e), 'stuck', againQ).no}`]);
   assert.match(second, /^Card 1 stopped before, and the lead answered each stop itself \(D1; last: D1 \(lead\)[^\n]*leave card 1 out until the owner decides[^\n]*\)\. Each answer freed the card into Ready, and the next batch took it again: a ruling of yours keeps no card out of work\.$/m);
   const twice = e.ok(['answer', 'Q2', 'leave card 1 out until the owner decides']);
-  assert.match(twice, /^card 1 stopped before, and a ruling freed it then too: it goes on in work again\. A ruling keeps no card out of work; to keep it out until the owner decides, ask him: minions ask "<one question>\?" .* --blocks 1; his question holds it until he answers$/m);
+  assert.match(twice, /^card 1 stopped before, and a ruling freed it then too: it goes on in work again\. A ruling keeps no card out of work\. When it waits for another card, record that wait: minions edit 1 --after <card>\. To keep it out until the owner decides, ask him: minions ask "<one question>\?" .* --blocks 1; his question holds it until he answers$/m);
   e.ok(['cancel', 'B2', '--why', 'the lead leaves card 1 out']);
 
   const refused = e.run(['defer', '1', '--why', 'set aside by the lead']);

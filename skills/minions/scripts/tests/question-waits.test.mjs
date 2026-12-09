@@ -144,3 +144,113 @@ test('an answer the lead gives to a question that holds a card, with no scope, r
   e.ok(['dispatch', '1']);
   assert.match(e.ok(['brief', 'B1']), /which menu, the top or the side one\? Answer: the top menu/);
 }));
+
+const WAITS = `${HEAD}const once = path.join(process.env.MINIONS_ROOT, '..', 'stuck-' + label);
+fs.writeFileSync(fs.existsSync(once) ? 'again-' + label + '.txt' : 'work-' + label + '.txt', 'x\\n');
+git('add', '-A');
+git('commit', '-q', '-m', 'work');
+if (label === 'B1' && !fs.existsSync(once)) {
+  fs.writeFileSync(once, '');
+  fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({ cards: { 1: { state: 'stuck', note: 'card 1 can be checked only once card 2 is done' } } }));
+  m('report', 'B1');
+} else m('report', label, '--done', 'all');
+`;
+
+test('a card that stopped in its batch and is then made to wait for another card rests with its batch, which gives up its area; its worker goes on once that card is done', withEnv({}, async (e) => {
+  setup(e, { worker: WAITS });
+  e.ok(['add', '--tag', 'feature:work', 'first piece', '--c', 'works', '--area', 'ui', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'second piece', '--c', 'works', '--area', 'ui', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  await settle(e);
+  assert.equal(e.json(['show', 'B1']).state, 'back');
+  e.ok(['edit', '1', '--after', '2', '--words', 'it waits for the second piece']);
+  e.ok(['answer', 'Q1', 'it waits for card 2']);
+  assert.deepEqual(coming(e).filter((x) => x[0] === 'worker' && x[1] === 'B1'), [['worker', 'B1', 'card 2 to be done']]);
+  assert.match(e.ok(['next']), /B1 waits: card 1 waits for card 2 to be done; its worker continues in the same checkout once it is/);
+  const t1 = tick(e);
+  assert.doesNotMatch(t1, /started on B1/);
+  assert.match(t1, /B2 dispatched/);
+  await settle(e);
+  assert.match(tick(e), /worker w1 started on B1/);
+  assert.equal(e.json(['show', '2']).column, 'done');
+  await settle(e);
+  tick(e);
+  assert.equal(e.json(['show', '1']).column, 'done');
+  assert.ok(fs.existsSync(path.join(e.dir, 'again-B1.txt')));
+}));
+
+const WAITS_IN_BATCH = `${HEAD}const once = path.join(process.env.MINIONS_ROOT, '..', 'stuck-' + label);
+fs.writeFileSync(fs.existsSync(once) ? 'again-' + label + '.txt' : 'work-' + label + '.txt', 'x\\n');
+git('add', '-A');
+git('commit', '-q', '-m', 'work');
+if (label === 'B1' && !fs.existsSync(once)) {
+  fs.writeFileSync(once, '');
+  fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({ cards: { 1: { state: 'stuck', note: 'card 1 can be checked only once card 2 is done' }, 2: { state: 'done', proof: 'it works' } } }));
+  m('report', 'B1');
+} else m('report', label, '--done', 'all');
+`;
+
+test('a stopped card made to wait for a card its own batch already has done does not rest the batch: its worker goes on and both land together', withEnv({}, async (e) => {
+  setup(e, { worker: WAITS_IN_BATCH });
+  e.ok(['add', '--tag', 'feature:work', 'first piece', '--c', 'works', '--area', 'ui', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'second piece', '--c', 'works', '--area', 'ui', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  assert.deepEqual(e.json(['show', 'B1']).cards.sort(), [1, 2]);
+  await settle(e);
+  assert.equal(e.json(['show', 'B1']).state, 'back');
+  e.ok(['edit', '1', '--after', '2', '--words', 'it waits for the second piece']);
+  e.ok(['answer', 'Q1', 'it waits for card 2']);
+  assert.doesNotMatch(e.ok(['next']), /B1 waits: card 1 waits for card 2/);
+  assert.match(tick(e), /worker w1 started on B1/);
+  await settle(e);
+  tick(e);
+  assert.equal(e.json(['show', '1']).column, 'done');
+  assert.equal(e.json(['show', '2']).column, 'done');
+  assert.equal(of(e, 'batch.land').length, 1);
+}));
+
+function prBoard(e) {
+  const check = script(e, 'check.mjs', 'process.exit(0);\n');
+  const origin = path.join(e.base, 'origin.git');
+  git(e.base, 'clone', '-q', '--bare', e.dir, origin);
+  git(e.dir, 'remote', 'add', 'origin', origin);
+  git(e.dir, 'fetch', '-q', 'origin');
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['set', 'deliver', 'pr', '--words', 'pull requests']);
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'make the page']);
+}
+
+function stopOnCardOne(e, wt2) {
+  commitFile(wt2, 'style.txt', 'bold\n', '2: style');
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'B2.json'), JSON.stringify({ cards: { 2: { state: 'stuck', note: 'card 2 can be checked only once card 1 is done' } } }));
+  e.ok(['report', 'B2'], { cwd: wt2 });
+  assert.equal(e.json(['show', 'B2']).state, 'back');
+  e.ok(['edit', '2', '--after', '1', '--words', 'it waits for the page']);
+  e.ok(['answer', 'Q1', 'it waits for card 1']);
+}
+
+test('a stopped card made to wait for a card whose batch waits in a pull request it does not stand on rests its batch, whose checkout lacks that work', withEnv({}, (e) => {
+  prBoard(e);
+  e.ok(['add', '--tag', 'feature:work', 'a style for the page', '--c', '[run] green', '--area', 'styles', '--words', 'style it']);
+  const wt1 = wtOf(e.ok(['dispatch', '1']));
+  const wt2 = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt1, 'page.txt', 'the page\n', '1: page');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt1 });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  stopOnCardOne(e, wt2);
+  assert.match(e.ok(['next']), /B2 waits: card 2 waits for card 1/);
+}));
+
+test('a stopped card made to wait for a card whose pull request its batch stands on does not rest the batch: that work is in its checkout', withEnv({}, (e) => {
+  prBoard(e);
+  const wt1 = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt1, 'page.txt', 'the page\n', '1: page');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt1 });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  e.ok(['add', '--tag', 'feature:work', 'a style for the page', '--c', '[run] green', '--area', 'styles', '--after', '1', '--words', 'style it']);
+  const wt2 = wtOf(e.ok(['dispatch', '2']));
+  assert.ok(fs.existsSync(path.join(wt2, 'page.txt')));
+  stopOnCardOne(e, wt2);
+  assert.doesNotMatch(e.ok(['next']), /B2 waits: card 2 waits for card 1/);
+}));

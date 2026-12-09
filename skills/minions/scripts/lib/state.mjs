@@ -297,7 +297,7 @@ export class Board {
   }
 
   slotBatches() {
-    return this.openBatches().filter((x) => !this.prWaits(x) && !this.landsByEngine(x) && !this.answerWait(x));
+    return this.openBatches().filter((x) => !this.prWaits(x) && !this.landsByEngine(x) && !this.answerWait(x) && !this.cardWait(x));
   }
 
   landsByEngine(batch) {
@@ -980,6 +980,28 @@ export class Board {
     return null;
   }
 
+  // a worker's stop answered by a wait for another card: the batch rests until that card is done;
+  // only a card the batch already has (its own, or one of a batch it stands on) is no reason to rest,
+  // since a batch is never restacked after it opens
+  cardWait(batch) {
+    const f = batch.lastBack;
+    if (!['open', 'back'].includes(batch.state) || f?.kind !== 'question' || f.n < (batch.reports.at(-1)?.n ?? 0)) return null;
+    const reported = batch.reports.at(-1)?.cards ?? {};
+    const open = this.cardsOf(batch.active).filter((c) => reported[c.id]?.state !== 'done');
+    const has = (card) => {
+      if (batch.active.includes(card.id)) return true;
+      const pr = this.prOf(card);
+      return !!pr && this.below(pr, batch);
+    };
+    let first = null;
+    for (const card of open) {
+      const x = this.blockers(card).find((y) => y.kind === 'after' && !has(y.card));
+      if (!x) return null;
+      first ??= { card, on: x.card };
+    }
+    return first;
+  }
+
   batchHold(batch) {
     if ((batch.result ?? 'merge') !== 'merge') return null;
     const seen = new Set();
@@ -994,7 +1016,7 @@ export class Board {
   }
 
   holdsArea(batch) {
-    if (this.waitsOnAnswers(batch)) return false;
+    if (this.waitsOnAnswers(batch) || (batch.state === 'back' && this.cardWait(batch))) return false;
     if (this.landing.has(batch.id)) return true;
     return batch.state !== 'reported' || !(this.batchHold(batch) || this.landsByEngine(batch));
   }

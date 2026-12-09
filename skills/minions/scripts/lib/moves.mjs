@@ -86,7 +86,9 @@ export function backReason(b, batch) {
   if (f.kind === 'left') return f.detail;
   if (f.kind === 'question') {
     const w = b.answerWait(batch);
-    return w ? `card ${w.card.no} waits on the answer to Q${w.question.no}` : `${f.detail}, and it is answered`;
+    if (w) return `card ${w.card.no} waits on the answer to Q${w.question.no}`;
+    const c = b.cardWait(batch);
+    return c ? `card ${c.card.no} waits for card ${c.on.no} to be done` : `${f.detail}, and it is answered`;
   }
   if (f.kind === 'changelog') return `it edits ${f.detail ?? 'the changelog'}: the line goes on the card, and the release writes the file`;
   if (f.kind === 'markers') return `conflict markers in ${f.detail}${batch.markersFine?.n > f.n ? ' (the owner let them land as they are: report again)' : ''}`;
@@ -137,7 +139,7 @@ function changedAt(root, file) {
 export function isStale(b, x, nowMs = clockMs()) {
   const limit = b.config.get('stale') * 60 * 1000;
   if (!b.isOpenBatch(x) || x.state === 'reported') return false;
-  if (liveAgent(b, x.id) || b.answerWait(x)) return false;
+  if (liveAgent(b, x.id) || b.answerWait(x) || b.cardWait(x)) return false;
   if (nowMs - Date.parse(x.lastEventAt) < limit) return false;
   if (!x.worktree || x.here) return true;
   const seen = checkoutSeen(b, x.worktree);
@@ -303,6 +305,11 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const wait = b.answerWait(x);
     if (wait) {
       add(`B${x.no} waits: ${backReason(b, x)}; its worker continues in the same checkout after the answer`, `${m} show Q${wait.question.no}`, { engine: true });
+      continue;
+    }
+    const after = b.cardWait(x);
+    if (after) {
+      add(`B${x.no} waits: ${backReason(b, x)}; its worker continues in the same checkout once it is`, `${m} show ${after.on.no}`, { engine: true });
       continue;
     }
     const lack = ctx.lacks(b.cardsOf(x.active));

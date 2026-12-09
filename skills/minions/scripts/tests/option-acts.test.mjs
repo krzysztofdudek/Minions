@@ -183,3 +183,25 @@ test('page: an option shows its act as text, and nothing on For you does it', ()
   assert.doesNotMatch(opts, /<button|data-act=/, 'an option is text, not a control');
   assert.doesNotMatch(html, /do: 'answer'|do: 'keep'/, 'the page posts no answer');
 });
+
+test('an option that holds a card until another is done records that wait at his pick: the card stays out of every dispatch until the other card is done or dropped, and no question about it is left open', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'go']);
+  e.ok(['add', 'first piece', '--c', '[run] green', '--tag', 'feature:work', '--words', 'go']);
+  e.ok(['add', 'second piece', '--c', '[run] green', '--tag', 'feature:work', '--words', 'go']);
+  const dispatched = () => [...new Set((e.ok(['next', '--json']).match(/dispatch [0-9 ]*/g) ?? []).join(' ').split(/\s+/).filter((x) => /^\d+$/.test(x)))];
+  const holdIt = ['--option', 'Hold it until that piece is finished => it waits', '--option', 'Go on with it now => it goes ahead', '--recommend', '1', '--because', 'it needs that piece first'];
+  assert.match(e.run(['ask', 'Should it wait until the piece it depends on is finished?', '--context', 'It depends on another piece of work.', ...holdIt, '--nothing-waits', '--act', '1 wait for 2']).all, /wait for makes the cards the question holds wait, and it holds none/);
+  assert.match(e.run(['ask', 'Should it wait until the piece it depends on is finished?', '--context', 'It depends on another piece of work.', ...holdIt, '--blocks', '1', '--act', '1 wait for 1']).all, /card 1 cannot wait for itself/);
+  e.ok(['ask', 'Should it wait until the piece it depends on is finished?', '--context', 'It depends on another piece of work.', ...holdIt, '--blocks', '1', '--act', '1 wait for 2']);
+  assert.match(e.ok(['show', 'Q1']), /picking it makes card 1 wait for card 2 to be done/);
+  assert.deepEqual(dispatched(), ['2']);
+  const out = e.ok(['answer', 'Q1', '--pick', '1', '--words', 'Hold it until that piece is finished']);
+  assert.match(out, /option 1 makes card 1 wait for card 2 to be done/);
+  assert.doesNotMatch(out, /cards 1 free/);
+  assert.deepEqual(dispatched(), ['2']);
+  assert.deepEqual(e.json(['owner']).waiting.filter((w) => w.kind === 'question'), []);
+  assert.match(e.ok(['show', '1']), /^blocked by: card 2$/m);
+  e.ok(['drop', '2', '--why', 'not needed after all', '--words', 'go']);
+  assert.deepEqual(dispatched(), ['1']);
+}));
