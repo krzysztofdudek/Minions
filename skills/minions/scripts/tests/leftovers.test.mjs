@@ -10,6 +10,7 @@ import { pidAlive } from '../lib/util.mjs';
 const LINUX = process.platform === 'linux';
 const DOCKER = process.platform !== 'win32';
 const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 // the engine puts the time before each line it writes
 const AT = '^(?:\\d\\d:\\d\\d:\\d\\d )?';
 
@@ -22,10 +23,12 @@ function leftBehind(e, no, at) {
   return b;
 }
 
-function oldFolder(dir) {
+function oldFolder(dir, age = 2 * DAY) {
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'left.txt'), 'x\n');
-  const then = new Date(Date.now() - 2 * HOUR);
+  const file = path.join(dir, 'left.txt');
+  fs.writeFileSync(file, 'x\n');
+  const then = new Date(Date.now() - age);
+  fs.utimesSync(file, then, then);
   fs.utimesSync(dir, then, then);
   return dir;
 }
@@ -60,14 +63,14 @@ test('leftovers: one pass of the engine removes what ended work left, keeps work
   const gone = oldFolder(path.join(tmp, 'minions-test-old'));
   const fresh = path.join(tmp, 'minions-test-fresh');
   fs.mkdirSync(fresh, { recursive: true });
-  const held = oldFolder(path.join(tmp, 'minions-probe-held'));
+  const held = oldFolder(path.join(tmp, 'minions-probe-held'), 2 * HOUR);
   const other = oldFolder(path.join(tmp, 'someone-else-old'));
   const real = fs.realpathSync(e.wt);
   const docker = DOCKER ? stubDocker(e, { c1: path.join(real, 'a-checkout-that-is-gone'), c2: wt4, c3: path.join(e.base, 'elsewhere', 'gone') }) : null;
   const dead = spawnSync(process.execPath, ['-e', '']).pid;
   const orphan = LINUX ? idle({ MINIONS_STARTER: `${dead}@${e.dir}` }) : null;
   const owned = LINUX ? idle({ MINIONS_STARTER: `${process.pid}@${e.dir}` }) : null;
-  const holder = LINUX ? idle({}, held) : null;
+  const holder = idle({}, held);
   try {
     const env = { TMPDIR: tmp, TMP: tmp, TEMP: tmp, ...(docker ? { PATH: docker.PATH } : {}) };
     const before = e.run(['tidy', '--check'], { env });
@@ -92,7 +95,7 @@ test('leftovers: one pass of the engine removes what ended work left, keeps work
     assert.ok(!fs.existsSync(gone), 'the old test folder is removed');
     assert.ok(fs.existsSync(fresh), 'a folder touched within the hour stays');
     assert.ok(fs.existsSync(other), 'a folder the tool did not make stays');
-    if (LINUX) assert.ok(fs.existsSync(held), 'a folder a process works in stays');
+    assert.ok(fs.existsSync(held), 'a folder a process works in stays');
     if (docker) assert.deepEqual(Object.keys(docker.left()).sort(), ['c2', 'c3'], 'only the container of a gone checkout of this board goes');
     if (LINUX) {
       await until('the process whose starter is gone is stopped', () => orphan.exitCode !== null || orphan.signalCode !== null, 20000);
@@ -129,6 +132,38 @@ test('leftovers: the standing check fails while a leftover stays on the machine,
   assert.ok(fs.existsSync(dir), 'the check removes nothing');
   e.ok(['_engine', '--once'], { env });
   assert.equal(e.run(['tidy', '--check'], { env }).code, 0);
+}));
+
+// what the cleanup sees where no list of processes can be read, as on a Mac or on Windows
+const NO_PROC = `data:text/javascript,${encodeURIComponent(`import fs from 'node:fs';
+for (const k of ['readdirSync', 'readlinkSync', 'readFileSync']) {
+  const f = fs[k];
+  fs[k] = (p, ...a) => (String(p).startsWith('/proc') ? (() => { throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); })() : f(p, ...a));
+}`)}`;
+
+test('leftovers: where the processes cannot be seen, a test folder goes only once nothing in it was touched for a day', withEnv({}, async (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  const tmp = path.join(e.base, 'tmp');
+  const gone = oldFolder(path.join(tmp, 'minions-test-gone'));
+  const held = oldFolder(path.join(tmp, 'minions-probe-held'), 2 * HOUR);
+  const busy = oldFolder(path.join(tmp, 'minions-suite-busy'));
+  fs.mkdirSync(path.join(busy, 'deep', 'er'), { recursive: true });
+  fs.writeFileSync(path.join(busy, 'deep', 'er', 'now.txt'), 'x\n');
+  const then = new Date(Date.now() - 2 * DAY);
+  for (const d of [path.join(busy, 'deep', 'er'), path.join(busy, 'deep'), busy]) fs.utimesSync(d, then, then);
+  const holder = idle({}, held);
+  try {
+    const env = e.env({ TMPDIR: tmp, TMP: tmp, TEMP: tmp });
+    const r = spawnSync(process.execPath, ['--import', NO_PROC, SCRIPT, 'tidy', '--check'], { cwd: e.dir, env, encoding: 'utf8' });
+    const out = r.stdout + r.stderr;
+    assert.equal(r.status, 1, out);
+    assert.match(out, /^would remove the test folder .*minions-test-gone$/m);
+    assert.doesNotMatch(out, /minions-probe-held/, 'a folder a process sits in, quiet for two hours, stays');
+    assert.doesNotMatch(out, /minions-suite-busy/, 'a folder whose own time is old but where a file deep inside was just written stays');
+    assert.match(out, /^leftovers of ended work: found 1 test folder$/m);
+  } finally {
+    killTree(holder.pid);
+  }
 }));
 
 test('leftovers: a check whose wrapper and starter were both killed outright leaves a command, and the next pass of the engine stops it', { skip: !LINUX }, withEnv({}, async (e) => {

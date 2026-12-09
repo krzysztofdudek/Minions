@@ -266,6 +266,8 @@ test('on a wide screen the open list of who is at work keeps its scroll while an
     await until(page, '#now .nowl .nt', /19 agents at work/);
     await page.waitForSelector(`#now [data-k="now-${leads[15]}"]`);
     const box = () => page.$eval('#nowb', (b) => ({ top: b.scrollTop, room: b.scrollHeight - b.clientHeight }));
+    // the list is drawn after the state comes in: measure it once it is longer than its box
+    await page.waitForFunction(() => { const b = document.getElementById('nowb'); return !!b && b.scrollHeight - b.clientHeight > 200; }, null, { timeout: 10000 });
     assert.ok((await box()).room > 200, 'the list is longer than its box');
     await page.$eval('#nowb', (b) => { b.scrollTop = 200; });
     const said = leads[15];

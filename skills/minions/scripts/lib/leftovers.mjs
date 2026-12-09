@@ -13,6 +13,8 @@ import { realMs } from './clock.mjs';
 const TEMP_FOLDER = /^minions-(test|tests|probe|runner|remote|suite|soak|demo-test)-/;
 // a folder touched within this time may belong to work that is still setting up, whatever process holds it
 const TEMP_QUIET_MS = 60 * 60 * 1000;
+// where the processes cannot be seen, a process may sit in a folder without touching it, so only a long quiet over the whole folder tells it is left over
+const TEMP_UNSEEN_QUIET_MS = 24 * 60 * 60 * 1000;
 const SWEEP_EVERY_MS = 10 * 60 * 1000;
 const T3_EVERY_MS = 60 * 60 * 1000;
 
@@ -23,9 +25,10 @@ function tempDir(env) {
 
 function procEntries() {
   try {
-    return fs.readdirSync('/proc').filter((n) => /^\d+$/.test(n));
+    const pids = fs.readdirSync('/proc').filter((n) => /^\d+$/.test(n));
+    return pids.includes(String(process.pid)) ? pids : null;
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -45,10 +48,12 @@ function procLink(pid, name) {
   }
 }
 
-// only Linux tells which folders a process holds; elsewhere the time a folder was last touched decides alone
+// only Linux tells which folders a process holds; null where the processes cannot be seen
 function foldersInUse() {
+  const pids = procEntries();
+  if (!pids) return null;
   const held = [];
-  for (const pid of procEntries()) {
+  for (const pid of pids) {
     const cwd = procLink(pid, 'cwd');
     if (cwd) held.push(cwd);
     let fds = [];
@@ -66,6 +71,30 @@ function foldersInUse() {
 }
 
 const inside = (p, dir) => p === dir || p.startsWith(dir + path.sep);
+
+// a process writing deep inside a folder does not move the folder's own time, only the times of what it writes
+function touchedSince(dir, since) {
+  const todo = [dir];
+  while (todo.length) {
+    const d = todo.pop();
+    let entries;
+    try {
+      entries = fs.readdirSync(d, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const x of entries) {
+      const p = path.join(d, x.name);
+      try {
+        if (fs.lstatSync(p).mtimeMs >= since) return true;
+      } catch {
+        continue;
+      }
+      if (x.isDirectory()) todo.push(p);
+    }
+  }
+  return false;
+}
 
 export function tempLeftovers(env, now = realMs()) {
   const base = tempDir(env);
@@ -86,12 +115,17 @@ export function tempLeftovers(env, now = realMs()) {
       continue;
     }
     if (!st.isDirectory() || now - st.mtimeMs < TEMP_QUIET_MS) continue;
-    candidates.push(realpath(dir));
+    candidates.push({ dir: realpath(dir), at: st.mtimeMs });
   }
   if (!candidates.length) return [];
-  const held = foldersInUse();
   const own = [process.cwd(), base].map((p) => realpath(p));
-  return candidates.filter((dir) => !held.some((p) => inside(p, dir)) && !own.some((p) => inside(p, dir)));
+  const mine = candidates.filter(({ dir }) => !own.some((p) => inside(p, dir)));
+  const held = foldersInUse();
+  if (!held) {
+    const since = now - TEMP_UNSEEN_QUIET_MS;
+    return mine.filter(({ dir, at }) => at < since && !touchedSince(dir, since)).map(({ dir }) => dir);
+  }
+  return mine.filter(({ dir }) => !held.some((p) => inside(p, dir))).map(({ dir }) => dir);
 }
 
 function removeFolder(dir) {
@@ -108,7 +142,7 @@ export function processLeftovers(root) {
   if (process.platform !== 'linux') return [];
   const out = [];
   const suffix = `@${root}`;
-  for (const pid of procEntries()) {
+  for (const pid of procEntries() ?? []) {
     if (Number(pid) === process.pid) continue;
     const env = procRead(pid, 'environ');
     const v = env?.find((x) => x.startsWith(`${STARTER}=`));
