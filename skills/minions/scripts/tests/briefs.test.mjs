@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { withEnv, script, commitFile, BIN, SCRIPT, parts, probeScript } from './helpers.mjs';
+import { withEnv, script, commitFile, BIN, SCRIPT, parts, probeScript, markRunnable } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { openLead } from '../lib/briefs.mjs';
@@ -360,6 +360,7 @@ test('printing a worker brief starts no dev container and no Docker process', { 
   fs.mkdirSync(runBin, { recursive: true });
   fs.writeFileSync(path.join(runBin, 'devcontainer'), '#!/bin/sh\ncase "$1" in\n  up) exit 0 ;;\n  exec) shift; [ "$1" = --workspace-folder ] && { cd "$2" || exit 1; shift 2; }; while [ "$1" = --remote-env ]; do export "$2"; shift 2; done; exec "$@" ;;\n  *) exit 2 ;;\nesac\n', { mode: 0o755 });
   fs.writeFileSync(path.join(runBin, 'timeout'), '#!/bin/sh\nwhile [ "$1" = -k ]; do shift 2; done; shift; exec "$@"\n', { mode: 0o755 });
+  for (const name of ['devcontainer', 'timeout']) markRunnable(path.join(runBin, name));
   e.ok(['add', 'guarded', '--c', 'works', '--area', 'g', '--probe', pr, '--words', 'w'], { env: { PATH: [runBin, process.env.PATH].join(path.delimiter) } });
   e.ok(['dispatch', '1']);
   const bin = path.join(e.base, 'container-bin');
@@ -367,6 +368,7 @@ test('printing a worker brief starts no dev container and no Docker process', { 
   fs.mkdirSync(bin, { recursive: true });
   for (const name of ['devcontainer', 'docker']) {
     fs.writeFileSync(path.join(bin, name), `#!${process.execPath}\nrequire('node:fs').appendFileSync(${JSON.stringify(log)}, [${JSON.stringify(name)}, ...process.argv.slice(2)].join(' ') + '\\n');\n`, { mode: 0o755 });
+    markRunnable(path.join(bin, name));
   }
   // the dev container a test runs in has /.dockerenv, which makes the brief take its checkout for one inside a container: the file is hidden here
   const hide = path.join(e.base, 'hide-dockerenv.cjs');
