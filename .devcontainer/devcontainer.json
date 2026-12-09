@@ -8,7 +8,9 @@
     "./iptables-nft": {}
   },
   // replaces the feature's named volume, which outlives the container: an unnamed one goes with it (docker rm -v), and the inner images with it
+  // the feature's init mounts a tmpfs over /tmp unless /tmp is a mount point already: the machine's /tmp is bound here, so a probe's board in the system temporary folder is seen inside, at the same path
   "mounts": [
-    { "type": "volume", "target": "/var/lib/docker" }
+    { "type": "volume", "target": "/var/lib/docker" },
+    { "type": "bind", "source": "/tmp", "target": "/tmp" }
   ]
 }
