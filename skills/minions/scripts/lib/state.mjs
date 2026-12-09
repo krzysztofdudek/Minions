@@ -982,24 +982,37 @@ export class Board {
   }
 
   stopsOf(card) {
-    return [...this.questions.values()].filter((q) => q.to === 'lead' && q.card === card.id).sort((x, y) => x.n - y.n);
+    return this.m('stops', () => {
+      const by = new Map();
+      for (const q of [...this.questions.values()].sort((x, y) => x.n - y.n)) {
+        if (q.to !== 'lead' || !q.card) continue;
+        if (!by.has(q.card)) by.set(q.card, []);
+        by.get(q.card).push(q);
+      }
+      return by;
+    }).get(card.id) ?? [];
   }
 
   ownerWordOn(card) {
-    let n = 0;
-    for (const q of this.questions.values()) {
-      const a = q.answer;
-      if (a?.by === 'owner' && !a.takenBack && (q.blocks.includes(card.id) || q.card === card.id)) n = Math.max(n, a.n);
-    }
-    for (const d of this.decisions.values()) {
-      if (d.by === 'owner' && d.scope.some((s) => s.startsWith('card:') && s.slice(5).split(',').includes(card.id))) n = Math.max(n, d.n);
-    }
-    return n;
+    return this.m('ownerWords', () => {
+      const by = new Map();
+      const note = (id, n) => by.set(id, Math.max(by.get(id) ?? 0, n));
+      for (const q of this.questions.values()) {
+        const a = q.answer;
+        if (a?.by !== 'owner' || a.takenBack) continue;
+        for (const id of new Set([...q.blocks, ...(q.card ? [q.card] : [])])) note(id, a.n);
+      }
+      for (const d of this.decisions.values()) {
+        if (d.by !== 'owner') continue;
+        for (const s of d.scope) if (s.startsWith('card:')) for (const id of s.slice(5).split(',')) note(id, d.n);
+      }
+      return by;
+    }).get(card.id) ?? 0;
   }
 
   // a card that stopped twice on a question since the owner last spoke about it stays out of work until he answers: a ruling of the lead freed it each time, and the next worker stopped on the same thing
   stopHold(card) {
-    if (card.landed || card.done || card.mark) return null;
+    if (card.landed || card.done || card.mark || this.stopsOf(card).length < 2) return null;
     const since = this.ownerWordOn(card);
     const stops = this.stopsOf(card).filter((q) => q.n > since);
     if (stops.length < 2 || !stops.at(-1).answer) return null;
