@@ -14,9 +14,10 @@ const landings = (e) => e.events().filter((x) => x.do === 'run' && x.where === '
 
 test('--result is merge, show or record; --on goes with record; a batch never mixes them and proposals keep them apart', withEnv({}, (e) => {
   setup(e);
-  e.ok(['add', 'a merged card', '--c', '[see] ok', '--words', 'w']);
-  e.ok(['add', 'a prototype', '--result', 'show', '--c', '[see] ok', '--words', 'w']);
-  e.ok(['add', 'an analysis', '--result', 'record', '--on', 'main', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a merged card', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a prototype', '--result', 'show', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'an analysis', '--result', 'record', '--on', 'main', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   assert.match(e.run(['add', 'x', '--result', 'ship', '--words', 'w']).err, /--result is merge, show or record, got ship/);
   assert.match(e.run(['add', 'y', '--result', 'show', '--on', 'main', '--words', 'w']).err, /--on names the branch a record is made from, so it goes with --result record/);
   const r = e.run(['dispatch', '1', '2', '3']);
@@ -107,7 +108,7 @@ test('record: the worker gets a copy of the target, or of the branch --on names;
   assert.ok(!fs.existsSync(path.join(wt2, 'only-on-main.txt')));
   const wrong = e.run(['report', 'B1', '-'], { cwd: wt2, input: '{}' });
   assert.equal(wrong.code, 1);
-  e.ok(['report', 'B2', '-'], { cwd: wt2, input: JSON.stringify({ cards: { 2: 'done' }, found: [{ title: 'the branch lacks a test', plain: 'A part of the shared work has no check, so a break there goes unseen.', kind: 'idea' }] }) });
+  e.ok(['report', 'B2', '-'], { cwd: wt2, input: JSON.stringify({ cards: { 2: 'done' }, found: [{ beyond: true, title: 'the branch lacks a test', plain: 'A part of the shared work has no check, so a break there goes unseen.', kind: 'idea' }] }) });
   assert.equal(git(e.dir, 'rev-parse', 'main'), tip);
   assert.match(e.run(['report', 'B9', '-'], { cwd: e.dir, input: '{}' }).err, /there is no batch B9/);
 }));

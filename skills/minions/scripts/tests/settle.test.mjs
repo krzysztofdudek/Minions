@@ -27,6 +27,7 @@ const moves = (e) => e.json(['next']).moves;
 
 function setup(e, lead) {
   e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'runner.worker.cmd', runner(e, 'worker.mjs', 'process.exit(0)\n'), '--words', 'use the script']);
   if (lead) e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', lead), '--words', 'use the script']);
   e.ok(['engine', 'on', '--words', 'drive']);
@@ -49,7 +50,7 @@ test('with a lead runner the engine raises one lead call per thing and none for 
   e.ok(['add', 'second idea', '--kind', 'idea', '--plain', 'You would wait less.']);
   e.ok(['add', 'third idea', '--kind', 'idea', '--plain', 'You would see more.']);
   e.ok(['consider', '3', '--note', 'worth a look']);
-  e.ok(['add', 'the new screen', '--c', '[owner] it looks right on the phone', '--done', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'the new screen', '--c', '[owner] it looks right on the phone', '--done', '--words', 'w']);
   assert.deepEqual(e.json(['board']).waiting.map((w) => [w.kind, w.label]), [['idea', '1'], ['idea', '2']], 'the ideas with a plain line are the owner\'s to accept or put away');
   assert.deepEqual(e.json(['board']).next.filter((x) => x.kind === 'lead').map((x) => [x.cards, x.waits]), [[[4], null], [[3], null]]);
   const t = tick(e);
@@ -79,7 +80,7 @@ test('with a lead runner the engine raises one lead call per thing and none for 
 test('a lead that ends as often as attempts allows without settling an idea brings the owner one question about it, which goes once the idea no longer waits', withEnv({}, async (e) => {
   setup(e, DIES);
   e.ok(['set', 'attempts', '2', '--words', 'w']);
-  e.ok(['add', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
   e.ok(['add', 'an idea', '--kind', 'defect', '--caused-by', '1', '--plain', 'You would find things sooner.']);
   assert.match(tick(e), /L1 ideas\n.*A1 lead lead started on L1/);
   const server = path.join(e.dir, '.minions', 'local', 'server.json');
@@ -104,7 +105,7 @@ test('a lead that ends as often as attempts allows without settling an idea brin
 
 test('without a lead runner the engine raises no call: next lists each thing as a move of the console; a question to the owner about it takes the move away, and his answer brings it back to be acted on; gate counts the tick all along', withEnv({}, (e) => {
   setup(e, null);
-  e.ok(['add', 'the new screen', '--c', '[owner] it looks right on the phone', '--done', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'the new screen', '--c', '[owner] it looks right on the phone', '--done', '--words', 'w']);
   assert.doesNotMatch(tick(e), /L\d/);
   assert.equal(of(e, 'lead.open').length, 0);
   const move = () => moves(e).filter((x) => x.settle).map((x) => x.text);
@@ -215,7 +216,7 @@ m('lead', label, '--note', 'filed the list he says is missing', '--made', '2');
 } else m('lead', label, '--note', 'nothing to do');
 `;
   setup(e, FILES);
-  e.ok(['add', 'the new screen', '--c', '[owner] it looks right on the phone', '--done', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'the new screen', '--c', '[owner] it looks right on the phone', '--done', '--words', 'w']);
   e.ok(['ask', 'Does the new screen look right on your phone?', ...parts(), '--card', '1']);
   e.ok(['answer', 'Q1', 'no, the list is empty', '--words', 'no, the list is empty']);
   assert.match(tick(e), /L1 tick on 1/);
@@ -242,7 +243,7 @@ const fileFrom = (e, move, extra = []) => {
 test('without a lead runner, words that do not tick a card or a tag offer the console a card to file; once filed, the question is not offered again until that card is done', withEnv({}, (e) => {
   setup(e, null);
   const ticks = () => moves(e).filter((x) => x.settle === 'tick');
-  e.ok(['add', 'the new screen', '--c', '[owner] it looks right on the phone', '--done', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'the new screen', '--c', '[owner] it looks right on the phone', '--done', '--words', 'w']);
   const [ask] = ticks();
   e.ok(['ask', 'Does the new screen look right on your phone?', ...parts(), '--card', '1']);
   e.ok(['answer', 'Q1', NO, '--words', NO]);
@@ -278,7 +279,7 @@ test('without a lead runner, words that do not tick a card or a tag offer the co
 test('a tick whose lead gave up is asked of the owner; a card filed from his earlier answer withdraws that question, and the tick comes back to a lead once the card is done', withEnv({}, async (e) => {
   setup(e, DIES);
   e.ok(['set', 'attempts', '1', '--words', 'w']);
-  e.ok(['add', 'the new screen', '--c', '[owner] it looks right on the phone', '--done', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'the new screen', '--c', '[owner] it looks right on the phone', '--done', '--words', 'w']);
   e.ok(['ask', 'Does the new screen look right on your phone?', ...parts(), '--card', '1']);
   e.ok(['answer', 'Q1', NO, '--words', NO]);
   assert.match(tick(e), /L1 tick on 1/);

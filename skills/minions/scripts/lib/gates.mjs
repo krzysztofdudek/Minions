@@ -1,10 +1,12 @@
-import { git, revParse, isAncestor } from './git.mjs';
-import { runCommand } from './runs.mjs';
-import { runProbes, runWaitingProbes } from './probes.mjs';
+import os from 'node:os';
+import path from 'node:path';
+import { git, revParse, isAncestor, commonDir } from './git.mjs';
+import { runCommand, CUT_OFF } from './runs.mjs';
+import { runProbes, runWaitingProbes, readsToolSource } from './probes.mjs';
 import { fileCards } from './cmd-board.mjs';
-import { atCommit, whileChecking, targetOf, engineLands, landLock } from './batches.mjs';
+import { sweepAt, whileChecking, targetOf, engineLands, landLock } from './batches.mjs';
 import { whenText } from './config.mjs';
-import { cut, short, plural, LockHeld } from './util.mjs';
+import { cut, short, plural, LockHeld, dirLock } from './util.mjs';
 
 const interval = (g) => typeof g.when === 'number';
 const keyOf = (g, part) => (g.probes ? part.id : g.name);
@@ -44,7 +46,44 @@ export function dueGates(b, repo) {
 }
 
 function partsOf(b, g, repo) {
-  return g.probes ? b.standingProbes(repo) : b.config.check(g.name) ? [g.name] : [];
+  if (g.probes) return interval(g) ? sweptProbes(b, repo) : b.standingProbes(repo);
+  return b.config.check(g.name) ? [g.name] : [];
+}
+
+// the standing probes a sweep every N landings runs: those of cards landed from the recent landings on, and any probe red on the target from them on; a probe added after its card landed counts from its addition, because counting from the card's landing would leave a twin of an older card out of the very next sweep; standingProbes stays whole for the release
+export function sweptProbes(b, repo) {
+  const k = b.config.get('probes.recent');
+  const landedOf = new Map();
+  const landed = (r) => {
+    const key = r ?? null;
+    if (!landedOf.has(key)) landedOf.set(key, landings(b, key));
+    return landedOf.get(key);
+  };
+  // the first event of the repository's last probes.recent landings, 0 while there are fewer
+  const since = (r) => {
+    const all = landed(r);
+    return all.length >= k ? all[all.length - k].n : 0;
+  };
+  const redAt = new Map();
+  for (const r of b.runs.values()) {
+    if (!r.probe || r.where !== 'target' || r.state !== 'done' || !(r.exit !== 0 || r.tampered)) continue;
+    redAt.set(r.probe, Math.max(redAt.get(r.probe) ?? -1, r.n));
+  }
+  return b.standingProbes(repo).filter((p) => {
+    const c = b.cards.get(p.card);
+    const at = c.landed?.n ?? c.done?.n ?? 0;
+    if ((redAt.get(p.id) ?? -1) >= since(c.repo)) return true;
+    if (p.n > at) return landed(c.repo).filter((l) => l.n >= p.n).length <= k;
+    return at >= since(c.repo);
+  });
+}
+
+// how the standing probes run, in words, for the owner and the lead
+export function probesRunText(b) {
+  const when = b.config.probesWhen();
+  if (when === 'landing') return 'before every landing';
+  if (when === 'release') return 'only before a release';
+  return `${whenText(when)} for the cards of the last ${plural(b.config.get('probes.recent'), 'landing')} and any red; the release runs all`;
 }
 
 function partText(b, g, part) {
@@ -52,7 +91,13 @@ function partText(b, g, part) {
   return `P${part.no}`;
 }
 
-const isRed = (run) => run.exit !== 0 || !!run.tampered;
+// a run its time limit stopped twice did not run: it is neither red nor green
+const isRed = (run) => (run.exit !== 0 && run.exit !== CUT_OFF) || !!run.tampered;
+const isNotRun = (run) => run.exit === CUT_OFF && !run.tampered;
+
+const probesAtOnce = () => Math.max(1, os.availableParallelism() - 1);
+
+const SOURCE_PROBE_TEXT = `this probe reads the tool's own source, so before it counts as a regression, replace it with one that checks behaviour, under D191: the replacement guards the same act, red before the fix and green on the tip, and a reviewer judges the swap`;
 
 function runCheck(ctx, name, dir, repo) {
   const chk = ctx.board().config.check(name);
@@ -63,15 +108,17 @@ function runCheck(ctx, name, dir, repo) {
 function runParts(ctx, g, parts, dir, repo) {
   const runs = [];
   const red = [];
+  const notRun = [];
   let i = 0;
-  while (i < parts.length) {
-    const got = g.probes ? runProbes(ctx, parts.slice(i), dir, { where: 'target' }) : [runCheck(ctx, parts[i], dir, repo)];
+  while (i < parts.length && !ctx.halt?.stopped()) {
+    const got = g.probes ? runProbes(ctx, parts.slice(i), dir, { where: 'target', limit: probesAtOnce(), sweep: true }) : [runCheck(ctx, parts[i], dir, repo)];
     if (!got.length) break;
     runs.push(...got);
     i += got.length;
     if (isRed(got.at(-1))) red.push({ part: parts[i - 1], run: got.at(-1) });
+    else if (isNotRun(got.at(-1))) notRun.push({ part: parts[i - 1], run: got.at(-1) });
   }
-  return { runs, red };
+  return { runs, red, notRun, cut: i < parts.length && !!ctx.halt?.stopped() };
 }
 
 function greenRun(b, g, part, r) {
@@ -103,6 +150,9 @@ function checkoutAt(dir, commit) {
   return true;
 }
 
+// a halving the engine stopped names no landing: it starts again with the sweep
+const CUT = Symbol('cut');
+
 // halving: the commit before the first landing is green, the last is red; each step runs the red parts in the middle
 function halve(ctx, g, red, tip, dir, repo, repoDir) {
   const b = ctx.board();
@@ -117,6 +167,9 @@ function halve(ctx, g, red, tip, dir, repo, repoDir) {
     const mid = (lo + hi) >> 1;
     if (!checkoutAt(dir, list[mid].commit)) break;
     const r = runParts(ctx, g, atHi.map((x) => x.part), dir, repo);
+    if (r.cut) return CUT;
+    // a step the time limit stopped tells nothing: it is neither a red landing nor a green one, so the halving ends at the last red
+    if (r.notRun.length) break;
     if (r.red.length) {
       hi = mid;
       atHi = r.red;
@@ -134,6 +187,7 @@ function hunt(ctx, g, red, tip, dir, repo, repoDir) {
   let left = red;
   while (left.length) {
     const found = halve(ctx, g, left, tip, dir, repo, repoDir);
+    if (found === CUT) return CUT;
     if (!found) {
       out.push({ found: null, red: left });
       break;
@@ -149,6 +203,9 @@ function brokeText(b, landing, target) {
   return landing.batches.length ? `${landing.batches.map((x) => `B${x.no}`).join(' ')} landed` : `${short(landing.commit)} pushed straight to ${target}`;
 }
 
+// the titles fileDefects gives the cards of a standing probe or a check that went red on the target
+export const redCheckCard = (c) => /^(?:Standing probe P\d+(?: of card \d+)?|Check .+?) is red on \S+(?: since |$)/.test(c.title);
+
 // one card for each part that broke: a probe's card carries that probe's command, red now, so its fix lands only once the command passes
 function fileDefects(ctx, g, repo, { tip, found, red, since, dir }) {
   const b = ctx.board();
@@ -162,7 +219,7 @@ function fileDefects(ctx, g, repo, { tip, found, red, since, dir }) {
     : `no run of it is known green on ${target}, so no landing is named`;
   const head = `${gateText(g)} ran on ${target} at ${short(tip)} after ${plural(since, 'landing')} and found ${red.map((x) => partText(b, g, x.part)).join(' ')} red (${red.map((x) => `R${x.run.no}`).join(' ')})`;
   const tail = 'a red interval gate stops no landing: the other agents are told it is known and being fixed';
-  const common = { fallback: true, class: null, kind: 'defect', area: null, tags: [], after: [], caused_by: cards.map((c) => String(c.no)), repo: repo ?? undefined, top: true, done: false };
+  const common = { fallback: true, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf(cards), after: [], caused_by: cards.map((c) => String(c.no)), repo: repo ?? undefined, top: true, done: false };
   if (!g.probes) {
     const run = named[0].run;
     const [res] = fileCards(ctx, [{
@@ -175,8 +232,8 @@ function fileDefects(ctx, g, repo, { tip, found, red, since, dir }) {
     const c = b.cards.get(x.part.card);
     const [res] = fileCards(ctx, [{
       ...common, title: `Standing probe P${x.part.no}${c ? ` of card ${c.no}` : ''} is red on ${target}${since_}`,
-      why: [head, `${how}${found ? `: P${x.part.no} green at the commit before it, red at ${short(found.landing.commit)} (R${x.run.no})` : ''}`, `P${x.part.no} guards card ${c?.no}: ${cut(c?.title ?? '', 120)}`, tail].join('; '),
-      criteria: [], probe: x.part.cmd, probeOpts: { cwd: dir, where: 'target' }, from: `R${x.run.no}`,
+      why: [head, `${how}${found ? `: P${x.part.no} green at the commit before it, red at ${short(found.landing.commit)} (R${x.run.no})` : ''}`, `P${x.part.no} guards card ${c?.no}: ${cut(c?.title ?? '', 120)}`, ...(readsToolSource(ctx.root, x.part.cmd) ? [SOURCE_PROBE_TEXT] : []), tail].join('; '),
+      criteria: [], probe: x.part.cmd, probeOpts: { cwd: dir, where: 'target' }, from: `R${x.run.no}`, tags: b.releaseTagsOf([...cards, ...(c ? [c] : [])]),
     }], { silent: true, plainByLead: true });
     return { card: res.card, part: x, found };
   });
@@ -188,13 +245,13 @@ function knownKeys(b, repo, g) {
   return new Map(b.knownRed(repo ?? null).filter((k) => (g.probes ? !!k.probe : k.check === g.name)).map((k) => [keyOfKnown(k), k.card]));
 }
 
-// under the landing lock, not waited for: a landing clears the folders it finds recorded, and a gate a landing holds back runs on the next pass
+// one sweep at a time per repository, none waited for; the landing lock is taken only to make and to end the sweep's folder (see sweepAt)
 export function runGate(ctx, repo, g) {
   const repoDir = ctx.repoDir(repo, { quiet: true });
   if (!repoDir) return [];
   let release;
   try {
-    release = landLock(ctx, repoDir, { waitMs: 0 });
+    release = dirLock(path.join(commonDir(repoDir), 'minions-sweep.lock'), { waitMs: 0, staleMs: null, pidCheck: true });
   } catch (e) {
     if (e instanceof LockHeld) return [];
     throw e;
@@ -206,7 +263,37 @@ export function runGate(ctx, repo, g) {
   }
 }
 
+// the probes a finished card waits on run in the target's own checkout, which a landing changes: they run under the landing lock, and wait for the next pass when a landing holds it
+function underLandLock(ctx, repoDir, fn) {
+  let release;
+  try {
+    release = landLock(ctx, repoDir, { waitMs: 0 });
+  } catch (e) {
+    if (e instanceof LockHeld) return [];
+    throw e;
+  }
+  try {
+    return fn();
+  } finally {
+    release();
+  }
+}
+
+// a landing that holds the target holds every gate back to the next pass; the sweep itself then holds no landing
+function landingHolds(ctx, repoDir) {
+  let release;
+  try {
+    release = landLock(ctx, repoDir, { waitMs: 0 });
+  } catch (e) {
+    if (e instanceof LockHeld) return true;
+    throw e;
+  }
+  release();
+  return false;
+}
+
 function gateAt(ctx, repo, repoDir, g) {
+  if (landingHolds(ctx, repoDir)) return [];
   const b = ctx.board();
   const tip = revParse(repoDir, targetOf(b, repo).ref);
   if (!tip) return [];
@@ -214,27 +301,35 @@ function gateAt(ctx, repo, repoDir, g) {
   const parts = partsOf(b, g, repo);
   const ev = { do: 'gate', gate: g.name, repo: repo ?? undefined, commit: tip, landings: since };
   // the probe a finished card still waits on runs where the standing probes run
-  const waiting = () => (g.probes ? runWaitingProbes(ctx, (c) => (c.repo ?? null) === (repo ?? null)) : []);
+  const waiting = () => (g.probes ? underLandLock(ctx, repoDir, () => runWaitingProbes(ctx, (c) => (c.repo ?? null) === (repo ?? null))) : []);
   if (!parts.length) {
     ctx.append([{ ...ev, state: 'green', runs: [] }]);
     return waiting();
   }
-  const res = atCommit(ctx, repoDir, `${b.loop}-gate-${g.name}`, tip, (dir) => whileChecking(ctx, () => {
+  const res = sweepAt(ctx, repoDir, `${b.loop}-gate-${g.name}`, tip, (dir) => whileChecking(ctx, () => {
     const at = runParts(ctx, g, parts, dir, repo);
+    if (at.cut) return { at, cut: true };
     const known = knownKeys(ctx.board(), repo, g);
     const fresh = at.red.filter((x) => !known.has(keyOf(g, x.part)));
     const hunted = fresh.length ? hunt(ctx, g, fresh, tip, dir, repo, repoDir) : [];
+    if (hunted === CUT) return { at, cut: true };
     if (!hunted.length || !checkoutAt(dir, tip)) return { at, known, filed: [] };
     return { at, known, filed: hunted.flatMap((h) => fileDefects(ctx, g, repo, { tip, found: h.found, red: h.red, since, dir })) };
   }));
+  if (res.busy) return [];
   const lines = [...res.lines];
   if (!res.made) return [`${gateText(g)} did not run at ${short(tip)}: ${lines.join('; ')}`];
-  const { at, known, filed } = res.value;
+  const { at, known, filed, cut: halted } = res.value;
   const head = `${gateText(g)} at ${short(tip)} after ${plural(since, 'landing')}`;
-  if (!at.red.length) {
+  // nothing is recorded, so the gate is due again at the engine's next start
+  if (halted) return [`${head}: stopped with the engine after ${at.runs.length} of ${plural(parts.length, g.probes ? 'probe' : 'check')}; it runs again once the engine starts`, ...lines];
+  const stopped = at.notRun.map((x) => `${partText(b, g, x.part)} (R${x.run.no})`).join(' ');
+  if (!at.red.length && !at.notRun.length) {
     ctx.append([{ ...ev, state: 'green', runs: at.runs.map((r) => r.id) }]);
     return [`${head}: green${g.probes ? ` ${at.runs.length}/${parts.length}` : ` (R${at.runs[0].no})`}`, ...waiting(), ...lines];
   }
+  // a part its time limit stopped twice is neither green nor red: nothing is recorded, so the gate is due again at its next pass
+  if (!at.red.length) return [`${head}: not run, stopped at its time limit: ${stopped}`, ...waiting(), ...lines];
   const stillKnown = at.red.filter((x) => known.has(keyOf(g, x.part)));
   const brokeBy = (f) => f.found?.landing.batches.map((x) => x.id) ?? [];
   ctx.append([{
@@ -242,6 +337,7 @@ function gateAt(ctx, repo, repoDir, g) {
     filed: filed.map((f) => ({ part: keyOf(g, f.part.part), card: f.card.id, broke: brokeBy(f) })),
   }]);
   const out = [`${head}: RED ${at.red.map((x) => `${partText(b, g, x.part)} (R${x.run.no})`).join(' ')}`];
+  if (at.notRun.length) out.push(`not run, stopped at its time limit: ${stopped}`);
   if (stillKnown.length) out.push(`known and being fixed: ${stillKnown.map((x) => `${partText(b, g, x.part)} by card ${known.get(keyOf(g, x.part)).no}`).join(', ')}`);
   for (const f of filed) out.push(`${f.found ? `${brokeText(b, f.found.landing, b.branchOf(repo))} and broke ${partText(b, g, f.part.part)}` : `no green run of ${partText(b, g, f.part.part)} is known`}: filed card ${f.card.no} at the top of Ready; landings go on`);
   return [...out, ...waiting(), ...lines];
@@ -267,7 +363,7 @@ export function knownRedLines(b, cards, repo) {
     const p = k.probe ? b.probes.get(k.probe) : null;
     const name = k.probe ? (p ? `standing probe P${p.no}` : 'a standing probe') : `check ${k.check}`;
     const since = k.broke.length ? ` since ${k.broke.map((id) => `B${b.batches.get(id)?.no}`).join(' ')} landed` : k.gate || !k.commit ? '' : ` since ${short(k.commit)}`;
-    out.push(`${name} is red on ${b.branchOf(k.repo)}${since}: card ${k.card.no} fixes it. It is not yours: a run of it that fails is not charged to you, and it is not filed again.`);
+    out.push(`${name} is red on ${b.branchOf(k.repo)}${since}: card ${k.card.no} fixes it. What it fails on ${b.branchOf(k.repo)} is not yours: it is not charged to you and not filed again; a test in it that fails with your work and not on ${b.branchOf(k.repo)} is yours.`);
   }
   return out;
 }

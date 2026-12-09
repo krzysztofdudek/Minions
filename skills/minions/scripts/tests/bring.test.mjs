@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, codeOf, SCRIPT, PATIENCE, probeScript } from './helpers.mjs';
+import { withEnv, script, git, commitFile, codeOf, SCRIPT, PATIENCE, probeScript, boardOf } from './helpers.mjs';
 import { PRESETS } from '../lib/presets.mjs';
 import { buildArgv, promptInput } from '../lib/runners.mjs';
 import { readMessages } from '../lib/agentlog.mjs';
@@ -33,7 +33,7 @@ const branches = (e) => git(e.dir, 'branch', '--format=%(refname:short)').split(
 
 test('bring: dispatch --bring makes no branch and no worktree and prints the prompt of 7.4.1', withEnv({}, (e) => {
   setup(e);
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   const out = e.ok(['dispatch', '1', '--bring']);
   assert.match(out, new RegExp(`^B1 open: cards 1 · worker w1 · ${WAITS}$`, 'm'));
   assert.ok(out.split('\n').includes(`You are a Minions worker. In your own checkout of ${e.dir}, on a branch of your own from main, run: minions brief B1. Do what it prints. End with the one line the tool gives you.`), out);
@@ -54,7 +54,7 @@ test('bring: the prompt carries --root when the record is not at the top of the 
   const sub = path.join(e.dir, 'board');
   fs.mkdirSync(sub);
   e.ok(['init', 'the goal', '--words', 'go'], { cwd: sub });
-  e.ok(['add', 'make it', '--c', 'it works', '--words', 'w'], { cwd: sub });
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--words', 'w'], { cwd: sub });
   const out = e.ok(['dispatch', '1', '--bring'], { cwd: sub });
   assert.ok(out.includes(`run: minions brief B1 --root ${quote(sub)}. Do what it prints.`), out);
   const wt = own(e, 'mine');
@@ -64,7 +64,7 @@ test('bring: the prompt carries --root when the record is not at the top of the 
 
 test('bring: the first brief adopts a fitting checkout; report lands from there and removes it with its branch', withEnv({}, (e) => {
   setup(e);
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--probe', `${probeScript(e, 'probe.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('made.txt') ? 0 : 1);\n")}`, '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--probe', `${probeScript(e, 'probe.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('made.txt') ? 0 : 1);\n")}`, '--words', 'w']);
   e.ok(['dispatch', '1', '--bring']);
   const wt = own(e, 'mine');
   const out = e.ok(['brief', 'B1'], { cwd: wt });
@@ -98,7 +98,7 @@ test('bring: the first brief adopts a fitting checkout; report lands from there 
 
 test('bring: a checkout that does not fit is refused with what is wrong; a second checkout is not adopted', withEnv({}, (e) => {
   setup(e);
-  e.ok(['add', 'make it', '--c', 'it works', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--words', 'w']);
   const old = own(e, 'old');
   commitFile(e.dir, 'later.txt', 'x\n', 'later');
   e.ok(['dispatch', '1', '--bring']);
@@ -120,7 +120,7 @@ test('bring: a checkout that does not fit is refused with what is wrong; a secon
   assert.ok(again.includes(`B1 lives in ${first}, on branch first: this checkout is not taken; work there`), again);
   assert.ok(again.includes(`Work only in ${first}, on branch first.`), again);
   assert.equal(of(e, 'batch.adopt').length, 1);
-  e.ok(['add', 'another', '--c', 'it works', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'another', '--c', 'it works', '--words', 'w']);
   e.ok(['dispatch', '2', '--bring']);
   assert.match(e.run(['brief', 'B2'], { cwd: first }).err, /this checkout is the worktree of B1/);
   const take = e.ok(['takeover', 'B2', '--why', 'fresh start']);
@@ -132,7 +132,7 @@ test('bring: a checkout that does not fit is refused with what is wrong; a secon
 
 test('bring: a reviewer hands in its verdict from a checkout of its own at the reviewed commit, and its probes run there', withEnv({}, (e) => {
   setup(e);
-  e.ok(['add', 'auth check', '--c', 'works', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'auth check', '--c', 'works', '--class', 'critical', '--area', 'auth', '--words', 'w']);
   e.ok(['dispatch', '1', '--bring']);
   const wt = own(e, 'work');
   e.ok(['brief', 'B1'], { cwd: wt });
@@ -149,7 +149,7 @@ test('bring: a reviewer hands in its verdict from a checkout of its own at the r
   const probe = path.join(e.dir, '.minions', 'probes', 'V1', 'mark.mjs');
   fs.mkdirSync(path.dirname(probe), { recursive: true });
   fs.writeFileSync(probe, "import fs from 'node:fs';\nprocess.exit(fs.existsSync('MARK') ? 1 : 0);\n");
-  inbox(e, 'V1', { findings: [{ plain: 'The owner would lose time.', title: 'the mark is there', why: 'a user sees it', blocks: true, probe: 'node {probes}/V1/mark.mjs', about: 1 }], covered: 'auth.txt' });
+  inbox(e, 'V1', { findings: [{ breaks: { card: 1, quote: 'works' }, plain: 'The owner would lose time.', title: 'the mark is there', why: 'a user sees it', blocks: true, probe: 'node {probes}/V1/mark.mjs', about: 1 }], covered: 'auth.txt' });
   const v = e.ok(['verdict', 'V1', '--code', code], { cwd: rdir });
   assert.match(v, /^V1 changes: B1 back to w1 · 1 confirmed finding \(P1\)$/m);
   const run = of(e, 'run').filter((r) => r.review).pop();
@@ -160,7 +160,7 @@ test('bring: a reviewer hands in its verdict from a checkout of its own at the r
 
 test('bring: a debt review uses the caller\'s own checkout at the reviewed commit and leaves it', withEnv({}, (e) => {
   setup(e, ['--mode', 'balanced']);
-  e.ok(['add', 'small thing', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'small thing', '--c', 'works', '--area', 'a', '--words', 'w']);
   const wt = e.ok(['dispatch', '1']).match(/^B1 open: .* · (.+)$/m)[1];
   commitFile(wt, 'thing.txt', 'x\n', '1: thing');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
@@ -180,8 +180,8 @@ test('bring: dispatch.bring is the owner\'s key and makes --bring the default', 
   assert.equal(e.json(['config'])['dispatch.bring'], false);
   assert.equal(e.run(['set', 'dispatch.bring', 'true']).code, 1);
   e.ok(['set', 'dispatch.bring', 'true', '--words', 'T3 makes the checkouts']);
-  e.ok(['add', 'make it', '--c', 'it works', '--words', 'w']);
-  e.ok(['add', 'and this', '--c', 'it works', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'and this', '--c', 'it works', '--words', 'w']);
   assert.match(e.ok(['dispatch', '1']), new RegExp(WAITS));
   assert.equal(of(e, 'batch.open')[0].bring, true);
   assert.match(e.ok(['dispatch', '2', '--here']), /^B2 open: cards 2 · worker w2 · /m);
@@ -263,7 +263,9 @@ test('bring: with dispatch.bring the engine starts the runner in {repo} with {re
   e.ok(['set', 'runner.reviewer.cmd', runner, '--words', 'a stand-in platform']);
   e.ok(['set', 'dispatch.bring', 'true', '--words', 'the platform makes the checkouts']);
   e.ok(['engine', 'on', '--words', 'drive']);
-  e.ok(['add', 'make it', '--c', 'it works', '--class', 'critical', '--area', 'a', '--words', 'w']);
+  e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--class', 'critical', '--area', 'a', '--words', 'w']);
   const deadline = Date.now() + PATIENCE;
   while (e.json(['show', '1']).column !== 'done') {
     if (Date.now() > deadline) throw new Error(`not landed: ${e.ok(['next'])}\n${fs.existsSync(record) ? fs.readFileSync(record, 'utf8') : ''}`);
@@ -304,7 +306,9 @@ test('a worker the engine raises runs the tool the engine runs, also when an old
   e.ok(['set', 'runner.reviewer.cmd', `${script(e, 'platform.mjs', RUNNER(record))} {repo} {ref} {title} {prompt}`, '--words', 'a stand-in platform']);
   e.ok(['set', 'dispatch.bring', 'true', '--words', 'the thread makes the checkouts']);
   e.ok(['engine', 'on', '--words', 'drive']);
-  e.ok(['add', 'make it', '--c', 'it works', '--class', 'critical', '--area', 'a', '--words', 'w']);
+  e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--class', 'critical', '--area', 'a', '--words', 'w']);
   const deadline = Date.now() + PATIENCE;
   while (e.json(['show', '1']).column !== 'done') {
     if (Date.now() > deadline) throw new Error(`not landed: ${e.ok(['next'])}\n${fs.existsSync(record) ? fs.readFileSync(record, 'utf8') : ''}`);
@@ -328,8 +332,8 @@ test('bring: a leading ~ in the worktrees pattern and in MINIONS_WORKTREES is th
   fs.mkdirSync(home);
   const env = { HOME: home, USERPROFILE: home };
   setup(e);
-  e.ok(['add', 'one', '--c', 'it works', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'two', '--c', 'it works', '--area', 'b', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'it works', '--area', 'b', '--words', 'w']);
   const a = e.json(['dispatch', '1'], { env: { ...env, MINIONS_WORKTREES: '~/from-env/{name}' } }).worktree;
   assert.ok(a.startsWith(fs.realpathSync.native(path.join(home, 'from-env')) + path.sep), a);
   e.ok(['set', 'worktrees', '~/from-config/{repo}-{name}', '--words', 'under my home']);
@@ -383,7 +387,7 @@ test('bring: the t3-json reader turns the one object T3 prints into an ends mess
 
 test('bring: the board, the inspector and the brief on the page read well for a batch that waits for its worker\'s checkout', withEnv({}, async (e) => {
   setup(e);
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   e.ok(['dispatch', '1', '--bring']);
   const state = e.json(['board']);
   const [d] = state.columns.doing;
@@ -404,7 +408,7 @@ test('bring: the board, the inspector and the brief on the page read well for a 
     const brief = await (await fetch(new URL('brief/B1', base))).text();
     assert.match(brief, /It waits for its worker's checkout: a worktree on a branch of its own from main\. Do what the cards say and nothing else\./);
     assert.equal(of(e, 'batch.adopt').length, 0);
-    const st = await (await fetch(new URL('state', base))).json();
+    const st = await boardOf(async () => (await fetch(new URL('state', base))).json());
     assert.equal(st.columns.doing[0].line, WAITS);
     assert.ok(st.next.some((x) => x.text === 'worker w1 on B1 in a checkout of its own'), JSON.stringify(st.next));
   } finally {
@@ -427,7 +431,7 @@ test('bring: the skill says when to dispatch with --bring', () => {
 
 test('bring: cancel removes an adopted checkout and its branch, keeps its commit on a ref, and doctor names nothing', withEnv({}, (e) => {
   setup(e);
-  e.ok(['add', 'make it', '--c', 'it works', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--words', 'w']);
   e.ok(['dispatch', '1', '--bring']);
   const wt = own(e, 'kept');
   e.ok(['brief', 'B1'], { cwd: wt });
@@ -451,9 +455,9 @@ test('bring: in a linked worktree the copy of a shared record is not the record;
   const added = (dir) => fs.readdirSync(path.join(dir, '.minions', 'events'))
     .flatMap((f) => fs.readFileSync(path.join(dir, '.minions', 'events', f), 'utf8').split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l)))
     .filter((x) => x.do === 'card.add').map((x) => x.title);
-  e.ok(['add', 'filed from the worktree', '--c', 'it works', '--words', 'w'], { cwd: wt });
+  e.ok(['add', '--tag', 'feature:work', 'filed from the worktree', '--c', 'it works', '--words', 'w'], { cwd: wt });
   assert.deepEqual(added(e.dir), ['filed from the worktree']);
-  e.ok(['add', 'filed for the importer', '--c', 'it works', '--words', 'w'], { cwd: path.join(wt, 'tools', 'importer') });
+  e.ok(['add', '--tag', 'feature:work', 'filed for the importer', '--c', 'it works', '--words', 'w'], { cwd: path.join(wt, 'tools', 'importer') });
   assert.deepEqual(added(sub), ['filed for the importer']);
   assert.deepEqual(added(e.dir), ['filed from the worktree']);
   assert.equal(git(wt, 'status', '--porcelain'), '');

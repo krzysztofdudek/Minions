@@ -16,14 +16,14 @@ import { world, onMachine } from './sync-kit.mjs';
 
 test('engine: with nothing ready it starts nothing and records nothing; a restart in the middle picks up from the record', withEnv({}, async (e) => {
   setup(e, { worker: SLOW });
-  e.ok(['add', '--plain', 'The owner would lose time.', 'an idea', '--kind', 'idea']);
+  e.ok(['add', '--tag', 'feature:work', '--plain', 'The owner would lose time.', 'an idea', '--kind', 'idea']);
   const before = e.events().length;
   assert.equal(tick(e), '');
   assert.equal(e.events().length, before);
   const st = e.json(['board']);
   assert.equal(st.board.engine.on, true);
   assert.equal(st.board.engine.idle, true);
-  e.ok(['add', 'slow one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'slow one', '--c', 'works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
   assert.equal(tick(e), '');
   assert.equal(e.json(['board']).columns.doing[0].alive, true);
@@ -41,7 +41,7 @@ test('engine: with nothing ready it starts nothing and records nothing; a restar
 test('engine: an agent that runs past its timeout is stopped and recorded as timeout', withEnv({}, async (e) => {
   setup(e, { worker: `${HEAD}${GO}` });
   e.ok(['set', 'runner.worker.timeout', '1', '--words', 'short']);
-  e.ok(['add', 'slow', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'slow', '--c', 'works', '--area', 'a', '--words', 'w']);
   tick(e);
   await settle(e);
   assert.match(tick(e), /A1 ended: timeout/);
@@ -59,7 +59,7 @@ test('engine off: serve --drive needs the owner and a worker runner; engine on i
   assert.equal(d.code, 1);
   assert.match(d.err, /the engine needs a worker runner/);
   assert.equal(e.run(['serve', '--drive']).code, 1);
-  e.ok(['add', 'a', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a', '--c', 'works', '--area', 'a', '--words', 'w']);
   assert.equal(tick(e), '');
   assert.equal(of(e, 'batch.open').length, 0);
 }));
@@ -68,7 +68,7 @@ test('engine: when the wrapper around an agent dies, what is left of the agent i
   const pids = path.join(e.base, 'pids.txt');
   const SLEEPER = `${HEAD}fs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetInterval(() => {}, 1000);\n`;
   setup(e, { worker: SLEEPER });
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
   await until('its wrapper recorded it', () => fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', 'A1.pid')));
   const first = await firstPid(pids, 'the first agent wrote its pid');
@@ -90,11 +90,27 @@ test('engine: when the wrapper around an agent dies, what is left of the agent i
   }
 }));
 
+test('engine: an agent the tool stopped ends lost, even when its wrapper handed in an exit before the stop reached it', withEnv({}, async (e) => {
+  setup(e, { worker: `${HEAD}${GO}` });
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  const agents = path.join(e.dir, '.minions', 'local', 'agents');
+  // the stop is on the agent's log before its processes are killed; a process killed on Windows can hand in exit 1 first
+  fs.appendFileSync(path.join(agents, 'A1.log'), `${JSON.stringify({ minions: 'stop', agent: 'A1', part: 'wrapper', pid: 1, why: 'B1 was cancelled: not now', under: 'test', at: new Date().toISOString() })}\n`);
+  fs.writeFileSync(path.join(agents, 'A1.result.json'), `${JSON.stringify({ exit: 1, signal: null, timedOut: false, secs: 0.5 })}\n`);
+  e.ok(['engine', 'off']);
+  assert.match(tick(e), /A1 ended: lost/);
+  assert.equal(of(e, 'agent.end').pop().state, 'lost');
+  const wrapper = of(e, 'agent.start')[0].pid;
+  go(e, 'B1');
+  await until('the worker is gone', () => !pidAlive(wrapper));
+}));
+
 test('engine: an agent whose wrapper dies before it records the agent is still stopped before a new one starts', withEnv({}, async (e) => {
   const pids = path.join(e.base, 'pids.txt');
   const SLEEPER = `${HEAD}fs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetInterval(() => {}, 1000);\n`;
   setup(e, { worker: SLEEPER });
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
   const first = await firstPid(pids, 'the first agent wrote its pid');
   const wrapper = of(e, 'agent.start')[0].pid;
@@ -115,8 +131,8 @@ test('engine: an agent whose wrapper dies before it records the agent is still s
 
 test('engine: the budget question is withdrawn when nothing is left to start, and asked again when something is', withEnv({ env: midday() }, async (e) => {
   budgetOfOne(e);
-  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
   tick(e);
   assert.deepEqual(openQuestions(e), ['Q1']);
   await settle(e);
@@ -130,14 +146,14 @@ test('engine: the budget question is withdrawn when nothing is left to start, an
   const before = e.events().length;
   assert.equal(tick(e), '');
   assert.equal(e.events().length, before);
-  e.ok(['add', 'three', '--c', 'works', '--area', 'c', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'three', '--c', 'works', '--area', 'c', '--words', 'w']);
   assert.match(tick(e), /Q2 to the owner: Today's limit on helpers started is reached/);
   assert.deepEqual(openQuestions(e), ['Q2']);
 }));
 
 test('engine: a used budget on a board with nothing to start asks nothing', withEnv({ env: midday() }, async (e) => {
   budgetOfOne(e);
-  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
   tick(e);
   await settle(e);
   tick(e);
@@ -147,8 +163,8 @@ test('engine: a used budget on a board with nothing to start asks nothing', with
 
 test('engine: the budget question is withdrawn when a new day begins', withEnv({ env: midday() }, async (e) => {
   budgetOfOne(e);
-  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
   tick(e);
   await settle(e);
   tick(e);
@@ -166,8 +182,8 @@ test('engine: the budget question is withdrawn when a new day begins', withEnv({
 
 test('engine: the budget question is withdrawn as soon as its limit is no longer reached', withEnv({ env: midday() }, async (e) => {
   budgetOfOne(e);
-  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
   tick(e);
   await settle(e);
   tick(e);
@@ -183,7 +199,7 @@ test('engine: the budget question is withdrawn as soon as its limit is no longer
 test('engine: what is coming next leaves out a review opened by hand, which the engine does not start', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'approve.mjs', APPROVE), '--words', 'use the script']);
-  e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
   tick(e);
   await settle(e);
   e.ok(['review', 'B1']);
@@ -196,7 +212,7 @@ test('engine: a debt review opened by hand is coming next, and the engine raises
   setup(e);
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'approve.mjs', APPROVE), '--words', 'use the script']);
   e.ok(['set', 'checkpoint.cards', '0', '--words', 'w']);
-  e.ok(['add', 'page', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'page', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
   tick(e);
   await settle(e);
   e.ok(['review', '--debt']);
@@ -210,7 +226,7 @@ test('engine: a debt review a lead takes over again is left to that lead, so the
   setup(e);
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'approve.mjs', APPROVE), '--words', 'use the script']);
   e.ok(['set', 'checkpoint.cards', '0', '--words', 'w']);
-  e.ok(['add', 'page', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'page', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
   tick(e);
   await settle(e);
   e.ok(['review', '--debt']);
@@ -224,7 +240,7 @@ test('engine: what is coming next names the engine\'s own review again only whil
   setup(e);
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'dies.mjs', DIES), '--words', 'use the script']);
   e.ok(['set', 'attempts', '2', '--words', 'w']);
-  e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
   tick(e);
   await settle(e);
   tick(e);
@@ -239,10 +255,10 @@ test('engine: what is coming next names the engine\'s own review again only whil
 
 test('engine: a batch out of review rounds is coming as a lead call, not as its worker again', withEnv({}, async (e) => {
   setup(e);
-  const CHANGES = APPROVE.replace('findings: []', "findings: [{ plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', blocks: true, about: 1 }]");
+  const CHANGES = APPROVE.replace('findings: []', "findings: [{ breaks: { card: 1, quote: 'it is safe' }, plain: 'The owner would lose time.', title: 'unsafe', why: 'users hit it', blocks: true, about: 1 }]");
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'changes.mjs', CHANGES), '--words', 'use the script']);
   e.ok(['set', 'rounds', '1', '--words', 'w']);
-  e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
   tick(e);
   await settle(e);
   tick(e);
@@ -255,19 +271,39 @@ test('engine: a batch out of review rounds is coming as a lead call, not as its 
 
 test('engine: a worker over the limit of workers is coming only when a slot is free', withEnv({}, explainFailure(async (e) => {
   setup(e, { worker: DIES });
-  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
   tick(e);
   await settle(e);
+  // Windows gives a dead worker's process number to the next process soon, and the board reads a running agent by that number until a round records its end
+  e.ok(['engine', 'off', '--words', 'w']);
+  await until('both ends are recorded', () => {
+    tick(e);
+    return of(e, 'agent.end').length === 2;
+  }, 5000);
+  e.ok(['engine', 'on', '--words', 'w']);
   e.ok(['set', 'wip', '1', '--words', 'w']);
   assert.deepEqual(coming(e), [['worker', 'B1', null], ['worker', 'B2', 'a free slot']]);
+})));
+
+test('Waiting on Work names a ready card that waits for a free slot by that reason', withEnv({}, explainFailure(async (e) => {
+  setup(e, { worker: DIES });
+  e.ok(['set', 'wip', '1', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
+  tick(e);
+  await settle(e);
+  const cards = e.json(['board']).tree.cards;
+  assert.match(cards[2].text, /^next · waits for a free slot/);
+  assert.equal(cards[2].wait, 'slot');
+  assert.equal(cards[1].wait, undefined);
 })));
 
 test('engine: cancelling a batch ends the worker running on it, and what the worker had not committed stays in its copy', withEnv({}, async (e) => {
   const pids = path.join(e.base, 'pids.txt');
   const DRAFTER = `${HEAD}fs.writeFileSync('draft.txt', 'half done\\n');\nfs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetInterval(() => {}, 1000);\n`;
   setup(e, { worker: DRAFTER });
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
   const first = await firstPid(pids, 'the worker wrote its pid');
   assert.ok(pidAlive(first));
@@ -291,7 +327,7 @@ test('engine: each stop of an agent is written into its log, with the agent, the
   const pids = path.join(e.base, 'pids.txt');
   const DRAFTER = `${HEAD}fs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetInterval(() => {}, 1000);\n`;
   setup(e, { worker: DRAFTER });
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
   const pidFile = path.join(e.dir, '.minions', 'local', 'agents', 'A1.pid');
   const agentLog = path.join(e.dir, '.minions', 'local', 'agents', 'A1.log');
@@ -346,7 +382,7 @@ test('engine: a worker running on a batch that is cancelled gives up the dev con
   const pids = path.join(e.base, 'pids.txt');
   const SLEEPER = `${HEAD}fs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetInterval(() => {}, 1000);\n`;
   setup(e, { worker: SLEEPER });
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
   const first = await firstPid(pids, 'the worker wrote its pid');
   const copy = e.json(['show', 'B1']).worktree;
@@ -372,7 +408,7 @@ test('engine: a worker that cancels its own batch is not stopped by its own canc
   const pids = path.join(e.base, 'pids.txt');
   const SLEEPER = `${HEAD}fs.appendFileSync(${JSON.stringify(pids)}, process.pid + '\\n');\nsetInterval(() => {}, 1000);\n`;
   setup(e, { worker: SLEEPER });
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
   const first = await firstPid(pids, 'the worker wrote its pid');
   const writer = of(e, 'agent.start')[0].id.split('.')[0];
@@ -396,7 +432,7 @@ test('engine: cancelling a batch leaves a worker that another machine started ru
     const mac = onMachine(e, w.one.m, 'Mac');
     const gaia = onMachine(e, w.two.m, 'Gaia');
     mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
-    mac.ok(['add', 'the card', '--c', 'it shows', '--area', 'a', '--words', 'w']);
+    mac.ok(['add', '--tag', 'feature:work', 'the card', '--c', 'it shows', '--area', 'a', '--words', 'w']);
     mac.ok(['dispatch', '1', '--here', '--worker', 'w-mac']);
     mac.ok(['sync']);
     gaia.ok(['sync']);
@@ -434,7 +470,7 @@ for (const attempts of ['3', '1']) {
   test(`engine: a worker that reports and ends while a round runs is not started again by that round and its batch does not escalate, with attempts ${attempts}`, withEnv({}, async (e) => {
     setup(e, { worker: SLOW });
     e.ok(['set', 'attempts', attempts, '--words', 'w']);
-    e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+    e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
     tick(e);
     assert.equal(await endsDuringRound(e, 'B1'), '');
     assert.deepEqual(started(e), ['worker']);
@@ -449,7 +485,7 @@ for (const attempts of ['3', '1']) {
     e.ok(['set', 'attempts', attempts, '--words', 'w']);
     e.ok(['set', 'runner.reviewer.cmd', runner(e, 'reviewer.mjs', `${HEAD}${GO}${APPROVE.slice(HEAD.length)}`), '--words', 'use the script']);
     e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', DIES), '--words', 'use the script']);
-    e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+    e.ok(['add', '--tag', 'feature:work', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
     tick(e);
     await settle(e);
     assert.match(tick(e), /A2 reviewer r1 started on V1/);
@@ -467,7 +503,7 @@ test('engine: a lead that closes its call and ends while a round runs is not sta
   e.ok(['set', 'attempts', '2', '--words', 'w']);
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', `${HEAD}${GO}m('ask', 'Is it still wanted?', '--context', 'Two workers ended without a result.', '--option', 'yes => another worker tries', '--option', 'no => it is dropped', '--recommend', '1', '--because', 'it is small', '--blocks', '1');
 m('lead', label, '--note', 'asked the owner', '--made', 'Q1');\n`), '--words', 'use the script']);
-  e.ok(['add', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   for (let i = 0; i < 2; i++) {
     tick(e);
     await settle(e);
@@ -480,7 +516,7 @@ m('lead', label, '--note', 'asked the owner', '--made', 'Q1');\n`), '--words', '
 
 test('engine: the prompt of a worker the engine starts names the agent number of that run, and says a question goes into a stuck report', withEnv({}, async (e) => {
   setup(e, { worker: PROMPT_SEEN });
-  e.ok(['add', 'x', '--c', 'y', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'x', '--c', 'y', '--area', 'a', '--words', 'w']);
   assert.match(tick(e), /A1 worker w1 started on B1/);
   await settle(e);
   const prompt = fs.readFileSync(path.join(e.base, 'prompt-B1.txt'), 'utf8');

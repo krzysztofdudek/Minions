@@ -1,30 +1,37 @@
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './spawns.mjs';
 import { createHash } from 'node:crypto';
 import { realpath } from './util.mjs';
+import { launchSpec } from './runners.mjs';
+
+// docker is started the way the other tools are: on Windows a command kept as a .cmd script runs through the command line
+export function dockerSync(args, opts) {
+  const launch = launchSpec(['docker', ...args], process.env);
+  return spawnSync(launch.argv[0], launch.argv.slice(1), { ...opts, windowsHide: true, windowsVerbatimArguments: launch.verbatim });
+}
 
 // a dev container is found by the folder it was started for, and keeps running once git has removed that folder, so its ids are read
 // before the removal; the label may hold the folder's real path rather than the one given
 export function devContainersOf(dir) {
   const ids = [...new Set([dir, realpath(dir)])].flatMap((folder) => {
-    const r = spawnSync('docker', ['ps', '-aq', '--filter', `label=devcontainer.local_folder=${folder}`], { encoding: 'utf8', timeout: 60000, windowsHide: true });
+    const r = dockerSync(['ps', '-aq', '--filter', `label=devcontainer.local_folder=${folder}`], { encoding: 'utf8', timeout: 60000 });
     return r.status === 0 ? r.stdout.split('\n').map((x) => x.trim()).filter(Boolean) : [];
   });
   return [...new Set(ids)];
 }
 
 export function removeDevContainers(ids) {
-  if (ids.length) spawnSync('docker', ['rm', '-f', '-v', ...ids], { stdio: 'ignore', timeout: 120000, windowsHide: true });
+  if (ids.length) dockerSync(['rm', '-f', '-v', ...ids], { stdio: 'ignore', timeout: 120000 });
 }
 
 // the name comes from the devcontainer CLI: vsc-<folder name>-<sha256 of the folder path>, then -features or -uid for the layers built on top
 export function devImagesOf(dirs) {
   const hashes = [...new Set(dirs.flatMap((dir) => [dir, realpath(dir)]))].map((folder) => createHash('sha256').update(folder).digest('hex'));
-  const r = spawnSync('docker', ['images', '--format', '{{.Repository}}:{{.Tag}}'], { encoding: 'utf8', timeout: 60000, windowsHide: true });
+  const r = dockerSync(['images', '--format', '{{.Repository}}:{{.Tag}}'], { encoding: 'utf8', timeout: 60000 });
   if (r.status !== 0) return [];
   return r.stdout.split('\n').map((x) => x.trim()).filter((ref) => hashes.some((hash) => new RegExp(`^vsc-.+-${hash}(-[a-z]+)?:`).test(ref)));
 }
 
 export function removeDevImages(dirs) {
   const refs = devImagesOf(dirs);
-  if (refs.length) spawnSync('docker', ['rmi', ...refs], { stdio: 'ignore', timeout: 120000, windowsHide: true });
+  if (refs.length) dockerSync(['rmi', ...refs], { stdio: 'ignore', timeout: 120000 });
 }

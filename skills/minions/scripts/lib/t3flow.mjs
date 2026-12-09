@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './spawns.mjs';
 import { launchSpec } from './runners.mjs';
 import { parseArgs } from './args.mjs';
 import { sleepSync } from './util.mjs';
@@ -106,9 +106,17 @@ function cancel(env, runId, reason) {
 
 const ALIVE = new Set(['running', 'waiting', 'starting', 'queued']);
 
-function threadAlive(thread) {
+export function threadAlive(thread) {
   if (!thread || typeof thread !== 'object') return false;
   return ALIVE.has(thread.status) || !!thread.activeRunId || !!thread.blockedOnThreadWait || (Array.isArray(thread.pendingBackgroundTasks) && thread.pendingBackgroundTasks.length > 0);
+}
+
+// a thread as T3 keeps it, with its checkout (worktreePath) and branch; gone when T3 has no such thread, unknown when T3 does not answer
+export function threadInfo(env, threadId) {
+  const r = t3(['thread', 'show', threadId, '--json'], env);
+  const o = parsed(r.out);
+  if (o?.thread && typeof o.thread === 'object') return { state: 'found', thread: o.thread };
+  return { state: /not found/i.test(r.said) ? 'gone' : 'unknown' };
 }
 
 // T3 ends an agent step when the agent ends its turn, also a turn that waits for background work: its thread then wakes and works on
@@ -140,6 +148,26 @@ export function lingeringThread(env, runId) {
   const threadId = run && ENDS.has(run.status) && run.result && typeof run.result === 'object' ? run.result.threadId : null;
   if (!threadId) return null;
   return threadAlive(parsed(t3(['thread', 'show', threadId, '--json'], env).out)?.thread) ? threadId : null;
+}
+
+// a thread as T3 shows it now, with its newest messages: its status, its runs (latestRunId; the ordinal counts them) and when it last changed (updatedAt); null when T3 does not know it
+export function threadNow(env, threadId) {
+  const o = parsed(t3(['thread', 'show', threadId, '--json', '--messages', '10'], env).out);
+  return o?.thread && typeof o.thread === 'object' ? o : null;
+}
+
+// the thread a workflow run works in: the one its result names once it has ended, else the one of its step
+export function threadOfRun(env, runId) {
+  const o = parsed(t3(['workflow', 'show', runId, '--json'], env).out);
+  const result = o?.run?.result && typeof o.run.result === 'object' ? o.run.result.threadId : null;
+  const step = Array.isArray(o?.steps) ? o.steps.find((s) => typeof s?.threadId === 'string' && s.threadId) : null;
+  return (typeof result === 'string' && result) || step?.threadId || null;
+}
+
+// the ordinal of a thread's run: 1 for the run a thread starts with, and a lead's answer sent to the thread starts the next one
+export function runOrdinal(runId) {
+  const m = /:ordinal:(\d+)$/.exec(String(runId ?? ''));
+  return m ? Number(m[1]) : null;
 }
 
 export function waiterMain(argv, env = process.env) {

@@ -16,6 +16,7 @@ const pick = (e, no, worker, reviewer, data = '2026-12-04') => e.ok(['pick', Str
 
 test('pick: a card with a pick is dispatched, taken over and reviewed with exactly that pick, and the output names the card', withEnv({}, (e) => {
   e.ok(['init', 'g', ...words]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   table(e);
   e.ok(['add', 'one', '--c', '[see] ok', '--difficulty', 'hard', '--class', 'critical', ...words]);
   const out = pick(e, 1, 'gpt-6.2-sol provider=codex effort=medium, because hard, cheap', 'claude-opus-5-5 provider=claudeAgent effort=xhigh, because one row harder, other provider');
@@ -36,11 +37,12 @@ test('pick: a card with a pick is dispatched, taken over and reviewed with exact
 
 test('pick: the engine starts exactly what the card picked', withEnv({}, async (e) => {
   e.ok(['init', 'g', ...words]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   table(e);
   const seen = path.join(e.base, 'argv.json');
   const fake = script(e, 'fake.mjs', `import fs from 'node:fs';\nfs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify(process.argv.slice(2)));\n`);
   e.ok(['set', 'runner.worker.cmd', `${fake} {prompt} --provider {provider} --model {model} --effort {effort}`, ...words]);
-  e.ok(['add', 'one', '--c', '[see] ok', ...words]);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', '[see] ok', ...words]);
   pick(e, 1, 'picked-model provider=p9 effort=xhigh, because ordinary, fast');
   e.ok(['engine', 'on', ...words]);
   const out = e.ok(['_engine', '--once']);
@@ -52,11 +54,12 @@ test('pick: the engine starts exactly what the card picked', withEnv({}, async (
 
 test('pick: two ready cards with different worker picks are never proposed or dispatched together', withEnv({}, (e) => {
   e.ok(['init', 'g', ...words]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   table(e);
-  e.ok(['add', 'one', '--c', '[see] ok', '--area', 'ui', ...words]);
-  e.ok(['add', 'two', '--c', '[see] ok', '--area', 'ui', ...words]);
-  e.ok(['add', 'three', '--c', '[see] ok', ...words]);
-  e.ok(['add', 'four', '--c', '[see] ok', ...words]);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', '[see] ok', '--area', 'ui', ...words]);
+  e.ok(['add', '--tag', 'feature:work', 'two', '--c', '[see] ok', '--area', 'ui', ...words]);
+  e.ok(['add', '--tag', 'feature:work', 'three', '--c', '[see] ok', ...words]);
+  e.ok(['add', '--tag', 'feature:work', 'four', '--c', '[see] ok', ...words]);
   pick(e, 1, 'm-a effort=low, because mechanical, cheap');
   pick(e, 2, 'm-b effort=low, because mechanical, cheap');
   pick(e, 3, 'm-a effort=low, because mechanical, cheap');
@@ -76,6 +79,7 @@ test('pick: two ready cards with different worker picks are never proposed or di
 
 test('pick: a card with no pick falls back to the table and says so; a pick is refused without a model, an effort, a why or the day of the data', withEnv({}, (e) => {
   e.ok(['init', 'g', ...words]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   table(e);
   e.ok(['add', 'one', '--c', '[see] ok', ...words]);
   assert.deepEqual(lines(e.ok(['dispatch', '1'])), ['model: w-ordinary · effort=low · from agents.worker.ordinary, as no card has a worker pick']);
@@ -90,6 +94,7 @@ test('pick: a card with no pick falls back to the table and says so; a pick is r
 
 test('pick: a re-pick keeps the other role, says what it replaced and stays in the card history; --clear goes back to the table', withEnv({}, (e) => {
   e.ok(['init', 'g', ...words]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   table(e);
   e.ok(['add', 'one', '--c', '[see] ok', ...words]);
   pick(e, 1, 'old effort=low, because ordinary, fast', 'rev effort=high, because one row harder', '2026-11-01');

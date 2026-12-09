@@ -3,7 +3,7 @@ import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git, revParse } from './git.mjs';
 import { runCommand, probesDir } from './runs.mjs';
-import { probeFiles, missingProbeFiles, probeMissingText, tamperedFile, namesMainCheckout, fileOutside, probeCwd, showsFault, unrunText, PROBE_TIMEOUT } from './probes.mjs';
+import { recordedFiles, missingProbeFiles, probeMissingText, tamperedFile, namesMainCheckout, fileOutside, probeCwd, showsFault, unrunText, PROBE_TIMEOUT } from './probes.mjs';
 import { worktreePath, removeWorktree } from './batches.mjs';
 import { parseLabel } from './ids.mjs';
 import { twinsOf } from './state.mjs';
@@ -81,7 +81,7 @@ export function proveTwins(ctx, batch, entries, wt) {
     }
     const missing = missingProbeFiles(ctx.root, t.cmd);
     if (missing.length) throw new Refusal(`${at}: ${probeMissingText(missing)}; nothing is recorded`, `do: give each file in "files" and name it in the command as {probes}/${twinFolder(batch)}/<its file name>, then ${ctx.retry()}`);
-    const files = probeFiles(ctx.root, t.cmd);
+    const files = recordedFiles(ctx.root, t.cmd);
     const recorded = new Set(files.map((f) => f.path));
     for (const src of t.sources) {
       const n = path.basename(src);

@@ -1,7 +1,7 @@
 import { KINDS, KIND_BY_DO, label, compareNos, parseLabel, splitId } from './ids.mjs';
 import { Config, strictest } from './config.mjs';
-import { localDay } from './util.mjs';
-import { tickedTag, tagAncestors, sortTags } from './tags.mjs';
+import { drained, localDay, startOfDay } from './util.mjs';
+import { tickedTag, tagAncestors, sortTags, familyOf } from './tags.mjs';
 import { splitOption, partsComplete } from './asked.mjs';
 import { actInPlace } from './inplace.mjs';
 import { lookEntry } from './lookplan.mjs';
@@ -10,12 +10,29 @@ import { inEnglish } from './english.mjs';
 import { clockMs } from './clock.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
+// a batch sent back for what its worker did not cause costs it no attempt
+const FREE_BACKS = new Set(['below', 'question', 'criteria', 'wording']);
 const TOOL_TAGS = new Set(['blocker', 'flaky']);
 
 export const MARKERS_ITEM = 'conflict markers the owner cleared: ';
 export const MARKERS_REVIEWED = 'conflict markers a reviewer cleared: ';
 
 const REMOVED_TEST_LINES = /^(deleted test lines: .+) \(-(\d+) \+\d+\)$/;
+
+export function openRepairs(p) {
+  const newest = new Map();
+  for (const r of p.repairs ?? []) {
+    for (const f of r.files ?? []) if (f.after) newest.set(f.path, { path: f.path, before: f.before, after: f.after, batch: r.batch ?? null, n: r.n, at: r.at });
+  }
+  return [...newest.values()].filter((x) => (p.files.find((f) => f.path === x.path)?.sha256 ?? null) !== x.after);
+}
+
+export function registerRepairs(p, repairs) {
+  p.files = p.files.map((f) => {
+    const r = repairs.find((x) => x.path === f.path && x.after);
+    return r ? { ...f, sha256: r.after } : f;
+  });
+}
 
 export function coveredBy(answered, item) {
   if (answered.includes(item)) return true;
@@ -27,7 +44,7 @@ export function coveredBy(answered, item) {
   });
 }
 
-const NO_ATTEMPT = new Set(['limit', 'gap', 'remote']);
+const NO_ATTEMPT = new Set(['limit', 'gap', 'remote', 'paused']);
 
 export function isAttempt(a) {
   return !NO_ATTEMPT.has(a.state);
@@ -42,9 +59,19 @@ export function engineApplies(state, e) {
   return e.by !== 'engine' || (!!state.on && !state.machine);
 }
 
+const SHARED = new Set(['run', 'run.end']);
+
 export function fold(events) {
+  return drained(folding(events));
+}
+
+// the fold pauses after every event, so that a thread that must keep answering can fold between the steps; some events take a tenth of a millisecond
+export function* folding(events) {
   const b = new Board();
-  for (const e of events) b.apply(e);
+  for (const e of events) {
+    b.apply(e);
+    yield;
+  }
   b.folding = false;
   return b;
 }
@@ -68,8 +95,8 @@ export class Board {
     this.series = new Map();
     this.loopedParents = new Set();
     this.notes = new Map();
-    this.seen = null;
     this.engine = { on: false, at: null, machine: null };
+    this.paused = null;
     this.landing = new Set();
     this.ownerActs = [];
     this.fine = new Set();
@@ -81,19 +108,44 @@ export class Board {
     this.refStates = new Map();
     this.repointed = new Map();
     this.remotes = new Map();
+    this.branchSettings = new Map();
     this.pushes = new Map();
+    this.sources = new Map();
+    this.sifts = [];
+    this.siftIdx = new Map();
     this.cis = new Map();
     this.gateRuns = [];
     this.oracle = null;
     this.memo = new Map();
+    this.runIdx = { probe: new Map(), check: new Map(), batch: new Map() };
   }
+
+  // A page asks of each card and probe for its runs; scanning every recorded run for each of them took seconds on a long board.
+  indexRun(r, keys = ['probe', 'check', 'batch']) {
+    for (const k of keys) {
+      if (r[k] == null) continue;
+      const m = this.runIdx[k];
+      const list = m.get(r[k]);
+      if (!list) m.set(r[k], [r]);
+      else if (!list.length || list.at(-1).n <= r.n) list.push(r);
+      else list.splice(list.findIndex((x) => x.n > r.n), 0, r);
+    }
+  }
+
+  runsOfProbe(id) { return this.runIdx.probe.get(id) ?? []; }
+  siftsOn(on) { return this.siftIdx.get(on) ?? []; }
+  runsOfCheck(check) { return this.runIdx.check.get(check) ?? []; }
+  runsOfBatch(id) { return this.runIdx.batch.get(id) ?? []; }
 
   get loop() { return this.init?.loop ?? null; }
   get target() { return this.config.get('target') ?? this.init?.target ?? null; }
   branchOf(repo) { return (repo ? this.config.get(`target.${repo}`) : null) ?? this.target; }
   get mode() { return this.init?.mode ?? 'local'; }
 
+  // A process shares the events it read between all the boards it folds (store.mjs), frozen; the handlers below keep and change
+  // parts of them, so a board works on its own copy of each, but for the check runs: they are most of a long record, and no handler changes one.
   apply(e) {
+    if (Object.isFrozen(e) && !SHARED.has(e.do)) e = structuredClone(e);
     this.events.push(e);
     this.byId.set(e.id, e);
     this.n = Math.max(this.n, e.n);
@@ -162,6 +214,25 @@ export class Board {
     return (scope ?? []).map((s) => (s.startsWith('card:') ? `card:${this.cardsOf(s.slice(5).split(',')).map((c) => c.no).join(',')}` : s));
   }
 
+  // The moment what changed counts from (4.1): the start of today on the machine's clock, or the moment a page gives.
+  get since() {
+    if (!this._since) this._since = this.sinceAt(startOfDay(clockMs()));
+    return this._since;
+  }
+
+  lookFrom(ms) {
+    this._since = this.sinceAt(ms);
+    this.memo.clear();
+    return this;
+  }
+
+  // a record's time holds whole seconds, so an event in the same second as the moment counts as after it
+  sinceAt(ms) {
+    let n = 0;
+    for (const e of this.events) if (Date.parse(e.at) + 1000 <= ms && e.n > n) n = e.n;
+    return { n, at: new Date(ms).toISOString() };
+  }
+
   m(key, fn) {
     if (this.folding) return fn();
     if (!this.memo.has(key)) this.memo.set(key, fn());
@@ -226,7 +297,7 @@ export class Board {
   }
 
   slotBatches() {
-    return this.openBatches().filter((x) => !this.prWaits(x) && !this.landsByEngine(x) && !this.answerWait(x));
+    return this.openBatches().filter((x) => !this.prWaits(x) && !this.landsByEngine(x) && !this.answerWait(x) && !this.cardWait(x));
   }
 
   landsByEngine(batch) {
@@ -238,7 +309,7 @@ export class Board {
     const lc = this.config.landCheck();
     if (!lc) return true;
     const known = this.knownRed(batch.repo ?? null).some((k) => k.check === lc && !batch.active.includes(k.card.id));
-    return this.m(`greenTip:${batch.id}:${batch.tip}`, () => [...this.runs.values()].some((r) => r.batch === batch.id && r.commit === batch.tip && r.check === lc && r.configured && r.state === 'done' && (r.exit === 0 || known) && !r.dirty && !r.tampered && (!r.detached || r.endCommit === r.commit)));
+    return this.m(`greenTip:${batch.id}:${batch.tip}`, () => this.runsOfBatch(batch.id).some((r) => r.batch === batch.id && r.commit === batch.tip && r.check === lc && r.configured && r.state === 'done' && (r.exit === 0 || known) && !r.dirty && !r.tampered && (!r.detached || r.endCommit === r.commit)));
   }
 
   dispatchSlots() {
@@ -390,7 +461,7 @@ export class Board {
     const tips = new Set();
     let owed = 0;
     for (const f of batch.fails) {
-      if ((f.kind === 'below' || f.kind === 'question') && f.n > since) {
+      if (FREE_BACKS.has(f.kind) && f.n > since) {
         const next = workers.find((a) => a.n > f.n);
         if (next) free.add(next.id);
         else if (f.n === batch.lastBack?.n && workers.length) owed = 1;
@@ -410,7 +481,7 @@ export class Board {
   attemptsUsed(batch) {
     const since = batch.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
     if ([...this.agents.values()].some((a) => a.ref === batch.id && a.role === 'worker' && isAttempt(a) && a.n > since)) return this.workerAttempts(batch);
-    const backs = batch.backList.filter((f) => f.n > since && f.kind !== 'below' && f.kind !== 'question');
+    const backs = batch.backList.filter((f) => f.n > since && !FREE_BACKS.has(f.kind));
     const tips = new Set();
     let free = 0;
     backs.forEach((f, i) => {
@@ -466,8 +537,7 @@ export class Board {
         if (x.state !== 'landed' || (x.repo ?? null) !== (repo ?? null)) continue;
         for (const c of [x.landed.commit, x.landed.checked]) if (c) landedAt.add(c);
       }
-      const green = (k) => [...this.runs.values()].some((r) => r.n > k.n && r.state === 'done' && r.exit === 0 && !r.tampered && !r.dirty
-        && (k.probe ? r.probe === k.probe : !r.probe && r.check === k.check && r.configured)
+      const green = (k) => this.runsOfKnown(k).some((r) => r.n > k.n && r.state === 'done' && r.exit === 0 && !r.tampered && !r.dirty && this.runOfKnown(k, r)
         && (r.where === 'target' || (r.where === 'landing' && landedAt.has(r.commit))));
       const out = fixes.filter((k) => !green(k)).map((k) => ({ ...k, repo: repo ?? null, gate: null, part: k.probe ?? k.check, broke: [] }));
       for (const g of this.gateKnown(repo)) {
@@ -478,6 +548,25 @@ export class Board {
       }
       return out;
     });
+  }
+
+  runsOfKnown(k) {
+    return k.probe ? this.runsOfProbe(k.probe) : this.runsOfCheck(k.check);
+  }
+
+  runOfKnown(k, r) {
+    return k.probe ? r.probe === k.probe : !r.probe && r.check === k.check && r.configured;
+  }
+
+  // the newest run of a known check on its target while it is red there: what the target fails by itself, to tell a landing's own failures from it
+  knownBase(k) {
+    const since = this.runs.get(k.run)?.n ?? 0;
+    let last = null;
+    for (const r of this.runsOfKnown(k)) {
+      if (r.n < since || r.state !== 'done' || r.tampered || r.dirty || (r.repo ?? null) !== (k.repo ?? null) || !this.runOfKnown(k, r) || !this.onTarget(r)) continue;
+      if (!last || r.n > last.n) last = r;
+    }
+    return last && last.exit !== 0 ? last : null;
   }
 
   allKnownRed() {
@@ -598,7 +687,7 @@ export class Board {
     if (!check) return null;
     const ok = (r) => r.check === check && r.configured && r.state === 'done' && r.exit === 0 && r.expect !== 'fail' && !r.dirty && !r.tampered
       && (!r.detached || (r.endCommit ?? null) === (r.commit ?? null));
-    return this.greenAt(card, ok);
+    return this.greenAt(card, ok, this.runsOfCheck(check));
   }
 
   onTarget(r) {
@@ -608,9 +697,9 @@ export class Board {
     return ids.map((id) => this.batches.get(id)).some((x) => !!x && (x.landed?.commit === r.commit || (!!x.landed?.checked && x.landed.checked === r.commit) || x.reverted?.commit === r.commit || (!!x.reverted?.checked && x.reverted.checked === r.commit)));
   }
 
-  greenAt(card, pred) {
+  greenAt(card, pred, runs = [...this.runs.values()]) {
     if (card.landed?.result) {
-      for (const r of this.runs.values()) {
+      for (const r of runs) {
         if (!pred(r) || r.n < card.resetN || r.batch !== card.landed.batch || r.commit == null) continue;
         if (card.landed.result === 'record' || r.commit === card.landed.tip) return r;
       }
@@ -618,20 +707,20 @@ export class Board {
     }
     if (card.landed) {
       const commit = card.landed.commit;
-      for (const r of this.runs.values()) {
+      for (const r of runs) {
         if (!pred(r) || r.n < card.resetN) continue;
         if (commit && (r.commit === commit || (card.landed.checked && r.commit === card.landed.checked))) return r;
         if (!commit && r.n > card.landed.n - 50 && (r.batch === card.landed.batch || r.where === 'target')) return r;
       }
       if (!commit) return null;
-      for (const r of this.runs.values()) {
+      for (const r of runs) {
         if (!pred(r) || r.n < card.landed.n || !this.onTarget(r)) continue;
         if ((r.repo ?? null) === (card.repo ?? null) && this.contains(card.repo, commit, r.commit)) return r;
       }
       return null;
     }
     if (card.done) {
-      for (const r of this.runs.values()) {
+      for (const r of runs) {
         if (!pred(r) || r.n <= card.done.n || r.n < card.resetN || r.commit == null) continue;
         if (r.probe || (this.onTarget(r) && (r.repo ?? null) === (card.repo ?? null))) return r;
       }
@@ -640,7 +729,7 @@ export class Board {
   }
 
   probeGreen(card, probe) {
-    return this.greenAt(card, (r) => r.probe === probe.id && r.state === 'done' && r.exit === 0 && !r.tampered);
+    return this.greenAt(card, (r) => r.probe === probe.id && r.state === 'done' && r.exit === 0 && !r.tampered, this.runsOfProbe(probe.id));
   }
 
   reviewsCovering(card) {
@@ -729,15 +818,39 @@ export class Board {
       if (card.mark === 'deferred' || this.seriesParked(card)) return 'parked';
       if (card.for === 'owner') return 'owner';
       if (!card.accepted) return this.considered(card) ? 'considering' : 'ideas';
-      return 'ready';
+      return card.considered ? 'considering' : 'ready';
     });
   }
 
   considered(card) {
-    if (card.accepted) return null;
-    const inWork = this.ledTo(card).find((c) => this.inOpenBatch(c)) ?? null;
+    if (card.accepted && !card.considered) return null;
+    const inWork = card.accepted ? null : (this.ledTo(card).find((c) => this.inOpenBatch(c)) ?? null);
     if (!card.considered && !inWork) return null;
     return { ...(card.considered ?? {}), explicit: !!card.considered, inWork };
+  }
+
+  // the proposals findings left under a branch, a requirement or a card that is its own requirement
+  proposalsUnder(card) {
+    return this.ledTo(card).filter((c) => isProposal(c) && c.mark !== 'dropped');
+  }
+
+  proposalsInTag(tag) {
+    const under = (c) => c.tags.some((t) => t === tag || this.tagAncestors(t).includes(tag));
+    return [...this.cards.values()].filter((c) => isProposal(c) && c.mark !== 'dropped' && (under(c) || this.cardsOf(c.from_cards).some(under))).sort(byNo);
+  }
+
+  // why a proposal reaches the owner: ordered work cannot finish without it, it came back three times, or it goes against his words
+  proposalAsks(card) {
+    if (!isProposal(card) || card.mark) return [];
+    const said = [card, ...(card.findings ?? [])];
+    const out = [];
+    const stopped = this.cardsOf([...new Set(said.map((f) => f.stops).filter(Boolean))]).filter((c) => c.accepted && c.mark !== 'dropped' && !this.isDone(c));
+    if (stopped.length) out.push({ kind: 'stops', cards: stopped.map((c) => c.no), text: `work you ordered cannot be finished without deciding it: card${stopped.length > 1 ? 's' : ''} ${stopped.map((c) => c.no).join(' ')}` });
+    if (said.length >= 3) out.push({ kind: 'again', times: said.length, text: `it came back ${said.length} times` });
+    if (this.branchSetting(card).setting === 'ask') out.push({ kind: 'branch', text: 'its branch is set to ask you' });
+    const words = [...new Set(said.map((f) => f.argues?.ref).filter((id) => ['decision', 'question'].includes(this.entity(id)?.kind_)))];
+    if (words.length) out.push({ kind: 'words', refs: words.map((id) => this.label(id)), text: `it goes against your words in ${words.map((id) => this.label(id)).join(' ')}` });
+    return out;
   }
 
   aboutCommissioned(card) {
@@ -773,7 +886,7 @@ export class Board {
   }
 
   requirementStateOf(card) {
-    const cut = this.ledTo(card).filter((c) => c.mark !== 'dropped');
+    const cut = this.ledTo(card).filter((c) => c.mark !== 'dropped' && !isProposal(c));
     const done = cut.filter((c) => this.isDone(c));
     const seen = cut.filter((c) => this.cardStatus(c).items.some((x) => x.ok && (x.type === 'probe' || x.c.by === 'run')));
     const earlier = cut.filter((c) => builtToEarlier(c, card));
@@ -794,7 +907,7 @@ export class Board {
       if (c.by === 'run') {
         const check = c.check || landCheck;
         let run = null;
-        for (const r of this.runs.values()) {
+        for (const r of this.runsOfCheck(check)) {
           if (r.n <= since || r.probe || r.check !== check || !r.configured || r.state !== 'done' || r.exit !== 0 || r.expect === 'fail' || r.dirty || r.tampered) continue;
           if (!this.onTarget(r) || (r.repo ?? null) !== (card.repo ?? null)) continue;
           run = r;
@@ -827,10 +940,16 @@ export class Board {
       if (a && a.mark !== 'dropped' && !this.isDone(a)) out.push({ kind: 'after', card: a });
     }
     if (!(card.landed || card.done || this.inOpenBatch(card))) {
-      for (const r of this.requirementsOf(card)) if (changedSinceAgreed(r)) out.push({ kind: 'requirement', card: r });
+      for (const r of this.requirementsOf(card)) {
+        if (changedSinceAgreed(r)) out.push({ kind: 'requirement', card: r });
+        if (this.suspended(r)) out.push({ kind: 'stale', card: r, until: this.suspendedUntil(r) });
+      }
       if (card.sent) out.push({ kind: 'sent', of: card });
     }
     if (this.waitsForRelease(card)) out.push({ kind: 'release', card });
+    // a card ruled to land with its batch waits in Ready for that batch to land: a new batch for it would leave the old batch's commit to be taken out
+    const ruled = card.stuck?.lands ? this.batches.get(card.stuck.batch) : null;
+    if (ruled && !['landed', 'cancelled', 'reverted'].includes(ruled.state)) out.push({ kind: 'lands', batch: ruled });
     for (const q of this.holdsOn(card)) out.push({ kind: 'question', question: q });
     return out;
   }
@@ -864,6 +983,32 @@ export class Board {
     return null;
   }
 
+  waitsOnOwner(batch) {
+    return !!this.answerWait(batch) && this.cardsOf(batch.active).flatMap((card) => this.holdsOn(card)).every((q) => q.to === 'owner');
+  }
+
+  // a worker's stop answered by a wait for another card: the batch rests until that card is done;
+  // only a card the batch already has (its own, or one of a batch it stands on) is no reason to rest,
+  // since a batch is never restacked after it opens
+  cardWait(batch) {
+    const f = batch.lastBack;
+    if (!['open', 'back'].includes(batch.state) || f?.kind !== 'question' || f.n < (batch.reports.at(-1)?.n ?? 0)) return null;
+    const reported = batch.reports.at(-1)?.cards ?? {};
+    const open = this.cardsOf(batch.active).filter((c) => reported[c.id]?.state !== 'done');
+    const has = (card) => {
+      if (batch.active.includes(card.id)) return true;
+      const pr = this.prOf(card);
+      return !!pr && this.below(pr, batch);
+    };
+    let first = null;
+    for (const card of open) {
+      const x = this.blockers(card).find((y) => y.kind === 'after' && !has(y.card));
+      if (!x) return null;
+      first ??= { card, on: x.card };
+    }
+    return first;
+  }
+
   batchHold(batch) {
     if ((batch.result ?? 'merge') !== 'merge') return null;
     const seen = new Set();
@@ -878,7 +1023,7 @@ export class Board {
   }
 
   holdsArea(batch) {
-    if (this.waitsOnAnswers(batch)) return false;
+    if (this.waitsOnAnswers(batch) || (batch.state === 'back' && this.cardWait(batch))) return false;
     if (this.landing.has(batch.id)) return true;
     return batch.state !== 'reported' || !(this.batchHold(batch) || this.landsByEngine(batch));
   }
@@ -911,6 +1056,61 @@ export class Board {
 
   unshaped(card) {
     return card.criteria.length === 0 && card.probes.filter((p) => !this.probes.get(p)?.retired).length === 0;
+  }
+
+  engineTags() {
+    return this.config.get('engine.tags');
+  }
+
+  engineTagsText() {
+    return this.engineTags()?.join(' ') || null;
+  }
+
+  inEngineTags(card) {
+    if (this.isRedTargetFix(card)) return true;
+    const list = this.engineTags();
+    if (!list?.length) return false;
+    return card.tags.some((t) => list.some((v) => t === v || this.tagAncestors(t).includes(v)));
+  }
+
+  // taken whatever the list says: a board must not lock itself on a check that is red on its target
+  isRedTargetFix(card) {
+    if (!card?.id) return false;
+    return this.m(`redTargetFix:${card.repo ?? ''}`, () => new Set([
+      ...this.knownFixes(card.repo ?? null).map((k) => k.card.id),
+      ...this.gateKnown(card.repo ?? null).map((k) => k.card.id),
+      ...this.events.filter((e) => e.do === 'ci' && e.state === 'red' && e.card && (e.repo ?? null) === (card.repo ?? null)).map((e) => e.card),
+    ])).has(card.id);
+  }
+
+  readyUntagged() {
+    return this.cardsIn('ready').filter((c) => !c.tags.length && this.outsideEngine(c));
+  }
+
+  outsideEngine(card) {
+    return this.column(card) === 'ready' && !this.inEngineTags(card);
+  }
+
+  outsideHolds() {
+    const list = this.engineTags();
+    if (!list?.length) return [];
+    const holds = new Map();
+    for (const y of this.cardsIn('ready').sort(byNo)) {
+      if (!this.inEngineTags(y)) continue;
+      for (const x of this.dispatchBlockers(y)) {
+        if (x.kind !== 'after' || !this.outsideEngine(x.card)) continue;
+        if (!holds.has(x.card.id)) holds.set(x.card.id, { card: x.card, held: [], tags: [] });
+        const h = holds.get(x.card.id);
+        h.held.push(y);
+        for (const v of list) if (!h.tags.includes(v) && y.tags.some((t) => t === v || this.tagAncestors(t).includes(v))) h.tags.push(v);
+      }
+    }
+    return [...holds.values()];
+  }
+
+  engineTagsLine() {
+    const text = this.engineTagsText();
+    return text ? `engine tags: ${text} · the engine and the lead take Ready cards with one of these tags or a tag under one; the list changes with the owner's words` : null;
   }
 
   liveProbes(card) {
@@ -1102,9 +1302,201 @@ export class Board {
     const k = f.slice(0, i);
     const v = f.slice(i + 1);
     if (k === 'area') return card.area === v || (card.area ?? '').startsWith(v + '/');
-    if (k === 'tag') return card.tags.some((t) => t === v || this.tagAncestors(t).includes(v));
+    if (k === 'tag') return this.hangsUnderTag(card, v);
     if (k === 'card') return v.split(',').some((id) => this.lineage(card).has(id));
     return false;
+  }
+
+  // what hangs under a requirement hangs where that requirement hangs, so a rule or a pruning on a tag reaches the cards cut from a requirement under it
+  hangsUnderTag(card, tag) {
+    const under = (c) => c.tags.some((t) => t === tag || this.tagAncestors(t).includes(tag));
+    if (under(card)) return true;
+    if (!card.from_cards?.length) return false;
+    for (const id of this.lineage(card)) {
+      const r = this.cards.get(id);
+      if (r && r.id !== card.id && r.kind === 'requirement' && under(r)) return true;
+    }
+    return false;
+  }
+
+  // where a requirement hangs: under the requirements it came from, else under its tags, else at the top of the tree
+  requirementParent(card) {
+    const reqs = this.requirementsOf(card);
+    if (reqs.length) return { kind: 'requirement', cards: reqs };
+    if (card.tags.length) return { kind: 'tag', tags: card.tags };
+    return null;
+  }
+
+  // a card cut from no requirement is its own requirement, and its criteria are its boundary
+  boundaryOf(card) {
+    if (card.kind === 'requirement') return { own: false, requirements: [card] };
+    const reqs = [];
+    const seen = new Set([card.id]);
+    for (let level = this.cameFrom(card); level.length;) {
+      const next = [];
+      for (const c of level) {
+        if (seen.has(c.id)) continue;
+        seen.add(c.id);
+        if (c.kind === 'requirement') reqs.push(c);
+        next.push(...this.cameFrom(c));
+      }
+      level = next;
+    }
+    if (reqs.length) return { own: false, requirements: reqs };
+    return { own: true, requirements: [card], criteria: card.criteria };
+  }
+
+  requirementStage(card) {
+    if (card.kind !== 'requirement' && !this.boundaryOf(card).own) return null;
+    if (this.prunedBy(card).length) return 'pruned';
+    if (!card.accepted) return 'proposed';
+    if (this.staleQuotes(card).length || this.staleAbove(card).length) return 'stale';
+    if (card.kind !== 'requirement') return this.isDone(card) ? 'delivered' : 'agreed';
+    return this.requirementState(card).delivered ? 'delivered' : 'agreed';
+  }
+
+  // a quote is stale when the newest copy of its source no longer holds a line it quoted
+  quoteChanges(q) {
+    const copy = this.sources.get(q.ref)?.copies.at(-1);
+    if (!copy || copy.n <= q.copyN) return [];
+    const now = new Set(copy.lines.map(sameLine));
+    return q.text.filter((t) => !now.has(sameLine(t)));
+  }
+
+  staleQuotes(card) {
+    return (card.quotes ?? []).filter((q) => this.quoteChanges(q).length);
+  }
+
+  // every line of the newest copy of a source, each quoted by an agreed requirement, pruned, proposed, or not decomposed yet
+  sourceLines(ref) {
+    const copy = this.sources.get(ref)?.copies.at(-1);
+    if (!copy) return null;
+    const quoting = (list) => list.filter((x) => (x.quotes ?? []).some((q) => q.ref === ref));
+    const cards = quoting([...this.cards.values()].filter((c) => c.mark !== 'dropped'));
+    const prunings = quoting([...this.prunings.values()].filter((p) => this.pruningInForce(p)));
+    const holds = (x, line) => x.quotes.some((q) => q.ref === ref && q.text.some((t) => sameLine(t) === line));
+    const lines = [];
+    copy.lines.forEach((text, i) => {
+      const line = sameLine(text);
+      if (!line) return;
+      const by = cards.filter((c) => holds(c, line));
+      const cut = prunings.filter((p) => holds(p, line));
+      const stage = (c) => this.requirementStage(c) ?? (c.accepted ? 'agreed' : 'proposed');
+      const agreed = by.filter((c) => !['pruned', 'proposed'].includes(stage(c)));
+      const pruned = [...cut, ...by.filter((c) => stage(c) === 'pruned')];
+      const proposed = by.filter((c) => stage(c) === 'proposed');
+      const state = agreed.length ? 'quoted' : pruned.length ? 'pruned' : proposed.length ? 'proposed' : 'not decomposed yet';
+      const named = state === 'quoted' ? agreed : state === 'pruned' ? pruned : proposed;
+      lines.push({ no: i + 1, text, state, by: named.sort((x, y) => x.no - y.no || String(x.kind_).localeCompare(String(y.kind_))) });
+    });
+    return { ref, copy, copies: this.sources.get(ref).copies, lines };
+  }
+
+  suspended(card) {
+    return card.kind === 'requirement' && !!card.accepted && (this.staleAbove(card).length > 0 || this.staleQuotes(card).length > 0) && !this.prunedBy(card).length;
+  }
+
+  suspendedUntil(card) {
+    const above = this.staleAbove(card).length > 0;
+    if (!this.staleQuotes(card).length) return 'it is agreed again, rewritten or pruned';
+    return above ? 'it is agreed again and quotes the newest copy of its source again, or it is rewritten or pruned' : 'it quotes the newest copy of its source again, is rewritten or pruned';
+  }
+
+  staleAbove(card) {
+    if (card.kind !== 'requirement' || !card.accepted || !card.agreed) return [];
+    return this.m(`staleAbove:${card.id}`, () => {
+      const out = [];
+      const seen = new Set([card.id]);
+      for (let level = this.requirementsOf(card); level.length;) {
+        const next = [];
+        for (const r of level) {
+          if (seen.has(r.id)) continue;
+          seen.add(r.id);
+          if (r.accepted && (r.textN ?? 0) > card.agreed.n) out.push(r);
+          next.push(...this.requirementsOf(r));
+        }
+        level = next;
+      }
+      return out.sort(byNo);
+    });
+  }
+
+  pendingChanges(on = null) {
+    return [...this.changes.values()].filter((ch) => !ch.applied && !ch.dropped && (on == null || ch.on === on)).sort(byNo);
+  }
+
+  pruningInForce(p, at) {
+    if (p.lifted) return false;
+    const until = String(p.until ?? '');
+    if (until.startsWith('date:')) return localDay(at) < until.slice(5);
+    if (until.startsWith('tag:')) return !this.tagInClosedBranch(until.slice(4));
+    if (until && !until.startsWith('words:')) {
+      const c = this.cards.get(until);
+      if (c && this.isDone(c)) return false;
+    }
+    return true;
+  }
+
+  prunesCard(p, card) {
+    if (p.on.startsWith('tag:')) return this.hangsUnderTag(card, p.on.slice(4));
+    return this.lineage(card).has(p.on);
+  }
+
+  prunedBy(card) {
+    return [...this.prunings.values()].filter((p) => this.pruningInForce(p) && this.prunesCard(p, card));
+  }
+
+  prunedCards(p) {
+    return [...this.cards.values()].filter((c) => c.mark !== 'dropped' && this.prunesCard(p, c)).sort(byNo);
+  }
+
+  // the prunings in force over a place a finding would hang: under these cards and tags, nearest first
+  pruningsOver({ cards = [], tags = [] }) {
+    const under = (tag) => tags.some((t) => t === tag || this.tagAncestors(t).includes(tag)) || cards.some((c) => this.hangsUnderTag(c, tag));
+    const depth = (p) => {
+      if (p.on.startsWith('tag:')) return Infinity;
+      let best = Infinity;
+      for (const c of cards) {
+        let level = [c];
+        const seen = new Set();
+        for (let d = 0; level.length && d < best; d++) {
+          if (level.some((x) => x.id === p.on)) best = d;
+          const next = [];
+          for (const x of level) if (!seen.has(x.id)) { seen.add(x.id); next.push(...this.cameFrom(x)); }
+          level = next;
+        }
+      }
+      return best;
+    };
+    return [...this.prunings.values()]
+      .filter((p) => this.pruningInForce(p) && (p.on.startsWith('tag:') ? under(p.on.slice(4)) : cards.some((c) => this.lineage(c).has(p.on))))
+      .sort((x, y) => depth(x) - depth(y) || y.no - x.no);
+  }
+
+  // who may agree a requirement in a branch: 'written' (the owner's words only), 'decide' (the session too) or 'ask'; the nearest setting holds
+  branchSetting(card) {
+    const order = ['decide', 'written', 'ask'];
+    const pick = (list) => list.reduce((a, x) => (order.indexOf(x.setting) > order.indexOf(a.setting) ? x : a));
+    const seen = new Set();
+    let tags = [];
+    for (let level = [card]; level.length;) {
+      const found = level.map((c) => this.branchSettings.get(c.id)).filter(Boolean);
+      if (found.length) return pick(found);
+      const next = [];
+      for (const c of level) {
+        if (seen.has(c.id)) continue;
+        seen.add(c.id);
+        tags.push(...c.tags);
+        next.push(...this.cameFrom(c).filter((x) => !seen.has(x.id)));
+      }
+      level = next;
+    }
+    for (tags = [...new Set(tags)]; tags.length;) {
+      const found = tags.map((t) => this.branchSettings.get(`tag:${t}`)).filter(Boolean);
+      if (found.length) return pick(found);
+      tags = [...new Set(tags.map((t) => this.tagParent(t)).filter(Boolean))];
+    }
+    return { setting: 'written', on: null };
   }
 
   // Scopes of one kind are alternatives on a rule that meets on one card: it stands where the widest alternative that reached the brief's cards puts it.
@@ -1264,7 +1656,7 @@ export class Board {
       if (k === 'kind') return card.kind === v;
       if (k === 'class') return card.class === v;
       if (k === 'area') return card.area === v || (card.area ?? '').startsWith(v + '/');
-      if (k === 'tag') return card.tags.includes(v);
+      if (k === 'tag') return card.tags.some((t) => t === v || this.tagAncestors(t).includes(v));
       if (k === 'ref') return card.refs.some((r) => r === v || r.startsWith(v.toLowerCase() + ':'));
       if (k === 'by') return v.endsWith('*') ? String(by).startsWith(v.slice(0, -1)) : by === v;
       if (k === 'from') return v === 'remark' && !!card.remark;
@@ -1492,9 +1884,9 @@ export class Board {
     });
   }
 
-  lastRun(pred) {
+  lastRun(pred, runs = this.runs.values()) {
     let last = null;
-    for (const r of this.runs.values()) if (pred(r)) last = r;
+    for (const r of runs) if (pred(r)) last = r;
     return last;
   }
 
@@ -1507,7 +1899,7 @@ export class Board {
       if (pending.length) out.push({ card: c, pending });
     }
     for (const s of this.series.values()) {
-      if (s.state === 'closed') continue;
+      if (this.tagInClosedBranch(s.tag)) continue;
       const pending = s.criteria.map((c, i) => ({ c, i })).filter((x) => x.c.by === 'owner' && !s.ticks.has(x.i) && !s.ticks.has('all'));
       if (pending.length) out.push({ series: s, pending });
     }
@@ -1534,8 +1926,28 @@ export class Board {
     return [tag, ...this.tagAncestors(tag)].find((t) => this.series.get(t)?.state === 'closed') ?? null;
   }
 
+  parkedAbove(tag) {
+    return [tag, ...this.tagAncestors(tag)].find((t) => this.series.get(t)?.state === 'parked') ?? null;
+  }
+
   tagInClosedBranch(tag) {
     return this.closedAbove(tag) !== null;
+  }
+
+  // a tag under a closed tag reads as closed; the record of the tag itself is left as it is
+  tagState(tag) {
+    return this.tagInClosedBranch(tag) ? 'closed' : (this.series.get(tag)?.state ?? 'open');
+  }
+
+  // filing refuses a card into a closed tag, so a closed release is not carried on
+  releaseTagsOf(cards) {
+    const out = new Set();
+    for (const c of cards) {
+      for (const t of c.tags) {
+        for (const v of [t, ...this.tagAncestors(t)]) if (familyOf(v) === 'release' && !this.tagInClosedBranch(v)) out.add(v);
+      }
+    }
+    return sortTags([...out]);
   }
 
   tagSubtree(tag) {
@@ -1550,7 +1962,7 @@ export class Board {
   }
 
   seriesProgress(tag) {
-    const cards = this.tagCards(tag).filter((c) => c.mark !== 'dropped');
+    const cards = this.tagCards(tag).filter((c) => c.mark !== 'dropped' && !isProposal(c));
     return { done: cards.filter((c) => this.isDone(c)).length, total: cards.length };
   }
 
@@ -1647,6 +2059,11 @@ function redOnTarget(b, run) {
 
 const askedFor = (c) => !!c?.accepted && c.accepted.rule !== 'defect';
 
+// a requirement a finding proposed, beyond what is written or arguing with it, that nobody has agreed: it is no work and no question by itself
+export function isProposal(card) {
+  return card.kind === 'requirement' && !card.accepted && (card.beyond || !!card.argues);
+}
+
 function foundInAskedWork(b, card) {
   const src = card.from ? b.entity(card.from) : null;
   if (src?.kind_ === 'run' && redOnTarget(b, src)) return true;
@@ -1672,12 +2089,16 @@ function toolSawIt(b, card) {
 }
 
 function acceptAtAdd(b, card, e) {
-  if (e.by === 'owner') return { rule: 'owner', by: 'owner', n: e.n };
+  // this check comes before the owner's words: they would accept an idea otherwise
+  if (card.kind === 'idea' || isProposal(card)) return null;
+  if (e.by === 'owner') return { rule: 'owner', by: 'owner', n: e.n, words: e.words ?? null, at: e.at };
   if (card.for === 'owner') return null;
   if (e.imported) return null;
   const intake = b.config.get('intake');
   if (intake === 'closed') return null;
-  if (card.kind === 'defect' && foundInAskedWork(b, card) && toolSawIt(b, card)) return { rule: 'defect', by: e.by, n: e.n };
+  if (card.kind === 'defect' && !e.waits && foundInAskedWork(b, card) && toolSawIt(b, card)) return { rule: 'defect', by: e.by, n: e.n };
+  // a requirement is agreed by the owner's words, or by the session in a branch he set to decide; no rule agrees one for an agent
+  if (card.kind === 'requirement') return null;
   for (const d of b.decisions.values()) {
     if (d.accepts && b.decisionInForce(d, e.at) && b.acceptsMatch(d.accepts, card, e.by)) return { rule: 'decision', decision: d.id, by: e.by, n: e.n };
   }
@@ -1696,7 +2117,9 @@ function readsReleaseNotes(probe) {
 export function blockerText(x) {
   if (x.kind === 'after') return `card ${x.card.no}`;
   if (x.kind === 'requirement') return `requirement ${x.card.no}, changed since agreed`;
+  if (x.kind === 'stale') return `requirement ${x.card.no}, stale: suspended until ${x.until}`;
   if (x.kind === 'release') return `the release (a probe reads ${RELEASE_NOTES})`;
+  if (x.kind === 'lands') return `B${x.batch.no}, which lands its work with the card back in Ready`;
   if (x.kind === 'deep') return `${x.card ? `card ${x.card.no}, in` : `area ${x.area}, held by`} B${x.batch.no}'s pull request (a batch on it would go over pr.depth)`;
   if (x.kind === 'two') return `the pull requests of ${x.batches.map((y) => `B${y.no}`).join(' and ')} (a batch stands on one)`;
   if (x.kind === 'sent') return `another board (sent there; minions send --back ${x.of.no})`;
@@ -1716,6 +2139,8 @@ export function staleDocumentText(card, decisions) {
   const n = decisions.length;
   return `card ${card.no} has ${n} decision${n === 1 ? '' : 's'} since its document last changed: rewrite the card on its current state, or turn it into a requirement`;
 }
+
+export const sameLine = (t) => String(t ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
 
 export function changedSinceAgreed(card) {
   return card.kind === 'requirement' && !!card.agreed && agreedText(card) !== card.agreed.text;
@@ -1906,6 +2331,10 @@ const HANDLERS = {
     card.source = e.source ?? null;
     card.addedAs = e.imported ? e : null;
     card.classGiven = e.class != null;
+    card.breaks = e.breaks ?? null;
+    card.beyond = !!e.beyond;
+    card.argues = e.argues ?? null;
+    card.stops = e.stops ?? null;
     b.create('card', e, card);
     accept(b, card, e);
   },
@@ -1922,15 +2351,28 @@ const HANDLERS = {
     if (e.set.class != null) c.classGiven = true;
     pinAgreed(c, e);
     if (was != null && c.kind === 'requirement' && agreedText(c) !== was) {
+      const keys = AGREED_PARTS.filter((k) => k in e.set);
+      if (e.keeps && c.accepted && c.agreed) {
+        const parts = { ...c.agreed.parts, ...agreedParts(c, keys) };
+        c.agreed = { ...c.agreed, text: agreedText(parts), parts, kept: { by: e.by, n: e.n, at: e.at } };
+        return;
+      }
       markBuiltToEarlier(b, c, was, e);
       c.cutDone = null;
-      if (e.by === 'owner' || e.filing) pinAgreed(c, e, true, AGREED_PARTS.filter((k) => k in e.set));
+      if (e.by === 'owner' || e.filing) {
+        const before = c.agreed.text;
+        pinAgreed(c, e, true, keys);
+        if (c.agreed.text !== before) c.textN = e.n;
+      }
     }
   },
   'card.agree'(b, e) {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
-      if (c) pinAgreed(c, e, true);
+      if (!c) continue;
+      const changed = changedSinceAgreed(c);
+      pinAgreed(c, e, true);
+      if (changed) c.textN = e.n;
     }
   },
   'card.confirm'(b, e) {
@@ -1957,7 +2399,7 @@ const HANDLERS = {
   },
   'card.finding'(b, e) {
     const c = b.cards.get(e.card);
-    if (c) (c.findings ??= []).push({ title: e.title ?? '', plain: e.plain ?? null, why: e.why ?? null, kind: e.kind ?? 'defect', from: e.from ?? null, requirement: e.requirement ?? null, by: e.by, n: e.n, at: e.at });
+    if (c) (c.findings ??= []).push({ title: e.title ?? '', plain: e.plain ?? null, why: e.why ?? null, kind: e.kind ?? 'defect', from: e.from ?? null, requirement: e.requirement ?? null, breaks: e.breaks ?? null, beyond: !!e.beyond, argues: e.argues ?? null, stops: e.stops ?? null, by: e.by, n: e.n, at: e.at });
   },
   'card.cut'(b, e) {
     const c = b.cards.get(e.card);
@@ -1992,7 +2434,8 @@ const HANDLERS = {
   'card.accept'(b, e) {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
-      if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : 'accept', by: e.by, n: e.n };
+      if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : e.session ? 'session' : 'accept', by: e.by, n: e.n, ...(e.by === 'owner' ? { words: e.words ?? null, at: e.at } : {}) };
+      if (c) c.considered = null;
       if (c && e.unshown) c.unshownWork = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
       if (c) pinAgreed(c, e);
     }
@@ -2046,6 +2489,60 @@ const HANDLERS = {
     c.tickedDelivered = null;
     if (c.kind === 'requirement') c.cutDone = null;
   },
+  prune(b, e) {
+    b.create('pruning', e, { on: e.on, what: e.what ?? '', why: e.why ?? '', until: e.until ?? null, lifted: null, knocks: [] });
+  },
+  // a finding or a proposed requirement that fell under a pruning: it is closed there, and the pruning counts it
+  'prune.knock'(b, e) {
+    const p = b.prunings.get(e.pruning);
+    if (!p) return;
+    p.knocks.push({ title: e.title ?? '', plain: e.plain ?? null, why: e.why ?? null, kind: e.kind ?? null, from: e.from ?? null, card: e.card ?? null, breaks: e.breaks ?? null, beyond: !!e.beyond, argues: e.argues ?? null, named: !!e.named, standing: !!e.standing, by: e.by, n: e.n, at: e.at });
+    const c = e.card ? b.cards.get(e.card) : null;
+    if (c && !c.mark) {
+      c.mark = 'dropped';
+      c.markWhy = `under X${p.no}: ${p.what}`;
+      c.markAt = e.at;
+      c.markN = e.n;
+      c.prunedUnder = p.id;
+    }
+  },
+  'branch.set'(b, e) {
+    b.branchSettings.set(e.on, { on: e.on, setting: e.setting, by: e.by, words: e.words ?? null, n: e.n, at: e.at });
+  },
+  change(b, e) {
+    b.create('change', e, { what: e.what, on: e.on ?? null, set: e.set ?? null, base: e.base ?? null, argv: Array.isArray(e.argv) ? e.argv.map(String) : null, summary: e.summary ?? '', touched: e.touched ?? null, rules: Array.isArray(e.rules) ? e.rules : [], scope: Array.isArray(e.scope) ? e.scope : [], owner: !!e.owner, applied: null, dropped: null });
+  },
+  'change.apply'(b, e) {
+    const ch = b.changes.get(e.change);
+    if (ch && !ch.applied && !ch.dropped) ch.applied = { by: e.by, words: e.words ?? null, note: e.note ?? null, keeps: !!e.keeps, n: e.n, at: e.at };
+  },
+  'change.drop'(b, e) {
+    const ch = b.changes.get(e.change);
+    if (ch && !ch.applied && !ch.dropped) ch.dropped = { by: e.by, words: e.words ?? null, why: e.why ?? null, n: e.n, at: e.at };
+  },
+  sift(b, e) {
+    if (e.on == null) return;
+    const s = { task: e.task ?? null, on: e.on, finding: e.finding ?? null, file: e.file ?? null, run: e.run ?? null, copy: e.copy ?? null, asked: e.asked ?? 0, answers: e.answers && typeof e.answers === 'object' ? e.answers : {}, tokens: Number.isFinite(e.tokens) ? e.tokens : null, secs: e.secs ?? null, failed: e.failed ?? null, by: e.by, n: e.n, at: e.at };
+    b.sifts.push(s);
+    const list = b.siftIdx.get(e.on);
+    if (list) list.push(s);
+    else b.siftIdx.set(e.on, [s]);
+  },
+  'source.copy'(b, e) {
+    let s = b.sources.get(e.ref);
+    if (!s) b.sources.set(e.ref, (s = { ref: e.ref, copies: [] }));
+    s.copies.push({ day: e.day, lines: Array.isArray(e.lines) ? e.lines.map(String) : [], by: e.by, n: e.n, at: e.at });
+  },
+  quote(b, e) {
+    const on = b.cards.get(e.on) ?? b.prunings.get(e.on);
+    if (!on) return;
+    const kept = (on.quotes ?? []).filter((q) => q.ref !== e.ref);
+    on.quotes = e.lines?.length ? [...kept, { ref: e.ref, day: e.day, copyN: e.copy, lines: e.lines, text: e.text ?? [], by: e.by, n: e.n, at: e.at }] : kept;
+  },
+  'prune.lift'(b, e) {
+    const p = b.prunings.get(e.pruning);
+    if (p && !p.lifted) p.lifted = { by: e.by, words: e.words ?? null, why: e.why ?? null, n: e.n, at: e.at };
+  },
   tick(b, e) {
     const idx = e.index == null ? 'all' : e.index;
     const tag = tickedTag(e);
@@ -2064,9 +2561,12 @@ const HANDLERS = {
     b.cards.get(e.card)?.exhibits.push({ file: e.file, caption: e.caption ?? null, batch: e.batch ?? null, at: e.at, n: e.n, by: e.by, sha: e.sha ?? null, writer: splitId(e.id)[0], ...(e.board ? { board: e.board } : {}) });
   },
   'probe.add'(b, e) {
-    const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null, replaces: e.replaces ?? null, batch: e.batch ?? null, exclusive: false });
+    const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null, replaces: e.replaces ?? null, batch: e.batch ?? null, exclusive: false, repairs: [] });
     const green = e.green ? b.runs.get(e.green) : null;
-    if (green && !green.probe) green.probe = p.id;
+    if (green && !green.probe) {
+      green.probe = p.id;
+      b.indexRun(green, ['probe']);
+    }
     const c = b.cards.get(e.card);
     if (!c) return;
     c.probes.push(p.id);
@@ -2078,9 +2578,13 @@ const HANDLERS = {
     const known = new Set(p.files.map((f) => f.path));
     p.files = [...p.files, ...(e.files ?? []).filter((f) => !known.has(f.path))];
   },
+  'probe.repair'(b, e) {
+    const p = b.probes.get(e.probe);
+    if (p) p.repairs.push({ files: e.files ?? [], batch: e.batch ?? null, n: e.n, at: e.at });
+  },
   'probe.retire'(b, e) {
     const p = b.probes.get(e.probe);
-    if (p) p.retired = { why: e.why, by: e.by, words: e.words, n: e.n, at: e.at, twin: e.twin ?? null };
+    if (p) p.retired = { why: e.why, by: e.by, words: e.words, n: e.n, at: e.at, twin: e.twin ?? null, decision: e.decision ?? null };
   },
   'probe.unretire'(b, e) {
     const p = b.probes.get(e.probe);
@@ -2181,7 +2685,7 @@ const HANDLERS = {
     batch.green = null;
     if (e.kind === 'closed') batch.pr = null;
     batch.state = 'back';
-    if (e.kind !== 'question') batch.backs++;
+    if (e.kind !== 'question' && e.kind !== 'criteria' && e.kind !== 'wording') batch.backs++;
     batch.backList.push(f);
     batch.lastBack = f;
     buildsUnder(b, batch, e.at);
@@ -2328,12 +2832,13 @@ const HANDLERS = {
       configured: !e.probe && e.check !== 'probe' && !!e.cmd && b.config.check(e.check)?.cmd === e.cmd,
     });
     const batch = r.batch ? b.batches.get(r.batch) : null;
+    b.indexRun(r);
     if (batch) touch(batch, e);
   },
   'run.end'(b, e) {
     const r = b.runs.get(e.run);
     if (!r) return;
-    r.state = ['lost', 'gap'].includes(e.state) ? e.state : 'done';
+    r.state = ['lost', 'gap', 'cut'].includes(e.state) ? e.state : 'done';
     r.exit = e.exit ?? null;
     r.secs = e.secs ?? r.secs;
     r.tail = e.tail ?? r.tail;
@@ -2365,13 +2870,18 @@ const HANDLERS = {
     r.verdict = { verdict: e.verdict, findings: e.findings ?? [], covered: e.covered ?? null, not_covered: e.not_covered ?? null, drift: e.drift ?? [], flags: Array.isArray(e.flags) ? e.flags : [], n: e.n, at: e.at };
     for (const j of r.verdict.flags) {
       if (!j?.clear || e.by !== r.reviewer || !r.flags.some((f) => f.ref === j.ref)) continue;
+      const p = b.probes.get(j.ref);
+      if (p && !p.retired) {
+        registerRepairs(p, r.flags.find((f) => f.ref === j.ref)?.repairs ?? []);
+        continue;
+      }
       b.cleared.set(j.ref, { review: r.id, by: e.by, why: String(j.clear), tip: r.kind === 'batch' ? r.to : null, n: e.n, at: e.at });
       const x = b.batches.get(j.ref);
       if (x && b.markersWaiting(x)) x.markersFine = { files: markerFiles(x.lastBack), n: e.n, review: r.id, by: e.by };
     }
     for (const f of r.verdict.findings) {
       const c = f.card ? b.cards.get(f.card) : null;
-      if (c && !c.accepted && c.from === r.id) accept(b, c, { by: c.by, n: e.n });
+      if (c && !c.accepted && c.from === r.id) accept(b, c, { by: c.by, n: e.n, waits: !!f.waits });
     }
     if (r.kind === 'batch') {
       const batch = b.batches.get(r.batch);
@@ -2504,11 +3014,12 @@ const HANDLERS = {
       b.dups.push(ent);
     } else nos.set(e.no, ent.id);
   },
-  seen(b, e) {
-    if (e.by === 'owner' && e.via === 'board') b.seen = { n: e.n, at: e.at };
-  },
+  // an earlier page recorded what the owner had seen; it counts for nothing now (4.1)
+  seen() {},
   fine(b, e) {
     if (e.by !== 'owner' || !e.ref) return;
+    const p = b.probes.get(e.ref);
+    if (p) registerRepairs(p, openRepairs(p));
     for (const d of b.flagDoubts(e.ref)) {
       const said = `the owner said the change in ${b.label(e.ref)} is fine`;
       if (d.lead.state === 'open') {
@@ -2523,7 +3034,7 @@ const HANDLERS = {
       if (b.markersWaiting(x)) x.markersFine = { files: markerFiles(x.lastBack), n: e.n };
       return;
     }
-    b.fine.add(e.ref);
+    if (!p || p.retired) b.fine.add(e.ref);
   },
   'review.code'(b, e) {
     const r = b.reviews.get(e.review);
@@ -2535,6 +3046,9 @@ const HANDLERS = {
   engine(b, e) {
     if (!engineApplies(b.engine, e)) return;
     b.engine = { on: !!e.on, at: e.at, n: e.n, machine: e.machine ?? null };
+  },
+  pause(b, e) {
+    b.paused = e.on === false ? null : { at: e.at, n: e.n, by: e.by ?? null };
   },
   'agent.start'(b, e) {
     b.create('agent', e, { role: e.role, ref: e.ref ?? null, runner: e.runner ?? null, model: e.model ?? null, pid: e.pid ?? null, attempt: e.attempt ?? 1, state: 'running', exit: null, secs: null, usage: null, key: e.key ?? null });

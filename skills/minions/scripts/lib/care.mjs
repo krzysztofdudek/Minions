@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './spawns.mjs';
 import { Refusal, cut, plural } from './util.mjs';
 import { clockMs } from './clock.mjs';
 

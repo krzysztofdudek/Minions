@@ -1,0 +1,309 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { finishedCheckouts } from './batches.mjs';
+import { dockerSync, removeDevContainers } from './containers.mjs';
+import { worktreeList } from './git.mjs';
+import { killTree, STARTER } from './runs.mjs';
+import { sweepT3Checkouts } from './t3checkouts.mjs';
+import { pidAlive, plural, realpath, processCache, sleepSync } from './util.mjs';
+import { realMs } from './clock.mjs';
+
+// the folders the tool, its probes and its test suites make in the system's temporary folder
+const TEMP_FOLDER = /^minions-(test|tests|probe|runner|remote|suite|soak|demo-test)-/;
+// a folder touched within this time may belong to work that is still setting up, whatever process holds it
+const TEMP_QUIET_MS = 60 * 60 * 1000;
+// where the processes cannot be seen, a process may sit in a folder without touching it, so only a long quiet over the whole folder tells it is left over
+const TEMP_UNSEEN_QUIET_MS = 24 * 60 * 60 * 1000;
+const SWEEP_EVERY_MS = 10 * 60 * 1000;
+const LEFT_GRACE_MS = 5000;
+const T3_EVERY_MS = 60 * 60 * 1000;
+
+function tempDir(env) {
+  const v = process.platform === 'win32' ? env.TEMP ?? env.TMP : env.TMPDIR;
+  return v || os.tmpdir();
+}
+
+function procEntries() {
+  try {
+    const pids = fs.readdirSync('/proc').filter((n) => /^\d+$/.test(n));
+    return pids.includes(String(process.pid)) ? pids : null;
+  } catch {
+    return null;
+  }
+}
+
+function procRead(pid, name) {
+  try {
+    return fs.readFileSync(`/proc/${pid}/${name}`, 'utf8').split('\0').filter(Boolean);
+  } catch {
+    return null;
+  }
+}
+
+function procLink(pid, name) {
+  try {
+    return fs.readlinkSync(`/proc/${pid}/${name}`);
+  } catch {
+    return null;
+  }
+}
+
+// only Linux tells which folders a process holds; null where the processes cannot be seen
+function foldersInUse() {
+  const pids = procEntries();
+  if (!pids) return null;
+  const held = [];
+  for (const pid of pids) {
+    const cwd = procLink(pid, 'cwd');
+    if (cwd) held.push(cwd);
+    let fds = [];
+    try {
+      fds = fs.readdirSync(`/proc/${pid}/fd`);
+    } catch {}
+    for (const fd of fds) {
+      const to = procLink(pid, `fd/${fd}`);
+      if (to && to.startsWith('/')) held.push(to);
+    }
+    const env = procRead(pid, 'environ') ?? [];
+    for (const v of env) if (/^(TMPDIR|TMP|TEMP)=/.test(v)) held.push(v.slice(v.indexOf('=') + 1));
+  }
+  return held;
+}
+
+const inside = (p, dir) => p === dir || p.startsWith(dir + path.sep);
+
+// a process writing deep inside a folder does not move the folder's own time, only the times of what it writes
+function touchedSince(dir, since) {
+  const todo = [dir];
+  while (todo.length) {
+    const d = todo.pop();
+    let entries;
+    try {
+      entries = fs.readdirSync(d, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const x of entries) {
+      const p = path.join(d, x.name);
+      try {
+        if (fs.lstatSync(p).mtimeMs >= since) return true;
+      } catch {
+        continue;
+      }
+      if (x.isDirectory()) todo.push(p);
+    }
+  }
+  return false;
+}
+
+export function tempLeftovers(env, now = realMs()) {
+  const base = tempDir(env);
+  let names;
+  try {
+    names = fs.readdirSync(base);
+  } catch {
+    return [];
+  }
+  const candidates = [];
+  for (const name of names) {
+    if (!TEMP_FOLDER.test(name)) continue;
+    const dir = path.join(base, name);
+    let st;
+    try {
+      st = fs.lstatSync(dir);
+    } catch {
+      continue;
+    }
+    if (!st.isDirectory() || now - st.mtimeMs < TEMP_QUIET_MS) continue;
+    candidates.push({ dir: realpath(dir), at: st.mtimeMs });
+  }
+  if (!candidates.length) return [];
+  const own = [process.cwd(), base].map((p) => realpath(p));
+  const mine = candidates.filter(({ dir }) => !own.some((p) => inside(p, dir)));
+  const held = foldersInUse();
+  if (!held) {
+    const since = now - TEMP_UNSEEN_QUIET_MS;
+    return mine.filter(({ dir, at }) => at < since && !touchedSince(dir, since)).map(({ dir }) => dir);
+  }
+  return mine.filter(({ dir }) => !held.some((p) => inside(p, dir))).map(({ dir }) => dir);
+}
+
+function removeFolder(dir) {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true });
+    return !fs.existsSync(dir);
+  } catch {
+    return false;
+  }
+}
+
+const parentOf = (pid) => {
+  const stat = procRead(pid, 'stat')?.[0] ?? '';
+  return Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1]) || null;
+};
+
+// the wrapper of a check that still runs stops its command itself, giving it the time to end what it started
+const underWrapper = (pid, found) => {
+  let p = parentOf(pid);
+  while (p && found.has(p)) p = parentOf(p);
+  return !!p && pidAlive(p) && (procRead(p, 'cmdline') ?? []).some((a) => a === '_exec' || a === '_exec-many');
+};
+
+// told to stop first, so a command can end what it started where no process of this machine shows it, as a dev container's processes
+function stopLeft(pids) {
+  for (const pid of pids) {
+    try {
+      process.kill(pid, 'SIGTERM');
+    } catch {}
+  }
+  const end = realMs() + LEFT_GRACE_MS;
+  while (pids.some((p) => pidAlive(p)) && realMs() < end) sleepSync(100);
+  for (const pid of pids) if (pidAlive(pid)) killTree(pid);
+}
+
+// a check's command whose starter is gone, found by what it inherited; only Linux shows another process's environment
+export function processLeftovers(root) {
+  if (process.platform !== 'linux') return [];
+  const found = orphanedCommands(root);
+  const pids = new Set(found.map((p) => p.pid));
+  return found.filter((p) => !underWrapper(p.pid, pids));
+}
+
+function orphanedCommands(root) {
+  const out = [];
+  const suffix = `@${root}`;
+  for (const pid of procEntries() ?? []) {
+    if (Number(pid) === process.pid) continue;
+    const env = procRead(pid, 'environ');
+    const v = env?.find((x) => x.startsWith(`${STARTER}=`));
+    if (!v) continue;
+    const value = v.slice(STARTER.length + 1);
+    if (!value.endsWith(suffix)) continue;
+    const starter = Number(value.slice(0, -suffix.length));
+    if (!starter || pidAlive(starter)) continue;
+    const stat = procRead(pid, 'stat')?.[0] ?? '';
+    if (/\) [ZX] /.test(stat)) continue;
+    out.push({ pid: Number(pid), starter, cmd: (procRead(pid, 'cmdline') ?? []).join(' ') });
+  }
+  return out;
+}
+
+// the folders this board's checkouts live in: a dev container started for a folder there that is gone is left over
+function checkoutParents(ctx) {
+  const b = ctx.board();
+  const dirs = new Set();
+  const add = (p) => {
+    if (p) dirs.add(path.dirname(realpath(p)));
+  };
+  for (const x of b.batches.values()) if (!x.here) add(x.worktree);
+  for (const r of b.reviews.values()) add(r.worktree);
+  for (const a of b.agents.values()) add(a.checkout?.path);
+  const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
+  for (const repo of repos) {
+    const dir = ctx.repoDir(repo, { quiet: true });
+    if (dir) for (const w of worktreeList(dir).slice(1)) add(w.path);
+  }
+  return dirs;
+}
+
+export function containerLeftovers(ctx) {
+  const r = dockerSync(['ps', '-a', '--filter', 'label=devcontainer.local_folder', '--format', '{{.ID}}\t{{.Label "devcontainer.local_folder"}}'], { encoding: 'utf8', timeout: 60000 });
+  if (r.error || r.status !== 0) return [];
+  const parents = checkoutParents(ctx);
+  if (!parents.size) return [];
+  const out = [];
+  for (const line of String(r.stdout).split('\n')) {
+    const [id, folder] = line.trim().split('\t');
+    if (!id || !folder || fs.existsSync(folder)) continue;
+    if (!parents.has(path.dirname(folder))) continue;
+    out.push({ id, folder });
+  }
+  return out;
+}
+
+function countsLine(c, { dry = false } = {}) {
+  const parts = [
+    c.checkouts && plural(c.checkouts, 'checkout'),
+    c.branches && plural(c.branches, 'branch', 'branches'),
+    c.containers && plural(c.containers, 'container'),
+    c.folders && plural(c.folders, 'test folder'),
+    c.processes && plural(c.processes, 'process', 'processes'),
+  ].filter(Boolean);
+  const kept = c.kept ? ` · kept ${plural(c.kept, 'checkout')} with work in it` : '';
+  return `leftovers of ended work: ${parts.length ? `${dry ? 'found' : 'removed'} ${parts.join(', ')}` : dry ? 'found none' : 'nothing to remove'}${kept}`;
+}
+
+// Finds what ended work left on this machine; without dry, removes it. Work still running and a copy holding work found nowhere else stay.
+export function leftovers(ctx, { dry = false, t3 = false } = {}) {
+  const c = { checkouts: 0, branches: 0, containers: 0, folders: 0, processes: 0, kept: 0 };
+  const lines = [];
+  const kept = [];
+  const fin = finishedCheckouts(ctx, { dry, sweep: true });
+  c.checkouts += fin.checkouts;
+  c.branches += fin.branches;
+  lines.push(...fin.lines.filter((l) => !fin.kept.includes(l)));
+  kept.push(...fin.kept);
+  if (t3 && !dry) {
+    const s = sweepT3Checkouts(ctx);
+    c.checkouts += s.removed;
+    if (s.removed) lines.push(`removed ${plural(s.removed, 'T3 checkout')} that finished agents left`);
+    if (s.stays) kept.push(`${plural(s.stays, 'T3 checkout')} of finished agents ${s.stays === 1 ? 'stays' : 'stay'}: uncommitted changes or commits that exist nowhere else`);
+  }
+  const containers = containerLeftovers(ctx);
+  if (containers.length && !dry) removeDevContainers(containers.map((x) => x.id));
+  const still = containers.length && !dry ? new Set(containerLeftovers(ctx).map((x) => x.id)) : new Set();
+  for (const x of containers) {
+    if (still.has(x.id)) {
+      lines.push(`the dev container ${x.id} of ${x.folder}, which is gone, stays: docker could not remove it`);
+      continue;
+    }
+    c.containers += 1;
+    lines.push(`${dry ? 'would remove' : 'removed'} the dev container ${x.id} of ${x.folder}, which is gone`);
+  }
+  for (const dir of tempLeftovers(ctx.env)) {
+    if (!dry && !removeFolder(dir)) {
+      lines.push(`the test folder ${dir} stays: it could not be removed`);
+      continue;
+    }
+    c.folders += 1;
+    lines.push(`${dry ? 'would remove' : 'removed'} the test folder ${dir}`);
+  }
+  const left = processLeftovers(ctx.root);
+  if (!dry) stopLeft(left.map((p) => p.pid));
+  for (const p of left) {
+    c.processes += 1;
+    lines.push(`${dry ? 'would stop' : 'stopped'} process ${p.pid}, whose starter ${p.starter} is gone: ${p.cmd.slice(0, 160)}`);
+  }
+  c.kept = kept.length;
+  const found = c.checkouts + c.branches + c.containers + c.folders + c.processes;
+  return { counts: c, found, lines, kept, line: countsLine(c, { dry }) };
+}
+
+const lastSweep = processCache();
+const keptSaid = processCache();
+let t3Since = null;
+
+// The engine's pass: the first one of an engine process and then one every ten minutes; T3's checkouts once an hour, as T3 is asked about each agent.
+export function sweepDue(root, now = realMs()) {
+  const last = lastSweep.get(root);
+  return last == null || now - last >= SWEEP_EVERY_MS;
+}
+
+export function engineSweep(ctx, now = realMs()) {
+  if (!sweepDue(ctx.root, now)) return [];
+  lastSweep.set(ctx.root, now);
+  t3Since ??= now;
+  const t3 = now - t3Since >= T3_EVERY_MS;
+  if (t3) t3Since = now;
+  const r = leftovers(ctx, { t3 });
+  const said = [];
+  if (r.found) said.push(r.line);
+  const keptKey = r.kept.join('\n');
+  if (r.kept.length && keptSaid.get(ctx.root) !== keptKey) {
+    if (!r.found) said.push(r.line);
+    said.push(...r.kept);
+  }
+  keptSaid.set(ctx.root, keptKey);
+  return said;
+}

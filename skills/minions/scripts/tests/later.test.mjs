@@ -95,7 +95,7 @@ test('Not yet hides a question or a task of his own until what he names, or unti
   assert.match(e.run(['later', '2', '--words', 'w']).all, /card 2 waits on you with nothing to put off/);
 
   assert.match(e.ok(['later', '1', '--until', '2', '--words', 'after the other work']), /^card 1 put off until card 2 is done: it leaves your list until then$/m);
-  assert.equal((await act(e.dir, { do: 'later', item: 'Q1' })).ok, true);
+  e.ok(['later', 'Q1', '--words', 'Not yet']);
   assert.deepEqual(waiting(e), []);
   assert.deepEqual(e.json(['board']).own, []);
   assert.deepEqual(e.json(['board']).waiting, []);
@@ -107,7 +107,7 @@ test('Not yet hides a question or a task of his own until what he names, or unti
   assert.deepEqual(e.events().filter((x) => x.do === 'later').map((x) => [x.by, x.words]), [['owner', 'after the other work'], ['owner', 'Not yet']]);
   assert.ok(tomorrow() > localDay());
 
-  assert.equal((await act(e.dir, { do: 'later', item: 'Q1', until: FUTURE, words: 'nie teraz' })).ok, true);
+  e.ok(['later', 'Q1', '--until', FUTURE, '--words', 'nie teraz']);
   assert.deepEqual(later(e)[0], ['question', 'Q1', { day: FUTURE }, `until ${FUTURE}`]);
   finish(e, '2');
   assert.deepEqual(waiting(e), ['task:1']);
@@ -203,8 +203,8 @@ test('what he put off is listed to him, and he can bring any of it back at once'
   assert.match(e.ok(['later', 'Q1', '--back', '--words', 'now after all']), /^Q1 is back on your list$/m);
   assert.deepEqual(waiting(e), ['question:Q1']);
   assert.match(e.run(['later', 'Q1', '--back', '--words', 'w']).all, /Q1 is not put off/);
-  const pressed = await act(e.dir, { do: 'later', item: '1', back: true });
-  assert.equal(pressed.ok, true, pressed.said);
+  assert.equal((await act(e.dir, { do: 'later', item: '1', back: true })).ok, false, 'the page brings nothing back');
+  e.ok(['later', '1', '--back', '--words', 'Bring back']);
   assert.deepEqual(waiting(e), ['question:Q1', 'task:1']);
   assert.deepEqual(putOff(e), []);
   assert.doesNotMatch(e.ok(['owner']), /put off by you/);

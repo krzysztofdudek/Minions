@@ -65,8 +65,8 @@ Column of a card, derived:
 | Column | When |
 |---|---|
 | `ideas` | not accepted, and not in consideration |
-| `considering` | not accepted, and taken into consideration with `consider`, or a card that came from it (`from_cards`) is in Doing. An idea is taken in to be analysed before the owner lets it in; it holds nothing and nobody works it |
-| `ready` | accepted, in no open batch, not landed, not declared done. It is **blocked** while a card in `after` is not done or an open question names it in `blocks`. It is **unshaped** while it has no criterion and no probe |
+| `considering` | not accepted, and taken into consideration with `consider`, or a card that came from it (`from_cards`) is in Doing; or accepted and taken out of Ready with `consider`. An idea is taken in to be analysed before the owner lets it in; it holds nothing and nobody works it. A card taken out of Ready is analysed the same way and is not worked until it is back in Ready |
+| `ready` | accepted, in no open batch, not landed, not declared done, and not in consideration. It is **blocked** while a card in `after` is not done or an open question names it in `blocks`. It is **unshaped** while it has no criterion and no probe |
 | `doing` | in an open batch that has not landed |
 | `checking` | landed or declared done, and something is still missing: a criterion, a probe, or a review the policy requires before the card counts |
 | `done` | landed or declared done, and every criterion and probe is satisfied |
@@ -82,7 +82,9 @@ It is never in a batch: `dispatch` and `land --here` refuse it with `card 12 is 
 A card that waits `after` a requirement waits until it is delivered; a delivered requirement counts as done in a tag.
 
 Agreeing a requirement **pins its text**: the record keeps what it was agreed on, which is its title, its plain line, its criteria (with the check of each `[run]` one) and its document.
-Any of them may change later (`edit 12 --title`, `--plain`, `--c`, `--doc`); a change by an agent makes the requirement **changed since agreed**: its line says so, `show` prints `changed since agreed: its cards not started wait until the owner agrees it again (minions accept 12 --words "…")` and under it the difference, line by line (`- ` the agreed line, `+ ` the line now, each part as `title: …`, `for the owner: …`, `criterion: [run:fast] …` and the lines of the document after `document:`, 40 lines at most, then `minions show 12 --doc`), and the board state carries `changed` and `diff`.
+Any of them may change later (`edit 12 --title`, `--plain`, `--c`, `--doc`).
+An agent's change to a requirement that has anything under it is a change above, and it waits as a proposal (below).
+An agent's change to a requirement with nothing under it makes the requirement **changed since agreed**: its line says so, `show` prints `changed since agreed: its cards not started wait until the owner agrees it again (minions accept 12 --words "…")` and under it the difference, line by line (`- ` the agreed line, `+ ` the line now, each part as `title: …`, `for the owner: …`, `criterion: [run:fast] …` and the lines of the document after `document:`, 40 lines at most, then `minions show 12 --doc`), and the board state carries `changed` and `diff`.
 While it is changed, every card cut from it that is not in a batch, landed or done is held (`blocked by: requirement 12, changed since agreed`): `dispatch` and `land --here` refuse it, as they refuse a card that waits for an answer.
 Every card cut from it that was in a batch, landed or done when the text changed is **built to the earlier text** (`show 14`: `built to the earlier text of requirement 12: someone confirms it holds to the text as it reads now (minions confirm 14 --note "…")`) until someone who did not work it confirms it (`confirm 14 --note "<what you compared>"`); a card that comes back to Ready loses the mark, since it is built again: returned by the owner, its batch cancelled, reported missing, left out of a merged pull request, or its landing reverted.
 Every change of the agreed text also takes back the mark that cutting it is finished, since that mark was given for the earlier text.
@@ -91,12 +93,39 @@ A change the owner makes himself (`edit 12 … --words "…"`) is agreed at once
 His change still marks the started cards built to the earlier text and takes back the cut mark.
 `next` shows a changed requirement (`requirement 12 changed since agreed: …`, the owner's move) and each card built to an earlier text (`card 14 was built to the earlier text of requirement 12: …`, `confirm 14`), also once the owner's tick delivered the requirement; the engine takes neither.
 
+A **change above** is a change, made without the owner's words, to something that has requirements, cards or checks under it.
+There are three kinds: an agent's edit of the agreed text of a requirement with anything under it; a pruning or the lift of one (`prune`, `prune lift`); a rule replaced, overturned or narrowed (`decide --replaces`, `overturn`, `narrow`) when its tags or cards have a requirement under them.
+A rule on roles, areas or the whole board stands outside the tree and changes as before.
+The tool records a change above as a proposal `C<n>`, and nothing of it holds: the earlier text, the branch as it stands and the rule as it reads hold until it is applied.
+The proposal lists what it touches: `requirements under it: 2 (agreed)`, `cards in work under it: 3 (B2)`, `checks of those cards: card 3: [run] … · P1 of card 3`.
+One line counts them: `C1 touches 1 requirement, 1 card in work and 2 checks; 2 other cards hang under it`.
+`show C1` reads it back, with the difference it would make to a requirement's text; `list changes` lists those that wait. A change that only his words apply (a pruning, a lift, or one his words alone make) waits on For you under the name `C1`, which he answers with `C1: yes`, `C1: drop` or `C1: later`; the session's own changes wait on the session, and reach him only as one question.
+The session applies a change that alters nothing the owner gets: `change apply C1 --note "<why it alters nothing he gets>"`.
+Such a change keeps the requirement agreed, and nothing under it turns stale.
+Any other change is one question to the owner with what it touches, applied on his yes (`change apply C1 --words "…"`).
+A pruning, a lift, and a change that only his words make on an accepted card or a rule are always his.
+A worker, a reviewer or the lead proposes and never applies.
+The one who proposed it, the session or the owner drops it (`change drop C1 --why "…"`), and the earlier text holds.
+An edit applies only to the text it was proposed on: when the requirement changed since, the apply is refused, so an old proposal never undoes a newer change.
+The owner's own words make the same change at once, and the answer names what it touched (`the change touches …`).
+
+A requirement agreed under an earlier text of a requirement above it is **stale**: the owner changed that text, or applied a change to it, after the requirement under it was agreed.
+A requirement that quotes a line its source no longer holds is stale too (`source`, 7.2).
+A stale requirement is **suspended** until it is agreed again (`accept 13 --words "…"`), rewritten with his words, or pruned; when its source changed, until it quotes the newest copy again, is rewritten or pruned.
+While suspended, no card is built toward it and no reviewer enforces it.
+`show` says `stale: agreed under the earlier text of requirement 12; suspended: …`, and `requirements` gives it the stage `stale`.
+Every card cut from it that is not in a batch, landed or done is held (`blocked by: requirement 13, stale: suspended until it is agreed again, rewritten or pruned`).
+A worker's brief marks it where the card came from it, and says the card's own criteria are what the worker delivers.
+A reviewer's brief lists it under `Suspended, not yours to enforce`, and a finding that names it as what the work breaks is refused.
+`next` shows each stale requirement and each change that waits (`C1 waits: …`); the engine takes neither.
+
 A requirement is **delivered** only on its own proof, never by a count of the cards cut from it.
 It is delivered when the owner ticks it (`tick 12 --words "…"`, after it was last agreed), or when all of these hold: cutting it is marked finished (`cut 12 --finished --note "<why nothing more is cut from it>"`; `cut 12 --open --why "…"` takes the mark back), every card cut from it that is not dropped is done and none is built to the earlier text, and each of its own criteria is proven after the last of these moments (its agreement, the mark, the landing or `done` of each card cut from it, the owner's return of it): a `[run]` criterion by a green run of its check on the target, a `[see]` criterion by a `see` of the requirement by someone who worked or declared done no card cut from it, an `[owner]` criterion by his tick.
 A requirement with no `[run]` or `[see]` criterion of its own is delivered only by the owner's tick.
 A change since agreed takes delivered away until it is agreed again.
 Its line in `add`, `accept`, `show` (`requirement: agreed · …`), `list cards` and `board` gives, in this order: `changed since agreed` when it is; how it was delivered (`by the owner's tick` or `its own criteria proven on the target`); beside it, never instead, how many cards came from it, how many of them are done and how many have a proof the tool saw (a green run of a `[run]` criterion or a green probe): `2 cards came from it: 1 done, 1 with a proof the tool saw`, `nothing cut from it yet`, or `2 cards came from it, all done`; how many are built to the earlier text; and, while it is agreed and not changed, what it still lacks: `cutting not finished`, `its own criteria not proven on the target`, or `no [run] or [see] criterion of its own: only the owner's tick delivers it`.
 `show` gives its own criteria under `done when:` with what proves each, and `cutting finished: <who>: <note>`; the board state carries `delivered_by` (`proof`, `tick`), `cut_finished`, and for each card cut from it `earlier`.
+`show` also gives its places: the files changed by the commits of the cards that delivered it, one a line under `places: <n> files, changed by the commits of cards <numbers>`, or `places: none yet`. A card's commits are those whose subject starts with its number, or has it after a `; `, as a commit that serves two cards does; a merge is no card's. `show --json` gives them as `places`, with `files` and `cards`.
 
 The **owner's own task** (`--for owner`) is work only he can do (only he reaches production) or an action an agent proposes to him.
 It is never dispatched (`card 12 is the owner's own task: he does it himself, and nobody is sent to it`, with the move `tick 12 --words "…"`) and no proposal holds it, so the engine never takes it.
@@ -144,7 +173,7 @@ Neither `show` nor `record` is worked in place (`--here`) or attached with `land
 
 ### 6.2 Acceptance: what lets a card into Ready
 
-A card is accepted at `card.add` when one of these holds:
+A card of kind `idea` is never accepted at `card.add`: it waits in `ideas` whatever the words, the intake or a decision say, and only `accept` lets it in. A requirement is agreed at `card.add` only by the owner's words: no decision and no intake agrees one an agent files (7.3, `accept`). Any other card is accepted at `card.add` when one of these holds:
 
 1. the owner filed it (`--words`, or the board page);
 2. its kind is `defect`, it names where it was found in work the owner asked for, and the tool saw it: it carries a probe that failed when it was registered.
@@ -152,12 +181,23 @@ A card is accepted at `card.add` when one of these holds:
    The work must be work the owner let in himself: the card the defect is charged to (`caused_by`) was accepted under rule 1, 3 or 4 or by `accept`, not under this rule, and a defect charged to no card needs that of every card in the scope of the review or batch it comes `from`.
    So a defect found in the fix of a defect waits in `ideas`, however well it is shown: work the owner did not ask for makes no more work by itself.
    A red run of a configured check or of a standing probe on the target is exempt, because that is the owner's own guard failing.
-   A defect that nobody could show with a failing command waits in `ideas` like any other proposal: a reviewer or a worker can always find one more thing, and only the owner decides whether it is worked;
+   A defect that nobody could show with a failing command waits in `ideas` like any other proposal: a reviewer or a worker can always find one more thing, and only the owner decides whether it is worked.
+   A finding, of a review or in a worker's report, is let in by this rule only when it names what it breaks (7.6) and its probe fails now; a finding of a review that blocks and is not confirmed is not. One that names what it breaks without a probe that fails waits in `ideas` for the lead. A confirmed blocker of a debt review is still let in;
 3. a decision in force has an `accepts` selector that matches it (selectors: `kind:<k>`, `area:<a>`, `tag:<t>`, `by:<name or prefix*>`, `class:<c>`, `ref:<system>` (a card that carries a reference of that system, 6.7; `ref:<system>:<key>` names one), `from:remark` (a card filed from a remark on a pull request, 7.7.1 item 12), joined by spaces meaning "and");
 4. intake is `open` and its kind is not `idea` or `requirement`.
 
-Otherwise it waits in `ideas`. An idea with a plain line is the owner's to accept or put away (`owner` lists it; `accept` and `drop` take his words). An idea about work he commissioned (it came from a batch or from a review of one, or its `caused_by` or `from_cards` names an accepted card, 7.3) is the lead's to decide: `accept --note` takes it into Ready as the lead's decision, and `defer` or `drop --why` puts it away.
+Otherwise it waits in `ideas`.
+A finding that breaks nothing written (`beyond`), or that says what is written is wrong (`argues`), is never a card of work: it is filed as a proposed requirement, kind `requirement`, never accepted at `card.add`, whatever the intake or a decision says.
+It hangs under its branch: the requirement or card it argues with; else the requirement the entry names; else the requirements the work it was found in came from; and it carries the release tags of that work.
+When a pruning in force reaches that branch or those tags, it is not filed: it is closed under the pruning and counted there (7.6).
+It is no work and no question by itself: no lead is called on it, the owner is not asked, it carries no probe and no criterion of its own making, and it counts neither among the cards cut from the requirement it hangs under nor in a tag's progress.
+Its branch counts it: `show <requirement or card>` gives `proposed under it: 2 proposals that findings left, no work until agreed: 31 34`, `show tag:<t>` the same for every proposal under the tag, and `--json` gives `proposed`.
+A finding with the same title as an open proposal, compared without case and punctuation, or one that names it in `adds_to`, comes back to it instead of filing another.
+It reaches the owner as an idea with its plain line (7.3) only when work he ordered cannot be finished without deciding it (the finding names that card in `stops`, and the card is accepted, not dropped and not finished), when it came back three times, or when it argues with his words (a decision or an answer of his), or when its branch is set to ask him (`branch`, 7.3); the line says which.
+His `accept` agrees it as a requirement, and `drop` puts it away.
+An idea with a plain line is the owner's to accept or put away (`owner` lists it; `accept` and `drop` take his words). An idea about work he commissioned (it came from a batch or from a review of one, or its `caused_by` or `from_cards` names an accepted card, 7.3) is the lead's to decide: `accept --note` takes it into Ready as the lead's decision, and `defer` or `drop --why` puts it away.
 A card in `considering` waits the same way: it leaves by `accept`, `defer` or `drop`, exactly as an idea does.
+A card taken out of Ready for analysis leaves by `accept` with the owner's words, which puts it back in Ready with what the analysis changed, or by `consider --back`, which needs no words. Until then no lead call, no batch and no worker's report brings it back to work.
 Under `closed` intake rules 2 and 3 do not apply either; a confirmed blocker of a debt review then waits in `ideas` too, marked as holding the release, and since it is about work the owner commissioned, the lead decides it.
 
 Acceptance is decided when the card is filed.
@@ -188,7 +228,7 @@ On a card declared done with `done`, which has no landing commit, `[run]` is sat
 ### 6.4 Probes
 
 A probe is one shell command that exits 1 while the thing its card describes is wrong.
-Any other failure (another exit code, a timeout, a changed file) says the probe could not look: its setup broke, the code it runs lacks an option it needs, it was stopped.
+Any other failure (another exit code, a timeout, a changed file, an error the probe does not catch) says the probe could not look: its setup broke, the code it runs lacks an option it needs, it was stopped.
 Such a run is red wherever a probe must pass, but it shows no fault: registering a probe, showing a defect's fault before work (7.4), a twin's red run at its `at` and a reviewer's probe that confirms a finding (7.6) count only exit 1.
 A probe written as a script exits 2 when its setup fails, so a fault it cannot reach is never taken for the fault it looks for.
 
@@ -203,6 +243,7 @@ A probe written as a script exits 2 when its setup fails, so a fault it cannot r
   Those files are hashed (sha256) at registration.
   A file the command names there must exist at registration; a missing one is refused.
   Before every run the tool compares the hashes; a changed file makes the run `tampered`, which counts as red and names the file.
+  A change made in place is listed as a change to what protects, for the review of the batch that made it and for the next debt review, until a review clears it or the owner says it is fine. A cleared change is registered as the file's text, so the next run reads it as unchanged; a change not yet judged stays `tampered`.
 - A probe command that names a file of the board's folder by a path from its own folder (`.minions/probes/…`) runs from the board root, where that folder is: the folder is not in git, so no batch or target checkout has it.
   Every other probe runs in the checkout it is given, and a probe twin follows the same rule.
 - A probe command that names the main checkout by its absolute path, outside `{probes}`, is refused on a card not yet landed.
@@ -217,14 +258,15 @@ A probe written as a script exits 2 when its setup fails, so a fault it cannot r
   The reviewer brief names the folder.
 - A card with a probe is satisfied on that probe when a run of it with exit 0 exists at the card's landing commit or a later commit of the target that contains it.
 - A probe of a done card is **standing**.
-  Standing probes run as one gate, when `probes.when` says (4): every 5 landings on the target's tip unless the owner set otherwise, before every landing, or only before a release (7.7, Gates on an interval).
+  Standing probes run as one gate, when `probes.when` says (4): every 5 landings on the target's tip unless the owner set otherwise, before every landing, or only before a release (7.7, Gates on an interval). A sweep every N landings runs the standing probes of the cards landed in the last `probes.recent` landings (50 unless the owner set it), the probes added to an older card for the next `probes.recent` landings after their addition, and any probe red on the target within them; the release gate runs every standing probe.
   The probes of one landing run several at once, up to `land.parallel`, and are recorded in their order as if they ran one after another: each run with its output and exit, the first red the last one recorded, and no probe started after a red; a standing probe red on the target's own tip too is known (7.7, step 4), and the rest run after it.
-  The probes of a gate on an interval run several at once the same way, but a red one does not end the run: the probes after it run too, so that the gate knows each one that is red.
+  The probes of a gate on an interval run at once, as many as the machine has cores less one, and a new one starts only while the machine's load is under its cores; a red one does not end the run: the probes after it run too, so that the gate knows each one that is red.
   A probe that cannot run beside others is marked with `probe exclusive <P> --why "…"` and runs alone; `--off` takes the mark away.
   Run before every landing, a standing probe that turns red makes the landing red and the answer names the card it guards: `P7 (card 41: <title>) fails after this change`; unless it is red on the target's own tip too, or already known red there, and then it charges nobody (7.7, step 4).
   Run on an interval, one that turns red stops no landing: the engine finds the landing that broke it and files a defect (7.7, Gates on an interval).
 - `probe retire <P> --why "…" --words "…"` takes one off guard.
-  Owner only.
+  Owner only. An option of a question to him can carry the retirement as its act (`--act "<n> retire <P>…"`); picking it retires the probes it names, with the words of his answer.
+- `probe retire <P> --decision <D> --why "…"` takes one off guard under a standing decision of his, when the lead records it: the record cites that decision, and the owner is not asked again.
 - A standing probe whose act a card deliberately changes is replaced by that card's worker, in its report, under `probe_twins`: `{"replaces": "P7", "cmd": "node {probes}/B3/<file>", "files": ["<path of each file, outside the checkout>"], "at": "<a commit before the fix P7 guards>", "why": "…"}`.
   The tool copies each file into `probes/B<n>/` (the batch's first number), runs the twin in a checkout of `at` made for the run and removed after it, where it must exit 1, and in the batch's worktree, where it must pass; otherwise the report is refused.
   It refuses a probe that is neither standing in the batch's repository nor on guard on a card of the batch, one of a card of the batch that the report does not hand in as done, one named twice, a file that does not exist, an `at` that is no commit, a command that names a file under `{probes}` that is not there, a command that names the board's folder by its absolute path, and a command that names an existing file by its absolute path outside the board's folder and outside the batch's worktree (give it under `files` and name it as `{probes}/B<n>/<its file name>`).

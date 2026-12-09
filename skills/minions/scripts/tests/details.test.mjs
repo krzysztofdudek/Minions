@@ -28,7 +28,7 @@ test('a probe-less blocking finding of a critical batch: [see] holds after a del
   commitFile(wt, 'c.txt', 'c\n', '1: c');
   e.ok(['report', 'B1', '--done', 'all', '--note', 'c.txt'], { cwd: wt });
   const c1 = codeOf(e.ok(['review', 'B1']));
-  fs.writeFileSync(path.join(inboxDir(e), 'V1.json'), JSON.stringify({ findings: [{ plain: 'The owner would lose time.', title: 'unsafe', why: 'admins lose access', blocks: true, about: 1 }] }));
+  fs.writeFileSync(path.join(inboxDir(e), 'V1.json'), JSON.stringify({ findings: [{ breaks: { card: 1, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'unsafe', why: 'admins lose access', blocks: true, about: 1 }] }));
   assert.match(e.ok(['verdict', 'V1', '--code', c1]), /V1 changes/);
   commitFile(wt, 'c.txt', 'safe\n', '1: safe');
   assert.match(e.ok(['report', 'B1', '--done', 'all', '--note', 'c.txt'], { cwd: wt }), /waits for a review/);
@@ -41,7 +41,8 @@ test('a probe-less blocking finding of a critical batch: [see] holds after a del
 test('own name: outputs of several lines name the long form once; counts take singular and plural; init words show once', withEnv({}, (e) => {
   const chk = script(e, 'ok.mjs', 'process.exit(0)\n');
   e.ok(['init', 'g', '--words', 'start it', '--check', `fast=${chk}`]);
-  e.ok(['add', 'a', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', 'a', '--c', '[see] ok', '--area', 'a', '--tag', 'feature:work', '--words', 'w']);
   const noBin = { PATH: process.env.PATH };
   const long = `node "${SCRIPT}"`;
   for (const args of [['next'], ['owner'], ['health']]) {

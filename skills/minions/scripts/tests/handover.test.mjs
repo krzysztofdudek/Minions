@@ -185,7 +185,8 @@ test('a file for the wrong board, a foreign file and a path in an exhibit name a
 
 test('a sent card is not started on the sending board until it is taken back', two((a, b, file) => {
   twoToTest(a);
-  a.ok(['add', 'a card of its own', '--words', 'w', '--c', '[see] ok']);
+  a.ok(['set', 'engine.tags', 'feature:work rel', '--words', 'the work and the release are on']);
+  a.ok(['add', 'a card of its own', '--words', 'w', '--c', '[see] ok', '--tag', 'feature:work']);
   assert.match(a.ok(['send', '1', '--to', file('c.json')]), /^held here: card 1 .*send --back 1$/m);
   const n = a.events().length;
   a.ok(['send', '1', '--to', file('c.json')]);
@@ -210,7 +211,8 @@ test('a sent card is not started on the sending board until it is taken back', t
 }));
 
 test('a card the other board hands back is free here again, every time, and an older file frees nothing', two((a, b, file) => {
-  a.ok(['add', 'fix the invoice', '--words', 'w', '--c', '[see] ok', '--area', 'x']);
+  a.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  a.ok(['add', 'fix the invoice', '--words', 'w', '--c', '[see] ok', '--area', 'x', '--tag', 'feature:work']);
   const held = (e) => /^sent to another board/m.test(e.ok(['show', '1']));
   a.ok(['send', '1', '--to', file('out1.json')]);
   b.ok(['take', file('out1.json')]);

@@ -1,3 +1,4 @@
+import { isProposal } from './state.mjs';
 import { liveAgent, handHeld, handHolder, sessionName } from './moves.mjs';
 import { reportInFlight } from './batches.mjs';
 import { landsAfter } from './turns.mjs';
@@ -154,6 +155,7 @@ export class Holders {
   in_ideas(card) {
     const asked = this.holding(card);
     if (asked) return asked;
+    if (isProposal(card) && !this.b.proposalAsks(card).length) return held('its branch, where it stays a proposal until work he ordered needs it, it comes back a third time or it goes against his words');
     if (card.plain && !this.b.aboutCommissioned(card)) return held('the owner, whose word lets it in');
     return this.calls(cardCalls(this.ctx, 'ideas', card, this.things), "the lead's word on this idea", [card.at, card.markAt], { move: this.ctx.cmd(`accept ${card.no} --note "…" --line "…"`) });
   }
@@ -166,17 +168,20 @@ export class Holders {
     const group = this.things.find((t) => t.kind === 'considering' && t.cards.some((c) => c.id === card.id));
     const plan = planningSession(this.b, group?.cards ?? [card], this.nowMs);
     if (plan?.on) return held(`the session ${plan.session}, which plans it with the owner, until it has left it alone for ${this.b.config.get('stale')} min`);
+    if (card.accepted) return none('the end of its analysis (accept it with his words, or consider --back)', { move: this.ctx.cmd(`consider ${card.no} --back`) });
     return this.calls(cardCalls(this.ctx, 'considering', card, this.things), 'a word on it after its analysis', [card.considered?.at, plan?.until], { move: this.ctx.cmd(`consider ${card.no} --back`) });
   }
 
   in_ready(card) {
     const { b, ctx } = this;
+    if (b.outsideEngine(card)) return held(`the engine's tags (${b.engineTagsText() ?? 'none'}), which leave it out`);
     const blocking = b.dispatchBlockers(card).map((x) => {
       if (x.kind === 'question') return this.question(x.question);
       if (x.kind === 'after') return this.behindCard(x.card);
       if (x.kind === 'requirement') return held(`the owner, who agrees requirement ${x.card.no} again`);
       if (x.kind === 'sent') return held('the board it was sent to');
       if (x.kind === 'release') return held('the release');
+      if (x.kind === 'lands') return held(`B${x.batch.no}, which lands its work with the card back in Ready`);
       return none('what blocks it');
     });
     if (blocking.length) return this.all(blocking);
@@ -294,6 +299,8 @@ export class Holders {
     const cards = b.cardsOf(x.active);
     const wait = b.answerWait(x);
     if (wait) return this.question(wait.question);
+    const after = b.cardWait(x);
+    if (after) return this.behindCard(after.on);
     if (handHeld(b, x, this.nowMs)) {
       const h = handHolder(b, x);
       return held(`worker ${x.worker}, handed it by the session ${sessionName(h.by, h.via)}`);

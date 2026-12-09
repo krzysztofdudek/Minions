@@ -37,14 +37,14 @@ test('a worker\'s brief lists the open defects as known; a finding adds to a car
   const input = JSON.stringify({
     cards: { 4: { state: 'done', proof: 'tried.txt' } },
     found: [
-      { plain: 'A customer sees a total one cent off on long invoices.', title: 'off by a cent again on long invoices', why: 'twelve lines or more', adds_to: 2 },
-      { plain: 'An invoice in euro shows no tax line.', title: 'no tax line in euro', why: 'currency eur', requirement: 1 },
+      { beyond: true, plain: 'A customer sees a total one cent off on long invoices.', title: 'off by a cent again on long invoices', why: 'twelve lines or more', adds_to: 2 },
+      { beyond: true, plain: 'An invoice in euro shows no tax line.', title: 'no tax line in euro', why: 'currency eur', requirement: 1 },
     ],
   });
   const out = e.ok(['report', 'B1', '-'], { cwd: wt, input });
   assert.match(out, /^added to 2: off by a cent again on long invoices$/m);
-  assert.match(out, /^filed 5 ideas/m);
-  assert.match(e.ok(['show', '2']), /^added by a finding of B1 \(w1\): off by a cent again on long invoices: twelve lines or more$/m);
+  assert.match(out, /^5 proposed as a requirement under requirement 1 \(1 proposal there\): no work and no question by itself$/m);
+  assert.match(e.ok(['show', '2']), /^added by a finding of B1 \(w1\): off by a cent again on long invoices: twelve lines or more · beyond: it breaks nothing written$/m);
   assert.deepEqual(e.json(['show', '2']).findings.map((f) => [f.title, f.from]), [['off by a cent again on long invoices', 'B1']]);
   assert.match(fs.readFileSync(PAGE_FILE, 'utf8'), /<span class="lbl">Added by findings<\/span>/);
   e.ok(['dispatch', '2']);
@@ -62,7 +62,7 @@ test('a finding does not add to a card whose work is finished and waits only for
   e.ok(['add', 'try the invoice screens as a user', '--c', '[see] tried', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '2']));
   commitFile(wt, 'tried.txt', 'tried\n', '2: tried');
-  const r = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 2: 'done' }, found: [{ plain: PLAIN, title: 't', adds_to: 1 }] }) });
+  const r = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 2: 'done' }, found: [{ beyond: true, plain: PLAIN, title: 't', adds_to: 1 }] }) });
   assert.equal(r.code, 1, r.all);
   assert.match(r.err, /found entry 1: card 1 is checking: its work is finished and nobody works it again, so file the entry as a card of its own \(give it "from": 1\)/);
 }));
@@ -93,7 +93,7 @@ test('a reviewer\'s finding adds to a card that exists instead of filing one, an
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   const code = e.ok(['review', 'B1']).match(/--code ([a-z0-9]+)/)[1];
   assert.match(e.ok(['brief', 'V1']), /^5\. .* Do not report again what stands under Known already\.\n {3}To add to one of those cards, give the finding "adds_to": <its number> and "blocks": false\.$/m);
-  const verdict = (finding) => e.run(['verdict', 'V1', '--code', code, '-'], { input: JSON.stringify({ findings: [{ plain: PLAIN, title: 't', ...finding }] }) });
+  const verdict = (finding) => e.run(['verdict', 'V1', '--code', code, '-'], { input: JSON.stringify({ findings: [{ beyond: true, plain: PLAIN, title: 't', ...finding }] }) });
   const bad = [
     [{ adds_to: 99 }, /finding 1 \("t"\): adds_to names a card that exists, got 99/],
     [{ adds_to: 4 }, /finding 1 \("t"\): card 4 is in the scope of this review: leave adds_to out/],
@@ -114,7 +114,7 @@ test('a reviewer\'s finding adds to a card that exists instead of filing one, an
   assert.match(r.out, /^V1 approve: B1$/m);
   assert.match(r.out, /^added to 1: off by a cent on long invoices too$/m);
   assert.equal(e.json(['list', 'cards']).cards.length, before);
-  assert.match(e.ok(['show', '1']), /^added by a finding of V1 \(r1\): off by a cent on long invoices too: twelve lines or more · where: page\.txt:1$/m);
+  assert.match(e.ok(['show', '1']), /^added by a finding of V1 \(r1\): off by a cent on long invoices too: twelve lines or more · where: page\.txt:1 · beyond: it breaks nothing written$/m);
   assert.match(e.ok(['show', 'V1']), /^- off by a cent on long invoices too → added to card 1$/m);
 }));
 
@@ -127,13 +127,13 @@ test('neither a worker\'s entry nor a reviewer\'s finding adds to a requirement,
   const wt = wtOf(e.ok(['dispatch', '3']));
   commitFile(wt, 'page.txt', 'page\n', '3: page');
   for (const no of [1, 2]) {
-    const r = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 3: 'done' }, found: [{ plain: PLAIN, title: 't', adds_to: no }] }) });
+    const r = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 3: 'done' }, found: [{ beyond: true, plain: PLAIN, title: 't', adds_to: no }] }) });
     assert.equal(r.code, 1, r.all);
     assert.match(r.err, new RegExp(`found entry 1: card ${no} is a requirement: nobody works it, so file the entry as a card cut from it \\(give it "requirement": ${no}\\)`));
   }
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   const code = e.ok(['review', 'B1']).match(/--code ([a-z0-9]+)/)[1];
-  const r = e.run(['verdict', 'V1', '--code', code, '-'], { input: JSON.stringify({ findings: [{ plain: PLAIN, title: 't', adds_to: 1, blocks: false }] }) });
+  const r = e.run(['verdict', 'V1', '--code', code, '-'], { input: JSON.stringify({ findings: [{ beyond: true, plain: PLAIN, title: 't', adds_to: 1, blocks: false }] }) });
   assert.equal(r.code, 1, r.all);
   assert.match(r.err, /finding 1 \("t"\): card 1 is a requirement: nobody works it, so leave adds_to out/);
 }));

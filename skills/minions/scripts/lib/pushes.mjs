@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawnSync } from './spawns.mjs';
 import { git, remoteGit, revParse, isAncestor } from './git.mjs';
 import { launchSpec } from './runners.mjs';
 import { fileCards } from './cmd-board.mjs';
@@ -141,6 +141,19 @@ function repairMissing(card, dir, commit) {
   return !!dir && !!card.landed?.commit && !isAncestor(dir, card.landed.commit, commit);
 }
 
+// the shard is the last part of a job's name: another shard of the same job is the same job for a defect
+const jobKey = (job) => String(job).replace(/,\s*\d+\/\d+\s*\)$/, ')');
+
+// The jobs each open defect was filed for, read from the red runs it holds.
+function jobsNamed(b, repo) {
+  const named = new Map();
+  for (const e of b.events) {
+    if (e.do !== 'ci' || e.state !== 'red' || !e.card || (e.repo ?? null) !== (repo ?? null)) continue;
+    named.set(e.card, new Set([...(named.get(e.card) ?? []), ...(e.jobs ?? []).map(jobKey)]));
+  }
+  return named;
+}
+
 function fileDefect(ctx, repo, push, failed) {
   const b = ctx.board();
   const dir = ctx.repoDir(repo, { quiet: true });
@@ -159,6 +172,16 @@ function fileDefect(ctx, repo, push, failed) {
     ctx.append([{ do: 'card.edit', card: card.id, set: { why: [card.why, line].filter(Boolean).join('. ') } }]);
     return { card, again: true };
   }
+  const jobNamed = jobsNamed(b, repo);
+  const holdsJobs = (c) => jobs.filter((j) => jobNamed.get(c.id)?.has(jobKey(j)));
+  const jobOpen = [...b.cards.values()].filter((c) => !['done', 'dropped', 'parked'].includes(b.column(c)) && (c.repo ?? null) === (repo ?? null));
+  const jobHolders = jobOpen.filter((c) => holdsJobs(c).length).sort((x, y) => holdsJobs(y).length - holdsJobs(x).length || compareNos(x, y));
+  if (jobs.length && jobs.every((j) => jobHolders.some((c) => holdsJobs(c).includes(j)))) {
+    const [card] = jobHolders;
+    const line = `the CI run of ${push.target} at ${short(push.commit)}, pushed to ${push.remote}/${push.branch}, failed on jobs this defect already names: ${runs}`;
+    ctx.append([{ do: 'card.edit', card: card.id, set: { why: [card.why, line].filter(Boolean).join('. ') } }]);
+    return { card, again: true };
+  }
   const what = cut(jobs.length ? jobs.join(', ') : failed.map((f) => f.name).join(', '), 120);
   const same = open.find((c) => c.title === `CI fails on ${push.branch}: ${what}`);
   if (same && !tests.length) return { card: same, again: true };
@@ -168,8 +191,9 @@ function fileDefect(ctx, repo, push, failed) {
     jobs.length ? `failing jobs: ${jobs.join(', ')}` : null,
     tests.length ? `failing tests: ${tests.join('; ')}` : 'no failing test was named in the log: read the failed steps of the jobs',
   ].filter(Boolean).join('. ');
+  const landed = landedSinceGreen(b, repo, push);
   const [res] = fileCards(ctx, [{
-    title, why, criteria: [], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags: [], after: [], caused_by: landedSinceGreen(b, repo, push).map((c) => String(c.no)), repo: repo ?? undefined,
+    title, why, criteria: [], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf(landed), after: [], caused_by: landed.map((c) => String(c.no)), repo: repo ?? undefined,
   }], { silent: true, plainByLead: true });
   return { card: res.card, again: false };
 }

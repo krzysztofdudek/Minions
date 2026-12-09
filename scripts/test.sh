@@ -1,11 +1,34 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
+# the base image is the Dockerfile's FROM; the dev container CLI tries a missing one five times, about a second apart, and does not show the registry's answer, so the pull is made here with tries of its own
+base=$(sed -n 's/^FROM \([^ ]*\).*/\1/p' .devcontainer/Dockerfile | head -n 1)
+if ! docker image inspect "$base" >/dev/null 2>&1; then
+  attempt=1
+  until docker pull "$base"; do
+    [ "$attempt" -lt 3 ] || { echo "cannot pull the base image $base of the dev container, after 3 tries" >&2; exit 1; }
+    attempt=$((attempt + 1))
+    echo "pulling $base failed, trying again in 10 seconds" >&2
+    sleep 10
+  done
+fi
 devcontainer up --workspace-folder . >/dev/null
 status=0
 # every process the suite starts inherits SUITE_RUN, so a process of this run is told from one an earlier run left; not a MINIONS_ name, because some tests drop those
 run="$(date +%s)-$$"
-devcontainer exec --workspace-folder . env SUITE_RUN="$run" MINIONS_TEST_PROCESSES="${MINIONS_TEST_PROCESSES:-}" node --test "$@" || status=$?
+# the tests of this run take this folder for their temporary files, and the run removes it when it ends, so a test that fails or is stopped leaves nothing in the dev container's /tmp
+suite="/tmp/minions-suite-$run"
+# a process started by devcontainer exec goes on when the client that started it is killed: a run told to stop ends its processes in the dev container itself
+ended='for f in /proc/[0-9]*/environ; do grep -qazx "SUITE_RUN=$1" "$f" 2>/dev/null || continue; p=${f#/proc/}; kill -9 "${p%/environ}" 2>/dev/null; done; rm -rf "$2"'
+stop() {
+  trap - HUP INT TERM
+  devcontainer exec --workspace-folder . sh -c "$ended" sh "$run" "$suite" >/dev/null 2>&1
+  exit 143
+}
+trap stop HUP INT TERM
+devcontainer exec --workspace-folder . mkdir -p "$suite" || { echo "cannot make the folder $suite in the dev container" >&2; exit 1; }
+devcontainer exec --workspace-folder . env SUITE_RUN="$run" TMPDIR="$suite" MINIONS_TEST_PROCESSES="${MINIONS_TEST_PROCESSES:-}" node --test "$@" || status=$?
+devcontainer exec --workspace-folder . node -e 'require("fs").rmSync(process.argv[1], { recursive: true, force: true })' "$suite" || { echo "cannot remove the folder $suite of this run in the dev container" >&2; status=1; }
 cid=$(docker ps -q --filter "label=devcontainer.local_folder=$(pwd -P)" | head -n 1)
 if [ -z "$cid" ]; then
   echo "no dev container runs for this checkout, so its engines, servers and agents cannot be checked" >&2
@@ -26,5 +49,4 @@ if [ -n "$agents" ]; then
   echo "$agents" >&2
   status=1
 fi
-devcontainer exec --workspace-folder . node -e 'require("fs").rmSync(require("path").join(require("os").tmpdir(), "minions-stops-" + process.argv[1] + ".log"), { force: true })' "$run" || echo "cannot remove the stops file of this run" >&2
 exit "$status"

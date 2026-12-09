@@ -13,6 +13,7 @@ import { pidAlive } from '../lib/util.mjs';
 
 function okCheck(e) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
 }
 
 function inbox(e, lbl, data) {
@@ -25,7 +26,7 @@ function loopOf(e) {
 
 test('the name owner is refused for a worker and a reviewer', withEnv({}, (e) => {
   okCheck(e);
-  e.ok(['add', 'login', '--c', '[run] green', '--class', 'critical', '--words', 'make login']);
+  e.ok(['add', '--tag', 'feature:work', 'login', '--c', '[run] green', '--class', 'critical', '--words', 'make login']);
   const named = e.run(['dispatch', '1', '--worker', 'owner']);
   assert.equal(named.code, 1, named.all);
   assert.match(named.err, /owner is the owner's name/);
@@ -40,6 +41,7 @@ test('the name owner is refused for a worker and a reviewer', withEnv({}, (e) =>
 
 test('every hint to accept a card carries the owner\'s words, under any intake', withEnv({ git: false }, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--intake', 'open']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   assert.match(e.ok(['add', 'a dark mode', '--kind', 'idea', '--c', '[see] dark', '--plain', 'Nights would be easier on the eyes.']), /^1 ideas \(waits for the owner: minions accept 1 --words "…"\)$/m);
   const r = e.run(['dispatch', '1', '--here']);
   assert.equal(r.code, 1);
@@ -48,7 +50,7 @@ test('every hint to accept a card carries the owner\'s words, under any intake',
 
 test('the lead brief of an escalated batch offers smaller cards for the owner to swap in, not a drop', withEnv({}, (e) => {
   okCheck(e);
-  e.ok(['add', 'search', '--c', '[run] green', '--words', 'add search']);
+  e.ok(['add', '--tag', 'feature:work', 'search', '--c', '[run] green', '--words', 'add search']);
   e.ok(['dispatch', '1']);
   const batch = e.events().find((x) => x.do === 'batch.open').id;
   append(e.dir, { by: 'engine' }, [{ do: 'lead.open', no: '+', situation: 'escalated', ref: batch }]);
@@ -59,7 +61,7 @@ test('the lead brief of an escalated batch offers smaller cards for the owner to
 
 test('a busy landing keeps the merge under a ref, puts the worktree back on its branch and exits 1', withEnv({}, (e) => {
   okCheck(e);
-  e.ok(['add', 'readme', '--c', '[run] green', '--words', 'fix the readme']);
+  e.ok(['add', '--tag', 'feature:work', 'readme', '--c', '[run] green', '--words', 'fix the readme']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   const branch = git(wt, 'rev-parse', '--abbrev-ref', 'HEAD');
   commitFile(wt, 'README.md', 'from the batch\n', '1: readme');
@@ -80,7 +82,8 @@ test('a busy landing keeps the merge under a ref, puts the worktree back on its 
 test('after a red landing the files the check made are gone, and the next report lands', withEnv({}, (e) => {
   const check = script(e, 'check.mjs', "import fs from 'node:fs';\nfs.writeFileSync('check-output.txt', 'ran\\n');\nprocess.exit(!fs.existsSync('work.txt') || fs.existsSync('ok.txt') ? 0 : 1);\n");
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
-  e.ok(['add', 'work', '--c', '[run] green', '--words', 'do the work']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'work', '--c', '[run] green', '--words', 'do the work']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'work.txt', 'work\n', '1: work');
   assert.match(e.run(['report', 'B1', '--done', 'all'], { cwd: wt }).all, /B1 back to you: landing check fast RED/);
@@ -93,7 +96,7 @@ test('after a red landing the files the check made are gone, and the next report
 test('a batch whose worktree folder was deleted lands from its branch', withEnv({}, (e) => {
   okCheck(e);
   e.ok(['set', 'land.auto', 'false', '--words', 'land by hand']);
-  e.ok(['add', 'work', '--c', '[run] green', '--words', 'do the work']);
+  e.ok(['add', '--tag', 'feature:work', 'work', '--c', '[run] green', '--words', 'do the work']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'work.txt', 'work\n', '1: work');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
@@ -107,7 +110,7 @@ test('a batch whose worktree folder was deleted lands from its branch', withEnv(
 
 test('revert makes a folder of its own where a folder of the old name stands, and leaves that folder alone', withEnv({}, (e) => {
   okCheck(e);
-  e.ok(['add', 'work', '--c', '[run] green', '--words', 'do the work']);
+  e.ok(['add', '--tag', 'feature:work', 'work', '--c', '[run] green', '--words', 'do the work']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'work.txt', 'work\n', '1: work');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
@@ -123,7 +126,8 @@ test('revert makes a folder of its own where a folder of the old name stands, an
 test('revert checkouts: a revert that crashed leaves its folder behind; the next revert of the same batch finds it, removes it and runs its check', withEnv({}, (e) => {
   const check = path.join(e.base, 'scripts', 'check.mjs');
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
-  e.ok(['add', 'work', '--c', '[run] green', '--words', 'do the work']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'work', '--c', '[run] green', '--words', 'do the work']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'work.txt', 'work\n', '1: work');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
@@ -152,7 +156,8 @@ test('revert checkouts: a revert that crashed leaves its folder behind; the next
 test('a red landing check on a revert is not a red run on the target, so a defect from it waits for the owner', withEnv({}, (e) => {
   const check = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('work.txt') ? 0 : 1);\n");
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
-  e.ok(['add', 'work', '--c', '[run] green', '--words', 'do the work']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'work', '--c', '[run] green', '--words', 'do the work']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'work.txt', 'work\n', '1: work');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
@@ -166,8 +171,9 @@ test('a red landing check on a revert is not a red run on the target, so a defec
 test('a green landing check on a merge that never reached the target proves nothing for a card landed before', withEnv({}, (e) => {
   const ok = script(e, 'ok.mjs', 'process.exit(0)\n');
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${ok}`, '--check', `full=${ok}`]);
-  e.ok(['add', 'one', '--c', '[run:full] the full suite', '--area', 'a', '--words', 'one']);
-  e.ok(['add', 'readme', '--c', '[run] green', '--area', 'b', '--words', 'two']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', '[run:full] the full suite', '--area', 'a', '--words', 'one']);
+  e.ok(['add', '--tag', 'feature:work', 'readme', '--c', '[run] green', '--area', 'b', '--words', 'two']);
   const wt1 = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt1, 'one.txt', 'one\n', '1: one');
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt1 }), /B1 landed at/);
@@ -185,7 +191,7 @@ test('a green landing check on a merge that never reached the target proves noth
 
 test('on a declared card, a run with no commit proves nothing', withEnv({}, (e) => {
   okCheck(e);
-  e.ok(['add', 'docs', '--c', '[run] green', '--words', 'write the docs']);
+  e.ok(['add', '--tag', 'feature:work', 'docs', '--c', '[run] green', '--words', 'write the docs']);
   e.ok(['done', '1', '--note', 'written']);
   const outside = path.join(e.base, 'outside');
   fs.mkdirSync(outside);
@@ -198,7 +204,8 @@ test('on a declared card, a run with no commit proves nothing', withEnv({}, (e) 
 
 test('whoever declared a card done cannot see it', withEnv({ git: false }, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['add', 'copy', '--c', '[see] it reads well', '--words', 'write the copy']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'copy', '--c', '[see] it reads well', '--words', 'write the copy']);
   e.ok(['done', '1', '--note', 'written', '--by', 'w7']);
   const r = e.run(['see', '1', '--note', 'fine', '--by', 'w7']);
   assert.equal(r.code, 1);
@@ -210,7 +217,8 @@ test('whoever declared a card done cannot see it', withEnv({ git: false }, (e) =
 
 test('an agent cannot make an accepted card wait after a card in ideas', withEnv({ git: false }, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['add', 'checkout', '--c', '[see] it pays', '--words', 'build the checkout']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'checkout', '--c', '[see] it pays', '--words', 'build the checkout']);
   e.ok(['add', '--plain', 'The owner would lose time.', 'a wish', '--c', '[see] it is there']);
   assert.equal(e.json(['show', '2']).column, 'ideas');
   assert.equal(e.run(['edit', '1', '--after', '2']).code, 1);
@@ -220,7 +228,7 @@ test('an agent cannot make an accepted card wait after a card in ideas', withEnv
 
 test('a review that has no code refuses a verdict until it is opened again', withEnv({}, (e) => {
   okCheck(e);
-  e.ok(['add', 'login', '--c', '[run] green', '--class', 'critical', '--words', 'make login']);
+  e.ok(['add', '--tag', 'feature:work', 'login', '--c', '[run] green', '--class', 'critical', '--words', 'make login']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'login.txt', 'login\n', '1: login');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
@@ -242,7 +250,7 @@ test('a review that has no code refuses a verdict until it is opened again', wit
 
 test('the engine starts no reviewer on a review opened by hand and keeps its code', withEnv({}, (e) => {
   okCheck(e);
-  e.ok(['add', 'login', '--c', '[run] green', '--class', 'critical', '--words', 'make login']);
+  e.ok(['add', '--tag', 'feature:work', 'login', '--c', '[run] green', '--class', 'critical', '--words', 'make login']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'login.txt', 'login\n', '1: login');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
@@ -260,7 +268,7 @@ test('the engine starts no reviewer on a review opened by hand and keeps its cod
 
 test('with the engine on and no reviewer runner, a review the policy needs stays among the console\'s moves', withEnv({}, (e) => {
   okCheck(e);
-  e.ok(['add', 'login', '--c', '[run] green', '--class', 'critical', '--words', 'make login']);
+  e.ok(['add', '--tag', 'feature:work', 'login', '--c', '[run] green', '--class', 'critical', '--words', 'make login']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'login.txt', 'login\n', '1: login');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
@@ -273,9 +281,10 @@ test('with the engine on and no reviewer runner, a review the policy needs stays
 
 test('the first debt review starts at the commit of init', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--mode', 'balanced', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   const start = git(e.dir, 'rev-parse', 'HEAD');
   commitFile(e.dir, 'side.txt', 'side\n', 'side work');
-  e.ok(['add', 'settings', '--c', '[run] green', '--c', '[see] reads well', '--words', 'settings page']);
+  e.ok(['add', '--tag', 'feature:work', 'settings', '--c', '[run] green', '--c', '[see] reads well', '--words', 'settings page']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'settings.txt', 'settings\n', '1: settings');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
@@ -298,6 +307,7 @@ function startServer(e, extra = []) {
 
 test('serve --stop returns when the server and its engine are both gone', withEnv({ git: false }, async (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   const { child } = await startServer(e);
   const rec = JSON.parse(fs.readFileSync(path.join(e.dir, '.minions', 'local', 'server.json'), 'utf8'));
   assert.ok(rec.engine && pidAlive(rec.engine));
@@ -312,6 +322,7 @@ test('serve --host with an address of this machine answers on the URL it prints'
   const address = Object.values(os.networkInterfaces()).flat().find((a) => a && a.family === 'IPv4' && !a.internal)?.address;
   if (!address) return t.skip('this machine has no address outside the loopback');
   e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   const { child, url } = await startServer(e, ['--host', address]);
   try {
     assert.equal(new URL(url).hostname, address);
@@ -325,6 +336,7 @@ test('serve --host with an address of this machine answers on the URL it prints'
 
 test('serve --stop and --status keep the record of a server that does not answer while its process lives', withEnv({ git: false }, async (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   const mute = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
   const gone = new Promise((r) => mute.once('exit', r));
   const closedPort = await new Promise((r) => {
@@ -354,6 +366,7 @@ test('serve --stop and --status keep the record of a server that does not answer
 
 test('the helper that stops a server fails when it had to kill it', withEnv({ git: false }, async (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   const stays = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
   try {
     await assert.rejects(stopServer(e, stays, 200), /had to kill it/);
@@ -364,6 +377,7 @@ test('the helper that stops a server fails when it had to kill it', withEnv({ gi
 
 test('serve --stop keeps the record of a living server while another server answers at its address', withEnv({ git: false }, async (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   const mine = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
   const http = await import('node:http');
   const stranger = http.createServer((req, res) => res.end(JSON.stringify({ id: 'another-server' })));

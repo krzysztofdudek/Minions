@@ -24,15 +24,30 @@ process.exit(1);
 
 export function raw(url, p = '/') {
   const u = new URL(url);
+  const started = Date.now();
   return new Promise((resolve, reject) => {
+    let answered = null;
     const req = http.request({ host: u.hostname, port: u.port, path: p, headers: { host: u.host } }, (res) => {
+      answered = res.statusCode;
       let data = '';
       res.on('data', (d) => (data += d));
       res.on('end', () => resolve({ status: res.statusCode, body: data }));
     });
-    req.on('error', reject);
+    req.on('error', (err) => {
+      const how = `${req.reusedSocket ? 'on a connection kept open from an earlier request' : 'on a new connection'}, ${answered == null ? 'before any answer' : `after an answer ${answered} began`}, ${Date.now() - started} ms after it was sent`;
+      reject(Object.assign(new Error(`GET ${url.replace(/\/$/, '')}${p} failed ${how}: ${err.message}`, { cause: err }), { code: err.code }));
+    });
     req.end();
   });
+}
+
+// what a test that fails shows of each hub it started: whether it started, whether it still runs, and what it wrote
+export function hubsText(hubs) {
+  if (!hubs.length) return '--- no hub started in this test';
+  return hubs.map(({ name, child, url, out, err }) => {
+    const ended = child.exitCode != null || child.signalCode != null ? `ended with ${child.exitCode ?? child.signalCode}` : 'still runs';
+    return `--- hub ${name}: started at ${url} (pid ${child.pid}), ${ended}; it wrote:\n${out() || '(nothing)'}\n--- hub ${name}, its errors:\n${err() || '(nothing)'}`;
+  }).join('\n');
 }
 
 export const state = async (url) => JSON.parse((await raw(url, '/state?scan')).body);
@@ -45,13 +60,15 @@ export const rescanned = (hub, fn) => async () => {
 export function startHub(e, home, extra = [], { env = {}, script = SCRIPT } = {}) {
   const child = track(spawn(process.execPath, [script, 'hub', '--port', '0', ...extra], { cwd: e.base, env: e.env({ MINIONS_HOME: home, ...env }) }));
   let out = '';
+  let err = '';
   const got = new Promise((resolve, reject) => {
     child.stdout.on('data', (d) => {
       out += d;
       const m = out.match(/^(http:\/\/\S+)\n/m);
-      if (m) resolve({ child, url: m[1], out: () => out });
+      if (m) resolve({ child, url: m[1], out: () => out, err: () => err });
     });
-    child.on('close', (code) => reject(new Error(`hub ended with ${code}: ${out}`)));
+    child.stderr.on('data', (d) => (err += d));
+    child.on('close', (code) => reject(new Error(`hub ended with ${code}: ${out}${err}`)));
   });
   return got;
 }
@@ -83,6 +100,7 @@ export function board(e, name, { worker = WORKER, engine = true, shared = false 
   makeRepo(dir);
   e.ok(['init', `${name} goal`, '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`, ...(shared ? ['--shared'] : [])], { cwd: dir });
   e.ok(['set', 'runner.worker.cmd', `${script(e, `${name}-worker.mjs`, worker)} {prompt}`, '--words', 'use the script'], { cwd: dir });
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on'], { cwd: dir });
   if (engine) e.ok(['engine', 'on', '--words', 'drive'], { cwd: dir });
   return dir;
 }

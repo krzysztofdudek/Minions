@@ -10,14 +10,15 @@ import readline from 'node:readline';
 import { engineStatus, boardLead, standsOn, STANDS } from './live.mjs';
 import { holds, holdJson } from './holds.mjs';
 import { sessionName, liveAgent } from './moves.mjs';
-import { engineDriver, driverText, drivenElsewhere, orphaned, serverRecord } from './engine.mjs';
-import { readEvents, localDir, awaitsFirstSync, unsyncedClone } from './store.mjs';
+import { engineDriver, driverText, drivenElsewhere, orphaned, serverRecord, ENGINE_NODE_FLAGS, engineEnv } from './engine.mjs';
+import { eachEvent, localDir, awaitsFirstSync, unsyncedClone } from './store.mjs';
+import { compareEvents } from './ids.mjs';
 import { asset, sendAsset } from './wire.mjs';
 import { SCRIPT } from './context.mjs';
 import { engineApplies } from './state.mjs';
 import { isSharedRecord, syncInBackground } from './sync.mjs';
 import {
-  PAGE_DIR, PAGE_FILE, PICKER_FILE, TYPES, NO_FRAMES, send, sendJson, sendPacked, sendStill, sendFont, pageWithToken, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer, lookForServer, silentStatus, silentRefusal,
+  PAGE_DIR, PAGE_FILE, TYPES, NO_FRAMES, send, sendJson, sendPacked, sendStill, sendFont, pageWithToken, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer, lookForServer, silentStatus, silentRefusal, settle,
 } from './server.mjs';
 import { userDir, settingsFile, readSettings, machineName } from './machine.mjs';
 import { seatsView, machineCap, capSetting } from './seats.mjs';
@@ -40,10 +41,8 @@ const BOARD_PARTS = [
   'app', '$', '$$', 'CARD_LABEL', 'cno', 'esc', 'MAC', 'MOD', 'IC', 'ic', 'pad', 'ms', 'now', 'clock', 'MONTHS', 'dayLabel', 'sameDay', 'exact', 'ago', 'tm', 'plural', 'cap',
   'PR_PATH', 'prNo', 'prName', 'webUrl', 'cardsTag', 'cardsWord', 'sessionLeads', 'queueItem', 'ownItem', 'stopItems', 'turnOrder',
   'KIND', 'kindOf', 'itemName', 'itemTitle', 'waitsWord', 'sinceWord', 'sayHtml', 'meanwhileText', 'whyHtml', 'optionsHtml', 'lookHtmlOf', 'stageHtml', 'foldHtml', 'putOffHtml', 'viaWord', 'todayHtml',
-  'lookHtml', 'lookItem', 'titleOf', 'whoText', 'heldText', 'boardLine', 'waitRow',
-  'cardName', 'cardsName', 'plain', 'whyNot', 'actWhat', 'refusedText', 'refused',
-  'UNDO_SHOWN_MS', 'UNDO', 'PENDING', 'paintToast', 'noteShows', 'lapseNote', 'showUndo', 'leftScreen', 'toast', 'endUndo', 'doUndo', 'dismissToast',
-  'askedAgain', 'cardsOfHeld', 'unhold', 'HAND', 'fingerOn', 'handBusy', 'QUIET_MS', 'quietTimer', 'armQuiet', 'stirred', 'SENT_WHEN', 'holdAct', 'sendPending', 'flushPending', 'dropPending', 'announce', 'hint', 'focusStage',
+  'lookHtml', 'lookItem', 'sinceMoment', 'sinceWords', 'titleOf', 'whoText', 'heldText', 'boardLine', 'waitRow',
+  'plain', 'whyNot', 'noteTimer', 'note', 'hideNote', 'HAND', 'fingerOn', 'handBusy', 'announce',
   'dlgReturn', 'openLayer', 'closeLayer', 'layerOpen', 'trapTab', 'dlgShell', 'DLG', 'confirmAct', 'DLG.confirmyes', 'isTyping', 'modeFor', 'compact',
 ];
 
@@ -105,8 +104,8 @@ function itemId(w) {
 function boardItems(ctx, b, key, name) {
   const byNo = cardIndex(b);
   const roles = roleNames(b);
-  const asked = ownerItems(ctx).map(({ kind, item, label, name, say, tick, title, default: def, options, parts, since, holds: held, cards, by, card, url, base, look, lookParts, why, plains }) => (
-    { kind, item, label, name, say, tick, title, default: def, options, ...(kind === 'question' ? { parts } : { url, base, look, lookParts }), ...(kind === 'idea' ? { why, plains } : {}), since, holds: held, cards, by, card }
+  const asked = ownerItems(ctx).map(({ kind, item, label, name, say, tick, title, default: def, options, parts, since, holds: held, cards, by, card, url, base, look, lookParts, why, plains, touches }) => (
+    { kind, item, label, name, say, tick, title, default: def, options, ...(kind === 'question' ? { parts } : { url, base, look, lookParts }), ...(kind === 'idea' ? { why, plains } : {}), ...(kind === 'change' ? { touches } : {}), since, holds: held, cards, by, card }
   ));
   const own = ownJson(b).map((t) => ({
     kind: 'task', item: String(t.no), label: String(t.no), name: t.name, say: t.say, title: t.title, plain: t.plain, why: t.why, proposed: t.proposed, since: t.since,
@@ -125,14 +124,14 @@ function turnOf(ctx, b) {
   return {
     engine: { on: !!b.engine.on, why: engineStatus(ctx).why ?? null }, engineAt: b.engine.at ?? null, wip: b.config.get('wip'),
     holds: holds(b).map(holdJson), lead: boardLead(ctx).who,
-    ready: b.cardsIn('ready').map((c) => ({ ...row(c), blocked: b.blocked(c), unshaped: b.unshaped(c) })),
+    ready: b.cardsIn('ready').map((c) => ({ ...row(c), blocked: b.blocked(c), unshaped: b.unshaped(c), outside: b.outsideEngine(c) })),
     doing: b.openBatches().flatMap((x) => b.cardsOf(x.active)).map(row),
   };
 }
 
 export function stopCount(turn) {
   if (!turn) return 0;
-  const left = turn.ready.filter((c) => !c.blocked && !c.unshaped).length + turn.doing.length;
+  const left = turn.ready.filter((c) => !c.blocked && !c.unshaped && !c.outside).length + turn.doing.length;
   return (turn.holds.some((h) => h.kind === 'credit' && h.stops) ? 1 : 0) + (!turn.engine.on && turn.lead !== 'session' && left ? 1 : 0);
 }
 
@@ -147,13 +146,13 @@ function laterRows(b, key, name) {
   });
 }
 
-export function boardSummary(root, hubPid = process.pid) {
+export function boardSummary(root, hubPid = process.pid, held = null) {
   const key = boardKey(root);
   const name = path.basename(root) || root;
   const base = { key, name, root, url: `/b/${key}/` };
   try {
     if (awaitsFirstSync(root)) throw unsyncedClone(root);
-    const ctx = rootCtx(root);
+    const ctx = held ?? rootCtx(root);
     const b = ctx.board();
     const columns = Object.fromEntries(COLUMNS.map((c) => [c, b.cardsIn(c).length]));
     const items = boardItems(ctx, b, key, name);
@@ -182,16 +181,29 @@ function hubSignature(roots) {
   }).join('\n');
 }
 
-export function hubState(roots, cache = new Map(), patterns = [], hubPid = process.pid, processes = new Map(), env = process.env) {
+// a board the hub serves a page of has a thread that holds its build: its summary is made there, from that build, and the
+// answer waits for it; the hub's own thread would otherwise hold the board a second time. With such a board it is a promise.
+export function hubState(roots, cache = new Map(), patterns = [], hubPid = process.pid, processes = new Map(), env = process.env, { servedBy = () => null } = {}) {
+  const made = (root, sig, t0, summary) => {
+    cache.set(root, { sig, at: realMs(), summary, took: realMs() - t0 });
+    return summary;
+  };
   const boards = roots.map((root) => {
     const sig = hubSignature([root]);
     const hit = cache.get(root);
-    if (hit && hit.sig === sig && realMs() - hit.at < 15000) return hit.summary;
-    const summary = boardSummary(root, hubPid);
-    cache.set(root, { sig, at: realMs(), summary });
-    return summary;
+    if (hit && realMs() - hit.at < (hit.sig === sig ? 15000 : settle(hit))) return hit.summary;
+    const t0 = realMs();
+    const state = servedBy(root);
+    if (state) return state.summary(hubPid).then((summary) => made(root, sig, t0, summary), () => made(root, sig, t0, boardSummary(root, hubPid)));
+    return made(root, sig, t0, boardSummary(root, hubPid));
   });
   for (const k of cache.keys()) if (!roots.includes(k)) cache.delete(k);
+  const shaped = (boards) => shapeHub(boards, patterns, processes, env);
+  if (boards.some((x) => x instanceof Promise)) return Promise.all(boards).then(shaped);
+  return shaped(boards);
+}
+
+function shapeHub(boards, patterns, processes, env) {
   const order = (x, y) => y.holds - x.holds || String(x.since ?? '').localeCompare(String(y.since ?? ''));
   return {
     at: nowIso(), patterns, machine: machineStands(boards, machineName(env), seatsView(env)),
@@ -207,6 +219,7 @@ export function machineStands(boards, name = machineName(), seats = null) {
   const counts = Object.fromEntries(STANDS.map((k) => [k, read.reduce((n, b) => n + (b.stands.counts[k] ?? 0), 0)]));
   const waits = counts.owner + read.reduce((n, b) => n + (b.stops ?? 0), 0);
   const agents = read.reduce((n, b) => n + b.stands.agents, 0);
+  const waiting = read.reduce((n, b) => n + (b.stands.waiting ?? 0), 0);
   const stale = read.flatMap((b) => b.stands.stale.map((x) => ({ ...x, board: b.key, boardName: b.name })));
   const live = read.filter((b) => b.engine?.on);
   const held = (k) => live.filter((b) => b.stands.on === k);
@@ -235,7 +248,7 @@ export function machineStands(boards, name = machineName(), seats = null) {
   if (on !== 'nothing') line = `${say[on]()}${read.length > 1 ? ` · holds ${holding} of ${plural(read.length, 'board')}` : ''}`;
   else if (agents) line = `nothing: ${plural(agents, 'agent')} at work`;
   else if (starting) line = `nothing: work is starting on ${plural(starting, 'board')}`;
-  else line = read.length ? 'nothing: nothing is left to do' : 'nothing: no board yet';
+  else line = read.length ? (waiting ? `nothing: ${plural(waiting, 'ready card')} ${waiting === 1 ? 'waits' : 'wait'} until a tag is listed for the engine` : 'nothing: nothing is left to do') : 'nothing: no board yet';
   const also = STANDS.filter((k) => k !== on && k !== 'credit' && counts[k]).map((k) => (k === 'owner' ? `the owner: ${plural(counts.owner, 'thing')}` : say[k]()));
   const driven = read.filter((b) => b.engine?.driver?.here).length;
   const head = [
@@ -271,22 +284,38 @@ function engineWanted(root, cache, env) {
   let mode = 'local';
   let machine = null;
   const writer = ownWriter(root);
-  const running = new Set();
+  const own = writer ? `${writer}.` : null;
+  const switches = [];
+  const seen = new Set();
+  const started = new Set();
+  const ended = new Set();
   try {
-    for (const e of readEvents(root)) {
+    eachEvent(root, (e) => {
+      if (e.do === 'init' || e.do === 'engine') {
+        if (!seen.has(e.id)) {
+          seen.add(e.id);
+          switches.push(e);
+        }
+        return;
+      }
+      if (!own) return;
+      if ((e.do === 'agent.start' || (e.do === 'run' && e.state === 'running')) && e.id.startsWith(own)) started.add(e.id);
+      else if (e.do === 'agent.end' && String(e.agent).startsWith(own)) ended.add(e.agent);
+      else if (e.do === 'run.end' && String(e.run).startsWith(own)) ended.add(e.run);
+    });
+    switches.sort(compareEvents);
+    for (const e of switches) {
       if (e.do === 'init') mode = e.mode ?? mode;
-      if (e.do === 'engine' && engineApplies({ on, machine }, e)) {
+      else if (engineApplies({ on, machine }, e)) {
         on = !!e.on;
         machine = e.machine ?? null;
       }
-      if (writer && (e.do === 'agent.start' || (e.do === 'run' && e.state === 'running')) && e.id.startsWith(`${writer}.`)) running.add(e.id);
-      if (e.do === 'agent.end') running.delete(e.agent);
-      if (e.do === 'run.end') running.delete(e.run);
     }
   } catch {
     on = false;
   }
-  const v = { sig, on, elsewhere: drivenElsewhere({ mode, engine: { on, machine } }, env), own: running.size };
+  const running = [...started].filter((id) => !ended.has(id));
+  const v = { sig, on, elsewhere: drivenElsewhere({ mode, engine: { on, machine } }, env), own: running.length };
   cache.set(root, v);
   return v;
 }
@@ -317,8 +346,8 @@ export function makeDriver({ env = process.env, log = () => {} } = {}) {
     // a lock left behind whose process number a new process takes makes the board look driven while nothing drives it.
     // Windows also gives a freed process number to the next new process at once, so the engine learns that the hub is gone
     // from the end of its input, which only the hub holds open, and not from the hub's process number alone
-    const child = spawn(process.execPath, [SCRIPT, '_engine', '--root', root, '--parent', String(process.pid), '--parent-pipe', '--via', 'hub', '--url', `${url}b/${key}/`], {
-      cwd: root, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform === 'win32', env,
+    const child = spawn(process.execPath, [...ENGINE_NODE_FLAGS, SCRIPT, '_engine', '--root', root, '--parent', String(process.pid), '--parent-pipe', '--via', 'hub', '--url', `${url}b/${key}/`], {
+      cwd: root, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, detached: process.platform === 'win32', env: engineEnv(env),
     });
     // a write to an engine that has just ended fails here, and its exit is handled below
     child.stdin.on('error', () => {});
@@ -384,6 +413,7 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
     for (const [key, s] of served) {
       if (byKey.get(key) === s.root) continue;
       s.changes.close();
+      s.state.close();
       served.delete(key);
     }
     driver?.pass(roots);
@@ -417,13 +447,18 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
   };
   const syncs = syncEvery > 0 ? setInterval(syncAll, syncEvery) : null;
 
+  const servedBy = (root) => {
+    const s = served.get(boardKey(root));
+    return s && s.root === root ? s.state : null;
+  };
+
   const boardServer = (key) => {
     const root = byKey.get(key);
     if (!root) return null;
     let s = served.get(key);
     if (!s) {
       const made = makeServer(root, { token, id: randomBase36(16), allowHosts, hubbed: true });
-      s = { root, server: made.server, changes: made.changes };
+      s = { root, server: made.server, changes: made.changes, state: made.state };
       served.set(key, s);
     }
     return s;
@@ -446,8 +481,11 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
           return res.end();
         }
         req.url = m[2] + url.search;
+        const acted = req.method === 'POST' && m[2] === '/act';
         const writeHead = res.writeHead;
         res.writeHead = function (status, ...rest) {
+          // a summary held from before the switch would show the old engine for three times its build, seconds on a slow machine
+          if (acted && status === 200) cache.delete(s.root);
           const i = rest.length - 1;
           if (i >= 0 && rest[i] && typeof rest[i] === 'object') rest[i] = framed(rest[i]);
           return writeHead.call(this, status, ...rest);
@@ -459,12 +497,13 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
       if (p === '/ping') return sendJson(res, 200, { id, hub: true, pid: process.pid });
       if (p === '/' || p === '/index.html') return sendAsset(res, asset(`hub:${token}`, Buffer.from(hubPage(token))), TYPES['.html'], NO_FRAMES);
       if (p === '/icon.svg') return sendStill(res, null, path.join(PAGE_DIR, 'yggdrasil.svg'));
-      if (p === '/picker.js') return sendStill(res, null, PICKER_FILE);
       if (p.startsWith('/fonts/')) return sendFont(res, p.slice(7));
       if (p === '/state') {
         if (url.searchParams.has('scan')) scan();
         else fresh();
-        return sendPacked(res, JSON.stringify(hubState(roots, cache, patternsOf(env), process.pid, driver?.processes(), env)));
+        const st = hubState(roots, cache, patternsOf(env), process.pid, driver?.processes(), env, { servedBy });
+        if (!(st instanceof Promise)) return sendPacked(res, JSON.stringify(st));
+        return st.then((x) => sendPacked(res, JSON.stringify(x)), (err) => sendJson(res, 500, { ok: false, said: `internal error: ${err.message}` }));
       }
       if (p === '/events') {
         res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', ...NO_FRAMES });
@@ -484,7 +523,10 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
     clearInterval(keep);
     if (syncs) clearInterval(syncs);
     for (const res of clients) res.end();
-    for (const s of served.values()) s.changes.close();
+    for (const s of served.values()) {
+      s.changes.close();
+      s.state.close();
+    }
     served.clear();
   });
   return { server, token, id, boards: () => roots, scan };

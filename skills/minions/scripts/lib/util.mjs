@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { clockNow, realMs } from './clock.mjs';
@@ -55,6 +56,12 @@ export function localDay(at = clockNow()) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+export function startOfDay(ms) {
+  const d = new Date(ms);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
 export function randomBase36(len) {
   const bytes = crypto.randomBytes(len);
   let s = '';
@@ -65,6 +72,42 @@ export function randomBase36(len) {
 const sleepBuf = new Int32Array(new SharedArrayBuffer(4));
 export function sleepSync(ms) {
   Atomics.wait(sleepBuf, 0, 0, ms);
+}
+
+// SUITE_LOAD lists readings instead of the machine's, one for each reading and the last one again after them: a test keeps the machine busy for as many readings as it wants
+const readings = { raw: null, taken: 0 };
+export function machineLoad() {
+  const raw = process.env.SUITE_LOAD;
+  if (!raw) return os.loadavg()[0];
+  if (readings.raw !== raw) Object.assign(readings, { raw, taken: 0 });
+  const list = raw.split(',').map(Number);
+  return list[Math.min(readings.taken++, list.length - 1)];
+}
+
+// a machine is calm while its load, the average of the last minute, is under its number of cores
+export function machineCalm() {
+  return machineLoad() < os.availableParallelism();
+}
+
+// the load while the machine is busy, null when it is calm: one reading, so the readings taken do not depend on whether the wait says so
+export function busyLoad() {
+  const load = machineLoad();
+  return load < os.availableParallelism() ? null : load;
+}
+
+export const CALM_POLL_MS = 500;
+
+export function busyText(load) {
+  return `the machine is busy (load ${load.toFixed(1)} on ${os.availableParallelism()} cores): the standing probes start once it is calm`;
+}
+
+export function waitForCalm(say = (text) => process.stderr.write(text + '\n'), stopped = () => false) {
+  const load = busyLoad();
+  if (load === null || stopped()) return;
+  say(busyText(load));
+  do {
+    sleepSync(CALM_POLL_MS);
+  } while (!stopped() && machineLoad() >= os.availableParallelism());
 }
 
 // on Linux only: elsewhere a killed process can stay listed as a zombie until its parent reaps it, which a wait here would stall
@@ -249,8 +292,8 @@ export function plural(n, one, many) {
 
 export const OWNERLESS_MS = 10000;
 
-// a folder that cannot be removed (on Windows a program can hold one of its files open) is moved aside, as takeStale does, so the next taker finds the lock free
-function removeLockDir(dir) {
+// a folder that cannot be removed (on Windows a program can hold one of its files open) is moved aside, as takeStale does, so the next taker finds the lock free; one that cannot be moved aside either is marked released, and the next taker takes it over
+function removeLockDir(dir, token) {
   try {
     fs.rmSync(dir, { recursive: true, force: true });
     return;
@@ -259,10 +302,18 @@ function removeLockDir(dir) {
   try {
     fs.renameSync(dir, away);
   } catch {
+    markReleased(dir, token);
     return;
   }
   try {
     fs.rmSync(away, { recursive: true, force: true });
+  } catch {}
+}
+
+// the mark is a file of its own beside the owner file: on Windows a program can hold the owner file open, and then the owner file cannot be replaced
+function markReleased(dir, token) {
+  try {
+    fs.writeFileSync(path.join(dir, `released.${token}`), `${nowIso()}\n`);
   } catch {}
 }
 
@@ -287,7 +338,7 @@ export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false
       fs.writeFileSync(next, `${process.pid}\n${nowIso()}\n${token}\n`);
       fs.renameSync(next, ownerFile(dir));
       const release = () => {
-        if ((readOwner(dir) ?? '').split('\n')[2] === token) removeLockDir(dir);
+        if ((readOwner(dir) ?? '').split('\n')[2] === token) removeLockDir(dir, token);
       };
       release.token = token;
       release.held = () => (readOwner(dir) ?? '').split('\n')[2] === token;
@@ -310,6 +361,8 @@ export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false
       if (e.code === 'ENOENT') continue;
       stale = staleMs != null;
     }
+    const ownerToken = (seen ?? '').split('\n')[2];
+    if (ownerToken && fs.existsSync(path.join(dir, `released.${ownerToken}`))) stale = true;
     if (stale && takeStale(dir, seen)) continue;
     if (waitMs != null && realMs() - start > waitMs) {
       throw new LockHeld(dir);
@@ -337,7 +390,7 @@ export function adoptLock(dir, token) {
   return () => {
     let seen = null;
     try { seen = fs.readFileSync(owner, 'utf8'); } catch {}
-    if ((seen ?? '').split('\n')[2] === token) removeLockDir(dir);
+    if ((seen ?? '').split('\n')[2] === token) removeLockDir(dir, token);
   };
 }
 
@@ -406,4 +459,11 @@ export function lineDiff(was, now) {
     else out.push(`+ ${b[j++]}`);
   }
   return out;
+}
+
+export function drained(steps) {
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
 }

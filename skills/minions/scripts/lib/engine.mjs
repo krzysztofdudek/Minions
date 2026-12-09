@@ -31,6 +31,7 @@ import { isAttempt } from './state.mjs';
 import { lookDue, lookPr, visitWhy } from './care.mjs';
 import { chooseAgent, choiceText, unplaced } from './agents.mjs';
 import { machineName } from './machine.mjs';
+import { engineSweep } from './leftovers.mjs';
 import { takeSeat, fillSeat, freeSeat, leaveLine } from './seats.mjs';
 import { giveNumbers, handNumbers, handedText } from './cmd-board.mjs';
 import { dirLock, OWNERLESS_MS, sleepSync, randomBase36, pidAlive, readJson, writeJson, nowIso, cut, plural, short, Refusal, LockHeld, localDay, processCache } from './util.mjs';
@@ -38,12 +39,36 @@ import { clockMs, clockNow, realMs } from './clock.mjs';
 
 export const TICK_SECS = 15;
 
+// The engine folds the whole board many times a round, in its main thread and in each lane. Left to itself, V8 keeps a large
+// nursery for new objects in every thread, lets the garbage of many folds pile up and keeps the heap it grew once it is free
+// again, and glibc keeps what each thread freed in an arena of that thread's: on a board of 80,000 events that held the engine
+// at 500 to 900 MB. Whatever starts an engine passes these; a round or a pass that ends collects and gives the free heap back
+// (the last-resort kind, about 0.1 s against a fold's second), once the function that held its board has returned.
+export const ENGINE_NODE_FLAGS = ['--max-semi-space-size=4', '--expose-gc'];
+const ARENAS = 'MALLOC_ARENA_MAX';
+export function engineEnv(env) {
+  return { ...env, [ARENAS]: '2' };
+}
+export function collectGarbage() {
+  globalThis.gc?.({ type: 'major', execution: 'sync', flavor: 'last-resort' });
+}
+let collecting = false;
+function collectSoon() {
+  if (collecting) return;
+  collecting = true;
+  setImmediate(() => {
+    collecting = false;
+    collectGarbage();
+  });
+}
+
 const fetchedAt = processCache();
 const lookedAt = processCache();
 
 export function engineCtx(root, env = process.env) {
   const ctx = new Ctx({ args: parseArgs(['--by', 'engine']), cwd: root, env, stdin: () => '', command: 'engine' });
   ctx.root = root;
+  ctx.beforeFold = () => globalThis.gc?.();
   return ctx;
 }
 
@@ -69,8 +94,12 @@ export function budgetReached(b) {
   return BUDGETS.find((k) => usedUp(u, k)) ?? null;
 }
 
+function unshapedInTags(b) {
+  return b.cardsIn('ready').filter((c) => b.inEngineTags(c) && b.unshaped(c));
+}
+
 function shapingDue(b) {
-  const unshaped = b.cardsIn('ready').filter((c) => b.unshaped(c));
+  const unshaped = unshapedInTags(b);
   if (!unshaped.length) return false;
   const shapes = shapeCalls(b);
   if (shapes.some((l) => l.state === 'open')) return false;
@@ -82,9 +111,9 @@ function shapeCalls(b) {
   return [...b.leads.values()].filter((l) => l.situation === 'shape');
 }
 
-// the ready cards with no criterion that no open question holds
+// the ready cards inside the engine's tags with no criterion that no open question holds
 export function toShape(b) {
-  return b.cardsIn('ready').filter((c) => b.unshaped(c) && !b.holdsOn(c).length);
+  return unshapedInTags(b).filter((c) => !b.holdsOn(c).length);
 }
 
 // the calls are counted from the newest card that has to be shaped
@@ -205,9 +234,10 @@ function agentLog(ctx, a) {
 const SETTLES_A_ROUND = 10;
 
 export class Tick {
-  constructor(ctx, lander = null) {
+  constructor(ctx, lander = null, sweeper = null) {
     this.ctx = ctx;
     this.lander = lander;
+    this.sweeper = sweeper;
     this.checking = false;
     ctx.endsAgents = true;
     ctx.invalidate();
@@ -295,7 +325,7 @@ export class Tick {
     const b = this.b;
     if (l.situation === 'stuck') return stuckWaits(b, b.questions.get(l.ref));
     if (l.situation === 'escalated') return lastTakeoverN(b.batches.get(l.ref) ?? { takeovers: [] }) < l.n && escalates(b, b.batches.get(l.ref));
-    if (l.situation === 'shape') return b.cardsIn('ready').some((c) => b.unshaped(c));
+    if (l.situation === 'shape') return unshapedInTags(b).length > 0;
     if (l.situation === 'wait') return [...unheldWaits(this.ctx), ...unshownWaits(this.ctx)].some((w) => w.key === l.key);
     return settles(l.situation) ? thingStands(this.ctx, l, card) : true;
   }
@@ -439,9 +469,12 @@ export class Tick {
     const ctx = this.ctx;
     reconcileRuns(ctx);
     sweepOwed(ctx);
-    for (const e of reconcileAgents(ctx)) this.say(`${this.b.label(e.agent)} ended: ${e.state}`);
+    for (const e of reconcileAgents(ctx)) {
+      this.say(`${this.b.label(e.agent)} ended: ${e.state}`);
+      if (e.note) this.say(e.note);
+    }
     // the landing that runs finishes a half-made one itself
-    if (this.lander?.busy) return;
+    if (this.lander?.busy || this.sweeper?.busy) return;
     const b = this.b;
     const repos = new Set([null, ...[...b.batches.values()].map((x) => x.repo ?? null)]);
     for (const repo of repos) {
@@ -459,6 +492,12 @@ export class Tick {
         release();
       }
     }
+  }
+
+  // a checkout a landing works in is a batch's still open: the sweep waits for a quiet moment all the same, as the recovery of a landing does
+  leftovers() {
+    if (this.lander?.busy || this.sweeper?.busy) return;
+    for (const l of engineSweep(this.ctx)) this.say(l);
   }
 
   // a finished agent's thread is settled once its work is in (see handedIn), through its runner's settle command when the runner has one
@@ -718,7 +757,7 @@ export class Tick {
       // it works in the target's own checkout, where the check may run
       if (batch.here && this.checking) continue;
       if (this.ctx.lacks(b.cardsOf(batch.active)).length || b.cardsOf(batch.active).some((c) => notToWorker(c))) continue;
-      if (liveAgent(b, batch.id) || handHeld(b, batch) || b.answerWait(batch)) continue;
+      if (liveAgent(b, batch.id) || handHeld(b, batch) || b.answerWait(batch) || b.cardWait(batch)) continue;
       if (batch.state === 'back' && b.markersWaiting(batch)) continue;
       yield;
       if (batch.state === 'back' && roundsUsed(b, batch)) {
@@ -952,14 +991,17 @@ export class Tick {
     const away = drivenElsewhere(this.b, this.ctx.env);
     if (away) {
       reconcileRuns(this.ctx);
-      for (const e of reconcileAgents(this.ctx)) this.say(`${this.b.label(e.agent)} ended: ${e.state}`);
+      for (const e of reconcileAgents(this.ctx)) {
+        this.say(`${this.b.label(e.agent)} ended: ${e.state}`);
+        if (e.note) this.say(e.note);
+      }
       return { done: this.done, started: 0, stop: 'elsewhere', machine: away };
     }
     beginRound(this.ctx);
     try {
       return yield* this.round();
     } finally {
-      endRound(this.ctx, this.lander?.busy);
+      endRound(this.ctx, this.lander?.busy || this.sweeper?.busy);
       if (!this.full) leaveLine(this.ctx.env, this.ctx.root);
     }
   }
@@ -972,12 +1014,12 @@ export class Tick {
     this.say(`the engine of this shared board is driven on ${machine}: the record named no machine`);
   }
 
-  *lands() {
+  *lands({ sweeps = true } = {}) {
     yield* this.remotes();
     yield* this.merged();
     yield* this.pushes();
     yield* this.landings();
-    yield* this.gates();
+    if (sweeps) yield* this.gates();
     yield* this.looks();
   }
 
@@ -992,9 +1034,16 @@ export class Tick {
     }
   }
 
-  *landingQuiet() {
-    yield this.lander.quiet();
+  // the board is folded again once the lane is quiet: the one held now is let go of before the wait, while the lane folds its own
+  *quietOf(lane) {
     this.ctx.invalidate();
+    globalThis.gc?.();
+    yield lane.quiet();
+    this.ctx.invalidate();
+  }
+
+  *landingQuiet() {
+    yield* this.quietOf(this.lander);
   }
 
   // the round goes on once the landings are done or one of them is in its check; the rest of that pass runs beside this round and the next ones
@@ -1008,6 +1057,17 @@ export class Tick {
     this.checking = this.lander.busy;
   }
 
+  // a sweep runs in a thread of its own, beside the landings: in the landing thread, no landing could start until it ended
+  *sweepsBeside() {
+    yield* this.quietOf(this.sweeper);
+    if (this.sweeper.busy) this.sweeper.again = true;
+    else {
+      this.sweeper.start();
+      yield* this.quietOf(this.sweeper);
+    }
+    this.checking ||= this.sweeper.busy;
+  }
+
   *round() {
     const handed = handNumbers(this.ctx);
     if (handed) this.say(handedText(handed));
@@ -1015,11 +1075,15 @@ export class Tick {
     if (given.length) this.say(`numbered: ${given.join(', ')}`);
     this.reconcile();
     yield* this.threads();
+    this.leftovers();
     this.withdrawBudgetQuestions();
     if (!this.b.engine.on) return this.result('off');
+    if (this.b.paused) return this.result('paused');
     this.withdrawMoved();
-    if (this.lander) yield* this.landsBeside();
-    else yield* this.lands();
+    if (this.lander) {
+      yield* this.landsBeside();
+      yield* this.sweepsBeside();
+    } else yield* this.lands();
     yield* this.follows();
     if (!runnerOf(this.b, 'worker')) return this.result('no worker runner');
     if (!this.canStart()) {
@@ -1062,8 +1126,8 @@ export function engineTick(ctx) {
 // a signal and the end of the input reach a process only when its event loop turns
 const turn = () => new Promise((r) => setImmediate(() => setImmediate(r)));
 
-async function engineRound(ctx, lander, ends, log) {
-  const t = new Tick(ctx, lander);
+async function engineRound(ctx, lander, sweeper, ends, log) {
+  const t = new Tick(ctx, lander, sweeper);
   const steps = t.run();
   try {
     for (;;) {
@@ -1192,7 +1256,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     }
     running = true;
     try {
-      const r = await engineRound(engineCtx(root), lander, () => {
+      const r = await engineRound(engineCtx(root), lander, sweeper, () => {
         if (parent && !pidAlive(parent)) stop();
         return stopped || paused;
       }, log);
@@ -1203,8 +1267,9 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
       log(`engine: ${e.message}`);
     }
     running = false;
+    collectSoon();
     if (stopped) {
-      if (!lander.busy) leave();
+      if (idle()) leave();
       return;
     }
     if (pending) {
@@ -1216,22 +1281,24 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     clearTimeout(timer);
     timer = setTimeout(tick, 300);
   };
-  const lander = new Lander(root, {
-    log,
-    ended: () => {
-      if (running) {
-        pending ||= lander.again;
-        return;
-      }
-      try {
-        endRound(engineCtx(root));
-      } catch (e) {
-        log(`engine: ${e.message}`);
-      }
-      if (stopped) leave();
-      else if (lander.again) soon();
-    },
-  });
+  const idle = () => !lander.busy && !sweeper.busy;
+  const passEnded = (lane) => {
+    if (running) {
+      pending ||= lane.again;
+      return;
+    }
+    try {
+      endRound(engineCtx(root), !idle());
+    } catch (e) {
+      log(`engine: ${e.message}`);
+    }
+    collectSoon();
+    if (stopped) {
+      if (idle()) leave();
+    } else if (lane.again) soon();
+  };
+  const lander = new Lander(root, { log, ended: () => passEnded(lander) });
+  const sweeper = new Lander(root, { log, lane: 'sweep', stopFile: path.join(root, '.minions', 'local', 'sweep.stop'), ended: () => passEnded(sweeper) });
   for (const d of [path.join(root, '.minions', 'events'), path.join(root, '.minions', 'local', 'shared', 'events'), path.join(root, '.minions', 'local', 'agents')]) {
     try {
       fs.mkdirSync(d, { recursive: true });
@@ -1246,6 +1313,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     leave = () => {
       stopBeat();
       lander.close();
+      sweeper.close();
       release();
       resolve();
     };
@@ -1258,8 +1326,9 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
       for (const w of watchers) w.close();
       parentPipe?.destroy();
       lander.stop();
+      sweeper.stop();
       // a round that runs ends at its next step, a pass of landings after the landing it is in; the last of them lets go of the lock
-      if (!running && !lander.busy) leave();
+      if (!running && idle()) leave();
     };
     if (signal) signal.addEventListener('abort', stop, { once: true });
     if (parentPipe) {
@@ -1268,6 +1337,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
       parentPipe.once('data', () => {
         paused = true;
         lander.stop();
+        sweeper.stop();
       });
       parentPipe.resume();
     }
@@ -1285,6 +1355,8 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
 }
 
 export async function cmdEngineLoop(ctx) {
+  // glibc read it when this process started; the checks and agents the engine starts do not get it
+  delete process.env[ARENAS];
   // the hub or server that reads this output may be gone: the engine still ends its step and lets go of its lock
   for (const s of [process.stdout, process.stderr]) s.on('error', () => {});
   const root = ctx.root;

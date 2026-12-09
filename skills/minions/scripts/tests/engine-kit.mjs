@@ -39,7 +39,7 @@ export const REVIEWER = `${HEAD}const root = process.env.MINIONS_ROOT;
 const dir = path.join(root, '.minions', 'probes', label);
 fs.mkdirSync(dir, { recursive: true });
 fs.writeFileSync(path.join(dir, 'fixed.mjs'), "import fs from 'node:fs';\\nprocess.exit(fs.readdirSync('.').some((f) => f.startsWith('fixed-')) ? 0 : 1);\\n");
-fs.writeFileSync(path.join(root, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ findings: [{ plain: 'The owner would lose time.', title: 'the fix is missing', why: 'users hit it', blocks: true, probe: 'node {probes}/' + label + '/fixed.mjs', about: 1 }], covered: 'all' }));
+fs.writeFileSync(path.join(root, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ findings: [{ breaks: { card: 1, quote: 'it is safe' }, plain: 'The owner would lose time.', title: 'the fix is missing', why: 'users hit it', blocks: true, probe: 'node {probes}/' + label + '/fixed.mjs', about: 1 }], covered: 'all' }));
 m('verdict', label);
 `;
 export const APPROVE = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ findings: [], covered: 'everything' }));
@@ -98,6 +98,8 @@ export function setup(e, { worker = WORKER, check = true } = {}) {
   e.ok(args);
   e.ok(['set', 'runner.worker.cmd', runner(e, 'worker.mjs', worker), '--words', 'use the script']);
   e.ok(['engine', 'on', '--words', 'drive']);
+  e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
 }
 
 export const tick = (e) => e.ok(['_engine', '--once']);
@@ -145,7 +147,7 @@ export const PROMPT_SEEN = `${HEAD}fs.writeFileSync(path.join(process.env.MINION
 export async function stallReview(e) {
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'dies.mjs', DIES), '--words', 'use the script']);
   e.ok(['set', 'attempts', '2', '--words', 'w']);
-  e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+  e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--tag', 'feature:work', '--words', 'w']);
   tick(e);
   await settle(e);
   assert.match(tick(e), /V1 opened on B1\n.*A2 reviewer r1 started on V1/);

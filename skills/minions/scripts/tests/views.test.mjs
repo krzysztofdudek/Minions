@@ -18,10 +18,11 @@ test('putting a tag away counts the cards it puts away: a dropped card is not on
 test('series: progress counts, parking hides cards from Ready and proposals, an agent cannot close a declared series', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   for (const t of ['a', 'b', 'c']) e.ok(['add', t, '--tag', 'rel', '--c', '[see] ok', '--area', 'x', '--words', 'w']);
-  e.ok(['add', 'other', '--c', '[see] ok', '--area', 'y', '--words', 'w']);
+  e.ok(['add', '--tag', 'work', 'other', '--c', '[see] ok', '--area', 'y', '--words', 'w']);
   e.ok(['add', 'old', '--tag', 'rel', '--done', '--words', 'w']);
   assert.equal(e.run(['tag', 'rel', '--title', 'Release 1', '--c', '[owner] it ships']).code, 1);
   assert.match(e.ok(['tag', 'rel', '--title', 'Release 1', '--c', '[owner] it ships', '--words', 'track it']), /tag rel declared: 1\/4 done/);
+  e.ok(['set', 'engine.tags', 'rel work', '--words', 'the work is on']);
   assert.match(e.ok(['next']), /^tags: rel 1\/4$/m);
   assert.match(e.ok(['next']), /dispatch 1 2 3/);
   assert.match(e.ok(['tag', 'rel', '--park', '--why', 'later', '--words', 'later']), /parked: 3 cards put away/);
@@ -51,8 +52,9 @@ test('next proposes batches by area and respects after, wip, batch.max, unshaped
     { plain: 'The owner would lose time.', title: 'loose 1', c: ['[see] a'] }, { plain: 'The owner would lose time.', title: 'crit', area: 'ui', c: ['[see] a'], class: 'critical' }, { plain: 'The owner would lose time.', title: 'crit sec', area: 'sec', c: ['[see] a'], class: 'critical' }, { plain: 'The owner would lose time.', title: 'sec plain', area: 'sec', c: ['[see] a'] },
   ];
   const f = path.join(e.base, 'c.json');
-  fs.writeFileSync(f, JSON.stringify(cards));
+  fs.writeFileSync(f, JSON.stringify(cards.map((c) => ({ ...c, tags: ['work'] }))));
   e.ok(['add', '--file', f, '--words', 'all of them']);
+  e.ok(['set', 'engine.tags', 'work', '--words', 'the work is on']);
   e.ok(['defer', '7', '--why', 'later', '--words', 'later']);
   const out = e.ok(['next']);
   assert.match(out, /1 ready card has no criterion: 6/);
@@ -123,7 +125,8 @@ test('views: show, list, owner, health, stats, board text and json, move and edi
   for (const k of ['n', 'at', 'board', 'tags', 'columns', 'waiting', 'settle', 'agents', 'health', 'words', 'feed']) assert.ok(k in bj, k);
   assert.deepEqual(Object.keys(bj.columns), ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'parked']);
   assert.equal(bj.columns.ideas[0].no, 4);
-  assert.deepEqual(Object.keys(bj.columns.ready[0]), ['no', 'title', 'class', 'kind', 'area', 'repo', 'tags', 'refs', 'by', 'blocked', 'unshaped', 'evidence', 'links', 'place']);
+  assert.deepEqual(Object.keys(bj.columns.ready[0]), ['no', 'title', 'class', 'kind', 'area', 'repo', 'tags', 'refs', 'by', 'blocked', 'unshaped', 'outside', 'evidence', 'links', 'place']);
+  assert.equal(bj.columns.ready[0].outside, true);
   assert.deepEqual(bj.waiting.map((w) => [w.kind, w.label]), [['idea', '4']]);
   assert.deepEqual(bj.settle.map((x) => [x.kind, x.cards]), []);
   assert.match(e.ok(['board']), /READY \(3\)/);

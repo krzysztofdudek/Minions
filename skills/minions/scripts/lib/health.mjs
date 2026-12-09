@@ -11,7 +11,8 @@ import { clockMs } from './clock.mjs';
 import { seatsView } from './seats.mjs';
 import { filesOf, conflicted } from './turns.mjs';
 import { pushHealth } from './pushes.mjs';
-import { median, plural, short, realpath, Refusal, processCache } from './util.mjs';
+import { median, plural, short, realpath, cut, Refusal, processCache } from './util.mjs';
+import { siftStats } from './sift.mjs';
 
 export function targetTip(ctx, repo = null) {
   const b = ctx.board();
@@ -157,7 +158,7 @@ export function probesAtTip(ctx, tip) {
   const red = [];
   const unknown = [];
   for (const p of standing) {
-    const last = b.lastRun((r) => r.probe === p.id && r.state === 'done' && r.commit === tip);
+    const last = b.lastRun((r) => r.probe === p.id && r.state === 'done' && r.commit === tip, b.runsOfProbe(p.id));
     if (!last) unknown.push(p);
     else if (last.exit === 0 && !last.tampered) green++;
     else red.push(p);
@@ -217,6 +218,41 @@ export function t3Checkouts(ctx) {
   return worktreeList(dir).slice(1).filter((w) => T3_CHECKOUT.test(path.basename(w.path)) && !named.has(w.path) && fs.existsSync(w.path));
 }
 
+export function wordsHealth(ctx) {
+  const b = ctx.board();
+  const words = b.ownerWords(b.since.n);
+  const byVia = {};
+  for (const e of words) byVia[e.via ?? '?'] = (byVia[e.via ?? '?'] ?? 0) + 1;
+  return { value: words.length, level: 'plain', detail: Object.entries(byVia).map(([k, v]) => `${k} ${v}`).join(', '), label: "owner's words", text: `${words.length} since the start of today`, cmd: `${ctx.m} owner` };
+}
+
+// Each finding the record keeps, counted once: a card filed from it, a finding added to a card, a finding closed under a pruning,
+// and a blocker of a batch review that got a probe. A standing knock is a proposal that a pruning closed, counted where it was filed.
+const namedBy = (x) => (x.beyond ? 'beyond' : x.argues != null ? 'argues' : x.breaks != null ? 'breaks' : null);
+
+export function findingRecords(b) {
+  const out = [];
+  for (const c of b.cards.values()) {
+    const kind = namedBy(c);
+    if (kind) out.push({ where: `card ${c.no}`, kind, title: c.title });
+    for (const f of c.findings ?? []) {
+      const k = namedBy(f);
+      if (k) out.push({ where: `card ${c.no}`, kind: k, title: f.title });
+    }
+  }
+  for (const p of b.prunings.values()) {
+    for (const k of p.knocks) {
+      const kind = namedBy(k);
+      if (kind && !k.standing) out.push({ where: `X${p.no}`, kind, title: k.title });
+    }
+  }
+  for (const pr of b.probes.values()) {
+    const r = pr.review ? b.reviews.get(pr.review) : null;
+    if (r?.kind === 'batch') out.push({ where: `card ${b.cards.get(pr.card)?.no ?? '?'}`, kind: 'breaks', title: `blocker of ${b.label(r)}, probe P${pr.no}` });
+  }
+  return out;
+}
+
 export function health(ctx) {
   const b = ctx.board();
   const m = ctx.m;
@@ -235,9 +271,6 @@ export function health(ctx) {
     if (x.reverted) landings.reverts++;
   }
   const stale = [...staleBatches(b), ...b.openReviews().filter((r) => reviewStalled(b, r))];
-  const words = b.ownerWords(b.seen?.n ?? 0);
-  const byVia = {};
-  for (const e of words) byVia[e.via ?? '?'] = (byVia[e.via ?? '?'] ?? 0) + 1;
   const ov = b.debtOver(debt);
   const reqs = [...b.cardsIn('agreed'), ...b.cardsIn('delivered')].map((c) => ({ card: c, ...b.requirementState(c) }));
   const rk = { nothingCut: reqs.filter((x) => !x.cut.length), inWork: reqs.filter((x) => x.cut.length && !x.delivered), delivered: reqs.filter((x) => x.delivered) };
@@ -271,6 +304,10 @@ export function health(ctx) {
     conflict_loops: { value: loops.length, level: 'warn', label: 'batches back for conflicts twice or more', text: loops.map((x) => `B${x.batch.no} ${plural(x.times, 'time')} in ${x.files.join(', ')}`).join(' · '), detail: '', cmd: `${m} health conflict-loops` },
   } : {};
   const push = pushHealth(b, m);
+  const found = findingRecords(b);
+  const kinds = { breaks: 0, beyond: 0, argues: 0 };
+  for (const f of found) kinds[f.kind]++;
+  const inForce = [...b.prunings.values()].filter((p) => b.pruningInForce(p));
   const out = {
     side_work: { value: side.count, level: side.count ? 'warn' : 'ok', detail: side.commits.slice(0, 10).map((h) => h.slice(0, 7)).join(' '), label: 'side work', text: plural(side.count, 'commit'), cmd: `${m} health` },
     let_in: { value: liTotal, level: 'plain', detail: Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', '), label: 'cards let in without the owner', text: `${liTotal}${liTotal ? ` (${Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', ')})` : ''}`, cmd: `${m} list cards` },
@@ -287,9 +324,17 @@ export function health(ctx) {
     lead_calls: { value: calls.failed.length, closed: calls.closed, level: calls.failed.length ? 'warn' : 'ok', label: 'lead calls that recorded nothing', text: `${calls.failed.length} of ${calls.closed}`, detail: calls.failed.slice(-10).map((l) => `L${l.no} ${l.situation}`).join(', '), cmd: `${m} health lead-calls` },
     stalled: { value: stale.length, level: stale.length ? 'warn' : 'ok', detail: stale.map((x) => b.label(x)).join(' '), label: 'stale', text: `${stale.length}`, cmd: `${m} list batches` },
     checkouts: { value: t3.length, level: t3.length ? 'plain' : 'ok', label: 'T3 checkouts with no batch', text: String(t3.length), detail: '', cmd: `${m} health checkouts` },
-    words: { value: words.length, level: 'plain', detail: Object.entries(byVia).map(([k, v]) => `${k} ${v}`).join(', '), label: "owner's words", text: `${words.length} since the last seen`, cmd: `${m} owner` },
+    words: wordsHealth(ctx),
     ...damaged,
     ...requirements,
+    findings: {
+      value: found.length, ...kinds, level: 'plain', label: 'findings',
+      text: `${kinds.breaks} named what they broke · ${kinds.beyond} beyond what is written · ${kinds.argues} argued with what is written`, detail: '', cmd: `${m} health findings`,
+    },
+    prunings: {
+      value: inForce.length, knocks: inForce.reduce((s, p) => s + p.knocks.length, 0), level: 'plain', label: 'prunings',
+      text: inForce.length ? inForce.map((p) => `X${p.no} ${cut(p.what, 60)}, knocked on ${p.knocks.length}`).join('; ') : 'none in force', detail: '', cmd: `${m} list prunings`,
+    },
     ...seated,
     ...looping,
     ...(push ? { push } : {}),
@@ -378,7 +423,8 @@ export function stats(ctx) {
     writes[role] = (writes[role] ?? 0) + 1;
   }
   const done = cols.done ?? 0;
-  return { cards: { columns: cols, kinds }, batches, runs, landings, probes, reviews, escaped, questions, agents, writes, writesPerDoneCard: done ? Math.round((b.events.length / done) * 10) / 10 : null };
+  const sift = siftStats(b);
+  return { cards: { columns: cols, kinds }, batches, runs, landings, probes, reviews, escaped, questions, agents, writes, writesPerDoneCard: done ? Math.round((b.events.length / done) * 10) / 10 : null, ...(sift ? { sift } : {}) };
 }
 
 function removedLines(dir, commit, file, max = 40) {
@@ -467,7 +513,7 @@ export function healthDetail(ctx, key) {
   } else if (key === 'probes') {
     const tip = targetTip(ctx);
     items = b.standingProbes(null).map((p) => {
-      const last = b.lastRun((r) => r.probe === p.id && r.state === 'done' && r.commit === tip);
+      const last = b.lastRun((r) => r.probe === p.id && r.state === 'done' && r.commit === tip, b.runsOfProbe(p.id));
       const c = b.cards.get(p.card);
       return { label: `P${p.no}`, cmd: p.cmd, card: c ? cardRef(c) : null, state: !last ? 'unknown' : last.exit === 0 && !last.tampered ? 'green' : 'red', run: last ? `R${last.no}` : null, at: last?.at ?? null };
     });
@@ -506,8 +552,12 @@ export function healthDetail(ctx, key) {
       const held = [files && plural(files, 'changed file'), commits && plural(commits, 'commit')].filter(Boolean).join(' and ');
       return { label: w.path, branch: w.branch ?? null, changedFiles: files, commits, text: `${w.branch ? `branch ${w.branch}` : 'no branch'} · ${held ? `holds changes that exist nowhere else: ${held}` : 'holds no changes that exist nowhere else'}` };
     });
+  } else if (key === 'findings') {
+    items = findingRecords(b).map((f) => ({ label: f.where, text: `${f.kind}: ${cut(f.title, 100)}`, kind: f.kind, title: f.title }));
+  } else if (key === 'prunings') {
+    items = [...b.prunings.values()].filter((p) => b.pruningInForce(p)).map((p) => ({ label: `X${p.no}`, text: `${cut(p.what, 80)}, knocked on ${p.knocks.length}`, knocks: p.knocks.length }));
   } else if (key === 'words') {
-    items = b.ownerWords(b.seen?.n ?? 0).reverse().map((g) => ({ words: g.words, what: g.what.join(', '), via: g.via, at: g.at }));
+    items = b.ownerWords(b.since.n).reverse().map((g) => ({ words: g.words, what: g.what.join(', '), via: g.via, at: g.at }));
   }
   const { cmd, ...indicator } = h[key];
   return { key, indicator, items };

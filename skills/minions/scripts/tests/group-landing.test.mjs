@@ -30,11 +30,13 @@ function board(e, check = 'process.exit(0)\n') {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', check)}`]);
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'an idle worker']);
   e.ok(['engine', 'on', '--words', 'drive']);
+  e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   drive(e);
 }
 
 function handBatch(e, no, file, text = `${file}\n`, area = `a${no}`) {
-  e.ok(['add', `card ${no}`, '--c', '[run] green', '--area', area, '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', `card ${no}`, '--c', '[run] green', '--area', area, '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', String(no)]));
   commitFile(wt, file, text, `${no}: ${file}`);
   return wt;
@@ -47,7 +49,7 @@ const firstParents = (e, n) => git(e.dir, 'log', '--first-parent', '--format=%s'
 test('group landing: with the engine on, workers report while another landing holds the lock, and their three batches land together after one landing check', withEnv({}, async (e) => {
   setup(e);
   drive(e);
-  for (const a of ['a', 'b', 'c']) e.ok(['add', `make ${a}`, '--c', '[run] green', '--area', a, '--words', 'w']);
+  for (const a of ['a', 'b', 'c']) e.ok(['add', '--tag', 'feature:work', `make ${a}`, '--c', '[run] green', '--area', a, '--words', 'w']);
   const release = holdLanding(e);
   let out;
   try {
@@ -164,10 +166,10 @@ test('group landing: a group whose target moved but whose landings were not reco
 
 test('group landing: a reported batch green at its tip frees its slot, and its area once no landing of it runs; one not proven green keeps them', withEnv({}, (e) => {
   board(e);
-  e.ok(['add', 'more in x', '--c', '[run] green', '--area', 'x', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'more in x', '--c', '[run] green', '--area', 'x', '--words', 'w']);
   const wt1 = handBatch(e, 2, 'one.txt', 'one\n', 'x');
   const wt2 = handBatch(e, 3, 'two.txt', 'two\n', 'y');
-  e.ok(['add', 'more in y', '--c', '[run] green', '--area', 'y', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'more in y', '--c', '[run] green', '--area', 'y', '--words', 'w']);
   e.ok(['run', 'fast'], { cwd: wt1 });
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt1 });
   e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 });
@@ -183,7 +185,7 @@ test('group landing: a reported batch green at its tip frees its slot, and its a
 
 test('group landing: with the engine on, a reviewer\'s approval leaves the landing to the engine, as a report does', withEnv({}, (e) => {
   board(e);
-  e.ok(['add', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'auth.txt', 'open\n', '1: auth');
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /^B1 reported: waits for a review\. Your part is done\.$/m);
@@ -202,7 +204,7 @@ test('group landing: with the engine on, a reviewer\'s approval leaves the landi
 test('group landing: a card in the area of a batch being landed waits until the landing ends', withEnv({}, (e) => {
   board(e);
   const wt = handBatch(e, 1, 'one.txt', 'one\n', 'x');
-  e.ok(['add', 'card 2', '--c', '[run] green', '--area', 'x', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'card 2', '--c', '[run] green', '--area', 'x', '--words', 'w']);
   e.ok(['run', 'fast'], { cwd: wt });
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   const seen = path.join(e.base, 'dispatched-during-the-check');
@@ -215,7 +217,7 @@ test('group landing: a card in the area of a batch being landed waits until the 
 test('group landing: while a landing of a batch runs, every board holds its area and proposes no card of it', withEnv({}, (e) => {
   board(e);
   const wt = handBatch(e, 1, 'one.txt', 'one\n', 'x');
-  e.ok(['add', 'card 2', '--c', '[run] green', '--area', 'x', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'card 2', '--c', '[run] green', '--area', 'x', '--words', 'w']);
   e.ok(['run', 'fast'], { cwd: wt });
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   const view = () => {

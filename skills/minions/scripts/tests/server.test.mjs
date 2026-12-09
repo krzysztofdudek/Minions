@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, commitFile, SCRIPT, stopServer, PATIENCE, parts, track } from './helpers.mjs';
+import { withEnv, script, commitFile, SCRIPT, stopServer, PATIENCE, parts, track, oneLocalDay, boardOf } from './helpers.mjs';
 
 function startServer(e) {
   const child = track(spawn(process.execPath, [SCRIPT, 'serve', '--port', '0'], { cwd: e.dir, env: e.env() }));
@@ -70,7 +70,7 @@ function strip(state) {
   return s;
 }
 
-test('server: /state matches board --json; /events emits a change after an append; logs, exhibits and the page are served; a second serve finds the first', withEnv({}, async (e) => {
+test('server: /state matches board --json; /events emits a change after an append; logs, exhibits and the page are served; a second serve finds the first', oneLocalDay(withEnv({}, async (e) => {
   const fail = script(e, 'fail.mjs', "console.log('line one');\nconsole.log('line two');\nprocess.exit(1);\n");
   e.ok(['init', 'serve it', '--words', 'go']);
   e.ok(['add', 'a card', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
@@ -87,7 +87,8 @@ test('server: /state matches board --json; /events emits a change after an appen
     assert.equal(again.code, 0);
     assert.match(again.out, new RegExp(`a server runs already for this record: ${url}`));
     assert.equal(e.ok(['serve', '--status']).trim(), url);
-    const state = await (await fetch(new URL('state', url))).json();
+    // a board that is still being built is answered with a notice at once: the state is asked again until the board is there
+    const state = await boardOf(async () => (await fetch(new URL('state', url))).json());
     assert.deepEqual(strip(state), strip(e.json(['board'])));
     for (const k of ['next', 'finished', 'landings', 'rules']) assert.ok(Array.isArray(state[k]), k);
     assert.deepEqual(Object.keys(state.board.engine), ['on', 'idle', 'why', 'waitsOnOwner']);
@@ -123,84 +124,75 @@ test('server: /state matches board --json; /events emits a change after an appen
   }
   assert.equal(e.ok(['serve', '--status']).trim(), 'not running');
   assert.ok(!fs.existsSync(path.join(e.dir, '.minions', 'local', 'server.json')));
+})));
+
+test('server: on a small board a card\'s details show a change at once, and a card added since the server started is found', withEnv({}, async (e) => {
+  e.ok(['init', 'details', '--words', 'go']);
+  e.ok(['add', 'a card', '--c', '[see] ok', '--words', 'w']);
+  const { child, url } = await startServer(e);
+  try {
+    const detail = async (no) => {
+      const r = await fetch(new URL(`state?card=${no}`, url));
+      return { status: r.status, rebuilding: r.headers.get('x-minions-rebuilding'), body: r.status === 200 ? await r.json() : null };
+    };
+    assert.equal((await detail(1)).body.card.title, 'a card');
+    e.ok(['edit', '1', '--title', 'a card renamed', '--words', 'rename it']);
+    const renamed = await detail(1);
+    assert.equal(renamed.body.card.title, 'a card renamed');
+    assert.equal(renamed.rebuilding, null);
+    e.ok(['add', 'a later card', '--c', '[see] ok', '--words', 'w']);
+    const later = await detail(2);
+    assert.equal(later.status, 200);
+    assert.equal(later.body.card.title, 'a later card');
+    assert.equal((await detail(99)).status, 404);
+  } finally {
+    await stopServer(e, child);
+  }
 }));
 
-test('server: each action records the owner\'s act with via board and his words', withEnv({}, async (e) => {
+test('server: the engine switch is the one act the page makes, and every other act answers 404 without a record', withEnv({}, async (e) => {
   e.ok(['init', 'act on it', '--words', 'go']);
   e.ok(['set', 'wip', '0']);
   e.ok(['set', 'runner.worker.cmd', 'node -e 0', '--words', 'a runner']);
   e.ok(['add', 'shipped', '--c', '[owner] I like it', '--words', 'w']);
   e.ok(['done', '1', '--note', 'made']);
   e.ok(['add', '--plain', 'The owner would lose time.', 'idea one', '--kind', 'idea']);
-  e.ok(['add', '--plain', 'The owner would lose time.', 'idea two', '--kind', 'idea']);
   e.ok(['add', 'ready a', '--c', '[see] ok', '--words', 'w']);
-  e.ok(['add', 'ready b', '--c', '[see] ok', '--tag', 'later', '--words', 'w']);
-  e.ok(['add', 'returned', '--c', '[see] ok', '--words', 'w']);
-  e.ok(['done', '6', '--note', 'made']);
   e.ok(['ask', 'which colour?', ...parts({ options: ['gold', 'bone'] })]);
-  e.ok(['ask', 'which font?', ...parts({ meanwhile: 'Inter' })]);
   const { child, url } = await startServer(e);
-  const cases = [
-    [{ do: 'answer', q: 'Q1', text: 'gold' }, 'answer', 'gold'],
-    [{ do: 'keep', q: 'Q2' }, 'answer', 'Keep the default'],
-    [{ do: 'tick', card: 1, index: 0 }, 'tick', 'This is it'],
-    [{ do: 'return', card: 6, text: 'not like this' }, 'card.return', 'not like this'],
-    [{ do: 'accept', cards: [2] }, 'card.accept', 'Accept selected'],
-    [{ do: 'consider', cards: [3] }, 'card.consider', 'Take into consideration'],
-    [{ do: 'drop', cards: '3', text: 'no need' }, 'card.mark', 'no need'],
-    [{ do: 'park', cards: [4] }, 'card.mark', 'Put away'],
-    [{ do: 'unpark', cards: [4] }, 'card.mark', 'Bring back'],
-    [{ do: 'park', tag: 'later' }, 'tag', 'Put away'],
-    [{ do: 'unpark', tag: 'later' }, 'tag', 'Bring back'],
-    [{ do: 'move', card: 5, top: true }, 'card.rank', 'Move'],
-    [{ do: 'move', card: 4, before: 5 }, 'card.rank', 'Move'],
-    [{ do: 'add', title: 'from the board', why: 'I want it', c: ['[see] it shows'], area: 'ui' }, 'card.add', 'from the board'],
-    [{ do: 'decide', text: 'keep it small', scope: 'worker' }, 'decision', 'keep it small'],
-    [{ do: 'engine', on: true }, 'engine', 'Resume'],
-    [{ do: 'engine', on: false }, 'engine', 'Pause'],
-    [{ do: 'seen' }, 'seen', 'I have seen these'],
+  const token = await tokenOf(url);
+  const send = (body) => fetch(new URL('act', url), { method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': token }, body: JSON.stringify(body) });
+  const gone = [
+    { do: 'answer', q: 'Q1', text: 'gold' }, { do: 'keep', q: 'Q1' }, { do: 'tick', card: 1, index: 0 },
+    { do: 'return', card: 1, text: 'not like this' }, { do: 'accept', cards: [2] }, { do: 'consider', cards: [2] },
+    { do: 'drop', cards: '2', text: 'no need' }, { do: 'park', cards: [3] }, { do: 'unpark', cards: [3] },
+    { do: 'park', tag: 'later' }, { do: 'move', card: 3, top: true }, { do: 'add', title: 'from the board' },
+    { do: 'decide', text: 'keep it small', scope: 'worker' }, { do: 'overturn', rule: 'D1' }, { do: 'fine', ref: 'x' },
+    { do: 'seen' }, { do: 'fly' }, {},
   ];
   try {
-    for (const [body, kind, words] of cases) {
-      const before = e.events().length;
-      const r = await post(url, body);
-      assert.equal(r.ok, true, `${JSON.stringify(body)}: ${r.said}`);
-      assert.ok(r.said, JSON.stringify(body));
-      const added = e.events().slice(before);
-      const ev = added.find((x) => x.do === kind);
-      assert.ok(ev, `${body.do} wrote no ${kind}: ${JSON.stringify(added)}`);
-      assert.equal(ev.by, 'owner', body.do);
-      assert.equal(ev.via, 'board', body.do);
-      if (kind !== 'seen') assert.equal(ev.words, words, body.do);
+    const before = e.events().length;
+    for (const body of gone) {
+      const r = await send(body);
+      assert.equal(r.status, 404, JSON.stringify(body));
     }
-    const refused = await post(url, { do: 'answer', q: 'Q1', text: 'again' });
-    assert.equal(refused.ok, false);
-    assert.match(refused.said, /Q1 is answered already/);
-    assert.equal((await post(url, { do: 'fly' })).ok, false);
-    assert.equal(e.json(['show', '1']).column, 'done');
+    assert.equal(e.events().length, before);
+    for (const [on, words] of [[false, 'Pause'], [true, 'Resume']]) {
+      const r = await post(url, { do: 'engine', on });
+      assert.equal(r.ok, true, r.said);
+      const ev = e.events().at(-1);
+      assert.equal(ev.do, 'engine');
+      assert.equal(ev.on, on);
+      assert.equal(ev.by, 'owner');
+      assert.equal(ev.via, 'board');
+      assert.equal(ev.words, words);
+    }
+    assert.equal(e.json(['show', '2']).column, 'ideas');
+    assert.match(e.ok(['answer', 'Q1', 'gold', '--words', 'gold']), /Q1/);
+    e.ok(['accept', '2', '--words', 'take it']);
     assert.equal(e.json(['show', '2']).column, 'ready');
+    e.ok(['drop', '3', '--why', 'no need', '--words', 'drop it']);
     assert.equal(e.json(['show', '3']).column, 'dropped');
-    assert.equal(e.json(['show', '6']).column, 'ready');
-    assert.deepEqual(e.json(['list', 'cards', '--column', 'ready']).cards.slice(0, 3).map((c) => c.no), [4, 5, 6]);
-    assert.equal(e.json(['show', '7']).column, 'ready');
-    const rules = (await (await fetch(new URL('state', url))).json()).rules;
-    assert.ok(rules.some((d) => d.text === 'keep it small' && d.words === 'keep it small' && d.via === 'board'));
-  } finally {
-    await stopServer(e, child);
-  }
-}));
-
-test('server: replacing a rule on the page keeps what it lets into Ready and everything it reaches', withEnv({}, async (e) => {
-  e.ok(['init', 'rules', '--words', 'go']);
-  e.ok(['add', 'a card', '--c', '[see] ok', '--tag', 'x', '--words', 'w']);
-  e.ok(['decide', 'let the owner-less ones in', '--scope', 'tag:x', '--scope', 'worker', '--accepts', 'by:lead', '--words', 'a rule']);
-  const { child, url } = await startServer(e);
-  try {
-    const r = await post(url, { do: 'decide', text: 'the same, reworded', scope: ['tag:x', 'worker'], replaces: 'D1', words: 'reword it' });
-    assert.equal(r.ok, true, r.said);
-    const rule = (await (await fetch(new URL('state', url))).json()).rules.find((d) => d.text === 'the same, reworded');
-    assert.equal(rule.accepts, 'by:lead');
-    assert.deepEqual(rule.scope, ['tag:x', 'worker']);
   } finally {
     await stopServer(e, child);
   }
@@ -283,9 +275,9 @@ test('server checks: Host, token, JSON and Origin on /act; a sandboxed exhibit; 
     assert.equal(home.headers['access-control-allow-origin'], undefined);
     const token = home.body.match(/<meta name="minions-token" content="([a-z0-9]+)">/)[1];
     assert.ok(token.length >= 16);
-    const seen = JSON.stringify({ do: 'seen' });
+    const seen = JSON.stringify({ do: 'engine', on: false });
     const json = { 'content-type': 'application/json' };
-    const count = () => e.events().filter((x) => x.do === 'seen').length;
+    const count = () => e.events().filter((x) => x.do === 'engine').length;
     assert.equal((await raw(url, { method: 'POST', path: '/act', headers: json, body: seen })).status, 403);
     assert.equal((await raw(url, { method: 'POST', path: '/act', headers: { ...json, 'x-minions-token': 'guessed' }, body: seen })).status, 403);
     assert.equal((await raw(url, { method: 'POST', path: '/act', headers: { 'content-type': 'text/plain', 'x-minions-token': token }, body: seen })).status, 403);
@@ -297,8 +289,7 @@ test('server checks: Host, token, JSON and Origin on /act; a sandboxed exhibit; 
     assert.equal(JSON.parse(own.body).ok, true);
     assert.equal(count(), 1);
     const probe = await raw(url, { method: 'POST', path: '/act', headers: { ...json, 'x-minions-token': token }, body: JSON.stringify({ do: 'add', title: 'nice', probe: 'node -e "process.exit(1)"' }) });
-    assert.equal(JSON.parse(probe.body).ok, false);
-    assert.match(JSON.parse(probe.body).said, /a probe is registered from the command line/);
+    assert.equal(probe.status, 404);
     assert.ok(!e.events().some((x) => x.do === 'card.add' && x.title === 'nice'));
     const ex = await raw(url, { path: '/exhibit/1/pricing.html' });
     assert.equal(ex.status, 200);
@@ -340,7 +331,8 @@ test('server icon: /icon.svg answers the bytes of yggdrasil.svg under the Host a
 test('server: serve --drive beside a server that runs turns its engine on, says so, and refuses without the owner\'s words', withEnv({}, async (e) => {
   e.ok(['init', 'serve it', '--words', 'go']);
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', '')} {prompt}`, '--words', 'use the script']);
-  e.ok(['add', 'a card', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a card', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   const { child, url } = await startServer(e);
   try {
     const noWords = e.run(['serve', '--drive']);

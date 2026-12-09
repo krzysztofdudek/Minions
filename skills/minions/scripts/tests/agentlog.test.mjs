@@ -229,9 +229,11 @@ test('an agent\'s output: the route answers messages after a line, log prints th
   const worker = script(e, 'worker.mjs', `process.stdout.write(${JSON.stringify(lines)});\nsetInterval(() => {}, 1000);\n`);
   e.ok(['set', 'runner.worker.cmd', `${worker} {prompt}`, '--words', 'w']);
   e.ok(['set', 'runner.worker.output', 'claude-stream', '--words', 'w']);
-  e.ok(['add', 'work', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'work', '--c', '[see] ok', '--words', 'w']);
   e.run(['run', 'smoke', '--cmd', 'node -e "console.log(1)"']);
   e.ok(['engine', 'on', '--words', 'drive']);
+  e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['_engine', '--once']);
   const log = path.join(e.dir, '.minions', 'local', 'agents', 'A1.log');
   try {

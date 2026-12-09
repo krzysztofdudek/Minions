@@ -12,12 +12,13 @@ const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
 function okCheck(e) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
 }
 
 test('a commit added to the branch after the report does not land: the landing merges the reported tip, and the checkout and branch go while the late commit is kept under a reference', withEnv({}, (e) => {
   okCheck(e);
   e.ok(['set', 'land.auto', 'false', '--words', 'land by hand']);
-  e.ok(['add', 'about page', '--c', '[run] green', '--class', 'critical', '--area', 'a', '--words', 'add it']);
+  e.ok(['add', '--tag', 'feature:work', 'about page', '--c', '[run] green', '--class', 'critical', '--area', 'a', '--words', 'add it']);
   e.ok(['set', 'review.critical', 'none', '--words', 'no review here']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   const branch = git(wt, 'branch', '--show-current');
@@ -41,12 +42,13 @@ test('a commit added to the branch after the report does not land: the landing m
 function redWhenBroken(e) {
   const check = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('broken.txt') ? 1 : 0);\n");
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
 }
 
 test('a landing check red on the target by itself too charges the batch nothing: it lands, one defect is filed from the red run, and the check holds no other landing', withEnv({}, (e) => {
   redWhenBroken(e);
-  e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
-  e.ok(['add', 'footer', '--c', '[run] green', '--area', 'web', '--words', 'footer']);
+  e.ok(['add', '--tag', 'feature:work', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
+  e.ok(['add', '--tag', 'feature:work', 'footer', '--c', '[run] green', '--area', 'web', '--words', 'footer']);
   const wt1 = wtOf(e.ok(['dispatch', '1']));
   const wt2 = wtOf(e.ok(['dispatch', '2']));
   commitFile(e.dir, 'broken.txt', 'from outside\n', 'someone breaks main');
@@ -69,7 +71,7 @@ test('a landing check red on the target by itself too charges the batch nothing:
   assert.equal(defect.column, 'ready');
   assert.match(e.ok(['next']), /^known red, being fixed, holding no landing: fast \(card 3 fixes it\) on main +→ minions show 3$/m);
   assert.deepEqual(e.json(['board']).known.map((k) => [k.check, k.card, k.target]), [['fast', 3, 'main']]);
-  assert.match(e.ok(['brief', 'B2']), /^## Red on the target, known and being fixed\ncheck fast is red on main since \w+: card 3 fixes it\. It is not yours: a run of it that fails is not charged to you, and it is not filed again\.$/m);
+  assert.match(e.ok(['brief', 'B2']), /^## Red on the target, known and being fixed\ncheck fast is red on main since \w+: card 3 fixes it\. What it fails on main is not yours: it is not charged to you and not filed again; a test in it that fails with your work and not on main is yours\.$/m);
   commitFile(wt2, 'footer.txt', 'footer\n', '2: footer');
   const runs = e.events().filter((x) => x.do === 'run' && x.where === 'target').length;
   const second = e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 });
@@ -86,9 +88,72 @@ test('a landing check red on the target by itself too charges the batch nothing:
   for (const lbl of ['B1', 'B2']) assert.equal(e.json(['show', lbl]).fails.filter((f) => f.kind !== 'known').length, 0);
 }));
 
+function namesFailures(e) {
+  const check = script(e, 'suite.mjs', "import fs from 'node:fs';\nconst bad = fs.readdirSync('.').filter((f) => f.startsWith('broken')).sort();\nbad.forEach((f, i) => console.log(`not ok ${i + 1} - ${f} (${i + 3}ms)`));\nprocess.exit(bad.length ? 1 : 0);\n");
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+}
+
+test('while the landing check is known red, a batch that fails more in it than the target does goes back for what it added, and lands once it adds nothing', withEnv({}, (e) => {
+  namesFailures(e);
+  for (const [t, a] of [['menu', 'ui'], ['footer', 'web']]) e.ok(['add', t, '--c', '[run] green', '--area', a, '--words', t]);
+  const wt1 = wtOf(e.ok(['dispatch', '1']));
+  const wt2 = wtOf(e.ok(['dispatch', '2']));
+  commitFile(e.dir, 'broken-a.txt', 'from outside\n', 'someone breaks main');
+  commitFile(wt1, 'menu.txt', 'menu\n', '1: menu');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt1 }), /^B1 not charged for fast: it is red on main by itself too \(R2\); filed 3 /m);
+  const tip = git(e.dir, 'rev-parse', 'main');
+  commitFile(wt2, 'broken-b.txt', 'the batch breaks another test\n', '2: footer');
+  const back = e.run(['report', 'B2', '--done', 'all'], { cwd: wt2 }).all;
+  assert.match(back, /^B2 back to you: landing check fast RED \(R\d+\): it is known red on main, but fails more here than on main \(R\d+\): not ok broken-b\.txt; main was not touched$/m);
+  assert.equal(git(e.dir, 'rev-parse', 'main'), tip);
+  assert.equal(e.json(['show', 'B2']).state, 'back');
+  assert.equal(e.json(['show', 'B2']).fails.filter((f) => f.kind === 'red').length, 1);
+  assert.equal(e.events().filter((x) => x.do === 'card.add').length, 3, 'nothing new is filed');
+  git(wt2, 'rm', '-q', 'broken-b.txt');
+  commitFile(wt2, 'footer.txt', 'footer\n', '2: footer without the break');
+  const landed = e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 });
+  assert.match(landed, /^B2 landed at \w+ · fast red, known \(R\d+\) · /m);
+  assert.match(landed, /^not charged, known red on main and being fixed: fast \(card 3 fixes it\)$/m);
+}));
+
+test('the batch that fixes a known landing check is not held to a failure the target took from elsewhere since its defect was filed, and the check is filed again for it', withEnv({}, (e) => {
+  namesFailures(e);
+  e.ok(['add', '--tag', 'feature:work', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
+  const wt1 = wtOf(e.ok(['dispatch', '1']));
+  commitFile(e.dir, 'broken-a.txt', 'from outside\n', 'someone breaks main');
+  commitFile(wt1, 'menu.txt', 'menu\n', '1: menu');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt1 }), /^B1 not charged for fast: .*filed 2 /m);
+  const wt2 = wtOf(e.ok(['dispatch', '2']));
+  commitFile(e.dir, 'broken-c.txt', 'from outside again\n', 'someone breaks main once more');
+  git(wt2, 'rm', '-q', 'broken-a.txt');
+  git(wt2, 'commit', '-q', '-m', '2: the first break is gone');
+  const out = e.ok(['report', 'B2', '--done', 'all'], { cwd: wt2 });
+  assert.match(out, /^B2 landed at \w+ · fast red, known \(R\d+\) · /m);
+  assert.match(out, /^not charged for what still fails in fast: it fails on main too \(R\d+\) and is not what card 2 fixes: not ok broken-c\.txt$/m);
+  assert.equal(e.json(['show', 'B2']).fails.filter((f) => f.kind === 'red').length, 0);
+  e.ok(['add', '--tag', 'feature:work', 'side', '--c', '[run] green', '--area', 'side', '--words', 'side']);
+  const wt3 = wtOf(e.ok(['dispatch', '3']));
+  commitFile(wt3, 'side.txt', 'side\n', '3: side');
+  assert.match(e.ok(['report', 'B3', '--done', 'all'], { cwd: wt3 }), /^B3 not charged for fast: it is red on main by itself too \(R\d+\); filed 4 /m);
+}));
+
+test('the batch that fixes a known landing check still goes back for a failure its defect was filed for', withEnv({}, (e) => {
+  namesFailures(e);
+  e.ok(['add', '--tag', 'feature:work', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
+  const wt1 = wtOf(e.ok(['dispatch', '1']));
+  commitFile(e.dir, 'broken-a.txt', 'from outside\n', 'someone breaks main');
+  commitFile(wt1, 'menu.txt', 'menu\n', '1: menu');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt1 });
+  const wt2 = wtOf(e.ok(['dispatch', '2']));
+  commitFile(e.dir, 'broken-c.txt', 'from outside again\n', 'someone breaks main once more');
+  commitFile(wt2, 'fix.txt', 'not the fix\n', '2: a try');
+  assert.match(e.run(['report', 'B2', '--done', 'all'], { cwd: wt2 }).all, /^B2 back to you: landing check fast RED \(R\d+\); main was not touched$/m);
+}));
+
 test('a landing check red on the merge and green on the target alone is charged to the batch as before', withEnv({}, (e) => {
   redWhenBroken(e);
-  e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
+  e.ok(['add', '--tag', 'feature:work', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'broken.txt', 'the batch broke it\n', '1: menu');
   assert.match(e.run(['report', 'B1', '--done', 'all'], { cwd: wt }).all, /^B1 back to you: landing check fast RED \(R1\); main was not touched$/m);
@@ -101,7 +166,7 @@ test('a landing check red on the merge and green on the target alone is charged 
 
 test('a batch is taken over at most takeovers times; the owner raises the setting', withEnv({}, (e) => {
   okCheck(e);
-  e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
+  e.ok(['add', '--tag', 'feature:work', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
   e.ok(['dispatch', '1']);
   assert.equal(e.json(['config']).takeovers, 2);
   e.ok(['takeover', 'B1', '--why', 'one']);
@@ -121,7 +186,7 @@ test('a batch is taken over at most takeovers times; the owner raises the settin
 test('a landing conflict is recorded with the target tip it met', withEnv({}, (e) => {
   okCheck(e);
   e.ok(['set', 'land.auto', 'false', '--words', 'land by hand']);
-  e.ok(['add', 'readme', '--c', '[run] green', '--area', 'r', '--words', 'fix the readme']);
+  e.ok(['add', '--tag', 'feature:work', 'readme', '--c', '[run] green', '--area', 'r', '--words', 'fix the readme']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'README.md', 'from the batch\n', '1: readme');
   assert.match(e.run(['report', 'B1', '--done', 'all'], { cwd: wt }).all, /B1 reported: ready to land/);
@@ -134,7 +199,7 @@ test('a landing conflict is recorded with the target tip it met', withEnv({}, (e
 
 test('a worker started after a conflict with a new target tip is not an attempt; one after the same tip again, or after a red, is', withEnv({}, (e) => {
   okCheck(e);
-  e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
+  e.ok(['add', '--tag', 'feature:work', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
   e.ok(['dispatch', '1']);
   const ctx = engineCtx(e.dir, e.env());
   const batch = () => [...ctx.board().batches.values()][0];
@@ -162,7 +227,7 @@ test('a worker started after a conflict with a new target tip is not an attempt;
 
 test('after two reds, a conflict with a new target tip as the latest return leaves an attempt for the worker that resolves it', withEnv({}, (e) => {
   okCheck(e);
-  e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
+  e.ok(['add', '--tag', 'feature:work', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
   e.ok(['dispatch', '1']);
   const ctx = engineCtx(e.dir, e.env());
   const batch = () => [...ctx.board().batches.values()][0];
@@ -186,7 +251,7 @@ test('after two reds, a conflict with a new target tip as the latest return leav
 
 test('a merge that adds conflict markers goes back to its worker and the target is not touched', withEnv({}, (e) => {
   okCheck(e);
-  e.ok(['add', 'notes', '--c', '[run] green', '--area', 'n', '--words', 'notes']);
+  e.ok(['add', '--tag', 'feature:work', 'notes', '--c', '[run] green', '--area', 'n', '--words', 'notes']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   const pre = git(e.dir, 'rev-parse', 'main');
   commitFile(wt, 'notes.txt', 'top\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> other\n', '1: notes');
@@ -206,7 +271,7 @@ test('a large file and a new binary file land flagged as protection changes unti
   okCheck(e);
   assert.equal(e.json(['config'])['land.size'], 1048576);
   e.ok(['set', 'land.size', '1000', '--words', 'flag files over a kilobyte']);
-  e.ok(['add', 'assets', '--c', '[run] green', '--area', 'a', '--words', 'assets']);
+  e.ok(['add', '--tag', 'feature:work', 'assets', '--c', '[run] green', '--area', 'a', '--words', 'assets']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   fs.writeFileSync(path.join(wt, 'big.txt'), 'x'.repeat(3000));
   fs.writeFileSync(path.join(wt, 'logo.bin'), Buffer.from([0, 1, 2, 3, 0, 255]));
@@ -224,11 +289,11 @@ test('a large file and a new binary file land flagged as protection changes unti
 
 test('a title underlined with seven = signs is not a conflict marker; a lone ======= between real markers is', withEnv({}, (e) => {
   okCheck(e);
-  e.ok(['add', 'license', '--c', '[run] green', '--area', 'docs', '--words', 'license']);
+  e.ok(['add', '--tag', 'feature:work', 'license', '--c', '[run] green', '--area', 'docs', '--words', 'license']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'LICENSE.rst', 'License\n=======\n\nMIT.\n', '1: a license page with a title');
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /^B1 landed at /m);
-  e.ok(['add', 'notes', '--c', '[run] green', '--area', 'notes', '--words', 'notes']);
+  e.ok(['add', '--tag', 'feature:work', 'notes', '--c', '[run] green', '--area', 'notes', '--words', 'notes']);
   const wt2 = wtOf(e.ok(['dispatch', '2']));
   commitFile(wt2, 'notes.txt', 'Changes\n=======\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> other\n', '2: notes');
   assert.match(e.run(['report', 'B2', '--done', 'all'], { cwd: wt2 }).all, /^B2 back to you: conflict markers in notes\.txt:3, notes\.txt:5, notes\.txt:7: /m);
@@ -237,8 +302,8 @@ test('a title underlined with seven = signs is not a conflict marker; a lone ===
 test('a target red by itself holds no batch: both batches land, their work slots are free, and the defect that fixes it is dispatched', withEnv({}, (e) => {
   redWhenBroken(e);
   e.ok(['set', 'wip', '2']);
-  e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
-  e.ok(['add', 'footer', '--c', '[run] green', '--area', 'web', '--words', 'footer']);
+  e.ok(['add', '--tag', 'feature:work', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
+  e.ok(['add', '--tag', 'feature:work', 'footer', '--c', '[run] green', '--area', 'web', '--words', 'footer']);
   const wts = ['1', '2'].map((n) => wtOf(e.ok(['dispatch', n])));
   commitFile(e.dir, 'broken.txt', 'from outside\n', 'someone breaks main');
   wts.forEach((wt, i) => {
@@ -251,15 +316,15 @@ test('a target red by itself holds no batch: both batches land, their work slots
   assert.doesNotMatch(next, /waits: main is red by itself/);
   assert.match(next, /→ minions dispatch 3$/m);
   assert.match(e.ok(['dispatch', '3']), /^B3 open: /m);
-  e.ok(['add', 'header', '--c', '[run] green', '--area', 'top', '--words', 'header']);
+  e.ok(['add', '--tag', 'feature:work', 'header', '--c', '[run] green', '--area', 'top', '--words', 'header']);
   assert.equal(e.run(['dispatch', '4']).code, 0);
-  e.ok(['add', 'side', '--c', '[run] green', '--area', 'side', '--words', 'side']);
+  e.ok(['add', '--tag', 'feature:work', 'side', '--c', '[run] green', '--area', 'side', '--words', 'side']);
   assert.match(e.run(['dispatch', '5']).all, /2 batches are open and wip is 2/);
 }));
 
 test('with no agent on record, next counts attempts from the returns: conflicts with a new tip of the target are free, reds are not', withEnv({}, (e) => {
   okCheck(e);
-  e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
+  e.ok(['add', '--tag', 'feature:work', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
   e.ok(['dispatch', '1']);
   const ctx = engineCtx(e.dir, e.env());
   const batch = () => [...ctx.board().batches.values()][0];
@@ -280,8 +345,8 @@ test('with no agent on record, next counts attempts from the returns: conflicts 
 
 test('an approving verdict on a batch while the target is red by itself lands it and names the known red', withEnv({}, (e) => {
   redWhenBroken(e);
-  e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
-  e.ok(['add', 'pay', '--c', '[run] green', '--area', 'pay', '--class', 'critical', '--words', 'pay']);
+  e.ok(['add', '--tag', 'feature:work', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
+  e.ok(['add', '--tag', 'feature:work', 'pay', '--c', '[run] green', '--area', 'pay', '--class', 'critical', '--words', 'pay']);
   const wt1 = wtOf(e.ok(['dispatch', '1']));
   const wt2 = wtOf(e.ok(['dispatch', '2']));
   commitFile(e.dir, 'broken.txt', 'x\n', 'someone breaks main');
@@ -303,7 +368,7 @@ test('an approving verdict on a batch while the target is red by itself lands it
 test('recording a landing that a stop interrupted removes the checkout and branch when commits came after the report, and keeps those commits under a reference', withEnv({}, (e) => {
   okCheck(e);
   e.ok(['set', 'land.auto', 'false', '--words', 'land by hand']);
-  e.ok(['add', 'half', '--c', '[run] green', '--area', 'c', '--words', 'half']);
+  e.ok(['add', '--tag', 'feature:work', 'half', '--c', '[run] green', '--area', 'c', '--words', 'half']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   const branch = git(wt, 'branch', '--show-current');
   const reported = commitFile(wt, 'c.txt', 'c\n', '1: c');
@@ -326,7 +391,7 @@ test('recording a landing that a stop interrupted removes the checkout and branc
 
 test('conflict markers that are meant to be there are a protection change: the owner clears them with fine and the batch lands', withEnv({}, (e) => {
   okCheck(e);
-  e.ok(['add', 'merge tool fixture', '--c', '[run] green', '--area', 'n', '--words', 'fixture']);
+  e.ok(['add', '--tag', 'feature:work', 'merge tool fixture', '--c', '[run] green', '--area', 'n', '--words', 'fixture']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   const fixture = 'top\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> other\n';
   commitFile(wt, 'fixtures/conflict.txt', fixture, '1: a fixture with a whole conflict');
@@ -353,7 +418,7 @@ test('conflict markers that are meant to be there are a protection change: the o
 
 test('a batch held for its conflict markers is a move for whoever leads the board, not an item of the owner\'s: next offers writing it up and the takeover for leftovers', withEnv({}, (e) => {
   okCheck(e);
-  e.ok(['add', 'notes', '--c', '[run] green', '--area', 'n', '--words', 'notes']);
+  e.ok(['add', '--tag', 'feature:work', 'notes', '--c', '[run] green', '--area', 'n', '--words', 'notes']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'notes.txt', 'top\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> other\n', '1: notes');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
@@ -375,7 +440,7 @@ test('a batch held for its conflict markers is a move for whoever leads the boar
 test('with no takeover left, leftover conflict markers are answered by cancelling the batch', withEnv({}, (e) => {
   okCheck(e);
   e.ok(['set', 'takeovers', '0', '--words', 'no takeovers']);
-  e.ok(['add', 'notes', '--c', '[run] green', '--area', 'n', '--words', 'notes']);
+  e.ok(['add', '--tag', 'feature:work', 'notes', '--c', '[run] green', '--area', 'n', '--words', 'notes']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'notes.txt', 'top\n<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> other\n', '1: notes');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
@@ -384,7 +449,7 @@ test('with no takeover left, leftover conflict markers are answered by cancellin
 
 test('markers the owner cleared in one file do not let markers in another file land', withEnv({}, (e) => {
   okCheck(e);
-  e.ok(['add', 'fixtures', '--c', '[run] green', '--area', 'n', '--words', 'fixtures']);
+  e.ok(['add', '--tag', 'feature:work', 'fixtures', '--c', '[run] green', '--area', 'n', '--words', 'fixtures']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'a.txt', '<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> other\n', '1: a');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
@@ -397,8 +462,8 @@ test('markers the owner cleared in one file do not let markers in another file l
 
 test('a batch reported while the target is red by itself is landed by the engine with the other batches', withEnv({}, (e) => {
   redWhenBroken(e);
-  e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
-  e.ok(['add', 'footer', '--c', '[run] green', '--area', 'web', '--words', 'footer']);
+  e.ok(['add', '--tag', 'feature:work', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
+  e.ok(['add', '--tag', 'feature:work', 'footer', '--c', '[run] green', '--area', 'web', '--words', 'footer']);
   const wt1 = wtOf(e.ok(['dispatch', '1']));
   const wt2 = wtOf(e.ok(['dispatch', '2']));
   commitFile(e.dir, 'broken.txt', 'from outside\n', 'someone breaks main');

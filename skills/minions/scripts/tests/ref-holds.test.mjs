@@ -138,8 +138,9 @@ test('a question with --blocks tag:<t> holds the cards of that series, beside th
 
 test('a reported batch that a question holds does not keep its area closed: another card of the area is offered and dispatched, and the held batch lands once answered', withEnv({}, (e) => {
   board(e);
-  e.ok(['add', 'one', '--c', '[run] green', '--area', 'a', '--words', 'w']);
-  e.ok(['add', 'two', '--c', '[run] green', '--area', 'a', '--words', 'w']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', '[run] green', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'two', '--c', '[run] green', '--area', 'a', '--words', 'w']);
   const batch = worked(e, '1', 'a.txt');
   e.ok(['ask', 'Should this wait for the bank?', ...parts({ blocks: '1' })]);
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: batch.worktree }), /B1 reported, not landed: card 1 is held by Q1/);

@@ -2,7 +2,7 @@ import { byRank } from './state.mjs';
 import { markersHeld, leftoverMove, noOneRefText } from './moves.mjs';
 import { reviewStalled, reviewerRuns } from './engine.mjs';
 import { runnerOf } from './runners.mjs';
-import { awayCards } from './views.mjs';
+import { awayCards, untaggedNote } from './views.mjs';
 import { askedBy, callState, holds } from './calls.mjs';
 import { sessionName } from './moves.mjs';
 import { clockMs } from './clock.mjs';
@@ -48,7 +48,8 @@ function rawThings(ctx) {
 // the cards in consideration of one tag are planned together, so they are one thing; a card of no tag is one of its own
 function consideredGroups(b) {
   const groups = new Map();
-  for (const c of b.cardsIn('considering').sort(byRank)) {
+  // a card taken out of Ready is no lead's call: a call could only bring it back to work
+  for (const c of b.cardsIn('considering').filter((x) => !x.accepted).sort(byRank)) {
     const tag = planTag(b, c);
     const key = tag ? `considering:tag:${tag}` : `considering:${c.id}`;
     if (!groups.has(key)) groups.set(key, { kind: 'considering', key, ref: tag ? null : c.id, tag: tag ?? undefined, group: true, cards: [], about: [] });
@@ -309,10 +310,11 @@ export function settleSituation(ctx, lead) {
       cards,
       text: `${plural(cards.length, 'idea')} wait${cards.length > 1 ? '' : 's'} for a word: ${cards.map(plainOf).join('; ')}.${heard}`,
       moves: [
-        `take into Ready what is about work he commissioned, a defect in it or the finish of it: ${ctx.cmd('accept <cards> --note "…" --line "…"')}`,
-        `put away or drop what is not worth doing: ${ctx.cmd('defer <cards> --why "…" --line "…"')}, ${ctx.cmd('drop <cards> --why "…" --line "…"')}`,
+        `take into Ready what is about work he commissioned, a defect in it or the finish of it, only when a person using the product would plausibly hit it; the note says who hits it and when: ${ctx.cmd('accept <cards> --note "<who using the product hits it, and when>" --line "…"')}`,
+        `put away or drop what is not worth doing, and every case a person using the product would not plausibly hit (one that would never happen, or once a year to one person in a thousand): ${ctx.cmd('defer <cards> --why "…" --line "…"')}, ${ctx.cmd('drop <cards> --why "…" --line "…"')}`,
         `--line is one plain sentence for his daily line of what was taken, put away and dropped, in the language he writes in: what you did with the card and why`,
         `an idea with no plain line gets one, so that he can read it: ${ctx.cmd('edit <card> --plain "…"')}`,
+        ...b.readyUntagged().map((c) => untaggedNote(ctx, c)),
       ],
     };
   }

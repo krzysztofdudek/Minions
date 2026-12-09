@@ -250,7 +250,7 @@ function holds(now, before, at) {
     return before.forEach((x, i) => holds(now[i], x, `${at}[${i}]`));
   }
   for (const [k, v] of Object.entries(before)) holds(now[k], v, `${at}.${k}`);
-  for (const k of Object.keys(now).filter((k) => !(k in before))) assert.ok(['parent', 'ancestors', 'children'].includes(k) && (now[k] === null || (Array.isArray(now[k]) && !now[k].length)), `${at}.${k} is new and empty`);
+  for (const k of Object.keys(now).filter((k) => !(k in before))) assert.ok(k === 'engineTag' ? now[k] === false : ['parent', 'ancestors', 'children'].includes(k) && (now[k] === null || (Array.isArray(now[k]) && !now[k].length)), `${at}.${k} is new and holds nothing`);
 }
 
 test('a record written by 0.3.0, with no parents, reads as 0.3.0 printed it', withEnv({ git: false }, (e) => {

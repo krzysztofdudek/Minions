@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { commitFile, git, withEnv } from './helpers.mjs';
 
-const setup = (e) => e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
+const setup = (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+};
 
 const has = (file) => `node -e "process.exit(require('fs').existsSync('${file}')?0:1)"`;
 
@@ -68,7 +71,7 @@ test('"reproduced": false is taken only from a defect reported stuck', withEnv({
 
 test('a defect with a check of its own and no red run of it on the target is named as waiting, and no dispatch is offered', withEnv({}, (e) => {
   setup(e);
-  e.ok(['add', 'the search box jumps', '--kind', 'defect', '--c', '[run] the search box stays on its row', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'the search box jumps', '--kind', 'defect', '--c', '[run] the search box stays on its row', '--words', 'w']);
   const next = e.ok(['next']);
   assert.match(next, /1 ready defect card waits for its fault to be shown, and no worker is given it until a probe shows it: 1/);
   assert.doesNotMatch(next, /dispatch 1\b/);
@@ -77,7 +80,7 @@ test('a defect with a check of its own and no red run of it on the target is nam
 
 test('a defect whose probe passes on the target is named as waiting once a run has shown it passes', withEnv({}, (e) => {
   setup(e);
-  e.ok(['add', 'the search box jumps', '--kind', 'defect', '--probe', has('fixed.txt'), '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'the search box jumps', '--kind', 'defect', '--probe', has('fixed.txt'), '--words', 'w']);
   commitFile(e.dir, 'fixed.txt', 'x\n', 'the fix');
   assert.match(e.ok(['next']), /dispatch 1\b/);
   assert.equal(e.run(['dispatch', '1']).code, 1);
@@ -89,7 +92,7 @@ test('a defect whose probe passes on the target is named as waiting once a run h
 
 test('a defect whose probe is red on the target is offered for dispatch and not named as waiting', withEnv({}, (e) => {
   setup(e);
-  e.ok(['add', 'the search box jumps', '--kind', 'defect', '--probe', has('fixed.txt'), '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'the search box jumps', '--kind', 'defect', '--probe', has('fixed.txt'), '--words', 'w']);
   const next = e.ok(['next']);
   assert.match(next, /dispatch 1\b/);
   assert.doesNotMatch(next, /waits for its fault to be shown/);
@@ -97,7 +100,7 @@ test('a defect whose probe is red on the target is offered for dispatch and not 
 
 test('a defect its worker could not reproduce is named as waiting until a probe is added', withEnv({}, (e) => {
   setup(e);
-  e.ok(['add', 'the search box jumps', '--kind', 'defect', '--probe', has('fixed.txt'), '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'the search box jumps', '--kind', 'defect', '--probe', has('fixed.txt'), '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'stuck', note: 'the steps of the card show no fault', reproduced: false } } }) });
   e.ok(['answer', 'Q1', 'look at the steps again']);
@@ -124,7 +127,7 @@ test('a probe that fails with an exit other than 1 shows no fault: it is not reg
 test('a defect whose probe fails on the target for another reason than its fault is not given to a worker, and the refusal names that run', withEnv({}, (e) => {
   setup(e);
   commitFile(e.dir, 'helper.txt', 'x\n', 'the helper');
-  e.ok(['add', 'the search box jumps', '--kind', 'defect', '--probe', looks('fixed.txt'), '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'the search box jumps', '--kind', 'defect', '--probe', looks('fixed.txt'), '--words', 'w']);
   git(e.dir, 'rm', '-q', 'helper.txt');
   git(e.dir, 'commit', '-q', '-m', 'the helper goes');
   const r = e.run(['dispatch', '1']);

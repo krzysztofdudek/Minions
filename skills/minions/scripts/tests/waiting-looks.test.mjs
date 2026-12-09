@@ -58,7 +58,7 @@ test('a card that waits for the fix of a blocker is left to that fix, and the ne
   setup(e);
   e.ok(['add', 'page', '--c', '[see] reads well', '--words', 'w']);
   land(e, 1, 'B1');
-  verdict(e, 'V1', e.ok(['review', '--debt']), [{ title: 'no footer', plain: 'The page ends without its footer.', why: 'seen', blocks: true, probe: probeScript(e, 'red.mjs', 'process.exit(1)\n'), about: 1 }]);
+  verdict(e, 'V1', e.ok(['review', '--debt']), [{ breaks: { card: 1, quote: 'reads well' }, title: 'no footer', plain: 'The page ends without its footer.', why: 'seen', blocks: true, probe: probeScript(e, 'red.mjs', 'process.exit(1)\n'), about: 1 }]);
   assert.equal(column(e, 1), 'checking');
   assert.equal(e.run(['review', '--debt']).code, 1);
   e.ok(['drop', '2', '--why', 'no footer wanted', '--words', 'no footer wanted']);

@@ -62,7 +62,7 @@ test('a standing probe red on the target by itself too lets the batch land, file
   e.ok(['add', 'footer', '--c', '[run] green', '--area', 'web', '--words', 'footer']);
   const out4 = e.ok(['dispatch', '4']);
   const wt4 = wtOf(out4);
-  assert.match(e.ok(['brief', 'B3'], { cwd: wt4 }), /^## Red on the target, known and being fixed\nstanding probe P1 is red on main since \w+: card 3 fixes it\. It is not yours: a run of it that fails is not charged to you, and it is not filed again\.$/m);
+  assert.match(e.ok(['brief', 'B3'], { cwd: wt4 }), /^## Red on the target, known and being fixed\nstanding probe P1 is red on main since \w+: card 3 fixes it\. What it fails on main is not yours: it is not charged to you and not filed again; a test in it that fails with your work and not on main is yours\.$/m);
   commitFile(wt4, 'footer.txt', 'footer\n', '4: footer');
   const r4 = e.run(['report', 'B3', '--done', 'all'], { cwd: wt4 }).all;
   assert.match(r4, /^B3 landed at \w+ · fast green in .* · probes 0\/1 · /m);
@@ -119,4 +119,20 @@ test('a check red on the target again while the defect filed for it is still ope
   assert.match(b3.out, /^B3 not charged for fast: it is red on main by itself too \(R\d+\); card 2 fixes it already; it holds no landing until it is green on main again$/m);
   assert.equal(e.events().filter((x) => x.do === 'card.add').length, 4);
   assert.deepEqual(e.json(['board']).known.map((k) => [k.check, k.card]), [['fast', 2]]);
+}));
+
+test('with no engine tags listed, the engine still takes the defect filed for a check red on the target, and no other untagged card', withEnv({}, (e) => {
+  standingProbe(e);
+  git(e.dir, 'rm', '-q', 'a.txt');
+  git(e.dir, 'commit', '-q', '-m', 'someone takes a out of main');
+  e.ok(['add', 'menu', '--c', '[run] green', '--area', 'ui', '--words', 'menu']);
+  landCard(e, 2, (wt) => commitFile(wt, 'menu.txt', 'menu\n', '2: menu'));
+  assert.equal(e.json(['show', '3']).kind, 'defect');
+  e.ok(['add', 'footer', '--c', '[run] green', '--area', 'web', '--words', 'footer']);
+  const moves = () => e.json(['next']).moves.map((m) => m.cmd).join('\n');
+  assert.match(moves(), /dispatch 3\b/, 'no list: the defect is taken');
+  assert.doesNotMatch(moves(), /dispatch 4\b/, 'no list: an ordinary untagged card is not');
+  e.ok(['set', 'engine.tags', 'release:0.4.0', '--words', 'the release is on']);
+  assert.match(moves(), /dispatch 3\b/, 'a list that leaves the defect out takes it all the same');
+  assert.doesNotMatch(moves(), /dispatch 4\b/);
 }));

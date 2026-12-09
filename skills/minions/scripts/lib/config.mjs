@@ -1,5 +1,6 @@
 import { OUTPUTS } from './agentlog.mjs';
 import { parseEntry } from './agents.mjs';
+import { canonTag, tagProblem } from './tags.mjs';
 
 export const PRESETS = {
   fast: { routine: 'none', standard: 'none', critical: 'before' },
@@ -24,6 +25,7 @@ const FIXED = {
   'land.check': {},
   'land.probes': { values: ['all', 'batch'] },
   'probes.when': { type: 'when' },
+  'probes.recent': { def: 50, type: 'int', min: 1 },
   'land.auto': { def: true, type: 'bool' },
   'land.size': { def: 1048576, type: 'int' },
   'land.parallel': { def: 4, type: 'int' },
@@ -60,7 +62,13 @@ const FIXED = {
   'remote.pause': { def: 5, type: 'int' },
   'remote.timeout': { def: 60, type: 'int' },
   'engine.gap': { def: 5, type: 'int' },
+  'engine.tags': { def: null, type: 'tags' },
+  'sift.cmd': { def: null, type: 'command' },
+  'sift.timeout': { def: 120, type: 'int', min: 1 },
 };
+
+const ADDRESS = /[a-z][a-z0-9+.-]*:\/\/|\blocalhost:\d|\b\d{1,3}(?:\.\d{1,3}){3}\b/i;
+const KEY = /\b(?:sk|pk|rk|ghp|gho|ghs|xox[abprs])[-_][A-Za-z0-9_-]{8,}|\bbearer\s+[^\s'"$]+|\b(?:api[-_]?key|token|secret|password|passwd)\s*[=:]\s*['"]?[^\s'"$]+|(?:^|[\s'"=:])(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{32,}(?=$|[\s'"])/i;
 
 export const REPO_NAME = /^[A-Za-z0-9_.-]+$/;
 const BRANCH = /^[A-Za-z0-9_][A-Za-z0-9_./-]*$/;
@@ -123,9 +131,19 @@ export function parseValue(key, raw) {
   } else if (spec.type === 'int' || spec.type === 'num') {
     v = Number(raw);
     if (!Number.isFinite(v) || v < 0 || (spec.type === 'int' && !Number.isInteger(v))) return { error: `${key} is a number` };
+    if (spec.min && v < spec.min) return { error: `${key} is ${spec.min} or more` };
   } else if (spec.type === 'when') {
     v = whenValue(raw);
     if (v == null) return { error: `${key} is landing (before every landing), release (only before a release) or a number N (every N landings)` };
+  } else if (spec.type === 'tags') {
+    const list = String(raw).split(/[\s,]+/).filter(Boolean);
+    if (!list.length || (list.length === 1 && list[0] === 'none')) return { value: null };
+    const problem = list.map((t) => tagProblem(t)).find(Boolean);
+    if (problem) return { error: `${key}: ${problem}` };
+    v = [...new Set(list.map((t) => canonTag(t)))];
+  } else if (spec.type === 'command') {
+    if (raw === 'none' || !String(raw).trim()) return { value: null };
+    if (ADDRESS.test(raw) || KEY.test(raw)) return { error: `${key} names a command with no address and no key in it: every setting is kept in the record, which goes where the repository goes; let the command read the address and the key from its own environment` };
   } else if (spec.type === 'branch') {
     if (!BRANCH.test(raw) || /\.\.|\/\/|\/\.|\.lock$|[./]$/.test(raw)) return { error: `${key} is the name of a branch, such as next, or none` };
   } else if (spec.values && !spec.values.includes(raw)) {
