@@ -51,10 +51,23 @@ jobs:
         shell: bash
         env:
           MINIONS_TEST_PROCESSES: 1
-      # The state tests time each answer against 200 ms. Beside the other test files, one per core, the runner's few cores are
-      # all busy and the test process waits for a core for up to 200 ms, so these tests run after them, alone, once per system and Node.
-      - if: ${{ !cancelled() && startsWith(matrix.on.shard, '1/') }}
-        run: node --test --test-concurrency=1 --test-timeout=900000 skills/minions/scripts/tests/state-worker.test.mjs
+  # The state tests time each answer against 200 ms, so they run on a runner of their own: on the runner that has just run its share of the
+  # suite, other work there takes all three cores of a macOS runner while the test process idles, and holds its one thread for 200 ms and more.
+  state:
+    name: test (${{ matrix.os }}, ${{ matrix.node }}, state)
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22]
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: git config --global user.name ci && git config --global user.email ci@example.com
+      - run: node --test --test-concurrency=1 --test-timeout=900000 skills/minions/scripts/tests/state-worker.test.mjs
         shell: bash
         env:
           MINIONS_TEST_PROCESSES: 1
