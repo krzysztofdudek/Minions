@@ -328,3 +328,23 @@ test('a worker the engine starts is told its agent number and that a question go
   assert.doesNotMatch(runnerPrompt('worker', 'B1'), /agent number/);
   assert.equal(runnerPrompt('reviewer', 'V1', '', null, 'A7'), runnerPrompt('reviewer', 'V1'));
 });
+
+test('a worker brief of a board with a full check says nothing about GitHub, unless a decision says where the whole suite runs', withEnv({}, (e) => {
+  e.ok(['init', 'the goal of the board', '--words', 'go', '--check', `full=${script(e, 'full.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['add', 'first card', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['dispatch', '1']);
+  assert.doesNotMatch(e.ok(['brief', 'B1']), /GitHub/);
+  e.ok(['decide', 'No agent runs the whole test suite on this machine; it runs on GitHub', '--scope', 'all']);
+  e.ok(['add', 'second card', '--c', 'works', '--area', 'b', '--words', 'w']);
+  e.ok(['dispatch', '2']);
+  const brief = e.ok(['brief', 'B2']);
+  assert.match(brief, /No agent runs the whole test suite on this machine; it runs on GitHub/);
+  assert.doesNotMatch(brief, /gh run list, gh run view/);
+}));
+
+test('a worker brief of a board with no full check says nothing about GitHub', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'flags card', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['dispatch', '1']);
+  assert.doesNotMatch(e.ok(['brief', 'B1']), /GitHub/);
+}));

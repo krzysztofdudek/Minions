@@ -7,7 +7,7 @@ import { SCRIPT } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
 import { head, dirtyFiles, topLevel, commonDir } from './git.mjs';
 import { adoptLock, dirLock, ownerOnlyDir, groupAlive, pidAlive, stopGroup, randomBase36, readJson, tailLines, writeJson, short, secs, samePath, readText, sha256File, busyLoad, busyText, CALM_POLL_MS, shq } from './util.mjs';
-import { ensureDevBox } from './containers.mjs';
+import { ensureDevBox, imageTagsOf, lockImageTags, removeImages } from './containers.mjs';
 import { splitId } from './ids.mjs';
 import { gapDuring } from './rounds.mjs';
 import { clockMs, realMs } from './clock.mjs';
@@ -85,6 +85,15 @@ export function probeBox(root, dir, probes = probesDir(root), { inside = fs.exis
   const outside = folders.filter((f) => relativeTo(top, f) === null);
   const mounts = outside.filter((f) => !outside.some((g) => g !== f && relativeTo(g, f) !== null));
   return { top, root: realFolder(root), probes: realFolder(probes), dir: realFolder(dir), mounts };
+}
+
+// the folders outside a checkout that its dev container must hold at their own paths, the ones that exist: the board's root and probes
+// folders and a worktree's git folder. The tool never makes a container again that lacks one, so the test run that makes it holds them all
+export function outsideFolders(root, dir) {
+  const top = realFolder(topLevel(dir));
+  if (!top) return [];
+  const folders = [...new Set([root, root ? probesDir(root) : null, commonDir(top)].filter(Boolean).map(realFolder))];
+  return folders.filter((f) => relativeTo(top, f) === null && fs.existsSync(f));
 }
 
 export function containerCommand(box, template, env = {}, timeout) {
@@ -304,6 +313,8 @@ export async function execMain(arg, parent = null) {
   if (copy && spec.probeOnCopy) spec.cmd = copyProbeCommand(spec.probeOnCopy, copy.wt) ?? spec.cmd;
   const temp = spec.check === 'probe' ? fs.mkdtempSync(path.join(os.tmpdir(), 'minions-probe-')) : null;
   const mark = spec.check ? runMarkFor(spec.set?.MINIONS_ROOT ?? '') : null;
+  const imageTags = spec.check === 'probe' ? imageTagsOf(spec.cmd) : [];
+  const unlockImages = imageTags.length ? lockImageTags(imageTags) : () => {};
   const result = await new Promise((done) => {
     let timedOut = false;
     let child;
@@ -365,6 +376,9 @@ export async function execMain(arg, parent = null) {
       // what the command started can still run after the command ended, so the result waits until its group and its marked processes are gone
       Promise.resolve(stopping).then(() => endMarked(mark)).then(() => resolve(outcome));
     });
+  }).finally(() => {
+    removeImages(imageTags);
+    unlockImages();
   });
   if (temp) await removeTempFolder(temp).catch((err) => fs.writeSync(fd, `minions: could not remove the temporary folder ${temp}: ${err.message}\n`));
   if (copy) {
