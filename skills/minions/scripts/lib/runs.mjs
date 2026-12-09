@@ -12,6 +12,7 @@ import { gapDuring } from './rounds.mjs';
 import { clockMs, realMs } from './clock.mjs';
 import { openPlainCall } from './plain.mjs';
 import { reserveCheckCopy, makeCheckCopy, endCheckCopy } from './batches.mjs';
+import { RUN_MARK, runMarkFor, markedPids, signalMarked } from './marks.mjs';
 
 const UNCAUGHT_HOOK = fileURLToPath(new URL('./uncaught.cjs', import.meta.url));
 
@@ -80,7 +81,26 @@ function groupRuns(pgid) {
   }
 }
 
-function stopTree(child) {
+// told to stop with SIGTERM: what still runs when the grace is over is killed, and the stop ends when nothing is left
+function stopWhile(still, kill) {
+  return new Promise((done) => {
+    const finish = () => {
+      clearTimeout(late);
+      clearInterval(look);
+      done();
+    };
+    const late = setTimeout(() => {
+      kill();
+      finish();
+    }, STOP_GRACE_MS);
+    const look = setInterval(() => {
+      if (!still()) finish();
+    }, STOP_LOOK_MS);
+  });
+}
+
+// a process that left the command's group (a detached one) keeps the run's mark, so it is stopped with the rest
+function stopTree(child, mark) {
   if (process.platform === 'win32' || !child.pid) {
     killTree(child.pid);
     return Promise.resolve();
@@ -89,22 +109,19 @@ function stopTree(child) {
     process.kill(-child.pid, 'SIGTERM');
   } catch {
     killTree(child.pid);
-    return Promise.resolve();
   }
-  return new Promise((done) => {
-    const finish = () => {
-      clearTimeout(late);
-      clearInterval(look);
-      done();
-    };
-    const late = setTimeout(() => {
-      killTree(child.pid);
-      finish();
-    }, STOP_GRACE_MS);
-    const look = setInterval(() => {
-      if (!groupRuns(child.pid)) finish();
-    }, STOP_LOOK_MS);
+  signalMarked(mark, 'SIGTERM');
+  return stopWhile(() => groupRuns(child.pid) || markedPids(mark).length > 0, () => {
+    killTree(child.pid);
+    signalMarked(mark, 'SIGKILL');
   });
+}
+
+// a command that ended on its own can leave what it started running: whatever still carries its mark ends with it
+function endMarked(mark) {
+  if (!markedPids(mark).length) return Promise.resolve();
+  signalMarked(mark, 'SIGTERM');
+  return stopWhile(() => markedPids(mark).length > 0, () => signalMarked(mark, 'SIGKILL'));
 }
 
 export function execSpecFile(arg, env = process.env) {
@@ -196,6 +213,7 @@ export async function execMain(arg, parent = null) {
     }
   }
   const temp = spec.check === 'probe' ? fs.mkdtempSync(path.join(os.tmpdir(), 'minions-probe-')) : null;
+  const mark = spec.check ? runMarkFor(spec.set?.MINIONS_ROOT ?? '') : null;
   const result = await new Promise((done) => {
     let timedOut = false;
     let child;
@@ -212,7 +230,8 @@ export async function execMain(arg, parent = null) {
       const own = withAgentEnv(withoutCode(process.env), spec.set, spec.bin);
       if (parent && spec.set?.MINIONS_ROOT) own[STARTER] = `${parent}@${spec.set.MINIONS_ROOT}`;
       const scoped = temp ? { ...own, TMPDIR: temp, TMP: temp, TEMP: temp } : own;
-      const env = code ? { ...scoped, MINIONS_REVIEW_CODE: code } : watch ? withUncaughtHook(scoped, watch) : scoped;
+      const marked = mark ? { ...scoped, [RUN_MARK]: mark } : scoped;
+      const env = code ? { ...marked, MINIONS_REVIEW_CODE: code } : watch ? withUncaughtHook(marked, watch) : marked;
       const input = spec.input != null ? fill(spec.input) : null;
       const opts = { cwd: copy ? copy.wt : spec.cwd, env, stdio: [input != null ? 'pipe' : 'ignore', fd, fd], detached: process.platform !== 'win32' && !inGroup, windowsHide: true, windowsVerbatimArguments: !!spec.verbatim };
       child = Array.isArray(spec.argv) ? spawn(fill(spec.argv[0]), spec.argv.slice(1).map(fill), opts) : spawn(spec.cmd, { ...opts, shell: spec.shell || true });
@@ -228,7 +247,7 @@ export async function execMain(arg, parent = null) {
     }
     let stopping = null;
     const stop = () => {
-      stopping ??= stopTree(child);
+      stopping ??= stopTree(child, mark);
     };
     const unwatch = onParentGone(parent, () => {
       orphaned = true;
@@ -253,8 +272,8 @@ export async function execMain(arg, parent = null) {
       if (timer) clearTimeout(timer);
       if (timedOut) fs.writeSync(fd, `\nminions: stopped after ${spec.timeout} s (timeout)\n`);
       const outcome = { exit: timedOut ? 124 : code ?? (signal ? 128 : 1), signal: signal ?? null, timedOut };
-      // what the command started can still run after the command ended, so the result waits until its group is empty
-      Promise.resolve(stopping).then(() => resolve(outcome));
+      // what the command started can still run after the command ended, so the result waits until its group and its marked processes are gone
+      Promise.resolve(stopping).then(() => endMarked(mark)).then(() => resolve(outcome));
     });
   });
   if (temp) await removeTempFolder(temp).catch((err) => fs.writeSync(fd, `minions: could not remove the temporary folder ${temp}: ${err.message}\n`));
