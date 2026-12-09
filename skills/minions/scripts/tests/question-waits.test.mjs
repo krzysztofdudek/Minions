@@ -208,3 +208,49 @@ test('a stopped card made to wait for a card its own batch already has done does
   assert.equal(e.json(['show', '2']).column, 'done');
   assert.equal(of(e, 'batch.land').length, 1);
 }));
+
+function prBoard(e) {
+  const check = script(e, 'check.mjs', 'process.exit(0);\n');
+  const origin = path.join(e.base, 'origin.git');
+  git(e.base, 'clone', '-q', '--bare', e.dir, origin);
+  git(e.dir, 'remote', 'add', 'origin', origin);
+  git(e.dir, 'fetch', '-q', 'origin');
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['set', 'deliver', 'pr', '--words', 'pull requests']);
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'make the page']);
+}
+
+function stopOnCardOne(e, wt2) {
+  commitFile(wt2, 'style.txt', 'bold\n', '2: style');
+  fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'B2.json'), JSON.stringify({ cards: { 2: { state: 'stuck', note: 'card 2 can be checked only once card 1 is done' } } }));
+  e.ok(['report', 'B2'], { cwd: wt2 });
+  assert.equal(e.json(['show', 'B2']).state, 'back');
+  e.ok(['edit', '2', '--after', '1', '--words', 'it waits for the page']);
+  e.ok(['answer', 'Q1', 'it waits for card 1']);
+}
+
+test('a stopped card made to wait for a card whose batch waits in a pull request it does not stand on rests its batch, whose checkout lacks that work', withEnv({}, (e) => {
+  prBoard(e);
+  e.ok(['add', '--tag', 'feature:work', 'a style for the page', '--c', '[run] green', '--area', 'styles', '--words', 'style it']);
+  const wt1 = wtOf(e.ok(['dispatch', '1']));
+  const wt2 = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt1, 'page.txt', 'the page\n', '1: page');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt1 });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  stopOnCardOne(e, wt2);
+  assert.match(e.ok(['next']), /B2 waits: card 2 waits for card 1/);
+}));
+
+test('a stopped card made to wait for a card whose pull request its batch stands on does not rest the batch: that work is in its checkout', withEnv({}, (e) => {
+  prBoard(e);
+  const wt1 = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt1, 'page.txt', 'the page\n', '1: page');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt1 });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  e.ok(['add', '--tag', 'feature:work', 'a style for the page', '--c', '[run] green', '--area', 'styles', '--after', '1', '--words', 'style it']);
+  const wt2 = wtOf(e.ok(['dispatch', '2']));
+  assert.ok(fs.existsSync(path.join(wt2, 'page.txt')));
+  stopOnCardOne(e, wt2);
+  assert.doesNotMatch(e.ok(['next']), /B2 waits: card 2 waits for card 1/);
+}));

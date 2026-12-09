@@ -978,15 +978,21 @@ export class Board {
   }
 
   // a worker's stop answered by a wait for another card: the batch rests until that card is done;
-  // a card of the batch itself lands only with it, so a wait on one never makes the batch rest
+  // only a card the batch already has (its own, or one of a batch it stands on) is no reason to rest,
+  // since a batch is never restacked after it opens
   cardWait(batch) {
     const f = batch.lastBack;
     if (!['open', 'back'].includes(batch.state) || f?.kind !== 'question' || f.n < (batch.reports.at(-1)?.n ?? 0)) return null;
     const reported = batch.reports.at(-1)?.cards ?? {};
     const open = this.cardsOf(batch.active).filter((c) => reported[c.id]?.state !== 'done');
+    const has = (card) => {
+      if (batch.active.includes(card.id)) return true;
+      const pr = this.prOf(card);
+      return !!pr && this.below(pr, batch);
+    };
     let first = null;
     for (const card of open) {
-      const x = this.dispatchBlockers(card).find((y) => y.kind === 'after' && !batch.active.includes(y.card.id));
+      const x = this.blockers(card).find((y) => y.kind === 'after' && !has(y.card));
       if (!x) return null;
       first ??= { card, on: x.card };
     }
