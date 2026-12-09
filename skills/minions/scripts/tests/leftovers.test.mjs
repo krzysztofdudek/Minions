@@ -80,7 +80,7 @@ test('leftovers: one pass of the engine removes what ended work left, keeps work
 
     const out = e.ok(['_engine', '--once'], { env });
     const counts = ['1 checkout', '1 branch', ...(DOCKER ? ['1 container'] : []), '1 test folder', ...(LINUX ? ['1 process'] : [])].join(', ');
-    assert.match(out, new RegExp(`${AT}leftovers of ended work: removed ${counts} · kept 2 checkouts with work in it$`, 'm'));
+    assert.match(out, new RegExp(`${AT}leftovers of ended work: removed ${counts} · kept 2 checkouts with work in it$`, 'm'), `the pass printed:\n${out}\nthe dry run before it listed:\n${before.out}`);
     assert.equal(out.split('\n').filter((l) => l.includes('leftovers of ended work')).length, 1);
     assert.ok(!fs.existsSync(b1.worktree), 'the landed batch\'s checkout is removed');
     assert.ok(!branchesOf(e).includes(b1.branch), 'and its branch');
