@@ -5,7 +5,7 @@ const ORDER = ['br', 'gzip'];
 const STILL = { br: 9, gzip: 9 };
 export const MOVING = { br: 4, gzip: 6 };
 
-export function encodingOf(header) {
+export function encodingOf(header, order = ORDER) {
   const q = new Map();
   for (const part of String(header ?? '').toLowerCase().split(',')) {
     const [name, ...params] = part.split(';').map((x) => x.trim());
@@ -13,7 +13,7 @@ export function encodingOf(header) {
     if (name) q.set(name, weight ? Number(weight.slice(2)) : 1);
   }
   const of = (name) => q.get(name) ?? q.get('*') ?? 0;
-  return ORDER.filter((name) => of(name) > 0).sort((x, y) => of(y) - of(x))[0] ?? null;
+  return order.filter((name) => of(name) > 0).sort((x, y) => of(y) - of(x))[0] ?? null;
 }
 
 export function packed(data, encoding, level) {
