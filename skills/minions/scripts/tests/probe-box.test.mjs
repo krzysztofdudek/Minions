@@ -37,6 +37,10 @@ function shimPath() {
   const file = path.join(bin, 'devcontainer');
   fs.writeFileSync(file, '#!/bin/sh\ncase "$1" in\n  up) [ -n "$UP_FAILS" ] && exit 1; exit 0 ;;\n  exec) shift; [ "$1" = --workspace-folder ] && { cd "$2" || exit 1; shift 2; }; while [ "$1" = --remote-env ]; do export "$2"; shift 2; done; exec "$@" ;;\n  *) exit 2 ;;\nesac\n');
   fs.chmodSync(file, 0o755);
+  // the container's timeout(1) bounds a probe there; a macOS host has none, so this stand-in only runs the command
+  const limit = path.join(bin, 'timeout');
+  fs.writeFileSync(limit, '#!/bin/sh\n[ "$1" = -k ] && shift 2\nshift\nexec "$@"\n');
+  fs.chmodSync(limit, 0o755);
   return `${bin}${path.delimiter}${process.env.PATH}`;
 }
 
