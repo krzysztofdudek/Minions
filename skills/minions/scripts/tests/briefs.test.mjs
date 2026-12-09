@@ -348,7 +348,7 @@ test('a worker brief of a board with no full check says nothing about GitHub', w
   assert.doesNotMatch(e.ok(['brief', 'B1']), /GitHub/);
 }));
 
-test('printing a worker brief starts no dev container and no Docker process', withEnv({}, (e) => {
+test('printing a worker brief starts no dev container and no Docker process', { skip: process.platform === 'win32' && 'a stub run by its shebang line' }, withEnv({}, (e) => {
   commitFile(e.dir, '.devcontainer/devcontainer.json', '{ "name": "brief" }\n', 'a dev container for the checkout');
   setup(e);
   const pr = probeScript(e, 'p.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('g.txt') ? 0 : 1);\n");
