@@ -4,8 +4,14 @@ cd "$(dirname "$0")/.."
 # the whole suite runs on GitHub only: without test files it is refused here, and GitHub Actions (which sets GITHUB_ACTIONS) runs it
 if [ "${GITHUB_ACTIONS:-}" != true ]; then
   named=
+  skip=
   for arg in "$@"; do
-    case "$arg" in -*) ;; *) named=1; break ;; esac
+    if [ -n "$skip" ]; then skip=; continue; fi
+    case "$arg" in
+      --test-name-pattern|--test-skip-pattern|--test-reporter|--test-reporter-destination|--test-concurrency|--test-timeout|--test-shard|--import|--require|--loader) skip=1 ;;
+      -*) ;;
+      *) named=1; break ;;
+    esac
   done
   [ -n "$named" ] || { echo "the whole test suite runs on GitHub, not on this machine: push the branch and read its CI run there (gh run list --branch <branch>, gh run view <run>). Here run only the test files your change touches: scripts/test.sh <files>" >&2; exit 1; }
 fi
