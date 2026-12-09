@@ -1395,6 +1395,7 @@ function queueItem(w) {
   if (w.kind === 'question' || w.kind === 'stalled') id = w.label;
   else if (w.kind === 'markers') id = 'markers-' + w.label;
   else if (w.kind === 'merge') id = 'merge-' + w.label;
+  else if (w.kind === 'look') id = 'look-' + w.label;
   else if (w.kind === 'away') id = 'away-' + w.repo;
   else if (w.kind === 'tick') id = w.tag ? 'S-' + w.tag : 'T' + w.label;
   else if (w.kind === 'considering') id = 'considering';
@@ -1998,7 +1999,7 @@ function renderHeader() {
   }
 }
 
-const KIND = { task: ['Your task', 'check'], stop: ['Work stopped', 'pause'], question: ['Question', 'question'], tick: ['Your tick', 'tick'], idea: ['Idea', 'ideas'], merge: ['To merge', 'check'], change: ['Change above', 'ideas'] };
+const KIND = { task: ['Your task', 'check'], stop: ['Work stopped', 'pause'], question: ['Question', 'question'], tick: ['Your tick', 'tick'], idea: ['Idea', 'ideas'], merge: ['To merge', 'check'], look: ['Shown result', 'check'], change: ['Change above', 'ideas'] };
 function kindOf(w) { return w.tick ? 'tick' : KIND[w.kind] ? w.kind : 'question'; }
 function itemName(w) { return w.stop ? (w.stop === 'engine' ? 'engine' : w.stop === 'credit' ? 'credit' : w.name || w.label) : w.name || w.label || w.item || ''; }
 function itemTitle(w) {
@@ -2060,6 +2061,7 @@ function whyHtml(w) {
   if (w.kind === 'question' && w.parts && w.parts.complete && w.parts.context) return '<section class="sec"><h3 class="lbl">' + (w.tick ? 'Why' : 'What it is about') + '</h3><p data-k="ctx">' + esc(w.parts.context) + '</p></section>';
   if (w.kind === 'idea') return '<section class="sec"><h3 class="lbl">Why</h3><p data-k="idea-title">Card ' + esc(w.card) + ': ' + esc(w.title) + '</p>' + (w.why ? '<p class="muted" data-k="idea-why">' + esc(w.why) + '</p>' : '') + '</section>';
   if (w.kind === 'task') return '<section class="sec"><h3 class="lbl">Why</h3><p data-k="task-why">' + (w.plain ? 'Card ' + esc(w.task) + ': ' + esc(w.title) + '. ' : '') + esc(w.why || 'Only you can do it.') + (w.proposed ? ' <span class="muted">Proposed by ' + esc(whoText(w.by) || 'an agent') + '.</span>' : '') + '</p></section>';
+  if (w.kind === 'look') return '<section class="sec"><h3 class="lbl">Why</h3><p data-k="look-why">' + esc(w.title) + ' is done. Its result stays on the branch ' + esc(w.branch) + ' until you have looked at it.</p></section>';
   if (w.kind === 'merge') return '<section class="sec"><h3 class="lbl">Why</h3><p>Its checks passed and it can be merged' + (w.look ? ': ' + lookHtml(w.lookParts, w.look) : '') + '. Nobody merges it but you.</p></section>';
   if (w.stop === 'credit') { const h = w.hold, here = (iso) => (sameDay(ms(iso), now()) ? '' : dayLabel(ms(iso)) + ' ') + clock(ms(iso)); return '<section class="sec"><h3 class="lbl">Why</h3><p>' + esc(cap(String(h.unzoned || '').replace(/\{(since|next|to)\}/g, (all, k) => (h[k] ? here(h[k]) : all)))) + '.</p></section>'; }
   if (w.stop === 'engine') return '<section class="sec"><h3 class="lbl">Why</h3><p>Nobody starts new work while the engine is off. Agents that run now finish what they do.</p></section>';
@@ -3567,7 +3569,7 @@ function vReq() {
   const gone = S.reqKey && rec && rec.err ? '<p class="gone" data-k="q-gone">The ' + esc(qName(S.reqKey)) + ' is not in the tree: ' + esc(rec.err) + '.</p>' : '';
   return gone + '<div class="boardmain planmain" id="reqmain"><section class="pane plan-p" aria-label="Requirements"><div class="pane-b" id="req-b" data-scroll="req" data-list="req">' + tree + own + '</div></section>' + reqDetails() + '</div>';
 }
-function qTurnId(w) { return w.kind === 'question' ? w.label : w.kind === 'idea' ? 'idea-' + w.label : w.kind === 'change' ? 'change-' + w.label : w.kind === 'merge' ? 'merge-' + w.label : w.kind === 'tick' ? 'T' + w.label : w.label; }
+function qTurnId(w) { return w.kind === 'question' ? w.label : w.kind === 'idea' ? 'idea-' + w.label : w.kind === 'change' ? 'change-' + w.label : w.kind === 'merge' ? 'merge-' + w.label : w.kind === 'look' ? 'look-' + w.label : w.kind === 'tick' ? 'T' + w.label : w.label; }
 function qSec(k, label, n, body, cap) { return '<section data-k="' + k + '"><span class="lbl">' + esc(label) + (n != null ? ' · ' + n : '') + '</span>' + (cap ? '<p class="cap">' + esc(cap) + '</p>' : '') + body + '</section>'; }
 function qUntil(u) { return !u ? '' : u.day ? 'until ' + u.day : u.tag ? 'until the tag ' + u.tag + ' closes' : u.words ? 'until “' + u.words + '”' : u.card != null ? 'until card ' + u.card + ' is done' : ''; }
 function qWho(by, words) { return by === 'owner' ? 'your words' + (words ? ' “' + words + '”' : '') : 'by ' + agentWord(by); }
