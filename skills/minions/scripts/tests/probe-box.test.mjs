@@ -195,7 +195,7 @@ case "$1" in
   *) exit 2 ;;
 esac
 `, { mode: 0o755 });
-  for (const name of ['docker', 'devcontainer']) markRunnable(path.join(bin, name));
+  for (const name of ['docker', 'devcontainer', 'timeout']) markRunnable(path.join(bin, name));
   // the tool starts docker itself, and Windows finds it only by an extension: the stub runs through bash beside a .cmd
   if (process.platform === 'win32') fs.writeFileSync(path.join(bin, 'docker.cmd'), '@bash "%~dp0docker" %*\r\n');
   const env = { PATH: `${bin}${path.delimiter}${process.env.PATH}`, SHIM_LOG: log, SHIM_STATE: state, SHIM_FOLDER: folder, SHIM_CREATED: created, SHIM_MOUNTED: mounted ? '1' : '', SHIM_BUSY: busy ? '1' : '' };
