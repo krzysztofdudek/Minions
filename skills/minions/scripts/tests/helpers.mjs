@@ -170,6 +170,7 @@ export function git(cwd, ...args) {
 
 const own = tmpDir('minions-tests-');
 process.once('exit', () => fs.rmSync(own, { recursive: true, force: true }));
+process.env.SUITE_STOPS ||= own;
 
 // git in the tests and in every process they start reads no settings of the machine or the runner: identity, line endings and signing are the tests' own
 const gitConfig = path.join(own, 'gitconfig');
@@ -650,6 +651,10 @@ if (args[0] === 'rm') {
   fs.writeFileSync(${JSON.stringify(state)}, JSON.stringify(all));
 }
 if (args[0] === 'images') for (const ref of Object.keys(imgs)) console.log(ref);
+if (args[0] === 'build' && args.includes('-t')) {
+  imgs[args[args.indexOf('-t') + 1]] = true;
+  fs.writeFileSync(${JSON.stringify(imagesState)}, JSON.stringify(imgs));
+}
 if (args[0] === 'rmi') {
   for (const ref of args.slice(1)) delete imgs[ref];
   fs.writeFileSync(${JSON.stringify(imagesState)}, JSON.stringify(imgs));

@@ -1,6 +1,8 @@
+import os from 'node:os';
+import path from 'node:path';
 import { spawnSync } from './spawns.mjs';
 import { createHash } from 'node:crypto';
-import { realpath } from './util.mjs';
+import { dirLock, realpath } from './util.mjs';
 import { launchSpec } from './runners.mjs';
 
 // docker is started the way the other tools are: on Windows a command kept as a .cmd script runs through the command line
@@ -56,6 +58,26 @@ export function devImagesOf(dirs) {
 }
 
 export function removeDevImages(dirs) {
-  const refs = devImagesOf(dirs);
+  removeImages(devImagesOf(dirs));
+}
+
+export function removeImages(refs) {
   if (refs.length) dockerSync(['rmi', ...refs], { stdio: 'ignore', timeout: 120000 });
+}
+
+export function imageTagsOf(cmd) {
+  const tags = new Set();
+  for (const part of String(cmd).split(/[;&|\n]/)) {
+    if (!/\bdocker (?:buildx )?build\b/.test(part)) continue;
+    for (const m of part.matchAll(/(?:^|\s)(?:-t|--tag)(?:=|\s+)([^\s"'$`]+)/g)) tags.add(m[1]);
+  }
+  return [...tags].filter((tag) => !tag.startsWith('vsc-'));
+}
+
+// probes that build the same tag wait for each other, so no probe removes an image another probe is still using
+export function lockImageTags(tags) {
+  const releases = tags.map((tag) => dirLock(path.join(os.tmpdir(), `minions-image-${tag.replace(/[^A-Za-z0-9_-]/g, '_')}.lock`), { waitMs: null, staleMs: null, pidCheck: true }));
+  return () => {
+    for (const release of releases.reverse()) release();
+  };
 }
