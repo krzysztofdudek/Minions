@@ -59,6 +59,29 @@ test('a card left out of a report and given to a new batch leaves the old one: n
   assert.deepEqual(e.json(['show', 'B1']).cards, [1]);
 }));
 
+test('a commit that names a card the batch never held keeps the batch from landing: it goes back naming the commit, main is not touched, and it lands once that commit is taken out', withEnv({}, (e) => {
+  const check = script(e, 'check.mjs', 'process.exit(0);\n');
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['add', 'one', '--c', '[run] green', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'two', '--c', '[run] green', '--area', 'a', '--words', 'w']);
+  const wt1 = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt1, 'one.txt', 'one\n', '1: one');
+  commitFile(wt1, 'two.txt', 'two\n', '2: two');
+  const main = git(e.dir, 'rev-parse', 'main');
+  const sha = git(wt1, 'log', '--format=%h', '-1', '--grep', '^2: two$');
+  const back = e.ok(['report', 'B1', '-'], { cwd: wt1, input: JSON.stringify({ cards: { 1: 'done' } }) });
+  assert.match(back, new RegExp(`^B1 back to you: card 2 is not in this batch, and its work is still on this branch: ${sha} 2: two; take it out \\(git revert --no-edit ${sha}\\), commit, report again; main was not touched$`, 'm'));
+  assert.equal(git(e.dir, 'rev-parse', 'main'), main);
+  assert.equal(fs.existsSync(path.join(e.dir, 'two.txt')), false);
+  assert.equal(e.events().filter((x) => x.do === 'batch.fail').at(-1).kind, 'left');
+  assert.match(e.ok(['brief', 'B1'], { cwd: wt1 }), /## What came back\n- card 2 is not in this batch, and its work is still on this branch: [0-9a-f]{7} 2: two/);
+
+  git(wt1, 'revert', '--no-edit', sha);
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt1 }), /B1 landed at .* · cards 1 /);
+  assert.equal(fs.existsSync(path.join(e.dir, 'two.txt')), false);
+  assert.equal(fs.readFileSync(path.join(e.dir, 'one.txt'), 'utf8'), 'one\n');
+}));
+
 test('the old batch lands as before when the card that left has no commit of its own on its branch', withEnv({}, (e) => {
   const { wt1 } = missingThenAgain(e, { two: false });
   assert.match(e.ok(['brief', 'B1'], { cwd: wt1 }), /## Cards that left this batch\n- 2 · two: went to B2 after it was reported missing here\. It does not land with this batch: leave it out of your work and your report\.\n/);
