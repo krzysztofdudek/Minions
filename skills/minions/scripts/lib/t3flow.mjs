@@ -1,10 +1,13 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { spawnSync } from './spawns.mjs';
 import { launchSpec } from './runners.mjs';
 import { parseArgs } from './args.mjs';
-import { sleepSync } from './util.mjs';
+import { readJson, writeJson, sleepSync } from './util.mjs';
+import { localDir } from './store.mjs';
+import { realMs } from './clock.mjs';
 
 export const WORKFLOW = 'minions-agent';
 export const WAITER = '_t3-workflow';
@@ -53,7 +56,9 @@ export function writeWorkflow(env = process.env) {
 
 export function t3(args, env = process.env) {
   const launch = launchSpec(['t3', ...args], env);
-  const r = spawnSync(launch.argv[0], launch.argv.slice(1), { env, encoding: 'utf8', timeout: 60000, windowsHide: true, windowsVerbatimArguments: launch.verbatim });
+  // T3 prints every thread of a project, so its output grows with the project's history: 2.5 MB for 2,415 threads on Private. A call whose
+  // output outgrows its buffer fails, and the copy then holds no list
+  const r = spawnSync(launch.argv[0], launch.argv.slice(1), { env, encoding: 'utf8', timeout: 60000, maxBuffer: 64 * 1024 * 1024, windowsHide: true, windowsVerbatimArguments: launch.verbatim });
   const said = r.error ? (r.error.code === 'ENOENT' ? 'the program t3 is not on the PATH' : r.error.message) : `${r.stdout ?? ''}${r.stderr ?? ''}`.trim();
   return { ok: !r.error && r.status === 0, out: r.stdout ?? '', said };
 }
@@ -119,33 +124,197 @@ export function threadInfo(env, threadId) {
   return { state: /not found/i.test(r.said) ? 'gone' : 'unknown' };
 }
 
-// T3 ends an agent step when the agent ends its turn, also a turn that waits for background work: its thread then wakes and works on
-// in the batch's checkout, so the attempt ends only when the thread stops; gives the thread's last word when it worked on, else null
-function lingers(env, threadId, every) {
-  let worked = false;
-  let word = null;
-  let misses = 0;
-  for (let i = 0; ; i++) {
-    const r = t3(['thread', 'show', threadId, '--json', '--messages', '1'], env);
-    const o = parsed(r.out);
-    if (!o?.thread) {
-      if (/not found/i.test(r.said) || ++misses >= 10) return worked ? word : null;
-      sleepSync(Math.min(every, 250 * 2 ** i));
-      continue;
-    }
-    misses = 0;
-    const said = [...(Array.isArray(o.messages) ? o.messages : [])].reverse().find((m) => m?.role === 'assistant' && typeof m.text === 'string' && m.text);
-    if (said) word = said.text;
-    if (!threadAlive(o.thread)) return worked ? word : null;
-    worked = true;
-    sleepSync(Math.min(every, 250 * 2 ** i));
+// T3 starts a process for every command it is asked, and each start costs most of its CPU in starting itself. The watchers of one
+// project therefore share one copy of T3's lists of runs and of threads, each taken again once it is --every seconds old: what watching
+// costs stays the same whatever the number of agents at work, and the list of threads, the costly one, is taken only while a thread lingers
+export const WATCH_SECS = 30;
+// the longest a watcher sleeps between two looks at the copy: an end T3 shows is seen within a few seconds of the copy that holds it
+export const LOOK_SECS = 5;
+// a copy being taken is read as it stands by the other watchers; a taking older than this was left by a watcher that was killed
+const TAKE_SECS = 20;
+// a copy nobody wrote for this long was left by watchers that were all killed
+const STALE_COPY_MS = 10 * 60000;
+const WATCH_FOLDER = 't3-watch';
+
+const REAL_CLOCK = { now: () => realMs(), sleep: (ms) => sleepSync(ms) };
+
+// the folder of the copies, in the board's folder of local records
+export function watchFolder(root) {
+  return localDir(root, WATCH_FOLDER);
+}
+
+// the copy of one part of one project, in the folder of its board; none when the board has no folder of its own
+export function copyPath(env, project, part) {
+  if (!env.MINIONS_ROOT) return null;
+  const key = createHash('sha1').update(path.resolve(project)).digest('hex').slice(0, 16);
+  return path.join(watchFolder(env.MINIONS_ROOT), `${key}-${part}.json`);
+}
+
+const runFields = (o) => ({ status: o.status ?? null, detail: o.detail ?? null, result: o.result ?? null, startedAt: o.startedAt ?? null, endedAt: o.endedAt ?? null });
+const threadFields = (o) => ({ alive: threadAlive(o), status: o.status ?? null, updatedAt: o.updatedAt ?? null });
+
+// T3's runs as its list command gives them; a list T3 did not give is null, and whoever needs it asks T3 itself
+function takeRuns(env, now) {
+  const runs = parsed(t3(['workflow', 'list', '--json'], env).out);
+  return { at: now, runs: Array.isArray(runs) ? Object.fromEntries(runs.filter((r) => typeof r?.runId === 'string').map((r) => [r.runId, runFields(r)])) : null };
+}
+
+// T3's threads of one project as its list command gives them: the costly list, since it holds every thread the project has had
+function takeThreads(env, project, now) {
+  const threads = parsed(t3(['thread', 'list', '--project', path.resolve(project), '--json'], env).out);
+  return { at: now, threads: Array.isArray(threads) ? Object.fromEntries(threads.filter((t) => typeof t?.threadId === 'string').map((t) => [t.threadId, threadFields(t)])) : null };
+}
+
+// one part of the copy as it stands while it is at most --every seconds old, else taken again and kept for the other watchers; null when the board has no folder for it.
+// A watcher that finds it due marks it as being taken before it asks T3, so the watchers that look meanwhile read it as it stands: one take serves all
+function section(env, project, part, every, now) {
+  const file = copyPath(env, project, part);
+  if (!file) return null;
+  const old = readJson(file, null);
+  if (old && Number.isFinite(old.at) && now >= old.at && now - old.at < every * 1000) return old;
+  if (old?.taking && now >= old.taking && now - old.taking < TAKE_SECS * 1000) return old;
+  try {
+    writeJson(file, { ...old, taking: now });
+    const fresh = part === 'runs' ? takeRuns(env, now) : takeThreads(env, project, now);
+    writeJson(file, fresh);
+    return fresh;
+  } catch {
+    return null;
   }
 }
 
+const runsCopy = (env, project, every, now) => section(env, project, 'runs', every, now);
+const threadsCopy = (env, project, every, now) => section(env, project, 'threads', every, now);
+
+// the copies go when the watcher that ends takes them away; a watcher still at work takes them again when it next looks
+export function dropCopy(env, project) {
+  for (const part of ['runs', 'threads']) {
+    const file = copyPath(env, project, part);
+    if (!file) return;
+    try {
+      fs.rmSync(file, { force: true });
+    } catch {}
+  }
+}
+
+// the copies that nobody wrote for ten minutes: the watchers that wrote them were killed before they could take them away
+export function staleWatchCopies(root, now = realMs()) {
+  const dir = watchFolder(root);
+  let names = [];
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return [];
+  }
+  return names.filter((n) => n.endsWith('.json')).map((n) => path.join(dir, n)).filter((f) => {
+    try {
+      return now - fs.statSync(f).mtimeMs >= STALE_COPY_MS;
+    } catch {
+      return false;
+    }
+  });
+}
+
+// a run keeps its thread for its whole life, and a thread is asked of T3 about its last change once per --every seconds, however often the engine looks
+const runThreads = new Map();
+const threadChanges = new Map();
+const MEMO_KEPT = 64;
+
+function remember(map, key, value) {
+  map.delete(key);
+  map.set(key, value);
+  if (map.size > MEMO_KEPT) map.delete(map.keys().next().value);
+  return value;
+}
+
+export function threadIdOfRun(env, runId) {
+  if (runThreads.has(runId)) return runThreads.get(runId);
+  const id = threadOfRun(env, runId);
+  return id ? remember(runThreads, runId, id) : null;
+}
+
+// the interval a runner's command looks at T3 by (its --every), which the engine keeps its answers about threads for as well
+export function watchSecsOf(cmd) {
+  const m = /(?:^|\s)--every\s+(\d+(?:\.\d+)?)(?=\s|$)/.exec(String(cmd ?? ''));
+  return m ? Math.max(0.05, Number(m[1])) : WATCH_SECS;
+}
+
+// when T3 says a thread last changed; an answer is kept for --every seconds, so one thread is asked about at most that often
+export function threadUpdatedAt(env, threadId, every = WATCH_SECS, now = realMs()) {
+  const seen = threadChanges.get(threadId);
+  if (seen && now - seen.at < every * 1000) return seen.updatedAt;
+  const o = parsed(t3(['thread', 'show', threadId, '--json'], env).out)?.thread;
+  const updatedAt = typeof o?.updatedAt === 'string' ? o.updatedAt : null;
+  remember(threadChanges, threadId, { at: now, updatedAt });
+  return updatedAt;
+}
+
+// a watcher asks T3 about one run or thread itself only when the copy lacks it, and then at most once per --every seconds for it
+const asked = new Map();
+function askDue(key, every, now) {
+  const at = asked.get(key);
+  if (at !== undefined && now - at < every * 1000) return false;
+  asked.set(key, now);
+  return true;
+}
+
+// a run as T3 has it now: the copy's when it holds the run, else T3's own answer; undefined while that answer is not due, false when T3 did not answer, null when T3 has no such run
+export function runWatch(env, project, run, every, now = realMs()) {
+  const copy = runsCopy(env, project, every, now);
+  const hit = copy?.runs?.[run.runId];
+  if (hit) return hit;
+  const started = Date.parse(run.startedAt ?? '');
+  // a copy taken after the run started holds it; one taken before does not, and the next copy will
+  if (copy?.runs && Number.isFinite(started) && started > copy.at) return undefined;
+  if (!askDue(`run:${run.runId}`, every, now)) return undefined;
+  const r = t3(['workflow', 'show', run.runId, '--json'], env);
+  const o = parsed(r.out)?.run;
+  if (o && typeof o === 'object') return runFields(o);
+  return /was not found/i.test(r.said) ? null : false;
+}
+
+// a thread as T3 has it now, from the copy or else from T3's own answer; the same values as runWatch gives
+export function threadWatch(env, project, threadId, every, now = realMs()) {
+  const copy = threadsCopy(env, project, every, now);
+  const hit = copy?.threads?.[threadId];
+  if (hit) return hit;
+  if (!askDue(`thread:${threadId}`, every, now)) return undefined;
+  const r = t3(['thread', 'show', threadId, '--json'], env);
+  const o = parsed(r.out)?.thread;
+  if (o && typeof o === 'object') return threadFields(o);
+  return /not found/i.test(r.said) ? null : false;
+}
+
+// T3 ends an agent step when the agent ends its turn, also a turn that waits for background work: its thread then wakes and works on
+// in the batch's checkout, so the attempt ends only when the thread stops; gives the thread's last word when it worked on, else null
+export function lingers(env, project, threadId, every, clock = REAL_CLOCK) {
+  const look = Math.min(every, LOOK_SECS) * 1000;
+  let worked = false;
+  let misses = 0;
+  for (let i = 0; ; i++) {
+    const hit = threadWatch(env, project, threadId, every, clock.now());
+    if (hit === null) break;
+    if (hit && typeof hit === 'object') {
+      misses = 0;
+      if (!hit.alive) break;
+      worked = true;
+    } else if (hit === false && ++misses >= 10) break;
+    clock.sleep(Math.min(look, 250 * 2 ** i));
+  }
+  if (!worked) return null;
+  const o = parsed(t3(['thread', 'show', threadId, '--json', '--messages', '1'], env).out);
+  const said = [...(Array.isArray(o?.messages) ? o.messages : [])].reverse().find((m) => m?.role === 'assistant' && typeof m.text === 'string' && m.text);
+  return said ? said.text : null;
+}
+
 // T3's command line cannot stop a thread: once its run has ended, a stop cannot end the thread's work
+// a run cancelled before its step ended names no thread in its result, only in its step
 export function lingeringThread(env, runId) {
-  const run = parsed(t3(['workflow', 'show', runId, '--json'], env).out)?.run;
-  const threadId = run && ENDS.has(run.status) && run.result && typeof run.result === 'object' ? run.result.threadId : null;
+  const o = parsed(t3(['workflow', 'show', runId, '--json'], env).out);
+  const run = o?.run;
+  if (!run || !ENDS.has(run.status)) return null;
+  const step = Array.isArray(o.steps) ? o.steps.find((s) => typeof s?.threadId === 'string' && s.threadId) : null;
+  const threadId = (run.result && typeof run.result === 'object' && run.result.threadId) || step?.threadId || null;
   if (!threadId) return null;
   return threadAlive(parsed(t3(['thread', 'show', threadId, '--json'], env).out)?.thread) ? threadId : null;
 }
@@ -170,7 +339,27 @@ export function runOrdinal(runId) {
   return m ? Number(m[1]) : null;
 }
 
-export function waiterMain(argv, env = process.env) {
+// follows a run until T3 ends it: gives the run as T3 last had it, and why it could not be followed when T3 lost it
+export function followRun(env, project, run, every, clock = REAL_CLOCK) {
+  const look = Math.min(every, LOOK_SECS) * 1000;
+  let last = run;
+  let misses = 0;
+  for (let i = 0; !ENDS.has(last.status); i++) {
+    clock.sleep(Math.min(look, 250 * 2 ** i));
+    const hit = runWatch(env, project, last, every, clock.now());
+    if (hit && typeof hit === 'object') {
+      last = { ...last, ...hit };
+      misses = 0;
+    } else if (hit === null) {
+      return { last, lost: 'T3 has no such run' };
+    } else if (hit === false && ++misses >= 10) {
+      return { last, lost: 'T3 does not answer' };
+    }
+  }
+  return { last, lost: null };
+}
+
+function waiter(argv, env) {
   const a = parseArgs(argv);
   const one = (k, d = '') => (a.flags[k] ? a.flags[k][a.flags[k].length - 1] : d);
   const project = a.pos[0];
@@ -187,7 +376,7 @@ export function waiterMain(argv, env = process.env) {
   try {
     prompt = fs.readFileSync(0, 'utf8').trim();
   } catch {}
-  const every = Math.max(0.05, Number(one('every', '5')) || 5) * 1000;
+  const every = Math.max(0.05, Number(one('every', String(WATCH_SECS))) || WATCH_SECS);
   const off = workflowsOff(env);
   if (off) {
     say({ status: 'refused', error: off });
@@ -199,7 +388,8 @@ export function waiterMain(argv, env = process.env) {
     say({ status: 'refused', error: `the workflow file could not be written to ${workflowsDir(env)}: ${e.message}` });
     return 1;
   }
-  const input = JSON.stringify({ project: path.resolve(project), prompt, provider: one('provider', 'claudeAgent'), model: one('model'), options, ref: one('ref'), title: one('title') });
+  const home = path.resolve(project);
+  const input = JSON.stringify({ project: home, prompt, provider: one('provider', 'claudeAgent'), model: one('model'), options, ref: one('ref'), title: one('title') });
   const began = start(env, input, key);
   const run = parsed(began.out)?.run;
   if (!began.ok || !run?.runId) {
@@ -207,26 +397,26 @@ export function waiterMain(argv, env = process.env) {
     return 1;
   }
   say({ runId: run.runId, status: run.status });
-  let last = run;
-  let misses = 0;
-  // most short runs end within a second or two: the first looks come sooner, then one every --every seconds
-  for (let i = 0; !ENDS.has(last.status); i++) {
-    sleepSync(Math.min(every, 250 * 2 ** i));
-    const r = t3(['workflow', 'show', last.runId, '--json'], env);
-    const now = parsed(r.out)?.run;
-    if (now) {
-      last = now;
-      misses = 0;
-    } else if (/was not found/i.test(r.said) || ++misses >= 10) {
-      say({ runId: last.runId, status: 'lost', error: r.said.split('\n')[0] || 'T3 does not answer' });
-      return 1;
-    }
+  const followed = followRun(env, home, run, every);
+  const last = followed.last;
+  if (followed.lost) {
+    say({ runId: last.runId, status: 'lost', error: followed.lost });
+    return 1;
   }
   if (last.status === 'paused') cancel(env, last.runId, 'its step failed: Minions counts it as a failed attempt and starts a new one itself');
   const result = last.result && typeof last.result === 'object' ? last.result : {};
   const threadId = result.threadId ?? null;
-  const reply = (threadId ? lingers(env, threadId, every) : null) ?? result.reply ?? null;
+  const reply = (threadId ? lingers(env, home, threadId, every) : null) ?? result.reply ?? null;
   const error = last.status === 'completed' ? null : hint(String(last.detail ?? '') || `the run ended ${last.status}`);
   say({ runId: last.runId, threadId, status: last.status, reply, error });
   return last.status === 'completed' ? 0 : 1;
+}
+
+export function waiterMain(argv, env = process.env) {
+  const project = parseArgs(argv).pos[0];
+  try {
+    return waiter(argv, env);
+  } finally {
+    if (project) dropCopy(env, project);
+  }
 }

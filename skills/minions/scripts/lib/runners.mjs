@@ -17,7 +17,7 @@ import { randomBase36, ownerOnlyDir, pidAlive, readJson, writeJson, readText, cu
 import { clockMs, realMs } from './clock.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 import { freeAgentSeats } from './seats.mjs';
-import { usesWorkflows, workflowsOff, writeWorkflow, workflowsDir, TURN_ON, lingeringThread, threadNow, threadOfRun, runOrdinal } from './t3flow.mjs';
+import { usesWorkflows, workflowsOff, writeWorkflow, workflowsDir, TURN_ON, lingeringThread, threadNow, threadOfRun, threadIdOfRun, threadUpdatedAt, watchSecsOf, runOrdinal } from './t3flow.mjs';
 import { endedCheckout } from './t3checkouts.mjs';
 
 export const ROLES = ['worker', 'reviewer', 'lead'];
@@ -178,35 +178,91 @@ export function stopRun(ctx, a) {
   return { run, ok };
 }
 
+// the last run a runner printed for an agent, whatever its log says of it: Minions' own cancel ends the run, never the thread the run started
+export function lastRun(reader, text) {
+  let found = null;
+  for (const m of readMessages(reader, text).items) {
+    let o;
+    try {
+      o = JSON.parse(m.raw);
+    } catch {
+      continue;
+    }
+    if (typeof o?.runId === 'string' && o.runId) found = o.runId;
+  }
+  return found;
+}
+
 export function lingeringThreadOf(ctx, a) {
-  const runner = runnerOf(ctx.board(), a.role);
-  if (!runner || !usesWorkflows(runner.cmd)) return null;
-  let text = '';
-  try {
-    text = fs.readFileSync(ctx.local('agents', `A${a.first}.log`), 'utf8');
-  } catch {}
-  const run = openRun(runner.output, text);
+  const run = runOfAgent(ctx, a, lastRun);
   return run ? lingeringThread({ ...process.env, ...ctx.env }, run) : null;
 }
 
 // the T3 thread of a workflow agent as T3 shows it now, found through the run its log names as open; null for another runner, or when T3 says nothing
 export function threadOfAgent(ctx, a) {
-  const runner = runnerOf(ctx.board(), a.role);
-  if (!runner || !usesWorkflows(runner.cmd)) return null;
-  let text = '';
-  try {
-    text = fs.readFileSync(ctx.local('agents', `A${a.first}.log`), 'utf8');
-  } catch {}
-  const run = openRun(runner.output, text);
+  const run = openRunOf(ctx, a);
   if (!run) return null;
   const env = { ...process.env, ...ctx.env };
   const threadId = threadOfRun(env, run);
   return threadId ? threadNow(env, threadId) : null;
 }
 
+// the run a workflow agent's log names as open; null for an agent of another runner, or when the log names none
+function openRunOf(ctx, a) {
+  return runOfAgent(ctx, a, openRun);
+}
+
+function runOfAgent(ctx, a, pick) {
+  const runner = runnerOf(ctx.board(), a.role);
+  if (!runner || !usesWorkflows(runner.cmd)) return null;
+  let text = '';
+  try {
+    text = fs.readFileSync(ctx.local('agents', `A${a.first}.log`), 'utf8');
+  } catch {}
+  return pick(runner.output, text) ?? null;
+}
+
+// T3's command line cannot stop a thread, so a workflow agent whose time limit is up while its thread still works stays at work until
+// the thread ends: no next attempt starts in the checkout the thread still works in. T3 is asked again at most once per --every seconds
+const outliving = new Map();
+const OUTLIVES = 'minions: the time limit is up, but';
+
+function outlivesLimit(ctx, a, runner) {
+  if (!runner || !usesWorkflows(runner.cmd)) return false;
+  const seen = outliving.get(a.id);
+  const now = realMs();
+  if (seen && now - seen < watchSecsOf(runner.cmd) * 1000) return true;
+  let working = !!lingeringThreadOf(ctx, a);
+  if (!working) {
+    stopRun(ctx, a);
+    working = !!lingeringThreadOf(ctx, a);
+  }
+  if (!working) {
+    outliving.delete(a.id);
+    return false;
+  }
+  outliving.set(a.id, now);
+  const log = ctx.local('agents', `A${a.first}.log`);
+  let text = '';
+  try {
+    text = readText(log);
+  } catch {}
+  if (!text.includes(OUTLIVES)) {
+    try {
+      fs.appendFileSync(log, `${OUTLIVES} its thread in T3 still works, and Minions cannot stop a T3 thread: A${a.first} stays at work until the thread ends, and no other agent starts on its work meanwhile\n`);
+    } catch {}
+  }
+  return true;
+}
+
 // when the thread of a workflow agent last changed, in ms: every run of the thread counts, the one the log names or one a lead's answer started since
 export function threadChangedAt(ctx, a) {
-  const at = Date.parse(threadOfAgent(ctx, a)?.thread?.updatedAt ?? '');
+  const run = openRunOf(ctx, a);
+  if (!run) return null;
+  const env = { ...process.env, ...ctx.env };
+  const threadId = threadIdOfRun(env, run);
+  const every = watchSecsOf(runnerOf(ctx.board(), a.role)?.cmd);
+  const at = Date.parse((threadId && threadUpdatedAt(env, threadId, every)) ?? '');
   return Number.isFinite(at) ? at : null;
 }
 
@@ -298,7 +354,8 @@ function recordStop(ctx, a, part, pid, why) {
 
 // a stop of one test's engine can hit another test's command
 export function stopsFile(run = process.env.SUITE_RUN) {
-  return run ? path.join(os.tmpdir(), `minions-stops-${run}.log`) : null;
+  const dir = process.env.SUITE_STOPS;
+  return run && dir ? path.join(dir, `minions-stops-${run}.log`) : null;
 }
 
 export function stopAgentTree(ctx, a, why = 'stopped by Minions') {
@@ -480,12 +537,15 @@ export function reconcileAgents(ctx) {
     const resultFile = ctx.local('agents', `A${a.first}.result.json`);
     const res = readJson(resultFile, null);
     if (res) {
+      const runner = runnerOf(b, a.role);
+      if (res.timedOut && outlivesLimit(ctx, a, runner)) continue;
       const spec = readJson(specFile, null) ?? { usageKind: runnerOf(b, a.role)?.usage, log: ctx.local('agents', `A${a.first}.log`), usage: ctx.local('agents', `A${a.first}.usage.json`) };
       const usage = readUsage(spec.usageKind, spec);
       const limit = !res.timedOut && res.exit !== 0 ? limitInLog(spec.log ?? ctx.local('agents', `A${a.first}.log`), runnerOf(b, a.role)) : null;
       const state = res.timedOut ? 'timeout' : limit ? 'limit' : res.exit === 0 ? 'done' : pausedByTool(ctx, a) ? 'paused' : stoppedByTool(ctx, a) ? 'lost' : 'failed';
-      if (state === 'timeout') stopRun(ctx, a);
-      ends.push({ do: 'agent.end', agent: a.id, state, exit: res.exit, secs: Math.round(res.secs * 10) / 10, usage: usage ?? undefined, limit: limit ?? undefined, ...(limit || state === 'paused' ? {} : excuse(ctx, a, mtime(resultFile))) });
+      if (state === 'timeout' && !usesWorkflows(runner?.cmd)) stopRun(ctx, a);
+      const secs = res.timedOut ? Math.max(res.secs, (clockMs() - Date.parse(a.at)) / 1000) : res.secs;
+      ends.push({ do: 'agent.end', agent: a.id, state, exit: res.exit, secs: Math.round(secs * 10) / 10, usage: usage ?? undefined, limit: limit ?? undefined, ...(limit || state === 'paused' ? {} : excuse(ctx, a, mtime(resultFile))) });
       fs.rmSync(resultFile, { force: true });
       fs.rmSync(specFile, { force: true });
       fs.rmSync(agentPidFile(ctx, a), { force: true });

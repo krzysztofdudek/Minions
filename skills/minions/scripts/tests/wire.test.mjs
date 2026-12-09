@@ -55,7 +55,7 @@ test('wire: the encoding is the one the browser asks for, brotli before gzip, no
   assert.equal(encodingOf(undefined), null);
 });
 
-test('wire: the page, the fonts and the state are compressed; the page and the fonts revalidate by content and a new token is never answered 304', withEnv({}, async (e) => {
+test('wire: the page and the fonts are compressed in the encoding asked, the state in brotli and never gzipped; the page and the fonts revalidate by content and a new token is never answered 304', withEnv({}, async (e) => {
   e.ok(['init', 'send it small', '--words', 'go']);
   const font = fs.readdirSync(FONTS_DIR).find((f) => f.endsWith('.woff2'));
   let pageTag;
@@ -80,7 +80,7 @@ test('wire: the page, the fonts and the state are compressed; the page and the f
         const r = await get(port, '/state', { 'accept-encoding': encoding });
         return JSON.parse(unpacked(r)).building ? null : r;
       });
-      assert.equal(state.headers['content-encoding'], encoding);
+      assert.equal(state.headers['content-encoding'], encoding === 'br' ? 'br' : undefined);
       assert.equal(state.headers['cache-control'], 'no-store');
       assert.equal(JSON.parse(unpacked(state)).board.goal, 'send it small');
     }

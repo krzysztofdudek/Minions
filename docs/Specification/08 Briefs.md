@@ -44,9 +44,10 @@ B3 (cards 18 19) waits in its pull request <address>, not merged yet. This batch
 A rule hangs on the ground in brackets, a tag with the tags above it, an area or a card; one without brackets holds on the whole board. They stand widest first: of two rules here that contradict each other, the lower one holds, and a boundary always holds, over any rule.
 
 ## Pruned in reach of your cards        (only when a pruning in force reaches a card of the batch)
-- X1 on requirement 12 (<title>): <what is out> is out · why: <why> · knocked on 3 times
-What falls under one of these is not wanted: do not build it, and do not file it as work. A finding that falls under one names it, "pruned": "X<n>": it is closed there and counted, and becomes no card. One that is beyond or argues, on a branch one of these cuts, is closed there by itself.
-Every pruning in force that reaches a card of the batch is listed, with its reason, and no other.
+- X1 on requirement 12 (<title>): <what is out> is out, the rest of the branch stays at work · why: <why> · knocked on 3 times
+- X2 on tag feature:x: the whole branch is out (<what is out>) · why: <why>
+What falls under one of these is not wanted: do not build it, and do not file it as work. A finding that falls under one names it, "pruned": "X<n>": it is closed there and counted, and becomes no card. One that is beyond or argues, on a branch one of these puts out whole, is closed there by itself.
+Every pruning in force that reaches a card of the batch is listed, with its reason, and no other: a situation pruning, which leaves the card at work, and a branch pruning, which holds a card not yet in work.
 
 ## Choices that run until the owner answers   (only when there is one)
 - Q3: <the question> → <the choice that runs>

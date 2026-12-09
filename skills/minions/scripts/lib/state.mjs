@@ -220,6 +220,13 @@ export class Board {
     return this._since;
   }
 
+  // a board kept for a later round counts its day again, from that round
+  reused() {
+    this._since = null;
+    this.memo.clear();
+    return this;
+  }
+
   lookFrom(ms) {
     this._since = this.sinceAt(ms);
     this.memo.clear();
@@ -760,6 +767,11 @@ export class Board {
     return r ? { by: r.review.reviewer, how: 'review', review: r.review } : null;
   }
 
+  // the owner's own look, a tick of his, or his declaration that the card is done: until one of them, a shown result keeps its branch
+  ownerLooked(card) {
+    return card.sees.some((x) => x.n > card.resetN && x.by === 'owner') || card.ticks.size > 0 || card.done?.by === 'owner';
+  }
+
   cardStatus(card) {
     return this.m(`status:${card.id}`, () => {
       const items = [];
@@ -944,6 +956,7 @@ export class Board {
         if (changedSinceAgreed(r)) out.push({ kind: 'requirement', card: r });
         if (this.suspended(r)) out.push({ kind: 'stale', card: r, until: this.suspendedUntil(r) });
       }
+      for (const p of this.prunedBy(card)) out.push({ kind: 'pruned', pruning: p, on: this.prunedOnText(p) });
       if (card.sent) out.push({ kind: 'sent', of: card });
     }
     if (this.waitsForRelease(card)) out.push({ kind: 'release', card });
@@ -951,6 +964,8 @@ export class Board {
     const ruled = card.stuck?.lands ? this.batches.get(card.stuck.batch) : null;
     if (ruled && !['landed', 'cancelled', 'reverted'].includes(ruled.state)) out.push({ kind: 'lands', batch: ruled });
     for (const q of this.holdsOn(card)) out.push({ kind: 'question', question: q });
+    const stopped = this.stopHold(card);
+    if (stopped) out.push({ kind: 'stopped', hold: stopped });
     return out;
   }
 
@@ -964,6 +979,54 @@ export class Board {
 
   holdsOn(card) {
     return this.questionsOpen().filter((q) => q.blocks.includes(card.id) || q.refs.some((r) => card.refs.includes(r)));
+  }
+
+  stopsOf(card) {
+    return this.m('stops', () => {
+      const by = new Map();
+      for (const q of [...this.questions.values()].sort((x, y) => x.n - y.n)) {
+        if (q.to !== 'lead' || !q.card) continue;
+        if (!by.has(q.card)) by.set(q.card, []);
+        by.get(q.card).push(q);
+      }
+      return by;
+    }).get(card.id) ?? [];
+  }
+
+  ownerWordOn(card) {
+    return this.m('ownerWords', () => {
+      const by = new Map();
+      const note = (id, n) => by.set(id, Math.max(by.get(id) ?? 0, n));
+      for (const q of this.questions.values()) {
+        const a = q.answer;
+        if (a?.by !== 'owner' || a.takenBack) continue;
+        for (const id of new Set([...q.blocks, ...(q.card ? [q.card] : [])])) note(id, a.n);
+      }
+      for (const d of this.decisions.values()) {
+        if (d.by !== 'owner') continue;
+        for (const s of d.scope) if (s.startsWith('card:')) for (const id of s.slice(5).split(',')) note(id, d.n);
+      }
+      return by;
+    }).get(card.id) ?? 0;
+  }
+
+  // a card that stopped twice on a question since the owner last spoke about it stays out of work until he answers: a ruling of the lead freed it each time, and the next worker stopped on the same thing
+  stopHold(card) {
+    if (card.landed || card.done || card.mark || this.stopsOf(card).length < 2) return null;
+    const since = this.ownerWordOn(card);
+    const stops = this.stopsOf(card).filter((q) => q.n > since);
+    if (stops.length < 2 || !stops.at(-1).answer) return null;
+    return { card, questions: stops, last: stops.at(-1) };
+  }
+
+  // an open batch whose worker stopped twice on a card: no worker goes on with it until the owner answers
+  stopWait(batch) {
+    if (!['open', 'back'].includes(batch.state)) return null;
+    for (const card of this.cardsOf(batch.active)) {
+      const hold = this.stopHold(card);
+      if (hold) return hold;
+    }
+    return null;
   }
 
   heldCards(q) {
@@ -1437,21 +1500,36 @@ export class Board {
     return true;
   }
 
-  prunesCard(p, card) {
+  // a pruning reaches its branch and everything under it; only a branch pruning puts what it reaches out, a situation pruning leaves it agreed and at work
+  reachesCard(p, card) {
     if (p.on.startsWith('tag:')) return this.hangsUnderTag(card, p.on.slice(4));
     return this.lineage(card).has(p.on);
+  }
+
+  prunesCard(p, card) {
+    return !!p.branch && this.reachesCard(p, card);
   }
 
   prunedBy(card) {
     return [...this.prunings.values()].filter((p) => this.pruningInForce(p) && this.prunesCard(p, card));
   }
 
+  pruningsReaching(card) {
+    return [...this.prunings.values()].filter((p) => this.pruningInForce(p) && this.reachesCard(p, card));
+  }
+
   prunedCards(p) {
-    return [...this.cards.values()].filter((c) => c.mark !== 'dropped' && this.prunesCard(p, c)).sort(byNo);
+    return [...this.cards.values()].filter((c) => c.mark !== 'dropped' && this.reachesCard(p, c)).sort(byNo);
+  }
+
+  prunedOnText(p) {
+    if (p.on.startsWith('tag:')) return `tag ${p.on.slice(4)}`;
+    const c = this.cards.get(p.on);
+    return c ? `${c.kind === 'requirement' ? 'requirement' : 'card'} ${c.no}` : 'a card no longer on the board';
   }
 
   // the prunings in force over a place a finding would hang: under these cards and tags, nearest first
-  pruningsOver({ cards = [], tags = [] }) {
+  pruningsOver({ cards = [], tags = [], branch = false }) {
     const under = (tag) => tags.some((t) => t === tag || this.tagAncestors(t).includes(tag)) || cards.some((c) => this.hangsUnderTag(c, tag));
     const depth = (p) => {
       if (p.on.startsWith('tag:')) return Infinity;
@@ -1469,7 +1547,7 @@ export class Board {
       return best;
     };
     return [...this.prunings.values()]
-      .filter((p) => this.pruningInForce(p) && (p.on.startsWith('tag:') ? under(p.on.slice(4)) : cards.some((c) => this.lineage(c).has(p.on))))
+      .filter((p) => this.pruningInForce(p) && (!branch || p.branch) && (p.on.startsWith('tag:') ? under(p.on.slice(4)) : cards.some((c) => this.lineage(c).has(p.on))))
       .sort((x, y) => depth(x) - depth(y) || y.no - x.no);
   }
 
@@ -1690,11 +1768,11 @@ export class Board {
     }));
   }
 
-  // the finished cards whose look no batch in the debt brings; a shown one is left out, since its look removes the branch it is kept on, maybe before a person saw it
+  // the finished cards whose look no batch in the debt brings; a shown card's look may be a review's, because its branch stays until the owner has looked (sweepShown)
   debtLooks(repo, area) {
     return this.m(`looks:${repo}:${area}`, () => {
       const inDebt = new Set(this.debtBatches(repo).flatMap((x) => x.active));
-      return [...this.cards.values()].filter((c) => (c.repo ?? null) === (repo ?? null) && (!area || c.area === area) && !inDebt.has(c.id) && c.landed?.result !== 'show'
+      return [...this.cards.values()].filter((c) => (c.repo ?? null) === (repo ?? null) && (!area || c.area === area) && !inDebt.has(c.id)
         && this.column(c) === 'checking' && this.waitsForLook(c) && !this.waitsForBlocker(c)).sort(byNo);
     });
   }
@@ -1721,7 +1799,7 @@ export class Board {
   }
 
   waitsForLook(card) {
-    return card.criteria.some((cr) => cr.by === 'see') && !this.seeOk(card);
+    return (card.landed?.result === 'show' || card.criteria.some((cr) => cr.by === 'see')) && !this.seeOk(card);
   }
 
   looksOverdue(d, nowMs = clockMs()) {
@@ -2118,12 +2196,18 @@ export function blockerText(x) {
   if (x.kind === 'after') return `card ${x.card.no}`;
   if (x.kind === 'requirement') return `requirement ${x.card.no}, changed since agreed`;
   if (x.kind === 'stale') return `requirement ${x.card.no}, stale: suspended until ${x.until}`;
+  if (x.kind === 'pruned') return `${x.on}, pruned by X${x.pruning.no}`;
   if (x.kind === 'release') return `the release (a probe reads ${RELEASE_NOTES})`;
   if (x.kind === 'lands') return `B${x.batch.no}, which lands its work with the card back in Ready`;
   if (x.kind === 'deep') return `${x.card ? `card ${x.card.no}, in` : `area ${x.area}, held by`} B${x.batch.no}'s pull request (a batch on it would go over pr.depth)`;
   if (x.kind === 'two') return `the pull requests of ${x.batches.map((y) => `B${y.no}`).join(' and ')} (a batch stands on one)`;
   if (x.kind === 'sent') return `another board (sent there; minions send --back ${x.of.no})`;
+  if (x.kind === 'stopped') return stoppedText(x.hold);
   return `Q${x.question.no}`;
+}
+
+export function stoppedText(hold) {
+  return `Q${hold.last.no}, the same stop again (${hold.questions.map((q) => `Q${q.no}`).join(' ')}): only the owner's answer settles it`;
 }
 
 export function agreedText(card) {
@@ -2490,7 +2574,7 @@ const HANDLERS = {
     if (c.kind === 'requirement') c.cutDone = null;
   },
   prune(b, e) {
-    b.create('pruning', e, { on: e.on, what: e.what ?? '', why: e.why ?? '', until: e.until ?? null, lifted: null, knocks: [] });
+    b.create('pruning', e, { on: e.on, branch: !!e.branch, what: e.what ?? '', why: e.why ?? '', until: e.until ?? null, lifted: null, knocks: [] });
   },
   // a finding or a proposed requirement that fell under a pruning: it is closed there, and the pruning counts it
   'prune.knock'(b, e) {

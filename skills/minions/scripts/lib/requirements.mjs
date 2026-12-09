@@ -15,9 +15,9 @@ export function cmdPrune(ctx) {
   const a = ctx.args;
   const [first, ...rest] = a.pos;
   if (first === 'lift') return lift(ctx, rest);
-  if (!first) throw new UsageError('prune needs the branch it cuts and what is out', `${ctx.m} prune <card or tag> "<what is out>" --why "…" --words "…"`);
+  if (!first) throw new UsageError('prune needs the branch it cuts and what is out', `${ctx.m} prune <card or tag> "<what is out>" [--branch] --why "…" --words "…"`);
   const what = rest.join(' ').trim();
-  if (!what) throw new UsageError(`prune needs what is out, in words: the whole of ${first}, or a situation under it`, ctx.retry('"<what is out>"'));
+  if (!what) throw new UsageError(`prune needs what is out, in words: a situation under ${first}, or with --branch the whole of it`, ctx.retry('"<what is out>"'));
   const why = String(a.get('why') ?? '').trim();
   if (!why) throw new Refusal(`a pruning keeps its reason, so that whoever meets it later knows why the branch is out: give --why; ${NONE}`, ctx.retry('--why "…"', { drop: ['why'] }));
   const on = branchOf(ctx, first);
@@ -27,11 +27,13 @@ export function cmdPrune(ctx) {
     return;
   }
   ctx.requireOwner('a pruning');
-  const [e] = ctx.append([{ do: 'prune', no: NEXT, on, what, why, until }]);
+  const whole = a.bool('branch');
+  const [e] = ctx.append([{ do: 'prune', no: NEXT, on, what, why, until, branch: whole || undefined }]);
   const b = ctx.board();
   const p = b.prunings.get(e.id);
-  ctx.out(`X${p.no} recorded: ${what} is out of ${branchText(b, p.on)} · why: ${why}${p.until ? ` · ${untilWords(b, p.until)}` : ''}`);
+  ctx.out(`X${p.no} recorded: ${whole ? `${branchText(b, p.on)} is out, and everything under it: ${what}` : `${what} is out of ${branchText(b, p.on)}, which stays agreed and at work`} · why: ${why}${p.until ? ` · ${untilWords(b, p.until)}` : ''}`);
   ctx.out(reachLine(b, p));
+  if (!whole) return;
   const standing = [...b.cards.values()].filter((c) => isProposal(c) && !c.mark && b.prunesCard(p, c)).sort((x, y) => x.no - y.no);
   if (!standing.length) return;
   ctx.append(standing.map((c) => ({ do: 'prune.knock', pruning: p.id, card: c.id, title: c.title, plain: c.plain ?? undefined, why: c.why ?? undefined, kind: 'requirement', from: c.from ?? undefined, beyond: c.beyond || undefined, argues: c.argues ?? undefined, standing: true })));
@@ -150,8 +152,13 @@ function untilJson(b, until) {
 
 function reachLine(b, p) {
   const cards = b.prunedCards(p);
-  return cards.length ? `reaches ${plural(cards.length, 'card')}: ${cards.map((c) => c.no).join(' ')}` : 'reaches no card yet: it holds for what is filed under it later';
+  const later = p.branch ? 'it holds for what is filed under it later' : 'its sentence goes into the briefs of what is filed under it later';
+  if (!cards.length) return `reaches no card yet: ${later}`;
+  const nos = cards.map((c) => c.no).join(' ');
+  return p.branch ? `reaches ${plural(cards.length, 'card')}, each held until it is lifted or ends: ${nos}` : `reaches ${plural(cards.length, 'card')}, which stay at work with this sentence in their briefs: ${nos}`;
 }
+
+export const pruningKind = (p) => (p.branch ? 'branch' : 'situation');
 
 function stateText(b, p) {
   if (p.lifted) return `lifted by ${p.lifted.by}${p.lifted.words ? ` ("${p.lifted.words}")` : ''} on ${localDay(p.lifted.at)}${p.lifted.why ? `: ${p.lifted.why}` : ''}`;
@@ -160,7 +167,7 @@ function stateText(b, p) {
 
 export function pruningJson(b, p) {
   return {
-    label: `X${p.no}`, what: p.what, why: p.why, on: p.on.startsWith('tag:') ? { tag: p.on.slice(4) } : { card: b.cards.get(p.on)?.no ?? null },
+    label: `X${p.no}`, kind: pruningKind(p), what: p.what, why: p.why, on: p.on.startsWith('tag:') ? { tag: p.on.slice(4) } : { card: b.cards.get(p.on)?.no ?? null },
     by: p.by, words: p.words ?? null, day: localDay(p.at), at: p.at, until: untilJson(b, p.until), inForce: b.pruningInForce(p),
     lifted: p.lifted ? { by: p.lifted.by, words: p.lifted.words, why: p.lifted.why, day: localDay(p.lifted.at) } : null,
     reaches: b.prunedCards(p).map((c) => c.no),
@@ -190,8 +197,8 @@ function knockedLine(p) {
 
 export function pruningLines(ctx, p) {
   const b = ctx.board();
-  const out = [`X${p.no} · pruned: ${p.what}`];
-  out.push(`on: ${branchText(b, p.on)}, and everything under it`);
+  const out = [`X${p.no} · pruned ${p.branch ? 'branch' : 'situation'}: ${p.what}`];
+  out.push(p.branch ? `on: ${branchText(b, p.on)}, and everything under it: all of it is out` : `on: ${branchText(b, p.on)}, and everything under it: only this situation is out, the branch stays agreed and at work`);
   out.push(`why: ${p.why}`);
   out.push(`by ${p.by}${p.words ? ` ("${p.words}")` : ''} on ${localDay(p.at)}`);
   if (p.until) out.push(untilWords(b, p.until));
@@ -207,7 +214,7 @@ export function pruningLines(ctx, p) {
 }
 
 export function pruningRow(b, p) {
-  return { line: `X${p.no} · ${branchText(b, p.on)} · ${cut(p.what, 80)} · ${stateText(b, p)} · knocked on ${p.knocks.length}`, json: pruningJson(b, p) };
+  return { line: `X${p.no} · ${p.branch ? 'branch' : 'situation'} · ${branchText(b, p.on)} · ${cut(p.what, 80)} · ${stateText(b, p)} · knocked on ${p.knocks.length}`, json: pruningJson(b, p) };
 }
 
 export function stageText(b, c) {
@@ -279,7 +286,7 @@ export function cmdRequirements(ctx) {
     const pad = '  '.repeat(depth);
     if (n.tag) lines.push(`${pad}tag ${n.tag}`);
     else lines.push(`${pad}${n.card} · ${cut(n.title, 80)} · ${n.kind === 'requirement' ? `requirement, ${n.pruned.length ? `pruned by ${n.pruned.join(' ')}` : n.stage}` : n.pruned.length ? `${n.column}, pruned by ${n.pruned.join(' ')}` : n.column}${n.again ? ' (shown above)' : ''}`);
-    for (const p of n.prunings) lines.push(`${pad}  ${p.label} pruned: ${cut(p.what, 80)} (why: ${cut(p.why, 80)})${p.knocks ? ` · knocked on ${p.knocks}` : ''}`);
+    for (const p of n.prunings) lines.push(`${pad}  ${p.label} pruned ${p.kind}: ${cut(p.what, 80)} (why: ${cut(p.why, 80)})${p.knocks ? ` · knocked on ${p.knocks}` : ''}`);
     for (const c of n.children) walk(c, depth + 1);
   };
   roots.forEach((n) => walk(n, 0));

@@ -493,7 +493,7 @@ export function cardLine(ctx, card) {
     const extra = [];
     const bl = b.holdingBack(card).filter((x) => x.kind !== 'release');
     if (b.waitsForRelease(card)) extra.push('waits for the release');
-    if (bl.length) extra.push(`blocked by ${bl.map((x) => (x.kind === 'deep' || x.kind === 'two' || x.kind === 'lands' ? blockerText(x) : x.kind === 'requirement' ? `requirement ${x.card.no}, changed since agreed` : x.kind === 'sent' ? 'another board' : x.card ? x.card.no : b.label(x.question))).join(' ')}`);
+    if (bl.length) extra.push(`blocked by ${bl.map((x) => (x.kind === 'deep' || x.kind === 'two' || x.kind === 'lands' || x.kind === 'pruned' || x.kind === 'stopped' ? blockerText(x) : x.kind === 'requirement' ? `requirement ${x.card.no}, changed since agreed` : x.kind === 'sent' ? 'another board' : x.card ? x.card.no : b.label(x.question))).join(' ')}`);
     if (b.unshaped(card)) extra.push('unshaped: no criterion');
     if (ctx.noCheckout(card.repo)) extra.push(`no checkout of ${card.repo} here`);
     for (const n of ctx.lacks(card)) extra.push(`needs ${n}: this machine cannot reach it`);
@@ -601,14 +601,14 @@ function refuseOwnTaskWithoutWhat(ctx, inputs) {
 
 export function fileCards(ctx, inputs, { silent = false, plainByLead = false } = {}) {
   const results = [];
+  // no frame holds the board across an input: registering its probe runs the probe, which a sweep waits on without its board
   for (const inp of inputs) {
-    const b = ctx.board();
     if (!inp.title || !String(inp.title).trim()) throw new UsageError('a card needs a title', ctx.cmd('add "<title>"'));
     if (inp.class && !CLASSES.includes(inp.class)) throw new Refusal(`class is routine, standard or critical, got ${inp.class}`, ctx.retry());
     if (inp.difficulty && !DIFFICULTIES.includes(inp.difficulty)) throw new Refusal(`difficulty is mechanical, ordinary, hard or hardest, got ${inp.difficulty}`, ctx.retry());
     if (inp.kind && !KINDS.includes(inp.kind)) throw new Refusal(`kind is ${KINDS_TEXT}, got ${inp.kind}`, ctx.retry());
     if (inp.repo) ctx.repoDir(inp.repo);
-    const criteria = parseCriteria(ctx, inp.criteria, b.config.landCheck());
+    const criteria = parseCriteria(ctx, inp.criteria, ctx.board().config.landCheck());
     const forWho = forValue(ctx, inp.for);
     const needs = needsList(ctx, inp.needs);
     const res = resultValue(ctx, inp.result, inp.on);
@@ -620,7 +620,7 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
       area: inp.area ?? undefined, tags: inp.tags.filter(Boolean), after: refList(ctx, inp.after), caused_by: refList(ctx, inp.caused_by),
       from: links.from ?? undefined, from_cards: links.cards.length ? links.cards : undefined, related: links.related.length ? links.related : undefined,
       far_from: links.far.from.length ? links.far.from : undefined, far_related: links.far.related.length ? links.far.related : undefined,
-      repo: inp.repo ?? undefined, rank: inp.top ? b.minRank() - 1 : b.maxRank() + 1, doc: doc || undefined,
+      repo: inp.repo ?? undefined, rank: inp.top ? ctx.board().minRank() - 1 : ctx.board().maxRank() + 1, doc: doc || undefined,
       for: forWho ?? undefined, needs: needs.length ? needs : undefined, result: res.result ?? undefined, on: res.on ?? undefined,
       ...(inp.refs?.length ? { refs: inp.refs } : {}),
       ...(inp.out ? { out: inp.out } : {}),
@@ -2024,6 +2024,7 @@ export function cmdAnswer(ctx) {
   ctx.out(`Q${q.no} answered${who ? ` by ${who}` : ''}${pick ? ` with option ${pick}` : ''}: recorded as D${d.no}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}${acted}`);
   if (r.refused) ctx.out(`the answer stands; what it asked for is left for the console: ${ctx.cmd(`next`)}`);
   if (q.to === 'lead') freedAgainLine(ctx, q, freed);
+  if (q.to === 'lead') stillStoppedLine(ctx, q);
   (r.lines ?? []).forEach((l) => ctx.out(l));
   if (pick && !r.act) keepDoubtedChange(ctx, q).forEach((l) => ctx.out(l));
   if (!pick && q.acts.some(Boolean)) ctx.out(`its options carry acts, and no option was picked: the console does the one the answer asks for (${ctx.m} answer Q${q.no} --pick <n>|none --words "…")`);
@@ -2032,6 +2033,15 @@ export function cmdAnswer(ctx) {
   if (scope.length && !scope.includes('once')) {
     const nb = ctx.board();
     overlapLines(nb, nb.decisions.get(d.id)).forEach((l) => ctx.out(l));
+  }
+}
+
+function stillStoppedLine(ctx, q) {
+  const b = ctx.board();
+  for (const c of b.cardsOf(q.blocks)) {
+    const hold = b.stopHold(c);
+    if (!hold) continue;
+    ctx.out(`card ${c.no} stays out of work: it stopped ${plural(hold.questions.length, 'time')} on a question (${hold.questions.map((x) => `Q${x.no}`).join(' ')}) since the owner last answered about it, and no answer but his frees it. Ask him: ${ctx.cmd(`ask "<one question>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks ${c.no}`)}; an option that accepts the proof carries the act that lets the work land, such as --act "1 retire <the probe it cannot pass>"`);
   }
 }
 

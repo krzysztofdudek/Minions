@@ -42,7 +42,7 @@ const work = (label, dir) => {
   } else m(dir, 'lead', label, '--note', 'nothing to decide');
   return 'reported ' + label;
 };
-const run = (id, more) => ({ runId: id, workflow: 'minions-agent', version: 1, status: 'running', detail: null, result: null, ...more });
+const run = (id, more) => ({ runId: id, workflow: 'minions-agent', version: 1, status: 'running', detail: null, result: null, startedAt: new Date().toISOString(), ...more });
 const [, sub] = args;
 if (args[0] === 'thread' && sub === 'show') {
   const id = args[2].replace(/^workflow:/, '');
@@ -71,8 +71,13 @@ if (args[0] === 'thread' && sub === 'show') {
   const messages = [{ role: 'assistant', runId: thisRun(1), text: lingers ? r.result.reply : t.text }];
   if (cont) messages.push({ role: 'assistant', runId, text: cont.text });
   process.stdout.write(JSON.stringify({ thread: { threadId: args[2], status, activeRunId: working ? runId : null, latestRunId: runId, updatedAt, blockedOnThreadWait: false, pendingBackgroundTasks: lingers || working ? [{ id: 'checks' }] : [], worktreePath: fs.existsSync(dir) ? dir : null, branch: 't3/' + id }, messages, error: null }) + '\\n');
-} else if (sub === 'list') {
-  process.stdout.write('[]\\n');
+} else if (args[0] === 'workflow' && sub === 'list') {
+  const runs = fs.readdirSync(state).filter((f) => /^run-.*\\.json$/.test(f)).map((f) => JSON.parse(fs.readFileSync(path.join(state, f), 'utf8')));
+  process.stdout.write(JSON.stringify(runs) + '\\n');
+} else if (args[0] === 'thread' && sub === 'list') {
+  // each workflow thread as its own thread show gives it: the same answers, the same changes when a thread is released or continued
+  const threads = fs.readdirSync(state).filter((f) => /^run-.*\\.json$/.test(f)).map((f) => JSON.parse(spawnSync(process.execPath, [process.argv[1], 'thread', 'show', 'workflow:' + f.slice(0, -5), '--json', '--messages', '10'], { encoding: 'utf8' }).stdout).thread);
+  process.stdout.write(JSON.stringify(threads) + '\\n');
 } else if (sub === 'start') {
   if (!fs.existsSync(path.join(process.env.T3CODE_WORKFLOWS, args[2] + '.ts'))) said('No workflow named ' + args[2] + ' is registered.');
   const id = 'run-' + flag('--key');
@@ -152,6 +157,12 @@ async function drive(e, until, what) {
 const agentLog = (e, no) => fs.readFileSync(path.join(e.dir, '.minions', 'local', 'agents', `A${no}.log`), 'utf8');
 const waits = (e) => e.json(['health', 'waits']).items;
 
+// a board's watch looks at T3 every 30 seconds; the tests look every five, the interval the watch had before its copies, so the suite asks T3 as often as before
+const presetTests = (e) => {
+  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  for (const role of ['worker', 'reviewer', 'lead']) e.ok(['set', `runner.${role}.cmd`, `${PRESETS['t3-workflow'].cmd} --every 5`, '--words', 'a test watches T3 every five seconds']);
+};
+
 test('t3-workflow: the preset writes the waiter, the workflow file and the templates; the waiter gets the prompt on standard input', withEnv({}, (e) => {
   const t = fakeT3(e);
   e.ok(['init', 'the goal', '--words', 'go']);
@@ -178,7 +189,7 @@ test('t3-workflow: the preset writes the waiter, the workflow file and the templ
 test('t3-workflow: the engine raises a worker as a workflow step, gets its reply, and lands its work', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
-  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  presetTests(e);
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   await drive(e, () => e.json(['show', '1']).column === 'done' && of(e, 'agent.end').length === 1, 'the landing');
   const writer = fs.readFileSync(path.join(e.dir, '.minions', 'local', 'writer'), 'utf8').trim();
@@ -192,7 +203,7 @@ test('t3-workflow: the engine raises a worker as a workflow step, gets its reply
   assert.deepEqual(start.payload.options.map((o) => o.id), ['effort']);
   assert.match(start.payload.prompt, /^You are a Minions worker\. In your own checkout of .*, run: node \S+ brief B1\./);
   assert.ok(start.payload.prompt.includes(`run: ${TOOL} brief B1.`), start.payload.prompt);
-  assert.ok(!t.calls().some((c) => c[0] === 'thread' && c[1] !== 'show'), 'no thread is started outside a workflow');
+  assert.ok(!t.calls().some((c) => c[0] === 'thread' && c[1] !== 'show' && c[1] !== 'list'), 'no thread is started outside a workflow');
   assert.equal(of(e, 'agent.end')[0].state, 'done');
   const end = readMessages('t3-json', agentLog(e, 1)).items.filter((m) => m.kind === 'ends');
   assert.equal(end.length, 1);
@@ -202,12 +213,14 @@ test('t3-workflow: the engine raises a worker as a workflow step, gets its reply
   assert.match(ad.branch, /^t3\/run-minions-/);
   assert.ok(!fs.existsSync(ad.worktree), 'the adopted worktree goes with the landing');
   assert.equal(git(e.dir, 'branch', '--list', ad.branch), '');
+  const watch = path.join(e.dir, '.minions', 'local', 't3-watch');
+  assert.deepEqual(fs.existsSync(watch) ? fs.readdirSync(watch) : [], [], 'the copy of T3 lists goes with the waiter');
 }));
 
 test('t3-workflow: a worker whose run T3 ended while its thread still waits or works gets no second worker; its attempt ends with the thread', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
-  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  presetTests(e);
   t.mode('linger');
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   const shows = () => t.calls().filter((c) => c[0] === 'thread' && c[1] === 'show').length;
@@ -230,10 +243,38 @@ test('t3-workflow: a worker whose run T3 ended while its thread still waits or w
   assert.equal(end[0].text, 'reported B1', 'the attempt ends with the thread\'s last word, not the turn the run ended on');
 }));
 
+test('t3-workflow: a worker whose time limit is up while its thread still works stays at work, its run is not cancelled and no second worker starts; it ends at the limit once the thread does', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  setup(e);
+  presetTests(e);
+  e.ok(['set', 'runner.worker.timeout', '2', '--words', 'a short limit']);
+  t.mode('linger');
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  const log = path.join(e.dir, '.minions', 'local', 'agents', 'A1.log');
+  const over = () => fs.existsSync(log) && /^minions: the time limit is up, but its thread in T3 still works/m.test(agentLog(e, 1));
+  const deadline = Date.now() + PATIENCE;
+  while (!over()) {
+    if (Date.now() > deadline) throw new Error(`the time limit never ran out: ${fs.existsSync(log) ? agentLog(e, 1) : 'no log'}`);
+    e.ok(['_engine', '--once']);
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  assert.match(agentLog(e, 1), /^minions: stopped after 2 s \(timeout\)$/m);
+  for (let i = 0; i < 3; i++) e.ok(['_engine', '--once']);
+  assert.deepEqual(of(e, 'agent.end'), [], 'the worker stays at work while its thread does');
+  assert.equal(of(e, 'agent.start').length, 1, 'no second worker in the checkout the thread still works in');
+  assert.ok(!t.calls().some((c) => c[1] === 'cancel'), 'the run that ended is not cancelled, so its log does not hide the thread');
+  assert.match(e.run(['stop', 'A1', '--words', 'stop it']).err, /^minions: A1 is not stopped: its run in T3 has ended, but its thread still works/m);
+  assert.equal(agentLog(e, 1).match(/the time limit is up/g).length, 1, 'the log says it once');
+  fs.writeFileSync(path.join(t.state, 'release'), '');
+  await drive(e, () => e.json(['show', '1']).column === 'done' && of(e, 'agent.end').length === 1, 'the landing');
+  assert.equal(of(e, 'agent.end')[0].state, 'timeout');
+  assert.deepEqual(of(e, 'agent.start').filter((a) => a.role === 'worker').map((a) => a.attempt), [1], 'no second worker');
+}));
+
 test('t3-workflow: an engine killed with SIGKILL while a worker\'s thread still works leaves the worker to the next engine, which takes it up and lands its work with no second worker', { skip: process.platform === 'win32' }, withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
-  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  presetTests(e);
   t.mode('linger');
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   const shows = () => t.calls().filter((c) => c[0] === 'thread' && c[1] === 'show').length;
@@ -254,7 +295,7 @@ test('t3-workflow: an engine killed with SIGKILL while a worker\'s thread still 
 test('t3-workflow: stopping a worker whose run has ended while its thread still works is refused, and the worker ends with its thread', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
-  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  presetTests(e);
   t.mode('linger');
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   const shows = () => t.calls().filter((c) => c[0] === 'thread' && c[1] === 'show').length;
@@ -281,7 +322,7 @@ test('t3-workflow: stopping a worker whose run has ended while its thread still 
 test('t3-workflow: cancelling a batch whose worker\'s run has ended while its thread still works says so, and keeps the worker running and its checkout until the thread ends', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
-  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  presetTests(e);
   t.mode('linger');
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   const shows = () => t.calls().filter((c) => c[0] === 'thread' && c[1] === 'show').length;
@@ -326,7 +367,7 @@ test('t3-workflow: cancelling a batch whose worker\'s run has ended while its th
 test('t3-workflow: cancelling a batch whose worker\'s run has not ended stops the worker and cancels its run', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
-  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  presetTests(e);
   t.mode('hang');
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   e.ok(['_engine', '--once']);
@@ -344,7 +385,7 @@ test('t3-workflow: cancelling a batch whose worker\'s run has not ended stops th
 test('t3-workflow: a failed or cancelled run is a failed attempt with T3\'s reason; a paused one is cancelled so T3 does not run it again', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
-  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  presetTests(e);
   e.ok(['set', 'attempts', '2', '--words', 'w']);
   t.mode('fail cancelled');
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
@@ -364,7 +405,7 @@ test('t3-workflow: a failed or cancelled run is a failed attempt with T3\'s reas
 test('t3-workflow: a usage limit in T3\'s reason is no attempt', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
-  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  presetTests(e);
   t.mode('limit');
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   await drive(e, () => of(e, 'agent.end').length >= 1, 'the end');
@@ -376,7 +417,7 @@ test('t3-workflow: a usage limit in T3\'s reason is no attempt', withEnv({}, asy
 test('t3-workflow: stopping an agent cancels its run in T3', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
-  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  presetTests(e);
   t.mode('hang cancelled');
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   e.ok(['_engine', '--once']);
@@ -399,7 +440,7 @@ test('t3-workflow: stopping an agent cancels its run in T3', withEnv({}, async (
 test('t3-workflow: a worker whose thread changed in the last ten minutes is never reported silent, however small agent.silent is; a thread quiet for longer is', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
-  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  presetTests(e);
   t.mode('hold');
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   const shows = () => t.calls().filter((c) => c[0] === 'thread' && c[1] === 'show').length;
@@ -414,6 +455,8 @@ test('t3-workflow: a worker whose thread changed in the last ten minutes is neve
   fs.writeFileSync(stamp, new Date(Date.now() - 5 * 60000).toISOString());
   assert.deepEqual(waits(e), [], 'a thread that changed five minutes ago is not silent');
   fs.writeFileSync(stamp, new Date(Date.now() - 30 * 60000).toISOString());
+  // health waits runs inside this test's own process, which keeps T3's answer about a thread for one watch interval; the runner sets that interval to five seconds
+  await new Promise((r) => setTimeout(r, 5100));
   const [w] = waits(e);
   assert.equal(w.kind, 'silent');
   assert.match(w.text, /^A1 \(worker on B1\) silent for /);
@@ -425,7 +468,7 @@ test('t3-workflow: a worker whose thread changed in the last ten minutes is neve
 test('t3-workflow: a lead\'s answer that continues a worker\'s thread in a new run is followed: the log shows that run, the thread\'s last change is the agent\'s silence, and a stop is refused while it works', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
-  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  presetTests(e);
   t.mode('hold');
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   const shows = () => t.calls().filter((c) => c[0] === 'thread' && c[1] === 'show').length;
@@ -471,7 +514,7 @@ test('t3-workflow: with workflows off the preset says which setting to turn on a
 test('t3-workflow: with workflows off a dispatch says which setting to turn on, and neither it nor the engine starts anything', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
-  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  presetTests(e);
   e.ok(['engine', 'off', '--words', 'by hand']);
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   t.off();
@@ -491,7 +534,7 @@ test('t3-workflow: with workflows off a dispatch says which setting to turn on, 
 test('t3-workflow: a batch whose workflows went off after its first attempt gets no new agent; the owner is asked once', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
-  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  presetTests(e);
   e.ok(['set', 'attempts', '3', '--words', 'w']);
   t.mode('fail-then-off');
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
@@ -549,7 +592,7 @@ test('t3-workflow: the checkout T3 made for a finished agent goes with its branc
   const t = fakeT3(e);
   const docker = fakeDocker(e);
   setup(e);
-  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  presetTests(e);
   t.mode('idle');
   addWork(e);
   const key = `minions-${writerOf(e)}-A1`;
@@ -567,7 +610,7 @@ test('t3-workflow: a T3 checkout with uncommitted changes stays when its agent e
   const t = fakeT3(e);
   fakeDocker(e);
   setup(e);
-  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  presetTests(e);
   t.mode('dirty idle');
   addWork(e);
   const key = `minions-${writerOf(e)}-A1`;
@@ -587,7 +630,7 @@ test('t3-workflow: a T3 checkout whose branch holds a commit that exists nowhere
   const t = fakeT3(e);
   fakeDocker(e);
   setup(e);
-  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  presetTests(e);
   t.mode('committed idle');
   addWork(e);
   const key = `minions-${writerOf(e)}-A1`;
@@ -603,7 +646,7 @@ test('t3-workflow: the checkout of an agent still running is never touched, also
   const t = fakeT3(e);
   fakeDocker(e);
   setup(e);
-  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  presetTests(e);
   t.mode('hold idle');
   addWork(e);
   const key = `minions-${writerOf(e)}-A1`;
@@ -631,7 +674,7 @@ test('t3-workflow: a board started again while its engine is still on here remov
   const t = fakeT3(e);
   fakeDocker(e);
   setup(e);
-  e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
+  presetTests(e);
   t.mode('dirty idle');
   addWork(e);
   const key = `minions-${writerOf(e)}-A1`;

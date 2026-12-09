@@ -1,0 +1,182 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, git } from './helpers.mjs';
+import { setup, settle, of, HEAD } from './engine-kit.mjs';
+
+const STATE = `import fs from 'node:fs';
+import path from 'node:path';
+const here = path.dirname(new URL(import.meta.url).pathname.replace(/^\\/([A-Za-z]:)/, '$1'));
+const file = path.join(here, 'ci.json');
+export const read = () => JSON.parse(fs.readFileSync(file, 'utf8'));
+export const write = (ci) => fs.writeFileSync(file, JSON.stringify(ci));
+`;
+
+// GitHub as a push to next starts it: one run of the pushed commit, in progress, and a count of the runs still going when the push came
+const HOOK = `import { read, write } from './state.mjs';
+let input = '';
+for await (const chunk of process.stdin) input += chunk;
+const ci = read();
+for (const line of input.split('\\n').filter(Boolean)) {
+  const [, sha, ref] = line.split(' ');
+  if (ref !== 'refs/heads/next') continue;
+  const going = ci.runs.filter((r) => r.status !== 'completed').length;
+  ci.pushes.push({ sha, going });
+  ci.runs.unshift({ databaseId: ci.runs.length + 1, name: 'ci', workflowName: 'CI', headSha: sha, status: 'in_progress', conclusion: '', url: 'https://github.com/o/r/actions/runs/' + (ci.runs.length + 1) });
+}
+write(ci);
+`;
+
+const GH = `import { read } from './state.mjs';
+const args = process.argv.slice(2);
+const ci = read();
+const at = (flag) => args[args.indexOf(flag) + 1];
+if (args[0] === 'run' && args[1] === 'list') {
+  const runs = args.includes('--commit') ? ci.runs.filter((r) => r.headSha === at('--commit')) : ci.runs;
+  process.stdout.write(JSON.stringify(runs));
+} else if (args[0] === 'run' && args[1] === 'view' && args.includes('--json')) process.stdout.write(JSON.stringify({ jobs: ci.jobs[args[2]] ?? [] }));
+else if (args[0] === 'run' && args[1] === 'view' && args.includes('--log-failed')) process.stdout.write(ci.logs[args[2]] ?? '');
+else process.exit(1);
+`;
+
+function fakeGitHub(e) {
+  const bin = path.join(e.base, 'fake-bin');
+  fs.mkdirSync(bin, { recursive: true });
+  fs.writeFileSync(path.join(bin, 'state.mjs'), STATE);
+  fs.writeFileSync(path.join(bin, 'ci.json'), JSON.stringify({ runs: [], pushes: [], jobs: {}, logs: {} }));
+  fs.writeFileSync(path.join(bin, 'hook.mjs'), HOOK);
+  const gh = path.join(bin, 'gh.mjs');
+  fs.writeFileSync(gh, GH);
+  if (process.platform === 'win32') fs.writeFileSync(path.join(bin, 'gh.cmd'), `@node "${gh}" %*\r\n`);
+  else fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\nexec node "${gh}" "$@"\n`, { mode: 0o755 });
+  const bare = path.join(e.base, 'remote.git');
+  git(e.base, 'init', '-q', '--bare', bare);
+  fs.writeFileSync(path.join(bare, 'hooks', 'post-receive'), `#!/bin/sh\nexec node "${path.join(bin, 'hook.mjs').replaceAll('\\', '/')}"\n`, { mode: 0o755 });
+  git(e.dir, 'remote', 'add', 'origin', bare);
+  const read = () => JSON.parse(fs.readFileSync(path.join(bin, 'ci.json'), 'utf8'));
+  const write = (ci) => fs.writeFileSync(path.join(bin, 'ci.json'), JSON.stringify(ci));
+  return {
+    env: { PATH: [bin, e.env().PATH].join(path.delimiter) },
+    next: () => {
+      try {
+        return git(bare, 'rev-parse', '--verify', '-q', 'refs/heads/next');
+      } catch {
+        return null;
+      }
+    },
+    pushes: () => read().pushes,
+    end(sha, conclusion, { jobs = [], log = '' } = {}) {
+      const ci = read();
+      const run = ci.runs.find((r) => r.headSha === sha);
+      Object.assign(run, { status: 'completed', conclusion });
+      ci.jobs[run.databaseId] = jobs;
+      ci.logs[run.databaseId] = log;
+      write(ci);
+    },
+  };
+}
+
+async function land(e, title, env) {
+  e.ok(['add', '--tag', 'feature:work', title, '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(e.ok(['_engine', '--once'], { env }), /dispatched/);
+  await settle(e);
+  return e.ok(['_engine', '--once'], { env });
+}
+
+const tip = (e) => git(e.dir, 'rev-parse', 'HEAD');
+
+// the first round pushes the target's tip as it stands; its run ends green before the work starts
+function started(e, gh) {
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /pushed to origin\/next/);
+  gh.end(tip(e), 'success');
+}
+
+test('push groups: landings made while a CI run of next is unfinished go in one push once it ends, at the tip that holds them all, and no push comes while a run goes', withEnv({}, async (e) => {
+  setup(e);
+  const gh = fakeGitHub(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /pushed to origin\/next/);
+  const base = tip(e);
+  assert.equal(gh.next(), base);
+
+  const said = [];
+  for (const title of ['make one', 'make two', 'make three']) said.push(await land(e, title, gh.env));
+  assert.equal(of(e, 'batch.land').length, 3, 'the landings do not wait for the run');
+  assert.notEqual(tip(e), base);
+  assert.equal(gh.next(), base, 'nothing is pushed while the run of the earlier push goes');
+  assert.match(said[0], new RegExp(`waits for the CI run of ${base.slice(0, 7)} on origin/next to end`));
+  assert.doesNotMatch(e.ok(['_engine', '--once'], { env: gh.env }), /pushed/);
+
+  gh.end(base, 'success');
+  const out = e.ok(['_engine', '--once'], { env: gh.env });
+  assert.match(out, new RegExp(`at ${tip(e).slice(0, 7)} pushed to origin/next`));
+  assert.equal(gh.next(), tip(e), 'the push holds all three landings');
+  assert.deepEqual(gh.pushes().map((p) => p.sha), [base, tip(e)], 'one push for the three');
+  assert.deepEqual(gh.pushes().map((p) => p.going), [0, 0], 'no push came while a run of next went');
+  assert.equal(of(e, 'push').filter((p) => p.state === 'pushed').length, 2);
+}));
+
+const WORKER = `${HEAD}fs.mkdirSync('lib', { recursive: true });
+fs.writeFileSync('lib/work-' + label + '.mjs', 'export const done = true;\\n');
+git('add', '-A');
+git('commit', '-q', '-m', 'work ' + label);
+m('report', label, '--done', 'all');
+`;
+
+test('push groups: a red run files a card that lists the landings of its group and names the one whose changed files the failing tests reach', withEnv({}, async (e) => {
+  setup(e, { worker: WORKER });
+  fs.mkdirSync(path.join(e.dir, 'tests'));
+  fs.writeFileSync(path.join(e.dir, 'tests', 'work.test.mjs'), "import { done } from '../lib/work-B3.mjs';\n");
+  fs.writeFileSync(path.join(e.dir, 'tests', 'other.test.mjs'), "import fs from 'node:fs';\n");
+  git(e.dir, 'add', 'tests');
+  git(e.dir, 'commit', '-q', '-m', 'the tests');
+  const gh = fakeGitHub(e);
+  started(e, gh);
+  await land(e, 'make one', gh.env);
+  const one = tip(e);
+  assert.equal(gh.next(), one);
+  await land(e, 'make two', gh.env);
+  await land(e, 'make three', gh.env);
+  assert.equal(gh.next(), one);
+  gh.end(one, 'success');
+  e.ok(['_engine', '--once'], { env: gh.env });
+  const group = tip(e);
+  assert.equal(gh.next(), group);
+
+  const log = [
+    'test (windows-latest)\tRun tests\t2026-12-09T10:00:00.1234567Z ✖ failing tests:',
+    'test (windows-latest)\tRun tests\t2026-12-09T10:00:00.1234567Z test at D:\\a\\r\\r\\tests\\work.test.mjs:1:1',
+    'test (windows-latest)\tRun tests\t2026-12-09T10:00:00.1234567Z ✖ work is done (1.2ms)',
+  ].join('\n');
+  gh.end(group, 'failure', { jobs: [{ name: 'test (windows-latest)', conclusion: 'failure', steps: [{ name: 'Run tests', conclusion: 'failure' }] }], log });
+  const out = e.ok(['_engine', '--once'], { env: gh.env });
+  const no = out.match(new RegExp(`CI of ${group.slice(0, 7)} on origin/next is red: filed card (\\d+)`))?.[1];
+  assert.ok(no, out);
+  const card = e.json(['show', no]);
+  assert.match(card.why, /the landings this push carried: B2 \(card 2\), B3 \(card 3\)/);
+  assert.doesNotMatch(card.why, /B1 \(card 1\)/, 'the landing of the earlier push is not in the group');
+  assert.match(card.why, /the failing tests reach what B3 \(card 3\) changed: lib\/work-B3\.mjs/);
+  assert.match(e.ok(['show', no]), /^caused by: 3$/m);
+}));
+
+test('push groups: when the failing tests reach what no single landing of the group changed, the card lists the group and names none', withEnv({}, async (e) => {
+  setup(e, { worker: WORKER });
+  const gh = fakeGitHub(e);
+  started(e, gh);
+  await land(e, 'make one', gh.env);
+  const one = tip(e);
+  assert.equal(gh.next(), one);
+  await land(e, 'make two', gh.env);
+  await land(e, 'make three', gh.env);
+  gh.end(one, 'success');
+  e.ok(['_engine', '--once'], { env: gh.env });
+  const group = tip(e);
+  gh.end(group, 'failure', { jobs: [{ name: 'test (ubuntu-latest)', conclusion: 'failure', steps: [{ name: 'Run tests', conclusion: 'failure' }] }], log: "not ok 1 - it holds\n  location: '/home/runner/work/r/r/elsewhere.test.mjs:1:1'\n" });
+  const no = e.ok(['_engine', '--once'], { env: gh.env }).match(/is red: filed card (\d+)/)?.[1];
+  assert.ok(no);
+  const card = e.json(['show', no]);
+  assert.match(card.why, /the landings this push carried: B2 \(card 2\), B3 \(card 3\)/);
+  assert.doesNotMatch(card.why, /the failing tests reach/);
+}));

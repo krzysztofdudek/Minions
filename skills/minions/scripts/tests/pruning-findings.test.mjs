@@ -33,14 +33,14 @@ function knockedThreeWays(e) {
   const d = landedUnderRequirement(e);
   inbox(e, 'V1', { covered: 'all', findings: [finding({ title: 'invoices could be sent by post', beyond: true })] });
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /^3 proposed as a requirement under requirement 1/m);
-  const pruned = e.ok(['prune', '1', 'sending invoices on paper', '--why', 'every customer gets them by e-mail', '--words', 'papieru nie wysyłamy']);
+  e.ok(['add', '--tag', 'feature:work', 'credit notes', '--from', '1', '--c', '[see] a credit note lowers the total', '--area', 'b', '--words', 'w']);
+  const out = e.ok(['dispatch', '4']);
+  const wt = wtOf(out);
+  const pruned = e.ok(['prune', '--branch', '1', 'sending invoices on paper', '--why', 'every customer gets them by e-mail', '--words', 'papieru nie wysyłamy']);
   assert.match(pruned, /^closed under X1, each counted there: proposal 3 \(invoices could be sent by post\)$/m);
   assert.equal(e.json(['show', '3']).column, 'dropped', 'the standing proposal is closed');
   assert.equal(knocks(e), 1);
 
-  e.ok(['add', '--tag', 'feature:work', 'credit notes', '--from', '1', '--c', '[see] a credit note lowers the total', '--area', 'b', '--words', 'w']);
-  const out = e.ok(['dispatch', '4']);
-  const wt = wtOf(out);
   commitFile(wt, 'card-4.txt', 'x\n', '4: work');
   const reported = e.ok(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards: { 4: 'done' }, found: [
     { title: 'credit notes could be printed and posted', plain: PLAIN, kind: 'defect', beyond: true },
@@ -67,7 +67,7 @@ test('a finding or a proposed requirement under a pruning is closed with a point
   assert.equal(e.json(['show', '3']).column, 'dropped');
   assert.match(e.ok(['show', '3']), /under X1: sending invoices on paper/);
 
-  e.ok(['add', '--tag', 'feature:work', 'statements', '--from', '1', '--c', '[see] a statement lists every invoice', '--area', 'c', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'statements', '--c', '[see] a statement lists every invoice', '--area', 'c', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '5']));
   commitFile(wt, 'card-5.txt', 'x\n', '5: work');
   const fail = probeScript(e, 'fail2.mjs', 'process.exit(1)\n');
@@ -99,8 +99,8 @@ test('the record keeps each closed finding, so the count reads back with the fin
   assert.ok(shown.some((l) => /^ {2}\d{4}-\d{2}-\d{2} · proposal 3 from V1: invoices could be sent by post · beyond: it breaks nothing written$/.test(l)), shown.join('\n'));
   assert.ok(shown.some((l) => /^ {2}\d{4}-\d{2}-\d{2} · finding from B2: credit notes could be printed and posted · beyond/.test(l)), shown.join('\n'));
   assert.ok(shown.some((l) => new RegExp(`^ {2}\\d{4}-\\d{2}-\\d{2} · finding from ${label}: a paper invoice has no stamp · breaks criterion 1 of card 4: "a credit note lowers the total" · named the pruning itself$`).test(l)), shown.join('\n'));
-  assert.match(e.ok(['list', 'prunings']), /^X1 · requirement 1 \(invoices are right\) · sending invoices on paper · in force · knocked on 3$/m);
-  assert.match(e.ok(['requirements']), /^ {4}X1 pruned: sending invoices on paper \(why: every customer gets them by e-mail\) · knocked on 3$/m);
+  assert.match(e.ok(['list', 'prunings']), /^X1 · branch · requirement 1 \(invoices are right\) · sending invoices on paper · in force · knocked on 3$/m);
+  assert.match(e.ok(['requirements']), /^ {4}X1 pruned branch: sending invoices on paper \(why: every customer gets them by e-mail\) · knocked on 3$/m);
   e.ok(['prune', 'lift', 'X1', '--words', 'wracamy']);
   assert.equal(e.json(['show', 'X1']).knocks, 3, 'a lifted pruning keeps its count and its findings');
 }));
@@ -114,13 +114,14 @@ test('the brief of a worker and of a reviewer lists every pruning in reach of it
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] shown', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'credit notes', '--kind', 'requirement', '--tag', 'feature:y', '--words', 'agreed']);
   e.ok(['add', 'a credit note screen', '--from', '3', '--c', '[see] shown', '--area', 'b', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '2']));
+  const wt2 = wtOf(e.ok(['dispatch', '4']));
   e.ok(['prune', '1', 'rounding the tax per line', '--why', 'the client rounds once per invoice', '--words', 'raz na fakturę']);
   e.ok(['prune', 'tag:feature:y', 'credit notes in another currency', '--why', 'one currency is sold', '--words', 'jedna waluta']);
   e.ok(['prune', 'tag:release:2.2.0', 'a mobile app', '--why', 'the web is enough', '--words', 'bez aplikacji']);
   e.ok(['prune', '1', 'a tax per country', '--why', 'one country', '--words', 'jeden kraj']);
   e.ok(['prune', 'lift', 'X4', '--words', 'jednak tak']);
 
-  const wt = wtOf(e.ok(['dispatch', '2']));
   const listed = (brief) => {
     const at = brief.split('\n').indexOf('## Pruned in reach of your cards');
     assert.ok(at >= 0, brief);
@@ -133,8 +134,8 @@ test('the brief of a worker and of a reviewer lists every pruning in reach of it
   };
   const brief = e.ok(['brief', 'B1'], { cwd: wt });
   assert.deepEqual(listed(brief), [
-    '- X1 on requirement 1 (invoices show the tax): rounding the tax per line is out · why: the client rounds once per invoice',
-    '- X3 on tag release:2.2.0: a mobile app is out · why: the web is enough',
+    '- X1 on requirement 1 (invoices show the tax): rounding the tax per line is out, the rest of the branch stays at work · why: the client rounds once per invoice',
+    '- X3 on tag release:2.2.0: a mobile app is out, the rest of the branch stays at work · why: the web is enough',
   ], 'X2 stands on another branch, and X4 is lifted');
   assert.match(brief, /^What falls under one of these is not wanted: do not build it, and do not file it as work\. A finding that falls under one names it, "pruned": "X<n>": it is closed there and counted/m);
   commitFile(wt, 'card-2.txt', 'x\n', '2: work');
@@ -143,10 +144,9 @@ test('the brief of a worker and of a reviewer lists every pruning in reach of it
   const review = e.ok(['brief', d.match(/^(V\d+) open/m)[1]]);
   assert.deepEqual(listed(review), listed(brief), 'the reviewer of the same card is given the same prunings');
 
-  const wt2 = wtOf(e.ok(['dispatch', '4']));
   assert.deepEqual(listed(e.ok(['brief', 'B2'], { cwd: wt2 })), [
-    '- X2 on tag feature:y: credit notes in another currency is out · why: one currency is sold',
-    '- X3 on tag release:2.2.0: a mobile app is out · why: the web is enough',
+    '- X2 on tag feature:y: credit notes in another currency is out, the rest of the branch stays at work · why: one currency is sold',
+    '- X3 on tag release:2.2.0: a mobile app is out, the rest of the branch stays at work · why: the web is enough',
   ]);
   e.ok(['add', 'a card on no branch', '--c', '[see] shown', '--area', 'c', '--words', 'w']);
   assert.doesNotMatch(e.ok(['brief', 'B2'], { cwd: wt2 }), /X1 on/);

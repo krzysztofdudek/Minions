@@ -173,7 +173,7 @@ Fields named `card`, `batch`, `review` and the like hold event ids.
 | `duty` | `no`, `system`, `moment`, `ref`, `text` (with the reference filled in), `line` (the `owed.line` it comes from), `cards[]` (the cards that carried the reference) |
 | `duty.done` | `duty`, `note` (what was done outside) |
 | `duty.skip` | `duty`, `why` |
-| `prune` | `no`, `on` (the card it cuts, or `tag:<t>`), `what` (what is out, in words), `why`, `until` (`date:<day>`, a card, `tag:<t>`, or `words:<text>` that is only shown) (owner only) |
+| `prune` | `no`, `on` (the card it cuts, or `tag:<t>`), `branch` (true when the whole branch is out; without it only the situation `what` names is out), `what` (what is out, in words), `why`, `until` (`date:<day>`, a card, `tag:<t>`, or `words:<text>` that is only shown) (owner only) |
 | `prune.lift` | `pruning`, `why` (owner only) |
 | `source.copy` | `ref` (`<system>:<key>`), `day` (the day the text was copied), `lines[]` (the text, line by line) |
 | `sift` | `task` (`finding`, `change`, `source`, `code`), `on` (the card, the change, or `source:<ref>`), `finding` (the title of the finding asked about), `file` and `run` (with `code`: the file read and the request it belongs to), `copy` (with `source`: the `n` of the copy asked about), `asked` (how many questions), `answers{<id>: {choice, p}}`, `tokens` (what the call took, as the command reported it; null when it did not), `secs`, `failed` (why the call gave no answer): one call of the decision model, which changes nothing else (4.2) |

@@ -16,7 +16,11 @@ async function serve(e, fn) {
   const { server } = makeServer(e.dir);
   const port = await listenFree(server, '127.0.0.1', 0);
   const base = `http://127.0.0.1:${port}/`;
-  const json = (p) => boardOf(async () => JSON.parse(await (await fetch(new URL(p, base))).text()));
+  // during a rebuild the board held answers, marked as rebuilding; a read counts only once it is not marked
+  const json = (p) => boardOf(async () => {
+    const r = await fetch(new URL(p, base));
+    return r.headers.get('x-minions-rebuilding') ? null : JSON.parse(await r.text());
+  });
   try {
     await fn({ base, json });
   } finally {

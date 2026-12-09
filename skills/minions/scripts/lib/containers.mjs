@@ -1,12 +1,84 @@
+import os from 'node:os';
+import fs from 'node:fs';
+import path from 'node:path';
 import { spawnSync } from './spawns.mjs';
 import { createHash } from 'node:crypto';
-import { realpath } from './util.mjs';
+import { dirLock, realpath } from './util.mjs';
 import { launchSpec } from './runners.mjs';
 
 // docker is started the way the other tools are: on Windows a command kept as a .cmd script runs through the command line
 export function dockerSync(args, opts) {
   const launch = launchSpec(['docker', ...args], process.env);
   return spawnSync(launch.argv[0], launch.argv.slice(1), { ...opts, windowsHide: true, windowsVerbatimArguments: launch.verbatim });
+}
+
+export function devcontainerSync(args, opts) {
+  const launch = launchSpec(['devcontainer', ...args], process.env);
+  return spawnSync(launch.argv[0], launch.argv.slice(1), { ...opts, windowsHide: true, windowsVerbatimArguments: launch.verbatim });
+}
+
+const boxesChecked = new Map();
+// a check never stops a process of the dev container's user (a test, a probe, an agent or a shell). A container that lacks a folder the box
+// mounts, or was made before the files that set it changed, is made again only when no such process runs in it. False tells the caller that
+// the probe cannot run there; when a process of the user is the reason, the answer is not kept, so a later check asks again
+export function ensureDevBox(box) {
+  const key = JSON.stringify([box.top, box.mounts]);
+  if (boxesChecked.has(key)) return boxesChecked.get(key);
+  devcontainerSync(['up', ...upArgs(box)], { stdio: 'ignore', timeout: 600000 });
+  let ids = devContainersOf(box.top);
+  let ok = true;
+  if (ids.length && !devBoxCurrent(box, ids[0])) {
+    if (userRunning(ids[0])) return false;
+    removeDevContainers(ids);
+    devcontainerSync(['up', ...upArgs(box)], { stdio: 'ignore', timeout: 600000 });
+    ids = devContainersOf(box.top);
+    ok = ids.length > 0 && devBoxHolds(box, ids[0]);
+  }
+  boxesChecked.set(key, ok);
+  return ok;
+}
+
+function upArgs(box) {
+  return ['--workspace-folder', box.top, ...box.mounts.flatMap((m) => ['--mount', `type=bind,source=${m},target=${m}`])];
+}
+
+function devBoxHolds(box, id) {
+  const seen = dockerSync(['inspect', '-f', '{{range .Mounts}}{{.Destination}}\n{{end}}', id], { encoding: 'utf8', timeout: 60000 });
+  const have = String(seen.stdout ?? '').split('\n');
+  return box.mounts.every((m) => have.includes(m));
+}
+
+function devBoxCurrent(box, id) {
+  if (!devBoxHolds(box, id)) return false;
+  const made = madeAt(id);
+  return made === null || made >= settingsChangedAt(box.top);
+}
+
+function madeAt(id) {
+  const r = dockerSync(['inspect', '-f', '{{.Created}}', id], { encoding: 'utf8', timeout: 60000 });
+  const t = Date.parse(String(r.stdout ?? '').trim().replace(/(\.\d{3})\d+Z$/, '$1Z'));
+  return Number.isNaN(t) ? null : t;
+}
+
+function settingsChangedAt(top) {
+  let newest = 0;
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else newest = Math.max(newest, fs.statSync(p).mtimeMs);
+    }
+  };
+  if (fs.existsSync(path.join(top, '.devcontainer'))) walk(path.join(top, '.devcontainer'));
+  if (fs.existsSync(path.join(top, '.devcontainer.json'))) newest = Math.max(newest, fs.statSync(path.join(top, '.devcontainer.json')).mtimeMs);
+  return newest;
+}
+
+// the container's own system (its init and its Docker) runs as root; the processes of its user do not
+function userRunning(id) {
+  const r = dockerSync(['top', id], { encoding: 'utf8', timeout: 60000 });
+  if (r.status !== 0) return true;
+  return String(r.stdout).split('\n').slice(1).some((row) => row.trim() && !/^(root|0)\s/.test(row.trim()));
 }
 
 // a dev container is found by the folder it was started for, and keeps running once git has removed that folder, so its ids are read
@@ -23,15 +95,39 @@ export function removeDevContainers(ids) {
   if (ids.length) dockerSync(['rm', '-f', '-v', ...ids], { stdio: 'ignore', timeout: 120000 });
 }
 
+export function devImageRefs() {
+  const r = dockerSync(['images', '--format', '{{.Repository}}:{{.Tag}}'], { encoding: 'utf8', timeout: 60000 });
+  if (r.status !== 0) return [];
+  return r.stdout.split('\n').map((x) => x.trim()).filter(Boolean);
+}
+
 // the name comes from the devcontainer CLI: vsc-<folder name>-<sha256 of the folder path>, then -features or -uid for the layers built on top
 export function devImagesOf(dirs) {
   const hashes = [...new Set(dirs.flatMap((dir) => [dir, realpath(dir)]))].map((folder) => createHash('sha256').update(folder).digest('hex'));
-  const r = dockerSync(['images', '--format', '{{.Repository}}:{{.Tag}}'], { encoding: 'utf8', timeout: 60000 });
-  if (r.status !== 0) return [];
-  return r.stdout.split('\n').map((x) => x.trim()).filter((ref) => hashes.some((hash) => new RegExp(`^vsc-.+-${hash}(-[a-z]+)?:`).test(ref)));
+  return devImageRefs().filter((ref) => hashes.some((hash) => new RegExp(`^vsc-.+-${hash}(-[a-z]+)?:`).test(ref)));
 }
 
 export function removeDevImages(dirs) {
-  const refs = devImagesOf(dirs);
+  removeImages(devImagesOf(dirs));
+}
+
+export function removeImages(refs) {
   if (refs.length) dockerSync(['rmi', ...refs], { stdio: 'ignore', timeout: 120000 });
+}
+
+export function imageTagsOf(cmd) {
+  const tags = new Set();
+  for (const part of String(cmd).split(/[;&|\n]/)) {
+    if (!/\bdocker (?:buildx )?build\b/.test(part)) continue;
+    for (const m of part.matchAll(/(?:^|\s)(?:-t|--tag)(?:=|\s+)([^\s"'$`]+)/g)) tags.add(m[1]);
+  }
+  return [...tags].filter((tag) => !tag.startsWith('vsc-'));
+}
+
+// probes that build the same tag wait for each other, so no probe removes an image another probe is still using
+export function lockImageTags(tags) {
+  const releases = tags.map((tag) => dirLock(path.join(os.tmpdir(), `minions-image-${tag.replace(/[^A-Za-z0-9_-]/g, '_')}.lock`), { waitMs: null, staleMs: null, pidCheck: true }));
+  return () => {
+    for (const release of releases.reverse()) release();
+  };
 }

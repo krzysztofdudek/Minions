@@ -22,6 +22,7 @@ import {
 } from './server.mjs';
 import { userDir, settingsFile, readSettings, machineName } from './machine.mjs';
 import { seatsView, machineCap, capSetting } from './seats.mjs';
+import { suitesView, suitesSetting, holderText, SUITES_DEFAULT } from './suites.mjs';
 import { patternsOf, expandPattern, matchDirs, findBoards, boardKey } from './boards.mjs';
 import { readJson, writeJson, nowIso, randomBase36, Refusal, UsageError, plural, pidAlive, samePath } from './util.mjs';
 import { commonDir } from './git.mjs';
@@ -104,8 +105,8 @@ function itemId(w) {
 function boardItems(ctx, b, key, name) {
   const byNo = cardIndex(b);
   const roles = roleNames(b);
-  const asked = ownerItems(ctx).map(({ kind, item, label, name, say, tick, title, default: def, options, parts, since, holds: held, cards, by, card, url, base, look, lookParts, why, plains, touches }) => (
-    { kind, item, label, name, say, tick, title, default: def, options, ...(kind === 'question' ? { parts } : { url, base, look, lookParts }), ...(kind === 'idea' ? { why, plains } : {}), ...(kind === 'change' ? { touches } : {}), since, holds: held, cards, by, card }
+  const asked = ownerItems(ctx).map(({ kind, item, label, name, say, tick, title, default: def, options, parts, since, holds: held, cards, by, card, url, base, look, lookParts, branch, why, plains, touches }) => (
+    { kind, item, label, name, say, tick, title, default: def, options, ...(kind === 'question' ? { parts } : { url, base, look, lookParts, branch }),...(kind === 'idea' ? { why, plains } : {}), ...(kind === 'change' ? { touches } : {}), since, holds: held, cards, by, card }
   ));
   const own = ownJson(b).map((t) => ({
     kind: 'task', item: String(t.no), label: String(t.no), name: t.name, say: t.say, title: t.title, plain: t.plain, why: t.why, proposed: t.proposed, since: t.since,
@@ -171,27 +172,32 @@ export function boardSummary(root, hubPid = process.pid, held = null) {
   }
 }
 
-function hubSignature(roots) {
-  return roots.map((r) => {
-    let srv = '';
-    for (const f of [['server.json'], ['engine.lock', 'holder.json']]) {
-      try { srv += `${fs.statSync(path.join(r, '.minions', 'local', ...f)).mtimeMs};`; } catch {}
-    }
-    return `${r}#${changeSignature(r)}#${srv}`;
-  }).join('\n');
+// A state request reads the change the hub's poll took and never stats the agent logs itself: taken on each request,
+// the logs of every board would be stat-ed again and again as the runs grow.
+function boardSignature(root) {
+  let srv = '';
+  for (const f of [['server.json'], ['engine.lock', 'holder.json']]) {
+    try { srv += `${fs.statSync(path.join(root, '.minions', 'local', ...f)).mtimeMs};`; } catch {}
+  }
+  return `${root}#${changeSignature(root)}#${srv}`;
+}
+
+function signaturesOf(roots) {
+  return new Map(roots.map((root) => [root, boardSignature(root)]));
 }
 
 // a board the hub serves a page of has a thread that holds its build: its summary is made there, from that build, and the
 // answer waits for it; the hub's own thread would otherwise hold the board a second time. With such a board it is a promise.
-export function hubState(roots, cache = new Map(), patterns = [], hubPid = process.pid, processes = new Map(), env = process.env, { servedBy = () => null } = {}) {
+export function hubState(roots, cache = new Map(), patterns = [], hubPid = process.pid, processes = new Map(), env = process.env, { servedBy = () => null, sigOf = () => null } = {}) {
   const made = (root, sig, t0, summary) => {
     cache.set(root, { sig, at: realMs(), summary, took: realMs() - t0 });
     return summary;
   };
   const boards = roots.map((root) => {
-    const sig = hubSignature([root]);
+    const sig = sigOf(root);
     const hit = cache.get(root);
-    if (hit && realMs() - hit.at < (hit.sig === sig ? 15000 : settle(hit))) return hit.summary;
+    // a board whose change the poll has not taken is built again: nothing is held for a change nobody has seen
+    if (hit && sig != null && realMs() - hit.at < (hit.sig === sig ? 15000 : settle(hit))) return hit.summary;
     const t0 = realMs();
     const state = servedBy(root);
     if (state) return state.summary(hubPid).then((summary) => made(root, sig, t0, summary), () => made(root, sig, t0, boardSummary(root, hubPid)));
@@ -402,6 +408,7 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
   let byKey = new Map();
   let lastScan = 0;
   let sig = '';
+  let sigs = new Map();
   const cache = new Map();
   const served = new Map();
   const clients = new Set();
@@ -422,14 +429,16 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
     if (realMs() - lastScan >= scanEvery) scan();
   };
   scan();
-  sig = hubSignature(roots);
+  sigs = signaturesOf(roots);
+  sig = [...sigs.values()].join('\n');
 
   const broadcast = (text) => {
     for (const res of clients) res.write(text);
   };
   const tick = () => {
     fresh();
-    const now = hubSignature(roots);
+    sigs = signaturesOf(roots);
+    const now = [...sigs.values()].join('\n');
     if (now === sig) return;
     sig = now;
     broadcast(`event: change\ndata: ${JSON.stringify({ boards: roots.length })}\n\n`);
@@ -501,7 +510,7 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
       if (p === '/state') {
         if (url.searchParams.has('scan')) scan();
         else fresh();
-        const st = hubState(roots, cache, patternsOf(env), process.pid, driver?.processes(), env, { servedBy });
+        const st = hubState(roots, cache, patternsOf(env), process.pid, driver?.processes(), env, { servedBy, sigOf: (root) => sigs.get(root) ?? null });
         if (!(st instanceof Promise)) return sendPacked(res, JSON.stringify(st));
         return st.then((x) => sendPacked(res, JSON.stringify(x)), (err) => sendJson(res, 500, { ok: false, said: `internal error: ${err.message}` }));
       }
@@ -815,12 +824,32 @@ function agentsCmd(ctx) {
   return { cap: machineCap(env), running: v.running, waiting: v.waiting };
 }
 
+function suitesCmd(ctx) {
+  const env = ctx.env;
+  const [, value, ...extra] = ctx.args.pos;
+  const eg = `${ctx.m} hub suites ${SUITES_DEFAULT}`;
+  if (extra.length) throw new UsageError(`hub suites takes one value, got ${ctx.args.pos.slice(1).join(' ')}`, eg);
+  if (value != null) {
+    const none = value === 'none';
+    const n = Number(value);
+    if (!none && !(Number.isInteger(n) && n >= 1 && String(value).trim() !== '')) throw new UsageError(`hub suites takes a whole number from 1, or none, got ${value}`, eg);
+    suitesSetting(env, none ? 0 : n === SUITES_DEFAULT ? undefined : n);
+  }
+  const v = suitesView(env);
+  ctx.out(v.text);
+  for (const h of v.running) ctx.out(`- runs: ${holderText(h)}`);
+  for (const w of v.waiting) ctx.out(`- waits${w.first ? ' (a landing goes first)' : ''}: ${holderText(w)}`);
+  ctx.out(`settings: ${settingsFile(env)}`);
+  return { cap: v.cap, running: v.running.map(holderText), waiting: v.waiting.map(holderText) };
+}
+
 export async function cmdHub(ctx) {
   const a = ctx.args;
   const env = ctx.env;
   if (a.pos[0] === 'find') return findCmd(ctx);
   if (a.pos[0] === 'agents') return agentsCmd(ctx);
-  if (a.pos.length) throw new UsageError(`hub takes find, agents, --status or --stop, got ${a.pos[0]}`, `${ctx.m} hub --status`);
+  if (a.pos[0] === 'suites') return suitesCmd(ctx);
+  if (a.pos.length) throw new UsageError(`hub takes find, agents, suites, --status or --stop, got ${a.pos[0]}`, `${ctx.m} hub --status`);
   const file = hubFile(env);
   const { running, silent } = await lookForServer(file);
   if (a.bool('status')) {

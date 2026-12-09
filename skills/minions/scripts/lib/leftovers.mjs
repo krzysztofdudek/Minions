@@ -1,12 +1,16 @@
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { finishedCheckouts } from './batches.mjs';
-import { dockerSync, removeDevContainers } from './containers.mjs';
+import { devImageRefs, devImagesOf, dockerSync, removeDevContainers, removeImages } from './containers.mjs';
 import { worktreeList } from './git.mjs';
 import { killTree, STARTER } from './runs.mjs';
+import { endedRunProcesses } from './marks.mjs';
 import { sweepT3Checkouts } from './t3checkouts.mjs';
-import { pidAlive, plural, realpath, processCache, sleepSync } from './util.mjs';
+import { staleWatchCopies } from './t3flow.mjs';
+import { pidAlive, plural, readJson, realpath, processCache, sleepSync, writeJson } from './util.mjs';
+import { localDir } from './store.mjs';
 import { realMs } from './clock.mjs';
 
 // the folders the tool, its probes and its test suites make in the system's temporary folder
@@ -222,21 +226,51 @@ export function containerLeftovers(ctx) {
   return out;
 }
 
+// the devcontainer CLI names an image vsc-<folder name>-<sha256 of the folder path>, with the folder name lowercased and other characters dropped: a folder with capitals in its name is found through the record only
+function goneImageFolders(parents) {
+  const folders = new Set();
+  if (!parents.size) return folders;
+  for (const ref of devImageRefs()) {
+    const m = /^vsc-(.+)-([0-9a-f]{64})(?:-[a-z]+)?:/.exec(ref);
+    if (!m) continue;
+    for (const parent of parents) {
+      const folder = path.join(parent, m[1]);
+      if (!fs.existsSync(folder) && createHash('sha256').update(folder).digest('hex') === m[2]) folders.add(folder);
+    }
+  }
+  return folders;
+}
+
+function goneCheckoutFolders(ctx) {
+  const b = ctx.board();
+  const gone = new Set();
+  const add = (p) => {
+    if (p && !fs.existsSync(p)) gone.add(p);
+  };
+  for (const x of b.batches.values()) if (!x.here) add(x.worktree);
+  for (const r of b.reviews.values()) add(r.worktree);
+  for (const a of b.agents.values()) add(a.checkout?.path);
+  for (const folder of goneImageFolders(checkoutParents(ctx))) gone.add(folder);
+  return [...gone];
+}
+
 function countsLine(c, { dry = false } = {}) {
   const parts = [
     c.checkouts && plural(c.checkouts, 'checkout'),
     c.branches && plural(c.branches, 'branch', 'branches'),
     c.containers && plural(c.containers, 'container'),
+    c.images && plural(c.images, 'image'),
     c.folders && plural(c.folders, 'test folder'),
+    c.copies && plural(c.copies, 'copy of T3 lists', 'copies of T3 lists'),
     c.processes && plural(c.processes, 'process', 'processes'),
   ].filter(Boolean);
   const kept = c.kept ? ` · kept ${plural(c.kept, 'checkout')} with work in it` : '';
   return `leftovers of ended work: ${parts.length ? `${dry ? 'found' : 'removed'} ${parts.join(', ')}` : dry ? 'found none' : 'nothing to remove'}${kept}`;
 }
 
-// Finds what ended work left on this machine; without dry, removes it. Work still running and a copy holding work found nowhere else stay.
+// Finds what ended work left on this machine; without dry, removes it. Work still running stays, and so does a cancelled batch's copy holding work found nowhere else while one of its cards is open.
 export function leftovers(ctx, { dry = false, t3 = false } = {}) {
-  const c = { checkouts: 0, branches: 0, containers: 0, folders: 0, processes: 0, kept: 0 };
+  const c = { checkouts: 0, branches: 0, containers: 0, images: 0, folders: 0, processes: 0, copies: 0, kept: 0 };
   const lines = [];
   const kept = [];
   const fin = finishedCheckouts(ctx, { dry, sweep: true });
@@ -261,6 +295,19 @@ export function leftovers(ctx, { dry = false, t3 = false } = {}) {
     c.containers += 1;
     lines.push(`${dry ? 'would remove' : 'removed'} the dev container ${x.id} of ${x.folder}, which is gone`);
   }
+  // an image stays while a container uses it, so the images of the gone checkouts go after the containers
+  const gone = goneCheckoutFolders(ctx);
+  const images = gone.length ? devImagesOf(gone) : [];
+  if (images.length && !dry) removeImages(images);
+  const imagesStay = images.length && !dry ? new Set(devImagesOf(gone)) : new Set();
+  for (const ref of images) {
+    if (imagesStay.has(ref)) {
+      lines.push(`the image ${ref}, of a checkout that is gone, stays: docker could not remove it`);
+      continue;
+    }
+    c.images += 1;
+    lines.push(`${dry ? 'would remove' : 'removed'} the image ${ref}, of a checkout that is gone`);
+  }
   for (const dir of tempLeftovers(ctx.env)) {
     if (!dry && !removeFolder(dir)) {
       lines.push(`the test folder ${dir} stays: it could not be removed`);
@@ -269,20 +316,36 @@ export function leftovers(ctx, { dry = false, t3 = false } = {}) {
     c.folders += 1;
     lines.push(`${dry ? 'would remove' : 'removed'} the test folder ${dir}`);
   }
-  const left = processLeftovers(ctx.root);
-  if (!dry) stopLeft(left.map((p) => p.pid));
-  for (const p of left) {
+  const copies = staleWatchCopies(ctx.root);
+  if (!dry) for (const f of copies) fs.rmSync(f, { force: true });
+  c.copies = copies.length;
+  if (copies.length) lines.push(`${dry ? 'would remove' : 'removed'} ${plural(copies.length, 'copy of T3 lists', 'copies of T3 lists')} that ended watchers left`);
+  const ended = endedRunProcesses(ctx.root);
+  const orphans = processLeftovers(ctx.root).filter((p) => !ended.some((x) => x.pid === p.pid));
+  if (!dry) stopLeft([...ended, ...orphans].map((p) => p.pid));
+  for (const p of ended) {
+    c.processes += 1;
+    lines.push(`${dry ? 'would stop' : 'stopped'} process ${p.pid}, whose run has ended: ${p.cmd.slice(0, 160)}`);
+  }
+  for (const p of orphans) {
     c.processes += 1;
     lines.push(`${dry ? 'would stop' : 'stopped'} process ${p.pid}, whose starter ${p.starter} is gone: ${p.cmd.slice(0, 160)}`);
   }
   c.kept = kept.length;
-  const found = c.checkouts + c.branches + c.containers + c.folders + c.processes;
+  const found = c.checkouts + c.branches + c.containers + c.images + c.folders + c.processes + c.copies;
   return { counts: c, found, lines, kept, line: countsLine(c, { dry }) };
 }
 
 const lastSweep = processCache();
-const keptSaid = processCache();
 let t3Since = null;
+
+// what the sweep last said about the checkouts it keeps, kept on this machine: a restarted engine repeats it only when the set changes
+const saidFile = (root) => localDir(root, 'sweep.json');
+
+function keptSaidOf(root) {
+  const said = readJson(saidFile(root), null);
+  return typeof said?.kept === 'string' ? said.kept : null;
+}
 
 // The engine's pass: the first one of an engine process and then one every ten minutes; T3's checkouts once an hour, as T3 is asked about each agent.
 export function sweepDue(root, now = realMs()) {
@@ -300,10 +363,11 @@ export function engineSweep(ctx, now = realMs()) {
   const said = [];
   if (r.found) said.push(r.line);
   const keptKey = r.kept.join('\n');
-  if (r.kept.length && keptSaid.get(ctx.root) !== keptKey) {
+  const was = keptSaidOf(ctx.root);
+  if (r.kept.length && was !== keptKey) {
     if (!r.found) said.push(r.line);
     said.push(...r.kept);
   }
-  keptSaid.set(ctx.root, keptKey);
+  if (was !== keptKey) writeJson(saidFile(ctx.root), { kept: keptKey });
   return said;
 }

@@ -43,8 +43,8 @@ test('a requirement hangs under a tag or another requirement, and rules and prun
   assert.deepEqual(ruleTexts(e, '3'), ['the release keeps its api', 'feature x keeps its flag', 'the tax is rounded once', 'lines show the rate'], 'a card cut from a requirement under a tag gets the rules of the tag, of every requirement above it and of its own');
   assert.deepEqual(ruleTexts(e, '5'), ['the release keeps its api'], 'a card on another branch gets only the rules above both');
 
-  e.ok(['prune', 'feature:x', 'invoices abroad', '--why', 'sold at home', '--words', 'tylko kraj']);
-  e.ok(['prune', '2', 'rounding per line', '--why', 'per invoice', '--words', 'tnij']);
+  e.ok(['prune', '--branch', 'feature:x', 'invoices abroad', '--why', 'sold at home', '--words', 'tylko kraj']);
+  e.ok(['prune', '--branch', '2', 'rounding per line', '--why', 'per invoice', '--words', 'tnij']);
   assert.deepEqual(e.json(['show', 'X1']).reaches, [1, 2, 3]);
   assert.deepEqual(e.json(['show', 'X2']).reaches, [2, 3]);
   assert.deepEqual(e.json(['show', '5']).pruned, []);
@@ -62,7 +62,7 @@ test('a requirement is proposed, agreed, delivered or pruned', withEnv({ git: fa
   assert.equal(e.json(['show', '1']).stage, 'delivered');
   assert.match(e.ok(['show', '1']), /^requirement: delivered · /m);
   e.ok(['add', 'credit notes show the tax', '--kind', 'requirement', '--words', 'agreed']);
-  e.ok(['prune', '2', 'all of it', '--why', 'no credit notes are issued', '--words', 'bez not']);
+  e.ok(['prune', '--branch', '2', 'all of it', '--why', 'no credit notes are issued', '--words', 'bez not']);
   assert.equal(e.json(['show', '2']).stage, 'pruned');
   assert.match(e.ok(['show', '2']), /^requirement: pruned by X1 · /m);
   assert.match(e.ok(['requirements']), /^2 · credit notes show the tax · requirement, pruned by X1$/m);
@@ -81,7 +81,7 @@ test('a card with no requirement is treated as its own requirement, its criteria
   assert.match(e.ok(['requirements']), /^1 card came from no requirement: each is its own requirement, its criteria its boundary$/m);
 
   e.ok(['decide', 'the export stays a csv', '--scope', 'card:6']);
-  e.ok(['prune', '6', 'an excel export', '--why', 'csv is enough', '--words', 'tylko csv']);
+  e.ok(['prune', '--branch', '6', 'an excel export', '--why', 'csv is enough', '--words', 'tylko csv']);
   assert.deepEqual(ruleTexts(e, '6'), ['the export stays a csv']);
   assert.equal(e.json(['show', '6']).stage, 'pruned');
   e.ok(['add', 'the export of credit notes', '--from', '6', '--c', '[see] it opens', '--words', 'w']);

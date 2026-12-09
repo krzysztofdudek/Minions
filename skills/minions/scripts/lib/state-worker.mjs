@@ -34,21 +34,21 @@ function adopt(job) {
 
 function packOf(board, age, enc) {
   const json = JSON.stringify(aged(board, age * 1000));
-  return enc === 'identity' ? json : packed(json, enc, MOVING);
+  return enc === 'identity' ? Buffer.from(json) : packed(json, enc, MOVING);
 }
 
-// a board is serialised once for all three encodings
-function packsOf(board) {
+// the brotli form is packed only once a page asks for brotli: a client that takes plain bodies would otherwise cost this thread a brotli pack of every moment at each change
+function packsOf(board, br) {
   const json = JSON.stringify(board);
-  return { identity: json, br: packed(json, 'br', MOVING), gzip: packed(json, 'gzip', MOVING) };
+  return br ? { identity: Buffer.from(json), br: packed(json, 'br', MOVING) } : { identity: Buffer.from(json) };
 }
 
-const sigOf = (root) => crypto.createHash('sha1').update(stateSignature(root, process.env)).digest('hex');
+const sigOf = (job) => crypto.createHash('sha1').update(stateSignature(job.root, process.env, job.change)).digest('hex');
 const current = (rec, sig, job) => !!rec && rec.sig === sig && rec.drops === job.drops && realMs() - rec.at < job.maxAge;
 
 // the build is redone when the board changed, when the server dropped it, or when it is older than the server allows
 function ensure(job) {
-  const sig = sigOf(job.root);
+  const sig = sigOf(job);
   if (current(record, sig, job)) return { rec: record, sig, built: false };
   const at = realMs();
   // the build it replaces is let go first: the two together held twice the board while the new one was made
@@ -83,7 +83,7 @@ function state(job) {
   const { rec, sig, built } = ensure(job);
   const { m, fresh } = momentOf(rec, job.since);
   if (!built && !fresh && job.have === sig) return { sig, same: true, at: rec.at, took: 0, built };
-  m.packs ??= packsOf(m.board);
+  m.packs ??= packsOf(m.board, job.br);
   return { sig, same: false, at: rec.at, took: realMs() - t0, built, packs: m.packs };
 }
 
@@ -143,7 +143,7 @@ function refold(job, sig) {
 }
 
 function readable(job) {
-  const sig = sigOf(job.root);
+  const sig = sigOf(job);
   const fresh = current(reading, sig, job);
   if (!fresh) refold(job, sig).catch(() => {});
   return fresh;

@@ -21,7 +21,7 @@ test('a command lists the agreed requirements no done card delivers', withEnv({ 
   e.ok(['cut', '6', '--finished', '--note', 'nothing more']);
   e.ok(['tick', '6', '--words', 'delivered']);
   e.ok(['add', 'a pruned requirement', '--kind', 'requirement', '--tag', 'feature:y', '--words', 'agreed']);
-  e.ok(['prune', '8', 'all of it', '--why', 'not sold', '--words', 'tnij']);
+  e.ok(['prune', '--branch', '8', 'all of it', '--why', 'not sold', '--words', 'tnij']);
   e.ok(['add', 'a card of no requirement', '--c', '[see] shown', '--words', 'w']);
   assert.equal(e.json(['show', '6']).stage, 'delivered', e.ok(['show', '6']));
 
@@ -65,10 +65,10 @@ test('the reviewer\'s brief holds exactly the requirements and criteria of the b
   fs.mkdirSync(inbox, { recursive: true });
   fs.writeFileSync(path.join(inbox, 'V1.json'), JSON.stringify({ covered: 'all', not_covered: 'none', findings: [] }));
   e.ok(['verdict', 'V1', '--code', codeOf(earlier)]);
+  const wt = wtOf(e.ok(['dispatch', '3', '6']));
   e.ok(['prune', '1', 'rounding the tax per line', '--why', 'the client rounds once per invoice', '--words', 'raz na fakturę']);
   e.ok(['prune', 'tag:feature:y', 'credit notes in another currency', '--why', 'one currency is sold', '--words', 'jedna waluta']);
 
-  const wt = wtOf(e.ok(['dispatch', '3', '6']));
   commitFile(wt, 'card-3.txt', 'x\n', '3: work');
   e.ok(['report', 'B2', '--done', 'all', '--note', 'card-3.txt'], { cwd: wt });
   const d = e.ok(['review', '--debt']);
@@ -89,6 +89,6 @@ test('the reviewer\'s brief holds exactly the requirements and criteria of the b
     `   P1 (card 7): \`${guard}\``,
   ], 'the requirements of the cards in scope, nearest first, and not requirement 4 of a card outside it');
   assert.doesNotMatch(brief, /credit note/, 'nothing of a branch no card in scope stands on');
-  assert.match(brief, /^- X1 on requirement 1 \(invoices show the tax\): rounding the tax per line is out · why: the client rounds once per invoice$/m);
+  assert.match(brief, /^- X1 on requirement 1 \(invoices show the tax\): rounding the tax per line is out, the rest of the branch stays at work · why: the client rounds once per invoice$/m);
   assert.match(brief, /^3\. Hunt for what the proof does not show, inside What you check\./m);
 }));

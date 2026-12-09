@@ -5,8 +5,9 @@ import { NEXT } from './store.mjs';
 import { git, dirtyFiles, revParse, isAncestor } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
 import { targetOf, startOf, criteriaChanged, wordingChanged, mergeInLine, orphanText, keptBranch, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText } from './batches.mjs';
-import { probesDir, runLine, substitute, verdictWord } from './runs.mjs';
+import { probesDir, runLine, substitute, verdictWord, probeBox, containerCommand } from './runs.mjs';
 import { reviewProbeFolder, showsFault, repairLines } from './probes.mjs';
+import { probeRoot } from './carried.mjs';
 import { replaceable, ownProbes, twinFolder, twinLines } from './twins.mjs';
 import { backReason, rewriteParts } from './moves.mjs';
 import { decisionLine } from './views.mjs';
@@ -59,7 +60,7 @@ function lookLines(b, batches, looks) {
   if (!waiting.length) return [];
   return [
     'Each card here waits for a look. This review gives it, unless a confirmed blocking finding is about the card: then the card waits for the card filed for that finding.',
-    ...waiting.map((c) => `${cardHead(b, c, false)}   ${c.criteria.filter((cr) => cr.by === 'see').map((cr) => critText(b, cr)).join(' · ')} · ${finishedText(b, c)}`),
+    ...waiting.map((c) => `${cardHead(b, c, false)}   ${c.criteria.filter((cr) => cr.by === 'see').map((cr) => critText(b, cr)).join(' · ') || 'the result it shows'} · ${finishedText(b, c)}`),
   ];
 }
 
@@ -294,7 +295,10 @@ export function workerBrief(ctx, batch) {
     const vars = { probes: probesDir(ctx.root), dir: batch.worktree ?? ctx.repoDir(batch.repo ?? null, { quiet: true }), root: ctx.root };
     for (const pid of c.probes) {
       const p = b.probes.get(pid);
-      if (p && !p.retired) items.push(`probe P${p.no} passes: \`${substitute(p.cmd, vars)}\` (fails now; if it cannot pass as written, replace it as the rules above say)`);
+      if (p && !p.retired) {
+        const box = probeBox(ctx.root, vars.dir, probeRoot(ctx.root, p));
+        items.push(`probe P${p.no} ${box ? 'passes in the dev container of its checkout' : 'passes'}: \`${box ? containerCommand(box, p.cmd) : substitute(p.cmd, vars)}\` (fails now; if it cannot pass as written, replace it as the rules above say)`);
+      }
     }
     if (items.length) {
       cl.push('   done when:');
@@ -485,14 +489,14 @@ function findingLines(b, cards, known) {
 // the prunings in force over the brief's cards: what the owner cut out of their branches, and why
 function pruningsInReach(b, cards) {
   const seen = new Map();
-  for (const c of cards) for (const p of b.prunedBy(c)) seen.set(p.id, p);
+  for (const c of cards) for (const p of b.pruningsReaching(c)) seen.set(p.id, p);
   return [...seen.values()].sort((x, y) => x.no - y.no);
 }
 
 function pruningSection(out, b, cards) {
   const list = pruningsInReach(b, cards);
-  section(out, 'Pruned in reach of your cards', list.map((p) => `- X${p.no} on ${branchText(b, p.on)}: ${p.what} is out · why: ${p.why}${p.knocks.length ? ` · knocked on ${p.knocks.length === 1 ? 'once' : `${p.knocks.length} times`}` : ''}`));
-  if (list.length) out.push('What falls under one of these is not wanted: do not build it, and do not file it as work. A finding that falls under one names it, "pruned": "X<n>": it is closed there and counted, and becomes no card. One that is beyond or argues, on a branch one of these cuts, is closed there by itself.');
+  section(out, 'Pruned in reach of your cards', list.map((p) => `- X${p.no} on ${branchText(b, p.on)}: ${p.branch ? `the whole branch is out (${p.what})` : `${p.what} is out, the rest of the branch stays at work`} · why: ${p.why}${p.knocks.length ? ` · knocked on ${p.knocks.length === 1 ? 'once' : `${p.knocks.length} times`}` : ''}`));
+  if (list.length) out.push('What falls under one of these is not wanted: do not build it, and do not file it as work. A finding that falls under one names it, "pruned": "X<n>": it is closed there and counted, and becomes no card. One that is beyond or argues, on a branch one of these puts out whole, is closed there by itself.');
 }
 
 const GUARDS_SHOWN = 15;
@@ -739,6 +743,8 @@ export function leadSituation(ctx, lead) {
     const batch = card?.stuck ? b.batches.get(card.stuck.batch) : card ? b.batchOf(card) : null;
     const again = q ? earlierRuling(b, q) : null;
     const before = q && card ? stopsRuledBefore(b, q, card) : [];
+    let repeated = q && card ? b.stopsOf(card).filter((x) => x.n > b.ownerWordOn(card) && x.n <= q.n).length : 0;
+    if (repeated < 2) repeated = 0;
     const scopes = ['lead', ...(card && placeOf(card) ? [placeOf(card)] : [])];
     return {
       cards: card ? [card] : [],
@@ -747,6 +753,7 @@ export function leadSituation(ctx, lead) {
       again: [
         ...(before.length ? [`Card ${card.no} stopped before, and the lead answered each stop itself (${before.map((d) => `D${d.no}`).join(' ')}; last: ${cut(decisionLine(b, before.at(-1)), 300)}). Each answer freed the card into Ready, and the next batch took it again: a ruling of yours keeps no card out of work.`] : []),
         ...(again ? [`A question of this kind was ruled before, and this one may be the same: ${cut(decisionLine(b, again), 300)}. If it is, this is its second time, and a rule answers it, not one more ruling.`] : []),
+        ...(card && repeated ? [`This is card ${card.no}'s stop number ${repeated} since the owner last answered about it: an answer of yours no longer frees it, and the card stays out of work until he answers. Pass it to him.`] : []),
       ].join('\n') || null,
       moves: [
         `look at the rulings made so far before you rule: ${ctx.cmd('list decisions --all')}`,
@@ -889,7 +896,7 @@ function waitSituation(ctx, lead) {
   const answer = w.kind === 'unshown' ? [...b.questions.values()].filter((q) => q.answer && !q.answer.takenBack && q.answer.by !== 'engine' && (q.blocks.includes(w.ref) || (q.card === w.ref && b.leads.has(q.lead)))).pop() : null;
   const own = {
     unlanded: [`land it: ${w.move}; when it cannot land, the tool says why, and that reason is what you settle`, `cancel it when its work is no longer wanted: ${ctx.cmd(`cancel ${b.label(w.ref)} --why "…"`)}`],
-    stopped: [`read the questions it stopped on: ${ctx.cmd(`show ${cardNo}`)}`, `when the answer is technical, record it as a rule the next worker follows, so it does not stop again: ${w.move}`],
+    stopped: [`read the questions it stopped on: ${ctx.cmd(`show ${cardNo}`)}`, `it stopped on the same thing after an answer, so no ruling of yours frees it: pass it to the owner, and his question holds the card until he answers: ${w.move}. When the stop is about a proof the tool refuses, give an option that accepts it the act that lets the work land, such as --act "1 retire <the probe it cannot pass>"; his pick does it, and the next worker lands the card without asking again`],
     twin: [`keep one batch and cancel the other: ${w.move}`],
     unheld: [`read it and what it waits for: ${ctx.cmd(`show ${b.cards.has(w.ref) ? cardNo : b.label(w.ref)}`)}`, `bring what it waits for, or free it from that: ${w.move}`],
     silent: [`read what it printed last: ${w.move}`, 'stopping it is the owner\'s (minions stop): write that up for him when it hangs'],

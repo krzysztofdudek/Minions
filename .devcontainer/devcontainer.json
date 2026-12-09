@@ -2,5 +2,13 @@
   "name": "Minions",
   "build": { "dockerfile": "Dockerfile" },
   "remoteUser": "node",
-  "containerEnv": { "GIT_CONFIG_NOSYSTEM": "1" }
+  "containerEnv": { "GIT_CONFIG_NOSYSTEM": "1" },
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": { "moby": true },
+    "./iptables-nft": {}
+  },
+  // replaces the feature's named volume, which outlives the container: an unnamed one goes with it (docker rm -v), and the inner images with it
+  "mounts": [
+    { "type": "volume", "target": "/var/lib/docker" }
+  ]
 }

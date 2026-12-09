@@ -203,6 +203,9 @@ const AGE_STEP = 10;
 // fewer moments than the open pages hold makes every request rebuild its moment
 const STATE_KEEP = 8;
 const STATE_WORKER = fileURLToPath(new URL('./state-worker.mjs', import.meta.url));
+// A state is brotli or plain, never gzip: a reader in the same process decodes a gzip body on the thread that serves it,
+// and under load that decode alone pushed a board of thousands of cards past its time limit.
+const STATE_ENCODINGS = ['br'];
 
 // A running engine changes the record every few seconds, and a busy board takes seconds to build;
 // rebuilding on every change lets the requests of open pages pile up until the hub stops answering.
@@ -257,14 +260,15 @@ function refsOf(dir) {
   return out;
 }
 
-export function stateSignature(root, env = process.env) {
+// the change part comes from the server's poll and watchers: a state never scans the agent logs for it, since every request would pay for every run
+export function stateSignature(root, env, change) {
   const local = path.join(root, '.minions', 'local');
   let names = [];
   try { names = fs.readdirSync(local).sort(); } catch {}
   const files = [...names.map((n) => path.join(local, n)), path.join(local, 'engine.lock', 'holder.json'), settingsFile(env)];
   const repos = [root, ...Object.values(readJson(path.join(local, 'repos.json'), {}))];
   const refs = repos.map((dir) => refsOf(dir));
-  return [changeSignature(root), ...files.map(stamp), ...refs].join('|');
+  return [change, ...files.map(stamp), ...refs].join('|');
 }
 
 export function aged(board, ms) {
@@ -279,7 +283,7 @@ export function aged(board, ms) {
 
 // The state of a board is built by a worker thread of its own (lib/state-worker.mjs): a build of a busy board takes seconds,
 // and no request of the page may wait for one.
-function stateWorker(root) {
+function stateWorker(root, changeOf) {
   let worker = null;
   let seq = 0;
   let closed = false;
@@ -312,7 +316,7 @@ function stateWorker(root) {
         worker ??= start();
         const id = ++seq;
         pending.set(id, { resolve, reject });
-        worker.postMessage({ ...job, id, root, env: { ...process.env }, clockShift: clockShift() });
+        worker.postMessage({ ...job, id, root, env: { ...process.env }, clockShift: clockShift(), change: changeOf() });
       });
     },
     close() {
@@ -331,12 +335,15 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
   const held = new Map();
   const running = new Map();
   const timers = new Map();
-  const worker = stateWorker(root);
+  // a request never scans the agent logs for the change part: the server's poll and watchers keep it
+  const changeOf = () => (changes ? changes.sig : changeSignature(root));
+  const worker = stateWorker(root, changeOf);
   // details have a thread of their own: a build of the board takes seconds, and a card opened meanwhile must not wait behind it
-  const reader = stateWorker(root);
+  const reader = stateWorker(root, changeOf);
   let drops = 0;
   let builds = 0;
   let closed = false;
+  let brotli = false;
   const gen = () => changes?.gen ?? 0;
   // the worker reports the builds it made: one for each change of the board, however many moments read it
   const ask = (job) => worker.ask({ ...job, drops, maxAge }).then((r) => {
@@ -345,7 +352,7 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
   });
   const build = (since, was, startGen) => {
     const dropped = drops;
-    return ask({ kind: 'state', since, have: was?.sig ?? null }).then((m) => {
+    return ask({ kind: 'state', since, have: was?.sig ?? null, br: brotli }).then((m) => {
       const next = m.same
         ? { ...was, gen: startGen, checked: realMs(), drops: dropped }
         : { since, sig: m.sig, at: m.at, took: m.took, packs: new Map(Object.entries(m.packs).map(([enc, body]) => [`0:${enc}`, body])), latest: new Map(Object.entries(m.packs)), asking: new Map(), gen: startGen, checked: realMs(), drops: dropped };
@@ -393,7 +400,6 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
   // marked as being rebuilt, since a moment counts its changes from its own start. Only with no state held at all does it say so.
   const pending = (since) => running.has(since) || timers.has(since);
   const answer = (since) => {
-    changes?.check();
     const was = held.get(since) ?? null;
     const other = was ?? held.get(null) ?? held.values().next().value ?? null;
     if (!other) {
@@ -401,7 +407,7 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
       return { building: true };
     }
     kick(since).catch(() => {});
-    return { h: other, rebuilding: !was || pending(since) };
+    return { h: other, rebuilding: !was || pending(since) || !!changes?.waiting() };
   };
   // a request must not wait for a pack: a second not packed yet is answered with the newest pack held
   const bodyOf = (h, since, age, enc) => {
@@ -434,15 +440,16 @@ export function stateCache(root, { maxAge = STATE_MAX_AGE, changes = null, onCha
     },
     drop: () => { drops += 1; },
     send: async (res, since = null) => {
+      const enc = encodingOf(res.req.headers['accept-encoding'], STATE_ENCODINGS) ?? 'identity';
+      if (enc === 'br') brotli = true;
       const a = await answer(since);
       if (a.building) return sendState(res, JSON.stringify({ building: true }), 'identity');
       const age = Math.floor((realMs() - a.h.at) / (AGE_STEP * 1000)) * AGE_STEP;
-      const enc = encodingOf(res.req.headers['accept-encoding']) ?? 'identity';
       sendState(res, await bodyOf(a.h, a.h.since, age, enc), enc, a.rebuilding);
     },
     builds: () => builds,
-    state: (since = null) => ask({ kind: 'state', since, have: null }).then((m) => JSON.parse(m.packs.identity)),
-    detail: (job) => reader.ask({ ...job, drops, maxAge }),
+    state: (since = null) => ask({ kind: 'state', since, have: null }).then((m) => JSON.parse(Buffer.from(m.packs.identity).toString('utf8'))),
+    detail: (job) => reader.ask({ ...job, drops, maxAge }).then((r) => ({ ...r, rebuilding: !!r.rebuilding || !!changes?.waiting() })),
     summary: (hubPid) => ask({ kind: 'summary', arg: hubPid }).then((r) => JSON.parse(r.json)),
     close: () => {
       closed = true;
@@ -479,7 +486,14 @@ export class Changes {
   }
   soon() {
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.check(), 150);
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.check();
+    }, 150);
+  }
+  // a change the watchers have seen and not yet checked: a state answered before the check says that it is being rebuilt
+  waiting() {
+    return this.timer != null;
   }
   check() {
     const sig = changeSignature(this.root);

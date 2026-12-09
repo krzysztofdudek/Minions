@@ -17,6 +17,12 @@ export const SCRIPT = path.resolve(HERE, '..', 'minions.mjs');
 export const TOOL = `node ${SCRIPT.split(path.sep).join('/')}`;
 export const BIN = path.resolve(HERE, '..', '..', '..', '..', 'bin');
 
+// scripts/test.sh asks the tool for the folders its dev container must hold, from the skills folder beside it: a test folder that runs it gets that folder
+export function linkTool(dir) {
+  const link = path.join(dir, 'skills');
+  if (!fs.existsSync(link)) fs.symlinkSync(path.resolve(HERE, '..', '..', '..'), link, 'dir');
+}
+
 export function readSpec() {
   const docs = path.resolve(HERE, '..', '..', '..', '..', 'docs');
   const index = fs.readFileSync(path.join(docs, 'spec.md'), 'utf8');
@@ -164,6 +170,7 @@ export function git(cwd, ...args) {
 
 const own = tmpDir('minions-tests-');
 process.once('exit', () => fs.rmSync(own, { recursive: true, force: true }));
+process.env.SUITE_STOPS ||= own;
 
 // git in the tests and in every process they start reads no settings of the machine or the runner: identity, line endings and signing are the tests' own
 const gitConfig = path.join(own, 'gitconfig');
@@ -387,6 +394,7 @@ export class Env {
     delete base.MINIONS_BY;
     delete base.MINIONS_AGENT;
     delete base.MINIONS_REVIEW_CODE;
+    delete base.MINIONS_SUITE;
     const e = { ...base, PATH, MINIONS_WORKTREES: path.join(this.wt, '{name}'), MINIONS_HOME: path.join(this.base, 'home'), ...this.fixed, ...extra };
     for (const [k, v] of Object.entries(extra)) if (v === undefined) delete e[k];
     return e;
@@ -643,6 +651,10 @@ if (args[0] === 'rm') {
   fs.writeFileSync(${JSON.stringify(state)}, JSON.stringify(all));
 }
 if (args[0] === 'images') for (const ref of Object.keys(imgs)) console.log(ref);
+if (args[0] === 'build' && args.includes('-t')) {
+  imgs[args[args.indexOf('-t') + 1]] = true;
+  fs.writeFileSync(${JSON.stringify(imagesState)}, JSON.stringify(imgs));
+}
 if (args[0] === 'rmi') {
   for (const ref of args.slice(1)) delete imgs[ref];
   fs.writeFileSync(${JSON.stringify(imagesState)}, JSON.stringify(imgs));

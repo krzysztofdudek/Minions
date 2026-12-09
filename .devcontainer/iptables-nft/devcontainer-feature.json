@@ -1,0 +1,7 @@
+{
+  "id": "iptables-nft",
+  "version": "1.0.0",
+  "name": "iptables through nftables",
+  "description": "Points iptables and ip6tables at their nftables variants, which docker-in-docker sets to legacy: kernels without the legacy tables, such as GitHub's Ubuntu runners, refuse those, and the dev container's own Docker cannot start.",
+  "installsAfter": ["ghcr.io/devcontainers/features/docker-in-docker"]
+}

@@ -2,10 +2,10 @@ import fs from 'node:fs';
 import { Worker } from 'node:worker_threads';
 import { CONSOLE_LEADS } from './flags.mjs';
 import path from 'node:path';
-import { Ctx } from './context.mjs';
+import { Ctx, dropKeptBoard } from './context.mjs';
 import { thisCopy, beatLost, beatFile, BEAT_MS, BEAT_LOST_MS } from './copies.mjs';
 import { parseArgs } from './args.mjs';
-import { NEXT } from './store.mjs';
+import { NEXT, eventsMark } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf, settleThread, threadEnd, AGENT_TOKEN } from './runners.mjs';
 import { proposals, liveAgent, boardStill, handHeld } from './moves.mjs';
@@ -23,7 +23,7 @@ import { sweepOwed } from './owed.mjs';
 import { creditOut } from './credit.mjs';
 import { remoteDown, remoteTryDue } from './holds.mjs';
 import { landsAfter, byTurn, conflicted, turnText } from './turns.mjs';
-import { pushBranch, pushTarget, pushRefusedQuestion, followCi } from './pushes.mjs';
+import { pushBranch, pushTarget, pushRefusedQuestion, followCi, unpushed } from './pushes.mjs';
 import { dueGates, runGate } from './gates.mjs';
 import { beginRound, endRound } from './rounds.mjs';
 import { Lander } from './lander.mjs';
@@ -65,9 +65,11 @@ function collectSoon() {
 const fetchedAt = processCache();
 const lookedAt = processCache();
 
-export function engineCtx(root, env = process.env) {
+// the engine's own thread keeps its board from round to round; a lane folds its own for each pass and lets go of it after
+export function engineCtx(root, env = process.env, { keep = false } = {}) {
   const ctx = new Ctx({ args: parseArgs(['--by', 'engine']), cwd: root, env, stdin: () => '', command: 'engine' });
   ctx.root = root;
+  ctx.keepsBoard = keep;
   ctx.beforeFold = () => globalThis.gc?.();
   return ctx;
 }
@@ -519,8 +521,7 @@ export class Tick {
   }
 
   *merged() {
-    const b = this.b;
-    const waiting = b.prBatches().filter((x) => !x.here && !this.away(x.repo));
+    const waiting = this.b.prBatches().filter((x) => !x.here && !this.away(x.repo));
     const targets = new Map();
     for (const batch of waiting) {
       const repoDir = this.ctx.repoDir(batch.repo ?? null, { quiet: true });
@@ -757,7 +758,7 @@ export class Tick {
       // it works in the target's own checkout, where the check may run
       if (batch.here && this.checking) continue;
       if (this.ctx.lacks(b.cardsOf(batch.active)).length || b.cardsOf(batch.active).some((c) => notToWorker(c))) continue;
-      if (liveAgent(b, batch.id) || handHeld(b, batch) || b.answerWait(batch) || b.cardWait(batch)) continue;
+      if (liveAgent(b, batch.id) || handHeld(b, batch) || b.answerWait(batch) || b.cardWait(batch) || b.stopWait(batch)) continue;
       if (batch.state === 'back' && b.markersWaiting(batch)) continue;
       yield;
       if (batch.state === 'back' && roundsUsed(b, batch)) {
@@ -1034,10 +1035,10 @@ export class Tick {
     }
   }
 
-  // the board is folded again once the lane is quiet: the one held now is let go of before the wait, while the lane folds its own
+  // the board is read again once the lane is quiet, for what the lane wrote
   *quietOf(lane) {
     this.ctx.invalidate();
-    globalThis.gc?.();
+    if (lane.busy) globalThis.gc?.();
     yield lane.quiet();
     this.ctx.invalidate();
   }
@@ -1046,13 +1047,33 @@ export class Tick {
     yield* this.quietOf(this.lander);
   }
 
+  // the target tips a lane reads, and all it reads besides the clock and the forge
+  laneState() {
+    const tips = new Map([...repoKeys(this.b)].map((repo) => {
+      const dir = this.ctx.repoDir(repo, { quiet: true });
+      return [repo, dir ? revParse(dir, `refs/heads/${this.b.branchOf(repo)}`) : null];
+    }));
+    return { tips, mark: `${eventsMark(this.ctx.root)}\n${[...tips.values()].join(' ')}` };
+  }
+
+  // a landing pass has work with a batch the engine may land or a tip not pushed; the probes a sweep runs write the record often, and none of them lands anything
+  landWork(tips) {
+    const b = this.b;
+    const lands = b.config.get('land.auto') && b.openBatches().some((x) => x.state === 'reported' && !b.needsReview(x) && !b.batchHold(x));
+    return lands || [...tips].some(([repo, tip]) => unpushed(b, repo, tip));
+  }
+
   // the round goes on once the landings are done or one of them is in its check; the rest of that pass runs beside this round and the next ones
+  // a pull request merged or looked at on the forge is seen only by asking it, so with pull requests a pass runs every round
   *landsBeside() {
     yield* this.landingQuiet();
     if (this.lander.busy) this.lander.again = true;
     else {
-      this.lander.start();
-      yield* this.landingQuiet();
+      const { tips, mark } = this.laneState();
+      if (deliversPr(this.b) || this.b.config.get('pr.status') || this.lander.due(mark, this.landWork(tips))) {
+        this.lander.start(mark);
+        yield* this.landingQuiet();
+      }
     }
     this.checking = this.lander.busy;
   }
@@ -1061,7 +1082,7 @@ export class Tick {
   *sweepsBeside() {
     yield* this.quietOf(this.sweeper);
     if (this.sweeper.busy) this.sweeper.again = true;
-    else {
+    else if ([...repoKeys(this.b)].some((repo) => dueGates(this.b, repo).length) || this.sweeper.due()) {
       this.sweeper.start();
       yield* this.quietOf(this.sweeper);
     }
@@ -1256,7 +1277,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     }
     running = true;
     try {
-      const r = await engineRound(engineCtx(root), lander, sweeper, () => {
+      const r = await engineRound(engineCtx(root, process.env, { keep: true }), lander, sweeper, () => {
         if (parent && !pidAlive(parent)) stop();
         return stopped || paused;
       }, log);
@@ -1267,6 +1288,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
       log(`engine: ${e.message}`);
     }
     running = false;
+    if (!idle()) dropKeptBoard(root);
     collectSoon();
     if (stopped) {
       if (idle()) leave();
@@ -1288,10 +1310,11 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
       return;
     }
     try {
-      endRound(engineCtx(root), !idle());
+      endRound(engineCtx(root, process.env, { keep: true }), !idle());
     } catch (e) {
       log(`engine: ${e.message}`);
     }
+    if (!idle()) dropKeptBoard(root);
     collectSoon();
     if (stopped) {
       if (idle()) leave();
