@@ -53,6 +53,7 @@ export const COMMANDS = {
   change: { usage: 'change [list] [--all]   or   change apply <C> --words "…"   or, by the session, on a change that alters nothing the owner gets,   change apply <C> --note "…"   or   change drop <C> --why "…"', booleans: ['all'], run: lazy('./changes.mjs', 'cmdChange') },
   requirements: { usage: 'requirements [<card or tag>]   or   requirements --undelivered [<card or tag>]   (--json: the tree, or the list)', booleans: ['undelivered'], read: true, run: lazy('./requirements.mjs', 'cmdRequirements') },
   source: { usage: 'source <system>:<key> --file <path>|- [--day <YYYY-MM-DD>]   (show source <system>:<key> reads it back, line by line)', run: lazy('./sources.mjs', 'cmdSource') },
+  sift: { usage: 'sift <requirement>   (reads it against its places in code)   or   sift <card> | C<n> | <system>:<key>   (asks the decision model again)', run: lazy('./sift.mjs', 'cmdSift') },
   quote: { usage: 'quote <card or X> <system>:<key>#<lines>…   (lines such as 3, 3-5 or 2,7-9; #none takes the quote off)', run: lazy('./sources.mjs', 'cmdQuote') },
   narrow: { usage: 'narrow <D> --scope <s>…   or   narrow <D> --back', booleans: ['back'], run: lazy(B, 'cmdNarrow') },
   overturn: { usage: 'overturn <D> --words "…" ["<what holds instead>"]', run: lazy(B, 'cmdOverturn') },

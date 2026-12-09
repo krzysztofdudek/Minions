@@ -12,6 +12,7 @@ import { seatsView } from './seats.mjs';
 import { filesOf, conflicted } from './turns.mjs';
 import { pushHealth } from './pushes.mjs';
 import { median, plural, short, realpath, cut, Refusal, processCache } from './util.mjs';
+import { siftStats } from './sift.mjs';
 
 export function targetTip(ctx, repo = null) {
   const b = ctx.board();
@@ -422,7 +423,8 @@ export function stats(ctx) {
     writes[role] = (writes[role] ?? 0) + 1;
   }
   const done = cols.done ?? 0;
-  return { cards: { columns: cols, kinds }, batches, runs, landings, probes, reviews, escaped, questions, agents, writes, writesPerDoneCard: done ? Math.round((b.events.length / done) * 10) / 10 : null };
+  const sift = siftStats(b);
+  return { cards: { columns: cols, kinds }, batches, runs, landings, probes, reviews, escaped, questions, agents, writes, writesPerDoneCard: done ? Math.round((b.events.length / done) * 10) / 10 : null, ...(sift ? { sift } : {}) };
 }
 
 function removedLines(dir, commit, file, max = 40) {

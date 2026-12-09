@@ -47,6 +47,7 @@ import { planText, changesText, LEVELS } from './planview.mjs';
 import { treeJson } from './worktree.mjs';
 import { changelogText, groupTitle } from './changelog.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
+import { siftedLines, siftedJson } from './sift.mjs';
 
 export function refCards(b, ref) {
   const batch = b.batches.get(ref);
@@ -503,6 +504,7 @@ export function cardJson(ctx, card) {
     ...breaksJson(b, card),
     ...(isProposal(card) ? { proposal: { times: 1 + (card.findings ?? []).length, asks: b.proposalAsks(card).map((x) => x.text) } } : {}),
     ...(b.proposalsUnder(card).length ? { proposed: b.proposalsUnder(card).map((x) => x.no) } : {}),
+    ...(b.siftsOn(card.id).length ? { sifted: siftedJson(b, card.id) } : {}),
     ...handoverJson(card),
   };
 }
@@ -642,6 +644,7 @@ export function cmdShow(ctx) {
         out.push('done when:');
         ev.forEach((e, i) => out.push(`  ${i + 1}. ${e.level}: ${e.text}`));
       }
+      out.push(...siftedLines(b, c.id));
       const bl = b.holdingBack(c);
       if (bl.length) out.push(`blocked by: ${bl.map((x) => blockerText(x)).join(', ')}`);
       const holder = holderLine(ctx, c);
@@ -1380,6 +1383,7 @@ export function printStats(ctx, s) {
   ctx.out(`questions: answered ${num(s.questions.answered)} · on a default ${num(s.questions.onDefault)} · open ${num(s.questions.open)}`);
   for (const [k, v] of Object.entries(s.agents)) ctx.out(`agents ${k}: ${num(v.count)} · ${secs(v.secs)} · tokens ${num(v.tokens)} · cost ${num(v.cost)}`);
   ctx.out(`writes: ${kv(s.writes)} · per done card ${num(s.writesPerDoneCard)}`);
+  if (s.sift) ctx.out(`decision model: ${num(s.sift.calls)} calls · tokens ${num(s.sift.tokens)} · no answer ${num(s.sift.failed)} · ${Object.entries(s.sift.tasks).map(([k, v]) => `${k} ${num(v.calls)} (${num(v.tokens)} tokens)`).join(' · ')}`);
 }
 
 export function gate(ctx, tag) {
@@ -1741,6 +1745,12 @@ function creditJson(b) {
   return c ? { since: c.since, next: new Date(c.next).toISOString(), said: c.said, agent: `A${c.last.no}`, short: `no credit or usage left since ${clock(c.since)}`, line: creditLine(b, c), unzoned: creditLine(b, c, clockMs(), (iso, key) => `{${key}}`) } : null;
 }
 
+function siftWhat(b, e) {
+  const on = b.cards.get(e.on) ?? b.changes.get(e.on);
+  const what = on ? (on.kind_ === 'change' ? `C${on.no}` : `${on.kind === 'requirement' ? 'requirement' : 'card'} ${on.no}`) : String(e.on ?? '').replace(/^source:/, '');
+  return e.file ? `${what} against ${e.file}` : what;
+}
+
 export function feedLine(b, e) {
   const roles = roleNames(b);
   const who = (name) => (roles[name] ? `${roles[name]} ${name}` : name);
@@ -1749,6 +1759,7 @@ export function feedLine(b, e) {
   const L = (id) => b.label(id);
   switch (e.do) {
     case 'card.add': text = `${who(e.by)} filed ${e.no}: ${cut(e.title, 60)}`; break;
+    case 'sift': text = `the decision model sifted ${siftWhat(b, e)}${e.failed ? ': no answer' : ''}${e.tokens != null ? ` (${plural(e.tokens, 'token')})` : ''}`; break;
     case 'batch.open': text = `B${e.no} open for worker ${e.worker}`; break;
     case 'batch.report': text = `${L(e.batch)} reported by ${who(e.by)}`; break;
     case 'batch.adopt': text = `${L(e.batch)} took the checkout of ${who(e.by)} on ${e.branch}`; break;

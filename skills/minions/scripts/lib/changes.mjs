@@ -6,6 +6,7 @@ import { agreedText } from './state.mjs';
 import { Refusal, UsageError, hasWords, cut, plural, localDay, lineDiff } from './util.mjs';
 import * as B from './cmd-board.mjs';
 import * as R from './requirements.mjs';
+import { siftChange, siftedLines, siftedJson } from './sift.mjs';
 
 const SHOWN = 20;
 const live = (c) => c.mark !== 'dropped';
@@ -138,6 +139,7 @@ export function proposeChange(ctx, { what, on, set, base, argv, rules, scope, ow
   ctx.out(`C${ch.no} proposed: ${summary}. Nothing of it holds until it is applied: the earlier text holds meanwhile`);
   touchLines(nb, t).forEach((l) => ctx.out(l));
   ctx.out(`C${ch.no} touches ${countsText(t)}`);
+  siftChange(ctx, ch, ch.what === 'edit' ? ['It would read:', ...editDiff(nb, ch)] : []).forEach((l) => ctx.out(l));
   ctx.out(nextLine(ctx, ch));
   return ch;
 }
@@ -174,6 +176,7 @@ export function changeLines(ctx, ch) {
     const t = touchOf(b, ch);
     out.push(...touchLines(b, t), `C${ch.no} touches ${countsText(t)}`, nextLine(ctx, ch));
   } else if (ch.touched) out.push(`when proposed it touched ${countsText({ requirements: { length: ch.touched.requirements }, inWork: { length: ch.touched.inWork }, checks: { length: ch.touched.checks }, other: ch.touched.other ?? 0 })}`);
+  out.push(...siftedLines(b, ch.id));
   return out;
 }
 
@@ -189,6 +192,7 @@ export function changeJson(b, ch) {
     diff: ch.what === 'edit' ? editDiff(b, ch) : null,
     touches: open ? touchJson(b, touchOf(b, ch)) : null,
     touched: ch.touched ?? null,
+    ...(b.siftsOn(ch.id).length ? { sifted: siftedJson(b, ch.id) } : {}),
   };
 }
 
