@@ -172,27 +172,32 @@ export function boardSummary(root, hubPid = process.pid, held = null) {
   }
 }
 
-function hubSignature(roots) {
-  return roots.map((r) => {
-    let srv = '';
-    for (const f of [['server.json'], ['engine.lock', 'holder.json']]) {
-      try { srv += `${fs.statSync(path.join(r, '.minions', 'local', ...f)).mtimeMs};`; } catch {}
-    }
-    return `${r}#${changeSignature(r)}#${srv}`;
-  }).join('\n');
+// A state request reads the change the hub's poll took and never stats the agent logs itself: taken on each request,
+// the logs of every board would be stat-ed again and again as the runs grow.
+function boardSignature(root) {
+  let srv = '';
+  for (const f of [['server.json'], ['engine.lock', 'holder.json']]) {
+    try { srv += `${fs.statSync(path.join(root, '.minions', 'local', ...f)).mtimeMs};`; } catch {}
+  }
+  return `${root}#${changeSignature(root)}#${srv}`;
+}
+
+function signaturesOf(roots) {
+  return new Map(roots.map((root) => [root, boardSignature(root)]));
 }
 
 // a board the hub serves a page of has a thread that holds its build: its summary is made there, from that build, and the
 // answer waits for it; the hub's own thread would otherwise hold the board a second time. With such a board it is a promise.
-export function hubState(roots, cache = new Map(), patterns = [], hubPid = process.pid, processes = new Map(), env = process.env, { servedBy = () => null } = {}) {
+export function hubState(roots, cache = new Map(), patterns = [], hubPid = process.pid, processes = new Map(), env = process.env, { servedBy = () => null, sigOf = () => null } = {}) {
   const made = (root, sig, t0, summary) => {
     cache.set(root, { sig, at: realMs(), summary, took: realMs() - t0 });
     return summary;
   };
   const boards = roots.map((root) => {
-    const sig = hubSignature([root]);
+    const sig = sigOf(root);
     const hit = cache.get(root);
-    if (hit && realMs() - hit.at < (hit.sig === sig ? 15000 : settle(hit))) return hit.summary;
+    // a board whose change the poll has not taken is built again: nothing is held for a change nobody has seen
+    if (hit && sig != null && realMs() - hit.at < (hit.sig === sig ? 15000 : settle(hit))) return hit.summary;
     const t0 = realMs();
     const state = servedBy(root);
     if (state) return state.summary(hubPid).then((summary) => made(root, sig, t0, summary), () => made(root, sig, t0, boardSummary(root, hubPid)));
@@ -403,6 +408,7 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
   let byKey = new Map();
   let lastScan = 0;
   let sig = '';
+  let sigs = new Map();
   const cache = new Map();
   const served = new Map();
   const clients = new Set();
@@ -423,14 +429,16 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
     if (realMs() - lastScan >= scanEvery) scan();
   };
   scan();
-  sig = hubSignature(roots);
+  sigs = signaturesOf(roots);
+  sig = [...sigs.values()].join('\n');
 
   const broadcast = (text) => {
     for (const res of clients) res.write(text);
   };
   const tick = () => {
     fresh();
-    const now = hubSignature(roots);
+    sigs = signaturesOf(roots);
+    const now = [...sigs.values()].join('\n');
     if (now === sig) return;
     sig = now;
     broadcast(`event: change\ndata: ${JSON.stringify({ boards: roots.length })}\n\n`);
@@ -502,7 +510,7 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
       if (p === '/state') {
         if (url.searchParams.has('scan')) scan();
         else fresh();
-        const st = hubState(roots, cache, patternsOf(env), process.pid, driver?.processes(), env, { servedBy });
+        const st = hubState(roots, cache, patternsOf(env), process.pid, driver?.processes(), env, { servedBy, sigOf: (root) => sigs.get(root) ?? null });
         if (!(st instanceof Promise)) return sendPacked(res, JSON.stringify(st));
         return st.then((x) => sendPacked(res, JSON.stringify(x)), (err) => sendJson(res, 500, { ok: false, said: `internal error: ${err.message}` }));
       }
