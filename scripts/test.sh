@@ -1,10 +1,6 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-# a run started by hand takes a place among the machine's full test suites, as a run of a configured check does; a run the tool started holds one already (MINIONS_SUITE), and a second take would wait for that place
-if [ -z "${MINIONS_SUITE:-}" ]; then
-  exec node scripts/suite-place.mjs sh scripts/test.sh "$@"
-fi
 # inside the dev container (its Dockerfile sets MINIONS_DEV_CONTAINER) the suite and its checks run where they are; outside, through devcontainer exec
 if [ -n "${MINIONS_DEV_CONTAINER:-}" ]; then
   in_container() { shift 2; "$@"; }
