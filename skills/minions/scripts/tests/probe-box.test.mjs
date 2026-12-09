@@ -144,6 +144,8 @@ function containerShims() {
   const log = path.join(bin, 'calls.log');
   fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh\necho "docker $*" >> ${JSON.stringify(log)}\ncase "$1" in\n  ps) echo running-container ;;\n  inspect) echo /elsewhere ;;\nesac\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(bin, 'devcontainer'), `#!/bin/sh\necho "devcontainer $*" >> ${JSON.stringify(log)}\n`, { mode: 0o755 });
+  // the tool starts docker itself, and Windows finds it only by an extension: the stub runs through bash beside a .cmd
+  if (process.platform === 'win32') fs.writeFileSync(path.join(bin, 'docker.cmd'), '@bash "%~dp0docker" %*\r\n');
   return { path: `${bin}${path.delimiter}${process.env.PATH}`, log };
 }
 

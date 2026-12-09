@@ -665,6 +665,11 @@ if (args[0] === 'rmi') {
   fs.writeFileSync(${JSON.stringify(imagesState)}, JSON.stringify(imgs));
 }
 `, { mode: 0o755 });
+  // Windows finds a program by its extension, so the stub is also a script beside a .cmd that runs it with node
+  if (process.platform === 'win32') {
+    fs.copyFileSync(path.join(bin, 'docker'), path.join(bin, 'docker.js'));
+    fs.writeFileSync(path.join(bin, 'docker.cmd'), `@"${process.execPath}" "%~dp0docker.js" %*\r\n`);
+  }
   return {
     PATH: `${bin}${path.delimiter}${process.env.PATH}`,
     set: (next) => fs.writeFileSync(state, JSON.stringify(next)),
