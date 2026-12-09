@@ -1322,7 +1322,8 @@ function branchSet(repoDir) {
 }
 
 // The checkouts and branches finished batches left on this machine. In a sweep (the engine's), a copy whose commits are found in no
-// other branch stays and is named while one of its cancelled batch's cards is still open; otherwise it is removed as tidy removes it.
+// other branch stays while one of its cancelled batch's cards is still open. A batch that landed by merge gives its copy up at once;
+// the commits made after its report are kept under a reference of the record. Otherwise the copy is removed as tidy removes it.
 export function finishedCheckouts(ctx, { dry = false, sweep = false } = {}) {
   const b = ctx.board();
   const me = machineName(ctx.env);
@@ -1384,7 +1385,7 @@ export function finishedCheckouts(ctx, { dry = false, sweep = false } = {}) {
         stay(`B${x.no} ${x.state}: kept ${what}: ${work.error}`);
         continue;
       }
-      const superseded = x.state === 'cancelled' && b.allFinished(b.cardsOf([...new Set([...x.cards, ...(x.left ?? []).map((l) => l.card)])]));
+      const superseded = landed ? (x.result ?? 'merge') === 'merge' : b.allFinished(b.cardsOf([...new Set([...x.cards, ...(x.left ?? []).map((l) => l.card)])]));
       if (sweep && work && !superseded) {
         if (!dry) releaseBatchEnvironment(ctx, x);
         stay(`B${x.no} ${x.state}: kept ${what}: ${plural(work.count, 'commit')} ${work.count === 1 ? 'is' : 'are'} found in no other branch`);
