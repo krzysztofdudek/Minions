@@ -6,7 +6,7 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { spawn, spawnSync } from 'node:child_process';
 import { probeBox, containerCommand, probeCommand } from '../lib/runs.mjs';
-import { git, POSIX_SHELL } from './helpers.mjs';
+import { git, POSIX_SHELL, shellPath } from './helpers.mjs';
 
 const made = [];
 after(() => {
@@ -52,9 +52,9 @@ test('a probe of a checkout with a dev container runs in that container: the che
   const run = spawnSync(POSIX_SHELL, ['-c', cmd], { encoding: 'utf8', env: { ...process.env, PATH: shimPath(), EXIT: '3' } });
   assert.equal(run.status, 3, run.stderr);
   const out = JSON.parse(run.stdout);
-  assert.equal(out.dir, fs.realpathSync.native(dir));
-  assert.equal(out.probes, fs.realpathSync.native(probes));
-  assert.equal(out.root, fs.realpathSync.native(root));
+  assert.equal(out.dir, shellPath(fs.realpathSync.native(dir)));
+  assert.equal(out.probes, shellPath(fs.realpathSync.native(probes)));
+  assert.equal(out.root, shellPath(fs.realpathSync.native(root)));
   assert.equal(out.file, true);
 });
 
@@ -112,8 +112,8 @@ test('a path inside the checkout is the checkout\'s folder in the container: a b
   const run = spawnSync(POSIX_SHELL, ['-c', cmd], { encoding: 'utf8', env: { ...process.env, PATH: shimPath(), EXIT: '0' } });
   assert.equal(run.status, 0, run.stderr);
   const out = JSON.parse(run.stdout);
-  assert.equal(out.probes, fs.realpathSync.native(probes));
-  assert.equal(out.root, fs.realpathSync.native(board));
+  assert.equal(out.probes, shellPath(fs.realpathSync.native(probes)));
+  assert.equal(out.root, shellPath(fs.realpathSync.native(board)));
   assert.equal(out.file, true);
 });
 
@@ -125,7 +125,7 @@ test('the settings of the run reach the probe in its container, but not the fold
   const plain = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('MINIONS_')));
   const run = spawnSync(POSIX_SHELL, ['-c', cmd], { encoding: 'utf8', env: { ...plain, PATH: shimPath() } });
   assert.equal(run.status, 0, run.stderr);
-  assert.deepEqual(JSON.parse(run.stdout), { by: 'A1409', root: fs.realpathSync.native(root), home: null, code: null });
+  assert.deepEqual(JSON.parse(run.stdout), { by: 'A1409', root: shellPath(fs.realpathSync.native(root)), home: null, code: null });
 });
 
 test('a container that cannot be brought up ends the run with 125, which no probe\'s own exit can match: the probe does not run', () => {

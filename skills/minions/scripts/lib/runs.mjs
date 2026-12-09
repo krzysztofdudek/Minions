@@ -98,9 +98,10 @@ export function outsideFolders(root, dir) {
 }
 
 export function containerCommand(box, template, env = {}, timeout) {
+  // a folder outside the checkout keeps its path, with forward slashes: a POSIX shell reads a backslash as an escape, and Windows takes the slash too
   const at = (f) => {
     const rel = relativeTo(box.top, f);
-    if (rel === null) return f;
+    if (rel === null) return f.split(path.sep).join('/');
     return rel ? `$MINIONS_WS/${rel.split(path.sep).join('/')}` : '$MINIONS_WS';
   };
   const cmd = substitute(template, { probes: at(box.probes), root: at(box.root), dir: at(box.dir) });

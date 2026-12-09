@@ -19,6 +19,8 @@ export const BIN = path.resolve(HERE, '..', '..', '..', '..', 'bin');
 
 // a probe's command is POSIX shell text: on Windows there is no /bin/sh, so it runs under the bash the CI steps use
 export const POSIX_SHELL = process.platform === 'win32' ? 'bash' : '/bin/sh';
+// a path as a probe's command sees it: forward slashes, which a POSIX shell takes unchanged on Windows too
+export const shellPath = (p) => p.split(path.sep).join('/');
 
 // scripts/test.sh asks the tool for the folders its dev container must hold, from the skills folder beside it: a test folder that runs it gets that folder
 export function linkTool(dir) {

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { copyProbeCommand } from '../lib/runs.mjs';
-import { git, POSIX_SHELL } from './helpers.mjs';
+import { git, POSIX_SHELL, shellPath } from './helpers.mjs';
 
 const made = [];
 after(() => {
@@ -66,8 +66,8 @@ test('a probe of a check copy runs in the dev container of the copy\'s own folde
   const run = spawnSync(POSIX_SHELL, ['-c', cmd], { encoding: 'utf8', env: { ...process.env, PATH, EXIT: '0' } });
   assert.equal(run.status, 0, run.stderr);
   const out = JSON.parse(run.stdout);
-  assert.equal(out.dir, fs.realpathSync.native(wt));
-  assert.equal(out.probes, fs.realpathSync.native(probes));
+  assert.equal(out.dir, shellPath(fs.realpathSync.native(wt)));
+  assert.equal(out.probes, shellPath(fs.realpathSync.native(probes)));
   assert.equal(out.file, true);
   const calls = fs.readFileSync(log, 'utf8').trim().split('\n');
   assert.ok(calls.length, 'the container was not asked for');
