@@ -55,8 +55,9 @@ export function offeredProposals(ctx, waiting = new Set(unshownWaits(ctx).flatMa
     .filter((p) => p.cards.length);
 }
 
+// a batch that waits on the owner's answer moves only once he gives it, so the debt review does not wait for that
 export function boardStill(b) {
-  if (b.openBatches().length) return false;
+  if (b.openBatches().some((x) => !b.waitsOnOwner(x))) return false;
   return !b.cardsIn('ready').some((c) => b.inEngineTags(c) && !b.blocked(c) && !b.unshaped(c) && !b.needsRepro(c));
 }
 

@@ -980,6 +980,10 @@ export class Board {
     return null;
   }
 
+  waitsOnOwner(batch) {
+    return !!this.answerWait(batch) && this.cardsOf(batch.active).flatMap((card) => this.holdsOn(card)).every((q) => q.to === 'owner');
+  }
+
   // a worker's stop answered by a wait for another card: the batch rests until that card is done;
   // only a card the batch already has (its own, or one of a batch it stands on) is no reason to rest,
   // since a batch is never restacked after it opens
