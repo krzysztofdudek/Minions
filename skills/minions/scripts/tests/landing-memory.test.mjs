@@ -12,8 +12,15 @@ import { forgetEvents } from '../lib/store.mjs';
 v8.setFlagsFromString('--expose-gc');
 const gc = globalThis.gc ?? runInNewContext('gc');
 const heapAfterGc = () => {
-  gc({ type: 'major', execution: 'sync', flavor: 'last-resort' });
-  return v8.getHeapStatistics().used_heap_size;
+  // one collection can leave garbage behind on Node 20, the version the Mac and Windows jobs run: collect until the heap stops falling
+  let used = Infinity;
+  for (let i = 0; i < 4; i++) {
+    gc({ type: 'major', execution: 'sync', flavor: 'last-resort' });
+    const now = v8.getHeapStatistics().used_heap_size;
+    if (now >= used) break;
+    used = now;
+  }
+  return used;
 };
 
 const has = (file) => `node -e "process.exit(require('fs').existsSync('${file}')?0:1)"`;
