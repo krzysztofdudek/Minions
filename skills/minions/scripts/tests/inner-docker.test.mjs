@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { SCRIPT, withEnv, git, linkTool } from './helpers.mjs';
+import { SCRIPT, SH, withEnv, git, linkTool } from './helpers.mjs';
 import { probeBox, probeCommand, probesDir } from '../lib/runs.mjs';
 
 const ROOT = path.resolve(path.dirname(SCRIPT), '..', '..', '..');
@@ -169,7 +169,7 @@ esac`);
   process.env.PATH = PATH;
   try {
     const box = probeBox(repo, wt, probesDir(repo), { inside: false });
-    const probe = spawnSync('/bin/sh', ['-c', probeCommand(box, 'node {probes}/B1/a.mjs', {}, 60)], { encoding: 'utf8', env: { ...process.env } });
+    const probe = spawnSync(SH, ['-c', probeCommand(box, 'node {probes}/B1/a.mjs', {}, 60)], { encoding: 'utf8', env: { ...process.env } });
     assert.equal(probe.status, 0, probe.stderr);
     assert.equal(probe.stdout.trim(), 'probe ran');
   } finally {

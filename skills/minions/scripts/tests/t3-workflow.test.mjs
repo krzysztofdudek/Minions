@@ -243,6 +243,34 @@ test('t3-workflow: a worker whose run T3 ended while its thread still waits or w
   assert.equal(end[0].text, 'reported B1', 'the attempt ends with the thread\'s last word, not the turn the run ended on');
 }));
 
+test('t3-workflow: a worker whose time limit is up while its thread still works stays at work, its run is not cancelled and no second worker starts; it ends at the limit once the thread does', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  setup(e);
+  presetTests(e);
+  e.ok(['set', 'runner.worker.timeout', '2', '--words', 'a short limit']);
+  t.mode('linger');
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  const log = path.join(e.dir, '.minions', 'local', 'agents', 'A1.log');
+  const over = () => fs.existsSync(log) && /^minions: the time limit is up, but its thread in T3 still works/m.test(agentLog(e, 1));
+  const deadline = Date.now() + PATIENCE;
+  while (!over()) {
+    if (Date.now() > deadline) throw new Error(`the time limit never ran out: ${fs.existsSync(log) ? agentLog(e, 1) : 'no log'}`);
+    e.ok(['_engine', '--once']);
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  assert.match(agentLog(e, 1), /^minions: stopped after 2 s \(timeout\)$/m);
+  for (let i = 0; i < 3; i++) e.ok(['_engine', '--once']);
+  assert.deepEqual(of(e, 'agent.end'), [], 'the worker stays at work while its thread does');
+  assert.equal(of(e, 'agent.start').length, 1, 'no second worker in the checkout the thread still works in');
+  assert.ok(!t.calls().some((c) => c[1] === 'cancel'), 'the run that ended is not cancelled, so its log does not hide the thread');
+  assert.match(e.run(['stop', 'A1', '--words', 'stop it']).err, /^minions: A1 is not stopped: its run in T3 has ended, but its thread still works/m);
+  assert.equal(agentLog(e, 1).match(/the time limit is up/g).length, 1, 'the log says it once');
+  fs.writeFileSync(path.join(t.state, 'release'), '');
+  await drive(e, () => e.json(['show', '1']).column === 'done' && of(e, 'agent.end').length === 1, 'the landing');
+  assert.equal(of(e, 'agent.end')[0].state, 'timeout');
+  assert.deepEqual(of(e, 'agent.start').filter((a) => a.role === 'worker').map((a) => a.attempt), [1], 'no second worker');
+}));
+
 test('t3-workflow: an engine killed with SIGKILL while a worker\'s thread still works leaves the worker to the next engine, which takes it up and lands its work with no second worker', { skip: process.platform === 'win32' }, withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);

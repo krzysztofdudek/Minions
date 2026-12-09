@@ -276,11 +276,13 @@ test('hub: a board whose page it serves is summed up by that page\'s own thread,
     const asked = [];
     const servedBy = (root) => ({ summary: async (pid) => { asked.push([root, pid]); return { ...here, goal: 'from its thread' }; } });
     const cache = new Map();
-    const st = hubState([e.dir], cache, [], 7, new Map(), process.env, { servedBy });
+    const polled = { servedBy, sigOf: () => 'unchanged' };
+    const st = hubState([e.dir], cache, [], 7, new Map(), process.env, polled);
     assert.ok(st instanceof Promise, 'the answer waits for the thread');
     assert.equal((await st).boards[0].goal, 'from its thread');
     assert.deepEqual(asked, [[e.dir, 7]]);
-    assert.equal(hubState([e.dir], cache, [], 7, new Map(), process.env, { servedBy }).boards[0].goal, 'from its thread', 'a summary of an unchanged board is held');
+    assert.equal(hubState([e.dir], cache, [], 7, new Map(), process.env, polled).boards[0].goal, 'from its thread', 'a summary of an unchanged board is held');
+    assert.ok(hubState([e.dir], cache, [], 7, new Map(), process.env, { servedBy, sigOf: () => null }) instanceof Promise, 'a board whose change the poll has not taken is built again');
 
     const failing = () => ({ summary: async () => { throw new Error('the state worker stopped'); } });
     assert.equal((await hubState([e.dir], new Map(), [], 7, new Map(), process.env, { servedBy: failing })).boards[0].goal, 'summed up elsewhere');
@@ -290,4 +292,28 @@ test('hub: a board whose page it serves is summed up by that page\'s own thread,
     made.changes.close();
     made.server.close();
   }
+}));
+
+test('hub: a state request stats no agent log of any board, however many logs a board keeps, and takes its change from the poll', withEnv({ git: false }, (e) => {
+  const dirs = ['alpha', 'beta'].map((name) => board(e, name, `${name} goal`));
+  for (const dir of dirs) {
+    const agents = path.join(dir, '.minions', 'local', 'agents');
+    fs.mkdirSync(agents, { recursive: true });
+    for (let i = 1; i <= 3000; i++) fs.writeFileSync(path.join(agents, `A${i}.log`), '{}\n');
+  }
+  const folder = `${path.sep}.minions${path.sep}local${path.sep}agents${path.sep}`;
+  let stats = 0;
+  const realStat = fs.statSync;
+  fs.statSync = function (p, ...rest) {
+    if (String(p).includes(folder)) stats++;
+    return realStat.call(this, p, ...rest);
+  };
+  let st;
+  try {
+    st = hubState(dirs, new Map(), [], 7, new Map(), process.env, { sigOf: (root) => `by the poll: ${root}` });
+  } finally {
+    fs.statSync = realStat;
+  }
+  assert.deepEqual(st.boards.map((b) => b.name), ['alpha', 'beta']);
+  assert.equal(stats, 0, 'a state request stat-ed agent logs');
 }));
