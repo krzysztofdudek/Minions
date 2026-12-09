@@ -113,3 +113,88 @@ test('the limit on full suites is a setting of the machine: a higher one lets th
   assert.equal(JSON.parse(fs.readFileSync(path.join(e.base, 'home', 'settings.json'), 'utf8')).hub.suites, undefined, 'the default is not written down');
   assert.match(e.run(['hub', 'suites', '0']).all, /hub suites takes a whole number from 1, or none, got 0/);
 }));
+
+const SKIP = process.platform === 'win32' && 'the suite script is a shell script';
+const ROOT = path.resolve(path.dirname(SCRIPT), '..', '..', '..');
+
+// a copy of the suite script with a Docker that answers and does nothing: the dev container is this one, so a run only takes its place and runs the test file it is given
+function suiteCopy(e) {
+  const dir = path.join(e.base, 'suite');
+  const bin = path.join(e.base, 'stand-ins');
+  fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
+  for (const f of ['test.sh', 'suite-place.mjs', 'left-agents.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
+  fs.cpSync(path.join(ROOT, 'skills', 'minions', 'scripts', 'lib'), path.join(dir, 'skills', 'minions', 'scripts', 'lib'), { recursive: true });
+  fs.mkdirSync(bin, { recursive: true });
+  fs.writeFileSync(path.join(bin, 'docker'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  return { test: path.join(dir, 'scripts', 'test.sh'), dir, env: e.env({ PATH: [bin, process.env.PATH].join(path.delimiter), MINIONS_DEV_CONTAINER: '1' }) };
+}
+
+// a test file that writes its start and its end to the log, and while it holds, waits for the go file between them
+function fixture(e, name, { log, go, hold = false }) {
+  const file = path.join(e.base, 'fixtures', name);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `import { test } from 'node:test';
+import fs from 'node:fs';
+test(${JSON.stringify(name)}, async () => {
+  fs.appendFileSync(${JSON.stringify(log)}, ${JSON.stringify(`start ${name}\n`)});
+  ${hold ? waitForGo(go) : ''}
+  fs.appendFileSync(${JSON.stringify(log)}, ${JSON.stringify(`end ${name}\n`)});
+});
+`);
+  return file;
+}
+
+const lines = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean) : []);
+
+function collect(bin, args, { cwd, env }) {
+  const child = track(spawn(bin, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] }));
+  let all = '';
+  child.stdout.on('data', (d) => { all += d; });
+  child.stderr.on('data', (d) => { all += d; });
+  const done = new Promise((r) => child.once('close', (code) => r({ code, all })));
+  return { done, said: () => all };
+}
+
+test('a run of the suite script by hand waits for a run of a check, which holds the place', { skip: SKIP }, withEnv({}, async (e) => {
+  const s = suiteCopy(e);
+  const log = path.join(e.base, 'order.log');
+  const go = path.join(e.base, 'go');
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=sh ${s.test} ${fixture(e, 'hold.test.mjs', { log, go, hold: true })}`]);
+  const wt = open(e, 1);
+  const tool = collect(process.execPath, [SCRIPT, 'run', 'fast'], { cwd: wt, env: s.env });
+  await until('the check holds the place', () => lines(log).includes('start hold.test.mjs'));
+  const hand = collect('sh', [s.test, fixture(e, 'quick.test.mjs', { log })], { cwd: s.dir, env: s.env });
+  await until('the run by hand says it waits', () => /waiting for a free place/.test(hand.said()));
+  assert.deepEqual(lines(log), ['start hold.test.mjs'], 'the run by hand does not start while the check holds the place');
+  fs.writeFileSync(go, '');
+  const [t, h] = await Promise.all([tool.done, hand.done]);
+  assert.equal(t.code, 0, t.all);
+  assert.equal(h.code, 0, h.all);
+  assert.deepEqual(lines(log), ['start hold.test.mjs', 'end hold.test.mjs', 'start quick.test.mjs', 'end quick.test.mjs']);
+  assert.match(h.all, /minions: waiting for a free place among the full test suites of this machine \(1 at once\); running now: check fast of B1 on repo \(pid \d+\)/);
+  assert.match(h.all, /minions: waited \d+ s for a free place among the full test suites, and runs now/);
+  assert.ok(!fs.existsSync(path.join(e.base, 'home', 'suites.json')), 'no place stays taken once the runs ended');
+}));
+
+test('a run of a check waits for a run of the suite script by hand, which holds the place', { skip: SKIP }, withEnv({}, async (e) => {
+  const s = suiteCopy(e);
+  const log = path.join(e.base, 'order.log');
+  const go = path.join(e.base, 'go');
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=sh ${s.test} ${fixture(e, 'quick.test.mjs', { log })}`]);
+  const wt = open(e, 1);
+  const hand = collect('sh', [s.test, fixture(e, 'hold.test.mjs', { log, go, hold: true })], { cwd: s.dir, env: s.env });
+  await until('the run by hand holds the place', () => lines(log).includes('start hold.test.mjs'));
+  const tool = collect(process.execPath, [SCRIPT, 'run', 'fast'], { cwd: wt, env: s.env });
+  await until('the check waits', () => suites(e).waiting.length === 1);
+  assert.match(e.ok(['hub', 'suites']), /1 of 1 full test suites at once on this machine · 1 waiting\n- runs: the test suite \(scripts\/test\.sh\) \(pid \d+\)\n- waits: check fast of B1 on repo/);
+  await until('the check says it waits', () => /waiting for a free place/.test(tool.said()));
+  assert.deepEqual(lines(log), ['start hold.test.mjs'], 'the check does not start while the run by hand holds the place');
+  fs.writeFileSync(go, '');
+  const [h, t] = await Promise.all([hand.done, tool.done]);
+  assert.equal(h.code, 0, h.all);
+  assert.equal(t.code, 0, t.all);
+  assert.deepEqual(lines(log), ['start hold.test.mjs', 'end hold.test.mjs', 'start quick.test.mjs', 'end quick.test.mjs']);
+  assert.match(t.all, /minions: waiting for a free place among the full test suites of this machine \(1 at once\); running now: the test suite \(scripts\/test\.sh\) \(pid \d+\)/);
+  assert.match(t.all, /minions: waited \d+ s for a free place among the full test suites, and runs now/);
+  assert.ok(!fs.existsSync(path.join(e.base, 'home', 'suites.json')), 'no place stays taken once the runs ended');
+}));

@@ -22,6 +22,8 @@ function runScript(e, { present, failing }) {
   fs.mkdirSync(path.join(e.dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(e.dir, '.devcontainer'), { recursive: true });
   fs.copyFileSync(path.join(ROOT, 'scripts', 'test.sh'), path.join(e.dir, 'scripts', 'test.sh'));
+  fs.copyFileSync(path.join(ROOT, 'scripts', 'suite-place.mjs'), path.join(e.dir, 'scripts', 'suite-place.mjs'));
+  fs.cpSync(path.join(ROOT, 'skills', 'minions', 'scripts', 'lib'), path.join(e.dir, 'skills', 'minions', 'scripts', 'lib'), { recursive: true });
   fs.writeFileSync(path.join(e.dir, '.devcontainer', 'Dockerfile'), `FROM ${IMAGE}\nRUN true\n`);
   standIn(bin, 'docker', `echo "docker $*" >> ${quote(calls)}
 case "$1" in

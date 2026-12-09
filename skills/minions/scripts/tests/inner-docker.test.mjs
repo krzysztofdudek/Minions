@@ -22,7 +22,8 @@ function setup(e, { created = '2000-01-01T00:00:00.123456789Z', inner = [], dir 
   fs.writeFileSync(things, inner.map((x) => `${x}\n`).join(''));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, '.devcontainer'), { recursive: true });
-  for (const f of ['test.sh', 'left-agents.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
+  for (const f of ['test.sh', 'left-agents.mjs', 'suite-place.mjs']) fs.copyFileSync(path.join(ROOT, 'scripts', f), path.join(dir, 'scripts', f));
+  fs.cpSync(path.join(ROOT, 'skills', 'minions', 'scripts', 'lib'), path.join(dir, 'skills', 'minions', 'scripts', 'lib'), { recursive: true });
   fs.writeFileSync(path.join(dir, '.devcontainer', 'Dockerfile'), 'FROM registry.example/base:1\n');
   standIn(bin, 'docker', `echo "docker $*" >> ${quote(calls)}
 case "$1 $2" in
