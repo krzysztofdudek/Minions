@@ -1,10 +1,13 @@
+import fs from 'node:fs';
 import { Worker } from 'node:worker_threads';
 
 // The engine's landings and its standing-probe sweeps each run in a thread of their own (a lane), one pass at a time, so a landing check or a sweep of minutes holds back nothing else.
 export class Lander {
-  constructor(root, { log, ended, lane = 'land' }) {
+  constructor(root, { log, ended, lane = 'land', stopFile = null }) {
     this.root = root;
     this.lane = lane;
+    this.stopFile = stopFile;
+    if (stopFile) fs.rmSync(stopFile, { force: true });
     this.log = log;
     this.ended = ended;
     this.told = new Int32Array(new SharedArrayBuffer(4));
@@ -17,7 +20,7 @@ export class Lander {
   }
 
   open() {
-    const w = new Worker(new URL('./lane-thread.mjs', import.meta.url), { workerData: { root: this.root, told: this.told, lane: this.lane } });
+    const w = new Worker(new URL('./lane-thread.mjs', import.meta.url), { workerData: { root: this.root, told: this.told, lane: this.lane, stopFile: this.stopFile } });
     w.on('message', (m) => {
       if (m.said != null) this.log(m.said);
       if (m.checking != null) this.checking = m.checking;
@@ -59,12 +62,18 @@ export class Lander {
     });
   }
 
-  // the pass ends after the landing it is in
+  // the pass ends after the landing it is in; a sweep, once the probes it runs have ended: the process that runs them is told through the stop file
   stop() {
     Atomics.store(this.told, 0, 1);
+    if (this.stopFile) {
+      try {
+        fs.writeFileSync(this.stopFile, '');
+      } catch {}
+    }
   }
 
   close() {
     this.worker?.terminate();
+    if (this.stopFile) fs.rmSync(this.stopFile, { force: true });
   }
 }

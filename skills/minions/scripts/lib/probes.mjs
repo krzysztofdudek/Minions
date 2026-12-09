@@ -315,11 +315,14 @@ export function runProbes(ctx, probes, cwd, opts = {}) {
   for (const p of probes) noteRepairs(ctx, p, opts.batch);
   const limit = opts.limit ?? ctx.board().config.get('land.parallel');
   const out = [];
+  // a sweep the engine stops ends once the probes it runs have ended
+  const halted = () => !!opts.sweep && !!ctx.halt?.stopped();
   let i = 0;
-  while (i < probes.length) {
+  while (i < probes.length && !halted()) {
     let j = i;
     while (j < probes.length && !tamperedFile(ctx.root, probes[j])) j++;
-    if (opts.sweep) waitForCalm();
+    if (opts.sweep) waitForCalm(undefined, halted);
+    if (halted()) break;
     const runs = limit > 1 && j - i > 1 ? togetherProbes(ctx, probes.slice(i, j), cwd, opts, limit) : [runProbe(ctx, probes[i], cwd, opts)];
     out.push(...runs);
     if (red(runs.at(-1))) return out;
@@ -334,7 +337,7 @@ function togetherProbes(ctx, probes, cwd, { where, batch, group, review, sweep }
     alone: !!p.exclusive,
     o: { check: 'probe', cmd: p.cmd, repo: b.cards.get(p.card)?.repo ?? null, where: where ?? 'other', batch, group, review, probe: p.id, expect: 'pass', cwd: probeCwd(ctx, p.cmd, cwd), timeout: PROBE_TIMEOUT, probes: probeRoot(ctx.root, p) },
   }));
-  return runTogether(ctx, jobs, limit, { calm: !!sweep });
+  return runTogether(ctx, jobs, limit, { calm: !!sweep, halt: sweep ? ctx.halt : null });
 }
 
 export function probeCheckout(ctx, card) {

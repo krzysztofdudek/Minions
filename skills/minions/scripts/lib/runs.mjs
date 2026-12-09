@@ -62,6 +62,28 @@ export function killTree(pid) {
   }
 }
 
+// a command told to stop gets the time to end what it started where its process tree does not reach: a process started in a dev container
+// goes on when the client that started it is killed. What still runs after that, or after the command ended, is killed
+const STOP_GRACE_MS = 30000;
+
+function stopTree(child) {
+  if (process.platform === 'win32' || child.exitCode != null || child.signalCode != null) {
+    killTree(child.pid);
+    return;
+  }
+  try {
+    process.kill(-child.pid, 'SIGTERM');
+  } catch {
+    killTree(child.pid);
+    return;
+  }
+  const late = setTimeout(() => killTree(child.pid), STOP_GRACE_MS);
+  child.once('exit', () => {
+    clearTimeout(late);
+    killTree(child.pid);
+  });
+}
+
 export function execSpecFile(arg, env = process.env) {
   if (!arg) return null;
   if (arg.endsWith('.json')) return arg;
@@ -183,7 +205,7 @@ export async function execMain(arg, parent = null) {
     }
     const unwatch = onParentGone(parent, () => {
       orphaned = true;
-      killTree(child.pid);
+      stopTree(child);
     });
     child.on('close', unwatch);
     const timer = spec.timeout ? setTimeout(() => {
@@ -193,7 +215,7 @@ export async function execMain(arg, parent = null) {
         writeResult(spec.result, { exit: 124, signal: null, timedOut, secs: (realMs() - started) / 1000 });
         stopGroup(process.pid);
       }
-      killTree(child.pid);
+      stopTree(child);
     }, spec.timeout * 1000) : null;
     child.on('error', (e) => {
       fs.writeSync(fd, `minions: could not start the command: ${e.message}\n`);
@@ -400,7 +422,7 @@ function recordDone(ctx, o, { commit, dirty, r, flaky = false, tmpLog }) {
 }
 
 // Runs commands that are expected to pass, up to `limit` at once, and records them in the order given, as runCommand would one after another: the first red is the last one recorded, and none is started after it. A job marked alone runs with no other.
-export function runTogether(ctx, jobs, limit, { calm = false } = {}) {
+export function runTogether(ctx, jobs, limit, { calm = false, halt = null } = {}) {
   if (!jobs.length) return [];
   const runsDir = ownerOnlyDir(ctx.local('runs'));
   const token = randomBase36(10);
@@ -418,7 +440,7 @@ export function runTogether(ctx, jobs, limit, { calm = false } = {}) {
   });
   const many = path.join(runsDir, `.x-${token}.json`);
   try {
-    return together(ctx, prepared, limit, many, calm);
+    return together(ctx, prepared, limit, many, calm, halt);
   } finally {
     for (const x of prepared) for (const f of [x.file, x.result, x.log]) fs.rmSync(f, { force: true });
     fs.rmSync(many, { force: true });
@@ -426,20 +448,22 @@ export function runTogether(ctx, jobs, limit, { calm = false } = {}) {
 }
 
 // the jobs of a group that work in a batch's checkout each run in a folder of their own, made and ended by the process that runs each job
-function together(ctx, prepared, limit, many, calm) {
+function together(ctx, prepared, limit, many, calm, halt) {
   prepared.forEach((x) => {
     const dir = x.copy?.wt ?? x.o.cwd;
     const cmd = substitute(x.o.cmd, { probes: x.o.probes ?? probesDir(ctx.root), dir, root: ctx.root });
     fs.writeFileSync(x.log, '');
     writeJson(x.file, { cmd, cwd: x.o.cwd, set: runSet(ctx, dir), shell: ctx.board().config.get('shell'), log: x.log, result: x.result, timeout: x.o.timeout, check: x.o.check, checkCopy: x.copy ?? undefined }, { mode: 0o600 });
   });
-  writeJson(many, { limit: Math.max(1, limit), calm, parent: process.pid, jobs: prepared.map((x) => ({ file: x.file, result: x.result, alone: x.alone })) }, { mode: 0o600 });
+  writeJson(many, { limit: Math.max(1, limit), calm, stop: halt?.file ?? undefined, parent: process.pid, jobs: prepared.map((x) => ({ file: x.file, result: x.result, alone: x.alone })) }, { mode: 0o600 });
   const started = clockMs();
   spawnSync(process.execPath, [SCRIPT, '_exec-many', many], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: inherited(ctx) });
   const ended = clockMs();
   const out = [];
   for (const x of prepared) {
     const r = readJson(x.result, null);
+    // a stopped group starts no more jobs: the first without a result was never started
+    if (!r && halt?.stopped()) break;
     // jobs start in order and none after a red, so a job before the first red without a result could not be started at all
     if (!r || (r.exit !== 0 && gapDuring(ctx, started, ended))) {
       out.push(runCommand(ctx, x.o));
@@ -465,6 +489,7 @@ export async function execManyMain(arg) {
   let red = false;
   let waiting = null;
   let gone = false;
+  let halted = false;
   let pump = () => {};
   const unwatch = onParentGone(spec.parent, () => {
     gone = true;
@@ -473,7 +498,8 @@ export async function execManyMain(arg) {
   let said = false;
   await new Promise((done) => {
     pump = () => {
-      while (!gone && !red && !alone && next < jobs.length && running < spec.limit && !(jobs[next].alone && running > 0)) {
+      halted ||= !!spec.stop && fs.existsSync(spec.stop);
+      while (!gone && !red && !halted && !alone && next < jobs.length && running < spec.limit && !(jobs[next].alone && running > 0)) {
         // a job starts only while the machine is calm; the pump looks again shortly, and says once that it waits
         const busy = spec.calm ? busyLoad() : null;
         if (busy !== null) {
@@ -497,7 +523,7 @@ export async function execManyMain(arg) {
           pump();
         });
       }
-      if (!running && (gone || red || next >= jobs.length)) done();
+      if (!running && (gone || red || halted || next >= jobs.length)) done();
     };
     pump();
   });

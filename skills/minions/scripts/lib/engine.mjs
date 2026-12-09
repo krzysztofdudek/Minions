@@ -1298,7 +1298,7 @@ export async function engineLoop(root, { once = false, log = () => {}, signal, p
     } else if (lane.again) soon();
   };
   const lander = new Lander(root, { log, ended: () => passEnded(lander) });
-  const sweeper = new Lander(root, { log, lane: 'sweep', ended: () => passEnded(sweeper) });
+  const sweeper = new Lander(root, { log, lane: 'sweep', stopFile: path.join(root, '.minions', 'local', 'sweep.stop'), ended: () => passEnded(sweeper) });
   for (const d of [path.join(root, '.minions', 'events'), path.join(root, '.minions', 'local', 'shared', 'events'), path.join(root, '.minions', 'local', 'agents')]) {
     try {
       fs.mkdirSync(d, { recursive: true });
