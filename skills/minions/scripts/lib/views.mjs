@@ -41,7 +41,7 @@ import { untilText } from './later.mjs';
 import { pruningLines, pruningJson, pruningRow, stageText, hangsText } from './requirements.mjs';
 import { changeLines, changeJson, changeRow, keepable, touchOf, touchLines, countsText } from './changes.mjs';
 import { showSource, originLines, originJson, sourceRows } from './sources.mjs';
-import { questionSay, tickSay, ideaSay, taskSay, mergeSay, changeSay, laterSay, sayLine } from './foryou.mjs';
+import { questionSay, tickSay, ideaSay, taskSay, mergeSay, changeSay, laterSay, lookSay, sayLine } from './foryou.mjs';
 import { saidToday } from './filed.mjs';
 import { planText, changesText, LEVELS } from './planview.mjs';
 import { treeJson } from './worktree.mjs';
@@ -1099,13 +1099,28 @@ export function intakeOut(ctx, b, { sentences = Infinity } = {}) {
   return [`${i.label}: ${parts.join(' · ')}${undo}`, ...rules, ...shown.map((l) => `  ${l.text}`), ...(more ? [`  …and ${more} more: ${ctx.m} owner`] : [])];
 }
 
-const OWNER_KIND_ORDER = { question: 0, merge: 1, idea: 2, change: 3 };
+const OWNER_KIND_ORDER = { question: 0, merge: 1, look: 2, idea: 3, change: 4 };
 
 export const SAYS = 'he answers an agent with: ';
 
 // a change above waits on him when only his words may apply it (a pruning, a lift, or one his words alone make); the session applies the rest itself or asks him one question about it
 function ownerChanges(b) {
   return b.pendingChanges().filter((ch) => !keepable(ch) && !b.laterOf(`change:${ch.id}`));
+}
+
+// a shown card's branch stays until the owner has looked at it (sweepShown), so a look that a review gave the card still waits for him
+function shownLooks(b) {
+  return [...b.cards.values()].filter((c) => c.landed?.result === 'show' && b.column(c) === 'done' && !b.ownerLooked(c)).flatMap((c) => {
+    const x = b.batches.get(c.landed.batch);
+    return x?.landed?.kept && !x.kept && !x.sweep ? [{ card: c, batch: x }] : [];
+  });
+}
+
+function shownItem(ctx, { card: c, batch: x }) {
+  const name = String(c.no);
+  const branch = x.landed.kept;
+  const links = x.links ?? [];
+  return { kind: 'look', item: name, label: name, name, say: lookSay(name), title: c.title, default: null, options: [], since: c.landed.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, branch, links, line: `${name} · shown result · ${c.title} · on the branch ${branch}${links.length ? ` · to look at: ${links.join(' ')}` : ''}`, cmd: `${ctx.m} see ${c.no} --note "…" --words "…"` };
 }
 
 export function ownerItems(ctx) {
@@ -1125,6 +1140,7 @@ export function ownerItems(ctx) {
     const look = b.lastLook(x);
     items.push({ kind: 'merge', item: `B${x.no}`, label: `B${x.no}`, name: `B${x.no}`, say: mergeSay(`B${x.no}`), title: `${prTitle(x.pr.url)} can be merged (B${x.no})`, url: x.pr.url, base: x.pr.base ?? b.branchOf(x.repo ?? null), default: null, options: [], since: look.at, holds: cards.length, exhibits: [], ref: x.id, cards, by: look.tool ? 'the tool' : look.by, card: null, look: lookText(b, look), lookParts: lookParts(look), line: `B${x.no} (card${cards.length > 1 ? 's' : ''} ${cards.join(' ')}) can be merged: ${x.pr.url}${(x.pr.base ?? b.branchOf(x.repo ?? null)) !== b.branchOf(x.repo ?? null) ? ` into ${x.pr.base}` : ''} · ${lookText(b, look)}`, cmd: `merge it on the forge; the tool lands it when it finds the work${b.engine.on ? '' : `: ${ctx.m} land B${x.no}`}` });
   }
+  for (const x of shownLooks(b)) items.push(shownItem(ctx, x));
   for (const ch of ownerChanges(b)) {
     const t = touchOf(b, ch);
     const name = `C${ch.no}`;
@@ -1165,7 +1181,7 @@ function ownWaiting(ctx, t) {
   return { kind: 'task', item: String(c.no), label: String(c.no), name: String(c.no), say: taskSay(String(c.no), t.proposed), title: c.title, plain: c.plain ?? null, proposed: t.proposed, default: null, options: [], since: c.at, holds: t.holds.length, exhibits: [], ref: c.id, cards: [c.no], by: c.by, card: c.no, line: ownTaskLine(ctx, t), cmd };
 }
 
-const NAME_KIND = { question: 'question', tick: 'tick', merge: 'pull request to merge', idea: 'idea', change: 'change above', task: 'own task' };
+const NAME_KIND = { question: 'question', tick: 'tick', merge: 'pull request to merge', look: 'shown result', idea: 'idea', change: 'change above', task: 'own task' };
 
 function namedText(x) {
   return `${x.name} ${x.kind} "${cut(x.title, 50)}"${x.said ? ` (${x.said})` : ''}`;
@@ -1683,7 +1699,7 @@ export function boardJson(ctx) {
     merges: merges(b),
     handed: handedList(ctx),
     owed: openDuties(b).map((d) => dutyJson(b, d)),
-    waiting: ownerItems(ctx).map(({ kind, item, label, name, say, tick, title, default: def, options, parts, since, holds, exhibits, ref, cards, by, card, url, base, look, lookParts: seen, why, plains, touches }) => ({ kind, item, label, name, say, tick, title, default: def, options, ...(kind === 'question' ? { parts } : {}), since, holds, exhibits, ref, cards, by, card, ...(kind === 'merge' ? { url, base, look, lookParts: seen } : {}), ...(kind === 'idea' ? { why, plains } : {}), ...(kind === 'change' ? { touches } : {}) })),
+    waiting: ownerItems(ctx).map(({ kind, item, label, name, say, tick, title, default: def, options, parts, since, holds, exhibits, ref, cards, by, card, url, base, look, lookParts: seen, why, plains, touches, branch, links }) => ({ kind, item, label, name, say, tick, title, default: def, options, ...(kind === 'question' ? { parts } : {}), since, holds, exhibits, ref, cards, by, card, ...(kind === 'merge' ? { url, base, look, lookParts: seen } : {}), ...(kind === 'idea' ? { why, plains } : {}), ...(kind === 'change' ? { touches } : {}), ...(kind === 'look' ? { branch, links } : {}) })),
     agents: [...b.agents.values()].filter((a, i, all) => a.state === 'running' || i >= all.length - 20).map((a) => {
       const alive = a.state === 'running' && pidAlive(a.pid);
       return {
