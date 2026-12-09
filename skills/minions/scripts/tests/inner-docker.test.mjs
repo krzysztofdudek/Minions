@@ -108,7 +108,7 @@ test('scripts/test.sh: the dev container of a worktree is made with its reposito
   git(repo, '-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'start');
   const wt = path.join(e.base, 'a worktree');
   git(repo, 'worktree', 'add', '-q', '-b', 'side', wt);
-  const common = fs.realpathSync(path.join(repo, '.git'));
+  const common = fs.realpathSync.native(path.join(repo, '.git'));
   const inWorktree = setup(e, { dir: wt, created: '2999-01-01T00:00:00Z' }).run();
   assert.equal(inWorktree.code, 0, inWorktree.all);
   assert.deepEqual(inWorktree.ups, [`up --workspace-folder . --mount type=bind,source=${common},target=${common}`]);
@@ -162,7 +162,7 @@ esac`);
     env: e.env({ PATH, NODE_TEST_CONTEXT: undefined, MINIONS_DEV_CONTAINER: undefined }),
   });
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  const board = fs.realpathSync(repo);
+  const board = fs.realpathSync.native(repo);
   assert.deepEqual(fs.readFileSync(made, 'utf8').trim().split('\n'), [board, path.join(board, '.minions', 'probes'), path.join(board, '.git')]);
 
   const saved = process.env.PATH;

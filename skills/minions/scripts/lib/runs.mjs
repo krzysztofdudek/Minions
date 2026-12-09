@@ -59,7 +59,7 @@ function realFolder(p) {
   const missing = [];
   for (let at = path.resolve(p); ; at = path.dirname(at)) {
     try {
-      return path.join(fs.realpathSync(at), ...missing.reverse());
+      return path.join(fs.realpathSync.native(at), ...missing.reverse());
     } catch {
       if (path.dirname(at) === at) return path.resolve(p);
       missing.push(path.basename(at));

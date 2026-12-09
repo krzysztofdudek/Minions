@@ -66,12 +66,12 @@ test('a probe of a check copy runs in the dev container of the copy\'s own folde
   const run = spawnSync(SH, ['-c', cmd], { encoding: 'utf8', env: withPath({ ...process.env, EXIT: '0' }, PATH) });
   assert.equal(run.status, 0, run.stderr);
   const out = JSON.parse(run.stdout);
-  assert.equal(out.dir, fs.realpathSync(wt));
-  assert.equal(out.probes, fs.realpathSync(probes));
+  assert.equal(out.dir, fs.realpathSync.native(wt));
+  assert.equal(out.probes, fs.realpathSync.native(probes));
   assert.equal(out.file, true);
   const calls = fs.readFileSync(log, 'utf8').trim().split('\n');
   assert.ok(calls.length, 'the container was not asked for');
-  for (const c of calls) assert.equal(c, `up ${fs.realpathSync(wt)} there`, 'the container is the copy\'s, asked for once the copy is there');
+  for (const c of calls) assert.equal(c, `up ${fs.realpathSync.native(wt)} there`, 'the container is the copy\'s, asked for once the copy is there');
 });
 
 test('a copy has no box while its folder is not there, and none where the checkout has no dev container or inside a container', () => {

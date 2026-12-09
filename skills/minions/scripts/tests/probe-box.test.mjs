@@ -52,9 +52,9 @@ test('a probe of a checkout with a dev container runs in that container: the che
   const run = spawnSync(SH, ['-c', cmd], { encoding: 'utf8', env: withPath({ ...process.env, EXIT: '3' }, shimPath()) });
   assert.equal(run.status, 3, run.stderr);
   const out = JSON.parse(run.stdout);
-  assert.equal(out.dir, fs.realpathSync(dir));
-  assert.equal(out.probes, fs.realpathSync(probes));
-  assert.equal(out.root, fs.realpathSync(root));
+  assert.equal(out.dir, fs.realpathSync.native(dir));
+  assert.equal(out.probes, fs.realpathSync.native(probes));
+  assert.equal(out.root, fs.realpathSync.native(root));
   assert.equal(out.file, true);
 });
 
@@ -85,7 +85,7 @@ test('every probe of a checkout with a dev container gets a box, whatever its co
 
 test('the board is mounted at its own path when it lies outside the checkout, and a board that is the checkout needs no mount', () => {
   const { dir, root, probes } = setup();
-  assert.deepEqual(probeBox(root, dir, probes, { inside: false }).mounts, [fs.realpathSync(root)]);
+  assert.deepEqual(probeBox(root, dir, probes, { inside: false }).mounts, [fs.realpathSync.native(root)]);
   const board = fs.mkdtempSync(path.join(os.tmpdir(), 'probe-box-own-'));
   made.push(board);
   git(board, 'init', '-q', '-b', 'main');
@@ -108,8 +108,8 @@ test('a path inside the checkout is the checkout\'s folder in the container: a b
   const run = spawnSync(SH, ['-c', cmd], { encoding: 'utf8', env: withPath({ ...process.env, EXIT: '0' }, shimPath()) });
   assert.equal(run.status, 0, run.stderr);
   const out = JSON.parse(run.stdout);
-  assert.equal(out.probes, fs.realpathSync(probes));
-  assert.equal(out.root, fs.realpathSync(board));
+  assert.equal(out.probes, fs.realpathSync.native(probes));
+  assert.equal(out.root, fs.realpathSync.native(board));
   assert.equal(out.file, true);
 });
 
@@ -121,7 +121,7 @@ test('the settings of the run reach the probe in its container, but not the fold
   const plain = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('MINIONS_')));
   const run = spawnSync(SH, ['-c', cmd], { encoding: 'utf8', env: withPath(plain, shimPath()) });
   assert.equal(run.status, 0, run.stderr);
-  assert.deepEqual(JSON.parse(run.stdout), { by: 'A1409', root: fs.realpathSync(root), home: null, code: null });
+  assert.deepEqual(JSON.parse(run.stdout), { by: 'A1409', root: fs.realpathSync.native(root), home: null, code: null });
 });
 
 test('a container that cannot be brought up ends the run with 125, which no probe\'s own exit can match: the probe does not run', () => {
@@ -140,6 +140,11 @@ function containerShims() {
   const log = path.join(bin, 'calls.log');
   fs.writeFileSync(path.join(bin, 'docker'), `#!/bin/sh\necho "docker $*" >> ${JSON.stringify(log)}\ncase "$1" in\n  ps) echo running-container ;;\n  inspect) echo /elsewhere ;;\nesac\n`, { mode: 0o755 });
   fs.writeFileSync(path.join(bin, 'devcontainer'), `#!/bin/sh\necho "devcontainer $*" >> ${JSON.stringify(log)}\n`, { mode: 0o755 });
+  // on Windows Node starts a command only as a .cmd or .exe file: the same stand-ins, for the calls the run makes itself
+  if (process.platform === 'win32') {
+    fs.writeFileSync(path.join(bin, 'docker.cmd'), `@echo off\r\necho docker %* >> "${log}"\r\nif "%~1"=="ps" echo running-container\r\nif "%~1"=="inspect" echo /elsewhere\r\n`);
+    fs.writeFileSync(path.join(bin, 'devcontainer.cmd'), `@echo off\r\necho devcontainer %* >> "${log}"\r\n`);
+  }
   return { path: `${bin}${path.delimiter}${process.env.PATH}`, log };
 }
 
