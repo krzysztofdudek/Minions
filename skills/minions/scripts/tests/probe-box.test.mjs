@@ -6,7 +6,7 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { spawn, spawnSync } from 'node:child_process';
 import { probeBox, containerCommand, probeCommand } from '../lib/runs.mjs';
-import { git } from './helpers.mjs';
+import { git, SH, withPath } from './helpers.mjs';
 
 const made = [];
 after(() => {
@@ -49,7 +49,7 @@ test('a probe of a checkout with a dev container runs in that container: the che
   const box = probeBox(root, dir, probes, { inside: false });
   assert.ok(box, 'a probe of such a checkout gets a box');
   const cmd = containerCommand(box, 'node {probes}/B1/a.mjs', {}, 60);
-  const run = spawnSync('/bin/sh', ['-c', cmd], { encoding: 'utf8', env: { ...process.env, PATH: shimPath(), EXIT: '3' } });
+  const run = spawnSync(SH, ['-c', cmd], { encoding: 'utf8', env: withPath({ ...process.env, EXIT: '3' }, shimPath()) });
   assert.equal(run.status, 3, run.stderr);
   const out = JSON.parse(run.stdout);
   assert.equal(out.dir, fs.realpathSync(dir));
@@ -62,7 +62,7 @@ test('a quote in a probe command reaches the container unchanged', () => {
   const { dir, root, probes } = setup();
   const box = probeBox(root, dir, probes, { inside: false });
   const cmd = containerCommand(box, `node -e "console.log(\\"it's fine\\")" {probes}/B1/a.mjs`, {}, 60);
-  const run = spawnSync('/bin/sh', ['-c', cmd], { encoding: 'utf8', env: { ...process.env, PATH: shimPath(), EXIT: '0' } });
+  const run = spawnSync(SH, ['-c', cmd], { encoding: 'utf8', env: withPath({ ...process.env, EXIT: '0' }, shimPath()) });
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /^it's fine$/m);
 });
@@ -98,7 +98,7 @@ test('a path inside the checkout is the checkout\'s folder in the container: a b
   fs.writeFileSync(path.join(probes, 'B1', 'a.mjs'), PROBE);
   const box = probeBox(board, board, probes, { inside: false });
   const cmd = containerCommand(box, 'node {probes}/B1/a.mjs', {}, 60);
-  const run = spawnSync('/bin/sh', ['-c', cmd], { encoding: 'utf8', env: { ...process.env, PATH: shimPath(), EXIT: '0' } });
+  const run = spawnSync(SH, ['-c', cmd], { encoding: 'utf8', env: withPath({ ...process.env, EXIT: '0' }, shimPath()) });
   assert.equal(run.status, 0, run.stderr);
   const out = JSON.parse(run.stdout);
   assert.equal(out.probes, fs.realpathSync(probes));
@@ -112,7 +112,7 @@ test('the settings of the run reach the probe in its container, but not the fold
   const box = probeBox(root, dir, probes, { inside: false });
   const cmd = containerCommand(box, 'node {probes}/B1/settings.mjs', { MINIONS_BY: 'A1409', MINIONS_HOME: '/this/machine/home', MINIONS_REVIEW_CODE: 'not for the project' }, 60);
   const plain = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('MINIONS_')));
-  const run = spawnSync('/bin/sh', ['-c', cmd], { encoding: 'utf8', env: { ...plain, PATH: shimPath() } });
+  const run = spawnSync(SH, ['-c', cmd], { encoding: 'utf8', env: withPath(plain, shimPath()) });
   assert.equal(run.status, 0, run.stderr);
   assert.deepEqual(JSON.parse(run.stdout), { by: 'A1409', root: fs.realpathSync(root), home: null, code: null });
 });
@@ -121,7 +121,7 @@ test('a container that cannot be brought up ends the run with 125, which no prob
   const { dir, root, probes } = setup();
   const box = probeBox(root, dir, probes, { inside: false });
   const cmd = containerCommand(box, 'node {probes}/B1/a.mjs', {}, 60);
-  const run = spawnSync('/bin/sh', ['-c', cmd], { encoding: 'utf8', env: { ...process.env, PATH: shimPath(), UP_FAILS: '1', EXIT: '0' } });
+  const run = spawnSync(SH, ['-c', cmd], { encoding: 'utf8', env: withPath({ ...process.env, UP_FAILS: '1', EXIT: '0' }, shimPath()) });
   assert.equal(run.status, 125, run.stderr);
   assert.equal(run.stdout, '', 'the probe did not run');
 });
@@ -144,7 +144,7 @@ test('a probe whose running dev container lacks a folder it needs stops nothing:
   process.env.PATH = shims.path;
   try {
     const cmd = probeCommand(box, 'node {probes}/B1/a.mjs', {}, 60);
-    const run = spawnSync('/bin/sh', ['-c', cmd], { encoding: 'utf8', env: { ...process.env, EXIT: '0' } });
+    const run = spawnSync(SH, ['-c', cmd], { encoding: 'utf8', env: { ...process.env, EXIT: '0' } });
     assert.equal(run.status, 125, run.stderr);
     assert.equal(run.stdout, '', 'the probe did not run');
   } finally {
@@ -161,6 +161,14 @@ const STAY = `${LEAVE}setTimeout(() => {}, 60000);\n`;
 
 // a process that is alive: a zombie has ended, and reads as ended; a Mac has no /proc, and ps reads the state there
 function alive(pid) {
+  if (process.platform === 'win32') {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  }
   if (process.platform !== 'linux') {
     const state = spawnSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim();
     return state !== '' && !state.startsWith('Z');
@@ -187,7 +195,7 @@ test('a process a probe leaves running in its container is ended when the run en
   made.push(path.dirname(pidFile));
   const box = probeBox(root, dir, probes, { inside: false });
   const cmd = containerCommand(box, 'node {probes}/B1/leave.mjs', {}, 60);
-  const run = spawnSync('/bin/sh', ['-c', cmd], { encoding: 'utf8', env: { ...process.env, PATH: shimPath(), PID_FILE: pidFile } });
+  const run = spawnSync(SH, ['-c', cmd], { encoding: 'utf8', env: withPath({ ...process.env, PID_FILE: pidFile }, shimPath()) });
   assert.equal(run.status, 0, run.stderr);
   assert.equal(alive(Number(fs.readFileSync(pidFile, 'utf8'))), false, 'the process it left is ended');
 });
@@ -199,11 +207,12 @@ test('a run that is stopped ends the processes its probe left running in its con
   made.push(path.dirname(pidFile));
   const box = probeBox(root, dir, probes, { inside: false });
   const cmd = containerCommand(box, 'node {probes}/B1/stay.mjs', {}, 120);
-  const child = spawn('/bin/sh', ['-c', cmd], { env: { ...process.env, PATH: shimPath(), PID_FILE: pidFile }, detached: true, stdio: 'ignore' });
+  const child = spawn(SH, ['-c', cmd], { env: withPath({ ...process.env, PID_FILE: pidFile }, shimPath()), detached: true, stdio: 'ignore' });
   await waitFor(() => fs.existsSync(pidFile) && fs.readFileSync(pidFile, 'utf8').trim() !== '');
   const pid = Number(fs.readFileSync(pidFile, 'utf8'));
   assert.equal(alive(pid), true, 'the process it left runs while the run goes on');
-  process.kill(-child.pid, 'SIGTERM');
+  if (process.platform === 'win32') spawnSync('taskkill', ['/T', '/F', '/PID', String(child.pid)], { stdio: 'ignore' });
+  else process.kill(-child.pid, 'SIGTERM');
   await once(child, 'exit');
   assert.equal(alive(pid), false, 'the process it left is ended with the run');
 });

@@ -141,6 +141,16 @@ export function waitForGo(file) {
   return `await (async () => { const fs = await import('node:fs'); const end = Date.now() + ${PATIENCE}; while (!fs.existsSync(${JSON.stringify(file)}) && Date.now() < end) await new Promise((r) => setTimeout(r, 50)); })();\n`;
 }
 
+// Windows has no /bin/sh: the shell of its Git Bash is sh on the search path
+export const SH = process.platform === 'win32' ? 'sh' : '/bin/sh';
+
+// Windows keeps the search path as Path: a second spelling beside it is not read reliably
+export function withPath(env, value) {
+  const out = Object.fromEntries(Object.entries(env).filter(([k]) => k.toUpperCase() !== 'PATH'));
+  out[process.platform === 'win32' ? 'Path' : 'PATH'] = value;
+  return out;
+}
+
 export function tmpDir(prefix = 'minions-test-') {
   return fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
 }

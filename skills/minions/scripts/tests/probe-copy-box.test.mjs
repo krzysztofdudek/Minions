@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { copyProbeCommand } from '../lib/runs.mjs';
-import { git } from './helpers.mjs';
+import { git, SH, withPath } from './helpers.mjs';
 
 const made = [];
 after(() => {
@@ -63,7 +63,7 @@ test('a probe of a check copy runs in the dev container of the copy\'s own folde
     process.env.PATH = saved;
   }
   assert.ok(cmd, 'a copy of a checkout with a dev container gets a box');
-  const run = spawnSync('/bin/sh', ['-c', cmd], { encoding: 'utf8', env: { ...process.env, PATH, EXIT: '0' } });
+  const run = spawnSync(SH, ['-c', cmd], { encoding: 'utf8', env: withPath({ ...process.env, EXIT: '0' }, PATH) });
   assert.equal(run.status, 0, run.stderr);
   const out = JSON.parse(run.stdout);
   assert.equal(out.dir, fs.realpathSync(wt));
