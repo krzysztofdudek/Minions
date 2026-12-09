@@ -1382,7 +1382,7 @@ export function finishedCheckouts(ctx, { dry = false, sweep = false } = {}) {
         stay(`B${x.no} ${x.state}: kept ${what}: ${work.error}`);
         continue;
       }
-      const superseded = x.state === 'cancelled' && b.allFinished(b.cardsOf(x.active));
+      const superseded = x.state === 'cancelled' && b.allFinished(b.cardsOf([...new Set([...x.cards, ...(x.left ?? []).map((l) => l.card)])]));
       if (sweep && work && !superseded) {
         if (!dry) releaseBatchEnvironment(ctx, x);
         stay(`B${x.no} ${x.state}: kept ${what}: ${plural(work.count, 'commit')} ${work.count === 1 ? 'is' : 'are'} found in no other branch`);
@@ -2352,12 +2352,12 @@ export function sweepShown(ctx) {
   for (const x of b.batches.values()) {
     if (x.landed?.result !== 'show' || !x.landed.kept || x.kept || x.sweep) continue;
     const cards = b.cardsOf(x.active);
-    if (!cards.every((c) => ['done', 'dropped'].includes(b.column(c)))) continue;
+    if (!cards.every((c) => b.column(c) === 'dropped' || (b.column(c) === 'done' && b.ownerLooked(c)))) continue;
     const repoDir = ctx.repoDir(x.repo ?? null, { quiet: true });
     if (!repoDir) continue;
     git(repoDir, ['branch', '-D', x.landed.kept], { allowFail: true });
     ctx.append([{ do: 'batch.sweep', batch: x.id, branch: x.landed.kept }], { by: 'engine' });
-    out.push(`B${x.no}: its cards are done or dropped, so the branch ${x.landed.kept} is removed`);
+    out.push(`B${x.no}: its cards are done or dropped and the owner has looked, so the branch ${x.landed.kept} is removed`);
   }
   return out;
 }

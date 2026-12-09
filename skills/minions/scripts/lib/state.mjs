@@ -767,6 +767,11 @@ export class Board {
     return r ? { by: r.review.reviewer, how: 'review', review: r.review } : null;
   }
 
+  // the owner's own look, a tick of his, or his declaration that the card is done: until one of them, a shown result keeps its branch
+  ownerLooked(card) {
+    return card.sees.some((x) => x.n > card.resetN && x.by === 'owner') || card.ticks.size > 0 || card.done?.by === 'owner';
+  }
+
   cardStatus(card) {
     return this.m(`status:${card.id}`, () => {
       const items = [];
@@ -1713,11 +1718,11 @@ export class Board {
     }));
   }
 
-  // the finished cards whose look no batch in the debt brings; a shown one is left out, since its look removes the branch it is kept on, maybe before a person saw it
+  // the finished cards whose look no batch in the debt brings; a shown card's look may be a review's, because its branch stays until the owner has looked (sweepShown)
   debtLooks(repo, area) {
     return this.m(`looks:${repo}:${area}`, () => {
       const inDebt = new Set(this.debtBatches(repo).flatMap((x) => x.active));
-      return [...this.cards.values()].filter((c) => (c.repo ?? null) === (repo ?? null) && (!area || c.area === area) && !inDebt.has(c.id) && c.landed?.result !== 'show'
+      return [...this.cards.values()].filter((c) => (c.repo ?? null) === (repo ?? null) && (!area || c.area === area) && !inDebt.has(c.id)
         && this.column(c) === 'checking' && this.waitsForLook(c) && !this.waitsForBlocker(c)).sort(byNo);
     });
   }
@@ -1744,7 +1749,7 @@ export class Board {
   }
 
   waitsForLook(card) {
-    return card.criteria.some((cr) => cr.by === 'see') && !this.seeOk(card);
+    return (card.landed?.result === 'show' || card.criteria.some((cr) => cr.by === 'see')) && !this.seeOk(card);
   }
 
   looksOverdue(d, nowMs = clockMs()) {

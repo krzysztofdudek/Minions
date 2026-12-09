@@ -5,8 +5,9 @@ import { NEXT } from './store.mjs';
 import { git, dirtyFiles, revParse, isAncestor } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
 import { targetOf, startOf, criteriaChanged, wordingChanged, mergeInLine, orphanText, keptBranch, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText } from './batches.mjs';
-import { probesDir, runLine, substitute, verdictWord } from './runs.mjs';
+import { probesDir, runLine, substitute, verdictWord, probeBox } from './runs.mjs';
 import { reviewProbeFolder, showsFault, repairLines } from './probes.mjs';
+import { probeRoot } from './carried.mjs';
 import { replaceable, ownProbes, twinFolder, twinLines } from './twins.mjs';
 import { backReason, rewriteParts } from './moves.mjs';
 import { decisionLine } from './views.mjs';
@@ -59,7 +60,7 @@ function lookLines(b, batches, looks) {
   if (!waiting.length) return [];
   return [
     'Each card here waits for a look. This review gives it, unless a confirmed blocking finding is about the card: then the card waits for the card filed for that finding.',
-    ...waiting.map((c) => `${cardHead(b, c, false)}   ${c.criteria.filter((cr) => cr.by === 'see').map((cr) => critText(b, cr)).join(' · ')} · ${finishedText(b, c)}`),
+    ...waiting.map((c) => `${cardHead(b, c, false)}   ${c.criteria.filter((cr) => cr.by === 'see').map((cr) => critText(b, cr)).join(' · ') || 'the result it shows'} · ${finishedText(b, c)}`),
   ];
 }
 
@@ -294,7 +295,7 @@ export function workerBrief(ctx, batch) {
     const vars = { probes: probesDir(ctx.root), dir: batch.worktree ?? ctx.repoDir(batch.repo ?? null, { quiet: true }), root: ctx.root };
     for (const pid of c.probes) {
       const p = b.probes.get(pid);
-      if (p && !p.retired) items.push(`probe P${p.no} passes: \`${substitute(p.cmd, vars)}\` (fails now; if it cannot pass as written, replace it as the rules above say)`);
+      if (p && !p.retired) items.push(`probe P${p.no} ${probeBox(ctx.root, vars.dir, probeRoot(ctx.root, p)) ? 'passes in the dev container of its checkout' : 'passes'}: \`${substitute(p.cmd, vars)}\` (fails now; if it cannot pass as written, replace it as the rules above say)`);
     }
     if (items.length) {
       cl.push('   done when:');

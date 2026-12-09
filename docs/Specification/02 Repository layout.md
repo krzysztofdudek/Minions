@@ -43,6 +43,7 @@ This is a requirement of the owner, and these rules follow from it:
 7. **Processes.**
    A detached run and an agent are started by Node as a child `node minions.mjs _exec <id>`, which runs the command and writes the result file; no shell wrapper carries the exit code.
    Stopping one stops its whole tree (`taskkill /T /F` on Windows, the process group elsewhere).
+   A check's or a probe's processes also carry its run's mark in `MINIONS_RUN`: stopping the run, or its command ending, stops every process with that mark, also one that left the group; on Linux the engine's leftovers pass stops those of a run that is gone.
 8. **Texts handed to another program.**
    A spawn prompt for a runner holds only letters, digits, spaces and `. , : - _ /`, so it needs no quoting in sh, cmd or PowerShell.
    A hook command is one `node` call of the script with its arguments; it may hold double quotes around the path and the platform's own variable for the plugin's root, or a relative path where the platform runs hooks from the plugin's folder, and nothing else that belongs to one shell.
