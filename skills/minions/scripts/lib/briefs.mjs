@@ -5,7 +5,7 @@ import { NEXT } from './store.mjs';
 import { git, dirtyFiles, revParse, isAncestor } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
 import { targetOf, startOf, criteriaChanged, wordingChanged, mergeInLine, orphanText, keptBranch, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText } from './batches.mjs';
-import { probesDir, runLine, substitute, verdictWord, probeBox, containerCommand } from './runs.mjs';
+import { probesDir, runLine, substitute, verdictWord, probeBox } from './runs.mjs';
 import { reviewProbeFolder, showsFault, repairLines } from './probes.mjs';
 import { probeRoot } from './carried.mjs';
 import { replaceable, ownProbes, twinFolder, twinLines } from './twins.mjs';
@@ -297,7 +297,7 @@ export function workerBrief(ctx, batch) {
       const p = b.probes.get(pid);
       if (p && !p.retired) {
         const box = probeBox(ctx.root, vars.dir, probeRoot(ctx.root, p));
-        items.push(`probe P${p.no} ${box ? 'passes in the dev container of its checkout' : 'passes'}: \`${box ? containerCommand(box, p.cmd) : substitute(p.cmd, vars)}\` (fails now; if it cannot pass as written, replace it as the rules above say)`);
+        items.push(`probe P${p.no} ${box ? 'passes in the dev container of its checkout' : 'passes'}: \`${substitute(p.cmd, vars)}\` (fails now; if it cannot pass as written, replace it as the rules above say)`);
       }
     }
     if (items.length) {
