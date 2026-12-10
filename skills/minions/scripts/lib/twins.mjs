@@ -106,11 +106,32 @@ export function proveTwins(ctx, batch, entries, wt) {
   return out;
 }
 
-// a later report keeps the replacements an earlier one named, for each probe it does not name again: one that names none of them must not drop the probe the landing retires
-export function keptTwins(twins, previous, cards, b) {
+// a later report keeps the replacements an earlier one named, for each probe it does not name again or withdraw: one that names none of them must not drop the probe the landing retires
+export function keptTwins(twins, previous, cards, b, withdrawn = new Set()) {
   const named = new Set(twins.map((t) => t.probe));
-  const kept = previous.filter((t) => !named.has(t.probe) && (!t.own || cards[t.own]?.state === 'done') && !b.probes.get(t.probe)?.retired);
+  const kept = previous.filter((t) => !named.has(t.probe) && !withdrawn.has(t.probe) && (!t.own || cards[t.own]?.state === 'done') && !b.probes.get(t.probe)?.retired);
   return [...twins, ...kept];
+}
+
+// a report takes back a replacement an earlier report of the batch named: its probe stays as it was, and the landing does not retire it
+export function withdrawnTwins(ctx, batch, withdraw, named, refuse) {
+  const out = new Set();
+  if (withdraw == null) return out;
+  if (!Array.isArray(withdraw)) refuse('withdraw_twins is a list of probes, as P<n>');
+  const b = ctx.board();
+  const held = twinsOf(batch);
+  const holds = held.map((t) => b.probes.get(t.probe)).filter(Boolean).map((p) => `P${p.no}`);
+  withdraw.forEach((x, i) => {
+    const at = `withdraw_twins entry ${i + 1}`;
+    const label = typeof x === 'string' ? parseLabel(x) : null;
+    const p = label?.kind === 'probe' ? b.find('probe', label.no) : null;
+    if (!p) refuse(`${at} names a probe, as P<n>, got ${JSON.stringify(x)}`);
+    if (out.has(p.id)) refuse(`${at}: P${p.no} is withdrawn twice`);
+    if (!held.some((t) => t.probe === p.id)) refuse(`${at}: B${batch.no} holds no twin of P${p.no} to withdraw${holds.length ? `; it holds ${holds.join(', ')}` : ''}`);
+    if (named.some((t) => t.probe.id === p.id)) refuse(`${at}: P${p.no} is replaced under "probe_twins" in this report too: a report either replaces a probe's twin or withdraws it`);
+    out.add(p.id);
+  });
+  return out;
 }
 
 export function twinKey(batch, twin) {
@@ -141,12 +162,24 @@ export function settleTwins(ctx, batch, commit, runs, twins = twinsOf(batch)) {
   return lines;
 }
 
-export function twinLines(b, batches) {
+export function twinLines(b, batches, tag = () => '') {
   return batches.flatMap((x) => twinsOf(x).map((t) => {
     const old = b.probes.get(t.probe);
     const card = old ? b.cards.get(old.card) : null;
     const red = b.runs.get(t.red);
-    if (t.own) return `- P${old?.no} of card ${card?.no}, a card of B${x.no} itself: was \`${old?.cmd}\`; now \`${t.cmd}\`: red at ${short(t.at)}${red ? ` (R${red.no})` : ''}, green on the tip; why: ${cut(t.why, 600)}`;
-    return `- P${old?.no} (card ${card?.no}: ${cut(card?.title ?? '', 60)}) \`${cut(old?.cmd ?? '', 120)}\` retired for its twin \`${cut(t.cmd, 120)}\` (B${x.no}): red at ${short(t.at)}${red ? ` (R${red.no})` : ''}, green on the tip; why: ${cut(t.why, 200)}`;
+    if (t.own) return `- P${old?.no} of card ${card?.no}, a card of B${x.no} itself: was \`${old?.cmd}\`; now \`${t.cmd}\`: red at ${short(t.at)}${red ? ` (R${red.no})` : ''}, green on the tip; why: ${cut(t.why, 600)}${tag(t)}`;
+    return `- P${old?.no} (card ${card?.no}: ${cut(card?.title ?? '', 60)}) \`${cut(old?.cmd ?? '', 120)}\` retired for its twin \`${cut(t.cmd, 120)}\` (B${x.no}): red at ${short(t.at)}${red ? ` (R${red.no})` : ''}, green on the tip; why: ${cut(t.why, 200)}${tag(t)}`;
   }));
+}
+
+// after a report: the twins the batch holds, those this report names and those an earlier one named that it keeps, then the ones it withdraws
+export function reportTwinLines(b, batch, named, withdrawn) {
+  const out = [];
+  const held = batch.active.length ? twinLines(b, [batch], (t) => (named.has(t.probe) ? '' : ' (kept from an earlier report)')) : [];
+  if (held.length) out.push(`Probe twins B${batch.no} holds (${held.length}):`, ...held);
+  for (const id of withdrawn) {
+    const p = b.probes.get(id);
+    if (p) out.push(`P${p.no} withdrawn: its twin is not kept, and P${p.no} stays as it was`);
+  }
+  return out;
 }

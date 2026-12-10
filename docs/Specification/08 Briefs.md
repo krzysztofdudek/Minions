@@ -34,6 +34,10 @@ You carry batch B3 on the board "<goal, cut to 120 characters>". Work only in <w
 - V2 finding: <title>: <why> (<where>). Its probe P9 must pass.
 - card 12 is a defect (its question is answered): if the answer rules to land its work with the card back in Ready, report it stuck with `"reproduced": false` and say in its note what the answer ruled; the commits made before the question then land, and the card waits in Ready.
 
+## Probe twins this batch holds         (only when an earlier report named a replacement that the batch keeps)
+An earlier report named these. Each later report keeps one until it withdraws it: list its probe under "withdraw_twins" as ["P<n>"] in the report, and the probe then stays as it was.
+- P1 (card 1: <title>) `<its command>` retired for its twin `<the twin's command>` (B2): red at <commit> (R<n>), green on the tip; why: <why>
+
 ## What it stands on                     (only for a batch that stands on another's pull request, 7.7.1 item 8)
 B3 (cards 18 19) waits in its pull request <address>, not merged yet. This batch starts from its branch <branch> at <commit>: …
 
