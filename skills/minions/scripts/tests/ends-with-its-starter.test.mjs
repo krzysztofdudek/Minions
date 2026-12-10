@@ -76,3 +76,27 @@ test('a check whose starter is killed with SIGKILL is told to stop first, so its
   assert.ok(fs.existsSync(ended), 'the command was killed before it could end what it started');
   await until('the killed check left no files', () => leftInRuns(e).length === 0, 10000);
 }));
+
+test('a check that is a script, whose stop handler gives up its trap and then takes a while, is told to stop once and ends that handler when its starter is killed', { skip: process.platform === 'win32' }, withEnv({}, async (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  const pids = path.join(e.base, 'pids');
+  const ended = path.join(e.base, 'ended');
+  fs.writeFileSync(path.join(e.dir, 'suite.sh'), `#!/bin/sh
+stop() {
+  trap - HUP INT TERM
+  sleep 1
+  echo ended > "${ended}"
+  exit 143
+}
+trap stop HUP INT TERM
+echo $$ >> "${pids}"
+sleep 60
+`, { mode: 0o755 });
+  const run = track(spawn(process.execPath, [SCRIPT, 'run', 'guard', '--cmd', './suite.sh'], { cwd: e.dir, env: e.env(), stdio: 'ignore' }));
+  await until('the script has started', () => pidsIn(pids).length === 1);
+  const [pid] = pidsIn(pids);
+  await killedHard(run);
+  await until('the script of the killed check has ended', () => !pidAlive(pid), 10000);
+  assert.ok(fs.existsSync(ended), 'the script was killed before its stop handler ended');
+  await until('the killed check left no files', () => leftInRuns(e).length === 0, 10000);
+}));

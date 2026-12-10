@@ -12,7 +12,7 @@ function statOf(pid) {
   try {
     const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
     const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
-    return { state: fields[0], start: fields[19] };
+    return { state: fields[0], group: Number(fields[2]), start: fields[19] };
   } catch {
     return null;
   }
@@ -60,8 +60,10 @@ export function markedPids(mark) {
   return inheritors().filter((x) => x.mark === mark).map((x) => x.pid);
 }
 
-export function signalMarked(mark, signal) {
+// a process still in the group the signal was sent to is left out: a second SIGTERM kills a script whose trap reset itself to end its work
+export function signalMarked(mark, signal, sentToGroup = null) {
   for (const pid of markedPids(mark)) {
+    if (sentToGroup && statOf(pid)?.group === sentToGroup) continue;
     try {
       process.kill(pid, signal);
     } catch {}
