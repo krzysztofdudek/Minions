@@ -546,8 +546,10 @@ export function healthDetail(ctx, key) {
   } else if (key === 'checkouts') {
     items = t3Checkouts(ctx).map((w) => {
       const files = dirtyFiles(w.path, [ctx.rec]).length;
-      // --all would count this checkout's own HEAD, so the refs are named with a glob.
-      const r = git(w.path, ['rev-list', '--count', 'HEAD', '--not', '--glob=refs/*'], { allowFail: true });
+      // the checkout's own branch holds its HEAD, so every other ref is named and that branch is left out
+      const refs = git(w.path, ['for-each-ref', '--format=^%(refname)'], { allowFail: true });
+      const others = refs.ok ? refs.out.split('\n').filter((x) => x && x !== (w.branch ? `^refs/heads/${w.branch}` : null)) : [];
+      const r = refs.ok ? git(w.path, ['rev-list', '--count', '--stdin'], { input: ['HEAD', ...others].join('\n') + '\n', allowFail: true }) : { ok: false };
       const commits = r.ok ? Number(r.out) : 0;
       const held = [files && plural(files, 'changed file'), commits && plural(commits, 'commit')].filter(Boolean).join(' and ');
       return { label: w.path, branch: w.branch ?? null, changedFiles: files, commits, text: `${w.branch ? `branch ${w.branch}` : 'no branch'} · ${held ? `holds changes that exist nowhere else: ${held}` : 'holds no changes that exist nowhere else'}` };

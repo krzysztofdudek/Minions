@@ -108,6 +108,11 @@ if (args[0] === 'thread' && sub === 'show') {
     if (mode === 'hold') fs.writeFileSync(thread(id), JSON.stringify({ hold: true, dir }));
     end = { status: 'completed', result: { reply: mode === 'hold' ? 'I wait until the owner releases the thread' : 'nothing to do', threadId: 'workflow:' + id } };
   }
+  // a step at work in its checkout until it is stopped: its run names its thread only in its step
+  if (mode === 'stuck') {
+    const dir = path.join(state, 'worktrees', tname(id));
+    spawnSync('git', ['-C', p.project, 'worktree', 'add', '-q', '-b', 't3/' + id, dir, p.ref]);
+  }
   if (mode === 'fail-then-off') fs.writeFileSync(path.join(state, 'off'), '');
   if (mode === 'fail' || mode === 'fail-then-off') end = { status: 'paused', detail: 'work: the provider refused the model' };
   if (mode === 'cancelled') end = { status: 'cancelled', detail: 'the owner cancelled it' };
@@ -686,4 +691,82 @@ test('t3-workflow: a board started again while its engine is still on here remov
   assert.match(started, /^removed 1 T3 checkout that finished agents left on this machine$/m);
   assert.equal(fs.existsSync(wt), false);
   assert.equal(git(e.dir, 'branch', '--list', `t3/run-${key}`), '', 'its branch goes too');
+}));
+
+const finalOf = (e, no) => agentLog(e, no).split('\n').filter((l) => /"minions":"checkout"/.test(l) && /"state":"(removed|none)"/.test(l));
+
+test('t3-workflow: the T3 checkout of an agent stopped before its run ended goes with its branch and its dev container once the sweep runs, though its log names no thread', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  const docker = fakeDocker(e);
+  setup(e);
+  presetTests(e);
+  t.mode('stuck');
+  addWork(e);
+  const key = `minions-${writerOf(e)}-A1`;
+  const wt = checkoutOf(e, key);
+  e.ok(['_engine', '--once']);
+  const deadline = Date.now() + PATIENCE;
+  while (!/"runId"/.test(fs.existsSync(path.join(e.dir, '.minions', 'local', 'agents', 'A1.log')) ? agentLog(e, 1) : '')) {
+    if (Date.now() > deadline) throw new Error('the run never started');
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  assert.ok(fs.existsSync(wt), 'SETUP: the step works in its checkout');
+  e.ok(['cancel', 'B1', '--why', 'not now']);
+  await settle(e);
+  assert.ok(!/"threadId"/.test(agentLog(e, 1)), 'SETUP: the log of a stopped agent names no thread');
+  e.ok(['engine', 'on', '--words', 'go on']);
+  e.ok(['engine', 'off', '--words', 'by hand']);
+  assert.equal(fs.existsSync(wt), false, 'the checkout goes');
+  assert.equal(git(e.dir, 'branch', '--list', `t3/run-${key}`), '', 'its branch goes with it');
+  assert.ok(docker.log().includes(`rm -f -v cid-${folderOf(key)}`), docker.log());
+  assert.match(finalOf(e, 1).join('\n'), /"state":"removed"/);
+}));
+
+test('t3-workflow: the T3 checkout of an ended agent stays while an open batch carries its branch, and goes with its branch once that batch has ended, also when T3 no longer has its thread', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  fakeDocker(e);
+  setup(e);
+  presetTests(e);
+  t.mode('dirty idle');
+  addWork(e);
+  const key = `minions-${writerOf(e)}-A1`;
+  const wt = checkoutOf(e, key);
+  await untilFirstEnd(e);
+  e.ok(['engine', 'off', '--words', 'by hand']);
+  assert.ok(fs.existsSync(wt), 'SETUP: the dirty checkout stays when its agent ends');
+  fs.rmSync(path.join(wt, 'notes.txt'));
+  e.ok(['brief', 'B1'], { cwd: wt });
+  assert.equal(e.json(['show', 'B1']).branch, `t3/run-${key}`, 'SETUP: the open batch carries the branch of the checkout');
+  e.ok(['engine', 'on', '--words', 'go on']);
+  e.ok(['engine', 'off', '--words', 'by hand']);
+  assert.ok(fs.existsSync(wt), 'the checkout of the open batch stays');
+  assert.deepEqual(finalOf(e, 1), [], 'nothing about the checkout is written off while the batch is open');
+  fs.rmSync(path.join(t.state, `run-${key}.json`));
+  e.ok(['cancel', 'B1', '--why', 'not now']);
+  e.ok(['engine', 'on', '--words', 'go on again']);
+  e.ok(['engine', 'off', '--words', 'by hand']);
+  assert.equal(fs.existsSync(wt), false, 'the checkout goes once the batch has ended');
+  assert.equal(git(e.dir, 'branch', '--list', `t3/run-${key}`), '', 'its branch goes with it');
+}));
+
+test('t3-workflow: a T3 checkout holding a commit that exists nowhere else stays through every sweep, also when T3 no longer has its thread, and health names it', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  fakeDocker(e);
+  setup(e);
+  presetTests(e);
+  t.mode('committed idle');
+  addWork(e);
+  const key = `minions-${writerOf(e)}-A1`;
+  const wt = checkoutOf(e, key);
+  await untilFirstEnd(e);
+  e.ok(['engine', 'off', '--words', 'by hand']);
+  fs.rmSync(path.join(t.state, `run-${key}.json`));
+  e.ok(['engine', 'on', '--words', 'go on']);
+  e.ok(['engine', 'off', '--words', 'by hand']);
+  assert.ok(fs.existsSync(wt), 'the checkout stays');
+  assert.notEqual(git(e.dir, 'branch', '--list', `t3/run-${key}`), '', 'its branch stays with the commit');
+  const items = e.json(['health', 'checkouts']).items;
+  const it = items.find((x) => x.label === wt);
+  assert.ok(it, JSON.stringify(items));
+  assert.match(it.text, /holds changes that exist nowhere else: 1 commit/);
 }));

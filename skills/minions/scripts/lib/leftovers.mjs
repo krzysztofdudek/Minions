@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { finishedCheckouts } from './batches.mjs';
-import { containersOf, devImageRefs, devImagesOf, removeDevContainers, removeImages } from './containers.mjs';
+import { containersOf, devImageRefs, devImagesOf, notedDevBoxes, removeDevContainers, removeImages } from './containers.mjs';
 import { worktreeList } from './git.mjs';
 import { killTree, STARTER } from './runs.mjs';
 import { endedRunProcesses } from './marks.mjs';
@@ -227,14 +227,20 @@ function idleCheckoutFolders(ctx) {
   return folders;
 }
 
+// the folders the tool brought a dev container up for that are gone now
+function goneDevBoxes(ctx) {
+  return notedDevBoxes(ctx.root).filter((x) => !fs.existsSync(x.folder));
+}
+
 export function containerLeftovers(ctx) {
   const parents = checkoutParents(ctx);
-  if (!parents.size) return [];
+  const noted = new Set(goneDevBoxes(ctx).map((x) => x.folder));
+  if (!parents.size && !noted.size) return [];
   const idle = idleCheckoutFolders(ctx);
   const out = [];
   for (const c of containersOf()) {
     if (c.folder) {
-      if (fs.existsSync(c.folder) || !parents.has(path.dirname(c.folder))) continue;
+      if (fs.existsSync(c.folder) || !(parents.has(path.dirname(c.folder)) || noted.has(c.folder))) continue;
       out.push({ id: c.id, folder: c.folder, gone: true, dev: true });
       continue;
     }
@@ -274,7 +280,34 @@ function goneCheckoutFolders(ctx) {
   for (const r of b.reviews.values()) add(r.worktree);
   for (const a of b.agents.values()) add(a.checkout?.path);
   for (const folder of goneImageFolders(checkoutParents(ctx))) gone.add(folder);
+  for (const x of goneDevBoxes(ctx)) gone.add(x.folder);
   return [...gone];
+}
+
+// A dev image built before the tool noted its folders is tied to ended work by its folder's name alone: an agent names a folder it makes
+// for a batch or a review after its label (b851-red-ec12bee). Such an image of an ended batch or review is left over; docker keeps one a container uses
+function endedLabelImages(ctx) {
+  const b = ctx.board();
+  const openBatches = new Set(b.openBatches().map((x) => x.no));
+  const openReviews = new Set(b.openReviews().map((x) => x.no));
+  const ended = (kind, no) => (kind === 'b'
+    ? [...b.batches.values()].some((x) => x.no === no) && !openBatches.has(no)
+    : [...b.reviews.values()].some((x) => x.no === no) && !openReviews.has(no));
+  return devImageRefs().filter((ref) => {
+    const m = /^vsc-([bv])(\d+)-.+-[0-9a-f]{64}(?:-[a-z]+)?:/.exec(ref);
+    return !!m && ended(m[1], Number(m[2]));
+  });
+}
+
+// a noted folder that is gone and holds nothing in docker any more is no longer noted
+function forgetGoneDevBoxes(ctx) {
+  const gone = goneDevBoxes(ctx);
+  if (!gone.length) return;
+  const held = new Set(containersOf().map((c) => c.folder).filter(Boolean));
+  for (const x of gone) {
+    if (held.has(x.folder) || devImagesOf([x.folder]).length) continue;
+    fs.rmSync(x.file, { force: true });
+  }
 }
 
 function countsLine(c, { dry = false } = {}) {
@@ -321,9 +354,9 @@ export function leftovers(ctx, { dry = false, t3 = false } = {}) {
   }
   // an image stays while a container uses it, so the images of the gone checkouts go after the containers
   const gone = goneCheckoutFolders(ctx);
-  const images = gone.length ? devImagesOf(gone) : [];
+  const images = [...new Set([...(gone.length ? devImagesOf(gone) : []), ...endedLabelImages(ctx)])];
   if (images.length && !dry) removeImages(images);
-  const imagesStay = images.length && !dry ? new Set(devImagesOf(gone)) : new Set();
+  const imagesStay = images.length && !dry ? new Set(devImageRefs()) : new Set();
   for (const ref of images) {
     if (imagesStay.has(ref)) {
       lines.push(`the image ${ref}, of a checkout that is gone, stays: docker could not remove it`);
@@ -332,6 +365,7 @@ export function leftovers(ctx, { dry = false, t3 = false } = {}) {
     c.images += 1;
     lines.push(`${dry ? 'would remove' : 'removed'} the image ${ref}, of a checkout that is gone`);
   }
+  if (!dry) forgetGoneDevBoxes(ctx);
   for (const dir of tempLeftovers(ctx.env)) {
     if (!dry && !removeFolder(dir)) {
       lines.push(`the test folder ${dir} stays: it could not be removed`);
