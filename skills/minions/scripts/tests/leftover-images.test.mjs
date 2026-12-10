@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { withEnv, script, wtOf, stubDocker, imageOf, git, markRunnable } from './helpers.mjs';
-import { ensureDevBox } from '../lib/containers.mjs';
+import { ensureDevBox, notedDevBoxes } from '../lib/containers.mjs';
 import { probeBox } from '../lib/runs.mjs';
 
 test('leftovers: the dev image of a checkout whose folder is gone goes with its container, and the image of a checkout still there stays', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
@@ -130,4 +130,29 @@ test('leftovers: the dev image of a gone check folder beside a checkout of this 
   e.ok(['_engine', '--once'], { env: { TMPDIR: tmp, TMP: tmp, TEMP: tmp, PATH: docker.PATH } });
   assert.deepEqual(docker.imagesLeft(), { [imageOf(there)]: true }, 'the image of the gone check folder goes, and the image of the checkout still there stays');
   assert.ok(fs.existsSync(there), 'the checkout still there is not touched');
+}));
+
+test('dev boxes: a throwaway board removed after its dev box was brought up gets no dev-box note again, so no file appears under it', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
+  const project = path.join(e.base, 'scratch', 'throwaway-project');
+  fs.mkdirSync(path.join(project, '.devcontainer'), { recursive: true });
+  fs.writeFileSync(path.join(project, '.devcontainer', 'devcontainer.json'), '{ "name": "throwaway" }\n');
+  const top = fs.realpathSync.native(project);
+  const board = path.join(e.base, 'throwaway-board');
+  fs.mkdirSync(board);
+  const docker = stubDocker(e, {}, {});
+  const bin = path.join(e.base, 'devcontainer-bin');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'devcontainer'), '#!/bin/sh\nexit 0\n');
+  markRunnable(path.join(bin, 'devcontainer'));
+  const was = process.env.PATH;
+  process.env.PATH = `${bin}${path.delimiter}${docker.PATH}`;
+  try {
+    assert.ok(ensureDevBox({ root: board, top, mounts: [] }), top);
+    assert.equal(notedDevBoxes(board).length, 1, 'the dev box is noted while its board is there');
+    fs.rmSync(board, { recursive: true, force: true });
+    ensureDevBox({ root: board, top, mounts: ['/nowhere'] });
+  } finally {
+    process.env.PATH = was;
+  }
+  assert.equal(fs.existsSync(board), false, 'a later dev box of the removed board writes no file under it');
 }));

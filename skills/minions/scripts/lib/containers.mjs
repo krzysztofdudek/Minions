@@ -49,7 +49,8 @@ function devBoxesDir(root) {
 }
 
 function noteDevBox(box) {
-  if (!box.root) return;
+  // a board that is gone gets no note again: writing one would bring its folders back after the removal
+  if (!box.root || !fs.existsSync(box.root)) return;
   const file = path.join(devBoxesDir(box.root), `${createHash('sha256').update(box.top).digest('hex').slice(0, 32)}.json`);
   if (fs.existsSync(file)) return;
   try {
