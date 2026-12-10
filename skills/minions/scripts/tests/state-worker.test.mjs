@@ -98,7 +98,7 @@ function watching() {
     summary() {
       const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
       const machine = loads.map((l) => l.machine);
-      return `over the minute: ${os.cpus().length} cores, the machine busy ${Math.round(mean(machine) * 100)}% on average and ${Math.round(Math.max(0, ...machine) * 100)}% at most, this thread held up over 50 ms ${gaps.length} times (longest ${Math.round(Math.max(0, ...gaps.map((g) => g.ms)))} ms), ${gcs.length} garbage pauses (longest ${Math.round(Math.max(0, ...gcs.map((g) => g.ms)))} ms)`;
+      return `over the minute: ${os.cpus().length} cores, the machine busy ${Math.round(mean(machine) * 100)}% on average and ${Math.round(Math.max(0, ...machine) * 100)}% at most, this process ${Math.round(mean(loads.map((l) => l.own)) * 100)}% of one core on average, this thread held up over 50 ms ${gaps.length} times (longest ${Math.round(Math.max(0, ...gaps.map((g) => g.ms)))} ms), ${gcs.length} garbage pauses (longest ${Math.round(Math.max(0, ...gcs.map((g) => g.ms)))} ms)`;
     },
   };
 }
@@ -107,13 +107,15 @@ function timingText(timed, watched, landings) {
   const worst = (key) => Math.round(Math.max(...timed.map((t) => t[key])));
   const slow = timed.filter((t) => t.ms > 200).sort((a, b) => b.ms - a.ms);
   const ranLanding = (t) => landings.filter((l) => l.began <= t.t0 + t.ms && l.ended >= t.t0);
-  const lines = slow.slice(0, 20).map((t) => {
+  const shown = slow.length ? slow.slice(0, 20) : [...timed].sort((a, b) => b.ms - a.ms).slice(0, 5);
+  const lines = shown.map((t) => {
     const ran = ranLanding(t).map((l) => `a landing ran from ${Math.round(l.began - t.t0)} to ${Math.round(l.ended - t.t0)} ms after the request began, spawning it held this thread ${Math.round(l.spawned - l.began)} ms`);
     return `  ${t.ask}: ${Math.round(t.ms)} ms in all, sending the answer ${Math.round(t.answer)} ms, reading the table ${Math.round(t.read)} ms (${t.size} characters, packed as ${t.enc ?? 'nothing'}); ${watched.during(t.t0, t.ms)}; ${ran.length ? ran.join('; ') : 'no landing ran during it'}`;
   });
   if (slow.length > 20) lines.push(`  and ${slow.length - 20} more`);
   const overlapped = slow.filter((t) => ranLanding(t).length).length;
-  return [`over the minute, sending the answer took at most ${worst('answer')} ms and reading the table at most ${worst('read')} ms`, watched.summary(), `${overlapped} of ${slow.length} requests over 200 ms ran while a landing ran`, 'requests over 200 ms, slowest first:', ...lines].join('\n');
+  const heading = slow.length ? 'requests over 200 ms, slowest first:' : 'no request over 200 ms; the five slowest:';
+  return [`over the minute, sending the answer took at most ${worst('answer')} ms and reading the table at most ${worst('read')} ms`, watched.summary(), `${landings.length} landings, spawning one held this thread at most ${Math.round(Math.max(0, ...landings.map((l) => l.spawned - l.began)))} ms`, `${overlapped} of ${slow.length} requests over 200 ms ran while a landing ran`, heading, ...lines].join('\n');
 }
 
 test('newestEventN: the highest number is read from what was appended since the last call, and a line still being written waits', withEnv({}, (e) => {
@@ -155,7 +157,7 @@ test('state: the git side of the page is read once per moment, and requests in o
   });
 }));
 
-test('state: the page and its state answer every request within 200 ms for a minute, on a board of 2600 cards while work lands on it', withEnv({}, explainFailure(async (e) => {
+test('state: the page and its state answer every request within 200 ms for a minute, on a board of 2600 cards while work lands on it', withEnv({}, explainFailure(async (e, t) => {
   bigBoard(e);
   await serving(e, async (url) => {
     const ready = async () => (await boardOf(async () => JSON.parse((await get(url, 'state')).body))).columns.ready.length;
@@ -195,9 +197,12 @@ test('state: the page and its state answer every request within 200 ms for a min
     writing = false;
     await writer;
     const over = slowest.filter((ms) => ms > 200).length;
+    // a green run prints its numbers too: a pass on a quiet machine tells nothing, and a pass on a busy one shows the margin
+    const timing = timingText(timed, watched, landings);
+    for (const line of timing.split('\n')) t.diagnostic(line);
     assert.ok(landed >= 10, `only ${landed} changes landed in the minute`);
     assert.ok(statuses.every((s) => s === 200), 'every request answered');
-    assert.equal(over, 0, `${over} of ${slowest.length} requests took more than 200 ms (slowest ${Math.round(Math.max(...slowest))} ms)\n${timingText(timed, watched, landings)}`);
+    assert.equal(over, 0, `${over} of ${slowest.length} requests took more than 200 ms (slowest ${Math.round(Math.max(...slowest))} ms)\n${timing}`);
     let after = await ready();
     for (let i = 0; i < 100 && after !== before + landed; i += 1) {
       await sleep(100);
