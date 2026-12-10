@@ -6,7 +6,7 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
-import { probeBox, containerCommand, probeCommand, probeRun, probeFolderOf, execMain, substitute, windowsRefusal, WINDOWS_REFUSAL } from '../lib/runs.mjs';
+import { probeBox, containerCommand, commandInContainer, probeCommand, probeRun, probeFolderOf, execMain, substitute, windowsRefusal, WINDOWS_REFUSAL } from '../lib/runs.mjs';
 import { git, markRunnable, POSIX_SHELL, shellPath } from './helpers.mjs';
 
 const made = [];
@@ -74,6 +74,12 @@ test('a probe of a checkout with a dev container runs in that container: the che
   assert.equal(out.probes, shellPath(fs.realpathSync.native(probes)));
   assert.equal(out.root, shellPath(fs.realpathSync.native(root)));
   assert.equal(out.file, true);
+});
+
+test('the line a worker reads for a dev-container probe names the checkout by the shell folder and the board at its own path, with no call to the container', { skip: CONTAINER_PROBES }, () => {
+  const { dir, root, probes } = setup();
+  const box = probeBox(root, dir, probes, { inside: false });
+  assert.equal(commandInContainer(box, 'node {probes}/B1/a.mjs {dir}/x.mjs {root}'), `node ${shellPath(fs.realpathSync.native(probes))}/B1/a.mjs $PWD/x.mjs ${shellPath(fs.realpathSync.native(root))}`);
 });
 
 test('a quote in a probe command reaches the container unchanged', { skip: CONTAINER_PROBES }, () => {

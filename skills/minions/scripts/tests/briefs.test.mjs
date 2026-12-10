@@ -361,8 +361,8 @@ test('printing a worker brief starts no dev container and no Docker process', { 
   fs.writeFileSync(path.join(runBin, 'devcontainer'), '#!/bin/sh\ncase "$1" in\n  up) exit 0 ;;\n  exec) shift; [ "$1" = --workspace-folder ] && { cd "$2" || exit 1; shift 2; }; while [ "$1" = --remote-env ]; do export "$2"; shift 2; done; exec "$@" ;;\n  *) exit 2 ;;\nesac\n', { mode: 0o755 });
   fs.writeFileSync(path.join(runBin, 'timeout'), '#!/bin/sh\nwhile [ "$1" = -k ]; do shift 2; done; shift; exec "$@"\n', { mode: 0o755 });
   for (const name of ['devcontainer', 'timeout']) markRunnable(path.join(runBin, name));
-  e.ok(['add', 'guarded', '--c', 'works', '--area', 'g', '--probe', pr, '--words', 'w'], { env: { PATH: [runBin, process.env.PATH].join(path.delimiter) } });
-  e.ok(['dispatch', '1']);
+  e.ok(['add', 'guarded', '--c', 'works', '--area', 'g', '--probe', `${pr} {dir}`, '--words', 'w'], { env: { PATH: [runBin, process.env.PATH].join(path.delimiter) } });
+  const wt = wtOf(e.ok(['dispatch', '1']));
   const bin = path.join(e.base, 'container-bin');
   const log = path.join(e.base, 'container-calls.log');
   fs.mkdirSync(bin, { recursive: true });
@@ -375,6 +375,12 @@ test('printing a worker brief starts no dev container and no Docker process', { 
   fs.writeFileSync(hide, "const fs = require('node:fs');\nconst exists = fs.existsSync;\nfs.existsSync = (p) => (p === '/.dockerenv' ? false : exists(p));\n");
   const r = spawnSync(process.execPath, ['-r', hide, SCRIPT, 'brief', 'B1'], { cwd: e.dir, encoding: 'utf8', env: e.env({ PATH: [bin, process.env.PATH].join(path.delimiter) }) });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /passes in the dev container of its checkout: `devcontainer up /);
+  assert.match(r.stdout, /passes in the dev container of its checkout: `node \//);
+  assert.doesNotMatch(r.stdout, /devcontainer (up|exec)/);
+  // the checkout is named by the shell's folder, never by its path on this machine
+  const line = r.stdout.split('\n').find((l) => l.includes('passes in the dev container of its checkout: `'));
+  assert.ok(line, r.stdout);
+  assert.match(line, /`node \S+ \$PWD`/);
+  assert.ok(!line.includes(wt) && !line.includes(fs.realpathSync(wt)), line);
   assert.equal(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '', '', 'the brief started no container and no Docker process');
 }));
