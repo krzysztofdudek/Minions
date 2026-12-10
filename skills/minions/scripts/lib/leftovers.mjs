@@ -284,21 +284,6 @@ function goneCheckoutFolders(ctx) {
   return [...gone];
 }
 
-// A dev image built before the tool noted its folders is tied to ended work by its folder's name alone: an agent names a folder it makes
-// for a batch or a review after its label (b851-red-ec12bee). Such an image of an ended batch or review is left over; docker keeps one a container uses
-function endedLabelImages(ctx) {
-  const b = ctx.board();
-  const openBatches = new Set(b.openBatches().map((x) => x.no));
-  const openReviews = new Set(b.openReviews().map((x) => x.no));
-  const ended = (kind, no) => (kind === 'b'
-    ? [...b.batches.values()].some((x) => x.no === no) && !openBatches.has(no)
-    : [...b.reviews.values()].some((x) => x.no === no) && !openReviews.has(no));
-  return devImageRefs().filter((ref) => {
-    const m = /^vsc-([bv])(\d+)-.+-[0-9a-f]{64}(?:-[a-z]+)?:/.exec(ref);
-    return !!m && ended(m[1], Number(m[2]));
-  });
-}
-
 // a noted folder that is gone and holds nothing in docker any more is no longer noted
 function forgetGoneDevBoxes(ctx) {
   const gone = goneDevBoxes(ctx);
@@ -353,8 +338,9 @@ export function leftovers(ctx, { dry = false, t3 = false } = {}) {
     lines.push(`${dry ? 'would remove' : 'removed'} ${what}`);
   }
   // an image stays while a container uses it, so the images of the gone checkouts go after the containers
+  // an image goes only with the folder it was built for, found by the hash in its name: a name alone matches another project's folder too (b1-shop)
   const gone = goneCheckoutFolders(ctx);
-  const images = [...new Set([...(gone.length ? devImagesOf(gone) : []), ...endedLabelImages(ctx)])];
+  const images = gone.length ? devImagesOf(gone) : [];
   if (images.length && !dry) removeImages(images);
   const imagesStay = images.length && !dry ? new Set(devImageRefs()) : new Set();
   for (const ref of images) {
