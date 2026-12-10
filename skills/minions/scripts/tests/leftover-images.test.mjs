@@ -81,7 +81,7 @@ test('leftovers: a folder made by hand that the tool brought a dev container up 
   assert.doesNotMatch(again, /removed/, 'a gone folder whose images are gone is no longer looked at');
 }));
 
-test('leftovers: a dev image named after an ended batch goes, though the folder it was built for cannot be found; one named after an open batch stays', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
+test('leftovers: a dev image named after an ended batch stays when its folder is not one this board made, gone or not; one named after an open batch stays', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, '--mode', 'fast']);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
   e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
@@ -95,7 +95,39 @@ test('leftovers: a dev image named after an ended batch goes, though the folder 
   const tmp = path.join(e.base, 'tmp');
   fs.mkdirSync(tmp);
   const docker = stubDocker(e, {}, { [`${ended}:latest`]: true, [`${ended}-uid:latest`]: true, [`${open}-uid:latest`]: true });
-  const out = e.ok(['_engine', '--once'], { env: { TMPDIR: tmp, TMP: tmp, TEMP: tmp, PATH: docker.PATH } });
-  assert.match(out, /removed .*2 images/, out);
-  assert.deepEqual(docker.imagesLeft(), { [`${open}-uid:latest`]: true });
+  e.ok(['_engine', '--once'], { env: { TMPDIR: tmp, TMP: tmp, TEMP: tmp, PATH: docker.PATH } });
+  assert.deepEqual(docker.imagesLeft(), { [`${ended}:latest`]: true, [`${ended}-uid:latest`]: true, [`${open}-uid:latest`]: true }, 'a name alone removes nothing, since the folder these images were built for is not one this board made');
+}));
+
+test('leftovers: a dev image named after an ended batch stays when its folder is another project folder still on disk', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, '--mode', 'fast']);
+  e.ok(['set', 'land.auto', 'false', '--words', 'w']);
+  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['dispatch', '1']);
+  e.ok(['cancel', 'B1', '--why', 'not now']);
+  const shop = path.join(e.base, 'elsewhere', 'b1-shop');
+  fs.mkdirSync(shop, { recursive: true });
+  const tmp = path.join(e.base, 'tmp');
+  fs.mkdirSync(tmp);
+  const docker = stubDocker(e, {}, { [imageOf(shop)]: true });
+  e.ok(['_engine', '--once'], { env: { TMPDIR: tmp, TMP: tmp, TEMP: tmp, PATH: docker.PATH } });
+  assert.deepEqual(docker.imagesLeft(), { [imageOf(shop)]: true }, 'the image of another project folder stays');
+  assert.ok(fs.existsSync(shop), 'the folder is not touched');
+}));
+
+test('leftovers: the dev image of a gone check folder beside a checkout of this board goes once its batch has ended', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, '--mode', 'fast']);
+  e.ok(['set', 'land.auto', 'false', '--words', 'w']);
+  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
+  e.ok(['dispatch', '1']);
+  const there = fs.realpathSync(wtOf(e.ok(['dispatch', '2'])));
+  e.ok(['cancel', 'B1', '--why', 'not now']);
+  const check = path.join(path.dirname(there), 'b1-red-ec12bee');
+  const tmp = path.join(e.base, 'tmp');
+  fs.mkdirSync(tmp);
+  const docker = stubDocker(e, {}, { [imageOf(check)]: true, [imageOf(there)]: true });
+  e.ok(['_engine', '--once'], { env: { TMPDIR: tmp, TMP: tmp, TEMP: tmp, PATH: docker.PATH } });
+  assert.deepEqual(docker.imagesLeft(), { [imageOf(there)]: true }, 'the image of the gone check folder goes, and the image of the checkout still there stays');
+  assert.ok(fs.existsSync(there), 'the checkout still there is not touched');
 }));
