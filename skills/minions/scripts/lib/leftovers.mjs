@@ -401,8 +401,7 @@ export function sweepDue(root, now = realMs()) {
 export function engineSweep(ctx, now = realMs()) {
   if (!sweepDue(ctx.root, now)) return [];
   lastSweep.set(ctx.root, now);
-  t3Since ??= now;
-  const t3 = now - t3Since >= T3_EVERY_MS;
+  const t3 = t3Since == null || now - t3Since >= T3_EVERY_MS;
   if (t3) t3Since = now;
   const r = leftovers(ctx, { t3 });
   const said = [];
