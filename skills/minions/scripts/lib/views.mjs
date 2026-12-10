@@ -1144,7 +1144,8 @@ export function ownerItems(ctx) {
   for (const ch of ownerChanges(b)) {
     const t = touchOf(b, ch);
     const name = `C${ch.no}`;
-    items.push({ kind: 'change', item: name, label: name, name, say: changeSay(name), title: ch.summary, why: null, default: null, options: [], since: ch.at, holds: 0, exhibits: [], ref: ch.id, cards: [], by: ch.by, card: null, touches: touchLines(b, t), line: `${name} · change above: ${ch.summary} · touches ${countsText(t)}`, cmd: `${ctx.m} change apply ${name} --words "…"`, partLines: [`or drop it: ${ctx.m} change drop ${name} --words "…"`] });
+    const edited = b.cards.get(ch.on);
+    items.push({ kind: 'change', item: name, label: name, name, say: changeSay(name), title: ch.summary, why: null, default: null, options: [], since: ch.at, holds: 0, exhibits: [], ref: ch.id, cards: [], by: ch.by, card: null, reaches: [...(edited ? [edited.no] : []), ...t.requirements.map((c) => c.no)], touches: touchLines(b, t), line: `${name} · change above: ${ch.summary} · touches ${countsText(t)}`, cmd: `${ctx.m} change apply ${name} --words "…"`, partLines: [`or drop it: ${ctx.m} change drop ${name} --words "…"`] });
   }
   for (const c of ownerIdeas(b)) {
     items.push({ kind: 'idea', item: `${c.no}`, label: `${c.no}`, name: `${c.no}`, say: ideaSay(`${c.no}`, isProposal(c)), title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `${c.no} · ${isProposal(c) ? `proposal, since ${b.proposalAsks(c).map((x) => x.text).join(', and ')}` : 'idea'} · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, asks: isProposal(c) ? b.proposalAsks(c).map((x) => x.text) : undefined, cmd: `${ctx.m} accept ${c.no} --words "…"`, partLines: [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`] });

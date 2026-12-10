@@ -68,7 +68,7 @@ export function requirementsScreen(ctx, raw) {
   });
   const waitsIn = (key, list) => {
     const nos = new Set(list.map((c) => c.no));
-    return items.filter((w) => [...(w.cards ?? []), w.card].some((n) => n != null && nos.has(n)));
+    return items.filter((w) => [...(w.cards ?? []), w.card, ...(w.reaches ?? [])].some((n) => n != null && nos.has(n)));
   };
   const marks = (key) => {
     const list = under(key);
