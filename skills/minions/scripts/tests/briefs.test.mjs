@@ -375,6 +375,7 @@ test('printing a worker brief starts no dev container and no Docker process', { 
   fs.writeFileSync(hide, "const fs = require('node:fs');\nconst exists = fs.existsSync;\nfs.existsSync = (p) => (p === '/.dockerenv' ? false : exists(p));\n");
   const r = spawnSync(process.execPath, ['-r', hide, SCRIPT, 'brief', 'B1'], { cwd: e.dir, encoding: 'utf8', env: e.env({ PATH: [bin, process.env.PATH].join(path.delimiter) }) });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /passes in the dev container of its checkout: `devcontainer up /);
+  assert.match(r.stdout, /passes in the dev container of its checkout: `node \//);
+  assert.doesNotMatch(r.stdout, /devcontainer (up|exec)/);
   assert.equal(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '', '', 'the brief started no container and no Docker process');
 }));
