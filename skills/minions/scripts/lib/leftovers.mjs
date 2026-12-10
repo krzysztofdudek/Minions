@@ -229,6 +229,7 @@ function idleCheckoutFolders(ctx) {
 
 // the folders the tool brought a dev container up for that are gone now
 function goneDevBoxes(ctx) {
+  if (!ctx.root) return [];
   return notedDevBoxes(ctx.root).filter((x) => !fs.existsSync(x.folder));
 }
 
