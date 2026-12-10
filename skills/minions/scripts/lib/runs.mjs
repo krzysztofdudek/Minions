@@ -106,18 +106,30 @@ export function probeFolderOf(tag) {
   return `/tmp/minions-probe-${tag}`;
 }
 
-export function containerCommand(box, template, env = {}, timeout, tag = randomBase36(12)) {
-  // a folder outside the checkout keeps its path, with forward slashes: a POSIX shell reads a backslash as an escape, and Windows takes the slash too
+// the folders a probe names, as its dev container holds them: a folder of the checkout is named from `start`, where the container starts,
+// and a folder outside it keeps its path, with forward slashes: a POSIX shell reads a backslash as an escape, and Windows takes the slash too
+function containerFolders(box, start) {
   const at = (f) => {
     const rel = relativeTo(box.top, f);
     if (rel === null) return f.split(path.sep).join('/');
-    return rel ? `$MINIONS_WS/${rel.split(path.sep).join('/')}` : '$MINIONS_WS';
+    return rel ? `${start}/${rel.split(path.sep).join('/')}` : start;
   };
-  const cmd = substitute(template, { probes: at(box.probes), root: at(box.root), dir: at(box.dir) });
+  return { probes: at(box.probes), root: at(box.root), dir: at(box.dir) };
+}
+
+// the line a worker reads for a probe that passes in the dev container: no call to the container inside it, since a copy would make one again from inside,
+// and the checkout named by the shell's folder, which is the checkout where the container runs the line (the tool's own run sets $MINIONS_WS to it)
+export function commandInContainer(box, template) {
+  return substitute(template, containerFolders(box, '$PWD'));
+}
+
+export function containerCommand(box, template, env = {}, timeout, tag = randomBase36(12)) {
+  const folders = containerFolders(box, '$MINIONS_WS');
+  const cmd = substitute(template, folders);
   const passed = Object.entries(env).filter(([k, v]) => /^MINIONS_/.test(k) && !NOT_PASSED.test(k) && v != null).map(([k, v]) => `--remote-env ${shq(`${k}=${v}`)} `).join('');
   const mounts = box.mounts.map((m) => `--mount ${shq(`type=bind,source=${m},target=${m}`)} `).join('');
   const limit = timeout ? `timeout -k 10 ${timeout} ` : '';
-  const inner = `export MINIONS_WS="$PWD"; export MINIONS_DIR="${at(box.dir)}" MINIONS_ROOT="${at(box.root)}" MINIONS_PROBES="${at(box.probes)}"; mkdir -p "$TMPDIR" && cd "${at(box.dir)}" && exec ${limit}sh -c "$1"`;
+  const inner = `export MINIONS_WS="$PWD"; export MINIONS_DIR="${folders.dir}" MINIONS_ROOT="${folders.root}" MINIONS_PROBES="${folders.probes}"; mkdir -p "$TMPDIR" && cd "${folders.dir}" && exec ${limit}sh -c "$1"`;
   // the processes a run starts carry its tag, and the run ends them in the container when it ends and when it is stopped: a stop reaches the client of the container, not the processes it started there
   // the container's /tmp is the machine's /tmp, so the run's own temporary folder is made there, and the run that started the probe removes it
   const work = probeFolderOf(tag);
