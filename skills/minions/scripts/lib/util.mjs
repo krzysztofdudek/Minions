@@ -4,7 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { clockNow, realMs } from './clock.mjs';
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.4.0';
 
 export class Refusal extends Error {
   constructor(message, tryLine, code = 1) {

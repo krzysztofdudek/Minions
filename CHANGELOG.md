@@ -2,6 +2,45 @@
 
 What changed between versions of Minions, for the person who runs one version and thinks about the next.
 
+## 0.4.0 (2026-12-10)
+
+### Before you upgrade
+
+- In a project with a dev container, probes run inside it. Install the `devcontainer` command and start Docker. On Windows such probes are refused with a plain message.
+- The engine takes only Ready cards with a tag it lists. Set it with `minions set engine.tags "<tag>" --words "…"` and tag the cards.
+- The board page no longer changes the board, except Pause and Resume. Do the rest through an agent or the commands.
+- `minions decide` with your words needs `--scope`.
+- `minions edit --ref` adds references. Use `--replace-ref` to replace the list.
+- A probe shows a fault only by exiting 1. Name scripts in `.minions/probes` as `{probes}/<file>`.
+- Closing a tag ends the rules on it.
+
+### Added
+
+- Tags form a tree. A tag holds the cards and the rules of the tags under it.
+- Requirements form a tree under tags, with the sources they quote. Each shows whether it is proposed, agreed, delivered or pruned, on a new Requirements screen.
+- `minions prune` records what you do not want: one situation, or a whole branch with `--branch`. A finding that names a pruning closes under it and is counted.
+- `minions pause` and `minions resume` stop and restart every agent without losing work.
+- The engine removes what finished work leaves behind: checkouts, branches, containers, images, test folders and processes.
+
+### Changed
+
+- Work replaces Board, Plan and Live on the board page, with three views: All, Waiting and Changed. For you shows each decision whole.
+- An agent's finding says what it breaks. One that breaks nothing written stays a proposal and does not become work.
+- Standing probes run every 5 landings and all of them before a release. `checks.<name>.when` sets when each check runs.
+- The engine pushes to GitHub in groups and waits for the previous CI run to end.
+- On a long board, the engine, the board server and the hub each stay under 500 MB and answer in a second or two.
+
+### Fixed
+
+- A card changed while its worker was at work could land on its old text.
+- A check that hit its time limit counted as red and sent its batch back.
+- Stopping the engine left the commands of a running check behind.
+- A command could hang on a lock left by an ended run.
+
+### Removed
+
+- `checkpoint.check`. Use `checks.<name>.when`.
+
 ## 0.3.0 (2026-12-07)
 
 ### Before you upgrade
