@@ -61,7 +61,7 @@ function board(e) {
 test('leftovers: one pass of the engine removes what ended work left, keeps work still running and copies holding work, and says it in one line', withEnv({}, async (e) => {
   const { b1, b2, b3, wt4 } = board(e);
   const tmp = path.join(e.base, 'tmp');
-  const gone = oldFolder(path.join(tmp, 'minions-test-old'));
+  const gone = oldFolder(path.join(tmp, 'minions-test-old'), LINUX ? 2 * HOUR : 2 * DAY);
   const fresh = path.join(tmp, 'minions-test-fresh');
   fs.mkdirSync(fresh, { recursive: true });
   const held = oldFolder(path.join(tmp, 'minions-probe-held'), 2 * HOUR);
