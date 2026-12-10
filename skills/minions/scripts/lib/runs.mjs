@@ -241,7 +241,7 @@ function stopTree(child, mark) {
   } catch {
     killTree(child.pid);
   }
-  signalMarked(mark, 'SIGTERM');
+  signalMarked(mark, 'SIGTERM', child.pid);
   return stopWhile(() => groupRuns(child.pid) || markedPids(mark).length > 0, () => {
     killTree(child.pid);
     signalMarked(mark, 'SIGKILL');
