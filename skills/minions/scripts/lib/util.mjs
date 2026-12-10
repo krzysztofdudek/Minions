@@ -338,7 +338,10 @@ export function dirLock(dir, { waitMs = 10000, staleMs = 60000, pidCheck = false
       fs.writeFileSync(next, `${process.pid}\n${nowIso()}\n${token}\n`);
       fs.renameSync(next, ownerFile(dir));
       const release = () => {
-        if ((readOwner(dir) ?? '').split('\n')[2] === token) removeLockDir(dir, token);
+        const owned = readOwner(dir);
+        // an owner file that cannot be read now does not show who holds the lock: the mark tells the next taker and every reader that this holder let go
+        if (owned == null) markReleased(dir, token);
+        else if (owned.split('\n')[2] === token) removeLockDir(dir, token);
       };
       release.token = token;
       release.held = () => (readOwner(dir) ?? '').split('\n')[2] === token;

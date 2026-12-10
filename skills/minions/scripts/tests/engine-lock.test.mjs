@@ -199,3 +199,23 @@ test('engine: a lock whose engine stopped beating is free though a living proces
     reused.kill('SIGKILL');
   }
 }));
+
+test('engine: a lock its holder let go of reads as free for every reader, though its folder stayed and a living process has its number', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['engine', 'off', '--words', 'off']);
+  const lock = path.join(e.dir, '.minions', 'local', 'engine.lock');
+  const reused = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  const gone = spawnSync(process.execPath, ['-e', '']).pid;
+  try {
+    const token = 'letgonetoken';
+    fs.mkdirSync(lock);
+    fs.writeFileSync(path.join(lock, 'owner'), `${reused.pid}\n${new Date().toISOString()}\n${token}\n`);
+    fs.writeFileSync(path.join(lock, 'holder.json'), JSON.stringify({ pid: reused.pid, via: 'hub', url: null, parent: gone, beat: BEAT_MS }));
+    fs.writeFileSync(path.join(lock, 'beat'), '');
+    assert.equal(engineDriver(e.dir)?.pid, reused.pid, 'an engine that beats holds its lock');
+    fs.writeFileSync(path.join(lock, `released.${token}`), `${new Date().toISOString()}\n`);
+    assert.equal(engineDriver(e.dir), null, 'a lock its holder let go of does not look driven, whatever number it still names');
+  } finally {
+    reused.kill('SIGKILL');
+  }
+}));

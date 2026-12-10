@@ -1191,13 +1191,16 @@ function beating(dir) {
 
 export function engineDriver(root) {
   const dir = engineLockDir(root);
-  let pid;
+  let owner;
   try {
-    pid = Number(fs.readFileSync(path.join(dir, 'owner'), 'utf8').split('\n')[0]);
+    owner = fs.readFileSync(path.join(dir, 'owner'), 'utf8').split('\n');
   } catch {
     return null;
   }
+  const pid = Number(owner[0]);
   if (!pid || !pidAlive(pid)) return null;
+  // a holder that could not take its folder away leaves this mark: its number may belong to another process by now
+  if (owner[2] && fs.existsSync(path.join(dir, `released.${owner[2]}`))) return null;
   const h = readJson(path.join(dir, 'holder.json'), null);
   if (beatLost(dir, pid, h)) return null;
   return h && h.pid === pid ? h : { pid, via: null, url: null, parent: null };
