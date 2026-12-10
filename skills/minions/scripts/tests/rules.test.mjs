@@ -210,6 +210,33 @@ test('a lock whose folder can be neither removed nor moved aside at its release 
   }
 });
 
+test('a lock whose owner file cannot be read at its release is left marked released, and the next taker takes it at once', () => {
+  const base = tmpDir();
+  const readFileSync = fs.readFileSync;
+  try {
+    const dir = path.join(base, 'lock');
+    const owner = path.join(dir, 'owner');
+    const release = dirLock(dir, { waitMs: 0, staleMs: null, pidCheck: true });
+    const token = fs.readFileSync(owner, 'utf8').split('\n')[2];
+    fs.readFileSync = (p, ...rest) => {
+      if (String(p) === owner) throw Object.assign(new Error(`EBUSY: ${p}`), { code: 'EBUSY' });
+      return readFileSync(p, ...rest);
+    };
+    try {
+      release();
+    } finally {
+      fs.readFileSync = readFileSync;
+    }
+    assert.ok(fs.existsSync(path.join(dir, `released.${token}`)));
+    const again = dirLock(dir, { waitMs: 0, staleMs: null, pidCheck: true });
+    again();
+    assert.ok(!fs.existsSync(dir));
+  } finally {
+    fs.readFileSync = readFileSync;
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
 test('a detached run whose checkout moved to another commit while it ran proves nothing', withEnv({}, async (e) => {
   const go = path.join(e.base, 'go');
   const slow = script(e, 'slow.mjs', waitForGo(go));
