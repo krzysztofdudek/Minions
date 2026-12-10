@@ -103,12 +103,17 @@ function watching() {
   };
 }
 
-function timingText(timed, watched) {
+function timingText(timed, watched, landings) {
   const worst = (key) => Math.round(Math.max(...timed.map((t) => t[key])));
   const slow = timed.filter((t) => t.ms > 200).sort((a, b) => b.ms - a.ms);
-  const lines = slow.slice(0, 20).map((t) => `  ${t.ask}: ${Math.round(t.ms)} ms in all, sending the answer ${Math.round(t.answer)} ms, reading the table ${Math.round(t.read)} ms (${t.size} characters, packed as ${t.enc ?? 'nothing'}); ${watched.during(t.t0, t.ms)}`);
+  const ranLanding = (t) => landings.filter((l) => l.began <= t.t0 + t.ms && l.ended >= t.t0);
+  const lines = slow.slice(0, 20).map((t) => {
+    const ran = ranLanding(t).map((l) => `a landing ran from ${Math.round(l.began - t.t0)} to ${Math.round(l.ended - t.t0)} ms after the request began, spawning it held this thread ${Math.round(l.spawned - l.began)} ms`);
+    return `  ${t.ask}: ${Math.round(t.ms)} ms in all, sending the answer ${Math.round(t.answer)} ms, reading the table ${Math.round(t.read)} ms (${t.size} characters, packed as ${t.enc ?? 'nothing'}); ${watched.during(t.t0, t.ms)}; ${ran.length ? ran.join('; ') : 'no landing ran during it'}`;
+  });
   if (slow.length > 20) lines.push(`  and ${slow.length - 20} more`);
-  return [`over the minute, sending the answer took at most ${worst('answer')} ms and reading the table at most ${worst('read')} ms`, watched.summary(), 'requests over 200 ms, slowest first:', ...lines].join('\n');
+  const overlapped = slow.filter((t) => ranLanding(t).length).length;
+  return [`over the minute, sending the answer took at most ${worst('answer')} ms and reading the table at most ${worst('read')} ms`, watched.summary(), `${overlapped} of ${slow.length} requests over 200 ms ran while a landing ran`, 'requests over 200 ms, slowest first:', ...lines].join('\n');
 }
 
 test('newestEventN: the highest number is read from what was appended since the last call, and a line still being written waits', withEnv({}, (e) => {
@@ -158,11 +163,16 @@ test('state: the page and its state answer every request within 200 ms for a min
     // the work lands from a process of its own, as the engine's does: a command run in this process would hold the thread that answers
     let landed = 0;
     let writing = true;
+    const landings = [];
     const writer = (async () => {
       while (writing) {
         await sleep(3000);
         if (!writing) break;
-        await land(e, `landing ${landed + 1}`);
+        const began = performance.now();
+        const landing = land(e, `landing ${landed + 1}`);
+        const spawned = performance.now();
+        await landing;
+        landings.push({ began, spawned, ended: performance.now() });
         landed += 1;
       }
     })();
@@ -187,7 +197,7 @@ test('state: the page and its state answer every request within 200 ms for a min
     const over = slowest.filter((ms) => ms > 200).length;
     assert.ok(landed >= 10, `only ${landed} changes landed in the minute`);
     assert.ok(statuses.every((s) => s === 200), 'every request answered');
-    assert.equal(over, 0, `${over} of ${slowest.length} requests took more than 200 ms (slowest ${Math.round(Math.max(...slowest))} ms)\n${timingText(timed, watched)}`);
+    assert.equal(over, 0, `${over} of ${slowest.length} requests took more than 200 ms (slowest ${Math.round(Math.max(...slowest))} ms)\n${timingText(timed, watched, landings)}`);
     let after = await ready();
     for (let i = 0; i < 100 && after !== before + landed; i += 1) {
       await sleep(100);
