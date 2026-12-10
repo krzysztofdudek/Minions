@@ -330,7 +330,7 @@ export async function execMain(arg, parent = null) {
       process.stderr.write(`${text}\n`);
       try { fs.appendFileSync(spec.log, `${text}\n`); } catch {}
     };
-    suiteFree = await takeSuite(process.env, spec.suite, { say, gone: () => !!parent && parentGone(parent) });
+    suiteFree = await takeSuite(process.env, { ...spec.suite, log: spec.log }, { say, gone: () => !!parent && parentGone(parent) });
     if (!suiteFree) {
       if (release) release();
       removeFiles([spec.result, spec.log, spec.parent ? specFile : null]);
