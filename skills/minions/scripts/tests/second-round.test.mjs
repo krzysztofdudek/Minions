@@ -6,7 +6,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { withEnv, script, commitFile, git, codeOf, SCRIPT, stopServer, wtOf, PATIENCE, track } from './helpers.mjs';
+import { withEnv, script, commitFile, git, codeOf, SCRIPT, stopServer, wtOf, PATIENCE, track, explainFailure } from './helpers.mjs';
 import { append } from '../lib/store.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
@@ -123,7 +123,7 @@ test('revert makes a folder of its own where a folder of the old name stands, an
   assert.ok(fs.existsSync(path.join(there, 'mine.txt')));
 }));
 
-test('revert checkouts: a revert that crashed leaves its folder behind; the next revert of the same batch finds it, removes it and runs its check', withEnv({}, (e) => {
+test('revert checkouts: a revert that crashed leaves its folder behind; the next revert of the same batch finds it, removes it and runs its check', withEnv({}, explainFailure((e) => {
   const check = path.join(e.base, 'scripts', 'check.mjs');
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
@@ -151,7 +151,7 @@ test('revert checkouts: a revert that crashed leaves its folder behind; the next
   assert.match(r.all, /B1 reverted at/);
   assert.equal(fs.existsSync(left), false, 'the next revert removed the folder the crashed one left');
   assert.notEqual(folders().at(-1), left, 'the next revert checked in a folder of its own');
-}));
+})));
 
 test('a red landing check on a revert is not a red run on the target, so a defect from it waits for the owner', withEnv({}, (e) => {
   const check = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('work.txt') ? 0 : 1);\n");

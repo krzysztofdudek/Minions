@@ -565,7 +565,28 @@ function explanation(e) {
   const parts = runLogs(e.dir);
   const board = e.run(['board', '--json']);
   parts.push(`--- minions board --json\n${String(board.all ?? '')}`);
+  parts.push(placesText(e));
   return `the logs of the runs and agents this test made, and the engine's state:\n${parts.join('\n')}`;
+}
+
+// read from the file, not from the engine's view: that view drops a holder whose process it finds gone, and a failure must show such a
+// place with its process as not alive
+function placesText(e) {
+  let record;
+  try {
+    record = JSON.parse(fs.readFileSync(path.join(e.base, 'home', 'suites.json'), 'utf8'));
+  } catch {
+    return '--- full test suites: no place taken or waited for';
+  }
+  const at = (ms) => (ms ? new Date(ms).toISOString() : 'not yet');
+  const lines = ['--- full test suites: places taken and waited for'];
+  for (const [kind, list] of [['running', record.running], ['waiting', record.waiting]]) {
+    for (const h of list ?? []) {
+      lines.push(`${kind}: ${h.what}${h.board ? ` on ${h.board}` : ''} (pid ${h.pid}, process alive: ${pidAlive(h.pid) ? 'yes' : 'no'}), waiting since ${at(h.since)}, took its place ${at(h.at)}${h.log ? `, its log: ${h.log}` : ''}`);
+    }
+  }
+  if (lines.length === 1) lines.push('none');
+  return lines.join('\n');
 }
 
 // the logs and the end of the record of a test folder, read before its removal begins

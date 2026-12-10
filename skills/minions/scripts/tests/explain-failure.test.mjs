@@ -73,3 +73,24 @@ test('a folder that cannot be removed ends the check with the logs of its runs a
     fs.rmSync(e.base, { recursive: true, force: true });
   }
 });
+
+test('a failing check names the full test suite place that holds the machine, since when, and the log its run writes', async () => {
+  const check = withEnv({}, explainFailure(async (e) => {
+    const log = path.join(e.dir, '.minions', 'local', 'runs', '.log-holder.log');
+    fs.mkdirSync(path.dirname(log), { recursive: true });
+    fs.writeFileSync(log, 'the holder wrote this\n');
+    fs.mkdirSync(path.join(e.base, 'home'), { recursive: true });
+    fs.writeFileSync(path.join(e.base, 'home', 'suites.json'), JSON.stringify({
+      running: [{ id: 'a1', what: 'the landing check fast of B1', board: 'repo', pid: process.pid, since: Date.now() - 2000, at: Date.now() - 1000, log }],
+      waiting: [{ id: 'b2', what: 'check fast of B2', board: 'repo', pid: 2147483646, since: Date.now() - 500 }],
+    }));
+    assert.equal(1, 2, 'the check failed');
+  }));
+  await assert.rejects(check(), (err) => {
+    assert.match(err.message, /^the check failed/);
+    assert.match(err.message, /--- full test suites: places taken and waited for\nrunning: the landing check fast of B1 on repo \(pid \d+, process alive: yes\), waiting since \S+, took its place \S+, its log: .*\.log-holder\.log/);
+    assert.match(err.message, /waiting: check fast of B2 on repo \(pid 2147483646, process alive: no\), waiting since \S+, took its place not yet/);
+    assert.match(err.message, /--- runs\/\.log-holder\.log\nthe holder wrote this/);
+    return true;
+  });
+});
