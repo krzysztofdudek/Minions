@@ -336,6 +336,8 @@ export function workerBrief(ctx, batch) {
     for (const w of wordingChanged(batch).values()) back.push(`- ${w.detail}. Build what its title and why ask under Cards, commit, and report the card with "wording": how the work meets them now, also when nothing new had to be built`);
     section(out, 'What came back', back);
   }
+  const held = batch.active.length ? twinLines(b, [batch]) : [];
+  section(out, 'Probe twins this batch holds', held.length ? ['An earlier report named these. Each later report keeps one until it withdraws it: list its probe under "withdraw_twins" as ["P<n>"] in the report, and the probe then stays as it was.', ...held] : []);
   section(out, 'Cards that left this batch', leftLines(b, batch));
   section(out, 'What it stands on', standsOnLines(ctx, batch));
   section(out, 'Rules in force for you', dec.rules);

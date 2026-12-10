@@ -9,7 +9,7 @@ import { containersHolding, dockerSync, removeDevContainers, removeDevImages } f
 import { runCommand, CUT_OFF } from './runs.mjs';
 import { failuresOf } from './failures.mjs';
 import { runProbe, runProbes, runWaitingProbes, showsFault, unrunText, noteRepairs } from './probes.mjs';
-import { twinEntries, proveTwins, keptTwins, runTwin, settleTwins, twinKey } from './twins.mjs';
+import { twinEntries, withdrawnTwins, reportTwinLines, proveTwins, keptTwins, runTwin, settleTwins, twinKey } from './twins.mjs';
 import { fileCards, addExhibit, cardLine, refuseNewTag, refuseClosedTags, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
 import { parseLabel, splitId } from './ids.mjs';
 import { farParts, boardKey } from './boards.mjs';
@@ -711,6 +711,9 @@ function reportBatch(ctx, batch, data) {
   const twinsGiven = twinEntries(ctx, batch, data.probe_twins, cards, wt, (what) => {
     throw reportRefusal(ctx, what);
   });
+  const withdrawn = withdrawnTwins(ctx, batch, data.withdraw_twins, twinsGiven, (what) => {
+    throw reportRefusal(ctx, what);
+  });
   if (result === 'show' && !links.length && !exhibits.some((x) => fs.existsSync(path.resolve(wt, x.path)) && fs.statSync(path.resolve(wt, x.path)).isFile())) {
     throw reportRefusal(ctx, `B${batch.no} is shown, not merged, and its report gives nothing to look at: hand in an exhibit (a file in ${wt}) or a link in "links"`);
   }
@@ -738,7 +741,7 @@ function reportBatch(ctx, batch, data) {
     if (tip) ctx.append([{ do: 'batch.mark', batch: batch.id, tip }]);
     return { lines: [`B${batch.no} ${catchUpText(ctx, batch, behind, 'report again')}`], batch };
   }
-  const twins = keptTwins(proveTwins(ctx, batch, twinsGiven, wt), twinsOf(batch), cards, ctx.board());
+  const twins = keptTwins(proveTwins(ctx, batch, twinsGiven, wt), twinsOf(batch), cards, ctx.board(), withdrawn);
   const who = { by: batch.worker };
   const answered = answeredStuck(b, batch);
   const ruledOut = batch.active.filter((id) => cards[id]?.state === 'stuck' && cards[id].reproduced === false && answered.has(id));
@@ -757,10 +760,11 @@ function reportBatch(ctx, batch, data) {
   const keepsWork = inGit && !!tip && !empty && tip !== batch.base;
   const waiting = !kept.length && keepsWork && !batch.active.some((id) => cards[id]?.state === 'done') ? stuckIds : kept;
   const wait = waiting.length ? [(written) => ({ do: 'batch.fail', batch: batch.id, kind: 'question', detail: `card${waiting.length > 1 ? 's' : ''} ${b.cardsOf(waiting).map((c) => c.no).join(' ')} stopped on a question to the lead`, card: waiting[0], questions: written.filter((w) => w.do === 'question').map((w) => w.id), commit: tip ?? undefined })] : [];
-  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, test_rewrites: rewrites.length ? rewrites : undefined, probe_twins: twins.length ? twins : undefined, empty: empty || undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, on_tip: stack.onTip, base: stack.base, waiting: waiting.length ? waiting : undefined, lands: ruledOut.length && keepsWork ? ruledOut : undefined }, ...docEdits, ...stuckEvents, ...wait]);
+  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, test_rewrites: rewrites.length ? rewrites : undefined, probe_twins: twins.length ? twins : undefined, withdrawn_twins: withdrawn.size ? [...withdrawn] : undefined, empty: empty || undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, on_tip: stack.onTip, base: stack.base, waiting: waiting.length ? waiting : undefined, lands: ruledOut.length && keepsWork ? ruledOut : undefined }, ...docEdits, ...stuckEvents, ...wait]);
   b = ctx.board();
   batch = b.batches.get(batch.id);
   const lines = sendUppersBack(ctx, batch);
+  lines.push(...reportTwinLines(ctx.board(), batch, new Set(twinsGiven.map((t) => t.probe.id)), withdrawn));
   for (const q of stuckEvents) {
     const no = b.cards.get(q.card).no;
     lines.push(waiting.includes(q.card) ? `card ${no} waits in B${batch.no} on a question to the lead; after the answer a worker continues it in ${wt}, on branch ${batch.branch ?? 'its branch'}` : `card ${no} back in Ready, held by a question to the lead`);
