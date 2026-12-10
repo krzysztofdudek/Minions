@@ -34,7 +34,7 @@ test('health: lists the T3 checkouts that no batch names, with whether each hold
   assert.ok(out.includes(`${clean} · no branch · holds no changes that exist nowhere else`), out);
   assert.ok(out.includes(`${dirty} · no branch · holds changes that exist nowhere else: 1 changed file`), out);
   assert.ok(out.includes(`${loose} · no branch · holds changes that exist nowhere else: 1 commit`), out);
-  assert.ok(out.includes(`${kept} · branch feat/kept · holds no changes that exist nowhere else`), out);
+  assert.ok(out.includes(`${kept} · branch feat/kept · holds changes that exist nowhere else: 1 commit`), out);
   assert.ok(!out.includes(named) && !out.includes(plain), out);
   assert.match(e.ok(['health']), /^T3 checkouts with no batch: 4 +→ minions health checkouts$/m);
 
@@ -44,7 +44,7 @@ test('health: lists the T3 checkouts that no batch names, with whether each hold
   assert.deepEqual([item(clean).changedFiles, item(clean).commits], [0, 0]);
   assert.deepEqual([item(dirty).changedFiles, item(dirty).commits], [1, 0]);
   assert.deepEqual([item(loose).changedFiles, item(loose).commits], [0, 1]);
-  assert.deepEqual([item(kept).changedFiles, item(kept).commits], [0, 0]);
+  assert.deepEqual([item(kept).changedFiles, item(kept).commits], [0, 1]);
 
   assert.ok(fs.existsSync(path.join(dirty, 'notes.txt')));
   for (const dir of [clean, dirty, loose, kept, named]) assert.ok(fs.existsSync(dir), dir);

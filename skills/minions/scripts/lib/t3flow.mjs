@@ -116,12 +116,28 @@ export function threadAlive(thread) {
   return ALIVE.has(thread.status) || !!thread.activeRunId || !!thread.blockedOnThreadWait || (Array.isArray(thread.pendingBackgroundTasks) && thread.pendingBackgroundTasks.length > 0);
 }
 
+// T3 0.1.13 says a thread it no longer has "is no longer available", and a run it no longer has "was not found"
+const GONE = /not found|no longer available/i;
+
 // a thread as T3 keeps it, with its checkout (worktreePath) and branch; gone when T3 has no such thread, unknown when T3 does not answer
 export function threadInfo(env, threadId) {
   const r = t3(['thread', 'show', threadId, '--json'], env);
   const o = parsed(r.out);
   if (o?.thread && typeof o.thread === 'object') return { state: 'found', thread: o.thread };
-  return { state: /not found/i.test(r.said) ? 'gone' : 'unknown' };
+  return { state: GONE.test(r.said) ? 'gone' : 'unknown' };
+}
+
+// the thread a workflow run worked in: gone when T3 no longer has the run, none when the run names no thread, unknown when T3 does not answer
+export function runThreadInfo(env, runId) {
+  const r = t3(['workflow', 'show', runId, '--json'], env);
+  const o = parsed(r.out);
+  if (o?.run && typeof o.run === 'object') {
+    const result = o.run.result && typeof o.run.result === 'object' ? o.run.result.threadId : null;
+    const step = Array.isArray(o.steps) ? o.steps.find((s) => typeof s?.threadId === 'string' && s.threadId) : null;
+    const thread = (typeof result === 'string' && result) || step?.threadId || null;
+    return thread ? { state: 'found', thread } : { state: 'none' };
+  }
+  return { state: GONE.test(r.said) ? 'gone' : 'unknown' };
 }
 
 // T3 starts a process for every command it is asked, and each start costs most of its CPU in starting itself. The watchers of one

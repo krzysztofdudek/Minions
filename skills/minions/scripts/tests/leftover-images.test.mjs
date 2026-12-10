@@ -2,7 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, wtOf, stubDocker, imageOf } from './helpers.mjs';
+import { createHash } from 'node:crypto';
+import { withEnv, script, wtOf, stubDocker, imageOf, git, markRunnable } from './helpers.mjs';
+import { ensureDevBox } from '../lib/containers.mjs';
+import { probeBox } from '../lib/runs.mjs';
 
 test('leftovers: the dev image of a checkout whose folder is gone goes with its container, and the image of a checkout still there stays', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, '--mode', 'fast']);
@@ -37,4 +40,62 @@ test('leftovers: the dev images of gone checkouts the record does not name go to
   assert.deepEqual(docker.left(), {}, 'the container of the gone checkout goes');
   assert.deepEqual(docker.imagesLeft(), { [imageOf(there)]: true }, 'the images of both gone checkouts go, and the image of the checkout still there stays');
   assert.ok(fs.existsSync(there), 'the checkout still there is not touched');
+}));
+
+test('leftovers: a folder made by hand that the tool brought a dev container up for loses its container and images once it is gone; a noted folder still there keeps its image', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, '--mode', 'fast']);
+  const made = (name) => {
+    const dir = path.join(e.base, 'scratch', name);
+    fs.mkdirSync(path.join(dir, '.devcontainer'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.devcontainer', 'devcontainer.json'), '{ "name": "by hand" }\n');
+    git(dir, 'init', '-q', '-b', 'main');
+    return fs.realpathSync.native(dir);
+  };
+  const gone = made('b1-red-abc1234');
+  const there = made('still-here');
+  const docker = stubDocker(e, {}, {});
+  const bin = path.join(e.base, 'devcontainer-bin');
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'devcontainer'), '#!/bin/sh\nexit 0\n');
+  markRunnable(path.join(bin, 'devcontainer'));
+  const was = process.env.PATH;
+  process.env.PATH = `${bin}${path.delimiter}${docker.PATH}`;
+  try {
+    for (const dir of [gone, there]) assert.ok(ensureDevBox(probeBox(e.dir, dir, undefined, { inside: false })), dir);
+  } finally {
+    process.env.PATH = was;
+  }
+  const base = (folder) => imageOf(folder).replace('-uid:', ':');
+  docker.set({ c1: gone });
+  fs.writeFileSync(path.join(e.base, 'images.json'), JSON.stringify({ [imageOf(gone)]: true, [base(gone)]: true, [imageOf(there)]: true }));
+  fs.rmSync(gone, { recursive: true, force: true });
+  const tmp = path.join(e.base, 'tmp');
+  fs.mkdirSync(tmp);
+  const out = e.ok(['_engine', '--once'], { env: { TMPDIR: tmp, TMP: tmp, TEMP: tmp, PATH: docker.PATH } });
+  assert.match(out, /leftovers of ended work: removed 1 container, 2 images$/m, out);
+  assert.deepEqual(docker.left(), {}, 'the container of the gone folder goes');
+  assert.deepEqual(docker.imagesLeft(), { [imageOf(there)]: true }, 'only the images of the gone folder go');
+  const rmi = docker.calls('rmi');
+  assert.ok(rmi.some((c) => c.indexOf(imageOf(gone)) < c.indexOf(base(gone))), `the layer built on top goes first: ${rmi.join(' | ')}`);
+  const again = e.ok(['_engine', '--once'], { env: { TMPDIR: tmp, TMP: tmp, TEMP: tmp, PATH: docker.PATH } });
+  assert.doesNotMatch(again, /removed/, 'a gone folder whose images are gone is no longer looked at');
+}));
+
+test('leftovers: a dev image named after an ended batch goes, though the folder it was built for cannot be found; one named after an open batch stays', { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, '--mode', 'fast']);
+  e.ok(['set', 'land.auto', 'false', '--words', 'w']);
+  e.ok(['add', 'one', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'two', '--c', 'works', '--area', 'b', '--words', 'w']);
+  e.ok(['dispatch', '1']);
+  e.ok(['dispatch', '2']);
+  e.ok(['cancel', 'B1', '--why', 'not now']);
+  const hash = (s) => createHash('sha256').update(s).digest('hex');
+  const ended = `vsc-b1-red-ec12bee-${hash('/nowhere/b1-red-ec12bee')}`;
+  const open = `vsc-b2-before-${hash('/nowhere/b2-before')}`;
+  const tmp = path.join(e.base, 'tmp');
+  fs.mkdirSync(tmp);
+  const docker = stubDocker(e, {}, { [`${ended}:latest`]: true, [`${ended}-uid:latest`]: true, [`${open}-uid:latest`]: true });
+  const out = e.ok(['_engine', '--once'], { env: { TMPDIR: tmp, TMP: tmp, TEMP: tmp, PATH: docker.PATH } });
+  assert.match(out, /removed .*2 images/, out);
+  assert.deepEqual(docker.imagesLeft(), { [`${open}-uid:latest`]: true });
 }));

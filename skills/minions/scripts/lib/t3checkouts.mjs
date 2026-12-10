@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { git, worktreeList, dirtyFiles } from './git.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
-import { threadInfo, threadAlive } from './t3flow.mjs';
+import { threadInfo, threadAlive, runThreadInfo, usesWorkflows } from './t3flow.mjs';
 import { threadEnd, startedElsewhere } from './runners.mjs';
 import { realpath, plural } from './util.mjs';
 import { realMs } from './clock.mjs';
@@ -25,25 +25,74 @@ function finalHere(text) {
   return text.split('\n').some((l) => l.includes('"minions":"checkout"') && /"state":"(removed|none)"/.test(l));
 }
 
-function writeFinal(ctx, a, r) {
-  if (r.state !== 'removed' && r.state !== 'none') return;
-  const line = `${JSON.stringify({ minions: 'checkout', agent: `A${a.first}`, state: r.state, ...(r.dir ? { path: r.dir } : {}), at: new Date(realMs()).toISOString() })}\n`;
+function lines(text) {
+  return text.split('\n').flatMap((l) => {
+    try {
+      const o = JSON.parse(l);
+      return o && typeof o === 'object' ? [o] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+// the checkout the sweep last saw the agent's thread work in, kept for when T3 no longer has the thread
+function seenHere(text) {
+  return lines(text).filter((o) => o.minions === 'checkout' && typeof o.path === 'string').pop()?.path ?? null;
+}
+
+// the run the T3 workflow waiter printed first: an agent stopped before its run ended has no thread in its log, only this
+function runHere(text) {
+  return lines(text).find((o) => typeof o.runId === 'string' && o.runId && !o.minions)?.runId ?? null;
+}
+
+function writeLine(ctx, a, o) {
+  const line = `${JSON.stringify({ minions: 'checkout', agent: `A${a.first}`, ...o, at: new Date(realMs()).toISOString() })}\n`;
   try {
     fs.appendFileSync(ctx.local('agents', `A${a.first}.log`), line);
   } catch {}
 }
 
-// a checkout that a batch or a review names is theirs: they remove it when they end
-export function dropT3Checkout(ctx, a, threadId) {
+// a removal or a checkout that is no more is final; a checkout that stays is noted with its path, for when T3 no longer has its thread
+function writeOutcome(ctx, a, r, text) {
+  if (r.state === 'removed' || r.state === 'none') writeLine(ctx, a, { state: r.state, ...(r.dir ? { path: r.dir } : {}) });
+  else if (r.dir && r.dir !== seenHere(text)) writeLine(ctx, a, { state: 'seen', path: r.dir });
+}
+
+// the thread of an ended agent: the one its log names, else the one of the run it was stopped in
+function threadOf(ctx, a, text) {
+  const named = threadEnd('t3-json', text)?.thread ?? null;
+  if (named) return { state: 'found', thread: named };
+  const run = usesWorkflows(a.runner) ? runHere(text) : null;
+  if (!run) return null;
+  return runThreadInfo({ ...process.env, ...ctx.env }, run);
+}
+
+function dropEnded(ctx, a, text) {
+  const via = threadOf(ctx, a, text);
+  if (!via) return null;
+  const seen = seenHere(text);
+  if (via.state === 'found') return dropT3Checkout(ctx, a, via.thread, seen);
+  if (via.state === 'gone' || via.state === 'none') return seen ? dropCheckout(ctx, a, seen) : { state: 'none' };
+  return { state: 'unknown' };
+}
+
+function dropT3Checkout(ctx, a, threadId, seen = null) {
+  const info = threadInfo({ ...process.env, ...ctx.env }, threadId);
+  // T3 no longer has the thread, so nothing works in the checkout the sweep last saw it in
+  if (info.state === 'gone') return seen ? dropCheckout(ctx, a, seen) : { state: 'none' };
+  if (info.state !== 'found') return { state: 'unknown' };
+  const wt = info.thread.worktreePath;
+  if (threadAlive(info.thread)) return { state: 'alive', dir: wt && fs.existsSync(wt) ? realpath(wt) : null };
+  return dropCheckout(ctx, a, wt);
+}
+
+// a checkout that an open batch or review names is theirs: they remove it when they end
+function dropCheckout(ctx, a, wt) {
   const b = ctx.board();
   const ent = b.batches.get(a.ref) ?? b.reviews.get(a.ref) ?? b.leads.get(a.ref) ?? null;
   const repoDir = ctx.repoDir(ent?.repo ?? null, { quiet: true });
   if (!repoDir) return { state: 'unknown' };
-  const info = threadInfo({ ...process.env, ...ctx.env }, threadId);
-  if (info.state === 'gone') return { state: 'none' };
-  if (info.state !== 'found') return { state: 'unknown' };
-  if (threadAlive(info.thread)) return { state: 'alive' };
-  const wt = info.thread.worktreePath;
   if (!wt || !T3_CHECKOUT.test(path.basename(wt)) || !fs.existsSync(wt)) return { state: 'none' };
   const list = worktreeList(repoDir);
   if (!list.length) return { state: 'unknown' };
@@ -52,8 +101,8 @@ export function dropT3Checkout(ctx, a, threadId) {
   const linked = list.slice(1).find((w) => w.path === dir);
   if (!linked) return { state: 'none' };
   const branch = linked.branch ?? null;
-  if ([...b.batches.values(), ...b.reviews.values()].some((x) => (x.worktree && realpath(x.worktree) === dir) || (branch && x.branch === branch))) return { state: 'none' };
-  if (ctx.inside(dir)) return { state: 'busy' };
+  if ([...b.openBatches(), ...b.openReviews()].some((x) => (x.worktree && realpath(x.worktree) === dir) || (branch && x.branch === branch))) return { state: 'held', dir };
+  if (ctx.inside(dir)) return { state: 'busy', dir };
   const dirty = dirtyFiles(dir);
   if (dirty.length) return { state: 'stays', dir, reason: `it holds uncommitted changes in ${plural(dirty.length, 'file')}` };
   const head = git(dir, ['rev-parse', '--verify', '-q', 'HEAD'], { allowFail: true }).out;
@@ -85,10 +134,9 @@ export function endedCheckout(ctx, a) {
   if (a.checkout) return null;
   const text = logText(ctx.local('agents', `A${a.first}.log`));
   if (finalHere(text)) return null;
-  const thread = threadEnd('t3-json', text)?.thread ?? null;
-  if (!thread) return null;
-  const r = dropT3Checkout(ctx, a, thread);
-  writeFinal(ctx, a, r);
+  const r = dropEnded(ctx, a, text);
+  if (!r) return null;
+  writeOutcome(ctx, a, r, text);
   return lineOf(a, r);
 }
 
@@ -100,10 +148,9 @@ export function sweepT3Checkouts(ctx) {
     if (a.state === 'running' || a.checkout || startedElsewhere(ctx, a)) continue;
     const text = logText(ctx.local('agents', `A${a.first}.log`));
     if (finalHere(text)) continue;
-    const thread = threadEnd('t3-json', text)?.thread ?? null;
-    if (!thread) continue;
-    const r = dropT3Checkout(ctx, a, thread);
-    writeFinal(ctx, a, r);
+    const r = dropEnded(ctx, a, text);
+    if (!r) continue;
+    writeOutcome(ctx, a, r, text);
     if (r.state === 'removed') removed++;
     if (r.state === 'stays') stays++;
   }

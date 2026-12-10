@@ -5,6 +5,7 @@ import { spawnSync } from './spawns.mjs';
 import { createHash } from 'node:crypto';
 import { dirLock, insidePath, realpath } from './util.mjs';
 import { launchSpec } from './runners.mjs';
+import { localDir } from './store.mjs';
 
 // docker is started the way the other tools are: on Windows a command kept as a .cmd script runs through the command line
 export function dockerSync(args, opts) {
@@ -26,6 +27,7 @@ export function ensureDevBox(box) {
   if (process.platform === 'win32') return false;
   const key = JSON.stringify([box.top, box.mounts, settingsChangedAt(box.top)]);
   if (boxesChecked.has(key)) return boxesChecked.get(key);
+  noteDevBox(box);
   devcontainerSync(['up', ...upArgs(box)], { stdio: 'ignore', timeout: 600000 });
   let ids = devContainersOf(box.top);
   let ok = true;
@@ -38,6 +40,41 @@ export function ensureDevBox(box) {
   }
   boxesChecked.set(key, ok);
   return ok;
+}
+
+// every folder the tool brings a dev container up for is noted on this machine, so that its container and images go once the folder is gone,
+// also a folder an agent made by hand and removed: the devcontainer CLI names an image after a hash of its folder, which cannot be read back
+function devBoxesDir(root) {
+  return localDir(root, 'dev-boxes');
+}
+
+function noteDevBox(box) {
+  if (!box.root) return;
+  const file = path.join(devBoxesDir(box.root), `${createHash('sha256').update(box.top).digest('hex').slice(0, 32)}.json`);
+  if (fs.existsSync(file)) return;
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `${JSON.stringify({ folder: box.top })}\n`);
+  } catch {}
+}
+
+// the folders noted for a board, each with the file that notes it
+export function notedDevBoxes(root) {
+  const dir = devBoxesDir(root);
+  let names = [];
+  try {
+    names = fs.readdirSync(dir).filter((n) => n.endsWith('.json'));
+  } catch {
+    return [];
+  }
+  return names.flatMap((n) => {
+    try {
+      const folder = JSON.parse(fs.readFileSync(path.join(dir, n), 'utf8'))?.folder;
+      return typeof folder === 'string' && folder ? [{ folder, file: path.join(dir, n) }] : [];
+    } catch {
+      return [];
+    }
+  });
 }
 
 function upArgs(box) {
@@ -141,8 +178,10 @@ export function removeDevImages(dirs) {
   removeImages(devImagesOf(dirs));
 }
 
+// an image built on top of another (its -uid or -features layer) goes first, so the one below has nothing built on it when its turn comes
 export function removeImages(refs) {
-  if (refs.length) dockerSync(['rmi', ...refs], { stdio: 'ignore', timeout: 120000 });
+  const layered = (ref) => (/-[0-9a-f]{64}-[a-z]+:/.test(ref) ? 0 : 1);
+  if (refs.length) dockerSync(['rmi', ...[...refs].sort((p, q) => layered(p) - layered(q))], { stdio: 'ignore', timeout: 120000 });
 }
 
 export function imageTagsOf(cmd) {
