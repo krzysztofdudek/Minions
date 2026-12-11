@@ -80,13 +80,17 @@ function dropProposal(ctx, rest) {
   ctx.out(`X${p.no} dropped: nothing is pruned by it, and the lines quoted onto it hold nothing now`);
 }
 
+export function proposalTitle(b, p) {
+  return `prune "${cut(p.what, 80)}" out of ${branchText(b, p.on)}`;
+}
+
 export function proposalWait(ctx, p) {
   const b = ctx.board();
   const name = `X${p.no}`;
   const t = touchOf(b, { what: 'prune', on: p.on });
   const onCard = b.cards.get(p.on);
   return {
-    kind: 'change', item: name, label: name, name, say: proposalSay(name), title: `prune "${cut(p.what, 80)}" out of ${branchText(b, p.on)}`, why: p.why ?? null, default: null, options: [], since: p.at, holds: 0, exhibits: [], ref: p.id, cards: [], by: p.by, card: null,
+    kind: 'change', item: name, label: name, name, say: proposalSay(name), title: proposalTitle(b, p), why: p.why ?? null, default: null, options: [], since: p.at, holds: 0, exhibits: [], ref: p.id, cards: [], by: p.by, card: null,
     reaches: [...(onCard ? [onCard.no] : []), ...t.requirements.map((c) => c.no)], touches: touchLines(b, t),
     line: `${name} · proposed prune: ${cut(p.what, 80)} · touches ${countsText(t)}`,
     cmd: `${ctx.m} prune ${name} --words "…"`, partLines: [`or drop it: ${ctx.m} prune drop ${name} --why "…"`],
@@ -220,7 +224,7 @@ export const pruningKind = (p) => (p.branch ? 'branch' : 'situation');
 
 function stateText(b, p) {
   if (p.lifted) return `lifted by ${p.lifted.by}${p.lifted.words ? ` ("${p.lifted.words}")` : ''} on ${localDay(p.lifted.at)}${p.lifted.why ? `: ${p.lifted.why}` : ''}`;
-  if (p.dropped) return `dropped by ${p.dropped.by} on ${localDay(p.dropped.at)}${p.dropped.why ? `: ${p.dropped.why}` : ''}`;
+  if (p.dropped) return `dropped by ${p.dropped.by}${p.dropped.words ? ` ("${p.dropped.words}")` : ''} on ${localDay(p.dropped.at)}${p.dropped.why ? `: ${p.dropped.why}` : ''}`;
   if (p.proposed) return 'waits for the owner\'s words: it prunes nothing until he puts it in force';
   return b.pruningInForce(p) ? 'in force' : 'ended';
 }
@@ -231,7 +235,7 @@ export function pruningJson(b, p) {
     label: `X${p.no}`, kind: pruningKind(p), what: p.what, why: p.why, on: p.on.startsWith('tag:') ? { tag: p.on.slice(4) } : { card: b.cards.get(p.on)?.no ?? null },
     by: d.by, words: d.words ?? null, day: localDay(d.at), at: d.at, until: untilJson(b, p.until), inForce: b.pruningInForce(p),
     proposed: !!p.proposed, proposal: p.proposal ? { by: p.proposal.by, day: localDay(p.proposal.at) } : null,
-    dropped: p.dropped ? { by: p.dropped.by, why: p.dropped.why, day: localDay(p.dropped.at) } : null,
+    dropped: p.dropped ? { by: p.dropped.by, why: p.dropped.why, words: p.dropped.words ?? null, day: localDay(p.dropped.at) } : null,
     lifted: p.lifted ? { by: p.lifted.by, words: p.lifted.words, why: p.lifted.why, day: localDay(p.lifted.at) } : null,
     reaches: b.prunedCards(p).map((c) => c.no),
     knocks: p.knocks.length,

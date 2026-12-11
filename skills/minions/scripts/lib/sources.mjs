@@ -168,7 +168,7 @@ export function cmdQuote(ctx) {
 function markContext(ctx, specs) {
   const b = ctx.board();
   const events = [];
-  const said = [];
+  const refs = [];
   for (const spec of specs) {
     const i = spec.lastIndexOf('#');
     const rawRef = i < 0 ? spec : spec.slice(0, i);
@@ -181,7 +181,7 @@ function markContext(ctx, specs) {
     if (spec.slice(i + 1).trim() === 'none') {
       if (!b.sources.get(ref).context) throw new Refusal(`no line of ${ref} is marked context; ${NONE}`, ctx.cmd(`show source ${ref}`));
       events.push({ do: 'source.context', ref, lines: [] });
-      said.push(`${ref}: no line is marked context any more`);
+      refs.push(ref);
       continue;
     }
     const got = parseLines(spec.slice(i + 1), copy.lines.length);
@@ -192,10 +192,18 @@ function markContext(ctx, specs) {
     const quoted = lines.filter((n) => !['not decomposed yet', 'context'].includes(states.get(n)));
     if (quoted.length) throw new Refusal(`${linesText(quoted)} of ${ref} ${quoted.length === 1 ? 'is' : 'are'} quoted, and a quoted line asks for something: it is no context; ${NONE}`, ctx.cmd(`show source ${ref}`));
     events.push({ do: 'source.context', ref, day: copy.day, copy: copy.n, lines, text: lines.map((n) => copy.lines[n - 1]) });
-    said.push(`${ref}: ${linesText(lines)} of the copy of ${copy.day} ${lines.length === 1 ? 'is' : 'are'} context: counted as neither quoted nor not decomposed yet`);
+    refs.push(ref);
   }
   ctx.append(events);
-  said.forEach((l) => ctx.out(l));
+  const after = ctx.board();
+  // the answer names every context line the source holds after the change, the ones marked before too
+  for (const ref of new Set(refs)) {
+    const s = after.sourceLines(ref);
+    const marked = s.lines.filter((l) => l.state === 'context').map((l) => l.no);
+    ctx.out(marked.length
+      ? `${ref}: ${linesText(marked)} of the copy of ${s.copy.day} ${marked.length === 1 ? 'is' : 'are'} context: counted as neither quoted nor not decomposed yet`
+      : `${ref}: no line is marked context any more`);
+  }
   return { context: [...new Set(events.map((e) => e.ref))] };
 }
 
