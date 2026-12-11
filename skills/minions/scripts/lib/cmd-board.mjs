@@ -1392,6 +1392,7 @@ export function cmdMove(ctx) {
 export function cmdProbe(ctx) {
   const a = ctx.args;
   if (a.pos[0] === 'retire') return probeRetire(ctx);
+  if (a.pos[0] === 'restore') return probeRestore(ctx);
   if (a.pos[0] === 'exclusive') return probeExclusive(ctx);
   const [cardText, ...cmdParts] = a.pos;
   const cmd = cmdParts.join(' ');
@@ -1465,6 +1466,33 @@ function probeRetireUnder(ctx, p) {
   if (!b.reaches(d, 'lead', card ? [card] : [])) throw new Refusal(`D${d.no} reaches nobody who would retire P${p.no}, so it covers nothing; nothing is recorded`, ctx.cmd('list decisions'));
   ctx.append([{ do: 'probe.retire', probe: p.id, why: a.get('why') ?? d.text, decision: d.id }]);
   ctx.out(`P${p.no} retired under D${d.no}: it guards nothing now`);
+}
+
+// the lead brings a retired probe back only under the owner's own decision that reaches the card asking for it, and only for the check that card names
+function probeRestore(ctx) {
+  const a = ctx.args;
+  const p = ctx.resolve(a.pos[1] ?? '', ['probe']);
+  if (!a.has('decision') || !a.has('card')) throw new UsageError('probe restore needs a probe, the decision that covers it and the card that asks for it', ctx.retry('--decision <D> --card <card>'));
+  if (ctx.who.by !== 'lead') {
+    const from = ctx.isOwner ? 'the owner' : ctx.who.by;
+    throw new Refusal(`only the lead brings a probe back under a decision: this call comes from ${from}; nothing is recorded`, ctx.retry('', { drop: ['words'] }));
+  }
+  if (!p.retired) throw new Refusal(`P${p.no} is not retired: there is nothing to bring back; nothing is recorded`, ctx.cmd('list probes'));
+  const b = ctx.board();
+  if (p.retired.twin) throw new Refusal(`P${p.no} was replaced by its twin ${b.label(p.retired.twin)}: it comes back only with the revert of the batch that replaced it; nothing is recorded`, ctx.cmd('list probes'));
+  const d = ctx.resolve(a.get('decision'), ['decision']);
+  if (d.by !== 'owner') throw new Refusal(`D${d.no} is not the owner's: only a standing decision of his brings a probe back; nothing is recorded`, ctx.cmd('list decisions'));
+  if (!b.decisionInForce(d)) throw new Refusal(`D${d.no} is not in force, so it covers nothing; nothing is recorded`, ctx.cmd('list decisions'));
+  const card = ctx.resolve(a.get('card'), ['card']);
+  if (!b.reaches(d, 'lead', [card])) throw new Refusal(`D${d.no} reaches nobody who would bring P${p.no} back on card ${card.no}, so it covers nothing; nothing is recorded`, ctx.cmd('list decisions'));
+  if (!namesProbe(card, p)) throw new Refusal(`card ${card.no} does not name P${p.no}: a decision brings back only the check the card asking for it names; nothing is recorded`, ctx.cmd(`show ${card.no}`));
+  ctx.append([{ do: 'probe.unretire', probe: p.id, why: a.get('why') ?? d.text, decision: d.id }]);
+  ctx.out(`P${p.no} guards card ${b.cards.get(p.card)?.no} again under D${d.no}`);
+}
+
+function namesProbe(card, p) {
+  const label = new RegExp(`\\bP${p.no}\\b`);
+  return [card.title, ...card.criteria.map((c) => c.text)].some((t) => label.test(t ?? ''));
 }
 
 export function cmdExhibit(ctx) {
