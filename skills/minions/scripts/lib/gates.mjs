@@ -70,11 +70,14 @@ export function sweptProbes(b, repo) {
     redAt.set(r.probe, Math.max(redAt.get(r.probe) ?? -1, r.n));
   }
   return b.standingProbes(repo).filter((p) => {
-    const c = b.cards.get(p.card);
-    const at = c.landed?.n ?? c.done?.n ?? 0;
-    if ((redAt.get(p.id) ?? -1) >= since(c.repo)) return true;
-    if (p.n > at) return landed(c.repo).filter((l) => l.n >= p.n).length <= k;
-    return at >= since(c.repo);
+    const primary = b.cards.get(p.card);
+    if ((redAt.get(p.id) ?? -1) >= since(primary.repo)) return true;
+    return [{ card: primary, n: p.n }, ...p.attached.map((a) => ({ card: b.cards.get(a.card), n: a.n }))].some(({ card, n }) => {
+      if (!card) return false;
+      const at = card.landed?.n ?? card.done?.n ?? 0;
+      if (n > at) return landed(card.repo).filter((l) => l.n >= n).length <= k;
+      return at >= since(card.repo);
+    });
   });
 }
 
