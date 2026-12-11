@@ -67,13 +67,14 @@ test('agreeing a requirement pins its document; an agent\'s change to it with ca
 test('a requirement is delivered only when cutting it is finished, its cards are done and its own criteria are proven on the target, or by the owner\'s tick; a change undoes either', withEnv({}, (e) => {
   e.ok(['init', 'g', '--check', 'fast=node -e 0', '--words', 'go']);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[run] the tax tests pass', '--c', '[see] an invoice shows the tax', '--words', 'agreed']);
+  e.ok(['probe', '1', 'node -e "process.exit(0)"', '--criterion', '1']);
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
   e.ok(['done', '2', '--note', 'built']);
   e.ok(['see', '2', '--note', 'looked', '--by', 'tester']);
   e.ok(['run', 'fast']);
   e.ok(['see', '1', '--note', 'an invoice shows 23%', '--by', 'tester']);
   assert.equal(e.json(['show', '1']).column, 'agreed', 'its cards done and its criteria proven, with cutting not finished');
-  assert.match(e.ok(['show', '1']), /^requirement: agreed · 1 card came from it, all done · cutting not finished$/m);
+  assert.match(e.ok(['show', '1']), /^requirement: agreed · 1 card came from it, all done · cutting not finished · its own criteria not proven on the target$/m, 'a green run of the whole suite proves no [run] criterion of a requirement');
 
   const early = e.run(['cut', '1', '--note', 'x']);
   assert.equal(early.code, 2, early.all);
@@ -81,14 +82,14 @@ test('a requirement is delivered only when cutting it is finished, its cards are
   let show = e.ok(['show', '1']);
   assert.match(show, /^requirement: agreed · 1 card came from it, all done · its own criteria not proven on the target$/m);
   assert.match(show, /^cutting finished: lead: the line is all of it$/m);
-  assert.match(show, /^ {2}1\. pending: \[run\] the tax tests pass: a green run of fast on the target, after its cards are done and cutting it is finished$/m);
-  e.ok(['run', 'fast']);
+  assert.match(show, /^ {2}1\. pending: \[run\] the tax tests pass: its test P1 green on the target, after its cards are done and cutting it is finished$/m);
+  e.run(['gate']);
   assert.equal(e.json(['show', '1']).column, 'agreed', 'the [see] criterion was seen before cutting finished');
   e.ok(['see', '1', '--note', 'an invoice shows 23% on the target', '--by', 'tester']);
   show = e.ok(['show', '1']);
   assert.equal(e.json(['show', '1']).column, 'delivered');
   assert.match(show, /^requirement: delivered · its own criteria proven on the target on \d{4}-\d{2}-\d{2}(?: at [0-9a-f]{7})? · 1 card came from it, all done$/m);
-  assert.match(show, /^ {2}1\. seen: \[run\] the tax tests pass: R\d+ fast green on the target at /m);
+  assert.match(show, /^ {2}1\. seen: \[run\] the tax tests pass: its test P1 green on the target at [0-9a-f]{7} \(R\d+\)$/m);
   assert.equal(e.json(['board']).requirements[0].delivered_by, 'proof');
 
   e.ok(['add', 'a second tax line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
@@ -155,7 +156,7 @@ test('the agreed text is the title, the plain line, the criteria and the documen
     assert.doesNotMatch(e.ok(['show', '1']), /changed since agreed/, args.join(' '));
     e.ok(['change', 'apply', `C${n}`, '--words', 'yes']);
   }
-  assert.match(e.ok(['show', '1']), /^ {2}1\. pending: \[run:full\] the tax tests pass: a green run of full on the target/m);
+  assert.match(e.ok(['show', '1']), /^ {2}1\. pending: \[run:full\] the tax tests pass: no test of its own: minions probe 1 "<a command that runs only its test>" --criterion 1$/m);
 
   e.ok(['cut', '1', '--finished', '--note', 'still the line and the total']);
   e.ok(['confirm', '2', '--note', 'the line holds', '--by', 'tester']);

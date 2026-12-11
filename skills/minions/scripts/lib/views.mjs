@@ -406,10 +406,17 @@ export function digest(ctx, { withRules = true } = {}) {
   return { lines, moves, counts: k, owner: o, health: h, reviews, outside, owed: openDuties(b).length, handed };
 }
 
-function requirementEvidence(b, card) {
+function requirementEvidence(ctx, card) {
+  const b = ctx.board();
   return b.requirementState(card).own.items.map((it) => {
     const t = criterionText(it.c);
-    if (it.c.by === 'run') return it.ok ? { level: 'seen', text: `${t}: R${it.run.no} ${it.check} green on the target at ${short(it.run.commit)}` } : { level: 'pending', text: `${t}: a green run of ${it.check ?? 'a check'} on the target, after its cards are done and cutting it is finished` };
+    if (it.c.by === 'run' && it.tests?.length) {
+      const named = it.tests.map((p) => `P${p.no}`).join(' and ');
+      return it.ok ? { level: 'seen', text: `${t}: its test ${named} green on the target at ${short(it.run.commit)} (R${it.run.no})` } : { level: 'pending', text: `${t}: its test ${named} green on the target, after its cards are done and cutting it is finished` };
+    }
+    if (it.c.by === 'run' && it.untested && !it.suite) return { level: 'pending', text: `${t}: no test of its own: ${ctx.m} probe ${card.no} "<a command that runs only its test>" --criterion ${it.index + 1}` };
+    if (it.c.by === 'run' && it.ok) return { level: 'seen', text: `${t}: R${it.run.no} ${it.check} green on the target at ${short(it.run.commit)}, proven by the whole suite only: no test of its own (${ctx.m} probe ${card.no} "<a command that runs only its test>" --criterion ${it.index + 1})` };
+    if (it.c.by === 'run') return { level: 'pending', text: `${t}: a green run of ${it.check ?? 'a check'} on the target, after its cards are done and cutting it is finished; no test of its own` };
     if (it.c.by === 'see') return it.ok ? { level: 'said', text: `${t}: seen by ${it.see.by}${it.see.note ? `: ${cut(it.see.note, 80)}` : ''}` } : { level: 'pending', text: `${t}: someone looks at the target, after its cards are done and cutting it is finished` };
     return { level: it.ok ? 'said' : 'pending', text: `${t}${it.ok ? ': ticked by the owner' : ''}` };
   });
@@ -448,7 +455,7 @@ export function requirementLines(ctx, c) {
 
 export function evidence(ctx, card) {
   const b = ctx.board();
-  if (card.kind === 'requirement') return requirementEvidence(b, card);
+  if (card.kind === 'requirement') return requirementEvidence(ctx, card);
   const st = b.cardStatus(card);
   const ev = [];
   for (const it of st.items) {
@@ -1493,13 +1500,13 @@ export function gate(ctx, tag) {
       lines.push(`${c.name} (${when}): RED at ${short(tip)} (R${r.no})`);
     } else lines.push(`${c.name} (${when}): green at ${short(tip)} (R${r.no})`);
   }
-  reproveAfterChecks();
-  lines.push(...runCriteriaAtTip(ctx, { tip, tipRuns, inScope, reasons }));
   let pt = probesAtTip(ctx, tip);
   if (pt.unknown.length && tip && checkout()) {
     for (const p of pt.unknown) runProbe(ctx, p, tc, { expect: 'pass', where: 'target' });
     pt = probesAtTip(ctx, tip);
   }
+  reproveAfterChecks();
+  lines.push(...runCriteriaAtTip(ctx, { tip, tipRuns, inScope, reasons }));
   const known = knownRedLines(ctx.board(), []);
   if (known.length) lines.push(...known.map((l) => `known red: ${l.replace(/ It is not yours.*$/, '')}`));
   if (pt.red.length) {
@@ -1533,29 +1540,48 @@ export function gate(ctx, tag) {
   return { ready: !reasons.length, reasons, lines };
 }
 
-// the release proves the [run] criteria of every delivered requirement again with the runs it made or found at the tip, and adds none for them
+// the release proves the [run] criteria of every delivered requirement again with the runs it made or found at the tip, and adds none for them:
+// a criterion with a test of its own by that test's run, one agreed before tests of their own by its check's run; a criterion with no test of its own is listed
 function runCriteriaAtTip(ctx, { tip, tipRuns, inScope, reasons }) {
-  if (!tip || !tipRuns.size) return [];
+  if (!tip) return [];
   const b = ctx.board();
-  const landCheck = b.landCheckName();
   const proven = [];
   const lost = [];
+  const missing = [];
+  const testAtTip = (p) => b.lastRun((r) => r.probe === p.id && r.state === 'done' && r.commit === tip, b.runsOfProbe(p.id));
   for (const x of requirementRows(b)) {
-    if (!x.delivered || !inScope(x.card) || (x.card.repo ?? null) !== null) continue;
-    const own = x.card.criteria.map((c, i) => ({ i, check: c.check || landCheck, by: c.by })).filter((y) => y.by === 'run');
-    if (!own.length) continue;
-    const runs = own.map((y) => ({ ...y, r: tipRuns.get(y.check) ?? null }));
-    const red = runs.filter((y) => y.r && y.r.exit !== 0 && y.r.exit !== CUT_OFF);
+    if (!inScope(x.card) || (x.card.repo ?? null) !== null) continue;
+    const items = x.state.own.items.filter((y) => y.c.by === 'run');
+    if (!items.length) continue;
+    const bare = items.filter((y) => !y.tests?.length);
+    if (bare.length && !x.state.changed) missing.push({ card: x.card, bare, suite: bare.filter((y) => y.suite && y.ok) });
+    if (!x.delivered) continue;
+    const runs = items.map((y) => {
+      if (y.tests?.length) {
+        const at = y.tests.map((p) => ({ p, r: testAtTip(p) }));
+        const red = at.filter((z) => z.r && (z.r.exit !== 0 || z.r.tampered) && z.r.exit !== CUT_OFF);
+        return { y, red: red.map((z) => `P${z.p.no} red (R${z.r.no})`), ok: at.every((z) => z.r && z.r.exit === 0 && !z.r.tampered) };
+      }
+      if (!y.suite || !tipRuns.size) return { y, red: [], ok: false };
+      const r = tipRuns.get(y.check) ?? null;
+      return { y, red: r && r.exit !== 0 && r.exit !== CUT_OFF ? [`${y.check} red (R${r.no})`] : [], ok: !!r && r.exit === 0 };
+    });
+    const red = runs.filter((z) => z.red.length);
     if (red.length) lost.push({ card: x.card, red });
-    else if (runs.every((y) => y.r && y.r.exit === 0)) proven.push(x.card);
+    else if (runs.every((z) => z.ok)) proven.push(x.card);
   }
   const out = [];
   if (proven.length) out.push(`delivered requirements proven again at ${short(tip)} by the runs of this gate: ${cut(proven.map((c) => c.no).join(' '), 300)}`);
   if (lost.length) {
     reasons.push(`${plural(lost.length, 'delivered requirement')} no longer proven`);
-    out.push(`no longer proven at ${short(tip)}: ${lost.length}, a check of their own red there`);
-    for (const l of lost.slice(0, 20)) out.push(`  ${l.card.no} · ${cut(l.card.title, 60)} · ${l.red.map((y) => `[run] ${y.i + 1}: ${y.check} red (R${y.r.no})`).join(', ')}`);
+    out.push(`no longer proven at ${short(tip)}: ${lost.length}, a test or check of their own red there`);
+    for (const l of lost.slice(0, 20)) out.push(`  ${l.card.no} · ${cut(l.card.title, 60)} · ${l.red.map((z) => `[run] ${z.y.index + 1}: ${z.red.join(', ')}`).join(', ')}`);
     if (lost.length > 20) out.push(`  and ${lost.length - 20} more: ${cut(lost.slice(20).map((l) => l.card.no).join(' '), 300)}`);
+  }
+  if (missing.length) {
+    out.push(`requirements with a [run] criterion that has no test of its own: ${missing.length} (${ctx.m} probe <requirement> "<a command that runs only its test>" --criterion <n>)`);
+    for (const m of missing.slice(0, 20)) out.push(`  ${m.card.no} · ${cut(m.card.title, 60)} · ${m.bare.map((y) => `[run] ${y.index + 1}`).join(', ')}${m.suite.length ? ` · proven by the whole suite only: ${m.suite.map((y) => `[run] ${y.index + 1}`).join(', ')}` : ''}`);
+    if (missing.length > 20) out.push(`  and ${missing.length - 20} more: ${cut(missing.slice(20).map((m) => m.card.no).join(' '), 300)}`);
   }
   return out;
 }

@@ -2,7 +2,7 @@ import { NEXT } from './store.mjs';
 import { parseArgs } from './args.mjs';
 import { Ctx } from './context.mjs';
 import { criterionText } from './input.mjs';
-import { agreedText } from './state.mjs';
+import { agreedText, OWN_TESTS } from './state.mjs';
 import { Refusal, UsageError, hasWords, cut, plural, localDay, lineDiff } from './util.mjs';
 import * as B from './cmd-board.mjs';
 import * as R from './requirements.mjs';
@@ -227,7 +227,7 @@ function applyEdit(ctx, ch, keeps) {
   if (!card || !live(card)) throw new Refusal(`the requirement C${ch.no} changes is no longer on the board; ${NONE}`, ctx.cmd(`change drop C${ch.no} --why "…"`));
   if (ch.base != null && agreedText(card) !== ch.base) throw new Refusal(`requirement ${card.no} changed since C${ch.no} was proposed: applied now, it would undo that change without a word; ${NONE}`, `do: drop it and propose the change again on the text as it reads now: ${ctx.cmd(`change drop C${ch.no} --why "requirement ${card.no} changed since"`)}`);
   const staleBefore = new Set(below(b, card).filter((c) => b.suspended(c)).map((c) => c.id));
-  ctx.append([{ do: 'card.edit', card: card.id, set: ch.set, change: ch.id, ...(keeps ? { keeps: true } : {}) }]);
+  ctx.append([{ do: 'card.edit', card: card.id, set: ch.set, change: ch.id, tests: OWN_TESTS, ...(keeps ? { keeps: true } : {}) }]);
   const nb = ctx.board();
   const now = nb.cards.get(card.id);
   const lines = [`${card.no} edited: ${Object.keys(ch.set).join(', ')} · ${B.cardLine(ctx, now)}`, `the change touches ${countsText(touchOf(nb, ch))}`];

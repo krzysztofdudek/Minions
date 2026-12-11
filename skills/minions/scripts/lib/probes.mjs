@@ -369,10 +369,48 @@ export function probeCheckout(ctx, card) {
 function waitingProbes(b, wanted) {
   const waiting = [];
   for (const card of b.cards.values()) {
-    if (!wanted(card) || card.landed?.result || b.column(card) !== 'checking') continue;
+    if (!wanted(card) || card.landed?.result) continue;
+    if (card.kind === 'requirement') {
+      for (const probe of waitingTests(b, card)) waiting.push({ card, probe });
+      continue;
+    }
+    if (b.column(card) !== 'checking') continue;
     for (const x of b.cardStatus(card).items) if (x.type === 'probe' && !x.ok) waiting.push({ card, probe: x.probe });
   }
   return waiting;
+}
+
+// an agreed requirement whose cards are all done and whose cutting is finished waits only on its own proof: its tests run where a card's waiting probes do
+function waitingTests(b, card) {
+  if (b.column(card) !== 'agreed') return [];
+  const r = b.requirementState(card);
+  if (r.changed || !r.cutFinished || r.done.length !== r.cut.length || r.earlier.length) return [];
+  return r.own.items.filter((x) => !x.ok && x.tests?.length).flatMap((x) => x.runs.filter((y) => !y.run).map((y) => y.probe));
+}
+
+// a requirement's test is a probe that runs only the test(s) standing for one of its [run] criteria; the whole suite, a configured check, stands for none of them
+export function registerTest(ctx, card, cmd, index) {
+  const b = ctx.board();
+  const check = b.config.checks().find((c) => String(c.cmd).trim() === String(cmd).trim());
+  if (check) throw new Refusal(`the command is the check ${check.name}, which runs the whole suite: a requirement's [run] criterion is proven only by its own test, a command that runs just the test file or the filtered test name standing for it; nothing is recorded`, `do: ${ctx.m} probe ${card.no} "<a command that runs only the test of [run] ${index + 1}>" --criterion ${index + 1}`);
+  const missing = missingProbeFiles(ctx.root, cmd);
+  if (missing.length) throw new Refusal(probeMissingText(missing), `do: write ${missing.map((f) => path.join(probesDir(ctx.root), ...f.split('/'))).join(', ')} first, then attach the test again`);
+  if (namesProbeFolder(ctx.root, cmd)) throw probeFolderRefusal(ctx.root);
+  if (readsToolSource(ctx.root, cmd)) throw toolSourceRefusal();
+  if (namesMainCheckout(ctx.root, cmd)) throw mainCheckoutRefusal(ctx.root);
+  let dir;
+  try {
+    dir = ctx.targetCheckout(card.repo ?? null);
+  } catch {
+    dir = probeCheckout(ctx, card);
+  }
+  const outside = fileOutside(ctx.root, cmd, [dir]);
+  if (outside) throw fileOutsideRefusal(ctx.root, outside);
+  const files = recordedFiles(ctx.root, cmd);
+  const run = runCommand(ctx, { check: 'probe', cmd, repo: card.repo ?? null, where: 'target', cwd: probeCwd(ctx, cmd, dir), timeout: PROBE_TIMEOUT, expect: 'pass' });
+  if (run.exit !== 0 && !showsFault(run)) return { unrun: true, run };
+  const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: card.id, cmd, files, run: run.id, criterion: index, green: run.exit === 0 && !run.tampered ? run.id : undefined }]);
+  return { probe: p, run, green: run.exit === 0 && !run.tampered };
 }
 
 export function runWaitingProbes(ctx, wanted = () => true) {
