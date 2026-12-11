@@ -477,8 +477,7 @@ function protectionItems(ctx) {
   }
   for (const p of b.probes.values()) {
     if (!p.retired) continue;
-    const c = b.cards.get(p.card);
-    out.push({ label: `P${p.no}`, kind: 'probe', fine: b.fine.has(p.id), ...judged(b, p.id), at: p.retired.at ?? null, why: p.retired.why ?? null, cmd: p.cmd, cards: c ? [{ no: c.no, title: c.title }] : [], files: [] });
+    out.push({ label: `P${p.no}`, kind: 'probe', fine: b.fine.has(p.id), ...judged(b, p.id), at: p.retired.at ?? null, why: p.retired.why ?? null, cmd: p.cmd, cards: b.guardedCards(p).map((c) => ({ no: c.no, title: c.title })), files: [] });
   }
   return out;
 }
@@ -514,8 +513,7 @@ export function healthDetail(ctx, key) {
     const tip = targetTip(ctx);
     items = b.standingProbes(null).map((p) => {
       const last = b.lastRun((r) => r.probe === p.id && r.state === 'done' && r.commit === tip, b.runsOfProbe(p.id));
-      const c = b.cards.get(p.card);
-      return { label: `P${p.no}`, cmd: p.cmd, card: c ? cardRef(c) : null, state: !last ? 'unknown' : last.exit === 0 && !last.tampered ? 'green' : 'red', run: last ? `R${last.no}` : null, at: last?.at ?? null };
+      return { label: `P${p.no}`, cmd: p.cmd, cards: b.guardedCards(p).map(cardRef), state: !last ? 'unknown' : last.exit === 0 && !last.tampered ? 'green' : 'red', run: last ? `R${last.no}` : null, at: last?.at ?? null };
     });
   } else if (key === 'landings') {
     for (const x of b.batches.values()) {

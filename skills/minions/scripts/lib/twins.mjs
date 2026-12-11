@@ -164,6 +164,43 @@ export function runTwin(ctx, batch, twin, cwd, where, of = { batch: batch.id }) 
   return runCommand(ctx, { ...common, cwd: probeCwd(ctx, twin.cmd, cwd), timeout: PROBE_TIMEOUT, probes: probesDir(ctx.root) });
 }
 
+function freshCards(have, p) {
+  const fresh = guardCards(p).filter((c) => !have.has(c));
+  for (const c of fresh) have.add(c);
+  return fresh;
+}
+
+function foldSame(ctx, batch, keep, have, dupes) {
+  const lines = [];
+  for (const d of dupes) {
+    const more = freshCards(have, d);
+    if (more.length) ctx.append([{ do: 'probe.attach', probe: keep.id, cards: more, replaces: d.id, batch: batch.id, by: batch.worker }]);
+    ctx.append([{ do: 'probe.retire', probe: d.id, why: `folded into P${keep.no} in B${batch.no}: the same command guards its cards`, twin: keep.id, by: batch.worker }]);
+    lines.push(`P${d.no} retired: P${keep.no}, with the same command, guards its cards now`);
+  }
+  return lines;
+}
+
+// the standing probes of one command are one probe on the whole board: the oldest keeps the cards of the others, and each other is retired with it as its twin
+function foldStanding(ctx, batch) {
+  const b = ctx.board();
+  const groups = new Map();
+  for (const p of b.standingProbes(undefined)) {
+    // a requirement's own test stands for its criterion only as a probe of its own
+    if (Number.isInteger(p.criterion)) continue;
+    // a probe that runs alone is folded only with one that runs alone too
+    const key = JSON.stringify([b.cards.get(p.card)?.repo ?? null, p.cmd, !!p.exclusive]);
+    groups.set(key, [...(groups.get(key) ?? []), p]);
+  }
+  const lines = [];
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const [keep, ...dupes] = group.sort((x, y) => x.no - y.no);
+    lines.push(...foldSame(ctx, batch, keep, new Set(guardCards(keep)), dupes));
+  }
+  return lines;
+}
+
 export function settleTwins(ctx, batch, commit, runs, twins = twinsOf(batch)) {
   const lines = [];
   for (const t of twins) {
@@ -175,33 +212,27 @@ export function settleTwins(ctx, batch, commit, runs, twins = twinsOf(batch)) {
       continue;
     }
     const green = runs?.get(twinKey(batch, t)) ?? b.lastRun((r) => (r.batch === batch.id || !!r.group?.includes(batch.id)) && r.check === 'probe' && !r.probe && r.cmd === t.cmd && r.state === 'done' && r.exit === 0 && !r.tampered && (commit == null || r.commit === commit));
+    // a requirement's test stands for its criterion only as a probe of its own: folded into or joined to a probe that stands for something else, it loses the criterion
+    const criterion = Number.isInteger(old.criterion) ? old.criterion : null;
     const same = b.standingProbes(batch.repo ?? null).filter((p) => p.cmd === t.cmd && p.id !== old.id).sort((x, y) => x.no - y.no);
-    if (same.length) {
+    if (same.length && criterion == null) {
       const [keep, ...dupes] = same;
       const have = new Set(guardCards(keep));
-      const joining = (p) => {
-        const fresh = guardCards(p).filter((c) => !have.has(c));
-        for (const c of fresh) have.add(c);
-        return fresh;
-      };
-      const cards = joining(old);
+      const cards = freshCards(have, old);
       if (cards.length) ctx.append([{ do: 'probe.attach', probe: keep.id, cards, replaces: old.id, batch: batch.id, by: batch.worker, green: green?.id ?? undefined }]);
       if (!old.retired) ctx.append([{ do: 'probe.retire', probe: old.id, why: cut(`replaced by its twin P${keep.no} in B${batch.no}: ${t.why}`, 600), twin: keep.id, by: batch.worker }]);
       lines.push(`P${old.no} ${old.retired ? 'was retired already' : 'retired'}: its twin P${keep.no} guards card ${b.cards.get(old.card)?.no} now${t.unproven ? ' (red-before not proven)' : ''}`);
-      for (const d of dupes) {
-        const more = joining(d);
-        if (more.length) ctx.append([{ do: 'probe.attach', probe: keep.id, cards: more, replaces: d.id, batch: batch.id, by: batch.worker }]);
-        ctx.append([{ do: 'probe.retire', probe: d.id, why: `folded into P${keep.no} in B${batch.no}: the same command guards its card`, twin: keep.id, by: batch.worker }]);
-        lines.push(`P${d.no} retired: P${keep.no}, with the same command, guards its card now`);
-      }
+      lines.push(...foldSame(ctx, batch, keep, have, dupes.filter((d) => !Number.isInteger(d.criterion))));
       continue;
     }
-    const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: old.card, cmd: t.cmd, files: t.files, run: t.red, at: t.at, green: green?.id ?? undefined, replaces: old.id, batch: batch.id, by: batch.worker, ...(t.unproven ? { unproven: true } : {}) }]);
+    const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: old.card, cmd: t.cmd, files: t.files, run: t.red, at: t.at, green: green?.id ?? undefined, replaces: old.id, batch: batch.id, by: batch.worker, ...(criterion != null ? { criterion } : {}), ...(t.unproven ? { unproven: true } : {}) }]);
     const carried = guardCards(old).slice(1);
     if (carried.length) ctx.append([{ do: 'probe.attach', probe: p.id, cards: carried, replaces: old.id, batch: batch.id, by: batch.worker }]);
     if (!old.retired) ctx.append([{ do: 'probe.retire', probe: old.id, why: cut(`replaced by its twin P${p.no} in B${batch.no}: ${t.why}`, 600), twin: p.id, by: batch.worker }]);
     lines.push(`P${old.no} ${old.retired ? 'was retired already' : 'retired'}: its twin P${p.no} guards card ${b.cards.get(old.card)?.no} now${t.unproven ? ' (red-before not proven)' : ''}`);
+    if (criterion != null) lines.push(...foldSame(ctx, batch, p, new Set([p.card, ...carried]), same.filter((d) => !Number.isInteger(d.criterion))));
   }
+  lines.push(...foldStanding(ctx, batch));
   return lines;
 }
 
