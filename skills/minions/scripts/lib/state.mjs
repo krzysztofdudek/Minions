@@ -1437,6 +1437,7 @@ export class Board {
     const quoting = (list) => list.filter((x) => (x.quotes ?? []).some((q) => q.ref === ref));
     const cards = quoting([...this.cards.values()].filter((c) => c.mark !== 'dropped'));
     const prunings = quoting([...this.prunings.values()].filter((p) => this.pruningInForce(p)));
+    const marked = new Set((this.sources.get(ref).context?.text ?? []).map(sameLine));
     const holds = (x, line) => x.quotes.some((q) => q.ref === ref && q.text.some((t) => sameLine(t) === line));
     const lines = [];
     copy.lines.forEach((text, i) => {
@@ -1448,7 +1449,7 @@ export class Board {
       const agreed = by.filter((c) => !['pruned', 'proposed'].includes(stage(c)));
       const pruned = [...cut, ...by.filter((c) => stage(c) === 'pruned')];
       const proposed = by.filter((c) => stage(c) === 'proposed');
-      const state = agreed.length ? 'quoted' : pruned.length ? 'pruned' : proposed.length ? 'proposed' : 'not decomposed yet';
+      const state = agreed.length ? 'quoted' : pruned.length ? 'pruned' : proposed.length ? 'proposed' : marked.has(line) ? 'context' : 'not decomposed yet';
       const named = state === 'quoted' ? agreed : state === 'pruned' ? pruned : proposed;
       lines.push({ no: i + 1, text, state, by: named.sort((x, y) => x.no - y.no || String(x.kind_).localeCompare(String(y.kind_))) });
     });
@@ -2611,6 +2612,10 @@ const HANDLERS = {
     const list = b.siftIdx.get(e.on);
     if (list) list.push(s);
     else b.siftIdx.set(e.on, [s]);
+  },
+  'source.context'(b, e) {
+    const s = b.sources.get(e.ref);
+    if (s) s.context = e.lines?.length ? { day: e.day, copy: e.copy, lines: e.lines, text: e.text ?? [], by: e.by, n: e.n, at: e.at } : null;
   },
   'source.copy'(b, e) {
     let s = b.sources.get(e.ref);

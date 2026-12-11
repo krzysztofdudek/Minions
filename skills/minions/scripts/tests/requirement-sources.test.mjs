@@ -56,7 +56,7 @@ test('for a source, every line reads as quoted, pruned, proposed or not decompos
   e.ok(['quote', 'X2', 'confluence:Billing#5']);
   e.ok(['edit', '4', '--title', 'prices in euro']);
   assert.equal(e.ok(['show', 'source', 'confluence:Billing']), [
-    'source confluence:Billing · the copy of 2026-12-01 · 1 quoted · 2 pruned · 1 proposed · 1 not decomposed yet',
+    'source confluence:Billing · the copy of 2026-12-01 · 1 quoted · 2 pruned · 1 proposed · 0 context · 1 not decomposed yet',
     '  1 · not decomposed yet · Invoices',
     '  3 · quoted by requirement 1 · Every invoice shows the tax.',
     '  4 · proposed by requirement 2 · A credit note cancels an invoice.',
@@ -65,7 +65,7 @@ test('for a source, every line reads as quoted, pruned, proposed or not decompos
     '',
   ].join('\n'));
   const j = e.json(['show', 'source', 'confluence:Billing']);
-  assert.deepEqual(j.counts, { quoted: 1, pruned: 2, proposed: 1, 'not decomposed yet': 1 });
+  assert.deepEqual(j.counts, { quoted: 1, pruned: 2, proposed: 1, context: 0, 'not decomposed yet': 1 });
   assert.deepEqual(j.lines.map((l) => [l.no, l.state, l.by]), [[1, 'not decomposed yet', []], [3, 'quoted', [1]], [4, 'proposed', [2]], [5, 'pruned', ['X2']], [6, 'pruned', [3]]]);
   e.ok(['accept', '2', '--words', 'yes']);
   assert.equal(e.json(['show', 'source', 'confluence:Billing']).lines.find((l) => l.no === 4).state, 'quoted', 'agreed, the proposed line is quoted');
@@ -122,11 +122,11 @@ test('the list of sources gives each one its newest copy and the four counts of 
   e.ok(['add', 'payment terms', '--kind', 'requirement', '--words', 'agreed']);
   e.ok(['quote', '4', 'jira:ABC-12#1']);
   assert.deepEqual(e.ok(['list', 'sources']).split('\n').filter(Boolean), [
-    'confluence:Billing · the copy of 2026-12-01 · 1 quoted · 1 pruned · 1 proposed · 2 not decomposed yet',
-    'jira:ABC-12 · the copy of 2026-12-03 · 1 quoted · 0 pruned · 0 proposed · 1 not decomposed yet',
+    'confluence:Billing · the copy of 2026-12-01 · 1 quoted · 1 pruned · 1 proposed · 0 context · 2 not decomposed yet',
+    'jira:ABC-12 · the copy of 2026-12-03 · 1 quoted · 0 pruned · 0 proposed · 0 context · 1 not decomposed yet',
   ]);
   assert.deepEqual(e.json(['list', 'sources']).sources, [
-    { ref: 'confluence:Billing', day: '2026-12-01', copies: 1, counts: { quoted: 1, pruned: 1, proposed: 1, 'not decomposed yet': 2 } },
-    { ref: 'jira:ABC-12', day: '2026-12-03', copies: 1, counts: { quoted: 1, pruned: 0, proposed: 0, 'not decomposed yet': 1 } },
+    { ref: 'confluence:Billing', day: '2026-12-01', copies: 1, counts: { quoted: 1, pruned: 1, proposed: 1, context: 0, 'not decomposed yet': 2 } },
+    { ref: 'jira:ABC-12', day: '2026-12-03', copies: 1, counts: { quoted: 1, pruned: 0, proposed: 0, context: 0, 'not decomposed yet': 1 } },
   ]);
 }));
