@@ -3,7 +3,7 @@ import { CONSOLE_LEADS } from './flags.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { ownerItems, ownJson, putOffItems, roleNames, intakeOf } from './views.mjs';
+import { ownerItems, ownJson, putOffItems, roleNames, intakeOf, carriedCards, carriedJson } from './views.mjs';
 import { saidToday } from './filed.mjs';
 import { spawn } from 'node:child_process';
 import readline from 'node:readline';
@@ -127,6 +127,7 @@ function turnOf(ctx, b) {
     holds: holds(b).map(holdJson), lead: boardLead(ctx).who,
     ready: b.cardsIn('ready').map((c) => ({ ...row(c), blocked: b.blocked(c), unshaped: b.unshaped(c), outside: b.outsideEngine(c) })),
     doing: b.openBatches().flatMap((x) => b.cardsOf(x.active)).map(row),
+    carried: carriedCards(b).map((c) => ({ ...row(c), ...carriedJson(c) })),
   };
 }
 

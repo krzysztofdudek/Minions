@@ -13,7 +13,7 @@ import { knownRedLines, sweptProbes } from './gates.mjs';
 import { whenText } from './config.mjs';
 import { runProbe, runWaitingProbes } from './probes.mjs';
 import { cut, short, secs, pidAlive, nowIso, Refusal, plural, lineDiff, dirLock, readJson, writeJson, randomBase36 } from './util.mjs';
-import { byRank, builtToEarlier, blockerText, agreedText, isProposal } from './state.mjs';
+import { byRank, builtToEarlier, blockerText, agreedText, isProposal, carriedText } from './state.mjs';
 
 const DIFF_LINES = 40;
 import { reachText, classText, askedTo, requirementText, notToWorker, deliveryJson, reproveCause, reproveWaits } from './cmd-board.mjs';
@@ -340,7 +340,8 @@ export function digest(ctx, { withRules = true } = {}) {
   lines.push(`${cfg.get('mode')} · intake ${cfg.get('intake')} · target ${b.target ?? 'none'} · landing check ${lc ?? 'none'} · engine ${b.engine.on ? 'on' : 'off'}`);
   const k = columnCounts(b);
   const ready = `${k.ready} ready${k.blocked || k.unshaped || k.outside ? ` (${[k.blocked ? `${k.blocked} blocked` : '', k.unshaped ? `${k.unshaped} unshaped` : '', k.outside ? `${k.outside} outside the engine's tags` : ''].filter(Boolean).join(', ')})` : ''}`;
-  lines.push(`cards: ${k.ideas} ideas${k.considering ? ` · ${k.considering} considering` : ''} · ${ready} · ${k.doing} doing in ${k.batches} batch${k.batches === 1 ? '' : 'es'} · ${k.checking} checking · ${k.done} done · ${k.parked} parked`);
+  lines.push(`cards: ${k.ideas} ideas${k.considering ? ` · ${k.considering} considering` : ''} · ${ready} · ${k.doing} doing in ${k.batches} batch${k.batches === 1 ? '' : 'es'}${carriedCards(b).length ? ` (${carriedCards(b).length} carried outside one)` : ''} · ${k.checking} checking · ${k.done} done · ${k.parked} parked`);
+  for (const c of carriedCards(b)) lines.push(`in work outside a batch: card ${c.no} (${cut(c.title, 60)}), ${carriedText(c).replace(/^carried outside a batch /, 'carried ')}     → ${ctx.m} done ${c.no} --note "…"`);
   const analysed = b.cardsIn('considering').filter((c) => c.accepted);
   if (analysed.length) lines.push(`out of Ready while it is analysed, so nobody works it: ${analysed.map((c) => `card ${c.no} (${cut(c.title, 40)}), held by ${holderLine(ctx, c).text}`).join(' · ')}`);
   const engineLine = b.engineTagsLine();
@@ -501,6 +502,15 @@ export function changelogJson(card) {
   return card.changelog ? { group: card.changelog.group, title: groupTitle(card.changelog.group), line: card.changelog.line, by: card.changelog.by, released: card.released?.version ?? null } : null;
 }
 
+export function carriedJson(card) {
+  return { carrier: card.carried.carrier, progress: card.carried.progress, since: card.carried.at };
+}
+
+// cards in work that no batch holds, each with who carries it
+export function carriedCards(b) {
+  return [...b.cards.values()].filter((c) => c.carried && b.column(c) === 'doing' && !b.inOpenBatch(c)).sort((x, y) => x.no - y.no);
+}
+
 export function cardJson(ctx, card) {
   const b = ctx.board();
   return {
@@ -510,6 +520,7 @@ export function cardJson(ctx, card) {
     ...(b.placeOf(card) ? { place: b.placeOf(card) } : {}),
     ...(b.inOpenBatch(card) && b.batchOf(card).pr ? { pr: b.batchOf(card).pr.url, checks: b.lastLook(b.batchOf(card))?.gates ?? null } : {}),
     ...(card.remark ? { remark: card.remark.url } : {}),
+    ...(card.carried ? { carried: carriedJson(card) } : {}),
     ...((card.findings ?? []).length ? { findings: card.findings.map((f) => ({ title: f.title, plain: f.plain, why: f.why, from: f.from ? b.label(f.from) : null, by: f.by, ...breaksJson(b, f) })) } : {}),
     ...breaksJson(b, card),
     ...(isProposal(card) ? { proposal: { times: 1 + (card.findings ?? []).length, asks: b.proposalAsks(card).map((x) => x.text) } } : {}),
@@ -649,7 +660,7 @@ export function cmdShow(ctx) {
       } else if (b.prunedBy(c).length) out.push(`pruned by ${b.prunedBy(c).map((p) => `X${p.no}`).join(' ')}`);
       const situations = b.pruningsReaching(c).filter((p) => !p.branch);
       if (situations.length) out.push(`a situation is pruned in its branch: ${situations.map((p) => `X${p.no} (${cut(p.what, 60)})`).join(' · ')}`);
-      out.push(...originLines(b, c));
+      out.push(...originLines(b, c, ctx.m));
       out.push(...requirementLines(ctx, c));
       const ev = evidence(ctx, c);
       if (ev.length) {
@@ -668,6 +679,7 @@ export function cmdShow(ctx) {
       if (c.needs.length) out.push(`needs: ${c.needs.map((n) => `${n}${ctx.lacks(c).includes(n) ? ' (this machine cannot reach it)' : ''}`).join(', ')}`);
       if (c.for === 'owner') out.push(`the owner's own task${c.accepted ? '' : `, proposed by ${c.by}`}: nobody is sent to it; ${c.done ? 'closed' : 'his tick or his words close it'}`);
       if (c.batch) out.push(`batch: ${batchLine(ctx, b.batches.get(c.batch))}`);
+      if (c.carried) out.push(`in work: ${carriedText(c)}, since ${c.carried.at}`);
       if (c.stuck && !b.inOpenBatch(c)) out.push(`came back from B${b.batches.get(c.stuck.batch)?.no}: ${c.stuck.state}${c.stuck.note ? `: ${c.stuck.note}` : ''}`);
       if (c.proof) out.push(`proof: ${c.proof}`);
       if (c.changelog) out.push(`changelog: ${changelogText(c.changelog)}${c.released ? ` (released in ${c.released.version})` : ` (${ctx.m} changelog ${c.no} "<group>: <line>" mends it before the release)`}`);
@@ -1257,7 +1269,8 @@ export function cmdOwner(ctx) {
   const held = holdLines(b);
   const owed = owedLines(ctx, { max: 20 });
   const unsynced = b.mode === 'shared' ? syncState(ctx) : null;
-  if (ctx.json) return { credit, unsynced, intake: intakeOf(ctx, b), holds: held, waiting: [...items, ...own.map((t) => ownWaiting(ctx, t))], own: ownJson(b), merges: m, to_write_up: writeUp, later: laterItems(b), outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), words: words.map((g) => ({ words: g.words, what: actsText(g.what), covered: [...g.covered], via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
+  const carried = carriedCards(b);
+  if (ctx.json) return { credit, unsynced, intake: intakeOf(ctx, b), holds: held, carried: carried.map((x) => ({ no: x.no, title: x.title, ...carriedJson(x) })), waiting: [...items, ...own.map((t) => ownWaiting(ctx, t))], own: ownJson(b), merges: m, to_write_up: writeUp, later: laterItems(b), outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), words: words.map((g) => ({ words: g.words, what: actsText(g.what), covered: [...g.covered], via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
   held.forEach((l) => ctx.out(l));
   intakeOut(ctx, b).forEach((l) => ctx.out(l));
   if (unsynced) ctx.out(`the record stands unsynced since ${unsynced.since}: ${unsynced.why}   → ${ctx.cmd('sync')}`);
@@ -1282,6 +1295,10 @@ export function cmdOwner(ctx) {
       if (t.card.plain) ctx.out(`  ${t.card.plain}`);
       ctx.out(`  ${SAYS}${sayLine(taskSay(String(t.card.no), t.proposed))}`);
     }
+  }
+  if (carried.length) {
+    ctx.out('in work outside a batch:');
+    for (const x of carried) ctx.out(`- ${x.no} ${cut(x.title, 80)} · ${carriedText(x).replace(/^carried outside a batch /, 'carried ')}`);
   }
   const put = putOffItems(b);
   if (put.length) {
@@ -1793,7 +1810,7 @@ export function boardJson(ctx) {
     columns: {
       ideas: col('ideas'),
       considering: b.cardsIn('considering').map((c) => ({ ...cardJson(ctx, c), plain: c.plain ?? null, exhibits: exhibitsJson(c), considered: consideredText(b, c) })),
-      ready: col('ready'), doing, checking: col('checking'),
+      ready: col('ready'), doing, carried: carriedCards(b).map((c) => cardJson(ctx, c)), checking: col('checking'),
       done: { count: done.length, latest: done.slice(0, 30).map((c) => cardJson(ctx, c)) },
       parked: { count: parked.length, latest: parked.slice(-10).map((c) => cardJson(ctx, c)) },
     },
@@ -1921,6 +1938,7 @@ export function feedLine(b, e) {
     case 'card.changelog': text = e.entry ? `${L(e.card)} changelog line by ${who(e.by)}: ${cut(e.entry.line, 60)}` : `${L(e.card)} carries no changelog line, said ${who(e.by)}`; break;
     case 'release': text = `version ${e.version} written into the changelog by ${who(e.by)}: ${plural((e.cards ?? []).length, 'card')}`; level = 'ok'; break;
     case 'card.done': text = `${(e.cards ?? []).map(L).join(' ')} declared done by ${who(e.by)}`; break;
+    case 'card.carry': text = e.off ? `${L(e.card)} carried by nobody any more, said ${who(e.by)}` : `${L(e.card)} carried by ${e.carrier} outside a batch`; break;
     case 'card.return': text = `${L(e.card)} returned by the owner`; level = 'warn'; break;
     case 'exhibit': text = `exhibit for ${L(e.card)}: ${e.file}`; break;
     case 'card.said': text = `${boardName(e)} says ${L(e.card)} is ${e.state} there`; break;
@@ -1987,6 +2005,7 @@ export function cmdBoard(ctx) {
         ctx.out(`  ${batchLine(ctx, x)}`);
         for (const c of b.cardsOf(x.active)) ctx.out(`    ${cardShort(b, c)}`);
       }
+      for (const c of carriedCards(b)) ctx.out(`  ${cardShort(b, c)} · ${carriedText(c)}`);
       continue;
     }
     const shown = name === 'done' ? cards.slice(-10) : cards;

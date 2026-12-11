@@ -66,6 +66,7 @@ function cardChanges(b, e) {
     case 'card.mark': return each(`${{ dropped: 'dropped', deferred: 'put away', open: 'reopened' }[e.state] ?? e.state}${why}`);
     case 'card.rank': return one(e.card, 'moved in the order');
     case 'card.done': return each(`declared done${note}`);
+    case 'card.carry': return one(e.card, e.off ? `carried by nobody any more${why}` : `taken into work by ${e.carrier}`);
     case 'card.see': return each(`looked at${note}`);
     case 'card.return': return one(e.card, 'sent back to Ready');
     case 'tick': return tickedTag(e) ? [] : e.cards ? each(e.cards.length > 1 ? `ticked in one act with ${plural(e.cards.length - 1, 'more card', 'more cards')}${e.select ? ` (${e.select})` : ''}` : 'ticked') : one(e.card, e.index == null ? 'ticked' : `ticked line ${e.index + 1}`);
