@@ -218,7 +218,9 @@ export class Holders {
     const gate = b.waitsForReleaseGate(card);
     if (gate && b.ownerTickOpen(card)) return held('the owner, whose tick it waits for');
     if (gate) return held(`the release gate, which runs ${gate.map((p) => `P${p.no}`).join(' and ')}`);
-    const waits = st.items.filter((x) => !x.ok).map((x) => {
+    // when probes run only at a release, a pending one holds nothing: the card waits for whatever holds its other open items
+    const atRelease = b.config.probesWhen() === 'release';
+    const waits = st.items.filter((x) => !x.ok && !(atRelease && x.type === 'probe')).map((x) => {
       if (x.type === 'probe') return none(`probe P${x.probe.no} to pass on ${b.branchOf(card.repo ?? null)}`, { move: ctx.cmd(`show P${x.probe.no}`) });
       if (x.type === 'criterion' && x.c.by === 'owner') return held('the owner, whose tick it waits for');
       if (x.type === 'criterion' && x.c.by === 'run') return none(`a green run of ${x.detail?.check ?? 'its check'} on ${b.branchOf(card.repo ?? null)}`, { move: ctx.cmd(`run ${x.detail?.check ?? '<check>'}`) });

@@ -1553,7 +1553,8 @@ function checkingWaits(b, c) {
     return [...tick, { text: `the release gate, which runs ${gate.map((p) => `P${p.no}`).join(' and ')}` }];
   }
   const st = b.cardStatus(c);
-  const item = st.items.find((x) => !x.ok);
+  const atRelease = b.config.probesWhen() === 'release';
+  const item = st.items.find((x) => !x.ok && !(atRelease && x.type === 'probe'));
   if (!item) return st.reviewOk ? [] : [{ text: 'a review' }];
   if (item.type === 'probe') return [{ text: `probe P${item.probe.no} to pass` }];
   if (item.type === 'look') return [{ text: 'a look by someone else' }];
