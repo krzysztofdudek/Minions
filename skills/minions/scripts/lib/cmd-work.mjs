@@ -21,9 +21,10 @@ import { printStats } from './views.mjs';
 import { Refusal, UsageError, cut, pidAlive, readJson, readText, samePath } from './util.mjs';
 import { runLogFile } from './carried.mjs';
 import { mentions, mayStay, unheldWaits, unshownWaits, waitIds } from './waits.mjs';
-import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf, continuedRun, startedElsewhere, machineOfAgent, markPaused } from './runners.mjs';
+import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf, continuedRun, startedElsewhere, machineOfAgent, markPaused, askToStop, agentThread, resumeStopped, isT3Runner } from './runners.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { NEXT } from './store.mjs';
+import { splitId } from './ids.mjs';
 import { limitIn, knownLimits, creditOut, creditLine } from './credit.mjs';
 import { waitCards } from './state.mjs';
 
@@ -481,6 +482,7 @@ export function cmdDoctor(ctx) {
 }
 
 export function cmdStop(ctx) {
+  if (!ctx.args.pos.length) return ctx.args.bool('hard') ? hardStop(ctx) : softStop(ctx);
   const a = ctx.resolve(ctx.args.pos[0] ?? '', ['agent']);
   ctx.requireOwner(`stopping A${a.no}`);
   if (a.state !== 'running') throw new Refusal(`A${a.no} is not running (${a.state})`, ctx.cmd(`show A${a.no}`));
@@ -496,48 +498,100 @@ export function cmdStop(ctx) {
   ctx.out(`A${a.no} stopped${ref ? `: ${ref} goes to its next attempt` : ''}`);
 }
 
-// The pause is written before any agent is stopped, so the engine starts nothing in their place; each agent's checkout and work stay as they are.
 export function cmdPause(ctx) {
-  ctx.requireOwner('pausing the board');
+  return ctx.args.bool('soft') ? softStop(ctx) : hardStop(ctx);
+}
+
+function agentWhere(b, a) {
+  const x = b.batches.get(a.ref) ?? b.reviews.get(a.ref);
+  return `${b.label(a)} (${a.role}${a.ref ? ` on ${b.label(a.ref)}` : ''}${x?.worktree ? `, in ${x.worktree}` : ''})`;
+}
+
+// The stop is written before any agent is asked or stopped, so the engine starts nothing in their place; each agent's checkout and work stay as they are.
+// A soft stop asks each agent to end at its next safe point and lets it; its end then uses up no attempt.
+function softStop(ctx) {
+  ctx.requireOwner('stopping the board');
+  const b = ctx.board();
+  if (b.paused && !b.paused.soft) {
+    ctx.out(`the board is already stopped at once: nothing starts until ${ctx.cmd('start')}`);
+    return;
+  }
+  const running = [...b.agents.values()].filter((a) => a.state === 'running');
+  if (!b.paused) ctx.append([{ do: 'pause', on: true, soft: true }]);
+  const asked = [];
+  const lines = [];
+  for (const a of running) {
+    const on = a.ref ? ` on ${b.label(a.ref)}` : '';
+    if (startedElsewhere(ctx, a)) {
+      lines.push(`${b.label(a)}${on} runs on ${machineOfAgent(ctx, a) ?? 'another machine'}: run ${ctx.cmd('stop --soft')} there to ask it`);
+      continue;
+    }
+    const r = askToStop(ctx, a);
+    asked.push(a);
+    if (r.thread && !r.sent) lines.push(`${b.label(a)}${on}: T3 did not take the request for its thread ${r.thread}: ${cut(r.said ?? '', 160)}`);
+    else if (!r.thread) lines.push(`${b.label(a)}${on} has no T3 thread to ask: the tool tells it when it next calls minions`);
+  }
+  reconcileAgents(ctx);
+  const nb = ctx.board();
+  const left = asked.filter((a) => nb.agents.get(a.id)?.state === 'running');
+  ctx.out(`board ${left.length ? 'stopping' : 'stopped'}${b.paused ? ' (it was already)' : ''}: ${asked.length ? `asked ${asked.map((a) => agentWhere(nb, a)).join(', ')} to stop at its next safe point, commit what it has and end` : 'no agent of this machine was at work'}; nothing new starts until ${ctx.cmd('start')}`);
+  if (left.length) ctx.out(`the board shows "stopping" until ${left.length === 1 ? 'it has' : 'they have'} ended, then "stopped"; their checkouts and work stay as they are, and the stop uses up no attempt; to stop them at once: ${ctx.cmd('stop --hard')}`);
+  lines.forEach((l) => ctx.out(l));
+}
+
+// A hard stop stops every agent of this machine at once, its T3 run included; checkouts and work stay as they are, and no attempt is used up.
+function hardStop(ctx) {
+  ctx.requireOwner('stopping the board');
   const b = ctx.board();
   const running = [...b.agents.values()].filter((a) => a.state === 'running');
-  if (!b.paused) ctx.append([{ do: 'pause', on: true }]);
+  if (!b.paused || b.paused.soft) ctx.append([{ do: 'pause', on: true }]);
   const lines = [];
   const stopped = [];
   for (const a of running) {
     const on = a.ref ? ` on ${b.label(a.ref)}` : '';
     if (startedElsewhere(ctx, a)) {
-      lines.push(`${b.label(a)}${on} runs on ${machineOfAgent(ctx, a) ?? 'another machine'}: run ${ctx.cmd('pause')} there to stop it`);
+      lines.push(`${b.label(a)}${on} runs on ${machineOfAgent(ctx, a) ?? 'another machine'}: run ${ctx.cmd('stop --hard')} there to stop it`);
       continue;
     }
-    if (lingeringThreadOf(ctx, a)) {
-      lines.push(`${b.label(a)}${on} is not stopped: its run in T3 has ended, but its thread still works, and Minions cannot stop a T3 thread; it ends when the thread does`);
-      continue;
-    }
+    // T3's command line can cancel a workflow run but not interrupt a thread: a thread that works on past its run, or a plain thread, is asked to stop as well
+    const lingering = lingeringThreadOf(ctx, a);
+    const plain = !lingering && isT3Runner(runnerOf(b, a.role)?.cmd ?? '') && !runnerOf(b, a.role)?.stop ? agentThread(ctx, a) : null;
+    const asked = lingering || plain ? askToStop(ctx, a) : null;
     markPaused(ctx, a);
-    stopAgentTree(ctx, a, 'the board was paused');
+    stopAgentTree(ctx, a, 'the board was stopped');
     stopped.push(a);
+    if (asked?.thread) lines.push(`${b.label(a)}${on}: T3's command line cannot interrupt its thread ${asked.thread}, so the thread was ${asked.sent ? 'asked to stop and ends its current turn by itself' : `not reached: ${cut(asked.said ?? '', 160)}`}`);
   }
   reconcileAgents(ctx);
   const nb = ctx.board();
-  const where = stopped.map((a) => {
-    const x = nb.batches.get(a.ref) ?? nb.reviews.get(a.ref);
-    return `${nb.label(a)} (${a.role}${a.ref ? ` on ${nb.label(a.ref)}` : ''}${x?.worktree ? `, in ${x.worktree}` : ''})`;
-  });
-  ctx.out(`board paused${b.paused ? ' (it was already)' : ''}: ${stopped.length ? `stopped ${where.join(', ')}` : 'no agent of this machine was at work'}; nothing starts until ${ctx.cmd('resume')}`);
-  if (stopped.length) ctx.out('their checkouts and work stay as they are, and the pause uses up no attempt');
+  ctx.out(`board stopped${b.paused && !b.paused.soft ? ' (it was already)' : ''}: ${stopped.length ? `stopped ${stopped.map((a) => agentWhere(nb, a)).join(', ')}` : 'no agent of this machine was at work'}; nothing starts until ${ctx.cmd('start')}`);
+  if (stopped.length) ctx.out('their checkouts and work stay as they are, and the stop uses up no attempt');
   lines.forEach((l) => ctx.out(l));
 }
 
+// Each agent a stop ended goes on in its own T3 thread, told that it was stopped; only one whose thread is gone is replaced, by a new agent that takes its work from its checkout.
 export function cmdResume(ctx) {
-  ctx.requireOwner('resuming the board');
+  ctx.requireOwner('starting the board');
   const b = ctx.board();
   if (!b.paused) {
-    ctx.out('the board is not paused');
+    ctx.out('the board is not stopped');
     return;
   }
-  const paused = [...b.agents.values()].filter((a) => a.state === 'paused' && a.endN > b.paused.n);
-  const refs = [...new Set(paused.map((a) => a.ref).filter(Boolean))];
-  ctx.append([{ do: 'pause', on: false }]);
-  ctx.out(`board resumed${refs.length ? `: ${refs.map((r) => b.label(r)).join(', ')} ${refs.length === 1 ? 'goes on where its agent' : 'go on where their agents'} stopped` : ''}${b.engine.on ? '' : `; the engine is off: ${ctx.cmd('engine on')} starts them`}`);
+  const writer = writerId(ctx.root);
+  const stopped = [...b.agents.values()].filter((a) => a.state === 'paused' && a.endN > b.paused.n && splitId(a.id)[0] === writer);
+  const latest = new Map();
+  for (const a of stopped) if (!latest.has(a.ref ?? a.id) || latest.get(a.ref ?? a.id).n < a.n) latest.set(a.ref ?? a.id, a);
+  const resumed = [];
+  const replaced = [];
+  for (const a of latest.values()) {
+    const r = resumeStopped(ctx, a);
+    if (r) resumed.push([a, r]);
+    else if (a.ref) replaced.push(a);
+  }
+  ctx.append([...resumed.map(([, r]) => r), { do: 'pause', on: false }]);
+  const nb = ctx.board();
+  const parts = [];
+  if (resumed.length) parts.push(`${resumed.map(([a, r]) => `${nb.label(a)} goes on in its T3 thread ${r.thread}`).join(', ')}`);
+  if (replaced.length) parts.push(`${replaced.map((a) => nb.label(a.ref)).join(', ')} ${replaced.length === 1 ? 'goes on where its agent' : 'go on where their agents'} stopped, with a new agent`);
+  ctx.out(`board started${parts.length ? `: ${parts.join('; ')}` : ''}${!replaced.length || nb.engine.on ? '' : `; the engine is off: ${ctx.cmd('engine on')} starts the new agents`}`);
 }

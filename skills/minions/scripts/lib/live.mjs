@@ -148,6 +148,23 @@ export function heldByOwner(ctx) {
   return { total: parts.reduce((s, [n]) => s + n, 0), text: parts.map(([n, one, many]) => plural(n, one, many)).join(', ') };
 }
 
+// the owner may say these in any language: what counts is what he means
+export function stopIntents() {
+  return 'a plain stop of his is a soft stop (stop --words: each agent ends at its next safe point, its work committed), stop now or kill a hard stop (stop --hard --words: all at once, T3 runs cancelled), go on or resume a start (start --words: each goes on in its own T3 thread); engine off is none of these';
+}
+
+// a stopped board shows "stopping" while an agent a stop asked to end still works, and "stopped" once none does
+export function stopState(ctx) {
+  const b = ctx.board();
+  if (!b.paused) return null;
+  const left = [...b.agents.values()].filter((a) => a.state === 'running');
+  const names = left.map((a) => b.label(a));
+  const text = left.length
+    ? `the board is stopping: ${names.join(', ')} ${left.length === 1 ? 'ends at its next safe point' : 'end at their next safe point'} and nothing new starts; ${ctx.m} start lets its agents go on`
+    : `the board is stopped: nothing starts until ${ctx.m} start lets its agents go on`;
+  return { state: left.length ? 'stopping' : 'stopped', soft: !!b.paused.soft, since: b.paused.at, agents: names, text };
+}
+
 export function engineStatus(ctx) {
   const b = ctx.board();
   const on = !!b.engine.on;
@@ -155,8 +172,9 @@ export function engineStatus(ctx) {
   const plan = enginePlan(ctx);
   const x = budgetReached(b);
   let why;
-  if (!on) why = 'the engine is off';
-  else if (b.paused) why = `the board is paused: ${ctx.m} resume lets its agents go on`;
+  const stop = stopState(ctx);
+  if (stop) why = stop.text;
+  else if (!on) why = 'the engine is off';
   else if (!runnerOf(b, 'worker')) why = 'no worker runner';
   else if (removedRunnerLine(ctx)) why = removedRunnerLine(ctx);
   else if (drivenElsewhere(b, ctx.env)) why = `it runs on ${b.engine.machine}`;
@@ -173,7 +191,7 @@ export function engineStatus(ctx) {
     const settle = consoleThings(ctx).length;
     why = waiting ? `nothing to start: ${plural(waiting, 'thing')} ${waiting === 1 ? 'waits' : 'wait'} on the owner` : settle ? `nothing to start: ${plural(settle, 'thing')} ${settle === 1 ? 'waits' : 'wait'} for whoever leads the board` : 'nothing to start';
   }
-  return { on, idle, why, waitsOnOwner: held.total };
+  return { on, idle: idle && !stop, why, waitsOnOwner: held.total, ...(stop ? { stop: stop.state } : {}) };
 }
 
 export const STANDS = ['credit', 'owner', 'gates', 'outside', 'away'];

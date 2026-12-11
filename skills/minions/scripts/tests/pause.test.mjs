@@ -40,8 +40,8 @@ test('pause: the owner pauses the board, its running agent stops with its work k
   const refused = e.run(['pause']);
   assert.notEqual(refused.code, 0, 'a pause is the owner\'s');
   const out = e.ok(['pause', '--words', 'pause them, I restart the Mac']);
-  assert.match(out, /^board paused: stopped A1 \(worker on B1, in .+\); nothing starts until .*resume/m);
-  assert.match(out, /their checkouts and work stay as they are, and the pause uses up no attempt/);
+  assert.match(out, /^board stopped: stopped A1 \(worker on B1, in .+\); nothing starts until .*start/m);
+  assert.match(out, /their checkouts and work stay as they are, and the stop uses up no attempt/);
   await until('the agent is stopped', () => !pidAlive(a1.pid), 20000);
   if (!ended(e, a1)) tick(e);
   assert.equal(ended(e, a1).state, 'paused');
@@ -50,7 +50,7 @@ test('pause: the owner pauses the board, its running agent stops with its work k
 
   tick(e);
   assert.equal(of(e, 'agent.start').length, 1, 'nothing starts while the board is paused');
-  assert.match(e.json(['board']).board.engine.why, /^the board is paused: .*resume lets its agents go on$/);
+  assert.match(e.json(['board']).board.engine.why, /^the board is stopped: nothing starts until .* start lets its agents go on$/);
 
   // a restart of the machine: no process of the board is left, and what the system keeps only in memory or in its temporary folder is gone
   const agents = path.join(e.dir, '.minions', 'local', 'agents');
@@ -62,7 +62,7 @@ test('pause: the owner pauses the board, its running agent stops with its work k
   tick(e);
   assert.equal(of(e, 'agent.start').length, 1, 'the pause holds after the restart');
 
-  assert.match(e.ok(['resume', '--words', 'go on'], { env }), /^board resumed: B1 goes on where its agent stopped$/m);
+  assert.match(e.ok(['resume', '--words', 'go on'], { env }), /^board started: B1 goes on where its agent stopped, with a new agent$/m);
   assert.match(e.ok(['_engine', '--once'], { env }), /A2 worker w1 started on B1/);
   const a2 = of(e, 'agent.start')[1];
   assert.equal(a2.attempt, 1, 'the paused run used up no attempt');
@@ -80,10 +80,10 @@ test('pause: the owner pauses the board, its running agent stops with its work k
 
 test('pause: resuming a board that is not paused says so, and a second pause stops nothing new', withEnv({}, (e) => {
   setup(e);
-  assert.match(e.ok(['resume', '--words', 'go']), /^the board is not paused$/m);
-  assert.match(e.ok(['pause', '--words', 'stop']), /^board paused: no agent of this machine was at work/m);
-  assert.match(e.ok(['pause', '--words', 'stop']), /^board paused \(it was already\)/m);
+  assert.match(e.ok(['resume', '--words', 'go']), /^the board is not stopped$/m);
+  assert.match(e.ok(['pause', '--words', 'stop']), /^board stopped: no agent of this machine was at work/m);
+  assert.match(e.ok(['pause', '--words', 'stop']), /^board stopped \(it was already\)/m);
   assert.equal(of(e, 'pause').length, 1);
-  assert.match(e.ok(['resume', '--words', 'go']), /^board resumed$/m);
-  assert.doesNotMatch(e.json(['board']).board.engine.why ?? '', /paused/);
+  assert.match(e.ok(['resume', '--words', 'go']), /^board started$/m);
+  assert.doesNotMatch(e.json(['board']).board.engine.why ?? '', /stopped/);
 }));

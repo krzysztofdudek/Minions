@@ -4,7 +4,7 @@ import { Ctx, ownName } from './context.mjs';
 import { Refusal, UsageError, VERSION } from './util.mjs';
 import { thisCopy, sameCopy, engineCopy, lastWriter, toolCommand, shown } from './copies.mjs';
 
-const ALONGSIDE = ['./store.mjs', './runs.mjs', './owed.mjs', './moves.mjs', './batches.mjs'];
+const ALONGSIDE = ['./store.mjs', './runs.mjs', './owed.mjs', './moves.mjs', './batches.mjs', './runners.mjs'];
 // the engine and a server write through their own process; the copy check is for the commands an agent or a person runs beside them
 const OWN_WRITERS = new Set(['_engine', 'serve']);
 
@@ -74,6 +74,10 @@ export function cli(argv, { cwd, env, stdin }) {
       if (ctx.wrote && spec.root !== false) loadedModule('./owed.mjs').sweepOwed(ctx);
       if (ctx.wrote && spec.root !== false) for (const l of loadedModule('./batches.mjs').sweepShown(ctx)) if (!ctx.json) ctx.out(l);
       if (copyWarning) process.stderr.write(copyWarning + '\n');
+      if (spec.root !== false) {
+        const stop = loadedModule('./runners.mjs').stopNotice(ctx);
+        if (stop) process.stderr.write(stop + '\n');
+      }
       if (!ctx.quiet) {
         if (warning && !ctx.json) process.stdout.write(warning + '\n');
         if (ctx.json) process.stdout.write(JSON.stringify(result ?? { ok: true, said: ctx.said ?? null }) + '\n');

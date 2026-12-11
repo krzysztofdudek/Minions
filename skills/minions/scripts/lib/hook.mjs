@@ -5,6 +5,7 @@ import { Ctx } from './context.mjs';
 import { awaitsFirstSync } from './store.mjs';
 import { parseArgs } from './args.mjs';
 import { kindsTable } from './kinds.mjs';
+import { stopIntents } from './live.mjs';
 
 const ENVELOPES = {
   claude: (t) => ({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: t } }),
@@ -71,6 +72,7 @@ export function sessionContext(ctx) {
     ...section('rules for you:', rules, kept.rules),
     ...section('rules on open tags:', tags, kept.tags, `${ctx.m} list tags`),
     ...kinds,
+    ...(isConsole(ctx) ? [`Stopping the board's agents: ${stopIntents()}.`] : []),
     'Use the minions skill for how to work the board. Never work a card that is not in Ready. Never change the goal, the intake or a protection without the owner\'s words.',
     `The tool: ${ctx.m}`,
   ].join('\n');

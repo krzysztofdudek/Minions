@@ -14,7 +14,7 @@ A part of the Minions skill. `SKILL.md`, one folder up, is the core: its rules h
 | hand over | `send` · `take` |
 | review | `review` · `verdict` · `see` · `tick` (a list, a range or `--select "<selector>"` ticks a set as one act of the owner) · `return` · `confirm` (a card built to a requirement's earlier text) |
 | owed outside | `owed` · `duties` · `duty done` · `duty skip` |
-| watch and steer | `engine` · `serve` · `hub` · `sync` · `tidy` · `fine` · `stop` · `pause` and `resume` (his words stop every agent at work and let them go on later where they stopped) · `keep` (his words keep a finished batch's branch) |
+| watch and steer | `engine` · `serve` · `hub` · `sync` · `tidy` · `fine` · `stop <A>` · `stop --words` and `stop --hard --words` (his words stop the board's agents: softly at their next safe point, or at once; `pause` is the hard stop) · `start` or `resume` (his words let each stopped agent go on in its own T3 thread) · `keep` (his words keep a finished batch's branch) |
 | release | `gate` · `changelog` (a card's line) · `release` (the version's section of `CHANGELOG.md`) |
 | set up | `init` · `set` · `mode` · `config` · `runner` · `doctor` · `close` · `renumber` (gives a duplicate number its next free one; `--take`, with his words, makes this clone number the cards) |
 | bring a Jarl loop over | `import jarl <loop folder> --dry`, then the same with `--kind <jarl kind>=<card kind>` and his words; run again, it also brings the cards up to date with the loop |

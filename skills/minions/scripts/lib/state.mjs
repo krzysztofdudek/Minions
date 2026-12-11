@@ -3382,8 +3382,9 @@ const HANDLERS = {
     if (!engineApplies(b.engine, e)) return;
     b.engine = { on: !!e.on, at: e.at, n: e.n, machine: e.machine ?? null };
   },
+  // a hard stop after a soft one keeps the moment the board stopped, so its start still finds every agent either one ended
   pause(b, e) {
-    b.paused = e.on === false ? null : { at: e.at, n: e.n, by: e.by ?? null };
+    b.paused = e.on === false ? null : { at: b.paused?.at ?? e.at, n: b.paused?.n ?? e.n, by: e.by ?? null, soft: !!e.soft };
   },
   'agent.start'(b, e) {
     b.create('agent', e, { role: e.role, ref: e.ref ?? null, runner: e.runner ?? null, model: e.model ?? null, pid: e.pid ?? null, attempt: e.attempt ?? 1, state: 'running', exit: null, secs: null, usage: null, key: e.key ?? null });
@@ -3412,6 +3413,8 @@ const HANDLERS = {
     a.pid = e.pid ?? null;
     a.thread = e.thread ?? null;
     a.resumes = (a.resumes ?? 0) + 1;
+    // an agent the board's stop ended is at work again, in the same thread, under the same number and attempt
+    if (e.again) Object.assign(a, { state: 'running', exit: null, endAt: null, endN: null });
   },
   'agent.settle'(b, e) {
     const a = b.agents.get(e.agent);
