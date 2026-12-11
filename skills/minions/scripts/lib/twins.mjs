@@ -115,9 +115,9 @@ export function proveTwins(ctx, batch, entries, wt) {
       if (!recorded.has(`${twinFolder(batch)}/${n}`)) throw new Refusal(`${at}: its file ${n} is not reached by its command; nothing is recorded`, `do: import it from the script the command runs, or drop it from "files", then ${ctx.retry()}`);
     }
     const red = unproven ? null : redHere(ctx, batch, t, b);
-    const green = twinRun(ctx, batch, t, wt, { where: 'batch', expect: 'pass' });
-    if (green.exit !== 0) throw new Refusal(`${at} fails on your tip (R${green.no}); nothing is recorded`, `do: fix the twin or the work, then ${ctx.retry()}`);
-    out.push({ probe: t.probe.id, cmd: t.cmd, files, at: t.at, why: t.why, red: red?.id ?? null, green: green.id, own: t.own, ...(unproven ? { unproven: true } : {}) });
+    const green = unproven ? null : twinRun(ctx, batch, t, wt, { where: 'batch', expect: 'pass' });
+    if (green && green.exit !== 0) throw new Refusal(`${at} fails on your tip (R${green.no}); nothing is recorded`, `do: fix the twin or the work, then ${ctx.retry()}`);
+    out.push({ probe: t.probe.id, cmd: t.cmd, files, at: t.at, why: t.why, red: red?.id ?? null, green: green?.id ?? null, own: t.own, ...(unproven ? { unproven: true } : {}) });
   }
   return out;
 }
@@ -183,9 +183,9 @@ export function twinLines(b, batches, tag = () => '') {
     const old = b.probes.get(t.probe);
     const card = old ? b.cards.get(old.card) : null;
     const red = b.runs.get(t.red);
-    const seen = t.unproven ? `red-before not proven: nothing ran at ${short(t.at)}, because a tag of its card is listed in twins.unproven; judge the twin by reading it` : `red at ${short(t.at)}${red ? ` (R${red.no})` : ''}`;
-    if (t.own) return `- P${old?.no} of card ${card?.no}, a card of B${x.no} itself: was \`${old?.cmd}\`; now \`${t.cmd}\`: ${seen}, green on the tip; why: ${cut(t.why, 600)}${tag(t)}`;
-    return `- P${old?.no} (card ${card?.no}: ${cut(card?.title ?? '', 60)}) \`${cut(old?.cmd ?? '', 120)}\` retired for its twin \`${cut(t.cmd, 120)}\` (B${x.no}): ${seen}, green on the tip; why: ${cut(t.why, 200)}${tag(t)}`;
+    const seen = t.unproven ? `red-before and green not run here: nothing ran at ${short(t.at)}, because a tag of its card is listed in twins.unproven; GitHub's test run is the only green; judge the twin by reading it` : `red at ${short(t.at)}${red ? ` (R${red.no})` : ''}, green on the tip`;
+    if (t.own) return `- P${old?.no} of card ${card?.no}, a card of B${x.no} itself: was \`${old?.cmd}\`; now \`${t.cmd}\`: ${seen}; why: ${cut(t.why, 600)}${tag(t)}`;
+    return `- P${old?.no} (card ${card?.no}: ${cut(card?.title ?? '', 60)}) \`${cut(old?.cmd ?? '', 120)}\` retired for its twin \`${cut(t.cmd, 120)}\` (B${x.no}): ${seen}; why: ${cut(t.why, 200)}${tag(t)}`;
   }));
 }
 

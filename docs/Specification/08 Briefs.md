@@ -198,7 +198,7 @@ When the last report of a batch replaces standing probes (6.4), the brief lists 
 
 When one of them replaces a probe of the batch's own card (6.4), its line gives both commands in full: `- P4 of card 21, a card of B3 itself: was \`<its command>\`; now \`<the twin's command>\`: red at <commit> (R<n>), green on the tip; why: <why>`.
 The card's own line for that probe says `replaced by this batch: judge its twin, under What the tool saw`.
-A twin whose red-before is not proven (6.4), on any line of this section, reads `red-before not proven: nothing ran at <commit>, because a tag of its card is listed in twins.unproven; judge the twin by reading it` in place of `red at <commit> (R<n>)`.
+A twin whose red-before is not proven (6.4), on any line of this section, reads `red-before and green not run here: nothing ran at <commit>, because a tag of its card is listed in twins.unproven; GitHub's test run is the only green; judge the twin by reading it` in place of `red at <commit> (R<n>), green on the tip`.
 Rule 4 gains `This batch replaces a probe of its own card: a finding that the replacement is wrong may block without a probe; say what the old probe guarded and the new one does not.`
 The rule on probe replacements gains `A probe of the batch's own card (P4) is replaced by the worker its work is judged by, and the batch lands only when you approve. It is right only when the old probe is faulty or cannot pass as written, and the new one guards the same act, never less. Read both commands and their files. One that is not right blocks, in any round.`
 A batch with no commit of its own has a line under the scope: `The batch has no commit of its own: what it changes is the probe replacement listed under What the tool saw.`
