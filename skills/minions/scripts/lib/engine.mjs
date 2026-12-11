@@ -24,7 +24,7 @@ import { creditOut } from './credit.mjs';
 import { remoteDown, remoteTryDue } from './holds.mjs';
 import { landsAfter, byTurn, conflicted, turnText } from './turns.mjs';
 import { pushBranch, pushTarget, pushRefusedQuestion, followCi, unpushed } from './pushes.mjs';
-import { dueGates, runGate } from './gates.mjs';
+import { dueGates, runGate, checkingProbesDue, checkingProbesRun } from './gates.mjs';
 import { beginRound, endRound } from './rounds.mjs';
 import { Lander } from './lander.mjs';
 import { isAttempt } from './state.mjs';
@@ -1041,6 +1041,8 @@ export class Tick {
         yield;
         runGate(this.ctx, repo, g).forEach((l) => this.say(l));
       }
+      yield;
+      checkingProbesRun(this.ctx, repo).forEach((l) => this.say(l));
     }
   }
 
@@ -1091,9 +1093,12 @@ export class Tick {
   *sweepsBeside() {
     yield* this.quietOf(this.sweeper);
     if (this.sweeper.busy) this.sweeper.again = true;
-    else if ([...repoKeys(this.b)].some((repo) => dueGates(this.b, repo).length) || this.sweeper.due()) {
-      this.sweeper.start();
-      yield* this.quietOf(this.sweeper);
+    else {
+      const repos = [...repoKeys(this.b)];
+      if (repos.some((repo) => dueGates(this.b, repo).length) || this.sweeper.due() || checkingProbesDue(this.ctx, this.b, repos)) {
+        this.sweeper.start();
+        yield* this.quietOf(this.sweeper);
+      }
     }
     this.checking ||= this.sweeper.busy;
   }

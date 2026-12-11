@@ -366,7 +366,7 @@ export function probeCheckout(ctx, card) {
   return ctx.root;
 }
 
-function waitingProbes(b, wanted) {
+function waitingProbes(b, wanted, { oneEach = false } = {}) {
   const waiting = [];
   for (const card of b.cards.values()) {
     if (!wanted(card) || card.landed?.result) continue;
@@ -375,7 +375,8 @@ function waitingProbes(b, wanted) {
       continue;
     }
     if (b.column(card) !== 'checking') continue;
-    for (const x of b.cardStatus(card).items) if (x.type === 'probe' && !x.ok) waiting.push({ card, probe: x.probe });
+    const pending = b.cardStatus(card).items.filter((x) => x.type === 'probe' && !x.ok);
+    for (const x of oneEach ? pending.slice(0, 1) : pending) waiting.push({ card, probe: x.probe });
   }
   return waiting;
 }
@@ -413,9 +414,19 @@ export function registerTest(ctx, card, cmd, index) {
   return { probe: p, run, green: run.exit === 0 && !run.tampered };
 }
 
-export function runWaitingProbes(ctx, wanted = () => true) {
+const checkingOf = (repo) => (c) => c.kind !== 'requirement' && (c.repo ?? null) === (repo ?? null);
+
+export function checkingPending(b, repo) {
+  return waitingProbes(b, checkingOf(repo), { oneEach: true });
+}
+
+export function runCheckingProbes(ctx, repo) {
+  return runWaitingProbes(ctx, checkingOf(repo), { oneEach: true });
+}
+
+export function runWaitingProbes(ctx, wanted = () => true, opts = {}) {
   const ran = [];
-  for (const { card, probe } of waitingProbes(ctx.board(), wanted)) {
+  for (const { card, probe } of waitingProbes(ctx.board(), wanted, opts)) {
     let dir;
     try {
       dir = ctx.targetCheckout(card.repo ?? null);
