@@ -46,7 +46,7 @@ function batchArg(ctx) {
 export function cmdDispatch(ctx) {
   const a = ctx.args;
   const cards = parseCards(ctx, a.pos);
-  const r = dispatch(ctx, cards, { worker: a.get('worker'), model: a.get('model'), here: a.bool('here'), bring: a.bool('bring') || undefined, force: a.bool('force') });
+  const r = dispatch(ctx, cards, { worker: a.get('worker'), model: a.get('model'), here: a.bool('here'), bring: a.bool('bring') || undefined, force: a.bool('force'), carrier: a.get('carrier') });
   dispatchLines(ctx, r.batch).forEach((l) => ctx.out(l));
   r.lines.forEach((l) => ctx.out(l));
   return { batch: `B${r.batch.no}`, worktree: r.batch.worktree, branch: r.batch.branch };
@@ -110,7 +110,7 @@ export function cmdEnded(ctx) {
 
 export function cmdTakeover(ctx) {
   const batch = batchArg(ctx);
-  const lines = takeover(ctx, batch, { worker: ctx.args.get('worker'), model: ctx.args.get('model'), why: ctx.args.get('why'), hand: ctx.args.bool('hand') });
+  const lines = takeover(ctx, batch, { worker: ctx.args.get('worker'), model: ctx.args.get('model'), why: ctx.args.get('why'), hand: ctx.args.bool('hand'), carrier: ctx.args.get('carrier') });
   lines.forEach((l) => ctx.out(l));
 }
 

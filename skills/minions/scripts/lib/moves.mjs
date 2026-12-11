@@ -9,6 +9,7 @@ import { writerId } from './store.mjs';
 import { pidAlive, cut, plural } from './util.mjs';
 import { CUT_OFF } from './runs.mjs';
 import { pickKey } from './agents.mjs';
+import { runnerOf } from './runners.mjs';
 import { commitInfo, uncommittedPaths } from './git.mjs';
 import { reviewStalled, stallText, leadStarts } from './engine.mjs';
 import { landsAfter, turnText } from './turns.mjs';
@@ -184,18 +185,22 @@ export function byHand(b, x) {
   return x.by !== 'engine' && ![...b.agents.values()].some((a) => a.ref === x.id && a.by === 'engine');
 }
 
+// who holds a batch handed out by hand: an agent the engine starts on it later takes the hold, and one that stood down for the carrier gives it back
 export function handHolder(b, x) {
-  let n = x.n;
+  const steps = [
+    ...x.takeovers.map((t) => ({ n: t.n, hand: t.hand ? { by: t.by, via: t.via ?? null } : null })),
+    ...[...b.agents.values()].filter((a) => a.ref === x.id && a.by === 'engine').map((a) => ({ n: a.n, hand: null })),
+    ...(x.stands ?? []).map((s) => ({ n: s.n, back: true })),
+  ].sort((p, q) => p.n - q.n);
   let holder = x.by !== 'engine' ? { by: x.by, via: x.via ?? null } : null;
-  for (const t of x.takeovers) {
-    if (t.n < n) continue;
-    n = t.n;
-    holder = t.hand ? { by: t.by, via: t.via ?? null } : null;
-  }
-  for (const a of b.agents.values()) {
-    if (a.ref !== x.id || a.by !== 'engine' || a.n < n) continue;
-    n = a.n;
-    holder = null;
+  let carried = holder;
+  for (const step of steps) {
+    if (step.n < x.n) continue;
+    if (step.back) holder = carried;
+    else {
+      holder = step.hand;
+      if (step.hand) carried = step.hand;
+    }
   }
   return holder;
 }
@@ -219,7 +224,7 @@ export function handedOut(b) {
 }
 
 export function handHeldText(b, x) {
-  return `the worker ${handHolder(b, x)?.by ?? x.by} handed it to by hand, until it reports or goes stale (${b.config.get('stale')} min with no commit or event)`;
+  return `the worker ${handHolder(b, x)?.by ?? x.by} handed it to by hand${x.carrier ? `, carried by ${x.carrier.name}` : ''}, until it reports or goes stale (${b.config.get('stale')} min with no commit or event); the engine starts no worker of its own on it until a lead takes it over`;
 }
 
 export function rewriteMoves(ctx) {
@@ -384,7 +389,11 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const lower = b.orphanOf(x);
     add(`B${x.no} stands on B${lower.no}, which was ${lower.state}, and holds its work: cancel it so its cards start again from the target`, `${m} cancel B${x.no} --why "B${lower.no}, which it stood on, was ${lower.state}"`, { engine: false });
   }
-  for (const x of staleBatches(b).filter((y) => !ctx.awayBatch(y))) add(`B${x.no} is stale: no agent, commit or event for ${b.config.get('stale')} min`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: true });
+  for (const x of staleBatches(b).filter((y) => !ctx.awayBatch(y))) {
+    const hand = handHolder(b, x);
+    if (hand) add(`B${x.no} is stale: handed out by hand${x.carrier ? ` to ${x.carrier.name}` : ''}, and no agent, commit or event for ${b.config.get('stale')} min; the engine starts no worker of its own on it until a lead takes it over`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: !!runnerOf(b, 'lead') });
+    else add(`B${x.no} is stale: no agent, commit or event for ${b.config.get('stale')} min`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: true });
+  }
   for (const repo of b.debtRepos()) {
     const d = b.debt(repo);
     const open = [...b.reviews.values()].some((r) => r.kind === 'debt' && !r.verdict && (r.repo ?? null) === repo);
