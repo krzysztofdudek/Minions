@@ -3,7 +3,7 @@ import { syncState, unsyncedLine } from './sync.mjs';
 import { consoleThings } from './settle.mjs';
 import { computeMoves, consoleMoves, rewriteMoves, proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, holderName, sessionName, noOneRefText } from './moves.mjs';
 import { holderLine } from './waits.mjs';
-import { liveState, liveSince, engineStatus, budgetUse, handedList, boardLead, proofOf } from './live.mjs';
+import { liveState, liveSince, engineStatus, stopState, budgetUse, handedList, boardLead, proofOf } from './live.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { health, healthDetail, wordsHealth, stats, targetTip, probesAtTip } from './health.mjs';
 import { criterionText } from './input.mjs';
@@ -383,6 +383,8 @@ export function digest(ctx, { withRules = true } = {}) {
   lines.push(...owed);
   const h = health(ctx);
   lines.push(...holdLines(b));
+  const stop = stopState(ctx);
+  if (stop) lines.push(stop.text);
   const unsynced = b.mode === 'shared' ? unsyncedLine(ctx) : null;
   if (unsynced) lines.push(`${unsynced}     → ${ctx.cmd('sync')}`);
   lines.push(`health: side work ${h.side_work.text} · debt ${h.debt.text} · red landings ${h.landings.value} · stale ${h.stalled.value} · protection changes ${h.protection.value} · probes ${h.probes.text}${h.damaged ? ` · damaged lines ${h.damaged.value}` : ''}${h.push && h.push.level !== 'ok' ? ` · push: ${h.push.text}` : ''}${h.probes.lag ? ` · ${h.probes.lag}: side work and probes are of ${b.branchOf(null)} as it is here` : ''}`);
@@ -1951,7 +1953,7 @@ export function feedLine(b, e) {
     case 'review.open': text = `V${e.no} open for reviewer ${e.reviewer}${e.batch ? ` on ${L(e.batch)}` : ' on the debt'}`; break;
     case 'agent.start': text = `${e.role} A${e.no} started on ${L(e.ref)}`; break;
     case 'agent.end': text = `${b.agents.get(e.agent)?.role ?? 'agent'} ${L(e.agent)} ended: ${e.state}`; level = e.state === 'done' ? 'plain' : 'warn'; break;
-    case 'agent.resume': text = `${L(e.agent)} resumed in its T3 thread`; break;
+    case 'agent.resume': text = `${L(e.agent)} resumed in its T3 thread${e.again ? ' after the stop' : ''}`; break;
     case 'agent.settle': text = `${L(e.agent)} ${e.ok ? 'thread settled' : `thread not settled${e.said ? `: ${cut(e.said, 120)}` : ''}`}`; level = e.ok ? 'plain' : 'warn'; break;
     case 'lead.open': text = `L${e.no} ${e.situation}${e.ref ? ` on ${L(e.ref)}` : ''}`; level = 'warn'; break;
     case 'lead.close': text = `${L(e.lead)} closed: ${cut(e.note ?? '', 60)}`; break;
@@ -1963,7 +1965,7 @@ export function feedLine(b, e) {
     case 'ci': text = e.state === 'blind' ? `CI on ${e.branch} not followed: ${cut(e.said ?? '', 60)}` : e.state === 'ended' ? `CI of ${short(e.commit)} on ${e.branch} ended without a result${e.said ? `: ${cut(e.said, 60)}` : ''}` : `CI of ${short(e.commit)} on ${e.branch} ${e.state}`; level = e.state === 'green' ? 'ok' : e.state === 'red' ? 'bad' : 'warn'; break;
     case 'batch.retry': text = `${L(e.batch)}: the engine tries its landing again`; break;
     case 'engine': text = `engine ${e.on ? 'on' : 'off'}`; break;
-    case 'pause': text = e.on === false ? `the board resumed by ${who(e.by)}` : `the board paused by ${who(e.by)}`; level = 'warn'; break;
+    case 'pause': text = e.on === false ? `the board started again by ${who(e.by)}` : `the board ${e.soft ? 'stopping, its agents asked to end,' : 'stopped at once'} by ${who(e.by)}`; level = 'warn'; break;
     case 'batch.revert': text = `${L(e.batch)} reverted`; level = 'bad'; break;
     case 'owed.line': text = e.text ? `the owner: ${e.system} owes "${cut(e.text, 50)}" ${momentText(e.moment)}` : `the owner took off the line for ${e.system} ${momentText(e.moment)}`; break;
     case 'duty': text = `O${e.no} owed outside for ${e.ref}: ${cut(e.text, 60)}`; level = 'warn'; break;

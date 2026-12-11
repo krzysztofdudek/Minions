@@ -31,7 +31,7 @@ Then, in order:
    When every card is done or dropped, the checkout and its branch go, and the commits are kept under a ref of the record, as `tidy` keeps them.
    One line names each checkout that stays. A restarted engine writes those lines again only when the set changes.
    It writes one line with the counts: `leftovers of ended work: removed 1 checkout, 1 branch, 2 test folders`; `tidy --check` lists the same and exits 1 while any of it remains.
-2. **Stop here** when the engine is off (`engine off`, or `serve --stop`, 10.1), the board is paused (`pause`, 7.9), or a daily budget is reached.
+2. **Stop here** when the engine is off (`engine off`, or `serve --stop`, 10.1), the board is stopped (`stop`, `pause`, 7.9), or a daily budget is reached.
    With the engine on it first tries the remotes that are due and the landings they stopped (11.4).
    A reached budget appends one question to the owner (`the daily budget of <x> is used: raise it or wait for tomorrow`, in his language, 6.1) and nothing more.
    It asks only while something is left that the engine would start.

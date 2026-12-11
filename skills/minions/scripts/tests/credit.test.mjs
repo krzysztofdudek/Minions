@@ -63,7 +63,7 @@ test('credit: the t3 presets name what their platform printed when the weekly li
   assert.equal(PRESETS['t3-workflow'].limit, PRESETS.t3.limit);
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['runner', 'preset', 't3', '--words', 'use t3']);
-  assert.match(e.ok(['runner']), /^worker: t3 thread start .* · limit \/Claude API rate limit reached\|You've hit your \\w\+ limit\/$/m);
+  assert.match(e.ok(['runner']), /^worker: minions _t3-thread .* · limit \/Claude API rate limit reached\|You've hit your \\w\+ limit\/$/m);
   assert.equal(e.json(['config'])['runner.reviewer.limit'], PRESETS.t3.limit);
 }));
 
