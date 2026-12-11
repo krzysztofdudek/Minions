@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { withEnv } from './helpers.mjs';
+import { withEnv, probeScript, commitFile } from './helpers.mjs';
 import { PAGE_FILE } from '../lib/server.mjs';
 
 const PLAIN = 'Invoices would show the tax, so a customer sees what he pays.';
@@ -43,6 +43,7 @@ test('dispatch and land --here refuse a requirement, the moves and the engine\'s
 test('every card cut from a requirement done does not deliver it: its line counts the done ones and the ones the tool saw proved beside what it still lacks', withEnv({}, (e) => {
   e.ok(['init', 'g', '--check', 'fast=node -e 0', '--words', 'go']);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[run] the tax tests pass', '--words', 'agreed']);
+  e.ok(['probe', '1', probeScript(e, 'tax.test.cjs', "process.exit(require('fs').existsSync('tax.txt') ? 0 : 1)\n")]);
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[run] the tests pass', '--words', 'w']);
   e.ok(['add', 'the tax total', '--from', '1', '--c', '[see] the total is right', '--words', 'w']);
   e.ok(['add', 'a dropped idea', '--from', '1', '--kind', 'idea', '--words', 'w']);
@@ -50,13 +51,14 @@ test('every card cut from a requirement done does not deliver it: its line count
   assert.match(e.ok(['show', '1']), /^requirement: agreed · 2 cards came from it: 0 done, 0 with a proof the tool saw · cutting not finished · its own criteria not proven on the target$/m);
   e.ok(['done', '2', '--note', 'built']);
   e.ok(['run', 'fast']);
-  assert.match(e.ok(['list', 'cards']), /^1 · invoices show the tax .* · agreed: 2 cards came from it: 1 done, 1 with a proof the tool saw · cutting not finished$/m);
+  assert.match(e.ok(['list', 'cards']), /^1 · invoices show the tax .* · agreed: 2 cards came from it: 1 done, 1 with a proof the tool saw · cutting not finished · its own criteria not proven on the target$/m);
   e.ok(['done', '3', '--note', 'built']);
   e.ok(['see', '3', '--note', 'looked', '--by', 'tester']);
   assert.equal(e.json(['show', '1']).column, 'agreed');
   assert.match(e.ok(['list', 'cards']), /^1 · .* · agreed: 2 cards came from it, all done · cutting not finished · its own criteria not proven on the target$/m);
   e.ok(['cut', '1', '--finished', '--note', 'the line and the total are all of it']);
-  e.ok(['run', 'fast']);
+  commitFile(e.dir, 'tax.txt', 'the tax\n', 'the tax');
+  e.run(['gate']);
   assert.equal(e.json(['show', '1']).column, 'delivered');
   assert.match(e.ok(['board']), /^REQUIREMENTS \(1\)\n {2}1 · invoices show the tax {3}\[requirement\] · delivered: its own criteria proven on the target on \d{4}-\d{2}-\d{2}(?: at [0-9a-f]{7})? · 2 cards came from it, all done\n {4}2 · the tax line \(done\)\n {4}3 · the tax total \(done\)$/m);
 }));
