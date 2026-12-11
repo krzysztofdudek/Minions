@@ -1,57 +1,49 @@
 # Minions
 
-**Give your coding agent a long list. What gets merged is only the work your own tests passed, and nothing you did not ask for.**
+Minions is a plugin for your coding agent. You give the agent a list of work. It writes each task down as a card on a board and hands the cards to other agents. A program that comes with the plugin merges their work into your branch only after your own test command passed on it.
 
-Minions is a plugin for your coding agent. You talk to your agent the way you do now. The agent keeps a board of the tasks and hands them to other agents, and a command-line tool that comes with the plugin, `minions`, checks every piece of work before it is merged. It works with you in the session, or by itself in the background while you are away. Either way your agent runs it, not you.
+**Version 0.4.0.** I use it every day on my own projects, through Claude Code and T3 Code.
 
-**Version 0.4.0.** Tried with real agents only through Claude Code, on small projects, for minutes at a time.
+![The Work screen of the board page, on a demo project](docs/board.png)
 
-![The board page of a demo project](docs/board.png)
+## What it does for you
 
-The board, in your browser: what waits on you, and every task with the test run that proved it.
+I gave agents long lists and came back later. I kept finding the same problems:
 
-## What goes wrong today, and what you get instead
+- The agent said "done", and the tests were red, or nobody had run them.
+- It fixed three things I never asked for and skipped one I did.
+- Two agents edited the same files and broke each other's work.
+- A review agent found one more thing after every fix, so the work never ended.
+- To learn what happened, I had to read the whole chat.
 
-You hand an agent a long list and come back later.
+Minions puts rules around this, and a program keeps them:
 
-| Today | With Minions |
-|---|---|
-| It says "done", and the tests are red or were never run. | Nothing is merged until your own test command has passed. The tool runs it. The agent that wrote the code does not get to say so. |
-| It fixed three things nobody asked for and skipped one that you did. | Only what you agreed to is worked. What an agent notices on the way is put in front of you and waits for your yes. |
-| Two agents changed the same files. | Each task belongs to one part of the code, and only one agent works in a part at a time. If two parts collide after all, the merge catches it and that work is redone. |
-| A review agent keeps finding one more thing, and the work never ends. | A reviewer's complaint stops work only when it comes with a failing test. A complaint about the fix of a complaint waits for your yes. |
-| The agent loosens a test to get green. | Work that deletes or skips a test is flagged for you. The goal, the test command, the amount of review and the budget change only when you say so. |
-| It stops and waits for you over a detail. | It asks one question with a default answer and works on with the default until you reply. |
-| To learn what happened you read the whole chat. | One page shows what is done, with which proof, and what waits on you. |
+- **Your test command decides.** The tool runs it on the merged result before anything lands. A red result goes back to the agent that wrote the code.
+- **Only what you agreed to is worked.** An agent that notices something else files it as an idea. It waits for your yes.
+- **One agent per part of the code.** Each card names the part it touches. Two agents never work in the same part at the same time.
+- **A complaint needs proof.** A reviewer stops work only with a command that fails while the defect is there. A defect in the fix of a defect waits for you.
+- **Everything is written down.** Each decision made in your name carries the sentence you said. Each landing carries the test run that allowed it.
+- **One page shows the state.** What is done, what is in work, and what waits for you.
 
-You could do all of this by hand with branches and a task list. Minions is the bookkeeping: who works on what, what was proved, and what was merged.
+## Who it is for
 
-**Use it when** you have about ten tasks or more, or work you would split over several agent sessions, and a command that can tell right from wrong: `npm test`, `pytest`, `cargo test`, `make check`. The project can be in any language. **It adds little** for one small task, or where no command can check the work.
+It fits when:
 
-## How it works
+- you have ten tasks or more, or work you would split over several agent sessions;
+- one command tells right from wrong, such as `npm test`, `pytest`, `cargo test` or `make check`;
+- the work is in git, on your machine.
 
-1. **You say what you want and how it is checked.** In your agent's session, in your own words.
-2. **Your agent turns it into cards.** A card is one task with a line for each thing that proves it is done: a test that must pass, something a second agent must look at, or something only you can tick. Each card also names the part of the code it touches, such as `search` or `billing`. The agent proposes the cards, their parts and which of them are risky. You correct them, and what you agree to goes into work. Say "go ahead" up front, as in the example below, and the agent takes your request as the agreement. Either way it records your decision together with the sentence you said, and the board lists everything that was decided in your name.
-3. **Workers take the cards in batches.** A batch is the cards from one part of the code. One worker gets it: a fresh agent with only those cards and the rules that apply to it, on a branch of its own. Two batches never share a part, so two workers stay out of each other's files. Nothing depends on a long chat.
-4. **Every batch is checked before it is merged.** The tool runs your test command on the finished batch. On green the batch is merged. On red it goes back to its worker. A batch with risky work is first read by a reviewer, a second agent that did not write it.
-5. **You come back to a board.** Finished cards, each with its proof. A few things that wait on you: a question, an idea an agent had, something to tick. Nothing else.
+The project can be in any language.
 
-When nothing you agreed to is left, it stops. It never invents work to stay busy. The same five steps run with you in the session or without you: without you, the tool hands out the batches by itself, and that is called the engine.
+It adds little for one small task: a plain agent session does that faster. Without a test command, the tool lands work that no machine checked, and the board says so. A team at one board was never tried.
 
-## Start
+## What the work looks like
 
-You need Claude Code, Node.js 20 or newer and git 2.30 or newer. Install the plugin once:
-
-```
-claude plugin marketplace add krzysztofdudek/Minions
-claude plugin install minions@minions-marketplace
-```
-
-`claude plugin list` then shows `minions`. Start a new `claude` session in your repository. Say "Use minions", what you want, and what the test command is. The tests should be green before you start: a batch cannot be merged while they are red. This is what I said on a small project with two things to fix:
+I tried it on a small project with two things to fix. This is what I typed into a Claude Code session:
 
 > Use minions. Two things: search(notes, tag) in src/search.mjs should return only the notes that carry the tag, and titles(notes) should come back sorted by title. The check is npm test. Go ahead, and tell me where things stand when you are done.
 
-It came back with this (shortened):
+This came back (shortened):
 
 > Both changes are done and on local `main` (63f771a). `npm test` passes, 3 of 3. Nothing was pushed. […]
 >
@@ -63,69 +55,139 @@ It came back with this (shortened):
 >
 > I accepted cards 1 and 2 in your name, quoting your request.
 
-The work I asked for was merged with its tests green. The thing nobody asked for was on my desk, not in my code. In git it left one commit for each task and one merge commit.
+The two changes I asked for were merged with the tests green. The thing nobody asked for came to me as a question, and it never reached my code. Git got one commit per task and one merge commit.
 
-Three things to say next:
+Behind that answer, five things happened:
 
-- **"Show me the board."** Your agent starts the board page, the one in the screenshot at the top, and gives you its address, such as `http://127.0.0.1:4517/`.
-- **"Stop."** Work in progress stays on its branches, and the board picks up from there later.
-- **"Undo the last merge."** Its merge commit is reverted and its cards go back to be worked again.
+1. My agent wrote each task as a **card**. A card says what to do and how to prove it is done.
+2. The two cards touched one part of the code, so they went out as one **batch**.
+3. A **worker**, a fresh agent, got the batch on a branch and a working copy of its own. It saw only those two cards and the rules for them.
+4. The tool merged `main` into the batch's working copy and ran `npm test` there. The run was green, so the tool moved `main` to that merge.
+5. A **reviewer**, a second agent that wrote none of it, read the change after it landed. Its finding became card 3, an idea for me to accept or drop.
 
-Codex, GitHub Copilot CLI and Cursor: the plugin files are included and were not run with a live agent yet. [docs/platforms.md](docs/platforms.md) has the steps.
+## Install and start
 
-## Leaving it for hours
+You need Node.js 20 or newer and git 2.30 or newer.
 
-In a session you are there, and your agent hands out the work when you say so. To leave, tell it:
+### Claude Code
 
-> Run this board on its own. At most ten agents a day.
+```
+claude plugin marketplace add krzysztofdudek/Minions
+claude plugin install minions@minions-marketplace
+```
 
-Your agent sets that limit and starts the engine. When nothing you agreed to is left, the engine starts no more agents and waits. The board page shows it working, and what waits on you when you come back.
+`claude plugin list` then shows `minions`. Start with green tests. When a test already fails on your branch, the tool files a card for that failure and lands only work that breaks nothing more.
 
-Three things to know before you leave:
+Start a new `claude` session in your repository. Say "Use minions", what you want done, and which command checks it. The example above is that first message.
 
-- **What the agents may do.** They work without asking you. With Claude Code they may edit files and run commands. Each is started in the working copy of its own batch, and nothing fences it in there. The command that starts them is a setting only you can change, so you can make it stricter.
-- **Name a limit.** Without one the engine goes on until the work you agreed to is done, however many agents that takes.
-- **It has to outlive your agent's session.** Your agent starts it as a service or in a terminal that stays open. Where it cannot, it gives you the one line to run yourself.
+### Other agents
+
+The same plugin carries manifests for three more agents. I checked them less:
+
+| Agent | Install | How far it was checked |
+|---|---|---|
+| GitHub Copilot CLI | `copilot plugin marketplace add krzysztofdudek/Minions`, then `copilot plugin install minions@minions-marketplace` | A Copilot session loaded the skill, the hook and the three helper agents. In a `-p` run, Copilot refused to start the tool, because the tool lives outside the project folder. The two install commands were never run. |
+| OpenAI Codex | `codex plugin marketplace add krzysztofdudek/Minions`, then `codex plugin add minions@minions-marketplace` | The files match Codex's documentation. No Codex session ever ran it. |
+| Cursor | clone this repository and link it into `~/.cursor/plugins/local/minions` | The files match Cursor's published schema. No Cursor session ever ran it. |
+
+[docs/platforms.md](docs/platforms.md) has the steps and what was checked on each.
+
+**T3 Code** runs these agents in threads and needs nothing of its own. One thread leads the board, and child threads work the cards in the checkouts T3 makes for them. Minions' own development runs this way.
+
+## What you say next
+
+You talk to your agent. It runs the tool. A few sentences you will use:
+
+- **"Show me the board."** The agent starts the board page and gives you its address, such as `http://127.0.0.1:4517/`.
+- **"Q1: 2."** Everything that waits for you has a short name: `Q1` for a question, a card number for an idea or for something only you can tick off. You answer in the chat with that name, and the agent records your sentence.
+- **"Pause the board."** Every agent at work stops. Its work stays where it is, and nothing lands until you say "Resume." The pause holds over a restart of the machine.
+- **"Undo the last landing."** The tool reverts that batch's merge commit, and its cards go back to Ready.
+- **"Close the board."** The tool prints the board's numbers and removes its record.
+
+## The board page
+
+![The For you screen of the board page](docs/for-you.png)
+
+The page runs on your machine and updates by itself. It has five screens:
+
+- **Work:** every card that is not done, grouped by tag, with who works on what right now.
+- **Requirements:** what you agreed the product must do, and which cards deliver it.
+- **For you:** the questions, ideas and checks that only you can make, each with its options and what happens until you answer.
+- **Rules:** the decisions in force, each with who made it, and your own sentence when it was yours.
+- **Health:** signs of drift, such as red landings, stalled work, review debt and changed tests, and everything recorded in your name.
+
+The page is read only, with one exception. Its Pause switch stops the engine from starting new work, and agents at work finish what they hold. Everything else you tell your agent.
+
+**Many boards, one page.** `minions hub` serves every board it finds on your machine on one page, at `http://127.0.0.1:4516/` unless you pick another port. Its first screen is For you across all boards. Tell it once where your boards live, for example `minions hub find add "~/repos/*/*"`. [docs/guide.md](docs/guide.md) has the service files that keep it running on Linux and macOS.
+
+## Leaving it to run on its own
+
+In a session, your agent hands out the work and you are there. To walk away, tell it something like:
+
+> Run this board on its own. Take the cards tagged release:1.0, at most ten agents a day.
+
+Three settings decide what happens while you are away. Each one needs your own words:
+
+- **Which program starts the agents.** The tool has presets for `claude`, `codex`, `copilot`, `cursor`, `t3` and `t3-workflow`. I ran `claude`, `t3` and `t3-workflow` with live agents. The other three were never run. With the `claude` preset an agent may edit files and run any shell command, and the tool does not fence it into its working copy. You can make the command stricter.
+- **Which cards it may take.** The engine works only cards under the tags you name. With no tag named, it starts nothing, except the fix for a test that went red on your branch.
+- **How much it may spend.** A daily limit of agents, tokens or dollars. Without one, it goes on until the cards you agreed to are done.
+
+The **engine** is the part that then runs the board: it hands out batches, starts agents, lands work and calls reviews. It needs a process that outlives your agent's session. On Linux your agent starts it as a service of your user. Elsewhere it gives you one line to run in a terminal you keep open. The hub can drive every board too.
+
+The engine never invents work. When nothing you agreed to is left, it waits.
 
 ## What it costs
 
-Minions costs nothing of its own. Every agent is a run on your account, at your agent's price. How much of the work a reviewer reads is yours to choose, because review is paid in agent runs: [docs/review.md](docs/review.md).
+Minions costs nothing of its own. Every agent is a run on your account, at your provider's price. Minions has no service, no account and no key.
 
-Two of the seven trials as an example, each a board of six small tasks, on Haiku for workers and Sonnet for reviewers: one took 9 agent runs and 0.48 USD, the other 10 runs and 0.43 USD. A real repository will cost more for each run. [docs/trials.md](docs/trials.md) has every trial.
+Review is the expensive part. You choose how much of it you pay for: `fast`, `balanced` or `strict`, and a class for each risky card. [docs/review.md](docs/review.md) explains the choice.
+
+The numbers I have are from small trials with Claude Code, Haiku as the worker and Sonnet as the reviewer and the lead. Boards that started with three to six small cards cost between 0.18 and 0.98 USD each. The dearest one ran before the rule that a defect in the fix of a defect waits for you: its five cards grew to sixteen, and the reviews cost eight times the work. [docs/trials.md](docs/trials.md) has every trial. A real repository costs more per agent.
 
 ## What it puts on your machine
 
-| What | Where | When |
+| What | Where | How long |
 |---|---|---|
-| The plugin: instructions for your agent, the tool, three kinds of helper agent | your agent's plugins | It acts when you ask for it, or when a session starts in a folder that has a board. |
-| The board's record | `.minions/` in your repository. Git does not see it. | From your first task until you close the board. |
-| One branch and one working copy for each batch | your repository, and the folder `<repository>.minions/` beside it | Only while the batch is in work. Both are removed when it is merged. |
-| One merge commit for each batch | the branch your work lands on | After your test command passed. |
-| The board page | a local server on your machine | Only while you want to look. |
+| The plugin: the instructions for your agent, the tool, three helper agents (worker, reviewer, lead) and a hook that shows the board when a session starts | your agent's plugins | until you remove it |
+| The board's record | `.minions/` in the folder where the board started. Its own `.gitignore` keeps it out of git. | until you close the board |
+| A branch and a working copy for each batch | your repository, and a folder `<repository>.minions/` beside it | while the batch is in work. Both go once it lands. |
+| One merge commit for each batch | your branch | for good, like any commit |
+| The board page | a server on `127.0.0.1` | while you want to look |
+| The hub's settings | `~/.config/minions/settings.json` (`%APPDATA%\minions` on Windows) | only when you use the hub |
 
-- **It never pushes your work and never releases.** Those stay yours, and so do your pull requests and your CI. The one push it makes is a shared board's own record, and only after you allow it.
-- **Nothing leaves your machine** except what your agents send to their own provider. There is no service, no key and no account.
+The engine removes what ended work left behind: working copies, branches and temporary folders. It does that after a crash too. Without the engine, `minions tidy` does the same.
 
-## What it does not do, and how far it was tested
+By default it pushes nothing to your remote. It pushes only when you turn that on: batches as pull requests (`deliver pr`), your branch to a branch of your choice for CI (`push.branch`), or a shared board's record (`sync.push`). Your agents talk to their own provider. Apart from what you turn on here, Minions sends nothing anywhere.
 
-- **It does not prove who is typing.** Agents and you are the same user of the machine, so the record of your decisions is something you can read, not a lock.
-- **It does not stop sabotage.** A worker cannot approve its own work by accident. One that sets out to can, because nothing on your machine tells one agent from another.
-- **It writes no tests for you.** Without a test command, work is merged unchecked by a machine, and the board says so.
-- **Tested:** the tool's own tests pass on Windows, Linux and macOS. With real agents, all through Claude Code, there were seven trials on small projects on Linux and one on macOS. Two of the seven ran on the tool's own repository, and that board then carried a day of the tool's own development: 81 cards were done under it by the end of that day, the two trials included.
-- **Not tried:** work longer than minutes, a batch of more than five cards, a slow or flaky test suite, a restart in the middle, a board shared by a team, live agents on Windows, and Codex, Copilot CLI or Cursor as the agent.
+## What it does not do
+
+- **It cannot tell you from an agent.** You and your agents are one user of the machine. The words recorded in your name show you what was decided. They lock nothing.
+- **It does not stop an agent that wants to cheat.** A worker cannot hand in a verdict on its own batch, because the reviewer's code never reaches it. An agent set on getting around the tool could still find a way.
+- **It writes no tests for you.** It runs the ones you have.
+- **It does not read your tracker, mail or meetings.** A session of yours can do that and file cards through the tool.
+
+## How far it was tried
+
+- **The tool's own tests** pass on Linux, macOS and Windows, on every push.
+- **Seven trials** with real agents through Claude Code, on 4 December 2026, on Linux. They found faults of the tool, and I fixed them. One more trial ran on macOS. [docs/trials.md](docs/trials.md) tells each one.
+- **Its own development.** I have built Minions on a Minions board since 4 December 2026. By 11 December that board held 1,141 finished cards and 774 landed batches, from 2,974 agent runs. Its engine starts each agent as a T3 Code thread running Claude Code.
+- **Never tried:** a live agent on Windows; Codex, Copilot CLI or Cursor starting agents for the engine; a board shared by a team.
 
 ## More
 
+- [docs/guide.md](docs/guide.md): what your agent runs behind the conversation, boards over several repositories, the hub, pull requests and CI.
 - [docs/review.md](docs/review.md): how much is reviewed, and how you choose.
+- [docs/platforms.md](docs/platforms.md): Codex, Copilot CLI, Cursor and T3 Code, step by step.
 - [docs/trials.md](docs/trials.md): each trial and what it changed.
-- [docs/platforms.md](docs/platforms.md): Codex, GitHub Copilot CLI, Cursor and T3 Code, and what was checked on each.
-- [docs/guide.md](docs/guide.md): behind the conversation. What your agent runs, for the curious and for agents.
+- [docs/board-interface.md](docs/board-interface.md): the board page, screen by screen.
+- [docs/spec.md](docs/spec.md): the full specification the tool is built and tested against.
+- [CHANGELOG.md](CHANGELOG.md): what changed in each version.
 
-To remove it: `claude plugin uninstall minions@minions-marketplace`, then `claude plugin marketplace remove minions-marketplace`. To end a board, tell your agent to close it.
+To remove it from Claude Code: `claude plugin uninstall minions@minions-marketplace`, then `claude plugin marketplace remove minions-marketplace`. Close your boards first: a board left open keeps its `.minions/` folder.
 
 ## License
 
-MIT. Made by [Krzysztof Dudek](https://github.com/krzysztofdudek). Questions and problems: [open an issue](https://github.com/krzysztofdudek/Minions/issues) and say what you asked for and what came back.
+MIT. Made by [Krzysztof Dudek](https://github.com/krzysztofdudek). For a question or a problem, [open an issue](https://github.com/krzysztofdudek/Minions/issues) and say what you asked for and what came back.
 
 ---
 
