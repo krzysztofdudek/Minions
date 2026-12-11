@@ -12,7 +12,7 @@ import { replaceable, ownProbes, twinFolder, twinLines } from './twins.mjs';
 import { backReason, rewriteParts } from './moves.mjs';
 import { decisionLine } from './views.mjs';
 import { tagArg } from './tags.mjs';
-import { reviewerRuns, stallText } from './engine.mjs';
+import { reviewerRuns, stallText, staleByHand } from './engine.mjs';
 import { cut, short, plural, Refusal, quote } from './util.mjs';
 import { inboxPath } from './input.mjs';
 import { CHANGELOG, GROUPS_TEXT, changelogText, hasChangelog } from './changelog.mjs';
@@ -778,7 +778,9 @@ export function leadSituation(ctx, lead) {
     let text;
     const since = batch?.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
     const died = batch ? [...b.agents.values()].filter((a) => a.ref === batch.id && a.role === 'worker' && a.n > since && a.state !== 'running' && isAttempt(a)) : [];
+    const byHand = !!batch && staleByHand(b, batch);
     if (usedRounds) text = `Batch B${batch.no} (cards ${cards.map((c) => c.no).join(' ')}) has used its ${rounds} review rounds.`;
+    else if (byHand) text = `Batch B${batch.no} (cards ${cards.map((c) => c.no).join(' ')}) was handed out by hand${batch.carrier ? ` to ${batch.carrier.name}` : ''}, and for ${b.config.get('stale')} min nothing came from it: no commit, no change in its checkout, no event. The engine starts no worker of its own on it until you decide: its carrier may still be at work, so look before you take it over.`;
     else if (batch && batch.state === 'open' && died.length) {
       text = `Batch B${batch.no} (cards ${cards.map((c) => c.no).join(' ')}): ${plural(died.length, 'worker')} ended without a report (last: ${died[died.length - 1].state}).`;
     } else {
@@ -789,6 +791,10 @@ export function leadSituation(ctx, lead) {
       cards,
       text,
       moves: [
+        ...(byHand ? [
+          `see whether ${batch.carrier ? batch.carrier.name : 'the worker it was handed to'} still works on it (its thread, its checkout ${batch.worktree ?? 'not taken yet'}); while it does, leave the batch alone: its next commit or report ends this call`,
+          `when nobody carries it any more, give it to the engine, which starts a fresh worker: ${ctx.cmd(`takeover B${batch.no} --why "…"`)}`,
+        ] : []),
         `hand it to a fresh worker with a changed approach: ${ctx.cmd(`takeover B${batch?.no} --why "…"`)}`,
         `propose smaller cards and ask the owner to swap them in: ${ctx.cmd(`add … --plain "…" --kind idea --from ${cards[0]?.no ?? '<card>'}`)}, then ${ownerAsk(ctx, `--blocks ${cards[0]?.no ?? '<n>'}`, '<the swap you propose, in plain words>?')}`,
         `ask the owner: ${ownerAsk(ctx)}`,

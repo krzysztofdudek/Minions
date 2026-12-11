@@ -1845,6 +1845,8 @@ export function feedLine(b, e) {
     case 'remote.down': text = `${e.remote} cannot be reached${e.repo ? ` in ${e.repo}` : ''}: ${cut(e.said ?? '', 60)}`; level = 'warn'; break;
     case 'remote.up': text = `the remote answers again${e.repo ? ` in ${e.repo}` : ''}`; level = 'ok'; break;
     case 'push': text = e.state === 'pushed' ? `${short(e.commit)} pushed to ${e.remote}/${e.branch}` : e.state === 'refused' ? `${short(e.commit)} not pushed: ${e.remote}/${e.branch} holds commits ${e.target ?? 'the target'} lacks` : `${short(e.commit)} not pushed to ${e.remote}/${e.branch}: ${cut(e.said ?? '', 60)}`; level = e.state === 'pushed' ? 'ok' : e.state === 'refused' ? 'bad' : 'warn'; break;
+    case 'batch.stand': text = `${L(e.agent)} stood down on ${L(e.batch)}: ${e.carrier ?? 'its carrier'} carries it`; break;
+    case 'push.held': text = e.said ? `${short(e.commit)} held back from the branch: ${cut(e.said, 60)}` : `${short(e.commit)} no longer held back for GitHub`; level = e.said ? 'warn' : 'plain'; break;
     case 'ci': text = e.state === 'blind' ? `CI on ${e.branch} not followed: ${cut(e.said ?? '', 60)}` : e.state === 'ended' ? `CI of ${short(e.commit)} on ${e.branch} ended without a result${e.said ? `: ${cut(e.said, 60)}` : ''}` : `CI of ${short(e.commit)} on ${e.branch} ${e.state}`; level = e.state === 'green' ? 'ok' : e.state === 'red' ? 'bad' : 'warn'; break;
     case 'batch.retry': text = `${L(e.batch)}: the engine tries its landing again`; break;
     case 'engine': text = `engine ${e.on ? 'on' : 'off'}`; break;

@@ -110,6 +110,7 @@ export class Board {
     this.remotes = new Map();
     this.branchSettings = new Map();
     this.pushes = new Map();
+    this.pushHolds = new Map();
     this.sources = new Map();
     this.sifts = [];
     this.siftIdx = new Map();
@@ -2767,6 +2768,7 @@ const HANDLERS = {
       state: 'open', reports: [], marks: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
       green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at, result: e.result ?? 'merge', copyOf: e.copy_of ?? null, kept: null, sweep: null, looks: [], wakes: [], joined: [], left: [], blind: null,
       built: e.built ? { decisions: e.built.decisions ?? [], defaults: e.built.defaults ?? [] } : null,
+      carrier: e.carrier ? { name: e.carrier, n: e.n, at: e.at } : null, stands: [],
     });
     batch.prior = e.prior ?? null;
     for (const id of cards) {
@@ -2794,6 +2796,7 @@ const HANDLERS = {
   'batch.report'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
+    if (e.carrier && !batch.carrier) batch.carrier = { name: e.carrier, n: e.n, at: e.at };
     batch.reports.push({ n: e.n, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, test_rewrites: Array.isArray(e.test_rewrites) ? e.test_rewrites : [], probe_twins: Array.isArray(e.probe_twins) ? e.probe_twins : [], empty: !!e.empty, ruling: e.ruling ?? null, notes: e.notes ?? {}, links: Array.isArray(e.links) ? e.links : [] });
     batch.links = Array.isArray(e.links) ? e.links : [];
     batch.tip = e.tip ?? batch.tip;
@@ -2959,16 +2962,25 @@ const HANDLERS = {
     batch.branch = e.branch ?? null;
     batch.machine = e.machine ?? batch.machine;
     batch.adopted = { by: e.by, n: e.n, at: e.at };
+    if (e.carrier && !batch.carrier) batch.carrier = { name: e.carrier, n: e.n, at: e.at };
     touch(batch, e);
   },
   'batch.takeover'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
     batch.takeovers.push({ worker: e.worker, model: e.model ?? null, why: e.why ?? null, n: e.n, at: e.at, by: e.by, via: e.via ?? null, hand: !!e.hand });
+    batch.carrier = e.hand && e.carrier ? { name: e.carrier, n: e.n, at: e.at } : null;
     batch.worker = e.worker;
     batch.workers.push(e.worker);
     if (e.model) batch.model = e.model;
     if (batch.state === 'back' || batch.state === 'reported') batch.state = 'open';
+    touch(batch, e);
+  },
+  // the engine's agent stood down for the carrier: the hold is the carrier's again, and its stale time starts over
+  'batch.stand'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (!batch) return;
+    batch.stands.push({ agent: e.agent ?? null, carrier: e.carrier ?? null, note: e.note ?? null, n: e.n, at: e.at, by: e.by });
     touch(batch, e);
   },
   'batch.cancel'(b, e) {
@@ -3245,6 +3257,13 @@ const HANDLERS = {
   },
   push(b, e) {
     b.pushes.set(e.repo ?? '', { remote: e.remote, branch: e.branch, target: e.target ?? null, commit: e.commit, state: e.state, said: e.said ?? null, theirs: e.theirs ?? null, at: e.at, n: e.n });
+  },
+  // a hold for gh that cannot answer keeps the time it began until a push ends it; a hold for a run that goes ends it too
+  'push.held'(b, e) {
+    const key = e.repo ?? '';
+    const prev = b.pushHolds.get(key);
+    const open = !!prev?.said && prev.n > (b.pushes.get(key)?.n ?? 0);
+    b.pushHolds.set(key, { commit: e.commit, said: e.said ?? null, since: open && e.said ? prev.since : e.at, at: e.at, n: e.n });
   },
   gate(b, e) {
     b.gateRuns.push({ gate: e.gate, repo: e.repo ?? null, commit: e.commit ?? null, state: e.state, red: e.red ?? [], known: e.known ?? [], runs: e.runs ?? [], broke: e.broke ?? [], filed: e.filed ?? [], landings: e.landings ?? 0, n: e.n, at: e.at });

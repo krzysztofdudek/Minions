@@ -134,28 +134,50 @@ test('engine: a batch sent back for conflict markers gets no new worker until th
   assert.equal(e.json(['show', '1']).column, 'done');
 }));
 
-test('engine: a batch a session handed out by hand gets no second worker from the engine until it goes stale', withEnv({}, async (e) => {
+test('engine: a batch dispatched by hand to a carrier gets no agent from the engine over several rounds while it is not stale, and once stale none until a lead takes it over', withEnv({}, async (e) => {
   setup(e);
   e.ok(['engine', 'off', '--words', 'by hand']);
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'other', '--c', 'it works', '--area', 'b', '--words', 'w']);
-  e.ok(['dispatch', '1']);
+  e.ok(['dispatch', '1', '--carrier', 't3-thread-7']);
+  assert.equal(of(e, 'batch.open')[0].carrier, 't3-thread-7');
   e.ok(['engine', 'on', '--words', 'drive']);
   e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  const t1 = tick(e);
-  assert.doesNotMatch(t1, /started on B1/);
-  assert.match(t1, /B2 dispatched/);
-  await settle(e);
-  assert.doesNotMatch(tick(e), /started on B1/);
+  assert.match(tick(e), /B2 dispatched/);
+  for (let i = 0; i < 3; i++) {
+    assert.doesNotMatch(tick(e), /started on B1/);
+    await settle(e);
+  }
   assert.deepEqual(of(e, 'agent.start').map((a) => a.ref), [of(e, 'batch.open')[1].id]);
   const coming = e.json(['board']).next.find((x) => x.label === 'B1');
-  assert.match(coming.waits, /^the worker lead handed it to by hand, until it reports or goes stale/);
+  assert.match(coming.waits, /^the worker lead handed it to by hand, until it reports or goes stale \(\d+ min with no commit or event\); t3-thread-7 carries it$/);
   e.ok(['set', 'stale', '0']);
-  assert.match(tick(e), /A2 worker w1 started on B1/);
+  for (let i = 0; i < 2; i++) assert.doesNotMatch(tick(e), /started on B1/, 'stale, it waits for a lead to take it over');
+  assert.equal(of(e, 'agent.start').length, 1);
+  assert.match(e.ok(['next']), /B1 is stale: no agent, commit or event for 0 min; it was handed out by hand to t3-thread-7, so the engine starts no worker of its own on it until a lead takes it over/);
+  e.ok(['takeover', 'B1', '--why', 'the lead gives it to the engine']);
+  assert.match(tick(e), /A2 worker w1-2 started on B1/);
   await settle(e);
   tick(e);
   assert.equal(e.json(['show', 'B1']).state, 'landed');
+}));
+
+test('engine: a stale batch handed out by hand opens a lead call when a lead runner is set, and the lead brief says who carries it', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD_SEES), '--words', 'use the script']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['dispatch', '1', '--carrier', 't3-thread-7']);
+  assert.doesNotMatch(tick(e), /started on B1/);
+  e.ok(['set', 'stale', '0']);
+  const t = tick(e);
+  assert.match(t, /L1 escalated on B1/);
+  assert.doesNotMatch(t, /worker \S+ started on B1/);
+  await settle(e);
+  const brief = fs.readFileSync(path.join(e.dir, '..', 'brief-L1.txt'), 'utf8');
+  assert.match(brief, /Batch B1 \(cards 1\) was handed out by hand to t3-thread-7, and for 0 min nothing came from it/);
+  assert.match(brief, /see whether t3-thread-7 still works on it/);
+  assert.equal(of(e, 'agent.start').filter((a) => a.role === 'worker').length, 0);
 }));
 
 test('engine: a batch handed out by hand and then taken over is the engine\'s to start', withEnv({}, async (e) => {
@@ -193,7 +215,7 @@ test('engine: a batch a session handed out by hand that came back stays the sess
   assert.equal(of(e, 'agent.start').length, 0);
 }));
 
-test('engine: a batch that came back to a session goes to the engine once it is stale', withEnv({}, async (e) => {
+test('engine: a batch that came back to a session goes to the engine once it is stale and a lead takes it over', withEnv({}, async (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('bad.txt') ? 1 : 0);\n")}`]);
   e.ok(['set', 'runner.worker.cmd', runner(e, 'worker.mjs', `${HEAD}git('rm', '-q', 'bad.txt');\n${WORKER.slice(HEAD.length)}`), '--words', 'use the script']);
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
@@ -209,7 +231,9 @@ test('engine: a batch that came back to a session goes to the engine once it is 
   const driven = e.ok(['next']);
   fs.rmSync(server);
   assert.doesNotMatch(driven, /B1 came back/);
-  assert.match(tick(e), /A1 worker w1 started on B1/);
+  assert.doesNotMatch(tick(e), /started on B1/, 'stale, it waits for a lead');
+  e.ok(['takeover', 'B1', '--why', 'the lead gives it to the engine']);
+  assert.match(tick(e), /A1 worker w1-2 started on B1/);
   await settle(e);
   tick(e);
   assert.equal(e.json(['show', 'B1']).state, 'landed');
@@ -237,6 +261,61 @@ test('engine: a takeover with --hand keeps the batch with the session that took 
   assert.doesNotMatch(plain, /Raise a fresh agent/);
   assert.match(tick(e), /A2 worker w1-3 started on B1/);
   await settle(e);
+}));
+
+const STANDS = `${HEAD}${GO}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ cards: { 1: { state: 'stuck', note: 'another worker is at work in this checkout, so I changed nothing here' } } }));
+m('report', label);
+`;
+
+test('engine: an agent of the engine that hands in no work on a batch another worker carries by hand leaves the batch open with its cards, and the engine starts no other', withEnv({}, async (e) => {
+  setup(e, { worker: STANDS });
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  e.ok(['takeover', 'B1', '--worker', 'mine', '--hand', '--carrier', 't3-thread-9', '--why', 'the session carries it']);
+  go(e, 'B1');
+  await settle(e);
+  const x = e.json(['show', 'B1']);
+  assert.equal(x.state, 'open', 'not cancelled');
+  assert.equal(of(e, 'batch.cancel').length, 0);
+  assert.equal(of(e, 'batch.report').length, 0, 'the empty report is not the batch\'s report');
+  const [stand] = of(e, 'batch.stand');
+  assert.equal(stand.carrier, 't3-thread-9');
+  assert.match(stand.note, /another worker is at work/);
+  assert.equal(e.json(['show', '1']).column, 'doing');
+  for (let i = 0; i < 2; i++) assert.doesNotMatch(tick(e), /started on B1/);
+  assert.equal(of(e, 'agent.start').length, 1);
+  assert.match(e.json(['board']).next.find((n) => n.label === 'B1').waits, /; t3-thread-9 carries it$/);
+}));
+
+const SILENT = `${HEAD}${GO}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ cards: {}, not_covered: 'another worker is at work in this checkout' }));
+m('report', label);
+`;
+
+test('engine: an agent of the engine whose report names no card, on a batch another worker carries by hand, cancels nothing; on a batch nobody carries it ends the batch as before', withEnv({}, async (e) => {
+  setup(e, { worker: SILENT });
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'other', '--c', 'it works', '--area', 'b', '--words', 'w']);
+  const t = tick(e);
+  assert.match(t, /A1 worker w1 started on B1/);
+  assert.match(t, /A2 worker w2 started on B2/);
+  e.ok(['takeover', 'B1', '--worker', 'mine', '--hand', '--carrier', 't3-thread-9', '--why', 'the session carries it']);
+  go(e, 'B1');
+  go(e, 'B2');
+  await settle(e);
+  assert.equal(e.json(['show', 'B1']).state, 'open');
+  assert.equal(e.json(['show', '1']).column, 'doing');
+  assert.equal(e.json(['show', 'B2']).state, 'cancelled', 'nobody carries B2 by hand');
+}));
+
+test('engine: on a batch nobody carries by hand, a report of the engine\'s own agent that hands in no work is the batch\'s report as before', withEnv({}, async (e) => {
+  setup(e, { worker: STANDS });
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  go(e, 'B1');
+  await settle(e);
+  assert.equal(of(e, 'batch.report').length, 1);
+  assert.equal(of(e, 'batch.stand').length, 0);
+  assert.equal(of(e, 'question').length, 1, 'its stop goes to the lead');
 }));
 
 test('engine: a takeover with the engine on and nothing driving it says so and names how to start one', withEnv({}, async (e) => {
