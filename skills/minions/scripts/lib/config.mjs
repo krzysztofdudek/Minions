@@ -237,9 +237,9 @@ export class Config {
   deliversAnyPr() {
     return this.get('deliver') === 'pr' || Object.entries(this.raw).some(([k, e]) => /^deliver\.(?!remote$)/.test(k) && e.value === 'pr');
   }
-  // a line a preset wrote names it in the record: one without the name is the owner's, except a default presets shipped before (RETIRED), which a board still holding takes the current default for
+  // his words in the last set make a line his: one a preset named, one with no words (older presets wrote those), and a default presets shipped before (RETIRED) are replaced
   ownChoice(key) {
-    return this.has(key) && !this.raw[key].preset && !RETIRED.includes(this.raw[key].value);
+    return this.has(key) && !this.raw[key].preset && !!this.raw[key].words && !RETIRED.includes(this.raw[key].value);
   }
   review(cls) {
     return this.get(`review.${cls}`);

@@ -154,3 +154,14 @@ test('difficulty: a line the owner set stays, and is named, when a preset ships 
   for (const [d, v] of Object.entries(owned)) assert.equal(config[`agents.worker.${d}`], v);
   assert.equal(config['agents.reviewer.hard'], PRESETS['t3-workflow'].table.hard);
 }));
+
+test('difficulty: a line an older preset wrote, with neither its name nor the owner\'s words, is replaced; the line the owner set with his words is kept and named', withEnv({}, (e) => {
+  e.ok(['init', 'g', ...words]);
+  const older = DIFFICULTIES.map((d, i) => ({ id: `older.${i + 1}`, n: 900 + i, at: '2026-01-01T00:00:00.000Z', do: 'config', key: `agents.worker.${d}`, value: `old-${d} effort=low` }));
+  fs.writeFileSync(path.join(e.dir, '.minions', 'events', 'older.jsonl'), older.map((x) => `${JSON.stringify(x)}\n`).join(''));
+  e.ok(['set', 'agents.worker.hard', 'mine effort=high', ...words]);
+  assert.match(e.ok(['runner', 'preset', 'claude', ...words]), /^kept as you set them: agents\.worker\.hard$/m);
+  const config = e.json(['config']);
+  assert.equal(config['agents.worker.hard'], 'mine effort=high');
+  for (const d of ['mechanical', 'ordinary', 'hardest']) assert.equal(config[`agents.worker.${d}`], PRESETS.claude.table[d], d);
+}));
