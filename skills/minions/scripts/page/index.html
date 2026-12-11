@@ -1403,6 +1403,7 @@ function queueItem(w) {
   else if (w.kind === 'refs') id = 'refs';
   else if (w.kind === 'idea') id = 'idea-' + w.label;
   else if (w.kind === 'change') id = 'change-' + w.label;
+  else if (w.kind === 'reprove') id = 'reprove-' + w.label;
   else id = w.release ? 'B' + w.label : 'ideas';
   const held = w.kind === 'question' ? (w.cards || []) : w.kind === 'tick' && w.card ? [w.card] : w.release || w.kind === 'away' || w.kind === 'markers' || w.kind === 'merge' || (w.kind === 'stalled' && w.review.kind === 'batch') ? (w.cards || []) : [];
   const assumed = w.kind === 'question' && !!(w.default || (w.parts && w.parts.complete && w.parts.waits && w.parts.waits.kind === 'meanwhile'));
@@ -2001,7 +2002,7 @@ function renderHeader() {
   }
 }
 
-const KIND = { task: ['Your task', 'check'], stop: ['Work stopped', 'pause'], question: ['Question', 'question'], tick: ['Your tick', 'tick'], idea: ['Idea', 'ideas'], merge: ['To merge', 'check'], look: ['Shown result', 'check'], change: ['Change above', 'ideas'] };
+const KIND = { task: ['Your task', 'check'], stop: ['Work stopped', 'pause'], question: ['Question', 'question'], tick: ['Your tick', 'tick'], idea: ['Idea', 'ideas'], merge: ['To merge', 'check'], look: ['Shown result', 'check'], change: ['Change above', 'ideas'], reprove: ['To re-prove', 'tick'] };
 function kindOf(w) { return w.tick ? 'tick' : KIND[w.kind] ? w.kind : 'question'; }
 function itemName(w) { return w.stop ? (w.stop === 'engine' ? 'engine' : w.stop === 'credit' ? 'credit' : w.name || w.label) : w.name || w.label || w.item || ''; }
 function itemTitle(w) {
@@ -2053,6 +2054,7 @@ function meanwhileText(w) {
   }
   if (w.kind === 'idea') return 'Nobody works on it until you accept it.';
   if (w.kind === 'change') return 'Until you answer, the earlier text holds.';
+  if (w.kind === 'reprove') return 'It stays delivered, but the release waits until it is proven again.';
   if (w.kind === 'task') return held ? cap(held.toLowerCase()) + ' until it is done.' : 'Nothing waits for it.';
   if (w.kind === 'merge') return w.held.length ? cardsWord(w.held) + (w.held.length === 1 ? ' lands' : ' land') + ' once it is merged.' : 'Nothing else waits for it.';
   if (w.stop) { const n = w.held.length; return n ? plural(n, 'card') + ' in Ready and in work ' + (n === 1 ? 'waits' : 'wait') + ': ' + esc(heldText(w.held.slice(0, 3))) + (n > 3 ? ' and ' + (n - 3) + ' more' : '') + '.' : 'Nothing waits.'; }
@@ -2063,6 +2065,7 @@ function whyHtml(w) {
   if (w.kind === 'question' && w.parts && w.parts.complete && w.parts.context) return '<section class="sec"><h3 class="lbl">' + (w.tick ? 'Why' : 'What it is about') + '</h3><p data-k="ctx">' + esc(w.parts.context) + '</p></section>';
   if (w.kind === 'idea') return '<section class="sec"><h3 class="lbl">Why</h3><p data-k="idea-title">Card ' + esc(w.card) + ': ' + esc(w.title) + '</p>' + (w.why ? '<p class="muted" data-k="idea-why">' + esc(w.why) + '</p>' : '') + '</section>';
   if (w.kind === 'task') return '<section class="sec"><h3 class="lbl">Why</h3><p data-k="task-why">' + (w.plain ? 'Card ' + esc(w.task) + ': ' + esc(w.title) + '. ' : '') + esc(w.why || 'Only you can do it.') + (w.proposed ? ' <span class="muted">Proposed by ' + esc(whoText(w.by) || 'an agent') + '.</span>' : '') + '</p></section>';
+  if (w.kind === 'reprove') return '<section class="sec"><h3 class="lbl">Why</h3><p data-k="reprove-why">Requirement ' + esc(w.card) + ' was delivered, and a later change reached it: ' + esc(w.cause) + '. It waits for ' + esc(w.waitsFor) + '.</p></section>';
   if (w.kind === 'look') return '<section class="sec"><h3 class="lbl">Why</h3><p data-k="look-why">' + esc(w.title) + ' is done. Its result stays on the branch ' + esc(w.branch) + ' until you have looked at it.</p></section>';
   if (w.kind === 'merge') return '<section class="sec"><h3 class="lbl">Why</h3><p>Its checks passed and it can be merged' + (w.look ? ': ' + lookHtml(w.lookParts, w.look) : '') + '. Nobody merges it but you.</p></section>';
   if (w.stop === 'credit') { const h = w.hold, here = (iso) => (sameDay(ms(iso), now()) ? '' : dayLabel(ms(iso)) + ' ') + clock(ms(iso)); return '<section class="sec"><h3 class="lbl">Why</h3><p>' + esc(cap(String(h.unzoned || '').replace(/\{(since|next|to)\}/g, (all, k) => (h[k] ? here(h[k]) : all)))) + '.</p></section>'; }
