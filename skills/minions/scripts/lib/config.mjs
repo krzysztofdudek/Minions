@@ -1,7 +1,7 @@
 import { OUTPUTS } from './agentlog.mjs';
 import { parseEntry } from './agents.mjs';
 import { canonTag, tagProblem } from './tags.mjs';
-import { RETIRED } from './presets.mjs';
+import { OLDER_PRESET_WORDS, RETIRED } from './presets.mjs';
 
 export const PRESETS = {
   fast: { routine: 'none', standard: 'none', critical: 'before' },
@@ -237,9 +237,9 @@ export class Config {
   deliversAnyPr() {
     return this.get('deliver') === 'pr' || Object.entries(this.raw).some(([k, e]) => /^deliver\.(?!remote$)/.test(k) && e.value === 'pr');
   }
-  // his words in the last set make a line his: one a preset named, one with no words (older presets wrote those), and a default presets shipped before (RETIRED) are replaced
+  // his words in the last set make a line his: a line a preset named, one with no words, one with only an older preset's words (OLDER_PRESET_WORDS), and a default presets shipped before (RETIRED) are replaced
   ownChoice(key) {
-    return this.has(key) && !this.raw[key].preset && !!this.raw[key].words && !RETIRED.includes(this.raw[key].value);
+    return this.has(key) && !this.raw[key].preset && !!this.raw[key].words && !OLDER_PRESET_WORDS.includes(this.raw[key].words) && !RETIRED.includes(this.raw[key].value);
   }
   review(cls) {
     return this.get(`review.${cls}`);

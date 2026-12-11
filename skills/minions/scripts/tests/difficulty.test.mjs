@@ -158,3 +158,15 @@ test('difficulty: a line an older preset wrote, with neither its name nor the ow
   assert.equal(config['agents.worker.hard'], 'mine effort=high');
   for (const d of ['mechanical', 'ordinary', 'hardest']) assert.equal(config[`agents.worker.${d}`], PRESETS.t3.table[d], d);
 }));
+
+test('difficulty: a line an older preset wrote with only its own words, such as "use claude", and no mark is replaced; the owner\'s words keep a line', withEnv({}, (e) => {
+  e.ok(['init', 'g', ...words]);
+  const phrases = ['use claude', 'use codex', 'use copilot', 'use cursor', 'use t3', 'use t3-workflow'];
+  const older = phrases.map((w, i) => ({ id: `older.${i + 1}`, n: 900 + i, at: '2026-01-01T00:00:00.000Z', do: 'config', key: `agents.${i < DIFFICULTIES.length ? 'worker' : 'reviewer'}.${DIFFICULTIES[i % DIFFICULTIES.length]}`, value: `old-${i} effort=low`, words: w }));
+  fs.writeFileSync(path.join(e.dir, '.minions', 'events', 'older.jsonl'), older.map((x) => `${JSON.stringify(x)}\n`).join(''));
+  e.ok(['set', 'agents.reviewer.hard', 'mine effort=high', ...words]);
+  assert.match(e.ok(['runner', 'preset', 't3', ...words]), /^kept as you set them: agents\.reviewer\.hard$/m);
+  const config = e.json(['config']);
+  assert.equal(config['agents.reviewer.hard'], 'mine effort=high');
+  for (const x of older) assert.equal(config[x.key], PRESETS.t3.table[x.key.split('.')[2]], x.key);
+}));

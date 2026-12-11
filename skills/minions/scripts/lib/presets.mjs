@@ -7,6 +7,9 @@ export const RETIRED = [
   'claude-haiku-5-5 provider=claudeAgent effort=low', 'claude-opus-5-5 provider=claudeAgent effort=max',
 ];
 
+// words an older version gave its runner preset, one 'use <platform>' for each platform it had: a line with only these words came from that version, not from the owner
+export const OLDER_PRESET_WORDS = ['use claude', 'use codex', 'use copilot', 'use cursor', 'use t3', 'use t3-workflow'];
+
 const T3_TABLE = {
   mechanical: 'claude-haiku-5-5 provider=claudeAgent effort=medium',
   ordinary: 'claude-haiku-5-5 provider=claudeAgent effort=max',
