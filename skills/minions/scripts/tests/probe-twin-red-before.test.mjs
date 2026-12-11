@@ -36,7 +36,7 @@ test('a twin of a probe repair under a release tag, on a board that lists no tag
   assert.deepEqual(events.filter((x) => x.do === 'run' && String(x.cmd).includes('about-us.mjs')).map((x) => x.id), [p.red, p.green]);
 }));
 
-test('a twin of a probe repair under a tag that twins.unproven lists lands with nothing run in the checkout of its commit: the record and the review brief say its red-before is not proven', withEnv({}, (e) => {
+test('a twin of a probe repair under a tag that twins.unproven lists is accepted with nothing run in the checkout of its commit, neither red nor green: the record and the review brief say its red-before is not proven and that GitHub is the only green', withEnv({}, (e) => {
   const { before, report } = repairOfAboutPage(e);
   e.ok(['set', 'twins.unproven', TAG, '--words', 'probe repairs under this tag land without a red-before']);
   const accepted = report();
@@ -47,12 +47,13 @@ test('a twin of a probe repair under a tag that twins.unproven lists lands with 
   const [p] = events.filter((x) => x.do === 'batch.report').at(-1).probe_twins;
   assert.equal(p.unproven, true);
   assert.equal(p.red, null);
+  assert.equal(p.green, null);
   assert.equal(p.at, before);
-  assert.deepEqual(events.filter((x) => x.do === 'run' && String(x.cmd).includes('about-us.mjs')).map((x) => x.id), [p.green]);
+  assert.deepEqual(events.filter((x) => x.do === 'run' && String(x.cmd).includes('about-us.mjs')), []);
 
   const r = e.ok(['review', 'B1']);
   const vb = e.ok(['brief', 'V1']);
-  assert.match(vb, /^- P1 of card 1, a card of B1 itself: was `node \{probes\}\/p\/about\.mjs`; now `node \{probes\}\/B1\/about-us\.mjs`: red-before not proven: nothing ran at \w+, because a tag of its card is listed in twins\.unproven; judge the twin by reading it, green on the tip/m);
+  assert.match(vb, /^- P1 of card 1, a card of B1 itself: was `node \{probes\}\/p\/about\.mjs`; now `node \{probes\}\/B1\/about-us\.mjs`: red-before and green not run here: nothing ran at \w+, because a tag of its card is listed in twins\.unproven; GitHub's test run is the only green; judge the twin by reading it; why:/m);
   inbox(e, 'V1', { findings: [], covered: 'the twin guards what the page says', not_covered: 'nothing' });
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(r)]), /^B1 landed at /m);
 
