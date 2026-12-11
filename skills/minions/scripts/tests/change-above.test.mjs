@@ -94,7 +94,7 @@ test('until the owner answers, the earlier text holds; the session applies alone
   brief = e.ok(['brief', 'B2'], { cwd: wt });
   assert.match(brief, /round the total once per line/);
 
-  assert.match(e.ok(['prune', 'drop', 'X1', '--why', 'the shop sells credit notes after all']), /^X1 dropped: nothing is pruned by it, and the lines quoted onto it hold nothing now$/m);
+  assert.match(e.ok(['prune', 'drop', 'X1', '--why', 'the shop sells credit notes after all', '--words', 'tak, sklep sprzedaje']), /^X1 dropped: nothing is pruned by it, and the lines quoted onto it hold nothing now$/m);
   assert.deepEqual(e.json(['list', 'prunings']).prunings, []);
   assert.match(e.ok(['show', 'X1']), /^dropped by .* on .*: the shop sells credit notes after all$/m);
   assert.match(e.run(['prune', 'drop', 'X1', '--why', 'again']).err, /X1 is dropped already/);

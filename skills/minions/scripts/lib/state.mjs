@@ -2610,7 +2610,7 @@ const HANDLERS = {
     const p = b.prunings.get(e.pruning);
     if (!p?.proposed) return;
     p.proposed = false;
-    p.dropped = { by: e.by, why: e.why ?? null, words: e.words ?? null, n: e.n, at: e.at };
+    p.dropped = { by: e.by, why: e.why ?? null, words: e.words ?? null, withdrawn: !!e.withdrawn, n: e.n, at: e.at };
   },
   // a finding or a proposed requirement that fell under a pruning: it is closed there, and the pruning counts it
   'prune.knock'(b, e) {
