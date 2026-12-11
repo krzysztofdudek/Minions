@@ -55,14 +55,14 @@ export function parseCards(ctx, tokens, { all, what = 'cards', allowEmpty = fals
   return out;
 }
 
-export const SELECTOR_HOW = 'kind:, area:, tag:, by:, class:, ref: or from:remark, every part of the selector holding together';
+export const SELECTOR_HOW = 'kind:, area:, tag:, by:, class:, ref:, state:agreed or from:remark, every part of the selector holding together';
 
 // A selector reads as the --accepts of a rule: every part holds for the card. Dropped cards are never in it.
 export function selectCards(ctx, raw, { what = 'cards' } = {}) {
   const parts = String(raw ?? '').trim().split(/\s+/).filter(Boolean);
   if (!parts.length) throw new UsageError('--select needs a selector, such as "kind:requirement area:billing"', ctx.retry('--select "<selector>"', { drop: ['select'] }));
   for (const p of parts) {
-    if (!/^(kind|area|tag|by|class|ref):.+/.test(p) && p !== 'from:remark') throw new Refusal(`selector ${p} means nothing: use ${SELECTOR_HOW}; nothing is recorded`, ctx.retry('--select "<selector>"', { drop: ['select'] }));
+    if (!/^(kind|area|tag|by|class|ref):.+/.test(p) && p !== 'from:remark' && p !== 'state:agreed') throw new Refusal(`selector ${p} means nothing: use ${SELECTOR_HOW}; nothing is recorded`, ctx.retry('--select "<selector>"', { drop: ['select'] }));
   }
   const selector = parts.map((p) => (p.startsWith('tag:') ? 'tag:' + tagArg(ctx, p.slice(4)) : p)).join(' ');
   const b = ctx.board();
