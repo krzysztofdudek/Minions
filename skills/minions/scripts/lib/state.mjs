@@ -2760,6 +2760,17 @@ const HANDLERS = {
     const words = new Map([...(s.context?.text ?? []), ...(e.text ?? [])].map((t) => [sameLine(t), t]));
     s.context = { day: e.day, copy: e.copy, text: [...words.values()], by: e.by, n: e.n, at: e.at };
   },
+  // a source overrides lines of another; naming the other again replaces what it overrode there, and no lines take it off
+  'source.override'(b, e) {
+    const s = b.sources.get(e.ref);
+    if (!s || !e.over) return;
+    const kept = (s.overrides ?? []).filter((o) => o.over !== e.over);
+    s.overrides = e.lines?.length ? [...kept, { over: e.over, day: e.day ?? null, copyN: e.copy ?? null, lines: e.lines, text: e.text ?? [], byLines: e.byLines ?? [], byText: e.byText ?? [], by: e.by, n: e.n, at: e.at }] : kept;
+  },
+  'source.under'(b, e) {
+    const s = b.sources.get(e.ref);
+    if (s) s.under = e.under ?? null;
+  },
   'source.copy'(b, e) {
     let s = b.sources.get(e.ref);
     if (!s) b.sources.set(e.ref, (s = { ref: e.ref, copies: [] }));

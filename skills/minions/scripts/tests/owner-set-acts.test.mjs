@@ -89,7 +89,8 @@ test('a named group of proposed prunings is put in force by one sentence, record
   assert.equal(e.json(['show', 'X1']).inForce, true);
   assert.equal(e.json(['show', 'X2']).inForce, true);
   assert.equal(e.json(['show', 'X3']).proposed, true, 'a pruning outside the group stays proposed');
-  assert.deepEqual(e.json(['owner']).words.find((w) => w.words === 'no paper at all').covered, ['X1', 'X2']);
+  const group = e.json(['owner']).words.find((w) => w.words === 'no paper at all');
+  assert.deepEqual([group.what, group.covered], ['pruning put in force', ['X1', 'X2']], 'one act, in plain words, naming both prunings');
   assert.match(e.run(['prune', '--group', 'paper', '--words', 'again']).err, /none waits for your words/);
   assert.match(e.run(['prune', '--group', 'nothing', '--words', 'w']).err, /no pruning is in the group nothing/);
 }));
