@@ -16,7 +16,7 @@ import { cut, short, secs, pidAlive, nowIso, Refusal, plural, lineDiff, dirLock,
 import { byRank, builtToEarlier, blockerText, agreedText, isProposal } from './state.mjs';
 
 const DIFF_LINES = 40;
-import { reachText, classText, askedTo, requirementText, notToWorker } from './cmd-board.mjs';
+import { reachText, classText, askedTo, requirementText, notToWorker, deliveryJson, reproveCause, reproveWaits } from './cmd-board.mjs';
 import { PICK_ROLES, pickText } from './agents.mjs';
 import { partsJson, partsLines } from './asked.mjs';
 import { lastLine } from './agentlog.mjs';
@@ -674,7 +674,7 @@ export function cmdShow(ctx) {
       for (const r of c.returns) out.push(`returned by the owner: "${r.words ?? r.why}"`);
       if (c.mark) out.push(`${c.mark}${c.markWhy ? `: ${c.markWhy}` : ''}`);
       if (c.doc) out.push(`document (${plural(c.doc.length, 'character')}):`, ...c.doc.split('\n').map((l) => `  ${l}`.trimEnd()));
-      json = { ...json, ...cardJson(ctx, c), holder, changelog: changelogJson(c), decisions: decisionsAboutJson(b, c), difficulty: c.difficulty, pick: c.pick ?? null, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null, stage: b.requirementStage(c), ownRequirement: b.boundaryOf(c).own, origin: originJson(b, c), pruned: b.prunedBy(c).map((p) => `X${p.no}`), places };
+      json = { ...json, ...cardJson(ctx, c), holder, changelog: changelogJson(c), decisions: decisionsAboutJson(b, c), difficulty: c.difficulty, pick: c.pick ?? null, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null, stage: b.requirementStage(c), ownRequirement: b.boundaryOf(c).own, origin: originJson(b, c), pruned: b.prunedBy(c).map((p) => `X${p.no}`), places, delivery: c.kind === 'requirement' ? deliveryJson(b.requirementState(c)) : null };
       break;
     }
     case 'batch': {
@@ -1434,6 +1434,14 @@ export function gate(ctx, tag) {
     const open = reqs.filter((x) => !x.delivered);
     if (open.length) reasons.push(`${plural(open.length, 'requirement')} not delivered`);
   }
+  const reproveAfterChecks = () => {
+    const again = requirementRows(ctx.board()).filter((x) => inScope(x.card) && x.state.reprove);
+    if (!again.length) return;
+    reasons.push(`${plural(again.length, 'delivered requirement')} to re-prove`);
+    lines.push(`to re-prove: ${again.length}, each changed by a landing after it was delivered (${ctx.m} show <requirement>)`);
+    for (const x of again.slice(0, 20)) lines.push(`  ${x.card.no} · ${cut(x.card.title, 60)} · ${reproveCause(x.state.reprove)} · waits for ${reproveWaits(x.state).join(', ')}`);
+    if (again.length > 20) lines.push(`  and ${again.length - 20} more: ${cut(again.slice(20).map((x) => x.card.no).join(' '), 300)}`);
+  };
   const owed = b.debt(null);
   const debt = tag ? { cards: 0, lines: 0 } : owed;
   if (tag) {
@@ -1483,6 +1491,7 @@ export function gate(ctx, tag) {
       lines.push(`${c.name} (${when}): RED at ${short(tip)} (R${r.no})`);
     } else lines.push(`${c.name} (${when}): green at ${short(tip)} (R${r.no})`);
   }
+  reproveAfterChecks();
   let pt = probesAtTip(ctx, tip);
   if (pt.unknown.length && tip && checkout()) {
     for (const p of pt.unknown) runProbe(ctx, p, tc, { expect: 'pass', where: 'target' });
@@ -1705,7 +1714,7 @@ export function boardJson(ctx) {
     },
     requirements: requirementRows(b).map((x) => ({
       ...cardJson(ctx, x.card), plain: x.card.plain ?? null, column: b.column(x.card), line: requirementText(b, x.card), done: x.done, seen: x.seen, delivered: x.delivered,
-      delivered_by: x.state.by, cut_finished: !!x.state.cutFinished, changed: x.state.changed, diff: x.state.changed ? lineDiff(x.card.agreed.text, agreedText(x.card)).slice(0, DIFF_LINES) : [],
+      delivered_by: x.state.by, delivery: deliveryJson(x.state), cut_finished: !!x.state.cutFinished, changed: x.state.changed, diff: x.state.changed ? lineDiff(x.card.agreed.text, agreedText(x.card)).slice(0, DIFF_LINES) : [],
       cut: x.cut.map((c) => ({ no: c.no, title: c.title, column: b.column(c), earlier: x.state.earlier.includes(c) })),
     })),
     order: b.wholeOrder().map((c) => c.no),

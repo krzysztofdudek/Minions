@@ -9,6 +9,7 @@ import { proposeChange, waitsAsProposal, replayArgv, touchOf, touchLines, counts
 import { linesText } from './sources.mjs';
 import { proposalSay } from './foryou.mjs';
 import { git } from './git.mjs';
+import { deliveryJson } from './cmd-board.mjs';
 
 const NONE = 'nothing is recorded';
 
@@ -314,7 +315,7 @@ export function cmdRequirements(ctx) {
   const cardNode = (c) => {
     const again = seen.has(c.id);
     seen.add(c.id);
-    const node = { card: c.no, title: c.title, kind: c.kind, stage: b.requirementStage(c), column: b.column(c), pruned: b.prunedBy(c).map((p) => `X${p.no}`), prunings: prunesOn(c.id).map((p) => pruningJson(b, p)), children: [] };
+    const node = { card: c.no, title: c.title, kind: c.kind, stage: b.requirementStage(c), column: b.column(c), pruned: b.prunedBy(c).map((p) => `X${p.no}`), prunings: prunesOn(c.id).map((p) => pruningJson(b, p)), delivery: c.kind === 'requirement' ? deliveryJson(b.requirementState(c)) : null, children: [] };
     if (again) return { ...node, again: true };
     node.children = b.ledTo(c).filter(live).map(cardNode);
     return node;
@@ -357,7 +358,7 @@ export function cmdRequirements(ctx) {
   const walk = (n, depth) => {
     const pad = '  '.repeat(depth);
     if (n.tag) lines.push(`${pad}tag ${n.tag}`);
-    else lines.push(`${pad}${n.card} · ${cut(n.title, 80)} · ${n.kind === 'requirement' ? `requirement, ${n.pruned.length ? `pruned by ${n.pruned.join(' ')}` : n.stage}` : n.pruned.length ? `${n.column}, pruned by ${n.pruned.join(' ')}` : n.column}${n.again ? ' (shown above)' : ''}`);
+    else lines.push(`${pad}${n.card} · ${cut(n.title, 80)} · ${n.kind === 'requirement' ? `requirement, ${n.pruned.length ? `pruned by ${n.pruned.join(' ')}` : n.stage}${deliveredWords(n.delivery)}` : n.pruned.length ? `${n.column}, pruned by ${n.pruned.join(' ')}` : n.column}${n.again ? ' (shown above)' : ''}`);
     for (const p of n.prunings) lines.push(`${pad}  ${p.label} pruned ${p.kind}: ${cut(p.what, 80)} (why: ${cut(p.why, 80)})${p.knocks ? ` · knocked on ${p.knocks}` : ''}`);
     for (const c of n.children) walk(c, depth + 1);
   };
@@ -367,23 +368,92 @@ export function cmdRequirements(ctx) {
   lines.forEach((l) => ctx.out(l));
 }
 
+function deliveredWords(d) {
+  if (!d?.delivered) return '';
+  const at = (m) => `${m.day}${m.commit ? ` at ${m.commit.slice(0, 7)}` : ''}`;
+  return ` on ${at(d.delivered)}${d.reprove ? `, to re-prove since ${d.reprove.batch ?? 'a landing'}` : d.reproven ? `, proven again on ${at(d.reproven)}` : ''}`;
+}
+
 // The places of a requirement: the files changed by the commits of the cards that delivered it. A commit belongs to each card whose number starts its subject or one of its "; " parts, as a commit that serves two cards does; a merge belongs to no card.
 export function placesOf(ctx, r) {
   const b = ctx.board();
-  const delivered = [...b.cards.values()].filter((c) => c.kind !== 'requirement' && c.mark !== 'dropped' && b.isDone(c) && b.lineage(c).has(r.id));
+  const p = placesWith(b, r, deliverersOf(b).get(r.id) ?? [], logsOf(ctx));
+  return { files: p.files, cards: p.cards };
+}
+
+function deliverersOf(b) {
+  const out = new Map();
+  for (const c of b.cards.values()) {
+    if (c.kind === 'requirement' || c.mark === 'dropped' || !b.isDone(c)) continue;
+    for (const id of b.lineage(c)) {
+      if (id === c.id) continue;
+      if (!out.has(id)) out.set(id, []);
+      out.get(id).push(c);
+    }
+  }
+  return out;
+}
+
+function logsOf(ctx, at = new Map()) {
+  const b = ctx.board();
+  const kept = new Map();
+  return (repo) => {
+    const key = repo ?? null;
+    if (!kept.has(key)) {
+      const dir = ctx.repoDir(key, { quiet: true });
+      kept.set(key, dir ? filesByNumber(dir, at.get(key) ?? b.branchOf(key)) : null);
+    }
+    return kept.get(key);
+  };
+}
+
+function placesWith(b, r, delivered, logs) {
   const files = new Set();
   const cards = [];
+  const byRepo = new Map();
   for (const repo of new Set(delivered.map((c) => c.repo ?? null))) {
-    const dir = ctx.repoDir(repo, { quiet: true });
-    if (!dir) continue;
-    const byNo = filesByNumber(dir, b.branchOf(repo));
+    const byNo = logs(repo);
+    if (!byNo) continue;
+    const own = new Set();
     for (const c of delivered) {
       if ((c.repo ?? null) !== repo || !byNo.has(Number(c.no))) continue;
       cards.push(c.no);
-      for (const f of byNo.get(Number(c.no))) files.add(f);
+      for (const f of byNo.get(Number(c.no))) {
+        files.add(f);
+        own.add(f);
+      }
     }
+    byRepo.set(repo, own);
   }
-  return { files: [...files].sort(), cards: cards.sort((x, y) => x - y) };
+  return { files: [...files].sort(), cards: cards.sort((x, y) => x - y), byRepo };
+}
+
+// A requirement the change's own cards came from is left out: their landing counts in its proof already.
+export function reachedRequirements(ctx, { repo = null, cards = [], files = null, at = null }) {
+  const b = ctx.board();
+  const reqs = [...b.cards.values()].filter((c) => c.kind === 'requirement' && b.column(c) === 'delivered');
+  if (!reqs.length) return [];
+  const own = new Set(cards.flatMap((c) => [...b.lineage(c)]));
+  const logs = logsOf(ctx, at ? new Map([[repo ?? null, at]]) : new Map());
+  let changed = files;
+  if (!changed) {
+    const byNo = logs(repo) ?? new Map();
+    changed = cards.flatMap((c) => [...(byNo.get(Number(c.no)) ?? [])]);
+  }
+  const touched = new Set(changed);
+  const delivering = deliverersOf(b);
+  const out = [];
+  for (const r of reqs.sort((x, y) => x.no - y.no)) {
+    if (own.has(r.id)) continue;
+    const p = placesWith(b, r, delivering.get(r.id) ?? [], logs);
+    if (!p.files.length) {
+      out.push({ card: r, files: [], none: true });
+      continue;
+    }
+    const hit = [...(p.byRepo.get(repo ?? null) ?? [])].filter((f) => touched.has(f)).sort();
+    if (hit.length) out.push({ card: r, files: hit, none: false });
+  }
+  return out;
 }
 
 function filesByNumber(dir, branch) {

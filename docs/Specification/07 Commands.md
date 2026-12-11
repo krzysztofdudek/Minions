@@ -754,6 +754,7 @@ When no run of a part is known green on the target, the defect names no landing.
 `B460 landed and broke P42: filed card 820 at the top of Ready; landings go on`.
 While that card is open, the part is known and being fixed: a later run that finds it red files nothing (`known and being fixed: P42 by card 820`), and every worker's and reviewer's brief but the one that carries the card names it under `Red on the target, known and being fixed` (8.1, 8.2), so it is charged to nobody else.
 The release gate (`gate`) runs every gate whatever its setting, and a red one holds the release.
+After its checks it lists the delivered requirements to re-prove (6.1), each with the landing that reached it and what it waits for (`to re-prove: 2, each changed by a landing after it was delivered`), and they hold the release (`2 delivered requirements to re-prove`).
 
 ### 7.7.1 Delivery through pull requests
 
