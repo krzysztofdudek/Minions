@@ -2067,7 +2067,7 @@ export class Board {
     return [...this.probes.values()].filter((p) => {
       if (p.retired) return false;
       const c = this.cards.get(p.card);
-      if (!c || !this.isDone(c)) return false;
+      if (!c || !guardCards(p).some((id) => this.cards.get(id) && this.isDone(this.cards.get(id)))) return false;
       return repo === undefined || (c.repo ?? null) === (repo ?? null);
     });
   }
@@ -2226,6 +2226,10 @@ export function waitCards(l) {
 // the probes the last report replaces; one that guards a card of the batch counts only while the batch still has that card
 export function twinsOf(batch) {
   return (batch.reports.at(-1)?.probe_twins ?? []).filter((t) => !t.own || batch.active.includes(t.own));
+}
+
+export function guardCards(p) {
+  return [p.card, ...(p.attached ?? []).map((a) => a.card)];
 }
 
 export function twinText(twin) {
@@ -2812,7 +2816,7 @@ const HANDLERS = {
     b.cards.get(e.card)?.exhibits.push({ file: e.file, caption: e.caption ?? null, batch: e.batch ?? null, at: e.at, n: e.n, by: e.by, sha: e.sha ?? null, writer: splitId(e.id)[0], ...(e.board ? { board: e.board } : {}) });
   },
   'probe.add'(b, e) {
-    const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null, replaces: e.replaces ?? null, criterion: Number.isInteger(e.criterion) ? e.criterion : null, batch: e.batch ?? null, exclusive: false, repairs: [], unproven: e.unproven === true });
+    const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null, replaces: e.replaces ?? null, criterion: Number.isInteger(e.criterion) ? e.criterion : null, batch: e.batch ?? null, attached: [], exclusive: false, repairs: [], unproven: e.unproven === true });
     const green = e.green ? b.runs.get(e.green) : null;
     if (green && !green.probe) {
       green.probe = p.id;
@@ -2857,6 +2861,30 @@ const HANDLERS = {
     const moved = (f) => (f.path === e.from ? { ...f, path: e.to } : f);
     p.files = p.files.map(moved);
     p.repairs = p.repairs.map((r) => ({ ...r, files: r.files.map(moved) }));
+  },
+  'probe.attach'(b, e) {
+    const p = b.probes.get(e.probe);
+    if (!p) return;
+    const green = e.green ? b.runs.get(e.green) : null;
+    if (green && !green.probe) {
+      green.probe = p.id;
+      b.indexRun(green, ['probe']);
+    }
+    for (const card of e.cards ?? []) {
+      if (!b.cards.has(card) || guardCards(p).includes(card)) continue;
+      p.attached.push({ card, n: e.n, batch: e.batch ?? null, replaces: e.replaces ?? null });
+      b.cards.get(card).probes.push(p.id);
+    }
+  },
+  'probe.detach'(b, e) {
+    const p = b.probes.get(e.probe);
+    if (!p) return;
+    const gone = new Set((e.cards ?? []).filter((card) => card !== p.card));
+    p.attached = p.attached.filter((a) => !gone.has(a.card));
+    for (const card of gone) {
+      const c = b.cards.get(card);
+      if (c) c.probes = c.probes.filter((id) => id !== p.id);
+    }
   },
   'batch.open'(b, e) {
     const cards = e.cards ?? [];
