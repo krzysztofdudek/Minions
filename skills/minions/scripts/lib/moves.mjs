@@ -223,7 +223,7 @@ export function handedOut(b) {
 }
 
 export function handHeldText(b, x) {
-  return `the worker ${handHolder(b, x)?.by ?? x.by} handed it to by hand${x.carrier ? `, carried by ${x.carrier.name}` : ''}, until it reports or goes stale (${b.config.get('stale')} min with no commit or event); the engine starts no worker of its own on it until a lead takes it over`;
+  return `the worker ${handHolder(b, x)?.by ?? x.by} handed it to by hand, until it reports or goes stale (${b.config.get('stale')} min with no commit or event)${x.carrier ? `; ${x.carrier.name} carries it` : ''}`;
 }
 
 export function rewriteMoves(ctx) {
@@ -390,7 +390,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
   }
   for (const x of staleBatches(b).filter((y) => !ctx.awayBatch(y))) {
     const hand = handHolder(b, x);
-    if (hand) add(`B${x.no} is stale: handed out by hand${x.carrier ? ` to ${x.carrier.name}` : ''}, and no agent, commit or event for ${b.config.get('stale')} min; the engine starts no worker of its own on it until a lead takes it over`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: !!runnerOf(b, 'lead') });
+    if (hand) add(`B${x.no} is stale: no agent, commit or event for ${b.config.get('stale')} min; it was handed out by hand${x.carrier ? ` to ${x.carrier.name}` : ''}, so the engine starts no worker of its own on it until a lead takes it over`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: !!runnerOf(b, 'lead') });
     else add(`B${x.no} is stale: no agent, commit or event for ${b.config.get('stale')} min`, `${m} takeover B${x.no} --worker <name> --why "…"`, { engine: true });
   }
   for (const repo of b.debtRepos()) {
