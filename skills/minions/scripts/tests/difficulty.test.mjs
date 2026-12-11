@@ -153,8 +153,8 @@ test('difficulty: a line an older preset wrote, with neither its name nor the ow
   const older = DIFFICULTIES.map((d, i) => ({ id: `older.${i + 1}`, n: 900 + i, at: '2026-01-01T00:00:00.000Z', do: 'config', key: `agents.worker.${d}`, value: `old-${d} effort=low` }));
   fs.writeFileSync(path.join(e.dir, '.minions', 'events', 'older.jsonl'), older.map((x) => `${JSON.stringify(x)}\n`).join(''));
   e.ok(['set', 'agents.worker.hard', 'mine effort=high', ...words]);
-  assert.match(e.ok(['runner', 'preset', 'claude', ...words]), /^kept as you set them: agents\.worker\.hard$/m);
+  assert.match(e.ok(['runner', 'preset', 't3', ...words]), /^kept as you set them: agents\.worker\.hard$/m);
   const config = e.json(['config']);
   assert.equal(config['agents.worker.hard'], 'mine effort=high');
-  for (const d of ['mechanical', 'ordinary', 'hardest']) assert.equal(config[`agents.worker.${d}`], PRESETS.claude.table[d], d);
+  for (const d of ['mechanical', 'ordinary', 'hardest']) assert.equal(config[`agents.worker.${d}`], PRESETS.t3.table[d], d);
 }));
