@@ -134,6 +134,42 @@
   Rules on a tag reach the cards that came from a requirement under that tag, and rules on a card reach every card that came from it.
   A card that came from no requirement is its own requirement, and its criteria are its boundary: `requirements <card>` says so and lists them; for a card under requirements it names them, the nearest first.
   A requirement is `stale` while the newest copy of a source it quotes no longer holds a line it quoted (see `source`).
+  `requirements export <folder>` writes the tree as files, one Markdown file per requirement that is not dropped, named `<number> <title>.md`; a file of the folder that names a requirement under another name (renamed or dropped) is removed, and a file with no number yet is left for an import. A file reads:
+
+  ```
+  ---
+  no: 12
+  title: the total adds the lines
+  stage: agreed
+  parent: 7
+  tags: feature:x
+  refs: jira:ABC-12
+  change: C3
+  ---
+
+  ## For the owner
+
+  The total is the sum of the lines.
+
+  ## Why
+
+  …
+
+  ## Criteria
+
+  - [owner] every total is the sum of its lines
+
+  ## Quotes
+
+  - jira:ABC-12#3 · The total adds the lines.
+
+  ## Document
+
+  …
+  ```
+
+  The header holds `no` (absent on a requirement still to be filed), `title`, `stage` (the stage, and `in consideration` when it is there; only read by people), `parent` (the requirements it came from), `tags`, `refs` and `change` (a change above that waits on it, whose text the file holds; only read by people); a key without a value is left out. The sections come in that order and each only when it holds something; `Quotes` gives one line per quoted line of a source, its number in the newest copy and its text, and `Document`, the last, runs to the end of the file.
+  `requirements import <folder> [--dry]` reads the files and files what differs from the board, through the commands that file it by hand and their rules: a changed title, plain line, criteria or document of an agreed requirement is filed as a change above for the owner (`C3 proposed: the plain line of requirement 12 …`), whatever hangs under it; a change of anything else, or of a requirement not agreed yet, is an `edit`; a new file is filed with `add --kind requirement` and goes into consideration, then gets its number in its header and its name; a changed set of quoted lines is a `quote`. A file it disagrees with in a way it cannot settle (a header key or section it does not know, a parent that is no requirement, a quote whose text is not the line it names, two files with one number, a new requirement with no line for the owner, criteria, tags or a document the file takes away) is named with its line, and nothing is recorded. It drops no requirement that has no file, and it agrees nothing: `--words` is refused. `--dry` lists what it would file and records nothing. A step its command refuses stops it there; what came before is recorded, and an import of the same files goes on from there. After it each file it acted on is written again as `requirements export` writes it, so an export then equals the files, and an import of the same files records nothing.
   `requirements --undelivered [<card or tag>]` lists what is agreed and not delivered: each agreed or stale requirement (proposed, delivered and pruned ones are left out, and so is a card that is its own requirement, which is work already), where it hangs, and the cards cut from it with their columns, or that none is cut yet. The session proposes the cards for what is missing; a card starts on the owner's word.
 - `source <system>:<key> --file <path>|- [--day <YYYY-MM-DD>]`: keeps a copy of a source's text, which the session brings; the tool reads no outside system. `--day` is the day the text was copied (today by default; a later day is refused). It records `source.copy` and prints the line counts, and names each requirement the new copy makes stale.
   `show source <system>:<key>` reads back the newest copy, every line with words numbered as in the file and in one of five states: `quoted` (by an agreed, stale or delivered requirement or card), `pruned` (by a pruning in force, or a requirement a pruning reaches), `proposed` (only by a proposed requirement or a proposed pruning), `context` (marked by `quote context`: a line that asks for nothing) or `not decomposed yet`; then the requirements gone stale. A line is matched by its text, so a line that only moved keeps its state.
@@ -301,7 +337,7 @@ boundaries and rules for you:
   `list areas` prints every area a card names, once for each repository: how many of its cards stand in each column, and the open batch in it or `no batch open`.
   A batch is in the area of its first card.
 - `owner`: the owner's digest, in three parts.
-  First `waiting on you` (`waiting on you: nothing` when there is no question, own task or pull request to merge): the questions in the five parts, each with its command and under it its context, its options with what each leads to, the recommended one with why, what happens meanwhile and what there is to look at; each pull request that waits only on his merge (7.7.1); and each idea with a plain line that is not about work he commissioned, with `accept` and `drop` in his words. They are in the order of the page: the most cards held first, then questions, then pull requests, then ideas, the oldest first within each kind; then the pull requests to merge (7.7.1) and his own tasks under `what you do yourself:`.
+  First `waiting on you` (`waiting on you: nothing` when there is no question, own task or pull request to merge): the questions in the five parts, each with its command and under it its context, its options with what each leads to, the recommended one with why, what happens meanwhile and what there is to look at; each pull request that waits only on his merge (7.7.1); each delivered requirement to re-prove (6.1) whose own criteria wait for his tick (an `[owner]` criterion, or none of its own) or for a look (a `[see]` criterion), named by its number with what it waits for, the landing that reached it, `tick` or `see` to prove it again and `return` when it no longer holds (`1 · delivered requirement to re-prove, waits for your tick · <title> · B4 (card 7) reached it, since it has no places in code · its criteria: your tick of [owner] 1`; one whose own `[run]` checks prove it again waits on nobody); and each idea with a plain line that is not about work he commissioned, with `accept` and `drop` in his words. They are in the order of the page: the most cards held first, then questions, then pull requests, then ideas, the oldest first within each kind; then the pull requests to merge (7.7.1) and his own tasks under `what you do yourself:`.
   Each item starts with the name the board page shows for it (`Q31`; a tick, an idea and his own task the card's number; a pull request its batch) and ends with the line `he answers an agent with: Q31: 1 · Q31: 2 · Q31: <your words> · Q31: later`, what the owner may say in the chat for it; a tick asked as a question is printed under the card's number (`3 · your tick, asked as Q2: …`) with `tick`, `back <what is wrong>` and `later`. `--json` carries the same as `name` and `say` (`said`, `means`) on each item.
   Nothing put off until later (7.2) is listed there.
   Ticks, the ideas without a plain line and those about work he commissioned, cards in consideration, conflict markers, cards with no one reference, missing checkouts and stalled reviews are no items of his: whoever leads the board settles them or writes each up as a question to him (7.3).
