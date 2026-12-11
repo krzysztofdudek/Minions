@@ -7,7 +7,7 @@ import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME, whenText } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
-import { registerProbe, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, doubtedRepairProbe, moveProbe } from './probes.mjs';
+import { registerProbe, registerTest, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, doubtedRepairProbe, moveProbe } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
@@ -22,7 +22,7 @@ import { DIFFICULTIES, PICK_ROLES, parsePick, pickText } from './agents.mjs';
 import { decisionLine, laterTarget, showTag, untaggedNote } from './views.mjs';
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
-import { changedSinceAgreed, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs } from './state.mjs';
+import { changedSinceAgreed, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS } from './state.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText } from './changes.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay, short } from './util.mjs';
 import { unshownIds } from './waits.mjs';
@@ -550,7 +550,30 @@ export function reproveJson(r) {
 }
 
 export function deliveryJson(r) {
-  return { by: r.by, delivered: momentJson(r.deliveredAt), reprove: reproveJson(r), reproven: r.reproven ? { ...momentJson(r.reproven), by: r.reproven.by } : null };
+  return { by: r.by, delivered: momentJson(r.deliveredAt), reprove: reproveJson(r), reproven: r.reproven ? { ...momentJson(r.reproven), by: r.reproven.by } : null, tests: testsJson(r) };
+}
+
+const runItems = (r) => r.own.items.filter((x) => x.c.by === 'run');
+
+// each [run] criterion of a requirement with the tests of its own, and whether only the whole suite proves it, as it did for a requirement agreed before tests of their own
+export function testsJson(r) {
+  return runItems(r).map((x) => ({ criterion: x.index + 1, tests: (x.tests ?? []).map((p) => `P${p.no}`), proven: !!x.ok, wholeSuiteOnly: !!(x.suite && x.ok) }));
+}
+
+export function testsParts(r) {
+  const items = runItems(r);
+  const nos = (xs) => xs.map((x) => `[run] ${x.index + 1}`).join(', ');
+  const untested = items.filter((x) => !x.tests?.length);
+  const suite = untested.filter((x) => x.suite && x.ok);
+  return [...(untested.length ? [`no test of its own: ${nos(untested)}`] : []), ...(suite.length ? [`proven by the whole suite only: ${nos(suite)}`] : [])];
+}
+
+// agreeing a requirement asks for the test of each [run] criterion that has none
+export function testAsks(ctx, card) {
+  const b = ctx.board();
+  if (card.kind !== 'requirement' || !card.accepted || card.mark === 'dropped') return [];
+  const untested = runItems(b.requirementState(card)).filter((x) => !x.tests?.length);
+  return untested.map((x) => `[run] ${x.index + 1} of requirement ${card.no} has no test of its own: only a test that runs just what stands for it proves it, never the whole suite; attach it: ${ctx.m} probe ${card.no} "<a command that runs only that test file or test name>" --criterion ${x.index + 1}`);
 }
 
 export function requirementText(b, card) {
@@ -567,6 +590,7 @@ export function requirementText(b, card) {
     if (!r.own.checkable) parts.push("no [run] or [see] criterion of its own: only the owner's tick delivers it");
     else if (!r.own.ok) parts.push('its own criteria not proven on the target');
   }
+  parts.push(...testsParts(r));
   return parts.join(' · ');
 }
 
@@ -675,6 +699,7 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
       ...(inp.beyond ? { beyond: true } : {}),
       ...(inp.argues ? { argues: inp.argues } : {}),
       ...(inp.stops ? { stops: inp.stops } : {}),
+      ...(inp.kind === 'requirement' ? { tests: OWN_TESTS } : {}),
     };
     let probe = inp.probe;
     let probeNote = null;
@@ -721,6 +746,7 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
     results.push({ card, probeNote, joined });
     if (!silent) {
       ctx.out(cardLine(ctx, card));
+      testAsks(ctx, card).forEach((l) => ctx.out(l));
       if (probeNote) ctx.out(probeNote);
       joined.forEach((l) => ctx.out(l));
     }
@@ -1120,7 +1146,7 @@ export function cmdEdit(ctx) {
     probeLine = `P${r.probe.no} registered: red now (R${r.run.no})`;
   }
   const backs = [criteriaBack(ctx, card, set), wordingBack(ctx, card, set)].filter(Boolean);
-  if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set }, ...backs.map((x) => x.event)]);
+  if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set, ...(card.kind === 'requirement' || set.kind === 'requirement' ? { tests: OWN_TESTS } : {}) }, ...backs.map((x) => x.event)]);
   if (probeLine) ctx.out(probeLine);
   ctx.out(`${card.no} edited${keys.length ? `: ${keys.join(', ')}` : ''} · ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
   backs.forEach((x) => ctx.out(x.line));
@@ -1266,12 +1292,14 @@ export function cmdAccept(ctx) {
   const back = cards.filter((c) => c.accepted && c.considered);
   const again = cards.filter((c) => c.accepted && (changedSinceAgreed(c) || b.staleAbove(c).length));
   if (!todo.length && !back.length && !again.length) throw new Refusal(`card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} ${cards.length > 1 ? 'are' : 'is'} accepted already`, ctx.cmd('next'));
-  ctx.append([...(again.length ? [{ do: 'card.agree', cards: again.map((c) => c.id) }] : []), ...(todo.length || back.length ? [{ do: 'card.accept', cards: [...todo, ...back].map((c) => c.id), ...(intake ? { note: ctx.args.get('note') } : {}), ...(session ? { session: true } : {}), ...dayLine(ctx, intake) }] : [])]);
+  const tests = [...todo, ...back].some((c) => c.kind === 'requirement') ? { tests: OWN_TESTS } : {};
+  ctx.append([...(again.length ? [{ do: 'card.agree', cards: again.map((c) => c.id), tests: OWN_TESTS }] : []), ...(todo.length || back.length ? [{ do: 'card.accept', cards: [...todo, ...back].map((c) => c.id), ...(intake ? { note: ctx.args.get('note') } : {}), ...(session ? { session: true } : {}), ...tests, ...dayLine(ctx, intake) }] : [])]);
   const joined = todo.length ? joinRemarks(ctx, todo) : [];
   const nb = ctx.board();
   if (todo.length) {
     const now = todo.map((c) => nb.cards.get(c.id));
     ctx.out(`accepted ${todo.map((c) => c.no).join(' ')}: ${[...new Set(now.map((c) => nb.column(c)))].join(', ')} · ${classesText(now)}`);
+    now.forEach((c) => testAsks(ctx, c).forEach((l) => ctx.out(l)));
     joined.forEach((l) => ctx.out(l));
     now.filter((c) => !c.tags.length && nb.outsideEngine(c)).forEach((c) => ctx.out(untaggedNote(ctx, c)));
   }
@@ -1282,6 +1310,7 @@ export function cmdAccept(ctx) {
   for (const c of again) {
     const r = nb.requirementState(nb.cards.get(c.id));
     ctx.out(`agreed again ${c.no}: its title, plain line, criteria and document as they read now are the agreed text; its cards not started are free${r.cutFinished ? '' : `; cutting it is marked finished again once nothing more comes from the new text (${ctx.m} cut ${c.no} --finished --note "…")`}${r.earlier.length ? ` · built to the earlier text: ${r.earlier.map((x) => x.no).join(' ')}, until someone confirms each (${ctx.m} confirm ${r.earlier[0].no} --note "…")` : ''}`);
+    testAsks(ctx, nb.cards.get(c.id)).forEach((l) => ctx.out(l));
   }
 }
 
@@ -1444,11 +1473,39 @@ export function cmdProbe(ctx) {
   const cmd = cmdParts.join(' ');
   if (!cardText || !cmd) throw new UsageError('probe needs a card and a command', `${ctx.m} probe <card> "<command that fails now>"`);
   const card = parseCards(ctx, [cardText], { what: 'card' })[0];
+  if (card.kind === 'requirement' && (a.has('criterion') || card.criteria.some((c) => c.by === 'run'))) return probeRequirement(ctx, card, cmd);
   if (a.has('at')) return probeAt(ctx, card, cmd, a.get('at'));
   const r = registerProbe(ctx, card, cmd);
   if (r.passes) throw new Refusal(`the probe passes already: it shows nothing (R${r.run.no}); when the fix of card ${card.no} is in already, show it red on a commit before the fix`, `${ctx.m} probe ${card.no} ${quote(cmd)} --at <a commit without the fix>`);
   if (r.unrun) throw new Refusal(`the probe shows nothing (R${r.run.no}): ${unrunText(r.run)}; nothing is recorded`, `do: make the command exit 1 while the fault is there and another code when it cannot look, then ${ctx.m} probe ${card.no} "<that command>"`);
   ctx.out(`P${r.probe.no} guards card ${card.no}: red now (R${r.run.no}, exit ${r.run.exit})`);
+}
+
+// on a requirement a probe is the test of one of its [run] criteria: it may pass already, and it proves that criterion once it is green on the target
+function probeRequirement(ctx, card, cmd) {
+  const a = ctx.args;
+  const usage = `${ctx.m} probe ${card.no} "<a command that runs only the test of the criterion>" --criterion <n>`;
+  if (a.has('at')) throw new UsageError(`a requirement's test runs on the target as it is: --at is for a card's probe`, usage);
+  const b = ctx.board();
+  const runs = card.criteria.map((c, i) => ({ c, i })).filter((x) => x.c.by === 'run');
+  if (!runs.length) throw new Refusal(`requirement ${card.no} has no [run] criterion of its own: a test proves only such a criterion; nothing is recorded`, ctx.cmd(`edit ${card.no} --c "[run] …" --words "…"`));
+  let index;
+  if (a.has('criterion')) {
+    const n = Number(a.get('criterion'));
+    const hit = runs.find((x) => x.i + 1 === n);
+    if (!hit) throw new Refusal(`criterion ${a.get('criterion')} of requirement ${card.no} is no [run] criterion: its [run] criteria are ${runs.map((x) => x.i + 1).join(', ')}; nothing is recorded`, ctx.retry('', { map: { criterion: () => String(runs[0].i + 1) } }));
+    index = hit.i;
+  } else {
+    const bare = runs.filter((x) => !b.testsOf(card, x.i).length);
+    if (runs.length > 1 && bare.length !== 1) throw new UsageError(`requirement ${card.no} has ${runs.length} [run] criteria (${runs.map((x) => x.i + 1).join(', ')}): name the one this test stands for`, usage.replace('<n>', String((bare[0] ?? runs[0]).i + 1)));
+    index = (bare[0] ?? runs[0]).i;
+  }
+  const r = registerTest(ctx, card, cmd, index);
+  if (r.unrun) throw new Refusal(`the test could not run (R${r.run.no}): ${unrunText(r.run)}; nothing is recorded`, `do: make the command exit 0 when the test passes and 1 when it fails, then ${usage.replace('<n>', String(index + 1))}`);
+  const nb = ctx.board();
+  const now = nb.cards.get(card.id);
+  ctx.out(`P${r.probe.no} is the test of [run] ${index + 1} of requirement ${card.no}: ${r.green ? 'green' : 'red'} on the target now (R${r.run.no})`);
+  ctx.out(`requirement ${card.no}: ${nb.column(now)} · ${requirementText(nb, now)}`);
 }
 
 function probeAt(ctx, card, cmd, at) {
