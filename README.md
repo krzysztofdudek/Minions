@@ -19,9 +19,9 @@ I gave agents long lists and came back later. I kept finding the same problems:
 Minions puts rules around this, and a program keeps them:
 
 - **Your test command decides.** The tool runs it on the merged result before anything lands. A red result goes back to the agent that wrote the code.
-- **Only what you agreed to is worked.** An agent that notices something else files it as an idea. It waits for your yes.
+- **Only what you agreed to is worked.** An agent that notices something else files it as an idea. A finding about work you asked for is decided by the lead agent, which takes in only what a person using the product would plausibly hit and tells you each day. Everything else waits for your yes.
 - **One agent per part of the code.** Each card names the part it touches. Two agents never work in the same part at the same time.
-- **A complaint needs proof.** A reviewer stops work only with a command that fails while the defect is there. A defect in the fix of a defect waits for you.
+- **A complaint needs proof.** A reviewer stops work only with a command that fails while the defect is there. A finding about work you asked for, even a defect in its fix, is the lead agent's to decide.
 - **Everything is written down.** Each decision made in your name carries the sentence you said. Each landing carries the test run that allowed it.
 - **One page shows the state.** What is done, what is in work, and what waits for you.
 
@@ -63,7 +63,7 @@ Behind that answer, five things happened:
 2. The two cards touched one part of the code, so they went out as one **batch**.
 3. A **worker**, a fresh agent, got the batch on a branch and a working copy of its own. It saw only those two cards and the rules for them.
 4. The tool merged `main` into the batch's working copy and ran `npm test` there. The run was green, so the tool moved `main` to that merge.
-5. A **reviewer**, a second agent that wrote none of it, read the change after it landed. Its finding became card 3, an idea for me to accept or drop.
+5. A **reviewer**, a second agent that wrote none of it, read the change after it landed. Its finding became card 3. It was about work I had asked for, so the lead agent decided on it, and I got a line about it that day.
 
 ## Install and start
 
@@ -168,9 +168,9 @@ By default it pushes nothing to your remote. It pushes only when you turn that o
 
 ## How far it was tried
 
-- **The tool's own tests** pass on Linux, macOS and Windows, on every push.
+- **The tool's own tests** run on Linux, macOS and Windows on every push. Not every run passes.
 - **Seven trials** with real agents through Claude Code, on 4 December 2026, on Linux. They found faults of the tool, and I fixed them. One more trial ran on macOS. [docs/trials.md](docs/trials.md) tells each one.
-- **Its own development.** I have built Minions on a Minions board since 4 December 2026. By 11 December that board held 1,141 finished cards and 774 landed batches, from 2,974 agent runs. Its engine starts each agent as a T3 Code thread running Claude Code.
+- **Its own development.** I have built Minions on a Minions board since 4 December 2026. By 11 December that board held 1,141 finished cards and 774 landed batches, from 2,974 agent runs. Its engine starts each agent as a step of a T3 Code workflow, running Claude Code.
 - **Never tried:** a live agent on Windows; Codex, Copilot CLI or Cursor starting agents for the engine; a board shared by a team.
 
 ## More
