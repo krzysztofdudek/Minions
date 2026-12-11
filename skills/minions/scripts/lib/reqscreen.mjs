@@ -1,7 +1,7 @@
 import { parseLabel } from './ids.mjs';
 import { Refusal, localDay } from './util.mjs';
 import { sortTags } from './tags.mjs';
-import { byRank, isProposal } from './state.mjs';
+import { byRank, isProposal, guardCards } from './state.mjs';
 import { placesOf, pruningJson } from './requirements.mjs';
 import { breaksJson } from './breaks.mjs';
 import { ownerItems } from './views.mjs';
@@ -165,7 +165,7 @@ function branchJson(ctx, key, h) {
   const reqs = list.filter((c) => c.kind === 'requirement').sort((x, y) => (x.id === key ? -1 : y.id === key ? 1 : byRank(x, y)));
   const openCards = list.filter((c) => c.kind !== 'requirement' && h.open(c));
   const nos = new Set(list.map((c) => c.id));
-  const probes = [...b.probes.values()].filter((p) => !p.retired && nos.has(p.card));
+  const probes = [...b.probes.values()].filter((p) => !p.retired && guardCards(p).some((id) => nos.has(id)));
   const withdrawn = reqs.filter((c) => b.requirementStage(c) !== 'pruned');
   return {
     ...head,

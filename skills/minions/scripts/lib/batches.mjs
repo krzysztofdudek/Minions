@@ -2903,14 +2903,28 @@ export function landHere(ctx, cards, { since } = {}) {
 function returnedProbes(b, batch) {
   const back = new Set(batch.active);
   const out = [];
-  for (const t of b.probes.values()) {
-    if (t.batch !== batch.id || !t.replaces) continue;
-    const old = b.probes.get(t.replaces);
-    if (!old || old.retired?.twin !== t.id || back.has(old.card) || !standsAfterRevert(b, batch, old) || newerStanding(b, batch, t)) continue;
+  for (const { replacer, old } of replacementsOf(b, batch)) {
+    if (old.retired?.twin !== replacer.id || back.has(old.card) || !standsAfterRevert(b, batch, old) || newerStanding(b, batch, replacer)) continue;
     const card = b.cards.get(old.card);
     if (card && b.isDone(card)) out.push(old);
   }
   return out;
+}
+
+function replacementsOf(b, batch) {
+  const pairs = new Map();
+  const add = (replacer, old) => {
+    if (old) pairs.set(`${replacer.id} ${old.id}`, { replacer, old });
+  };
+  for (const t of b.probes.values()) {
+    if (t.batch === batch.id && t.replaces) add(t, b.probes.get(t.replaces));
+  }
+  for (const p of b.probes.values()) {
+    for (const a of p.attached) {
+      if (a.batch === batch.id && a.replaces) add(p, b.probes.get(a.replaces));
+    }
+  }
+  return [...pairs.values()];
 }
 
 // a probe that a revert brings back stays retired when the batch that registered it is reverted too
@@ -2970,6 +2984,13 @@ function undoTwins(ctx, batch) {
   const b = ctx.board();
   const events = [];
   const lines = [];
+  const undone = new Set();
+  const unwind = (replacer, old, joined) => {
+    const key = `${replacer.id} ${old.id}`;
+    if (undone.has(key)) return;
+    undone.add(key);
+    unwindReplacement(b, batch, replacer, old, joined, events, lines);
+  };
   for (const t of b.probes.values()) {
     if (t.batch !== batch.id || !t.replaces) continue;
     const old = b.probes.get(t.replaces);
@@ -2978,27 +2999,42 @@ function undoTwins(ctx, batch) {
       continue;
     }
     if (!t.retired) events.push({ do: 'probe.retire', probe: t.id, why: `B${batch.no} was reverted` });
-    let replacer = t;
-    let back = old;
-    for (;;) {
-      const newer = newerStanding(b, batch, replacer);
-      if (newer) {
-        lines.push(`P${back.no} stays retired: its twin P${replacer.no} was replaced by P${newer.no}, which stands`);
-        break;
-      }
-      if (standsAfterRevert(b, batch, back)) {
-        events.push({ do: 'probe.unretire', probe: back.id, why: `B${batch.no} was reverted` });
-        lines.push(`P${back.no} guards card ${b.cards.get(back.card)?.no} again: its twin P${replacer.no} is retired`);
-        break;
-      }
-      lines.push(`P${back.no} stays retired: B${b.batches.get(back.batch)?.no} was reverted too; its twin P${replacer.no} is retired`);
-      const older = back.replaces ? b.probes.get(back.replaces) : null;
-      if (!older || older.retired?.twin !== back.id) break;
-      replacer = back;
-      back = older;
+    unwind(t, old, null);
+  }
+  for (const p of b.probes.values()) {
+    const joined = p.attached.filter((a) => a.batch === batch.id);
+    if (!joined.length) continue;
+    events.push({ do: 'probe.detach', probe: p.id, cards: joined.map((a) => a.card), why: `B${batch.no} was reverted` });
+    for (const a of joined) {
+      const old = a.replaces ? b.probes.get(a.replaces) : null;
+      if (old && old.retired?.twin === p.id) unwind(p, old, a.card);
     }
   }
   return { events, lines };
+}
+
+function unwindReplacement(b, batch, replacer, old, joined, events, lines) {
+  let twin = replacer;
+  let back = old;
+  let leaving = joined;
+  for (;;) {
+    const newer = newerStanding(b, batch, twin);
+    if (newer) {
+      lines.push(`P${back.no} stays retired: its twin P${twin.no} was replaced by P${newer.no}, which stands`);
+      break;
+    }
+    if (standsAfterRevert(b, batch, back)) {
+      events.push({ do: 'probe.unretire', probe: back.id, why: `B${batch.no} was reverted` });
+      lines.push(leaving ? `P${back.no} guards card ${b.cards.get(back.card)?.no} again: card ${b.cards.get(leaving)?.no} leaves P${twin.no}` : `P${back.no} guards card ${b.cards.get(back.card)?.no} again: its twin P${twin.no} is retired`);
+      break;
+    }
+    lines.push(leaving ? `P${back.no} stays retired: B${b.batches.get(back.batch)?.no} was reverted too; card ${b.cards.get(leaving)?.no} leaves P${twin.no}` : `P${back.no} stays retired: B${b.batches.get(back.batch)?.no} was reverted too; its twin P${twin.no} is retired`);
+    const older = back.replaces ? b.probes.get(back.replaces) : null;
+    if (!older || older.retired?.twin !== back.id) break;
+    twin = back;
+    back = older;
+    leaving = null;
+  }
 }
 
 export function revert(ctx, batch, why, { named = null } = {}) {
