@@ -308,7 +308,7 @@ export class Board {
   }
 
   landsByEngine(batch) {
-    if (batch.state !== 'reported' || !this.engine.on || !this.config.get('land.auto') || this.deliversPr() || batch.here || (batch.result ?? 'merge') !== 'merge') return false;
+    if (batch.state !== 'reported' || !this.engine.on || !this.config.get('land.auto') || this.deliversPr(batch.repo ?? null) || batch.here || (batch.result ?? 'merge') !== 'merge') return false;
     return !this.needsReview(batch) && !this.batchHold(batch) && this.greenTip(batch);
   }
 
@@ -321,12 +321,12 @@ export class Board {
 
   dispatchSlots() {
     const free = this.config.get('wip') - this.slotBatches().length;
-    if (!this.deliversPr()) return Math.max(0, free);
+    if (!this.deliversAnyPr()) return Math.max(0, free);
     return Math.max(0, Math.min(free, this.config.get('pr.open') - this.openBatches().filter((x) => this.prWaits(x)).length));
   }
 
   prWaits(batch) {
-    return this.deliversPr() && !batch.here && batch.state === 'reported' && !!batch.green && batch.green.tip === batch.tip;
+    return this.deliversPr(batch.repo ?? null) && !batch.here && batch.state === 'reported' && !!batch.green && batch.green.tip === batch.tip;
   }
 
   lastLook(batch) {
@@ -357,12 +357,16 @@ export class Board {
     return this.inPr(batch) && this.ownerMerges(batch) && !!look && look.n > report && look.mergeable && look.gates === 'green' && !this.unfiledRemarks(batch).length && !this.joinedUnreported(batch).length && !this.batchHold(batch);
   }
 
-  deliversPr() {
-    return this.config.get('deliver') === 'pr';
+  deliversPr(repo = null) {
+    return this.config.deliverOf(repo) === 'pr';
+  }
+
+  deliversAnyPr() {
+    return this.config.deliversAnyPr();
   }
 
   inPr(batch) {
-    return this.deliversPr() && batch.state === 'reported' && !!batch.pr && !!batch.green && batch.green.tip === batch.tip;
+    return this.deliversPr(batch.repo ?? null) && batch.state === 'reported' && !!batch.pr && !!batch.green && batch.green.tip === batch.tip;
   }
 
   requestOf(card) {
@@ -421,7 +425,7 @@ export class Board {
 
   holdingBack(card) {
     const list = this.dispatchBlockers(card);
-    if (!this.deliversPr() || this.column(card) !== 'ready') return list;
+    if (!this.deliversPr(card.repo ?? null) || this.column(card) !== 'ready') return list;
     const st = this.stackFor([card]);
     if (st.two) return [...list, { kind: 'two', batches: st.two }];
     return st.deep ? [...list, { kind: 'deep', card: st.via?.after, area: st.area, batch: st.deep }] : list;
@@ -446,7 +450,7 @@ export class Board {
       const open = this.openBatches().filter((x) => (x.repo ?? null) === repo && x.area === area && this.holdsArea(x));
       if (!open.length) continue;
       const tops = open.filter((x) => !open.some((y) => this.standsOn(y)?.id === x.id));
-      if (!this.deliversPr() || tops.length !== 1 || !this.inPr(tops[0])) {
+      if (!this.deliversPr(repo) || tops.length !== 1 || !this.inPr(tops[0])) {
         held ??= { held: tops.find((x) => !this.inPr(x)) ?? tops[0] ?? open[0], area };
         continue;
       }
@@ -2417,7 +2421,7 @@ const HANDLERS = {
   config(b, e) {
     const prev = b.cfgRaw[e.key];
     b.cfgHistory.push({ key: e.key, value: e.value, old: prev?.value, by: e.by, words: e.words, n: e.n, at: e.at, id: e.id });
-    b.cfgRaw[e.key] = { value: e.value, by: e.by, words: e.words, n: e.n, at: e.at, id: e.id };
+    b.cfgRaw[e.key] = { value: e.value, by: e.by, words: e.words, n: e.n, at: e.at, id: e.id, preset: e.preset };
   },
   tag(b, e) {
     const s = b.series.get(e.tag) ?? { tag: e.tag, title: null, criteria: [], state: 'open', ticks: new Set(), declared: false, n: e.n, at: e.at };
