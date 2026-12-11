@@ -57,7 +57,10 @@ test('a twin of a probe repair under a tag that twins.unproven lists is accepted
   inbox(e, 'V1', { findings: [], covered: 'the twin guards what the page says', not_covered: 'nothing' });
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(r)]), /^B1 landed at /m);
 
-  const registered = e.events().filter((x) => x.do === 'probe.add').at(-1);
+  const landed = e.events();
+  assert.deepEqual(landed.filter((x) => x.do === 'run' && String(x.cmd).includes('about-us.mjs')), []);
+  const registered = landed.filter((x) => x.do === 'probe.add').at(-1);
   assert.equal(registered.unproven, true);
   assert.equal(registered.run, null);
+  assert.equal(registered.green, undefined);
 }));
