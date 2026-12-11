@@ -441,3 +441,31 @@ export function registerProbe(ctx, card, cmd, { cwd, where, batch, review, by, f
   const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: card.id, cmd, files, run: run.id, at: at ?? undefined, review: review ?? undefined, filed: filed || undefined, ...(by ? { by } : {}) }]);
   return { probe: p, run };
 }
+
+const PROBE_TOKEN = /\{probes\}[\/\\]([^\s"']+)/g;
+const MOVED_PATH = /^[A-Za-z0-9._\/-]+$/;
+
+function retireWay(ctx, probe) {
+  return `do: have the owner retire it with his words, ${ctx.cmd(`probe retire P${probe.no} --words "<the owner's exact words>" --why "…"`)}, then register the check again as a new probe`;
+}
+
+export function moveProbe(ctx, probe, text) {
+  const b = ctx.board();
+  const card = b.cards.get(probe.card);
+  if (card) refuseOwnWorker(b, card, ctx.who.by);
+  const files = probe.files ?? [];
+  if (!files.length) throw new Refusal(`P${probe.no} names no file of the board's folder: there is nothing to move; nothing is recorded`, ctx.cmd('probes'));
+  if (files.length > 1) throw new Refusal(`P${probe.no} names ${files.length} files of the board's folder: a move carries one script, and the others would stay where they are; nothing is recorded`, retireWay(ctx, probe));
+  const [from] = files;
+  const rel = path.posix.normalize(String(text).replace(/^\{probes\}[\/\\]/, '').split('\\').join('/'));
+  if (!MOVED_PATH.test(rel) || rel === '.' || rel === '..' || rel.startsWith('../') || rel.startsWith('/')) throw new Refusal(`"${text}" is no path below the board's probes folder: use letters, digits, dots, dashes, underscores and slashes, and stay inside the folder; nothing is recorded`, `do: name the file by such a path below {probes}, then move the probe again`);
+  if (rel === from.path) throw new Refusal(`P${probe.no} names {probes}/${rel} already: there is nothing to move; nothing is recorded`, ctx.cmd('probes'));
+  const file = path.join(probesDir(ctx.root), ...rel.split('/'));
+  if (!fs.existsSync(file) || !fs.statSync(file).isFile()) throw new Refusal(`there is no file at {probes}/${rel}: a move needs the script at its new path first; nothing is recorded`, `do: move the script to ${file}, then move the probe again`);
+  if (sha256File(file) !== from.sha256) throw new Refusal(`the file at {probes}/${rel} holds other text than P${probe.no} was recorded with: a move keeps the check as it is, and a changed check goes through retirement; nothing is recorded`, retireWay(ctx, probe));
+  const cmd = String(probe.cmd).replace(PROBE_TOKEN, (all, name) => (path.posix.normalize(name.split('\\').join('/')) === from.path ? `{probes}/${rel}` : all));
+  const named = probeFiles(ctx.root, cmd);
+  if (named.length !== 1 || named[0].path !== rel || named[0].sha256 !== from.sha256) throw new Refusal(`the file at {probes}/${rel} brings other files of the board's folder with it: P${probe.no} would name more than one file; nothing is recorded`, retireWay(ctx, probe));
+  ctx.append([{ do: 'probe.move', probe: probe.id, from: from.path, to: rel, cmd }]);
+  return { to: rel };
+}

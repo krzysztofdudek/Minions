@@ -7,7 +7,7 @@ import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME, whenText } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
-import { registerProbe, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, doubtedRepairProbe } from './probes.mjs';
+import { registerProbe, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, doubtedRepairProbe, moveProbe } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
@@ -1394,6 +1394,7 @@ export function cmdProbe(ctx) {
   if (a.pos[0] === 'retire') return probeRetire(ctx);
   if (a.pos[0] === 'restore') return probeRestore(ctx);
   if (a.pos[0] === 'exclusive') return probeExclusive(ctx);
+  if (a.pos[0] === 'move') return probeMove(ctx);
   const [cardText, ...cmdParts] = a.pos;
   const cmd = cmdParts.join(' ');
   if (!cardText || !cmd) throw new UsageError('probe needs a card and a command', `${ctx.m} probe <card> "<command that fails now>"`);
@@ -1439,6 +1440,14 @@ function probeExclusive(ctx) {
   }
   ctx.append([{ do: 'probe.exclusive', probe: p.id, on, why: a.get('why') }]);
   ctx.out(on ? `P${p.no} runs alone: no other probe runs while it does` : `P${p.no} runs beside other probes again`);
+}
+
+function probeMove(ctx) {
+  const a = ctx.args;
+  const p = ctx.resolve(a.pos[1] ?? '', ['probe']);
+  if (!a.pos[2]) throw new UsageError('probe move needs a probe and the new path of its script below the probes folder', ctx.retry('<new path>'));
+  const { to } = moveProbe(ctx, p, a.pos[2]);
+  ctx.out(`P${p.no} moved to {probes}/${to}: it still guards card ${ctx.board().cards.get(p.card)?.no}, with the same text`);
 }
 
 function probeRetire(ctx) {

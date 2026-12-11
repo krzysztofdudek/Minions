@@ -2746,6 +2746,14 @@ const HANDLERS = {
     const p = b.probes.get(e.probe);
     if (p) p.exclusive = !!e.on;
   },
+  'probe.move'(b, e) {
+    const p = b.probes.get(e.probe);
+    if (!p) return;
+    p.cmd = e.cmd;
+    const moved = (f) => (f.path === e.from ? { ...f, path: e.to } : f);
+    p.files = p.files.map(moved);
+    p.repairs = p.repairs.map((r) => ({ ...r, files: r.files.map(moved) }));
+  },
   'batch.open'(b, e) {
     const cards = e.cards ?? [];
     const first = b.cards.get(cards[0]);
