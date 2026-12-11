@@ -1,6 +1,7 @@
 import { OUTPUTS } from './agentlog.mjs';
 import { parseEntry } from './agents.mjs';
 import { canonTag, tagProblem } from './tags.mjs';
+import { RETIRED } from './presets.mjs';
 
 export const PRESETS = {
   fast: { routine: 'none', standard: 'none', critical: 'before' },
@@ -224,6 +225,10 @@ export class Config {
   }
   mergeBy(repo) {
     return this.get(repo ? `merge.by.${repo}` : 'merge.by') ?? 'owner';
+  }
+  // a line a preset wrote names it in the record: one without the name is the owner's, except a default presets shipped before (RETIRED), which a board still holding takes the current default for
+  ownChoice(key) {
+    return this.has(key) && !this.raw[key].preset && !RETIRED.includes(this.raw[key].value);
   }
   review(cls) {
     return this.get(`review.${cls}`);

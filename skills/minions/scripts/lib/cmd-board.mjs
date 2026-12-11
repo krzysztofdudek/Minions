@@ -88,13 +88,13 @@ export function cmdInit(ctx) {
   ctx.next(ctx.cmd('add "<title>" --c "<criterion>"'));
 }
 
-export function setConfig(ctx, key, raw) {
+export function setConfig(ctx, key, raw, extra = {}) {
   const b = ctx.board();
   const p = parseValue(key, raw);
   if (p.error) throw new Refusal(p.error, ctx.cmd('config'));
   const old = b.config.get(key);
   if (isOwnerOnlyKey(key)) ctx.requireOwner(`setting ${key}`);
-  const written = ctx.append([{ do: 'config', key, value: p.value }]);
+  const written = ctx.append([{ do: 'config', key, value: p.value, ...extra }]);
   ctx.out(`${key} = ${Array.isArray(p.value) ? p.value.join(' ') : (p.value ?? '(none)')}${old != null && JSON.stringify(old) !== JSON.stringify(p.value) ? ` (was ${Array.isArray(old) ? old.join(' ') : old})` : ''}`);
   return written;
 }

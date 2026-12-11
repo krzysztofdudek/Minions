@@ -5,7 +5,7 @@ import { spawn, spawnSync } from './spawns.mjs';
 import { SCRIPT, BIN } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
 import { killTree, withoutCode, withAgentEnv, pathKey } from './runs.mjs';
-import { PRESETS, RETIRED } from './presets.mjs';
+import { PRESETS } from './presets.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { setConfig } from './cmd-board.mjs';
 import { limitInLog, limitOf } from './credit.mjs';
@@ -661,7 +661,6 @@ function preset(ctx, name) {
 
 function writeTable(ctx, name, roles) {
   const p = PRESETS[name];
-  const shipped = new Set([...Object.values(PRESETS).flatMap((x) => Object.values(x.table)), ...RETIRED]);
   const written = [];
   const kept = [];
   for (const role of roles) {
@@ -673,14 +672,14 @@ function writeTable(ctx, name, roles) {
     }
     for (const d of DIFFICULTIES) {
       const key = `agents.${role}.${d}`;
-      const now = b.config.has(key) ? b.config.get(key) : null;
-      if (now != null && !shipped.has(now)) {
+      if (b.config.ownChoice(key)) {
         kept.push(key);
         continue;
       }
+      const now = b.config.has(key) ? b.config.get(key) : null;
       if (now !== p.table[d]) {
         const save = ctx.lines.length;
-        setConfig(ctx, key, p.table[d]);
+        setConfig(ctx, key, p.table[d], { preset: name });
         ctx.lines.splice(save);
       }
       if (!written.includes(role)) written.push(role);
