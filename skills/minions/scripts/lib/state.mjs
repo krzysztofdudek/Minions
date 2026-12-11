@@ -977,14 +977,20 @@ export class Board {
     });
   }
 
-  // only the release gate runs these probes, and no lead can move the card before it: a lead called on it would only ask the owner
+  // only the release gate runs these probes, and no lead can move the card before it or before the owner's tick: a lead called on it would only ask the owner
   waitsForReleaseGate(card) {
     return this.m(`releaseGate:${card.id}`, () => {
       if (this.column(card) !== 'checking' || this.config.probesWhen() !== 'release') return null;
       const st = this.cardStatus(card);
       const open = st.items.filter((x) => !x.ok);
-      return st.reviewOk && open.length && open.every((x) => x.type === 'probe') ? open.map((x) => x.probe) : null;
+      const probes = open.filter((x) => x.type === 'probe');
+      const onlyGateAndTick = open.every((x) => x.type === 'probe' || (x.type === 'criterion' && x.c.by === 'owner'));
+      return st.reviewOk && probes.length && onlyGateAndTick ? probes.map((x) => x.probe) : null;
     });
+  }
+
+  ownerTickOpen(card) {
+    return this.cardStatus(card).items.some((x) => x.type === 'criterion' && x.c.by === 'owner' && !x.ok);
   }
 
   holdsOn(card) {
