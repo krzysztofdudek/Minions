@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, codeOf, SCRIPT, PATIENCE, probeScript, boardOf } from './helpers.mjs';
+import { withEnv, script, git, commitFile, codeOf, SCRIPT, skillPart, PATIENCE, probeScript, boardOf } from './helpers.mjs';
 import { PRESETS } from '../lib/presets.mjs';
 import { buildArgv, promptInput } from '../lib/runners.mjs';
 import { readMessages } from '../lib/agentlog.mjs';
@@ -423,8 +423,8 @@ test('bring: the board, the inspector and the brief on the page read well for a 
 }));
 
 test('bring: the skill says when to dispatch with --bring', () => {
-  const skill = fs.readFileSync(path.join(path.dirname(SCRIPT), '..', 'SKILL.md'), 'utf8');
-  const hand = skill.slice(skill.indexOf('## Driving by hand'), skill.indexOf('## Leaving it to the engine'));
+  const part = skillPart('Driving by hand');
+  const hand = part.slice(part.indexOf('## Driving by hand'), part.indexOf('## What to start'));
   assert.match(hand, /--bring/);
   assert.match(hand, /first `minions brief` takes its checkout/);
 });
