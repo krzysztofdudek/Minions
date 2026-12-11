@@ -174,3 +174,28 @@ test('a change in place that a review cleared does not settle a later retirement
   e.ok(['review', '--debt']);
   assert.match(e.ok(['brief', 'V2']), /^- P1: retired/m);
 }));
+
+test('after the owner answered a doubt about a probe, a later change to that probe reaches the batch review and is judged there: the answer covers the change it was about', withEnv({}, (e) => {
+  doubtedAndAsked(e);
+  const kept = e.run(['answer', 'Q1', '--pick', '1', '--words', 'keep it, the check is right']);
+  assert.equal(kept.code, 0, kept.all);
+  assert.equal(tampered(e), null);
+  e.ok(['add', '--tag', 'feature:work', 'the about page says version three', '--c', '[run] green', '--class', 'critical', '--area', 'about', '--words', 'it says version three now']);
+  writeFile(probeFile(e), SAYS('version three'));
+  const wt = wtOf(e.ok(['dispatch', '3']));
+  commitFile(wt, 'about.txt', 'version three\n', '3: version three');
+  const cards = { 3: { state: 'done', proof: 'about.txt' } };
+  assert.match(e.ok(['report', 'B3', '-'], { cwd: wt, input: JSON.stringify({ cards }) }), /^B3 reported: waits for a review/m);
+  const d = e.ok(['review', 'B3']);
+  assert.match(d, /^V2 open: batch B3/m);
+  const shown = e.ok(['brief', 'V2']);
+  assert.match(shown, /^Changes to what protects, not cleared \(1\); you judge each one:$/m);
+  assert.match(shown, /^- P1: changed in place by B3, file p\/about\.mjs: recorded ".*version two.*"; now ".*version three.*"$/m);
+  inbox(e, 'V2', { findings: [], flags: [] });
+  const refused = e.run(['verdict', 'V2', '--code', codeOf(d)]);
+  assert.equal(refused.code, 1, refused.all);
+  assert.match(refused.err, /V2 leaves 1 change to what protects unjudged \(P1\); nothing is recorded/);
+  inbox(e, 'V2', { findings: [], flags: [{ flag: 'P1', clear: 'the page says version three now, and the probe checks that' }] });
+  e.ok(['verdict', 'V2', '--code', codeOf(d)]);
+  assert.equal(tampered(e), null);
+}));
