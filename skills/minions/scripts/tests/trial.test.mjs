@@ -164,8 +164,8 @@ test('acts written in one go are one line with a count', withEnv({}, (e) => {
   assert.deepEqual(words.map((w) => w.what), [`${written} settings`]);
   assert.ok(e.json(['board']).words.some((w) => w.what === `${written} settings`));
   assert.equal(actsText(['card.add', 'card.add', 'card.add', 'card.add', 'card.add']), '5 cards');
-  assert.equal(actsText(['init', 'config', 'config', 'engine']), 'init, 2 settings, engine switch');
-  for (const kind of ['card.add', 'card.accept', 'card.consider', 'card.mark', 'card.rank', 'card.edit', 'card.return', 'card.done', 'card.see', 'decision', 'decision.narrow', 'answer', 'later', 'later.back', 'answer.act', 'tick', 'tag', 'engine', 'fine', 'owed.line', 'probe.add', 'probe.retire', 'probe.repair', 'probe.move', 'probe.unretire', 'probe.exclusive', 'exhibit', 'card.said', 'card.origin', 'card.sent', 'card.handed', 'card.source']) {
+  assert.equal(actsText(['init', 'config', 'config', 'engine']), 'board set up, 2 settings, engine switch');
+  for (const kind of ['init', 'batch.cancel', 'batch.fail', 'change.apply', 'run', 'prune', 'release', 'card.add', 'card.accept', 'card.consider', 'card.mark', 'card.rank', 'card.edit', 'card.return', 'card.done', 'card.see', 'decision', 'decision.narrow', 'answer', 'later', 'later.back', 'answer.act', 'tick', 'tag', 'engine', 'fine', 'owed.line', 'probe.add', 'probe.retire', 'probe.repair', 'probe.move', 'probe.unretire', 'probe.exclusive', 'exhibit', 'card.said', 'card.origin', 'card.sent', 'card.handed', 'card.source']) {
     assert.doesNotMatch(actsText([kind]), /[.]/, `one act of ${kind} shows plain words`);
   }
   assert.equal(actsText(['card.add']), 'card');
