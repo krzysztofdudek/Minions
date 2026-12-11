@@ -175,8 +175,28 @@ function foldSame(ctx, batch, keep, have, dupes) {
   for (const d of dupes) {
     const more = freshCards(have, d);
     if (more.length) ctx.append([{ do: 'probe.attach', probe: keep.id, cards: more, replaces: d.id, batch: batch.id, by: batch.worker }]);
-    ctx.append([{ do: 'probe.retire', probe: d.id, why: `folded into P${keep.no} in B${batch.no}: the same command guards its card`, twin: keep.id, by: batch.worker }]);
-    lines.push(`P${d.no} retired: P${keep.no}, with the same command, guards its card now`);
+    ctx.append([{ do: 'probe.retire', probe: d.id, why: `folded into P${keep.no} in B${batch.no}: the same command guards its cards`, twin: keep.id, by: batch.worker }]);
+    lines.push(`P${d.no} retired: P${keep.no}, with the same command, guards its cards now`);
+  }
+  return lines;
+}
+
+// the standing probes of one command are one probe on the whole board: the oldest keeps the cards of the others, and each other is retired with it as its twin
+function foldStanding(ctx, batch) {
+  const b = ctx.board();
+  const groups = new Map();
+  for (const p of b.standingProbes(undefined)) {
+    // a requirement's own test stands for its criterion only as a probe of its own
+    if (Number.isInteger(p.criterion)) continue;
+    // a probe that runs alone is folded only with one that runs alone too
+    const key = JSON.stringify([b.cards.get(p.card)?.repo ?? null, p.cmd, !!p.exclusive]);
+    groups.set(key, [...(groups.get(key) ?? []), p]);
+  }
+  const lines = [];
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const [keep, ...dupes] = group.sort((x, y) => x.no - y.no);
+    lines.push(...foldSame(ctx, batch, keep, new Set(guardCards(keep)), dupes));
   }
   return lines;
 }
@@ -212,6 +232,7 @@ export function settleTwins(ctx, batch, commit, runs, twins = twinsOf(batch)) {
     lines.push(`P${old.no} ${old.retired ? 'was retired already' : 'retired'}: its twin P${p.no} guards card ${b.cards.get(old.card)?.no} now${t.unproven ? ' (red-before not proven)' : ''}`);
     if (criterion != null) lines.push(...foldSame(ctx, batch, p, new Set([p.card, ...carried]), same.filter((d) => !Number.isInteger(d.criterion))));
   }
+  lines.push(...foldStanding(ctx, batch));
   return lines;
 }
 

@@ -13,7 +13,7 @@ import { knownRedLines, sweptProbes } from './gates.mjs';
 import { whenText } from './config.mjs';
 import { runProbe, runWaitingProbes } from './probes.mjs';
 import { cut, short, secs, pidAlive, nowIso, Refusal, plural, lineDiff, dirLock, readJson, writeJson, randomBase36 } from './util.mjs';
-import { byRank, builtToEarlier, blockerText, agreedText, isProposal, carriedText } from './state.mjs';
+import { byRank, builtToEarlier, blockerText, agreedText, isProposal, carriedText, cardsPhrase, guardText } from './state.mjs';
 
 const DIFF_LINES = 40;
 import { reachText, classText, askedTo, requirementText, notToWorker, deliveryJson, reproveCause, reproveWaits } from './cmd-board.mjs';
@@ -746,12 +746,12 @@ export function cmdShow(ctx) {
       break;
     }
     case 'probe': {
-      const c = b.cards.get(ent.card);
-      out.push(`P${ent.no} guards card ${c?.no}: ${c?.title}${ent.retired ? ' · retired' : ''}`);
+      const cards = b.guardedCards(ent);
+      out.push(`P${ent.no} guards ${guardText(cards)}${ent.retired ? ' · retired' : ''}`);
       out.push(`\`${ent.cmd}\``);
       if (ent.unproven) out.push(`red-before not proven: it was never run red, because a tag of its card is listed under twins.unproven; judge it by reading it`);
       for (const r of b.runs.values()) if (r.probe === ent.id || r.id === ent.run) out.push(`  ${runLine(b, r)}`);
-      json = { ...json, card: c?.no, cmd: ent.cmd, retired: !!ent.retired, unproven: !!ent.unproven };
+      json = { ...json, card: cards[0]?.no ?? null, cards: cards.map((c) => c.no), cmd: ent.cmd, retired: !!ent.retired, unproven: !!ent.unproven };
       break;
     }
     case 'review': {
@@ -1040,12 +1040,12 @@ export function cmdProbes(ctx) {
     : `standing probes: ${standingCount} run ${when === 'landing' ? 'before every landing' : 'only before a release'}`;
   const rows = [];
   for (const p of b.probes.values()) {
-    const c = b.cards.get(p.card);
+    const cards = b.guardedCards(p);
     const last = b.lastRun((r) => r.probe === p.id && r.state === 'done', b.runsOfProbe(p.id)) ?? b.runs.get(p.run);
-    const standing = !p.retired && c && b.isDone(c);
+    const standing = !p.retired && cards.some((c) => b.isDone(c));
     rows.push({
-      line: `P${p.no} card ${c?.no}${p.retired ? ' · retired' : standing ? ' · standing' : ''}${p.exclusive ? ' · runs alone' : ''} · last ${last ? (last.exit === 0 && !last.tampered ? 'green' : last.tampered ? 'tampered' : last.exit === CUT_OFF ? 'not run' : 'red') + ` (R${last.no})` : 'never run'} · ${cut(p.cmd, 70)}`,
-      json: { label: `P${p.no}`, card: c?.no, cmd: p.cmd, retired: !!p.retired, standing, exclusive: !!p.exclusive, last: last ? { run: `R${last.no}`, exit: last.exit } : null },
+      line: `P${p.no} ${cardsPhrase(cards)}${p.retired ? ' · retired' : standing ? ' · standing' : ''}${p.exclusive ? ' · runs alone' : ''} · last ${last ? (last.exit === 0 && !last.tampered ? 'green' : last.tampered ? 'tampered' : last.exit === CUT_OFF ? 'not run' : 'red') + ` (R${last.no})` : 'never run'} · ${cut(p.cmd, 70)}`,
+      json: { label: `P${p.no}`, card: cards[0]?.no ?? null, cards: cards.map((c) => c.no), cmd: p.cmd, retired: !!p.retired, standing, exclusive: !!p.exclusive, last: last ? { run: `R${last.no}`, exit: last.exit } : null },
     });
   }
   if (ctx.json) return { summary, probes: rows.map((r) => r.json) };

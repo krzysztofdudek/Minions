@@ -22,7 +22,7 @@ import { DIFFICULTIES, PICK_ROLES, parsePick, pickText } from './agents.mjs';
 import { decisionLine, laterTarget, showTag, untaggedNote } from './views.mjs';
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
-import { changedSinceAgreed, agreedRequirement, carriedText, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS } from './state.mjs';
+import { changedSinceAgreed, agreedRequirement, carriedText, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase } from './state.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText } from './changes.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay, short } from './util.mjs';
 import { removedRunnerLine, SWITCH } from './runners.mjs';
@@ -1556,7 +1556,7 @@ function probeMove(ctx) {
   const p = ctx.resolve(a.pos[1] ?? '', ['probe']);
   if (!a.pos[2]) throw new UsageError('probe move needs a probe and the new path of its script below the probes folder', ctx.retry('<new path>'));
   const { to } = moveProbe(ctx, p, a.pos[2]);
-  ctx.out(`P${p.no} moved to {probes}/${to}: it still guards card ${ctx.board().cards.get(p.card)?.no}, with the same text`);
+  ctx.out(`P${p.no} moved to {probes}/${to}: it still guards ${cardsPhrase(ctx.board().guardedCards(p))}, with the same text`);
 }
 
 function probeRetire(ctx) {
@@ -1605,7 +1605,7 @@ function probeRestore(ctx) {
   if (!b.reaches(d, 'lead', [card])) throw new Refusal(`D${d.no} reaches nobody who would bring P${p.no} back on card ${card.no}, so it covers nothing; nothing is recorded`, ctx.cmd('list decisions'));
   if (!namesProbe(card, p)) throw new Refusal(`card ${card.no} does not name P${p.no}: a decision brings back only the check the card asking for it names; nothing is recorded`, ctx.cmd(`show ${card.no}`));
   ctx.append([{ do: 'probe.unretire', probe: p.id, why: a.get('why') ?? d.text, decision: d.id }]);
-  ctx.out(`P${p.no} guards card ${b.cards.get(p.card)?.no} again under D${d.no}`);
+  ctx.out(`P${p.no} guards ${cardsPhrase(b.guardedCards(p))} again under D${d.no}`);
 }
 
 function namesProbe(card, p) {
