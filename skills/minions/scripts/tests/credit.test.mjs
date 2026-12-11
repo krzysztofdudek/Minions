@@ -49,38 +49,36 @@ function setup(e) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'worker.mjs', WORKER)} {prompt}`, '--words', 'use the script']);
   e.ok(['set', 'runner.worker.output', 'claude-stream', '--words', 'w']);
-  e.ok(['set', 'runner.worker.limit', PRESETS.claude.limit, '--words', 'w']);
+  e.ok(['set', 'runner.worker.limit', PRESETS.t3.limit, '--words', 'w']);
   e.ok(['set', 'attempts', '1', '--words', 'w']);
   e.ok(['engine', 'on', '--words', 'drive']);
   e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
 }
 
-test('credit: the claude and t3 presets name what their platform printed when the weekly limit ran out', withEnv({}, (e) => {
-  assert.equal(limitIn(`{"type":"result","is_error":true,"result":${JSON.stringify(CLAUDE_SAID)}}`, [PRESETS.claude.limit]), CLAUDE_SAID);
+test('credit: the t3 presets name what their platform printed when the weekly limit ran out', withEnv({}, (e) => {
+  assert.equal(limitIn(`{"type":"result","is_error":true,"result":${JSON.stringify(CLAUDE_SAID)}}`, [PRESETS.t3.limit]), CLAUDE_SAID);
   assert.equal(limitIn(JSON.stringify({ status: 'failed', error: T3_SAID }), [PRESETS.t3.limit]), 'Claude API rate limit reached. Try again later.');
-  assert.equal(limitIn('the tests failed: 3 of 200', [PRESETS.claude.limit, PRESETS.t3.limit]), null);
+  assert.equal(limitIn('the tests failed: 3 of 200', [PRESETS.t3.limit]), null);
+  assert.equal(PRESETS['t3-workflow'].limit, PRESETS.t3.limit);
   e.ok(['init', 'the goal', '--words', 'go']);
-  e.ok(['runner', 'preset', 'claude', '--words', 'use claude']);
-  assert.match(e.ok(['runner']), /^worker: claude -p .* · limit \/You've hit your \\w\+ limit\/$/m);
   e.ok(['runner', 'preset', 't3', '--words', 'use t3']);
+  assert.match(e.ok(['runner']), /^worker: t3 thread start .* · limit \/Claude API rate limit reached\|You've hit your \\w\+ limit\/$/m);
   assert.equal(e.json(['config'])['runner.reviewer.limit'], PRESETS.t3.limit);
-  e.ok(['runner', 'preset', 'codex', '--words', 'use codex']);
-  assert.doesNotMatch(e.ok(['runner']), /limit/);
 }));
 
-test('credit: a runner set up without the limit setting takes the one of its platform, unless it is set to nothing', withEnv({}, (e) => {
+test('credit: a runner set up without the limit setting takes the one of T3 when it reads T3\'s output, unless it is set to nothing', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'runner.worker.cmd', 'agent {prompt}', '--words', 'w']);
   assert.doesNotMatch(e.ok(['runner']), /limit/);
   const limit = () => e.json(['runner']).runners.worker.limit;
-  e.ok(['set', 'runner.worker.output', 't3-json', '--words', 'w']);
-  assert.equal(limit(), PRESETS.t3.limit);
   e.ok(['set', 'runner.worker.output', 'claude-stream', '--words', 'w']);
-  assert.equal(limit(), PRESETS.claude.limit);
+  assert.equal(limit(), null);
   e.ok(['set', 'runner.worker.output', 'text', '--words', 'w']);
   e.ok(['set', 'runner.worker.usage', 'claude-json', '--words', 'w']);
-  assert.equal(limit(), PRESETS.claude.limit);
+  assert.equal(limit(), null);
+  e.ok(['set', 'runner.worker.output', 't3-json', '--words', 'w']);
+  assert.equal(limit(), PRESETS.t3.limit);
   e.ok(['set', 'runner.worker.limit', '', '--words', 'w']);
   assert.equal(limit(), null);
 }));
@@ -164,7 +162,7 @@ test('credit: an agent that ends on the usage limit is no attempt; the engine ho
 test('credit: a reviewer that ends on the usage limit is no attempt: the review does not stall', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'runner.reviewer.cmd', `${script(e, 'reviewer.mjs', `console.log(${JSON.stringify(CLAUDE_SAID)}); process.exit(1);\n`)} {prompt}`, '--words', 'use the script']);
-  e.ok(['set', 'runner.reviewer.limit', PRESETS.claude.limit, '--words', 'w']);
+  e.ok(['set', 'runner.reviewer.limit', PRESETS.t3.limit, '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);
   tick(e);
   await settle(e);

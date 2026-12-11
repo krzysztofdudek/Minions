@@ -85,7 +85,7 @@ test('two writers: event files merge, a number given twice while the board chang
   cloneRepo(e.dir, b);
   git(b, 'config', 'user.name', 'B');
   git(b, 'config', 'user.email', 'b@example.com');
-  e.ok(['runner', 'preset', 'claude', '--words', 'w'], { cwd: b });
+  e.ok(['runner', 'preset', 't3', '--words', 'w'], { cwd: b });
   e.ok(['engine', 'on', '--words', 'drive it from B'], { cwd: b });
   e.ok(['add', '--tag', 'feature:work', 'card of A', '--words', 'w']);
   const writerB = fs.readFileSync(path.join(b, '.minions', 'local', 'writer'), 'utf8').trim();

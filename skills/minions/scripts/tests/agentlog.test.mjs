@@ -164,28 +164,29 @@ test('usage is read from a stream log: the result line, not the counts on the me
   }
 });
 
-test('presets: each names its reader, claude asks for the stream, only claude and t3 are verified; runner preset writes the reader', withEnv({}, (e) => {
-  assert.deepEqual(Object.fromEntries(Object.entries(PRESETS).map(([k, p]) => [k, p.output])), { claude: 'claude-stream', codex: 'codex-jsonl', copilot: 'copilot-jsonl', cursor: 'text', t3: 't3-json', 't3-workflow': 't3-json' });
+test('presets: only the T3 ones are left, each names its reader, and runner preset writes it', withEnv({}, (e) => {
+  assert.deepEqual(Object.fromEntries(Object.entries(PRESETS).map(([k, p]) => [k, p.output])), { t3: 't3-json', 't3-workflow': 't3-json' });
   assert.ok(Object.values(PRESETS).every((p) => OUTPUTS.includes(p.output)));
-  assert.deepEqual(Object.keys(PRESETS).filter((k) => PRESETS[k].verified), ['claude', 't3']);
-  assert.match(PRESETS.claude.cmd, / --output-format stream-json --verbose$/);
+  assert.deepEqual(Object.keys(PRESETS).filter((k) => PRESETS[k].verified), ['t3']);
   e.ok(['init', 'g', '--words', 'go']);
   assert.match(e.ok(['runner']), /worker: none/);
-  const out = e.ok(['runner', 'preset', 'claude', '--words', 'use claude']);
-  assert.match(out, /--output-format stream-json --verbose · usage claude-json · output claude-stream$/m);
-  for (const role of ['worker', 'reviewer', 'lead']) assert.equal(e.json(['config'])[`runner.${role}.output`], 'claude-stream');
-  assert.match(e.ok(['runner']), /lead: claude .* · usage claude-json · output claude-stream · timeout/);
-  e.ok(['runner', 'preset', 'cursor', '--role', 'lead', '--words', 'grok leads']);
-  assert.equal(e.json(['config'])['runner.lead.output'], 'text');
+  const out = e.ok(['runner', 'preset', 't3', '--words', 'use t3']);
+  assert.match(out, /--wait --json · usage none · output t3-json · session remote/m);
+  for (const role of ['worker', 'reviewer', 'lead']) assert.equal(e.json(['config'])[`runner.${role}.output`], 't3-json');
+  assert.match(e.ok(['runner']), /lead: t3 thread start .* · usage none · output t3-json · timeout/);
   assert.equal(e.run(['set', 'runner.worker.output', 'xml', '--words', 'w']).code, 1);
 }));
 
-test('presets: runner preset cursor writes the cursor-agent command with the prompt, the model and JSON output', withEnv({}, (e) => {
+test('presets: runner preset refuses claude, codex, copilot and cursor and names the command that switches the board to T3', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  const out = e.ok(['runner', 'preset', 'cursor', '--role', 'worker', '--words', 'cursor works']);
-  const cmd = 'cursor-agent -p {prompt} --model {model} --output-format json --force --workspace {dir}';
-  assert.ok(out.includes(`worker: ${cmd} `), out);
-  assert.equal(e.json(['config'])['runner.worker.cmd'], cmd);
+  for (const name of ['claude', 'codex', 'copilot', 'cursor']) {
+    const r = e.run(['runner', 'preset', name, '--words', 'w']);
+    assert.equal(r.code, 1, name);
+    assert.match(r.err, new RegExp(`runner preset ${name} is gone: Minions runs agents only through T3 Code, and runner preset takes t3 or t3-workflow`));
+    assert.match(r.err, /runner preset t3-workflow --words "<the owner's exact words>"/);
+  }
+  assert.equal(e.json(['config'])['runner.worker.cmd'], undefined);
+  assert.ok(!e.events().some((x) => x.do === 'config' && String(x.key).startsWith('runner.')));
 }));
 
 test('runner test prints the messages it read', withEnv({}, (e) => {

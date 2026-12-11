@@ -3,7 +3,7 @@ import path from 'node:path';
 import { parseLabel } from './ids.mjs';
 import { oneRef, refProblem, parseRef } from './refs.mjs';
 import { Refusal, UsageError, localDay, plural, cut } from './util.mjs';
-import { sameLine } from './state.mjs';
+import { sameLine, quotePoint } from './state.mjs';
 import { siftSource, sourceMounts, NOT_PROOF } from './sift.mjs';
 
 const NONE = 'nothing is recorded';
@@ -63,8 +63,7 @@ function copySource(ctx, ref) {
   ctx.out(countsLine(s));
   const stale = staleUnder(b, ref).filter((x) => !staleBefore.has(x.id));
   for (const x of stale) {
-    const q = x.quotes.find((y) => y.ref === ref);
-    const gone = b.quoteChanges(q);
+    const gone = [...new Set(x.quotes.filter((y) => y.ref === ref).flatMap((y) => b.quoteChanges(y)))];
     ctx.out(`${quoterText(b, x)} (${cut(x.title, 60)}) is stale: this copy no longer holds ${gone.length === 1 ? 'the line' : `${gone.length} lines`} it quotes (${gone.map((t) => `"${cut(t, 60)}"`).join(', ')}); nobody builds toward it until it quotes this copy again (${ctx.m} quote ${x.no} ${ref}#<lines>), is rewritten or pruned`);
   }
   siftSource(ctx, ref).forEach((l) => ctx.out(l));
@@ -254,10 +253,20 @@ function quoteTarget(ctx, raw) {
 export function cmdQuote(ctx) {
   const a = ctx.args;
   const [label, ...specs] = a.pos;
-  if (!label || !specs.length) throw new UsageError('quote needs what quotes and the lines it quotes', `${ctx.m} quote <card or X> <system>:<key>#<lines>   or   ${ctx.m} quote context <system>:<key>#<lines>   (lines such as 3, 3-5 or 2,7-9)`);
+  if (!label || !specs.length) throw new UsageError('quote needs what quotes and the lines it quotes', `${ctx.m} quote <card or X> <system>:<key>#<lines>   or   ${ctx.m} quote <card>.<point> <system>:<key>#<lines>   or   ${ctx.m} quote context <system>:<key>#<lines>   (lines such as 3, 3-5 or 2,7-9)`);
   if (label === 'context') return markContext(ctx, specs);
-  const on = quoteTarget(ctx, label);
+  const pm = String(label).match(/^(.+)\.(\d+)$/);
+  const on = quoteTarget(ctx, pm ? pm[1] : label);
   const b = ctx.board();
+  let point = null;
+  if (pm) {
+    const n = Number(pm[2]);
+    if (on.kind_ === 'pruning') throw new Refusal(`X${on.no} has no numbered points: a pruning is quoted whole; ${NONE}`, ctx.cmd(`quote X${on.no} <system>:<key>#<lines>`));
+    const crit = on.criteria[n - 1];
+    if (!crit) throw new Refusal(`${quoterText(b, on)} has ${on.criteria.length ? `points 1 to ${on.criteria.length}` : 'no numbered point'}, not ${pm[2]}; ${NONE}`, ctx.cmd(`show ${on.no}`));
+    point = { n, text: crit.text };
+  }
+  const who = point ? `${quoterText(b, on)}, point ${point.n},` : quoterText(b, on);
   const events = [];
   const said = [];
   for (const spec of specs) {
@@ -271,17 +280,21 @@ export function cmdQuote(ctx) {
     if (i < 0 || !spec.slice(i + 1).trim()) throw new UsageError(`${ref} needs the lines quoted, such as ${ref}#3-5; ${ctx.m} show source ${ref} numbers them`, ctx.retry(`${ref}#<lines>`));
     const off = spec.slice(i + 1).trim() === 'none';
     if (off) {
-      if (!(on.quotes ?? []).some((q) => q.ref === ref)) throw new Refusal(`${quoterText(b, on)} quotes nothing of ${ref}; ${NONE}`, ctx.cmd(`show ${b.label(on)}`));
-      events.push({ do: 'quote', on: on.id, ref, lines: [] });
-      said.push(`${quoterText(b, on)} no longer quotes ${ref}`);
+      const taken = (on.quotes ?? []).filter((q) => q.ref === ref && (point ? quotePoint(on, q) === point.n - 1 : !q.point || quotePoint(on, q) < 0));
+      if (!taken.length) {
+        const pointed = !point && (on.quotes ?? []).some((q) => q.ref === ref);
+        throw new Refusal(`${who} quotes nothing of ${ref}${pointed ? ' as a whole: its points quote it, each taken off by its own number' : ''}; ${NONE}`, pointed ? ctx.cmd(`quote ${on.no}.<point> ${ref}#none`) : ctx.cmd(`show ${b.label(on)}`));
+      }
+      events.push({ do: 'quote', on: on.id, ref, lines: [], ...(point ? { point: point.n, pointText: point.text } : {}) });
+      said.push(`${who} no longer quotes ${ref}`);
       continue;
     }
     const got = parseLines(spec.slice(i + 1), copy.lines.length);
     if (got.problem) throw new Refusal(`${got.problem}; ${NONE}`, ctx.cmd(`show source ${ref}`));
     const lines = got.lines.filter((n) => sameLine(copy.lines[n - 1]));
     if (!lines.length) throw new Refusal(`lines ${spec.slice(i + 1)} of ${ref} hold no words; ${NONE}`, ctx.cmd(`show source ${ref}`));
-    events.push({ do: 'quote', on: on.id, ref, day: copy.day, copy: copy.n, lines, text: lines.map((n) => copy.lines[n - 1]) });
-    said.push(`${quoterText(b, on)} quotes ${ref}, ${linesText(lines)} of the copy of ${copy.day}`);
+    events.push({ do: 'quote', on: on.id, ref, day: copy.day, copy: copy.n, lines, text: lines.map((n) => copy.lines[n - 1]), ...(point ? { point: point.n, pointText: point.text } : {}) });
+    said.push(`${who} quotes ${ref}, ${linesText(lines)} of the copy of ${copy.day}`);
   }
   ctx.append(events);
   said.forEach((l) => ctx.out(l));
@@ -340,14 +353,38 @@ export function linesText(lines) {
   return `${lines.length === 1 ? 'line' : 'lines'} ${runs.map(([x, y]) => (x === y ? `${x}` : `${x}-${y}`)).join(',')}`;
 }
 
+const quotedText = (q) => `${q.ref}, ${linesText(q.lines)} of the copy of ${q.day}: ${q.text.map((t) => `"${cut(t.trim(), 100)}"`).join(' ')}`;
+
+// the lines quoted to each numbered point of a card, the points no line backs and the quotes whose point is gone; null when no quote names a point
+export function pointsOf(c) {
+  const quotes = (c.quotes ?? []).filter((q) => q.point);
+  if (!quotes.length) return null;
+  const points = c.criteria.map((cr, i) => ({ point: i + 1, text: cr.text, quotes: quotes.filter((q) => quotePoint(c, q) === i) }));
+  return { points, unbacked: points.filter((p) => !p.quotes.length).map((p) => p.point), gone: quotes.filter((q) => quotePoint(c, q) < 0) };
+}
+
+function pointLines(c, m) {
+  const p = pointsOf(c);
+  if (!p) return [];
+  const out = ['source lines behind each point:'];
+  for (const x of p.points) {
+    if (!x.quotes.length) out.push(`  ${x.point}. none`);
+    x.quotes.forEach((q, i) => out.push(`  ${i ? ' '.repeat(String(x.point).length + 1) : `${x.point}.`} ${quotedText(q)}`));
+  }
+  for (const n of p.unbacked) out.push(`finding: point ${n} has no source line behind it: ${m} quote ${c.no}.${n} <system>:<key>#<lines>`);
+  for (const q of p.gone) out.push(`finding: ${q.ref}, ${linesText(q.lines)} ${q.lines.length === 1 ? 'is' : 'are'} quoted to point ${q.point.n}, "${cut(q.point.text, 80)}", which card ${c.no} no longer has: quote ${q.lines.length === 1 ? 'it' : 'them'} to a point that stands (${m} quote ${c.no}.<point> ${q.ref}#${q.lines.join(',')}) or take ${q.lines.length === 1 ? 'it' : 'them'} off (${m} quote ${c.no} ${q.ref}#none)`);
+  return out;
+}
+
 // where a requirement comes from: the quotes of its sources, else the owner's words that agreed it
-export function originLines(b, c) {
+export function originLines(b, c, m = 'minions') {
   const out = [];
   for (const q of c.quotes ?? []) {
     const gone = b.quoteChanges(q);
-    out.push(`comes from: ${q.ref}, ${linesText(q.lines)} of the copy of ${q.day}: ${q.text.map((t) => `"${cut(t.trim(), 100)}"`).join(' ')}`);
-    if (gone.length && b.requirementStage(c) === 'stale') out.push(`  stale: the copy of ${b.sources.get(q.ref).copies.at(-1).day} no longer holds ${gone.map((t) => `"${cut(t.trim(), 60)}"`).join(', ')}; nobody builds toward it until it quotes that copy again, is rewritten or pruned`);
+    if (!q.point) out.push(`comes from: ${quotedText(q)}`);
+    if (gone.length && b.requirementStage(c) === 'stale') out.push(`  stale: the copy of ${b.sources.get(q.ref).copies.at(-1).day} no longer holds ${gone.map((t) => `"${cut(t.trim(), 60)}"`).join(', ')}${q.point ? `, quoted to point ${q.point.n}` : ''}; nobody builds toward it until it quotes that copy again, is rewritten or pruned`);
   }
+  out.push(...pointLines(c, m));
   if (!out.length && c.kind === 'requirement') {
     const w = c.accepted?.rule === 'owner' && c.accepted.words ? c.accepted : null;
     out.push(w ? `comes from: the owner's words on ${localDay(w.at)}: "${cut(w.words, 200)}"` : 'comes from: no words of the owner and no quote of a source recorded');
@@ -369,6 +406,17 @@ export function originJson(b, c) {
   const w = c.accepted?.rule === 'owner' && c.accepted.words ? { words: c.accepted.words, day: localDay(c.accepted.at) } : null;
   return {
     words: w,
-    quotes: (c.quotes ?? []).map((q) => ({ ref: q.ref, day: q.day, lines: q.lines, text: q.text, stale: b.quoteChanges(q).length > 0 })),
+    quotes: (c.quotes ?? []).map((q) => ({ ref: q.ref, day: q.day, lines: q.lines, text: q.text, stale: b.quoteChanges(q).length > 0, ...(q.point ? { point: quotePoint(c, q) + 1 || null, quoted_to: { point: q.point.n, text: q.point.text } } : {}) })),
+    ...pointsJson(c),
+  };
+}
+
+function pointsJson(c) {
+  const p = pointsOf(c);
+  if (!p) return {};
+  const one = (q) => ({ ref: q.ref, day: q.day, lines: q.lines, text: q.text });
+  return {
+    points: p.points.map((x) => ({ point: x.point, text: x.text, quotes: x.quotes.map(one) })),
+    findings: [...p.unbacked.map((n) => ({ kind: 'unbacked', point: n })), ...p.gone.map((q) => ({ kind: 'point gone', ...one(q), quoted_to: { point: q.point.n, text: q.point.text } }))],
   };
 }

@@ -356,9 +356,9 @@ test('bring: runner preset t3 writes the template with dispatch.bring on, no usa
   assert.equal(get('dispatch.bring'), true);
   for (const role of ['worker', 'reviewer', 'lead']) assert.equal(get(`runner.${role}.session`), 'remote');
   assert.equal(PRESETS.t3.session, 'remote');
-  assert.ok(Object.entries(PRESETS).every(([k, p]) => k === 't3' || k === 't3-workflow' || p.session === undefined));
+  assert.deepEqual(Object.keys(PRESETS), ['t3', 't3-workflow']);
   assert.equal(e.run(['set', 'runner.worker.session', 'local']).code, 1);
-  e.ok(['runner', 'preset', 'claude', '--role', 'reviewer', '--words', 'claude reviews here']);
+  e.ok(['set', 'runner.reviewer.session', 'local', '--words', 'the reviewer runs here']);
   assert.equal(e.json(['config'])['runner.reviewer.session'], 'local');
   assert.equal(e.json(['config'])['runner.worker.session'], 'remote');
   e.ok(['runner', 'preset', 't3', '--role', 'reviewer', '--words', 'T3 reviews again']);
@@ -366,7 +366,7 @@ test('bring: runner preset t3 writes the template with dispatch.bring on, no usa
   const argv = buildArgv(PRESETS.t3.cmd, { prompt: 'You are a Minions worker.', repo: '/r', ref: 'main', title: 'B3 - worker w3', model: '' });
   assert.deepEqual(argv, ['t3', 'thread', 'start', '/r', '-', '--provider', 'claudeAgent', '--worktree', 'main', '--title', 'B3 - worker w3', '--wait', '--json']);
   assert.equal(promptInput(PRESETS.t3.cmd, 'You are a Minions worker.'), 'You are a Minions worker.');
-  assert.equal(promptInput(PRESETS.claude.cmd, 'You are a Minions worker.'), undefined);
+  assert.equal(promptInput('agent -p {prompt}', 'You are a Minions worker.'), undefined);
   assert.ok(buildArgv(PRESETS.t3.cmd, { prompt: 'p', repo: '/r', ref: 'main', title: 't', model: 'opus' }).join(' ').includes('--model opus'));
   assert.match(runnerPrompt('reviewer', 'V2', ' --root /a/b'), /^[A-Za-z0-9 .,:\-_/]+$/);
 }));

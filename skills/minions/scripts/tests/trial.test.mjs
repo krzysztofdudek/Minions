@@ -157,10 +157,10 @@ test('the question of a lead call counts as waiting on the owner', withEnv({}, (
 test('acts written in one go are one line with a count', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  e.ok(['runner', 'preset', 'claude', '--words', 'use claude']);
-  const written = e.events().filter((x) => x.do === 'config' && x.words === 'use claude').length;
+  e.ok(['runner', 'preset', 't3', '--words', 'use t3']);
+  const written = e.events().filter((x) => x.do === 'config' && x.words === 'use t3').length;
   assert.ok(written > 1);
-  const words = e.json(['owner']).words.filter((w) => w.words === 'use claude');
+  const words = e.json(['owner']).words.filter((w) => w.words === 'use t3');
   assert.deepEqual(words.map((w) => w.what), [`${written} settings`]);
   assert.ok(e.json(['board']).words.some((w) => w.what === `${written} settings`));
   assert.equal(actsText(['card.add', 'card.add', 'card.add', 'card.add', 'card.add']), '5 cards');

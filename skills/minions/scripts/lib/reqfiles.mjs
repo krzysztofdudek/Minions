@@ -4,7 +4,7 @@ import { parseArgs } from './args.mjs';
 import { Ctx } from './context.mjs';
 import { parseCriterion, criterionText } from './input.mjs';
 import { parseRef, refProblem } from './refs.mjs';
-import { agreedText, sameLine, byRank } from './state.mjs';
+import { agreedText, sameLine, byRank, quotePoint } from './state.mjs';
 import { Refusal, UsageError, plural, cut } from './util.mjs';
 import { linesText } from './sources.mjs';
 import * as B from './cmd-board.mjs';
@@ -37,6 +37,11 @@ export function fileName(c) {
   return `${c.no} ${cut(title, 80).replace(/…$/, '').replace(/[ .]+$/, '')}.md`;
 }
 
+function pointHead(card, q) {
+  const at = quotePoint(card, q);
+  return at == null ? '' : at < 0 ? `point ${q.point.n} (gone): ` : `point ${at + 1}: `;
+}
+
 export function fileText(b, card) {
   const c = effective(b, card);
   const parents = b.requirementsOf(card).map((r) => r.no);
@@ -54,7 +59,8 @@ export function fileText(b, card) {
   if (c.plain) section('For the owner', c.plain);
   if (c.why) section('Why', c.why);
   if (c.criteria.length) section('Criteria', c.criteria.map((x) => `- ${criterionText(x)}`).join('\n'));
-  const quotes = (card.quotes ?? []).filter((q) => q.lines.length).flatMap((q) => q.lines.map((n, i) => `- ${q.ref}#${n} · ${String(q.text[i] ?? '').trim()}`));
+  const rank = (q) => { const at = quotePoint(card, q); return at == null ? 0 : at < 0 ? 1e6 + q.point.n : at + 1; };
+  const quotes = (card.quotes ?? []).filter((q) => q.lines.length).sort((x, y) => x.ref.localeCompare(y.ref) || rank(x) - rank(y)).flatMap((q) => q.lines.map((n, i) => `- ${pointHead(card, q)}${q.ref}#${n} · ${String(q.text[i] ?? '').trim()}`));
   if (quotes.length) section('Quotes', quotes.join('\n'));
   if (c.doc) section('Document', c.doc);
   return `${out.join('\n')}\n`;
@@ -179,10 +185,10 @@ function parseFile(name, text) {
   for (const r of refs) if (refProblem(r)) errs.push(`${name}: refs: ${refProblem(r)}`);
   const criteria = list('Criteria', (t) => t);
   const quotes = list('Quotes', (t, line) => {
-    const m = t.match(/^(\S+)#(\d+)(?: · (.*))?$/);
-    const r = m && parseRef(m[1]);
-    if (!r) return err(line, `a quote reads "- <system>:<key>#<line> · <the text of that line>", got "${cut(t, 60)}"`);
-    return { ref: r.ref, n: Number(m[2]), text: m[3] ?? '', line };
+    const m = t.match(/^(?:point (\d+)( \(gone\))?: )?(\S+)#(\d+)(?: · (.*))?$/);
+    const r = m && parseRef(m[3]);
+    if (!r) return err(line, `a quote reads "- <system>:<key>#<line> · <the text of that line>", or "- point <n>: <system>:<key>#<line> · <the text of that line>" for a line behind point n of the criteria, got "${cut(t, 60)}"`);
+    return { ref: r.ref, n: Number(m[4]), text: m[5] ?? '', point: m[1] ? Number(m[1]) : null, gone: !!m[2], line };
   });
   return {
     errors: errs, name, no, change: head.change ?? null,
@@ -191,9 +197,32 @@ function parseFile(name, text) {
   };
 }
 
-function quotesByRef(list) {
+// a file's quotes, and a card's, in groups: one per source and point, the whole card's apart and a gone point's apart
+const groupKey = (ref, point, gone) => JSON.stringify([ref, point ?? 0, gone ? 1 : 0]);
+const keyParts = (k) => { const [ref, point, gone] = JSON.parse(k); return { ref, point: point || null, gone: !!gone }; };
+
+function quotesByGroup(list) {
   const out = new Map();
-  for (const q of list) (out.get(q.ref) ?? out.set(q.ref, []).get(q.ref)).push(q);
+  for (const q of list) {
+    const k = groupKey(q.ref, q.point, q.gone);
+    (out.get(k) ?? out.set(k, []).get(k)).push(q);
+  }
+  return out;
+}
+
+function cardGroups(card) {
+  const out = new Map();
+  for (const q of (card?.quotes ?? []).filter((x) => x.lines.length)) {
+    const at = quotePoint(card, q);
+    const k = at == null ? groupKey(q.ref, null, false) : at < 0 ? groupKey(q.ref, q.point.n, true) : groupKey(q.ref, at + 1, false);
+    const was = out.get(k) ?? out.set(k, { lines: [], text: [] }).get(k);
+    q.lines.forEach((n, i) => { if (!was.lines.includes(n)) (was.lines.push(n), was.text.push(q.text[i])); });
+  }
+  for (const g of out.values()) {
+    const order = g.lines.map((n, i) => [n, g.text[i]]).sort((x, y) => x[0] - y[0]);
+    g.lines = order.map((x) => x[0]);
+    g.text = order.map((x) => x[1]);
+  }
   return out;
 }
 
@@ -211,38 +240,60 @@ function planFile(ctx, f, cards) {
   }
   const card = f.no != null ? cards.get(f.no) : null;
   if (f.no != null && !card) errors.push(`${f.name}: no requirement ${f.no} is on the board${b.find('card', f.no) ? ` (card ${f.no} is no requirement, or it is dropped)` : ''}`);
-  const quotes = quotesByRef(f.quotes);
+  const quotes = quotesByGroup(f.quotes);
+  const points = f.no != null && cards.get(f.no) ? cards.get(f.no).criteria.length : f.criteria.length;
+  for (const q of f.quotes) if (q.point != null && !q.gone && (q.point < 1 || q.point > points)) errors.push(`${f.name}:${q.line}: point ${q.point} is no point of the requirement: it has ${points ? `points 1 to ${points}` : 'no numbered point'}`);
   const quoteSteps = (no, had) => {
     const steps = [];
-    const refs = new Set([...quotes.keys(), ...had.keys()]);
-    for (const ref of [...refs].sort()) {
-      const want = (quotes.get(ref) ?? []).map((q) => q.n).sort((x, y) => x - y);
-      const was = had.get(ref);
+    const keys = [...new Set([...quotes.keys(), ...had.keys()])].map((k) => ({ k, ...keyParts(k) })).sort((x, y) => x.ref.localeCompare(y.ref) || Number(x.gone) - Number(y.gone) || (x.point ?? 0) - (y.point ?? 0));
+    const changed = keys.filter(({ k }) => {
+      const want = (quotes.get(k) ?? []).map((q) => q.n).sort((x, y) => x - y);
+      const was = had.get(k);
       if (was && same(want, was.lines)) {
-        for (const q of quotes.get(ref)) {
+        for (const q of quotes.get(k)) {
           const t = was.text[was.lines.indexOf(q.n)];
-          if (sameLine(q.text) !== sameLine(t)) errors.push(`${f.name}:${q.line}: ${ref}#${q.n} reads "${cut(String(t).trim(), 60)}" where the board quotes it, not "${cut(q.text, 60)}"`);
+          if (sameLine(q.text) !== sameLine(t)) errors.push(`${f.name}:${q.line}: ${q.ref}#${q.n} reads "${cut(String(t).trim(), 60)}" where the board quotes it, not "${cut(q.text, 60)}"`);
         }
-        continue;
+        return false;
       }
-      if (!want.length) {
-        steps.push({ argv: ['quote', String(no), `${ref}#none`], says: `quote nothing of ${ref} any more` });
-        continue;
-      }
-      const copy = b.sources.get(ref)?.copies.at(-1);
-      if (!copy) {
-        errors.push(`${f.name}: no copy of ${ref} is kept, so nothing of it can be quoted: ${ctx.m} source ${ref} --file <path>`);
-        continue;
-      }
-      for (const q of quotes.get(ref)) {
-        const t = copy.lines[q.n - 1];
-        if (t == null) errors.push(`${f.name}:${q.line}: the copy of ${ref} of ${copy.day} has ${plural(copy.lines.length, 'line')}, not ${q.n}`);
-        else if (sameLine(q.text) !== sameLine(t)) errors.push(`${f.name}:${q.line}: line ${q.n} of the copy of ${ref} of ${copy.day} reads "${cut(t.trim(), 60)}", not "${cut(q.text, 60)}"`);
-      }
-      steps.push({ argv: ['quote', String(no), `${ref}#${want.join(',')}`], says: `quote ${ref}, ${linesText(want)}` });
+      return want.length || was;
+    });
+    // taking the whole card's quote of a source off takes the quotes of its gone points with it: a file keeps both or neither
+    const resets = new Set();
+    for (const x of changed.filter((y) => y.gone)) {
+      if ((quotes.get(x.k) ?? []).length) errors.push(`${f.name}: ${x.ref} quoted to point ${x.point}, which is gone, can only be taken away or quoted to a point that stands, not changed`);
+      else resets.add(x.ref);
     }
+    for (const x of changed.filter((y) => !y.point && !y.gone && !(quotes.get(y.k) ?? []).length)) {
+      if (keys.some((y) => y.ref === x.ref && y.gone && (quotes.get(y.k) ?? []).length)) errors.push(`${f.name}: taking off the quote of ${x.ref} takes off its quotes to gone points too: take those lines away as well, or keep the quote`);
+      resets.add(x.ref);
+    }
+    for (const ref of resets) steps.push({ argv: ['quote', String(no), `${ref}#none`], says: `quote nothing of ${ref}${keys.some((y) => y.ref === ref && y.point) ? ' as a whole' : ''} any more` });
+    for (const x of changed) {
+      if (x.gone) continue;
+      const want = (quotes.get(x.k) ?? []).map((q) => q.n).sort((p, q) => p - q);
+      const who = x.point ? `${no}.${x.point}` : String(no);
+      const what = x.point ? `, to point ${x.point}` : '';
+      if (!want.length) {
+        if (x.point) steps.push({ argv: ['quote', who, `${x.ref}#none`], says: `quote nothing of ${x.ref} to point ${x.point} any more` });
+        continue;
+      }
+      const copy = b.sources.get(x.ref)?.copies.at(-1);
+      if (!copy) {
+        errors.push(`${f.name}: no copy of ${x.ref} is kept, so nothing of it can be quoted: ${ctx.m} source ${x.ref} --file <path>`);
+        continue;
+      }
+      for (const q of quotes.get(x.k)) {
+        const t = copy.lines[q.n - 1];
+        if (t == null) errors.push(`${f.name}:${q.line}: the copy of ${x.ref} of ${copy.day} has ${plural(copy.lines.length, 'line')}, not ${q.n}`);
+        else if (sameLine(q.text) !== sameLine(t)) errors.push(`${f.name}:${q.line}: line ${q.n} of the copy of ${x.ref} of ${copy.day} reads "${cut(t.trim(), 60)}", not "${cut(q.text, 60)}"`);
+      }
+      steps.push({ argv: ['quote', who, `${x.ref}#${want.join(',')}`], says: `quote ${x.ref}, ${linesText(want)}${what}` });
+    }
+    if (changed.some((x) => x.point) && criteriaChange) errors.push(`${f.name}: the criteria change and so do the quotes to their points: a point is read by its number before the change, so import the criteria first and the quotes to points after`);
     return steps;
   };
+  let criteriaChange = false;
   if (f.no == null) {
     if (f.plain == null) errors.push(`${f.name}: a new requirement needs its line for the owner, under ## For the owner`);
     const argv = ['add', f.title, '--kind', 'requirement'];
@@ -271,6 +322,7 @@ function planFile(ctx, f, cards) {
   if ((f.plain ?? null) !== (c.plain ?? null)) (argv.push(`--plain=${f.plain ?? ''}`), parts.push('plain line'));
   if ((f.why ?? null) !== (c.why ?? null)) (argv.push(`--why=${f.why ?? ''}`), parts.push('why'));
   if (!same(f.criteria.map(norm), c.criteria.map(criterionText))) {
+    criteriaChange = true;
     if (f.criteria.length) for (const x of f.criteria) argv.push(`--replace-c=${x}`);
     else errors.push(`${f.name}: requirement ${card.no} has criteria and the file none: a requirement keeps at least one once it has some`);
     parts.push('criteria');
@@ -301,7 +353,7 @@ function planFile(ctx, f, cards) {
     const text = card.accepted && agreedText({ ...card, title: f.title, plain: f.plain, criteria: f.criteria.map((x) => parseCriterion(x, b.config.landCheck()).c), doc: f.doc ?? card.doc }) !== agreedText(c);
     steps.push({ argv, stdin, says: `edit ${card.no}: ${parts.join(', ')}${text ? ', filed as a change for the owner, since it is agreed' : ''}` });
   }
-  steps.push(...quoteSteps(card.no, new Map((card.quotes ?? []).filter((q) => q.lines.length).map((q) => [q.ref, q]))));
+  steps.push(...quoteSteps(card.no, cardGroups(card)));
   return { file: f, card, steps, errors };
 }
 
@@ -362,7 +414,7 @@ export function cmdImport(ctx) {
   for (const p of acting) {
     let no = p.card?.no ?? null;
     for (const s of p.steps) {
-      const argv = s.argv.map((x) => (x === '{no}' ? String(no) : x));
+      const argv = s.argv.map((x) => x.replace(/^\{no\}(?=$|\.\d+$)/, String(no)));
       let got;
       try {
         got = runStep(ctx, argv, s.stdin);
