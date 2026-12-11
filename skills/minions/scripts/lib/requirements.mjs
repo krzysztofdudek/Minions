@@ -358,7 +358,7 @@ export function cmdRequirements(ctx) {
   const walk = (n, depth) => {
     const pad = '  '.repeat(depth);
     if (n.tag) lines.push(`${pad}tag ${n.tag}`);
-    else lines.push(`${pad}${n.card} · ${cut(n.title, 80)} · ${n.kind === 'requirement' ? `requirement, ${n.pruned.length ? `pruned by ${n.pruned.join(' ')}` : n.stage}${deliveredWords(n.delivery)}` : n.pruned.length ? `${n.column}, pruned by ${n.pruned.join(' ')}` : n.column}${n.again ? ' (shown above)' : ''}`);
+    else lines.push(`${pad}${n.card} · ${cut(n.title, 80)} · ${n.kind === 'requirement' ? `requirement, ${n.pruned.length ? `pruned by ${n.pruned.join(' ')}` : n.stage}${deliveredWords(n.delivery)}${testsWords(n.delivery)}` : n.pruned.length ? `${n.column}, pruned by ${n.pruned.join(' ')}` : n.column}${n.again ? ' (shown above)' : ''}`);
     for (const p of n.prunings) lines.push(`${pad}  ${p.label} pruned ${p.kind}: ${cut(p.what, 80)} (why: ${cut(p.why, 80)})${p.knocks ? ` · knocked on ${p.knocks}` : ''}`);
     for (const c of n.children) walk(c, depth + 1);
   };
@@ -372,6 +372,14 @@ function deliveredWords(d) {
   if (!d?.delivered) return '';
   const at = (m) => `${m.day}${m.commit ? ` at ${m.commit.slice(0, 7)}` : ''}`;
   return ` on ${at(d.delivered)}${d.reprove ? `, to re-prove since ${d.reprove.batch ?? 'a landing'}` : d.reproven ? `, proven again on ${at(d.reproven)}` : ''}`;
+}
+
+function testsWords(d) {
+  const untested = (d?.tests ?? []).filter((x) => !x.tests.length);
+  if (!untested.length) return '';
+  const nos = (xs) => xs.map((x) => `[run] ${x.criterion}`).join(', ');
+  const suite = untested.filter((x) => x.wholeSuiteOnly);
+  return ` · no test of its own: ${nos(untested)}${suite.length ? ` (proven by the whole suite only: ${nos(suite)})` : ''}`;
 }
 
 // The places of a requirement: the files changed by the commits of the cards that delivered it. A commit belongs to each card whose number starts its subject or one of its "; " parts, as a commit that serves two cards does; a merge belongs to no card.

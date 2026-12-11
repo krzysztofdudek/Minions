@@ -34,7 +34,7 @@ test('a requirement hangs under a tag or another requirement, and rules and prun
     '6 · a requirement on its own · requirement, agreed',
     '',
   ].join('\n'));
-  assert.deepEqual(e.json(['requirements', 'feature:y']).tree, [{ tag: 'feature:y', prunings: [], children: [{ card: 4, title: 'credit notes', kind: 'requirement', stage: 'agreed', column: 'agreed', pruned: [], prunings: [], delivery: { by: null, delivered: null, reprove: null, reproven: null }, children: [{ card: 5, title: 'a credit note screen', kind: 'task', stage: null, column: 'ready', pruned: [], prunings: [], delivery: null, children: [] }] }] }]);
+  assert.deepEqual(e.json(['requirements', 'feature:y']).tree, [{ tag: 'feature:y', prunings: [], children: [{ card: 4, title: 'credit notes', kind: 'requirement', stage: 'agreed', column: 'agreed', pruned: [], prunings: [], delivery: { by: null, delivered: null, reprove: null, reproven: null, tests: [] }, children: [{ card: 5, title: 'a credit note screen', kind: 'task', stage: null, column: 'ready', pruned: [], prunings: [], delivery: null, children: [] }] }] }]);
 
   e.ok(['decide', 'feature x keeps its flag', '--scope', 'tag:feature:x']);
   e.ok(['decide', 'the release keeps its api', '--scope', 'tag:release:2.2.0']);

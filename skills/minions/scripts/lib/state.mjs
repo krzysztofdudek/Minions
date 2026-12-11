@@ -957,6 +957,11 @@ export class Board {
     const items = card.criteria.map((c, i) => {
       if (c.by === 'run') {
         const check = c.check || landCheck;
+        if (card.kind === 'requirement') {
+          const tests = this.testsOf(card, i);
+          if (tests.length) return { c, index: i, check, tests, ...this.testsProof(card, tests, since, atCommit) };
+          if (card.agreed?.ownTests) return { c, index: i, ok: false, run: null, check, tests, first: null, untested: true };
+        }
         let run = null;
         let first = null;
         for (const r of this.runsOfCheck(check)) {
@@ -965,7 +970,7 @@ export class Board {
           run = r;
           if (!first || r.n < first.n) first = r;
         }
-        return { c, index: i, ok: !!run, run, check, first };
+        return { c, index: i, ok: !!run, run, check, first, ...(card.kind === 'requirement' ? { tests: [], untested: true, suite: true } : {}) };
       }
       if (c.by === 'see') {
         const all = card.sees.filter((x) => x.n > since && !builders.includes(x.by));
@@ -976,6 +981,29 @@ export class Board {
     });
     const checkable = card.criteria.some((c) => c.by === 'run' || c.by === 'see');
     return { items, checkable, since, ok: checkable && items.every((x) => x.ok) };
+  }
+
+  // the tests of a requirement's own [run] criterion: probes attached to it for that criterion, each running only the test(s) that stand for it
+  testsOf(card, index) {
+    return card.probes.map((id) => this.probes.get(id)).filter((p) => p && !p.retired && p.criterion === index);
+  }
+
+  // a criterion with tests is proven when each of them is green on the target after the moment its proof counts from
+  testsProof(card, tests, since, atCommit = null) {
+    const runs = tests.map((p) => {
+      let run = null;
+      let first = null;
+      for (const r of this.runsOfProbe(p.id)) {
+        if ((r.n <= since && !(atCommit && r.commit === atCommit)) || r.state !== 'done' || r.exit !== 0 || r.tampered || r.dirty) continue;
+        if (!this.onTarget(r) || (r.repo ?? null) !== (card.repo ?? null)) continue;
+        run = r;
+        if (!first || r.n < first.n) first = r;
+      }
+      return { probe: p, run, first };
+    });
+    const ok = runs.every((x) => x.run);
+    const latest = (key) => (ok ? runs.map((x) => x[key]).sort((x, y) => x.n - y.n).pop() : null);
+    return { ok, run: latest('run'), first: latest('first'), runs };
   }
 
   buildersOf(card) {
@@ -2308,6 +2336,9 @@ export function staleDocumentText(card, decisions) {
 
 export const sameLine = (t) => String(t ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
 
+// an agreement that carries it holds the requirement's [run] criteria to tests of their own; one recorded before it keeps the whole suite as their proof
+export const OWN_TESTS = 'own';
+
 export function changedSinceAgreed(card) {
   return card.kind === 'requirement' && !!card.agreed && agreedText(card) !== card.agreed.text;
 }
@@ -2394,7 +2425,7 @@ function agreedParts(card, keys = AGREED_PARTS) {
 function pinAgreed(card, e, again = false, keys = AGREED_PARTS) {
   if (card.kind !== 'requirement' || !card.accepted || (!again && card.agreed)) return;
   const parts = { ...(card.agreed?.parts ?? agreedParts(card)), ...agreedParts(card, keys) };
-  card.agreed = { text: agreedText(parts), parts, by: e.by, n: e.n, at: e.at, ...(again ? { again: true } : {}) };
+  card.agreed = { text: agreedText(parts), parts, by: e.by, n: e.n, at: e.at, ...(again ? { again: true } : {}), ...(e.tests === OWN_TESTS ? { ownTests: true } : {}) };
 }
 
 function markBuiltToEarlier(b, req, was, e) {
@@ -2756,7 +2787,7 @@ const HANDLERS = {
     b.cards.get(e.card)?.exhibits.push({ file: e.file, caption: e.caption ?? null, batch: e.batch ?? null, at: e.at, n: e.n, by: e.by, sha: e.sha ?? null, writer: splitId(e.id)[0], ...(e.board ? { board: e.board } : {}) });
   },
   'probe.add'(b, e) {
-    const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null, replaces: e.replaces ?? null, batch: e.batch ?? null, exclusive: false, repairs: [], unproven: e.unproven === true });
+    const p = b.create('probe', e, { card: e.card, cmd: e.cmd, files: e.files ?? [], run: e.run ?? null, retired: null, review: e.review ?? null, replaces: e.replaces ?? null, criterion: Number.isInteger(e.criterion) ? e.criterion : null, batch: e.batch ?? null, exclusive: false, repairs: [], unproven: e.unproven === true });
     const green = e.green ? b.runs.get(e.green) : null;
     if (green && !green.probe) {
       green.probe = p.id;
