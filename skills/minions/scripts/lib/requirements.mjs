@@ -18,7 +18,8 @@ export function cmdPrune(ctx) {
   const [first, ...rest] = a.pos;
   if (first === 'lift') return lift(ctx, rest);
   if (first === 'drop' && parseLabel(rest[0])?.kind === 'pruning') return dropProposal(ctx, rest);
-  if (parseLabel(first)?.kind === 'pruning') return putInForce(ctx, first, rest);
+  if (!first && a.has('group')) return putInForce(ctx, groupPrunings(ctx, a.get('group')), a.get('group'));
+  if (parseLabel(first)?.kind === 'pruning') return putInForce(ctx, pruningsNamed(ctx, [first, ...rest]), null);
   if (!first) throw new UsageError('prune needs the branch it cuts and what is out', `${ctx.m} prune <card or tag> "<what is out>" [--branch] --why "…" [--until <a date, a card, a tag or words>]`);
   const what = rest.join(' ').trim();
   if (!what) throw new UsageError(`prune needs what is out, in words: a situation under ${first}, or with --branch the whole of it`, ctx.retry('"<what is out>"'));
@@ -27,8 +28,9 @@ export function cmdPrune(ctx) {
   const on = branchOf(ctx, first);
   const until = a.has('until') ? untilOf(ctx, a.get('until')) : undefined;
   const whole = a.bool('branch');
+  const group = a.has('group') ? groupName(ctx, a.get('group')) : undefined;
   if (!ctx.isOwner) {
-    const [e] = ctx.append([{ do: 'prune', no: NEXT, on, what, why, until, branch: whole || undefined, proposed: true }]);
+    const [e] = ctx.append([{ do: 'prune', no: NEXT, on, what, why, until, branch: whole || undefined, group, proposed: true }]);
     const b = ctx.board();
     const p = b.prunings.get(e.id);
     ctx.out(`X${p.no} proposed: ${whole ? `${branchText(b, p.on)} is out, and everything under it: ${what}` : `${what} is out of ${branchText(b, p.on)}, which stays agreed and at work`} · why: ${why}${p.until ? ` · ${untilWords(b, p.until)}` : ''}`);
@@ -36,7 +38,7 @@ export function cmdPrune(ctx) {
     ctx.out(reachLine(b, p));
     return;
   }
-  const [e] = ctx.append([{ do: 'prune', no: NEXT, on, what, why, until, branch: whole || undefined }]);
+  const [e] = ctx.append([{ do: 'prune', no: NEXT, on, what, why, until, branch: whole || undefined, group }]);
   const b = ctx.board();
   const p = b.prunings.get(e.id);
   ctx.out(`X${p.no} recorded: ${whole ? `${branchText(b, p.on)} is out, and everything under it: ${what}` : `${what} is out of ${branchText(b, p.on)}, which stays agreed and at work`} · why: ${why}${p.until ? ` · ${untilWords(b, p.until)}` : ''}`);
@@ -53,19 +55,49 @@ function closeStanding(ctx, p) {
   ctx.out(`closed under X${p.no}, each counted there: ${standing.map((c) => `proposal ${c.no} (${cut(c.title, 60)})`).join(' · ')}`);
 }
 
-function putInForce(ctx, label, rest) {
-  if (rest.length) throw new UsageError(`prune ${label} takes only the owner's words`, ctx.cmd(`prune ${label} --words "…"`));
-  const p = ctx.resolve(label, ['pruning']);
-  if (p.lifted) throw new Refusal(`X${p.no} is lifted already, by ${p.lifted.by} on ${localDay(p.lifted.at)}; ${NONE}`, ctx.cmd(`show X${p.no}`));
-  if (p.dropped) throw new Refusal(`X${p.no} is dropped: it holds nothing and cannot be put in force; ${NONE}`, ctx.cmd(`show X${p.no}`));
-  if (!p.proposed) throw new Refusal(`X${p.no} is in force already; ${NONE}`, ctx.cmd(`show X${p.no}`));
-  ctx.requireOwner(`putting X${p.no} in force`);
-  ctx.append([{ do: 'prune.accept', pruning: p.id }]);
+function groupName(ctx, raw) {
+  const name = String(raw ?? '').trim();
+  if (!name || /\s/.test(name)) throw new UsageError(`--group takes one name without spaces, such as paper-invoices; ${NONE}`, ctx.retry('--group <name>', { drop: ['group'] }));
+  return name;
+}
+
+function groupPrunings(ctx, raw) {
+  const name = groupName(ctx, raw);
+  const all = [...ctx.board().prunings.values()].filter((p) => p.group === name).sort((x, y) => x.n - y.n);
+  if (!all.length) throw new Refusal(`no pruning is in the group ${name}; ${NONE}`, ctx.cmd('list prunings'));
+  const waiting = all.filter((p) => p.proposed && !p.dropped && !p.lifted);
+  if (!waiting.length) throw new Refusal(`every pruning of the group ${name} (${all.map((p) => `X${p.no}`).join(' ')}) is in force, dropped or lifted already: none waits for your words; ${NONE}`, ctx.cmd('list prunings'));
+  return waiting;
+}
+
+function pruningsNamed(ctx, labels) {
+  const out = [];
+  const raws = labels.flatMap((x) => String(x).split(/[\s,]+/)).filter(Boolean);
+  for (const raw of raws) {
+    if (parseLabel(raw)?.kind !== 'pruning') throw new UsageError(`prune ${labels[0]} takes only the owner's words and more prunings: ${raw} is no pruning`, ctx.cmd(`prune ${labels[0]} --words "…"`));
+  }
+  for (const raw of raws) {
+    const p = ctx.resolve(raw, ['pruning']);
+    if (p.lifted) throw new Refusal(`X${p.no} is lifted already, by ${p.lifted.by} on ${localDay(p.lifted.at)}; ${NONE}`, ctx.cmd(`show X${p.no}`));
+    if (p.dropped) throw new Refusal(`X${p.no} is dropped: it holds nothing and cannot be put in force; ${NONE}`, ctx.cmd(`show X${p.no}`));
+    if (!p.proposed) throw new Refusal(`X${p.no} is in force already; ${NONE}`, ctx.cmd(`show X${p.no}`));
+    if (!out.includes(p)) out.push(p);
+  }
+  return out;
+}
+
+// One sentence of the owner puts a whole set of proposed prunings in force: one act in the record, naming every pruning it covered.
+function putInForce(ctx, list, group) {
+  ctx.requireOwner(list.length > 1 ? `putting ${list.map((p) => `X${p.no}`).join(' ')} in force` : `putting X${list[0].no} in force`);
+  ctx.append([list.length > 1 || group ? { do: 'prune.accept', prunings: list.map((p) => p.id), group: group ?? undefined } : { do: 'prune.accept', pruning: list[0].id }]);
   const b = ctx.board();
-  const q = b.prunings.get(p.id);
-  ctx.out(`X${q.no} in force: ${q.branch ? `${branchText(b, q.on)} is out, and everything under it: ${q.what}` : `${q.what} is out of ${branchText(b, q.on)}, which stays agreed and at work`}`);
-  ctx.out(reachLine(b, q));
-  closeStanding(ctx, q);
+  if (list.length > 1 || group) ctx.out(`in force as one act of yours, ${plural(list.length, 'pruning')}${group ? ` of the group ${group}` : ''}: ${list.map((p) => `X${p.no}`).join(' ')}`);
+  for (const p of list) {
+    const q = b.prunings.get(p.id);
+    ctx.out(`X${q.no} in force: ${q.branch ? `${branchText(b, q.on)} is out, and everything under it: ${q.what}` : `${q.what} is out of ${branchText(b, q.on)}, which stays agreed and at work`}`);
+    ctx.out(reachLine(b, q));
+    closeStanding(ctx, q);
+  }
 }
 
 function dropProposal(ctx, rest) {
@@ -234,7 +266,7 @@ export function pruningJson(b, p) {
   const d = decidedBy(p);
   return {
     label: `X${p.no}`, kind: pruningKind(p), what: p.what, why: p.why, on: p.on.startsWith('tag:') ? { tag: p.on.slice(4) } : { card: b.cards.get(p.on)?.no ?? null },
-    by: d.by, words: d.words ?? null, day: localDay(d.at), at: d.at, until: untilJson(b, p.until), inForce: b.pruningInForce(p),
+    by: d.by, words: d.words ?? null, day: localDay(d.at), at: d.at, until: untilJson(b, p.until), inForce: b.pruningInForce(p), group: p.group ?? null,
     proposed: !!p.proposed, proposal: p.proposal ? { by: p.proposal.by, day: localDay(p.proposal.at) } : null,
     dropped: p.dropped ? { by: p.dropped.by, why: p.dropped.why, words: p.dropped.words ?? null, withdrawn: p.dropped.withdrawn, day: localDay(p.dropped.at) } : null,
     lifted: p.lifted ? { by: p.lifted.by, words: p.lifted.words, why: p.lifted.why, day: localDay(p.lifted.at) } : null,
@@ -263,6 +295,8 @@ function knockedLine(p) {
   return p.knocks.length ? `knocked on ${p.knocks.length === 1 ? 'once' : `${p.knocks.length} times`}: each finding closed under it is kept below` : 'knocked on by no finding yet';
 }
 
+const groupMembers = (b, name) => [...b.prunings.values()].filter((x) => x.group === name).sort((x, y) => x.n - y.n);
+
 export function pruningLines(ctx, p) {
   const b = ctx.board();
   const d = decidedBy(p);
@@ -271,6 +305,7 @@ export function pruningLines(ctx, p) {
   out.push(`why: ${p.why}`);
   if (p.proposal) out.push(`proposed by ${p.proposal.by} on ${localDay(p.proposal.at)}`);
   if (!p.proposed && (p.accepted || !p.proposal)) out.push(`by ${d.by}${d.words ? ` ("${d.words}")` : ''} on ${localDay(d.at)}`);
+  if (p.group) out.push(`group: ${p.group} (${groupMembers(b, p.group).map((x) => `X${x.no}`).join(' ')})${p.proposed ? `; the owner's words put the whole group in force: ${ctx.cmd(`prune --group ${p.group} --words "…"`)}` : ''}`);
   if (p.until) out.push(untilWords(b, p.until));
   for (const q of p.quotes ?? []) out.push(`quotes: ${q.ref}, ${linesText(q.lines)} of the copy of ${q.day}`);
   out.push(stateText(b, p));

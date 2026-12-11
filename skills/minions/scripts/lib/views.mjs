@@ -1229,7 +1229,7 @@ export function cmdOwner(ctx) {
   const held = holdLines(b);
   const owed = owedLines(ctx, { max: 20 });
   const unsynced = b.mode === 'shared' ? syncState(ctx) : null;
-  if (ctx.json) return { credit, unsynced, intake: intakeOf(ctx, b), holds: held, waiting: [...items, ...own.map((t) => ownWaiting(ctx, t))], own: ownJson(b), merges: m, to_write_up: writeUp, later: laterItems(b), outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
+  if (ctx.json) return { credit, unsynced, intake: intakeOf(ctx, b), holds: held, waiting: [...items, ...own.map((t) => ownWaiting(ctx, t))], own: ownJson(b), merges: m, to_write_up: writeUp, later: laterItems(b), outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), words: words.map((g) => ({ words: g.words, what: actsText(g.what), covered: [...g.covered], via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
   held.forEach((l) => ctx.out(l));
   intakeOut(ctx, b).forEach((l) => ctx.out(l));
   if (unsynced) ctx.out(`the record stands unsynced since ${unsynced.since}: ${unsynced.why}   → ${ctx.cmd('sync')}`);
@@ -1807,7 +1807,7 @@ export function boardJson(ctx) {
 
 // The owner's latest words, newest first.
 function wordsJson(b) {
-  return b.ownerWords(b.since.n).slice(-30).reverse().map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at }));
+  return b.ownerWords(b.since.n).slice(-30).reverse().map((g) => ({ words: g.words, what: actsText(g.what), covered: [...g.covered], via: g.via, at: g.at }));
 }
 
 // What a page's moment changes in the state. Every other part of the state is the same for every moment: the server builds
@@ -1899,7 +1899,7 @@ export function feedLine(b, e) {
     case 'card.sent': text = `${(e.cards ?? []).map(L).join(' ')} ${e.back ? 'taken back from another board' : 'sent to another board and held here'}`; break;
     case 'card.handed': text = `${L(e.card)} handed to this board by another`; break;
     case 'card.origin': text = `${L(e.card)} was sent here by ${boardName(e.origin)}`; break;
-    case 'tick': text = `${tickedTag(e) ?? L(e.card)} ticked by the owner`; level = 'ok'; break;
+    case 'tick': text = `${tickedTag(e) ?? (e.cards ? e.cards.map(L).join(' ') : L(e.card))} ticked by the owner${e.cards ? ' in one act' : ''}`; level = 'ok'; break;
     case 'tag':
     case 'series': text = `${who(e.by)}: tag ${e.tag} ${tagEventText(e, b.loopedParents.has(e.id))}`; break;
     case 'review.open': text = `V${e.no} open for reviewer ${e.reviewer}${e.batch ? ` on ${L(e.batch)}` : ' on the debt'}`; break;

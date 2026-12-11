@@ -2163,12 +2163,20 @@ export class Board {
       if (last && last.words === (e.words ?? null) && last.via === (e.via ?? null) && e.n === last.lastN + 1) {
         last.what.push(did);
         last.lastN = e.n;
+        this.actCovers(e).forEach((x) => last.covered.add(x));
         continue;
       }
-      last = { words: e.words ?? null, what: [did], via: e.via ?? null, at: e.at, n: e.n, lastN: e.n };
+      last = { words: e.words ?? null, what: [did], via: e.via ?? null, at: e.at, n: e.n, lastN: e.n, covered: new Set(this.actCovers(e)) };
       out.push(last);
     }
     return out;
+  }
+
+  // the cards and prunings one act of the owner covered, by their labels
+  actCovers(e) {
+    if (e.do === 'tick' && tickedTag(e)) return [];
+    const ids = e.do === 'prune.accept' ? e.prunings ?? [e.pruning] : ['tick', 'card.accept', 'card.agree', 'card.done'].includes(e.do) ? e.cards ?? (e.card ? [e.card] : []) : [];
+    return ids.map((id) => this.cards.get(id) ?? this.prunings.get(id)).filter(Boolean).map((x) => this.label(x));
   }
 
   links() {
@@ -2689,13 +2697,15 @@ const HANDLERS = {
     if (c.kind === 'requirement') c.cutDone = null;
   },
   prune(b, e) {
-    b.create('pruning', e, { on: e.on, branch: !!e.branch, what: e.what ?? '', why: e.why ?? '', until: e.until ?? null, lifted: null, knocks: [], proposed: e.proposed === true, proposal: e.proposed === true ? { by: e.by, at: e.at } : null, accepted: null, dropped: null });
+    b.create('pruning', e, { on: e.on, branch: !!e.branch, what: e.what ?? '', why: e.why ?? '', until: e.until ?? null, group: typeof e.group === 'string' ? e.group : null, lifted: null, knocks: [], proposed: e.proposed === true, proposal: e.proposed === true ? { by: e.by, at: e.at } : null, accepted: null, dropped: null });
   },
   'prune.accept'(b, e) {
-    const p = b.prunings.get(e.pruning);
-    if (!p?.proposed) return;
-    p.proposed = false;
-    p.accepted = { by: e.by, words: e.words ?? null, n: e.n, at: e.at };
+    for (const id of e.prunings ?? [e.pruning]) {
+      const p = b.prunings.get(id);
+      if (!p?.proposed) continue;
+      p.proposed = false;
+      p.accepted = { by: e.by, words: e.words ?? null, group: e.group ?? null, n: e.n, at: e.at };
+    }
   },
   'prune.drop'(b, e) {
     const p = b.prunings.get(e.pruning);
@@ -2773,13 +2783,17 @@ const HANDLERS = {
       s?.ticks.add(idx);
       if (s) (s.tickN ??= {})[idx] = e.n;
     } else {
-      const c = b.cards.get(e.card);
-      c?.ticks.add(idx);
-      if (c) (c.tickN ??= {})[idx] = e.n;
-      if (c) (c.tickWhen ??= {})[idx] = { n: e.n, at: e.at, commit: e.commit ?? null };
-      if (c?.kind === 'requirement' && idx === 'all') {
-        c.tickedDelivered = { by: e.by, words: e.words ?? null, n: e.n, at: e.at, commit: e.commit ?? null };
-        (c.deliveryTicks ??= []).push(c.tickedDelivered);
+      for (const id of e.cards ?? [e.card]) {
+        const c = b.cards.get(id);
+        if (!c) continue;
+        const commit = e.commits?.[id] ?? e.commit ?? null;
+        c.ticks.add(idx);
+        (c.tickN ??= {})[idx] = e.n;
+        (c.tickWhen ??= {})[idx] = { n: e.n, at: e.at, commit };
+        if (c.kind === 'requirement' && idx === 'all') {
+          c.tickedDelivered = { by: e.by, words: e.words ?? null, n: e.n, at: e.at, commit };
+          (c.deliveryTicks ??= []).push(c.tickedDelivered);
+        }
       }
     }
   },
