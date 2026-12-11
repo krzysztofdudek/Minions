@@ -107,7 +107,7 @@ test('a new copy that changes a quoted line makes the requirements quoting it st
   assert.doesNotMatch(e.ok(['show', '3']), /^blocked by:/m, 'agreed again, it holds its card no longer');
 }));
 
-test('the list of sources gives each one its newest copy and the four counts of its lines', withEnv({ git: false }, (e) => {
+test('the list of sources gives each one its newest copy and the five counts of its lines', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   assert.equal(e.ok(['list', 'sources']).trim(), 'no sources');
   copy(e, 'confluence:Billing', FIRST, ['--day', '2026-12-01']);
