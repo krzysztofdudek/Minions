@@ -728,8 +728,9 @@ export function cmdShow(ctx) {
       const c = b.cards.get(ent.card);
       out.push(`P${ent.no} guards card ${c?.no}: ${c?.title}${ent.retired ? ' · retired' : ''}`);
       out.push(`\`${ent.cmd}\``);
+      if (ent.unproven) out.push(`red-before not proven: it was never run red, because a tag of its card is listed under twins.unproven; judge it by reading it`);
       for (const r of b.runs.values()) if (r.probe === ent.id || r.id === ent.run) out.push(`  ${runLine(b, r)}`);
-      json = { ...json, card: c?.no, cmd: ent.cmd, retired: !!ent.retired };
+      json = { ...json, card: c?.no, cmd: ent.cmd, retired: !!ent.retired, unproven: !!ent.unproven };
       break;
     }
     case 'review': {
