@@ -104,7 +104,8 @@ Fields named `card`, `batch`, `review` and the like hold event ids.
 | `card.consider` | `cards[]`, `note`, `back` (`true` takes the cards out of consideration) |
 | `card.mark` | `cards[]`, `state` (`dropped`, `deferred`, `open`), `why`, `line` (the lead's one sentence for the day line, 10.2; absent when the act is not the lead's intake) |
 | `card.rank` | `card`, `rank` |
-| `card.done` | `cards[]`, `note` (declared done, for work with no commits) |
+| `card.done` | `cards[]`, `note` (declared done, for work with no commits); it also ends a card's carrying |
+| `card.carry` | `card`, `carrier` (the thread or agent that carries it outside a batch), `progress` (the absolute path of its progress file), `off` (`true` ends the carrying), `why` (with `off`) (7.8) |
 | `card.changelog` | `card`, `entry` (`{group, line}`, or null: the card carries no line; 7.2) |
 | `release` | `version`, `date`, `cards[]` (whose lines it wrote), `batch` (the batch whose checkout it was written in), `repo` (7.2) |
 | `card.see` | `cards[]`, `note` (someone other than the author accepts the `see` criteria) |

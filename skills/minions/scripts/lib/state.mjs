@@ -833,6 +833,7 @@ export class Board {
         return 'checking';
       }
       if (card.mark === 'deferred' || this.seriesParked(card)) return 'parked';
+      if (card.carried && card.accepted) return 'doing';
       if (card.for === 'owner') return 'owner';
       if (!card.accepted) return this.considered(card) ? 'considering' : 'ideas';
       return card.considered ? 'considering' : 'ready';
@@ -2306,6 +2307,12 @@ function readsReleaseNotes(probe) {
   return TOP_RELEASE_NOTES.test(String(probe.cmd ?? '').split('\\').join('/'));
 }
 
+// a card carried outside a batch: who carries it and where its progress is written, so a restart can tell
+export function carriedText(card) {
+  const x = card.carried;
+  return x ? `carried outside a batch by ${x.carrier}${x.progress ? `, progress in ${x.progress}` : ''}` : null;
+}
+
 export function blockerText(x) {
   if (x.kind === 'after') return `card ${x.card.no}`;
   if (x.kind === 'requirement') return `requirement ${x.card.no}, changed since agreed`;
@@ -2652,6 +2659,7 @@ const HANDLERS = {
       const c = b.cards.get(id);
       if (!c) continue;
       c.mark = e.state === 'open' ? null : e.state;
+      if (c.mark) c.carried = null;
       c.markWhy = e.why ?? null;
       c.markAt = e.at;
       c.markN = e.n;
@@ -2664,8 +2672,14 @@ const HANDLERS = {
   'card.done'(b, e) {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
-      if (c) c.done = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
+      if (!c) continue;
+      c.done = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
+      c.carried = null;
     }
+  },
+  'card.carry'(b, e) {
+    const c = b.cards.get(e.card);
+    if (c) c.carried = e.off ? null : { carrier: e.carrier, progress: e.progress ?? null, by: e.by, n: e.n, at: e.at };
   },
   'card.see'(b, e) {
     for (const id of e.cards ?? []) {

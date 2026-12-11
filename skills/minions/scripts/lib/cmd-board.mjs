@@ -22,7 +22,7 @@ import { DIFFICULTIES, PICK_ROLES, parsePick, pickText } from './agents.mjs';
 import { decisionLine, laterTarget, showTag, untaggedNote } from './views.mjs';
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
-import { changedSinceAgreed, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS } from './state.mjs';
+import { changedSinceAgreed, carriedText, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS } from './state.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText } from './changes.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay, short } from './util.mjs';
 import { unshownIds } from './waits.mjs';
@@ -2211,6 +2211,35 @@ export function cmdDone(ctx) {
   const take = cards.filter((c) => c.for === 'owner' && !c.accepted).map((c) => c.id);
   ctx.append([...(take.length ? [{ do: 'card.accept', cards: take }] : []), { do: 'card.done', cards: cards.map((c) => c.id), note: a.get('note') ?? ctx.who.words ?? undefined }]);
   for (const c of cards) ctx.out(cardLine(ctx, ctx.board().cards.get(c.id)));
+}
+
+// work on a card that no batch holds, such as requirement work a console's thread does: it shows in work by its carrier until done --note closes it
+export function cmdCarry(ctx) {
+  const a = ctx.args;
+  const usage = `${ctx.m} carry <card> --carrier "<thread or agent>" --progress <path>`;
+  const b = ctx.board();
+  const [label] = a.pos;
+  if (!label) throw new UsageError('carry needs the card that is carried', usage);
+  const c = ctx.resolve(label, ['card']);
+  if (a.bool('off')) {
+    if (!c.carried) throw new Refusal(`card ${c.no} is carried by nobody; nothing is recorded`, ctx.cmd(`show ${c.no}`));
+    if (!hasWords(a.get('why'))) throw new UsageError(`taking card ${c.no} from ${c.carried.carrier} needs --why "…"`, ctx.retry('--why "…"'));
+    ctx.append([{ do: 'card.carry', card: c.id, off: true, why: a.get('why') }]);
+    ctx.out(`card ${c.no} is carried by nobody now: ${b.column(ctx.board().cards.get(c.id))} again`);
+    return;
+  }
+  if (notWorked(b, c)) throw new Refusal(notWorked(b, c), ctx.cmd(`show ${c.no}`));
+  if (b.inOpenBatch(c)) throw new Refusal(`card ${c.no} is in B${b.batchOf(c).no}, whose worker carries it; nothing is recorded`, ctx.cmd(`show B${b.batchOf(c).no}`));
+  const col = b.column(c);
+  if (!c.carried && col !== 'ready') throw new Refusal(`card ${c.no} is ${col}: only a card in Ready is taken into work; nothing is recorded`, ctx.cmd(`show ${c.no}`));
+  const carrier = String(a.get('carrier') ?? '').trim();
+  if (!carrier) throw new UsageError(`carry ${c.no} needs who carries it: --carrier "<thread or agent>"`, ctx.retry('--carrier "<thread or agent>"'));
+  const raw = a.get('progress');
+  if (raw == null || raw === true || !String(raw).trim()) throw new UsageError(`carry ${c.no} needs the file its progress is written to: --progress <path>`, ctx.retry('--progress <path>'));
+  const progress = path.resolve(ctx.cwd, String(raw).trim());
+  ctx.append([{ do: 'card.carry', card: c.id, carrier, progress }]);
+  const now = ctx.board().cards.get(c.id);
+  ctx.out(`card ${c.no} is in work, ${carriedText(now)}: nobody else is sent to it, and ${ctx.m} done ${c.no} --note "…" closes it`);
 }
 
 export function cmdSee(ctx) {

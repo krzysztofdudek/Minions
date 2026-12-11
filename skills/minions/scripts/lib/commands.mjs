@@ -61,6 +61,7 @@ export const COMMANDS = {
   answer: { usage: 'answer <Q> "<text>" [--pick <n>] [--who "<who gave it>"] [--scope <s>]   or, on an answer that left an act open, answer <Q> --pick <n>|none --words "…"   or, on an answer whose words the tool cannot read against its default, answer <Q> --read keeps|against --note "…"   or, by the lead, on a question about a defect no command shows, answer <Q> --take-back --note "…"', booleans: ['take-back'], run: lazy(B, 'cmdAnswer') },
   later: { usage: 'later <Q|B|card|X> [--until <a date, a card or a tag> | --back] --words "…"', booleans: ['back'], run: lazy(B, 'cmdLater') },
   done: { usage: 'done <cards> --note "…"', run: lazy(B, 'cmdDone') },
+  carry: { usage: 'carry <card> --carrier "<thread or agent>" --progress <path>   or   carry <card> --off --why "…"', booleans: ['off'], run: lazy(B, 'cmdCarry') },
   see: { usage: 'see <cards> --note "<what you looked at>"', run: lazy(B, 'cmdSee') },
   confirm: { usage: 'confirm <cards> --note "<what you compared>"', run: lazy(B, 'cmdConfirm') },
   cut: { usage: 'cut <requirement> --finished --note "…"   or   cut <requirement> --open --why "…"', booleans: ['finished', 'open'], run: lazy(B, 'cmdCut') },

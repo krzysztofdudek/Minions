@@ -965,6 +965,9 @@ Every move that starts from the target or looks at what it holds fetches first a
 - `done <cards> --note "…"`: declares cards done.
   For work that leaves no commit in a repository.
   The card then follows 6.1: its `[run]` criteria still need a run and its `[see]` criteria still need someone else's `see`.
+- `carry <card> --carrier "<thread or agent>" --progress <path>`: a card in Ready that no batch holds, such as requirement work a console's child thread does, is in work by that carrier, whose progress is written in that file (kept as an absolute path).
+  The card stands in Doing: no batch takes it (`dispatch` refuses it), `show` says `in work: carried outside a batch by <carrier>, progress in <path>`, `next` gives a line `in work outside a batch: card <n> (<title>), carried by <carrier>, progress in <path>` and counts it on its cards line (`(1 carried outside one)`), `owner` lists it under `in work outside a batch:` (`--json`: `carried`), `board` lists it under DOING, the board state gives it under `columns.carried`, and the hub's summary of the board under `turn.carried`; the board page shows it in work with its carrier.
+  Carrying it again names a new carrier or file; `done <card> --note "…"` closes it as for any card, and `carry <card> --off --why "…"` puts it back in Ready. A card in a batch, a requirement and the owner's own task are refused.
 - `see <cards> --note "<what you looked at>"`: the caller, who must be neither the worker of the card's batch nor the one who declared the card done, accepts the `[see]` criteria.
   On a requirement the caller must not have worked or declared done any card cut from it (`w1 built card 14 of requirement 12: someone else looks`).
 - `tick <card or tag> [<n>] --words "…"`: the owner's tick, on criterion `n` or on every `[owner]` criterion.
