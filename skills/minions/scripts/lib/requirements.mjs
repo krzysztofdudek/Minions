@@ -31,7 +31,7 @@ export function cmdPrune(ctx) {
     const b = ctx.board();
     const p = b.prunings.get(e.id);
     ctx.out(`X${p.no} proposed: ${whole ? `${branchText(b, p.on)} is out, and everything under it: ${what}` : `${what} is out of ${branchText(b, p.on)}, which stays agreed and at work`} · why: ${why}${p.until ? ` · ${untilWords(b, p.until)}` : ''}`);
-    ctx.out(`it prunes nothing until the owner's words put it in force: ${ctx.cmd(`prune X${p.no} --words "…"`)}; or drop it: ${ctx.cmd(`prune drop X${p.no} --why "…"`)}`);
+    ctx.out(`it prunes nothing until the owner's words put it in force: ${ctx.cmd(`prune X${p.no} --words "…"`)}; or drop it: ${ctx.cmd(`prune drop X${p.no} --why "…" --words "…"`)}`);
     ctx.out(reachLine(b, p));
     return;
   }
@@ -93,7 +93,7 @@ export function proposalWait(ctx, p) {
     kind: 'change', item: name, label: name, name, say: proposalSay(name), title: proposalTitle(b, p), why: p.why ?? null, default: null, options: [], since: p.at, holds: 0, exhibits: [], ref: p.id, cards: [], by: p.by, card: null,
     reaches: [...(onCard ? [onCard.no] : []), ...t.requirements.map((c) => c.no)], touches: touchLines(b, t),
     line: `${name} · proposed prune: ${cut(p.what, 80)} · touches ${countsText(t)}`,
-    cmd: `${ctx.m} prune ${name} --words "…"`, partLines: [`or drop it: ${ctx.m} prune drop ${name} --why "…"`],
+    cmd: `${ctx.m} prune ${name} --words "…"`, partLines: [`or drop it: ${ctx.m} prune drop ${name} --why "…" --words "…"`],
   };
 }
 
@@ -103,7 +103,7 @@ function lift(ctx, rest) {
   const label = rest[0];
   if (!label) throw new UsageError('prune lift needs the pruning', `${ctx.m} prune lift <X> --why "…" --words "…"`);
   const p = ctx.resolve(label, ['pruning']);
-  if (p.proposed) throw new Refusal(`X${p.no} is a proposal and not in force, so there is nothing to lift; ${NONE}`, ctx.cmd(`prune drop X${p.no} --why "…"`));
+  if (p.proposed) throw new Refusal(`X${p.no} is a proposal and not in force, so there is nothing to lift; ${NONE}`, ctx.cmd(`prune drop X${p.no} --why "…" --words "…"`));
   if (p.dropped) throw new Refusal(`X${p.no} is dropped: there is nothing to lift; ${NONE}`, ctx.cmd(`show X${p.no}`));
   if (!p.lifted && waitsAsProposal(ctx, { what: 'lift', on: p.id })) {
     proposeChange(ctx, { what: 'lift', on: p.id, argv: replayArgv(ctx), owner: true, summary: `lift X${p.no}, so that "${cut(p.what, 80)}" is no longer out of ${branchText(ctx.board(), p.on)}` });
@@ -275,7 +275,7 @@ export function pruningLines(ctx, p) {
   out.push(stateText(b, p));
   if (p.proposed) {
     out.push(reachLine(b, p));
-    out.push(`only the owner's words put it in force: ${ctx.cmd(`prune X${p.no} --words "…"`)}; or drop it: ${ctx.cmd(`prune drop X${p.no} --why "…"`)}`);
+    out.push(`only the owner's words put it in force: ${ctx.cmd(`prune X${p.no} --words "…"`)}; or drop it: ${ctx.cmd(`prune drop X${p.no} --why "…" --words "…"`)}`);
   } else if (!p.lifted && !p.dropped) {
     out.push(reachLine(b, p));
     out.push(`only the owner's words lift it: ${ctx.m} prune lift X${p.no} --words "…"`);

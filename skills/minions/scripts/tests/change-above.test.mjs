@@ -44,7 +44,7 @@ test('a change to an agreed requirement, a pruning or a rule with anything under
 
   const prune = e.ok(['prune', '--branch', '2', 'credit notes', '--why', 'none are sold yet']);
   assert.match(prune, /^X1 proposed: requirement 2 \(the total adds the lines\) is out, and everything under it: credit notes · why: none are sold yet$/m);
-  assert.match(prune, /^it prunes nothing until the owner's words put it in force: .*prune X1 --words "…"; or drop it: .*prune drop X1 --why "…"$/m);
+  assert.match(prune, /^it prunes nothing until the owner's words put it in force: .*prune X1 --words "…"; or drop it: .*prune drop X1 --why "…" --words "…"$/m);
 
   const rule = e.ok(['decide', 'round the total once per line', '--scope', 'worker', '--scope', 'tag:feature:x', '--replaces', 'D1']);
   assert.match(rule, /^C2 proposed: replace D1 with "round the total once per line"\. Nothing of it holds/m);
