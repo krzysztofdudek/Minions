@@ -20,6 +20,7 @@ function setup(e, { created = '2000-01-01T00:00:00.123456789Z', inner = [], dir 
   const bin = path.join(e.base, 'stand-ins');
   const calls = path.join(e.base, 'calls');
   const things = path.join(e.base, 'inner');
+  const busy = path.join(e.base, 'busy');
   fs.writeFileSync(things, inner.map((x) => `${x}\n`).join(''));
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.mkdirSync(path.join(dir, '.devcontainer'), { recursive: true });
@@ -32,6 +33,7 @@ case "$1 $2" in
   "ps -a") sed -n 's/^container /container /p' ${quote(things)} ;;
   "images -a") sed -n 's/^image /image /p' ${quote(things)} ;;
   "inspect -f") echo ${quote(created)} ;;
+  "top c1") echo 'UID PID PPID C STIME TTY TIME CMD'; echo 'root 1 0 0 10:00 ? 00:00:00 sleep 1'; if [ -f ${quote(busy)} ]; then echo 'me 42 1 0 10:01 ? 00:00:00 node --test'; fi ;;
 esac`);
   standIn(bin, 'devcontainer', `echo "devcontainer $1" >> ${quote(calls)}
 [ "$1" != up ] || echo "$*" >> ${quote(calls + '-up')}
@@ -47,7 +49,7 @@ what=$1; shift 3; [ "$what" = up ] || exec "$@"`);
     });
     return { code: r.status, all: r.stdout + r.stderr, calls: fs.readFileSync(calls, 'utf8').trim().split('\n'), ups: fs.readFileSync(calls + '-up', 'utf8').trim().split('\n') };
   };
-  return { run, things };
+  return { run, things, busy };
 }
 
 const leave = (things, line) => `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(things)}, ${JSON.stringify(`${line}\n`)});\n`;
@@ -86,6 +88,25 @@ test('scripts/test.sh: a dev container made before a file of .devcontainer chang
   assert.equal(fresh.code, 0, fresh.all);
   assert.doesNotMatch(fresh.all, /making it again/);
   assert.deepEqual(fresh.calls.filter((c) => /^docker rm|^devcontainer up/.test(c)), ['devcontainer up']);
+}));
+
+test('scripts/test.sh: a dev container made before a file of .devcontainer changed is kept while a process of its user runs in it, and the run stops before its tests; once that process ends, it is made again', { skip: SKIP }, withEnv({ git: false }, (e) => {
+  const { run, busy } = setup(e);
+  const ran = path.join(e.base, 'ran');
+  const mark = `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(ran)}, 'x');\n`;
+  fs.writeFileSync(busy, '');
+  const during = run(mark);
+  assert.equal(during.code, 1, during.all);
+  assert.match(during.all, /^the dev container was made before \.devcontainer\/Dockerfile changed, but a process of the dev container's user runs in it: it is not made again while that process runs$/m);
+  assert.ok(during.calls.includes('docker top c1'), during.calls.join('\n'));
+  assert.deepEqual(during.calls.filter((c) => /^docker rm|^devcontainer up/.test(c)), ['devcontainer up'], during.calls.join('\n'));
+  assert.equal(fs.existsSync(ran), false, 'the tests ran');
+
+  fs.rmSync(busy);
+  const after = run(mark);
+  assert.equal(after.code, 0, after.all);
+  assert.ok(after.calls.includes('docker rm -f -v c1'), after.calls.join('\n'));
+  assert.equal(fs.existsSync(ran), true, 'the tests did not run');
 }));
 
 test('scripts/test.sh: a dev container whose own Docker does not answer stops the run before the tests, saying so', { skip: SKIP }, withEnv({ git: false }, (e) => {
