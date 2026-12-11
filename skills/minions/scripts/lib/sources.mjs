@@ -118,6 +118,7 @@ function quoteTarget(ctx, raw) {
   if (p?.kind === 'pruning') {
     const x = ctx.resolve(raw, ['pruning']);
     if (x.lifted) throw new Refusal(`X${x.no} is lifted: it holds nothing any more; ${NONE}`, ctx.cmd(`show X${x.no}`));
+    if (x.dropped) throw new Refusal(`X${x.no} is dropped: it holds nothing any more; ${NONE}`, ctx.cmd(`show X${x.no}`));
     return x;
   }
   if (!p || p.kind !== 'card') throw new Refusal(`${raw} is no card and no pruning: a quote stands on a requirement, a card or a pruning; ${NONE}`, ctx.cmd('requirements'));

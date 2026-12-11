@@ -5,8 +5,9 @@ import { criterionText } from './input.mjs';
 import { tagArg, sortTags } from './tags.mjs';
 import { byRank, isProposal } from './state.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
-import { proposeChange, waitsAsProposal, replayArgv } from './changes.mjs';
+import { proposeChange, waitsAsProposal, replayArgv, touchOf, touchLines, countsText } from './changes.mjs';
 import { linesText } from './sources.mjs';
+import { proposalSay } from './foryou.mjs';
 import { git } from './git.mjs';
 
 const NONE = 'nothing is recorded';
@@ -15,35 +16,91 @@ export function cmdPrune(ctx) {
   const a = ctx.args;
   const [first, ...rest] = a.pos;
   if (first === 'lift') return lift(ctx, rest);
-  if (!first) throw new UsageError('prune needs the branch it cuts and what is out', `${ctx.m} prune <card or tag> "<what is out>" [--branch] --why "…" --words "…"`);
+  if (first === 'drop' && parseLabel(rest[0])?.kind === 'pruning') return dropProposal(ctx, rest);
+  if (parseLabel(first)?.kind === 'pruning') return putInForce(ctx, first, rest);
+  if (!first) throw new UsageError('prune needs the branch it cuts and what is out', `${ctx.m} prune <card or tag> "<what is out>" [--branch] --why "…" [--until <a date, a card, a tag or words>]`);
   const what = rest.join(' ').trim();
   if (!what) throw new UsageError(`prune needs what is out, in words: a situation under ${first}, or with --branch the whole of it`, ctx.retry('"<what is out>"'));
   const why = String(a.get('why') ?? '').trim();
   if (!why) throw new Refusal(`a pruning keeps its reason, so that whoever meets it later knows why the branch is out: give --why; ${NONE}`, ctx.retry('--why "…"', { drop: ['why'] }));
   const on = branchOf(ctx, first);
   const until = a.has('until') ? untilOf(ctx, a.get('until')) : undefined;
-  if (waitsAsProposal(ctx, { what: 'prune', on })) {
-    proposeChange(ctx, { what: 'prune', on, argv: replayArgv(ctx), owner: true, summary: `prune "${cut(what, 80)}" out of ${branchText(ctx.board(), on)} (why: ${cut(why, 80)})` });
+  const whole = a.bool('branch');
+  if (!ctx.isOwner) {
+    const [e] = ctx.append([{ do: 'prune', no: NEXT, on, what, why, until, branch: whole || undefined, proposed: true }]);
+    const b = ctx.board();
+    const p = b.prunings.get(e.id);
+    ctx.out(`X${p.no} proposed: ${whole ? `${branchText(b, p.on)} is out, and everything under it: ${what}` : `${what} is out of ${branchText(b, p.on)}, which stays agreed and at work`} · why: ${why}${p.until ? ` · ${untilWords(b, p.until)}` : ''}`);
+    ctx.out(`it prunes nothing until the owner's words put it in force: ${ctx.cmd(`prune X${p.no} --words "…"`)}; or drop it: ${ctx.cmd(`prune drop X${p.no} --why "…"`)}`);
+    ctx.out(reachLine(b, p));
     return;
   }
-  ctx.requireOwner('a pruning');
-  const whole = a.bool('branch');
   const [e] = ctx.append([{ do: 'prune', no: NEXT, on, what, why, until, branch: whole || undefined }]);
   const b = ctx.board();
   const p = b.prunings.get(e.id);
   ctx.out(`X${p.no} recorded: ${whole ? `${branchText(b, p.on)} is out, and everything under it: ${what}` : `${what} is out of ${branchText(b, p.on)}, which stays agreed and at work`} · why: ${why}${p.until ? ` · ${untilWords(b, p.until)}` : ''}`);
   ctx.out(reachLine(b, p));
-  if (!whole) return;
+  closeStanding(ctx, p);
+}
+
+function closeStanding(ctx, p) {
+  const b = ctx.board();
+  if (!p.branch) return;
   const standing = [...b.cards.values()].filter((c) => isProposal(c) && !c.mark && b.prunesCard(p, c)).sort((x, y) => x.no - y.no);
   if (!standing.length) return;
   ctx.append(standing.map((c) => ({ do: 'prune.knock', pruning: p.id, card: c.id, title: c.title, plain: c.plain ?? undefined, why: c.why ?? undefined, kind: 'requirement', from: c.from ?? undefined, beyond: c.beyond || undefined, argues: c.argues ?? undefined, standing: true })));
   ctx.out(`closed under X${p.no}, each counted there: ${standing.map((c) => `proposal ${c.no} (${cut(c.title, 60)})`).join(' · ')}`);
 }
 
+function putInForce(ctx, label, rest) {
+  if (rest.length) throw new UsageError(`prune ${label} takes only the owner's words`, ctx.cmd(`prune ${label} --words "…"`));
+  const p = ctx.resolve(label, ['pruning']);
+  if (p.lifted) throw new Refusal(`X${p.no} is lifted already, by ${p.lifted.by} on ${localDay(p.lifted.at)}; ${NONE}`, ctx.cmd(`show X${p.no}`));
+  if (p.dropped) throw new Refusal(`X${p.no} is dropped: it holds nothing and cannot be put in force; ${NONE}`, ctx.cmd(`show X${p.no}`));
+  if (!p.proposed) throw new Refusal(`X${p.no} is in force already; ${NONE}`, ctx.cmd(`show X${p.no}`));
+  ctx.requireOwner(`putting X${p.no} in force`);
+  ctx.append([{ do: 'prune.accept', pruning: p.id }]);
+  const b = ctx.board();
+  const q = b.prunings.get(p.id);
+  ctx.out(`X${q.no} in force: ${q.branch ? `${branchText(b, q.on)} is out, and everything under it: ${q.what}` : `${q.what} is out of ${branchText(b, q.on)}, which stays agreed and at work`}`);
+  ctx.out(reachLine(b, q));
+  closeStanding(ctx, q);
+}
+
+function dropProposal(ctx, rest) {
+  if (rest.length > 1) throw new UsageError('prune drop takes one proposal', ctx.cmd('prune drop <X> --why "…"'));
+  const p = ctx.resolve(rest[0], ['pruning']);
+  const why = String(ctx.args.get('why') ?? '').trim();
+  if (!why) throw new Refusal(`dropping X${p.no} keeps its reason, so that whoever meets it later knows why it never held: give --why; ${NONE}`, ctx.retry('--why "…"', { drop: ['why'] }));
+  if (p.dropped) throw new Refusal(`X${p.no} is dropped already, by ${p.dropped.by} on ${localDay(p.dropped.at)}; ${NONE}`, ctx.cmd(`show X${p.no}`));
+  if (p.lifted) throw new Refusal(`X${p.no} is lifted, not a proposal: there is nothing to drop; ${NONE}`, ctx.cmd(`show X${p.no}`));
+  if (!p.proposed) throw new Refusal(`X${p.no} is in force, not a proposal: only the owner's words lift it (${ctx.cmd(`prune lift X${p.no} --words "…"`)}); ${NONE}`, ctx.cmd(`show X${p.no}`));
+  if (!ctx.isOwner && !ctx.isSession && ctx.who.by !== p.by) throw new Refusal(`X${p.no} was proposed by ${p.by}: the session, the owner or ${p.by} drops it; ${NONE}`, ctx.cmd(`show X${p.no}`));
+  ctx.append([{ do: 'prune.drop', pruning: p.id, why }]);
+  ctx.out(`X${p.no} dropped: nothing is pruned by it, and the lines quoted onto it hold nothing now`);
+}
+
+export function proposalWait(ctx, p) {
+  const b = ctx.board();
+  const name = `X${p.no}`;
+  const t = touchOf(b, { what: 'prune', on: p.on });
+  const onCard = b.cards.get(p.on);
+  return {
+    kind: 'change', item: name, label: name, name, say: proposalSay(name), title: `prune "${cut(p.what, 80)}" out of ${branchText(b, p.on)}`, why: p.why ?? null, default: null, options: [], since: p.at, holds: 0, exhibits: [], ref: p.id, cards: [], by: p.by, card: null,
+    reaches: [...(onCard ? [onCard.no] : []), ...t.requirements.map((c) => c.no)], touches: touchLines(b, t),
+    line: `${name} · proposed prune: ${cut(p.what, 80)} · touches ${countsText(t)}`,
+    cmd: `${ctx.m} prune ${name} --words "…"`, partLines: [`or drop it: ${ctx.m} prune drop ${name} --why "…"`],
+  };
+}
+
+const decidedBy = (p) => (p.accepted ? { by: p.accepted.by, words: p.accepted.words, at: p.accepted.at } : { by: p.by, words: p.words ?? null, at: p.at });
+
 function lift(ctx, rest) {
   const label = rest[0];
   if (!label) throw new UsageError('prune lift needs the pruning', `${ctx.m} prune lift <X> --why "…" --words "…"`);
   const p = ctx.resolve(label, ['pruning']);
+  if (p.proposed) throw new Refusal(`X${p.no} is a proposal and not in force, so there is nothing to lift; ${NONE}`, ctx.cmd(`prune drop X${p.no} --why "…"`));
+  if (p.dropped) throw new Refusal(`X${p.no} is dropped: there is nothing to lift; ${NONE}`, ctx.cmd(`show X${p.no}`));
   if (!p.lifted && waitsAsProposal(ctx, { what: 'lift', on: p.id })) {
     proposeChange(ctx, { what: 'lift', on: p.id, argv: replayArgv(ctx), owner: true, summary: `lift X${p.no}, so that "${cut(p.what, 80)}" is no longer out of ${branchText(ctx.board(), p.on)}` });
     return;
@@ -152,6 +209,7 @@ function untilJson(b, until) {
 
 function reachLine(b, p) {
   const cards = b.prunedCards(p);
+  if (p.proposed) return cards.length ? `would reach ${plural(cards.length, 'card')} once it is in force: ${cards.map((c) => c.no).join(' ')}` : 'would reach no card yet, once it is in force';
   const later = p.branch ? 'it holds for what is filed under it later' : 'its sentence goes into the briefs of what is filed under it later';
   if (!cards.length) return `reaches no card yet: ${later}`;
   const nos = cards.map((c) => c.no).join(' ');
@@ -162,13 +220,18 @@ export const pruningKind = (p) => (p.branch ? 'branch' : 'situation');
 
 function stateText(b, p) {
   if (p.lifted) return `lifted by ${p.lifted.by}${p.lifted.words ? ` ("${p.lifted.words}")` : ''} on ${localDay(p.lifted.at)}${p.lifted.why ? `: ${p.lifted.why}` : ''}`;
+  if (p.dropped) return `dropped by ${p.dropped.by} on ${localDay(p.dropped.at)}${p.dropped.why ? `: ${p.dropped.why}` : ''}`;
+  if (p.proposed) return 'waits for the owner\'s words: it prunes nothing until he puts it in force';
   return b.pruningInForce(p) ? 'in force' : 'ended';
 }
 
 export function pruningJson(b, p) {
+  const d = decidedBy(p);
   return {
     label: `X${p.no}`, kind: pruningKind(p), what: p.what, why: p.why, on: p.on.startsWith('tag:') ? { tag: p.on.slice(4) } : { card: b.cards.get(p.on)?.no ?? null },
-    by: p.by, words: p.words ?? null, day: localDay(p.at), at: p.at, until: untilJson(b, p.until), inForce: b.pruningInForce(p),
+    by: d.by, words: d.words ?? null, day: localDay(d.at), at: d.at, until: untilJson(b, p.until), inForce: b.pruningInForce(p),
+    proposed: !!p.proposed, proposal: p.proposal ? { by: p.proposal.by, day: localDay(p.proposal.at) } : null,
+    dropped: p.dropped ? { by: p.dropped.by, why: p.dropped.why, day: localDay(p.dropped.at) } : null,
     lifted: p.lifted ? { by: p.lifted.by, words: p.lifted.words, why: p.lifted.why, day: localDay(p.lifted.at) } : null,
     reaches: b.prunedCards(p).map((c) => c.no),
     knocks: p.knocks.length,
@@ -197,14 +260,19 @@ function knockedLine(p) {
 
 export function pruningLines(ctx, p) {
   const b = ctx.board();
-  const out = [`X${p.no} · pruned ${p.branch ? 'branch' : 'situation'}: ${p.what}`];
+  const d = decidedBy(p);
+  const out = [`X${p.no} · ${p.dropped ? 'dropped' : p.proposed ? 'proposed' : 'pruned'} ${p.branch ? 'branch' : 'situation'}: ${p.what}`];
   out.push(p.branch ? `on: ${branchText(b, p.on)}, and everything under it: all of it is out` : `on: ${branchText(b, p.on)}, and everything under it: only this situation is out, the branch stays agreed and at work`);
   out.push(`why: ${p.why}`);
-  out.push(`by ${p.by}${p.words ? ` ("${p.words}")` : ''} on ${localDay(p.at)}`);
+  if (p.proposal) out.push(`proposed by ${p.proposal.by} on ${localDay(p.proposal.at)}`);
+  if (!p.proposed && (p.accepted || !p.proposal)) out.push(`by ${d.by}${d.words ? ` ("${d.words}")` : ''} on ${localDay(d.at)}`);
   if (p.until) out.push(untilWords(b, p.until));
   for (const q of p.quotes ?? []) out.push(`quotes: ${q.ref}, ${linesText(q.lines)} of the copy of ${q.day}`);
   out.push(stateText(b, p));
-  if (!p.lifted) {
+  if (p.proposed) {
+    out.push(reachLine(b, p));
+    out.push(`only the owner's words put it in force: ${ctx.cmd(`prune X${p.no} --words "…"`)}; or drop it: ${ctx.cmd(`prune drop X${p.no} --why "…"`)}`);
+  } else if (!p.lifted && !p.dropped) {
     out.push(reachLine(b, p));
     out.push(`only the owner's words lift it: ${ctx.m} prune lift X${p.no} --words "…"`);
   }
