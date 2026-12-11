@@ -15,6 +15,7 @@ const MANIFESTS = {
   codexCopilot: 'plugin.json',
   codexFallback: '.codex-plugin/plugin.json',
   cursor: '.cursor-plugin/plugin.json',
+  antigravity: '.antigravity-plugin/plugin.json',
 };
 const MARKETPLACES = {
   claude: '.claude-plugin/marketplace.json',
@@ -23,6 +24,7 @@ const MARKETPLACES = {
   cursor: '.cursor-plugin/marketplace.json',
 };
 const COPILOT_HOOKS = 'com.github.copilot/hooks/hooks.json';
+const ANTIGRAVITY_HOOKS = 'hooks.json';
 const COPILOT_AGENTS = 'com.github.copilot/agents';
 const ROLES = ['worker', 'reviewer', 'lead'];
 
@@ -31,13 +33,16 @@ const ROOT_VARIABLE = {
   codex: 'PLUGIN_ROOT',
   copilot: null,
   cursor: null,
+  antigravity: null,
 };
 const ENVELOPE = {
   claude: (o) => o.hookSpecificOutput?.additionalContext,
   codex: (o) => o.hookSpecificOutput?.additionalContext,
   copilot: (o) => o.additionalContext,
   cursor: (o) => o.additional_context,
+  antigravity: (o) => o.injectSteps?.[0]?.systemMessage?.systemMessage,
 };
+const NOTHING = { antigravity: '{}\n' };
 
 const read = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
 const json = (rel) => JSON.parse(read(rel));
@@ -47,10 +52,11 @@ function hookFiles() {
   const claude = json(MANIFESTS.claude).hooks;
   const codex = json(MANIFESTS.codexCopilot).extensions['com.openai'].hooks;
   const cursor = json(MANIFESTS.cursor).hooks;
-  return { claude, codex, copilot: COPILOT_HOOKS, cursor };
+  return { claude, codex, copilot: COPILOT_HOOKS, cursor, antigravity: ANTIGRAVITY_HOOKS };
 }
 
 function hookCommands(platform, file) {
+  if (platform === 'antigravity') return Object.values(json(file)).flatMap((g) => g.SessionStart ?? []).map((x) => ({ type: x.type, command: x.command }));
   const h = json(file).hooks;
   if (platform === 'claude' || platform === 'codex') {
     return h.SessionStart.flatMap((g) => g.hooks.map((x) => ({ type: x.type, command: x.command })));
@@ -64,7 +70,7 @@ function hookCommands(platform, file) {
 function parseHookCommand(command) {
   const withRoot = /^node "\$\{([A-Z_]+)\}\/([^"]+)" (.+)$/.exec(command);
   if (withRoot) return { variable: withRoot[1], script: withRoot[2], args: withRoot[3].split(' ') };
-  const relative = /^node ([^"$ ]+) (.+)$/.exec(command);
+  const relative = /^node (?:\.\/)?([^"$ ]+) (.+)$/.exec(command);
   if (relative) return { variable: null, script: relative[1], args: relative[2].split(' ') };
   return null;
 }
@@ -128,6 +134,7 @@ test('packaging: every path a manifest or marketplace names exists', () => {
   named.push([MANIFESTS.codexCopilot, root.extensions['com.openai'].hooks]);
   const cursor = json(MANIFESTS.cursor);
   for (const k of ['skills', 'agents', 'hooks']) named.push([MANIFESTS.cursor, cursor[k]]);
+  named.push([MANIFESTS.antigravity, json(MANIFESTS.antigravity).logo]);
   for (const rel of Object.values(MARKETPLACES)) {
     for (const p of json(rel).plugins) {
       const src = typeof p.source === 'string' ? p.source : p.source.path;
@@ -179,7 +186,7 @@ test('packaging: each hook command, run as written, prints nothing without a rec
           : spawnSync(process.execPath, [c.script, ...c.args], { cwd: REPO, input: input(dir), encoding: 'utf8' });
         const none = run(plain);
         assert.equal(none.status, 0, `${file} without a record`);
-        assert.equal(none.stdout, '', `${file} without a record`);
+        assert.equal(none.stdout, NOTHING[platform] ?? '', `${file} without a record`);
         const some = run(board);
         assert.equal(some.status, 0, `${file} with a record`);
         const text = ENVELOPE[platform](JSON.parse(some.stdout));
@@ -210,6 +217,74 @@ test('packaging: the agent definitions are the same on every platform, name thei
   assert.equal(new Set(bodies).size, 1, 'the three agents differ in more than their role');
   assert.deepEqual(fs.readdirSync(path.join(REPO, 'agents')).sort(), ROLES.map((r) => `${r}.md`).sort());
   assert.deepEqual(fs.readdirSync(path.join(REPO, COPILOT_AGENTS)).sort(), ROLES.map((r) => `${r}.agent.md`).sort());
+});
+
+const ANTIGRAVITY_KEYS = ['$schema', 'name', 'displayName', 'display_name', 'description', 'version', 'disabled', 'logo', 'suggestedPrompts', 'suggested_prompts', 'skills', 'author', 'homepage', 'repository', 'license', 'keywords', 'extensions'];
+
+test('packaging: the Antigravity manifest keeps to its schema and the components sit where Antigravity looks for them', () => {
+  const m = json(MANIFESTS.antigravity);
+  assert.equal(m.$schema, 'https://antigravity.google/schemas/v1/plugin.json');
+  for (const k of Object.keys(m)) assert.ok(ANTIGRAVITY_KEYS.includes(k), `${MANIFESTS.antigravity} holds ${k}, which the schema refuses`);
+  assert.match(m.name, /^[a-z0-9]+(-[a-z0-9]+)*$/);
+  for (const k of ['displayName', 'description', 'version', 'logo', 'homepage', 'repository', 'license']) assert.equal(typeof m[k], 'string', k);
+  assert.deepEqual(Object.keys(m.author).sort(), ['name', 'url']);
+  assert.match(m.logo, /^(?!\/)\S.*\.svg$/);
+  const hooks = json(ANTIGRAVITY_HOOKS);
+  for (const [group, events] of Object.entries(hooks)) {
+    assert.match(group, /^[a-z0-9-]+$/);
+    assert.deepEqual(Object.keys(events), ['SessionStart'], group);
+    for (const h of events.SessionStart) {
+      assert.ok(!('hooks' in h) && !('matcher' in h), `${group}: SessionStart takes a flat list of handlers`);
+      assert.ok(!/PLUGIN_ROOT/.test(h.command), `${group}: a plugin hook runs from the plugin root and takes a relative path`);
+      assert.equal(typeof h.timeout, 'number');
+    }
+  }
+  const skills = fs.readdirSync(path.join(REPO, 'skills'));
+  for (const name of skills) {
+    const fm = /^---\n([\s\S]*?)\n---\n/.exec(read(`skills/${name}/SKILL.md`))[1];
+    assert.equal(/^name: (.*)$/m.exec(fm)?.[1], name, `skills/${name}: the name differs from its folder`);
+    const description = /^description: (.*)$/m.exec(fm)?.[1] ?? '';
+    assert.ok(description.length >= 1 && description.length <= 1024, `skills/${name}: the description has ${description.length} characters`);
+  }
+  for (const role of ROLES) assert.match(read(`agents/${role}.md`), new RegExp(`^---\\nname: ${role}\\ndescription: \\S`));
+});
+
+function antigravityHook(input, cwd = REPO) {
+  return spawnSync(process.execPath, [path.join(REPO, SCRIPT), 'hook', 'session-start', '--platform', 'antigravity'], { cwd, input: JSON.stringify(input), encoding: 'utf8' });
+}
+
+test('packaging: the Antigravity session start injects the board from the session\'s folder and an empty object elsewhere', () => {
+  const plain = tmpDir();
+  const board = tmpDir();
+  try {
+    const init = spawnSync(process.execPath, [path.join(REPO, SCRIPT), 'init', 'antigravity goal', '--words', 'antigravity goal'], { cwd: board, encoding: 'utf8' });
+    assert.equal(init.status, 0, init.stderr);
+    const inside = path.join(board, 'deeper');
+    fs.mkdirSync(inside);
+    for (const input of [{ hookEventName: 'SessionStart', cwd: inside, workspacePaths: [inside] }, { hookEventName: 'SessionStart', cwd: '', workspacePaths: [board] }]) {
+      const r = antigravityHook(input);
+      assert.equal(r.status, 0, r.stderr);
+      const out = JSON.parse(r.stdout);
+      assert.deepEqual(Object.keys(out), ['injectSteps']);
+      assert.equal(out.injectSteps.length, 1);
+      assert.deepEqual(Object.keys(out.injectSteps[0]), ['systemMessage']);
+      const text = out.injectSteps[0].systemMessage.systemMessage;
+      assert.ok(text.startsWith(`Minions board at ${board}.`), text.slice(0, 200));
+      assert.match(text, /Goal: antigravity goal/);
+      assert.match(text, /^cards: /m);
+    }
+    for (const [input, cwd] of [[{ cwd: plain, workspacePaths: [plain] }, REPO], [{ cwd: '', workspacePaths: [] }, board], [{}, board]]) {
+      const r = antigravityHook(input, cwd);
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(r.stdout, '{}\n', JSON.stringify(input));
+    }
+    const broken = spawnSync(process.execPath, [path.join(REPO, SCRIPT), 'hook', 'session-start', '--platform', 'antigravity'], { cwd: board, input: 'not json', encoding: 'utf8' });
+    assert.equal(broken.status, 0);
+    assert.equal(broken.stdout, '{}\n');
+  } finally {
+    fs.rmSync(plain, { recursive: true, force: true });
+    fs.rmSync(board, { recursive: true, force: true });
+  }
 });
 
 test('packaging: bin/minions and bin/minions.cmd name the same script', () => {

@@ -82,13 +82,14 @@ Start a new `claude` session in your repository. Say "Use minions", what you wan
 
 ### Other agents
 
-The same plugin carries manifests for three more agents. I checked them less:
+The same plugin carries manifests for four more agents. I checked them less:
 
 | Agent | Install | How far it was checked |
 |---|---|---|
 | GitHub Copilot CLI | `copilot plugin marketplace add krzysztofdudek/Minions`, then `copilot plugin install minions@minions-marketplace` | A Copilot session loaded the skill, the hook and the three helper agents. In a `-p` run, Copilot refused to start the tool, because the tool lives outside the project folder. The two install commands were never run. |
 | OpenAI Codex | `codex plugin marketplace add krzysztofdudek/Minions`, then `codex plugin add minions@minions-marketplace` | The files match Codex's documentation. No Codex session ever ran it. |
 | Cursor | clone this repository and link it into `~/.cursor/plugins/local/minions` | The files match Cursor's published schema. No Cursor session ever ran it. |
+| Google Antigravity | `agy plugin install https://github.com/krzysztofdudek/Minions`, or the path of a clone | `agy plugin validate` 1.5.29 finds the skill, the hook and the three agents. The tool's tests check what the hook gives a session. `agy plugin validate --strict` passes once one expected warning is filtered out. No Antigravity session ever ran it, because one needs a Google sign-in. |
 
 [docs/platforms.md](docs/platforms.md) has the steps and what was checked on each.
 
@@ -177,7 +178,7 @@ By default it pushes nothing to your remote. It pushes only when you turn that o
 
 - [docs/guide.md](docs/guide.md): what your agent runs behind the conversation, boards over several repositories, the hub, pull requests and CI.
 - [docs/review.md](docs/review.md): how much is reviewed, and how you choose.
-- [docs/platforms.md](docs/platforms.md): Codex, Copilot CLI, Cursor and T3 Code, step by step.
+- [docs/platforms.md](docs/platforms.md): Codex, Copilot CLI, Cursor, Antigravity and T3 Code, step by step.
 - [docs/trials.md](docs/trials.md): each trial and what it changed.
 - [docs/board-interface.md](docs/board-interface.md): the board page, screen by screen.
 - [docs/spec.md](docs/spec.md): the full specification the tool is built and tested against.
