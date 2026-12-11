@@ -33,6 +33,13 @@ export function changeSay(name) {
   ];
 }
 
+export function proposalSay(name) {
+  return [
+    one(`${name}: yes`, 'it is put in force, and what it puts out is held or pruned from then on'),
+    one(`${name}: drop`, 'it is dropped, and nothing is pruned'),
+  ];
+}
+
 export function taskSay(name, proposed) {
   return [
     proposed ? one(`${name}: accept`, 'it becomes your task') : one(`${name}: done`, 'you did it; the cards that wait for it go on'),

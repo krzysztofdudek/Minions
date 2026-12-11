@@ -1436,20 +1436,22 @@ export class Board {
     if (!copy) return null;
     const quoting = (list) => list.filter((x) => (x.quotes ?? []).some((q) => q.ref === ref));
     const cards = quoting([...this.cards.values()].filter((c) => c.mark !== 'dropped'));
-    const prunings = quoting([...this.prunings.values()].filter((p) => this.pruningInForce(p)));
+    const prunings = quoting([...this.prunings.values()].filter((p) => this.pruningInForce(p) || this.pruningProposed(p)));
+    const marked = new Set((this.sources.get(ref).context?.text ?? []).map(sameLine));
     const holds = (x, line) => x.quotes.some((q) => q.ref === ref && q.text.some((t) => sameLine(t) === line));
     const lines = [];
     copy.lines.forEach((text, i) => {
       const line = sameLine(text);
       if (!line) return;
       const by = cards.filter((c) => holds(c, line));
-      const cut = prunings.filter((p) => holds(p, line));
+      const cut = prunings.filter((p) => !this.pruningProposed(p) && holds(p, line));
+      const waiting = prunings.filter((p) => this.pruningProposed(p) && holds(p, line));
       const stage = (c) => this.requirementStage(c) ?? (c.accepted ? 'agreed' : 'proposed');
       const agreed = by.filter((c) => !['pruned', 'proposed'].includes(stage(c)));
       const pruned = [...cut, ...by.filter((c) => stage(c) === 'pruned')];
-      const proposed = by.filter((c) => stage(c) === 'proposed');
-      const state = agreed.length ? 'quoted' : pruned.length ? 'pruned' : proposed.length ? 'proposed' : 'not decomposed yet';
-      const named = state === 'quoted' ? agreed : state === 'pruned' ? pruned : proposed;
+      const proposed = [...by.filter((c) => stage(c) === 'proposed'), ...waiting];
+      const state = agreed.length ? 'quoted' : pruned.length ? 'pruned' : proposed.length ? 'proposed' : marked.has(line) ? 'context' : 'not decomposed yet';
+      const named = state === 'quoted' ? agreed : state === 'pruned' ? pruned : state === 'proposed' ? proposed : [];
       lines.push({ no: i + 1, text, state, by: named.sort((x, y) => x.no - y.no || String(x.kind_).localeCompare(String(y.kind_))) });
     });
     return { ref, copy, copies: this.sources.get(ref).copies, lines };
@@ -1488,8 +1490,16 @@ export class Board {
     return [...this.changes.values()].filter((ch) => !ch.applied && !ch.dropped && (on == null || ch.on === on)).sort(byNo);
   }
 
+  pendingPrunings() {
+    return [...this.prunings.values()].filter((p) => this.pruningProposed(p)).sort(byNo);
+  }
+
+  pruningProposed(p) {
+    return !!p.proposed;
+  }
+
   pruningInForce(p, at) {
-    if (p.lifted) return false;
+    if (p.lifted || p.proposed || p.dropped) return false;
     const until = String(p.until ?? '');
     if (until.startsWith('date:')) return localDay(at) < until.slice(5);
     if (until.startsWith('tag:')) return !this.tagInClosedBranch(until.slice(4));
@@ -2574,7 +2584,19 @@ const HANDLERS = {
     if (c.kind === 'requirement') c.cutDone = null;
   },
   prune(b, e) {
-    b.create('pruning', e, { on: e.on, branch: !!e.branch, what: e.what ?? '', why: e.why ?? '', until: e.until ?? null, lifted: null, knocks: [] });
+    b.create('pruning', e, { on: e.on, branch: !!e.branch, what: e.what ?? '', why: e.why ?? '', until: e.until ?? null, lifted: null, knocks: [], proposed: e.proposed === true, proposal: e.proposed === true ? { by: e.by, at: e.at } : null, accepted: null, dropped: null });
+  },
+  'prune.accept'(b, e) {
+    const p = b.prunings.get(e.pruning);
+    if (!p?.proposed) return;
+    p.proposed = false;
+    p.accepted = { by: e.by, words: e.words ?? null, n: e.n, at: e.at };
+  },
+  'prune.drop'(b, e) {
+    const p = b.prunings.get(e.pruning);
+    if (!p?.proposed) return;
+    p.proposed = false;
+    p.dropped = { by: e.by, why: e.why ?? null, n: e.n, at: e.at };
   },
   // a finding or a proposed requirement that fell under a pruning: it is closed there, and the pruning counts it
   'prune.knock'(b, e) {
@@ -2611,6 +2633,10 @@ const HANDLERS = {
     const list = b.siftIdx.get(e.on);
     if (list) list.push(s);
     else b.siftIdx.set(e.on, [s]);
+  },
+  'source.context'(b, e) {
+    const s = b.sources.get(e.ref);
+    if (s) s.context = e.lines?.length ? { day: e.day, copy: e.copy, lines: e.lines, text: e.text ?? [], by: e.by, n: e.n, at: e.at } : null;
   },
   'source.copy'(b, e) {
     let s = b.sources.get(e.ref);

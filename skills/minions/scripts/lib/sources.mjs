@@ -7,7 +7,7 @@ import { sameLine } from './state.mjs';
 import { siftSource, sourceMounts, NOT_PROOF } from './sift.mjs';
 
 const NONE = 'nothing is recorded';
-export const LINE_STATES = ['quoted', 'pruned', 'proposed', 'not decomposed yet'];
+export const LINE_STATES = ['quoted', 'pruned', 'proposed', 'context', 'not decomposed yet'];
 
 function copyText(ctx) {
   const a = ctx.args;
@@ -118,6 +118,7 @@ function quoteTarget(ctx, raw) {
   if (p?.kind === 'pruning') {
     const x = ctx.resolve(raw, ['pruning']);
     if (x.lifted) throw new Refusal(`X${x.no} is lifted: it holds nothing any more; ${NONE}`, ctx.cmd(`show X${x.no}`));
+    if (x.dropped) throw new Refusal(`X${x.no} is dropped: it holds nothing any more; ${NONE}`, ctx.cmd(`show X${x.no}`));
     return x;
   }
   if (!p || p.kind !== 'card') throw new Refusal(`${raw} is no card and no pruning: a quote stands on a requirement, a card or a pruning; ${NONE}`, ctx.cmd('requirements'));
@@ -130,7 +131,8 @@ function quoteTarget(ctx, raw) {
 export function cmdQuote(ctx) {
   const a = ctx.args;
   const [label, ...specs] = a.pos;
-  if (!label || !specs.length) throw new UsageError('quote needs what quotes and the lines it quotes', `${ctx.m} quote <card or X> <system>:<key>#<lines>   (lines such as 3, 3-5 or 2,7-9)`);
+  if (!label || !specs.length) throw new UsageError('quote needs what quotes and the lines it quotes', `${ctx.m} quote <card or X> <system>:<key>#<lines>   or   ${ctx.m} quote context <system>:<key>#<lines>   (lines such as 3, 3-5 or 2,7-9)`);
+  if (label === 'context') return markContext(ctx, specs);
   const on = quoteTarget(ctx, label);
   const b = ctx.board();
   const events = [];
@@ -161,6 +163,40 @@ export function cmdQuote(ctx) {
   ctx.append(events);
   said.forEach((l) => ctx.out(l));
   return { on: b.label(on) };
+}
+
+function markContext(ctx, specs) {
+  const b = ctx.board();
+  const events = [];
+  const said = [];
+  for (const spec of specs) {
+    const i = spec.lastIndexOf('#');
+    const rawRef = i < 0 ? spec : spec.slice(0, i);
+    const problem = refProblem(rawRef);
+    if (problem) throw new Refusal(`${problem}; ${NONE}`, ctx.retry('<system>:<key>#<lines>'));
+    const { ref } = parseRef(rawRef);
+    const copy = b.sources.get(ref)?.copies.at(-1);
+    if (!copy) throw new Refusal(`no copy of ${ref} is kept, so there is nothing to mark: the session brings its text first; ${NONE}`, ctx.cmd(`source ${ref} --file <path>`));
+    if (i < 0 || !spec.slice(i + 1).trim()) throw new UsageError(`${ref} needs the lines marked, such as ${ref}#3-5, or ${ref}#none to take the marks off`, ctx.retry(`${ref}#<lines>`));
+    if (spec.slice(i + 1).trim() === 'none') {
+      if (!b.sources.get(ref).context) throw new Refusal(`no line of ${ref} is marked context; ${NONE}`, ctx.cmd(`show source ${ref}`));
+      events.push({ do: 'source.context', ref, lines: [] });
+      said.push(`${ref}: no line is marked context any more`);
+      continue;
+    }
+    const got = parseLines(spec.slice(i + 1), copy.lines.length);
+    if (got.problem) throw new Refusal(`${got.problem}; ${NONE}`, ctx.cmd(`show source ${ref}`));
+    const lines = got.lines.filter((n) => sameLine(copy.lines[n - 1]));
+    if (!lines.length) throw new Refusal(`lines ${spec.slice(i + 1)} of ${ref} hold no words; ${NONE}`, ctx.cmd(`show source ${ref}`));
+    const states = new Map(b.sourceLines(ref).lines.map((l) => [l.no, l.state]));
+    const quoted = lines.filter((n) => !['not decomposed yet', 'context'].includes(states.get(n)));
+    if (quoted.length) throw new Refusal(`${linesText(quoted)} of ${ref} ${quoted.length === 1 ? 'is' : 'are'} quoted, and a quoted line asks for something: it is no context; ${NONE}`, ctx.cmd(`show source ${ref}`));
+    events.push({ do: 'source.context', ref, day: copy.day, copy: copy.n, lines, text: lines.map((n) => copy.lines[n - 1]) });
+    said.push(`${ref}: ${linesText(lines)} of the copy of ${copy.day} ${lines.length === 1 ? 'is' : 'are'} context: counted as neither quoted nor not decomposed yet`);
+  }
+  ctx.append(events);
+  said.forEach((l) => ctx.out(l));
+  return { context: [...new Set(events.map((e) => e.ref))] };
 }
 
 export function linesText(lines) {

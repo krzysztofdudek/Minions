@@ -50,11 +50,11 @@ test('a pruning records what is out, the reason, the owner\'s words, the day and
   const r = e.run(['prune', '--branch', '2', 'something', '--words', 'w']);
   assert.equal(r.code, 1);
   assert.match(r.err, /a pruning keeps its reason/);
-  const noWords = e.run(['prune', '--branch', '3', 'something', '--why', 'because']);
-  assert.equal(noWords.code, 1, 'nothing hangs under card 3: no change above to propose');
-  assert.match(noWords.err, /a pruning is the owner's: it needs his exact words/);
-  assert.match(e.ok(['prune', '--branch', '2', 'something', '--why', 'because']), /^C1 proposed: prune "something" out of requirement 2 \(the tax per line\) \(why: because\)\. Nothing of it holds until it is applied/m, 'card 3 hangs under requirement 2');
-  assert.equal(e.events().filter((x) => x.do === 'prune').length, 5);
+  const noWords = e.ok(['prune', '--branch', '3', 'something', '--why', 'because']);
+  assert.match(noWords, /^X6 proposed: .* · why: because$/m, 'without his words a pruning is filed as a proposal: it prunes nothing until he puts it in force');
+  assert.equal(e.json(['show', 'X6']).inForce, false);
+  assert.deepEqual(e.json(['show', '3']).pruned, []);
+  assert.equal(e.events().filter((x) => x.do === 'prune').length, 6);
 }));
 
 test('a pruning on a branch reaches every requirement and card under it, and nothing outside it', withEnv({ git: false }, (e) => {

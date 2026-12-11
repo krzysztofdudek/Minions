@@ -38,7 +38,7 @@ import { clockMs, realMs } from './clock.mjs';
 import { eventsMark } from './store.mjs';
 import { planChanges } from './planchanges.mjs';
 import { untilText } from './later.mjs';
-import { pruningLines, pruningJson, pruningRow, stageText, hangsText } from './requirements.mjs';
+import { pruningLines, pruningJson, pruningRow, stageText, hangsText, proposalWait } from './requirements.mjs';
 import { changeLines, changeJson, changeRow, keepable, touchOf, touchLines, countsText } from './changes.mjs';
 import { showSource, originLines, originJson, sourceRows } from './sources.mjs';
 import { questionSay, tickSay, ideaSay, taskSay, mergeSay, changeSay, laterSay, lookSay, sayLine } from './foryou.mjs';
@@ -980,7 +980,7 @@ export function cmdList(ctx) {
   } else if (what === 'decisions') {
     for (const d of [...b.decisions.values()].filter((x) => a.bool('all') || (b.decisionInForce(x) && !b.decisionReach(x).once))) rows.push({ line: `${decisionLine(b, d)}${b.decisionInForce(d) ? '' : ' (ended)'}${d.by !== 'owner' && b.decisionInForce(d) ? `   → ${ctx.m} overturn D${d.no} --words "…" ["<what holds instead>"]` : ''}`, json: { label: `D${d.no}`, text: d.text, scope: b.scopeCardNumbers(d.scope), inForce: b.decisionInForce(d) } });
   } else if (what === 'prunings') {
-    for (const p of [...b.prunings.values()].filter((x) => a.bool('all') || b.pruningInForce(x))) rows.push(pruningRow(b, p));
+    for (const p of [...b.prunings.values()].filter((x) => a.bool('all') || b.pruningInForce(x) || x.proposed)) rows.push(pruningRow(b, p));
   } else if (what === 'changes') {
     for (const ch of a.bool('all') ? [...b.changes.values()].sort((x, y) => x.no - y.no) : b.pendingChanges()) rows.push(changeRow(b, ch));
   } else if (what === 'questions') {
@@ -1147,6 +1147,7 @@ export function ownerItems(ctx) {
     const edited = b.cards.get(ch.on);
     items.push({ kind: 'change', item: name, label: name, name, say: changeSay(name), title: ch.summary, why: null, default: null, options: [], since: ch.at, holds: 0, exhibits: [], ref: ch.id, cards: [], by: ch.by, card: null, reaches: [...(edited ? [edited.no] : []), ...t.requirements.map((c) => c.no)], touches: touchLines(b, t), line: `${name} · change above: ${ch.summary} · touches ${countsText(t)}`, cmd: `${ctx.m} change apply ${name} --words "…"`, partLines: [`or drop it: ${ctx.m} change drop ${name} --words "…"`] });
   }
+  for (const p of b.pendingPrunings()) items.push(proposalWait(ctx, p));
   for (const c of ownerIdeas(b)) {
     items.push({ kind: 'idea', item: `${c.no}`, label: `${c.no}`, name: `${c.no}`, say: ideaSay(`${c.no}`, isProposal(c)), title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `${c.no} · ${isProposal(c) ? `proposal, since ${b.proposalAsks(c).map((x) => x.text).join(', and ')}` : 'idea'} · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, asks: isProposal(c) ? b.proposalAsks(c).map((x) => x.text) : undefined, cmd: `${ctx.m} accept ${c.no} --words "…"`, partLines: [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`] });
   }

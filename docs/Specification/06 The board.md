@@ -99,11 +99,11 @@ A rule on roles, areas or the whole board stands outside the tree and changes as
 The tool records a change above as a proposal `C<n>`, and nothing of it holds: the earlier text, the branch as it stands and the rule as it reads hold until it is applied.
 The proposal lists what it touches: `requirements under it: 2 (agreed)`, `cards in work under it: 3 (B2)`, `checks of those cards: card 3: [run] … · P1 of card 3`.
 One line counts them: `C1 touches 1 requirement, 1 card in work and 2 checks; 2 other cards hang under it`.
-`show C1` reads it back, with the difference it would make to a requirement's text; `list changes` lists those that wait. A change that only his words apply (a pruning, a lift, or one his words alone make) waits on For you under the name `C1`, which he answers with `C1: yes`, `C1: drop` or `C1: later`; the session's own changes wait on the session, and reach him only as one question.
+`show C1` reads it back, with the difference it would make to a requirement's text; `list changes` lists those that wait. A change that only his words apply (a lift, or one his words alone make) waits on For you under the name `C1`, which he answers with `C1: yes`, `C1: drop` or `C1: later`; a pruning filed without his words is a proposal `X1` that waits the same way, answered `X1: yes` (`prune X1 --words "…"`) or `X1: drop` (`prune drop X1 --why "…"`), and it prunes nothing until his words put it in force; the session's own changes wait on the session, and reach him only as one question.
 The session applies a change that alters nothing the owner gets: `change apply C1 --note "<why it alters nothing he gets>"`.
 Such a change keeps the requirement agreed, and nothing under it turns stale.
 Any other change is one question to the owner with what it touches, applied on his yes (`change apply C1 --words "…"`).
-A pruning, a lift, and a change that only his words make on an accepted card or a rule are always his.
+A lift, and a change that only his words make on an accepted card or a rule, are always his; a pruning is his too, and holds only once his words put it in force.
 A worker, a reviewer or the lead proposes and never applies.
 The one who proposed it, the session or the owner drops it (`change drop C1 --why "…"`), and the earlier text holds.
 An edit applies only to the text it was proposed on: when the requirement changed since, the apply is refused, so an old proposal never undoes a newer change.
