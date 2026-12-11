@@ -5,7 +5,7 @@ import { spawn, spawnSync } from './spawns.mjs';
 import { SCRIPT, BIN } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
 import { killTree, withoutCode, withAgentEnv, pathKey } from './runs.mjs';
-import { PRESETS } from './presets.mjs';
+import { PRESETS, REMOVED } from './presets.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { setConfig } from './cmd-board.mjs';
 import { limitInLog, limitOf } from './credit.mjs';
@@ -117,6 +117,33 @@ export function promptInput(tmpl, prompt) {
 
 export function agentVars(choice) {
   return { model: choice?.model ?? '', provider: choice?.provider ?? '', effort: choice?.options.effort ?? '', options: Object.entries(choice?.options ?? {}).map(([k, v]) => `${k}=${v}`) };
+}
+
+export const SWITCH = 'runner preset t3-workflow --words "<the owner\'s exact words>"';
+
+// the removed platform a runner command starts, by its program; null for T3 or a command the owner wrote himself
+export function removedPlatform(cmd) {
+  const program = path.basename(splitTemplate(cmd)[0] ?? '').replace(/\.(exe|cmd|bat)$/i, '');
+  return Object.keys(REMOVED).find((k) => REMOVED[k] === program) ?? null;
+}
+
+function removedText(role, gone) {
+  return `the ${role} runner starts ${REMOVED[gone]}, and Minions runs agents only through T3 Code: no agent is started`;
+}
+
+export function refuseRemoved(ctx, role, cmd) {
+  const gone = removedPlatform(cmd);
+  if (gone) throw new Refusal(removedText(role, gone), `do: ${ctx.m} ${SWITCH}`);
+}
+
+// what a board whose runner is one of a removed platform is told: the runner, and the command that switches the board to T3
+export function removedRunnerLine(ctx) {
+  const b = ctx.board();
+  for (const role of ROLES) {
+    const gone = removedPlatform(runnerOf(b, role)?.cmd ?? '');
+    if (gone) return `${removedText(role, gone)} until the owner switches the board: ${ctx.m} ${SWITCH}`;
+  }
+  return null;
 }
 
 export function runnerOf(b, asked) {
@@ -383,6 +410,7 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt,
   const b = ctx.board();
   const runner = runnerOf(b, role);
   if (!runner) return null;
+  refuseRemoved(ctx, role, runner.cmd);
   refuseWorkflowsOff(ctx, runner.cmd, `the ${role} runner starts agents as T3 workflows, and they are off`);
   const dir = ownerOnlyDir(ctx.local('agents'));
   for (const old of b.agents.values()) if (ref && old.ref === ref && old.state === 'running') stopAgentTree(ctx, old, `${b.label(ref)} gets its next attempt`);
@@ -620,7 +648,8 @@ export function cmdRunner(ctx) {
 
 function preset(ctx, name) {
   const p = PRESETS[name];
-  if (!p) throw new UsageError(`runner preset takes ${Object.keys(PRESETS).join(', ')}`, `${ctx.m} runner preset claude --words "<the owner's exact words>"`);
+  if (REMOVED[name]) throw new Refusal(`runner preset ${name} is gone: Minions runs agents only through T3 Code, and runner preset takes ${Object.keys(PRESETS).join(' or ')}`, `do: ${ctx.m} ${SWITCH}`);
+  if (!p) throw new UsageError(`runner preset takes ${Object.keys(PRESETS).join(' or ')}`, `${ctx.m} ${SWITCH}`);
   const role = ctx.args.get('role');
   if (role && !ROLES.includes(role)) throw new Refusal(`--role is worker, reviewer or lead, got ${role}`, ctx.retry());
   ctx.requireOwner('choosing a runner');

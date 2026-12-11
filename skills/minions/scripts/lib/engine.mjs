@@ -7,7 +7,7 @@ import { thisCopy, beatLost, beatFile, BEAT_MS, BEAT_LOST_MS } from './copies.mj
 import { parseArgs } from './args.mjs';
 import { NEXT, eventsMark } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
-import { reconcileAgents, startAgent, runnerOf, settleThread, threadEnd, AGENT_TOKEN } from './runners.mjs';
+import { reconcileAgents, startAgent, runnerOf, settleThread, threadEnd, removedRunnerLine, AGENT_TOKEN } from './runners.mjs';
 import { proposals, liveAgent, boardStill, handHeld } from './moves.mjs';
 import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, land, landLock, landTogether, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, reportInFlight } from './batches.mjs';
 import { budgetQuestion, budgetTexts, cannotStartQuestion, decisionQuestion, spentQuestion, takeoverQuestion, partsEvent } from './asked.mjs';
@@ -86,6 +86,8 @@ export function budgetUse(b, now = clockNow()) {
 }
 
 const BUDGETS = ['agents', 'tokens', 'usd'];
+// a removed runner is told once in an engine's life, not at every round
+const told = new Set();
 
 function usedUp(u, k) {
   return u[k].limit != null && u[k].used >= u[k].limit;
@@ -1105,6 +1107,12 @@ export class Tick {
     } else yield* this.lands();
     yield* this.follows();
     if (!runnerOf(this.b, 'worker')) return this.result('no worker runner');
+    const removed = removedRunnerLine(this.ctx);
+    if (removed) {
+      if (!told.has(removed)) this.say(removed);
+      told.add(removed);
+      return this.result('removed runner');
+    }
     if (!this.canStart()) {
       yield* this.words();
       return this.result(this.stopped === 'credit' ? 'credit' : 'budget');

@@ -67,11 +67,11 @@ test('difficulty: a board with only models keys is read by class as before, also
   e.ok(['init', 'g', ...words]);
   e.ok(['set', 'models.worker.critical', 'old-big', ...words]);
   e.ok(['add', '--tag', 'feature:work', 'one', '--c', '[see] ok', '--class', 'critical', '--difficulty', 'mechanical', ...words]);
-  const preset = e.ok(['runner', 'preset', 'claude', ...words]);
+  const preset = e.ok(['runner', 'preset', 't3', ...words]);
   assert.match(preset, /kept as you set them: models\.worker\.\*/);
   const config = e.json(['config']);
   assert.equal(config['agents.worker.mechanical'], undefined);
-  assert.equal(config['agents.reviewer.hard'], PRESETS.claude.table.hard);
+  assert.equal(config['agents.reviewer.hard'], PRESETS.t3.table.hard);
   assert.deepEqual(lines(e.ok(['dispatch', '1'])), ['model: old-big · from models.worker.critical, as no card has a worker pick']);
 }));
 
@@ -82,27 +82,20 @@ test('difficulty: every preset ships a full table with the day it was looked at;
     for (const v of Object.values(p.table)) assert.equal(parseEntry(v).error, undefined, `${name}: ${v}`);
   }
   e.ok(['init', 'g', ...words]);
-  const out = e.ok(['runner', 'preset', 'claude', ...words]);
-  assert.match(out, new RegExp(`defaults of the claude preset, looked at ${PRESETS.claude.looked}`));
+  const out = e.ok(['runner', 'preset', 't3', ...words]);
+  assert.match(out, new RegExp(`defaults of the t3 preset, looked at ${PRESETS.t3.looked}`));
   e.ok(['set', 'agents.worker.hard', 'mine effort=high', ...words]);
-  const again = e.ok(['runner', 'preset', 'codex', ...words]);
+  const again = e.ok(['runner', 'preset', 't3-workflow', ...words]);
   assert.match(again, /kept as you set them: agents\.worker\.hard/);
   const config = e.json(['config']);
   assert.equal(config['agents.worker.hard'], 'mine effort=high');
-  assert.equal(config['agents.worker.ordinary'], PRESETS.codex.table.ordinary);
+  assert.equal(config['agents.worker.ordinary'], PRESETS['t3-workflow'].table.ordinary);
 }));
 
 test('difficulty: the runner templates take model, provider and options, and drop what the entry does not name', () => {
   const argv = (name, entry) => buildArgv(PRESETS[name].cmd, { prompt: 'p', dir: '/d', root: '/r', usage: '/u', repo: '/repo', ref: 'main', title: 't', ...agentVars(entry == null ? null : parseEntry(entry).entry) }).join(' ');
-  assert.match(argv('claude', 'opus effort=high'), /--model opus --effort high /);
-  assert.doesNotMatch(argv('claude', null), /--model|--effort/);
-  assert.match(argv('codex', 'effort=low'), /-c model_reasoning_effort=low p$/);
-  assert.doesNotMatch(argv('codex', null), / -c |--model|reasoning/);
-  assert.match(argv('copilot', 'effort=low'), /--reasoning-effort low /);
-  assert.doesNotMatch(argv('copilot', 'effort=low'), /--model/);
-  assert.match(argv('cursor', 'm effort=low'), /--model m --output-format json /);
-  assert.doesNotMatch(argv('cursor', 'm effort=low'), /--effort/);
-  assert.doesNotMatch(argv('cursor', null), /--model|--effort/);
+  assert.doesNotMatch(argv('t3', null), /--model|--option/);
+  assert.match(argv('t3-workflow', 'x effort=low'), /--provider claudeAgent --model x --option effort=low --ref main/);
   assert.match(argv('t3', 'x provider=codex reasoningEffort=high fastMode=true'), /--provider codex --model x --option reasoningEffort=high --option fastMode=true --worktree/);
   assert.match(argv('t3', 'x'), /--provider claudeAgent --model x --worktree/);
 });

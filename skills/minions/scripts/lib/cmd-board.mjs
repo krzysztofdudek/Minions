@@ -25,6 +25,7 @@ import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optac
 import { changedSinceAgreed, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs } from './state.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText } from './changes.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay } from './util.mjs';
+import { removedRunnerLine, SWITCH } from './runners.mjs';
 import { unshownIds } from './waits.mjs';
 import { sweepT3Checkouts } from './t3checkouts.mjs';
 
@@ -297,7 +298,8 @@ export function cmdEngine(ctx) {
   const b = ctx.board();
   if (v === 'on') {
     ctx.requireOwner('turning the engine on');
-    if (!b.config.has('runner.worker.cmd')) throw new Refusal('the engine needs a worker runner', ctx.cmd(`runner preset <claude|codex|copilot|cursor|t3|t3-workflow> --words "<the owner's exact words>"`));
+    if (!b.config.has('runner.worker.cmd')) throw new Refusal('the engine needs a worker runner', ctx.cmd(`runner preset <t3|t3-workflow> --words "<the owner's exact words>"`));
+    if (removedRunnerLine(ctx)) throw new Refusal(`${removedRunnerLine(ctx)}; the engine stays off`, ctx.cmd(SWITCH));
   }
   if (v === 'off') {
     ctx.append([{ do: 'engine', on: false }]);

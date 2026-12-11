@@ -159,10 +159,13 @@ The `claude-stream` reader marks every line whose type is not `assistant`, `user
 The page's Output tab shows the messages, lets each one open to its raw line, and asks only for what came after the last line it has.
 It hides the service rows behind one quiet control beside its tabs that counts them and shows them on a press.
 
-`runner preset <claude|codex|copilot|cursor|t3|t3-workflow> [--role <role>] --words "…"` writes a known template for that platform's headless mode and its `usage` and `output` readers.
-The claude preset asks for the stream (`--output-format stream-json --verbose`), so the output arrives while the agent works.
+Minions starts agents only through T3 Code.
+`runner preset <t3|t3-workflow> [--role <role>] --words "…"` writes T3's template and its `usage` and `output` readers.
 Each preset also holds its table of what to start and the date it was looked at.
 The preset table lives in one module; each entry is verified by the platform work item and marked unverified until then.
+The presets `claude`, `codex`, `copilot` and `cursor` are gone: `runner preset` refuses each with the command that switches the board, `runner preset t3-workflow --words "…"`, and records nothing.
+A runner whose program is one of those platforms' (`claude`, `codex`, `copilot`, `cursor-agent`), as a board that took such a preset before still holds, starts no agent: the engine raises none and says once in its run `the <role> runner starts <program>, and Minions runs agents only through T3 Code: no agent is started until the owner switches the board: minions runner preset t3-workflow --words "<the owner's exact words>"`, the engine's status on the board carries the same line, and `engine on` and `serve --drive` are refused with it.
+The owner asks nothing: the line names the one command.
 `runner test <role>` starts the runner with the prompt `Reply with the single word: ready` in a temporary directory and prints what came back, leaving out the service rows (one line says how many it left out, when there are any), and the usage it read.
 
 **What to start.**
@@ -214,7 +217,7 @@ The id is made of the record folder's name and a hash of its path.
 The tool writes the path under that id into `minions-records/` in the git common directory of the agent's repository, so every checkout of that repository reads it.
 With no such checkout on this machine the agent is not started and the owner is asked.
 A brief read with `--root` or `--record` prints every command it names with the same flag.
-`runner preset t3` and `runner preset t3-workflow` set `remote` for the roles they write; every other preset sets `local`.
+`runner preset t3` and `runner preset t3-workflow` set `remote` for the roles they write.
 
 Choosing a runner decides what an unattended agent may do on the machine, so every `runner.*` key is the owner's.
 
@@ -230,8 +233,8 @@ That is not the work failing, and it is not an attempt.
   A log of either kind with no such record is matched on its lines that are not JSON.
   With any other output the last 16 KiB are matched as they are.
   A `claude` runner with the output `text` and the usage `claude-json` is read like `claude-stream`.
-  The `claude` preset ships `You've hit your \w+ limit` and the `t3` and `t3-workflow` presets `Claude API rate limit reached|You've hit your \w+ limit`, both read from real answers of the platform on 4 December 2026: Claude Code printed `You've hit your weekly limit · resets 2am (Europe/Warsaw)` as the agent's last message, and T3 Code ended the thread with `Claude API rate limit reached. Try again later.` The other presets set none, and a preset clears one left by another.
-  A role with no `runner.<role>.limit` at all, as on a board that took its preset before the setting existed, takes the one of the platform its output names (`t3-json`, `claude-stream`, or `claude-json` usage with `text` output); a limit set to nothing means none.
+  The `t3` and `t3-workflow` presets ship `Claude API rate limit reached|You've hit your \w+ limit`, read from real answers of the platform on 4 December 2026: Claude Code printed `You've hit your weekly limit · resets 2am (Europe/Warsaw)` as the agent's last message, and T3 Code ended the thread with `Claude API rate limit reached. Try again later.`
+  A role with no `runner.<role>.limit` at all, as on a board that took its preset before the setting existed, takes T3's when its output is `t3-json`, and none otherwise; a limit set to nothing means none.
 - An agent that ended `limit` is no attempt for its batch, review or lead call, and it does not count toward `budget.agents.day`: no batch escalates, no review stalls and no lead call goes to the owner because of it.
 - Agents **cannot run** from the first such end until the hold lifts.
   Meanwhile the engine starts no agent and dispatches nothing.
@@ -282,4 +285,4 @@ The next fetch that succeeds, whoever makes it, records `remote.up` and lifts th
 - The line: `origin cannot be reached since <time> ("<what git said>"); B1 waits to be checked; the next try is due at <time>` (`a try is due now` once it is due).
   What is coming next shows the held workers, reviews and dispatches waiting for `origin to be reachable`.
 
-Without a `worker` runner, `serve --drive` and `engine on` are refused with the preset command.
+Without a `worker` runner, `serve --drive` and `engine on` are refused with the preset command; with a runner of a removed platform, as above.
