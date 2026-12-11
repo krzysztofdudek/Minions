@@ -261,6 +261,7 @@ export function cmdRepo(ctx) {
   const [sub, name, p] = ctx.args.pos;
   if (sub !== 'add' || !name || !p) throw new UsageError('repo add needs a name and a path', `${ctx.m} repo add <name> <path>`);
   if (!REPO_NAME.test(name)) throw new Refusal(`a repository's name is letters, digits, dots, dashes and underscores, so that merge.by.<name> can say who merges its pull requests: ${JSON.stringify(name)} is not`, ctx.cmd(`repo add ${name.replace(/[^A-Za-z0-9_.-]+/g, '-')} ${p}`));
+  if (name === 'remote') throw new Refusal('a repository cannot be named remote: deliver.remote is the name of the remote, not a repository\'s setting', ctx.cmd(`repo add remote-repo ${p}`));
   const abs = realpath(path.resolve(ctx.cwd, p));
   if (!topLevel(abs)) throw new Refusal(`${abs} is not a git repository`, ctx.retry());
   const file = ctx.local('repos.json');
@@ -688,7 +689,7 @@ export function remarkOn(ctx, url, batchId) {
   const batch = batchId ? b.batches.get(batchId) : null;
   if (!url || /\s/.test(url)) throw new Refusal('a remark is named by its address: one word, no spaces', ctx.retry());
   if (!batch) throw new Refusal('a remark is on the pull request of a batch: name it with --from <B>', ctx.retry('--from <B>'));
-  if (!b.deliversPr() || batch.here || !b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}${b.isOpenBatch(batch) ? ' and lands by itself' : ''}: it has no pull request to take a remark from`, ctx.cmd(`show B${batch.no}`));
+  if (!b.deliversPr(batch.repo ?? null) || batch.here || !b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}${b.isOpenBatch(batch) ? ' and lands by itself' : ''}: it has no pull request to take a remark from`, ctx.cmd(`show B${batch.no}`));
   const card = [...b.cards.values()].find((c) => c.remark?.url === url);
   const question = card ? null : [...b.questions.values()].find((q) => q.remark?.url === url);
   if (card || question) {
@@ -704,7 +705,7 @@ export function joinRemarks(ctx, cards) {
     const b = ctx.board();
     const c = b.cards.get(c0.id);
     const batch = c?.remark ? b.batches.get(c.remark.batch) : null;
-    if (!batch || !c.accepted || b.column(c) !== 'ready' || !b.isOpenBatch(batch) || batch.here || b.orphanOf(batch) || !b.deliversPr()) continue;
+    if (!batch || !c.accepted || b.column(c) !== 'ready' || !b.isOpenBatch(batch) || batch.here || b.orphanOf(batch) || !b.deliversPr(batch.repo ?? null)) continue;
     if ((c.repo ?? null) !== (batch.repo ?? null)) continue;
     ctx.append([{ do: 'batch.join', batch: batch.id, cards: [c.id] }]);
     lines.push(`card ${c.no} joins B${batch.no}${batch.pr ? `, in its pull request ${batch.pr.url}` : ''}: it came from the remark ${c.remark.url}; its worker commits the fix and reports again`);

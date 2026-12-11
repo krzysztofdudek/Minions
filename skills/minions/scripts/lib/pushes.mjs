@@ -25,13 +25,13 @@ const unstartedJob = (j) => j.conclusion === 'cancelled' && !(j.steps ?? []).len
 const keyOf = (repo) => repo ?? '';
 const firstLine = (r) => cut(String(r.err || r.out || r.error?.message || '').trim().split('\n')[0] ?? '', 200);
 
-export function pushBranch(b) {
-  return b.config.get('deliver') === 'pr' ? null : b.config.get('push.branch');
+export function pushBranch(b, repo = null) {
+  return b.config.deliverOf(repo) === 'pr' ? null : b.config.pushBranchOf(repo);
 }
 
 // a tip of the target the record does not show pushed to the branch, or whose last push failed: pushTarget has work for it
 export function unpushed(b, repo, tip) {
-  const branch = pushBranch(b);
+  const branch = pushBranch(b, repo);
   if (!branch || !tip) return false;
   const last = b.pushes.get(keyOf(repo));
   return !(last && last.commit === tip && last.branch === branch && last.remote === b.config.get('deliver.remote') && last.state !== 'failed');
@@ -49,7 +49,7 @@ function refusedPush(r) {
 
 export function pushTarget(ctx, repo, { pause }) {
   const b = ctx.board();
-  const branch = pushBranch(b);
+  const branch = pushBranch(b, repo);
   const target = b.branchOf(repo);
   const dir = ctx.repoDir(repo, { quiet: true });
   if (!branch || !target || !dir) return null;
@@ -388,7 +388,7 @@ function askedWithin(root, repo) {
 
 export function followCi(ctx, repo) {
   const b = ctx.board();
-  const branch = pushBranch(b);
+  const branch = pushBranch(b, repo);
   const dir = branch ? ctx.repoDir(repo, { quiet: true }) : null;
   if (!dir) return null;
   const ended = endedCommits(b, repo, branch);

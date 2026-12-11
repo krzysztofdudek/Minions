@@ -31,7 +31,7 @@ function canMove(ctx, batch) {
 // the reported batch that came back for a conflict in a file this one changes, and so lands before it; stopped names one whose landing was tried and refused
 export function landsAfter(ctx, batch, stopped = () => false) {
   const b = ctx.board();
-  if (!b.engine.on || !b.config.get('land.auto') || deliversPr(b) || batch.state !== 'reported' || batch.here || (batch.result ?? 'merge') !== 'merge' || !batch.tip) return null;
+  if (!b.engine.on || !b.config.get('land.auto') || deliversPr(b, batch.repo ?? null) || batch.state !== 'reported' || batch.here || (batch.result ?? 'merge') !== 'merge' || !batch.tip) return null;
   const repo = batch.repo ?? null;
   const ahead = b.openBatches().filter((x) => x.id !== batch.id && x.state === 'reported' && (x.repo ?? null) === repo && conflicts(x).length && byTurn(x, batch) < 0 && canMove(ctx, x) && !stopped(x)).sort(byTurn);
   const dir = ahead.length ? ctx.repoDir(repo, { quiet: true }) : null;
