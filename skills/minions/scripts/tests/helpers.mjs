@@ -37,6 +37,8 @@ export function linkTool(dir) {
   if (!fs.existsSync(link)) fs.symlinkSync(path.resolve(HERE, '..', '..', '..'), link, 'dir');
 }
 
+export const skillPart = (name) => fs.readFileSync(path.resolve(HERE, '..', '..', 'references', `${name}.md`), 'utf8');
+
 export function readSpec() {
   const docs = path.resolve(HERE, '..', '..', '..', '..', 'docs');
   const index = fs.readFileSync(path.join(docs, 'spec.md'), 'utf8');

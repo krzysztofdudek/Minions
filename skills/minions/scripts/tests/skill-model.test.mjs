@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { SCRIPT } from './helpers.mjs';
+import { SCRIPT, skillPart } from './helpers.mjs';
 import { isOwnerOnlyKey } from '../lib/config.mjs';
 
 const ROOT = path.join(path.dirname(SCRIPT), '..', '..', '..');
@@ -20,7 +20,7 @@ test('the skill opens with the model: one glossary before the first moves, with 
 });
 
 test('the release sequence runs in order: list the release, work, gate, release, close, take it off the list; the lead is named', () => {
-  const release = skill.slice(skill.indexOf('## Cutting a release'), skill.indexOf('## Driving by hand'));
+  const release = skillPart('Cutting a release');
   let at = -1;
   for (const step of ['**List the release.**', '**Work.**', '**Gate.**', '**Release.**', '**Close the tag.**', '**Take it off the list.**']) {
     const i = release.indexOf(step);
@@ -31,7 +31,8 @@ test('the release sequence runs in order: list the release, work, gate, release,
 });
 
 test('the command table names every command a console uses, consider, pick, narrow, later, rules, plan, filed and engine included', () => {
-  const table = skill.slice(skill.indexOf('| To | Run |'), skill.indexOf('`minions help <command>`'));
+  const commands = skillPart('The commands');
+  const table = commands.slice(commands.indexOf('| To | Run |'), commands.indexOf('`minions help <command>`'));
   for (const command of ['next', 'show', 'list', 'plan', 'rules', 'filed', 'owner', 'later', 'add', 'edit', 'accept', 'consider', 'mark', 'drop', 'defer', 'reopen', 'tag', 'probe', 'pick', 'decide', 'narrow', 'overturn', 'ask', 'answer', 'dispatch', 'run', 'done', 'land', 'pr', 'revert', 'takeover', 'cancel', 'send', 'take', 'review', 'verdict', 'see', 'tick', 'return', 'confirm', 'owed', 'duties', 'duty', 'engine', 'serve', 'hub', 'sync', 'fine', 'stop', 'gate', 'changelog', 'release', 'init', 'set', 'mode', 'config', 'runner', 'doctor', 'close']) {
     assert.ok(table.includes(`\`${command}`), command);
   }
@@ -39,7 +40,7 @@ test('the command table names every command a console uses, consider, pick, narr
 
 test('the list of what never bends names the six free settings, the same six as the spec, and the code frees exactly those', () => {
   const six = ['wip', 'batch.max', 'stale', 'pr.open', 'pr.visit', 'pr.visit.max'];
-  const bends = skill.slice(skill.indexOf('## What never bends'), skill.indexOf('## The commands'));
+  const bends = skill.slice(skill.indexOf('## What never bends'));
   assert.match(bends, /every setting except/i);
   for (const key of six) assert.ok(bends.includes(`\`${key}\``), key);
   const line = spec.split('\n').find((l) => l.startsWith('- every configuration key except '));

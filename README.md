@@ -89,7 +89,7 @@ The same plugin carries manifests for four more agents. I checked them less:
 | GitHub Copilot CLI | `copilot plugin marketplace add krzysztofdudek/Minions`, then `copilot plugin install minions@minions-marketplace` | A Copilot session loaded the skill, the hook and the three helper agents. In a `-p` run, Copilot refused to start the tool, because the tool lives outside the project folder. The two install commands were never run. |
 | OpenAI Codex | `codex plugin marketplace add krzysztofdudek/Minions`, then `codex plugin add minions@minions-marketplace` | The files match Codex's documentation. No Codex session ever ran it. |
 | Cursor | clone this repository and link it into `~/.cursor/plugins/local/minions` | The files match Cursor's published schema. No Cursor session ever ran it. |
-| Google Antigravity | `agy plugin install https://github.com/krzysztofdudek/Minions`, or the path of a clone | `agy plugin validate` 1.5.29 finds the skill, the hook and the three agents. The tool's tests check what the hook gives a session. No Antigravity session ever ran it, because one needs a Google sign-in. Antigravity reads only the first 24,000 bytes of the skill, and the skill is about 50,000. |
+| Google Antigravity | `agy plugin install https://github.com/krzysztofdudek/Minions`, or the path of a clone | `agy plugin validate` 1.5.29 finds the skill, the hook and the three agents. The tool's tests check what the hook gives a session. `agy plugin validate --strict` passes once one expected warning is filtered out. No Antigravity session ever ran it, because one needs a Google sign-in. |
 
 [docs/platforms.md](docs/platforms.md) has the steps and what was checked on each.
 

@@ -131,13 +131,19 @@ agy plugin install <path to a clone of this repository>
 |---|---|---|
 | manifest | `.antigravity-plugin/plugin.json`, which Antigravity reads before the `plugin.json` at the root | verified by structure: `agy plugin validate` finds the plugin with no error |
 | hook | `hooks.json` at the root, a relative path: Antigravity runs a plugin's hook from the plugin's folder | verified by structure: the tool's tests run the command and read the context it gives |
-| skill | `skills/minions` | verified by structure; Antigravity loads only its first 24,000 bytes, see below |
+| skill | `skills/minions`: its core `SKILL.md` and the parts in `references/` | verified by structure: the core is under the 24,000 bytes Antigravity loads |
 | agents | `agents/worker.md`, `agents/reviewer.md`, `agents/lead.md`, the same files Claude Code reads | verified by structure: `agy plugin validate` counts three agents |
 | tool | by its full path, from the session-start context | verified by structure |
 
 Antigravity gives the hook the session's folder in its input, not as the folder the hook runs in. The hook looks for a board there. When the session has no folder or the folder holds no board, the hook prints an empty object, and Antigravity adds nothing to the session.
 
-The skill is about 50,000 bytes long. Antigravity loads the first 24,000 of them, so an Antigravity session gets the skill only up to "Shaping a plan with him". `agy plugin validate --strict` fails on that, and on the `plugin.json` at the root, which Antigravity ignores here on purpose: that file is for Codex and Copilot.
+Antigravity loads the first 24,000 bytes of a skill. The skill is therefore split, on every platform. `SKILL.md` is the core, under that size: what never bends, the console's first moves, how it takes in what the owner says and asks him. Every other part sits in `references/`, and the core names each one with the moment to open it, such as before a release or before the engine is turned on.
+
+`agy plugin validate --strict` gives one warning: Antigravity ignores the `plugin.json` at the root, because `.antigravity-plugin/plugin.json` comes first. That is on purpose, since the root file is for Codex and Copilot. Antigravity's documentation calls this warning expected in a repository that serves several agents. The check I run fails on any error and on any other warning:
+
+```
+agy plugin validate --json . | jq -e '.manifest == ".antigravity-plugin/plugin.json" and ([.findings[] | select(.severity != "note") | select((.severity == "warning" and .file == "plugin.json" and (.message | test("takes precedence")))|not)] | length == 0)'
+```
 
 Checked with `agy` 1.5.29 on Linux, in this repository's dev container. A session needs a Google sign-in, which the test machine does not have, so no Antigravity session ran with the plugin.
 
