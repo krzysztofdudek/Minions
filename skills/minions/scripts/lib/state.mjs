@@ -88,7 +88,7 @@ export class Board {
     this.closed = null;
     this.cfgRaw = {};
     this.cfgHistory = [];
-    this.config = new Config(this.cfgRaw);
+    this.config = new Config(this.cfgRaw, this.cfgHistory);
     for (const k of Object.values(KINDS)) this[k.map] = new Map();
     this.nos = Object.fromEntries(Object.keys(KINDS).map((k) => [k, new Map()]));
     this.dups = [];
@@ -2515,7 +2515,7 @@ const HANDLERS = {
   },
   config(b, e) {
     const prev = b.cfgRaw[e.key];
-    b.cfgHistory.push({ key: e.key, value: e.value, old: prev?.value, by: e.by, words: e.words, n: e.n, at: e.at, id: e.id });
+    b.cfgHistory.push({ key: e.key, value: e.value, old: prev?.value, by: e.by, words: e.words, n: e.n, at: e.at, id: e.id, preset: e.preset });
     b.cfgRaw[e.key] = { value: e.value, by: e.by, words: e.words, n: e.n, at: e.at, id: e.id, preset: e.preset };
   },
   tag(b, e) {

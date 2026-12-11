@@ -101,6 +101,8 @@ const PATTERNS = [
 // the standing probes of a board that never said when they run: the landing stays fast, and the interval run finds what broke them
 export const PROBES_EVERY = 5;
 
+const PRESET_CALL_MS = 5000;
+
 export function whenValue(raw) {
   const t = String(raw).trim().toLowerCase();
   if (t === 'landing' || t === 'release') return t;
@@ -163,8 +165,9 @@ export function isOwnerOnlyKey(key) {
 }
 
 export class Config {
-  constructor(raw) {
+  constructor(raw, history = []) {
     this.raw = raw;
+    this.history = history;
   }
   get(key) {
     if (key === 'land.check') return this.landCheck();
@@ -237,9 +240,21 @@ export class Config {
   deliversAnyPr() {
     return this.get('deliver') === 'pr' || Object.entries(this.raw).some(([k, e]) => /^deliver\.(?!remote$)/.test(k) && e.value === 'pr');
   }
-  // his words in the last set make a line his: a line a preset named, one with no words, one with only an older preset's words (OLDER_PRESET_WORDS), and a default presets shipped before (RETIRED) are replaced
+  // his words in the last set make a line his: a line a preset named, one with no words, one with only an older preset's words (OLDER_PRESET_WORDS), a default presets shipped before (RETIRED) and one an older preset wrote in its own call are replaced
   ownChoice(key) {
-    return this.has(key) && !this.raw[key].preset && !!this.raw[key].words && !OLDER_PRESET_WORDS.includes(this.raw[key].words) && !RETIRED.includes(this.raw[key].value);
+    return this.has(key) && !this.raw[key].preset && !!this.raw[key].words && !OLDER_PRESET_WORDS.includes(this.raw[key].words) && !RETIRED.includes(this.raw[key].value) && !this.fromPresetCall(key);
+  }
+  // an older version wrote its lines with the owner's words of its call and no mark: that call set the role's runner (command, usage, output, session) and then the table's lines, one record after another within seconds, while a `set` of his stands alone
+  fromPresetCall(key) {
+    const line = this.raw[key];
+    const role = key.split('.')[1];
+    const end = this.history.findLastIndex((e) => e.key === key && e.n === line.n);
+    const begin = this.history.findLastIndex((e, i) => i < end && e.key === `runner.${role}.cmd`);
+    if (end < 0 || begin < 0) return false;
+    const call = this.history.slice(begin, end + 1);
+    const first = call[0];
+    const runnerLines = ['usage', 'output', 'session'].every((k) => call.some((e) => e.key === `runner.${role}.${k}`));
+    return runnerLines && call.length === line.n - first.n + 1 && call.every((e) => e.words === line.words && !e.preset && Math.abs(Date.parse(e.at) - Date.parse(first.at)) <= PRESET_CALL_MS);
   }
   review(cls) {
     return this.get(`review.${cls}`);
