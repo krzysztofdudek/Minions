@@ -1849,6 +1849,7 @@ export class Board {
       if (k === 'ref') return card.refs.some((r) => r === v || r.startsWith(v.toLowerCase() + ':'));
       if (k === 'by') return v.endsWith('*') ? String(by).startsWith(v.slice(0, -1)) : by === v;
       if (k === 'from') return v === 'remark' && !!card.remark;
+      if (k === 'state') return v === 'agreed' && agreedRequirement(card);
       return false;
     });
   }
@@ -2386,6 +2387,10 @@ export function changedSinceAgreed(card) {
   return card.kind === 'requirement' && !!card.agreed && agreedText(card) !== card.agreed.text;
 }
 
+export function agreedRequirement(card) {
+  return card.kind === 'requirement' && !!card.accepted && !changedSinceAgreed(card);
+}
+
 function buildsUnder(b, batch, at) {
   if (!batch?.built) return;
   const cards = b.cardsOf(batch.active);
@@ -2802,11 +2807,13 @@ const HANDLERS = {
     const words = new Map([...(s.context?.text ?? []), ...(e.text ?? [])].map((t) => [sameLine(t), t]));
     s.context = { day: e.day, copy: e.copy, text: [...words.values()], by: e.by, n: e.n, at: e.at };
   },
-  // a source overrides lines of another; naming the other again replaces what it overrode there, and no lines take it off
+  // a pair of lines is matched by its words, so that a line that moved keeps it
   'source.override'(b, e) {
     const s = b.sources.get(e.ref);
     if (!s || !e.over) return;
-    const kept = (s.overrides ?? []).filter((o) => o.over !== e.over);
+    const words = (lines) => (lines ?? []).map(sameLine).join('\n');
+    const same = (o) => o.over === e.over && words(o.byText) === words(e.byText) && words(o.text) === words(e.text);
+    const kept = (s.overrides ?? []).filter((o) => (e.lines?.length ? !same(o) : o.over !== e.over));
     s.overrides = e.lines?.length ? [...kept, { over: e.over, day: e.day ?? null, copyN: e.copy ?? null, lines: e.lines, text: e.text ?? [], byLines: e.byLines ?? [], byText: e.byText ?? [], by: e.by, n: e.n, at: e.at }] : kept;
   },
   'source.under'(b, e) {
