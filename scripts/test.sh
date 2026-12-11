@@ -58,6 +58,11 @@ EOF
     newer=$(find .devcontainer -type f -newer "$made" | head -n 1)
     rm -f "$made"
     if [ -n "$newer" ]; then
+      # not while a process of its user runs in it: removing the container would stop that process, such as another run's tests
+      if [ "$(node --input-type=module -e "import { userRunning } from './skills/minions/scripts/lib/containers.mjs'; console.log(userRunning(process.argv[1]) ? 'busy' : 'free')" "$cid")" != free ]; then
+        echo "the dev container was made before $newer changed, but a process of the dev container's user runs in it: it is not made again while that process runs" >&2
+        exit 1
+      fi
       echo "the dev container was made before $newer changed: making it again" >&2
       # with its unnamed volumes, which hold the images of its own Docker; devcontainer up --remove-existing-container would leave them
       docker rm -f -v "$cid" >/dev/null
