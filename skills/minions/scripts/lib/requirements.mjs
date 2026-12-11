@@ -76,7 +76,9 @@ function dropProposal(ctx, rest) {
   if (p.lifted) throw new Refusal(`X${p.no} is lifted, not a proposal: there is nothing to drop; ${NONE}`, ctx.cmd(`show X${p.no}`));
   if (!p.proposed) throw new Refusal(`X${p.no} is in force, not a proposal: only the owner's words lift it (${ctx.cmd(`prune lift X${p.no} --words "…"`)}); ${NONE}`, ctx.cmd(`show X${p.no}`));
   if (!ctx.isOwner && !ctx.isSession && ctx.who.by !== p.by) throw new Refusal(`X${p.no} was proposed by ${p.by}: the session, the owner or ${p.by} drops it; ${NONE}`, ctx.cmd(`show X${p.no}`));
-  ctx.append([{ do: 'prune.drop', pruning: p.id, why }]);
+  const withdrawn = !ctx.isOwner && ctx.who.by === p.by;
+  if (!withdrawn && !ctx.isOwner) throw new Refusal(`dropping X${p.no}, proposed by ${p.by}, is the owner's call: it needs his exact words; ${NONE}`, ctx.retry('--words "<the owner\'s exact words>"'));
+  ctx.append([{ do: 'prune.drop', pruning: p.id, why, withdrawn: withdrawn || undefined }]);
   ctx.out(`X${p.no} dropped: nothing is pruned by it, and the lines quoted onto it hold nothing now`);
 }
 
@@ -224,7 +226,7 @@ export const pruningKind = (p) => (p.branch ? 'branch' : 'situation');
 
 function stateText(b, p) {
   if (p.lifted) return `lifted by ${p.lifted.by}${p.lifted.words ? ` ("${p.lifted.words}")` : ''} on ${localDay(p.lifted.at)}${p.lifted.why ? `: ${p.lifted.why}` : ''}`;
-  if (p.dropped) return `dropped by ${p.dropped.by}${p.dropped.words ? ` ("${p.dropped.words}")` : ''} on ${localDay(p.dropped.at)}${p.dropped.why ? `: ${p.dropped.why}` : ''}`;
+  if (p.dropped) return `dropped by ${p.dropped.by}${p.dropped.withdrawn ? ' (withdrawn by its proposer)' : ''}${p.dropped.words ? ` ("${p.dropped.words}")` : ''} on ${localDay(p.dropped.at)}${p.dropped.why ? `: ${p.dropped.why}` : ''}`;
   if (p.proposed) return 'waits for the owner\'s words: it prunes nothing until he puts it in force';
   return b.pruningInForce(p) ? 'in force' : 'ended';
 }
@@ -235,7 +237,7 @@ export function pruningJson(b, p) {
     label: `X${p.no}`, kind: pruningKind(p), what: p.what, why: p.why, on: p.on.startsWith('tag:') ? { tag: p.on.slice(4) } : { card: b.cards.get(p.on)?.no ?? null },
     by: d.by, words: d.words ?? null, day: localDay(d.at), at: d.at, until: untilJson(b, p.until), inForce: b.pruningInForce(p),
     proposed: !!p.proposed, proposal: p.proposal ? { by: p.proposal.by, day: localDay(p.proposal.at) } : null,
-    dropped: p.dropped ? { by: p.dropped.by, why: p.dropped.why, words: p.dropped.words ?? null, day: localDay(p.dropped.at) } : null,
+    dropped: p.dropped ? { by: p.dropped.by, why: p.dropped.why, words: p.dropped.words ?? null, withdrawn: p.dropped.withdrawn, day: localDay(p.dropped.at) } : null,
     lifted: p.lifted ? { by: p.lifted.by, words: p.lifted.words, why: p.lifted.why, day: localDay(p.lifted.at) } : null,
     reaches: b.prunedCards(p).map((c) => c.no),
     knocks: p.knocks.length,
