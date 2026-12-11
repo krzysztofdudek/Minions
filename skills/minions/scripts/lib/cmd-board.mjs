@@ -6,7 +6,7 @@ import { machineName } from './machine.mjs';
 import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME, whenText } from './config.mjs';
-import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
+import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens, selectCards } from './input.mjs';
 import { registerProbe, registerTest, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, doubtedRepairProbe, moveProbe } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batches.mjs';
 import { probesDir } from './runs.mjs';
@@ -1285,7 +1285,9 @@ function sessionAgrees(ctx, b, cards) {
 
 export function cmdAccept(ctx) {
   const b = ctx.board();
-  const cards = parseCards(ctx, ctx.args.pos, { all: () => [...b.cardsIn('considering'), ...b.cardsIn('ideas')] });
+  const select = ctx.args.has('select') ? selectCards(ctx, ctx.args.get('select')).cards : [];
+  const listed = select.length && !ctx.args.pos.length ? [] : parseCards(ctx, ctx.args.pos, { all: () => [...b.cardsIn('considering'), ...b.cardsIn('ideas')] });
+  const cards = [...listed, ...select.filter((c) => !listed.includes(c))];
   const session = sessionAgrees(ctx, b, cards);
   if (!session && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => b.column(c) === 'ready')) return takeUnshownIntoWork(ctx, cards);
   const intake = !session && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => !c.accepted && b.aboutCommissioned(c));
@@ -2231,9 +2233,44 @@ export function cmdSee(ctx) {
   for (const c of cards) ctx.out(cardLine(ctx, ctx.board().cards.get(c.id)));
 }
 
+const isCardSet = (t) => /,/.test(String(t ?? '')) || /^\s*\d+-\d+\s*$/.test(String(t ?? ''));
+
+// One sentence of the owner ticks a whole set: one act in the record, naming every card it covered.
+function tickSet(ctx) {
+  const a = ctx.args;
+  const select = a.has('select') ? a.get('select') : null;
+  if (select != null && a.pos.length) throw new UsageError('tick takes cards or --select, not both', `${ctx.m} tick --select "<selector>" --words "…"   or   ${ctx.m} tick <card>,<card>… --words "…"`);
+  if (select == null && a.pos.length > 1) throw new UsageError('a set of cards is ticked whole: no criterion number goes with it', `${ctx.m} tick <card>,<card>… --words "…"`);
+  ctx.requireOwner('a tick');
+  const b = ctx.board();
+  const picked = select != null ? selectCards(ctx, select) : { selector: null, cards: parseCards(ctx, [a.pos[0]]) };
+  const cards = picked.selector ? picked.cards.filter((c) => !b.prunedBy(c).length && (c.kind === 'requirement' || c.criteria.some((x) => x.by === 'owner'))) : picked.cards;
+  if (!cards.length) throw new Refusal(`nothing the selector "${picked.selector}" reaches waits for a tick: no requirement and no card with an [owner] criterion; nothing is recorded`, ctx.cmd('requirements'));
+  const problems = [];
+  for (const c of cards) {
+    if (c.for === 'owner' && !c.done && !c.landed) problems.push(`${c.no} is your own task: tick it on its own (${ctx.m} tick ${c.no} --words "…")`);
+    else if (c.kind === 'requirement' && !c.accepted) problems.push(`requirement ${c.no} waits in ${b.column(c)}: the owner agrees it first`);
+    else if (c.kind === 'requirement' && changedSinceAgreed(c)) problems.push(`requirement ${c.no} changed since agreed: agree it again first`);
+    else if (c.kind !== 'requirement' && !c.criteria.some((x) => x.by === 'owner')) problems.push(`card ${c.no} has no [owner] criterion`);
+  }
+  if (problems.length) throw new Refusal(`the set cannot be ticked as one act: ${problems.join('; ')}; nothing is recorded`, ctx.cmd(`accept ${cards.filter((c) => !c.accepted).map((c) => c.no).join(',') || '<cards>'} --words "…"`));
+  const commits = {};
+  const byRepo = new Map();
+  for (const c of cards.filter((x) => x.kind === 'requirement')) {
+    const repo = c.repo ?? null;
+    if (!byRepo.has(repo)) byRepo.set(repo, targetCommit(ctx, repo));
+    if (byRepo.get(repo)) commits[c.id] = byRepo.get(repo);
+  }
+  ctx.append([{ do: 'tick', cards: cards.map((c) => c.id), index: null, select: picked.selector ?? undefined, commits: Object.keys(commits).length ? commits : undefined }]);
+  const nb = ctx.board();
+  ctx.out(`ticked as one act of yours, ${plural(cards.length, 'card')}${picked.selector ? ` of the selector "${picked.selector}"` : ''}: ${cards.map((c) => c.no).join(' ')}`);
+  for (const c of cards) ctx.out(`  ${cardLine(ctx, nb.cards.get(c.id))}`);
+}
+
 export function cmdTick(ctx) {
   const a = ctx.args;
   const [target, n] = a.pos;
+  if (a.has('select') || isCardSet(target)) return tickSet(ctx);
   if (!target) throw new UsageError('tick needs a card or a tag', `${ctx.m} tick <card> --words "…"`);
   const b = ctx.board();
   ctx.requireOwner('a tick');

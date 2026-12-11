@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Refusal, UsageError } from './util.mjs';
-import { parseLabel } from './ids.mjs';
+import { parseLabel, compareNos } from './ids.mjs';
 import { tagArg } from './tags.mjs';
 
 export function splitTokens(tokens) {
@@ -53,6 +53,23 @@ export function parseCards(ctx, tokens, { all, what = 'cards', allowEmpty = fals
   if (interpreted) ctx.readAs(`cards ${out.map((c) => c.no).join(' ') || '(none)'}`);
   if (!out.length && !allowEmpty) throw new Refusal(`no ${what} match ${parts.join(' ')}`, ctx.cmd('list cards'));
   return out;
+}
+
+export const SELECTOR_HOW = 'kind:, area:, tag:, by:, class:, ref: or from:remark, every part of the selector holding together';
+
+// A selector reads as the --accepts of a rule: every part holds for the card. Dropped cards are never in it.
+export function selectCards(ctx, raw, { what = 'cards' } = {}) {
+  const parts = String(raw ?? '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) throw new UsageError('--select needs a selector, such as "kind:requirement area:billing"', ctx.retry('--select "<selector>"', { drop: ['select'] }));
+  for (const p of parts) {
+    if (!/^(kind|area|tag|by|class|ref):.+/.test(p) && p !== 'from:remark') throw new Refusal(`selector ${p} means nothing: use ${SELECTOR_HOW}; nothing is recorded`, ctx.retry('--select "<selector>"', { drop: ['select'] }));
+  }
+  const selector = parts.map((p) => (p.startsWith('tag:') ? 'tag:' + tagArg(ctx, p.slice(4)) : p)).join(' ');
+  const b = ctx.board();
+  const out = [...b.cards.values()].filter((c) => c.mark !== 'dropped' && b.acceptsMatch(selector, c, c.by)).sort(compareNos);
+  if (!out.length) throw new Refusal(`no ${what} match the selector "${selector}"; nothing is recorded`, ctx.cmd('list cards'));
+  ctx.readAs(`cards ${out.map((c) => c.no).join(' ')}`);
+  return { selector, cards: out };
 }
 
 const RUN_RE = /^\s*\[(run|test|check)(?::([^\]\s]+))?\]\s*/i;
