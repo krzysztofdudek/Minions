@@ -913,29 +913,66 @@ export class Board {
     const own = this.ownProof(card, cut);
     const byProof = !!cutFinished && done.length === cut.length && !earlier.length && own.ok;
     const delivered = !!card.accepted && !changed && (ticked || byProof);
-    return { cut, done, seen, earlier, changed, ticked, cutFinished, own, delivered, by: delivered ? (byProof ? 'proof' : 'tick') : null };
+    const by = delivered ? (byProof ? 'proof' : 'tick') : null;
+    const deliveredAt = !delivered ? null : by === 'proof' ? this.provenAt(card, own) : this.momentOf(card, (card.deliveryTicks ?? []).find((t) => t.n > card.agreed.n) ?? card.tickedDelivered);
+    const again = deliveredAt ? this.reproof(card, cut, deliveredAt) : { reprove: null, reproven: null };
+    return { cut, done, seen, earlier, changed, ticked, cutFinished, own, delivered, by, deliveredAt, ...again };
   }
 
-  ownProof(card, cut) {
-    const since = Math.max(card.agreed?.n ?? 0, card.cutDone?.n ?? 0, card.backN ?? 0, ...cut.map((c) => c.landed?.n ?? c.done?.n ?? 0));
+  reproof(card, cut, deliveredAt) {
+    const last = (card.reprove ?? []).filter((m) => m.n > deliveredAt.n).pop();
+    if (!last) return { reprove: null, reproven: null };
+    const tick = (card.deliveryTicks ?? []).find((t) => t.n > last.n) ?? null;
+    if (tick) return { reprove: null, reproven: { ...this.momentOf(card, tick), by: 'tick' } };
+    const own = this.ownProof(card, cut, last.n, last.commit);
+    if (own.items.length && own.items.every((x) => x.ok)) return { reprove: null, reproven: { ...this.provenAt(card, own), by: 'proof' } };
+    return { reprove: { ...last, batchNo: this.batches.get(last.batch)?.no ?? null, own }, reproven: null };
+  }
+
+  provenAt(card, own) {
+    const first = own.items.map((x) => x.first).filter(Boolean).sort((x, y) => x.n - y.n).pop();
+    return first ? this.momentOf(card, first) : null;
+  }
+
+  momentOf(card, m) {
+    if (!m) return null;
+    return { n: m.n, at: m.at, commit: m.commit ?? this.targetCommitAt(card.repo ?? null, m.n) };
+  }
+
+  // a moment recorded before the tool kept the target's tip with it: the record knows only the last landing before it
+  targetCommitAt(repo, n) {
+    let best = null;
+    for (const x of this.batches.values()) {
+      if (!x.landed?.commit || x.landed.n > n || (x.repo ?? null) !== (repo ?? null)) continue;
+      if (!best || x.landed.n > best.n) best = { n: x.landed.n, commit: x.landed.commit };
+    }
+    return best?.commit ?? null;
+  }
+
+  // a run at the commit a landing reached a requirement with proves it again too: that commit holds the change, though the landing's own run came before the mark
+  ownProof(card, cut, from = null, atCommit = null) {
+    const since = from ?? Math.max(card.agreed?.n ?? 0, card.cutDone?.n ?? 0, card.backN ?? 0, ...cut.map((c) => c.landed?.n ?? c.done?.n ?? 0));
     const builders = this.buildersOf(card);
     const landCheck = this.landCheckName();
     const items = card.criteria.map((c, i) => {
       if (c.by === 'run') {
         const check = c.check || landCheck;
         let run = null;
+        let first = null;
         for (const r of this.runsOfCheck(check)) {
-          if (r.n <= since || r.probe || r.check !== check || !r.configured || r.state !== 'done' || r.exit !== 0 || r.expect === 'fail' || r.dirty || r.tampered) continue;
+          if ((r.n <= since && !(atCommit && r.commit === atCommit)) || r.probe || r.check !== check || !r.configured || r.state !== 'done' || r.exit !== 0 || r.expect === 'fail' || r.dirty || r.tampered) continue;
           if (!this.onTarget(r) || (r.repo ?? null) !== (card.repo ?? null)) continue;
           run = r;
+          if (!first || r.n < first.n) first = r;
         }
-        return { c, index: i, ok: !!run, run, check };
+        return { c, index: i, ok: !!run, run, check, first };
       }
       if (c.by === 'see') {
-        const s = card.sees.filter((x) => x.n > since && !builders.includes(x.by)).pop() ?? null;
-        return { c, index: i, ok: !!s, see: s };
+        const all = card.sees.filter((x) => x.n > since && !builders.includes(x.by));
+        return { c, index: i, ok: all.length > 0, see: all.at(-1) ?? null, first: all[0] ?? null };
       }
-      return { c, index: i, ok: Math.max(card.tickN?.[i] ?? 0, card.tickN?.all ?? 0) > since };
+      const tick = [card.tickWhen?.[i], card.tickWhen?.all].filter((t) => t && t.n > since).sort((x, y) => x.n - y.n)[0] ?? null;
+      return { c, index: i, ok: Math.max(card.tickN?.[i] ?? 0, card.tickN?.all ?? 0) > since, first: tick };
     });
     const checkable = card.criteria.some((c) => c.by === 'run' || c.by === 'see');
     return { items, checkable, since, ok: checkable && items.every((x) => x.ok) };
@@ -2598,7 +2635,7 @@ const HANDLERS = {
   'card.see'(b, e) {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
-      if (c) c.sees.push({ by: e.by, note: e.note ?? null, n: e.n, at: e.at });
+      if (c) c.sees.push({ by: e.by, note: e.note ?? null, n: e.n, at: e.at, commit: e.commit ?? null });
     }
   },
   'card.return'(b, e) {
@@ -2609,6 +2646,7 @@ const HANDLERS = {
     c.done = null;
     c.ticks = new Set();
     c.tickN = {};
+    c.tickWhen = {};
     c.resetN = e.n;
     c.backN = e.n;
     c.sent = null;
@@ -2616,6 +2654,7 @@ const HANDLERS = {
     c.mark = null;
     c.builtTo = null;
     c.tickedDelivered = null;
+    c.deliveryTicks = [];
     if (c.kind === 'requirement') c.cutDone = null;
   },
   prune(b, e) {
@@ -2706,7 +2745,11 @@ const HANDLERS = {
       const c = b.cards.get(e.card);
       c?.ticks.add(idx);
       if (c) (c.tickN ??= {})[idx] = e.n;
-      if (c?.kind === 'requirement' && idx === 'all') c.tickedDelivered = { by: e.by, words: e.words ?? null, n: e.n, at: e.at };
+      if (c) (c.tickWhen ??= {})[idx] = { n: e.n, at: e.at, commit: e.commit ?? null };
+      if (c?.kind === 'requirement' && idx === 'all') {
+        c.tickedDelivered = { by: e.by, words: e.words ?? null, n: e.n, at: e.at, commit: e.commit ?? null };
+        (c.deliveryTicks ??= []).push(c.tickedDelivered);
+      }
     }
   },
   exhibit(b, e) {
@@ -2873,6 +2916,10 @@ const HANDLERS = {
       if (!c) continue;
       c.landed = { batch: batch.id, commit: e.commit ?? null, checked: e.checked ?? null, n: e.n, at: e.at, result: e.result ?? null, tip: e.tip ?? null };
       if (c.batch !== batch.id && batch.prior) c.batch = batch.id;
+    }
+    for (const x of e.reprove ?? []) {
+      const r = b.cards.get(x.card);
+      if (r) (r.reprove ??= []).push({ batch: batch.id, cards: batch.active.map((id) => b.cards.get(id)?.no).filter((no) => no != null), files: x.files ?? [], n: e.n, at: e.at, commit: e.commit ?? null });
     }
   },
   'batch.green'(b, e) {

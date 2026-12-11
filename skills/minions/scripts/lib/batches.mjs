@@ -31,6 +31,7 @@ import { gatesAfter } from './gates.mjs';
 import { CHANGELOG, parseChangelog, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
 import { Refusal, UsageError, LockHeld, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
 import { siftFindings } from './sift.mjs';
+import { reachedRequirements } from './requirements.mjs';
 
 export function workerPrompt(ctx, role, lbl, dir, code) {
   return `You are a Minions ${role}. Go to ${dir} and run: ${ctx.m} brief ${lbl}${code ? ` --code ${code}` : ''}. Do what it prints. End with the one line the tool gives you.`;
@@ -1569,7 +1570,9 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
   const b = ctx.board();
   // the debt review reads only what a landing records: a batch without a review of its own has no other record of the checks it adds for other cards
   const protect = [...prot.items, ...ownChecks(b, batch)];
-  ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, run: v.check?.id, auto: !!auto, protect, lines: prot.lines, req: b.batchRequirement(b.batches.get(batch.id)) }]);
+  const reached = b.broughtNothing(batch) ? [] : reachedRequirements(ctx, { repo: batch.repo ?? null, cards: b.cardsOf(batch.active), at: commit && repoDir ? commit : null });
+  const reprove = reached.length ? reached.map((x) => ({ card: x.card.id, files: x.files })) : undefined;
+  ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, run: v.check?.id, auto: !!auto, protect, lines: prot.lines, req: b.batchRequirement(b.batches.get(batch.id)), reprove }]);
   releaseBatchEnvironment(ctx, batch);
   const lines = settleTwins(ctx, batch, checked ?? commit, v.twins);
   if (ctx.board().broughtNothing(batch)) lines.unshift(`B${batch.no} brought no commit of its own`);
@@ -1585,12 +1588,23 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
   const nb = ctx.board().batches.get(batch.id);
   lines.unshift(`B${batch.no} landed at ${short(commit)} · ${checksLine(v)}${v.probes.total ? ` · probes ${v.probes.green}/${v.probes.total}` : ''} · ${doneLine(ctx, nb)}`, ...knownLines(ctx.board(), v));
   if (protect.length) lines.push(`protection changes: ${protect.join('; ')}`);
+  const still = reached.filter((x) => ctx.board().requirementState(ctx.board().cards.get(x.card.id)).reprove);
+  if (still.length) lines.push(reproveLine(still));
   lines.push(...waited);
   const dl = debtLine(ctx, batch.repo ?? null);
   if (dl) lines.push(dl);
   if (batch.here) lines.push(...changelogAsks(ctx, nb));
   if (repoDir && commit) lines.push(...waitingConflicts(ctx, nb, repoDir));
   return { lines, batch: nb, landed: true };
+}
+
+function reproveLine(reached) {
+  const placed = reached.filter((x) => !x.none);
+  const none = reached.filter((x) => x.none);
+  const parts = [];
+  if (placed.length) parts.push(`${placed.map((x) => x.card.no).join(' ')} (${placed.length === 1 ? 'it changed its places' : 'it changed their places'})`);
+  if (none.length) parts.push(`${cut(none.map((x) => x.card.no).join(' '), 200)} (no places in code: every landing reaches ${none.length === 1 ? 'it' : 'them'})`);
+  return `delivered requirements to re-prove: ${parts.join('; ')}`;
 }
 
 // a reported batch nobody works in, which this landing put in conflict with the target, goes back now instead of at its own landing; git merges in memory, so its checkout is not touched

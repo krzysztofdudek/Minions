@@ -58,7 +58,7 @@ test('every card cut from a requirement done does not deliver it: its line count
   e.ok(['cut', '1', '--finished', '--note', 'the line and the total are all of it']);
   e.ok(['run', 'fast']);
   assert.equal(e.json(['show', '1']).column, 'delivered');
-  assert.match(e.ok(['board']), /^REQUIREMENTS \(1\)\n {2}1 · invoices show the tax {3}\[requirement\] · delivered: its own criteria proven on the target · 2 cards came from it, all done\n {4}2 · the tax line \(done\)\n {4}3 · the tax total \(done\)$/m);
+  assert.match(e.ok(['board']), /^REQUIREMENTS \(1\)\n {2}1 · invoices show the tax {3}\[requirement\] · delivered: its own criteria proven on the target on \d{4}-\d{2}-\d{2}(?: at [0-9a-f]{7})? · 2 cards came from it, all done\n {4}2 · the tax line \(done\)\n {4}3 · the tax total \(done\)$/m);
 }));
 
 test('gate and health count requirements: agreed with nothing cut, in work, delivered; the board state gives the cards of each, and the page shows each on Work with its cut cards', withEnv({ git: false }, (e) => {
