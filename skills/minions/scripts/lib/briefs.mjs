@@ -12,7 +12,7 @@ import { replaceable, ownProbes, twinFolder, twinLines } from './twins.mjs';
 import { backReason, rewriteParts } from './moves.mjs';
 import { decisionLine } from './views.mjs';
 import { tagArg } from './tags.mjs';
-import { reviewerRuns, stallText } from './engine.mjs';
+import { reviewerRuns, stallText, staleByHand } from './engine.mjs';
 import { cut, short, plural, Refusal, quote } from './util.mjs';
 import { inboxPath } from './input.mjs';
 import { CHANGELOG, GROUPS_TEXT, changelogText, hasChangelog } from './changelog.mjs';
@@ -26,7 +26,7 @@ import { settles, settleSituation } from './settle.mjs';
 import { knownRedLines, probesRunText, redCheckCard } from './gates.mjs';
 import { saidAbout } from './calls.mjs';
 import { BREAKS_HOW } from './breaks.mjs';
-import { branchText } from './requirements.mjs';
+import { branchText, reachedRequirements } from './requirements.mjs';
 
 const PLAN_HOW = 'When the cards were proposed without the owner (analysed, cut or filed by agents), close them with one question for each tag he plans by (a release, an epic), not one for each card: the five parts, --look plan:<tag> (and --look plan-changes when what changed is the point) so that he opens the branch of that tag on Work where he answers, and options that carry the acceptance with --act "<n> accept <cards>": all the proposed cards of the tag, a first part named in the option, or none (no act). The act names its cards now: picking the option accepts exactly them, and a card proposed later stays an idea. Use --nothing-waits: nothing starts until he answers.';
 const SETTLE_HOW = 'Decide it yourself when it is technical and can be undone; otherwise write one question to the owner in the five parts. What you leave unsettled comes back to a lead, and to him once the tries are used up.';
@@ -124,6 +124,28 @@ function suspendedLines(b, cards) {
     const why = [...(above.length ? [`agreed under the earlier text of ${above.map((x) => `requirement ${x.no}`).join(', ')}`] : []), ...(b.staleQuotes(r).length ? ['its source changed'] : [])].join(', and ');
     return `- requirement ${r.no} · ${r.title}: stale, ${why}. Suspended until ${b.suspendedUntil(r)}: no finding names it as what it breaks, and nothing goes back because of it.`;
   });
+}
+
+function reproveLines(ctx, review, batches, cards) {
+  const b = ctx.board();
+  const dir = reviewCheckout(ctx, review);
+  const diff = dir && review.from && review.to ? git(dir, ['diff', '--no-renames', '--name-only', review.from, review.to, ...(review.paths?.length ? ['--', ...review.paths] : [])], { allowFail: true }) : null;
+  const found = new Map();
+  if (diff?.ok) for (const x of reachedRequirements(ctx, { repo: review.repo ?? null, cards, files: diff.out.split('\n').filter(Boolean) })) found.set(x.card.id, x);
+  const ids = new Set(batches.map((x) => x.id));
+  for (const r of b.cards.values()) {
+    if (r.kind !== 'requirement' || found.has(r.id)) continue;
+    const m = (r.reprove ?? []).filter((x) => ids.has(x.batch)).pop();
+    if (m && b.requirementState(r).reprove) found.set(r.id, { card: r, files: m.files, none: !m.files.length });
+  }
+  const all = [...found.values()].sort((x, y) => x.card.no - y.card.no);
+  const placed = all.filter((x) => !x.none);
+  const none = all.filter((x) => x.none);
+  const out = placed.slice(0, 20).map((x) => `- requirement ${x.card.no} · ${cut(x.card.title, 100)}: delivered, and this work changes ${x.files.length > 4 ? `${x.files.slice(0, 4).join(', ')} and ${x.files.length - 4} more` : x.files.join(', ')}, ${x.files.length === 1 ? 'one of its places' : 'among its places'}.`);
+  if (placed.length > 20) out.push(`- and ${placed.length - 20} more whose places it changes: ${cut(placed.slice(20).map((x) => x.card.no).join(' '), 300)}`);
+  if (none.length) out.push(`- with no places in code, so every landing reaches them: requirement${none.length > 1 ? 's' : ''} ${cut(none.map((x) => x.card.no).join(' '), 300)}.`);
+  if (out.length) out.push(`Each is to be proven again once this lands (${ctx.cmd('show <requirement>')} gives its text and criteria). Judge whether the work keeps it true: a change that breaks one is a finding that names it as what it breaks.`);
+  return out;
 }
 
 const RULES_ORDER = 'A rule hangs on the ground in brackets, a tag with the tags above it, an area or a card; one without brackets holds on the whole board. They stand widest first: of two rules here that contradict each other, the lower one holds, and a boundary always holds, over any rule.';
@@ -573,6 +595,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   section(out, 'Cards in scope', cl);
   section(out, 'What you check', checkLines(ctx, b, cards, review.repo ?? null));
   section(out, 'Suspended, not yours to enforce', suspendedLines(b, cards));
+  section(out, 'Delivered requirements this work reaches, to re-prove', reproveLines(ctx, review, batches, cards));
   if (debt) section(out, 'Waiting for a look', lookLines(b, batches, looks));
   if (debt) section(out, 'Also in this range, not yours to judge', alsoInRange(b, review).map((x) => `B${x.no}, landed at ${short(x.landed.commit)}: ${b.cardsOf(x.active).map((c) => `${c.no} ${c.title}`).join(' · ')}`));
   const saw = [];
@@ -778,7 +801,9 @@ export function leadSituation(ctx, lead) {
     let text;
     const since = batch?.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
     const died = batch ? [...b.agents.values()].filter((a) => a.ref === batch.id && a.role === 'worker' && a.n > since && a.state !== 'running' && isAttempt(a)) : [];
+    const byHand = !!batch && staleByHand(b, batch);
     if (usedRounds) text = `Batch B${batch.no} (cards ${cards.map((c) => c.no).join(' ')}) has used its ${rounds} review rounds.`;
+    else if (byHand) text = `Batch B${batch.no} (cards ${cards.map((c) => c.no).join(' ')}) was handed out by hand${batch.carrier ? ` to ${batch.carrier.name}` : ''}, and for ${b.config.get('stale')} min nothing came from it: no commit, no change in its checkout, no event. The engine starts no worker of its own on it until you decide: its carrier may still be at work, so look before you take it over.`;
     else if (batch && batch.state === 'open' && died.length) {
       text = `Batch B${batch.no} (cards ${cards.map((c) => c.no).join(' ')}): ${plural(died.length, 'worker')} ended without a report (last: ${died[died.length - 1].state}).`;
     } else {
@@ -789,6 +814,10 @@ export function leadSituation(ctx, lead) {
       cards,
       text,
       moves: [
+        ...(byHand ? [
+          `see whether ${batch.carrier ? batch.carrier.name : 'the worker it was handed to'} still works on it (its thread, its checkout ${batch.worktree ?? 'not taken yet'}); while it does, leave the batch alone: its next commit or report ends this call`,
+          `when nobody carries it any more, give it to the engine, which starts a fresh worker: ${ctx.cmd(`takeover B${batch.no} --why "…"`)}`,
+        ] : []),
         `hand it to a fresh worker with a changed approach: ${ctx.cmd(`takeover B${batch?.no} --why "…"`)}`,
         `propose smaller cards and ask the owner to swap them in: ${ctx.cmd(`add … --plain "…" --kind idea --from ${cards[0]?.no ?? '<card>'}`)}, then ${ownerAsk(ctx, `--blocks ${cards[0]?.no ?? '<n>'}`, '<the swap you propose, in plain words>?')}`,
         `ask the owner: ${ownerAsk(ctx)}`,

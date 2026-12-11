@@ -8,7 +8,7 @@ import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME, whenText } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
 import { registerProbe, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, doubtedRepairProbe, moveProbe } from './probes.mjs';
-import { worktreePattern, worktreePath, removeWorktree } from './batches.mjs';
+import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
 import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
@@ -24,7 +24,7 @@ import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } f
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { changedSinceAgreed, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs } from './state.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText } from './changes.mjs';
-import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay } from './util.mjs';
+import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay, short } from './util.mjs';
 import { unshownIds } from './waits.mjs';
 import { sweepT3Checkouts } from './t3checkouts.mjs';
 
@@ -511,11 +511,55 @@ export function cardLine(ctx, card) {
   return `${card.no} ${col}`;
 }
 
+// where the target stands now, kept with a tick or a look at a requirement so that its delivery names the commit it was proven at
+function targetCommit(ctx, repo) {
+  const dir = ctx.repoDir(repo, { quiet: true });
+  if (!dir || !ctx.board().branchOf(repo)) return undefined;
+  return revParse(dir, targetOf(ctx.board(), repo).ref) ?? undefined;
+}
+
+export function momentText(m) {
+  return `on ${localDay(m.at)}${m.commit ? ` at ${short(m.commit)}` : ''}`;
+}
+
+export function momentJson(m) {
+  return m ? { day: localDay(m.at), at: m.at, commit: m.commit ?? null } : null;
+}
+
+export function reproveWaits(r) {
+  const out = [];
+  for (const x of r.reprove.own.items) {
+    if (x.ok) continue;
+    if (x.c.by === 'run') out.push(`a green run of ${x.check ?? 'the check'} on the target`);
+    else if (x.c.by === 'see') out.push(`a fresh look ([see] ${x.index + 1})`);
+    else out.push(`your tick of [owner] ${x.index + 1}`);
+  }
+  if (!r.reprove.own.items.length) out.push("the owner's tick");
+  return [...new Set(out)];
+}
+
+export function reproveCause(m) {
+  const what = m.files.length ? `changed ${m.files.length > 3 ? `${m.files.slice(0, 3).join(', ')} and ${m.files.length - 3} more` : m.files.join(', ')}, ${m.files.length === 1 ? 'one of its places' : 'among its places'}` : 'reached it, since it has no places in code';
+  return `${m.batchNo != null ? `B${m.batchNo}` : 'a landing'}${m.cards.length ? ` (card${m.cards.length > 1 ? 's' : ''} ${m.cards.join(' ')})` : ''} ${what}`;
+}
+
+export function reproveJson(r) {
+  if (!r.reprove) return null;
+  const m = r.reprove;
+  return { batch: m.batchNo != null ? `B${m.batchNo}` : null, cards: m.cards, files: m.files, day: localDay(m.at), at: m.at, commit: m.commit ?? null, waits: reproveWaits(r) };
+}
+
+export function deliveryJson(r) {
+  return { by: r.by, delivered: momentJson(r.deliveredAt), reprove: reproveJson(r), reproven: r.reproven ? { ...momentJson(r.reproven), by: r.reproven.by } : null };
+}
+
 export function requirementText(b, card) {
   const r = b.requirementState(card);
   const parts = [];
   if (r.changed) parts.push('changed since agreed');
-  if (r.delivered) parts.push(r.by === 'tick' ? "by the owner's tick" : 'its own criteria proven on the target');
+  if (r.delivered) parts.push(`${r.by === 'tick' ? "by the owner's tick" : 'its own criteria proven on the target'}${r.deliveredAt ? ` ${momentText(r.deliveredAt)}` : ''}`);
+  if (r.reprove) parts.push(`to re-prove: ${reproveCause(r.reprove)} ${momentText(r.reprove)}; waits for ${reproveWaits(r).join(', ')}`);
+  else if (r.reproven) parts.push(`proven again ${momentText(r.reproven)}`);
   parts.push(!r.cut.length ? 'nothing cut from it yet' : r.done.length === r.cut.length ? `${plural(r.cut.length, 'card')} came from it, all done` : `${plural(r.cut.length, 'card')} came from it: ${r.done.length} done, ${r.seen.length} with a proof the tool saw`);
   if (r.earlier.length) parts.push(`${r.earlier.length} built to the earlier text`);
   if (!r.delivered && card.accepted && !r.changed) {
@@ -2122,7 +2166,8 @@ export function cmdSee(ctx) {
     }
     if (c.done && c.done.by === who) throw new Refusal(`${who} declared card ${c.no} done: someone else looks`, 'do: leave it to someone who did not declare it');
   }
-  ctx.append([{ do: 'card.see', cards: cards.map((c) => c.id), note: a.get('note') }]);
+  const req = cards.find((c) => c.kind === 'requirement');
+  ctx.append([{ do: 'card.see', cards: cards.map((c) => c.id), note: a.get('note'), commit: req ? targetCommit(ctx, req.repo ?? null) : undefined }]);
   for (const c of cards) ctx.out(cardLine(ctx, ctx.board().cards.get(c.id)));
 }
 
@@ -2149,7 +2194,7 @@ export function cmdTick(ctx) {
       if (changedSinceAgreed(card)) throw new Refusal(`requirement ${card.no} changed since agreed: agree it again first`, ctx.cmd(`accept ${card.no} --words "…"`));
     }
     if (idx == null && !owners.length && card.kind !== 'requirement') throw new Refusal(`card ${card.no} has no [owner] criterion`, ctx.cmd(`show ${card.no}`));
-    ctx.append([{ do: 'tick', card: card.id, index: idx }]);
+    ctx.append([{ do: 'tick', card: card.id, index: idx, commit: card.kind === 'requirement' ? targetCommit(ctx, card.repo ?? null) : undefined }]);
     ctx.out(`ticked: ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
     return;
   }

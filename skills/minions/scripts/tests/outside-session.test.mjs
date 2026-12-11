@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { SCRIPT, withEnv } from './helpers.mjs';
+import { SCRIPT, skillPart, withEnv } from './helpers.mjs';
 
 const PART = '## A session that is not the console';
 const secondLine = (e, env = {}, cwd = e.dir) => JSON.parse(e.ok(['hook', 'session-start', '--platform', 'claude'], { input: JSON.stringify({ cwd }), env })).hookSpecificOutput.additionalContext.split('\n').find((l) => l.startsWith('You are'));
@@ -29,21 +29,22 @@ test('the session start does not send a worker of the board to the part for the 
 
 test('the skill and the guide have the part, with the example that lets cards in and takes it back', () => {
   const skillDir = path.join(path.dirname(SCRIPT), '..');
-  for (const file of [path.join(skillDir, 'SKILL.md'), path.join(skillDir, '..', '..', 'docs', 'guide.md')]) {
+  for (const file of [path.join(skillDir, 'references', `${PART.slice(3)}.md`), path.join(skillDir, '..', '..', 'docs', 'guide.md')]) {
     const text = fs.readFileSync(file, 'utf8');
     const start = text.indexOf(`\n${PART}\n`);
     assert.ok(start >= 0, file);
-    const part = text.slice(start + 1, text.indexOf('\n## ', start + 4));
+    const next = text.indexOf('\n## ', start + 4);
+    const part = text.slice(start + 1, next < 0 ? text.length : next);
     for (const said of ['MINIONS_BY', '--by', 'minions filed --ref', 'minions show ref', '--once', '--from', '--related', '--doc', 'minions consider', 'minions decide', '--to outside', 'minions duties', 'minions duty done', 'without your words', "without the owner's words"]) {
-      if (said === 'without your words' && file.endsWith('SKILL.md')) continue;
-      if (said === "without the owner's words" && !file.endsWith('SKILL.md')) continue;
+      if (said === 'without your words' && file.includes('references')) continue;
+      if (said === "without the owner's words" && !file.includes('references')) continue;
       assert.ok(part.includes(said), `${path.basename(file)}: ${said}`);
     }
   }
 });
 
 test('the worked example of the part runs as it is written', withEnv({}, (e) => {
-  const skill = fs.readFileSync(path.join(path.dirname(SCRIPT), '..', 'SKILL.md'), 'utf8');
+  const skill = skillPart(PART.slice(3));
   const guide = fs.readFileSync(path.join(path.dirname(SCRIPT), '..', '..', '..', 'docs', 'guide.md'), 'utf8');
   const argv = (line) => [...line.matchAll(/"([^"]*)"|(\S+)/g)].map((m) => m[1] ?? m[2]).slice(1);
   const blocks = (text) => [...text.matchAll(/```\n(minions [^\n]+)\n([^\n]+)\n```/g)].map((m) => ({ cmd: m[1], says: m[2] })).filter((b) => /jira-pass|--replaces D1/i.test(b.cmd));

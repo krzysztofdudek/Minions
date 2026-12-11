@@ -87,7 +87,7 @@ test('a requirement is delivered only when cutting it is finished, its cards are
   e.ok(['see', '1', '--note', 'an invoice shows 23% on the target', '--by', 'tester']);
   show = e.ok(['show', '1']);
   assert.equal(e.json(['show', '1']).column, 'delivered');
-  assert.match(show, /^requirement: delivered · its own criteria proven on the target · 1 card came from it, all done$/m);
+  assert.match(show, /^requirement: delivered · its own criteria proven on the target on \d{4}-\d{2}-\d{2}(?: at [0-9a-f]{7})? · 1 card came from it, all done$/m);
   assert.match(show, /^ {2}1\. seen: \[run\] the tax tests pass: R\d+ fast green on the target at /m);
   assert.equal(e.json(['board']).requirements[0].delivered_by, 'proof');
 
@@ -101,7 +101,7 @@ test('a requirement is delivered only when cutting it is finished, its cards are
   e.ok(['change', 'apply', 'C1', '--words', 'eight percent']);
   assert.equal(e.json(['show', '1']).column, 'agreed', 'proofs before the new agreement do not count');
   assert.match(e.ok(['tick', '1', '--words', 'it is delivered, I checked the invoices']), /^ticked: 1 delivered/m);
-  assert.match(e.ok(['show', '1']), /^requirement: delivered · by the owner's tick · 1 card came from it, all done · 1 built to the earlier text$/m);
+  assert.match(e.ok(['show', '1']), /^requirement: delivered · by the owner's tick on \d{4}-\d{2}-\d{2}(?: at [0-9a-f]{7})? · 1 card came from it, all done · 1 built to the earlier text$/m);
   assert.equal(e.json(['board']).requirements[0].delivered_by, 'tick');
 
   e.ok(['add', 'invoices show the currency', '--kind', 'requirement', '--words', 'agreed']);

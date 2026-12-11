@@ -362,7 +362,7 @@ boundaries and rules for you:
 
 ### 7.4 Dispatching
 
-`dispatch <cards> [--worker <name>] [--model "<text>"] [--here | --bring] [--force]`
+`dispatch <cards> [--worker <name>] [--model "<text>"] [--here | --bring] [--carrier <thread id or label>] [--force]`
 
 1. Every card must be `ready`, shaped and not blocked, all in one repository.
    A card in `ideas` is refused with the acceptance move.
@@ -380,6 +380,7 @@ boundaries and rules for you:
    One that fails with an exit other than 1 is reported too: `P4 fails before any work for another reason than its fault, so it shows nothing of card 21: it exits 2, not 1: …` (6.4).
    A defect whose fault no run shows on the target is refused: `card 21 is a defect with no reproduction red on main now, so no worker is given it`, and when its probe failed there with an exit other than 1 the refusal names that run: `; its probe fails for another reason than its fault: P4 (R12): it exits 2, not 1: …`.
 4. Default worker name: `w<no>`.
+   `--carrier` names whoever carries the batch by hand, such as the T3 thread it is handed to; the engine leaves the batch to that carrier (11, step 5).
 5. Prints:
 
 ```
@@ -396,7 +397,7 @@ A runner (11.2) gets the same prompt without the path, because it starts the age
 
 `keep <B> --words "…"`: the owner keeps the branch of a show (6.1) after its cards are done or dropped.
 
-`takeover <B> --worker <name> [--model "<text>"] [--hand] --why "…"`: a new worker continues in the same worktree.
+`takeover <B> --worker <name> [--model "<text>"] [--hand [--carrier <thread id or label>]] --why "…"`: a new worker continues in the same worktree.
 With `--hand`, or while the engine is off, it prints a spawn prompt; with the engine on and no `--hand`, the engine carries the batch and starts that worker on its next round, so it prints no prompt.
 While no server or hub drives the engine, it says so instead, and that the worker starts only once one does (`serve`, or `hub`).
 The moves offer `--hand` for a batch a session holds.
@@ -754,6 +755,7 @@ When no run of a part is known green on the target, the defect names no landing.
 `B460 landed and broke P42: filed card 820 at the top of Ready; landings go on`.
 While that card is open, the part is known and being fixed: a later run that finds it red files nothing (`known and being fixed: P42 by card 820`), and every worker's and reviewer's brief but the one that carries the card names it under `Red on the target, known and being fixed` (8.1, 8.2), so it is charged to nobody else.
 The release gate (`gate`) runs every gate whatever its setting, and a red one holds the release.
+After its checks it lists the delivered requirements to re-prove (6.1), each with the landing that reached it and what it waits for (`to re-prove: 2, each changed by a landing after it was delivered`), and they hold the release (`2 delivered requirements to re-prove`); with the runs at the tip it proves again the `[run]` criteria of every delivered requirement, adding no run for them, and lists one whose check is red there as no longer proven, which holds the release too (`1 delivered requirement no longer proven`).
 
 ### 7.7.1 Delivery through pull requests
 

@@ -12,6 +12,7 @@ import { runProbe, runProbes, runWaitingProbes, showsFault, unrunText, noteRepai
 import { twinEntries, withdrawnTwins, reportTwinLines, proveTwins, keptTwins, runTwin, settleTwins, twinKey } from './twins.mjs';
 import { fileCards, addExhibit, cardLine, refuseNewTag, refuseClosedTags, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
 import { parseLabel, splitId } from './ids.mjs';
+import { handHolder } from './moves.mjs';
 import { farParts, boardKey } from './boards.mjs';
 import { nameRecord } from './root.mjs';
 import { plainProblem } from './plain.mjs';
@@ -28,8 +29,9 @@ import { runnerOf, refuseWorkflowsOff, stopAgentTree, reconcileAgents, lingering
 import { SCRIPT } from './context.mjs';
 import { gatesAfter } from './gates.mjs';
 import { CHANGELOG, parseChangelog, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
-import { Refusal, LockHeld, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
+import { Refusal, UsageError, LockHeld, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
 import { siftFindings } from './sift.mjs';
+import { reachedRequirements } from './requirements.mjs';
 
 export function workerPrompt(ctx, role, lbl, dir, code) {
   return `You are a Minions ${role}. Go to ${dir} and run: ${ctx.m} brief ${lbl}${code ? ` --code ${code}` : ''}. Do what it prints. End with the one line the tool gives you.`;
@@ -217,8 +219,9 @@ function refuseUnreproduced(ctx, cards, { repoDir, start }) {
   }
 }
 
-export function dispatch(ctx, cards, { worker, model, here, bring, force } = {}) {
+export function dispatch(ctx, cards, { worker, model, here, bring, force, carrier } = {}) {
   const b = ctx.board();
+  carrier = carrierArg(ctx, carrier);
   if (here && bring) throw new Refusal('--here works in the target checkout and --bring in a checkout the worker brings: pick one', ctx.retry('', { drop: ['bring'] }));
   if (!here && bring == null) bring = !!b.config.get('dispatch.bring');
   const retryForce = () => ctx.retry('--force', { drop: ['force'] });
@@ -302,7 +305,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force } = {})
     }
     const rules = b.decisionsFor('worker', cards);
     const built = { decisions: [...rules.boundaries, ...rules.rules].map((d) => d.id), defaults: b.defaultsFor(cards).map((q) => q.id) };
-    return { do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), prior: priorOf(cards), worker: w, model: model ?? undefined, repo: repo ?? undefined, branch, base, worktree, machine: b.mode === 'shared' && worktree ? machineName(ctx.env) : undefined, here: !!here, bring: bring || undefined, on: on?.id, on_tip: on?.tip ?? undefined, built, result: result === 'merge' ? undefined : result, copy_of: copyOf ?? undefined };
+    return { do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), prior: priorOf(cards), worker: w, model: model ?? undefined, repo: repo ?? undefined, branch, base, worktree, machine: b.mode === 'shared' && worktree ? machineName(ctx.env) : undefined, here: !!here, bring: bring || undefined, on: on?.id, on_tip: on?.tip ?? undefined, built, result: result === 'merge' ? undefined : result, copy_of: copyOf ?? undefined, carrier: carrier ?? undefined };
   }]);
   ensureDir(ctx.local('inbox'));
   const batch = ctx.board().batches.get(ev.id);
@@ -383,10 +386,11 @@ export function adopt(ctx, batch) {
   if (!isAncestor(top, batch.base, head(top))) {
     throw adoptRefusal(ctx, batch, `this checkout does not contain the batch's base ${short(batch.base)}`, `do: merge ${startOf(b, batch)} into this branch (git merge ${startOf(b, batch)}), then run ${ctx.cmd(`brief B${batch.no}`)} again`);
   }
+  const sign = firstSign(ctx, batch);
   const written = ctx.append([() => {
     const now = fold(readEvents(ctx.root)).batches.get(batch.id);
     if (!now || now.worktree) return null;
-    return { do: 'batch.adopt', batch: batch.id, worktree: top, branch, machine: b.mode === 'shared' ? machineName(ctx.env) : undefined };
+    return { do: 'batch.adopt', batch: batch.id, worktree: top, branch, machine: b.mode === 'shared' ? machineName(ctx.env) : undefined, carrier: sign ?? undefined };
   }], { by: batch.worker });
   const nb = ctx.board().batches.get(batch.id);
   if (!written.length) return { batch: nb, lines: [] };
@@ -759,8 +763,14 @@ function reportBatch(ctx, batch, data) {
   // with no card done and none waiting, an unreproduced card going back to Ready would end the batch and drop its commits
   const keepsWork = inGit && !!tip && !empty && tip !== batch.base;
   const waiting = !kept.length && keepsWork && !batch.active.some((id) => cards[id]?.state === 'done') ? stuckIds : kept;
+  const standing = standsDown(ctx, batch, cards, keepsWork);
+  if (standing) {
+    ctx.append([{ do: 'batch.stand', batch: batch.id, agent: standing.agent.id, carrier: batch.carrier.name, note: standing.note ?? undefined }]);
+    return { lines: [`B${batch.no} stays open with ${batch.carrier.name}, who carries it: a report from ${b.label(standing.agent)} that hands in no work ends nothing, and its cards stay in the batch. Your part is done.`], batch: ctx.board().batches.get(batch.id) };
+  }
+  const sign = firstSign(ctx, batch);
   const wait = waiting.length ? [(written) => ({ do: 'batch.fail', batch: batch.id, kind: 'question', detail: `card${waiting.length > 1 ? 's' : ''} ${b.cardsOf(waiting).map((c) => c.no).join(' ')} stopped on a question to the lead`, card: waiting[0], questions: written.filter((w) => w.do === 'question').map((w) => w.id), commit: tip ?? undefined })] : [];
-  ctx.append([{ do: 'batch.report', batch: batch.id, tip, cards, not_covered: data.not_covered ?? undefined, test_rewrites: rewrites.length ? rewrites : undefined, probe_twins: twins.length ? twins : undefined, withdrawn_twins: withdrawn.size ? [...withdrawn] : undefined, empty: empty || undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, on_tip: stack.onTip, base: stack.base, waiting: waiting.length ? waiting : undefined, lands: ruledOut.length && keepsWork ? ruledOut : undefined }, ...docEdits, ...stuckEvents, ...wait]);
+  ctx.append([{ do: 'batch.report', batch: batch.id, carrier: sign ?? undefined, tip, cards, not_covered: data.not_covered ?? undefined, test_rewrites: rewrites.length ? rewrites : undefined, probe_twins: twins.length ? twins : undefined, withdrawn_twins: withdrawn.size ? [...withdrawn] : undefined, empty: empty || undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, on_tip: stack.onTip, base: stack.base, waiting: waiting.length ? waiting : undefined, lands: ruledOut.length && keepsWork ? ruledOut : undefined }, ...docEdits, ...stuckEvents, ...wait]);
   b = ctx.board();
   batch = b.batches.get(batch.id);
   const lines = sendUppersBack(ctx, batch);
@@ -1560,7 +1570,9 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
   const b = ctx.board();
   // the debt review reads only what a landing records: a batch without a review of its own has no other record of the checks it adds for other cards
   const protect = [...prot.items, ...ownChecks(b, batch)];
-  ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, run: v.check?.id, auto: !!auto, protect, lines: prot.lines, req: b.batchRequirement(b.batches.get(batch.id)) }]);
+  const reached = b.broughtNothing(batch) ? [] : reachedRequirements(ctx, { repo: batch.repo ?? null, cards: b.cardsOf(batch.active), at: commit && repoDir ? commit : null });
+  const reprove = reached.length ? reached.map((x) => ({ card: x.card.id, files: x.files })) : undefined;
+  ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, run: v.check?.id, auto: !!auto, protect, lines: prot.lines, req: b.batchRequirement(b.batches.get(batch.id)), reprove }]);
   releaseBatchEnvironment(ctx, batch);
   const lines = settleTwins(ctx, batch, checked ?? commit, v.twins);
   if (ctx.board().broughtNothing(batch)) lines.unshift(`B${batch.no} brought no commit of its own`);
@@ -1576,12 +1588,23 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
   const nb = ctx.board().batches.get(batch.id);
   lines.unshift(`B${batch.no} landed at ${short(commit)} · ${checksLine(v)}${v.probes.total ? ` · probes ${v.probes.green}/${v.probes.total}` : ''} · ${doneLine(ctx, nb)}`, ...knownLines(ctx.board(), v));
   if (protect.length) lines.push(`protection changes: ${protect.join('; ')}`);
+  const still = reached.filter((x) => ctx.board().requirementState(ctx.board().cards.get(x.card.id)).reprove);
+  if (still.length) lines.push(reproveLine(still));
   lines.push(...waited);
   const dl = debtLine(ctx, batch.repo ?? null);
   if (dl) lines.push(dl);
   if (batch.here) lines.push(...changelogAsks(ctx, nb));
   if (repoDir && commit) lines.push(...waitingConflicts(ctx, nb, repoDir));
   return { lines, batch: nb, landed: true };
+}
+
+function reproveLine(reached) {
+  const placed = reached.filter((x) => !x.none);
+  const none = reached.filter((x) => x.none);
+  const parts = [];
+  if (placed.length) parts.push(`${placed.map((x) => x.card.no).join(' ')} (${placed.length === 1 ? 'it changed its places' : 'it changed their places'})`);
+  if (none.length) parts.push(`${cut(none.map((x) => x.card.no).join(' '), 200)} (no places in code: every landing reaches ${none.length === 1 ? 'it' : 'them'})`);
+  return `delivered requirements to re-prove: ${parts.join('; ')}`;
 }
 
 // a reported batch nobody works in, which this landing put in conflict with the target, goes back now instead of at its own landing; git merges in memory, so its checkout is not touched
@@ -3264,8 +3287,10 @@ function revertPr(ctx, batch, why, repoDir, named) {
   }
 }
 
-export function takeover(ctx, batch, { worker, model, why, hand = false }) {
+export function takeover(ctx, batch, { worker, model, why, hand = false, carrier }) {
   const b = ctx.board();
+  carrier = carrierArg(ctx, carrier);
+  if (carrier && !hand) throw new Refusal('--carrier names who carries a batch by hand: a plain takeover gives it to the engine', ctx.retry('--hand'));
   if (!b.isOpenBatch(batch)) throw new Refusal(`B${batch.no} is ${batch.state}: there is nothing to take over`, ctx.cmd(`show B${batch.no}`));
   const held = b.cardsOf(batch.active);
   const notOurs = held.filter((c) => notToWorker(c));
@@ -3277,7 +3302,7 @@ export function takeover(ctx, batch, { worker, model, why, hand = false }) {
   const w = worker ?? `w${batch.no}-${batch.workers.length + 1}`;
   refuseOwnerName(ctx, w, 'worker', ctx.retry(`--worker w${batch.no}-${batch.workers.length + 1}`, { drop: ['worker'] }));
   if (batch.workers.includes(w)) throw new Refusal(`${w} worked B${batch.no} already: name a fresh worker`, ctx.retry(`--worker w${batch.no}-${batch.workers.length + 1}`, { drop: ['worker'] }));
-  ctx.append([{ do: 'batch.takeover', batch: batch.id, worker: w, model: model ?? undefined, why, hand: hand || undefined }]);
+  ctx.append([{ do: 'batch.takeover', batch: batch.id, worker: w, model: model ?? undefined, why, hand: hand || undefined, carrier: carrier ?? undefined }]);
   const nb = ctx.board();
   const x = nb.batches.get(batch.id);
   const head = `B${x.no} taken over by ${w} · cards ${cardsNos(b.cardsOf(x.active))} · ${waitsForCheckout(x) ? "waits for its worker's checkout" : x.worktree}`;
@@ -3343,4 +3368,32 @@ export function cancel(ctx, batch, why) {
     }
   }
   return lines;
+}
+
+function carrierArg(ctx, carrier) {
+  if (carrier == null) return null;
+  const text = typeof carrier === 'string' ? carrier.trim() : '';
+  if (!text) throw new UsageError('--carrier names the thread or the label of whoever carries the batch', ctx.retry('--carrier <thread id or label>', { drop: ['carrier'] }));
+  return text;
+}
+
+// the agent the engine started on the batch that makes this call, known by what the engine set in its environment
+function engineAgentHere(ctx, batch) {
+  const self = String(ctx.env.MINIONS_AGENT ?? '');
+  if (!self) return null;
+  return [...ctx.board().agents.values()].find((a) => a.ref === batch.id && a.by === 'engine' && `${splitId(a.id)[0]}-A${a.first}` === self) ?? null;
+}
+
+// An agent the engine started on a batch that someone else carries by hand, and that hands in no work and no done card, found that worker there: the batch stays with its carrier.
+function standsDown(ctx, batch, cards, keepsWork) {
+  if (!batch.carrier || keepsWork || Object.values(cards).some((r) => r.state === 'done')) return null;
+  const agent = engineAgentHere(ctx, batch);
+  if (!agent) return null;
+  return { agent, note: Object.values(cards).find((r) => r.state === 'stuck')?.note ?? null };
+}
+
+// A batch handed out by hand with no carrier named gets one from its worker's first sign: the checkout it takes, or its first report.
+function firstSign(ctx, batch) {
+  if (!batch || batch.carrier || !handHolder(ctx.board(), batch) || engineAgentHere(ctx, batch)) return null;
+  return batch.worker;
 }

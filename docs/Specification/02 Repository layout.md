@@ -3,7 +3,8 @@
 ```
 bin/minions                               sh shim: exec node <repo>/skills/minions/scripts/minions.mjs "$@"
 bin/minions.cmd                           the same for Windows: @node "%~dp0..\skills\minions\scripts\minions.mjs" %*
-skills/minions/SKILL.md                   the console's skill (written by the designer, not generated)
+skills/minions/SKILL.md                   the console's skill, its core (written by the designer, not generated)
+skills/minions/references/*.md            the skill's parts, which the core names with when to open each
 skills/minions/scripts/minions.mjs        CLI entry
 skills/minions/scripts/lib/*.mjs          modules
 skills/minions/scripts/page/              the board page (one HTML file with inline CSS and JS)
@@ -13,7 +14,7 @@ docs/spec.md                              this file
 scripts/test.sh                           runs named test files inside the dev container; the whole suite runs on GitHub
 ```
 
-The plugin's files for the four platforms sit beside this: `plugin.json` (Codex and Copilot CLI), `.claude-plugin/`, `.codex-plugin/`, `.cursor-plugin/`, `.agents/plugins/` and `.github/plugin/` (marketplace files), `hooks/` (one hook file per platform, none named `hooks.json`, because two platforms would read that name by default with the wrong platform argument), `agents/` and `com.github.copilot/` (the three role definitions and Copilot's hook).
+The plugin's files for the five platforms sit beside this: `plugin.json` (Codex and Copilot CLI), `.claude-plugin/`, `.codex-plugin/`, `.cursor-plugin/`, `.antigravity-plugin/` with `hooks.json` at the root (Antigravity's, which no other platform reads), `.agents/plugins/` and `.github/plugin/` (marketplace files), `hooks/` (one hook file per platform, none named `hooks.json`, because two platforms would read that name by default with the wrong platform argument), `agents/` and `com.github.copilot/` (the three role definitions and Copilot's hook).
 `docs/platforms.md` says how each platform installs and loads the plugin and what was checked there.
 
 `README.md` and `CHANGELOG.md` are separate work items.

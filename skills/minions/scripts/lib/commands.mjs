@@ -89,10 +89,10 @@ export const COMMANDS = {
   release: { usage: 'release <version> [--date <yyyy-mm-dd>] [--repo <name>] [--batch <B>] [--write --words "…"]', booleans: ['write'], readUnless: 'write', run: lazy('./changelog.mjs', 'cmdRelease') },
   gate: { usage: 'gate [--tag <t>]', read: true, run: lazy(V, 'cmdGate') },
   board: { usage: 'board [--json]', read: true, run: lazy(V, 'cmdBoard') },
-  dispatch: { usage: 'dispatch <cards> [--worker <name>] [--model "<text>"] [--here | --bring] [--force]', booleans: ['here', 'bring', 'force'], run: lazy(W, 'cmdDispatch') },
+  dispatch: { usage: 'dispatch <cards> [--worker <name>] [--model "<text>"] [--here | --bring] [--carrier <thread id or label>] [--force]', booleans: ['here', 'bring', 'force'], run: lazy(W, 'cmdDispatch') },
   brief: { usage: 'brief <B|V|L> [--code <code>] [--raised]', booleans: ['raised'], read: true, run: lazy(W, 'cmdBrief') },
   ended: { usage: 'ended <B|V|L> --said "<what its platform printed last>"', run: lazy(W, 'cmdEnded') },
-  takeover: { usage: 'takeover <B> [--worker <name>] [--model "<text>"] [--hand] --why "…"', booleans: ['hand'], run: lazy(W, 'cmdTakeover') },
+  takeover: { usage: 'takeover <B> [--worker <name>] [--model "<text>"] [--hand [--carrier <thread id or label>]] --why "…"', booleans: ['hand'], run: lazy(W, 'cmdTakeover') },
   cancel: { usage: 'cancel <B> --why "…"', run: lazy(W, 'cmdCancel') },
   tidy: { usage: 'tidy [--dry | --check]', booleans: ['dry', 'check'], run: lazy(W, 'cmdTidy') },
   run: { usage: 'run <check> [--cmd "<command>"] [--detach] [--not-covered "<text>"]', booleans: ['detach'], run: lazy(W, 'cmdRun') },
@@ -113,7 +113,7 @@ export const COMMANDS = {
   hub: { usage: 'hub [--port <n>] [--host <h>] [--allow-host <name>]… [--sync-every <seconds>]   or   hub --status | --stop   or   hub find add|remove|list [<folder pattern>]   or   hub agents [<n>|none]   or   hub suites [<n>|none]', booleans: ['stop', 'status'], root: false, run: lazy('./hub.mjs', 'cmdHub') },
   runner: { usage: 'runner preset <claude|codex|copilot|cursor|t3|t3-workflow> [--role <role>] --words "…"   or   runner test <role>   or   runner', run: lazy('./runners.mjs', 'cmdRunner') },
   _engine: { usage: '_engine [--once]', booleans: ['once', 'parent-pipe'], hidden: true, run: lazy('./engine.mjs', 'cmdEngineLoop') },
-  hook: { usage: 'hook session-start --platform <claude|codex|copilot|cursor>', root: false, run: lazy('./hook.mjs', 'cmdHook') },
+  hook: { usage: 'hook session-start --platform <claude|codex|copilot|cursor|antigravity>', root: false, run: lazy('./hook.mjs', 'cmdHook') },
   help: { usage: 'help [<command>]', root: false, run: helpCmd },
 };
 

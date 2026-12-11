@@ -1332,7 +1332,8 @@ const HEALTH = [
   { id: 'stalled', key: 'stalled', name: 'Stalled work' },
   { id: 'checkouts', key: 'checkouts', name: 'T3 checkouts with no batch' },
   { id: 'damaged', key: 'damaged', name: 'Damaged record lines', whenPresent: true },
-  { id: 'seats', key: 'seats', name: 'Agents at once on this machine', whenPresent: true }
+  { id: 'seats', key: 'seats', name: 'Agents at once on this machine', whenPresent: true },
+  { id: 'push', key: 'push', name: 'Push to GitHub', whenPresent: true }
 ];
 
 function waitsOf(c, st) {
@@ -1444,6 +1445,7 @@ function healthTiles(M) {
     if (d.id === 'checkouts') { t.line = x.value ? plural(x.value, 'checkout') + ' that T3 threads left here and no batch names; nothing is removed' : 'every T3 checkout here belongs to a batch'; t.word = x.value ? 'see the list' : 'fine'; }
     if (d.id === 'seats') { t.value = x.value + ' of ' + x.cap; t.line = (x.waiting || []).length ? 'waiting for a seat: ' + x.waiting.join(', ') : x.value >= x.cap ? 'every seat is taken; no board waits' : 'a board may raise ' + plural(x.cap - x.value, 'more agent'); t.word = x.here ? 'this board waits' : x.value >= x.cap ? 'full' : 'fine'; t.level = x.here ? 'warn' : 'plain'; }
     if (d.id === 'damaged') { t.line = plural(x.value, 'line') + ' of the record cannot be read, so what ' + (x.value === 1 ? 'it' : 'they') + ' held is missing'; t.word = 'needs a look'; }
+    if (d.id === 'push') { const n = x.held ? x.held.landings : 0; t.value = String(n); t.unit = n === 1 ? 'landing held back' : 'landings held back'; t.line = x.text || ''; t.word = x.held ? 'held back' : x.level === 'ok' ? 'fine' : 'needs a look'; }
     if (x.lag) { t.line += ' · ' + x.lag; if (t.word === 'fine' || t.word === 'none yet') t.word = 'behind'; }
     return t;
   });
@@ -3685,6 +3687,7 @@ function healthDetail(t) {
   if (t.id === 'outside') return items.length ? '<p style="font-size:13.5px">Commits on the target that no landing and no card carries:</p><ul class="hlist" style="margin-top:10px">' + items.map((c) => '<li><span class="mono" style="font-size:12px">' + esc(c.commit) + '</span><span>' + esc(c.subject || '') + (c.at ? ' <span class="muted">· ' + tc(c.at) + '</span>' : '') + '</span></li>').join('') + '</ul>' : hEmpty('Every commit belongs to a card.', 'The tool compares the target with the landings of the board.');
   if (t.id === 'seats') return '<p style="font-size:13.5px">The hub’s settings let ' + plural((d.indicator || {}).cap || 0, 'agent') + ' run at once on this machine, over every board it drives. A free seat goes to the waiting board that holds the fewest, then to the one that has waited longest.</p>' + (items.length ? '<ul class="hlist" style="margin-top:10px">' + items.map((w) => '<li><span class="mono" style="font-size:12px">' + esc(w.label) + (w.here ? ' (this board)' : '') + '</span><span>waits for a seat since ' + tc(w.since) + '</span></li>').join('') + '</ul>' : hEmpty('No board waits for a seat.', 'A board whose agents the limit holds back shows here.'));
   if (t.id === 'checkouts') return items.length ? '<p style="font-size:13.5px">Folders that T3 threads left in this repository and no batch names. Nothing is removed here.</p><ul class="hlist" style="margin-top:10px">' + items.map((c) => '<li><span class="mono" style="font-size:12px">' + esc(c.label) + '</span><span>' + esc(c.text) + '</span></li>').join('') + '</ul>' : hEmpty('No T3 checkout is left without a batch.', 'A T3 thread leaves its folder in this repository; the board lists each one that no batch names.');
+  if (t.id === 'push') { const x = d.indicator || {}, h = x.held; return '<p style="font-size:13.5px">' + esc(x.text || '') + '</p>' + (h ? '<div class="hitem" style="margin-top:10px"><h3>Held back since ' + tc(h.since) + ' · ' + plural(h.landings, 'landing') + (h.landings === 1 ? ' waits' : ' wait') + '</h3><p>GitHub does not answer whether the tests of the last push ended, so the engine does not push the newer work yet: ' + esc(h.said) + '. The push comes by itself once GitHub answers, and carries every landing that waits.</p></div>' : ''); }
   if (t.id === 'damaged') return '<p style="font-size:13.5px">The board is shown without these lines:</p><ul class="hlist" style="margin-top:10px">' + items.map((l) => '<li><span class="mono" style="font-size:12px">' + esc(l.file) + '</span><span>line ' + l.line + '</span></li>').join('') + '</ul>';
   if (t.id === 'stalled') return items.length ? items.map((b) => '<div class="hitem"><h3>' + aboutHtml(b.cards.map((c) => c.no), 'A batch') + ' <span class="muted mono" style="font-size:max(11.5px, var(--t-min, 0px))">' + esc(b.label + (b.worker ? ' · worker ' + b.worker : b.reviewer ? ' · reviewer ' + b.reviewer : '')) + '</span></h3><p>No agent, commit or event since ' + tc(b.since) + '</p><p>' + cardsInline(b.cards) + '</p></div>').join('') : hEmpty('Nothing has stalled.', plural(M().running.length, 'agent') + ' alive; every open batch moved recently or has a live agent.');
   return '';

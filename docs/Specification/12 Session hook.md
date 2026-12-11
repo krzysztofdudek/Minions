@@ -1,12 +1,12 @@
 ## 12. Session hook
 
-`minions hook session-start --platform <claude|codex|copilot|cursor>` reads the platform's hook JSON on stdin and prints that platform's hook JSON on stdout.
+`minions hook session-start --platform <claude|codex|copilot|cursor|antigravity>` reads the platform's hook JSON on stdin and prints that platform's hook JSON on stdout.
 A platform's hook file calls it as one `node` command with the script's path, with no shell syntax around it; where a platform takes separate commands for bash and PowerShell, both are given.
-It must never fail a session: on any error it prints nothing and exits 0.
-It finds the record from the `cwd` in the hook input.
+It must never fail a session: on any error it prints nothing and exits 0. For antigravity, what it prints instead of nothing is `{}`, the empty object Antigravity's hook takes as no-op.
+It finds the record from the folder in the hook input: the `cwd`, and for antigravity the `cwd` else the first of `workspacePaths`.
 
-No record: prints nothing.
-A record: prints the context below, cut to 6000 characters, in the platform's envelope (`hookSpecificOutput.additionalContext` for claude and codex, `additionalContext` for copilot, `additional_context` for cursor).
+No record: prints nothing (antigravity: `{}`).
+A record: prints the context below, cut to 6000 characters, in the platform's envelope (`hookSpecificOutput.additionalContext` for claude and codex, `additionalContext` for copilot, `additional_context` for cursor, `injectSteps[0].systemMessage.systemMessage` for antigravity).
 Each group of rules is the newest first.
 Each open tag that has rules in force gets one line under `rules on open tags:`, with how many rules name it and the command that prints them. A tag in a closed branch gets none.
 When the context is too long, tag lines are left out first, then rule lines, the oldest first, then the boundaries; a line says how many more `list tags` or `list decisions` prints.
