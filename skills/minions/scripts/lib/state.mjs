@@ -1276,6 +1276,11 @@ export class Board {
     return card.probes.map((id) => this.probes.get(id)).filter((p) => p && !p.retired);
   }
 
+  // every card a probe guards, its own first: a probe that several cards share names each of them
+  guardedCards(probe) {
+    return guardCards(probe).map((id) => this.cards.get(id)).filter(Boolean);
+  }
+
   needsRepro(card) {
     return card.kind === 'defect' && !card.unshownWork && !card.criteria.some((c) => c.by === 'run') && this.liveProbes(card).length === 0;
   }
@@ -2231,6 +2236,18 @@ export function twinsOf(batch) {
 
 export function guardCards(p) {
   return [p.card, ...(p.attached ?? []).map((a) => a.card)];
+}
+
+// "card 3", or "cards 1 and 3" for the cards one probe guards
+export function cardsPhrase(cards) {
+  const nos = cards.map((c) => c.no);
+  if (nos.length <= 1) return nos.length ? `card ${nos[0]}` : 'no card';
+  return `cards ${nos.slice(0, -1).join(', ')} and ${nos.at(-1)}`;
+}
+
+// what a probe says of the cards it guards: "card 1: about page", "cards 1 and 2: about page · contact page"
+export function guardText(cards) {
+  return `${cardsPhrase(cards)}: ${cards.map((c) => c.title).join(' · ')}`;
 }
 
 export function twinText(twin) {

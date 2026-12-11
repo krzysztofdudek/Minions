@@ -7,6 +7,7 @@ import { fileCards } from './cmd-board.mjs';
 import { sweepAt, whileChecking, targetOf, engineLands, landLock } from './batches.mjs';
 import { whenText } from './config.mjs';
 import { cut, short, plural, LockHeld, dirLock } from './util.mjs';
+import { cardsPhrase } from './state.mjs';
 
 const interval = (g) => typeof g.when === 'number';
 const keyOf = (g, part) => (g.probes ? part.id : g.name);
@@ -240,11 +241,11 @@ function defectsToFile(b, ctx, g, repo, { tip, found, red, since, dir }) {
     }];
   }
   return named.map((x) => {
-    const c = b.cards.get(x.part.card);
+    const guarded = b.guardedCards(x.part);
     return { part: x, spec: {
-      ...common, title: `Standing probe P${x.part.no}${c ? ` of card ${c.no}` : ''} is red on ${target}${since_}`,
-      why: [head, `${how}${found ? `: P${x.part.no} green at the commit before it, red at ${short(found.landing.commit)} (R${x.run.no})` : ''}`, `P${x.part.no} guards card ${c?.no}: ${cut(c?.title ?? '', 120)}`, ...(readsToolSource(ctx.root, x.part.cmd) ? [SOURCE_PROBE_TEXT] : []), tail].join('; '),
-      criteria: [], probe: x.part.cmd, probeOpts: { cwd: dir, where: 'target' }, from: `R${x.run.no}`, tags: b.releaseTagsOf([...cards, ...(c ? [c] : [])]),
+      ...common, title: `Standing probe P${x.part.no}${guarded.length ? ` of ${cardsPhrase(guarded)}` : ''} is red on ${target}${since_}`,
+      why: [head, `${how}${found ? `: P${x.part.no} green at the commit before it, red at ${short(found.landing.commit)} (R${x.run.no})` : ''}`, `P${x.part.no} guards ${cardsPhrase(guarded)}: ${cut(guarded.map((c) => c.title).join(' · '), 120)}`, ...(readsToolSource(ctx.root, x.part.cmd) ? [SOURCE_PROBE_TEXT] : []), tail].join('; '),
+      criteria: [], probe: x.part.cmd, probeOpts: { cwd: dir, where: 'target' }, from: `R${x.run.no}`, tags: b.releaseTagsOf([...cards, ...guarded]),
     } };
   });
 }
