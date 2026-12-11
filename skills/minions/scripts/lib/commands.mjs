@@ -65,7 +65,7 @@ export const COMMANDS = {
   see: { usage: 'see <cards> --note "<what you looked at>"', run: lazy(B, 'cmdSee') },
   confirm: { usage: 'confirm <cards> --note "<what you compared>"', run: lazy(B, 'cmdConfirm') },
   cut: { usage: 'cut <requirement> --finished --note "…"   or   cut <requirement> --open --why "…"', booleans: ['finished', 'open'], run: lazy(B, 'cmdCut') },
-  tick: { usage: 'tick <card or tag> [<n>] --words "…"   or   tick <card>,<card>…|<from>-<to> --words "…"   or   tick --select "<selector>" --words "…"   (a set is ticked as one act of the owner; a selector reads as a rule\'s --accepts: kind:, area:, tag:, by:, class:, ref:)', run: lazy(B, 'cmdTick') },
+  tick: { usage: 'tick <card or tag> [<n>] --words "…"   or   tick <card>,<card>…|<from>-<to> --words "…"   or   tick --select "<selector>" --words "…"   (a set is ticked as one act of the owner; a selector takes kind:, area:, tag:, by:, class:, ref: or state:agreed; state:agreed ticks only the requirements the owner agreed and lists the rest)', run: lazy(B, 'cmdTick') },
   return: { usage: 'return <card> --words "…"', run: lazy(B, 'cmdReturn') },
   renumber: { usage: 'renumber   or   renumber --take --words "…"', booleans: ['take'], run: lazy(B, 'cmdRenumber') },
   sync: { usage: 'sync', run: lazy('./sync.mjs', 'cmdSync') },

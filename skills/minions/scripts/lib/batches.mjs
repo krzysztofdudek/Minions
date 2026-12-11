@@ -21,7 +21,7 @@ import { proposes, branchOf, sameProposal, proposalTarget, proposalLines, pruned
 import { takeoverQuestion, askCommand } from './asked.mjs';
 import { refsOf } from './refs.mjs';
 import { tagsOf } from './tags.mjs';
-import { fold, isProposal, carriedText, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText } from './state.mjs';
+import { fold, isProposal, carriedText, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, guardText, cardsPhrase } from './state.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { turnText } from './turns.mjs';
@@ -1042,8 +1042,7 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
     out.probes.green += runs.filter((x) => x.exit === 0 && !x.tampered).length;
     if (r.exit === 0 && !r.tampered) continue;
     if (r.exit === CUT_OFF) return holdOn(`P${p.no}`, r);
-    const card = ctx.board().cards.get(p.card);
-    const red = settle([{ key: `probe:${p.id}`, item: { probe: p.id }, red: { kind: 'guard', run: r, text: `P${p.no} (card ${card.no}: ${card.title}) fails after this change`, detail: `P${p.no}` } }]);
+    const red = settle([{ key: `probe:${p.id}`, item: { probe: p.id }, red: { kind: 'guard', run: r, text: `P${p.no} (${guardText(ctx.board().guardedCards(p))}) fails after this change`, detail: `P${p.no}` } }]);
     if (red) {
       out.red = red;
       return out;
@@ -1789,15 +1788,15 @@ function recordKnownAt(ctx, batch, v, tip, dir) {
     const b = ctx.board();
     const run = f.run ?? f.merged;
     const p = f.probe ? b.probes.get(f.probe) : null;
-    const pc = p ? b.cards.get(p.card) : null;
+    const guarded = p ? b.guardedCards(p) : [];
     const name = p ? `P${p.no}` : f.check;
     let card = b.knownFixes(batch.repo ?? null).find((k) => k.key === f.key)?.card ?? null;
     let filed = null;
     if (!card) {
       const [res] = fileCards(ctx, [{
-        title: `${target} is red by itself: ${p ? `P${p.no} (card ${pc.no}: ${pc.title})` : f.check} fails on ${short(tip)}`,
+        title: `${target} is red by itself: ${p ? `P${p.no} (${guardText(guarded)})` : f.check} fails on ${short(tip)}`,
         why: `${p ? `the standing probe P${p.no}` : `the landing check ${f.check}`} is ${f.run ? 'red' : 'unable to run'} on ${target} with no batch merged (${f.run ? `R${f.run.no}` : `git could not check out ${short(tip)}`}, seen while landing B${batch.no}); until it is green on ${target} it is known and charges no landing`,
-        criteria: p ? [] : [`[run:${f.check}] ${f.check} is green on ${target}`], fallback: true, probe: p ? p.cmd : null, probeOpts: p ? { cwd: dir, where: 'target' } : undefined, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf(pc ? [pc] : []), after: [], caused_by: [],
+        criteria: p ? [] : [`[run:${f.check}] ${f.check} is green on ${target}`], fallback: true, probe: p ? p.cmd : null, probeOpts: p ? { cwd: dir, where: 'target' } : undefined, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf(guarded), after: [], caused_by: [],
         from: `R${run.no}`, repo: batch.repo ?? null, top: true, done: false,
       }], { silent: true, plainByLead: true });
       card = res.card;
@@ -3193,21 +3192,21 @@ function knownAfterUndo(ctx, batch, t, p, run, dir) {
   const b = ctx.board();
   const repo = batch.repo ?? null;
   const target = b.branchOf(repo);
-  const pc = b.cards.get(p.card);
+  const guarded = b.guardedCards(p);
   let card = b.knownFixes(repo).find((k) => k.key === `probe:${p.id}`)?.card ?? null;
   let filed = null;
   if (!card) {
     const [res] = fileCards(ctx, [{
-      title: `P${p.no} (card ${pc?.no}: ${cut(pc?.title ?? '', 80)}) fails on ${target} after the undo of B${batch.no}`,
+      title: `P${p.no} (${cardsPhrase(guarded)}: ${cut(guarded.map((c) => c.title).join(' · '), 80)}) fails on ${target} after the undo of B${batch.no}`,
       why: `the undo of B${batch.no} brought P${p.no} back on guard, and P${p.no} is red on ${t.name} at ${short(t.tip)} (R${run.no}); the undo was merged through its pull request, so it could not be refused; work landed while P${p.no} was off guard is not charged: until P${p.no} is green on ${target} it is known and charges no landing`,
-      criteria: [], fallback: true, probe: p.cmd, probeOpts: { cwd: dir, where: 'target' }, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf(pc ? [pc] : []), after: [], caused_by: [],
+      criteria: [], fallback: true, probe: p.cmd, probeOpts: { cwd: dir, where: 'target' }, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf(guarded), after: [], caused_by: [],
       from: `R${run.no}`, repo: repo ?? undefined, top: true, done: false,
     }], { silent: true, plainByLead: true });
     card = res.card;
     filed = res.card;
   }
   ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'known', detail: `P${p.no} red on ${target} at ${short(t.tip)} after the undo of B${batch.no}`, run: run.id, card: card.id, probe: p.id, commit: t.tip }]);
-  return `P${p.no} (card ${pc?.no}: ${cut(pc?.title ?? '', 80)}) fails on ${t.name} at ${short(t.tip)} after the undo of B${batch.no} (R${run.no}); ${filed ? `filed ${cardLine(ctx, filed)}` : `card ${card.no} fixes it already`}; it charges no landing until it is green on ${target} again`;
+  return `P${p.no} (${cardsPhrase(guarded)}: ${cut(guarded.map((c) => c.title).join(' · '), 80)}) fails on ${t.name} at ${short(t.tip)} after the undo of B${batch.no} (R${run.no}); ${filed ? `filed ${cardLine(ctx, filed)}` : `card ${card.no} fixes it already`}; it charges no landing until it is green on ${target} again`;
 }
 
 export function closedRevert(ctx, batch, why) {

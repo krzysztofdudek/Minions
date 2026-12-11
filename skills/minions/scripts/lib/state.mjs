@@ -1276,6 +1276,11 @@ export class Board {
     return card.probes.map((id) => this.probes.get(id)).filter((p) => p && !p.retired);
   }
 
+  // every card a probe guards, its own first: a probe that several cards share names each of them
+  guardedCards(probe) {
+    return guardCards(probe).map((id) => this.cards.get(id)).filter(Boolean);
+  }
+
   needsRepro(card) {
     return card.kind === 'defect' && !card.unshownWork && !card.criteria.some((c) => c.by === 'run') && this.liveProbes(card).length === 0;
   }
@@ -1844,6 +1849,7 @@ export class Board {
       if (k === 'ref') return card.refs.some((r) => r === v || r.startsWith(v.toLowerCase() + ':'));
       if (k === 'by') return v.endsWith('*') ? String(by).startsWith(v.slice(0, -1)) : by === v;
       if (k === 'from') return v === 'remark' && !!card.remark;
+      if (k === 'state') return v === 'agreed' && agreedRequirement(card);
       return false;
     });
   }
@@ -2233,6 +2239,18 @@ export function guardCards(p) {
   return [p.card, ...(p.attached ?? []).map((a) => a.card)];
 }
 
+// "card 3", or "cards 1 and 3" for the cards one probe guards
+export function cardsPhrase(cards) {
+  const nos = cards.map((c) => c.no);
+  if (nos.length <= 1) return nos.length ? `card ${nos[0]}` : 'no card';
+  return `cards ${nos.slice(0, -1).join(', ')} and ${nos.at(-1)}`;
+}
+
+// what a probe says of the cards it guards: "card 1: about page", "cards 1 and 2: about page · contact page"
+export function guardText(cards) {
+  return `${cardsPhrase(cards)}: ${cards.map((c) => c.title).join(' · ')}`;
+}
+
 export function twinText(twin) {
   const head = `card ${twin.card.no} is in ${twin.batches.map((x) => `B${x.no}`).join(' and ')} at once, opened in two places`;
   if (!twin.landed.length) return `${head}: neither lands until one is cancelled`;
@@ -2367,6 +2385,10 @@ export const OWN_TESTS = 'own';
 
 export function changedSinceAgreed(card) {
   return card.kind === 'requirement' && !!card.agreed && agreedText(card) !== card.agreed.text;
+}
+
+export function agreedRequirement(card) {
+  return card.kind === 'requirement' && !!card.accepted && !changedSinceAgreed(card);
 }
 
 function buildsUnder(b, batch, at) {
@@ -2785,11 +2807,13 @@ const HANDLERS = {
     const words = new Map([...(s.context?.text ?? []), ...(e.text ?? [])].map((t) => [sameLine(t), t]));
     s.context = { day: e.day, copy: e.copy, text: [...words.values()], by: e.by, n: e.n, at: e.at };
   },
-  // a source overrides lines of another; naming the other again replaces what it overrode there, and no lines take it off
+  // a pair of lines is matched by its words, so that a line that moved keeps it
   'source.override'(b, e) {
     const s = b.sources.get(e.ref);
     if (!s || !e.over) return;
-    const kept = (s.overrides ?? []).filter((o) => o.over !== e.over);
+    const words = (lines) => (lines ?? []).map(sameLine).join('\n');
+    const same = (o) => o.over === e.over && words(o.byText) === words(e.byText) && words(o.text) === words(e.text);
+    const kept = (s.overrides ?? []).filter((o) => (e.lines?.length ? !same(o) : o.over !== e.over));
     s.overrides = e.lines?.length ? [...kept, { over: e.over, day: e.day ?? null, copyN: e.copy ?? null, lines: e.lines, text: e.text ?? [], byLines: e.byLines ?? [], byText: e.byText ?? [], by: e.by, n: e.n, at: e.at }] : kept;
   },
   'source.under'(b, e) {
