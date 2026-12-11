@@ -15,7 +15,7 @@ import { sweepOwed } from './owed.mjs';
 import { sweepShown } from './batches.mjs';
 import { brief } from './briefs.mjs';
 import { exhibitFile, runLogFile } from './carried.mjs';
-import { runnerOf } from './runners.mjs';
+import { runnerOf, removedRunnerLine, SWITCH } from './runners.mjs';
 import { engineDriver, driverText, orphaned, ENGINE_NODE_FLAGS, engineEnv } from './engine.mjs';
 import { readMessages, LIMIT } from './agentlog.mjs';
 import { parseLabel } from './ids.mjs';
@@ -792,7 +792,8 @@ export async function cmdServe(ctx) {
   if (a.bool('drive')) {
     const b = ctx.board();
     ctx.requireOwner('turning the engine on');
-    if (!runnerOf(b, 'worker')) throw new Refusal('the engine needs a worker runner', ctx.cmd(`runner preset <claude|codex|copilot|cursor|t3|t3-workflow> --words "<the owner's exact words>"`));
+    if (!runnerOf(b, 'worker')) throw new Refusal('the engine needs a worker runner', ctx.cmd(`runner preset <t3|t3-workflow> --words "<the owner's exact words>"`));
+    if (removedRunnerLine(ctx)) throw new Refusal(`${removedRunnerLine(ctx)}; the engine stays off`, ctx.cmd(SWITCH));
     const { engineOnHere } = await import('./cmd-board.mjs');
     const r = engineOnHere(ctx);
     driven = r.moved ? `; the engine moved here from ${r.moved}` : r.was ? '; the engine was on already' : '; the engine is on now';

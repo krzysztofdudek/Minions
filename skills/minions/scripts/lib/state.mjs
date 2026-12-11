@@ -3373,6 +3373,13 @@ const HANDLERS = {
     a.endAt = e.at;
     a.endN = e.n;
   },
+  'agent.resume'(b, e) {
+    const a = b.agents.get(e.agent);
+    if (!a) return;
+    a.pid = e.pid ?? null;
+    a.thread = e.thread ?? null;
+    a.resumes = (a.resumes ?? 0) + 1;
+  },
   'agent.settle'(b, e) {
     const a = b.agents.get(e.agent);
     if (a) a.settled = { ok: !!e.ok, thread: e.thread ?? null, said: e.said ?? null, n: e.n, at: e.at };

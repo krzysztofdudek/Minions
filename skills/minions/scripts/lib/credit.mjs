@@ -36,7 +36,7 @@ export function limitOf(config, role, runner) {
   const key = `runner.${role}.limit`;
   // a board that took its preset before this setting existed has no such key; a key set to nothing means no limit
   if (key in config.raw) return config.get(key) || null;
-  return PRESETS[platformOf(runner)]?.limit ?? null;
+  return platformOf(runner) === 't3' ? PRESETS.t3.limit : null;
 }
 
 function parsed(raw) {

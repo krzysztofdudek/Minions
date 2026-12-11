@@ -2,7 +2,7 @@
 
 Minions is a plugin for your coding agent. You give the agent a list of work. It writes each task down as a card on a board and hands the cards to other agents. A program that comes with the plugin merges their work into your branch only after your own test command passed on it.
 
-**Version 0.4.1.** I use it every day on my own projects, through Claude Code and T3 Code.
+**Version 0.4.1.** I use it every day on my own projects, through T3 Code. The agents it starts run only as T3 Code threads.
 
 ![The Work screen of the board page, on a demo project](docs/board.png)
 
@@ -67,9 +67,11 @@ Behind that answer, five things happened:
 
 ## Install and start
 
-You need Node.js 20 or newer and git 2.30 or newer.
+You need Node.js 20 or newer, git 2.30 or newer, and T3 Code. Every agent Minions starts is a T3 Code thread: a worker, a reviewer or a lead. A session without T3 Code can still read and steer a board, but no agent is started for it.
 
-### Claude Code
+### The plugin, for the agent your threads run
+
+A T3 thread runs one provider's agent, and that agent loads Minions through its own plugin. For Claude Code:
 
 ```
 claude plugin marketplace add krzysztofdudek/Minions
@@ -78,22 +80,20 @@ claude plugin install minions@minions-marketplace
 
 `claude plugin list` then shows `minions`. Start with green tests. When a test already fails on your branch, the tool files a card for that failure and lands only work that breaks nothing more.
 
-Start a new `claude` session in your repository. Say "Use minions", what you want done, and which command checks it. The example above is that first message.
+Start a new T3 thread in your repository. Say "Use minions", what you want done, and which command checks it. The example above is that first message. That thread leads the board, and child threads work the cards in the checkouts T3 makes for them. Minions' own development runs this way.
 
-### Other agents
+### Other providers
 
 The same plugin carries manifests for four more agents. I checked them less:
 
 | Agent | Install | How far it was checked |
 |---|---|---|
-| GitHub Copilot CLI | `copilot plugin marketplace add krzysztofdudek/Minions`, then `copilot plugin install minions@minions-marketplace` | A Copilot session loaded the skill, the hook and the three helper agents. In a `-p` run, Copilot refused to start the tool, because the tool lives outside the project folder. The two install commands were never run. |
+| GitHub Copilot CLI | `copilot plugin marketplace add krzysztofdudek/Minions`, then `copilot plugin install minions@minions-marketplace` | A Copilot session loaded the skill, the hook and the three helper agents. Copilot asks before it runs the tool, because the tool lives outside the project folder. The two install commands were never run. |
 | OpenAI Codex | `codex plugin marketplace add krzysztofdudek/Minions`, then `codex plugin add minions@minions-marketplace` | The files match Codex's documentation. No Codex session ever ran it. |
 | Cursor | clone this repository and link it into `~/.cursor/plugins/local/minions` | The files match Cursor's published schema. No Cursor session ever ran it. |
 | Google Antigravity | `agy plugin install https://github.com/krzysztofdudek/Minions`, or the path of a clone | `agy plugin validate` 1.5.29 finds the skill, the hook and the three agents. The tool's tests check what the hook gives a session. `agy plugin validate --strict` passes once one expected warning is filtered out. No Antigravity session ever ran it, because one needs a Google sign-in. |
 
-[docs/platforms.md](docs/platforms.md) has the steps and what was checked on each.
-
-**T3 Code** runs these agents in threads and needs nothing of its own. One thread leads the board, and child threads work the cards in the checkouts T3 makes for them. Minions' own development runs this way.
+[docs/platforms.md](docs/platforms.md) has the steps for T3 Code and for each agent, and what was checked on each.
 
 ## What you say next
 
@@ -129,7 +129,7 @@ In a session, your agent hands out the work and you are there. To walk away, tel
 
 Three settings decide what happens while you are away. Each one needs your own words:
 
-- **Which program starts the agents.** The tool has presets for `claude`, `codex`, `copilot`, `cursor`, `t3` and `t3-workflow`. I ran `claude`, `t3` and `t3-workflow` with live agents. The other three were never run. With the `claude` preset an agent may edit files and run any shell command, and the tool does not fence it into its working copy. You can make the command stricter.
+- **How T3 Code starts the agents.** `t3-workflow` starts each agent as a step of a T3 workflow, off your thread list. `t3` starts each one as a thread on your list. I ran both with live agents. An agent may edit files and run any shell command in its thread, and the tool does not fence it into its working copy.
 - **Which cards it may take.** The engine works only cards under the tags you name. With no tag named, it starts nothing, except the fix for a test that went red on your branch.
 - **How much it may spend.** A daily limit of agents, tokens or dollars. Without one, it goes on until the cards you agreed to are done.
 
@@ -172,13 +172,13 @@ By default it pushes nothing to your remote. It pushes only when you turn that o
 - **The tool's own tests** run on Linux, macOS and Windows on every push. Not every run passes.
 - **Seven trials** with real agents through Claude Code, on 4 December 2026, on Linux. They found faults of the tool, and I fixed them. One more trial ran on macOS. [docs/trials.md](docs/trials.md) tells each one.
 - **Its own development.** I have built Minions on a Minions board since 4 December 2026. By 11 December that board held 1,141 finished cards and 774 landed batches, from 2,974 agent runs. Its engine starts each agent as a step of a T3 Code workflow, running Claude Code.
-- **Never tried:** a live agent on Windows; Codex, Copilot CLI or Cursor starting agents for the engine; a board shared by a team.
+- **Never tried:** a live agent on Windows; a T3 thread running Codex, Copilot CLI or Cursor as a worker; a board shared by a team.
 
 ## More
 
 - [docs/guide.md](docs/guide.md): what your agent runs behind the conversation, boards over several repositories, the hub, pull requests and CI.
 - [docs/review.md](docs/review.md): how much is reviewed, and how you choose.
-- [docs/platforms.md](docs/platforms.md): Codex, Copilot CLI, Cursor, Antigravity and T3 Code, step by step.
+- [docs/platforms.md](docs/platforms.md): T3 Code, and the plugin for Claude Code, Codex, Copilot CLI, Cursor and Antigravity, step by step.
 - [docs/trials.md](docs/trials.md): each trial and what it changed.
 - [docs/board-interface.md](docs/board-interface.md): the board page, screen by screen.
 - [docs/spec.md](docs/spec.md): the full specification the tool is built and tested against.

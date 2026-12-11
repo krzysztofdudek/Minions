@@ -14,45 +14,12 @@ const T3_TABLE = {
   hardest: 'claude-opus-5-5 provider=claudeAgent effort=xhigh',
 };
 
+// the platforms Minions ran agents through before it ran them only through T3 Code, by the program each started
+export const REMOVED = { claude: 'claude', codex: 'codex', copilot: 'copilot', cursor: 'cursor-agent' };
+
 const T3_LIMIT = "Claude API rate limit reached|You've hit your \\w+ limit";
 
-const byEffort = (...levels) => ({ mechanical: `effort=${levels[0]}`, ordinary: `effort=${levels[1]}`, hard: `effort=${levels[2]}`, hardest: `effort=${levels[3]}` });
-
 export const PRESETS = {
-  claude: {
-    cmd: 'claude -p {prompt} --model {model} --effort {effort} --permission-mode acceptEdits --allowedTools Bash,Read,Edit,Write,Glob,Grep --output-format stream-json --verbose',
-    usage: 'claude-json',
-    output: 'claude-stream',
-    limit: "You've hit your \\w+ limit",
-    verified: true,
-    looked: LOOKED,
-    table: { mechanical: 'haiku effort=medium', ordinary: 'haiku effort=max', hard: 'opus effort=high', hardest: 'opus effort=xhigh' },
-  },
-  codex: {
-    cmd: 'codex exec --sandbox workspace-write --json --skip-git-repo-check --model {model} -c model_reasoning_effort={effort} {prompt}',
-    usage: 'codex-jsonl',
-    output: 'codex-jsonl',
-    verified: false,
-    looked: LOOKED,
-    table: byEffort('low', 'medium', 'high', 'high'),
-  },
-  copilot: {
-    cmd: 'copilot -p {prompt} --model {model} --reasoning-effort {effort} --allow-all-tools --add-dir {root} -s --no-color --output-format json --usage-output-file {usage}',
-    usage: 'copilot-file',
-    output: 'copilot-jsonl',
-    note: 'the copilot table names no model: an account may refuse an explicit --model, and an empty {model} drops the option',
-    verified: false,
-    looked: LOOKED,
-    table: byEffort('low', 'medium', 'high', 'high'),
-  },
-  cursor: {
-    cmd: 'cursor-agent -p {prompt} --model {model} --output-format json --force --workspace {dir}',
-    usage: 'none',
-    output: 'text',
-    verified: false,
-    looked: LOOKED,
-    table: byEffort('low', 'medium', 'high', 'high'),
-  },
   t3: {
     cmd: 't3 thread start {repo} - --provider {provider:claudeAgent} --model {model} --option {options} --worktree {ref} --title {title} --wait --json',
     usage: 'none',
