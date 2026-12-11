@@ -977,6 +977,16 @@ export class Board {
     });
   }
 
+  // only the release gate runs these probes, and no lead can move the card before it: a lead called on it would only ask the owner
+  waitsForReleaseGate(card) {
+    return this.m(`releaseGate:${card.id}`, () => {
+      if (this.column(card) !== 'checking' || this.config.probesWhen() !== 'release') return null;
+      const st = this.cardStatus(card);
+      const open = st.items.filter((x) => !x.ok);
+      return st.reviewOk && open.length && open.every((x) => x.type === 'probe') ? open.map((x) => x.probe) : null;
+    });
+  }
+
   holdsOn(card) {
     return this.questionsOpen().filter((q) => q.blocks.includes(card.id) || q.refs.some((r) => card.refs.includes(r)));
   }

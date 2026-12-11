@@ -215,6 +215,8 @@ export class Holders {
     const st = b.cardStatus(card);
     const asked = b.questionsOpen().find((q) => q.to === 'owner' && (q.blocks.includes(card.id) || q.card === card.id) && !b.takeable(q));
     if (asked) return this.question(asked);
+    const gate = b.waitsForReleaseGate(card);
+    if (gate) return held(`the release gate, which runs ${gate.map((p) => `P${p.no}`).join(' and ')}`);
     const waits = st.items.filter((x) => !x.ok).map((x) => {
       if (x.type === 'probe') return none(`probe P${x.probe.no} to pass on ${b.branchOf(card.repo ?? null)}`, { move: ctx.cmd(`show P${x.probe.no}`) });
       if (x.type === 'criterion' && x.c.by === 'owner') return held('the owner, whose tick it waits for');
