@@ -1166,7 +1166,7 @@ const COUNTED = {
 export function actsText(what) {
   const counts = new Map();
   for (const x of what.map(actName)) counts.set(x, (counts.get(x) ?? 0) + 1);
-  return [...counts].map(([x, n]) => (n === 1 ? (x === 'later.back' ? COUNTED[x][0] : x) : plural(n, ...(COUNTED[x] ?? [`${x} act`])))).join(', ');
+  return [...counts].map(([x, n]) => (n === 1 ? (COUNTED[x]?.[0] ?? x) : plural(n, ...(COUNTED[x] ?? [`${x} act`])))).join(', ');
 }
 
 export function awayCards(ctx) {
