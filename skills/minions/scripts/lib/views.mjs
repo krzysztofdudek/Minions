@@ -1548,7 +1548,10 @@ const PLAN_LAST = ['done', 'delivered', 'dropped'];
 
 function checkingWaits(b, c) {
   const gate = b.waitsForReleaseGate(c);
-  if (gate) return [{ text: `the release gate, which runs ${gate.map((p) => `P${p.no}`).join(' and ')}` }];
+  if (gate) {
+    const tick = b.ownerTickOpen(c) ? [{ text: 'your tick' }] : [];
+    return [...tick, { text: `the release gate, which runs ${gate.map((p) => `P${p.no}`).join(' and ')}` }];
+  }
   const st = b.cardStatus(c);
   const item = st.items.find((x) => !x.ok);
   if (!item) return st.reviewOk ? [] : [{ text: 'a review' }];
