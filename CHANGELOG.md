@@ -2,6 +2,26 @@
 
 What changed between versions of Minions, for the person who runs one version and thinks about the next.
 
+## 0.4.1 (2026-12-11)
+
+### Added
+
+- `minions quote context <source>#<lines>` marks source lines that ask for nothing, such as a title, a heading or background text. They show as `context` and count neither as quoted nor as not decomposed yet.
+- `minions set twins.unproven <tag> --words "…"` lists the tags whose replaced probes may land without a red run before the fix and without a run before landing. The record and the review say the proof is missing. After landing, the new probe runs like any other.
+- A retired probe can come back. When your decision names the card that asks for it, the lead restores the probe, and it guards its card again.
+
+### Changed
+
+- A pruning filed without your words waits as a proposal, `X1`, and the source lines quoted onto it show as `proposed`. It prunes nothing until you put it in force with `prune X1 --words "…"`. You can put it off with `later X1 --words "…"` or drop it with `prune drop X1 --why "…" --words "…"`. `show X1` shows your words.
+
+### Fixed
+
+- Accepting a changed requirement together with new requirements under it left the new ones marked stale until a second accept. One accept is enough now.
+- A finished card that waited only for a probe run at the release gate made the engine ask you about it again and again. The board now shows what the card waits for, the release gate, your tick or a look, and asks nothing.
+- A batch that waited for a card in checking kept the debt review from starting for up to a day.
+- A change you put off with `later` still showed as waiting for you in the next moves.
+- A probe whose red run was never seen read like any proven probe. `show` now says so, as text and in its data.
+
 ## 0.4.0 (2026-12-10)
 
 ### Before you upgrade

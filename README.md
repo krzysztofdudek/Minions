@@ -2,7 +2,7 @@
 
 Minions is a plugin for your coding agent. You give the agent a list of work. It writes each task down as a card on a board and hands the cards to other agents. A program that comes with the plugin merges their work into your branch only after your own test command passed on it.
 
-**Version 0.4.0.** I use it every day on my own projects, through Claude Code and T3 Code.
+**Version 0.4.1.** I use it every day on my own projects, through Claude Code and T3 Code.
 
 ![The Work screen of the board page, on a demo project](docs/board.png)
 
