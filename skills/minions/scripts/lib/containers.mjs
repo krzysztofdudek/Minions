@@ -115,7 +115,7 @@ function settingsChangedAt(top) {
 }
 
 // the container's own system (its init and its Docker) runs as root; the processes of its user do not
-function userRunning(id) {
+export function userRunning(id) {
   const r = dockerSync(['top', id], { encoding: 'utf8', timeout: 60000 });
   if (r.status !== 0) return true;
   return String(r.stdout).split('\n').slice(1).some((row) => row.trim() && !/^(root|0)\s/.test(row.trim()));
