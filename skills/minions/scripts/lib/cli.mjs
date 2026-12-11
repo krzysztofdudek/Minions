@@ -8,7 +8,7 @@ const ALONGSIDE = ['./store.mjs', './runs.mjs', './owed.mjs', './moves.mjs', './
 // the engine and a server write through their own process; the copy check is for the commands an agent or a person runs beside them
 const OWN_WRITERS = new Set(['_engine', 'serve']);
 
-const isRead = (spec, args) => !!spec.read || (!!spec.readUnless && !args.bool(spec.readUnless));
+const isRead = (spec, args) => (typeof spec.read === 'function' ? spec.read(args) : !!spec.read) || (!!spec.readUnless && !args.bool(spec.readUnless));
 
 // A copy of the tool whose code differs from the running engine's could record what the engine's code reads otherwise.
 function copyCheck(ctx, command, spec) {
