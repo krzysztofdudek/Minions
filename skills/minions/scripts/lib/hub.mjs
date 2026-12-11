@@ -123,7 +123,7 @@ function boardItems(ctx, b, key, name) {
 function turnOf(ctx, b) {
   const row = (c) => ({ no: c.no, title: c.title });
   return {
-    engine: { on: !!b.engine.on, why: engineStatus(ctx).why ?? null }, engineAt: b.engine.at ?? null, wip: b.config.get('wip'),
+    engine: { on: !!b.engine.on, why: engineStatus(ctx).why ?? null, stop: engineStatus(ctx).stop }, engineAt: b.engine.at ?? null, wip: b.config.get('wip'),
     holds: holds(b).map(holdJson), lead: boardLead(ctx).who,
     ready: b.cardsIn('ready').map((c) => ({ ...row(c), blocked: b.blocked(c), unshaped: b.unshaped(c), outside: b.outsideEngine(c) })),
     doing: b.openBatches().flatMap((x) => b.cardsOf(x.active)).map(row),

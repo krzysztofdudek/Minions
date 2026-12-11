@@ -31,7 +31,7 @@ Then, in order:
    When every card is done or dropped, the checkout and its branch go, and the commits are kept under a ref of the record, as `tidy` keeps them.
    One line names each checkout that stays. A restarted engine writes those lines again only when the set changes.
    It writes one line with the counts: `leftovers of ended work: removed 1 checkout, 1 branch, 2 test folders`; `tidy --check` lists the same and exits 1 while any of it remains.
-2. **Stop here** when the engine is off (`engine off`, or `serve --stop`, 10.1), the board is paused (`pause`, 7.9), or a daily budget is reached.
+2. **Stop here** when the engine is off (`engine off`, or `serve --stop`, 10.1), the board is stopped (`stop`, `pause`, 7.9), or a daily budget is reached.
    With the engine on it first tries the remotes that are due and the landings they stopped (11.4).
    A reached budget appends one question to the owner (`the daily budget of <x> is used: raise it or wait for tomorrow`, in his language, 6.1) and nothing more.
    It asks only while something is left that the engine would start.
@@ -50,6 +50,7 @@ Then, in order:
    A batch that could not land is tried again when its batch or the target moves, and `next` says why it waits when uncommitted changes in the target's checkout block it.
    It starts no agent, so it runs with no worker runner set.
    After those landings it runs each interval gate that is due, for each repository with a checkout here, on the target's tip (7.7, Gates on an interval); a red one stops no landing and files the defect of the landing that broke it.
+   A card in checking whose probe is red runs that probe again once the record has changed since the engine last did: one probe of each such card, on the target's tip, under the landing lock; a card whose probe passes leaves checking without a landing.
    With `push.branch` set (and `deliver` local), after those landings, for each repository with a checkout here: when the target's tip is not the commit it last pushed there, the engine pushes it to `push.branch` on `deliver.remote`, never forced, and records `push`.
    The branch has one CI run going at a time, so the tests run in groups: while a run of `push.branch` has not ended (`gh run list --branch <branch>`, asked at most once a minute, and again as soon as the run of the last push has a result), or for two minutes after a push while GitHub does not list its run yet, the engine does not push and says once that the tip waits. When the run ends it pushes the target's tip, which carries every landing made meanwhile. Without `gh`, nothing waits. If `gh` is there but cannot answer, the tip waits until `ci` records `green` or `red` for the last push, because a push cancels the run going on the branch.
    Whatever moved the target (its own landing, a `land` by hand, a landing at report time) is pushed on the next round.

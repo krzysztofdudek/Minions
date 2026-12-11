@@ -1882,6 +1882,8 @@ function engineText(L) {
   const holds = b.holds || [];
   const stop = holds.find((h) => h.stops);
   if (stop) return lamp(stop);
+  if (e.stop === 'stopping') return ['paused', 'Board stopping', plural(run, 'agent') + ' ending at a safe point · nothing new starts', e.why];
+  if (e.stop === 'stopped') return ['paused', 'Board stopped', 'nothing starts until the owner starts it', e.why];
   if (!e.on) return ['off', 'Engine off', (run ? plural(run, 'agent') + ' finishing · ' : '') + (sessionLeads(L) ? 'it starts nothing' : 'nothing new starts'), e.why || 'the engine is off'];
   const wait = ownerWait(L.st);
   if (wait) return ['you', 'Waits on you', wait.text, 'waits on you: ' + wait.text];

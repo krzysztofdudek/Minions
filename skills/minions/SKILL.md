@@ -75,6 +75,16 @@ The chat is where the owner works. The board page is his view of it. He must nev
 
 When one sentence could be a rule or a task, or an idea or a task, ask: that choice changes what happens.
 
+**Stopping the agents.** He may say it in any language: act on what he means, with his whole message as `--words`.
+
+| He means | Signs | What happens |
+|---|---|---|
+| a soft stop | a plain "stop", "hold on", "stop the agents" | `minions stop --words "…"`: nothing new starts, and every agent is asked, in its T3 thread and by the tool on its next call, to commit what it has at its next safe point and end. The board shows "stopping" until they have ended, then "stopped". No attempt is used up |
+| a hard stop | "stop now", "at once", "kill them" | `minions stop --hard --words "…"`: every agent is stopped at once and its T3 workflow run cancelled. Checkouts and work stay as they are, and no attempt is used up |
+| a start | "go on", "resume", "start again" | `minions start --words "…"`: each stopped agent goes on in its own T3 thread, told that it was stopped; only an agent whose thread is gone is replaced by a new one that takes its work from its checkout |
+
+Turning the engine off is none of these: it starts nothing new and lets the running agents finish.
+
 **Place.** The board has a small vocabulary that is his: tags and their families, areas and rules.
 
 1. Look at what exists: `minions list tags`, `minions list areas`, `minions list decisions`. Put a thing beside its neighbours. A tag may have a family before a colon, such as `release:0.3.0`, `epic:plan` or `client:jb`, and `list tags` groups them by it. When the talk turns to a tag or an area, run `minions rules tag:<t>` or `minions rules area:<a>` before you answer: it prints every rule that holds there, and the session start names each open tag that has rules.

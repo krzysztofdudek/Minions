@@ -17,7 +17,7 @@ import { protection, ownChecks } from './batches.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { breaksOf } from './breaks.mjs';
 import { proposes, branchOf, sameProposal, proposalLines, prunedOf, pruningOf, knockEvent, knockLine } from './proposals.mjs';
-import { isProposal } from './state.mjs';
+import { isProposal, guardCards } from './state.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 import { siftFindings } from './sift.mjs';
 
@@ -267,6 +267,27 @@ export function checkCode(ctx, review, code, what = 'the verdict') {
   if (hashCode(code, review.id) !== review.code && hashCode(code) !== review.code) throw new Refusal(`that is not the code of V${review.no}`, retry);
 }
 
+function joinableProbe(b, repo, cmd) {
+  const standing = new Set(b.standingProbes(repo).map((p) => p.id));
+  const open = (p) => guardCards(p).some((id) => {
+    const c = b.cards.get(id);
+    return !!c && !['dropped', 'parked'].includes(b.column(c));
+  });
+  const same = [...b.probes.values()].filter((p) => !p.retired && p.criterion == null && p.cmd === cmd && (b.cards.get(p.card)?.repo ?? null) === (repo ?? null) && open(p));
+  return same.sort((x, y) => (standing.has(y.id) - standing.has(x.id)) || x.no - y.no)[0] ?? null;
+}
+
+function guardProbe(ctx, review, f, card, who) {
+  const b = ctx.board();
+  const keep = joinableProbe(b, b.cards.get(card)?.repo ?? review.repo ?? null, f.cmd);
+  if (keep) {
+    ctx.append([{ do: 'probe.attach', probe: keep.id, cards: [card], review: review.id }], who);
+    return keep.id;
+  }
+  const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card, cmd: f.cmd, files: recordedFiles(ctx.root, f.cmd), run: f.run, review: review.id }], who);
+  return p.id;
+}
+
 export function verdict(ctx, review, data, code) {
   let b = ctx.board();
   if (review.verdict) throw new Refusal(`V${review.no} has its verdict already: ${review.verdict.verdict}`, ctx.cmd(`show V${review.no}`));
@@ -356,10 +377,7 @@ export function verdict(ctx, review, data, code) {
   for (const f of findings) {
     if (f.confirmed && review.kind === 'batch') {
       f.about ??= f.first;
-      if (f.cmd && f.about) {
-        const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: f.about, cmd: f.cmd, files: recordedFiles(ctx.root, f.cmd), run: f.run, review: review.id }], who);
-        f.probe = p.id;
-      }
+      if (f.cmd && f.about) f.probe = guardProbe(ctx, review, f, f.about, who);
       continue;
     }
     const offered = proposes(f);
@@ -401,10 +419,7 @@ export function verdict(ctx, review, data, code) {
       after: [], caused_by: f.about ? [String(b.cards.get(f.about).no)] : [], from: `V${review.no}`, repo: review.repo ?? null, top: blocker, done: false, by, breaks: f.breaks, beyond: f.beyond,
     }], { silent: true });
     f.card = res[0].card.id;
-    if (guarded) {
-      const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: f.card, cmd: f.cmd, files: recordedFiles(ctx.root, f.cmd), run: f.run, review: review.id }], who);
-      f.probe = p.id;
-    }
+    if (guarded) f.probe = guardProbe(ctx, review, f, f.card, who);
   }
   const confirmed = findings.filter((f) => f.confirmed);
   const word = review.kind === 'debt' ? 'findings' : confirmed.length ? 'changes' : 'approve';

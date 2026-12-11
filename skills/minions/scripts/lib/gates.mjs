@@ -2,11 +2,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { git, revParse, isAncestor, commonDir } from './git.mjs';
 import { runCommand, CUT_OFF } from './runs.mjs';
-import { runProbes, runWaitingProbes, readsToolSource } from './probes.mjs';
+import { runProbes, runWaitingProbes, checkingPending, runCheckingProbes, readsToolSource } from './probes.mjs';
 import { fileCards } from './cmd-board.mjs';
 import { sweepAt, whileChecking, targetOf, engineLands, landLock } from './batches.mjs';
 import { whenText } from './config.mjs';
-import { cut, short, plural, LockHeld, dirLock } from './util.mjs';
+import { eventsMark } from './store.mjs';
+import { cut, short, plural, LockHeld, dirLock, readJson, writeJson, nowIso } from './util.mjs';
 import { cardsPhrase } from './state.mjs';
 
 const interval = (g) => typeof g.when === 'number';
@@ -364,6 +365,28 @@ export function runDueGates(ctx, repo) {
   const out = [];
   for (const g of dueGates(ctx.board(), repo)) out.push(...runGate(ctx, repo, g));
   return out;
+}
+
+const CHECKING_LOOK = 'checking-probes.json';
+const checkingLook = (ctx) => readJson(ctx.local(CHECKING_LOOK), null)?.mark ?? null;
+
+export function checkingProbesDue(ctx, b, repos) {
+  if (!repos.some((repo) => checkingPending(b, repo).length)) return false;
+  return eventsMark(ctx.root) !== checkingLook(ctx);
+}
+
+// taken after the runs, so the events the runs write do not count as a change that calls for another run
+export function checkingProbesRun(ctx, repo) {
+  if (!checkingPending(ctx.board(), repo).length || eventsMark(ctx.root) === checkingLook(ctx)) return [];
+  const repoDir = ctx.repoDir(repo, { quiet: true });
+  if (!repoDir) return [];
+  let lines = null;
+  underLandLock(ctx, repoDir, () => {
+    lines = runCheckingProbes(ctx, repo);
+  });
+  if (lines === null) return [];
+  writeJson(ctx.local(CHECKING_LOOK), { mark: eventsMark(ctx.root), at: nowIso() });
+  return lines;
 }
 
 // a landing made by a command: the engine, when it lands here, runs the due gates itself

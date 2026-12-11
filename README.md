@@ -101,7 +101,9 @@ You talk to your agent. It runs the tool. A few sentences you will use:
 
 - **"Show me the board."** The agent starts the board page and gives you its address, such as `http://127.0.0.1:4517/`.
 - **"Q1: 2."** Everything that waits for you has a short name: `Q1` for a question, a card number for an idea or for something only you can tick off. You answer in the chat with that name, and the agent records your sentence.
-- **"Pause the board."** Every agent at work stops. Its work stays where it is, and nothing lands until you say "Resume." The pause holds over a restart of the machine.
+- **"Stop."** Nothing new starts, and every agent at work is asked to commit what it has at its next safe point and end. The board shows "stopping" until they have, then "stopped". No attempt is used up.
+- **"Stop now."** Every agent at work is stopped at once, its T3 run cancelled. Its work stays where it is, and nothing lands until you say "Go on." The stop holds over a restart of the machine.
+- **"Go on."** Each stopped agent carries on in its own T3 thread, with its whole conversation; only one whose thread is gone is replaced by a new agent that starts from its checkout.
 - **"Undo the last landing."** The tool reverts that batch's merge commit, and its cards go back to Ready.
 - **"Close the board."** The tool prints the board's numbers and removes its record.
 

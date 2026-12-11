@@ -11,6 +11,7 @@ import { realMs } from './clock.mjs';
 
 export const WORKFLOW = 'minions-agent';
 export const WAITER = '_t3-workflow';
+export const THREAD_WAITER = '_t3-thread';
 
 export const WORKFLOW_SOURCE = `const { workflow, agent } = T3;
 
@@ -54,11 +55,11 @@ export function writeWorkflow(env = process.env) {
   return { file, written: true };
 }
 
-export function t3(args, env = process.env) {
+export function t3(args, env = process.env, input = undefined) {
   const launch = launchSpec(['t3', ...args], env);
   // T3 prints every thread of a project, so its output grows with the project's history: 2.5 MB for 2,415 threads on Private. A call whose
   // output outgrows its buffer fails, and the copy then holds no list
-  const r = spawnSync(launch.argv[0], launch.argv.slice(1), { env, encoding: 'utf8', timeout: 60000, maxBuffer: 64 * 1024 * 1024, windowsHide: true, windowsVerbatimArguments: launch.verbatim });
+  const r = spawnSync(launch.argv[0], launch.argv.slice(1), { env, input, encoding: 'utf8', timeout: 60000, maxBuffer: 64 * 1024 * 1024, windowsHide: true, windowsVerbatimArguments: launch.verbatim });
   const said = r.error ? (r.error.code === 'ENOENT' ? 'the program t3 is not on the PATH' : r.error.message) : `${r.stdout ?? ''}${r.stderr ?? ''}`.trim();
   return { ok: !r.error && r.status === 0, out: r.stdout ?? '', said };
 }
@@ -74,6 +75,10 @@ export function workflowsOff(env = process.env) {
 
 export function usesWorkflows(cmd) {
   return String(cmd ?? '').split(/\s+/).includes(WAITER);
+}
+
+export function usesThreadWaiter(cmd) {
+  return String(cmd ?? '').split(/\s+/).includes(THREAD_WAITER);
 }
 
 const ENDS = new Set(['completed', 'paused', 'cancelled', 'stopped', 'skipped', 'failed']);
@@ -426,6 +431,66 @@ function waiter(argv, env) {
   const error = last.status === 'completed' ? null : hint(String(last.detail ?? '') || `the run ended ${last.status}`);
   say({ runId: last.runId, threadId, status: last.status, reply, error });
   return last.status === 'completed' ? 0 : 1;
+}
+
+// T3's own wait prints the thread only once the thread has ended, so an agent cut off before that would name no thread to resume in.
+// This waiter starts the thread, prints its id at once, and then looks at the thread as the workflow waiter does until it stops
+function threadWaiter(argv, env) {
+  const project = argv[0];
+  const rest = [];
+  let every = WATCH_SECS;
+  for (let i = 1; i < argv.length; i++) {
+    if (argv[i] === '--every') every = Math.max(0.05, Number(argv[++i]) || WATCH_SECS);
+    else rest.push(argv[i]);
+  }
+  if (!project || project.startsWith('-')) {
+    process.stderr.write(`usage: minions ${THREAD_WAITER} <project> [the flags of t3 thread start] [--every <seconds>], the prompt on standard input\n`);
+    return 2;
+  }
+  let prompt = '';
+  try {
+    prompt = fs.readFileSync(0, 'utf8');
+  } catch {}
+  const home = path.resolve(project);
+  const began = t3(['thread', 'start', home, '-', ...rest, '--json'], env, prompt);
+  const launched = parsed(began.out);
+  if (!began.ok || typeof launched?.threadId !== 'string' || !launched.threadId) {
+    say({ status: 'refused', error: hint(began.said.split('\n')[0] || 'T3 started no thread') });
+    return 1;
+  }
+  const threadId = launched.threadId;
+  say({ threadId, runId: launched.runId ?? null, status: 'running' });
+  const look = Math.min(every, LOOK_SECS) * 1000;
+  let misses = 0;
+  for (let i = 0; ; i++) {
+    sleepSync(Math.min(look, 250 * 2 ** i));
+    const hit = threadWatch(env, home, threadId, every);
+    if (hit === null) {
+      say({ threadId, status: 'lost', error: 'T3 has no such thread' });
+      return 1;
+    }
+    if (hit && typeof hit === 'object') {
+      misses = 0;
+      if (!hit.alive) break;
+    } else if (hit === false && ++misses >= 10) {
+      say({ threadId, status: 'lost', error: 'T3 does not answer' });
+      return 1;
+    }
+  }
+  const o = parsed(t3(['thread', 'show', threadId, '--json', '--messages', '1'], env).out);
+  const status = typeof o?.thread?.status === 'string' ? o.thread.status : 'completed';
+  const said = [...(Array.isArray(o?.messages) ? o.messages : [])].reverse().find((m) => m?.role === 'assistant' && typeof m.text === 'string' && m.text);
+  const error = status === 'completed' ? null : (typeof o?.error === 'string' && o.error) || `the thread ended ${status}`;
+  say({ threadId, runId: o?.thread?.latestRunId ?? launched.runId ?? null, status, reply: said?.text ?? null, error });
+  return status === 'completed' ? 0 : 1;
+}
+
+export function threadWaiterMain(argv, env = process.env) {
+  try {
+    return threadWaiter(argv, env);
+  } finally {
+    if (argv[0]) dropCopy(env, path.resolve(argv[0]));
+  }
 }
 
 export function waiterMain(argv, env = process.env) {

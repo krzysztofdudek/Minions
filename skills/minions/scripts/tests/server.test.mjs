@@ -207,7 +207,7 @@ test('runner: preset is the owner\'s and writes the template; runner test starts
   e.ok(['init', 'g', '--words', 'go']);
   assert.equal(e.run(['runner', 'preset', 't3']).code, 1);
   const out = e.ok(['runner', 'preset', 't3', '--role', 'lead', '--words', 'use t3']);
-  assert.match(out, /runner t3 set for lead: t3 thread start \{repo\} - .* · usage none · output t3-json · session remote$/m);
+  assert.match(out, /runner t3 set for lead: minions _t3-thread \{repo\} .* · usage none · output t3-json · session remote$/m);
   assert.equal(e.json(['config'])['runner.lead.usage'], 'none');
   assert.equal(e.json(['config'])['runner.reviewer.usage'], undefined);
   const fake = script(e, 'fake.mjs', "console.log(JSON.stringify({ result: process.argv.slice(2).join('|'), usage: { input_tokens: 10, output_tokens: 3 }, total_cost_usd: 0.01 }));\n");

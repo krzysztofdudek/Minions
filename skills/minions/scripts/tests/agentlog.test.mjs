@@ -171,9 +171,9 @@ test('presets: only the T3 ones are left, each names its reader, and runner pres
   e.ok(['init', 'g', '--words', 'go']);
   assert.match(e.ok(['runner']), /worker: none/);
   const out = e.ok(['runner', 'preset', 't3', '--words', 'use t3']);
-  assert.match(out, /--wait --json · usage none · output t3-json · session remote/m);
+  assert.match(out, /--title \{title\} · usage none · output t3-json · session remote/m);
   for (const role of ['worker', 'reviewer', 'lead']) assert.equal(e.json(['config'])[`runner.${role}.output`], 't3-json');
-  assert.match(e.ok(['runner']), /lead: t3 thread start .* · usage none · output t3-json · timeout/);
+  assert.match(e.ok(['runner']), /lead: minions _t3-thread .* · usage none · output t3-json · timeout/);
   assert.equal(e.run(['set', 'runner.worker.output', 'xml', '--words', 'w']).code, 1);
 }));
 
