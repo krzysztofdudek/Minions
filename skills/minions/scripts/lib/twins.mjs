@@ -3,7 +3,7 @@ import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git, revParse } from './git.mjs';
 import { runCommand, probesDir } from './runs.mjs';
-import { recordedFiles, missingProbeFiles, probeMissingText, tamperedFile, namesMainCheckout, fileOutside, probeCwd, showsFault, unrunText, PROBE_TIMEOUT } from './probes.mjs';
+import { recordedFiles, missingProbeFiles, probeMissingText, tamperedFile, namesMainCheckout, fileOutside, probeCwd, showsFault, unrunText, PROBE_TIMEOUT, FAULT_EXIT } from './probes.mjs';
 import { worktreePath, removeWorktree } from './batches.mjs';
 import { parseLabel } from './ids.mjs';
 import { twinsOf } from './state.mjs';
@@ -68,10 +68,51 @@ function twinRun(ctx, batch, twin, cwd, { where, expect }) {
   return runCommand(ctx, { check: 'probe', cmd: twin.cmd, repo: batch.repo ?? null, where, batch: batch.id, cwd: probeCwd(ctx, twin.cmd, cwd), timeout: PROBE_TIMEOUT, expect });
 }
 
+// the red-before of a twin in a probe repair under this release is the red run GitHub recorded for its commit: nothing runs here for it
+const GITHUB_RED_TAG = 'release:0.4.1';
+const CI_REASON = { green: 'it is green', ended: 'it ended without a result', blind: 'it is not followed' };
+
+function githubRepair(b, batch) {
+  return batch.cards.some((id) => {
+    const c = b.cards.get(id);
+    return !!c && c.tags.some((t) => t === GITHUB_RED_TAG || b.tagAncestors(t).includes(GITHUB_RED_TAG));
+  });
+}
+
+function redOnGitHub(ctx, batch, t) {
+  const at = `the twin of P${t.probe.no}`;
+  const ci = ctx.board().events.findLast((e) => e.do === 'ci' && e.commit === t.at && (e.repo ?? null) === (batch.repo ?? null)) ?? null;
+  if (ci?.state !== 'red') {
+    const reason = ci ? (CI_REASON[ci.state] ?? 'it is not red') : 'none is recorded';
+    throw new Refusal(`${at}: no red run is recorded on GitHub for ${short(t.at)} (${reason}): the red-before of a probe repair under ${GITHUB_RED_TAG} is that run; nothing is recorded`, `do: give under "at" a commit whose run on GitHub is red, or wait until GitHub's run of it is recorded, then ${ctx.retry()}`);
+  }
+  const links = (ci.runs ?? []).map((r) => r.url).filter(Boolean);
+  const [red] = ctx.append([{ do: 'run', no: NEXT, check: 'probe', cmd: t.cmd, repo: batch.repo ?? null, where: 'other', batch: batch.id, commit: t.at, dirty: false, state: 'done', exit: FAULT_EXIT, secs: 0, expect: 'fail', tail: `recorded on GitHub: CI of ${short(t.at)} is red${links.length ? ` (${links.join(', ')})` : ''}; nothing ran on this machine` }]);
+  return red;
+}
+
+function redHere(ctx, batch, t, b) {
+  const at = `the twin of P${t.probe.no}`;
+  const twt = worktreePath(ctx, t.repoDir, `${b.loop}-twin-B${batch.no}-P${t.probe.no}`);
+  if (fs.existsSync(twt)) throw new Refusal(`${twt} exists already`, `do: remove ${twt}, then ${ctx.retry()}`);
+  fs.mkdirSync(path.dirname(twt), { recursive: true });
+  git(t.repoDir, ['worktree', 'add', '-q', '--detach', twt, t.at]);
+  let red;
+  try {
+    red = twinRun(ctx, batch, t, twt, { where: 'other', expect: 'fail' });
+  } finally {
+    removeWorktree(ctx, t.repoDir, twt, null);
+  }
+  if (red.exit === 0) throw new Refusal(`${at} passes at ${short(t.at)} too (R${red.no}): it shows nothing there; nothing is recorded`, `do: give under "at" a commit before the fix P${t.probe.no} guards, where the twin fails, then ${ctx.retry()}`);
+  if (!showsFault(red)) throw new Refusal(`${at} shows nothing at ${short(t.at)} (R${red.no}): ${unrunText(red)}; nothing is recorded`, `do: make the twin exit 1 at a commit before the fix P${t.probe.no} guards and another code when it cannot look, then ${ctx.retry()}`);
+  return red;
+}
+
 export function proveTwins(ctx, batch, entries, wt) {
   const out = [];
   const b = ctx.board();
   const dir = path.join(probesDir(ctx.root), twinFolder(batch));
+  const github = githubRepair(b, batch);
   for (const t of entries) {
     const at = `the twin of P${t.probe.no}`;
     if (t.sources.length) ensureDir(dir);
@@ -87,18 +128,7 @@ export function proveTwins(ctx, batch, entries, wt) {
       const n = path.basename(src);
       if (!recorded.has(`${twinFolder(batch)}/${n}`)) throw new Refusal(`${at}: its file ${n} is not reached by its command; nothing is recorded`, `do: import it from the script the command runs, or drop it from "files", then ${ctx.retry()}`);
     }
-    const twt = worktreePath(ctx, t.repoDir, `${b.loop}-twin-B${batch.no}-P${t.probe.no}`);
-    if (fs.existsSync(twt)) throw new Refusal(`${twt} exists already`, `do: remove ${twt}, then ${ctx.retry()}`);
-    fs.mkdirSync(path.dirname(twt), { recursive: true });
-    git(t.repoDir, ['worktree', 'add', '-q', '--detach', twt, t.at]);
-    let red;
-    try {
-      red = twinRun(ctx, batch, t, twt, { where: 'other', expect: 'fail' });
-    } finally {
-      removeWorktree(ctx, t.repoDir, twt, null);
-    }
-    if (red.exit === 0) throw new Refusal(`${at} passes at ${short(t.at)} too (R${red.no}): it shows nothing there; nothing is recorded`, `do: give under "at" a commit before the fix P${t.probe.no} guards, where the twin fails, then ${ctx.retry()}`);
-    if (!showsFault(red)) throw new Refusal(`${at} shows nothing at ${short(t.at)} (R${red.no}): ${unrunText(red)}; nothing is recorded`, `do: make the twin exit 1 at a commit before the fix P${t.probe.no} guards and another code when it cannot look, then ${ctx.retry()}`);
+    const red = github ? redOnGitHub(ctx, batch, t) : redHere(ctx, batch, t, b);
     const green = twinRun(ctx, batch, t, wt, { where: 'batch', expect: 'pass' });
     if (green.exit !== 0) throw new Refusal(`${at} fails on your tip (R${green.no}); nothing is recorded`, `do: fix the twin or the work, then ${ctx.retry()}`);
     out.push({ probe: t.probe.id, cmd: t.cmd, files, at: t.at, why: t.why, red: red.id, green: green.id, own: t.own });
