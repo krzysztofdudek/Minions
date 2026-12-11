@@ -2347,6 +2347,13 @@ export function staleDocumentText(card, decisions) {
 
 export const sameLine = (t) => String(t ?? '').normalize('NFC').replace(/\s+/g, ' ').trim();
 
+// a quote to a point follows that criterion's words, not its number: its index among the criteria now, -1 once they no longer hold it, null for a quote of the whole card
+export function quotePoint(card, q) {
+  if (!q.point) return null;
+  const want = sameLine(q.point.text);
+  return (card.criteria ?? []).findIndex((c) => sameLine(c.text) === want);
+}
+
 // an agreement that carries it holds the requirement's [run] criteria to tests of their own; one recorded before it keeps the whole suite as their proof
 export const OWN_TESTS = 'own';
 
@@ -2776,8 +2783,20 @@ const HANDLERS = {
   quote(b, e) {
     const on = b.cards.get(e.on) ?? b.prunings.get(e.on);
     if (!on) return;
-    const kept = (on.quotes ?? []).filter((q) => q.ref !== e.ref);
-    on.quotes = e.lines?.length ? [...kept, { ref: e.ref, day: e.day, copyN: e.copy, lines: e.lines, text: e.text ?? [], by: e.by, n: e.n, at: e.at }] : kept;
+    const quotes = on.quotes ?? [];
+    let kept;
+    // a quote of the whole card replaces the whole one; taken off, it takes with it the quotes of points the card no longer has
+    if (e.point == null) kept = quotes.filter((q) => q.ref !== e.ref || (q.point && (e.lines?.length || quotePoint(on, q) >= 0)));
+    else {
+      // quoting a point replaces what that point quoted of the source, and takes the same lines off a point that is gone: they moved
+      const lines = new Set(e.lines ?? []);
+      kept = quotes.filter((q) => {
+        if (q.ref !== e.ref || !q.point) return true;
+        const at = quotePoint(on, q);
+        return at !== e.point - 1 && !(at < 0 && q.lines.some((n) => lines.has(n)));
+      });
+    }
+    on.quotes = e.lines?.length ? [...kept, { ref: e.ref, day: e.day, copyN: e.copy, lines: e.lines, text: e.text ?? [], ...(e.point != null ? { point: { n: e.point, text: e.pointText ?? '' } } : {}), by: e.by, n: e.n, at: e.at }] : kept;
   },
   'prune.lift'(b, e) {
     const p = b.prunings.get(e.pruning);
