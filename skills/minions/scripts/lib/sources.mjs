@@ -37,8 +37,18 @@ export function cmdSource(ctx) {
   const a = ctx.args;
   const raw = a.pos[0];
   if (!raw) throw new UsageError('source needs the reference of the text, such as jira:ABC-12', `${ctx.m} source <system>:<key> --file <path>|- [--day <YYYY-MM-DD>]`);
-  const ref = oneRef(ctx, raw, 'source <system>:<key>');
-  if (!a.has('file')) throw new UsageError(`source ${ref} needs its text: --file <path>, or --file - for the standard input; ${ctx.m} show source ${ref} reads back what is kept`, ctx.retry('--file <path>'));
+  const hash = String(raw).lastIndexOf('#');
+  const ref = oneRef(ctx, hash < 0 ? raw : raw.slice(0, hash), 'source <system>:<key>');
+  const own = hash < 0 ? null : raw.slice(hash + 1).trim();
+  const relates = a.has('overrides') || a.has('under');
+  if (own != null && !a.has('overrides')) throw new UsageError(`${ref}#${own} names the lines of ${ref} that override another source: it goes with --overrides <system>:<key>#<lines>`, ctx.retry('--overrides <system>:<key>#<lines>'));
+  if (!a.has('file') && !relates) throw new UsageError(`source ${ref} needs its text: --file <path>, or --file - for the standard input; ${ctx.m} show source ${ref} reads back what is kept`, ctx.retry('--file <path>'));
+  const kept = a.has('file') ? copySource(ctx, ref) : { ref };
+  if (relates) relateSource(ctx, ref, own);
+  return kept;
+}
+
+function copySource(ctx, ref) {
   const text = copyText(ctx);
   const lines = String(text).replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n');
   if (!lines.some((l) => sameLine(l))) throw new Refusal(`the text of ${ref} holds no line with words; ${NONE}`, ctx.retry('--file <path>'));
@@ -58,6 +68,107 @@ export function cmdSource(ctx) {
   }
   siftSource(ctx, ref).forEach((l) => ctx.out(l));
   return { ref, day, copies: s.copies.length, stale: stale.map((x) => x.no) };
+}
+
+function linesOf(ctx, ref, copy, spec, what) {
+  const got = parseLines(spec, copy.lines.length);
+  if (got.problem) throw new Refusal(`${got.problem}; ${NONE}`, ctx.cmd(`show source ${ref}`));
+  const lines = got.lines.filter((n) => sameLine(copy.lines[n - 1]));
+  if (!lines.length) throw new Refusal(`lines ${spec} of ${ref} hold no words${what ? `: ${what}` : ''}; ${NONE}`, ctx.cmd(`show source ${ref}`));
+  return lines;
+}
+
+// A source may stand under another (a comment under its ticket) and may override lines of another (a later ticket that amends an earlier one).
+function relateSource(ctx, ref, ownSpec) {
+  const a = ctx.args;
+  const b = ctx.board();
+  const mine = b.sources.get(ref)?.copies.at(-1);
+  if (!mine) throw new Refusal(`no copy of ${ref} is kept, so it can override nothing and stand under nothing: the session brings its text first; ${NONE}`, ctx.cmd(`source ${ref} --file <path>`));
+  const byLines = ownSpec ? linesOf(ctx, ref, mine, ownSpec, 'nothing there overrides') : [];
+  const events = [];
+  const said = [];
+  if (a.has('under')) {
+    const v = String(a.get('under') ?? '').trim();
+    if (v === 'none') {
+      if (!b.sources.get(ref).under) throw new Refusal(`${ref} stands under no other source; ${NONE}`, ctx.cmd(`show source ${ref}`));
+      events.push({ do: 'source.under', ref, under: null });
+      said.push(`${ref} stands under no other source any more`);
+    } else {
+      const up = oneRef(ctx, v, 'source <system>:<key> --under <system>:<key>');
+      if (!b.sources.get(up)) throw new Refusal(`no copy of ${up} is kept: the session brings its text first; ${NONE}`, ctx.cmd(`source ${up} --file <path>`));
+      for (let at = up, seen = 0; at && seen < 1000; at = b.sources.get(at)?.under, seen++) {
+        if (at === ref) throw new Refusal(`${up} ${up === ref ? 'is' : 'stands under'} ${ref} itself: a source stands under another, never under itself; ${NONE}`, ctx.cmd(`show source ${up}`));
+      }
+      events.push({ do: 'source.under', ref, under: up });
+      said.push(`${ref} stands under ${up}, with its own copy of ${mine.day}`);
+    }
+  }
+  for (const spec of a.all('overrides')) {
+    const i = String(spec).lastIndexOf('#');
+    const rawRef = i < 0 ? spec : spec.slice(0, i);
+    const problem = refProblem(rawRef);
+    if (problem) throw new Refusal(`${problem}; ${NONE}`, ctx.retry('--overrides <system>:<key>#<lines>'));
+    const { ref: over } = parseRef(rawRef);
+    if (over === ref) throw new Refusal(`${ref} cannot override itself: a newer copy of it replaces the old one (${ctx.m} source ${ref} --file <path>); ${NONE}`, ctx.cmd(`show source ${ref}`));
+    const copy = b.sources.get(over)?.copies.at(-1);
+    if (!copy) throw new Refusal(`no copy of ${over} is kept, so there is nothing to override: the session brings its text first; ${NONE}`, ctx.cmd(`source ${over} --file <path>`));
+    const linesSpec = i < 0 ? '' : spec.slice(i + 1).trim();
+    if (!linesSpec) throw new UsageError(`--overrides ${over} needs the lines overridden, such as ${over}#3-5, or ${over}#none to take it off; ${ctx.m} show source ${over} numbers them`, ctx.retry(`--overrides ${over}#<lines>`));
+    if (linesSpec === 'none') {
+      if (!(b.sources.get(ref).overrides ?? []).some((o) => o.over === over)) throw new Refusal(`${ref} overrides nothing of ${over}; ${NONE}`, ctx.cmd(`show source ${ref}`));
+      if (ownSpec) throw new UsageError(`${over}#none takes the whole override off: it goes without lines of ${ref}`, ctx.retry(`--overrides ${over}#none`));
+      events.push({ do: 'source.override', ref, over, lines: [] });
+      said.push(`${ref} no longer overrides ${over}`);
+      continue;
+    }
+    const lines = linesOf(ctx, over, copy, linesSpec, null);
+    events.push({ do: 'source.override', ref, over, day: copy.day, copy: copy.n, lines, text: lines.map((n) => copy.lines[n - 1]), byLines, byText: byLines.map((n) => mine.lines[n - 1]) });
+    said.push(`${ref}${byLines.length ? `, ${linesText(byLines)},` : ''} overrides ${over}, ${linesText(lines)} of the copy of ${copy.day}`);
+  }
+  ctx.append(events);
+  said.forEach((l) => ctx.out(l));
+}
+
+// the overrides that stand on a source, matched by the words of its newest copy, so that a line that moved keeps them
+function overridesOn(b, ref) {
+  const out = [];
+  for (const s of b.sources.values()) {
+    for (const o of s.overrides ?? []) {
+      if (o.over !== ref) continue;
+      const by = s.copies.at(-1);
+      const byNow = by ? numbersOf(by, o.byText) : [];
+      out.push({ ref: s.ref, o, byLines: byNow });
+    }
+  }
+  return out.sort((x, y) => x.ref.localeCompare(y.ref));
+}
+
+function numbersOf(copy, texts) {
+  const want = new Set(texts.map(sameLine));
+  return copy.lines.map((t, i) => (want.has(sameLine(t)) && sameLine(t) ? i + 1 : null)).filter((n) => n != null);
+}
+
+function overriddenAt(b, ref) {
+  const at = new Map();
+  for (const x of overridesOn(b, ref)) {
+    const words = new Set(x.o.text.map(sameLine));
+    for (const l of b.sourceLines(ref)?.lines ?? []) if (words.has(sameLine(l.text))) (at.get(l.no) ?? at.set(l.no, []).get(l.no)).push({ ref: x.ref, lines: x.byLines });
+  }
+  return at;
+}
+
+function overrideText(x) {
+  return `${x.ref}${x.lines.length ? ` ${linesText(x.lines)}` : ''}`;
+}
+
+function overridesOf(b, ref) {
+  const s = b.sources.get(ref);
+  const mine = s?.copies.at(-1);
+  return (s?.overrides ?? []).map((o) => {
+    const copy = b.sources.get(o.over)?.copies.at(-1);
+    const now = copy ? numbersOf(copy, o.text) : [];
+    return { over: o.over, lines: now, gone: copy ? o.text.filter((t) => !now.some((n) => sameLine(copy.lines[n - 1]) === sameLine(t))) : o.text, byLines: mine ? numbersOf(mine, o.byText) : [], day: o.day };
+  }).sort((x, y) => x.over.localeCompare(y.over));
 }
 
 function staleUnder(b, ref) {
@@ -81,18 +192,30 @@ export function showSource(ctx, raw) {
   const stale = staleUnder(b, ref);
   const mounts = sourceMounts(b, ref);
   const mount = (l) => (l.state === 'not decomposed yet' ? mounts.get(l.no) ?? null : null);
+  const overridden = overriddenAt(b, ref);
+  const overrides = overridesOf(b, ref);
+  const under = b.sources.get(ref).under ?? null;
+  const subs = [...b.sources.values()].filter((x) => x.under === ref).map((x) => x.ref).sort();
+  const overriding = new Map();
+  for (const o of overrides) for (const n of o.byLines) (overriding.get(n) ?? overriding.set(n, []).get(n)).push({ ref: o.over, lines: o.lines });
   if (ctx.json) {
     return {
-      ref, day: s.copy.day, copies: s.copies.map((c) => ({ day: c.day, lines: c.lines.length, by: c.by })), counts: countsOf(s),
-      lines: s.lines.map((l) => ({ no: l.no, text: l.text, state: l.state, by: l.by.map((x) => (x.kind_ === 'pruning' ? `X${x.no}` : x.no)), ...(mount(l) ? { sifted: { level: 'sifted', requirement: mount(l).requirement, p: mount(l).p } } : {}) })),
+      ref, day: s.copy.day, copies: s.copies.map((c) => ({ day: c.day, lines: c.lines.length, by: c.by })), counts: countsOf(s), under, sources_under: subs,
+      lines: s.lines.map((l) => ({ no: l.no, text: l.text, state: l.state, by: l.by.map((x) => (x.kind_ === 'pruning' ? `X${x.no}` : x.no)), ...(mount(l) ? { sifted: { level: 'sifted', requirement: mount(l).requirement, p: mount(l).p } } : {}), ...(overridden.has(l.no) ? { overridden_by: overridden.get(l.no) } : {}), ...(overriding.has(l.no) ? { overrides: overriding.get(l.no) } : {}) })),
+      overrides: overrides.map((o) => ({ ref: o.over, lines: o.lines, by_lines: o.byLines, gone: o.gone })),
       stale: stale.map((c) => c.no),
     };
   }
   ctx.out(`source ${ref} · the copy of ${s.copy.day}${s.copies.length > 1 ? ` (${plural(s.copies.length, 'copy', 'copies')})` : ''} · ${countsLine(s)}`);
+  if (under) ctx.out(`under: ${under}`);
+  if (subs.length) ctx.out(`sources under it: ${subs.join(', ')}`);
+  for (const o of overrides) ctx.out(`overrides: ${o.over}, ${o.lines.length ? linesText(o.lines) : 'no line of its newest copy'}${o.byLines.length ? ` (by ${linesText(o.byLines)})` : ''}${o.gone.length ? ` · its newest copy no longer holds ${o.gone.map((t) => `"${cut(t.trim(), 60)}"`).join(', ')}` : ''}`);
   const width = String(s.lines.at(-1)?.no ?? 1).length;
   for (const l of s.lines) {
     const m = mount(l);
-    ctx.out(`  ${String(l.no).padStart(width)} · ${l.state}${l.by.length ? ` by ${l.by.map((x) => quoterText(b, x)).join(', ')}` : ''}${m ? ` · sifted: under requirement ${m.requirement}${m.p != null ? ` (${m.p.toFixed(2)})` : ''}` : ''} · ${l.text.trim()}`);
+    const over = overridden.get(l.no) ?? [];
+    const mineOver = overriding.get(l.no) ?? [];
+    ctx.out(`  ${String(l.no).padStart(width)} · ${l.state}${l.by.length ? ` by ${l.by.map((x) => quoterText(b, x)).join(', ')}` : ''}${over.length ? ` · overridden by ${over.map(overrideText).join(', ')}` : ''}${mineOver.length ? ` · overrides ${mineOver.map(overrideText).join(', ')}` : ''}${m ? ` · sifted: under requirement ${m.requirement}${m.p != null ? ` (${m.p.toFixed(2)})` : ''}` : ''} · ${l.text.trim()}`);
   }
   if (s.lines.some((l) => mount(l))) ctx.out(`the sifted lines are the decision model's answers, ${NOT_PROOF}: a line is mounted only by a quote (${ctx.m} quote <card> ${ref}#<lines>)`);
   for (const c of stale) ctx.out(`stale: ${quoterText(b, c)} (${cut(c.title, 60)}) quotes lines this copy no longer holds: ${ctx.m} quote ${c.no} ${ref}#<lines>`);

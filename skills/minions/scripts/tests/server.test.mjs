@@ -205,12 +205,11 @@ test('server: the engine switch is the one act the page makes, and every other a
 
 test('runner: preset is the owner\'s and writes the template; runner test starts it and reads the usage; an empty model drops its option', withEnv({}, async (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  assert.equal(e.run(['runner', 'preset', 'claude']).code, 1);
-  const out = e.ok(['runner', 'preset', 'copilot', '--role', 'lead', '--words', 'use copilot']);
-  assert.match(out, /runner copilot set for lead: copilot -p \{prompt\} .*--add-dir \{root\}.* · usage copilot-file · output copilot-jsonl · not yet verified/);
-  assert.equal(e.json(['config'])['runner.lead.usage'], 'copilot-file');
-  e.ok(['runner', 'preset', 'codex', '--words', 'codex for all']);
-  assert.equal(e.json(['config'])['runner.reviewer.usage'], 'codex-jsonl');
+  assert.equal(e.run(['runner', 'preset', 't3']).code, 1);
+  const out = e.ok(['runner', 'preset', 't3', '--role', 'lead', '--words', 'use t3']);
+  assert.match(out, /runner t3 set for lead: t3 thread start \{repo\} - .* · usage none · output t3-json · session remote$/m);
+  assert.equal(e.json(['config'])['runner.lead.usage'], 'none');
+  assert.equal(e.json(['config'])['runner.reviewer.usage'], undefined);
   const fake = script(e, 'fake.mjs', "console.log(JSON.stringify({ result: process.argv.slice(2).join('|'), usage: { input_tokens: 10, output_tokens: 3 }, total_cost_usd: 0.01 }));\n");
   e.ok(['set', 'runner.worker.cmd', `${fake} {prompt} --model {model} --dir {dir}`, '--words', 'fake']);
   e.ok(['set', 'runner.worker.usage', 'claude-json', '--words', 'fake']);

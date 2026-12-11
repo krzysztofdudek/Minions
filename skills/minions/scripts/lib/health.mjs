@@ -559,7 +559,7 @@ export function healthDetail(ctx, key) {
   } else if (key === 'prunings') {
     items = [...b.prunings.values()].filter((p) => b.pruningInForce(p)).map((p) => ({ label: `X${p.no}`, text: `${cut(p.what, 80)}, knocked on ${p.knocks.length}`, knocks: p.knocks.length }));
   } else if (key === 'words') {
-    items = b.ownerWords(b.since.n).reverse().map((g) => ({ words: g.words, what: g.what.join(', '), via: g.via, at: g.at }));
+    items = b.ownerWords(b.since.n).reverse().map((g) => ({ words: g.words, what: g.what.join(', '), covered: [...g.covered], via: g.via, at: g.at, text: `"${cut(g.words ?? '', 80)}": ${g.what.join(', ')}${g.covered.size ? ` on ${[...g.covered].join(' ')}` : ''}` }));
   }
   const { cmd, ...indicator } = h[key];
   return { key, indicator, items };

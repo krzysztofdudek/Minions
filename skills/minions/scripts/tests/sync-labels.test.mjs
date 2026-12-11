@@ -52,7 +52,7 @@ test('only the clone that drives a shared board gives card numbers: another file
     assert.doesNotMatch(m.ok(['next']), /renumber|duplicate/);
   }
 
-  two.ok(['runner', 'preset', 'claude', '--words', 'w']);
+  two.ok(['runner', 'preset', 't3', '--words', 'w']);
   two.ok(['engine', 'on', '--words', 'drive it from gaia']);
   assert.match(two.ok(['add', 'late card of two', '--c', '[run] there', '--area', 'b', '--words', 'w']), /gaia-box-3/);
   assert.match(two.ok(['renumber']), /gaia-box-3 get their numbers on Gaia Box once the clone that drove the board has seen the board move and hands the numbering over at its next sync/);
@@ -82,7 +82,7 @@ test('when the machine that drove a shared board never syncs again, the owner ta
   one.ok(['add', '--tag', 'feature:work', 'card of one', '--c', '[run] there', '--area', 'a', '--words', 'w']);
   one.ok(['sync']);
   two.ok(['sync']);
-  two.ok(['runner', 'preset', 'claude', '--words', 'w']);
+  two.ok(['runner', 'preset', 't3', '--words', 'w']);
   two.ok(['engine', 'on', '--words', 'drive it from gaia']);
   assert.match(two.ok(['add', 'filed after the move', '--c', '[run] there', '--area', 'b', '--words', 'w']), /gaia-1/);
   assert.match(two.ok(['renumber']), /if it will not sync again, the owner takes the numbering here: minions renumber --take --words/);

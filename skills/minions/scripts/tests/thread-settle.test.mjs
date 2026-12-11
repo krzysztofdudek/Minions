@@ -79,6 +79,6 @@ test('no runner preset sets a settle command: a settle command is set by hand, a
   assert.ok(!e.json(['config'])['runner.worker.settle']);
   e.ok(['set', 'runner.worker.settle', 'node x {thread}', '--words', 'use the tool']);
   assert.equal(e.json(['config'])['runner.worker.settle'], 'node x {thread}');
-  e.ok(['runner', 'preset', 'claude', '--words', 'use the claude runner']);
+  e.ok(['runner', 'preset', 't3', '--words', 'use the tool again']);
   assert.ok(!e.json(['config'])['runner.worker.settle']);
 }));

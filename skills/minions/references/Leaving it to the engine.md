@@ -4,7 +4,7 @@ A part of the Minions skill. `SKILL.md`, one folder up, is the core: its rules h
 
 ## Leaving it to the engine
 
-`minions serve --drive` runs the board without a session: it dispatches, starts agents as processes, lands, reviews by the policy and calls a lead agent for single decisions. It needs a runner, and choosing one is the owner's (`minions runner preset <platform> --words "…"`), because it decides what an unattended agent may do on the machine. The engine never invents work: when Ready is empty it waits.
+`minions serve --drive` runs the board without a session: it dispatches, starts agents as processes, lands, reviews by the policy and calls a lead agent for single decisions. It needs a runner, and choosing one is the owner's (`minions runner preset <t3|t3-workflow> --words "…"`), because it decides what an unattended agent may do on the machine. Minions starts agents only through T3 Code: `t3-workflow` starts each agent as a step of a T3 workflow, `t3` as a thread on his thread list. A board that still holds a runner of an earlier version (`claude`, `codex`, `copilot`, `cursor`) starts no agent until he switches it. The engine never invents work: when Ready is empty it waits.
 
 **It has to outlive your session.** A process started from your shell can end with the session, also behind `nohup` or `setsid`, so do not start the engine there. Take the first way you can.
 
