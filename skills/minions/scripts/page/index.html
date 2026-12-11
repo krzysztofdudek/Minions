@@ -1332,7 +1332,8 @@ const HEALTH = [
   { id: 'stalled', key: 'stalled', name: 'Stalled work' },
   { id: 'checkouts', key: 'checkouts', name: 'T3 checkouts with no batch' },
   { id: 'damaged', key: 'damaged', name: 'Damaged record lines', whenPresent: true },
-  { id: 'seats', key: 'seats', name: 'Agents at once on this machine', whenPresent: true }
+  { id: 'seats', key: 'seats', name: 'Agents at once on this machine', whenPresent: true },
+  { id: 'push', key: 'push', name: 'Push to GitHub', whenPresent: true }
 ];
 
 function waitsOf(c, st) {
@@ -1402,6 +1403,7 @@ function queueItem(w) {
   else if (w.kind === 'refs') id = 'refs';
   else if (w.kind === 'idea') id = 'idea-' + w.label;
   else if (w.kind === 'change') id = 'change-' + w.label;
+  else if (w.kind === 'reprove') id = 'reprove-' + w.label;
   else id = w.release ? 'B' + w.label : 'ideas';
   const held = w.kind === 'question' ? (w.cards || []) : w.kind === 'tick' && w.card ? [w.card] : w.release || w.kind === 'away' || w.kind === 'markers' || w.kind === 'merge' || (w.kind === 'stalled' && w.review.kind === 'batch') ? (w.cards || []) : [];
   const assumed = w.kind === 'question' && !!(w.default || (w.parts && w.parts.complete && w.parts.waits && w.parts.waits.kind === 'meanwhile'));
@@ -1444,6 +1446,7 @@ function healthTiles(M) {
     if (d.id === 'checkouts') { t.line = x.value ? plural(x.value, 'checkout') + ' that T3 threads left here and no batch names; nothing is removed' : 'every T3 checkout here belongs to a batch'; t.word = x.value ? 'see the list' : 'fine'; }
     if (d.id === 'seats') { t.value = x.value + ' of ' + x.cap; t.line = (x.waiting || []).length ? 'waiting for a seat: ' + x.waiting.join(', ') : x.value >= x.cap ? 'every seat is taken; no board waits' : 'a board may raise ' + plural(x.cap - x.value, 'more agent'); t.word = x.here ? 'this board waits' : x.value >= x.cap ? 'full' : 'fine'; t.level = x.here ? 'warn' : 'plain'; }
     if (d.id === 'damaged') { t.line = plural(x.value, 'line') + ' of the record cannot be read, so what ' + (x.value === 1 ? 'it' : 'they') + ' held is missing'; t.word = 'needs a look'; }
+    if (d.id === 'push') { const n = x.held ? x.held.landings : 0; t.value = String(n); t.unit = n === 1 ? 'landing held back' : 'landings held back'; t.line = x.text || ''; t.word = x.held ? 'held back' : x.level === 'ok' ? 'fine' : 'needs a look'; }
     if (x.lag) { t.line += ' · ' + x.lag; if (t.word === 'fine' || t.word === 'none yet') t.word = 'behind'; }
     return t;
   });
@@ -1999,7 +2002,7 @@ function renderHeader() {
   }
 }
 
-const KIND = { task: ['Your task', 'check'], stop: ['Work stopped', 'pause'], question: ['Question', 'question'], tick: ['Your tick', 'tick'], idea: ['Idea', 'ideas'], merge: ['To merge', 'check'], look: ['Shown result', 'check'], change: ['Change above', 'ideas'] };
+const KIND = { task: ['Your task', 'check'], stop: ['Work stopped', 'pause'], question: ['Question', 'question'], tick: ['Your tick', 'tick'], idea: ['Idea', 'ideas'], merge: ['To merge', 'check'], look: ['Shown result', 'check'], change: ['Change above', 'ideas'], reprove: ['To re-prove', 'tick'] };
 function kindOf(w) { return w.tick ? 'tick' : KIND[w.kind] ? w.kind : 'question'; }
 function itemName(w) { return w.stop ? (w.stop === 'engine' ? 'engine' : w.stop === 'credit' ? 'credit' : w.name || w.label) : w.name || w.label || w.item || ''; }
 function itemTitle(w) {
@@ -2051,6 +2054,7 @@ function meanwhileText(w) {
   }
   if (w.kind === 'idea') return 'Nobody works on it until you accept it.';
   if (w.kind === 'change') return 'Until you answer, the earlier text holds.';
+  if (w.kind === 'reprove') return 'It stays delivered, but the release waits until it is proven again.';
   if (w.kind === 'task') return held ? cap(held.toLowerCase()) + ' until it is done.' : 'Nothing waits for it.';
   if (w.kind === 'merge') return w.held.length ? cardsWord(w.held) + (w.held.length === 1 ? ' lands' : ' land') + ' once it is merged.' : 'Nothing else waits for it.';
   if (w.stop) { const n = w.held.length; return n ? plural(n, 'card') + ' in Ready and in work ' + (n === 1 ? 'waits' : 'wait') + ': ' + esc(heldText(w.held.slice(0, 3))) + (n > 3 ? ' and ' + (n - 3) + ' more' : '') + '.' : 'Nothing waits.'; }
@@ -2061,6 +2065,7 @@ function whyHtml(w) {
   if (w.kind === 'question' && w.parts && w.parts.complete && w.parts.context) return '<section class="sec"><h3 class="lbl">' + (w.tick ? 'Why' : 'What it is about') + '</h3><p data-k="ctx">' + esc(w.parts.context) + '</p></section>';
   if (w.kind === 'idea') return '<section class="sec"><h3 class="lbl">Why</h3><p data-k="idea-title">Card ' + esc(w.card) + ': ' + esc(w.title) + '</p>' + (w.why ? '<p class="muted" data-k="idea-why">' + esc(w.why) + '</p>' : '') + '</section>';
   if (w.kind === 'task') return '<section class="sec"><h3 class="lbl">Why</h3><p data-k="task-why">' + (w.plain ? 'Card ' + esc(w.task) + ': ' + esc(w.title) + '. ' : '') + esc(w.why || 'Only you can do it.') + (w.proposed ? ' <span class="muted">Proposed by ' + esc(whoText(w.by) || 'an agent') + '.</span>' : '') + '</p></section>';
+  if (w.kind === 'reprove') return '<section class="sec"><h3 class="lbl">Why</h3><p data-k="reprove-why">Requirement ' + esc(w.card) + ' was delivered, and a later change reached it: ' + esc(w.cause) + '. It waits for ' + esc(w.waitsFor) + '.</p></section>';
   if (w.kind === 'look') return '<section class="sec"><h3 class="lbl">Why</h3><p data-k="look-why">' + esc(w.title) + ' is done. Its result stays on the branch ' + esc(w.branch) + ' until you have looked at it.</p></section>';
   if (w.kind === 'merge') return '<section class="sec"><h3 class="lbl">Why</h3><p>Its checks passed and it can be merged' + (w.look ? ': ' + lookHtml(w.lookParts, w.look) : '') + '. Nobody merges it but you.</p></section>';
   if (w.stop === 'credit') { const h = w.hold, here = (iso) => (sameDay(ms(iso), now()) ? '' : dayLabel(ms(iso)) + ' ') + clock(ms(iso)); return '<section class="sec"><h3 class="lbl">Why</h3><p>' + esc(cap(String(h.unzoned || '').replace(/\{(since|next|to)\}/g, (all, k) => (h[k] ? here(h[k]) : all)))) + '.</p></section>'; }
@@ -3685,6 +3690,7 @@ function healthDetail(t) {
   if (t.id === 'outside') return items.length ? '<p style="font-size:13.5px">Commits on the target that no landing and no card carries:</p><ul class="hlist" style="margin-top:10px">' + items.map((c) => '<li><span class="mono" style="font-size:12px">' + esc(c.commit) + '</span><span>' + esc(c.subject || '') + (c.at ? ' <span class="muted">· ' + tc(c.at) + '</span>' : '') + '</span></li>').join('') + '</ul>' : hEmpty('Every commit belongs to a card.', 'The tool compares the target with the landings of the board.');
   if (t.id === 'seats') return '<p style="font-size:13.5px">The hub’s settings let ' + plural((d.indicator || {}).cap || 0, 'agent') + ' run at once on this machine, over every board it drives. A free seat goes to the waiting board that holds the fewest, then to the one that has waited longest.</p>' + (items.length ? '<ul class="hlist" style="margin-top:10px">' + items.map((w) => '<li><span class="mono" style="font-size:12px">' + esc(w.label) + (w.here ? ' (this board)' : '') + '</span><span>waits for a seat since ' + tc(w.since) + '</span></li>').join('') + '</ul>' : hEmpty('No board waits for a seat.', 'A board whose agents the limit holds back shows here.'));
   if (t.id === 'checkouts') return items.length ? '<p style="font-size:13.5px">Folders that T3 threads left in this repository and no batch names. Nothing is removed here.</p><ul class="hlist" style="margin-top:10px">' + items.map((c) => '<li><span class="mono" style="font-size:12px">' + esc(c.label) + '</span><span>' + esc(c.text) + '</span></li>').join('') + '</ul>' : hEmpty('No T3 checkout is left without a batch.', 'A T3 thread leaves its folder in this repository; the board lists each one that no batch names.');
+  if (t.id === 'push') { const x = d.indicator || {}, h = x.held; return '<p style="font-size:13.5px">' + esc(x.text || '') + '</p>' + (h ? '<div class="hitem" style="margin-top:10px"><h3>Held back since ' + tc(h.since) + ' · ' + plural(h.landings, 'landing') + (h.landings === 1 ? ' waits' : ' wait') + '</h3><p>GitHub does not answer whether the tests of the last push ended, so the engine does not push the newer work yet: ' + esc(h.said) + '. The push comes by itself once GitHub answers, and carries every landing that waits.</p></div>' : ''); }
   if (t.id === 'damaged') return '<p style="font-size:13.5px">The board is shown without these lines:</p><ul class="hlist" style="margin-top:10px">' + items.map((l) => '<li><span class="mono" style="font-size:12px">' + esc(l.file) + '</span><span>line ' + l.line + '</span></li>').join('') + '</ul>';
   if (t.id === 'stalled') return items.length ? items.map((b) => '<div class="hitem"><h3>' + aboutHtml(b.cards.map((c) => c.no), 'A batch') + ' <span class="muted mono" style="font-size:max(11.5px, var(--t-min, 0px))">' + esc(b.label + (b.worker ? ' · worker ' + b.worker : b.reviewer ? ' · reviewer ' + b.reviewer : '')) + '</span></h3><p>No agent, commit or event since ' + tc(b.since) + '</p><p>' + cardsInline(b.cards) + '</p></div>').join('') : hEmpty('Nothing has stalled.', plural(M().running.length, 'agent') + ' alive; every open batch moved recently or has a live agent.');
   return '';

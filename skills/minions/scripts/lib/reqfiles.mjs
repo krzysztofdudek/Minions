@@ -1,0 +1,396 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { parseArgs } from './args.mjs';
+import { Ctx } from './context.mjs';
+import { parseCriterion, criterionText } from './input.mjs';
+import { parseRef, refProblem } from './refs.mjs';
+import { agreedText, sameLine, byRank } from './state.mjs';
+import { Refusal, UsageError, plural, cut } from './util.mjs';
+import { linesText } from './sources.mjs';
+import * as B from './cmd-board.mjs';
+import * as S from './sources.mjs';
+
+const NONE = 'nothing is recorded';
+const KEYS = ['no', 'title', 'stage', 'parent', 'tags', 'refs', 'change'];
+const SECTIONS = ['For the owner', 'Why', 'Criteria', 'Quotes', 'Document'];
+const live = (c) => c.mark !== 'dropped';
+
+function dirArg(ctx, verb) {
+  const raw = ctx.args.pos[1];
+  if (!raw) throw new UsageError(`requirements ${verb} needs the folder of the files`, `${ctx.m} requirements ${verb} <folder>${verb === 'import' ? ' [--dry]' : ''}`);
+  return path.resolve(ctx.cwd, raw);
+}
+
+// what a requirement reads with the edits that wait on it applied: the files hold the text a change proposed, so that importing them again files it no second time
+function effective(b, card) {
+  const changes = b.pendingChanges(card.id).filter((ch) => ch.what === 'edit' && ch.set);
+  return { ...card, ...Object.assign({}, ...changes.map((ch) => ch.set)), change: changes.at(-1) ?? null };
+}
+
+function stageOf(b, c) {
+  const stage = b.requirementStage(c) ?? b.column(c);
+  return b.column(c) === 'considering' ? `${stage}, in consideration` : stage;
+}
+
+export function fileName(c) {
+  const title = c.title.replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim();
+  return `${c.no} ${cut(title, 80).replace(/…$/, '').replace(/[ .]+$/, '')}.md`;
+}
+
+export function fileText(b, card) {
+  const c = effective(b, card);
+  const parents = b.requirementsOf(card).map((r) => r.no);
+  const head = [
+    `no: ${card.no}`,
+    `title: ${c.title}`,
+    `stage: ${stageOf(b, card)}`,
+    ...(parents.length ? [`parent: ${parents.join(' ')}`] : []),
+    ...(c.tags.length ? [`tags: ${c.tags.join(' ')}`] : []),
+    ...(c.refs.length ? [`refs: ${c.refs.join(' ')}`] : []),
+    ...(c.change ? [`change: C${c.change.no}`] : []),
+  ];
+  const out = ['---', ...head, '---'];
+  const section = (name, body) => out.push('', `## ${name}`, '', body);
+  if (c.plain) section('For the owner', c.plain);
+  if (c.why) section('Why', c.why);
+  if (c.criteria.length) section('Criteria', c.criteria.map((x) => `- ${criterionText(x)}`).join('\n'));
+  const quotes = (card.quotes ?? []).filter((q) => q.lines.length).flatMap((q) => q.lines.map((n, i) => `- ${q.ref}#${n} · ${String(q.text[i] ?? '').trim()}`));
+  if (quotes.length) section('Quotes', quotes.join('\n'));
+  if (c.doc) section('Document', c.doc);
+  return `${out.join('\n')}\n`;
+}
+
+function treeCards(b) {
+  return [...b.cards.values()].filter((c) => c.kind === 'requirement' && live(c)).sort(byRank);
+}
+
+function mdFiles(dir) {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir).filter((f) => f.endsWith('.md') && fs.statSync(path.join(dir, f)).isFile()).sort();
+}
+
+function headerNo(text) {
+  const m = String(text).match(/^---\n(?:.*\n)*?no:[ \t]*(\d+)[ \t]*\n/);
+  return m ? Number(m[1]) : null;
+}
+
+export function cmdExport(ctx) {
+  const dir = dirArg(ctx, 'export');
+  const b = ctx.board();
+  if (fs.existsSync(dir) && !fs.statSync(dir).isDirectory()) throw new Refusal(`${dir} is a file, not a folder; ${NONE}`, ctx.retry());
+  fs.mkdirSync(dir, { recursive: true });
+  const cards = treeCards(b);
+  const names = new Map(cards.map((c) => [fileName(c), c]));
+  const byNo = new Map(cards.map((c) => [c.no, c]));
+  let written = 0;
+  let same = 0;
+  const removed = [];
+  const fresh = [];
+  for (const f of mdFiles(dir)) {
+    if (names.has(f)) continue;
+    const no = headerNo(fs.readFileSync(path.join(dir, f), 'utf8'));
+    if (no == null) {
+      fresh.push(f);
+      continue;
+    }
+    if (byNo.has(no) || b.find('card', no)) {
+      fs.rmSync(path.join(dir, f));
+      removed.push(f);
+    }
+  }
+  for (const [name, c] of names) {
+    const file = path.join(dir, name);
+    const text = fileText(b, c);
+    if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === text) {
+      same++;
+      continue;
+    }
+    fs.writeFileSync(file, text);
+    written++;
+  }
+  if (ctx.json) return { dir, requirements: cards.length, written, unchanged: same, removed, new: fresh };
+  ctx.out(`exported ${plural(cards.length, 'requirement')} to ${dir}: ${written} written, ${same} unchanged${removed.length ? `, ${removed.length} removed (a requirement renamed or dropped): ${removed.join(', ')}` : ''}`);
+  if (fresh.length) ctx.out(`left as they are, with no number yet, for an import to file: ${fresh.join(', ')}`);
+}
+
+function parseFile(name, text) {
+  const errs = [];
+  const err = (line, what) => errs.push(`${name}:${line}: ${what}`);
+  const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
+  const head = {};
+  if (lines[0] !== '---') return { errors: [`${name}:1: a file starts with a header between two lines of ---`] };
+  let i = 1;
+  for (; i < lines.length && lines[i] !== '---'; i++) {
+    const m = lines[i].match(/^([a-z]+):[ \t]*(.*)$/);
+    if (!m) {
+      if (lines[i].trim()) err(i + 1, `"${cut(lines[i], 60)}" is no header line <key>: <value>`);
+      continue;
+    }
+    if (!KEYS.includes(m[1])) err(i + 1, `${m[1]} is no header key: ${KEYS.join(', ')}`);
+    else if (m[1] in head) err(i + 1, `${m[1]} is given twice`);
+    else head[m[1]] = m[2].trim();
+  }
+  if (i >= lines.length) return { errors: [`${name}: the header has no closing line ---`] };
+  const sections = {};
+  let current = null;
+  for (i++; i < lines.length; i++) {
+    const l = lines[i];
+    const m = current !== 'Document' && l.match(/^## (.+?)\s*$/);
+    if (m) {
+      if (!SECTIONS.includes(m[1])) err(i + 1, `${m[1]} is no section: ${SECTIONS.join(', ')}`);
+      else if (m[1] in sections) err(i + 1, `the section ${m[1]} is given twice`);
+      current = m[1];
+      sections[current] = { line: i + 1, lines: [] };
+      continue;
+    }
+    if (!current) {
+      if (l.trim()) err(i + 1, 'text before the first section: it goes under a ## heading');
+      continue;
+    }
+    sections[current].lines.push(l);
+  }
+  const body = (k) => {
+    const s = sections[k];
+    if (!s) return null;
+    const ls = [...s.lines];
+    while (ls.length && !ls[0].trim()) ls.shift();
+    while (ls.length && !ls.at(-1).trim()) ls.pop();
+    return ls.length ? ls.join('\n') : null;
+  };
+  const list = (k, each) => {
+    const s = sections[k];
+    if (!s) return [];
+    const out = [];
+    s.lines.forEach((l, j) => {
+      if (!l.trim()) return;
+      const m = l.match(/^- (.+)$/);
+      if (!m) return err(s.line + j + 1, `a line of ${k} is a list item "- …"`);
+      const got = each(m[1].trim(), s.line + j + 1);
+      if (got) out.push(got);
+    });
+    return out;
+  };
+  const no = head.no ? Number(head.no) : null;
+  if (head.no && !/^\d+$/.test(head.no)) err(2, `no: ${head.no} is no card number`);
+  if (!head.title) errs.push(`${name}: the header has no title`);
+  const parents = (head.parent ?? '').split(/\s+/).filter(Boolean);
+  for (const p of parents) if (!/^\d+$/.test(p)) errs.push(`${name}: parent ${p} is no card number`);
+  const refs = (head.refs ?? '').split(/\s+/).filter(Boolean);
+  for (const r of refs) if (refProblem(r)) errs.push(`${name}: refs: ${refProblem(r)}`);
+  const criteria = list('Criteria', (t) => t);
+  const quotes = list('Quotes', (t, line) => {
+    const m = t.match(/^(\S+)#(\d+)(?: · (.*))?$/);
+    const r = m && parseRef(m[1]);
+    if (!r) return err(line, `a quote reads "- <system>:<key>#<line> · <the text of that line>", got "${cut(t, 60)}"`);
+    return { ref: r.ref, n: Number(m[2]), text: m[3] ?? '', line };
+  });
+  return {
+    errors: errs, name, no, change: head.change ?? null,
+    title: head.title ?? '', parents: parents.map(Number), tags: (head.tags ?? '').split(/\s+/).filter(Boolean), refs: refs.map((r) => parseRef(r)?.ref ?? r),
+    plain: body('For the owner'), why: body('Why'), criteria, quotes, doc: body('Document'),
+  };
+}
+
+function quotesByRef(list) {
+  const out = new Map();
+  for (const q of list) (out.get(q.ref) ?? out.set(q.ref, []).get(q.ref)).push(q);
+  return out;
+}
+
+const same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+const crit = (landCheck) => (t) => criterionText(parseCriterion(t, landCheck).c);
+
+// what one file asks of the board: the steps, each a command with its arguments, and the errors that stop the import before anything is recorded
+function planFile(ctx, f, cards) {
+  const b = ctx.board();
+  const errors = [];
+  const norm = crit(b.config.landCheck());
+  for (const p of f.parents) {
+    const r = b.find('card', p);
+    if (!r || r.kind !== 'requirement' || !live(r)) errors.push(`${f.name}: parent ${p} is no requirement on the board: file it first`);
+  }
+  const card = f.no != null ? cards.get(f.no) : null;
+  if (f.no != null && !card) errors.push(`${f.name}: no requirement ${f.no} is on the board${b.find('card', f.no) ? ` (card ${f.no} is no requirement, or it is dropped)` : ''}`);
+  const quotes = quotesByRef(f.quotes);
+  const quoteSteps = (no, had) => {
+    const steps = [];
+    const refs = new Set([...quotes.keys(), ...had.keys()]);
+    for (const ref of [...refs].sort()) {
+      const want = (quotes.get(ref) ?? []).map((q) => q.n).sort((x, y) => x - y);
+      const was = had.get(ref);
+      if (was && same(want, was.lines)) {
+        for (const q of quotes.get(ref)) {
+          const t = was.text[was.lines.indexOf(q.n)];
+          if (sameLine(q.text) !== sameLine(t)) errors.push(`${f.name}:${q.line}: ${ref}#${q.n} reads "${cut(String(t).trim(), 60)}" where the board quotes it, not "${cut(q.text, 60)}"`);
+        }
+        continue;
+      }
+      if (!want.length) {
+        steps.push({ argv: ['quote', String(no), `${ref}#none`], says: `quote nothing of ${ref} any more` });
+        continue;
+      }
+      const copy = b.sources.get(ref)?.copies.at(-1);
+      if (!copy) {
+        errors.push(`${f.name}: no copy of ${ref} is kept, so nothing of it can be quoted: ${ctx.m} source ${ref} --file <path>`);
+        continue;
+      }
+      for (const q of quotes.get(ref)) {
+        const t = copy.lines[q.n - 1];
+        if (t == null) errors.push(`${f.name}:${q.line}: the copy of ${ref} of ${copy.day} has ${plural(copy.lines.length, 'line')}, not ${q.n}`);
+        else if (sameLine(q.text) !== sameLine(t)) errors.push(`${f.name}:${q.line}: line ${q.n} of the copy of ${ref} of ${copy.day} reads "${cut(t.trim(), 60)}", not "${cut(q.text, 60)}"`);
+      }
+      steps.push({ argv: ['quote', String(no), `${ref}#${want.join(',')}`], says: `quote ${ref}, ${linesText(want)}` });
+    }
+    return steps;
+  };
+  if (f.no == null) {
+    if (f.plain == null) errors.push(`${f.name}: a new requirement needs its line for the owner, under ## For the owner`);
+    const argv = ['add', f.title, '--kind', 'requirement'];
+    if (f.plain != null) argv.push(`--plain=${f.plain}`);
+    if (f.why != null) argv.push(`--why=${f.why}`);
+    for (const c of f.criteria) argv.push(`--c=${c}`);
+    for (const p of f.parents) argv.push(`--from=${p}`);
+    for (const t of f.tags) argv.push(`--tag=${t}`);
+    for (const r of f.refs) argv.push(`--ref=${r}`);
+    if (f.doc != null) argv.push('--doc=-');
+    const steps = [{ argv, stdin: f.doc ?? '', says: `file the new requirement "${cut(f.title, 60)}"${f.parents.length ? ` under ${f.parents.join(' ')}` : ''}, into consideration`, adds: true }];
+    steps.push(...quoteSteps('{no}', new Map()));
+    return { file: f, card: null, steps, errors };
+  }
+  if (!card) return { file: f, card: null, steps: [], errors };
+  const c = effective(b, card);
+  if (f.change) {
+    const ch = [...b.changes.values()].find((x) => `C${x.no}` === f.change);
+    if (ch?.dropped && ch.on === card.id && ch.set && Object.entries(ch.set).every(([k, v]) => same(k === 'criteria' ? f.criteria.map(norm) : f[k] ?? null, k === 'criteria' ? v.map(criterionText) : v ?? null))) {
+      return { file: f, card, steps: [], errors, note: `${f.name}: ${f.change} was dropped, and the file still holds what it proposed: export again to take the board's text` };
+    }
+  }
+  const argv = ['edit', String(card.no)];
+  const parts = [];
+  if (f.title !== c.title) (argv.push(`--title=${f.title}`), parts.push('title'));
+  if ((f.plain ?? null) !== (c.plain ?? null)) (argv.push(`--plain=${f.plain ?? ''}`), parts.push('plain line'));
+  if ((f.why ?? null) !== (c.why ?? null)) (argv.push(`--why=${f.why ?? ''}`), parts.push('why'));
+  if (!same(f.criteria.map(norm), c.criteria.map(criterionText))) {
+    if (f.criteria.length) for (const x of f.criteria) argv.push(`--replace-c=${x}`);
+    else errors.push(`${f.name}: requirement ${card.no} has criteria and the file none: a requirement keeps at least one once it has some`);
+    parts.push('criteria');
+  }
+  let stdin = '';
+  if ((f.doc ?? null) !== (c.doc ?? null)) {
+    if (f.doc == null) errors.push(`${f.name}: requirement ${card.no} has a document and the file none: an import does not take a document away`);
+    else (argv.push('--doc=-'), (stdin = f.doc), parts.push('document'));
+  }
+  if (!same([...f.tags].sort(), [...c.tags].sort())) {
+    if (f.tags.length) for (const t of f.tags) argv.push(`--tag=${t}`);
+    else errors.push(`${f.name}: requirement ${card.no} has tags and the file none: an import does not take every tag away`);
+    parts.push('tags');
+  }
+  if (!same([...f.refs].sort(), [...c.refs].sort())) {
+    if (f.refs.length) for (const r of f.refs) argv.push(`--replace-ref=${r}`);
+    else for (const r of c.refs) argv.push(`--unref=${r}`);
+    parts.push('references');
+  }
+  const was = b.requirementsOf(card).map((r) => r.no);
+  const added = f.parents.filter((p) => !was.includes(p));
+  const gone = was.filter((p) => !f.parents.includes(p));
+  for (const p of added) argv.push(`--from=${p}`);
+  for (const p of gone) argv.push(`--unfrom=${p}`);
+  if (added.length || gone.length) parts.push('parents');
+  const steps = [];
+  if (parts.length) {
+    const text = card.accepted && agreedText({ ...card, title: f.title, plain: f.plain, criteria: f.criteria.map((x) => parseCriterion(x, b.config.landCheck()).c), doc: f.doc ?? card.doc }) !== agreedText(c);
+    steps.push({ argv, stdin, says: `edit ${card.no}: ${parts.join(', ')}${text ? ', filed as a change for the owner, since it is agreed' : ''}` });
+  }
+  steps.push(...quoteSteps(card.no, new Map((card.quotes ?? []).filter((q) => q.lines.length).map((q) => [q.ref, q]))));
+  return { file: f, card, steps, errors };
+}
+
+function readFiles(ctx, dir) {
+  if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) throw new Refusal(`${dir} is no folder; ${NONE}`, ctx.cmd(`requirements export ${dir}`));
+  const files = mdFiles(dir).map((name) => parseFile(name, fs.readFileSync(path.join(dir, name), 'utf8')));
+  const errors = files.flatMap((f) => f.errors);
+  const seen = new Map();
+  for (const f of files) {
+    if (f.no == null) continue;
+    if (seen.has(f.no)) errors.push(`${f.name}: no: ${f.no} is also the number of ${seen.get(f.no)}`);
+    else seen.set(f.no, f.name);
+  }
+  return { files, errors };
+}
+
+const BOOLEANS = { add: ['top', 'done', 'again', 'once'], edit: [], quote: [], consider: ['back'] };
+const RUN = { add: (x) => B.cmdAdd(x), edit: (x) => B.cmdEdit(x), quote: (x) => S.cmdQuote(x), consider: (x) => B.cmdConsider(x) };
+
+function runStep(ctx, argv, stdin = '') {
+  const [command, ...rest] = argv;
+  const by = ctx.args.has('by') ? ['--by', ctx.args.get('by')] : [];
+  const sub = new Ctx({ args: parseArgs([...rest, ...by], new Set(BOOLEANS[command])), cwd: ctx.cwd, env: ctx.env, stdin: () => stdin, command });
+  sub.root = ctx.root;
+  sub.importing = true;
+  const result = RUN[command](sub);
+  ctx.invalidate();
+  return { result, lines: sub.lines.filter((l) => !l.startsWith('read as:') && !l.startsWith('next:')) };
+}
+
+export function cmdImport(ctx) {
+  const dir = dirArg(ctx, 'import');
+  const dry = ctx.args.bool('dry');
+  if (ctx.args.has('words')) throw new Refusal(`an import files changes and new requirements for the owner to agree, and agrees nothing itself: run it without --words, then his words apply each change (${ctx.m} change apply <C> --words "…") or accept each new requirement (${ctx.m} accept <card> --words "…"); ${NONE}`, ctx.retry('', { drop: ['words'] }));
+  const { files, errors } = readFiles(ctx, dir);
+  const b = ctx.board();
+  const cards = new Map(treeCards(b).map((c) => [c.no, c]));
+  const plans = files.filter((f) => !f.errors.length).map((f) => planFile(ctx, f, cards));
+  errors.push(...plans.flatMap((p) => p.errors));
+  const inFiles = new Set(files.map((f) => f.no).filter((n) => n != null));
+  const missing = [...cards.values()].filter((c) => !inFiles.has(c.no));
+  const notes = [...plans.map((p) => p.note).filter(Boolean), ...(missing.length ? [`no file for ${plural(missing.length, 'requirement')} on the board: ${missing.map((c) => c.no).join(' ')}; an import never drops one (${ctx.m} drop <card> --why "…" --words "…")`] : [])];
+  const acting = plans.filter((p) => p.steps.length);
+  if (errors.length) {
+    if (ctx.json) return { dir, errors, steps: [], recorded: false };
+    errors.forEach((l) => ctx.out(l));
+    throw new Refusal(`the files and the board disagree in ${plural(errors.length, 'place')} the import cannot settle; ${NONE}`, `do: mend the files named above, then ${ctx.retry()}`);
+  }
+  if (dry) {
+    if (ctx.json) return { dir, steps: acting.map((p) => ({ file: p.file.name, card: p.card?.no ?? null, says: p.steps.map((s) => s.says) })), notes, recorded: false };
+    ctx.out(acting.length ? `${plural(files.length, 'file')} read; ${plural(acting.length, 'file')} ${acting.length === 1 ? 'differs' : 'differ'} from the board:` : `${plural(files.length, 'file')} read: the files and the board agree`);
+    for (const p of acting) for (const s of p.steps) ctx.out(`- ${p.file.name}: ${s.says}`);
+    notes.forEach((l) => ctx.out(l));
+    ctx.out(`--dry: ${NONE}`);
+    return;
+  }
+  const done = [];
+  for (const p of acting) {
+    let no = p.card?.no ?? null;
+    for (const s of p.steps) {
+      const argv = s.argv.map((x) => (x === '{no}' ? String(no) : x));
+      let got;
+      try {
+        got = runStep(ctx, argv, s.stdin);
+      } catch (e) {
+        if (!(e instanceof Refusal || e instanceof UsageError)) throw e;
+        done.forEach((l) => ctx.out(l));
+        ctx.out(`${p.file.name}: ${s.says}: refused: ${e.message}`);
+        throw new Refusal(`the import stopped at ${p.file.name}: what is listed above it is recorded, and an import of the same files goes on from there`, `do: mend ${p.file.name} or the board, then ${ctx.retry()}`);
+      }
+      if (s.adds) {
+        no = got.result.cards[0];
+        const c = ctx.board().find('card', no);
+        if (ctx.board().column(c) === 'ideas') got.lines.push(...runStep(ctx, ['consider', String(no), '--note=filed by an import of requirement files']).lines);
+      }
+      done.push(...got.lines.map((l) => `${p.file.name}: ${l}`));
+    }
+    const nb = ctx.board();
+    const now = nb.find('card', no);
+    const text = fileText(nb, now);
+    fs.rmSync(path.join(dir, p.file.name));
+    fs.writeFileSync(path.join(dir, fileName(now)), text);
+  }
+  const left = readFiles(ctx, dir);
+  const after = new Map(treeCards(ctx.board()).map((c) => [c.no, c]));
+  const still = left.files.map((f) => planFile(ctx, f, after)).filter((p) => p.steps.length || p.errors.length);
+  if (ctx.json) return { dir, done, notes, agree: !still.length, recorded: true };
+  done.forEach((l) => ctx.out(l));
+  if (!acting.length) ctx.out(`${plural(files.length, 'file')} read: the files and the board agree; ${NONE}`);
+  else ctx.out(still.length ? `the files and the board still differ in ${still.map((p) => p.file.name).join(', ')}` : `imported ${plural(acting.length, 'file')}: the files and the board agree, each file it acted on written again as an export writes it`);
+  notes.forEach((l) => ctx.out(l));
+}

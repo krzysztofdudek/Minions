@@ -16,7 +16,7 @@ import { cut, short, secs, pidAlive, nowIso, Refusal, plural, lineDiff, dirLock,
 import { byRank, builtToEarlier, blockerText, agreedText, isProposal } from './state.mjs';
 
 const DIFF_LINES = 40;
-import { reachText, classText, askedTo, requirementText, notToWorker } from './cmd-board.mjs';
+import { reachText, classText, askedTo, requirementText, notToWorker, deliveryJson, reproveCause, reproveWaits } from './cmd-board.mjs';
 import { PICK_ROLES, pickText } from './agents.mjs';
 import { partsJson, partsLines } from './asked.mjs';
 import { lastLine } from './agentlog.mjs';
@@ -41,7 +41,7 @@ import { untilText } from './later.mjs';
 import { pruningLines, pruningJson, pruningRow, stageText, hangsText, proposalWait, proposalTitle } from './requirements.mjs';
 import { changeLines, changeJson, changeRow, keepable, touchOf, touchLines, countsText } from './changes.mjs';
 import { showSource, originLines, originJson, sourceRows } from './sources.mjs';
-import { questionSay, tickSay, ideaSay, taskSay, mergeSay, changeSay, laterSay, lookSay, sayLine } from './foryou.mjs';
+import { questionSay, tickSay, ideaSay, taskSay, mergeSay, changeSay, laterSay, lookSay, reproveSay, sayLine } from './foryou.mjs';
 import { saidToday } from './filed.mjs';
 import { planText, changesText, LEVELS } from './planview.mjs';
 import { treeJson } from './worktree.mjs';
@@ -198,7 +198,8 @@ export function ownJson(b) {
 export function ownerCounts(b) {
   const qs = b.ownerQuestions();
   const m = merges(b);
-  return { own: ownTasks(b).length, questions: qs.length, onDefault: qs.filter((q) => q.default).length, merges: m.count, mergeAreas: m.areas.length, ideas: ownerIdeas(b).length };
+  const reprove = requirementRows(b).filter((x) => x.state.reprove && reproveNeeds(x.state)).length;
+  return { own: ownTasks(b).length, questions: qs.length, onDefault: qs.filter((q) => q.default).length, merges: m.count, mergeAreas: m.areas.length, ideas: ownerIdeas(b).length, reprove };
 }
 
 function laterCandidates(b) {
@@ -365,6 +366,7 @@ export function digest(ctx, { withRules = true } = {}) {
   const unwritten = writeUpItems(ctx).length;
   if (o.questions || unwritten) op.push(`${plural(o.questions, 'question')} written${o.onDefault ? ` (${o.onDefault} running on ${o.onDefault > 1 ? 'their defaults' : 'its default'})` : ''}`, `${plural(unwritten, 'thing')} to write up`);
   if (o.ideas) op.push(`${plural(o.ideas, 'idea')} to accept or put away`);
+  if (o.reprove) op.push(`${plural(o.reprove, 'delivered requirement')} to re-prove by your tick or a look`);
   if (o.own) op.push(plural(o.own, 'task of your own', 'tasks of your own'));
   if (o.merges) op.push(mergesText(merges(b)));
   if (op.length) lines.push(`on the owner: ${op.join(' · ')}     → ${ctx.m} owner`);
@@ -406,10 +408,17 @@ export function digest(ctx, { withRules = true } = {}) {
   return { lines, moves, counts: k, owner: o, health: h, reviews, outside, owed: openDuties(b).length, handed };
 }
 
-function requirementEvidence(b, card) {
+function requirementEvidence(ctx, card) {
+  const b = ctx.board();
   return b.requirementState(card).own.items.map((it) => {
     const t = criterionText(it.c);
-    if (it.c.by === 'run') return it.ok ? { level: 'seen', text: `${t}: R${it.run.no} ${it.check} green on the target at ${short(it.run.commit)}` } : { level: 'pending', text: `${t}: a green run of ${it.check ?? 'a check'} on the target, after its cards are done and cutting it is finished` };
+    if (it.c.by === 'run' && it.tests?.length) {
+      const named = it.tests.map((p) => `P${p.no}`).join(' and ');
+      return it.ok ? { level: 'seen', text: `${t}: its test ${named} green on the target at ${short(it.run.commit)} (R${it.run.no})` } : { level: 'pending', text: `${t}: its test ${named} green on the target, after its cards are done and cutting it is finished` };
+    }
+    if (it.c.by === 'run' && it.untested && !it.suite) return { level: 'pending', text: `${t}: no test of its own: ${ctx.m} probe ${card.no} "<a command that runs only its test>" --criterion ${it.index + 1}` };
+    if (it.c.by === 'run' && it.ok) return { level: 'seen', text: `${t}: R${it.run.no} ${it.check} green on the target at ${short(it.run.commit)}, proven by the whole suite only: no test of its own (${ctx.m} probe ${card.no} "<a command that runs only its test>" --criterion ${it.index + 1})` };
+    if (it.c.by === 'run') return { level: 'pending', text: `${t}: a green run of ${it.check ?? 'a check'} on the target, after its cards are done and cutting it is finished; no test of its own` };
     if (it.c.by === 'see') return it.ok ? { level: 'said', text: `${t}: seen by ${it.see.by}${it.see.note ? `: ${cut(it.see.note, 80)}` : ''}` } : { level: 'pending', text: `${t}: someone looks at the target, after its cards are done and cutting it is finished` };
     return { level: it.ok ? 'said' : 'pending', text: `${t}${it.ok ? ': ticked by the owner' : ''}` };
   });
@@ -448,7 +457,7 @@ export function requirementLines(ctx, c) {
 
 export function evidence(ctx, card) {
   const b = ctx.board();
-  if (card.kind === 'requirement') return requirementEvidence(b, card);
+  if (card.kind === 'requirement') return requirementEvidence(ctx, card);
   const st = b.cardStatus(card);
   const ev = [];
   for (const it of st.items) {
@@ -674,7 +683,7 @@ export function cmdShow(ctx) {
       for (const r of c.returns) out.push(`returned by the owner: "${r.words ?? r.why}"`);
       if (c.mark) out.push(`${c.mark}${c.markWhy ? `: ${c.markWhy}` : ''}`);
       if (c.doc) out.push(`document (${plural(c.doc.length, 'character')}):`, ...c.doc.split('\n').map((l) => `  ${l}`.trimEnd()));
-      json = { ...json, ...cardJson(ctx, c), holder, changelog: changelogJson(c), decisions: decisionsAboutJson(b, c), difficulty: c.difficulty, pick: c.pick ?? null, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null, stage: b.requirementStage(c), ownRequirement: b.boundaryOf(c).own, origin: originJson(b, c), pruned: b.prunedBy(c).map((p) => `X${p.no}`), places };
+      json = { ...json, ...cardJson(ctx, c), holder, changelog: changelogJson(c), decisions: decisionsAboutJson(b, c), difficulty: c.difficulty, pick: c.pick ?? null, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null, stage: b.requirementStage(c), ownRequirement: b.boundaryOf(c).own, origin: originJson(b, c), pruned: b.prunedBy(c).map((p) => `X${p.no}`), places, delivery: c.kind === 'requirement' ? deliveryJson(b.requirementState(c)) : null };
       break;
     }
     case 'batch': {
@@ -1101,7 +1110,7 @@ export function intakeOut(ctx, b, { sentences = Infinity } = {}) {
   return [`${i.label}: ${parts.join(' · ')}${undo}`, ...rules, ...shown.map((l) => `  ${l.text}`), ...(more ? [`  …and ${more} more: ${ctx.m} owner`] : [])];
 }
 
-const OWNER_KIND_ORDER = { question: 0, merge: 1, look: 2, idea: 3, change: 4 };
+const OWNER_KIND_ORDER = { question: 0, merge: 1, look: 2, reprove: 3, idea: 4, change: 5 };
 
 export const SAYS = 'he answers an agent with: ';
 
@@ -1125,6 +1134,31 @@ function shownItem(ctx, { card: c, batch: x }) {
   return { kind: 'look', item: name, label: name, name, say: lookSay(name), title: c.title, default: null, options: [], since: c.landed.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, branch, links, line: `${name} · shown result · ${c.title} · on the branch ${branch}${links.length ? ` · to look at: ${links.join(' ')}` : ''}`, cmd: `${ctx.m} see ${c.no} --note "…" --words "…"` };
 }
 
+// a delivered requirement that a landing reached waits on a person when one of its own criteria needs his tick or a look; one that only its [run] checks prove again waits on nobody
+export function reproveNeeds(r) {
+  const open = r.reprove.own.items.filter((x) => !x.ok);
+  const tick = !r.reprove.own.items.length || open.some((x) => x.c.by === 'owner');
+  const look = open.some((x) => x.c.by === 'see');
+  return tick || look ? { tick, look } : null;
+}
+
+export function reproveWaitText(needs) {
+  return needs.tick && needs.look ? 'your tick, or a look and your tick' : needs.tick ? 'your tick' : 'a look';
+}
+
+function reproveItems(ctx) {
+  const b = ctx.board();
+  return requirementRows(b).filter((x) => x.state.reprove).flatMap(({ card: c, state: r }) => {
+    const needs = reproveNeeds(r);
+    if (!needs) return [];
+    const name = String(c.no);
+    const cmd = needs.tick ? `${ctx.m} tick ${c.no} --words "…"` : `${ctx.m} see ${c.no} --note "<what you looked at>"`;
+    return [{ kind: 'reprove', item: name, label: name, name, say: reproveSay(name, needs), needs: [...(needs.tick ? ['tick'] : []), ...(needs.look ? ['look'] : [])], waitsFor: reproveWaitText(needs), title: c.title, cause: reproveCause(r.reprove), default: null, options: [], since: r.reprove.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no,
+      line: `${name} · delivered requirement to re-prove, waits for ${reproveWaitText(needs)} · ${c.title} · ${reproveCause(r.reprove)} · its criteria: ${reproveWaits(r).join(', ')}`,
+      cmd, partLines: [`or, if it no longer holds: ${ctx.m} return ${c.no} --words "…"`] }];
+  });
+}
+
 export function ownerItems(ctx) {
   const b = ctx.board();
   const items = [];
@@ -1143,6 +1177,7 @@ export function ownerItems(ctx) {
     items.push({ kind: 'merge', item: `B${x.no}`, label: `B${x.no}`, name: `B${x.no}`, say: mergeSay(`B${x.no}`), title: `${prTitle(x.pr.url)} can be merged (B${x.no})`, url: x.pr.url, base: x.pr.base ?? b.branchOf(x.repo ?? null), default: null, options: [], since: look.at, holds: cards.length, exhibits: [], ref: x.id, cards, by: look.tool ? 'the tool' : look.by, card: null, look: lookText(b, look), lookParts: lookParts(look), line: `B${x.no} (card${cards.length > 1 ? 's' : ''} ${cards.join(' ')}) can be merged: ${x.pr.url}${(x.pr.base ?? b.branchOf(x.repo ?? null)) !== b.branchOf(x.repo ?? null) ? ` into ${x.pr.base}` : ''} · ${lookText(b, look)}`, cmd: `merge it on the forge; the tool lands it when it finds the work${b.engine.on ? '' : `: ${ctx.m} land B${x.no}`}` });
   }
   for (const x of shownLooks(b)) items.push(shownItem(ctx, x));
+  items.push(...reproveItems(ctx));
   for (const ch of ownerChanges(b)) {
     const t = touchOf(b, ch);
     const name = `C${ch.no}`;
@@ -1160,7 +1195,8 @@ export function ownerItems(ctx) {
 const COUNTED = {
   config: ['setting'], 'card.add': ['card'], 'card.accept': ['acceptance'], 'card.consider': ['consideration'], 'card.mark': ['card mark'], 'card.rank': ['card move'], 'card.edit': ['card edit'],
   'card.return': ['card sent back', 'cards sent back'], 'card.done': ['done declaration'], 'card.see': ['look'], decision: ['rule'], 'decision.narrow': ['narrowed rule'], answer: ['answer'], later: ['item put off', 'items put off'], 'later.back': ['item brought back', 'items brought back'], 'answer.act': ['act on an answer', 'acts on answers'], tick: ['tick'],
-  tag: ['tag change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'owed.line': ['line of what is owed outside', 'lines of what is owed outside'], 'probe.add': ['probe'], 'probe.retire': ['retired probe'], 'probe.repair': ['probe changed in place', 'probes changed in place'], 'probe.move': ['probe moved to a new file', 'probes moved to new files'], 'probe.unretire':['probe back on guard', 'probes back on guard'], 'probe.exclusive': ['change to how a probe runs', 'changes to how probes run'], exhibit: ['exhibit'], 'card.said': ['result from another board', 'results from another board'], 'card.origin': ['card sent back by another board', 'cards sent back by another board'], 'card.sent': ['hand-over to another board', 'hand-overs to another board'], 'card.handed': ['hand-over from another board', 'hand-overs from another board'], 'card.source': ['reading of a Jarl issue', 'readings of Jarl issues'],
+  tag: ['tag change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'owed.line': ['line of what is owed outside', 'lines of what is owed outside'], 'probe.add': ['probe'], 'probe.retire': ['retired probe'], 'probe.repair': ['probe changed in place', 'probes changed in place'], 'probe.move': ['probe moved to a new file', 'probes moved to new files'], 'probe.unretire':['probe back on guard', 'probes back on guard'], 'probe.attach': ['card joined a probe', 'cards joined a probe'], 'probe.detach': ['card left a probe', 'cards left a probe'], 'probe.exclusive': ['change to how a probe runs', 'changes to how probes run'], exhibit: ['exhibit'], 'card.said': ['result from another board', 'results from another board'], 'card.origin': ['card sent back by another board', 'cards sent back by another board'], 'card.sent': ['hand-over to another board', 'hand-overs to another board'], 'card.handed': ['hand-over from another board', 'hand-overs from another board'], 'card.source': ['reading of a Jarl issue', 'readings of Jarl issues'],
+  init: ['board set up', 'boards set up'], 'batch.cancel': ['batch cancelled', 'batches cancelled'], 'batch.fail': ['batch failed', 'batches failed'], 'change.apply': ['change applied', 'changes applied'], run: ['check run', 'check runs'], prune: ['pruning', 'prunings'], 'prune.accept': ['pruning put in force', 'prunings put in force'], 'source.override': ['override of one source by another', 'overrides of one source by another'], 'source.under': ['source put under another', 'sources put under another'], release: ['release', 'releases'],
 };
 
 export function actsText(what) {
@@ -1185,7 +1221,7 @@ function ownWaiting(ctx, t) {
   return { kind: 'task', item: String(c.no), label: String(c.no), name: String(c.no), say: taskSay(String(c.no), t.proposed), title: c.title, plain: c.plain ?? null, proposed: t.proposed, default: null, options: [], since: c.at, holds: t.holds.length, exhibits: [], ref: c.id, cards: [c.no], by: c.by, card: c.no, line: ownTaskLine(ctx, t), cmd };
 }
 
-const NAME_KIND = { question: 'question', tick: 'tick', merge: 'pull request to merge', look: 'shown result', idea: 'idea', change: 'change above', task: 'own task' };
+const NAME_KIND = { question: 'question', tick: 'tick', merge: 'pull request to merge', look: 'shown result', reprove: 'requirement to re-prove', idea: 'idea', change: 'change above', task: 'own task' };
 
 function namedText(x) {
   return `${x.name} ${x.kind} "${cut(x.title, 50)}"${x.said ? ` (${x.said})` : ''}`;
@@ -1193,7 +1229,7 @@ function namedText(x) {
 
 export function ownerNames(ctx) {
   const b = ctx.board();
-  return [...ownerItems(ctx), ...ownTasks(b).map((t) => ownWaiting(ctx, t))].map((it) => ({ name: it.name, kind: NAME_KIND[it.tick ? 'tick' : it.kind], title: it.title, said: it.kind === 'merge' && it.lookParts ? `${it.lookParts.who} ${ageText(it.since)}` : null }));
+  return [...ownerItems(ctx), ...ownTasks(b).map((t) => ownWaiting(ctx, t))].map((it) => ({ name: it.name, kind: NAME_KIND[it.tick ? 'tick' : it.kind], title: it.title, said: it.kind === 'merge' && it.lookParts ? `${it.lookParts.who} ${ageText(it.since)}` : it.kind === 'reprove' ? `waits for ${it.waitsFor}` : null }));
 }
 
 export function writeUpItems(ctx) {
@@ -1221,7 +1257,7 @@ export function cmdOwner(ctx) {
   const held = holdLines(b);
   const owed = owedLines(ctx, { max: 20 });
   const unsynced = b.mode === 'shared' ? syncState(ctx) : null;
-  if (ctx.json) return { credit, unsynced, intake: intakeOf(ctx, b), holds: held, waiting: [...items, ...own.map((t) => ownWaiting(ctx, t))], own: ownJson(b), merges: m, to_write_up: writeUp, later: laterItems(b), outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), words: words.map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
+  if (ctx.json) return { credit, unsynced, intake: intakeOf(ctx, b), holds: held, waiting: [...items, ...own.map((t) => ownWaiting(ctx, t))], own: ownJson(b), merges: m, to_write_up: writeUp, later: laterItems(b), outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), words: words.map((g) => ({ words: g.words, what: actsText(g.what), covered: [...g.covered], via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
   held.forEach((l) => ctx.out(l));
   intakeOut(ctx, b).forEach((l) => ctx.out(l));
   if (unsynced) ctx.out(`the record stands unsynced since ${unsynced.since}: ${unsynced.why}   → ${ctx.cmd('sync')}`);
@@ -1434,6 +1470,14 @@ export function gate(ctx, tag) {
     const open = reqs.filter((x) => !x.delivered);
     if (open.length) reasons.push(`${plural(open.length, 'requirement')} not delivered`);
   }
+  const reproveAfterChecks = () => {
+    const again = requirementRows(ctx.board()).filter((x) => inScope(x.card) && x.state.reprove);
+    if (!again.length) return;
+    reasons.push(`${plural(again.length, 'delivered requirement')} to re-prove`);
+    lines.push(`to re-prove: ${again.length}, each changed by a landing after it was delivered (${ctx.m} show <requirement>)`);
+    for (const x of again.slice(0, 20)) lines.push(`  ${x.card.no} · ${cut(x.card.title, 60)} · ${reproveCause(x.state.reprove)} · waits for ${reproveWaits(x.state).join(', ')}`);
+    if (again.length > 20) lines.push(`  and ${again.length - 20} more: ${cut(again.slice(20).map((x) => x.card.no).join(' '), 300)}`);
+  };
   const owed = b.debt(null);
   const debt = tag ? { cards: 0, lines: 0 } : owed;
   if (tag) {
@@ -1467,10 +1511,12 @@ export function gate(ctx, tag) {
     }
     return tc;
   };
+  const tipRuns = new Map();
   for (const c of tip ? b.config.checks() : []) {
     const atTip = () => ctx.board().lastRun((x) => x.check === c.name && !x.probe && x.state === 'done' && x.commit === tip && !x.dirty);
     if (!atTip() && checkout()) runCommand(ctx, { check: c.name, cmd: c.cmd, cwd: tc, where: 'target', repo: null, timeout: c.timeout, exclusive: c.exclusive, retries: c.retries });
     const r = atTip();
+    if (r) tipRuns.set(c.name, r);
     const when = whenText(b.config.gateWhen(c.name));
     if (!r) {
       reasons.push(`${c.name} not run at the tip`);
@@ -1488,6 +1534,8 @@ export function gate(ctx, tag) {
     for (const p of pt.unknown) runProbe(ctx, p, tc, { expect: 'pass', where: 'target' });
     pt = probesAtTip(ctx, tip);
   }
+  reproveAfterChecks();
+  lines.push(...runCriteriaAtTip(ctx, { tip, tipRuns, inScope, reasons }));
   const known = knownRedLines(ctx.board(), []);
   if (known.length) lines.push(...known.map((l) => `known red: ${l.replace(/ It is not yours.*$/, '')}`));
   if (pt.red.length) {
@@ -1519,6 +1567,52 @@ export function gate(ctx, tag) {
   const outside = qs.filter((q) => q.to === 'outside');
   if (outside.length) lines.push(`waiting outside, not holding the release: ${outside.map((q) => `Q${q.no}`).join(' ')}`);
   return { ready: !reasons.length, reasons, lines };
+}
+
+// the release proves the [run] criteria of every delivered requirement again with the runs it made or found at the tip, and adds none for them:
+// a criterion with a test of its own by that test's run, one agreed before tests of their own by its check's run; a criterion with no test of its own is listed
+function runCriteriaAtTip(ctx, { tip, tipRuns, inScope, reasons }) {
+  if (!tip) return [];
+  const b = ctx.board();
+  const proven = [];
+  const lost = [];
+  const missing = [];
+  const testAtTip = (p) => b.lastRun((r) => r.probe === p.id && r.state === 'done' && r.commit === tip, b.runsOfProbe(p.id));
+  for (const x of requirementRows(b)) {
+    if (!inScope(x.card) || (x.card.repo ?? null) !== null) continue;
+    const items = x.state.own.items.filter((y) => y.c.by === 'run');
+    if (!items.length) continue;
+    const bare = items.filter((y) => !y.tests?.length);
+    if (bare.length && !x.state.changed) missing.push({ card: x.card, bare, suite: bare.filter((y) => y.suite && y.ok) });
+    if (!x.delivered) continue;
+    const runs = items.map((y) => {
+      if (y.tests?.length) {
+        const at = y.tests.map((p) => ({ p, r: testAtTip(p) }));
+        const red = at.filter((z) => z.r && (z.r.exit !== 0 || z.r.tampered) && z.r.exit !== CUT_OFF);
+        return { y, red: red.map((z) => `P${z.p.no} red (R${z.r.no})`), ok: at.every((z) => z.r && z.r.exit === 0 && !z.r.tampered) };
+      }
+      if (!y.suite || !tipRuns.size) return { y, red: [], ok: false };
+      const r = tipRuns.get(y.check) ?? null;
+      return { y, red: r && r.exit !== 0 && r.exit !== CUT_OFF ? [`${y.check} red (R${r.no})`] : [], ok: !!r && r.exit === 0 };
+    });
+    const red = runs.filter((z) => z.red.length);
+    if (red.length) lost.push({ card: x.card, red });
+    else if (runs.every((z) => z.ok)) proven.push(x.card);
+  }
+  const out = [];
+  if (proven.length) out.push(`delivered requirements proven again at ${short(tip)} by the runs of this gate: ${cut(proven.map((c) => c.no).join(' '), 300)}`);
+  if (lost.length) {
+    reasons.push(`${plural(lost.length, 'delivered requirement')} no longer proven`);
+    out.push(`no longer proven at ${short(tip)}: ${lost.length}, a test or check of their own red there`);
+    for (const l of lost.slice(0, 20)) out.push(`  ${l.card.no} · ${cut(l.card.title, 60)} · ${l.red.map((z) => `[run] ${z.y.index + 1}: ${z.red.join(', ')}`).join(', ')}`);
+    if (lost.length > 20) out.push(`  and ${lost.length - 20} more: ${cut(lost.slice(20).map((l) => l.card.no).join(' '), 300)}`);
+  }
+  if (missing.length) {
+    out.push(`requirements with a [run] criterion that has no test of its own: ${missing.length} (${ctx.m} probe <requirement> "<a command that runs only its test>" --criterion <n>)`);
+    for (const m of missing.slice(0, 20)) out.push(`  ${m.card.no} · ${cut(m.card.title, 60)} · ${m.bare.map((y) => `[run] ${y.index + 1}`).join(', ')}${m.suite.length ? ` · proven by the whole suite only: ${m.suite.map((y) => `[run] ${y.index + 1}`).join(', ')}` : ''}`);
+    if (missing.length > 20) out.push(`  and ${missing.length - 20} more: ${cut(missing.slice(20).map((m) => m.card.no).join(' '), 300)}`);
+  }
+  return out;
 }
 
 function behindRemote(ctx, tip) {
@@ -1705,7 +1799,7 @@ export function boardJson(ctx) {
     },
     requirements: requirementRows(b).map((x) => ({
       ...cardJson(ctx, x.card), plain: x.card.plain ?? null, column: b.column(x.card), line: requirementText(b, x.card), done: x.done, seen: x.seen, delivered: x.delivered,
-      delivered_by: x.state.by, cut_finished: !!x.state.cutFinished, changed: x.state.changed, diff: x.state.changed ? lineDiff(x.card.agreed.text, agreedText(x.card)).slice(0, DIFF_LINES) : [],
+      delivered_by: x.state.by, delivery: deliveryJson(x.state), cut_finished: !!x.state.cutFinished, changed: x.state.changed, diff: x.state.changed ? lineDiff(x.card.agreed.text, agreedText(x.card)).slice(0, DIFF_LINES) : [],
       cut: x.cut.map((c) => ({ no: c.no, title: c.title, column: b.column(c), earlier: x.state.earlier.includes(c) })),
     })),
     order: b.wholeOrder().map((c) => c.no),
@@ -1715,7 +1809,7 @@ export function boardJson(ctx) {
     merges: merges(b),
     handed: handedList(ctx),
     owed: openDuties(b).map((d) => dutyJson(b, d)),
-    waiting: ownerItems(ctx).map(({ kind, item, label, name, say, tick, title, default: def, options, parts, since, holds, exhibits, ref, cards, by, card, url, base, look, lookParts: seen, why, plains, touches, branch, links }) => ({ kind, item, label, name, say, tick, title, default: def, options, ...(kind === 'question' ? { parts } : {}), since, holds, exhibits, ref, cards, by, card, ...(kind === 'merge' ? { url, base, look, lookParts: seen } : {}), ...(kind === 'idea' ? { why, plains } : {}), ...(kind === 'change' ? { touches } : {}), ...(kind === 'look' ? { branch, links } : {}) })),
+    waiting: ownerItems(ctx).map(({ kind, item, label, name, say, tick, title, default: def, options, parts, since, holds, exhibits, ref, cards, by, card, url, base, look, lookParts: seen, why, plains, touches, branch, links, needs, waitsFor, cause }) => ({ kind, item, label, name, say, tick, title, default: def, options, ...(kind === 'question' ? { parts } : {}), since, holds, exhibits, ref, cards, by, card, ...(kind === 'merge' ? { url, base, look, lookParts: seen } : {}), ...(kind === 'idea' ? { why, plains } : {}), ...(kind === 'change' ? { touches } : {}), ...(kind === 'look' ? { branch, links } : {}), ...(kind === 'reprove' ? { needs, waitsFor, cause } : {}) })),
     agents: [...b.agents.values()].filter((a, i, all) => a.state === 'running' || i >= all.length - 20).map((a) => {
       const alive = a.state === 'running' && pidAlive(a.pid);
       return {
@@ -1741,7 +1835,7 @@ export function boardJson(ctx) {
 
 // The owner's latest words, newest first.
 function wordsJson(b) {
-  return b.ownerWords(b.since.n).slice(-30).reverse().map((g) => ({ words: g.words, what: actsText(g.what), via: g.via, at: g.at }));
+  return b.ownerWords(b.since.n).slice(-30).reverse().map((g) => ({ words: g.words, what: actsText(g.what), covered: [...g.covered], via: g.via, at: g.at }));
 }
 
 // What a page's moment changes in the state. Every other part of the state is the same for every moment: the server builds
@@ -1833,7 +1927,7 @@ export function feedLine(b, e) {
     case 'card.sent': text = `${(e.cards ?? []).map(L).join(' ')} ${e.back ? 'taken back from another board' : 'sent to another board and held here'}`; break;
     case 'card.handed': text = `${L(e.card)} handed to this board by another`; break;
     case 'card.origin': text = `${L(e.card)} was sent here by ${boardName(e.origin)}`; break;
-    case 'tick': text = `${tickedTag(e) ?? L(e.card)} ticked by the owner`; level = 'ok'; break;
+    case 'tick': text = `${tickedTag(e) ?? (e.cards ? e.cards.map(L).join(' ') : L(e.card))} ticked by the owner${e.cards ? ' in one act' : ''}`; level = 'ok'; break;
     case 'tag':
     case 'series': text = `${who(e.by)}: tag ${e.tag} ${tagEventText(e, b.loopedParents.has(e.id))}`; break;
     case 'review.open': text = `V${e.no} open for reviewer ${e.reviewer}${e.batch ? ` on ${L(e.batch)}` : ' on the debt'}`; break;
@@ -1846,6 +1940,8 @@ export function feedLine(b, e) {
     case 'remote.down': text = `${e.remote} cannot be reached${e.repo ? ` in ${e.repo}` : ''}: ${cut(e.said ?? '', 60)}`; level = 'warn'; break;
     case 'remote.up': text = `the remote answers again${e.repo ? ` in ${e.repo}` : ''}`; level = 'ok'; break;
     case 'push': text = e.state === 'pushed' ? `${short(e.commit)} pushed to ${e.remote}/${e.branch}` : e.state === 'refused' ? `${short(e.commit)} not pushed: ${e.remote}/${e.branch} holds commits ${e.target ?? 'the target'} lacks` : `${short(e.commit)} not pushed to ${e.remote}/${e.branch}: ${cut(e.said ?? '', 60)}`; level = e.state === 'pushed' ? 'ok' : e.state === 'refused' ? 'bad' : 'warn'; break;
+    case 'batch.stand': text = `${L(e.agent)} stood down on ${L(e.batch)}: ${e.carrier ?? 'its carrier'} carries it`; break;
+    case 'push.held': text = e.said ? `${short(e.commit)} held back from the branch: ${cut(e.said, 60)}` : `${short(e.commit)} no longer held back for GitHub`; level = e.said ? 'warn' : 'plain'; break;
     case 'ci': text = e.state === 'blind' ? `CI on ${e.branch} not followed: ${cut(e.said ?? '', 60)}` : e.state === 'ended' ? `CI of ${short(e.commit)} on ${e.branch} ended without a result${e.said ? `: ${cut(e.said, 60)}` : ''}` : `CI of ${short(e.commit)} on ${e.branch} ${e.state}`; level = e.state === 'green' ? 'ok' : e.state === 'red' ? 'bad' : 'warn'; break;
     case 'batch.retry': text = `${L(e.batch)}: the engine tries its landing again`; break;
     case 'engine': text = `engine ${e.on ? 'on' : 'off'}`; break;

@@ -60,6 +60,13 @@ export function lookSay(name) {
   ];
 }
 
+export function reproveSay(name, { tick }) {
+  return [
+    tick ? one(`${name}: tick`, 'it still holds: it is proven again') : one(`${name}: looked`, 'you looked at it again and it still holds: it is proven again'),
+    one(`${name}: back <what is wrong>`, 'it is no longer delivered, and goes back with your words'),
+  ];
+}
+
 export function laterSay(name) {
   return one(`${name}: now`, 'it comes back now');
 }

@@ -37,6 +37,7 @@ function ownerWaits(ctx, b) {
       else for (const no of it.cards ?? []) put(no, `your answer to ${it.label}`);
     } else if (it.kind === 'idea') put(it.card, 'idea · yours to accept');
     else if (it.kind === 'merge') for (const no of it.cards ?? []) put(no, `your merge of ${it.label}`);
+    else if (it.kind === 'reprove') put(it.card, `to re-prove · waits for ${it.waitsFor}`);
   }
   for (const t of b.ownerTicksWaiting()) if (t.card) put(t.card.no, 'your tick');
   for (const t of ownTasks(b)) put(t.card.no, t.proposed ? 'your task · yours to take' : 'your task');

@@ -9,6 +9,8 @@ import { proposeChange, waitsAsProposal, replayArgv, touchOf, touchLines, counts
 import { linesText } from './sources.mjs';
 import { proposalSay } from './foryou.mjs';
 import { git } from './git.mjs';
+import { deliveryJson } from './cmd-board.mjs';
+import { cmdExport, cmdImport } from './reqfiles.mjs';
 
 const NONE = 'nothing is recorded';
 
@@ -17,7 +19,8 @@ export function cmdPrune(ctx) {
   const [first, ...rest] = a.pos;
   if (first === 'lift') return lift(ctx, rest);
   if (first === 'drop' && parseLabel(rest[0])?.kind === 'pruning') return dropProposal(ctx, rest);
-  if (parseLabel(first)?.kind === 'pruning') return putInForce(ctx, first, rest);
+  if (!first && a.has('group')) return putInForce(ctx, groupPrunings(ctx, a.get('group')), a.get('group'));
+  if (parseLabel(first)?.kind === 'pruning') return putInForce(ctx, pruningsNamed(ctx, [first, ...rest]), null);
   if (!first) throw new UsageError('prune needs the branch it cuts and what is out', `${ctx.m} prune <card or tag> "<what is out>" [--branch] --why "…" [--until <a date, a card, a tag or words>]`);
   const what = rest.join(' ').trim();
   if (!what) throw new UsageError(`prune needs what is out, in words: a situation under ${first}, or with --branch the whole of it`, ctx.retry('"<what is out>"'));
@@ -26,8 +29,9 @@ export function cmdPrune(ctx) {
   const on = branchOf(ctx, first);
   const until = a.has('until') ? untilOf(ctx, a.get('until')) : undefined;
   const whole = a.bool('branch');
+  const group = a.has('group') ? groupName(ctx, a.get('group')) : undefined;
   if (!ctx.isOwner) {
-    const [e] = ctx.append([{ do: 'prune', no: NEXT, on, what, why, until, branch: whole || undefined, proposed: true }]);
+    const [e] = ctx.append([{ do: 'prune', no: NEXT, on, what, why, until, branch: whole || undefined, group, proposed: true }]);
     const b = ctx.board();
     const p = b.prunings.get(e.id);
     ctx.out(`X${p.no} proposed: ${whole ? `${branchText(b, p.on)} is out, and everything under it: ${what}` : `${what} is out of ${branchText(b, p.on)}, which stays agreed and at work`} · why: ${why}${p.until ? ` · ${untilWords(b, p.until)}` : ''}`);
@@ -35,7 +39,7 @@ export function cmdPrune(ctx) {
     ctx.out(reachLine(b, p));
     return;
   }
-  const [e] = ctx.append([{ do: 'prune', no: NEXT, on, what, why, until, branch: whole || undefined }]);
+  const [e] = ctx.append([{ do: 'prune', no: NEXT, on, what, why, until, branch: whole || undefined, group }]);
   const b = ctx.board();
   const p = b.prunings.get(e.id);
   ctx.out(`X${p.no} recorded: ${whole ? `${branchText(b, p.on)} is out, and everything under it: ${what}` : `${what} is out of ${branchText(b, p.on)}, which stays agreed and at work`} · why: ${why}${p.until ? ` · ${untilWords(b, p.until)}` : ''}`);
@@ -52,19 +56,49 @@ function closeStanding(ctx, p) {
   ctx.out(`closed under X${p.no}, each counted there: ${standing.map((c) => `proposal ${c.no} (${cut(c.title, 60)})`).join(' · ')}`);
 }
 
-function putInForce(ctx, label, rest) {
-  if (rest.length) throw new UsageError(`prune ${label} takes only the owner's words`, ctx.cmd(`prune ${label} --words "…"`));
-  const p = ctx.resolve(label, ['pruning']);
-  if (p.lifted) throw new Refusal(`X${p.no} is lifted already, by ${p.lifted.by} on ${localDay(p.lifted.at)}; ${NONE}`, ctx.cmd(`show X${p.no}`));
-  if (p.dropped) throw new Refusal(`X${p.no} is dropped: it holds nothing and cannot be put in force; ${NONE}`, ctx.cmd(`show X${p.no}`));
-  if (!p.proposed) throw new Refusal(`X${p.no} is in force already; ${NONE}`, ctx.cmd(`show X${p.no}`));
-  ctx.requireOwner(`putting X${p.no} in force`);
-  ctx.append([{ do: 'prune.accept', pruning: p.id }]);
+function groupName(ctx, raw) {
+  const name = String(raw ?? '').trim();
+  if (!name || /\s/.test(name)) throw new UsageError(`--group takes one name without spaces, such as paper-invoices; ${NONE}`, ctx.retry('--group <name>', { drop: ['group'] }));
+  return name;
+}
+
+function groupPrunings(ctx, raw) {
+  const name = groupName(ctx, raw);
+  const all = [...ctx.board().prunings.values()].filter((p) => p.group === name).sort((x, y) => x.n - y.n);
+  if (!all.length) throw new Refusal(`no pruning is in the group ${name}; ${NONE}`, ctx.cmd('list prunings'));
+  const waiting = all.filter((p) => p.proposed && !p.dropped && !p.lifted);
+  if (!waiting.length) throw new Refusal(`every pruning of the group ${name} (${all.map((p) => `X${p.no}`).join(' ')}) is in force, dropped or lifted already: none waits for your words; ${NONE}`, ctx.cmd('list prunings'));
+  return waiting;
+}
+
+function pruningsNamed(ctx, labels) {
+  const out = [];
+  const raws = labels.flatMap((x) => String(x).split(/[\s,]+/)).filter(Boolean);
+  for (const raw of raws) {
+    if (parseLabel(raw)?.kind !== 'pruning') throw new UsageError(`prune ${labels[0]} takes only the owner's words and more prunings: ${raw} is no pruning`, ctx.cmd(`prune ${labels[0]} --words "…"`));
+  }
+  for (const raw of raws) {
+    const p = ctx.resolve(raw, ['pruning']);
+    if (p.lifted) throw new Refusal(`X${p.no} is lifted already, by ${p.lifted.by} on ${localDay(p.lifted.at)}; ${NONE}`, ctx.cmd(`show X${p.no}`));
+    if (p.dropped) throw new Refusal(`X${p.no} is dropped: it holds nothing and cannot be put in force; ${NONE}`, ctx.cmd(`show X${p.no}`));
+    if (!p.proposed) throw new Refusal(`X${p.no} is in force already; ${NONE}`, ctx.cmd(`show X${p.no}`));
+    if (!out.includes(p)) out.push(p);
+  }
+  return out;
+}
+
+// One sentence of the owner puts a whole set of proposed prunings in force: one act in the record, naming every pruning it covered.
+function putInForce(ctx, list, group) {
+  ctx.requireOwner(list.length > 1 ? `putting ${list.map((p) => `X${p.no}`).join(' ')} in force` : `putting X${list[0].no} in force`);
+  ctx.append([list.length > 1 || group ? { do: 'prune.accept', prunings: list.map((p) => p.id), group: group ?? undefined } : { do: 'prune.accept', pruning: list[0].id }]);
   const b = ctx.board();
-  const q = b.prunings.get(p.id);
-  ctx.out(`X${q.no} in force: ${q.branch ? `${branchText(b, q.on)} is out, and everything under it: ${q.what}` : `${q.what} is out of ${branchText(b, q.on)}, which stays agreed and at work`}`);
-  ctx.out(reachLine(b, q));
-  closeStanding(ctx, q);
+  if (list.length > 1 || group) ctx.out(`in force as one act of yours, ${plural(list.length, 'pruning')}${group ? ` of the group ${group}` : ''}: ${list.map((p) => `X${p.no}`).join(' ')}`);
+  for (const p of list) {
+    const q = b.prunings.get(p.id);
+    ctx.out(`X${q.no} in force: ${q.branch ? `${branchText(b, q.on)} is out, and everything under it: ${q.what}` : `${q.what} is out of ${branchText(b, q.on)}, which stays agreed and at work`}`);
+    ctx.out(reachLine(b, q));
+    closeStanding(ctx, q);
+  }
 }
 
 function dropProposal(ctx, rest) {
@@ -233,7 +267,7 @@ export function pruningJson(b, p) {
   const d = decidedBy(p);
   return {
     label: `X${p.no}`, kind: pruningKind(p), what: p.what, why: p.why, on: p.on.startsWith('tag:') ? { tag: p.on.slice(4) } : { card: b.cards.get(p.on)?.no ?? null },
-    by: d.by, words: d.words ?? null, day: localDay(d.at), at: d.at, until: untilJson(b, p.until), inForce: b.pruningInForce(p),
+    by: d.by, words: d.words ?? null, day: localDay(d.at), at: d.at, until: untilJson(b, p.until), inForce: b.pruningInForce(p), group: p.group ?? null,
     proposed: !!p.proposed, proposal: p.proposal ? { by: p.proposal.by, day: localDay(p.proposal.at) } : null,
     dropped: p.dropped ? { by: p.dropped.by, why: p.dropped.why, words: p.dropped.words ?? null, withdrawn: p.dropped.withdrawn, day: localDay(p.dropped.at) } : null,
     lifted: p.lifted ? { by: p.lifted.by, words: p.lifted.words, why: p.lifted.why, day: localDay(p.lifted.at) } : null,
@@ -262,6 +296,8 @@ function knockedLine(p) {
   return p.knocks.length ? `knocked on ${p.knocks.length === 1 ? 'once' : `${p.knocks.length} times`}: each finding closed under it is kept below` : 'knocked on by no finding yet';
 }
 
+const groupMembers = (b, name) => [...b.prunings.values()].filter((x) => x.group === name).sort((x, y) => x.n - y.n);
+
 export function pruningLines(ctx, p) {
   const b = ctx.board();
   const d = decidedBy(p);
@@ -270,6 +306,7 @@ export function pruningLines(ctx, p) {
   out.push(`why: ${p.why}`);
   if (p.proposal) out.push(`proposed by ${p.proposal.by} on ${localDay(p.proposal.at)}`);
   if (!p.proposed && (p.accepted || !p.proposal)) out.push(`by ${d.by}${d.words ? ` ("${d.words}")` : ''} on ${localDay(d.at)}`);
+  if (p.group) out.push(`group: ${p.group} (${groupMembers(b, p.group).map((x) => `X${x.no}`).join(' ')})${p.proposed ? `; the owner's words put the whole group in force: ${ctx.cmd(`prune --group ${p.group} --words "…"`)}` : ''}`);
   if (p.until) out.push(untilWords(b, p.until));
   for (const q of p.quotes ?? []) out.push(`quotes: ${q.ref}, ${linesText(q.lines)} of the copy of ${q.day}`);
   out.push(stateText(b, p));
@@ -304,6 +341,9 @@ export function hangsText(b, c) {
 
 // The tree: tags hold the requirements tagged with them, a requirement holds what came from it, and a pruning stands on the branch it cuts.
 export function cmdRequirements(ctx) {
+  if (ctx.args.pos[0] === 'export') return cmdExport(ctx);
+  if (ctx.args.pos[0] === 'import') return cmdImport(ctx);
+  if (ctx.args.bool('dry')) throw new UsageError('--dry goes with requirements import <folder>', `${ctx.m} requirements import <folder> --dry`);
   if (ctx.args.bool('undelivered')) return undelivered(ctx);
   const b = ctx.board();
   const raw = ctx.args.pos[0];
@@ -314,7 +354,7 @@ export function cmdRequirements(ctx) {
   const cardNode = (c) => {
     const again = seen.has(c.id);
     seen.add(c.id);
-    const node = { card: c.no, title: c.title, kind: c.kind, stage: b.requirementStage(c), column: b.column(c), pruned: b.prunedBy(c).map((p) => `X${p.no}`), prunings: prunesOn(c.id).map((p) => pruningJson(b, p)), children: [] };
+    const node = { card: c.no, title: c.title, kind: c.kind, stage: b.requirementStage(c), column: b.column(c), pruned: b.prunedBy(c).map((p) => `X${p.no}`), prunings: prunesOn(c.id).map((p) => pruningJson(b, p)), delivery: c.kind === 'requirement' ? deliveryJson(b.requirementState(c)) : null, children: [] };
     if (again) return { ...node, again: true };
     node.children = b.ledTo(c).filter(live).map(cardNode);
     return node;
@@ -357,7 +397,7 @@ export function cmdRequirements(ctx) {
   const walk = (n, depth) => {
     const pad = '  '.repeat(depth);
     if (n.tag) lines.push(`${pad}tag ${n.tag}`);
-    else lines.push(`${pad}${n.card} · ${cut(n.title, 80)} · ${n.kind === 'requirement' ? `requirement, ${n.pruned.length ? `pruned by ${n.pruned.join(' ')}` : n.stage}` : n.pruned.length ? `${n.column}, pruned by ${n.pruned.join(' ')}` : n.column}${n.again ? ' (shown above)' : ''}`);
+    else lines.push(`${pad}${n.card} · ${cut(n.title, 80)} · ${n.kind === 'requirement' ? `requirement, ${n.pruned.length ? `pruned by ${n.pruned.join(' ')}` : n.stage}${deliveredWords(n.delivery)}${testsWords(n.delivery)}` : n.pruned.length ? `${n.column}, pruned by ${n.pruned.join(' ')}` : n.column}${n.again ? ' (shown above)' : ''}`);
     for (const p of n.prunings) lines.push(`${pad}  ${p.label} pruned ${p.kind}: ${cut(p.what, 80)} (why: ${cut(p.why, 80)})${p.knocks ? ` · knocked on ${p.knocks}` : ''}`);
     for (const c of n.children) walk(c, depth + 1);
   };
@@ -367,23 +407,100 @@ export function cmdRequirements(ctx) {
   lines.forEach((l) => ctx.out(l));
 }
 
+function deliveredWords(d) {
+  if (!d?.delivered) return '';
+  const at = (m) => `${m.day}${m.commit ? ` at ${m.commit.slice(0, 7)}` : ''}`;
+  return ` on ${at(d.delivered)}${d.reprove ? `, to re-prove since ${d.reprove.batch ?? 'a landing'}` : d.reproven ? `, proven again on ${at(d.reproven)}` : ''}`;
+}
+
+function testsWords(d) {
+  const untested = (d?.tests ?? []).filter((x) => !x.tests.length);
+  if (!untested.length) return '';
+  const nos = (xs) => xs.map((x) => `[run] ${x.criterion}`).join(', ');
+  const suite = untested.filter((x) => x.wholeSuiteOnly);
+  return ` · no test of its own: ${nos(untested)}${suite.length ? ` (proven by the whole suite only: ${nos(suite)})` : ''}`;
+}
+
 // The places of a requirement: the files changed by the commits of the cards that delivered it. A commit belongs to each card whose number starts its subject or one of its "; " parts, as a commit that serves two cards does; a merge belongs to no card.
 export function placesOf(ctx, r) {
   const b = ctx.board();
-  const delivered = [...b.cards.values()].filter((c) => c.kind !== 'requirement' && c.mark !== 'dropped' && b.isDone(c) && b.lineage(c).has(r.id));
+  const p = placesWith(b, r, deliverersOf(b).get(r.id) ?? [], logsOf(ctx));
+  return { files: p.files, cards: p.cards };
+}
+
+function deliverersOf(b) {
+  const out = new Map();
+  for (const c of b.cards.values()) {
+    if (c.kind === 'requirement' || c.mark === 'dropped' || !b.isDone(c)) continue;
+    for (const id of b.lineage(c)) {
+      if (id === c.id) continue;
+      if (!out.has(id)) out.set(id, []);
+      out.get(id).push(c);
+    }
+  }
+  return out;
+}
+
+function logsOf(ctx, at = new Map()) {
+  const b = ctx.board();
+  const kept = new Map();
+  return (repo) => {
+    const key = repo ?? null;
+    if (!kept.has(key)) {
+      const dir = ctx.repoDir(key, { quiet: true });
+      kept.set(key, dir ? filesByNumber(dir, at.get(key) ?? b.branchOf(key)) : null);
+    }
+    return kept.get(key);
+  };
+}
+
+function placesWith(b, r, delivered, logs) {
   const files = new Set();
   const cards = [];
+  const byRepo = new Map();
   for (const repo of new Set(delivered.map((c) => c.repo ?? null))) {
-    const dir = ctx.repoDir(repo, { quiet: true });
-    if (!dir) continue;
-    const byNo = filesByNumber(dir, b.branchOf(repo));
+    const byNo = logs(repo);
+    if (!byNo) continue;
+    const own = new Set();
     for (const c of delivered) {
       if ((c.repo ?? null) !== repo || !byNo.has(Number(c.no))) continue;
       cards.push(c.no);
-      for (const f of byNo.get(Number(c.no))) files.add(f);
+      for (const f of byNo.get(Number(c.no))) {
+        files.add(f);
+        own.add(f);
+      }
     }
+    byRepo.set(repo, own);
   }
-  return { files: [...files].sort(), cards: cards.sort((x, y) => x - y) };
+  return { files: [...files].sort(), cards: cards.sort((x, y) => x - y), byRepo };
+}
+
+// A requirement the change's own cards came from is left out: their landing counts in its proof already.
+export function reachedRequirements(ctx, { repo = null, cards = [], files = null, at = null }) {
+  const b = ctx.board();
+  const reqs = [...b.cards.values()].filter((c) => c.kind === 'requirement' && b.column(c) === 'delivered');
+  if (!reqs.length) return [];
+  const own = new Set(cards.flatMap((c) => [...b.lineage(c)]));
+  const logs = logsOf(ctx, at ? new Map([[repo ?? null, at]]) : new Map());
+  let changed = files;
+  if (!changed) {
+    const byNo = logs(repo) ?? new Map();
+    changed = cards.flatMap((c) => [...(byNo.get(Number(c.no)) ?? [])]);
+  }
+  const touched = new Set(changed);
+  const delivering = deliverersOf(b);
+  const out = [];
+  for (const r of reqs.sort((x, y) => x.no - y.no)) {
+    if (own.has(r.id)) continue;
+    const p = placesWith(b, r, delivering.get(r.id) ?? [], logs);
+    if (!p.files.length) {
+      out.push({ card: r, files: [], none: true });
+      continue;
+    }
+    const hit = [...(p.byRepo.get(repo ?? null) ?? [])].filter((f) => touched.has(f)).sort();
+    if (hit.length) out.push({ card: r, files: hit, none: false });
+  }
+  return out;
 }
 
 function filesByNumber(dir, branch) {

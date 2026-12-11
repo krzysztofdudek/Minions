@@ -87,8 +87,11 @@ Then, in order:
 5. **Dead workers.**
    An open, unreported batch whose agent ended or was lost: start a worker again (it counts as an attempt).
    A batch that waits because a card of it stopped on a question (7.5) gets no worker while a question holds one of its cards; after the answer it gets one in the same checkout, which counts as no attempt.
-   A batch that a session dispatched by hand is held by the worker that session raised, which the record does not know: until it reports for the first time, is taken over or cancelled, or goes stale by `stale` (9), the engine starts no worker on it, and what is coming next shows its worker waiting for `the worker <by> handed it to by hand, until it reports or goes stale (…)`.
-   Once the engine has started an agent on it, it is the engine's.
+   A batch that a session dispatched by hand is held by the worker that session raised: its carrier, named by `dispatch --carrier <thread id or label>` (or `takeover --hand --carrier`), or else recorded from that worker's first sign, the checkout its first `brief` takes or its first report.
+   The engine never starts an agent of its own on it: what is coming next shows its worker waiting for `the worker <by> handed it to by hand, until it reports or goes stale (…); <carrier> carries it`.
+   Once it goes stale by `stale` (9), a lead decides who carries it: with a lead runner the engine opens a lead call `escalated` on it, whose brief names the carrier and says to look before taking it over; without one, `next` offers the stale batch to the session that leads the board.
+   A plain `takeover` gives it to the engine, which starts that worker on its next round; from then on it is the engine's.
+   An agent of the engine on a batch that a carrier holds, whose report hands in no commit of its own and no done card, ends nothing: the batch stays open with its cards and its carrier (`batch.stand`), and the stale time starts over.
 6. **Stuck cards.**
    For each open question `--to lead` with no call open on it, while a card it holds is not finished: open a lead call `stuck`.
    A question still open after `attempts` such calls closed goes to the owner.

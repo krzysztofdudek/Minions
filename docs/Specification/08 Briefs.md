@@ -154,6 +154,11 @@ Guarded already, not yours to check again: the check fast on every landing; 40 s
 ## Suspended, not yours to enforce        (only when a card in scope came from a stale requirement, 6.1)
 - requirement 12 · <title>: stale, agreed under the earlier text of requirement 11. Suspended until it is agreed again, rewritten or pruned: no finding names it as what it breaks, and nothing goes back because of it.
 
+## Delivered requirements this work reaches, to re-prove        (only when the judged change reaches one, 6.1)
+- requirement 14 · <title>: delivered, and this work changes a.txt, one of its places.
+- with no places in code, so every landing reaches them: requirements 3 4.
+Each is to be proven again once this lands (minions show <requirement> gives its text and criteria). Judge whether the work keeps it true: a change that breaks one is a finding that names it as what it breaks.
+
 ## What the tool saw
 R12 fast green · 41 s · <commit>
 Not covered, as the worker said: <text>

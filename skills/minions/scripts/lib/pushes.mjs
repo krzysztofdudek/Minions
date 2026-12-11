@@ -73,9 +73,11 @@ export function pushTarget(ctx, repo, { pause }) {
   const run = heldBy(ctx, repo, dir, branch);
   if (run) {
     triedAt.delete(tryKey);
+    noteHold(ctx, repo, tip, run.unanswered ?? null);
     const sayKey = `${ctx.root}\0${keyOf(repo)}\0${tip}\0${run.commit ?? ''}`;
     if (saidHeld.has(sayKey)) return null;
     saidHeld.set(sayKey, realMs());
+    if (run.unanswered) return { state: 'held', line: `${target} at ${short(tip)} held back from ${remote}/${branch}: GitHub cannot say whether the CI run of ${run.commit ? short(run.commit) : 'an earlier push'} ended (${run.unanswered}); the push comes once it answers` };
     return { state: 'held', line: `${target} at ${short(tip)} waits for the CI run of ${run.commit ? short(run.commit) : 'an earlier push'} on ${remote}/${branch} to end: the push after it carries every landing made meanwhile` };
   }
   const r = remoteGit(b, dir, ['push', '--porcelain', remote, `${tip}:refs/heads/${branch}`]);
@@ -92,6 +94,15 @@ export function pushTarget(ctx, repo, { pause }) {
   return record('failed', { said }) && { state: 'failed', line: `${target} not pushed to ${remote}/${branch}: ${said}` };
 }
 
+// recorded when a hold for gh that cannot answer begins, changes or ends, so that health shows it from the record
+function noteHold(ctx, repo, tip, said) {
+  const b = ctx.board();
+  const h = b.pushHolds.get(keyOf(repo));
+  const open = h?.said && h.n > (b.pushes.get(keyOf(repo))?.n ?? 0) ? h : null;
+  if (said ? open?.said === said : !open) return;
+  ctx.append([{ do: 'push.held', repo: repo ?? undefined, commit: tip, said: said ?? undefined }]);
+}
+
 function lastPushed(b, repo, branch) {
   return b.events.findLast((e) => e.do === 'push' && e.state === 'pushed' && (e.repo ?? null) === (repo ?? null) && e.branch === branch) ?? null;
 }
@@ -105,7 +116,7 @@ function heldBy(ctx, repo, dir, branch) {
   const mark = `${b.cis.get(keyOf(repo))?.n ?? 0}\0${last?.n ?? 0}`;
   const kept = heldAt.get(key);
   if (kept && kept.mark === mark && realMs() - kept.at < POLL_MS) return kept.run;
-  const ifUnanswered = last && !endedCommits(b, repo, branch).has(last.commit) ? (kept?.run ?? { commit: last.commit }) : null;
+  const ifUnanswered = last && !endedCommits(b, repo, branch).has(last.commit) ? { commit: kept?.run?.commit ?? last.commit } : null;
   const run = unfinishedRun(ctx, dir, branch, last, ifUnanswered);
   heldAt.set(key, { mark, at: realMs(), run });
   return run;
@@ -115,7 +126,7 @@ function unfinishedRun(ctx, dir, branch, last, ifUnanswered) {
   const list = gh(ctx, dir, ['run', 'list', '--branch', branch, '--json', 'databaseId,headSha,status', '--limit', '20']);
   if (list.missing) return null;
   const runs = list.ok ? parseJson(list.out) : null;
-  if (!Array.isArray(runs)) return ifUnanswered;
+  if (!Array.isArray(runs)) return ifUnanswered && { ...ifUnanswered, unanswered: list.ok ? 'gh run list answered something the tool does not read' : `gh run list ended with an error: ${cut(list.err.split('\n')[0] ?? '', 160)}` };
   const going = runs.find((r) => r.status !== 'completed');
   if (going) return { commit: going.headSha ?? null };
   // a branch whose pushes start runs: the run of the last push is not listed yet
@@ -467,6 +478,7 @@ export function pushHealth(b, m) {
   const where = `${remote}/${branch}`;
   let level = 'ok';
   let text;
+  let held = null;
   if (!p) text = `nothing pushed to ${where} yet`;
   else if (p.state === 'refused') {
     level = 'bad';
@@ -490,6 +502,13 @@ export function pushHealth(b, m) {
       const card = b.cards.get(ci.card);
       text += ` · CI red${card ? `, card ${card.no}` : ''}`;
     }
+    const h = b.pushHolds.get('');
+    if (h?.said && h.n > p.n) {
+      const waiting = [...b.batches.values()].filter((x) => x.landed && (x.repo ?? null) === null && x.landed.n > p.n).length;
+      held = { since: h.since, landings: waiting, said: h.said };
+      level = 'warn';
+      text += ` · the tip is held back from ${where} since ${h.since}, ${plural(waiting, 'landing')} ${waiting === 1 ? 'waits' : 'wait'}: GitHub does not answer whether the CI of ${short(p.commit)} ended (${h.said})`;
+    }
   }
-  return { value: p?.state ?? 'none', level, label: 'push after landing', text, detail: '', cmd: `${m} health` };
+  return { value: p?.state ?? 'none', level, label: 'push after landing', text, detail: '', ...(held ? { held } : {}), cmd: `${m} health` };
 }

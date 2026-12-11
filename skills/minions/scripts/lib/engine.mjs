@@ -8,7 +8,7 @@ import { parseArgs } from './args.mjs';
 import { NEXT, eventsMark } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf, settleThread, threadEnd, removedRunnerLine, AGENT_TOKEN } from './runners.mjs';
-import { proposals, liveAgent, boardStill, handHeld } from './moves.mjs';
+import { proposals, liveAgent, boardStill, handHeld, handHolder, isStale } from './moves.mjs';
 import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, land, landLock, landTogether, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, reportInFlight } from './batches.mjs';
 import { budgetQuestion, budgetTexts, cannotStartQuestion, decisionQuestion, spentQuestion, takeoverQuestion, partsEvent } from './asked.mjs';
 import { commonDir, isAncestor, revParse } from './git.mjs';
@@ -169,10 +169,14 @@ export function escalated(b, batch) {
   return st.calls.length > 0 && !(runnerOf(b, 'lead') && st.raise);
 }
 
-// a batch no worker is started on again until someone decides about it
+// a batch no worker is started on again until someone decides about it; one handed out by hand that went stale is the lead's to give to the engine
 export function escalates(b, batch) {
   if (!batch || !b.openBatches().some((x) => x.id === batch.id)) return false;
-  return roundsUsed(b, batch) || (batch.state !== 'reported' && workerTries(b, batch) >= b.config.get('attempts'));
+  return roundsUsed(b, batch) || (batch.state !== 'reported' && (workerTries(b, batch) >= b.config.get('attempts') || staleByHand(b, batch)));
+}
+
+export function staleByHand(b, batch) {
+  return !!handHolder(b, batch) && isStale(b, batch);
 }
 
 // the engine raises the reviewer of its own reviews, and of a debt review opened by hand while it is on; a review a lead took over (taken) is no longer the engine's
@@ -760,6 +764,13 @@ export class Tick {
       if (this.ctx.lacks(b.cardsOf(batch.active)).length || b.cardsOf(batch.active).some((c) => notToWorker(c))) continue;
       if (liveAgent(b, batch.id) || handHeld(b, batch) || b.answerWait(batch) || b.cardWait(batch) || b.stopWait(batch)) continue;
       if (batch.state === 'back' && b.markersWaiting(batch)) continue;
+      // the engine starts no worker of its own on a batch handed out by hand: once it is stale, a lead decides who carries it, and without a lead runner the session that handed it out does
+      if (handHolder(b, batch)) {
+        if (!runnerOf(b, 'lead')) continue;
+        yield;
+        this.escalate(batch);
+        continue;
+      }
       yield;
       if (batch.state === 'back' && roundsUsed(b, batch)) {
         this.escalate(batch);
