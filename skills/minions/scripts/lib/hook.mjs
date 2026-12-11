@@ -11,7 +11,15 @@ const ENVELOPES = {
   codex: (t) => ({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: t } }),
   copilot: (t) => ({ additionalContext: t }),
   cursor: (t) => ({ additional_context: t }),
+  antigravity: (t) => ({ injectSteps: [{ systemMessage: { systemMessage: t } }] }),
 };
+
+const NOTHING = { antigravity: '{}\n' };
+
+function workspaceOf(platform, input, cwd) {
+  if (platform === 'antigravity') return input.cwd || input.workspacePaths?.[0] || null;
+  return input.cwd ?? input.workspace_roots?.[0] ?? cwd;
+}
 
 const LIMIT = 6000;
 
@@ -78,22 +86,26 @@ export function sessionContext(ctx) {
 export async function cmdHook(ctx) {
   ctx.quiet = true;
   ctx.exitCode = 0;
+  const a = ctx.args;
+  const platform = a.get('platform') ?? 'claude';
+  let out = NOTHING[platform] ?? '';
   try {
-    const a = ctx.args;
-    if (a.pos[0] !== 'session-start') return;
-    const platform = a.get('platform') ?? 'claude';
     const env = ENVELOPES[platform];
-    if (!env) return;
+    if (a.pos[0] !== 'session-start' || !env) return;
     let input = {};
     try {
       input = JSON.parse(fs.readFileSync(0, 'utf8') || '{}');
     } catch {}
-    const cwd = input.cwd ?? input.workspace_roots?.[0] ?? ctx.cwd;
+    const cwd = workspaceOf(platform, input, ctx.cwd);
+    if (!cwd) return;
     const found = locateRoot({ cwd, env: {}, flagRoot: null });
     if (!found || !isRecord(found.root)) return;
     const hctx = new Ctx({ args: parseArgs([]), cwd, env: ctx.env, stdin: () => '', command: 'hook' });
     hctx.root = found.root;
     const text = awaitsFirstSync(found.root) ? `Minions board at ${found.root}. This clone has not synced its record yet: run ${hctx.m} sync, then ${hctx.m} next.` : sessionContext(hctx);
-    process.stdout.write(JSON.stringify(env(text)) + '\n');
-  } catch {}
+    out = JSON.stringify(env(text)) + '\n';
+  } catch {
+  } finally {
+    if (out) process.stdout.write(out);
+  }
 }
