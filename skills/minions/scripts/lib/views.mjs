@@ -1475,10 +1475,12 @@ export function gate(ctx, tag) {
     }
     return tc;
   };
+  const tipRuns = new Map();
   for (const c of tip ? b.config.checks() : []) {
     const atTip = () => ctx.board().lastRun((x) => x.check === c.name && !x.probe && x.state === 'done' && x.commit === tip && !x.dirty);
     if (!atTip() && checkout()) runCommand(ctx, { check: c.name, cmd: c.cmd, cwd: tc, where: 'target', repo: null, timeout: c.timeout, exclusive: c.exclusive, retries: c.retries });
     const r = atTip();
+    if (r) tipRuns.set(c.name, r);
     const when = whenText(b.config.gateWhen(c.name));
     if (!r) {
       reasons.push(`${c.name} not run at the tip`);
@@ -1492,6 +1494,7 @@ export function gate(ctx, tag) {
     } else lines.push(`${c.name} (${when}): green at ${short(tip)} (R${r.no})`);
   }
   reproveAfterChecks();
+  lines.push(...runCriteriaAtTip(ctx, { tip, tipRuns, inScope, reasons }));
   let pt = probesAtTip(ctx, tip);
   if (pt.unknown.length && tip && checkout()) {
     for (const p of pt.unknown) runProbe(ctx, p, tc, { expect: 'pass', where: 'target' });
@@ -1528,6 +1531,33 @@ export function gate(ctx, tag) {
   const outside = qs.filter((q) => q.to === 'outside');
   if (outside.length) lines.push(`waiting outside, not holding the release: ${outside.map((q) => `Q${q.no}`).join(' ')}`);
   return { ready: !reasons.length, reasons, lines };
+}
+
+// the release proves the [run] criteria of every delivered requirement again with the runs it made or found at the tip, and adds none for them
+function runCriteriaAtTip(ctx, { tip, tipRuns, inScope, reasons }) {
+  if (!tip || !tipRuns.size) return [];
+  const b = ctx.board();
+  const landCheck = b.landCheckName();
+  const proven = [];
+  const lost = [];
+  for (const x of requirementRows(b)) {
+    if (!x.delivered || !inScope(x.card) || (x.card.repo ?? null) !== null) continue;
+    const own = x.card.criteria.map((c, i) => ({ i, check: c.check || landCheck, by: c.by })).filter((y) => y.by === 'run');
+    if (!own.length) continue;
+    const runs = own.map((y) => ({ ...y, r: tipRuns.get(y.check) ?? null }));
+    const red = runs.filter((y) => y.r && y.r.exit !== 0 && y.r.exit !== CUT_OFF);
+    if (red.length) lost.push({ card: x.card, red });
+    else if (runs.every((y) => y.r && y.r.exit === 0)) proven.push(x.card);
+  }
+  const out = [];
+  if (proven.length) out.push(`delivered requirements proven again at ${short(tip)} by the runs of this gate: ${cut(proven.map((c) => c.no).join(' '), 300)}`);
+  if (lost.length) {
+    reasons.push(`${plural(lost.length, 'delivered requirement')} no longer proven`);
+    out.push(`no longer proven at ${short(tip)}: ${lost.length}, a check of their own red there`);
+    for (const l of lost.slice(0, 20)) out.push(`  ${l.card.no} · ${cut(l.card.title, 60)} · ${l.red.map((y) => `[run] ${y.i + 1}: ${y.check} red (R${y.r.no})`).join(', ')}`);
+    if (lost.length > 20) out.push(`  and ${lost.length - 20} more: ${cut(lost.slice(20).map((l) => l.card.no).join(' '), 300)}`);
+  }
+  return out;
 }
 
 function behindRemote(ctx, tip) {

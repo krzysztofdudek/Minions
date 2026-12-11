@@ -133,10 +133,10 @@ Its line in `show`, `list cards`, `board` and `requirements` says when and at wh
 A delivered requirement is **to re-prove** once a landing of other work reaches it: the commits of the landed cards change one of its places, or, for a requirement with no places, any landing does.
 A card cut from it is not other work: its landing already counts in its proof.
 The landing records it (`reprove` on `batch.land`, with the files of its places it changed) and its answer names it: `delivered requirements to re-prove: 12 (it changed its places); 14 (no places in code: every landing reaches it)`.
-It stays delivered, and it is proven again by the owner's tick after that landing or by each of its own criteria proven after it: a `[run]` criterion by a green run of its check on the target, a `[see]` criterion by a fresh look, an `[owner]` criterion by a fresh tick.
+It stays delivered, and it is proven again by the owner's tick after that landing or by each of its own criteria proven after it: a `[run]` criterion by a green run of its check on the target at the landed commit or later (the landing's own run counts, since that commit holds the change), a `[see]` criterion by a fresh look, an `[owner]` criterion by a fresh tick.
 Its line says `to re-prove: B5 (card 30) changed a.txt, one of its places on <day> at <commit>; waits for a fresh look ([see] 1)`, and once proven again `proven again on <day> at <commit>`.
 The release gate lists each one and is not ready while one is left (7.7); the reviewer of work that reaches one finds it in the brief (8.2).
-The release gate does not run the proofs of every delivered requirement again: on a board of hundreds that is load nobody asked for.
+The release gate proves the `[run]` criteria of every delivered requirement again with the runs of its checks it made or found at the tip, and adds no run for them: `delivered requirements proven again at abc1234 by the runs of this gate: 12 14`; one whose check is red there is listed as no longer proven (`no longer proven at abc1234: 1, a check of their own red there`, then `12 · <title> · [run] 1: fast red (R40)`) and holds the release. It runs nothing else for them: on a board of hundreds that is load nobody asked for.
 
 The **owner's own task** (`--for owner`) is work only he can do (only he reaches production) or an action an agent proposes to him.
 It is never dispatched (`card 12 is the owner's own task: he does it himself, and nobody is sent to it`, with the move `tick 12 --words "…"`) and no proposal holds it, so the engine never takes it.

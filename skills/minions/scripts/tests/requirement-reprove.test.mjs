@@ -98,3 +98,35 @@ test('every requirement shows the day and the target commit it was delivered at,
   const tree = e.json(['requirements']).tree;
   assert.equal(tree.find((n) => n.card === 3).delivery.delivered.commit, ticked);
 }));
+
+test('the release gate proves every delivered requirement\'s [run] criteria again with its own runs at the tip, adds no run for them, and lists one whose check is red there as no longer proven', withEnv({}, (e) => {
+  const chk = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('state.txt') && fs.readFileSync('state.txt', 'utf8').trim() === 'red' ? 1 : 0);\n");
+  e.ok(['init', 'g', '--words', 'go', '--check', `fast=${chk}`]);
+  for (const [title, from] of [['invoices show the tax', 1], ['the app starts', 3]]) {
+    e.ok(['add', title, '--kind', 'requirement', '--c', '[run] its tests pass', '--words', 'agreed']);
+    e.ok(['add', `a card of ${title}`, '--from', String(from), '--c', '[see] ok', '--words', 'w']);
+    e.ok(['done', String(from + 1), '--note', 'built']);
+    e.ok(['see', String(from + 1), '--note', 'looked', '--by', 'tester']);
+    e.ok(['cut', String(from), '--finished', '--note', 'all of it']);
+  }
+  e.ok(['run', 'fast']);
+  assert.deepEqual(['1', '3'].map((no) => e.json(['show', no]).column), ['delivered', 'delivered']);
+  const fastRuns = () => e.events().filter((x) => x.do === 'run' && x.check === 'fast').length;
+
+  let before = fastRuns();
+  const green = e.run(['gate']);
+  assert.equal(green.code, 0, green.all);
+  assert.match(green.out, new RegExp(`^delivered requirements proven again at ${tip(e).slice(0, 7)} by the runs of this gate: 1 3$`, 'm'));
+  assert.equal(fastRuns(), before, 'the run at the tip serves the gate and the requirements alike');
+
+  commitFile(e.dir, 'state.txt', 'red\n', 'the tax breaks');
+  before = fastRuns();
+  const red = e.run(['gate']);
+  assert.equal(red.code, 1, red.all);
+  assert.equal(fastRuns(), before + 1, 'one run of fast at the new tip, none added for the requirements');
+  assert.match(red.out, new RegExp(`^no longer proven at ${tip(e).slice(0, 7)}: 2, a check of their own red there$`, 'm'));
+  assert.match(red.out, /^ {2}1 · invoices show the tax · \[run\] 1: fast red \(R\d+\)$/m);
+  assert.match(red.out, /^ {2}3 · the app starts · \[run\] 1: fast red \(R\d+\)$/m);
+  assert.match(red.out, /^not ready: .*2 delivered requirements no longer proven/m);
+  assert.doesNotMatch(red.out, /proven again/);
+}));

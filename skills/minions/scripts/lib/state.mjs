@@ -923,7 +923,7 @@ export class Board {
     if (!last) return { reprove: null, reproven: null };
     const tick = (card.deliveryTicks ?? []).find((t) => t.n > last.n) ?? null;
     if (tick) return { reprove: null, reproven: { ...this.momentOf(card, tick), by: 'tick' } };
-    const own = this.ownProof(card, cut, last.n);
+    const own = this.ownProof(card, cut, last.n, last.commit);
     if (own.items.length && own.items.every((x) => x.ok)) return { reprove: null, reproven: { ...this.provenAt(card, own), by: 'proof' } };
     return { reprove: { ...last, batchNo: this.batches.get(last.batch)?.no ?? null, own }, reproven: null };
   }
@@ -948,7 +948,8 @@ export class Board {
     return best?.commit ?? null;
   }
 
-  ownProof(card, cut, from = null) {
+  // a run at the commit a landing reached a requirement with proves it again too: that commit holds the change, though the landing's own run came before the mark
+  ownProof(card, cut, from = null, atCommit = null) {
     const since = from ?? Math.max(card.agreed?.n ?? 0, card.cutDone?.n ?? 0, card.backN ?? 0, ...cut.map((c) => c.landed?.n ?? c.done?.n ?? 0));
     const builders = this.buildersOf(card);
     const landCheck = this.landCheckName();
@@ -958,7 +959,7 @@ export class Board {
         let run = null;
         let first = null;
         for (const r of this.runsOfCheck(check)) {
-          if (r.n <= since || r.probe || r.check !== check || !r.configured || r.state !== 'done' || r.exit !== 0 || r.expect === 'fail' || r.dirty || r.tampered) continue;
+          if ((r.n <= since && !(atCommit && r.commit === atCommit)) || r.probe || r.check !== check || !r.configured || r.state !== 'done' || r.exit !== 0 || r.expect === 'fail' || r.dirty || r.tampered) continue;
           if (!this.onTarget(r) || (r.repo ?? null) !== (card.repo ?? null)) continue;
           run = r;
           if (!first || r.n < first.n) first = r;
