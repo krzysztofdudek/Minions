@@ -6,7 +6,7 @@ export const GATES = ['green', 'red', 'pending'];
 
 function refuseNoPr(ctx, batch) {
   const b = ctx.board();
-  if (!b.deliversPr()) throw new Refusal('this board lands its work itself (deliver local): there is no pull request to look after', ctx.cmd(`show B${batch.no}`));
+  if (!b.deliversPr(batch.repo ?? null)) throw new Refusal('this board lands its work itself (deliver local): there is no pull request to look after', ctx.cmd(`show B${batch.no}`));
   if (!b.prWaits(batch)) throw new Refusal(`B${batch.no} is ${batch.state}${batch.state === 'reported' ? ' and not green at its reported tip' : ''}: only a batch that waits for its pull request is looked after`, ctx.cmd(`show B${batch.no}`));
 }
 

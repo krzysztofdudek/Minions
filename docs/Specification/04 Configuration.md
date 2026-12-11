@@ -26,8 +26,10 @@ Configuration is the fold of `config` events over these defaults.
 | `land.size` | `1048576` | bytes; a landing that adds or changes a file larger than this is flagged as a protection change (9) |
 | `deliver` | `local` | how work reaches the target: `local` (the tool moves the target after the landing check, 7.7) or `pr` (through pull requests into the target on the remote, 7.7.1) |
 | `deliver.remote` | `origin` | the remote whose target branch a board with `deliver pr` fetches and looks in |
+| `deliver.<name>` | the board's `deliver` | the owner's: how the work of the repository `repo add` named `<name>` reaches its target, `local` or `pr`, as `deliver` does for the board; `none` takes the board's again (7.7.1) |
 | `sync.push` | `false` | the owner's: `sync` pushes a shared record's line (7.12); off, it commits and fetches only |
 | `push.branch` | none | the owner's: the branch on `deliver.remote` that the engine pushes the target's tip to after landings, such as `next`, once the CI run of the push before has ended, and whose CI it follows (11.1, step 2b); `none` pushes nothing; `main` on the remote moves only at a release; with `deliver pr` nothing is pushed |
+| `push.branch.<name>` | the board's `push.branch` | the owner's: the branch the engine pushes the target of the repository `repo add` named `<name>` to, as `push.branch` does for the board; `none` takes the board's again (11.1, step 2b) |
 | `sync.keep` | `30` | days a picture, run log or probe file of finished or retired work stays on a shared record's line (7.12) |
 | `pr.depth` | `2` | with `deliver pr`, the most batches in one stack of pull requests, each standing on the one below (7.7.1, item 8); `1` stacks nothing |
 | `pr.open` | `3` | with `deliver pr`, the most batches that wait for their pull request at once (green at the reported tip, recorded or not); while that many wait, nothing new is dispatched (7.7.1, item 10) |
@@ -77,7 +79,7 @@ These always need the owner's words:
 
 - `init` and the goal;
 - every configuration key except `wip`, `batch.max`, `stale`, `pr.open`, `pr.visit` and `pr.visit.max`.
-  That covers the intake, the review mode and its keys, every key of a check (defining one, changing its command, its retries, its timeout), the landing keys, the checkpoint keys, `rounds`, `attempts`, `takeovers`, the models, the runners, the budgets, the shell, `pr.status`, the decision model (`sift.cmd`, `sift.timeout`), `target` with every `target.<name>`, and `merge.by` with every `merge.by.<name>`;
+  That covers the intake, the review mode and its keys, every key of a check (defining one, changing its command, its retries, its timeout), the landing keys, the checkpoint keys, `rounds`, `attempts`, `takeovers`, the models, the runners, the budgets, the shell, `pr.status`, the decision model (`sift.cmd`, `sift.timeout`), `target` with every `target.<name>`, `merge.by` with every `merge.by.<name>`, and `deliver` and `push.branch` with every `deliver.<name>` and `push.branch.<name>`;
 - turning the engine on;
 - a decision with `--accepts` or `--boundary`, and one that replaces or ends a decision of the owner;
 - accepting a card; dropping, putting away or reopening an accepted card; giving a tag a title or criteria, closing it, reopening it, putting it away or bringing it back;

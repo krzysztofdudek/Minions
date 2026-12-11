@@ -23,14 +23,13 @@ import { keepable } from './changes.mjs';
 export function proposals(b, { every = false, lacks = () => [] } = {}) {
   const max = b.config.get('batch.max');
   const slots = b.dispatchSlots();
-  const pr = b.deliversPr();
   const cards = b.cardsIn('ready').filter((c) => b.inEngineTags(c) && !b.dispatchBlockers(c).length && !b.unshaped(c) && !b.needsRepro(c));
   const groups = new Map();
   for (const c of cards.sort(byRank)) {
     const area = c.area ?? null;
     const st = b.stackFor([c]);
     if (st.held || st.deep || st.two) continue;
-    const key = `${c.repo ?? ''}\0${area ?? ''}\0${c.class === 'critical' ? 'c' : ''}\0${[...(c.needs ?? [])].sort().join(',')}\0${c.result ?? 'merge'}\0${c.on ?? ''}\0${pickKey(c)}${pr ? `\0${b.requestOf(c).key}\0${st.on?.id ?? ''}` : ''}`;
+    const key = `${c.repo ?? ''}\0${area ?? ''}\0${c.class === 'critical' ? 'c' : ''}\0${[...(c.needs ?? [])].sort().join(',')}\0${c.result ?? 'merge'}\0${c.on ?? ''}\0${pickKey(c)}${b.deliversPr(c.repo ?? null) ? `\0${b.requestOf(c).key}\0${st.on?.id ?? ''}` : ''}`;
     if (area && b.debtOver(b.debt(c.repo ?? null, area), 2)) continue;
     let list = groups.get(key);
     if (!list) groups.set(key, (list = []));
@@ -78,7 +77,7 @@ export function backReason(b, batch) {
   if (!f) return 'came back';
   if (f.kind === 'red') return `landing check red (${b.label(f.run)})`;
   if (f.kind === 'guard') return `a standing probe turned red (${b.label(f.run)})`;
-  if (f.kind === 'conflict') return `conflict with ${b.config.get('deliver') === 'pr' ? `${b.config.get('deliver.remote')}/${b.branchOf(batch.repo ?? null)}` : b.branchOf(batch.repo ?? null)}${f.detail ? ` in ${f.detail}` : ''}`;
+  if (f.kind === 'conflict') return `conflict with ${b.deliversPr(batch.repo ?? null) ? `${b.config.get('deliver.remote')}/${b.branchOf(batch.repo ?? null)}` : b.branchOf(batch.repo ?? null)}${f.detail ? ` in ${f.detail}` : ''}`;
   if (f.kind === 'probe') return `${f.detail ?? 'a probe'} still fails${f.run ? ` (${b.label(f.run)})` : ''}`;
   if (f.kind === 'changes') return `${b.label(f.review)} asked for changes`;
   if (f.kind === 'closed') return `its pull request was closed: ${f.detail}`;
@@ -114,7 +113,7 @@ export function noOneRefText(cards) {
 }
 
 export function prText(b, batch) {
-  if (batch.state !== 'reported' || b.config.get('deliver') !== 'pr') return null;
+  if (batch.state !== 'reported' || !b.deliversPr(batch.repo ?? null)) return null;
   const joined = b.joinedUnreported(batch);
   if (batch.pr && joined.length) return `in a pull request: ${batch.pr.url}, and card${joined.length > 1 ? 's' : ''} ${b.cardsOf(joined).map((c) => c.no).join(' ')} joined it from a remark: its worker commits the fix and reports again`;
   if (batch.pr) return `in a pull request: ${batch.pr.url}${batch.pr.base && batch.pr.base !== b.branchOf(batch.repo ?? null) ? ` into ${batch.pr.base}` : ''}`;
@@ -358,7 +357,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
       if (blind) add(`B${x.no}: ${blindText(blind)}; the owner looks at the command in pr.status`, `${m} pr B${x.no} --look`, { owner: true, engine: false });
     } else if (x.busy && x.busy.n > (x.reports[x.reports.length - 1]?.n ?? 0)) add(`B${x.no} waits: uncommitted changes in the checkout of ${b.branchOf(x.repo ?? null)} block its landing`, `${m} land B${x.no}`, { engine: false });
     else if (landsAfter(ctx, x)) add(`B${x.no} ${heldText(ctx, x)}`, `${m} show B${landsAfter(ctx, x).batch.no}`, { engine: true });
-    else add(`B${x.no} is reported and ready to land`, `${m} land B${x.no}`, { engine: b.config.get('land.auto') && !b.deliversPr() });
+    else add(`B${x.no} is reported and ready to land`, `${m} land B${x.no}`, { engine: b.config.get('land.auto') && !b.deliversPr(x.repo ?? null) });
   }
   for (const x of b.batches.values()) {
     if (x.state === 'landed' && x.reverting) add(`B${x.no}'s revert waits for its pull request on ${x.reverting.branch}; its cards stay landed until the target holds it`, `${m} revert B${x.no}`, { engine: false });
@@ -429,13 +428,13 @@ export function computeMoves(ctx, { engineOn } = {}) {
   const startable = offered.filter((x) => !ctx.noCheckout(x.repo) && !ctx.lacks(x.cards).length);
   const held = startable.slice(slots).flatMap((p) => p.cards.map((c) => c.no));
   const inPrs = b.openBatches().filter((x) => b.prWaits(x));
-  if (held.length && b.deliversPr() && inPrs.length >= b.config.get('pr.open')) {
+  if (held.length && b.deliversAnyPr() && inPrs.length >= b.config.get('pr.open')) {
     add(`card${held.length > 1 ? 's' : ''} ${held.slice(0, 6).join(' ')}${held.length > 6 ? ' …' : ''} stay${held.length > 1 ? '' : 's'} in Ready: ${plural(inPrs.length, 'pull request')} ${inPrs.length > 1 ? 'wait' : 'waits'} to be merged (${inPrs.map((x) => `B${x.no}`).join(' ')}) and pr.open is ${b.config.get('pr.open')}: nothing new starts until one lands`, `${m} owner`, { owner: true, engine: false });
   } else if (held.length && b.config.get('wip') === 0) {
     add(`card${held.length > 1 ? 's' : ''} ${held.slice(0, 6).join(' ')}${held.length > 6 ? ' …' : ''} stay${held.length > 1 ? '' : 's'} in Ready: wip is 0: nothing starts until the owner raises it`, `${m} set wip <n> --words "…"`, { owner: true, engine: false });
   } else if (held.length && !slots && b.slotBatches().length >= b.config.get('wip')) {
     const busy = b.slotBatches();
-    add(`card${held.length > 1 ? 's' : ''} ${held.slice(0, 6).join(' ')}${held.length > 6 ? ' …' : ''} stay${held.length > 1 ? '' : 's'} in Ready: ${plural(busy.length, 'batch', 'batches')} ${busy.length === 1 ? 'is' : 'are'} open (${busy.map((x) => `B${x.no}`).join(' ')}) and wip is ${b.config.get('wip')}: nothing new starts until ${busy.length === 1 ? 'it' : 'one of them'} ${b.deliversPr() ? 'waits in its pull request' : 'lands'}`, `${m} list batches`, { engine: false });
+    add(`card${held.length > 1 ? 's' : ''} ${held.slice(0, 6).join(' ')}${held.length > 6 ? ' …' : ''} stay${held.length > 1 ? '' : 's'} in Ready: ${plural(busy.length, 'batch', 'batches')} ${busy.length === 1 ? 'is' : 'are'} open (${busy.map((x) => `B${x.no}`).join(' ')}) and wip is ${b.config.get('wip')}: nothing new starts until ${busy.length === 1 ? 'it' : 'one of them'} ${busy.some((x) => b.deliversPr(x.repo ?? null)) ? 'waits in its pull request' : 'lands'}`, `${m} list batches`, { engine: false });
   }
   for (const p of startable.slice(0, slots)) {
     const nos = p.cards.map((c) => c.no).join(' ');

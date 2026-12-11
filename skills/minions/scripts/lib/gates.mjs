@@ -364,7 +364,7 @@ export function runDueGates(ctx, repo) {
 
 // a landing made by a command: the engine, when it lands here, runs the due gates itself
 export function gatesAfter(ctx, repo) {
-  return engineLands(ctx) ? [] : runDueGates(ctx, repo);
+  return engineLands(ctx, repo ?? null) ? [] : runDueGates(ctx, repo);
 }
 
 // a check red on the target by itself, found by a gate or at a landing, for every agent that does not carry its card; without a repository, every repository's

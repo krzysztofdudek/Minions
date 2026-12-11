@@ -561,11 +561,11 @@ export class Tick {
 
   // lockWait 0: a landing another command holds is not waited for, the batch is tried on the next round; a batch that could not land is tried again only when its batch or the target moves
   *landings() {
-    if (deliversPr(this.b) || !this.b.config.get('land.auto')) return;
+    if (!this.b.config.get('land.auto')) return;
     const repos = new Map();
     for (const { id } of this.b.openBatches()) {
       const batch = this.b.batches.get(id);
-      if (batch.state !== 'reported' || this.away(batch.repo) || this.ctx.awayBatch(batch) || this.b.needsReview(batch) || this.b.batchHold(batch) || liveAgent(this.b, batch.id) || reportInFlight(this.ctx.root, batch.id)) continue;
+      if (batch.state !== 'reported' || deliversPr(this.b, batch.repo ?? null) || this.away(batch.repo) || this.ctx.awayBatch(batch) || this.b.needsReview(batch) || this.b.batchHold(batch) || liveAgent(this.b, batch.id) || reportInFlight(this.ctx.root, batch.id)) continue;
       if (!this.ctx.repoDir(batch.repo ?? null, { quiet: true }) || lookedAt.get(this.landKey(batch)) === this.landSeen(batch)) continue;
       const repo = batch.repo ?? '';
       if (!repos.has(repo)) repos.set(repo, []);
@@ -647,9 +647,8 @@ export class Tick {
   // pushed before each landing check and at the start of each pass: a hub that restarts right after a landing pushes that tip first
   *pushes() {
     const b = this.b;
-    if (!pushBranch(b)) return;
     for (const repo of repoKeys(b)) {
-      if (this.ctx.noCheckout(repo)) continue;
+      if (!pushBranch(b, repo) || this.ctx.noCheckout(repo)) continue;
       yield;
       const r = pushTarget(this.ctx, repo, { pause: this.b.config.get('remote.pause') });
       if (r?.line) this.say(r.line);
@@ -662,9 +661,8 @@ export class Tick {
   // a landing check holds the thread that lands, so the CI of what was pushed is read here, beside it
   *follows() {
     const b = this.b;
-    if (!pushBranch(b)) return;
     for (const repo of repoKeys(b)) {
-      if (this.ctx.noCheckout(repo)) continue;
+      if (!pushBranch(b, repo) || this.ctx.noCheckout(repo)) continue;
       yield;
       const ci = followCi(this.ctx, repo);
       if (ci) this.say(ci);
@@ -691,9 +689,9 @@ export class Tick {
   *visits() {
     const b = this.b;
     // a pull request merged on the forge is found between two checks: until then a visit to it would be for nothing
-    if (!deliversPr(b) || this.checking) return;
+    if (this.checking) return;
     for (const batch of b.openBatches()) {
-      if (batch.here || this.away(batch.repo) || this.ctx.awayBatch(batch) || b.orphanOf(batch) || !batch.worktree) continue;
+      if (!deliversPr(b, batch.repo ?? null) || batch.here || this.away(batch.repo) || this.ctx.awayBatch(batch) || b.orphanOf(batch) || !batch.worktree) continue;
       if (liveAgent(b, batch.id)) continue;
       const why = visitWhy(this.b, this.b.batches.get(batch.id));
       if (!why) continue;
@@ -975,16 +973,16 @@ export class Tick {
   }
 
   *remotes() {
-    if (!deliversPr(this.b)) return;
     for (const [key, down] of [...this.b.remotes]) {
       const repo = key || null;
+      if (!deliversPr(this.b, repo)) continue;
       const dir = this.ctx.repoDir(repo, { quiet: true });
       if (!dir || !this.b.target || clockMs() < remoteTryDue(this.b, down)) continue;
       yield;
       if (!freshTarget(this.ctx, dir, { repo }).unfetched) this.say(`${down.remote} answers again`);
     }
     for (const batch of this.b.openBatches()) {
-      if (batch.state !== 'reported' || !batch.remote || this.away(batch.repo) || this.ctx.awayBatch(batch) || this.b.needsReview(batch) || !this.b.config.get('land.auto')) continue;
+      if (batch.state !== 'reported' || !batch.remote || !deliversPr(this.b, batch.repo ?? null) || this.away(batch.repo) || this.ctx.awayBatch(batch) || this.b.needsReview(batch) || !this.b.config.get('land.auto')) continue;
       yield;
       this.ctx.append([{ do: 'batch.retry', batch: batch.id }]);
       try {
@@ -1081,7 +1079,7 @@ export class Tick {
     if (this.lander.busy) this.lander.again = true;
     else {
       const { tips, mark } = this.laneState();
-      if (deliversPr(this.b) || this.b.config.get('pr.status') || this.lander.due(mark, this.landWork(tips))) {
+      if (this.b.deliversAnyPr() || this.b.config.get('pr.status') || this.lander.due(mark, this.landWork(tips))) {
         this.lander.start(mark);
         yield* this.landingQuiet();
       }
