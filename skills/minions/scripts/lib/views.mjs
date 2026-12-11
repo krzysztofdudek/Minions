@@ -41,7 +41,7 @@ import { untilText } from './later.mjs';
 import { pruningLines, pruningJson, pruningRow, stageText, hangsText, proposalWait, proposalTitle } from './requirements.mjs';
 import { changeLines, changeJson, changeRow, keepable, touchOf, touchLines, countsText } from './changes.mjs';
 import { showSource, originLines, originJson, sourceRows } from './sources.mjs';
-import { questionSay, tickSay, ideaSay, taskSay, mergeSay, changeSay, laterSay, lookSay, sayLine } from './foryou.mjs';
+import { questionSay, tickSay, ideaSay, taskSay, mergeSay, changeSay, laterSay, lookSay, reproveSay, sayLine } from './foryou.mjs';
 import { saidToday } from './filed.mjs';
 import { planText, changesText, LEVELS } from './planview.mjs';
 import { treeJson } from './worktree.mjs';
@@ -198,7 +198,8 @@ export function ownJson(b) {
 export function ownerCounts(b) {
   const qs = b.ownerQuestions();
   const m = merges(b);
-  return { own: ownTasks(b).length, questions: qs.length, onDefault: qs.filter((q) => q.default).length, merges: m.count, mergeAreas: m.areas.length, ideas: ownerIdeas(b).length };
+  const reprove = requirementRows(b).filter((x) => x.state.reprove && reproveNeeds(x.state)).length;
+  return { own: ownTasks(b).length, questions: qs.length, onDefault: qs.filter((q) => q.default).length, merges: m.count, mergeAreas: m.areas.length, ideas: ownerIdeas(b).length, reprove };
 }
 
 function laterCandidates(b) {
@@ -365,6 +366,7 @@ export function digest(ctx, { withRules = true } = {}) {
   const unwritten = writeUpItems(ctx).length;
   if (o.questions || unwritten) op.push(`${plural(o.questions, 'question')} written${o.onDefault ? ` (${o.onDefault} running on ${o.onDefault > 1 ? 'their defaults' : 'its default'})` : ''}`, `${plural(unwritten, 'thing')} to write up`);
   if (o.ideas) op.push(`${plural(o.ideas, 'idea')} to accept or put away`);
+  if (o.reprove) op.push(`${plural(o.reprove, 'delivered requirement')} to re-prove by your tick or a look`);
   if (o.own) op.push(plural(o.own, 'task of your own', 'tasks of your own'));
   if (o.merges) op.push(mergesText(merges(b)));
   if (op.length) lines.push(`on the owner: ${op.join(' · ')}     → ${ctx.m} owner`);
@@ -1108,7 +1110,7 @@ export function intakeOut(ctx, b, { sentences = Infinity } = {}) {
   return [`${i.label}: ${parts.join(' · ')}${undo}`, ...rules, ...shown.map((l) => `  ${l.text}`), ...(more ? [`  …and ${more} more: ${ctx.m} owner`] : [])];
 }
 
-const OWNER_KIND_ORDER = { question: 0, merge: 1, look: 2, idea: 3, change: 4 };
+const OWNER_KIND_ORDER = { question: 0, merge: 1, look: 2, reprove: 3, idea: 4, change: 5 };
 
 export const SAYS = 'he answers an agent with: ';
 
@@ -1132,6 +1134,31 @@ function shownItem(ctx, { card: c, batch: x }) {
   return { kind: 'look', item: name, label: name, name, say: lookSay(name), title: c.title, default: null, options: [], since: c.landed.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, branch, links, line: `${name} · shown result · ${c.title} · on the branch ${branch}${links.length ? ` · to look at: ${links.join(' ')}` : ''}`, cmd: `${ctx.m} see ${c.no} --note "…" --words "…"` };
 }
 
+// a delivered requirement that a landing reached waits on a person when one of its own criteria needs his tick or a look; one that only its [run] checks prove again waits on nobody
+export function reproveNeeds(r) {
+  const open = r.reprove.own.items.filter((x) => !x.ok);
+  const tick = !r.reprove.own.items.length || open.some((x) => x.c.by === 'owner');
+  const look = open.some((x) => x.c.by === 'see');
+  return tick || look ? { tick, look } : null;
+}
+
+export function reproveWaitText(needs) {
+  return needs.tick && needs.look ? 'your tick, or a look and your tick' : needs.tick ? 'your tick' : 'a look';
+}
+
+function reproveItems(ctx) {
+  const b = ctx.board();
+  return requirementRows(b).filter((x) => x.state.reprove).flatMap(({ card: c, state: r }) => {
+    const needs = reproveNeeds(r);
+    if (!needs) return [];
+    const name = String(c.no);
+    const cmd = needs.tick ? `${ctx.m} tick ${c.no} --words "…"` : `${ctx.m} see ${c.no} --note "<what you looked at>"`;
+    return [{ kind: 'reprove', item: name, label: name, name, say: reproveSay(name, needs), needs: [...(needs.tick ? ['tick'] : []), ...(needs.look ? ['look'] : [])], waitsFor: reproveWaitText(needs), title: c.title, cause: reproveCause(r.reprove), default: null, options: [], since: r.reprove.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no,
+      line: `${name} · delivered requirement to re-prove, waits for ${reproveWaitText(needs)} · ${c.title} · ${reproveCause(r.reprove)} · its criteria: ${reproveWaits(r).join(', ')}`,
+      cmd, partLines: [`or, if it no longer holds: ${ctx.m} return ${c.no} --words "…"`] }];
+  });
+}
+
 export function ownerItems(ctx) {
   const b = ctx.board();
   const items = [];
@@ -1150,6 +1177,7 @@ export function ownerItems(ctx) {
     items.push({ kind: 'merge', item: `B${x.no}`, label: `B${x.no}`, name: `B${x.no}`, say: mergeSay(`B${x.no}`), title: `${prTitle(x.pr.url)} can be merged (B${x.no})`, url: x.pr.url, base: x.pr.base ?? b.branchOf(x.repo ?? null), default: null, options: [], since: look.at, holds: cards.length, exhibits: [], ref: x.id, cards, by: look.tool ? 'the tool' : look.by, card: null, look: lookText(b, look), lookParts: lookParts(look), line: `B${x.no} (card${cards.length > 1 ? 's' : ''} ${cards.join(' ')}) can be merged: ${x.pr.url}${(x.pr.base ?? b.branchOf(x.repo ?? null)) !== b.branchOf(x.repo ?? null) ? ` into ${x.pr.base}` : ''} · ${lookText(b, look)}`, cmd: `merge it on the forge; the tool lands it when it finds the work${b.engine.on ? '' : `: ${ctx.m} land B${x.no}`}` });
   }
   for (const x of shownLooks(b)) items.push(shownItem(ctx, x));
+  items.push(...reproveItems(ctx));
   for (const ch of ownerChanges(b)) {
     const t = touchOf(b, ch);
     const name = `C${ch.no}`;
@@ -1193,7 +1221,7 @@ function ownWaiting(ctx, t) {
   return { kind: 'task', item: String(c.no), label: String(c.no), name: String(c.no), say: taskSay(String(c.no), t.proposed), title: c.title, plain: c.plain ?? null, proposed: t.proposed, default: null, options: [], since: c.at, holds: t.holds.length, exhibits: [], ref: c.id, cards: [c.no], by: c.by, card: c.no, line: ownTaskLine(ctx, t), cmd };
 }
 
-const NAME_KIND = { question: 'question', tick: 'tick', merge: 'pull request to merge', look: 'shown result', idea: 'idea', change: 'change above', task: 'own task' };
+const NAME_KIND = { question: 'question', tick: 'tick', merge: 'pull request to merge', look: 'shown result', reprove: 'requirement to re-prove', idea: 'idea', change: 'change above', task: 'own task' };
 
 function namedText(x) {
   return `${x.name} ${x.kind} "${cut(x.title, 50)}"${x.said ? ` (${x.said})` : ''}`;
@@ -1201,7 +1229,7 @@ function namedText(x) {
 
 export function ownerNames(ctx) {
   const b = ctx.board();
-  return [...ownerItems(ctx), ...ownTasks(b).map((t) => ownWaiting(ctx, t))].map((it) => ({ name: it.name, kind: NAME_KIND[it.tick ? 'tick' : it.kind], title: it.title, said: it.kind === 'merge' && it.lookParts ? `${it.lookParts.who} ${ageText(it.since)}` : null }));
+  return [...ownerItems(ctx), ...ownTasks(b).map((t) => ownWaiting(ctx, t))].map((it) => ({ name: it.name, kind: NAME_KIND[it.tick ? 'tick' : it.kind], title: it.title, said: it.kind === 'merge' && it.lookParts ? `${it.lookParts.who} ${ageText(it.since)}` : it.kind === 'reprove' ? `waits for ${it.waitsFor}` : null }));
 }
 
 export function writeUpItems(ctx) {
@@ -1781,7 +1809,7 @@ export function boardJson(ctx) {
     merges: merges(b),
     handed: handedList(ctx),
     owed: openDuties(b).map((d) => dutyJson(b, d)),
-    waiting: ownerItems(ctx).map(({ kind, item, label, name, say, tick, title, default: def, options, parts, since, holds, exhibits, ref, cards, by, card, url, base, look, lookParts: seen, why, plains, touches, branch, links }) => ({ kind, item, label, name, say, tick, title, default: def, options, ...(kind === 'question' ? { parts } : {}), since, holds, exhibits, ref, cards, by, card, ...(kind === 'merge' ? { url, base, look, lookParts: seen } : {}), ...(kind === 'idea' ? { why, plains } : {}), ...(kind === 'change' ? { touches } : {}), ...(kind === 'look' ? { branch, links } : {}) })),
+    waiting: ownerItems(ctx).map(({ kind, item, label, name, say, tick, title, default: def, options, parts, since, holds, exhibits, ref, cards, by, card, url, base, look, lookParts: seen, why, plains, touches, branch, links, needs, waitsFor, cause }) => ({ kind, item, label, name, say, tick, title, default: def, options, ...(kind === 'question' ? { parts } : {}), since, holds, exhibits, ref, cards, by, card, ...(kind === 'merge' ? { url, base, look, lookParts: seen } : {}), ...(kind === 'idea' ? { why, plains } : {}), ...(kind === 'change' ? { touches } : {}), ...(kind === 'look' ? { branch, links } : {}), ...(kind === 'reprove' ? { needs, waitsFor, cause } : {}) })),
     agents: [...b.agents.values()].filter((a, i, all) => a.state === 'running' || i >= all.length - 20).map((a) => {
       const alive = a.state === 'running' && pidAlive(a.pid);
       return {

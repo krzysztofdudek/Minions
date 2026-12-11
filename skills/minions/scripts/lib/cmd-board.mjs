@@ -1132,7 +1132,8 @@ export function cmdEdit(ctx) {
   if (set.tags) refuseNewTag(ctx, set.tags);
   if (set.tags) refuseClosedTags(ctx, set.tags.filter((t) => !card.tags.includes(t)));
   const textChanges = card.kind === 'requirement' && card.accepted && agreedText({ ...card, ...set, criteria: set.criteria ?? card.criteria }) !== agreedText(card);
-  if (textChanges && waitsAsProposal(ctx, { what: 'edit', on: card.id })) {
+  // an import of requirement files files every change of an agreed text for the owner, whatever hangs under it
+  if (textChanges && (ctx.importing || waitsAsProposal(ctx, { what: 'edit', on: card.id }))) {
     if (a.has('probe')) throw new Refusal(`this edit changes the agreed text of requirement ${card.no}, which has cards under it, so it waits as a proposal: register the probe in an edit of its own; nothing is recorded`, ctx.retry('', { drop: ['probe'] }));
     proposeChange(ctx, { what: 'edit', on: card.id, set, base: agreedText(card), owner: !!owners, summary: `the ${partsText(keys)} of requirement ${card.no} (${cut(card.title, 60)})` });
     notes.forEach((n) => ctx.out(n));
