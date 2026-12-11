@@ -180,6 +180,14 @@ test('presets: each names its reader, claude asks for the stream, only claude an
   assert.equal(e.run(['set', 'runner.worker.output', 'xml', '--words', 'w']).code, 1);
 }));
 
+test('presets: runner preset cursor writes the cursor-agent command with the prompt, the model and JSON output', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  const out = e.ok(['runner', 'preset', 'cursor', '--role', 'worker', '--words', 'cursor works']);
+  const cmd = 'cursor-agent -p {prompt} --model {model} --output-format json --force --workspace {dir}';
+  assert.ok(out.includes(`worker: ${cmd} `), out);
+  assert.equal(e.json(['config'])['runner.worker.cmd'], cmd);
+}));
+
 test('runner test prints the messages it read', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   const fake = script(e, 'stream.mjs', `process.stdout.write(${JSON.stringify(CLAUDE)});\n`);

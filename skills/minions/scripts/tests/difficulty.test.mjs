@@ -100,7 +100,9 @@ test('difficulty: the runner templates take model, provider and options, and dro
   assert.doesNotMatch(argv('codex', null), / -c |--model|reasoning/);
   assert.match(argv('copilot', 'effort=low'), /--reasoning-effort low /);
   assert.doesNotMatch(argv('copilot', 'effort=low'), /--model/);
-  assert.match(argv('cursor', 'm effort=low'), /-m m --effort low /);
+  assert.match(argv('cursor', 'm effort=low'), /--model m --output-format json /);
+  assert.doesNotMatch(argv('cursor', 'm effort=low'), /--effort/);
+  assert.doesNotMatch(argv('cursor', null), /--model|--effort/);
   assert.match(argv('t3', 'x provider=codex reasoningEffort=high fastMode=true'), /--provider codex --model x --option reasoningEffort=high --option fastMode=true --worktree/);
   assert.match(argv('t3', 'x'), /--provider claudeAgent --model x --worktree/);
 });

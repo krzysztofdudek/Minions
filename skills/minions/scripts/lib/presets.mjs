@@ -46,7 +46,7 @@ export const PRESETS = {
     table: byEffort('low', 'medium', 'high', 'high'),
   },
   cursor: {
-    cmd: 'grok -p {prompt} -m {model} --effort {effort} --always-approve --output-format json --cwd {dir}',
+    cmd: 'cursor-agent -p {prompt} --model {model} --output-format json --force --workspace {dir}',
     usage: 'none',
     output: 'text',
     verified: false,
