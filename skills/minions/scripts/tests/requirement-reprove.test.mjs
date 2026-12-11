@@ -130,3 +130,36 @@ test('the release gate proves every delivered requirement\'s [run] criteria agai
   assert.match(red.out, /^not ready: .*2 delivered requirements no longer proven/m);
   assert.doesNotMatch(red.out, /proven again/);
 }));
+
+test('For you and next list each delivered requirement to re-prove that waits for the owner\'s tick or a look, with what it waits for; one its own [run] check proves again is not his', withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'the app opens', '--kind', 'requirement', '--c', '[owner] the app opens', '--words', 'agreed']);
+  e.ok(['tick', '1', '--words', 'it opens']);
+  e.ok(['add', 'the logo shows', '--kind', 'requirement', '--c', '[see] the logo is in the corner', '--words', 'agreed']);
+  e.ok(['tick', '2', '--words', 'it shows']);
+  e.ok(['add', 'the app builds', '--kind', 'requirement', '--c', '[run] its tests pass', '--words', 'agreed']);
+  e.ok(['tick', '3', '--words', 'it builds']);
+  e.ok(['add', 'the header', '--c', '[see] ok', '--words', 'w']);
+  land(e, 4, 'header.txt');
+  for (const no of ['1', '2']) assert.ok(e.json(['show', no]).delivery.reprove, `requirement ${no} is to re-prove`);
+
+  const owner = e.ok(['owner']);
+  assert.match(owner, /^\d+\. 1 · delivered requirement to re-prove, waits for your tick · the app opens · B\d+ \(card 4\) reached it, since it has no places in code · its criteria: your tick of \[owner\] 1 {3}→ \S.* tick 1 --words "…"$/m);
+  assert.match(owner, /^\d+\. 2 · delivered requirement to re-prove, waits for a look · the logo shows · .* its criteria: a fresh look \(\[see\] 1\) {3}→ \S.* see 2 --note "<what you looked at>"$/m);
+  assert.match(owner, /^ {3}he answers an agent with: 1: tick · 1: back <what is wrong>$/m);
+  assert.match(owner, /^ {3}he answers an agent with: 2: looked · 2: back <what is wrong>$/m);
+  assert.doesNotMatch(owner, /the app builds/, 'a requirement whose own [run] check proves it again waits on nobody');
+
+  const waiting = e.json(['owner']).waiting.filter((x) => x.kind === 'reprove');
+  assert.deepEqual(waiting.map((x) => [x.card, x.needs, x.waitsFor]), [[1, ['tick'], 'your tick'], [2, ['look'], 'a look']]);
+
+  const next = e.ok(['next']);
+  assert.match(next, /^on the owner: .*2 delivered requirements to re-prove by your tick or a look/m);
+  assert.match(next, /1 requirement to re-prove "the app opens" \(waits for your tick\)/);
+  assert.match(next, /2 requirement to re-prove "the logo shows" \(waits for a look\)/);
+
+  e.ok(['tick', '1', '--words', 'still opens']);
+  e.ok(['see', '2', '--note', 'the logo is still in the corner', '--by', 'tester']);
+  assert.doesNotMatch(e.ok(['owner']), /to re-prove/);
+  assert.doesNotMatch(e.ok(['next']), /to re-prove/);
+}));
