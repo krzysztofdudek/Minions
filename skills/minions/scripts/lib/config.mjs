@@ -101,8 +101,6 @@ const PATTERNS = [
 // the standing probes of a board that never said when they run: the landing stays fast, and the interval run finds what broke them
 export const PROBES_EVERY = 5;
 
-const PRESET_CALL_MS = 5000;
-
 export function whenValue(raw) {
   const t = String(raw).trim().toLowerCase();
   if (t === 'landing' || t === 'release') return t;
@@ -244,7 +242,7 @@ export class Config {
   ownChoice(key) {
     return this.has(key) && !this.raw[key].preset && !!this.raw[key].words && !OLDER_PRESET_WORDS.includes(this.raw[key].words) && !RETIRED.includes(this.raw[key].value) && !this.fromPresetCall(key);
   }
-  // an older version wrote its lines with the owner's words of its call and no mark: that call set the role's runner (command, usage, output, session) and then the table's lines, one record after another within seconds, while a `set` of his stands alone
+  // an older version wrote its lines in its own call, with the owner's words of that call and no mark: the call set the role's runner (command, usage, output, session), then its table, one record after another with the same words. A set of his right after such a call has the same words too, so it is his when it gives a key another value than the call's own record for it. Nothing here reads the clock: a time window would split a long call and take a quick set for part of one
   fromPresetCall(key) {
     const line = this.raw[key];
     const role = key.split('.')[1];
@@ -254,7 +252,8 @@ export class Config {
     const call = this.history.slice(begin, end + 1);
     const first = call[0];
     const runnerLines = ['usage', 'output', 'session'].every((k) => call.some((e) => e.key === `runner.${role}.${k}`));
-    return runnerLines && call.length === line.n - first.n + 1 && call.every((e) => e.words === line.words && !e.preset && Math.abs(Date.parse(e.at) - Date.parse(first.at)) <= PRESET_CALL_MS);
+    const overwritten = call.slice(0, -1).some((e) => e.key === key && e.value !== line.value);
+    return runnerLines && !overwritten && call.length === line.n - first.n + 1 && call.every((e) => e.words === line.words && !e.preset);
   }
   review(cls) {
     return this.get(`review.${cls}`);
