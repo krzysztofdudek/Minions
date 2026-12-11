@@ -530,7 +530,9 @@ export function reproveWaits(r) {
   const out = [];
   for (const x of r.reprove.own.items) {
     if (x.ok) continue;
-    if (x.c.by === 'run') out.push(`a green run of ${x.check ?? 'the check'} on the target`);
+    if (x.c.by === 'run' && x.tests?.length) out.push(`a green run of its test ${x.tests.map((p) => `P${p.no}`).join(' and ')} on the target`);
+    else if (x.c.by === 'run' && x.untested && !x.suite) out.push(`a test of its own for [run] ${x.index + 1}`);
+    else if (x.c.by === 'run') out.push(`a green run of ${x.check ?? 'the check'} on the target`);
     else if (x.c.by === 'see') out.push(`a fresh look ([see] ${x.index + 1})`);
     else out.push(`your tick of [owner] ${x.index + 1}`);
   }
