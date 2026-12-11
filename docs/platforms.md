@@ -1,6 +1,6 @@
-# Minions on four agent platforms
+# Minions on five agent platforms
 
-This repository is one plugin for Claude Code, OpenAI Codex, GitHub Copilot CLI and Cursor. Each platform reads its own manifest and ignores the others. On every platform you get the same skill, the same tool and the same session-start hook. The only difference is how you reach the tool. T3 Code, which runs these agents in threads, has a section of its own at the end.
+This repository is one plugin for Claude Code, OpenAI Codex, GitHub Copilot CLI, Cursor and Google Antigravity. Each platform reads its own manifest and ignores the others. On every platform you get the same skill, the same tool and the same session-start hook. The only difference is how you reach the tool. T3 Code, which runs these agents in threads, has a section of its own at the end.
 
 The status lines below say how each part was checked on 4 December 2026, on Linux:
 
@@ -116,9 +116,34 @@ To use Minions in one project without installing, copy `skills/minions` to `.cur
 
 Cursor's documentation says a plugin's hooks run from the plugin's folder and, in the desktop app on Windows, through PowerShell. That is why the hook names the script by a relative path. Cursor is not installed on the test machine, so none of this was run. Whether hooks run in Cursor's command-line agent is unverified.
 
+## Google Antigravity
+
+Install from this repository, or from the path of a clone:
+
+```
+agy plugin install https://github.com/krzysztofdudek/Minions
+agy plugin install <path to a clone of this repository>
+```
+
+`agy plugin list` then shows `minions`. The same plugin serves the Antigravity app, its command line and its IDE.
+
+| Part | Where it comes from | Status |
+|---|---|---|
+| manifest | `.antigravity-plugin/plugin.json`, which Antigravity reads before the `plugin.json` at the root | verified by structure: `agy plugin validate` finds the plugin with no error |
+| hook | `hooks.json` at the root, a relative path: Antigravity runs a plugin's hook from the plugin's folder | verified by structure: the tool's tests run the command and read the context it gives |
+| skill | `skills/minions` | verified by structure; Antigravity loads only its first 24,000 bytes, see below |
+| agents | `agents/worker.md`, `agents/reviewer.md`, `agents/lead.md`, the same files Claude Code reads | verified by structure: `agy plugin validate` counts three agents |
+| tool | by its full path, from the session-start context | verified by structure |
+
+Antigravity gives the hook the session's folder in its input, not as the folder the hook runs in. The hook looks for a board there. When the session has no folder or the folder holds no board, the hook prints an empty object, and Antigravity adds nothing to the session.
+
+The skill is about 50,000 bytes long. Antigravity loads the first 24,000 of them, so an Antigravity session gets the skill only up to "Shaping a plan with him". `agy plugin validate --strict` fails on that, and on the `plugin.json` at the root, which Antigravity ignores here on purpose: that file is for Codex and Copilot.
+
+Checked with `agy` 1.5.29 on Linux, in this repository's dev container. A session needs a Google sign-in, which the test machine does not have, so no Antigravity session ran with the plugin.
+
 ## T3 Code
 
-T3 Code is not a fifth platform: it runs the agents above in threads, and it gives a thread a checkout of its own, a new worktree on a new branch. Minions needs nothing installed in T3 itself. The plugin of the agent that the thread runs is enough.
+T3 Code is not a sixth platform: it runs the agents above in threads, and it gives a thread a checkout of its own, a new worktree on a new branch. Minions needs nothing installed in T3 itself. The plugin of the agent that the thread runs is enough.
 
 A thread as the console, its child threads as the crew:
 
