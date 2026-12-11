@@ -1547,6 +1547,8 @@ const PLAN_WORD = { ideas: 'idea', considering: 'being considered', agreed: 'agr
 const PLAN_LAST = ['done', 'delivered', 'dropped'];
 
 function checkingWaits(b, c) {
+  const gate = b.waitsForReleaseGate(c);
+  if (gate) return [{ text: `the release gate, which runs ${gate.map((p) => `P${p.no}`).join(' and ')}` }];
   const st = b.cardStatus(c);
   const item = st.items.find((x) => !x.ok);
   if (!item) return st.reviewOk ? [] : [{ text: 'a review' }];
@@ -1887,7 +1889,7 @@ export function cmdBoard(ctx) {
       continue;
     }
     const shown = name === 'done' ? cards.slice(-10) : cards;
-    for (const c of shown) ctx.out(`  ${cardShort(b, c)}${name === 'ready' && b.waitsForRelease(c) ? ' (waits for the release)' : b.blocked(c) ? ' (blocked)' : ''}${name === 'ready' && b.unshaped(c) ? ' (unshaped)' : ''}${b.outsideEngine(c) ? " (outside the engine's tags)" : ''}${name === 'ready' && ctx.noCheckout(c.repo) ? ` (no checkout of ${c.repo} here)` : ''}${name === 'ready' && ctx.lacks(c).length ? ` (needs ${ctx.lacks(c).join(', ')}: not reached here)` : ''}`);
+    for (const c of shown) ctx.out(`  ${cardShort(b, c)}${name === 'ready' && b.waitsForRelease(c) ? ' (waits for the release)' : name === 'checking' && b.waitsForReleaseGate(c) ? ' (waits for the release gate)' : b.blocked(c) ? ' (blocked)' : ''}${name === 'ready' && b.unshaped(c) ? ' (unshaped)' : ''}${b.outsideEngine(c) ? " (outside the engine's tags)" : ''}${name === 'ready' && ctx.noCheckout(c.repo) ? ` (no checkout of ${c.repo} here)` : ''}${name === 'ready' && ctx.lacks(c).length ? ` (needs ${ctx.lacks(c).join(', ')}: not reached here)` : ''}`);
     if (shown.length < cards.length) ctx.out(`  … ${cards.length - shown.length} more`);
   }
 }
