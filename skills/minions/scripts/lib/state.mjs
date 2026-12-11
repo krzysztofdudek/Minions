@@ -984,9 +984,9 @@ export class Board {
     return { items, checkable, since, ok: checkable && items.every((x) => x.ok) };
   }
 
-  // the tests of a requirement's own [run] criterion: probes attached to it for that criterion, each running only the test(s) that stand for it
+  // a probe attached to a requirement stands for none of its criteria: only the probe the requirement is the card of does
   testsOf(card, index) {
-    return card.probes.map((id) => this.probes.get(id)).filter((p) => p && !p.retired && p.criterion === index);
+    return card.probes.map((id) => this.probes.get(id)).filter((p) => p && !p.retired && p.card === card.id && p.criterion === index);
   }
 
   // a criterion with tests is proven when each of them is green on the target after the moment its proof counts from
