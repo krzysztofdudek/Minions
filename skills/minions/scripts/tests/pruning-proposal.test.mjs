@@ -29,7 +29,7 @@ test('a pruning filed without the owner\'s words is a proposal: it prunes nothin
   tree(e);
   const filed = e.ok(['prune', '--branch', '2', 'invoices on paper', '--why', 'every customer gets them by e-mail']);
   assert.match(filed, /^X1 proposed: requirement 2 \(invoices on paper\) is out, and everything under it: invoices on paper · why: every customer gets them by e-mail$/m);
-  assert.match(filed, /^it prunes nothing until the owner's words put it in force: .*prune X1 --words "…"; or drop it: .*prune drop X1 --why "…"$/m);
+  assert.match(filed, /^it prunes nothing until the owner's words put it in force: .*prune X1 --words "…"; or drop it: .*prune drop X1 --why "…" --words "…"$/m);
   assert.match(filed, /^would reach 2 cards once it is in force: 2 3$/m);
 
   const shown = e.json(['show', 'X1']);
@@ -51,7 +51,7 @@ test('a pruning filed without the owner\'s words is a proposal: it prunes nothin
   assert.deepEqual(owner.say.map((s) => s.said), ['X1: yes', 'X1: drop', 'X1: later']);
   assert.match(owner.line, /^X1 · proposed prune: invoices on paper · touches /);
   assert.match(e.ok(['owner']), /^\d\. X1 · proposed prune: invoices on paper · touches .*→ .*prune X1 --words "…"$/m);
-  assert.match(e.ok(['owner']), /^ {3}or drop it: .*prune drop X1 --why "…"$/m);
+  assert.match(e.ok(['owner']), /^ {3}or drop it: .*prune drop X1 --why "…" --words "…"$/m);
   assert.match(e.ok(['owner']), /^ {3}he answers an agent with: X1: yes · X1: drop · X1: later$/m);
 
   assert.match(e.run(['prune', 'X1']).err, /putting X1 in force is the owner's: it needs his exact words/);
