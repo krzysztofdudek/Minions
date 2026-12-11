@@ -68,7 +68,7 @@ function putInForce(ctx, label, rest) {
 }
 
 function dropProposal(ctx, rest) {
-  if (rest.length > 1) throw new UsageError('prune drop takes one proposal', ctx.cmd('prune drop <X> --why "…"'));
+  if (rest.length > 1) throw new UsageError('prune drop takes one proposal', ctx.cmd('prune drop <X> --why "…" --words "…"'));
   const p = ctx.resolve(rest[0], ['pruning']);
   const why = String(ctx.args.get('why') ?? '').trim();
   if (!why) throw new Refusal(`dropping X${p.no} keeps its reason, so that whoever meets it later knows why it never held: give --why; ${NONE}`, ctx.retry('--why "…"', { drop: ['why'] }));
