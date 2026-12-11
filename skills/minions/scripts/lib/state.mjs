@@ -1844,6 +1844,7 @@ export class Board {
       if (k === 'ref') return card.refs.some((r) => r === v || r.startsWith(v.toLowerCase() + ':'));
       if (k === 'by') return v.endsWith('*') ? String(by).startsWith(v.slice(0, -1)) : by === v;
       if (k === 'from') return v === 'remark' && !!card.remark;
+      if (k === 'state') return v === 'agreed' && agreedRequirement(card);
       return false;
     });
   }
@@ -2367,6 +2368,10 @@ export const OWN_TESTS = 'own';
 
 export function changedSinceAgreed(card) {
   return card.kind === 'requirement' && !!card.agreed && agreedText(card) !== card.agreed.text;
+}
+
+export function agreedRequirement(card) {
+  return card.kind === 'requirement' && !!card.accepted && !changedSinceAgreed(card);
 }
 
 function buildsUnder(b, batch, at) {
