@@ -22,7 +22,7 @@ import { DIFFICULTIES, PICK_ROLES, parsePick, pickText } from './agents.mjs';
 import { decisionLine, laterTarget, showTag, untaggedNote } from './views.mjs';
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
-import { changedSinceAgreed, carriedText, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS } from './state.mjs';
+import { changedSinceAgreed, agreedRequirement, carriedText, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase } from './state.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText } from './changes.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay, short } from './util.mjs';
 import { removedRunnerLine, SWITCH } from './runners.mjs';
@@ -1556,7 +1556,7 @@ function probeMove(ctx) {
   const p = ctx.resolve(a.pos[1] ?? '', ['probe']);
   if (!a.pos[2]) throw new UsageError('probe move needs a probe and the new path of its script below the probes folder', ctx.retry('<new path>'));
   const { to } = moveProbe(ctx, p, a.pos[2]);
-  ctx.out(`P${p.no} moved to {probes}/${to}: it still guards card ${ctx.board().cards.get(p.card)?.no}, with the same text`);
+  ctx.out(`P${p.no} moved to {probes}/${to}: it still guards ${cardsPhrase(ctx.board().guardedCards(p))}, with the same text`);
 }
 
 function probeRetire(ctx) {
@@ -1605,7 +1605,7 @@ function probeRestore(ctx) {
   if (!b.reaches(d, 'lead', [card])) throw new Refusal(`D${d.no} reaches nobody who would bring P${p.no} back on card ${card.no}, so it covers nothing; nothing is recorded`, ctx.cmd('list decisions'));
   if (!namesProbe(card, p)) throw new Refusal(`card ${card.no} does not name P${p.no}: a decision brings back only the check the card asking for it names; nothing is recorded`, ctx.cmd(`show ${card.no}`));
   ctx.append([{ do: 'probe.unretire', probe: p.id, why: a.get('why') ?? d.text, decision: d.id }]);
-  ctx.out(`P${p.no} guards card ${b.cards.get(p.card)?.no} again under D${d.no}`);
+  ctx.out(`P${p.no} guards ${cardsPhrase(b.guardedCards(p))} again under D${d.no}`);
 }
 
 function namesProbe(card, p) {
@@ -2284,7 +2284,10 @@ function tickSet(ctx) {
     else if (c.kind === 'requirement' && changedSinceAgreed(c)) problems.push(`requirement ${c.no} changed since agreed: agree it again first`);
     else if (c.kind !== 'requirement' && !c.criteria.some((x) => x.by === 'owner')) problems.push(`card ${c.no} has no [owner] criterion`);
   }
-  if (problems.length) throw new Refusal(`the set cannot be ticked as one act: ${problems.join('; ')}; nothing is recorded`, ctx.cmd(`accept ${cards.filter((c) => !c.accepted).map((c) => c.no).join(',') || '<cards>'} --words "…"`));
+  if (problems.length) {
+    const agreeing = !!picked.selector && !picked.selector.split(' ').includes('state:agreed') && cards.some((c) => c.kind === 'requirement' && !agreedRequirement(c));
+    throw new Refusal(`the set cannot be ticked as one act: ${problems.join('; ')}${agreeing ? '; add state:agreed to the selector to tick only the requirements the owner agreed and list the rest' : ''}; nothing is recorded`, agreeing ? ctx.cmd(`tick --select "${picked.selector} state:agreed" --words "…"`) : ctx.cmd(`accept ${cards.filter((c) => !c.accepted).map((c) => c.no).join(',') || '<cards>'} --words "…"`));
+  }
   const commits = {};
   const byRepo = new Map();
   for (const c of cards.filter((x) => x.kind === 'requirement')) {
@@ -2296,6 +2299,11 @@ function tickSet(ctx) {
   const nb = ctx.board();
   ctx.out(`ticked as one act of yours, ${plural(cards.length, 'card')}${picked.selector ? ` of the selector "${picked.selector}"` : ''}: ${cards.map((c) => c.no).join(' ')}`);
   for (const c of cards) ctx.out(`  ${cardLine(ctx, nb.cards.get(c.id))}`);
+  if (picked.selector && picked.selector.split(' ').includes('state:agreed')) {
+    const rest = picked.selector.split(' ').filter((p) => p !== 'state:agreed').join(' ');
+    const left = [...b.cards.values()].filter((c) => c.mark !== 'dropped' && c.kind === 'requirement' && !agreedRequirement(c) && !b.prunedBy(c).length && (!rest || b.acceptsMatch(rest, c, c.by))).sort(compareNos);
+    for (const c of left) ctx.out(`left out, not agreed: requirement ${c.no} ${c.accepted ? 'changed since agreed: agree it again first' : `waits in ${b.column(c)}: the owner agrees it first`}`);
+  }
 }
 
 export function cmdTick(ctx) {

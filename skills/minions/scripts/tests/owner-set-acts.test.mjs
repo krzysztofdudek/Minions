@@ -104,3 +104,28 @@ test('several prunings named together are put in force as one act', withEnv({ gi
   assert.equal(e.events().filter((x) => x.do === 'prune.accept').length, 1);
   assert.match(e.run(['prune', 'X1', 'extra', '--words', 'tak']).err, /prune X1 takes only the owner's words/);
 }));
+
+test('the selector part state:agreed ticks the agreed requirements of a selector and lists those it leaves out', withEnv({ git: false }, (e) => {
+  billing(e);
+  e.ok(['add', 'invoices show the currency', '--kind', 'requirement', '--area', 'billing', '--c', '[see] shown', '--doc', '-', '--words', 'agreed'], { input: '# Currency\nPLN.\n' });
+  e.ok(['edit', '5', '--doc', '-'], { input: '# Currency\nEUR.\n' });
+  e.ok(['add', 'paper invoices', '--kind', 'requirement', '--area', 'billing', '--plain', 'Paper invoices would go by post, so a customer without e-mail gets his.']);
+
+  const refused = e.run(['tick', '--select', 'kind:requirement area:billing', '--words', SENTENCE]);
+  assert.notEqual(refused.code, 0);
+  assert.match(refused.err, /requirement 5 changed since agreed/);
+  assert.match(refused.err, /requirement 6 waits in /);
+  assert.match(refused.err, /add state:agreed to the selector/, 'the refusal names the selector part');
+  assert.equal(e.events().filter((x) => x.do === 'tick').length, 0, 'nothing is recorded');
+
+  const said = e.ok(['tick', '--select', 'kind:requirement area:billing state:agreed', '--words', SENTENCE]);
+  assert.match(said, /^ticked as one act of yours, 3 cards of the selector "kind:requirement area:billing state:agreed": 1 2 3$/m);
+  assert.match(said, /^left out, not agreed: requirement 5 changed since agreed: agree it again first$/m);
+  assert.match(said, /^left out, not agreed: requirement 6 waits in .*: the owner agrees it first$/m);
+  const ticks = e.events().filter((x) => x.do === 'tick');
+  assert.equal(ticks.length, 1);
+  assert.equal(ticks[0].cards.length, 3);
+  for (const no of ['1', '2', '3']) assert.equal(e.json(['show', no]).stage, 'delivered', `requirement ${no} is delivered by the one tick`);
+  assert.equal(e.json(['show', '6']).stage, 'proposed', 'the one left out stays as it was');
+  assert.match(e.run(['tick', '--select', 'state:paid', '--words', 'w']).err, /selector state:paid means nothing/);
+}));
