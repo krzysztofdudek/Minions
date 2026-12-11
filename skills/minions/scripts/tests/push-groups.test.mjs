@@ -32,6 +32,10 @@ const GH = `import { read } from './state.mjs';
 const args = process.argv.slice(2);
 const ci = read();
 const at = (flag) => args[args.indexOf(flag) + 1];
+if (ci.fail) {
+  process.stderr.write(ci.fail + '\\n');
+  process.exit(1);
+}
 if (args[0] === 'run' && args[1] === 'list') {
   const runs = args.includes('--commit') ? ci.runs.filter((r) => r.headSha === at('--commit')) : ci.runs;
   process.stdout.write(JSON.stringify(runs));
@@ -66,6 +70,9 @@ function fakeGitHub(e) {
       }
     },
     pushes: () => read().pushes,
+    fail(said) {
+      write({ ...read(), fail: said });
+    },
     end(sha, conclusion, { jobs = [], log = '' } = {}) {
       const ci = read();
       const run = ci.runs.find((r) => r.headSha === sha);
@@ -116,6 +123,32 @@ test('push groups: landings made while a CI run of next is unfinished go in one 
   assert.deepEqual(gh.pushes().map((p) => p.sha), [base, tip(e)], 'one push for the three');
   assert.deepEqual(gh.pushes().map((p) => p.going), [0, 0], 'no push came while a run of next went');
   assert.equal(of(e, 'push').filter((p) => p.state === 'pushed').length, 2);
+}));
+
+test('push groups: while gh cannot answer, health says the tip is held back from the branch, since when and how many landings wait, until the push comes', withEnv({}, async (e) => {
+  setup(e);
+  const gh = fakeGitHub(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /pushed to origin\/next/);
+  const base = tip(e);
+  assert.doesNotMatch(e.ok(['health']), /held back/, 'nothing is held while no landing waits');
+
+  gh.fail('HTTP 502: Bad Gateway (https://api.github.com/graphql)');
+  const said = [];
+  for (const title of ['make one', 'make two']) said.push(await land(e, title, gh.env));
+  assert.equal(of(e, 'batch.land').length, 2);
+  assert.equal(gh.next(), base, 'nothing is pushed while GitHub does not answer');
+  assert.match(said[0], new RegExp(`held back from origin/next: GitHub cannot say whether the CI run of ${base.slice(0, 7)} ended \\(gh run list ended with an error: HTTP 502`));
+  const held = of(e, 'push.held');
+  assert.equal(held.length, 1, 'the hold is recorded once while its reason stays the same');
+  const health = e.ok(['health']);
+  assert.match(health, new RegExp(`push after landing: ${base.slice(0, 7)} pushed to origin/next .*· the tip is held back from origin/next since ${held[0].at.replace(/[.]/g, '\\.')}, 2 landings wait: GitHub does not answer whether the CI of ${base.slice(0, 7)} ended \\(gh run list ended with an error: HTTP 502: Bad Gateway`));
+  assert.equal(e.json(['health']).push.level, 'warn');
+
+  gh.fail(null);
+  gh.end(base, 'success');
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`at ${tip(e).slice(0, 7)} pushed to origin/next`));
+  assert.doesNotMatch(e.ok(['health']), /held back/, 'the push ends the hold');
 }));
 
 const WORKER = `${HEAD}fs.mkdirSync('lib', { recursive: true });

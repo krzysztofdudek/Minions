@@ -110,6 +110,7 @@ export class Board {
     this.remotes = new Map();
     this.branchSettings = new Map();
     this.pushes = new Map();
+    this.pushHolds = new Map();
     this.sources = new Map();
     this.sifts = [];
     this.siftIdx = new Map();
@@ -3241,6 +3242,13 @@ const HANDLERS = {
   },
   push(b, e) {
     b.pushes.set(e.repo ?? '', { remote: e.remote, branch: e.branch, target: e.target ?? null, commit: e.commit, state: e.state, said: e.said ?? null, theirs: e.theirs ?? null, at: e.at, n: e.n });
+  },
+  // a hold for gh that cannot answer keeps the time it began until a push ends it; a hold for a run that goes ends it too
+  'push.held'(b, e) {
+    const key = e.repo ?? '';
+    const prev = b.pushHolds.get(key);
+    const open = !!prev?.said && prev.n > (b.pushes.get(key)?.n ?? 0);
+    b.pushHolds.set(key, { commit: e.commit, said: e.said ?? null, since: open && e.said ? prev.since : e.at, at: e.at, n: e.n });
   },
   gate(b, e) {
     b.gateRuns.push({ gate: e.gate, repo: e.repo ?? null, commit: e.commit ?? null, state: e.state, red: e.red ?? [], known: e.known ?? [], runs: e.runs ?? [], broke: e.broke ?? [], filed: e.filed ?? [], landings: e.landings ?? 0, n: e.n, at: e.at });
