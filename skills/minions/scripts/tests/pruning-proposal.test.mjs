@@ -125,11 +125,14 @@ test('a session drops a proposal another agent filed only with the owner\'s word
   assert.equal(e.json(['show', 'X1']).dropped.words, 'nie, papier zostaje');
 }));
 
-test('a proposal its own proposer drops needs no words, and the record says it was withdrawn by its proposer', withEnv({ git: false }, (e) => {
+test('a proposal is dropped only with the owner\'s words, also when its own proposer, the session or the lead drops it', withEnv({ git: false }, (e) => {
   tree(e);
   e.ok(['prune', '2', 'paper invoices', '--why', 'the client sends them by e-mail'], { env: { MINIONS_BY: 'analyst-7' } });
-  assert.match(e.ok(['prune', 'drop', 'X1', '--why', 'not needed after all'], { env: { MINIONS_BY: 'analyst-7' } }), /^X1 dropped: nothing is pruned by it, and the lines quoted onto it hold nothing now$/m);
-  assert.match(e.ok(['show', 'X1']), /^dropped by analyst-7 \(withdrawn by its proposer\) on \d{4}-\d{2}-\d{2}: not needed after all$/m);
-  assert.deepEqual([e.json(['show', 'X1']).dropped.withdrawn, e.json(['show', 'X1']).dropped.words], [true, null]);
-  assert.equal(e.events().find((x) => x.do === 'prune.drop').withdrawn, true);
+  assert.match(e.run(['prune', 'drop', 'X1', '--why', 'not needed after all'], { env: { MINIONS_BY: 'analyst-7' } }).err, /dropping X1, proposed by analyst-7, is the owner's call: it needs his exact words/);
+  assert.match(e.run(['prune', 'drop', 'X1', '--why', 'not needed after all']).err, /dropping X1, proposed by analyst-7, is the owner's call: it needs his exact words/);
+  assert.match(e.run(['prune', 'drop', 'X1', '--why', 'not needed after all'], { env: { MINIONS_BY: 'lead' } }).err, /dropping X1, proposed by analyst-7, is the owner's call: it needs his exact words/);
+  assert.equal(e.json(['show', 'X1']).proposed, true);
+  assert.match(e.ok(['prune', 'drop', 'X1', '--why', 'not needed after all', '--words', 'nie, papier zostaje'], { env: { MINIONS_BY: 'analyst-7' } }), /^X1 dropped: nothing is pruned by it, and the lines quoted onto it hold nothing now$/m);
+  assert.match(e.ok(['show', 'X1']), /^dropped by owner \("nie, papier zostaje"\) on \d{4}-\d{2}-\d{2}: not needed after all$/m);
+  assert.deepEqual([e.json(['show', 'X1']).dropped.by, e.json(['show', 'X1']).dropped.words, e.json(['show', 'X1']).dropped.withdrawn], ['owner', 'nie, papier zostaje', false]);
 }));

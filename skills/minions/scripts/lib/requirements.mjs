@@ -75,10 +75,8 @@ function dropProposal(ctx, rest) {
   if (p.dropped) throw new Refusal(`X${p.no} is dropped already, by ${p.dropped.by} on ${localDay(p.dropped.at)}; ${NONE}`, ctx.cmd(`show X${p.no}`));
   if (p.lifted) throw new Refusal(`X${p.no} is lifted, not a proposal: there is nothing to drop; ${NONE}`, ctx.cmd(`show X${p.no}`));
   if (!p.proposed) throw new Refusal(`X${p.no} is in force, not a proposal: only the owner's words lift it (${ctx.cmd(`prune lift X${p.no} --words "…"`)}); ${NONE}`, ctx.cmd(`show X${p.no}`));
-  if (!ctx.isOwner && !ctx.isSession && ctx.who.by !== p.by) throw new Refusal(`X${p.no} was proposed by ${p.by}: the session, the owner or ${p.by} drops it; ${NONE}`, ctx.cmd(`show X${p.no}`));
-  const withdrawn = !ctx.isOwner && ctx.who.by === p.by;
-  if (!withdrawn && !ctx.isOwner) throw new Refusal(`dropping X${p.no}, proposed by ${p.by}, is the owner's call: it needs his exact words; ${NONE}`, ctx.retry('--words "<the owner\'s exact words>"'));
-  ctx.append([{ do: 'prune.drop', pruning: p.id, why, withdrawn: withdrawn || undefined }]);
+  if (!ctx.isOwner) throw new Refusal(`dropping X${p.no}, proposed by ${p.by}, is the owner's call: it needs his exact words; ${NONE}`, ctx.retry('--words "<the owner\'s exact words>"'));
+  ctx.append([{ do: 'prune.drop', pruning: p.id, why }]);
   ctx.out(`X${p.no} dropped: nothing is pruned by it, and the lines quoted onto it hold nothing now`);
 }
 
