@@ -1,0 +1,46 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, script, commitFile, wtOf } from './helpers.mjs';
+
+function landCardOne(e) {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['add', 'page', '--c', '[see] reads well', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, '1.txt', 'x\n', '1: work');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.equal(e.json(['show', '1']).column, 'checking');
+}
+
+function restCardTwo(e, waits) {
+  const wt = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt, '2.txt', 'y\n', '2: work');
+  const dir = path.join(e.dir, '.minions', 'local', 'inbox');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'B2.json'), JSON.stringify({ cards: { 2: { state: 'stuck', note: 'card 2 can be checked only once the cards it waits for are done' } } }));
+  e.ok(['report', 'B2'], { cwd: wt });
+  e.ok(['edit', '2', '--after', waits, '--words', 'it waits for the page']);
+  e.ok(['answer', 'Q1', 'it waits for the page']);
+}
+
+test('a batch that rests only on a card the debt holds does not hold the debt review back: the next moves offer it, and the engine opens it', withEnv({}, (e) => {
+  landCardOne(e);
+  e.ok(['add', 'style', '--c', '[see] reads well', '--words', 'w']);
+  restCardTwo(e, '1');
+  assert.match(e.ok(['next']), /B2 waits: card 2 waits for card 1/);
+  assert.match(e.ok(['next']), /nothing else moves and the debt holds 1 card: review it so the board can finish\s+→ minions review --debt/);
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
+  e.ok(['set', 'runner.reviewer.cmd', `${script(e, 'idle2.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  assert.match(e.ok(['_engine', '--once']), /V1 opened on the debt/);
+}));
+
+test('a batch that also rests on a card the debt does not hold keeps the debt review waiting', withEnv({}, (e) => {
+  landCardOne(e);
+  e.ok(['add', 'style', '--c', '[see] reads well', '--words', 'w']);
+  e.ok(['add', 'owner note', '--for', 'owner', '--c', '[see] ok', '--words', 'w']);
+  restCardTwo(e, '1,3');
+  assert.match(e.ok(['next']), /B2 waits: card 2 waits for card 1/);
+  assert.doesNotMatch(e.ok(['next']), /nothing else moves and the debt holds/);
+}));

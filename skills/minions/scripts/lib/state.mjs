@@ -1054,8 +1054,12 @@ export class Board {
   // only a card the batch already has (its own, or one of a batch it stands on) is no reason to rest,
   // since a batch is never restacked after it opens
   cardWait(batch) {
+    return this.cardWaits(batch)[0] ?? null;
+  }
+
+  cardWaits(batch) {
     const f = batch.lastBack;
-    if (!['open', 'back'].includes(batch.state) || f?.kind !== 'question' || f.n < (batch.reports.at(-1)?.n ?? 0)) return null;
+    if (!['open', 'back'].includes(batch.state) || f?.kind !== 'question' || f.n < (batch.reports.at(-1)?.n ?? 0)) return [];
     const reported = batch.reports.at(-1)?.cards ?? {};
     const open = this.cardsOf(batch.active).filter((c) => reported[c.id]?.state !== 'done');
     const has = (card) => {
@@ -1063,13 +1067,18 @@ export class Board {
       const pr = this.prOf(card);
       return !!pr && this.below(pr, batch);
     };
-    let first = null;
+    const out = [];
     for (const card of open) {
-      const x = this.blockers(card).find((y) => y.kind === 'after' && !has(y.card));
-      if (!x) return null;
-      first ??= { card, on: x.card };
+      const xs = this.blockers(card).filter((y) => y.kind === 'after' && !has(y.card));
+      if (!xs.length) return [];
+      for (const x of xs) out.push({ card, on: x.card });
     }
-    return first;
+    return out;
+  }
+
+  waitsOnDebt(batch) {
+    const waits = this.cardWaits(batch);
+    return waits.length > 0 && waits.every((w) => this.debtCard(w.on));
   }
 
   batchHold(batch) {
@@ -1802,6 +1811,11 @@ export class Board {
     const bs = this.debtBatches(repo, area);
     const looks = this.debtLooks(repo, area);
     return { batches: bs, looks, cards: bs.reduce((s, b) => s + b.active.length, looks.length), lines: bs.reduce((s, b) => s + (b.landed.lines ?? 0), 0) };
+  }
+
+  debtCard(card) {
+    const d = this.debt(card.repo ?? null);
+    return d.looks.some((c) => c.id === card.id) || d.batches.some((x) => x.active.includes(card.id));
   }
 
   debtOver(d, factor = 1) {
