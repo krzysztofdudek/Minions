@@ -10,6 +10,7 @@ import { DIFFICULTIES, parseEntry } from '../lib/agents.mjs';
 const words = ['--words', 'go'];
 const show = (e, no) => e.json(['show', String(no)]).difficulty;
 const lines = (out) => out.split('\n').filter((l) => l.startsWith('model: '));
+const claudeTable = { mechanical: 'haiku effort=medium', ordinary: 'haiku effort=max', hard: 'opus effort=high', hardest: 'opus effort=xhigh' };
 
 test('difficulty: add, a list and edit take it, ordinary when not given, another value is refused', withEnv({}, (e) => {
   e.ok(['init', 'g', ...words]);
@@ -175,7 +176,7 @@ test('difficulty: a line an older preset wrote in a call that took longer than f
   e.ok(['init', 'g', ...words]);
   const start = Date.parse('2026-01-01T00:00:00.000Z');
   const keys = ['runner.worker.cmd', 'runner.worker.usage', 'runner.worker.output', 'runner.worker.session', ...DIFFICULTIES.map((d) => `agents.worker.${d}`)];
-  const older = keys.map((key, i) => ({ id: `older.${i + 1}`, n: 900 + i, at: new Date(start + i * 60000).toISOString(), do: 'config', by: 'owner', key, value: `old-${i} effort=low`, words: 'go' }));
+  const older = keys.map((key, i) => ({ id: `older.${i + 1}`, n: 900 + i, at: new Date(start + i * 60000).toISOString(), do: 'config', by: 'owner', key, value: key.startsWith('runner.') ? `old-${i}` : claudeTable[key.split('.')[2]], words: 'go' }));
   fs.writeFileSync(path.join(e.dir, '.minions', 'events', 'older.jsonl'), older.map((x) => `${JSON.stringify(x)}\n`).join(''));
   e.ok(['set', 'agents.worker.hard', 'mine effort=high', ...words]);
   assert.match(e.ok(['runner', 'preset', 't3', ...words]), /^kept as you set them: agents\.worker\.hard$/m);
@@ -184,10 +185,20 @@ test('difficulty: a line an older preset wrote in a call that took longer than f
   for (const d of ['mechanical', 'ordinary', 'hardest']) assert.equal(config[`agents.worker.${d}`], PRESETS.t3.table[d], d);
 }));
 
+test('difficulty: his set of the same words right after an older preset\'s call that wrote no table line for that key stays his', withEnv({}, (e) => {
+  e.ok(['init', 'g', ...words]);
+  const keys = ['runner.worker.cmd', 'runner.worker.usage', 'runner.worker.output', 'runner.worker.session'];
+  const older = keys.map((key, i) => ({ id: `older.${i + 1}`, n: 900 + i, at: '2026-01-01T00:00:00Z', do: 'config', by: 'owner', key, value: `old-${i}`, words: 'go' }));
+  fs.writeFileSync(path.join(e.dir, '.minions', 'events', 'older.jsonl'), older.map((x) => `${JSON.stringify(x)}\n`).join(''));
+  e.ok(['set', 'agents.worker.hard', 'mine effort=high', ...words]);
+  assert.match(e.ok(['runner', 'preset', 't3', ...words]), /^kept as you set them: agents\.worker\.hard$/m);
+  assert.equal(e.json(['config'])['agents.worker.hard'], 'mine effort=high');
+}));
+
 test('difficulty: a line an older preset wrote in its own call with the owner\'s words is replaced; a line he set later with the same words is kept', withEnv({}, (e) => {
   e.ok(['init', 'g', ...words]);
   const keys = ['runner.worker.cmd', 'runner.worker.usage', 'runner.worker.output', 'runner.worker.session', ...DIFFICULTIES.map((d) => `agents.worker.${d}`)];
-  const older = keys.map((key, i) => ({ id: `older.${i + 1}`, n: 900 + i, at: '2026-01-01T00:00:00Z', do: 'config', by: 'owner', key, value: `old-${i} effort=low`, words: 'go' }));
+  const older = keys.map((key, i) => ({ id: `older.${i + 1}`, n: 900 + i, at: '2026-01-01T00:00:00Z', do: 'config', by: 'owner', key, value: key.startsWith('runner.') ? `old-${i}` : claudeTable[key.split('.')[2]], words: 'go' }));
   fs.writeFileSync(path.join(e.dir, '.minions', 'events', 'older.jsonl'), older.map((x) => `${JSON.stringify(x)}\n`).join(''));
   e.ok(['set', 'agents.worker.hard', 'mine effort=high', ...words]);
   assert.match(e.ok(['runner', 'preset', 't3', ...words]), /^kept as you set them: agents\.worker\.hard$/m);

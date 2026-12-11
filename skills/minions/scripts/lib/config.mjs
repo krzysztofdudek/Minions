@@ -1,7 +1,7 @@
 import { OUTPUTS } from './agentlog.mjs';
 import { parseEntry } from './agents.mjs';
 import { canonTag, tagProblem } from './tags.mjs';
-import { OLDER_PRESET_WORDS, RETIRED } from './presets.mjs';
+import { OLDER_PRESET_TABLES, OLDER_PRESET_WORDS, RETIRED } from './presets.mjs';
 
 export const PRESETS = {
   fast: { routine: 'none', standard: 'none', critical: 'before' },
@@ -242,18 +242,17 @@ export class Config {
   ownChoice(key) {
     return this.has(key) && !this.raw[key].preset && !!this.raw[key].words && !OLDER_PRESET_WORDS.includes(this.raw[key].words) && !RETIRED.includes(this.raw[key].value) && !this.fromPresetCall(key);
   }
-  // an older version wrote its lines in its own call, with the owner's words of that call and no mark: the call set the role's runner (command, usage, output, session), then its table, one record after another with the same words. A set of his right after such a call has the same words too, so it is his when it gives a key another value than the call's own record for it. Nothing here reads the clock: a time window would split a long call and take a quick set for part of one
+  // an older version wrote its table in its own call, with the owner's words of that call and no mark: the call set the role's runner (command, usage, output, session), then the table's lines, one record after another with the same words. Such a line holds a value of its older table; a set of his with the same words gives a value no table holds, so it stays his. Nothing here reads the clock: a time window would split a long call and take a quick set for part of one
   fromPresetCall(key) {
     const line = this.raw[key];
-    const role = key.split('.')[1];
+    const [, role, difficulty] = key.split('.');
+    if (!OLDER_PRESET_TABLES[difficulty]?.includes(line.value)) return false;
     const end = this.history.findLastIndex((e) => e.key === key && e.n === line.n);
     const begin = this.history.findLastIndex((e, i) => i < end && e.key === `runner.${role}.cmd`);
     if (end < 0 || begin < 0) return false;
     const call = this.history.slice(begin, end + 1);
-    const first = call[0];
     const runnerLines = ['usage', 'output', 'session'].every((k) => call.some((e) => e.key === `runner.${role}.${k}`));
-    const overwritten = call.slice(0, -1).some((e) => e.key === key && e.value !== line.value);
-    return runnerLines && !overwritten && call.length === line.n - first.n + 1 && call.every((e) => e.words === line.words && !e.preset);
+    return runnerLines && call.length === line.n - call[0].n + 1 && call.every((e) => e.words === line.words && !e.preset);
   }
   review(cls) {
     return this.get(`review.${cls}`);

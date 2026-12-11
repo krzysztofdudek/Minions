@@ -10,6 +10,14 @@ export const RETIRED = [
 // words an older version gave its runner preset, one 'use <platform>' for each platform it had: a line with only these words came from that version, not from the owner
 export const OLDER_PRESET_WORDS = ['use claude', 'use codex', 'use copilot', 'use cursor', 'use t3', 'use t3-workflow'];
 
+// the table lines the older presets wrote, by difficulty, before the preset mark: claude, codex, copilot, cursor and t3 as they stood then. A line of such a call holds one of these values
+export const OLDER_PRESET_TABLES = {
+  mechanical: ['haiku effort=medium', 'effort=low', 'claude-haiku-5-5 provider=claudeAgent effort=medium'],
+  ordinary: ['haiku effort=max', 'effort=medium', 'claude-haiku-5-5 provider=claudeAgent effort=max'],
+  hard: ['opus effort=high', 'effort=high', 'claude-opus-5-5 provider=claudeAgent effort=high'],
+  hardest: ['opus effort=xhigh', 'effort=high', 'claude-opus-5-5 provider=claudeAgent effort=xhigh'],
+};
+
 const T3_TABLE = {
   mechanical: 'claude-haiku-5-5 provider=claudeAgent effort=medium',
   ordinary: 'claude-haiku-5-5 provider=claudeAgent effort=max',
