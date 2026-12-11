@@ -10,6 +10,7 @@ import { linesText } from './sources.mjs';
 import { proposalSay } from './foryou.mjs';
 import { git } from './git.mjs';
 import { deliveryJson } from './cmd-board.mjs';
+import { cmdExport, cmdImport } from './reqfiles.mjs';
 
 const NONE = 'nothing is recorded';
 
@@ -305,6 +306,9 @@ export function hangsText(b, c) {
 
 // The tree: tags hold the requirements tagged with them, a requirement holds what came from it, and a pruning stands on the branch it cuts.
 export function cmdRequirements(ctx) {
+  if (ctx.args.pos[0] === 'export') return cmdExport(ctx);
+  if (ctx.args.pos[0] === 'import') return cmdImport(ctx);
+  if (ctx.args.bool('dry')) throw new UsageError('--dry goes with requirements import <folder>', `${ctx.m} requirements import <folder> --dry`);
   if (ctx.args.bool('undelivered')) return undelivered(ctx);
   const b = ctx.board();
   const raw = ctx.args.pos[0];
