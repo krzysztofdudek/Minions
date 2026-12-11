@@ -1,7 +1,7 @@
 import { compareNos } from './ids.mjs';
 import { CONSOLE_LEADS } from './flags.mjs';
 import { offeredProposals, liveAgent, boardStill, checkoutWait, markersHeld, byHand, handHeld, handHeldText, handedOut, holderName, sessionName, staleBatches, leftoverMove, prText } from './moves.mjs';
-import { runnerOf } from './runners.mjs';
+import { runnerOf, removedRunnerLine } from './runners.mjs';
 import { waitsForSeat } from './seats.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
 import { holds, unreachable } from './holds.mjs';
@@ -158,6 +158,7 @@ export function engineStatus(ctx) {
   if (!on) why = 'the engine is off';
   else if (b.paused) why = `the board is paused: ${ctx.m} resume lets its agents go on`;
   else if (!runnerOf(b, 'worker')) why = 'no worker runner';
+  else if (removedRunnerLine(ctx)) why = removedRunnerLine(ctx);
   else if (drivenElsewhere(b, ctx.env)) why = `it runs on ${b.engine.machine}`;
   else if (!serverRecord(ctx) && !engineDriver(ctx.root)) why = `no server runs the engine: ${ctx.m} serve, or ${ctx.m} hub`;
   else if (holds(b).some((h) => h.stops)) why = holds(b).find((h) => h.stops).line(clock);

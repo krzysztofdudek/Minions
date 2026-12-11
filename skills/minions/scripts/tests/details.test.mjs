@@ -59,7 +59,7 @@ test('own name: outputs of several lines name the long form once; counts take si
   assert.match(e.ok(['next'], { env: noBin }).split('\n')[1], /^Minions · g$/);
   assert.doesNotMatch(e.ok(['next']), /minions below is/);
   const words = e.json(['owner']).words.filter((w) => w.words === 'start it');
-  assert.deepEqual(words.map((w) => [w.what, w.via]), [['init, config', 'lead']]);
+  assert.deepEqual(words.map((w) => [w.what, w.via]), [['board set up, setting', 'lead']]);
   assert.match(e.ok(['health']), /side work: 0 commits/);
   e.ok(['set', 'stale', '0']);
   commitFile(e.dir, 'side.txt', 'x\n', 'side');

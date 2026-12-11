@@ -1358,6 +1358,7 @@ function buildModel(raw) {
   M.considering = (cols.considering || []).map((c) => put(c, 'considering'));
   M.ready = (cols.ready || []).map((c, i) => put(c, 'ready', { place: i + 1 }));
   M.doing = (cols.doing || []).map((b) => Object.assign({}, b, { cards: (b.cards || []).map((c) => put(c, 'doing', { batch: b.batch })) }));
+  M.carried = (cols.carried || []).map((c) => put(c, 'doing'));
   M.checking = (cols.checking || []).map((c) => put(c, 'checking'));
   M.done = ((cols.done || {}).latest || []).map((c) => put(c, 'done'));
   M.doneCount = (cols.done || {}).count || 0;
@@ -1386,7 +1387,7 @@ function buildModel(raw) {
   M.decided = st.decided || [];
   return M;
 }
-function atWork(L) { return L.running.length + L.handed.length; }
+function atWork(L) { return L.running.length + L.handed.length + (L.carried || []).length; }
 function sessionLeads(L) { return L.lead.who === 'session'; }
 function waitingOf(st) {
   return st.waiting || [];
@@ -2210,6 +2211,7 @@ function stateLine(card) {
     return say('pending', L.lead && sessionLeads(L) ? 'Ready · to be handed out' : 'Ready · waits for a worker');
   }
   if (col === 'doing') {
+    if (c.carried) return say('pending', 'Carried by ' + c.carried.carrier + (c.carried.progress ? ' · progress in ' + c.carried.progress : ''));
     const b = batchOfCard(Object.assign({}, c, { batch: card.batch })) || {};
     const pr = b.pr || c.pr;
     if (b.state === 'back') return say('failed', 'Came back for a fix', { pr: pr || null });
@@ -2230,7 +2232,7 @@ function stateLine(card) {
   if (col === 'dropped') return say('plain', 'Dropped');
   return say('plain', cap(COLNAME[col] || col || ''));
 }
-function colCards(id) { const L = M(); return { requirements: L.requirements || [], ideas: L.ideas, considering: L.considering, ready: L.ready, checking: L.checking, done: L.done, parked: L.parked, doing: L.doing.flatMap((b) => b.cards) }[id] || []; }
+function colCards(id) { const L = M(); return { requirements: L.requirements || [], ideas: L.ideas, considering: L.considering, ready: L.ready, checking: L.checking, done: L.done, parked: L.parked, doing: L.doing.flatMap((b) => b.cards).concat(L.carried || []) }[id] || []; }
 const P_KEY = 'minions:plan:' + location.pathname;
 const PLAN_CHANGES = 'changes';
 const PLAN_DONE = ['done', 'delivered'];
@@ -2651,6 +2653,7 @@ function nowModel(L) {
   const tiles = [];
   L.running.forEach((a) => { if (touches(a.cards)) tiles.push({ kind: 'agent', role: a.role, label: a.label, cards: a.cards || [], start: a.start, line: a.line && a.line !== a.state ? a.line : '', says: a.role === 'reviewer' ? 'Being reviewed' : '', none: (NOCARD[a.role] || 'Work on the board') + (a.on ? ' · ' + a.on : '') }); });
   L.handed.forEach((h) => { if (touches(h.cards)) tiles.push({ kind: 'hand', role: 'worker', label: h.batch, cards: h.cards || [], start: h.start, session: h.session, none: 'Work on a batch' }); });
+  (L.carried || []).forEach((c) => { if (touches([c.no])) tiles.push({ kind: 'carry', role: 'worker', label: 'card ' + c.no, cards: [c.no], start: ms(c.carried.since), carried: c.carried, none: 'Work on a card' }); });
   const busy = new Set(tiles.flatMap((t) => t.cards));
   const back = [];
   L.doing.forEach((d) => {
@@ -2695,7 +2698,7 @@ function nowTile(t, L) {
   const what = '<span class="at">' + (no != null ? '<span class="no">' + no + '</span> ' + esc(row ? row.plain || row.title : titleOf(no)) + (t.cards.length > 1 ? ' <span class="andn">and ' + plural(t.cards.length - 1, 'more card') + '</span>' : '') : esc(t.none)) + '</span>';
   const says = t.says ? '<span class="al">' + esc(t.says) + '</span>' : '';
   const quote = t.line ? '<span class="al">“' + esc(noUrl(t.line)) + '”</span>' : '';
-  const last = t.kind === 'back' ? '<span class="ab">' + esc(t.why) + '</span>' : t.session ? '<span class="al">led by the session ' + esc(t.session) + '</span>' : says + quote;
+  const last = t.kind === 'back' ? '<span class="ab">' + esc(t.why) + '</span>' : t.carried ? '<span class="al">carried by ' + esc(t.carried.carrier) + (t.carried.progress ? ' · progress in ' + esc(t.carried.progress) : '') + '</span>' : t.session ? '<span class="al">led by the session ' + esc(t.session) + '</span>' : says + quote;
   return '<a class="agt' + (on ? ' on' : '') + (t.kind === 'back' ? ' back' : '') + '" href="' + href + '" data-k="now-' + esc(t.label) + '" data-agent="' + esc(t.label) + '">' + head + what + last + '</a>';
 }
 function nowBody(L, m) {

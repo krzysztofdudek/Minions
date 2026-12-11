@@ -3,7 +3,7 @@ import path from 'node:path';
 import { parseLabel } from './ids.mjs';
 import { oneRef, refProblem, parseRef } from './refs.mjs';
 import { Refusal, UsageError, localDay, plural, cut } from './util.mjs';
-import { sameLine } from './state.mjs';
+import { sameLine, quotePoint } from './state.mjs';
 import { siftSource, sourceMounts, NOT_PROOF } from './sift.mjs';
 
 const NONE = 'nothing is recorded';
@@ -37,8 +37,18 @@ export function cmdSource(ctx) {
   const a = ctx.args;
   const raw = a.pos[0];
   if (!raw) throw new UsageError('source needs the reference of the text, such as jira:ABC-12', `${ctx.m} source <system>:<key> --file <path>|- [--day <YYYY-MM-DD>]`);
-  const ref = oneRef(ctx, raw, 'source <system>:<key>');
-  if (!a.has('file')) throw new UsageError(`source ${ref} needs its text: --file <path>, or --file - for the standard input; ${ctx.m} show source ${ref} reads back what is kept`, ctx.retry('--file <path>'));
+  const hash = String(raw).lastIndexOf('#');
+  const ref = oneRef(ctx, hash < 0 ? raw : raw.slice(0, hash), 'source <system>:<key>');
+  const own = hash < 0 ? null : raw.slice(hash + 1).trim();
+  const relates = a.has('overrides') || a.has('under');
+  if (own != null && !a.has('overrides')) throw new UsageError(`${ref}#${own} names the lines of ${ref} that override another source: it goes with --overrides <system>:<key>#<lines>`, ctx.retry('--overrides <system>:<key>#<lines>'));
+  if (!a.has('file') && !relates) throw new UsageError(`source ${ref} needs its text: --file <path>, or --file - for the standard input; ${ctx.m} show source ${ref} reads back what is kept`, ctx.retry('--file <path>'));
+  const kept = a.has('file') ? copySource(ctx, ref) : { ref };
+  if (relates) relateSource(ctx, ref, own);
+  return kept;
+}
+
+function copySource(ctx, ref) {
   const text = copyText(ctx);
   const lines = String(text).replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n');
   if (!lines.some((l) => sameLine(l))) throw new Refusal(`the text of ${ref} holds no line with words; ${NONE}`, ctx.retry('--file <path>'));
@@ -53,12 +63,112 @@ export function cmdSource(ctx) {
   ctx.out(countsLine(s));
   const stale = staleUnder(b, ref).filter((x) => !staleBefore.has(x.id));
   for (const x of stale) {
-    const q = x.quotes.find((y) => y.ref === ref);
-    const gone = b.quoteChanges(q);
+    const gone = [...new Set(x.quotes.filter((y) => y.ref === ref).flatMap((y) => b.quoteChanges(y)))];
     ctx.out(`${quoterText(b, x)} (${cut(x.title, 60)}) is stale: this copy no longer holds ${gone.length === 1 ? 'the line' : `${gone.length} lines`} it quotes (${gone.map((t) => `"${cut(t, 60)}"`).join(', ')}); nobody builds toward it until it quotes this copy again (${ctx.m} quote ${x.no} ${ref}#<lines>), is rewritten or pruned`);
   }
   siftSource(ctx, ref).forEach((l) => ctx.out(l));
   return { ref, day, copies: s.copies.length, stale: stale.map((x) => x.no) };
+}
+
+function linesOf(ctx, ref, copy, spec, what) {
+  const got = parseLines(spec, copy.lines.length);
+  if (got.problem) throw new Refusal(`${got.problem}; ${NONE}`, ctx.cmd(`show source ${ref}`));
+  const lines = got.lines.filter((n) => sameLine(copy.lines[n - 1]));
+  if (!lines.length) throw new Refusal(`lines ${spec} of ${ref} hold no words${what ? `: ${what}` : ''}; ${NONE}`, ctx.cmd(`show source ${ref}`));
+  return lines;
+}
+
+// A source may stand under another (a comment under its ticket) and may override lines of another (a later ticket that amends an earlier one).
+function relateSource(ctx, ref, ownSpec) {
+  const a = ctx.args;
+  const b = ctx.board();
+  const mine = b.sources.get(ref)?.copies.at(-1);
+  if (!mine) throw new Refusal(`no copy of ${ref} is kept, so it can override nothing and stand under nothing: the session brings its text first; ${NONE}`, ctx.cmd(`source ${ref} --file <path>`));
+  const byLines = ownSpec ? linesOf(ctx, ref, mine, ownSpec, 'nothing there overrides') : [];
+  const events = [];
+  const said = [];
+  if (a.has('under')) {
+    const v = String(a.get('under') ?? '').trim();
+    if (v === 'none') {
+      if (!b.sources.get(ref).under) throw new Refusal(`${ref} stands under no other source; ${NONE}`, ctx.cmd(`show source ${ref}`));
+      events.push({ do: 'source.under', ref, under: null });
+      said.push(`${ref} stands under no other source any more`);
+    } else {
+      const up = oneRef(ctx, v, 'source <system>:<key> --under <system>:<key>');
+      if (!b.sources.get(up)) throw new Refusal(`no copy of ${up} is kept: the session brings its text first; ${NONE}`, ctx.cmd(`source ${up} --file <path>`));
+      for (let at = up, seen = 0; at && seen < 1000; at = b.sources.get(at)?.under, seen++) {
+        if (at === ref) throw new Refusal(`${up} ${up === ref ? 'is' : 'stands under'} ${ref} itself: a source stands under another, never under itself; ${NONE}`, ctx.cmd(`show source ${up}`));
+      }
+      events.push({ do: 'source.under', ref, under: up });
+      said.push(`${ref} stands under ${up}, with its own copy of ${mine.day}`);
+    }
+  }
+  for (const spec of a.all('overrides')) {
+    const i = String(spec).lastIndexOf('#');
+    const rawRef = i < 0 ? spec : spec.slice(0, i);
+    const problem = refProblem(rawRef);
+    if (problem) throw new Refusal(`${problem}; ${NONE}`, ctx.retry('--overrides <system>:<key>#<lines>'));
+    const { ref: over } = parseRef(rawRef);
+    if (over === ref) throw new Refusal(`${ref} cannot override itself: a newer copy of it replaces the old one (${ctx.m} source ${ref} --file <path>); ${NONE}`, ctx.cmd(`show source ${ref}`));
+    const copy = b.sources.get(over)?.copies.at(-1);
+    if (!copy) throw new Refusal(`no copy of ${over} is kept, so there is nothing to override: the session brings its text first; ${NONE}`, ctx.cmd(`source ${over} --file <path>`));
+    const linesSpec = i < 0 ? '' : spec.slice(i + 1).trim();
+    if (!linesSpec) throw new UsageError(`--overrides ${over} needs the lines overridden, such as ${over}#3-5, or ${over}#none to take it off; ${ctx.m} show source ${over} numbers them`, ctx.retry(`--overrides ${over}#<lines>`));
+    if (linesSpec === 'none') {
+      if (!(b.sources.get(ref).overrides ?? []).some((o) => o.over === over)) throw new Refusal(`${ref} overrides nothing of ${over}; ${NONE}`, ctx.cmd(`show source ${ref}`));
+      if (ownSpec) throw new UsageError(`${over}#none takes the whole override off: it goes without lines of ${ref}`, ctx.retry(`--overrides ${over}#none`));
+      events.push({ do: 'source.override', ref, over, lines: [] });
+      said.push(`${ref} no longer overrides ${over}`);
+      continue;
+    }
+    const lines = linesOf(ctx, over, copy, linesSpec, null);
+    events.push({ do: 'source.override', ref, over, day: copy.day, copy: copy.n, lines, text: lines.map((n) => copy.lines[n - 1]), byLines, byText: byLines.map((n) => mine.lines[n - 1]) });
+    said.push(`${ref}${byLines.length ? `, ${linesText(byLines)},` : ''} overrides ${over}, ${linesText(lines)} of the copy of ${copy.day}`);
+  }
+  ctx.append(events);
+  said.forEach((l) => ctx.out(l));
+}
+
+// the overrides that stand on a source, matched by the words of its newest copy, so that a line that moved keeps them
+function overridesOn(b, ref) {
+  const out = [];
+  for (const s of b.sources.values()) {
+    for (const o of s.overrides ?? []) {
+      if (o.over !== ref) continue;
+      const by = s.copies.at(-1);
+      const byNow = by ? numbersOf(by, o.byText) : [];
+      out.push({ ref: s.ref, o, byLines: byNow });
+    }
+  }
+  return out.sort((x, y) => x.ref.localeCompare(y.ref));
+}
+
+function numbersOf(copy, texts) {
+  const want = new Set(texts.map(sameLine));
+  return copy.lines.map((t, i) => (want.has(sameLine(t)) && sameLine(t) ? i + 1 : null)).filter((n) => n != null);
+}
+
+function overriddenAt(b, ref) {
+  const at = new Map();
+  for (const x of overridesOn(b, ref)) {
+    const words = new Set(x.o.text.map(sameLine));
+    for (const l of b.sourceLines(ref)?.lines ?? []) if (words.has(sameLine(l.text))) (at.get(l.no) ?? at.set(l.no, []).get(l.no)).push({ ref: x.ref, lines: x.byLines });
+  }
+  return at;
+}
+
+function overrideText(x) {
+  return `${x.ref}${x.lines.length ? ` ${linesText(x.lines)}` : ''}`;
+}
+
+function overridesOf(b, ref) {
+  const s = b.sources.get(ref);
+  const mine = s?.copies.at(-1);
+  return (s?.overrides ?? []).map((o) => {
+    const copy = b.sources.get(o.over)?.copies.at(-1);
+    const now = copy ? numbersOf(copy, o.text) : [];
+    return { over: o.over, lines: now, gone: copy ? o.text.filter((t) => !now.some((n) => sameLine(copy.lines[n - 1]) === sameLine(t))) : o.text, byLines: mine ? numbersOf(mine, o.byText) : [], day: o.day };
+  }).sort((x, y) => x.over.localeCompare(y.over));
 }
 
 function staleUnder(b, ref) {
@@ -82,18 +192,30 @@ export function showSource(ctx, raw) {
   const stale = staleUnder(b, ref);
   const mounts = sourceMounts(b, ref);
   const mount = (l) => (l.state === 'not decomposed yet' ? mounts.get(l.no) ?? null : null);
+  const overridden = overriddenAt(b, ref);
+  const overrides = overridesOf(b, ref);
+  const under = b.sources.get(ref).under ?? null;
+  const subs = [...b.sources.values()].filter((x) => x.under === ref).map((x) => x.ref).sort();
+  const overriding = new Map();
+  for (const o of overrides) for (const n of o.byLines) (overriding.get(n) ?? overriding.set(n, []).get(n)).push({ ref: o.over, lines: o.lines });
   if (ctx.json) {
     return {
-      ref, day: s.copy.day, copies: s.copies.map((c) => ({ day: c.day, lines: c.lines.length, by: c.by })), counts: countsOf(s),
-      lines: s.lines.map((l) => ({ no: l.no, text: l.text, state: l.state, by: l.by.map((x) => (x.kind_ === 'pruning' ? `X${x.no}` : x.no)), ...(mount(l) ? { sifted: { level: 'sifted', requirement: mount(l).requirement, p: mount(l).p } } : {}) })),
+      ref, day: s.copy.day, copies: s.copies.map((c) => ({ day: c.day, lines: c.lines.length, by: c.by })), counts: countsOf(s), under, sources_under: subs,
+      lines: s.lines.map((l) => ({ no: l.no, text: l.text, state: l.state, by: l.by.map((x) => (x.kind_ === 'pruning' ? `X${x.no}` : x.no)), ...(mount(l) ? { sifted: { level: 'sifted', requirement: mount(l).requirement, p: mount(l).p } } : {}), ...(overridden.has(l.no) ? { overridden_by: overridden.get(l.no) } : {}), ...(overriding.has(l.no) ? { overrides: overriding.get(l.no) } : {}) })),
+      overrides: overrides.map((o) => ({ ref: o.over, lines: o.lines, by_lines: o.byLines, gone: o.gone })),
       stale: stale.map((c) => c.no),
     };
   }
   ctx.out(`source ${ref} · the copy of ${s.copy.day}${s.copies.length > 1 ? ` (${plural(s.copies.length, 'copy', 'copies')})` : ''} · ${countsLine(s)}`);
+  if (under) ctx.out(`under: ${under}`);
+  if (subs.length) ctx.out(`sources under it: ${subs.join(', ')}`);
+  for (const o of overrides) ctx.out(`overrides: ${o.over}, ${o.lines.length ? linesText(o.lines) : 'no line of its newest copy'}${o.byLines.length ? ` (by ${linesText(o.byLines)})` : ''}${o.gone.length ? ` · its newest copy no longer holds ${o.gone.map((t) => `"${cut(t.trim(), 60)}"`).join(', ')}` : ''}`);
   const width = String(s.lines.at(-1)?.no ?? 1).length;
   for (const l of s.lines) {
     const m = mount(l);
-    ctx.out(`  ${String(l.no).padStart(width)} · ${l.state}${l.by.length ? ` by ${l.by.map((x) => quoterText(b, x)).join(', ')}` : ''}${m ? ` · sifted: under requirement ${m.requirement}${m.p != null ? ` (${m.p.toFixed(2)})` : ''}` : ''} · ${l.text.trim()}`);
+    const over = overridden.get(l.no) ?? [];
+    const mineOver = overriding.get(l.no) ?? [];
+    ctx.out(`  ${String(l.no).padStart(width)} · ${l.state}${l.by.length ? ` by ${l.by.map((x) => quoterText(b, x)).join(', ')}` : ''}${over.length ? ` · overridden by ${over.map(overrideText).join(', ')}` : ''}${mineOver.length ? ` · overrides ${mineOver.map(overrideText).join(', ')}` : ''}${m ? ` · sifted: under requirement ${m.requirement}${m.p != null ? ` (${m.p.toFixed(2)})` : ''}` : ''} · ${l.text.trim()}`);
   }
   if (s.lines.some((l) => mount(l))) ctx.out(`the sifted lines are the decision model's answers, ${NOT_PROOF}: a line is mounted only by a quote (${ctx.m} quote <card> ${ref}#<lines>)`);
   for (const c of stale) ctx.out(`stale: ${quoterText(b, c)} (${cut(c.title, 60)}) quotes lines this copy no longer holds: ${ctx.m} quote ${c.no} ${ref}#<lines>`);
@@ -131,10 +253,20 @@ function quoteTarget(ctx, raw) {
 export function cmdQuote(ctx) {
   const a = ctx.args;
   const [label, ...specs] = a.pos;
-  if (!label || !specs.length) throw new UsageError('quote needs what quotes and the lines it quotes', `${ctx.m} quote <card or X> <system>:<key>#<lines>   or   ${ctx.m} quote context <system>:<key>#<lines>   (lines such as 3, 3-5 or 2,7-9)`);
+  if (!label || !specs.length) throw new UsageError('quote needs what quotes and the lines it quotes', `${ctx.m} quote <card or X> <system>:<key>#<lines>   or   ${ctx.m} quote <card>.<point> <system>:<key>#<lines>   or   ${ctx.m} quote context <system>:<key>#<lines>   (lines such as 3, 3-5 or 2,7-9)`);
   if (label === 'context') return markContext(ctx, specs);
-  const on = quoteTarget(ctx, label);
+  const pm = String(label).match(/^(.+)\.(\d+)$/);
+  const on = quoteTarget(ctx, pm ? pm[1] : label);
   const b = ctx.board();
+  let point = null;
+  if (pm) {
+    const n = Number(pm[2]);
+    if (on.kind_ === 'pruning') throw new Refusal(`X${on.no} has no numbered points: a pruning is quoted whole; ${NONE}`, ctx.cmd(`quote X${on.no} <system>:<key>#<lines>`));
+    const crit = on.criteria[n - 1];
+    if (!crit) throw new Refusal(`${quoterText(b, on)} has ${on.criteria.length ? `points 1 to ${on.criteria.length}` : 'no numbered point'}, not ${pm[2]}; ${NONE}`, ctx.cmd(`show ${on.no}`));
+    point = { n, text: crit.text };
+  }
+  const who = point ? `${quoterText(b, on)}, point ${point.n},` : quoterText(b, on);
   const events = [];
   const said = [];
   for (const spec of specs) {
@@ -148,17 +280,21 @@ export function cmdQuote(ctx) {
     if (i < 0 || !spec.slice(i + 1).trim()) throw new UsageError(`${ref} needs the lines quoted, such as ${ref}#3-5; ${ctx.m} show source ${ref} numbers them`, ctx.retry(`${ref}#<lines>`));
     const off = spec.slice(i + 1).trim() === 'none';
     if (off) {
-      if (!(on.quotes ?? []).some((q) => q.ref === ref)) throw new Refusal(`${quoterText(b, on)} quotes nothing of ${ref}; ${NONE}`, ctx.cmd(`show ${b.label(on)}`));
-      events.push({ do: 'quote', on: on.id, ref, lines: [] });
-      said.push(`${quoterText(b, on)} no longer quotes ${ref}`);
+      const taken = (on.quotes ?? []).filter((q) => q.ref === ref && (point ? quotePoint(on, q) === point.n - 1 : !q.point || quotePoint(on, q) < 0));
+      if (!taken.length) {
+        const pointed = !point && (on.quotes ?? []).some((q) => q.ref === ref);
+        throw new Refusal(`${who} quotes nothing of ${ref}${pointed ? ' as a whole: its points quote it, each taken off by its own number' : ''}; ${NONE}`, pointed ? ctx.cmd(`quote ${on.no}.<point> ${ref}#none`) : ctx.cmd(`show ${b.label(on)}`));
+      }
+      events.push({ do: 'quote', on: on.id, ref, lines: [], ...(point ? { point: point.n, pointText: point.text } : {}) });
+      said.push(`${who} no longer quotes ${ref}`);
       continue;
     }
     const got = parseLines(spec.slice(i + 1), copy.lines.length);
     if (got.problem) throw new Refusal(`${got.problem}; ${NONE}`, ctx.cmd(`show source ${ref}`));
     const lines = got.lines.filter((n) => sameLine(copy.lines[n - 1]));
     if (!lines.length) throw new Refusal(`lines ${spec.slice(i + 1)} of ${ref} hold no words; ${NONE}`, ctx.cmd(`show source ${ref}`));
-    events.push({ do: 'quote', on: on.id, ref, day: copy.day, copy: copy.n, lines, text: lines.map((n) => copy.lines[n - 1]) });
-    said.push(`${quoterText(b, on)} quotes ${ref}, ${linesText(lines)} of the copy of ${copy.day}`);
+    events.push({ do: 'quote', on: on.id, ref, day: copy.day, copy: copy.n, lines, text: lines.map((n) => copy.lines[n - 1]), ...(point ? { point: point.n, pointText: point.text } : {}) });
+    said.push(`${who} quotes ${ref}, ${linesText(lines)} of the copy of ${copy.day}`);
   }
   ctx.append(events);
   said.forEach((l) => ctx.out(l));
@@ -217,14 +353,38 @@ export function linesText(lines) {
   return `${lines.length === 1 ? 'line' : 'lines'} ${runs.map(([x, y]) => (x === y ? `${x}` : `${x}-${y}`)).join(',')}`;
 }
 
+const quotedText = (q) => `${q.ref}, ${linesText(q.lines)} of the copy of ${q.day}: ${q.text.map((t) => `"${cut(t.trim(), 100)}"`).join(' ')}`;
+
+// the lines quoted to each numbered point of a card, the points no line backs and the quotes whose point is gone; null when no quote names a point
+export function pointsOf(c) {
+  const quotes = (c.quotes ?? []).filter((q) => q.point);
+  if (!quotes.length) return null;
+  const points = c.criteria.map((cr, i) => ({ point: i + 1, text: cr.text, quotes: quotes.filter((q) => quotePoint(c, q) === i) }));
+  return { points, unbacked: points.filter((p) => !p.quotes.length).map((p) => p.point), gone: quotes.filter((q) => quotePoint(c, q) < 0) };
+}
+
+function pointLines(c, m) {
+  const p = pointsOf(c);
+  if (!p) return [];
+  const out = ['source lines behind each point:'];
+  for (const x of p.points) {
+    if (!x.quotes.length) out.push(`  ${x.point}. none`);
+    x.quotes.forEach((q, i) => out.push(`  ${i ? ' '.repeat(String(x.point).length + 1) : `${x.point}.`} ${quotedText(q)}`));
+  }
+  for (const n of p.unbacked) out.push(`finding: point ${n} has no source line behind it: ${m} quote ${c.no}.${n} <system>:<key>#<lines>`);
+  for (const q of p.gone) out.push(`finding: ${q.ref}, ${linesText(q.lines)} ${q.lines.length === 1 ? 'is' : 'are'} quoted to point ${q.point.n}, "${cut(q.point.text, 80)}", which card ${c.no} no longer has: quote ${q.lines.length === 1 ? 'it' : 'them'} to a point that stands (${m} quote ${c.no}.<point> ${q.ref}#${q.lines.join(',')}) or take ${q.lines.length === 1 ? 'it' : 'them'} off (${m} quote ${c.no} ${q.ref}#none)`);
+  return out;
+}
+
 // where a requirement comes from: the quotes of its sources, else the owner's words that agreed it
-export function originLines(b, c) {
+export function originLines(b, c, m = 'minions') {
   const out = [];
   for (const q of c.quotes ?? []) {
     const gone = b.quoteChanges(q);
-    out.push(`comes from: ${q.ref}, ${linesText(q.lines)} of the copy of ${q.day}: ${q.text.map((t) => `"${cut(t.trim(), 100)}"`).join(' ')}`);
-    if (gone.length && b.requirementStage(c) === 'stale') out.push(`  stale: the copy of ${b.sources.get(q.ref).copies.at(-1).day} no longer holds ${gone.map((t) => `"${cut(t.trim(), 60)}"`).join(', ')}; nobody builds toward it until it quotes that copy again, is rewritten or pruned`);
+    if (!q.point) out.push(`comes from: ${quotedText(q)}`);
+    if (gone.length && b.requirementStage(c) === 'stale') out.push(`  stale: the copy of ${b.sources.get(q.ref).copies.at(-1).day} no longer holds ${gone.map((t) => `"${cut(t.trim(), 60)}"`).join(', ')}${q.point ? `, quoted to point ${q.point.n}` : ''}; nobody builds toward it until it quotes that copy again, is rewritten or pruned`);
   }
+  out.push(...pointLines(c, m));
   if (!out.length && c.kind === 'requirement') {
     const w = c.accepted?.rule === 'owner' && c.accepted.words ? c.accepted : null;
     out.push(w ? `comes from: the owner's words on ${localDay(w.at)}: "${cut(w.words, 200)}"` : 'comes from: no words of the owner and no quote of a source recorded');
@@ -246,6 +406,17 @@ export function originJson(b, c) {
   const w = c.accepted?.rule === 'owner' && c.accepted.words ? { words: c.accepted.words, day: localDay(c.accepted.at) } : null;
   return {
     words: w,
-    quotes: (c.quotes ?? []).map((q) => ({ ref: q.ref, day: q.day, lines: q.lines, text: q.text, stale: b.quoteChanges(q).length > 0 })),
+    quotes: (c.quotes ?? []).map((q) => ({ ref: q.ref, day: q.day, lines: q.lines, text: q.text, stale: b.quoteChanges(q).length > 0, ...(q.point ? { point: quotePoint(c, q) + 1 || null, quoted_to: { point: q.point.n, text: q.point.text } } : {}) })),
+    ...pointsJson(c),
+  };
+}
+
+function pointsJson(c) {
+  const p = pointsOf(c);
+  if (!p) return {};
+  const one = (q) => ({ ref: q.ref, day: q.day, lines: q.lines, text: q.text });
+  return {
+    points: p.points.map((x) => ({ point: x.point, text: x.text, quotes: x.quotes.map(one) })),
+    findings: [...p.unbacked.map((n) => ({ kind: 'unbacked', point: n })), ...p.gone.map((q) => ({ kind: 'point gone', ...one(q), quoted_to: { point: q.point.n, text: q.point.text } }))],
   };
 }

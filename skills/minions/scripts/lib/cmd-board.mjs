@@ -6,7 +6,7 @@ import { machineName } from './machine.mjs';
 import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME, whenText } from './config.mjs';
-import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens } from './input.mjs';
+import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens, selectCards } from './input.mjs';
 import { registerProbe, registerTest, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, doubtedRepairProbe, moveProbe } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batches.mjs';
 import { probesDir } from './runs.mjs';
@@ -22,9 +22,10 @@ import { DIFFICULTIES, PICK_ROLES, parsePick, pickText } from './agents.mjs';
 import { decisionLine, laterTarget, showTag, untaggedNote } from './views.mjs';
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
-import { changedSinceAgreed, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS } from './state.mjs';
+import { changedSinceAgreed, carriedText, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS } from './state.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText } from './changes.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay, short } from './util.mjs';
+import { removedRunnerLine, SWITCH } from './runners.mjs';
 import { unshownIds } from './waits.mjs';
 import { sweepT3Checkouts } from './t3checkouts.mjs';
 
@@ -297,7 +298,8 @@ export function cmdEngine(ctx) {
   const b = ctx.board();
   if (v === 'on') {
     ctx.requireOwner('turning the engine on');
-    if (!b.config.has('runner.worker.cmd')) throw new Refusal('the engine needs a worker runner', ctx.cmd(`runner preset <claude|codex|copilot|cursor|t3|t3-workflow> --words "<the owner's exact words>"`));
+    if (!b.config.has('runner.worker.cmd')) throw new Refusal('the engine needs a worker runner', ctx.cmd(`runner preset <t3|t3-workflow> --words "<the owner's exact words>"`));
+    if (removedRunnerLine(ctx)) throw new Refusal(`${removedRunnerLine(ctx)}; the engine stays off`, ctx.cmd(SWITCH));
   }
   if (v === 'off') {
     ctx.append([{ do: 'engine', on: false }]);
@@ -1285,7 +1287,9 @@ function sessionAgrees(ctx, b, cards) {
 
 export function cmdAccept(ctx) {
   const b = ctx.board();
-  const cards = parseCards(ctx, ctx.args.pos, { all: () => [...b.cardsIn('considering'), ...b.cardsIn('ideas')] });
+  const select = ctx.args.has('select') ? selectCards(ctx, ctx.args.get('select')).cards : [];
+  const listed = select.length && !ctx.args.pos.length ? [] : parseCards(ctx, ctx.args.pos, { all: () => [...b.cardsIn('considering'), ...b.cardsIn('ideas')] });
+  const cards = [...listed, ...select.filter((c) => !listed.includes(c))];
   const session = sessionAgrees(ctx, b, cards);
   if (!session && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => b.column(c) === 'ready')) return takeUnshownIntoWork(ctx, cards);
   const intake = !session && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => !c.accepted && b.aboutCommissioned(c));
@@ -2213,6 +2217,35 @@ export function cmdDone(ctx) {
   for (const c of cards) ctx.out(cardLine(ctx, ctx.board().cards.get(c.id)));
 }
 
+// work on a card that no batch holds, such as requirement work a console's thread does: it shows in work by its carrier until done --note closes it
+export function cmdCarry(ctx) {
+  const a = ctx.args;
+  const usage = `${ctx.m} carry <card> --carrier "<thread or agent>" --progress <path>`;
+  const b = ctx.board();
+  const [label] = a.pos;
+  if (!label) throw new UsageError('carry needs the card that is carried', usage);
+  const c = ctx.resolve(label, ['card']);
+  if (a.bool('off')) {
+    if (!c.carried) throw new Refusal(`card ${c.no} is carried by nobody; nothing is recorded`, ctx.cmd(`show ${c.no}`));
+    if (!hasWords(a.get('why'))) throw new UsageError(`taking card ${c.no} from ${c.carried.carrier} needs --why "…"`, ctx.retry('--why "…"'));
+    ctx.append([{ do: 'card.carry', card: c.id, off: true, why: a.get('why') }]);
+    ctx.out(`card ${c.no} is carried by nobody now: ${b.column(ctx.board().cards.get(c.id))} again`);
+    return;
+  }
+  if (notWorked(b, c)) throw new Refusal(notWorked(b, c), ctx.cmd(`show ${c.no}`));
+  if (b.inOpenBatch(c)) throw new Refusal(`card ${c.no} is in B${b.batchOf(c).no}, whose worker carries it; nothing is recorded`, ctx.cmd(`show B${b.batchOf(c).no}`));
+  const col = b.column(c);
+  if (!c.carried && col !== 'ready') throw new Refusal(`card ${c.no} is ${col}: only a card in Ready is taken into work; nothing is recorded`, ctx.cmd(`show ${c.no}`));
+  const carrier = String(a.get('carrier') ?? '').trim();
+  if (!carrier) throw new UsageError(`carry ${c.no} needs who carries it: --carrier "<thread or agent>"`, ctx.retry('--carrier "<thread or agent>"'));
+  const raw = a.get('progress');
+  if (raw == null || raw === true || !String(raw).trim()) throw new UsageError(`carry ${c.no} needs the file its progress is written to: --progress <path>`, ctx.retry('--progress <path>'));
+  const progress = path.resolve(ctx.cwd, String(raw).trim());
+  ctx.append([{ do: 'card.carry', card: c.id, carrier, progress }]);
+  const now = ctx.board().cards.get(c.id);
+  ctx.out(`card ${c.no} is in work, ${carriedText(now)}: nobody else is sent to it, and ${ctx.m} done ${c.no} --note "…" closes it`);
+}
+
 export function cmdSee(ctx) {
   const a = ctx.args;
   const b = ctx.board();
@@ -2231,9 +2264,44 @@ export function cmdSee(ctx) {
   for (const c of cards) ctx.out(cardLine(ctx, ctx.board().cards.get(c.id)));
 }
 
+const isCardSet = (t) => /,/.test(String(t ?? '')) || /^\s*\d+-\d+\s*$/.test(String(t ?? ''));
+
+// One sentence of the owner ticks a whole set: one act in the record, naming every card it covered.
+function tickSet(ctx) {
+  const a = ctx.args;
+  const select = a.has('select') ? a.get('select') : null;
+  if (select != null && a.pos.length) throw new UsageError('tick takes cards or --select, not both', `${ctx.m} tick --select "<selector>" --words "…"   or   ${ctx.m} tick <card>,<card>… --words "…"`);
+  if (select == null && a.pos.length > 1) throw new UsageError('a set of cards is ticked whole: no criterion number goes with it', `${ctx.m} tick <card>,<card>… --words "…"`);
+  ctx.requireOwner('a tick');
+  const b = ctx.board();
+  const picked = select != null ? selectCards(ctx, select) : { selector: null, cards: parseCards(ctx, [a.pos[0]]) };
+  const cards = picked.selector ? picked.cards.filter((c) => !b.prunedBy(c).length && (c.kind === 'requirement' || c.criteria.some((x) => x.by === 'owner'))) : picked.cards;
+  if (!cards.length) throw new Refusal(`nothing the selector "${picked.selector}" reaches waits for a tick: no requirement and no card with an [owner] criterion; nothing is recorded`, ctx.cmd('requirements'));
+  const problems = [];
+  for (const c of cards) {
+    if (c.for === 'owner' && !c.done && !c.landed) problems.push(`${c.no} is your own task: tick it on its own (${ctx.m} tick ${c.no} --words "…")`);
+    else if (c.kind === 'requirement' && !c.accepted) problems.push(`requirement ${c.no} waits in ${b.column(c)}: the owner agrees it first`);
+    else if (c.kind === 'requirement' && changedSinceAgreed(c)) problems.push(`requirement ${c.no} changed since agreed: agree it again first`);
+    else if (c.kind !== 'requirement' && !c.criteria.some((x) => x.by === 'owner')) problems.push(`card ${c.no} has no [owner] criterion`);
+  }
+  if (problems.length) throw new Refusal(`the set cannot be ticked as one act: ${problems.join('; ')}; nothing is recorded`, ctx.cmd(`accept ${cards.filter((c) => !c.accepted).map((c) => c.no).join(',') || '<cards>'} --words "…"`));
+  const commits = {};
+  const byRepo = new Map();
+  for (const c of cards.filter((x) => x.kind === 'requirement')) {
+    const repo = c.repo ?? null;
+    if (!byRepo.has(repo)) byRepo.set(repo, targetCommit(ctx, repo));
+    if (byRepo.get(repo)) commits[c.id] = byRepo.get(repo);
+  }
+  ctx.append([{ do: 'tick', cards: cards.map((c) => c.id), index: null, select: picked.selector ?? undefined, commits: Object.keys(commits).length ? commits : undefined }]);
+  const nb = ctx.board();
+  ctx.out(`ticked as one act of yours, ${plural(cards.length, 'card')}${picked.selector ? ` of the selector "${picked.selector}"` : ''}: ${cards.map((c) => c.no).join(' ')}`);
+  for (const c of cards) ctx.out(`  ${cardLine(ctx, nb.cards.get(c.id))}`);
+}
+
 export function cmdTick(ctx) {
   const a = ctx.args;
   const [target, n] = a.pos;
+  if (a.has('select') || isCardSet(target)) return tickSet(ctx);
   if (!target) throw new UsageError('tick needs a card or a tag', `${ctx.m} tick <card> --words "…"`);
   const b = ctx.board();
   ctx.requireOwner('a tick');

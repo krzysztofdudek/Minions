@@ -5,7 +5,7 @@ import { spawn, spawnSync } from './spawns.mjs';
 import { SCRIPT, BIN } from './context.mjs';
 import { NEXT, writerId } from './store.mjs';
 import { killTree, withoutCode, withAgentEnv, pathKey } from './runs.mjs';
-import { PRESETS } from './presets.mjs';
+import { PRESETS, REMOVED } from './presets.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { setConfig } from './cmd-board.mjs';
 import { limitInLog, limitOf } from './credit.mjs';
@@ -17,7 +17,7 @@ import { randomBase36, ownerOnlyDir, pidAlive, readJson, writeJson, readText, cu
 import { clockMs, realMs } from './clock.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 import { freeAgentSeats } from './seats.mjs';
-import { usesWorkflows, workflowsOff, writeWorkflow, workflowsDir, TURN_ON, lingeringThread, threadNow, threadOfRun, threadIdOfRun, threadUpdatedAt, watchSecsOf, runOrdinal } from './t3flow.mjs';
+import { usesWorkflows, workflowsOff, writeWorkflow, workflowsDir, TURN_ON, lingeringThread, threadNow, threadOfRun, threadIdOfRun, threadUpdatedAt, watchSecsOf, runOrdinal, threadInfo } from './t3flow.mjs';
 import { endedCheckout } from './t3checkouts.mjs';
 
 export const ROLES = ['worker', 'reviewer', 'lead'];
@@ -117,6 +117,33 @@ export function promptInput(tmpl, prompt) {
 
 export function agentVars(choice) {
   return { model: choice?.model ?? '', provider: choice?.provider ?? '', effort: choice?.options.effort ?? '', options: Object.entries(choice?.options ?? {}).map(([k, v]) => `${k}=${v}`) };
+}
+
+export const SWITCH = 'runner preset t3-workflow --words "<the owner\'s exact words>"';
+
+// the removed platform a runner command starts, by its program; null for T3 or a command the owner wrote himself
+export function removedPlatform(cmd) {
+  const program = path.basename(splitTemplate(cmd)[0] ?? '').replace(/\.(exe|cmd|bat)$/i, '');
+  return Object.keys(REMOVED).find((k) => REMOVED[k] === program) ?? null;
+}
+
+function removedText(role, gone) {
+  return `the ${role} runner starts ${REMOVED[gone]}, and Minions runs agents only through T3 Code: no agent is started`;
+}
+
+export function refuseRemoved(ctx, role, cmd) {
+  const gone = removedPlatform(cmd);
+  if (gone) throw new Refusal(removedText(role, gone), `do: ${ctx.m} ${SWITCH}`);
+}
+
+// what a board whose runner is one of a removed platform is told: the runner, and the command that switches the board to T3
+export function removedRunnerLine(ctx) {
+  const b = ctx.board();
+  for (const role of ROLES) {
+    const gone = removedPlatform(runnerOf(b, role)?.cmd ?? '');
+    if (gone) return `${removedText(role, gone)} until the owner switches the board: ${ctx.m} ${SWITCH}`;
+  }
+  return null;
 }
 
 export function runnerOf(b, asked) {
@@ -358,7 +385,7 @@ export function stopsFile(run = process.env.SUITE_RUN) {
   return run && dir ? path.join(dir, `minions-stops-${run}.log`) : null;
 }
 
-export function stopAgentTree(ctx, a, why = 'stopped by Minions') {
+export function stopAgentTree(ctx, a, why = 'stopped by Minions', { run = true } = {}) {
   if (startedElsewhere(ctx, a)) return;
   let child = null;
   try {
@@ -373,7 +400,7 @@ export function stopAgentTree(ctx, a, why = 'stopped by Minions') {
     recordStop(ctx, a, 'process', child, why);
     killTree(child);
   }
-  stopRun(ctx, a);
+  if (run) stopRun(ctx, a);
 }
 
 // The prompt is built before its agent has a number, so it carries this token where the number goes. Building it later would change which refusal comes first.
@@ -383,6 +410,7 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt,
   const b = ctx.board();
   const runner = runnerOf(b, role);
   if (!runner) return null;
+  refuseRemoved(ctx, role, runner.cmd);
   refuseWorkflowsOff(ctx, runner.cmd, `the ${role} runner starts agents as T3 workflows, and they are off`);
   const dir = ownerOnlyDir(ctx.local('agents'));
   for (const old of b.agents.values()) if (ref && old.ref === ref && old.state === 'running') stopAgentTree(ctx, old, `${b.label(ref)} gets its next attempt`);
@@ -505,11 +533,60 @@ function mtime(file) {
 
 // The tool writes a stop into the agent's log before it kills the agent. On Windows a killed process can still hand in exit 1 first, so a stop in the log makes the end lost.
 function stoppedByTool(ctx, a) {
+  return sinceResume(ctx, a).includes(`{"minions":"stop","agent":"A${a.first}",`);
+}
+
+const RESUMED = '{"minions":"resume",';
+
+// what the agent's log holds since its last resume: a stop or a pause before it belongs to the wait that was lost
+function sinceResume(ctx, a) {
   let text = '';
   try {
     text = fs.readFileSync(ctx.local('agents', `A${a.first}.log`), 'utf8');
   } catch {}
-  return text.includes(`{"minions":"stop","agent":"A${a.first}",`);
+  const at = text.lastIndexOf(RESUMED);
+  return at < 0 ? text : text.slice(at);
+}
+
+export function isT3Runner(cmd) {
+  return usesWorkflows(cmd) || path.basename(splitTemplate(cmd)[0] ?? '').replace(/\.(exe|cmd|bat)$/i, '') === 't3';
+}
+
+// the thread a T3 agent works in: the one its log names, else the one of the run it started
+function threadOfLog(env, runner, text) {
+  const named = threadEnd(runner.output, text)?.thread;
+  if (named) return named;
+  const run = lastRun(runner.output, text);
+  return run ? threadIdOfRun(env, run) : null;
+}
+
+export const RESUME_MESSAGE = 'Minions here. The machine restarted while you worked, and the process that waited on this thread ended with it. Your checkout and your commits are as you left them. Carry on with the brief from your first message where you stopped, and end the way it says.';
+
+// T3 keeps a thread, its session and its checkout across a restart: an agent whose wrapper is gone without a result while its thread is still there
+// gets that thread back, with a message to finish its brief and a new wrapper that waits on it, under the same number and attempt
+function resumeInThread(ctx, a, specFile) {
+  const b = ctx.board();
+  const runner = runnerOf(b, a.role);
+  // an agent the tool stopped itself (stop, a cancel, a new attempt) is not taken back
+  if (!runner || !isT3Runner(runner.cmd) || leftWork(b, a) || stoppedByTool(ctx, a)) return null;
+  const spec = readJson(specFile, null);
+  if (!spec?.log || !spec?.result) return null;
+  const env = { ...process.env, ...ctx.env };
+  let text = '';
+  try {
+    text = readText(spec.log);
+  } catch {}
+  const thread = threadOfLog(env, runner, text);
+  if (!thread || threadInfo(env, thread).state !== 'found') return null;
+  stopAgentTree(ctx, a, 'its wrapper is gone, so what its group still holds is stopped before its thread is resumed', { run: false });
+  const launch = launchSpec(['t3', 'thread', 'send', thread, '-', '--wait', '--json'], env);
+  const { cmd, ...kept } = spec;
+  writeJson(specFile, { ...kept, argv: launch.argv, verbatim: launch.verbatim, input: RESUME_MESSAGE, code: false }, { mode: 0o600 });
+  fs.rmSync(spec.result, { force: true });
+  fs.appendFileSync(spec.log, `${JSON.stringify({ minions: 'resume', agent: `A${a.first}`, thread, at: new Date(realMs()).toISOString() })}\n`);
+  const child = spawn(process.execPath, [SCRIPT, '_exec', `A${a.first}`], { cwd: spec.cwd, detached: true, stdio: 'ignore', windowsHide: true, env: withoutCode({ ...env, MINIONS_ROOT: ctx.root }) });
+  child.unref();
+  return { do: 'agent.resume', agent: a.id, pid: child.pid, thread };
 }
 
 // written into the agent's log before its stop, so its end reads as a pause, which uses up no attempt
@@ -520,17 +597,19 @@ export function markPaused(ctx, a) {
 }
 
 function pausedByTool(ctx, a) {
-  let text = '';
-  try {
-    text = fs.readFileSync(ctx.local('agents', `A${a.first}.log`), 'utf8');
-  } catch {}
-  return text.includes(`{"minions":"pause","agent":"A${a.first}",`);
+  return sinceResume(ctx, a).includes(`{"minions":"pause","agent":"A${a.first}",`);
+}
+
+// a resumed thread that T3 would not take a message for ends as lost, as an agent whose thread is gone does
+function resumeRefused(ctx, a, res) {
+  return !!a.resumes && res.exit !== 0 && !res.timedOut && !threadEnd('t3-json', sinceResume(ctx, a));
 }
 
 export function reconcileAgents(ctx) {
   const b = ctx.board();
   const writer = writerId(ctx.root);
   const ends = [];
+  const resumes = [];
   for (const a of b.agents.values()) {
     if (a.state !== 'running' || splitId(a.id)[0] !== writer) continue;
     const specFile = ctx.local('agents', `A${a.first}.json`);
@@ -542,7 +621,7 @@ export function reconcileAgents(ctx) {
       const spec = readJson(specFile, null) ?? { usageKind: runnerOf(b, a.role)?.usage, log: ctx.local('agents', `A${a.first}.log`), usage: ctx.local('agents', `A${a.first}.usage.json`) };
       const usage = readUsage(spec.usageKind, spec);
       const limit = !res.timedOut && res.exit !== 0 ? limitInLog(spec.log ?? ctx.local('agents', `A${a.first}.log`), runnerOf(b, a.role)) : null;
-      const state = res.timedOut ? 'timeout' : limit ? 'limit' : res.exit === 0 ? 'done' : pausedByTool(ctx, a) ? 'paused' : stoppedByTool(ctx, a) ? 'lost' : 'failed';
+      const state = res.timedOut ? 'timeout' : limit ? 'limit' : res.exit === 0 ? 'done' : pausedByTool(ctx, a) ? 'paused' : stoppedByTool(ctx, a) || resumeRefused(ctx, a, res) ? 'lost' : 'failed';
       if (state === 'timeout' && !usesWorkflows(runner?.cmd)) stopRun(ctx, a);
       const secs = res.timedOut ? Math.max(res.secs, (clockMs() - Date.parse(a.at)) / 1000) : res.secs;
       ends.push({ do: 'agent.end', agent: a.id, state, exit: res.exit, secs: Math.round(secs * 10) / 10, usage: usage ?? undefined, limit: limit ?? undefined, ...(limit || state === 'paused' ? {} : excuse(ctx, a, mtime(resultFile))) });
@@ -551,13 +630,19 @@ export function reconcileAgents(ctx) {
       fs.rmSync(agentPidFile(ctx, a), { force: true });
     } else if (!pidAlive(a.pid)) {
       const paused = pausedByTool(ctx, a);
+      const resumed = paused ? null : resumeInThread(ctx, a, specFile);
+      if (resumed) {
+        resumes.push(resumed);
+        continue;
+      }
       stopAgentTree(ctx, a, paused ? 'the board was paused' : 'its wrapper is gone, so what its group still holds is stopped');
       ends.push({ do: 'agent.end', agent: a.id, state: paused ? 'paused' : 'lost', exit: null, secs: Math.round((clockMs() - Date.parse(a.at)) / 1000), ...(paused ? {} : excuse(ctx, a, clockMs())) });
       fs.rmSync(specFile, { force: true });
       fs.rmSync(agentPidFile(ctx, a), { force: true });
     }
   }
-  if (ends.length) ctx.append(ends);
+  if (ends.length || resumes.length) ctx.append([...resumes, ...ends]);
+  for (const r of resumes) ctx.out?.(`A${ctx.board().agents.get(r.agent)?.no ?? '?'} is resumed in its T3 thread ${r.thread}: its wrapper was gone and the thread is still there`);
   freeAgentSeats(ctx.env, ctx.root, ends.map((end) => end.agent));
   for (const end of ends) {
     const a = ctx.board().agents.get(end.agent);
@@ -620,7 +705,8 @@ export function cmdRunner(ctx) {
 
 function preset(ctx, name) {
   const p = PRESETS[name];
-  if (!p) throw new UsageError(`runner preset takes ${Object.keys(PRESETS).join(', ')}`, `${ctx.m} runner preset claude --words "<the owner's exact words>"`);
+  if (REMOVED[name]) throw new Refusal(`runner preset ${name} is gone: Minions runs agents only through T3 Code, and runner preset takes ${Object.keys(PRESETS).join(' or ')}`, `do: ${ctx.m} ${SWITCH}`);
+  if (!p) throw new UsageError(`runner preset takes ${Object.keys(PRESETS).join(' or ')}`, `${ctx.m} ${SWITCH}`);
   const role = ctx.args.get('role');
   if (role && !ROLES.includes(role)) throw new Refusal(`--role is worker, reviewer or lead, got ${role}`, ctx.retry());
   ctx.requireOwner('choosing a runner');
