@@ -1839,6 +1839,7 @@ export function feedLine(b, e) {
     case 'review.open': text = `V${e.no} open for reviewer ${e.reviewer}${e.batch ? ` on ${L(e.batch)}` : ' on the debt'}`; break;
     case 'agent.start': text = `${e.role} A${e.no} started on ${L(e.ref)}`; break;
     case 'agent.end': text = `${b.agents.get(e.agent)?.role ?? 'agent'} ${L(e.agent)} ended: ${e.state}`; level = e.state === 'done' ? 'plain' : 'warn'; break;
+    case 'agent.resume': text = `${L(e.agent)} resumed in its T3 thread`; break;
     case 'agent.settle': text = `${L(e.agent)} ${e.ok ? 'thread settled' : `thread not settled${e.said ? `: ${cut(e.said, 120)}` : ''}`}`; level = e.ok ? 'plain' : 'warn'; break;
     case 'lead.open': text = `L${e.no} ${e.situation}${e.ref ? ` on ${L(e.ref)}` : ''}`; level = 'warn'; break;
     case 'lead.close': text = `${L(e.lead)} closed: ${cut(e.note ?? '', 60)}`; break;

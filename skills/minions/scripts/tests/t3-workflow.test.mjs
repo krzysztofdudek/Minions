@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { withEnv, git, PATIENCE, TOOL, SCRIPT, track, until, explainFailure } from './helpers.mjs';
+import { pidAlive } from '../lib/util.mjs';
 import { S, setup, of, settle } from './engine-kit.mjs';
 import { PRESETS } from '../lib/presets.mjs';
 import { buildArgv, promptInput } from '../lib/runners.mjs';
@@ -44,10 +45,21 @@ const work = (label, dir) => {
 };
 const run = (id, more) => ({ runId: id, workflow: 'minions-agent', version: 1, status: 'running', detail: null, result: null, startedAt: new Date().toISOString(), ...more });
 const [, sub] = args;
-if (args[0] === 'thread' && sub === 'show') {
+// a test that writes gone-<run id> makes T3 lose that run's thread
+const gone = (id) => fs.existsSync(path.join(state, 'gone-' + id));
+if (args[0] === 'thread' && sub === 'send') {
+  // a message to a thread: one that waits for it does its work then, and with --wait the answer is the turn's end
+  const id = args[2].replace(/^workflow:/, '');
+  if (!fs.existsSync(file(id)) || gone(id)) said('Thread ' + args[2] + ' was not found.');
+  fs.appendFileSync(path.join(state, 'sent.jsonl'), JSON.stringify({ thread: args[2], message: fs.readFileSync(0, 'utf8') }) + '\\n');
+  const t = fs.existsSync(thread(id)) ? JSON.parse(fs.readFileSync(thread(id), 'utf8')) : {};
+  const reply = t.label && !t.text ? work(t.label, t.dir) : 'nothing left to do';
+  fs.writeFileSync(thread(id), JSON.stringify({ ...t, text: reply }));
+  process.stdout.write(JSON.stringify({ threadId: args[2], runId: 'run:thread:' + encodeURIComponent(args[2]) + ':ordinal:2', status: 'completed', reply, error: null }) + '\\n');
+} else if (args[0] === 'thread' && sub === 'show') {
   const id = args[2].replace(/^workflow:/, '');
   const r = fs.existsSync(file(id)) ? JSON.parse(fs.readFileSync(file(id), 'utf8')) : null;
-  if (!r) said('Thread ' + args[2] + ' was not found.');
+  if (!r || gone(id)) said('Thread ' + args[2] + ' was not found.');
   let t = fs.existsSync(thread(id)) ? JSON.parse(fs.readFileSync(thread(id), 'utf8')) : { text: r.result?.reply };
   if (t.label && !t.text && fs.existsSync(path.join(state, 'release'))) {
     t = { ...t, text: work(t.label, t.dir) };
@@ -68,7 +80,7 @@ if (args[0] === 'thread' && sub === 'show') {
   const updatedAt = cont ? cont.at : fs.existsSync(stamp) ? fs.readFileSync(stamp, 'utf8').trim() : new Date().toISOString();
   const working = !!cont && cont.active;
   const status = working ? 'running' : lingers ? 'waiting' : 'completed';
-  const messages = [{ role: 'assistant', runId: thisRun(1), text: lingers ? r.result.reply : t.text }];
+  const messages = [{ role: 'assistant', runId: thisRun(1), text: lingers ? r.result?.reply ?? null : t.text }];
   if (cont) messages.push({ role: 'assistant', runId, text: cont.text });
   process.stdout.write(JSON.stringify({ thread: { threadId: args[2], status, activeRunId: working ? runId : null, latestRunId: runId, updatedAt, blockedOnThreadWait: false, pendingBackgroundTasks: lingers || working ? [{ id: 'checks' }] : [], worktreePath: fs.existsSync(dir) ? dir : null, branch: 't3/' + id }, messages, error: null }) + '\\n');
 } else if (args[0] === 'workflow' && sub === 'list') {
@@ -107,6 +119,14 @@ if (args[0] === 'thread' && sub === 'show') {
     }
     if (mode === 'hold') fs.writeFileSync(thread(id), JSON.stringify({ hold: true, dir }));
     end = { status: 'completed', result: { reply: mode === 'hold' ? 'I wait until the owner releases the thread' : 'nothing to do', threadId: 'workflow:' + id } };
+  }
+  // a step whose thread took its brief and works until it is told to finish, as a thread does that a restart of the machine cut off
+  if (mode === 'restart') {
+    const label = p.prompt.match(/brief ([BVL]\\d+)/)[1];
+    const dir = path.join(state, 'worktrees', tname(id));
+    spawnSync('git', ['-C', p.project, 'worktree', 'add', '-q', '-b', 't3/' + id, dir, p.ref]);
+    m(dir, 'brief', label);
+    fs.writeFileSync(thread(id), JSON.stringify({ label, dir }));
   }
   // a step at work in its checkout until it is stopped: its run names its thread only in its step
   if (mode === 'stuck') {
@@ -769,4 +789,54 @@ test('t3-workflow: a T3 checkout holding a commit that exists nowhere else stays
   const it = items.find((x) => x.label === wt);
   assert.ok(it, JSON.stringify(items));
   assert.match(it.text, /holds changes that exist nowhere else: 1 commit/);
+}));
+
+// starts the first worker in the stand-in's restart mode and kills its wrapper alone, as a restart of the machine ends it while T3 keeps the thread
+async function restartCut(e, t) {
+  setup(e);
+  presetTests(e);
+  t.mode('restart work');
+  addWork(e);
+  e.ok(['_engine', '--once']);
+  const log = path.join(e.dir, '.minions', 'local', 'agents', 'A1.log');
+  await until('the worker\'s run started', () => fs.existsSync(log) && /"runId"/.test(agentLog(e, 1)));
+  const started = of(e, 'agent.start')[0];
+  process.kill(started.pid, 'SIGKILL');
+  await until('the wrapper is gone', () => !pidAlive(started.pid));
+  assert.deepEqual(of(e, 'agent.end'), [], 'SETUP: nothing recorded the end');
+  return { thread: `workflow:run-minions-${writerOf(e)}-A1` };
+}
+
+const sent = (t) => (fs.existsSync(path.join(t.state, 'sent.jsonl')) ? fs.readFileSync(path.join(t.state, 'sent.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+
+test('t3-workflow: a worker whose wrapper a restart ended while T3 still has its thread is resumed in that thread: the thread is told to finish its brief and waited on, with no new agent and no lost end', { skip: process.platform === 'win32' }, withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  const { thread } = await restartCut(e, t);
+  e.ok(['_engine', '--once']);
+  const resumed = of(e, 'agent.resume');
+  assert.equal(resumed.length, 1);
+  assert.equal(resumed[0].thread, thread);
+  assert.equal(resumed[0].agent, of(e, 'agent.start')[0].id);
+  assert.equal(of(e, 'agent.start').length, 1, 'no new agent');
+  assert.ok(!of(e, 'agent.end').some((x) => x.state === 'lost'), 'no lost end');
+  await drive(e, () => e.json(['show', '1']).column === 'done' && of(e, 'agent.end').length === 1, 'the landing');
+  assert.ok(t.calls().some((c) => c.join(' ') === `thread send ${thread} - --wait --json`), 'the same thread is sent a message and waited on');
+  assert.deepEqual(sent(t).map((x) => x.thread), [thread]);
+  assert.match(sent(t)[0].message, /^Minions here\. The machine restarted while you worked/);
+  assert.deepEqual(of(e, 'agent.start').filter((a) => a.role === 'worker').map((a) => a.attempt), [1], 'the same agent, its first attempt');
+  assert.equal(of(e, 'agent.end')[0].state, 'done');
+  assert.equal(t.starts().filter((x) => /brief B1\b/.test(x.payload.prompt)).length, 1, 'T3 started one thread for B1');
+  assert.match(agentLog(e, 1), /^\{"minions":"resume","agent":"A1","thread":"workflow:run-minions-/m);
+}));
+
+test('t3-workflow: a worker whose wrapper a restart ended and whose thread T3 no longer has is lost, and a new agent is raised, as before', { skip: process.platform === 'win32' }, withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  const { thread } = await restartCut(e, t);
+  fs.writeFileSync(path.join(t.state, `gone-${thread.replace(/^workflow:/, '')}`), '');
+  await drive(e, () => of(e, 'agent.start').length >= 2, 'a new agent');
+  assert.deepEqual(of(e, 'agent.resume'), []);
+  assert.deepEqual(sent(t), [], 'no thread was sent a message');
+  assert.equal(of(e, 'agent.end')[0].state, 'lost');
+  assert.deepEqual(of(e, 'agent.start').filter((a) => a.role === 'worker').map((a) => a.attempt), [1, 2], 'a new agent');
+  assert.equal(t.starts().filter((x) => /brief B1\b/.test(x.payload.prompt)).length, 2);
 }));

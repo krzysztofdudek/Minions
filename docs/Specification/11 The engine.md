@@ -18,6 +18,8 @@ Then, in order:
 1. **Reconcile.**
    Finish detached runs.
    For every agent recorded as running: when its process has ended, record `agent.end` with its exit, time and usage; when its process is gone with no result, record `lost`.
+   A T3 agent whose process is gone with no result, as after a restart of the machine, while T3 still has its thread (the thread its output names, else the thread of the run it printed) is resumed instead: the tool stops what its group still holds, sends the thread `Minions here. The machine restarted while you worked, …` with `t3 thread send <thread> - --wait --json`, starts a new wrapper that waits on that answer, and records `agent.resume` with the new process and the thread; the agent keeps its number and its attempt, and its seat.
+   It is recorded `lost` as before when T3 no longer has the thread or does not answer, when the tool stopped the agent itself, when its work is already in, or when the board is paused; a resumed thread that T3 refuses the message ends `lost` too.
    For the rest of the tick an agent this engine started is at work until its end is on the record, even when its process has ended since: it may have handed in after the tick read the record.
    So no step starts it again, opens a lead call or asks the owner about it, or lands its batch before the next tick, which records the end and reads the record again.
    Finish or undo a half-made landing (7.7).
