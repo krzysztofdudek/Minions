@@ -449,7 +449,7 @@ export function verdict(ctx, review, data, code) {
     return { lines, verdict: word };
   }
   lines.unshift(`V${review.no} approve: B${batch.no}${filedText}${driftText}`);
-  if (nb.state === 'reported' && engineLands(ctx)) {
+  if (nb.state === 'reported' && engineLands(ctx, nb.repo ?? null)) {
     const hold = b.batchHold(nb);
     if (hold) lines.push(`B${batch.no} waits: card ${hold.card.no} is held by Q${hold.question.no}; the engine lands it after the answer`);
     else lines.push(`B${batch.no} approved: the engine lands it with the other batches that are ready`);
