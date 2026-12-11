@@ -2596,7 +2596,7 @@ const HANDLERS = {
     const p = b.prunings.get(e.pruning);
     if (!p?.proposed) return;
     p.proposed = false;
-    p.dropped = { by: e.by, why: e.why ?? null, n: e.n, at: e.at };
+    p.dropped = { by: e.by, why: e.why ?? null, words: e.words ?? null, n: e.n, at: e.at };
   },
   // a finding or a proposed requirement that fell under a pruning: it is closed there, and the pruning counts it
   'prune.knock'(b, e) {
@@ -2634,9 +2634,16 @@ const HANDLERS = {
     if (list) list.push(s);
     else b.siftIdx.set(e.on, [s]);
   },
+  // a mark adds to the lines marked before for the source; a line is matched by its words, so a line that moved keeps its mark
   'source.context'(b, e) {
     const s = b.sources.get(e.ref);
-    if (s) s.context = e.lines?.length ? { day: e.day, copy: e.copy, lines: e.lines, text: e.text ?? [], by: e.by, n: e.n, at: e.at } : null;
+    if (!s) return;
+    if (!e.lines?.length) {
+      s.context = null;
+      return;
+    }
+    const words = new Map([...(s.context?.text ?? []), ...(e.text ?? [])].map((t) => [sameLine(t), t]));
+    s.context = { day: e.day, copy: e.copy, text: [...words.values()], by: e.by, n: e.n, at: e.at };
   },
   'source.copy'(b, e) {
     let s = b.sources.get(e.ref);

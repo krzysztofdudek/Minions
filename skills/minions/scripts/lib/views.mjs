@@ -38,7 +38,7 @@ import { clockMs, realMs } from './clock.mjs';
 import { eventsMark } from './store.mjs';
 import { planChanges } from './planchanges.mjs';
 import { untilText } from './later.mjs';
-import { pruningLines, pruningJson, pruningRow, stageText, hangsText, proposalWait } from './requirements.mjs';
+import { pruningLines, pruningJson, pruningRow, stageText, hangsText, proposalWait, proposalTitle } from './requirements.mjs';
 import { changeLines, changeJson, changeRow, keepable, touchOf, touchLines, countsText } from './changes.mjs';
 import { showSource, originLines, originJson, sourceRows } from './sources.mjs';
 import { questionSay, tickSay, ideaSay, taskSay, mergeSay, changeSay, laterSay, lookSay, sayLine } from './foryou.mjs';
@@ -206,14 +206,15 @@ function laterCandidates(b) {
   const prs = b.prBatches().filter((x) => b.ownerMerges(x)).map((x) => ({ kind: 'merge', key: `merge:${x.id}`, label: `B${x.no}`, title: `${prTitle(x.pr.url)} ${b.mergeWaitsOnOwner(x) ? 'can be merged' : 'waits to be merged'} (B${x.no})`, cards: x.active }));
   const tasks = b.cardsIn('owner').map((c) => ({ kind: 'task', key: `task:${c.id}`, label: String(c.no), title: c.title, cards: [c.id] }));
   const changes = b.pendingChanges().filter((ch) => !keepable(ch)).map((ch) => ({ kind: 'change', key: `change:${ch.id}`, label: `C${ch.no}`, title: ch.summary, cards: [] }));
-  return [...questions, ...prs, ...tasks, ...changes];
+  const prunings = b.pendingPrunings().map((p) => ({ kind: 'pruning', key: `pruning:${p.id}`, label: `X${p.no}`, title: proposalTitle(b, p), cards: [] }));
+  return [...questions, ...prs, ...tasks, ...changes, ...prunings];
 }
 
 export function laterTarget(ctx, target, lacking = 'to put off') {
   const b = ctx.board();
   const word = String(target).trim();
   const p = parseLabel(word);
-  const kind = p?.kind === 'question' ? 'question' : p?.kind === 'batch' ? 'merge' : p?.kind === 'change' ? 'change' : 'task';
+  const kind = p?.kind === 'question' ? 'question' : p?.kind === 'batch' ? 'merge' : p?.kind === 'change' ? 'change' : p?.kind === 'pruning' ? 'pruning' : 'task';
   const ent = ctx.resolve(word, [kind === 'task' ? 'card' : p.kind]);
   const label = kind === 'change' ? `C${ent.no}` : b.label(ent);
   const candidates = laterCandidates(b);
@@ -1147,7 +1148,7 @@ export function ownerItems(ctx) {
     const edited = b.cards.get(ch.on);
     items.push({ kind: 'change', item: name, label: name, name, say: changeSay(name), title: ch.summary, why: null, default: null, options: [], since: ch.at, holds: 0, exhibits: [], ref: ch.id, cards: [], by: ch.by, card: null, reaches: [...(edited ? [edited.no] : []), ...t.requirements.map((c) => c.no)], touches: touchLines(b, t), line: `${name} · change above: ${ch.summary} · touches ${countsText(t)}`, cmd: `${ctx.m} change apply ${name} --words "…"`, partLines: [`or drop it: ${ctx.m} change drop ${name} --words "…"`] });
   }
-  for (const p of b.pendingPrunings()) items.push(proposalWait(ctx, p));
+  for (const p of b.pendingPrunings().filter((x) => !b.laterOf(`pruning:${x.id}`))) items.push(proposalWait(ctx, p));
   for (const c of ownerIdeas(b)) {
     items.push({ kind: 'idea', item: `${c.no}`, label: `${c.no}`, name: `${c.no}`, say: ideaSay(`${c.no}`, isProposal(c)), title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `${c.no} · ${isProposal(c) ? `proposal, since ${b.proposalAsks(c).map((x) => x.text).join(', and ')}` : 'idea'} · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, asks: isProposal(c) ? b.proposalAsks(c).map((x) => x.text) : undefined, cmd: `${ctx.m} accept ${c.no} --words "…"`, partLines: [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`] });
   }

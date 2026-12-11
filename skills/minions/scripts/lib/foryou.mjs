@@ -37,6 +37,7 @@ export function proposalSay(name) {
   return [
     one(`${name}: yes`, 'it is put in force, and what it puts out is held or pruned from then on'),
     one(`${name}: drop`, 'it is dropped, and nothing is pruned'),
+    one(`${name}: later`, 'it waits until you can answer'),
   ];
 }
 

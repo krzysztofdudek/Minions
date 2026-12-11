@@ -37,12 +37,24 @@ test('a line that asks for nothing is marked as context: its own state, counted 
   assert.equal(e.ok(['list', 'sources']).trim(), 'jira:ABC-12 · the copy of 2026-12-01 · 1 quoted · 0 pruned · 0 proposed · 2 context · 2 not decomposed yet');
   assert.deepEqual(e.json(['list', 'sources']).sources, [{ ref: 'jira:ABC-12', day: '2026-12-01', copies: 1, counts: { quoted: 1, pruned: 0, proposed: 0, context: 2, 'not decomposed yet': 2 } }]);
 
-  assert.match(e.ok(['quote', 'context', 'jira:ABC-12#5']), /^jira:ABC-12: line 5 of the copy of 2026-12-01 is context/m, 'a new mark replaces the marks its source had');
-  assert.equal(e.json(['show', 'source', 'jira:ABC-12']).lines.find((l) => l.no === 3).state, 'not decomposed yet');
+  assert.match(e.ok(['quote', 'context', 'jira:ABC-12#5']), /^jira:ABC-12: lines 3,5 of the copy of 2026-12-01 are context: counted as neither quoted nor not decomposed yet$/m, 'a new mark adds to the marks its source had, and the answer lists them all');
+  assert.equal(e.json(['show', 'source', 'jira:ABC-12']).lines.find((l) => l.no === 3).state, 'context');
 
   assert.match(e.ok(['quote', 'context', 'jira:ABC-12#none']), /^jira:ABC-12: no line is marked context any more$/m);
   assert.equal(e.ok(['list', 'sources']).trim(), 'jira:ABC-12 · the copy of 2026-12-01 · 1 quoted · 0 pruned · 0 proposed · 0 context · 4 not decomposed yet');
   assert.deepEqual(e.json(['show', 'source', 'jira:ABC-12']).lines.map((l) => l.state), ['not decomposed yet', 'quoted', 'not decomposed yet', 'not decomposed yet', 'not decomposed yet']);
+}));
+
+test('a context mark adds to the marks its source has: line 1 then line 3 leave both as context, the answer lists both, and #none takes both off', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  copy(e, 'jira:ABC-12', TEXT, ['--day', '2026-12-01']);
+  assert.match(e.ok(['quote', 'context', 'jira:ABC-12#1']), /^jira:ABC-12: line 1 of the copy of 2026-12-01 is context: counted as neither quoted nor not decomposed yet$/m);
+  assert.match(e.ok(['quote', 'context', 'jira:ABC-12#3']), /^jira:ABC-12: lines 1,3 of the copy of 2026-12-01 are context: counted as neither quoted nor not decomposed yet$/m);
+  assert.deepEqual(e.json(['show', 'source', 'jira:ABC-12']).lines.map((l) => l.state), ['context', 'not decomposed yet', 'context', 'not decomposed yet', 'not decomposed yet']);
+  assert.deepEqual(e.json(['show', 'source', 'jira:ABC-12']).counts, { quoted: 0, pruned: 0, proposed: 0, context: 2, 'not decomposed yet': 3 });
+
+  assert.match(e.ok(['quote', 'context', 'jira:ABC-12#none']), /^jira:ABC-12: no line is marked context any more$/m);
+  assert.deepEqual(e.json(['show', 'source', 'jira:ABC-12']).counts, { quoted: 0, pruned: 0, proposed: 0, context: 0, 'not decomposed yet': 5 });
 }));
 
 test('a quoted line is no context, a mark needs a copy the session brought, and taking off a mark that is not there is refused', withEnv({ git: false }, (e) => {

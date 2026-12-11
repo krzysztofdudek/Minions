@@ -1849,7 +1849,7 @@ function finishedHoldRefusal(ctx, to, who, cards) {
 export function cmdLater(ctx) {
   const a = ctx.args;
   const [target, ...more] = a.pos;
-  if (!target || more.length) throw new UsageError('later needs one item that waits on the owner', `${ctx.m} later <Q|B|card> --words "…"`);
+  if (!target || more.length) throw new UsageError('later needs one item that waits on the owner', `${ctx.m} later <Q|B|card|X> --words "…"`);
   const back = a.has('back');
   if (back && a.has('until')) throw new UsageError('later takes --back or --until, not both', `${ctx.m} later ${target} --back --words "…"`);
   ctx.requireOwner(back ? 'bringing an item back' : 'putting an item off');
