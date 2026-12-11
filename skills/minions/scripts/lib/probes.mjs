@@ -252,16 +252,17 @@ function repairFlag(ctx, p, open) {
   };
 }
 
-function judgeableRepairs(b, p, open) {
-  return open.length > 0 && !doubtWaiting(b, p.id) && !b.flagAnswered(p.id);
+function judgeableRepairFlags(ctx, b, p, open) {
+  if (!open.length || doubtWaiting(b, p.id)) return [];
+  const flag = repairFlag(ctx, p, open);
+  return b.flagAnswered(p.id, flag.items) ? [] : [flag];
 }
 
 export function batchRepairFlags(ctx, batch) {
   const b = ctx.board();
   return [...b.probes.values()].flatMap((p) => {
     if (p.retired) return [];
-    const open = openRepairs(p).filter((x) => x.batch === batch.id);
-    return judgeableRepairs(b, p, open) ? [repairFlag(ctx, p, open)] : [];
+    return judgeableRepairFlags(ctx, b, p, openRepairs(p).filter((x) => x.batch === batch.id));
   });
 }
 
@@ -280,8 +281,7 @@ export function debtRepairFlags(ctx, repo, area) {
   return [...b.probes.values()].flatMap((p) => {
     const card = b.cards.get(p.card);
     if (p.retired || (card?.repo ?? null) !== (repo ?? null) || (area != null && card?.area !== area)) return [];
-    const open = openRepairs(p).filter((x) => x.batch == null || b.batches.get(x.batch)?.state === 'landed');
-    return judgeableRepairs(b, p, open) ? [repairFlag(ctx, p, open)] : [];
+    return judgeableRepairFlags(ctx, b, p, openRepairs(p).filter((x) => x.batch == null || b.batches.get(x.batch)?.state === 'landed'));
   });
 }
 
