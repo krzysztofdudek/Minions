@@ -328,6 +328,23 @@ test('At 390 px the tag pills of the wall stay whole: each release the engine ta
   }
 }));
 
+test('At 390 px the line under the board\'s name shows the chosen period\'s name in full, with the default period', { skip }, withEnv({}, async (e) => {
+  board(e);
+  const { child, url } = await serve(e);
+  const { browser, page, errors } = await open(url);
+  try {
+    await page.goto(url);
+    await page.waitForSelector('.wl-stat', { timeout: 15000 }).catch(async () => assert.fail(`no line under the board's name: ${errors.join('\n')}\n${(await page.content()).slice(0, 3000)}`));
+    const line = await page.$eval('.wl-stat', (x) => ({ text: x.textContent.replace(/\s+/g, ' ').trim(), cut: x.scrollWidth > x.clientWidth + 1 }));
+    assert.ok(line.text.includes('7 days'), `the line names the default period: ${line.text}`);
+    assert.equal(line.cut, false, `the line under the board's name is not cut short: ${line.text}`);
+    assert.deepEqual(errors, [], 'the page met no error');
+  } finally {
+    await browser.close();
+    await stopServer(e, child);
+  }
+}));
+
 test('A requirement reworded after a card cut from it was done says on its sheet that the card was built to its earlier text, and the card\'s sheet says so too', { skip }, withEnv({ git: false }, async (e) => {
   e.ok(['init', 'An invoicing shop', ...words]);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[see] an invoice shows it', '--doc', '-', ...words], { input: '# Tax\nThe rate is 23%.\n' });
