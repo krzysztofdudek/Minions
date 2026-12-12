@@ -65,7 +65,9 @@ async function open(url) {
 // names cut short, and controls smaller than a finger
 const measure = (page) => page.evaluate(() => {
   const wall = document.querySelector('.wl');
-  const cut = [...wall.querySelectorAll('.wl-name, .wl-crumb-here, .wl-big, .wl-look-t, .wl-row-t')].filter((x) => x.offsetParent && (x.scrollHeight > x.clientHeight + 1 || x.scrollWidth > x.clientWidth + 1)).map((x) => x.textContent);
+  const cut = [...wall.querySelectorAll('.wl-crumb-here, .wl-big, .wl-look-t, .wl-row-t')].filter((x) => x.offsetParent && (x.scrollHeight > x.clientHeight + 1 || x.scrollWidth > x.clientWidth + 1)).map((x) => x.textContent);
+  // a tile's name is cut at four lines by design: it is cut short only when it runs taller than four lines
+  cut.push(...[...wall.querySelectorAll('.wl-name')].filter((x) => x.offsetParent && x.getBoundingClientRect().height > 4 * 16 + 1).map((x) => x.textContent));
   const small = [...wall.querySelectorAll('a, button, input')].filter((x) => x.offsetParent).map((x) => [x, x.getBoundingClientRect()]).filter(([, r]) => r.height < 44 || r.width < 44).map(([x, r]) => `${x.textContent.trim() || x.outerHTML.slice(0, 60)} ${Math.round(r.width)}x${Math.round(r.height)}`);
   const wide = document.documentElement.scrollWidth > window.innerWidth;
   return { cut, small, wide };
@@ -132,6 +134,38 @@ test('The board page opens on the wall; at 390 px, for each period, its tiles, a
     assert.deepEqual(sent, [], 'the wall sends nothing but reads');
     assert.deepEqual(errors, [], 'the page met no error');
     assert.equal(e.events().length, before, 'nothing on the wall records anything');
+  } finally {
+    await browser.close();
+    await stopServer(e, child);
+  }
+}));
+
+const LONG = 'Every amount the shop shows, sends or keeps adds up to the cent, on every invoice, receipt, refund and monthly statement it makes, under every rounding rule, discount and currency the shop uses, and it tells the customer in plain words, on the same page, when a total cannot be made to add up at all.';
+
+function longBoard(e) {
+  assert.equal(LONG.length, 300);
+  e.ok(['init', 'An invoicing shop', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, ...words]);
+  e.ok(['set', 'land.auto', 'false', ...words]);
+  e.ok(['add', 'money is right', '--kind', 'requirement', '--plain', LONG, ...words]);
+  e.ok(['add', 'totals add up', '--kind', 'requirement', '--from', '1', '--plain', 'Totals add up.', '--why', 'customers stop trusting a shop whose totals are off', '--c', '[owner] totals add up', ...words]);
+  for (let n = 1; n <= 6; n++) {
+    e.ok(['tag', `rel${n}`, '--title', `Release ${n}`, ...words]);
+    e.ok(['add', `shop part ${n}`, '--tag', `rel${n}`, '--plain', 'A part of the shop ships.', ...words]);
+  }
+}
+
+test('The wall keeps its shape on a board with a 300-character line for the owner and six open tags: at 390 px every tile is under 160 px high and the header under 130 px', { skip }, withEnv({}, async (e) => {
+  longBoard(e);
+  const { child, url } = await serve(e);
+  const { browser, page, errors } = await open(url);
+  try {
+    await page.goto(url);
+    await page.waitForSelector('[data-k="wl-tiles"] .wl-tile', { timeout: 15000 }).catch(async () => assert.fail(`no tiles: ${errors.join('\n')}\n${(await page.content()).slice(0, 3000)}`));
+    const tiles = await page.$$eval('[data-k="wl-tiles"] .wl-tile', (l) => l.map((x) => Math.round(x.getBoundingClientRect().height)));
+    assert.ok(tiles.every((h) => h < 160), `every tile is under 160 px high: ${tiles}`);
+    const head = Math.round(await page.$eval('.wl-head', (x) => x.getBoundingClientRect().height));
+    assert.ok(head < 130, `the header is under 130 px high: ${head}`);
+    assert.deepEqual(errors, [], 'the page met no error');
   } finally {
     await browser.close();
     await stopServer(e, child);

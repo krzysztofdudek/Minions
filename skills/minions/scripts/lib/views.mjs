@@ -1931,7 +1931,8 @@ export function boardJson(ctx) {
       const s = b.series.get(tag);
       const p = b.seriesProgress(tag);
       const rules = b.decisionsInForce().filter((d) => (d.scope ?? []).includes(`tag:${tag}`)).length;
-      return { tag, family: familyOf(tag), title: s?.title ?? null, declared: !!s?.declared, done: p.done, total: p.total, state: b.tagState(tag), notes: rules ? [`${rules} rule${rules > 1 ? 's' : ''} pinned`] : [] };
+      const engine = (b.engineTags() ?? []).some((v) => tag === v || b.tagAncestors(tag).includes(v));
+      return { tag, family: familyOf(tag), title: s?.title ?? null, declared: !!s?.declared, done: p.done, total: p.total, state: b.tagState(tag), engine, notes: rules ? [`${rules} rule${rules > 1 ? 's' : ''} pinned`] : [] };
     }),
     families: familiesOf(b.seriesTags()),
     plan: planJson(ctx, { withEvidence: true }),
