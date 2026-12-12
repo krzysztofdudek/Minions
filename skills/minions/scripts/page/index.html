@@ -753,7 +753,8 @@ function wlLook(D) {
 }
 function wlTile(n, top, flag, two) {
   const p = wlPer(n);
-  const live = (n.atWork || []).length, wait = n.waiting || 0, red = p.red;
+  const place = ((S.M.st.wall || {}).places || {})[String(n.no)];
+  const live = place ? new Set(place.live.map((x) => x.agent)).size : (n.atWork || []).length, wait = n.waiting || 0, red = p.red;
   const marks = (wait ? '<span class="wl-m-wait" title="waits on you">○' + wait + '</span>' : '') + (live ? '<span class="wl-m-live" title="at work">●' + live + '</span>' : '') + (red ? '<span class="wl-m-red" title="went red">▲' + red + '</span>' : '');
   const h = top > 0 ? p.secs / top : 0, g = p.secs ? p.grownSecs / p.secs : 0;
   const own = (h * (1 - g) * 100).toFixed(1), grown = (h * g * 100).toFixed(1);
@@ -768,10 +769,18 @@ function wlTile(n, top, flag, two) {
     '<span class="wl-foot" aria-hidden="true"><span class="wl-hours">' + (p.secs ? wlHours(p.secs) : '–') + '</span><span class="wl-grown">' + (p.secs ? wlPct(g) + ' grown' : 'no agent time') + '</span>' + spark + '</span>' +
     (segs.length ? '<span class="wl-truth" aria-hidden="true">' + segs.map(([k]) => '<i class="wl-tr-' + k + '" style="flex:' + r[k] + '"></i>').join('') + '</span>' : '') + '</a>';
 }
+// Who is at work: the agents the board started, the batches a session handed to workers of its own, the cards carried outside a batch, and agents that hold no card.
+function wlLive(D) {
+  const rows = Object.entries(D.wall.places).filter(([k]) => k === 'none' || (D.nodes.get(k) || {}).isTop).flatMap(([k, p]) => p.live.map((a) => ({ ...a, k })));
+  const seen = new Set();
+  const list = rows.filter((a) => !seen.has(a.agent) && seen.add(a.agent));
+  for (const a of S.M.running) if (!seen.has(a.label) && !(a.cards || []).length) { seen.add(a.label); list.push({ agent: a.label, role: a.role, model: a.model || null, since: a.at, card: null, on: a.on || null, k: null }); }
+  return list;
+}
 function wlHead(D, here) {
   const tops = [...D.br.tops, D.br.none];
   const sum = (k) => tops.reduce((s, n) => s + (wlPer(n)[k] || 0), 0);
-  const live = new Set(Object.values(D.wall.places).flatMap((x) => x.live.map((a) => a.agent))).size;
+  const live = wlLive(D).length;
   const wait = thingsOnYou(S.M);
   const open = wlOpenTags(D), engine = open.filter((t) => t.engine), others = open.filter((t) => !t.engine);
   const nav = here
@@ -838,7 +847,7 @@ function wlSections(D, key) {
   const past = P.done + P.dropped + P.away;
   const waitExtra = (w) => { const line = wlLine(D, w.card); return line && String(w.title ?? '').includes(line) ? null : w.name + ': ' + w.title; };
   return sec('Waits on you', P.wait.length, P.wait.map((w) => wlRow(D, w.card, waitExtra(w))).join('')) +
-    sec('At work', P.live.length, P.live.map((a) => wlRow(D, a.card, a.role + ' ' + a.agent + (a.model ? ' (' + a.model + ')' : '') + ' · since ' + wlWhen(a.since) + ' · ' + a.on)).join('')) +
+    sec('At work', P.live.length, P.live.map((a) => wlRow(D, a.card, a.role + (/^A\d/.test(a.agent) ? ' ' + a.agent : '') + (a.model ? ' (' + a.model + ')' : '') + ' · since ' + wlWhen(a.since) + (a.on ? ' · ' + a.on : '') + (a.session ? ' · led by the session ' + a.session : a.carrier ? ' · carried by ' + a.carrier : ''))).join('')) +
     sec('Went red · ' + wlIn(), red.length, red.map((r) => wlRow(D, r.card, r.probe + ' went red ' + wlWhen(r.at))).join('')) +
     wlDecided(D, cards) + wlGrew(D, key) +
     '<section class="wl-sec"><div class="wl-h">Open faults<span>' + P.faults.length + '</span></div>' + (P.faults.length ? P.faults.map((no) => wlRow(D, no, wlCard(D, no).column)).join('') : '<p class="wl-none">No open faults here.</p>') + '</section>' +
@@ -943,12 +952,11 @@ function wlSheet(D, what) {
       '<details><summary class="wl-line"><span>How it was decided</span></summary><p>' + esc((m.by || 'an agent') + ', ' + wlWhen(m.at) + (m.how ? ': ' + m.how : '')) + '</p></details></div>';
   }
   if (kind === 'live') {
-    const rows = Object.entries(D.wall.places).filter(([k]) => k === 'none' || (D.nodes.get(k) || {}).isTop).flatMap(([k, p]) => p.live.map((a) => ({ ...a, k })));
-    const seen = new Set();
-    const list = rows.filter((a) => !seen.has(a.agent) && seen.add(a.agent));
-    return '<div class="wl-kind">At work now</div><div class="wl-big">' + (list.length ? wlN(list.length, 'agent works', 'agents work') + ' now' : 'No agent works now.') + '</div>' + list.map((a) => '<div class="wl-row" data-k="wl-live-' + esc(a.agent) + '"><b>' + a.card + '</b><span class="wl-row-t">' + esc(wlLine(D, a.card)) + '</span><span class="wl-row-x">' + esc(a.role + ' ' + a.agent + (a.model ? ' (' + a.model + ')' : '') + ' · since ' + wlWhen(a.since) + ' · ' + a.on) + '</span><span class="wl-row-x wl-links">' +
-      (a.k === 'none' ? '' : '<a href="' + wlHref(a.k, null) + '" data-k="wl-live-branch">Branch ' + esc(a.k) + '</a>') +
-      '<a href="log/' + encodeURIComponent(a.agent) + '?as=text" target="_blank" rel="noopener" data-k="wl-live-thread">Open its thread</a>' +
+    const list = wlLive(D);
+    const who = (a) => a.session ? ' · led by the session ' + a.session : a.carrier ? ' · carried by ' + a.carrier : '';
+    return '<div class="wl-kind">At work now</div><div class="wl-big">' + (list.length ? wlN(list.length, 'agent works', 'agents work') + ' now' : 'No agent works now.') + '</div>' + list.map((a) => '<div class="wl-row" data-k="wl-live-' + esc(a.agent) + '">' + (a.card != null ? '<b>' + a.card + '</b><span class="wl-row-t">' + esc(wlLine(D, a.card)) + '</span>' : '<b>' + esc(a.agent) + '</b><span class="wl-row-t">' + esc(cap(a.role) + (a.on ? ' on ' + a.on : '') + ', with no card') + '</span>') + '<span class="wl-row-x">' + esc(a.role + (a.card != null && /^A\d/.test(a.agent) ? ' ' + a.agent : '') + (a.model ? ' (' + a.model + ')' : '') + (a.since ? ' · since ' + wlWhen(a.since) : '') + (a.on && a.card != null ? ' · ' + a.on : '') + who(a)) + '</span><span class="wl-row-x wl-links">' +
+      (a.k && a.k !== 'none' ? '<a href="' + wlHref(a.k, null) + '" data-k="wl-live-branch">Branch ' + esc(a.k) + '</a>' : '') +
+      (/^A\d/.test(a.agent) ? '<a href="log/' + encodeURIComponent(a.agent) + '?as=text" target="_blank" rel="noopener" data-k="wl-live-thread">Open its thread</a>' : '') +
       (/^[BVL]\d/.test(a.on || '') ? '<a href="brief/' + encodeURIComponent(a.on) + '" target="_blank" rel="noopener" data-k="wl-live-brief">What it was told</a>' : '') + '</span></div>').join('');
   }
   if (kind === 'board') return boardSheet(D, arg || null);

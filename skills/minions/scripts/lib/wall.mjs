@@ -1,5 +1,6 @@
 import { treeIndex, homeOf, grown, agentCards, runCards, wentRed, proofKind } from './tree.mjs';
 import { pidAlive } from './util.mjs';
+import { handedOut, holderName } from './moves.mjs';
 import { clockMs } from './clock.mjs';
 import { PERIODS } from './tree.mjs';
 import { criterionText } from './input.mjs';
@@ -41,6 +42,15 @@ export function wallJson(b, { waiting = [] } = {}) {
     const cards = agentCards(b, a).map((id) => b.cards.get(id)).filter(Boolean);
     const seen = new Set();
     for (const c of cards) for (const k of keysOf(c)) if (!seen.has(k)) { seen.add(k); places[k].live.push({ agent: `A${a.no}`, role: a.role, model: a.model ?? null, since: a.at, card: c.no, on: b.label(a.ref) }); named.add(c.id); }
+  }
+  for (const x of handedOut(b)) {
+    const seen = new Set();
+    for (const c of b.cardsOf(x.active)) for (const k of keysOf(c)) if (!seen.has(k)) { seen.add(k); places[k].live.push({ agent: b.label(x), role: 'worker', model: x.model ?? null, since: x.at, card: c.no, on: b.label(x), session: holderName(b, x) }); named.add(c.id); }
+  }
+  for (const c of b.cards.values()) {
+    if (!c.carried || b.column(c) !== 'doing' || b.inOpenBatch(c)) continue;
+    for (const k of keysOf(c)) places[k].live.push({ agent: `card ${c.no}`, role: 'worker', model: null, since: c.carried.at, card: c.no, on: null, carrier: c.carried.carrier });
+    named.add(c.id);
   }
   for (const r of b.runs.values()) {
     if (!wentRed(r) || !r.probe) continue;

@@ -331,3 +331,28 @@ test('A requirement reworded after a card cut from it was done says on its sheet
     await stopServer(e, child);
   }
 }));
+
+test('The pill of who is at work counts a batch a session handed out and a card carried outside a batch, and its sheet lists both with who leads or carries them', { skip }, withEnv({}, async (e) => {
+  e.ok(['init', 'An invoicing shop', ...words]);
+  e.ok(['add', 'number the invoices', '--c', '[see] each invoice has a number', '--plain', 'Each invoice gets its own number.', ...words]);
+  e.ok(['add', 'the tax line', '--c', '[see] the tax shows', '--plain', 'The invoice shows the tax.', ...words]);
+  e.ok(['dispatch', '1']);
+  e.ok(['carry', '2', '--carrier', 'thread 7f3a', '--progress', 'tax progress.md']);
+  const { child, url } = await serve(e);
+  const { browser, page, errors } = await open(url);
+  try {
+    await page.goto(url + '#/wall');
+    await page.waitForSelector('[data-k="wl-live"]', { timeout: 15000 });
+    assert.equal((await page.textContent('[data-k="wl-live"]')).replace(/\s+/g, ' ').trim(), '2 at work');
+    await page.goto('about:blank');
+    await page.goto(url + '#/wall?open=live');
+    await page.waitForSelector('[data-k="wl-live-B1"]', { timeout: 15000 });
+    assert.match(await page.textContent('[data-k="wl-live-B1"]'), /Each invoice gets its own number\..*worker.*B1 · led by the session /);
+    assert.match(await page.textContent('[data-k="wl-live-card 2"]'), /The invoice shows the tax\..*worker · since .* · carried by thread 7f3a/);
+    assert.equal(await page.$('[data-k="wl-live-card 2"] [data-k="wl-live-thread"]'), null, 'a card carried outside the board has no thread of the board to open');
+    assert.deepEqual(errors, [], 'the page met no error');
+  } finally {
+    await browser.close();
+    await stopServer(e, child);
+  }
+}));
