@@ -9,6 +9,7 @@ import { health, healthDetail, wordsHealth, stats, targetTip, probesAtTip } from
 import { criterionText } from './input.mjs';
 import { farText } from './boards.mjs';
 import { runLine, runCommand, verdictWord, CUT_OFF } from './runs.mjs';
+import { testLines, testsJson } from './outcomes.mjs';
 import { knownRedLines, sweptProbes } from './gates.mjs';
 import { whenText } from './config.mjs';
 import { runProbe, runWaitingProbes } from './probes.mjs';
@@ -743,8 +744,10 @@ export function cmdShow(ctx) {
       out.push(runLine(b, ent));
       out.push(`${ent.cmd ?? ''}`);
       out.push(`where ${ent.where}${ent.batch ? ` (${b.label(ent.batch)})` : ''} · expect ${ent.expect} · by ${ent.by} · ${ent.at}`);
+      if (ent.asked) out.push(`asked for: ${ent.asked.join('; ')}`);
+      out.push(...testLines(ent));
       if (ent.tail && ent.exit !== 0) out.push(ent.tail);
-      json = { ...json, check: ent.check, cmd: ent.cmd, exit: ent.exit, commit: ent.commit, state: ent.state, secs: ent.secs, tail: ent.tail };
+      json = { ...json, check: ent.check, cmd: ent.cmd, exit: ent.exit, commit: ent.commit, state: ent.state, secs: ent.secs, tail: ent.tail, ...testsJson(ent) };
       break;
     }
     case 'probe': {
