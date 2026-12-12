@@ -240,7 +240,7 @@ A card of kind `idea` is never accepted at `card.add`: it waits in `ideas` whate
 
 Otherwise it waits in `ideas`.
 A finding that breaks nothing written (`beyond`), or that says what is written is wrong (`argues`), is never a card of work: it is filed as a proposed requirement, kind `requirement`, never accepted at `card.add`, whatever the intake or a decision says.
-It hangs under its branch: the requirement or card it argues with; else the requirement the entry names; else the requirements the work it was found in came from; and it carries the release tags of that work.
+It hangs under its branch: the requirement or card it argues with; else the requirement the entry names; else the requirements the work it was found in came from; and it carries the release tags of that work: those its cards hold, their own or through a tag above them, except a closed release's tag.
 When a pruning in force reaches that branch or those tags, it is not filed: it is closed under the pruning and counted there (7.6).
 It is no work and no question by itself: no lead is called on it, the owner is not asked, it carries no probe and no criterion of its own making, and it counts neither among the cards cut from the requirement it hangs under nor in a tag's progress.
 Its branch counts it: `show <requirement or card>` gives `proposed under it: 2 proposals that findings left, no work until agreed: 31 34`, `show tag:<t>` the same for every proposal under the tag, and `--json` gives `proposed`.
@@ -302,6 +302,11 @@ A probe written as a script exits 2 when its setup fails, so a fault it cannot r
   A probe that fails with another code is refused too: `the probe shows nothing (R12): it exits 2, not 1: a probe exits 1 to show its fault, and any other failure says it could not run`; filed with a card (`add --probe`, a `found` entry, a gate's defect), the card is filed without it and the answer says why.
   When the fix of the card is in already (a card reopened after it landed), `--at <commit>` runs the probe in a checkout of that commit, made for the run and removed after it, and requires exit 1 there; `probe.add` keeps the commit as `at`.
   Timeout 300 s.
+- A probe that `add` files in a checkout with a dev container is recorded with no run, so filing starts no container.
+  Its first run goes through that container and must exit 1, as a probe filed with its run must.
+  Dispatch makes that first run before any work, in the batch's checkout, and says in a line whether the probe passes or shows nothing.
+  `probe <card>` with no command makes the first run of each such probe of the card.
+  A first run that does not show the fault is refused by `probe <card>`, and the probe stays recorded.
 - The worker of the open batch that holds the card cannot register a probe for it.
 - `probe <card> --test "<test name>"…` registers no probe: it names the tests of a check that prove a `[run]` criterion of the card or requirement (6.1, 6.3), read from the check's runs. Nothing is hashed or run as a standing probe for it; the runs of its check settle it, at every gate that runs that check.
 - A probe command names its files with the placeholder `{probes}` (`node {probes}/V2-k3f9a0qz/back-pin.mjs`), which the tool replaces with the record's `probes` directory on the machine that runs it.
@@ -367,6 +372,7 @@ A probe written as a script exits 2 when its setup fails, so a fault it cannot r
   A revert merged through its pull request is in the target already when it is recorded, so nothing can refuse it: the probes it brings back run on the fetched target's tip right after it is recorded (7.7.1, item 7), and each red one is known red, charged to the undo: `P1 (card 1: about page) fails on origin/main at abc1234 after the undo of B2 (R16); filed 4 ready (defect from R16); it charges no landing until it is green on main again`.
   The defect filed carries the probe's command, and a landing or an interval run that finds the probe red names that card instead of a landing made while the probe was off guard.
 - `add … --probe "<command>"` files a card and registers its probe in one call.
+  In a checkout with a dev container the probe is filed without its run (6.4).
   Finders of defects (testers, reviewers) are expected to file that way.
 
 ### 6.5 Tags

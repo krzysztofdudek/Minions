@@ -57,6 +57,9 @@ test('a paused board starts no dev container: add --probe, probe, edit --probe a
   assert.equal(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '', '', 'no container command and no Docker command ran');
 
   assert.equal(tool(['start', '--words', 'go on']).status, 0);
-  tool(['add', 'the menu breaks', '--plain', 'The menu breaks.', '--c', '[run] green', '--probe', 'sh -c "exit 1"', '--words', 'w']);
-  assert.match(fs.readFileSync(log, 'utf8'), /^devcontainer up --workspace-folder /m, 'once the board starts, its dev container is brought up again');
+  const menu = tool(['add', 'the menu breaks', '--plain', 'The menu breaks.', '--c', '[run] green', '--probe', 'sh -c "exit 1"', '--words', 'w']);
+  assert.equal(menu.status, 0, text(menu));
+  assert.equal(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '', '', 'filing the card starts no container');
+  tool(['probe', '2']);
+  assert.match(fs.readFileSync(log, 'utf8'), /^devcontainer up --workspace-folder /m, 'once the board starts, the first run of its probe brings the dev container up again');
 }));

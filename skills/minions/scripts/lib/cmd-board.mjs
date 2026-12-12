@@ -7,7 +7,7 @@ import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME, whenText } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens, selectCards } from './input.mjs';
-import { registerProbe, registerTest, probeRunOf, showsFault, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, doubtedRepairProbe, moveProbe } from './probes.mjs';
+import { registerProbe, registerTest, probeRunOf, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, doubtedRepairProbe, moveProbe, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, recordedFiles, readsToolSource, toolSourceRefusal } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batches.mjs';
 import { probesDir, CONTAINER_WAITS } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
@@ -756,10 +756,15 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
     }
     const shapeless = inp.fallback && !criteria.length;
     if (shapeless && !probe) ev.criteria = [resolvedCriterion(ev.title)];
+    // a probe that runs in a dev container is filed with no run, so filing starts no container
+    const deferred = !!probe && !inp.probeOpts && runsInContainer(ctx.root, probe, probeCheckout(ctx, { repo: inp.repo ?? null }));
+    if (deferred && readsToolSource(ctx.root, probe)) throw toolSourceRefusal();
+    // a paused board files nothing that a container would serve: the add says so, as a probe run does
+    if (deferred && ctx.board().paused) throw new Refusal(`${CONTAINER_WAITS}; no card is filed`, `do: start the board with ${ctx.cmd('start --words "…"')}, then add the card again`);
     // the probe runs before the card is filed, and the card goes into the record with its probe in one write: a probe stopped while it runs files nothing
     let attach = null;
     let outcome = null;
-    if (probe) {
+    if (probe && !deferred) {
       const { run, files } = probeRunOf(ctx, { repo: inp.repo ?? null }, probe, inp.probeOpts ?? {});
       if (run.waits) throw new Refusal(`${CONTAINER_WAITS}; no card is filed`, `do: start the board with ${ctx.cmd('start --words "…"')}, then add the card again`);
       if (run.exit !== 0 && showsFault(run)) attach = { run, files };
@@ -768,9 +773,14 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
     const items = [ev];
     if (inp.done) items.push((prev) => ({ do: 'card.done', cards: [prev[0].id], note: inp.note ?? undefined, ...(inp.by ? { by: inp.by } : {}) }));
     if (attach) items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, files: attach.files, run: attach.run.id, at: inp.probeOpts?.at ?? undefined, review: inp.probeOpts?.review ?? undefined, filed: true, ...(inp.probeOpts?.by ? { by: inp.probeOpts.by } : {}) }));
+    if (deferred) {
+      const files = recordedFiles(ctx.root, probe);
+      items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, files, filed: true }));
+    }
     const added = ctx.append(items);
     if (plainByLead) openPlainCall(ctx, added[0].id);
     if (attach) probeNote = `P${added.find((e) => e.do === 'probe.add').no} registered: red now (R${attach.run.no})`;
+    if (deferred) probeNote = `P${added.find((e) => e.do === 'probe.add').no} registered with no run yet: its first run, in its dev container, happens at dispatch or with ${ctx.cmd(`probe ${added[0].no}`)}, and it must show the fault`;
     if (outcome) {
       probeNote = outcome.passes ? `the probe passes already: it shows nothing (R${outcome.run.no}); card ${added[0].no} filed without it` : `the probe shows nothing (R${outcome.run.no}): ${unrunText(outcome.run)}; card ${added[0].no} filed without it`;
       if (shapeless) ctx.append([{ do: 'card.edit', card: added[0].id, set: { criteria: [resolvedCriterion(ev.title)] }, filing: true, ...(inp.by ? { by: inp.by } : {}) }]);
@@ -1514,6 +1524,10 @@ export function cmdProbe(ctx) {
     if (cmd) throw new UsageError('a test of a criterion is a command or the names of tests of a check, not both', `${ctx.m} probe ${cardText} --test "<test name>" --criterion <n>`);
     return probeNamed(ctx, parseCards(ctx, [cardText], { what: 'card' })[0]);
   }
+  if (cardText && !cmd && !a.has('at')) {
+    const card = parseCards(ctx, [cardText], { what: 'card' })[0];
+    if (pendingProbes(ctx.board(), card).length) return runFirstRuns(ctx, card);
+  }
   if (!cardText || !cmd) throw new UsageError('probe needs a card and a command', `${ctx.m} probe <card> "<command that fails now>"`);
   const card = parseCards(ctx, [cardText], { what: 'card' })[0];
   if (card.kind === 'requirement' && (a.has('criterion') || card.criteria.some((c) => c.by === 'run'))) return probeRequirement(ctx, card, cmd);
@@ -1522,6 +1536,23 @@ export function cmdProbe(ctx) {
   if (r.passes) throw new Refusal(`the probe passes already: it shows nothing (R${r.run.no}); when the fix of card ${card.no} is in already, show it red on a commit before the fix`, `${ctx.m} probe ${card.no} ${quote(cmd)} --at <a commit without the fix>`);
   if (r.unrun) throw new Refusal(`the probe shows nothing (R${r.run.no}): ${unrunText(r.run)}; nothing is recorded`, `do: make the command exit 1 while the fault is there and another code when it cannot look, then ${ctx.m} probe ${card.no} "<that command>"`);
   ctx.out(`P${r.probe.no} guards card ${card.no}: red now (R${r.run.no}, exit ${r.run.exit})`);
+}
+
+function runFirstRuns(ctx, card) {
+  const dir = probeCheckout(ctx, card);
+  let refusal = null;
+  for (const p of pendingProbes(ctx.board(), card)) {
+    const run = runProbe(ctx, p, dir, { expect: 'fail', where: 'other' });
+    if (run.waits) throw new Refusal(`P${p.no} of card ${card.no}: ${CONTAINER_WAITS}`, `do: start the board with ${ctx.cmd('start --words "…"')}, then ${ctx.cmd(`probe ${card.no}`)} again`);
+    if (showsFault(run)) {
+      ctx.out(`P${p.no} guards card ${card.no}: red now (R${run.no}, exit ${run.exit})`);
+      continue;
+    }
+    if (refusal) continue;
+    const why = run.exit === 0 && !run.tampered ? `the probe passes already: it shows nothing (R${run.no})` : `the probe shows nothing (R${run.no}): ${unrunText(run)}`;
+    refusal = new Refusal(`P${p.no} of card ${card.no}: ${why}`, `do: fix the probe or the dev container that runs it, then ${ctx.cmd(`probe ${card.no}`)} again; or have the owner retire P${p.no} with his words: ${ctx.cmd(`probe retire P${p.no} --words "<the owner's exact words>" --why "…"`)}`);
+  }
+  if (refusal) throw refusal;
 }
 
 // on a requirement a probe is the test of one of its [run] criteria: it may pass already, and it proves that criterion once it is green on the target
