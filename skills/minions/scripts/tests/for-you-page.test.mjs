@@ -40,7 +40,7 @@ function board(e) {
   git(e.dir, 'remote', 'add', 'origin', origin);
   git(e.dir, 'fetch', '-q', 'origin');
   e.ok(['set', 'deliver', 'pr', '--words', 'pull requests']);
-  e.ok(['add', 'Number the invoices', '--c', '[run] green', '--words', 'number them']);
+  e.ok(['add', 'Number the invoices', '--c', '[run] green', '--plain', 'Each invoice gets its own number.', '--words', 'number them']);
   e.ok(['dispatch', '1']);
   const batch = e.json(['show', 'B1']);
   commitFile(batch.worktree, 'numbers.txt', '1\n', '1: numbers');
