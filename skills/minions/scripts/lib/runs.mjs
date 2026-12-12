@@ -348,7 +348,7 @@ export async function execMain(arg, parent = null) {
   };
   const started = realMs();
   // a report file's time is the system's, not the tool's clock, which tests move
-  const wallStarted = Date.now();
+  const wallStarted = realMs();
   // the engine started this wrapper as the leader of its own group: an agent kept in that group can be stopped through the recorded pid even when the wrapper dies before it writes the agent's
   const inGroup = !!spec.group && process.platform !== 'win32';
   const fd = fs.openSync(spec.log, 'a');
