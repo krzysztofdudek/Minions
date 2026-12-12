@@ -142,7 +142,7 @@ test('the worker, reviewer and lead briefs say how to write the plain line, quot
   const how = /carries "plain": 1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it\. His words: "Chcę, żeby zdjęcia zostawały na miejscu po powrocie"\./;
   const stranger = /Write to (?:the owner|him) as to a stranger who knows only the product: what the thing is, why now, what each choice costs him; no card number, label, file, command or setting name\. Not "Keep P12 of card 1482\?" but "A slow invoice test runs on every change: keep it, or only before releases\?"/;
   const wb = e.ok(['brief', 'B1'], { cwd: wt });
-  assert.match(wb, how);
+  assert.match(wb, /carries "plain": 1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it; no file, function or setting names, no card or batch numbers, no terms of the tool\. His words: "Chcę, żeby zdjęcia zostawały na miejscu po powrocie"\./);
   assert.match(wb, stranger);
   assert.match(wb, /"found": \[\{"title": "…", "plain": "…", "why": "…"/);
   commitFile(wt, 'x.txt', 'x\n', '1: x');

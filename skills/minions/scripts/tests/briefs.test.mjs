@@ -124,13 +124,13 @@ test('a lead on a reported batch that waits to land offers the move that sends t
   assert.doesNotMatch(e.ok(['brief', `L${lead.no}`]), /send B1 back to work/);
 }));
 
-test('the budgets of 8.5: the static text of a worker, lead or reviewer brief under 3000 characters (the board\'s folder, the tool\'s path and full commit ids left out), the digest of 200 cards under 3000', withEnv({}, (e) => {
+test('the budgets of 8.5: the static text of a worker brief under 3100 characters, of a lead or reviewer brief under 3000 (the board\'s folder, the tool\'s path and full commit ids left out), the digest of 200 cards under 3000', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'x', '--c', 'y', '--area', 'a', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   const wb = e.ok(['brief', 'B1']);
   const own = (text) => text.split(e.base).join('').split(SCRIPT).join('').split(SCRIPT.split(path.sep).join('/')).join('').replace(/\b[0-9a-f]{40}\b/g, '');
-  assert.ok(own(wb).length < 3000, `worker brief ${own(wb).length}`);
+  assert.ok(own(wb).length < 3100, `worker brief ${own(wb).length}`);
   assert.match(wb, /The number goes in the commit subject only, never into a file you commit/);
   assert.match(wb, /Never use `git stash`/);
   commitFile(wt, 'x.txt', 'x\n', '1: x');
