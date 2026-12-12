@@ -2,6 +2,7 @@ import { OUTPUTS } from './agentlog.mjs';
 import { parseEntry } from './agents.mjs';
 import { canonTag, tagProblem } from './tags.mjs';
 import { OLDER_PRESET_TABLES, OLDER_PRESET_WORDS, RETIRED } from './presets.mjs';
+import { outcomesProblem, TESTS_MARK } from './outcomes.mjs';
 
 export const PRESETS = {
   fast: { routine: 'none', standard: 'none', critical: 'before' },
@@ -84,6 +85,8 @@ const PATTERNS = [
   [/^checks\.[A-Za-z0-9_-]+\.retries$/, { def: 0, type: 'int' }],
   [/^checks\.[A-Za-z0-9_-]+\.timeout$/, { def: 1800, type: 'int' }],
   [/^checks\.[A-Za-z0-9_-]+\.when$/, { type: 'when' }],
+  [/^checks\.[A-Za-z0-9_-]+\.outcomes$/, { type: 'outcomes' }],
+  [/^checks\.[A-Za-z0-9_-]+\.only$/, { type: 'only' }],
   [/^models\.(worker|reviewer|lead)\.(routine|standard|critical)$/, {}],
   [/^agents\.(worker|reviewer|lead)\.(mechanical|ordinary|hard|hardest)$/, { entry: true }],
   [/^runner\.(worker|reviewer|lead)\.cmd$/, {}],
@@ -153,6 +156,12 @@ export function parseValue(key, raw) {
   } else if (spec.type === 'command') {
     if (raw === 'none' || !String(raw).trim()) return { value: null };
     if (ADDRESS.test(raw) || KEY.test(raw)) return { error: `${key} names a command with no address and no key in it: every setting is kept in the record, which goes where the repository goes; let the command read the address and the key from its own environment` };
+  } else if (spec.type === 'outcomes') {
+    const problem = outcomesProblem(raw);
+    if (problem) return { error: `${key} ${problem}` };
+    v = String(raw).trim();
+  } else if (spec.type === 'only') {
+    if (!String(raw).includes(TESTS_MARK)) return { error: `${key} is a command that runs only the tests named to it, with ${TESTS_MARK} where their names go, such as: npx vitest run -t ${TESTS_MARK}` };
   } else if (spec.type === 'branch') {
     if (!BRANCH.test(raw) || /\.\.|\/\/|\/\.|\.lock$|[./]$/.test(raw)) return { error: `${key} is the name of a branch, such as next, or none` };
   } else if (spec.values && !spec.values.includes(raw)) {
@@ -201,6 +210,8 @@ export class Config {
       exclusive: !!this.get(`checks.${name}.exclusive`),
       retries: this.get(`checks.${name}.retries`) ?? 0,
       timeout: this.get(`checks.${name}.timeout`) ?? 1800,
+      outcomes: this.get(`checks.${name}.outcomes`) ?? null,
+      only: this.get(`checks.${name}.only`) ?? null,
     };
   }
   // a board set up before each gate had its own setting: land.check named the check before a landing, the first check when unset, and every other check was left to the release

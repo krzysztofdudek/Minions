@@ -15,6 +15,7 @@ import { openPlainCall } from './plain.mjs';
 import { reserveCheckCopy, makeCheckCopy, endCheckCopy } from './batches.mjs';
 import { takeSuite, IN_SUITE } from './suites.mjs';
 import { RUN_MARK, runMarkFor, markedPids, signalMarked } from './marks.mjs';
+import { readerOf, readOutcomes, fillTests } from './outcomes.mjs';
 
 const UNCAUGHT_HOOK = fileURLToPath(new URL('./uncaught.cjs', import.meta.url));
 
@@ -343,6 +344,8 @@ export async function execMain(arg, parent = null) {
     if (release) release();
   };
   const started = realMs();
+  // a report file's time is the system's, not the tool's clock, which tests move
+  const wallStarted = Date.now();
   // the engine started this wrapper as the leader of its own group: an agent kept in that group can be stopped through the recorded pid even when the wrapper dies before it writes the agent's
   const inGroup = !!spec.group && process.platform !== 'win32';
   const fd = fs.openSync(spec.log, 'a');
@@ -438,6 +441,14 @@ export async function execMain(arg, parent = null) {
     removeImages(imageTags);
     unlockImages();
   });
+  if (spec.outcomes) {
+    try {
+      const env = withAgentEnv(withoutCode(process.env), spec.set, spec.bin);
+      Object.assign(result, readOutcomes(spec.outcomes, { cwd: copy ? copy.wt : spec.cwd, started: wallStarted, env, shell: spec.shell }));
+    } catch (e) {
+      result.testsNote = `no test outcomes: reading them failed: ${e.message}`;
+    }
+  }
   if (temp) await removeTempFolder(temp).catch((err) => fs.writeSync(fd, `minions: could not remove the temporary folder ${temp}: ${err.message}\n`));
   if (probeFolder) {
     try {
@@ -537,7 +548,7 @@ function suiteOf(ctx, o) {
   return { what, board: path.basename(ctx.root), first };
 }
 
-function execOnce(ctx, { cmd, cwd, timeout, lock, check, log, checkCopy, suite, probeOnCopy, probeFolder }) {
+function execOnce(ctx, { cmd, cwd, timeout, lock, check, log, checkCopy, suite, probeOnCopy, probeFolder, outcomes }) {
   const token = randomBase36(10);
   const dir = ownerOnlyDir(ctx.local('runs'));
   const specFile = path.join(dir, `.x-${token}.json`);
@@ -545,7 +556,7 @@ function execOnce(ctx, { cmd, cwd, timeout, lock, check, log, checkCopy, suite, 
   // the wait is told by this process, whose output reaches the person at the terminal and whoever runs the tool inside its own process; the wrapper then takes the lock over, since it and its check can outlive this process when it is killed
   const release = lock ? takeExclusive(lock, check) : null;
   try {
-    writeJson(specFile, { cmd, cwd, set: runSet(ctx, checkCopy?.wt ?? cwd), shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, check, lock: lock ?? undefined, handover: release?.token, parent: process.pid, checkCopy, probeOnCopy, probeFolder, suite }, { mode: 0o600 });
+    writeJson(specFile, { cmd, cwd, set: runSet(ctx, checkCopy?.wt ?? cwd), shell: ctx.board().config.get('shell'), log, result: resultFile, timeout, check, lock: lock ?? undefined, handover: release?.token, parent: process.pid, checkCopy, probeOnCopy, probeFolder, suite, outcomes }, { mode: 0o600 });
     ctx.beforeWait?.();
     runToEnd(process.execPath, [SCRIPT, '_exec', specFile], { stdio: ['ignore', 'ignore', 'inherit'], windowsHide: true, env: inherited(ctx) });
   } finally {
@@ -573,6 +584,19 @@ export function whereOf(ctx, dir) {
   return { where: 'other' };
 }
 
+// how a run's test outcomes are read: by the reader its check names, or not at all, with the line that says why; a probe is one act, not a suite, and reads none
+function readerFor(ctx, o) {
+  if (o.probe || o.check === 'probe') return undefined;
+  const chk = ctx.board().config.check(o.check);
+  if (!chk || (o.cmd !== chk.cmd && o.cmd !== chk.only)) return { note: `no test outcomes: ${o.check} is not run as a configured check, so nothing names how to read them` };
+  return readerOf(chk.outcomes) ?? { note: `no test outcomes: check ${o.check} names no way to read them (checks.${o.check}.outcomes)` };
+}
+
+function commandOf(ctx, o, dir) {
+  const cmd = substitute(o.cmd, { probes: o.probes ?? probesDir(ctx.root), dir, root: ctx.root });
+  return o.only ? fillTests(cmd, o.only, ctx.board().config.get('shell')) : cmd;
+}
+
 const GAP_RERUNS = 2;
 // the exit code of a run the tool stopped at its time limit, as timeout(1) gives it
 export const CUT_OFF = 124;
@@ -590,8 +614,9 @@ export function runCommand(ctx, o) {
   // a check that is not a probe makes the checkout's dev container with the board's folders too, so a probe that runs there later finds them
   if (folders && !box) ensureDevBox(folders);
   const run = box ? probeRun(box, o.cmd, inherited(ctx), o.timeout) : null;
-  const cmd = run ? run.cmd : substitute(o.cmd, { probes: o.probes ?? probesDir(ctx.root), dir: runDir, root: ctx.root });
+  const cmd = run ? run.cmd : commandOf(ctx, o, runDir);
   const probeFolder = run?.folder ?? undefined;
+  const outcomes = readerFor(ctx, o);
   const onCopy = copy && o.check === 'probe' ? copyProbe(ctx, o) : undefined;
   const runsDir = ownerOnlyDir(ctx.local('runs'));
   const tmpLog = path.join(runsDir, `.log-${randomBase36(10)}.log`);
@@ -603,12 +628,12 @@ export function runCommand(ctx, o) {
       const no = nextNo('run');
       const log = path.join(runsDir, `R${no}.log`);
       const specFile = path.join(runsDir, `R${no}.json`);
-      writeJson(specFile, { cmd, cwd, set: runSet(ctx, copy ? copy.wt : cwd), shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top, started: clockMs(), limitRerun: !!o.limitRerun, checkCopy: copy ?? undefined, probeOnCopy: onCopy, probeFolder, suite }, { mode: 0o600 });
+      writeJson(specFile, { cmd, cwd, set: runSet(ctx, copy ? copy.wt : cwd), shell: ctx.board().config.get('shell'), log, result: path.join(runsDir, `R${no}.result.json`), timeout: o.timeout, lock, check: o.check, commitAtEnd: !!top, started: clockMs(), limitRerun: !!o.limitRerun, checkCopy: copy ?? undefined, probeOnCopy: onCopy, probeFolder, suite, outcomes, only: o.only ?? undefined }, { mode: 0o600 });
       const child = spawn(process.execPath, [SCRIPT, '_exec', `R${no}`], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...inherited(ctx), MINIONS_ROOT: ctx.root } });
       child.unref();
       return {
         do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, group: o.group ?? undefined, review: o.review ?? undefined,
-        probe: o.probe ?? undefined, commit, dirty, state: 'running', pid: child.pid, expect: o.expect ?? 'pass', not_covered: o.notCovered ?? undefined,
+        probe: o.probe ?? undefined, commit, dirty, state: 'running', pid: child.pid, expect: o.expect ?? 'pass', not_covered: o.notCovered ?? undefined, asked: o.only ?? undefined,
       };
     }]);
     return ev;
@@ -624,7 +649,7 @@ export function runCommand(ctx, o) {
   for (let i = 0; i < attempts; i++) {
     if (i > 0) fs.appendFileSync(tmpLog, `\nminions: attempt ${i + 1} of ${attempts}\n`);
     const started = clockMs();
-    r = execOnce(ctx, { cmd, cwd, timeout: o.timeout, lock, check: o.check, log: tmpLog, checkCopy: copy ?? undefined, probeOnCopy: onCopy, probeFolder, suite });
+    r = execOnce(ctx, { cmd, cwd, timeout: o.timeout, lock, check: o.check, log: tmpLog, checkCopy: copy ?? undefined, probeOnCopy: onCopy, probeFolder, suite, outcomes });
     if (r.exit === 0) {
       if (sawRed) flaky = true;
       break;
@@ -663,6 +688,7 @@ function recordDone(ctx, o, { commit, dirty, r, flaky = false, tmpLog }) {
     do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, group: o.group ?? undefined, review: o.review ?? undefined,
     probe: o.probe ?? undefined, commit, dirty, state: 'done', exit: r.exit, secs: Math.round(r.secs * 10) / 10, tail,
     not_covered: o.notCovered ?? undefined, expect: o.expect ?? 'pass', flaky: flaky || undefined, tampered: o.tampered ?? undefined, uncaught, log,
+    asked: o.only ?? undefined, tests: r.tests ?? undefined, tests_note: r.testsNote ?? undefined,
   })]);
   fs.renameSync(tmpLog, path.join(ctx.local('runs'), `R${ev.no}.log`));
   if (flaky) ev.flakyCard = fileFlaky(ctx, o.check, ev);
@@ -707,9 +733,9 @@ function together(ctx, prepared, limit, many, calm, halt) {
   prepared.forEach((x) => {
     const dir = x.copy?.wt ?? x.o.cwd;
     const run = x.box ? probeRun(x.box, x.o.cmd, inherited(ctx), x.o.timeout) : null;
-    const cmd = run ? run.cmd : substitute(x.o.cmd, { probes: x.o.probes ?? probesDir(ctx.root), dir, root: ctx.root });
+    const cmd = run ? run.cmd : commandOf(ctx, x.o, dir);
     fs.writeFileSync(x.log, '');
-    writeJson(x.file, { cmd, cwd: x.o.cwd, set: runSet(ctx, dir), shell: ctx.board().config.get('shell'), log: x.log, result: x.result, timeout: x.o.timeout, check: x.o.check, checkCopy: x.copy ?? undefined, probeOnCopy: x.probeOnCopy, probeFolder: run?.folder ?? undefined }, { mode: 0o600 });
+    writeJson(x.file, { cmd, cwd: x.o.cwd, set: runSet(ctx, dir), shell: ctx.board().config.get('shell'), log: x.log, result: x.result, timeout: x.o.timeout, check: x.o.check, checkCopy: x.copy ?? undefined, probeOnCopy: x.probeOnCopy, probeFolder: run?.folder ?? undefined, outcomes: readerFor(ctx, x.o) }, { mode: 0o600 });
   });
   writeJson(many, { limit: Math.max(1, limit), calm, stop: halt?.file ?? undefined, parent: process.pid, jobs: prepared.map((x) => ({ file: x.file, result: x.result, alone: x.alone })) }, { mode: 0o600 });
   ctx.beforeWait?.();
@@ -842,7 +868,7 @@ export function reconcileRuns(ctx) {
       const gap = cutByGap(r, spec, res.exit === 0);
       // a run the time limit stopped runs once more, unless it is the run once more already
       const limit = !gap && res.exit === CUT_OFF && !spec?.limitRerun && !!spec?.cwd;
-      ends.push({ r, spec, cut: gap || limit, files: [resultFile, specFile], ev: { do: 'run.end', run: r.id, state: gap ? 'gap' : limit ? 'cut' : 'done', exit: res.exit, secs: Math.round(res.secs * 10) / 10, tail: tailLines(out), commit: res.commit ?? undefined, log: fs.existsSync(logFile) ? sha256File(logFile) : undefined } });
+      ends.push({ r, spec, cut: gap || limit, files: [resultFile, specFile], ev: { do: 'run.end', run: r.id, state: gap ? 'gap' : limit ? 'cut' : 'done', exit: res.exit, secs: Math.round(res.secs * 10) / 10, tail: tailLines(out), commit: res.commit ?? undefined, log: fs.existsSync(logFile) ? sha256File(logFile) : undefined, tests: res.tests ?? undefined, tests_note: res.testsNote ?? undefined } });
     } else if (!pidAlive(r.pid)) {
       const cut = cutByGap(r, spec, false);
       ends.push({ r, spec, cut, files: [], ev: { do: 'run.end', run: r.id, state: cut ? 'gap' : 'lost', exit: null, secs: null, tail: '' } });
@@ -864,7 +890,7 @@ export function reconcileRuns(ctx) {
   for (const { r, spec, ev } of again) {
     runCommand(ctx, {
       check: r.check, cmd: r.cmd, cwd: spec.cwd, repo: r.repo, where: r.where, batch: r.batch, review: r.review, probe: r.probe,
-      expect: r.expect, timeout: spec.timeout, exclusive: !!spec.lock, notCovered: r.not_covered, detach: true, limitRerun: ev.state === 'cut',
+      expect: r.expect, timeout: spec.timeout, exclusive: !!spec.lock, notCovered: r.not_covered, detach: true, limitRerun: ev.state === 'cut', only: r.asked ?? undefined,
     });
   }
 }
