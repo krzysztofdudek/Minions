@@ -267,3 +267,11 @@ test('short English sentences, also with an accented word or a foreign quote, re
   assert.equal(ownerReadsEnglish({ ownerActs: [{ words: 'I deploy it myself', via: 'chat' }] }), true);
   for (const said of ['Bitte macht das schneller fertig', 'das ist gut so, weiter', 'zrob to do jutra', 'dzial IT musi to zatwierdzic', 'my to zrobimy by go nie bylo', 'la page a un bug', 'het is een test of niet', 'vi har brug for at se den', 'Сделай это до завтра', 'zmien napis "Add new card" na polski', 'Zmień napis Add a new card na polski, żeby było jasne']) assert.equal(readsEnglish(said), false, said);
 });
+
+test('a short English sentence made only of words English shares with other languages and of ordinary words reads as English, unless it holds a word of another language', () => {
+  for (const said of ['Go for option 2', 'Option 1 is fine', 'I test it on staging', 'Write tests for it', 'I review it on my phone', 'it is on example.com']) {
+    assert.equal(readsEnglish(said), true, said);
+    assert.equal(ownerReadsEnglish({ ownerActs: [{ words: said, via: 'chat' }] }), true, said);
+  }
+  for (const said of ['my to zrobimy by go nie bylo', 'zrob to do jutra', 'dodaj to do listy', 'go na produkcje', 'das ist so', 'het is een test', 'la page a un bug', 'alles so lassen', 'no cambies nada', 'it to przerzuci']) assert.equal(readsEnglish(said), false, said);
+});
