@@ -1456,7 +1456,6 @@ const prNo = (url) => (PR_PATH.exec(String(url || '')) || [])[1] || null;
 const prName = (url) => 'pull request' + (prNo(url) ? ' #' + prNo(url) : '');
 const webUrl = (url) => /^https?:\/\//.test(url || '');
 function cardsTag(list) { return !list || !list.length ? '' : (list.length === 1 ? 'card ' : 'cards ') + list.slice(0, 4).join(' ') + (list.length > 4 ? ' …' : ''); }
-function cardsWord(list) { return (list.length === 1 ? 'Card ' : 'Cards ') + list.join(list.length === 2 ? ' and ' : ', '); }
 function sessionLeads(L) { return L.lead.who === 'session'; }
 function queueItem(w) {
   let id;
@@ -1564,7 +1563,7 @@ function meanwhileText(w) {
   if (w.kind === 'reprove') return 'It stays delivered, but the release waits until it is proven again.';
   if (w.kind === 'task') return held ? cap(held.toLowerCase()) + ' until it is done.' : 'Nothing waits for it.';
   if (w.kind === 'merge' && w.about) return 'The work lands once it is merged.';
-  if (w.kind === 'merge') return w.held.length ? cardsWord(w.held) + (w.held.length === 1 ? ' lands' : ' land') + ' once it is merged.' : 'Nothing else waits for it.';
+  if (w.kind === 'merge') return w.held.length ? w.held.length + (w.held.length === 1 ? ' card lands' : ' cards land') + ' once it is merged.' : 'Nothing else waits for it.';
   if (w.stop) { const n = w.held.length; return n ? plural(n, 'card') + ' in Ready and in work ' + (n === 1 ? 'waits' : 'wait') + ': ' + esc(heldText(w.held.slice(0, 3))) + (n > 3 ? ' and ' + (n - 3) + ' more' : '') + '.' : 'Nothing waits.'; }
   return held ? held + '.' : 'Nothing waits.';
 }
