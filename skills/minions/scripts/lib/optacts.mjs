@@ -20,8 +20,11 @@ export const ACTS_HOW = 'accept <cards>, tick <card> [<criterion>] or tick <tag>
 
 const nos = (b, ids) => ids.map((id) => b.cards.get(id)?.no).filter((n) => n != null);
 const cardsOf = (b, ids) => ids.map((id) => b.cards.get(id)).filter(Boolean);
+const CARDS_NAMED = 3;
 const cardsWord = (cards) => {
-  const said = cards.map(cardLine);
+  const named = cards.slice(0, CARDS_NAMED).map(cardLine);
+  const rest = cards.length - named.length;
+  const said = rest > 0 ? [...named, `${rest} more ${rest === 1 ? 'card' : 'cards'}`] : named;
   return said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said.at(-1)}` : said.join('');
 };
 const probesWord = (b, act) => {
