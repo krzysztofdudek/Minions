@@ -439,6 +439,18 @@ test('page: the details of the owner\'s own task do not say it is in Ready', () 
   assert.match(pageCode(html, 'treeCardDetails'), /treeWhere\(c\) \+ treeCardWords\(c\)/, 'the details of every card carry them');
 });
 
+test('page: a card the tool sent back says so with the tool\'s reason, and only the owner\'s own return is quoted as his words', () => {
+  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+  const { treeCardWords } = new Function('model', `const viaWord = () => ''; const tc = () => ''; const M = () => model;\n${pageCode(html, 'esc')}\n${pageCode(html, 'treeCardWords')}\nreturn { treeCardWords };`)({ st: { board: { engineTags: [] } } });
+  const tool = treeCardWords({ column: 'ready', returns: [{ words: 'P915 is still red on main (R1)', why: 'P915 is still red on main (R1)', by: 'minions', at: '' }] });
+  assert.match(tool, /<span>sent back: P915 is still red on main \(R1\)<\/span>/);
+  assert.doesNotMatch(tool, /<q>/, 'the tool\'s reason is not quoted as the owner\'s words');
+  assert.doesNotMatch(tool, /you sent it back/);
+  const owner = treeCardWords({ column: 'ready', returns: [{ words: 'drop the banner', why: 'drop the banner', by: 'owner', at: '' }] });
+  assert.match(owner, /<q>drop the banner<\/q><small>you sent it back/);
+  assert.doesNotMatch(owner, /sent back: /);
+});
+
 test('page: a Ready card outside the engine tags says so on its card page, with the list', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
   const { treeCardWords } = new Function('model', `const viaWord = () => ''; const tc = () => ''; const M = () => model;\n${pageCode(html, 'esc')}\n${pageCode(html, 'treeCardWords')}\nreturn { treeCardWords };`)({ st: { board: { engineTags: ['release:0.4.0', 'area:engine'] } } });

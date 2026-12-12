@@ -497,7 +497,7 @@ export function cardState(ctx, no, { hubbed = false } = {}) {
       criteria: card.criteria.map((c, i) => ({ index: i, text: c.text, by: c.by, check: c.check ?? null, evidence: evidence(ctx, card)[i] ?? null })),
       probes,
       exhibits: card.exhibits.map((x) => ({ file: x.file, caption: x.caption, url: exhibitUrl(x), at: x.at, batch: x.batch ? b.label(x.batch) : null })),
-      returns: card.returns.map((r) => ({ words: r.words ?? r.why, at: r.at })),
+      returns: card.returns.map((r) => ({ words: r.words ?? r.why, why: r.why ?? null, by: r.by ?? null, at: r.at })),
       history: cardEvents(b, card).reverse().map((e) => feedLine(b, e)),
       rules: cardRules(b, card),
       batch: batch ? {
