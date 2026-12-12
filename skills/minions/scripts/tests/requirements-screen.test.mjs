@@ -34,8 +34,8 @@ async function serve(e, fn) {
   }
 }
 
-// requirement 1 holds card 2, landed, and a proposal a review filed, which the owner's pruning X1 closed; requirement 4 holds a task the owner's question waits on and an accepted defect
-function board(e) {
+// requirement 1 holds card 2, landed, and a proposal a review filed, which the owner's pruning X1 closes unless the board is made with pruned: false; requirement 4 holds a task the owner's question waits on and an accepted defect
+function board(e, { pruned = true } = {}) {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['tag', 'feature:work', '--title', 'Work', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'invoices are right', '--kind', 'requirement', '--plain', 'Each invoice adds up.', '--c', '[owner] for every invoice, its total is the sum of its lines', '--words', 'we promise this']);
@@ -48,7 +48,7 @@ function board(e) {
   fs.mkdirSync(inbox, { recursive: true });
   fs.writeFileSync(path.join(inbox, 'V1.json'), JSON.stringify({ covered: 'all', findings: [{ plain: PLAIN, title: 'invoices could be sent by post', why: 'some customers ask', blocks: false, about: 2, kind: 'defect', beyond: true }] }));
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /^3 proposed as a requirement under requirement 1/m);
-  e.ok(['prune', '--branch', '1', 'sending invoices on paper', '--why', 'every customer gets them by e-mail', '--words', 'papieru nie wysyłamy']);
+  if (pruned) e.ok(['prune', '--branch', '1', 'sending invoices on paper', '--why', 'every customer gets them by e-mail', '--words', 'papieru nie wysyłamy']);
   e.ok(['add', '--tag', 'feature:work', 'credit notes', '--kind', 'requirement', '--plain', 'A credit note lowers what is owed.', '--words', 'agreed']);
   e.ok(['add', 'a credit note screen', '--from', '4', '--c', '[see] shown', '--words', 'w']);
   e.ok(['add', 'a credit note doubles the discount', '--kind', 'defect', '--from', '4', '--c', '[see] the discount counts once', '--words', 'fix it']);
@@ -98,6 +98,15 @@ test('the Requirements screen shows the tree and, for a chosen branch, what wait
     assert.equal((await get('state?requirements=99')).status, 404);
     assert.equal((await get('state?requirements=2')).status, 404, 'a task is no branch of the tree');
     assert.equal((await get('state?requirements=tag:nope')).status, 404);
+  });
+}));
+
+test('the state the Requirements screen reads shows a finding\'s proposal that nobody has pruned under the requirement it came from, with the review that filed it', withEnv({}, async (e) => {
+  board(e, { pruned: false });
+  await serve(e, async ({ json }) => {
+    const one = (await json('state?requirements=1')).branch;
+    assert.deepEqual(one.requirements.map((r) => [r.no, r.stage, r.source.by]), [[1, 'agreed', 'owner'], [3, 'proposed', 'r1']]);
+    assert.deepEqual(one.prunings, []);
   });
 }));
 

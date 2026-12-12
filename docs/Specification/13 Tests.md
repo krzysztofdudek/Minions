@@ -81,3 +81,45 @@ They carry no numbers, and git merges this file by keeping the lines both sides 
 - When a gate runs: each check and the standing probes take `landing`, a number N or `release`; a check before a landing sends a red batch back and one left to the release does not run there; an interval gate runs after N landings and when nothing is left to land, by a command and by the engine, its probes several at once with an exclusive one alone, going on past a red one; a red one stops no landing, halving names the landing that broke it, the defect stands first in Ready on that batch's cards with the probe's command, later runs file nothing more and other briefs name it; the release gate runs every check; `land.check`, `land.probes` and `checkpoint.check` read as before and write nothing; a board with a fast and a full check and no landing settings runs fast before a landing, the probes every 5 landings and full before a release.
 - A check red on the target by itself (7.7, step 4): a landing check or a standing probe red on the merge and green on the target's tip sends the batch back; red on the tip too, or unable to run there, the batch lands, one defect is filed from the red run (or the open one for that check is taken), and the check is known: later landings run it without charging anyone or running it on the target again, `next`, `board --json` and the briefs name it, a batch whose run of it names a failing test the target's own run does not is charged for that test, the batch that carries its defect is held to it except for failures the target took from elsewhere since, and it guards again once it is green on the target.
 - scripts/test.sh: the dev container sees a file of the machine's temporary folder at the same path, and a process started there finds it, as a probe finds the files of its board in that folder.
+- `tick --select <selector>` ticks every requirement the selector covers as one act of the owner: the record holds one tick, his words list shows the sentence once, and that tick delivers each requirement.
+- The tool refuses the whole selector when one requirement it reaches waits for his agreement or changed since agreed, and records nothing.
+- `state:agreed` in a selector ticks the agreed requirements and names the others as left out.
+- The tool refuses a selector term that means nothing, such as `colour:red`.
+- A list of cards makes one act too; a list with a card that cannot be ticked records nothing.
+- The tool refuses a criterion number given with a list of cards.
+- `accept --select <selector>` accepts the cards of the selector as one act of the owner, and his words list shows them under that sentence.
+- `prune --group <name> --words` puts every proposed pruning of that group in force as one act of the owner.
+- `prune X1 X2 --words` puts several named prunings in force as one act.
+- The tool refuses `prune X1 <anything that is no pruning> --words`.
+- The tool refuses a group with no proposal waiting for the owner's words.
+- `source <ref>#<lines> --overrides <ref>#<lines>` records that lines of one copy override lines of another. It is an act of its own, not a pruning, and it makes no copy.
+- `show source` marks each overridden line with the lines that override it, and the overriding source lists what it overrides.
+- A pair of lines named again replaces its override. Two overrides between the same two sources both stand.
+- `--overrides <ref>#none` takes off every override between the two sources.
+- A line that moved in a newer copy keeps its overrides.
+- The tool refuses a source that overrides itself.
+- The tool refuses lines given without `--overrides`.
+- The tool refuses an override whose other source has no copy kept.
+- `source <ref> --under <ref>` stands a source under another with its own day; `show source` names the two in both directions (`under: …`, `sources under it: …`).
+- `--under none` takes that off. The tool refuses a source under itself.
+- A batch that replaces a requirement's own test with a twin keeps the requirement proven by the twin, which takes over the criterion.
+- `show` names the twin as the test of that criterion.
+- Two probes replaced by twins of one command become one probe, which guards both cards and carries the criterion of the requirement's own test.
+- A twin whose command is already a standing probe's joins that probe, which then guards the card of the probe it replaced.
+- A requirement's own test beside such a twin stays standing with its criterion.
+- A finding's proposal that nobody has pruned stands under the requirement it came from, at stage `proposed`, and names the review that filed it as its source.
+- Removing a checkout removes the dev container started in it and the images built for it, and no other.
+- A checkout that git cannot remove loses its dev container and keeps its images.
+- The main checkout keeps its dev container when git cannot remove it.
+- A probe that builds an image leaves none behind when it ends or fails.
+- An image the probe did not make stays, and a probe that runs an image without building it leaves that image alone.
+- A probe works in a temporary folder of its own, named for the probe. The tool removes the folder when the probe ends or is stopped.
+- In a dev container, a probe keeps its folder there, and the run that started the probe removes it when the probe ends.
+- The engine, the board server and the hub each stay under 500 MB on a long board, and each answers in a second or two.
+- The page and its state answer every request within 200 ms for a minute, on a board of 2600 cards, while work lands on it.
+- A state request reads no agent log, however many logs a board keeps, and takes its change from the poll.
+- A landing and a sweep hold neither the board nor its read of the record while their checks and probes run.
+- No test measures the 500 MB itself.
+- A process reads the record once. Afterwards it reads only what was appended, and a line only once it is whole.
+- A process sees a file rewritten or removed as it is now.
+- Two boards folded from the same record are equal, and folding one leaves the record as it was read.
