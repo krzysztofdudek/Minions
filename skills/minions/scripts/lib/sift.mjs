@@ -8,7 +8,7 @@ import { oneRef } from './refs.mjs';
 import { touchOf } from './changes.mjs';
 import { placesOf } from './requirements.mjs';
 import { changedSinceAgreed } from './state.mjs';
-import { treeIndex, homeOf } from './tree.mjs';
+import { treeIndex, homeOf, fixedHome } from './tree.mjs';
 import { Refusal, UsageError, cut, plural, localDay, stopGroup } from './util.mjs';
 
 const PRUNINGS = 40;
@@ -244,7 +244,7 @@ export function homeLines(ctx, cards, ev) {
   const b = ctx.board();
   return ev.events.flatMap((e) => {
     if (e.failed) return [`sifted, the place in the tree of ${(e.cards ?? []).map((id) => `card ${b.cards.get(id)?.no}`).join(', ')}: ${failedText(e)} (${tokensText(e)}; ${NOT_PROOF})`];
-    return (e.cards ?? []).map((id) => b.cards.get(id)).filter((c) => c && cards.some((x) => x.id === c.id)).map((c) => {
+    return (e.cards ?? []).map((id) => b.cards.get(id)).filter((c) => c && cards.some((x) => x.id === c.id) && !fixedHome(b, c)).map((c) => {
       const a = e.answers?.[`c${c.no}`];
       const req = a && a.choice !== 'none' ? b.find('card', Number(a.choice.slice(1))) : null;
       const what = !a ? 'no answer' : req ? `it belongs under requirement ${req.no}${prOf(a.p)}, "${cut(req.title, 60)}"` : `it fits no branch${prOf(a.p)}`;
