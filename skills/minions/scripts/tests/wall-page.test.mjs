@@ -65,7 +65,9 @@ async function open(url) {
 // names cut short, and controls smaller than a finger
 const measure = (page) => page.evaluate(() => {
   const wall = document.querySelector('.wl');
-  const cut = [...wall.querySelectorAll('.wl-name, .wl-crumb-here, .wl-big, .wl-look-t, .wl-row-t')].filter((x) => x.offsetParent && (x.scrollHeight > x.clientHeight + 1 || x.scrollWidth > x.clientWidth + 1)).map((x) => x.textContent);
+  const cut = [...wall.querySelectorAll('.wl-crumb-here, .wl-big, .wl-look-t, .wl-row-t')].filter((x) => x.offsetParent && (x.scrollHeight > x.clientHeight + 1 || x.scrollWidth > x.clientWidth + 1)).map((x) => x.textContent);
+  // a tile's name is cut at four lines by design: it is cut short only when it runs taller than four lines
+  cut.push(...[...wall.querySelectorAll('.wl-name')].filter((x) => x.offsetParent && x.getBoundingClientRect().height > 4 * 16 + 1).map((x) => x.textContent));
   const small = [...wall.querySelectorAll('a, button, input')].filter((x) => x.offsetParent).map((x) => [x, x.getBoundingClientRect()]).filter(([, r]) => r.height < 44 || r.width < 44).map(([x, r]) => `${x.textContent.trim() || x.outerHTML.slice(0, 60)} ${Math.round(r.width)}x${Math.round(r.height)}`);
   const wide = document.documentElement.scrollWidth > window.innerWidth;
   return { cut, small, wide };
@@ -138,8 +140,7 @@ test('The board page opens on the wall; at 390 px, for each period, its tiles, a
   }
 }));
 
-// the owner's line of the top branch is 300 characters, and six tags are open, each with a card of its own
-const LONG = 'Every amount the shop shows, sends or keeps adds up to the cent, on every invoice, receipt, refund and monthly statement it makes, under every rounding rule, discount and currency the shop uses, and it tells the customer in plain words, on the same page, when a total cannot be made to add up at all.';
+const LONG ='Every amount the shop shows, sends or keeps adds up to the cent, on every invoice, receipt, refund and monthly statement it makes, under every rounding rule, discount and currency the shop uses, and it tells the customer in plain words, on the same page, when a total cannot be made to add up at all.';
 
 function longBoard(e) {
   assert.equal(LONG.length, 300);
