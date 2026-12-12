@@ -50,5 +50,5 @@ test('owner and the session start print each thing that waits on the owner with 
   assert.match(e.ok(['next']), /^what waits on the owner, by the name he answers with/m);
   const skill = fs.readFileSync(path.join(path.dirname(SCRIPT), '..', 'SKILL.md'), 'utf8');
   assert.match(skill, /A message of his shaped `<name>: <answer>` is his answer to that thing\. Record it at once, with his whole message as `--words`, then say back in one line what you recorded\./);
-  assert.match(skill, /the same on For you, in `minions owner` and at the session start/);
+  assert.match(skill, /the same on the page, in `minions owner` and at the session start/);
 }));

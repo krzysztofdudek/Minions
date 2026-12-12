@@ -4,7 +4,7 @@ Minions is a plugin for your coding agent. You give the agent a list of work. It
 
 **Version 0.4.1.** I use it every day on my own projects, through T3 Code. The agents it starts run only as T3 Code threads.
 
-![The Work screen of the board page, on a demo project](docs/board.png)
+![The board page of a demo project, with its board sheet open over the wall](docs/board.png)
 
 ## What it does for you
 
@@ -109,17 +109,16 @@ You talk to your agent. It runs the tool. A few sentences you will use:
 
 ## The board page
 
-![The For you screen of the board page](docs/for-you.png)
+<img src="docs/waits-on-you.png" alt="What waits on you, on a phone" width="320">
 
-The page runs on your machine and updates by itself. It has five screens:
+The page runs on your machine and updates by itself. It is one wall, made for a glance on your phone:
 
-- **Work:** every card that is not done, grouped by tag, with who works on what right now.
-- **Requirements:** what you agreed the product must do, and which cards deliver it.
-- **For you:** the questions, ideas and checks that only you can make, each with its options and what happens until you answer.
-- **Rules:** the decisions in force, each with who made it, and your own sentence when it was yours.
-- **Health:** signs of drift, such as red landings, stalled work, review debt and changed tests, and everything recorded in your name.
+- **The header:** what was done, what is new and what went red in the last day or week, who is at work, what waits on you, and how far each release has come.
+- **The tiles:** one per part of what you asked for, with where the agents' time went, how much of it grew from other work, and how each requirement is proven. A tile opens its part: what waits on you there, who works on it, what went red, its open faults, its ready cards and its rules.
+- **What waits on you:** the questions, ideas and checks that only you can make, each with what to tell your agent, and what the lead took into the work in the last day.
+- **The board sheet**, under the board's name: the engine, every sign of drift with its level (red landings, stalled work, review debt, changed tests), the last landings and events, the rules of the whole board, and everything recorded in your name.
 
-The page is read only, with one exception. Its Pause switch stops the engine from starting new work, and agents at work finish what they hold. Everything else you tell your agent.
+The page is read only, with one exception. The board sheet's Pause switch stops the engine from starting new work, and agents at work finish what they hold. Everything else you tell your agent.
 
 **Many boards, one page.** `minions hub` serves every board it finds on your machine on one page, at `http://127.0.0.1:4516/` unless you pick another port. Its first screen is For you across all boards. Tell it once where your boards live, for example `minions hub find add "~/repos/*/*"`. [docs/guide.md](docs/guide.md) has the service files that keep it running on Linux and macOS.
 
@@ -182,7 +181,7 @@ By default it pushes nothing to your remote. It pushes only when you turn that o
 - [docs/review.md](docs/review.md): how much is reviewed, and how you choose.
 - [docs/platforms.md](docs/platforms.md): T3 Code, and the plugin for Claude Code, Codex, Copilot CLI, Cursor and Antigravity, step by step.
 - [docs/trials.md](docs/trials.md): each trial and what it changed.
-- [docs/board-interface.md](docs/board-interface.md): the board page, screen by screen.
+- [docs/board-interface.md](docs/board-interface.md): the board page, place by place.
 - [docs/spec.md](docs/spec.md): the full specification the tool is built and tested against.
 - [CHANGELOG.md](CHANGELOG.md): what changed in each version.
 

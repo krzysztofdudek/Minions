@@ -114,6 +114,7 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .wl-crumb-here { font-weight: 600; overflow-wrap: anywhere; }
 .wl-go { display: flex; gap: 6px; align-items: center; }
 .wl-go input { width: 96px; height: 44px; padding: 0 10px; background: var(--ink); color: var(--bone); border: 1px solid var(--lit); border-radius: 12px; font: inherit; }
+@media (pointer: coarse) { .wl-go input { font-size: 16px; } }
 .wl-go button, .wl-pill { flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; min-width: 44px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--lit); font-size: 12px; white-space: nowrap; }
 .wl-pill.gold { border-color: var(--gold-dim); color: var(--gold); }
 .wl-pill b { font-family: var(--mono, ui-monospace, monospace); }
@@ -1065,6 +1066,7 @@ function render() {
 }
 function renderKeep() {
   if (!S.ready || layerOpen()) return;
+  if (handBusy()) { HAND.update = true; afterHand(); return; }
   const a = document.activeElement;
   const k = a && app.contains(a) ? a.getAttribute('data-k') : null;
   const sheet = $('.wl-sheet-body'), top = sheet ? sheet.scrollTop : 0, y = window.scrollY;

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, commitFile, script, makeRepo, parts, boardOf, until, oneLocalDay, readingOf } from './helpers.mjs';
 import { makeServer, listenFree, Changes, PAGE_FILE, FONTS_DIR } from '../lib/server.mjs';
+import { HUB_PAGE } from '../lib/hub.mjs';
 
 async function serve(e, fn) {
   const { server, token } = makeServer(e.dir);
@@ -284,4 +285,10 @@ test('page: with the engine on and no tag listed, one line says the engine takes
   assert.equal(engineNoneHtml({ engine: { on: false }, engineTags: [] }), '');
   assert.equal(engineNoneHtml({ engine: { on: true }, engineTags: ['release:0.4.0'] }), '');
   assert.match(pageCode(html, 'engineHtml'), /engineNoneHtml\(b\)/);
+});
+
+test('no label, message or address of the board page or the hub page says series; the board page reads the old address only to open the wall', () => {
+  const left = (src) => src.split('\n').filter((l) => /series/i.test(l)).map((l) => l.trim());
+  assert.deepEqual(left(fs.readFileSync(HUB_PAGE, 'utf8')), []);
+  assert.deepEqual(left(fs.readFileSync(PAGE_FILE, 'utf8')), ["if (s === 'series' || s === 'plan') {"]);
 });

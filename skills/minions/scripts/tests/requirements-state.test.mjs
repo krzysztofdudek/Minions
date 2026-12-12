@@ -2,17 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import { withEnv, commitFile, codeOf, boardOf } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 
-const chromium = (() => {
-  try {
-    return createRequire(import.meta.url)('playwright').chromium;
-  } catch {
-    return null;
-  }
-})();
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 const PLAIN = 'Invoices would go out on paper, so a customer waits for the post.';
@@ -57,7 +49,7 @@ function board(e, { pruned = true } = {}) {
 
 const without = (n) => { const { children, ...rest } = n; return rest; };
 
-test('the Requirements screen shows the tree and, for a chosen branch, what waits on the owner, the prunings with reason and count, the defects inside what is agreed, the requirements with their source, and what pruning it would touch', withEnv({}, async (e) => {
+test('the requirements state gives the tree and, for a chosen branch, what waits on the owner, the prunings with reason and count, the defects inside what is agreed, the requirements with their source, and what pruning it would touch', withEnv({}, async (e) => {
   board(e);
   await serve(e, async ({ json, get }) => {
     const top = await json('state?requirements=');
@@ -101,52 +93,11 @@ test('the Requirements screen shows the tree and, for a chosen branch, what wait
   });
 }));
 
-test('the state the Requirements screen reads shows a finding\'s proposal that nobody has pruned under the requirement it came from, with the review that filed it', withEnv({}, async (e) => {
+test('the requirements state shows a finding\'s proposal that nobody has pruned under the requirement it came from, with the review that filed it', withEnv({}, async (e) => {
   board(e, { pruned: false });
   await serve(e, async ({ json }) => {
     const one = (await json('state?requirements=1')).branch;
     assert.deepEqual(one.requirements.map((r) => [r.no, r.stage, r.source.by]), [[1, 'agreed', 'owner'], [3, 'proposed', 'r1']]);
     assert.deepEqual(one.prunings, []);
   });
-}));
-
-test('the Requirements screen draws the tree and the details of a chosen branch, and nothing on it sends anything to the board', { skip: chromium ? false : 'Playwright is not installed here', timeout: 300000 }, withEnv({}, async (e) => {
-  board(e);
-  const before = e.events().length;
-  await serve(e, async ({ base }) => {
-    const browser = await chromium.launch();
-    try {
-      const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-      const sent = [];
-      context.on('request', (r) => { if (r.method() !== 'GET') sent.push(r.url()); });
-      const page = await context.newPage();
-      await page.goto(base + '#/requirements');
-      await page.waitForSelector('[data-k="q-tree"]');
-      assert.match(await page.textContent('#h1'), /^2 requirements$/);
-      assert.equal(await page.getAttribute('[data-k="nav-requirements"]', 'aria-current'), 'page');
-      const rows = await page.$$eval('#req-b .trow', (xs) => xs.map((x) => x.getAttribute('data-k')));
-      assert.deepEqual(rows, ['qb-tag:feature:work', 'qb-1', 'qb-4']);
-      await page.click('[data-k="qb-4"]');
-      await page.waitForSelector('[data-k="q-waits"] a');
-      assert.equal(await page.evaluate(() => location.hash), '#/requirements/-/4');
-      const text = (k) => page.$eval(`[data-k="${k}"]`, (x) => x.innerText.replace(/\s+/g, ' ').trim());
-      assert.match(await text('q-waits'), /^WAITS ON YOU · 1 Q1 Which number does a credit note take\?/i);
-      assert.match(await text('q-defects'), /^DEFECTS INSIDE WHAT IS AGREED · 1 6 a credit note doubles the discount Ready/i);
-      assert.match(await text('q-reqs'), /4 A credit note lowers what is owed\. agreed your words “agreed”, \d{4}-\d{2}-\d{2} · agreed by you/);
-      assert.match(await text('q-impact'), /1 requirement withdrawn 0 cards in work stop 2 waiting cards never start 0 checks retire/);
-      assert.match(await page.$eval('#insp .tro', (x) => x.innerText), /tell an agent: requirement 4\./);
-      await page.goto(base + '#/requirements/-/1');
-      await page.waitForSelector('[data-k="qx-X1"]');
-      assert.match(await text('qx-X1'), /X1 sending invoices on paper the whole branch is out · on card 1 · your words “papieru nie wysyłamy” · .* Why: every customer gets them by e-mail Knocked on once: each finding that fell under it closed here\. Invoices would go out on paper, so a customer waits for the post\. proposal 3, closed when you pruned, \d{4}-\d{2}-\d{2}$/);
-      assert.match(await text('q-impact'), /It is pruned already\./);
-      await page.goto(base + '#/requirements/feature:work');
-      await page.waitForSelector('[data-k="q-pruned"] .qx');
-      assert.equal((await page.textContent('#insp-title')).trim(), 'feature:work');
-      assert.deepEqual(sent, [], 'reading the screen sends nothing');
-      await context.close();
-    } finally {
-      await browser.close();
-    }
-  });
-  assert.equal(e.events().length, before, 'the record is as it was');
 }));

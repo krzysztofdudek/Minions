@@ -15,12 +15,12 @@ You are a session of the owner's beside the board: a daily pass over a tracker, 
 | the cards filed for one outside thing, dropped ones too | `minions filed --ref <system>:<key>` |
 | where the whole of that thing stands | `minions show ref <system>:<key>` · `minions list refs` |
 | the cards, and the words the board uses | `minions list cards` · `list tags` · `list areas` · `list decisions` · `list questions` |
-| the plan as the owner sees it on Work, and what changed in it since he last looked | `minions plan [--by release,area] [--tag <tag>] [--done]` · `minions plan --changes` |
+| the plan in the whole order, and what changed in it since he last looked | `minions plan [--by release,area] [--tag <tag>] [--done]` · `minions plan --changes` |
 | one card, what it came from, its document | `minions show <card>` · `show <card> --tree` · `show <card> --doc` · `list cards --from <card>` |
 
 `minions next` and `minions owner` only read too. The moves they print are the console's.
 
-An analysis session that hands a plan back to him follows the same rules as the console in Shaping a plan with him, in [Shaping the board](<Shaping the board.md>): it reads `minions plan --changes` before it answers and replies in two or three plain sentences with the address of the changes on Work and at most one question.
+An analysis session that hands a plan back to him follows the same rules as the console in Shaping a plan with him, in [Shaping the board](<Shaping the board.md>): it reads `minions plan --changes` before it answers and replies in two or three plain sentences with the address of where it changed on the wall and at most one question.
 
 **File with where it came from.**
 

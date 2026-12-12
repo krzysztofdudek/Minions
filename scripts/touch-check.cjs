@@ -170,62 +170,24 @@ const click = async (frame, sel) => { await frame.locator(sel).first().tap(); aw
 const has = async (frame, sel) => (await frame.locator(sel).count()) > 0;
 const shut = async (page) => { await page.keyboard.press('Escape'); await sleep(300); };
 
-async function barFits(frame) {
-  return frame.evaluate(() => {
-    const b = document.querySelector('.toolbar, .filters');
-    if (!b) return 'no bar';
-    const bad = [];
-    if (b.scrollWidth > b.clientWidth + 1) bad.push('the bar scrolls sideways ' + b.scrollWidth + ' in ' + b.clientWidth);
-    for (const e of b.querySelectorAll('*')) { const r = e.getBoundingClientRect(); if (r.width && (r.right > innerWidth + 0.5 || r.left < -0.5)) bad.push((e.getAttribute('data-k') || e.className) + ' at ' + Math.round(r.left) + '..' + Math.round(r.right)); }
-    return bad.slice(0, 4).join('; ');
-  });
-}
-
-// The tree of Work is the list that holds the cards: on a phone the page scrolls, on a wider screen the list does.
-async function treeScroll(cdp, page, frame, label) {
-  const view = await frame.evaluate(() => ({ w: innerWidth, h: innerHeight }));
-  const frameAt = frame === page.mainFrame() ? { x: 0, y: 0 } : await page.locator('#board').boundingBox();
-  if (!compact) {
-    const list = frame.locator('#plan-b');
-    const room = await list.evaluate((e) => e.scrollHeight - e.clientHeight);
-    if (room > 80) {
-      const b = await frame.locator('#plan-b [data-k^="tc-"]').nth(2).boundingBox();
-      await swipe(cdp, b.x + b.width / 2, b.y + b.height / 2, 0, -220);
-      const top = await list.evaluate((e) => e.scrollTop);
-      ok(top > 80, label + ': a finger that starts on a row scrolls the list (' + top + ')');
-      await list.evaluate((e) => { e.scrollTop = 0; });
-    }
-    return;
+async function wallPlaces(cdp, page, frame, opts, label) {
+  const tiles = await frame.$$eval('[data-k="wl-tiles"] .wl-tile', (l) => l.map((x) => x.dataset.k));
+  ok(tiles.length > 0, label + ': the wall shows its tiles: ' + tiles.join(' '));
+  await audit(cdp, page, label, opts);
+  if (tiles[0]) {
+    await click(frame, '[data-k="' + tiles[0] + '"]');
+    await audit(cdp, page, label + ': a branch', opts);
+    await frame.evaluate(() => { location.hash = '#/wall'; });
+    await sleep(700);
   }
-  const down = () => frame.evaluate(() => document.scrollingElement.scrollTop);
-  await frame.evaluate(() => scrollTo(0, 0));
-  await sleep(300);
-  const x = frameAt.x + view.w / 2, y = frameAt.y + view.h * 0.75;
-  await swipe(cdp, x, y, 0, -220);
-  ok((await down()) > 80, label + ': a finger that starts on a row scrolls the page (' + (await down()) + ')');
-  ok(!(await has(frame, '.ghost')), label + ': the swipe picks up no row');
-  const end = () => frame.evaluate(() => { const e = document.scrollingElement; return e.scrollHeight - e.scrollTop - innerHeight < 4; });
-  for (let i = 0; i < 60 && !(await end()); i++) await swipe(cdp, x, frameAt.y + view.h * 0.8, 0, -view.h * 0.6);
-  ok(await end(), label + ': swiping reaches the end of the page');
-  await frame.evaluate(() => scrollTo(0, 0));
-  await sleep(300);
-}
-
-// A word typed into the search is offered as an area, tapped, and limits Work; the line above the list says so and takes it off again.
-async function searchLimit(cdp, page, label, opts = {}) {
-  const frame = opts.frame || page.mainFrame();
-  await frame.locator('#bsearch').first().fill('area-1');
-  await sleep(500);
-  ok(await has(frame, '#wsugg [data-k="ws-area-area-1"]'), label + ': a word that names an area is offered under the search');
-  ok(!(await barFits(frame)), label + ': the bar with the search fits the screen: ' + (await barFits(frame)));
-  await audit(cdp, page, label + ': suggestions', opts);
-  await click(frame, '#wsugg [data-k="ws-area-area-1"]');
-  ok(await has(frame, '#wlim [data-k="w-x-area"]'), label + ': a tap on the suggestion limits Work, and the line says so');
-  await audit(cdp, page, label + ': limited', opts);
-  await click(frame, '#wlim [data-k="w-x-area"]');
-  ok(!(await has(frame, '#wlim [data-k="w-x-area"]')), label + ': the limit can be taken off again');
-  await frame.locator('#bsearch').first().fill('');
-  await sleep(300);
+  for (const open of ['wait', 'live', 'board']) {
+    await frame.evaluate((o) => { location.hash = '#/wall?open=' + o; }, open);
+    await sleep(900);
+    ok(await has(frame, '[data-k="wl-sheet"]'), label + ': the sheet ' + open + ' opens');
+    await audit(cdp, page, label + ': the sheet ' + open, opts);
+  }
+  await frame.evaluate(() => { location.hash = '#/wall'; });
+  await sleep(700);
 }
 
 async function crowded(cdp, page) {
@@ -233,53 +195,22 @@ async function crowded(cdp, page) {
   await page.goto(BASE);
   await page.waitForSelector('html[data-ready]', { timeout: 20000 });
   await sleep(1500);
-
-  await go(page, '#/work');
-  const rows = await main.locator('#plan-b [data-k^="tc-"]').count();
-  ok(rows >= 50, 'Work lists fifty cards or more at the start (' + rows + ')');
-  ok(!(await barFits(main)), 'Work: the bar fits the screen: ' + (await barFits(main)));
-  await audit(cdp, page, 'work');
-  await shot(page, 'work');
-  await treeScroll(cdp, page, main, 'work');
-  await searchLimit(cdp, page, 'work');
-
-  await go(page, '#/work/line-3');
-  await audit(cdp, page, 'a branch of the tree');
-  await go(page, '#/work?view=changed');
-  await audit(cdp, page, 'what changed');
-  await go(page, '#/work?view=waiting');
-  await audit(cdp, page, 'what waits on the owner');
-  await shot(page, 'waits');
-  await go(page, '#/work?now');
-  await audit(cdp, page, 'who is at work');
-  await shot(page, 'now');
+  await go(page, '#/wall');
+  await wallPlaces(cdp, page, main, {}, 'the wall');
+  await shot(page, 'wall');
 
   const story = await page.evaluate(async () => (await (await fetch('/state')).json()).columns.ready.find((c) => c.title === 'The card with a long story').no);
-  await go(page, '#/work/-/' + story);
-  ok(await until(() => has(main, '#insp [data-k="t-where"]'), 5000), 'the card sheet opens');
+  await go(page, '#/wall?open=card:' + story);
+  ok(await until(() => has(main, '[data-k="wl-d-card"]'), 5000), 'the card sheet opens');
   await audit(cdp, page, 'card sheet');
   await shot(page, 'card-sheet');
-  if (compact) await click(main, '[data-k="insp-back"]'); else await shut(page);
-
-  await go(page, '#/work');
-  await click(main, '[data-k="h-pal"]');
-  await audit(cdp, page, 'palette');
   await shut(page);
 
-  await go(page, '#/turn');
-  await audit(cdp, page, 'for you');
-  await shot(page, 'turn');
-  for (const id of await page.evaluate(() => window.__minions.queue().slice(1, 3).map((w) => w.id))) { await go(page, '#/turn/' + encodeURIComponent(id)); await audit(cdp, page, 'for you ' + id); }
-
-  await go(page, '#/rules');
-  await audit(cdp, page, 'rules');
-  await shot(page, 'rules');
-
-  await go(page, '#/health');
-  await audit(cdp, page, 'health');
-  await shot(page, 'health');
-  await click(main, '.tile');
-  await audit(cdp, page, 'health detail');
+  await go(page, '#/wall?open=board');
+  await click(main, '[data-k="wl-b-health"] [data-act="hfold"]');
+  await audit(cdp, page, 'an indicator open');
+  await shot(page, 'board-sheet');
+  await shut(page);
 
   await page.goto(HUB);
   await page.waitForSelector('html[data-ready]', { timeout: 20000 });
@@ -311,12 +242,9 @@ async function crowded(cdp, page) {
   const box = await page.locator('#board').boundingBox();
   const off = { x: box.x, y: box.y };
   ok(box.y + box.height <= H + 1, 'hub: the board fits under the bar of the hub ' + JSON.stringify(box));
-  await frame.evaluate(() => { location.hash = '#/work'; });
-  await sleep(900);
+  ok(/#\/wall$/.test(frame.url()), 'hub: a board opens on its wall: ' + frame.url());
   await audit(cdp, page, 'hub bar');
-  await audit(cdp, page, 'board in the hub', { frame, off });
-  await treeScroll(cdp, page, frame, 'board in the hub');
-  await searchLimit(cdp, page, 'board in the hub', { frame, off });
+  await wallPlaces(cdp, page, frame, { frame, off }, 'board in the hub');
 }
 
 async function demo(cdp, page) {
@@ -324,56 +252,36 @@ async function demo(cdp, page) {
   await page.goto(BASE);
   await page.waitForSelector('html[data-ready]', { timeout: 20000 });
   await sleep(2500);
-  await go(page, '#/work?now');
+  await go(page, '#/wall?open=live');
   const running = await page.evaluate(() => window.__minions.M().running.map((a) => a.label));
   ok(running.length > 0, 'an agent runs on the demo board');
   await audit(cdp, page, 'who is at work');
-  await page.waitForTimeout(6000);
-  await go(page, '#/live/' + running[0]);
-  await audit(cdp, page, 'an agent at work');
-  await shot(page, 'live-agent');
-  await page.goto(BASE + 'log/' + running[0] + '?as=text');
-  await sleep(800);
-  await audit(cdp, page, 'live thread');
-  await shot(page, 'live-thread');
-  await page.goto(BASE);
-  await page.waitForSelector('html[data-ready]', { timeout: 20000 });
-  await sleep(2500);
-  const tick = await page.evaluate(() => (window.__minions.queue().find((w) => w.kind === 'tick') || {}).id);
-  if (tick) {
-    await go(page, '#/turn/' + tick);
+  await shot(page, 'live');
+  if (running[0]) {
+    await page.goto(BASE + 'log/' + running[0] + '?as=text');
     await sleep(800);
-    await audit(cdp, page, 'a tick with an exhibit');
-    await shot(page, 'tick');
-    if (await has(main, '.exh-v iframe')) {
-      await main.locator('.exh-v iframe').evaluate((e) => e.scrollIntoView({ block: 'center' }));
-      await sleep(500);
-      const inner = await (await page.$('.exh-v iframe')).contentFrame();
-      const where = async () => (await main.locator('.stage-wrap').evaluate((e) => e.scrollTop)) + (await page.evaluate(() => document.scrollingElement.scrollTop)) + (await inner.evaluate(() => document.scrollingElement.scrollTop));
-      const from = await where();
-      const b = await main.locator('.exh-v iframe').boundingBox();
-      await swipe(cdp, b.x + b.width / 2, b.y + b.height * 0.7, 0, -Math.min(160, b.height * 0.5));
-      const to = await where();
-      ok(to > from + 4, 'a tick with an exhibit: a finger on the exhibit scrolls it or the page around it (' + from + ' to ' + to + ')');
-    }
+    await audit(cdp, page, 'live thread');
+    await shot(page, 'live-thread');
+    await page.goto(BASE);
+    await page.waitForSelector('html[data-ready]', { timeout: 20000 });
+    await sleep(1500);
   }
-  await go(page, '#/work');
-  await sleep(800);
-  const list = main.locator('#plan-b');
-  await list.waitFor({ state: 'visible', timeout: 10000 });
-  const lb = await list.boundingBox();
-  await list.evaluate((e) => { e.scrollTop = 0; });
-  await main.locator('#plan-b [data-k^="tc-"]').first().evaluate((e) => { e.dataset.mark = 'kept'; });
-  const x = lb.x + lb.width / 2, y = compact ? H * 0.7 : lb.y + lb.height * 0.7;
-  const where = () => page.evaluate((c) => { const e = c ? document.scrollingElement : document.querySelector('#plan-b'); return { top: e.scrollTop, room: e.scrollHeight - (c ? innerHeight : e.clientHeight) }; }, compact);
+  await go(page, '#/wall');
+  await wallPlaces(cdp, page, main, {}, 'the demo wall');
+  const rows = '[data-k="wl-tiles"] .wl-tile';
+  const b = await main.locator(rows).first().boundingBox();
+  const x = b.x + b.width / 2, y = Math.min(H * 0.7, b.y + b.height / 2);
+  const where = () => page.evaluate(() => { const e = document.scrollingElement; return { top: e.scrollTop, room: e.scrollHeight - innerHeight }; });
+  await page.evaluate(() => scrollTo(0, 0));
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  await main.locator(rows).first().evaluate((e) => { e.dataset.mark = 'kept'; });
   let moved = Date.now();
   for (let i = 1; i <= 4; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 20 * i }] }); moved = Date.now(); await sleep(30); }
   await page.evaluate(() => window.__minions.reload());
   const silent = Date.now() - moved;
   await sleep(900);
-  const held = await page.evaluate(() => { const e = document.querySelector('#plan-b [data-k^="tc-"]'); return !!e && e.dataset.mark === 'kept'; });
-  ok(held, 'a change that comes while a finger is on the tree does not redraw the rows under it');
+  const held = await page.evaluate((sel) => { const e = document.querySelector(sel); return !!e && e.dataset.mark === 'kept'; }, rows);
+  ok(held, 'a change that comes while a finger is on the wall does not redraw the tiles under it');
   if (!held) {
     console.log(tag + ' touch ' + KIND + ': the change came ' + silent + ' ms after the finger last moved; the page counts a finger silent for 2500 ms as lifted');
     await shot(page, 'held-fail').catch(() => {});
@@ -381,15 +289,9 @@ async function demo(cdp, page) {
   for (let i = 5; i <= 8; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - 20 * i }] }); await sleep(30); }
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   const { top: scrolled, room } = await where();
-  ok(room < 60 || scrolled > 40, 'the tree followed the whole swipe: ' + scrolled + ' of ' + room);
-  const redrawn = await until(() => page.evaluate(() => { const e = document.querySelector('#plan-b [data-k^="tc-"]'); return !!e && e.dataset.mark !== 'kept'; }), 5000);
-  ok(!!redrawn, 'once the finger is off and the tree at rest, the change shows');
+  ok(room < 60 || scrolled > 40, 'the wall followed the whole swipe: ' + scrolled + ' of ' + room);
   const after = (await where()).top;
-  ok(after >= scrolled - 4, 'and the tree keeps where it was scrolled to, or where it coasted on to: ' + scrolled + ' then ' + after);
-  await go(page, '#/work/invoicing');
-  await audit(cdp, page, 'a tag of the tree with its register');
-  await go(page, '#/rules');
-  await audit(cdp, page, 'rules of the demo');
+  ok(after >= scrolled - 4, 'and the wall keeps where it was scrolled to, or where it coasted on to: ' + scrolled + ' then ' + after);
 }
 
 (async () => {
