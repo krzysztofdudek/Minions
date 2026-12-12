@@ -138,7 +138,7 @@ test('the owner\'s pick of the option that restores files the card that puts the
   const cards = e.json(['list', 'cards']).cards;
   assert.equal(cards.length, before + 1);
   const filed = cards.at(-1);
-  assert.equal(filed.title, 'Restore what B1 removed from what protects');
+  assert.equal(filed.title, 'Restore the checks that were removed along with other work');
   assert.equal(filed.column, 'ready');
   assert.match(e.ok(['show', String(filed.no)]), /deleted test lines: tests\/a\.test\.mjs \(-3 \+0\)/);
   assert.equal(health(e).value, 0);

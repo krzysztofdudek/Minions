@@ -243,7 +243,7 @@ function restoreArgs(b, ref, w) {
   const items = doubt?.review.verdict.flags[doubt.lead.entry - 1]?.items ?? [];
   const probe = ent?.kind_ === 'probe';
   const changed = probe && !ent.retired && openRepairs(ent).length > 0;
-  const title = changed ? `Put back the recorded text of probe ${label}` : probe ? `Bring back the probe ${label} that was retired` : `Restore what ${label} removed from what protects`;
+  const title = changed ? 'Put back the recorded text of a check that was changed in place' : probe ? 'Bring back a check that was taken out' : 'Restore the checks that were removed along with other work';
   return [
     title,
     '--c', changed ? `[see] resolved: the probe ${label} has the text it was recorded with again` : probe ? `[see] resolved: the probe ${label} guards its card again` : `[see] resolved: what ${label} removed from what protects is back`,
