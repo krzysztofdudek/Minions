@@ -384,3 +384,21 @@ test('A lead raised on a question about a card counts in the pill of who is at w
     await stopServer(e, child);
   }
 }));
+
+test('The list of what waits on the owner lists each question\'s options and marks only the one its agent recommends', { skip }, withEnv({}, async (e) => {
+  e.ok(['init', 'An invoicing shop', ...words]);
+  e.ok(['ask', 'Should the receipt print in colour?', '--context', 'Receipts print in grey today.', '--option', 'colour => the receipt matches the logo', '--option', 'grey => the receipt stays as it is', '--recommend', '2', '--because', 'grey prints cleanly on every printer', '--nothing-waits']);
+  const { child, url } = await serve(e);
+  const { browser, page, errors } = await open(url);
+  try {
+    await page.goto(url + '#/wall');
+    await page.waitForSelector('[data-k="wl-wait"]', { timeout: 15000 });
+    await page.click('[data-k="wl-wait"]');
+    await page.waitForSelector('.wl-opts');
+    assert.deepEqual(await page.$$eval('.wl-opts li', (l) => l.map((x) => [x.className, x.textContent])), [['', '1. colour'], ['rec', '2. grey recommended']]);
+    assert.deepEqual(errors, [], 'the page met no error');
+  } finally {
+    await browser.close();
+    await stopServer(e, child);
+  }
+}));
