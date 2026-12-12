@@ -12,6 +12,9 @@ import { clockMs } from './clock.mjs';
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 // a batch sent back for what its worker did not cause costs it no attempt
 const FREE_BACKS = new Set(['below', 'question', 'criteria', 'wording']);
+
+// the write-up for the owner of a matter an agent settled in his place: what it was about, what was decided, what it means for him
+const toldOf = (t) => (t && typeof t === 'object' && ['about', 'decided', 'means'].every((k) => typeof t[k] === 'string' && t[k].trim()) ? { about: t.about, decided: t.decided, means: t.means } : null);
 const TOOL_TAGS = new Set(['blocker', 'flaky']);
 
 export const MARKERS_ITEM = 'conflict markers the owner cleared: ';
@@ -3332,7 +3335,7 @@ const HANDLERS = {
   question(b, e) {
     const options = Array.isArray(e.options) ? e.options.map(splitOption) : [];
     const look = Array.isArray(e.look) ? e.look.map(lookEntry) : [];
-    const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), acts: options.map((o) => o.act ?? null), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof (e.tag ?? e.series) === 'string' ? (e.tag ?? e.series) : null, lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), read: typeof e.read === 'string' ? e.read : null, refused: Number.isInteger(e.refused) ? e.refused : 0, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, answer: null });
+    const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), acts: options.map((o) => o.act ?? null), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof (e.tag ?? e.series) === 'string' ? (e.tag ?? e.series) : null, lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), read: typeof e.read === 'string' ? e.read : null, refused: Number.isInteger(e.refused) ? e.refused : 0, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, told: toldOf(e.told), answer: null });
     if (e.not_before) b.laters.set(`q:${q.id}`, { until: e.not_before, n: e.n, at: e.at, by: e.by, words: null });
     if (e.default) for (const x of inWork(b)) buildsUnder(b, x, e.at);
   },
@@ -3348,7 +3351,7 @@ const HANDLERS = {
     const pick = Number.isInteger(e.pick) && q.options[e.pick - 1] != null ? e.pick : null;
     const act = pick ? (q.acts[pick - 1] ? (e.refused ? 'refused' : 'done') : null) : q.acts.some(Boolean) && !e.rewritten ? 'open' : null;
     const heldThen = act === 'open' && q.acts.some((x) => x && actInPlace(b, x));
-    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.rewritten ? { rewritten: e.rewritten } : {}), ...(e.points ? { points: e.points } : {}), ...(e.taken_back ? { takenBack: true } : {}) };
+    q.answer = { text: e.text, scope: e.scope ?? [], by: e.by, words: e.words, via: e.via, who: e.who ?? null, n: e.n, at: e.at, id: e.id, pick, act, heldThen, refused: e.refused ?? null, ...(e.rewritten ? { rewritten: e.rewritten } : {}), ...(e.points ? { points: e.points } : {}), ...(e.taken_back ? { takenBack: true } : {}), ...(toldOf(e.told) ? { told: toldOf(e.told) } : {}) };
     const next = e.rewritten ? b.questions.get(e.rewritten) : null;
     if (next) {
       next.rewrites = q.id;

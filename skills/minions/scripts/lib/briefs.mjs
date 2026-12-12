@@ -17,6 +17,7 @@ import { cut, short, plural, Refusal, quote } from './util.mjs';
 import { inboxPath } from './input.mjs';
 import { CHANGELOG, GROUPS_TEXT, changelogText, hasChangelog } from './changelog.mjs';
 import { plainHowLine, ownerSample, strangerHow } from './plain.mjs';
+import { questionReading, writeUpOwed, TOLD_PARTS } from './sift.mjs';
 import { PARTS_TEXT, WHOSE_HOW, askCommand, splitOption } from './asked.mjs';
 import { driftEntries } from './drift.mjs';
 import { flagLines } from './flags.mjs';
@@ -774,10 +775,13 @@ export function leadSituation(ctx, lead) {
     let repeated = q && card ? b.stopsOf(card).filter((x) => x.n > b.ownerWordOn(card) && x.n <= q.n).length : 0;
     if (repeated < 2) repeated = 0;
     const scopes = ['lead', ...(card && placeOf(card) ? [placeOf(card)] : [])];
+    const reading = q ? questionReading(b, q) : null;
+    const owed = q ? writeUpOwed(b, q) : null;
+    const toldFlags = TOLD_PARTS.map(([k, name]) => `--${k} "<${name}>"`).join(' ');
     return {
       cards: card ? [card] : [],
       asked: q?.text ?? null,
-      text: `Worker ${batch?.worker ?? '?'} of batch B${batch?.no ?? '?'} stopped on card ${card?.no ?? '?'}: "${q?.text ?? ''}".`,
+      text: `Worker ${batch?.worker ?? '?'} of batch B${batch?.no ?? '?'} stopped on card ${card?.no ?? '?'}: "${q?.text ?? ''}".${reading ? ` The decision model read it as a question to the owner would be read: ${reading.text}.${owed ? ' It looks like his decision: when you settle it in his place, you write it up for him.' : ''}` : ''}`,
       again: [
         ...(before.length ? [`Card ${card.no} stopped before, and the lead answered each stop itself (${before.map((d) => `D${d.no}`).join(' ')}; last: ${cut(decisionLine(b, before.at(-1)), 300)}). Each answer freed the card into Ready, and the next batch took it again: a ruling of yours keeps no card out of work.`] : []),
         ...(again ? [`A question of this kind was ruled before, and this one may be the same: ${cut(decisionLine(b, again), 300)}. If it is, this is its second time, and a rule answers it, not one more ruling.`] : []),
@@ -785,7 +789,9 @@ export function leadSituation(ctx, lead) {
       ].join('\n') || null,
       moves: [
         `look at the rulings made so far before you rule: ${ctx.cmd('list decisions --all')}`,
-        `answer it yourself when it is yours to decide: ${ctx.cmd(`answer Q${q?.no} "…"`)}`,
+        owed
+          ? `answer it yourself only with a write-up for the owner, in three parts he can read without knowing the board (${TOLD_PARTS.map(([, name]) => name).join(', ')}): ${ctx.cmd(`answer Q${q?.no} "…" ${toldFlags}`)}. ${strangerHow('him')}`
+          : `answer it yourself when it is yours to decide: ${ctx.cmd(`answer Q${q?.no} "…"`)}`,
         `pass it to the owner when it is his: ${ownerAsk(ctx, `--blocks ${card?.no}`)}, then ${ctx.cmd(`answer Q${q?.no} "asked the owner: <Q2>"`)}`,
         `an answer of yours frees card ${card?.no ?? '?'}, and it goes on in work: its batch continues it, or it goes back to Ready and the next batch takes it. When it should stay out of work (set aside, put off, back to ideas), that is the owner's, since only he puts an accepted card away: pass it to him as above; his question holds the card, and no batch takes it until he answers`,
         `when card ${card?.no ?? '?'} has to wait for another card (it can be done or checked only once that card is done), name that card, since neither your answer nor his frees it into the wait by itself: record the wait yourself when it is technical, ${ctx.cmd(`edit ${card?.no ?? '<card>'} --after <card>`)}, then answer as above; when the wait is his to decide, give the option that holds it the wait act: ${ownerAsk(ctx, `--blocks ${card?.no ?? '<card>'}`, '<one question>?', ' --act "1 wait for <card>"')}. Either way the card stays out of work until that card is done, and nobody asks about the same wait again`,
