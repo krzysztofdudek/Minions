@@ -1327,6 +1327,10 @@ export function cmdOwner(ctx) {
   held.forEach((l) => ctx.out(l));
   intakeOut(ctx, b).forEach((l) => ctx.out(l));
   if (unsynced) ctx.out(`the record stands unsynced since ${unsynced.since}: ${unsynced.why}   → ${ctx.cmd('sync')}`);
+  if (words.length) {
+    ctx.out("the owner's words since the start of today:");
+    for (const g of words) ctx.out(`- "${g.words}" · via ${g.via ?? '?'} · ${g.at}`);
+  }
   ctx.out(`waiting on you${items.length || own.length || m.count ? '' : ': nothing'}`);
   items.forEach((it, i) => {
     ctx.out(`${i + 1}. ${it.told ? it.name : it.line}   → ${it.cmd}`);
