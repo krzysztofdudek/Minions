@@ -2297,7 +2297,7 @@ export class Board {
     return out;
   }
 
-  // each sentence of his since a moment once, however often it was recorded and whatever came between: what was done with its acts, the cards and prunings they covered, and how and when it was last recorded, as `filed --all` gives it
+  // each sentence of his since a moment, once however often it was recorded and whatever came between: what was done with its acts, the cards and prunings they covered, and how and when it was last recorded
   ownerSentences(sinceN = 0) {
     const out = new Map();
     for (const e of this.ownerActs) {
