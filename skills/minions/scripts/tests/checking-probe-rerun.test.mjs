@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, commitFile } from './helpers.mjs';
+import path from 'node:path';
+import { withEnv, commitFile, makeRepo, wtOf } from './helpers.mjs';
 import { tick, runner } from './engine-kit.mjs';
 
 // the record keeps each command, so the words the probe waits for are spelled apart in it: spelled whole, the probe would pass at once.
@@ -65,4 +66,27 @@ test('a probe that stays red runs once for each change of the record, not on eve
   tick(e);
   assert.equal(runsOf(e, cmd), once + 1);
   assert.equal(column(e, 1), 'checking');
+}));
+
+test('a red probe of a checking card in a second repository runs again too: one mark of the last look does not serve every repository', withEnv({}, (e) => {
+  setup(e);
+  const other = makeRepo(path.join(e.base, 'other'));
+  e.ok(['repo', 'add', 'other', other]);
+  land(e, 1, 'B1', 'fix.txt');
+  e.ok(['add', 'other page', '--c', '[run] the other page is in the repository', '--area', 'ui', '--repo', 'other', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt, 'other.txt', 'x\n', '2: other.txt');
+  e.ok(['report', 'B2', '--done', 'all'], { cwd: wt });
+  e.ok(['add', 'other', '--c', '[see] other work', '--words', 'make other']);
+  const cmd = readsRecord('fixed by an edit');
+  e.ok(['probe', '1', cmd]);
+  e.ok(['probe', '2', cmd]);
+  assert.equal(column(e, 1), 'checking');
+  assert.equal(column(e, 2), 'checking');
+
+  e.ok(['edit', '3', '--title', 'fixed by an edit']);
+  tick(e);
+
+  assert.equal(column(e, 1), 'done');
+  assert.equal(column(e, 2), 'done');
 }));
