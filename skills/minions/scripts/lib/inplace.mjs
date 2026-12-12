@@ -2,10 +2,14 @@ import { cut } from './util.mjs';
 
 export const hasSeries = (b, tag) => b.series.has(tag) || [...b.cards.values()].some((c) => c.tags.includes(tag));
 
+export function lineOf(text, empty) {
+  const said = String(text ?? '').replace(/\s+/g, ' ').replace(/"/g, "'").replace(/[.!?…]+$/, '').trim();
+  return said ? `“${cut(said, 160)}”` : empty;
+}
+
 // the owner reads these sentences, so a card is named by its own line, never by its number
 export function cardLine(c) {
-  const said = String(c.plain ?? '').replace(/\s+/g, ' ').replace(/"/g, "'").replace(/[.!?…]+$/, '').trim();
-  return said ? `“${cut(said, 160)}”` : 'a card with no description yet';
+  return lineOf(c.plain, 'a card with no description yet');
 }
 
 export function gone(b, act) {

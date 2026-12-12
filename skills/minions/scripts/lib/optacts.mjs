@@ -5,7 +5,7 @@ import { tagArg } from './tags.mjs';
 import { parseLabel } from './ids.mjs';
 import { Refusal } from './util.mjs';
 import * as B from './cmd-board.mjs';
-import { hasSeries, gone, actInPlace, cardLine } from './inplace.mjs';
+import { hasSeries, gone, actInPlace, cardLine, lineOf } from './inplace.mjs';
 import { openRepairs } from './state.mjs';
 
 const NAMES = [
@@ -24,10 +24,22 @@ const cardsWord = (cards) => {
   const said = cards.map(cardLine);
   return said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said.at(-1)}` : said.join('');
 };
+const checksWord = (b, ids) => {
+  const cards = [...new Set(ids.map((id) => b.probes.get(id)?.card))].map((id) => b.cards.get(id)).filter(Boolean);
+  return `${ids.length === 1 ? 'the check' : 'the checks'}${cards.length ? ` on ${cardsWord(cards)}` : ''}`;
+};
 const probesWord = (b, act) => {
   const open = act.probes.filter((id) => !b.probes.get(id)?.retired);
-  const ids = open.length ? open : act.probes;
-  return `${ids.length === 1 ? 'probe' : 'probes'} ${ids.map((id) => b.label(id)).join(' ')}`;
+  return checksWord(b, open.length ? open : act.probes);
+};
+const changeWord = (b, id) => {
+  if (b.probes.has(id)) return `the change in ${checksWord(b, [id])}`;
+  const cards = cardsOf(b, b.batches.get(id)?.cards ?? []);
+  return cards.length ? `the change to ${cardsWord(cards)}` : 'the change';
+};
+const decisionWord = (b, id) => {
+  const d = b.decisions.get(id);
+  return d ? `the decision ${lineOf(d.text, 'with no text')}` : 'the decision';
 };
 
 function refuse(ctx, n, problem) {
@@ -156,9 +168,9 @@ function phrase(b, act, form) {
     case 'park': return `${v('puts', 'putting', 'put')} away ${act.tag ? `the tag ${act.tag}` : c}`;
     case 'unpark': return `${v('brings', 'bringing', 'brought')} back ${act.tag ? `the tag ${act.tag}` : c}`;
     case 'drop': return `${v('drops', 'dropping', 'dropped')} ${c}`;
-    case 'fine': return `${v('marks', 'marking', 'marked')} the change in ${b.label(act.ref)} as fine`;
-    case 'restore': return `${v('files', 'filing', 'filed')} the card that restores what ${b.label(act.ref)} removed from what protects`;
-    case 'overturn': return `${v('overturns', 'overturning', 'overturned')} ${b.label(act.rule)}`;
+    case 'fine': return `${v('marks', 'marking', 'marked')} ${changeWord(b, act.ref)} as fine`;
+    case 'restore': return `${v('files', 'filing', 'filed')} the card that restores what ${changeWord(b, act.ref)} removed from what protects`;
+    case 'overturn': return `${v('overturns', 'overturning', 'overturned')} ${decisionWord(b, act.rule)}`;
     case 'engine': return `${v('turns', 'turning', 'turned')} the engine on`;
     case 'done': return `${v('marks', 'marking', 'marked')} ${c}, your own task, done`;
     case 'retire': return `${v('retires', 'retiring', 'retired')} ${probesWord(b, act)}`;
@@ -187,7 +199,7 @@ export function actWeight(b, act) {
   if ((act.cards?.length ?? 0) > 1) return cardsWord(cardsOf(b, act.cards));
   if (act.do === 'overturn') {
     const holds = b.heldIfEnded(act.rule).length;
-    if (holds) return `${holds === 1 ? 'one batch' : `${holds} batches`} built under ${b.label(act.rule)}`;
+    if (holds) return `${holds === 1 ? 'one batch' : `${holds} batches`} built under ${decisionWord(b, act.rule)}`;
   }
   return null;
 }

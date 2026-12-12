@@ -8,7 +8,7 @@ function board(e, probes = 1) {
   e.ok(['init', 'keep the screens honest', '--words', 'keep the screens honest']);
   for (let i = 1; i <= probes; i++) {
     const fail = probeScript(e, `fail${i}.mjs`, 'process.exit(1)\n');
-    e.ok(['add', '--plain', 'The owner would lose time.', `with probe ${i}`, '--kind', 'defect', '--probe', fail]);
+    e.ok(['add', '--plain', `The owner would lose time on screen ${i}.`, `with probe ${i}`, '--kind', 'defect', '--probe', fail]);
   }
 }
 
@@ -24,7 +24,7 @@ test('an option that names a probe retires it in the same act, with the words of
   board(e);
   assert.equal(ask(e, ['--act', '1 retire P1']).code, 0);
   const asked = count(e, 'question');
-  assert.match(e.ok(['answer', 'Q1', 'retire it', '--pick', '1', '--words', 'retire it']), /^Q1 answered with option 1: recorded as D\d+ · option 1 retires probe P1$/m);
+  assert.match(e.ok(['answer', 'Q1', 'retire it', '--pick', '1', '--words', 'retire it']), /^Q1 answered with option 1: recorded as D\d+ · option 1 retires the check on “The owner would lose time on screen 1”$/m);
   const [retire] = e.events().filter((x) => x.do === 'probe.retire');
   assert.deepEqual([retire.by, retire.via, retire.words, retire.why], ['owner', 'lead', 'retire it', 'retire it']);
   assert.match(e.ok(['list', 'probes']), /^P1 card 1 · retired/m);
@@ -34,7 +34,7 @@ test('an option that names a probe retires it in the same act, with the words of
 test('one act retires every probe it names, each with the words of the answer', withEnv({}, (e) => {
   board(e, 2);
   assert.equal(ask(e, ['--act', '1 retire P1 P2']).code, 0);
-  assert.match(e.ok(['answer', 'Q1', 'retire both', '--pick', '1', '--words', 'retire both']), /option 1 retires probes P1 P2$/m);
+  assert.match(e.ok(['answer', 'Q1', 'retire both', '--pick', '1', '--words', 'retire both']), /option 1 retires the checks on “The owner would lose time on screen 1” and “The owner would lose time on screen 2”$/m);
   assert.deepEqual(e.events().filter((x) => x.do === 'probe.retire').map((x) => [x.by, x.words]), [['owner', 'retire both'], ['owner', 'retire both']]);
   assert.match(e.ok(['list', 'probes']), /^P1 card 1 · retired/m);
   assert.match(e.ok(['list', 'probes']), /^P2 card 2 · retired/m);
