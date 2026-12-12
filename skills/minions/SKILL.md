@@ -80,7 +80,7 @@ When one sentence could be a rule or a task, or an idea or a task, ask: that cho
 | He means | Signs | What happens |
 |---|---|---|
 | a soft stop | a plain "stop", "hold on", "stop the agents" | `minions stop --words "…"`: nothing new starts, and every agent is asked, in its T3 thread and by the tool on its next call, to commit what it has at its next safe point and end. The board shows "stopping" until they have ended, then "stopped". No attempt is used up |
-| a hard stop | "stop now", "at once", "kill them" | `minions stop --hard --words "…"`: every agent is stopped at once and its T3 workflow run cancelled. Checkouts and work stay as they are, and no attempt is used up |
+| a hard stop | "stop now", "at once", "kill them" | `minions stop --hard --words "…"`: an agent that runs as a step of a T3 workflow is stopped at once and its run cancelled; an agent on a plain T3 thread is told at its next Minions call (a stop line on standard error) or at the end of its turn. Checkouts and work stay as they are, and no attempt is used up |
 | a start | "go on", "resume", "start again" | `minions start --words "…"`: each stopped agent goes on in its own T3 thread, told that it was stopped; only an agent whose thread is gone is replaced by a new one that takes its work from its checkout |
 
 Turning the engine off is none of these: it starts nothing new and lets the running agents finish.
