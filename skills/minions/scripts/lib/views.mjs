@@ -1635,10 +1635,11 @@ export function gate(ctx, tag) {
     const l = tag ? b.laterOf(`q:${q.id}`) : null;
     return !!l?.until.tag && tree.has(l.until.tag);
   };
-  const asked = qs.filter((q) => q.to !== 'outside' && !waitsAfter(q));
+  // a question put off to a day, a card or a tag holds no release
+  const asked = qs.filter((q) => q.to !== 'outside' && !b.laterOf(`q:${q.id}`));
   if (asked.length) {
     reasons.push(`${asked.length} open question${asked.length > 1 ? 's' : ''}`);
-    lines.push(`questions: ${asked.map((q) => `Q${q.no}${off(q)}`).join(' ')}`);
+    lines.push(`questions: ${asked.map((q) => `Q${q.no}`).join(' ')}`);
   }
   const afterTag = qs.filter((q) => q.to !== 'outside' && waitsAfter(q));
   if (afterTag.length) lines.push(`waiting after the release, not holding it: ${afterTag.map((q) => `Q${q.no}${off(q)}`).join(' ')}`);
