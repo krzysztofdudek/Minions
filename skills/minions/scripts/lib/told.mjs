@@ -5,7 +5,7 @@ import { parseLabel } from './ids.mjs';
 // The owner reads what waits on him without opening anything: each thing is told from the plain lines of its cards, never from titles, labels or file names.
 // A card without a plain line, or a text of an agent that names a label, keeps the thing from him until the lead writes it up.
 
-const end = (s) => (/[.!?…]["”»]?$/.test(String(s ?? '').trim()) ? String(s).trim() : `${String(s ?? '').trim()}.`);
+const end = (s) => (/[.!?…]["”»]?$|https?:\/\/\S+$/.test(String(s ?? '').trim()) ? String(s).trim() : `${String(s ?? '').trim()}.`);
 
 function plains(cards) {
   return cards.filter((c) => c.plain).map((c) => end(c.plain)).join(' ');
@@ -97,14 +97,15 @@ export function pruneTold(b, p, t, say, lift = false) {
   ], say, card?.plain ?? p.what, [p.what, ...(!lift && p.why ? [p.why] : [])]);
 }
 
-export function mergeTold(b, cards, say) {
+export function mergeTold(b, cards, url, say) {
   return told(cards, [
     `A pull request is ready for you to merge. It brings: ${plains(cards)}`,
     'Its checks passed, and nobody merges it but you',
     'Once you merge it, the board takes the work in',
+    `It is at ${url}`,
   ], say, cards[0]?.plain ?? null);
 }
 
-export function lookTold(b, c, say) {
-  return told([c], [`A finished result waits for you to look at it: ${c.plain ?? ''}`, 'It is kept apart until you have looked'], say, c.plain);
+export function lookTold(b, c, links, say) {
+  return told([c], [`A finished result waits for you to look at it: ${c.plain ?? ''}`, 'It is kept apart until you have looked', links.length ? `To look at it: ${links.join(' ')}` : null], say, c.plain);
 }
