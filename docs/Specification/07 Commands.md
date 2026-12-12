@@ -232,14 +232,14 @@
   An option with no act behaves as every option does.
   `accept` names its cards when the question is asked, and picking the option accepts exactly those: a card filed after that is not let in by it.
   A question that closes a plan made without the owner is one question for each tag he plans by (a release, an epic), in the five parts, with `--look plan:<tag>` and options whose acts accept all the proposed cards of the tag, a first part the option names, or none, and with `--nothing-waits`.
-  The board shows each act under its option (`picking it accepts cards 12 13`), and `owner` and `show` print it after the option's line.
+  The board shows each act under its option (`picking it accepts “Invoice page” and “Invoice mail”`), each card named by its own line, and `owner` and `show` print it after the option's line.
   A question `--to outside` names who is asked (`--who`) and has a default: both are required, and `--who` goes with `outside` only.
   The work goes on with the default.
   Such a question is never counted as waiting on the owner (7.3).
 - `answer <Q> "<text>" [--pick <n>] [--who "<who gave it>"] [--scope <s>]`: closes the question and records the answer as a decision. Without `--scope` the decision reaches the cards the question holds, so the next brief of each of them prints it; a question that holds no card records it `once`.
   `--pick <n>` is the owner's pick of option `<n>`, the same as picking it on the page: the text may then be left out, and is the option's choice.
-  When that option carries an act (`ask --act`), the tool records the answer, then does the act with the owner's words and says so on the answer's line (`Q3 answered with option 1: recorded as D7 · option 1 accepts cards 12 13: 2 of the 2 it named let in`; an `accept` says how many of the cards it named were let in, and how many were accepted already).
-  An act refused then (its card is gone, or accepted already) still leaves the answer recorded: the line says in plain words what was not done (`· not done: accepting card 12, because card 12 is accepted already`), `answer.act` records why, and `next` offers it to the console until what it asked for holds.
+  When that option carries an act (`ask --act`), the tool records the answer, then does the act with the owner's words and says so on the answer's line (`Q3 answered with option 1: recorded as D7 · option 1 accepts “Invoice page” and “Invoice mail”: 2 of the 2 it named let in`; an `accept` says how many of the cards it named were let in, and how many were accepted already).
+  An act refused then (its card is gone, or accepted already) still leaves the answer recorded: the line says in plain words what was not done (`· not done: accepting “Invoice mail”, because “Invoice mail” is accepted already`), `answer.act` records why, and `next` offers it to the console until what it asked for holds.
   An answer without `--pick` to a question whose options carry acts records only the answer, and `next` lists it as an answer to act on until every one of the acts holds or the console settles it; when one of them already held at the time of the answer, only the console settles it: `answer <Q> --pick <n>|none --words "…"` on the answered question does the act of option `<n>` (refused, it records nothing), or records that none is done.
   Anyone may record the answer to a question to someone outside; `--who` says who gave it, is required there and is refused for any other question.
   The decision reads `<question> Answer from <who>: <text>`.
