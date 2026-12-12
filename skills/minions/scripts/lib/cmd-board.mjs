@@ -28,7 +28,7 @@ import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, write
 import { removedRunnerLine, SWITCH } from './runners.mjs';
 import { unshownIds } from './waits.mjs';
 import { sweepT3Checkouts } from './t3checkouts.mjs';
-import { siftQuestion } from './sift.mjs';
+import { readDraft, recordDraft, readingLines, strangerStreak } from './sift.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
 export const KINDS = ['task', 'defect', 'idea', 'requirement'];
@@ -1974,7 +1974,16 @@ export function cmdAsk(ctx) {
   const holding = b.heldAll({ blocks: blocks.map((c) => c.id), refs });
   if (b.allFinished(holding)) throw finishedHoldRefusal(ctx, to, who, holding);
   if (notBefore) refuseSelfWait(ctx, notBefore, b.heldCards({ blocks: blocks.map((c) => c.id), refs }).map((c) => c.id), 'the question');
-  const [q] = ctx.append([{ do: 'question', no: NEXT, ...ev, default: fallback, blocks: blocks.map((c) => c.id), refs: refs.length ? refs : undefined, to, who, card: card?.id ?? (old?.card || undefined), tag: tag ?? (old?.series || undefined), ...carried, ...(remark ? { remark } : {}), not_before: notBefore }]);
+  const about = card?.id ?? (old?.card || null);
+  const reading = strict ? readDraft(ctx, { text, context: parts.context, options: parts.options.map((o) => o.choice), leads: parts.options.map((o) => o.leads), recommend: ev.recommend, because: parts.because, card: about, blocks: blocks.map((c) => c.id), refs }) : null;
+  const read = reading?.read ? about ?? blocks[0]?.id ?? `asker:${ctx.who.by}` : null;
+  const refused = read ? strangerStreak(b, read) : 0;
+  if (read && reading.unclear.length && refused < STRANGER_TRIES - 1) {
+    recordDraft(ctx, reading, { task: 'stranger', on: read, unclear: reading.unclear });
+    throw strangerRefusal(ctx, b, { parts, extra, unclear: reading.unclear, refused, read });
+  }
+  const unclear = read && reading.unclear.length ? reading.unclear : null;
+  const [q] = ctx.append([{ do: 'question', no: NEXT, ...ev, default: fallback, blocks: blocks.map((c) => c.id), refs: refs.length ? refs : undefined, to, who, card: about ?? undefined, tag: tag ?? (old?.series || undefined), ...carried, ...(remark ? { remark } : {}), not_before: notBefore, ...(read ? { read, refused: refused || undefined, unclear: unclear ?? undefined } : {}) }]);
   if (old) ctx.append([{ do: 'answer', question: old.id, text: `rewritten as Q${q.no}`, rewritten: q.id }]);
   const nb = ctx.board();
   const held = nb.heldCards(nb.questions.get(q.id));
@@ -1983,8 +1992,18 @@ export function cmdAsk(ctx) {
   const refText = refHeld.length ? `card${refHeld.length > 1 ? 's' : ''} ${refHeld.map((c) => c.no).join(' ')}` : '';
   const hold = refs.length ? `holds ${refs.join(' ')} (${refText || 'no card yet'})` : blocks.length ? `holds ${heldText}` : fallback ? `holds nothing; meanwhile: ${fallback}` : 'holds nothing';
   ctx.out(`Q${q.no} asked to ${askedTo(q)}: ${hold}${old ? ` · rewrites Q${old.no}, which is closed` : ''}${notBefore ? ` · not shown to him ${untilText(nb, notBefore)}` : ''}`);
-  siftQuestion(ctx, nb.questions.get(q.id)).forEach((l) => ctx.out(l));
+  if (unclear) ctx.out(`filed marked as hard to follow: the decision model read ${unclear.join(', ')} as not understandable to a person who has read nothing, for the ${ordinal(STRANGER_TRIES)} time${read.startsWith('asker:') ? '' : ` on card ${nb.cards.get(read)?.no}`}; the owner sees the mark`);
+  if (reading) readingLines(ctx, q, recordDraft(ctx, reading, { task: 'question', on: q.id, unclear })).forEach((l) => ctx.out(l));
   return q;
+}
+
+const STRANGER_TRIES = 3;
+const ordinal = (n) => ['first', 'second', 'third', 'fourth', 'fifth'][n - 1] ?? `${n}th`;
+
+function strangerRefusal(ctx, b, { parts, extra, unclear, refused, read }) {
+  const whose = read.startsWith('asker:') ? 'your questions to him that name no card' : `card ${b.cards.get(read)?.no}`;
+  const them = unclear.length > 1 ? 'them' : 'it';
+  return new Refusal(`the decision model read ${unclear.join(', ')} of this question to the owner as not understandable to a person who has read nothing of the project: say in ${them} what each thing is, why it has to be decided now and what each option gives him or costs him, so that the question alone is enough. This is refusal ${refused + 1} of ${STRANGER_TRIES - 1} for ${whose}: the ${ordinal(STRANGER_TRIES)} reading like this files the question marked as hard to follow for him; only the decision model's reading is recorded`, askCommand(ctx, parts, extra));
 }
 
 function finishedHoldRefusal(ctx, to, who, cards) {

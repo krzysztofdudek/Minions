@@ -185,3 +185,92 @@ test('the For you screen shows the reading under each waiting question, the ones
     await new Promise((r) => server.close(r));
   }
 }));
+
+// MODEL, and it reads a part as one a stranger could not follow when that part holds [murky]
+const STRANGER = MODEL.replace('const answers = {};', "const answers = {};\nfor (const id of Object.keys(req.questions).filter((k) => k.startsWith('clear_'))) plan[id] = req.questions[id].instructions.includes('[murky]') ? ['no', 0.9] : ['yes', 0.9];");
+const murky = (more = {}) => parts({ meanwhile: 'go on as planned', context: 'It works the way [murky] said.', because: 'it is what [murky] does', ...more });
+
+test('with a decision model on, a question to the owner a stranger could not follow is refused naming its parts, the third refusal for one card files it marked, and stats counts them', withEnv({}, (e) => {
+  board(e, script(e, 'model.cjs', STRANGER));
+  e.ok(['add', 'receipts print', '--c', '[see] it prints', '--words', 'make it']);
+  const before = e.events().length;
+  const first = e.run(['ask', 'show the total on the receipt?', ...murky(), '--card', '1']);
+  assert.equal(first.code, 1);
+  assert.match(first.err, /the decision model read the context, the reason of this question to the owner as not understandable to a person who has read nothing of the project: say in them what each thing is/);
+  assert.match(first.err, /This is refusal 1 of 2 for card 1: the third reading like this files the question marked as hard to follow for him; only the decision model's reading is recorded/);
+  assert.match(first.err, /try: minions ask "show the total on the receipt\?"/);
+  const added = e.events().slice(before);
+  assert.deepEqual(added.map((x) => [x.do, x.task, x.unclear]), [['sift', 'stranger', ['the context', 'the reason']]], 'only the sift event is recorded');
+  assert.equal(added[0].on, e.events().find((x) => x.do === 'card.add').id);
+  const req = asked(e).at(-1);
+  assert.deepEqual(Object.keys(req.questions).filter((k) => k.startsWith('clear_')), ['clear_question', 'clear_context', 'clear_option_1', 'clear_option_2', 'clear_reason']);
+  assert.match(req.questions.clear_context.instructions, /^Take the context of the question: "It works the way \[murky\] said\."\. Think of a person stopped in the street, who has read nothing of this project/);
+  assert.match(req.questions.clear_option_1.instructions, /"go on as planned => the work goes on that way"/);
+  assert.deepEqual(Object.keys(req.questions.clear_reason.criteria), ['yes', 'no']);
+
+  assert.match(e.run(['ask', 'show the total on the receipt?', ...murky({ context: 'It works as planned.' }), '--card', '1']).err, /read the reason of this question .* say in it what each thing is.* This is refusal 2 of 2 for card 1/s);
+  assert.equal(e.json(['list', 'questions', '--all']).questions.length, 0);
+  const third = e.ok(['ask', 'show the total on the receipt?', ...murky(), '--card', '1']);
+  assert.match(third, /^Q1 asked to the owner: /m);
+  assert.match(third, /^filed marked as hard to follow: the decision model read the context, the reason as not understandable to a person who has read nothing, for the third time on card 1; the owner sees the mark$/m);
+  assert.match(third, /^sifted, Q1, read for the owner: yours and easy to undo · product: it changes what the product does \(1,005 tokens; /m);
+  const q1 = e.events().find((x) => x.do === 'question' && x.no === 1);
+  assert.deepEqual([q1.refused, q1.unclear], [2, ['the context', 'the reason']]);
+  const mark = 'hard to follow: after three tries, the decision model still read the context, the reason as not understandable to a person who has read nothing of the board';
+  assert.match(e.ok(['owner']), new RegExp(`^1\\. [^\\n]*asked as Q1: [^\\n]*\\n(?: {3}[^\\n]*\\n)*? {3}${mark}$`, 'm'));
+  assert.deepEqual(e.json(['owner']).waiting.find((w) => w.label === 'Q1').unclear, ['the context', 'the reason']);
+  assert.match(e.ok(['show', 'Q1']), new RegExp(`^${mark}$`, 'm'));
+  assert.deepEqual(e.json(['show', 'Q1']).unclear, ['the context', 'the reason']);
+
+  assert.match(e.run(['ask', 'print the total in bold?', ...murky(), '--card', '1']).err, /This is refusal 1 of 2 for card 1/, 'a question filed for the card starts its count again');
+  const rewritten = e.ok(['ask', 'print the total in bold?', ...parts({ meanwhile: 'go on as planned' }), '--card', '1']);
+  assert.doesNotMatch(rewritten, /hard to follow/);
+  const q2 = e.events().find((x) => x.do === 'question' && x.no === 2);
+  assert.deepEqual([q2.refused, q2.unclear], [1, undefined]);
+  assert.doesNotMatch(e.ok(['show', 'Q2']), /hard to follow/);
+  assert.match(e.run(['ask', 'print the receipt twice?', ...murky(), '--card', '2']).err, /This is refusal 1 of 2 for card 2/, 'another card counts on its own');
+  assert.match(e.run(['ask', 'print the receipt twice?', ...murky()]).err, /This is refusal 1 of 2 for your questions to him that name no card/);
+
+  assert.match(e.ok(['stats']), /^questions to the owner read as a stranger would: refused 5 · rewritten after a refusal and filed 1 · filed marked as hard to follow 1$/m);
+  assert.deepEqual(e.json(['stats']).sift.strangers, { refused: 5, rewritten: 1, marked: 1 });
+  assert.ok(e.json(['board']).feed.some((f) => /the decision model sifted a question to the owner about card 1 before it was filed, and read the context, the reason as hard to follow: it was refused/.test(f.text)), 'the board\'s feed tells the refusal');
+}));
+
+test('with a decision model that does not read the parts, a question a stranger could not follow is filed as without the reading', withEnv({}, (e) => {
+  board(e, script(e, 'model.cjs', MODEL));
+  const out = e.ok(['ask', 'show the total on the receipt?', ...murky(), '--card', '1']);
+  assert.match(out, /^Q1 asked to the owner: /m);
+  assert.doesNotMatch(out, /hard to follow/);
+  const q = e.events().find((x) => x.do === 'question');
+  assert.deepEqual([q.read, q.refused, q.unclear], [undefined, undefined, undefined]);
+  assert.doesNotMatch(e.ok(['stats']), /read as a stranger would/);
+}));
+
+test('the For you screen marks a question filed as hard to follow, in the list and on the question', { skip: chromium ? false : 'Playwright is not installed here', timeout: 300000 }, withEnv({}, async (e) => {
+  board(e, script(e, 'model.cjs', STRANGER));
+  for (let i = 0; i < 2; i++) e.run(['ask', 'show the total on the receipt?', ...murky(), '--card', '1']);
+  e.ok(['ask', 'show the total on the receipt?', ...murky(), '--card', '1']);
+  e.ok(['ask', 'print the total in bold?', ...parts({ meanwhile: 'go on as planned' })]);
+  const { server } = makeServer(e.dir);
+  const port = await listenFree(server, '127.0.0.1', 0);
+  const browser = await chromium.launch();
+  try {
+    const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+    await page.goto(`http://127.0.0.1:${port}/#/turn`);
+    await page.waitForSelector('[data-k="qi-read"]');
+    const marked = async () => page.$$eval('[data-k="q-unclear"], [data-k="qi-unclear"]', (xs) => xs.map((x) => x.innerText.replace(/\s+/g, ' ').trim()));
+    const shown = await page.$eval('[data-k="stage"]', (x) => x.innerText);
+    const all = await marked();
+    if (shown.includes('show the total')) assert.match(all.join(' | '), /^HARD TO FOLLOW After three tries the decision model still read the context, the reason as not understandable to someone who has read nothing of the board\./i);
+    else assert.deepEqual(all, ['Hard to follow'], 'the question in the list carries the mark');
+    await page.goto(`http://127.0.0.1:${port}/#/turn/Q1`);
+    await page.waitForSelector('[data-k="q-unclear"]');
+    assert.match(await page.$eval('[data-k="q-unclear"]', (x) => x.innerText.replace(/\s+/g, ' ').trim()), /^HARD TO FOLLOW After three tries the decision model still read the context, the reason as not understandable to someone who has read nothing of the board\. Ask the agent what it means before you pick\.$/i);
+    const shot = process.env.MINIONS_SHOT_DIR;
+    if (shot) await page.screenshot({ path: path.join(shot, 'for-you-hard-to-follow.png'), fullPage: true });
+  } finally {
+    await browser.close();
+    server.closeAllConnections?.();
+    await new Promise((r) => server.close(r));
+  }
+}));
