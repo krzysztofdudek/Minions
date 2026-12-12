@@ -105,3 +105,18 @@ They carry no numbers, and git merges this file by keeping the lines both sides 
 - A twin whose command is already a standing probe's joins that probe, which then guards the card of the probe it replaced.
 - A requirement's own test beside such a twin stays standing with its criterion.
 - A finding's proposal that nobody has pruned stands under the requirement it came from, at stage `proposed`, and names the review that filed it as its source.
+- Removing a checkout removes the dev container started in it and the images built for it, and no other.
+- A checkout that git cannot remove loses its dev container and keeps its images.
+- The main checkout keeps its dev container when git cannot remove it.
+- A probe that builds an image leaves none behind when it ends or fails.
+- An image the probe did not make stays, and a probe that runs an image without building it leaves that image alone.
+- A probe works in a temporary folder of its own, named for the probe. The tool removes the folder when the probe ends or is stopped.
+- In a dev container, a probe keeps its folder there, and the run that started the probe removes it when the probe ends.
+- The engine, the board server and the hub each stay under 500 MB on a long board, and each answers in a second or two.
+- The page and its state answer every request within 200 ms for a minute, on a board of 2600 cards, while work lands on it.
+- A state request reads no agent log, however many logs a board keeps, and takes its change from the poll.
+- A landing and a sweep hold neither the board nor its read of the record while their checks and probes run.
+- No test measures the 500 MB itself.
+- A process reads the record once. Afterwards it reads only what was appended, and a line only once it is whole.
+- A process sees a file rewritten or removed as it is now.
+- Two boards folded from the same record are equal, and folding one leaves the record as it was read.

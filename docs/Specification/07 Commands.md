@@ -454,7 +454,7 @@ A runner (11.2) gets the same prompt without the path, because it starts the age
 With `--hand`, or while the engine is off, it prints a spawn prompt; with the engine on and no `--hand`, the engine carries the batch and starts that worker on its next round, so it prints no prompt.
 While no server or hub drives the engine, it says so instead, and that the worker starts only once one does (`serve`, or `hub`).
 The moves offer `--hand` for a batch a session holds.
-`cancel <B> --why "…"`: cards return to Ready; the worktree and the branch are removed when they hold no commit beyond the base, else the tool names them and leaves them; a record's worktree also stays, and is named, while it holds uncommitted changes, since a record's work need not be committed.
+`cancel <B> --why "…"`: cards return to Ready; the tool removes the worktree and the branch at once, and keeps each commit the branch holds beyond the base under a ref of the record (`refs/minions/<loop>/<B>-unlanded`); the answer names it (`removed the worktree and the branch <branch>; its 1 commit is kept under refs/minions/<loop>/B1-unlanded`). The tool keeps a worktree that holds uncommitted changes and names it, since its work need not be committed; a record's worktree stays, and the answer names it, while it holds uncommitted changes.
 An agent on the batch whose T3 run has ended while its thread still works is not stopped (11.2): `cancel` says so and that its thread is stopped in T3, the agent stays running until the thread ends, and the worktree and the branch stay; `tidy` keeps them too while that agent runs.
 
 ### 7.4.1 A checkout the platform made
@@ -757,7 +757,7 @@ A batch that has a worktree lands in that worktree, so the target is never touch
    Where the branch is checked out nowhere, the tool moves it.
 6. Records `batch.land` with `M`, the changed-line count and the protection changes (9).
    Removes the worktree and the branch.
-   When the branch holds commits made after the report, they did not land: the worktree and the branch stay, and the answer says so, also when the landing is recorded after a stop (below) (`2 commits on <branch> came after the report and did not land; the branch and <worktree> stay`).
+   When the branch holds commits made after the report, they did not land: the landing merges the reported tip only, and the tool removes the worktree and the branch anyway. It keeps the commits made after the report under one ref of the record, which points at the newest of them (`refs/minions/<loop>/<B>-unlanded`), and the answer names it (`removed the worktree and the branch <branch>; 1 commit on <branch> came after the report and did not land, and is kept under refs/minions/<loop>/B1-unlanded`). The same holds when the landing is recorded after a stop (below).
    A landing that ran nothing in the worktree (a busy landing finished, one recorded after a stop, one found in a pull request's target on the tree that was checked) can meet uncommitted changes there: the worktree and the branch stay, and the answer says so (`uncommitted changes in <worktree> did not land (<files>); the branch and the worktree stay`).
    Prints `B3 landed at abc1234 · fast green in 41 s (R14) · probes 63/63 · cards 21 22 done, 25 back in Ready`.
    Then, when `deliver` is local, every other reported batch of that repository that the new tip puts in conflict goes back at once, not at its own landing, whether it waits for its turn, for a review or for its check.
