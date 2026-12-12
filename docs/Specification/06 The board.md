@@ -156,6 +156,9 @@ It is never dispatched (`card 12 is the owner's own task: he does it himself, an
 Filed with his words it is his at once.
 An agent may file one without his words: it carries its plain line (6.1) and what it is about (its `why`, a card in `from` or `related`, or a reference), otherwise it is refused and nothing is recorded; it is then **proposed** and waits in the column `owner` until he takes it (`accept`) or drops it (`drop … --words`; dropping or putting away an owner's task is his, accepted or not).
 No rule of 6.2 but his words or `accept` lets it in.
+The agent that filed a proposed task hands it back with `edit <card> --for agents` while nobody has taken it: the card leaves the column `owner`, waits as an idea until he takes it or drops it, and the lead's intake of the last day lists it as given back to the agents (10.2).
+Only that agent may do it; another agent is refused and the refusal names who filed the task.
+A task he ticked stays his, and once he has accepted it only his own words give it back (`edit <card> --for agents --words "…"`).
 `tick 12 --words "…"` closes it: it records his acceptance when it was proposed, the tick of its `[owner]` criteria when it has any, and `card.done`; `done 12` closes it only with his words.
 A card that waits `after` it is held until it is closed.
 `owner` lists these under `what you do yourself:`, apart from the questions and the ideas, one line each with the cards it holds and the move (`take it: … accept 12 · not yours: … drop 12` while proposed, `when it is done: … tick 12` once his), and under it its plain line; `next` counts them in `on the owner` (`2 tasks of your own`); the board state carries them as `own`.
@@ -248,6 +251,10 @@ An `[owner]` criterion also says what he looks at and where.
 
 `[run:<check>]` names a configured check.
 On a card declared done with `done`, which has no landing commit, `[run]` is satisfied by a green run of that check on a clean tree at the tip of the target of the card's repository, made after the declaration.
+
+An edit that changes the criteria, the title or the why of a card whose batch is open (one that has not landed) sends that batch back to its worker (`edit`, 7.2): the batch's brief lists each change under `What came back` (8.1), with the criteria, the title and the why as they read now.
+The report must answer each change: `"criteria"` for the criteria and `"wording"` for the title and the why, each saying how the work meets it now, and a report that leaves one out is refused with nothing recorded.
+An edit that leaves the criteria, the title and the why as they were sends nothing back.
 
 ### 6.4 Probes
 

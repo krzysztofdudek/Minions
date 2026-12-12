@@ -32,6 +32,8 @@ You carry batch B3 on the board "<goal, cut to 120 characters>". Work only in <w
 ## What came back                       (only when the batch came back, also after a takeover)
 - landing check red (R31): <tail, cut to 600 characters>
 - V2 finding: <title>: <why> (<where>). Its probe P9 must pass.
+- card 12: its criteria under Cards are what holds now. Build what they ask, commit, and report the card with "criteria" (6.3).
+- card 12: its title and why under Cards are what holds now. Build what they ask, commit, and report the card with "wording" (6.3).
 - card 12 is a defect (its question is answered): if the answer rules to land its work with the card back in Ready, report it stuck with `"reproduced": false` and say in its note what the answer ruled; the commits made before the question then land, and the card waits in Ready.
 
 ## Probe twins this batch holds         (only when an earlier report named a replacement that the batch keeps)
