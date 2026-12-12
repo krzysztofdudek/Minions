@@ -1264,6 +1264,7 @@ div.ag.ltile:hover { background: transparent; }
 .wl-d p { margin: 4px 0; line-height: 1.45; }
 .wl-d details > summary { list-style: none; cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 .wl-d details > summary::-webkit-details-marker { display: none; }
+.wl-bar { flex-basis: 100%; height: 4px; background: rgba(231,222,203,.12); border-radius: 2px; overflow: hidden; } .wl-bar i { display: block; height: 100%; background: var(--amber); }
 .wl-fam { margin-left: calc(var(--d, 0) * 12px); width: calc(100% - var(--d, 0) * 12px); }
 .wl-crit { margin: 8px 0; padding-left: 20px; font-size: 14px; line-height: 1.45; } .wl-crit li { margin: 0 0 4px; overflow-wrap: anywhere; }
 @media (min-width: 700px) { .wl-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } .wl-grid.two { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -4301,7 +4302,7 @@ const wlRow = (D, no, extra, k) => '<button type="button" class="wl-row" data-ac
 const wlFold = (key, text) => '<button type="button" class="wl-line" data-act="wlfold" data-arg="' + esc(key) + '" aria-expanded="' + !!WL.open[key] + '"><span>' + esc(text) + '</span><span class="wl-go-i" aria-hidden="true">' + (WL.open[key] ? '▾' : '▸') + '</span></button>';
 function wlMatter(m, chip) {
   const t = m.told;
-  return '<button type="button" class="wl-row" data-act="wlsheet" data-arg="matter:' + m.label + '"><b>' + m.label + '</b>' + (chip ? '<span class="wl-chip">' + esc(m.kind || 'other') + '</span>' : '') + (m.asked > 1 ? '<span>×' + m.asked + '</span>' : '') + (m.reading === 'hard' ? '<span class="wl-chip hard">hard to undo</span>' : '') + '<span class="wl-at">' + esc(wlWhen(m.at)) + '</span>' +
+  return '<button type="button" class="wl-row" data-act="wlsheet" data-arg="matter:' + m.label + '"><b>' + m.label + '</b>' + (chip ? '<span class="wl-chip">' + esc(m.kind || 'other') + '</span>' : '') + (m.asked > 1 ? '<span class="wl-row-n">asked ' + (m.asked === 2 ? 'twice' : m.asked + ' times') + '</span>' : '') + (m.reading === 'hard' ? '<span class="wl-chip hard">hard to undo</span>' : '') + '<span class="wl-at">' + esc(wlWhen(m.at)) + '</span>' +
     (t ? '<span class="wl-row-q">' + esc(t.about) + '</span><span class="wl-row-a">→ ' + esc(t.decided) + '</span>' : '<span class="wl-row-x">No write-up yet</span>') + '</button>';
 }
 function wlDecided(D, cards) {
@@ -4318,11 +4319,17 @@ function wlDecided(D, cards) {
   const sentence = n ? wlN(n, 'matter looks', 'matters look') + ' like yours' + (hard.length ? ', ' + hard.length + ' of them hard to undo' : '') + '.' : 'No matter decided without you looks like yours.';
   return '<section class="wl-sec" id="wl-dec"><div class="wl-h">Decided without you · ' + esc(wlIn()) + '</div><p class="wl-sentence">' + esc(sentence) + '</p>' + body + (!cards && x.others ? '<p class="wl-sub">' + esc(wlN(x.others, 'other question') + ' an agent could decide') + '</p>' : '') + '</section>';
 }
+const wlGrewRow = (D, r, top) => '<button type="button" class="wl-row" data-act="wlsheet" data-arg="card:' + r.no + '" data-k="wl-grew-' + r.no + '"><b>' + r.no + '</b><span class="wl-row-t">' + esc(wlLine(D, r.no)) + '</span><span class="wl-row-x">' + esc(wlN(r.n, 'card') + ' grew from it · ' + wlHours(r.secs)) + '</span><span class="wl-bar" aria-hidden="true"><i style="width:' + (top > 0 ? Math.max(2, (r.secs / top) * 100) : 0).toFixed(1) + '%"></i></span></button>';
+function wlGrewRows(D, key) {
+  return (D.wall.grew[WL.period] || []).filter((r) => !key || r.places.includes(key));
+}
 function wlGrew(D, key) {
-  const rows = (D.wall.grew[WL.period] || []).filter((r) => !key || r.places.includes(key));
+  const rows = wlGrewRows(D, key);
   if (!rows.length) return key ? '' : '<section class="wl-sec"><p class="wl-none">Nothing grew from your cards in this period.</p></section>';
   if (!key) return '<section class="wl-sec"><button type="button" class="wl-line" data-act="wlsheet" data-arg="grew" data-k="wl-grew"><span>What grew the most</span><span class="wl-go-i" aria-hidden="true">›</span></button></section>';
-  return '<section class="wl-sec"><div class="wl-h">What grew the most</div>' + rows.slice(0, 5).map((r) => wlRow(D, r.no, wlN(r.n, 'card') + ' grew from it · ' + wlHours(r.secs))).join('') + '</section>';
+  const top = rows[0].secs, more = 'grew:' + key;
+  return '<section class="wl-sec" data-k="wl-grew-here"><div class="wl-h">What grew the most<span>' + rows.length + '</span></div>' + rows.slice(0, 5).map((r) => wlGrewRow(D, r, top)).join('') +
+    (rows.length > 5 ? (WL.open[more] ? rows.slice(5).map((r) => wlGrewRow(D, r, top)).join('') : '') + wlFold(more, WL.open[more] ? 'Fewer' : (rows.length - 5) + ' more') : '') + '</section>';
 }
 function vWallHome(D) {
   const look = wlLook(D), flags = new Set(look.map((l) => l.no));
@@ -4386,8 +4393,22 @@ function vWall() {
     '<aside class="wl-sheet' + (WL.sheet ? ' open' : '') + '" data-k="wl-sheet" aria-live="polite"><div class="wl-sheet-bar"><button type="button" class="wl-close" data-act="wlclose" aria-label="Close">×</button></div><div class="wl-sheet-body">' + (WL.sheet ? wlSheet(D, WL.sheet) : '') + '</div></aside></div>';
 }
 function wlFamily(D, no, depth, seen, out) {
-  for (const k of (wlCard(D, no).to || [])) { if (seen.has(k) || out.length >= 60) continue; seen.add(k); out.push('<button type="button" class="wl-row wl-fam" style="--d:' + Math.min(depth, 6) + '" data-act="wlsheet" data-arg="card:' + k + '"><b>' + k + '</b><span class="wl-row-t">' + esc(wlLine(D, k)) + '</span>' + (D.wall.cards[k] ? '<span class="wl-row-x">' + esc(D.wall.cards[k].column) + '</span>' : '') + '</button>'); wlFamily(D, k, depth + 1, seen, out); }
+  for (const [k, col] of ((D.wall.kin || {})[no] || [])) { if (seen.has(k)) continue; seen.add(k); out.push('<button type="button" class="wl-row wl-fam" style="--d:' + Math.min(depth, 6) + '" data-act="wlsheet" data-arg="card:' + k + '"><b>' + k + '</b><span class="wl-row-t">' + esc(wlLine(D, k)) + '</span><span class="wl-row-x">' + esc(col) + '</span></button>'); wlFamily(D, k, depth + 1, seen, out); }
   return out;
+}
+const WL_FAMILY = 10;
+function wlTold(w) {
+  if (w.about && w.about.length) return w.about;
+  if (w.kind === 'question' && w.parts && w.parts.complete && w.parts.context) return [w.parts.context, w.title];
+  return [itemTitle(w)];
+}
+const wlReading = (s) => String(s.text || '').replace(/; the same matter as .*$/, '');
+function wlWaitRow(w) {
+  const name = itemName(w), hard = w.sifted && w.sifted.reading === 'hard';
+  return '<div class="wl-row" data-k="wl-w-' + esc(name) + '"><b>' + esc(name) + '</b>' + (hard ? '<span class="wl-chip hard">hard to undo</span>' : '') +
+    '<span class="wl-row-q" style="-webkit-line-clamp:unset">' + esc(wlTold(w).join(' ')) + '</span>' +
+    (w.sifted && w.sifted.text ? '<span class="wl-row-x" data-k="wl-w-read">The decision model read it as ' + esc(wlReading(w.sifted)) + '</span>' : '') +
+    ((w.say || []).length ? '<span class="wl-row-x" data-k="wl-w-say">Tell an agent: ' + esc(w.say.map((x) => x.said + (x.means ? ' (' + x.means + ')' : '')).join(' · ')) + '</span>' : '') + '</div>';
 }
 function wlSheet(D, what) {
   const [kind, arg] = [what.slice(0, what.indexOf(':') < 0 ? what.length : what.indexOf(':')), what.indexOf(':') < 0 ? '' : what.slice(what.indexOf(':') + 1)];
@@ -4398,7 +4419,7 @@ function wlSheet(D, what) {
     return '<div class="wl-d" data-k="wl-d-card"><div class="wl-kind">' + esc(c.kind === 'requirement' ? 'Requirement ' + arg : 'Card ' + arg) + '</div><div class="wl-big">' + esc(c.plain || c.title) + '</div>' +
       (c.plain && c.title ? '<p class="wl-sub">For agents: ' + esc(c.title) + '</p>' : '') +
       (c.column ? '<p>State: ' + esc(c.column) + '</p>' : '') + (c.by ? '<p>Filed by ' + esc(c.by) + (c.at ? ', ' + esc(wlWhen(c.at)) : '') + ((c.from || []).length ? ', from ' + c.from.join(', ') : '') + (c.grown ? '; it grew from other work' : '; you ordered it') + '</p>' : '') +
-      '<p>' + esc(where) + '</p>' + (c.kind === 'requirement' ? wlReq(c) : '') + (fam.length ? '<div class="wl-h" style="margin-top:12px">What grew from it</div>' + fam.join('') : '') +
+      '<p>' + esc(where) + '</p>' + (c.kind === 'requirement' ? wlReq(c) : '') + (fam.length ? '<div class="wl-h" style="margin-top:12px" data-k="wl-d-family">What grew from it<span>' + fam.length + '</span></div>' + fam.slice(0, WL_FAMILY).join('') + (fam.length > WL_FAMILY ? (WL.open['fam:' + arg] ? fam.slice(WL_FAMILY).join('') : '') + wlFold('fam:' + arg, WL.open['fam:' + arg] ? 'Fewer' : (fam.length - WL_FAMILY) + ' more') : '') : '') +
       '<p class="wl-sub">To change it, tell an agent, naming ' + esc(arg) + '.</p></div>';
   }
   if (kind === 'matter') {
@@ -4417,13 +4438,14 @@ function wlSheet(D, what) {
     return '<div class="wl-kind">At work now</div><div class="wl-big">' + (list.length ? wlN(list.length, 'agent works', 'agents work') + ' now' : 'No agent works now.') + '</div>' + list.map((a) => '<a class="wl-row" href="#/wall' + (a.k === 'none' ? '' : '/' + a.k) + '"><b>' + a.card + '</b><span class="wl-row-t">' + esc(wlLine(D, a.card)) + '</span><span class="wl-row-x">' + esc(a.role + ' ' + a.agent + (a.model ? ' (' + a.model + ')' : '') + ' · since ' + wlWhen(a.since) + ' · ' + a.on + (a.k === 'none' ? '' : ' · branch ' + a.k)) + '</span></a>').join('');
   }
   if (kind === 'wait') {
-    const items = (D.st.waiting || []).slice().sort((a, b) => !!b.hard - !!a.hard);
+    const rank = (w) => (w.sifted && w.sifted.reading === 'hard' ? 0 : w.sifted && w.sifted.reading === 'easy' ? 1 : 2);
+    const items = (D.st.waiting || []).slice().sort((a, b) => rank(a) - rank(b));
     const later = (D.st.later || []).length;
-    return '<div class="wl-kind">Waits on you</div><div class="wl-big">' + (items.length ? wlN(items.length, 'thing waits', 'things wait') + ' on you' : 'Nothing waits on you.') + '</div>' + items.map((w) => '<div class="wl-row" data-k="wl-w-' + esc(w.name) + '"><b>' + esc(w.name) + '</b>' + (w.hard ? '<span class="wl-chip hard">hard to undo</span>' : '') + '<span class="wl-row-q" style="-webkit-line-clamp:unset">' + esc((w.about || w.told || [w.title]).join(' ')) + '</span>' + (w.sifted && w.sifted.text ? '<span class="wl-row-x">The decision model: ' + esc(w.sifted.text) + '</span>' : '') + ((w.say || []).length ? '<span class="wl-row-x">Tell an agent: ' + esc(w.say.map((x) => x.said).join(' · ')) + '</span>' : '') + '</div>').join('') + (later ? '<p class="wl-sub">' + esc(wlN(later, 'thing') + ' you put off') + '</p>' : '');
+    return '<div class="wl-kind">Waits on you</div><div class="wl-big">' + (items.length ? wlN(items.length, 'thing waits', 'things wait') + ' on you' : 'Nothing waits on you.') + '</div>' + items.map((w) => wlWaitRow(w)).join('') + (later ? '<p class="wl-sub" data-k="wl-later">' + esc(wlN(later, 'thing') + ' you put off') + '</p>' : '');
   }
   if (kind === 'grew') {
-    const rows = D.wall.grew[WL.period] || [];
-    return '<div class="wl-kind">What grew the most · ' + esc(wlIn()) + '</div><div class="wl-big">Cards you ordered, ranked by the agent time of everything that grew from them</div>' + rows.map((r) => wlRow(D, r.no, wlN(r.n, 'card') + ' grew from it · ' + wlHours(r.secs))).join('');
+    const rows = wlGrewRows(D, null), top = rows.length ? rows[0].secs : 0;
+    return '<div class="wl-kind">What grew the most · ' + esc(wlIn()) + '</div><div class="wl-big">Cards you ordered, ranked by the agent time of everything that grew from them</div>' + (rows.length ? rows.map((r) => wlGrewRow(D, r, top)).join('') : '<p class="wl-none">Nothing grew from your cards in this period.</p>');
   }
   if (kind === 'tag') {
     const t = (D.st.tags || []).find((x) => x.tag === arg) || { tag: arg, title: arg, done: 0, total: 0 };
