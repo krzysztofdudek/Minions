@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { Worker } from 'node:worker_threads';
 import { CONSOLE_LEADS } from './flags.mjs';
@@ -14,7 +15,7 @@ import { budgetQuestion, budgetTexts, cannotStartQuestion, decisionQuestion, spe
 import { commonDir, isAncestor, revParse } from './git.mjs';
 import { notToWorker } from './cmd-board.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
-import { withheldWaits } from './views.mjs';
+import { withheldWaits, unphrasedSentences } from './views.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
 import { consoleThings, settles, thingStands } from './settle.mjs';
 import { isCardWait, unheldWaits, unshownWaits, waitState } from './waits.mjs';
@@ -431,10 +432,10 @@ export class Tick {
     const tries = agentsOn(b, lead.id, 'lead').length;
     if (leadStarts(b, lead.id)) {
       const s = leadSituation(this.ctx, lead);
-      this.start('lead', lead.id, { name: 'lead', cwd: this.ctx.root, cards: s.cards, attempt: tries + 1, pastBudget: lead.situation === 'word' });
+      this.start('lead', lead.id, { name: 'lead', cwd: this.ctx.root, cards: s.cards, attempt: tries + 1, pastBudget: ['word', 'phrase'].includes(lead.situation) });
       return;
     }
-    if (settles(lead.situation) || CONSOLE_LEADS.has(lead.situation) || ['wait', 'word', 'keeps', 'plain'].includes(lead.situation)) return;
+    if (settles(lead.situation) || CONSOLE_LEADS.has(lead.situation) || ['wait', 'word', 'keeps', 'plain', 'phrase'].includes(lead.situation)) return;
     this.askDecision(lead);
   }
 
@@ -834,6 +835,26 @@ export class Tick {
     }
   }
 
+  // what waits on an owner who writes in another language is told in the board's phrases for the tool's sentences; one lead call at a time writes those still missing, past the daily budget as the tool's own questions are
+  *phrases() {
+    const wanted = unphrasedSentences(this.ctx);
+    for (const l of this.b.leads.values()) {
+      if (l.state !== 'open' || l.situation !== 'phrase' || liveAgent(this.b, l.id)) continue;
+      if (wanted.length) {
+        yield;
+        this.raiseLead(l);
+        continue;
+      }
+      this.ctx.append([{ do: 'lead.close', lead: l.id, note: 'no sentence waits for a phrase any more', outcome: { phrased: true } }]);
+      this.say(`L${l.no} closed: no sentence waits for a phrase any more`);
+    }
+    const key = `phrase:${createHash('sha1').update(wanted.join('\n')).digest('hex').slice(0, 12)}`;
+    if (!wanted.length || !runnerOf(this.b, 'lead') || [...this.b.leads.values()].some((l) => l.situation === 'phrase' && (l.state === 'open' || l.key === key))) return;
+    yield;
+    if (!this.canStart(true)) return;
+    this.openLeadCall('phrase', null, { key });
+  }
+
   // the tool reads an answer against its default only in English words; anything else a lead reads, while the default stays in force
   *reads() {
     if (!runnerOf(this.b, 'lead')) return;
@@ -1134,6 +1155,7 @@ export class Tick {
     }
     if (!this.canStart()) {
       yield* this.words();
+      yield* this.phrases();
       return this.result(this.stopped === 'credit' ? 'credit' : 'budget');
     }
     yield* this.visits();
@@ -1144,6 +1166,7 @@ export class Tick {
     yield* this.endedWaits();
     yield* this.leads();
     yield* this.words();
+    yield* this.phrases();
     yield* this.reads();
     yield* this.settle();
     yield* this.waits();
