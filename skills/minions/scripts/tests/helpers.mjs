@@ -267,6 +267,16 @@ export function readingOf(state) {
   return s;
 }
 
+// Two readings of the board taken in different milliseconds differ in the start of each window they count back from their own instant
+// ("in the last 24 hours", "in the last 7 days") and in nothing else, so a comparison leaves exactly those two starts out.
+export function withoutWindowStarts(state) {
+  const s = JSON.parse(JSON.stringify(state));
+  for (const period of ['day', 'week']) {
+    if (s.decidedWithout?.[period]) delete s.decidedWithout[period].from;
+  }
+  return s;
+}
+
 // a time zone in which it is now about noon, so a test that counts days does not see one end under it
 export function midday(now = Date.now()) {
   const offset = 12 - new Date(now).getUTCHours();

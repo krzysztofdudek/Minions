@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
-import { withEnv, makeRepo, commitFile, git, codeOf, trackEvents, cloneRepo, parts, oneLocalDay, boardOf } from './helpers.mjs';
+import { withEnv, makeRepo, commitFile, git, codeOf, trackEvents, cloneRepo, parts, oneLocalDay, boardOf, withoutWindowStarts } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 import { quote } from '../lib/util.mjs';
 
@@ -46,7 +46,7 @@ function strip(state) {
   delete s.at;
   for (const b of s.columns.doing) delete b.secs;
   for (const a of s.agents) delete a.secs;
-  return s;
+  return withoutWindowStarts(s);
 }
 
 async function served(root, fn) {

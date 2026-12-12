@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { makeRepo, git, trackEvents, cloneRepo } from './helpers.mjs';
+import { makeRepo, git, trackEvents, cloneRepo, withoutWindowStarts } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 
 export const TOPIC = ['Topics', '2026.12.05 - Shared topic'];
@@ -108,7 +108,7 @@ export function sameBoard(...ms) {
     delete s.board.root;
     for (const c of s.columns.doing) delete c.secs;
     delete s.health.side_work;
-    return s;
+    return withoutWindowStarts(s);
   });
   for (const y of ys) assert.deepEqual(y, x);
 }
