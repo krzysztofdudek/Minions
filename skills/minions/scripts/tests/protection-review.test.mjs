@@ -20,7 +20,7 @@ function setup(e, { clears = true } = {}) {
 }
 
 function landTrimmed(e, no, file = 'tests/a.test.mjs') {
-  e.ok(['add', `trim ${no}`, '--c', 'works', '--area', `a${no}`, '--words', 'w']);
+  e.ok(['add', `trim ${no}`, '--plain', 'The import tests.', '--c', 'works', '--area', `a${no}`, '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', String(no)]));
   commitFile(wt, file, 'one\n', `${no}: trim the test`);
   assert.match(e.ok(['report', `B${no}`, '--done', 'all'], { cwd: wt }), /landed at/);
@@ -131,10 +131,10 @@ test('the owner\'s pick of the option that restores files the card that puts the
   assert.equal(e.json(['show', 'L1']).state, 'open');
   e.ok(['ask', ...ASK, '--act', '2 restore B1']);
   e.ok(['lead', 'L1', '--asked', 'Q2', '--note', 'his checks']);
-  assert.match(e.ok(['owner']), /option 2: restore them => a card puts the checks back · picking it files the card that restores what B1 removed from what protects/);
+  assert.match(e.ok(['owner']), /option 2: restore them => a card puts the checks back · picking it files the card that restores what the change to “The import tests” removed from what protects/);
   const before = e.json(['list', 'cards']).cards.length;
   const said = e.ok(['answer', 'Q2', '--pick', '2', '--words', 'restore them']);
-  assert.match(said, /option 2 files the card that restores what B1 removed from what protects/);
+  assert.match(said, /option 2 files the card that restores what the change to “The import tests” removed from what protects/);
   const cards = e.json(['list', 'cards']).cards;
   assert.equal(cards.length, before + 1);
   const filed = cards.at(-1);

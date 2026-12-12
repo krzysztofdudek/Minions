@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv } from './helpers.mjs';
+import { withEnv, probeScript } from './helpers.mjs';
 import fs from 'node:fs';
 import { act, PAGE_FILE } from '../lib/server.mjs';
 import { HUB_PAGE } from '../lib/hub.mjs';
@@ -51,7 +51,7 @@ test('an agent only proposes the act: asking records nothing of it, and the owne
   ask(e, ['--act', '1 accept 1,2', '--act', '2 overturn D1']);
   assert.deepEqual(lastQuestion(e).options.map((o) => o.act), [{ do: 'accept', cards: [acts(e, 'card.add')[0].id, acts(e, 'card.add')[1].id] }, { do: 'overturn', rule: acts(e, 'decision')[0].id }]);
   assert.deepEqual(acts(e, 'card.accept'), []);
-  assert.match(e.ok(['owner']), /option 1: take them => they go to work · picking it accepts “The invoice page” and “The invoice mail”\n\s+option 2: leave them => they wait · picking it overturns D1/);
+  assert.match(e.ok(['owner']), /option 1: take them => they go to work · picking it accepts “The invoice page” and “The invoice mail”\n\s+option 2: leave them => they wait · picking it overturns the decision “one invoice per mail”/);
   const parts = e.json(['owner']).waiting.find((w) => w.kind === 'question').parts;
   assert.equal(parts.options[0].act.text, 'accepts “The invoice page” and “The invoice mail”');
   assert.equal(parts.options[0].act.weighty, '“The invoice page” and “The invoice mail”');
@@ -219,4 +219,18 @@ test('an option names the cards it acts on by their own lines, never by their nu
   const parts = e.json(['owner']).waiting.find((w) => w.kind === 'question').parts;
   assert.deepEqual(parts.options.map((o) => o.act.text), ['accepts “The invoice page” and “The invoice mail”', 'drops a card with no description yet']);
   assert.match(e.ok(['answer', 'Q1', '--pick', '1', '--words', 'take them']), /^Q1 answered with option 1: recorded as D1 · option 1 accepts “The invoice page” and “The invoice mail”: 2 of the 2 it named let in$/m);
+}));
+
+test('an option names a check by the card it guards, a change by the cards it changes and a decision by its text, never by a label', withEnv({ git: false }, (e) => {
+  board(e);
+  e.ok(['decide', 'one invoice per mail', '--scope', 'worker']);
+  const fail = probeScript(e, 'fail1.mjs', 'process.exit(1)\n');
+  e.ok(['add', 'invoice total check', '--plain', 'The invoice total.', '--kind', 'defect', '--probe', fail]);
+  assert.equal(ask(e, ['--act', '1 retire P1', '--act', '2 fine P1', '--act', '3 restore P1', '--act', '4 overturn D1'], { options: ['keep it => the check stays', 'fine it => the change is accepted', 'put it back => a card restores the checks', 'drop the decision => the rule ends'] }).code, 0);
+  const shown = e.ok(['show', 'Q1']);
+  assert.match(shown, /^option 1: keep it => the check stays · picking it retires the check on “The invoice total”$/m);
+  assert.match(shown, /^option 2: fine it => the change is accepted · picking it marks the change in the check on “The invoice total” as fine$/m);
+  assert.match(shown, /^option 3: put it back => a card restores the checks · picking it files the card that restores what the change in the check on “The invoice total” removed from what protects$/m);
+  assert.match(shown, /^option 4: drop the decision => the rule ends · picking it overturns the decision “one invoice per mail”$/m);
+  assert.doesNotMatch(shown.split('\n').filter((l) => l.startsWith('option ')).join('\n'), /[A-Z][0-9]/);
 }));
