@@ -1,0 +1,161 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { parseJunit } from '../skills/minions/scripts/lib/outcomes.mjs';
+import { mergeOutcomes, reportXml } from './fetch-junit.mjs';
+
+const SCRIPT = fileURLToPath(new URL('./fetch-junit.mjs', import.meta.url));
+const COMMIT = 'a'.repeat(40);
+const SHORT = 'a'.repeat(7);
+const onPosix = process.platform === 'win32' ? { skip: 'the fake gh is a shell script, which Windows cannot run' } : {};
+
+const FAKE_GH = `import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const here = path.dirname(fileURLToPath(import.meta.url));
+const args = process.argv.slice(2);
+if (args[0] === 'run' && args[1] === 'list') {
+  process.stdout.write(fs.readFileSync(path.join(here, 'runs.json'), 'utf8'));
+} else if (args[0] === 'run' && args[1] === 'download') {
+  const src = path.join(here, 'artifacts');
+  if (!fs.existsSync(src)) {
+    process.stderr.write('no valid artifacts found to download\\n');
+    process.exit(1);
+  }
+  fs.cpSync(src, args[args.indexOf('--dir') + 1], { recursive: true });
+} else {
+  process.stderr.write('the fake gh does not answer ' + args.join(' ') + '\\n');
+  process.exit(1);
+}
+`;
+
+// a folder with a gh that answers from the runs and the artifacts given, and a checkout to run the command in
+function withGh(runs, artifacts, fn) {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'fetch-junit-test-'));
+  try {
+    const bin = path.join(base, 'bin');
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, 'gh.mjs'), FAKE_GH);
+    fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\nexec node "${path.join(bin, 'gh.mjs')}" "$@"\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, 'runs.json'), JSON.stringify(runs));
+    for (const [folder, files] of Object.entries(artifacts)) {
+      fs.mkdirSync(path.join(bin, 'artifacts', folder), { recursive: true });
+      for (const [file, text] of Object.entries(files)) fs.writeFileSync(path.join(bin, 'artifacts', folder, file), text);
+    }
+    const cwd = path.join(base, 'checkout');
+    fs.mkdirSync(cwd);
+    return fn({ cwd, env: { ...process.env, PATH: [bin, process.env.PATH].join(path.delimiter) } });
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+}
+
+const fetch = (ctx, args) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd: ctx.cwd, env: ctx.env, encoding: 'utf8' });
+const lines = (text) => text.trim().split('\n');
+
+test('a test that failed on any system is failed, one that passed on some is passed, and each name is kept once', () => {
+  const merged = mergeOutcomes([
+    [{ name: 'x > one', outcome: 'passed' }, { name: 'x > two', outcome: 'passed' }, { name: 'x > three', outcome: 'skipped' }],
+    [{ name: 'x > one', outcome: 'failed' }, { name: 'x > two', outcome: 'skipped' }, { name: 'x > three', outcome: 'skipped' }],
+    [{ name: 'x > two', outcome: 'passed' }],
+  ]);
+  assert.deepEqual(merged, [
+    { name: 'x > one', outcome: 'failed' },
+    { name: 'x > two', outcome: 'passed' },
+    { name: 'x > three', outcome: 'skipped' },
+  ]);
+});
+
+test('the report written for the board reads back test by test, with each name and outcome as it was', () => {
+  const tests = [
+    { name: 'board > the "pin" & <card> > ok', outcome: 'passed' },
+    { name: 'board > two lines\nhere', outcome: 'passed' },
+    { name: 'board > a > b', outcome: 'failed' },
+    { name: 'test > skipped one', outcome: 'skipped' },
+  ];
+  assert.deepEqual(parseJunit(reportXml(tests, 'CI run 1 of commit abc')), tests);
+});
+
+test('a commit that is not given by its full name is refused with the usage, and nothing is written', onPosix, () => {
+  withGh([], {}, (ctx) => {
+    const r = fetch(ctx, ['HEAD', 'junit.xml']);
+    assert.equal(r.status, 2, r.stderr);
+    assert.equal(lines(r.stderr).length, 1);
+    assert.match(r.stderr, /full name/);
+    assert.equal(fs.existsSync(path.join(ctx.cwd, 'junit.xml')), false);
+  });
+});
+
+test('a commit with no CI run on GitHub fails with one plain line and writes no report', onPosix, () => {
+  withGh([], {}, (ctx) => {
+    const r = fetch(ctx, [COMMIT, 'out/junit.xml']);
+    assert.equal(r.status, 1, r.stderr);
+    assert.equal(lines(r.stderr).length, 1);
+    assert.match(r.stderr, new RegExp(`no CI run of commit ${SHORT} on GitHub`));
+    assert.equal(fs.existsSync(path.join(ctx.cwd, 'out')), false);
+  });
+});
+
+test('a CI run still going fails with one plain line and writes no report', onPosix, () => {
+  withGh([{ databaseId: 7, status: 'in_progress', conclusion: '' }], {}, (ctx) => {
+    const r = fetch(ctx, [COMMIT, 'junit.xml']);
+    assert.equal(r.status, 1, r.stderr);
+    assert.equal(lines(r.stderr).length, 1);
+    assert.match(r.stderr, /CI run 7 .* is not finished/);
+    assert.equal(fs.existsSync(path.join(ctx.cwd, 'junit.xml')), false);
+  });
+});
+
+test('a CI run whose results cannot be downloaded fails with one plain line and writes no report', onPosix, () => {
+  withGh([{ databaseId: 42, status: 'completed', conclusion: 'success' }], {}, (ctx) => {
+    const r = fetch(ctx, [COMMIT, 'junit.xml']);
+    assert.equal(r.status, 1, r.stderr);
+    assert.equal(lines(r.stderr).length, 1);
+    assert.match(r.stderr, /cannot fetch the test results of CI run 42/);
+    assert.equal(fs.existsSync(path.join(ctx.cwd, 'junit.xml')), false);
+  });
+});
+
+test('a CI run with no report among its results fails with one plain line and writes no report', onPosix, () => {
+  withGh([{ databaseId: 42, status: 'completed', conclusion: 'success' }], { 'junit-x': { 'notes.txt': 'nothing here' } }, (ctx) => {
+    const r = fetch(ctx, [COMMIT, 'junit.xml']);
+    assert.equal(r.status, 1, r.stderr);
+    assert.equal(lines(r.stderr).length, 1);
+    assert.match(r.stderr, /CI run 42 .* holds no test results/);
+    assert.equal(fs.existsSync(path.join(ctx.cwd, 'junit.xml')), false);
+  });
+});
+
+test('a passed CI run writes one report of every job, each test once, and exits 0', onPosix, () => {
+  const artifacts = {
+    'junit-dev-container': { 'junit-suite.xml': '<testsuites><testsuite name="s"><testcase name="one" classname="board"/><testcase name="skip me" classname="board"><skipped/></testcase></testsuite></testsuites>' },
+    'junit-test-macos-latest-node-20-0': { 'junit-shard.xml': '<testsuites><testsuite name="s"><testcase name="two"/></testsuite></testsuites>' },
+  };
+  withGh([{ databaseId: 42, status: 'completed', conclusion: 'success' }], artifacts, (ctx) => {
+    const r = fetch(ctx, [COMMIT, 'out/junit.xml']);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(lines(r.stdout).length, 1);
+    assert.match(r.stdout, /CI run 42 of commit aaaaaaa passed: 3 tests, results in out\/junit.xml/);
+    const read = Object.fromEntries(parseJunit(fs.readFileSync(path.join(ctx.cwd, 'out', 'junit.xml'), 'utf8')).map((t) => [t.name, t.outcome]));
+    assert.deepEqual(read, { 'board > one': 'passed', 'board > skip me': 'skipped', two: 'passed' });
+  });
+});
+
+test('a CI run that did not pass still writes its report, shows the failed test, and exits 1 with one plain line', onPosix, () => {
+  const artifacts = { 'junit-dev-container': { 'junit-suite.xml': '<testsuites><testsuite name="s"><testcase name="fine"/><testcase name="broken"><failure message="x"/></testcase></testsuite></testsuites>' } };
+  withGh([{ databaseId: 42, status: 'completed', conclusion: 'failure' }], artifacts, (ctx) => {
+    const r = fetch(ctx, [COMMIT, 'junit.xml']);
+    assert.equal(r.status, 1, r.stderr);
+    assert.equal(lines(r.stderr).length, 1);
+    assert.match(r.stderr, /CI run 42 of commit aaaaaaa did not pass \(failure\): 1 of 2 tests failed/);
+    const read = parseJunit(fs.readFileSync(path.join(ctx.cwd, 'junit.xml'), 'utf8'));
+    assert.deepEqual(read, [
+      { name: 'fine', outcome: 'passed' },
+      { name: 'broken', outcome: 'failed' },
+    ]);
+  });
+});

@@ -8,6 +8,8 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # Each job writes the JUnit report of its tests into test-results/ and keeps it as an artifact whose name starts with junit-: scripts/fetch-junit.mjs
+  # fetches the reports of a commit's run. Node writes a report only into a folder that exists, so each job makes that folder first.
   # Linux runs the tests in the dev container through scripts/test.sh, as on a developer's machine: its browser tests need the Playwright and Chromium the dev container installs.
   dev-container:
     name: test (ubuntu-latest, dev container)
@@ -18,14 +20,20 @@ jobs:
         with:
           node-version: 22
       - run: npm install -g @devcontainers/cli@0.90.0
-      - run: scripts/test.sh --test-concurrency="$(node -p 'os.availableParallelism()')" --test-timeout=900000 $(git ls-files -- '*.test.mjs' ':(exclude)skills/minions/scripts/tests/state-worker.test.mjs')
+      - run: mkdir test-results
+      - run: scripts/test.sh --test-concurrency="$(node -p 'os.availableParallelism()')" --test-timeout=900000 --test-reporter=tap --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-results/junit-suite.xml $(git ls-files -- '*.test.mjs' ':(exclude)skills/minions/scripts/tests/state-worker.test.mjs')
         env:
           MINIONS_TEST_PROCESSES: 1
       # The state tests time each answer against 200 ms: they run alone, after the other test files, as on the other runners.
       - if: ${{ !cancelled() }}
-        run: scripts/test.sh --test-concurrency=1 --test-timeout=900000 skills/minions/scripts/tests/state-worker.test.mjs
+        run: scripts/test.sh --test-concurrency=1 --test-timeout=900000 --test-reporter=tap --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-results/junit-state.xml skills/minions/scripts/tests/state-worker.test.mjs
         env:
           MINIONS_TEST_PROCESSES: 1
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-dev-container
+          path: test-results/
   # macOS and Windows run the tests on the runner itself: the Linux dev container cannot run there.
   test:
     name: test (${{ matrix.on.os }}, ${{ matrix.node }}, ${{ matrix.on.shard }})
@@ -46,11 +54,18 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: git config --global user.name ci && git config --global user.email ci@example.com
+      - run: mkdir test-results
+        shell: bash
       # Node applies --test-timeout to each test and also to each test file as a whole, so it must stay above the slowest file.
-      - run: node --test --test-concurrency="$(node -p 'os.availableParallelism()')" --test-timeout=900000 --test-shard=${{ matrix.on.shard }} $(git ls-files -- '*.test.mjs' ':(exclude)skills/minions/scripts/tests/state-worker.test.mjs')
+      - run: node --test --test-concurrency="$(node -p 'os.availableParallelism()')" --test-timeout=900000 --test-shard=${{ matrix.on.shard }} --test-reporter=tap --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-results/junit-shard.xml $(git ls-files -- '*.test.mjs' ':(exclude)skills/minions/scripts/tests/state-worker.test.mjs')
         shell: bash
         env:
           MINIONS_TEST_PROCESSES: 1
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-test-${{ matrix.on.os }}-node-${{ matrix.node }}-${{ strategy.job-index }}
+          path: test-results/
   # The state tests time each answer against 200 ms, so they run on a runner of their own: on the runner that has just run its share of the
   # suite, other work there takes all three cores of a macOS runner while the test process idles, and holds its one thread for 200 ms and more.
   state:
@@ -67,7 +82,14 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: git config --global user.name ci && git config --global user.email ci@example.com
-      - run: node --test --test-concurrency=1 --test-timeout=900000 skills/minions/scripts/tests/state-worker.test.mjs
+      - run: mkdir test-results
+        shell: bash
+      - run: node --test --test-concurrency=1 --test-timeout=900000 --test-reporter=tap --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-results/junit-state.xml skills/minions/scripts/tests/state-worker.test.mjs
         shell: bash
         env:
           MINIONS_TEST_PROCESSES: 1
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-state-${{ matrix.os }}-node-${{ matrix.node }}
+          path: test-results/
