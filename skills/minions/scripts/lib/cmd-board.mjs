@@ -7,7 +7,7 @@ import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME, whenText } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens, selectCards } from './input.mjs';
-import { registerProbe, registerTest, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, doubtedRepairProbe, moveProbe } from './probes.mjs';
+import { registerProbe, registerTest, probeRunOf, showsFault, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, doubtedRepairProbe, moveProbe } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
@@ -734,19 +734,25 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
     }
     const shapeless = inp.fallback && !criteria.length;
     if (shapeless && !probe) ev.criteria = [resolvedCriterion(ev.title)];
+    // the probe runs before the card is filed, and the card goes into the record with its probe in one write: a probe stopped while it runs files nothing
+    let attach = null;
+    let outcome = null;
+    if (probe) {
+      const { run, files } = probeRunOf(ctx, { repo: inp.repo ?? null }, probe, inp.probeOpts ?? {});
+      if (run.exit !== 0 && showsFault(run)) attach = { run, files };
+      else outcome = { passes: run.exit === 0, run };
+    }
     const items = [ev];
     if (inp.done) items.push((prev) => ({ do: 'card.done', cards: [prev[0].id], note: inp.note ?? undefined, ...(inp.by ? { by: inp.by } : {}) }));
-    const [added] = ctx.append(items);
-    if (plainByLead) openPlainCall(ctx, added.id);
-    let card = ctx.board().cards.get(added.id);
-    if (probe) {
-      const r = registerProbe(ctx, card, probe, { ...(inp.probeOpts ?? {}), filed: true });
-      if (r.passes || r.unrun) {
-        probeNote = r.passes ? `the probe passes already: it shows nothing (R${r.run.no}); card ${card.no} filed without it` : `the probe shows nothing (R${r.run.no}): ${unrunText(r.run)}; card ${card.no} filed without it`;
-        if (shapeless) ctx.append([{ do: 'card.edit', card: card.id, set: { criteria: [resolvedCriterion(ev.title)] }, filing: true, ...(inp.by ? { by: inp.by } : {}) }]);
-      } else probeNote = `P${r.probe.no} registered: red now (R${r.run.no})`;
-      card = ctx.board().cards.get(added.id);
+    if (attach) items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, files: attach.files, run: attach.run.id, at: inp.probeOpts?.at ?? undefined, review: inp.probeOpts?.review ?? undefined, filed: true, ...(inp.probeOpts?.by ? { by: inp.probeOpts.by } : {}) }));
+    const added = ctx.append(items);
+    if (plainByLead) openPlainCall(ctx, added[0].id);
+    if (attach) probeNote = `P${added.find((e) => e.do === 'probe.add').no} registered: red now (R${attach.run.no})`;
+    if (outcome) {
+      probeNote = outcome.passes ? `the probe passes already: it shows nothing (R${outcome.run.no}); card ${added[0].no} filed without it` : `the probe shows nothing (R${outcome.run.no}): ${unrunText(outcome.run)}; card ${added[0].no} filed without it`;
+      if (shapeless) ctx.append([{ do: 'card.edit', card: added[0].id, set: { criteria: [resolvedCriterion(ev.title)] }, filing: true, ...(inp.by ? { by: inp.by } : {}) }]);
     }
+    const card = ctx.board().cards.get(added[0].id);
     const joined = joinRemarks(ctx, [card]);
     results.push({ card, probeNote, joined });
     if (!silent) {

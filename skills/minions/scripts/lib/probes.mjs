@@ -471,10 +471,8 @@ function refuseOwnWorker(b, card, who) {
   }
 }
 
-// the board is read in calls of their own: no frame holds it while the probe runs
-export function registerProbe(ctx, card, cmd, { cwd, where, batch, review, by, filed, at } = {}) {
-  refuseOwnWorker(ctx.board(), card, by ?? ctx.who.by);
-  if (card.landed?.result) throw new Refusal(`card ${card.no}'s result was ${card.landed.result === 'show' ? 'shown' : 'recorded'}, not merged: no run could ever count for a probe added now`, `do: file a card for what the probe should show, with the probe`);
+// the checks of a probe's command and the run that shows whether its fault is there; the card may be filed later (a card's repo is all the checks read of it)
+export function probeRunOf(ctx, card, cmd, { cwd, where, batch, review } = {}) {
   const missing = missingProbeFiles(ctx.root, cmd);
   if (missing.length) throw new Refusal(probeMissingText(missing), `do: write ${missing.map((f) => path.join(probesDir(ctx.root), ...f.split('/'))).join(', ')} first, then register the probe again`);
   if (namesProbeFolder(ctx.root, cmd)) throw probeFolderRefusal(ctx.root);
@@ -485,6 +483,14 @@ export function registerProbe(ctx, card, cmd, { cwd, where, batch, review, by, f
   if (outside) throw fileOutsideRefusal(ctx.root, outside);
   const files = recordedFiles(ctx.root, cmd);
   const run = runCommand(ctx, { check: 'probe', cmd, repo: card.repo ?? null, where: where ?? 'other', batch, review, cwd: probeCwd(ctx, cmd, dir), timeout: PROBE_TIMEOUT, expect: 'fail' });
+  return { run, files };
+}
+
+// the board is read in calls of their own: no frame holds it while the probe runs
+export function registerProbe(ctx, card, cmd, { cwd, where, batch, review, by, filed, at } = {}) {
+  refuseOwnWorker(ctx.board(), card, by ?? ctx.who.by);
+  if (card.landed?.result) throw new Refusal(`card ${card.no}'s result was ${card.landed.result === 'show' ? 'shown' : 'recorded'}, not merged: no run could ever count for a probe added now`, `do: file a card for what the probe should show, with the probe`);
+  const { run, files } = probeRunOf(ctx, card, cmd, { cwd, where, batch, review });
   if (run.exit === 0) return { passes: true, run };
   if (!showsFault(run)) return { unrun: true, run };
   const [p] = ctx.append([{ do: 'probe.add', no: NEXT, card: card.id, cmd, files, run: run.id, at: at ?? undefined, review: review ?? undefined, filed: filed || undefined, ...(by ? { by } : {}) }]);
