@@ -172,7 +172,7 @@ test('acts written in one go are one line with a count', withEnv({}, (e) => {
   assert.equal(actsText(['later.back']), 'item brought back');
 }));
 
-test('stats counts a T3 agent without tokens or money, since the T3 runners report no usage', withEnv({}, async (e) => {
+test('stats shows a dash, not zero, for the tokens and cost of a T3 agent, since the T3 runners report no usage', withEnv({}, async (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   const worker = script(e, 'work.mjs', "console.log('done');\n");
@@ -189,6 +189,8 @@ test('stats counts a T3 agent without tokens or money, since the T3 runners repo
   e.ok(['engine', 'off']);
   e.ok(['_engine', '--once']);
   const line = e.ok(['stats']).split('\n').find((l) => l.startsWith('agents worker'));
-  assert.match(line, /^agents worker \?: 1 · .+ · tokens 0 · cost 0$/);
-  assert.equal(Object.values(e.json(['stats']).agents)[0].cost, 0);
+  assert.match(line, /^agents worker \?: 1 · .+ · tokens - · cost -$/);
+  const agents = Object.values(e.json(['stats']).agents)[0];
+  assert.equal(agents.tokens, null);
+  assert.equal(agents.cost, null);
 }));
