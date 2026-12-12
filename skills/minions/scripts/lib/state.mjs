@@ -8,6 +8,7 @@ import { lookEntry } from './lookplan.mjs';
 import { ownerReadsEnglish } from './plain.mjs';
 import { inEnglish } from './english.mjs';
 import { clockMs } from './clock.mjs';
+import { namedOutcomes, coversNames, namedVerdict } from './outcomes.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 // a batch sent back for what its worker did not cause costs it no attempt
@@ -21,6 +22,9 @@ export const MARKERS_ITEM = 'conflict markers the owner cleared: ';
 export const MARKERS_REVIEWED = 'conflict markers a reviewer cleared: ';
 
 const REMOVED_TEST_LINES = /^(deleted test lines: .+) \(-(\d+) \+\d+\)$/;
+
+// a [run] criterion of a requirement has a test of its own when a probe stands for it or it names tests of a check
+export const ownTested = (x) => !!(x.tests?.length || x.named);
 
 export function openRepairs(p) {
   const newest = new Map();
@@ -787,7 +791,12 @@ export class Board {
       card.criteria.forEach((c, i) => {
         let ok = null;
         let detail = null;
-        if (c.by === 'run') {
+        const named = c.by === 'run' ? this.namedTests(card, i) : null;
+        if (named) {
+          const x = this.namedAt(card, named);
+          ok = x.ok;
+          detail = { check: named.check, named: x, ...(x.ok ? { run: x.run } : {}) };
+        } else if (c.by === 'run') {
           const check = c.check || landCheck;
           const r = this.runOk(card, check);
           ok = !!r;
@@ -1016,6 +1025,8 @@ export class Board {
         const check = c.check || landCheck;
         if (card.kind === 'requirement') {
           const tests = this.testsOf(card, i);
+          const named = this.namedTests(card, i);
+          if (named) return { c, index: i, check: named.check, tests, ...this.ownTestsProof(card, tests, named, since, atCommit) };
           if (tests.length) return { c, index: i, check, tests, ...this.testsProof(card, tests, since, atCommit) };
           if (card.agreed?.ownTests) return { c, index: i, ok: false, run: null, check, tests, first: null, untested: true };
         }
@@ -1043,6 +1054,57 @@ export class Board {
   // a probe attached to a requirement stands for none of its criteria: only the probe the requirement is the card of does
   testsOf(card, index) {
     return card.probes.map((id) => this.probes.get(id)).filter((p) => p && !p.retired && p.card === card.id && p.criterion === index);
+  }
+
+  // the tests a [run] criterion names by name, all of one check, instead of a command of its own
+  namedTests(card, index) {
+    return card.named?.[index] ?? null;
+  }
+
+  // a run that recorded the outcome of each test, of the check run as configured: the whole check, or its command for chosen tests
+  outcomeRun(r, check) {
+    if (r.probe || r.check !== check || r.state !== 'done' || r.dirty || r.tampered || !r.tests?.length) return false;
+    const chk = this.config.check(check);
+    if (!chk) return false;
+    return r.asked ? !!chk.only && r.cmd === chk.only : r.cmd === chk.cmd;
+  }
+
+  // the named tests of a requirement's criterion, as testsProof does for a test by command: a run on the target after the moment its proof counts from that speaks for
+  // all of them and lists every one as passed proves it; until one does, the last such run says which failed, which it does not list and which it skipped
+  namedProof(card, named, since, atCommit = null) {
+    let last = null;
+    let green = null;
+    let first = null;
+    for (const r of this.runsOfCheck(named.check)) {
+      if ((r.n <= since && !(atCommit && r.commit === atCommit)) || !this.outcomeRun(r, named.check) || !coversNames(r, named.tests)) continue;
+      if (!this.onTarget(r) || (r.repo ?? null) !== (card.repo ?? null)) continue;
+      last = { run: r, outcomes: namedOutcomes(r, named.tests) };
+      if (namedVerdict(last.outcomes) === 'green') {
+        green = last;
+        first ??= r;
+      }
+    }
+    const shown = green ?? last;
+    return { check: named.check, tests: named.tests, run: shown?.run ?? null, outcomes: shown?.outcomes ?? null, verdict: namedVerdict(shown?.outcomes ?? null), ok: !!green, first };
+  }
+
+  // a card's named tests, where a run of its check would count for it (greenAt): a run there that lists every one as passed proves them, else the last run there says how they went
+  namedAt(card, named) {
+    const runs = this.runsOfCheck(named.check).filter((r) => this.outcomeRun(r, named.check) && coversNames(r, named.tests)).reverse();
+    const run = this.greenAt(card, (r) => namedVerdict(namedOutcomes(r, named.tests)) === 'green', runs) ?? this.greenAt(card, () => true, runs);
+    const outcomes = run ? namedOutcomes(run, named.tests) : null;
+    const verdict = namedVerdict(outcomes);
+    return { check: named.check, tests: named.tests, run, outcomes, verdict, ok: verdict === 'green' };
+  }
+
+  // a criterion with named tests and tests by command needs both proven
+  ownTestsProof(card, tests, named, since, atCommit) {
+    const byName = this.namedProof(card, named, since, atCommit);
+    const byCmd = tests.length ? this.testsProof(card, tests, since, atCommit) : null;
+    const parts = [byName, byCmd].filter(Boolean);
+    const ok = parts.every((x) => x.ok);
+    const latest = (key) => (ok ? parts.map((x) => x[key]).filter(Boolean).sort((x, y) => x.n - y.n).pop() : null);
+    return { ok, run: ok ? latest('run') : byName.run, first: latest('first'), runs: byCmd?.runs ?? [], named: byName };
   }
 
   // a criterion with tests is proven when each of them is green on the target after the moment its proof counts from
@@ -2955,6 +3017,13 @@ const HANDLERS = {
     if (!c) return;
     c.probes.push(p.id);
     if (e.filed && !c.accepted) accept(b, c, { by: c.by, n: e.n });
+  },
+  'criterion.tests'(b, e) {
+    const c = b.cards.get(e.card);
+    if (!c || !Number.isInteger(e.criterion)) return;
+    c.named ??= {};
+    if (Array.isArray(e.tests) && e.tests.length && e.check) c.named[e.criterion] = { check: e.check, tests: e.tests, n: e.n, at: e.at, by: e.by };
+    else delete c.named[e.criterion];
   },
   'probe.files'(b, e) {
     const p = b.probes.get(e.probe);

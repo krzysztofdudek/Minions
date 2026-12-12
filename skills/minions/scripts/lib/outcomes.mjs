@@ -191,3 +191,39 @@ export function testLines(r) {
 export function testsJson(r) {
   return { asked: r.asked ?? undefined, tests: r.tests ?? undefined, counts: r.tests?.length ? testCounts(r.tests) : undefined, tests_note: r.tests_note ?? undefined };
 }
+
+// A criterion names its tests as the project names them; a report may put a test's suite or class before its name ("board > pin"), so a name meets a recorded
+// test of that name or one whose name ends with it after " > ". A name that meets several takes the worst of them.
+export function namedOutcomes(run, names) {
+  const tests = run?.tests ?? [];
+  return names.map((name) => {
+    const hits = tests.filter((t) => t.name === name || t.name.endsWith(` > ${name}`));
+    const outcome = !hits.length ? 'missing' : hits.some((t) => t.outcome === 'failed') ? 'failed' : hits.every((t) => t.outcome === 'passed') ? 'passed' : 'skipped';
+    return { name, outcome };
+  });
+}
+
+// a run of chosen tests speaks only for the tests it was asked for; a whole run speaks for every test
+export function coversNames(run, names) {
+  return !run.asked || names.every((n) => run.asked.includes(n));
+}
+
+export function namedVerdict(outcomes) {
+  if (!outcomes) return 'unrun';
+  if (outcomes.some((x) => x.outcome === 'failed')) return 'red';
+  return outcomes.every((x) => x.outcome === 'passed') ? 'green' : 'unproven';
+}
+
+// how the named tests of one criterion stand in the run that settles them: which passed, which failed, which that run does not list or skipped
+export function namedText(x) {
+  const names = x.tests.map((t) => `"${t}"`).join(', ');
+  if (!x.run) return `its tests ${names} of ${x.check}: no run of ${x.check} has listed them yet`;
+  const by = (o) => x.outcomes.filter((y) => y.outcome === o).map((y) => `"${y.name}"`);
+  const v = namedVerdict(x.outcomes);
+  if (v === 'green') return `its tests ${names} of ${x.check} passed in R${x.run.no}`;
+  const parts = [];
+  if (by('failed').length) parts.push(`${by('failed').join(', ')} failed`);
+  if (by('missing').length) parts.push(`${by('missing').join(', ')} not listed`);
+  if (by('skipped').length) parts.push(`${by('skipped').join(', ')} skipped`);
+  return `its tests ${names} of ${x.check}: ${parts.join(', ')} in R${x.run.no}`;
+}

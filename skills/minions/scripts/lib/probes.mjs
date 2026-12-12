@@ -370,6 +370,16 @@ export function probeCheckout(ctx, card) {
   return ctx.root;
 }
 
+export function runsInContainer(root, cmd, dir) {
+  if (process.platform === 'win32') return false;
+  return !!probeBox(root, runsFromBoardRoot(cmd) ? root : dir, probesDir(root));
+}
+
+// a twin or an unproven probe does not wait for a first run: its red-before is judged by its batch, or by reading it
+export function pendingProbes(b, card) {
+  return b.liveProbes(card).filter((p) => p.card === card.id && p.run == null && !p.unproven && !p.replaces && !b.runsOfProbe(p.id).some(showsFault));
+}
+
 function waitingProbes(b, wanted, { oneEach = false } = {}) {
   const waiting = [];
   for (const card of b.cards.values()) {

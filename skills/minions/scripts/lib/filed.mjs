@@ -71,6 +71,7 @@ function cardChanges(b, e) {
     case 'card.return': return one(e.card, 'sent back to Ready');
     case 'tick': return tickedTag(e) ? [] : e.cards ? each(e.cards.length > 1 ? `ticked in one act with ${plural(e.cards.length - 1, 'more card', 'more cards')}${e.select ? ` (${e.select})` : ''}` : 'ticked') : one(e.card, e.index == null ? 'ticked' : `ticked line ${e.index + 1}`);
     case 'probe.add': return one(e.card, `probe P${b.probes.get(e.id)?.no} added: \`${e.cmd}\``);
+    case 'criterion.tests': return one(e.card, `[run] ${e.criterion + 1} proven by the tests ${(e.tests ?? []).map((t) => `"${t}"`).join(', ')} of ${e.check}`);
     case 'probe.retire': {
       const p = b.probes.get(e.probe);
       return p ? one(p.card, `probe P${p.no} retired${why}`) : [];
