@@ -189,3 +189,92 @@ test('a requirement filed under a requirement it came from is not sent to the de
   assert.equal(asked(e).length, 1, 'a card with no origin is still asked about');
   assert.deepEqual(Object.keys(asked(e)[0].questions), ['c7']);
 }));
+
+// refuses a call of more than four cards, and any call that holds a card named huge, for its size, as the decision model refuses a long input
+const SIZED = `
+const fs = require('fs');
+const path = require('path');
+const req = JSON.parse(fs.readFileSync(0, 'utf8'));
+fs.appendFileSync(path.join(__dirname, 'asked.jsonl'), JSON.stringify(req) + '\\n');
+const big = Object.keys(req.questions).length > 4 || Object.values(req.questions).some((q) => /huge/.test(q.instructions));
+if (big) { console.error('Input exceeds the token limit'); process.exit(1); }
+const answers = {};
+for (const [id, q] of Object.entries(req.questions)) {
+  if (!/^c\\d+$/.test(id)) continue;
+  const choice = /invoice/i.test(q.instructions) ? 'R2' : 'none';
+  answers[id] = { choice, probabilities: { [choice]: 0.8 } };
+}
+process.stdout.write(JSON.stringify({ answers, usage: { input_tokens: 1000, output_tokens: 5 } }));
+`;
+
+// answers every card with the first branch of the tree
+const FIRST = `
+const fs = require('fs');
+const path = require('path');
+const req = JSON.parse(fs.readFileSync(0, 'utf8'));
+fs.appendFileSync(path.join(__dirname, 'asked.jsonl'), JSON.stringify(req) + '\\n');
+const answers = {};
+for (const [id, q] of Object.entries(req.questions)) {
+  const choice = Object.keys(q.criteria).find((k) => k !== 'none');
+  answers[id] = { choice, probabilities: { [choice]: 0.8 } };
+}
+process.stdout.write(JSON.stringify({ answers, usage: { input_tokens: 1000, output_tokens: 5 } }));
+`;
+
+test('a call the decision model refuses for its size is split in halves, each half is asked again, and the summary says so', withEnv({}, (e) => {
+  tree(e);
+  for (let i = 1; i <= 10; i++) e.ok(['add', `invoice line ${i} rounds`, '--c', '[see] ok', ...words]);
+  e.ok(['set', 'sift.cmd', script(e, 'sized.cjs', SIZED), ...words]);
+  const out = e.ok(['home', '--all']);
+  assert.match(out, /^sifted the place in the tree of 10 cards with no place yet: 10 under a branch, 0 fit no branch, 0 got no answer$/m);
+  assert.match(out, /^it took 7 calls, 4,020 tokens and [\d.]+ s; not proof: it creates, closes and changes nothing; the lead or the owner decides$/m);
+  assert.match(out, /^the decision model refused 3 calls for its size: they were split in halves and each half asked again$/m);
+  assert.doesNotMatch(out, /alone for its size/);
+  assert.deepEqual(asked(e).map((r) => Object.keys(r.questions).length), [10, 5, 3, 2, 5, 3, 2]);
+  for (let no = 6; no <= 15; no++) assert.equal(home(e, no)?.requirement, 2, `card ${no} is placed under requirement 2`);
+  const sifts = e.events().filter((x) => x.do === 'sift');
+  assert.deepEqual(sifts.map((x) => [x.asked, x.refused ?? null]), [[10, 'size'], [5, 'size'], [3, null], [2, null], [5, 'size'], [3, null], [2, null]]);
+}));
+
+test('a card the decision model refuses alone for its size gets no answer, and the other cards of its call are placed', withEnv({}, (e) => {
+  tree(e);
+  e.ok(['add', 'invoice line one rounds', '--c', '[see] ok', ...words]);
+  e.ok(['add', 'invoice line two rounds', '--c', '[see] ok', ...words]);
+  e.ok(['add', 'huge invoice of the year', '--c', '[see] ok', ...words]);
+  e.ok(['set', 'sift.cmd', script(e, 'sized.cjs', SIZED), ...words]);
+  const out = e.ok(['home', '--all']);
+  assert.match(out, /^sifted the place in the tree of 3 cards with no place yet: 2 under a branch, 0 fit no branch, 1 got no answer \(the command ended with 1: Input exceeds the token limit\)$/m);
+  assert.match(out, /^it took 3 calls, 1,005 tokens and [\d.]+ s; not proof/m);
+  assert.match(out, /^the decision model refused 1 call for its size: it was split in halves and each half asked again$/m);
+  assert.match(out, /^the decision model refused 1 card alone for its size: it got no answer$/m);
+  assert.equal(home(e, 6)?.requirement, 2);
+  assert.equal(home(e, 7)?.requirement, 2);
+  assert.equal(home(e, 8), null, 'the card refused alone has no place');
+}));
+
+test('home --all says in its figures how many cards it placed, fit no branch, got no answer, and how many calls it halved or refused alone', withEnv({}, (e) => {
+  tree(e);
+  e.ok(['add', 'invoice line one rounds', '--c', '[see] ok', ...words]);
+  e.ok(['add', 'invoice line two rounds', '--c', '[see] ok', ...words]);
+  e.ok(['add', 'huge invoice of the year', '--c', '[see] ok', ...words]);
+  e.ok(['add', 'weather on the page', '--c', '[see] ok', ...words]);
+  e.ok(['set', 'sift.cmd', script(e, 'sized.cjs', SIZED), ...words]);
+  const { secs, ...json } = e.json(['home', '--all']);
+  assert.equal(typeof secs, 'number');
+  assert.deepEqual(json, { asked: 4, placed: 2, none: 1, unanswered: 1, left: 0, calls: 5, tokens: 2010, halved: 2, refusedAlone: 1 });
+}));
+
+test('a call names every branch in 200 characters at most, so 20 cards on a tree of 80 branches stay under 200,000 tokens', withEnv({}, (e) => {
+  e.ok(['init', 'a shop', ...words]);
+  e.ok(['add', 'money is right', '--kind', 'requirement', '--plain', 'Money adds up.', ...words]);
+  for (let i = 1; i <= 80; i++) e.ok(['add', `branch ${i} ${'s'.repeat(500)}`, '--kind', 'requirement', '--from', '1', '--plain', `Branch ${i}.`, '--c', `[owner] branch ${i} holds`, ...words]);
+  for (let i = 1; i <= 20; i++) e.ok(['add', `invoice totals round line ${i}`, '--plain', `Invoice totals are right for line ${i}.`, '--c', '[see] ok']);
+  e.ok(['set', 'sift.cmd', script(e, 'first.cjs', FIRST), ...words]);
+  e.ok(['home', '--all']);
+  const [call] = asked(e);
+  assert.equal(Object.keys(call.questions).length, 20, 'the twenty cards are asked in one call');
+  const criteria = Object.values(call.questions)[0].criteria;
+  assert.equal(Object.keys(criteria).length, 81, 'each of the 80 branches, and none');
+  assert.ok(Math.max(...Object.values(criteria).map((t) => t.length)) <= 200, 'a branch is named in 200 characters at most');
+  assert.ok(JSON.stringify(call).length <= 800000, 'under 200,000 tokens, at four characters to a token');
+}));
