@@ -269,6 +269,8 @@ async function demo(cdp, page) {
   await go(page, '#/wall');
   await wallPlaces(cdp, page, main, {}, 'the demo wall');
   const rows = '[data-k="wl-tiles"] .wl-tile';
+  await go(page, '#/wall');
+  await main.locator(rows).first().waitFor({ state: 'visible', timeout: 10000 });
   const b = await main.locator(rows).first().boundingBox();
   const x = b.x + b.width / 2, y = Math.min(H * 0.7, b.y + b.height / 2);
   const where = () => page.evaluate(() => { const e = document.scrollingElement; return { top: e.scrollTop, room: e.scrollHeight - innerHeight }; });
