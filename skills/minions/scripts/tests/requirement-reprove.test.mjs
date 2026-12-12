@@ -197,3 +197,28 @@ test('A delivered requirement to re-prove tells the owner every piece of work th
   land(e, 4, 'logo.txt');
   assert.equal(told()[1], 'Since it was last proven, this work reached it: Every page shows the shop logo.', 'what he proved again is not told to him a second time');
 }));
+
+test('A delivered requirement that many pieces of work reached tells how many and only the latest three of them', withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'the app opens', '--kind', 'requirement', '--plain', 'The app opens when you tap it.', '--words', 'agreed']);
+  e.ok(['tick', '1', '--words', 'it opens']);
+  const parts = ['footer', 'header', 'logo', 'menu', 'search'];
+  parts.forEach((p) => e.ok(['add', `the ${p}`, '--c', '[see] ok', '--plain', `Every page gets a ${p}.`, '--words', 'w']));
+  parts.forEach((p, i) => land(e, i + 2, `${p}.txt`));
+  const item = e.json(['owner']).waiting.find((x) => x.kind === 'reprove' && x.card === 1);
+  assert.equal(item.told[1], 'Since it was delivered, 5 pieces of work reached it; the latest 3: Every page gets a logo. Every page gets a menu. Every page gets a search.');
+}));
+
+test('An owner who writes in another language is told only the lines written for him, without the tool\'s English sentences around them', withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'the app opens', '--kind', 'requirement', '--plain', 'Aplikacja otwiera się po dotknięciu ikony.', '--words', 'to już działa']);
+  e.ok(['tick', '1', '--words', 'działa']);
+  e.ok(['add', 'the footer', '--c', '[see] ok', '--plain', 'Każda strona ma stopkę z adresem sklepu.', '--words', 'dodaj stopkę']);
+  land(e, 2, 'footer.txt');
+  const item = () => e.json(['owner']).waiting.find((x) => x.kind === 'reprove' && x.card === 1);
+  assert.deepEqual(item().told, ['Aplikacja otwiera się po dotknięciu ikony.', 'Każda strona ma stopkę z adresem sklepu.'], 'from the lines written for him while he has not written enough words of his own');
+  assert.deepEqual(item().say.map((s) => s.said), ['1: tick', '1: back <what is wrong>'], 'how he answers stays beside the sentences');
+
+  e.ok(['add', 'the logo', '--plain', 'Logo sklepu w rogu.', '--words', 'Chcę żeby logo sklepu było widoczne w rogu każdej strony']);
+  assert.deepEqual(item().told, ['Aplikacja otwiera się po dotknięciu ikony.', 'Każda strona ma stopkę z adresem sklepu.'], 'from his own words once he has written them');
+}));
