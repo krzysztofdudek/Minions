@@ -1,6 +1,6 @@
 import { spawnSync } from './spawns.mjs';
 import { randomUUID } from 'node:crypto';
-import { realMs } from './clock.mjs';
+import { clockMs, realMs } from './clock.mjs';
 import { git } from './git.mjs';
 import { parseLabel } from './ids.mjs';
 import { criterionText } from './input.mjs';
@@ -552,7 +552,7 @@ export function writeUpOwed(b, q) {
 export const PERIODS = { day: { ms: 24 * 3600000, text: 'in the last 24 hours' }, week: { ms: 7 * 24 * 3600000, text: 'in the last 7 days' }, all: { ms: null, text: 'since the board began' } };
 
 // the matters decided without the owner in a period: his and hard to undo first, then the rest by reason, and the count of the other questions an agent could decide
-export function decidedWithout(b, period = 'day', now = Date.now()) {
+export function decidedWithout(b, period = 'day', now = clockMs()) {
   const p = PERIODS[period] ?? PERIODS.day;
   const from = p.ms == null ? null : new Date(now - p.ms).toISOString();
   const inside = (d) => from == null || Date.parse(d.at) >= Date.parse(from);

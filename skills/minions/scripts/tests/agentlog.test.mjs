@@ -221,7 +221,7 @@ test('an agent\'s output: the route answers messages after a line, log prints th
     assert.equal(e.ok(['log', 'A1', '--raw', '--tail', '1']), 'green\n');
     assert.deepEqual(e.json(['log', 'A1']).items.map((m) => m.kind), ['other', 'other', 'other']);
     assert.equal(e.ok(['log', 'A1', '--all']), lines);
-    assert.equal(e.ok(['log', 'R1']), '1\n');
+    assert.equal(e.ok(['log', 'R1']), '1\nminions: no test outcomes: smoke is not run as a configured check, so nothing names how to read them\n');
   } finally {
     e.run(['stop', 'A1', '--words', 'enough']);
   }

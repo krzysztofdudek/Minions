@@ -1362,7 +1362,7 @@ export function cmdOwner(ctx) {
   const m = merges(b);
   const writeUp = writeUpItems(ctx);
   const since = b.since.n;
-  const words = b.ownerWords(since);
+  const words = b.ownerSentences(since);
   const landed = [...b.batches.values()].filter((x) => x.landed && x.landed.n > since);
   const reviews = openReviewList(b);
   const outside = outsideItems(ctx);
@@ -1378,7 +1378,7 @@ export function cmdOwner(ctx) {
   if (unsynced) ctx.out(`the record stands unsynced since ${unsynced.since}: ${unsynced.why}   → ${ctx.cmd('sync')}`);
   if (words.length) {
     ctx.out("the owner's words since the start of today:");
-    for (const g of words) ctx.out(`- "${g.words}" · via ${g.via ?? '?'} · ${g.at}`);
+    for (const g of words) ctx.out(`- "${g.words}" · ${actsText(g.what)}${g.covered.size ? ` on ${[...g.covered].join(' ')}` : ''} · via ${g.via ?? '?'} · ${g.at}`);
   }
   decidedWithoutLines(without).forEach((l) => ctx.out(l));
   ctx.out(`waiting on you${items.length || own.length || m.count ? '' : ': nothing'}`);

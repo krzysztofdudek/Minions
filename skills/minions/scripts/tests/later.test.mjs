@@ -157,7 +157,7 @@ test('Not yet hides a pull request that waits for his merge, and the work stays 
   const chk = script(e, 'check.mjs', 'process.exit(0)\n');
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${chk}`]);
   e.ok(['set', 'deliver', 'pr', '--words', 'w']);
-  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', 'a page', '--plain', 'The page is new.', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'page.txt', 'the page\n', '1: page');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });

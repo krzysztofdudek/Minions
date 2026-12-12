@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, until, track, SCRIPT } from './helpers.mjs';
+import { withEnv, until, track, probeScript, SCRIPT } from './helpers.mjs';
 
 // the probe proves the card's fault: it waits here, so the add can be stopped while the probe runs
 test('an add --probe stopped while its probe runs files no card, and an add that ends files its card with the probe attached', withEnv({}, async (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   const started = path.join(e.dir, 'probe-started');
-  const probe = 'touch probe-started; sleep 4; exit 1';
+  const probe = probeScript(e, 'probe.mjs', `import fs from 'node:fs';\nfs.writeFileSync(${JSON.stringify(started)}, '');\nsetTimeout(() => process.exit(1), 4000);\n`);
   const add = track(spawn(process.execPath, [SCRIPT, 'add', 'the page breaks', '--plain', 'The page breaks.', '--c', '[run] green', '--probe', probe, '--words', 'w'], { cwd: e.dir, env: e.env(), stdio: 'ignore' }));
   const gone = new Promise((r) => add.once('exit', r));
   await until('the probe is running', () => fs.existsSync(started));
