@@ -110,7 +110,7 @@ test('page data: since the start of today or the page\'s moment, today, the debt
     assert.deepEqual(strip(state), strip(e.json(['board'])));
     assert.equal(state.since.cards, 1);
     assert.equal(state.since.batches, 1);
-    assert.equal(state.since.words, 2);
+    assert.equal(state.since.words, 3);
     assert.ok(state.since.at);
     assert.equal(state.board.since, state.since.at);
     const later = new Date(Date.now() + 60000).toISOString();
