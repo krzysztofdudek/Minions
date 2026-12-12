@@ -90,7 +90,8 @@ const ENGLISH = new Set(`the and that this these those with you your our they th
   should would could does did been being were had said yes please make makes made let's want wants need needs
   add adds change changes remove delete keep use uses using look looks good better ahead soon first next now today tomorrow yesterday later again always never
   before after about into through without because only more less some every each other same both while until new old slow slower faster wrong broken missing
-  works working doesn't don't it's i'm give take get move send try think know like done thanks thank right everything something nothing anything`.split(/\s+/));
+  works working doesn't don't it's i'm give take get gets move send try think know like done thanks thank right everything something nothing anything
+  myself yourself itself ourselves themselves its own gets got very whose whether once another such many much few most everyone someone nobody can't won't isn't aren't wasn't didn't`.split(/\s+/));
 const SHARED = new Set(`a an i to in on as do no go so me we my by it is are be of or for has have at all one can let must not but just up out off over under
   will was see set put run any too open show fix ship start stop still update card cards`.split(/\s+/));
 
