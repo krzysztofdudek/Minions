@@ -3,7 +3,7 @@ import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git, writeRootPointer, topLevel, head, gitDir, commonDir, scopeFrom } from './git.mjs';
 import { runCommand } from './runs.mjs';
-import { recordedFiles, probeCwd, missingProbeFiles, probeMissingText, namesProbeFolder, probeFolderText, fileOutside, fileOutsideText, showsFault, unrunText, PROBE_TIMEOUT, batchRepairFlags, debtRepairFlags } from './probes.mjs';
+import { recordedFiles, probeCwd, missingProbeFiles, probeMissingText, namesProbeFolder, probeFolderText, fileOutside, fileOutsideText, showsFault, unrunText, PROBE_TIMEOUT, batchRepairFlags, debtRepairFlags, recordingOnBoard, recordingText } from './probes.mjs';
 import { fileCards, plainRefusal, KINDS, KINDS_TEXT, NEED_RE, RESULTS } from './cmd-board.mjs';
 import { plainProblem } from './plain.mjs';
 import { partsProblem, partsEvent, splitOption } from './asked.mjs';
@@ -352,7 +352,8 @@ export function verdict(ctx, review, data, code) {
     const missing = raw.probe && !f.pruned ? missingProbeFiles(ctx.root, raw.probe) : [];
     const named = raw.probe && !missing.length && namesProbeFolder(ctx.root, raw.probe);
     const outside = raw.probe && !missing.length && !named ? fileOutside(ctx.root, raw.probe, [dir]) : null;
-    const unrecorded = missing.length ? probeMissingText(missing) : named ? probeFolderText(ctx.root) : outside ? fileOutsideText(outside) : null;
+    const writes = raw.probe && !f.pruned && !missing.length && !named && !outside ? recordingOnBoard(ctx.root, raw.probe, probeCwd(ctx, raw.probe, dir)) : null;
+    const unrecorded = missing.length ? probeMissingText(missing) : named ? probeFolderText(ctx.root) : outside ? fileOutsideText(outside) : writes ? recordingText(ctx.root, writes) : null;
     if (unrecorded) {
       f.cmd = null;
       lines.push(`"${cut(f.title, 60)}": ${unrecorded}: it becomes a card${f.blocks ? ', not a blocker' : ' without it'}`);

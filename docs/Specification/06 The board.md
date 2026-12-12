@@ -277,6 +277,8 @@ A probe written as a script exits 2 when its setup fails, so a fault it cannot r
   The refusal says to write the file under the record's `probes` directory and name it as `{probes}/<its path there>`.
   A file in a folder on `PATH` (a tool such as `node` named by its full path) is taken.
   A probe in a worker's report is filed the same way as one that names the main checkout: its card without the probe, and the report says why.
+- A probe command that runs a recording command of the tool (any command but the reads, such as `ask`, `add`, `decide` or `answer`) is refused unless that command names a board of its own with `--root` (or `--record`): a folder other than the probe's board, made for the run and removed when the run ends. Without one, the command writes to the board the probe belongs to, since the tool finds it from the folder the probe runs in; so does one that names that board.
+  The refusal says to write the command against a board made for the run, with `--root <a new temporary folder>` on every command. A probe in a worker's report or a reviewer's finding is filed without it, and the report or the review says why; a probe twin refuses the report.
 - A review keeps its probe files in `probes/V<n>-<writer>/`: its number, then the writer id of the clone that opened it, taken from the id of its `review.open` event.
   Two clones of a shared record can each open a review V2 before their records meet; their folders differ, so neither writes over the other's files.
   The reviewer brief names the folder.

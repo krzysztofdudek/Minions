@@ -7,7 +7,7 @@ import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME, whenText } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens, selectCards } from './input.mjs';
-import { registerProbe, registerTest, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, doubtedRepairProbe, moveProbe } from './probes.mjs';
+import { registerProbe, registerTest, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, doubtedRepairProbe, moveProbe } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
@@ -730,6 +730,12 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
     if (outside) {
       if (!inp.probeOpts) throw fileOutsideRefusal(ctx.root, outside);
       probeNote = `${fileOutsideText(outside)}; card filed without it: write it under ${probesDir(ctx.root)} and name it as {probes}/<its path there>`;
+      probe = null;
+    }
+    const writes = probe ? recordingOnBoard(ctx.root, probe, inp.probeOpts?.cwd ?? ctx.repoDir(inp.repo ?? null, { quiet: true }) ?? ctx.cwd) : null;
+    if (writes) {
+      if (!inp.probeOpts) throw recordingRefusal(ctx.root, writes);
+      probeNote = `${recordingText(ctx.root, writes)}; card filed without it: ${RECORDING_WAY}`;
       probe = null;
     }
     const shapeless = inp.fallback && !criteria.length;
