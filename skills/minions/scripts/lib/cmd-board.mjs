@@ -28,7 +28,7 @@ import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, write
 import { removedRunnerLine, SWITCH } from './runners.mjs';
 import { unshownIds } from './waits.mjs';
 import { sweepT3Checkouts } from './t3checkouts.mjs';
-import { readDraft, recordDraft, readingLines, strangerStreak } from './sift.mjs';
+import { readDraft, recordDraft, readingLines, strangerStreak, siftHomes, homeLines } from './sift.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
 export const KINDS = ['task', 'defect', 'idea', 'requirement'];
@@ -769,6 +769,8 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
       joined.forEach((l) => ctx.out(l));
     }
   }
+  const homes = siftHomes(ctx, results.map((r) => r.card));
+  if (!silent) homeLines(ctx, results.map((r) => r.card), homes).forEach((l) => ctx.out(l));
   return results;
 }
 

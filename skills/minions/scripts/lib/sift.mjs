@@ -8,6 +8,7 @@ import { oneRef } from './refs.mjs';
 import { touchOf } from './changes.mjs';
 import { placesOf } from './requirements.mjs';
 import { changedSinceAgreed } from './state.mjs';
+import { treeIndex, homeOf } from './tree.mjs';
 import { Refusal, UsageError, cut, plural, localDay, stopGroup } from './util.mjs';
 
 const PRUNINGS = 40;
@@ -197,6 +198,59 @@ export function siftCode(ctx, r) {
     events.push(ask(ctx, { task: 'code', on: r.id, state: `The file ${file} of the project's code, as the branch ${branch} holds it:\n${shown.out}`, questions, extra: { file, run } }));
   }
   return { read: events.length, places: places.length, events };
+}
+
+const HOME_BRANCHES = 80;
+const HOME_CARDS = 100;
+
+function branchText(b, c) {
+  const under = b.ledTo(c).filter((x) => x.kind === 'requirement' && x.accepted && !x.mark).slice(0, 8).map((x) => cut(x.title, 80));
+  return cut(`requirement ${c.no}: ${c.title}${under.length ? `; it covers: ${under.join('; ')}` : ''}`, 600);
+}
+
+function cardText(c) {
+  return [`A card of the project: "${c.title}".`, c.plain ? `In plain words: ${cut(c.plain, 400)}` : null, c.why ? `Why: ${cut(c.why, 400)}` : null, 'Under which branch of the project\'s requirement tree does it belong?'].filter(Boolean).join(' ');
+}
+
+// where each card belongs in the requirement tree, for cards that hang in it neither by where they came from nor by hand;
+// options are the branches right under the top ones, the first 80 by number; up to 100 cards a call
+export function siftHomes(ctx, cards, who) {
+  const b = ctx.board();
+  if (!siftOn(b)) return { asked: 0, events: [] };
+  const { subs } = treeIndex(b);
+  const todo = cards.map((c) => b.cards.get(c.id)).filter((c) => c && !homeOf(b, c) && !c.home?.hand);
+  if (!subs.length || !todo.length) return { asked: 0, events: [] };
+  const options = subs.slice(0, HOME_BRANCHES);
+  const criteria = { ...Object.fromEntries(options.map((c) => [`R${c.no}`, branchText(b, c)])), none: 'None of these branches' };
+  const state = `The goal of a software project: ${b.goal}. What the project promises its owner is a tree of requirements; each answer names the branch of that tree a card belongs under, or none.`;
+  const events = [];
+  for (let i = 0; i < todo.length; i += HOME_CARDS) {
+    const part = todo.slice(i, i + HOME_CARDS);
+    const questions = Object.fromEntries(part.map((c) => [`c${c.no}`, { type: 'choice', instructions: cardText(c), criteria }]));
+    const e = ask(ctx, { task: 'home', on: 'tree', state, questions, extra: { cards: part.map((c) => c.id) } }, who);
+    events.push(e);
+    const nb = ctx.board();
+    const homes = part.filter((c) => e.answers?.[`c${c.no}`]).map((c) => {
+      const a = e.answers[`c${c.no}`];
+      const req = a.choice === 'none' ? null : nb.find('card', Number(a.choice.slice(1)));
+      return { do: 'card.home', card: c.id, home: req?.id ?? null, ...(a.p != null ? { p: a.p } : {}), sift: e.id };
+    });
+    if (homes.length) ctx.append(homes, who);
+  }
+  return { asked: todo.length, events };
+}
+
+export function homeLines(ctx, cards, ev) {
+  const b = ctx.board();
+  return ev.events.flatMap((e) => {
+    if (e.failed) return [`sifted, the place in the tree of ${(e.cards ?? []).map((id) => `card ${b.cards.get(id)?.no}`).join(', ')}: ${failedText(e)} (${tokensText(e)}; ${NOT_PROOF})`];
+    return (e.cards ?? []).map((id) => b.cards.get(id)).filter((c) => c && cards.some((x) => x.id === c.id)).map((c) => {
+      const a = e.answers?.[`c${c.no}`];
+      const req = a && a.choice !== 'none' ? b.find('card', Number(a.choice.slice(1))) : null;
+      const what = !a ? 'no answer' : req ? `it belongs under requirement ${req.no}${prOf(a.p)}, "${cut(req.title, 60)}"` : `it fits no branch${prOf(a.p)}`;
+      return `sifted, card ${c.no}: ${what} (${tokensText(e)}; ${NOT_PROOF})`;
+    });
+  });
 }
 
 const RULES = 40;
@@ -557,7 +611,7 @@ export function questionStatsText(q) {
   return `questions read by the decision model: ${Object.entries(q).map(([k, v]) => `${READINGS[k]} ${v.read} (the owner answered ${v.ownWay} his own way and ${v.recommended} with the recommended option, ${v.open} open)`).join(' · ')}`;
 }
 
-function offText(ctx) {
+export function offText(ctx) {
   return new Refusal(`the decision model is off on this board: the owner turns it on by naming the command that reaches it; ${NONE}`, ctx.cmd('set sift.cmd "<command>" --words "<the owner\'s exact words>"'));
 }
 

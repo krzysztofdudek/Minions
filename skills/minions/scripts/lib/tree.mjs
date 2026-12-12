@@ -1,0 +1,216 @@
+import { clockMs } from './clock.mjs';
+import { cut, localDay } from './util.mjs';
+
+const DAY_MS = 24 * 3600 * 1000;
+export const PERIODS = { day: DAY_MS, week: 7 * DAY_MS, all: null };
+
+const inTree = (c) => c.kind === 'requirement' && !!c.accepted && !c.mark;
+
+// The branches of the requirement tree: a top branch is an agreed requirement that hangs under no agreed requirement and holds at least one;
+// each agreed requirement under it, at any depth, belongs to it and to the branch right under the top that leads to it.
+export function treeIndex(b) {
+  return b.m('tree', () => {
+    const below = (c) => b.ledTo(c).filter(inTree);
+    const tops = [...b.cards.values()].filter((c) => inTree(c) && !b.requirementsOf(c).some(inTree) && below(c).length).sort((x, y) => Number(x.no) - Number(y.no));
+    const at = new Map();
+    const subs = [];
+    for (const top of tops) {
+      if (at.has(top.id)) continue;
+      at.set(top.id, { top: top.id, sub: null });
+      for (const sub of below(top)) {
+        if (at.has(sub.id)) continue;
+        at.set(sub.id, { top: top.id, sub: sub.id });
+        subs.push(sub);
+        for (let level = below(sub); level.length;) {
+          const next = [];
+          for (const c of level) {
+            if (at.has(c.id)) continue;
+            at.set(c.id, { top: top.id, sub: sub.id });
+            next.push(...below(c));
+          }
+          level = next;
+        }
+      }
+    }
+    return { tops, subs, at };
+  });
+}
+
+// Where a card hangs in the tree: a requirement in the tree is its own place; a card that came from one belongs to the nearest;
+// any other card where a hand put it, else where the decision model read it.
+export function homeOf(b, card) {
+  const { at } = treeIndex(b);
+  const where = (req, by, extra = {}) => ({ req, by, ...at.get(req.id), ...extra });
+  if (at.has(card.id)) return where(card, 'requirement');
+  if (card.kind !== 'requirement') {
+    const bound = b.boundaryOf(card);
+    const r = bound.own ? null : bound.requirements.find((x) => at.has(x.id));
+    if (r) return where(r, 'came');
+  }
+  const h = card.home;
+  const req = h?.req ? b.cards.get(h.req) : null;
+  if (req && at.has(req.id)) return where(req, h.hand ? 'hand' : 'sifted', { p: h.p ?? null, who: h.by });
+  return null;
+}
+
+// a place a card's origin fixes, which no hand moves
+export function fixedHome(b, card) {
+  const h = homeOf(b, card);
+  return h && (h.by === 'requirement' || h.by === 'came') ? h : null;
+}
+
+export function homeText(b, h) {
+  if (!h) return null;
+  const top = b.cards.get(h.top);
+  const req = `requirement ${h.req.no} (${cut(h.req.title, 60)})`;
+  const branch = h.req.id === h.top ? 'a top branch' : `in the branch of ${top.no} (${cut(top.title, 60)})`;
+  const how = { requirement: 'a requirement of the tree', came: 'it came from it', hand: `set by hand${h.who ? ` (${h.who})` : ''}`, sifted: `sifted by the decision model${h.p != null ? ` (${h.p.toFixed(2)})` : ''}` }[h.by];
+  return `${req}, ${branch} · ${how}`;
+}
+
+export function homeJson(b, h) {
+  if (!h) return null;
+  return { requirement: h.req.no, top: b.cards.get(h.top).no, sub: h.sub ? b.cards.get(h.sub).no : null, by: h.by, ...(h.by === 'sifted' ? { p: h.p } : {}) };
+}
+
+// grown: a card that came from other work (a finding, a found entry, a card filed from a batch, a review, a run or a question); a card cut from a requirement is ordered
+export function grown(b, card) {
+  if (card.kind === 'requirement' && !card.beyond && !card.argues && !card.from) return false;
+  if ((card.caused_by ?? []).length) return true;
+  if (b.cameFrom(card).some((c) => c.kind !== 'requirement')) return true;
+  const src = card.from ? b.entity(card.from) : null;
+  return !!src && ['batch', 'review', 'run', 'question', 'lead'].includes(src.kind_);
+}
+
+function agentCards(b, a) {
+  const batch = b.batches.get(a.ref);
+  if (batch) return batch.cards;
+  const review = b.reviews.get(a.ref);
+  if (review) return review.batch ? (b.batches.get(review.batch)?.cards ?? []) : [...review.covered.flatMap((id) => b.batches.get(id)?.cards ?? []), ...review.looks];
+  const lead = b.leads.get(a.ref);
+  if (lead) return lead.ref ? agentCards(b, { ref: lead.ref }) : [];
+  return b.cards.has(a.ref) ? [a.ref] : [];
+}
+
+function runCards(b, r) {
+  if (r.probe) return b.probes.get(r.probe)?.cards ?? [];
+  if (r.batch) return b.batches.get(r.batch)?.cards ?? [];
+  return [];
+}
+
+const wentRed = (r) => r.state === 'done' && r.exit != null && r.exit !== 0 && r.expect !== 'fail';
+
+// how a requirement is proven, one kind each: to prove again, a [run] criterion with no test of its own, the owner's tick, its own proof, or not delivered yet
+function proofKind(b, r) {
+  const s = b.requirementState(r);
+  if (s.holds) return null;
+  if (s.delivered && s.reprove && !s.reproven) return 'reprove';
+  if ((s.own?.items ?? []).some((x) => x.c?.by === 'run' && !x.tests?.length)) return 'noTest';
+  if (s.delivered) return s.by === 'tick' ? 'tick' : 'test';
+  return 'open';
+}
+
+// The board's state for each branch of the tree and each period: agent time and how much of it grew from other work, that time per day,
+// the cards new and done, what waits on the owner, who is at work now, the checks that went red, and its requirements by how each is proven.
+// waiting: the items that wait on the owner, each with the numbers of the cards it holds
+export function branchesJson(b, { waiting = [] } = {}) {
+  const { tops, subs, at } = treeIndex(b);
+  if (!tops.length) return null;
+  const now = clockMs();
+  const from = Object.fromEntries(Object.entries(PERIODS).map(([k, ms]) => [k, ms == null ? null : now - ms]));
+  const homes = new Map();
+  const keysOf = (card) => {
+    if (homes.has(card.id)) return homes.get(card.id);
+    const h = homeOf(b, card);
+    const keys = h ? [h.top, ...(h.sub ? [h.sub] : [])] : ['none'];
+    homes.set(card.id, keys);
+    return keys;
+  };
+  const blank = () => ({ cards: 0, waiting: 0, atWork: [], periods: Object.fromEntries(Object.keys(PERIODS).map((k) => [k, { secs: 0, grownSecs: 0, grown: null, perDay: {}, new: 0, done: 0, red: 0 }])) });
+  const stats = new Map([...tops, ...subs].map((c) => [c.id, blank()]));
+  stats.set('none', blank());
+  const within = (ms, k) => from[k] == null || ms >= from[k];
+  const each = (cards, fn) => {
+    const seen = new Set();
+    for (const id of cards) {
+      const c = b.cards.get(id);
+      if (!c) continue;
+      for (const k of keysOf(c)) if (!seen.has(k)) {
+        seen.add(k);
+        fn(stats.get(k), c);
+      }
+    }
+  };
+  const grew = new Set();
+  for (const c of b.cards.values()) {
+    if (grown(b, c)) grew.add(c.id);
+    for (const k of keysOf(c)) {
+      const s = stats.get(k);
+      s.cards++;
+      const added = Date.parse(c.at);
+      const done = b.isDone(c) ? Date.parse((c.landed ?? c.done)?.at ?? '') : NaN;
+      for (const p of Object.keys(PERIODS)) {
+        if (within(added, p)) s.periods[p].new++;
+        if (Number.isFinite(done) && within(done, p)) s.periods[p].done++;
+      }
+    }
+  }
+  for (const a of b.agents.values()) {
+    if (a.state === 'running') {
+      each(agentCards(b, a), (s) => s.atWork.includes(`A${a.no}`) || s.atWork.push(`A${a.no}`));
+      continue;
+    }
+    if (!a.secs || !a.endAt) continue;
+    const cards = agentCards(b, a).filter((id) => b.cards.has(id));
+    if (!cards.length) continue;
+    const ended = Date.parse(a.endAt);
+    const share = a.secs / cards.length;
+    for (const id of cards) {
+      const c = b.cards.get(id);
+      for (const k of keysOf(c)) {
+        const s = stats.get(k);
+        for (const p of Object.keys(PERIODS)) {
+          if (!within(ended, p)) continue;
+          const x = s.periods[p];
+          x.secs += share;
+          if (grew.has(c.id)) x.grownSecs += share;
+          const day = localDay(new Date(ended));
+          x.perDay[day] = (x.perDay[day] ?? 0) + share;
+        }
+      }
+    }
+  }
+  for (const r of b.runs.values()) {
+    if (!wentRed(r)) continue;
+    const when = Date.parse(r.endAt ?? r.at);
+    each(runCards(b, r), (s) => {
+      for (const p of Object.keys(PERIODS)) if (within(when, p)) s.periods[p].red++;
+    });
+  }
+  for (const w of waiting) each((w.cards ?? []).map((no) => b.find('card', no)?.id).filter(Boolean), (s) => s.waiting++);
+  const proofs = (top, sub) => {
+    const out = { test: 0, tick: 0, noTest: 0, reprove: 0, open: 0 };
+    for (const [id, x] of at) {
+      if (x.top !== top || (sub && x.sub !== sub)) continue;
+      const k = proofKind(b, b.cards.get(id));
+      if (k) out[k]++;
+    }
+    return out;
+  };
+  const tidy = (s) => {
+    for (const x of Object.values(s.periods)) {
+      x.secs = Math.round(x.secs);
+      x.grownSecs = Math.round(x.grownSecs);
+      x.grown = x.secs ? Math.round((x.grownSecs / x.secs) * 100) / 100 : null;
+      x.perDay = Object.entries(x.perDay).sort(([d1], [d2]) => (d1 < d2 ? -1 : 1)).map(([day, secs]) => [day, Math.round(secs)]);
+    }
+    return s;
+  };
+  const node = (c) => ({ no: c.no, title: c.title, plain: c.plain ?? null });
+  return {
+    periods: Object.fromEntries(Object.entries(from).map(([k, ms]) => [k, ms == null ? null : new Date(ms).toISOString()])),
+    tops: tops.map((c) => ({ ...node(c), under: subs.filter((s) => at.get(s.id).top === c.id).map((s) => s.no), requirements: proofs(c.id, null), ...tidy(stats.get(c.id)) })),
+    subs: subs.map((c) => ({ ...node(c), top: b.cards.get(at.get(c.id).top).no, requirements: proofs(at.get(c.id).top, c.id), ...tidy(stats.get(c.id)) })),
+    none: tidy(stats.get('none')),
+  };
+}
