@@ -1184,15 +1184,17 @@ div.ag.ltile:hover { background: transparent; }
 .hsec .lands { max-height: 360px; overflow: auto; }
 #app[data-compact] .hsec .feed, #app[data-compact] .hsec .lands { max-height: none; overflow: visible; }
 .wl { --proof:#45D483; --fail:#E5675C; --amber:#E6A15C; --work:#8FB8E8; color: var(--bone); font-size: 13px; line-height: 1.3; }
-.wl button { font: inherit; color: inherit; margin: 0; cursor: pointer; background: none; border: 0; padding: 0; text-align: left; }
+.wl :where(button) { font: inherit; color: inherit; margin: 0; cursor: pointer; background: none; border: 0; padding: 0; text-align: left; }
 .wl button:disabled { cursor: default; }
 .wl a { color: inherit; text-decoration: none; }
 .wl-head { position: sticky; top: 0; z-index: 6; padding: 6px 8px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 6px; }
 .wl-r1, .wl-r2 { display: flex; align-items: center; gap: 6px; min-height: 44px; flex-wrap: wrap; }
+.wl-r2 { flex-wrap: nowrap; overflow-x: auto; }
 .wl-nav { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
 .wl-titles, .wl-crumbs { display: flex; flex-direction: column; min-width: 0; }
-.wl-title { font-weight: 600; color: var(--gold); min-height: 44px; display: flex; align-items: center; }
-.wl-stat { font-size: 12px; color: var(--gray); }
+.wl-titles { flex: 1 1 0; }
+.wl-title { font-weight: 600; color: var(--gold); min-height: 44px; line-height: 44px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wl-stat { font-size: 12px; color: var(--gray); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wl-stat b { font-family: var(--mono, ui-monospace, monospace); color: var(--bone); }
 .wl-back { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--lit); font-size: 20px; }
 .wl-crumb-up { font-size: 12px; color: var(--gold-dim); }
@@ -1212,6 +1214,9 @@ div.ag.ltile:hover { background: transparent; }
 .wl-look.wl-pin { border-color: var(--gold); color: var(--gold); }
 .wl-look-n { flex: none; font-family: var(--mono, ui-monospace, monospace); color: var(--gold); }
 .wl-look-t, .wl-line > span:first-child { flex: 1; min-width: 0; }
+.wl-look-t { display: flex; flex-direction: column; line-height: 16px; }
+.wl-look-name, .wl-look-why { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.wl-look-why { font-size: 12px; color: var(--gray); }
 .wl-go-i { flex: none; color: var(--gray); }
 .wl-none { margin: 0 0 8px; color: var(--gray); }
 .wl-grid { display: grid; gap: 8px; grid-auto-rows: 1fr; grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -1227,7 +1232,7 @@ div.ag.ltile:hover { background: transparent; }
 .wl-num { font-family: var(--mono, ui-monospace, monospace); font-size: 12px; color: var(--gold-dim); }
 .wl-marks { display: flex; gap: 5px; font-family: var(--mono, ui-monospace, monospace); font-size: 12px; }
 .wl-m-wait { color: var(--gold); } .wl-m-live { color: var(--work); } .wl-m-red { color: var(--fail); }
-.wl-name { margin: 4px 0; line-height: 16px; overflow-wrap: anywhere; hyphens: auto; }
+.wl-name { margin: 4px 0; line-height: 16px; overflow-wrap: anywhere; hyphens: auto; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
 .wl-foot { margin-top: auto; display: grid; grid-template-columns: 1fr auto; align-items: end; column-gap: 4px; }
 .wl-hours { font-family: var(--mono, ui-monospace, monospace); font-size: 15px; font-weight: 600; }
 .wl-grown { grid-column: 1; font-size: 12px; color: var(--gray); white-space: nowrap; }
@@ -4255,11 +4260,13 @@ const wlPer = (n) => (n && n.periods ? n.periods[WL.period] : { secs: 0, grownSe
 const wlCard = (D, no) => (D.wall.cards[no] || { title: (D.st.titles || {})[no] || '', plain: null });
 const wlLine = (D, no) => { const c = wlCard(D, no); return c.plain || c.title || ''; };
 const wlName = (n) => n.plain || n.title;
+const wlFirst = (s) => { const m = String(s || '').match(/^.*?[.!?](?=\s|$)/); return m ? m[0] : String(s || ''); };
+const wlOpenTags = (D) => (D.st.tags || []).filter((t) => t.title && t.declared && t.state !== 'closed' && t.state !== 'parked' && t.done < t.total);
 function wlLook(D) {
   const rows = [], used = new Set();
   const tops = D.br.tops.map((t) => ({ t, p: wlPer(t) }));
   const busiest = Math.max(0, ...tops.map((x) => x.p.secs));
-  const pick = (list, fn) => { const x = list.filter((y) => !used.has(y.t.no))[0]; if (x) { used.add(x.t.no); rows.push({ no: x.t.no, why: fn(x) }); } };
+  const pick = (list, fn) => { const x = list.filter((y) => !used.has(y.t.no))[0]; if (x) { used.add(x.t.no); rows.push({ no: x.t.no, why: fn(x), name: wlFirst(wlName(x.t)) }); } };
   pick(tops.filter((x) => busiest && x.p.secs >= busiest * 0.15 && x.p.grownSecs / x.p.secs >= 0.5).sort((a, b) => b.p.grownSecs / b.p.secs - a.p.grownSecs / a.p.secs), (x) => wlPct(x.p.grownSecs / x.p.secs) + ' of its work grew from other work');
   pick(tops.filter((x) => x.p.new >= 3 && x.p.new > x.p.done).sort((a, b) => (b.p.new - b.p.done) - (a.p.new - a.p.done)), (x) => 'it gets more new cards than it lands: ' + x.p.new + ' new, ' + x.p.done + ' done');
   pick(tops.filter((x) => x.t.requirements.reprove).sort((a, b) => b.t.requirements.reprove - a.t.requirements.reprove), (x) => wlN(x.t.requirements.reprove, 'delivered requirement') + ' to prove again');
@@ -4273,13 +4280,13 @@ function wlTile(n, top, flag, two) {
   const h = top > 0 ? p.secs / top : 0, g = p.secs ? p.grownSecs / p.secs : 0;
   const own = (h * (1 - g) * 100).toFixed(1), grown = (h * g * 100).toFixed(1);
   const days = (p.perDay || []).slice(-7), busy = Math.max(0, ...days.map((d) => d[1]));
-  const spark = busy > 0 ? '<span class="wl-spark" aria-hidden="true">' + days.map((d) => '<i style="height:' + ((d[1] / busy) * 22).toFixed(1) + 'px"></i>').join('') + '</span>' : '';
+  const spark = days.filter((d) => d[1] > 0).length >= 2 ? '<span class="wl-spark" aria-hidden="true">' + days.map((d) => '<i style="height:' + ((d[1] / busy) * 22).toFixed(1) + 'px"></i>').join('') + '</span>' : '';
   const r = n.requirements || {}, segs = WL_PROOFS.filter(([k]) => r[k]);
   const words = [n.no + ' ' + wlName(n), wlHours(p.secs) + ' of agent time in ' + wlIn(), p.secs ? wlPct(g) + ' grew from other work' : '', wait ? wait + ' waits on you' : '', live ? wlN(live, 'agent') + ' at work' : '', red ? wlN(red, 'check') + ' went red' : '', flag ? 'look here' : ''].filter(Boolean).join(', ');
   return '<a class="wl-tile' + (flag ? ' flag' : '') + '" href="#/wall/' + n.no + '" data-k="wl-tile-' + n.no + '" aria-label="' + esc(words) + '">' +
     '<span class="wl-gauge" aria-hidden="true"><span class="wl-g-own" style="height:' + own + '%"></span><span class="wl-g-grown" style="bottom:' + own + '%;height:' + grown + '%"></span></span>' +
     '<span class="wl-top" aria-hidden="true"><span class="wl-num">' + (n.no === 'none' ? '' : n.no) + '</span><span class="wl-marks">' + marks + '</span></span>' +
-    '<span class="wl-name" aria-hidden="true">' + esc(wlName(n)) + '</span>' +
+    '<span class="wl-name" aria-hidden="true">' + esc(wlFirst(wlName(n))) + '</span>' +
     '<span class="wl-foot" aria-hidden="true"><span class="wl-hours">' + (p.secs ? wlHours(p.secs) : '–') + '</span><span class="wl-grown">' + (p.secs ? wlPct(g) + ' grown' : 'no agent time') + '</span>' + spark + '</span>' +
     (segs.length ? '<span class="wl-truth" aria-hidden="true">' + segs.map(([k]) => '<i class="wl-tr-' + k + '" style="flex:' + r[k] + '"></i>').join('') + '</span>' : '') + '</a>';
 }
@@ -4288,7 +4295,7 @@ function wlHead(D, here) {
   const sum = (k) => tops.reduce((s, n) => s + (wlPer(n)[k] || 0), 0);
   const live = new Set(Object.values(D.wall.places).flatMap((x) => x.live.map((a) => a.agent))).size;
   const wait = thingsOnYou(S.M);
-  const tags = (D.st.tags || []).filter((t) => t.title && t.declared && t.state !== 'closed' && t.state !== 'parked' && t.done < t.total);
+  const open = wlOpenTags(D), engine = open.filter((t) => t.engine), others = open.filter((t) => !t.engine);
   const nav = here
     ? '<a class="wl-back" href="#/wall' + (here.isTop ? '' : '/' + here.top) + '" data-k="wl-back" aria-label="Back">‹</a><span class="wl-crumbs"><span class="wl-crumb-up">' + (here.isTop ? 'Wall' : 'Wall › ' + here.top) + '</span><span class="wl-crumb-here">' + esc((here.no === 'none' ? '' : here.no + ' ') + wlName(here)) + '</span></span>'
     : '<span class="wl-titles"><span class="wl-title">' + esc(loopName(D.st)) + '</span><span class="wl-stat" data-k="wl-strip"><b>+' + sum('done') + '</b> done · <b>+' + sum('new') + '</b> new · <b>' + sum('red') + '</b> went red · ' + esc(wlIn()) + '</span></span>';
@@ -4296,7 +4303,8 @@ function wlHead(D, here) {
     '<div class="wl-r2"><div class="wl-periods" role="group" aria-label="Period">' + WL_PERIODS.map(([k, l]) => '<button type="button" data-act="wlperiod" data-arg="' + k + '" aria-pressed="' + (WL.period === k) + '">' + l + '</button>').join('') + '</div>' +
     '<button type="button" class="wl-pill" data-act="wlsheet" data-arg="live" data-k="wl-live"><b>' + live + '</b> at work</button>' +
     '<button type="button" class="wl-pill gold" data-act="wlsheet" data-arg="wait" data-k="wl-wait"><b>' + wait + '</b> wait' + (wait === 1 ? 's' : '') + ' on you</button>' +
-    tags.map((t) => '<button type="button" class="wl-pill" data-act="wlsheet" data-arg="tag:' + esc(t.tag) + '">' + esc(t.title) + ' <b>' + t.done + '/' + t.total + '</b></button>').join('') + '</div></header>';
+    engine.map((t) => '<button type="button" class="wl-pill" data-act="wlsheet" data-arg="tag:' + esc(t.tag) + '">' + esc(t.title) + ' <b>' + t.done + '/' + t.total + '</b></button>').join('') +
+    (others.length ? '<button type="button" class="wl-pill" data-act="wlsheet" data-arg="tags" data-k="wl-tags"><b>' + others.length + '</b> more tags</button>' : '') + '</div></header>';
 }
 const wlRow = (D, no, extra, k) => '<button type="button" class="wl-row" data-act="wlsheet" data-arg="card:' + no + '"' + (k ? ' data-k="' + k + '"' : '') + '><b>' + no + '</b><span class="wl-row-t">' + esc(wlLine(D, no)) + '</span>' + (extra ? '<span class="wl-row-x">' + esc(extra) + '</span>' : '') + '</button>';
 const wlFold = (key, text) => '<button type="button" class="wl-line" data-act="wlfold" data-arg="' + esc(key) + '" aria-expanded="' + !!WL.open[key] + '"><span>' + esc(text) + '</span><span class="wl-go-i" aria-hidden="true">' + (WL.open[key] ? '▾' : '▸') + '</span></button>';
@@ -4336,7 +4344,7 @@ function vWallHome(D) {
   const top = Math.max(0, ...D.br.tops.map((t) => wlPer(t).secs));
   const x = (D.st.decidedWithout || {})[WL.period];
   const pin = x && x.matters ? '<button type="button" class="wl-look wl-pin" data-act="wlscroll" data-k="wl-pin"><span class="wl-look-t">' + esc(wlN(x.matters, 'matter') + ' decided without you' + (x.hard.length ? ' · ' + x.hard.length + ' hard to undo' : '')) + '</span><span class="wl-go-i" aria-hidden="true">›</span></button>' : '';
-  const looks = look.length ? look.map((l) => '<a class="wl-look" href="#/wall/' + l.no + '" data-k="wl-look-' + l.no + '"><span class="wl-look-n">' + l.no + '</span><span class="wl-look-t">' + esc(l.why) + '</span><span class="wl-go-i" aria-hidden="true">›</span></a>').join('') : '<p class="wl-none">Nothing in this period points anywhere.</p>';
+  const looks = look.length ? look.map((l) => '<a class="wl-look" href="#/wall/' + l.no + '" data-k="wl-look-' + l.no + '"><span class="wl-look-n">' + l.no + '</span><span class="wl-look-t"><span class="wl-look-name">' + esc(l.name) + '</span><span class="wl-look-why">' + esc(l.why) + '</span></span><span class="wl-go-i" aria-hidden="true">›</span></a>').join('') : '<p class="wl-none">Nothing in this period points anywhere.</p>';
   const none = D.br.none && D.br.none.cards ? wlTile(wlNone(D), top, false) : '';
   return '<div class="wl-looks">' + pin + looks + '</div><div class="wl-grid" data-k="wl-tiles">' + D.br.tops.map((t) => wlTile(t, top, flags.has(t.no))).join('') + none + '</div>' + wlDecided(D, null) + wlGrew(D, null) +
     '<section class="wl-sec wl-key">' + wlFold('key', 'How to read this page') + (WL.open.key ? '<p>A tile is a top branch of your requirement tree. Its fill is agent time in the period, the busiest branch full: pale for cards you ordered, amber for cards that grew from other cards. The bars are agent time per day, against the tile\'s own busiest day.</p><p>○ waits on you · ● agents at work now · ▲ checks that went red in the period · a gold corner: look here.</p><p>The line at the bottom edge is how its requirements are proven: <span class="wl-sw wl-tr-test"></span> by a test · <span class="wl-sw wl-tr-tick"></span> by your tick · <span class="wl-sw wl-tr-noTest"></span> with no test of its own · <span class="wl-sw wl-tr-reprove"></span> to be proven again.</p><p>The page only shows. To change anything, tell an agent.</p>' : '') + '</section>';
@@ -4447,6 +4455,10 @@ function wlSheet(D, what) {
   if (kind === 'grew') {
     const rows = wlGrewRows(D, null), top = rows.length ? rows[0].secs : 0;
     return '<div class="wl-kind">What grew the most · ' + esc(wlIn()) + '</div><div class="wl-big">Cards you ordered, ranked by the agent time of everything that grew from them</div>' + (rows.length ? rows.map((r) => wlGrewRow(D, r, top)).join('') : '<p class="wl-none">Nothing grew from your cards in this period.</p>');
+  }
+  if (kind === 'tags') {
+    const others = wlOpenTags(D).filter((t) => !t.engine);
+    return '<div class="wl-kind">Other open tags</div><div class="wl-big">' + (others.length ? wlN(others.length, 'open tag', 'open tags') + ' with a title' : 'No other open tag') + '</div>' + others.map((t) => '<button type="button" class="wl-row" data-act="wlsheet" data-arg="tag:' + esc(t.tag) + '"><b>' + esc(t.tag) + '</b><span class="wl-row-t">' + esc(t.title) + '</span><span class="wl-at">' + t.done + '/' + t.total + '</span></button>').join('');
   }
   if (kind === 'tag') {
     const t = (D.st.tags || []).find((x) => x.tag === arg) || { tag: arg, title: arg, done: 0, total: 0 };
