@@ -408,15 +408,15 @@ export function stats(ctx) {
   const agents = {};
   for (const a of b.agents.values()) {
     const k = `${a.role} ${a.model ?? '?'}`;
-    const s = (agents[k] ??= { count: 0, secs: 0, tokens: 0, cost: 0 });
+    const s = (agents[k] ??= { count: 0, secs: 0, tokens: null, cost: null });
     s.count++;
     s.secs += a.secs ?? 0;
     if (a.usage) {
-      s.tokens += (a.usage.input ?? 0) + (a.usage.output ?? 0);
-      s.cost += a.usage.cost ?? 0;
+      s.tokens = (s.tokens ?? 0) + (a.usage.input ?? 0) + (a.usage.output ?? 0);
+      s.cost = (s.cost ?? 0) + (a.usage.cost ?? 0);
     }
   }
-  for (const s of Object.values(agents)) s.cost = Math.round(s.cost * 10000) / 10000;
+  for (const s of Object.values(agents)) if (s.cost != null) s.cost = Math.round(s.cost * 10000) / 10000;
   const writes = {};
   for (const e of b.events) {
     const role = e.by === 'owner' ? 'owner' : e.by === 'engine' ? 'engine' : e.by === 'lead' ? 'lead' : /^w/.test(e.by) ? 'worker' : /^r/.test(e.by) ? 'reviewer' : e.by;
