@@ -7,6 +7,7 @@ import { criterionText } from './input.mjs';
 import { oneRef } from './refs.mjs';
 import { touchOf } from './changes.mjs';
 import { placesOf } from './requirements.mjs';
+import { changedSinceAgreed } from './state.mjs';
 import { Refusal, UsageError, cut, plural, localDay, stopGroup } from './util.mjs';
 
 const PRUNINGS = 40;
@@ -212,16 +213,18 @@ const QUESTION_KINDS = {
   taste: "How something looks or feels, which only a person's eyes can judge, or something only the owner can do himself",
   conflict: 'Two goals or rules of the owner cannot both hold here, and one of them has to give way',
   meaning: 'What the owner meant by a rule or by his words, when they can be read in two ways that lead to different results',
+  authority: "who may decide, approve or agree something in the owner's place: giving an agent or a session a right that only his own words have today, or taking one back",
   technical: 'How to build, test, order, prove or repair something; which of several workable ways to take; replacing a faulty check by one that guards the same thing',
   defect: 'Whether or when to fix a fault in something already ordered',
   process: 'How the agents work the board: retry, wait, take over, who answers, a stalled piece of work',
 };
 const OWNER_WHY = {
   product: 'it changes what the product does', scope: 'it changes what goes into a release or when', outward: 'it goes out or cannot be taken back', protection: 'it leaves less guarded than before',
-  resources: 'it uses your machine, subscription or time', taste: 'only your eye can judge it', conflict: 'two of your rules cannot both hold', meaning: 'your words can be read two ways',
+  resources: 'it uses your machine, subscription or time', taste: 'only your eye can judge it', conflict: 'two of your rules cannot both hold', meaning: 'your words can be read two ways', authority: 'who may decide in your place',
 };
 const AGENT_WHY = { technical: 'a choice of how to build, test or repair', defect: 'a choice of when to fix a fault in what you ordered', process: 'a choice of how the agents work the board' };
 export const READINGS = { hard: 'yours and hard to undo', easy: 'yours and easy to undo', agent: 'an agent could decide this' };
+const AGREEMENT = { kind: 'agreement', why: 'only your words agree a requirement here' };
 
 const ownerSaid = (d) => d.by === 'owner' && !!d.words;
 const notOneCard = (d) => !(d.scope ?? []).length || d.scope.some((s) => !s.startsWith('card:') && s !== 'once');
@@ -272,20 +275,28 @@ export function siftQuestion(ctx, q) {
 const yesOf = (a) => (a ? (a.choice === 'yes' ? a.p ?? 1 : 1 - (a.p ?? 1)) : null);
 const pointed = (a, at) => (a && a.choice !== 'none' && (a.p ?? 1) >= at ? a.choice : null);
 
+// a requirement that waits to be agreed, in a branch where only the owner's words agree one: a question that holds it is his, whatever the model answers
+const waitsToBeAgreed = (c) => c.kind === 'requirement' && c.mark !== 'dropped' && (!c.accepted || changedSinceAgreed(c));
+const agreedByOwnerOnly = (b, q) => b.heldCards(q).some((c) => waitsToBeAgreed(c) && b.branchSetting(c).setting !== 'decide');
+
 // the reading of one call, from its answers alone: a question asked before counts only once it was answered before this call
-function readingOf(b, e) {
+function readingOf(b, e, q) {
+  if (q && agreedByOwnerOnly(b, q)) return { reading: 'hard', kind: AGREEMENT.kind, why: AGREEMENT.why, same: null };
   const a = e.answers ?? {};
   const kind = a.kind?.choice;
   if (!kind) return null;
   const agent = (why) => ({ reading: 'agent', kind, why, same: null });
   if (!(kind in OWNER_WHY)) return agent(AGENT_WHY[kind] ?? `a ${kind} choice`);
-  if ((yesOf(a.differ) ?? 1) < CUT.differ) return agent('you would not notice the difference');
+  // a right that only his words give is his, whatever the differ and undo answers say
+  const gives = kind === 'authority';
+  if (!gives && (yesOf(a.differ) ?? 1) < CUT.differ) return agent('you would not notice the difference');
   const rule = pointed(a.rule, CUT.rule) ?? pointed(a.prior, CUT.prior);
   if (rule) return agent(`${rule} already answers it`);
   const same = pointed(a.same, CUT.same);
   const before = same ? b.findLabel?.(parseLabel(same)) : null;
   if (before?.answer && !before.answer.rewritten && before.answer.n < e.n) return agent(`asked before as ${same}`);
-  return { reading: (yesOf(a.undo) ?? 0) < CUT.undo ? 'hard' : 'easy', kind, why: OWNER_WHY[kind], same: before ? before.id : null };
+  const hard = gives || (yesOf(a.undo) ?? 0) < CUT.undo;
+  return { reading: hard ? 'hard' : 'easy', kind, why: OWNER_WHY[kind], same: before ? before.id : null };
 }
 
 const readingText = (r, matter = []) => `${READINGS[r.reading]} · ${r.kind}: ${r.why}${matter.length ? `; the same matter as ${matter.join(' ')}` : ''}`;
@@ -295,7 +306,7 @@ function lastQuestionSift(b, q) {
 }
 
 export function questionReading(b, q, e = lastQuestionSift(b, q)) {
-  const r = e ? readingOf(b, e) : null;
+  const r = e ? readingOf(b, e, q) : null;
   return r ? { ...r, text: readingText(r), at: e.at, tokens: e.tokens } : null;
 }
 
@@ -304,7 +315,7 @@ export function waitingReadings(b, qs) {
   const read = new Map();
   for (const q of qs) {
     const e = lastQuestionSift(b, q);
-    const r = e ? readingOf(b, e) : null;
+    const r = e ? readingOf(b, e, q) : null;
     if (r) read.set(q.id, { q, r, e });
   }
   const up = new Map([...read.keys()].map((id) => [id, id]));
@@ -383,7 +394,7 @@ function questionText(b, e, on) {
   const waiting = b.ownerQuestions();
   const shown = waiting.some((q) => q.id === on) ? waitingReadings(b, waiting).get(on) : null;
   if (shown && lastQuestionSift(b, b.questions.get(on)) === e) return shown.text;
-  const r = readingOf(b, e);
+  const r = readingOf(b, e, b.questions.get(on));
   return r ? readingText(r) : 'no answer it can show';
 }
 

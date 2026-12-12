@@ -862,14 +862,16 @@ test('t3-workflow: a worker whose wrapper a restart ended while T3 still has its
   assert.equal(resumed[0].agent, of(e, 'agent.start')[0].id);
   assert.equal(of(e, 'agent.start').length, 1, 'no new agent');
   assert.ok(!of(e, 'agent.end').some((x) => x.state === 'lost'), 'no lost end');
-  await drive(e, () => e.json(['show', '1']).column === 'done' && of(e, 'agent.end').length === 1, 'the landing').catch((err) => {
+  const worker = of(e, 'agent.start')[0].id;
+  const end = () => of(e, 'agent.end').find((x) => x.agent === worker);
+  await drive(e, () => e.json(['show', '1']).column === 'done' && end(), 'the landing').catch((err) => {
     throw new Error(`${err.message}\n\n${restartTrail(e, t)}`);
   });
   assert.ok(t.calls().some((c) => c.join(' ') === `thread send ${thread} - --wait --json`), 'the same thread is sent a message and waited on');
   assert.deepEqual(sent(t).map((x) => x.thread), [thread]);
   assert.match(sent(t)[0].message, /^Minions here\. The machine restarted while you worked/);
   assert.deepEqual(of(e, 'agent.start').filter((a) => a.role === 'worker').map((a) => a.attempt), [1], 'the same agent, its first attempt');
-  assert.equal(of(e, 'agent.end')[0].state, 'done');
+  assert.equal(end().state, 'done');
   assert.equal(t.starts().filter((x) => /brief B1\b/.test(x.payload.prompt)).length, 1, 'T3 started one thread for B1');
   assert.match(agentLog(e, 1), /^\{"minions":"resume","agent":"A1","thread":"workflow:run-minions-/m);
 }));
