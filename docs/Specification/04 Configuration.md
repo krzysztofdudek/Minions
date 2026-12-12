@@ -124,7 +124,7 @@ The name `owner` is refused as the name of a worker or a reviewer.
 
 ### 4.2 The decision model
 
-A project may turn on a decision model: a cheap model that sifts what a finding, a change and a source say, so the lead or the owner decides faster.
+A project may turn on a decision model: a cheap model that sifts what a finding, a change, a source and a question to the owner say, so the lead or the owner decides faster.
 It is off by default, and everything else works the same without it.
 Turned on, its answers create, close and change no work: they are recorded and shown as `sifted`, a kind of evidence of their own that is never drawn as seen or failed and never counts as proof (3.4, 7.2, 10).
 
@@ -139,10 +139,27 @@ An answer whose choice is not one of its question's answers is left out; `"token
 A command that ends with another exit code, prints no such object, answers no question or takes longer than `sift.timeout` gives no answer, and that call is recorded too, with why.
 Each call is one `sift` event with its token count (3.4); `stats` adds them up (9).
 
-It does five things, each where the work meets it:
+It does six things, each where the work meets it:
 
 - a finding that names and quotes what it breaks or argues with (6.2, 7.5, 7.6): does the quote cover the finding (`covers`, `misses`);
 - every finding that is not closed under a pruning: does it fall under one of the prunings in force, the newest 40 (`under`, `apart`); the tool's own closing of a finding under a pruning (7.6) does not change;
 - a change above (6.1): which agreed requirements outside what it touches it may also turn stale, the first 80 by number (`unrelated`, `agrees`, `stale`);
 - a new copy of a source (`source`, 7.2): under which requirement each line not decomposed yet belongs, up to 80 lines and the newest 40 requirements (`R<n>`, or `none`);
-- on request, `sift <requirement>` (7.2): each file of its places in code (6.1), as the target branch holds it, against each of its criteria (`unrelated`, `holds`, `contradicts`); a file over 512 KB or one that is not text is skipped.
+- on request, `sift <requirement>` (7.2): each file of its places in code (6.1), as the target branch holds it, against each of its criteria (`unrelated`, `holds`, `contradicts`); a file over 512 KB or one that is not text is skipped;
+- a question an agent asks the owner (`ask`, 7.2), as it is filed: it reads whether the question is his to decide (below).
+
+The reading of a question comes from a trial on 680 questions of one board, where agents had sent the owner 222 questions in eight days and he answered 119 of them with one sentence for many at once.
+The state holds the owner's rules in force that are not about one card (the newest 40, as rules with his words), his newest 60 decisions of any scope, the newest 50 questions asked before, then the question, its context, its options, the recommended one and its card.
+One call asks six questions:
+
+- `kind`: what the question decides: `product` (what the product does or shows), `scope` (what goes into a release, when, or which work comes first), `outward` (something that leaves the machine or cannot be undone), `protection` (less guarded than before), `resources` (his machine, subscription or time), `taste` (what only his eyes can judge, or only he can do), `conflict` (two of his goals or rules cannot both hold), `meaning` (his words read two ways); or `technical`, `defect` and `process` (how to build, fix or work the board);
+- `differ` (`yes`, `no`): would the options lead to a product, a cost or a risk he would notice as different;
+- `undo` (`yes`, `no`): could an agent's choice be undone later in one step with nothing lost;
+- `rule` (`D<n>` among those rules, or `none`; asked only when there is one): does one of them already give the answer;
+- `prior` (`D<n>` among those decisions, or `none`; asked only when there is one): has he already decided this very matter;
+- `same` (`Q<n>` among those questions, or `none`; asked only when there is one): does it ask for the same decision about the same thing.
+
+A question is his when its kind is one of the first eight, `differ` is `yes` at 0.5 or more, `rule` names none at 0.7 or more, `prior` none at 0.6 or more, and `same` names no question at 0.6 or more that was answered before the call; his question is hard to undo when `undo` is `yes` under 0.5.
+So it reads `yours and hard to undo` or `yours and easy to undo`, with the kind and why (`· outward: it goes out or cannot be taken back`), or `an agent could decide this`, with the kind and the first reason that holds: the kind is not his (`· technical: a choice of how to build, test or repair`), `you would not notice the difference`, `D<n> already answers it`, `asked before as Q<n>`.
+Among the questions waiting on him, those of one matter (joined by `same` at 0.6 or more, or his, on the same card and of the same kind) take the hardest reading of the matter and name the others (`; the same matter as Q12`).
+The reading decides nothing: the question is filed either way, and the lead or the owner acts. Moving the `differ` cut to 0.4 or 0.6 moved the questions waiting on him in the trial by at most one; moving the `undo` cut did more, so both stay at 0.5.

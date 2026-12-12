@@ -40,7 +40,7 @@ export const SYNC_LIMIT = 300;
 
 const BOARD_PARTS = [
   'app', '$', '$$', 'CARD_LABEL', 'cno', 'esc', 'MAC', 'MOD', 'IC', 'ic', 'pad', 'ms', 'now', 'clock', 'MONTHS', 'dayLabel', 'sameDay', 'exact', 'ago', 'tm', 'plural', 'cap',
-  'PR_PATH', 'prNo', 'prName', 'webUrl', 'cardsTag', 'cardsWord', 'sessionLeads', 'queueItem', 'ownItem', 'stopItems', 'turnOrder',
+  'PR_PATH', 'prNo', 'prName', 'webUrl', 'cardsTag', 'cardsWord', 'sessionLeads', 'queueItem', 'ownItem', 'stopItems', 'hardRead', 'turnOrder', 'tok', 'ev', 'SIFT_CAP', 'siftedList', 'readHtml',
   'KIND', 'kindOf', 'itemName', 'itemTitle', 'waitsWord', 'sinceWord', 'sayHtml', 'meanwhileText', 'whyHtml', 'optionsHtml', 'lookHtmlOf', 'stageHtml', 'foldHtml', 'putOffHtml', 'viaWord', 'todayHtml',
   'lookHtml', 'lookItem', 'sinceMoment', 'sinceWords', 'titleOf', 'whoText', 'heldText', 'boardLine', 'waitRow',
   'plain', 'whyNot', 'noteTimer', 'note', 'hideNote', 'HAND', 'fingerOn', 'handBusy', 'announce',
@@ -105,8 +105,8 @@ function itemId(w) {
 function boardItems(ctx, b, key, name) {
   const byNo = cardIndex(b);
   const roles = roleNames(b);
-  const asked = ownerItems(ctx).map(({ kind, item, label, name, say, tick, title, default: def, options, parts, since, holds: held, cards, by, card, url, base, look, lookParts, branch, why, plains, touches, needs, waitsFor, cause }) => (
-    { kind, item, label, name, say, tick, title, default: def, options, ...(kind === 'question' ? { parts } : { url, base, look, lookParts, branch }),...(kind === 'idea' ? { why, plains } : {}), ...(kind === 'change' ? { touches } : {}), ...(kind === 'reprove' ? { needs, waitsFor, cause } : {}), since, holds: held, cards, by, card }
+  const asked = ownerItems(ctx).map(({ kind, item, label, name, say, tick, title, default: def, options, parts, sifted, since, holds: held, cards, by, card, url, base, look, lookParts, branch, why, plains, touches, needs, waitsFor, cause }) => (
+    { kind, item, label, name, say, tick, title, default: def, options, ...(kind === 'question' ? { parts, ...(sifted ? { sifted } : {}) } : { url, base, look, lookParts, branch }),...(kind === 'idea' ? { why, plains } : {}), ...(kind === 'change' ? { touches } : {}), ...(kind === 'reprove' ? { needs, waitsFor, cause } : {}), since, holds: held, cards, by, card }
   ));
   const own = ownJson(b).map((t) => ({
     kind: 'task', item: String(t.no), label: String(t.no), name: t.name, say: t.say, title: t.title, plain: t.plain, why: t.why, proposed: t.proposed, since: t.since,
