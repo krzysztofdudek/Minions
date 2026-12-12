@@ -2967,7 +2967,7 @@ function treeCardWords(c) {
   const tags = ((((M() || {}).st || {}).board || {}).engineTags || []).join(' ');
   const words = [];
   if (c.words) words.push('<div class="words"><q>' + esc(c.words) + '</q><small>your words when you filed it, ' + esc(viaWord(c.via)) + '</small></div>');
-  (c.returns || []).forEach((r) => words.push('<div class="words"><q>' + esc(r.words) + '</q><small>you sent it back · ' + tc(r.at) + '</small></div>'));
+  (c.returns || []).forEach((r) => words.push(r.by === 'owner' ? '<div class="words"><q>' + esc(r.words ?? r.why) + '</q><small>you sent it back · ' + tc(r.at) + '</small></div>' : '<div class="words"><span>sent back: ' + esc(r.why ?? r.words) + '</span><small>' + tc(r.at) + '</small></div>'));
   const more = (c.accepted && c.column !== 'owner' && c.for !== 'owner' ? '<p class="muted" style="font-size:12px;margin-top:8px">' + (c.column === 'ready' ? 'In Ready by: ' : 'Let into Ready by: ') + esc(c.accepted === 'owner' ? 'you' : c.accepted) + '</p>' : c.column === 'ideas' || c.column === 'considering' ? '<p class="muted" style="font-size:12px;margin-top:8px">Not accepted: nobody works it until you do.</p>' : '') + (c.considered ? '<p class="muted" style="font-size:12px;margin-top:4px" data-k="card-considered">' + esc(c.considered.replace(/^considered /, 'In consideration ')) + '</p>' : '') + (c.outside ? '<p class="muted" style="font-size:12px;margin-top:4px" data-k="card-holder">' + esc("Waits outside the engine's tags" + (tags ? ': ' + tags : '')) + '</p>' : c.holder ? '<p class="muted" style="font-size:12px;margin-top:4px" data-k="card-holder">Held by: ' + esc(c.holder.text) + '</p>' : '');
   return words.length || more ? '<section data-k="t-words">' + words.join('') + more + '</section>' : '';
 }
