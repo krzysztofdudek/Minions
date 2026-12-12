@@ -304,3 +304,30 @@ test('The wall keeps its shape on a board with a 300-character line for the owne
     await stopServer(e, child);
   }
 }));
+
+test('A requirement reworded after a card cut from it was done says on its sheet that the card was built to its earlier text, and the card\'s sheet says so too', { skip }, withEnv({ git: false }, async (e) => {
+  e.ok(['init', 'An invoicing shop', ...words]);
+  e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[see] an invoice shows it', '--doc', '-', ...words], { input: '# Tax\nThe rate is 23%.\n' });
+  e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', ...words]);
+  e.ok(['add', 'the tax total', '--from', '1', '--c', '[see] ok', ...words]);
+  e.ok(['done', '2', '--note', 'built']);
+  e.ok(['see', '2', '--note', 'looked', '--by', 'tester']);
+  e.ok(['edit', '1', '--doc', '-', '--words', 'the new rate holds'], { input: '# Tax\nThe rate is 8%.\n' });
+  const { child, url } = await serve(e);
+  const { browser, page, errors } = await open(url);
+  try {
+    const sheet = async (no) => {
+      await page.goto('about:blank');
+      await page.goto(url + '#/wall?open=card:' + no);
+      await page.waitForSelector('[data-k="wl-d-card"]', { timeout: 15000 });
+      return page.evaluate(() => [...document.querySelectorAll('[data-k^="wl-d-earlier"]')].map((x) => x.textContent));
+    };
+    assert.deepEqual(await sheet(1), ['Card 2 was built to its earlier text, until someone confirms it.']);
+    assert.deepEqual(await sheet(2), ['Built to the earlier text of requirement 1, until someone confirms it.']);
+    assert.deepEqual(await sheet(3), [], 'a card not done before the change says nothing of it');
+    assert.deepEqual(errors, [], 'the page met no error');
+  } finally {
+    await browser.close();
+    await stopServer(e, child);
+  }
+}));

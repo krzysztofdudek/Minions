@@ -161,6 +161,7 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .wl-h span { color: var(--gray); margin-left: 4px; }
 .wl-sentence { margin: 0 0 8px; line-height: 1.45; }
 .wl-sub { margin: 0 0 8px; font-size: 12px; line-height: 1.45; color: var(--gray); }
+.wl-warn { margin: 0 0 8px; line-height: 1.45; color: var(--gold); }
 .wl-row { flex-wrap: wrap; align-items: baseline; gap: 2px 8px; line-height: 1.35; }
 .wl-row b { flex: none; font-family: var(--mono, ui-monospace, monospace); color: var(--gold); font-size: 12px; }
 .wl-row-t { flex: 1 1 200px; min-width: 0; }
@@ -201,7 +202,7 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .wl-q { font-style: italic; }
 .wl-sheet-body .wl-sec:first-child { margin-top: 8px; }
 #app .toast, #app .layer { position: fixed; }
-.dl-list { list-style: none; padding: 0; margin: 0; }
+.dl-list ul { list-style: none; padding: 0; margin: 0; }
 .dl-row { display: flex; flex-wrap: wrap; gap: 2px 8px; padding: 8px 0; border-top: 1px solid var(--border); line-height: 1.35; }
 .dl-what { color: var(--gold-dim); font-weight: 600; }
 .dl-card { flex-basis: 100%; overflow-wrap: anywhere; }
@@ -871,6 +872,14 @@ function wlReq(c) {
     ((c.criteria || []).length ? '<ol class="wl-crit">' + c.criteria.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ol>' : '<p class="wl-sub">No criteria of its own.</p>') +
     ((c.sources || []).length ? '<div class="wl-h" style="margin-top:12px">Sources</div>' + c.sources.map((x) => '<p data-k="wl-d-source">' + esc(x.ref + (x.lines ? ', ' + x.lines : '')) + '</p>').join('') : '');
 }
+function wlEarlier(D, no) {
+  const reqs = D.st.requirements || [], n = Number(no);
+  const built = ((reqs.find((q) => q.no === n) || {}).cut || []).filter((c) => c.earlier).map((c) => c.no);
+  const early = reqs.filter((q) => (q.cut || []).some((c) => c.no === n && c.earlier)).map((q) => q.no);
+  const t = built.length ? (built.length === 1 ? 'Card ' + built[0] + ' was built to its earlier text, until someone confirms it.' : 'Cards ' + built.join(', ') + ' were built to its earlier text, until someone confirms them.') : '';
+  const u = early.length ? 'Built to the earlier text of requirement ' + early.join(', ') + ', until someone confirms it.' : '';
+  return (t ? '<p class="wl-warn" data-k="wl-d-earlier">' + esc(t) + '</p>' : '') + (u ? '<p class="wl-warn" data-k="wl-d-earlier-of">' + esc(u) + '</p>' : '');
+}
 const wlNone = (D) => ({ ...D.br.none, no: 'none', plain: 'No place yet', isTop: true, under: [], requirements: {} });
 function vWall() {
   const D = wlData();
@@ -906,7 +915,7 @@ function dayIntakeHtml(i) {
     (r.say ? '<span class="dl-say-to" data-k="dl-undo-' + esc(r.label) + '">to undo: <code>' + esc(r.say) + '</code></span>' : '') + '</li>').join('');
   const rows = i.cards.map((c) => '<li class="dl-row" data-k="dl-' + c.no + '"><span class="dl-what">' + did[c.did] + '</span><span class="dl-card">card ' + c.no + ' · ' + esc(c.title) + '</span>' +
     (c.undo ? '<span class="dl-say-to" data-k="dl-undo-' + c.no + '">to undo: <code>' + esc(c.no + ': ' + (c.undo === 'drop' ? 'drop' : 'bring back')) + '</code></span>' : '') + '</li>').join('') + ruleRows;
-  return '<section class="wl-sec dayline" aria-labelledby="dl-h" data-k="wl-day"><h2 class="wl-h" id="dl-h">' + esc(i.label) + '</h2><ul class="dl-list">' + rows + '</ul>' + i.lines.map((l) => '<p class="dl-say">' + esc(l.text) + '</p>').join('') + '</section>';
+  return '<section class="wl-sec dayline" aria-labelledby="dl-h" data-k="wl-day"><h2 class="wl-h" id="dl-h">' + esc(i.label) + '</h2><div class="dl-list"><ul class="olist">' + rows + '</ul>' + i.lines.map((l) => '<p class="dl-say">' + esc(l.text) + '</p>').join('') + '</div></section>';
 }
 function wlAnswered(list) {
   if (!list.length) return '';
@@ -921,7 +930,7 @@ function wlSheet(D, what) {
     return '<div class="wl-d" data-k="wl-d-card"><div class="wl-kind">' + esc(c.kind === 'requirement' ? 'Requirement ' + arg : 'Card ' + arg) + '</div><div class="wl-big">' + esc(c.plain || c.title) + '</div>' +
       (c.plain && c.title ? '<p class="wl-sub">For agents: ' + esc(c.title) + '</p>' : '') +
       (c.column ? '<p>State: ' + esc(c.column) + '</p>' : '') + (c.by ? '<p>Filed by ' + esc(c.by) + (c.at ? ', ' + esc(wlWhen(c.at)) : '') + ((c.from || []).length ? ', from ' + c.from.join(', ') : '') + (c.grown ? '; it grew from other work' : '; you ordered it') + '</p>' : '') +
-      '<p>' + esc(where) + '</p>' + (c.kind === 'requirement' ? wlReq(c) : '') + (fam.length ? '<div class="wl-h" style="margin-top:12px" data-k="wl-d-family">What grew from it<span>' + fam.length + '</span></div>' + fam.slice(0, WL_FAMILY).join('') + (fam.length > WL_FAMILY ? (WL.open['fam:' + arg] ? fam.slice(WL_FAMILY).join('') : '') + wlFold('fam:' + arg, WL.open['fam:' + arg] ? 'Fewer' : (fam.length - WL_FAMILY) + ' more') : '') : '') +
+      '<p>' + esc(where) + '</p>' + wlEarlier(D, arg) + (c.kind === 'requirement' ? wlReq(c) : '') + (fam.length ? '<div class="wl-h" style="margin-top:12px" data-k="wl-d-family">What grew from it<span>' + fam.length + '</span></div>' + fam.slice(0, WL_FAMILY).join('') + (fam.length > WL_FAMILY ? (WL.open['fam:' + arg] ? fam.slice(WL_FAMILY).join('') : '') + wlFold('fam:' + arg, WL.open['fam:' + arg] ? 'Fewer' : (fam.length - WL_FAMILY) + ' more') : '') : '') +
       '<p class="wl-sub">To change it, tell an agent, naming ' + esc(arg) + '.</p></div>';
   }
   if (kind === 'matter') {
