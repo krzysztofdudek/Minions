@@ -6,7 +6,7 @@ import { withEnv, script, commitFile, codeOf, parts, probeScript } from './helpe
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { openLead } from '../lib/briefs.mjs';
-import { plainProblem, readsEnglish } from '../lib/plain.mjs';
+import { plainProblem, readsEnglish, ownerReadsEnglish } from '../lib/plain.mjs';
 import { append } from '../lib/store.mjs';
 import { boardSummary } from '../lib/hub.mjs';
 
@@ -263,6 +263,7 @@ test('the labels a clone that does not drive the board gives are refused as a nu
 });
 
 test('short English sentences, also with an accented word or a foreign quote, read as English; words English shares with other languages do not make a sentence English', () => {
-  for (const said of ['add dark mode toggle to settings page', 'fix login bug on Safari first', 'looks good, go ahead', 'ship it as soon as possible', 'fix the café page layout', 'don’t touch the billing module', 'we are done for today', 'move “Zażółć gęślą jaźń” to the top']) assert.equal(readsEnglish(said), true, said);
+  for (const said of ['add dark mode toggle to settings page', 'fix login bug on Safari first', 'looks good, go ahead', 'ship it as soon as possible', 'fix the café page layout', 'don’t touch the billing module', 'we are done for today', 'move “Zażółć gęślą jaźń” to the top', 'I deploy it myself', 'Each invoice gets its own number']) assert.equal(readsEnglish(said), true, said);
+  assert.equal(ownerReadsEnglish({ ownerActs: [{ words: 'I deploy it myself', via: 'chat' }] }), true);
   for (const said of ['Bitte macht das schneller fertig', 'das ist gut so, weiter', 'zrob to do jutra', 'dzial IT musi to zatwierdzic', 'my to zrobimy by go nie bylo', 'la page a un bug', 'het is een test of niet', 'vi har brug for at se den', 'Сделай это до завтра', 'zmien napis "Add new card" na polski', 'Zmień napis Add a new card na polski, żeby było jasne']) assert.equal(readsEnglish(said), false, said);
 });
