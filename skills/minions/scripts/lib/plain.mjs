@@ -95,6 +95,14 @@ const ENGLISH = new Set(`the and that this these those with you your our they th
 const SHARED = new Set(`a an i to in on as do no go so me we my by it is are be of or for has have at all one can let must not but just up out off over under
   will was see set put run any too open show fix ship start stop still update card cards`.split(/\s+/));
 
+// NOT_ENGLISH holds words of the languages an owner most often writes in, typed without their accents, that are not English words: a sentence with none of ENGLISH reads as English only without any of them.
+const NOT_ENGLISH = new Set(`nie jest sie na w z ze za od jak tak tam juz tez tego tej ktory ktora ktore jutro jutra dzis dzisiaj bylo byc byl byla sa musi musisz mozna moze gdy kiedy
+  tylko wiec oraz lub albo dla przy nad bez jako sobie mnie jej wam wy oni ona ono zrob zrobic zrobimy zrobi dodaj usun zmien popraw napraw sprawdz pokaz daj wez odpal zostaw niech tutaj
+  der das und ist nicht ein eine einen einem ich du wir ihr sie es mit von zu auf fur bitte aber oder auch noch schon nur wie wenn dann dass des zum zur kein keine sehr jetzt
+  alles nichts geht gibt lass lassen passt mach macht machen nach wird sind habe haben kann muss soll sollte wieder weiter het een niet en ik je wij zij maar ook nog wel geen voor naar zijn wordt moet deze dit kun kunnen graag maak maken
+  har jeg og ikke det skal vil hvad brug att och inte jag ska gjort le la les une un pas avec dans sur ce cette qui que il elle nous vous ils mais ou oui faire fais merci rien
+  los las por para una uno nada todo del pero muy esto esta este hacer haz gracias gli che di sono questo fai grazie uma nao isso obrigado voce fazer faz`.split(/\s+/));
+
 const QUOTED = /"[^"]*"|“[^”]*”|„[^”“"]*[”“"]|«[^»]*»|`[^`]*`/g;
 
 export function readsEnglish(said) {
@@ -105,7 +113,8 @@ export function readsEnglish(said) {
   const sure = words.filter((w) => ENGLISH.has(w) || /[a-z](?:n't|'re|'ll|'ve)$/.test(w)).length;
   const hits = sure + words.filter((w) => SHARED.has(w)).length;
   const foreign = words.filter((w) => /[^a-z']/.test(w)).length;
-  return sure > 0 && hits * 4 >= words.length && hits >= foreign * 2;
+  if (sure > 0) return hits * 4 >= words.length && hits >= foreign * 2;
+  return !foreign && hits * 4 >= words.length && !words.some((w) => NOT_ENGLISH.has(w) || /rz|sz|cz/.test(w));
 }
 
 export function ownerReadsEnglish(b) {
