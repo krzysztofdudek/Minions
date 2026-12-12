@@ -410,7 +410,7 @@ export function cmdRequirements(ctx) {
 function deliveredWords(d) {
   if (!d?.delivered) return '';
   const at = (m) => `${m.day}${m.commit ? ` at ${m.commit.slice(0, 7)}` : ''}`;
-  return ` on ${at(d.delivered)}${d.reprove ? `, to re-prove since ${d.reprove.batch ?? 'a landing'}` : d.reproven ? `, proven again on ${at(d.reproven)}` : ''}`;
+  return ` on ${at(d.delivered)}${d.reprove ? `, to re-prove since ${d.reprove.under ? `requirement ${d.reprove.under.join(' ')} under it` : d.reprove.batch ?? 'a landing'}` : d.reproven ? `, proven again on ${at(d.reproven)}` : ''}`;
 }
 
 function testsWords(d) {
@@ -478,7 +478,7 @@ function placesWith(b, r, delivered, logs) {
 // A requirement the change's own cards came from is left out: their landing counts in its proof already.
 export function reachedRequirements(ctx, { repo = null, cards = [], files = null, at = null }) {
   const b = ctx.board();
-  const reqs = [...b.cards.values()].filter((c) => c.kind === 'requirement' && b.column(c) === 'delivered');
+  const reqs = [...b.cards.values()].filter((c) => c.kind === 'requirement' && b.column(c) === 'delivered' && !b.requirementState(c).holds);
   if (!reqs.length) return [];
   const own = new Set(cards.flatMap((c) => [...b.lineage(c)]));
   const logs = logsOf(ctx, at ? new Map([[repo ?? null, at]]) : new Map());
