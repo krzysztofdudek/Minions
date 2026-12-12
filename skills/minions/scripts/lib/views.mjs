@@ -1609,7 +1609,7 @@ export function gate(ctx, tag) {
   };
   const tipRuns = new Map();
   for (const c of tip ? b.config.checks() : []) {
-    const atTip = () => ctx.board().lastRun((x) => x.check === c.name && !x.probe && x.state === 'done' && x.commit === tip && !x.dirty);
+    const atTip = () => ctx.board().lastRun((x) => x.check === c.name && !x.probe && x.configured && x.state === 'done' && x.commit === tip && !x.dirty);
     if (!atTip() && checkout()) runCommand(ctx, { check: c.name, cmd: c.cmd, cwd: tc, where: 'target', repo: null, timeout: c.timeout, exclusive: c.exclusive, retries: c.retries });
     const r = atTip();
     if (r) tipRuns.set(c.name, r);
