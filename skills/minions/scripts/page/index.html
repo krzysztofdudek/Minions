@@ -4349,7 +4349,8 @@ function wlSections(D, key) {
   const red = P.red.filter((r) => !from || r.at >= from);
   const cards = new Set([...P.wait.map((w) => w.card), ...P.live.map((a) => a.card), ...P.faults, ...P.ready, ...P.history]);
   const past = P.done + P.dropped + P.away;
-  return sec('Waits on you', P.wait.length, P.wait.map((w) => wlRow(D, w.card, w.name + ': ' + w.title)).join('')) +
+  const waitExtra = (w) => { const line = wlLine(D, w.card); return line && String(w.title ?? '').includes(line) ? null : w.name + ': ' + w.title; };
+  return sec('Waits on you', P.wait.length, P.wait.map((w) => wlRow(D, w.card, waitExtra(w))).join('')) +
     sec('At work', P.live.length, P.live.map((a) => wlRow(D, a.card, a.role + ' ' + a.agent + (a.model ? ' (' + a.model + ')' : '') + ' · since ' + wlWhen(a.since) + ' · ' + a.on)).join('')) +
     sec('Went red · ' + wlIn(), red.length, red.map((r) => wlRow(D, r.card, r.probe + ' went red ' + wlWhen(r.at))).join('')) +
     wlDecided(D, cards) + wlGrew(D, key) +
