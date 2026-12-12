@@ -137,3 +137,36 @@ test('The board page opens on the wall; at 390 px, for each period, its tiles, a
     await stopServer(e, child);
   }
 }));
+
+// the owner's line of the top branch is 300 characters, and six tags are open, each with a card of its own
+const LONG = 'Every amount the shop shows, sends or keeps adds up to the cent, on every invoice, receipt, refund and monthly statement it makes, under every rounding rule, discount and currency the shop uses, and it tells the customer in plain words, on the same page, when a total cannot be made to add up at all.';
+
+function longBoard(e) {
+  assert.equal(LONG.length, 300);
+  e.ok(['init', 'An invoicing shop', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, ...words]);
+  e.ok(['set', 'land.auto', 'false', ...words]);
+  e.ok(['add', 'money is right', '--kind', 'requirement', '--plain', LONG, ...words]);
+  e.ok(['add', 'totals add up', '--kind', 'requirement', '--from', '1', '--plain', 'Totals add up.', '--why', 'customers stop trusting a shop whose totals are off', '--c', '[owner] totals add up', ...words]);
+  for (let n = 1; n <= 6; n++) {
+    e.ok(['tag', `rel${n}`, '--title', `Release ${n}`, ...words]);
+    e.ok(['add', `shop part ${n}`, '--tag', `rel${n}`, '--plain', 'A part of the shop ships.', ...words]);
+  }
+}
+
+test('The wall keeps its shape on a board with a 300-character line for the owner and six open tags: at 390 px every tile is under 160 px high and the header under 130 px', { skip }, withEnv({}, async (e) => {
+  longBoard(e);
+  const { child, url } = await serve(e);
+  const { browser, page, errors } = await open(url);
+  try {
+    await page.goto(url);
+    await page.waitForSelector('[data-k="wl-tiles"] .wl-tile', { timeout: 15000 }).catch(async () => assert.fail(`no tiles: ${errors.join('\n')}\n${(await page.content()).slice(0, 3000)}`));
+    const tiles = await page.$$eval('[data-k="wl-tiles"] .wl-tile', (l) => l.map((x) => Math.round(x.getBoundingClientRect().height)));
+    assert.ok(tiles.every((h) => h < 160), `every tile is under 160 px high: ${tiles}`);
+    const head = Math.round(await page.$eval('.wl-head', (x) => x.getBoundingClientRect().height));
+    assert.ok(head < 130, `the header is under 130 px high: ${head}`);
+    assert.deepEqual(errors, [], 'the page met no error');
+  } finally {
+    await browser.close();
+    await stopServer(e, child);
+  }
+}));
