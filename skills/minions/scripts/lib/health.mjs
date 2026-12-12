@@ -220,10 +220,10 @@ export function t3Checkouts(ctx) {
 
 export function wordsHealth(ctx) {
   const b = ctx.board();
-  const words = b.ownerWords(b.since.n);
+  const acts = b.ownerActsSince(b.since.n);
   const byVia = {};
-  for (const e of words) byVia[e.via ?? '?'] = (byVia[e.via ?? '?'] ?? 0) + 1;
-  return { value: words.length, level: 'plain', detail: Object.entries(byVia).map(([k, v]) => `${k} ${v}`).join(', '), label: "owner's words", text: `${words.length} since the start of today`, cmd: `${ctx.m} owner` };
+  for (const e of acts) byVia[e.via ?? '?'] = (byVia[e.via ?? '?'] ?? 0) + 1;
+  return { value: acts.length, level: 'plain', detail: Object.entries(byVia).map(([k, v]) => `${k} ${v}`).join(', '), label: "owner's words", text: `${acts.length} since the start of today`, cmd: `${ctx.m} owner` };
 }
 
 // Each finding the record keeps, counted once: a card filed from it, a finding added to a card, a finding closed under a pruning,
@@ -557,7 +557,7 @@ export function healthDetail(ctx, key) {
   } else if (key === 'prunings') {
     items = [...b.prunings.values()].filter((p) => b.pruningInForce(p)).map((p) => ({ label: `X${p.no}`, text: `${cut(p.what, 80)}, knocked on ${p.knocks.length}`, knocks: p.knocks.length }));
   } else if (key === 'words') {
-    items = b.ownerWords(b.since.n).reverse().map((g) => ({ words: g.words, what: g.what.join(', '), covered: [...g.covered], via: g.via, at: g.at, text: `"${cut(g.words ?? '', 80)}": ${g.what.join(', ')}${g.covered.size ? ` on ${[...g.covered].join(' ')}` : ''}` }));
+    items = b.ownerSentences(b.since.n).sort((p, q) => q.n - p.n).map((g) => ({ words: g.words, what: g.what.join(', '), covered: [...g.covered], via: g.via, at: g.at, text: `"${cut(g.words ?? '', 80)}": ${g.what.join(', ')}${g.covered.size ? ` on ${[...g.covered].join(' ')}` : ''}` }));
   }
   const { cmd, ...indicator } = h[key];
   return { key, indicator, items };
