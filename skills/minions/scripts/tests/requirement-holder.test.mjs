@@ -15,9 +15,9 @@ function land(e, no, file) {
 }
 
 function tree(e) {
-  e.ok(['add', 'invoices', '--kind', 'requirement', '--tag', 'billing', '--words', 'agreed']);
-  e.ok(['add', 'tax per line', '--kind', 'requirement', '--from', '1', '--words', 'agreed']);
-  e.ok(['add', 'totals in the footer', '--kind', 'requirement', '--from', '1', '--words', 'agreed']);
+  e.ok(['add', 'invoices', '--kind', 'requirement', '--tag', 'billing', '--plain', 'The app makes invoices.', '--words', 'agreed']);
+  e.ok(['add', 'tax per line', '--kind', 'requirement', '--from', '1', '--plain', 'Each line of an invoice shows its tax.', '--words', 'agreed']);
+  e.ok(['add', 'totals in the footer', '--kind', 'requirement', '--from', '1', '--plain', 'The footer of an invoice shows its totals.', '--words', 'agreed']);
 }
 
 test('a requirement with no criteria that holds others is delivered when every agreed requirement under it is, and only then; nobody ticks it', withEnv({}, (e) => {
@@ -49,7 +49,7 @@ test('a landing never marks a holder to re-prove: it reads to re-prove while a r
   tree(e);
   e.ok(['tick', '2', '--words', 'seen']);
   e.ok(['tick', '3', '--words', 'seen']);
-  e.ok(['add', 'the header', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', 'the header', '--plain', 'Every page shows a header.', '--c', '[see] ok', '--words', 'w']);
   const out = land(e, 4, 'header.txt');
   assert.match(out, /^delivered requirements to re-prove: 2 3 \(no places in code: every landing reaches them\)$/m);
   assert.ok(!e.events().some((x) => x.do === 'batch.land' && (x.reprove ?? []).some((r) => r.card === e.json(['show', '1']).id)), 'the landing records no mark on the holder');
