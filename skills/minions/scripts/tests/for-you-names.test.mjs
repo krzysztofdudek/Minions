@@ -12,7 +12,7 @@ function board(e) {
   git(e.dir, 'remote', 'add', 'origin', origin);
   git(e.dir, 'fetch', '-q', 'origin');
   e.ok(['set', 'deliver', 'pr', '--words', 'pull requests']);
-  e.ok(['add', 'Number the invoices', '--c', '[run] green', '--words', 'number them']);
+  e.ok(['add', 'Number the invoices', '--c', '[run] green', '--plain', 'Each invoice gets its own number.', '--words', 'number them']);
   e.ok(['dispatch', '1']);
   const batch = e.json(['show', 'B1']);
   commitFile(batch.worktree, 'numbers.txt', '1\n', '1: numbers');
@@ -27,7 +27,7 @@ function board(e) {
   e.ok(['add', 'Sign the contract with the printer', '--for', 'owner', '--c', '[owner] signed', '--words', 'I sign it myself']);
 }
 
-const NAMES = [['Q1', 'question', 'Which mail service sends the invoices?'], ['3', 'tick', 'Does the header read like the paper invoice?'], ['B1', 'pull request to merge', 'Pull request #7 can be merged (B1)'], ['4', 'idea', 'A dark theme'], ['5', 'own task', 'Sign the contract with the printer']];
+const NAMES = [['Q1', 'question', 'Which mail service sends the invoices?'], ['3', 'tick', 'Does the header read like the paper invoice?'], ['B1', 'pull request to merge', 'Each invoice gets its own number.'], ['4', 'idea', 'The page glares at night.'], ['5', 'own task', 'Sign the contract with the printer']];
 
 test('owner and the session start print each thing that waits on the owner with the name the page shows, and the skill says that <name>: <answer> from him is his answer', withEnv({}, (e) => {
   board(e);
@@ -38,8 +38,8 @@ test('owner and the session start print each thing that waits on the owner with 
   for (const line of [
     /^\d\. Q1: Which mail service sends the invoices\? .*\n(?: {3}.*\n)* {3}he answers an agent with: Q1: 1 · Q1: 2 · Q1: <your words> · Q1: later$/m,
     /^\d\. 3 · your tick, asked as Q2: Does the header read like the paper invoice\? .*\n(?: {3}.*\n)* {3}he answers an agent with: 3: tick · 3: back <what is wrong> · 3: later$/m,
-    /^\d\. 4 · idea · A dark theme: The page glares at night .*\n(?: {3}.*\n)* {3}he answers an agent with: 4: accept · 4: put away · 4: drop$/m,
-    /^\d\. B1 \(card 1\) can be merged: https:\/\/forge\.example\/pull\/7 /m,
+    /^\d\. 4 {3}→ .*\n {3}A new idea, not agreed yet: The page glares at night\.\n(?: {3}.*\n)* {3}he answers an agent with: 4: accept · 4: put away · 4: drop$/m,
+    /^\d\. B1 {3}→ merge it on the forge.*\n {3}A pull request is ready for you to merge\. It brings: Each invoice gets its own number\.\n/m,
     /^- 5 Sign the contract with the printer .*\n {2}he answers an agent with: 5: done · 5: not mine · 5: later$/m,
   ]) assert.match(owner, line);
   const out = e.ok(['hook', 'session-start', '--platform', 'claude'], { input: JSON.stringify({ cwd: e.dir }) });

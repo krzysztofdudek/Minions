@@ -921,13 +921,24 @@ export class Board {
   }
 
   reproof(card, cut, deliveredAt) {
-    const last = (card.reprove ?? []).filter((m) => m.n > deliveredAt.n).pop();
+    const marks = (card.reprove ?? []).filter((m) => m.n > deliveredAt.n);
+    const last = marks.at(-1);
     if (!last) return { reprove: null, reproven: null };
     const tick = (card.deliveryTicks ?? []).find((t) => t.n > last.n) ?? null;
     if (tick) return { reprove: null, reproven: { ...this.momentOf(card, tick), by: 'tick' } };
     const own = this.ownProof(card, cut, last.n, last.commit);
     if (own.items.length && own.items.every((x) => x.ok)) return { reprove: null, reproven: { ...this.provenAt(card, own), by: 'proof' } };
-    return { reprove: { ...last, batchNo: this.batches.get(last.batch)?.no ?? null, own }, reproven: null };
+    let from = marks.length - 1;
+    while (from > 0 && !this.provenBefore(card, cut, marks[from - 1], marks[from])) from--;
+    return { reprove: { ...last, batchNo: this.batches.get(last.batch)?.no ?? null, own, since: marks.slice(from), provenSince: from > 0 }, reproven: null };
+  }
+
+  provenBefore(card, cut, mark, next) {
+    if ((card.deliveryTicks ?? []).some((t) => t.n > mark.n && t.n < next.n)) return true;
+    const own = this.ownProof(card, cut, mark.n, mark.commit);
+    if (!own.items.length || !own.items.every((x) => x.ok)) return false;
+    const at = this.provenAt(card, own);
+    return !!at && at.n < next.n;
   }
 
   provenAt(card, own) {
