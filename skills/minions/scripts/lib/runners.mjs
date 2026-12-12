@@ -525,10 +525,10 @@ export function agentThread(ctx, a) {
   return threadOfLog({ ...process.env, ...ctx.env }, runner, text);
 }
 
-// a thread takes a message only after the turn it is in, so an agent of a board that is stopping hears it from the tool as well, on every call it makes
+// a thread takes a message only after the turn it is in, so an agent of a board that is stopping or stopped hears it from the tool as well, on every call it makes
 export function stopNotice(ctx) {
   try {
-    if (!ctx.board().paused?.soft || !ctx.agentHere()) return null;
+    if (!ctx.board().paused || !ctx.agentHere()) return null;
   } catch {
     return null;
   }
