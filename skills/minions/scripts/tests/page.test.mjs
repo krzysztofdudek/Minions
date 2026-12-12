@@ -42,11 +42,11 @@ function worktreeOf(out) {
   return out.match(/^B\d+ open: .* · (.+)$/m)[1];
 }
 
-test('page: one file holds the five screens, the token meta and the event stream, and asks no other host; its fonts are served with their licences', () => {
+test('page: one file holds the wall and the five screens, the token meta and the event stream, and asks no other host; its fonts are served with their licences', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
   assert.match(html, /<meta name="minions-token" content="__MINIONS_TOKEN__">/);
   const screens = html.slice(html.indexOf('const SCREENS = ['), html.indexOf('];', html.indexOf('const SCREENS = [')));
-  assert.deepEqual([...screens.matchAll(/label: '([^']+)'/g)].map((m) => m[1]), ['Work', 'Requirements', 'For you', 'Rules', 'Health']);
+  assert.deepEqual([...screens.matchAll(/label: '([^']+)'/g)].map((m) => m[1]), ['Wall', 'Work', 'Requirements', 'For you', 'Rules', 'Health']);
   assert.match(html, /EventSource\('events'\)/);
   const outside = html.match(/\b(?:https?:)?\/\/[a-z0-9.-]+\.[a-z]{2,}[^\s"')]*/gi) ?? [];
   assert.deepEqual(outside.filter((u) => !/^\/\/www\.w3\.org\/2000\/svg$/.test(u.replace(/^https?:/, ''))), []);
@@ -256,9 +256,9 @@ test('page: refusals and answers after an act are one plain sentence for the own
   assert.doesNotMatch(pageCode(html, 'stageHtml'), /minions |In a terminal/, 'an item of For you shows no command line');
 });
 
-test('page: For you is one list, the first item open and the others folded to their question and what waits on them; the bare address opens Work', () => {
+test('page: For you is one list, the first item open and the others folded to their question and what waits on them; the bare address opens the wall on a board with a requirement tree, else Work', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
-  assert.match(pageCode(html, 'route'), /const scr = ALL_SCREENS\.some\(\(s\) => s\.id === p\[0\]\) \? p\[0\] : 'work';/, 'the page opens on Work');
+  assert.match(pageCode(html, 'route'), /const scr = ALL_SCREENS\.some\(\(s\) => s\.id === p\[0\]\) \? p\[0\] : S\.M && S\.M\.st && S\.M\.st\.branches \? 'wall' : 'work';/, 'the page opens on the wall, or on Work with no tree');
   const turn = pageCode(html, 'vTurn');
   assert.match(turn, /q\.map\(\(w\) => \(w === it \? '<li class="fi open" data-k="fi-open" data-id="' \+ esc\(w\.id\) \+ '">' \+ stageHtml\(w\) \+ '<\/li>' : waitRow\(w\)\)\)/);
   assert.doesNotMatch(turn, /standsHtml|doneBlock|ownBlock|outsideBlock|owedBlock|mergesBlock|laterBlock|ctxHtml|sinceLine/, 'nothing but the list is on the screen');

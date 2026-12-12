@@ -83,7 +83,7 @@ export function grown(b, card) {
   return !!src && ['batch', 'review', 'run', 'question', 'lead'].includes(src.kind_);
 }
 
-function agentCards(b, a) {
+export function agentCards(b, a) {
   const batch = b.batches.get(a.ref);
   if (batch) return batch.cards;
   const review = b.reviews.get(a.ref);
@@ -93,16 +93,16 @@ function agentCards(b, a) {
   return b.cards.has(a.ref) ? [a.ref] : [];
 }
 
-function runCards(b, r) {
+export function runCards(b, r) {
   if (r.probe) return b.probes.get(r.probe)?.cards ?? [];
   if (r.batch) return b.batches.get(r.batch)?.cards ?? [];
   return [];
 }
 
-const wentRed = (r) => r.state === 'done' && r.exit != null && r.exit !== 0 && r.expect !== 'fail';
+export const wentRed = (r) => r.state === 'done' && r.exit != null && r.exit !== 0 && r.expect !== 'fail';
 
 // how a requirement is proven, one kind each: to prove again, a [run] criterion with no test of its own, the owner's tick, its own proof, or not delivered yet
-function proofKind(b, r) {
+export function proofKind(b, r) {
   const s = b.requirementState(r);
   if (s.holds) return null;
   if (s.delivered && s.reprove && !s.reproven) return 'reprove';

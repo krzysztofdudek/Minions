@@ -1,6 +1,7 @@
 import { compareNos, parseLabel } from './ids.mjs';
 import { syncState, unsyncedLine } from './sync.mjs';
 import { treeIndex, homeOf, homeText, homeJson, branchesJson } from './tree.mjs';
+import { wallJson } from './wall.mjs';
 import { consoleThings } from './settle.mjs';
 import { computeMoves, consoleMoves, rewriteMoves, proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, holderName, sessionName, noOneRefText } from './moves.mjs';
 import { holderLine } from './waits.mjs';
@@ -1948,6 +1949,7 @@ export function boardJson(ctx) {
       cut: x.cut.map((c) => ({ no: c.no, title: c.title, column: b.column(c), earlier: x.state.earlier.includes(c) })),
     })),
     branches: branchesJson(b, { waiting: waitingOnOwner(ctx).map((it) => ({ cards: [...new Set([...(it.cards ?? []), ...(typeof it.card === 'number' ? [it.card] : [])].map(Number))] })) }),
+    wall: wallJson(b, { waiting: waitingOnOwner(ctx).map((it) => ({ name: it.name, kind: it.kind, title: it.gist ?? it.title, cards: [...new Set([...(it.cards ?? []), ...(typeof it.card === 'number' ? [it.card] : [])].map(Number))] })) }),
     order: b.wholeOrder().map((c) => c.no),
     own: ownJson(b),
     outside: outsideItems(ctx),
