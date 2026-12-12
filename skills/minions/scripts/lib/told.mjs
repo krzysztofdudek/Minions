@@ -5,10 +5,10 @@ import { parseLabel } from './ids.mjs';
 // The owner reads what waits on him without opening anything: each thing is told from the plain lines of its cards, never from titles, labels or file names.
 // A card without a plain line, or a text of an agent that names a label, keeps the thing from him until the lead writes it up.
 
-const end = (s) => (/[.!?…"”]$/.test(s.trim()) ? s.trim() : `${s.trim()}.`);
+const end = (s) => (/[.!?…]["”»]?$/.test(String(s ?? '').trim()) ? String(s).trim() : `${String(s ?? '').trim()}.`);
 
 function plains(cards) {
-  return cards.map((c) => end(c.plain)).join(' ');
+  return cards.filter((c) => c.plain).map((c) => end(c.plain)).join(' ');
 }
 
 function answers(say) {
@@ -51,8 +51,13 @@ export function ideaTold(b, c, asks, say) {
 
 const PARTS = { title: 'its name', criteria: 'what proves it', doc: 'its document', why: 'its reasons' };
 
+function reachOf(t) {
+  const parts = [t.requirements.length ? plural(t.requirements.length, 'requirement') : null, t.inWork.length ? plural(t.inWork.length, 'piece of work in progress', 'pieces of work in progress') : null].filter(Boolean);
+  return parts.length ? `It reaches ${parts.join(' and ')}` : null;
+}
+
 export function changeTold(b, ch, t, say) {
-  const reach = t.requirements.length || t.inWork.length ? `It reaches ${plural(t.requirements.length, 'requirement')} and ${plural(t.inWork.length, 'piece of work', 'pieces of work')} in progress` : null;
+  const reach = reachOf(t);
   if (ch.what === 'edit') {
     const card = b.cards.get(ch.on);
     if (!card) return told([], [], say, null, [ch.summary]);
@@ -83,7 +88,7 @@ export function changeTold(b, ch, t, say) {
 export function pruneTold(b, p, t, say, lift = false) {
   const card = p.on ? b.cards.get(p.on) : null;
   const where = card ? `a requirement you agreed: ${card.plain ?? ''}` : 'the work you ordered';
-  const reach = t.requirements.length || t.inWork.length ? `It reaches ${plural(t.requirements.length, 'requirement')} and ${plural(t.inWork.length, 'piece of work', 'pieces of work')} in progress` : null;
+  const reach = reachOf(t);
   return told(card ? [card] : [], [
     lift ? `A proposal to bring back what you left out of ${where}` : `A proposal to leave something out of ${where}`,
     lift ? `What comes back: ${p.what}` : `What would be left out: ${p.what}`,

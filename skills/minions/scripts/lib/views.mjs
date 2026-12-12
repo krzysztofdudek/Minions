@@ -1277,7 +1277,7 @@ function namedText(x) {
 
 export function ownerNames(ctx) {
   const b = ctx.board();
-  return [...ownerItems(ctx), ...ownTasks(b).map((t) => ownWaiting(ctx, t))].map((it) => ({ name: it.name, kind: NAME_KIND[it.tick ? 'tick' : it.kind], title: it.gist ?? it.title, said: it.told ? null : it.kind === 'merge' && it.lookParts ? `${it.lookParts.who} ${ageText(it.since)}` : it.kind === 'reprove' ? `waits for ${it.waitsFor}` : null }));
+  return [...ownerItems(ctx), ...ownTasks(b).map((t) => ownWaiting(ctx, t))].map((it) => ({ name: it.name, kind: NAME_KIND[it.tick ? 'tick' : it.kind], title: it.gist ?? it.title, said: it.kind === 'merge' && it.lookParts ? `${it.lookParts.who} ${ageText(it.since)}` : it.kind === 'reprove' ? `waits for ${it.waitsFor}` : null }));
 }
 
 const WITHHELD_KIND = { merge: 'a pull request to merge', look: 'a shown result', reprove: 'a delivered requirement to prove again', idea: 'an idea', change: 'a change above' };
