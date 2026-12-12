@@ -40,7 +40,7 @@ function board(e) {
   git(e.dir, 'remote', 'add', 'origin', origin);
   git(e.dir, 'fetch', '-q', 'origin');
   e.ok(['set', 'deliver', 'pr', '--words', 'pull requests']);
-  e.ok(['add', 'Number the invoices', '--c', '[run] green', '--words', 'number them']);
+  e.ok(['add', 'Number the invoices', '--c', '[run] green', '--plain', 'Each invoice gets its own number.', '--words', 'number them']);
   e.ok(['dispatch', '1']);
   const batch = e.json(['show', 'B1']);
   commitFile(batch.worktree, 'numbers.txt', '1\n', '1: numbers');
@@ -150,6 +150,9 @@ test('For you says what can be said for a tick, an idea, his own task, a pull re
     assert.equal(await page.$eval('.fi.open [data-k="say"] a', (a) => a.href).catch(() => null), null);
     await turn(page, url, 'merge-B1');
     assert.equal(await page.$eval('.fi.open [data-k="say-pr"]', (a) => a.href), PR);
+    assert.equal(await text(page, '.fi.open #stage-title'), 'Each invoice gets its own number.', 'the title is the line for him of the work it brings');
+    assert.equal(await text(page, '.fi.open [data-k="told"]'), 'A pull request is ready for you to merge. It brings: Each invoice gets its own number.');
+    assert.doesNotMatch(await text(page, '.fi.open .stage'), /\bB1 \(|card 1\b|Card 1\b/, 'the stage names no batch or card number');
     const before = e.events().length;
     const ids = await page.evaluate(() => window.__minions.queue().map((w) => w.id));
     assert.deepEqual(ids.slice().sort(), ['Q1', 'Q2', 'idea-4', 'merge-B1', 'stop-engine', 'task-5']);

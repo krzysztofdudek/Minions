@@ -72,7 +72,8 @@ test('a question asked --not-before a day, a card or a tag is recorded and holds
   assert.match(e.ok(['show', '3']), /Q1/);
   const gate = e.run(['gate']);
   assert.equal(gate.code, 1);
-  assert.match(gate.out, /^questions: Q1 \(put off until 2999-01-01\) Q2 \(put off until card 1 is done\) Q3 \(put off until the cards of rel are done\)$/m);
+  assert.match(gate.out, /^not ready: 3 open cards$/m);
+  assert.doesNotMatch(gate.out, /questions:/);
 
   finish(e, '1');
   assert.deepEqual(waiting(e), ['question:Q2']);

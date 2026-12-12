@@ -36,7 +36,7 @@ test('owner prints the written questions whole in the order of the page, then wh
     /^ {3}context: The invoice page is plain grey today\.$/m,
     /^ {3}option 1: gold => the page matches the logo\n {3}option 2: bone => the page is easy to print\n {3}recommended: option 1, because customers know the colour from the logo\n {3}meanwhile card 1 waits$/m,
     /^2\. Q1: Which colour should the receipt use\?/m,
-    /^3\. 3 · idea · search box: You would find things sooner {3}→ minions accept 3 --words "…"\n {3}or put it away: minions drop 3 --why "…" --words "…"\n {3}he answers an agent with: 3: accept · 3: put away · 3: drop$/m,
+    /^3\. 3 {3}→ minions accept 3 --words "…"\n {3}A new idea, not agreed yet: You would find things sooner\.\n {3}Nobody works on it until you take it\.\n {3}If you say "accept", it goes into the work that is ready to start\.\n {3}If you say "put away", nobody works on it until you bring it back\.\n {3}If you say "drop", it leaves the board\.\n {3}or put it away: minions drop 3 --why "…" --words "…"\n {3}he answers an agent with: 3: accept · 3: put away · 3: drop$/m,
     /^what you do yourself:\n- 4 deploy to production/m,
     /^waiting outside: 1 question/m,
   ].map(at);

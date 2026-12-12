@@ -85,7 +85,7 @@ These always need the owner's words:
 - turning the engine on;
 - a decision with `--accepts` or `--boundary`, and one that replaces or ends a decision of the owner;
 - accepting a card; dropping, putting away or reopening an accepted card; giving a tag a title or criteria, closing it, reopening it, putting it away or bringing it back;
-- on an accepted card: lowering its class, changing its kind, changing or removing a `[see]` or `[owner]` criterion, removing any criterion, changing its tags (a tag can put a card away), and making it wait `after` a card that is not accepted;
+- on an accepted card: lowering its class, changing its kind, changing or removing a `[see]` or `[owner]` criterion, removing any criterion, changing its tags (a tag can put a card away), making it wait `after` a card that is not accepted, and changing who it is for (`edit --for`, 6.1);
 - a new tag: giving a card a tag that the board does not have yet (6.5);
 - the table of what is owed outside (6.8): setting, changing or taking off a line;
 - retiring a probe; `stop`; `fine`; `close`.

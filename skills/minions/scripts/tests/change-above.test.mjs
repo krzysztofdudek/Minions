@@ -174,7 +174,8 @@ test('a change above that only his words apply is on For you under its name C<n>
   assert.equal(waiting().find((x) => x.name === 'C2'), undefined, 'the session may apply it alone, so it is not his to answer');
 
   const owner = e.ok(['owner']);
-  assert.match(owner, /^\d\. C1 · change above: lift X1, so that "credit notes" .* {3}→ minions change apply C1 --words "…"$/m);
+  assert.match(owner, /^\d\. C1 {3}→ minions change apply C1 --words "…"\n {3}A proposal to bring back what you left out of a requirement you agreed: The total is the sum of the lines\.\n {3}What comes back: credit notes\.\n {3}It reaches 1 requirement and 1 piece of work in progress\.\n {3}If you say "yes", it is applied, and what it touches changes now\.$/m);
+  assert.doesNotMatch(c1.told.join(' '), /\b[BCDPQVX]\d+\b|\b(?:card|requirement) \d/, 'the sentences name no label or number');
   assert.match(owner, /^ {3}or drop it: minions change drop C1 --words "…"\n {3}he answers an agent with: C1: yes · C1: drop · C1: later$/m);
 
   e.ok(['later', 'C1', '--words', 'później']);

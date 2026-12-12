@@ -135,9 +135,9 @@ test('the release gate proves every delivered requirement\'s [run] criteria agai
 
 test('For you and next list each delivered requirement to re-prove that waits for the owner\'s tick or a look, with what it waits for; one its own [run] check proves again is not his', withEnv({}, (e) => {
   board(e);
-  e.ok(['add', 'the app opens', '--kind', 'requirement', '--c', '[owner] the app opens', '--words', 'agreed']);
+  e.ok(['add', 'the app opens', '--kind', 'requirement', '--c', '[owner] the app opens', '--plain', 'The app opens when you tap it.', '--words', 'agreed']);
   e.ok(['tick', '1', '--words', 'it opens']);
-  e.ok(['add', 'the logo shows', '--kind', 'requirement', '--c', '[see] the logo is in the corner', '--words', 'agreed']);
+  e.ok(['add', 'the logo shows', '--kind', 'requirement', '--c', '[see] the logo is in the corner', '--plain', 'Your logo is in the corner of every page', '--words', 'agreed']);
   e.ok(['tick', '2', '--words', 'it shows']);
   e.ok(['add', 'the app builds', '--kind', 'requirement', '--c', '[run] its tests pass', '--words', 'agreed']);
   e.ok(['tick', '3', '--words', 'it builds']);
@@ -145,9 +145,24 @@ test('For you and next list each delivered requirement to re-prove that waits fo
   land(e, 4, 'header.txt');
   for (const no of ['1', '2']) assert.ok(e.json(['show', no]).delivery.reprove, `requirement ${no} is to re-prove`);
 
+  const unwritten = e.json(['owner']);
+  assert.deepEqual(unwritten.waiting.filter((x) => x.kind === 'reprove'), [], 'the work that reached them has no line for the owner, so nothing is told to him yet');
+  assert.deepEqual([...new Set(unwritten.to_write_up.filter((x) => x.kind === 'plain').flatMap((x) => x.cards))], [4], 'the lead is asked for the line of the card that has none');
+  assert.doesNotMatch(e.ok(['next']), /to re-prove by your tick/, 'the count of the session start leaves out what he is not told yet');
+  assert.match(e.ok(['owner']), /^- 1, a delivered requirement to prove again, waits on the owner and is told to him from the line for him of card 4 the header, which has none: he does not see it until it has one {3}→ \S.* edit 4 --plain "/m);
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'use the script']);
+  e.ok(['engine', 'on', '--words', 'go']);
+  e.ok(['_engine', '--once']);
+  const calls = e.events().filter((x) => x.do === 'lead.open' && x.situation === 'plain');
+  assert.equal(calls.length, 1, 'the engine raises the lead once, for the one line the owner is told from');
+  const call = calls[0];
+  assert.match(e.ok(['brief', `L${call.no}`]), /4 the header is part of something that waits on the owner \(1\), and the owner is told about that thing from the lines for him of its cards\. This card has none/);
+  e.ok(['edit', '4', '--plain', 'Every page now has a header with your name.', '--words', 'tak']);
+
   const owner = e.ok(['owner']);
-  assert.match(owner, /^\d+\. 1 · delivered requirement to re-prove, waits for your tick · the app opens · B\d+ \(card 4\) reached it, since it has no places in code · its criteria: your tick of \[owner\] 1 {3}→ \S.* tick 1 --words "…"$/m);
-  assert.match(owner, /^\d+\. 2 · delivered requirement to re-prove, waits for a look · the logo shows · .* its criteria: a fresh look \(\[see\] 1\) {3}→ \S.* see 2 --note "<what you looked at>"$/m);
+  assert.match(owner, /^\d+\. 1 {3}→ \S.* tick 1 --words "…"\n {3}A requirement you agreed was delivered, and it now has to be proven again: The app opens when you tap it\.\n {3}Since it was delivered, this work reached it: Every page now has a header with your name\.\n {3}It waits for your tick\.\n {3}If you say "tick", it still holds: it is proven again\.\n {3}If you say "back <what is wrong>", it is no longer delivered, and goes back with your words\.$/m);
+  assert.match(owner, /^\d+\. 2 {3}→ \S.* see 2 --note "<what you looked at>"\n {3}A requirement you agreed was delivered, and it now has to be proven again: Your logo is in the corner of every page\.\n {3}Since it was delivered, this work reached it: Every page now has a header with your name\.\n {3}It waits for a fresh look at it\.\n {3}If you say "looked", /m);
+  for (const x of e.json(['owner']).waiting.filter((y) => y.kind === 'reprove')) assert.doesNotMatch(x.told.join(' '), /\b[BPQVX]\d+\b|\[(?:owner|see|run)\]|\b(?:card|requirement) \d|\.txt\b/, 'no number, label or file name in the sentences');
   assert.match(owner, /^ {3}he answers an agent with: 1: tick · 1: back <what is wrong>$/m);
   assert.match(owner, /^ {3}he answers an agent with: 2: looked · 2: back <what is wrong>$/m);
   assert.doesNotMatch(owner, /the app builds/, 'a requirement whose own [run] check proves it again waits on nobody');
@@ -157,11 +172,28 @@ test('For you and next list each delivered requirement to re-prove that waits fo
 
   const next = e.ok(['next']);
   assert.match(next, /^on the owner: .*2 delivered requirements to re-prove by your tick or a look/m);
-  assert.match(next, /1 requirement to re-prove "the app opens" \(waits for your tick\)/);
-  assert.match(next, /2 requirement to re-prove "the logo shows" \(waits for a look\)/);
+  assert.match(next, /1 requirement to re-prove "The app opens when you tap it\." \(waits for your tick\)/);
+  assert.match(next, /2 requirement to re-prove "Your logo is in the corner of every page" \(waits for a look\)/);
 
   e.ok(['tick', '1', '--words', 'still opens']);
   e.ok(['see', '2', '--note', 'the logo is still in the corner', '--by', 'tester']);
   assert.doesNotMatch(e.ok(['owner']), /to re-prove/);
   assert.doesNotMatch(e.ok(['next']), /to re-prove/);
+}));
+
+test('A delivered requirement to re-prove tells the owner every piece of work that reached it since he last proved it, not only the last one', withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'the app opens', '--kind', 'requirement', '--plain', 'The app opens when you tap it.', '--words', 'agreed']);
+  e.ok(['tick', '1', '--words', 'it opens']);
+  e.ok(['add', 'the footer', '--c', '[see] ok', '--plain', 'Every page gets a footer with the shop address.', '--words', 'w']);
+  e.ok(['add', 'the header', '--c', '[see] ok', '--plain', 'Every page gets a header with the shop name.', '--words', 'w']);
+  e.ok(['add', 'the logo', '--c', '[see] ok', '--plain', 'Every page shows the shop logo.', '--words', 'w']);
+  land(e, 2, 'footer.txt');
+  land(e, 3, 'header.txt');
+  const told = () => e.json(['owner']).waiting.find((x) => x.kind === 'reprove' && x.card === 1).told;
+  assert.equal(told()[1], 'Since it was delivered, this work reached it: Every page gets a footer with the shop address. Every page gets a header with the shop name.');
+
+  e.ok(['tick', '1', '--words', 'still opens']);
+  land(e, 4, 'logo.txt');
+  assert.equal(told()[1], 'Since it was last proven, this work reached it: Every page shows the shop logo.', 'what he proved again is not told to him a second time');
 }));
