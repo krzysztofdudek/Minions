@@ -98,10 +98,22 @@ export function decisionLine(b, d, among = null, { ground: named = true } = {}) 
 }
 
 export function requirementRows(b) {
-  return [...b.cardsIn('agreed'), ...b.cardsIn('delivered')].map((c) => {
-    const r = b.requirementState(c);
-    return { card: c, cut: r.cut, done: r.done.length, seen: r.seen.length, delivered: r.delivered, state: r };
-  });
+  return [...b.cardsIn('agreed'), ...b.cardsIn('delivered')].map((c) => rowOf(b, c));
+}
+
+// a requirement that only holds others gives the gate no reason of its own: the requirements under it are the reasons, in scope or not
+function provingRows(b, rows) {
+  const out = new Map();
+  for (const x of rows) {
+    if (!x.state.holds) out.set(x.card.id, x);
+    else for (const c of b.leavesUnder(x.card)) if (!out.has(c.id)) out.set(c.id, rowOf(b, c));
+  }
+  return [...out.values()];
+}
+
+function rowOf(b, c) {
+  const r = b.requirementState(c);
+  return { card: c, cut: r.cut, done: r.done.length, seen: r.seen.length, delivered: r.delivered, state: r };
 }
 
 export function requirementCounts(b) {
@@ -1152,6 +1164,7 @@ function shownItem(ctx, { card: c, batch: x }) {
 
 // a delivered requirement that a landing reached waits on a person when one of its own criteria needs his tick or a look; one that only its [run] checks prove again waits on nobody
 export function reproveNeeds(r) {
+  if (r.holds) return null;
   const open = r.reprove.own.items.filter((x) => !x.ok);
   const tick = !r.reprove.own.items.length || open.some((x) => x.c.by === 'owner');
   const look = open.some((x) => x.c.by === 'see');
@@ -1496,11 +1509,12 @@ export function gate(ctx, tag) {
   if (reqs.length) {
     const k = { nothingCut: reqs.filter((x) => !x.cut.length).length, inWork: reqs.filter((x) => x.cut.length && !x.delivered).length, delivered: reqs.filter((x) => x.delivered).length };
     lines.push(`requirements: ${requirementCountText(k)}`);
-    const open = reqs.filter((x) => !x.delivered);
+    const open = provingRows(b, reqs).filter((x) => !x.delivered);
     if (open.length) reasons.push(`${plural(open.length, 'requirement')} not delivered`);
   }
   const reproveAfterChecks = () => {
-    const again = requirementRows(ctx.board()).filter((x) => inScope(x.card) && x.state.reprove);
+    const nb = ctx.board();
+    const again = provingRows(nb, requirementRows(nb).filter((x) => inScope(x.card))).filter((x) => x.state.reprove);
     if (!again.length) return;
     reasons.push(`${plural(again.length, 'delivered requirement')} to re-prove`);
     lines.push(`to re-prove: ${again.length}, each changed by a landing after it was delivered (${ctx.m} show <requirement>)`);

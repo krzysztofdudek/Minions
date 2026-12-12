@@ -137,7 +137,7 @@ function reproveLines(ctx, review, batches, cards) {
   for (const r of b.cards.values()) {
     if (r.kind !== 'requirement' || found.has(r.id)) continue;
     const m = (r.reprove ?? []).filter((x) => ids.has(x.batch)).pop();
-    if (m && b.requirementState(r).reprove) found.set(r.id, { card: r, files: m.files, none: !m.files.length });
+    if (m && b.requirementState(r).reprove && !b.requirementState(r).holds) found.set(r.id, { card: r, files: m.files, none: !m.files.length });
   }
   const all = [...found.values()].sort((x, y) => x.card.no - y.card.no);
   const placed = all.filter((x) => !x.none);

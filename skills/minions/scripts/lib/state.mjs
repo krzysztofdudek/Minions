@@ -912,12 +912,47 @@ export class Board {
     const ticked = !!card.tickedDelivered && !!card.agreed && card.tickedDelivered.n > card.agreed.n;
     const cutFinished = card.cutDone ?? null;
     const own = this.ownProof(card, cut);
-    const byProof = !!cutFinished && done.length === cut.length && !earlier.length && own.ok;
+    if (this.holdsOthers(card, cut)) return this.holderState(card, { cut, done, seen, earlier, changed, ticked, cutFinished, own });
+    const byProof =!!cutFinished && done.length === cut.length && !earlier.length && own.ok;
     const delivered = !!card.accepted && !changed && (ticked || byProof);
     const by = delivered ? (byProof ? 'proof' : 'tick') : null;
     const deliveredAt = !delivered ? null : by === 'proof' ? this.provenAt(card, own) : this.momentOf(card, (card.deliveryTicks ?? []).find((t) => t.n > card.agreed.n) ?? card.tickedDelivered);
     const again = deliveredAt ? this.reproof(card, cut, deliveredAt) : { reprove: null, reproven: null };
     return { cut, done, seen, earlier, changed, ticked, cutFinished, own, delivered, by, deliveredAt, ...again };
+  }
+
+  // a requirement with no criteria of its own that holds others has nothing of its own to prove: what is under it carries the proof
+  holdsOthers(card, cut = null) {
+    if (card.kind !== 'requirement' || card.criteria.length) return false;
+    return (cut ?? this.ledTo(card).filter((c) => c.mark !== 'dropped' && !isProposal(c))).some((c) => c.kind === 'requirement');
+  }
+
+  // a requirement under a holder counts once it is agreed, and not while it is pruned or put away
+  heldUnder(card, cut) {
+    return cut.filter((c) => c.kind === 'requirement' && c.accepted && !this.prunedBy(c).length && this.column(c) !== 'parked');
+  }
+
+  holderState(card, { cut, done, seen, earlier, changed, ticked, cutFinished, own }) {
+    const under = this.heldUnder(card, cut);
+    const states = under.map((c) => ({ card: c, state: this.requirementState(c) }));
+    const openUnder = states.filter((x) => !x.state.delivered).map((x) => x.card);
+    const works = cut.filter((c) => c.kind !== 'requirement');
+    const delivered = !!card.accepted && !changed && under.length > 0 && !openUnder.length && works.every((c) => this.isDone(c)) && !earlier.length;
+    const moments = [...states.map((x) => x.state.deliveredAt), ...works.map((c) => this.momentOf(card, c.landed ?? c.done))].filter(Boolean).sort((x, y) => x.n - y.n);
+    const deliveredAt = delivered ? (moments.at(-1) ?? null) : null;
+    const again = states.filter((x) => x.state.reprove);
+    const last = again.map((x) => x.state.reprove).sort((x, y) => x.n - y.n).at(-1);
+    const reprove = delivered && again.length ? { under: again.map((x) => x.card.no), n: last.n, at: last.at, commit: last.commit ?? null, batch: null, batchNo: null, cards: [], files: [], own: { items: [], checkable: false, ok: false } } : null;
+    return { cut, done, seen, earlier, changed, ticked, cutFinished, own, holds: true, under, openUnder, delivered, by: delivered ? 'under' : null, deliveredAt, reprove, reproven: null };
+  }
+
+  // the requirements that carry the proof of a holder: under it, and under every holder under it
+  leavesUnder(card, seen = new Set()) {
+    if (seen.has(card.id)) return [];
+    seen.add(card.id);
+    const r = this.requirementState(card);
+    if (!r.holds) return [card];
+    return r.under.flatMap((c) => this.leavesUnder(c, seen));
   }
 
   reproof(card, cut, deliveredAt) {
