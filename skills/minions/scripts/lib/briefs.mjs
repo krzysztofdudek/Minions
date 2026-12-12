@@ -349,6 +349,7 @@ export function workerBrief(ctx, batch) {
       if (f.kind === 'red') back.push(`- landing check red (R${run?.no})${tail}`);
       else if (f.kind === 'guard') back.push(`- a standing probe turned red after the merge (R${run?.no}): ${f.detail} fails after this change; when your cards deliberately change what it guards, replace it (rule 2)${tail}`);
       else if (f.kind === 'probe') back.push(`- ${f.detail} still fails (R${run?.no}); when the probe itself is faulty or cannot pass as written, rule 2 says how to replace it${tail}`);
+      else if (f.kind === 'tests') back.push(`- ${f.detail} (R${run?.no}): make them pass on your branch, commit, report again${tail}`);
       else if (f.kind === 'ruling') back.push(`- ${f.detail}: the rules below say what holds now; change what you built under the old one, commit, report again. If nothing you built depends on it, report without a new commit and say why under "ruling"`);
       else if (f.kind === 'conflict') back.push(`- conflict with ${targetOf(b, batch.repo ?? null).name} in ${f.detail}: merge ${targetOf(b, batch.repo ?? null).name} into your branch, resolve, commit, report again`);
       else if (f.kind === 'changelog') back.push(`- it edits ${f.detail}: take that change out (git checkout ${targetOf(b, batch.repo ?? null).name} -- ${f.detail}, then commit), put the line on the card in the report, report again`);

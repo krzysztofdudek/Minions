@@ -22,7 +22,8 @@ import { DIFFICULTIES, PICK_ROLES, parsePick, pickText } from './agents.mjs';
 import { decisionLine, laterTarget, showTag, untaggedNote } from './views.mjs';
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
-import { changedSinceAgreed, agreedRequirement, carriedText, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase } from './state.mjs';
+import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quotedNames, ofCard } from './named.mjs';
+import { changedSinceAgreed, agreedRequirement, carriedText, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase, ownTested } from './state.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText } from './changes.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay, short } from './util.mjs';
 import { removedRunnerLine, SWITCH } from './runners.mjs';
@@ -534,8 +535,10 @@ export function reproveWaits(r) {
   const out = [];
   for (const x of r.reprove.own.items) {
     if (x.ok) continue;
-    if (x.c.by === 'run' && x.tests?.length) out.push(`a green run of its test ${x.tests.map((p) => `P${p.no}`).join(' and ')} on the target`);
-    else if (x.c.by === 'run' && x.untested && !x.suite) out.push(`a test of its own for [run] ${x.index + 1}`);
+    if (x.c.by === 'run' && ownTested(x)) {
+      if (x.named && !x.named.ok) out.push(`the next run of ${x.named.check} on the target that lists ${quotedNames(x.named.tests)} as passed`);
+      if (x.tests?.length && x.runs?.some((y) => !y.run)) out.push(`a green run of its test ${x.tests.map((p) => `P${p.no}`).join(' and ')} on the target`);
+    } else if (x.c.by === 'run' && x.untested && !x.suite) out.push(`a test of its own for [run] ${x.index + 1}`);
     else if (x.c.by === 'run') out.push(`a green run of ${x.check ?? 'the check'} on the target`);
     else if (x.c.by === 'see') out.push(`a fresh look ([see] ${x.index + 1})`);
     else out.push(`your tick of [owner] ${x.index + 1}`);
@@ -564,13 +567,18 @@ const runItems = (r) => r.own.items.filter((x) => x.c.by === 'run');
 
 // each [run] criterion of a requirement with the tests of its own, and whether only the whole suite proves it, as it did for a requirement agreed before tests of their own
 export function testsJson(r) {
-  return runItems(r).map((x) => ({ criterion: x.index + 1, tests: (x.tests ?? []).map((p) => `P${p.no}`), proven: !!x.ok, wholeSuiteOnly: !!(x.suite && x.ok) }));
+  return runItems(r).map((x) => ({ criterion: x.index + 1, tests: (x.tests ?? []).map((p) => `P${p.no}`), ...(x.named ? { named: namedJson(x.named) } : {}), proven: !!x.ok, wholeSuiteOnly: !!(x.suite && x.ok) }));
+}
+
+// the tests a criterion names, the check they are tests of, and how each went in the run that settles them
+export function namedJson(x) {
+  return { check: x.check, tests: x.tests, run: x.run ? `R${x.run.no}` : null, commit: x.run?.commit ?? null, verdict: x.verdict, outcomes: x.outcomes ?? [] };
 }
 
 export function testsParts(r) {
   const items = runItems(r);
   const nos = (xs) => xs.map((x) => `[run] ${x.index + 1}`).join(', ');
-  const untested = items.filter((x) => !x.tests?.length);
+  const untested = items.filter((x) => !ownTested(x));
   const suite = untested.filter((x) => x.suite && x.ok);
   return [...(untested.length ? [`no test of its own: ${nos(untested)}`] : []), ...(suite.length ? [`proven by the whole suite only: ${nos(suite)}`] : [])];
 }
@@ -579,7 +587,7 @@ export function testsParts(r) {
 export function testAsks(ctx, card) {
   const b = ctx.board();
   if (card.kind !== 'requirement' || !card.accepted || card.mark === 'dropped') return [];
-  const untested = runItems(b.requirementState(card)).filter((x) => !x.tests?.length);
+  const untested = runItems(b.requirementState(card)).filter((x) => !ownTested(x));
   return untested.map((x) => `[run] ${x.index + 1} of requirement ${card.no} has no test of its own: only a test that runs just what stands for it proves it, never the whole suite; attach it: ${ctx.m} probe ${card.no} "<a command that runs only that test file or test name>" --criterion ${x.index + 1}`);
 }
 
@@ -624,6 +632,7 @@ export function missingText(ctx, card) {
   for (const it of st.items) {
     if (it.ok) continue;
     if (it.type === 'probe') parts.push(`probe P${it.probe.no} not green`);
+    else if (it.c.by === 'run' && it.detail?.named) parts.push(`[run${it.c.check ? ':' + it.c.check : ''}] needs a run of ${it.detail.named.check} that lists ${quotedNames(it.detail.named.tests)} as passed`);
     else if (it.c.by === 'run') parts.push(`[run${it.c.check ? ':' + it.c.check : ''}] needs a green run${it.detail?.check ? ` of ${it.detail.check}` : ': no landing check'}`);
     else if (it.type === 'look') parts.push('someone who is not its author looks at what it shows');
     else if (it.c.by === 'see') parts.push('[see] needs someone else to look');
@@ -1511,6 +1520,10 @@ export function cmdProbe(ctx) {
   if (a.pos[0] === 'move') return probeMove(ctx);
   const [cardText, ...cmdParts] = a.pos;
   const cmd = cmdParts.join(' ');
+  if (cardText && (a.has('test') || a.has('check'))) {
+    if (cmd) throw new UsageError('a test of a criterion is a command or the names of tests of a check, not both', `${ctx.m} probe ${cardText} --test "<test name>" --criterion <n>`);
+    return probeNamed(ctx, parseCards(ctx, [cardText], { what: 'card' })[0]);
+  }
   if (cardText && !cmd && !a.has('at')) {
     const card = parseCards(ctx, [cardText], { what: 'card' })[0];
     if (pendingProbes(ctx.board(), card).length) return runFirstRuns(ctx, card);
@@ -1557,7 +1570,7 @@ function probeRequirement(ctx, card, cmd) {
     if (!hit) throw new Refusal(`criterion ${a.get('criterion')} of requirement ${card.no} is no [run] criterion: its [run] criteria are ${runs.map((x) => x.i + 1).join(', ')}; nothing is recorded`, ctx.retry('', { map: { criterion: () => String(runs[0].i + 1) } }));
     index = hit.i;
   } else {
-    const bare = runs.filter((x) => !b.testsOf(card, x.i).length);
+    const bare = runs.filter((x) => !b.testsOf(card, x.i).length && !b.namedTests(card, x.i));
     if (runs.length > 1 && bare.length !== 1) throw new UsageError(`requirement ${card.no} has ${runs.length} [run] criteria (${runs.map((x) => x.i + 1).join(', ')}): name the one this test stands for`, usage.replace('<n>', String((bare[0] ?? runs[0]).i + 1)));
     index = (bare[0] ?? runs[0]).i;
   }
@@ -1567,6 +1580,71 @@ function probeRequirement(ctx, card, cmd) {
   const now = nb.cards.get(card.id);
   ctx.out(`P${r.probe.no} is the test of [run] ${index + 1} of requirement ${card.no}: ${r.green ? 'green' : 'red'} on the target now (R${r.run.no})`);
   ctx.out(`requirement ${card.no}: ${nb.column(now)} · ${requirementText(nb, now)}`);
+}
+
+// A [run] criterion of a requirement or a card may name the tests that prove it, tests of a check, instead of a command: the check's runs say how each went.
+// Naming them checks one thing: only those tests run, through the check's command for chosen tests, where a run of the check would count for the criterion now.
+function probeNamed(ctx, card) {
+  const a = ctx.args;
+  const b = ctx.board();
+  const what = ofCard(card);
+  const names = [...new Set(a.all('test').map((t) => String(t).trim()).filter(Boolean))];
+  const usage = `${ctx.m} probe ${card.no} --test "<test name>" [--test "<another>"] [--check <check>] --criterion <n>`;
+  if (!names.length) throw new UsageError('--test names a test of the check, as its run records it; give it once for each test', usage);
+  if (a.has('at')) throw new UsageError('named tests are read from the runs of a check: --at is for a probe that is a command', usage);
+  if (card.mark === 'dropped') throw new Refusal(`card ${card.no} is dropped: nothing is proven on it any more; nothing is recorded`, ctx.cmd(`show ${card.no}`));
+  const runs = card.criteria.map((c, i) => ({ c, i })).filter((x) => x.c.by === 'run');
+  if (!runs.length) throw new Refusal(`${what} has no [run] criterion: named tests prove only such a criterion; nothing is recorded`, ctx.cmd(`show ${card.no}`));
+  let index;
+  if (a.has('criterion')) {
+    const n = Number(a.get('criterion'));
+    const hit = runs.find((x) => x.i + 1 === n);
+    if (!hit) throw new Refusal(`criterion ${a.get('criterion')} of ${what} is no [run] criterion: its [run] criteria are ${runs.map((x) => x.i + 1).join(', ')}; nothing is recorded`, ctx.retry('', { map: { criterion: () => String(runs[0].i + 1) } }));
+    index = hit.i;
+  } else {
+    const bare = runs.filter((x) => !b.namedTests(card, x.i) && !b.testsOf(card, x.i).length);
+    if (runs.length > 1 && bare.length !== 1) throw new UsageError(`${what} has ${runs.length} [run] criteria (${runs.map((x) => x.i + 1).join(', ')}): name the one these tests stand for`, usage.replace('<n>', String((bare[0] ?? runs[0]).i + 1)));
+    index = (bare[0] ?? runs[0]).i;
+  }
+  const crit = card.criteria[index];
+  const check = a.get('check') ?? crit.check ?? b.config.landCheck();
+  if (!check) throw new UsageError(`[run] ${index + 1} of ${what} names no check and no check lands work: say whose tests these are`, usage.replace('[--check <check>]', '--check <check>'));
+  if (crit.check && crit.check !== check) throw new Refusal(`[run] ${index + 1} of ${what} asks for check ${crit.check}: its tests are tests of ${crit.check}, not of ${check}; nothing is recorded`, ctx.retry('', { map: { check: () => crit.check } }));
+  const chk = b.config.check(check);
+  if (!chk) throw new Refusal(`there is no check named ${check}: named tests are read from the runs of a configured check; nothing is recorded`, ctx.cmd('config'));
+  if (!chk.outcomes) throw new Refusal(`check ${check} names no way to read the outcome of each test (checks.${check}.outcomes): no run of it could say whether these tests passed; nothing is recorded`, `do: ask the owner to set checks.${check}.outcomes (junit <report file>, tap <report file> or command <a command that prints one line per test>), then ${ctx.retry()}`);
+  ctx.append([{ do: 'criterion.tests', card: card.id, criterion: index, check, tests: names }]);
+  ctx.out(`[run] ${index + 1} of ${what} is proven by ${names.length > 1 ? 'the tests' : 'the test'} ${quotedNames(names)} of ${check}: every one passed in a run of ${check} proves it, one failed makes it red`);
+  const nb = ctx.board();
+  const now = nb.cards.get(card.id);
+  const [g] = namedGroups(nb, [now]).filter((x) => x.items.some((y) => y.index === index)).map((x) => ({ ...x, names, items: x.items.filter((y) => y.index === index) }));
+  const where = namedPlace(ctx, now);
+  if (!where) ctx.out(`nothing runs now: card ${card.no} is not built yet; its tests run when it is reported or lands`);
+  else if (!chk.only) ctx.out(`nothing runs now: ${namedWaitText(g)}`);
+  else {
+    const { run } = checkGroup(ctx, g, where);
+    const [v] = groupVerdicts(ctx, g, run);
+    ctx.out(`R${run.no} ${where.where === 'batch' ? `in the checkout of ${nb.label(nb.batchOf(now))}` : 'on the target'}: ${v.text}`);
+  }
+  const last = ctx.board();
+  if (now.kind === 'requirement') ctx.out(`requirement ${card.no}: ${last.column(last.cards.get(card.id))} · ${requirementText(last, last.cards.get(card.id))}`);
+}
+
+// where the named tests of a card run when they are named: a requirement and a finished card on the target, a card in an open batch in its checkout
+function namedPlace(ctx, card) {
+  const b = ctx.board();
+  const repo = card.repo ?? null;
+  if (card.kind !== 'requirement' && !(card.landed || card.done)) {
+    const bt = b.inOpenBatch(card) ? b.batchOf(card) : null;
+    return bt?.worktree && fs.existsSync(bt.worktree) ? { cwd: bt.worktree, where: 'batch', batch: bt.id, repo } : null;
+  }
+  let cwd;
+  try {
+    cwd = ctx.targetCheckout(repo);
+  } catch {
+    return null;
+  }
+  return { cwd, where: 'target', repo };
 }
 
 function probeAt(ctx, card, cmd, at) {

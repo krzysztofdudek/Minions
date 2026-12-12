@@ -10,12 +10,12 @@ import { health, healthDetail, wordsHealth, stats, targetTip, probesAtTip } from
 import { criterionText } from './input.mjs';
 import { farText } from './boards.mjs';
 import { runLine, runCommand, verdictWord, CUT_OFF } from './runs.mjs';
-import { testLines, testsJson } from './outcomes.mjs';
+import { testLines, testsJson, namedText as namedTestsText, namedOutcomes, namedVerdict, coversNames } from './outcomes.mjs';
 import { knownRedLines, sweptProbes } from './gates.mjs';
 import { whenText } from './config.mjs';
 import { runProbe, runWaitingProbes } from './probes.mjs';
 import { cut, short, secs, pidAlive, nowIso, Refusal, UsageError, plural, lineDiff, dirLock, readJson, writeJson, randomBase36 } from './util.mjs';
-import { byRank, builtToEarlier, blockerText, agreedText, isProposal, carriedText, cardsPhrase, guardText } from './state.mjs';
+import { byRank, builtToEarlier, blockerText, agreedText, isProposal, carriedText, cardsPhrase, guardText, ownTested } from './state.mjs';
 
 const DIFF_LINES = 40;
 import { reachText, classText, askedTo, requirementText, notToWorker, deliveryJson, reproveCause, reproveWaits } from './cmd-board.mjs';
@@ -432,6 +432,13 @@ function requirementEvidence(ctx, card) {
   const b = ctx.board();
   return b.requirementState(card).own.items.map((it) => {
     const t = criterionText(it.c);
+    if (it.c.by === 'run' && it.named) {
+      const n = it.named;
+      const at = n.run ? ` on the target at ${short(n.run.commit)}` : '';
+      const probes = it.tests?.length ? ` · its test ${it.tests.map((p) => `P${p.no}`).join(' and ')} ${it.runs.every((y) => y.run) ? 'green' : 'not green yet'} on the target` : '';
+      if (it.ok) return { level: 'seen', text: `${t}: ${namedTestsText(n)}${at}${probes}` };
+      return { level: n.verdict === 'red' ? 'failed' : 'pending', text: `${t}: ${namedTestsText(n)}${at}${probes}` };
+    }
     if (it.c.by === 'run' && it.tests?.length) {
       const named = it.tests.map((p) => `P${p.no}`).join(' and ');
       return it.ok ? { level: 'seen', text: `${t}: its test ${named} green on the target at ${short(it.run.commit)} (R${it.run.no})` } : { level: 'pending', text: `${t}: its test ${named} green on the target, after its cards are done and cutting it is finished` };
@@ -499,7 +506,11 @@ export function evidence(ctx, card) {
     }
     const c = it.c;
     const t = criterionText(c);
-    if (c.by === 'run') {
+    if (c.by === 'run' && it.detail?.named) {
+      const n = it.detail.named;
+      const at = n.run?.commit ? ` at ${short(n.run.commit)}` : '';
+      ev.push({ level: it.ok ? 'seen' : n.verdict === 'red' ? 'failed' : 'pending', text: `${t}: ${namedTestsText(n)}${at}` });
+    } else if (c.by === 'run') {
       if (it.ok) ev.push({ level: 'seen', text: `${t}: R${it.detail.run.no} ${it.detail.run.check} green at ${short(it.detail.run.commit)}` });
       else {
         const check = it.detail?.check;
@@ -1269,7 +1280,7 @@ function ownerWaits(ctx) {
 const COUNTED = {
   config: ['setting'], 'card.add': ['card'], 'card.accept': ['acceptance'], 'card.consider': ['consideration'], 'card.mark': ['card mark'], 'card.rank': ['card move'], 'card.edit': ['card edit'], 'card.home': ['place in the tree', 'places in the tree'],
   'card.return': ['card sent back', 'cards sent back'], 'card.done': ['done declaration'], 'card.see': ['look'], decision: ['rule'], 'decision.narrow': ['narrowed rule'], answer: ['answer'], later: ['item put off', 'items put off'], 'later.back': ['item brought back', 'items brought back'], 'answer.act': ['act on an answer', 'acts on answers'], tick: ['tick'],
-  tag: ['tag change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'owed.line': ['line of what is owed outside', 'lines of what is owed outside'], 'probe.add': ['probe'], 'probe.retire': ['retired probe'], 'probe.repair': ['probe changed in place', 'probes changed in place'], 'probe.move': ['probe moved to a new file', 'probes moved to new files'], 'probe.unretire':['probe back on guard', 'probes back on guard'], 'probe.attach': ['card joined a probe', 'cards joined a probe'], 'probe.detach': ['card left a probe', 'cards left a probe'], 'probe.exclusive': ['change to how a probe runs', 'changes to how probes run'], exhibit: ['exhibit'], 'card.said': ['result from another board', 'results from another board'], 'card.origin': ['card sent back by another board', 'cards sent back by another board'], 'card.sent': ['hand-over to another board', 'hand-overs to another board'], 'card.handed': ['hand-over from another board', 'hand-overs from another board'], 'card.source': ['reading of a Jarl issue', 'readings of Jarl issues'],
+  tag: ['tag change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'owed.line': ['line of what is owed outside', 'lines of what is owed outside'], 'probe.add': ['probe'], 'criterion.tests': ['naming of tests', 'namings of tests'], 'probe.retire': ['retired probe'], 'probe.repair': ['probe changed in place', 'probes changed in place'], 'probe.move': ['probe moved to a new file', 'probes moved to new files'], 'probe.unretire':['probe back on guard', 'probes back on guard'], 'probe.attach': ['card joined a probe', 'cards joined a probe'], 'probe.detach': ['card left a probe', 'cards left a probe'], 'probe.exclusive': ['change to how a probe runs', 'changes to how probes run'], exhibit: ['exhibit'], 'card.said': ['result from another board', 'results from another board'], 'card.origin': ['card sent back by another board', 'cards sent back by another board'], 'card.sent': ['hand-over to another board', 'hand-overs to another board'], 'card.handed': ['hand-over from another board', 'hand-overs from another board'], 'card.source': ['reading of a Jarl issue', 'readings of Jarl issues'],
   init: ['board set up', 'boards set up'], 'batch.cancel': ['batch cancelled', 'batches cancelled'], 'batch.fail': ['batch failed', 'batches failed'], 'change.apply': ['change applied', 'changes applied'], run: ['check run', 'check runs'], prune: ['pruning', 'prunings'], 'prune.accept': ['pruning put in force', 'prunings put in force'], 'source.override': ['override of one source by another', 'overrides of one source by another'], 'source.under': ['source put under another', 'sources put under another'], release: ['release', 'releases'],
 };
 
@@ -1697,10 +1708,19 @@ function runCriteriaAtTip(ctx, { tip, tipRuns, inScope, reasons }) {
     if (!inScope(x.card) || (x.card.repo ?? null) !== null) continue;
     const items = x.state.own.items.filter((y) => y.c.by === 'run');
     if (!items.length) continue;
-    const bare = items.filter((y) => !y.tests?.length);
+    const bare = items.filter((y) => !ownTested(y));
     if (bare.length && !x.state.changed) missing.push({ card: x.card, bare, suite: bare.filter((y) => y.suite && y.ok) });
     if (!x.delivered) continue;
     const runs = items.map((y) => {
+      if (y.named) {
+        const r = b.lastRun((z) => z.commit === tip && b.outcomeRun(z, y.named.check) && coversNames(z, y.named.tests), b.runsOfCheck(y.named.check));
+        const outcomes = r ? namedOutcomes(r, y.named.tests) : null;
+        const verdict = namedVerdict(outcomes);
+        const failed = (outcomes ?? []).filter((z) => z.outcome === 'failed').map((z) => `"${z.name}"`);
+        const probes = (y.tests ?? []).map((p) => ({ p, r: testAtTip(p) }));
+        const red = [...(failed.length ? [`${failed.join(', ')} failed (R${r.no})`] : []), ...probes.filter((z) => z.r && (z.r.exit !== 0 || z.r.tampered) && z.r.exit !== CUT_OFF).map((z) => `P${z.p.no} red (R${z.r.no})`)];
+        return { y, red, ok: verdict === 'green' && probes.every((z) => z.r && z.r.exit === 0 && !z.r.tampered) };
+      }
       if (y.tests?.length) {
         const at = y.tests.map((p) => ({ p, r: testAtTip(p) }));
         const red = at.filter((z) => z.r && (z.r.exit !== 0 || z.r.tampered) && z.r.exit !== CUT_OFF);
