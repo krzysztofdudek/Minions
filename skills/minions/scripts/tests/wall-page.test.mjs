@@ -140,7 +140,7 @@ test('The board page opens on the wall; at 390 px, for each period, its tiles, a
   }
 }));
 
-const LONG ='Every amount the shop shows, sends or keeps adds up to the cent, on every invoice, receipt, refund and monthly statement it makes, under every rounding rule, discount and currency the shop uses, and it tells the customer in plain words, on the same page, when a total cannot be made to add up at all.';
+const LONG = 'Every amount the shop shows, sends or keeps adds up to the cent, on every invoice, receipt, refund and monthly statement it makes, under every rounding rule, discount and currency the shop uses, and it tells the customer in plain words, on the same page, when a total cannot be made to add up at all.';
 
 function longBoard(e) {
   assert.equal(LONG.length, 300);
