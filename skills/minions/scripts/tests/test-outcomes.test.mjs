@@ -31,6 +31,27 @@ test('the JUnit reader takes each test case of the report, in the dialects test 
   assert.deepEqual(parseJunit('not xml at all'), []);
 });
 
+test('the JUnit reader reads a test whose name holds a > sign whole, and every test after it, names with quotes included', () => {
+  const xml = `<testsuites>
+  <testsuite name="s">
+    <testcase classname="s" name="deliver.&lt;name> and push"/>
+    <testcase classname="s" name="next one"/>
+    <testcase classname="s" name='said "stop" > go'><failure/></testcase>
+    <testcase classname="s" name="x > y" time="0.1"/>
+    <testcase classname="s" name="it&apos;s &quot;quoted&quot;"/>
+    <testcase classname="s" name="last one" status="notrun"/>
+  </testsuite>
+</testsuites>`;
+  assert.deepEqual(parseJunit(xml), [
+    { name: 's > deliver.<name> and push', outcome: 'passed' },
+    { name: 's > next one', outcome: 'passed' },
+    { name: 's > said "stop" > go', outcome: 'failed' },
+    { name: 's > x > y', outcome: 'passed' },
+    { name: `s > it's "quoted"`, outcome: 'passed' },
+    { name: 's > last one', outcome: 'skipped' },
+  ]);
+});
+
 test('the TAP reader takes the tests, names a subtest under its parent and counts the parent as no test of its own', () => {
   const tap = [
     'TAP version 13',
@@ -176,4 +197,12 @@ test("a batch's check reads its report in the folder it ran in, before that fold
   const out = e.run(['run', 'fast'], { cwd: wt }).out;
   assert.match(out, /^tests: 1 passed · 1 failed · 1 skipped$/m);
   assert.equal(fs.existsSync(path.join(wt, 'out')), false, "the check wrote its report in its own folder, not in the worker's checkout");
+}));
+
+test("a check's report is removed from the folder it ran in once its outcomes are read", withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${suite(e)}`]);
+  e.ok(['set', 'checks.fast.outcomes', 'junit out/junit.xml', '--words', 'w']);
+  assert.match(e.run(['run', 'fast']).out, /^tests: 1 passed · 1 failed · 1 skipped$/m);
+  assert.equal(fs.existsSync(path.join(e.dir, 'out', 'junit.xml')), false, 'the report is gone once its outcomes are read');
+  assert.equal(e.json(['show', 'R1']).counts.failed, 1, 'the outcomes stay in the record');
 }));
