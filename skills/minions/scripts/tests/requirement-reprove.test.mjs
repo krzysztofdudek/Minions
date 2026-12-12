@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script, probeScript, commitFile, git, wtOf } from './helpers.mjs';
+import { withEnv, script, probeScript, commitFile, git, wtOf, PROCESSES } from './helpers.mjs';
+import { testClock } from '../lib/clock.mjs';
 
 function board(e) {
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
@@ -209,16 +210,67 @@ test('A delivered requirement that many pieces of work reached tells how many an
   assert.equal(item.told[1], 'Since it was delivered, 5 pieces of work reached it; the latest 3: Every page gets a logo. Every page gets a menu. Every page gets a search.');
 }));
 
-test('An owner who writes in another language is told only the lines written for him, without the tool\'s English sentences around them', withEnv({}, (e) => {
+const PHRASES = {
+  'A requirement you agreed was delivered, and it now has to be proven again: {1}': 'Wymaganie, które uznałeś za dostarczone, trzeba potwierdzić jeszcze raz: {1}',
+  'Since it was delivered, this work reached it: {1}': 'Od dostarczenia dotknęła go ta praca: {1}',
+  'It waits for your tick': 'Czeka na Twoje potwierdzenie',
+  'If you say "{1}", it still holds: it is proven again.': 'Gdy powiesz „{1}”, wymaganie nadal obowiązuje i jest potwierdzone na nowo.',
+  'If you say "{1}", it is no longer delivered, and goes back with your words.': 'Gdy powiesz „{1}”, przestaje być dostarczone i wraca z Twoimi słowami.',
+};
+
+test('An owner who writes in another language is told every sentence of the tool in the board\'s phrase for it in his language: until each has one the thing is held back, and told in English once it has waited too long', { skip: PROCESSES && 'the clock lives in the memory of the test process' }, withEnv({}, (e) => {
   board(e);
   e.ok(['add', 'the app opens', '--kind', 'requirement', '--plain', 'Aplikacja otwiera się po dotknięciu ikony.', '--words', 'to już działa']);
   e.ok(['tick', '1', '--words', 'działa']);
   e.ok(['add', 'the footer', '--c', '[see] ok', '--plain', 'Każda strona ma stopkę z adresem sklepu.', '--words', 'dodaj stopkę']);
   land(e, 2, 'footer.txt');
   const item = () => e.json(['owner']).waiting.find((x) => x.kind === 'reprove' && x.card === 1);
-  assert.deepEqual(item().told, ['Aplikacja otwiera się po dotknięciu ikony.', 'Każda strona ma stopkę z adresem sklepu.'], 'from the lines written for him while he has not written enough words of his own');
+  assert.equal(item(), undefined, 'held back while the sentences have no phrase');
+  assert.deepEqual(e.json(['phrase']).wanted, Object.keys(PHRASES));
+  assert.match(e.json(['owner']).to_write_up.map((x) => x.line).join('\n'), /^1, a delivered requirement to prove again, waits on the owner, who writes in another language, and 5 sentences of the tool it is told in have no phrase in his language yet/m);
+
+  for (const [k, v] of Object.entries(PHRASES).slice(0, 4)) e.ok(['phrase', k, v]);
+  assert.equal(item(), undefined, 'one sentence still has none');
+  assert.deepEqual(e.json(['phrase']).wanted, ['If you say "{1}", it is no longer delivered, and goes back with your words.']);
+  e.ok(['phrase', ...Object.entries(PHRASES)[4]]);
+  assert.deepEqual(item().told, [
+    'Wymaganie, które uznałeś za dostarczone, trzeba potwierdzić jeszcze raz: Aplikacja otwiera się po dotknięciu ikony.',
+    'Od dostarczenia dotknęła go ta praca: Każda strona ma stopkę z adresem sklepu.',
+    'Czeka na Twoje potwierdzenie.',
+    'Gdy powiesz „tick”, wymaganie nadal obowiązuje i jest potwierdzone na nowo.',
+    'Gdy powiesz „back <what is wrong>”, przestaje być dostarczone i wraca z Twoimi słowami.',
+  ]);
+  assert.deepEqual(item().about, item().told.slice(0, 3), 'what it is, without the answers');
   assert.deepEqual(item().say.map((s) => s.said), ['1: tick', '1: back <what is wrong>'], 'how he answers stays beside the sentences');
 
-  e.ok(['add', 'the logo', '--plain', 'Logo sklepu w rogu.', '--words', 'Chcę żeby logo sklepu było widoczne w rogu każdej strony']);
-  assert.deepEqual(item().told, ['Aplikacja otwiera się po dotknięciu ikony.', 'Każda strona ma stopkę z adresem sklepu.'], 'from his own words once he has written them');
+  assert.match(e.run(['phrase', 'It waits for your tick', '']).err, /the phrase, and it does not stand: it is missing/);
+  assert.equal(item().told[2], 'Czeka na Twoje potwierdzenie.', 'a phrase written is rewritten, never taken off by an empty one');
+}));
+
+test('A thing whose sentences have no phrase in the owner\'s language is told to him in English once it has waited as long as stale', { skip: PROCESSES && 'the clock lives in the memory of the test process' }, withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'the app opens', '--kind', 'requirement', '--plain', 'Aplikacja otwiera się po dotknięciu ikony.', '--words', 'to już działa']);
+  e.ok(['tick', '1', '--words', 'działa']);
+  e.ok(['add', 'the footer', '--c', '[see] ok', '--plain', 'Każda strona ma stopkę z adresem sklepu.', '--words', 'dodaj stopkę']);
+  land(e, 2, 'footer.txt');
+  const item = () => e.json(['owner']).waiting.find((x) => x.kind === 'reprove' && x.card === 1);
+  testClock.shift(29 * 60000);
+  assert.equal(item(), undefined);
+  testClock.shift(2 * 60000);
+  assert.deepEqual(item().told.slice(0, 3), ['A requirement you agreed was delivered, and it now has to be proven again: Aplikacja otwiera się po dotknięciu ikony.', 'Since it was delivered, this work reached it: Każda strona ma stopkę z adresem sklepu.', 'It waits for your tick.']);
+  assert.equal(e.json(['phrase']).wanted.length, 5, 'the sentences still wait for their phrases');
+}));
+
+test('A phrase is refused unless it is for a sentence the tool waits for, keeps its places for values, and reads as text for the owner', withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'the app opens', '--kind', 'requirement', '--plain', 'Aplikacja otwiera się po dotknięciu ikony.', '--words', 'to już działa']);
+  e.ok(['tick', '1', '--words', 'działa']);
+  e.ok(['add', 'the footer', '--c', '[see] ok', '--plain', 'Każda strona ma stopkę z adresem sklepu.', '--words', 'dodaj stopkę']);
+  land(e, 2, 'footer.txt');
+  const before = e.events().length;
+  assert.match(e.run(['phrase', 'Hello there', 'Cześć']).err, /"Hello there" is no sentence the tool waits for a phrase of/);
+  assert.match(e.run(['phrase', 'Since it was delivered, this work reached it: {1}', 'Od dostarczenia dotknęła go ta praca']).err, /the phrase keeps \{1\} of the sentence, each where its value goes, and holds none/);
+  assert.match(e.run(['phrase', 'It waits for your tick', 'Czeka na tick w B12']).err, /a label such as B12/);
+  assert.equal(e.events().length, before);
+  assert.match(e.ok(['phrase']), /^5 sentences of the tool wait for a phrase in the owner's language/m);
 }));

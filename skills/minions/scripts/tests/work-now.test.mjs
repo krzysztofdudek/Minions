@@ -113,7 +113,7 @@ test('every agent at work is in the state the line reads, also past the last twe
   assert.ok(!agents.some((a) => a.label === first), 'an agent that ended before the last twenty is not listed');
 }));
 
-test('Work, Requirements, For you, Rules and Health are the menu, the bare address opens Work, and every address of Board, Plan and Live opens the same thing on Work', { skip }, withEnv({}, async (e) => {
+test('the Wall, Work, Requirements, For you, Rules and Health are the menu, the bare address of a board with no requirement tree opens Work, and every address of Board, Plan and Live opens the same thing on Work', { skip }, withEnv({}, async (e) => {
   const { worker } = board(e);
   const { child, url } = await serve(e);
   const { browser, page } = await open(url, 1440, 900);
@@ -121,7 +121,7 @@ test('Work, Requirements, For you, Rules and Health are the menu, the bare addre
     await page.goto(url);
     await hash(page, '#/work');
     await page.waitForSelector('#plan-b .tree');
-    assert.deepEqual(await page.$$eval('#rail nav a .nl', (l) => l.map((x) => x.textContent)), ['Work', 'Requirements', 'For you', 'Rules', 'Health']);
+    assert.deepEqual(await page.$$eval('#rail nav a .nl', (l) => l.map((x) => x.textContent)), ['Wall', 'Work', 'Requirements', 'For you', 'Rules', 'Health']);
     assert.equal(await text(page, '#h1'), '8 cards left');
     const cases = [
       ['#/board', '#/work'],

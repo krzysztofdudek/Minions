@@ -112,6 +112,7 @@ export class Board {
     this.laters = new Map();
     this.releases = new Map();
     this.owedLines = new Map();
+    this.phrases = new Map();
     this.refStates = new Map();
     this.repointed = new Map();
     this.remotes = new Map();
@@ -2123,6 +2124,16 @@ export class Board {
     });
   }
 
+  // a thing told in sentences that have no phrase in the owner's language yet waits for one until it has waited as long as stale, or the last lead called to write them gave up: he then sees it in English rather than not at all
+  phrasesOverdue(since) {
+    if (!since || clockMs() - Date.parse(since) >= this.config.get('stale') * 60000) return true;
+    const l = [...this.leads.values()].filter((x) => x.situation === 'phrase').sort((x, y) => y.n - x.n)[0];
+    if (!l) return false;
+    if (l.state !== 'open') return !!l.outcome?.failed;
+    const runs = [...this.agents.values()].filter((a) => a.ref === l.id && a.role === 'lead' && isAttempt(a));
+    return runs.length >= this.config.get('attempts') && runs.every((a) => a.state !== 'running');
+  }
+
   rewriteWhy(q) {
     if (q.answer || q.to !== 'owner' || q.by === 'owner') return null;
     if (!partsComplete(q)) return 'parts';
@@ -3653,6 +3664,11 @@ const HANDLERS = {
       const q = e.outcome?.question ? b.questions.get(e.outcome.question) : null;
       if (q && l.situation === 'drift') q.review ??= l.ref;
     }
+  },
+  // a sentence of the tool, written once in the language of the owner's words
+  phrase(b, e) {
+    if (typeof e.key !== 'string' || !e.key || typeof e.text !== 'string' || !e.text.trim()) return;
+    b.phrases.set(e.key, { key: e.key, text: e.text, by: e.by, n: e.n, at: e.at });
   },
   'owed.line'(b, e) {
     if (e.by !== 'owner' || !e.system || !e.moment) return;

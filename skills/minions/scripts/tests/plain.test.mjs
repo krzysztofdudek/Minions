@@ -84,11 +84,11 @@ test('an agent sets --plain alone on a card that exists, accepted or in an open 
 }));
 
 test('the owner\'s list holds each idea with a plain line; the lead brief on waiting ideas lists only those without one, by their title', withEnv({ git: false }, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['init', 'g', '--words', 'go ahead with this board']);
   e.ok(['add', 'photos vanish', '--kind', 'idea', '--why', 'cache', '--plain', PLAIN]);
   e.ok(['add', 'old idea', '--kind', 'idea', '--why', 'older', '--plain', 'Older ideas wait for you too.']);
   append(e.dir, { by: 'w1' }, [{ do: 'card.add', no: '+', title: 'filed before plain lines', kind: 'idea', why: 'legacy', criteria: [], tags: [], after: [], caused_by: [] }]);
-  assert.match(e.ok(['owner']), new RegExp(`^1\\. 1 {3}→ minions accept 1 --words "…"\\n {3}${PLAIN.replace(/\./g, '\\.')}\\n {3}or put it away: minions drop 1 --why "…" --words "…"$`, 'm'));
+  assert.match(e.ok(['owner']), new RegExp(`^1\\. 1 {3}→ minions accept 1 --words "…"\\n {3}A new idea, not agreed yet: ${PLAIN.replace(/\./g, '\\.')}$`, 'm'));
   assert.match(e.ok(['owner']), /^2\. 2 {3}→ minions accept 2 --words "…"\n {3}A new idea, not agreed yet: Older ideas wait for you too\.$/m);
   assert.deepEqual(e.json(['owner']).waiting.map((w) => [w.kind, w.label]), [['idea', '1'], ['idea', '2']]);
   const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
@@ -160,7 +160,7 @@ test('the worker, reviewer and lead briefs say how to write the plain line, quot
 }));
 
 test('an idea waiting for the owner carries its plain line to the owner\'s list, the board and the hub', withEnv({ git: false }, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['init', 'g', '--words', 'go ahead with this board']);
   e.ok(['add', 'photos vanish', '--kind', 'idea', '--why', 'cache', '--plain', PLAIN]);
   assert.deepEqual(e.json(['owner']).waiting.find((w) => w.kind === 'idea').plains, { 1: PLAIN });
   assert.deepEqual(boardSummary(e.dir).items.find((w) => w.kind === 'idea').plains, { 1: PLAIN });

@@ -18,8 +18,8 @@ import { escalates, toShape } from './engine.mjs';
 import { git, topLevel, commonDir, worktreeList, gitVersion, readRootPointer, writeAgentMark } from './git.mjs';
 import { writerId, localDir, damagedLines } from './store.mjs';
 import { stats } from './health.mjs';
-import { printStats } from './views.mjs';
-import { Refusal, UsageError, cut, pidAlive, readJson, readText, samePath } from './util.mjs';
+import { printStats, unphrasedSentences } from './views.mjs';
+import { Refusal, UsageError, cut, plural, pidAlive, readJson, readText, samePath } from './util.mjs';
 import { runLogFile } from './carried.mjs';
 import { mentions, mayStay, unheldWaits, unshownWaits, waitIds } from './waits.mjs';
 import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf, continuedRun, startedElsewhere, machineOfAgent, markPaused, askToStop, agentThread, resumeStopped, isT3Runner } from './runners.mjs';
@@ -357,6 +357,13 @@ export function cmdLead(ctx) {
     if (flagged && !q.acts.some((x) => x?.do === 'restore' && x.ref === flagged)) throw new Refusal(`Q${q.no} has no option that files the card restoring what ${ctx.board().label(flagged)} removed: ask again with --act "<option number> restore ${ctx.board().label(flagged)}" on that option; nothing is recorded`, ctx.retry('--asked <Q>', { drop: ['asked'] }));
     ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: { question: q.id } }]);
     ctx.out(`L${lead.no} closed: asked the owner as Q${q.no}; the flag stays open until he answers · ${cut(note, 120)}`);
+    return;
+  }
+  if (lead.situation === 'phrase') {
+    if (ctx.args.has('made')) throw new Refusal(`L${lead.no} is a lead call on the phrases in the owner's language: it closes with --note alone once every sentence has its phrase; nothing is recorded`, ctx.retry('', { drop: ['made'] }));
+    const left = unphrasedSentences(ctx).length;
+    ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: left ? { failed: true } : { phrased: true } }]);
+    ctx.out(left ? `L${lead.no} closed: ${plural(left, 'sentence')} still ${left > 1 ? 'wait' : 'waits'} for a phrase, a failed call · ${cut(note, 120)}` : `L${lead.no} closed: every sentence has its phrase · ${cut(note, 120)}`);
     return;
   }
   if (lead.situation === 'tick') {

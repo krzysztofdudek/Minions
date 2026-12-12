@@ -10,7 +10,8 @@ import { reviewProbeFolder, showsFault, repairLines } from './probes.mjs';
 import { probeRoot } from './carried.mjs';
 import { replaceable, ownProbes, twinFolder, twinLines } from './twins.mjs';
 import { backReason, rewriteParts } from './moves.mjs';
-import { decisionLine, withheldWaits } from './views.mjs';
+import { decisionLine, withheldWaits, unphrasedSentences } from './views.mjs';
+import { phraseHow } from './phrases.mjs';
 import { tagArg } from './tags.mjs';
 import { reviewerRuns, stallText, staleByHand } from './engine.mjs';
 import { cut, short, plural, Refusal, quote } from './util.mjs';
@@ -851,6 +852,7 @@ export function leadSituation(ctx, lead) {
     };
   }
   if (lead.situation === 'word') return wordSituation(ctx, lead);
+  if (lead.situation === 'phrase') return phraseSituation(ctx, lead);
   if (lead.situation === 'plain') return plainSituation(ctx, lead);
   if (lead.situation === 'keeps') return keepsSituation(ctx, lead);
   if (lead.situation === 'wait') return waitSituation(ctx, lead);
@@ -879,6 +881,20 @@ function wordSituation(ctx, lead) {
     text: `Q${q.no} is the tool's own question to the owner, in English, and his words on this board are in another language${said ? `: "${said}"` : ''}. ${b.toRewrite(q) ? 'He does not see it until it is written in his language.' : 'Nobody wrote it in his language in time, so he sees it in English until it is.'}`,
     moves: [
       `write the same question in the language of his words, part by part: the question, its context, each option and where it leads, the reason for the recommendation; keep the recommended option and what happens meanwhile as they are: ${askCommand(ctx, rewriteParts(b, q), extra)}, then ${ctx.cmd(`lead L${lead.no} --made <the new Q> --note "<one line>"`)}`,
+    ],
+  };
+}
+
+function phraseSituation(ctx, lead) {
+  const b = ctx.board();
+  const wanted = unphrasedSentences(ctx);
+  if (!wanted.length) return { cards: [], text: 'No sentence of the tool waits for a phrase in the owner\'s language any more.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "none waits"`)}`] };
+  return {
+    cards: [],
+    text: `The owner writes on this board in another language. What waits on him is told in the tool's own sentences, each written once in his language as the board's phrase for it, and ${plural(wanted.length, 'sentence')} ${wanted.length > 1 ? 'have' : 'has'} none yet, so what is told in ${wanted.length > 1 ? 'them' : 'it'} is held back from him until ${wanted.length > 1 ? 'they have' : 'it has'}:\n${wanted.map((k) => `  ${k}`).join('\n')}`,
+    moves: [
+      `write a phrase for each, ${phraseHow(b)}: ${ctx.cmd('phrase "<the sentence as listed>" "<the same in his language>"')}; a sentence with "(s)" stands for every count, so write it so that it reads well with any number`,
+      `then close the call: ${ctx.cmd(`lead L${lead.no} --note "<one line>"`)}`,
     ],
   };
 }
@@ -991,8 +1007,8 @@ export function leadBrief(ctx, lead) {
   const ruling = `A decision of yours that changes what the owner sees or gets is a question to him that already runs on your choice: ask it with its five parts, give the option you chose as --meanwhile <n> and the card it is about as --card <card> (${ctx.cmd(`ask "<one question>?" … --meanwhile <n> --card ${s.cards[0]?.no ?? '<card>'}`)}). Your choice is in force at once, and an answer against it sends back what was built under it. Any other ruling of yours is a decision with its reach: ${ctx.cmd(`decide "<text>" --scope card:${s.cards[0]?.no ?? '<cards>'}`)}.`;
   section(out, 'What you may do', [...(settles(lead.situation) ? [lead.situation === 'tick' ? TICK_HOW : SETTLE_HOW] : []), ...(lead.situation === 'considering' ? [PLAN_HOW] : []), ...s.moves.map((x) => `- ${x}`), ruling, `${plainHowLine(b, 'A card you file (--plain)', { stranger: true })} A question to him has ${PARTS_TEXT}. ${strangerHow('him')} ${WHOSE_HOW[0].toUpperCase()}${WHOSE_HOW.slice(1)}. A card without one may get it: ${ctx.cmd('edit <card> --plain "…"')}.`, "The owner's, never the lead's: the goal, a protection, the intake (not commissioned ideas), anything leaving the machine, money, stopping the agents."]);
   section(out, 'Rules in force for you', dec.rules);
-  const finish = lead.situation === 'drift' ? `lead L${lead.no} --left|--card <n>|--asked <Q> --note "<what you decided and why, one line>"` : lead.situation === 'doubt' ? `lead L${lead.no} --asked <Q> --note "<what you asked and why, one line>"` : `lead L${lead.no} --made <D|Q|card|B|V> --note "<what you decided and why, one line>"`;
-  const made = ['drift', 'doubt'].includes(lead.situation) ? [] : ['Without --made the call counts as failed.', ...(CLOSES_MOVED.has(lead.situation) && !/^(silent|stopped):/.test(lead.key ?? '') ? [CLOSES_HOW] : [])];
+  const finish = lead.situation === 'phrase' ? `lead L${lead.no} --note "<what you wrote, one line>"` : lead.situation === 'drift' ? `lead L${lead.no} --left|--card <n>|--asked <Q> --note "<what you decided and why, one line>"` : lead.situation === 'doubt' ? `lead L${lead.no} --asked <Q> --note "<what you asked and why, one line>"` : `lead L${lead.no} --made <D|Q|card|B|V> --note "<what you decided and why, one line>"`;
+  const made = lead.situation === 'phrase' ? ['The call counts as failed while a sentence still waits for its phrase.'] : ['drift', 'doubt'].includes(lead.situation) ? [] : ['Without --made the call counts as failed.', ...(CLOSES_MOVED.has(lead.situation) && !/^(silent|stopped):/.test(lead.key ?? '') ? [CLOSES_HOW] : [])];
   out.push('', '## Finish', ctx.cmd(finish), ...made, "Your last message is the tool's answer line and nothing else.");
   return out.join('\n');
 }

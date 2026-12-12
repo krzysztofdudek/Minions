@@ -17,9 +17,9 @@ function pageCode(name) {
   return lines.slice(at, lines.findIndex((l, i) => i > at && (l === '}' || l === '];')) + 1).join('\n');
 }
 
-test('navigation: the menu holds Work, Requirements, For you, Rules and Health, in that order, and nothing opens from a screen of its own', () => {
+test('navigation: the menu holds the Wall, Work, Requirements, For you, Rules and Health, in that order, and nothing opens from a screen of its own', () => {
   const screens = new Function(`${pageCode('SCREENS')}\nreturn SCREENS;`)();
-  assert.deepEqual(screens.map((s) => [s.id, s.label, s.key]), [['work', 'Work', 'w'], ['requirements', 'Requirements', 'q'], ['turn', 'For you', 't'], ['rules', 'Rules', 'r'], ['health', 'Health', 'h']]);
+  assert.deepEqual(screens.map((s) => [s.id, s.label, s.key]), [['wall', 'Wall', 'a'], ['work', 'Work', 'w'], ['requirements', 'Requirements', 'q'], ['turn', 'For you', 't'], ['rules', 'Rules', 'r'], ['health', 'Health', 'h']]);
   assert.doesNotMatch(html, /OPENED_FROM_BOARD|data-k="h-rules"|data-k="h-health"/);
 });
 
@@ -30,7 +30,7 @@ test('navigation: only For you carries a count; Work, Requirements, Rules and He
   assert.match(navInd, /return '';\n}$/);
   const bar = pageCode('renderTabbar');
   assert.doesNotMatch(bar, /dot|level|amber/);
-  assert.match(bar, /item\('work'.*item\('requirements'.*item\('turn'.*item\('rules'.*item\('health'/s);
+  assert.match(bar, /item\('wall'.*item\('work'.*item\('requirements'.*item\('turn'.*item\('rules'.*item\('health'/s);
 });
 
 test('navigation: the old address of a register opens as Plan\'s did, and every address of Plan, Board and Live opens on Work', () => {

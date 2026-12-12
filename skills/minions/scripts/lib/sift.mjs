@@ -560,7 +560,7 @@ export function decidedWithout(b, period = 'day', now = clockMs()) {
   const last = (m) => m.decisions.filter(inside).at(-1);
   const row = (m) => {
     const d = last(m);
-    return { label: `Q${m.questions[0].no}`, questions: m.questions.map((q) => `Q${q.no}`), asked: m.questions.length, reading: m.reading, kind: m.kind, why: m.why, told: m.told, by: d.by, at: d.at, how: d.how };
+    return { label: `Q${m.questions[0].no}`, questions: m.questions.map((q) => `Q${q.no}`), cards: [...new Set(m.questions.flatMap((q) => [q.card, ...(q.blocks ?? [])]).map((id) => b.cards.get(id)?.no).filter((no) => no != null))], asked: m.questions.length, reading: m.reading, kind: m.kind, why: m.why, told: m.told, by: d.by, at: d.at, how: d.how };
   };
   const newest = (x, y) => Date.parse(y.at) - Date.parse(x.at);
   const owners = taken.filter((m) => m.reading !== 'agent').map(row).sort(newest);

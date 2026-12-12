@@ -1,6 +1,7 @@
 import { compareNos, parseLabel } from './ids.mjs';
 import { syncState, unsyncedLine } from './sync.mjs';
 import { treeIndex, homeOf, homeText, homeJson, branchesJson } from './tree.mjs';
+import { wallJson } from './wall.mjs';
 import { consoleThings } from './settle.mjs';
 import { computeMoves, consoleMoves, rewriteMoves, proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, holderName, sessionName, noOneRefText } from './moves.mjs';
 import { holderLine } from './waits.mjs';
@@ -1217,10 +1218,12 @@ function reproveItems(ctx) {
 const waitsMemo = new WeakMap();
 
 // a thing whose sentences cannot be told yet is held back from the owner and listed for whoever leads the board to write up
-function tell(items, withheld, it) {
-  const { told: t, ...rest } = it;
+function tell(b, { items, withheld, unphrased }, it) {
+  const { told: t0, ...rest } = it;
+  for (const k of t0?.unphrased ?? []) unphrased.add(k);
+  const t = t0?.unphrased && b.phrasesOverdue(it.since) ? t0.english : t0;
   if (!t || t.told) items.push(t ? { ...rest, told: t.told, about: t.about, gist: t.gist } : rest);
-  else withheld.push({ ...rest, unwritten: t.unwritten, unclear: t.unclear });
+  else withheld.push({ ...rest, unwritten: t.unwritten, unclear: t.unclear, unphrased: t.unphrased ?? [] });
 }
 
 export function ownerItems(ctx) {
@@ -1231,12 +1234,18 @@ export function withheldWaits(ctx) {
   return ownerWaits(ctx).withheld;
 }
 
+// the tool's sentences that something waiting on the owner is told in and that have no phrase in his language yet
+export function unphrasedSentences(ctx) {
+  return ownerWaits(ctx).unphrased;
+}
+
 function ownerWaits(ctx) {
   const b = ctx.board();
   const memo = waitsMemo.get(b);
   if (memo && memo.m === ctx.m) return memo;
   const items = [];
   const withheld = [];
+  const acc = { items, withheld, unphrased: new Set() };
   const ticks = new Map(b.ownerTicksWaiting().filter((t) => t.card).map((t) => [t.card.id, t.card]));
   const reads = waitingReadings(b, b.ownerQuestions());
   for (const q of b.ownerQuestions()) {
@@ -1252,33 +1261,33 @@ function ownerWaits(ctx) {
     const cards = b.cardsOf(x.active).map((c) => c.no);
     const look = b.lastLook(x);
     const say = mergeSay(`B${x.no}`);
-    tell(items, withheld, { told: mergeTold(b, b.cardsOf(x.active), x.pr.url, say), kind: 'merge', item: `B${x.no}`, label: `B${x.no}`, name: `B${x.no}`, say, title: `${prTitle(x.pr.url)} can be merged (B${x.no})`, url: x.pr.url, base: x.pr.base ?? b.branchOf(x.repo ?? null), default: null, options: [], since: look.at, holds: cards.length, exhibits: [], ref: x.id, cards, by: look.tool ? 'the tool' : look.by, card: null, look: lookText(b, look), lookParts: lookParts(look), line: `B${x.no} (card${cards.length > 1 ? 's' : ''} ${cards.join(' ')}) can be merged: ${x.pr.url}${(x.pr.base ?? b.branchOf(x.repo ?? null)) !== b.branchOf(x.repo ?? null) ? ` into ${x.pr.base}` : ''} · ${lookText(b, look)}`, cmd: `merge it on the forge; the tool lands it when it finds the work${b.engine.on ? '' : `: ${ctx.m} land B${x.no}`}` });
+    tell(b, acc, { told: mergeTold(b, b.cardsOf(x.active), x.pr.url, say), kind: 'merge', item: `B${x.no}`, label: `B${x.no}`, name: `B${x.no}`, say, title: `${prTitle(x.pr.url)} can be merged (B${x.no})`, url: x.pr.url, base: x.pr.base ?? b.branchOf(x.repo ?? null), default: null, options: [], since: look.at, holds: cards.length, exhibits: [], ref: x.id, cards, by: look.tool ? 'the tool' : look.by, card: null, look: lookText(b, look), lookParts: lookParts(look), line: `B${x.no} (card${cards.length > 1 ? 's' : ''} ${cards.join(' ')}) can be merged: ${x.pr.url}${(x.pr.base ?? b.branchOf(x.repo ?? null)) !== b.branchOf(x.repo ?? null) ? ` into ${x.pr.base}` : ''} · ${lookText(b, look)}`, cmd: `merge it on the forge; the tool lands it when it finds the work${b.engine.on ? '' : `: ${ctx.m} land B${x.no}`}` });
   }
-  for (const x of shownLooks(b)) tell(items, withheld, shownItem(ctx, x));
-  for (const it of reproveItems(ctx)) tell(items, withheld, it);
+  for (const x of shownLooks(b)) tell(b, acc, shownItem(ctx, x));
+  for (const it of reproveItems(ctx)) tell(b, acc, it);
   for (const ch of ownerChanges(b)) {
     const t = touchOf(b, ch);
     const name = `C${ch.no}`;
     const edited = b.cards.get(ch.on);
     const say = changeSay(name);
-    tell(items, withheld, { told: changeTold(b, ch, t, say), kind: 'change', item: name, label: name, name, say, title: ch.summary, why: null, default: null, options: [], since: ch.at, holds: 0, exhibits: [], ref: ch.id, cards: [], by: ch.by, card: null, reaches: [...(edited ? [edited.no] : []), ...t.requirements.map((c) => c.no)], touches: touchLines(b, t), line: `${name} · change above: ${ch.summary} · touches ${countsText(t)}`, cmd: `${ctx.m} change apply ${name} --words "…"`, partLines: [`or drop it: ${ctx.m} change drop ${name} --words "…"`] });
+    tell(b, acc, { told: changeTold(b, ch, t, say), kind: 'change', item: name, label: name, name, say, title: ch.summary, why: null, default: null, options: [], since: ch.at, holds: 0, exhibits: [], ref: ch.id, cards: [], by: ch.by, card: null, reaches: [...(edited ? [edited.no] : []), ...t.requirements.map((c) => c.no)], touches: touchLines(b, t), line: `${name} · change above: ${ch.summary} · touches ${countsText(t)}`, cmd: `${ctx.m} change apply ${name} --words "…"`, partLines: [`or drop it: ${ctx.m} change drop ${name} --words "…"`] });
   }
   for (const p of b.pendingPrunings().filter((x) => !b.laterOf(`pruning:${x.id}`))) {
     const it = proposalWait(ctx, p);
-    tell(items, withheld, { ...it, told: pruneTold(b, p, touchOf(b, { what: 'prune', on: p.on }), it.say) });
+    tell(b, acc, { ...it, told: pruneTold(b, p, touchOf(b, { what: 'prune', on: p.on }), it.say) });
   }
   for (const c of ownerIdeas(b)) {
     const say = ideaSay(`${c.no}`, isProposal(c));
-    tell(items, withheld, { told: ideaTold(b, c, isProposal(c) ? b.proposalAsks(c) : null, say), kind: 'idea', item: `${c.no}`, label: `${c.no}`, name: `${c.no}`, say, title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `${c.no} · ${isProposal(c) ? `proposal, since ${b.proposalAsks(c).map((x) => x.text).join(', and ')}` : 'idea'} · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, asks: isProposal(c) ? b.proposalAsks(c).map((x) => x.text) : undefined, cmd: `${ctx.m} accept ${c.no} --words "…"`, partLines: [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`] });
+    tell(b, acc, { told: ideaTold(b, c, isProposal(c) ? b.proposalAsks(c) : null, say), kind: 'idea', item: `${c.no}`, label: `${c.no}`, name: `${c.no}`, say, title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `${c.no} · ${isProposal(c) ? `proposal, since ${b.proposalAsks(c).map((x) => x.text).join(', and ')}` : 'idea'} · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, asks: isProposal(c) ? b.proposalAsks(c).map((x) => x.text) : undefined, cmd: `${ctx.m} accept ${c.no} --words "…"`, partLines: [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`] });
   }
   items.sort((x, y) => !!y.hard - !!x.hard || y.holds - x.holds || OWNER_KIND_ORDER[x.kind] - OWNER_KIND_ORDER[y.kind] || Date.parse(x.since) - Date.parse(y.since));
-  const out = { m: ctx.m, items, withheld };
+  const out = { m: ctx.m, items, withheld, unphrased: [...acc.unphrased] };
   waitsMemo.set(b, out);
   return out;
 }
 
 const COUNTED = {
-  config: ['setting'], 'card.add': ['card'], 'card.accept': ['acceptance'], 'card.consider': ['consideration'], 'card.mark': ['card mark'], 'card.rank': ['card move'], 'card.edit': ['card edit'], 'card.home': ['place in the tree', 'places in the tree'],
+  config: ['setting'], 'card.add': ['card'], 'card.accept': ['acceptance'], 'card.consider': ['consideration'], 'card.mark': ['card mark'], 'card.rank': ['card move'], 'card.edit': ['card edit'], 'card.home': ['place in the tree', 'places in the tree'], phrase: ['phrase in the owner\'s language', 'phrases in the owner\'s language'],
   'card.return': ['card sent back', 'cards sent back'], 'card.done': ['done declaration'], 'card.see': ['look'], decision: ['rule'], 'decision.narrow': ['narrowed rule'], answer: ['answer'], later: ['item put off', 'items put off'], 'later.back': ['item brought back', 'items brought back'], 'answer.act': ['act on an answer', 'acts on answers'], tick: ['tick'],
   tag: ['tag change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'owed.line': ['line of what is owed outside', 'lines of what is owed outside'], 'probe.add': ['probe'], 'criterion.tests': ['naming of tests', 'namings of tests'], 'probe.retire': ['retired probe'], 'probe.repair': ['probe changed in place', 'probes changed in place'], 'probe.move': ['probe moved to a new file', 'probes moved to new files'], 'probe.unretire':['probe back on guard', 'probes back on guard'], 'probe.attach': ['card joined a probe', 'cards joined a probe'], 'probe.detach': ['card left a probe', 'cards left a probe'], 'probe.exclusive': ['change to how a probe runs', 'changes to how probes run'], exhibit: ['exhibit'], 'card.said': ['result from another board', 'results from another board'], 'card.origin': ['card sent back by another board', 'cards sent back by another board'], 'card.sent': ['hand-over to another board', 'hand-overs to another board'], 'card.handed': ['hand-over from another board', 'hand-overs from another board'], 'card.source': ['reading of a Jarl issue', 'readings of Jarl issues'],
   init: ['board set up', 'boards set up'], 'batch.cancel': ['batch cancelled', 'batches cancelled'], 'batch.fail': ['batch failed', 'batches failed'], 'change.apply': ['change applied', 'changes applied'], run: ['check run', 'check runs'], prune: ['pruning', 'prunings'], 'prune.accept': ['pruning put in force', 'prunings put in force'], 'source.override': ['override of one source by another', 'overrides of one source by another'], 'source.under': ['source put under another', 'sources put under another'], release: ['release', 'releases'],
@@ -1322,6 +1331,7 @@ const WITHHELD_KIND = { merge: 'a pull request to merge', look: 'a shown result'
 function withheldItem(ctx, it) {
   const what = `${it.name}, ${it.kind === 'idea' && it.asks ? 'a proposed requirement' : it.item?.startsWith('X') ? 'a proposed pruning' : WITHHELD_KIND[it.kind]},`;
   const moves = it.unwritten.map((c) => ({ text: `${what} waits on the owner and is told to him from the line for him of card ${c.no} ${cut(c.title, 60)}, which has none: he does not see it until it has one`, cmd: `${ctx.m} edit ${c.no} --plain "<${c.kind === 'requirement' ? 'what it gives him, in his words' : 'what it changes for him, in his words'}>"` }));
+  if (it.unphrased.length) moves.push({ text: `${what} waits on the owner, who writes in another language, and ${plural(it.unphrased.length, 'sentence')} of the tool it is told in ${it.unphrased.length > 1 ? 'have' : 'has'} no phrase in his language yet: he does not see it until ${it.unphrased.length > 1 ? 'they have' : 'it has'}, or until it has waited too long and is told in English`, cmd: `${ctx.m} phrase` });
   if (it.unclear.length) moves.push({ text: `${what} waits on the owner, but its own words name what he cannot know ("${cut(it.unclear[0], 60)}"): he does not see it until it is proposed again in plain words`, cmd: it.item?.startsWith('X') ? `${ctx.m} prune drop ${it.name} --why "…"` : `${ctx.m} change drop ${it.name} --why "…"` });
   return { kind: 'plain', line: moves[0].text, cards: it.unwritten.map((c) => c.no), lead: null, moves };
 }
@@ -1939,6 +1949,7 @@ export function boardJson(ctx) {
       cut: x.cut.map((c) => ({ no: c.no, title: c.title, column: b.column(c), earlier: x.state.earlier.includes(c) })),
     })),
     branches: branchesJson(b, { waiting: waitingOnOwner(ctx).map((it) => ({ cards: [...new Set([...(it.cards ?? []), ...(typeof it.card === 'number' ? [it.card] : [])].map(Number))] })) }),
+    wall: wallJson(b, { waiting: waitingOnOwner(ctx).map((it) => ({ name: it.name, kind: it.kind, title: it.gist ?? it.title, cards: [...new Set([...(it.cards ?? []), ...(typeof it.card === 'number' ? [it.card] : [])].map(Number))] })) }),
     order: b.wholeOrder().map((c) => c.no),
     own: ownJson(b),
     outside: outsideItems(ctx),
@@ -2091,6 +2102,7 @@ export function feedLine(b, e) {
     case 'engine': text = `engine ${e.on ? 'on' : 'off'}`; break;
     case 'pause': text = e.on === false ? `the board started again by ${who(e.by)}` : `the board ${e.soft ? 'stopping, its agents asked to end,' : 'stopped at once'} by ${who(e.by)}`; level = 'warn'; break;
     case 'batch.revert': text = `${L(e.batch)} reverted`; level = 'bad'; break;
+    case 'phrase': text = `${who(e.by)}: a phrase in the owner's language for "${cut(e.key, 60)}"`; break;
     case 'owed.line': text = e.text ? `the owner: ${e.system} owes "${cut(e.text, 50)}" ${momentText(e.moment)}` : `the owner took off the line for ${e.system} ${momentText(e.moment)}`; break;
     case 'duty': text = `O${e.no} owed outside for ${e.ref}: ${cut(e.text, 60)}`; level = 'warn'; break;
     case 'duty.done': text = `${L(e.duty)} done outside by ${who(e.by)}: ${cut(e.note ?? '', 60)}`; level = 'ok'; break;

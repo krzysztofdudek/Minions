@@ -50,7 +50,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
   const attempts = b.config.get('attempts');
   const reviewerWait = runnerOf(b, 'reviewer') ? null : 'a reviewer runner';
   const add = (kind, label, text, cards = [], waits = null, more = {}) => out.push({ kind, label, text, cards: cards.map((c) => c.no), waits, ...more });
-  const leadWait = (ref, situation) => (leadStarts(b, ref) ? null : settles(situation) || ['wait', 'word', 'keeps', 'plain'].includes(situation) ? 'whoever leads the board' : 'an answer from the owner');
+  const leadWait = (ref, situation) => (leadStarts(b, ref) ? null : settles(situation) || ['wait', 'word', 'keeps', 'plain', 'phrase'].includes(situation) ? 'whoever leads the board' : 'an answer from the owner');
   const stall = (r, cards) => {
     if (reviewStalled(b, r) && !stallCalled(b, r)) add('lead', `V${r.no}`, `a lead call on V${r.no}: its reviewer ended without a verdict`, cards, leadWait(r.id, 'stalled'));
   };

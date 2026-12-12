@@ -4,7 +4,8 @@ import { parseLabel } from './ids.mjs';
 
 // The owner reads what waits on him without opening anything: each thing is told from the plain lines of its cards, never from titles, labels or file names.
 // A card without a plain line, or a text of an agent that names a label, keeps the thing from him until the lead writes it up.
-// The sentences around those lines are the tool's own English: an owner who writes in another language is told only the lines in his, and the page and the commands carry the rest as labels.
+// Every sentence is the tool's own: in English, with the lines written for him, counts and addresses put in. An owner who writes in another language is told each
+// sentence as the board's phrase for it, written once in his language by whoever leads the board: until a sentence has one, the thing is held back from him, and told in English once it has waited too long.
 // He reads English unless neither his own words nor the lines written for him read so, and one of them holds letters English has not.
 
 const end = (s) => (/[.!?…]["”»]?$|https?:\/\/\S+$/.test(String(s ?? '').trim()) ? String(s).trim() : `${String(s ?? '').trim()}.`);
@@ -13,28 +14,43 @@ function plains(cards) {
   return cards.filter((c) => c.plain).map((c) => end(c.plain)).join(' ');
 }
 
+// en: the sentence in English; key: the same with {1}, {2}… where the values go, the sentence a phrase is written for; values: what goes there
+const said = (en, key = en, values = []) => ({ en, key, values });
+const line = (frame, own) => ({ ...said(frame.replace('{1}', () => own ?? ''), frame, [own ?? '']), own: own ?? '' });
+const ownOf = (x) => x.own ?? '';
+
+export const fillPhrase = (text, values) => text.replace(/\{(\d+)\}/g, (all, i) => (values[Number(i) - 1] ?? all));
+export const slotsOf = (text) => [...new Set(String(text).match(/\{\d+\}/g) ?? [])].sort();
+
 function answers(say) {
   return say.map((x) => {
     const word = x.said.slice(x.said.indexOf(': ') + 2);
-    return `If you say "${word}", ${end(x.means)}`;
+    return said(`If you say "${word}", ${end(x.means)}`, `If you say "{1}", ${end(x.means)}`, [word]);
   });
 }
-
-const line = (frame, own) => ({ frame, own });
 
 const LATEST = 3;
 
 const FOREIGN = /[^\P{L}a-zA-Z]/u;
 
+export function readsEnglishHere(b, written) {
+  const sample = ownerSample(b);
+  return (sample && readsEnglish(sample)) || readsEnglish(written) || ![sample, written].some((t) => t && FOREIGN.test(t));
+}
+
 function told(b, cards, sentences, say, gist, texts = []) {
   const unwritten = cards.filter((c) => !c.plain);
   const unclear = texts.filter((t) => t && plainProblem(t));
   if (unwritten.length || unclear.length) return { told: null, about: null, gist: null, unwritten, unclear };
-  const sample = ownerSample(b);
-  const written = (cards.length ? cards.map((c) => c.plain) : sentences.filter((x) => x && typeof x !== 'string').map((x) => x.own)).filter((x) => x && !/^https?:\/\//.test(x)).join(' ');
-  const english = (sample && readsEnglish(sample)) || readsEnglish(written) || ![sample, written].some((t) => t && FOREIGN.test(t));
-  const about = sentences.filter(Boolean).map((x) => (typeof x === 'string' ? (english ? x : null) : english ? x.frame : x.own)).filter((x) => x && String(x).trim()).map(end);
-  return { told: english ? [...about, ...answers(say)] : about, about, gist: gist ?? null, unwritten: [], unclear: [] };
+  const parts = sentences.filter(Boolean).map((x) => (typeof x === 'string' ? said(x) : x)).filter((x) => x.en.trim());
+  const written = (cards.length ? cards.map((c) => c.plain) : parts.map(ownOf)).filter((x) => x && !/^https?:\/\//.test(x)).join(' ');
+  const english = { told: [...parts.map((x) => end(x.en)), ...answers(say).map((x) => x.en)], about: parts.map((x) => end(x.en)), gist: gist ?? null, unwritten: [], unclear: [] };
+  if (readsEnglishHere(b, written)) return english;
+  const all = [...parts, ...answers(say)];
+  const unphrased = [...new Set(all.filter((x) => !b.phrases.has(x.key)).map((x) => x.key))];
+  if (unphrased.length) return { told: null, about: null, gist: null, unwritten: [], unclear: [], unphrased, english };
+  const his = (x) => end(fillPhrase(b.phrases.get(x.key).text, x.values));
+  return { told: all.map(his), about: parts.map(his), gist: gist ?? null, unwritten: [], unclear: [] };
 }
 
 export function reproveTold(b, c, r, needs, say) {
@@ -43,33 +59,40 @@ export function reproveTold(b, c, r, needs, say) {
   const latest = reached.slice(-LATEST);
   const when = r.reprove.provenSince ? 'Since it was last proven' : 'Since it was delivered';
   const waits = needs.tick && needs.look ? 'a fresh look at it and your tick' : needs.tick ? 'your tick' : 'a fresh look at it';
+  const many = reached.length > latest.length;
   return told(b, [c, ...latest], [
-    line(`A requirement you agreed was delivered, and it now has to be proven again: ${c.plain ?? ''}`, c.plain),
+    line('A requirement you agreed was delivered, and it now has to be proven again: {1}', c.plain),
     !reached.length ? `${when}, a change reached it`
-      : reached.length > latest.length ? line(`${when}, ${plural(reached.length, 'piece of work', 'pieces of work')} reached it; the latest ${latest.length}: ${plains(latest)}`, plains(latest))
-        : line(`${when}, this work reached it: ${plains(reached)}`, plains(reached)),
+      : many ? { ...said(`${when}, ${plural(reached.length, 'piece of work', 'pieces of work')} reached it; the latest ${latest.length}: ${plains(latest)}`, `${when}, {1} pieces of work reached it; the latest {2}: {3}`, [String(reached.length), String(latest.length), plains(latest)]), own: plains(latest) }
+        : line(`${when}, this work reached it: {1}`, plains(reached)),
     `It waits for ${waits}`,
   ], say, c.plain);
 }
 
 export function ideaTold(b, c, asks, say) {
-  if (!asks) return told(b, [c], [line(`A new idea, not agreed yet: ${c.plain ?? ''}`, c.plain), 'Nobody works on it until you take it'], say, c.plain);
+  if (!asks) return told(b, [c], [line('A new idea, not agreed yet: {1}', c.plain), 'Nobody works on it until you take it'], say, c.plain);
   const stopped = asks.filter((x) => x.kind === 'stops').flatMap((x) => x.cards.map((no) => b.find('card', no)).filter(Boolean));
   const why = asks.map((x) => {
-    if (x.kind === 'stops') return line(`Work you ordered cannot be finished until it is decided: ${plains(stopped)}`, plains(stopped));
-    if (x.kind === 'again') return `Agents have come back to it ${plural(x.times, 'time')}`;
+    if (x.kind === 'stops') return line('Work you ordered cannot be finished until it is decided: {1}', plains(stopped));
+    if (x.kind === 'again') return said(`Agents have come back to it ${plural(x.times, 'time')}`, 'Agents have come back to it {1} time(s)', [String(x.times)]);
     if (x.kind === 'branch') return 'The part of your requirements it falls under is set to ask you first';
-    const said = x.refs.map((l) => b.findLabel(parseLabel(l))).filter(Boolean).map((e) => e.kind_ === 'question' ? e.answer?.words ?? e.answer?.text : e.words).filter(Boolean);
-    return said.length ? line(`It goes against what you said: ${said.map((w) => `"${w}"`).join(', ')}`, said.map((w) => `"${w}"`).join(', ')) : 'It goes against one of your own rules';
+    const words = x.refs.map((l) => b.findLabel(parseLabel(l))).filter(Boolean).map((e) => e.kind_ === 'question' ? e.answer?.words ?? e.answer?.text : e.words).filter(Boolean);
+    return words.length ? line('It goes against what you said: {1}', words.map((w) => `"${w}"`).join(', ')) : 'It goes against one of your own rules';
   });
-  return told(b, [c, ...stopped], [line(`A proposed requirement, not agreed yet: ${c.plain ?? ''}`, c.plain), ...why], say, c.plain);
+  return told(b, [c, ...stopped], [line('A proposed requirement, not agreed yet: {1}', c.plain), ...why], say, c.plain);
 }
 
 const PARTS = { title: 'its name', criteria: 'what proves it', doc: 'its document', why: 'its reasons' };
 
 function reachOf(t) {
-  const parts = [t.requirements.length ? plural(t.requirements.length, 'requirement') : null, t.inWork.length ? plural(t.inWork.length, 'piece of work in progress', 'pieces of work in progress') : null].filter(Boolean);
-  return parts.length ? `It reaches ${parts.join(' and ')}` : null;
+  const r = t.requirements.length;
+  const w = t.inWork.length;
+  const req = plural(r, 'requirement');
+  const work = plural(w, 'piece of work in progress', 'pieces of work in progress');
+  if (r && w) return said(`It reaches ${req} and ${work}`, 'It reaches {1} requirement(s) and {2} piece(s) of work in progress', [String(r), String(w)]);
+  if (r) return said(`It reaches ${req}`, 'It reaches {1} requirement(s)', [String(r)]);
+  if (w) return said(`It reaches ${work}`, 'It reaches {1} piece(s) of work in progress', [String(w)]);
+  return null;
 }
 
 export function changeTold(b, ch, t, say) {
@@ -81,8 +104,8 @@ export function changeTold(b, ch, t, say) {
     const parts = Object.keys(set).filter((k) => k !== 'plain' && PARTS[k]).map((k) => PARTS[k]);
     const newPlain = set.plain && set.plain !== card.plain ? set.plain : null;
     return told(b, [card], [
-      line(`A change to a requirement you agreed: ${card.plain ?? ''}`, card.plain),
-      newPlain ? line(`It would read: ${newPlain}`, newPlain) : null,
+      line('A change to a requirement you agreed: {1}', card.plain),
+      newPlain ? line('It would read: {1}', newPlain) : null,
       parts.length ? `It changes ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}` : null,
       reach,
       'Until you answer, what you agreed holds',
@@ -94,35 +117,35 @@ export function changeTold(b, ch, t, say) {
   }
   const rules = (ch.rules ?? []).map((id) => b.decisions.get(id)).filter(Boolean);
   const [verb, ...pos] = ch.argv ?? [];
-  const said = rules.map((d) => d.words ?? d.text);
+  const words = rules.map((d) => d.words ?? d.text);
   const instead = verb === 'decide' ? pos.join(' ').trim() : verb === 'overturn' ? pos.slice(1).join(' ').trim() : '';
   const how = verb === 'narrow' ? (ch.argv.includes('--back') ? 'It would reach again everything it reached before it was narrowed' : 'It would reach less of the work than it does now')
-    : instead ? line(`It would say instead: ${instead}`, instead) : 'It would no longer hold';
-  const quoted = said.map((w) => `"${w}"`).join(', ');
-  return told(b, [], [line(`A change to ${rules.length > 1 ? 'rules' : 'a rule'} you set, with your words: ${quoted}`, quoted), how, reach, 'Until you answer, your rule holds as it is'], say, said[0] ?? null, [...rules.filter((d) => !d.words).map((d) => d.text), instead]);
+    : instead ? line('It would say instead: {1}', instead) : 'It would no longer hold';
+  const quoted = words.map((w) => `"${w}"`).join(', ');
+  return told(b, [], [line(`A change to ${rules.length > 1 ? 'rules' : 'a rule'} you set, with your words: {1}`, quoted), how, reach, 'Until you answer, your rule holds as it is'], say, words[0] ?? null, [...rules.filter((d) => !d.words).map((d) => d.text), instead]);
 }
 
 export function pruneTold(b, p, t, say, lift = false) {
   const card = p.on ? b.cards.get(p.on) : null;
-  const where = card ? `a requirement you agreed: ${card.plain ?? ''}` : 'the work you ordered';
   const reach = reachOf(t);
+  const where = (frame) => (card ? line(`${frame} a requirement you agreed: {1}`, card.plain) : `${frame} the work you ordered`);
   return told(b, card ? [card] : [], [
-    line(lift ? `A proposal to bring back what you left out of ${where}` : `A proposal to leave something out of ${where}`, card?.plain),
-    line(lift ? `What comes back: ${p.what}` : `What would be left out: ${p.what}`, p.what),
-    !lift && p.why ? line(`The reason: ${p.why}`, p.why) : null,
+    where(lift ? 'A proposal to bring back what you left out of' : 'A proposal to leave something out of'),
+    line(lift ? 'What comes back: {1}' : 'What would be left out: {1}', p.what),
+    !lift && p.why ? line('The reason: {1}', p.why) : null,
     reach,
   ], say, card?.plain ?? p.what, [p.what, ...(!lift && p.why ? [p.why] : [])]);
 }
 
 export function mergeTold(b, cards, url, say) {
   return told(b, cards, [
-    line(`A pull request is ready for you to merge. It brings: ${plains(cards)}`, plains(cards)),
+    line('A pull request is ready for you to merge. It brings: {1}', plains(cards)),
     'Its checks passed, and nobody merges it but you',
     'Once you merge it, the board takes the work in',
-    line(`It is at ${url}`, url),
+    said(`It is at ${url}`, 'It is at {1}', [url]),
   ], say, cards[0]?.plain ?? null);
 }
 
 export function lookTold(b, c, links, say) {
-  return told(b, [c], [line(`A finished result waits for you to look at it: ${c.plain ?? ''}`, c.plain), 'It is kept apart until you have looked', links.length ? line(`To look at it: ${links.join(' ')}`, links.join(' ')) : null], say, c.plain);
+  return told(b, [c], [line('A finished result waits for you to look at it: {1}', c.plain), 'It is kept apart until you have looked', links.length ? said(`To look at it: ${links.join(' ')}`, 'To look at it: {1}', [links.join(' ')]) : null], say, c.plain);
 }

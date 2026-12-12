@@ -57,6 +57,13 @@ Without a lead runner the move above waits for the console.
 The question is never hidden for good: he sees the English one when its `word` call ended without a rewrite (closed, or `attempts` leads ended), when the lead runner cannot start (that question too), and in any case `stale` minutes after it was asked.
 The move then stays for the console and says `nobody wrote it in his, so he sees it in English until it is`, `show` says the same, and the question counts as one on him, no longer as one to be written up.
 A budget question rewritten so is withdrawn like the one it replaced.
+
+What waits on him beside the questions (a delivered requirement to prove again, an idea or a proposed requirement, a change above, a proposed pruning, a pull request to merge, a shown result) is told in the tool's own sentences around the lines written for him, each saying what the thing is, what changed and what each answer does.
+For an owner whose words are not English, each sentence is told as the board's phrase for it in his language: a sentence is fixed English with places for its values (`A new idea, not agreed yet: {1}`, `It reaches {1} requirement(s)`, `If you say "{1}", it is dropped and the earlier text holds.`), and a phrase written once serves every thing told in it.
+A thing told in a sentence that has no phrase yet is not shown to him; `owner` lists it under what to write up (`… has no phrase in his language yet: he does not see it until it has, or until it has waited too long and is told in English`) with `minions phrase`.
+With a `lead` runner the engine opens one lead call `phrase` for the sentences that wait, even past a reached daily budget, and closes it once none waits; its lead writes each with `phrase` and closes the call with `lead L<n> --note "…"`, a failed call while a sentence still waits.
+A new call opens only for another set of sentences.
+He sees the thing in English when the last `phrase` call failed or its leads ran out of attempts, and in any case `stale` minutes after it began to wait.
 Labels, card numbers and a runner's error stay out of the text: the question keeps them as `detail`, which `show Q<n>` prints as `for agents: …` and the engine's log shows.
 The engine asks once for each runner failure (its batch or review and its error) and once for each takeover limit reached, whatever the words of the question.
 
