@@ -14,6 +14,9 @@ export function loadedModule(mod) {
 }
 
 const lazy = (mod, fn, ...extra) => Object.assign((ctx) => (loaded.has(mod) ? loaded.get(mod)[fn](ctx, ...extra) : loadModule(mod).then((m) => m[fn](ctx, ...extra))), { mod });
+// a command that only reads the record; every other command records what it runs against
+export const isRead = (spec, args) => (typeof spec.read === 'function' ? spec.read(args) : !!spec.read) || (!!spec.readUnless && !args.bool(spec.readUnless));
+
 const B = './cmd-board.mjs';
 const V = './views.mjs';
 const W = './cmd-work.mjs';

@@ -425,6 +425,7 @@ boundaries and rules for you:
    A probe that passes here is reported: `P4 passes before any work: card 21 may be done already`.
    One that fails with an exit other than 1 is reported too: `P4 fails before any work for another reason than its fault, so it shows nothing of card 21: it exits 2, not 1: …` (6.4).
    A defect whose fault no run shows on the target is refused: `card 21 is a defect with no reproduction red on main now, so no worker is given it`, and when its probe failed there with an exit other than 1 the refusal names that run: `; its probe fails for another reason than its fault: P4 (R12): it exits 2, not 1: …`.
+   The lead shows a defect's fault the same way, with a probe that exits 1 on the target. A probe that records (6.4) shows it on a board made for the run, removed after it, never on the board the lead leads.
 4. Default worker name: `w<no>`.
    `--carrier` names whoever carries the batch by hand, such as the T3 thread it is handed to; the engine leaves the batch to that carrier (11, step 5).
 5. Prints:

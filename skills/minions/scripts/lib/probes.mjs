@@ -8,6 +8,9 @@ import { Refusal, sha256File, samePath, insidePath, ensureDir, cut, waitForCalm 
 import { probeRoot, holdsFile } from './carried.mjs';
 import { openRepairs } from './state.mjs';
 import { doubtWaiting } from './flags.mjs';
+import { COMMANDS, isRead } from './commands.mjs';
+import { findCommand, parseArgs } from './args.mjs';
+import { locateRoot } from './root.mjs';
 
 export const PROBE_TIMEOUT = 300;
 
@@ -405,6 +408,8 @@ export function registerTest(ctx, card, cmd, index) {
   } catch {
     dir = probeCheckout(ctx, card);
   }
+  const writes = recordingOnBoard(ctx.root, cmd, probeCwd(ctx, cmd, dir));
+  if (writes) throw recordingRefusal(ctx.root, writes);
   const outside = fileOutside(ctx.root, cmd, [dir]);
   if (outside) throw fileOutsideRefusal(ctx.root, outside);
   const files = recordedFiles(ctx.root, cmd);
@@ -463,6 +468,78 @@ export function toolSourceRefusal() {
   );
 }
 
+// The words a shell hands the tool, one list per command: quotes come off, and ; & | ( ) a backquote or a line end end a command. Backslashes stay as they are: the tool reads them as path separators in a probe command.
+function shellCommands(text) {
+  const out = [];
+  let words = [];
+  let word = null;
+  let quote = null;
+  const endWord = () => {
+    if (word !== null) words.push(word);
+    word = null;
+  };
+  const endCommand = () => {
+    endWord();
+    if (words.length) out.push(words);
+    words = [];
+  };
+  for (const ch of String(text)) {
+    if (quote) {
+      if (ch === quote) quote = null;
+      else word += ch;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      word ??= '';
+    } else if (ch === '\n' || /[;&|()`]/.test(ch)) {
+      endCommand();
+    } else if (/\s/.test(ch)) {
+      endWord();
+    } else {
+      word = (word ?? '') + ch;
+    }
+  }
+  endCommand();
+  return out;
+}
+
+const TOOL_FILE = /^minions(?:\.(?:mjs|cjs|js|cmd))?$/i;
+
+// The recording command of the tool (any command but the reads) that a probe command runs against the board the probe belongs to, or null. With --root or --record it runs against the board that names; with neither, against the board of the folder the probe runs in, which is the probe's own board: a check's own board never wins there.
+export function recordingOnBoard(root, cmd, cwd = process.cwd()) {
+  for (const line of shellCommands(cmd)) {
+    const words = line.map((w) => w.split('{root}').join(root));
+    const at = words.findIndex((w) => TOOL_FILE.test(w.split(/[\\/]/).pop()));
+    if (at < 0) continue;
+    const argv = words.slice(at + 1);
+    const { name, index } = findCommand(argv);
+    if (!name || !Object.hasOwn(COMMANDS, name)) continue;
+    const spec = COMMANDS[name];
+    let args;
+    try {
+      args = parseArgs([...argv.slice(0, index), ...argv.slice(index + 1)], new Set(spec.booleans ?? []));
+    } catch {
+      continue;
+    }
+    if (args.bool('help') || isRead(spec, args)) continue;
+    if (!args.has('root') && !args.has('record')) return name;
+    try {
+      const named = args.has('root') ? locateRoot({ cwd, flagRoot: args.get('root'), env: {} }) : locateRoot({ cwd, flagRecord: args.get('record'), env: {} });
+      if (samePath(named.root, root)) return name;
+    } catch {}
+  }
+  return null;
+}
+
+export const RECORDING_WAY = 'write the command against a board made for the run: --root <a new temporary folder> on every command (init the board there first), and remove that folder when the run ends';
+
+export function recordingText(root, name) {
+  return `the probe runs ${name}, a command that records, on the board it belongs to, ${root}: every run would change that board's record`;
+}
+
+export function recordingRefusal(root, name) {
+  return new Refusal(recordingText(root, name), `do: ${RECORDING_WAY}, then register the probe again`);
+}
+
 function refuseOwnWorker(b, card, who) {
   if (!b.inOpenBatch(card)) return;
   const ob = b.batchOf(card);
@@ -481,6 +558,8 @@ export function registerProbe(ctx, card, cmd, { cwd, where, batch, review, by, f
   if (readsToolSource(ctx.root, cmd)) throw toolSourceRefusal();
   if (!card.landed && namesMainCheckout(ctx.root, cmd)) throw mainCheckoutRefusal(ctx.root);
   const dir = cwd ?? probeCheckout(ctx, card);
+  const writes = recordingOnBoard(ctx.root, cmd, probeCwd(ctx, cmd, dir));
+  if (writes) throw recordingRefusal(ctx.root, writes);
   const outside = fileOutside(ctx.root, cmd, [dir]);
   if (outside) throw fileOutsideRefusal(ctx.root, outside);
   const files = recordedFiles(ctx.root, cmd);
