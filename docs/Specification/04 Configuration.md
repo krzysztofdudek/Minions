@@ -126,9 +126,9 @@ The name `owner` is refused as the name of a worker or a reviewer.
 
 ### 4.2 The decision model
 
-A project may turn on a decision model: a cheap model that sifts what a finding, a change, a source and a question to the owner say, so the lead or the owner decides faster.
+A project may turn on a decision model: a cheap model that sifts what a finding, a change, a source and a question to the owner or to the lead say, so the lead or the owner decides faster.
 It is off by default, and everything else works the same without it.
-Turned on, its answers create, close and change no work, with one exception, the reading of a question to the owner as a stranger reads it (below), which sends the question back to the agent: they are recorded and shown as `sifted`, a kind of evidence of their own that is never drawn as seen or failed and never counts as proof (3.4, 7.2, 10).
+Turned on, its answers create, close and change no work, with two exceptions (below): the reading of a question to the owner as a stranger reads it, which sends the question back to the agent, and the reading of a question as the owner's, which makes an agent that settles it in his place write it up for him: they are recorded and shown as `sifted`, a kind of evidence of their own that is never drawn as seen or failed and never counts as proof (3.4, 7.2, 10).
 
 The tool runs `sift.cmd` through the shell (`shell`), in the record's repository, writes one JSON object to its standard input and reads one from its standard output:
 
@@ -141,14 +141,16 @@ An answer whose choice is not one of its question's answers is left out; `"token
 A command that ends with another exit code, prints no such object, answers no question or takes longer than `sift.timeout` gives no answer, and that call is recorded too, with why.
 Each call is one `sift` event with its token count (3.4); `stats` adds them up (9).
 
-It does six things, each where the work meets it:
+It does eight things, each where the work meets it:
 
 - a finding that names and quotes what it breaks or argues with (6.2, 7.5, 7.6): does the quote cover the finding (`covers`, `misses`);
 - every finding that is not closed under a pruning: does it fall under one of the prunings in force, the newest 40 (`under`, `apart`); the tool's own closing of a finding under a pruning (7.6) does not change;
 - a change above (6.1): which agreed requirements outside what it touches it may also turn stale, the first 80 by number (`unrelated`, `agrees`, `stale`);
 - a new copy of a source (`source`, 7.2): under which requirement each line not decomposed yet belongs, up to 80 lines and the newest 40 requirements (`R<n>`, or `none`);
 - on request, `sift <requirement>` (7.2): each file of its places in code (6.1), as the target branch holds it, against each of its criteria (`unrelated`, `holds`, `contradicts`); a file over 512 KB or one that is not text is skipped;
-- a question an agent asks the owner (`ask`, 7.2), before it is filed: it reads whether the question is his to decide, and whether a person who has read nothing of the project could understand each of its parts (below).
+- a card as it is filed (`add`, a report's or a verdict's found card, any card the tool files, 7.2), and on request every card with no place yet (`home --all`, 7.2): under which branch of the requirement tree it belongs (`R<n>` among the branches right under the top branches, the first 80 by number, or `none`), up to 100 cards a call, asked only about a card that has no place by where it came from or by hand and only while the tree has a branch (6.1); each answer is recorded as the card's place, sifted, with its probability, and `none` as no place; a place moves no card and holds nothing, it only says which branch counts the card;
+- a question an agent asks the owner (`ask`, 7.2), before it is filed: it reads whether the question is his to decide, and whether a person who has read nothing of the project could understand each of its parts (below);
+- a question an agent asks the lead (`ask --to lead`, and the question a worker's stop files, 7.5): the same reading of whether it is the owner's, without the parts read as a stranger reads them (below).
 
 The reading of a question comes from a trial on 680 questions of one board, where agents had sent the owner 222 questions in eight days and he answered 119 of them with one sentence for many at once.
 The state holds the owner's rules in force that are not about one card (the newest 40, as rules with his words), his newest 60 decisions of any scope, the newest 50 questions asked before, then the question, its context, its options, the recommended one and its card.
@@ -166,6 +168,11 @@ A question that holds a requirement waiting to be agreed (not agreed yet, or cha
 So it reads `yours and hard to undo` or `yours and easy to undo`, with the kind and why (`· outward: it goes out or cannot be taken back`), or `an agent could decide this`, with the kind and the first reason that holds: the kind is not his (`· technical: a choice of how to build, test or repair`), `you would not notice the difference`, `D<n> already answers it`, `asked before as Q<n>`. A right given or taken back reads `· authority: who may decide in your place`, and a requirement waiting to be agreed reads `· agreement: only your words agree a requirement here`.
 Among the questions waiting on him, those of one matter (joined by `same` at 0.6 or more, or his, on the same card and of the same kind) take the hardest reading of the matter and name the others (`; the same matter as Q12`).
 The reading decides nothing: the question is filed either way, and the lead or the owner acts.
+
+A question to the lead is read in the same call, with the same state and the same six questions, once it is filed (a worker's stop) or as `ask` files it, so that the lead sees what the owner would see: one `sift` event with `task: question` on it, the line `sifted, Q<n>, read for the owner: …` to the agent that asked, and the reading in the lead's brief on the stop (8.4). A question to someone outside and one the owner asks are not read.
+A matter is one question, or several the reading joins: by `same` at 0.6 or more, whatever each reads, or his on the same card and of the same kind; a matter reads the hardest reading of its questions and is counted by them.
+Whoever settles in his place a question whose matter reads as his, hard or easy to undo, writes it up for him (rule D895 of the owner): an agent's answer, a question to the owner the lead takes back, and a question to the lead with a default, which the work goes on with until it is answered. The write-up has three parts, what it was about, what was decided and what it means for him, each 1 to 3 sentences passing the check of text meant for him (6.1); without it the answer, or the question with its default, is refused (7.2). One write-up stands for its whole matter, and a matter the owner answered himself needs none.
+`owner` and `board --json` list for a period the matters decided without him: those of his matters in which an agent answered, the lead took a question back, or a question to the lead runs on its default, and none of whose questions he answered himself (7.3).
 
 The same call reads each part of the question as a person stopped in the street would, one who has read nothing of the project: not the board, its code, its files or any earlier question (rule D895 of the owner: nothing reaches him that a stranger could not answer).
 For the question, its context, each option with what it leads to, and the reason, it asks `clear_question`, `clear_context`, `clear_option_<n>` and `clear_reason` (`yes`, `no`): reading only the question as it is written, could that person understand this part well enough to answer.

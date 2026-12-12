@@ -161,6 +161,10 @@ The board page reaches its server by relative addresses, so the same page works 
   "order": [<no>, … every card not started, in the whole order (6.1) ],
   "own": [ { "no", "title", "plain", "why", "proposed", "by", "since", "holds": [<no>…], "refs", "from", "related", "place", "name", "say" } … the owner's own tasks not done ],
   "answered": [ { "words", "via", "at", "became": [line…] } … each sentence recorded in the owner's name today, newest first ],
+  "branches": { "periods": { "day", "week", "all" } (where each period starts: 24 hours and 7 days back, `null` for everything),
+                "tops": [ { "no", "title", "plain", "under": [<no>…], "requirements", "cards", "waiting", "atWork", "periods" } … every top branch of the requirement tree, by number ],
+                "subs": [ { "no", "title", "plain", "top", "requirements", "cards", "waiting", "atWork", "periods" } … every branch right under a top branch ],
+                "none": { "cards", "waiting", "atWork", "periods" } (the cards with no place yet) } (null while the tree has no branch),
   "requirements": [ card… with "plain", "column" (`agreed`, `delivered`), "line", "done", "seen", "delivered", "delivered_by", "cut_finished", "changed", "diff", "cut": [ { "no", "title", "column", "earlier" } ] ],
   "merges": { "count", "areas": ["<area>", …], "batches": [ { "batch", "url", "base", "area", "repo", "on", "cards": [<no>] } ] },
   "owed": [ { "label", "no", "ref", "system", "key", "moment", "when", "text", "since", "cards", "state", "closed" } ],
@@ -176,6 +180,13 @@ The board page reaches its server by relative addresses, so the same page works 
 `level` is `ok` for what went through (a landing, a passed run, a tick, a release), `warn` for what needs a look or waits (a question, a return, a stop or a pause, a lead call, a remote that cannot be reached), `bad` for what failed (a failed run, a batch that failed, a revert), and `plain` otherwise;
 `cards` are the numbers of the cards it concerns, its own or those of its batch, review or question;
 `rule` is the number of a decision, `D<n>`, recorded with the scope `once` (7.2) that is still in force, when the line is that decision.
+
+`branches` is what a page of the requirement tree reads: for each branch, the cards whose place is in it (6.1) counted once each, a top branch with every branch under it.
+`cards` counts its cards; `waiting` the things that wait on the owner (`waiting` and `own`) that hold one of them; `atWork` the labels of the agents at work now on one of them; `requirements` its requirements by how each is proven, one kind each: `reprove` (delivered and to re-prove), `noTest` (a `[run]` criterion with no test of its own), `tick` (delivered by the owner's tick), `test` (delivered by its own proof) and `open` (not delivered yet); a requirement that only holds others is not counted.
+`periods` holds, for `day`, `week` and `all`: `secs`, the agent time of its cards; `grownSecs` and `grown`, that time spent on cards that grew from other cards and its share (`null` with no time); `perDay`, that time per local day, `[["<YYYY-MM-DD>", <secs>], …]`, only the days with time; `new` and `done`, its cards filed and done in the period; `red`, the check runs that went red in the period on its cards.
+The **agent time** of a card is the seconds recorded when each agent raised for it ended (`agent.end`), shared evenly among the cards that agent was raised for (a worker's batch, a reviewer's batch or the batches its debt review covers, a lead's batch), counted in the period it ended.
+A card **grew** from other work when it came from another card that is not a requirement (`--from`, `caused_by`), or was filed from a batch, a review, a run, a question or a lead; a card the owner filed or accepted from nothing, and a card cut from a requirement, is **ordered**.
+A check run **went red** when it ended with an exit other than 0 while it was meant to pass; it counts on the cards of its probe or of its batch.
 
 `plan` is what Work reads for its rows, its search and its marks of change (10.3).
 Its `cards` hold every card of the board: first the cards in work and in Checking, then the cards not started in the whole order (6.1), then the done, delivered and dropped ones (a card put away keeps its place in the order).
@@ -213,6 +224,7 @@ A card dropped or put away since has `struck`; a dropped one also has `before`, 
 
 A card in the JSON: `{ "no", "title", "class", "kind", "area", "tags", "refs", "by", "blocked", "unshaped", "evidence": [ { "level": "seen|said|pending|failed", "text" } ], "links": { "from", "to", "related" } }`, where `links` holds the numbers of the cards it came from, the cards that came from it, and the related cards. A card the decision model answered about (4.2) also has `sifted`: `[ { "level": "sifted", "task", "text", "at", "tokens", "calls" } ]`, the newest answer of each kind, kept apart from `evidence`.
 The details of a card show them under `Sifted · <n>`, right after `Done when`, and the details of a requirement on the Requirements screen under `Sifted` (Details) and `Sifted against its places` (Code), each with the line `Answers of the decision model this project turned on. They are not proof: they create, close and change nothing. The lead or you decide.` and the `sifted` mark, never the mark of seen or failed.
+While the requirement tree has a branch, a card also has `home`, its place in the tree (6.1): `{ "requirement", "top", "sub" (the branch right under the top, `null` for a top branch), "by": "requirement|came|hand|sifted", "p" (with `sifted`) }`, or `null` when it has none yet.
 A card not started also has `place`, its place in the whole order (6.1), which `order` lists in full, also the cards put away that `parked.latest` leaves out.
 A card taken from another board also has `origin` (one line naming the board and its card there), and a card another board has answered about has `said` (`[{ board, state, proof, note, done_when, at }]`, 7.10).
 `seen` is what the tool observed green, `failed` what it observed red, `said` what an agent or the owner stated, `pending` what is still missing.

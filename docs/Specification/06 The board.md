@@ -31,6 +31,7 @@ When `ask` to the owner comes without his words, it is refused when a part is mi
 The refusal names the part, records nothing, and prints the `ask` command to complete, with what was given filled in and placeholders for the rest. When parts hold what the owner does not read, the refusal names every such part, each with all it found there, so that one rewrite settles them all.
 Each `drift` entry of a verdict carries the same parts and is checked the same way (7.6).
 A question to the lead or to someone outside is not checked; one the owner asks with his words is recorded with whatever parts he gives.
+With the decision model on, a question an agent asks the lead is read as one to the owner is (4.2): when it reads as his, whoever settles it in his place writes it up for him in three parts that pass the check above, what it was about, what was decided and what it means for him, so that he learns what was decided without him (7.2, 7.3).
 
 An open question to the owner that an agent or the tool asked without the five parts (one asked before this rule), or one the tool asked itself while the owner writes in a language other than English (below), is not shown to him: the page, the hub, the count of questions on the `on the owner` line and what waits on him in `owner` leave it out; `owner` and that line count it among what is still to be written up.
 `next` lists it for the console as a move: `Q<n> was asked without its five parts: the owner does not see it until it is rewritten`, with the `ask … --rewrites Q<n>` command filled in with its text, its default as the first option and what it holds; or `Q<n> is the tool's own question, in English, and the owner's words on this board are in another language: he does not see it until it is written in his`, with the command filled in with all five parts, to be written in his language.
@@ -160,6 +161,18 @@ The release gate lists each one and is not ready while one is left (7.7), never 
 The release gate proves the `[run]` criteria of every delivered requirement again with the runs at the tip of their tests, which it runs as standing probes, and, for a criterion agreed before tests of their own, of its checks; it adds no run of a check for them: `delivered requirements proven again at abc1234 by the runs of this gate: 12 14`; one whose test or check is red there is listed as no longer proven (`no longer proven at abc1234: 1, a test or check of their own red there`, then `12 · <title> · [run] 1: P3 red (R40)`) and holds the release.
 It lists each agreed or delivered requirement with a `[run]` criterion that has no test of its own (`requirements with a [run] criterion that has no test of its own: 1 (…)`, then `12 · <title> · [run] 1`, with `· proven by the whole suite only: [run] 1` where that holds); the list holds nothing by itself. It runs nothing else for them: on a board of hundreds that is load nobody asked for.
 
+Every card has a **place in the requirement tree**, which says which branch counts it on the board page (10.2).
+A **top branch** is an agreed requirement, not dropped or put away, that hangs under no agreed requirement and holds at least one; every agreed requirement under it, at any depth, belongs to it, and to the branch right under the top that leads to it (a requirement reached by two ways belongs to the first top branch by number).
+A requirement of the tree is its own place.
+A card that came from requirements, directly or through the cards it came from, belongs to the nearest of them that is in the tree, and no hand moves it (`home 7 2` is refused: `card 7 came from requirement 3: it belongs to its branch, and no hand moves it; nothing is recorded`).
+Any other card (most cards: a finding, a defect, a card filed from nothing, a requirement outside the tree) is placed by hand or by the decision model:
+with it on (4.2), the tool asks under which branch the card belongs as it files the card, through every way a card is filed, and records the place as sifted with its probability (`card.home`, 3.4), or no place when the model reads it as fitting none (`sifted, card 6: it belongs under requirement 2 (0.80), "invoices add up" (1,005 tokens; not proof: …)`).
+Anybody sets a card's place by hand, an agent too (`home <card> <requirement>`, under any requirement of the tree), and a place set by hand holds over the model's: a later answer of the model never replaces it, and the model is not asked about such a card again.
+A card with no place is counted on its own, as `no place yet`, after the top branches.
+A place moves no card and holds nothing: it only says which branch counts the card.
+`show <card>` gives it while the tree has a branch: `place in the tree: requirement 2 (invoices add up), in the branch of 1 (money is right) · sifted by the decision model (0.80)` (or `a requirement of the tree`, `it came from it`, `set by hand (w1)`), or `place in the tree: none yet (minions home 8 <requirement>)`; a card in the JSON carries `home` (10.2).
+`home --all` asks the model about every card with no place yet, for a board that turned it on after its cards were filed (7.2).
+
 The **owner's own task** (`--for owner`) is work only he can do (only he reaches production) or an action an agent proposes to him.
 It is never dispatched (`card 12 is the owner's own task: he does it himself, and nobody is sent to it`, with the move `tick 12 --words "…"`) and no proposal holds it, so the engine never takes it.
 Filed with his words it is his at once.
@@ -224,7 +237,7 @@ A card of kind `idea` is never accepted at `card.add`: it waits in `ideas` whate
 
 Otherwise it waits in `ideas`.
 A finding that breaks nothing written (`beyond`), or that says what is written is wrong (`argues`), is never a card of work: it is filed as a proposed requirement, kind `requirement`, never accepted at `card.add`, whatever the intake or a decision says.
-It hangs under its branch: the requirement or card it argues with; else the requirement the entry names; else the requirements the work it was found in came from; and it carries the release tags of that work.
+It hangs under its branch: the requirement or card it argues with; else the requirement the entry names; else the requirements the work it was found in came from; and it carries the release tags of that work: those its cards hold, their own or through a tag above them, except a closed release's tag.
 When a pruning in force reaches that branch or those tags, it is not filed: it is closed under the pruning and counted there (7.6).
 It is no work and no question by itself: no lead is called on it, the owner is not asked, it carries no probe and no criterion of its own making, and it counts neither among the cards cut from the requirement it hangs under nor in a tag's progress.
 Its branch counts it: `show <requirement or card>` gives `proposed under it: 2 proposals that findings left, no work until agreed: 31 34`, `show tag:<t>` the same for every proposal under the tag, and `--json` gives `proposed`.

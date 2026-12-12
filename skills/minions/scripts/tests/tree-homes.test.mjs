@@ -1,0 +1,179 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, script, wtOf } from './helpers.mjs';
+import { fold } from '../lib/state.mjs';
+import { branchesJson } from '../lib/tree.mjs';
+import { localDay } from '../lib/util.mjs';
+
+const words = ['--words', 'tak'];
+
+// places a card about invoices under requirement 2 and one about doors under requirement 5; anything else fits no branch
+const MODEL = `
+const fs = require('fs');
+const path = require('path');
+const req = JSON.parse(fs.readFileSync(0, 'utf8'));
+fs.appendFileSync(path.join(__dirname, 'asked.jsonl'), JSON.stringify(req) + '\\n');
+const answers = {};
+for (const [id, q] of Object.entries(req.questions)) {
+  if (!/^c\\d+$/.test(id)) continue;
+  const choice = /invoice/i.test(q.instructions) ? 'R2' : /door/i.test(q.instructions) ? 'R5' : 'none';
+  const p = choice === 'none' ? 0.6 : 0.8;
+  answers[id] = { choice, probabilities: { [choice]: p } };
+}
+process.stdout.write(JSON.stringify({ answers, usage: { input_tokens: 1000, output_tokens: 5 } }));
+`;
+
+const asked = (e) => {
+  const f = path.join(e.base, 'scripts', 'asked.jsonl');
+  return fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+};
+
+// two top branches: 1 holds 2 and 3, 4 holds 5
+function tree(e) {
+  e.ok(['init', 'a shop that sells', ...words]);
+  e.ok(['add', 'money is right', '--kind', 'requirement', '--plain', 'Money adds up.', ...words]);
+  e.ok(['add', 'invoices add up', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice adds up.', '--c', '[owner] every invoice adds up', ...words]);
+  e.ok(['add', 'receipts come out', '--kind', 'requirement', '--from', '1', '--plain', 'A receipt comes out.', '--c', '[run] a receipt prints', ...words]);
+  e.ok(['add', 'the shop opens', '--kind', 'requirement', '--plain', 'The shop opens.', ...words]);
+  e.ok(['add', 'doors open', '--kind', 'requirement', '--from', '4', '--plain', 'The doors open.', '--c', '[see] the doors open', ...words]);
+}
+
+const modelOn = (e) => e.ok(['set', 'sift.cmd', script(e, 'model.cjs', MODEL), ...words]);
+const home = (e, no) => e.json(['show', String(no)]).home;
+
+test('a card filed with the decision model on is placed in the tree as sifted, and a card cut from a requirement belongs to its branch', withEnv({}, (e) => {
+  tree(e);
+  modelOn(e);
+  const out = e.ok(['add', 'invoice totals round each line', '--c', '[see] ok', ...words]);
+  assert.match(out, /^sifted, card 6: it belongs under requirement 2 \(0\.80\), "invoices add up" \(1,005 tokens; not proof: it creates, closes and changes nothing; the lead or the owner decides\)$/m);
+  assert.deepEqual(home(e, 6), { requirement: 2, top: 1, sub: 2, by: 'sifted', p: 0.8 });
+  assert.match(e.ok(['show', '6']), /^place in the tree: requirement 2 \(invoices add up\), in the branch of 1 \(money is right\) · sifted by the decision model \(0\.80\)$/m);
+  const [call] = asked(e);
+  assert.deepEqual(Object.keys(call.questions), ['c6']);
+  assert.deepEqual(Object.keys(call.questions.c6.criteria), ['R2', 'R3', 'R5', 'none']);
+  const sift = e.events().filter((x) => x.do === 'sift');
+  assert.deepEqual(sift.map((x) => [x.task, x.tokens]), [['home', 1005]]);
+  const placed = e.events().filter((x) => x.do === 'card.home');
+  assert.equal(placed.length, 1);
+  assert.equal(placed[0].p, 0.8);
+  assert.equal(placed[0].sift, sift[0].id);
+
+  const cut = e.ok(['add', 'print the receipt footer', '--from', '3', '--c', '[see] ok', ...words]);
+  assert.doesNotMatch(cut, /sifted/);
+  assert.equal(asked(e).length, 1, 'a card cut from a requirement of the tree is not asked about');
+  assert.deepEqual(home(e, 7), { requirement: 3, top: 1, sub: 3, by: 'came' });
+  assert.deepEqual(home(e, 2), { requirement: 2, top: 1, sub: 2, by: 'requirement' });
+  assert.deepEqual(home(e, 1), { requirement: 1, top: 1, sub: null, by: 'requirement' });
+}));
+
+test('anybody sets a card\'s place by hand, it holds over the model\'s, and a card with no place is counted as no place yet', withEnv({}, (e) => {
+  tree(e);
+  modelOn(e);
+  e.ok(['add', 'invoice totals round each line', '--c', '[see] ok', ...words]);
+  e.ok(['add', 'print the receipt footer', '--from', '3', '--c', '[see] ok', ...words]);
+  assert.match(e.ok(['add', 'weather on the page', '--c', '[see] ok', ...words]), /^sifted, card 8: it fits no branch \(0\.60\)/m);
+  assert.equal(home(e, 8), null);
+  assert.match(e.ok(['show', '8']), /^place in the tree: none yet \(.* home 8 <requirement>\)$/m);
+
+  assert.match(e.ok(['home', '8', '5'], { env: { MINIONS_BY: 'w1' } }), /^card 8: requirement 5 \(doors open\), in the branch of 4 \(the shop opens\) · set by hand \(w1\)$/m);
+  assert.deepEqual(home(e, 8), { requirement: 5, top: 4, sub: 5, by: 'hand' });
+  e.ok(['home', '6', '3']);
+  assert.deepEqual(home(e, 6), { requirement: 3, top: 1, sub: 3, by: 'hand' }, 'the hand moved what the model placed');
+  assert.match(e.run(['home', '7', '2']).all, /card 7 came from requirement 3: it belongs to its branch, and no hand moves it; nothing is recorded/);
+  assert.match(e.run(['home', '2', '3']).all, /card 2 is a requirement of the tree: it is its own place; nothing is recorded/);
+  assert.match(e.run(['home', '6', '7']).all, /card 7 is no requirement: a card is put under a requirement of the tree; nothing is recorded/);
+
+  e.ok(['add', 'weather again', '--c', '[see] ok', ...words]);
+  e.ok(['home', '--all', '--again']);
+  const last = asked(e).at(-1);
+  assert.deepEqual(Object.keys(last.questions), ['c9'], 'a card placed by hand is never asked about again');
+  assert.deepEqual(home(e, 6), { requirement: 3, top: 1, sub: 3, by: 'hand' });
+
+  const b = e.json(['board']).branches;
+  assert.deepEqual(b.tops.map((x) => [x.no, x.under, x.cards]), [[1, [2, 3], 5], [4, [5], 3]]);
+  assert.deepEqual(b.subs.map((x) => [x.no, x.top, x.cards]), [[2, 1, 1], [3, 1, 3], [5, 4, 2]]);
+  assert.equal(b.none.cards, 1, 'card 9 has no place yet');
+}));
+
+test('one command places every card with no place yet on a board that turned the decision model on later, and says what it took', withEnv({}, (e) => {
+  tree(e);
+  e.ok(['add', 'invoice totals round each line', '--c', '[see] ok', ...words]);
+  e.ok(['add', 'a door that sticks', '--c', '[see] ok', ...words]);
+  e.ok(['add', 'weather on the page', '--c', '[see] ok', ...words]);
+  assert.match(e.run(['home', '--all']).all, /the decision model is off on this board/);
+  assert.equal(home(e, 6), null);
+  modelOn(e);
+  const out = e.ok(['home', '--all']);
+  assert.match(out, /^sifted the place in the tree of 3 cards with no place yet: 2 under a branch, 1 fit no branch, 0 got no answer$/m);
+  assert.match(out, /^it took 1 call, 1,005 tokens and [\d.]+ s; not proof: it creates, closes and changes nothing; the lead or the owner decides$/m);
+  assert.deepEqual(home(e, 6), { requirement: 2, top: 1, sub: 2, by: 'sifted', p: 0.8 });
+  assert.deepEqual(home(e, 7), { requirement: 5, top: 4, sub: 5, by: 'sifted', p: 0.8 });
+  assert.match(e.ok(['home', '--all']), /^no card to ask about: the decision model read 1 card as fitting no branch before \(home --all --again asks again\)$/m);
+  const json = e.json(['home', '--all', '--again']);
+  assert.equal(json.asked, 1);
+  assert.equal(json.none, 1);
+  assert.equal(json.calls, 1);
+  assert.equal(json.tokens, 1005);
+}));
+
+test('home --all is refused on a board whose tree has no branches yet', withEnv({}, (e) => {
+  e.ok(['init', 'a shop', ...words]);
+  modelOn(e);
+  e.ok(['add', 'a lone requirement', '--kind', 'requirement', '--plain', 'One thing.', ...words]);
+  e.ok(['add', 'a card', '--c', '[see] ok', ...words]);
+  assert.equal(asked(e).length, 0, 'with no branch there is nothing to ask');
+  assert.match(e.run(['home', '--all']).all, /the requirement tree has no branches yet: a branch is an agreed requirement that hangs under none and holds at least one agreed requirement; nothing is recorded/);
+}));
+
+let seq = 0;
+const extra = (b, e) => ({ id: `t.${++seq}`, n: b.n + seq, by: 'engine', ...e });
+const ago = (ms) => new Date(Date.now() - ms).toISOString();
+const HOUR = 3600 * 1000;
+
+test('the board\'s state counts each branch for each period: agent time and how much grew, per day, new and done, waiting, at work, red, and how its requirements are proven', withEnv({}, (e) => {
+  tree(e);
+  modelOn(e);
+  e.ok(['add', 'invoice totals round each line', '--c', '[see] ok', '--area', 'money', ...words]);
+  e.ok(['add', 'print the receipt footer', '--from', '3', '--c', '[see] ok', ...words]);
+  e.ok(['add', 'invoice lines round twice', '--from', '6', '--c', '[see] ok', '--area', 'money', ...words]);
+  e.ok(['add', 'call the bank', '--for', 'owner', '--plain', 'Call the bank about the invoices.', '--why', 'the invoices are wrong'], { env: { MINIONS_BY: 'w1' } });
+  e.ok(['done', '7', '--note', 'printed']);
+  e.ok(['see', '7', '--note', 'looked at the footer', '--by', 'tester']);
+  e.ok(['tick', '2', ...words]);
+  wtOf(e.ok(['dispatch', '6', '8']));
+
+  const state = e.json(['board']).branches;
+  const sub = (no) => state.subs.find((x) => x.no === no);
+  assert.equal(sub(2).waiting, 1, 'the owner\'s task about invoices waits on him in branch 2');
+  assert.equal(sub(3).periods.day.done, 1);
+  assert.equal(sub(2).periods.day.new, 4, 'requirement 2, cards 6 and 8 and the owner\'s task 9 are new today in its branch');
+  assert.deepEqual(state.tops.find((x) => x.no === 1).requirements, { test: 0, tick: 1, noTest: 1, reprove: 0, open: 0 });
+  assert.deepEqual(state.tops.find((x) => x.no === 4).requirements, { test: 0, tick: 0, noTest: 0, reprove: 0, open: 1 });
+  assert.deepEqual(Object.keys(state.periods), ['day', 'week', 'all']);
+
+  const events = e.events();
+  const batch = events.find((x) => x.do === 'batch.open');
+  const b0 = fold(events);
+  const more = [
+    extra(b0, { do: 'agent.start', no: 1, at: ago(3 * 24 * HOUR), role: 'worker', ref: batch.id }),
+    extra(b0, { do: 'agent.end', agent: 't.1', at: ago(3 * 24 * HOUR - 60000), secs: 40 }),
+    extra(b0, { do: 'agent.start', no: 2, at: ago(2 * HOUR), role: 'worker', ref: batch.id }),
+    extra(b0, { do: 'agent.end', agent: 't.3', at: ago(HOUR), secs: 100 }),
+    extra(b0, { do: 'agent.start', no: 3, at: ago(60000), role: 'reviewer', ref: batch.id }),
+    extra(b0, { do: 'run', no: 900, at: ago(HOUR), check: 'fast', batch: batch.id, exit: 1, expect: 'pass' }),
+    extra(b0, { do: 'run', no: 901, at: ago(2 * 24 * HOUR), check: 'fast', batch: batch.id, exit: 1, expect: 'pass' }),
+  ];
+  const b = fold([...events, ...more]);
+  const got = branchesJson(b);
+  const two = got.subs.find((x) => x.no === 2);
+  assert.deepEqual(two.atWork, ['A3']);
+  assert.deepEqual([two.periods.day.secs, two.periods.day.grownSecs, two.periods.day.grown], [100, 50, 0.5], 'card 8 grew from card 6: half the time');
+  assert.deepEqual([two.periods.week.secs, two.periods.all.secs], [140, 140]);
+  assert.deepEqual(two.periods.week.perDay, [[localDay(new Date(Date.now() - 3 * 24 * HOUR + 60000)), 40], [localDay(new Date(Date.now() - HOUR)), 100]]);
+  assert.deepEqual([two.periods.day.red, two.periods.week.red, two.periods.all.red], [1, 2, 2]);
+  assert.equal(got.tops.find((x) => x.no === 1).periods.day.secs, 100, 'the top branch counts the time of every branch under it');
+  assert.equal(got.subs.find((x) => x.no === 5).periods.all.secs, 0);
+  assert.equal(got.none.periods.all.secs, 0);
+}));

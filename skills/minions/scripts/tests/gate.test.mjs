@@ -56,6 +56,21 @@ test('gate: a question put off until the tag, or a tag under it, holds no releas
   assert.doesNotMatch(gate.out, /questions:/);
 }));
 
+test('gate --tag: a question put off until the release is still waiting after it once the cards of the release are done', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['tag', 'rel', '--title', 'The release', '--words', 'w']);
+  e.ok(['add', 'rel work', '--c', '[see] ok', '--tag', 'rel', '--plain', 'the release work is left to do', '--words', 'w']);
+  e.ok(['ask', 'Should this wait?', ...parts()]);
+  e.ok(['later', 'Q1', '--until', 'rel', '--words', 'after the release']);
+  e.ok(['done', '1', '--note', 'n']);
+  e.ok(['see', '1', '--note', 'looked'], { env: { MINIONS_BY: 'other' } });
+  const rel = e.run(['gate', '--tag', 'rel']);
+  assert.equal(rel.code, 0, rel.all);
+  assert.match(rel.out, /^ready$/m);
+  assert.match(rel.out, /^waiting after the release, not holding it: Q1 \(put off until the cards of rel are done\)$/m);
+  assert.doesNotMatch(rel.out, /open question/);
+}));
+
 test('gate: a question put off to a day or to a card holds no release, in the release gate or in a tag\'s gate; one not put off still holds both', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['tag', 'rel', '--title', 'The release', '--words', 'w']);

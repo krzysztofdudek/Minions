@@ -116,6 +116,26 @@ test('a batch that edits CHANGELOG.md is refused at its report, and lands once t
   assert.match(fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8'), /## 0\.3\.0 \(2026-12-07\)\n\n### Fixed\n\n- A fix written before cards carried their lines\.\n- Totals add up\.\n/);
 }));
 
+test('a landing sends back a batch whose merge changes CHANGELOG.md against the target\'s tip, and the target stays where it was', withEnv({}, (e) => {
+  board(e);
+  e.ok(['set', 'land.auto', 'false', '--words', 'land by hand']);
+  e.ok(['add', 'totals', '--plain', 'A total can be off by one cent.', '--c', '[see] totals add up', '--area', 'a', '--words', 'w']);
+  const start = git(e.dir, 'rev-parse', 'HEAD');
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'totals.txt', 'right\n', '1: totals');
+  commitFile(e.dir, 'CHANGELOG.md', `${OLD}\n- one more\n`, 'release fix');
+  git(wt, 'merge', '-q', '-m', '1: catch up with main', 'main');
+  const input = JSON.stringify({ cards: { 1: { state: 'done', proof: 'totals.txt' } } });
+  assert.doesNotMatch(e.ok(['report', 'B1', '-'], { cwd: wt, input }), /landed at/);
+  git(e.dir, 'update-ref', 'refs/heads/main', start);
+  const back = e.run(['land', 'B1']);
+  assert.match(back.all, /^B1 back to you: B1 edits CHANGELOG\.md, and a batch does not: .*; main was not touched$/m);
+  assert.match(back.all, /^do: take the change to CHANGELOG\.md out of .* \(git checkout main -- CHANGELOG\.md, then commit\)/m);
+  assert.doesNotMatch(back.all, /landed at/);
+  assert.equal(git(e.dir, 'rev-parse', 'refs/heads/main'), start);
+  assert.equal(e.events().find((x) => x.do === 'batch.fail').kind, 'changelog');
+}));
+
 test('a changelog line in a report is refused with nothing recorded when its group is not one of the changelog groups', withEnv({}, (e) => {
   board(e);
   e.ok(['add', 'totals', '--plain', 'A total can be off by one cent.', '--c', '[see] totals add up', '--area', 'a', '--words', 'w']);

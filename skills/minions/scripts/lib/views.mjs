@@ -1,5 +1,6 @@
 import { compareNos, parseLabel } from './ids.mjs';
 import { syncState, unsyncedLine } from './sync.mjs';
+import { treeIndex, homeOf, homeText, homeJson, branchesJson } from './tree.mjs';
 import { consoleThings } from './settle.mjs';
 import { computeMoves, consoleMoves, rewriteMoves, proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, holderName, sessionName, noOneRefText } from './moves.mjs';
 import { holderLine } from './waits.mjs';
@@ -13,7 +14,7 @@ import { testLines, testsJson } from './outcomes.mjs';
 import { knownRedLines, sweptProbes } from './gates.mjs';
 import { whenText } from './config.mjs';
 import { runProbe, runWaitingProbes } from './probes.mjs';
-import { cut, short, secs, pidAlive, nowIso, Refusal, plural, lineDiff, dirLock, readJson, writeJson, randomBase36 } from './util.mjs';
+import { cut, short, secs, pidAlive, nowIso, Refusal, UsageError, plural, lineDiff, dirLock, readJson, writeJson, randomBase36 } from './util.mjs';
 import { byRank, builtToEarlier, blockerText, agreedText, isProposal, carriedText, cardsPhrase, guardText } from './state.mjs';
 
 const DIFF_LINES = 40;
@@ -48,7 +49,7 @@ import { planText, changesText, LEVELS } from './planview.mjs';
 import { treeJson } from './worktree.mjs';
 import { changelogText, groupTitle } from './changelog.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
-import { siftedLines, siftedJson, waitingReadings, siftedMark, questionStatsText, unclearMark, strangerStatsText } from './sift.mjs';
+import { siftedLines, siftedJson, waitingReadings, siftedMark, questionStatsText, unclearMark, strangerStatsText, decidedWithout, decidedWithoutLines, PERIODS } from './sift.mjs';
 import { reproveTold, ideaTold, changeTold, pruneTold, mergeTold, lookTold } from './told.mjs';
 
 export function refCards(b, ref) {
@@ -536,6 +537,7 @@ export function cardJson(ctx, card) {
     blocked: b.blocked(card), unshaped: b.unshaped(card), outside: b.outsideEngine(card), evidence: evidence(ctx, card),
     links: { from: b.cameFrom(card).map((c) => c.no), to: b.ledTo(card).map((c) => c.no), related: b.relatedOf(card).map((c) => c.no) },
     ...(b.placeOf(card) ? { place: b.placeOf(card) } : {}),
+    ...(treeIndex(b).tops.length ? { home: homeJson(b, homeOf(b, card)) } : {}),
     ...(b.inOpenBatch(card) && b.batchOf(card).pr ? { pr: b.batchOf(card).pr.url, checks: b.lastLook(b.batchOf(card))?.gates ?? null } : {}),
     ...(card.remark ? { remark: card.remark.url } : {}),
     ...(card.carried ? { carried: carriedJson(card) } : {}),
@@ -676,6 +678,10 @@ export function cmdShow(ctx) {
         out.push(`hangs under: ${hangsText(b, c)}`);
         out.push(...placesLines(places));
       } else if (b.prunedBy(c).length) out.push(`pruned by ${b.prunedBy(c).map((p) => `X${p.no}`).join(' ')}`);
+      if (treeIndex(b).tops.length) {
+        const home = homeOf(b, c);
+        out.push(`place in the tree: ${home ? homeText(b, home) : `none yet (${ctx.m} home ${c.no} <requirement>)`}`);
+      }
       const situations = b.pruningsReaching(c).filter((p) => !p.branch);
       if (situations.length) out.push(`a situation is pruned in its branch: ${situations.map((p) => `X${p.no} (${cut(p.what, 60)})`).join(' · ')}`);
       out.push(...originLines(b, c, ctx.m));
@@ -1261,7 +1267,7 @@ function ownerWaits(ctx) {
 }
 
 const COUNTED = {
-  config: ['setting'], 'card.add': ['card'], 'card.accept': ['acceptance'], 'card.consider': ['consideration'], 'card.mark': ['card mark'], 'card.rank': ['card move'], 'card.edit': ['card edit'],
+  config: ['setting'], 'card.add': ['card'], 'card.accept': ['acceptance'], 'card.consider': ['consideration'], 'card.mark': ['card mark'], 'card.rank': ['card move'], 'card.edit': ['card edit'], 'card.home': ['place in the tree', 'places in the tree'],
   'card.return': ['card sent back', 'cards sent back'], 'card.done': ['done declaration'], 'card.see': ['look'], decision: ['rule'], 'decision.narrow': ['narrowed rule'], answer: ['answer'], later: ['item put off', 'items put off'], 'later.back': ['item brought back', 'items brought back'], 'answer.act': ['act on an answer', 'acts on answers'], tick: ['tick'],
   tag: ['tag change'], engine: ['engine switch', 'engine switches'], fine: ['cleared flag'], 'owed.line': ['line of what is owed outside', 'lines of what is owed outside'], 'probe.add': ['probe'], 'probe.retire': ['retired probe'], 'probe.repair': ['probe changed in place', 'probes changed in place'], 'probe.move': ['probe moved to a new file', 'probes moved to new files'], 'probe.unretire':['probe back on guard', 'probes back on guard'], 'probe.attach': ['card joined a probe', 'cards joined a probe'], 'probe.detach': ['card left a probe', 'cards left a probe'], 'probe.exclusive': ['change to how a probe runs', 'changes to how probes run'], exhibit: ['exhibit'], 'card.said': ['result from another board', 'results from another board'], 'card.origin': ['card sent back by another board', 'cards sent back by another board'], 'card.sent': ['hand-over to another board', 'hand-overs to another board'], 'card.handed': ['hand-over from another board', 'hand-overs from another board'], 'card.source': ['reading of a Jarl issue', 'readings of Jarl issues'],
   init: ['board set up', 'boards set up'], 'batch.cancel': ['batch cancelled', 'batches cancelled'], 'batch.fail': ['batch failed', 'batches failed'], 'change.apply': ['change applied', 'changes applied'], run: ['check run', 'check runs'], prune: ['pruning', 'prunings'], 'prune.accept': ['pruning put in force', 'prunings put in force'], 'source.override': ['override of one source by another', 'overrides of one source by another'], 'source.under': ['source put under another', 'sources put under another'], release: ['release', 'releases'],
@@ -1317,10 +1323,19 @@ export function writeUpItems(ctx) {
   ];
 }
 
+function periodArg(ctx) {
+  const raw = ctx.args.get('period');
+  if (raw == null) return 'day';
+  if (!Object.hasOwn(PERIODS, String(raw))) throw new UsageError(`--period is day, week or all, got ${raw}`, `${ctx.m} owner --period day|week|all`);
+  return String(raw);
+}
+
 export function cmdOwner(ctx) {
   if (ctx.args.bool('wait')) return cmdOwnerWait(ctx);
   ctx.shortName();
+  const period = periodArg(ctx);
   const b = ctx.board();
+  const without = decidedWithout(b, period, clockMs());
   const items = ownerItems(ctx);
   const own = ownTasks(b);
   const m = merges(b);
@@ -1336,7 +1351,7 @@ export function cmdOwner(ctx) {
   const owed = owedLines(ctx, { max: 20 });
   const unsynced = b.mode === 'shared' ? syncState(ctx) : null;
   const carried = carriedCards(b);
-  if (ctx.json) return { credit, unsynced, intake: intakeOf(ctx, b), holds: held, carried: carried.map((x) => ({ no: x.no, title: x.title, ...carriedJson(x) })), waiting: [...items, ...own.map((t) => ownWaiting(ctx, t))], own: ownJson(b), merges: m, to_write_up: writeUp, later: laterItems(b), outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), words: words.map((g) => ({ words: g.words, what: actsText(g.what), covered: [...g.covered], via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
+  if (ctx.json) return { credit, unsynced, intake: intakeOf(ctx, b), holds: held, carried: carried.map((x) => ({ no: x.no, title: x.title, ...carriedJson(x) })), waiting: [...items, ...own.map((t) => ownWaiting(ctx, t))], own: ownJson(b), merges: m, to_write_up: writeUp, later: laterItems(b), outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), decided_without: without, words: words.map((g) => ({ words: g.words, what: actsText(g.what), covered: [...g.covered], via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
   held.forEach((l) => ctx.out(l));
   intakeOut(ctx, b).forEach((l) => ctx.out(l));
   if (unsynced) ctx.out(`the record stands unsynced since ${unsynced.since}: ${unsynced.why}   → ${ctx.cmd('sync')}`);
@@ -1344,6 +1359,7 @@ export function cmdOwner(ctx) {
     ctx.out("the owner's words since the start of today:");
     for (const g of words) ctx.out(`- "${g.words}" · via ${g.via ?? '?'} · ${g.at}`);
   }
+  decidedWithoutLines(without).forEach((l) => ctx.out(l));
   ctx.out(`waiting on you${items.length || own.length || m.count ? '' : ': nothing'}`);
   items.forEach((it, i) => {
     ctx.out(`${i + 1}. ${it.told ? it.name : it.line}   → ${it.cmd}`);
@@ -1609,7 +1625,7 @@ export function gate(ctx, tag) {
   };
   const tipRuns = new Map();
   for (const c of tip ? b.config.checks() : []) {
-    const atTip = () => ctx.board().lastRun((x) => x.check === c.name && !x.probe && x.state === 'done' && x.commit === tip && !x.dirty);
+    const atTip = () => ctx.board().lastRun((x) => x.check === c.name && !x.probe && x.configured && x.state === 'done' && x.commit === tip && !x.dirty);
     if (!atTip() && checkout()) runCommand(ctx, { check: c.name, cmd: c.cmd, cwd: tc, where: 'target', repo: null, timeout: c.timeout, exclusive: c.exclusive, retries: c.retries });
     const r = atTip();
     if (r) tipRuns.set(c.name, r);
@@ -1645,16 +1661,18 @@ export function gate(ctx, tag) {
     lines.push(`ticks: ${ticks.map((t) => (t.card ? t.card.no : t.series.tag)).join(' ')}`);
   }
   const qs = b.questionsOpen().filter((q) => !tag || (!q.blocks.length && !q.refs.length) || b.heldCards(q).some(inScope));
+  // read as given: laterOf ends a put-off once its tag's cards are done, and a question put off until a tag of this release must still wait after it then
+  const putOff = (q) => b.laters.get(`q:${q.id}`) ?? null;
   const off = (q) => {
-    const l = b.laterOf(`q:${q.id}`);
+    const l = putOff(q);
     return l ? ` (put off ${untilText(b, l.until)})` : '';
   };
   const waitsAfter = (q) => {
-    const l = tag ? b.laterOf(`q:${q.id}`) : null;
+    const l = tag ? putOff(q) : null;
     return !!l?.until.tag && tree.has(l.until.tag);
   };
-  // a question put off to a day, a card or a tag holds no release
-  const asked = qs.filter((q) => q.to !== 'outside' && !b.laterOf(`q:${q.id}`));
+  // a question put off to a day, a card or a tag holds no release, nor one put off until a tag of this release
+  const asked = qs.filter((q) => q.to !== 'outside' && !b.laterOf(`q:${q.id}`) && !waitsAfter(q));
   if (asked.length) {
     reasons.push(`${asked.length} open question${asked.length > 1 ? 's' : ''}`);
     lines.push(`questions: ${asked.map((q) => `Q${q.no}`).join(' ')}`);
@@ -1878,6 +1896,7 @@ export function boardJson(ctx) {
       unsynced: b.mode === 'shared' ? syncState(ctx) : null,
       holds: holds(b).map(holdJson),
     },
+    decidedWithout: Object.fromEntries(Object.keys(PERIODS).map((p) => [p, decidedWithout(b, p, clockMs())])),
     tags: b.seriesTags().map((tag) => {
       const s = b.series.get(tag);
       const p = b.seriesProgress(tag);
@@ -1899,6 +1918,7 @@ export function boardJson(ctx) {
       delivered_by: x.state.by, delivery: deliveryJson(x.state), cut_finished: !!x.state.cutFinished, changed: x.state.changed, diff: x.state.changed ? lineDiff(x.card.agreed.text, agreedText(x.card)).slice(0, DIFF_LINES) : [],
       cut: x.cut.map((c) => ({ no: c.no, title: c.title, column: b.column(c), earlier: x.state.earlier.includes(c) })),
     })),
+    branches: branchesJson(b, { waiting: waitingOnOwner(ctx).map((it) => ({ cards: [...new Set([...(it.cards ?? []), ...(typeof it.card === 'number' ? [it.card] : [])].map(Number))] })) }),
     order: b.wholeOrder().map((c) => c.no),
     own: ownJson(b),
     outside: outsideItems(ctx),
@@ -1971,6 +1991,7 @@ function creditJson(b) {
 }
 
 function siftWhat(b, e) {
+  if (e.task === 'home') return `where ${plural(e.asked ?? 0, 'card')} belong${e.asked === 1 ? 's' : ''} in the requirement tree`;
   if (e.task === 'stranger') {
     const card = b.cards.get(e.on);
     return `a question to the owner${card ? ` about card ${card.no}` : ''} before it was filed${e.unclear?.length ? `, and read ${e.unclear.join(', ')} as hard to follow: it was refused` : ''}`;
@@ -2022,6 +2043,7 @@ export function feedLine(b, e) {
     case 'card.changelog': text = e.entry ? `${L(e.card)} changelog line by ${who(e.by)}: ${cut(e.entry.line, 60)}` : `${L(e.card)} carries no changelog line, said ${who(e.by)}`; break;
     case 'release': text = `version ${e.version} written into the changelog by ${who(e.by)}: ${plural((e.cards ?? []).length, 'card')}`; level = 'ok'; break;
     case 'card.done': text = `${(e.cards ?? []).map(L).join(' ')} declared done by ${who(e.by)}`; break;
+    case 'card.home': text = `card ${L(e.card)} ${e.home ? `placed under requirement ${L(e.home)}` : 'read as fitting no branch'} ${e.hand ? `by ${who(e.by)}` : `by the decision model${Number.isFinite(e.p) ? ` (${e.p.toFixed(2)})` : ''}`}`; break;
     case 'card.carry': text = e.off ? `${L(e.card)} carried by nobody any more, said ${who(e.by)}` : `${L(e.card)} carried by ${e.carrier} outside a batch`; break;
     case 'card.return': text = e.by === 'owner' ? `${L(e.card)} returned by the owner` : `${L(e.card)} sent back${e.why ? `: ${cut(e.why, 60)}` : ''}`; level = 'warn'; break;
     case 'exhibit': text = `exhibit for ${L(e.card)}: ${e.file}`; break;

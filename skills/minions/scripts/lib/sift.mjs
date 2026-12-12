@@ -8,6 +8,7 @@ import { oneRef } from './refs.mjs';
 import { touchOf } from './changes.mjs';
 import { placesOf } from './requirements.mjs';
 import { changedSinceAgreed } from './state.mjs';
+import { treeIndex, homeOf } from './tree.mjs';
 import { Refusal, UsageError, cut, plural, localDay, stopGroup } from './util.mjs';
 
 const PRUNINGS = 40;
@@ -199,6 +200,59 @@ export function siftCode(ctx, r) {
   return { read: events.length, places: places.length, events };
 }
 
+const HOME_BRANCHES = 80;
+const HOME_CARDS = 100;
+
+function branchText(b, c) {
+  const under = b.ledTo(c).filter((x) => x.kind === 'requirement' && x.accepted && !x.mark).slice(0, 8).map((x) => cut(x.title, 80));
+  return cut(`requirement ${c.no}: ${c.title}${under.length ? `; it covers: ${under.join('; ')}` : ''}`, 600);
+}
+
+function cardText(c) {
+  return [`A card of the project: "${c.title}".`, c.plain ? `In plain words: ${cut(c.plain, 400)}` : null, c.why ? `Why: ${cut(c.why, 400)}` : null, 'Under which branch of the project\'s requirement tree does it belong?'].filter(Boolean).join(' ');
+}
+
+// where each card belongs in the requirement tree, for cards that hang in it neither by where they came from nor by hand;
+// options are the branches right under the top ones, the first 80 by number; up to 100 cards a call
+export function siftHomes(ctx, cards, who) {
+  const b = ctx.board();
+  if (!siftOn(b)) return { asked: 0, events: [] };
+  const { subs } = treeIndex(b);
+  const todo = cards.map((c) => b.cards.get(c.id)).filter((c) => c && !homeOf(b, c) && !c.home?.hand);
+  if (!subs.length || !todo.length) return { asked: 0, events: [] };
+  const options = subs.slice(0, HOME_BRANCHES);
+  const criteria = { ...Object.fromEntries(options.map((c) => [`R${c.no}`, branchText(b, c)])), none: 'None of these branches' };
+  const state = `The goal of a software project: ${b.goal}. What the project promises its owner is a tree of requirements; each answer names the branch of that tree a card belongs under, or none.`;
+  const events = [];
+  for (let i = 0; i < todo.length; i += HOME_CARDS) {
+    const part = todo.slice(i, i + HOME_CARDS);
+    const questions = Object.fromEntries(part.map((c) => [`c${c.no}`, { type: 'choice', instructions: cardText(c), criteria }]));
+    const e = ask(ctx, { task: 'home', on: 'tree', state, questions, extra: { cards: part.map((c) => c.id) } }, who);
+    events.push(e);
+    const nb = ctx.board();
+    const homes = part.filter((c) => e.answers?.[`c${c.no}`]).map((c) => {
+      const a = e.answers[`c${c.no}`];
+      const req = a.choice === 'none' ? null : nb.find('card', Number(a.choice.slice(1)));
+      return { do: 'card.home', card: c.id, home: req?.id ?? null, ...(a.p != null ? { p: a.p } : {}), sift: e.id };
+    });
+    if (homes.length) ctx.append(homes, who);
+  }
+  return { asked: todo.length, events };
+}
+
+export function homeLines(ctx, cards, ev) {
+  const b = ctx.board();
+  return ev.events.flatMap((e) => {
+    if (e.failed) return [`sifted, the place in the tree of ${(e.cards ?? []).map((id) => `card ${b.cards.get(id)?.no}`).join(', ')}: ${failedText(e)} (${tokensText(e)}; ${NOT_PROOF})`];
+    return (e.cards ?? []).map((id) => b.cards.get(id)).filter((c) => c && cards.some((x) => x.id === c.id)).map((c) => {
+      const a = e.answers?.[`c${c.no}`];
+      const req = a && a.choice !== 'none' ? b.find('card', Number(a.choice.slice(1))) : null;
+      const what = !a ? 'no answer' : req ? `it belongs under requirement ${req.no}${prOf(a.p)}, "${cut(req.title, 60)}"` : `it fits no branch${prOf(a.p)}`;
+      return `sifted, card ${c.no}: ${what} (${tokensText(e)}; ${NOT_PROOF})`;
+    });
+  });
+}
+
 const RULES = 40;
 const PRIOR = 60;
 const EARLIER = 50;
@@ -298,6 +352,27 @@ export function readDraft(ctx, q) {
   return { got, asked: Object.keys(questions).length, read, unclear: parts.filter(([id]) => answers[id] && yesOf(answers[id]) < CUT.stranger).map(([, , name]) => name) };
 }
 
+// a question to the lead, read the way a question to the owner is read: what it decides, and nothing about a stranger; one call
+export function readLead(ctx, q, before = () => true) {
+  const b = ctx.board();
+  if (!siftOn(b)) return null;
+  const { rules, prior, earlier, questions } = questionAsks(b, before);
+  const got = call(ctx, { state: questionState(b, { options: [], leads: [], blocks: [], refs: [], ...q }, rules, prior, earlier), questions });
+  return { got, asked: Object.keys(questions).length };
+}
+
+// the reading of a question not filed yet: every answer recorded so far was given before it
+export function draftReading(b, r, q) {
+  if (!r || r.got.failed) return null;
+  return readingOf(b, { answers: r.got.answers ?? {}, n: Infinity }, { options: [], leads: [], blocks: [], refs: [], ...q });
+}
+
+// a question to the lead filed by a report, read once it stands in the record
+export function readFiled(ctx, id) {
+  const r = readLead(ctx, ctx.board().questions.get(id), (x) => x.id !== id);
+  return r ? recordDraft(ctx, r, { task: 'question', on: id }) : null;
+}
+
 export function recordDraft(ctx, r, { task, on, unclear }) {
   const { got } = r;
   const [e] = ctx.append([{ do: 'sift', task, on, asked: r.asked, answers: got.answers ?? {}, tokens: got.tokens ?? null, secs: got.secs, ...(got.failed ? { failed: got.failed } : {}), ...(unclear?.length ? { unclear } : {}) }]);
@@ -385,9 +460,144 @@ export function waitingReadings(b, qs) {
   return out;
 }
 
+export const ownersReading = (r) => !!r && r.reading !== 'agent';
+
+const samePointed = (b, e) => {
+  const same = pointed(e?.answers?.same, CUT.same);
+  return same ? b.findLabel?.(parseLabel(same))?.id ?? null : null;
+};
+
+// the answer that decided a question in the owner's place: an agent's, not a withdrawal, a rewrite or a pass to him that he has not answered yet
+function agentAnswer(q) {
+  const a = q.answer;
+  if (!a || a.by === 'owner' || a.by === 'engine' || a.rewritten || (a.points && !a.relayed)) return null;
+  return a;
+}
+
+// one decision taken without the owner: an agent's answer, or a question to the lead or outside that runs on its default meanwhile
+function decisionsOf(b, q) {
+  const a = agentAnswer(q);
+  if (a) return [{ q, by: a.by, at: a.at, how: a.takenBack ? 'taken back' : 'answered' }];
+  if (!q.answer && q.to === 'lead' && q.default && b.awaitsAnswer(q)) return [{ q, by: q.by, at: q.at, how: 'runs on its default' }];
+  return [];
+}
+
+// matters: one question, or several the reading joins as asking the same decision about the same thing (named as the same, or the owner's on one card and of one kind)
+export function questionMatters(b) {
+  return b.m('question-matters', () => {
+    const read = new Map();
+    for (const q of b.questions.values()) {
+      const e = lastQuestionSift(b, q);
+      const r = e ? readingOf(b, e, q) : null;
+      if (r) read.set(q.id, { q, r, same: samePointed(b, e) });
+    }
+    const up = new Map([...read.keys()].map((id) => [id, id]));
+    const top = (id) => (up.get(id) === id ? id : top(up.get(id)));
+    const join = (x, y) => { const a = top(x); const c = top(y); if (a !== c) up.set(c, a); };
+    const byCard = new Map();
+    for (const [id, { q, r, same }] of read) {
+      if (same && read.has(same)) join(same, id);
+      if (r.reading === 'agent' || !q.card) continue;
+      const k = `${q.card}|${r.kind}`;
+      if (byCard.has(k)) join(byCard.get(k), id);
+      else byCard.set(k, id);
+    }
+    const groups = new Map();
+    for (const id of read.keys()) {
+      const t = top(id);
+      if (!groups.has(t)) groups.set(t, []);
+      groups.get(t).push(read.get(id));
+    }
+    const byQ = new Map();
+    const list = [];
+    for (const members of groups.values()) {
+      members.sort((x, y) => x.q.n - y.q.n);
+      const owners = members.filter((x) => x.r.reading !== 'agent');
+      const lead = owners.find((x) => x.r.reading === 'hard') ?? owners[0] ?? members[0];
+      const told = members.flatMap((x) => [x.q.told ? { told: x.q.told, n: x.q.n } : null, x.q.answer?.told ? { told: x.q.answer.told, n: x.q.answer.n } : null]).filter(Boolean).sort((x, y) => y.n - x.n)[0]?.told ?? null;
+      const m = {
+        questions: members.map((x) => x.q),
+        reading: owners.some((x) => x.r.reading === 'hard') ? 'hard' : owners.length ? 'easy' : 'agent',
+        kind: lead.r.kind, why: lead.r.why,
+        owner: members.some((x) => x.q.answer?.by === 'owner' && !x.q.answer.rewritten),
+        told,
+        decisions: members.flatMap((x) => decisionsOf(b, x.q)).sort((x, y) => Date.parse(x.at) - Date.parse(y.at)),
+      };
+      list.push(m);
+      for (const x of members) byQ.set(x.q.id, m);
+    }
+    return { list, byQ };
+  });
+}
+
+// the matter a question not filed yet would join, from its reading: the one it is named the same as, or the owner's on its card and of its kind
+export function draftMatter(b, r, q, got) {
+  const { list, byQ } = questionMatters(b);
+  const same = samePointed(b, { answers: got?.answers });
+  if (same && byQ.has(same)) return byQ.get(same);
+  if (!ownersReading(r) || !q.card) return null;
+  return list.find((m) => m.reading !== 'agent' && m.kind === r.kind && m.questions.some((x) => x.card === q.card)) ?? null;
+}
+
+// what an agent who settles a question in the owner's place still owes him: nothing when the reading leaves it to an agent, when he answered the matter himself or when it has a write-up
+export function writeUpOwed(b, q) {
+  const r = questionReading(b, q);
+  if (!ownersReading(r)) return null;
+  const m = questionMatters(b).byQ.get(q.id);
+  if (m?.owner || m?.told) return null;
+  const mates = (m?.questions ?? []).filter((x) => x.id !== q.id).map((x) => `Q${x.no}`);
+  return { ...r, reading: m?.reading ?? r.reading, text: readingText({ ...r, reading: m?.reading ?? r.reading }, mates) };
+}
+
+export const PERIODS = { day: { ms: 24 * 3600000, text: 'in the last 24 hours' }, week: { ms: 7 * 24 * 3600000, text: 'in the last 7 days' }, all: { ms: null, text: 'since the board began' } };
+
+// the matters decided without the owner in a period: his and hard to undo first, then the rest by reason, and the count of the other questions an agent could decide
+export function decidedWithout(b, period = 'day', now = Date.now()) {
+  const p = PERIODS[period] ?? PERIODS.day;
+  const from = p.ms == null ? null : new Date(now - p.ms).toISOString();
+  const inside = (d) => from == null || Date.parse(d.at) >= Date.parse(from);
+  const taken = questionMatters(b).list.filter((m) => !m.owner && m.decisions.some(inside));
+  const last = (m) => m.decisions.filter(inside).at(-1);
+  const row = (m) => {
+    const d = last(m);
+    return { label: `Q${m.questions[0].no}`, questions: m.questions.map((q) => `Q${q.no}`), asked: m.questions.length, reading: m.reading, kind: m.kind, why: m.why, told: m.told, by: d.by, at: d.at, how: d.how };
+  };
+  const newest = (x, y) => Date.parse(y.at) - Date.parse(x.at);
+  const owners = taken.filter((m) => m.reading !== 'agent').map(row).sort(newest);
+  const hard = owners.filter((x) => x.reading === 'hard');
+  const reasons = new Map();
+  for (const x of owners.filter((y) => y.reading === 'easy')) {
+    if (!reasons.has(x.kind)) reasons.set(x.kind, { kind: x.kind, why: x.why, matters: [] });
+    reasons.get(x.kind).matters.push(x);
+  }
+  const others = taken.filter((m) => m.reading === 'agent').reduce((n, m) => n + m.questions.length, 0);
+  return { period: p === PERIODS[period] ? period : 'day', text: p.text, from, matters: owners.length, hard, reasons: [...reasons.values()].sort((x, y) => y.matters.length - x.matters.length), others };
+}
+
+export const TOLD_PARTS = [['about', 'what it was about'], ['decided', 'what was decided'], ['means', 'what it means for him']];
+
+export function decidedWithoutLines(x) {
+  const out = [`decided without you ${x.text}: ${plural(x.matters, 'matter')} that look${x.matters === 1 ? 's' : ''} like yours, ${x.hard.length} hard to undo; ${plural(x.others, 'other question')} an agent could decide`];
+  const one = (m) => {
+    out.push(`- ${m.label}${m.reading === 'hard' ? ` · ${m.kind}, ${m.why}` : ''}${m.asked > 1 ? ` · asked ${m.asked} times (${m.questions.join(' ')})` : ''} · ${m.how === 'runs on its default' ? `runs on its default since ${m.at}, asked by ${m.by}` : `${m.how} by ${m.by}, ${m.at}`}`);
+    if (!m.told) out.push('  no write-up yet');
+    else for (const [k, name] of TOLD_PARTS) out.push(`  ${name.replace(/him$/, 'you')}: ${m.told[k]}`);
+  };
+  if (x.hard.length) {
+    out.push('hard to undo:');
+    x.hard.forEach(one);
+  }
+  for (const r of x.reasons) {
+    out.push(`${r.kind}, ${r.why} (${r.matters.length}):`);
+    r.matters.forEach(one);
+  }
+  return x.matters || x.others ? out : [];
+}
+
 export function questionStats(b) {
   const out = {};
   for (const q of b.questions.values()) {
+    if (q.to !== 'owner') continue;
     const r = questionReading(b, q);
     if (!r) continue;
     const t = (out[r.reading] ??= { read: 0, ownWay: 0, recommended: 0, open: 0 });
@@ -557,7 +767,7 @@ export function questionStatsText(q) {
   return `questions read by the decision model: ${Object.entries(q).map(([k, v]) => `${READINGS[k]} ${v.read} (the owner answered ${v.ownWay} his own way and ${v.recommended} with the recommended option, ${v.open} open)`).join(' · ')}`;
 }
 
-function offText(ctx) {
+export function offText(ctx) {
   return new Refusal(`the decision model is off on this board: the owner turns it on by naming the command that reaches it; ${NONE}`, ctx.cmd('set sift.cmd "<command>" --words "<the owner\'s exact words>"'));
 }
 
