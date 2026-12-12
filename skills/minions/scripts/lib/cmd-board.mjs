@@ -9,7 +9,7 @@ import { parseValue, isOwnerOnlyKey, REPO_NAME, whenText } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens, selectCards } from './input.mjs';
 import { registerProbe, registerTest, probeRunOf, showsFault, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, doubtedRepairProbe, moveProbe } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batches.mjs';
-import { probesDir } from './runs.mjs';
+import { probesDir, CONTAINER_WAITS } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
 import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
 import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample, openPlainCall } from './plain.mjs';
@@ -739,6 +739,7 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
     let outcome = null;
     if (probe) {
       const { run, files } = probeRunOf(ctx, { repo: inp.repo ?? null }, probe, inp.probeOpts ?? {});
+      if (run.waits) throw new Refusal(`${CONTAINER_WAITS}; no card is filed`, `do: start the board with ${ctx.cmd('start --words "…"')}, then add the card again`);
       if (run.exit !== 0 && showsFault(run)) attach = { run, files };
       else outcome = { passes: run.exit === 0, run };
     }

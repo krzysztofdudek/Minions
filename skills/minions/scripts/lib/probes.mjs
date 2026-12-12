@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT, localDir } from './store.mjs';
 import { splitId } from './ids.mjs';
-import { runCommand, runTogether, probesDir } from './runs.mjs';
+import { runCommand, runTogether, probesDir, probeBox, CONTAINER_WAITS } from './runs.mjs';
 import { topLevel, commonDir } from './git.mjs';
 import { Refusal, sha256File, samePath, insidePath, ensureDir, cut, waitForCalm } from './util.mjs';
 import { probeRoot, holdsFile } from './carried.mjs';
@@ -19,6 +19,7 @@ export function showsFault(run) {
 }
 
 export function unrunText(run) {
+  if (run.waits) return CONTAINER_WAITS;
   if (run.tampered) return `a file of it changed (${run.tampered})`;
   if (run.uncaught) return 'it stops on an error it does not catch: only a probe\'s own exit 1 shows its fault, and an error it does not catch says it could not run';
   return `it exits ${run.exit}, not 1: a probe exits 1 to show its fault, and any other failure says it could not run`;
@@ -433,10 +434,15 @@ export function runWaitingProbes(ctx, wanted = () => true, opts = {}) {
     } catch {
       continue;
     }
+    if (ctx.board().paused && probeBox(ctx.root, probeCwd(ctx, probe.cmd, dir), probeRoot(ctx.root, probe))) {
+      ran.push({ card, probe, run: null });
+      continue;
+    }
     const run = runProbe(ctx, probe, dir, { expect: 'pass', where: 'target' });
     ran.push({ card, probe, run });
   }
   return ran.map(({ card, probe, run }) => {
+    if (!run) return `P${probe.no} of card ${card.no}: ${CONTAINER_WAITS}`;
     const nb = ctx.board();
     const green = run.exit === 0 && !run.tampered;
     return `P${probe.no} of card ${card.no} on ${nb.branchOf(card.repo ?? null)}: ${green ? 'green' : 'RED'} (R${run.no}) · card ${card.no} is in ${nb.column(nb.cards.get(card.id))}`;

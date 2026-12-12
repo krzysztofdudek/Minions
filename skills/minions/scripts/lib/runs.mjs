@@ -146,10 +146,13 @@ export function windowsRefusal() {
   return `node -e "process.stderr.write('${WINDOWS_REFUSAL}\\n'); process.exitCode = 125"`;
 }
 
+export const CONTAINER_WAITS = "the dev container of this checkout waits for the board's start: nothing is built";
+
 // the command a probe runs, and the folder its dev container holds for the probe, which the run that started it removes once the probe ends.
 // A probe whose dev container lacks a folder it needs, and cannot be made again now, does not run: exit 125, as when the container cannot be brought up
-export function probeRun(box, cmd, env = {}, timeout) {
+export function probeRun(box, cmd, env = {}, timeout, { waits = false } = {}) {
   if (process.platform === 'win32') return { cmd: windowsRefusal(), folder: null };
+  if (waits) return { cmd: `echo ${shq(CONTAINER_WAITS)} >&2; exit 125`, folder: null };
   if (ensureDevBox(box)) {
     const tag = randomBase36(12);
     return { cmd: containerCommand(box, cmd, env, timeout, tag), folder: { top: box.top, tag } };
@@ -170,7 +173,7 @@ export function removeProbeFolder({ top, tag }) {
 // the command of a probe that runs in a check copy: the copy's own folder is its dev container's folder, so the box is found only once that folder exists
 export function copyProbeRun(probeOnCopy, wt, options) {
   const box = probeBox(probeOnCopy.root, wt, probeOnCopy.probes, options);
-  return box ? probeRun(box, probeOnCopy.cmd, probeOnCopy.env, probeOnCopy.timeout) : null;
+  return box ? probeRun(box, probeOnCopy.cmd, probeOnCopy.env, probeOnCopy.timeout, { waits: !!probeOnCopy.waits }) : null;
 }
 
 export function copyProbeCommand(probeOnCopy, wt, options) {
@@ -518,9 +521,15 @@ function batchWorktree(ctx, o, top) {
 
 // the folder of a check copy does not exist where the run is set up, and a dev container is found from a folder that exists: so the
 // process that runs the probe makes the folder (execMain) and finds the container there, from what it is given here
-function copyProbe(ctx, o) {
+function copyProbe(ctx, o, waits = false) {
   const env = Object.fromEntries(Object.entries(inherited(ctx)).filter(([k, v]) => /^MINIONS_/.test(k) && v != null));
-  return { root: ctx.root, probes: o.probes ?? probesDir(ctx.root), cmd: o.cmd, env, timeout: o.timeout };
+  return { root: ctx.root, probes: o.probes ?? probesDir(ctx.root), cmd: o.cmd, env, timeout: o.timeout, waits };
+}
+
+// a check copy has no dev container of its own: the one it would start is the checkout's
+function probeWaits(ctx, o, { top, box, copy }) {
+  if (o.check !== 'probe' || !ctx.board().paused) return false;
+  return !!box || (!!copy && !!probeBox(ctx.root, top, o.probes ?? probesDir(ctx.root)));
 }
 
 // a run of a configured check is a full suite and takes a place among the machine's suites; a landing's, a gate's or a release's check goes ahead of a worker's proof run
@@ -587,12 +596,16 @@ export function runCommand(ctx, o) {
   const runDir = copy ? copy.wt : cwd;
   const folders = copy ? null : probeBox(ctx.root, runDir, o.probes ?? probesDir(ctx.root));
   const box = o.check === 'probe' ? folders : null;
+  const waits = probeWaits(ctx, o, { top, box, copy });
   // a check that is not a probe makes the checkout's dev container with the board's folders too, so a probe that runs there later finds them
-  if (folders && !box) ensureDevBox(folders);
-  const run = box ? probeRun(box, o.cmd, inherited(ctx), o.timeout) : null;
+  if (folders && !box) {
+    if (ctx.board().paused) ctx.out(CONTAINER_WAITS);
+    else ensureDevBox(folders);
+  }
+  const run = box ? probeRun(box, o.cmd, inherited(ctx), o.timeout, { waits }) : null;
   const cmd = run ? run.cmd : substitute(o.cmd, { probes: o.probes ?? probesDir(ctx.root), dir: runDir, root: ctx.root });
   const probeFolder = run?.folder ?? undefined;
-  const onCopy = copy && o.check === 'probe' ? copyProbe(ctx, o) : undefined;
+  const onCopy = copy && o.check === 'probe' ? copyProbe(ctx, o, waits) : undefined;
   const runsDir = ownerOnlyDir(ctx.local('runs'));
   const tmpLog = path.join(runsDir, `.log-${randomBase36(10)}.log`);
   const lock = o.exclusive ? exclusiveLockDir(o.check) : null;
@@ -643,7 +656,7 @@ export function runCommand(ctx, o) {
     }
     sawRed = true;
   }
-  return recordDone(ctx, o, { commit, dirty, r, flaky, tmpLog });
+  return recordDone(ctx, o, { commit, dirty, r, flaky, tmpLog, waits });
 }
 
 // what a program prints last after an error it did not catch: Node's version line, or a Python traceback that ends in the error; read only when no Node process of the run could tell it, as in a container the run's environment does not reach, or when the program is not Node
@@ -654,7 +667,7 @@ function endsUncaught(output) {
   return UNCAUGHT_END.test(output) || UNCAUGHT_PYTHON_END.test(output);
 }
 
-function recordDone(ctx, o, { commit, dirty, r, flaky = false, tmpLog }) {
+function recordDone(ctx, o, { commit, dirty, r, flaky = false, tmpLog, waits = false }) {
   const output = readText(tmpLog);
   const tail = tailLines(output);
   const log = sha256File(tmpLog);
@@ -662,7 +675,7 @@ function recordDone(ctx, o, { commit, dirty, r, flaky = false, tmpLog }) {
   const [ev] = ctx.append([(prev, nextNo) => ({
     do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, group: o.group ?? undefined, review: o.review ?? undefined,
     probe: o.probe ?? undefined, commit, dirty, state: 'done', exit: r.exit, secs: Math.round(r.secs * 10) / 10, tail,
-    not_covered: o.notCovered ?? undefined, expect: o.expect ?? 'pass', flaky: flaky || undefined, tampered: o.tampered ?? undefined, uncaught, log,
+    not_covered: o.notCovered ?? undefined, expect: o.expect ?? 'pass', flaky: flaky || undefined, tampered: o.tampered ?? undefined, uncaught, log, waits: waits || undefined,
   })]);
   fs.renameSync(tmpLog, path.join(ctx.local('runs'), `R${ev.no}.log`));
   if (flaky) ev.flakyCard = fileFlaky(ctx, o.check, ev);
@@ -678,8 +691,9 @@ export function runTogether(ctx, jobs, limit, { calm = false, halt = null } = {}
     const top = topLevel(o.cwd);
     const copy = batchWorktree(ctx, o, top) ? reserveCheckCopy(ctx, top, `${o.batch}-${o.check}`) : null;
     const box = o.check === 'probe' && !copy ? probeBox(ctx.root, o.cwd, o.probes ?? probesDir(ctx.root)) : null;
+    const waits = probeWaits(ctx, o, { top, box, copy });
     return {
-      o, alone: !!alone, top, copy, box, probeOnCopy: copy && o.check === 'probe' ? copyProbe(ctx, o) : undefined,
+      o, alone: !!alone, top, copy, box, waits, probeOnCopy: copy && o.check === 'probe' ? copyProbe(ctx, o, waits) : undefined,
       commit: top ? head(top) : null,
       dirty: top ? dirtyFiles(top, [ctx.rec], { tracked: true }).length > 0 : false,
       log: path.join(runsDir, `.log-${token}-${i}.log`),
@@ -689,7 +703,7 @@ export function runTogether(ctx, jobs, limit, { calm = false, halt = null } = {}
   });
   const made = new Set();
   for (const x of prepared) {
-    if (!x.box || made.has(JSON.stringify([x.box.top, x.box.mounts]))) continue;
+    if (!x.box || x.waits || made.has(JSON.stringify([x.box.top, x.box.mounts]))) continue;
     made.add(JSON.stringify([x.box.top, x.box.mounts]));
     ensureDevBox(x.box);
   }
@@ -706,7 +720,7 @@ export function runTogether(ctx, jobs, limit, { calm = false, halt = null } = {}
 function together(ctx, prepared, limit, many, calm, halt) {
   prepared.forEach((x) => {
     const dir = x.copy?.wt ?? x.o.cwd;
-    const run = x.box ? probeRun(x.box, x.o.cmd, inherited(ctx), x.o.timeout) : null;
+    const run = x.box ? probeRun(x.box, x.o.cmd, inherited(ctx), x.o.timeout, { waits: x.waits }) : null;
     const cmd = run ? run.cmd : substitute(x.o.cmd, { probes: x.o.probes ?? probesDir(ctx.root), dir, root: ctx.root });
     fs.writeFileSync(x.log, '');
     writeJson(x.file, { cmd, cwd: x.o.cwd, set: runSet(ctx, dir), shell: ctx.board().config.get('shell'), log: x.log, result: x.result, timeout: x.o.timeout, check: x.o.check, checkCopy: x.copy ?? undefined, probeOnCopy: x.probeOnCopy, probeFolder: run?.folder ?? undefined }, { mode: 0o600 });
@@ -730,7 +744,7 @@ function together(ctx, prepared, limit, many, calm, halt) {
       out.push(runCommand(ctx, { ...x.o, limitRerun: true }));
       break;
     }
-    out.push(recordDone(ctx, x.o, { commit: x.commit, dirty: x.dirty, r, tmpLog: x.log }));
+    out.push(recordDone(ctx, x.o, { commit: x.commit, dirty: x.dirty, r, tmpLog: x.log, waits: x.waits }));
     if (r.exit !== 0) break;
   }
   return out;
