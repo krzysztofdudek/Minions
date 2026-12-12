@@ -417,7 +417,11 @@ test('The list of what waits on the owner lists each question\'s options and mar
     await page.waitForSelector('[data-k="wl-wait"]', { timeout: 15000 });
     await page.click('[data-k="wl-wait"]');
     await page.waitForSelector('.wl-opts');
-    assert.deepEqual(await page.$$eval('.wl-opts li', (l) => l.map((x) => [x.className, x.textContent])), [['', '1. colour'], ['rec', '2. grey recommended']]);
+    assert.deepEqual(await page.$$eval('.wl-opts li', (l) => l.map((x) => [x.className, x.querySelector('.wl-opt-n').textContent, x.querySelector('.wl-opt-l').textContent, x.querySelector('.wl-opt-why')?.textContent ?? null])), [
+      ['', '1. colour', 'the receipt matches the logo', null],
+      ['rec', '2. grey recommended', 'the receipt stays as it is', 'Recommended because grey prints cleanly on every printer'],
+    ]);
+    assert.equal(await page.textContent('.wl-mean'), 'Nothing waits for your answer, and nothing is done about it.');
     assert.deepEqual(errors, [], 'the page met no error');
   } finally {
     await browser.close();
