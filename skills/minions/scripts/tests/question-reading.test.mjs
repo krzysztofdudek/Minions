@@ -172,7 +172,7 @@ test('the wall\'s sheet of what waits on him shows the reading under each waitin
     const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
     await page.goto(`http://127.0.0.1:${port}/#/wall?open=wait`);
     await page.waitForSelector('[data-k="wl-w-Q1"] [data-k="wl-w-read"]');
-    const order = await page.$$eval('.wl-sheet [data-k^="wl-w-Q"]', (xs) => xs.map((x) => x.dataset.k));
+    const order = await page.$$eval('.wl-sheet .wl-row[data-k^="wl-w-Q"]', (xs) => xs.map((x) => x.dataset.k));
     assert.deepEqual(order, ['wl-w-Q2', 'wl-w-Q1'], 'Q2, his and hard to undo, comes first, before Q1 that holds a card');
     const row = (k) => page.$eval(`[data-k="${k}"]`, (x) => x.innerText.replace(/\s+/g, ' ').trim());
     assert.match(await row('wl-w-Q2'), /^Q2 hard to undo .*The decision model read it as yours and hard to undo · outward: it goes out or cannot be taken back/);
