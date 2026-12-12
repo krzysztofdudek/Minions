@@ -9,7 +9,7 @@ import { containersHolding, dockerSync, removeDevContainers, removeDevImages } f
 import { runCommand, CUT_OFF } from './runs.mjs';
 import { failuresOf } from './failures.mjs';
 import { runProbe, runProbes, runWaitingProbes, showsFault, unrunText, noteRepairs } from './probes.mjs';
-import { twinEntries, withdrawnTwins, reportTwinLines, proveTwins, keptTwins, runTwin, settleTwins, twinKey } from './twins.mjs';
+import { twinEntries, withdrawnTwins, reportTwinLines, proveTwins, keptTwins, runTwin, settleTwins, twinKey, afterLanding } from './twins.mjs';
 import { fileCards, addExhibit, cardLine, refuseNewTag, refuseClosedTags, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
 import { parseLabel, splitId } from './ids.mjs';
 import { handHolder } from './moves.mjs';
@@ -868,10 +868,12 @@ function reportBatch(ctx, batch, data) {
   }
   for (const p of ctx.board().standingProbes(batch.repo ?? null)) noteRepairs(ctx, p, batch.id);
   const swapped = new Set(b.swaps(batch).map((t) => t.probe));
+  const later = afterLanding(ctx.root, b, batch);
+  for (const x of later) lines.push(`P${x.probe.no} of card ${x.card.no} waits for the landing: it reads ${x.names.join(' ')}, which this batch's twins replace, so it can pass only once the landing has retired ${x.names.length > 1 ? 'them' : 'it'}; it runs on the landed tip, and card ${x.card.no} closes when it passes`);
   for (const c of b.cardsOf(batch.active)) {
     for (const pid of c.probes) {
       const p = ctx.board().probes.get(pid);
-      if (!p || p.retired || swapped.has(p.id)) continue;
+      if (!p || p.retired || swapped.has(p.id) || later.some((x) => x.probe.id === p.id)) continue;
       const r = runProbe(ctx, p, wt, { expect: 'pass', where: 'batch', batch: batch.id });
       if (r.exit === CUT_OFF) {
         lines.push(`B${batch.no} waits: P${p.no} not run, stopped at its time limit twice (R${r.no}); the check runs again at the next landing. Your part is done.`);
@@ -950,7 +952,7 @@ function landingPlan(b, members, repo) {
   };
 }
 
-function probesPlan(b, members, repo, { skipOwn, returning }) {
+function probesPlan(root, b, members, repo, { skipOwn, returning }) {
   const own = [];
   for (const x of members) for (const c of b.cardsOf(x.active)) for (const pid of c.probes) {
     const p = b.probes.get(pid);
@@ -959,7 +961,8 @@ function probesPlan(b, members, repo, { skipOwn, returning }) {
   const twins = skipOwn ? [] : members.flatMap((x) => twinsOf(x).map((t) => ({ x, t, old: b.probes.get(t.probe)?.no })));
   const replaced = new Set(twins.map(({ t }) => t.probe));
   const standing = b.config.probesWhen() === 'landing' ? b.standingProbes(repo).filter((p) => !own.includes(p) && !replaced.has(p.id) && !(skipOwn && members.some((x) => p.batch === x.id))) : [];
-  const mine = skipOwn ? [] : own.filter((p) => !replaced.has(p.id));
+  const later = new Set(members.flatMap((x) => afterLanding(root, b, x).map((l) => l.probe.id)));
+  const mine = skipOwn ? [] : own.filter((p) => !replaced.has(p.id) && !later.has(p.id));
   return { mine, guards: skipOwn ? [...standing, ...returning] : standing, twins };
 }
 
@@ -1022,7 +1025,7 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
       if (out.red) return out;
     }
   }
-  const { mine, guards, twins } = probesPlan(ctx.board(), members, repo, { skipOwn, returning });
+  const { mine, guards, twins } = probesPlan(ctx.root, ctx.board(), members, repo, { skipOwn, returning });
   out.probes.total = mine.length + guards.length;
   for (const [k, r] of runProbes(ctx, mine, dir, { where, ...of }).entries()) {
     if (r.exit === CUT_OFF) return holdOn(`P${mine[k].no}`, r);
@@ -1463,9 +1466,10 @@ function landMessage(b, batch) {
 function doneLine(ctx, batch) {
   const b = ctx.board();
   const parts = [];
-  const done = b.cardsOf(batch.active).filter((c) => b.column(c) === 'done');
-  const checking = b.cardsOf(batch.active).filter((c) => b.column(c) !== 'done');
-  const back = b.cardsOf(batch.cards.filter((id) => !batch.active.includes(id)));
+  const active = b.cardsOf(batch.active);
+  const done = active.filter((c) => b.column(c) === 'done');
+  const checking = active.filter((c) => b.column(c) !== 'done' && (c.landed || c.done));
+  const back = [...b.cardsOf(batch.cards.filter((id) => !batch.active.includes(id))), ...active.filter((c) => b.column(c) !== 'done' && !c.landed && !c.done)];
   if (done.length) parts.push(`cards ${cardsNos(done)} done`);
   if (checking.length) parts.push(`${cardsNos(checking)} checking`);
   if (back.length) parts.push(`${cardsNos(back)} back in Ready`);
@@ -1572,6 +1576,7 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
   const protect = [...prot.items, ...ownChecks(b, batch)];
   const reached = b.broughtNothing(batch) ? [] : reachedRequirements(ctx, { repo: batch.repo ?? null, cards: b.cardsOf(batch.active), at: commit && repoDir ? commit : null });
   const reprove = reached.length ? reached.map((x) => ({ card: x.card.id, files: x.files })) : undefined;
+  const later = afterLanding(ctx.root, b, batch);
   ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, run: v.check?.id, auto: !!auto, protect, lines: prot.lines, req: b.batchRequirement(b.batches.get(batch.id)), reprove }]);
   releaseBatchEnvironment(ctx, batch);
   const lines = settleTwins(ctx, batch, checked ?? commit, v.twins);
@@ -1584,18 +1589,50 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
     const res = retireCheckout(ctx, batch, repoDir, batch.worktree, { landed: true });
     if (res.warn || res.work) lines.push(retiredLine(goneText(batch.worktree, batch.branch), res));
   }
+  const tipLines = landedTipProbes(ctx, batch, later);
   const waited = commit && ctx.board().config.probesWhen() === 'landing' ? runWaitingProbes(ctx, (c) => (c.repo ?? null) === (batch.repo ?? null)) : [];
   const nb = ctx.board().batches.get(batch.id);
   lines.unshift(`B${batch.no} landed at ${short(commit)} · ${checksLine(v)}${v.probes.total ? ` · probes ${v.probes.green}/${v.probes.total}` : ''} · ${doneLine(ctx, nb)}`, ...knownLines(ctx.board(), v));
   if (protect.length) lines.push(`protection changes: ${protect.join('; ')}`);
   const still = reached.filter((x) => ctx.board().requirementState(ctx.board().cards.get(x.card.id)).reprove);
   if (still.length) lines.push(reproveLine(still));
-  lines.push(...waited);
+  lines.push(...tipLines, ...waited);
   const dl = debtLine(ctx, batch.repo ?? null);
   if (dl) lines.push(dl);
   if (batch.here) lines.push(...changelogAsks(ctx, nb));
   if (repoDir && commit) lines.push(...waitingConflicts(ctx, nb, repoDir));
   return { lines, batch: nb, landed: true };
+}
+
+// a probe that could pass only once this landing retired the probes it reads runs now on the landed tip: green closes its card, red sends the card back to work with the run as its evidence
+function landedTipProbes(ctx, batch, later) {
+  const lines = [];
+  for (const { card, probe } of later) {
+    const b = ctx.board();
+    const c = b.cards.get(card.id);
+    const p = b.probes.get(probe.id);
+    if (!c?.landed || c.landed.batch !== batch.id || c.landed.result || !p || p.retired) continue;
+    let dir;
+    try {
+      dir = ctx.targetCheckout(c.repo ?? null);
+    } catch {
+      continue;
+    }
+    const target = b.branchOf(c.repo ?? null);
+    const r = runProbe(ctx, p, dir, { expect: 'pass', where: 'target' });
+    if (r.exit === CUT_OFF) {
+      lines.push(`P${p.no} of card ${c.no} not run on ${target}: stopped at its time limit twice (R${r.no}); card ${c.no} stays in checking until it passes`);
+      continue;
+    }
+    if (r.exit === 0 && !r.tampered) {
+      lines.push(`P${p.no} of card ${c.no} on ${target} after the landing: green (R${r.no}) · card ${c.no} is in ${ctx.board().column(ctx.board().cards.get(c.id))}`);
+      continue;
+    }
+    ctx.append([{ do: 'card.return', card: c.id, why: `P${p.no} is still red on ${target} after B${batch.no} landed (R${r.no})`, batch: batch.id, probe: p.id, run: r.id, by: 'minions' }]);
+    if (r.tail) lines.push(r.tail);
+    lines.push(`P${p.no} of card ${c.no} still RED on ${target} after the landing (R${r.no}): card ${c.no} does not close; it goes back to work at the top of Ready, with this run as its evidence`);
+  }
+  return lines;
 }
 
 function reproveLine(reached) {
