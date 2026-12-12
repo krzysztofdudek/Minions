@@ -134,25 +134,29 @@ test('a finding of a verdict needs a plain line, refused before its probe runs',
   assert.equal(e.events().find((x) => x.do === 'review.verdict').findings[1].plain, 'Anyone can get in without a password.');
 }));
 
-test('the worker, reviewer and lead briefs say how to write the plain line and quote the owner\'s words', withEnv({}, (e) => {
+test('the worker, reviewer and lead briefs say how to write the plain line, quote the owner\'s words and write to him as to a stranger, with a question that fails and the same one written right', withEnv({}, (e) => {
   setup(e);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
   e.ok(['add', 'x', '--c', 'y', '--area', 'a', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
-  const how = /carries "plain": 1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it; no file, function or setting names, no card or batch numbers, no terms of the tool\. His words: "Chcę, żeby zdjęcia zostawały na miejscu po powrocie"\./;
+  const how = /carries "plain": 1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it\. His words: "Chcę, żeby zdjęcia zostawały na miejscu po powrocie"\./;
+  const stranger = /Write to (?:the owner|him) as to a stranger who knows only the product: what the thing is, why now, what each choice costs him; no card number, label, file, command or setting name\. Not "Keep P12 of card 1482\?" but "A slow invoice test runs on every change: keep it, or only before releases\?"/;
   const wb = e.ok(['brief', 'B1'], { cwd: wt });
   assert.match(wb, how);
+  assert.match(wb, stranger);
   assert.match(wb, /"found": \[\{"title": "…", "plain": "…", "why": "…"/);
   commitFile(wt, 'x.txt', 'x\n', '1: x');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   e.ok(['review', 'B1']);
   const rb = e.ok(['brief', 'V1']);
   assert.match(rb, how);
+  assert.match(rb, stranger);
   assert.match(rb, /\{"findings": \[\{"title": "…", "plain": "…"/);
   const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
   ctx.root = e.dir;
   const lead = openLead(ctx, 'shape', null);
   assert.match(e.ok(['brief', `L${lead.no}`]), how);
+  assert.match(e.ok(['brief', `L${lead.no}`]), stranger);
 }));
 
 test('an idea waiting for the owner carries its plain line to the owner\'s list, the board and the hub', withEnv({ git: false }, (e) => {
@@ -227,6 +231,26 @@ test('an agent\'s question to the owner is written for him: each of its parts; t
   e.ok(['ask', 'Is the part in views.mjs frozen?', '--to', 'lead']);
   e.ok(['ask', 'Does card 3 matter to the bank?', '--to', 'outside', '--who', 'Anna', '--default', 'no']);
   e.ok(['ask', 'Zostawić #3?', '--words', 'zapytaj o #3']);
+}));
+
+test('a question to the owner is refused for a card number after a word of his language, a label, a file, a command or a setting in any part, and the refusal lists every one', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  const before = e.events().length;
+  const r = e.run(['ask', 'Czy zatwierdzasz zmianę z X3?', '--context', 'Chodzi o jedną zmianę w review.clears i w pliku views.mjs.', '--option', 'Tak => praca rusza, minions report', '--option', 'Nie => C7 zostaje', '--recommend', '1', '--because', 'Tak jest bezpieczniej, jak zapisaliśmy w karcie 1482 i w partii 12.', '--meanwhile', '1']);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /the question does not stand: it holds a label such as B12 or V3 \("X3"\): the owner reads it, not an agent/);
+  assert.match(r.err, /the context does not stand: it holds a setting name \("review\.clears"\), a file name \("views\.mjs"\)/);
+  assert.match(r.err, /option 1 does not stand: it holds a command \("minions report"\)/);
+  assert.match(r.err, /option 2 does not stand: it holds a label such as B12 or V3 \("C7"\)/);
+  assert.match(r.err, /the reason does not stand: it holds a card or batch number \("karcie 1482"\), a card or batch number \("partii 12"\)/);
+  assert.match(r.err, /nothing is recorded/);
+  assert.equal(e.events().length, before, 'nothing is recorded');
+  for (const [text, what] of [
+    ['Jak w zadaniu nr 7.', /a card or batch number \("zadaniu nr 7"\)/], ['Wie auf der Karte 12.', /a card or batch number \("Karte 12"\)/], ['Comme la carte 40.', /a card or batch number \("carte 40"\)/],
+    ['Run git push first.', /a command \("git push"\)/], ['Set engine.tags there.', /a setting name \("engine\.tags"\)/], ['It came from R1003.', /a label such as B12 or V3 \("R1003"\)/],
+  ]) assert.match(plainProblem(text), what, text);
+  for (const text of ['Wydanie 0.5.0 wychodzi w grudniu 2026 roku, z 56 gałęziami.', 'Ta karta trzyma 3 pytania.', 'Zostało 12 kart do sprawdzenia.', 'Pick the example.com address, e.g. the old one.', 'Minions shows your list.', 'Version 2.1 keeps your page.']) assert.equal(plainProblem(text), null, text);
+  e.ok(['ask', 'Czy zatwierdzasz zmianę?', '--context', 'Chodzi o jedną zmianę, która zmienia 3 ekrany.', '--option', 'Tak => praca rusza', '--option', 'Nie => nic się nie zmienia', '--recommend', '1', '--because', 'Tak jest bezpieczniej.', '--meanwhile', '1']);
 }));
 
 test('the labels a clone that does not drive the board gives are refused as a number is', () => {

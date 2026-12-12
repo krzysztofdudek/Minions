@@ -8,7 +8,8 @@ export const PLAIN_HOW = '1 to 3 sentences for the owner, in the language of his
 
 export const QUESTION_HOW = 'it in the language of his own words here, for a person who has read nothing of the board, with no file, function, command or setting names, no card or batch numbers, no labels of the board and no terms of the tool';
 
-export const STRANGER_HOW = 'Write to the owner as to a person stopped in the street, who has read nothing of the board, the code, the files or earlier questions: say what the thing is before you ask about it, why it has to be decided now, and what each choice gives him or costs him; name no card, batch, check, decision, question or file by number, label or name, and never send him elsewhere to understand it. Not: "Keep P12 from card 1482 running after B948 lands?" But: "Every change to the shop waits ten minutes for a test that checks that invoice totals add up. Should that test keep running on every change, or only before a release?"';
+// the rule D895 of the owner, as short as the briefs' budget allows: the plain line before it leaves out the names it lists
+export const strangerHow = (to = 'the owner') => `Write to ${to} as to a stranger who knows only the product: what the thing is, why now, what each choice costs him; no card number, label, file, command or setting name. Not "Keep P12 of card 1482?" but "A slow invoice test runs on every change: keep it, or only before releases?"`;
 
 const ALIAS = '[a-z][a-z0-9]*(?:-[a-z0-9]+)*-';
 const ALIAS_LABELS = Object.values(KINDS).filter((k) => k.prefix).map((k) => `${k.prefix}${ALIAS}${k.prefix.toLowerCase()}`).join('|');
@@ -111,9 +112,9 @@ export function ownerReadsEnglish(b) {
   return !said || readsEnglish(said);
 }
 
-export function plainHowLine(b, what = 'A card you file') {
+export function plainHowLine(b, what = 'A card you file', { stranger = false } = {}) {
   const s = ownerSample(b);
-  return `${what} carries "plain": ${PLAIN_HOW}.${s ? ` His words: "${s}".` : ''}`;
+  return `${what} carries "plain": ${stranger ? PLAIN_HOW.replace(/; no file.*$/, '') : PLAIN_HOW}.${s ? ` His words: "${s}".` : ''}`;
 }
 
 export function openPlainCall(ctx, cardId) {
