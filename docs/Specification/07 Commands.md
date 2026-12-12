@@ -699,7 +699,7 @@ The tool computes it:
    Each doubt opens a lead call `doubt` (8.4): the lead asks the owner one question in the five parts, whether to keep the change or file the card that restores what protected, and closes the call with `minions lead <L> --asked <Q> --note "…"`, nothing else.
    The flag stays open until he answers; his answer settles it (`B3 looked at: the owner answered Q4: …`).
    When his answer to a doubt about a change in place to a standing probe picks no act of its options, the change is kept: it is marked fine as his `fine` marks it, and the probe's text is registered. Picking the act that restores what protected files the card that puts the recorded text back.
-   His `fine` on a doubted flag settles it too: it closes the doubt's lead call if it is still open, and answers the question the call asked, if he has not answered it, with `the owner said the change in B3 is fine`, so it leaves his list.
+   His `fine` on a doubted flag settles it too: it closes the doubt's lead call if it is still open, and answers the question the call asked, if he has not answered it, with `the owner said the change is fine`, so it leaves his list.
    The answer ends `· cleared B3` and `· doubts P2 to the lead (L5)`; `show V2` says what became of each (`protection B3: cleared, said: …`).
    With `review.clears` off, nothing of this happens, and a review opened while it was off lists nothing.
 7. Each entry of `drift` goes to the lead, not to the owner.

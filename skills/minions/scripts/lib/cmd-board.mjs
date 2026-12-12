@@ -2232,7 +2232,7 @@ function keepDoubtedChange(ctx, q) {
     return runOptionAct(ctx, { do: 'fine', ref: p.id }, ctx.who.words);
   } catch (e) {
     if (!(e instanceof Refusal)) throw e;
-    return [`the change in ${ctx.board().label(p)} is not marked fine: ${e.message}`];
+    return [`the doubted change is not marked fine: ${e.message}`];
   }
 }
 
