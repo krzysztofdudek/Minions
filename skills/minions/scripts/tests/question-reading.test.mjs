@@ -133,7 +133,7 @@ test('owner and show Q print the reading under each waiting question, the ones t
   assert.deepEqual(e.json(['stats']).sift.questions, { hard: { read: 2, ownWay: 0, recommended: 1, open: 1 }, easy: { read: 2, ownWay: 1, recommended: 0, open: 1 }, agent: { read: 1, ownWay: 0, recommended: 0, open: 1 } });
 }));
 
-test('with no decision model, with one that gives no answer, and for a question to the lead or outside, ask prints and records what it does without one', withEnv({}, (e) => {
+test('with no decision model, with one that gives no answer, and for a question outside, ask prints and records what it does without one', withEnv({}, (e) => {
   board(e, null);
   const off = e.ok(['ask', '[hard] publish now?', ...parts({ meanwhile: 'go on as planned' })]);
   assert.equal(off.trim(), 'Q1 asked to the owner: holds nothing; meanwhile: go on as planned');
@@ -143,11 +143,11 @@ test('with no decision model, with one that gives no answer, and for a question 
   assert.doesNotMatch(e.ok(['stats']), /questions read/);
 
   e.ok(['set', 'sift.cmd', script(e, 'model.cjs', MODEL), '--words', 'włącz']);
-  const lead = e.ok(['ask', '[hard] which branch?', '--to', 'lead', '--default', 'main']);
-  assert.equal(lead.trim(), 'Q2 asked to the lead: holds nothing; meanwhile: main');
+  const lead = e.ok(['ask', '[tech] which branch?', '--to', 'lead', '--default', 'main']);
+  assert.match(lead, /^Q2 asked to the lead: holds nothing; meanwhile: main\nsifted, Q2, read for the owner: an agent could decide this · technical: a choice of how to build, test or repair \(/);
   const outside = e.ok(['ask', '[hard] may we publish?', '--to', 'outside', '--who', 'the shop', '--default', 'we wait']);
   assert.equal(outside.trim(), 'Q3 asked to someone outside (the shop): holds nothing; meanwhile: we wait');
-  assert.equal(sifts(e).length, 0, 'only a question to the owner is read');
+  assert.deepEqual(sifts(e).map((x) => x.on), [e.events().find((x) => x.do === 'question' && x.no === 2).id], 'a question to the lead is read as one to the owner is; one to someone outside is not');
 
   e.ok(['set', 'sift.cmd', script(e, 'broken.cjs', 'process.stderr.write("the gateway is off\\n"); process.exit(3);\n'), '--words', 'tak']);
   const before = e.events().length;
