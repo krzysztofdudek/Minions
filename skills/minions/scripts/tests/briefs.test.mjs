@@ -124,12 +124,12 @@ test('a lead on a reported batch that waits to land offers the move that sends t
   assert.doesNotMatch(e.ok(['brief', `L${lead.no}`]), /send B1 back to work/);
 }));
 
-test('the budgets of 8.5: a worker, lead or reviewer brief under 3000 characters, the digest of 200 cards under 3000', withEnv({}, (e) => {
+test('the budgets of 8.5: the static text of a worker, lead or reviewer brief under 3000 characters (the board\'s folder, the tool\'s path and full commit ids left out), the digest of 200 cards under 3000', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'x', '--c', 'y', '--area', 'a', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   const wb = e.ok(['brief', 'B1']);
-  const own = (text) => text.split(e.base).join('');
+  const own = (text) => text.split(e.base).join('').split(SCRIPT).join('').split(SCRIPT.split(path.sep).join('/')).join('').replace(/\b[0-9a-f]{40}\b/g, '');
   assert.ok(own(wb).length < 3000, `worker brief ${own(wb).length}`);
   assert.match(wb, /The number goes in the commit subject only, never into a file you commit/);
   assert.match(wb, /Never use `git stash`/);
@@ -139,7 +139,8 @@ test('the budgets of 8.5: a worker, lead or reviewer brief under 3000 characters
   const rb = e.ok(['brief', 'V1']);
   assert.ok(own(rb).length < 3000, `reviewer brief ${own(rb).length}`);
   const lead = openLead(libCtx(e), 'shape', null);
-  assert.ok(own(e.ok(['brief', `L${lead.no}`])).length < 3000);
+  const lb = e.ok(['brief', `L${lead.no}`]);
+  assert.ok(own(lb).length < 3000, `lead brief ${own(lb).length}`);
   const cards = [];
   for (let i = 0; i < 200; i++) cards.push({ plain: 'The owner would lose time.', title: `card number ${i} with a reasonably long title`, area: `area${i % 17}`, c: ['[see] ok'], kind: i % 9 === 0 ? 'idea' : 'task' });
   const f = path.join(e.base, 'many.json');

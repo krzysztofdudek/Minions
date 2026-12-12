@@ -1,37 +1,80 @@
 import { hasWords, cut } from './util.mjs';
 import { KINDS } from './ids.mjs';
 import { NEXT } from './store.mjs';
+import { keySpec } from './config.mjs';
+import { COMMANDS } from './commands.mjs';
 
 export const PLAIN_HOW = '1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it; no file, function or setting names, no card or batch numbers, no terms of the tool';
 
-export const QUESTION_HOW = 'it in the language of his own words here, with no file, function or setting names, no card or batch numbers and no terms of the tool';
+export const QUESTION_HOW = 'it in the language of his own words here, for a person who has read nothing of the board, with no file, function, command or setting names, no card or batch numbers, no labels of the board and no terms of the tool';
+
+// the rule D895 of the owner, as short as the briefs' budget allows: the plain line before it leaves out the names it lists
+export const strangerHow = (to = 'the owner') => `Write to ${to} as to a stranger who knows only the product: what the thing is, why now, what each choice costs him; no card number, label, file, command or setting name. Not "Keep P12 of card 1482?" but "A slow invoice test runs on every change: keep it, or only before releases?"`;
 
 const ALIAS = '[a-z][a-z0-9]*(?:-[a-z0-9]+)*-';
 const ALIAS_LABELS = Object.values(KINDS).filter((k) => k.prefix).map((k) => `${k.prefix}${ALIAS}${k.prefix.toLowerCase()}`).join('|');
+
+// what a card, a batch or a task is called in the languages an owner most often writes in; the English words have rules of their own above
+const CARD_WORDS = [
+  'kart\\p{L}*', 'karci\\p{L}*', 'parti\\p{L}*', 'zadani\\p{L}*', 'zadań', 'zgłosze\\p{L}*', 'zgłoszeń', 'paczk\\p{L}*', 'paczce',
+  'karte\\p{L}*', 'stapel\\p{L}*', 'charge\\p{L}*', 'aufgabe\\p{L}*', 'cartes?', 'fiches?', 'lots?', 'tâches?', 'tarjetas?', 'cartas?', 'fichas?', 'lotes?', 'tareas?',
+  'cartão', 'cartões', 'tarefas?', 'schede?', 'lott[oi]', 'compit[oi]', 'kaart\\p{L}*', 'partij\\p{L}*', 'taak', 'taken', 'dávk\\p{L}*', 'úkol\\p{L}*', 'úloh\\p{L}*',
+  'kortet', 'korten', 'карт\\p{L}*', 'парти\\p{L}*', 'задач\\p{L}*', 'пакет\\p{L}*', 'tasks?', 'tickets?', 'issues?',
+];
+const NOT_IN_WORD = '(?<![\\p{L}\\p{N}_])';
 
 const JARGON = [
   [/`/, 'a backtick'],
   [/\b(?:card|cards|batch|batches)\s+#?\d+/i, 'a card or batch number'],
   [new RegExp(`\\b(?:[Cc]ards?|[Bb]atch(?:es)?)\\s+#?${ALIAS}\\d+\\b`), 'a card or batch number'],
+  [new RegExp(`${NOT_IN_WORD}(?:${CARD_WORDS.join('|')})\\s+(?:nr\\.?\\s*|no\\.?\\s*|#)?\\d+(?![\\p{L}\\p{N}_]|[.,]\\d)`, 'iu'), 'a card or batch number'],
   [/(?:^|[\s(])#\d+\b/, 'a card number'],
   [new RegExp(`(?:^|[\\s(])#${ALIAS}\\d+\\b`), 'a card number'],
-  [/\b[BVQLPDR]\d+\b/, 'a label such as B12 or V3'],
+  [/\b[BVQLPDRXC]\d+\b/, 'a label such as B12 or V3'],
   [new RegExp(`\\b(?:${ALIAS_LABELS})\\d+\\b`), 'a label such as B12 or V3'],
   [/\b[\w-]+\.(?:mjs|cjs|js|jsx|ts|tsx|json|md|py|sh|ya?ml|html|css|toml|lock)\b/i, 'a file name'],
   [/(?:^|\s)--[a-z]/i, 'a command flag'],
+  [() => new RegExp(`\\bminions\\s+(?:${Object.keys(COMMANDS).sort((x, y) => y.length - x.length).join('|')})\\b`), 'a command'],
+  [/\b(?:git\s+(?:push|pull|commit|merge|rebase|checkout|switch|clone|fetch|stash|reset|revert|log|status|branch|worktree|diff|add|tag|cherry-pick)|(?:npm|npx|pnpm|yarn|node|gh|docker|devcontainer|curl)\s+(?:-{0,2}[a-z][\w.-]*))\b/, 'a command'],
+  [/\b[a-z][a-z0-9_-]*(?:\.[a-z0-9_-]+)+\b/, 'a setting name', (t) => !!keySpec(t)],
   [/\b[A-Za-z_$][\w$]*\((?:\)|(?!(?:s|es|ies|ren|en|i|y|e|a|zy|cy|owie|om|ach|ami)\))[\w$]+[,)])/, 'a function call'],
 ];
+
+let compiled = null;
+const jargonRules = () => (compiled ??= JARGON.map(([re, what, keep]) => {
+  const r = typeof re === 'function' ? re() : re;
+  return { re: new RegExp(r.source, r.flags.includes('g') ? r.flags : `${r.flags}g`), what, keep: keep ?? (() => true) };
+}));
+
+// every word an agent would write and the owner could not read, each once, in the order it stands in the text
+export function jargonHits(text) {
+  const hits = [];
+  for (const { re, what, keep } of jargonRules()) {
+    re.lastIndex = 0;
+    for (const m of String(text).matchAll(re)) {
+      const said = m[0].trim();
+      const from = m.index + m[0].indexOf(said);
+      const to = from + said.length;
+      if (!said || !keep(said)) continue;
+      if (hits.some((h) => from < h.to && h.from < to)) continue;
+      hits.push({ what, said, from, to });
+    }
+  }
+  return hits.sort((x, y) => x.from - y.from);
+}
+
+export function jargonProblem(text) {
+  const hits = jargonHits(text);
+  if (!hits.length) return null;
+  return `it holds ${hits.map((h) => `${h.what} ("${h.said}")`).join(', ')}: the owner reads it, not an agent`;
+}
 
 export function plainProblem(text) {
   if (text == null || !String(text).trim()) return 'it is missing';
   if (typeof text !== 'string') return 'it is not one string';
   if (!hasWords(text)) return 'it holds no letter or digit';
   if (text.length > 500) return `it is ${text.length} characters: keep it to three sentences`;
-  for (const [re, what] of JARGON) {
-    const hit = re.exec(text);
-    if (hit) return `it holds ${what} ("${hit[0].trim()}"): the owner reads it, not an agent`;
-  }
-  return null;
+  return jargonProblem(text);
 }
 
 export function ownerSample(b) {
@@ -69,9 +112,9 @@ export function ownerReadsEnglish(b) {
   return !said || readsEnglish(said);
 }
 
-export function plainHowLine(b, what = 'A card you file') {
+export function plainHowLine(b, what = 'A card you file', { stranger = false } = {}) {
   const s = ownerSample(b);
-  return `${what} carries "plain": ${PLAIN_HOW}.${s ? ` His words: "${s}".` : ''}`;
+  return `${what} carries "plain": ${stranger ? PLAIN_HOW.replace(/; no file.*$/, '') : PLAIN_HOW}.${s ? ` His words: "${s}".` : ''}`;
 }
 
 export function openPlainCall(ctx, cardId) {
