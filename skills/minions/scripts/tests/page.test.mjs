@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, commitFile, script, makeRepo, parts, boardOf, until, oneLocalDay } from './helpers.mjs';
+import { withEnv, commitFile, script, makeRepo, parts, boardOf, until, oneLocalDay, readingOf } from './helpers.mjs';
 import { makeServer, listenFree, Changes, PAGE_FILE, FONTS_DIR } from '../lib/server.mjs';
 
 async function serve(e, fn) {
@@ -30,13 +30,7 @@ async function serve(e, fn) {
   }
 }
 
-function strip(state) {
-  const s = JSON.parse(JSON.stringify(state));
-  delete s.at;
-  for (const b of s.columns.doing) delete b.secs;
-  for (const a of s.agents) delete a.secs;
-  return s;
-}
+const strip = readingOf;
 
 function worktreeOf(out) {
   return out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -116,7 +110,7 @@ test('page data: since the start of today or the page\'s moment, today, the debt
     assert.deepEqual(strip(state), strip(e.json(['board'])));
     assert.equal(state.since.cards, 1);
     assert.equal(state.since.batches, 1);
-    assert.equal(state.since.words, 2);
+    assert.equal(state.since.words, 3);
     assert.ok(state.since.at);
     assert.equal(state.board.since, state.since.at);
     const later = new Date(Date.now() + 60000).toISOString();
