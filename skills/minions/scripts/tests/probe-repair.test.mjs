@@ -144,7 +144,7 @@ test('the owner asks for a change in place to be put back: the card that does it
   const restored = e.run(['answer', 'Q1', '--pick', '2', '--words', 'put the first check back']);
   assert.equal(restored.code, 0, restored.all);
   const titles = [...readBoard(e.dir).cards.values()].map((c) => c.title);
-  assert.ok(titles.includes('Put back the recorded text of a check that was changed in place'), titles.join(' | '));
+  assert.ok(titles.includes('Put back the recorded text of the check on “about page”'), titles.join(' | '));
   assert.equal(tampered(e), 'p/about.mjs');
 }));
 

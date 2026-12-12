@@ -21,8 +21,8 @@ export const ACTS_HOW = 'accept <cards>, tick <card> [<criterion>] or tick <tag>
 const nos = (b, ids) => ids.map((id) => b.cards.get(id)?.no).filter((n) => n != null);
 const cardsOf = (b, ids) => ids.map((id) => b.cards.get(id)).filter(Boolean);
 const CARDS_NAMED = 3;
-const cardsWord = (cards) => {
-  const named = cards.slice(0, CARDS_NAMED).map(cardLine);
+const cardsWord = (cards, line = cardLine) => {
+  const named = cards.slice(0, CARDS_NAMED).map((c) => line(c));
   const rest = cards.length - named.length;
   const said = rest > 0 ? [...named, `${rest} more ${rest === 1 ? 'card' : 'cards'}`] : named;
   return said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said.at(-1)}` : said.join('');
@@ -39,6 +39,16 @@ const changeWord = (b, id) => {
   if (b.probes.has(id)) return `the change in ${checksWord(b, [id])}`;
   const cards = cardsOf(b, b.batches.get(id)?.cards ?? []);
   return cards.length ? `the change to ${cardsWord(cards)}` : 'the change';
+};
+// a restore card's title must differ from the title of another open card, or the duplicate check refuses the second pick: it names the check by its card's words, never by a fixed label
+const titleLine = (c) => (c.plain ? cardLine(c) : lineOf(c.title, 'a card with no title'));
+const checkTitle = (b, id) => {
+  const card = b.cards.get(b.probes.get(id)?.card);
+  return card ? `the check on ${titleLine(card)}` : 'the check';
+};
+const changeTitle = (b, id) => {
+  const cards = cardsOf(b, b.batches.get(id)?.cards ?? []);
+  return cards.length ? `the change to ${cardsWord(cards, titleLine)}` : 'the change';
 };
 const decisionWord = (b, id) => {
   const d = b.decisions.get(id);
@@ -243,7 +253,7 @@ function restoreArgs(b, ref, w) {
   const items = doubt?.review.verdict.flags[doubt.lead.entry - 1]?.items ?? [];
   const probe = ent?.kind_ === 'probe';
   const changed = probe && !ent.retired && openRepairs(ent).length > 0;
-  const title = changed ? 'Put back the recorded text of a check that was changed in place' : probe ? 'Bring back a check that was taken out' : 'Restore the checks that were removed along with other work';
+  const title = changed ? `Put back the recorded text of ${checkTitle(b, ref)}` : probe ? `Bring back ${checkTitle(b, ref)}` : `Restore the checks that ${changeTitle(b, ref)} removed`;
   return [
     title,
     '--c', changed ? `[see] resolved: the probe ${label} has the text it was recorded with again` : probe ? `[see] resolved: the probe ${label} guards its card again` : `[see] resolved: what ${label} removed from what protects is back`,
