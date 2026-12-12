@@ -1645,16 +1645,18 @@ export function gate(ctx, tag) {
     lines.push(`ticks: ${ticks.map((t) => (t.card ? t.card.no : t.series.tag)).join(' ')}`);
   }
   const qs = b.questionsOpen().filter((q) => !tag || (!q.blocks.length && !q.refs.length) || b.heldCards(q).some(inScope));
+  // read as given: laterOf ends a put-off once its tag's cards are done, and a question put off until a tag of this release must still wait after it then
+  const putOff = (q) => b.laters.get(`q:${q.id}`) ?? null;
   const off = (q) => {
-    const l = b.laterOf(`q:${q.id}`);
+    const l = putOff(q);
     return l ? ` (put off ${untilText(b, l.until)})` : '';
   };
   const waitsAfter = (q) => {
-    const l = tag ? b.laterOf(`q:${q.id}`) : null;
+    const l = tag ? putOff(q) : null;
     return !!l?.until.tag && tree.has(l.until.tag);
   };
-  // a question put off to a day, a card or a tag holds no release
-  const asked = qs.filter((q) => q.to !== 'outside' && !b.laterOf(`q:${q.id}`));
+  // a question put off to a day, a card or a tag holds no release, nor one put off until a tag of this release
+  const asked = qs.filter((q) => q.to !== 'outside' && !b.laterOf(`q:${q.id}`) && !waitsAfter(q));
   if (asked.length) {
     reasons.push(`${asked.length} open question${asked.length > 1 ? 's' : ''}`);
     lines.push(`questions: ${asked.map((q) => `Q${q.no}`).join(' ')}`);
