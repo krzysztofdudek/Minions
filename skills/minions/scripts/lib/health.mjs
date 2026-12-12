@@ -223,7 +223,7 @@ export function wordsHealth(ctx) {
   const acts = b.ownerActsSince(b.since.n);
   const byVia = {};
   for (const e of acts) byVia[e.via ?? '?'] = (byVia[e.via ?? '?'] ?? 0) + 1;
-  return { value: acts.length, level: 'plain', detail: Object.entries(byVia).map(([k, v]) => `${k} ${v}`).join(', '), label: "owner's words", text: `${acts.length} since the start of today`, cmd: `${ctx.m} owner` };
+  return { value: acts.length, level: 'plain', detail: Object.entries(byVia).map(([k, v]) => `${k} ${v}`).join(', '), label: "owner's recorded acts", text: `${acts.length} since the start of today`, cmd: `${ctx.m} owner` };
 }
 
 // Each finding the record keeps, counted once: a card filed from it, a finding added to a card, a finding closed under a pruning,
