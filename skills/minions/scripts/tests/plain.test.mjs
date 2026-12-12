@@ -180,9 +180,9 @@ test('an idea on For you carries the reason its agent gave, from the owner list 
   const page = fs.readFileSync(path.join(root, 'page', 'index.html'), 'utf8');
   const hubPage = fs.readFileSync(path.join(root, 'page', 'hub.html'), 'utf8');
   assert.match(views, /kind: 'idea', item: `\${c\.no}`, label: `\${c\.no}`, name: `\${c\.no}`, say: ideaSay\(`\${c\.no}`(?:, isProposal\(c\))?\), title: c\.title, why: c\.why \?\? null,/);
-  assert.match(views, /lookParts: seen, why, plains, touches, branch, links \}\) => \(\{/);
+  assert.match(views, /lookParts: seen, why, plains, touches, branch, links, needs, waitsFor, cause \}\) => \(\{/);
   assert.match(views, /\.\.\.\(kind === 'idea' \? \{ why, plains \} : \{\}\)/);
-  assert.match(hub, /lookParts, branch, why, plains, touches \}\) => \(/);
+  assert.match(hub, /lookParts, branch, why, plains, touches, needs, waitsFor, cause \}\) => \(/);
   assert.match(hub, /\.\.\.\(kind === 'idea' \? \{ why, plains \} : \{\}\)/);
   assert.match(page, /\.\.\.\(w\.kind === 'idea' \? \{ whys: \{ \[w\.cards\[0\]\]: w\.why \} \} : \{\}\)/);
   assert.match(page, /<p class="muted" data-k="idea-why">' \+ esc\(w\.why\)/);
