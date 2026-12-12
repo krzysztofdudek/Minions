@@ -187,8 +187,8 @@ test('the owner\'s fine on a doubted change closes the doubt: the lead call ends
   assert.equal(e.json(['show', 'L1']).state, 'closed');
   assert.doesNotMatch(e.ok(['owner']), /Some checks of the import/);
   const shown = e.ok(['show', 'V1']);
-  assert.match(shown, /^protection B1: doubted: .* → closed: the owner said the change in B1 is fine$/m);
-  assert.match(shown, /^protection B2: doubted: .* → asked the owner as Q1, answered: the owner said the change in B2 is fine$/m);
+  assert.match(shown, /^protection B1: doubted: .* → closed: the owner said the change is fine$/m);
+  assert.match(shown, /^protection B2: doubted: .* → asked the owner as Q1, answered: the owner said the change is fine$/m);
 }));
 
 test('a batch reviewer clears what the batch changes before it lands; the cleared flag holds only for the tip it saw', withEnv({}, (e) => {
