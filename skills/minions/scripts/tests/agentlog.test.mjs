@@ -122,7 +122,7 @@ test('presets: runner preset refuses claude, codex, copilot and cursor and names
   assert.ok(!e.events().some((x) => x.do === 'config' && String(x.key).startsWith('runner.')));
 }));
 
-test('the readers of the platforms that were removed are gone: an output or a usage of one is refused, and no file of the tool names one', withEnv({}, (e) => {
+test('the readers of the platforms that were removed are gone: an output or a usage of one is refused, and no file of its library names one', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   for (const v of ['claude-stream', 'codex-jsonl', 'copilot-jsonl']) assert.equal(e.run(['set', 'runner.worker.output', v, '--words', 'w']).code, 1, v);
   for (const v of ['claude-json', 'codex-jsonl', 'copilot-file']) assert.equal(e.run(['set', 'runner.worker.usage', v, '--words', 'w']).code, 1, v);
