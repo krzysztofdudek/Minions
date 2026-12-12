@@ -3557,7 +3557,7 @@ const HANDLERS = {
     const p = b.probes.get(e.ref);
     if (p) registerRepairs(p, openRepairs(p));
     for (const d of b.flagDoubts(e.ref)) {
-      const said = `the owner said the change in ${b.label(e.ref)} is fine`;
+      const said = 'the owner said the change is fine';
       if (d.lead.state === 'open') {
         d.lead.state = 'closed';
         d.lead.note = said;

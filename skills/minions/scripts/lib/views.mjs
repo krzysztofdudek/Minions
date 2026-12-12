@@ -810,8 +810,8 @@ export function cmdShow(ctx) {
     case 'decision':
       out.push(decisionLine(b, ent));
       out.push(`${b.decisionInForce(ent) ? 'in force' : 'ended'} · ${reachText(b, ent)}${ent.accepts ? ` · accepts ${ent.accepts}` : ''}`);
-      if (ent.ended) out.push(`ended by ${b.label(ent.ended.by)}`);
-      if (ent.overturns) out.push(`overturns ${b.label(ent.overturns)}`);
+      if (ent.ended) out.push(`ended by the later decision "${cut(b.decisions.get(ent.ended.by)?.text ?? '', 200)}"`);
+      if (ent.overturns) out.push(`overturns the earlier decision "${cut(b.decisions.get(ent.overturns)?.text ?? '', 200)}"`);
       for (const x of ent.narrowed ?? []) out.push(`${x.back ? 'narrowing taken back' : 'narrowed'} by ${x.by} on ${x.at}, where before it ${reachText(b, { ...ent, scope: x.from, meets: x.meetsFrom }).replace(/^reaches /, 'reached ')}`);
       if (ent.over?.length) out.push(`holds over ${ent.over.map((id) => b.label(id)).join(' ')} where they contradict each other`);
       if (b.givesWayTo(ent).length) out.push(`gives way to ${b.givesWayTo(ent).map((x) => `D${x.no}`).join(' ')} where they contradict each other`);
