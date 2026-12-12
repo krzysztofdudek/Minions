@@ -924,7 +924,8 @@ export class Board {
     const ticked = !!card.tickedDelivered && !!card.agreed && card.tickedDelivered.n > card.agreed.n;
     const cutFinished = card.cutDone ?? null;
     const own = this.ownProof(card, cut);
-    if (this.holdsOthers(card, cut)) return this.holderState(card, { cut, done, seen, earlier, changed, ticked, cutFinished, own });
+    // a requirement under it that is not agreed yet holds nothing: the owner's tick on it stands until one under it is agreed
+    if (this.holdsOthers(card, cut.filter((c) => c.kind !== 'requirement' || c.accepted))) return this.holderState(card, { cut, done, seen, earlier, changed, ticked, cutFinished, own });
     const byProof =!!cutFinished && done.length === cut.length && !earlier.length && own.ok;
     const delivered = !!card.accepted && !changed && (ticked || byProof);
     const by = delivered ? (byProof ? 'proof' : 'tick') : null;
