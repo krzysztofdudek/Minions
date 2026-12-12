@@ -202,6 +202,12 @@
   A date is later than today and in the calendar; a card is not done yet; a tag has a card left to do.
   A condition that waits for a card the question itself holds is refused, since it would never come.
   Nothing is recorded when refused.
+  A question leaves the owner's list by itself once nothing is left for him to answer; `answer` then refuses it with the reason (`Q1 is withdrawn: …`), and `show Q<n>` gives the same reason as `withdrawn:`.
+  It is withdrawn when every card it holds is dropped or done, and it comes back when such a card is reopened.
+  A question that holds nothing and is about one card is withdrawn when he ticks every criterion of his on that card, as `card <n> was ticked after the question was asked`, or when the card is sent back (`return`), as `card <n> was sent back after the question was asked`.
+  A question about a tag that holds nothing is withdrawn when he ticks the whole tag, as `the tag <tag> was ticked after the question was asked`. Ticking one criterion of the tag is not the whole tag.
+  Neither of those comes back, since it holds no card that could come back.
+  A question asked after the tick stays, since nothing has decided it since. A question that holds its card stays when the card is sent back, and so does a question whose chosen option is what the work goes on with (`--meanwhile`): he can still answer it.
 - `later <Q|B|card|X> [--until <a date, a card or a tag>] --words "…"`: the owner's "not yet" on anything that waits on him: a question, a pull request that waits for his merge (`B<n>`), a task of his own (its card number), or a proposed pruning (`X<n>`).
   `--until` takes what `--not-before` takes; with nothing named the item is back the next day.
   The latest word on an item wins.
