@@ -47,7 +47,7 @@ function homeAll(ctx) {
   const todo = again ? placeless : placeless.filter((c) => !readBefore.includes(c));
   if (!todo.length) {
     const text = !placeless.length ? 'every card has a place in the tree already' : `no card to ask about: the decision model read ${plural(readBefore.length, 'card')} as fitting no branch before (home --all --again asks again)`;
-    if (ctx.json) return { asked: 0, placed: 0, none: 0, unanswered: 0, left: readBefore.length, calls: 0, tokens: 0, secs: 0 };
+    if (ctx.json) return { asked: 0, placed: 0, none: 0, unanswered: 0, left: readBefore.length, calls: 0, tokens: 0, secs: 0, halved: 0, refusedAlone: 0 };
     ctx.out(text);
     return;
   }
@@ -60,10 +60,14 @@ function homeAll(ctx) {
   const known = got.events.filter((e) => e.tokens != null);
   const tokens = known.reduce((x, e) => x + e.tokens, 0);
   const secs = Math.round(got.events.reduce((x, e) => x + (e.secs ?? 0), 0) * 10) / 10;
-  const failed = got.events.find((e) => e.failed);
-  const json = { asked: todo.length, placed, none, unanswered, left: again ? 0 : readBefore.length, calls: got.events.length, tokens: known.length ? tokens : null, secs };
+  const halved = got.events.filter((e) => e.refused && e.asked > 1).length;
+  const refusedAlone = got.events.filter((e) => e.refused && e.asked === 1).length;
+  const failed = got.events.find((e) => e.failed && !(e.refused && e.asked > 1));
+  const json = { asked: todo.length, placed, none, unanswered, left: again ? 0 : readBefore.length, calls: got.events.length, tokens: known.length ? tokens : null, secs, halved, refusedAlone };
   if (ctx.json) return json;
   ctx.out(`sifted the place in the tree of ${plural(todo.length, 'card')} with no place yet: ${placed} under a branch, ${none} fit no branch, ${unanswered} got no answer${failed ? ` (${cut(failed.failed, 120)})` : ''}`);
   ctx.out(`it took ${plural(got.events.length, 'call')}, ${known.length ? `${tokens.toLocaleString('en-US')} ${tokens === 1 ? 'token' : 'tokens'}` : 'tokens not reported'} and ${secs} s; ${NOT_PROOF}`);
+  if (halved) ctx.out(`the decision model refused ${plural(halved, 'call')} for its size: ${halved === 1 ? 'it was' : 'they were'} split in halves and each half asked again`);
+  if (refusedAlone) ctx.out(`the decision model refused ${plural(refusedAlone, 'card')} alone for its size: ${refusedAlone === 1 ? 'it' : 'they'} got no answer`);
   if (!again && readBefore.length) ctx.out(`${plural(readBefore.length, 'card')} left out: the decision model read them as fitting no branch before (home --all --again asks again)`);
 }

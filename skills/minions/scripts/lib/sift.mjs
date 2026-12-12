@@ -58,6 +58,9 @@ function answersOf(o, questions) {
   return out;
 }
 
+// the words the decision model uses when it refuses a call for the size of what it is given
+const SIZE_REFUSAL = /token limit|too (long|large)|context (length|window)/i;
+
 function call(ctx, request) {
   const b = ctx.board();
   const cmd = b.config.get('sift.cmd');
@@ -73,7 +76,10 @@ function call(ctx, request) {
   if (timedOut && grouped && r.pid) stopGroup(r.pid);
   const said = cut(String(r.stderr || r.error?.message || r.stdout || '').trim().split('\n')[0] ?? '', 200);
   if (timedOut) return { secs, failed: `no answer within ${limit / 1000} s (sift.timeout)` };
-  if (r.status !== 0) return { secs, failed: `the command ended with ${r.status ?? 'no exit code'}${said ? `: ${said}` : ''}` };
+  if (r.status !== 0) {
+    const failed = `the command ended with ${r.status ?? 'no exit code'}${said ? `: ${said}` : ''}`;
+    return SIZE_REFUSAL.test(said) ? { secs, failed, refused: 'size' } : { secs, failed };
+  }
   const o = parseAnswer(r.stdout);
   if (!o) return { secs, failed: 'it printed no JSON object: {"answers": {"<id>": {"choice": "<answer>", "probabilities": {…}}}, "usage": {"input_tokens": <n>, "output_tokens": <n>}}' };
   const answers = answersOf(o, request.questions);
@@ -86,7 +92,7 @@ function call(ctx, request) {
 function ask(ctx, { task, on, state, questions, extra = {} }, who) {
   const asked = Object.keys(questions).length;
   const got = call(ctx, { state, questions });
-  const [e] = ctx.append([{ do: 'sift', task, on, ...extra, asked, answers: got.answers ?? {}, tokens: got.tokens ?? null, secs: got.secs, ...(got.failed ? { failed: got.failed } : {}) }], who);
+  const [e] = ctx.append([{ do: 'sift', task, on, ...extra, asked, answers: got.answers ?? {}, tokens: got.tokens ?? null, secs: got.secs, ...(got.failed ? { failed: got.failed } : {}), ...(got.refused ? { refused: got.refused } : {}) }], who);
   return e;
 }
 
@@ -201,11 +207,13 @@ export function siftCode(ctx, r) {
 }
 
 const HOME_BRANCHES = 80;
-const HOME_CARDS = 100;
+// 20 cards of an 80-branch tree stay under 200,000 tokens in one call
+const HOME_CARDS = 20;
 
+// a call repeats every branch's text in every question, so it stays short: 200 characters at most
 function branchText(b, c) {
-  const under = b.ledTo(c).filter((x) => x.kind === 'requirement' && x.accepted && !x.mark).slice(0, 8).map((x) => cut(x.title, 80));
-  return cut(`requirement ${c.no}: ${c.title}${under.length ? `; it covers: ${under.join('; ')}` : ''}`, 600);
+  const under = b.ledTo(c).filter((x) => x.kind === 'requirement' && x.accepted && !x.mark).slice(0, 3).map((x) => cut(x.title, 40));
+  return cut(`requirement ${c.no}: ${cut(c.title, 120)}${under.length ? `; it covers: ${under.join('; ')}` : ''}`, 200);
 }
 
 function cardText(c) {
@@ -213,7 +221,7 @@ function cardText(c) {
 }
 
 // where each card belongs in the requirement tree, for cards that hang in it neither by where they came from nor by hand;
-// options are the branches right under the top ones, the first 80 by number; up to 100 cards a call
+// options are the branches right under the top ones, the first 80 by number; up to 20 cards a call
 export function siftHomes(ctx, cards, who) {
   const b = ctx.board();
   if (!siftOn(b)) return { asked: 0, events: [] };
@@ -224,11 +232,16 @@ export function siftHomes(ctx, cards, who) {
   const criteria = { ...Object.fromEntries(options.map((c) => [`R${c.no}`, branchText(b, c)])), none: 'None of these branches' };
   const state = `The goal of a software project: ${b.goal}. What the project promises its owner is a tree of requirements; each answer names the branch of that tree a card belongs under, or none.`;
   const events = [];
-  for (let i = 0; i < todo.length; i += HOME_CARDS) {
-    const part = todo.slice(i, i + HOME_CARDS);
+  const askPart = (part) => {
     const questions = Object.fromEntries(part.map((c) => [`c${c.no}`, { type: 'choice', instructions: cardText(c), criteria }]));
     const e = ask(ctx, { task: 'home', on: 'tree', state, questions, extra: { cards: part.map((c) => c.id) } }, who);
     events.push(e);
+    if (e.refused && part.length > 1) {
+      const half = Math.ceil(part.length / 2);
+      askPart(part.slice(0, half));
+      askPart(part.slice(half));
+      return;
+    }
     const nb = ctx.board();
     const homes = part.filter((c) => e.answers?.[`c${c.no}`]).map((c) => {
       const a = e.answers[`c${c.no}`];
@@ -236,13 +249,15 @@ export function siftHomes(ctx, cards, who) {
       return { do: 'card.home', card: c.id, home: req?.id ?? null, ...(a.p != null ? { p: a.p } : {}), sift: e.id };
     });
     if (homes.length) ctx.append(homes, who);
-  }
+  };
+  for (let i = 0; i < todo.length; i += HOME_CARDS) askPart(todo.slice(i, i + HOME_CARDS));
   return { asked: todo.length, events };
 }
 
 export function homeLines(ctx, cards, ev) {
   const b = ctx.board();
   return ev.events.flatMap((e) => {
+    if (e.refused && e.asked > 1) return [];
     if (e.failed) return [`sifted, the place in the tree of ${(e.cards ?? []).map((id) => `card ${b.cards.get(id)?.no}`).join(', ')}: ${failedText(e)} (${tokensText(e)}; ${NOT_PROOF})`];
     return (e.cards ?? []).map((id) => b.cards.get(id)).filter((c) => c && cards.some((x) => x.id === c.id) && !fixedHome(b, c)).map((c) => {
       const a = e.answers?.[`c${c.no}`];
