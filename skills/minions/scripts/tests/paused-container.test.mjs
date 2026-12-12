@@ -61,7 +61,8 @@ test('a paused board starts no dev container: add --probe, probe, edit --probe a
   assert.equal(menu.status, 0, text(menu));
   assert.equal(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '', '', 'filing the card starts no container');
   tool(['probe', '2']);
-  assert.match(fs.readFileSync(log, 'utf8'), /^devcontainer up --workspace-folder /m, 'once the board starts, the first run of its probe brings the dev container up again');
+  // on Windows a dev-container probe is refused before any container is brought up
+  if (process.platform !== 'win32') assert.match(fs.readFileSync(log, 'utf8'), /^devcontainer up --workspace-folder /m, 'once the board starts, the first run of its probe brings the dev container up again');
 }));
 
 // a scene with one card whose probe runs in the checkout's dev container, dispatched, its work committed; the marker of being inside a container is hidden for every process
