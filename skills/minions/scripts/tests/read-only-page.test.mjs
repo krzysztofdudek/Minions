@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { withEnv, parts, SCRIPT, stopServer, stopByCommand, track } from './helpers.mjs';
+import { withEnv, parts, SCRIPT, stopByCommand, track } from './helpers.mjs';
 
 // the dev container installs Playwright globally; a machine without it (the CI runners) has no browser to drive
 const chromium = (() => {
@@ -55,6 +55,7 @@ async function pressAll(page, base, start) {
   const home = screen(start);
   await page.goto('about:blank');
   await page.goto(base + start);
+  await page.waitForSelector('[data-k="wall"], .hub, #top', { timeout: 15000 }).catch(() => {});
   await page.waitForTimeout(400);
   const pressed = new Set();
   let shut = 0;
@@ -92,7 +93,7 @@ async function pressAll(page, base, start) {
   return pressed;
 }
 
-test('the board page and the hub change nothing when every control on Work, Requirements, For you, Rules, Health and both hub screens is pressed; the engine switch after its question is the one act', { skip, timeout: 600000 }, withEnv({}, async (e) => {
+test('the board page and the hub change nothing when every control on the wall, its sheets, the board sheet and both hub screens is pressed; the engine switch in the board sheet, after its question, is the one act', { skip, timeout: 600000 }, withEnv({}, async (e) => {
   const dir = e.dir;
   e.ok(['init', 'An invoicing shop', '--words', 'go']);
   world(e, dir);
@@ -103,33 +104,37 @@ test('the board page and the hub change nothing when every control on Work, Requ
     const { child, url } = await start(e, ['serve'], dir);
     try {
       const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-      await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(url).origin });
       await context.route((u) => !u.href.startsWith(url), (r) => r.abort());
       context.on('request', (r) => { if (r.method() !== 'GET') sent.push({ url: r.url(), body: r.postData() }); });
       const page = await context.newPage();
+      const errors = [];
+      page.on('pageerror', (x) => errors.push(String(x.stack || x)));
       const before = count();
       const pressed = {};
-      for (const at of ['#/turn', '#/work', '#/work/-/3', '#/work?view=waiting', '#/requirements', '#/requirements/-/6', '#/requirements/release:1', '#/rules', '#/rules/-/D1', '#/health']) pressed[at] = (await pressAll(page, url, at)).size;
+      for (const at of ['#/wall', '#/wall?open=card:3', '#/wall?open=wait', '#/wall?open=live', '#/wall?open=board', '#/wall?open=board:protection', '#/wall?open=tag:release:1', '#/wall/6', '#/wall?open=grew']) pressed[at] = (await pressAll(page, url, at)).size;
       for (const [at, n] of Object.entries(pressed)) assert.ok(n >= 3, `${at}: only ${n} controls pressed`);
       assert.deepEqual(sent, [], 'no control but the engine switch sends anything');
       assert.equal(count(), before, 'the record is as it was');
+      assert.deepEqual(errors, [], 'the page met no error');
 
-      await page.goto(url + '#/work');
+      await page.goto(url + '#/wall?open=board');
       await page.click('[data-act="engine"]');
       await page.waitForSelector('[data-k="confirm-yes"]');
+      assert.match(await page.textContent('[data-k="confirm-yes"]'), /^Resume · /);
       assert.deepEqual(sent, [], 'the switch asks before it sends');
       await page.click('[data-k="confirm-no"]');
       await page.waitForTimeout(200);
       assert.deepEqual(sent, [], 'Cancel sends nothing');
       await page.click('[data-act="engine"]');
       await page.click('[data-k="confirm-yes"]');
-      await page.waitForFunction(() => document.querySelector('[data-act="engine"]')?.title.startsWith('Pause'));
+      await page.waitForFunction(() => /Pause the engine/.test(document.querySelector('[data-act="engine"]')?.textContent || ''));
       assert.deepEqual(sent.map((x) => [new URL(x.url).pathname, JSON.parse(x.body).do]), [['/act', 'engine']]);
       const added = e.events().slice(before);
       assert.deepEqual(added.map((x) => [x.do, x.on, x.via]), [['engine', true, 'board']]);
       await page.click('[data-act="engine"]');
+      assert.match(await page.textContent('[data-k="confirm-yes"]'), /^Pause · /);
       await page.click('[data-k="confirm-yes"]');
-      await page.waitForFunction(() => document.querySelector('[data-act="engine"]')?.title.startsWith('Resume'));
+      await page.waitForFunction(() => /Resume the engine/.test(document.querySelector('[data-act="engine"]')?.textContent || ''));
       assert.deepEqual(e.events().slice(before).map((x) => [x.do, x.on]), [['engine', true], ['engine', false]]);
       await context.close();
     } finally {
@@ -148,55 +153,17 @@ test('the board page and the hub change nothing when every control on Work, Requ
       for (const at of ['#/', '#/boards']) assert.ok((await pressAll(page, hub.url, at)).size >= 2, at);
       assert.deepEqual(sent, [], 'the hub sends nothing');
       assert.equal(count(), before);
+      await page.goto(hub.url + '#/boards');
+      await page.click('a.board');
+      const frame = await (await page.waitForSelector('#board')).contentFrame();
+      await frame.waitForSelector('[data-k="wall"]', { timeout: 15000 });
+      assert.match(frame.url(), /#\/wall$/, 'a board opened in the hub shows its wall');
+      assert.equal(await frame.$('#rail, #tabbar, [data-k="nav-work"]'), null, 'and none of the old screens');
       await context.close();
     } finally {
       if (hub.child.exitCode == null && hub.child.signalCode == null) await stopByCommand(e, hub.child, ['hub', '--stop'], { cwd: e.base });
     }
   } finally {
     await browser.close();
-  }
-}));
-
-test('each detail ends with Read only and the name to tell an agent, with Copy link, and the copied address opens the same detail in a new window', { skip }, withEnv({ git: false }, async (e) => {
-  e.ok(['init', 'An invoicing shop', '--words', 'go']);
-  world(e, e.dir);
-  const { child, url } = await start(e, ['serve'], e.dir);
-  const browser = await chromium.launch();
-  try {
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(url).origin });
-    const page = await context.newPage();
-    const cases = [
-      ['#/work/-/3', 'card 3'],
-      ['#/work/release:1?details', 'tag release:1'],
-      ['#/rules/-/D1', 'rule D1'],
-      ['#/requirements/-/6', 'requirement 6'],
-      ['#/requirements/release:1', 'tag release:1'],
-    ];
-    for (const [at, name] of cases) {
-      await page.goto(url + at);
-      await page.waitForSelector('#insp-title');
-      const last = await page.evaluate(() => {
-        const b = document.querySelector('#insp-b');
-        const end = b.lastElementChild;
-        return { cls: end.className, text: end.innerText.replace(/\s+/g, ' ').trim() };
-      });
-      assert.equal(last.cls, 'tro', at);
-      assert.equal(last.text, `Read only. To change it, tell an agent: ${name}. Copy link`, at);
-      const title = (await page.textContent('#insp-title')).trim();
-      await page.click('[data-k="t-copy"]');
-      await page.waitForFunction(() => /The link is copied/.test(document.body.innerText));
-      const copied = await page.evaluate(() => navigator.clipboard.readText());
-      assert.equal(copied, await page.evaluate(() => location.href), at);
-      const other = await context.newPage();
-      await other.goto(copied);
-      await other.waitForSelector('#insp-title');
-      assert.equal((await other.textContent('#insp-title')).trim(), title, at);
-      assert.match(await other.textContent('#insp .tro'), new RegExp(`tell an agent: ${name}\\.`));
-      await other.close();
-    }
-  } finally {
-    await browser.close();
-    await stopServer(e, child);
   }
 }));

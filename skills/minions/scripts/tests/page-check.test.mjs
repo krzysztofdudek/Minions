@@ -20,7 +20,7 @@ test('the page check creates a board log before it starts the board and reads th
 test('the page check reads the engine question before it confirms the switch, the one act the read-only page keeps', () => {
   const js = read('page-check.cjs');
   assert.match(js, /async function confirmText\(page\) \{ const b = await until\(\(\) => page\.\$\('#layer\.on \[data-k="confirm-yes"\]'\), 4000\);/);
-  assert.match(js, /await page\.click\('\[data-k="now-engine"\]'\);\n\s*const pause = await confirmText\(page\);/);
+  assert.match(js, /await page\.click\('\[data-act="engine"\]'\);\n\s*const first = await confirmText\(page\);/);
 });
 
 test('the page check reads an agent\'s thread as text in one step', () => {
@@ -28,8 +28,8 @@ test('the page check reads an agent\'s thread as text in one step', () => {
   assert.match(thread, /await reader\.goto\(new URL\(threadHref, BASE\)\.href\);/);
 });
 
-test('the touch check asks the Work tree to follow a swipe only where the tree has something to scroll', () => {
-  assert.match(read('touch-check.cjs'), /ok\(room < 60 \|\| scrolled > 40, 'the tree followed the whole swipe: ' \+ scrolled \+ ' of ' \+ room\);/);
+test('the touch check asks the wall to follow a swipe only where the page has something to scroll', () => {
+  assert.match(read('touch-check.cjs'), /ok\(room < 60 \|\| scrolled > 40, 'the wall followed the whole swipe: ' \+ scrolled \+ ' of ' \+ room\);/);
 });
 
 // The page check runs here on a stand-in project: a board is a shell that prints an address and starts an engine (a sleep),

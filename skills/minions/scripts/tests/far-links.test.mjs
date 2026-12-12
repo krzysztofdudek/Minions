@@ -61,9 +61,9 @@ test('--related and --from link a card of another board the hub knows; both page
     await listen(hub.server);
     await listen(alone.server);
     const near = (await get(hub.server, `/b/${boardKey(work)}/state?card=1`)).card.far;
-    assert.deepEqual(near, [{ rel: 'related', name: '2026.12.01 - Meetings app', no: 1, url: `../${boardKey(meetings)}/#/work/-/1`, title: 'an issue', column: 'ready' }]);
+    assert.deepEqual(near, [{ rel: 'related', name: '2026.12.01 - Meetings app', no: 1, url: `../${boardKey(meetings)}/#/wall?open=card:1`, title: 'an issue', column: 'ready' }]);
     const back = (await get(hub.server, `/b/${boardKey(meetings)}/state?card=1`)).card.far;
-    assert.deepEqual(back, [{ rel: 'related', name: 'work', no: 1, url: `../${boardKey(work)}/#/work/-/1`, title: 'the task', column: 'ready' }]);
+    assert.deepEqual(back, [{ rel: 'related', name: 'work', no: 1, url: `../${boardKey(work)}/#/wall?open=card:1`, title: 'the task', column: 'ready' }]);
     const led = (await get(hub.server, `/b/${boardKey(meetings)}/state?card=2`)).card.far;
     assert.deepEqual(led.map((x) => [x.rel, x.name, x.no]), [['to', 'work', 2]]);
     assert.deepEqual((await get(alone.server, '/state?card=1')).card.far, [{ rel: 'related', name: '2026.12.01 - Meetings app', no: 1 }]);

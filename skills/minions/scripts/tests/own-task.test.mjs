@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, git, Env } from './helpers.mjs';
 import { PAGE_FILE } from '../lib/server.mjs';
+import { HUB_PAGE } from '../lib/hub.mjs';
 
 const PLAIN = 'Only you reach production, so the release waits for you.';
 
@@ -82,15 +83,19 @@ test('a card needs what this machine reaches: the machine says so in its own loc
   assert.match(e.run(['add', 'bad', '--needs', 'a b/c', '--words', 'w']).err, /a need is one word/);
 }));
 
-test('the page shows the owner\'s own tasks as items of For you, each with what it is, why, what waits for it and what he tells an agent; Work offers no take, drop or done', () => {
-  const page = fs.readFileSync(PAGE_FILE, 'utf8');
+test('the hub shows the owner\'s own tasks as items of its first list, each with what it is, why, what waits for it and what he tells an agent, and the board page lists them with what waits on him; neither offers take, drop or done', () => {
+  const wall = fs.readFileSync(PAGE_FILE, 'utf8');
+  assert.match(wall, /M\.queue = \(st\.waiting \|\| \[\]\)\.filter\(\(w\) => w\.kind !== 'openpr'\)\.concat\(\(st\.own \|\| \[\]\)\.map\(ownItem\), stopItems\(M\)\);/);
+  assert.match(wall, /if \(w\.kind === 'task'\) return w\.plain \|\| w\.title;/);
+  assert.doesNotMatch(wall, /data-act="taskdone"|data-act="tasknotmine"|owndone|'Take it'|dropcard/);
+  const page = fs.readFileSync(HUB_PAGE, 'utf8');
   assert.match(page, /function ownItem\(t\) \{ return \{ kind: 'task', id: 'task-' \+ t\.no,/);
-  assert.match(page, /\.concat\(\(st\.own \|\| \[\]\)\.map\(ownItem\)/);
+  assert.match(page, /\? ownItem\(\{ no: w\.card, title: w\.title, plain: w\.plain, why: w\.why,/);
   assert.match(page, /if \(w\.kind === 'task'\) return w\.plain \|\| w\.title;/);
   assert.match(page, /if \(w\.kind === 'task'\) return '<section class="sec"><h3 class="lbl">Why<\/h3><p data-k="task-why">/);
   assert.match(page, /name: t\.name \|\| String\(t\.no\), say: t\.say \|\| \[\]/);
-  assert.doesNotMatch(page, /data-act="taskdone"|data-act="tasknotmine"/, 'For you records nothing; the agent records what he says');
-  assert.doesNotMatch(page, /owndone|'Take it'|dropcard/, 'Work records nothing; the agent records what he says');
+  assert.doesNotMatch(page, /data-act="taskdone"|data-act="tasknotmine"/, 'the hub records nothing; the agent records what he says');
+  assert.doesNotMatch(page, /owndone|'Take it'|dropcard/, 'nothing on the hub takes or drops a task');
 });
 
 test('a found entry carries for, needs, result and on; a takeover refuses what no worker here may carry; a card this machine cannot reach does not hold its area', withEnv({}, (e) => {

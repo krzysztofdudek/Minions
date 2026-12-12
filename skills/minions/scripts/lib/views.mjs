@@ -242,7 +242,7 @@ export function laterTarget(ctx, target, lacking = 'to put off') {
   return { name, keys: [found.key], cards: asked ? [ent.id] : found.cards, question: found.question ?? null };
 }
 
-// The owner names a question asked about one card by that card's number, as he names its tick, on For you and on the put-off list alike. A tick keeps that name; any other question about a card that has another open question keeps its own number, so no two items share a name.
+// The owner names a question asked about one card by that card's number, as he names its tick, in what waits on him and on the put-off list alike. A tick keeps that name; any other question about a card that has another open question keeps its own number, so no two items share a name.
 function questionName(b, q) {
   const card = q.card ? b.cards.get(q.card) : null;
   if (!card) return `Q${q.no}`;

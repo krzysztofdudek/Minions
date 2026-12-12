@@ -2,11 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, makeRepo, git, commitFile } from './helpers.mjs';
+import { withEnv, makeRepo, git, commitFile, pagePiece } from './helpers.mjs';
 import { rootCtx } from '../lib/server.mjs';
 import { standsOn } from '../lib/live.mjs';
-import { machineStands, boardSummary, stopCount, pagePiece } from '../lib/hub.mjs';
-import { PAGE_FILE } from '../lib/server.mjs';
+import { machineStands, boardSummary, stopCount, HUB_PAGE } from '../lib/hub.mjs';
 import { PRESETS } from '../lib/presets.mjs';
 import { LIMITED, home, board, eventsOf, agentsDone } from './hub-drive-kit.mjs';
 
@@ -162,7 +161,7 @@ test('a pull request still in care is no thing waiting on the owner: the hub lis
 }));
 
 test('what stops a board is counted by the tool as the first screen lists it: a board tile, the machine line and the first screen give one number', withEnv({ git: false }, async (e) => {
-  const source = fs.readFileSync(PAGE_FILE, 'utf8').replace(/\r\n/g, '\n');
+  const source = fs.readFileSync(HUB_PAGE, 'utf8').replace(/\r\n/g, '\n');
   const stopItems = new Function(`${['ms', 'sessionLeads', 'stopItems'].map((n) => pagePiece(source, n)).join('\n')}\nreturn stopItems;`)();
   const ready = [{ no: 1, title: 'a', blocked: false, unshaped: false }];
   const doing = [{ no: 2, title: 'b' }];

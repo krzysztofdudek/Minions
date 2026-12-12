@@ -104,6 +104,8 @@ export function agentCards(b, a) {
   if (review) return review.batch ? (b.batches.get(review.batch)?.cards ?? []) : [...review.covered.flatMap((id) => b.batches.get(id)?.cards ?? []), ...review.looks];
   const lead = b.leads.get(a.ref);
   if (lead) return lead.ref ? agentCards(b, { ref: lead.ref }) : [];
+  const q = b.questions.get(a.ref);
+  if (q) return (q.blocks.length || q.refs.length ? b.heldCards(q) : b.cardsOf(q.card ? [q.card] : [])).map((c) => c.id);
   return b.cards.has(a.ref) ? [a.ref] : [];
 }
 
@@ -130,7 +132,6 @@ export function proofKind(b, r) {
 // waiting: the items that wait on the owner, each with the numbers of the cards it holds
 export function branchesJson(b, { waiting = [] } = {}) {
   const { tops, subs, at } = treeIndex(b);
-  if (!tops.length) return null;
   const now = clockMs();
   const from = Object.fromEntries(Object.entries(PERIODS).map(([k, ms]) => [k, ms == null ? null : now - ms]));
   const homes = new Map();

@@ -178,7 +178,7 @@ in_dev sh -c "
 i=0
 until grep -q "^http://" "$work/plan.log" || [ $i -ge 120 ]; do i=$((i + 1)); sleep 1; done
 if ! grep -q "^http://" "$work/plan.log"; then echo "the board of twelve releases did not start:"; cat "$work/plan.log"; exit 1; fi
-echo "== $size: Work tree, 300 cards not done under twelve releases"
+echo "== $size: the wall of 300 cards not done under twelve releases"
 check TREE=1 BASE="http://127.0.0.1:$port/" ORACLE="http://127.0.0.1:$((port + 1))/" SIZE="$size"
 stop_board || status=1
 sleep 1

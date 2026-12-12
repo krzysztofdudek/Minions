@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { withEnv } from './helpers.mjs';
 import fs from 'node:fs';
 import { act, PAGE_FILE } from '../lib/server.mjs';
+import { HUB_PAGE } from '../lib/hub.mjs';
 
 const AGENT = { env: { MINIONS_BY: 'w1' } };
 
@@ -170,8 +171,9 @@ test('the page keeps no default: picking the option the work goes on with throug
   assert.deepEqual(parts.slice(-2), [['the engine', 'the whole tag invoices'], [null, null]]);
 }));
 
-test('page: an option shows its act as text, and nothing on For you does it', () => {
-  const html = fs.readFileSync(PAGE_FILE, 'utf8');
+test('hub: an option shows its act as text, and nothing on its first list or on the board page does it', () => {
+  assert.doesNotMatch(fs.readFileSync(PAGE_FILE, 'utf8'), /do: 'answer'|do: 'keep'/, 'the board page posts no answer');
+  const html = fs.readFileSync(HUB_PAGE, 'utf8');
   const code = (name) => {
     const lines = html.split('\n');
     const at = lines.findIndex((l) => l.startsWith(`function ${name}(`));

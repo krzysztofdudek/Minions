@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { withEnv, parts, boardOf } from './helpers.mjs';
-import { makeServer, listenFree, PAGE_FILE } from '../lib/server.mjs';
+import { makeServer, listenFree } from '../lib/server.mjs';
 
 async function serve(e, fn) {
   const { server } = makeServer(e.dir);
@@ -78,15 +77,6 @@ test('a ruling that answers a question sits in the history of the card the quest
     assert.ok(history.some((h) => h.text === 'D1: which size? Answer: large'));
   });
 }));
-
-test('the board page folds the rulings recorded once under the rules of Rules, and a ruling in a card\'s history opens on Rules, which offers no overturn', () => {
-  const html = fs.readFileSync(PAGE_FILE, 'utf8');
-  assert.match(html, /rulings recorded once: ' \+ once\.length \+ ' · '/);
-  assert.match(html, /data-act="rfold" data-arg="' \+ R_ONCE \+ '"/);
-  assert.match(html, /\(h\.rule \? ' <a href="#\/rules\/' \+ esc\(h\.rule\) \+ '" data-k="hist-rule">' \+ esc\(h\.rule\) \+ ' on Rules<\/a>' : ''\)/);
-  assert.match(html, /if \(f && !lab && \/\^D\\d\+\$\/\.test\(f\) && !X\.tags\[f\]\) \{ lab = f; f = null; \}/, '#/rules/<label> chooses that rule');
-  assert.doesNotMatch(html, /data-act="overturn"|data-act="oncelist"|function openOnceList\(/, 'nothing on the page opens an overturn or a list of its own');
-});
 
 test('a rule reworded with decide --replaces keeps what it lets into Ready and until when it holds, unless the new one says otherwise; ending it keeps neither', withEnv({ git: false }, (e) => {
   e.ok(['init', 'rules', '--words', 'go']);

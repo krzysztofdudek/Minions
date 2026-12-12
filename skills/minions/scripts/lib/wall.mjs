@@ -1,5 +1,6 @@
 import { treeIndex, homeOf, grown, agentCards, runCards, wentRed, proofKind } from './tree.mjs';
 import { pidAlive } from './util.mjs';
+import { handedOut, holderName } from './moves.mjs';
 import { clockMs } from './clock.mjs';
 import { PERIODS } from './tree.mjs';
 import { criterionText } from './input.mjs';
@@ -12,7 +13,6 @@ const HISTORY = 30;
 // and 'none' for cards with no place) the cards it lists, and one line for every card it names. Read only: nothing here is recorded.
 export function wallJson(b, { waiting = [] } = {}) {
   const { tops, subs, at } = treeIndex(b);
-  if (!tops.length) return null;
   const keysOf = (card) => {
     const h = homeOf(b, card);
     return h ? [String(b.cards.get(h.top).no), ...(h.sub ? [String(b.cards.get(h.sub).no)] : [])] : ['none'];
@@ -43,6 +43,15 @@ export function wallJson(b, { waiting = [] } = {}) {
     const seen = new Set();
     for (const c of cards) for (const k of keysOf(c)) if (!seen.has(k)) { seen.add(k); places[k].live.push({ agent: `A${a.no}`, role: a.role, model: a.model ?? null, since: a.at, card: c.no, on: b.label(a.ref) }); named.add(c.id); }
   }
+  for (const x of handedOut(b)) {
+    const seen = new Set();
+    for (const c of b.cardsOf(x.active)) for (const k of keysOf(c)) if (!seen.has(k)) { seen.add(k); places[k].live.push({ agent: b.label(x), role: 'worker', model: x.model ?? null, since: x.at, card: c.no, on: b.label(x), session: holderName(b, x) }); named.add(c.id); }
+  }
+  for (const c of b.cards.values()) {
+    if (!c.carried || b.column(c) !== 'doing' || b.inOpenBatch(c)) continue;
+    for (const k of keysOf(c)) places[k].live.push({ agent: `card ${c.no}`, role: 'worker', model: null, since: c.carried.at, card: c.no, on: null, carrier: c.carried.carrier });
+    named.add(c.id);
+  }
   for (const r of b.runs.values()) {
     if (!wentRed(r) || !r.probe) continue;
     const probe = b.probes.get(r.probe);
@@ -52,7 +61,7 @@ export function wallJson(b, { waiting = [] } = {}) {
     for (const c of cards) for (const k of keysOf(c)) if (!seen.has(k)) { seen.add(k); places[k].red.push({ probe: b.label(probe), card: c.no, at: r.endAt ?? r.at }); named.add(c.id); }
   }
   for (const d of b.decisionsInForce()) {
-    const cards = (d.scope ?? []).filter((s) => s.startsWith('card:')).map((s) => b.find('card', s.slice(5))).filter(Boolean);
+    const cards = (d.scope ?? []).filter((s) => s.startsWith('card:')).flatMap((s) => b.cardsOf(s.slice(5).split(',')));
     const seen = new Set();
     for (const c of cards) for (const k of keysOf(c)) if (!seen.has(k)) { seen.add(k); places[k].rules.push({ label: b.label(d), text: d.text, words: d.words ?? null, owner: d.by === 'owner' }); }
   }

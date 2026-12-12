@@ -1,8 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { withEnv, probeScript, commitFile } from './helpers.mjs';
-import { PAGE_FILE } from '../lib/server.mjs';
 
 const PLAIN = 'Invoices would show the tax, so a customer sees what he pays.';
 
@@ -63,7 +61,7 @@ test('every card cut from a requirement done does not deliver it: its line count
   assert.match(e.ok(['board']), /^REQUIREMENTS \(1\)\n {2}1 · invoices show the tax {3}\[requirement\] · delivered: its own criteria proven on the target on \d{4}-\d{2}-\d{2}(?: at [0-9a-f]{7})? · 2 cards came from it, all done\n {4}2 · the tax line \(done\)\n {4}3 · the tax total \(done\)$/m);
 }));
 
-test('gate and health count requirements: agreed with nothing cut, in work, delivered; the board state gives the cards of each, and the page shows each on Work with its cut cards', withEnv({ git: false }, (e) => {
+test('gate and health count requirements: agreed with nothing cut, in work, delivered; the board state gives the cards of each', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'nothing cut yet', '--kind', 'requirement', '--words', 'agreed']);
   e.ok(['add', 'in work', '--kind', 'requirement', '--words', 'agreed']);
@@ -80,10 +78,6 @@ test('gate and health count requirements: agreed with nothing cut, in work, deli
   assert.deepEqual(state.requirements.map((r) => [r.no, r.column, r.cut.map((c) => c.no)]), [[1, 'agreed', []], [2, 'agreed', [3]]]);
   assert.match(state.requirements[1].line, /^1 card came from it: 0 done, 0 with a proof the tool saw · /);
   assert.deepEqual(state.columns.ideas.map((c) => c.no), [4]);
-  const page = fs.readFileSync(PAGE_FILE, 'utf8');
-  assert.doesNotMatch(page, /\{ id: 'requirements', name: 'Requirements'/);
-  assert.doesNotMatch(page, /\{ id: '(ideas|considering)', name: /);
-  assert.match(page, /const q = \(M\(\)\.requirements \|\| \[\]\)\.find\(\(y\) => y\.no === r\.no\);\n    if \(q\) meta\.push\('<span class="al2">' \+ q\.done \+ ' of ' \+ \(q\.cut \|\| \[\]\)\.length \+ ' cut cards done<\/span>'\);/);
 }));
 
 test('a worker\'s brief carries the title, the document and the rules of the requirements its cards came from, once each, and over the budget names the command', withEnv({ git: false }, (e) => {

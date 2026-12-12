@@ -5,6 +5,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { withEnv, script, SCRIPT, stopServer, track, wtOf, commitFile } from './helpers.mjs';
+import { append, NEXT } from '../lib/store.mjs';
 
 // the dev container installs Playwright globally; a machine without it (the CI runners) has no browser to drive
 const chromium = (() => {
@@ -124,7 +125,7 @@ test('The board page opens on the wall; at 390 px, for each period, its tiles, a
     assert.match(await page.textContent('[data-k="wl-w-9"]'), /Receipts could print darker\..*Tell an agent: 9: accept/);
     await page.fill('[data-k="wl-go"] input', '9');
     await page.press('[data-k="wl-go"] input', 'Enter');
-    await page.waitForFunction(() => location.hash === '#/wall/3');
+    await page.waitForFunction(() => location.hash === '#/wall/3?open=card:9');
     await page.waitForSelector('[data-k="wl-d-card"]');
     for (const sel of ['[data-k="wl-live"]', '[data-act="wlfold"]', '[data-k="wl-back"]', '[data-k="wl-grew"]']) {
       const el = await page.$(sel);
@@ -134,6 +135,139 @@ test('The board page opens on the wall; at 390 px, for each period, its tiles, a
     assert.deepEqual(sent, [], 'the wall sends nothing but reads');
     assert.deepEqual(errors, [], 'the page met no error');
     assert.equal(e.events().length, before, 'nothing on the wall records anything');
+  } finally {
+    await browser.close();
+    await stopServer(e, child);
+  }
+}));
+
+// a rule on a card of branch 2, a rule on the whole board, and a tag with a card
+function rules(e) {
+  e.ok(['decide', 'totals keep every cent', '--scope', 'card:7', ...words]);
+  e.ok(['decide', 'answers stay short', '--scope', 'worker', ...words]);
+  e.ok(['tag', 'release:1', '--title', 'One', ...words]);
+  e.ok(['add', 'a receipt footer', '--tag', 'release:1', '--c', '[see] ok', ...words]);
+}
+
+const OLD = [
+  ['#/work', '#/wall'],
+  ['#/work/-/7', '#/wall/2?open=card:7'],
+  ['#/work/release:1', '#/wall?open=tag:release:1'],
+  ['#/work?view=waiting', '#/wall?open=wait'],
+  ['#/work?now', '#/wall?open=live'],
+  ['#/work?view=changed', '#/wall'],
+  ['#/turn', '#/wall?open=wait'],
+  ['#/turn/9', '#/wall?open=wait'],
+  ['#/requirements', '#/wall'],
+  ['#/requirements/-/2', '#/wall/2'],
+  ['#/requirements/release:1', '#/wall?open=tag:release:1'],
+  ['#/rules', '#/wall?open=board'],
+  ['#/rules/-/D1', '#/wall/2'],
+  ['#/rules/D2', '#/wall?open=board'],
+  ['#/health', '#/wall?open=board'],
+  ['#/health/protection', '#/wall?open=board:protection'],
+  ['#/plan', '#/wall'],
+  ['#/series/release:1', '#/wall?open=tag:release:1'],
+  ['#/board/7', '#/wall/2?open=card:7'],
+  ['#/live', '#/wall?open=live'],
+  ['#/live/card/10', '#/wall?open=card:10'],
+  ['#/no-such-screen', '#/wall'],
+];
+
+const PLACES = [
+  ['#/wall', '[data-k="wl-tiles"]'],
+  ['#/wall/1', '[data-k="wl-subs"]'],
+  ['#/wall/2', '.wl-crumb-up'],
+  ['#/wall/none', '[data-k="wall"]'],
+  ['#/wall/2?open=card:7', '[data-k="wl-d-card"]'],
+  ['#/wall?open=card:10', '[data-k="wl-d-card"]'],
+  ['#/wall?open=wait', '[data-k="wl-w-9"]'],
+  ['#/wall?open=live', '[data-k="wl-sheet"]'],
+  ['#/wall?open=grew', '[data-k="wl-sheet"]'],
+  ['#/wall?open=tags', '[data-k="wl-sheet"]'],
+  ['#/wall?open=tag:release:1', '[data-k="wl-sheet"] .wl-row[data-arg="card:11"]'],
+  ['#/wall?open=board', '[data-k="wl-d-board"]'],
+  ['#/wall?open=board:protection', '[data-k="wl-hd-protection"]'],
+];
+
+test('Every address of the five old screens opens the nearest place of the wall, and every place of the wall and every sheet opens from an address of its own, which stays as it is', { skip }, withEnv({}, async (e) => {
+  board(e);
+  rules(e);
+  const { child, url } = await serve(e);
+  const { browser, page, errors } = await open(url);
+  try {
+    await page.goto(url);
+    await page.waitForSelector('[data-k="wall"]', { timeout: 15000 });
+    const got = [];
+    for (const [from] of OLD) {
+      await page.goto('about:blank');
+      await page.goto(url + from);
+      await page.waitForSelector('[data-k="wall"]', { timeout: 15000 });
+      got.push([from, await page.evaluate(() => location.hash)]);
+    }
+    assert.deepEqual(got, OLD);
+    for (const [at, sel] of PLACES) {
+      await page.goto('about:blank');
+      await page.goto(url + at);
+      await page.waitForSelector(sel, { timeout: 15000 }).catch(() => assert.fail(`${at}: no ${sel}`));
+      assert.equal(await page.evaluate(() => location.hash), at, `${at} stays as it is`);
+    }
+    await page.goto(url + '#/wall/2');
+    await page.waitForSelector('.wl-row[data-arg="card:7"]');
+    await page.click('.wl-row[data-arg="card:7"]');
+    await page.waitForFunction(() => location.hash === '#/wall/2?open=card:7');
+    await page.click('[data-act="wlclose"]');
+    await page.waitForFunction(() => location.hash === '#/wall/2');
+    await page.goBack();
+    await page.waitForSelector('[data-k="wl-d-card"]');
+    assert.equal(await page.evaluate(() => location.hash), '#/wall/2?open=card:7', 'Back opens the sheet again');
+    assert.deepEqual(errors, [], 'the page met no error');
+  } finally {
+    await browser.close();
+    await stopServer(e, child);
+  }
+}));
+
+test('The board sheet opens from the board\'s name and holds every health indicator with its level, what the engine runs with, the last landings and events, and the rules that hang on no branch; at 390 px it cuts nothing and holds no control under 44 px', { skip }, withEnv({}, async (e) => {
+  board(e);
+  rules(e);
+  const count = () => e.events().length;
+  const { child, url } = await serve(e);
+  const { browser, page, sent, errors } = await open(url);
+  try {
+    await page.goto(url);
+    await page.waitForSelector('[data-k="wl-board"]', { timeout: 15000 });
+    const before = count();
+    await page.click('[data-k="wl-board"]');
+    await page.waitForSelector('[data-k="wl-d-board"]');
+    assert.equal(await page.evaluate(() => location.hash), '#/wall?open=board');
+    const parts = await page.$$eval('[data-k="wl-d-board"] .wl-sec', (l) => l.map((x) => x.dataset.k));
+    assert.deepEqual(parts, ['wl-b-engine', 'wl-b-health', 'wl-b-landings', 'wl-b-feed', 'wl-b-rules', 'wl-b-words']);
+    const health = await page.$$eval('[data-k="wl-b-health"] [data-act="hfold"]', (l) => l.map((x) => ({ k: x.dataset.k, level: x.querySelector('.wl-lv')?.className.replace('wl-lv', '').trim() })));
+    assert.deepEqual(health.map((h) => h.k), ['outside', 'protection', 'debt', 'probes', 'letin', 'defaults', 'red', 'stalled', 'checkouts'].map((id) => `wl-h-${id}`), 'every indicator, and the damaged lines, the seats and the push only where the board has them');
+    assert.ok(health.every((h) => /^(ok|warn|bad|you|plain)$/.test(h.level)), `each indicator carries its level: ${JSON.stringify(health)}`);
+    assert.match(await page.textContent('[data-k="wl-engine-runs"]'), /Engine tags.*Worker slots.*Reviews running.*Attempts per batch.*Review mode.*Landing check.*Push after landing.*Agents started today.*Today/);
+    const landed = await page.textContent('[data-k="wl-b-landings"]');
+    assert.match(landed, /B1.*the tax line.*landed/, `the landing of card 6: ${landed}`);
+    assert.ok((await page.$$('[data-k="wl-b-feed"] .wl-row')).length > 0, 'the last events');
+    assert.ok(await page.$('[data-k="wl-rule-D2"]'), 'the rule on the whole board');
+    assert.equal(await page.$('[data-k="wl-rule-D1"]'), null, 'the rule of a card hangs on its branch');
+    assert.deepEqual(await measure(page), { cut: [], small: [], wide: false }, 'the board sheet');
+    const shots = process.env.MINIONS_SHOT_DIR;
+    if (shots) await page.screenshot({ path: path.join(shots, 'board-sheet-390.png'), fullPage: true });
+    await page.click('[data-k="wl-h-letin"]');
+    await page.waitForFunction(() => location.hash === '#/wall?open=board:letin');
+    await page.waitForSelector('[data-k="wl-hd-letin"] > :not(.skel)');
+    assert.deepEqual(await measure(page), { cut: [], small: [], wide: false }, 'an indicator open');
+    if (shots) await page.screenshot({ path: path.join(shots, 'board-sheet-indicator-390.png'), fullPage: true });
+    await page.click('[data-k="wl-h-letin"]');
+    await page.waitForFunction(() => location.hash === '#/wall?open=board');
+    await page.goto(url + '#/wall/2');
+    await page.waitForSelector('.wl-row[data-arg="card:7"]');
+    assert.match(await page.textContent('.wl'), /totals keep every cent/, 'the rule of card 7 stands in its branch');
+    assert.deepEqual(sent, [], 'reading the board sheet sends nothing');
+    assert.equal(count(), before, 'and records nothing');
+    assert.deepEqual(errors, [], 'the page met no error');
   } finally {
     await browser.close();
     await stopServer(e, child);
@@ -165,6 +299,85 @@ test('The wall keeps its shape on a board with a 300-character line for the owne
     assert.ok(tiles.every((h) => h < 160), `every tile is under 160 px high: ${tiles}`);
     const head = Math.round(await page.$eval('.wl-head', (x) => x.getBoundingClientRect().height));
     assert.ok(head < 130, `the header is under 130 px high: ${head}`);
+    assert.deepEqual(errors, [], 'the page met no error');
+  } finally {
+    await browser.close();
+    await stopServer(e, child);
+  }
+}));
+
+test('A requirement reworded after a card cut from it was done says on its sheet that the card was built to its earlier text, and the card\'s sheet says so too', { skip }, withEnv({ git: false }, async (e) => {
+  e.ok(['init', 'An invoicing shop', ...words]);
+  e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[see] an invoice shows it', '--doc', '-', ...words], { input: '# Tax\nThe rate is 23%.\n' });
+  e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', ...words]);
+  e.ok(['add', 'the tax total', '--from', '1', '--c', '[see] ok', ...words]);
+  e.ok(['done', '2', '--note', 'built']);
+  e.ok(['see', '2', '--note', 'looked', '--by', 'tester']);
+  e.ok(['edit', '1', '--doc', '-', '--words', 'the new rate holds'], { input: '# Tax\nThe rate is 8%.\n' });
+  const { child, url } = await serve(e);
+  const { browser, page, errors } = await open(url);
+  try {
+    const sheet = async (no) => {
+      await page.goto('about:blank');
+      await page.goto(url + '#/wall?open=card:' + no);
+      await page.waitForSelector('[data-k="wl-d-card"]', { timeout: 15000 });
+      return page.evaluate(() => [...document.querySelectorAll('[data-k^="wl-d-earlier"]')].map((x) => x.textContent));
+    };
+    assert.deepEqual(await sheet(1), ['Card 2 was built to its earlier text, until someone confirms it.']);
+    assert.deepEqual(await sheet(2), ['Built to the earlier text of requirement 1, until someone confirms it.']);
+    assert.deepEqual(await sheet(3), [], 'a card not done before the change says nothing of it');
+    assert.deepEqual(errors, [], 'the page met no error');
+  } finally {
+    await browser.close();
+    await stopServer(e, child);
+  }
+}));
+
+test('The pill of who is at work counts a batch a session handed out and a card carried outside a batch, and its sheet lists both with who leads or carries them', { skip }, withEnv({}, async (e) => {
+  e.ok(['init', 'An invoicing shop', ...words]);
+  e.ok(['add', 'number the invoices', '--c', '[see] each invoice has a number', '--plain', 'Each invoice gets its own number.', ...words]);
+  e.ok(['add', 'the tax line', '--c', '[see] the tax shows', '--plain', 'The invoice shows the tax.', ...words]);
+  e.ok(['dispatch', '1']);
+  e.ok(['carry', '2', '--carrier', 'thread 7f3a', '--progress', 'tax progress.md']);
+  const { child, url } = await serve(e);
+  const { browser, page, errors } = await open(url);
+  try {
+    await page.goto(url + '#/wall');
+    await page.waitForSelector('[data-k="wl-live"]', { timeout: 15000 });
+    assert.equal((await page.textContent('[data-k="wl-live"]')).replace(/\s+/g, ' ').trim(), '2 at work');
+    await page.goto('about:blank');
+    await page.goto(url + '#/wall?open=live');
+    await page.waitForSelector('[data-k="wl-live-B1"]', { timeout: 15000 });
+    assert.match(await page.textContent('[data-k="wl-live-B1"]'), /Each invoice gets its own number\..*worker.*B1 · led by the session /);
+    assert.match(await page.textContent('[data-k="wl-live-card 2"]'), /The invoice shows the tax\..*worker · since .* · carried by thread 7f3a/);
+    assert.equal(await page.$('[data-k="wl-live-card 2"] [data-k="wl-live-thread"]'), null, 'a card carried outside the board has no thread of the board to open');
+    assert.deepEqual(errors, [], 'the page met no error');
+  } finally {
+    await browser.close();
+    await stopServer(e, child);
+  }
+}));
+
+test('A lead raised on a question about a card counts in the pill of who is at work, and its sheet lists it under the card the question is about', { skip }, withEnv({}, async (e) => {
+  e.ok(['init', 'An invoicing shop', ...words]);
+  e.ok(['add', 'number the invoices', '--c', '[see] each invoice has a number', '--plain', 'Each invoice gets its own number.', ...words]);
+  e.ok(['ask', 'Should invoice numbers restart every year?', '--context', 'Each invoice gets a number, and the shop has to choose whether numbering starts again at 1 each January.',
+    '--option', 'restart each year => numbers start at 1 in January', '--option', 'never restart => one number line for ever',
+    '--recommend', '1', '--because', 'most shops restart each year', '--meanwhile', '1', '--card', '1'], { env: { MINIONS_BY: 'w1' } });
+  const q = e.events().find((x) => x.do === 'question');
+  append(e.dir, { by: 'engine' }, [{ do: 'lead.open', no: NEXT, situation: 'stuck', ref: q.id }]);
+  const lead = e.events().filter((x) => x.do === 'lead.open').pop();
+  append(e.dir, { by: 'engine' }, [{ do: 'agent.start', no: NEXT, role: 'lead', ref: lead.id, runner: 'test', pid: process.pid, attempt: 1 }]);
+  const { child, url } = await serve(e);
+  const { browser, page, errors } = await open(url);
+  try {
+    await page.goto(url + '#/wall');
+    await page.waitForSelector('[data-k="wl-live"]', { timeout: 15000 });
+    assert.equal((await page.textContent('[data-k="wl-live"]')).replace(/\s+/g, ' ').trim(), '1 at work');
+    await page.goto('about:blank');
+    await page.goto(url + '#/wall?open=live');
+    await page.waitForSelector('[data-k="wl-live-A1"]', { timeout: 15000 });
+    assert.match(await page.textContent('[data-k="wl-live-A1"]'), /Each invoice gets its own number\..*lead A1 · since .* · L1/);
     assert.deepEqual(errors, [], 'the page met no error');
   } finally {
     await browser.close();

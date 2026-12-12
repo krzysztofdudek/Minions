@@ -18,7 +18,7 @@ import { SCRIPT } from './context.mjs';
 import { engineApplies } from './state.mjs';
 import { isSharedRecord, syncInBackground } from './sync.mjs';
 import {
-  PAGE_DIR, PAGE_FILE, TYPES, NO_FRAMES, send, sendJson, sendPacked, sendStill, sendFont, pageWithToken, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer, lookForServer, silentStatus, silentRefusal, settle,
+  PAGE_DIR, TYPES, NO_FRAMES, send, sendJson, sendPacked, sendStill, sendFont, pageWithToken, hostAllowed, makeServer, rootCtx, changeSignature, listenFree, stopPid, runningServer, lookForServer, silentStatus, silentRefusal, settle,
 } from './server.mjs';
 import { userDir, settingsFile, readSettings, machineName } from './machine.mjs';
 import { seatsView, machineCap, capSetting } from './seats.mjs';
@@ -38,29 +38,8 @@ const SCAN_EVERY = 5000;
 export const SYNC_EVERY = 60;
 export const SYNC_LIMIT = 300;
 
-const BOARD_PARTS = [
-  'app', '$', '$$', 'CARD_LABEL', 'cno', 'esc', 'MAC', 'MOD', 'IC', 'ic', 'pad', 'ms', 'now', 'clock', 'MONTHS', 'dayLabel', 'sameDay', 'exact', 'ago', 'tm', 'plural', 'cap',
-  'PR_PATH', 'prNo', 'prName', 'webUrl', 'cardsTag', 'cardsWord', 'sessionLeads', 'queueItem', 'ownItem', 'stopItems', 'hardRead', 'turnOrder', 'tok', 'ev', 'SIFT_CAP', 'siftedList', 'readHtml', 'unclearHtml',
-  'KIND', 'kindOf', 'itemName', 'itemTitle', 'waitsWord', 'sinceWord', 'sayHtml', 'meanwhileText', 'whyHtml', 'optionsHtml', 'lookHtmlOf', 'stageHtml', 'foldHtml', 'putOffHtml', 'viaWord', 'todayHtml',
-  'lookHtml', 'lookItem', 'sinceMoment', 'sinceWords', 'titleOf', 'whoText', 'heldText', 'boardLine', 'waitRow',
-  'plain', 'whyNot', 'noteTimer', 'note', 'hideNote', 'HAND', 'fingerOn', 'handBusy', 'announce',
-  'dlgReturn', 'openLayer', 'closeLayer', 'layerOpen', 'trapTab', 'dlgShell', 'DLG', 'confirmAct', 'DLG.confirmyes', 'isTyping', 'modeFor', 'compact',
-];
-
-export function pagePiece(source, name) {
-  const lines = source.split('\n');
-  const heads = [`function ${name}(`, `async function ${name}(`, `const ${name} = `, `let ${name} = `, `${name} = `];
-  const at = lines.findIndex((l) => heads.some((h) => l.startsWith(h)));
-  if (at < 0) throw new Error(`the board page has no ${name}`);
-  if (!/[{[]$/.test(lines[at])) return lines[at];
-  return lines.slice(at, lines.findIndex((l, i) => i > at && /^[}\]]/.test(l)) + 1).join('\n');
-}
-
 export function hubPage(token) {
-  const board = fs.readFileSync(PAGE_FILE, 'utf8').replace(/\r\n/g, '\n');
-  const style = board.split('<style>')[2].split('</style>')[0];
-  const code = BOARD_PARTS.map((name) => pagePiece(board, name)).join('\n');
-  return pageWithToken(token, HUB_PAGE).replace('/*__BOARD_STYLE__*/', () => style).replace('/*__BOARD_CODE__*/', () => code);
+  return pageWithToken(token, HUB_PAGE).replace(/\r\n/g, '\n');
 }
 
 export const hubFile = (env) => path.join(userDir(env), 'hub.json');
