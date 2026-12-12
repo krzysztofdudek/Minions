@@ -504,6 +504,7 @@ A batch can live in theirs.
   With `--cmd` the name must not be the name of a configured check: such a run is ad hoc, it is recorded and it satisfies no criterion.
   In a batch's worktree the tool removes the untracked files that its own check and probe runs made there (it compares the list before and after), so a run never leaves the worktree unfit for the next report.
   It never removes anything in a checkout the owner works in.
+  A check of a batch runs in a folder of its own, not in the worker's checkout: a copy of the batch's commit with its changed files copied in, made for the run and removed when the run ends, even when it fails or is stopped. The check never writes into the worker's checkout, and what the worker wrote there stays as it is.
   Prints `R12 fast green · 41 s · abc1234` or `R12 fast RED (exit 1) · 41 s · abc1234`, then the tail on red and `full output: minions log R12`. A check that its time limit cuts off runs once more. If that run is cut off too, the line reads `R12 fast not run: stopped at its time limit · 41 s · abc1234`.
   `--detach` starts the command in the background and returns at once; any later command notices the end and records `run.end`.
   A detached run whose process is gone without a result is recorded as `lost`.
@@ -718,6 +719,9 @@ A batch that has a worktree lands in that worktree, so the target is never touch
    These runs are recorded with `where: landing` and count as proof only once the batch has landed at that commit.
    Any red: the worktree goes back to the batch's branch (what the check changed in tracked files is discarded), a `batch.fail` of kind `red` (the check), `probe` (a probe of the batch's own cards) or `guard` (a standing probe) is recorded, and the answer carries the tail.
    Nothing has to be undone on the target.
+   A check, or a standing probe, that its time limit stops twice reads **not run**, which is neither green nor red: nothing is charged to the batch and nothing is recorded as a failure.
+   The batch is not landed and not sent back: main is not touched, no attempt is used, and the batch waits, shown as waiting with the reason (`B3 waits: fast not run, stopped at its time limit twice; main was not touched; the check runs again at the next landing`), until a landing runs the check again.
+   A gate that reads not run records nothing and files nothing, and runs the check again at its next pass (Gates on an interval).
 
    When a landing check or a standing probe is red on `M` and the batch's reported tip is not already in the target, the tool runs each such red check once more, on the target's own tip, recorded with `where: target`; each is tried there as it is met, before the next check runs on `M`.
    Green there: the batch broke it, and it goes back as above.
