@@ -1,0 +1,193 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from './spawns.mjs';
+import { shq } from './util.mjs';
+
+export const OUTCOMES = ['passed', 'failed', 'skipped'];
+export const READERS = ['junit', 'tap'];
+export const TESTS_MARK = '{tests}';
+const READ_TIMEOUT_MS = 120000;
+
+// checks.<name>.outcomes: `junit <report file>`, `tap <report file>` or `command <command that prints "<outcome> <name>" per test>`
+export function outcomesProblem(raw) {
+  const m = String(raw).trim().match(/^(\S+)\s+(\S[\s\S]*)$/);
+  if (m && (READERS.includes(m[1]) || m[1] === 'command')) return null;
+  return 'is junit <report file>, tap <report file>, or command <a command that prints one line per test: passed, failed or skipped, then its name>';
+}
+
+export function readerOf(raw) {
+  if (raw == null || outcomesProblem(raw)) return null;
+  const [, how, rest] = String(raw).trim().match(/^(\S+)\s+(\S[\s\S]*)$/);
+  return how === 'command' ? { how, cmd: rest.trim() } : { how, file: rest.trim() };
+}
+
+// each name quoted for the shell the check runs in: cmd.exe on Windows when none is named, where a program reads \" as a quote inside quotes; PowerShell doubles a single quote; any other is a POSIX shell
+export function quoteFor(shell, platform = process.platform) {
+  const name = shell ? String(shell).split(/[\\/]/).pop().toLowerCase().replace(/\.exe$/, '') : platform === 'win32' ? 'cmd' : 'sh';
+  if (name === 'cmd') return (s) => `"${String(s).replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`;
+  if (name === 'powershell' || name === 'pwsh') return (s) => `'${String(s).replace(/'/g, "''")}'`;
+  return shq;
+}
+
+export function fillTests(cmd, names, shell) {
+  const q = quoteFor(shell);
+  return String(cmd).split(TESTS_MARK).join(names.map(q).join(' '));
+}
+
+const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+function unescapeXml(s) {
+  return String(s).replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (all, e) => {
+    if (e[0] === '#') {
+      const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : all;
+    }
+    return ENTITIES[e.toLowerCase()] ?? all;
+  });
+}
+
+function attrs(tag) {
+  const out = {};
+  for (const m of tag.matchAll(/([A-Za-z_:][\w:.-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) out[m[1].toLowerCase()] = unescapeXml(m[2] ?? m[3]);
+  return out;
+}
+
+const SKIP_WORDS = /^(skipped|skip|notrun|not_run|not run|disabled|ignored|pending|todo)$/i;
+const FAIL_WORDS = /^(failed|fail|failure|error|errored|broken)$/i;
+
+// JUnit XML as its dialects write it: Ant and Maven Surefire, pytest, Jest, Go, Node's and others. A <testcase> with <failure> or <error> failed, one with
+// <skipped> was skipped; Surefire's <flakyFailure> and <rerunFailure> without a <failure> passed on a rerun; some dialects say it in a status or result attribute instead
+export function parseJunit(text) {
+  const xml = String(text).replace(/<!--[\s\S]*?-->/g, '').replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, '');
+  const tests = [];
+  const re = /<testcase\b([^>]*?)(\/?)>/g;
+  let m;
+  while ((m = re.exec(xml))) {
+    const a = attrs(m[1]);
+    let body = '';
+    if (!m[2]) {
+      const end = xml.indexOf('</testcase>', re.lastIndex);
+      body = end < 0 ? xml.slice(re.lastIndex) : xml.slice(re.lastIndex, end);
+      if (end >= 0) re.lastIndex = end;
+    }
+    const said = a.status ?? a.result ?? a.outcome ?? '';
+    let outcome = 'passed';
+    if (/<(failure|error)\b/.test(body) || FAIL_WORDS.test(said)) outcome = 'failed';
+    else if (/<skipped\b/.test(body) || SKIP_WORDS.test(said)) outcome = 'skipped';
+    const name = a.name ?? '';
+    const cls = a.classname ?? a.class ?? '';
+    const full = cls && cls !== name ? (name ? `${cls} > ${name}` : cls) : name;
+    if (full) tests.push({ name: full, outcome });
+  }
+  return tests;
+}
+
+// TAP 13 and 14, Node's TAP reporter included: a subtest is indented under its parent and comes before the parent's own line, so a line right after a deeper one
+// closes a parent, which is not a test of its own; its name goes before the names of its tests. # SKIP is skipped, and # TODO is too: TAP counts it neither passed nor failed
+export function parseTap(text) {
+  const points = [];
+  let yaml = null;
+  for (const raw of String(text).split(/\r?\n/)) {
+    const indent = raw.match(/^\s*/)[0].replace(/\t/g, '    ').length;
+    const line = raw.trim();
+    if (yaml !== null) {
+      if (line === '...' && indent <= yaml) yaml = null;
+      continue;
+    }
+    if (line === '---') {
+      yaml = indent;
+      continue;
+    }
+    const m = line.match(/^(not ok|ok)\b\s*(\d+)?\s*(?:-\s*)?(.*)$/);
+    if (!m) continue;
+    let desc = m[3];
+    let directive = '';
+    const d = desc.match(/^(.*?)\s*(?<!\\)#\s*(skip|todo)\b.*$/i);
+    if (d) {
+      desc = d[1];
+      directive = d[2].toLowerCase();
+    }
+    desc = desc.replace(/\\#/g, '#').trim();
+    const outcome = directive ? 'skipped' : m[1] === 'ok' ? 'passed' : 'failed';
+    points.push({ indent, name: desc || `test ${m[2] ?? points.length + 1}`, outcome });
+  }
+  const entries = [];
+  points.forEach((p, i) => {
+    const parent = i > 0 && points[i - 1].indent > p.indent;
+    if (!parent) {
+      entries.push({ ...p, leaf: true });
+      return;
+    }
+    for (let j = entries.length - 1; j >= 0 && entries[j].indent > p.indent; j--) entries[j].name = `${p.name} > ${entries[j].name}`;
+    entries.push({ ...p, leaf: false });
+  });
+  return entries.filter((x) => x.leaf).map(({ name, outcome }) => ({ name, outcome }));
+}
+
+// the project's own reader prints a line per test: its outcome (passed, failed or skipped), a space, its name; any other line is not read
+export function parseLines(text) {
+  const tests = [];
+  for (const line of String(text).split(/\r?\n/)) {
+    const m = line.trim().match(/^(passed|failed|skipped)\s+(\S.*)$/i);
+    if (m) tests.push({ name: m[2].trim(), outcome: m[1].toLowerCase() });
+  }
+  return tests;
+}
+
+const READER_NAMES = { junit: 'JUnit', tap: 'TAP' };
+
+// read after the check's command ended, in the folder it ran in, before that folder is removed: a report file older than the run is not this run's
+export function readOutcomes(reader, { cwd, started, env, shell }) {
+  if (!reader) return {};
+  if (reader.note) return { testsNote: reader.note };
+  let tests;
+  if (reader.how === 'command') {
+    const r = spawnSync(reader.cmd, { cwd, env, shell: shell || true, encoding: 'utf8', timeout: READ_TIMEOUT_MS, windowsHide: true, maxBuffer: 256 * 1024 * 1024 });
+    if (r.error) return { testsNote: `no test outcomes: the command that reads them could not run: ${r.error.message}` };
+    if (r.status !== 0) {
+      const said = String(r.stderr || '').trim().split('\n').at(-1);
+      return { testsNote: `no test outcomes: the command that reads them exited ${r.status ?? r.signal}${said ? `: ${said.slice(0, 200)}` : ''}` };
+    }
+    tests = parseLines(r.stdout);
+    if (!tests.length) return { testsNote: 'no test outcomes: the command that reads them printed no line of a test (passed, failed or skipped, then its name)' };
+    return { tests };
+  }
+  const file = path.resolve(cwd, reader.file);
+  const kind = READER_NAMES[reader.how];
+  let st;
+  try {
+    st = fs.statSync(file);
+  } catch {
+    return { testsNote: `no test outcomes: the ${kind} report ${reader.file} is not there after the run` };
+  }
+  // file times are kept to the second or two on some systems, so a report written in the run's first moment still counts as this run's
+  if (started && st.mtimeMs < started - 2000) return { testsNote: `no test outcomes: the ${kind} report ${reader.file} was not written by this run` };
+  let text;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch (e) {
+    return { testsNote: `no test outcomes: the ${kind} report ${reader.file} could not be read: ${e.message}` };
+  }
+  tests = reader.how === 'junit' ? parseJunit(text) : parseTap(text);
+  if (!tests.length) return { testsNote: `no test outcomes: the ${kind} report ${reader.file} holds no test` };
+  return { tests };
+}
+
+export function testCounts(tests) {
+  const n = { passed: 0, failed: 0, skipped: 0 };
+  for (const t of tests) n[t.outcome] = (n[t.outcome] ?? 0) + 1;
+  return n;
+}
+
+// the lines a run's outcomes are shown with: the counts, then each failed test
+export function testLines(r) {
+  if (r.tests?.length) {
+    const n = testCounts(r.tests);
+    const failed = r.tests.filter((t) => t.outcome === 'failed').map((t) => `  failed: ${t.name}`);
+    return [`tests: ${n.passed} passed · ${n.failed} failed · ${n.skipped} skipped`, ...failed];
+  }
+  return r.tests_note ? [r.tests_note] : [];
+}
+
+export function testsJson(r) {
+  return { asked: r.asked ?? undefined, tests: r.tests ?? undefined, counts: r.tests?.length ? testCounts(r.tests) : undefined, tests_note: r.tests_note ?? undefined };
+}
