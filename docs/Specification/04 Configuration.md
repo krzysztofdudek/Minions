@@ -141,13 +141,14 @@ An answer whose choice is not one of its question's answers is left out; `"token
 A command that ends with another exit code, prints no such object, answers no question or takes longer than `sift.timeout` gives no answer, and that call is recorded too, with why.
 Each call is one `sift` event with its token count (3.4); `stats` adds them up (9).
 
-It does six things, each where the work meets it:
+It does seven things, each where the work meets it:
 
 - a finding that names and quotes what it breaks or argues with (6.2, 7.5, 7.6): does the quote cover the finding (`covers`, `misses`);
 - every finding that is not closed under a pruning: does it fall under one of the prunings in force, the newest 40 (`under`, `apart`); the tool's own closing of a finding under a pruning (7.6) does not change;
 - a change above (6.1): which agreed requirements outside what it touches it may also turn stale, the first 80 by number (`unrelated`, `agrees`, `stale`);
 - a new copy of a source (`source`, 7.2): under which requirement each line not decomposed yet belongs, up to 80 lines and the newest 40 requirements (`R<n>`, or `none`);
 - on request, `sift <requirement>` (7.2): each file of its places in code (6.1), as the target branch holds it, against each of its criteria (`unrelated`, `holds`, `contradicts`); a file over 512 KB or one that is not text is skipped;
+- a card as it is filed (`add`, a report's or a verdict's found card, any card the tool files, 7.2), and on request every card with no place yet (`home --all`, 7.2): under which branch of the requirement tree it belongs (`R<n>` among the branches right under the top branches, the first 80 by number, or `none`), up to 100 cards a call, asked only about a card that has no place by where it came from or by hand and only while the tree has a branch (6.1); each answer is recorded as the card's place, sifted, with its probability, and `none` as no place; a place moves no card and holds nothing, it only says which branch counts the card;
 - a question an agent asks the owner (`ask`, 7.2), before it is filed: it reads whether the question is his to decide, and whether a person who has read nothing of the project could understand each of its parts (below).
 
 The reading of a question comes from a trial on 680 questions of one board, where agents had sent the owner 222 questions in eight days and he answered 119 of them with one sentence for many at once.
