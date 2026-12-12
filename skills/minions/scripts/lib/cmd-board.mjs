@@ -530,6 +530,7 @@ export function momentJson(m) {
 }
 
 export function reproveWaits(r) {
+  if (r.reprove.under) return [`requirement${r.reprove.under.length > 1 ? 's' : ''} ${r.reprove.under.join(' ')} under it proven again`];
   const out = [];
   for (const x of r.reprove.own.items) {
     if (x.ok) continue;
@@ -544,6 +545,7 @@ export function reproveWaits(r) {
 }
 
 export function reproveCause(m) {
+  if (m.under) return `requirement${m.under.length > 1 ? 's' : ''} ${m.under.join(' ')} under it ${m.under.length > 1 ? 'are' : 'is'} to re-prove`;
   const what = m.files.length ? `changed ${m.files.length > 3 ? `${m.files.slice(0, 3).join(', ')} and ${m.files.length - 3} more` : m.files.join(', ')}, ${m.files.length === 1 ? 'one of its places' : 'among its places'}` : 'reached it, since it has no places in code';
   return `${m.batchNo != null ? `B${m.batchNo}` : 'a landing'}${m.cards.length ? ` (card${m.cards.length > 1 ? 's' : ''} ${m.cards.join(' ')})` : ''} ${what}`;
 }
@@ -551,7 +553,7 @@ export function reproveCause(m) {
 export function reproveJson(r) {
   if (!r.reprove) return null;
   const m = r.reprove;
-  return { batch: m.batchNo != null ? `B${m.batchNo}` : null, cards: m.cards, files: m.files, day: localDay(m.at), at: m.at, commit: m.commit ?? null, waits: reproveWaits(r) };
+  return { batch: m.batchNo != null ? `B${m.batchNo}` : null, cards: m.cards, files: m.files, ...(m.under ? { under: m.under } : {}), day: localDay(m.at), at: m.at, commit: m.commit ?? null, waits: reproveWaits(r) };
 }
 
 export function deliveryJson(r) {
@@ -585,9 +587,14 @@ export function requirementText(b, card) {
   const r = b.requirementState(card);
   const parts = [];
   if (r.changed) parts.push('changed since agreed');
-  if (r.delivered) parts.push(`${r.by === 'tick' ? "by the owner's tick" : 'its own criteria proven on the target'}${r.deliveredAt ? ` ${momentText(r.deliveredAt)}` : ''}`);
+  if (r.delivered) parts.push(`${r.by === 'tick' ? "by the owner's tick" : r.by === 'under' ? 'by the requirements under it' : 'its own criteria proven on the target'}${r.deliveredAt ? ` ${momentText(r.deliveredAt)}` : ''}`);
   if (r.reprove) parts.push(`to re-prove: ${reproveCause(r.reprove)} ${momentText(r.reprove)}; waits for ${reproveWaits(r).join(', ')}`);
   else if (r.reproven) parts.push(`proven again ${momentText(r.reproven)}`);
+  if (r.holds) {
+    parts.push(`holds ${plural(r.under.length, 'agreed requirement')}: ${r.under.length - r.openUnder.length} delivered`);
+    if (!r.delivered && card.accepted && !r.changed) parts.push(r.under.length ? `delivered when every requirement under it is: waits for ${r.openUnder.map((c) => c.no).join(' ') || 'the cards cut from it'}` : 'nothing agreed under it yet');
+    return parts.join(' · ');
+  }
   parts.push(!r.cut.length ? 'nothing cut from it yet' : r.done.length === r.cut.length ? `${plural(r.cut.length, 'card')} came from it, all done` : `${plural(r.cut.length, 'card')} came from it: ${r.done.length} done, ${r.seen.length} with a proof the tool saw`);
   if (r.earlier.length) parts.push(`${r.earlier.length} built to the earlier text`);
   if (!r.delivered && card.accepted && !r.changed) {

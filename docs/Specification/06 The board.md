@@ -75,7 +75,7 @@ Column of a card, derived:
 | `done` | landed or declared done, and every criterion and probe is satisfied |
 | `owner` | the owner's own task (`for: owner`), not done: proposed while not accepted, his once accepted |
 | `agreed` | a requirement (below) that is accepted and not delivered |
-| `delivered` | a requirement that is accepted, not changed since agreed, and either ticked by the owner since it was last agreed, or cut to the end (`cut --finished`) with every card that came from it (`from_cards`) and is not dropped done and its own `[run]` and `[see]` criteria proven on the target (below) |
+| `delivered` | a requirement that is accepted, not changed since agreed, and either ticked by the owner since it was last agreed, or cut to the end (`cut --finished`) with every card that came from it (`from_cards`) and is not dropped done and its own `[run]` and `[see]` criteria proven on the target (below), or one that only holds others with every agreed requirement under it delivered (below) |
 | `parked` | marked deferred, or under a tag that is put away |
 | `dropped` | marked so |
 
@@ -125,7 +125,12 @@ A reviewer's brief lists it under `Suspended, not yours to enforce`, and a findi
 
 A requirement is **delivered** only on its own proof, never by a count of the cards cut from it.
 It is delivered when the owner ticks it (`tick 12 --words "…"`, after it was last agreed), or when all of these hold: cutting it is marked finished (`cut 12 --finished --note "<why nothing more is cut from it>"`; `cut 12 --open --why "…"` takes the mark back), every card cut from it that is not dropped is done and none is built to the earlier text, and each of its own criteria is proven after the last of these moments (its agreement, the mark, the landing or `done` of each card cut from it, the owner's return of it): a `[run]` criterion by its own test (below) green on the target, a `[see]` criterion by a `see` of the requirement by someone who worked or declared done no card cut from it, an `[owner]` criterion by his tick.
-A requirement with no `[run]` or `[see]` criterion of its own is delivered only by the owner's tick.
+A requirement with no `[run]` or `[see]` criterion of its own is delivered only by the owner's tick, unless it only holds others (next).
+A requirement with no criteria of its own that has requirements under it only **holds** them, as a branch of the tree does: it has nothing of its own to prove, and what is under it carries the proof.
+It is delivered when every requirement under it that is agreed, and not pruned, put away or dropped, is delivered, and every card cut from it that is not a requirement is done; it is not delivered while one of them is not, and not while nothing agreed stands under it.
+Nobody ticks it: the owner's tick neither delivers it nor keeps it delivered.
+A requirement agreed under it later takes delivered away until that one is delivered too.
+Its line says `by the requirements under it on <day> at <commit>` (the moment the last of them was delivered) and `holds 2 agreed requirements: 1 delivered`, and while it is agreed `delivered when every requirement under it is: waits for 13 14`; its `delivery` carries `by: under`.
 
 A `[run]` criterion of a requirement is proven only by its **own test**: a probe attached to the requirement for that criterion, `probe 12 "<command>" --criterion 1`, whose command runs exactly the test or tests that stand for it, a single test file or a filtered test name.
 A green run of the whole suite says nothing about which test stands for the requirement, and may hold none, so it proves no such criterion; a command that is a configured check is refused (`the command is the check fast, which runs the whole suite: …`).
@@ -147,10 +152,11 @@ Its line in `show`, `list cards`, `board` and `requirements` says when and at wh
 
 A delivered requirement is **to re-prove** once a landing of other work reaches it: the commits of the landed cards change one of its places, or, for a requirement with no places, any landing does.
 A card cut from it is not other work: its landing already counts in its proof.
+A requirement that only holds others is never marked by a landing: it reads to re-prove while a requirement under it does (`to re-prove: requirements 13 14 under it are to re-prove on <day> at <commit>; waits for requirements 13 14 under it proven again`, `reprove.under` in its `delivery`), and it waits on nobody, so it is not on the owner's list; it is proven again when they are.
 The landing records it (`reprove` on `batch.land`, with the files of its places it changed) and its answer names it: `delivered requirements to re-prove: 12 (it changed its places); 14 (no places in code: every landing reaches it)`.
 It stays delivered, and it is proven again by the owner's tick after that landing or by each of its own criteria proven after it: a `[run]` criterion by a green run of its test on the target at the landed commit or later (for a requirement agreed before tests of their own, of its check; the landing's own run counts, since that commit holds the change), a `[see]` criterion by a fresh look, an `[owner]` criterion by a fresh tick.
 Its line says `to re-prove: B5 (card 30) changed a.txt, one of its places on <day> at <commit>; waits for a fresh look ([see] 1)`, and once proven again `proven again on <day> at <commit>`.
-The release gate lists each one and is not ready while one is left (7.7); the reviewer of work that reaches one finds it in the brief (8.2).
+The release gate lists each one and is not ready while one is left (7.7), never a requirement that only holds others, whose requirements under it are listed instead; the reviewer of work that reaches one finds it in the brief (8.2).
 The release gate proves the `[run]` criteria of every delivered requirement again with the runs at the tip of their tests, which it runs as standing probes, and, for a criterion agreed before tests of their own, of its checks; it adds no run of a check for them: `delivered requirements proven again at abc1234 by the runs of this gate: 12 14`; one whose test or check is red there is listed as no longer proven (`no longer proven at abc1234: 1, a test or check of their own red there`, then `12 · <title> · [run] 1: P3 red (R40)`) and holds the release.
 It lists each agreed or delivered requirement with a `[run]` criterion that has no test of its own (`requirements with a [run] criterion that has no test of its own: 1 (…)`, then `12 · <title> · [run] 1`, with `· proven by the whole suite only: [run] 1` where that holds); the list holds nothing by itself. It runs nothing else for them: on a board of hundreds that is load nobody asked for.
 
