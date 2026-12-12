@@ -95,7 +95,7 @@ test('a batch that waits for its pull request frees its worker slot and counts a
 
 test('the engine starts a visit that opens the pull request and records what it saw; none while it waits only on the owner\'s merge, until a wake; a visit is no attempt', withEnv({}, async (e) => {
   prBoard(e);
-  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--plain', 'Readers get a page of their own.', '--words', 'w']);
   const b1 = work(e, 1, [['page.txt', 'the page\n']]);
   e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'visitor.mjs', VISITOR)} {prompt}`, '--words', 'use the script']);

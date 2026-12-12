@@ -88,8 +88,8 @@ test('the owner\'s list holds each idea with a plain line; the lead brief on wai
   e.ok(['add', 'photos vanish', '--kind', 'idea', '--why', 'cache', '--plain', PLAIN]);
   e.ok(['add', 'old idea', '--kind', 'idea', '--why', 'older', '--plain', 'Older ideas wait for you too.']);
   append(e.dir, { by: 'w1' }, [{ do: 'card.add', no: '+', title: 'filed before plain lines', kind: 'idea', why: 'legacy', criteria: [], tags: [], after: [], caused_by: [] }]);
-  assert.match(e.ok(['owner']), new RegExp(`^1\\. 1 · idea · photos vanish: ${PLAIN.replace(/\.$/, '')} {3}→ minions accept 1 --words "…"$`, 'm'));
-  assert.match(e.ok(['owner']), /^2\. 2 · idea · old idea: Older ideas wait for you too {3}→ minions accept 2 --words "…"$/m);
+  assert.match(e.ok(['owner']), new RegExp(`^1\\. 1 {3}→ minions accept 1 --words "…"\\n {3}A new idea, not agreed yet: ${PLAIN.replace(/\./g, '\\.')}$`, 'm'));
+  assert.match(e.ok(['owner']), /^2\. 2 {3}→ minions accept 2 --words "…"\n {3}A new idea, not agreed yet: Older ideas wait for you too\.$/m);
   assert.deepEqual(e.json(['owner']).waiting.map((w) => [w.kind, w.label]), [['idea', '1'], ['idea', '2']]);
   const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
   ctx.root = e.dir;
@@ -179,10 +179,11 @@ test('an idea on For you carries the reason its agent gave, from the owner list 
   const hub = fs.readFileSync(path.join(root, 'lib', 'hub.mjs'), 'utf8');
   const page = fs.readFileSync(path.join(root, 'page', 'index.html'), 'utf8');
   const hubPage = fs.readFileSync(path.join(root, 'page', 'hub.html'), 'utf8');
-  assert.match(views, /kind: 'idea', item: `\${c\.no}`, label: `\${c\.no}`, name: `\${c\.no}`, say: ideaSay\(`\${c\.no}`(?:, isProposal\(c\))?\), title: c\.title, why: c\.why \?\? null,/);
-  assert.match(views, /lookParts: seen, why, plains, touches, branch, links, needs, waitsFor, cause \}\) => \(\{/);
+  assert.match(views, /kind: 'idea', item: `\${c\.no}`, label: `\${c\.no}`, name: `\${c\.no}`, say, title: c\.title, why: c\.why \?\? null,/);
+  assert.match(views, /const say = ideaSay\(`\${c\.no}`, isProposal\(c\)\);/);
+  assert.match(views, /lookParts: seen, why, plains, touches, branch, links, needs, waitsFor, cause, told, about, gist \}\) => \(\{/);
   assert.match(views, /\.\.\.\(kind === 'idea' \? \{ why, plains \} : \{\}\)/);
-  assert.match(hub, /lookParts, branch, why, plains, touches, needs, waitsFor, cause \}\) => \(/);
+  assert.match(hub, /lookParts, branch, why, plains, touches, needs, waitsFor, cause, told, about, gist \}\) => \(/);
   assert.match(hub, /\.\.\.\(kind === 'idea' \? \{ why, plains \} : \{\}\)/);
   assert.match(page, /\.\.\.\(w\.kind === 'idea' \? \{ whys: \{ \[w\.cards\[0\]\]: w\.why \} \} : \{\}\)/);
   assert.match(page, /<p class="muted" data-k="idea-why">' \+ esc\(w\.why\)/);
