@@ -20,7 +20,7 @@ function board(e) {
   for (const t of ['invoice mail', 'invoice print']) e.ok(['add', t, '--plain', `The ${t}.`, '--c', '[see] it works', '--tag', 'release:0.2'], AGENT);
 }
 
-test('a question names a tag\'s branch on Work or the changes on Work as what to look at', withEnv({ git: false }, (e) => {
+test('a question names a tag\'s branch on the wall or the changes on the board as what to look at', withEnv({ git: false }, (e) => {
   board(e);
   const r = ask(e, ['--look', 'plan:release:0.2', '--look', 'plan-changes']);
   assert.equal(r.code, 0, r.all);
@@ -32,7 +32,7 @@ test('a question names a tag\'s branch on Work or the changes on Work as what to
   assert.equal(look[1].changes, true);
   assert.deepEqual(look[1].cards.map((c) => c.no).sort(), [1, 2, 3, 4]);
   assert.deepEqual(e.json(['board']).waiting[0].parts.look, look);
-  assert.match(e.ok(['show', 'Q1']), /^to look at: the branch release:0\.2 on Work · the changes on Work$/m);
+  assert.match(e.ok(['show', 'Q1']), /^to look at: the branch release:0\.2 on the wall · the changes on the board$/m);
   const before = e.events().length;
   for (const [what, said] of [['plan:nothere', /there is no tag nothere with a plan to look at/], ['plan', /--look takes an exhibit of a card .* plan:<tag>/]]) {
     const bad = ask(e, ['--look', what]);

@@ -2040,7 +2040,7 @@ function lookArg(ctx, list) {
       if (card.exhibits.some((e) => e.file === file)) { out.push(file); continue; }
       throw new Refusal(`card ${card.no} has no exhibit ${t.slice(slash + 1)}${card.exhibits.length ? `: it has ${card.exhibits.map((e) => e.file).join(', ')}` : ''}; nothing is recorded`, ctx.cmd(`show ${card.no}`));
     }
-    throw new Refusal(`--look takes an exhibit of a card (<card>/<file>, as show lists it), an http or https address, plan:<tag> (a tag's branch on Work) or plan-changes (the changes on Work), not ${t}; nothing is recorded`, ctx.retry('', { drop: ['look'] }));
+    throw new Refusal(`--look takes an exhibit of a card (<card>/<file>, as show lists it), an http or https address, plan:<tag> (a tag's branch on the wall) or plan-changes (the changes on the board), not ${t}; nothing is recorded`, ctx.retry('', { drop: ['look'] }));
   }
   return out;
 }
