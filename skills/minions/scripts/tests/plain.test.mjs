@@ -88,7 +88,7 @@ test('the owner\'s list holds each idea with a plain line; the lead brief on wai
   e.ok(['add', 'photos vanish', '--kind', 'idea', '--why', 'cache', '--plain', PLAIN]);
   e.ok(['add', 'old idea', '--kind', 'idea', '--why', 'older', '--plain', 'Older ideas wait for you too.']);
   append(e.dir, { by: 'w1' }, [{ do: 'card.add', no: '+', title: 'filed before plain lines', kind: 'idea', why: 'legacy', criteria: [], tags: [], after: [], caused_by: [] }]);
-  assert.match(e.ok(['owner']), new RegExp(`^1\\. 1 {3}→ minions accept 1 --words "…"\\n {3}${PLAIN.replace(/\./g, '\\.')}\\n {3}or put it away: minions drop 1 --why "…" --words "…"$`, 'm'));
+  assert.match(e.ok(['owner']), new RegExp(`^1\\. 1 {3}→ minions accept 1 --words "…"\\n {3}A new idea, not agreed yet: ${PLAIN.replace(/\./g, '\\.')}$`, 'm'));
   assert.match(e.ok(['owner']), /^2\. 2 {3}→ minions accept 2 --words "…"\n {3}A new idea, not agreed yet: Older ideas wait for you too\.$/m);
   assert.deepEqual(e.json(['owner']).waiting.map((w) => [w.kind, w.label]), [['idea', '1'], ['idea', '2']]);
   const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
