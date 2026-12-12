@@ -198,6 +198,155 @@ export function siftCode(ctx, r) {
   return { read: events.length, places: places.length, events };
 }
 
+const RULES = 40;
+const PRIOR = 60;
+const EARLIER = 50;
+// the cuts of the trial on 680 questions of a board: moving differ or undo by 0.1 moved the matters that wait on the owner by at most one, or to 4 and 11
+const CUT = { differ: 0.5, undo: 0.5, rule: 0.7, prior: 0.6, same: 0.6 };
+const QUESTION_KINDS = {
+  product: 'What the product does or shows to the person who uses it: a new feature, a changed behaviour, something he ordered being left out',
+  scope: 'What goes into a release, when it goes out, or which work comes first',
+  outward: 'Something that leaves the machine or cannot be undone: a release, publishing, a message in his name, deleting data, spending money, access',
+  protection: 'Removing a check, a test or a safeguard with nothing equal in its place, or making it easier to pass, so that less is guarded than before',
+  resources: "Use of the owner's own computer, subscription or time",
+  taste: "How something looks or feels, which only a person's eyes can judge, or something only the owner can do himself",
+  conflict: 'Two goals or rules of the owner cannot both hold here, and one of them has to give way',
+  meaning: 'What the owner meant by a rule or by his words, when they can be read in two ways that lead to different results',
+  technical: 'How to build, test, order, prove or repair something; which of several workable ways to take; replacing a faulty check by one that guards the same thing',
+  defect: 'Whether or when to fix a fault in something already ordered',
+  process: 'How the agents work the board: retry, wait, take over, who answers, a stalled piece of work',
+};
+const OWNER_WHY = {
+  product: 'it changes what the product does', scope: 'it changes what goes into a release or when', outward: 'it goes out or cannot be taken back', protection: 'it leaves less guarded than before',
+  resources: 'it uses your machine, subscription or time', taste: 'only your eye can judge it', conflict: 'two of your rules cannot both hold', meaning: 'your words can be read two ways',
+};
+const AGENT_WHY = { technical: 'a choice of how to build, test or repair', defect: 'a choice of when to fix a fault in what you ordered', process: 'a choice of how the agents work the board' };
+export const READINGS = { hard: 'yours and hard to undo', easy: 'yours and easy to undo', agent: 'an agent could decide this' };
+
+const ownerSaid = (d) => d.by === 'owner' && !!d.words;
+const notOneCard = (d) => !(d.scope ?? []).length || d.scope.some((s) => !s.startsWith('card:') && s !== 'once');
+const flat = (t, n) => cut(String(t ?? '').replace(/\s+/g, ' ').trim(), n);
+
+function questionState(b, q, rules, prior, earlier) {
+  const card = q.card ? b.cards.get(q.card) : b.heldCards(q)[0] ?? null;
+  return [
+    'The owner of a software product works with coding agents through a board. He has little time. He wants to be asked only what he alone can decide.',
+    '',
+    `His standing rules in force:\n${rules.map((d) => `D${d.no}: ${flat(d.text, 320)}`).join('\n') || '(none yet)'}`,
+    '',
+    `What he has decided before, oldest first:\n${prior.map((d) => `D${d.no}: ${flat(d.text, 260)}`).join('\n') || '(nothing yet)'}`,
+    '',
+    `Questions agents have asked before, oldest first:\n${earlier.map((o) => `Q${o.no}: ${flat(o.text, 240)}`).join('\n') || '(none yet)'}`,
+    '',
+    `A question that an agent wants answered:\n"${q.text}"`,
+    q.context ? `Context: ${flat(q.context, 900)}` : null,
+    q.options.length ? `Options:\n${q.options.map((o, i) => `${i + 1}. ${flat(o, 200)}${q.leads[i] ? ` => ${flat(q.leads[i], 200)}` : ''}`).join('\n')}` : null,
+    q.recommend ? `The agent recommends option ${q.recommend}${q.because ? `, because ${flat(q.because, 300)}` : ''}.` : null,
+    card ? `It is about the card: "${flat(card.title, 200)}" (${card.kind}).` : null,
+  ].filter((l) => l != null).join('\n');
+}
+
+export function siftQuestion(ctx, q) {
+  const b = ctx.board();
+  if (!siftOn(b) || q.to !== 'owner' || q.by === 'owner') return [];
+  const said = [...b.decisions.values()].filter(ownerSaid).sort((x, y) => x.n - y.n);
+  const rules = said.filter((d) => b.decisionInForce(d) && notOneCard(d)).slice(-RULES);
+  const prior = said.slice(-PRIOR);
+  const earlier = [...b.questions.values()].filter((o) => o.id !== q.id && o.n < q.n).sort((x, y) => x.n - y.n).slice(-EARLIER);
+  const yesNo = (instructions, yes, no) => ({ type: 'choice', instructions, criteria: { yes, no } });
+  const questions = {
+    kind: { type: 'choice', instructions: 'What is really being decided by this question?', criteria: QUESTION_KINDS },
+    differ: yesNo('Would the options lead to a product, a cost or a risk that the owner would notice as different?', 'He would notice the difference in what he gets, pays or risks', 'The result for him is the same; only the way there differs'),
+    undo: yesNo('If an agent chose by itself, could the choice be undone later in one step with nothing lost?', 'Easy to undo, nothing is lost', 'Hard to undo, or something is lost or goes out'),
+  };
+  const among = (list, label, n, none) => Object.fromEntries([...list.map((x) => [`${label}${x.no}`, flat(x.text, n)]), ['none', none]]);
+  if (rules.length) questions.rule = { type: 'choice', instructions: 'Does one of his standing rules in force already give the answer to this question?', criteria: among(rules, 'D', 160, 'No rule in force answers it') };
+  if (prior.length) questions.prior = { type: 'choice', instructions: 'Has he already decided this very matter in one of the decisions he made before, so that asking again would repeat a question he answered?', criteria: among(prior, 'D', 120, 'No: this matter is new to him') };
+  if (earlier.length) questions.same = { type: 'choice', instructions: 'Does the new question ask for the same decision about the same thing as one of the questions asked before, so that one answer would settle both?', criteria: among(earlier, 'Q', 110, 'No: nobody has asked this before') };
+  const e = ask(ctx, { task: 'question', on: q.id, state: questionState(b, q, rules, prior, earlier), questions });
+  if (e.failed) return [];
+  const r = questionReading(ctx.board(), ctx.board().questions.get(q.id), e);
+  return r ? [`sifted, Q${q.no}, read for the owner: ${r.text} (${tokensText(e)}; ${NOT_PROOF})`] : [];
+}
+
+const yesOf = (a) => (a ? (a.choice === 'yes' ? a.p ?? 1 : 1 - (a.p ?? 1)) : null);
+const pointed = (a, at) => (a && a.choice !== 'none' && (a.p ?? 1) >= at ? a.choice : null);
+
+// the reading of one call, from its answers alone: a question asked before counts only once it was answered before this call
+function readingOf(b, e) {
+  const a = e.answers ?? {};
+  const kind = a.kind?.choice;
+  if (!kind) return null;
+  const agent = (why) => ({ reading: 'agent', kind, why, same: null });
+  if (!(kind in OWNER_WHY)) return agent(AGENT_WHY[kind] ?? `a ${kind} choice`);
+  if ((yesOf(a.differ) ?? 1) < CUT.differ) return agent('you would not notice the difference');
+  const rule = pointed(a.rule, CUT.rule) ?? pointed(a.prior, CUT.prior);
+  if (rule) return agent(`${rule} already answers it`);
+  const same = pointed(a.same, CUT.same);
+  const before = same ? b.findLabel?.(parseLabel(same)) : null;
+  if (before?.answer && !before.answer.rewritten && before.answer.n < e.n) return agent(`asked before as ${same}`);
+  return { reading: (yesOf(a.undo) ?? 0) < CUT.undo ? 'hard' : 'easy', kind, why: OWNER_WHY[kind], same: before ? before.id : null };
+}
+
+const readingText = (r, matter = []) => `${READINGS[r.reading]} · ${r.kind}: ${r.why}${matter.length ? `; the same matter as ${matter.join(' ')}` : ''}`;
+
+function lastQuestionSift(b, q) {
+  return b.siftsOn(q.id).filter((e) => e.task === 'question' && !e.failed).at(-1) ?? null;
+}
+
+export function questionReading(b, q, e = lastQuestionSift(b, q)) {
+  const r = e ? readingOf(b, e) : null;
+  return r ? { ...r, text: readingText(r), at: e.at, tokens: e.tokens } : null;
+}
+
+// the readings of the questions waiting on the owner: questions of one matter (asked as the same, or his on the same card and of the same kind) take the hardest reading among them
+export function waitingReadings(b, qs) {
+  const read = new Map();
+  for (const q of qs) {
+    const e = lastQuestionSift(b, q);
+    const r = e ? readingOf(b, e) : null;
+    if (r) read.set(q.id, { q, r, e });
+  }
+  const up = new Map([...read.keys()].map((id) => [id, id]));
+  const top = (id) => (up.get(id) === id ? id : top(up.get(id)));
+  const join = (x, y) => up.set(top(y), top(x));
+  const byCard = new Map();
+  for (const [id, { q, r }] of read) {
+    if (r.reading === 'agent') continue;
+    if (r.same && read.has(r.same)) join(r.same, id);
+    if (!q.card) continue;
+    const k = `${q.card}|${r.kind}`;
+    if (byCard.has(k)) join(byCard.get(k), id);
+    else byCard.set(k, id);
+  }
+  const out = new Map();
+  for (const [id, { q, r, e }] of read) {
+    const mates = r.reading === 'agent' ? [] : [...read.values()].filter((x) => x.q.id !== id && x.r.reading !== 'agent' && top(x.q.id) === top(id));
+    const hard = r.reading === 'hard' || mates.some((x) => x.r.reading === 'hard');
+    const r2 = { ...r, reading: r.reading === 'agent' ? 'agent' : hard ? 'hard' : 'easy' };
+    out.set(id, { level: 'sifted', task: 'question', reading: r2.reading, kind: r.kind, text: readingText(r2, mates.map((x) => `Q${x.q.no}`)), at: e.at, tokens: e.tokens, matter: mates.map((x) => `Q${x.q.no}`) });
+  }
+  return out;
+}
+
+export function questionStats(b) {
+  const out = {};
+  for (const q of b.questions.values()) {
+    const r = questionReading(b, q);
+    if (!r) continue;
+    const t = (out[r.reading] ??= { read: 0, ownWay: 0, recommended: 0, open: 0 });
+    t.read++;
+    const a = q.answer;
+    if (!a) {
+      if (!b.withdrawnOf?.(q)) t.open++;
+    } else if (a.by === 'owner' && !a.rewritten && !a.takenBack) {
+      if (q.recommend != null && a.pick === q.recommend) t.recommended++;
+      else t.ownWay++;
+    }
+  }
+  return Object.keys(out).length ? Object.fromEntries(Object.keys(READINGS).filter((k) => out[k]).map((k) => [k, out[k]])) : null;
+}
+
 const tokenWords = (n) => `${n.toLocaleString('en-US')} ${n === 1 ? 'token' : 'tokens'}`;
 
 function tokensText(e) {
@@ -227,6 +376,15 @@ function findingText(b, e) {
 function pruningWhat(b, id) {
   const p = b.findLabel?.(parseLabel(id));
   return p?.what ? `, "${cut(p.what, 60)}"` : '';
+}
+
+function questionText(b, e, on) {
+  if (e.failed) return failedText(e);
+  const waiting = b.ownerQuestions();
+  const shown = waiting.some((q) => q.id === on) ? waitingReadings(b, waiting).get(on) : null;
+  if (shown && lastQuestionSift(b, b.questions.get(on)) === e) return shown.text;
+  const r = readingOf(b, e);
+  return r ? readingText(r) : 'no answer it can show';
 }
 
 function changeText(e) {
@@ -276,7 +434,7 @@ export function siftedOf(b, on) {
   const newest = new Map();
   for (const e of all) if (e.task !== 'code') newest.set(`${e.task}:${e.finding ?? ''}`, e);
   for (const e of newest.values()) {
-    const text = e.task === 'finding' ? findingText(b, e) : e.task === 'change' ? changeText(e) : e.task === 'source' ? sourceText(e) : null;
+    const text = e.task === 'finding' ? findingText(b, e) : e.task === 'change' ? changeText(e) : e.task === 'source' ? sourceText(e) : e.task === 'question' ? questionText(b, e, on) : null;
     if (text) out.push({ task: e.task, text, at: e.at, day: localDay(e.at), tokens: e.tokens, calls: 1, failed: e.failed ?? null });
   }
   const codes = all.filter((e) => e.task === 'code');
@@ -319,7 +477,14 @@ export function siftStats(b) {
     if (e.failed) t.failed++;
     t.tokens += e.tokens ?? 0;
   }
-  return { calls: all.length, failed: all.filter((e) => e.failed).length, tokens: all.reduce((x, e) => x + (e.tokens ?? 0), 0), tasks };
+  const questions = questionStats(b);
+  return { calls: all.length, failed: all.filter((e) => e.failed).length, tokens: all.reduce((x, e) => x + (e.tokens ?? 0), 0), tasks, ...(questions ? { questions } : {}) };
+}
+
+export const siftedMark = (x) => `sifted: ${x.text}`;
+
+export function questionStatsText(q) {
+  return `questions read by the decision model: ${Object.entries(q).map(([k, v]) => `${READINGS[k]} ${v.read} (the owner answered ${v.ownWay} his own way and ${v.recommended} with the recommended option, ${v.open} open)`).join(' · ')}`;
 }
 
 function offText(ctx) {

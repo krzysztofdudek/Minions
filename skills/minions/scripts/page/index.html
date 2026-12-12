@@ -269,6 +269,7 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .frow:hover { border-color: var(--lit); background: var(--panel2); }
 .frow .ft { min-width: 0; overflow-wrap: anywhere; font-weight: 550; font-size: 14px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .frow .fw { font-size: 12.5px; color: var(--gray); white-space: nowrap; }
+.frow .fread { display: block; margin-top: 4px; min-width: 0; } .frow .fread .ev { white-space: normal; } .frow .fread .ev > span { white-space: normal; }
 .frow .fw b { color: var(--gold); font-weight: 550; }
 .fi.open .stage { margin: 0; max-width: none; padding-bottom: 18px; }
 .fi.open .st-title { margin-top: 12px !important; overflow-wrap: anywhere; }
@@ -1420,9 +1421,10 @@ function stopItems(L) {
   if (!e.on && !sessionLeads(L) && left.length) out.push({ kind: 'stop', id: 'stop-engine', stop: 'engine', title: 'The engine is off, so no work starts', held: left, since: ms(b.engineAt) });
   return out;
 }
+function hardRead(w) { return w.kind === 'question' && w.sifted && w.sifted.reading === 'hard' ? 1 : 0; }
 function turnOrder(a, b) {
   const t = (w) => (isFinite(w.since) ? w.since : Infinity);
-  return (!!b.stop - !!a.stop) || (b.held.length - a.held.length) || (!!b.assumed - !!a.assumed) || (t(a) < t(b) ? -1 : t(a) > t(b) ? 1 : 0);
+  return (hardRead(b) - hardRead(a)) || (!!b.stop - !!a.stop) || (b.held.length - a.held.length) || (!!b.assumed - !!a.assumed) || (t(a) < t(b) ? -1 : t(a) > t(b) ? 1 : 0);
 }
 function healthTiles(M) {
   const h = (M.st.health) || {};
@@ -2091,16 +2093,21 @@ function lookHtmlOf(w) {
   if (!looks.length && !card) return '';
   return '<section class="sec qlooks"><h3 class="lbl">Look at this first</h3><ul class="qlook">' + card + looks.map((l) => lookItem(l, w, exUrl)).join('') + '</ul></section>';
 }
+function readHtml(w) {
+  if (w.kind !== 'question' || !w.sifted) return '';
+  return '<section class="sec" data-k="q-read"><h3 class="lbl">Sifted</h3><p class="cap">' + esc(SIFT_CAP) + '</p>' + siftedList([w.sifted]) + '</section>';
+}
 function stageHtml(w) {
   return '<article class="stage" aria-labelledby="stage-title" data-k="stage">' + boardLine(w) +
     '<div class="st-meta"><span class="fname" data-k="st-name">' + esc(itemName(w)) + '</span><span class="kind">' + KIND[kindOf(w)][0] + '</span>' + (sinceWord(w) ? '<span>' + sinceWord(w) + '</span>' : '') + '<span class="fw">' + waitsWord(w) + '</span></div>' +
     '<h2 class="st-title" id="stage-title" tabindex="-1">' + esc(itemTitle(w)) + '</h2>' +
-    lookHtmlOf(w) + whyHtml(w) + optionsHtml(w) +
+    lookHtmlOf(w) + whyHtml(w) + readHtml(w) + optionsHtml(w) +
     '<p class="mean" data-k="mean"><b>Meanwhile.</b> ' + meanwhileText(w) + '</p>' + sayHtml(w) + '</article>';
 }
 function waitRow(w) {
   const title = '<span class="ft">' + esc(itemTitle(w)) + '</span>';
-  return '<li class="fi"><a class="frow" href="#/turn/' + encodeURIComponent(w.id) + '" data-k="qi-' + esc(w.id) + '"><span class="fname">' + esc(itemName(w)) + '</span>' + (w.boardName ? '<span class="fm"><span class="fb">' + esc(w.boardName) + '</span>' + title + '</span>' : title) + '<span class="fw">' + KIND[kindOf(w)][0].toLowerCase() + ' · ' + waitsWord(w) + '</span></a></li>';
+  const read = w.kind === 'question' && w.sifted ? '<small class="fread" data-k="qi-read">' + ev('sifted', w.sifted.text) + '</small>' : '';
+  return '<li class="fi"><a class="frow" href="#/turn/' + encodeURIComponent(w.id) + '" data-k="qi-' + esc(w.id) + '"><span class="fname">' + esc(itemName(w)) + '</span>' + (w.boardName || read ? '<span class="fm">' + (w.boardName ? '<span class="fb">' + esc(w.boardName) + '</span>' : '') + title + read + '</span>' : title) + '<span class="fw">' + KIND[kindOf(w)][0].toLowerCase() + ' · ' + waitsWord(w) + '</span></a></li>';
 }
 function foldHtml(key, label, rows) {
   const open = S.folds.has(key);
