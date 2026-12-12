@@ -232,7 +232,7 @@
   An option with no act behaves as every option does.
   `accept` names its cards when the question is asked, and picking the option accepts exactly those: a card filed after that is not let in by it.
   A question that closes a plan made without the owner is one question for each tag he plans by (a release, an epic), in the five parts, with `--look plan:<tag>` and options whose acts accept all the proposed cards of the tag, a first part the option names, or none, and with `--nothing-waits`.
-  The board shows each act under its option (`picking it accepts “Invoice page” and “Invoice mail”`), each card named by its own line, and `owner` and `show` print it after the option's line.
+  The board shows each act under its option (`picking it accepts “Invoice page” and “Invoice mail”`), each card named by its own line, and `owner` and `show` print it after the option's line. An option on more than three cards names the first three by their lines and counts the rest (`… and 9 more cards`).
   A question `--to outside` names who is asked (`--who`) and has a default: both are required, and `--who` goes with `outside` only.
   The work goes on with the default.
   Such a question is never counted as waiting on the owner (7.3).
