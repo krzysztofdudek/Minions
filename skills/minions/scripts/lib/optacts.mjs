@@ -40,15 +40,29 @@ const changeWord = (b, id) => {
   const cards = cardsOf(b, b.batches.get(id)?.cards ?? []);
   return cards.length ? `the change to ${cardsWord(cards)}` : 'the change';
 };
-// a restore card's title must differ from the title of another open card, or the duplicate check refuses the second pick: it names the check by its card's words, never by a fixed label
+// a restore card's title must differ from the title of another open card, or the duplicate check refuses the second pick: it names the check by its card's words, never by a fixed label or a label, and counts checks or changes that would read alike
 const titleLine = (c) => (c.plain ? cardLine(c) : lineOf(c.title, 'a card with no title'));
+const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
+const ordinal = (n) => ORDINALS[n - 1] ?? `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`;
+const counted = (alike, id) => {
+  if (alike.length < 2) return '';
+  return `${ordinal([...alike].sort((x, y) => x.no - y.no).findIndex((e) => e.id === id) + 1)} `;
+};
 const checkTitle = (b, id) => {
   const card = b.cards.get(b.probes.get(id)?.card);
-  return card ? `the check on ${titleLine(card)}` : 'the check';
+  if (!card) return 'the check';
+  const alike = [...b.probes.values()].filter((p) => p.card === card.id);
+  return `the ${counted(alike, id)}check on ${titleLine(card)}`;
+};
+const changeWords = (b, batch) => {
+  const cards = cardsOf(b, batch?.cards ?? []);
+  return cards.length ? cardsWord(cards, titleLine) : null;
 };
 const changeTitle = (b, id) => {
-  const cards = cardsOf(b, b.batches.get(id)?.cards ?? []);
-  return cards.length ? `the change to ${cardsWord(cards, titleLine)}` : 'the change';
+  const words = changeWords(b, b.batches.get(id));
+  if (!words) return 'the change';
+  const alike = [...b.batches.values()].filter((x) => changeWords(b, x) === words);
+  return `the ${counted(alike, id)}change to ${words}`;
 };
 const decisionWord = (b, id) => {
   const d = b.decisions.get(id);

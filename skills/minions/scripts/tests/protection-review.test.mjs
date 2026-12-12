@@ -144,6 +144,54 @@ test('the owner\'s pick of the option that restores files the card that puts the
   assert.equal(health(e).value, 0);
 }));
 
+const RESTORE_ASK = ['A check of finished work was taken out: bring it back?', '--context', 'A check that guards finished work was taken out while other work was done.', '--option', 'leave it out => the check stays out', '--option', 'bring it back => a card brings the check back', '--recommend', '2', '--because', 'nothing asked for it', '--nothing-waits'];
+const filedTitles = (e, before) => e.json(['list', 'cards']).cards.slice(before).map((c) => c.title);
+function twoChecksOnOneCard(e) {
+  const dir = path.join(e.dir, '.minions', 'probes');
+  fs.mkdirSync(dir, { recursive: true });
+  for (const f of ['f1.mjs', 'f2.mjs']) fs.writeFileSync(path.join(dir, f), 'process.exit(1)\n');
+  e.ok(['add', 'invoice total', '--plain', 'The invoice total is wrong.', '--kind', 'defect', '--probe', 'node {probes}/f1.mjs', '--words', 'w']);
+  e.ok(['probe', '1', 'node {probes}/f2.mjs']);
+}
+
+test('the owner asks two checks of one card back, one question each: each pick files its own card, and the titles tell the checks apart in words', withEnv({}, (e) => {
+  setup(e);
+  twoChecksOnOneCard(e);
+  for (const p of ['P1', 'P2']) e.ok(['probe', 'retire', p, '--words', 'not needed', '--why', 'not needed']);
+  for (const p of ['P1', 'P2']) e.ok(['ask', ...RESTORE_ASK, '--act', `2 restore ${p}`]);
+  const before = e.json(['list', 'cards']).cards.length;
+  e.ok(['answer', 'Q1', '--pick', '2', '--words', 'bring it back']);
+  const second = e.run(['answer', 'Q2', '--pick', '2', '--words', 'bring this one back too']);
+  assert.equal(second.code, 0, second.all);
+  assert.doesNotMatch(second.all, /not done/);
+  assert.deepEqual(filedTitles(e, before), ['Bring back the first check on “The invoice total is wrong”', 'Bring back the second check on “The invoice total is wrong”']);
+}));
+
+test('the owner asks back what two changes to cards that read alike removed: each pick files its own card, and the titles count the changes', withEnv({}, (e) => {
+  setup(e);
+  commitFile(e.dir, 'tests/b.test.mjs', 'one\ntwo\nthree\nfour\n', 'more tests');
+  landTrimmed(e, 1);
+  landTrimmed(e, 2, 'tests/b.test.mjs');
+  for (const b of ['B1', 'B2']) e.ok(['ask', ...ASK, '--act', `2 restore ${b}`]);
+  const before = e.json(['list', 'cards']).cards.length;
+  e.ok(['answer', 'Q1', '--pick', '2', '--words', 'restore them']);
+  const second = e.run(['answer', 'Q2', '--pick', '2', '--words', 'restore these too']);
+  assert.equal(second.code, 0, second.all);
+  assert.doesNotMatch(second.all, /not done/);
+  assert.deepEqual(filedTitles(e, before), ['Restore the checks that the first change to “The import tests” removed', 'Restore the checks that the second change to “The import tests” removed']);
+}));
+
+test('the owner asks the same check back twice: the second pick files no second card', withEnv({}, (e) => {
+  setup(e);
+  twoChecksOnOneCard(e);
+  e.ok(['probe', 'retire', 'P2', '--words', 'not needed', '--why', 'not needed']);
+  for (let i = 0; i < 2; i++) e.ok(['ask', ...RESTORE_ASK, '--act', '2 restore P2']);
+  const before = e.json(['list', 'cards']).cards.length;
+  e.ok(['answer', 'Q1', '--pick', '2', '--words', 'bring it back']);
+  assert.match(e.ok(['answer', 'Q2', '--pick', '2', '--words', 'bring it back']), /has this title already: "Bring back the second check on “The invoice total is wrong”"/);
+  assert.deepEqual(filedTitles(e, before), ['Bring back the second check on “The invoice total is wrong”']);
+}));
+
 test('the owner\'s keep on a doubted change covers what he was asked about: more removed by the same open batch is judged again', withEnv({}, (e) => {
   setup(e);
   commitFile(e.dir, 'tests/b.test.mjs', 'one\ntwo\nthree\nfour\n', 'more tests');
