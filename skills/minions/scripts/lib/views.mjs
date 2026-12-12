@@ -48,7 +48,7 @@ import { planText, changesText, LEVELS } from './planview.mjs';
 import { treeJson } from './worktree.mjs';
 import { changelogText, groupTitle } from './changelog.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
-import { siftedLines, siftedJson, waitingReadings, siftedMark, questionStatsText } from './sift.mjs';
+import { siftedLines, siftedJson, waitingReadings, siftedMark, questionStatsText, unclearMark, strangerStatsText } from './sift.mjs';
 
 export function refCards(b, ref) {
   const batch = b.batches.get(ref);
@@ -789,6 +789,7 @@ export function cmdShow(ctx) {
       break;
     case 'question':
       out.push(`Q${ent.no} to ${askedTo(ent)}: ${ent.text}`);
+      if (ent.unclear) out.push(unclearMark(ent.unclear));
       if (b.toRewrite(ent)) out.push(`${rewriteText(b, ent)}: the owner does not see it until it is rewritten (${ctx.m} ask … --rewrites Q${ent.no})`);
       else if (b.rewriteWhy(ent)) out.push(`${rewriteText(b, ent)}: nobody wrote it in his, so he sees it in English until it is rewritten (${ctx.m} ask … --rewrites Q${ent.no})`);
       if (ent.rewrites) out.push(`rewrites Q${b.questions.get(ent.rewrites)?.no}`);
@@ -808,7 +809,7 @@ export function cmdShow(ctx) {
       const withdrawn = b.withdrawnOf(ent);
       if (withdrawn) out.push(`withdrawn: ${withdrawn.why}${ent.blocks.length || ent.refs.length ? '; it comes back when a card it holds is reopened' : ''}`);
       out.push(...siftedLines(b, ent.id));
-      json = { ...json, ...(b.siftsOn(ent.id).length ? { sifted: siftedJson(b, ent.id) } : {}), text: ent.text, default: ent.default, options: ent.options, parts: partsJson(b, ent), rewrite: b.toRewrite(ent), rewriteWhy: b.rewriteWhy(ent), rewrites: ent.rewrites ? `Q${b.questions.get(ent.rewrites)?.no}` : null, answer: ent.answer, to: ent.to, who: ent.who, withdrawn: withdrawn?.why ?? null };
+      json = { ...json, ...(b.siftsOn(ent.id).length ? { sifted: siftedJson(b, ent.id) } : {}), text: ent.text, default: ent.default, options: ent.options, parts: partsJson(b, ent), rewrite: b.toRewrite(ent), rewriteWhy: b.rewriteWhy(ent), rewrites: ent.rewrites ? `Q${b.questions.get(ent.rewrites)?.no}` : null, answer: ent.answer, to: ent.to, who: ent.who, withdrawn: withdrawn?.why ?? null, unclear: ent.unclear };
       break;
     case 'agent':
       out.push(`A${ent.no} ${ent.role} on ${b.label(ent.ref)} · ${ent.state} · model ${ent.model ?? '?'} · pid ${ent.pid}${ent.secs != null ? ` · ${secs(ent.secs)}` : ''}`);
@@ -1189,7 +1190,7 @@ export function ownerItems(ctx) {
     const on = (what) => (q.acts ?? []).some((a) => a?.do === what && a.cards?.includes(q.card));
     const tick = q.card && !q.series && on('tick') && on('return') ? ticks.get(q.card) ?? null : null;
     const name = questionName(b, q);
-    items.push({ kind: 'question', item: `Q${q.no}`, label: `Q${q.no}`, name, say: tick ? tickSay(name) : questionSay(name, q.options), tick: tick ? tick.no : null, title: q.text, default: q.default, options: q.options, parts, partLines: parts.complete ? partsLines(b, q) : [], since: q.at, holds: held.length, exhibits: [], ref: q.id, cards: held, by: q.by, card: q.card ? b.cards.get(q.card)?.no ?? null : null, line: `${tick ? `${tick.no} · your tick, asked as Q${q.no}: ` : name === `Q${q.no}` ? `Q${q.no}: ` : `${name} · asked as Q${q.no}: `}${q.text}${q.options.length && !parts.complete ? ` · options: ${q.options.map((o, i) => `${i + 1}) ${o}`).join(' ')}` : ''}${q.default && !parts.complete ? ` (default since ${q.at}: ${q.default})` : ''}${q.blocks.length || q.refs.length ? ` · holds ${holdsText(q.refs, held)}` : ''}${q.remark ? ` · the remark ${q.remark.url} on the pull request of ${b.label(q.remark.batch)}: you answer it there` : ''}`, cmd: `${ctx.m} answer Q${q.no} "…"${q.options.length ? ' --pick <n>' : ''} --words "…"`, remark: q.remark?.url ?? null, ...(sifted ? { sifted, hard: sifted.reading === 'hard' } : {}) });
+    items.push({ kind: 'question', item: `Q${q.no}`, label: `Q${q.no}`, name, say: tick ? tickSay(name) : questionSay(name, q.options), tick: tick ? tick.no : null, title: q.text, default: q.default, options: q.options, parts, partLines: parts.complete ? partsLines(b, q) : [], since: q.at, holds: held.length, exhibits: [], ref: q.id, cards: held, by: q.by, card: q.card ? b.cards.get(q.card)?.no ?? null : null, line: `${tick ? `${tick.no} · your tick, asked as Q${q.no}: ` : name === `Q${q.no}` ? `Q${q.no}: ` : `${name} · asked as Q${q.no}: `}${q.text}${q.options.length && !parts.complete ? ` · options: ${q.options.map((o, i) => `${i + 1}) ${o}`).join(' ')}` : ''}${q.default && !parts.complete ? ` (default since ${q.at}: ${q.default})` : ''}${q.blocks.length || q.refs.length ? ` · holds ${holdsText(q.refs, held)}` : ''}${q.remark ? ` · the remark ${q.remark.url} on the pull request of ${b.label(q.remark.batch)}: you answer it there` : ''}`, cmd: `${ctx.m} answer Q${q.no} "…"${q.options.length ? ' --pick <n>' : ''} --words "…"`, remark: q.remark?.url ?? null, ...(sifted ? { sifted, hard: sifted.reading === 'hard' } : {}), ...(q.unclear ? { unclear: q.unclear } : {}) });
   }
   for (const x of b.prBatches().filter((y) => b.mergeWaitsOnOwner(y) && !b.laterOf(`merge:${y.id}`))) {
     const cards = b.cardsOf(x.active).map((c) => c.no);
@@ -1286,6 +1287,7 @@ export function cmdOwner(ctx) {
   items.forEach((it, i) => {
     ctx.out(`${i + 1}. ${it.line}   → ${it.cmd}`);
     for (const l of it.partLines ?? []) ctx.out(`   ${l}`);
+    if (it.unclear) ctx.out(`   ${unclearMark(it.unclear)}`);
     if (it.sifted) ctx.out(`   ${siftedMark(it.sifted)}`);
     if (it.say.length) ctx.out(`   ${SAYS}${sayLine(it.say)}`);
   });
@@ -1424,6 +1426,7 @@ export async function cmdOwnerWait(ctx) {
     ctx.out(it.kind === 'task' ? `${i + 1}. ${it.line}` : `${i + 1}. ${it.line}   → ${it.cmd}`);
     if (it.kind === 'task' && it.plain) ctx.out(`   ${it.plain}`);
     for (const l of it.partLines ?? []) ctx.out(`   ${l}`);
+    if (it.unclear) ctx.out(`   ${unclearMark(it.unclear)}`);
     if (it.sifted) ctx.out(`   ${siftedMark(it.sifted)}`);
     if (it.say.length) ctx.out(`   ${SAYS}${sayLine(it.say)}`);
   });
@@ -1470,6 +1473,7 @@ export function printStats(ctx, s) {
   ctx.out(`writes: ${kv(s.writes)} · per done card ${num(s.writesPerDoneCard)}`);
   if (s.sift) ctx.out(`decision model: ${num(s.sift.calls)} calls · tokens ${num(s.sift.tokens)} · no answer ${num(s.sift.failed)} · ${Object.entries(s.sift.tasks).map(([k, v]) => `${k} ${num(v.calls)} (${num(v.tokens)} tokens)`).join(' · ')}`);
   if (s.sift?.questions) ctx.out(questionStatsText(s.sift.questions));
+  if (s.sift?.strangers) ctx.out(strangerStatsText(s.sift.strangers));
 }
 
 export function gate(ctx, tag) {
@@ -1837,7 +1841,7 @@ export function boardJson(ctx) {
     merges: merges(b),
     handed: handedList(ctx),
     owed: openDuties(b).map((d) => dutyJson(b, d)),
-    waiting: ownerItems(ctx).map(({ kind, item, label, name, say, tick, title, default: def, options, parts, sifted, since, holds, exhibits, ref, cards, by, card, url, base, look, lookParts: seen, why, plains, touches, branch, links, needs, waitsFor, cause }) => ({ kind, item, label, name, say, tick, title, default: def, options, ...(kind === 'question' ? { parts, ...(sifted ? { sifted } : {}) } : {}), since, holds, exhibits, ref, cards, by, card, ...(kind === 'merge' ? { url, base, look, lookParts: seen } : {}), ...(kind === 'idea' ? { why, plains } : {}), ...(kind === 'change' ? { touches } : {}), ...(kind === 'look' ? { branch, links } : {}), ...(kind === 'reprove' ? { needs, waitsFor, cause } : {}) })),
+    waiting: ownerItems(ctx).map(({ kind, item, label, name, say, tick, title, default: def, options, parts, sifted, unclear, since, holds, exhibits, ref, cards, by, card, url, base, look, lookParts: seen, why, plains, touches, branch, links, needs, waitsFor, cause }) => ({ kind, item, label, name, say, tick, title, default: def, options, ...(kind === 'question' ? { parts, ...(sifted ? { sifted } : {}), ...(unclear ? { unclear } : {}) } : {}), since, holds, exhibits, ref, cards, by, card, ...(kind === 'merge' ? { url, base, look, lookParts: seen } : {}), ...(kind === 'idea' ? { why, plains } : {}), ...(kind === 'change' ? { touches } : {}), ...(kind === 'look' ? { branch, links } : {}), ...(kind === 'reprove' ? { needs, waitsFor, cause } : {}) })),
     agents: [...b.agents.values()].filter((a, i, all) => a.state === 'running' || i >= all.length - 20).map((a) => {
       const alive = a.state === 'running' && pidAlive(a.pid);
       return {
@@ -1902,6 +1906,10 @@ function creditJson(b) {
 }
 
 function siftWhat(b, e) {
+  if (e.task === 'stranger') {
+    const card = b.cards.get(e.on);
+    return `a question to the owner${card ? ` about card ${card.no}` : ''} before it was filed${e.unclear?.length ? `, and read ${e.unclear.join(', ')} as hard to follow: it was refused` : ''}`;
+  }
   const on = b.cards.get(e.on) ?? b.changes.get(e.on);
   const what = on ? (on.kind_ === 'change' ? `C${on.no}` : `${on.kind === 'requirement' ? 'requirement' : 'card'} ${on.no}`) : String(e.on ?? '').replace(/^source:/, '');
   return e.file ? `${what} against ${e.file}` : what;
