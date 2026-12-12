@@ -145,6 +145,25 @@ test('a passed CI run writes one report of every job, each test once, and exits 
   });
 });
 
+test('a passed CI run keeps every test of its report, names with a > sign or with quotes among them', onPosix, () => {
+  const suite = `<testsuites>
+<testcase name="deliver.&lt;name> and push" classname="board"/>
+<testcase name='say "hi" &amp; go' classname="board"/>
+<testcase name="a &quot;b&quot; &gt; c" classname="board"><skipped/></testcase>
+<testcase name="last" classname="board"/>
+</testsuites>`;
+  withGh([{ databaseId: 42, status: 'completed', conclusion: 'success' }], { 'junit-dev-container': { 'junit-suite.xml': suite } }, (ctx) => {
+    const r = fetch(ctx, [COMMIT, 'junit.xml']);
+    assert.equal(r.status, 0, r.stderr);
+    assert.deepEqual(parseJunit(fs.readFileSync(path.join(ctx.cwd, 'junit.xml'), 'utf8')), [
+      { name: 'board > deliver.<name> and push', outcome: 'passed' },
+      { name: 'board > say "hi" & go', outcome: 'passed' },
+      { name: 'board > a "b" > c', outcome: 'skipped' },
+      { name: 'board > last', outcome: 'passed' },
+    ]);
+  });
+});
+
 test('a CI run that did not pass still writes its report, shows the failed test, and exits 1 with one plain line', onPosix, () => {
   const artifacts = { 'junit-dev-container': { 'junit-suite.xml': '<testsuites><testsuite name="s"><testcase name="fine"/><testcase name="broken"><failure message="x"/></testcase></testsuite></testsuites>' } };
   withGh([{ databaseId: 42, status: 'completed', conclusion: 'failure' }], artifacts, (ctx) => {

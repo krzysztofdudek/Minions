@@ -59,7 +59,8 @@ const FAIL_WORDS = /^(failed|fail|failure|error|errored|broken)$/i;
 export function parseJunit(text) {
   const xml = String(text).replace(/<!--[\s\S]*?-->/g, '').replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, '');
   const tests = [];
-  const re = /<testcase\b([^>]*?)(\/?)>/g;
+  // a > sign may stand inside a quoted attribute value: Node's reporter writes it unescaped in a test's name
+  const re = /<testcase\b((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>/g;
   let m;
   while ((m = re.exec(xml))) {
     const a = attrs(m[1]);
@@ -135,6 +136,14 @@ export function parseLines(text) {
 
 const READER_NAMES = { junit: 'JUnit', tap: 'TAP' };
 
+function removeReport(file) {
+  try {
+    fs.rmSync(file, { force: true });
+  } catch {
+    // the outcomes are read already: a report that cannot be removed stays where it is
+  }
+}
+
 // read after the check's command ended, in the folder it ran in, before that folder is removed: a report file older than the run is not this run's
 export function readOutcomes(reader, { cwd, started, env, shell }) {
   if (!reader) return {};
@@ -166,6 +175,8 @@ export function readOutcomes(reader, { cwd, started, env, shell }) {
     text = fs.readFileSync(file, 'utf8');
   } catch (e) {
     return { testsNote: `no test outcomes: the ${kind} report ${reader.file} could not be read: ${e.message}` };
+  } finally {
+    removeReport(file);
   }
   tests = reader.how === 'junit' ? parseJunit(text) : parseTap(text);
   if (!tests.length) return { testsNote: `no test outcomes: the ${kind} report ${reader.file} holds no test` };
