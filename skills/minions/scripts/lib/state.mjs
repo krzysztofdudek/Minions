@@ -2541,6 +2541,14 @@ function markBuiltToEarlier(b, req, was, e) {
   }
 }
 
+// a card built to the text its requirement had just before its criteria went is built to the text as it reads now; one built to an earlier text still is
+function carryBuiltTo(b, req, was) {
+  for (const c of b.cards.values()) {
+    const t = c.builtTo?.[req.id];
+    if (t && t.text === was) c.builtTo[req.id] = { ...t, text: agreedText(req) };
+  }
+}
+
 function backInReady(b, c) {
   if (c && !c.landed && !c.done && !b.inOpenBatch(c)) c.builtTo = null;
 }
@@ -2653,12 +2661,13 @@ const HANDLERS = {
     pinAgreed(c, e);
     if (was != null && c.kind === 'requirement' && agreedText(c) !== was) {
       const keys = AGREED_PARTS.filter((k) => k in e.set);
+      // the requirements under a holder carry what its criteria said: its criteria going does not turn them, or what was built under it, back
+      if (e.carriedBelow) carryBuiltTo(b, c, was);
       if (e.keeps && c.accepted && c.agreed) {
         const parts = { ...c.agreed.parts, ...agreedParts(c, keys) };
         c.agreed = { ...c.agreed, text: agreedText(parts), parts, kept: { by: e.by, n: e.n, at: e.at } };
         return;
       }
-      // the requirements under a holder carry what its criteria said: its criteria going does not turn them, or what was built under it, back
       if (!e.carriedBelow) markBuiltToEarlier(b, c, was, e);
       c.cutDone = null;
       if (e.by === 'owner' || e.filing) {

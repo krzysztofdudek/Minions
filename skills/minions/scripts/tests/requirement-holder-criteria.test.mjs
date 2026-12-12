@@ -68,3 +68,17 @@ test('an agent\'s proposal to take every criterion off a holder carries the same
   assert.doesNotMatch(e.ok(['show', '3']), /built to the earlier text/);
   assert.doesNotMatch(e.ok(['show', '2']), /requirement: stale/);
 }));
+
+test('a finished card under a holder, confirmed to the text its requirement had before, is not marked to an earlier text again when the owner takes every criterion off', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  tree(e);
+  e.ok(['edit', '1', '--plain', 'Each invoice shows its tax, rounded.', '--words', 'the owner rewords it']);
+  assert.match(e.ok(['show', '3']), /built to the earlier text of requirement 1/);
+  e.ok(['confirm', '3', '--note', 'the line still shows the rounded tax', '--by', 'checker']);
+  e.ok(['accept', '2', '--words', 'still right']);
+  assert.doesNotMatch(e.ok(['show', '3']), /built to the earlier text/);
+  e.ok(['edit', '1', '--replace-c', '', '--words', 'the owner takes the criterion off']);
+  assert.match(e.ok(['show', '1']), /holds 1 agreed requirement/);
+  assert.doesNotMatch(e.ok(['show', '3']), /built to the earlier text/);
+  assert.doesNotMatch(e.ok(['show', '2']), /requirement: stale/);
+}));
