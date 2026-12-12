@@ -1,7 +1,7 @@
 import { OUTPUTS } from './agentlog.mjs';
 import { parseEntry } from './agents.mjs';
 import { canonTag, tagProblem } from './tags.mjs';
-import { RETIRED } from './presets.mjs';
+import { OLDER_PRESET_TABLES, OLDER_PRESET_WORDS, RETIRED } from './presets.mjs';
 
 export const PRESETS = {
   fast: { routine: 'none', standard: 'none', critical: 'before' },
@@ -163,8 +163,9 @@ export function isOwnerOnlyKey(key) {
 }
 
 export class Config {
-  constructor(raw) {
+  constructor(raw, history = []) {
     this.raw = raw;
+    this.history = history;
   }
   get(key) {
     if (key === 'land.check') return this.landCheck();
@@ -237,9 +238,21 @@ export class Config {
   deliversAnyPr() {
     return this.get('deliver') === 'pr' || Object.entries(this.raw).some(([k, e]) => /^deliver\.(?!remote$)/.test(k) && e.value === 'pr');
   }
-  // a line a preset wrote names it in the record: one without the name is the owner's, except a default presets shipped before (RETIRED), which a board still holding takes the current default for
+  // his words in the last set make a line his: a line a preset named, one with no words, one with only words from OLDER_PRESET_WORDS, a default presets shipped before (RETIRED) and one an older preset wrote in its own call are replaced
   ownChoice(key) {
-    return this.has(key) && !this.raw[key].preset && !RETIRED.includes(this.raw[key].value);
+    return this.has(key) && !this.raw[key].preset && !!this.raw[key].words && !OLDER_PRESET_WORDS.includes(this.raw[key].words) && !RETIRED.includes(this.raw[key].value) && !this.fromPresetCall(key);
+  }
+  // an older version wrote its table in its own call, with the owner's words of that call and no mark: the call set the role's runner (command, usage, output, session), then the table's lines, one record after another with the same words. Such a line holds a value of its older table; a set of his with the same words gives a value no table holds, so it stays his. Nothing here reads the clock: a time window would split a long call and take a quick set for part of one
+  fromPresetCall(key) {
+    const line = this.raw[key];
+    const [, role, difficulty] = key.split('.');
+    if (!OLDER_PRESET_TABLES[difficulty]?.includes(line.value)) return false;
+    const end = this.history.findLastIndex((e) => e.key === key && e.n === line.n);
+    const begin = this.history.findLastIndex((e, i) => i < end && e.key === `runner.${role}.cmd`);
+    if (end < 0 || begin < 0) return false;
+    const call = this.history.slice(begin, end + 1);
+    const runnerLines = ['usage', 'output', 'session'].every((k) => call.some((e) => e.key === `runner.${role}.${k}`));
+    return runnerLines && call.length === line.n - call[0].n + 1 && call.every((e) => e.words === line.words && !e.preset);
   }
   review(cls) {
     return this.get(`review.${cls}`);
