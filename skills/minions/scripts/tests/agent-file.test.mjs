@@ -56,18 +56,16 @@ async function untilAgentsEnd(e) {
   }
 }
 
-test('a start file an older version left is removed once its agent is no longer running, and the end keeps its usage', withEnv({}, async (e) => {
+test('a start file an older version left is removed once its agent is no longer running, and the end is recorded as done', withEnv({}, async (e) => {
   const started = path.join(e.base, 'started');
   const go = path.join(e.base, 'go');
   const worker = script(e, 'worker.mjs', `import fs from 'node:fs';
 fs.writeFileSync(${JSON.stringify(started)}, 'x');
 const end = Date.now() + ${PATIENCE};
 while (!fs.existsSync(${JSON.stringify(go)}) && Date.now() < end) await new Promise((r) => setTimeout(r, 100));
-console.log(JSON.stringify({ usage: { input_tokens: 10, output_tokens: 3 } }));
 `);
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'runner.worker.cmd', `${worker} {prompt}`, '--words', 'use the script']);
-  e.ok(['set', 'runner.worker.usage', 'claude-json', '--words', 'count']);
   e.ok(['engine', 'on', '--words', 'drive']);
   e.ok(['tag', 'feature:work', '--title', 'The work', '--words', 'the work is on']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
@@ -97,7 +95,5 @@ console.log(JSON.stringify({ usage: { input_tokens: 10, output_tokens: 3 } }));
   e.ok(['_engine', '--once']);
   const ended = e.events().find((x) => x.do === 'agent.end');
   assert.equal(ended.state, 'done');
-  assert.equal(ended.usage.input, 10);
-  assert.equal(ended.usage.output, 3);
   await untilAgentsEnd(e);
 }));

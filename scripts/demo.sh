@@ -172,18 +172,11 @@ wt=$(printf '%s\n' "$out" | sed -n 's/.*"worktree":"\([^"]*\)".*/\1/p')
 work "$wt" src/clients-search.js 'export const search = (clients, text) => clients.filter((c) => c.name.toLowerCase().includes(text.toLowerCase()));' "$D: search finds clients by part of the name"
 
 cat > "$tmp/agent.mjs" <<'JS'
-const say = (text) => [{ type: 'assistant', message: { content: [{ type: 'text', text }] } }];
-let calls = 0;
-const use = (name, input, output) => {
-  const id = `toolu_demo_${++calls}`;
-  return [
-    { type: 'assistant', message: { content: [{ type: 'tool_use', id, name, input }] } },
-    { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: output }] } },
-  ];
-};
+const say = (text) => [text];
+const use = (name, input, output) => [`${name} ${Object.values(input).join(' ')}`, ...output.split('\n').filter(Boolean)];
 const bash = (command, output) => use('Bash', { command }, output);
 const start = [
-  [{ type: 'system', subtype: 'init', cwd: process.cwd(), tools: ['Bash', 'Read', 'Edit'] }],
+  ['Starting on batch B2 in its own checkout.'],
   say('I will read the brief and the cards of the batch first.'),
   bash('minions brief B2', '# Worker brief · batch B2\n1 card in clients'),
   bash('git status --short', ''),
@@ -207,10 +200,9 @@ const steps = [
   bash('node --test', 'tests 12 of 12 passed'),
   say('Checking a name with an accent: Łódź Joinery.'),
   bash('minions run fast', 'minions · R7 fast green · 1 s'),
-  [{ type: 'rate_limit_event', rate_limit_info: { status: 'allowed' } }],
   say('Writing the report for the batch.'),
 ];
-const print = (lines) => lines.forEach((l) => console.log(JSON.stringify(l)));
+const print = (lines) => lines.forEach((l) => console.log(l));
 start.forEach(print);
 let i = 0;
 const tick = () => {
@@ -222,7 +214,6 @@ tick();
 JS
 m set wip 2 >/dev/null
 m set runner.worker.cmd "node \"$tmp/agent.mjs\" {prompt}" --words "A stand-in worker for the demo: it only prints lines." >/dev/null
-m set runner.worker.output claude-stream --words "Read the stand-in's lines as a stream." >/dev/null
 
 echo "board: $repo"
 if [ -n "$allow" ]; then

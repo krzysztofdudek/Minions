@@ -58,8 +58,6 @@ const FIXED = {
   'dispatch.bring': { def: false, type: 'bool' },
   shell: { def: null },
   'budget.agents.day': { type: 'num' },
-  'budget.tokens.day': { type: 'num' },
-  'budget.usd.day': { type: 'num' },
   'credit.pause': { def: 30, type: 'int' },
   'remote.pause': { def: 5, type: 'int' },
   'remote.timeout': { def: 60, type: 'int' },
@@ -89,7 +87,7 @@ const PATTERNS = [
   [/^models\.(worker|reviewer|lead)\.(routine|standard|critical)$/, {}],
   [/^agents\.(worker|reviewer|lead)\.(mechanical|ordinary|hard|hardest)$/, { entry: true }],
   [/^runner\.(worker|reviewer|lead)\.cmd$/, {}],
-  [/^runner\.(worker|reviewer|lead)\.usage$/, { def: 'none', values: ['claude-json', 'codex-jsonl', 'copilot-file', 'none'] }],
+  [/^runner\.(worker|reviewer|lead)\.usage$/, { def: 'none', values: ['none'] }],
   [/^runner\.(worker|reviewer|lead)\.output$/, { def: 'text', values: OUTPUTS }],
   [/^runner\.(worker|reviewer|lead)\.timeout$/, { def: 7200, type: 'int' }],
   [/^runner\.(worker|reviewer|lead)\.session$/, { def: 'local', values: ['local', 'remote'] }],
@@ -120,7 +118,14 @@ export function keySpec(key) {
   return null;
 }
 
+// settings the tool no longer has, each with the plain reason it is refused: T3 runners report no usage, so a limit on it would never act
+const RETIRED_SETTINGS = new Map([
+  ['budget.tokens.day', 'budget.tokens.day is not a setting any more: T3 runners report no usage, so a daily limit on tokens could never stop an agent'],
+  ['budget.usd.day', 'budget.usd.day is not a setting any more: T3 runners report no usage, so a daily limit on spending could never stop an agent'],
+]);
+
 export function parseValue(key, raw) {
+  if (RETIRED_SETTINGS.has(key)) return { error: RETIRED_SETTINGS.get(key) };
   const spec = keySpec(key);
   if (!spec) return { error: `there is no setting ${key}` };
   let v = raw;
@@ -259,7 +264,7 @@ export class Config {
   }
   effective() {
     const old = ['land.probes', 'checkpoint.check'].filter((k) => !(k in this.raw));
-    const keys = new Set([...Object.keys(FIXED).filter((k) => !old.includes(k)), ...Object.keys(this.raw), ...this.checks().map((c) => `checks.${c.name}.when`)]);
+    const keys = new Set([...Object.keys(FIXED).filter((k) => !old.includes(k)), ...Object.keys(this.raw).filter((k) => !RETIRED_SETTINGS.has(k)), ...this.checks().map((c) => `checks.${c.name}.when`)]);
     const out = {};
     for (const k of [...keys].sort()) out[k] = this.get(k);
     return out;

@@ -17,8 +17,7 @@ import { spawnSync } from 'node:child_process';
 const label = process.argv[2].match(/brief ([BVL]\\d+)/)[1];
 const flag = path.join(process.env.MINIONS_ROOT, '..', 'out-of-credit');
 if (fs.existsSync(flag)) {
-  console.log(JSON.stringify({ type: 'assistant', message: { content: [{ type: 'text', text: ${JSON.stringify(CLAUDE_SAID)} }] } }));
-  console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: true, result: ${JSON.stringify(CLAUDE_SAID)} }));
+  console.log(JSON.stringify({ status: 'failed', error: ${JSON.stringify(CLAUDE_SAID)} }));
   process.exit(1);
 }
 const gate = path.join(process.env.MINIONS_ROOT, '..', 'gate');
@@ -48,7 +47,7 @@ async function settle(e, ms = PATIENCE) {
 function setup(e) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'worker.mjs', WORKER)} {prompt}`, '--words', 'use the script']);
-  e.ok(['set', 'runner.worker.output', 'claude-stream', '--words', 'w']);
+  e.ok(['set', 'runner.worker.output', 't3-json', '--words', 'w']);
   e.ok(['set', 'runner.worker.limit', PRESETS.t3.limit, '--words', 'w']);
   e.ok(['set', 'attempts', '1', '--words', 'w']);
   e.ok(['engine', 'on', '--words', 'drive']);
@@ -72,10 +71,7 @@ test('credit: a runner set up without the limit setting takes the one of T3 when
   e.ok(['set', 'runner.worker.cmd', 'agent {prompt}', '--words', 'w']);
   assert.doesNotMatch(e.ok(['runner']), /limit/);
   const limit = () => e.json(['runner']).runners.worker.limit;
-  e.ok(['set', 'runner.worker.output', 'claude-stream', '--words', 'w']);
-  assert.equal(limit(), null);
   e.ok(['set', 'runner.worker.output', 'text', '--words', 'w']);
-  e.ok(['set', 'runner.worker.usage', 'claude-json', '--words', 'w']);
   assert.equal(limit(), null);
   e.ok(['set', 'runner.worker.output', 't3-json', '--words', 'w']);
   assert.equal(limit(), PRESETS.t3.limit);
@@ -89,14 +85,14 @@ test('credit: only the platform\'s own final answer in a log counts, not what th
     fs.writeFileSync(file, lines.map((l) => (typeof l === 'string' ? l : JSON.stringify(l))).join('\n') + '\n');
     return limitInLog(file, { output, usage: 'none', limit: PRESETS.t3.limit });
   };
-  const quoted = { type: 'user', message: { content: [{ type: 'tool_result', content: CLAUDE_SAID }] } };
-  const result = (is_error, said) => ({ type: 'result', is_error, result: said });
-  assert.equal(read('claude-stream', quoted, result(true, CLAUDE_SAID)), CLAUDE_SAID);
-  assert.equal(read('claude-stream', quoted, result(true, '')), null);
-  assert.equal(read('claude-stream', quoted, result(false, CLAUDE_SAID)), null);
-  assert.equal(read('claude-stream', quoted), null);
-  assert.equal(read('claude-stream', CLAUDE_SAID), CLAUDE_SAID);
-  assert.equal(read('claude-stream', { type: 'x', pad: CLAUDE_SAID + 'x'.repeat(2 * 1024 * 1024) }, result(true, CLAUDE_SAID)), CLAUDE_SAID);
+  const quoted = { status: 'running', threadId: 'th1', reply: CLAUDE_SAID };
+  const final = (error) => ({ status: 'failed', threadId: 'th1', error });
+  assert.equal(read('t3-json', quoted, final(CLAUDE_SAID)), CLAUDE_SAID);
+  assert.equal(read('t3-json', quoted, final('')), null);
+  assert.equal(read('t3-json', quoted, { status: 'completed', threadId: 'th1', reply: CLAUDE_SAID }), null);
+  assert.equal(read('t3-json', quoted), null);
+  assert.equal(read('t3-json', CLAUDE_SAID), CLAUDE_SAID);
+  assert.equal(read('t3-json', { type: 'x', pad: CLAUDE_SAID + 'x'.repeat(2 * 1024 * 1024) }, final(CLAUDE_SAID)), CLAUDE_SAID);
   assert.equal(read('t3-json', JSON.stringify({ status: 'failed', reply: null, error: T3_SAID }, null, 2)), 'Claude API rate limit reached. Try again later.');
   assert.equal(read('t3-json', { status: 'failed', reply: CLAUDE_SAID, error: 'the thread was interrupted' }), null);
   assert.equal(read('t3-json', 'Claude API rate limit reached. Try again later.'), 'Claude API rate limit reached. Try again later.');

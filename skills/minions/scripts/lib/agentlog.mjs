@@ -5,75 +5,6 @@ export const LIMIT = 500;
 
 const obj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const str = (v) => (typeof v === 'string' ? v : '');
-const num = (v) => (Number.isFinite(v) ? v : 0);
-const firstLine = (v) => cut(str(v).split('\n').map((l) => l.trim()).find(Boolean) ?? '', 200);
-
-const tokens = (u) => `${num(u.input_tokens) + num(u.cache_creation_input_tokens) + num(u.cache_read_input_tokens)} in, ${num(u.output_tokens)} out`;
-
-function toolText(input) {
-  if (!obj(input)) return '';
-  return [input.command, input.file_path, input.pattern, input.path, input.notebook_path, input.url, input.description].map(str).find(Boolean) ?? '';
-}
-
-function resultText(content) {
-  if (Array.isArray(content)) return content.map((b) => str(b?.text)).filter(Boolean).join('\n');
-  return str(content);
-}
-
-function claudeSaid(block) {
-  if (block?.type === 'text') return str(block.text).trim() ? [['says', '', block.text]] : [];
-  if (block?.type === 'tool_use') return [['does', str(block.name), toolText(block.input)]];
-  if (block?.type === 'thinking' || block?.type === 'redacted_thinking') return [];
-  return [['other', str(block?.type), '']];
-}
-
-function claudeGot(block) {
-  if (block?.type === 'tool_result') return ['gets', '', firstLine(resultText(block.content))];
-  return ['other', 'user', firstLine(block?.text)];
-}
-
-function claude(o) {
-  const content = o.message?.content;
-  if (o.type === 'assistant' && Array.isArray(content)) return content.flatMap(claudeSaid);
-  if (o.type === 'user' && Array.isArray(content) && content.length) return content.map(claudeGot);
-  if (o.type === 'result') {
-    const figures = [
-      Number.isFinite(o.duration_ms) ? `${Math.round(o.duration_ms / 1000)} s` : '',
-      obj(o.usage) ? tokens(o.usage) : '',
-      Number.isFinite(o.total_cost_usd) ? `$${Math.round(o.total_cost_usd * 10000) / 10000}` : '',
-    ].filter(Boolean).join(' · ');
-    return [['ends', figures, str(o.result) || str(o.subtype)]];
-  }
-  return [['other', str(o.type), str(o.subtype), true]];
-}
-
-const CODEX_SERVICE = new Set(['thread.started', 'turn.started', 'item.started', 'item.updated']);
-
-function codex(o) {
-  const item = obj(o.item) ? o.item : {};
-  if (o.type === 'item.completed') {
-    const type = str(item.type) || str(item.item_type);
-    if (type === 'agent_message') return [['says', '', str(item.text)]];
-    if (type === 'reasoning') return [];
-    if (type === 'command_execution') {
-      const output = firstLine(str(item.aggregated_output) || str(item.output));
-      const does = ['does', 'command', str(item.command)];
-      return output ? [does, ['gets', '', output]] : [does];
-    }
-    if (type === 'file_change') {
-      const files = Array.isArray(item.changes) ? item.changes.map((c) => str(c?.path)).filter(Boolean).join(', ') : str(item.path);
-      return [['does', 'file_change', files]];
-    }
-    return [['other', type || o.type, '']];
-  }
-  if (o.type === 'turn.completed') return [['ends', obj(o.usage) ? tokens({ input_tokens: o.usage.input_tokens, output_tokens: o.usage.output_tokens }) : '', '']];
-  return [['other', str(o.type), firstLine(o.message) || firstLine(o.error?.message) || firstLine(item.command), CODEX_SERVICE.has(o.type)]];
-}
-
-function copilot(o) {
-  return [['other', str(o.type) || str(o.event), firstLine([o.content, o.text, o.message].find((v) => str(v)))]];
-}
-
 function t3(o) {
   if (!['threadId', 'runId', 'status', 'reply', 'error'].some((k) => k in o)) return [['other', '', '']];
   if ((str(o.runId) || str(o.threadId)) && ['running', 'waiting'].includes(str(o.status)) && !str(o.reply) && !o.error) return [['other', `${str(o.runId) ? `run ${o.runId}` : `thread ${o.threadId}`} · ${o.status}`, '']];
@@ -82,7 +13,7 @@ function t3(o) {
   return [['ends', title, str(o.reply) || error]];
 }
 
-const READERS = { 'claude-stream': claude, 'codex-jsonl': codex, 'copilot-jsonl': copilot, 't3-json': t3 };
+const READERS = { 't3-json': t3 };
 const WHOLE = new Set(['t3-json']);
 
 function parses(text) {

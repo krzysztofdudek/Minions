@@ -2,93 +2,41 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, tmpDir, PATIENCE } from './helpers.mjs';
+import { withEnv, script, tmpDir, SCRIPT, PATIENCE } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 import { OUTPUTS, readMessages, printMessage, lastLine } from '../lib/agentlog.mjs';
-import { readUsage } from '../lib/runners.mjs';
 import { PRESETS } from '../lib/presets.mjs';
 
 const jsonl = (...lines) => lines.map((l) => (typeof l === 'string' ? l : JSON.stringify(l))).join('\n') + '\n';
 const brief = (items) => items.map((m) => [m.line, m.kind, m.title, m.text]);
-const assistant = (...content) => ({ type: 'assistant', message: { content, usage: { input_tokens: 999, output_tokens: 999 } } });
-const got = (content) => ({ type: 'user', message: { content: [{ type: 'tool_result', content }] } });
-const bash = (command) => ({ type: 'tool_use', name: 'Bash', input: { command } });
-const words = (text) => ({ type: 'text', text });
 
-const CLAUDE = jsonl(
-  { type: 'system', subtype: 'init', session_id: 's' },
-  assistant({ type: 'thinking', thinking: 'hm' }),
-  assistant(words('I will run the check.'), bash('minions run fast')),
-  got('minions · R7 fast green · 1 s\nsecond line'),
-  assistant({ type: 'tool_use', name: 'Read', input: { file_path: '/w/a.js' } }, { type: 'tool_use', name: 'Grep', input: { pattern: 'total', path: 'src' } }),
-  got([{ type: 'text', text: 'x'.repeat(300) }]),
-  { type: 'rate_limit_event' },
-  { type: 'result', subtype: 'success', result: 'ready', duration_ms: 41200, usage: { input_tokens: 10, cache_creation_input_tokens: 2, cache_read_input_tokens: 3, output_tokens: 4 }, total_cost_usd: 0.0123456 },
+const T3 = jsonl(
+  { threadId: 'th1', runId: 'r1', status: 'running' },
+  { threadId: 'th1', runId: 'r1', status: 'completed', reply: 'The check is green.' },
 );
 
-test('claude-stream: says, does, gets, ends and other, each with its line and raw line; thinking is left out', () => {
-  const { items, next, more } = readMessages('claude-stream', CLAUDE);
-  assert.equal(next, 8);
-  assert.equal(more, false);
+test('t3-json: a run still going is other, its end is ends with the status, the thread and the reply; each message keeps its raw line', () => {
+  const { items, next, more } = readMessages('t3-json', T3);
+  assert.deepEqual([next, more], [2, false]);
   assert.deepEqual(brief(items), [
-    [1, 'other', 'system', 'init'],
-    [3, 'says', '', 'I will run the check.'],
-    [3, 'does', 'Bash', 'minions run fast'],
-    [4, 'gets', '', 'minions · R7 fast green · 1 s'],
-    [5, 'does', 'Read', '/w/a.js'],
-    [5, 'does', 'Grep', 'total'],
-    [6, 'gets', '', 'x'.repeat(199) + '…'],
-    [7, 'other', 'rate_limit_event', ''],
-    [8, 'ends', '41 s · 15 in, 4 out · $0.0123', 'ready'],
+    [1, 'other', 'run r1 · running', ''],
+    [2, 'ends', 'completed · thread th1', 'The check is green.'],
   ]);
-  const raw = CLAUDE.split('\n');
+  const raw = T3.split('\n');
   for (const m of items) assert.equal(m.raw, raw[m.line - 1]);
-  assert.deepEqual(items.filter((m) => m.service).map((m) => m.line), [1, 7]);
-  assert.ok(items.every((m) => typeof m.service === 'boolean'));
 });
 
-test('service rows: a line of the stream that is no message and no tool call is marked, whatever its type; other rows are not', () => {
-  const log = jsonl({ type: 'system', subtype: 'status' }, { type: 'stream_event', event: { type: 'message_delta', usage: { output_tokens: 12 } } }, { type: 'something_new' }, { type: 'user', message: { content: [{ type: 'text', text: 'go on' }] } }, assistant({ type: 'server_tool_use' }), 'not json {');
-  assert.deepEqual(readMessages('claude-stream', log).items.map((m) => [m.line, m.kind, m.service]), [[1, 'other', true], [2, 'other', true], [3, 'other', true], [4, 'other', false], [5, 'other', false], [6, 'other', false]]);
-  const codex = jsonl({ type: 'thread.started' }, { type: 'turn.started' }, { type: 'item.started', item: { type: 'command_execution', command: 'ls' } }, { type: 'error', message: 'stream lost' }, { type: 'item.completed', item: { type: 'todo_list' } });
-  assert.deepEqual(readMessages('codex-jsonl', codex).items.map((m) => [m.line, m.service]), [[1, true], [2, true], [3, true], [4, false], [5, false]]);
-  for (const reader of ['copilot-jsonl', 'text']) assert.ok(readMessages(reader, jsonl({ type: 'system' }, 'plain')).items.every((m) => m.service === false));
+test('t3-json: an end that failed shows its error as its text', () => {
+  const log = jsonl({ status: 'failed', error: "the agent's turn was cut short: failed" });
+  assert.deepEqual(brief(readMessages('t3-json', log).items), [[1, 'ends', 'failed', "the agent's turn was cut short: failed"]]);
 });
 
-test('codex-jsonl: agent messages, commands with their output, file changes, the turn; reasoning is left out', () => {
-  const log = jsonl(
-    { type: 'thread.started', thread_id: 't' },
-    { type: 'turn.started' },
-    { type: 'item.completed', item: { type: 'reasoning', text: 'hm' } },
-    { type: 'item.completed', item: { type: 'agent_message', text: 'Running the tests.' } },
-    { type: 'item.completed', item: { type: 'command_execution', command: 'node --test', aggregated_output: 'ok 1\nok 2\n' } },
-    { type: 'item.completed', item: { type: 'command_execution', command: 'true' } },
-    { type: 'item.completed', item: { type: 'file_change', changes: [{ path: 'src/a.js' }, { path: 'src/b.js' }] } },
-    { type: 'error', message: 'stream lost' },
-    { type: 'turn.completed', usage: { input_tokens: 5, output_tokens: 2 } },
-  );
-  assert.deepEqual(brief(readMessages('codex-jsonl', log).items), [
-    [1, 'other', 'thread.started', ''],
-    [2, 'other', 'turn.started', ''],
-    [4, 'says', '', 'Running the tests.'],
-    [5, 'does', 'command', 'node --test'],
-    [5, 'gets', '', 'ok 1'],
-    [6, 'does', 'command', 'true'],
-    [7, 'does', 'file_change', 'src/a.js, src/b.js'],
-    [8, 'other', 'error', 'stream lost'],
-    [9, 'ends', '5 in, 2 out', ''],
-  ]);
+test('service rows: no reader that is left marks one, so every message has service false', () => {
+  const log = jsonl({ type: 'system', subtype: 'init' }, { threadId: 't', status: 'running' }, 'not json {');
+  for (const reader of OUTPUTS) assert.ok(readMessages(reader, log).items.every((m) => m.service === false), reader);
 });
 
-test('copilot-jsonl: every line is other, named by type or event, with the text it carries; text: each line as it is', () => {
-  const log = jsonl({ type: 'message', content: 'hello\nthere' }, { event: 'tool', text: 'ls' }, { type: 'x', message: 'm' }, { type: 'done', content: { deep: 1 } }, { n: 1 });
-  assert.deepEqual(brief(readMessages('copilot-jsonl', log).items), [
-    [1, 'other', 'message', 'hello'],
-    [2, 'other', 'tool', 'ls'],
-    [3, 'other', 'x', 'm'],
-    [4, 'other', 'done', ''],
-    [5, 'other', '', '{"n":1}'],
-  ]);
+test('text: each line as it is, a line of JSON too', () => {
   assert.deepEqual(brief(readMessages('text', '$ ls\n\n{"type":"result"}\n').items), [
     [1, 'other', '', '$ ls'],
     [2, 'other', '', ''],
@@ -107,17 +55,17 @@ test('readers: a broken line is other with the line as text, an empty log has no
 });
 
 test('readers: after reads from the next line, an answer holds at most its limit and splits no line, a half-written line waits for its end', () => {
-  const log = jsonl(assistant(words('one')), assistant(words('two'), bash('b')), assistant(words('three')));
-  assert.deepEqual(brief(readMessages('claude-stream', log, { after: 2 }).items), [[3, 'says', '', 'three']]);
-  assert.deepEqual(readMessages('claude-stream', log, { after: 3 }), { next: 3, items: [], more: false });
-  assert.deepEqual(readMessages('claude-stream', log, { after: 99 }), { next: 99, items: [], more: false });
-  const cutOff = readMessages('claude-stream', log, { limit: 2 });
+  const log = 'one\ntwo\nthree\n';
+  assert.deepEqual(brief(readMessages('text', log, { after: 2 }).items), [[3, 'other', '', 'three']]);
+  assert.deepEqual(readMessages('text', log, { after: 3 }), { next: 3, items: [], more: false });
+  assert.deepEqual(readMessages('text', log, { after: 99 }), { next: 99, items: [], more: false });
+  const cutOff = readMessages('text', log, { limit: 1 });
   assert.deepEqual([cutOff.next, cutOff.items.length, cutOff.more], [1, 1, true]);
-  const rest = readMessages('claude-stream', log, { after: cutOff.next, limit: 3 });
-  assert.deepEqual([rest.next, rest.items.length, rest.more], [3, 3, false]);
-  const half = log + JSON.stringify(assistant(words('four'))).slice(0, 20);
-  assert.equal(readMessages('claude-stream', half, { open: true }).next, 3);
-  const ended = readMessages('claude-stream', half, { after: 3 });
+  const rest = readMessages('text', log, { after: cutOff.next, limit: 2 });
+  assert.deepEqual([rest.next, rest.items.length, rest.more], [3, 2, false]);
+  const half = log + 'fou';
+  assert.equal(readMessages('text', half, { open: true }).next, 3);
+  const ended = readMessages('text', half, { after: 3 });
   assert.equal(ended.next, 4);
   assert.equal(ended.items[0].kind, 'other');
 });
@@ -132,33 +80,18 @@ test('a printed message is one or two lines', () => {
   assert.deepEqual(of('other', '', 'x'.repeat(300)), ['x'.repeat(300)]);
 });
 
-test('the last line of an agent is what it last said or did, also behind a very long line; plain text keeps its last line', () => {
+test('the last line of an agent is its last line of text, also behind a very long one; a log with no text has none', () => {
   const dir = tmpDir();
   try {
     const file = path.join(dir, 'A1.log');
-    fs.writeFileSync(file, jsonl(assistant(words('reading')), assistant(bash('cat big')), got('y'.repeat(200000))));
-    assert.equal(lastLine(file, 'claude-stream'), 'cat big');
-    fs.appendFileSync(file, jsonl(assistant(words('done\nmore'))) + '{"type":"assist');
-    assert.equal(lastLine(file, 'claude-stream'), 'done');
-    fs.writeFileSync(file, jsonl({ type: 'system', subtype: 'init' }));
-    assert.equal(lastLine(file, 'claude-stream'), null);
+    fs.writeFileSync(file, `reading\n${'y'.repeat(200000)}\n`);
+    assert.equal(lastLine(file, 'text'), `${'y'.repeat(159)}…`);
     fs.writeFileSync(file, 'one\ntwo\n\n');
     assert.equal(lastLine(file), 'two');
     assert.equal(lastLine(file, 'text'), 'two');
+    fs.writeFileSync(file, '\n\n');
+    assert.equal(lastLine(file), null);
     assert.equal(lastLine(path.join(dir, 'none.log')), null);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test('usage is read from a stream log: the result line, not the counts on the messages before it', () => {
-  const dir = tmpDir();
-  try {
-    const log = path.join(dir, 'A1.log');
-    fs.writeFileSync(log, CLAUDE);
-    assert.deepEqual(readUsage('claude-json', { log }), { input: 15, output: 4, cost: 0.0123456 });
-    fs.writeFileSync(log, jsonl(assistant(words('stopped before the end'))));
-    assert.equal(readUsage('claude-json', { log }), null);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -189,31 +122,34 @@ test('presets: runner preset refuses claude, codex, copilot and cursor and names
   assert.ok(!e.events().some((x) => x.do === 'config' && String(x.key).startsWith('runner.')));
 }));
 
-test('runner test prints the messages it read', withEnv({}, (e) => {
+test('the readers of the platforms that were removed are gone: an output or a usage of one is refused, and no file of the tool names one', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  const fake = script(e, 'stream.mjs', `process.stdout.write(${JSON.stringify(CLAUDE)});\n`);
-  e.ok(['set', 'runner.worker.cmd', `${fake} {prompt}`, '--words', 'fake']);
-  e.ok(['set', 'runner.worker.usage', 'claude-json', '--words', 'fake']);
-  e.ok(['set', 'runner.worker.output', 'claude-stream', '--words', 'fake']);
-  const out = e.ok(['runner', 'test', 'worker']);
-  assert.match(out, /^says: I will run the check\.\ndoes: Bash · minions run fast\ngets: minions · R7 fast green · 1 s$/m);
-  assert.match(out, /^ends: 41 s · 15 in, 4 out · \$0\.0123 · ready$/m);
-  assert.match(out, /usage \(claude-json\): 15 in, 4 out/);
-  assert.doesNotMatch(out, /"type":"assistant"/);
-  assert.doesNotMatch(out, /^other: /m);
-  assert.match(out, /^2 service rows left out$/m);
+  for (const v of ['claude-stream', 'codex-jsonl', 'copilot-jsonl']) assert.equal(e.run(['set', 'runner.worker.output', v, '--words', 'w']).code, 1, v);
+  for (const v of ['claude-json', 'codex-jsonl', 'copilot-file']) assert.equal(e.run(['set', 'runner.worker.usage', v, '--words', 'w']).code, 1, v);
+  const lib = path.join(path.dirname(SCRIPT), 'lib');
+  for (const file of fs.readdirSync(lib).filter((f) => f.endsWith('.mjs'))) assert.doesNotMatch(fs.readFileSync(path.join(lib, file), 'utf8'), /claude-stream|codex-jsonl|copilot-jsonl|claude-json|copilot-file/, file);
 }));
 
-test('runner test: service rows are left out before the last twenty are taken, so the word the agent said is not pushed out', withEnv({}, (e) => {
+test('runner test prints the messages it read', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  const quiet = jsonl(assistant(words('ready')), ...Array.from({ length: 25 }, () => ({ type: 'rate_limit_event' })), { type: 'result', subtype: 'success', result: 'ready', duration_ms: 1000 });
-  const fake = script(e, 'quiet.mjs', `process.stdout.write(${JSON.stringify(quiet)});\n`);
+  const fake = script(e, 'thread.mjs', `process.stdout.write(${JSON.stringify(T3)});\n`);
   e.ok(['set', 'runner.worker.cmd', `${fake} {prompt}`, '--words', 'fake']);
-  e.ok(['set', 'runner.worker.usage', 'claude-json', '--words', 'fake']);
-  e.ok(['set', 'runner.worker.output', 'claude-stream', '--words', 'fake']);
+  e.ok(['set', 'runner.worker.output', 't3-json', '--words', 'fake']);
   const out = e.ok(['runner', 'test', 'worker']);
-  assert.match(out, /^says: ready\nends: 1 s · ready\n25 service rows left out$/m);
-  assert.doesNotMatch(out, /^other: /m);
+  assert.match(out, /^other: run r1 · running$/m);
+  assert.match(out, /^ends: completed · thread th1 · The check is green\.$/m);
+  assert.doesNotMatch(out, /"status"/);
+}));
+
+test('runner test shows the last twenty messages it read', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  const lines = Array.from({ length: 25 }, (_, i) => `line ${i + 1}`).join('\n') + '\n';
+  const fake = script(e, 'lines.mjs', `process.stdout.write(${JSON.stringify(lines)});\n`);
+  e.ok(['set', 'runner.worker.cmd', `${fake} {prompt}`, '--words', 'fake']);
+  const out = e.ok(['runner', 'test', 'worker']);
+  assert.match(out, /^line 6$/m);
+  assert.match(out, /^line 25$/m);
+  assert.doesNotMatch(out, /^line 5$/m);
 }));
 
 async function serve(e, fn) {
@@ -233,11 +169,11 @@ async function serve(e, fn) {
 
 test('an agent\'s output: the route answers messages after a line, log prints them, --raw the lines, the state shows what it said last; a run stays as it was', withEnv({}, async (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  const lines = jsonl(assistant(words('I will run the check.')), assistant(bash('minions run fast')), got('green'));
-  const many = jsonl(assistant(...Array.from({ length: 300 }, (_, i) => words(`a${i}`))), assistant(...Array.from({ length: 300 }, (_, i) => words(`b${i}`))));
+  const lines = 'I will run the check.\nminions run fast\ngreen\n';
+  const many = Array.from({ length: 600 }, (_, i) => `line ${i}`).join('\n') + '\n';
   const worker = script(e, 'worker.mjs', `process.stdout.write(${JSON.stringify(lines)});\nsetInterval(() => {}, 1000);\n`);
   e.ok(['set', 'runner.worker.cmd', `${worker} {prompt}`, '--words', 'w']);
-  e.ok(['set', 'runner.worker.output', 'claude-stream', '--words', 'w']);
+  e.ok(['set', 'runner.worker.output', 'text', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'work', '--c', '[see] ok', '--words', 'w']);
   e.run(['run', 'smoke', '--cmd', 'node -e "console.log(1)"']);
   e.ok(['engine', 'on', '--words', 'drive']);
@@ -252,50 +188,40 @@ test('an agent\'s output: the route answers messages after a line, log prints th
       await new Promise((r) => setTimeout(r, 100));
     }
     const state = e.json(['board']);
-    assert.equal(state.agents[0].line, 'minions run fast');
-    assert.equal(state.columns.doing[0].line, 'minions run fast');
+    assert.equal(state.agents[0].line, 'green');
+    assert.equal(state.columns.doing[0].line, 'green');
     await serve(e, async (get) => {
-      fs.appendFileSync(log, '{"type":"assist');
+      fs.appendFileSync(log, 'half a');
       let d = JSON.parse((await get('log/A1?as=messages')).text);
       assert.equal(d.next, 3);
-      assert.equal(d.reader, 'claude-stream');
-      assert.deepEqual(brief(d.items), [[1, 'says', '', 'I will run the check.'], [2, 'does', 'Bash', 'minions run fast'], [3, 'gets', '', 'green']]);
-      assert.equal(d.items[1].raw, lines.split('\n')[1]);
+      assert.equal(d.reader, 'text');
+      assert.deepEqual(brief(d.items), [[1, 'other', '', 'I will run the check.'], [2, 'other', '', 'minions run fast'], [3, 'other', '', 'green']]);
+      assert.equal(d.items[1].raw, 'minions run fast');
       d = JSON.parse((await get('log/A1?as=messages&after=2')).text);
       assert.deepEqual([d.next, d.items.map((m) => m.line)], [3, [3]]);
       d = JSON.parse((await get('log/A1?as=messages&after=3')).text);
       assert.deepEqual([d.next, d.items, d.more], [3, [], false]);
       fs.writeFileSync(log, many);
       d = JSON.parse((await get('log/A1?as=messages&after=nonsense')).text);
-      assert.deepEqual([d.next, d.items.length, d.more], [1, 300, true]);
+      assert.deepEqual([d.next, d.items.length, d.more], [500, 500, true]);
       d = JSON.parse((await get(`log/A1?as=messages&after=${d.next}`)).text);
-      assert.deepEqual([d.next, d.items.length, d.more], [2, 300, false]);
-      fs.writeFileSync(log, jsonl(...Array.from({ length: 700 }, (_, i) => assistant(words(`w${i}`)))));
+      assert.deepEqual([d.next, d.items.length, d.more], [600, 100, false]);
+      fs.writeFileSync(log, Array.from({ length: 700 }, (_, i) => `w${i}`).join('\n') + '\n');
       d = JSON.parse((await get('log/A1?as=messages')).text);
       assert.deepEqual([d.next, d.items.length, d.more], [500, 500, true]);
       assert.equal((await get('log/A9?as=messages')).status, 404);
       assert.equal((await get('log/R1?as=messages')).text, '1\n');
       fs.writeFileSync(log, lines);
-      assert.equal((await get('log/A1?tail=1')).text, lines.split('\n')[2] + '\n');
+      assert.equal((await get('log/A1?tail=1')).text, 'green\n');
     });
-    assert.equal(e.ok(['log', 'A1']), 'says: I will run the check.\ndoes: Bash · minions run fast\ngets: green\n');
-    assert.equal(e.ok(['log', 'A1', '--raw']), lines);
-    assert.equal(e.ok(['log', 'A1', '--grep', 'Bash']), 'does: Bash · minions run fast\n');
-    assert.equal(e.ok(['log', 'A1', '--tail', '1']), 'gets: green\n');
-    assert.equal(e.ok(['log', 'A1', '--raw', '--tail', '1']), lines.split('\n')[2] + '\n');
-    assert.deepEqual(e.json(['log', 'A1']).items.map((m) => m.kind), ['says', 'does', 'gets']);
-    fs.writeFileSync(log, jsonl({ type: 'system', subtype: 'init' }) + lines + jsonl({ type: 'rate_limit_event' }));
-    assert.equal(e.ok(['log', 'A1']), 'says: I will run the check.\ndoes: Bash · minions run fast\ngets: green\n');
-    assert.equal(e.ok(['log', 'A1', '--all']), 'other: system · init\nsays: I will run the check.\ndoes: Bash · minions run fast\ngets: green\nother: rate_limit_event\n');
-    assert.deepEqual(e.json(['log', 'A1', '--all']).items.map((m) => m.service), [true, false, false, false, true]);
-    await serve(e, async (get) => {
-      const d = JSON.parse((await get('log/A1?as=messages')).text);
-      assert.deepEqual(d.items.map((m) => m.service), [true, false, false, false, true]);
-    });
-    fs.writeFileSync(log, lines);
-    assert.equal(e.ok(['log', 'R1']), '1\n');
-    e.ok(['set', 'runner.worker.output', 'text', '--words', 'plain']);
     assert.equal(e.ok(['log', 'A1']), lines);
+    assert.equal(e.ok(['log', 'A1', '--raw']), lines);
+    assert.equal(e.ok(['log', 'A1', '--grep', 'minions run']), 'minions run fast\n');
+    assert.equal(e.ok(['log', 'A1', '--tail', '1']), 'green\n');
+    assert.equal(e.ok(['log', 'A1', '--raw', '--tail', '1']), 'green\n');
+    assert.deepEqual(e.json(['log', 'A1']).items.map((m) => m.kind), ['other', 'other', 'other']);
+    assert.equal(e.ok(['log', 'A1', '--all']), lines);
+    assert.equal(e.ok(['log', 'R1']), '1\n');
   } finally {
     e.run(['stop', 'A1', '--words', 'enough']);
   }

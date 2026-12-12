@@ -203,21 +203,19 @@ test('server: the engine switch is the one act the page makes, and every other a
   }
 }));
 
-test('runner: preset is the owner\'s and writes the template; runner test starts it and reads the usage; an empty model drops its option', withEnv({}, async (e) => {
+test('runner: preset is the owner\'s and writes the template; runner test starts it and shows its reply; an empty model drops its option', withEnv({}, async (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   assert.equal(e.run(['runner', 'preset', 't3']).code, 1);
   const out = e.ok(['runner', 'preset', 't3', '--role', 'lead', '--words', 'use t3']);
   assert.match(out, /runner t3 set for lead: minions _t3-thread \{repo\} .* · usage none · output t3-json · session remote$/m);
   assert.equal(e.json(['config'])['runner.lead.usage'], 'none');
   assert.equal(e.json(['config'])['runner.reviewer.usage'], undefined);
-  const fake = script(e, 'fake.mjs', "console.log(JSON.stringify({ result: process.argv.slice(2).join('|'), usage: { input_tokens: 10, output_tokens: 3 }, total_cost_usd: 0.01 }));\n");
+  const fake = script(e, 'fake.mjs', "console.log(JSON.stringify({ result: process.argv.slice(2).join('|') }));\n");
   e.ok(['set', 'runner.worker.cmd', `${fake} {prompt} --model {model} --dir {dir}`, '--words', 'fake']);
-  e.ok(['set', 'runner.worker.usage', 'claude-json', '--words', 'fake']);
   const t = e.ok(['runner', 'test', 'worker']);
   assert.match(t, /Reply with the single word: ready\|--dir\|/);
   assert.doesNotMatch(t, /--model/);
-  assert.match(t, /usage \(claude-json\): 10 in, 3 out, \$0\.01/);
-  const { buildArgv, launchSpec, readUsage } = await import('../lib/runners.mjs');
+  const { buildArgv, launchSpec } = await import('../lib/runners.mjs');
   assert.deepEqual(buildArgv('x -p {prompt} -m {model} --cwd "{dir}"', { prompt: 'a b', model: '', dir: '/d e' }), ['x', '-p', 'a b', '--cwd', '/d e']);
   assert.deepEqual(buildArgv('x --model={model} -p {prompt}', { prompt: 'p', model: 'm' }), ['x', '--model=m', '-p', 'p']);
   const bin = path.join(e.base, 'winbin');
@@ -230,12 +228,6 @@ test('runner: preset is the owner\'s and writes the template; runner test starts
   fs.writeFileSync(path.join(bin, 'agent'), '#!/bin/sh\n');
   const shim = launchSpec(['agent', '-p', 'x'], { Path: path.join(e.base, 'elsewhere'), PATH: bin, PATHEXT: '.EXE;.cmd', ComSpec: 'cmd.exe' }, 'win32');
   assert.match(shim.argv[4] ?? '', /agent\.cmd"/, 'the .cmd beside an npm shell shim is run, from the PATH a child gets');
-  const log = path.join(e.base, 'codex.log');
-  fs.writeFileSync(log, '{"type":"turn.started"}\n{"type":"turn.completed","usage":{"input_tokens":5,"output_tokens":2}}\n{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}\n');
-  assert.deepEqual(readUsage('codex-jsonl', { log }), { input: 6, output: 3, cost: null });
-  const uf = path.join(e.base, 'usage.json');
-  fs.writeFileSync(uf, JSON.stringify({ inputTokens: 7, outputTokens: 4 }));
-  assert.deepEqual(readUsage('copilot-file', { usage: uf }), { input: 7, output: 4, cost: null });
 }));
 
 test('gate --tag counts the review debt of that series only', withEnv({}, (e) => {

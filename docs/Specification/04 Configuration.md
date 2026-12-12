@@ -53,8 +53,8 @@ Configuration is the fold of `config` events over these defaults.
 | `agents.<role>.<difficulty>` | none; `runner preset` writes them | what to start for a role at a difficulty: a model and `name=value` options, `provider=<id>` among them (11.2) |
 | `models.<role>.<class>` | none | the older way, still read where no `agents` line answers: text passed to runners as `{model}` and printed with spawn prompts |
 | `runner.<role>.cmd` | none | command the engine starts an agent with (11.2); roles `worker`, `reviewer`, `lead` |
-| `runner.<role>.usage` | `none` | how usage is read from the agent's output: `claude-json`, `codex-jsonl`, `copilot-file`, `none` |
-| `runner.<role>.output` | `text` | how the agent's output is read for people: `claude-stream`, `codex-jsonl`, `copilot-jsonl`, `t3-json`, `text` (11.2) |
+| `runner.<role>.usage` | `none` | how usage is read from the agent's output: `none` only, since T3 runners report no usage; the usage readers of the platforms that were removed are gone, and setting one of them is refused |
+| `runner.<role>.output` | `text` | how the agent's output is read for people: `t3-json`, `text` (11.2); the readers of the platforms that were removed are gone, and setting one of them is refused |
 | `runner.<role>.timeout` | `7200` | seconds |
 | `runner.<role>.session` | `local` | where the runner starts its agent: `local` (a child of the engine, with its environment) or `remote` (in another program's session, which does not inherit the engine's environment; 11.2) |
 | `runner.<role>.limit` | the platform's, else none | a regular expression for what the platform prints when credit or a usage limit ran out (11.3) |
@@ -63,7 +63,7 @@ Configuration is the fold of `config` events over these defaults.
 | `remote.timeout` | `60` | seconds a fetch, `ls-remote` or push may wait for a remote; one that has not answered by then cannot be reached (11.4); `0` sets no limit |
 | `engine.gap` | `5` | minutes without a round of the engine that count as a gap in its rounds; `0` counts none (11.4) |
 | `engine.tags` | none | the owner's: the tags of the Ready cards the engine and the lead take, a list set with his words (`none` clears it); a tag on the list reaches the tags under it, and a Ready card with none of them waits outside the engine; with no list nothing goes into work, except a fix for a check that is red on the target (11) |
-| `budget.agents.day`, `budget.tokens.day`, `budget.usd.day` | none | ceilings per calendar day; the engine stops starting agents at the first one reached |
+| `budget.agents.day` | none | ceiling per calendar day on the agents started; the engine stops starting agents when it is reached. `budget.tokens.day` and `budget.usd.day` were removed: T3 runners report no usage, so a limit on tokens or spending never acted, and setting either is refused with that reason (11) |
 | `shell` | the system's | shell that runs checks and probes, when the system's own is not wanted (for example a path to bash on Windows) |
 | `sift.cmd` | none | the owner's: the command that reaches the decision model (4.2); none, the default, keeps it off, and `none` turns it off again. It holds no address and no key: a value with an address (`://`, an IP address, `localhost:<port>`) or something that reads as a key (a token, a bearer, `key=…`, a long run of letters and digits) is refused, since every setting is kept in the record and the record goes where the repository goes; the command reads them from its own environment (`$NAME` in the value is fine) |
 | `sift.timeout` | `120` | seconds one call of the decision model may take; one that has not answered by then is stopped, with what it started, and recorded with no answer |

@@ -26,10 +26,8 @@ export function limitIn(text, patterns) {
   return cut(s.slice(Math.min(...at)).split(/"|\\n|\r?\n/)[0].trim(), 160);
 }
 
-function platformOf({ output, usage }) {
-  if (output === 't3-json') return 't3';
-  if (output === 'claude-stream' || (output === 'text' && usage === 'claude-json')) return 'claude';
-  return null;
+function platformOf({ output }) {
+  return output === 't3-json' ? 't3' : null;
 }
 
 export function limitOf(config, role, runner) {
@@ -49,14 +47,13 @@ function parsed(raw) {
 }
 
 const FINAL = {
-  claude: { is: (o) => o.type === 'result', said: (o) => (o.is_error === true ? String(o.result ?? '') : '') },
   t3: { is: (o) => 'status' in o || 'error' in o, said: (o) => String(o.error?.message ?? o.error ?? '') },
 };
 
 // a log also holds what the agent read and ran, which can quote the limit sentence: only the platform's own words count
 function platformSaid(platform, text) {
   const { is, said } = FINAL[platform];
-  const records = platform === 't3' ? readMessages('t3-json', text).items.map((m) => m.raw) : text.split(/\r?\n/);
+  const records = readMessages('t3-json', text).items.map((m) => m.raw);
   const last = records.map(parsed).filter((o) => o && is(o)).pop();
   if (last) return said(last);
   return records.filter((r) => !r.trim().startsWith('{')).join('\n');

@@ -77,15 +77,10 @@ export function engineCtx(root, env = process.env, { keep = false } = {}) {
 export function budgetUse(b, now = clockNow()) {
   const day = localDay(now);
   const today = [...b.agents.values()].filter((a) => localDay(a.at) === day && a.state !== 'limit');
-  const cfg = b.config;
-  return {
-    agents: { used: today.length, limit: cfg.get('budget.agents.day') },
-    tokens: { used: today.reduce((s, a) => s + (a.usage ? (a.usage.input ?? 0) + (a.usage.output ?? 0) : 0), 0), limit: cfg.get('budget.tokens.day') },
-    usd: { used: Math.round(today.reduce((s, a) => s + (a.usage?.cost ?? 0), 0) * 10000) / 10000, limit: cfg.get('budget.usd.day') },
-  };
+  return { agents: { used: today.length, limit: b.config.get('budget.agents.day') } };
 }
 
-const BUDGETS = ['agents', 'tokens', 'usd'];
+const BUDGETS = ['agents'];
 // a removed runner is told once in an engine's life, not at every round
 const told = new Set();
 
