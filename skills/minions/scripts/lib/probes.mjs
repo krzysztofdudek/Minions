@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { NEXT, localDir } from './store.mjs';
 import { splitId } from './ids.mjs';
-import { runCommand, runTogether, probesDir } from './runs.mjs';
+import { runCommand, runTogether, probesDir, probeBox } from './runs.mjs';
 import { topLevel, commonDir } from './git.mjs';
 import { Refusal, sha256File, samePath, insidePath, ensureDir, cut, waitForCalm } from './util.mjs';
 import { probeRoot, holdsFile } from './carried.mjs';
@@ -367,6 +367,16 @@ export function probeCheckout(ctx, card) {
     }
   }
   return ctx.root;
+}
+
+export function runsInContainer(root, cmd, dir) {
+  if (process.platform === 'win32') return false;
+  return !!probeBox(root, runsFromBoardRoot(cmd) ? root : dir, probesDir(root));
+}
+
+// a twin or an unproven probe does not wait for a first run: its red-before is judged by its batch, or by reading it
+export function pendingProbes(b, card) {
+  return b.liveProbes(card).filter((p) => p.card === card.id && p.run == null && !p.unproven && !p.replaces && !b.runsOfProbe(p.id).some(showsFault));
 }
 
 function waitingProbes(b, wanted, { oneEach = false } = {}) {

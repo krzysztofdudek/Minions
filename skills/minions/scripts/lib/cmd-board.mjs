@@ -7,7 +7,7 @@ import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME, whenText } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens, selectCards } from './input.mjs';
-import { registerProbe, registerTest, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, doubtedRepairProbe, moveProbe } from './probes.mjs';
+import { registerProbe, registerTest, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, doubtedRepairProbe, moveProbe, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, recordedFiles, readsToolSource, toolSourceRefusal } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batches.mjs';
 import { probesDir } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
@@ -747,12 +747,21 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
     }
     const shapeless = inp.fallback && !criteria.length;
     if (shapeless && !probe) ev.criteria = [resolvedCriterion(ev.title)];
+    // filed with no run: a dev container started here would hold the add for minutes
+    const deferred = !!probe && !inp.probeOpts && runsInContainer(ctx.root, probe, probeCheckout(ctx, { repo: inp.repo ?? null }));
+    if (deferred && readsToolSource(ctx.root, probe)) throw toolSourceRefusal();
     const items = [ev];
+    if (deferred) {
+      const files = recordedFiles(ctx.root, probe);
+      items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, files, filed: true }));
+    }
     if (inp.done) items.push((prev) => ({ do: 'card.done', cards: [prev[0].id], note: inp.note ?? undefined, ...(inp.by ? { by: inp.by } : {}) }));
-    const [added] = ctx.append(items);
+    const written = ctx.append(items);
+    const [added] = written;
     if (plainByLead) openPlainCall(ctx, added.id);
     let card = ctx.board().cards.get(added.id);
-    if (probe) {
+    if (deferred) probeNote = `P${written[1].no} registered with no run yet: its first run, in its dev container, happens at dispatch or with ${ctx.cmd(`probe ${card.no}`)}, and it must show the fault`;
+    else if (probe) {
       const r = registerProbe(ctx, card, probe, { ...(inp.probeOpts ?? {}), filed: true });
       if (r.passes || r.unrun) {
         probeNote = r.passes ? `the probe passes already: it shows nothing (R${r.run.no}); card ${card.no} filed without it` : `the probe shows nothing (R${r.run.no}): ${unrunText(r.run)}; card ${card.no} filed without it`;
@@ -1492,6 +1501,10 @@ export function cmdProbe(ctx) {
   if (a.pos[0] === 'move') return probeMove(ctx);
   const [cardText, ...cmdParts] = a.pos;
   const cmd = cmdParts.join(' ');
+  if (cardText && !cmd && !a.has('at')) {
+    const card = parseCards(ctx, [cardText], { what: 'card' })[0];
+    if (pendingProbes(ctx.board(), card).length) return runFirstRuns(ctx, card);
+  }
   if (!cardText || !cmd) throw new UsageError('probe needs a card and a command', `${ctx.m} probe <card> "<command that fails now>"`);
   const card = parseCards(ctx, [cardText], { what: 'card' })[0];
   if (card.kind === 'requirement' && (a.has('criterion') || card.criteria.some((c) => c.by === 'run'))) return probeRequirement(ctx, card, cmd);
@@ -1500,6 +1513,22 @@ export function cmdProbe(ctx) {
   if (r.passes) throw new Refusal(`the probe passes already: it shows nothing (R${r.run.no}); when the fix of card ${card.no} is in already, show it red on a commit before the fix`, `${ctx.m} probe ${card.no} ${quote(cmd)} --at <a commit without the fix>`);
   if (r.unrun) throw new Refusal(`the probe shows nothing (R${r.run.no}): ${unrunText(r.run)}; nothing is recorded`, `do: make the command exit 1 while the fault is there and another code when it cannot look, then ${ctx.m} probe ${card.no} "<that command>"`);
   ctx.out(`P${r.probe.no} guards card ${card.no}: red now (R${r.run.no}, exit ${r.run.exit})`);
+}
+
+function runFirstRuns(ctx, card) {
+  const dir = probeCheckout(ctx, card);
+  let refusal = null;
+  for (const p of pendingProbes(ctx.board(), card)) {
+    const run = runProbe(ctx, p, dir, { expect: 'fail', where: 'other' });
+    if (showsFault(run)) {
+      ctx.out(`P${p.no} guards card ${card.no}: red now (R${run.no}, exit ${run.exit})`);
+      continue;
+    }
+    if (refusal) continue;
+    const why = run.exit === 0 && !run.tampered ? `the probe passes already: it shows nothing (R${run.no})` : `the probe shows nothing (R${run.no}): ${unrunText(run)}`;
+    refusal = new Refusal(`P${p.no} of card ${card.no}: ${why}`, `do: fix the probe or the dev container that runs it, then ${ctx.cmd(`probe ${card.no}`)} again; or have the owner retire P${p.no} with his words: ${ctx.cmd(`probe retire P${p.no} --words "<the owner's exact words>" --why "…"`)}`);
+  }
+  if (refusal) throw refusal;
 }
 
 // on a requirement a probe is the test of one of its [run] criteria: it may pass already, and it proves that criterion once it is green on the target
