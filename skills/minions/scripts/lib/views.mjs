@@ -13,7 +13,7 @@ import { testLines, testsJson } from './outcomes.mjs';
 import { knownRedLines, sweptProbes } from './gates.mjs';
 import { whenText } from './config.mjs';
 import { runProbe, runWaitingProbes } from './probes.mjs';
-import { cut, short, secs, pidAlive, nowIso, Refusal, plural, lineDiff, dirLock, readJson, writeJson, randomBase36 } from './util.mjs';
+import { cut, short, secs, pidAlive, nowIso, Refusal, UsageError, plural, lineDiff, dirLock, readJson, writeJson, randomBase36 } from './util.mjs';
 import { byRank, builtToEarlier, blockerText, agreedText, isProposal, carriedText, cardsPhrase, guardText } from './state.mjs';
 
 const DIFF_LINES = 40;
@@ -48,7 +48,7 @@ import { planText, changesText, LEVELS } from './planview.mjs';
 import { treeJson } from './worktree.mjs';
 import { changelogText, groupTitle } from './changelog.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
-import { siftedLines, siftedJson, waitingReadings, siftedMark, questionStatsText, unclearMark, strangerStatsText } from './sift.mjs';
+import { siftedLines, siftedJson, waitingReadings, siftedMark, questionStatsText, unclearMark, strangerStatsText, decidedWithout, decidedWithoutLines, PERIODS } from './sift.mjs';
 import { reproveTold, ideaTold, changeTold, pruneTold, mergeTold, lookTold } from './told.mjs';
 
 export function refCards(b, ref) {
@@ -1317,10 +1317,19 @@ export function writeUpItems(ctx) {
   ];
 }
 
+function periodArg(ctx) {
+  const raw = ctx.args.get('period');
+  if (raw == null) return 'day';
+  if (!Object.hasOwn(PERIODS, String(raw))) throw new UsageError(`--period is day, week or all, got ${raw}`, `${ctx.m} owner --period day|week|all`);
+  return String(raw);
+}
+
 export function cmdOwner(ctx) {
   if (ctx.args.bool('wait')) return cmdOwnerWait(ctx);
   ctx.shortName();
+  const period = periodArg(ctx);
   const b = ctx.board();
+  const without = decidedWithout(b, period, clockMs());
   const items = ownerItems(ctx);
   const own = ownTasks(b);
   const m = merges(b);
@@ -1336,7 +1345,7 @@ export function cmdOwner(ctx) {
   const owed = owedLines(ctx, { max: 20 });
   const unsynced = b.mode === 'shared' ? syncState(ctx) : null;
   const carried = carriedCards(b);
-  if (ctx.json) return { credit, unsynced, intake: intakeOf(ctx, b), holds: held, carried: carried.map((x) => ({ no: x.no, title: x.title, ...carriedJson(x) })), waiting: [...items, ...own.map((t) => ownWaiting(ctx, t))], own: ownJson(b), merges: m, to_write_up: writeUp, later: laterItems(b), outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), words: words.map((g) => ({ words: g.words, what: actsText(g.what), covered: [...g.covered], via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
+  if (ctx.json) return { credit, unsynced, intake: intakeOf(ctx, b), holds: held, carried: carried.map((x) => ({ no: x.no, title: x.title, ...carriedJson(x) })), waiting: [...items, ...own.map((t) => ownWaiting(ctx, t))], own: ownJson(b), merges: m, to_write_up: writeUp, later: laterItems(b), outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), decided_without: without, words: words.map((g) => ({ words: g.words, what: actsText(g.what), covered: [...g.covered], via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
   held.forEach((l) => ctx.out(l));
   intakeOut(ctx, b).forEach((l) => ctx.out(l));
   if (unsynced) ctx.out(`the record stands unsynced since ${unsynced.since}: ${unsynced.why}   → ${ctx.cmd('sync')}`);
@@ -1344,6 +1353,7 @@ export function cmdOwner(ctx) {
     ctx.out("the owner's words since the start of today:");
     for (const g of words) ctx.out(`- "${g.words}" · via ${g.via ?? '?'} · ${g.at}`);
   }
+  decidedWithoutLines(without).forEach((l) => ctx.out(l));
   ctx.out(`waiting on you${items.length || own.length || m.count ? '' : ': nothing'}`);
   items.forEach((it, i) => {
     ctx.out(`${i + 1}. ${it.told ? it.name : it.line}   → ${it.cmd}`);
@@ -1609,7 +1619,7 @@ export function gate(ctx, tag) {
   };
   const tipRuns = new Map();
   for (const c of tip ? b.config.checks() : []) {
-    const atTip = () => ctx.board().lastRun((x) => x.check === c.name && !x.probe && x.state === 'done' && x.commit === tip && !x.dirty);
+    const atTip = () => ctx.board().lastRun((x) => x.check === c.name && !x.probe && x.configured && x.state === 'done' && x.commit === tip && !x.dirty);
     if (!atTip() && checkout()) runCommand(ctx, { check: c.name, cmd: c.cmd, cwd: tc, where: 'target', repo: null, timeout: c.timeout, exclusive: c.exclusive, retries: c.retries });
     const r = atTip();
     if (r) tipRuns.set(c.name, r);
@@ -1645,16 +1655,18 @@ export function gate(ctx, tag) {
     lines.push(`ticks: ${ticks.map((t) => (t.card ? t.card.no : t.series.tag)).join(' ')}`);
   }
   const qs = b.questionsOpen().filter((q) => !tag || (!q.blocks.length && !q.refs.length) || b.heldCards(q).some(inScope));
+  // read as given: laterOf ends a put-off once its tag's cards are done, and a question put off until a tag of this release must still wait after it then
+  const putOff = (q) => b.laters.get(`q:${q.id}`) ?? null;
   const off = (q) => {
-    const l = b.laterOf(`q:${q.id}`);
+    const l = putOff(q);
     return l ? ` (put off ${untilText(b, l.until)})` : '';
   };
   const waitsAfter = (q) => {
-    const l = tag ? b.laterOf(`q:${q.id}`) : null;
+    const l = tag ? putOff(q) : null;
     return !!l?.until.tag && tree.has(l.until.tag);
   };
-  // a question put off to a day, a card or a tag holds no release
-  const asked = qs.filter((q) => q.to !== 'outside' && !b.laterOf(`q:${q.id}`));
+  // a question put off to a day, a card or a tag holds no release, nor one put off until a tag of this release
+  const asked = qs.filter((q) => q.to !== 'outside' && !b.laterOf(`q:${q.id}`) && !waitsAfter(q));
   if (asked.length) {
     reasons.push(`${asked.length} open question${asked.length > 1 ? 's' : ''}`);
     lines.push(`questions: ${asked.map((q) => `Q${q.no}`).join(' ')}`);
@@ -1878,6 +1890,7 @@ export function boardJson(ctx) {
       unsynced: b.mode === 'shared' ? syncState(ctx) : null,
       holds: holds(b).map(holdJson),
     },
+    decidedWithout: Object.fromEntries(Object.keys(PERIODS).map((p) => [p, decidedWithout(b, p, clockMs())])),
     tags: b.seriesTags().map((tag) => {
       const s = b.series.get(tag);
       const p = b.seriesProgress(tag);

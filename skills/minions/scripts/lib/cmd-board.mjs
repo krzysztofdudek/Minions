@@ -7,9 +7,9 @@ import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME, whenText } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens, selectCards } from './input.mjs';
-import { registerProbe, registerTest, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, doubtedRepairProbe, moveProbe } from './probes.mjs';
+import { registerProbe, registerTest, probeRunOf, showsFault, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, doubtedRepairProbe, moveProbe } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batches.mjs';
-import { probesDir } from './runs.mjs';
+import { probesDir, CONTAINER_WAITS } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
 import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
 import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample, openPlainCall } from './plain.mjs';
@@ -28,7 +28,7 @@ import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, write
 import { removedRunnerLine, SWITCH } from './runners.mjs';
 import { unshownIds } from './waits.mjs';
 import { sweepT3Checkouts } from './t3checkouts.mjs';
-import { readDraft, recordDraft, readingLines, strangerStreak } from './sift.mjs';
+import { readDraft, recordDraft, readingLines, strangerStreak, readLead, draftReading, draftMatter, ownersReading, writeUpOwed, TOLD_PARTS } from './sift.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
 export const KINDS = ['task', 'defect', 'idea', 'requirement'];
@@ -747,19 +747,26 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
     }
     const shapeless = inp.fallback && !criteria.length;
     if (shapeless && !probe) ev.criteria = [resolvedCriterion(ev.title)];
+    // the probe runs before the card is filed, and the card goes into the record with its probe in one write: a probe stopped while it runs files nothing
+    let attach = null;
+    let outcome = null;
+    if (probe) {
+      const { run, files } = probeRunOf(ctx, { repo: inp.repo ?? null }, probe, inp.probeOpts ?? {});
+      if (run.waits) throw new Refusal(`${CONTAINER_WAITS}; no card is filed`, `do: start the board with ${ctx.cmd('start --words "…"')}, then add the card again`);
+      if (run.exit !== 0 && showsFault(run)) attach = { run, files };
+      else outcome = { passes: run.exit === 0, run };
+    }
     const items = [ev];
     if (inp.done) items.push((prev) => ({ do: 'card.done', cards: [prev[0].id], note: inp.note ?? undefined, ...(inp.by ? { by: inp.by } : {}) }));
-    const [added] = ctx.append(items);
-    if (plainByLead) openPlainCall(ctx, added.id);
-    let card = ctx.board().cards.get(added.id);
-    if (probe) {
-      const r = registerProbe(ctx, card, probe, { ...(inp.probeOpts ?? {}), filed: true });
-      if (r.passes || r.unrun) {
-        probeNote = r.passes ? `the probe passes already: it shows nothing (R${r.run.no}); card ${card.no} filed without it` : `the probe shows nothing (R${r.run.no}): ${unrunText(r.run)}; card ${card.no} filed without it`;
-        if (shapeless) ctx.append([{ do: 'card.edit', card: card.id, set: { criteria: [resolvedCriterion(ev.title)] }, filing: true, ...(inp.by ? { by: inp.by } : {}) }]);
-      } else probeNote = `P${r.probe.no} registered: red now (R${r.run.no})`;
-      card = ctx.board().cards.get(added.id);
+    if (attach) items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, files: attach.files, run: attach.run.id, at: inp.probeOpts?.at ?? undefined, review: inp.probeOpts?.review ?? undefined, filed: true, ...(inp.probeOpts?.by ? { by: inp.probeOpts.by } : {}) }));
+    const added = ctx.append(items);
+    if (plainByLead) openPlainCall(ctx, added[0].id);
+    if (attach) probeNote = `P${added.find((e) => e.do === 'probe.add').no} registered: red now (R${attach.run.no})`;
+    if (outcome) {
+      probeNote = outcome.passes ? `the probe passes already: it shows nothing (R${outcome.run.no}); card ${added[0].no} filed without it` : `the probe shows nothing (R${outcome.run.no}): ${unrunText(outcome.run)}; card ${added[0].no} filed without it`;
+      if (shapeless) ctx.append([{ do: 'card.edit', card: added[0].id, set: { criteria: [resolvedCriterion(ev.title)] }, filing: true, ...(inp.by ? { by: inp.by } : {}) }]);
     }
+    const card = ctx.board().cards.get(added[0].id);
     const joined = joinRemarks(ctx, [card]);
     results.push({ card, probeNote, joined });
     if (!silent) {
@@ -1924,6 +1931,30 @@ function partsRefusal(ctx, parts, problem, extra) {
   return new Refusal(`the owner reads a question to him, and ${problem.part} does not stand: ${problem.problem}. ${PARTS_HOW[0].toUpperCase()}${PARTS_HOW.slice(1)}; each part is written ${QUESTION_HOW.slice(3)}${sample ? `. His words: "${sample}"` : ''}; nothing is recorded`, askCommand(ctx, parts, extra));
 }
 
+const TOLD_FLAGS = TOLD_PARTS.map(([k, name]) => `--${k} "<${name}>"`).join(' ');
+
+// the write-up for the owner of a matter settled in his place, when one is given: every part, each passing the check of text meant for him
+function toldArg(ctx, where) {
+  const a = ctx.args;
+  if (!TOLD_PARTS.some(([k]) => a.has(k))) return null;
+  if (where) throw new Refusal(`${TOLD_PARTS.map(([k]) => `--${k}`).join(', ')} write up for the owner a matter an agent settles in his place: ${where}; nothing is recorded`, ctx.retry('', { drop: TOLD_PARTS.map(([k]) => k) }));
+  const told = Object.fromEntries(TOLD_PARTS.map(([k]) => [k, a.has(k) && a.get(k) !== true ? String(a.get(k)).trim() : '']));
+  for (const [k, name] of TOLD_PARTS) {
+    const problem = plainProblem(told[k]);
+    if (problem) throw new Refusal(`the owner reads the write-up of a matter settled in his place, and --${k}, ${name}, does not stand: ${problem}. ${toldHow(ctx.board())}; nothing is recorded`, ctx.retry(`--${k} "<${name}>"`, { drop: [k] }));
+  }
+  return told;
+}
+
+function toldHow(b) {
+  const sample = ownerSample(b);
+  return `Write it in three parts, each 1 to 3 sentences in the language of his own words here, for a person who has read nothing of the board: what it was about, what was decided, what it means for him; no file, function, command or setting names, no card or batch numbers, no labels of the board${sample ? `. His words: "${sample}"` : ''}`;
+}
+
+function toldRefusal(ctx, what, r) {
+  return new Refusal(`the decision model read ${what} as the owner's (${r.text ?? r.why}), and it is settled in his place: whoever settles it tells him what was decided without him. ${toldHow(ctx.board())}; nothing is recorded`, ctx.retry(TOLD_FLAGS));
+}
+
 export function cmdAsk(ctx) {
   const a = ctx.args;
   const b = ctx.board();
@@ -1989,6 +2020,14 @@ export function cmdAsk(ctx) {
   if (b.allFinished(holding)) throw finishedHoldRefusal(ctx, to, who, holding);
   if (notBefore) refuseSelfWait(ctx, notBefore, b.heldCards({ blocks: blocks.map((c) => c.id), refs }).map((c) => c.id), 'the question');
   const about = card?.id ?? (old?.card || null);
+  const told = toldArg(ctx, to !== 'lead' ? `this question is to ${to === 'outside' ? 'someone outside' : `the ${to}`}` : ctx.isOwner ? 'the owner asks this question himself' : null);
+  const draft = { text, context: parts.context, options: parts.options.map((o) => o.choice), leads: parts.options.map((o) => o.leads), recommend: ev.recommend, because: parts.because, card: about, blocks: blocks.map((c) => c.id), refs };
+  const leadRead = to === 'lead' && !ctx.isOwner ? readLead(ctx, draft) : null;
+  const leadReading = draftReading(b, leadRead, draft);
+  if (fallback && !told && ownersReading(leadReading)) {
+    const m = draftMatter(b, leadReading, draft, leadRead.got);
+    if (!m?.owner && !m?.told) throw toldRefusal(ctx, 'this question to the lead, which the work goes on without an answer to,', { why: `${leadReading.kind}: ${leadReading.why}` });
+  }
   const reading = strict ? readDraft(ctx, { text, context: parts.context, options: parts.options.map((o) => o.choice), leads: parts.options.map((o) => o.leads), recommend: ev.recommend, because: parts.because, card: about, blocks: blocks.map((c) => c.id), refs }) : null;
   const read = reading?.read ? about ?? blocks[0]?.id ?? `asker:${ctx.who.by}` : null;
   const refused = read ? strangerStreak(b, read) : 0;
@@ -1997,7 +2036,7 @@ export function cmdAsk(ctx) {
     throw strangerRefusal(ctx, b, { parts, extra, unclear: reading.unclear, refused, read });
   }
   const unclear = read && reading.unclear.length ? reading.unclear : null;
-  const [q] = ctx.append([{ do: 'question', no: NEXT, ...ev, default: fallback, blocks: blocks.map((c) => c.id), refs: refs.length ? refs : undefined, to, who, card: about ?? undefined, tag: tag ?? (old?.series || undefined), ...carried, ...(remark ? { remark } : {}), not_before: notBefore, ...(read ? { read, refused: refused || undefined, unclear: unclear ?? undefined } : {}) }]);
+  const [q] = ctx.append([{ do: 'question', no: NEXT, ...ev, default: fallback, blocks: blocks.map((c) => c.id), refs: refs.length ? refs : undefined, to, who, card: about ?? undefined, tag: tag ?? (old?.series || undefined), ...carried, ...(remark ? { remark } : {}), not_before: notBefore, ...(read ? { read, refused: refused || undefined, unclear: unclear ?? undefined } : {}), ...(told ? { told } : {}) }]);
   if (old) ctx.append([{ do: 'answer', question: old.id, text: `rewritten as Q${q.no}`, rewritten: q.id }]);
   const nb = ctx.board();
   const held = nb.heldCards(nb.questions.get(q.id));
@@ -2008,6 +2047,10 @@ export function cmdAsk(ctx) {
   ctx.out(`Q${q.no} asked to ${askedTo(q)}: ${hold}${old ? ` · rewrites Q${old.no}, which is closed` : ''}${notBefore ? ` · not shown to him ${untilText(nb, notBefore)}` : ''}`);
   if (unclear) ctx.out(`filed marked as hard to follow: the decision model read ${unclear.join(', ')} as not understandable to a person who has read nothing, for the ${ordinal(STRANGER_TRIES)} time${read.startsWith('asker:') ? '' : ` on card ${nb.cards.get(read)?.no}`}; the owner sees the mark`);
   if (reading) readingLines(ctx, q, recordDraft(ctx, reading, { task: 'question', on: q.id, unclear })).forEach((l) => ctx.out(l));
+  if (leadRead) {
+    readingLines(ctx, q, recordDraft(ctx, leadRead, { task: 'question', on: q.id })).forEach((l) => ctx.out(l));
+    if (!fallback && writeUpOwed(ctx.board(), ctx.board().questions.get(q.id))) ctx.out(`it reads as the owner's: whoever answers it in his place writes it up for him, ${ctx.cmd(`answer Q${q.no} "…" ${TOLD_FLAGS}`)}, or passes it to him`);
+  }
   return q;
 }
 
@@ -2149,8 +2192,11 @@ function takeBack(ctx, q, rest) {
   if (!b.takeable(q)) throw new Refusal(`Q${q.no} is not the lead's to take back: only a question a lead asked the owner about a defect no command shows is, until a lead has left it with him as one about the product; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
   const note = ctx.args.get('note')?.trim();
   if (!hasWords(note)) throw new UsageError('--take-back needs --note: why the lead decides it', usage);
+  const told = toldArg(ctx);
+  const owed = told ? null : writeUpOwed(b, q);
+  if (owed) throw toldRefusal(ctx, `Q${q.no}`, owed);
   const cards = b.heldCards(q);
-  ctx.append([{ do: 'answer', question: q.id, text: `taken back by the lead: ${note}`, taken_back: true }]);
+  ctx.append([{ do: 'answer', question: q.id, text: `taken back by the lead: ${note}`, taken_back: true, ...(told ? { told } : {}) }]);
   ctx.out(`Q${q.no} taken back from the owner${cards.length ? `: the lead decides card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')}` : ''}`);
 }
 
@@ -2180,6 +2226,7 @@ export function cmdAnswer(ctx) {
   const who = a.get('who')?.trim() || undefined;
   if (q.to === 'outside' && !who) throw new Refusal(`Q${q.no} is asked to someone outside: say who gave the answer`, ctx.retry('--who "<who gave it>"', { drop: ['who'] }));
   if (q.to !== 'outside' && a.has('who')) throw new Refusal(`--who goes with an answer from outside: Q${q.no} is asked to the ${q.to}`, ctx.retry('', { drop: ['who'] }));
+  const told = toldArg(ctx, ctx.isOwner ? 'the owner answers this himself' : q.to !== 'lead' ? `Q${q.no} is asked to ${q.to === 'outside' ? 'someone outside' : `the ${q.to}`}` : null);
   const heldBefore = ctx.board().heldCards(q).map((c) => c.id);
   const about = [...new Set([...heldBefore, ...(q.card ? [q.card] : [])])];
   const scope = a.has('scope') ? parseScopes(ctx, a.all('scope')) : about.length ? [`card:${about.join(',')}`] : ['once'];
@@ -2190,11 +2237,13 @@ export function cmdAnswer(ctx) {
     ctx.out(`Q${q.no} answered: asked the owner as Q${pointed.no}${waiting.length ? `, so card${waiting.length > 1 ? 's' : ''} ${waiting.join(' ')} wait${waiting.length > 1 ? '' : 's'} on Q${pointed.no} until he answers` : ''}`);
     return;
   }
+  const owed = q.to === 'lead' && !ctx.isOwner && !told ? writeUpOwed(ctx.board(), q) : null;
+  if (owed) throw toldRefusal(ctx, `Q${q.no}`, owed);
   const read = q.default ? readsDefault(q.default, text, pick ? q.options[pick - 1] : null, q.options.filter((c) => c !== q.default)) : 'keeps';
   const against = read === 'against';
   const held = against ? heldUnder(ctx, [q.id], `Q${q.no} was answered against the default it was built under`) : { events: [], lines: [] };
   const [, d] = ctx.append([
-    { do: 'answer', question: q.id, text, scope, who, pick: pick ?? undefined },
+    { do: 'answer', question: q.id, text, scope, who, pick: pick ?? undefined, ...(told ? { told } : {}) },
     { do: 'decision', no: NEXT, text: `${q.text} Answer${who ? ` from ${who}` : ''}: ${text}`, scope, answers: q.id, meets: 'card' },
     ...held.events,
   ]);
