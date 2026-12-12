@@ -1551,7 +1551,7 @@ function sayHtml(w) {
   return '<div class="say" data-k="say">' + head + say.map((x, i) => '<p>' + code(x.said) + ' ' + esc(x.means) + (i === say.length - 1 ? '.' : ';') + '</p>').join('') + '</div>';
 }
 function meanwhileText(w) {
-  const held = w.held.length ? cardsWord(w.held) + ' wait' + (w.held.length === 1 ? 's' : '') : '';
+  const held = w.held.length ? w.held.length + (w.held.length === 1 ? ' card waits' : ' cards wait') : '';
   if (w.kind === 'question') {
     const p = w.parts && w.parts.complete ? w.parts : null;
     const mean = !w.default && p && p.waits && p.waits.kind === 'meanwhile' ? p.waits : null;
