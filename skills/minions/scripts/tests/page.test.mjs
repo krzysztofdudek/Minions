@@ -265,10 +265,10 @@ test('page: For you is one list, the first item open and the others folded to th
   assert.match(turn, /<h2>Nothing needs you\.<\/h2><a class="lnk" href="#\/work\?now" data-k="empty-live">' \+ \(n \? plural\(n, 'agent'\) \+ \(n === 1 \? ' is' : ' are'\) \+ ' at work'/, 'the empty state says how many agents work, as a link to Work with who is at work open');
   assert.match(pageCode(html, 'renderHeader'), /hdr\('For you', total \? plural\(total, 'decision'\) \+ ' wait' \+ \(total === 1 \? 's' : ''\) : 'Nothing needs you', 'Read here\. Answer to an agent in the chat, by the name on each one\.', ''\);/, 'the header says how many decisions wait and where to answer, and nothing more');
   assert.doesNotMatch(html, /function aroundHtml|function doneBlock/, 'the screen around the board went with Board, and what was done here today with it');
-  const o = pageHelpers(['turnOrder']).turnOrder;
+  const o = pageHelpers(['hardRead', 'turnOrder']).turnOrder;
   const w = (id, held, since, more) => ({ id, held: Array(held).fill(1), since, ...more });
-  const list = [w('old', 0, 1), w('young', 0, 5), w('assumed', 0, 9, { assumed: true }), w('holds', 2, 7), w('stop', 0, 8, { stop: 'engine' }), w('holds1', 1, NaN)];
-  assert.deepEqual(list.sort(o).map((x) => x.id), ['stop', 'holds', 'holds1', 'assumed', 'old', 'young'], 'what stopped all work, then what holds most, then what runs on an assumed answer, then the oldest');
+  const list = [w('old', 0, 1), w('young', 0, 5), w('assumed', 0, 9, { assumed: true }), w('holds', 2, 7), w('stop', 0, 8, { stop: 'engine' }), w('holds1', 1, NaN), w('hard', 0, 9, { kind: 'question', sifted: { reading: 'hard' } })];
+  assert.deepEqual(list.sort(o).map((x) => x.id), ['hard', 'stop', 'holds', 'holds1', 'assumed', 'old', 'young'], 'a question read as hard, then what stopped all work, then what holds most, then what runs on an assumed answer, then the oldest');
   assert.doesNotMatch(html, /function doneAdd|function doAct|DONE_MAX/, 'the page keeps no list of its acts: it records none but the engine\'s switch');
 });
 
