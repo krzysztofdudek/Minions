@@ -177,3 +177,15 @@ test('the board\'s state counts each branch for each period: agent time and how 
   assert.equal(got.subs.find((x) => x.no === 5).periods.all.secs, 0);
   assert.equal(got.none.periods.all.secs, 0);
 }));
+
+test('a requirement filed under a requirement it came from is not sent to the decision model: its place is that requirement\'s branch', withEnv({}, (e) => {
+  tree(e);
+  modelOn(e);
+  e.ok(['add', 'payments clear', '--kind', 'requirement', '--from', '2', '--plain', 'Payments clear.'], { env: { MINIONS_BY: 'w1' } });
+  assert.equal(asked(e).length, 0, 'a requirement that came from a requirement of the tree is not asked about');
+  assert.equal(home(e, 6)?.requirement, 2, 'it hangs under the requirement it came from');
+  assert.equal(home(e, 6)?.by, 'came');
+  e.ok(['add', 'weather on the page', '--c', '[see] ok', ...words]);
+  assert.equal(asked(e).length, 1, 'a card with no origin is still asked about');
+  assert.deepEqual(Object.keys(asked(e)[0].questions), ['c7']);
+}));
