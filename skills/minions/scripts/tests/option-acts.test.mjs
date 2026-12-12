@@ -71,7 +71,7 @@ test('the page records no pick: the owner\'s pick said to an agent records the a
   assert.deepEqual([accept.by, accept.words], ['owner', 'take them']);
   assert.match(e.ok(['list', 'cards']), /^1 · invoice page .* · ready$/m);
   ask(e, ['--act', '2 drop 2']);
-  assert.match(e.ok(['answer', 'Q2', 'no, the mail can go', '--pick', '2', '--words', 'no, the mail can go']), /option 2 drops card 2/);
+  assert.match(e.ok(['answer', 'Q2', 'no, the mail can go', '--pick', '2', '--words', 'no, the mail can go']), /option 2 drops “The invoice mail”/);
   assert.deepEqual([acts(e, 'card.mark')[0].words, acts(e, 'card.mark')[0].state], ['no, the mail can go', 'dropped']);
 }));
 
