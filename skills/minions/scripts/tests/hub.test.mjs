@@ -213,7 +213,7 @@ test('hub: the first screen is the board page\'s own For you: the state carries 
     assert.deepEqual(d.items.map((i) => [i.boardName, i.kind, i.label]).sort(), [['alpha', 'idea', '1'], ['alpha', 'question', 'Q1'], ['alpha', 'task', '2']]);
     const q = d.items.find((i) => i.kind === 'question');
     assert.deepEqual([q.parts.context, q.parts.options.map((o) => o.choice), q.parts.recommend, q.parts.because, q.parts.waits.kind], ['Offices print in grey.', ['yes', 'no'], 1, 'the brand', 'nothing']);
-    assert.match(q.parts.options[0].act.text, /accepts card 1/);
+    assert.match(q.parts.options[0].act.text, /accepts “the logo in colour”/);
     assert.equal(d.items.find((i) => i.kind === 'task').plain, 'only you can sign');
     const b = d.boards.find((x) => x.name === 'beta');
     assert.equal(b.turn.engine.on, false);
