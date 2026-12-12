@@ -238,7 +238,7 @@ A card of kind `idea` is never accepted at `card.add`: it waits in `ideas` whate
 
 Otherwise it waits in `ideas`.
 A finding that breaks nothing written (`beyond`), or that says what is written is wrong (`argues`), is never a card of work: it is filed as a proposed requirement, kind `requirement`, never accepted at `card.add`, whatever the intake or a decision says.
-It hangs under its branch: the requirement or card it argues with; else the requirement the entry names; else the requirements the work it was found in came from; and it carries the release tags of that work.
+It hangs under its branch: the requirement or card it argues with; else the requirement the entry names; else the requirements the work it was found in came from; and it carries the release tags of that work: those its cards hold, their own or through a tag above them, except a closed release's tag.
 When a pruning in force reaches that branch or those tags, it is not filed: it is closed under the pruning and counted there (7.6).
 It is no work and no question by itself: no lead is called on it, the owner is not asked, it carries no probe and no criterion of its own making, and it counts neither among the cards cut from the requirement it hangs under nor in a tag's progress.
 Its branch counts it: `show <requirement or card>` gives `proposed under it: 2 proposals that findings left, no work until agreed: 31 34`, `show tag:<t>` the same for every proposal under the tag, and `--json` gives `proposed`.
