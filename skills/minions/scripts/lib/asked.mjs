@@ -1,4 +1,4 @@
-import { plainProblem } from './plain.mjs';
+import { plainProblem, jargonProblem } from './plain.mjs';
 import { cut } from './util.mjs';
 import { lookWords, lookJson } from './lookplan.mjs';
 import { actJson, actText } from './optacts.mjs';
@@ -185,9 +185,26 @@ export function waitsOf(p) {
   return given;
 }
 
+// each part that holds words only an agent reads, all of them at once, so that one rewrite settles every one
+function jargonParts(p) {
+  const texts = [['the question', p.text], ['the context', p.context], ...(p.options ?? []).flatMap((o, i) => [[`option ${i + 1}`, o.choice], [`option ${i + 1}`, o.leads]]), ['the reason', p.because]];
+  const found = [];
+  for (const [part, t] of texts) {
+    if (typeof t !== 'string' || !t.trim()) continue;
+    const problem = jargonProblem(t);
+    if (!problem) continue;
+    const same = found.find((f) => f.part === part);
+    if (same) same.problem = `${same.problem.replace(/: the owner reads it, not an agent$/, '')}, and ${problem.replace(/^it holds /, '')}`;
+    else found.push({ part, problem });
+  }
+  return found;
+}
+
 export function partsProblem(p) {
   const text = String(p.text ?? '').trim();
   const say = (part, problem) => ({ part, problem });
+  const jargon = jargonParts(p);
+  if (jargon.length) return say(jargon[0].part, [jargon[0].problem, ...jargon.slice(1).map((j) => `${j.part} does not stand: ${j.problem}`)].join('; '));
   if (!text) return say('the question', 'it is missing');
   const q = plainProblem(text);
   if (q) return say('the question', q);

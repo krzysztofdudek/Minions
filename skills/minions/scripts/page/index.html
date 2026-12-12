@@ -2096,6 +2096,10 @@ function lookHtmlOf(w) {
   if (!looks.length && !card) return '';
   return '<section class="sec qlooks"><h3 class="lbl">Look at this first</h3><ul class="qlook">' + card + looks.map((l) => lookItem(l, w, exUrl)).join('') + '</ul></section>';
 }
+function unclearHtml(w) {
+  if (w.kind !== 'question' || !w.unclear) return '';
+  return '<section class="sec" data-k="q-unclear"><h3 class="lbl">Hard to follow</h3><p class="cap">After three tries the decision model still read ' + esc(w.unclear.join(', ')) + ' as not understandable to someone who has read nothing of the board. Ask the agent what it means before you pick.</p></section>';
+}
 function readHtml(w) {
   if (w.kind !== 'question' || !w.sifted) return '';
   return '<section class="sec" data-k="q-read"><h3 class="lbl">Sifted</h3><p class="cap">' + esc(SIFT_CAP) + '</p>' + siftedList([w.sifted]) + '</section>';
@@ -2104,12 +2108,12 @@ function stageHtml(w) {
   return '<article class="stage" aria-labelledby="stage-title" data-k="stage">' + boardLine(w) +
     '<div class="st-meta"><span class="fname" data-k="st-name">' + esc(itemName(w)) + '</span><span class="kind">' + KIND[kindOf(w)][0] + '</span>' + (sinceWord(w) ? '<span>' + sinceWord(w) + '</span>' : '') + '<span class="fw">' + waitsWord(w) + '</span></div>' +
     '<h2 class="st-title" id="stage-title" tabindex="-1">' + esc(itemTitle(w)) + '</h2>' +
-    lookHtmlOf(w) + whyHtml(w) + readHtml(w) + optionsHtml(w) +
+    lookHtmlOf(w) + whyHtml(w) + unclearHtml(w) + readHtml(w) + optionsHtml(w) +
     '<p class="mean" data-k="mean"><b>Meanwhile.</b> ' + meanwhileText(w) + '</p>' + sayHtml(w) + '</article>';
 }
 function waitRow(w) {
   const title = '<span class="ft">' + esc(itemTitle(w)) + '</span>';
-  const read = w.kind === 'question' && w.sifted ? '<small class="fread" data-k="qi-read">' + ev('sifted', w.sifted.text) + '</small>' : '';
+  const read = (w.kind === 'question' && w.unclear ? '<small class="fread" data-k="qi-unclear">Hard to follow</small>' : '') + (w.kind === 'question' && w.sifted ? '<small class="fread" data-k="qi-read">' + ev('sifted', w.sifted.text) + '</small>' : '');
   return '<li class="fi"><a class="frow" href="#/turn/' + encodeURIComponent(w.id) + '" data-k="qi-' + esc(w.id) + '"><span class="fname">' + esc(itemName(w)) + '</span>' + (w.boardName || read ? '<span class="fm">' + (w.boardName ? '<span class="fb">' + esc(w.boardName) + '</span>' : '') + title + read + '</span>' : title) + '<span class="fw">' + KIND[kindOf(w)][0].toLowerCase() + ' · ' + waitsWord(w) + '</span></a></li>';
 }
 function foldHtml(key, label, rows) {

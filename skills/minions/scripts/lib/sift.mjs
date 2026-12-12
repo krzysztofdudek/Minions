@@ -203,7 +203,7 @@ const RULES = 40;
 const PRIOR = 60;
 const EARLIER = 50;
 // the cuts of the trial on 680 questions of a board: moving differ or undo by 0.1 moved the matters that wait on the owner by at most one, or to 4 and 11
-const CUT = { differ: 0.5, undo: 0.5, rule: 0.7, prior: 0.6, same: 0.6 };
+const CUT = { differ: 0.5, undo: 0.5, rule: 0.7, prior: 0.6, same: 0.6, stranger: 0.5 };
 const QUESTION_KINDS = {
   product: 'What the product does or shows to the person who uses it: a new feature, a changed behaviour, something he ordered being left out',
   scope: 'What goes into a release, when it goes out, or which work comes first',
@@ -249,13 +249,11 @@ function questionState(b, q, rules, prior, earlier) {
   ].filter((l) => l != null).join('\n');
 }
 
-export function siftQuestion(ctx, q) {
-  const b = ctx.board();
-  if (!siftOn(b) || q.to !== 'owner' || q.by === 'owner') return [];
+function questionAsks(b, before) {
   const said = [...b.decisions.values()].filter(ownerSaid).sort((x, y) => x.n - y.n);
   const rules = said.filter((d) => b.decisionInForce(d) && notOneCard(d)).slice(-RULES);
   const prior = said.slice(-PRIOR);
-  const earlier = [...b.questions.values()].filter((o) => o.id !== q.id && o.n < q.n).sort((x, y) => x.n - y.n).slice(-EARLIER);
+  const earlier = [...b.questions.values()].filter(before).sort((x, y) => x.n - y.n).slice(-EARLIER);
   const yesNo = (instructions, yes, no) => ({ type: 'choice', instructions, criteria: { yes, no } });
   const questions = {
     kind: { type: 'choice', instructions: 'What is really being decided by this question?', criteria: QUESTION_KINDS },
@@ -266,10 +264,57 @@ export function siftQuestion(ctx, q) {
   if (rules.length) questions.rule = { type: 'choice', instructions: 'Does one of his standing rules in force already give the answer to this question?', criteria: among(rules, 'D', 160, 'No rule in force answers it') };
   if (prior.length) questions.prior = { type: 'choice', instructions: 'Has he already decided this very matter in one of the decisions he made before, so that asking again would repeat a question he answered?', criteria: among(prior, 'D', 120, 'No: this matter is new to him') };
   if (earlier.length) questions.same = { type: 'choice', instructions: 'Does the new question ask for the same decision about the same thing as one of the questions asked before, so that one answer would settle both?', criteria: among(earlier, 'Q', 110, 'No: nobody has asked this before') };
-  const e = ask(ctx, { task: 'question', on: q.id, state: questionState(b, q, rules, prior, earlier), questions });
-  if (e.failed) return [];
+  return { rules, prior, earlier, questions };
+}
+
+// the parts of a question to the owner as a stranger reads them: [id of the model's question, its words, its name in a refusal]
+function strangerParts(q) {
+  return [
+    ['clear_question', q.text, 'the question'],
+    ['clear_context', q.context, 'the context'],
+    ...q.options.map((o, i) => [`clear_option_${i + 1}`, `${o}${q.leads[i] ? ` => ${q.leads[i]}` : ''}`, `option ${i + 1}`]),
+    ['clear_reason', q.because, 'the reason'],
+  ].filter(([, text]) => typeof text === 'string' && text.trim());
+}
+
+function strangerAsks(q) {
+  return Object.fromEntries(strangerParts(q).map(([id, text, name]) => [id, {
+    type: 'choice',
+    instructions: `Take ${name} of the question: "${flat(text, 400)}". Think of a person stopped in the street, who has read nothing of this project: not the board, its code, its files or any earlier question. Reading only the question as it is written here (the question, its context, its options and the reason), could that person understand this part well enough to answer?`,
+    criteria: { yes: 'Yes: it says in plain words what each thing it names is, so the question alone is enough', no: 'No: it names something only someone who knows the project would understand, or sends him elsewhere to understand it' },
+  }]));
+}
+
+// a question to the owner that an agent wants filed, read before it is filed: what it decides, and part by part whether a person who has read nothing could understand it; one call
+export function readDraft(ctx, q) {
+  const b = ctx.board();
+  if (!siftOn(b)) return null;
+  const { rules, prior, earlier, questions } = questionAsks(b, () => true);
+  Object.assign(questions, strangerAsks(q));
+  const got = call(ctx, { state: questionState(b, q, rules, prior, earlier), questions });
+  const answers = got.answers ?? {};
+  const parts = strangerParts(q);
+  const read = parts.some(([id]) => answers[id]);
+  return { got, asked: Object.keys(questions).length, read, unclear: parts.filter(([id]) => answers[id] && yesOf(answers[id]) < CUT.stranger).map(([, , name]) => name) };
+}
+
+export function recordDraft(ctx, r, { task, on, unclear }) {
+  const { got } = r;
+  const [e] = ctx.append([{ do: 'sift', task, on, asked: r.asked, answers: got.answers ?? {}, tokens: got.tokens ?? null, secs: got.secs, ...(got.failed ? { failed: got.failed } : {}), ...(unclear?.length ? { unclear } : {}) }]);
+  return e;
+}
+
+// what the agent that asked reads once its question is filed: the reading for the owner
+export function readingLines(ctx, q, e) {
+  if (!e || e.failed) return [];
   const r = questionReading(ctx.board(), ctx.board().questions.get(q.id), e);
   return r ? [`sifted, Q${q.no}, read for the owner: ${r.text} (${tokensText(e)}; ${NOT_PROOF})`] : [];
+}
+
+// refusals of a question about the same card, or by the same agent when it names no card, since a question was last filed after a reading under that key
+export function strangerStreak(b, key) {
+  const filed = [...b.questions.values()].filter((q) => q.read === key).reduce((n, q) => Math.max(n, q.n), 0);
+  return b.siftsOn(key).filter((e) => e.task === 'stranger' && e.unclear?.length && e.n > filed).length;
 }
 
 const yesOf = (a) => (a ? (a.choice === 'yes' ? a.p ?? 1 : 1 - (a.p ?? 1)) : null);
@@ -489,10 +534,24 @@ export function siftStats(b) {
     t.tokens += e.tokens ?? 0;
   }
   const questions = questionStats(b);
-  return { calls: all.length, failed: all.filter((e) => e.failed).length, tokens: all.reduce((x, e) => x + (e.tokens ?? 0), 0), tasks, ...(questions ? { questions } : {}) };
+  const strangers = strangerStats(b);
+  return { calls: all.length, failed: all.filter((e) => e.failed).length, tokens: all.reduce((x, e) => x + (e.tokens ?? 0), 0), tasks, ...(questions ? { questions } : {}), ...(strangers ? { strangers } : {}) };
 }
 
 export const siftedMark = (x) => `sifted: ${x.text}`;
+
+export const unclearMark = (parts) => `hard to follow: after ${STRANGER_TRIES_TEXT}, the decision model still read ${parts.join(', ')} as not understandable to a person who has read nothing of the board`;
+const STRANGER_TRIES_TEXT = 'three tries';
+
+// questions to the owner the decision model read as a stranger would: refused, rewritten after a refusal and filed, and filed marked as hard to follow
+export function strangerStats(b) {
+  const refused = b.sifts.filter((e) => e.task === 'stranger' && e.unclear).length;
+  const read = [...b.questions.values()].filter((q) => q.read);
+  if (!refused && !read.length) return null;
+  return { refused, rewritten: read.filter((q) => q.refused > 0 && !q.unclear).length, marked: read.filter((q) => q.unclear).length };
+}
+
+export const strangerStatsText = (x) => `questions to the owner read as a stranger would: refused ${x.refused} · rewritten after a refusal and filed ${x.rewritten} · filed marked as hard to follow ${x.marked}`;
 
 export function questionStatsText(q) {
   return `questions read by the decision model: ${Object.entries(q).map(([k, v]) => `${READINGS[k]} ${v.read} (the owner answered ${v.ownWay} his own way and ${v.recommended} with the recommended option, ${v.open} open)`).join(' · ')}`;
