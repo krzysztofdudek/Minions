@@ -288,7 +288,7 @@ function longBoard(e) {
   }
 }
 
-test('The wall keeps its shape on a board with a 300-character line for the owner and six open tags: at 390 px every tile is under 160 px high and the header under 130 px', { skip }, withEnv({}, async (e) => {
+test('The wall keeps its shape on a board with a 300-character line for the owner and six open tags: at 390 px every tile is under 160 px high and the header, its pills in two rows of buttons, under 180 px', { skip }, withEnv({}, async (e) => {
   longBoard(e);
   const { child, url } = await serve(e);
   const { browser, page, errors } = await open(url);
@@ -298,7 +298,29 @@ test('The wall keeps its shape on a board with a 300-character line for the owne
     const tiles = await page.$$eval('[data-k="wl-tiles"] .wl-tile', (l) => l.map((x) => Math.round(x.getBoundingClientRect().height)));
     assert.ok(tiles.every((h) => h < 160), `every tile is under 160 px high: ${tiles}`);
     const head = Math.round(await page.$eval('.wl-head', (x) => x.getBoundingClientRect().height));
-    assert.ok(head < 130, `the header is under 130 px high: ${head}`);
+    assert.ok(head < 180, `the header, its pills in two rows of buttons, is under 180 px high: ${head}`);
+    assert.deepEqual(errors, [], 'the page met no error');
+  } finally {
+    await browser.close();
+    await stopServer(e, child);
+  }
+}));
+
+test('At 390 px the tag pills of the wall stay whole: each release the engine takes and the count of the other tags lie inside the screen, the pills wrap onto further rows, and the header does not scroll sideways', { skip }, withEnv({}, async (e) => {
+  longBoard(e);
+  e.ok(['set', 'engine.tags', 'rel1 rel2 rel3', ...words]);
+  const { child, url } = await serve(e);
+  const { browser, page, errors } = await open(url);
+  try {
+    await page.goto(url);
+    await page.waitForSelector('.wl-r2 .wl-pill', { timeout: 15000 }).catch(async () => assert.fail(`no header pills: ${errors.join('\n')}\n${(await page.content()).slice(0, 3000)}`));
+    const pills = await page.$$eval('.wl-r2 .wl-pill', (l) => l.map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
+    assert.deepEqual(pills.filter((t) => /^Release|more tags$/.test(t)).map((t) => t.replace(/ \d+\/\d+$/, '')), ['Release 1', 'Release 2', 'Release 3', '3 more tags']);
+    const cut = await page.$$eval('.wl-r2 > *', (l) => l.filter((x) => { const r = x.getBoundingClientRect(); return r.right > window.innerWidth || r.left < 0; }).map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
+    assert.deepEqual(cut, [], 'no pill of the header runs past the edge of the screen');
+    assert.equal(await page.$eval('.wl-r2', (x) => x.scrollWidth > x.clientWidth), false, 'the header does not scroll sideways');
+    const head = Math.round(await page.$eval('.wl-head', (x) => x.getBoundingClientRect().height));
+    assert.ok(head < 230, `the header, its pills in as many rows as they need, is under 230 px high: ${head}`);
     assert.deepEqual(errors, [], 'the page met no error');
   } finally {
     await browser.close();
