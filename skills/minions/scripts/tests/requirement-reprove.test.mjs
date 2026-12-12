@@ -238,7 +238,7 @@ test('An owner who writes in another language is told every sentence of the tool
     'Od dostarczenia dotknęła go ta praca: Każda strona ma stopkę z adresem sklepu.',
     'Czeka na Twoje potwierdzenie.',
     'Gdy powiesz „tick”, wymaganie nadal obowiązuje i jest potwierdzone na nowo.',
-    'Gdy powiesz „back <what is wrong>”, przestaje być dostarczone i wraca z Twoimi słowami.',
+    'Gdy powiesz „back”, przestaje być dostarczone i wraca z Twoimi słowami.',
   ]);
   assert.deepEqual(item().about, item().told.slice(0, 3), 'what it is, without the answers');
   assert.deepEqual(item().say.map((s) => s.said), ['1: tick', '1: back <what is wrong>'], 'how he answers stays beside the sentences');

@@ -25,7 +25,9 @@ export const slotsOf = (text) => [...new Set(String(text).match(/\{\d+\}/g) ?? [
 function answers(say) {
   return say.map((x) => {
     const word = x.said.slice(x.said.indexOf(': ') + 2);
-    return said(`If you say "${word}", ${end(x.means)}`, `If you say "{1}", ${end(x.means)}`, [word]);
+    // the value is the reply word alone: a placeholder after it (<what is wrong>) is English and must not reach a phrase in his language
+    const reply = word.replace(/ <[^<>]*>$/, '');
+    return said(`If you say "${word}", ${end(x.means)}`, `If you say "{1}", ${end(x.means)}`, [reply]);
   });
 }
 
