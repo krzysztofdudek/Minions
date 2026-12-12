@@ -634,3 +634,25 @@ test('engine: a runner that cannot start asks the owner in plain words once, and
   assert.equal(partsProblem({ ...qs[0], nothing: qs[0].waits === 'nothing' }), null);
   assert.equal(qs[0].detail, "the reviewer runner cannot start on B1: the record's path /a b holds a character that a runner prompt cannot carry");
 }));
+
+const PHRASER = `${HEAD}fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '..', 'brief-' + label + '.txt'), m('brief', label).stdout);
+for (const k of JSON.parse(m('phrase', '--json').stdout).wanted) m('phrase', k, 'Auf Deutsch: ' + k);
+m('lead', label, '--note', 'written in his language');
+`;
+
+test('engine: what waits on an owner who writes in another language is held back until a lead writes the tool\'s sentences in his language, once for every thing told in them, also past the daily budget', withEnv({ env: midday() }, async (e) => {
+  setup(e);
+  e.ok(['set', 'budget.agents.day', '0', '--words', 'Bitte macht die Rechnungsseite schneller']);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'phraser.mjs', PHRASER), '--words', 'use the script']);
+  e.ok(['add', 'faster invoices', '--kind', 'idea', '--why', 'slow', '--plain', 'Die Rechnungsseite lädt schneller.']);
+  assert.equal(e.json(['owner']).waiting.find((w) => w.kind === 'idea'), undefined);
+  assert.match(tick(e), /L1 phrase\n.*lead lead started on L1/);
+  await settle(e);
+  assert.match(fs.readFileSync(path.join(e.dir, '..', 'brief-L1.txt'), 'utf8'), /\n {2}A new idea, not agreed yet: \{1\}\n {2}Nobody works on it until you take it\n/);
+  assert.deepEqual([e.json(['show', 'L1']).state, of(e, 'lead.close')[0].outcome], ['closed', { phrased: true }]);
+  assert.deepEqual(e.json(['owner']).waiting.find((w) => w.kind === 'idea').told.slice(0, 2), ['Auf Deutsch: A new idea, not agreed yet: Die Rechnungsseite lädt schneller.', 'Auf Deutsch: Nobody works on it until you take it.']);
+  e.ok(['add', 'the list remembers', '--kind', 'idea', '--why', 'lost', '--plain', 'Die Liste merkt sich die Seite.']);
+  tick(e);
+  assert.equal(of(e, 'lead.open').length, 1, 'a thing told in sentences with phrases needs no call');
+  assert.deepEqual(e.json(['owner']).waiting.filter((w) => w.kind === 'idea').length, 2);
+}));

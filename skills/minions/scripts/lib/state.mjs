@@ -3626,11 +3626,10 @@ const HANDLERS = {
       if (q && l.situation === 'drift') q.review ??= l.ref;
     }
   },
-  // a sentence of the tool, written once in the language of the owner's words; an empty text takes the phrase off
+  // a sentence of the tool, written once in the language of the owner's words
   phrase(b, e) {
-    if (typeof e.key !== 'string' || !e.key) return;
-    if (typeof e.text !== 'string' || !e.text.trim()) b.phrases.delete(e.key);
-    else b.phrases.set(e.key, { key: e.key, text: e.text, by: e.by, n: e.n, at: e.at });
+    if (typeof e.key !== 'string' || !e.key || typeof e.text !== 'string' || !e.text.trim()) return;
+    b.phrases.set(e.key, { key: e.key, text: e.text, by: e.by, n: e.n, at: e.at });
   },
   'owed.line'(b, e) {
     if (e.by !== 'owner' || !e.system || !e.moment) return;
