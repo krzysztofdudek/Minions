@@ -363,7 +363,9 @@ export function digest(ctx, { withRules = true } = {}) {
   if (known.length) lines.push(`known red, being fixed, holding no landing: ${known.map((k) => `${b.knownText(k)} on ${b.branchOf(k.repo)}`).join(' · ')}     → ${ctx.m} show ${known[0].card.no}`);
   const handed = handedList(ctx);
   for (const x of handed) lines.push(`running: ${x.batch} · cards ${first(x.cards, 12)} · worker ${x.worker}${x.waits ? ` · ${x.waits}` : ''} · led by the session ${x.session}, which handed it out`);
-  const o = ownerCounts(b);
+  const held = withheldWaits(ctx);
+  const c0 = ownerCounts(b);
+  const o = { ...c0, ideas: c0.ideas - held.filter((x) => x.kind === 'idea').length, reprove: c0.reprove - held.filter((x) => x.kind === 'reprove').length };
   const op = [];
   const unwritten = writeUpItems(ctx).length;
   if (o.questions || unwritten) op.push(`${plural(o.questions, 'question')} written${o.onDefault ? ` (${o.onDefault} running on ${o.onDefault > 1 ? 'their defaults' : 'its default'})` : ''}`, `${plural(unwritten, 'thing')} to write up`);

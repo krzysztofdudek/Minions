@@ -148,6 +148,7 @@ test('For you and next list each delivered requirement to re-prove that waits fo
   const unwritten = e.json(['owner']);
   assert.deepEqual(unwritten.waiting.filter((x) => x.kind === 'reprove'), [], 'the work that reached them has no line for the owner, so nothing is told to him yet');
   assert.deepEqual([...new Set(unwritten.to_write_up.filter((x) => x.kind === 'plain').flatMap((x) => x.cards))], [4], 'the lead is asked for the line of the card that has none');
+  assert.doesNotMatch(e.ok(['next']), /to re-prove by your tick/, 'the count of the session start leaves out what he is not told yet');
   assert.match(e.ok(['owner']), /^- 1, a delivered requirement to prove again, waits on the owner and is told to him from the line for him of card 4 the header, which has none: he does not see it until it has one {3}→ \S.* edit 4 --plain "/m);
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'use the script']);
   e.ok(['engine', 'on', '--words', 'go']);
