@@ -431,7 +431,7 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt,
       if (key) throw new Refusal(`${key} holds a character that cmd.exe cannot take safely (" % ^ & | < > ! or a line break): the ${role} runner is not started`, `do: ask the owner to change ${key}`);
     }
     writeJson(path.join(dir, `A${no}.json`), {
-      argv: launch.argv, verbatim: launch.verbatim, input: promptInput(runner.cmd, text), cwd, set: { MINIONS_ROOT: ctx.root, MINIONS_BY: name, MINIONS_AGENT: agent }, bin: BIN, log, usage, usageKind: runner.usage, result: path.join(dir, `A${no}.result.json`), timeout: runner.timeout,
+      argv: launch.argv, verbatim: launch.verbatim, input: promptInput(runner.cmd, text), cwd, set: { MINIONS_ROOT: ctx.root, MINIONS_BY: name, MINIONS_AGENT: agent }, bin: BIN, log, result: path.join(dir, `A${no}.result.json`), timeout: runner.timeout,
       pidFile: path.join(dir, `A${no}.pid`), code: true, group: true,
     }, { mode: 0o600 });
     const childEnv = withoutCode({ ...process.env, ...ctx.env, MINIONS_ROOT: ctx.root });
@@ -441,59 +441,6 @@ export function startAgent(ctx, { role, ref, name, cwd, prompt, choice, attempt,
     return { do: 'agent.start', no: NEXT, role, ref, runner: runner.cmd, model: choice?.model || undefined, pid: child.pid, attempt: attempt ?? 1, key: key ?? undefined };
   }]);
   return ctx.board().agents.get(written[written.length - 1].id);
-}
-
-function num(...xs) {
-  for (const x of xs) if (typeof x === 'number' && Number.isFinite(x)) return x;
-  return 0;
-}
-
-function jsonObjects(text) {
-  const out = [];
-  try {
-    out.push(JSON.parse(text));
-    return out;
-  } catch {}
-  for (const line of text.split('\n')) {
-    const t = line.trim();
-    if (!t.startsWith('{')) continue;
-    try { out.push(JSON.parse(t)); } catch {}
-  }
-  return out;
-}
-
-export function readUsage(kind, { log, usage }) {
-  try {
-    if (kind === 'claude-json') {
-      const objs = jsonObjects(readText(log)).filter((o) => o && (o.usage || o.total_cost_usd != null));
-      const o = objs[objs.length - 1];
-      if (!o) return null;
-      const u = o.usage ?? {};
-      return { input: num(u.input_tokens) + num(u.cache_creation_input_tokens) + num(u.cache_read_input_tokens), output: num(u.output_tokens), cost: o.total_cost_usd ?? null };
-    }
-    if (kind === 'codex-jsonl') {
-      let input = 0;
-      let output = 0;
-      let seen = false;
-      for (const o of jsonObjects(readText(log))) {
-        if (o?.type !== 'turn.completed' || !o.usage) continue;
-        seen = true;
-        input += num(o.usage.input_tokens);
-        output += num(o.usage.output_tokens);
-      }
-      return seen ? { input, output, cost: null } : null;
-    }
-    if (kind === 'copilot-file') {
-      const o = JSON.parse(readText(usage));
-      const u = o.usage ?? o;
-      return {
-        input: num(u.input_tokens, u.inputTokens, u.prompt_tokens, u.promptTokens),
-        output: num(u.output_tokens, u.outputTokens, u.completion_tokens, u.completionTokens),
-        cost: u.cost ?? u.total_cost_usd ?? u.costUsd ?? null,
-      };
-    }
-  } catch {}
-  return null;
 }
 
 function leftWork(b, a) {
@@ -672,15 +619,14 @@ export function reconcileAgents(ctx) {
     if (res) {
       const runner = runnerOf(b, a.role);
       if (res.timedOut && outlivesLimit(ctx, a, runner)) continue;
-      const spec = readJson(specFile, null) ?? { usageKind: runnerOf(b, a.role)?.usage, log: ctx.local('agents', `A${a.first}.log`), usage: ctx.local('agents', `A${a.first}.usage.json`) };
-      const usage = readUsage(spec.usageKind, spec);
+      const spec = readJson(specFile, null) ?? { log: ctx.local('agents', `A${a.first}.log`) };
       const limit = !res.timedOut && res.exit !== 0 ? limitInLog(spec.log ?? ctx.local('agents', `A${a.first}.log`), runnerOf(b, a.role)) : null;
       // an agent a stop asked to end ends its turn as it was told, without a report: that end is the stop's, not a finished attempt
       const paused = pausedByTool(ctx, a) && (res.exit !== 0 || !leftWork(b, a));
       const state = res.timedOut ? 'timeout' : limit ? 'limit' : paused ? 'paused' : res.exit === 0 ? 'done' : stoppedByTool(ctx, a) || resumeRefused(ctx, a, res) ? 'lost' : 'failed';
       if (state === 'timeout' && !usesWorkflows(runner?.cmd)) stopRun(ctx, a);
       const secs = res.timedOut ? Math.max(res.secs, (clockMs() - Date.parse(a.at)) / 1000) : res.secs;
-      ends.push({ do: 'agent.end', agent: a.id, state, exit: res.exit, secs: Math.round(secs * 10) / 10, usage: usage ?? undefined, limit: limit ?? undefined, ...(limit || state === 'paused' ? {} : excuse(ctx, a, mtime(resultFile))) });
+      ends.push({ do: 'agent.end', agent: a.id, state, exit: res.exit, secs: Math.round(secs * 10) / 10, limit: limit ?? undefined,...(limit || state === 'paused' ? {} : excuse(ctx, a, mtime(resultFile))) });
       fs.rmSync(resultFile, { force: true });
       if (!(state === 'paused' && isT3Runner(runner?.cmd))) fs.rmSync(specFile, { force: true });
       fs.rmSync(agentPidFile(ctx, a), { force: true });
@@ -855,8 +801,7 @@ function runnerTest(ctx, role) {
     const res = readJson(result, { exit: 127, secs: 0 });
     let out = '';
     try { out = readText(log); } catch {}
-    const u = readUsage(runner.usage, { log, usage });
-    ctx.out(`${role} runner: ${argv.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ')}`);
+    ctx.out(`${role} runner:${argv.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ')}`);
     if (choice.from) ctx.out(`model: ${choiceText(choice)}`);
     ctx.out(`exit ${res.exit}${res.timedOut ? ' (timeout)' : ''} · ${Math.round(res.secs ?? 0)} s`);
     const messages = readMessages(runner.output, out).items;
@@ -865,9 +810,8 @@ function runnerTest(ctx, role) {
     const printed = shown.slice(-20).flatMap(printMessage).join('\n');
     ctx.out(printed.trim() ? cutTail(printed, 1500) : '(no output)');
     if (left) ctx.out(`${plural(left, 'service row')} left out`);
-    ctx.out(`usage (${runner.usage}): ${u ? `${u.input} in, ${u.output} out${u.cost != null ? `, $${u.cost}` : ''}` : 'none read'}`);
     if (res.exit !== 0) ctx.exitCode = 1;
-    return { exit: res.exit, output: out, messages, usage: u, at: nowIso() };
+    return { exit: res.exit, output: out, messages, at: nowIso() };
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

@@ -172,12 +172,11 @@ test('acts written in one go are one line with a count', withEnv({}, (e) => {
   assert.equal(actsText(['later.back']), 'item brought back');
 }));
 
-test('stats prints money with four decimals at most and large counts with thousands separators', withEnv({}, async (e) => {
+test('stats counts a T3 agent without tokens or money, since the T3 runners report no usage', withEnv({}, async (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  const worker = script(e, 'spend.mjs', "console.log(JSON.stringify({ total_cost_usd: 0.123456789, usage: { input_tokens: 1234000, output_tokens: 567 } }));\n");
+  const worker = script(e, 'work.mjs', "console.log('done');\n");
   e.ok(['set', 'runner.worker.cmd', `${worker} {prompt}`, '--words', 'w']);
-  e.ok(['set', 'runner.worker.usage', 'claude-json', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'work', '--c', '[see] ok', '--words', 'w']);
   e.ok(['engine', 'on', '--words', 'drive']);
   e.ok(['_engine', '--once']);
@@ -190,6 +189,6 @@ test('stats prints money with four decimals at most and large counts with thousa
   e.ok(['engine', 'off']);
   e.ok(['_engine', '--once']);
   const line = e.ok(['stats']).split('\n').find((l) => l.startsWith('agents worker'));
-  assert.match(line, /tokens 1,234,567 · cost 0\.1235$/);
-  assert.equal(Object.values(e.json(['stats']).agents)[0].cost, 0.1235);
+  assert.match(line, /^agents worker \?: 1 · .+ · tokens 0 · cost 0$/);
+  assert.equal(Object.values(e.json(['stats']).agents)[0].cost, 0);
 }));

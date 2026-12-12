@@ -140,7 +140,7 @@ The board page reaches its server by relative addresses, so the same page works 
 ```
 { "n": <highest n>, "at": "<time>",
   "board": { "goal", "root", "loop", "mode", "intake", "target", "landCheck",
-             "engine": { "on", "idle", "why", "waitsOnOwner": <how many things in the owner's queue hold work: questions that hold cards, his own tasks that hold cards, pull requests he merges> }, "lead": { "who": "engine|session|nobody", "sessions": [<name>] }, "budget": { "agents", "tokens", "usd", each as { "used", "limit" } }, "credit", "holds": [ … 11.4 ] },
+             "engine": { "on", "idle", "why", "waitsOnOwner": <how many things in the owner's queue hold work: questions that hold cards, his own tasks that hold cards, pull requests he merges> }, "lead": { "who": "engine|session|nobody", "sessions": [<name>] }, "budget": { "agents", each as { "used", "limit" } }, "credit", "holds": [ … 11.4 ] },
   "tags": [ { "tag", "family" (null without one), "title", "declared", "done", "total", "state", "notes": ["1 rule pinned", …] } … every tag that exists; a tag with criteria or a title is `declared` ],
   "families": [ "<family>", … every family a tag of the board has, by name ],
   "plan": { "tags": [ { "tag", "family" (null without one), "title", "state": "open|parked|closed", "criteria", "hold" } … every tag that exists ],

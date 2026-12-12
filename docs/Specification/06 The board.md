@@ -42,7 +42,7 @@ A takeover question and a lead call on a stuck worker hold their cards.
 The others hold no card, but work waits on them all the same, so each names the option that stands meanwhile: waiting for tomorrow, leaving the work of the helper that cannot start where it is, leaving work that failed as it is, leaving finished work unchecked, or leaving work without criteria unstarted (a third option of the last two).
 That option is not a default: the question has none, no batch is built under it, and an answer against it sends no work back.
 A test checks that each passes the check an agent's question passes.
-The English budget question is `Today's limit on <helpers started, model use or spending> is reached: raise it, or wait for tomorrow?`.
+The English budget question is `Today's limit on helpers started is reached: raise it, or wait for tomorrow?`.
 The repository names no language for the owner: when his latest words, the ones `His words` quotes, are not English, the question is not shown to him until it is written in the language of those words (above).
 The tool tells only English from the rest, by two short lists: words that are hardly ever a word of another language (`the`, `add`, `soon`), and English words that other languages also have or borrow (`to`, `on`, `it`, `fix`).
 His words are English when at least one is from the first list, at least one in four is from either, and those are at least twice as many as the words with a letter outside a to z; so one `café` changes nothing.

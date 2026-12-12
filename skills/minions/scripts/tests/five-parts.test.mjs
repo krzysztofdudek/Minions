@@ -104,7 +104,7 @@ test('the tool\'s own questions to the owner have the five parts, in one fixed E
   const cards = [{ no: 4, plain: 'The invoice page will work.', title: 'invoices' }];
   const b = { cardsOf: () => cards, ownerActs: [] };
   const own = [];
-  for (const kind of ['agents', 'tokens', 'usd']) own.push([`budget ${kind}`, budgetQuestion(kind), 'option']);
+  own.push(['budget agents', budgetQuestion('agents'), 'option']);
   for (const role of ['worker', 'reviewer', 'lead', 'visit']) own.push([`cannot start ${role}`, cannotStartQuestion(role, cards), 'option']);
   for (const situation of ['stuck', 'escalated', 'shape']) {
     for (const runner of [true, false]) own.push([`lead call ${situation} ${runner}`, decisionQuestion(situation, { runner, tries: 2 }, cards), situation === 'stuck' ? 'held' : 'option']);

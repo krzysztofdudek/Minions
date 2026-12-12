@@ -26,10 +26,8 @@ export function limitIn(text, patterns) {
   return cut(s.slice(Math.min(...at)).split(/"|\\n|\r?\n/)[0].trim(), 160);
 }
 
-function platformOf({ output, usage }) {
-  if (output === 't3-json') return 't3';
-  if (output === 'claude-stream' || (output === 'text' && usage === 'claude-json')) return 'claude';
-  return null;
+function platformOf({ output }) {
+  return output === 't3-json' ? 't3' : null;
 }
 
 export function limitOf(config, role, runner) {
@@ -49,17 +47,20 @@ function parsed(raw) {
 }
 
 const FINAL = {
-  claude: { is: (o) => o.type === 'result', said: (o) => (o.is_error === true ? String(o.result ?? '') : '') },
   t3: { is: (o) => 'status' in o || 'error' in o, said: (o) => String(o.error?.message ?? o.error ?? '') },
 };
+
+// T3 ends a turn that ran out of credit under it as cut short, with no thread
+const CUT_SHORT = "the agent's turn was cut short";
 
 // a log also holds what the agent read and ran, which can quote the limit sentence: only the platform's own words count
 function platformSaid(platform, text) {
   const { is, said } = FINAL[platform];
-  const records = platform === 't3' ? readMessages('t3-json', text).items.map((m) => m.raw) : text.split(/\r?\n/);
-  const last = records.map(parsed).filter((o) => o && is(o)).pop();
-  if (last) return said(last);
-  return records.filter((r) => !r.trim().startsWith('{')).join('\n');
+  const records = readMessages('t3-json', text).items.map((m) => m.raw);
+  const objects = records.map(parsed);
+  const threaded = objects.some((o) => typeof o?.threadId === 'string' && o.threadId !== '');
+  const last = objects.filter((o) => o && is(o)).pop();
+  return { said: last ? said(last) : records.filter((r) => !r.trim().startsWith('{')).join('\n'), threaded };
 }
 
 function tail(file, max) {
@@ -81,7 +82,8 @@ export function limitInLog(file, runner) {
   try {
     const { text, whole } = tail(file, platform ? RECORDS : TAIL);
     if (!platform) return limitIn(text, [runner.limit]);
-    return limitIn(platformSaid(platform, whole ? text : text.slice(text.indexOf('\n') + 1)), [runner.limit]);
+    const { said, threaded } = platformSaid(platform, whole ? text : text.slice(text.indexOf('\n') + 1));
+    return limitIn(said, threaded ? [runner.limit] : [runner.limit, CUT_SHORT]);
   } catch {
     return null;
   }

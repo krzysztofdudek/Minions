@@ -179,12 +179,13 @@ test('configuration folds over the defaults; owner-only keys and loosening need 
   assert.equal(e.run(['set', 'intake', 'open']).code, 1);
   e.ok(['set', 'intake', 'closed', '--words', 'w']);
   assert.equal(e.run(['set', 'runner.worker.cmd', 'x']).code, 1);
-  assert.equal(e.run(['set', 'budget.usd.day', '3']).code, 1);
-  e.ok(['set', 'budget.usd.day', '3', '--words', 'three dollars']);
-  const ev = e.events().filter((x) => x.do === 'config' && x.key === 'budget.usd.day')[0];
-  assert.equal(ev.by, 'owner');
-  assert.equal(ev.words, 'three dollars');
-  assert.equal(ev.value, 3);
+  for (const key of ['budget.usd.day', 'budget.tokens.day']) {
+    const r = e.run(['set', key, '3']);
+    assert.equal(r.code, 1, key);
+    assert.match(r.err, /T3 runners report no usage/, key);
+  }
+  assert.equal('budget.usd.day' in e.json(['config']), false);
+  assert.equal(e.events().some((x) => x.do === 'config' && x.key === 'budget.usd.day'), false);
 }));
 
 test('the next number counts every number a card was ever given: two clones that number one card leave the higher one taken, whichever the record keeps', () => {

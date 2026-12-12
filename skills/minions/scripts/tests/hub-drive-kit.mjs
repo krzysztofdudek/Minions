@@ -18,7 +18,7 @@ export const WAITS = `${HEAD}const flag = path.join(process.env.MINIONS_ROOT, '.
 for (const end = Date.now() + ${PATIENCE}; !fs.existsSync(flag) && Date.now() < end;) await new Promise((r) => setTimeout(r, 100));
 ${WORK}`;
 export const LIMITED = `${HEAD}const said = ${JSON.stringify("You've hit your weekly limit · resets 2am (Europe/Warsaw)")};
-console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: true, result: said }));
+console.log(JSON.stringify({ status: 'failed', threadId: 'th1', error: said }));
 process.exit(1);
 `;
 

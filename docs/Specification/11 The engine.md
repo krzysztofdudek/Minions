@@ -17,7 +17,7 @@ Then, in order:
 
 1. **Reconcile.**
    Finish detached runs.
-   For every agent recorded as running: when its process has ended, record `agent.end` with its exit, time and usage; when its process is gone with no result, record `lost`.
+   For every agent recorded as running: when its process has ended, record `agent.end` with its exit and time; when its process is gone with no result, record `lost`.
    A T3 agent whose process is gone with no result, as after a restart of the machine, while T3 still has its thread (the thread its output names, else the thread of the run it printed) is resumed instead: the tool stops what its group still holds, sends the thread `Minions here. The machine restarted while you worked, …` with `t3 thread send <thread> - --wait --json`, starts a new wrapper that waits on that answer, and records `agent.resume` with the new process and the thread; the agent keeps its number and its attempt, and its seat.
    It is recorded `lost` as before when T3 no longer has the thread or does not answer, when the tool stopped the agent itself, when its work is already in, or when the board is paused; a resumed thread that T3 refuses the message ends `lost` too.
    For the rest of the tick an agent this engine started is at work until its end is on the record, even when its process has ended since: it may have handed in after the tick read the record.
@@ -35,6 +35,7 @@ Then, in order:
    With the engine on it first tries the remotes that are due and the landings they stopped (11.4).
    A reached budget appends one question to the owner (`the daily budget of <x> is used: raise it or wait for tomorrow`, in his language, 6.1) and nothing more.
    It asks only while something is left that the engine would start.
+   Only the helpers started count toward it: `budget.tokens.day` and `budget.usd.day` are no longer settings, since T3 runners report no usage (04).
    Every tick, the engine on or off, first withdraws that question when a new day has begun, when the budget it names is no longer used up (the owner raised or removed the limit), or when nothing is left that the engine would start: an `answer` by `engine` whose text begins `withdrawn:`.
    Work that appears later the same day brings the question back.
    `stats` does not count a withdrawn question as answered.
@@ -143,11 +144,11 @@ The engine starts at most one agent per batch, review or lead call at a time, an
 A runner is a command template in `runner.<role>.cmd`.
 The tool splits it into arguments (at spaces; double quotes keep an argument together), replaces the placeholders inside each argument and starts the program with that argument list, in the agent's directory (the batch or review worktree; the record's root for a lead), without a shell.
 On Windows a program that resolves to a `.cmd` or `.bat` file is started through `cmd.exe /d /s /c` with each argument quoted by the tool.
-Placeholders: `{prompt}` (the spawn prompt, which by 2.1 needs no quoting; a template without it gets the prompt on standard input instead), `{dir}`, `{root}`, `{model}`, `{provider}`, `{effort}` and `{options}` (what the table names, below), `{log}`, `{usage}` (a file path the runner may write usage to), `{agent}` (the record's writer and the agent's number, `k3x9q2ab-A12`, which no other record and no other attempt shares).
+Placeholders: `{prompt}` (the spawn prompt, which by 2.1 needs no quoting; a template without it gets the prompt on standard input instead), `{dir}`, `{root}`, `{model}`, `{provider}`, `{effort}` and `{options}` (what the table names, below), `{log}`, `{usage}` (a file path for the runner's own use: the tool reads nothing from it), `{agent}` (the record's writer and the agent's number, `k3x9q2ab-A12`, which no other record and no other attempt shares).
 The environment carries `MINIONS_ROOT`, `MINIONS_BY` (the agent's name), `MINIONS_AGENT` (what `{agent}` gives, by which an act as the owner is refused, 4.1) and a `PATH` that starts with the tool's `bin` directory, so the agent's `minions` is this installation; every other variable it inherits from the process that starts it.
 The file the agent is started from, `local/agents/<A>.json`, holds only what the tool sets (those three variables and the `bin` directory), never the inherited environment with its tokens, and the tool creates it and its folder readable by their owner alone where the system has such a mode.
 An older version wrote the whole environment into these files and could leave one behind: every command that works on a record first removes each such file it finds under `local/agents/` whose agent is no longer running.
-The end of that agent is still recorded as before, with its usage read from the runner now set for its role.
+The end of that agent is still recorded as before.
 Output goes to `local/agents/<A>.log`.
 An agent that runs longer than `runner.<role>.timeout` is stopped and recorded as `timeout`.
 Before the engine starts an agent again for the same batch, review or lead call, it stops what is left of the earlier one's process tree.
@@ -156,11 +157,10 @@ On Windows, where a `.cmd` or `.bat` program goes through `cmd.exe`, a value tha
 **What an agent's output is.**
 It is whatever the agent's program printed, kept in `local/agents/<A>.log`.
 It is not the record's events.
-A platform asked for machine output prints one JSON object per line as it works: what the agent says, each tool it calls, what came back, and a last line with the result and the usage.
-`runner.<role>.output` names the reader that turns those lines into messages for people; each message keeps its raw line.
-The kinds are: `says` (the agent's own words), `does` (a tool call: the tool and the command or the file), `gets` (what came back, its first line), `ends` (the result, with time and usage), `other` (a line the reader does not know, or plain text).
-A line of the platform's own bookkeeping, which carries no message and no tool call (the start of a session, a rate-limit event, a token counter), is a **service row**: an `other` message with `service: true`; every other message has `service: false`.
-The `claude-stream` reader marks every line whose type is not `assistant`, `user` or `result`; `codex-jsonl` marks `thread.started`, `turn.started`, `item.started` and `item.updated`; the other readers mark none.
+T3 Code prints one JSON object per line: the thread and its run as they start, and at the end the status with the reply or the error.
+`runner.<role>.output` names the reader that turns those lines into messages for people; each message keeps its raw line. The readers are `t3-json` and `text`, and `text` shows each line as it is.
+The kinds are: `ends` (the end of a run, with its status, its thread and its reply or its error) and `other` (a line the reader does not know, a run still going, or plain text).
+A line of the platform's own bookkeeping, which carries no message, is a **service row**: an `other` message with `service: true`. No reader that is left marks one, so every message has `service: false`.
 `minions log <A>` prints the messages without the service rows, `--all` with them, and `minions log <A> --raw` the lines as they came.
 The page's Output tab shows the messages, lets each one open to its raw line, and asks only for what came after the last line it has.
 It hides the service rows behind one quiet control beside its tabs that counts them and shows them on a press.
@@ -172,7 +172,7 @@ The preset table lives in one module; each entry is verified by the platform wor
 The presets `claude`, `codex`, `copilot` and `cursor` are gone: `runner preset` refuses each with the command that switches the board, `runner preset t3-workflow --words "…"`, and records nothing.
 A runner whose program is one of those platforms' (`claude`, `codex`, `copilot`, `cursor-agent`), as a board that took such a preset before still holds, starts no agent: the engine raises none and says once in its run `the <role> runner starts <program>, and Minions runs agents only through T3 Code: no agent is started until the owner switches the board: minions runner preset t3-workflow --words "<the owner's exact words>"`, the engine's status on the board carries the same line, and `engine on` and `serve --drive` are refused with it.
 The owner asks nothing: the line names the one command.
-`runner test <role>` starts the runner with the prompt `Reply with the single word: ready` in a temporary directory and prints what came back, leaving out the service rows (one line says how many it left out, when there are any), and the usage it read.
+`runner test <role>` starts the runner with the prompt `Reply with the single word: ready` in a temporary directory and prints what came back, leaving out the service rows (one line says how many it left out, when there are any).
 
 **What to start.**
 A card says who works it: its `pick` (6.1), written with `pick` by the agent that takes it into Ready, from the user's model guidance (on the owner's machines the model-choice skill), so the tool holds no table of models of its own that could drift from that guidance.
@@ -234,11 +234,11 @@ That is not the work failing, and it is not an attempt.
 
 - `runner.<role>.limit` is a regular expression for that answer.
   When an agent ends with an exit code other than 0 and the platform's own final answer matches it, `agent.end` records `limit` instead of `failed`, with what the platform printed from the match to the end of its line.
-  The final answer is read by the runner's output: with `claude-stream`, the `result` of the last `result` line, only when that line has `is_error`; with `t3-json`, the `error` of the object T3 prints.
+  The final answer is read by the runner's output: with `t3-json`, the `error` of the object T3 prints.
   What the agent read, ran or said before it does not count, though it may quote the same sentence.
   A log of either kind with no such record is matched on its lines that are not JSON.
+  With `t3-json`, an end that says `the agent's turn was cut short` also counts as `limit` when no record of the log names a thread: that is how T3 ends a turn that ran out of credit under it, before it had a thread.
   With any other output the last 16 KiB are matched as they are.
-  A `claude` runner with the output `text` and the usage `claude-json` is read like `claude-stream`.
   The `t3` and `t3-workflow` presets ship `Claude API rate limit reached|You've hit your \w+ limit`, read from real answers of the platform on 4 December 2026: Claude Code printed `You've hit your weekly limit · resets 2am (Europe/Warsaw)` as the agent's last message, and T3 Code ended the thread with `Claude API rate limit reached. Try again later.`
   A role with no `runner.<role>.limit` at all, as on a board that took its preset before the setting existed, takes T3's when its output is `t3-json`, and none otherwise; a limit set to nothing means none.
 - An agent that ended `limit` is no attempt for its batch, review or lead call, and it does not count toward `budget.agents.day`: no batch escalates, no review stalls and no lead call goes to the owner because of it.

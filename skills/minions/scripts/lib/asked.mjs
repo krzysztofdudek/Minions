@@ -16,7 +16,7 @@ function about(cards) {
 
 const opt = (choice, leads) => ({ choice, leads });
 
-const BUDGET = { agents: 'helpers started', tokens: 'model use', usd: 'spending' };
+const BUDGET = { agents: 'helpers started' };
 
 export function budgetQuestion(kind) {
   return {

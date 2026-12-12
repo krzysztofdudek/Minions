@@ -177,7 +177,7 @@ The tree of what the product must do, and what was pruned from it. It answers "w
 - **Detail** (420 px): the selected tile's items. For "changes to what protects": the batch, the file, the lines removed, shown in mono, `Open the card`, and the words that clear the flag, said to an agent: `To clear it, tell an agent: B12 is fine`.
 - **Under the tiles**:
   - `The engine`: its state and since when, the worker slots taken (`2 of 3`), the reviews running, the attempts per batch, the review mode, the landing check and where landed work is pushed.
-  - `Budget today`: the agents started, the tokens and the cost, each as a meter against its daily limit, or `no limit`.
+  - `Budget today`: the agents started, as a meter against its daily limit, or `no limit`.
   - `Today`: batches landed, cards done, red landings.
   - `The last landings`: the last ten, each a dot, what landed, the batch, its cards, the commit, the check, and whether the engine or a session started it.
   - `Events on the board`: the board's last events as lines.
