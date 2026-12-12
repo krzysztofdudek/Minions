@@ -588,7 +588,7 @@ export function testAsks(ctx, card) {
   const b = ctx.board();
   if (card.kind !== 'requirement' || !card.accepted || card.mark === 'dropped') return [];
   const untested = runItems(b.requirementState(card)).filter((x) => !ownTested(x));
-  return untested.map((x) => `[run] ${x.index + 1} of requirement ${card.no} has no test of its own: only a test that runs just what stands for it proves it, never the whole suite; attach it: ${ctx.m} probe ${card.no} "<a command that runs only that test file or test name>" --criterion ${x.index + 1}`);
+  return untested.map((x) => `[run] ${x.index + 1} of requirement ${card.no} has no test of its own: only a test that runs just what stands for it proves it, never the whole suite; attach it: ${ctx.m} probe ${card.no} "<a command that runs only that test file or test name>" --criterion ${x.index + 1}, or name a test of the project's run: ${ctx.m} probe ${card.no} --test "<test name>" --criterion ${x.index + 1}`);
 }
 
 export function requirementText(b, card) {
@@ -1201,7 +1201,8 @@ export function cmdEdit(ctx) {
     probeLine = `P${r.probe.no} registered: red now (R${r.run.no})`;
   }
   const backs = [criteriaBack(ctx, card, set), wordingBack(ctx, card, set)].filter(Boolean);
-  if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set, ...(card.kind === 'requirement' || set.kind === 'requirement' ? { tests: OWN_TESTS } : {}) }, ...backs.map((x) => x.event)]);
+  const carriedBelow = b.dropsCarriedCriteria(card, set);
+  if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set, ...(card.kind === 'requirement' || set.kind === 'requirement' ? { tests: OWN_TESTS } : {}), ...(carriedBelow ? { carriedBelow: true } : {}) }, ...backs.map((x) => x.event)]);
   if (probeLine) ctx.out(probeLine);
   ctx.out(`${card.no} edited${keys.length ? `: ${keys.join(', ')}` : ''} · ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
   backs.forEach((x) => ctx.out(x.line));

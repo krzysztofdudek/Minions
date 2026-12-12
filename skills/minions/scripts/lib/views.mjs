@@ -443,8 +443,8 @@ function requirementEvidence(ctx, card) {
       const named = it.tests.map((p) => `P${p.no}`).join(' and ');
       return it.ok ? { level: 'seen', text: `${t}: its test ${named} green on the target at ${short(it.run.commit)} (R${it.run.no})` } : { level: 'pending', text: `${t}: its test ${named} green on the target, after its cards are done and cutting it is finished` };
     }
-    if (it.c.by === 'run' && it.untested && !it.suite) return { level: 'pending', text: `${t}: no test of its own: ${ctx.m} probe ${card.no} "<a command that runs only its test>" --criterion ${it.index + 1}` };
-    if (it.c.by === 'run' && it.ok) return { level: 'seen', text: `${t}: R${it.run.no} ${it.check} green on the target at ${short(it.run.commit)}, proven by the whole suite only: no test of its own (${ctx.m} probe ${card.no} "<a command that runs only its test>" --criterion ${it.index + 1})` };
+    if (it.c.by === 'run' && it.untested && !it.suite) return { level: 'pending', text: `${t}: no test of its own: ${ctx.m} probe ${card.no} "<a command that runs only its test>" --criterion ${it.index + 1}, or ${ctx.m} probe ${card.no} --test "<test name>" --criterion ${it.index + 1}` };
+    if (it.c.by === 'run' && it.ok) return { level: 'seen', text: `${t}: R${it.run.no} ${it.check} green on the target at ${short(it.run.commit)}, proven by the whole suite only: no test of its own (${ctx.m} probe ${card.no} "<a command that runs only its test>" --criterion ${it.index + 1}, or ${ctx.m} probe ${card.no} --test "<test name>" --criterion ${it.index + 1})` };
     if (it.c.by === 'run') return { level: 'pending', text: `${t}: a green run of ${it.check ?? 'a check'} on the target, after its cards are done and cutting it is finished; no test of its own` };
     if (it.c.by === 'see') return it.ok ? { level: 'said', text: `${t}: seen by ${it.see.by}${it.see.note ? `: ${cut(it.see.note, 80)}` : ''}` } : { level: 'pending', text: `${t}: someone looks at the target, after its cards are done and cutting it is finished` };
     return { level: it.ok ? 'said' : 'pending', text: `${t}${it.ok ? ': ticked by the owner' : ''}` };
@@ -1743,7 +1743,7 @@ function runCriteriaAtTip(ctx, { tip, tipRuns, inScope, reasons }) {
     if (lost.length > 20) out.push(`  and ${lost.length - 20} more: ${cut(lost.slice(20).map((l) => l.card.no).join(' '), 300)}`);
   }
   if (missing.length) {
-    out.push(`requirements with a [run] criterion that has no test of its own: ${missing.length} (${ctx.m} probe <requirement> "<a command that runs only its test>" --criterion <n>)`);
+    out.push(`requirements with a [run] criterion that has no test of its own: ${missing.length} (${ctx.m} probe <requirement> "<a command that runs only its test>" --criterion <n>, or ${ctx.m} probe <requirement> --test "<test name>" --criterion <n>)`);
     for (const m of missing.slice(0, 20)) out.push(`  ${m.card.no} · ${cut(m.card.title, 60)} · ${m.bare.map((y) => `[run] ${y.index + 1}`).join(', ')}${m.suite.length ? ` · proven by the whole suite only: ${m.suite.map((y) => `[run] ${y.index + 1}`).join(', ')}` : ''}`);
     if (missing.length > 20) out.push(`  and ${missing.length - 20} more: ${cut(missing.slice(20).map((m) => m.card.no).join(' '), 300)}`);
   }
