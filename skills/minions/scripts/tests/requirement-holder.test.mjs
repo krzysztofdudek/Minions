@@ -90,3 +90,24 @@ test('the gate gives a holder no reason of its own: the requirements under it th
   e.ok(['tick', '3', '--words', 'still']);
   assert.doesNotMatch(e.run(['gate', '--tag', 'billing']).out, /re-prove|not delivered/);
 }));
+
+test('a ticked requirement with no criteria stays delivered while a requirement under it is proposed and not agreed, and the agreed ones under it deliver it once one is agreed', withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'invoices', '--kind', 'requirement', '--plain', 'The app makes invoices.', '--words', 'agreed']);
+  e.ok(['tick', '1', '--words', 'all of it']);
+  const stage = () => e.json(['show', '1']).stage;
+  assert.equal(stage(), 'delivered');
+  e.ok(['add', 'a currency per invoice', '--kind', 'requirement', '--from', '1', '--plain', 'Invoices show their currency.']);
+  assert.equal(e.json(['show', '2']).stage, 'proposed');
+  assert.equal(stage(), 'delivered', 'a requirement proposed under it and not agreed does not take his tick away');
+  assert.deepEqual(e.json(['owner']).waiting.filter((x) => x.card === 1), [], 'his list does not show it again');
+  assert.doesNotMatch(e.run(['gate']).out, /^ {2}1 · invoices/m);
+  assert.doesNotMatch(e.run(['gate']).out, /requirements? not delivered/);
+  e.ok(['drop', '2', '--why', 'not needed', '--words', 'no']);
+  assert.equal(stage(), 'delivered', 'turning that proposal down changes nothing on the requirement above');
+  e.ok(['add', 'a tax rate per invoice', '--kind', 'requirement', '--from', '1', '--plain', 'Invoices show their tax rate.', '--words', 'agreed']);
+  assert.equal(stage(), 'agreed', 'once a requirement under it is agreed, the requirements under it deliver it');
+  e.ok(['tick', '3', '--words', 'seen']);
+  assert.equal(stage(), 'delivered');
+  assert.equal(e.json(['show', '1']).delivery.by, 'under');
+}));
