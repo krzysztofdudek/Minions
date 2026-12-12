@@ -17,7 +17,7 @@ const chromium = (() => {
 const NOT_PROOF = 'not proof: it creates, closes and changes nothing; the lead or the owner decides';
 
 // reads the marks in the question's own words: [hard] goes out and cannot be undone, [easy] changes the product and can be undone, [tech] is a technical choice,
-// [quiet] makes no difference he would notice, [ruled] is answered by his first rule, [weak] by it only at 0.5, [again] asks what Q1 asked
+// [quiet] makes no difference he would notice, [ruled] is answered by his first rule, [weak] by it only at 0.5, [again] asks what Q1 asked, [authority] gives an agent or a session a right
 const MODEL = `
 const fs = require('fs');
 const path = require('path');
@@ -27,7 +27,7 @@ const asked = req.state.split('A question that an agent wants answered:')[1] || 
 const has = (m) => asked.includes('[' + m + ']');
 const first = (id) => Object.keys(req.questions[id].criteria).find((k) => k !== 'none');
 const plan = {
-  kind: has('hard') ? 'outward' : has('tech') ? 'technical' : 'product',
+  kind: has('authority') ? 'authority' : has('hard') ? 'outward' : has('tech') ? 'technical' : 'product',
   differ: has('quiet') ? ['no', 0.8] : ['yes', 0.9],
   undo: has('hard') ? ['no', 0.8] : ['yes', 0.8],
   rule: has('ruled') ? [first('rule'), 0.9] : has('weak') ? [first('rule'), 0.5] : ['none', 0.9],
@@ -68,7 +68,7 @@ test('with a decision model on, a question to the owner is read once and filed e
   assert.deepEqual(Object.keys(first.answers).sort(), ['differ', 'kind', 'prior', 'rule', 'undo'], 'nothing was asked before Q1, so there is no question to be the same as');
   assert.deepEqual(first.answers.kind, { choice: 'outward', p: 0.85 });
   const [req] = asked(e);
-  assert.deepEqual(Object.keys(req.questions.kind.criteria), ['product', 'scope', 'outward', 'protection', 'resources', 'taste', 'conflict', 'meaning', 'technical', 'defect', 'process']);
+  assert.deepEqual(Object.keys(req.questions.kind.criteria), ['product', 'scope', 'outward', 'protection', 'resources', 'taste', 'conflict', 'meaning', 'authority', 'technical', 'defect', 'process']);
   assert.deepEqual(Object.keys(req.questions.rule.criteria), ['D1', 'none']);
   assert.match(req.state, /^D1: every release goes out on a Monday$/m);
   assert.match(req.state, /^"\[hard\] publish the release notes on the website now\?"$/m);
@@ -184,6 +184,39 @@ test('the For you screen shows the reading under each waiting question, the ones
     server.closeAllConnections?.();
     await new Promise((r) => server.close(r));
   }
+}));
+
+test('a question about who may decide in his place is his and hard to undo, whatever the model answers on differ and undo', withEnv({}, (e) => {
+  board(e, script(e, 'model.cjs', MODEL));
+  const quiet = e.ok(['ask', '[authority] [quiet] may the session agree the tax wording by itself?', ...parts({ meanwhile: 'go on as planned' })]);
+  assert.ok(quiet.includes(`read for the owner: yours and hard to undo · authority: who may decide in your place (1,005 tokens; ${NOT_PROOF})`), quiet);
+  const undoable = e.ok(['ask', '[authority] may the session take the release date away from the lead?', ...parts({ meanwhile: 'go on as planned' })]);
+  assert.ok(undoable.includes(`read for the owner: yours and hard to undo · authority: who may decide in your place (1,005 tokens; ${NOT_PROOF})`), undoable);
+  const [first, second] = sifts(e);
+  assert.equal(first.answers.differ.choice, 'no', 'the model said he would not notice a difference, and the question is his anyway');
+  assert.equal(second.answers.undo.choice, 'yes', 'the model said the choice could be undone in one step, and the question is hard to undo anyway');
+}));
+
+test('a question that holds a requirement waiting to be agreed, where only his words agree one, is his whatever the model answers', withEnv({}, (e) => {
+  board(e, script(e, 'model.cjs', MODEL));
+  e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--plain', 'Every invoice shows the tax.', '--c', '[see] an invoice shows the tax']);
+  const waiting = e.ok(['ask', '[quiet] how does the tax line read?', ...parts({ blocks: '2' })]);
+  assert.ok(waiting.includes(`read for the owner: yours and hard to undo · agreement: only your words agree a requirement here (1,005 tokens; ${NOT_PROOF})`), waiting);
+  assert.equal(sifts(e)[0].answers.differ.choice, 'no', 'the model said he would not notice a difference, and the question is his anyway');
+
+  e.ok(['branch', '2', 'decide', '--words', 'sesja decyduje o podatku']);
+  const decided = e.ok(['ask', '[quiet] how does the tax line read for the session?', ...parts({ blocks: '2' })]);
+  assert.ok(decided.includes('read for the owner: an agent could decide this · product: you would not notice the difference (1,005 tokens'), decided);
+
+  e.ok(['branch', '2', 'written', '--words', 'znowu tylko moje słowa']);
+  e.ok(['accept', '2', '--words', 'zgoda na podatek']);
+  const agreed = e.ok(['ask', '[quiet] how does the agreed tax line read?', ...parts({ blocks: '2' })]);
+  assert.ok(agreed.includes('read for the owner: an agent could decide this · product: you would not notice the difference (1,005 tokens'), agreed);
+
+  e.ok(['edit', '2', '--plain', 'Every invoice shows the tax rate.'], { env: { MINIONS_BY: 'lead' } });
+  assert.match(e.ok(['show', '2']), /changed since agreed/);
+  const changed = e.ok(['ask', '[quiet] how does the changed tax line read?', ...parts({ blocks: '2' })]);
+  assert.ok(changed.includes(`read for the owner: yours and hard to undo · agreement: only your words agree a requirement here (1,005 tokens; ${NOT_PROOF})`), changed);
 }));
 
 // MODEL, and it reads a part as one a stranger could not follow when that part holds [murky]
