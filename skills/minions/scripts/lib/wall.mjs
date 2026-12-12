@@ -83,7 +83,7 @@ export function wallJson(b, { waiting = [] } = {}) {
       Object.assign(cards[c.no], { why: c.why ?? null, proof, criteria: (c.criteria ?? []).map((x) => criterionText(x)), sources: (c.quotes ?? []).map((q) => ({ ref: q.ref, lines: q.lines?.length ? linesText(q.lines) : null })) });
     }
   }
-  return { places, cards, grew };
+  return { places, cards, grew, kin: kinOf(b) };
 }
 
 function proofRow(b, r) {
@@ -93,7 +93,19 @@ function proofRow(b, r) {
 
 const GREW = 30;
 
-// the cards ordered from nothing that the most grew from, for each period: the agent time of everything that grew from them, and how many cards grew new in it
+// the cards grown from this one, through cards that themselves grew from it
+function grownFrom(b, c) {
+  const seen = new Set();
+  for (let level = b.ledTo(c).filter((x) => grown(b, x)); level.length;) {
+    const next = [];
+    for (const x of level) if (x.id !== c.id && !seen.has(x.id)) { seen.add(x.id); next.push(...b.ledTo(x).filter((y) => grown(b, y))); }
+    level = next;
+  }
+  return seen;
+}
+
+// the cards ordered from nothing that the most grew from, for each period: the agent time of everything that grew from them in it, and how many of those cards were new or worked in it;
+// each branch keeps its own first rows, so a branch's ranking is the rows that name it
 function grewRows(b, keysOf) {
   const now = clockMs();
   const from = Object.fromEntries(Object.entries(PERIODS).map(([k, ms]) => [k, ms == null ? -Infinity : now - ms]));
@@ -110,20 +122,40 @@ function grewRows(b, keysOf) {
   }
   const out = Object.fromEntries(Object.keys(PERIODS).map((k) => [k, []]));
   for (const c of b.cards.values()) {
-    if (grown(b, c) || !b.ledTo(c).length) continue;
-    const seen = new Set();
-    for (let level = b.ledTo(c); level.length;) {
-      const next = [];
-      for (const x of level) if (x.id !== c.id && !seen.has(x.id)) { seen.add(x.id); next.push(...b.ledTo(x)); }
-      level = next;
-    }
+    if (c.kind === 'requirement' || grown(b, c) || !b.ledTo(c).length) continue;
+    const family = grownFrom(b, c);
+    if (!family.size) continue;
     for (const k of Object.keys(PERIODS)) {
       let s = 0;
       let n = 0;
-      for (const id of seen) { s += secs.get(id)?.[k] ?? 0; if (Date.parse(b.cards.get(id).at) >= from[k]) n++; }
-      if (s > 0 || n > 0) out[k].push({ no: c.no, secs: Math.round(s), n, places: keysOf(c) });
+      for (const id of family) {
+        const t = secs.get(id)?.[k] ?? 0;
+        s += t;
+        if (t > 0 || Date.parse(b.cards.get(id).at) >= from[k]) n++;
+      }
+      if (n > 0) out[k].push({ no: c.no, secs: Math.round(s), n, places: keysOf(c) });
     }
   }
-  for (const k of Object.keys(out)) out[k] = out[k].sort((x, y) => y.secs - x.secs || y.n - x.n).slice(0, GREW);
+  for (const k of Object.keys(out)) {
+    const rows = out[k].sort((x, y) => y.secs - x.secs || y.n - x.n || x.no - y.no);
+    const kept = new Map();
+    const firsts = new Map();
+    for (const r of rows) {
+      let keep = kept.size < GREW;
+      for (const p of r.places) if ((firsts.get(p) ?? 0) < GREW) { firsts.set(p, (firsts.get(p) ?? 0) + 1); keep = true; }
+      if (keep) kept.set(r.no, r);
+    }
+    out[k] = [...kept.values()];
+  }
+  return out;
+}
+
+// for each card that others grew from, those cards with their state: the family the details of a card list
+function kinOf(b) {
+  const out = {};
+  for (const c of b.cards.values()) {
+    const kids = b.ledTo(c).filter((x) => grown(b, x));
+    if (kids.length) out[c.no] = kids.map((x) => [x.no, b.column(x)]);
+  }
   return out;
 }
