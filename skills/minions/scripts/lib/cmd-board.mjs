@@ -588,7 +588,7 @@ export function testAsks(ctx, card) {
   const b = ctx.board();
   if (card.kind !== 'requirement' || !card.accepted || card.mark === 'dropped') return [];
   const untested = runItems(b.requirementState(card)).filter((x) => !ownTested(x));
-  return untested.map((x) => `[run] ${x.index + 1} of requirement ${card.no} has no test of its own: only a test that runs just what stands for it proves it, never the whole suite; attach it: ${ctx.m} probe ${card.no} "<a command that runs only that test file or test name>" --criterion ${x.index + 1}`);
+  return untested.map((x) => `[run] ${x.index + 1} of requirement ${card.no} has no test of its own: only a test that runs just what stands for it proves it, never the whole suite; attach it: ${ctx.m} probe ${card.no} "<a command that runs only that test file or test name>" --criterion ${x.index + 1}, or name a test of the project's run: ${ctx.m} probe ${card.no} --test "<test name>" --criterion ${x.index + 1}`);
 }
 
 export function requirementText(b, card) {
