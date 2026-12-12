@@ -37,17 +37,31 @@ export function treeIndex(b) {
   });
 }
 
+// every requirement a card came from, at any depth, nearest first; a requirement counts too, agreed or not
+export function requirementsCameFrom(b, card) {
+  const reqs = [];
+  const seen = new Set([card.id]);
+  for (let level = b.cameFrom(card); level.length;) {
+    const next = [];
+    for (const c of level) {
+      if (seen.has(c.id)) continue;
+      seen.add(c.id);
+      if (c.kind === 'requirement') reqs.push(c);
+      next.push(...b.cameFrom(c));
+    }
+    level = next;
+  }
+  return reqs;
+}
+
 // Where a card hangs in the tree: a requirement in the tree is its own place; a card that came from one belongs to the nearest;
 // any other card where a hand put it, else where the decision model read it.
 export function homeOf(b, card) {
   const { at } = treeIndex(b);
   const where = (req, by, extra = {}) => ({ req, by, ...at.get(req.id), ...extra });
   if (at.has(card.id)) return where(card, 'requirement');
-  if (card.kind !== 'requirement') {
-    const bound = b.boundaryOf(card);
-    const r = bound.own ? null : bound.requirements.find((x) => at.has(x.id));
-    if (r) return where(r, 'came');
-  }
+  const r = requirementsCameFrom(b, card).find((x) => at.has(x.id));
+  if (r) return where(r, 'came');
   const h = card.home;
   const req = h?.req ? b.cards.get(h.req) : null;
   if (req && at.has(req.id)) return where(req, h.hand ? 'hand' : 'sifted', { p: h.p ?? null, who: h.by });
