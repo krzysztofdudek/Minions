@@ -10,13 +10,13 @@ import { reviewProbeFolder, showsFault, repairLines } from './probes.mjs';
 import { probeRoot } from './carried.mjs';
 import { replaceable, ownProbes, twinFolder, twinLines } from './twins.mjs';
 import { backReason, rewriteParts } from './moves.mjs';
-import { decisionLine } from './views.mjs';
+import { decisionLine, withheldWaits } from './views.mjs';
 import { tagArg } from './tags.mjs';
 import { reviewerRuns, stallText, staleByHand } from './engine.mjs';
 import { cut, short, plural, Refusal, quote } from './util.mjs';
 import { inboxPath } from './input.mjs';
 import { CHANGELOG, GROUPS_TEXT, changelogText, hasChangelog } from './changelog.mjs';
-import { plainHowLine, ownerSample } from './plain.mjs';
+import { plainHowLine, ownerSample, strangerHow } from './plain.mjs';
 import { PARTS_TEXT, WHOSE_HOW, askCommand, splitOption } from './asked.mjs';
 import { driftEntries } from './drift.mjs';
 import { flagLines } from './flags.mjs';
@@ -384,6 +384,8 @@ export function workerBrief(ctx, batch) {
   const standing = replaceable(b, batch);
   const own = ownProbes(b, batch);
   const twinHow = `write its twin, one command that exits 1 at a commit before the fix it guards and green on your tip, its files outside your checkout, written in ${path.join(probesDir(ctx.root), twinFolder(batch))}${path.sep} and named in the command as {probes}/${twinFolder(batch)}/<its file name>. List it under "probe_twins" as {replaces: "P<n>", cmd, files: [<their paths>], at: <that commit>, why}; the tool retires the old one when the batch lands.`;
+  const seeing = batch.result === 'show' || cards.some((c) => c.criteria.some((cr) => cr.by === 'see'));
+  let k = 3;
   out.push('', '## How you work',
     `1. Commit as you go. Start each commit with the card number: "${n1}: <what changed>". The number goes in the commit subject only, never into a file you commit. Never use \`git stash\`: commit instead.`,
     `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records its output. A red run: fix the cause. Never weaken, skip or delete a test or a check to get green, except a test that asserts behaviour your cards deliberately change: rewrite it to assert the new behaviour in this batch, and list it in the report under "test_rewrites" as {test, file, old, new}. Any other test that is wrong stays as it is, and the report says so.`,
@@ -391,13 +393,13 @@ export function workerBrief(ctx, batch) {
     ...(own.length ? [`   A probe of your own cards (${own.map((p) => `P${p.no}`).join(' ')}) must pass. Replace one only when the probe itself is faulty or cannot pass as written, never because your work does not pass it: ${standing.length ? 'its twin is written, listed and proved the same way.' : twinHow} The twin guards the same act, never less, and "why" says what is wrong with the old one. A reviewer judges it before the batch lands, whatever the class of its cards. When the twin is all a card needs, report without a commit. A check that would guard less, or none in its place, is the owner's to decide: report the card stuck.`] : []),
     '   A standing probe drives a command or the page, never the tool\'s source.',
     '   A proof that needs a board makes its own, never this one: --root <temporary folder> on every command.',
-    '3. For a criterion marked [see], give one `proof` line: what to look at and where. What a person sees gets an exhibit: a screenshot or an HTML page.',
-    ...(logged ? [`   Never edit ${CHANGELOG}: the landing refuses a batch that does, and the release writes it from the cards. A card a user will notice carries its line in the report, under "changelog": the group (${GROUPS_TEXT}) and one line in the user's terms that says who meets the change and what changed for them, by the changelog rules (an existing card's line is mended, not repeated). A card nobody using the product notices carries none.`] : []),
-    '4. Something outside your cards goes into `found`. Do not fix it. One that quotes what it "breaks", with a `probe` command that exits 1, goes to Ready; one "beyond" what is written, or that "argues" it is wrong, is a proposed requirement, never work; anything else waits for the lead.',
-    `   ${plainHowLine(b, 'Each found entry')} Give each found entry a difficulty, ${DIFFICULTY_HOW}.`,
+    ...(seeing ? [`${k++}. For a criterion marked [see], give one \`proof\` line: what to look at and where. What a person sees gets an exhibit: a screenshot or an HTML page.`] : []),
+    ...(logged ? [`${seeing ? '   ' : `${k++}. `}Never edit ${CHANGELOG}: the landing refuses a batch that does, and the release writes it from the cards. A card a user will notice carries its line in the report, under "changelog": the group (${GROUPS_TEXT}) and one line in the user's terms that says who meets the change and what changed for them, by the changelog rules (an existing card's line is mended, not repeated). A card nobody using the product notices carries none.`] : []),
+    `${k++}. Something outside your cards goes into \`found\`. Do not fix it. One that quotes what it "breaks", with a \`probe\` command that exits 1, goes to Ready; one "beyond" what is written, or that "argues" it is wrong, is a proposed requirement, never work; anything else waits for the lead.`,
+    `   ${plainHowLine(b, 'Each found entry', { stranger: true })} Give each found entry a difficulty, ${DIFFICULTY_HOW}.`,
     ...findingLines(b, cards, known),
-    '5. Stuck, or a decision is not yours (the goal, a protection, anything that leaves this machine)? Stop. Report it "stuck": the question, context, 2-4 options and where each leads, your pick and why, what waits. The owner gets only what he can answer knowing just the product. Do not work around it.' + (cards.some((c) => c.kind === 'defect') ? ' A defect you cannot reproduce: report it "stuck" with "reproduced": false and what you tried.' : ''),
-    '6. Everything committed: write your report as JSON into this file, with your file tool, not the shell:',
+    `${k++}. Stuck, or a decision is not yours (the goal, a protection, anything that leaves this machine)? Stop. Report it "stuck": the question, context, 2-4 options and where each leads, your pick and why, what waits. ${strangerHow()} Do not work around it.` + (cards.some((c) => c.kind === 'defect') ? ' A defect you cannot reproduce: report it "stuck" with "reproduced": false and what you tried.' : ''),
+    `${k++}. Everything committed: write your report as JSON into this file, with your file tool, not the shell:`,
     inboxFile(ctx, `B${batch.first}`),
     '',
     `{"cards": ${example},`,
@@ -409,7 +411,7 @@ export function workerBrief(ctx, batch) {
     '',
     `Then run: ${ctx.cmd(`report B${batch.no}`)}`,
     '',
-    '7. The tool answers: landed, waiting for a review, or back with the reason: fix and report again. Your last message is the tool\'s last answer line and nothing else.');
+    `${k++}. The tool answers: landed, waiting for a review, or back with the reason: fix and report again. Your last message is the tool's last answer line and nothing else.`);
   return out.join('\n');
 }
 
@@ -647,7 +649,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
     how.push(
       `1. Do not repeat a run the tool recorded green on this commit, and never start a check marked heavy. ${logRef}`,
       `2. Look first at what was only said: the proof lines and the [see] criteria.${cards.some((c) => c.changelog) || hasChangelog(reviewCheckout(ctx, review)) ? ` Judge each card's changelog line by the changelog rules: one idea in the user's terms, true of what landed, in the right group. A change a user meets with no line, or a line for one nobody notices, is a finding with "blocks": false.` : ''}`,
-      `3. Hunt for what the proof does not show, inside What you check. Write small probes of your own and run them. A probe is one command that exits 1 while the defect exists, and with another code when it cannot look: only exit 1 shows the defect. Keep probe files under ${path.join(probesDir(ctx.root), folder)}${path.sep} and name them in the command as {probes}/${folder}/<file>.`,
+      `3. Hunt for what the proof does not show, inside What you check. Write small probes of your own and run them. A probe is one command that exits 1 while the defect exists, and with another code when it cannot look. Keep probe files under ${path.join(probesDir(ctx.root), folder)}${path.sep} and name them in the command as {probes}/${folder}/<file>.`,
       rule4,
       `5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. File only what a person using the product would plausibly hit, never a case that happens once a year to one in a thousand.${known.length ? ' Do not report again what stands under Known already.' : ''}`,
     );
@@ -660,7 +662,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (debt) how.push(`${k++}. Drift: does every change serve a card named in this brief, and every card what the owner asked for in his words? List what does not under "drift", one question each, written as the owner would be asked it; the board's lead decides whether it reaches him: the question, its context, two to four options and what each leads to, the one you recommend and why, and the option things stay with meanwhile, or that nothing waits. Ask only what he could answer from knowing the product alone.`);
   if (flags.length) how.push(`${k++}. Changes to what protects: judge each one listed under What the tool saw. Clear it when it is right (a test that went with the code it tested, a probe whose card changed, a file that is meant to be large), with the reason in one line; that reason is shown as what you said, never as something seen. A new sentence of the product description, or a new standing check on a card this batch does not carry, is judged the same way: clear it when a card of this batch or an accepted card delivers what it states. Doubt it when it loosens what protects the owner without a reason the cards give, or promises what no card delivers: write one plain line for him, and the lead asks him whether to keep the change or file the card that restores it. A verdict that leaves one unjudged is refused.`);
   const aboutNo = cards[0]?.no ?? 1;
-  how.push(`${k++}. ${plainHowLine(b, 'Every finding')} "title" and "why" are for agents.${debt ? ' A drift entry may reach the owner as a question: write each of its parts the same way.' : ''} Give each finding a difficulty, ${DIFFICULTY_HOW}.`);
+  how.push(`${k++}. ${plainHowLine(b, 'Every finding', { stranger: true })} "title" and "why" are for agents.${debt ? ' A drift entry may reach the owner as a question: write each of its parts the same way.' : ''} ${strangerHow('him')} Give each finding a difficulty, ${DIFFICULTY_HOW}.`);
   how.push(`${k++}. Every finding must ${BREAKS_HOW}. Named, with a probe that fails now, it goes to Ready; beyond, or saying what is written is wrong ("argues" in place of "breaks"), it is a proposed requirement, never work.`);
   how.push(
     `${k++}. One pass. Write your verdict as JSON into this file, with your file tool, not the shell:`,
@@ -880,6 +882,15 @@ function plainSituation(ctx, lead) {
   if (!c || c.plain) return { cards: [], text: 'The card this call was raised for no longer waits for its line.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it has its line"`)}`] };
   const said = ownerSample(b);
   const heard = said ? ` His words on this board: "${said}".` : ' He has written nothing on this board, so English is assumed.';
+  const waits = withheldWaits(ctx).find((it) => it.unwritten.some((x) => x.id === c.id));
+  if (waits) return {
+    cards: [c],
+    text: `${c.no} ${c.title} is part of something that waits on the owner (${waits.name}), and the owner is told about that thing from the lines for him of its cards. This card has none, so he does not see it until it has one. Its why, for agents: ${c.why ?? 'none'}.${heard}`,
+    moves: [
+      `write the line in the language of his words, or in English when he has written none, for a person who has read nothing of the board: ${ctx.cmd(`edit ${c.no} --plain "<${c.kind === 'requirement' ? 'what it gives him' : 'what it changes for him'}, in 1 to 3 sentences, with no number, label or file name>"`)}`,
+      `then close the call: ${ctx.cmd(`lead L${lead.no} --made ${c.no} --note "<one line>"`)}`,
+    ],
+  };
   if (redCheckCard(c)) return {
     cards: [c],
     text: `${c.no} ${c.title} is a check the tool filed itself, because it went red. A red check shows that it stopped passing, not that the problem it guards is back: a check can be out of date after the page changed, and nobody has looked yet whether the problem is there. Its why, for agents: ${c.why ?? 'none'}.${heard}`,
@@ -932,7 +943,7 @@ function waitSituation(ctx, lead) {
     twin: [`keep one batch and cancel the other: ${w.move}`],
     unheld: [`read it and what it waits for: ${ctx.cmd(`show ${b.cards.has(w.ref) ? cardNo : b.label(w.ref)}`)}`, `bring what it waits for, or free it from that: ${w.move}`],
     silent: [`read what it printed last: ${w.move}`, 'stopping it is the owner\'s (minions stop): write that up for him when it hangs'],
-    unshown: [`show the fault with a probe that exits 1 on the target (any other failure, such as a setup that breaks or an option the target lacks, shows nothing): ${w.move}. Run the code of the current directory, on a throwaway board, never the live record. Write the command against {dir}: a command that names the main checkout's path is refused.`, ...(answer ? [`his answer to Q${answer.no}, "${answer.answer.text}", decides it: when it says to repair it, take it into work on that word: ${ctx.cmd(`accept ${cardNo} --note "his answer to Q${answer.no}: <his words>" --line "…"`)}; when it says to leave it, put it away or drop it: ${ctx.cmd(`defer ${cardNo} --why "…" --line "…"`)}, ${ctx.cmd(`drop ${cardNo} --why "…" --line "…"`)}`] : []), `when no command can show it, the lead decides it, and it counts in the owner's daily line: take it into work on the other evidence (a red run, a failing CI run): ${ctx.cmd(`accept ${cardNo} --note "<the other evidence, in one line>" --line "…"`)}; or put it away or drop it: ${ctx.cmd(`defer ${cardNo} --why "…" --line "…"`)}, ${ctx.cmd(`drop ${cardNo} --why "…" --line "…"`)}`, `--line is one plain sentence for his daily line of what was taken, put away and dropped, in the language he writes in: what you did with the card and why`],
+    unshown: [`show the fault with a probe that exits 1 on the target (any other failure, such as a setup that breaks or an option the target lacks, shows nothing): ${w.move}. Run the code of the current directory, on a throwaway board, never the live record. Write the command against {dir}: a command that names the main checkout's path is refused.`, `a fault of a command that records (ask, add, decide, answer and the rest) is shown on a board made for the run: --root <a new temporary folder> on every command, removed when the run ends. Never show it on the board you lead.`, ...(answer ? [`his answer to Q${answer.no}, "${answer.answer.text}", decides it: when it says to repair it, take it into work on that word: ${ctx.cmd(`accept ${cardNo} --note "his answer to Q${answer.no}: <his words>" --line "…"`)}; when it says to leave it, put it away or drop it: ${ctx.cmd(`defer ${cardNo} --why "…" --line "…"`)}, ${ctx.cmd(`drop ${cardNo} --why "…" --line "…"`)}`] : []), `when no command can show it, the lead decides it, and it counts in the owner's daily line: take it into work on the other evidence (a red run, a failing CI run): ${ctx.cmd(`accept ${cardNo} --note "<the other evidence, in one line>" --line "…"`)}; or put it away or drop it: ${ctx.cmd(`defer ${cardNo} --why "…" --line "…"`)}, ${ctx.cmd(`drop ${cardNo} --why "…" --line "…"`)}`, `--line is one plain sentence for his daily line of what was taken, put away and dropped, in the language he writes in: what you did with the card and why`],
   }[w.kind] ?? [];
   const named = cards.length ? ` Cards: ${cards.map((c) => `${c.no} ${c.title}`).join('; ')}.` : '';
   const sends = [...new Set([b.batches.get(w.ref), ...cards.map((c) => b.batchOf(c))])]
@@ -970,8 +981,8 @@ export function leadBrief(ctx, lead) {
   const dec = decisions(b, 'lead', s.cards);
   section(out, 'Boundaries', dec.boundaries);
   section(out, 'Situation', [s.text, ...heardBefore(b, lead, s.cards), ...(s.again ? [s.again] : [])]);
-  const ruling = `A decision of yours that changes what the owner sees or gets is a question to him that already runs on your choice: ask it with its five parts, give the option you chose as --meanwhile <n> and the card it is about as --card <card> (${ownerAsk(ctx, `--meanwhile <n> --card ${s.cards[0]?.no ?? '<card>'}`)}). Your choice is in force at once, and an answer against it sends back what was built under it. Any other ruling of yours is a decision with its reach: ${ctx.cmd(`decide "<text>" --scope card:${s.cards[0]?.no ?? '<cards>'}`)}.`;
-  section(out, 'What you may do', [...(settles(lead.situation) ? [lead.situation === 'tick' ? TICK_HOW : SETTLE_HOW] : []), ...(lead.situation === 'considering' ? [PLAN_HOW] : []), ...s.moves.map((x) => `- ${x}`), ruling, `${plainHowLine(b)} (--plain). A question to him has ${PARTS_TEXT}; each part is written without those names, numbers and terms too. ${WHOSE_HOW[0].toUpperCase()}${WHOSE_HOW.slice(1)}. A card without one may get it: ${ctx.cmd('edit <card> --plain "…"')}.`, "The owner's, never the lead's: the goal, a protection, the intake (not commissioned ideas), anything leaving the machine, money, stopping the agents."]);
+  const ruling = `A decision of yours that changes what the owner sees or gets is a question to him that already runs on your choice: ask it with its five parts, give the option you chose as --meanwhile <n> and the card it is about as --card <card> (${ctx.cmd(`ask "<one question>?" … --meanwhile <n> --card ${s.cards[0]?.no ?? '<card>'}`)}). Your choice is in force at once, and an answer against it sends back what was built under it. Any other ruling of yours is a decision with its reach: ${ctx.cmd(`decide "<text>" --scope card:${s.cards[0]?.no ?? '<cards>'}`)}.`;
+  section(out, 'What you may do', [...(settles(lead.situation) ? [lead.situation === 'tick' ? TICK_HOW : SETTLE_HOW] : []), ...(lead.situation === 'considering' ? [PLAN_HOW] : []), ...s.moves.map((x) => `- ${x}`), ruling, `${plainHowLine(b, 'A card you file (--plain)', { stranger: true })} A question to him has ${PARTS_TEXT}. ${strangerHow('him')} ${WHOSE_HOW[0].toUpperCase()}${WHOSE_HOW.slice(1)}. A card without one may get it: ${ctx.cmd('edit <card> --plain "…"')}.`, "The owner's, never the lead's: the goal, a protection, the intake (not commissioned ideas), anything leaving the machine, money, stopping the agents."]);
   section(out, 'Rules in force for you', dec.rules);
   const finish = lead.situation === 'drift' ? `lead L${lead.no} --left|--card <n>|--asked <Q> --note "<what you decided and why, one line>"` : lead.situation === 'doubt' ? `lead L${lead.no} --asked <Q> --note "<what you asked and why, one line>"` : `lead L${lead.no} --made <D|Q|card|B|V> --note "<what you decided and why, one line>"`;
   const made = ['drift', 'doubt'].includes(lead.situation) ? [] : ['Without --made the call counts as failed.', ...(CLOSES_MOVED.has(lead.situation) && !/^(silent|stopped):/.test(lead.key ?? '') ? [CLOSES_HOW] : [])];

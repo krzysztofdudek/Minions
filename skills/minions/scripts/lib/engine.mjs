@@ -14,6 +14,7 @@ import { budgetQuestion, budgetTexts, cannotStartQuestion, decisionQuestion, spe
 import { commonDir, isAncestor, revParse } from './git.mjs';
 import { notToWorker } from './cmd-board.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
+import { withheldWaits } from './views.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
 import { consoleThings, settles, thingStands } from './settle.mjs';
 import { isCardWait, unheldWaits, unshownWaits, waitState } from './waits.mjs';
@@ -795,6 +796,11 @@ export class Tick {
       if (c && !c.plain) continue;
       this.ctx.append([{ do: 'lead.close', lead: l.id, note: 'what it was raised for no longer waits' }]);
       this.say(`L${l.no} closed: what it was raised for no longer waits`);
+    }
+    for (const c of withheldWaits(this.ctx).flatMap((it) => it.unwritten)) {
+      if (c.plain || [...this.b.leads.values()].some((l) => l.situation === 'plain' && l.ref === c.id)) continue;
+      yield;
+      this.openLeadCall('plain', c.id);
     }
   }
 

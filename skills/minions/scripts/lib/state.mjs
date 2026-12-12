@@ -921,13 +921,24 @@ export class Board {
   }
 
   reproof(card, cut, deliveredAt) {
-    const last = (card.reprove ?? []).filter((m) => m.n > deliveredAt.n).pop();
+    const marks = (card.reprove ?? []).filter((m) => m.n > deliveredAt.n);
+    const last = marks.at(-1);
     if (!last) return { reprove: null, reproven: null };
     const tick = (card.deliveryTicks ?? []).find((t) => t.n > last.n) ?? null;
     if (tick) return { reprove: null, reproven: { ...this.momentOf(card, tick), by: 'tick' } };
     const own = this.ownProof(card, cut, last.n, last.commit);
     if (own.items.length && own.items.every((x) => x.ok)) return { reprove: null, reproven: { ...this.provenAt(card, own), by: 'proof' } };
-    return { reprove: { ...last, batchNo: this.batches.get(last.batch)?.no ?? null, own }, reproven: null };
+    let from = marks.length - 1;
+    while (from > 0 && !this.provenBefore(card, cut, marks[from - 1], marks[from])) from--;
+    return { reprove: { ...last, batchNo: this.batches.get(last.batch)?.no ?? null, own, since: marks.slice(from), provenSince: from > 0 }, reproven: null };
+  }
+
+  provenBefore(card, cut, mark, next) {
+    if ((card.deliveryTicks ?? []).some((t) => t.n > mark.n && t.n < next.n)) return true;
+    const own = this.ownProof(card, cut, mark.n, mark.commit);
+    if (!own.items.length || !own.items.every((x) => x.ok)) return false;
+    const at = this.provenAt(card, own);
+    return !!at && at.n < next.n;
   }
 
   provenAt(card, own) {
@@ -2790,7 +2801,7 @@ const HANDLERS = {
   },
   sift(b, e) {
     if (e.on == null) return;
-    const s = { task: e.task ?? null, on: e.on, finding: e.finding ?? null, file: e.file ?? null, run: e.run ?? null, copy: e.copy ?? null, asked: e.asked ?? 0, answers: e.answers && typeof e.answers === 'object' ? e.answers : {}, tokens: Number.isFinite(e.tokens) ? e.tokens : null, secs: e.secs ?? null, failed: e.failed ?? null, by: e.by, n: e.n, at: e.at };
+    const s = { task: e.task ?? null, on: e.on, finding: e.finding ?? null, file: e.file ?? null, run: e.run ?? null, copy: e.copy ?? null, asked: e.asked ?? 0, answers: e.answers && typeof e.answers === 'object' ? e.answers : {}, tokens: Number.isFinite(e.tokens) ? e.tokens : null, secs: e.secs ?? null, failed: e.failed ?? null, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, by: e.by, n: e.n, at: e.at };
     b.sifts.push(s);
     const list = b.siftIdx.get(e.on);
     if (list) list.push(s);
@@ -3188,7 +3199,8 @@ const HANDLERS = {
       probe: e.probe ?? null, commit: e.commit ?? null, dirty: !!e.dirty, state: e.state ?? 'done', exit: e.exit ?? null, secs: e.secs ?? null,
       tail: e.tail ?? '', not_covered: e.not_covered ?? null, pid: e.pid ?? null, expect: e.expect ?? 'pass', flaky: !!e.flaky,
       tampered: e.tampered ?? null, detached: e.state === 'running', endCommit: null, firstNo: e.no, log: e.log ?? null,
-      configured: !e.probe && e.check !== 'probe' && !!e.cmd && b.config.check(e.check)?.cmd === e.cmd,
+      configured: !e.probe && !e.asked && e.check !== 'probe' && !!e.cmd && b.config.check(e.check)?.cmd === e.cmd,
+      asked: Array.isArray(e.asked) ? e.asked : null, tests: Array.isArray(e.tests) ? e.tests : null, tests_note: e.tests_note ?? null,
     });
     const batch = r.batch ? b.batches.get(r.batch) : null;
     b.indexRun(r);
@@ -3205,6 +3217,8 @@ const HANDLERS = {
     r.endN = e.n;
     r.endAt = e.at;
     r.endCommit = e.commit ?? null;
+    if (Array.isArray(e.tests)) r.tests = e.tests;
+    if (e.tests_note) r.tests_note = e.tests_note;
   },
   'review.open'(b, e) {
     const r = b.create('review', e, {
@@ -3283,7 +3297,7 @@ const HANDLERS = {
   question(b, e) {
     const options = Array.isArray(e.options) ? e.options.map(splitOption) : [];
     const look = Array.isArray(e.look) ? e.look.map(lookEntry) : [];
-    const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), acts: options.map((o) => o.act ?? null), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof (e.tag ?? e.series) === 'string' ? (e.tag ?? e.series) : null, lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), answer: null });
+    const q = b.create('question', e, { text: e.text, context: e.context ?? null, default: e.default ?? null, options: options.map((o) => o.choice), leads: options.map((o) => o.leads), acts: options.map((o) => o.act ?? null), recommend: e.recommend ?? null, because: e.because ?? null, waits: ['option', 'held', 'nothing'].includes(e.waits) ? e.waits : null, meanwhile: e.meanwhile ?? null, look, blocks: e.blocks ?? [], refs: Array.isArray(e.refs) ? e.refs : [], to: e.to ?? 'owner', who: e.who ?? null, card: e.card ?? null, series: typeof (e.tag ?? e.series) === 'string' ? (e.tag ?? e.series) : null, lead: e.lead ?? null, review: e.review ?? null, about: e.about ?? null, detail: e.detail ?? null, remark: remarkOf(e), read: typeof e.read === 'string' ? e.read : null, refused: Number.isInteger(e.refused) ? e.refused : 0, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, answer: null });
     if (e.not_before) b.laters.set(`q:${q.id}`, { until: e.not_before, n: e.n, at: e.at, by: e.by, words: null });
     if (e.default) for (const x of inWork(b)) buildsUnder(b, x, e.at);
   },

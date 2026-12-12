@@ -13,19 +13,22 @@ Ready is taken from in this order, so moving a card that is not accepted leaves 
 `plain` is the line for the owner; `title` and `why` are for agents.
 It is one to three sentences in the language of the owner's own words on this board: what goes wrong or what he gains, when he would meet it, and what he loses if it is not done; no file, function or setting names, no card or batch numbers, none of the tool's own terms.
 A card filed without the owner's words needs one (`add --plain`, key `plain` in a list), and so does every `found` entry of a report (7.5) and every finding of a verdict (7.6), since any of them can become a card.
-Without it, or with one that holds what the owner does not read (a backtick, a card or batch number, a label such as `B12`, a file name, a command flag, a function call), or longer than 500 characters, the call is refused, records nothing, and prints the corrected command or what to add to the file.
+Without it, or with one that holds what the owner does not read (a backtick; a card or batch number, also one after the word for a card, a batch or a task in his language, such as `karcie 1482`; a label of the board such as `B12`, for a batch, a check, a decision, a question, a review, a pruning, a change, a run or a lead call; a file name; a command, such as `minions report` or `git push`; a command flag; a setting name, such as `review.clears`; a function call), or longer than 500 characters, the call is refused, records nothing, and prints the corrected command or what to add to the file.
+The refusal lists every one of them it found, each with its words.
 The owner's own cards need none.
 Anybody may set `--plain` alone on a card that exists, without the owner's words, even the worker of the card's open batch.
 The cards the tool files by itself, such as a flaky check or a red CI run, carry no plain line of the tool's own. The tool writes none in any language, since the repository names none for the owner. A lead writes each one's line (below, or 7.3 for an idea).
 A card without one is shown as before.
 
 A question to the owner is read by him too, and he gets only what he can decide: could he answer it from knowing the product alone?
+It is written for a person stopped in the street, who has read nothing of the board, the code, the files or earlier questions: it says what the thing is before it asks about it, why it has to be decided now, and what each option gives him or costs him; it names no card, batch, check, decision, question or file by number, label or name, and it does not send him elsewhere to understand it.
+The briefs of the lead, the worker and the reviewer hold this rule, with one question that fails it and the same question written right.
 What needs the code, the tool or the board to answer is the agent's or the lead's.
 A question to him has five parts, each a field of the `question` event (3.4): the question itself, ending with one question mark and holding no other; its context (`--context`), what he needs to know to answer; two to four options (`--option "<choice> => <what it leads to>"`); the option recommended (`--recommend <n>`) with its reason (`--because`); and what happens meanwhile, exactly one of: the work goes on with option `<n>` (`--meanwhile <n>`; its choice is the question's default, 7.2), the named cards or references wait (`--blocks`), or nothing waits (`--nothing-waits`).
 It may name things to look at (`--look`, several): an exhibit of a card, written `<card>/<file>` as `show` lists it, an http or https address, a tag's branch on Work (`plan:<tag>`, a tag that is on the board) or the changes on Work (`plan-changes`); anything else, or an exhibit the card does not have, is refused.
 `show` and the state give such a look with what it opens: the cards of the tag as Work lists them now (`cards` with `no`, `title`, `plain`, `word`, and `accepted`, how many are past ideas), or the cards Work marks as changed (`cards` with their `kinds`, and `counts`, `since`, `start`).
 When `ask` to the owner comes without his words, it is refused when a part is missing, when there are fewer than two or more than four options, when an option does not say what it leads to, when the question does not end with a question mark or holds two, when the recommendation or `--meanwhile` names no option, when `--default` stands in place of `--meanwhile`, and when any part fails the check above.
-The refusal names the part, records nothing, and prints the `ask` command to complete, with what was given filled in and placeholders for the rest.
+The refusal names the part, records nothing, and prints the `ask` command to complete, with what was given filled in and placeholders for the rest. When parts hold what the owner does not read, the refusal names every such part, each with all it found there, so that one rewrite settles them all.
 Each `drift` entry of a verdict carries the same parts and is checked the same way (7.6).
 A question to the lead or to someone outside is not checked; one the owner asks with his words is recorded with whatever parts he gives.
 
@@ -156,6 +159,9 @@ It is never dispatched (`card 12 is the owner's own task: he does it himself, an
 Filed with his words it is his at once.
 An agent may file one without his words: it carries its plain line (6.1) and what it is about (its `why`, a card in `from` or `related`, or a reference), otherwise it is refused and nothing is recorded; it is then **proposed** and waits in the column `owner` until he takes it (`accept`) or drops it (`drop … --words`; dropping or putting away an owner's task is his, accepted or not).
 No rule of 6.2 but his words or `accept` lets it in.
+The agent that filed a proposed task hands it back with `edit <card> --for agents` while nobody has taken it: the card leaves the column `owner`, waits as an idea until he takes it or drops it, and the lead's intake of the last day lists it as given back to the agents (10.2).
+Only that agent may do it; another agent is refused and the refusal names who filed the task.
+A task he ticked stays his, and once he has accepted it only his own words give it back (`edit <card> --for agents --words "…"`).
 `tick 12 --words "…"` closes it: it records his acceptance when it was proposed, the tick of its `[owner]` criteria when it has any, and `card.done`; `done 12` closes it only with his words.
 A card that waits `after` it is held until it is closed.
 `owner` lists these under `what you do yourself:`, apart from the questions and the ideas, one line each with the cards it holds and the move (`take it: … accept 12 · not yours: … drop 12` while proposed, `when it is done: … tick 12` once his), and under it its plain line; `next` counts them in `on the owner` (`2 tasks of your own`); the board state carries them as `own`.
@@ -249,6 +255,10 @@ An `[owner]` criterion also says what he looks at and where.
 `[run:<check>]` names a configured check.
 On a card declared done with `done`, which has no landing commit, `[run]` is satisfied by a green run of that check on a clean tree at the tip of the target of the card's repository, made after the declaration.
 
+An edit that changes the criteria, the title or the why of a card whose batch is open (one that has not landed) sends that batch back to its worker (`edit`, 7.2): the batch's brief lists each change under `What came back` (8.1), with the criteria, the title and the why as they read now.
+The report must answer each change: `"criteria"` for the criteria and `"wording"` for the title and the why, each saying how the work meets it now, and a report that leaves one out is refused with nothing recorded.
+An edit that leaves the criteria, the title and the why as they were sends nothing back.
+
 ### 6.4 Probes
 
 A probe is one shell command that exits 1 while the thing its card describes is wrong.
@@ -277,6 +287,8 @@ A probe written as a script exits 2 when its setup fails, so a fault it cannot r
   The refusal says to write the file under the record's `probes` directory and name it as `{probes}/<its path there>`.
   A file in a folder on `PATH` (a tool such as `node` named by its full path) is taken.
   A probe in a worker's report is filed the same way as one that names the main checkout: its card without the probe, and the report says why.
+- A probe command that runs a recording command of the tool (any command but the reads, such as `ask`, `add`, `decide` or `answer`) is refused unless that command names a board of its own with `--root` (or `--record`): a folder other than the probe's board, made for the run and removed when the run ends. Without one, the command writes to the board the probe belongs to, since the tool finds it from the folder the probe runs in; so does one that names that board.
+  The refusal says to write the command against a board made for the run, with `--root <a new temporary folder>` on every command. A probe in a worker's report or a reviewer's finding is filed without it, and the report or the review says why; a probe twin refuses the report.
 - A review keeps its probe files in `probes/V<n>-<writer>/`: its number, then the writer id of the clone that opened it, taken from the id of its `review.open` event.
   Two clones of a shared record can each open a review V2 before their records meet; their folders differ, so neither writes over the other's files.
   The reviewer brief names the folder.

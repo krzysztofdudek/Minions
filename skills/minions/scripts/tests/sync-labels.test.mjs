@@ -162,7 +162,7 @@ test('the move for waiting ideas on a clone that does not drive names a labelled
   const gaia = onMachine(e, w.two.m, 'Gaia');
   gaia.ok(['sync']);
   assert.match(gaia.ok(['add', 'an idea filed on gaia', '--kind', 'idea', '--plain', 'The owner reads this.', '--area', 'a']), /\bgaia-1\b/);
-  assert.match(gaia.ok(['owner']), /^1\. gaia-1 · idea · an idea filed on gaia: The owner reads this {3}→ minions accept gaia-1 --words "…"$/m);
+  assert.match(gaia.ok(['owner']), /^1\. gaia-1 {3}→ minions accept gaia-1 --words "…"\n {3}A new idea, not agreed yet: The owner reads this\.$/m);
   assert.deepEqual(gaia.json(['board']).settle.map((x) => [x.kind, x.cards]), []);
 }));
 

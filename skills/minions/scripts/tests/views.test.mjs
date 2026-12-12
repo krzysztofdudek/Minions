@@ -130,11 +130,31 @@ test('views: show, list, owner, health, stats, board text and json, move and edi
   assert.deepEqual(bj.waiting.map((w) => [w.kind, w.label]), [['idea', '4']]);
   assert.deepEqual(bj.settle.map((x) => [x.kind, x.cards]), []);
   assert.match(e.ok(['board']), /READY \(3\)/);
-  assert.match(e.ok(['owner']), /^1\. 4 · idea · idea one: The owner would lose time {3}→ minions accept 4 --words "…"$/m);
+  assert.match(e.ok(['owner']), /^1\. 4 {3}→ minions accept 4 --words "…"\n {3}A new idea, not agreed yet: The owner would lose time\.$/m);
   assert.match(e.ok(['health']), /side work: 0 commits/);
   assert.ok(e.json(['stats']).cards.columns.ready === 3);
   assert.match(e.ok(['list', 'decisions']), /no decisions/);
   const fail = probeScript(e, 'f.mjs', 'process.exit(1)');
   e.ok(['probe', '1', fail]);
   assert.match(e.ok(['probes']), /P1 card 1 · last red \(R1\)/);
+}));
+
+test('the state the Health screen reads lists what was recorded in the owner\'s name and the rulings made without asking him', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'a card', '--c', '[see] it works', '--area', 'a', '--words', 'w']);
+  e.ok(['decide', 'dates stay as written', '--scope', 'card:1']);
+  e.ok(['decide', 'keep it short', '--scope', 'all', '--words', 'short']);
+  const st = e.json(['board']);
+  assert.deepEqual(st.words.map((w) => w.words), ['short', 'w', 'go']);
+  assert.deepEqual(st.decided.map((d) => [d.label, d.by, d.text]), [['D1', 'lead', 'dates stay as written']]);
+}));
+
+test('the state the Health screen reads gives the last 50 events as plain lines, the newest first', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  for (let i = 1; i <= 60; i++) e.ok(['add', `card ${i}`, '--c', '[see] it works', '--area', 'a', '--words', 'w']);
+  const feed = e.json(['board']).feed;
+  assert.equal(feed.length, 50);
+  assert.match(feed[0].text, /filed 60: card 60$/);
+  assert.match(feed[49].text, /filed 11: card 11$/);
+  assert.ok(feed.every((f) => typeof f.text === 'string' && !f.text.includes('\n')));
 }));

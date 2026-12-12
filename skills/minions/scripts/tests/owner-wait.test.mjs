@@ -40,7 +40,7 @@ test('owner --wait prints what waits on him once and ends, keeps waiting while n
   assert.match(first.out, /^new, waiting on you: 3$/m);
   assert.equal(count(first.out, 'Which colour should the invoice use?'), 1);
   assert.equal(count(first.out, 'Which colour should the receipt use?'), 1);
-  assert.equal(count(first.out, 'search box'), 1);
+  assert.equal(count(first.out, PLAIN), 1);
 
   const second = wait(e);
   await pause(3000);

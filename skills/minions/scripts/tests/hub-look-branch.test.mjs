@@ -8,7 +8,7 @@ import { boardSummary } from '../lib/hub.mjs';
 test('the hub\'s For you shows a shown result with the branch it stays on', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'review.standard', 'before', '--words', 'w']);
-  e.ok(['add', 'a prototype of the screen', '--result', 'show', '--c', '[see] it reads well', '--words', 'w']);
+  e.ok(['add', 'a prototype of the screen', '--result', 'show', '--c', '[see] it reads well', '--plain', 'A first look at the new screen.', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'proto.html', '<p>proto</p>\n', '1: the prototype');
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'open the link' } }, links: ['http://example.test/proto'] }) });

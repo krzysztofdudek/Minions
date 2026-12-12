@@ -20,7 +20,7 @@ function copy(e, ref, text, more = []) {
 function tree(e) {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--words', 'agreed']);
-  e.ok(['add', 'invoices on paper', '--kind', 'requirement', '--words', 'agreed']);
+  e.ok(['add', 'invoices on paper', '--kind', 'requirement', '--plain', 'Customers get their invoices on paper.', '--words', 'agreed']);
   e.ok(['add', 'a paper invoice total', '--from', '2', '--c', '[see] shown', '--words', 'w']);
   copy(e, 'confluence:Billing', TEXT, ['--day', '2026-12-01']);
 }
@@ -50,7 +50,7 @@ test('a pruning filed without the owner\'s words is a proposal: it prunes nothin
   assert.equal(owner.kind, 'change');
   assert.deepEqual(owner.say.map((s) => s.said), ['X1: yes', 'X1: drop', 'X1: later']);
   assert.match(owner.line, /^X1 · proposed prune: invoices on paper · touches /);
-  assert.match(e.ok(['owner']), /^\d\. X1 · proposed prune: invoices on paper · touches .*→ .*prune X1 --words "…"$/m);
+  assert.match(e.ok(['owner']), /^\d\. X1 {3}→ .*prune X1 --words "…"\n {3}A proposal to leave something out of a requirement you agreed: Customers get their invoices on paper\.\n {3}What would be left out: invoices on paper\.\n {3}The reason: every customer gets them by e-mail\.\n {3}It reaches 1 requirement\.$/m);
   assert.match(e.ok(['owner']), /^ {3}or drop it: .*prune drop X1 --why "…" --words "…"$/m);
   assert.match(e.ok(['owner']), /^ {3}he answers an agent with: X1: yes · X1: drop · X1: later$/m);
 
@@ -95,7 +95,7 @@ test('a proposal the session drops holds nothing: its quoted lines are not decom
 test('a proposal the owner puts off with later leaves For you until its day, and comes back with later --back', withEnv({ git: false }, (e) => {
   tree(e);
   e.ok(['prune', '--branch', '2', 'invoices on paper', '--why', 'every customer gets them by e-mail']);
-  assert.match(e.ok(['owner']), /^\d\. X1 · proposed prune: invoices on paper · touches /m);
+  assert.match(e.ok(['owner']), /^\d\. X1 {3}→ .*\n {3}A proposal to leave something out of a requirement you agreed: Customers get their invoices on paper\.\n {3}What would be left out: invoices on paper\.\n {3}The reason: every customer gets them by e-mail\.$/m);
 
   assert.match(e.ok(['later', 'X1', '--words', 'później']), /^X1 put off until \d{4}-\d{2}-\d{2}: it leaves your list until then$/m);
   assert.deepEqual(e.json(['owner']).waiting.filter((x) => x.name === 'X1'), [], 'put off, it is off For you');
