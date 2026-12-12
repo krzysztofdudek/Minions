@@ -956,13 +956,24 @@ export class Board {
   }
 
   reproof(card, cut, deliveredAt) {
-    const last = (card.reprove ?? []).filter((m) => m.n > deliveredAt.n).pop();
+    const marks = (card.reprove ?? []).filter((m) => m.n > deliveredAt.n);
+    const last = marks.at(-1);
     if (!last) return { reprove: null, reproven: null };
     const tick = (card.deliveryTicks ?? []).find((t) => t.n > last.n) ?? null;
     if (tick) return { reprove: null, reproven: { ...this.momentOf(card, tick), by: 'tick' } };
     const own = this.ownProof(card, cut, last.n, last.commit);
     if (own.items.length && own.items.every((x) => x.ok)) return { reprove: null, reproven: { ...this.provenAt(card, own), by: 'proof' } };
-    return { reprove: { ...last, batchNo: this.batches.get(last.batch)?.no ?? null, own }, reproven: null };
+    let from = marks.length - 1;
+    while (from > 0 && !this.provenBefore(card, cut, marks[from - 1], marks[from])) from--;
+    return { reprove: { ...last, batchNo: this.batches.get(last.batch)?.no ?? null, own, since: marks.slice(from), provenSince: from > 0 }, reproven: null };
+  }
+
+  provenBefore(card, cut, mark, next) {
+    if ((card.deliveryTicks ?? []).some((t) => t.n > mark.n && t.n < next.n)) return true;
+    const own = this.ownProof(card, cut, mark.n, mark.commit);
+    if (!own.items.length || !own.items.every((x) => x.ok)) return false;
+    const at = this.provenAt(card, own);
+    return !!at && at.n < next.n;
   }
 
   provenAt(card, own) {
@@ -3223,7 +3234,8 @@ const HANDLERS = {
       probe: e.probe ?? null, commit: e.commit ?? null, dirty: !!e.dirty, state: e.state ?? 'done', exit: e.exit ?? null, secs: e.secs ?? null,
       tail: e.tail ?? '', not_covered: e.not_covered ?? null, pid: e.pid ?? null, expect: e.expect ?? 'pass', flaky: !!e.flaky,
       tampered: e.tampered ?? null, detached: e.state === 'running', endCommit: null, firstNo: e.no, log: e.log ?? null,
-      configured: !e.probe && e.check !== 'probe' && !!e.cmd && b.config.check(e.check)?.cmd === e.cmd,
+      configured: !e.probe && !e.asked && e.check !== 'probe' && !!e.cmd && b.config.check(e.check)?.cmd === e.cmd,
+      asked: Array.isArray(e.asked) ? e.asked : null, tests: Array.isArray(e.tests) ? e.tests : null, tests_note: e.tests_note ?? null,
     });
     const batch = r.batch ? b.batches.get(r.batch) : null;
     b.indexRun(r);
@@ -3240,6 +3252,8 @@ const HANDLERS = {
     r.endN = e.n;
     r.endAt = e.at;
     r.endCommit = e.commit ?? null;
+    if (Array.isArray(e.tests)) r.tests = e.tests;
+    if (e.tests_note) r.tests_note = e.tests_note;
   },
   'review.open'(b, e) {
     const r = b.create('review', e, {

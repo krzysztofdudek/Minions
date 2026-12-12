@@ -150,13 +150,18 @@ test('a proposal reaches the owner only when ordered work cannot finish without 
 
   const against = filedNo(round([finding({ title: 'a fee on top of the lines', argues: { owner: 'D1', quote: 'nikt nie płaci więcej' } })]));
   assert.match(item(against).line, /proposal, since it goes against your words in D1/);
+  assert.ok(item(against).told.includes('It goes against what you said: "nikt nie płaci więcej niż wynika z pozycji".'), 'his own words, not the label of his rule');
   assert.equal(item(against).name, String(against), 'a proposal is named by its card number, as an idea is');
   assert.deepEqual(item(against).say.map((s) => s.said), [`${against}: accept`, `${against}: put away`, `${against}: drop`]);
   assert.equal(item(against).say[0].means, 'it is agreed, and cards can be cut from it', 'accepting a proposed requirement agrees it');
 
   const ordered = Number(e.ok(['add', '--tag', 'feature:work', 'statements', '--from', '1', '--c', '[see] a statement lists every invoice', '--area', 'c', '--words', 'w']).match(/^(\d+)\b/m)[1]);
   const stopping = filedNo(round([finding({ title: 'a statement needs a cut-off day', beyond: true, stops: ordered })]));
+  assert.equal(item(stopping), undefined, 'the work it stops has no line for the owner, so he is not told of it yet');
+  assert.ok(asked(e).to_write_up.some((x) => x.kind === 'plain' && x.cards.includes(ordered)), 'the lead is asked to write that line');
+  e.ok(['edit', String(ordered), '--plain', 'A customer gets one statement of every invoice.']);
   assert.match(item(stopping).line, new RegExp(`proposal, since work you ordered cannot be finished without deciding it: card ${ordered}`));
+  assert.match(item(stopping).told.join(' '), /^A proposed requirement, not agreed yet: Invoices would show a wrong total, so a customer pays too much\. Work you ordered cannot be finished until it is decided: A customer gets one statement of every invoice\./);
   e.ok(['drop', String(ordered), '--why', 'not now', '--words', 'nie teraz']);
   assert.equal(item(stopping), undefined, 'once that work is gone, nothing waits on it');
 

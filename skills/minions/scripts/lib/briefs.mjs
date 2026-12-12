@@ -10,7 +10,7 @@ import { reviewProbeFolder, showsFault, repairLines } from './probes.mjs';
 import { probeRoot } from './carried.mjs';
 import { replaceable, ownProbes, twinFolder, twinLines } from './twins.mjs';
 import { backReason, rewriteParts } from './moves.mjs';
-import { decisionLine } from './views.mjs';
+import { decisionLine, withheldWaits } from './views.mjs';
 import { tagArg } from './tags.mjs';
 import { reviewerRuns, stallText, staleByHand } from './engine.mjs';
 import { cut, short, plural, Refusal, quote } from './util.mjs';
@@ -882,6 +882,15 @@ function plainSituation(ctx, lead) {
   if (!c || c.plain) return { cards: [], text: 'The card this call was raised for no longer waits for its line.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it has its line"`)}`] };
   const said = ownerSample(b);
   const heard = said ? ` His words on this board: "${said}".` : ' He has written nothing on this board, so English is assumed.';
+  const waits = withheldWaits(ctx).find((it) => it.unwritten.some((x) => x.id === c.id));
+  if (waits) return {
+    cards: [c],
+    text: `${c.no} ${c.title} is part of something that waits on the owner (${waits.name}), and the owner is told about that thing from the lines for him of its cards. This card has none, so he does not see it until it has one. Its why, for agents: ${c.why ?? 'none'}.${heard}`,
+    moves: [
+      `write the line in the language of his words, or in English when he has written none, for a person who has read nothing of the board: ${ctx.cmd(`edit ${c.no} --plain "<${c.kind === 'requirement' ? 'what it gives him' : 'what it changes for him'}, in 1 to 3 sentences, with no number, label or file name>"`)}`,
+      `then close the call: ${ctx.cmd(`lead L${lead.no} --made ${c.no} --note "<one line>"`)}`,
+    ],
+  };
   if (redCheckCard(c)) return {
     cards: [c],
     text: `${c.no} ${c.title} is a check the tool filed itself, because it went red. A red check shows that it stopped passing, not that the problem it guards is back: a check can be out of date after the page changed, and nobody has looked yet whether the problem is there. Its why, for agents: ${c.why ?? 'none'}.${heard}`,

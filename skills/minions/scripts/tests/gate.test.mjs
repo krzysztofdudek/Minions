@@ -36,7 +36,7 @@ test('gate --tag: the review debt of another series does not count', withEnv({},
   assert.match(alpha.out, /^ready$/m);
 }));
 
-test('gate --tag: a question put off until the tag, or a tag under it, holds no gate and is listed as waiting after the release', withEnv({}, (e) => {
+test('gate: a question put off until the tag, or a tag under it, holds no release; gate --tag lists it as waiting after the release', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['tag', 'rel', '--title', 'The release', '--words', 'w']);
   e.ok(['tag', 'part', '--parent', 'rel', '--words', 'w']);
@@ -50,6 +50,26 @@ test('gate --tag: a question put off until the tag, or a tag under it, holds no 
   assert.equal(rel.code, 0, rel.all);
   assert.match(rel.out, /^ready$/m);
   assert.match(rel.out, /^waiting after the release, not holding it: Q1 \(put off until the cards of rel are done\) Q2 \(put off until the cards of part are done\)$/m);
-  assert.match(e.run(['gate']).out, /^not ready: 2 open questions$/m);
-  assert.match(e.run(['gate']).out, /^questions: Q1 \(put off until the cards of rel are done\) Q2 \(put off until the cards of part are done\)$/m);
+  const gate = e.run(['gate']);
+  assert.equal(gate.code, 0, gate.all);
+  assert.match(gate.out, /^ready$/m);
+  assert.doesNotMatch(gate.out, /questions:/);
+}));
+
+test('gate: a question put off to a day or to a card holds no release, in the release gate or in a tag\'s gate; one not put off still holds both', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['tag', 'rel', '--title', 'The release', '--words', 'w']);
+  e.ok(['add', 'rel work', '--c', '[see] ok', '--tag', 'rel', '--plain', 'the release work is left to do']);
+  e.ok(['ask', 'Should this wait for a day?', ...parts()]);
+  e.ok(['ask', 'Should that wait for a card?', ...parts()]);
+  e.ok(['ask', 'Should this hold the release?', ...parts()]);
+  e.ok(['later', 'Q1', '--until', '2999-01-01', '--words', 'not yet']);
+  e.ok(['later', 'Q2', '--until', '1', '--words', 'after the work']);
+  for (const args of [['gate'], ['gate', '--tag', 'rel']]) {
+    const g = e.run(args);
+    assert.equal(g.code, 1, args.join(' '));
+    assert.doesNotMatch(g.out, /Q1|Q2/, args.join(' '));
+    assert.match(g.out, /^questions: Q3$/m, args.join(' '));
+    assert.match(g.out, /^not ready: .*1 open question$/m, args.join(' '));
+  }
 }));

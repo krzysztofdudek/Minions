@@ -2011,6 +2011,7 @@ const KIND = { task: ['Your task', 'check'], stop: ['Work stopped', 'pause'], qu
 function kindOf(w) { return w.tick ? 'tick' : KIND[w.kind] ? w.kind : 'question'; }
 function itemName(w) { return w.stop ? (w.stop === 'engine' ? 'engine' : w.stop === 'credit' ? 'credit' : w.name || w.label) : w.name || w.label || w.item || ''; }
 function itemTitle(w) {
+  if (w.gist) return w.gist;
   if (w.kind === 'merge') return cap(prName(w.url)) + ' can be merged';
   if (w.kind === 'idea') return ((w.plains || {})[w.card]) || w.title;
   if (w.kind === 'task') return w.plain || w.title;
@@ -2061,11 +2062,13 @@ function meanwhileText(w) {
   if (w.kind === 'change') return 'Until you answer, the earlier text holds.';
   if (w.kind === 'reprove') return 'It stays delivered, but the release waits until it is proven again.';
   if (w.kind === 'task') return held ? cap(held.toLowerCase()) + ' until it is done.' : 'Nothing waits for it.';
+  if (w.kind === 'merge' && w.about) return 'The work lands once it is merged.';
   if (w.kind === 'merge') return w.held.length ? cardsWord(w.held) + (w.held.length === 1 ? ' lands' : ' land') + ' once it is merged.' : 'Nothing else waits for it.';
   if (w.stop) { const n = w.held.length; return n ? plural(n, 'card') + ' in Ready and in work ' + (n === 1 ? 'waits' : 'wait') + ': ' + esc(heldText(w.held.slice(0, 3))) + (n > 3 ? ' and ' + (n - 3) + ' more' : '') + '.' : 'Nothing waits.'; }
   return held ? held + '.' : 'Nothing waits.';
 }
 function whyHtml(w) {
+  if (w.about) return '<section class="sec"><h3 class="lbl">What it is</h3>' + w.about.map((t) => '<p data-k="told">' + esc(t) + '</p>').join('') + '</section>';
   if (w.kind === 'change') return '<section class="sec"><h3 class="lbl">What it touches</h3><ul class="muted" data-k="change-touches">' + (w.touches || []).map((l) => '<li>' + esc(l) + '</li>').join('') + '</ul></section>';
   if (w.kind === 'question' && w.parts && w.parts.complete && w.parts.context) return '<section class="sec"><h3 class="lbl">' + (w.tick ? 'Why' : 'What it is about') + '</h3><p data-k="ctx">' + esc(w.parts.context) + '</p></section>';
   if (w.kind === 'idea') return '<section class="sec"><h3 class="lbl">Why</h3><p data-k="idea-title">Card ' + esc(w.card) + ': ' + esc(w.title) + '</p>' + (w.why ? '<p class="muted" data-k="idea-why">' + esc(w.why) + '</p>' : '') + '</section>';

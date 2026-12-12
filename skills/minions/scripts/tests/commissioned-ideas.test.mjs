@@ -9,7 +9,7 @@ test('an idea about work the owner accepted stays with the lead: the owner gets 
   e.ok(['add', 'a defect in it', '--kind', 'defect', '--caused-by', '1', '--plain', 'You would find things sooner.']);
   e.ok(['add', 'a product idea', '--kind', 'idea', '--plain', 'You would wait less.']);
   const owner = e.ok(['owner']);
-  assert.match(owner, /3 · idea · a product idea: You would wait less/);
+  assert.match(owner, /^1\. 3 {3}→ .*\n {3}A new idea, not agreed yet: You would wait less\.$/m);
   assert.doesNotMatch(owner, /a defect in it/);
   assert.doesNotMatch(owner, /to be written up for you/);
   assert.deepEqual(e.json(['owner']).to_write_up, []);
@@ -28,9 +28,9 @@ test('once work has landed in a repository, a defect with no source is the lead\
   e.ok(['add', 'a product idea', '--kind', 'idea', '--plain', 'You would wait less.']);
   e.ok(['add', 'a task nobody sent', '--plain', 'You would be told sooner.']);
   const owner = e.ok(['owner']);
-  assert.match(owner, /a product idea/);
-  assert.match(owner, /a task nobody sent/);
-  assert.doesNotMatch(owner, /a fault found later/);
+  assert.match(owner, /You would wait less/);
+  assert.match(owner, /You would be told sooner/);
+  assert.doesNotMatch(owner, /You would see it fail/);
   assert.equal(e.json(['show', '2']).column, 'ideas');
   assert.match(e.ok(['accept', '2', '--note', 'a fault in landed work']), /accepted 2/);
 }));

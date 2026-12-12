@@ -7,6 +7,7 @@ import { openReview, openDebtReview, verdict, checkCode, reviewCode } from './re
 import { brief, visitBrief, leadSituation } from './briefs.mjs';
 import { recordSeen, lookPr, wakePr } from './care.mjs';
 import { runCommand, whereOf, runLine } from './runs.mjs';
+import { testLines, testsJson } from './outcomes.mjs';
 import { parseCards, readJsonInput, removeInbox } from './input.mjs';
 import { driftEntries } from './drift.mjs';
 import { askedTo } from './cmd-board.mjs';
@@ -137,13 +138,17 @@ export function cmdRun(ctx) {
   const b = ctx.board();
   const chk = b.config.check(name);
   if (chk && a.has('cmd')) throw new Refusal(`${name} is a configured check: a run under its name runs its own command`, ctx.retry('', { drop: ['cmd'] }));
-  const cmd = a.get('cmd') ?? chk?.cmd;
+  const only = a.all('test').map(String).filter((t) => t.trim());
+  if (a.has('test') && !only.length) throw new UsageError('--test names a test', `${ctx.m} run ${name} --test "<the test's name>"`);
+  if (only.length && !chk) throw new Refusal(`there is no check named ${name}: only a configured check runs chosen tests`, `do: ask the owner to configure ${name} with a command for chosen tests (checks.${name}.only)`);
+  if (only.length && !chk.only) throw new Refusal(`check ${name} names no command that runs chosen tests`, `do: run the whole check (${ctx.cmd(`run ${name}`)}), or ask the owner to set checks.${name}.only to a command with {tests} where the names go`);
+  const cmd = only.length ? chk.only : a.get('cmd') ?? chk?.cmd;
   if (!cmd) throw new Refusal(`there is no check named ${name}`, `do: run a command of your own under another name (${ctx.cmd(`run <a name> --cmd "<command>"`)}), or ask the owner to configure ${name}`);
   const cwd = topLevel(ctx.cwd) ?? ctx.cwd;
   const w = whereOf(ctx, cwd);
   const r = runCommand(ctx, {
     check: name, cmd, cwd, where: w.where, batch: w.batch, review: w.review, timeout: chk?.timeout ?? 1800, exclusive: chk?.exclusive,
-    retries: a.bool('detach') ? 0 : chk?.retries ?? 0, detach: a.bool('detach'), notCovered: a.get('not-covered'),
+    retries: a.bool('detach') ? 0 : chk?.retries ?? 0, detach: a.bool('detach'), notCovered: a.get('not-covered'), only: only.length ? only : undefined,
   });
   const nb = ctx.board();
   const run = nb.runs.get(r.id);
@@ -152,6 +157,8 @@ export function cmdRun(ctx) {
     return { run: `R${run.no}`, state: 'running' };
   }
   ctx.out(runLine(nb, run));
+  if (run.asked) ctx.out(`asked for: ${run.asked.join('; ')}`);
+  if (run.tests || chk?.outcomes) testLines(run).forEach((l) => ctx.out(l));
   const told = w.batch ? nb.batches.get(w.batch) : null;
   const catchUp = told ? catchUpOf(ctx, told) : null;
   if (catchUp) ctx.out(`B${told.no} ${catchUpText(ctx, told, catchUp)}`);
@@ -161,7 +168,7 @@ export function cmdRun(ctx) {
     if (run.tail) ctx.out(run.tail);
     ctx.out(`full output: ${ctx.m} log R${run.no}`);
   }
-  return { run: `R${run.no}`, exit: run.exit, commit: run.commit, dirty: run.dirty, flaky: run.flaky };
+  return { run: `R${run.no}`, exit: run.exit, commit: run.commit, dirty: run.dirty, flaky: run.flaky, ...testsJson(run) };
 }
 
 export function cmdRuns(ctx) {
@@ -205,8 +212,9 @@ export function cmdLog(ctx) {
     return;
   }
   const lines = narrow(text.replace(/\n$/, '').split('\n'), (l) => l);
-  if (ctx.json) return { label: ctx.board().label(ent), lines };
+  if (ctx.json) return { label: ctx.board().label(ent), lines, ...(ent.kind_ === 'run' ? testsJson(ent) : {}) };
   lines.forEach((l) => ctx.out(l));
+  if (ent.kind_ === 'run') testLines(ent).forEach((l) => ctx.out(`minions: ${l.trim()}`));
 }
 
 export function cmdReport(ctx) {

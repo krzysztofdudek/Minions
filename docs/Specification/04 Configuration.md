@@ -16,6 +16,8 @@ Configuration is the fold of `config` events over these defaults.
 | `checks.<name>.exclusive` | `false` | the check runs alone on this machine: the tool takes a machine-wide lock for it |
 | `checks.<name>.retries` | `0` | reruns after a red result; red then green on one commit marks the run flaky |
 | `checks.<name>.timeout` | `1800` | seconds |
+| `checks.<name>.outcomes` | none | how the outcome of each test is read after a run of the check (7.5): `junit <report file>` or `tap <report file>` (a reader the tool brings, with the report's path from the folder the check ran in), or `command <command>` (a command of the project that prints one line per test: `passed`, `failed` or `skipped`, a space, the test's name); with none set, a run records no outcomes |
+| `checks.<name>.only` | none | a second command that runs only the tests named to it, with `{tests}` where their names go (`run <check> --test "<name>"`, 7.5); a value without `{tests}` is refused |
 | `checks.<name>.when` | `landing` for the first check the board was given, whatever its name; `release` for every other | when the check runs as a gate (7.7, Gates on an interval): `landing` (on the merged result before every landing; red sends the batch back), a number N (on the target's tip after every N landings, beside them), or `release` (only at the release gate, `gate`); every check runs at the release gate whatever its setting |
 | `probes.when` | `5` | when the standing probes run, as one gate, with the same values as `checks.<name>.when`; the probes of the batch's own cards and the twins it brings run before every landing whatever it says |
 | `probes.recent` | `50` | with `probes.when` a number N: how many landings of a repository the sweep every N landings looks back over. It runs the standing probes of the cards landed in them, the probes added to an older card for the next `probes.recent` landings after their addition, and any probe red on the target within them; the release gate runs every standing probe whatever this says (7.7) |
@@ -83,7 +85,7 @@ These always need the owner's words:
 - turning the engine on;
 - a decision with `--accepts` or `--boundary`, and one that replaces or ends a decision of the owner;
 - accepting a card; dropping, putting away or reopening an accepted card; giving a tag a title or criteria, closing it, reopening it, putting it away or bringing it back;
-- on an accepted card: lowering its class, changing its kind, changing or removing a `[see]` or `[owner]` criterion, removing any criterion, changing its tags (a tag can put a card away), and making it wait `after` a card that is not accepted;
+- on an accepted card: lowering its class, changing its kind, changing or removing a `[see]` or `[owner]` criterion, removing any criterion, changing its tags (a tag can put a card away), making it wait `after` a card that is not accepted, and changing who it is for (`edit --for`, 6.1);
 - a new tag: giving a card a tag that the board does not have yet (6.5);
 - the table of what is owed outside (6.8): setting, changing or taking off a line;
 - retiring a probe; `stop`; `fine`; `close`.
