@@ -54,6 +54,17 @@ test('the day line carries the sentence the lead wrote with each decision, as wr
   assert.ok(next.split('\n').includes(`  ${LINE_PUT}`));
 }));
 
+test('owner prints the lead\'s intake of the last day as one line, with the sentences he wrote under it', withEnv({ git: false }, (e) => {
+  setUp(e);
+  decided(e);
+  const lines = e.ok(['owner']).split('\n');
+  const head = lines.filter((l) => l.startsWith(`${LABEL}: `));
+  assert.equal(head.length, 1);
+  assert.match(head[0], /^the lead's intake of the last day: 1 card taken into Ready \(2\) · 1 card put away \(3\) · undo with \S+ reopen <card> --why "…", or for one taken in \S+ drop <card> --why "…" --words "…"$/);
+  assert.ok(lines.indexOf(`  ${LINE_TAKEN}`) > lines.indexOf(head[0]));
+  assert.ok(lines.indexOf(`  ${LINE_PUT}`) > lines.indexOf(head[0]));
+}));
+
 test('a card the lead took and the owner then changed has no undo left to offer', withEnv({ git: false }, (e) => {
   setUp(e);
   decided(e);
