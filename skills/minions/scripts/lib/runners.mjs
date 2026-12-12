@@ -801,7 +801,7 @@ function runnerTest(ctx, role) {
     const res = readJson(result, { exit: 127, secs: 0 });
     let out = '';
     try { out = readText(log); } catch {}
-    ctx.out(`${role} runner:${argv.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ')}`);
+    ctx.out(`${role} runner: ${argv.map((a) => (/\s/.test(a) ? `"${a}"` : a)).join(' ')}`);
     if (choice.from) ctx.out(`model: ${choiceText(choice)}`);
     ctx.out(`exit ${res.exit}${res.timedOut ? ' (timeout)' : ''} · ${Math.round(res.secs ?? 0)} s`);
     const messages = readMessages(runner.output, out).items;
