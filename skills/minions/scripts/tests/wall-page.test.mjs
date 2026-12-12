@@ -35,7 +35,7 @@ function board(e) {
   e.ok(['init', 'An invoicing shop', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, ...words]);
   e.ok(['set', 'land.auto', 'false', ...words]);
   e.ok(['add', 'money is right', '--kind', 'requirement', '--plain', 'Every amount the shop shows, sends or keeps adds up to the cent, on every invoice, receipt, refund and monthly statement it makes.', ...words]);
-  e.ok(['add', 'invoices add up', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice adds up.', '--c', '[owner] every invoice adds up', ...words]);
+  e.ok(['add', 'invoices add up', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice adds up.', '--why', 'customers stop trusting a shop whose totals are off', '--c', '[owner] every invoice adds up', ...words]);
   e.ok(['add', 'receipts come out', '--kind', 'requirement', '--from', '1', '--plain', 'A receipt comes out.', '--c', '[run] a receipt prints', ...words]);
   e.ok(['add', 'the shop opens', '--kind', 'requirement', '--plain', 'The shop opens.', ...words]);
   e.ok(['add', 'doors open', '--kind', 'requirement', '--from', '4', '--plain', 'The doors open.', '--c', '[see] the doors open', ...words]);
@@ -111,6 +111,11 @@ test('The board page opens on the wall; at 390 px, for each period, its tiles, a
     const head = await page.$eval('.wl-head', (x) => x.getBoundingClientRect().bottom);
     assert.ok(sheet >= head, `the sheet leaves the header in sight: ${sheet} under ${head}`);
     assert.deepEqual(await measure(page), { cut: [], small: [], wide: false }, 'the details of a card');
+    await page.click('[data-act="wlclose"]');
+    await page.click('.wl-row[data-arg="card:2"]');
+    await page.waitForSelector('[data-k="wl-d-why"]');
+    assert.match(await page.textContent('[data-k="wl-d-card"]'), /Requirement 2.*Why.*customers stop trusting a shop whose totals are off.*How it is proven.*not delivered yet.*\[owner\] every invoice adds up/);
+    assert.deepEqual(await measure(page), { cut: [], small: [], wide: false }, 'the details of a requirement');
     await page.click('[data-k="wl-wait"]');
     await page.waitForSelector('[data-k^="wl-w-"]');
     assert.ok((await page.$$eval('[data-k^="wl-w-"]', (l) => l.map((x) => x.dataset.k))).includes('wl-w-9'), 'the idea waits on him');

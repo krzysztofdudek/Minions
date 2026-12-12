@@ -1265,6 +1265,7 @@ div.ag.ltile:hover { background: transparent; }
 .wl-d details > summary { list-style: none; cursor: pointer; min-height: 44px; display: flex; align-items: center; }
 .wl-d details > summary::-webkit-details-marker { display: none; }
 .wl-fam { margin-left: calc(var(--d, 0) * 12px); width: calc(100% - var(--d, 0) * 12px); }
+.wl-crit { margin: 8px 0; padding-left: 20px; font-size: 14px; line-height: 1.45; } .wl-crit li { margin: 0 0 4px; overflow-wrap: anywhere; }
 @media (min-width: 700px) { .wl-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } .wl-grid.two { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 </style>
 </head>
@@ -4364,10 +4365,17 @@ function vWallBranch(D, n) {
     if (subs.length) h += '<div class="wl-grid two" data-k="wl-subs">' + subs.map((s) => wlTile(s, top, false)).join('') + '</div>';
   } else {
     const reqs = (D.wall.places[String(n.no)] || { reqs: [] }).reqs;
-    const chip = (q) => q.proof === 'test' ? ['test', 'a test of its own passed'] : q.proof === 'tick' ? ['tick', 'your tick'] : q.proof === 'noTest' ? ['', 'no test of its own'] : q.proof === 'reprove' ? ['reprove', 'to prove again' + (q.since ? ' since ' + q.since : '')] : ['', 'not delivered yet'];
-    if (reqs.length) h += '<section class="wl-sec"><div class="wl-h">Requirements<span>' + reqs.length + '</span></div>' + reqs.map((q) => { const [c, t] = chip(q); return '<button type="button" class="wl-row" data-act="wlsheet" data-arg="card:' + q.no + '"><b>' + q.no + '</b><span class="wl-row-t">' + esc(wlLine(D, q.no)) + '</span><span class="wl-chip ' + c + '">' + esc(t) + '</span>' + (q.day ? '<span class="wl-row-x">delivered ' + esc(q.day) + (q.commit ? ' at ' + esc(q.commit) : '') + '</span>' : '') + '</button>'; }).join('') + '</section>';
+    if (reqs.length) h += '<section class="wl-sec"><div class="wl-h">Requirements<span>' + reqs.length + '</span></div>' + reqs.map((q) => { const [c, t] = wlProof(q); return '<button type="button" class="wl-row" data-act="wlsheet" data-arg="card:' + q.no + '"><b>' + q.no + '</b><span class="wl-row-t">' + esc(wlLine(D, q.no)) + '</span><span class="wl-chip ' + c + '">' + esc(t) + '</span>' + (q.day ? '<span class="wl-row-x">delivered ' + esc(q.day) + (q.commit ? ' at ' + esc(q.commit) : '') + '</span>' : '') + '</button>'; }).join('') + '</section>';
   }
   return h + wlSections(D, String(n.no));
+}
+const wlProof = (q) => q.proof === 'test' ? ['test', 'a test of its own passed'] : q.proof === 'tick' ? ['tick', 'your tick'] : q.proof === 'noTest' ? ['', 'no test of its own'] : q.proof === 'reprove' ? ['reprove', 'to prove again' + (q.since ? ' since ' + q.since : '')] : q.proof === null ? ['', 'it holds other requirements'] : ['', 'not delivered yet'];
+function wlReq(c) {
+  const q = c.proof || {}, [k, t] = wlProof(q);
+  return (c.why ? '<div class="wl-h" style="margin-top:12px">Why</div><p data-k="wl-d-why">' + esc(c.why) + '</p>' : '') +
+    '<div class="wl-h" style="margin-top:12px">How it is proven</div><p data-k="wl-d-proof"><span class="wl-chip ' + k + '">' + esc(t) + '</span>' + (q.day ? ' delivered ' + esc(q.day) + (q.commit ? ' at ' + esc(q.commit) : '') : '') + '</p>' +
+    ((c.criteria || []).length ? '<ol class="wl-crit">' + c.criteria.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ol>' : '<p class="wl-sub">No criteria of its own.</p>') +
+    ((c.sources || []).length ? '<div class="wl-h" style="margin-top:12px">Sources</div>' + c.sources.map((x) => '<p data-k="wl-d-source">' + esc(x.ref + (x.lines ? ', ' + x.lines : '')) + '</p>').join('') : '');
 }
 const wlNone = (D) => ({ ...D.br.none, no: 'none', plain: 'No place yet', isTop: true, under: [], requirements: {} });
 function vWall() {
@@ -4386,11 +4394,11 @@ function wlSheet(D, what) {
   if (kind === 'card') {
     const c = wlCard(D, arg), h = c.home;
     const fam = wlFamily(D, arg, 0, new Set([arg]), []);
-    const where = h ? 'Under ' + (h.sub ? h.sub + ', in the branch of ' + h.top : 'the branch ' + h.top) + (h.by === 'sifted' ? ', placed by the decision model' : h.by === 'hand' ? ', placed by hand' : '') : 'No place in the tree yet';
+    const where = h && String(h.top) === arg ? 'A top branch of the tree' : h && String(h.sub) === arg ? 'A branch under ' + h.top : h ? 'Under ' + (h.sub ? h.sub + ', in the branch of ' + h.top : 'the branch ' + h.top) + (h.by === 'sifted' ? ', placed by the decision model' : h.by === 'hand' ? ', placed by hand' : '') : 'No place in the tree yet';
     return '<div class="wl-d" data-k="wl-d-card"><div class="wl-kind">' + esc(c.kind === 'requirement' ? 'Requirement ' + arg : 'Card ' + arg) + '</div><div class="wl-big">' + esc(c.plain || c.title) + '</div>' +
       (c.plain && c.title ? '<p class="wl-sub">For agents: ' + esc(c.title) + '</p>' : '') +
       (c.column ? '<p>State: ' + esc(c.column) + '</p>' : '') + (c.by ? '<p>Filed by ' + esc(c.by) + (c.at ? ', ' + esc(wlWhen(c.at)) : '') + ((c.from || []).length ? ', from ' + c.from.join(', ') : '') + (c.grown ? '; it grew from other work' : '; you ordered it') + '</p>' : '') +
-      '<p>' + esc(where) + '</p>' + (fam.length ? '<div class="wl-h" style="margin-top:12px">What grew from it</div>' + fam.join('') : '') +
+      '<p>' + esc(where) + '</p>' + (c.kind === 'requirement' ? wlReq(c) : '') + (fam.length ? '<div class="wl-h" style="margin-top:12px">What grew from it</div>' + fam.join('') : '') +
       '<p class="wl-sub">To change it, tell an agent, naming ' + esc(arg) + '.</p></div>';
   }
   if (kind === 'matter') {

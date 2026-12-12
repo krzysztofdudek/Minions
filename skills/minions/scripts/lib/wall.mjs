@@ -2,6 +2,8 @@ import { treeIndex, homeOf, grown, agentCards, runCards, wentRed, proofKind } fr
 import { pidAlive } from './util.mjs';
 import { clockMs } from './clock.mjs';
 import { PERIODS } from './tree.mjs';
+import { criterionText } from './input.mjs';
+import { linesText } from './sources.mjs';
 
 const OPEN = new Set(['ideas', 'considering', 'ready', 'doing', 'checking']);
 const HISTORY = 30;
@@ -59,10 +61,11 @@ export function wallJson(b, { waiting = [] } = {}) {
     const c = b.cards.get(p.on);
     if (c) put(c, (x) => x.pruned.push({ label: b.label(p), what: p.what, why: p.why ?? null, words: p.words ?? null }));
   }
+  const proofs = new Map();
   for (const [id, x] of at) {
     const r = b.cards.get(id);
-    const s = b.requirementState(r);
-    const row = { no: r.no, proof: proofKind(b, r), day: s.deliveredAt?.at ? String(s.deliveredAt.at).slice(0, 10) : null, commit: s.deliveredAt?.commit ? String(s.deliveredAt.commit).slice(0, 7) : null, since: s.reprove?.batch ? b.label(s.reprove.batch) : null };
+    const row = proofRow(b, r);
+    proofs.set(id, row);
     places[String(b.cards.get(x.sub ?? x.top).no)].reqs.push(row);
     named.add(id);
   }
@@ -75,8 +78,17 @@ export function wallJson(b, { waiting = [] } = {}) {
     if (!c) continue;
     const h = homeOf(b, c);
     cards[c.no] = { title: c.title, plain: c.plain ?? null, kind: c.kind, column: b.column(c), by: c.by, at: c.at, grown: grown(b, c), from: b.cameFrom(c).map((x) => x.no), to: b.ledTo(c).map((x) => x.no), home: h ? { top: b.cards.get(h.top).no, sub: h.sub ? b.cards.get(h.sub).no : null, by: h.by } : null };
+    if (c.kind === 'requirement') {
+      const { no, ...proof } = proofs.get(id) ?? proofRow(b, c);
+      Object.assign(cards[c.no], { why: c.why ?? null, proof, criteria: (c.criteria ?? []).map((x) => criterionText(x)), sources: (c.quotes ?? []).map((q) => ({ ref: q.ref, lines: q.lines?.length ? linesText(q.lines) : null })) });
+    }
   }
   return { places, cards, grew };
+}
+
+function proofRow(b, r) {
+  const s = b.requirementState(r);
+  return { no: r.no, proof: proofKind(b, r), day: s.deliveredAt?.at ? String(s.deliveredAt.at).slice(0, 10) : null, commit: s.deliveredAt?.commit ? String(s.deliveredAt.commit).slice(0, 7) : null, since: s.reprove?.batch ? b.label(s.reprove.batch) : null };
 }
 
 const GREW = 30;
