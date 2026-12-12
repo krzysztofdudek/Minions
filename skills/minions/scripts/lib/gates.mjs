@@ -368,24 +368,38 @@ export function runDueGates(ctx, repo) {
 }
 
 const CHECKING_LOOK = 'checking-probes.json';
-const checkingLook = (ctx) => readJson(ctx.local(CHECKING_LOOK), null)?.mark ?? null;
+// one mark per repository: the events mark at the last pass that looked at its checking probes
+const lookKey = (repo) => repo ?? '';
+const checkingLooks = (ctx) => readJson(ctx.local(CHECKING_LOOK), null)?.marks ?? {};
+const checkingLook = (ctx, repo) => checkingLooks(ctx)[lookKey(repo)] ?? null;
 
 export function checkingProbesDue(ctx, b, repos) {
-  if (!repos.some((repo) => checkingPending(b, repo).length)) return false;
-  return eventsMark(ctx.root) !== checkingLook(ctx);
+  const mark = eventsMark(ctx.root);
+  return repos.some((repo) => checkingPending(b, repo).length && mark !== checkingLook(ctx, repo));
 }
 
-// taken after the runs, so the events the runs write do not count as a change that calls for another run
-export function checkingProbesRun(ctx, repo) {
-  if (!checkingPending(ctx.board(), repo).length || eventsMark(ctx.root) === checkingLook(ctx)) return [];
-  const repoDir = ctx.repoDir(repo, { quiet: true });
-  if (!repoDir) return [];
-  let lines = null;
-  underLandLock(ctx, repoDir, () => {
-    lines = runCheckingProbes(ctx, repo);
-  });
-  if (lines === null) return [];
-  writeJson(ctx.local(CHECKING_LOOK), { mark: eventsMark(ctx.root), at: nowIso() });
+// a pass marks every repository it looked at with the mark taken after its runs, so the events the runs write do not count as a change that calls for another pass
+export function checkingProbesRun(ctx, repos) {
+  const before = eventsMark(ctx.root);
+  const due = repos.filter((repo) => checkingPending(ctx.board(), repo).length && checkingLook(ctx, repo) !== before);
+  if (!due.length) return [];
+  const lines = [];
+  const looked = new Set(repos.filter((repo) => !due.includes(repo)));
+  for (const repo of due) {
+    const repoDir = ctx.repoDir(repo, { quiet: true });
+    if (!repoDir) continue;
+    let got = null;
+    underLandLock(ctx, repoDir, () => {
+      got = runCheckingProbes(ctx, repo);
+    });
+    if (got === null) continue;
+    lines.push(...got);
+    looked.add(repo);
+  }
+  const after = eventsMark(ctx.root);
+  const marks = checkingLooks(ctx);
+  for (const repo of looked) marks[lookKey(repo)] = after;
+  writeJson(ctx.local(CHECKING_LOOK), { marks, at: nowIso() });
   return lines;
 }
 

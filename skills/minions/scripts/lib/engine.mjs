@@ -1032,15 +1032,17 @@ export class Tick {
 
   // an interval gate runs on the target's tip beside the landings: a red one stops none, it files what broke it
   *gates() {
+    const ran = [];
     for (const repo of repoKeys(this.b)) {
       if (this.away(repo) || !this.ctx.repoDir(repo, { quiet: true })) continue;
+      ran.push(repo);
       for (const g of dueGates(this.b, repo)) {
         yield;
         runGate(this.ctx, repo, g).forEach((l) => this.say(l));
       }
-      yield;
-      checkingProbesRun(this.ctx, repo).forEach((l) => this.say(l));
     }
+    yield;
+    checkingProbesRun(this.ctx, ran).forEach((l) => this.say(l));
   }
 
   // the board is read again once the lane is quiet, for what the lane wrote
