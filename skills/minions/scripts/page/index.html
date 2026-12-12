@@ -769,12 +769,12 @@ function wlTile(n, top, flag, two) {
     '<span class="wl-foot" aria-hidden="true"><span class="wl-hours">' + (p.secs ? wlHours(p.secs) : '–') + '</span><span class="wl-grown">' + (p.secs ? wlPct(g) + ' grown' : 'no agent time') + '</span>' + spark + '</span>' +
     (segs.length ? '<span class="wl-truth" aria-hidden="true">' + segs.map(([k]) => '<i class="wl-tr-' + k + '" style="flex:' + r[k] + '"></i>').join('') + '</span>' : '') + '</a>';
 }
-// Who is at work: the agents the board started, the batches a session handed to workers of its own, the cards carried outside a batch, and agents that hold no card.
+// Who is at work: the agents the board started, the batches a session handed to workers of its own, the cards carried outside a batch, and any running agent the wall placed under no branch.
 function wlLive(D) {
   const rows = Object.entries(D.wall.places).filter(([k]) => k === 'none' || (D.nodes.get(k) || {}).isTop).flatMap(([k, p]) => p.live.map((a) => ({ ...a, k })));
   const seen = new Set();
   const list = rows.filter((a) => !seen.has(a.agent) && seen.add(a.agent));
-  for (const a of S.M.running) if (!seen.has(a.label) && !(a.cards || []).length) { seen.add(a.label); list.push({ agent: a.label, role: a.role, model: a.model || null, since: a.at, card: null, on: a.on || null, k: null }); }
+  for (const a of S.M.running) if (!seen.has(a.label)) { seen.add(a.label); list.push({ agent: a.label, role: a.role, model: a.model || null, since: a.at, card: null, on: a.on || null, k: null }); }
   return list;
 }
 function wlHead(D, here) {

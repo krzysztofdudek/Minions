@@ -5,6 +5,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { withEnv, script, SCRIPT, stopServer, track, wtOf, commitFile } from './helpers.mjs';
+import { append, NEXT } from '../lib/store.mjs';
 
 // the dev container installs Playwright globally; a machine without it (the CI runners) has no browser to drive
 const chromium = (() => {
@@ -350,6 +351,33 @@ test('The pill of who is at work counts a batch a session handed out and a card 
     assert.match(await page.textContent('[data-k="wl-live-B1"]'), /Each invoice gets its own number\..*worker.*B1 · led by the session /);
     assert.match(await page.textContent('[data-k="wl-live-card 2"]'), /The invoice shows the tax\..*worker · since .* · carried by thread 7f3a/);
     assert.equal(await page.$('[data-k="wl-live-card 2"] [data-k="wl-live-thread"]'), null, 'a card carried outside the board has no thread of the board to open');
+    assert.deepEqual(errors, [], 'the page met no error');
+  } finally {
+    await browser.close();
+    await stopServer(e, child);
+  }
+}));
+
+test('A lead raised on a question about a card counts in the pill of who is at work, and its sheet lists it under the card the question is about', { skip }, withEnv({}, async (e) => {
+  e.ok(['init', 'An invoicing shop', ...words]);
+  e.ok(['add', 'number the invoices', '--c', '[see] each invoice has a number', '--plain', 'Each invoice gets its own number.', ...words]);
+  e.ok(['ask', 'Should invoice numbers restart every year?', '--context', 'Each invoice gets a number, and the shop has to choose whether numbering starts again at 1 each January.',
+    '--option', 'restart each year => numbers start at 1 in January', '--option', 'never restart => one number line for ever',
+    '--recommend', '1', '--because', 'most shops restart each year', '--meanwhile', '1', '--card', '1'], { env: { MINIONS_BY: 'w1' } });
+  const q = e.events().find((x) => x.do === 'question');
+  append(e.dir, { by: 'engine' }, [{ do: 'lead.open', no: NEXT, situation: 'stuck', ref: q.id }]);
+  const lead = e.events().filter((x) => x.do === 'lead.open').pop();
+  append(e.dir, { by: 'engine' }, [{ do: 'agent.start', no: NEXT, role: 'lead', ref: lead.id, runner: 'test', pid: process.pid, attempt: 1 }]);
+  const { child, url } = await serve(e);
+  const { browser, page, errors } = await open(url);
+  try {
+    await page.goto(url + '#/wall');
+    await page.waitForSelector('[data-k="wl-live"]', { timeout: 15000 });
+    assert.equal((await page.textContent('[data-k="wl-live"]')).replace(/\s+/g, ' ').trim(), '1 at work');
+    await page.goto('about:blank');
+    await page.goto(url + '#/wall?open=live');
+    await page.waitForSelector('[data-k="wl-live-A1"]', { timeout: 15000 });
+    assert.match(await page.textContent('[data-k="wl-live-A1"]'), /Each invoice gets its own number\..*lead A1 · since .* · L1/);
     assert.deepEqual(errors, [], 'the page met no error');
   } finally {
     await browser.close();

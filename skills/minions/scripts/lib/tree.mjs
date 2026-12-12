@@ -104,6 +104,8 @@ export function agentCards(b, a) {
   if (review) return review.batch ? (b.batches.get(review.batch)?.cards ?? []) : [...review.covered.flatMap((id) => b.batches.get(id)?.cards ?? []), ...review.looks];
   const lead = b.leads.get(a.ref);
   if (lead) return lead.ref ? agentCards(b, { ref: lead.ref }) : [];
+  const q = b.questions.get(a.ref);
+  if (q) return (q.blocks.length || q.refs.length ? b.heldCards(q) : b.cardsOf(q.card ? [q.card] : [])).map((c) => c.id);
   return b.cards.has(a.ref) ? [a.ref] : [];
 }
 
