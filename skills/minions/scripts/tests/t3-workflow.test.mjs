@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { loadavg } from 'node:os';
 import { withEnv, git, PATIENCE, TOOL, SCRIPT, track, until, explainFailure } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { S, HEAD, setup, of, settle } from './engine-kit.mjs';
@@ -838,6 +839,19 @@ async function restartCut(e, t) {
 
 const sent = (t) => (fs.existsSync(path.join(t.state, 'sent.jsonl')) ? fs.readFileSync(path.join(t.state, 'sent.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
 
+function restartTrail(e, t) {
+  const started = of(e, 'agent.start')[0];
+  const events = e.events().slice(-60).map((x) => JSON.stringify(x).slice(0, 240));
+  return [
+    `the trail when the landing did not come, at ${new Date().toISOString()}; load ${loadavg().map((x) => x.toFixed(2)).join(' ')}`,
+    started ? `the worker's wrapper, pid ${started.pid}: ${pidAlive(started.pid) ? 'alive' : 'gone'}` : 'no worker started',
+    ...events,
+    `sent to threads: ${JSON.stringify(sent(t).map((x) => ({ thread: x.thread, wait: x.wait })))}`,
+    `T3 calls, last 20: ${JSON.stringify(t.calls().slice(-20))}`,
+    `the worker's log, its last 1200 characters: ${agentLog(e, 1).slice(-1200)}`,
+  ].join('\n');
+}
+
 test('t3-workflow: a worker whose wrapper a restart ended while T3 still has its thread is resumed in that thread: the thread is told to finish its brief and waited on, with no new agent and no lost end', { skip: process.platform === 'win32' }, withEnv({}, async (e) => {
   const t = fakeT3(e);
   const { thread } = await restartCut(e, t);
@@ -848,7 +862,9 @@ test('t3-workflow: a worker whose wrapper a restart ended while T3 still has its
   assert.equal(resumed[0].agent, of(e, 'agent.start')[0].id);
   assert.equal(of(e, 'agent.start').length, 1, 'no new agent');
   assert.ok(!of(e, 'agent.end').some((x) => x.state === 'lost'), 'no lost end');
-  await drive(e, () => e.json(['show', '1']).column === 'done' && of(e, 'agent.end').length === 1, 'the landing');
+  await drive(e, () => e.json(['show', '1']).column === 'done' && of(e, 'agent.end').length === 1, 'the landing').catch((err) => {
+    throw new Error(`${err.message}\n\n${restartTrail(e, t)}`);
+  });
   assert.ok(t.calls().some((c) => c.join(' ') === `thread send ${thread} - --wait --json`), 'the same thread is sent a message and waited on');
   assert.deepEqual(sent(t).map((x) => x.thread), [thread]);
   assert.match(sent(t)[0].message, /^Minions here\. The machine restarted while you worked/);
