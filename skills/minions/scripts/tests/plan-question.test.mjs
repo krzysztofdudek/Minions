@@ -57,7 +57,7 @@ test('picking an option accepts exactly the cards it named when it was asked, an
   e.ok(['add', 'invoice export', '--plain', 'The export.', '--c', '[see] it works', '--tag', 'release:0.2'], AGENT);
   e.ok(['accept', '4', '--words', 'this one is fine']);
   const line = e.ok(['answer', 'Q1', '--pick', '1', '--words', 'all of them']);
-  assert.match(line, /option 1 accepts cards 2 3 4: 2 of the 3 it named let in, 1 accepted already/);
+  assert.match(line, /option 1 accepts “The invoice page”, “The invoice mail” and “The invoice print”: 2 of the 3 it named let in, 1 accepted already/);
   const col = (n) => e.json(['show', String(n)]).column;
   assert.deepEqual([2, 3, 4, 5].map(col), ['ready', 'ready', 'ready', 'ideas']);
 }));

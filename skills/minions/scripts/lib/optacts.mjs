@@ -5,7 +5,7 @@ import { tagArg } from './tags.mjs';
 import { parseLabel } from './ids.mjs';
 import { Refusal } from './util.mjs';
 import * as B from './cmd-board.mjs';
-import { hasSeries, gone, actInPlace } from './inplace.mjs';
+import { hasSeries, gone, actInPlace, cardLine } from './inplace.mjs';
 import { openRepairs } from './state.mjs';
 
 const NAMES = [
@@ -19,7 +19,11 @@ const SPOKEN = Object.fromEntries(NAMES.map(([n, d]) => [d, n]));
 export const ACTS_HOW = 'accept <cards>, tick <card> [<criterion>] or tick <tag>, return <card>, put away <cards or tag:<tag>>, bring back <cards or tag:<tag>>, drop <cards>, fine <batch or probe>, restore <batch or probe>, retire <probes>, overturn <decision>, rule <lead, all, worker, reviewer, area:<a> or tag:<t>> (the option\'s choice is recorded as a rule for them), wait for <card> (the cards the question holds wait until that card is done), engine on, or done <card of the owner\'s own task>';
 
 const nos = (b, ids) => ids.map((id) => b.cards.get(id)?.no).filter((n) => n != null);
-const cardsWord = (list) => `${list.length === 1 ? 'card' : 'cards'} ${list.join(' ')}`;
+const cardsOf = (b, ids) => ids.map((id) => b.cards.get(id)).filter(Boolean);
+const cardsWord = (cards) => {
+  const said = cards.map(cardLine);
+  return said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said.at(-1)}` : said.join('');
+};
 const probesWord = (b, act) => {
   const open = act.probes.filter((id) => !b.probes.get(id)?.retired);
   const ids = open.length ? open : act.probes;
@@ -143,7 +147,7 @@ export function actSpec(b, act) {
 }
 
 function phrase(b, act, form) {
-  const c = act.cards ? cardsWord(nos(b, act.cards)) : null;
+  const c = act.cards ? cardsWord(cardsOf(b, act.cards)) : null;
   const v = (now, going, past) => ({ now, going, past })[form];
   switch (act.do) {
     case 'accept': return `${v('accepts', 'accepting', 'accepted')} ${c}`;
@@ -159,7 +163,7 @@ function phrase(b, act, form) {
     case 'done': return `${v('marks', 'marking', 'marked')} ${c}, your own task, done`;
     case 'retire': return `${v('retires', 'retiring', 'retired')} ${probesWord(b, act)}`;
     case 'rule': return `${v('records', 'recording', 'recorded')} a rule for ${act.scope.join(' ')}`;
-    case 'after': return `${v('makes', 'making', 'made')} ${c} wait for ${cardsWord(nos(b, act.after))} to be done`;
+    case 'after': return `${v('makes', 'making', 'made')} ${c} wait for ${cardsWord(cardsOf(b, act.after))} to be done`;
     default: return act.do;
   }
 }
@@ -180,7 +184,7 @@ export function actWeight(b, act) {
   if (!act) return null;
   if (act.do === 'engine') return 'the engine';
   if (act.tag) return `the whole tag ${act.tag}`;
-  if ((act.cards?.length ?? 0) > 1) return cardsWord(nos(b, act.cards));
+  if ((act.cards?.length ?? 0) > 1) return cardsWord(cardsOf(b, act.cards));
   if (act.do === 'overturn') {
     const holds = b.heldIfEnded(act.rule).length;
     if (holds) return `${holds === 1 ? 'one batch' : `${holds} batches`} built under ${b.label(act.rule)}`;
@@ -201,7 +205,7 @@ export function actJson(b, act) {
 
 function already(b, act) {
   const cards = (act.cards ?? []).map((id) => b.cards.get(id));
-  const name = cardsWord(cards.map((c) => c.no));
+  const name = cardsWord(cards);
   const all = (f) => cards.length && cards.every(f);
   if (act.do === 'accept' && all((c) => c.accepted)) return `${name} ${cards.length > 1 ? 'are' : 'is'} accepted already`;
   if (act.do === 'drop' && all((c) => c.mark === 'dropped')) return `${name} ${cards.length > 1 ? 'are' : 'is'} dropped already`;
@@ -209,7 +213,7 @@ function already(b, act) {
   if (act.do === 'done' && all((c) => !!c.done)) return `${name} is done already`;
   if (act.do === 'retire' && act.probes.every((id) => b.probes.get(id)?.retired)) return `${probesWord(b, act)} ${act.probes.length > 1 ? 'are' : 'is'} retired already`;
   if (act.do === 'engine' && b.engine?.on) return 'the engine is on already';
-  if (act.do === 'after' && all((c) => act.after.every((id) => c.after.includes(id)))) return `${name} ${cards.length > 1 ? 'wait' : 'waits'} for ${cardsWord(nos(b, act.after))} already`;
+  if (act.do === 'after' && all((c) => act.after.every((id) => c.after.includes(id)))) return `${name} ${cards.length > 1 ? 'wait' : 'waits'} for ${cardsWord(cardsOf(b, act.after))} already`;
   return null;
 }
 

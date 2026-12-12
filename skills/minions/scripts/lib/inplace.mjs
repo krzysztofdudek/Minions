@@ -1,15 +1,23 @@
+import { cut } from './util.mjs';
+
 export const hasSeries = (b, tag) => b.series.has(tag) || [...b.cards.values()].some((c) => c.tags.includes(tag));
+
+// the owner reads these sentences, so a card is named by its own line, never by its number
+export function cardLine(c) {
+  const said = String(c.plain ?? '').replace(/\s+/g, ' ').replace(/"/g, "'").replace(/[.!?…]+$/, '').trim();
+  return said ? `“${cut(said, 160)}”` : 'a card with no description yet';
+}
 
 export function gone(b, act) {
   for (const id of act.cards ?? []) {
     const c = b.cards.get(id);
     if (!c) return 'a card it names is no longer on the board';
-    if (c.mark === 'dropped' && !['drop', 'unpark'].includes(act.do)) return `card ${c.no} is dropped`;
+    if (c.mark === 'dropped' && !['drop', 'unpark'].includes(act.do)) return `${cardLine(c)} is dropped`;
   }
   for (const id of act.after ?? []) {
     const c = b.cards.get(id);
     if (!c) return 'a card it names is no longer on the board';
-    if (c.mark === 'dropped') return `card ${c.no} is dropped`;
+    if (c.mark === 'dropped') return `${cardLine(c)} is dropped`;
   }
   if (act.tag && !hasSeries(b, act.tag)) return `the tag ${act.tag} is no longer on the board`;
   if (act.rule && !b.decisions.has(act.rule)) return 'the decision it names is no longer on the board';
