@@ -414,7 +414,7 @@ function deliveredWords(d) {
 }
 
 function testsWords(d) {
-  const untested = (d?.tests ?? []).filter((x) => !x.tests.length);
+  const untested = (d?.tests ?? []).filter((x) => !x.tests.length && !x.named);
   if (!untested.length) return '';
   const nos = (xs) => xs.map((x) => `[run] ${x.criterion}`).join(', ');
   const suite = untested.filter((x) => x.wholeSuiteOnly);

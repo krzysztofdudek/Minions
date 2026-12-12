@@ -1,5 +1,6 @@
 import { clockMs } from './clock.mjs';
 import { cut, localDay } from './util.mjs';
+import { ownTested } from './state.mjs';
 
 const DAY_MS = 24 * 3600 * 1000;
 export const PERIODS = { day: DAY_MS, week: 7 * DAY_MS, all: null };
@@ -105,7 +106,7 @@ function proofKind(b, r) {
   const s = b.requirementState(r);
   if (s.holds) return null;
   if (s.delivered && s.reprove && !s.reproven) return 'reprove';
-  if ((s.own?.items ?? []).some((x) => x.c?.by === 'run' && !x.tests?.length)) return 'noTest';
+  if ((s.own?.items ?? []).some((x) => x.c?.by === 'run' && !ownTested(x))) return 'noTest';
   if (s.delivered) return s.by === 'tick' ? 'tick' : 'test';
   return 'open';
 }

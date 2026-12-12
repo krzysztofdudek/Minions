@@ -9,6 +9,7 @@ import { containersHolding, dockerSync, removeDevContainers, removeDevImages } f
 import { runCommand, CUT_OFF } from './runs.mjs';
 import { failuresOf } from './failures.mjs';
 import { runProbe, runProbes, runWaitingProbes, showsFault, unrunText, noteRepairs } from './probes.mjs';
+import { namedGroups, checkGroup, groupVerdicts, redText, waitText as namedWaitText, ofCard } from './named.mjs';
 import { twinEntries, withdrawnTwins, reportTwinLines, proveTwins, keptTwins, runTwin, settleTwins, twinKey, afterLanding } from './twins.mjs';
 import { fileCards, addExhibit, cardLine, refuseNewTag, refuseClosedTags, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
 import { parseLabel, splitId } from './ids.mjs';
@@ -889,6 +890,23 @@ function reportBatch(ctx, batch, data) {
       }
     }
   }
+  // one card reported is one thing checked: its named tests run alone in its checkout, unless a whole run of their check at the reported tip lists them already
+  for (const g of namedGroups(ctx.board(), ctx.board().cardsOf(batch.active))) {
+    const whole = ctx.board().runsOfCheck(g.check).filter((r) => r.batch === batch.id && r.commit === tip);
+    const got = checkGroup(ctx, g, { cwd: wt, where: 'batch', batch: batch.id, repo: batch.repo ?? null, whole });
+    if (got.noSelection) {
+      lines.push(namedWaitText(g));
+      continue;
+    }
+    const vs = groupVerdicts(ctx, g, got.run);
+    const red = vs.filter((v) => v.verdict === 'red');
+    if (red.length) {
+      ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'tests', detail: red.map(redText).join('; '), run: got.run.id }]);
+      lines.push(`B${batch.no} back to you: ${red.map(redText).join('; ')} (R${got.run.no})`);
+      return { lines, batch: ctx.board().batches.get(batch.id), back: true };
+    }
+    for (const v of vs) lines.push(`[run] ${v.index + 1} of ${ofCard(v.card)}: ${v.text}`);
+  }
   b = ctx.board();
   batch = b.batches.get(batch.id);
   const twin = b.twinBatches().find((t) => t.open.some((x) => x.id === batch.id));
@@ -1035,6 +1053,19 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
       return out;
     }
     out.probes.green++;
+  }
+  // a landing checks the named tests of the cards it carries: from its own run of their check when that lists them, else by running only them
+  if (!skipOwn) {
+    const b = ctx.board();
+    for (const g of namedGroups(b, members.flatMap((x) => b.cardsOf(x.active)))) {
+      const got = checkGroup(ctx, g, { cwd: dir, where, ...of, repo, whole: out.checks });
+      if (!got.run) continue;
+      const red = groupVerdicts(ctx, g, got.run).filter((v) => v.verdict === 'red');
+      if (red.length) {
+        out.red = { kind: 'tests', run: got.run, text: `${red.map(redText).join('; ')} after the merge (R${got.run.no})`, detail: red.map(redText).join('; ') };
+        return out;
+      }
+    }
   }
   // runProbes ends with the first red: that one is settled before the rest run
   for (let i = 0; i < guards.length;) {
