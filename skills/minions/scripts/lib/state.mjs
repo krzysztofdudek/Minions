@@ -2775,6 +2775,12 @@ const HANDLERS = {
     const c = b.cards.get(e.card);
     if (c) c.carried = e.off ? null : { carrier: e.carrier, progress: e.progress ?? null, by: e.by, n: e.n, at: e.at };
   },
+  // a place set by hand holds over the decision model's
+  'card.home'(b, e) {
+    const c = b.cards.get(e.card);
+    if (!c || (!e.hand && c.home?.hand)) return;
+    c.home = { req: e.home ?? null, hand: !!e.hand, p: Number.isFinite(e.p) ? e.p : null, by: e.by, n: e.n, at: e.at };
+  },
   'card.see'(b, e) {
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
