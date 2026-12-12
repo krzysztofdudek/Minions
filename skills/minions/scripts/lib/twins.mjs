@@ -3,7 +3,7 @@ import path from 'node:path';
 import { NEXT } from './store.mjs';
 import { git, revParse } from './git.mjs';
 import { runCommand, probesDir } from './runs.mjs';
-import { recordedFiles, missingProbeFiles, probeMissingText, tamperedFile, namesMainCheckout, fileOutside, probeCwd, showsFault, unrunText, PROBE_TIMEOUT } from './probes.mjs';
+import { probeFiles, recordedFiles, missingProbeFiles, probeMissingText, tamperedFile, namesMainCheckout, fileOutside, probeCwd, showsFault, unrunText, PROBE_TIMEOUT } from './probes.mjs';
 import { worktreePath, removeWorktree } from './batches.mjs';
 import { parseLabel } from './ids.mjs';
 import { twinsOf, guardCards } from './state.mjs';
@@ -19,6 +19,34 @@ export function replaceable(b, batch) {
 
 export function ownProbes(b, batch) {
   return b.cardsOf(batch.active).flatMap((c) => b.liveProbes(c));
+}
+
+// a probe of the batch's own cards that names a standing probe its twins replace reads that probe while it stands: it can pass only once the landing has retired it, so it runs on the landed tip and not before
+export function afterLanding(root, b, batch) {
+  const twins = twinsOf(batch);
+  const labels = twins.map((t) => b.probes.get(t.probe)).filter((p) => p && !p.retired).map((p) => `P${p.no}`);
+  if (!labels.length) return [];
+  const replaced = new Set(twins.map((t) => t.probe));
+  const out = [];
+  for (const card of b.cardsOf(batch.active)) {
+    for (const p of b.liveProbes(card)) {
+      if (replaced.has(p.id) || out.some((x) => x.probe.id === p.id)) continue;
+      const text = probeText(root, p);
+      const names = labels.filter((l) => new RegExp(`(?<![\\w])${l}(?![\\w])`).test(text));
+      if (names.length) out.push({ card, probe: p, names });
+    }
+  }
+  return out;
+}
+
+function probeText(root, p) {
+  const texts = [String(p.cmd)];
+  for (const f of probeFiles(root, p.cmd)) {
+    try {
+      texts.push(fs.readFileSync(path.join(probesDir(root), ...f.path.split('/')), 'utf8'));
+    } catch {}
+  }
+  return texts.join('\n');
 }
 
 export function twinEntries(ctx, batch, twins, cards, wt, refuse) {
