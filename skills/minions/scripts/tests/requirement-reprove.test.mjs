@@ -197,3 +197,14 @@ test('A delivered requirement to re-prove tells the owner every piece of work th
   land(e, 4, 'logo.txt');
   assert.equal(told()[1], 'Since it was last proven, this work reached it: Every page shows the shop logo.', 'what he proved again is not told to him a second time');
 }));
+
+test('A delivered requirement that many pieces of work reached tells how many and only the latest three of them', withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'the app opens', '--kind', 'requirement', '--plain', 'The app opens when you tap it.', '--words', 'agreed']);
+  e.ok(['tick', '1', '--words', 'it opens']);
+  const parts = ['footer', 'header', 'logo', 'menu', 'search'];
+  parts.forEach((p) => e.ok(['add', `the ${p}`, '--c', '[see] ok', '--plain', `Every page gets a ${p}.`, '--words', 'w']));
+  parts.forEach((p, i) => land(e, i + 2, `${p}.txt`));
+  const item = e.json(['owner']).waiting.find((x) => x.kind === 'reprove' && x.card === 1);
+  assert.equal(item.told[1], 'Since it was delivered, 5 pieces of work reached it; the latest 3: Every page gets a logo. Every page gets a menu. Every page gets a search.');
+}));

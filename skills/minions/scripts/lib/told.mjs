@@ -18,6 +18,8 @@ function answers(say) {
   });
 }
 
+const LATEST = 3;
+
 function told(cards, sentences, say, gist, texts = []) {
   const unwritten = cards.filter((c) => !c.plain);
   const unclear = texts.filter((t) => t && plainProblem(t));
@@ -27,12 +29,16 @@ function told(cards, sentences, say, gist, texts = []) {
 }
 
 export function reproveTold(b, c, r, needs, say) {
-  const nos = [...new Set((r.reprove.since ?? [r.reprove]).flatMap((m) => m.cards))];
+  const nos = [...new Set((r.reprove.since ?? [r.reprove]).flatMap((m) => m.cards).reverse())].reverse();
   const reached = nos.map((no) => b.find('card', no)).filter(Boolean);
+  const latest = reached.slice(-LATEST);
+  const when = r.reprove.provenSince ? 'Since it was last proven' : 'Since it was delivered';
   const waits = needs.tick && needs.look ? 'a fresh look at it and your tick' : needs.tick ? 'your tick' : 'a fresh look at it';
-  return told([c, ...reached], [
+  return told([c, ...latest], [
     `A requirement you agreed was delivered, and it now has to be proven again: ${c.plain ?? ''}`,
-    `${r.reprove.provenSince ? 'Since it was last proven' : 'Since it was delivered'}, ${reached.length ? `this work reached it: ${plains(reached)}` : 'a change reached it'}`,
+    !reached.length ? `${when}, a change reached it`
+      : reached.length > latest.length ? `${when}, ${plural(reached.length, 'piece of work', 'pieces of work')} reached it; the latest ${latest.length}: ${plains(latest)}`
+        : `${when}, this work reached it: ${plains(reached)}`,
     `It waits for ${waits}`,
   ], say, c.plain);
 }
