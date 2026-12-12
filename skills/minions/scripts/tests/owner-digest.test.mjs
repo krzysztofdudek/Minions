@@ -62,3 +62,16 @@ test('owner --json splits what waits, what is to be written up and what is put o
   assert.deepEqual(j.to_write_up, []);
   assert.deepEqual(j.later, []);
 }));
+
+test('owner prints each sentence of his once, with what was done with it and the cards it covered', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'search box', '--kind', 'idea', '--plain', PLAIN]);
+  e.ok(['accept', '1', '--words', 'Take the search box.']);
+  e.ok(['decide', 'First ruling', '--scope', 'once', '--words', 'Repeated owner sentence']);
+  e.ok(['decide', 'Second ruling', '--scope', 'once', '--words', 'Other owner sentence']);
+  e.ok(['decide', 'Third ruling', '--scope', 'once', '--words', 'Repeated owner sentence']);
+  const out = e.ok(['owner']);
+  assert.equal(out.split('\n').filter((l) => l.includes('Repeated owner sentence')).length, 1, out);
+  assert.match(out, /^- "Repeated owner sentence" · 2 rules · via \S+ · \S+$/m);
+  assert.match(out, /^- "Take the search box\." · acceptance on 1 · via \S+ · \S+$/m);
+}));

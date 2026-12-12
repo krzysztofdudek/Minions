@@ -2298,6 +2298,22 @@ export class Board {
     return out;
   }
 
+  // each sentence of his since a moment, once however often it was recorded and whatever came between: what was done with its acts, the cards and prunings they covered, and how and when it was last recorded
+  ownerSentences(sinceN = 0) {
+    const out = new Map();
+    for (const e of this.ownerActs) {
+      if (e.n <= sinceN || (e.do === 'seen' && e.via === 'board')) continue;
+      const words = e.words ?? null;
+      if (!out.has(words)) out.set(words, { words, what: [], via: null, at: null, covered: new Set() });
+      const s = out.get(words);
+      s.what.push(e.do === 'later' && e.back ? 'later.back' : e.do);
+      s.via = e.via ?? null;
+      s.at = e.at;
+      this.actCovers(e).forEach((x) => s.covered.add(x));
+    }
+    return [...out.values()];
+  }
+
   // the cards and prunings one act of the owner covered, by their labels
   actCovers(e) {
     if (e.do === 'tick' && tickedTag(e)) return [];
