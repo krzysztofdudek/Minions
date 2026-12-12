@@ -180,3 +180,20 @@ test('For you and next list each delivered requirement to re-prove that waits fo
   assert.doesNotMatch(e.ok(['owner']), /to re-prove/);
   assert.doesNotMatch(e.ok(['next']), /to re-prove/);
 }));
+
+test('A delivered requirement to re-prove tells the owner every piece of work that reached it since he last proved it, not only the last one', withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'the app opens', '--kind', 'requirement', '--plain', 'The app opens when you tap it.', '--words', 'agreed']);
+  e.ok(['tick', '1', '--words', 'it opens']);
+  e.ok(['add', 'the footer', '--c', '[see] ok', '--plain', 'Every page gets a footer with the shop address.', '--words', 'w']);
+  e.ok(['add', 'the header', '--c', '[see] ok', '--plain', 'Every page gets a header with the shop name.', '--words', 'w']);
+  e.ok(['add', 'the logo', '--c', '[see] ok', '--plain', 'Every page shows the shop logo.', '--words', 'w']);
+  land(e, 2, 'footer.txt');
+  land(e, 3, 'header.txt');
+  const told = () => e.json(['owner']).waiting.find((x) => x.kind === 'reprove' && x.card === 1).told;
+  assert.equal(told()[1], 'Since it was delivered, this work reached it: Every page gets a footer with the shop address. Every page gets a header with the shop name.');
+
+  e.ok(['tick', '1', '--words', 'still opens']);
+  land(e, 4, 'logo.txt');
+  assert.equal(told()[1], 'Since it was last proven, this work reached it: Every page shows the shop logo.', 'what he proved again is not told to him a second time');
+}));

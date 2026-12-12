@@ -27,11 +27,12 @@ function told(cards, sentences, say, gist, texts = []) {
 }
 
 export function reproveTold(b, c, r, needs, say) {
-  const reached = r.reprove.cards.map((no) => b.find('card', no)).filter(Boolean);
+  const nos = [...new Set((r.reprove.since ?? [r.reprove]).flatMap((m) => m.cards))];
+  const reached = nos.map((no) => b.find('card', no)).filter(Boolean);
   const waits = needs.tick && needs.look ? 'a fresh look at it and your tick' : needs.tick ? 'your tick' : 'a fresh look at it';
   return told([c, ...reached], [
     `A requirement you agreed was delivered, and it now has to be proven again: ${c.plain ?? ''}`,
-    reached.length ? `Since it was delivered, this work reached it: ${plains(reached)}` : 'Since it was delivered, a change reached it',
+    `${r.reprove.provenSince ? 'Since it was last proven' : 'Since it was delivered'}, ${reached.length ? `this work reached it: ${plains(reached)}` : 'a change reached it'}`,
     `It waits for ${waits}`,
   ], say, c.plain);
 }
