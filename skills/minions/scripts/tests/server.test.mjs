@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, script, commitFile, SCRIPT, stopServer, PATIENCE, parts, track, oneLocalDay, boardOf, until } from './helpers.mjs';
+import { withEnv, script, commitFile, SCRIPT, stopServer, PATIENCE, parts, track, oneLocalDay, boardOf, until, readingOf } from './helpers.mjs';
 
 function startServer(e) {
   const child = track(spawn(process.execPath, [SCRIPT, 'serve', '--port', '0'], { cwd: e.dir, env: e.env() }));
@@ -62,13 +62,7 @@ const post = async (url, body) => (await fetch(new URL('act', url), {
   method: 'POST', headers: { 'content-type': 'application/json', 'x-minions-token': await tokenOf(url) }, body: JSON.stringify(body),
 })).json();
 
-function strip(state) {
-  const s = JSON.parse(JSON.stringify(state));
-  delete s.at;
-  for (const b of s.columns.doing) delete b.secs;
-  for (const a of s.agents) delete a.secs;
-  return s;
-}
+const strip = readingOf;
 
 test('server: /state matches board --json; /events emits a change after an append; logs, exhibits and the page are served; a second serve finds the first', oneLocalDay(withEnv({}, async (e) => {
   const fail = script(e, 'fail.mjs', "console.log('line one');\nconsole.log('line two');\nprocess.exit(1);\n");

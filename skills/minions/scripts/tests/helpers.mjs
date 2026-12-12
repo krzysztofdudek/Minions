@@ -247,6 +247,26 @@ export function node(code) {
   return `node -e "${code.replace(/"/g, '\\"')}"`;
 }
 
+// The content of a reading of the board, without what the instant of the reading moves: the instant itself, the seconds of
+// work taken to the instant, and each window's start (a day or a week back from that instant), so two readings taken in
+// different milliseconds compare equal.
+export function readingOf(state) {
+  const s = JSON.parse(JSON.stringify(state));
+  delete s.at;
+  for (const b of s.columns.doing) delete b.secs;
+  for (const a of s.agents) delete a.secs;
+  const drop = (o) => {
+    if (Array.isArray(o)) return o.forEach(drop);
+    if (!o || typeof o !== 'object') return;
+    for (const k of Object.keys(o)) {
+      if (k === 'from' && typeof o[k] === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(o[k])) delete o[k];
+      else drop(o[k]);
+    }
+  };
+  drop(s);
+  return s;
+}
+
 // a time zone in which it is now about noon, so a test that counts days does not see one end under it
 export function midday(now = Date.now()) {
   const offset = 12 - new Date(now).getUTCHours();
