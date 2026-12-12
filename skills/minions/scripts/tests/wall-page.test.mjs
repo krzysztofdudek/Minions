@@ -124,7 +124,7 @@ test('The board page opens on the wall; at 390 px, for each period, its tiles, a
     assert.match(await page.textContent('[data-k="wl-w-9"]'), /Receipts could print darker\..*Tell an agent: 9: accept/);
     await page.fill('[data-k="wl-go"] input', '9');
     await page.press('[data-k="wl-go"] input', 'Enter');
-    await page.waitForFunction(() => location.hash === '#/wall/3');
+    await page.waitForFunction(() => location.hash === '#/wall/3?open=card:9');
     await page.waitForSelector('[data-k="wl-d-card"]');
     for (const sel of ['[data-k="wl-live"]', '[data-act="wlfold"]', '[data-k="wl-back"]', '[data-k="wl-grew"]']) {
       const el = await page.$(sel);
@@ -134,6 +134,139 @@ test('The board page opens on the wall; at 390 px, for each period, its tiles, a
     assert.deepEqual(sent, [], 'the wall sends nothing but reads');
     assert.deepEqual(errors, [], 'the page met no error');
     assert.equal(e.events().length, before, 'nothing on the wall records anything');
+  } finally {
+    await browser.close();
+    await stopServer(e, child);
+  }
+}));
+
+// a rule on a card of branch 2, a rule on the whole board, and a tag with a card
+function rules(e) {
+  e.ok(['decide', 'totals keep every cent', '--scope', 'card:7', ...words]);
+  e.ok(['decide', 'answers stay short', '--scope', 'worker', ...words]);
+  e.ok(['tag', 'release:1', '--title', 'One', ...words]);
+  e.ok(['add', 'a receipt footer', '--tag', 'release:1', '--c', '[see] ok', ...words]);
+}
+
+const OLD = [
+  ['#/work', '#/wall'],
+  ['#/work/-/7', '#/wall/2?open=card:7'],
+  ['#/work/release:1', '#/wall?open=tag:release:1'],
+  ['#/work?view=waiting', '#/wall?open=wait'],
+  ['#/work?now', '#/wall?open=live'],
+  ['#/work?view=changed', '#/wall'],
+  ['#/turn', '#/wall?open=wait'],
+  ['#/turn/9', '#/wall?open=wait'],
+  ['#/requirements', '#/wall'],
+  ['#/requirements/-/2', '#/wall/2'],
+  ['#/requirements/release:1', '#/wall?open=tag:release:1'],
+  ['#/rules', '#/wall?open=board'],
+  ['#/rules/-/D1', '#/wall/2'],
+  ['#/rules/D2', '#/wall?open=board'],
+  ['#/health', '#/wall?open=board'],
+  ['#/health/protection', '#/wall?open=board:protection'],
+  ['#/plan', '#/wall'],
+  ['#/series/release:1', '#/wall?open=tag:release:1'],
+  ['#/board/7', '#/wall/2?open=card:7'],
+  ['#/live', '#/wall?open=live'],
+  ['#/live/card/10', '#/wall?open=card:10'],
+  ['#/no-such-screen', '#/wall'],
+];
+
+const PLACES = [
+  ['#/wall', '[data-k="wl-tiles"]'],
+  ['#/wall/1', '[data-k="wl-subs"]'],
+  ['#/wall/2', '.wl-crumb-up'],
+  ['#/wall/none', '[data-k="wall"]'],
+  ['#/wall/2?open=card:7', '[data-k="wl-d-card"]'],
+  ['#/wall?open=card:10', '[data-k="wl-d-card"]'],
+  ['#/wall?open=wait', '[data-k="wl-w-9"]'],
+  ['#/wall?open=live', '[data-k="wl-sheet"]'],
+  ['#/wall?open=grew', '[data-k="wl-sheet"]'],
+  ['#/wall?open=tags', '[data-k="wl-sheet"]'],
+  ['#/wall?open=tag:release:1', '[data-k="wl-sheet"] .wl-row[data-arg="card:11"]'],
+  ['#/wall?open=board', '[data-k="wl-d-board"]'],
+  ['#/wall?open=board:protection', '[data-k="wl-hd-protection"]'],
+];
+
+test('Every address of the five old screens opens the nearest place of the wall, and every place of the wall and every sheet opens from an address of its own, which stays as it is', { skip }, withEnv({}, async (e) => {
+  board(e);
+  rules(e);
+  const { child, url } = await serve(e);
+  const { browser, page, errors } = await open(url);
+  try {
+    await page.goto(url);
+    await page.waitForSelector('[data-k="wall"]', { timeout: 15000 });
+    const got = [];
+    for (const [from] of OLD) {
+      await page.goto('about:blank');
+      await page.goto(url + from);
+      await page.waitForSelector('[data-k="wall"]', { timeout: 15000 });
+      got.push([from, await page.evaluate(() => location.hash)]);
+    }
+    assert.deepEqual(got, OLD);
+    for (const [at, sel] of PLACES) {
+      await page.goto('about:blank');
+      await page.goto(url + at);
+      await page.waitForSelector(sel, { timeout: 15000 }).catch(() => assert.fail(`${at}: no ${sel}`));
+      assert.equal(await page.evaluate(() => location.hash), at, `${at} stays as it is`);
+    }
+    await page.goto(url + '#/wall/2');
+    await page.waitForSelector('.wl-row[data-arg="card:7"]');
+    await page.click('.wl-row[data-arg="card:7"]');
+    await page.waitForFunction(() => location.hash === '#/wall/2?open=card:7');
+    await page.click('[data-act="wlclose"]');
+    await page.waitForFunction(() => location.hash === '#/wall/2');
+    await page.goBack();
+    await page.waitForSelector('[data-k="wl-d-card"]');
+    assert.equal(await page.evaluate(() => location.hash), '#/wall/2?open=card:7', 'Back opens the sheet again');
+    assert.deepEqual(errors, [], 'the page met no error');
+  } finally {
+    await browser.close();
+    await stopServer(e, child);
+  }
+}));
+
+test('The board sheet opens from the board\'s name and holds every health indicator with its level, what the engine runs with, the last landings and events, and the rules that hang on no branch; at 390 px it cuts nothing and holds no control under 44 px', { skip }, withEnv({}, async (e) => {
+  board(e);
+  rules(e);
+  const count = () => e.events().length;
+  const { child, url } = await serve(e);
+  const { browser, page, sent, errors } = await open(url);
+  try {
+    await page.goto(url);
+    await page.waitForSelector('[data-k="wl-board"]', { timeout: 15000 });
+    const before = count();
+    await page.click('[data-k="wl-board"]');
+    await page.waitForSelector('[data-k="wl-d-board"]');
+    assert.equal(await page.evaluate(() => location.hash), '#/wall?open=board');
+    const parts = await page.$$eval('[data-k="wl-d-board"] .wl-sec', (l) => l.map((x) => x.dataset.k));
+    assert.deepEqual(parts, ['wl-b-engine', 'wl-b-health', 'wl-b-landings', 'wl-b-feed', 'wl-b-rules', 'wl-b-words']);
+    const health = await page.$$eval('[data-k="wl-b-health"] [data-act="hfold"]', (l) => l.map((x) => ({ k: x.dataset.k, level: x.querySelector('.wl-lv')?.className.replace('wl-lv', '').trim() })));
+    assert.deepEqual(health.map((h) => h.k), ['outside', 'protection', 'debt', 'probes', 'letin', 'defaults', 'red', 'stalled', 'checkouts'].map((id) => `wl-h-${id}`), 'every indicator, and the damaged lines, the seats and the push only where the board has them');
+    assert.ok(health.every((h) => /^(ok|warn|bad|you|plain)$/.test(h.level)), `each indicator carries its level: ${JSON.stringify(health)}`);
+    assert.match(await page.textContent('[data-k="wl-engine-runs"]'), /Engine tags.*Worker slots.*Reviews running.*Attempts per batch.*Review mode.*Landing check.*Push after landing.*Agents started today.*Today/);
+    const landed = await page.textContent('[data-k="wl-b-landings"]');
+    assert.match(landed, /B1.*the tax line.*landed/, `the landing of card 6: ${landed}`);
+    assert.ok((await page.$$('[data-k="wl-b-feed"] .wl-row')).length > 0, 'the last events');
+    assert.ok(await page.$('[data-k="wl-rule-D2"]'), 'the rule on the whole board');
+    assert.equal(await page.$('[data-k="wl-rule-D1"]'), null, 'the rule of a card hangs on its branch');
+    assert.deepEqual(await measure(page), { cut: [], small: [], wide: false }, 'the board sheet');
+    const shots = process.env.MINIONS_SHOT_DIR;
+    if (shots) await page.screenshot({ path: path.join(shots, 'board-sheet-390.png'), fullPage: true });
+    await page.click('[data-k="wl-h-letin"]');
+    await page.waitForFunction(() => location.hash === '#/wall?open=board:letin');
+    await page.waitForSelector('[data-k="wl-hd-letin"] > :not(.skel)');
+    assert.deepEqual(await measure(page), { cut: [], small: [], wide: false }, 'an indicator open');
+    if (shots) await page.screenshot({ path: path.join(shots, 'board-sheet-indicator-390.png'), fullPage: true });
+    await page.click('[data-k="wl-h-letin"]');
+    await page.waitForFunction(() => location.hash === '#/wall?open=board');
+    await page.goto(url + '#/wall/2');
+    await page.waitForSelector('.wl-row[data-arg="card:7"]');
+    assert.match(await page.textContent('.wl'), /totals keep every cent/, 'the rule of card 7 stands in its branch');
+    assert.deepEqual(sent, [], 'reading the board sheet sends nothing');
+    assert.equal(count(), before, 'and records nothing');
+    assert.deepEqual(errors, [], 'the page met no error');
   } finally {
     await browser.close();
     await stopServer(e, child);

@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { withEnv } from './helpers.mjs';
-import { pagePiece } from '../lib/hub.mjs';
+import { withEnv, pagePiece } from './helpers.mjs';
 
 const PAGE = (file) => fileURLToPath(new URL(`../page/${file}`, import.meta.url));
 const LEAD = { env: { MINIONS_BY: 'lead' } };

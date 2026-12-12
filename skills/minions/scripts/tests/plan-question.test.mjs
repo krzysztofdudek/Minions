@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { withEnv, readSpec } from './helpers.mjs';
+import { withEnv, readSpec, pagePiece } from './helpers.mjs';
 import { PAGE_FILE } from '../lib/server.mjs';
-import { pagePiece, hubPage } from '../lib/hub.mjs';
+import { hubPage, HUB_PAGE } from '../lib/hub.mjs';
 
 const AGENT = { env: { MINIONS_BY: 'w1' } };
 
@@ -62,11 +62,11 @@ test('picking an option accepts exactly the cards it named when it was asked, an
   assert.deepEqual([2, 3, 4, 5].map(col), ['ready', 'ready', 'ready', 'ideas']);
 }));
 
-test('the question stage of the board page and of the hub opens a branch of Work in place, with a link to it on Work', withEnv({ git: false }, (e) => {
+test('the question stage of the hub opens a branch in place, with a link to its tag on the board\'s wall', withEnv({ git: false }, (e) => {
   board(e);
   ask(e, ['--look', 'plan:release:0.2', '--look', 'plan-changes']);
   const look = e.json(['show', 'Q1']).parts.look;
-  const source = fs.readFileSync(PAGE_FILE, 'utf8').replace(/\r\n/g, '\n');
+  const source = fs.readFileSync(HUB_PAGE, 'utf8').replace(/\r\n/g, '\n');
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const plural = (n, one, many) => `${n} ${n === 1 ? one : many ?? `${one}s`}`;
   const lookItem = new Function('esc', 'plural', `${pagePiece(source, 'lookItem')}\nreturn lookItem;`)(esc, plural);
@@ -75,12 +75,13 @@ test('the question stage of the board page and of the hub opens a branch of Work
   assert.match(html, /The branch release:0\.2/);
   assert.match(html, /4 cards · 1 already accepted/);
   for (const n of [1, 2, 3, 4]) assert.match(html, new RegExp(`data-k="look-card-${n}"`));
-  assert.match(html, /href="#\/b\/x\/work\/release:0\.2"/);
+  assert.match(html, /href="#\/b\/x\/wall\?open=tag:release:0\.2"/);
   const changes = lookItem(look[1], {}, () => '');
-  assert.match(changes, /What changed on Work/);
+  assert.match(changes, /What changed on the board/);
   assert.match(changes, /4 cards changed since the board started/);
-  assert.match(changes, /href="#\/work\?view=changed"/);
-  assert.ok(hubPage('t').includes('function lookItem('), 'the hub carries the same piece');
+  assert.match(changes, /href="#\/wall"/);
+  assert.ok(hubPage('t').includes('function lookItem('), 'the hub page carries it');
+  assert.doesNotMatch(fs.readFileSync(PAGE_FILE, 'utf8'), /function lookItem\(/, 'the board page has no question stage');
   assert.match(pagePiece(source, 'lookHtmlOf'), /lookItem\(l, w, exUrl\)/);
 }));
 

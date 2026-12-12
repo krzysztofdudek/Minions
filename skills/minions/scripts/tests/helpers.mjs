@@ -253,6 +253,7 @@ export function node(code) {
 export function readingOf(state) {
   const s = JSON.parse(JSON.stringify(state));
   delete s.at;
+  if (s.branches?.periods) for (const period of ['day', 'week']) delete s.branches.periods[period];
   for (const b of s.columns.doing) delete b.secs;
   for (const a of s.agents) delete a.secs;
   const drop = (o) => {
@@ -273,6 +274,7 @@ export function withoutWindowStarts(state) {
   const s = JSON.parse(JSON.stringify(state));
   for (const period of ['day', 'week']) {
     if (s.decidedWithout?.[period]) delete s.decidedWithout[period].from;
+    if (s.branches?.periods) delete s.branches.periods[period];
   }
   return s;
 }
@@ -770,4 +772,13 @@ export function yesterday(e) {
     const at = new Date(Math.max(Date.now(), was + 1000));
     fs.utimesSync(file, at, at);
   }
+}
+
+export function pagePiece(source, name) {
+  const lines = source.split('\n');
+  const heads = [`function ${name}(`, `async function ${name}(`, `const ${name} = `, `let ${name} = `, `${name} = `];
+  const at = lines.findIndex((l) => heads.some((h) => l.startsWith(h)));
+  if (at < 0) throw new Error(`the page has no ${name}`);
+  if (!/[{[]$/.test(lines[at])) return lines[at];
+  return lines.slice(at, lines.findIndex((l, i) => i > at && /^[}\]]/.test(l)) + 1).join('\n');
 }

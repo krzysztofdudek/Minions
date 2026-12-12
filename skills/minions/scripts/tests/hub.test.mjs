@@ -4,9 +4,9 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { withEnv, makeRepo, SCRIPT, PATIENCE, stopByCommand, track, boardOf } from './helpers.mjs';
-import { pagePiece, hubPage, hubState, boardSummary } from '../lib/hub.mjs';
-import { PAGE_FILE, makeServer } from '../lib/server.mjs';
+import { withEnv, makeRepo, SCRIPT, PATIENCE, stopByCommand, track, boardOf, pagePiece } from './helpers.mjs';
+import { hubPage, hubState, boardSummary, HUB_PAGE } from '../lib/hub.mjs';
+import { makeServer } from '../lib/server.mjs';
 import { engineDriver } from '../lib/engine.mjs';
 
 function raw(url, { method = 'GET', path: p = '/', headers = {}, body } = {}) {
@@ -222,8 +222,8 @@ test('hub: the first screen is the board page\'s own For you: the state carries 
     const page = (await raw(url)).body;
     const script = page.match(/<script>\n([\s\S]*)<\/script>/)[1];
     new Function(script);
-    const source = fs.readFileSync(PAGE_FILE, 'utf8').replace(/\r\n/g, '\n');
-    for (const name of ['stageHtml', 'optionsHtml', 'sayHtml', 'waitRow', 'turnOrder', 'stopItems', 'putOffHtml', 'todayHtml']) assert.ok(script.includes(pagePiece(source, name)), `${name} is the board page's own`);
+    const source = fs.readFileSync(HUB_PAGE, 'utf8').replace(/\r\n/g, '\n');
+    for (const name of ['stageHtml', 'optionsHtml', 'sayHtml', 'waitRow', 'turnOrder', 'stopItems', 'putOffHtml', 'todayHtml']) assert.ok(script.includes(pagePiece(source, name)), `the hub page draws with its own ${name}`);
     const stops = new Function(`${['ms', 'sessionLeads', 'stopItems'].map((n) => pagePiece(source, n)).join('\n')}\nreturn stopItems;`)();
     assert.deepEqual(stops({ st: { board: b.turn }, lead: { who: b.turn.lead }, ready: b.turn.ready, doing: [{ cards: b.turn.doing }] }).map((x) => [x.id, x.held]), [['stop-engine', [1]]]);
 
@@ -257,7 +257,7 @@ test('every function the assembled hub page calls is defined in it', () => {
 });
 
 test('hub: the board name in a put-off item ends in an ellipsis inside its frame, not cut by the frame\'s border', () => {
-  const source = fs.readFileSync(path.join(path.dirname(PAGE_FILE), 'hub.html'), 'utf8');
+  const source = fs.readFileSync(HUB_PAGE, 'utf8');
   assert.match(pagePiece(source, 'putOffItem'), /<a class="chip bd"[^>]*><span class="ct">' \+ esc\(it\.boardName\) \+ '<\/span><\/a>/);
   assert.match(source, /^\.chip \.ct \{[^}]*min-width: 0;[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/m, 'a flex box ignores text-overflow on its own text, so the name sits in a span of its own');
 });
@@ -318,3 +318,24 @@ test('hub: a state request stats no agent log of any board, however many logs a 
   assert.deepEqual(st.boards.map((b) => b.name), ['alpha', 'beta']);
   assert.equal(stats, 0, 'a state request stat-ed agent logs');
 }));
+
+test('hub: a pull request to merge shows the age of its look as a live time that the page ticks, not the age the server computed when it loaded', () => {
+  const source = fs.readFileSync(HUB_PAGE, 'utf8').replace(/\r\n/g, '\n');
+  const names = ['esc', 'pad', 'ms', 'now', 'clock', 'MONTHS', 'dayLabel', 'sameDay', 'exact', 'ago', 'tm', 'plural', 'lookHtml'];
+  const h = new Function(`${names.map((n) => pagePiece(source, n)).join('\n')}\nreturn { lookHtml };`)();
+  const at = new Date(Date.now() - 30 * 60000).toISOString();
+  const parts = { who: 'said by w13', at, rest: 'gates red · no remark · cannot be merged yet' };
+  const html = h.lookHtml(parts, 'said by w13 just now: gates red · no remark · cannot be merged yet');
+  assert.match(html, new RegExp(`^said by w13 <time datetime="${at}" title="[^"]+" data-ago="\\d+">30 min ago</time>: gates red · no remark · cannot be merged yet$`));
+  assert.equal(h.lookHtml(null, 'said by w13 just now'), 'said by w13 just now', 'a state without the parts shows its line');
+  assert.match(pagePiece(source, 'whyHtml'), /lookHtml\(w\.lookParts, w\.look\)/, 'the item to merge renders its look through the live time as well');
+  assert.doesNotMatch(pagePiece(source, 'whyHtml'), /esc\(w\.look\)/);
+});
+
+test('hub: its first list puts a question read as hard first, then what stopped all work, then what holds most, then what runs on an assumed answer, then the oldest', () => {
+  const source = fs.readFileSync(HUB_PAGE, 'utf8').replace(/\r\n/g, '\n');
+  const o = new Function(`${['hardRead', 'turnOrder'].map((n) => pagePiece(source, n)).join('\n')}\nreturn turnOrder;`)();
+  const w = (id, held, since, more) => ({ id, held: Array(held).fill(1), since, ...more });
+  const list = [w('old', 0, 1), w('young', 0, 5), w('assumed', 0, 9, { assumed: true }), w('holds', 2, 7), w('stop', 0, 8, { stop: 'engine' }), w('holds1', 1, NaN), w('hard', 0, 9, { kind: 'question', sifted: { reading: 'hard' } })];
+  assert.deepEqual(list.sort(o).map((x) => x.id), ['hard', 'stop', 'holds', 'holds1', 'assumed', 'old', 'young']);
+});

@@ -3,10 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { withEnv, script, wtOf, parts } from './helpers.mjs';
+import { withEnv, script, wtOf, parts, pagePiece } from './helpers.mjs';
 import { fold } from '../lib/state.mjs';
 import { wallJson } from '../lib/wall.mjs';
-import { pagePiece } from '../lib/hub.mjs';
 
 const PAGE = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'page', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
 const words = ['--words', 'tak'];
@@ -15,13 +14,16 @@ const ago = (ms) => new Date(Date.now() - ms).toISOString();
 
 // the wall's own code, run on a board's state outside a browser
 function wall(st) {
-  const code = PAGE.slice(PAGE.indexOf('const WL_PERIODS = '), PAGE.indexOf('const ACT_WALL = '));
+  const code = PAGE.slice(PAGE.indexOf('const WL_PERIODS = '), PAGE.indexOf('const OPEN_RE = '));
   const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const cap = (s) => String(s).charAt(0).toUpperCase() + String(s).slice(1);
-  const S = { M: { st } };
+  const S = {};
   const storage = { getItem: () => 'day', setItem: () => {} };
-  return new Function('S', 'esc', 'cap', 'localStorage', 'location', 'prName', 'thingsOnYou', 'loopName',
-    `${pagePiece(PAGE, 'itemName')}\n${pagePiece(PAGE, 'itemTitle')}\n${code}\nreturn { WL, wlData, wlDecided, wlGrew, wlSheet, vWallHome };`)(S, esc, cap, storage, { pathname: '/' }, (u) => u, () => 0, () => 'board');
+  const pieces = ['itemName', 'itemTitle', 'buildModel', 'ownItem', 'stopItems', 'sessionLeads', 'viaWord', 'dayIntakeHtml'].filter((n) => !code.includes(`function ${n}(`)).map((n) => pagePiece(PAGE, n)).join('\n');
+  const W = new Function('S', 'esc', 'cap', 'localStorage', 'location', 'prName', 'thingsOnYou', 'loopName', 'connWords', 'clock', 'ms', 'boardSheet', 'cardPlace', 'go',
+    `${pieces}\n${code}\nS.M = buildModel(S.st);\nreturn { WL, wlData, wlDecided, wlGrew, wlSheet, vWallHome };`);
+  S.st = st;
+  return W(S, esc, cap, storage, { pathname: '/' }, (u) => u, () => 0, () => 'board', () => '', () => '00:00', (x) => Date.parse(x), () => '', () => ({}), () => {});
 }
 
 const text = (html) => html.replace(/<[^>]+>/g, ' ').replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();

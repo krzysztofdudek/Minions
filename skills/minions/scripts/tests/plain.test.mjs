@@ -165,16 +165,15 @@ test('an idea waiting for the owner carries its plain line to the owner\'s list,
   assert.deepEqual(e.json(['owner']).waiting.find((w) => w.kind === 'idea').plains, { 1: PLAIN });
   assert.deepEqual(boardSummary(e.dir).items.find((w) => w.kind === 'idea').plains, { 1: PLAIN });
   const page = fs.readFileSync(path.join(import.meta.dirname, '..', 'page', 'index.html'), 'utf8');
-  assert.match(page, /if \(w\.kind === 'idea'\) return \(\(w\.plains \|\| \{\}\)\[w\.card\]\) \|\| w\.title;/, 'the plain line is the title of the idea on For you');
-  assert.match(fs.readFileSync(path.join(import.meta.dirname, '..', 'lib', 'hub.mjs'), 'utf8'), /const BOARD_PARTS = \[[^\]]*'itemTitle'/, 'the hub takes the same title');
+  assert.match(page, /if \(w\.kind === 'idea'\) return \(\(w\.plains \|\| \{\}\)\[w\.card\]\) \|\| w\.title;/, 'the plain line is the title of the idea in what waits on him');
+  assert.match(fs.readFileSync(path.join(import.meta.dirname, '..', 'page', 'hub.html'), 'utf8'), /if \(w\.kind === 'idea'\) return \(\(w\.plains \|\| \{\}\)\[w\.card\]\) \|\| w\.title;/, 'the hub takes the same title');
 }));
 
-test('the board page shows the plain line first and the why under it, marked for agents', () => {
+test('the board page shows a card\'s plain line first and its title under it, marked for agents; the hub shows an idea\'s why under its plain line', () => {
   const html = fs.readFileSync(path.join(import.meta.dirname, '..', 'page', 'index.html'), 'utf8');
-  assert.match(html, /if \(w\.kind === 'idea'\) return \(\(w\.plains \|\| \{\}\)\[w\.card\]\) \|\| w\.title;/);
-  assert.match(html, /if \(w\.kind === 'idea'\) return '<section class="sec"><h3 class="lbl">Why<\/h3><p data-k="idea-title">Card ' \+ esc\(w\.card\) \+ ': ' \+ esc\(w\.title\) \+ '<\/p>' \+ \(w\.why \? '<p class="muted" data-k="idea-why">' \+ esc\(w\.why\)/);
-  assert.match(html, /<h2 id="insp-title" tabindex="-1">' \+ esc\(\(c && \(c\.plain \|\| c\.title\)\)/);
-  assert.match(html, /<section data-k="t-agents"><span class="lbl">For agents<\/span><p>' \+ esc\(c\.title\) \+ '<\/p>' \+ \(c\.why \? '<p class="muted">' \+ esc\(c\.why\)/);
+  assert.match(html, /<div class="wl-big">' \+ esc\(c\.plain \|\| c\.title\) \+ '<\/div>' \+\n\s*\(c\.plain && c\.title \? '<p class="wl-sub">For agents: ' \+ esc\(c\.title\) \+ '<\/p>' : ''\)/);
+  const hub = fs.readFileSync(path.join(import.meta.dirname, '..', 'page', 'hub.html'), 'utf8');
+  assert.match(hub, /if \(w\.kind === 'idea'\) return '<section class="sec"><h3 class="lbl">Why<\/h3><p data-k="idea-title">Card ' \+ esc\(w\.card\) \+ ': ' \+ esc\(w\.title\) \+ '<\/p>' \+ \(w\.why \? '<p class="muted" data-k="idea-why">' \+ esc\(w\.why\)/);
 });
 
 test('an idea on For you carries the reason its agent gave, from the owner list to the row and to the hub', () => {
@@ -189,9 +188,9 @@ test('an idea on For you carries the reason its agent gave, from the owner list 
   assert.match(views, /\.\.\.\(kind === 'idea' \? \{ why, plains \} : \{\}\)/);
   assert.match(hub, /lookParts, branch, why, plains, touches, needs, waitsFor, cause, told, about, gist \}\) => \(/);
   assert.match(hub, /\.\.\.\(kind === 'idea' \? \{ why, plains \} : \{\}\)/);
-  assert.match(page, /\.\.\.\(w\.kind === 'idea' \? \{ whys: \{ \[w\.cards\[0\]\]: w\.why \} \} : \{\}\)/);
-  assert.match(page, /<p class="muted" data-k="idea-why">' \+ esc\(w\.why\)/);
-  assert.ok(/const BOARD_PARTS = \[[^\]]*'whyHtml'/.test(hub) && !/data-k="idea-why"/.test(hubPage), 'the hub shows the reason through the board page\'s own code');
+  assert.ok(page.length > 0);
+  assert.match(hubPage, /\.\.\.\(w\.kind === 'idea' \? \{ whys: \{ \[w\.cards\[0\]\]: w\.why \} \} : \{\}\)/);
+  assert.match(hubPage, /<p class="muted" data-k="idea-why">' \+ esc\(w\.why\)/, 'the hub shows the reason with its own code');
 });
 
 test('a plural in brackets is an ordinary word; a call with an argument is still a function call', () => {

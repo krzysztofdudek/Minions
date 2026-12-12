@@ -119,12 +119,12 @@ test('a probe registered before the files it imports were recorded gets them at 
   assert.match(two.m.ok(['report', opened, '--done', 'all']), new RegExp(`${opened} landed at .* · probes 1/1`));
 }));
 
-test('a card added on a clone that does not drive answers with its label, and the page opens it on Work by the label and sorts it after the numbers', withEnv({ git: false }, async (e) => {
+test('a card added on a clone that does not drive answers with its label, and the page opens its sheet by the label', withEnv({ git: false }, async (e) => {
   const { two } = world(e);
   two.m.ok(['sync']);
   const html = fs.readFileSync(path.join(path.dirname(SCRIPT), 'page', 'index.html'), 'utf8');
   const lineOf = (start) => html.split('\n').find((l) => l.trim().startsWith(start));
-  const page = new Function(`${lineOf('const CARD_LABEL = ')}\n${lineOf('const cno = ')}\n${lineOf('const byCardNo = ')}\nreturn { cno, byCardNo };`)();
+  const page = new Function(`${lineOf('const CARD_LABEL = ')}\n${lineOf('const cno = ')}\n${lineOf('const OPEN_RE = ')}\nreturn { cno, OPEN_RE };`)();
   const { server, token } = makeServer(two.m.dir);
   const port = await listenFree(server, '127.0.0.1', 0);
   const base = `http://127.0.0.1:${port}/`;
@@ -132,11 +132,11 @@ test('a card added on a clone that does not drive answers with its label, and th
     const said = two.m.ok(['add', 'added on the clone', '--c', '[see] it shows', '--area', 'a', '--words', 'w']);
     const label = said.match(/^([a-z][a-z0-9]*(?:-[a-z0-9]+)*-\d+)\b/im)?.[1];
     assert.match(String(label), /^[a-z][a-z0-9-]*-1$/, said);
-    const route = `#/work/-/${encodeURIComponent(label)}`.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
-    assert.equal(page.cno(route[2]), label);
+    const open = new URLSearchParams(`#/wall?open=card:${encodeURIComponent(label)}`.split('?')[1]).get('open');
+    assert.ok(page.OPEN_RE.test(open), open);
+    assert.equal(page.cno(open.slice(5)), label);
     const card = JSON.parse(await (await fetch(new URL(`state?card=${encodeURIComponent(label)}`, base))).text()).card;
     assert.equal(card.title, 'added on the clone');
-    assert.deepEqual([label, 12, 3].sort(page.byCardNo), [3, 12, label]);
   } finally {
     server.closeAllConnections?.();
     await new Promise((res) => server.close(res));

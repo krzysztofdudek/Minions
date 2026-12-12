@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, commitFile, parts, git } from './helpers.mjs';
 import { act, listenFree, PAGE_FILE } from '../lib/server.mjs';
-import { makeHub, hubState, hubPage, HUB_PAGE, pagePiece } from '../lib/hub.mjs';
+import { makeHub, hubState, hubPage, HUB_PAGE } from '../lib/hub.mjs';
 import { localDay } from '../lib/util.mjs';
 import { tomorrow } from '../lib/later.mjs';
 
@@ -114,14 +114,14 @@ test('Not yet hides a question or a task of his own until what he names, or unti
   assert.deepEqual(waiting(e), ['task:1']);
 }));
 
-test('the page and the hub say on each item how to put it off through an agent, offer no Not yet of their own, and the hub page carries its own token', withEnv({ git: false }, async (e) => {
+test('the hub says on each item how to put it off through an agent, the board page lists what to say with each, neither offers a Not yet of its own, and the hub page carries its own token', withEnv({ git: false }, async (e) => {
   const page = fs.readFileSync(PAGE_FILE, 'utf8');
   assert.doesNotMatch(page, /data-act="notyet"|notyet:|notyetsave/);
-  assert.match(page, /const later = say\.find\(\(x\) => \/: later\$\/\.test\(x\.said\)\);/);
-  assert.match(page, /' To put it off: ' \+ code\(later\.said\)/);
+  assert.match(page, /Tell an agent: ' \+ esc\(w\.say\.map\(\(x\) => x\.said/, 'the wall lists every sentence an item offers, putting it off among them');
   const home0 = hubPage('t');
   assert.doesNotMatch(home0, /data-act="notyet"|notyet:|notyetsave/);
-  assert.ok(home0.includes(pagePiece(fs.readFileSync(PAGE_FILE, 'utf8').replace(/\r\n/g, '\n'), 'sayHtml')), 'the hub says it with the board page\'s own code');
+  assert.match(home0, /const later = say\.find\(\(x\) => \/: later\$\/\.test\(x\.said\)\);/);
+  assert.match(home0, /' To put it off: ' \+ code\(later\.said\)/);
   e.ok(['init', 'g', '--words', 'go']);
   const hub = makeHub({ env: { ...e.env(), MINIONS_HOME: path.join(e.base, 'home') }, syncEvery: 0 });
   const port = await listenFree(hub.server, '127.0.0.1', 0);

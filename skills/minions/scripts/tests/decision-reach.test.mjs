@@ -121,21 +121,20 @@ test("agents' rulings are in no digest; list decisions and the page keep them, a
   assert.deepEqual(e.json(['board']).decided.map((d) => d.label), ['D6'], 'nothing marks a ruling seen: it stays listed for the day');
 }));
 
-test('the board page lists the rulings decided without asking, opens each on Rules where nothing offers to overturn it, and names none in its header', withEnv({ git: false }, async (e) => {
+test('the board page lists the rulings agents made in the board sheet, where nothing offers to overturn them, and names none in its header', withEnv({ git: false }, async (e) => {
   const fs = await import('node:fs');
   const { PAGE_FILE } = await import('../lib/server.mjs');
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
-  assert.match(html, /Decided without asking/);
-  assert.match(html, /^  decided: \(a\) => go\('rules\/-\/' \+ a\),$/m, 'a ruling decided without asking opens its details on Rules');
-  assert.match(html, /Open one to read it on Rules; to overturn it, tell an agent its label\./);
+  assert.match(html, /data-k="decided-h">Ruled by agents<span>' \+ decided\.length/);
+  assert.match(html, /engineHtml\(L\) \+ healthHtml\(L, part\) \+ landingsHtml\(L\) \+ feedHtml\(L\) \+ rulesHtml\(L\) \+ wordsHtml\(L\)/, 'the rulings sit in the board sheet');
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a card', '--c', 'works', '--words', 'w']);
   e.ok(['decide', 'keep it', '--scope', 'card:1']);
   const st = e.json(['board']);
   assert.equal(st.decided[0].label, 'D1');
   assert.equal(st.since.decided, undefined);
-  assert.doesNotMatch(html, /function sinceLine\(/, 'For you gives no account since the last visit, so it names no rulings');
-  assert.doesNotMatch(html, /function openRuleSheet\(|data-dlg="rsoverturn"|Overturn…/, 'Rules offers no overturn: the owner tells an agent');
+  assert.doesNotMatch(html, /function sinceLine\(/, 'the header gives no account since the last visit, so it names no rulings');
+  assert.doesNotMatch(html, /function openRuleSheet\(|data-dlg="rsoverturn"|Overturn…|do: 'overturn'/, 'nothing offers an overturn: the owner tells an agent');
 }));
 
 test('a batch records the rulings and defaults it was built under; an answer against a default or an overturn holds the batches not yet out and lists those out', withEnv({}, (e) => {

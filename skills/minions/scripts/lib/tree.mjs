@@ -130,7 +130,6 @@ export function proofKind(b, r) {
 // waiting: the items that wait on the owner, each with the numbers of the cards it holds
 export function branchesJson(b, { waiting = [] } = {}) {
   const { tops, subs, at } = treeIndex(b);
-  if (!tops.length) return null;
   const now = clockMs();
   const from = Object.fromEntries(Object.entries(PERIODS).map(([k, ms]) => [k, ms == null ? null : now - ms]));
   const homes = new Map();

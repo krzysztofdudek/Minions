@@ -76,9 +76,9 @@ test('a brief gives a document whole when it fits its budget, and otherwise its 
   assert.doesNotMatch(third.slice(0, third.indexOf('done when')), /line 119/);
 }));
 
-test('the page renders a card\'s document from the card state and runs nothing in it', withEnv({ git: false }, async (e) => {
+test('the card state carries a card\'s document as written, and the board page puts none of it into the page', withEnv({ git: false }, async (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  const evil = '# Title\n\n<script>alert(1)</script> and <img src=x onerror=alert(2)>\n\n[click](javascript:alert(3)) and [ok](https://example.com/a?b=1&c=2)\n\n```\n<b>code</b>\n```\n\n| a | b |\n|---|---|\n| 1 | **2** |';
+  const evil = '# Title\n\n<script>alert(1)</script> and <img src=x onerror=alert(2)>\n\n[click](javascript:alert(3)) and [ok](https://example.com/a?b=1&c=2)';
   e.ok(['add', 'with a document', '--doc', '-', '--words', 'w'], { input: evil });
   const { server } = makeServer(e.dir);
   const port = await listenFree(server, '127.0.0.1', 0);
@@ -90,16 +90,5 @@ test('the page renders a card\'s document from the card state and runs nothing i
     await new Promise((r) => server.close(r));
   }
   const page = fs.readFileSync(PAGE_FILE, 'utf8');
-  const pick = (re) => page.match(re)[0];
-  const code = [pick(/const esc = .*\n/), pick(/function mdInline\(t\) \{[\s\S]*?\n\}\n/), pick(/function mdHtml\(src\) \{[\s\S]*?\n\}\n/)].join('');
-  const mdHtml = new Function(`${code}; return mdHtml;`)();
-  const html = mdHtml(evil);
-  assert.doesNotMatch(html, /<script|<img|onerror=alert\(2\)>|href="javascript/i);
-  assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
-  assert.match(html, /<h4 class="md-h1">Title<\/h4>/);
-  assert.match(html, /<a href="https:\/\/example\.com\/a\?b=1&amp;c=2" target="_blank" rel="noopener noreferrer">ok<\/a>/);
-  assert.match(html, /\[click\]\(javascript:alert\(3\)\)/);
-  assert.match(html, /<pre><code>&lt;b&gt;code&lt;\/b&gt;<\/code><\/pre>/);
-  assert.match(html, /<table><thead><tr><th>a<\/th><th>b<\/th><\/tr><\/thead><tbody><tr><td>1<\/td><td><b>2<\/b><\/td><\/tr><\/tbody><\/table>/);
-  assert.match(page, /const doc = c\.doc \? '<section data-k="card-doc"><span class="lbl">Document<\/span><div class="md">' \+ mdHtml\(c\.doc\)/);
+  assert.doesNotMatch(page, /function mdHtml\(|\.doc\b|innerHTML = [^;]*\bdoc\b/, 'the wall shows a card by its plain line and title, never its document');
 }));

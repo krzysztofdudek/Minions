@@ -1,8 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { withEnv, commitFile } from './helpers.mjs';
-import { PAGE_FILE } from '../lib/server.mjs';
 
 const PLAIN = 'The owner would lose time.';
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -46,7 +44,6 @@ test('a worker\'s brief lists the open defects as known; a finding adds to a car
   assert.match(out, /^5 proposed as a requirement under requirement 1 \(1 proposal there\): no work and no question by itself$/m);
   assert.match(e.ok(['show', '2']), /^added by a finding of B1 \(w1\): off by a cent again on long invoices: twelve lines or more · beyond: it breaks nothing written$/m);
   assert.deepEqual(e.json(['show', '2']).findings.map((f) => [f.title, f.from]), [['off by a cent again on long invoices', 'B1']]);
-  assert.match(fs.readFileSync(PAGE_FILE, 'utf8'), /<span class="lbl">Added by findings<\/span>/);
   e.ok(['dispatch', '2']);
   assert.match(e.ok(['brief', 'B2']), /^2 · the totals are off by a cent .*\n(?: {3}.*\n)*? {3}added by a finding of B1: off by a cent again on long invoices: twelve lines or more$/m);
   const five = e.json(['show', '5']);

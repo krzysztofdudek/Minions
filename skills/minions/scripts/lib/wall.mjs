@@ -12,7 +12,6 @@ const HISTORY = 30;
 // and 'none' for cards with no place) the cards it lists, and one line for every card it names. Read only: nothing here is recorded.
 export function wallJson(b, { waiting = [] } = {}) {
   const { tops, subs, at } = treeIndex(b);
-  if (!tops.length) return null;
   const keysOf = (card) => {
     const h = homeOf(b, card);
     return h ? [String(b.cards.get(h.top).no), ...(h.sub ? [String(b.cards.get(h.sub).no)] : [])] : ['none'];
@@ -52,7 +51,7 @@ export function wallJson(b, { waiting = [] } = {}) {
     for (const c of cards) for (const k of keysOf(c)) if (!seen.has(k)) { seen.add(k); places[k].red.push({ probe: b.label(probe), card: c.no, at: r.endAt ?? r.at }); named.add(c.id); }
   }
   for (const d of b.decisionsInForce()) {
-    const cards = (d.scope ?? []).filter((s) => s.startsWith('card:')).map((s) => b.find('card', s.slice(5))).filter(Boolean);
+    const cards = (d.scope ?? []).filter((s) => s.startsWith('card:')).flatMap((s) => b.cardsOf(s.slice(5).split(',')));
     const seen = new Set();
     for (const c of cards) for (const k of keysOf(c)) if (!seen.has(k)) { seen.add(k); places[k].rules.push({ label: b.label(d), text: d.text, words: d.words ?? null, owner: d.by === 'owner' }); }
   }

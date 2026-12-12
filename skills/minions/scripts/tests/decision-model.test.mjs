@@ -2,18 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import { withEnv, commitFile, script, boardOf, codeOf, until } from './helpers.mjs';
 import { makeServer, listenFree } from '../lib/server.mjs';
 import { pidAlive } from '../lib/util.mjs';
-
-const chromium = (() => {
-  try {
-    return createRequire(import.meta.url)('playwright').chromium;
-  } catch {
-    return null;
-  }
-})();
 
 const PLAIN = 'Invoices would show a wrong total, so a customer pays too much.';
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -230,26 +221,14 @@ async function serve(e, fn) {
   }
 }
 
-test('the board page draws the decision model\'s answers as sifted, apart from the proof of the criteria', { skip: chromium ? false : 'Playwright is not installed here', timeout: 300000 }, withEnv({}, async (e) => {
+test('the board\'s state carries the decision model\'s answers as sifted, apart from the proof of the criteria', withEnv({}, async (e) => {
   story(e, model(e));
   e.ok(['sift', '1']);
-  await serve(e, async ({ base, json }) => {
+  await serve(e, async ({ json }) => {
     assert.deepEqual((await json('state?requirements=1')).branch.sifted.map((x) => x.level), ['sifted']);
-    const browser = await chromium.launch();
-    try {
-      const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
-      const text = (k) => page.$eval(`[data-k="${k}"]`, (x) => x.innerText.replace(/\s+/g, ' ').trim());
-      await page.goto(base + '#/work/-/6');
-      await page.waitForSelector('[data-k="card-sifted"]');
-      assert.match(await text('card-sifted'), /^SIFTED · 1 Answers of the decision model this project turned on\. They are not proof: they create, close and change nothing\. The lead or you decide\. its quote may not cover it \(0\.83\); it may fall under X1 \(0\.90\), "printing receipts on paper" sifted 1k tokens$/i);
-      assert.equal(await page.$$eval('[data-k="card-sifted"] .ev', (xs) => xs.map((x) => x.className).join(' ')), 'ev sifted');
-      await page.goto(base + '#/requirements/-/1');
-      await page.waitForSelector('[data-k="qt-code"]');
-      await page.click('[data-k="qt-code"]');
-      await page.waitForSelector('[data-k="q-sifted"]');
-      assert.match(await text('q-sifted'), /^SIFTED AGAINST ITS PLACES · 1 .*criterion 1 may be broken in src\/total\.mjs \(0\.61\) sifted 2k tokens in 2 calls$/i);
-    } finally {
-      await browser.close();
-    }
+    const card = (await json('state?card=6')).card;
+    assert.equal(card.sifted.length, 1);
+    assert.match(card.sifted[0].text, /its quote may not cover it \(0\.83\); it may fall under X1 \(0\.90\), "printing receipts on paper"/);
+    assert.ok(!(card.criteria || []).some((c) => c.level === 'sifted'), 'no criterion takes the model\'s answer as its proof');
   });
 }));
