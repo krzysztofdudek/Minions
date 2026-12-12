@@ -927,6 +927,13 @@ export class Board {
     return (cut ?? this.ledTo(card).filter((c) => c.mark !== 'dropped' && !isProposal(c))).some((c) => c.kind === 'requirement');
   }
 
+  // the owner takes every criterion off a requirement that has requirements under it, and changes nothing else it agrees to
+  dropsCarriedCriteria(card, set) {
+    if (card.kind !== 'requirement' || !card.criteria.length || !('criteria' in set) || set.criteria.length) return false;
+    if (['title', 'plain', 'doc'].some((k) => k in set)) return false;
+    return this.holdsOthers({ ...card, criteria: [] });
+  }
+
   // a requirement under a holder counts once it is agreed, and not while it is pruned or put away
   heldUnder(card, cut) {
     return cut.filter((c) => c.kind === 'requirement' && c.accepted && !this.prunedBy(c).length && this.column(c) !== 'parked');
@@ -2648,12 +2655,13 @@ const HANDLERS = {
         c.agreed = { ...c.agreed, text: agreedText(parts), parts, kept: { by: e.by, n: e.n, at: e.at } };
         return;
       }
-      markBuiltToEarlier(b, c, was, e);
+      // the requirements under a holder carry what its criteria said: its criteria going does not turn them, or what was built under it, back
+      if (!e.carriedBelow) markBuiltToEarlier(b, c, was, e);
       c.cutDone = null;
       if (e.by === 'owner' || e.filing) {
         const before = c.agreed.text;
         pinAgreed(c, e, true, keys);
-        if (c.agreed.text !== before) c.textN = e.n;
+        if (c.agreed.text !== before && !e.carriedBelow) c.textN = e.n;
       }
     }
   },

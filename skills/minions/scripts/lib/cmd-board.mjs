@@ -1165,7 +1165,8 @@ export function cmdEdit(ctx) {
     probeLine = `P${r.probe.no} registered: red now (R${r.run.no})`;
   }
   const backs = [criteriaBack(ctx, card, set), wordingBack(ctx, card, set)].filter(Boolean);
-  if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set, ...(card.kind === 'requirement' || set.kind === 'requirement' ? { tests: OWN_TESTS } : {}) }, ...backs.map((x) => x.event)]);
+  const carriedBelow = b.dropsCarriedCriteria(card, set);
+  if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set, ...(card.kind === 'requirement' || set.kind === 'requirement' ? { tests: OWN_TESTS } : {}), ...(carriedBelow ? { carriedBelow: true } : {}) }, ...backs.map((x) => x.event)]);
   if (probeLine) ctx.out(probeLine);
   ctx.out(`${card.no} edited${keys.length ? `: ${keys.join(', ')}` : ''} · ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
   backs.forEach((x) => ctx.out(x.line));
