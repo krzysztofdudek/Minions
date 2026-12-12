@@ -764,10 +764,13 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
     // the probe runs before the card is filed, and the card goes into the record with its probe in one write: a probe stopped while it runs files nothing
     let attach = null;
     let outcome = null;
+    let waiting = false;
     if (probe && !deferred) {
       const { run, files } = probeRunOf(ctx, { repo: inp.repo ?? null }, probe, inp.probeOpts ?? {});
-      if (run.waits) throw new Refusal(`${CONTAINER_WAITS}; no card is filed`, `do: start the board with ${ctx.cmd('start --words "…"')}, then add the card again`);
-      if (run.exit !== 0 && showsFault(run)) attach = { run, files };
+      // a found card of a report is filed while its probe waits for the board's start, so the report goes on; an add by hand files nothing
+      if (run.waits && !inp.probeOpts) throw new Refusal(`${CONTAINER_WAITS}; no card is filed`, `do: start the board with ${ctx.cmd('start --words "…"')}, then add the card again`);
+      if (run.waits) waiting = true;
+      else if (run.exit !== 0 && showsFault(run)) attach = { run, files };
       else outcome = { passes: run.exit === 0, run };
     }
     const items = [ev];
@@ -777,10 +780,15 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
       const files = recordedFiles(ctx.root, probe);
       items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, files, filed: true }));
     }
+    if (waiting) {
+      const files = recordedFiles(ctx.root, probe);
+      items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, files, at: inp.probeOpts?.at ?? undefined, review: inp.probeOpts?.review ?? undefined, filed: true, ...(inp.probeOpts?.by ? { by: inp.probeOpts.by } : {}) }));
+    }
     const added = ctx.append(items);
     if (plainByLead) openPlainCall(ctx, added[0].id);
     if (attach) probeNote = `P${added.find((e) => e.do === 'probe.add').no} registered: red now (R${attach.run.no})`;
     if (deferred) probeNote = `P${added.find((e) => e.do === 'probe.add').no} registered with no run yet: its first run, in its dev container, happens at dispatch or with ${ctx.cmd(`probe ${added[0].no}`)}, and it must show the fault`;
+    if (waiting) probeNote = `P${added.find((e) => e.do === 'probe.add').no} registered with no run yet: ${CONTAINER_WAITS}; its first run, in its dev container, happens after the start, at dispatch or with ${ctx.cmd(`probe ${added[0].no}`)}, and it must show the fault`;
     if (outcome) {
       probeNote = outcome.passes ? `the probe passes already: it shows nothing (R${outcome.run.no}); card ${added[0].no} filed without it` : `the probe shows nothing (R${outcome.run.no}): ${unrunText(outcome.run)}; card ${added[0].no} filed without it`;
       if (shapeless) ctx.append([{ do: 'card.edit', card: added[0].id, set: { criteria: [resolvedCriterion(ev.title)] }, filing: true, ...(inp.by ? { by: inp.by } : {}) }]);

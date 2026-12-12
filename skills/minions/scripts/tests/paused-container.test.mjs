@@ -63,3 +63,59 @@ test('a paused board starts no dev container: add --probe, probe, edit --probe a
   tool(['probe', '2']);
   assert.match(fs.readFileSync(log, 'utf8'), /^devcontainer up --workspace-folder /m, 'once the board starts, the first run of its probe brings the dev container up again');
 }));
+
+// a scene with one card whose probe runs in the checkout's dev container, dispatched, its work committed; the marker of being inside a container is hidden for every process
+function pausedScene(e) {
+  const { bin, log } = stubs(e);
+  const hide = hiddenMarker(e);
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['set', 'land.auto', 'false', '--words', 'w']);
+  e.ok(['add', 'a file is missing', '--plain', 'A file is missing.', '--c', '[run] green', '--probe', 'sh -c "test -f a.txt || exit 1"', '--words', 'w']);
+  commitFile(e.dir, '.devcontainer/devcontainer.json', '{ "name": "paused" }\n', 'dev container');
+  const env = e.env({ PATH: [bin, process.env.PATH].join(path.delimiter), NODE_OPTIONS: `--require ${hide}` });
+  const tool = (args, { cwd = e.dir, input } = {}) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: 'utf8', env, input });
+  const d = tool(['dispatch', '1']);
+  const wt = text(d).match(/^B\d+ open: .* · (.+)$/m)?.[1];
+  assert.ok(wt, text(d));
+  commitFile(wt, 'a.txt', '1\n', '1: a');
+  return { tool, wt, log };
+}
+
+test('on a paused board a landing whose probe would need the dev container waits for the start: the batch is not sent back, and it lands after the start', withEnv({}, (e) => {
+  const { tool, wt, log } = pausedScene(e);
+  assert.match(text(tool(['report', 'B1', '--done', 'all'], { cwd: wt })), /ready to land/);
+  assert.equal(tool(['pause', '--words', 'the machine needs its memory']).status, 0);
+  fs.rmSync(log, { force: true });
+  const at = e.events().length;
+  const land = tool(['land', 'B1']);
+  assert.match(text(land), /B1 waits: P1 not run, the dev container of this checkout waits for the board's start: nothing is built \(R\d+\); main was not touched; the check runs again at the next landing/);
+  assert.deepEqual(e.events().slice(at).filter((x) => x.do === 'batch.fail' || x.do === 'batch.land'), [], 'nothing is sent back and nothing lands');
+  assert.doesNotMatch(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '', /^devcontainer /m, 'no dev container was brought up or entered while the board was paused');
+  assert.equal(tool(['start', '--words', 'go on']).status, 0);
+  const landed = tool(['land', 'B1']);
+  assert.ok(e.events().some((x) => x.do === 'batch.land'), text(landed));
+}));
+
+test('a report on a paused board waits at its probe instead of sending the batch back, and files every found card, the one with a probe too', withEnv({}, (e) => {
+  const { tool, wt, log } = pausedScene(e);
+  e.ok(['add', 'a menu', '--plain', 'A menu.', '--c', '[see] the menu opens and shows its items', '--words', 'w']);
+  e.ok(['done', '2', '--note', 'built']);
+  assert.equal(tool(['pause', '--words', 'the machine needs its memory']).status, 0);
+  fs.rmSync(log, { force: true });
+  const breaks = { card: 2, quote: 'the menu opens and shows its items' };
+  const found = [
+    { title: 'the menu breaks', plain: 'The menu breaks when it opens.', why: 'seen while working', kind: 'defect', difficulty: 'ordinary', breaks, probe: 'sh -c "exit 1"' },
+    { title: 'the footer is wrong', plain: 'The footer shows the wrong year.', why: 'seen while working', kind: 'defect', difficulty: 'mechanical', breaks },
+  ];
+  const rep = tool(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found }) });
+  assert.equal(rep.status, 0, text(rep));
+  assert.match(text(rep), /P2 registered with no run yet: the dev container of this checkout waits for the board's start: nothing is built; its first run, in its dev container, happens after the start/);
+  assert.match(text(rep), /B1 waits: P1 not run, the dev container of this checkout waits for the board's start: nothing is built \(R\d+\); the check runs again at the next landing\. Your part is done\./);
+  assert.doesNotMatch(text(rep), /back to you/);
+  assert.deepEqual(e.events().filter((x) => x.do === 'batch.fail'), [], 'the batch is not sent back');
+  const titles = e.events().filter((x) => x.do === 'card.add').map((x) => x.title);
+  assert.ok(titles.includes('the menu breaks') && titles.includes('the footer is wrong'), titles.join(' | '));
+  const p2 = e.events().find((x) => x.do === 'probe.add' && x.no === 2);
+  assert.equal(p2?.run, undefined, 'the found card\'s probe has no run yet');
+  assert.doesNotMatch(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '', /^devcontainer /m, 'no dev container was brought up or entered while the board was paused');
+}));

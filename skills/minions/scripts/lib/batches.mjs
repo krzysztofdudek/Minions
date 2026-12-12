@@ -6,7 +6,7 @@ import { NEXT, markLanding, readEvents, writerId, localDir } from './store.mjs';
 import { machineName } from './machine.mjs';
 import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf, worktreeList, firstParents } from './git.mjs';
 import { containersHolding, dockerSync, removeDevContainers, removeDevImages } from './containers.mjs';
-import { runCommand, CUT_OFF } from './runs.mjs';
+import { runCommand, CUT_OFF, CONTAINER_WAITS } from './runs.mjs';
 import { failuresOf } from './failures.mjs';
 import { runProbe, runProbes, runWaitingProbes, showsFault, unrunText, noteRepairs } from './probes.mjs';
 import { namedGroups, checkGroup, groupVerdicts, redText, waitText as namedWaitText, ofCard } from './named.mjs';
@@ -877,8 +877,8 @@ function reportBatch(ctx, batch, data) {
       const p = ctx.board().probes.get(pid);
       if (!p || p.retired || swapped.has(p.id) || later.some((x) => x.probe.id === p.id)) continue;
       const r = runProbe(ctx, p, wt, { expect: 'pass', where: 'batch', batch: batch.id });
-      if (r.exit === CUT_OFF) {
-        lines.push(`B${batch.no} waits: P${p.no} not run, stopped at its time limit twice (R${r.no}); the check runs again at the next landing. Your part is done.`);
+      if (r.exit === CUT_OFF || r.waits) {
+        lines.push(`B${batch.no} waits: P${p.no} not run, ${r.waits ? CONTAINER_WAITS : 'stopped at its time limit twice'} (R${r.no}); the check runs again at the next landing. Your part is done.`);
         return { lines, batch: ctx.board().batches.get(batch.id) };
       }
       if (r.exit !== 0 || r.tampered) {
@@ -953,9 +953,9 @@ function verifyLanding(ctx, batch, dir, how = {}) {
   return whileChecking(ctx, () => runLandingChecks(ctx, batch, dir, how));
 }
 
-// a check or a probe its time limit stopped twice did not run: the landing waits on it, and nothing is sent back to the worker
+// a check or a probe its time limit stopped twice, or a probe whose dev container waits for a paused board's start, did not run: the landing waits on it, and nothing is sent back to the worker
 function heldText(v, target) {
-  return `${v.held.name} not run, stopped at its time limit twice (R${v.held.run.no}); ${target} was not touched`;
+  return `${v.held.name} not run, ${v.held.run.waits ? CONTAINER_WAITS : 'stopped at its time limit twice'} (R${v.held.run.no}); ${target} was not touched`;
 }
 
 // a check red on the target by itself is known: what the target fails by itself charges nobody and holds no landing, except the landing of the batch that carries its fix;
@@ -1047,7 +1047,7 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
   const { mine, guards, twins } = probesPlan(ctx.root, ctx.board(), members, repo, { skipOwn, returning });
   out.probes.total = mine.length + guards.length;
   for (const [k, r] of runProbes(ctx, mine, dir, { where, ...of }).entries()) {
-    if (r.exit === CUT_OFF) return holdOn(`P${mine[k].no}`, r);
+    if (r.exit === CUT_OFF || r.waits) return holdOn(`P${mine[k].no}`, r);
     if (r.exit !== 0 || r.tampered) {
       out.red = { kind: 'probe', run: r, text: `P${mine[k].no} still fails after the merge`, detail: `P${mine[k].no}` };
       return out;
@@ -1076,7 +1076,7 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
     i += runs.length;
     out.probes.green += runs.filter((x) => x.exit === 0 && !x.tampered).length;
     if (r.exit === 0 && !r.tampered) continue;
-    if (r.exit === CUT_OFF) return holdOn(`P${p.no}`, r);
+    if (r.exit === CUT_OFF || r.waits) return holdOn(`P${p.no}`, r);
     const red = settle([{ key: `probe:${p.id}`, item: { probe: p.id }, red: { kind: 'guard', run: r, text: `P${p.no} (${guardText(ctx.board().guardedCards(p))}) fails after this change`, detail: `P${p.no}` } }]);
     if (red) {
       out.red = red;
@@ -1088,7 +1088,7 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
     if (t.unproven) continue;
     const r = runTwin(ctx, x, t, dir, where, of);
     out.probes.total++;
-    if (r.exit === CUT_OFF) return holdOn(`the twin of P${old}`, r);
+    if (r.exit === CUT_OFF || r.waits) return holdOn(`the twin of P${old}`, r);
     if (r.exit !== 0 || r.tampered) {
       out.red = { kind: 'probe', run: r, text: `the twin of P${old} fails after the merge`, detail: `the twin of P${old}` };
       return out;
