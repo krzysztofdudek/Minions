@@ -17,7 +17,7 @@ test('a requirement\'s [run] criterion is proven only by its own test: a green r
   const whole = script(e, 'suite.mjs', 'process.exit(0)\n');
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${whole}`]);
   const added = e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[run] the tax test passes', '--words', 'agreed']);
-  assert.match(added, /^\[run\] 1 of requirement 1 has no test of its own: only a test that runs just what stands for it proves it, never the whole suite; attach it: minions probe 1 "<a command that runs only that test file or test name>" --criterion 1$/m);
+  assert.match(added, /^\[run\] 1 of requirement 1 has no test of its own: only a test that runs just what stands for it proves it, never the whole suite; attach it: minions probe 1 "<a command that runs only that test file or test name>" --criterion 1, or name a test of the project's run: minions probe 1 --test "<test name>" --criterion 1$/m);
 
   const suite = e.run(['probe', '1', whole]);
   assert.equal(suite.code, 1, suite.all);
@@ -47,7 +47,7 @@ test('requirements and show name each [run] criterion with no test of its own, a
   e.ok(['add', 'the app starts', '--kind', 'requirement', '--c', '[run] the start test passes', '--words', 'agreed']);
 
   assert.match(e.ok(['show', '1']), /^requirement: agreed · .* · no test of its own: \[run\] 1, \[run\] 2$/m);
-  assert.match(e.ok(['show', '1']), /^ {2}2\. pending: \[run\] the rounding test passes: no test of its own: minions probe 1 "<a command that runs only its test>" --criterion 2$/m);
+  assert.match(e.ok(['show', '1']), /^ {2}2\. pending: \[run\] the rounding test passes: no test of its own: minions probe 1 "<a command that runs only its test>" --criterion 2, or minions probe 1 --test "<test name>" --criterion 2$/m);
   const many = e.run(['probe', '1', probeScript(e, 'tax.test.mjs', READS)]);
   assert.equal(many.code, 2, many.all);
   assert.match(many.err, /requirement 1 has 2 \[run\] criteria \(1, 2\): name the one this test stands for/);
@@ -72,7 +72,7 @@ test('requirements and show name each [run] criterion with no test of its own, a
   const tip = git(e.dir, 'rev-parse', 'main').trim().slice(0, 7);
   assert.match(gate.out, new RegExp(`^no longer proven at ${tip}: 1, a test or check of their own red there$`, 'm'));
   assert.match(gate.out, /^ {2}1 · invoices show the tax · \[run\] 1: P1 red \(R\d+\)$/m);
-  assert.match(gate.out, /^requirements with a \[run\] criterion that has no test of its own: 1 \(minions probe <requirement> "<a command that runs only its test>" --criterion <n>\)$/m);
+  assert.match(gate.out, /^requirements with a \[run\] criterion that has no test of its own: 1 \(minions probe <requirement> "<a command that runs only its test>" --criterion <n>, or minions probe <requirement> --test "<test name>" --criterion <n>\)$/m);
   assert.match(gate.out, /^ {2}5 · the totals add up · \[run\] 1$/m);
   assert.match(gate.out, /^not ready: .*1 delivered requirement no longer proven/m);
 }));
@@ -102,7 +102,7 @@ test('a requirement delivered by a green run of the whole suite before tests of 
   assert.deepEqual(show.delivery.tests, [{ criterion: 1, tests: [], proven: true, wholeSuiteOnly: true }]);
   const text = e.ok(['show', '1']);
   assert.match(text, /^requirement: delivered · its own criteria proven on the target .* · no test of its own: \[run\] 1 · proven by the whole suite only: \[run\] 1$/m);
-  assert.match(text, /^ {2}1\. seen: \[run\] the tax tests pass: R\d+ fast green on the target at [0-9a-f]{7}, proven by the whole suite only: no test of its own \(minions probe 1 "<a command that runs only its test>" --criterion 1\)$/m);
+  assert.match(text, /^ {2}1\. seen: \[run\] the tax tests pass: R\d+ fast green on the target at [0-9a-f]{7}, proven by the whole suite only: no test of its own \(minions probe 1 "<a command that runs only its test>" --criterion 1, or minions probe 1 --test "<test name>" --criterion 1\)$/m);
   assert.match(e.ok(['requirements']), /^1 · invoices show the tax · requirement, delivered on .* · no test of its own: \[run\] 1 \(proven by the whole suite only: \[run\] 1\)$/m);
   assert.match(e.run(['gate']).out, /^ {2}1 · invoices show the tax · \[run\] 1 · proven by the whole suite only: \[run\] 1$/m);
 

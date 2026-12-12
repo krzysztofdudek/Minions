@@ -156,7 +156,7 @@ test('the agreed text is the title, the plain line, the criteria and the documen
     assert.doesNotMatch(e.ok(['show', '1']), /changed since agreed/, args.join(' '));
     e.ok(['change', 'apply', `C${n}`, '--words', 'yes']);
   }
-  assert.match(e.ok(['show', '1']), /^ {2}1\. pending: \[run:full\] the tax tests pass: no test of its own: minions probe 1 "<a command that runs only its test>" --criterion 1$/m);
+  assert.match(e.ok(['show', '1']), /^ {2}1\. pending: \[run:full\] the tax tests pass: no test of its own: minions probe 1 "<a command that runs only its test>" --criterion 1, or minions probe 1 --test "<test name>" --criterion 1$/m);
 
   e.ok(['cut', '1', '--finished', '--note', 'still the line and the total']);
   e.ok(['confirm', '2', '--note', 'the line holds', '--by', 'tester']);

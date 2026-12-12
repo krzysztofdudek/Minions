@@ -588,7 +588,7 @@ export function testAsks(ctx, card) {
   const b = ctx.board();
   if (card.kind !== 'requirement' || !card.accepted || card.mark === 'dropped') return [];
   const untested = runItems(b.requirementState(card)).filter((x) => !ownTested(x));
-  return untested.map((x) => `[run] ${x.index + 1} of requirement ${card.no} has no test of its own: only a test that runs just what stands for it proves it, never the whole suite; attach it: ${ctx.m} probe ${card.no} "<a command that runs only that test file or test name>" --criterion ${x.index + 1}`);
+  return untested.map((x) => `[run] ${x.index + 1} of requirement ${card.no} has no test of its own: only a test that runs just what stands for it proves it, never the whole suite; attach it: ${ctx.m} probe ${card.no} "<a command that runs only that test file or test name>" --criterion ${x.index + 1}, or name a test of the project's run: ${ctx.m} probe ${card.no} --test "<test name>" --criterion ${x.index + 1}`);
 }
 
 export function requirementText(b, card) {
@@ -764,10 +764,13 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
     // the probe runs before the card is filed, and the card goes into the record with its probe in one write: a probe stopped while it runs files nothing
     let attach = null;
     let outcome = null;
+    let waiting = false;
     if (probe && !deferred) {
       const { run, files } = probeRunOf(ctx, { repo: inp.repo ?? null }, probe, inp.probeOpts ?? {});
-      if (run.waits) throw new Refusal(`${CONTAINER_WAITS}; no card is filed`, `do: start the board with ${ctx.cmd('start --words "…"')}, then add the card again`);
-      if (run.exit !== 0 && showsFault(run)) attach = { run, files };
+      // a found card of a report is filed while its probe waits for the board's start, so the report goes on; an add by hand files nothing
+      if (run.waits && !inp.probeOpts) throw new Refusal(`${CONTAINER_WAITS}; no card is filed`, `do: start the board with ${ctx.cmd('start --words "…"')}, then add the card again`);
+      if (run.waits) waiting = true;
+      else if (run.exit !== 0 && showsFault(run)) attach = { run, files };
       else outcome = { passes: run.exit === 0, run };
     }
     const items = [ev];
@@ -777,10 +780,15 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
       const files = recordedFiles(ctx.root, probe);
       items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, files, filed: true }));
     }
+    if (waiting) {
+      const files = recordedFiles(ctx.root, probe);
+      items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, files, at: inp.probeOpts?.at ?? undefined, review: inp.probeOpts?.review ?? undefined, filed: true, ...(inp.probeOpts?.by ? { by: inp.probeOpts.by } : {}) }));
+    }
     const added = ctx.append(items);
     if (plainByLead) openPlainCall(ctx, added[0].id);
     if (attach) probeNote = `P${added.find((e) => e.do === 'probe.add').no} registered: red now (R${attach.run.no})`;
     if (deferred) probeNote = `P${added.find((e) => e.do === 'probe.add').no} registered with no run yet: its first run, in its dev container, happens at dispatch or with ${ctx.cmd(`probe ${added[0].no}`)}, and it must show the fault`;
+    if (waiting) probeNote = `P${added.find((e) => e.do === 'probe.add').no} registered with no run yet: ${CONTAINER_WAITS}; its first run, in its dev container, happens after the start, at dispatch or with ${ctx.cmd(`probe ${added[0].no}`)}, and it must show the fault`;
     if (outcome) {
       probeNote = outcome.passes ? `the probe passes already: it shows nothing (R${outcome.run.no}); card ${added[0].no} filed without it` : `the probe shows nothing (R${outcome.run.no}): ${unrunText(outcome.run)}; card ${added[0].no} filed without it`;
       if (shapeless) ctx.append([{ do: 'card.edit', card: added[0].id, set: { criteria: [resolvedCriterion(ev.title)] }, filing: true, ...(inp.by ? { by: inp.by } : {}) }]);
@@ -1193,7 +1201,8 @@ export function cmdEdit(ctx) {
     probeLine = `P${r.probe.no} registered: red now (R${r.run.no})`;
   }
   const backs = [criteriaBack(ctx, card, set), wordingBack(ctx, card, set)].filter(Boolean);
-  if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set, ...(card.kind === 'requirement' || set.kind === 'requirement' ? { tests: OWN_TESTS } : {}) }, ...backs.map((x) => x.event)]);
+  const carriedBelow = b.dropsCarriedCriteria(card, set);
+  if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set, ...(card.kind === 'requirement' || set.kind === 'requirement' ? { tests: OWN_TESTS } : {}), ...(carriedBelow ? { carriedBelow: true } : {}) }, ...backs.map((x) => x.event)]);
   if (probeLine) ctx.out(probeLine);
   ctx.out(`${card.no} edited${keys.length ? `: ${keys.join(', ')}` : ''} · ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
   backs.forEach((x) => ctx.out(x.line));
