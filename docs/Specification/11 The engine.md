@@ -237,6 +237,7 @@ That is not the work failing, and it is not an attempt.
   The final answer is read by the runner's output: with `t3-json`, the `error` of the object T3 prints.
   What the agent read, ran or said before it does not count, though it may quote the same sentence.
   A log of either kind with no such record is matched on its lines that are not JSON.
+  With `t3-json`, an end that says `the agent's turn was cut short` also counts as `limit` when no record of the log names a thread: that is how T3 ends a turn that ran out of credit under it, before it had a thread.
   With any other output the last 16 KiB are matched as they are.
   The `t3` and `t3-workflow` presets ship `Claude API rate limit reached|You've hit your \w+ limit`, read from real answers of the platform on 4 December 2026: Claude Code printed `You've hit your weekly limit · resets 2am (Europe/Warsaw)` as the agent's last message, and T3 Code ended the thread with `Claude API rate limit reached. Try again later.`
   A role with no `runner.<role>.limit` at all, as on a board that took its preset before the setting existed, takes T3's when its output is `t3-json`, and none otherwise; a limit set to nothing means none.

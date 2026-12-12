@@ -187,6 +187,38 @@ test('credit: a session that leads by hand tells the tool what its child printed
   assert.doesNotMatch(e.ok(['next']), /cannot run/);
 }));
 
+test('credit: a T3 turn cut short before it had a thread is a limit; one that had a thread is failed', withEnv({}, (e) => {
+  const file = path.join(e.base, 'agent.log');
+  const cut = "the agent's turn was cut short: failed";
+  const read = (...lines) => {
+    fs.writeFileSync(file, lines.map((l) => JSON.stringify(l)).join('\n') + '\n');
+    return limitInLog(file, { output: 't3-json', limit: PRESETS.t3.limit });
+  };
+  assert.equal(read({ status: 'failed', error: cut }), cut);
+  assert.equal(read({ status: 'running', threadId: 'th1', runId: 'r1' }, { status: 'failed', threadId: 'th1', error: cut }), null);
+  assert.equal(read({ status: 'failed', threadId: 'th1', error: cut }), null);
+  assert.equal(read({ status: 'failed', error: 'the tests failed: 3 of 200' }), null);
+}));
+
+test('credit: an agent cut short before its thread existed ends on the usage limit: no attempt, no question, and it tries again once the pause is over', withEnv({}, async (e) => {
+  setup(e);
+  const cut = script(e, 'cut.mjs', "console.log(JSON.stringify({ status: 'failed', error: \"the agent's turn was cut short: failed\" })); process.exit(1);\n");
+  e.ok(['set', 'runner.worker.cmd', `${cut} {prompt}`, '--words', 'cut short']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  assert.match(tick(e), /A1 worker w\d started on B1/);
+  await settle(e);
+  const t = tick(e);
+  assert.match(t, /A1 ended: limit/);
+  assert.doesNotMatch(t, /started|escalated|Q\d/);
+  const end = of(e, 'agent.end')[0];
+  assert.deepEqual([end.state, end.limit], ['limit', "the agent's turn was cut short: failed"]);
+  assert.equal(of(e, 'question').length, 0);
+  e.ok(['set', 'credit.pause', '0', '--words', 'try at once']);
+  assert.match(tick(e), /A2 worker w\d started on B1/);
+  assert.equal(of(e, 'agent.start')[1].attempt, 1);
+  await settle(e);
+}));
+
 test('credit: a time on the command line names its zone', () => {
   const zone = process.env.TZ;
   try {
