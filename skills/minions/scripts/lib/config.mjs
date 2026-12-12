@@ -238,7 +238,7 @@ export class Config {
   deliversAnyPr() {
     return this.get('deliver') === 'pr' || Object.entries(this.raw).some(([k, e]) => /^deliver\.(?!remote$)/.test(k) && e.value === 'pr');
   }
-  // his words in the last set make a line his: a line a preset named, one with no words, one with only an older preset's words (OLDER_PRESET_WORDS), a default presets shipped before (RETIRED) and one an older preset wrote in its own call are replaced
+  // his words in the last set make a line his: a line a preset named, one with no words, one with only words from OLDER_PRESET_WORDS, a default presets shipped before (RETIRED) and one an older preset wrote in its own call are replaced
   ownChoice(key) {
     return this.has(key) && !this.raw[key].preset && !!this.raw[key].words && !OLDER_PRESET_WORDS.includes(this.raw[key].words) && !RETIRED.includes(this.raw[key].value) && !this.fromPresetCall(key);
   }
