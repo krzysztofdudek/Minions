@@ -8,6 +8,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { withEnv, script, commitFile, git, codeOf, SCRIPT, stopServer, wtOf, PATIENCE, track, explainFailure } from './helpers.mjs';
 import { append } from '../lib/store.mjs';
+import { keepRef } from '../lib/git.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
 
@@ -69,14 +70,14 @@ test('a busy landing keeps the merge under a ref, puts the worktree back on its 
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 green, not landed/);
   const busy = e.events().filter((x) => x.do === 'batch.fail').pop();
   assert.equal(git(wt, 'rev-parse', '--abbrev-ref', 'HEAD'), branch);
-  assert.equal(git(e.dir, 'rev-parse', `refs/minions/${loopOf(e)}/B1`), busy.commit);
+  assert.equal(git(e.dir, 'rev-parse', keepRef(loopOf(e), 'B1')), busy.commit);
   const again = e.run(['land', 'B1']);
   assert.equal(again.code, 1, again.all);
   assert.match(again.out, /B1 green, not landed/);
   git(e.dir, 'checkout', '--', 'README.md');
   assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
   assert.equal(git(e.dir, 'rev-parse', 'main'), busy.commit);
-  assert.equal(git(e.dir, 'for-each-ref', `refs/minions/${loopOf(e)}`), '');
+  assert.equal(git(e.dir, 'for-each-ref', 'refs/keep/'), '');
 }));
 
 test('after a red landing the files the check made are gone, and the next report lands', withEnv({}, (e) => {
