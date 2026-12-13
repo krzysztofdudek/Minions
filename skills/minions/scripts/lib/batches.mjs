@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { NEXT, markLanding, readEvents, writerId, localDir } from './store.mjs';
 import { machineName } from './machine.mjs';
-import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, dirtyFiles, commitInfo, numstat, checkoutOf, worktreeList, firstParents } from './git.mjs';
+import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainCheckout, currentBranch, isAncestor, writeRootPointer, keepRef, dropKeptRef, dirtyFiles, commitInfo, numstat, checkoutOf, worktreeList, firstParents } from './git.mjs';
 import { containersHolding, dockerSync, removeDevContainers, removeDevImages } from './containers.mjs';
 import { runCommand, CUT_OFF, notRunOf, containerNote } from './runs.mjs';
 import { failuresOf } from './failures.mjs';
@@ -1407,7 +1407,7 @@ function unlandedWork(b, batch, repoDir, dir, { landed = false, branch = batch.b
   if (!top.length) return null;
   const r = git(repoDir, ['rev-list', '--count', ...top, target, ...after], { allowFail: true });
   if (!r.ok) return { error: `git could not compare its commits with ${b.branchOf(batch.repo ?? null)}` };
-  return { count: Number(r.out || 0), refs: top.map((tip, i) => ({ tip, ref: `refs/minions/${b.loop}/B${batch.no}-unlanded${i ? '-head' : ''}` })) };
+  return { count: Number(r.out || 0), refs: top.map((tip, i) => ({ tip, ref: keepRef(b.loop, `B${batch.no}-unlanded${i ? '-head' : ''}`) })) };
 }
 
 function goneText(dir, branch) {
@@ -1652,12 +1652,12 @@ function debtLine(ctx, repo) {
 }
 
 function keptRef(b, batch) {
-  return `refs/minions/${b.loop}/B${batch.no}`;
+  return keepRef(b.loop, `B${batch.no}`);
 }
 
 function dropScopeRefs(b, batch, repoDir) {
   if (!repoDir) return;
-  for (const r of b.batchReviews(batch)) if (r.merged && r.from) git(repoDir, ['update-ref', '-d', `refs/minions/${b.loop}/V${r.first}-from`], { allowFail: true });
+  for (const r of b.batchReviews(batch)) if (r.merged && r.from) dropKeptRef(repoDir, b.loop, `V${r.first}-from`);
 }
 
 function uncommitted(ctx, batch) {
@@ -1744,7 +1744,7 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
   releaseBatchEnvironment(ctx, batch);
   const lines = settleTwins(ctx, batch, checked ?? commit, v.twins);
   if (ctx.board().broughtNothing(batch)) lines.unshift(`B${batch.no} brought no commit of its own`);
-  if (repoDir) git(repoDir, ['update-ref', '-d', keptRef(ctx.board(), batch)], { allowFail: true });
+  if (repoDir) dropKeptRef(repoDir, ctx.board().loop, `B${batch.no}`);
   dropScopeRefs(ctx.board(), batch, repoDir);
   if (away) lines.push(`its checkout ${batch.worktree}${batch.branch ? ' and its branch stay' : ' stays'} on ${away}`);
   else if (dirty.length) lines.push(`uncommitted changes in ${batch.worktree} did not land (${filesShown(dirty)}); the branch and the worktree stay`);
@@ -2138,7 +2138,7 @@ function awayRefusal(ctx, batch, away) {
 
 export function bringTip(ctx, batch, repoDir, t) {
   if (!batch.tip || !batch.branch || revParse(repoDir, batch.tip)) return;
-  const ref = `refs/minions/${ctx.board().loop}/B${batch.no}-pushed`;
+  const ref = keepRef(ctx.board().loop, `B${batch.no}-pushed`);
   remoteGit(ctx.board(), repoDir, ['fetch', '-q', '--no-write-fetch-head', t.remote, `+refs/heads/${batch.branch}:${ref}`]);
   git(repoDir, ['update-ref', '-d', ref], { allowFail: true });
 }
@@ -2765,7 +2765,7 @@ function prHeads(ctx, batch, repoDir, t) {
   const b = ctx.board();
   const heads = [revParse(repoDir, `refs/heads/${batch.branch}`)];
   if (batch.branch) {
-    const ref = `refs/minions/${b.loop}/B${batch.no}-pushed`;
+    const ref = keepRef(b.loop, `B${batch.no}-pushed`);
     const f = remoteGit(b, repoDir, ['fetch', '-q', '--no-write-fetch-head', t.remote, `+refs/heads/${batch.branch}:${ref}`]);
     if (f.ok) heads.push(revParse(repoDir, ref));
     git(repoDir, ['update-ref', '-d', ref], { allowFail: true });
@@ -3029,7 +3029,7 @@ export function closedPr(ctx, batch, why) {
   if (batch.state !== 'reported' || !batch.pr) throw new Refusal(`B${batch.no} has no pull request recorded`, ctx.cmd(`show B${batch.no}`));
   ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'closed', detail: `${batch.pr.url}: ${why}` }]);
   const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
-  if (repoDir) git(repoDir, ['update-ref', '-d', keptRef(b, batch)], { allowFail: true });
+  if (repoDir) dropKeptRef(repoDir, b.loop, `B${batch.no}`);
   return [`B${batch.no} back to you: its pull request ${batch.pr.url} was closed: ${why}`, `fix what that asks, commit, report again; a new pull request is recorded after the batch is green again`];
 }
 
@@ -3580,7 +3580,7 @@ export function cancel(ctx, batch, why) {
   dropScopeRefs(b, batch, ctx.repoDir(batch.repo ?? null, { quiet: true }));
   if (batch.busy) {
     const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
-    if (repoDir) git(repoDir, ['update-ref', '-d', keptRef(b, batch)], { allowFail: true });
+    if (repoDir) dropKeptRef(repoDir, b.loop, `B${batch.no}`);
   }
   const lines = [`B${batch.no} cancelled: cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`];
   for (const a of stopped) lines.push(`${b.label(a)} stopped: it worked on B${batch.no}, which is cancelled`);

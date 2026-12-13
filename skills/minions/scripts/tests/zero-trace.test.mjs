@@ -179,6 +179,25 @@ test('scrub rewrites a landing made with the old marks, and the commit numbered 
   assert.match(e.ok(['scrub', '--dry']), /^nothing to rewrite/m);
 }));
 
+test('the commits a cancelled batch leaves are kept under a reference that names neither the tool, the loop nor a label, and a reference an older version kept goes when its batch lands', withEnv({}, (e) => {
+  const loop = setup(e);
+  e.ok(['add', 'greet the visitor', '--c', 'it greets', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'say goodbye', '--c', 'it says goodbye', '--area', 'a', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  const half = commitFile(wt, 'hello.txt', 'hel\n', 'Start the greeting');
+  e.ok(['cancel', 'B1', '--why', 'not now']);
+  const wt2 = wtOf(e.ok(['dispatch', '2']));
+  const start = git(e.dir, 'rev-parse', 'main');
+  git(e.dir, 'update-ref', `refs/minions/${loop}/B2`, start);
+  commitFile(wt2, 'bye.txt', 'bye\n', 'Say goodbye');
+  assert.match(e.ok(['report', 'B2', '-'], { cwd: wt2, input: JSON.stringify({ cards: { 2: 'done' }, landing_message: 'Say goodbye' }) }), /^B2 landed at/m);
+  const refs = git(e.dir, 'for-each-ref', '--format=%(refname) %(objectname)');
+  assert.doesNotMatch(refs, /minions/i);
+  assert.doesNotMatch(refs, new RegExp(loop));
+  assert.doesNotMatch(refs, /\b[BPVD]\d+\b/);
+  assert.match(refs, new RegExp(`^refs/keep/[0-9a-f]{16} ${half}$`, 'm'));
+}));
+
 test('a shared board does not sync its record through a repository it works on, and its start says so', withEnv({}, (e) => {
   const check = script(e, 'check.mjs', 'process.exit(0);\n');
   const init = e.ok(['init', 'the goal', '--words', 'go', '--shared', '--check', `fast=${check}`]);
