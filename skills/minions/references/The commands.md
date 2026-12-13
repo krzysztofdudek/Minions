@@ -357,7 +357,7 @@ minions probe restore <P> --decision <D> --card <card> --why "…"
 minions probe exclusive <P> [--off] --why "…"
 ```
 
-- `probe <card> "<command>"`: registers the command as the card's probe. `--at <commit>` runs its first check at that commit.
+- `probe <card> "<command>"`: registers the command as the card's probe. `--at <commit>` runs its first check at that commit, in a checkout the tool makes there: use it when the defect is already fixed on the target, so the probe shows red at a commit before the fix. It is refused when the probe passes at that commit too.
 - `probe <card>`: `add` in a checkout with a dev container (the project's container for builds and tests) files a probe without running it; `dispatch` makes its first run before any work, and this form makes it now. A first run that does not exit 1 (fix the probe until it fails on the defect, then run it again) is refused.
 - `probe <requirement> "<command>" [--criterion <n>]`: attaches the command that runs only the test of one `[run]` criterion of the requirement; `--criterion <n>` says which.
 - `--test "<test name>"`: names the tests of a check that prove a `[run]` criterion; once for each. It is settled from that check's runs. `--check <check>` names the check; without it, the check the criterion names, else the first check (the landing check).
@@ -1085,7 +1085,7 @@ minions hub suites [<n>|none]
 - `--sync-every <seconds>`: how often shared records are synced. Default 60; 0 turns it off.
 - `--status`: prints the URL, the boards it holds and drives, and stale work. `--stop` ends it and every engine it started; each board's engine stays on in its record.
 - `find add|remove|list [<folder pattern>]`: changes or shows the folder patterns where the hub looks for boards, kept in the user's own Minions settings. A pattern is a path where `~` is the home folder, `*` and `?` match within one folder name and `**` any depth, such as `~/repos/**`. `list` gives the number of boards each finds.
-- `agents <n>`: at most that many agents run at once on the machine. `none` removes the limit. Alone, it prints the limit, the agents running and the boards waiting.
+- `agents <n>`: at most that many agents run at once on the machine; a board past the limit waits for a seat (`health seats`). There is no limit until one is set, and `none` removes it. Alone, it prints the limit, the agents running and the boards waiting.
 - `suites <n>`: at most that many full-suite check runs at once. Default 1. `none` removes the limit. Alone, it prints the limit.
 
 #### `runner`
