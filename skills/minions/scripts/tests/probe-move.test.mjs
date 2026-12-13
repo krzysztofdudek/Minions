@@ -88,7 +88,8 @@ test('a probe whose command names its script through the home folder is moved li
   }
   const from = path.join(e.dir, '.minions', 'probes', 't', 'fail2.mjs');
   place(e, 'checks/fail2.mjs', fs.readFileSync(from, 'utf8'));
-  const moved = e.run(['probe', 'move', 'P2', 'checks/fail2.mjs'], { env: { HOME: home } });
+  // the tool reads the home folder the system way: from USERPROFILE on Windows, from HOME elsewhere, so both name the test's home
+  const moved = e.run(['probe', 'move', 'P2', 'checks/fail2.mjs'], { env: { HOME: home, USERPROFILE: home } });
   assert.equal(moved.code, 0, moved.all);
   assert.match(moved.all, /P2 moved to \{probes\}\/checks\/fail2\.mjs/);
   assert.match(probeLine(e, 'P2'), /node \{probes\}\/checks\/fail2\.mjs$/);
