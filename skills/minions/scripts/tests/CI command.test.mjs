@@ -17,9 +17,9 @@ if (mode === 'down') {
   process.stderr.write('HTTP 502: Bad Gateway\\n');
   process.exit(1);
 } else if (a[0] === 'run' && a[1] === 'list' && a.includes('--commit')) {
-  out({ red: [run('failure')], green: [run('success')], going: [run('', 'in_progress')], cancelled: [run('cancelled')], unlisted: [] }[mode] ?? []);
+  out({ red: [run('failure')], green: [run('success')], going: [run('', 'in_progress')], cancelled: [run('cancelled')], unlisted: [], behind: [run('failure')] }[mode] ?? []);
 } else if (a[0] === 'run' && a[1] === 'list') {
-  out(mode === 'going' ? [{ databaseId: 7, headSha: 'c0ffee1', status: 'in_progress' }] : [{ databaseId: 3, headSha: 'abc', status: 'completed' }]);
+  out(mode === 'going' ? [{ databaseId: 7, headSha: 'c0ffee1', status: 'in_progress' }] : mode === 'behind' ? [{ databaseId: 8, headSha: 'd00d', status: 'in_progress' }] : [{ databaseId: 3, headSha: 'abc', status: 'completed' }]);
 } else if (a[0] === 'run' && a[1] === 'view' && a.includes('--json')) {
   out({ jobs: [{ name: 'test (ubuntu)', conclusion: 'failure', steps: [{}] }, { name: 'lint', conclusion: 'cancelled', steps: [] }] });
 } else if (a[0] === 'run' && a[1] === 'view') {
@@ -81,6 +81,13 @@ test('GitHub CI: the ready script answers passed, red with the jobs and tests th
   assert.equal(down.err, 'gh run list ended with an error: HTTP 502: Bad Gateway');
   const none = ask(e, path.join(e.base, 'no-gh'), 'GitHub CI.mjs', { MINIONS_PUSH_COMMIT: 'c0ffee1', MINIONS_PUSH_BRANCH: 'next', MINIONS_PUSH_AT: pushedNow });
   assert.deepEqual([none.code, none.err], [127, 'gh is not installed on this machine']);
+}));
+
+test('GitHub CI: a red run of a commit is answered red while a run of a newer push goes on the branch', withEnv({}, (e) => {
+  const gh = fakeGh(e);
+  const behind = JSON.parse(ask(e, gh.path, 'GitHub CI.mjs', { GH_MODE: 'behind', MINIONS_PUSH_COMMIT: 'c0ffee1', MINIONS_PUSH_BRANCH: 'next', MINIONS_PUSH_AT: new Date().toISOString() }).out);
+  assert.equal(behind.state, 'red');
+  assert.deepEqual(behind.failed.map((f) => f.jobs), [['test (ubuntu)']]);
 }));
 
 test('GitHub pull request: the ready script reads the gates, the review threads not resolved and whether the forge lets the pull request be merged', withEnv({}, (e) => {

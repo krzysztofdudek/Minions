@@ -116,13 +116,17 @@ function main() {
   const commit = process.env.MINIONS_PUSH_COMMIT;
   const branch = process.env.MINIONS_PUSH_BRANCH;
   const pushedAt = Date.parse(process.env.MINIONS_PUSH_AT ?? '');
-  const listed = ghList(['run', 'list', '--branch', branch, '--json', 'databaseId,headSha,status', '--limit', '20'], 'gh run list');
-  const going = listed.filter((r) => r.status !== 'completed');
-  if (going.length) return answer({ state: 'not answering', ended: false, said: going.some((r) => r.headSha === commit) ? 'the CI run of this commit is still going' : 'a CI run of the branch is still going' });
-  const runs = ghList(['run', 'list', '--commit', commit, '--json', RUN_FIELDS, '--limit', '50'], 'gh run list').filter((r) => r.status === 'completed');
-  if (!runs.length) {
-    if (Date.now() - pushedAt < LISTED_MS && listed.length && !listed.some((r) => r.headSha === commit)) return answer({ state: 'not answering', ended: false, said: 'GitHub has not listed the run of this commit yet' });
-    return answer({ state: 'not answering', ended: true });
+  const own = ghList(['run', 'list', '--commit', commit, '--json', RUN_FIELDS, '--limit', '50'], 'gh run list');
+  const runs = own.filter((r) => r.status === 'completed');
+  // a run of a newer push going on the branch says nothing about the runs of this commit, so once all of them have ended they answer first
+  if (!own.length || runs.length < own.length) {
+    const listed = ghList(['run', 'list', '--branch', branch, '--json', 'databaseId,headSha,status', '--limit', '20'], 'gh run list');
+    const going = listed.filter((r) => r.status !== 'completed');
+    if (going.length) return answer({ state: 'not answering', ended: false, said: going.some((r) => r.headSha === commit) ? 'the CI run of this commit is still going' : 'a CI run of the branch is still going' });
+    if (!runs.length) {
+      if (Date.now() - pushedAt < LISTED_MS && listed.length && !listed.some((r) => r.headSha === commit)) return answer({ state: 'not answering', ended: false, said: 'GitHub has not listed the run of this commit yet' });
+      return answer({ state: 'not answering', ended: true });
+    }
   }
   const shown = runs.map((r) => ({ id: r.databaseId, name: String(r.workflowName || r.name || r.databaseId), conclusion: r.conclusion, url: r.url ?? undefined }));
   if (runs.every((r) => PASSED.has(r.conclusion))) return answer({ state: 'passed', runs: shown });
