@@ -31,7 +31,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `checks.<name>.only` | none | A command that runs only the tests named to it, with `{tests}` where their names go; used by `run <check> --test "<name>"` |
 | `probes.when` | `5` | When the standing probes run, with the values of `checks.<name>.when`. A batch's own probes and twins run before its landing whatever this says |
 | `probes.recent` | `50` | With `probes.when` a number: how many landings back the sweep looks for the probes to run |
-| `twins.unproven` | none | Tags whose probe twins land without a red run before the fix; GitHub's test run is then their only green, and a reviewer reads them |
+| `twins.unproven` | none | Tags whose probe twins the tool does not run before landing, neither red before the fix nor green after; the forge's own CI (such as GitHub's) is then their only green, and the reviewer judges each twin by reading it. Once landed it is a standing probe like any other |
 | `land.check` | none | Older: `land.check <name>` reads as `checks.<name>.when landing` for that check and `release` for the others (`none`: no landing check), unless a check has its own `when`. Set `checks.<name>.when` instead |
 | `land.probes` | none | Older: `all` reads as `probes.when landing`, `batch` as `probes.when release`, unless `probes.when` is set. Set `probes.when` instead |
 | `checkpoint.check` | none | Older: reads as `release` for that check, which every check is at the release gate anyway |
@@ -43,7 +43,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 |---|---|---|
 | `mode` | `balanced` | The review preset for the three classes: `fast`, `balanced`, `strict`. `minions mode <preset>` sets it |
 | `review.routine`, `review.standard`, `review.critical` | from `mode` | `none`, `checkpoint` (reviewed later with the debt) or `before` (reviewed before it lands); overrides the preset for that class |
-| `review.clears` | `false` | A reviewer may clear a change to a test or a probe in its range with a reason; off, only his `fine` clears it |
+| `review.clears` | `false` | A reviewer may clear, with a reason, any protection flag its review lists (a test line deleted or skipped, a large or binary file, a new standing check, a probe retired or changed in place, conflict markers), or answer `doubt`, which raises a lead call; off, only his `fine` clears them |
 | `checkpoint.cards` | `15` | Landed cards not yet reviewed that start a debt review |
 | `checkpoint.lines` | `2000` | Changed lines not yet reviewed that start a debt review |
 | `checkpoint.look` | `1440` | How long a `[see]` criterion may wait for a look before a debt review starts |
@@ -67,7 +67,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `pr.visit.max` | `240` | The longest gap between visits to a pull request that waits on someone; the gap doubles from `pr.visit` while nothing changes |
 | `pr.status` | none | A command of his that prints a pull request's state as one JSON object, `{"gates": "green\|red\|pending", "remarks": ["<address>", …], "mergeable": true\|false}`; it gets `MINIONS_PR_URL`, `MINIONS_PR_BRANCH` and `MINIONS_PR_BASE` |
 | `merge.by` | `owner` | Who merges the board's pull requests: `owner`, or `worker` (the batch's worker, through its visit, once the forge says it can) |
-| `merge.by.<name>` | `owner` | The same for the repository `<name>` |
+| `merge.by.<name>` | `owner` | The same for the repository `<name>`; unset it is `owner`, not the board's `merge.by` (unlike `deliver.<name>` and `push.branch.<name>`, which fall back to their board key) |
 
 ### Batches and agents
 
@@ -77,12 +77,12 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `batch.max` | `8` | The most cards the tool proposes for one batch |
 | `attempts` | `3` | How many times a batch may come back to its worker before a lead is called |
 | `takeovers` | `2` | How many times a batch may be taken over; then the engine asks the owner |
-| `stale` | `30` | Minutes without a commit, a change or an event before a batch shows as stale; also how long ideas, in Ideas or in consideration, wait untouched before a lead takes them |
+| `stale` | `30` | Minutes without a commit, a change or an event before a batch shows as stale; also how long a session's work on the cards in consideration of a tag holds them before one lead takes them all (it takes in only those about work he commissioned) |
 | `wait.limit` | `30` | Minutes a wait nobody holds (a card or batch that no agent, session, the owner, someone outside, another card or the engine's next step is holding) may last before the engine raises a lead on it |
 | `agent.silent` | `60` | Minutes a running agent may go without a sign before it counts as a wait nobody holds |
 | `worktrees` | `<repo parent>/<repo name>.minions/{name}` | Where batch checkouts go, with `{repo}` and `{name}`; the environment variable `MINIONS_WORKTREES` overrides it |
 | `dispatch.bring` | `false` | Every batch is opened for a checkout the platform makes, as `dispatch --bring` |
-| `agents.<role>.<difficulty>` | written by `runner preset` | What to start for a role at a difficulty when a card has no pick: a model and `name=value` options, such as `provider=<id> effort=<level>` |
+| `agents.<role>.<difficulty>` | written by `runner preset` | What to start for a role at a difficulty when a card has no pick: a model and `name=value` options, such as `provider=<id> effort=<level>`. The tool passes them to the runner as written and checks no list: take the model, provider and effort from the skill `model-choice` (efforts such as `low`, `medium`, `high`, `xhigh`, `max`) |
 | `models.<role>.<class>` | none | The older model table, by class instead of difficulty: text passed to the runner as the model. Read only where no `agents` line answers |
 | `budget.agents.day` | none | The most agents the engine starts in one day |
 
