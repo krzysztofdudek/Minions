@@ -14,6 +14,7 @@ A requirement is a card of kind `requirement`: something to agree on, never work
 ## Changing what is agreed
 
 - An agent's edit of an agreed requirement, a pruning or a rule with work under it does not happen at once: it is held as a change above, `C<n>`, and the earlier text holds. Shaping a plan with him, in [Shaping the board](<Shaping the board.md>), says who applies it.
+- A change of what is promised that work builds travels with that work: `minions edit <requirement> --add-c "…" --with <card>`, or a new requirement with `minions add "…" --kind requirement … --with <card>`. His yes agrees it, and it comes into force by itself when cutting it is finished and the last of its cards lands; until then the earlier text holds, and the requirement reads `being changed, k of n`. A revert takes it out of force again.
 - A pruning says what is out of a branch. `minions prune <card or tag> "<what is out>" --why "…"` puts one situation out: the branch stays at work, the briefs it reaches carry the sentence, and a finding about that situation closes under it. With `--branch` the whole branch is out: its requirements are `pruned` and its cards held. Without his words it is a proposal, `X<n>`, that prunes nothing until he says yes ([Recording his answers](<Recording his answers.md>)); `--group <name>` lets one sentence of his put several in force, `--until` ends one, and `prune lift <X> --words "…"` takes one back.
 
 ## Sources

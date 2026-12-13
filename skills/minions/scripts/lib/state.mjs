@@ -128,6 +128,7 @@ export class Board {
     this.oracle = null;
     this.memo = new Map();
     this.runIdx = { probe: new Map(), check: new Map(), batch: new Map() };
+    this.travelling = new Set();
   }
 
   // A page asks of each card and probe for its runs; scanning every recorded run for each of them took seconds on a long board.
@@ -163,6 +164,7 @@ export class Board {
     if (e.by === 'owner') this.ownerActs.push(e);
     const h = HANDLERS[e.do];
     if (h) h(this, e);
+    if (TURNS.has(e.do) && this.travelling.size) turnChanges(this, e);
   }
 
   create(kind, e, obj) {
@@ -917,8 +919,37 @@ export class Board {
     });
   }
 
+  // the changes that travel with cards to a requirement, not dropped: on their way first, then those in force
+  travellingOn(card) {
+    return [...this.travelling].map((id) => this.changes.get(id)).filter((ch) => ch && ch.on === card.id && !ch.dropped && !ch.applied).sort(byNo);
+  }
+
+  // a change on its way to a requirement, agreed or waiting for the owner's yes, and how far its cards are
+  onItsWay(card) {
+    return this.travellingOn(card).filter((ch) => !ch.inForce).map((ch) => ({ ch, agreed: changeAgreed(this, ch), ...changeCards(this, ch) }));
+  }
+
+  // the cards that build a change to a requirement's text still on its way are not cards of the text in force
+  buildingCards(card) {
+    return new Set(this.travellingOn(card).filter((ch) => !ch.inForce && ch.what !== 'new').flatMap((ch) => ch.cards));
+  }
+
+  // a criterion of the text in force that a change partly landed changes or takes away does not read not met meanwhile
+  changingCriteria(card) {
+    const out = new Map();
+    for (const w of this.onItsWay(card)) {
+      if (!w.landed.length || !w.ch.set || !('criteria' in w.ch.set)) continue;
+      const next = w.ch.set.criteria ?? [];
+      card.criteria.forEach((c, i) => {
+        if (!next.some((x) => x.text === c.text && x.by === c.by && (x.check ?? null) === (c.check ?? null)) && !out.has(i)) out.set(i, w);
+      });
+    }
+    return out;
+  }
+
   requirementStateOf(card) {
-    const cut = this.ledTo(card).filter((c) => c.mark !== 'dropped' && !isProposal(c));
+    const building = this.buildingCards(card);
+    const cut = this.ledTo(card).filter((c) => c.mark !== 'dropped' && !isProposal(c) && !building.has(c.id));
     const done = cut.filter((c) => this.isDone(c));
     const seen = cut.filter((c) => this.cardStatus(c).items.some((x) => x.ok && (x.type === 'probe' || x.c.by === 'run')));
     const earlier = cut.filter((c) => builtToEarlier(c, card));
@@ -1708,8 +1739,9 @@ export class Board {
     });
   }
 
+  // the changes that wait on someone: a change that travels with cards waits only for the owner's yes, and one that brings a new requirement waits as that requirement
   pendingChanges(on = null) {
-    return [...this.changes.values()].filter((ch) => !ch.applied && !ch.dropped && (on == null || ch.on === on)).sort(byNo);
+    return [...this.changes.values()].filter((ch) => !ch.applied && !ch.dropped && (on == null || ch.on === on) && !(ch.travels && (ch.what === 'new' || ch.inForce || changeAgreed(this, ch)))).sort(byNo);
   }
 
   pendingPrunings() {
@@ -2720,6 +2752,91 @@ function holdFor(from, to) {
   to.meanwhile = null;
 }
 
+// the writes after which a change that travels with cards may come into force, or drop with its last card
+const TURNS = new Set(['change', 'change.agree', 'change.cut', 'card.accept', 'card.add', 'card.mark', 'card.done', 'batch.land', 'batch.revert']);
+
+const workIn = (c) => !!(c.landed || c.done);
+
+export function changeCards(b, ch) {
+  const all = ch.cards.map((id) => b.cards.get(id)).filter(Boolean);
+  const live = all.filter((c) => c.mark !== 'dropped');
+  return { all, live, landed: live.filter(workIn) };
+}
+
+export function changeAgreed(b, ch) {
+  if (!ch.travels) return null;
+  if (ch.what !== 'new') return ch.agreed;
+  const req = b.cards.get(ch.on);
+  return req?.accepted ? { by: req.accepted.by, words: req.accepted.words ?? null, n: req.accepted.n, at: req.accepted.at ?? null } : null;
+}
+
+// The text in force turns in the write after which cutting is finished and every card of the change is in, and in no other:
+// the record then holds the text and the work that built it, or neither. What it replaced is kept, so a revert can turn it back.
+function turnChanges(b, e) {
+  for (const id of b.travelling) {
+    const ch = b.changes.get(id);
+    if (!ch || ch.dropped || ch.applied || ch.inForce) continue;
+    const req = b.cards.get(ch.on);
+    if (!req || req.mark === 'dropped') continue;
+    const { all, live, landed } = changeCards(b, ch);
+    if (!all.some(workIn) && (!live.length || ch.settle?.way === 'revert')) {
+      const last = (e.do === 'card.mark' ? all.find((c) => e.cards?.includes(c.id)) : null) ?? all.at(-1);
+      ch.dropped = { by: e.by, words: e.words ?? null, why: live.length ? 'its landed parts were reverted, as the owner chose when he dropped its card' : `its last card${last ? ` ${last.no}` : ''} was dropped while none of its cards had landed`, n: e.n, at: e.at, withCards: true };
+      b.travelling.delete(id);
+      continue;
+    }
+    if (ch.settle?.way === 'revert' || !changeAgreed(b, ch) || !ch.cut || !live.length || landed.length < live.length) continue;
+    turnIn(b, ch, req, live, e);
+  }
+}
+
+function turnIn(b, ch, req, live, e) {
+  ch.was = { parts: agreedParts(req), agreed: req.agreed, cutDone: req.cutDone ?? null, textN: req.textN ?? null, docN: req.docN ?? null };
+  ch.inForce = { by: e.by, do: e.do, batch: e.batch ?? null, n: e.n, at: e.at };
+  if (ch.what === 'edit' && ch.set) {
+    const was = agreedText(req);
+    const keys = AGREED_PARTS.filter((k) => k in ch.set);
+    setCard(req, ch.set);
+    if ('doc' in ch.set) req.docN = e.n;
+    const own = new Set(live.map((c) => c.id));
+    for (const c of b.cards.values()) {
+      if (own.has(c.id)) {
+        if (c.builtTo?.[req.id]) delete c.builtTo[req.id];
+        continue;
+      }
+      if (c.mark === 'dropped' || !c.from_cards.includes(req.id) || c.id === req.id || !(c.landed || c.done || b.inOpenBatch(c))) continue;
+      c.builtTo ??= {};
+      if (!c.builtTo[req.id]) c.builtTo[req.id] = { text: was, n: e.n };
+    }
+    if (agreedText(req) !== was) {
+      pinAgreed(req, { by: changeAgreed(b, ch).by, n: e.n, at: e.at, tests: OWN_TESTS }, true, keys);
+      req.textN = e.n;
+    }
+  }
+  req.cutDone = ch.cut;
+}
+
+// a revert of a landing that brought a card of a change in force takes the change out of force in the revert's own write
+function turnBack(b, batch, e) {
+  for (const id of b.travelling) {
+    const ch = b.changes.get(id);
+    if (!ch?.inForce || !ch.cards.some((c) => batch.active.includes(c))) continue;
+    const req = b.cards.get(ch.on);
+    if (req && ch.was) {
+      if (ch.what === 'edit' && ch.set) {
+        setCard(req, ch.was.parts);
+        req.agreed = ch.was.agreed;
+        req.textN = ch.was.textN;
+        req.docN = ch.was.docN;
+      }
+      req.cutDone = ch.was.cutDone;
+    }
+    ch.outs.push({ ...ch.inForce, out: { batch: batch.id, by: e.by, n: e.n, at: e.at } });
+    ch.inForce = null;
+    ch.was = null;
+  }
+}
+
 const HANDLERS = {
   init(b, e) {
     b.init = { goal: e.goal, target: e.target, mode: e.mode, loop: e.loop, commit: e.commit ?? null, at: e.at, n: e.n };
@@ -2902,6 +3019,17 @@ const HANDLERS = {
       c.markAt = e.at;
       c.markN = e.n;
     }
+    const ch = e.settle ? b.changes.get(e.settle.change) : null;
+    if (ch?.travels && !ch.dropped && !ch.inForce && ['narrow', 'revert'].includes(e.settle.way)) {
+      ch.settle = { way: e.settle.way, cards: [...(e.cards ?? [])], by: e.by, words: e.words ?? null, n: e.n, at: e.at };
+      const set = e.settle.way === 'narrow' && e.settle.set && typeof e.settle.set === 'object' ? e.settle.set : null;
+      const req = set ? b.cards.get(ch.on) : null;
+      if (set && ch.what === 'edit' && ch.set) ch.set = { ...ch.set, ...set };
+      else if (set && ch.what === 'new' && req) {
+        setCard(req, set);
+        pinAgreed(req, e, true, AGREED_PARTS.filter((k) => k in set));
+      }
+    }
   },
   'card.rank'(b, e) {
     const c = b.cards.get(e.card);
@@ -2985,7 +3113,27 @@ const HANDLERS = {
     b.branchSettings.set(e.on, { on: e.on, setting: e.setting, by: e.by, words: e.words ?? null, n: e.n, at: e.at });
   },
   change(b, e) {
-    b.create('change', e, { what: e.what, on: e.on ?? null, set: e.set ?? null, base: e.base ?? null, argv: Array.isArray(e.argv) ? e.argv.map(String) : null, summary: e.summary ?? '', touched: e.touched ?? null, rules: Array.isArray(e.rules) ? e.rules : [], scope: Array.isArray(e.scope) ? e.scope : [], owner: !!e.owner, applied: null, dropped: null });
+    const cards = Array.isArray(e.cards) ? [...new Set(e.cards)] : [];
+    const travels = cards.length > 0;
+    b.create('change', e, { what: e.what, on: e.on ?? null, set: e.set ?? null, base: e.base ?? null, argv: Array.isArray(e.argv) ? e.argv.map(String) : null, summary: e.summary ?? '', touched: e.touched ?? null, rules: Array.isArray(e.rules) ? e.rules : [], scope: Array.isArray(e.scope) ? e.scope : [], owner: !!e.owner, applied: null, dropped: null,
+      travels, cards, cut: travels ? { by: e.by, note: 'filed with its cards', n: e.n, at: e.at } : null, agreed: travels && e.by === 'owner' ? { by: e.by, words: e.words ?? null, n: e.n, at: e.at } : null, inForce: null, outs: [], settle: null, was: null });
+    if (travels) b.travelling.add(e.id);
+  },
+  'change.agree'(b, e) {
+    const ch = b.changes.get(e.change);
+    if (ch?.travels && !ch.dropped && !ch.agreed) ch.agreed = { by: e.by, words: e.words ?? null, n: e.n, at: e.at };
+  },
+  'change.cut'(b, e) {
+    const ch = b.changes.get(e.change);
+    if (ch?.travels && !ch.dropped && !ch.inForce) ch.cut = e.open ? null : { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
+  },
+  'change.join'(b, e) {
+    const ch = b.changes.get(e.change);
+    if (!ch?.travels || ch.dropped || ch.inForce) return;
+    const fresh = (e.cards ?? []).filter((id) => !ch.cards.includes(id));
+    if (!fresh.length) return;
+    ch.cards.push(...fresh);
+    ch.cut = null;
   },
   'change.apply'(b, e) {
     const ch = b.changes.get(e.change);
@@ -2994,6 +3142,7 @@ const HANDLERS = {
   'change.drop'(b, e) {
     const ch = b.changes.get(e.change);
     if (ch && !ch.applied && !ch.dropped) ch.dropped = { by: e.by, words: e.words ?? null, why: e.why ?? null, n: e.n, at: e.at };
+    if (ch && !ch.inForce) b.travelling.delete(ch.id);
   },
   sift(b, e) {
     if (e.on == null) return;
@@ -3377,6 +3526,7 @@ const HANDLERS = {
         backInReady(b, c);
       }
     }
+    turnBack(b, batch, e);
   },
   'batch.keep'(b, e) {
     const batch = b.batches.get(e.batch);

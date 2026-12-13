@@ -2,7 +2,7 @@ import { NEXT } from './store.mjs';
 import { parseArgs } from './args.mjs';
 import { Ctx } from './context.mjs';
 import { criterionText } from './input.mjs';
-import { agreedText, OWN_TESTS } from './state.mjs';
+import { agreedText, OWN_TESTS, changeCards, changeAgreed } from './state.mjs';
 import { Refusal, UsageError, hasWords, cut, plural, localDay, lineDiff } from './util.mjs';
 import * as B from './cmd-board.mjs';
 import * as R from './requirements.mjs';
@@ -131,19 +131,56 @@ export function partsText(keys) {
   return named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${named.at(-1)}` : named[0];
 }
 
-export function proposeChange(ctx, { what, on, set, base, argv, rules, scope, owner, summary }) {
+export function proposeChange(ctx, { what, on, set, base, argv, rules, scope, owner, summary, cards, also = [] }) {
   const b = ctx.board();
   const t = touchOf(b, { what, on, rules, scope });
-  const [e] = ctx.append([{ do: 'change', no: NEXT, what, on, set, base, argv, summary, touched: touchJson(b, t).counts, ...(rules?.length ? { rules } : {}), ...(scope?.length ? { scope } : {}), ...(owner ? { owner: true } : {}) }]);
+  const [e] = ctx.append([{ do: 'change', no: NEXT, what, on, set, base, argv, summary, touched: touchJson(b, t).counts, ...(rules?.length ? { rules } : {}), ...(scope?.length ? { scope } : {}), ...(owner ? { owner: true } : {}), ...(cards?.length ? { cards } : {}) }, ...also]);
   const nb = ctx.board();
   const ch = nb.changes.get(e.id);
-  ctx.out(`C${ch.no} proposed: ${summary}. Nothing of it holds until it is applied: the earlier text holds meanwhile`);
+  if (ch.travels) ctx.out(`C${ch.no} filed: ${summary}, ${travelsWith(nb, ch)}. ${FORCE_TEXT}; the earlier text holds meanwhile, and it is what reviewers, proofs and findings read`);
+  else ctx.out(`C${ch.no} proposed: ${summary}. Nothing of it holds until it is applied: the earlier text holds meanwhile`);
   touchLines(nb, t).forEach((l) => ctx.out(l));
   ctx.out(`C${ch.no} touches ${countsText(t)}`);
   candidateLines(nb, candidatesOf(nb, ch)).forEach((l) => ctx.out(l));
   siftChange(ctx, ch, ch.what === 'edit' ? ['It would read:', ...editDiff(nb, ch)] : []).forEach((l) => ctx.out(l));
-  ctx.out(nextLine(ctx, ch));
+  ctx.out(ch.travels ? travelNext(ctx, nb, ch) : nextLine(ctx, ch));
   return ch;
+}
+
+// A change that travels with cards is agreed by the owner's yes and comes into force by itself, in the write after which its cutting is finished and its last card is in.
+export const FORCE_TEXT = 'It comes into force by itself, in the write after which cutting it is finished and every card of it has landed';
+
+const nosOf = (cards) => cards.map((c) => c.no).join(' ');
+
+export function travelsWith(b, ch) {
+  const { live } = changeCards(b, ch);
+  return `travelling with card${live.length === 1 ? '' : 's'} ${nosOf(live) || '(none left)'}`;
+}
+
+// how far a change that travels with cards is: k of n landed, cutting, the owner's yes
+export function travelState(b, ch) {
+  const { live, landed } = changeCards(b, ch);
+  const agreed = changeAgreed(b, ch);
+  const req = b.cards.get(ch.on);
+  if (ch.dropped) return `dropped${ch.dropped.why ? `: ${ch.dropped.why}` : ''}: the earlier text holds`;
+  if (ch.inForce) return `in force since ${localDay(ch.inForce.at)}: requirement ${req?.no} reads its text, and it is proven as a requirement is delivered`;
+  const parts = [`${landed.length} of ${live.length} card${live.length === 1 ? '' : 's'} landed${landed.length < live.length ? ` (waits for ${nosOf(live.filter((c) => !landed.includes(c)))})` : ''}`];
+  parts.push(ch.cut ? 'cutting finished' : 'cutting not finished');
+  if (!agreed) parts.push(ch.what === 'new' ? `waits for the owner's yes on requirement ${req?.no}` : "waits for the owner's yes");
+  if (ch.settle?.way === 'revert') parts.push(`the owner dropped card ${ch.settle.cards.map((id) => b.cards.get(id)?.no).join(' ')} and chose to revert what landed: it never comes into force, and it drops once its landed parts are reverted`);
+  return `on its way: ${parts.join(', ')}`;
+}
+
+function travelNext(ctx, b, ch) {
+  const label = `C${ch.no}`;
+  if (changeAgreed(b, ch)) return `agreed by the owner: on its way; ${ctx.m} show ${label} says how far it is`;
+  if (ch.what === 'new') return `next: the owner's yes on requirement ${b.cards.get(ch.on)?.no} agrees it with its cards: ${ctx.cmd(`accept ${b.cards.get(ch.on)?.no} --words "<his exact words>"`)}; or ${ctx.cmd(`change drop ${label} --why "…"`)}`;
+  return `next: one question to the owner with what it changes; his yes agrees it: ${ctx.cmd(`change agree ${label} --words "<his exact words>"`)}; or ${ctx.cmd(`change drop ${label} --why "…"`)}`;
+}
+
+// the cards a change is on its way with, by the card: a card may build one change at a time
+export function changesOfCard(b, card) {
+  return [...b.travelling].map((id) => b.changes.get(id)).filter((ch) => ch && !ch.dropped && !ch.inForce && ch.cards.includes(card.id));
 }
 
 export function waitsAsProposal(ctx, ch) {
@@ -152,7 +189,8 @@ export function waitsAsProposal(ctx, ch) {
   return t.under ? t : null;
 }
 
-function stateText(ch) {
+function stateText(ch, b = null) {
+  if (ch.travels && b) return travelState(b, ch);
   if (ch.applied) return `applied by ${ch.applied.by}${ch.applied.words ? ` ("${ch.applied.words}")` : ''}${ch.applied.keeps ? `, as altering nothing the owner gets: ${ch.applied.note}` : ''} on ${localDay(ch.applied.at)}`;
   if (ch.dropped) return `dropped by ${ch.dropped.by}${ch.dropped.words ? ` ("${ch.dropped.words}")` : ''} on ${localDay(ch.dropped.at)}${ch.dropped.why ? `: ${ch.dropped.why}` : ''}: the earlier text holds`;
   return 'proposed: it waits, and the earlier text holds';
@@ -167,28 +205,47 @@ function editDiff(b, ch) {
 
 export function changeLines(ctx, ch) {
   const b = ctx.board();
-  const out = [`C${ch.no} · a change above: ${ch.summary}`];
+  const out = [`C${ch.no} · a change ${ch.travels ? `that travels with cards: ${ch.summary}, ${travelsWith(b, ch)}` : `above: ${ch.summary}`}`];
   out.push(`by ${ch.by}${ch.words ? ` ("${ch.words}")` : ''} on ${localDay(ch.at)}`);
-  out.push(stateText(ch));
+  out.push(stateText(ch, b));
+  if (ch.travels) {
+    const agreed = changeAgreed(b, ch);
+    if (agreed) out.push(`agreed by ${agreed.by}${agreed.words ? ` ("${agreed.words}")` : ''}${agreed.at ? ` on ${localDay(agreed.at)}` : ''}`);
+    if (!ch.inForce && !ch.dropped) out.push(`${FORCE_TEXT}; until then the earlier text holds`);
+    for (const o of ch.outs) out.push(`in force from ${localDay(o.at)}, out of force on ${localDay(o.out.at)}: B${b.batches.get(o.out.batch)?.no} that brought a card of it was reverted`);
+  }
   if (ch.what === 'edit') {
     const diff = editDiff(b, ch);
     if (diff.length) out.push('it would read:', ...diff.slice(0, 40).map((l) => `  ${l}`));
   }
-  if (!ch.applied && !ch.dropped) {
+  if (!ch.applied && !ch.dropped && !ch.inForce) {
     const t = touchOf(b, ch);
-    out.push(...touchLines(b, t), `C${ch.no} touches ${countsText(t)}`, ...candidateLines(b, candidatesOf(b, ch)), nextLine(ctx, ch));
+    out.push(...touchLines(b, t), `C${ch.no} touches ${countsText(t)}`, ...candidateLines(b, candidatesOf(b, ch)), ch.travels ? travelNext(ctx, b, ch) : nextLine(ctx, ch));
   } else if (ch.touched) out.push(`when proposed it touched ${countsText({ requirements: { length: ch.touched.requirements }, inWork: { length: ch.touched.inWork }, checks: { length: ch.touched.checks }, other: ch.touched.other ?? 0 })}`);
   out.push(...siftedLines(b, ch.id));
   return out;
 }
 
+function travelJson(b, ch) {
+  const { live, landed } = changeCards(b, ch);
+  const agreed = changeAgreed(b, ch);
+  return {
+    cards: live.map((c) => c.no), landed: landed.map((c) => c.no), cut: ch.cut ? { by: ch.cut.by, note: ch.cut.note, at: ch.cut.at } : null,
+    agreed: agreed ? { by: agreed.by, words: agreed.words ?? null, at: agreed.at ?? null } : null,
+    inForce: ch.inForce ? { at: ch.inForce.at, by: ch.inForce.by } : null,
+    outs: ch.outs.map((o) => ({ in: o.at, out: o.out.at, batch: `B${b.batches.get(o.out.batch)?.no}` })),
+    settle: ch.settle ? { way: ch.settle.way, cards: ch.settle.cards.map((id) => b.cards.get(id)?.no), by: ch.settle.by, words: ch.settle.words } : null,
+  };
+}
+
 export function changeJson(b, ch) {
-  const open = !ch.applied && !ch.dropped;
+  const open = !ch.applied && !ch.dropped && !ch.inForce;
   return {
     label: `C${ch.no}`, what: ch.what, summary: ch.summary, by: ch.by, day: localDay(ch.at), at: ch.at,
     on: ch.what === 'lift' ? b.label(ch.on) : ch.on?.startsWith?.('tag:') ? { tag: ch.on.slice(4) } : ch.on ? { card: b.cards.get(ch.on)?.no ?? null } : null,
     rules: (ch.rules ?? []).map((id) => b.label(id)),
-    state: ch.applied ? 'applied' : ch.dropped ? 'dropped' : 'proposed',
+    state: ch.applied ? 'applied' : ch.dropped ? 'dropped' : ch.inForce ? 'in force' : ch.travels && changeAgreed(b, ch) ? 'on its way' : 'proposed',
+    ...(ch.travels ? { travels: travelJson(b, ch) } : {}),
     applied: ch.applied, dropped: ch.dropped,
     owner: !keepable(ch),
     diff: ch.what === 'edit' ? editDiff(b, ch) : null,
@@ -200,7 +257,7 @@ export function changeJson(b, ch) {
 }
 
 export function changeRow(b, ch) {
-  const t = !ch.applied && !ch.dropped ? `touches ${countsText(touchOf(b, ch))}` : ch.applied ? 'applied' : 'dropped';
+  const t = ch.travels ? `${travelsWith(b, ch)} · ${travelState(b, ch)}` : !ch.applied && !ch.dropped ? `touches ${countsText(touchOf(b, ch))}` : ch.applied ? 'applied' : 'dropped';
   return { line: `C${ch.no} · ${cut(ch.summary, 100)} · ${t}`, json: changeJson(b, ch) };
 }
 
@@ -247,6 +304,10 @@ export function staleLine(ctx, above, stale) {
 
 function cmdApply(ctx, ch) {
   const label = `C${ch.no}`;
+  if (ch.travels) {
+    const b = ctx.board();
+    throw new Refusal(`${label} travels with cards and is never applied: ${FORCE_TEXT.replace(/^It/, 'it')}; ${travelState(b, ch)}; ${NONE}`, changeAgreed(b, ch) ? ctx.cmd(`show ${label}`) : travelNext(ctx, b, ch).replace(/^next: /, 'do: '));
+  }
   const note = ctx.args.get('note');
   let keeps = false;
   if (!ctx.isOwner) {
@@ -267,27 +328,47 @@ function cmdApply(ctx, ch) {
 function cmdDrop(ctx, ch) {
   const label = `C${ch.no}`;
   const why = ctx.args.get('why');
+  if (ch.travels) {
+    const b = ctx.board();
+    const { live, landed } = changeCards(b, ch);
+    if (landed.length) throw new Refusal(`${label} is partly in the product: ${landed.length} of ${live.length} of its cards landed (${nosOf(landed)}), so dropping it would leave work no promise describes; ${NONE}`, `do: the owner chooses one of two ways as he drops its cards still open (${nosOf(live.filter((c) => !landed.includes(c))) || 'none'}): narrow the promise to what landed, or revert what landed: ${ctx.cmd(`drop ${live.find((c) => !landed.includes(c))?.no ?? '<card>'} --why "…" --words "<his exact words>" --narrow --replace-c "<each criterion as it reads with what landed>"`)}, or ${ctx.cmd(`drop ${live.find((c) => !landed.includes(c))?.no ?? '<card>'} --why "…" --words "<his exact words>" --revert`)}`);
+    if (changeAgreed(b, ch)) ctx.requireOwner(`dropping ${label}, which he agreed`);
+  }
   if (!ctx.isOwner && (why == null || !hasWords(why))) throw new UsageError(`dropping ${label} needs --why`, ctx.retry('--why "…"', { drop: ['why'] }));
   if (!ctx.isOwner && !ctx.isSession && ctx.who.by !== ch.by) throw new Refusal(`${label} was proposed by ${ch.by}: it, the session or the owner drops it; ${NONE}`, ctx.cmd(`show ${label}`));
   ctx.append([{ do: 'change.drop', change: ch.id, why: why ?? undefined }]);
   ctx.out(`${label} dropped: the earlier text holds`);
 }
 
+function cmdAgree(ctx, ch) {
+  const label = `C${ch.no}`;
+  const b = ctx.board();
+  if (!ch.travels) throw new Refusal(`${label} travels with no card: it is applied, not agreed`, ctx.cmd(`change apply ${label} --words "<his exact words>"`));
+  if (ch.what === 'new') throw new Refusal(`${label} brings requirement ${b.cards.get(ch.on)?.no}: the owner's yes on that requirement agrees it with its cards; ${NONE}`, ctx.cmd(`accept ${b.cards.get(ch.on)?.no} --words "<his exact words>"`));
+  if (changeAgreed(b, ch)) throw new Refusal(`${label} is agreed already: ${travelState(b, ch)}`, ctx.cmd(`show ${label}`));
+  ctx.requireOwner(`agreeing ${label}, a change to what a requirement promises`);
+  ctx.append([{ do: 'change.agree', change: ch.id }]);
+  const nb = ctx.board();
+  const now = nb.changes.get(ch.id);
+  ctx.out(`${label} agreed: ${now.inForce ? `in force now: requirement ${nb.cards.get(now.on)?.no} reads its text` : `${travelState(nb, now)}; ${FORCE_TEXT.replace(/^It/, 'it')}`}`);
+}
+
 export function cmdChange(ctx) {
   const [verb, label, ...rest] = ctx.args.pos;
   const b = ctx.board();
   if (!verb || verb === 'list') {
-    const list = ctx.args.bool('all') ? [...b.changes.values()].sort((x, y) => x.no - y.no) : b.pendingChanges();
+    const list = ctx.args.bool('all') ? [...b.changes.values()].sort((x, y) => x.no - y.no) : [...new Set([...b.pendingChanges(), ...[...b.travelling].map((id) => b.changes.get(id)).filter((ch) => ch && !ch.dropped && !ch.inForce)])].sort((x, y) => x.no - y.no);
     const rows = list.map((ch) => changeRow(b, ch));
     if (ctx.json) return rows.map((r) => r.json);
     if (!rows.length) ctx.out(ctx.args.bool('all') ? 'no change above was ever proposed' : 'no change above waits');
     rows.forEach((r) => ctx.out(r.line));
     return;
   }
-  if (!['apply', 'drop'].includes(verb)) throw new UsageError(`change takes apply or drop, got ${verb}`, `${ctx.m} change apply <C> --words "…"   or   ${ctx.m} change drop <C> --why "…"`);
+  if (!['apply', 'drop', 'agree'].includes(verb)) throw new UsageError(`change takes apply, agree or drop, got ${verb}`, `${ctx.m} change apply <C> --words "…"   or   ${ctx.m} change agree <C> --words "…"   or   ${ctx.m} change drop <C> --why "…"`);
   if (!label || rest.length) throw new UsageError(`change ${verb} needs one change`, `${ctx.m} change ${verb} <C>`);
   const ch = ctx.resolve(label, ['change']);
-  if (ch.applied || ch.dropped) throw new Refusal(`C${ch.no} is ${ch.applied ? 'applied' : 'dropped'} already: ${stateText(ch)}`, ctx.cmd(`show C${ch.no}`));
+  if (ch.applied || ch.dropped || ch.inForce) throw new Refusal(`C${ch.no} is ${ch.applied ? 'applied' : ch.dropped ? 'dropped' : 'in force'} already: ${stateText(ch, b)}`, ctx.cmd(`show C${ch.no}`));
   if (verb === 'apply') return cmdApply(ctx, ch);
+  if (verb === 'agree') return cmdAgree(ctx, ch);
   return cmdDrop(ctx, ch);
 }
