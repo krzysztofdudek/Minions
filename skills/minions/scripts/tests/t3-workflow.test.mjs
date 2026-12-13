@@ -265,7 +265,7 @@ test('t3-workflow: the engine raises a worker as a workflow step, gets its reply
   assert.equal(end[0].text, 'reported B1');
   assert.match(end[0].title, /^completed · thread workflow:run-minions-/);
   const [ad] = of(e, 'batch.adopt');
-  assert.match(ad.branch, /^t3\/run-minions-/);
+  assert.equal(ad.branch, 'make-it');
   assert.ok(!fs.existsSync(ad.worktree), 'the adopted worktree goes with the landing');
   assert.equal(git(e.dir, 'branch', '--list', ad.branch), '');
   const watch = path.join(e.dir, '.minions', 'local', 't3-watch');
@@ -397,7 +397,7 @@ test('t3-workflow: cancelling a batch whose worker\'s run has ended while its th
   assert.match(out, /^B1 cancelled: cards 1 back in Ready$/m);
   assert.doesNotMatch(out, /^A1 stopped/m);
   assert.match(out, /^A1 is not stopped: .* its thread still works, .* stop its thread in T3; A1 ends when the thread does$/m);
-  assert.match(out, /^the worktree .* and the branch t3\/run-minions-.* stay: B1 still has A1 at work; /m);
+  assert.match(out, /^the worktree .* and the branch make-it stay: B1 still has A1 at work; /m);
   assert.equal(of(e, 'batch.cancel').length, 1);
   assert.equal(e.json(['show', '1']).column, 'ready');
   assert.ok(!t.calls().some((c) => c[1] === 'cancel'), 'a run that has ended is not cancelled');
@@ -786,7 +786,8 @@ test('t3-workflow: the T3 checkout of an ended agent stays while an open batch c
   assert.ok(fs.existsSync(wt), 'SETUP: the dirty checkout stays when its agent ends');
   fs.rmSync(path.join(wt, 'notes.txt'));
   e.ok(['brief', 'B1'], { cwd: wt });
-  assert.equal(e.json(['show', 'B1']).branch, `t3/run-${key}`, 'SETUP: the open batch carries the branch of the checkout');
+  const name = e.json(['show', 'B1']).branch;
+  assert.equal(name, 'make-it', 'SETUP: the open batch carries the branch of the checkout, under the name of its work');
   e.ok(['engine', 'on', '--words', 'go on']);
   e.ok(['engine', 'off', '--words', 'by hand']);
   assert.ok(fs.existsSync(wt), 'the checkout of the open batch stays');
@@ -796,7 +797,7 @@ test('t3-workflow: the T3 checkout of an ended agent stays while an open batch c
   e.ok(['engine', 'on', '--words', 'go on again']);
   e.ok(['engine', 'off', '--words', 'by hand']);
   assert.equal(fs.existsSync(wt), false, 'the checkout goes once the batch has ended');
-  assert.equal(git(e.dir, 'branch', '--list', `t3/run-${key}`), '', 'its branch goes with it');
+  assert.equal(git(e.dir, 'branch', '--list', name), '', 'its branch goes with it');
 }));
 
 test('t3-workflow: a T3 checkout holding a commit that exists nowhere else stays through every sweep, also when T3 no longer has its thread, and health names it', withEnv({}, async (e) => {

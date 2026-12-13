@@ -96,6 +96,35 @@ test('bring: the first brief adopts a fitting checkout; report lands from there 
   assert.doesNotMatch(e.ok(['doctor']), /worktree of no open batch/);
 }));
 
+test('bring: a checkout whose branch speaks of the board gets the name of its work at the first brief, and the report lands under that name', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--words', 'w']);
+  e.ok(['dispatch', '1', '--bring']);
+  const wt = own(e, 'run-minions-brief-b1');
+  const out = e.ok(['brief', 'B1'], { cwd: wt });
+  assert.ok(out.includes(`B1 lives here now: ${wt}, on branch make-it`), out);
+  assert.ok(out.includes(`Work only in ${wt}, on branch make-it.`), out);
+  assert.equal(git(wt, 'branch', '--show-current'), 'make-it');
+  assert.equal(git(e.dir, 'branch', '--list', 'run-minions-brief-b1'), '');
+  assert.equal(of(e, 'batch.adopt')[0].branch, 'make-it');
+  commitFile(wt, 'made.txt', 'x\n', 'Make it');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.doesNotMatch(git(e.dir, 'log', '--format=%B', 'main'), /minions/i);
+  assert.deepEqual(branches(e), ['main']);
+  assert.equal(e.json(['show', '1']).column, 'done');
+}));
+
+test('bring: a branch a remote already holds keeps its name at the first brief', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--words', 'w']);
+  e.ok(['dispatch', '1', '--bring']);
+  const wt = own(e, 'run-minions-brief-b1');
+  git(e.dir, 'update-ref', 'refs/remotes/origin/run-minions-brief-b1', 'main');
+  assert.ok(e.ok(['brief', 'B1'], { cwd: wt }).includes(`B1 lives here now: ${wt}, on branch run-minions-brief-b1`));
+  assert.equal(git(wt, 'branch', '--show-current'), 'run-minions-brief-b1');
+  assert.equal(of(e, 'batch.adopt')[0].branch, 'run-minions-brief-b1');
+}));
+
 test('bring: a checkout that does not fit is refused with what is wrong; a second checkout is not adopted', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--words', 'w']);
@@ -284,7 +313,7 @@ test('bring: with dispatch.bring the engine starts the runner in {repo} with {re
   const open = of(e, 'batch.open')[0];
   assert.equal(open.bring, true);
   const [ad] = of(e, 'batch.adopt');
-  assert.match(ad.branch, /^platform-B1-/);
+  assert.equal(ad.branch, 'make-it');
   assert.equal(reviewer.cwd, e.dir);
   assert.equal(reviewer.ref, ad.branch);
   assert.equal(reviewer.title, 'V1 - reviewer r1');
