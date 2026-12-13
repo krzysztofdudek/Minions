@@ -22,7 +22,7 @@ test('requirements export writes one file per requirement; an import files an ed
   assert.match(e.ok(['requirements', 'export', dir]), /^exported 2 requirements to .*: 2 written, 0 unchanged$/m);
   const two = path.join(dir, '2 the total adds the lines.md');
   assert.equal(fs.readFileSync(two, 'utf8'), [
-    '---', 'no: 2', 'title: the total adds the lines', 'stage: agreed', 'parent: 1', '---',
+    '---', 'no: 2', `board: ${e.events().find((x) => x.do === 'init').loop}`, 'title: the total adds the lines', 'stage: agreed', 'parent: 1', '---',
     '', '## For the owner', '', 'The total is the sum of the lines.',
     '', '## Criteria', '', '- [owner] every total is the sum of its lines',
     '', '## Quotes', '', '- jira:ABC-1#3 · The total adds the lines.', '',
@@ -75,7 +75,7 @@ test('an import refuses files that disagree with the board in a way it cannot se
   const before = e.events().length;
   const r = e.run(['requirements', 'import', dir]);
   assert.notEqual(r.code, 0, r.all);
-  assert.match(r.out, /^2 the total adds the lines\.md:4: colour is no header key/m);
+  assert.match(r.out, /^2 the total adds the lines\.md:5: colour is no header key/m);
   assert.match(r.out, /^loose\.md: parent 9 is no requirement on the board/m);
   assert.match(r.out, /^loose\.md: a new requirement needs its line for the owner/m);
   assert.match(r.all, /the files and the board disagree in 3 places the import cannot settle; nothing is recorded/);

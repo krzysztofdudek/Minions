@@ -1,0 +1,154 @@
+import { NEXT } from './store.mjs';
+import { KINDS, CLASSES, normDoc } from './cmd-board.mjs';
+import { DIFFICULTIES } from './agents.mjs';
+import { parseCriterion } from './input.mjs';
+import { OWN_TESTS } from './state.mjs';
+import { Refusal, plural } from './util.mjs';
+
+const NONE = 'nothing is recorded';
+const REQUIREMENT_STAGES = ['proposed', 'agreed', 'delivered', 'stale', 'pruned'];
+const CARD_STAGES = ['ideas', 'ready', 'doing', 'owner'];
+const AGREED = ['agreed', 'delivered', 'stale', 'ready', 'doing'];
+const MORE = ['in consideration', 'parked'];
+
+function stageOf(f) {
+  const [base, ...more] = String(f.stage ?? (f.card ? 'ideas' : 'proposed')).split(',').map((s) => s.trim()).filter(Boolean);
+  return { base, considering: more.includes('in consideration'), parked: more.includes('parked'), unknown: more.filter((m) => !MORE.includes(m)) };
+}
+
+// a file's quotes as the record holds them: one per source and point, a gone point's lines left behind with the point
+function quoteGroups(f, land) {
+  const out = new Map();
+  for (const q of f.quotes) {
+    if (q.gone) continue;
+    const k = `${q.ref}\0${q.point ?? 0}`;
+    const g = out.get(k) ?? out.set(k, { ref: q.ref, point: q.point, lines: [] }).get(k);
+    if (!g.lines.some((x) => x.n === q.n)) g.lines.push(q);
+  }
+  return [...out.values()].map((g) => {
+    const lines = g.lines.sort((x, y) => x.n - y.n);
+    const point = g.point ? { point: g.point, pointText: parseCriterion(f.criteria[g.point - 1], land).c.text } : {};
+    return { ref: g.ref, lines: lines.map((q) => q.n), text: lines.map((q) => q.text), ...point };
+  });
+}
+
+function check(ctx, b, all, old, here) {
+  const errors = [];
+  const key = (no) => `board:${old}#${no}`;
+  const byNo = new Map(all.filter((f) => f.no != null).map((f) => [f.no, f]));
+  const known = (n) => byNo.get(n) ?? here.get(key(n)) ?? null;
+  const isRequirement = (x) => (x.card === undefined ? x.kind === 'requirement' : !x.card);
+  for (const f of all) {
+    if (f.errors.length) continue;
+    if (f.no == null) {
+      errors.push(`${f.name}: it has no number: a move brings the files an export wrote, and a new requirement is filed on this board after it`);
+      continue;
+    }
+    if (f.board !== old) errors.push(`${f.name}: ${f.board ? `board: ${f.board} is not the board the other files come from` : 'it names no board'}: export the board it comes from again`);
+    const s = stageOf(f);
+    const stages = f.card ? CARD_STAGES : REQUIREMENT_STAGES;
+    if (!stages.includes(s.base) || s.unknown.length) errors.push(`${f.name}: stage: ${f.stage} is no stage of ${f.card ? 'an open card' : 'a requirement'}: ${stages.join(', ')}, then ", in consideration" or ", parked"`);
+    if (f.card && (f.kind === 'requirement' || !KINDS.includes(f.kind))) errors.push(`${f.name}: kind: ${f.kind} is no kind of an open card: task, defect or idea`);
+    if (f.class && !CLASSES.includes(f.class)) errors.push(`${f.name}: class: ${f.class} is routine, standard or critical`);
+    if (f.difficulty && !DIFFICULTIES.includes(f.difficulty)) errors.push(`${f.name}: difficulty: ${f.difficulty} is ${DIFFICULTIES.join(', ')}`);
+    for (const p of f.parents) {
+      const to = known(p);
+      if (!to) errors.push(`${f.name}: parent ${p} is in no file of the folder and was not moved here before: export the board it comes from again`);
+      else if (!f.card && !isRequirement(to)) errors.push(`${f.name}: parent ${p} is an open card, and a requirement hangs only under requirements`);
+    }
+    for (const k of ['after', 'related', 'cause']) {
+      for (const n of f[k]) if (!known(n)) errors.push(`${f.name}: ${k} ${n} is in no file of the folder and was not moved here before: export the board it comes from again`);
+    }
+    for (const q of f.quotes) if (q.point != null && !q.gone && (q.point < 1 || q.point > f.criteria.length)) errors.push(`${f.name}:${q.line}: point ${q.point} is no point of the requirement: it has ${f.criteria.length ? `points 1 to ${f.criteria.length}` : 'no numbered point'}`);
+    for (const tag of new Set(f.tags)) {
+      const closed = [tag, ...b.tagAncestors(tag)].find((t) => b.series.get(t)?.state === 'closed');
+      if (closed) errors.push(`${f.name}: ${closed === tag ? `the tag ${tag} is closed on this board` : `the tag ${tag} stands under ${closed}, which is closed on this board`}, so nothing can be filed under it: reopen it (${ctx.cmd(`tag ${closed} --reopen --words "<the owner's exact words>"`)}) or take the tag off the file`);
+    }
+  }
+  return errors;
+}
+
+// The files of another board's export: every requirement and open card in them is filed here in one write, under this board's numbers, with the links between them and the stage it had there.
+export function cmdMove(ctx, dir, read, from) {
+  const dry = ctx.args.bool('dry');
+  const b = ctx.board();
+  const all = [...read.files, ...read.cards];
+  const old = from.length === 1 ? from[0] : null;
+  const errors = [...read.errors];
+  if (!old) errors.push(`the files come from ${from.length} boards (${from.join(', ')}): a move brings the export of one board`);
+  const key = (no) => `board:${old}#${no}`;
+  const here = new Map([...b.cards.values()].filter((c) => old && String(c.imported ?? '').startsWith(`board:${old}#`)).map((c) => [c.imported, c]));
+  if (old) errors.push(...check(ctx, b, all, old, here));
+  if (errors.length) {
+    if (ctx.json) return { dir, from: old, errors, recorded: false };
+    errors.forEach((l) => ctx.out(l));
+    throw new Refusal(`the files cannot move onto this board in ${plural(errors.length, 'place')}; ${NONE}, here and on the board they came from`, `do: mend the files named above, then ${ctx.retry()}`);
+  }
+  const land = b.config.landCheck();
+  const order = (x, y) => Number(x.card) - Number(y.card) || x.no - y.no;
+  const plan = all.filter((f) => !here.has(key(f.no))).sort(order).map((f) => {
+    const s = stageOf(f);
+    const waits = !!f.change && AGREED.includes(s.base);
+    const pruned = s.base === 'pruned';
+    return { f, agreed: AGREED.includes(s.base) && !waits, considering: s.considering || waits || pruned, parked: s.parked, owner: s.base === 'owner', doing: s.base === 'doing', waits, pruned };
+  });
+  const kept = all.length - plan.length;
+  const requirements = plan.filter((p) => !p.f.card).length;
+  const counts = `${plural(requirements, 'requirement')} and ${plural(plan.length - requirements, 'open card')}`;
+  const stage = (p) => [p.owner ? "the owner's own task" : p.agreed ? (p.f.card ? 'in Ready' : 'agreed') : p.f.card ? 'an idea' : 'proposed', p.considering ? 'in consideration' : null, p.parked ? 'parked' : null].filter(Boolean).join(', ');
+  const notes = [
+    ...(kept ? [`already here, moved before, and left as they are: ${plural(kept, 'file')}`] : []),
+    ...plan.filter((p) => p.waits).map((p) => `${p.f.name}: its text is a change that waits for the owner on board ${old}, so it arrives in consideration, to be agreed here`),
+    ...plan.filter((p) => p.pruned).map((p) => `${p.f.name}: pruned on board ${old}, whose pruning stays there, so it arrives in consideration`),
+    ...(plan.some((p) => p.doing) ? [`in work on board ${old}, so in Ready here: ${plan.filter((p) => p.doing).map((p) => p.f.no).join(' ')}`] : []),
+    ...(plan.some((p) => p.f.quotes.some((q) => !q.gone)) ? [`the quotes come along; this board keeps no copy of a source until it is given one (${ctx.m} source <system>:<key> --file <path>), and only then tells when a quoted line changes`] : []),
+  ];
+  if (!plan.length) {
+    if (ctx.json) return { dir, from: old, moved: [], kept, recorded: false };
+    ctx.out(`the ${plural(all.length, 'file')} of board ${old} are all on this board already, moved before; ${NONE}`);
+    return;
+  }
+  if (dry) {
+    if (ctx.json) return { dir, from: old, moving: plan.map((p) => ({ file: p.f.name, no: p.f.no, stage: stage(p) })), kept, notes, recorded: false };
+    ctx.out(`${plural(all.length, 'file')} of board ${old} read: ${counts} would be filed here, under this board's numbers, with the links between them`);
+    for (const p of plan) ctx.out(`- ${p.f.name}: ${p.f.card ? `card ${p.f.no}` : `requirement ${p.f.no}`}, ${stage(p)}`);
+    notes.forEach((l) => ctx.out(l));
+    ctx.out(`--dry: ${NONE}`);
+    ctx.next(ctx.retry('--words "<the owner\'s exact words>"', { drop: ['dry', 'words'] }));
+    return;
+  }
+  ctx.requireOwner('moving requirements and cards of another board onto this one, in the stage they had there');
+  const actor = ctx.who.caller ?? 'lead';
+  const idOf = (written, no) => written.find((e) => e.do === 'card.add' && e.imported === key(no))?.id ?? here.get(key(no))?.id ?? null;
+  const base = b.maxRank();
+  const items = plan.map(({ f, owner }, i) => ({
+    do: 'card.add', no: NEXT, by: actor, imported: key(f.no), title: f.title, why: f.why ?? undefined, plain: f.plain ?? undefined,
+    criteria: f.criteria.map((t) => parseCriterion(t, land).c), kind: f.kind, class: f.class ?? undefined, difficulty: f.difficulty ?? undefined, area: f.area ?? undefined,
+    tags: f.tags, refs: f.refs.length ? f.refs : undefined, doc: f.doc ? normDoc(f.doc) : undefined, rank: base + i + 1,
+    ...(owner ? { for: 'owner' } : {}), ...(f.card ? {} : { tests: OWN_TESTS }),
+  }));
+  const links = { parents: 'from_cards', after: 'after', related: 'related', cause: 'caused_by' };
+  for (const { f } of plan) {
+    if (!Object.keys(links).some((k) => f[k].length)) continue;
+    items.push((written) => {
+      const set = {};
+      for (const [k, field] of Object.entries(links)) if (f[k].length) set[field] = f[k].map((n) => idOf(written, n));
+      return { do: 'card.edit', by: actor, card: idOf(written, f.no), set };
+    });
+  }
+  for (const { f } of plan) for (const q of quoteGroups(f, land)) items.push((written) => ({ do: 'quote', by: actor, on: idOf(written, f.no), ...q }));
+  const ids = (written, list) => list.map((p) => idOf(written, p.f.no));
+  const agreed = plan.filter((p) => p.agreed);
+  if (agreed.length) items.push((written) => ({ do: 'card.accept', by: 'owner', cards: ids(written, agreed), ...(agreed.some((p) => !p.f.card) ? { tests: OWN_TESTS } : {}) }));
+  const considering = plan.filter((p) => p.considering);
+  if (considering.length) items.push((written) => ({ do: 'card.consider', by: actor, cards: ids(written, considering), note: `moved from board ${old}` }));
+  const parked = plan.filter((p) => p.parked);
+  if (parked.length) items.push((written) => ({ do: 'card.mark', by: 'owner', cards: ids(written, parked), state: 'deferred', why: `parked on board ${old}, which it moved from` }));
+  const written = ctx.append(items);
+  const moved = plan.map((p) => ({ file: p.f.name, was: p.f.no, no: written.find((e) => e.do === 'card.add' && e.imported === key(p.f.no)).no }));
+  if (ctx.json) return { dir, from: old, moved, kept, notes, recorded: true };
+  ctx.out(`moved from board ${old}: ${counts} filed here, with the links between them under this board's numbers${agreed.length ? `; ${agreed.length} of them ${agreed.length === 1 ? 'arrives' : 'arrive'} agreed by the owner's words` : ''}`);
+  ctx.out(`numbers, there → here: ${moved.map((m) => `${m.was} → ${m.no}`).join(', ')}`);
+  notes.forEach((l) => ctx.out(l));
+  ctx.out(`the folder still holds the files of board ${old}; this board's own: ${ctx.m} requirements export ${JSON.stringify(dir)}`);
+}
