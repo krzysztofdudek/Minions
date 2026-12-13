@@ -41,7 +41,8 @@ test('the owner\'s accept refuses a task or an idea with no agreed requirement b
   tree(e);
   e.ok(['set', 'sift.cmd', script(e, 'model.cjs', MODEL), ...words]);
   const filed = owner(e, ['add', 'invoice totals round each line', '--c', '[see] each line rounds', '--plain', 'Lines round.']);
-  assert.match(filed, /^4 ideas \(waits for the owner/m, 'his words at filing take in only a card already backed');
+  assert.match(filed, /^4 ideas, held: the owner's accept is refused until an agreed requirement stands behind it$/m, 'his words at filing take in only a card already backed');
+  assert.doesNotMatch(filed, /accept 4 --words/, 'it does not point to an accept that would be refused');
   assert.match(filed, /^it waits in Ideas: card 4 has no agreed requirement behind it/m);
   const before = count(e);
   const r = e.run(['accept', '4', ...words]);

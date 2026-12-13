@@ -860,11 +860,11 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
     const brought = added.find((e) => e.do === 'change');
     const account = brought ? newAccount(ctx, card, brought) : [];
     if (!silent) {
-      ctx.out(cardLine(ctx, card));
       if (held && !card.accepted) {
+        ctx.out(held.kind === 'unagreed' ? cardLine(ctx, card) : `${card.no} ideas, held: the owner's accept is refused until an agreed requirement stands behind it`);
         ctx.out(`it waits in Ideas: ${unbackedText(ctx.board(), card, held)}`);
         mendLines(ctx, card, held).forEach((l) => ctx.out(l));
-      }
+      } else ctx.out(cardLine(ctx, card));
       if (brought) travelLine(ctx, card, brought);
       account.forEach((l) => ctx.out(l));
       if (inp.inChange) partLines(ctx, inp.inChange.id);
