@@ -6,6 +6,7 @@ import { machineName } from './machine.mjs';
 import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME, whenText } from './config.mjs';
+import { readySettings } from './ready.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens, selectCards } from './input.mjs';
 import { registerProbe, registerTest, probeRunOf, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, doubtedRepairProbe, moveProbe, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, recordedFiles, readsToolSource, toolSourceRefusal } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batches.mjs';
@@ -62,6 +63,7 @@ export function cmdInit(ctx) {
     checks.push([c.slice(0, i).trim(), c.slice(i + 1).trim()]);
   }
   const top = topLevel(root);
+  const ready = top ? readySettings(git(top, ['remote', 'get-url', 'origin'], { allowFail: true }).out) : null;
   const target = a.get('target') ?? (top ? currentBranch(top) : 'main');
   const commit = top ? head(top) : null;
   const rec = path.join(root, REC);
@@ -77,6 +79,7 @@ export function cmdInit(ctx) {
   if (intake) evs.push({ do: 'config', key: 'intake', value: intake });
   if (mode) evs.push({ do: 'config', key: 'mode', value: mode });
   for (const [name, cmd] of checks) evs.push({ do: 'config', key: `checks.${name}.cmd`, value: cmd });
+  for (const [key, value] of Object.entries(ready ?? {})) evs.push({ do: 'config', key, value });
   ctx.append(evs);
   if (shared) fs.writeFileSync(loopFile(root), loop + '\n');
   const b = ctx.board();
@@ -86,6 +89,7 @@ export function cmdInit(ctx) {
   ctx.out(`target ${target ?? 'none'}${top ? '' : ' (for named repositories: this folder is in none)'} · intake ${cfg.get('intake')} · mode ${cfg.get('mode')} (routine ${cfg.get('review.routine')}, standard ${cfg.get('review.standard')}, critical ${cfg.get('review.critical')})`);
   const checkList = cfg.checks().map((c) => `${c.name} (${whenText(cfg.gateWhen(c.name))})`).join(', ') || 'none';
   ctx.out(`checks ${checkList} · standing probes ${whenText(cfg.probesWhen())} · land.auto ${cfg.get('land.auto')} · rounds ${cfg.get('rounds')} · attempts ${cfg.get('attempts')} · wip ${cfg.get('wip')}`);
+  if (ready) ctx.out(`ready scripts of this repository's host set: ${Object.keys(ready).join(', ')}`);
   if (shared) ctx.out(`other clones read this board from its record line after their first sync: commit ${rec} once, allow the push (${ctx.m} set sync.push true --words "…") and run ${ctx.m} sync`);
   if (!cfg.landCheck()) ctx.out(`no landing check: work will land unverified by a machine (${ctx.m} set checks.fast.cmd "<command>")`);
   ctx.next(ctx.cmd('add "<title>" --c "<criterion>"'));

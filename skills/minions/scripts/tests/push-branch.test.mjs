@@ -102,6 +102,7 @@ test('push: after a landing the target\'s tip is on the branch push.branch names
   const remote = bareRemote(e);
   const gh = fakeGh(e, 'none');
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   const said = await landCard(e, 'make it', gh.env);
   assert.equal(e.json(['show', 'B1']).state, 'landed');
   const tip = git(e.dir, 'rev-parse', 'HEAD');
@@ -133,6 +134,7 @@ test('push: a branch on the remote that holds commits the target lacks is not ov
   git(other, 'push', '-q', 'origin', 'HEAD:refs/heads/next');
   const theirs = remote.at('next');
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   const said = await landCard(e, 'make it', gh.env);
   assert.match(said, /not pushed: origin\/next at \w+ holds commits \S+ lacks, and the engine never forces a push/);
   assert.equal(remote.at('next'), theirs);
@@ -150,6 +152,7 @@ test('push: a failed CI run of the pushed commit files one defect naming its fai
   bareRemote(e);
   const gh = fakeGh(e, 'pending');
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   const said = await landCard(e, 'make it', gh.env);
   assert.match(said, /pushed to origin\/next/);
   assert.doesNotMatch(said, /CI of/, 'a run in progress is waited for');
@@ -182,6 +185,7 @@ test('push: without gh the CI is not followed and health says so once', withEnv(
   setup(e);
   const remote = bareRemote(e);
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   const empty = path.join(e.base, 'no-gh');
   fs.mkdirSync(empty);
   const node = path.dirname(process.execPath);
@@ -205,6 +209,7 @@ test('push: a red CI run names the cards that landed since the last green run as
   bareRemote(e);
   const gh = fakeGh(e, 'pending');
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   await landCard(e, 'make it', gh.env);
   gh.set('failure');
   const red = e.ok(['_engine', '--once'], { env: gh.env });
@@ -224,6 +229,7 @@ test('push: a red run of a commit that a newer commit was pushed after is read, 
   bareRemote(e);
   const gh = fakeGh(e, 'pending');
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   await landCard(e, 'make it', gh.env);
   const one = git(e.dir, 'rev-parse', 'HEAD');
   await landCard(e, 'make more', gh.env);
@@ -244,6 +250,7 @@ test('push: once the run of a newer commit has ended green, the red run of an ol
   bareRemote(e);
   const gh = fakeGh(e, 'pending');
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   await landCard(e, 'make it', gh.env);
   const one = git(e.dir, 'rev-parse', 'HEAD');
   await landCard(e, 'make more', gh.env);
@@ -261,6 +268,7 @@ test('push: a red run of a commit that five newer commits were pushed after is r
   bareRemote(e);
   const gh = fakeGh(e, 'pending');
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   await landCard(e, 'make it', gh.env);
   const one = git(e.dir, 'rev-parse', 'HEAD');
   for (let i = 0; i < 5; i++) await landCard(e, `make more ${i}`, gh.env);
@@ -275,6 +283,7 @@ test('push: a run that ends red while a landing check runs is read then, and its
   bareRemote(e);
   const gh = fakeGh(e, 'pending');
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   await landCard(e, 'make it', gh.env);
   const one = git(e.dir, 'rev-parse', 'HEAD');
   const started = path.join(e.base, 'check-started');
@@ -320,6 +329,7 @@ test('push: a red CI run whose failing tests an open defect already names is add
   bareRemote(e);
   const ci = fakeCi(e);
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   await landCard(e, 'make it', ci.env);
   const first = git(e.dir, 'rev-parse', 'HEAD');
   ci.red(first, 11, ['test (windows-latest)'], ['landing keeps the tip', 'hub restarts on a new plugin']);
@@ -357,6 +367,7 @@ test('push: a red CI run whose failing jobs an open defect already names is adde
   bareRemote(e);
   const ci = fakeCi(e);
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   await landCard(e, 'make it', ci.env);
   const first = git(e.dir, 'rev-parse', 'HEAD');
   ci.red(first, 11, ['test (windows-latest, 20, 1/3)', 'test (windows-latest, 22, 1/3)'], []);
@@ -382,6 +393,7 @@ test('push: a red CI run on another shard of a job an open defect names is added
   bareRemote(e);
   const ci = fakeCi(e);
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   await landCard(e, 'make it', ci.env);
   const first = git(e.dir, 'rev-parse', 'HEAD');
   ci.red(first, 21, ['test (windows-latest, 20, 1/3)'], []);
@@ -400,6 +412,7 @@ test('push: two shards of one job that fail in one red run file one defect for t
   bareRemote(e);
   const ci = fakeCi(e);
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   await landCard(e, 'make it', ci.env);
   const first = git(e.dir, 'rev-parse', 'HEAD');
   ci.red(first, 31, ['test (windows-latest, 20, 1/3)', 'test (windows-latest, 20, 2/3)', 'test (windows-latest, 20, 3/3)'], []);
@@ -412,6 +425,7 @@ test('push: once the defect of a job is done, a later failure of that job on any
   bareRemote(e);
   const ci = fakeCi(e);
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   await landCard(e, 'make it', ci.env);
   const first = git(e.dir, 'rev-parse', 'HEAD');
   ci.red(first, 41, ['test (windows-latest, 20, 1/3)'], []);
@@ -432,6 +446,7 @@ test('push: jobs that differ by more than the shard, another system, node versio
   bareRemote(e);
   const ci = fakeCi(e);
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   await landCard(e, 'make it', ci.env);
   const first = git(e.dir, 'rev-parse', 'HEAD');
   ci.red(first, 51, ['test (windows-latest, 20, 1/3)'], []);
@@ -475,6 +490,7 @@ process.exit(fs.existsSync(${JSON.stringify(release)}) ? 0 : 1);
   await settle(e);
   assert.deepEqual(['B1', 'B2'].map((x) => e.json(['show', x]).state), ['reported', 'reported']);
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   e.ok(['set', 'land.auto', 'true', '--words', 'the engine lands it']);
   const ac = new AbortController();
   const savedPath = process.env.PATH;
@@ -521,6 +537,7 @@ process.exit(fs.existsSync(${JSON.stringify(release)}) ? 0 : 1);
   await settle(e);
   assert.equal(e.json(['show', 'B2']).state, 'reported');
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   e.ok(['set', 'land.auto', 'true', '--words', 'the engine lands it']);
   const ac = new AbortController();
   const savedPath = process.env.PATH;
@@ -546,6 +563,7 @@ test('push: a red CI run on a test that only a put-away defect names files a new
   bareRemote(e);
   const ci = fakeCi(e);
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   await landCard(e, 'make it', ci.env);
   ci.red(git(e.dir, 'rev-parse', 'HEAD'), 11, ['test (windows-latest)'], ['hub restarts on a new plugin']);
   assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /is red: filed card 2: CI fails on next: test \(windows-latest\)/);
@@ -562,6 +580,7 @@ test('push: a red CI run on a job that a defect awaiting its look names is added
   bareRemote(e);
   const ci = fakeCi(e);
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   await landCard(e, 'make it', ci.env);
   ci.red(git(e.dir, 'rev-parse', 'HEAD'), 11, ['test (windows-latest)'], ['hub restarts on a new plugin']);
   assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /is red: filed card 2: CI fails on next: test \(windows-latest\)/);
@@ -583,6 +602,7 @@ test('push: a CI run that ends cancelled is shown as ended without a result, sai
   bareRemote(e);
   const gh = fakeGh(e, 'cancelled');
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   const said = await landCard(e, 'make it', gh.env);
   const tip = git(e.dir, 'rev-parse', 'HEAD');
   const mine = () => of(e, 'ci').filter((c) => c.commit === tip);
@@ -612,6 +632,7 @@ test('push: a red CI run whose only failed jobs GitHub never started files no de
   bareRemote(e);
   const ci = fakeCi(e);
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   await landCard(e, 'make it', ci.env);
   const tip = git(e.dir, 'rev-parse', 'HEAD');
   ci.run(tip, 11, 'failure', [NEVER_STARTED('test (macos-latest, 22, 2/2)'), NEVER_STARTED('test (macos-latest, 20, 1/2)'), PASSED_JOB('test (ubuntu-latest)')]);
@@ -632,6 +653,7 @@ test('push: a red CI run where GitHub never started one job and another job fail
   bareRemote(e);
   const ci = fakeCi(e);
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   await landCard(e, 'make it', ci.env);
   const tip = git(e.dir, 'rev-parse', 'HEAD');
   ci.run(tip, 11, 'failure', [NEVER_STARTED('test (macos-latest, 22, 2/2)'), PASSED_JOB('test (ubuntu-latest)'), FAILED_JOB('test (windows-latest)')], ['landing keeps the tip']);

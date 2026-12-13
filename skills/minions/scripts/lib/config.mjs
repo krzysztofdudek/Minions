@@ -42,6 +42,7 @@ const FIXED = {
   'pr.visit': { def: 30, type: 'int' },
   'pr.visit.max': { def: 240, type: 'int' },
   'pr.status': { def: null },
+  'push.ci': { def: null, type: 'command' },
   'merge.by': { def: 'owner', values: ['owner', 'worker'] },
   'checkpoint.cards': { def: 15, type: 'int' },
   'checkpoint.lines': { def: 2000, type: 'int' },

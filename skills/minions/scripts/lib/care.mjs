@@ -1,6 +1,7 @@
 import { spawnSync } from './spawns.mjs';
 import { Refusal, cut, plural } from './util.mjs';
 import { clockMs } from './clock.mjs';
+import { expandTemplates } from './ready.mjs';
 
 export const GATES = ['green', 'red', 'pending'];
 
@@ -84,7 +85,7 @@ export function lookPr(ctx, batch, { repoDir } = {}) {
   if (!batch.pr) throw new Refusal(`B${batch.no} has no pull request recorded yet`, ctx.cmd(`pr B${batch.no} <address>`));
   const dir = repoDir ?? ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? ctx.root;
   const env = { ...process.env, ...ctx.env, MINIONS_PR_URL: batch.pr.url, MINIONS_PR_BRANCH: batch.branch ?? '', MINIONS_PR_BASE: batch.pr.base ?? b.branchOf(batch.repo ?? null) ?? '' };
-  const r = spawnSync(cmd, { cwd: dir, env, shell: b.config.get('shell') || true, encoding: 'utf8', timeout: 120000, windowsHide: true });
+  const r = spawnSync(expandTemplates(cmd), { cwd: dir, env, shell: b.config.get('shell') || true, encoding: 'utf8', timeout: 120000, windowsHide: true });
   const said = cut(String(r.stderr || r.stdout || r.error?.message || '').trim().split('\n')[0] ?? '', 200);
   const blind = (what) => {
     ctx.append([{ do: 'pr.blind', batch: batch.id, said: what }]);
