@@ -126,6 +126,7 @@ One question at a time, with your default. A question never stops the work. Neve
 ## What never bends
 
 - **Nothing is worked that is not in Ready.**
+- **A repository carries no sign of the board.** Nothing the tool or an agent writes into a repository the board works on names Minions, a board label (B12, P12, V12, D12) or a board card number: not code, comments, test names, file names, commit messages, branch names, pull requests or changelog lines. Workers write commit messages, a landing's message and pull requests by the repository's own rules; the tool keeps which commit serves which card in its record, names its branches by the `branches` setting and joins a landing the way `land.join` says (a merge, a squash or a fast-forward). A shared board's record travels only through a repository the board does not work on, such as a workspace. Landings made before this rule are cleaned out of what no remote holds yet with `minions scrub --words "…"`. The one exception is the repository of Minions itself, the tool's own source.
 - **Agents cannot change what protects.** Each of these needs the owner's quoted words:
   - `init` and the goal.
   - Every setting except `wip`, `batch.max`, `stale`, `pr.open`, `pr.visit` and `pr.visit.max`. That covers the intake, the review mode and its keys, every key of a check, the landing and checkpoint keys, `rounds`, `attempts`, `takeovers`, the models, the runners, the budgets, the shell, `pr.status`, `target` and `merge.by`.

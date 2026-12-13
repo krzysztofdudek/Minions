@@ -133,3 +133,6 @@ export function openPlainCall(ctx, cardId) {
   if (!card || card.plain || b.column(card) === 'ideas') return;
   ctx.append([{ do: 'lead.open', no: NEXT, situation: 'plain', ref: card.id }]);
 }
+
+// what goes into a repository carries no sign of the board; the tool's own repository is the tool, and it may name it
+export const NO_TRACE = 'Nothing you write into a repository names Minions, a board label (B12, P12, V12, D12) or a board card number: not code, comments, test names, file names, commit messages, branch names, pull requests or changelog lines. A repository carries no sign that a board worked on it; the one exception is the repository of Minions itself, the tool\'s own source.';

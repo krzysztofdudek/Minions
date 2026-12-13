@@ -1,0 +1,191 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, script, git, commitFile, wtOf } from './helpers.mjs';
+
+function setup(e, extra = []) {
+  const check = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('BROKEN') ? 1 : 0);\n");
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`, ...extra]);
+  return e.events().find((x) => x.do === 'init').loop;
+}
+
+function report(e, wt, data) {
+  return e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify(data) });
+}
+
+// every message and every name a normal push sends: the commits of all branches and tags, and the names of those refs
+function pushable(dir) {
+  const names = git(dir, 'for-each-ref', '--format=%(refname:short)', 'refs/heads', 'refs/tags');
+  const messages = git(dir, 'log', '--format=%B', '--branches', '--tags');
+  return `${names}\n${messages}`;
+}
+
+function assertNoTrace(dir, loop) {
+  const text = pushable(dir);
+  assert.doesNotMatch(text, /minions/i);
+  assert.doesNotMatch(text, /\b[BPVD]\d+\b/);
+  assert.doesNotMatch(text, new RegExp(loop));
+  assert.doesNotMatch(text, /^\d+[:;]/m);
+}
+
+test('a landing carries the message its worker wrote by the repository\'s rules, and nothing a push sends names the board, a label, the loop or a card number', withEnv({}, (e) => {
+  const loop = setup(e);
+  e.ok(['add', 'greet the visitor', '--c', 'it greets', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'say goodbye', '--c', 'it says goodbye', '--area', 'a', '--words', 'w']);
+  const out = e.ok(['dispatch', '1', '2']);
+  const wt = wtOf(out);
+  assert.equal(git(wt, 'branch', '--show-current'), 'greet-the-visitor');
+  const brief = e.ok(['brief', 'B1'], { cwd: wt });
+  assert.match(brief, /^1\. Commit as you go, each message by the repository's own rules\. Never use `git stash`: commit instead\.$/m);
+  assert.match(brief, /^ {3}Nothing you write into a repository names Minions, a board label \(B12, P12, V12, D12\) or a board card number: not code, comments, test names, file names, commit messages, branch names, pull requests or changelog lines\./m);
+  assert.doesNotMatch(brief, /card number: "/);
+  assert.match(brief, /^ "landing_message": "the message of the commit that lands this work, by the repository's own rules/m);
+  assert.match(brief, /^ "commits": \{"1": \["<commit>", …\], "2": \["<commit>", …\]\},$/m);
+  const hello = commitFile(wt, 'hello.txt', 'hello\n', 'Greet the visitor');
+  const bye = commitFile(wt, 'bye.txt', 'bye\n', 'Say goodbye');
+  const res = report(e, wt, { cards: { 1: 'done', 2: 'done' }, commits: { 1: [hello.slice(0, 7)], 2: [bye] }, landing_message: 'Greet visitors and say goodbye\n\nBoth lines show on the front page.' });
+  assert.match(res, /^B1 landed at [0-9a-f]{7}/m);
+  assert.equal(git(e.dir, 'log', '-1', '--format=%B', 'main'), 'Greet visitors and say goodbye\n\nBoth lines show on the front page.');
+  assert.equal(git(e.dir, 'rev-list', '--parents', '-n', '1', 'main').split(' ').length, 3);
+  assertNoTrace(e.dir, loop);
+  const said = e.events().find((x) => x.do === 'batch.report').commits;
+  const ids = e.events().filter((x) => x.do === 'card.add').map((x) => x.id);
+  assert.deepEqual(said, { [ids[0]]: [hello], [ids[1]]: [bye] });
+}));
+
+test('a report that names a commit outside its branch for a card is refused', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'greet the visitor', '--c', 'it greets', '--area', 'a', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'hello.txt', 'hello\n', 'Greet the visitor');
+  const start = git(e.dir, 'rev-parse', 'main');
+  const r = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, commits: { 1: [start] } }) });
+  assert.notEqual(r.code, 0);
+  assert.match(r.all, /"commits" names [0-9a-f]+ for card 1, and it is no commit of this branch/);
+  assert.equal(git(e.dir, 'rev-parse', 'main'), start);
+}));
+
+test('a board set to squash lands one commit with the worker\'s message, and its revert carries git\'s own message', withEnv({}, (e) => {
+  const loop = setup(e);
+  e.ok(['set', 'land.join', 'squash', '--words', 'one commit per change']);
+  e.ok(['add', 'greet the visitor', '--c', 'it greets', '--area', 'a', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'hello.txt', 'hello\n', 'Add the greeting');
+  commitFile(wt, 'hello.txt', 'hello there\n', 'Make the greeting warmer');
+  const before = git(e.dir, 'rev-parse', 'main');
+  assert.match(report(e, wt, { cards: { 1: 'done' }, landing_message: 'Greet the visitor' }), /^B1 landed at/m);
+  const landed = git(e.dir, 'rev-parse', 'main');
+  assert.equal(git(e.dir, 'rev-parse', 'main^'), before);
+  assert.equal(git(e.dir, 'rev-list', '--parents', '-n', '1', 'main').split(' ').length, 2);
+  assert.equal(git(e.dir, 'log', '-1', '--format=%B', 'main'), 'Greet the visitor');
+  assert.equal(fs.readFileSync(path.join(e.dir, 'hello.txt'), 'utf8'), 'hello there\n');
+  const land = e.events().find((x) => x.do === 'batch.land');
+  assert.equal(land.from, before);
+  assert.deepEqual(Object.values(land.commits), [[landed]]);
+  assert.match(e.ok(['revert', 'B1', '--why', 'not wanted']), /^B1 reverted at/m);
+  assert.equal(git(e.dir, 'log', '-1', '--format=%B', 'main'), `Revert "Greet the visitor"\n\nThis reverts commit ${landed}.`);
+  assert.equal(fs.existsSync(path.join(e.dir, 'hello.txt')), false);
+  assertNoTrace(e.dir, loop);
+}));
+
+test('a board set to fast-forward puts the worker\'s commits on the target, rebased when the target moved, and the record follows the new commits', withEnv({}, (e) => {
+  const loop = setup(e);
+  e.ok(['set', 'land.join', 'ff', '--words', 'a straight line']);
+  e.ok(['add', 'greet the visitor', '--c', 'it greets', '--area', 'a', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  const brief = e.ok(['brief', 'B1'], { cwd: wt });
+  assert.doesNotMatch(brief, /landing_message/);
+  const own = commitFile(wt, 'hello.txt', 'hello\n', 'Add the greeting');
+  commitFile(e.dir, 'other.txt', 'other\n', 'Change something else');
+  const side = git(e.dir, 'rev-parse', 'main');
+  assert.match(report(e, wt, { cards: { 1: 'done' } }), /^B1 landed at/m);
+  assert.equal(git(e.dir, 'rev-parse', 'main^'), side);
+  assert.equal(git(e.dir, 'log', '-1', '--format=%s', 'main'), 'Add the greeting');
+  assert.equal(git(e.dir, 'rev-list', '--merges', '--count', 'main'), '0');
+  const made = git(e.dir, 'rev-parse', 'main');
+  assert.notEqual(made, own);
+  const land = e.events().find((x) => x.do === 'batch.land');
+  assert.equal(land.commit, made);
+  assert.deepEqual(Object.values(land.commits), [[made]]);
+  assertNoTrace(e.dir, loop);
+}));
+
+test('the branches the tool makes follow the board\'s pattern, and a pattern without the name of the work is refused', withEnv({}, (e) => {
+  setup(e);
+  const bad = e.run(['set', 'branches', 'feature/work', '--words', 'w']);
+  assert.notEqual(bad.code, 0);
+  assert.match(bad.all, /branches is how the branches the tool makes are named, with \{name\} where the name of the work goes/);
+  e.ok(['set', 'branches', 'feature/{name}', '--words', 'our branches start with feature/']);
+  e.ok(['add', 'greet the visitor', '--c', 'it greets', '--area', 'a', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  assert.equal(git(wt, 'branch', '--show-current'), 'feature/greet-the-visitor');
+}));
+
+test('a landing stopped after the target moved is found again by the commit the record kept, with no mark in the commit', withEnv({}, (e) => {
+  const loop = setup(e);
+  e.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
+  e.ok(['add', 'greet the visitor', '--c', 'it greets', '--area', 'a', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'README.md', 'hello from the batch\n', 'Greet the visitor');
+  assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /B1 reported: ready to land/);
+  fs.writeFileSync(path.join(e.dir, 'README.md'), 'not committed\n');
+  const busy = e.run(['land', 'B1']).all;
+  assert.match(busy, /B1 green, not landed: uncommitted changes in .* overlap the landing \(([0-9a-f]{7}) is kept\)/);
+  const intended = e.events().filter((x) => x.do === 'batch.landing').at(-1).commit;
+  git(e.dir, 'checkout', '--', 'README.md');
+  git(e.dir, 'merge', '--ff-only', '-q', intended);
+  const out = e.ok(['land', 'B1']);
+  assert.match(out, /^found a landing of B1 that was not recorded: recorded it$/m);
+  assert.equal(e.events().filter((x) => x.do === 'batch.land').length, 1);
+  assert.equal(e.events().find((x) => x.do === 'batch.land').commit, intended);
+  assert.equal(e.json(['show', '1']).column, 'done');
+  assertNoTrace(e.dir, loop);
+}));
+
+test('scrub rewrites a landing made with the old marks, and the commit numbered after its card, into commits with none; the record names the new commits', withEnv({}, (e) => {
+  const loop = setup(e);
+  e.ok(['set', 'land.auto', 'false', '--words', 'by hand']);
+  e.ok(['add', 'half', '--c', 'works', '--area', 'c', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'c.txt', 'c\n', '1: add c');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const branch = git(wt, 'branch', '--show-current');
+  git(wt, 'checkout', '-q', '--detach', git(e.dir, 'rev-parse', 'main'));
+  git(wt, 'merge', '--no-ff', '-q', '-m', 'Land B1: 1 half', '-m', `Minions-Batch: B1\nMinions-Loop: ${loop}`, branch);
+  const merge = git(wt, 'rev-parse', 'HEAD');
+  e.ok(['run', 'fast'], { cwd: wt });
+  git(e.dir, 'merge', '--ff-only', '-q', merge);
+  assert.match(e.ok(['land', 'B1']), /^found a landing of B1 that was not recorded: recorded it$/m);
+  const tree = git(e.dir, 'rev-parse', 'main^{tree}');
+  const dry = e.ok(['scrub', '--dry']);
+  assert.match(dry, /^would rewrite 2 commits of main from [0-9a-f]{7}: 1 landing, 0 reverts, 1 commit with card numbers or the board's lines$/m);
+  assert.equal(git(e.dir, 'rev-parse', 'main'), merge);
+  const refused = e.run(['scrub']);
+  assert.notEqual(refused.code, 0);
+  assert.match(refused.all, /needs his exact words/);
+  const out = e.ok(['scrub', '--words', 'clean the history']);
+  assert.match(out, /^rewrote 2 commits of main: 1 landing, 0 reverts, 1 commit with card numbers or the board's lines; main is at [0-9a-f]{7} \(was [0-9a-f]{7}\), with the same files; the record names the new commits$/m);
+  const now = git(e.dir, 'rev-parse', 'main');
+  assert.notEqual(now, merge);
+  assert.equal(git(e.dir, 'rev-parse', 'main^{tree}'), tree);
+  assert.equal(git(e.dir, 'log', '-1', '--format=%B', 'main'), "Merge branch 'half'");
+  assert.equal(git(e.dir, 'log', '-1', '--format=%s', 'main^2'), 'add c');
+  assertNoTrace(e.dir, loop);
+  assert.equal(e.json(['show', 'B1']).landed.commit, now);
+  assert.match(e.ok(['scrub', '--dry']), /^nothing to rewrite/m);
+}));
+
+test('a shared board does not sync its record through a repository it works on, and its start says so', withEnv({}, (e) => {
+  const check = script(e, 'check.mjs', 'process.exit(0);\n');
+  const init = e.ok(['init', 'the goal', '--words', 'go', '--shared', '--check', `fast=${check}`]);
+  assert.match(init, /a repository the board does not work on, such as a workspace, never a code repository it changes/);
+  e.ok(['add', 'greet the visitor', '--c', 'it greets', '--area', 'a', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'hello.txt', 'hello\n', 'Greet the visitor');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  const r = e.run(['sync']);
+  assert.notEqual(r.code, 0);
+  assert.match(r.all, /the record is not synced: it sits in .*, a repository the board works on, and a repository the board works on never carries its record/);
+  assert.equal(git(e.dir, 'for-each-ref', 'refs/minions-record'), '');
+}));

@@ -32,6 +32,8 @@ const FIXED = {
   'land.auto': { def: true, type: 'bool' },
   'land.size': { def: 1048576, type: 'int' },
   'land.parallel': { def: 4, type: 'int' },
+  'land.join': { def: 'merge', values: ['merge', 'squash', 'ff'] },
+  branches: { def: '{name}', type: 'branches' },
   deliver: { def: 'local', values: ['local', 'pr'] },
   'deliver.remote': { def: 'origin' },
   'sync.push': { def: false, type: 'bool' },
@@ -79,6 +81,8 @@ const PATTERNS = [
   [/^target\.[A-Za-z0-9_.-]+$/, { def: null }],
   [/^deliver\.[A-Za-z0-9_.-]+$/, { values: ['local', 'pr'] }],
   [/^push\.branch\.[A-Za-z0-9_.-]+$/, { type: 'branch' }],
+  [/^land\.join\.[A-Za-z0-9_.-]+$/, { values: ['merge', 'squash', 'ff'] }],
+  [/^branches\.[A-Za-z0-9_.-]+$/, { type: 'branches' }],
   [/^checks\.[A-Za-z0-9_-]+\.cmd$/, {}],
   [/^checks\.[A-Za-z0-9_-]+\.heavy$/, { def: false, type: 'bool' }],
   [/^checks\.[A-Za-z0-9_-]+\.exclusive$/, { def: false, type: 'bool' }],
@@ -164,6 +168,9 @@ export function parseValue(key, raw) {
     if (!String(raw).includes(TESTS_MARK)) return { error: `${key} is a command that runs only the tests named to it, with ${TESTS_MARK} where their names go, such as: npx vitest run -t ${TESTS_MARK}` };
   } else if (spec.type === 'branch') {
     if (!BRANCH.test(raw) || /\.\.|\/\/|\/\.|\.lock$|[./]$/.test(raw)) return { error: `${key} is the name of a branch, such as next, or none` };
+  } else if (spec.type === 'branches') {
+    const filled = String(raw).split('{name}').join('work');
+    if (!String(raw).includes('{name}') || !BRANCH.test(filled) || /\.\.|\/\/|\/\.|\.lock$|[./]$/.test(filled)) return { error: `${key} is how the branches the tool makes are named, with {name} where the name of the work goes, such as feature/{name}` };
   } else if (spec.values && !spec.values.includes(raw)) {
     return { error: `${key} is one of ${spec.values.join(', ')}` };
   }
@@ -247,6 +254,12 @@ export class Config {
   }
   deliverOf(repo) {
     return (repo ? this.get(`deliver.${repo}`) : null) ?? this.get('deliver');
+  }
+  joinOf(repo) {
+    return (repo ? this.get(`land.join.${repo}`) : null) ?? this.get('land.join') ?? 'merge';
+  }
+  branchesOf(repo) {
+    return (repo ? this.get(`branches.${repo}`) : null) ?? this.get('branches') ?? '{name}';
   }
   pushBranchOf(repo) {
     return (repo ? this.get(`push.branch.${repo}`) : null) ?? this.get('push.branch');
