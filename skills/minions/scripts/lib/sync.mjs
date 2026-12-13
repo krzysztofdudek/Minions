@@ -383,8 +383,6 @@ function workedOn(ctx, top) {
     const c = typeof dir === 'string' && fs.existsSync(dir) ? commonDir(dir) : null;
     if (c && samePath(c, own)) return `the repository ${name} the board works on`;
   }
-  const b = ctx.board();
-  if ([...b.batches.values()].some((x) => !x.repo && (x.branch || x.worktree) && !x.bring)) return 'a repository the board works on';
   return null;
 }
 

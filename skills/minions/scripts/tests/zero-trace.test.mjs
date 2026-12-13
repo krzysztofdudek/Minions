@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, wtOf } from './helpers.mjs';
+import { withEnv, script, git, commitFile, wtOf, SCRIPT, skillPart } from './helpers.mjs';
 
 function setup(e, extra = []) {
   const check = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('BROKEN') ? 1 : 0);\n");
@@ -37,10 +37,10 @@ test('a landing carries the message its worker wrote by the repository\'s rules,
   const wt = wtOf(out);
   assert.equal(git(wt, 'branch', '--show-current'), 'greet-the-visitor');
   const brief = e.ok(['brief', 'B1'], { cwd: wt });
-  assert.match(brief, /^1\. Commit as you go, each message by the repository's own rules\. Never use `git stash`: commit instead\.$/m);
-  assert.match(brief, /^ {3}Nothing you write into a repository names Minions, a board label \(B12, P12, V12, D12\) or a board card number: not code, comments, test names, file names, commit messages, branch names, pull requests or changelog lines\./m);
+  assert.match(brief, /^1\. Commit as you go, each message by the repository's own rules\. Never use `git stash`\.$/m);
+  assert.match(brief, /^ {3}Nothing you write into the repository names Minions, a board label \(B12, P12\) or a card number: no code, comment, test, file, commit message, branch or pull request; the Minions repository itself is the one exception\./m);
   assert.doesNotMatch(brief, /card number: "/);
-  assert.match(brief, /^ "landing_message": "the message of the commit that lands this work, by the repository's own rules/m);
+  assert.match(brief, /^ "landing_message": "the landing commit's message, by the repository's rules",$/m);
   assert.match(brief, /^ "commits": \{"1": \["<commit>", …\], "2": \["<commit>", …\]\},$/m);
   const hello = commitFile(wt, 'hello.txt', 'hello\n', 'Greet the visitor');
   const bye = commitFile(wt, 'bye.txt', 'bye\n', 'Say goodbye');
@@ -180,12 +180,34 @@ test('a shared board does not sync its record through a repository it works on, 
   const check = script(e, 'check.mjs', 'process.exit(0);\n');
   const init = e.ok(['init', 'the goal', '--words', 'go', '--shared', '--check', `fast=${check}`]);
   assert.match(init, /a repository the board does not work on, such as a workspace, never a code repository it changes/);
+  e.ok(['repo', 'add', 'code', e.dir]);
+  const r = e.run(['sync']);
+  assert.notEqual(r.code, 0);
+  assert.match(r.all, /the record is not synced: it sits in .*, the repository code the board works on, and a repository the board works on never carries its record/);
+  assert.match(r.all, /^do: start the shared board in a folder of a repository the board does not work on, such as a workspace/m);
+  assert.equal(git(e.dir, 'for-each-ref', 'refs/minions-record'), '');
+}));
+
+test('the skill, its part on driving by hand and every agent definition tell agents to write no sign of the board into a repository', () => {
+  const dir = path.join(path.dirname(SCRIPT), '..');
+  const top = path.join(dir, '..', '..');
+  assert.match(fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf8'), /^- \*\*A repository carries no sign of the board\.\*\*$/m);
+  const part = skillPart('Driving by hand');
+  assert.match(part, /^## A repository carries no sign of the board$/m);
+  assert.match(part, /names Minions, a board label \(B12, P12, V12, D12\) or a board card number: not code, comments, test names, file names, commit messages, branch names, pull requests or changelog lines\. The one exception is the repository of Minions itself/);
+  assert.match(part, /`minions scrub --words "…"`/);
+  for (const f of ['agents/worker.md', 'agents/reviewer.md', 'agents/lead.md', 'com.github.copilot/agents/worker.agent.md', 'com.github.copilot/agents/reviewer.agent.md', 'com.github.copilot/agents/lead.agent.md']) {
+    assert.match(fs.readFileSync(path.join(top, f), 'utf8'), /nothing you write into a repository names Minions, a board label \(B12, P12, V12, D12\) or a board card number/, f);
+  }
+});
+
+test('a reviewer\'s brief makes a sign of the board written into the repository a finding', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['set', 'land.auto', 'false', '--words', 'w']);
   e.ok(['add', 'greet the visitor', '--c', 'it greets', '--area', 'a', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'hello.txt', 'hello\n', 'Greet the visitor');
-  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
-  const r = e.run(['sync']);
-  assert.notEqual(r.code, 0);
-  assert.match(r.all, /the record is not synced: it sits in .*, a repository the board works on, and a repository the board works on never carries its record/);
-  assert.equal(git(e.dir, 'for-each-ref', 'refs/minions-record'), '');
+  report(e, wt, { cards: { 1: 'done' } });
+  e.ok(['review', 'B1']);
+  assert.match(e.ok(['brief', 'V1']), /^ {3}A sign of the board written into the repository \(Minions, a board label, a card number\) is a finding, unless it is Minions itself\.$/m);
 }));

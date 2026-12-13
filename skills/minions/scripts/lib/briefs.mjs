@@ -393,7 +393,7 @@ export function workerBrief(ctx, batch) {
   const seeing = batch.result === 'show' || cards.some((c) => c.criteria.some((cr) => cr.by === 'see'));
   let k = 3;
   out.push('', '## How you work',
-    `1. Commit as you go, each message by the repository's own rules. Never use \`git stash\`: commit instead.`,
+    `1. Commit as you go, each message by the repository's own rules. Never use \`git stash\`.`,
     `   ${NO_TRACE}`,
     `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records its output. A red run: fix the cause. Never weaken, skip or delete a test or a check to get green, except a test that asserts behaviour your cards deliberately change: rewrite it to assert the new behaviour in this batch, and list it in the report under "test_rewrites" as {test, file, old, new}. Any other test that is wrong stays as it is, and the report says so.`,
     ...(standing.length ? [`   The same for a standing probe whose act your cards deliberately change: ${twinHow} Never touch a probe your cards do not change.`] : []),
@@ -410,7 +410,7 @@ export function workerBrief(ctx, batch) {
     inboxFile(ctx, `B${batch.first}`),
     '',
     `{"cards": ${example},`,
-    ...(landsCommit ? [' "landing_message": "the message of the commit that lands this work, by the repository\'s own rules, as you would write a pull request\'s title and description",'] : []),
+    ...(landsCommit ? [' "landing_message": "the landing commit\'s message, by the repository\'s rules",'] : []),
     ...(several ? [` "commits": {"${n1}": ["<commit>", …], "${cards[1].no}": ["<commit>", …]},`] : []),
     ' "not_covered": "what your proof does not show",',
     ' "found": [{"title": "…", "plain": "…", "why": "…", "kind": "defect", "difficulty": "…"}],',
@@ -662,7 +662,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
       `2. Look first at what was only said: the proof lines and the [see] criteria.${cards.some((c) => c.changelog) || hasChangelog(reviewCheckout(ctx, review)) ? ` Judge each card's changelog line by the changelog rules: one idea in the user's terms, true of what landed, in the right group. A change a user meets with no line, or a line for one nobody notices, is a finding with "blocks": false.` : ''}`,
       `3. Hunt for what the proof does not show, inside What you check. Write small probes of your own and run them. A probe is one command that exits 1 while the defect exists, and with another code when it cannot look. Keep probe files under ${path.join(probesDir(ctx.root), folder)}${path.sep} and name them in the command as {probes}/${folder}/<file>.`,
       rule4,
-      `   The tool's name, a board label (B12, P12, V12, D12) or a board card number written into the repository by this work (code, comments, test names, file names, commit messages, branch names) is a finding: a repository carries no sign that a board worked on it, unless it is the repository of Minions itself.`,
+      `   A sign of the board written into the repository (Minions, a board label, a card number) is a finding, unless it is Minions itself.`,
       `5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. File only what a person using the product would plausibly hit, never a case that happens once a year to one in a thousand.${known.length ? ' Do not report again what stands under Known already.' : ''}`,
     );
   }

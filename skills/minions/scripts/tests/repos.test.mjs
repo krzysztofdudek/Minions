@@ -19,16 +19,16 @@ test('a card of another repository is dispatched onto a branch and worktree ther
   assert.match(e.ok(['show', '1']), /· repo other · by owner$/m);
   const wt = wtOf(e.ok(['dispatch', '1']));
   const loop = e.events().find((x) => x.do === 'init').loop;
-  assert.match(git(other, 'branch', '--list', `minions/${loop}/B1-other-page`), /B1-other-page/);
-  assert.equal(git(e.dir, 'branch', '--list', 'minions/*'), '');
+  assert.equal(git(wt, 'branch', '--show-current'), 'other-page');
+  assert.equal(git(e.dir, 'branch', '--list', 'other-page'), '');
   assert.ok(fs.existsSync(wt));
   assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /# Worker brief · batch B1/);
   commitFile(wt, 'page.txt', 'page\n', '1: page');
   assert.match(e.ok(['report', 'B1', '--done', 'all'], { cwd: wt }), /^B1 landed at [0-9a-f]{7} · fast green/m);
   const landed = git(other, 'rev-parse', 'main');
   assert.equal(git(other, 'rev-list', '--parents', '-n', '1', 'main').split(' ').length, 3);
-  assert.match(git(other, 'log', '-1', '--format=%B', 'main'), /^Minions-Batch: B1$/m);
-  assert.match(git(other, 'log', '-1', '--format=%B', 'main'), new RegExp(`^Minions-Loop: ${loop}$`, 'm'));
+  assert.equal(git(other, 'log', '-1', '--format=%B', 'main'), "Merge branch 'other-page'");
+  assert.doesNotMatch(git(other, 'log', '--format=%B', 'main'), new RegExp(`Minions|${loop}|B1`));
   assert.ok(fs.existsSync(path.join(other, 'page.txt')));
   assert.ok(!fs.existsSync(path.join(e.dir, 'page.txt')));
   assert.equal(git(e.dir, 'rev-parse', 'HEAD'), home);
@@ -39,7 +39,7 @@ test('a card of another repository is dispatched onto a branch and worktree ther
   assert.equal(fs.existsSync(ranIn), false, `${ranIn} stays after its check`);
   assert.equal(e.json(['show', '1']).column, 'done');
   assert.ok(!fs.existsSync(wt));
-  assert.equal(git(other, 'branch', '--list', `minions/${loop}/B1-other-page`), '');
+  assert.equal(git(other, 'branch', '--list', 'other-page'), '');
 }));
 
 test('a card names a repository that is not registered: refused with the move; a batch never spans two repositories', withEnv({}, (e) => {

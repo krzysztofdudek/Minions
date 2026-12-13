@@ -503,7 +503,11 @@ function commitsByCard(ctx, batch, wt, tip, cards, listed) {
   const from = batch.here ? batch.base : revParse(wt, t.ref) ? t.ref : batch.base;
   if (!from) return null;
   const below = [b.batches.get(batch.on)?.tip, batch.onTip].filter((x) => x && revParse(wt, x)).map((x) => `^${x}`);
-  const own = revList(wt, ['--no-merges', `${from}..${tip}`, ...below]);
+  // in place, the range holds the landings of other batches and the record's own commits too: neither is this batch's work
+  const touching = changesIn(ctx, wt, from, tip) ?? [];
+  const others = batch.here ? broughtByOthers(b, batch, wt, tip, touching) : new Set();
+  const mine = new Set(touching.map((c) => c.hash).filter((h) => !others.has(h)));
+  const own = revList(wt, ['--no-merges', `${from}..${tip}`, ...below]).filter((h) => mine.has(h));
   const since = new Set(batch.base ? revList(wt, [`${batch.base}..${tip}`]) : own);
   const out = {};
   const named = new Set();
