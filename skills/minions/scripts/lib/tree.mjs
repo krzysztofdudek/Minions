@@ -83,6 +83,7 @@ const linkN = (card, req) => card.linked?.[req.id]?.n ?? card.n;
 // ticked delivered before, or cutting finished before and every card cut before that done; otherwise the card builds it, a change on its way.
 export function tenseOf(b, card, req) {
   if (b.holdsOthers(req)) return null;
+  if (b.onItsWay(req).some((w) => w.ch.cards.includes(card.id))) return 'builds';
   const s = b.requirementState(req);
   const at = linkN(card, req);
   if (!req.accepted || s.changed || s.earlier?.length) return 'builds';
