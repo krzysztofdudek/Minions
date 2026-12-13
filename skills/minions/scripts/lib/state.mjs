@@ -9,6 +9,7 @@ import { ownerReadsEnglish } from './plain.mjs';
 import { inEnglish } from './english.mjs';
 import { clockMs } from './clock.mjs';
 import { namedOutcomes, coversNames, namedVerdict } from './outcomes.mjs';
+import { relinkText, RELINKED, AGREED_RELINKED } from './relink.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 // a batch sent back for what its worker did not cause costs it no attempt
@@ -2659,6 +2660,29 @@ function accept(b, card, e) {
   }
 }
 
+// a card that names a renamed requirement by its title names it by the new one: what was agreed, built to or proposed on its text stays as it was
+function followTitle(b, c, e) {
+  const swap = (t) => relinkText(t, e.follows);
+  const before = agreedText(c);
+  setCard(c, e.set);
+  if (c.agreed?.parts) {
+    const parts = { ...c.agreed.parts };
+    for (const k of AGREED_RELINKED) if (parts[k]) parts[k] = swap(parts[k]);
+    c.agreed = { ...c.agreed, parts, text: agreedText(parts) };
+  }
+  const after = agreedText(c);
+  for (const ch of b.changes.values()) {
+    if (ch.on !== c.id || ch.applied || ch.dropped || !ch.set) continue;
+    ch.set = { ...ch.set };
+    for (const k of RELINKED) if (typeof ch.set[k] === 'string') ch.set[k] = swap(ch.set[k]);
+    if (ch.base === before) ch.base = after;
+  }
+  for (const x of b.cards.values()) {
+    const t = x.builtTo?.[c.id];
+    if (t && t.text === before) x.builtTo[c.id] = { ...t, text: after };
+  }
+}
+
 const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'difficulty', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'from_cards', 'related', 'far_from', 'far_related', 'repo', 'rank', 'doc', 'for', 'needs', 'result', 'on', 'out', 'pick'];
 const LIST_FIELDS = ['tags', 'after', 'caused_by', 'criteria', 'from_cards', 'related', 'far_from', 'far_related', 'needs'];
 const CARD_LISTS = ['refs'];
@@ -2748,6 +2772,7 @@ const HANDLERS = {
   'card.edit'(b, e) {
     const c = b.cards.get(e.card);
     if (!c || !e.set) return;
+    if (e.follows) return followTitle(b, c, e);
     const was = c.kind === 'requirement' && c.agreed ? agreedText(c) : null;
     const had = c.refs;
     const owned = c.for === 'owner';
