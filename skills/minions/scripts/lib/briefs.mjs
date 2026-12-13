@@ -13,6 +13,8 @@ import { backReason, rewriteParts } from './moves.mjs';
 import { decisionLine, withheldWaits, unphrasedSentences } from './views.mjs';
 import { phraseHow } from './phrases.mjs';
 import { tagArg } from './tags.mjs';
+import { changesOfCard, partText } from './changes.mjs';
+import { changeParts } from './state.mjs';
 import { reviewerRuns, stallText, staleByHand } from './engine.mjs';
 import { cut, short, plural, Refusal, quote } from './util.mjs';
 import { inboxPath } from './input.mjs';
@@ -36,6 +38,20 @@ const SETTLE_HOW = 'Decide it yourself when it is technical and can be undone; o
 const TICK_HOW = 'The owner ticks this himself, so it is not yours to decide: write it up for him as one question in the five parts, with --card or --tag. Option 1 is his yes and option 2 his no; each carries its act (--act) as the command shows, so that his pick records it. When words of his already on the board settle it, quote them in its context: the tick stays his. When his answer does not tick it, file a card for what he says is missing and close the call with it. Close the call once it is written up.';
 
 const DIFFICULTY_HOW = 'how hard the work is: mechanical (one obvious way), ordinary (usual work), hard (design or find a cause), hardest (a miss costs the most to find)';
+
+// the rules and prunings a change these cards build brings with it: its own worker builds to them as they will be, while every other card reads them as they stand
+function comingRules(b, cards) {
+  const out = [];
+  const seen = new Set();
+  for (const c of cards) {
+    for (const ch of changesOfCard(b, c)) {
+      if (seen.has(ch.id)) continue;
+      seen.add(ch.id);
+      for (const p of changeParts(ch).filter((x) => ['rule', 'narrow', 'prune'].includes(x.what))) out.push(`- C${ch.no}, which cards ${ch.cards.map((id) => b.cards.get(id)?.no).join(' ')} build: ${partText(b, p)}. Build to it as it will be; it holds for every other card only once C${ch.no} comes into force`);
+    }
+  }
+  return out;
+}
 
 function section(out, title, lines) {
   if (!lines.length) return;
@@ -367,6 +383,7 @@ export function workerBrief(ctx, batch) {
   section(out, 'Cards that left this batch', leftLines(b, batch));
   section(out, 'What it stands on', standsOnLines(ctx, batch));
   section(out, 'Rules in force for you', dec.rules);
+  section(out, 'Rules as your change will make them', comingRules(b, cards));
   pruningSection(out, b, cards);
   runningChoices(out, b, cards);
   const areas = [...new Set(cards.map((c) => c.area).filter(Boolean))];

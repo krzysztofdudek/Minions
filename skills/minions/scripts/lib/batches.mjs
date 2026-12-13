@@ -24,6 +24,7 @@ import { refsOf } from './refs.mjs';
 import { tagsOf } from './tags.mjs';
 import { sortRedTests, redTests, fileTestCards, checkCardNeeded, probeBacking, backingCards, unnamedLine } from './backing.mjs';
 import { fold, isProposal, carriedText, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, guardText, cardsPhrase, changeCards } from './state.mjs';
+import { forceText } from './changes.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { turnText } from './turns.mjs';
@@ -1823,7 +1824,7 @@ function forceLines(b, batch) {
     const ch = b.changes.get(id);
     if (!ch || ch.dropped || !ch.cards.some((c) => batch.active.includes(c))) continue;
     const req = b.cards.get(ch.on);
-    if (ch.inForce?.batch === batch.id) out.push(`C${ch.no} in force now: requirement ${req?.no} reads its text, and it is proven as a requirement is delivered`);
+    if (ch.inForce?.batch === batch.id) out.push(`C${ch.no} in force now: ${forceText(b, ch)}, and it is proven as a requirement is delivered`);
     else if (!ch.inForce) {
       const { live, landed } = changeCards(b, ch);
       out.push(`C${ch.no} on its way: ${landed.length} of ${live.length} cards landed${ch.cut ? '' : ', cutting not finished'}; the earlier text of requirement ${req?.no} holds`);
