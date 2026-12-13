@@ -492,6 +492,9 @@ A batch can live in theirs.
 - The first `brief B3` that runs inside a checkout of the batch's repository **adopts** it, when that checkout is a linked worktree, is on a branch other than the target, and its HEAD contains the batch's base.
   The tool records `batch.adopt` with the worktree and the branch and writes `minions-root` into its git directory.
   From then on that checkout is the batch's worktree in every sense of this specification: runs, the report, the review, the landing, and its removal with the branch after the landing.
+- A branch that speaks of the board (the tool's name, the batch's label such as `B3`, or a card number of the batch's cards) is renamed by the adoption to the name the `branches` setting (4) gives the work, the name `dispatch` gives a branch it makes.
+  A branch a remote already holds keeps its name, since renaming it would part it from that copy.
+  `batch.adopt` records the branch under the name it has then.
 - A checkout that does not fit is refused with what is wrong (`this checkout is on <target> itself`, `this checkout does not contain the batch's base <commit>`).
   A batch that already has a worktree is not adopted again: `brief` from another checkout prints the brief and says where the batch lives.
 - The configuration key `dispatch.bring` (default `false`; the owner's, like every key) makes `--bring` the default, for a board whose agents are always started that way.
