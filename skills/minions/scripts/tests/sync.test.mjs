@@ -218,3 +218,22 @@ test('sync refuses a local record and a repository with no remote', withEnv({ gi
   m.ok(['init', 'shared, no remote', '--shared', '--words', 'go']);
   assert.match(m.run(['sync']).all, /has no remote to carry the record through/);
 }));
+
+test('sync pushes nothing through a repository that holds no commit of the record folder, as a code repository the board lands in, and goes on once a workspace commits it', withEnv({ git: false }, (e) => {
+  const code = makeRepo(path.join(e.base, 'code'));
+  const origin = path.join(e.base, 'code.git');
+  git(e.base, 'clone', '-q', '--bare', code, origin);
+  git(code, 'remote', 'add', 'origin', origin);
+  const m = at(e, code);
+  m.ok(['init', 'shared in the code', '--shared', '--words', 'go']);
+  m.ok(['set', 'sync.push', 'true', '--words', 'push']);
+  const refused = m.run(['sync']);
+  assert.notEqual(refused.code, 0);
+  assert.match(refused.all, /holds no commit of the record folder .*a repository the board works on never carries its record/);
+  assert.match(refused.all, /commit .* there once/);
+  assert.equal(git(origin, 'for-each-ref', '--format=%(refname)', 'refs/heads/minions-record'), '');
+  git(code, 'add', '--', '.minions');
+  git(code, 'commit', '-q', '-m', 'the board');
+  assert.match(m.ok(['sync']), /pushed to origin/);
+  assert.notEqual(git(origin, 'for-each-ref', '--format=%(refname)', 'refs/heads/minions-record'), '');
+}));
