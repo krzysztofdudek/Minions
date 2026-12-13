@@ -1659,7 +1659,7 @@ function revertSteps(ctx, b, ch) {
   const { landed } = changeCards(b, ch);
   const batches = [...new Set(landed.map((c) => c.landed?.batch).filter(Boolean))].map((id) => b.batches.get(id)).filter(Boolean);
   const done = landed.filter((c) => !c.landed);
-  return [...batches.map((x) => ctx.cmd(`revert B${x.no} --why "…"`)), ...done.map((c) => `card ${c.no} was declared done with no landing: take its work out by hand, then ${ctx.cmd(`return ${c.no} --why "…" --words "…"`)}`)].join(', then ') || 'nothing landed of it is left';
+  return [...batches.map((x) => ctx.cmd(`revert B${x.no} --why "…"`)), ...done.map((c) => `card ${c.no} was declared done with no landing: take its work out by hand, then ${ctx.cmd(`return ${c.no} --words "…"`)}`)].join(', then ') || 'nothing landed of it is left';
 }
 
 // Dropping a card of a change partly in the product leaves work no promise describes: the owner's words choose to narrow the promise to what landed, or to revert what landed

@@ -2753,7 +2753,7 @@ function holdFor(from, to) {
 }
 
 // the writes after which a change that travels with cards may come into force, or drop with its last card
-const TURNS = new Set(['change', 'change.agree', 'change.cut', 'card.accept', 'card.add', 'card.mark', 'card.done', 'batch.land', 'batch.revert']);
+const TURNS = new Set(['change', 'change.agree', 'change.cut', 'card.accept', 'card.add', 'card.mark', 'card.done', 'card.return', 'batch.land', 'batch.revert']);
 
 const workIn = (c) => !!(c.landed || c.done);
 
