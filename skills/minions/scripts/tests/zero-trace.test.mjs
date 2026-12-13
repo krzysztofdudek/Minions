@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, git, commitFile, wtOf, SCRIPT, skillPart } from './helpers.mjs';
+import { Ctx } from '../lib/context.mjs';
+import { parseArgs } from '../lib/args.mjs';
+import { placesOf } from '../lib/requirements.mjs';
 
 function setup(e, extra = []) {
   const check = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('BROKEN') ? 1 : 0);\n");
@@ -210,4 +213,20 @@ test('a reviewer\'s brief makes a sign of the board written into the repository 
   report(e, wt, { cards: { 1: 'done' } });
   e.ok(['review', 'B1']);
   assert.match(e.ok(['brief', 'V1']), /^ {3}A sign of the board written into the repository \(Minions, a board label, a card number\) is a finding, unless it is Minions itself\.$/m);
+}));
+
+test('a requirement\'s places in code come from the commits the record names for its cards, with no card number in them', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--plain', 'An invoice shows its tax.', '--c', '[owner] an invoice shows the tax', '--words', 'agreed']);
+  e.ok(['add', 'the tax line', '--from', '1', '--c', 'it shows', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'the footer', '--c', 'it shows', '--area', 'b', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '2']));
+  commitFile(wt, 'src/tax.mjs', 'export const rate = 0.23;\n', 'Show the tax line');
+  assert.match(report(e, wt, { cards: { 2: 'done' }, landing_message: 'Show the tax on invoices' }), /^B1 landed at/m);
+  const other = wtOf(e.ok(['dispatch', '3']));
+  commitFile(other, 'src/footer.mjs', 'export const footer = 1;\n', 'Add the footer');
+  e.ok(['report', 'B2', '--done', 'all'], { cwd: other });
+  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
+  ctx.root = e.dir;
+  assert.deepEqual(placesOf(ctx, ctx.board().cards.get(e.events().find((x) => x.do === 'card.add').id)), { files: ['src/tax.mjs'], cards: [2] });
 }));

@@ -422,7 +422,7 @@ function testsWords(d) {
   return ` · no test of its own: ${nos(untested)}${suite.length ? ` (proven by the whole suite only: ${nos(suite)})` : ''}`;
 }
 
-// The places of a requirement: the files changed by the commits of the cards that delivered it. A commit belongs to each card the record says it serves; for a card whose batch reported before the record kept that, to each card whose number starts its subject or one of its "; " parts.
+// The places of a requirement: the files changed by the commits of the cards that delivered it. A commit belongs to each card the record says it serves, and to each card whose number starts its subject or one of its "; " parts, as commits made before the record kept that say.
 export function placesOf(ctx, r) {
   const b = ctx.board();
   const p = placesWith(b, r, deliverersOf(b).get(r.id) ?? [], logsOf(ctx));
@@ -531,7 +531,7 @@ function filesByCard(b, repo, dir, branch, landing) {
       files.set(sha.trim(), names.filter(Boolean));
     }
   }
-  for (const [no, set] of shas) byNo.set(no, new Set([...set].flatMap((sha) => files.get(sha) ?? [])));
+  for (const [no, set] of shas) byNo.set(no, new Set([...(byNo.get(no) ?? []), ...[...set].flatMap((sha) => files.get(sha) ?? [])]));
   return byNo;
 }
 

@@ -12,7 +12,7 @@ Lists that are empty are left out with their heading.
 You carry batch B3 on the board "<goal, cut to 120 characters>". Work only in <worktree>, on branch <branch>. Do what the cards say and nothing else.
 
 ## Catch up first                       (only when the target changed a file this batch's checkout changes too, and the batch does not hold its tip yet)
-<target> changed <files, at most 8>, which this checkout changes too: merge <target> into your branch (git merge <target> -m "<card>: catch up with <target>"), resolve what conflicts without leaving conflict markers, commit, and keep working on your cards. Catching up is not an attempt.
+<target> changed <files, at most 8>, which this checkout changes too: merge <target> into your branch (git merge <target>), resolve what conflicts without leaving conflict markers, commit, and keep working on your cards. Catching up is not an attempt.
 
 ## Boundaries
 - D1 (owner: "<words>"): <text>
@@ -75,7 +75,8 @@ fast: <command>
 full: <command> (heavy: do not run it)
 
 ## How you work
-1. Commit as you go. Start each commit message with the card number: "21: <what changed>". The number goes in the commit subject only, never into a file you commit: there it outlives its card. Never use `git stash` (all worktrees share one list): commit instead.
+1. Commit as you go, each message by the repository's own rules. Never use `git stash`.
+   Nothing you write into the repository names Minions, a board label (B12, P12) or a card number: no code, comment, test, file, commit message, branch or pull request; the Minions repository itself is the one exception.
 2. Prove through the tool. `minions run fast` runs the check and records its output. A red run: fix the cause. Never weaken, skip or delete a test or a check to get green, except a test that asserts behaviour your cards deliberately change: rewrite it to assert the new behaviour in this batch, and list it in the report under "test_rewrites" as {test, file, old, new}. Any other test that is wrong stays as it is, and the report says so.
    The same for a standing probe whose act your cards deliberately change: write its twin, one command that exits 1 at a commit before the fix it guards and green on your tip, its files outside your checkout, named in the command as {probes}/B3/<file name>. List it under "probe_twins" as {replaces: "P<n>", cmd, files: [<their paths>], at: <that commit>, why}; the tool retires the old one when the batch lands. Never touch a probe your cards do not change.      (only when the batch's repository has a standing probe of a card outside the batch)
    A probe of your own cards (P4) must pass. Replace one only when the probe itself is faulty or cannot pass as written, never because your work does not pass it: its twin is written, listed and proved the same way. The twin guards the same act, never less, and "why" says what is wrong with the old one. A reviewer judges it before the batch lands, whatever the class of its cards. When the twin is all a card needs, report without a commit. A check that would guard less, or none in its place, is the owner's to decide: report the card stuck.      (only when a card of the batch has a probe; without the paragraph above, it says itself how a twin is written and listed)
@@ -90,10 +91,14 @@ full: <command> (heavy: do not run it)
 <inbox path>/B3.json
 
 {"cards": {"21": {"state": "done", "proof": "…", "changelog": {"group": "fixed", "line": "…"}}, "22": "done"},
+ "landing_message": "the landing commit's message, by the repository's rules",      (only for a merging batch in a git repository that lands by itself, with `land.join` not `ff`)
+ "commits": {"21": ["<commit>", …], "22": ["<commit>", …]},      (only for a batch of more than one card in a git repository)
  "not_covered": "what your proof does not show",
  "found": [{"title": "…", "plain": "…", "why": "…", "kind": "defect", "difficulty": "…"}],
  "exhibits": [{"card": 21, "path": "…", "caption": "…"}],
  "notes": {"<area>": "3 to 5 lines for the next worker here: where things are, traps, how to test"}}
+
+"commits" says which card each commit serves, also a card you report stuck or leave out; a commit you name for no card serves every card you report done.      (only with the "commits" line)
 
 Then run: minions report B3
 
@@ -180,6 +185,7 @@ Changes to what protects, not cleared (1); you judge each one:   (only with revi
 2. Look first at what was only said: the proof lines and the [see] criteria. Judge each card's changelog line by the changelog rules: one idea in the user's terms, true of what landed, in the right group. A change a user meets with no line, or a line for one nobody notices, is a finding with "blocks": false.      (the second and third sentences only when a card carries a line or the checkout has a CHANGELOG.md; each card with a line has `   changelog line: <Group>: <line>` after its criteria under Cards in scope)
 3. Hunt for what the proof does not show, inside What you check. Write small probes of your own and run them. A probe is one command that exits 1 while the defect exists, and with another code when it cannot look. Keep probe files under <probes path>/V2-k3f9a0qz/ and name them in the command as {probes}/V2-k3f9a0qz/<file>.
 4. A finding blocks only when it breaks what is written, a real user of the result would hit it, and a probe fails now.
+   A sign of the board written into the repository (Minions, a board label, a card number) is a finding, unless it is Minions itself.
 5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. File only what a person using the product would plausibly hit, never a case that happens once a year to one in a thousand.
 6. Every finding carries "plain": 1 to 3 sentences for the owner, in the language of his own words here: what goes wrong or what he gains, when he meets it, what he loses without it. His words: "<the owner's latest words>". "title" and "why" are for agents. Write to him as to a stranger who knows only the product: what the thing is, why now, what each choice costs him; no card number, label, file, command or setting name. Not "Keep P12 of card 1482?" but "A slow invoice test runs on every change: keep it, or only before releases?" Give each finding a difficulty, how hard the work is: mechanical (one obvious way), ordinary (usual work), hard (the worker has to design or find a cause), hardest (a miss costs the most to find).
 7. Every finding must quote what it breaks: "breaks": {"card": <n>, "quote": "…"} for a criterion, {"requirement": <n>, "quote": "…"} or {"owner": "D<n>", "quote": "…"}; if it breaks nothing written, "beyond": true. Named, with a probe that fails now, it goes to Ready; beyond, or saying what is written is wrong ("argues" in place of "breaks"), it is a proposed requirement, never work.
@@ -298,7 +304,7 @@ While the engine is on and a lead runner can still take it, the engine does; oth
 
 ### 8.5 Budgets
 
-The static text of a worker's, a lead's or a reviewer's brief stays under 3000 characters; the cards' documents are not static text and have their own budget (8.1).
+The static text of a worker's brief stays under 3300 characters, of a reviewer's under 3200 and of a lead's under 3000; the cards' documents are not static text and have their own budget (8.1).
 A test asserts it, leaving out what differs from one machine to another: the board's folder, the tool's path and full commit ids.
 The digest of `next` for a board of 200 cards stays under 3000 characters.
 A test asserts it.
@@ -326,7 +332,8 @@ remarks filed already, never again: <address> …
 ## How you visit
 1. Look once, with your own means on the forge: the required gates, the remarks not resolved, and whether the forge lets it be merged now.
 2. Not open yet: push <branch>, open the pull request into <base>, its title and description written by the repository's own rules (its guide, its templates, the rules of this machine), and record it: minions pr B3 <address>
-3. A gate red, or a card joined since the last report: fix it here, commit (the message starts with the card number), push, and report again with every card of the batch, as minions brief B3 says in its rules 6 and 7.
+   Nothing you write into the repository names Minions, a board label (B12, P12) or a card number: no code, comment, test, file, commit message, branch or pull request; the Minions repository itself is the one exception.
+3. A gate red, or a card joined since the last report: fix it here, commit (the message by the repository's own rules), push, and report again with every card of the batch, as minions brief B3 says in its rules 6 and 7.
 4. Each remark not filed yet, once, with its address: a change it asks for that you would make goes on the board, where it joins this pull request when the owner lets it in: minions add "<title>" --plain "…" --c "…" --from B3 --remark <address>; anything else is one question in five parts, the answer you propose being the option you recommend, and his to answer: minions ask "<what the person asks>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --meanwhile <n>|--nothing-waits --from B3 --remark <address>
 5. Never write under the pull request: no comment, reply, review, resolved or closed thread, and no closing of the pull request. The owner answers people.
 6. (merge.by worker) Merge it only when the forge reports that it can be merged: every required check green, every required approval given, no conflict. Use the forge's own merge with the method the repository requires; never bypass a rule of the forge. Then: minions land B3 (after a squash or a rebase: minions land B3 --commit <commit>); the tool lands it only when it finds the work in origin/main.
