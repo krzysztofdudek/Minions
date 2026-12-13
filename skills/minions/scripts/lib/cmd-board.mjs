@@ -30,7 +30,7 @@ import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, write
 import { removedRunnerLine, SWITCH } from './runners.mjs';
 import { unshownIds } from './waits.mjs';
 import { sweepT3Checkouts } from './t3checkouts.mjs';
-import { readDraft, recordDraft, readingLines, strangerStreak, readLead, draftReading, draftMatter, ownersReading, writeUpOwed, TOLD_PARTS, siftHomes, homeLines } from './sift.mjs';
+import { readDraft, recordDraft, readingLines, strangerStreak, readLead, draftReading, draftMatter, ownersReading, writeUpOwed, TOLD_PARTS, siftHomes, homeLines, siftOffers } from './sift.mjs';
 import { followEdits, followLine } from './relink.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
@@ -820,6 +820,8 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
   }
   const homes = siftHomes(ctx, results.map((r) => r.card));
   if (!silent) homeLines(ctx, results.map((r) => r.card), homes).forEach((l) => ctx.out(l));
+  const offers = siftOffers(ctx, results.map((r) => r.card), homes);
+  if (!silent) offers.forEach((l) => ctx.out(l));
   return results;
 }
 
