@@ -28,6 +28,7 @@ const FIXED = {
   'land.probes': { values: ['all', 'batch'] },
   'probes.when': { type: 'when' },
   'probes.recent': { def: 50, type: 'int', min: 1 },
+  'probes.container': { def: true, type: 'bool' },
   'twins.unproven': { def: null, type: 'tags' },
   'land.auto': { def: true, type: 'bool' },
   'land.size': { def: 1048576, type: 'int' },
