@@ -44,7 +44,7 @@ test('revert of a batch opened with --here undoes its commits with a new commit,
   assert.ok(fs.existsSync(path.join(e.dir, 'h1.txt')));
   assert.match(e.ok(['revert', 'B1', '--why', 'not wanted']), /^B1 reverted at [0-9a-f]{7} · fast green \(R\d+\) · cards 1 back in Ready$/m);
   assert.ok(!fs.existsSync(path.join(e.dir, 'h1.txt')));
-  assert.equal(git(e.dir, 'log', '-1', '--format=%s'), 'Revert B1: not wanted');
+  assert.equal(git(e.dir, 'log', '-1', '--format=%B'), `Revert "hand 1"\n\nThis reverts commit ${e.events().find((x) => x.do === 'batch.land').commit}.`);
   const rev = e.events().find((x) => x.do === 'batch.revert');
   assert.equal(rev.commit, git(e.dir, 'rev-parse', 'HEAD'));
   assert.equal(e.events().filter((x) => x.do === 'run').pop().commit, rev.commit);

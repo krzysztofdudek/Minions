@@ -55,7 +55,7 @@ test('a busy target checkout keeps the batch reported; a cancel with commits rem
   e.ok(['add', 'keep', '--c', '[see] ok', '--area', 'b', '--words', 'w']);
   const wt2 = wtOf(e.ok(['dispatch', '2']));
   commitFile(wt2, 'k.txt', 'k\n', '2: k');
-  assert.match(e.ok(['cancel', 'B2', '--why', 'later']), /^removed the worktree and the branch .*; its 1 commit is kept under refs\/minions\/.*\/B2-unlanded$/m);
+  assert.match(e.ok(['cancel', 'B2', '--why', 'later']), /^removed the worktree and the branch .*; its 1 commit is kept under refs\/keep\/[0-9a-f]{16}$/m);
   assert.ok(!fs.existsSync(wt2));
   assert.match(e.ok(['close', '--summary', 'enough', '--words', 'enough']), /the board is closed/);
   const r = e.run(['add', 'more', '--words', 'w']);
@@ -71,7 +71,7 @@ test('a report is taken only from the checkout the batch lives in; a batch worke
   const wt2 = wtOf(e.ok(['dispatch', '2']));
   const refused = (r, no, where) => {
     assert.equal(r.code, 1, r.all);
-    assert.ok(r.err.includes(`B${no} lives in ${where}, on branch minions/`), r.err);
+    assert.ok(r.err.includes(`B${no} lives in ${where}, on branch mine: `), r.err);
     assert.ok(r.err.includes(': its report is taken only from there'), r.err);
     assert.match(r.err, /^do: run .*minions report B\d .*in /m);
   };

@@ -306,7 +306,7 @@ export function cmdRevert(ctx) {
     closedRevert(ctx, batch, why).forEach((l) => ctx.out(l));
     return;
   }
-  revert(ctx, batch, ctx.args.get('why'), { named: ctx.args.get('commit') ?? null }).forEach((l) => ctx.out(l));
+  revert(ctx, batch, ctx.args.get('why'), { named: ctx.args.get('commit') ?? null, message: ctx.args.get('message') ?? null }).forEach((l) => ctx.out(l));
 }
 
 export function cmdReview(ctx) {
@@ -488,11 +488,11 @@ export function cmdDoctor(ctx) {
   if (fs.existsSync(lock)) lines.push(`stale record lock ${lock}`);
   for (const d of damagedLines(ctx.root)) lines.push(`a damaged line in ${d.file}, line ${d.line}: the fold skips it`);
   if (repoDir) {
-    const prefix = `minions/${b.loop}/`;
+    const branches = new Set([...b.batches.values()].map((x) => x.branch).filter(Boolean));
     for (const w of worktreeList(repoDir)) {
       const live = [...b.batches.values()].some((x) => b.isOpenBatch(x) && x.worktree && samePath(x.worktree, w.path))
         || [...b.reviews.values()].some((r) => !r.verdict && r.worktree && samePath(r.worktree, w.path));
-      const ours = w.branch?.startsWith(prefix) || path.basename(w.path).startsWith(`${b.loop}-`) || (!samePath(w.path, repoDir) && samePath(readRootPointer(w.path) ?? '', ctx.root));
+      const ours = (w.branch && branches.has(w.branch) && w.branch !== b.branchOf(null)) || path.basename(w.path).startsWith(`${b.loop}-`) || (!samePath(w.path, repoDir) && samePath(readRootPointer(w.path) ?? '', ctx.root));
       if (ours && !live) lines.push(`worktree of no open batch: ${w.path}${w.branch ? ` (${w.branch})` : ''}`);
     }
   }

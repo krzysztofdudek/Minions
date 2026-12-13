@@ -59,6 +59,10 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `land.auto` | `true` | The tool lands at report time when the checks allow; with the engine driven on this machine, the engine lands instead |
 | `land.parallel` | `4` | How many probes of one landing run at once |
 | `land.size` | `1048576` | Bytes; a landing that adds or changes a larger file is flagged as a protection change |
+| `land.join` | `merge` | How a landing joins the target: `merge` (a merge commit), `squash` (one commit with the worker's landing message) or `ff` (the batch's own commits on the target with no merge commit, replayed on its tip when it moved on; a conflict sends the batch back as a merge's does) |
+| `land.join.<name>` | `land.join` | The same for the repository `<name>` |
+| `branches` | `{name}` | The pattern of the branch names the tool makes, with `{name}` for the name of the work, such as `feature/{name}`; it never names the board |
+| `branches.<name>` | `branches` | The same for the repository `<name>` |
 | `deliver` | `local` | How work reaches the target: `local` (the tool moves the target) or `pr` (through pull requests on the remote) |
 | `deliver.<name>` | `deliver` | The same for the repository `<name>`; `none` takes the board's again |
 | `deliver.remote` | `origin` | The remote a board with `deliver pr` fetches from and looks in |

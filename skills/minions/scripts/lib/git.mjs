@@ -1,4 +1,5 @@
 import { spawnSync } from './spawns.mjs';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -201,9 +202,20 @@ export function firstParents(dir, from, to) {
   return list;
 }
 
+// A repository the board works on keeps no name of the tool, the loop or a label: the record finds the reference again from the same loop and name.
+export function keepRef(loop, name) {
+  return `refs/keep/${crypto.createHash('sha256').update(`${loop}\0${name}`).digest('hex').slice(0, 16)}`;
+}
+
+// boards made before keepRef kept their commits under these names, and a batch open then may still hold one
+export function dropKeptRef(dir, loop, name) {
+  for (const ref of [keepRef(loop, name), `refs/minions/${loop}/${name}`]) git(dir, ['update-ref', '-d', ref], { allowFail: true });
+}
+
+// The git folder of a main checkout belongs to the repository: a pointer there would stay after the board is gone, so only a linked worktree's own folder takes one.
 export function writeRootPointer(worktree, root) {
   const gd = gitDir(worktree);
-  if (gd) fs.writeFileSync(path.join(gd, 'minions-root'), root + '\n');
+  if (gd && !samePath(gd, commonDir(worktree))) fs.writeFileSync(path.join(gd, 'minions-root'), root + '\n');
 }
 
 export function readRootPointer(dir) {

@@ -151,6 +151,7 @@ One question at a time, with your default. A question never stops the work. Neve
 ## What never bends
 
 - **Nothing is worked that is not in Ready.**
+- **A repository carries no sign of the board.**
 - **Agents cannot change what protects.** Each of these needs the owner's quoted words:
   - `init` and the goal.
   - Every setting except `wip`, `batch.max`, `stale`, `pr.open`, `pr.visit` and `pr.visit.max`: the intake (which filed cards go straight to Ready), the engine's tags, the review mode and its keys, every key of a check, the landing, delivery and push keys, the models, the runners, the budgets and the decision model among them ([The settings](<references/The settings.md>) lists every key).

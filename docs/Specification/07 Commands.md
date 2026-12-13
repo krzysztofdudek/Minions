@@ -191,7 +191,7 @@
 - `phrase [--all]`; `phrase "<sentence>" "<phrase>"`: the board's phrases in the owner's language for the tool's own sentences (6.1). Alone it lists the sentences that something waiting on him is told in and that have no phrase yet (`2 sentences of the tool wait for a phrase in the owner's language; …`, each on a line, as `A new idea, not agreed yet: {1}`), and `--all` also those written, each `<sentence> → <phrase>`; `--json` gives `wanted` and, with `--all`, `written` (`sentence`, `phrase`).
   With a sentence as listed, or one that has a phrase already, it records the phrase, a new one replacing the old; anybody may write one.
   The phrase keeps every `{1}`, `{2}`… of the sentence, in any order, and passes the check of text for the owner (6.1); otherwise, or for a sentence the tool neither waits for nor has a phrase of, it is refused and records nothing.
-- `home <card> [<requirement>]`; `home --all [--again]`: a card's place in the requirement tree (6.1). With a card alone it says where the card hangs (`card 6: requirement 2 (invoices add up), in the branch of 1 (money is right) · sifted by the decision model (0.80)`, or `card 8 has no place in the tree yet: …`). With a requirement anybody puts the card there by hand, under any requirement of the tree; it is refused for a requirement outside the tree, for a card that is no requirement, for a requirement of the tree (`it is its own place`) and for a card that came from a requirement of the tree (`it belongs to its branch, and no hand moves it`), and nothing is recorded. `home --all` asks the decision model under which branch every card with no place yet belongs, up to 100 cards a call, records each answer as `home` does for a card as it is filed (4.2), and says what it took: `sifted the place in the tree of 3 cards with no place yet: 2 under a branch, 1 fit no branch, 0 got no answer` and `it took 1 call, 1,005 tokens and 2.1 s; not proof: …`. It leaves out a card the model read as fitting no branch before and says how many (`… left out: the decision model read them as fitting no branch before (home --all --again asks again)`); `--again` asks about those too. With the model off it is refused as `sift` is; on a tree with no branch it is refused with `the requirement tree has no branches yet: a branch is an agreed requirement that hangs under none and holds at least one agreed requirement; nothing is recorded`. `--json` gives `home` (`requirement`, `top`, `sub`, `by`, `p`), or for `--all` `asked`, `placed`, `none`, `unanswered`, `left`, `calls`, `tokens` and `secs`.
+- `home <card> [<requirement>]`; `home --all [--again]`: a card's place in the requirement tree (6.1). With a card alone it says where the card hangs (`card 6: requirement 2 (invoices add up), in the branch of 1 (money is right) · sifted by the decision model (0.80)`, or `card 8 has no place in the tree yet: …`). With a requirement anybody puts the card among that requirement's cards, the same link as the one it came from (6.1), and it says who did it and the card's tense (`card 8: requirement 3 (receipts come out), in the branch of 1 (money is right) · put under it by w2 · restores a text in force`, or `· builds a change on its way`). It is refused, and nothing is recorded, for a card that is no requirement, for a requirement as the card (`it is its own place` for one of the tree; one hangs under another by what it came from), for a card that came from a requirement of the tree already (`it stands under it already`), and for a requirement that only holds others, has no criteria of its own, is proposed, pruned, stale, put away, retired or outside the tree: that refusal names up to three requirements the card could stand under, nearest first (6.1). `home --all` asks the decision model under which branch every card with no place yet belongs, up to 100 cards a call, records each answer as `home` does for a card as it is filed (4.2), and says what it took: `sifted the place in the tree of 3 cards with no place yet: 2 under a branch, 1 fit no branch, 0 got no answer` and `it took 1 call, 1,005 tokens and 2.1 s; not proof: …`. It leaves out a card the model read as fitting no branch before and says how many (`… left out: the decision model read them as fitting no branch before (home --all --again asks again)`); `--again` asks about those too. With the model off it is refused as `sift` is; on a tree with no branch it is refused with `the requirement tree has no branches yet: a branch is an agreed requirement that hangs under none and holds at least one agreed requirement; nothing is recorded`. `--json` gives `home` (`requirement`, `top`, `sub`, `by`, `p`, `behind`, and for a card behind it `who`, `confirmed`, `tense`; 10.2), or for `--all` `asked`, `placed`, `none`, `unanswered`, `left`, `calls`, `tokens` and `secs`.
 - `overturn <D> --words "…" ["<what holds instead>"]`: the owner's only.
   Without his words, on a rule in force whose tags or cards have a requirement under them, it is recorded as a change above that waits for his yes (6.1); elsewhere it is refused.
   It ends the decision and records his ruling in its place, with the same scope and `overturns` naming it: the text he gives, or `D<n> no longer holds: <its text>`.
@@ -448,7 +448,7 @@ boundaries and rules for you:
    A card of a named repository that has no checkout on this machine (no `repo add` here: the record is shared and the repository lives on another machine; or the folder `repo add` recorded is gone, removed or moved) is refused with any flag: `no checkout of <name> here: card 21 stays in Ready`, with the move `repo add <name> <its folder>`.
    The card stays in Ready; `show`, `board` and `next` say `no checkout of <name> here`, and `next` offers it as a move of the console (7.3), not as an item of the owner's.
    The board page lists these cards in what waits on the owner, one item per repository, with the same command.
-2. Without `--here`: creates branch `minions/<loop>/B<no>-<slug>` from the target's tip (for a batch that stands on another, from that batch's reported tip, 7.7.1 item 8) and a worktree at the configured path (`{name}` is `<loop>-B<no>-<slug>`), and writes `minions-root` into the worktree's git directory.
+2. Without `--here`: creates a branch named by the `branches` setting (4), with `{name}` the slug of the first card's title cut to 40 characters and `-2`, `-3`… added when an open batch, a local branch or a branch of `deliver.remote` has that name already, from the target's tip (for a batch that stands on another, from that batch's reported tip, 7.7.1 item 8) and a worktree at the configured path (`{name}` is `<loop>-B<no>-<slug>`), and writes `minions-root` into the worktree's git directory.
    `dispatch` and `review` also make sure the directory `local/inbox/` exists, because the brief sends the agent there.
    With `--here`: no branch; the base is the current HEAD of the target checkout; the work happens in that checkout.
 3. Runs every probe of the cards in the new worktree and records the runs (`expect: fail`).
@@ -492,6 +492,9 @@ A batch can live in theirs.
 - The first `brief B3` that runs inside a checkout of the batch's repository **adopts** it, when that checkout is a linked worktree, is on a branch other than the target, and its HEAD contains the batch's base.
   The tool records `batch.adopt` with the worktree and the branch and writes `minions-root` into its git directory.
   From then on that checkout is the batch's worktree in every sense of this specification: runs, the report, the review, the landing, and its removal with the branch after the landing.
+- A branch that speaks of the board (the tool's name, the batch's label such as `B3`, or a card number of the batch's cards) is renamed by the adoption to the name the `branches` setting (4) gives the work, the name `dispatch` gives a branch it makes.
+  A branch a remote already holds keeps its name, since renaming it would part it from that copy.
+  `batch.adopt` records the branch under the name it has then.
 - A checkout that does not fit is refused with what is wrong (`this checkout is on <target> itself`, `this checkout does not contain the batch's base <commit>`).
   A batch that already has a worktree is not adopted again: `brief` from another checkout prints the brief and says where the batch lives.
 - The configuration key `dispatch.bring` (default `false`; the owner's, like every key) makes `--bring` the default, for a board whose agents are always started that way.
@@ -556,6 +559,8 @@ A batch can live in theirs.
 { "cards": { "21": { "state": "done", "proof": "tests/board.test.js: 'pin survives Back'", "changelog": { "group": "fixed", "line": "A pin on the board stays after Back." } },
              "22": "done",
              "25": { "state": "stuck", "note": "needs a decision: which price the bundle shows, the list or the discount?" } },
+  "landing_message": "Show the pin after Back\n\nThe board keeps a pinned card in place when you come back.",
+  "commits": { "21": ["<commit>"], "22": ["<commit>", "<commit>"] },
   "not_covered": "what the proof does not show",
   "test_rewrites": [ { "test": "…", "file": "…", "old": "…", "new": "…" } ],
   "probe_twins": [ { "replaces": "P7", "cmd": "node {probes}/B3/<file>", "files": ["<path>"], "at": "<commit>", "why": "…" } ],
@@ -568,6 +573,8 @@ A batch can live in theirs.
 ```
 
   Short form: `report <B> --done all [--note "…"]`.
+  `landing_message` is the message of the commit that lands the batch (7.7, step 3), written by the repository's own rules as a pull request's title and description would be; it is one string, and the latest report that gives one is used.
+  `commits` says which card each commit of the batch's branch serves, any card of the board, also one reported stuck or left out; a commit named must be on the branch since the batch started, and one named for no card serves every card the report gives as done. The tool records it on the report and keeps an earlier report's attribution of a commit this one does not name, so it learns which commit serves which card from its record, never from a commit message (work a card left on the branch, work another batch brought, a mixed revert, the requirements a landing reaches). A commit message that starts with a card number, or carries the trailers of a landing, is still read for batches that reported before the record kept `commits`.
   `not_covered` says what the worker's proof does not show; the tool keeps it with the batch's last report.
   The reviewer's brief lists it under `What the tool saw` as `Not covered, as the worker said: <text>` (8.2) for each batch its review covers; nothing else reads it, and it blocks nothing.
   `run --not-covered "<text>"` keeps the same kind of text on the run's record (3.4).
@@ -739,7 +746,7 @@ A report again on the same tip keeps the approval.
 
 ### 7.7 Landing
 
-`land <B> [--commit <commit>]`; `land --here <cards> [--since <commit>]`; `revert <B> --why "…" [--commit <commit>]`; `revert <B> --closed --why "…"`; `pr <B> <address>`; `pr <B> --closed --why "…"`.
+`land <B> [--commit <commit>]`; `land --here <cards> [--since <commit>]`; `revert <B> --why "…" [--commit <commit>] [--message "<the revert commit's message>"]`; `revert <B> --closed --why "…"`; `pr <B> <address>`; `pr <B> --closed --why "…"`.
 
 A batch that has a worktree lands in that worktree, so the target is never touched by work that has not passed:
 
@@ -748,8 +755,9 @@ A batch that has a worktree lands in that worktree, so the target is never touch
    Then, for a batch that a card left for another batch (3.3), and for a card that the batch never held and no batch left: when its reported tip carries a commit of such a card that the target does not hold and no later commit of the branch reverts (a commit, not a merge, whose subject starts with the card's number), the batch goes back to its worker at once, before any merge or check: `batch.fail` of kind `left`, `B3 back to you: card 12 went to B4, and its work is still on this branch: abc1234 12: <subject>; take it out (git revert --no-edit abc1234), commit, report again; main was not touched`, and for a card never in the batch `card 12 is not in this batch, and its work is still on this branch: …`. A commit of the batch this one stands on (7.7.1) is part of its base, not of its work, and is never taken out.
    The card's work lands with the batch that carries the card now, never twice.
 3. In the batch's worktree: refused, with nothing recorded, while it holds uncommitted changes (a tracked file changed, or a file git neither tracks nor ignores), since they would be checked with the work and lost with the worktree: `B3 not landed: its worktree <folder> has uncommitted changes in <files>, and the landing is checked there on a clean tree`.
-   Then it checks out the target's tip detached and merges the batch's reported tip into it (the commit its last report recorded, not whatever the branch holds now) with `git merge --no-ff -m "Land B3: <card numbers and titles, cut to 72 characters>"` and the trailers `Minions-Batch: B3` and `Minions-Loop: <loop>`.
-   The result is the merge commit `M`; the target's branch has not moved.
+   Then it checks out the target's tip detached and joins the batch's reported tip to it (the commit its last report recorded, not whatever the branch holds now) the way `land.join` says (4): `merge` with `git merge --no-ff` and the message the last report gave as `landing_message`, else git's own `Merge branch '<branch>'` (with ` into <target>` unless the target is `main` or `master`); `squash` with one commit of that message that holds the batch's change; `ff` with the reported tip itself when it stands on the target's tip, else with the batch's commits rebased onto it.
+   No landing message carries a trailer, a label, the loop or a card number: the record keeps which commit serves which card (the report's `commits`, 7.3) and, for `ff`, maps each rebased commit to the one it came from by its patch.
+   The result is the commit `M`; the target's branch has not moved.
    On a conflict the merge is abandoned, the worktree goes back to the batch's branch, a `batch.fail` of kind `conflict` names the files and the target's tip, and the answer is `B3 back to you: conflict with <target> in <files>: merge <target> into your branch, resolve, commit, report again`.
    When `M` changes `CHANGELOG.md` against the target's tip and no `release` was written in the batch's checkout (7.2), it goes back with kind `changelog`, before any check runs: `B3 back to you: B3 edits CHANGELOG.md, and a batch does not: …; <target> was not touched`, and a second line says how to take the change out.
    When `M` adds lines that `git diff --check` calls leftover conflict markers, it goes back the same way with kind `markers`, before any check runs.
@@ -795,14 +803,15 @@ A batch that has a worktree lands in that worktree, so the target is never touch
 7. When the debt is now over a threshold, or a card has waited for a look longer than `checkpoint.look`, adds `debt 16 cards, 2300 lines: review due (minions review --debt)`.
 
 A stop at any point leaves the target either before the landing, or at `M` with green runs recorded.
-Every command that takes the landing lock first looks at the target's tip for a merge commit with this loop's trailers and no `batch.land`, and records it.
-When the green run at that merge checked a group (below), the merges of the group's other batches under it on the target's first parents are recorded with it, oldest first.
+Before the target moves, the tool records `batch.landing` with `M`, the target's tip it was joined to, the commits of each card and, for a group, the other batches of the group.
+Every command that takes the landing lock first looks at the target's tip: when it is the `M` a reported batch's `batch.landing` named and no `batch.land` follows, it records the landing with the green run at it; when the green run checked a group (below), the group's other batches are recorded with it, oldest first.
+A merge commit with this loop's trailers and no `batch.land`, as landings made before the record kept `batch.landing` carry, is recorded the same way, the group's other batches being the merges under it on the target's first parents.
 A merge commit of another loop is that loop's to record.
 
 **Landing together.**
 With the engine on, `land.auto` on and `deliver` local, the engine lands the reported batches (11.1, step 2b).
 When two or more of one repository are ready, it takes the landing lock without waiting and lands them as one candidate.
-In a worktree of its own at the target's tip, named `<loop>-landing-<token>` with a new token each time, under the `worktrees` pattern, it merges each batch's reported tip on the one before it, in report order, with the merge message and trailers of step 3.
+In a worktree of its own at the target's tip, named `<loop>-landing-<token>` with a new token each time, under the `worktrees` pattern, it joins each batch's reported tip on the one before it, in report order, as step 3 does.
 A batch whose merge conflicts or leaves conflict markers stays out of the candidate, and so does one that `land` would refuse or treat apart: one that waits for a review or a question, stands on another open batch, has a twin, left work of a card on its branch, is busy, holds uncommitted changes or has no worktree.
 The landing check and the probes run once, on the last merge, recorded with `where: landing` and `group` naming the batches.
 Green: the target moves to the last merge, and each batch records its own `batch.land` with its merge commit, `checked` the last merge, its own protection changes, and the same run.
@@ -828,7 +837,8 @@ It refuses a card that an open question holds.
 
 When the folder of a batch's worktree is gone and its branch is intact, `land` makes the worktree again.
 
-`revert <B>` is built the same way as a landing, in a detached worktree the tool makes for it and removes after: the revert commit (`git revert -m 1` for a merge), the landing check and the probes on it, then the target moves to it as in step 5.
+`revert <B>` is built the same way as a landing, in a detached worktree the tool makes for it and removes after: the revert commit (`git revert -m 1` for a merge; for a squash or a rebase, the change from where the landing started to its commit taken back), the landing check and the probes on it, then the target moves to it as in step 5.
+The revert commit's message is the one `--message` gives, written by the repository's own rules, else git's own: `Revert "<the landing's subject>"` and `This reverts commit <the landing>.`; it carries no trailer, label or card number.
 A batch that brought no commit of its own (6.4) is reverted in the record only, after the probes it brings back pass on the target's tip, whatever `probes.when` says: `B3 reverted in the record, since it brought no commit of its own; cards 21 back in Ready`.
 A probe that fails there refuses the revert, and nothing is recorded.
 A batch on a branch whose commits were on the target before it landed has no merge of its own there; when the tool cannot tell its commits from the rest of the target, `revert` refuses, names what stands between them and touches nothing.
@@ -927,11 +937,11 @@ Every move that starts from the target or looks at what it holds fetches first a
    A batch that is green and waits for its pull request takes a report again when its worktree holds a new tip; the tool checks it as in item 1, and a recorded pull request stays recorded.
    A report again on the same tip is refused.
 7. `revert <B>` of a batch that landed through a pull request moves nothing either: the tool never pushes, so a revert, like the work, reaches the target through a pull request, and the record follows what the tool finds in the fetched target.
-   - Made: the tool fetches the target and, in a worktree it removes after, on a new branch `minions/<loop>/<B>-revert` from the fetched tip, takes back the batch's own change with git's three-way merge, commits it with the trailers of a landing, and runs the landing check and the probes on it.
+   - Made: the tool fetches the target and, in a worktree it removes after, on a new branch named by the `branches` setting, with `{name}` `revert-<slug of the first card's title>`, from the fetched tip, takes back the batch's own change with git's three-way merge, commits it with the message of a local revert (above), and runs the landing check and the probes on it.
      The batch's own change is what the tool's own merge brought when the batch landed by itself (before the board went to `deliver pr`: from that merge's first parent to it); otherwise from where the reported tip meets the target it was checked on, to that tip; and when the reported tip is gone from the repository, from the first parent of the merge commit it landed at to that commit.
-     Green: records `batch.reverting` with the commit and the branch, keeps the branch and answers `B3 revert made at abc1234 on branch minions/<loop>/B3-revert, on origin/main at def5678 · fast green (R9) · nothing moved: cards 21 22 stay landed until origin/main holds the revert`, then `it waits for its pull request: push minions/<loop>/B3-revert and open one into main; when it is merged: minions revert B3; after a squash or a rebase, name the commit that brought it: minions revert B3 --commit <commit>`.
+     Green: records `batch.reverting` with the commit and the branch, keeps the branch and answers `B3 revert made at abc1234 on branch revert-<slug>, on origin/main at def5678 · fast green (R9) · nothing moved: cards 21 22 stay landed until origin/main holds the revert`, then `it waits for its pull request: push revert-<slug> and open one into main; when it is merged: minions revert B3; after a squash or a rebase, name the commit that brought it: minions revert B3 --commit <commit>`.
      The batch stays landed and its cards stay where they are, so nothing is handed out again on top of the work still in the target; `show` and `next` name the waiting revert with the move `minions revert B3`.
-     Refused, with nothing recorded and no branch kept: a red result, a conflict, a fetched target that no longer holds the landing, and a branch of that name already there.
+     Refused, with nothing recorded and no branch kept: a red result, a conflict, and a fetched target that no longer holds the landing.
    - Found: `revert <B>` again fetches and looks for the revert as `land` looks for work: by ancestry (recorded at the first commit of the target's first-parent line that holds it), or `--commit <commit>` names a commit of the fetched target that holds it (merging the revert into it changes nothing).
      Then it records `batch.revert` with that commit and `checked` set to the revert commit when they differ, the probes change as 6.4 says, the cards go back to Ready, the local branch is deleted, and the answer is `B3 reverted at abc1234 · found in origin/main: the revert def5678 is in origin/main · cards 21 22 back in Ready`.
      The probes it brings back then run on the fetched target's tip; a red one is not a refusal, since the target holds the revert already: it is recorded as known red (`batch.fail` of kind `known`) with a defect that carries the probe's command and names the undo, as 6.4 says.
@@ -1019,6 +1029,13 @@ Every move that starts from the target or looks at what it holds fetches first a
     The card is then in the batch: it is in Doing, it is listed under that pull request in `show <B>`, `owner`, `board --json` (`joined`) and on the page, and the next visit starts at once: it fixes the card, commits, pushes and reports again with every card, and the pull request stays recorded (item 6).
     No other batch is opened for it, so the fix never waits for the landing of the batch that needs it.
     When the pull request is merged before the card was reported, the batch lands without it: the card goes back to Ready (`it joined the pull request after the last report, and the pull request was merged without it`).
+
+**Rewriting old landings.**
+`scrub [--repo <name>] [--dry] --words "…"` rewrites the commits of a repository's target that no remote holds yet, from the earliest start of a batch there (for the record's own repository, the commit of `init`), so that none carries the board's trailers or a card number: a landing gets the message a landing gets now (7.7, step 3), a revert made before as `Revert B<n>: …` gets git's own revert message naming the rewritten landing, and any other commit loses its leading card numbers, its `Minions-` lines and the names of the tool's branches.
+The files of every commit stay as they were, and so do authors, committers and dates.
+It takes the landing lock, refuses while an open batch starts or ends inside what it would rewrite, moves the target to the rewritten tip (in its checkout, keeping the owner's staged and unstaged work) and records `history.rewrite` with the map of old commits to new, so every landing, report and card that named an old commit names the new one.
+It answers `rewrote <n> commits of <target>: <n> landings, <n> reverts, <n> commits with card numbers or the board's lines; <target> is at <commit> (was <commit>), with the same files; the record names the new commits`, and names any other branch that still holds the old commits.
+`--dry` needs no words and changes nothing: `would rewrite <n> commits of <target> from <commit>: …`, or `nothing to rewrite: …`.
 
 ### 7.8 Closing work that has no commits
 
@@ -1160,6 +1177,8 @@ The import is the owner's act and needs his words; `--dry` needs none, records n
 
 `sync` carries a shared record (3.1) between clones of the git repository its folder is in.
 It is refused for a local record and for a repository with no remote.
+It is refused too when that repository is one the board works on, registered with `repo add`: a code repository carries no sign of the board, so its record travels only through a repository the board does not work on, such as a workspace (`the record is not synced: it sits in <folder>, the repository <name> the board works on, and a repository the board works on never carries its record`).
+`init --shared` says so: it names the repository the record travels through as one the board does not work on, never a code repository it changes, and points at `repo add` for those.
 The remote is the one the checked-out branch follows, else `origin`, else the only one.
 
 The record travels on a line of its own: the branch `minions-record/<loop>` on the remote, `refs/minions-record/<loop>` in each clone.

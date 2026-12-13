@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, git, commitFile, codeOf, SCRIPT, skillPart, PATIENCE, probeScript, boardOf } from './helpers.mjs';
+import { keepRef } from '../lib/git.mjs';
+
+const boardLoop = (e) => e.events().find((x) => x.do === 'init').loop;
 import { PRESETS } from '../lib/presets.mjs';
 import { buildArgv, promptInput } from '../lib/runners.mjs';
 import { readMessages } from '../lib/agentlog.mjs';
@@ -94,6 +97,35 @@ test('bring: the first brief adopts a fitting checkout; report lands from there 
   assert.ok(fs.existsSync(path.join(e.dir, 'made.txt')));
   assert.equal(e.json(['show', '1']).column, 'done');
   assert.doesNotMatch(e.ok(['doctor']), /worktree of no open batch/);
+}));
+
+test('bring: a checkout whose branch speaks of the board gets the name of its work at the first brief, and the report lands under that name', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--words', 'w']);
+  e.ok(['dispatch', '1', '--bring']);
+  const wt = own(e, 'run-minions-brief-b1');
+  const out = e.ok(['brief', 'B1'], { cwd: wt });
+  assert.ok(out.includes(`B1 lives here now: ${wt}, on branch make-it`), out);
+  assert.ok(out.includes(`Work only in ${wt}, on branch make-it.`), out);
+  assert.equal(git(wt, 'branch', '--show-current'), 'make-it');
+  assert.equal(git(e.dir, 'branch', '--list', 'run-minions-brief-b1'), '');
+  assert.equal(of(e, 'batch.adopt')[0].branch, 'make-it');
+  commitFile(wt, 'made.txt', 'x\n', 'Make it');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.doesNotMatch(git(e.dir, 'log', '--format=%B', 'main'), /minions/i);
+  assert.deepEqual(branches(e), ['main']);
+  assert.equal(e.json(['show', '1']).column, 'done');
+}));
+
+test('bring: a branch a remote already holds keeps its name at the first brief', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--words', 'w']);
+  e.ok(['dispatch', '1', '--bring']);
+  const wt = own(e, 'run-minions-brief-b1');
+  git(e.dir, 'update-ref', 'refs/remotes/origin/run-minions-brief-b1', 'main');
+  assert.ok(e.ok(['brief', 'B1'], { cwd: wt }).includes(`B1 lives here now: ${wt}, on branch run-minions-brief-b1`));
+  assert.equal(git(wt, 'branch', '--show-current'), 'run-minions-brief-b1');
+  assert.equal(of(e, 'batch.adopt')[0].branch, 'run-minions-brief-b1');
 }));
 
 test('bring: a checkout that does not fit is refused with what is wrong; a second checkout is not adopted', withEnv({}, (e) => {
@@ -284,7 +316,7 @@ test('bring: with dispatch.bring the engine starts the runner in {repo} with {re
   const open = of(e, 'batch.open')[0];
   assert.equal(open.bring, true);
   const [ad] = of(e, 'batch.adopt');
-  assert.match(ad.branch, /^platform-B1-/);
+  assert.equal(ad.branch, 'make-it');
   assert.equal(reviewer.cwd, e.dir);
   assert.equal(reviewer.ref, ad.branch);
   assert.equal(reviewer.title, 'V1 - reviewer r1');
@@ -436,10 +468,10 @@ test('bring: cancel removes an adopted checkout and its branch, keeps its commit
   const wt = own(e, 'kept');
   e.ok(['brief', 'B1'], { cwd: wt });
   const half = commitFile(wt, 'half.txt', 'x\n', '1: half of it');
-  assert.ok(e.ok(['cancel', 'B1', '--why', 'not now']).includes('removed the worktree and the branch kept; its 1 commit is kept under refs/minions/'));
+  assert.ok(e.ok(['cancel', 'B1', '--why', 'not now']).includes('removed the worktree and the branch kept; its 1 commit is kept under refs/keep/'));
   assert.ok(!fs.existsSync(wt));
   assert.equal(git(e.dir, 'branch', '--list', 'kept'), '');
-  assert.match(git(e.dir, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/minions/'), new RegExp(`/B1-unlanded ${half}$`, 'm'));
+  assert.match(git(e.dir, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/keep/'), new RegExp(`^${keepRef(boardLoop(e), 'B1-unlanded')} ${half}$`, 'm'));
   assert.doesNotMatch(e.ok(['doctor']), /worktree of no open batch/);
 }));
 

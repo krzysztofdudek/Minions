@@ -33,6 +33,15 @@ With `deliver pr`, nothing lands on the target by the tool's hand:
 5. Once the work is on the target, the engine records the landing; by hand, `minions land <B>`, or after a squash or rebase `minions land <B> --commit <commit>`.
 6. A pull request closed without merging: `minions pr <B> --closed --why "…"`; the batch goes back to its worker.
 
+## A repository carries no sign of the board
+
+Nothing the tool or an agent writes into a repository the board works on names Minions, a board label (B12, P12, V12, D12) or a board card number: not code, comments, test names, file names, commit messages, branch names, pull requests or changelog lines. The one exception is the repository of Minions itself, the tool's own source.
+
+- Workers write their commit messages, the message of the commit that lands their work (`landing_message` in the report) and their pull requests by the repository's own rules. The tool keeps which commit serves which card in its record.
+- The tool names the branches it makes by the setting `branches` (`{name}` by default, such as `feature/{name}`) and joins a landing the way `land.join` says: `merge` (the default), `squash` or `ff`.
+- A shared board's record travels only through a repository the board does not work on, such as a workspace; `minions sync` refuses one registered with `minions repo add`.
+- Landings made before this rule, with the board's lines or card numbers, are rewritten in what no remote holds yet with `minions scrub --words "…"` (`--dry` shows what it would do first).
+
 ## What to start
 
 **A card says who works it.** When a card reaches Ready (a rule lets it in as you file it, he accepts it, or you shape one that is there), write its pick from the user's model guidance, on the owner's machines the model-choice skill: `minions pick <cards> --worker "<model> provider=<p> effort=<level>, because <why>" --reviewer "<model> provider=<p> effort=<level>, because <why>" --data <the day of its model data>`. The day is the date the guidance gives for its data (the model-choice skill says `Data of <yyyy-mm-dd>`); `provider=<p>` is the provider the guidance names, left out where the host has one. Without such guidance, leave the card without a pick: the board's table serves it. The kind of task is the card's difficulty. The reviewer's pick is one difficulty harder than the card's, from the other provider when the host has both. Keep picks alike for cards that belong in one batch: a batch joins only cards with the same worker pick. Copy no model table into the board; the guidance stays where it is kept up to date.

@@ -416,7 +416,7 @@ minions cut <requirement> --open --why "…"
 
 #### `home`
 
-Console. `home <card> <requirement>` any session may run; `home --all` needs the decision model on. Says where a card hangs in the requirement tree, or puts it under a requirement by hand. A place moves no card and holds nothing; it only says which branch (a requirement or tag with everything under it) counts the card. A place set by hand holds over the decision model's. A card that came from a requirement of the tree, and a requirement of the tree, are refused.
+Console. `home <card> <requirement>` any session may run; `home --all` needs the decision model on. Says where a card hangs in the requirement tree, or puts it under a requirement by hand. A place moves no card and holds nothing; it only says which branch (a requirement or tag with everything under it) counts the card. Put by hand, the card stands among that requirement's cards as if it came from it (the `from` link `show` lists), which holds over the decision model's place.
 
 ```
 minions home <card> [<requirement>]
@@ -424,7 +424,7 @@ minions home --all [--again]
 ```
 
 - `home <card>`: says where the card hangs, or that it has no place yet.
-- `home <card> <requirement>`: puts the card under that requirement.
+- `home <card> <requirement>`: puts the card under that requirement. Only an agreed requirement of the tree with criteria of its own takes a card: one proposed, pruned, stale, put away, dropped, outside the tree or only holding others is refused, and the refusal names up to three near it that would take the card. A requirement is refused as the card (one hangs under another by `edit <card> --from <requirement>`), and so is a card that came from a requirement already (take that link back with `edit <card> --unfrom <requirement>` first).
 - `home --all`: asks the decision model to place every card with no place yet, up to 100 cards a call. Refused when the model is off or the tree has no branch.
 - `--again`: with `--all`, asks also about cards the model read as fitting no branch before.
 
@@ -830,11 +830,12 @@ Console. Closes a batch without landing it. Its cards go back to Ready and a run
 
 Console. Takes a landed batch back out of the target. It makes the revert commit, runs the landing checks and probes on it, then moves the target. The batch's cards go back to Ready. A batch that brought no commit is reverted in the record only. With `deliver pr` it moves nothing: the revert waits on a branch for a pull request.
 
-`minions revert <B> --why "…" [--commit <commit>]`
+`minions revert <B> --why "…" [--message "…"] [--commit <commit>]`
 `minions revert <B> --closed --why "…"`
 
 - `<B>`: the batch.
-- `--why "…"`: the reason. Required.
+- `--why "…"`: the reason, kept in the record. Required.
+- `--message "…"`: the revert commit's message, written by the repository's own rules. Without it the commit gets git's own message for a revert.
 - `--commit <commit>`: with `deliver pr`, after a squash or a rebase, names the commit that brought the revert into the target.
 - `--closed`: with `deliver pr`, the revert's pull request was closed. It forgets the waiting revert and deletes its branch.
 
@@ -848,6 +849,15 @@ Console. Records what a helper's platform printed when it ended without the tool
 
 - `<B|V|L>`: the batch, review or lead call the helper worked.
 - `--said "<…>"`: the last text the platform printed, verbatim.
+
+#### `scrub`
+
+His words. Rewrites the target's commits that no remote holds yet, made since the board started, so that they carry no sign of the board: a landing gets the message its worker gave in the report (else git's own for a merge of its branch), a revert git's own, and any other commit loses the card numbers its subject starts with and the board's lines in its body. Files, authors and dates stay; the target moves to the rewritten tip and the record names the new commits. Use it once on a repository whose landings were made before the tool kept its marks out of repositories. Refused while an open batch started from a commit it would rewrite: let that batch land or cancel it first. It prints the branches that still hold the old commits.
+
+`minions scrub [--repo <name>] [--dry] --words "…"`
+
+- `--repo <name>`: the repository registered with `repo add`; without it, the board's own.
+- `--dry`: shows how many commits it would rewrite and the first ten subjects before and after, and changes nothing. It needs no words.
 
 #### `keep`
 

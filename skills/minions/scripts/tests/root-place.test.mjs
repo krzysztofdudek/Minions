@@ -68,6 +68,9 @@ test('the record is found as before from a checkout, its folders, a linked check
   const elsewhere = record(path.join(e.base, 'inna tablica'));
   writeRootPointer(pointed, elsewhere);
   assert.deepEqual(found(pointed), { root: elsewhere, how: 'minions-root' });
+  writeRootPointer(repo, elsewhere);
+  assert.equal(fs.existsSync(path.join(repo, '.git', 'minions-root')), false);
+  assert.deepEqual(found(repo), { root, how: 'parent' });
 
   const topic = path.join(e.base, 'Topics', '2026.12.05 - Łódź i Kraków');
   const topicRoot = record(topic);

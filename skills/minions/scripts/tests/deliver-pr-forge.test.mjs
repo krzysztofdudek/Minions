@@ -54,7 +54,7 @@ test('with deliver pr a revert is made on the fetched target and waits on a bran
   const m = out.match(new RegExp(`^B1 revert made at ([0-9a-f]{7}) on branch (\\S+), on origin/main at ${later.slice(0, 7)} · fast green \\(R\\d+\\) · nothing moved: cards 1 stay landed until origin/main holds the revert$`, 'm'));
   assert.ok(m, out);
   const rb = m[2];
-  assert.match(rb, /^minions\/.+\/B1-revert$/);
+  assert.match(rb, /^revert-[a-z0-9-]+$/);
   assert.match(out, new RegExp(`^it waits for its pull request: push ${rb} and open one into main; when it is merged: .*revert B1; after a squash or a rebase, name the commit that brought it: .*revert B1 --commit <commit>$`, 'm'));
   const revertCommit = git(e.dir, 'rev-parse', rb);
   assert.ok(revertCommit.startsWith(m[1]));

@@ -1,6 +1,6 @@
 import { parseCards } from './input.mjs';
 import { siftOn, siftHomes, offText, NOT_PROOF } from './sift.mjs';
-import { treeIndex, homeOf, fixedHome, homeText, homeJson } from './tree.mjs';
+import { treeIndex, homeOf, fixedHome, homeText, homeJson, requirementsCameFrom } from './tree.mjs';
 import { Refusal, UsageError, cut, plural } from './util.mjs';
 
 const NONE = 'nothing is recorded';
@@ -9,7 +9,7 @@ function noTree(ctx) {
   return new Refusal(`the requirement tree has no branches yet: a branch is an agreed requirement that hangs under none and holds at least one agreed requirement; ${NONE}`, ctx.cmd('requirements'));
 }
 
-// home <card> [<requirement>]: where a card hangs in the requirement tree, or puts it there by hand; home --all: the decision model places every card that has none
+// home <card> [<requirement>]: where a card hangs in the requirement tree, or puts it among a requirement's cards, the link it came from; home --all: the decision model places every card that has none
 export function cmdHome(ctx) {
   const a = ctx.args;
   if (a.bool('all')) return homeAll(ctx);
@@ -25,14 +25,63 @@ export function cmdHome(ctx) {
     return;
   }
   const req = parseCards(ctx, [a.pos[1]], { what: 'requirement' })[0];
-  if (!treeIndex(b).at.has(req.id)) throw new Refusal(`card ${req.no} is ${req.kind === 'requirement' ? 'a requirement outside the tree: it is not agreed, it is put away or dropped, or no branch holds it' : 'no requirement'}: a card is put under a requirement of the tree; ${NONE}`, ctx.cmd('requirements'));
+  if (req.kind !== 'requirement') throw new Refusal(`card ${req.no} is no requirement: a card is put under a requirement of the tree; ${NONE}`, ctx.cmd('requirements'));
   const fixed = fixedHome(b, card);
-  if (fixed) throw new Refusal(`card ${card.no} ${fixed.by === 'requirement' ? 'is a requirement of the tree: it is its own place' : `came from requirement ${fixed.req.no}: it belongs to its branch, and no hand moves it`}; ${NONE}`, ctx.cmd(`show ${card.no}`));
-  ctx.append([{ do: 'card.home', card: card.id, home: req.id, hand: true }]);
+  if (fixed?.by === 'requirement') throw new Refusal(`card ${card.no} is a requirement of the tree: it is its own place; ${NONE}`, ctx.cmd(`show ${card.no}`));
+  if (card.kind === 'requirement') throw new Refusal(`card ${card.no} is a requirement: one hangs under another by what it came from; ${NONE}`, ctx.cmd(`edit ${card.no} --from ${req.no}`));
+  const why = unprovable(b, req);
+  if (why) {
+    const near = provableNear(b, req);
+    throw new Refusal(`requirement ${req.no} ${why}: a card stands only under an agreed requirement of the tree with criteria of its own, not proposed, pruned, stale or retired; ${NONE}`,
+      near.length ? `do: put it under one of ${near.map((r) => `requirement ${r.no} (${cut(r.title, 50)})`).join(', ')}: ${ctx.cmd(`home ${card.no} ${near[0].no}`)}` : ctx.cmd('requirements'));
+  }
+  if (fixed) {
+    if (fixed.req.id === req.id) throw new Refusal(`card ${card.no} stands under requirement ${req.no} already; ${NONE}`, ctx.cmd(`show ${card.no}`));
+    throw new Refusal(`card ${card.no} came from requirement ${fixed.req.no}: it stands under it already; ${NONE}`, `do: take that link back first: ${ctx.cmd(`edit ${card.no} --unfrom ${fixed.req.no}`)}`);
+  }
+  ctx.append([{ do: 'card.edit', card: card.id, set: { from_cards: [...new Set([...card.from_cards, req.id])] }, home: true }]);
   const nb = ctx.board();
   const h = homeOf(nb, nb.cards.get(card.id));
   if (ctx.json) return { card: card.no, home: homeJson(nb, h) };
   ctx.out(`card ${card.no}: ${homeText(nb, h)}`);
+}
+
+// why a card cannot stand under a requirement, or null when it can: only an agreed requirement of the tree with criteria of its own backs work
+function unprovable(b, r) {
+  if (r.mark === 'dropped') return 'is retired: it was dropped';
+  if (r.mark === 'deferred' || b.column(r) === 'parked') return 'is put away';
+  if (!r.accepted) return 'is proposed, not agreed';
+  if (b.prunedBy(r).length) return 'is pruned';
+  if (b.requirementStage(r) === 'stale') return 'is stale';
+  if (b.holdsOthers(r)) return 'only holds others: it has no criteria of its own';
+  if (!r.criteria.length) return 'has no criteria of its own';
+  if (!treeIndex(b).at.has(r.id)) return 'is outside the tree: no branch holds it';
+  return null;
+}
+
+// up to three requirements a card could stand under, nearest first: those under the one named, then those under each requirement above it, then the tree by number
+function provableNear(b, req) {
+  const out = [];
+  const seen = new Set();
+  const take = (c) => {
+    if (seen.has(c.id)) return;
+    seen.add(c.id);
+    if (!unprovable(b, c)) out.push(c);
+  };
+  const below = (start) => {
+    for (let level = [start]; level.length && out.length < 3;) {
+      const next = [];
+      for (const c of level) {
+        take(c);
+        next.push(...b.ledTo(c).filter((x) => x.kind === 'requirement' && !seen.has(x.id)));
+      }
+      level = next;
+    }
+  };
+  below(req);
+  for (const up of requirementsCameFrom(b, req)) if (out.length < 3) below(up);
+  for (const c of [...treeIndex(b).at.keys()].map((id) => b.cards.get(id)).sort((x, y) => Number(x.no) - Number(y.no))) if (out.length < 3) take(c);
+  return out.slice(0, 3);
 }
 
 function homeAll(ctx) {

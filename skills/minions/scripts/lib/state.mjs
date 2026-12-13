@@ -2687,6 +2687,13 @@ const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'difficulty',
 const LIST_FIELDS = ['tags', 'after', 'caused_by', 'criteria', 'from_cards', 'related', 'far_from', 'far_related', 'needs'];
 const CARD_LISTS = ['refs'];
 
+// who made each link a card came from and when: home marks the one it made
+function relink(card, e) {
+  const now = Array.isArray(e.set.from_cards) ? e.set.from_cards : [];
+  const was = card.linked ?? {};
+  card.linked = Object.fromEntries(now.map((id) => [id, was[id] ?? { by: e.by, n: e.n, at: e.at, ...(e.home ? { home: true } : {}) }]));
+}
+
 function setCard(card, set) {
   for (const k of CARD_FIELDS) {
     if (!(k in set)) continue;
@@ -2756,6 +2763,7 @@ const HANDLERS = {
       exhibits: [], returns: [], findings: [], proof: null, changelog: null, released: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {}, sent: null, hop: e.hop ?? 0,
     };
     setCard(card, e);
+    card.linked = Object.fromEntries(card.from_cards.map((id) => [id, { by: e.by, n: e.n, at: e.at }]));
     card.docN = card.doc ? e.n : null;
     card.remark = remarkOf(e);
     card.imported = e.imported ?? null;
@@ -2776,6 +2784,7 @@ const HANDLERS = {
     const was = c.kind === 'requirement' && c.agreed ? agreedText(c) : null;
     const had = c.refs;
     const owned = c.for === 'owner';
+    if ('from_cards' in e.set) relink(c, e);
     setCard(c, e.set);
     if ('doc' in e.set) c.docN = e.n;
     if (owned && c.for !== 'owner' && e.by !== 'owner') c.handedBack = { n: e.n, at: e.at, by: e.by };
@@ -3150,7 +3159,7 @@ const HANDLERS = {
     const first = b.cards.get(cards[0]);
     const batch = b.create('batch', e, {
       cards: [...cards], active: [...cards], worker: e.worker, workers: [e.worker], model: e.model ?? null, repo: e.repo ?? null,
-      branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, machine: e.machine ?? null, here: !!e.here, bring: !!e.bring, adopted: null, area: first?.area ?? null, on: e.on ?? null, onTip: e.on_tip ?? (e.on ? e.base ?? null : null),
+      branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, landing: null, machine: e.machine ?? null, here: !!e.here, bring: !!e.bring, adopted: null, area: first?.area ?? null, on: e.on ?? null, onTip: e.on_tip ?? (e.on ? e.base ?? null : null),
       state: 'open', reports: [], marks: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
       green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at, result: e.result ?? 'merge', copyOf: e.copy_of ?? null, kept: null, sweep: null, looks: [], wakes: [], joined: [], left: [], blind: null,
       built: e.built ? { decisions: e.built.decisions ?? [], defaults: e.built.defaults ?? [] } : null,
@@ -3183,7 +3192,8 @@ const HANDLERS = {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
     if (e.carrier && !batch.carrier) batch.carrier = { name: e.carrier, n: e.n, at: e.at };
-    batch.reports.push({ n: e.n, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, test_rewrites: Array.isArray(e.test_rewrites) ? e.test_rewrites : [], probe_twins: Array.isArray(e.probe_twins) ? e.probe_twins : [], empty: !!e.empty, ruling: e.ruling ?? null, notes: e.notes ?? {}, links: Array.isArray(e.links) ? e.links : [] });
+    batch.reports.push({ n: e.n, at: e.at, by: e.by, tip: e.tip, cards: e.cards ?? {}, not_covered: e.not_covered ?? null, test_rewrites: Array.isArray(e.test_rewrites) ? e.test_rewrites : [], probe_twins: Array.isArray(e.probe_twins) ? e.probe_twins : [], empty: !!e.empty, ruling: e.ruling ?? null, notes: e.notes ?? {}, links: Array.isArray(e.links) ? e.links : [], commits: e.commits && typeof e.commits === 'object' ? e.commits : null, message: typeof e.message === 'string' ? e.message : null });
+    batch.landing = null;
     batch.links = Array.isArray(e.links) ? e.links : [];
     batch.tip = e.tip ?? batch.tip;
     if (e.on_tip) batch.onTip = e.on_tip;
@@ -3215,10 +3225,16 @@ const HANDLERS = {
     for (const id of was) if (!keep.includes(id)) backInReady(b, b.cards.get(id));
     for (const [area, text] of Object.entries(e.notes ?? {})) b.notes.set(area, { text, batch: batch.id, by: e.by, at: e.at, n: e.n });
   },
+  'batch.landing'(b, e) {
+    const batch = b.batches.get(e.batch);
+    if (!batch || batch.state !== 'reported') return;
+    batch.landing = { commit: e.commit, from: e.from ?? null, checked: e.checked ?? null, group: Array.isArray(e.group) ? e.group : null, commits: e.commits && typeof e.commits === 'object' ? e.commits : null, n: e.n, at: e.at };
+  },
   'batch.fail'(b, e) {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
     batch.remote = false;
+    if (e.kind !== 'busy' && e.kind !== 'waits' && e.kind !== 'known') batch.landing = null;
     const f = { kind: e.kind, detail: e.detail ?? null, run: e.run ?? null, commit: e.commit ?? null, card: e.card ?? null, check: e.check ?? null, probe: e.probe ?? null, files: e.files ?? null, questions: e.questions ?? null, n: e.n, at: e.at };
     batch.fails.push(f);
     touch(batch, e);
@@ -3242,7 +3258,8 @@ const HANDLERS = {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
     batch.busy = null;
-    batch.landed = { commit: e.commit ?? null, checked: e.checked ?? null, run: e.run ?? null, auto: !!e.auto, protect: e.protect ?? [], lines: e.lines ?? 0, n: e.n, at: e.at, req: e.req ?? null, ownOnly: !e.req, result: e.result ?? null, kept: e.kept ?? null, tip: e.tip ?? null };
+    batch.landed = { commit: e.commit ?? null, checked: e.checked ?? null, run: e.run ?? null, auto: !!e.auto, protect: e.protect ?? [], lines: e.lines ?? 0, n: e.n, at: e.at, req: e.req ?? null, ownOnly: !e.req, result: e.result ?? null, kept: e.kept ?? null, tip: e.tip ?? null, from: e.from ?? null, commits: e.commits && typeof e.commits === 'object' ? e.commits : null };
+    batch.landing = null;
     batch.landed.req ??= b.batchRequirement(batch);
     batch.state = 'landed';
     batch.remote = false;
@@ -3320,6 +3337,27 @@ const HANDLERS = {
     if (!batch) return;
     batch.reverting = null;
     touch(batch, e);
+  },
+  'history.rewrite'(b, e) {
+    const map = e.map && typeof e.map === 'object' ? e.map : {};
+    const to = (c) => (typeof c === 'string' && map[c]) || c;
+    const each = (o, keys) => {
+      if (o) for (const k of keys) if (o[k]) o[k] = to(o[k]);
+    };
+    const lists = (m) => (m ? Object.fromEntries(Object.entries(m).map(([k, v]) => [k, Array.isArray(v) ? v.map(to) : v])) : m);
+    for (const x of b.batches.values()) {
+      if ((x.repo ?? null) !== (e.repo ?? null)) continue;
+      each(x, ['base', 'tip', 'onTip']);
+      each(x.landed, ['commit', 'checked', 'tip', 'from']);
+      if (x.landed?.commits) x.landed.commits = lists(x.landed.commits);
+      each(x.reverted, ['commit', 'checked']);
+      each(x.green, ['commit', 'target', 'tip']);
+      for (const r of x.reports) {
+        each(r, ['tip']);
+        if (r.commits) r.commits = lists(r.commits);
+      }
+    }
+    for (const c of b.cards.values()) if ((c.repo ?? null) === (e.repo ?? null)) each(c.landed, ['commit', 'checked', 'tip']);
   },
   'batch.revert'(b, e) {
     const batch = b.batches.get(e.batch);
