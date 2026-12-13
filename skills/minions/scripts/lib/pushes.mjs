@@ -121,7 +121,7 @@ function lastPushed(b, repo, branch) {
 }
 
 // The branch has one CI run going at a time: while the CI of the last push is not answered as ended, the next push waits, and then carries every landing made meanwhile.
-// A push cancels the older run of the branch, so while the CI command cannot answer, the push waits until the CI of the last push has a green or red result.
+// A push cancels a run of the branch that has not started yet, so while the CI command cannot answer, the push waits until the CI of the last push has a green or red result.
 function heldBy(ctx, repo, dir, branch) {
   const b = ctx.board();
   if (!ciCommand(b, dir)) return null;

@@ -170,7 +170,7 @@ By default it pushes nothing to your remote. It pushes only when you turn that o
 
 ## How far it was tried
 
-- **The tool's own tests** run on Linux, macOS and Windows on every push. Not every run passes.
+- **The tool's own tests** run on Linux, macOS and Windows on every push to next and main, and on each pull request. Not every run passes.
 - **Seven trials** with real agents through Claude Code, on 4 December 2026, on Linux. They found faults of the tool, and I fixed them. One more trial ran on macOS. [docs/trials.md](docs/trials.md) tells each one.
 - **Its own development.** I have built Minions on a Minions board since 4 December 2026. By 11 December that board held 1,141 finished cards and 774 landed batches, from 2,974 agent runs. Its engine starts each agent as a step of a T3 Code workflow, running Claude Code.
 - **Never tried:** a live agent on Windows; a T3 thread running Codex, Copilot CLI or Cursor as a worker; a board shared by a team.
