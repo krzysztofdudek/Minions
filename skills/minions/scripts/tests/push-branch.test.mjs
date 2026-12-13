@@ -171,7 +171,7 @@ test('push: a failed CI run of the pushed commit files one defect naming its fai
   assert.equal(card.plain, null, 'the tool writes no line of its own');
   assert.equal(of(e, 'lead.open').filter((l) => l.situation === 'plain').length, 0, 'an idea gets its line with the other ideas that lack one');
   assert.match(card.title, /^CI fails on next: test \(windows-latest\)$/);
-  assert.match(card.why, /failing tests: landing keeps the tip; hub restarts on a new plugin/);
+  assert.match(card.why, /2 failing tests no requirement names: landing keeps the tip; hub restarts on a new plugin/);
   assert.match(card.why, /https:\/\/github\.com\/o\/r\/actions\/runs\/7/);
   const lists = gh.lists();
   assert.doesNotMatch(e.ok(['_engine', '--once'], { env: gh.env }), /CI of/);
@@ -360,6 +360,35 @@ test('push: a red CI run whose failing tests an open defect already names is add
   assert.ok(no, filed);
   assert.equal(e.json(['show', no]).kind, 'defect');
   assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 2, 'a job no open defect names files a second one');
+}));
+
+test('push: each failing test of a red CI run that a criterion names gets one card of its own, standing under that criterion, and the run\'s card lists the tests nobody names', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const ci = fakeCi(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  e.ok(['set', 'checks.fast.outcomes', 'junit out/junit.xml', '--words', 'w']);
+  e.ok(['add', 'the hub restarts on a new plugin', '--kind', 'requirement', '--c', '[run] the hub restarts', '--words', 'agreed']);
+  e.ok(['probe', '1', '--test', 'hub restarts on a new plugin', '--criterion', '1']);
+  await landCard(e, 'make it', ci.env);
+  const first = git(e.dir, 'rev-parse', 'HEAD');
+  ci.red(first, 11, ['test (windows-latest)'], ['landing keeps the tip', 'hub restarts on a new plugin']);
+  const out = e.ok(['_engine', '--once'], { env: ci.env });
+  assert.match(out, new RegExp(`CI of ${first.slice(0, 7)} on origin/next is red: filed card 4: CI fails on next: test \\(windows-latest\\); filed card 3 for the test "hub restarts on a new plugin"`));
+  const test3 = e.json(['show', '3']);
+  assert.equal(test3.title, 'Test "hub restarts on a new plugin" fails in the CI of next');
+  assert.equal(test3.kind, 'defect');
+  const ids = Object.fromEntries(of(e, 'card.add').map((x) => [x.no, x.id]));
+  assert.deepEqual(of(e, 'card.add').find((x) => x.no === 3).from_cards, [ids[1]], 'it stands under the requirement whose criterion names the test');
+  assert.match(e.json(['show', '4']).why, /1 failing test no requirement names: landing keeps the tip/);
+  assert.equal(of(e, 'card.add').find((x) => x.no === 4).from_cards, undefined);
+
+  await landCard(e, 'make more', ci.env);
+  const second = git(e.dir, 'rev-parse', 'HEAD');
+  ci.red(second, 12, ['test (windows-latest)'], ['hub restarts on a new plugin']);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${second.slice(0, 7)} on origin/next is red: card 3 holds it already`));
+  assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^Test /.test(c.title)).length, 1, 'one card per test, not one per run');
 }));
 
 test('push: a red CI run whose failing jobs an open defect already names is added to that defect, and only a job no open defect names files a new one', withEnv({}, async (e) => {
@@ -660,7 +689,7 @@ test('push: a red CI run where GitHub never started one job and another job fail
   assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${tip.slice(0, 7)} on origin/next is red: filed card 2: CI fails on next: test \\(windows-latest\\)`));
   const card = e.json(['show', '2']);
   assert.equal(card.kind, 'defect');
-  assert.match(card.why, /failing jobs: test \(windows-latest\)\. failing tests: landing keeps the tip/);
+  assert.match(card.why, /failing jobs: test \(windows-latest\)\. 1 failing test no requirement names: landing keeps the tip/);
   assert.doesNotMatch(card.why, /macos/, 'a job GitHub never started is not named as failing');
   assert.deepEqual(of(e, 'ci')[0].jobs, ['test (windows-latest)']);
 }));
