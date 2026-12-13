@@ -352,6 +352,13 @@ function pausedLines(ctx, batch) {
   return lines;
 }
 
+function waitingItems(b, cards) {
+  return cards.filter((c) => b.openWaits(c).length).map((c) => {
+    const open = b.openWaits(c);
+    return `Card ${c.no} waits for ${open.length > 1 ? 'cards' : 'card'} ${open.map((x) => x.no).join(' ')}, as its record says. Report it "waiting", with no question: it goes back to Ready and waits there, and its committed work goes on with this batch.`;
+  });
+}
+
 export function workerBrief(ctx, batch) {
   const b = ctx.board();
   const cards = b.cardsOf(batch.active);
@@ -472,6 +479,7 @@ export function workerBrief(ctx, batch) {
     `   ${plainHowLine(b, 'Each found entry')} Give each found entry a difficulty, ${DIFFICULTY_HOW}.`,
     ...findingLines(b, cards, known),
     `${k++}. Stuck, or a decision is not yours (the goal, a protection, anything that leaves this machine)? Stop. Report it "stuck": the question, context, 2-4 options and where each leads, your pick and why, what waits. ${strangerHow()} Do not work around it.` + (cards.some((c) => c.kind === 'defect') ? ' A defect you cannot reproduce: report it "stuck" with "reproduced": false and what you tried.' : ''),
+    ...waitingItems(b, cards).map((text) => `${k++}. ${text}`),
     `${k++}. Everything committed: write your report as JSON into this file, with your file tool, not the shell:`,
     inboxFile(ctx, `B${batch.first}`),
     '',
@@ -484,7 +492,7 @@ export function workerBrief(ctx, batch) {
     ...(batch.result === 'show' ? [' "links": ["<an address to look at>"],'] : []),
     ' "notes": {"<area>": "3-5 lines, 600 characters max: where things are, traps, how to test"}}',
     '',
-    ...(several ? ['"commits" says which card each commit serves, also a card you report stuck or leave out; a commit you name for no card serves every card you report done.', ''] : []),
+    ...(several ? ['"commits" says which card each commit serves, also a card you report stuck, waiting or leave out; a commit you name for no card serves every card you report done.', ''] : []),
     `Then run: ${ctx.cmd(`report B${batch.no}`)}`,
     '',
     `${k++}. The tool answers: landed, waiting for a review, or back with the reason: fix and report again. Your last message is the tool's last answer line and nothing else.`);

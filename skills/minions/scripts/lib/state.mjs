@@ -1182,6 +1182,11 @@ export class Board {
     return this.cameFrom(card).filter((c) => c.kind === 'requirement');
   }
 
+  // the cards a card waits for that are still open: it waits until each one is done or dropped
+  openWaits(card) {
+    return card.after.map((id) => this.cards.get(id)).filter((a) => a && a.mark !== 'dropped' && !this.isDone(a));
+  }
+
   blockers(card) {
     const out = [];
     for (const id of card.after) {
@@ -1315,14 +1320,15 @@ export class Board {
     const f = batch.lastBack;
     if (!['open', 'back'].includes(batch.state) || f?.kind !== 'question' || f.n < (batch.reports.at(-1)?.n ?? 0)) return [];
     const reported = batch.reports.at(-1)?.cards ?? {};
-    const open = this.cardsOf(batch.active).filter((c) => reported[c.id]?.state !== 'done');
+    // a batch whose last report gives a card done does not rest: that card lands once its worker reports the waiting card
+    if (this.cardsOf(batch.active).some((c) => reported[c.id]?.state === 'done')) return [];
     const has = (card) => {
       if (batch.active.includes(card.id)) return true;
       const pr = this.prOf(card);
       return !!pr && this.below(pr, batch);
     };
     const out = [];
-    for (const card of open) {
+    for (const card of this.cardsOf(batch.active)) {
       const xs = this.blockers(card).filter((y) => y.kind === 'after' && !has(y.card));
       if (!xs.length) return [];
       for (const x of xs) out.push({ card, on: x.card });
@@ -3769,7 +3775,7 @@ const HANDLERS = {
     const run = e.run ? b.runs.get(e.run) : null;
     if (run && !['busy', 'waits', 'known'].includes(e.kind)) run.failedLanding = true;
     if (e.kind === 'waits' || e.kind === 'known') return;
-    if (e.kind === 'busy') {
+    if (e.kind === 'busy' || e.kind === 'hook') {
       batch.busy = f;
       return;
     }

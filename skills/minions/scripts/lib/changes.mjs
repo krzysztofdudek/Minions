@@ -122,7 +122,7 @@ function nextLine(ctx, ch) {
   const label = `C${ch.no}`;
   const his = ctx.cmd(`change apply ${label} --words "<his exact words>"`);
   const drop = ctx.cmd(`change drop ${label} --why "…"`);
-  if (!keepable(ch)) return `next: it is the owner's: one question to him with what it touches, applied on his yes: ${his}; or ${drop}`;
+  if (!keepable(ch)) return unanswered(ctx.board(), ch).length ? accountNext(ctx, label) : `next: it is the owner's: one question to him with what it touches, applied on his yes: ${his}; or ${drop}`;
   return `next: if it alters nothing the owner gets, the session applies it: ${ctx.cmd(`change apply ${label} --note "<why it alters nothing he gets>"`)}; any other change is one question to him with what it touches, applied on his yes: ${his}; or ${drop}`;
 }
 
@@ -583,10 +583,15 @@ export function cmdRetire(ctx) {
   testLines(ctx.board(), ch, req, into).forEach((l) => ctx.out(l));
 }
 
+function accountNext(ctx, label) {
+  return `next: answer every candidate of its account: ${ctx.cmd(`change account ${label} <requirement, D<n> or C<n>>… --as untouched --why "…"`)}`;
+}
+
 function travelNext(ctx, b, ch) {
   const label = `C${ch.no}`;
-  if (ch.held) return `next: answer every candidate of its account: ${ctx.cmd(`change account ${label} <requirement, D<n> or C<n>>… --as untouched --why "…"`)}`;
+  if (ch.held) return accountNext(ctx, label);
   if (changeAgreed(b, ch)) return `agreed by the owner: on its way; ${ctx.m} show ${label} says how far it is`;
+  if (unanswered(b, ch).length) return accountNext(ctx, label);
   if (ch.what === 'new') return `next: the owner's yes on requirement ${b.cards.get(ch.on)?.no} agrees it with its cards: ${ctx.cmd(`accept ${b.cards.get(ch.on)?.no} --words "<his exact words>"`)}; or ${ctx.cmd(`change drop ${label} --why "…"`)}`;
   return `next: one question to the owner with what it changes; his yes agrees it: ${ctx.cmd(`change agree ${label} --words "<his exact words>"`)}; or ${ctx.cmd(`change drop ${label} --why "…"`)}`;
 }

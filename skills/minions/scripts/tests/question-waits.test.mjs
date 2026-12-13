@@ -278,6 +278,28 @@ test('a stopped card made to wait for a card its own batch already has done does
   assert.equal(of(e, 'batch.land').length, 1);
 }));
 
+test('a batch whose card is done does not rest on its other card once the answer makes that card wait for a card outside the batch: its worker goes on, reports the waiting card, and the done card lands', withEnv({}, (e) => {
+  const check = script(e, 'check.mjs', 'process.exit(0)\n');
+  e.ok(['init', 'g', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', '[run] green', '--words', 'go']);
+  e.ok(['add', '--tag', 'feature:work', 'two', '--c', '[run] green', '--words', 'go']);
+  e.ok(['add', '--tag', 'feature:work', 'three', '--c', '[run] green', '--words', 'go']);
+  const wt = wtOf(e.ok(['dispatch', '1,2']));
+  commitFile(wt, 'a.txt', 'a\n', '1: a');
+  const inbox = path.join(e.dir, '.minions', 'local', 'inbox', 'B1.json');
+  fs.writeFileSync(inbox, JSON.stringify({ cards: { 1: { state: 'done', proof: 'a' }, 2: { state: 'stuck', note: 'card 2 can be checked only once card 3 is done' } } }));
+  e.ok(['report', 'B1'], { cwd: wt });
+  e.ok(['edit', '2', '--after', '3', '--words', 'it waits for card 3']);
+  e.ok(['answer', 'Q1', 'it waits for card 3']);
+  assert.doesNotMatch(e.ok(['next']), /B1 waits: card 2 waits for card 3/);
+  assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /^\d+\. Card 2 waits for card 3, as its record says\. Report it "waiting", with no question:/m);
+  fs.writeFileSync(inbox, JSON.stringify({ cards: { 1: { state: 'done', proof: 'a' }, 2: { state: 'waiting' } } }));
+  e.ok(['report', 'B1'], { cwd: wt });
+  assert.equal(e.json(['show', '1']).column, 'done');
+  assert.equal(e.json(['show', '2']).column, 'ready');
+  assert.match(e.ok(['show', '2']), /blocked by: card 3/);
+}));
+
 function prBoard(e) {
   const check = script(e, 'check.mjs', 'process.exit(0);\n');
   const origin = path.join(e.base, 'origin.git');

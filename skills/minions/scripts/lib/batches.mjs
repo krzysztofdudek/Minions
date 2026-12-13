@@ -457,7 +457,8 @@ function normReport(ctx, batch, data, docs = {}) {
     }
     const val = typeof v === 'string' ? { state: v } : { ...(v ?? {}) };
     val.state = val.state === 'stuck' ? 'stuck' : val.state === 'done' || val.state == null ? 'done' : val.state;
-    if (val.state !== 'done' && val.state !== 'stuck') throw reportRefusal(ctx, `card ${card.no} is reported as ${JSON.stringify(val.state)}, which the tool does not know: a card takes "done" or "stuck"`);
+    if (!['done', 'stuck', 'waiting'].includes(val.state)) throw reportRefusal(ctx, `card ${card.no} is reported as ${JSON.stringify(val.state)}, which the tool does not know: a card takes "done", "stuck" or "waiting"`);
+    if (val.state === 'waiting' && !b.openWaits(card).length) throw reportRefusal(ctx, `card ${card.no} is reported as waiting, but ${card.after.length ? 'every card it waits for is done' : 'it waits for no card'}: report it done, or stuck with the question, so that the lead names the card it waits for`);
     if (val.state === 'stuck') {
       if (val.note != null && typeof val.note !== 'string') throw reportRefusal(ctx, `card ${card.no}: note is one string`);
       const words = String(val.note ?? '').split(/\s+/).filter(hasWords).length;
@@ -842,6 +843,9 @@ function reportBatch(ctx, batch, data) {
   const kept = stuckIds.filter((id) => cards[id].reproduced !== false);
   // with no card done and none waiting, an unreproduced card going back to Ready would end the batch and drop its commits
   const keepsWork = inGit && !!tip && !empty && tip !== batch.base;
+  // a card that waits for another card goes back to Ready with no question; its committed work stays with the batch, as the work of a card ruled to land does
+  const parked = batch.active.filter((id) => cards[id]?.state === 'waiting');
+  const carried = keepsWork ? [...ruledOut, ...parked] : [];
   const waiting = !kept.length && keepsWork && !batch.active.some((id) => cards[id]?.state === 'done') ? stuckIds : kept;
   const standing = standsDown(ctx, batch, cards, keepsWork);
   if (standing) {
@@ -850,7 +854,7 @@ function reportBatch(ctx, batch, data) {
   }
   const sign = firstSign(ctx, batch);
   const wait = waiting.length ? [(written) => ({ do: 'batch.fail', batch: batch.id, kind: 'question', detail: `card${waiting.length > 1 ? 's' : ''} ${b.cardsOf(waiting).map((c) => c.no).join(' ')} stopped on a question to the lead`, card: waiting[0], questions: written.filter((w) => w.do === 'question').map((w) => w.id), commit: tip ?? undefined })] : [];
-  const reported = ctx.append([{ do: 'batch.report', batch: batch.id, carrier: sign ?? undefined, tip, cards, not_covered: data.not_covered ?? undefined, test_rewrites: rewrites.length ? rewrites : undefined, probe_twins: twins.length ? twins : undefined, withdrawn_twins: withdrawn.size ? [...withdrawn] : undefined, empty: empty || undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, commits: said ?? undefined, message: message ?? undefined, on_tip: stack.onTip, base: stack.base, waiting: waiting.length ? waiting : undefined, lands: ruledOut.length && keepsWork ? ruledOut : undefined }, ...docEdits, ...stuckEvents, ...wait]);
+  const reported = ctx.append([{ do: 'batch.report', batch: batch.id, carrier: sign ?? undefined, tip, cards, not_covered: data.not_covered ?? undefined, test_rewrites: rewrites.length ? rewrites : undefined, probe_twins: twins.length ? twins : undefined, withdrawn_twins: withdrawn.size ? [...withdrawn] : undefined, empty: empty || undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, commits: said ?? undefined, message: message ?? undefined, on_tip: stack.onTip, base: stack.base, waiting: waiting.length ? waiting : undefined, lands: carried.length ? carried : undefined }, ...docEdits, ...stuckEvents, ...wait]);
   for (const q of reported.filter((x) => x.do === 'question')) readFiled(ctx, q.id);
   b = ctx.board();
   batch = b.batches.get(batch.id);
@@ -863,6 +867,11 @@ function reportBatch(ctx, batch, data) {
   for (const id of ruledOut) {
     const q = answered.get(id);
     lines.push(`card ${b.cards.get(id).no} back in Ready, still unreproduced after the answer to Q${q.no}: it waits there for a probe that shows its fault${keepsWork ? `, and B${batch.no}'s committed work goes on without it` : ''}`);
+  }
+  for (const id of parked) {
+    const c = b.cards.get(id);
+    const open = b.openWaits(c);
+    lines.push(`card ${c.no} back in Ready, waits for card${open.length > 1 ? 's' : ''} ${open.map((x) => x.no).join(' ')}${keepsWork ? `, and B${batch.no}'s committed work goes on without it` : ''}`);
   }
   const missing = batch.cards.filter((id) => !cards[id] && !batch.active.includes(id) && b.cards.get(id)?.stuck?.state === 'missing');
   if (missing.length) lines.push(`card${missing.length > 1 ? 's' : ''} ${b.cardsOf(missing).map((c) => c.no).join(' ')} missing from the report: back in Ready`);
@@ -1601,12 +1610,13 @@ function joinBatch(ctx, batch, wt, tip, reported) {
   const message = landingMessage(b, batch);
   const said = message ? ['-m', message] : ['--no-edit'];
   if (how === 'merge') {
-    const r = git(wt, ['merge', '--no-ff', '-q', ...said, reported], { allowFail: true });
+    const r = git(wt, ['merge', '--no-ff', '-q', ...said, reported], { allowFail: true, env: ENGLISH });
     if (r.ok) return { commit: head(wt) };
     const merging = revParse(wt, 'MERGE_HEAD');
     const files = merging ? unmerged(wt) : [];
     git(wt, ['merge', '--abort'], { allowFail: true });
-    return merging ? { conflict: files } : { err: r.err || r.out };
+    if (files.length) return { conflict: files };
+    return merging && r.code === 1 ? { hook: hookSaid(r) } : { err: r.err || r.out };
   }
   if (how === 'squash') {
     const r = git(wt, ['merge', '--squash', '-q', reported], { allowFail: true });
@@ -1616,10 +1626,10 @@ function joinBatch(ctx, batch, wt, tip, reported) {
       return files.length ? { conflict: files } : { err: r.err || r.out };
     }
     if (git(wt, ['diff', '--cached', '--quiet'], { allowFail: true }).ok) return { commit: head(wt) };
-    const c = git(wt, ['commit', '-q', ...said], { allowFail: true });
+    const c = git(wt, ['commit', '-q', ...said], { allowFail: true, env: ENGLISH });
     if (!c.ok) {
       git(wt, ['reset', '-q', '--hard', tip], { allowFail: true });
-      return { err: c.err || c.out };
+      return c.code === 1 ? { hook: hookSaid(c) } : { err: c.err || c.out };
     }
     const commit = head(wt);
     return { commit, commits: Object.fromEntries(batch.active.map((id) => [id, [commit]])) };
@@ -1643,6 +1653,14 @@ function joinBatch(ctx, batch, wt, tip, reported) {
   const commits = {};
   for (const [old, made] of pairs) for (const id of before.get(old) ?? []) (commits[id] ??= []).push(made);
   return { commit, commits };
+}
+
+// git exits 1 when a commit hook refuses the commit, and 128 when git itself fails (a signature, an identity)
+const ENGLISH = { LC_ALL: 'C' };
+
+function hookSaid(r) {
+  const lines = `${r.out}\n${r.err}`.split('\n').map((l) => l.trim()).filter((l) => l && !/^Not committing merge;/.test(l));
+  return cut(lines.join(' · ') || 'it gave no reason', 600);
 }
 
 function unmerged(wt) {
@@ -1974,6 +1992,16 @@ function backToBranch(wt, branch) {
   git(wt, ['checkout', '-q', '-f', branch], { allowFail: true });
 }
 
+// no commit was made, so the worker has nothing to change: the batch waits, it is not sent back
+function hookRefusal(ctx, batch, said, tip, target) {
+  ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'hook', detail: said, commit: tip }]);
+  return {
+    lines: [`B${batch.no} not landed: the repository's commit hook refused the landing commit: ${cut(said, 300)}; ${target} was not touched; when the hook accepts it: ${ctx.cmd(`land B${batch.no}`)}`],
+    batch: ctx.board().batches.get(batch.id),
+    busy: true,
+  };
+}
+
 function busyAnswer(ctx, batch, move, commit, repoDir) {
   const b = ctx.board();
   git(repoDir, ['update-ref', keptRef(b, batch), commit], { allowFail: true });
@@ -2094,7 +2122,8 @@ function mergeChecked(ctx, batch, { repoDir, tip, reported, target }) {
   const joined = joinBatch(ctx, batch, wt, tip, reported);
   if (!joined.commit) {
     backToBranch(wt, batch.branch);
-    if (!joined.conflict) throw new Refusal(`B${batch.no} not landed: git could not merge in ${wt}: ${cut(String(joined.err ?? '').split('\n')[0], 200)}`, `do: look at ${wt}, then ${ctx.cmd(`land B${batch.no}`)}`);
+    if (joined.hook) return { answer: hookRefusal(ctx, batch, joined.hook, tip, target) };
+    if (!joined.conflict?.length) throw new Refusal(`B${batch.no} not landed: git could not merge in ${wt}: ${cut(String(joined.err || 'git gave no reason').split('\n')[0], 200)}`, `do: look at ${wt}, then ${ctx.cmd(`land B${batch.no}`)}`);
     const files = joined.conflict;
     ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'conflict', detail: files.join(', '), files, commit: tip }]);
     return { answer: { lines: [`B${batch.no} back to you: conflict with ${target} in ${files.join(', ')}: merge ${target} into your branch, resolve, commit, report again`], batch: ctx.board().batches.get(batch.id), back: true } };

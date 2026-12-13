@@ -302,7 +302,8 @@ test('t3-workflow: a worker whose time limit is up while its thread still works 
   const t = fakeT3(e);
   setup(e);
   presetTests(e);
-  e.ok(['set', 'runner.worker.timeout', '2', '--words', 'a short limit']);
+  // the limit must outlast a slow workflow start: the run is logged only once the start has printed it, and a shorter limit ends the worker before then
+  e.ok(['set', 'runner.worker.timeout', '20', '--words', 'a limit that outlasts a slow start']);
   t.mode('linger');
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   const log = path.join(e.dir, '.minions', 'local', 'agents', 'A1.log');
@@ -313,7 +314,7 @@ test('t3-workflow: a worker whose time limit is up while its thread still works 
     e.ok(['_engine', '--once']);
     await new Promise((r) => setTimeout(r, 200));
   }
-  assert.match(agentLog(e, 1), /^minions: stopped after 2 s \(timeout\)$/m);
+  assert.match(agentLog(e, 1), /^minions: stopped after 20 s \(timeout\)$/m);
   for (let i = 0; i < 3; i++) e.ok(['_engine', '--once']);
   assert.deepEqual(of(e, 'agent.end'), [], 'the worker stays at work while its thread does');
   assert.equal(of(e, 'agent.start').length, 1, 'no second worker in the checkout the thread still works in');

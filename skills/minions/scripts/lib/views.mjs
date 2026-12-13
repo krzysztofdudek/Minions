@@ -43,6 +43,7 @@ import { planChanges } from './planchanges.mjs';
 import { untilText } from './later.mjs';
 import { pruningLines, pruningJson, pruningRow, stageText, hangsText, proposalWait, proposalTitle } from './requirements.mjs';
 import { changeLines, changeJson, changeRow, keepable, touchOf, touchLines, countsText, partText } from './changes.mjs';
+import { unanswered } from './account.mjs';
 import { showSource, originLines, originJson, sourceRows } from './sources.mjs';
 import { orderedOf, orderedJson } from './ordered.mjs';
 import { questionSay, tickSay, ideaSay, taskSay, mergeSay, changeSay, laterSay, lookSay, reproveSay, sayLine, traceSay } from './foryou.mjs';
@@ -1212,10 +1213,10 @@ const OWNER_KIND_ORDER = { question: 0, merge: 1, look: 2, reprove: 3, idea: 4, 
 export const SAYS = 'he answers an agent with: ';
 
 // a change above waits on him when only his words may apply it (a pruning, a lift, or one his words alone make); the session applies the rest itself or asks him one question about it
-// one item per change: a change above, a change of a text on its way, and a change that brings a new requirement; one held for its account waits on whoever drafted it
+// one item per change: a change above, a change of a text on its way, and a change that brings a new requirement; one held for its account, or whose account still leaves a candidate unanswered, waits on whoever drafted it
 function ownerChanges(b) {
   const brings = [...b.travelling].map((id) => b.changes.get(id)).filter((ch) => ch?.what === 'new' && !ch.dropped && !ch.inForce && !changeAgreed(b, ch));
-  return [...b.pendingChanges(), ...brings].filter((ch) => !ch.held && !keepable(ch) && !b.laterOf(`change:${ch.id}`)).sort((x, y) => x.no - y.no);
+  return [...b.pendingChanges(), ...brings].filter((ch) => !ch.held && !keepable(ch) && !b.laterOf(`change:${ch.id}`) && !unanswered(b, ch).length).sort((x, y) => x.no - y.no);
 }
 
 function changeItemParts(b, ch) {
@@ -2068,6 +2069,11 @@ export function feedLine(b, e) {
       if (e.kind === 'known') {
         const fix = e.card ? b.cards?.get?.(e.card)?.no : null;
         text = `${L(e.batch)} landed on a check already red on the target: ${cut(e.detail ?? '', 120)}${fix ? `, fixed by card ${fix}` : ''}`;
+        level = 'warn';
+        break;
+      }
+      if (e.kind === 'hook') {
+        text = `${L(e.batch)} not landed: the repository's commit hook refused the landing: ${cut(e.detail ?? '', 120)}`;
         level = 'warn';
         break;
       }

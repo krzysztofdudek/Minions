@@ -61,6 +61,8 @@ test('a change is not agreed while a candidate stands unanswered, and a pick of 
   assert.equal(agree.code, 1, agree.all);
   assert.match(agree.err, /C1 cannot be agreed while its account leaves \d+ candidates? unanswered: requirement 2, requirement 3/);
   assert.match(agree.err, /do: write its account, then ask him with it: minions change account C1 2 3/);
+  assert.match(e.ok(['show', 'C1']), /^next: answer every candidate of its account: /m, 'show asks for the account, not for his yes');
+  assert.equal(e.json(['owner']).waiting.find((x) => x.name === 'C1'), undefined, 'the owner is not asked for a yes that its account refuses');
   assert.equal(e.events().length, before, 'nothing is recorded');
 
   assert.match(e.run(['change', 'account', 'C1', '1', '--as', 'untouched', '--why', 'x']).err, /1 is no candidate of C1: its account answers what its lookups and the decision model name \(requirement 2, requirement 3/);
