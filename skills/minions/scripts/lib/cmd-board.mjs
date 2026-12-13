@@ -30,6 +30,7 @@ import { removedRunnerLine, SWITCH } from './runners.mjs';
 import { unshownIds } from './waits.mjs';
 import { sweepT3Checkouts } from './t3checkouts.mjs';
 import { readDraft, recordDraft, readingLines, strangerStreak, readLead, draftReading, draftMatter, ownersReading, writeUpOwed, TOLD_PARTS, siftHomes, homeLines } from './sift.mjs';
+import { followEdits, followLine } from './relink.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
 export const KINDS = ['task', 'defect', 'idea', 'requirement'];
@@ -1234,11 +1235,23 @@ function editCard(ctx, card) {
   const backs = [criteriaBack(ctx, card, set), wordingBack(ctx, card, set)].filter(Boolean);
   const carriedBelow = b.dropsCarriedCriteria(card, set);
   if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set, ...(card.kind === 'requirement' || set.kind === 'requirement' ? { tests: OWN_TESTS } : {}), ...(carriedBelow ? { carriedBelow: true } : {}) }, ...backs.map((x) => x.event)]);
+  const follow = 'title' in set ? followTitle(ctx, card.title, card.id) : null;
   if (probeLine) ctx.out(probeLine);
   ctx.out(`${card.no} edited${keys.length ? `: ${keys.join(', ')}` : ''} · ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
+  if (follow) ctx.out(follow);
   backs.forEach((x) => ctx.out(x.line));
   if (staleBefore) aboveLines(ctx, card, staleBefore);
   notes.forEach((n) => ctx.out(n));
+}
+
+// the cards that name a renamed requirement by its title follow it at once: no change waits on them
+export function followTitle(ctx, was, id) {
+  const b = ctx.board();
+  const req = b.cards.get(id);
+  const events = followEdits(b, req, was);
+  if (!events.length) return null;
+  ctx.append(events);
+  return followLine(b, events, req);
 }
 
 function aboveLines(ctx, card, staleBefore) {
