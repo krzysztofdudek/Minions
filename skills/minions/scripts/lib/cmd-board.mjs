@@ -31,6 +31,7 @@ import { removedRunnerLine, SWITCH } from './runners.mjs';
 import { unshownIds } from './waits.mjs';
 import { sweepT3Checkouts } from './t3checkouts.mjs';
 import { readDraft, recordDraft, readingLines, strangerStreak, readLead, draftReading, draftMatter, ownersReading, writeUpOwed, TOLD_PARTS, siftHomes, homeLines } from './sift.mjs';
+import { followEdits, followLine } from './relink.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
 export const KINDS = ['task', 'defect', 'idea', 'requirement'];
@@ -266,6 +267,16 @@ function parentMove(ctx, tag) {
 
 export function cmdRepo(ctx) {
   const [sub, name, p] = ctx.args.pos;
+  if (!sub || sub === 'list') {
+    const repos = readJson(ctx.local('repos.json'), {});
+    const names = Object.keys(repos).sort();
+    if (!names.length) {
+      ctx.out(`no repository is recorded on this machine: ${ctx.cmd('repo add <name> <path>')}`);
+      return;
+    }
+    for (const repo of names) ctx.out(`${repo} at ${repos[repo]}${fs.existsSync(repos[repo]) ? '' : ' (folder gone)'}`);
+    return;
+  }
   if (sub !== 'add' || !name || !p) throw new UsageError('repo add needs a name and a path', `${ctx.m} repo add <name> <path>`);
   if (!REPO_NAME.test(name)) throw new Refusal(`a repository's name is letters, digits, dots, dashes and underscores, so that merge.by.<name> can say who merges its pull requests: ${JSON.stringify(name)} is not`, ctx.cmd(`repo add ${name.replace(/[^A-Za-z0-9_.-]+/g, '-')} ${p}`));
   if (name === 'remote') throw new Refusal('a repository cannot be named remote: deliver.remote is the name of the remote, not a repository\'s setting', ctx.cmd(`repo add remote-repo ${p}`));
@@ -1094,9 +1105,30 @@ function takeBackLinks(ctx, card, set) {
   return notes;
 }
 
+// a list or range of cards gets the same edit on each, or nothing: every card is checked before anything is recorded
 export function cmdEdit(ctx) {
   const a = ctx.args;
-  const card = parseCards(ctx, [a.pos[0] ?? ''], { what: 'card' })[0];
+  const cards = parseCards(ctx, [a.pos[0] ?? ''], { what: 'card' });
+  if (cards.length === 1) return editCard(ctx, cards[0]);
+  if (a.has('probe')) throw new Refusal(`a probe is registered on one card: the edit of ${cards.length} cards takes no probe, so nothing is recorded`, ctx.cmd(`edit ${cards[0].no} --probe "<a command that exits 1 while the fault is there>"`));
+  const items = [];
+  const append = ctx.append;
+  ctx.append = (list) => {
+    const got = Array.isArray(list) ? list : [list];
+    if (got.some((x) => x.do === 'change')) throw new Refusal(`the edit of ${cards.length} cards changes an agreed text, which waits for the owner as a proposal: edit those cards one at a time; nothing is recorded`, ctx.cmd(`edit ${cards[0].no} --title "…"`));
+    items.push(...got);
+    return [];
+  };
+  try {
+    for (const card of cards) editCard(ctx, card);
+  } finally {
+    ctx.append = append;
+  }
+  if (items.length) ctx.append(items);
+}
+
+function editCard(ctx, card) {
+  const a = ctx.args;
   const b = ctx.board();
   const set = {};
   if (a.has('title')) set.title = a.get('title');
@@ -1207,11 +1239,23 @@ export function cmdEdit(ctx) {
   const backs = [criteriaBack(ctx, card, set), wordingBack(ctx, card, set)].filter(Boolean);
   const carriedBelow = b.dropsCarriedCriteria(card, set);
   if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set, ...(card.kind === 'requirement' || set.kind === 'requirement' ? { tests: OWN_TESTS } : {}), ...(carriedBelow ? { carriedBelow: true } : {}) }, ...backs.map((x) => x.event)]);
+  const follow = 'title' in set ? followTitle(ctx, card.title, card.id) : null;
   if (probeLine) ctx.out(probeLine);
   ctx.out(`${card.no} edited${keys.length ? `: ${keys.join(', ')}` : ''} · ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
+  if (follow) ctx.out(follow);
   backs.forEach((x) => ctx.out(x.line));
   if (staleBefore) aboveLines(ctx, card, staleBefore);
   notes.forEach((n) => ctx.out(n));
+}
+
+// the cards that name a renamed requirement by its title follow it at once: no change waits on them
+export function followTitle(ctx, was, id) {
+  const b = ctx.board();
+  const req = b.cards.get(id);
+  const events = followEdits(b, req, was);
+  if (!events.length) return null;
+  ctx.append(events);
+  return followLine(b, events, req);
 }
 
 function aboveLines(ctx, card, staleBefore) {

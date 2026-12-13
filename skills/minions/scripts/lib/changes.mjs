@@ -229,9 +229,10 @@ function applyEdit(ctx, ch, keeps) {
   const staleBefore = new Set(below(b, card).filter((c) => b.suspended(c)).map((c) => c.id));
   const carriedBelow = b.dropsCarriedCriteria(card, ch.set);
   ctx.append([{ do: 'card.edit', card: card.id, set: ch.set, change: ch.id, tests: OWN_TESTS, ...(keeps ? { keeps: true } : {}), ...(carriedBelow ? { carriedBelow: true } : {}) }]);
+  const follow = 'title' in ch.set ? B.followTitle(ctx, card.title, card.id) : null;
   const nb = ctx.board();
   const now = nb.cards.get(card.id);
-  const lines = [`${card.no} edited: ${Object.keys(ch.set).join(', ')} · ${B.cardLine(ctx, now)}`, `the change touches ${countsText(touchOf(nb, ch))}`];
+  const lines = [`${card.no} edited: ${Object.keys(ch.set).join(', ')} · ${B.cardLine(ctx, now)}`, ...(follow ? [follow] : []), `the change touches ${countsText(touchOf(nb, ch))}`];
   const stale = below(nb, now).filter((c) => nb.suspended(c) && !staleBefore.has(c.id));
   if (stale.length) lines.push(staleLine(ctx, now, stale));
   return lines;
