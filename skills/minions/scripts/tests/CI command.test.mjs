@@ -130,6 +130,25 @@ test('push.ci: a board with no CI command pushes after each landing, follows no 
   assert.doesNotMatch(push.text, /CI/);
 }));
 
+test('push.ci: a board that names no command reads the CI of its pushes to GitHub with the ready script, so a red run files a defect', withEnv({}, async (e) => {
+  setup(e);
+  const remote = bareRemote(e);
+  git(e.dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git');
+  git(e.dir, 'config', `url.${path.join(e.base, 'remote.git')}.pushInsteadOf`, 'https://github.com/o/r.git');
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.fixed.PATH = fakeGh(e).path;
+  e.fixed.GH_MODE = 'green';
+  e.ok(['_engine', '--once']);
+  assert.equal(remote.at('next'), git(e.dir, 'rev-parse', 'HEAD'));
+  e.fixed.GH_MODE = 'red';
+  await landCard(e, 'make it');
+  const tip = git(e.dir, 'rev-parse', 'HEAD');
+  assert.equal(remote.at('next'), tip);
+  assert.ok(of(e, 'ci').some((c) => c.state === 'red' && c.commit === tip));
+  assert.ok(e.json(['list', 'cards', '--all']).cards.some((c) => c.title === 'CI fails on next: test (ubuntu)'));
+  assert.match(e.ok(['health']), /push after landing: \w+ pushed to origin\/next · CI red, card \d+/);
+}));
+
 test('push.ci: the board\'s own command answers the CI of each push: red files a defect, passed is green, a run going holds the next push, ended does not, and a command that fails is shown as not followed', withEnv({}, async (e) => {
   setup(e);
   const remote = bareRemote(e);

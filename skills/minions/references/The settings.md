@@ -68,7 +68,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `deliver.remote` | `origin` | The remote a board with `deliver pr` fetches from and looks in |
 | `push.branch` | none | The branch on `deliver.remote` the engine pushes the target's tip to after landings, such as `next`. `main` on the remote moves only at a release |
 | `push.branch.<name>` | `push.branch` | The same for the repository `<name>` |
-| `push.ci` | none | The command that reads the CI of the branch the engine pushed, run in the checkout with `MINIONS_PUSH_COMMIT`, `MINIONS_PUSH_BRANCH`, `MINIONS_PUSH_REMOTE` and `MINIONS_PUSH_AT` in its environment. It prints one JSON object: the run passed, went red with the jobs that failed (a red run files a defect), or it cannot answer yet. `init` sets the ready GitHub script on a GitHub board. Without it the engine follows no CI and files nothing |
+| `push.ci` | none | The command that reads the CI of the branch the engine pushed, run in the checkout with `MINIONS_PUSH_COMMIT`, `MINIONS_PUSH_BRANCH`, `MINIONS_PUSH_REMOTE` and `MINIONS_PUSH_AT` in its environment. It prints one JSON object: the run passed, went red with the jobs that failed (a red run files a defect), or it cannot answer yet. `init` sets the ready GitHub script on a GitHub board. Without it the engine follows no CI and files nothing, except on a GitHub remote, where the ready GitHub script is the command |
 | `pr.depth` | `2` | With `deliver pr`, the most batches in one stack of pull requests |
 | `pr.open` | `3` | With `deliver pr`, the most batches waiting for their pull request at once; while that many wait, nothing new is dispatched |
 | `pr.visit` | `30` | Minutes between two visits that look after one pull request |

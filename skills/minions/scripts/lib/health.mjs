@@ -305,7 +305,7 @@ export function health(ctx) {
   const looping = loops.length ? {
     conflict_loops: { value: loops.length, level: 'warn', label: 'batches back for conflicts twice or more', text: loops.map((x) => `B${x.batch.no} ${plural(x.times, 'time')} in ${x.files.join(', ')}`).join(' · '), detail: '', cmd: `${m} health conflict-loops` },
   } : {};
-  const push = pushHealth(b, m);
+  const push = pushHealth(b, m, ctx.repoDir(null, { quiet: true }));
   const found = findingRecords(b);
   const kinds = { breaks: 0, beyond: 0, argues: 0 };
   for (const f of found) kinds[f.kind]++;

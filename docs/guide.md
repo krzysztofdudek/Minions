@@ -286,7 +286,7 @@ A board is one person's on one machine, unless you start it with `--shared`, whi
 
 With `push.branch` set (`minions set push.branch next --words "…"`), the tool pushes the target to that branch after its landings. The tests of one branch run one at a time, so the tool waits for the CI of a push before it pushes again, and then pushes everything that landed meanwhile in one push. It reads that CI through the command `push.ci`, and a pull request's gates through `pr.status`.
 
-A board in a repository whose remote is on GitHub gets both commands when `minions init` makes it: `node "{templates}/GitHub CI.mjs"` and `node "{templates}/GitHub pull request.mjs"`, the ready scripts that come with Minions. They read the runs with `gh`, which must be installed and signed in on the machine. Nothing else needs setting there. A board made before this version with `push.branch` set has no `push.ci`: set it once with `minions set push.ci 'node "{templates}/GitHub CI.mjs"' --words "…"`, and its pushes wait for the CI again.
+A board in a repository whose remote is on GitHub gets both commands when `minions init` makes it: `node "{templates}/GitHub CI.mjs"` and `node "{templates}/GitHub pull request.mjs"`, the ready scripts that come with Minions. They read the runs with `gh`, which must be installed and signed in on the machine. Nothing else needs setting there. A board made before this version with `push.branch` set has no `push.ci` either. On GitHub it still reads the CI with the same script: its pushes wait for the CI, and a red run files a defect. Nothing needs setting there. A `push.ci` set by hand replaces the script.
 
 For another host, the agent that sets up the board writes the command. It is a program that runs in the checkout and answers about one pushed commit. The tool gives it these variables: `MINIONS_PUSH_COMMIT` (the commit pushed), `MINIONS_PUSH_BRANCH`, `MINIONS_PUSH_REMOTE` and `MINIONS_PUSH_AT` (the time of the push). The program prints one JSON object and exits 0, in one of three forms:
 
@@ -296,7 +296,7 @@ For another host, the agent that sets up the board writes the command. It is a p
 
 If the program exits with 127, the check cannot run on this machine. Nothing waits, and the tool shows the CI as not followed. Any other exit code, or output that is none of the three forms, makes the next push wait until the CI of the last push has a green or red result, and the tool shows the first line the program printed to its error output.
 
-Set the command with `minions set push.ci "node <path to the program>" --words "…"`. The tool refuses a command that holds a literal address or key, so the program reads its token from the environment of the machine. Without `push.ci` the tool pushes after each landing, follows no CI, and shows no warning about it.
+Set the command with `minions set push.ci "node <path to the program>" --words "…"`. The tool refuses a command that holds a literal address or key, so the program reads its token from the environment of the machine. Without `push.ci` on a GitHub remote the tool reads the CI with the ready GitHub script; elsewhere it pushes after each landing, follows no CI, and shows no warning about it.
 
 ## Windows
 
