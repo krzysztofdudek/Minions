@@ -9,7 +9,7 @@ import { parseValue, isOwnerOnlyKey, REPO_NAME, whenText } from './config.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens, selectCards } from './input.mjs';
 import { registerProbe, registerTest, probeRunOf, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, doubtedRepairProbe, moveProbe, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, recordedFiles, readsToolSource, toolSourceRefusal } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batches.mjs';
-import { probesDir, CONTAINER_WAITS } from './runs.mjs';
+import { probesDir, CONTAINER_WAITS, probeContainer } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
 import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
 import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample, openPlainCall } from './plain.mjs';
@@ -768,7 +768,7 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
     const shapeless = inp.fallback && !criteria.length;
     if (shapeless && !probe) ev.criteria = [resolvedCriterion(ev.title)];
     // a probe that runs in a dev container is filed with no run, so filing starts no container
-    const deferred = !!probe && !inp.probeOpts && runsInContainer(ctx.root, probe, probeCheckout(ctx, { repo: inp.repo ?? null }));
+    const deferred = !!probe && !inp.probeOpts && runsInContainer(ctx.root, probe, probeCheckout(ctx, { repo: inp.repo ?? null }), probeContainer(ctx));
     if (deferred && readsToolSource(ctx.root, probe)) throw toolSourceRefusal();
     // a paused board files nothing that a container would serve: the add says so, as a probe run does
     if (deferred && ctx.board().paused) throw new Refusal(`${CONTAINER_WAITS}; no card is filed`, `do: start the board with ${ctx.cmd('start --words "…"')}, then add the card again`);
