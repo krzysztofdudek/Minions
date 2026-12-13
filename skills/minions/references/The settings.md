@@ -77,10 +77,10 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `batch.max` | `8` | The most cards the tool proposes for one batch |
 | `attempts` | `3` | How many times a batch may come back to its worker before a lead is called |
 | `takeovers` | `2` | How many times a batch may be taken over; then the engine asks the owner |
-| `stale` | `30` | Minutes without a commit, a change or an event before a batch shows as stale; also how long a session's work on the cards in consideration of a tag holds them before one lead takes them all (it takes in only those about work he commissioned) |
+| `stale` | `30` | Minutes without a commit, a change or an event before a batch shows as stale; also how long a session's work on the cards in consideration of a tag keeps the lead away from them. After that one lead is raised for them all; [Shaping the board](<Shaping the board.md>) item 8 says which it may take in |
 | `wait.limit` | `30` | Minutes a wait nobody holds (a card or batch that no agent, session, the owner, someone outside, another card or the engine's next step is holding) may last before the engine raises a lead on it |
 | `agent.silent` | `60` | Minutes a running agent may go without a sign before it counts as a wait nobody holds |
-| `worktrees` | `<repo parent>/<repo name>.minions/{name}` | Where batch checkouts go, with `{repo}` and `{name}`; the environment variable `MINIONS_WORKTREES` overrides it |
+| `worktrees` | `<repo parent>/<repo name>.minions/{name}` | Where batch checkouts go: `{repo}` is the repository's folder name and `{name}` the checkout's name the tool gives it (from the board and the batch); a leading `~` is the home folder; the environment variable `MINIONS_WORKTREES` overrides it |
 | `dispatch.bring` | `false` | Every batch is opened for a checkout the platform makes, as `dispatch --bring` |
 | `agents.<role>.<difficulty>` | written by `runner preset` | What to start for a role at a difficulty when a card has no pick: a model and `name=value` options, such as `provider=<id> effort=<level>`. The tool passes them to the runner as written and checks no list: take the model, provider and effort from the skill `model-choice` (efforts such as `low`, `medium`, `high`, `xhigh`, `max`) |
 | `models.<role>.<class>` | none | The older model table, by class instead of difficulty: text passed to the runner as the model. Read only where no `agents` line answers |
@@ -92,7 +92,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 
 | Key | Default | What it changes |
 |---|---|---|
-| `runner.<role>.cmd` | none | The command the engine starts an agent with |
+| `runner.<role>.cmd` | none | The command the engine starts an agent with, written by `runner preset`: split at spaces (double quotes keep an argument together) and run in the agent's folder without a shell, with `{prompt}` (else the prompt comes on standard input), `{dir}`, `{root}`, `{model}`, `{provider}`, `{effort}`, `{options}`, `{log}`, `{usage}` and `{agent}` filled in |
 | `runner.<role>.output` | `text` | How the agent's output is read for the agent's log that people see: `t3-json` (T3's own JSON lines, which the T3 presets write) or `text` (shown as it is) |
 | `runner.<role>.usage` | `none` | How usage is read; `none` is the only value, since T3 reports no usage |
 | `runner.<role>.timeout` | `7200` | Seconds an agent may run |

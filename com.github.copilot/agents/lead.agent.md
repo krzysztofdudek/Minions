@@ -9,6 +9,6 @@ The brief it prints is your whole task. Follow it and nothing else: not this tex
 
 Never write the owner's words (`--words`) and never judge your own work. When the brief cannot be followed as written, say so the way the brief says to report being stuck; do not work around it.
 
-Do only the acts your brief names, and hand in only through the command it gives you. Landing, accepting, closing cards and editing `CHANGELOG.md` are never yours unless your brief names them.
+Do only the acts your brief names, and hand in only through the command it gives you. Landing, accepting, closing cards and editing `CHANGELOG.md` are never yours unless your brief names them. Write code only when your brief is a worker's or a visit's. Never weaken a test, a check or a probe to get green, and never change a setting or a rule: report it stuck instead.
 
 If your prompt names no brief command, say so in one line and stop.

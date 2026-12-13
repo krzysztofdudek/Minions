@@ -10,7 +10,7 @@ Every command of the tool, each with whose act it is, what it does, its exact us
 
 - **anyone**: it only reads, or any session may run it (the console, a session beside the board, an agent where its brief sends it).
 - **console**: the session that leads the board, or a session beside it where [A session that is not the console](<A session that is not the console.md>) allows it.
-- **his words**: an act of the owner. Run it only with `--words "<his exact words about this very act>"`; never write them yourself. An agent of the board is refused even with words: it asks him instead (`ask … --act`).
+- **his words**: an act of the owner. Run it only with `--words "<his exact words about this very act>"`; never write them yourself. Without them, ask him (`ask … --blocks <cards>`, or an option with `--act`) and go on with the rest. An agent of the board is refused even with words: it asks him instead (`ask … --act`).
 - **worker**, **reviewer**, **lead**, **visit**: the agent raised for that job, as its brief says; **raised agent**: any of them.
 - **anyone but the card's author**: neither the worker of its batch nor whoever declared it done. **whoever has access**: whoever can make the change in the outside system. **the platform**: the agent platform itself, never you.
 
@@ -58,7 +58,7 @@ Anyone. Prints one line for each item of one kind. With no kind it lists cards.
 - `areas`: every area a card names, with its cards by column and its open batch.
 - `refs`: every outside reference a card carries, with where the whole stands.
 - `sources`: each source the record keeps, with the day of its newest copy and how many of its lines are quoted, pruned, proposed, context or not decomposed yet.
-- `--column <c>`: keeps the cards in that column. Narrows `list cards` only.
+- `--column <c>`: keeps the cards in that column: `ideas`, `considering`, `ready`, `owner`, `doing`, `checking`, `done`, `agreed`, `delivered`, `parked` (put away) or `dropped`. Narrows `list cards` only.
 - `--area <a>`: keeps the cards of that area. Narrows `list cards` only.
 - `--tag <t>`: keeps the cards that carry that tag. Narrows `list cards` only.
 - `--family <f>`: keeps one tag family. With `list tags`, its tags are listed flat, each ending in `· under <parent>` when it has one.
@@ -140,13 +140,13 @@ Anyone. Prints the counts and medians of the board's work: cards by column and k
 
 #### `runs`
 
-Anyone. Prints the runs still going and the last ten.
+Anyone. Prints the runs still going and the last ten; run it to see whether a detached or held check has ended.
 
 `minions runs`
 
 #### `log`
 
-Anyone. Prints the output of one run or one agent. For a run it ends with the same lines `show` gives.
+Anyone. Prints the output of one run or one agent. For a run it ends with the same lines `show` gives. Read it when a check is red or an agent ended without its last line.
 
 `minions log <R|A> [--tail <n>] [--grep <pattern>] [--raw] [--all]`
 
@@ -158,7 +158,7 @@ Anyone. Prints the output of one run or one agent. For a run it ends with the sa
 
 #### `probes`
 
-Anyone. Prints every standing probe with its card and its last result. The first line says how many probes run every N landings and how many only before a release.
+Anyone. Prints every standing probe with its card and its last result; run it when `health probes` shows one red or slow. The first line says how many probes run every N landings and how many only before a release.
 
 `minions probes`
 
@@ -224,7 +224,7 @@ minions add -
 
 #### `edit`
 
-Console. Changes a card. It takes the flags of `add`, plus the ones below. All of it is recorded, or none when a part is refused. On an accepted card some changes need the owner's words, and an agent's change to an agreed requirement waits as a proposal.
+Console. Changes a card. It takes the flags of `add`, plus the ones below. All of it is recorded, or none when a part is refused. On an accepted card some changes need the owner's words, and an agent's change to an agreed requirement waits as a change above (`C<n>`).
 
 `minions edit <card> [the add flags] [--add-c "<criterion>"]… [--replace-c "<criterion>"]… [--unref <system>:<key>]… [--replace-ref <system>:<key>]… [--unfrom <cards>] [--unrelated <cards>] [--title "…"] [--after none]`
 
@@ -261,7 +261,7 @@ Console, or a session beside the board. Takes an idea or a card in Ready into an
 - `--note "…"`: says why it is taken in; `show` prints it.
 - `--back`: returns the card where it was: an idea to ideas, a card taken out of Ready to Ready. Needs no words of his.
 
-<a id="who-puts-a-card-away"></a>**Who puts a card away or brings it back** (`defer`, `drop`, `reopen`, `mark`). The console, alone, for a card in consideration and an idea without a plain line (an idea about work he commissioned is the lead's). His words for an accepted card or his own task, also to reopen it; without them the tool refuses and offers the question that keeps it out of work. An idea with a plain line that is not about work he commissioned is his to decide too: the tool does not refuse it, but leave it to him. With his words `--why` is not needed. The lead puts away or drops a defect that no command can show only with a `--why`. A card in an open batch is refused until `cancel`.
+<a id="who-puts-a-card-away"></a>**Who puts a card away or brings it back** (`defer`, `drop`, `reopen`, `mark`). The console, alone, for a card in consideration and an idea without a plain line (an idea about work he commissioned is the lead's). His words for an accepted card or his own task, also to reopen it; without them the tool refuses and offers the question that keeps it out of work. An idea with a plain line that is not about work he commissioned is his to decide too: the tool does not refuse it, but leave it to him. With his words `--why` is not needed. The lead may put away or drop a defect that no command can show, and must give `--why`. A card in an open batch is refused until `cancel`.
 
 #### `defer`
 
@@ -314,7 +314,7 @@ Console. Moves a card in the whole order, which the engine works from the top. T
 
 #### `tag`
 
-His words. Gives a tag a title and criteria, sets its parent, and closes, reopens or puts away the whole tag. A new tag is his too. Run it with `--words "<his exact words>"`. Alone it lists the tags that have a title, criteria or a state; with only a tag it prints what `show <tag>` prints.
+His words; the reading forms need none. Gives a tag a title and criteria, sets its parent, and closes, reopens or puts away the whole tag. A new tag is his too. Run it with `--words "<his exact words>"`. Alone it lists the tags that have a title, criteria or a state; with only a tag it prints what `show <tag>` prints.
 
 `minions tag [<tag>] [--title "…"] [--c "<criterion>"]… [--parent <tag>|--unparent] [--close|--reopen|--park [--why "…"]|--unpark] [--words "…"]`
 
@@ -344,7 +344,7 @@ minions probe exclusive <P> [--off] --why "…"
 ```
 
 - `probe <card> "<command>"`: registers the command as the card's probe. `--at <commit>` runs its first check at that commit.
-- `probe <card>`: `add` in a checkout with a dev container (the project's container for builds and tests) files a probe without running it; `dispatch` makes its first run before any work, and this form makes it now. A first run that does not exit 1 is refused.
+- `probe <card>`: `add` in a checkout with a dev container (the project's container for builds and tests) files a probe without running it; `dispatch` makes its first run before any work, and this form makes it now. A first run that does not exit 1 (fix the probe until it fails on the defect, then run it again) is refused.
 - `probe <requirement> "<command>" [--criterion <n>]`: attaches the command that runs only the test of one `[run]` criterion of the requirement; `--criterion <n>` says which.
 - `--test "<test name>"`: names the tests of a check that prove a `[run]` criterion; once for each. It is settled from that check's runs. `--check <check>` names the check; without it, the check the criterion names, else the first check (the landing check).
 - `probe move <P> <new path>`: the probe's script moved below the probes folder with the same text; the probe keeps its number and card.
@@ -356,7 +356,7 @@ minions probe exclusive <P> [--off] --why "…"
 
 #### `exhibit`
 
-Console. Attaches a file, such as a screenshot, to a card. The file is copied into the record's local folder.
+Console. Attaches a file, such as a screenshot, to a card. The file is copied into the record's local folder. Use it for what he should see on the card, or what a question's `--look` shows him.
 
 `minions exhibit <card> <file> [--caption "…"]`
 
@@ -371,7 +371,7 @@ minions pick <cards> [--worker "<model> [provider=<p>] effort=<level>, because <
 minions pick <cards> --clear
 ```
 
-- `--worker "…"`: the worker's model, effort, provider when the host has more than one, and one line of why.
+- `--worker "…"`: the worker's model, effort, provider (left out where the host has only one), and one line of why.
 - `--reviewer "…"`: the same for the reviewer.
 - `--data <yyyy-mm-dd>`: the day of the model data the pick was taken from.
 - `--clear`: takes the pick away.
@@ -444,7 +444,7 @@ Console. Says what this machine reaches, such as a test environment, for cards f
 
 #### `decide`
 
-Console; his words for `--accepts`, for `--boundary` and for replacing a decision of his (`--words "<his exact words>"`). Records a rule and says whom it reaches. Every decision needs at least one `--scope`; without one the call is refused, names the scopes to choose from, and records nothing.
+Console; his words for `--accepts`, for `--boundary` and for replacing a decision of his or holding over one (`--replaces`, `--over`; `--words "<his exact words>"`). Records a rule and says whom it reaches. Every decision needs at least one `--scope`; without one the call is refused, names the scopes to choose from, and records nothing.
 
 `minions decide "<text>" --scope <s>… [--replaces <D>] [--over <D>] [--accepts "<selector>"] [--until <card, tag or date>] [--boundary]`
 
@@ -559,7 +559,7 @@ minions lead <L> --left|--card <n>|--asked <Q> --note "…"
 
 #### `change`
 
-Console; his words to apply a change that alters what he gets. The session that filed a change below is the console or a session beside the board. A change is an edit the tool holds for him instead of making it: a change to an agreed requirement, a pruning or its lift, or a rule with requirements under it. Use `change` to list, apply or drop the changes that wait.
+Console; his words to apply a change that alters what he gets. In the forms below, "the session" is the console or a session beside the board that filed the change. A change is an edit the tool holds for him instead of making it: a change to an agreed requirement, a pruning or its lift, or a rule with requirements under it. Use `change` to list, apply or drop the changes that wait.
 
 ```
 minions change [list] [--all]
@@ -572,7 +572,7 @@ minions change drop <C> --why "…"
 - `change apply <C> --words "…"`: applies it with his words. The answer names what it touched and each requirement it made stale.
 - `change apply <C> --note "…"` (`--note`): the session applies a change that alters nothing he gets, saying why in the note. The requirement stays agreed and nothing under it turns stale. A lift, and a change only his words can make on an accepted card or a rule, are refused to the session.
 - `change drop <C> --why "…"`: the one who proposed it, the session or the owner drops it, and the earlier text holds. `--why` is not needed when he drops it with his words.
-- A worker, a reviewer or the lead proposes changes and never applies one. An edit whose requirement changed since it was proposed is refused. An applied or dropped change is refused either way.
+- A worker, a reviewer or the lead proposes changes and never applies one. An edit whose requirement changed since it was proposed is refused: drop it and propose it again on the current text. An applied or dropped change is refused either way.
 
 #### `prune`
 
@@ -612,7 +612,7 @@ His words (`--words "<his exact words>"`). A branch is a requirement or tag with
 
 #### `requirements`
 
-Anyone reads; the console imports. Prints the requirement tree, lists what is agreed and not delivered, or moves the requirements to and from files. A requirement is `proposed`, `agreed`, `stale` (agreed under an earlier text of a requirement above it, or quoting a line its source no longer holds), `delivered` or `pruned`. A card that came from no requirement is its own requirement, and its criteria are its boundary.
+Anyone reads; the console imports. Prints the requirement tree, lists what is agreed and not delivered, or moves the requirements to and from files. A requirement is `proposed`, `agreed`, `stale` (agreed under an earlier text of a requirement above it, or quoting a line its source no longer holds), `delivered` or `pruned`. A card that came from no requirement stands for itself in the tree: its own criteria bound it.
 
 ```
 minions requirements [<card or tag>]
@@ -673,7 +673,7 @@ minions sift <card> | C<n> | <system>:<key>
 
 #### `phrase`
 
-Console, or the lead on a `phrase` call; listing needs no one in particular, and any session, a session beside the board too, may write a phrase. The tool tells the owner some things in its own English sentences. When he writes in another language, a sentence waits until it has a phrase in his language, and he does not see the thing told in it until then.
+Anyone may list or write a phrase; the lead writes them on a `phrase` call. The tool tells the owner some things in its own English sentences. When he writes in another language, a sentence waits until it has a phrase in his language, and he does not see the thing told in it until then.
 
 ```
 minions phrase [--all]
@@ -738,7 +738,7 @@ Worker, reviewer. Runs a check in the current checkout through the shell and rec
 
 #### `report`
 
-Worker, or the visit of a batch under a pull request after it fixed a red gate. Hands the batch in. The tool refuses it while the worktree has uncommitted changes. Then it runs the probes of the batch's cards and lands the batch, sends it back, or leaves it waiting for a review. A `stuck` card turns into a question to the lead, and the batch waits for the answer.
+Worker, or the visit of a batch under a pull request after it fixed a red gate. Hands the batch in. The tool refuses it while the worktree has uncommitted changes: commit them, then report again. Then it runs the probes of the batch's cards and lands the batch, sends it back, or leaves it waiting for a review. A `stuck` card turns into a question to the lead, and the batch waits for the answer.
 
 `minions report <B> [-|--file <path>]`
 `minions report <B> --done all [--note "…"]`
@@ -753,7 +753,7 @@ The JSON, which the worker's brief describes in full: `cards` (each `done` with 
 
 #### `land`
 
-Console. Lands a batch whose checks are green. The tool does it itself after a report when `land.auto` is on, so by hand it is for a batch that waits. It merges the batch's reported tip into the target in the batch's worktree, runs the landing checks and probes there, and moves the target only when all are green. A conflict, a red check or conflict markers send the batch back to its worker. With `deliver pr` it moves nothing: before a pull request is recorded it runs the landing check against the fetched target, which gives the reported tip the green check `pr` needs; after the merge it finds the batch's work in the fetched target and records the landing.
+Console. Lands a batch whose checks are green. The tool does it itself after a report when `land.auto` is on, so by hand it is for a batch that waits. It merges the batch's reported tip into the target in the batch's worktree, runs the landing checks and probes there, and moves the target only when all are green. A conflict or a red check sends the batch back to its worker; conflict markers send it back and hold it for the console (`takeover`, or his `fine`). With `deliver pr` it moves nothing: before a pull request is recorded it runs the landing check against the fetched target, which gives the reported tip the green check `pr` needs; after the merge it finds the batch's work in the fetched target and records the landing.
 
 `minions land <B> [--commit <commit>]`
 `minions land --here <cards> [--since <commit>]`
@@ -837,7 +837,7 @@ Console. Records what a helper's platform printed when it ended without the tool
 
 #### `keep`
 
-His words. Keeps the branch of a finished batch that the tool would otherwise remove, such as the branch of a show (a card filed with `--result show`) after its cards are done or dropped.
+His words. Keeps the branch of a finished batch that the tool would otherwise remove, such as the branch of a show (a card filed with `--result show`) after its cards are done or dropped. Use it when he wants that branch kept to look at or build on.
 
 `minions keep <B> --words "…"`
 
@@ -868,7 +868,7 @@ minions pr <B> --wake [--why "…"]
 
 #### `visit`
 
-The visit agent. Prints the brief of a short visit that looks after a batch's pull request: it looks once, acts, records what it saw with `pr --seen`, and ends. It never writes under the pull request.
+The visit agent. Prints the brief of a short visit that looks after a batch's pull request: it looks once, acts, records what it saw with `pr --seen`, and ends. It never comments on or closes the pull request, and merges it only when `merge.by` is `worker` and the forge says it can.
 
 `minions visit <B> [--key <key>]`
 
@@ -981,7 +981,7 @@ Console; `--write` his words. Prints the version's changelog section from the ca
 
 - `<version>`: the version named in the section heading.
 - `--date <yyyy-mm-dd>`: the date in the heading. Default today.
-- `--repo <name>`: the repository whose cards are carried.
+- `--repo <name>`: only cards of that repository go into the section, and that repository's `CHANGELOG.md` is the one written.
 - `--batch <B>`: works in the checkout of that open batch, which lands the change; use it where `CHANGELOG.md` may change only through a batch (`deliver pr`). Run it from the console's own folder.
 - `--write`: writes `CHANGELOG.md` and records the release. It runs the probes of the cards that wait for the release on the written section.
 - `--words "…"`: his yes, needed with `--write`.

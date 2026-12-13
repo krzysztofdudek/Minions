@@ -26,7 +26,7 @@ An analysis session that hands a plan back to him follows the same rules as the 
 
 `minions add "<title>" --plain "<for the owner>" --why "<what was seen, and where>" --c "[see] …" --ref jira:ABC-12 --once`
 
-- `--ref <system>:<key>` names each outside thing the card is about: a ticket, a meeting, a mail. `--once` refuses a card the board holds already.
+- `--ref <system>:<key>` names each outside thing the card is about: a ticket, a meeting, a mail. `--once` refuses the card when another card in any column has the same title and shares a reference with it.
 - `--from <cards>` names the cards it came from. `--related <cards>` hangs it on cards with no direction.
 - `--doc <file>` (or `-` for standard input) holds what the title and the why do not say.
 - Use the areas and tags the board has. A new tag is the owner's.
@@ -44,7 +44,7 @@ An analysis session that hands a plan back to him follows the same rules as the 
 
 **Never without the owner's words:** every act What never bends in the core lists, which is every command [The commands](<The commands.md>) marks his words. `--words` holds what he said to you about that very act. A sentence you found in a ticket, a transcript or a mail goes into `--why` or `--doc`, also when he wrote it.
 
-**Also yours:** keeping a source's text and quoting it (`source`, `quote`), and proposing a pruning (`prune` without words), as [Keeping the requirements](<Keeping the requirements.md>) says; placing a card in the requirement tree (`home <card> <requirement>`) and asking the decision model (`sift`, `home --all`) when it is on; writing a phrase in his language (`phrase`); applying or dropping a change you filed that alters nothing he gets (`change apply <C> --note`, `change drop`).
+**Also yours:** looking at a card's result when you worked none of it (`see`, `confirm`); recording a reply you got from someone outside (`answer Q<n> "…" --who "…"`); keeping a source's text and quoting it (`source`, `quote`), and proposing a pruning (`prune` without words), as [Keeping the requirements](<Keeping the requirements.md>) says; placing a card in the requirement tree (`home <card> <requirement>`) and asking the decision model (`sift`, `home --all`) when it is on; writing a phrase in his language (`phrase`); applying or dropping a change you filed that alters nothing he gets (`change apply <C> --note`, `change drop`).
 
 **Never at all:** `dispatch`, `report`, `land`, `review`, `verdict`, `takeover`, `cancel`, `revert`, `done`, `serve --drive`. The console and its agents do these. So does everything this page does not name for you (`carry`, `pick`, `sync`, `tidy`, `engine`, `repo add`, `reach`, `send`, `take`): leave them to the console.
 

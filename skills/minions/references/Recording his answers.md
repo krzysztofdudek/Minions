@@ -31,6 +31,10 @@ When he answers in his own words and the tool cannot read whether the answer kee
 
 `minions next` lists, with the `ask … --rewrites Q<n>` that replaces it, two kinds of open question that wait for you before he sees them: one asked without its five parts (an agent's question from before the tool asked for them), and the tool's own English question while he writes in another language. The tool's own he sees in English when nobody rewrites it in time, so rewrite it first. Any open question an agent or the tool asked him may be rewritten the same way, for instance into his language: a default in force keeps running and nothing is sent back.
 
+## What waits to be written up for him
+
+`minions owner` lists, under `to be written up for you`, what he cannot be told yet: a question without its five parts, what the lead settled in his place without its write-up, and things whose sentences wait for his language. Each line ends with its command: rewrite the question (`ask … --rewrites Q<n>`), give the settlement its `--about`, `--decided` and `--means`, or write the phrase (`phrase`). Until then he does not see it.
+
 ## Not yet
 
 A question he cannot answer yet waits until he can: `ask … --not-before <a date, a card or a tag>`. When he says "not yet" to anything that waits on him, `minions later <item> [--until <a date, a card or a tag>] --words "<his words>"` hides it until then, or until the next day. What he put off is listed in `minions owner`; when he wants one back sooner, `minions later <item> --back --words "<his words>"`.
