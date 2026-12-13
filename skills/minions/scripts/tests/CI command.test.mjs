@@ -11,15 +11,16 @@ const TEMPLATES = path.resolve(path.dirname(SCRIPT), 'templates');
 const FAKE_GH = `import fs from 'node:fs';
 const a = process.argv.slice(2);
 const mode = process.env.GH_MODE;
+const later = new Date(Date.now() + 3600000).toISOString();
 const out = (x) => process.stdout.write(JSON.stringify(x) + '\\n');
 const run = (conclusion, status = 'completed') => ({ databaseId: 7, name: 'ci', workflowName: 'CI', status, conclusion, url: 'https://github.com/o/r/actions/runs/7' });
 if (mode === 'down') {
   process.stderr.write('HTTP 502: Bad Gateway\\n');
   process.exit(1);
 } else if (a[0] === 'run' && a[1] === 'list' && a.includes('--commit')) {
-  out({ red: [run('failure')], green: [run('success')], going: [run('', 'in_progress')], cancelled: [run('cancelled')], unlisted: [], behind: [run('failure')] }[mode] ?? []);
+  out({ red: [run('failure')], green: [run('success')], going: [run('', 'in_progress')], cancelled: [run('cancelled')], unlisted: [], behind: [run('failure')], replaced: [run('', 'queued')], superseded: [] }[mode] ?? []);
 } else if (a[0] === 'run' && a[1] === 'list') {
-  out(mode === 'going' ? [{ databaseId: 7, headSha: 'c0ffee1', status: 'in_progress' }] : mode === 'behind' ? [{ databaseId: 8, headSha: 'd00d', status: 'in_progress' }] : [{ databaseId: 3, headSha: 'abc', status: 'completed' }]);
+  out(mode === 'going' ? [{ databaseId: 7, headSha: 'c0ffee1', status: 'in_progress' }] : mode === 'behind' ? [{ databaseId: 8, headSha: 'd00d', status: 'in_progress' }] : mode === 'replaced' ? [{ databaseId: 7, headSha: 'c0ffee1', status: 'queued', createdAt: '2020-01-01T00:00:00Z' }, { databaseId: 9, headSha: 'd00d', status: 'completed', createdAt: later }] : mode === 'superseded' ? [{ databaseId: 9, headSha: 'd00d', status: 'completed', createdAt: later }] : [{ databaseId: 3, headSha: 'abc', status: 'completed' }]);
 } else if (a[0] === 'run' && a[1] === 'view' && a.includes('--json')) {
   out({ jobs: [{ name: 'test (ubuntu)', conclusion: 'failure', steps: [{}] }, { name: 'lint', conclusion: 'cancelled', steps: [] }] });
 } else if (a[0] === 'run' && a[1] === 'view') {
@@ -88,6 +89,15 @@ test('GitHub CI: a red run of a commit is answered red while a run of a newer pu
   const behind = JSON.parse(ask(e, gh.path, 'GitHub CI.mjs', { GH_MODE: 'behind', MINIONS_PUSH_COMMIT: 'c0ffee1', MINIONS_PUSH_BRANCH: 'next', MINIONS_PUSH_AT: new Date().toISOString() }).out);
   assert.equal(behind.state, 'red');
   assert.deepEqual(behind.failed.map((f) => f.jobs), [['test (ubuntu)']]);
+}));
+
+test('GitHub CI: a push that a newer push took its place before GitHub started it is answered ended with the reason, and is not waited for; the newer push is still read', withEnv({}, (e) => {
+  const gh = fakeGh(e);
+  const ci = (mode, commit = 'c0ffee1') => JSON.parse(ask(e, gh.path, 'GitHub CI.mjs', { GH_MODE: mode, MINIONS_PUSH_COMMIT: commit, MINIONS_PUSH_BRANCH: 'next', MINIONS_PUSH_AT: '2020-01-01T00:00:00.000Z' }).out);
+  const taken = { state: 'not answering', ended: true, said: 'a newer push took its place before GitHub started this commit' };
+  assert.deepEqual(ci('superseded'), taken, 'a commit GitHub never listed');
+  assert.deepEqual(ci('replaced'), taken, 'a queued run of a commit that a newer run replaced');
+  assert.equal(ci('red', 'd00d').state, 'red', 'the newer push is answered as before');
 }));
 
 test('GitHub pull request: the ready script reads the gates, the review threads not resolved and whether the forge lets the pull request be merged', withEnv({}, (e) => {
@@ -197,4 +207,20 @@ test('push.ci: the board\'s own command answers the CI of each push: red files a
   assert.match(e.ok(['health']), /push after landing: \w+ pushed to origin\/next · CI not followed: the CI service is down/);
   assert.equal(e.json(['health']).push.level, 'warn');
   assert.match(await landCard(e, 'make four'), /the CI cannot say whether the run of \w+ ended \(the CI service is down\)/);
+}));
+
+test('push.ci: a push that a newer push took its place is shown as ended without a result, holds nothing back and files no defect', withEnv({}, async (e) => {
+  setup(e);
+  const remote = bareRemote(e);
+  git(e.dir, 'remote', 'set-url', 'origin', 'https://github.com/o/r.git');
+  git(e.dir, 'config', `url.${path.join(e.base, 'remote.git')}.pushInsteadOf`, 'https://github.com/o/r.git');
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.fixed.PATH = fakeGh(e).path;
+  e.fixed.GH_MODE = 'superseded';
+  await landCard(e, 'make it');
+  assert.equal(remote.at('next'), git(e.dir, 'rev-parse', 'HEAD'));
+  assert.match(e.ok(['health']), /push after landing: \w+ pushed to origin\/next · CI ended without a result: a newer push took its place/);
+  await landCard(e, 'make more');
+  assert.equal(remote.at('next'), git(e.dir, 'rev-parse', 'HEAD'), 'the next push does not wait for a run that never started');
+  assert.deepEqual(e.json(['list', 'cards', '--all']).cards.filter((c) => /^CI fails/.test(c.title)), []);
 }));

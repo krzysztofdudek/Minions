@@ -16,7 +16,7 @@ import { knownRedLines, sweptProbes } from './gates.mjs';
 import { whenText } from './config.mjs';
 import { runProbe, runWaitingProbes } from './probes.mjs';
 import { cut, short, secs, pidAlive, nowIso, Refusal, UsageError, plural, lineDiff, localDay } from './util.mjs';
-import { byRank, builtToEarlier, blockerText, agreedText, isProposal, carriedText, cardsPhrase, guardText, ownTested } from './state.mjs';
+import { byRank, builtToEarlier, blockerText, agreedText, isProposal, carriedText, cardsPhrase, guardText, ownTested, changeParts, changeAgreed } from './state.mjs';
 
 const DIFF_LINES = 40;
 import { reachText, classText, askedTo, requirementText, notToWorker, deliveryJson, reproveCause, reproveWaits } from './cmd-board.mjs';
@@ -52,7 +52,7 @@ import { treeJson } from './worktree.mjs';
 import { changelogText, groupTitle } from './changelog.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
 import { siftedLines, siftedJson, waitingReadings, siftedMark, questionStatsText, unclearMark, strangerStatsText, decidedWithout, decidedWithoutLines, PERIODS, offerLines, offersOf } from './sift.mjs';
-import { reproveTold, ideaTold, changeTold, pruneTold, mergeTold, lookTold } from './told.mjs';
+import { reproveTold, ideaTold, changeTold, changeReach, pruneTold, mergeTold, lookTold } from './told.mjs';
 
 export function refCards(b, ref) {
   const batch = b.batches.get(ref);
@@ -1128,8 +1128,20 @@ function heldBlockers(b) {
   return [...b.cardsIn('ideas'), ...b.cardsIn('considering')].filter((c) => c.tags.includes('blocker') && b.entity(c.from)?.kind_ === 'review').sort(byRank);
 }
 
+// a requirement a change brings is told in that change's one item, never as an idea of its own
+function broughtByChange(b) {
+  const out = new Set();
+  for (const id of b.travelling) {
+    const ch = b.changes.get(id);
+    if (!ch || ch.dropped || ch.inForce) continue;
+    for (const p of changeParts(ch)) if (p.what === 'new') out.add(p.on);
+  }
+  return out;
+}
+
 function ownerIdeas(b) {
-  return b.cardsIn('ideas').filter((c) => c.plain && !b.aboutCommissioned(c) && (!isProposal(c) || b.proposalAsks(c).length));
+  const brought = broughtByChange(b);
+  return b.cardsIn('ideas').filter((c) => c.plain && !brought.has(c.id) && !b.aboutCommissioned(c) && (!isProposal(c) || b.proposalAsks(c).length));
 }
 
 const DAY_LABEL = "the lead's intake of the last day";
@@ -1197,8 +1209,20 @@ const OWNER_KIND_ORDER = { question: 0, merge: 1, look: 2, reprove: 3, idea: 4, 
 export const SAYS = 'he answers an agent with: ';
 
 // a change above waits on him when only his words may apply it (a pruning, a lift, or one his words alone make); the session applies the rest itself or asks him one question about it
+// one item per change: a change above, a change of a text on its way, and a change that brings a new requirement; one held for its account waits on whoever drafted it
 function ownerChanges(b) {
-  return b.pendingChanges().filter((ch) => !keepable(ch) && !b.laterOf(`change:${ch.id}`));
+  const brings = [...b.travelling].map((id) => b.changes.get(id)).filter((ch) => ch?.what === 'new' && !ch.dropped && !ch.inForce && !changeAgreed(b, ch));
+  return [...b.pendingChanges(), ...brings].filter((ch) => !ch.held && !keepable(ch) && !b.laterOf(`change:${ch.id}`)).sort((x, y) => x.no - y.no);
+}
+
+function changeItemParts(b, ch) {
+  const card = b.cards.get(ch.on);
+  const x = changeReach(b, ch);
+  const today = ch.what === 'new' ? null : card?.plain ?? null;
+  const set = ch.set ?? {};
+  const will = ch.what === 'new' ? card?.plain ?? null : set.plain && set.plain !== card?.plain ? set.plain : null;
+  const alters = ch.travels ? changeParts(ch).filter((p) => !p.primary).map((p) => partText(b, p)) : [];
+  return { today, will, alters, builds: x.cards.map((c) => c.no), branches: x.holders.map((c) => c.no) };
 }
 
 // a shown card's branch stays until the owner has looked at it (sweepShown), so a look that a review gave the card still waits for him
@@ -1300,7 +1324,10 @@ function ownerWaits(ctx) {
     const name = `C${ch.no}`;
     const edited = b.cards.get(ch.on);
     const say = changeSay(name);
-    tell(b, acc, { told: changeTold(b, ch, t, say), kind: 'change', item: name, label: name, name, say, title: ch.summary, why: null, default: null, options: [], since: ch.at, holds: 0, exhibits: [], ref: ch.id, cards: [], by: ch.by, card: null, reaches: [...(edited ? [edited.no] : []), ...t.requirements.map((c) => c.no)], touches: touchLines(b, t), line: `${name} · ${ch.travels ? 'change that travels with cards' : 'change above'}: ${ch.summary} · touches ${countsText(t)}`, cmd: `${ctx.m} change ${ch.travels ? 'agree' : 'apply'} ${name} --words "…"`, partLines: [`or drop it: ${ctx.m} change drop ${name} --words "…"`] });
+    const parts = changeItemParts(b, ch);
+    const tail = [parts.alters.length ? `also: ${parts.alters.join('; ')}` : null, parts.builds.length ? `built by cards ${parts.builds.join(' ')}` : null].filter(Boolean).join(' · ');
+    const cmd = ch.what === 'new' ? `${ctx.m} accept ${edited?.no} --words "…"` : `${ctx.m} change ${ch.travels ? 'agree' : 'apply'} ${name} --words "…"`;
+    tell(b, acc, { told: changeTold(b, ch, t, say), kind: 'change', item: name, label: name, name, say, title: ch.summary, why: null, default: null, options: [], since: ch.at, holds: 0, exhibits: [], ref: ch.id, cards: parts.builds, by: ch.by, card: null, ...parts, reaches: [...(edited ? [edited.no] : []), ...t.requirements.map((c) => c.no)], touches: touchLines(b, t), line: `${name} · ${ch.travels ? 'change that travels with cards' : 'change above'}: ${ch.summary} · touches ${countsText(t)}${tail ? ` · ${tail}` : ''}`, cmd, partLines: [`or drop it: ${ctx.m} change drop ${name} --words "…"`] });
   }
   for (const p of b.pendingPrunings().filter((x) => !b.laterOf(`pruning:${x.id}`))) {
     const it = proposalWait(ctx, p);
@@ -1920,7 +1947,7 @@ export function boardJson(ctx) {
     merges: merges(b),
     handed: handedList(ctx),
     owed: openDuties(b).map((d) => dutyJson(b, d)),
-    waiting: ownerItems(ctx).map(({ kind, item, label, name, say, tick, title, default: def, options, parts, sifted, unclear, since, holds, exhibits, ref, cards, by, card, url, base, look, lookParts: seen, why, plains, touches, branch, links, needs, waitsFor, cause, told, about, gist }) => ({ kind, item, label, name, say, tick, title, default: def, options, ...(told ? { told, about, gist } : {}), ...(kind === 'question' ? { parts, ...(sifted ? { sifted } : {}), ...(unclear ? { unclear } : {}) } : {}), since, holds, exhibits, ref, cards, by, card, ...(kind === 'merge' ? { url, base, look, lookParts: seen } : {}), ...(kind === 'idea' ? { why, plains } : {}), ...(kind === 'change' ? { touches } : {}), ...(kind === 'look' ? { branch, links } : {}), ...(kind === 'reprove' ? { needs, waitsFor, cause } : {}) })),
+    waiting: ownerItems(ctx).map(({ kind, item, label, name, say, tick, title, default: def, options, parts, sifted, unclear, since, holds, exhibits, ref, cards, by, card, url, base, look, lookParts: seen, why, plains, touches, today, will, alters, builds, branches, branch, links, needs, waitsFor, cause, told, about, gist }) => ({ kind, item, label, name, say, tick, title, default: def, options, ...(told ? { told, about, gist } : {}), ...(kind === 'question' ? { parts, ...(sifted ? { sifted } : {}), ...(unclear ? { unclear } : {}) } : {}), since, holds, exhibits, ref, cards, by, card, ...(kind === 'merge' ? { url, base, look, lookParts: seen } : {}), ...(kind === 'idea' ? { why, plains } : {}), ...(kind === 'change' ? { touches, today, will, alters, builds, branches } : {}), ...(kind === 'look' ? { branch, links } : {}), ...(kind === 'reprove' ? { needs, waitsFor, cause } : {}) })),
     agents: [...b.agents.values()].filter((a, i, all) => a.state === 'running' || i >= all.length - 20).map((a) => {
       const alive = a.state === 'running' && pidAlive(a.pid);
       return {

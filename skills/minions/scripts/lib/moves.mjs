@@ -18,6 +18,7 @@ import { driftEntries } from './drift.mjs';
 import { lookWho, blindSince, blindText } from './care.mjs';
 import { consoleThings, missingMove, thingMove } from './settle.mjs';
 import { clockMs } from './clock.mjs';
+import { unanswered } from './account.mjs';
 import { keepable } from './changes.mjs';
 
 export function proposals(b, { every = false, lacks = () => [] } = {}) {
@@ -82,7 +83,7 @@ export function backReason(b, batch) {
   if (f.kind === 'changes') return `${b.label(f.review)} asked for changes`;
   if (f.kind === 'closed') return `its pull request was closed: ${f.detail}`;
   if (f.kind === 'ruling') return f.detail;
-  if (f.kind === 'criteria' || f.kind === 'wording') return f.detail;
+  if (f.kind === 'criteria' || f.kind === 'wording' || f.kind === 'readagain') return f.detail;
   if (f.kind === 'below') return f.detail;
   if (f.kind === 'left') return f.detail;
   if (f.kind === 'question') {
@@ -305,7 +306,11 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const above = b.staleAbove(r);
     if (above.length && b.suspended(r)) add(`requirement ${r.no} is stale, agreed under the earlier text of ${above.map((x) => `requirement ${x.no}`).join(', ')}: suspended until it is agreed again, rewritten or pruned`, `${m} show ${r.no}`, { owner: true, engine: false });
   }
-  for (const ch of b.pendingChanges().filter((x) => !b.laterOf(`change:${x.id}`))) add(`C${ch.no} waits: ${cut(ch.summary, 100)}; ${keepable(ch) ? 'the session applies it if it alters nothing the owner gets, else asks him one question' : 'it is the owner\'s: one question to him'}`, `${m} show C${ch.no}`, { owner: true, engine: false });
+  for (const ch of b.pendingChanges().filter((x) => !b.laterOf(`change:${x.id}`))) {
+    const left = unanswered(b, ch).length;
+    if (ch.held) add(`C${ch.no} waits for its account: ${cut(ch.summary, 100)}; ${plural(left, 'candidate')} unanswered, and the owner's words it was filed with agree it once each is answered`, `${m} show C${ch.no}`, { engine: false });
+    else add(`C${ch.no} waits: ${cut(ch.summary, 100)}; ${left ? `its account leaves ${plural(left, 'candidate')} unanswered, written before he is asked; then ` : ''}${keepable(ch) ? 'the session applies it if it alters nothing the owner gets, else asks him one question' : 'it is the owner\'s: one question to him'}`, `${m} show C${ch.no}`, { owner: true, engine: false });
+  }
   for (const p of b.pendingPrunings().filter((x) => !b.laterOf(`pruning:${x.id}`))) add(`X${p.no} waits: proposed prune of ${cut(p.what, 100)}; it is the owner's: one question to him`, `${m} show X${p.no}`, { owner: true, engine: false });
   for (const x of b.openBatches()) {
     if (x.state !== 'back' || ctx.awayBatch(x)) continue;

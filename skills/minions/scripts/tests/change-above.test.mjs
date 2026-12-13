@@ -99,6 +99,8 @@ test('until the owner answers, the earlier text holds; the session applies alone
   assert.match(e.ok(['show', 'X1']), /^dropped by .* on .*: the shop sells credit notes after all$/m);
   assert.match(e.run(['prune', 'drop', 'X1', '--why', 'again']).err, /X1 is dropped already/);
 
+  assert.match(e.run(['change', 'apply', 'C1', '--words', 'tak']).err, /C1 cannot be applied while its account leaves 1 candidate unanswered: requirement 2/);
+  e.ok(['change', 'account', 'C1', '2', '--as', 'untouched', '--why', 'the total of a credit note adds its lines the same way']);
   assert.match(e.ok(['change', 'apply', 'C1', '--words', 'tak']), /^C1 applied$/m);
   assert.match(e.ok(['show', '1']), /^for the owner: Every invoice and credit note adds up\.$/m);
   assert.deepEqual(e.json(['list', 'changes']).changes, []);
@@ -112,8 +114,7 @@ test('until the owner answers, the earlier text holds; the session applies alone
 
 test('a requirement agreed under an earlier text above it is stale and suspended: no card is built toward it and no reviewer enforces it until it is agreed again, rewritten or pruned', withEnv({}, (e) => {
   const wt = tree(e);
-  e.ok(['edit', '1', '--plain', 'Every invoice and credit note adds up.']);
-  const applied = e.ok(['change', 'apply', 'C1', '--words', 'tak']);
+  const applied = e.ok(['edit', '1', '--plain', 'Every invoice and credit note adds up.', '--words', 'tak']);
   assert.match(applied, /^stale now, agreed under the earlier text of requirement 1: 2; each is suspended \(no card is built toward it, no reviewer enforces it\) until it is agreed again \(minions accept 2 --words "…"\), rewritten or pruned$/m);
   const show = e.ok(['show', '2']);
   assert.match(show, /^requirement: stale · /m);
@@ -152,11 +153,12 @@ test('a requirement agreed under an earlier text above it is stale and suspended
   assert.match(e.ok(['show', '2']), /^requirement: pruned by X1 · /m, 'pruned');
 
   e.ok(['edit', '1', '--title', 'invoices are right, always']);
-  assert.match(e.ok(['change', 'apply', 'C2', '--note', 'a wording fix of the same promise']), /^C2 applied, as altering nothing the owner gets: nothing under it turns stale$/m);
+  assert.match(e.ok(['change', 'apply', 'C1', '--note', 'a wording fix of the same promise']), /^C1 applied, as altering nothing the owner gets: nothing under it turns stale$/m);
   e.ok(['add', 'a requirement for refunds', '--kind', 'requirement', '--from', '1', '--words', 'agreed']);
   e.ok(['edit', '1', '--title', 'invoices are right, every time']);
-  e.ok(['change', 'apply', 'C3', '--note', 'a wording fix of the same promise']);
+  e.ok(['change', 'apply', 'C2', '--note', 'a wording fix of the same promise']);
   assert.match(e.ok(['show', '6']), /^requirement: agreed · /m, 'a change that alters nothing makes nothing stale');
+  assert.match(e.ok(['show', 'C2']), /^ {2}requirement 6 \(a requirement for refunds\): untouched: a wording fix of the same promise \(lead\)$/m, 'its note answers every candidate untouched');
 }));
 
 test('a change above that only his words apply is on For you under its name C<n>, which he answers with yes, drop or later; a change the session may apply alone is not on it, and putting it off takes it away until it comes back', withEnv({}, (e) => {
