@@ -2687,6 +2687,13 @@ const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'difficulty',
 const LIST_FIELDS = ['tags', 'after', 'caused_by', 'criteria', 'from_cards', 'related', 'far_from', 'far_related', 'needs'];
 const CARD_LISTS = ['refs'];
 
+// who made each link a card came from and when: home marks the one it made
+function relink(card, e) {
+  const now = Array.isArray(e.set.from_cards) ? e.set.from_cards : [];
+  const was = card.linked ?? {};
+  card.linked = Object.fromEntries(now.map((id) => [id, was[id] ?? { by: e.by, n: e.n, at: e.at, ...(e.home ? { home: true } : {}) }]));
+}
+
 function setCard(card, set) {
   for (const k of CARD_FIELDS) {
     if (!(k in set)) continue;
@@ -2756,6 +2763,7 @@ const HANDLERS = {
       exhibits: [], returns: [], findings: [], proof: null, changelog: null, released: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {}, sent: null, hop: e.hop ?? 0,
     };
     setCard(card, e);
+    card.linked = Object.fromEntries(card.from_cards.map((id) => [id, { by: e.by, n: e.n, at: e.at }]));
     card.docN = card.doc ? e.n : null;
     card.remark = remarkOf(e);
     card.imported = e.imported ?? null;
@@ -2776,6 +2784,7 @@ const HANDLERS = {
     const was = c.kind === 'requirement' && c.agreed ? agreedText(c) : null;
     const had = c.refs;
     const owned = c.for === 'owner';
+    if ('from_cards' in e.set) relink(c, e);
     setCard(c, e.set);
     if ('doc' in e.set) c.docN = e.n;
     if (owned && c.for !== 'owner' && e.by !== 'owner') c.handedBack = { n: e.n, at: e.at, by: e.by };
