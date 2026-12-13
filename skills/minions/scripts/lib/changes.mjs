@@ -1,8 +1,8 @@
 import { NEXT } from './store.mjs';
 import { parseArgs } from './args.mjs';
 import { Ctx } from './context.mjs';
-import { criterionText } from './input.mjs';
-import { agreedText, OWN_TESTS, changeCards, changeAgreed } from './state.mjs';
+import { criterionText, parseCards } from './input.mjs';
+import { agreedText, OWN_TESTS, changeCards, changeAgreed, changeParts, partOn } from './state.mjs';
 import { Refusal, UsageError, hasWords, cut, plural, localDay, lineDiff } from './util.mjs';
 import * as B from './cmd-board.mjs';
 import * as R from './requirements.mjs';
@@ -163,12 +163,150 @@ export function travelState(b, ch) {
   const agreed = changeAgreed(b, ch);
   const req = b.cards.get(ch.on);
   if (ch.dropped) return `dropped by ${ch.dropped.by}${ch.dropped.words ? ` ("${ch.dropped.words}")` : ''} on ${localDay(ch.dropped.at)}${ch.dropped.why ? `: ${ch.dropped.why}` : ''}: the earlier text holds`;
-  if (ch.inForce) return `in force since ${localDay(ch.inForce.at)}: requirement ${req?.no} reads its text, and it is proven as a requirement is delivered`;
+  if (ch.inForce) return `in force since ${localDay(ch.inForce.at)}: ${forceText(b, ch)}, and it is proven as a requirement is delivered`;
   const parts = [`${landed.length} of ${live.length} card${live.length === 1 ? '' : 's'} landed${landed.length < live.length ? ` (waits for ${nosOf(live.filter((c) => !landed.includes(c)))})` : ''}`];
   parts.push(ch.cut ? 'cutting finished' : 'cutting not finished');
   if (!agreed) parts.push(ch.what === 'new' ? `waits for the owner's yes on requirement ${req?.no}` : "waits for the owner's yes");
   if (ch.settle?.way === 'revert') parts.push(`the owner dropped card ${ch.settle.cards.map((id) => b.cards.get(id)?.no).join(' ')} and chose to revert what landed: it never comes into force, and it drops once its landed parts are reverted`);
   return `on its way: ${parts.join(', ')}`;
+}
+
+// what a change in force did: one requirement reads its text, or each of its parts holds
+export function forceText(b, ch) {
+  const parts = changeParts(ch);
+  if (parts.length === 1) return `requirement ${b.cards.get(ch.on)?.no} reads its text`;
+  return `all ${parts.length} of its parts hold: ${parts.map((p) => partText(b, p)).join('; ')}`;
+}
+
+const reqNo = (b, id) => b.cards.get(id)?.no ?? '?';
+
+// one part of a change, in words
+export function partText(b, p) {
+  if (p.what === 'new') return `requirement ${reqNo(b, p.on)} is new`;
+  if (p.what === 'edit') return `the ${partsText(Object.keys(p.set ?? {}))} of requirement ${reqNo(b, p.on)} change${p.narrows ? ', narrowed' : ''}`;
+  if (p.what === 'retire') return `requirement ${reqNo(b, p.on)} is retired${p.into?.length ? `, replaced by requirement ${p.into.map((id) => reqNo(b, id)).join(' ')}` : ''}`;
+  if (p.what === 'rule') {
+    const d = b.decisions.get(p.decision);
+    if (!d) return 'a rule no longer on the board';
+    const olds = d.replaces.map((id) => `D${b.decisions.get(id)?.no}`).join(' ');
+    if (d.overturns) return `${olds} ends${d.text.startsWith(`${olds} no longer holds`) ? '' : `, with D${d.no} in its place: "${cut(d.text, 80)}"`}`;
+    return olds ? `${olds} is replaced by D${d.no}: "${cut(d.text, 80)}"` : `D${d.no} holds: "${cut(d.text, 80)}"`;
+  }
+  if (p.what === 'narrow') return `D${b.decisions.get(p.decision)?.no} is narrowed to ${(p.scope ?? []).join(' ')}`;
+  if (p.what === 'prune') {
+    const x = b.prunings.get(p.pruning);
+    return x ? `X${x.no} prunes: ${cut(x.what, 80)}` : 'a pruning no longer on the board';
+  }
+  return p.what;
+}
+
+// --in C<n>: the change on its way a part joins; a change he agreed takes a part only with his words, which agree it too
+export function inChange(ctx) {
+  const raw = ctx.args.get('in');
+  if (raw == null || raw === true || !/^C\d+$/i.test(String(raw).trim())) throw new UsageError('--in names the change the part joins: C<n>', ctx.retry('--in C<n>', { drop: ['in'] }));
+  const ch = ctx.resolve(String(raw).trim(), ['change']);
+  const b = ctx.board();
+  const label = `C${ch.no}`;
+  if (!ch.travels) throw new Refusal(`${label} travels with no card: only a change that travels with cards takes parts; ${NONE}`, ctx.cmd(`show ${label}`));
+  if (ch.dropped || ch.inForce || ch.applied) throw new Refusal(`${label} is ${ch.inForce ? 'in force' : 'dropped'} already: a part joins a change still on its way; ${NONE}`, ctx.cmd(`show ${label}`));
+  if (changeAgreed(b, ch)) ctx.requireOwner(`adding a part to ${label}, which he agreed: his words agree the part too`);
+  return ch;
+}
+
+// a part joins the change in one write with whatever it brings (a rule, a pruning, a new requirement)
+export function addPart(ctx, ch, part, before = []) {
+  const items = [...before, (prev) => ({ do: 'change.part', change: ch.id, part: typeof part === 'function' ? part(prev) : part })];
+  ctx.append(items);
+  return partLines(ctx, ch.id);
+}
+
+export function partLines(ctx, id) {
+  const b = ctx.board();
+  const now = b.changes.get(id);
+  const p = now.parts.at(-1);
+  ctx.out(`C${now.no} takes a part: ${partText(b, p)}; it holds nothing until C${now.no} comes into force, and then all ${changeParts(now).length} of its parts turn in that one write`);
+  if (p.what === 'rule' || p.what === 'narrow') ctx.out(`until then ${ruleNow(b, p)} holds as written for every other card; the workers of cards ${changeCards(b, now).live.map((c) => c.no).join(' ')} are told the rule as it will be`);
+  ctx.out(travelNext(ctx, b, now));
+  return p;
+}
+
+function ruleNow(b, p) {
+  const d = b.decisions.get(p.decision);
+  if (p.what === 'narrow') return `D${d?.no}, with the reach it has now,`;
+  return d?.replaces.length ? d.replaces.map((id) => `D${b.decisions.get(id)?.no}`).join(' ') : 'no rule of it';
+}
+
+// the cards still to land under a requirement a change retires: each needs a place under a requirement that carries it on
+export function openUnder(b, ch, req) {
+  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && c.mark !== 'dropped' && !c.landed && !c.done && c.from_cards.includes(req.id) && !ch.cards.includes(c.id)).sort((x, y) => x.no - y.no);
+}
+
+export function unplaced(b, ch, p) {
+  const req = b.cards.get(p.on);
+  if (!req || (p.into ?? []).length === 1) return [];
+  return openUnder(b, ch, req).filter((c) => !p.place?.[c.id]);
+}
+
+function unplacedRefusal(ctx, b, ch, p, cards) {
+  const req = b.cards.get(p.on);
+  const to = (p.into ?? []).map((id) => reqNo(b, id));
+  const what = to.length ? `a split of requirement ${req.no} into requirement ${to.join(' ')}` : `retiring requirement ${req.no}`;
+  const fix = to.length ? ctx.cmd(`retire ${req.no} --in C${ch.no} ${to.map((n) => `--into ${n}`).join(' ')} ${cards.map((c) => `--place ${c.no}:<${to.join(' or ')}>`).join(' ')}`) : ctx.cmd(`retire ${req.no} --in C${ch.no} --into <the requirement that carries it on> ${cards.map((c) => `--place ${c.no}:<requirement>`).join(' ')}`);
+  return new Refusal(`${what} would leave card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')}, still to land, under a requirement that promises nothing: each is placed under the requirement that carries its work on; ${NONE}`, `do: ${fix}; or drop ${cards.length > 1 ? 'them' : 'it'}`);
+}
+
+// which tests named on the criteria of a retired requirement go with them, and which stay with it
+function testLines(b, ch, req, into) {
+  const out = [];
+  req.criteria.forEach((c, k) => {
+    const named = [...req.probes.map((id) => b.probes.get(id)).filter((x) => x && !x.retired && x.criterion === k).map((x) => `P${x.no}`), ...(req.named?.[k]?.tests ?? [])];
+    if (!named.length) return;
+    const to = into.map((s) => ({ s, j: s.criteria.findIndex((x) => x.text === c.text && x.by === c.by) })).find((x) => x.j >= 0);
+    out.push(to ? `the tests of criterion ${k + 1} of requirement ${req.no} (${named.join(', ')}) go with it to criterion ${to.j + 1} of requirement ${to.s.no} when C${ch.no} comes into force` : `the tests of criterion ${k + 1} of requirement ${req.no} (${named.join(', ')}) stay with it: no requirement it is replaced by carries that criterion word for word`);
+  });
+  return out;
+}
+
+// the requirement a part retires stays in the record, and points at the change that retired it and at what replaced it
+export function cmdRetire(ctx) {
+  const a = ctx.args;
+  if (a.pos.length !== 1) throw new UsageError('retire takes one requirement', `${ctx.m} retire <requirement> --in C<n> [--into <requirement>]… [--place <card>:<requirement>]…`);
+  if (!a.has('in')) throw new UsageError('a requirement is retired by a change that travels with cards, as one of its parts: give --in C<n>', ctx.retry('--in C<n>'));
+  const b = ctx.board();
+  const req = parseCards(ctx, a.pos, { what: 'requirement' })[0];
+  if (req.kind !== 'requirement') throw new Refusal(`card ${req.no} is no requirement: only a requirement is retired; ${NONE}`, ctx.cmd(`drop ${req.no} --why "…"`));
+  if (req.mark === 'dropped') throw new Refusal(`requirement ${req.no} is ${req.retired ? 'retired' : 'dropped'} already; ${NONE}`, ctx.cmd(`show ${req.no}`));
+  if (!req.accepted) throw new Refusal(`requirement ${req.no} is not agreed: it promises nothing yet, so there is nothing to retire; drop it instead; ${NONE}`, ctx.cmd(`drop ${req.no} --why "…"`));
+  const ch = inChange(ctx);
+  const own = partOn(ch, req);
+  if (own && own.what !== 'retire') throw new Refusal(`C${ch.no} ${own.primary ? 'is filed on' : 'changes'} requirement ${req.no} already (${partText(b, own)}): a change has one part on a requirement; ${NONE}`, ctx.cmd(`show C${ch.no}`));
+  const other = b.onItsWay(req).find((w) => w.ch.id !== ch.id);
+  if (other) throw new Refusal(`C${other.ch.no} is on its way to requirement ${req.no} already (${cut(other.ch.summary, 80)}): it waits until that one comes into force or drops; ${NONE}`, ctx.cmd(`show C${other.ch.no}`));
+  const into = a.has('into') ? parseCards(ctx, a.all('into'), { what: 'requirements that replace it' }) : (own?.into ?? []).map((id) => b.cards.get(id)).filter(Boolean);
+  for (const s of into) {
+    const part = partOn(ch, s);
+    if (s.id === req.id) throw new Refusal(`requirement ${req.no} cannot replace itself; ${NONE}`, ctx.retry('', { drop: ['into'] }));
+    if (s.kind !== 'requirement' || s.mark === 'dropped') throw new Refusal(`card ${s.no} is no requirement in the tree: a retired requirement is replaced by a requirement; ${NONE}`, ctx.cmd(`show ${s.no}`));
+    if (part?.what === 'retire') throw new Refusal(`requirement ${s.no} is retired by C${ch.no} too: it replaces nothing; ${NONE}`, ctx.cmd(`show C${ch.no}`));
+    if (!s.accepted && part?.what !== 'new') throw new Refusal(`requirement ${s.no} is not agreed, and C${ch.no} does not bring it: file it as a part of the change first (${ctx.m} add "<title>" --kind requirement --plain "…" --c "<criterion>" --in C${ch.no}); ${NONE}`, ctx.cmd(`show ${s.no}`));
+  }
+  const place = {};
+  for (const raw of a.all('place')) {
+    const m = String(raw).match(/^\s*(\S+?)\s*:\s*(\S+)\s*$/);
+    if (!m) throw new UsageError(`--place takes <card>:<requirement>, got ${raw}`, ctx.retry('--place <card>:<requirement>', { drop: ['place'] }));
+    const [c] = parseCards(ctx, [m[1]], { what: 'card' });
+    const [to] = parseCards(ctx, [m[2]], { what: 'requirement' });
+    if (!into.some((s) => s.id === to.id)) throw new Refusal(`--place puts card ${c.no} under requirement ${to.no}, which is not one that replaces requirement ${req.no}: give it with --into; ${NONE}`, ctx.retry(`--into ${to.no}`));
+    if (!openUnder(b, ch, req).some((x) => x.id === c.id)) throw new Refusal(`card ${c.no} is no card still to land under requirement ${req.no}: only those are placed; ${NONE}`, ctx.cmd(`show ${c.no}`));
+    place[c.id] = to.id;
+  }
+  const part = { what: 'retire', on: req.id, into: into.map((s) => s.id), place: { ...(own?.place ?? {}), ...place } };
+  const left = unplaced(b, ch, part);
+  if (left.length) throw unplacedRefusal(ctx, b, ch, part, left);
+  const later = into.length === 1 ? openUnder(b, ch, req) : [];
+  addPart(ctx, ch, part);
+  if (later.length) ctx.out(`card${later.length > 1 ? 's' : ''} ${later.map((c) => c.no).join(' ')}, still to land under requirement ${req.no}, go under requirement ${into[0].no} when C${ch.no} comes into force`);
+  testLines(ctx.board(), ch, req, into).forEach((l) => ctx.out(l));
 }
 
 function travelNext(ctx, b, ch) {
@@ -208,6 +346,8 @@ export function changeLines(ctx, ch) {
   const out = [`C${ch.no} · a change ${ch.travels ? `that travels with cards: ${ch.summary}, ${travelsWith(b, ch)}` : `above: ${ch.summary}`}`];
   out.push(`by ${ch.by}${ch.words ? ` ("${ch.words}")` : ''} on ${localDay(ch.at)}`);
   out.push(stateText(ch, b));
+  const parts = changeParts(ch);
+  if (parts.length > 1) out.push(`its ${parts.length} parts, which turn together in the write that brings it into force:`, ...parts.map((p, i) => `  ${i + 1}. ${partText(b, p)}`));
   if (ch.travels) {
     const agreed = changeAgreed(b, ch);
     if (agreed) out.push(`agreed by ${agreed.by}${agreed.words ? ` ("${agreed.words}")` : ''}${agreed.at ? ` on ${localDay(agreed.at)}` : ''}`);
@@ -245,7 +385,7 @@ export function changeJson(b, ch) {
     on: ch.what === 'lift' ? b.label(ch.on) : ch.on?.startsWith?.('tag:') ? { tag: ch.on.slice(4) } : ch.on ? { card: b.cards.get(ch.on)?.no ?? null } : null,
     rules: (ch.rules ?? []).map((id) => b.label(id)),
     state: ch.applied ? 'applied' : ch.dropped ? 'dropped' : ch.inForce ? 'in force' : ch.travels && changeAgreed(b, ch) ? 'on its way' : 'proposed',
-    ...(ch.travels ? { travels: travelJson(b, ch) } : {}),
+    ...(ch.travels ? { travels: travelJson(b, ch), parts: changeParts(ch).map((p) => ({ what: p.what, ...(p.on ? { requirement: b.cards.get(p.on)?.no ?? null } : {}), ...(p.into ? { into: p.into.map((id) => b.cards.get(id)?.no ?? null) } : {}), ...(p.decision ? { rule: b.label(p.decision) } : {}), ...(p.pruning ? { pruning: b.label(p.pruning) } : {}), text: partText(b, p) })) } : {}),
     applied: ch.applied, dropped: ch.dropped,
     owner: !keepable(ch),
     diff: ch.what === 'edit' ? editDiff(b, ch) : null,
@@ -347,10 +487,16 @@ function cmdAgree(ctx, ch) {
   if (ch.what === 'new') throw new Refusal(`${label} brings requirement ${b.cards.get(ch.on)?.no}: the owner's yes on that requirement agrees it with its cards; ${NONE}`, ctx.cmd(`accept ${b.cards.get(ch.on)?.no} --words "<his exact words>"`));
   if (changeAgreed(b, ch)) throw new Refusal(`${label} is agreed already: ${travelState(b, ch)}`, ctx.cmd(`show ${label}`));
   ctx.requireOwner(`agreeing ${label}, a change to what a requirement promises`);
+  for (const p of ch.parts ?? []) {
+    const left = p.what === 'retire' ? unplaced(b, ch, p) : [];
+    if (left.length) throw unplacedRefusal(ctx, b, ch, p, left);
+  }
   ctx.append([{ do: 'change.agree', change: ch.id }]);
   const nb = ctx.board();
   const now = nb.changes.get(ch.id);
-  ctx.out(`${label} agreed: ${now.inForce ? `in force now: requirement ${nb.cards.get(now.on)?.no} reads its text` : `${travelState(nb, now)}; ${FORCE_TEXT.replace(/^It/, 'it')}`}`);
+  const parts = changeParts(now);
+  ctx.out(`${label} agreed${parts.length > 1 ? `, all ${parts.length} of its parts with one yes` : ''}: ${now.inForce ? `in force now: ${forceText(nb, now)}` : `${travelState(nb, now)}; ${FORCE_TEXT.replace(/^It/, 'it')}`}`);
+  if (parts.length > 1 && !now.inForce) parts.forEach((p, i) => ctx.out(`  ${i + 1}. ${partText(nb, p)}`));
 }
 
 export function cmdChange(ctx) {

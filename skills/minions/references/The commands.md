@@ -220,6 +220,7 @@ minions add -
 - `--plain "…"`: one to three sentences for the owner, in his language: what goes wrong or what he gains. No file, function, setting, card or batch names, no backticks, at most 500 characters; a plain line that breaks this is refused. His own tasks filed with his words need none.
 - `--why "…"`: the reason, for agents.
 - `--with <cards>`: with `--kind requirement`, files the new requirement as a change that travels with those cards. Each card stands under it, and it holds no text in force until cutting it is finished and every one of them has landed.
+- `--in C<n>`: with `--kind requirement`, brings the new requirement into the change `C<n>` on its way, as one of its parts. It is agreed by the yes on that change, never by the words it was filed with. A change he agreed takes a part only with his words.
 - `--c "<criterion>"`: one done-when line; give the flag once for each. A criterion may start with a marker such as `[run]`, `[see]` or `[owner]`.
 - `--probe "<command>"`: registers a probe with the card: a command that exits 1 while the defect exists.
 - `--class <c>`: the risk, which chooses the review: `routine`, `standard` (the default) or `critical`.
@@ -260,6 +261,7 @@ Console. Changes a card. It takes the flags of `add`, plus the ones below. All o
 - `--replace-ref <system>:<key>`: sets the whole list; `--replace-ref ""` empties it.
 - `--unfrom <cards>`: takes cards out of the card's `from` links.
 - `--unrelated <cards>`: takes cards out of its `related` links.
+- `edit <requirement> [--title, --plain, --c, --add-c, --replace-c or --doc] --in C<n>` (`--in C<n>`): adds a changed or narrowed text of an agreed requirement to the change `C<n>` on its way, as one of its parts. The earlier text holds until that change comes into force. A requirement takes one part of one change at a time.
 - `--title "…"`: changes the title.
 - `--with <cards>`: on a requirement, files the change of its text given in the same edit (`--title`, `--plain`, the criteria or `--doc`, nothing else) as a change that travels with those cards. The earlier text holds until it comes into force. With no text it puts the cards into the change on its way and opens its cutting again.
 - `--after none`: takes every wait off the card.
@@ -498,26 +500,32 @@ Console; his words for `--accepts`, for `--boundary` and for replacing a decisio
 - `--accepts "<selector>"`: lets the cards the selector covers into Ready. His words only.
 - `--until <card, tag or date>`: the rule ends when that card is done, when that tag is closed, or at the start of that day (`YYYY-MM-DD`, later than today). A tag written like a date or a card is named `tag:<t>`.
 - `--boundary`: marks a "do not" that every brief and the session digest print first. His words only.
+- `--in C<n>`: files the rule as a part of the change `C<n>` on its way, with or without `--replaces`. It holds nothing, and ends nothing it replaces, until that change comes into force. Until then every other card reads the rules as they stand, and only the brief of a card that builds the change shows the rule as it will be. The yes on the change covers it.
 
 #### `narrow`
 
 Console, or any agent, without his words, on a rule in force that is not a boundary; a boundary waits for his yes. Makes a rule reach less, never more. The rule keeps its number and text, and work built under it is kept. On a rule with requirements under its tags or cards, a narrowing without his words is filed as a change that waits for him.
 
 ```
-minions narrow <D> --scope <s>…
+minions narrow <D> --scope <s>… [--in C<n>]
 minions narrow <D> --back
 ```
 
 - `--scope <s>…`: the new reach, written as in `decide`. It must lie inside the old reach for every card and role, now and for cards filed later: its roles among the old ones, and each tag, area or card of the old reach met by one that sits on it or under it. A wider reach, a partly overlapping one, the same one, `once` and `--boundary` are refused.
+- `--in C<n>`: files the narrowing as a part of the change `C<n>` on its way, after the same checks of the new reach. The rule keeps its reach until that change comes into force, and a boundary narrowed this way takes the yes on the change.
 - `--back`: gives the rule the reach the owner last gave it, past every narrowing an agent made since. Anyone may run it, without his words; it never undoes a narrowing of his. He sees each narrowing of a rule of his in his daily line. It is refused when nothing is left to take back.
 
 #### `overturn`
 
 His words (`--words "<his exact words>"`). Ends a decision and records his ruling in its place, with the same scope. Use it when he says a rule no longer holds. Without a second argument, the new text is `D<n> no longer holds: <its text>`.
 
-`minions overturn <D> --words "…" ["<what holds instead>"]`
+```
+minions overturn <D> --words "…" ["<what holds instead>"]
+minions overturn <D> --in C<n> ["<what holds instead>"]
+```
 
 - `<D>`: the decision to end.
+- `--in C<n>`: ends the rule as a part of the change `C<n>` on its way, without his words now: the yes on the change covers it. The rule holds as written until that change comes into force.
 - `"<what holds instead>"`: the text of his new ruling, which briefs carry from then on.
 - A batch built under the old rule that has landed is listed, with the command to file a defect for what must be undone. A batch that is open or reported is held and sent back with a `ruling` failure (a failure whose cause is the overturned rule) that its brief prints: its worker changes what it built under the old rule, or says in its report why nothing depends on it. A report of the same tip is refused until the worker changes what depended on the old rule, or says in the report why nothing does.
 - Without his words, on a rule with requirements under its tags or cards, it is filed as a change that waits for him. Elsewhere it is refused.
@@ -611,7 +619,19 @@ minions change drop <C> --why "…"
 - `change apply <C> --note "…"` (`--note`): the session applies a change that alters nothing he gets, saying why in the note. The requirement stays agreed and nothing under it turns stale. A lift, and a change only his words can make on an accepted card or a rule, are refused to the session.
 - `change drop <C> --why "…"`: the one who proposed it, the session or the owner drops it, and the earlier text holds. `--why` is not needed when he drops it with his words.
 - A worker, a reviewer or the lead proposes changes and never applies one. An edit whose requirement changed since it was proposed is refused: drop it and propose it again on the current text. An applied or dropped change is refused either way.
+- A change that travels with cards is a set of parts. It starts with the part it was filed with. More parts join it with `--in C<n>`: a new requirement (`add … --kind requirement --in C<n>`), a changed or narrowed text (`edit <requirement> … --in C<n>`), a retired requirement (`retire <requirement> --in C<n>`), a rule replaced, ended or narrowed (`decide … --replaces <D> --in C<n>`, `overturn <D> --in C<n>`, `narrow <D> --scope <s> --in C<n>`) and a pruning (`prune <card or tag> "…" --why "…" --in C<n>`). One yes agrees all of it, and every part turns in the one write that brings the change into force. A revert of that landing turns every part back. Dropping the change drops the rules and prunings it brought. `show C<n>` lists the parts.
 - A change that travels with cards (`edit <requirement> … --with <card>`, `add … --kind requirement --with <card>`) is never applied: his yes agrees it (`change agree <C> --words "…"`; for a new requirement, `accept <requirement> --words "…"`), and it comes into force by itself in the write after which cutting it is finished and every card of it has landed. Until then the earlier text holds, and reviewers, proofs and findings read it. `edit <requirement> --with <card>` with no text puts a card into the change on its way and opens its cutting again; `cut <requirement or C> --finished --note "…"` closes it. A revert of a landing that brought a card of it in force takes it out of force. Dropping its last card drops it while none landed; once some landed, dropping a card still open takes his words choosing `--narrow` (with the text as it reads with what landed) or `--revert`.
+
+#### `retire`
+
+Console, or anyone who files a change; the yes on the change agrees it. Retires an agreed requirement as a part of a change that travels with cards. When the change comes into force the requirement promises nothing, nobody judges work against it, and it stays in the record pointing at the change that retired it and at the requirements that replace it.
+
+`minions retire <requirement> --in C<n> [--into <requirement>]… [--place <card>:<requirement>]…`
+
+- `--in C<n>`: the change on its way that retires it. A change he agreed takes the part only with his words.
+- `--into <requirement>`: a requirement that carries it on. Two or more make a split; several requirements retired into one make a merge. Each is agreed already or brought by the same change.
+- `--place <card>:<requirement>`: puts a card still to land under the old requirement under one that replaces it, when the change comes into force. With one requirement in `--into`, every such card goes under it. With two or more, or with none, the call is refused while a card still to land has no place, and so is `change agree`. Calling `retire` again on the same requirement adds places.
+- The tests named on a criterion of the old requirement go with the criterion to the requirement that carries it word for word. The answer says which tests go where, and which stay with the old requirement because nothing carries their criterion.
 
 #### `prune`
 
@@ -619,6 +639,7 @@ Console proposes; his words put a pruning in force. The requirement tree and its
 
 ```
 minions prune <card or tag> "<what is out>" [--branch] --why "…" [--group <name>] [--until <a date, a card, a tag or words>] [--words "…"]
+minions prune <card or tag> "<what is out>" [--branch] --why "…" [--until <a date, a card, a tag or words>] --in C<n>
 minions prune <X>… --words "…"
 minions prune --group <name> --words "…"
 minions prune drop <X> --why "…" --words "…"
@@ -632,6 +653,7 @@ minions prune lift <X> [--why "…"] --words "…"
 - `--group <name>`: files the proposal into a group, so that one act of his puts every proposal of the group in force.
 - `--until <a date, a card, a tag or words>`: the pruning ends on that date, when that card is done, or when that tag closes. Words that name none of these are only shown, and only his words end the pruning.
 - `--words "…"` on the filing form: his words put it in force at once, instead of a proposal.
+- `--in C<n>` on the filing form: files the pruning as a part of the change `C<n>` on its way. It prunes nothing until that change comes into force, and it is never put in force alone: `prune <X> --words "…"` is refused for it. Dropping the change drops it.
 - `prune <X>… --words "…"`: puts the named proposals in force as one act of his. Nothing else may be put in the call.
 - `prune --group <name> --words "…"`: puts every proposal of the group in force as one act. It is refused for an empty group or an unknown name.
 - `prune drop <X> --why "…" --words "…"`: drops a proposal. It always takes his words, also when the one who proposed it drops it.

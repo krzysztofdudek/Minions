@@ -60,11 +60,11 @@ function namedOf(b, x, key) {
     if (!c || c.kind !== 'requirement') return { problem: `"${key}" names requirement ${x.requirement}, and there is no such requirement` };
     if (c.mark === 'dropped') return { problem: `requirement ${c.no} is dropped: it promises nothing` };
     if (key === 'breaks' && b.suspended(c)) return { problem: `requirement ${c.no} is stale: it is suspended until ${b.suspendedUntil(c)}, and nothing breaks it meanwhile; name a criterion of an accepted card or the owner's words it breaks, or say it is beyond` };
-    const way = b.onItsWay(c).filter((w) => w.agreed || w.ch.what === 'new');
-    const coming = way.find((w) => w.ch.what === 'new');
+    const way = b.onItsWay(c).filter((w) => w.agreed || w.part.what === 'new');
+    const coming = way.find((w) => w.part.what === 'new');
     if (key === 'breaks' && coming) return { problem: `requirement ${c.no} is on its way with C${coming.ch.no}: it holds no text in force until the last of its cards lands, and nothing breaks it meanwhile; name a criterion of an accepted card or the owner's words it breaks, or say it is beyond` };
     const q = quoted(x.quote, [c.title, c.plain, ...c.criteria.map((k) => k.text), c.doc].filter(Boolean));
-    const incoming = q.problem ? way.find((w) => w.ch.set && quoted(x.quote, [w.ch.set.title, w.ch.set.plain, ...(w.ch.set.criteria ?? []).map((k) => k.text), w.ch.set.doc].filter(Boolean)).ok) : null;
+    const incoming = q.problem ? way.find((w) => w.part.set && quoted(x.quote, [w.part.set.title, w.part.set.plain, ...(w.part.set.criteria ?? []).map((k) => k.text), w.part.set.doc].filter(Boolean)).ok) : null;
     if (incoming) return { problem: `requirement ${c.no}: its quote is in C${incoming.ch.no}, a change on its way, not in the text in force: until it comes into force the earlier text is what a finding ${key === 'breaks' ? 'breaks' : 'argues with'}` };
     return q.problem ? { problem: `requirement ${c.no}: ${q.problem}` } : { ref: { ref: c.id, quote: x.quote.trim() } };
   }

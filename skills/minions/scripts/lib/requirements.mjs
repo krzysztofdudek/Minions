@@ -5,7 +5,7 @@ import { criterionText } from './input.mjs';
 import { tagArg, sortTags } from './tags.mjs';
 import { byRank, isProposal } from './state.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
-import { proposeChange, waitsAsProposal, replayArgv, touchOf, touchLines, countsText } from './changes.mjs';
+import { proposeChange, waitsAsProposal, replayArgv, touchOf, touchLines, countsText, inChange, addPart } from './changes.mjs';
 import { linesText, copyOf } from './sources.mjs';
 import { proposalSay } from './foryou.mjs';
 import { git } from './git.mjs';
@@ -32,6 +32,12 @@ export function cmdPrune(ctx) {
   const until = a.has('until') ? untilOf(ctx, a.get('until')) : undefined;
   const whole = a.bool('branch');
   const group = a.has('group') ? groupName(ctx, a.get('group')) : undefined;
+  if (a.has('in')) {
+    if (group) throw new UsageError('a pruning that is a part of a change comes into force with it, not with a group', ctx.retry('', { drop: ['group'] }));
+    const ch = inChange(ctx);
+    addPart(ctx, ch, (prev) => ({ what: 'prune', pruning: prev[0].id }), [{ do: 'prune', no: NEXT, on, what, why, until, branch: whole || undefined, change: ch.id }]);
+    return;
+  }
   if (!ctx.isOwner) {
     const [e] = ctx.append([{ do: 'prune', no: NEXT, on, what, why, until, branch: whole || undefined, group, proposed: true }]);
     const b = ctx.board();
@@ -68,7 +74,7 @@ function groupPrunings(ctx, raw) {
   const name = groupName(ctx, raw);
   const all = [...ctx.board().prunings.values()].filter((p) => p.group === name).sort((x, y) => x.n - y.n);
   if (!all.length) throw new Refusal(`no pruning is in the group ${name}; ${NONE}`, ctx.cmd('list prunings'));
-  const waiting = all.filter((p) => p.proposed && !p.dropped && !p.lifted);
+  const waiting = all.filter((p) => p.proposed && !p.dropped && !p.lifted && !p.change);
   if (!waiting.length) throw new Refusal(`every pruning of the group ${name} (${all.map((p) => `X${p.no}`).join(' ')}) is in force, dropped or lifted already: none waits for your words; ${NONE}`, ctx.cmd('list prunings'));
   return waiting;
 }
@@ -84,6 +90,7 @@ function pruningsNamed(ctx, labels) {
     if (p.lifted) throw new Refusal(`X${p.no} is lifted already, by ${p.lifted.by} on ${localDay(p.lifted.at)}; ${NONE}`, ctx.cmd(`show X${p.no}`));
     if (p.dropped) throw new Refusal(`X${p.no} is dropped: it holds nothing and cannot be put in force; ${NONE}`, ctx.cmd(`show X${p.no}`));
     if (!p.proposed) throw new Refusal(`X${p.no} is in force already; ${NONE}`, ctx.cmd(`show X${p.no}`));
+    if (p.change) throw new Refusal(`X${p.no} is a part of C${ctx.board().changes.get(p.change)?.no}: it comes into force with that change, in the write that brings it in, and never alone; ${NONE}`, ctx.cmd(`show C${ctx.board().changes.get(p.change)?.no}`));
     if (!out.includes(p)) out.push(p);
   }
   return out;
@@ -261,8 +268,9 @@ export const pruningKind = (p) => (p.branch ? 'branch' : 'situation');
 function stateText(b, p) {
   if (p.lifted) return `lifted by ${p.lifted.by}${p.lifted.words ? ` ("${p.lifted.words}")` : ''} on ${localDay(p.lifted.at)}${p.lifted.why ? `: ${p.lifted.why}` : ''}`;
   if (p.dropped) return `dropped by ${p.dropped.by}${p.dropped.withdrawn ? ' (withdrawn by its proposer)' : ''}${p.dropped.words ? ` ("${p.dropped.words}")` : ''} on ${localDay(p.dropped.at)}${p.dropped.why ? `: ${p.dropped.why}` : ''}`;
+  if (p.proposed && p.change) return `a part of C${b.changes.get(p.change)?.no}: it prunes nothing until that change comes into force, and then holds with all its parts`;
   if (p.proposed) return 'waits for the owner\'s words: it prunes nothing until he puts it in force';
-  return b.pruningInForce(p) ? 'in force' : 'ended';
+  return b.pruningInForce(p) ? `in force${p.accepted?.change ? `, with C${b.changes.get(p.accepted.change)?.no}` : ''}` : 'ended';
 }
 
 export function pruningJson(b, p) {
