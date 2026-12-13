@@ -53,7 +53,16 @@ Anyone. Prints one line for each item of one kind. With no kind it lists cards.
 
 `minions list [cards|batches|runs|probes|reviews|decisions|prunings|changes|questions|agents|tags|areas|refs|sources] [--column <c>] [--area <a>] [--tag <t>] [--family <f>] [--from <card>] [--all]`
 
-- `cards|batches|runs|probes|reviews|decisions|prunings|changes|questions|agents`: the things of that kind, one line each.
+- `cards`: each card with its number, class, title and column, `(blocked)` when it waits on another, and for a requirement its stage. Use it to find a card's number or what stands in a column.
+- `batches`: each batch with its state (open, back with the reason, reported and what it waits for, landed at its commit, shown, recorded), its cards, its worker and its area. Use it to see which batches are open and what each waits for.
+- `runs`: each run of a check or a probe with its result (green, RED with the exit code, running, not run, cut off, lost, tampered), its time and its commit. Use it to find the run whose output `log R<n>` shows.
+- `probes`: the same as the command `probes`.
+- `reviews`: each review with its batch (or `debt`), its round, its reviewer and its verdict, `open` while none is in. Use it to see which reviews still wait for a verdict.
+- `decisions`: each decision in force that reaches someone, with its scope, and for one not his the line that overturns it; `--all` adds the ended ones and those that reach nobody. Use it before you decide, to find what already holds.
+- `prunings`: each pruning in force or proposed, with whether it puts out a situation or a whole branch, the branch, what is out, its state and how many findings it closed; `--all` adds the lifted, dropped and ended ones. Use it before you prune, and to find a proposal that waits for his words.
+- `changes`: each change above that waits, with what it touches; `--all` adds the applied and dropped ones.
+- `questions`: each question with whom it went to, its text, and whether it is answered, withdrawn, to be rewritten or running on its default. Use it to find a question's number.
+- `agents`: each agent with its role, what it works and its state, and each lead call with its situation and state. Use it to see who is working now.
 - `tags`: every tag with its state and how many of its cards stand in each column, under its family.
 - `areas`: every area a card names, with its cards by column and its open batch.
 - `refs`: every outside reference a card carries, with where the whole stands.
