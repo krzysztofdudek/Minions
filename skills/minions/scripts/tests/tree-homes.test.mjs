@@ -54,7 +54,7 @@ test('a card filed with the decision model on is placed in the tree as sifted, a
   assert.deepEqual(Object.keys(call.questions), ['c6']);
   assert.deepEqual(Object.keys(call.questions.c6.criteria), ['R2', 'R3', 'R5', 'none']);
   const sift = e.events().filter((x) => x.do === 'sift');
-  assert.deepEqual(sift.map((x) => [x.task, x.tokens]), [['home', 1005]]);
+  assert.deepEqual(sift.map((x) => [x.task, x.step ?? null, x.tokens]), [['home', null, 1005], ['offer', 'criteria', 1005]], 'the place, then the offer of criteria under the likeliest branch');
   const placed = e.events().filter((x) => x.do === 'card.home');
   assert.equal(placed.length, 1);
   assert.equal(placed[0].p, 0.8);
@@ -62,7 +62,7 @@ test('a card filed with the decision model on is placed in the tree as sifted, a
 
   const cut = e.ok(['add', 'print the receipt footer', '--from', '3', '--c', '[see] ok', ...words]);
   assert.doesNotMatch(cut, /sifted/);
-  assert.equal(asked(e).length, 1, 'a card cut from a requirement of the tree is not asked about');
+  assert.equal(asked(e).length, 2, 'a card cut from a requirement of the tree is not asked about');
   assert.deepEqual(home(e, 7), { requirement: 3, top: 1, sub: 3, by: 'came', behind: true, who: 'owner', confirmed: false, tense: 'builds' });
   assert.deepEqual(home(e, 2), { requirement: 2, top: 1, sub: 2, by: 'requirement' });
   assert.deepEqual(home(e, 1), { requirement: 1, top: 1, sub: null, by: 'requirement' });

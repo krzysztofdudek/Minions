@@ -51,7 +51,7 @@ import { planText, changesText, LEVELS } from './planview.mjs';
 import { treeJson } from './worktree.mjs';
 import { changelogText, groupTitle } from './changelog.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
-import { siftedLines, siftedJson, waitingReadings, siftedMark, questionStatsText, unclearMark, strangerStatsText, decidedWithout, decidedWithoutLines, PERIODS } from './sift.mjs';
+import { siftedLines, siftedJson, waitingReadings, siftedMark, questionStatsText, unclearMark, strangerStatsText, decidedWithout, decidedWithoutLines, PERIODS, offerLines, offersOf } from './sift.mjs';
 import { reproveTold, ideaTold, changeTold, pruneTold, mergeTold, lookTold } from './told.mjs';
 
 export function refCards(b, ref) {
@@ -714,6 +714,7 @@ export function cmdShow(ctx) {
         ev.forEach((e, i) => out.push(`  ${i + 1}. ${e.level}: ${e.text}`));
       }
       out.push(...siftedLines(b, c.id));
+      out.push(...offerLines(ctx, c));
       const bl = b.holdingBack(c);
       if (bl.length) out.push(`blocked by: ${bl.map((x) => blockerText(x)).join(', ')}`);
       const holder = holderLine(ctx, c);
@@ -741,7 +742,7 @@ export function cmdShow(ctx) {
       for (const r of c.returns) out.push(r.by === 'owner' ? `returned by the owner: "${r.words ?? r.why}"` : `sent back: ${r.why}`);
       if (c.mark) out.push(`${c.mark}${c.markWhy ? `: ${c.markWhy}` : ''}${c.markBy === 'owner' ? ` · by owner${c.markWords ? ` ("${cut(c.markWords, 200)}")` : ''} on ${localDay(c.markAt)}` : ''}`);
       if (c.doc) out.push(`document (${plural(c.doc.length, 'character')}):`, ...c.doc.split('\n').map((l) => `  ${l}`.trimEnd()));
-      json = { ...json, ...cardJson(ctx, c), holder, changelog: changelogJson(c), decisions: decisionsAboutJson(b, c), difficulty: c.difficulty, pick: c.pick ?? null, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null, stage: b.requirementStage(c), ownRequirement: b.boundaryOf(c).own, origin: originJson(b, c), pruned: b.prunedBy(c).map((p) => `X${p.no}`), mark: c.mark ? { state: c.mark, why: c.markWhy, by: c.markBy ?? null, words: c.markBy === 'owner' ? c.markWords ?? null : null } : null, places, delivery: c.kind === 'requirement' ? deliveryJson(b.requirementState(c)) : null };
+      json = { ...json, ...cardJson(ctx, c), holder, changelog: changelogJson(c), decisions: decisionsAboutJson(b, c), difficulty: c.difficulty, pick: c.pick ?? null, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null, stage: b.requirementStage(c), ownRequirement: b.boundaryOf(c).own, origin: originJson(b, c), offers: offersOf(b, c), pruned: b.prunedBy(c).map((p) => `X${p.no}`), mark: c.mark ? { state: c.mark, why: c.markWhy, by: c.markBy ?? null, words: c.markBy === 'owner' ? c.markWords ?? null : null } : null, places, delivery: c.kind === 'requirement' ? deliveryJson(b.requirementState(c)) : null };
       break;
     }
     case 'batch': {

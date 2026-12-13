@@ -436,6 +436,7 @@ minions home --all [--again]
 - `home <card> <requirement>`: puts the card under that requirement. Only an agreed requirement of the tree with criteria of its own takes a card: one proposed, pruned, stale, put away, dropped, outside the tree or only holding others is refused, and the refusal names up to three near it that would take the card. A requirement is refused as the card (one hangs under another by `edit <card> --from <requirement>`), and so is a card that came from a requirement already (take that link back with `edit <card> --unfrom <requirement>` first).
 - `home --all`: asks the decision model to place every card with no place yet, up to 100 cards a call. Refused when the model is off or the tree has no branch.
 - `--again`: with `--all`, asks also about cards the model read as fitting no branch before.
+- With a decision model on, a card filed with no requirement behind it shows the three likeliest criteria of its two likeliest branches, each with its requirement (`show <card>` lists them). An offer links nothing: `home <card> <requirement>` puts it under one.
 
 #### `goal`
 
@@ -595,7 +596,7 @@ minions change apply <C> --note "…"
 minions change drop <C> --why "…"
 ```
 
-- `change` and `change list`: list the changes that wait, each with its counts. `--all` adds the applied and dropped ones.
+- `change` and `change list`: list the changes that wait, each with its counts. `--all` adds the applied and dropped ones. A change, as it is proposed and in `show C<n>`, lists its candidates found with no model: the agreed requirements under the text it changes, those naming the same commands, settings or screens, the changes on their way to the same criterion and the owner's rules that reach it. With a decision model on, each of them gets one pick: the same, contradicts, narrows or unrelated. None of this links or applies anything.
 - `change apply <C> --words "…"`: applies it with his words. The answer names what it touched and each requirement it made stale.
 - `change apply <C> --note "…"` (`--note`): the session applies a change that alters nothing he gets, saying why in the note. The requirement stays agreed and nothing under it turns stale. A lift, and a change only his words can make on an accepted card or a rule, are refused to the session.
 - `change drop <C> --why "…"`: the one who proposed it, the session or the owner drops it, and the earlier text holds. `--why` is not needed when he drops it with his words.
@@ -698,7 +699,7 @@ minions sift <card> | C<n> | <system>:<key>
 
 - `sift <requirement>`: reads each file of the requirement's places in code against its criteria. For each criterion it says where it may be broken, or in how many of the files read it is held.
 - `sift <card>`: asks again whether the card's quote covers it and whether it falls under a pruning in force.
-- `sift C<n>`: asks which agreed requirements outside what the change touches it may also turn stale.
+- `sift C<n>`: asks again, for each of the likeliest criteria and rules of the owner the change may meet, whether it says the same, contradicts, narrows or is unrelated.
 - `sift <system>:<key>`: asks under which requirement each line of the source that is not decomposed yet belongs.
 
 #### `phrase`

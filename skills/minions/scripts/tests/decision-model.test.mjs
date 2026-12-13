@@ -22,7 +22,8 @@ for (const [id, q] of Object.entries(req.questions)) {
   let p = 0.9;
   if (id === 'quote') { choice = 'misses'; p = 0.83; }
   else if (/^X/.test(id)) choice = 'under';
-  else if (/^R/.test(id)) { choice = 'stale'; p = 0.7; }
+  else if (/^R/.test(id)) { choice = 'contradicts'; p = 0.7; }
+  else if (id === 'pick') { choice = Object.keys(q.criteria)[0]; p = 0.66; }
   else if (/^L/.test(id)) { choice = Object.keys(q.criteria)[0]; p = 0.66; }
   else { choice = req.state.includes('src/total.mjs') ? 'contradicts' : 'holds'; p = 0.61; }
   answers[id] = { type: 'choice', choice, probabilities: { [choice]: p } };
@@ -121,12 +122,12 @@ test('its answers show as sifted, never as seen or failed, and each call is reco
   assert.match(reported, /^sifted, card 4: it may fall under X1 \(0\.90\), "printing receipts on paper" \(1,005 tokens; not proof: it creates, closes and changes nothing; the lead or the owner decides\)$/m);
   assert.match(reported, /^sifted, card 5: its quote may not cover it \(0\.83\); it may fall under X1 \(0\.90\)/m);
   assert.match(reported, /^sifted, card 6: its quote may not cover it \(0\.83\); it may fall under X1 \(0\.90\), "printing receipts on paper" \(1,005 tokens; not proof: it creates, closes and changes nothing; the lead or the owner decides\)$/m);
-  assert.match(change, /^sifted, C1: outside what it touches, it may also turn stale requirement 2 \(0\.70\) \(1,005 tokens; not proof/m);
+  assert.match(change, /^sifted, C1: it contradicts criterion 1 of requirement 2 \(0\.70\); of 1 criterion and rule it was asked about, the rest are unrelated \(2,010 tokens; not proof/m);
   assert.match(source, /^sifted, doc:sales: line 1 under requirement 1 \(0\.66\), line 2 under requirement 1 \(0\.66\) \(1,005 tokens/m);
   e.ok(['sift', '1']);
 
   const sifts = e.events().filter((x) => x.do === 'sift');
-  assert.deepEqual(sifts.map((x) => x.task), ['finding', 'finding', 'finding', 'change', 'source', 'code', 'code']);
+  assert.deepEqual(sifts.map((x) => x.task), ['finding', 'finding', 'finding', 'offer', 'change', 'source', 'code', 'code']);
   assert.ok(sifts.every((x) => x.tokens === 1005), 'every call carries the tokens the model reported');
   assert.deepEqual(asked(e).length, sifts.length, 'one record per call');
 
@@ -141,12 +142,12 @@ test('its answers show as sifted, never as seen or failed, and each call is reco
 
   const req = e.json(['show', '1']);
   assert.deepEqual(req.sifted.map((x) => [x.level, x.task, x.text, x.tokens, x.calls]), [['sifted', 'code', 'criterion 1 may be broken in src/total.mjs (0.61)', 2010, 2]]);
-  assert.match(e.ok(['show', 'C1']), /^ {2}outside what it touches, it may also turn stale requirement 2 \(0\.70\) · /m);
+  assert.match(e.ok(['show', 'C1']), /^ {2}it contradicts criterion 1 of requirement 2 \(0\.70\); of 1 criterion and rule it was asked about, the rest are unrelated · /m);
   assert.deepEqual(e.json(['show', 'C1']).sifted.map((x) => x.level), ['sifted']);
   const src = e.json(['show', 'source', 'doc:sales']);
   assert.deepEqual(src.lines.map((l) => [l.state, l.sifted ?? null]), [['not decomposed yet', { level: 'sifted', requirement: '1', p: 0.66 }], ['not decomposed yet', { level: 'sifted', requirement: '1', p: 0.66 }]]);
   assert.match(e.ok(['show', 'source', 'doc:sales']), /^ {2}1 · not decomposed yet · sifted: under requirement 1 \(0\.66\) · Invoices add up/m);
-  assert.match(e.ok(['stats']), /^decision model: 7 calls · tokens 7,035 · no answer 0 · finding 3 \(3,015 tokens\) · change 1 \(1,005 tokens\) · source 1 \(1,005 tokens\) · code 2 \(2,010 tokens\)$/m);
+  assert.match(e.ok(['stats']), /^decision model: 8 calls · tokens 8,040 · no answer 0 · finding 3 \(3,015 tokens\) · offer 1 \(1,005 tokens\) · change 1 \(1,005 tokens\) · source 1 \(1,005 tokens\) · code 2 \(2,010 tokens\)$/m);
 }));
 
 test('a reviewer\'s findings are sifted as a worker\'s are, and stay where the review put them', withEnv({}, (e) => {
