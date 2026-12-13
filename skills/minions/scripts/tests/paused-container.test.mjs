@@ -176,18 +176,32 @@ function brokenScene(e) {
 
 test('a dev container that cannot be brought up: its probe says so in plain words and is not red, and the landing waits instead of sending the batch back', withEnv({}, (e) => {
   const { tool, wt } = brokenScene(e);
-  const probed = tool(['probe', '1', 'sh -c "exit 1"']);
-  assert.equal(probed.status, 1, text(probed));
-  assert.match(text(probed), /the probe shows nothing \(R\d+\): the dev container of this checkout could not be brought up: a failure of the environment, not a fault of the probe; nothing is recorded/);
-  assert.doesNotMatch(text(probed), /RED/);
-  const reported = text(tool(['report', 'B1', '--done', 'all'], { cwd: wt }));
-  assert.match(reported, /B1 waits: P1 not run, the dev container of this checkout could not be brought up: a failure of the environment, not a fault of the probe \(R\d+\); the check runs again at the next landing\. Your part is done\./);
-  assert.doesNotMatch(reported, /back to you|RED/);
-  const at = e.events().length;
-  const land = tool(['land', 'B1']);
-  assert.match(text(land), /B1 waits: P1 not run, the dev container of this checkout could not be brought up: a failure of the environment, not a fault of the probe \(R\d+\); main was not touched; the check runs again at the next landing/);
-  assert.deepEqual(e.events().slice(at).filter((x) => x.do === 'batch.fail' || x.do === 'batch.land'), [], 'nothing is sent back and nothing lands');
-  const run = e.events().filter((x) => x.do === 'run' && x.check === 'probe' && x.exit === CONTAINER_DOWN).at(-1);
-  assert.ok(run, 'the run of the probe ended with the environment code');
-  assert.match(e.ok(['log', `R${run.no}`]), /^the dev container of this checkout could not be brought up: a failure of the environment, not a fault of the probe$/m);
+  // Windows refuses a dev-container probe before any container is brought up: there the probe shows nothing, its run logs the refusal, and nothing lands
+  if (process.platform === 'win32') {
+    const probed = tool(['probe', '1', 'sh -c "exit 1"']);
+    assert.equal(probed.status, 1, text(probed));
+    assert.match(text(probed), /the probe shows nothing \(R\d+\): it exits 125, not 1/);
+    assert.doesNotMatch(text(probed), /could not be brought up/);
+    tool(['report', 'B1', '--done', 'all'], { cwd: wt });
+    tool(['land', 'B1']);
+    assert.ok(!e.events().some((x) => x.do === 'batch.land'), 'nothing lands while the probe is refused');
+    const run = e.events().filter((x) => x.do === 'run' && x.check === 'probe' && x.exit === 125).at(-1);
+    assert.ok(run, 'the run of the probe ended with the refusal code');
+    assert.match(e.ok(['log', `R${run.no}`]), /Dev-container probes are not supported on Windows/);
+  } else {
+    const probed = tool(['probe', '1', 'sh -c "exit 1"']);
+    assert.equal(probed.status, 1, text(probed));
+    assert.match(text(probed), /the probe shows nothing \(R\d+\): the dev container of this checkout could not be brought up: a failure of the environment, not a fault of the probe; nothing is recorded/);
+    assert.doesNotMatch(text(probed), /RED/);
+    const reported = text(tool(['report', 'B1', '--done', 'all'], { cwd: wt }));
+    assert.match(reported, /B1 waits: P1 not run, the dev container of this checkout could not be brought up: a failure of the environment, not a fault of the probe \(R\d+\); the check runs again at the next landing\. Your part is done\./);
+    assert.doesNotMatch(reported, /back to you|RED/);
+    const at = e.events().length;
+    const land = tool(['land', 'B1']);
+    assert.match(text(land), /B1 waits: P1 not run, the dev container of this checkout could not be brought up: a failure of the environment, not a fault of the probe \(R\d+\); main was not touched; the check runs again at the next landing/);
+    assert.deepEqual(e.events().slice(at).filter((x) => x.do === 'batch.fail' || x.do === 'batch.land'), [], 'nothing is sent back and nothing lands');
+    const run = e.events().filter((x) => x.do === 'run' && x.check === 'probe' && x.exit === CONTAINER_DOWN).at(-1);
+    assert.ok(run, 'the run of the probe ended with the environment code');
+    assert.match(e.ok(['log', `R${run.no}`]), /^the dev container of this checkout could not be brought up: a failure of the environment, not a fault of the probe$/m);
+  }
 }));

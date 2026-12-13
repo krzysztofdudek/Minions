@@ -41,6 +41,16 @@ const get = async (url, p) => {
   return { t0, ms, answer, read: ms - answer, status: r.status, body, headers: r.headers };
 };
 
+// an answer is timed until all its bytes have arrived, and they are not decoded here: decoding them would put this process's own work, and the garbage it makes, inside the time of the requests after it
+const sized = async (url, p) => {
+  const t0 = performance.now();
+  const r = await fetch(new URL(p, url));
+  const answer = performance.now() - t0;
+  const bytes = (await r.arrayBuffer()).byteLength;
+  const ms = performance.now() - t0;
+  return { t0, ms, answer, read: ms - answer, status: r.status, bytes, headers: r.headers };
+};
+
 const land = (e, title) => new Promise((done, fail) => execFile(process.execPath, [SCRIPT, 'add', title, '--c', '[see] ok', '--words', 'w'], { cwd: e.dir, env: e.env(), encoding: 'utf8' }, (err) => (err ? fail(err) : done())));
 
 const bigBoard = (e) => {
@@ -110,7 +120,7 @@ function timingText(timed, watched, landings) {
   const shown = slow.length ? slow.slice(0, 20) : [...timed].sort((a, b) => b.ms - a.ms).slice(0, 5);
   const lines = shown.map((t) => {
     const ran = ranLanding(t).map((l) => `a landing ran from ${Math.round(l.began - t.t0)} to ${Math.round(l.ended - t.t0)} ms after the request began, spawning it held this thread ${Math.round(l.spawned - l.began)} ms`);
-    return `  ${t.ask}: ${Math.round(t.ms)} ms in all, sending the answer ${Math.round(t.answer)} ms, reading the table ${Math.round(t.read)} ms (${t.size} characters, packed as ${t.enc ?? 'nothing'}); ${watched.during(t.t0, t.ms)}; ${ran.length ? ran.join('; ') : 'no landing ran during it'}`;
+    return `  ${t.ask}: ${Math.round(t.ms)} ms in all, sending the answer ${Math.round(t.answer)} ms, reading the table ${Math.round(t.read)} ms (${t.size} bytes, packed as ${t.enc ?? 'nothing'}); ${watched.during(t.t0, t.ms)}; ${ran.length ? ran.join('; ') : 'no landing ran during it'}`;
   });
   if (slow.length > 20) lines.push(`  and ${slow.length - 20} more`);
   const overlapped = slow.filter((t) => ranLanding(t).length).length;
@@ -187,9 +197,9 @@ test('state: the page and its state answer every request within 200 ms for a min
     const end = Date.now() + 60000;
     for (let i = 0; Date.now() < end; i += 1) {
       const ask = asks[i % asks.length];
-      const r = await get(url, ask);
+      const r = await sized(url, ask);
       slowest.push(r.ms);
-      timed.push({ ask, t0: r.t0, ms: r.ms, answer: r.answer, read: r.read, size: r.body.length, enc: r.headers.get('content-encoding') });
+      timed.push({ ask, t0: r.t0, ms: r.ms, answer: r.answer, read: r.read, size: r.bytes, enc: r.headers.get('content-encoding') });
       statuses.push(r.status);
       await sleep(50);
     }
