@@ -1144,6 +1144,32 @@ function greenAtCommit(ctx, batch, commit) {
 
 const PROTECT_PATH = /(^|\/)(tests?|specs?|__tests__|e2e|[^/]+\.tests?)\/|(^|\/)\.github\/workflows\/|(^|\/)([^/]*(\.(test|spec)|_(test|spec))\.[^/.]+|test_[^/]*\.py)$/i;
 const SKIP_RE = /(\.skip\(|\bxit\(|\bxdescribe\(|@pytest\.mark\.skip|t\.Skip\(|#\[ignore\])/;
+const DEFAULT_RULES = { paths: PROTECT_PATH, skips: SKIP_RE };
+const REGEX_SPECIAL = /[.+^${}()|[\]\\]/g;
+
+// one glob of the board's list: `*` is a part of a name, `**` any folders, `?` one character; a name with no slash matches at any depth
+function globSource(glob) {
+  let s = '';
+  for (let i = 0; i < glob.length; i++) {
+    if (glob[i] === '*' && glob[i + 1] === '*') {
+      if (glob[i + 2] === '/') { s += '(?:.*/)?'; i += 2; } else { s += '.*'; i += 1; }
+    } else if (glob[i] === '*') s += '[^/]*';
+    else if (glob[i] === '?') s += '[^/]';
+    else s += glob[i].replace(REGEX_SPECIAL, '\\$&');
+  }
+  return glob.includes('/') ? s : `(?:.*/)?${s}`;
+}
+
+// protect.paths and protect.skips replace the defaults when the board sets them; with neither set, the defaults hold
+export function protectRules(config) {
+  const paths = config.get('protect.paths');
+  const markers = config.get('protect.skips');
+  if (!paths && !markers) return DEFAULT_RULES;
+  return {
+    paths: paths ? new RegExp(`^(?:${paths.map(globSource).join('|')})$`) : PROTECT_PATH,
+    skips: markers ? new RegExp(markers.map((m) => `${/^\w/.test(m) ? '(?<!\\w)' : ''}${m.replace(REGEX_SPECIAL, '\\$&')}`).join('|')) : SKIP_RE,
+  };
+}
 
 export const PRODUCT_DESCRIPTION = 'README.md';
 
@@ -1163,18 +1189,18 @@ export function ownChecks(b, batch) {
     .map((p) => `new standing check P${p.no} guards card ${b.cards.get(p.card)?.no ?? '?'}, which this batch does not carry: ${cut(p.cmd, 80)}`);
 }
 
-export function protection(dir, from, to, maxSize = null) {
+export function protection(dir, from, to, maxSize, rules) {
   const items = [];
   let lines = 0;
   for (const f of numstat(dir, from, to)) {
     lines += f.added + f.deleted;
-    if (PROTECT_PATH.test(f.path) && f.deleted > f.added) items.push(`deleted test lines: ${f.path} (-${f.deleted} +${f.added})`);
+    if (rules.paths.test(f.path) && f.deleted > f.added) items.push(`deleted test lines: ${f.path} (-${f.deleted} +${f.added})`);
   }
   const diff = git(dir, ['diff', '--unified=0', from, to], { allowFail: true }).out;
   let file = null;
   for (const line of diff.split('\n')) {
     if (line.startsWith('+++ ')) file = line.slice(4).replace(/^b\//, '');
-    else if (line.startsWith('+') && PROTECT_PATH.test(file ?? '') && SKIP_RE.test(line)) items.push(`added skip: ${file}: ${cut(line.slice(1).trim(), 60)}`);
+    else if (line.startsWith('+') && rules.paths.test(file ?? '') && rules.skips.test(line)) items.push(`added skip: ${file}: ${cut(line.slice(1).trim(), 60)}`);
   }
   items.push(...fileFlags(dir, from, to, maxSize));
   items.push(...productSentences(dir, from, to));
@@ -1752,7 +1778,7 @@ function recordMissedLanding(ctx, repoDir, repo) {
   const lines = [];
   for (const { batch: x, info: c } of [...(v.group ? groupBelow(b, repoDir, info, v.group) : []), { batch, info }]) {
     const nx = ctx.board().batches.get(x.id);
-    const prot = withMarkers(protection(repoDir, c.parents[0], c.hash, b.config.get('land.size')), conflictMarkers(repoDir, c.parents[0], c.hash), nx);
+    const prot = withMarkers(protection(repoDir, c.parents[0], c.hash, b.config.get('land.size'), protectRules(b.config)), conflictMarkers(repoDir, c.parents[0], c.hash), nx);
     const r = finishGreen(ctx, nx, { commit: c.hash, checked: c.hash === info.hash ? undefined : info.hash, v, auto: false, repoDir, prot, dirty: uncommitted(ctx, nx) });
     lines.push(`found a landing of B${nx.no} that was not recorded: recorded it`, ...r.lines);
   }
@@ -1960,7 +1986,7 @@ function landInWorktree(ctx, batch, { repoDir, auto, turn }) {
     }
     const move = moveTarget(ctx, repoDir, commit, tip, batch.repo ?? null);
     if (move.ok) {
-      const prot = withMarkers(protection(repoDir, tip, commit, landSize), markers, batch);
+      const prot = withMarkers(protection(repoDir, tip, commit, landSize, protectRules(ctx.board().config)), markers, batch);
       const res = finishGreen(ctx, batch, { commit, v, auto, repoDir, prot, dirty });
       return { ...res, lines: [...lines, res.lines[0], ...known, ...res.lines.slice(1)] };
     }
@@ -2357,7 +2383,7 @@ function landTogetherBatches(ctx, batches, { lockWait = 0, turn } = {}) {
     const landed = new Set();
     for (const m of members) {
       const batch = ctx.board().batches.get(m.batch.id);
-      const prot = withMarkers(protection(repoDir, m.parent, m.commit, landSize), m.markers, batch);
+      const prot = withMarkers(protection(repoDir, m.parent, m.commit, landSize, protectRules(ctx.board().config)), m.markers, batch);
       const res = finishGreen(ctx, batch, { commit: m.commit, checked: m.commit === candidate ? undefined : candidate, v: { ...v, known: [], left: [] }, auto: true, repoDir, prot });
       lines.push(...res.lines);
       landed.add(batch.id);
@@ -2773,7 +2799,7 @@ function landPrSteps(ctx, batch, { repoDir, auto, named, away }, lines) {
     lines.push(green ? `${t.name} moved since the check: checked again on ${short(commit)}, where its work is` : `${t.name} held its work before the tool checked it: checked on ${short(commit)}, where its work is`);
   }
   const [from, to] = landedRange(ctx.board(), repoDir, batch, commit, greenHere);
-  const prot = withMarkers(protection(repoDir, from, to, landSize), conflictMarkers(repoDir, from, to), batch);
+  const prot = withMarkers(protection(repoDir, from, to, landSize, protectRules(ctx.board().config)), conflictMarkers(repoDir, from, to), batch);
   const res = finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirty, away });
   res.lines.splice(1, 0, `found in ${t.name}: ${how}`);
   res.lines.push(...stackedLines(ctx, batch));
@@ -2903,7 +2929,7 @@ function landHereBatch(ctx, batch, { repoDir, auto }) {
     lines.push(`B${batch.no} back to you: ${v.red.text}; nothing was reset (the work is in place)`);
     return { lines, batch: ctx.board().batches.get(batch.id), back: true };
   }
-  const prot = withMarkers(rangesProtection(tc, own, ctx.board().config.get('land.size')), markers, batch);
+  const prot = withMarkers(rangesProtection(tc, own, ctx.board().config.get('land.size'), protectRules(ctx.board().config)), markers, batch);
   return finishGreen(ctx, batch, { commit, v, auto, repoDir, prot });
 }
 
@@ -2929,11 +2955,11 @@ function ownRanges(b, batch, dir, commit) {
   return ranges;
 }
 
-function rangesProtection(dir, ranges, maxSize) {
+function rangesProtection(dir, ranges, maxSize, rules) {
   const items = new Set();
   let lines = 0;
   for (const [from, to] of ranges) {
-    const p = protection(dir, from, to, maxSize);
+    const p = protection(dir, from, to, maxSize, rules);
     p.items.forEach((x) => items.add(x));
     lines += p.lines;
   }
@@ -3422,6 +3448,8 @@ export function cancel(ctx, batch, why) {
   for (const a of working) lines.push(`${b.label(a)} is not stopped: it worked on B${batch.no}, which is cancelled; its run in T3 has ended, but its thread still works, and Minions cannot stop a T3 thread: stop its thread in T3; ${b.label(a)} ends when the thread does`);
   for (const a of elsewhere) lines.push(`${b.label(a)} is not stopped here: it worked on B${batch.no}, which is cancelled, and still runs on ${machineOfWriter(ctx.root, splitId(a.id)[0])}`);
   for (const x of b.openBatches().filter((y) => y.on === batch.id)) lines.push(`B${x.no} stands on B${batch.no} and holds its work: it cannot be reported, recorded or landed now; ${ctx.cmd(`cancel B${x.no} --why "B${batch.no}, which it stood on, was cancelled"`)} sends its cards back to Ready to start again from ${targetOf(b, batch.repo ?? null).name}`);
+  const taken = b.cardsOf(batch.active).filter((c) => b.engine.on && b.inEngineTags(c));
+  if (taken.length) lines.push(`the engine is on and will take card${taken.length > 1 ? 's' : ''} ${cardsNos(taken)} again at once, since ${taken.length > 1 ? 'their tags are' : 'its tags are'} on its list: to keep ${taken.length > 1 ? 'them' : 'it'} out of its reach, put ${taken.length > 1 ? 'them' : 'it'} away: ${ctx.cmd(`defer ${cardsNos(taken)} --why "…"`)}`);
   if (!batch.here && batch.worktree) {
     const repoDir = ctx.repoDir(batch.repo ?? null, { quiet: true });
     const dirty = uncommitted(ctx, batch);
