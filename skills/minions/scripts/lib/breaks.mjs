@@ -95,7 +95,7 @@ function namedOf(b, x, key) {
 
 function whatText(b, x) {
   const ent = b.entity(x.ref);
-  return !ent ? 'something gone' : ent.kind_ === 'card' ? (x.criterion ? `criterion ${x.criterion} of card ${ent.no}` : `requirement ${ent.no}`) : `the owner's words in ${b.label(ent)}`;
+  return !ent ? 'something gone' : ent.kind_ === 'card' ? (x.criterion ? `criterion ${x.criterion} of ${ent.kind === 'requirement' ? 'requirement' : 'card'} ${ent.no}` : `requirement ${ent.no}`) : `the owner's words in ${b.label(ent)}`;
 }
 
 function whatJson(b, x) {

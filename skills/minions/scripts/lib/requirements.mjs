@@ -403,7 +403,8 @@ export function cmdRequirements(ctx) {
       roots = [tagNode(tag)];
     }
   }
-  if (ctx.json) return { tree: roots, own };
+  const agreed = raw ? null : agreedCounts(b);
+  if (ctx.json) return { tree: roots, own, ...(agreed ? { agreed } : {}) };
   const lines = [];
   const walk = (n, depth) => {
     const pad = '  '.repeat(depth);
@@ -415,7 +416,21 @@ export function cmdRequirements(ctx) {
   roots.forEach((n) => walk(n, 0));
   if (!lines.length) lines.push('no requirements and no prunings on the board');
   if (own) lines.push(`${plural(own, 'card')} came from no requirement: each is its own requirement, its criteria its boundary`);
+  if (agreed && (agreed.intake.requirements || agreed.intake.criteria || agreed.session)) lines.push(`agreed by the owner's words: ${plural(agreed.words, 'requirement')} · brought by the intake in his place: ${plural(agreed.intake.requirements, 'requirement')} and ${plural(agreed.intake.criteria, 'criterion', 'criteria')} · written by the session from what the product does: ${plural(agreed.session, 'requirement')}`);
   lines.forEach((l) => ctx.out(l));
+}
+
+// who agreed the requirements in force: the owner's words, the intake bringing a missing text in his place with its write-up, or the session writing what the product already does
+export function agreedCounts(b) {
+  const out = { words: 0, intake: { requirements: 0, criteria: 0 }, session: 0 };
+  for (const c of b.cards.values()) {
+    if (c.kind !== 'requirement' || c.mark === 'dropped' || !c.accepted) continue;
+    if (c.accepted.told) out.intake.requirements++;
+    else if (c.accepted.by === 'owner') out.words++;
+    else if (c.accepted.rule === 'session') out.session++;
+  }
+  for (const ch of b.changes.values()) if (ch.applied?.told) out.intake.criteria += ch.applied.added;
+  return out;
 }
 
 function deliveredWords(d) {

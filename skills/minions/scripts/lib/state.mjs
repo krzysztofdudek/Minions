@@ -119,6 +119,7 @@ export class Board {
     this.repointed = new Map();
     this.remotes = new Map();
     this.branchSettings = new Map();
+    this.trace = null;
     this.pushes = new Map();
     this.pushHolds = new Map();
     this.sources = new Map();
@@ -2469,7 +2470,7 @@ export function byRank(a, b) {
   return a.rank - b.rank || compareNos(a, b);
 }
 
-function redOnTarget(b, run) {
+export function redOnTarget(b, run) {
   if (run.state !== 'done' || run.where !== 'target' || run.dirty || run.failedLanding) return false;
   if (!(run.exit !== 0 || run.tampered || run.flaky)) return false;
   if (run.probe) {
@@ -2516,6 +2517,8 @@ function acceptAtAdd(b, card, e) {
   if (e.in_change) return null;
   // this check comes before the owner's words: they would accept an idea otherwise
   if (card.kind === 'idea' || isProposal(card)) return null;
+  // filed with no agreed requirement behind it on a board that traces its work: it waits in Ideas, whatever words or rules it came with
+  if (e.unbacked) return null;
   if (e.by === 'owner') return { rule: 'owner', by: 'owner', n: e.n, words: e.words ?? null, at: e.at };
   if (card.for === 'owner') return null;
   if (e.imported) return null;
@@ -3302,13 +3305,20 @@ const HANDLERS = {
     if (c && e.board) c.said[e.board] = { board: e.board, name: e.name ?? '', state: e.state, proof: e.proof ?? null, note: e.note ?? null, done_when: e.done_when ?? [], digest: e.digest, at_n: e.at_n, n: e.n, at: e.at };
   },
   'card.accept'(b, e) {
+    const told = e.session ? toldOf(e.told) : null;
     for (const id of e.cards ?? []) {
       const c = b.cards.get(id);
-      if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : e.session ? 'session' : 'accept', by: e.by, n: e.n, ...(e.by === 'owner' ? { words: e.words ?? null, at: e.at } : {}) };
+      if (c && !c.accepted) c.accepted = { rule: e.by === 'owner' ? 'owner' : e.session ? 'session' : 'accept', by: e.by, n: e.n, ...(e.by === 'owner' ? { words: e.words ?? null, at: e.at } : {}), ...(told && c.kind === 'requirement' ? { told, note: e.note ?? null, at: e.at } : {}) };
+      if (c && c.kind === 'idea' && (e.tasks ?? []).includes(id)) c.kind = 'task';
       if (c) c.considered = null;
       if (c && e.unshown) c.unshownWork = { by: e.by, note: e.note ?? null, n: e.n, at: e.at };
       if (c) pinAgreed(c, e);
     }
+  },
+  // the criterion of a text in force a defect breaks, named when it is taken into work
+  'card.under'(b, e) {
+    const c = b.cards.get(e.card);
+    if (c && b.cards.has(e.on)) c.breaks = { ref: e.on, criterion: e.criterion, quote: e.quote ?? '' };
   },
   'card.consider'(b, e) {
     for (const id of e.cards ?? []) {
@@ -3423,6 +3433,9 @@ const HANDLERS = {
   'branch.set'(b, e) {
     b.branchSettings.set(e.on, { on: e.on, setting: e.setting, by: e.by, words: e.words ?? null, n: e.n, at: e.at });
   },
+  trace(b, e) {
+    if (['start', 'out'].includes(e.state)) b.trace = { state: e.state, by: e.by, words: e.words ?? null, req: e.req ?? null, n: e.n, at: e.at };
+  },
   change(b, e) {
     const cards = Array.isArray(e.cards) ? [...new Set(e.cards)] : [];
     const travels = cards.length > 0;
@@ -3479,7 +3492,7 @@ const HANDLERS = {
   },
   'change.apply'(b, e) {
     const ch = b.changes.get(e.change);
-    if (ch && !ch.applied && !ch.dropped) ch.applied = { by: e.by, words: e.words ?? null, note: e.note ?? null, keeps: !!e.keeps, n: e.n, at: e.at };
+    if (ch && !ch.applied && !ch.dropped) ch.applied = { by: e.by, words: e.words ?? null, note: e.note ?? null, keeps: !!e.keeps, n: e.n, at: e.at, ...(toldOf(e.told) ? { told: toldOf(e.told), added: Number(e.added) || 0 } : {}) };
   },
   'change.drop'(b, e) {
     const ch = b.changes.get(e.change);

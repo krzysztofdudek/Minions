@@ -320,6 +320,22 @@ Under `closed` intake rules 2 and 3 do not apply either; a confirmed blocker of 
 Acceptance is decided when the card is filed.
 A later `edit` of its kind, `from` or `caused_by` does not accept it.
 
+#### 6.2.1 No work without an agreed requirement behind it
+
+A board traces its work once it has a requirement tree (a requirement that holds an agreed requirement under it), or once the owner started one from the goal (`trace start`, 7.1).
+There a task or an idea goes into Ready only with an agreed requirement behind it: among the requirements it came from, the nearest through the cards between, one that can back work (agreed, with criteria of its own, in the tree, not a holder, not proposed, put away, pruned, stale or dropped), or a change on its way that it travels with (`--with`, 7.2).
+The decision model's place is never backing.
+The rules above still decide acceptance at `card.add`, but only for a card already backed: any other waits in `ideas` whatever words, rule or intake it came with, and its filing line says so (`13 ideas, held: the owner's accept is refused until an agreed requirement stands behind it`), with what the decision model offers and the three ways to mend it (7.2, `accept`).
+A card filed for a check red on the target is the one exception: it goes to work at once.
+A defect is backed when it also names what it breaks (a criterion, a red test, or a probe), or when `accept --under <requirement>.<n>` names the criterion of a text in force it breaks.
+When nothing written covers a fault, only the session leading the board brings the missing criterion or requirement, in a branch set to `decide`, with a write-up, and only when a person using the product would plausibly meet the fault (7.2, `accept`); otherwise the finding stays a proposal: no work and no question.
+A defect that says a text is wrong is a proposed change to that text, never work.
+Exempt are the owner's own task (`--for owner`) and a card whose result is shown or recorded (`--result show` or `record`); setting either on an accepted card takes his words.
+
+A board with no tree enforces nothing until the owner answers its first question: once the board holds open work, `owner` shows it apart from what waits on him (`the board's first question, which holds nothing until you answer: …`), `next` says the board's work cannot be traced and how a tree is started, and the board page says it where the tree would be.
+`trace start --words "…"` starts the tree from the board's goal: a top requirement agreed by his words, its branch set to `decide`, and from then on the rule holds.
+`trace out --words "…"` takes the board out: it goes on as before, says so in `next`, and does not ask again; a board he took out stays out, also when a tree grows on it later.
+
 A defect accepted under rule 2 and filed with no class is `routine`: the probe or the check that showed it decides whether it is fixed, so below `strict` its landing is not reviewed again (6.6).
 It is `critical` when a card it is charged to is critical.
 

@@ -46,14 +46,15 @@ import { changeLines, changeJson, changeRow, keepable, touchOf, touchLines, coun
 import { unanswered } from './account.mjs';
 import { showSource, originLines, originJson, sourceRows } from './sources.mjs';
 import { orderedOf, orderedJson } from './ordered.mjs';
-import { questionSay, tickSay, ideaSay, taskSay, mergeSay, changeSay, laterSay, lookSay, reproveSay, sayLine } from './foryou.mjs';
+import { questionSay, tickSay, ideaSay, taskSay, mergeSay, changeSay, laterSay, lookSay, reproveSay, sayLine, traceSay } from './foryou.mjs';
+import { traceAsked, traceLine, traceJson } from './door.mjs';
 import { saidToday } from './filed.mjs';
 import { planText, changesText, LEVELS } from './planview.mjs';
 import { treeJson } from './worktree.mjs';
 import { changelogText, groupTitle } from './changelog.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
 import { siftedLines, siftedJson, waitingReadings, siftedMark, questionStatsText, unclearMark, strangerStatsText, decidedWithout, decidedWithoutLines, PERIODS, offerLines, offersOf } from './sift.mjs';
-import { reproveTold, ideaTold, changeTold, changeReach, pruneTold, mergeTold, lookTold } from './told.mjs';
+import { reproveTold, ideaTold, changeTold, changeReach, pruneTold, mergeTold, lookTold, traceTold } from './told.mjs';
 
 export function refCards(b, ref) {
   const batch = b.batches.get(ref);
@@ -369,6 +370,8 @@ export function digest(ctx, { withRules = true } = {}) {
   const ready = `${k.ready} ready${k.blocked || k.unshaped || k.outside || k.unbacked ? ` (${[k.blocked ? `${k.blocked} blocked` : '', k.unshaped ? `${k.unshaped} unshaped` : '', k.outside ? `${k.outside} outside the engine's tags` : '', k.unbacked ? `${k.unbacked} with ${NOT_BEHIND}` : ''].filter(Boolean).join(', ')})` : ''}`;
   lines.push(`cards: ${k.ideas} ideas${k.considering ? ` · ${k.considering} considering` : ''} · ${ready} · ${k.doing} doing in ${k.batches} batch${k.batches === 1 ? '' : 'es'}${carriedCards(b).length ? ` (${carriedCards(b).length} carried outside one)` : ''} · ${k.checking} checking · ${k.done} done · ${k.parked} parked`);
   for (const c of carriedCards(b)) lines.push(`in work outside a batch: card ${c.no} (${cut(c.title, 60)}), ${carriedText(c).replace(/^carried outside a batch /, 'carried ')}     → ${ctx.m} done ${c.no} --note "…"`);
+  const traced = traceLine(ctx);
+  if (traced) lines.push(traced);
   const analysed = b.cardsIn('considering').filter((c) => c.accepted);
   if (analysed.length) lines.push(`out of Ready while it is analysed, so nobody works it: ${analysed.map((c) => `card ${c.no} (${cut(c.title, 40)}), held by ${holderLine(ctx, c).text}`).join(' · ')}`);
   const engineLine = b.engineTagsLine();
@@ -1285,6 +1288,17 @@ export function ownerItems(ctx) {
   return ownerWaits(ctx).items;
 }
 
+// The first question of a board with no requirement tree, once it holds work: whether its work is traced to what the product promises. It holds nothing,
+// since nothing is refused until he answers, so it stands apart from what waits on him.
+export function traceItem(ctx) {
+  const b = ctx.board();
+  if (!traceAsked(b)) return null;
+  const say = traceSay('trace');
+  const t = traceTold(b, say);
+  const told = t.told ?? t.english?.told ?? null;
+  return { name: 'trace', say, told, line: 'the work on this board cannot be traced: it has no requirement tree; start one from the goal, or take the board out', cmd: `${ctx.m} trace start --words "…"`, out: `${ctx.m} trace out --words "…"` };
+}
+
 export function withheldWaits(ctx) {
   return ownerWaits(ctx).withheld;
 }
@@ -1430,7 +1444,8 @@ export function cmdOwner(ctx) {
   const owed = owedLines(ctx, { max: 20 });
   const unsynced = b.mode === 'shared' ? syncState(ctx) : null;
   const carried = carriedCards(b);
-  if (ctx.json) return { credit, unsynced, intake: intakeOf(ctx, b), holds: held, carried: carried.map((x) => ({ no: x.no, title: x.title, ...carriedJson(x) })), waiting: [...items, ...own.map((t) => ownWaiting(ctx, t))], own: ownJson(b), merges: m, to_write_up: writeUp, later: laterItems(b), outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), decided_without: without, words: words.map((g) => ({ words: g.words, what: actsText(g.what), covered: [...g.covered], via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
+  const trace = traceItem(ctx);
+  if (ctx.json) return { trace, credit, unsynced, intake: intakeOf(ctx, b), holds: held, carried: carried.map((x) => ({ no: x.no, title: x.title, ...carriedJson(x) })), waiting: [...items, ...own.map((t) => ownWaiting(ctx, t))], own: ownJson(b), merges: m, to_write_up: writeUp, later: laterItems(b), outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), decided_without: without, words: words.map((g) => ({ words: g.words, what: actsText(g.what), covered: [...g.covered], via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
   held.forEach((l) => ctx.out(l));
   intakeOut(ctx, b).forEach((l) => ctx.out(l));
   if (unsynced) ctx.out(`the record stands unsynced since ${unsynced.since}: ${unsynced.why}   → ${ctx.cmd('sync')}`);
@@ -1448,6 +1463,11 @@ export function cmdOwner(ctx) {
     if (it.sifted) ctx.out(`   ${siftedMark(it.sifted)}`);
     if (it.say.length) ctx.out(`   ${SAYS}${sayLine(it.say)}`);
   });
+  if (trace) {
+    ctx.out(`the board's first question, which holds nothing until you answer: ${trace.line}   → ${trace.cmd}, or take it out: ${trace.out}`);
+    for (const l of trace.told ?? []) ctx.out(`   ${l}`);
+    ctx.out(`   ${SAYS}${sayLine(trace.say)}`);
+  }
   if (m.count) {
     ctx.out(`${mergesText(m)}:`);
     for (const x of m.batches) {
@@ -1926,6 +1946,7 @@ export function boardJson(ctx) {
     families: familiesOf(b.seriesTags()),
     plan: planJson(ctx, { withEvidence: true }),
     tree: treeJson(ctx),
+    trace: { ...traceJson(b), item: traceItem(ctx) },
     columns: {
       ideas: col('ideas'),
       considering: b.cardsIn('considering').map((c) => ({ ...cardJson(ctx, c), plain: c.plain ?? null, exhibits: exhibitsJson(c), considered: consideredText(b, c) })),

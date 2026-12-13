@@ -31,6 +31,7 @@ const asked = (e) => {
 };
 
 // two top branches: 1 holds 2 and 3, 4 holds 5
+// a test that files cards with no agreed requirement behind them takes the board out of tracing first, so they are accepted as before
 function tree(e) {
   e.ok(['init', 'a shop that sells', ...words]);
   e.ok(['add', 'money is right', '--kind', 'requirement', '--plain', 'Money adds up.', ...words]);
@@ -172,6 +173,7 @@ test('a card put under a requirement before its text is built builds a change on
 
 test('a card with only the decision model\'s place reads no requirement behind it in show, in lists and in the state, and that place still counts on the wall', withEnv({}, (e) => {
   tree(e);
+  e.ok(['trace', 'out', ...words]);
   modelOn(e);
   e.ok(['add', 'invoice totals round each line', '--c', '[see] ok', '--tag', 'money', ...words]);
   e.ok(['add', 'print the receipt footer', '--from', '3', '--c', '[see] ok', '--tag', 'money', ...words]);
@@ -192,6 +194,7 @@ const HOUR = 3600 * 1000;
 
 test('the board\'s state counts each branch for each period: agent time and how much grew, per day, new and done, waiting, at work, red, and how its requirements are proven', withEnv({}, (e) => {
   tree(e);
+  e.ok(['trace', 'out', ...words]);
   modelOn(e);
   e.ok(['add', 'invoice totals round each line', '--c', '[see] ok', '--area', 'money', ...words]);
   e.ok(['add', 'print the receipt footer', '--from', '3', '--c', '[see] ok', ...words]);

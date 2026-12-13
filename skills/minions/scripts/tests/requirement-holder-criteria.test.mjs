@@ -2,7 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv, script, commitFile, wtOf } from './helpers.mjs';
 
+// taken out of tracing, the board accepts a card under no requirement as before: the holders are under test here
 function tree(e) {
+  e.ok(['trace', 'out', '--words', 'this board traces nothing']);
   e.ok(['add', 'invoices', '--kind', 'requirement', '--plain', 'The app makes invoices.', '--c', '[owner] the invoice shows its tax', '--words', 'agreed']);
   e.ok(['add', 'tax per line', '--kind', 'requirement', '--from', '1', '--plain', 'Each line of an invoice shows its tax.', '--words', 'agreed']);
   e.ok(['add', 'the tax line', '--from', '1', '--done', '--note', 'built to the first text', '--plain', 'Each invoice line shows its tax, so the owner can check it.', '--c', '[see] the line shows the tax']);
