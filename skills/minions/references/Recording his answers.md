@@ -16,6 +16,7 @@ A message of his shaped `<name>: <answer>` is his answer to that thing. Record i
 | `156: tick` · `156: back <what is wrong>` (a tick) | `tick 156` · `return 156`; when the tick also waits as a question (one `owner` lists with that card's number, because a lead wrote it up for him), answer that question with the same words too: `answer Q<n> "<his words>" --words "…"` |
 | `157: accept` · `157: put away` · `157: drop` (an idea) | `accept 157` · `defer 157` · `drop 157` |
 | `C1: yes` · `C1: drop` · `C1: later` (a change above) | `change apply C1` · `change drop C1` · `later C1` |
+| `C2: yes` · `C2: drop` · `C2: later` (a change that travels with cards) | `change agree C2` · `change drop C2` · `later C2` |
 | `X1: yes` · `X1: drop` (a proposed pruning) | `prune X1` · `prune drop X1 --why "<his reason, or: dropped at his word>"` |
 | `201: done` · `201: not mine` (his own task) | `tick 201` · `drop 201` |
 | `157: drop` · `157: bring back` (a card on his daily line) | `drop 157` · `reopen 157` |

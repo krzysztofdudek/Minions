@@ -592,6 +592,7 @@ Console; his words to apply a change that alters what he gets. In the forms belo
 minions change [list] [--all]
 minions change apply <C> --words "…"
 minions change apply <C> --note "…"
+minions change agree <C> --words "…"
 minions change drop <C> --why "…"
 ```
 
@@ -600,6 +601,7 @@ minions change drop <C> --why "…"
 - `change apply <C> --note "…"` (`--note`): the session applies a change that alters nothing he gets, saying why in the note. The requirement stays agreed and nothing under it turns stale. A lift, and a change only his words can make on an accepted card or a rule, are refused to the session.
 - `change drop <C> --why "…"`: the one who proposed it, the session or the owner drops it, and the earlier text holds. `--why` is not needed when he drops it with his words.
 - A worker, a reviewer or the lead proposes changes and never applies one. An edit whose requirement changed since it was proposed is refused: drop it and propose it again on the current text. An applied or dropped change is refused either way.
+- A change that travels with cards (`edit <requirement> … --with <card>`, `add … --kind requirement --with <card>`) is never applied: his yes agrees it (`change agree <C> --words "…"`; for a new requirement, `accept <requirement> --words "…"`), and it comes into force by itself in the write after which cutting it is finished and every card of it has landed. Until then the earlier text holds, and reviewers, proofs and findings read it. `edit <requirement> --with <card>` with no text puts a card into the change on its way and opens its cutting again; `cut <requirement or C> --finished --note "…"` closes it. A revert of a landing that brought a card of it in force takes it out of force. Dropping its last card drops it while none landed; once some landed, dropping a card still open takes his words choosing `--narrow` (with the text as it reads with what landed) or `--revert`.
 
 #### `prune`
 

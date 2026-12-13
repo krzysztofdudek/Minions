@@ -1071,7 +1071,7 @@ export function cmdList(ctx) {
   } else if (what === 'prunings') {
     for (const p of [...b.prunings.values()].filter((x) => a.bool('all') || b.pruningInForce(x) || x.proposed)) rows.push(pruningRow(b, p));
   } else if (what === 'changes') {
-    for (const ch of a.bool('all') ? [...b.changes.values()].sort((x, y) => x.no - y.no) : b.pendingChanges()) rows.push(changeRow(b, ch));
+    for (const ch of a.bool('all') ? [...b.changes.values()].sort((x, y) => x.no - y.no) : [...new Set([...b.pendingChanges(), ...[...b.travelling].map((id) => b.changes.get(id)).filter((x) => x && !x.dropped && !x.inForce)])].sort((x, y) => x.no - y.no)) rows.push(changeRow(b, ch));
   } else if (what === 'questions') {
     for (const q of b.questions.values()) rows.push({ line: `Q${q.no} to ${askedTo(q)}: ${cut(q.text, 100)}${q.answer ? (q.answer.rewritten ? ` · ${q.answer.text}` : ' · answered') : b.withdrawnOf(q) ? ' · withdrawn' : b.toRewrite(q) ? ` · to rewrite: ${rewriteText(b, q)}` : q.default ? ` · default: ${cut(q.default, 40)}` : ''}${q.review ? ` · drift seen by ${b.label(q.review)}` : ''}`, json: { label: `Q${q.no}`, text: q.text, answered: !!q.answer, withdrawn: b.withdrawnOf(q)?.why ?? null, to: q.to, rewrite: b.toRewrite(q), rewriteWhy: b.rewriteWhy(q), parts: partsJson(b, q) } });
   } else if (what === 'agents') {
