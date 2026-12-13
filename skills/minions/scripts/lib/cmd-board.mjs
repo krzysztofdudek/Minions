@@ -25,8 +25,10 @@ import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } f
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quotedNames, ofCard } from './named.mjs';
 import { changedSinceAgreed, agreedRequirement, carriedText, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain } from './state.mjs';
-import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, FORCE_TEXT, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew } from './changes.mjs';
+import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, FORCE_TEXT, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree } from './changes.mjs';
 import { accountLines } from './account.mjs';
+import { doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt } from './door.mjs';
+import { unprovable } from './homes.mjs';
 import { topHolder } from './told.mjs';
 import { leaves, sameText } from './rebase.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay, short } from './util.mjs';
@@ -731,6 +733,15 @@ function breaksBacking(b, breaks) {
   return c ? [String(c.no)] : [];
 }
 
+// A card filed on a board that traces its work is taken in at filing only when it already stands under an agreed requirement; any other waits in Ideas.
+// His own task, work that is shown or recorded, an idea or a requirement, and a fix for a check red on the target pass as before.
+function heldAtFiling(b, ev, { probed }) {
+  if (!doorOn(b) || ['idea', 'requirement'].includes(ev.kind)) return null;
+  const card = { kind: ev.kind, for: ev.for ?? null, result: ev.result ?? null, from: ev.from ?? null, from_cards: ev.from_cards ?? [], breaks: ev.breaks ?? null, argues: ev.argues ?? null, redTest: ev.red_test ?? null, probes: probed ? [true] : [] };
+  if (exempt(card) || redFix(b, card)) return null;
+  return unbacked(b, card);
+}
+
 export function fileCards(ctx, inputs, { silent = false, plainByLead = false } = {}) {
   const results = [];
   // no frame holds the board across an input: registering its probe runs the probe, which a sweep waits on without its board
@@ -817,6 +828,8 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
       else if (run.exit !== 0 && showsFault(run)) attach = { run, files };
       else outcome = { passes: run.exit === 0, run };
     }
+    const held = heldAtFiling(ctx.board(), ev, { probed: !!(attach || deferred || waiting) });
+    if (held) ev.unbacked = true;
     const items = [ev];
     for (const c of inp.with ?? []) items.push((prev) => ({ do: 'card.edit', card: c.id, set: { from_cards: [...new Set([...c.from_cards, prev[0].id])] } }));
     if (inp.with?.length) items.push((prev) => ({ do: 'change', no: NEXT, what: 'new', on: prev[0].id, cards: inp.with.map((c) => c.id), summary: `the new requirement "${cut(ev.title, 60)}"`, owner: true }));
@@ -848,6 +861,10 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
     const account = brought ? newAccount(ctx, card, brought) : [];
     if (!silent) {
       ctx.out(cardLine(ctx, card));
+      if (held && !card.accepted) {
+        ctx.out(`it waits in Ideas: ${unbackedText(ctx.board(), card, held)}`);
+        mendLines(ctx, card, held).forEach((l) => ctx.out(l));
+      }
       if (brought) travelLine(ctx, card, brought);
       account.forEach((l) => ctx.out(l));
       if (inp.inChange) partLines(ctx, inp.inChange.id);
@@ -1516,8 +1533,98 @@ function takeUnshownIntoWork(ctx, cards) {
   const other = cards.filter((c) => c.kind !== 'defect' || c.unshownWork || !shown.has(c.id));
   if (other.length) throw new Refusal(`card${other.length > 1 ? 's' : ''} ${other.map((c) => c.no).join(' ')} ${other.length > 1 ? 'are' : 'is'} in Ready, and the lead takes into work only a defect that no command can show here: nothing is recorded`, ctx.cmd(`show ${other[0].no}`));
   leadNote(ctx);
-  ctx.append([{ do: 'card.accept', cards: cards.map((c) => c.id), note: ctx.args.get('note'), unshown: true, ...dayLine(ctx, true) }]);
+  const under = underArg(ctx, cards);
+  const { held } = sortAtDoor(ctx, cards, { under });
+  if (held.length) throw doorRefusal(ctx, held);
+  ctx.append([...underEvents(under), { do: 'card.accept', cards: cards.map((c) => c.id), note: ctx.args.get('note'), unshown: true, ...dayLine(ctx, true) }]);
   ctx.out(`taken into work without a shown fault: ${cards.map((c) => c.no).join(' ')}`);
+  if (under) ctx.out(underLine(ctx.board(), under));
+}
+
+// --under <requirement>.<n>: the criterion of a text in force a defect breaks, which puts it under that requirement
+function underArg(ctx, cards) {
+  const a = ctx.args;
+  if (!a.has('under')) return null;
+  const raw = String(a.get('under') ?? '').trim();
+  const m = /^(\d+)\.(\d+)$/.exec(raw);
+  if (!m) throw new UsageError('--under names the criterion a defect breaks: <requirement>.<n>, such as 12.3', ctx.retry('--under <requirement>.<n>', { drop: ['under'] }));
+  if (cards.length !== 1) throw new UsageError('--under puts one defect under the criterion it breaks: accept one card with it', ctx.retry('', { drop: ['under'] }));
+  const card = cards[0];
+  if (card.kind !== 'defect') throw new Refusal(`card ${card.no} is ${card.kind === 'idea' ? 'an idea' : `a ${card.kind}`}, and --under names the criterion a defect breaks: a task or an idea stands under the requirement it builds or keeps; nothing is recorded`, ctx.cmd(`home ${card.no} ${m[1]}`));
+  const b = ctx.board();
+  const req = b.find('card', Number(m[1]));
+  if (!req || req.kind !== 'requirement') throw new Refusal(`there is no requirement ${m[1]}: --under names a requirement and one of its criteria; nothing is recorded`, ctx.cmd('requirements'));
+  const why = unprovable(b, req);
+  if (why) throw new Refusal(`requirement ${req.no} ${why}: a defect breaks only a criterion of an agreed requirement of the tree with criteria of its own; nothing is recorded`, ctx.cmd(`show ${req.no}`));
+  const coming = b.onItsWay(req).find((w) => w.part.what === 'new');
+  if (coming) throw new Refusal(`requirement ${req.no} is on its way with C${coming.ch.no}: it holds no text in force until the last of its cards lands, so nothing breaks it yet; a defect in what that change builds goes under it with the work that builds it; nothing is recorded`, ctx.cmd(`show C${coming.ch.no}`));
+  const n = Number(m[2]);
+  if (n < 1 || n > req.criteria.length) throw new Refusal(`requirement ${req.no} has criteria 1 to ${req.criteria.length}, got ${n}; nothing is recorded`, ctx.cmd(`show ${req.no}`));
+  return { card, req, n, quote: req.criteria[n - 1].text };
+}
+
+function underEvents(under) {
+  if (!under) return [];
+  const { card, req, n, quote } = under;
+  return [
+    ...(card.from_cards.includes(req.id) ? [] : [{ do: 'card.edit', card: card.id, set: { from_cards: [...new Set([...card.from_cards, req.id])] }, home: true }]),
+    { do: 'card.under', card: card.id, on: req.id, criterion: n, quote },
+  ];
+}
+
+function underLine(b, under) {
+  return `${under.card.no} stands under criterion ${under.n} of requirement ${under.req.no} (${cut(under.req.title, 60)}), which it breaks: "${cut(under.quote, 120)}"`;
+}
+
+// the card as it stands once --under has put it under the criterion it breaks
+function asUnder(card, under) {
+  if (!under || under.card.id !== card.id) return card;
+  return { ...card, from_cards: [...new Set([...card.from_cards, under.req.id])], breaks: { ref: under.req.id, criterion: under.n, quote: under.quote } };
+}
+
+// the cards the door lets in, and those it holds with why: a board that does not trace its work holds none
+function sortAtDoor(ctx, cards, { under = null, words = false } = {}) {
+  const b = ctx.board();
+  if (!doorOn(b)) return { ok: cards, held: [] };
+  const ok = [];
+  const held = [];
+  for (const c of cards) {
+    const why = c.kind === 'requirement' ? null : unbacked(b, asUnder(c, under), { words });
+    if (why) held.push({ card: c, why });
+    else ok.push(c);
+  }
+  return { ok, held };
+}
+
+function doorRefusal(ctx, held) {
+  const b = ctx.board();
+  const first = held[0];
+  const lines = held.map((x) => unbackedText(b, x.card, x.why));
+  return new Refusal(`${lines.join('; ')}; nothing is recorded`, `do: ${mendLines(ctx, first.card, first.why).join('\n')}`);
+}
+
+function heldLines(ctx, held) {
+  const b = ctx.board();
+  const out = [`not accepted, with no agreed requirement behind ${held.length > 1 ? 'them' : 'it'}: ${held.map((x) => x.card.no).join(' ')}`];
+  for (const x of held) out.push(`- ${unbackedText(b, x.card, x.why)}`);
+  out.push(...mendLines(ctx, held[0].card, held[0].why));
+  return out;
+}
+
+// the owner's one yes on a card agrees what it travels with: the new requirement it brings, or the change it builds
+function broughtWith(ctx, cards) {
+  const b = ctx.board();
+  const reqs = new Map();
+  const changes = new Map();
+  for (const c of cards) {
+    for (const ch of unagreedChanges(b, c)) {
+      if (ch.what === 'new') {
+        const r = b.cards.get(ch.on);
+        if (r && !r.accepted && !cards.includes(r)) reqs.set(r.id, r);
+      } else changes.set(ch.id, ch);
+    }
+  }
+  return { reqs: [...reqs.values()], changes: [...changes.values()] };
 }
 
 // Only three hands write in the tree: the owner's words, the session in a branch he set to decide, and nobody else.
@@ -1554,17 +1661,36 @@ export function cmdAccept(ctx) {
   const intake = !session && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => !c.accepted && b.aboutCommissioned(c));
   if (intake) leadNote(ctx);
   else if (!session) ctx.requireOwner('accepting cards');
-  const todo = cards.filter((c) => !c.accepted);
+  const told = session ? toldArg(ctx, null) : toldArg(ctx, 'they go with the session agreeing a requirement in a branch set to decide');
+  const under = underArg(ctx, cards);
+  const fresh = cards.filter((c) => !c.accepted);
+  const { ok, held } = sortAtDoor(ctx, fresh, { under, words: ctx.isOwner });
   const back = cards.filter((c) => c.accepted && c.considered);
   const again = cards.filter((c) => c.accepted && (changedSinceAgreed(c) || b.staleAbove(c).length));
+  if (held.length && !ok.length && !back.length && !again.length) throw doorRefusal(ctx, held);
+  const brought = ctx.isOwner ? broughtWith(ctx, ok) : { reqs: [], changes: [] };
+  refuseOpenNew(ctx, brought.reqs);
+  brought.changes.forEach((ch) => readyToAgree(ctx, ch));
+  const todo = [...ok, ...brought.reqs];
   if (!todo.length && !back.length && !again.length) throw new Refusal(`card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')} ${cards.length > 1 ? 'are' : 'is'} accepted already`, ctx.cmd('next'));
   const tests = [...todo, ...back].some((c) => c.kind === 'requirement') ? { tests: OWN_TESTS } : {};
-  ctx.append([...(again.length ? [{ do: 'card.agree', cards: again.map((c) => c.id), tests: OWN_TESTS }] : []), ...(todo.length || back.length ? [{ do: 'card.accept', cards: [...todo, ...back].map((c) => c.id), ...(intake ? { note: ctx.args.get('note') } : {}), ...(session ? { session: true } : {}), ...tests, ...dayLine(ctx, intake) }] : [])]);
+  const tasks = todo.filter((c) => c.kind === 'idea').map((c) => c.id);
+  ctx.append([
+    ...underEvents(under && todo.includes(under.card) ? under : null),
+    ...brought.changes.map((ch) => ({ do: 'change.agree', change: ch.id })),
+    ...(again.length ? [{ do: 'card.agree', cards: again.map((c) => c.id), tests: OWN_TESTS }] : []),
+    ...(todo.length || back.length ? [{ do: 'card.accept', cards: [...todo, ...back].map((c) => c.id), ...(intake ? { note: ctx.args.get('note') } : {}), ...(session ? { session: true, ...(ctx.args.has('note') ? { note: ctx.args.get('note') } : {}) } : {}), ...(told ? { told } : {}), ...(tasks.length ? { tasks } : {}), ...tests, ...dayLine(ctx, intake) }] : []),
+  ]);
   const joined = todo.length ? joinRemarks(ctx, todo) : [];
   const nb = ctx.board();
   if (todo.length) {
     const now = todo.map((c) => nb.cards.get(c.id));
     ctx.out(`accepted ${todo.map((c) => c.no).join(' ')}: ${[...new Set(now.map((c) => nb.column(c)))].join(', ')} · ${classesText(now)}`);
+    if (tasks.length) ctx.out(`${nb.cardsOf(tasks).map((c) => c.no).join(' ')} ${tasks.length > 1 ? 'were ideas and are tasks' : 'was an idea and is a task'} now: an idea is never work`);
+    for (const r of brought.reqs) ctx.out(`requirement ${r.no} agreed with the same words, with the card${ok.filter((c) => c.from_cards.includes(r.id)).length > 1 ? 's' : ''} that build${ok.filter((c) => c.from_cards.includes(r.id)).length > 1 ? '' : 's'} it`);
+    for (const ch of brought.changes) ctx.out(`C${ch.no} agreed with the same words: ${travelState(nb, nb.changes.get(ch.id))}`);
+    if (under && todo.includes(under.card)) ctx.out(underLine(nb, under));
+    if (told) ctx.out(`decided in the owner's place, with its write-up: he sees it under what was decided without him`);
     now.forEach((c) => testAsks(ctx, c).forEach((l) => ctx.out(l)));
     joined.forEach((l) => ctx.out(l));
     now.filter((c) => !c.tags.length && nb.outsideEngine(c)).forEach((c) => ctx.out(untaggedNote(ctx, c)));
@@ -1578,6 +1704,7 @@ export function cmdAccept(ctx) {
     ctx.out(`agreed again ${c.no}: its title, plain line, criteria and document as they read now are the agreed text; its cards not started are free${r.cutFinished ? '' : `; cutting it is marked finished again once nothing more comes from the new text (${ctx.m} cut ${c.no} --finished --note "…")`}${r.earlier.length ? ` · built to the earlier text: ${r.earlier.map((x) => x.no).join(' ')}, until someone confirms each (${ctx.m} confirm ${r.earlier[0].no} --note "…")` : ''}`);
     testAsks(ctx, nb.cards.get(c.id)).forEach((l) => ctx.out(l));
   }
+  if (held.length) heldLines(ctx, held).forEach((l) => ctx.out(l));
 }
 
 export function cmdConfirm(ctx) {
@@ -2359,7 +2486,7 @@ function partsRefusal(ctx, parts, problem, extra) {
 const TOLD_FLAGS = TOLD_PARTS.map(([k, name]) => `--${k} "<${name}>"`).join(' ');
 
 // the write-up for the owner of a matter settled in his place, when one is given: every part, each passing the check of text meant for him
-function toldArg(ctx, where) {
+export function toldArg(ctx, where) {
   const a = ctx.args;
   if (!TOLD_PARTS.some(([k]) => a.has(k))) return null;
   if (where) throw new Refusal(`${TOLD_PARTS.map(([k]) => `--${k}`).join(', ')} write up for the owner a matter an agent settles in his place: ${where}; nothing is recorded`, ctx.retry('', { drop: TOLD_PARTS.map(([k]) => k) }));

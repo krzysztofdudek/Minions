@@ -757,6 +757,27 @@ export function staleLine(ctx, above, stale) {
   return `stale now, agreed under the earlier text of requirement ${above.no}: ${stale.map((c) => c.no).join(' ')}; each is suspended (no card is built toward it, no reviewer enforces it) until it is agreed again (${ctx.cmd(`accept ${stale[0].no} --words "…"`)}), rewritten or pruned`;
 }
 
+// The session brings a criterion missing from a requirement, for a defect a person using the product would plausibly meet: only in a branch the owner set
+// to decide, and only with the write-up for him, since it decides in his place what the product promises.
+function broughtCriterion(ctx, ch) {
+  const a = ctx.args;
+  if (!['about', 'decided', 'means'].some((k) => a.has(k))) return null;
+  const b = ctx.board();
+  const label = `C${ch.no}`;
+  const req = ch.what === 'edit' ? b.cards.get(ch.on) : null;
+  const was = req?.criteria ?? [];
+  const now = ch.set?.criteria ?? null;
+  const added = now ? now.length - was.length : 0;
+  if (!req || !now || added < 1 || ['title', 'plain', 'doc'].some((k) => k in (ch.set ?? {}) && ch.set[k] !== req[k]) || was.some((k, i) => k.text !== now[i]?.text || k.by !== now[i]?.by)) {
+    throw new Refusal(`${label} does not only add criteria to a requirement: the write-up goes with the session bringing a criterion that is missing, and any other change is the owner's; nothing is recorded`, ctx.cmd(`show ${label}`));
+  }
+  const s = b.branchSetting(req);
+  if (s.setting !== 'decide') throw new Refusal(`requirement ${req.no} stands in a branch that is ${s.setting === 'ask' ? 'set to ask him' : 'written only'}${s.on ? '' : ', as every branch is until the owner sets it'}: outside a branch set to decide, only his words bring a criterion it misses; nothing is recorded`, `do: show him the change and apply it on his yes: ${ctx.cmd(`change apply ${label} --words "<his exact words>"`)}; or he lets the session decide there: ${ctx.cmd(`branch ${req.no} decide --words "…"`)}`);
+  const note = a.get('note');
+  if (note == null || !hasWords(note)) throw new UsageError(`bringing a missing criterion needs --note: who using the product meets the fault, and when`, ctx.retry('--note "<who meets it, and when>"', { drop: ['note'] }));
+  return { req, added, told: B.toldArg(ctx, null) };
+}
+
 function cmdApply(ctx, ch) {
   const label = `C${ch.no}`;
   if (ch.travels) {
@@ -765,6 +786,17 @@ function cmdApply(ctx, ch) {
   }
   const note = ctx.args.get('note');
   let keeps = false;
+  const brought = !ctx.isOwner && ctx.isSession ? broughtCriterion(ctx, ch) : null;
+  if (brought) {
+    openAccount(ctx, ch, 'applied');
+    const before = readingAgainKeys(ctx.board());
+    const lines = applyEdit(ctx, ch, false);
+    ctx.append([{ do: 'change.apply', change: ch.id, note, told: brought.told, added: brought.added }]);
+    ctx.out(`${label} applied in the owner's place, with its write-up: ${plural(brought.added, 'criterion', 'criteria')} brought into requirement ${brought.req.no} in a branch set to decide; he sees it under what was decided without him`);
+    lines.filter((l) => !l.startsWith('read as:')).forEach((l) => ctx.out(l));
+    tellReadAgain(ctx, before).forEach((l) => ctx.out(l));
+    return;
+  }
   if (!ctx.isOwner) {
     if (!ctx.isSession) {
       const who = ctx.agentHere() ?? ctx.who.by;
@@ -804,6 +836,16 @@ function cmdDrop(ctx, ch) {
   tellReadAgain(ctx, before).forEach((l) => ctx.out(l));
 }
 
+// what the owner's yes on a change that travels with cards needs first: every candidate of its account answered, and every requirement it retires placed
+export function readyToAgree(ctx, ch) {
+  const b = ctx.board();
+  openAccount(ctx, ch, 'agreed');
+  for (const p of ch.parts ?? []) {
+    const left = p.what === 'retire' ? unplaced(b, ch, p) : [];
+    if (left.length) throw unplacedRefusal(ctx, b, ch, p, left);
+  }
+}
+
 function cmdAgree(ctx, ch) {
   const label = `C${ch.no}`;
   const b = ctx.board();
@@ -812,11 +854,7 @@ function cmdAgree(ctx, ch) {
   if (ch.held) throw new Refusal(`${label} is agreed by the owner's words it was filed with once its account answers every candidate: ${unanswered(b, ch).length} still unanswered`, ctx.cmd(`show ${label}`));
   if (changeAgreed(b, ch)) throw new Refusal(`${label} is agreed already: ${travelState(b, ch)}`, ctx.cmd(`show ${label}`));
   ctx.requireOwner(`agreeing ${label}, a change to what a requirement promises`);
-  openAccount(ctx, ch, 'agreed');
-  for (const p of ch.parts ?? []) {
-    const left = p.what === 'retire' ? unplaced(b, ch, p) : [];
-    if (left.length) throw unplacedRefusal(ctx, b, ch, p, left);
-  }
+  readyToAgree(ctx, ch);
   ctx.append([{ do: 'change.agree', change: ch.id }]);
   const nb = ctx.board();
   const now = nb.changes.get(ch.id);
