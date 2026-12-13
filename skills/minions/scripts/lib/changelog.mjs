@@ -3,6 +3,7 @@ import path from 'node:path';
 import { git, topLevel, mergeBase } from './git.mjs';
 import { parseCards } from './input.mjs';
 import { runProbe } from './probes.mjs';
+import { probeNotRun } from './runs.mjs';
 import { clockNow } from './clock.mjs';
 import { Refusal, UsageError, cut, hasWords, plural } from './util.mjs';
 
@@ -241,7 +242,7 @@ export function cmdRelease(ctx) {
   const again = ctx.cmd(`release ${version}${a.has('date') ? ` --date ${date}` : ''}${repo ? ` --repo ${repo}` : ''}${batch ? ` --batch B${batch.no}` : ''} --write --words "<the owner's yes>"`);
   if (write) {
     ctx.out(`${file}: version ${version} written${batch ? `; B${batch.no} lands it` : ''}`);
-    for (const x of ran) ctx.out(`P${x.probe.no} of card ${x.card.no}: ${passed(x) ? 'green' : 'RED'} (R${x.run.no})`);
+    for (const x of ran) ctx.out(`P${x.probe.no} of card ${x.card.no}: ${passed(x) ? 'green' : probeNotRun(x.run) ? 'not run' : 'RED'} (R${x.run.no})`);
     for (const w of closing) {
       const nb = ctx.board();
       ctx.out(`card ${w.card.no} is declared done, as its check passed on the section written · now in ${nb.column(nb.cards.get(w.card.id))}`);
