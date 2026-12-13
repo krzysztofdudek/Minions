@@ -39,7 +39,7 @@ test('show: the work is kept on a branch the card names, nothing is merged and n
   const tip = git(e.dir, 'rev-parse', 'main');
   const wt = wtOf(e.ok(['dispatch', '1']));
   const brief = e.ok(['brief', 'B1']);
-  assert.match(brief, /^Result: show, not merged: commit your work; the tool keeps it on the branch minions\/\w+\/show-B1-a-prototype-of-the-scree for someone who is not you to look at, and merges nothing into main\. Hand in at least one exhibit, or an address to look at in "links"\.$/m);
+  assert.match(brief, /^Result: show, not merged: commit your work; the tool keeps it on a branch of its own for someone who is not you to look at, and merges nothing into main\. Hand in at least one exhibit, or an address to look at in "links"\.$/m);
   assert.match(brief, /^ "links": \["<an address to look at>"\],$/m);
   commitFile(wt, 'proto.html', '<p>proto</p>\n', '1: the prototype');
   const none = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' } }) });
@@ -48,7 +48,7 @@ test('show: the work is kept on a branch the card names, nothing is merged and n
   assert.equal(e.events().filter((x) => x.do === 'batch.report').length, 0);
   const out = e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'open the link' } }, links: ['http://example.test/proto'] }) });
   const kept = out.match(/its work is kept on the branch (\S+?)[;,]/)[1];
-  assert.match(out, /^B1 shown: its work is kept on the branch minions\/\w+\/show-B1-a-prototype-of-the-scree, to look at: http:\/\/example\.test\/proto; nothing was merged into main · 1 checking$/m);
+  assert.match(out, /^B1 shown: its work is kept on the branch show-a-prototype-of-the-screen, to look at: http:\/\/example\.test\/proto; nothing was merged into main · 1 checking$/m);
   assert.equal(git(e.dir, 'rev-parse', 'main'), tip);
   assert.deepEqual(landings(e), []);
   assert.equal(git(e.dir, 'show', `${kept}:proto.html`), '<p>proto</p>');

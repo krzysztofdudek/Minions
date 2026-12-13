@@ -25,8 +25,8 @@ test('dispatch creates the branch, the worktree and the root pointer; the worktr
   const wt = worktreeOf(out);
   assert.match(out, new RegExp(`^You are a Minions worker. Go to ${wt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} and run: minions brief B1. Do what it prints. End with the one line the tool gives you.$`, 'm'));
   const loop = e.events().find((x) => x.do === 'init').loop;
-  const branches = git(e.dir, 'branch', '--list', 'minions/*');
-  assert.match(branches, new RegExp(`minions/${loop}/B1-first-card`));
+  assert.equal(git(wt, 'branch', '--show-current'), 'first-card');
+  assert.doesNotMatch(git(e.dir, 'branch', '--list'), new RegExp(`minions|${loop}|B1`));
   assert.ok(fs.existsSync(wt));
   assert.ok(path.basename(wt).startsWith(`${loop}-B1-`));
   const gd = git(wt, 'rev-parse', '--absolute-git-dir');
@@ -43,7 +43,7 @@ test('dispatch creates the branch, the worktree and the root pointer; the worktr
   assert.notEqual(wt, wt2);
   const loop2 = JSON.parse(fs.readFileSync(path.join(second, '.minions', 'events', fs.readdirSync(path.join(second, '.minions', 'events'))[0]), 'utf8').split('\n')[0]).loop;
   assert.notEqual(loop, loop2);
-  assert.match(git(e.dir, 'branch', '--list', 'minions/*'), new RegExp(`minions/${loop2}/B1-first-card`));
+  assert.equal(git(wt2, 'branch', '--show-current'), 'first-card-2');
   commitFile(wt, 'a.txt', 'a\n', '1: a');
   commitFile(wt2, 'b.txt', 'b\n', '1: b');
   const p1 = spawnReport(e, wt, ['report', 'B1', '--done', 'all', '--note', 'a.txt']);
@@ -52,7 +52,7 @@ test('dispatch creates the branch, the worktree and the root pointer; the worktr
     assert.match(r1, /B1 landed at/);
     assert.match(r2, /B1 landed at/);
     const log = git(e.dir, 'log', '--first-parent', '--format=%s', 'main');
-    assert.equal(log.split('\n').filter((l) => l.startsWith('Land B1')).length, 2);
+    assert.deepEqual(log.split('\n').filter((l) => l.startsWith('Merge branch')).sort(), ["Merge branch 'first-card'", "Merge branch 'first-card-2'"]);
     assert.ok(!fs.existsSync(path.join(git(e.dir, 'rev-parse', '--git-common-dir').startsWith('/') ? git(e.dir, 'rev-parse', '--git-common-dir') : path.join(e.dir, '.git'), 'minions-land.lock')));
   });
 })));
@@ -133,7 +133,7 @@ test('run records commit, exit, tail and log; dirty is flagged; detached runs fi
   assert.equal(e.json(['show', '1']).column, 'ready');
 }));
 
-test('report auto-lands: merge with trailers, landing check recorded, worktree and branch gone, cards done', withEnv({}, (e) => {
+test('report auto-lands: a merge with git\'s own message and no mark of the board, landing check recorded, worktree and branch gone, cards done', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'make a', '--c', 'a exists', '--words', 'w']);
   e.ok(['add', 'make b', '--c', '[run:fast] b exists', '--words', 'w']);
@@ -149,8 +149,7 @@ test('report auto-lands: merge with trailers, landing check recorded, worktree a
   assert.match(out, /^B1 landed at [0-9a-f]{7} · fast green in \d+ s \(R1\) · cards 1 2 done$/m);
   assert.ok(!fs.existsSync(path.join(inbox, 'B1.json')));
   const msg = git(e.dir, 'log', '-1', '--format=%B', 'main');
-  assert.match(msg, /^Land B1: 1 make a, 2 make b/);
-  assert.match(msg, /Minions-Batch: B1\nMinions-Loop: [a-z0-9]{6}/);
+  assert.equal(msg, "Merge branch 'make-a'");
   assert.equal(git(e.dir, 'rev-list', '--parents', '-n', '1', 'main').split(' ').length, 3);
   assert.ok(!fs.existsSync(wt));
   assert.equal(git(e.dir, 'branch', '--list', branch), '');

@@ -15,7 +15,7 @@ test('the hub\'s For you shows a shown result with the branch it stays on', with
   const code = e.ok(['review', 'B1']).match(/--code ([a-z0-9]+)/)[1];
   fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [], covered: 'proto.html', not_covered: 'nothing else' }));
   e.ok(['verdict', 'V1', '--code', code]);
-  const kept = git(e.dir, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/minions/*/show-B1-*');
+  const kept = git(e.dir, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/show-*');
   assert.ok(kept, 'the result is kept on a branch of its own');
   const look = boardSummary(e.dir).items.find((w) => w.kind === 'look');
   assert.ok(look, 'the shown result waits on the owner');

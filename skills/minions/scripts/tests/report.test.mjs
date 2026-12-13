@@ -71,7 +71,7 @@ test('a report is taken only from the checkout the batch lives in; a batch worke
   const wt2 = wtOf(e.ok(['dispatch', '2']));
   const refused = (r, no, where) => {
     assert.equal(r.code, 1, r.all);
-    assert.ok(r.err.includes(`B${no} lives in ${where}, on branch minions/`), r.err);
+    assert.ok(r.err.includes(`B${no} lives in ${where}, on branch mine: `), r.err);
     assert.ok(r.err.includes(': its report is taken only from there'), r.err);
     assert.match(r.err, /^do: run .*minions report B\d .*in /m);
   };
