@@ -120,10 +120,14 @@ function main() {
   const runs = own.filter((r) => r.status === 'completed');
   // a run of a newer push going on the branch says nothing about the runs of this commit, so once all of them have ended they answer first
   if (!own.length || runs.length < own.length) {
-    const listed = ghList(['run', 'list', '--branch', branch, '--json', 'databaseId,headSha,status', '--limit', '20'], 'gh run list');
-    const going = listed.filter((r) => r.status !== 'completed');
+    const listed = ghList(['run', 'list', '--branch', branch, '--json', 'databaseId,headSha,status,createdAt', '--limit', '20'], 'gh run list');
+    // GitHub cancels a run of this commit that has not started once a newer push is queued: that run is then no reason to wait
+    const newer = listed.some((r) => r.headSha !== commit && Date.parse(r.createdAt) > pushedAt);
+    const taken = (r) => newer && r.headSha === commit && r.status !== 'in_progress';
+    const going = listed.filter((r) => r.status !== 'completed' && !taken(r));
     if (going.length) return answer({ state: 'not answering', ended: false, said: going.some((r) => r.headSha === commit) ? 'the CI run of this commit is still going' : 'a CI run of the branch is still going' });
     if (!runs.length) {
+      if (newer) return answer({ state: 'not answering', ended: true, said: 'a newer push took its place before GitHub started this commit' });
       if (Date.now() - pushedAt < LISTED_MS && listed.length && !listed.some((r) => r.headSha === commit)) return answer({ state: 'not answering', ended: false, said: 'GitHub has not listed the run of this commit yet' });
       return answer({ state: 'not answering', ended: true });
     }
