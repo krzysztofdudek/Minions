@@ -922,7 +922,7 @@ export class Board {
     const seen = cut.filter((c) => this.cardStatus(c).items.some((x) => x.ok && (x.type === 'probe' || x.c.by === 'run')));
     const earlier = cut.filter((c) => builtToEarlier(c, card));
     const changed = changedSinceAgreed(card);
-    const ticked = !!card.tickedDelivered && !!card.agreed && card.tickedDelivered.n > card.agreed.n;
+    const ticked = !!card.tickedDelivered && !!card.agreed && card.tickedDelivered.n > (card.agreed.since ?? card.agreed.n);
     const cutFinished = card.cutDone ?? null;
     const own = this.ownProof(card, cut);
     // a requirement under it that is not agreed yet holds nothing: the owner's tick on it stands until one under it is agreed
@@ -930,7 +930,7 @@ export class Board {
     const byProof =!!cutFinished && done.length === cut.length && !earlier.length && own.ok;
     const delivered = !!card.accepted && !changed && (ticked || byProof);
     const by = delivered ? (byProof ? 'proof' : 'tick') : null;
-    const deliveredAt = !delivered ? null : by === 'proof' ? this.provenAt(card, own) : this.momentOf(card, (card.deliveryTicks ?? []).find((t) => t.n > card.agreed.n) ?? card.tickedDelivered);
+    const deliveredAt = !delivered ? null : by === 'proof' ? this.provenAt(card, own) : this.momentOf(card, (card.deliveryTicks ?? []).find((t) => t.n > (card.agreed.since ?? card.agreed.n)) ?? card.tickedDelivered);
     const again = deliveredAt ? this.reproof(card, cut, deliveredAt) : { reprove: null, reproven: null };
     return { cut, done, seen, earlier, changed, ticked, cutFinished, own, delivered, by, deliveredAt, ...again };
   }
@@ -2624,7 +2624,10 @@ function agreedParts(card, keys = AGREED_PARTS) {
 function pinAgreed(card, e, again = false, keys = AGREED_PARTS) {
   if (card.kind !== 'requirement' || !card.accepted || (!again && card.agreed)) return;
   const parts = { ...(card.agreed?.parts ?? agreedParts(card)), ...agreedParts(card, keys) };
-  card.agreed = { text: agreedText(parts), parts, by: e.by, n: e.n, at: e.at, ...(again ? { again: true } : {}), ...(e.tests === OWN_TESTS ? { ownTests: true } : {}) };
+  const text = agreedText(parts);
+  // a tick on the text agreed again unchanged still stands: the text has read so since the agreement that first gave it
+  const since = card.agreed && card.agreed.text === text ? card.agreed.since ?? card.agreed.n : e.n;
+  card.agreed = { text, parts, by: e.by, n: e.n, at: e.at, since, ...(again ? { again: true } : {}), ...(e.tests === OWN_TESTS ? { ownTests: true } : {}) };
 }
 
 function markBuiltToEarlier(b, req, was, e) {
