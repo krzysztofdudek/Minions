@@ -56,6 +56,11 @@ function check(ctx, b, all, old, here) {
       if (!to) errors.push(`${f.name}: parent ${p} is in no file of the folder and was not moved here before: export the board it comes from again`);
       else if (!f.card && !isRequirement(to)) errors.push(`${f.name}: parent ${p} is an open card, and a requirement hangs only under requirements`);
     }
+    if (f.home) {
+      const to = known(f.home.no);
+      if (!to) errors.push(`${f.name}: home ${f.home.no} is in no file of the folder and was not moved here before: export the board it comes from again`);
+      else if (!isRequirement(to)) errors.push(`${f.name}: home ${f.home.no} is an open card, and a card is placed only under a requirement`);
+    }
     for (const k of ['after', 'related', 'cause']) {
       for (const n of f[k]) if (!known(n)) errors.push(`${f.name}: ${k} ${n} is in no file of the folder and was not moved here before: export the board it comes from again`);
     }
@@ -136,6 +141,7 @@ export function cmdMove(ctx, dir, read, from) {
       return { do: 'card.edit', by: actor, card: idOf(written, f.no), set };
     });
   }
+  for (const { f } of plan) if (f.home) items.push((written) => ({ do: 'card.home', by: actor, card: idOf(written, f.no), home: idOf(written, f.home.no), hand: f.home.hand, ...(f.home.p != null ? { p: f.home.p } : {}) }));
   for (const { f } of plan) for (const q of quoteGroups(f, land)) items.push((written) => ({ do: 'quote', by: actor, on: idOf(written, f.no), ...q }));
   const ids = (written, list) => list.map((p) => idOf(written, p.f.no));
   const agreed = plan.filter((p) => p.agreed);

@@ -11,10 +11,11 @@ import { fileStem } from './relink.mjs';
 import * as B from './cmd-board.mjs';
 import * as S from './sources.mjs';
 import { cmdMove } from './reqmove.mjs';
+import { homeOf } from './tree.mjs';
 
 const NONE = 'nothing is recorded';
 const KEYS = ['no', 'board', 'title', 'stage', 'parent', 'tags', 'refs', 'change'];
-const CARD_KEYS = ['no', 'board', 'kind', 'title', 'stage', 'parent', 'after', 'related', 'cause', 'tags', 'refs', 'class', 'difficulty', 'area'];
+const CARD_KEYS = ['no', 'board', 'kind', 'title', 'stage', 'parent', 'home', 'after', 'related', 'cause', 'tags', 'refs', 'class', 'difficulty', 'area'];
 const SECTIONS = ['For the owner', 'Why', 'Criteria', 'Quotes', 'Document'];
 const CARD_SECTIONS = ['For the owner', 'Why', 'Criteria', 'Document'];
 export const CARDS_DIR = 'Open cards';
@@ -81,13 +82,16 @@ export function fileText(b, card) {
 export function cardFileText(b, c, held) {
   const nos = (ids) => b.cardsOf(ids).filter((x) => held.has(x.id)).map((x) => x.no);
   const line = (k, v) => (v.length ? [`${k}: ${v.join(' ')}`] : []);
+  const h = homeOf(b, c);
+  const placed = h && (h.by === 'hand' || h.by === 'sifted') && held.has(h.req.id) ? [`home: ${h.req.no} ${h.by === 'hand' ? 'by hand' : `sifted${h.p != null ? ` ${h.p}` : ''}`}`] : [];
   const head = [
     `no: ${c.no}`,
     ...(b.loop ? [`board: ${b.loop}`] : []),
     `kind: ${c.kind}`,
     `title: ${c.title}`,
     `stage: ${cardStage(b, c)}`,
-    ...line('parent', nos(c.from_cards)),
+    ...line('parent', heldAbove(b, c, held).map((x) => x.no)),
+    ...placed,
     ...line('after', nos(c.after)),
     ...line('related', nos(c.related)),
     ...line('cause', nos(c.caused_by)),
@@ -106,9 +110,26 @@ export function cardFileText(b, c, held) {
   return `${out.join('\n')}\n`;
 }
 
-// the cards still to do that hang under a requirement of the tree
+// the nearest cards above a card that the export holds: a card filed from finished work hangs under what that work came from
+function heldAbove(b, card, held) {
+  const out = [];
+  const seen = new Set([card.id]);
+  for (let level = b.cameFrom(card); level.length;) {
+    const next = [];
+    for (const x of level) {
+      if (seen.has(x.id)) continue;
+      seen.add(x.id);
+      if (held.has(x.id)) out.push(x);
+      else next.push(...b.cameFrom(x));
+    }
+    level = next;
+  }
+  return out.sort((x, y) => Number(x.no) - Number(y.no));
+}
+
+// the cards still to do that hang under a requirement, or that the tree gives a place by hand or by the decision model
 export function openCards(b) {
-  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && live(c) && !c.done && !c.landed && !b.boundaryOf(c).own).sort(byRank);
+  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && live(c) && !c.done && !c.landed && (!b.boundaryOf(c).own || homeOf(b, c))).sort(byRank);
 }
 
 function treeCards(b) {
@@ -256,6 +277,12 @@ function parseFile(name, text, card = false) {
     return got.map(Number);
   };
   const parents = numbers('parent');
+  let home = null;
+  if (head.home != null) {
+    const m = head.home.match(/^(\d+) (?:(by hand)|sifted(?: (\d*\.?\d+))?)$/);
+    if (!m) errs.push(`${name}: home: ${head.home} reads "<requirement> by hand" or "<requirement> sifted <how sure, 0 to 1>"`);
+    else home = { no: Number(m[1]), hand: !!m[2], p: m[3] != null ? Number(m[3]) : null };
+  }
   const links = { after: numbers('after'), related: numbers('related'), cause: numbers('cause') };
   const refs = (head.refs ?? '').split(/\s+/).filter(Boolean);
   for (const r of refs) if (refProblem(r)) errs.push(`${name}: refs: ${refProblem(r)}`);
@@ -269,7 +296,7 @@ function parseFile(name, text, card = false) {
   return {
     errors: errs, name, no, change: head.change ?? null, board: head.board ?? null, card, kind: card ? head.kind ?? 'task' : 'requirement', stage: head.stage ?? null,
     class: head.class ?? null, difficulty: head.difficulty ?? null, area: head.area ?? null, ...links,
-    title: head.title ?? '', parents, tags: (head.tags ?? '').split(/\s+/).filter(Boolean), refs: refs.map((r) => parseRef(r)?.ref ?? r),
+    title: head.title ?? '', parents, home, tags: (head.tags ?? '').split(/\s+/).filter(Boolean), refs: refs.map((r) => parseRef(r)?.ref ?? r),
     plain: body('For the owner'), why: body('Why'), criteria, quotes, doc: body('Document'),
   };
 }
