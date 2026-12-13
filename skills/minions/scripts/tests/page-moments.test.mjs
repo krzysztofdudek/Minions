@@ -17,9 +17,15 @@ const { boardJson } = await import(views);
 const { execFileSync } = await import('node:child_process');
 const frozen = Date.now();
 Date.now = () => frozen;
+// the state a cache holds is built in a thread of its own, which keeps the real clock, so the start of each window that counts
+// back from a reading's instant ('the last 24 hours', 'the last 7 days') differs between the two readings: those starts are left out
 const strip = (state) => {
   const s = JSON.parse(JSON.stringify(state));
   delete s.at;
+  for (const period of ['day', 'week']) {
+    if (s.decidedWithout?.[period]) delete s.decidedWithout[period].from;
+    if (s.branches?.periods) delete s.branches.periods[period];
+  }
   for (const b of s.columns.doing) delete b.secs;
   for (const a of s.agents) delete a.secs;
   return JSON.parse(JSON.stringify(s));
