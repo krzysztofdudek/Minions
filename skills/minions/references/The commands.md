@@ -18,7 +18,7 @@ Every command of the tool, each with whose act it is, what it does, its exact us
 
 **Labels.** A card is its number (`12`); a list is `12,14` or `12-15`. Other things are a letter and a number: batch `B3`, review `V2`, lead call `L4`, question `Q7`, decision `D5`, probe `P9`, agent `A6`, run `R12`, change `C1`, pruning `X2`, duty `O3`. A tag is its name (`release:0.5.0`), or `tag:<name>` where it could be read as a label.
 
-**Environment.** `MINIONS_ROOT` names the board as `--root` does, `MINIONS_BY` the name as `--by` does, `MINIONS_REVIEW_CODE` a reviewer's code, `MINIONS_WORKTREES` where batch checkouts go, `MINIONS_HOME` the folder of the user's own Minions settings. The engine sets `MINIONS_AGENT` for every agent it starts, and the tool refuses any act in the owner's name from a caller that carries it.
+**Environment.** `MINIONS_ROOT` names the board as `--root` does, `MINIONS_BY` the name as `--by` does, `MINIONS_REVIEW_CODE` a reviewer's code, `MINIONS_WORKTREES` where batch checkouts go, `MINIONS_HOME` the folder of the user's own Minions settings, else `~/.config/minions` (`$XDG_CONFIG_HOME/minions`; `%APPDATA%\minions` on Windows). In it, `settings.json` holds `hub.port` (written by hand) and what `hub find`, `hub agents` and `hub suites` set; `hub.json` is the running hub's note of where it serves, which only the hub writes. The engine sets `MINIONS_AGENT` for every agent it starts, and the tool refuses any act in the owner's name from a caller that carries it.
 
 **When the tool refuses.** A refusal records nothing. It ends with `try:` and the corrected command, or with `do:` and what to do when no single command sets it right: run that, or do what it says. When it needs the owner's words, ask him (`minions ask … --blocks <cards>`) and go on with other work.
 
@@ -365,7 +365,7 @@ minions probe exclusive <P> [--off] --why "…"
 - `probe retire <P> --why "…" --words "…"`: takes a probe off guard, with the owner's words.
 - `probe retire <P> --decision <D> --why "…"`: takes it off guard under a decision in force.
 - `probe restore <P> --decision <D> --card <card> --why "…"`: puts a retired probe back under a decision, on that card.
-- `probe exclusive <P> --why "…"`: makes the probe run alone at a landing and in a gate; `--off` ends that.
+- `probe exclusive <P> --why "…"`: makes the probe run alone at a landing and in a gate; `--off` ends that. Use it for a probe that holds something others share, such as a port, a database or a fixed file, and goes red or flaky beside other probes; it costs landing time, since nothing runs beside it.
 - `--why "…"`: the reason, required on `retire`, `restore` and `exclusive`. `--decision <D>`: the decision in force that allows the retire or the restore. `--card <card>`: the card a restored probe guards again.
 
 #### `exhibit`
@@ -430,7 +430,7 @@ minions home --all [--again]
 
 #### `goal`
 
-His words. Changes the board's goal. Run it with `--words "<his exact words>"`.
+His words. Changes the board's goal, the sentence every brief and the session start carry and that the cards serve. Run it when he says the board now aims at something else, not to add work (that is a card), with `--words "<his exact words>"`; the cards stay as they are.
 
 `minions goal "<goal>" --words "…"`
 
@@ -1279,7 +1279,7 @@ An open card is accepted only when the loop holds his agreement to the issue. Ev
 
 #### `close`
 
-His words. Ends the board. It is refused while a batch is open: wait for its report and landing, or `cancel` it. A local board prints the final `stats` and removes `.minions/`. A shared board records the close, and every later write is refused.
+His words. Ends the board, when he says its line of work is over: what he wanted is landed (and released, if it was to be), or he gives the work up. It is refused while a batch is open: wait for its report and landing, or `cancel` it. A local board prints the final `stats` and removes `.minions/`. A shared board records the close, and every later write is refused.
 
 `minions close [--summary "…"] --words "…"`
 

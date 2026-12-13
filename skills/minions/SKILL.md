@@ -56,7 +56,7 @@ Find yourself here before you act.
 - **worker**, **reviewer**, **lead**, **visit**: agents raised for one batch, one review, one decision, or one look after a batch's pull request. Each follows only the brief its prompt names (`minions brief B<n>`, `brief V<n> --code <code>`, `brief L<n>`; a visit's prompt names `minions visit B<n>`, and it has no agent definition of its own: Driving by hand gives the prompt that raises it), never this skill. None judges its own work, and the lead writes no code.
 - **carrier**: a thread you named as carrying a batch you handed out (`dispatch --carrier`) or a card worked outside a batch (`carry`). It follows the prompt you gave it: a worker's brief for a batch, its own task for a carried card, whose end it or you record with `done`. It never lands, accepts or acts in his name.
 - **engine**: no agent, but the process that raises them ([Leaving it to the engine](<references/Leaving it to the engine.md>)).
-- **someone outside**: a person asked what is not the owner's to answer (`ask --to outside --who "…"`); record the reply with `answer Q<n> "…" --who "…"`.
+- **someone outside**: a person asked what is not the owner's (`ask --to outside --who "…"`); `answer Q<n> "…" --who "…"` records the reply, never as his words.
 
 ## First moves
 
