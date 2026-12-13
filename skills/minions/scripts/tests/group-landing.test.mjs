@@ -44,7 +44,8 @@ function handBatch(e, no, file, text = `${file}\n`, area = `a${no}`) {
 
 const at = (text) => new RegExp(`^\\d\\d:\\d\\d:\\d\\d ${text}$`, 'm');
 const landingChecks = (e) => of(e, 'run').filter((r) => r.check === 'fast' && r.where === 'landing');
-const firstParents = (e, n) => git(e.dir, 'log', '--first-parent', '--format=%s', `-${n}`, 'main').split('\n');
+const firstParents = (e, n, format = '%s') => git(e.dir, 'log', '--first-parent', `--format=${format}`, `-${n}`, 'main').split('\n');
+const landOf = (e, no) => of(e, 'batch.land').find((x) => x.batch === of(e, 'batch.open')[no - 1].id);
 
 test('group landing: with the engine on, workers report while another landing holds the lock, and their three batches land together after one landing check', withEnv({}, async (e) => {
   setup(e);
@@ -74,7 +75,8 @@ test('group landing: with the engine on, workers report while another landing ho
   assert.equal(run.batch, undefined);
   assert.equal(run.group.length, 3);
   assert.equal(git(e.dir, 'rev-parse', 'main'), run.commit);
-  assert.deepEqual(firstParents(e, 3).map((s) => s.match(/^Land (B\d):/)[1]).sort(), ['B1', 'B2', 'B3']);
+  assert.deepEqual(firstParents(e, 3, '%H').sort(), [1, 2, 3].map((no) => landOf(e, no).commit).sort());
+  for (const s of firstParents(e, 3)) assert.match(s, /^Merge branch '[a-z0-9-]+'$/);
   assert.deepEqual(new Set(lands.map((x) => x.commit)).size, 3);
   for (const x of lands) assert.equal(x.checked ?? x.commit, run.commit);
   for (const no of [1, 2, 3]) assert.equal(e.json(['show', String(no)]).column, 'done');
@@ -102,7 +104,7 @@ test('group landing: a red group lands the good batches one at a time and sends 
   assert.match(out, at('B3 landed at [0-9a-f]{7} · fast green .*'));
   assert.deepEqual(['B1', 'B2', 'B3'].map((x) => e.json(['show', x]).state), ['landed', 'back', 'landed']);
   assert.ok(!fs.existsSync(path.join(e.dir, 'broken.txt')));
-  assert.deepEqual(firstParents(e, 2).map((s) => s.match(/^Land (B\d):/)[1]), ['B3', 'B1']);
+  assert.deepEqual(firstParents(e, 2, '%H'), [landOf(e, 3).commit, landOf(e, 1).commit]);
 }));
 
 test('group landing: a batch that conflicts with one before it stays out of the group; the others land together and it goes back with the conflict', withEnv({}, (e) => {

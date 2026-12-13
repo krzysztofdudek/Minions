@@ -4,7 +4,7 @@ import { unheldWaits, unshownWaits } from './waits.mjs';
 import { NEXT } from './store.mjs';
 import { git, dirtyFiles, revParse, isAncestor } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
-import { targetOf, startOf, criteriaChanged, wordingChanged, mergeInLine, orphanText, keptBranch, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText } from './batches.mjs';
+import { targetOf, startOf, criteriaChanged, wordingChanged, mergeInLine, orphanText, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText, deliversPr } from './batches.mjs';
 import { probesDir, runLine, substitute, verdictWord, probeBox, probeContainer, commandInContainer } from './runs.mjs';
 import { reviewProbeFolder, showsFault, repairLines } from './probes.mjs';
 import { probeRoot } from './carried.mjs';
@@ -17,7 +17,7 @@ import { reviewerRuns, stallText, staleByHand } from './engine.mjs';
 import { cut, short, plural, Refusal, quote } from './util.mjs';
 import { inboxPath } from './input.mjs';
 import { CHANGELOG, GROUPS_TEXT, changelogText, hasChangelog } from './changelog.mjs';
-import { plainHowLine, ownerSample, strangerHow } from './plain.mjs';
+import { plainHowLine, ownerSample, strangerHow, NO_TRACE } from './plain.mjs';
 import { questionReading, writeUpOwed, TOLD_PARTS } from './sift.mjs';
 import { PARTS_TEXT, WHOSE_HOW, askCommand, splitOption } from './asked.mjs';
 import { driftEntries } from './drift.mjs';
@@ -299,7 +299,7 @@ export function workerBrief(ctx, batch) {
   if (batch.here) where = `Work in ${batch.worktree}, on the branch that is checked out.`;
   else if (batch.bring && !batch.worktree) where = `It waits for its worker's checkout: a worktree on a branch of its own from ${from}.`;
   out.push(`You carry batch B${batch.no} on the board "${goal}". ${where} Do what the cards say and nothing else.`);
-  if (batch.result === 'show') out.push(`Result: show, not merged: commit your work; the tool keeps it on the branch ${keptBranch(b, batch)} for someone who is not you to look at, and merges nothing into ${b.branchOf(batch.repo ?? null)}. Hand in at least one exhibit, or an address to look at in "links".`);
+  if (batch.result === 'show') out.push(`Result: show, not merged: commit your work; the tool keeps it on a branch of its own for someone who is not you to look at, and merges nothing into ${b.branchOf(batch.repo ?? null)}. Hand in at least one exhibit, or an address to look at in "links".`);
   else if (batch.result === 'record') out.push(`Result: record only: nothing you commit lands, and no commit is expected. Hand in a document ("doc" of a card in the report, markdown), an exhibit or a found card.`);
   const catchUp = catchUpOf(ctx, batch);
   section(out, 'Catch up first', catchUp ? [catchUpText(ctx, batch, catchUp)] : []);
@@ -384,13 +384,17 @@ export function workerBrief(ctx, batch) {
   const logged = (batch.result ?? 'merge') === 'merge' && hasChangelog(batch.worktree ?? ctx.repoDir(batch.repo ?? null, { quiet: true }));
   const logPart = logged ? ', "changelog": {"group": "fixed", "line": "…"}' : '';
   const example = cards.length > 1 ? `{"${n1}": {"state": "done", "proof": "…"${docPart}${logPart}}, "${cards[1].no}": "done"}` : `{"${n1}": {"state": "done", "proof": "…"${docPart}${logPart}}}`;
+  const inGit = !!ctx.repoDir(batch.repo ?? null, { quiet: true });
+  const landsCommit = inGit && (batch.result ?? 'merge') === 'merge' && !batch.here && !deliversPr(b, batch.repo ?? null) && b.config.joinOf(batch.repo ?? null) !== 'ff';
+  const several = inGit && cards.length > 1;
   const standing = replaceable(b, batch);
   const own = ownProbes(b, batch);
   const twinHow = `write its twin, one command that exits 1 at a commit before the fix it guards and green on your tip, its files outside your checkout, written in ${path.join(probesDir(ctx.root), twinFolder(batch))}${path.sep} and named in the command as {probes}/${twinFolder(batch)}/<its file name>. List it under "probe_twins" as {replaces: "P<n>", cmd, files: [<their paths>], at: <that commit>, why}; the tool retires the old one when the batch lands.`;
   const seeing = batch.result === 'show' || cards.some((c) => c.criteria.some((cr) => cr.by === 'see'));
   let k = 3;
   out.push('', '## How you work',
-    `1. Commit as you go. Start each commit with the card number: "${n1}: <what changed>". The number goes in the commit subject only, never into a file you commit. Never use \`git stash\`: commit instead.`,
+    `1. Commit as you go, each message by the repository's own rules. Never use \`git stash\`.`,
+    `   ${NO_TRACE}`,
     `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records its output. A red run: fix the cause. Never weaken, skip or delete a test or a check to get green, except a test that asserts behaviour your cards deliberately change: rewrite it to assert the new behaviour in this batch, and list it in the report under "test_rewrites" as {test, file, old, new}. Any other test that is wrong stays as it is, and the report says so.`,
     ...(standing.length ? [`   The same for a standing probe whose act your cards deliberately change: ${twinHow} Never touch a probe your cards do not change.`] : []),
     ...(own.length ? [`   A probe of your own cards (${own.map((p) => `P${p.no}`).join(' ')}) must pass. Replace one only when the probe itself is faulty or cannot pass as written, never because your work does not pass it: ${standing.length ? 'its twin is written, listed and proved the same way.' : twinHow} The twin guards the same act, never less, and "why" says what is wrong with the old one. A reviewer judges it before the batch lands, whatever the class of its cards. When the twin is all a card needs, report without a commit. A check that would guard less, or none in its place, is the owner's to decide: report the card stuck.`] : []),
@@ -406,12 +410,15 @@ export function workerBrief(ctx, batch) {
     inboxFile(ctx, `B${batch.first}`),
     '',
     `{"cards": ${example},`,
+    ...(landsCommit ? [' "landing_message": "the landing commit\'s message, by the repository\'s rules",'] : []),
+    ...(several ? [` "commits": {"${n1}": ["<commit>", …], "${cards[1].no}": ["<commit>", …]},`] : []),
     ' "not_covered": "what your proof does not show",',
     ' "found": [{"title": "…", "plain": "…", "why": "…", "kind": "defect", "difficulty": "…"}],',
     ` "exhibits": [{"card": ${JSON.stringify(n1)}, "path": "…", "caption": "…"}],`,
     ...(batch.result === 'show' ? [' "links": ["<an address to look at>"],'] : []),
     ' "notes": {"<area>": "3-5 lines, 600 characters max: where things are, traps, how to test"}}',
     '',
+    ...(several ? ['"commits" says which card each commit serves, also a card you report stuck or leave out; a commit you name for no card serves every card you report done.', ''] : []),
     `Then run: ${ctx.cmd(`report B${batch.no}`)}`,
     '',
     `${k++}. The tool answers: landed, waiting for a review, or back with the reason: fix and report again. Your last message is the tool's last answer line and nothing else.`);
@@ -445,7 +452,8 @@ export function visitBrief(ctx, batch) {
   out.push('', '## How you visit',
     '1. Look once, with your own means on the forge: the required gates, the remarks not resolved, and whether the forge lets it be merged now.',
     `2. Not open yet: push ${batch.branch}, open the pull request into ${base}, its title and description written by the repository's own rules (its guide, its templates, the rules of this machine), and record it: ${ctx.cmd(`pr B${n} <address>`)}`,
-    `3. A gate red, or a card joined since the last report: fix it here, commit (the message starts with the card number), push, and report again with every card of the batch, as ${ctx.cmd(`brief B${n}`)} says in its rules 6 and 7.`,
+    `   ${NO_TRACE}`,
+    `3. A gate red, or a card joined since the last report: fix it here, commit (the message by the repository's own rules), push, and report again with every card of the batch, as ${ctx.cmd(`brief B${n}`)} says in its rules 6 and 7.`,
     `4. Each remark not filed yet, once, with its address: a change it asks for that you would make goes on the board, where it joins this pull request when the owner lets it in: ${ctx.cmd(`add "<title>" --plain "…" --c "…" --from B${n} --remark <address>`)}; anything else is one question in five parts, the answer you propose being the option you recommend, and his to answer: ${ownerAsk(ctx, `--meanwhile <n>|--nothing-waits --from B${n} --remark <address>`, '<what the person asks>?')}`,
     '5. Never write under the pull request: no comment, reply, review, resolved or closed thread, and no closing of the pull request. The owner answers people.',
     worker && hold
@@ -654,6 +662,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
       `2. Look first at what was only said: the proof lines and the [see] criteria.${cards.some((c) => c.changelog) || hasChangelog(reviewCheckout(ctx, review)) ? ` Judge each card's changelog line by the changelog rules: one idea in the user's terms, true of what landed, in the right group. A change a user meets with no line, or a line for one nobody notices, is a finding with "blocks": false.` : ''}`,
       `3. Hunt for what the proof does not show, inside What you check. Write small probes of your own and run them. A probe is one command that exits 1 while the defect exists, and with another code when it cannot look. Keep probe files under ${path.join(probesDir(ctx.root), folder)}${path.sep} and name them in the command as {probes}/${folder}/<file>.`,
       rule4,
+      `   A sign of the board written into the repository (Minions, a board label, a card number) is a finding, unless it is Minions itself.`,
       `5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. File only what a person using the product would plausibly hit, never a case that happens once a year to one in a thousand.${known.length ? ' Do not report again what stands under Known already.' : ''}`,
     );
   }

@@ -9,6 +9,7 @@ import { proposeChange, waitsAsProposal, replayArgv, touchOf, touchLines, counts
 import { linesText, copyOf } from './sources.mjs';
 import { proposalSay } from './foryou.mjs';
 import { git } from './git.mjs';
+import { servesOf } from './traces.mjs';
 import { deliveryJson } from './cmd-board.mjs';
 import { cmdExport, cmdImport } from './reqfiles.mjs';
 
@@ -421,7 +422,7 @@ function testsWords(d) {
   return ` · no test of its own: ${nos(untested)}${suite.length ? ` (proven by the whole suite only: ${nos(suite)})` : ''}`;
 }
 
-// The places of a requirement: the files changed by the commits of the cards that delivered it. A commit belongs to each card whose number starts its subject or one of its "; " parts, as a commit that serves two cards does; a merge belongs to no card.
+// The places of a requirement: the files changed by the commits of the cards that delivered it. A commit belongs to each card the record says it serves, and to each card whose number starts its subject or one of its "; " parts, as commits made before the record kept that say.
 export function placesOf(ctx, r) {
   const b = ctx.board();
   const p = placesWith(b, r, deliverersOf(b).get(r.id) ?? [], logsOf(ctx));
@@ -441,14 +442,14 @@ function deliverersOf(b) {
   return out;
 }
 
-function logsOf(ctx, at = new Map()) {
+function logsOf(ctx, at = new Map(), landing = null) {
   const b = ctx.board();
   const kept = new Map();
   return (repo) => {
     const key = repo ?? null;
     if (!kept.has(key)) {
       const dir = ctx.repoDir(key, { quiet: true });
-      kept.set(key, dir ? filesByNumber(dir, at.get(key) ?? b.branchOf(key)) : null);
+      kept.set(key, dir ? filesByCard(b, key, dir, at.get(key) ?? b.branchOf(key), landing) : null);
     }
     return kept.get(key);
   };
@@ -476,12 +477,12 @@ function placesWith(b, r, delivered, logs) {
 }
 
 // A requirement the change's own cards came from is left out: their landing counts in its proof already.
-export function reachedRequirements(ctx, { repo = null, cards = [], files = null, at = null }) {
+export function reachedRequirements(ctx, { repo = null, cards = [], files = null, at = null, batch = null }) {
   const b = ctx.board();
   const reqs = [...b.cards.values()].filter((c) => c.kind === 'requirement' && b.column(c) === 'delivered' && !b.requirementState(c).holds);
   if (!reqs.length) return [];
   const own = new Set(cards.flatMap((c) => [...b.lineage(c)]));
-  const logs = logsOf(ctx, at ? new Map([[repo ?? null, at]]) : new Map());
+  const logs = logsOf(ctx, at ? new Map([[repo ?? null, at]]) : new Map(), batch);
   let changed = files;
   if (!changed) {
     const byNo = logs(repo) ?? new Map();
@@ -501,6 +502,37 @@ export function reachedRequirements(ctx, { repo = null, cards = [], files = null
     if (hit.length) out.push({ card: r, files: hit, none: false });
   }
   return out;
+}
+
+// the files of each card's commits: those the record keeps for the batches that landed, and the one landing now; for a card with none kept, those whose subject starts with its number
+function filesByCard(b, repo, dir, branch, landing) {
+  const byNo = filesByNumber(dir, branch);
+  const shas = new Map();
+  for (const x of b.batches.values()) {
+    if ((x.repo ?? null) !== (repo ?? null)) continue;
+    if (x.id !== landing?.id && (!x.landed?.commit || x.reverted)) continue;
+    for (const [sha, ids] of servesOf(x)) {
+      for (const id of ids) {
+        const c = b.cards.get(id);
+        if (!c) continue;
+        if (!shas.has(Number(c.no))) shas.set(Number(c.no), new Set());
+        shas.get(Number(c.no)).add(sha);
+      }
+    }
+  }
+  if (!shas.size) return byNo;
+  const all = [...new Set([...shas.values()].flatMap((x) => [...x]))];
+  const files = new Map();
+  for (let i = 0; i < all.length; i += 400) {
+    const r = git(dir, ['log', '--no-walk=unsorted', '--ignore-missing', '--format=%x1e%H', '--name-only', ...all.slice(i, i + 400), '--'], { allowFail: true });
+    if (!r.ok) continue;
+    for (const rec of r.out.split('\x1e').slice(1)) {
+      const [sha, ...names] = rec.split('\n');
+      files.set(sha.trim(), names.filter(Boolean));
+    }
+  }
+  for (const [no, set] of shas) byNo.set(no, new Set([...(byNo.get(no) ?? []), ...[...set].flatMap((sha) => files.get(sha) ?? [])]));
+  return byNo;
 }
 
 function filesByNumber(dir, branch) {
