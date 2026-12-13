@@ -122,3 +122,32 @@ test('add --probe in a checkout with no dev container runs the probe at once, as
   const run = e.events().find((x) => x.do === 'run' && x.id === filed.run);
   assert.equal(run?.exit, 1, 'the probe was run at once and showed its fault');
 }));
+
+test('a check that is not a probe, in a checkout with a dev container, starts no dev container, and its command runs as before', { skip: SKIP }, withEnv({}, (e) => {
+  commitFile(e.dir, '.devcontainer/devcontainer.json', '{ "name": "check" }\n', 'a dev container for the checkout');
+  const board = path.join(e.base, 'board');
+  const mark = path.join(e.base, 'check-ran.txt');
+  const chk = script(e, 'mark.mjs', `import fs from "node:fs";\nfs.writeFileSync(${JSON.stringify(mark)}, "ran\\n");\n`);
+  e.ok(['init', 'the goal of the board', '--words', 'go', '--root', board, '--check', `fast=${chk}`]);
+  const stub = stubs(e);
+  const r = tool(e, ['run', 'fast', '--root', board], stub);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(fs.readFileSync(mark, 'utf8'), 'ran\n', 'the check ran as before');
+  assert.deepEqual(containerCalls(stub), [], 'the check started no dev container and no Docker process');
+}));
+
+test('the first probe in a checkout whose check ran brings its dev container up, and filing that probe starts none', { skip: SKIP }, withEnv({}, (e) => {
+  commitFile(e.dir, '.devcontainer/devcontainer.json', '{ "name": "check" }\n', 'a dev container for the checkout');
+  setup(e);
+  const stub = stubs(e);
+  const checked = tool(e, ['run', 'fast'], stub);
+  assert.equal(checked.status, 0, checked.stderr);
+  assert.deepEqual(containerCalls(stub), [], 'the check started no dev container');
+  const added = tool(e, ['add', 'guarded', '--c', 'works', '--area', 'g', '--probe', probeScript(e, 'p.mjs', FAULT), '--words', 'w'], stub);
+  assert.equal(added.status, 0, added.stderr);
+  assert.match(added.stdout, /^P1 registered with no run yet: /m);
+  assert.deepEqual(containerCalls(stub), [], 'filing the probe started no dev container');
+  const r = tool(e, ['probe', '1'], stub);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(containerCalls(stub).includes(`devcontainer up --workspace-folder ${e.dir}`), containerCalls(stub).join('\n'));
+}));

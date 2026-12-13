@@ -60,7 +60,7 @@ Find yourself here before you act.
 
 ## First moves
 
-- **A board exists** (the session start printed it, or `.minions/` is in the checkout): run `minions next`. It prints the state and the moves, each with its command. After a compaction run it again before anything else (the record is the state, your summary is not), start `minions owner --wait` again, open again the part of what you were doing, and see which helpers were at work (`minions list agents`, `minions health stalled`): leave a running one alone, record one that ended silently with `ended`, and while the engine is off take a stalled batch over (`minions takeover`).
+- **A board exists** (the session start printed it, or `.minions/` is in the checkout): run `minions next`. It prints the state and the moves, each with its command. After a compaction run it again before anything else (the record is the state, your summary is not), start `minions watch` again, open again the part of what you were doing, and see which helpers were at work (`minions list agents`, `minions health stalled`): leave a running one alone, record one that ended silently with `ended`, and while the engine is off take a stalled batch over (`minions takeover`).
 - **No board yet:** open Starting a board in [Shaping the board](<references/Shaping the board.md>).
 
 In Claude Code the tool is `minions`. Elsewhere the session start printed its full command; without one it is `node <this skill's folder>/scripts/minions.mjs`.
@@ -106,14 +106,14 @@ When one sentence could be a rule or a task, or an idea or a task, ask: that cho
 | He means | Signs | What happens |
 |---|---|---|
 | a soft stop | a plain "stop", "hold on", "stop the agents" | `minions stop --words "…"`: nothing new starts; every agent commits at its next safe point and ends |
-| a hard stop | "stop now", "at once", "kill them" | `minions stop --hard --words "…"`: every agent ends at once, as far as T3 allows. Checkouts and work stay |
+| a hard stop | "stop now", "at once", "kill them" | `minions stop --hard --words "…"`: every agent ends at once; checkouts and work stay |
 | a start | "go on", "resume", "start again" | `minions start --words "…"`: each stopped agent goes on in its own thread |
 
 Turning the engine off is none of these: running agents finish.
 
 **Place.** The board has a small vocabulary that is his: tags and their families, areas and rules.
 
-1. Look at what exists: `minions list tags`, `minions list areas`, `minions list decisions`. Put a thing beside its neighbours. A tag may have a family before a colon, such as `release:0.3.0`, `epic:plan` or `client:jb`, and `list tags` groups them by it. When the talk turns to a tag or an area, run `minions rules tag:<t>` (or `area:<a>`) before you answer: it prints every rule that holds there.
+1. Look at what exists: `minions list tags`, `minions list areas`, `minions list decisions`. Put a thing beside its neighbours. When the talk turns to a tag or an area, run `minions rules tag:<t>` (or `area:<a>`) before you answer: it prints every rule that holds there.
 2. The conversation has a subject. What he says while you talk about a tag goes under that tag, unless he says otherwise.
 3. Putting a thing not yet accepted under a tag that exists is your move. A new tag is his decision: propose it with a name, in a family the board has when one fits, and ask. The tool refuses a new tag without his words. A tag he closes as a whole, such as a release, gets a title and closing criteria: `minions tag release:<version> --c "…" --words "<his words>"`. Closing ends the rules hung on it: show them to him first (step 5 of [Cutting a release](<references/Cutting a release.md>)).
 4. A rule gets the narrowest scope that fits what you were talking about: this card, this tag, this area. The whole board only when he said "everywhere" or plainly meant all the work. "Always" alone does not widen it. When a new rule contradicts one in force, show him both and ask which holds.
@@ -131,7 +131,7 @@ One question at a time, with your default. A question never stops the work. Neve
 
 ## Asking the owner
 
-- **Hear of what waits on him as it comes.** Keep `minions owner --wait` running in the background (one per machine; the first run prints everything that waits). It ends when something new waits on him and prints it once. Tell him each one in the chat as its own topic, with the option you recommend; record his answer, then start the wait again.
+- **Watch with the one watch every lead runs.** Run `minions watch` in the background, one per machine. It ends when something new stands and prints each once with what he agreed the lead does with it, act alone or tell him: do that. With nothing agreed, tell him and ask which from now on ([The commands](<references/The commands.md>) under `watch`). Tell him each thing that waits on him as its own topic, with your pick; record his answer; start the watch again.
 - **One decision at a time.** A message to him holds at most one open question.
 - **Relay a recorded question whole**, in its five parts as `minions owner` prints them (the question, what he needs to know, the options and where each leads, the one you recommend and why, what happens meanwhile), with what there is to look at; never a count or a list of kinds in its place.
 - **Record his answer** with his words and the option he picked: `minions answer Q<n> "<answer>" --pick <n> --words "<his exact words>"`; without `--pick` when he picked none.

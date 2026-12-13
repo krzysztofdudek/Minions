@@ -18,7 +18,7 @@ You are a session of the owner's beside the board: a daily pass over a tracker, 
 | the plan in the whole order, and what changed in it since the start of today | `minions plan [--by <family or level>,…] [--tag <tag>] [--done]` (such as `--by release,area`) · `minions plan --changes` |
 | one card, what it came from, its document | `minions show <card>` · `show <card> --tree` · `show <card> --doc` · `list cards --from <card>` |
 
-`minions next` and `minions owner` only read too. The moves they print are the console's. Never run `minions owner --wait`: there is one per machine, and it is the console's.
+`minions next` and `minions owner` only read too. The moves they print are the console's. Never run `minions watch` or `minions owner --wait`: there is one per machine, and it is the lead's.
 
 An analysis session that hands a plan back to him follows the same rules as the console in Shaping a plan with him, in [Shaping the board](<Shaping the board.md>): it reads `minions plan --changes` before it answers and replies as that section says.
 

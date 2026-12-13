@@ -13,7 +13,7 @@ import { Refusal, realpath, cut, short, ensureDir, plural, insidePath, samePath 
 import { liveAgent } from './moves.mjs';
 import { boardFolder } from './health.mjs';
 import { reviewersClear, debtFlags, flagAuthors, flagBatches, flagSettled, unjudgedItems } from './flags.mjs';
-import { protection, ownChecks } from './batches.mjs';
+import { protection, protectRules, ownChecks } from './batches.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { breaksOf } from './breaks.mjs';
 import { proposes, branchOf, sameProposal, proposalLines, prunedOf, pruningOf, knockEvent, knockLine } from './proposals.mjs';
@@ -131,7 +131,7 @@ export function openReview(ctx, batch, { reviewer, model, engine = false } = {})
 function batchFlags(ctx, batch, dir) {
   const b = ctx.board();
   const whole = batch.base && batch.tip && !b.broughtNothing(batch) ? scopeFrom(dir, batch.base, batch.tip, b.target ? targetOf(b, batch.repo ?? null) : null) : null;
-  const items = whole ? protection(dir, whole.from, batch.tip, b.config.get('land.size')).items : [];
+  const items = whole ? protection(dir, whole.from, batch.tip, b.config.get('land.size'), protectRules(b.config)).items : [];
   items.push(...ownChecks(b, batch));
   if (b.markersWaiting(batch)) items.push(`conflict markers in ${batch.lastBack.detail}, which sent it back`);
   const repairs = batchRepairFlags(ctx, batch);

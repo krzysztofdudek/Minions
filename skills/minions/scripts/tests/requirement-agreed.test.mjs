@@ -192,3 +192,22 @@ test('the one who declared a card done does not confirm it holds to a requiremen
   assert.match(e.ok(['show', '2']), /^built to the earlier text of requirement 1/m);
   e.ok(['confirm', '2', '--note', 'the rate shows', '--by', 'tester']);
 }));
+
+test('a delivered requirement made stale by a change above and agreed again with its own text unchanged stays delivered; agreed again with a new text it waits for a new tick', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'invoices are right', '--kind', 'requirement', '--plain', 'Every invoice adds up.', '--words', 'agreed']);
+  e.ok(['add', 'the total adds the lines', '--kind', 'requirement', '--from', '1', '--plain', 'The total is the sum of the lines.', '--words', 'agreed']);
+  e.ok(['tick', '2', '--words', 'it is delivered, I checked the invoices']);
+  e.ok(['edit', '1', '--plain', 'Every document adds up.', '--words', 'every document adds up']);
+  assert.match(e.ok(['show', '2']), /^requirement: stale · /m);
+  e.ok(['accept', '2', '--words', 'still true']);
+  assert.match(e.ok(['show', '2']), /^delivered · /m);
+  assert.match(e.ok(['show', '2']), /^requirement: delivered · by the owner's tick on /m);
+
+  e.ok(['edit', '1', '--plain', 'Every invoice adds up again.', '--words', 'back to invoices']);
+  e.ok(['edit', '2', '--plain', 'The total is the sum of the lines, taxes included.']);
+  e.ok(['accept', '2', '--words', 'agreed with taxes']);
+  assert.match(e.ok(['show', '2']), /^agreed · /m, 'a new text agreed again waits for a new tick');
+  e.ok(['tick', '2', '--words', 'checked again']);
+  assert.match(e.ok(['show', '2']), /^delivered · /m);
+}));

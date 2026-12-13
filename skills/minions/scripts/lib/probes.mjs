@@ -1,8 +1,9 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { NEXT, localDir } from './store.mjs';
 import { splitId } from './ids.mjs';
-import { runCommand, runTogether, probesDir, probeBox, CONTAINER_WAITS } from './runs.mjs';
+import { runCommand, runTogether, probesDir, probeBox, probeContainer, probeNotRun, containerNote, CONTAINER_WAITS } from './runs.mjs';
 import { topLevel, commonDir } from './git.mjs';
 import { Refusal, sha256File, samePath, insidePath, ensureDir, cut, waitForCalm } from './util.mjs';
 import { probeRoot, holdsFile } from './carried.mjs';
@@ -22,7 +23,7 @@ export function showsFault(run) {
 }
 
 export function unrunText(run) {
-  if (run.waits) return CONTAINER_WAITS;
+  if (probeNotRun(run)) return containerNote(run);
   if (run.tampered) return `a file of it changed (${run.tampered})`;
   if (run.uncaught) return 'it stops on an error it does not catch: only a probe\'s own exit 1 shows its fault, and an error it does not catch says it could not run';
   return `it exits ${run.exit}, not 1: a probe exits 1 to show its fault, and any other failure says it could not run`;
@@ -370,9 +371,9 @@ export function probeCheckout(ctx, card) {
   return ctx.root;
 }
 
-export function runsInContainer(root, cmd, dir) {
+export function runsInContainer(root, cmd, dir, container = true) {
   if (process.platform === 'win32') return false;
-  return !!probeBox(root, runsFromBoardRoot(cmd) ? root : dir, probesDir(root));
+  return !!probeBox(root, runsFromBoardRoot(cmd) ? root : dir, probesDir(root), { container });
 }
 
 // a twin or an unproven probe does not wait for a first run: its red-before is judged by its batch, or by reading it
@@ -449,7 +450,7 @@ export function runWaitingProbes(ctx, wanted = () => true, opts = {}) {
     } catch {
       continue;
     }
-    if (ctx.board().paused && probeBox(ctx.root, probeCwd(ctx, probe.cmd, dir), probeRoot(ctx.root, probe))) {
+    if (ctx.board().paused && probeBox(ctx.root, probeCwd(ctx, probe.cmd, dir), probeRoot(ctx.root, probe), { container: probeContainer(ctx) })) {
       ran.push({ card, probe, run: null });
       continue;
     }
@@ -460,7 +461,7 @@ export function runWaitingProbes(ctx, wanted = () => true, opts = {}) {
     if (!run) return `P${probe.no} of card ${card.no}: ${CONTAINER_WAITS}`;
     const nb = ctx.board();
     const green = run.exit === 0 && !run.tampered;
-    return `P${probe.no} of card ${card.no} on ${nb.branchOf(card.repo ?? null)}: ${green ? 'green' : 'RED'} (R${run.no}) · card ${card.no} is in ${nb.column(nb.cards.get(card.id))}`;
+    return `P${probe.no} of card ${card.no} on ${nb.branchOf(card.repo ?? null)}: ${green ? 'green' : probeNotRun(run) ? 'not run' : 'RED'} (R${run.no}) · card ${card.no} is in ${nb.column(nb.cards.get(card.id))}`;
   });
 }
 
@@ -599,11 +600,41 @@ function retireWay(ctx, probe) {
   return `do: have the owner retire it with his words, ${ctx.cmd(`probe retire P${probe.no} --words "<the owner's exact words>" --why "…"`)}, then register the check again as a new probe`;
 }
 
+// A command may name a file of the board's folder through the home folder ($HOME/…, ${HOME}/…, ~/… or the home folder written out); such a name is the same file as the one written in full.
+function homeNamePattern(root) {
+  const home = os.homedir();
+  const rel = path.relative(home, probesDir(root)).split(path.sep).join('/');
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return null;
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![^\\s"'=:(<>|;&])(?:\\$\\{HOME\\}|\\$HOME|~|${esc(home)})/${esc(rel)}/([^\\s"']+)`, 'g');
+}
+
+function homeNamedFiles(root, cmd) {
+  const re = homeNamePattern(root);
+  if (!re) return [];
+  const dir = probesDir(root);
+  const out = [];
+  for (const m of String(cmd).matchAll(re)) {
+    const rel = path.posix.normalize(m[1]);
+    const file = path.join(dir, ...rel.split('/'));
+    if (out.some((f) => f.path === rel) || !fs.existsSync(file) || !fs.statSync(file).isFile()) continue;
+    out.push({ path: rel, sha256: sha256File(file) });
+  }
+  return out;
+}
+
+function homeNamesRewritten(root, cmd, from, to) {
+  const re = homeNamePattern(root);
+  if (!re) return cmd;
+  return String(cmd).replace(re, (all, name) => (path.posix.normalize(name) === from ? `{probes}/${to}` : all));
+}
+
 export function moveProbe(ctx, probe, text) {
   const b = ctx.board();
   const card = b.cards.get(probe.card);
   if (card) refuseOwnWorker(b, card, ctx.who.by);
-  const files = probe.files ?? [];
+  const recorded = probe.files ?? [];
+  const files = recorded.length ? recorded : homeNamedFiles(ctx.root, probe.cmd);
   if (!files.length) throw new Refusal(`P${probe.no} names no file of the board's folder: there is nothing to move; nothing is recorded`, ctx.cmd('probes'));
   if (files.length > 1) throw new Refusal(`P${probe.no} names ${files.length} files of the board's folder: a move carries one script, and the others would stay where they are; nothing is recorded`, retireWay(ctx, probe));
   const [from] = files;
@@ -613,7 +644,7 @@ export function moveProbe(ctx, probe, text) {
   const file = path.join(probesDir(ctx.root), ...rel.split('/'));
   if (!fs.existsSync(file) || !fs.statSync(file).isFile()) throw new Refusal(`there is no file at {probes}/${rel}: a move needs the script at its new path first; nothing is recorded`, `do: move the script to ${file}, then move the probe again`);
   if (sha256File(file) !== from.sha256) throw new Refusal(`the file at {probes}/${rel} holds other text than P${probe.no} was recorded with: a move keeps the check as it is, and a changed check goes through retirement; nothing is recorded`, retireWay(ctx, probe));
-  const cmd = String(probe.cmd).replace(PROBE_TOKEN, (all, name) => (path.posix.normalize(name.split('\\').join('/')) === from.path ? `{probes}/${rel}` : all));
+  const cmd = homeNamesRewritten(ctx.root, String(probe.cmd).replace(PROBE_TOKEN, (all, name) => (path.posix.normalize(name.split('\\').join('/')) === from.path ? `{probes}/${rel}` : all)), from.path, rel);
   const named = probeFiles(ctx.root, cmd);
   if (named.length !== 1 || named[0].path !== rel || named[0].sha256 !== from.sha256) throw new Refusal(`the file at {probes}/${rel} brings other files of the board's folder with it: P${probe.no} would name more than one file; nothing is recorded`, retireWay(ctx, probe));
   ctx.append([{ do: 'probe.move', probe: probe.id, from: from.path, to: rel, cmd }]);

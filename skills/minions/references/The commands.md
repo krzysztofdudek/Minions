@@ -115,13 +115,27 @@ Anyone. Reads back from the record what a sentence of the owner put on the board
 - `--all`: every sentence recorded since the start of today, the oldest first, each with the cards, rules and changes it made.
 - `--ref <system>:<key>…`: for each outside reference, the cards filed for it in any column (dropped included), or `none filed`. Use it before filing from outside, to avoid a second card.
 
+#### `watch`
+
+Console, or whoever leads the board (a lead thread, the lead of another loop); `react` takes his words. The one watch every lead runs, in the background: it ends when something new stands and prints each once on this machine, with the reaction he agreed for it on this board. The events: `owner` (each item that waits on him, as `owner --wait` prints it), `stuck` (a card reported stuck, or a batch with no sign of work for `stale` minutes), `red` (a gate red on the target), `board` (a card another board reported on) and `delivery` (the remote not answering, a push failed or refused, a CI red or that cannot be followed). Under each it prints `the lead acts on it alone`, `the lead tells the owner`, or, with nothing agreed, to tell him and ask which from now on. One per machine: a newer watch replaces an older one, which ends saying so. In T3 Code, pass the background task's id to `t3_background_wait`.
+
+```
+minions watch [--for <minutes>]
+minions watch events
+minions watch react <event> act|tell --words "…"
+```
+
+- `--for <minutes>`: with nothing new for that long it ends and says how to start it again; the next run prints what came meanwhile. Default 25, below the half hour after which agent hosts stop a command left in the background.
+- `events`: lists each event, what it covers and the reaction agreed for it on this board, with the command that agrees one.
+- `react <event> act|tell`: his choice of what the lead does when the watch sees that event, act on it alone or tell him. It is recorded as a decision of the board for the lead and replaces the reaction agreed before.
+
 #### `owner`
 
 Anyone. Prints the owner's digest: what waits on him (questions, pull requests to merge, ideas with a plain line, his own tasks), what whoever leads the board must still write up for him, what he only reads, and his words since the start of today.
 
 `minions owner [--wait] [--period day|week|all]`
 
-- `--wait`: the console's alone, one per machine. Prints only the items of `waiting on you`, each once. It waits until one is new on this machine, prints it and ends; with nothing new it prints nothing and keeps waiting. A newer `owner --wait` on the machine replaces an older one.
+- `--wait`: one per machine; the console keeps `watch` running instead, which carries these items too. Prints only the items of `waiting on you`, each once. It waits until one is new on this machine, prints it and ends; with nothing new it prints nothing and keeps waiting. A newer `owner --wait` on the machine replaces an older one.
 - `--period day|week|all`: how far back the part `decided without you` reaches: the last 24 hours (the default), the last 7 days, or all.
 
 #### `health`

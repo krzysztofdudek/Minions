@@ -28,9 +28,12 @@ const FIXED = {
   'land.probes': { values: ['all', 'batch'] },
   'probes.when': { type: 'when' },
   'probes.recent': { def: 50, type: 'int', min: 1 },
+  'probes.container': { def: true, type: 'bool' },
   'twins.unproven': { def: null, type: 'tags' },
   'land.auto': { def: true, type: 'bool' },
   'land.size': { def: 1048576, type: 'int' },
+  'protect.paths': { type: 'globs' },
+  'protect.skips': { type: 'markers' },
   'land.parallel': { def: 4, type: 'int' },
   deliver: { def: 'local', values: ['local', 'pr'] },
   'deliver.remote': { def: 'origin' },
@@ -153,6 +156,16 @@ export function parseValue(key, raw) {
     const problem = list.map((t) => tagProblem(t)).find(Boolean);
     if (problem) return { error: `${key}: ${problem}` };
     v = [...new Set(list.map((t) => canonTag(t)))];
+  } else if (spec.type === 'globs') {
+    const list = String(raw).split(/[\s,]+/).filter(Boolean);
+    if (!list.length) return { value: null };
+    const bad = list.find((g) => g.startsWith('/') || g.endsWith('/') || g.split('/').includes('..'));
+    if (bad) return { error: `${key} lists paths of the repository, from its top folder and with no slash at either end, such as tests/** or .gitlab-ci.yml: ${bad} is not one` };
+    v = [...new Set(list)];
+  } else if (spec.type === 'markers') {
+    const list = String(raw).split(/[\s,]+/).filter(Boolean);
+    if (!list.length) return { value: null };
+    v = [...new Set(list)];
   } else if (spec.type === 'command') {
     if (raw === 'none' || !String(raw).trim()) return { value: null };
     if (ADDRESS.test(raw) || KEY.test(raw)) return { error: `${key} names a command with no address and no key in it: every setting is kept in the record, which goes where the repository goes; let the command read the address and the key from its own environment` };

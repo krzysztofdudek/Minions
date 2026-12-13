@@ -29,6 +29,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `checks.<name>.timeout` | `1800` | Seconds before a run is stopped |
 | `checks.<name>.outcomes` | none | How each test's outcome is read after a run: `junit <report file>`, `tap <report file>`, or `command <command>` printing `passed`, `failed` or `skipped`, a space and the test's name, one line per test. The report file is removed once read. Without it a run records no test outcomes, and a requirement cannot be proven by test names |
 | `checks.<name>.only` | none | A command that runs only the tests named to it, with `{tests}` where their names go; used by `run <check> --test "<name>"` |
+| `probes.container` | `true` | Whether the probes of a checkout with a dev container run in that container. `false` runs them on this machine, as a check runs, and brings no container up for them. A probe whose container cannot be brought up does not run: its run says so, and it is neither red nor green |
 | `probes.when` | `5` | When the standing probes run, with the values of `checks.<name>.when`. A batch's own probes and twins run before its landing whatever this says |
 | `probes.recent` | `50` | With `probes.when` a number: how many landings back the sweep looks for the probes to run |
 | `twins.unproven` | none | Tags whose probe twins the tool does not run before landing, neither red before the fix nor green after; the forge's own CI (such as GitHub's) is then their only green, and the reviewer judges each twin by reading it. Once landed it is a standing probe like any other |
@@ -44,6 +45,8 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `mode` | `balanced` | The review preset for the three classes: `fast`, `balanced`, `strict`. `minions mode <preset>` sets it |
 | `review.routine`, `review.standard`, `review.critical` | from `mode` | `none`, `checkpoint` (reviewed later with the debt) or `before` (reviewed before it lands); overrides the preset for that class |
 | `review.clears` | `false` | A reviewer may clear, with a reason, any protection flag its review lists (a test line deleted or skipped, a large or binary file, a new standing check, a probe retired or changed in place, conflict markers), or answer `doubt`, which raises a lead call; off, only his `fine` clears them |
+| `protect.paths` | none | The paths that count as tests and CI settings for a protection change: globs from the top of the repository, separated by spaces or commas (`*` part of a name, `**` any folders, `?` one character; a name with no slash, such as `.gitlab-ci.yml`, matches at any depth). Set, they replace the tool's default paths |
+| `protect.skips` | none | The markers that count as a skipped test in those paths: literal text separated by spaces or commas, such as `.skip( xit( @pytest.mark.skip`; a marker that starts with a letter must begin a word, so `xit(` does not match `exit(`. Set, they replace the default markers |
 | `checkpoint.cards` | `15` | Landed cards not yet reviewed that start a debt review |
 | `checkpoint.lines` | `2000` | Changed lines not yet reviewed that start a debt review |
 | `checkpoint.look` | `1440` | How long a `[see]` criterion may wait for a look before a debt review starts |

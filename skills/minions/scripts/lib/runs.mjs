@@ -84,14 +84,35 @@ function relativeTo(parent, child) {
   return rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel) ? null : rel;
 }
 
-export function probeBox(root, dir, probes = probesDir(root), { inside = fs.existsSync('/.dockerenv') } = {}) {
-  if (inside || !dir) return null;
+export function probeBox(root, dir, probes = probesDir(root), { inside = fs.existsSync('/.dockerenv'), container = true } = {}) {
+  if (!container || inside || !dir) return null;
   const top = realFolder(topLevel(dir));
   if (!top || !(fs.existsSync(path.join(top, '.devcontainer', 'devcontainer.json')) || fs.existsSync(path.join(top, '.devcontainer.json')))) return null;
   const folders = [...new Set([root, probes, commonDir(top)].filter(Boolean).map(realFolder))];
   const outside = folders.filter((f) => relativeTo(top, f) === null);
   const mounts = outside.filter((f) => !outside.some((g) => g !== f && relativeTo(g, f) !== null));
   return { top, root: realFolder(root), probes: realFolder(probes), dir: realFolder(dir), mounts };
+}
+
+// whether the board's probes run in the dev container of their checkout: `probes.container`, on unless the owner turned it off
+export function probeContainer(ctx) {
+  return !!ctx.board().config.get('probes.container');
+}
+
+// a probe that did not run for its dev container: it waits for the board's start, or the container could not be brought up
+export function probeNotRun(run) {
+  return run.check === 'probe' && !run.tampered && (!!run.waits || run.exit === CONTAINER_DOWN);
+}
+
+// a run that shows no result: stopped at its time limit, or a probe its dev container kept from running
+export function notRunOf(run) {
+  return run.exit === CUT_OFF || probeNotRun(run);
+}
+
+// the line that says why a probe did not run for its dev container, or null for any other run
+export function containerNote(run) {
+  if (!probeNotRun(run)) return null;
+  return run.waits ? CONTAINER_WAITS : CONTAINER_FAILED;
 }
 
 // the folders outside a checkout that its dev container must hold at their own paths, the ones that exist: the board's root and probes
@@ -137,7 +158,7 @@ export function containerCommand(box, template, env = {}, timeout, tag = randomB
   const into = `devcontainer exec --workspace-folder ${shq(box.top)}`;
   const reap = `${into} sh -c ${shq(REAP)} minions-reap ${shq(tag)} >/dev/null 2>&1`;
   const temp = [`TMPDIR=${work}`, `TMP=${work}`, `TEMP=${work}`].map((kv) => `--remote-env ${shq(kv)} `).join('');
-  return `devcontainer up --workspace-folder ${shq(box.top)} ${mounts}>/dev/null || exit 125; reap() { ${reap}; }; trap 'reap; exit 143' HUP INT TERM; ${into} --remote-env ${shq(`MINIONS_RUN=${tag}`)} ${temp}${passed}sh -c ${shq(inner)} minions-probe ${shq(cmd)}; s=$?; trap - HUP INT TERM; reap; exit $s`;
+  return `devcontainer up --workspace-folder ${shq(box.top)} ${mounts}>/dev/null || { echo ${shq(CONTAINER_FAILED)} >&2; exit ${CONTAINER_DOWN}; }; reap() { ${reap}; }; trap 'reap; exit 143' HUP INT TERM; ${into} --remote-env ${shq(`MINIONS_RUN=${tag}`)} ${temp}${passed}sh -c ${shq(inner)} minions-probe ${shq(cmd)}; s=$?; trap - HUP INT TERM; reap; exit $s`;
 }
 
 // dev-container probes are not supported on Windows, where a Linux container cannot hold a Windows checkout at its own path.
@@ -148,9 +169,12 @@ export function windowsRefusal() {
 }
 
 export const CONTAINER_WAITS = "the dev container of this checkout waits for the board's start: nothing is built";
+export const CONTAINER_FAILED = 'the dev container of this checkout could not be brought up: a failure of the environment, not a fault of the probe';
+// the code a probe ends with when its dev container could not be brought up or made again: sysexits' EX_UNAVAILABLE. Not 125, which the Windows refusal ends with, and a refusal is a red probe
+export const CONTAINER_DOWN = 69;
 
 // the command a probe runs, and the folder its dev container holds for the probe, which the run that started it removes once the probe ends.
-// A probe whose dev container lacks a folder it needs, and cannot be made again now, does not run: exit 125, as when the container cannot be brought up
+// A probe whose dev container lacks a folder it needs, and cannot be made again now, does not run: exit 69, as when the container cannot be brought up
 export function probeRun(box, cmd, env = {}, timeout, { waits = false } = {}) {
   if (process.platform === 'win32') return { cmd: windowsRefusal(), folder: null };
   if (waits) return { cmd: `echo ${shq(CONTAINER_WAITS)} >&2; exit 125`, folder: null };
@@ -158,7 +182,7 @@ export function probeRun(box, cmd, env = {}, timeout, { waits = false } = {}) {
     const tag = randomBase36(12);
     return { cmd: containerCommand(box, cmd, env, timeout, tag), folder: { top: box.top, tag } };
   }
-  return { cmd: `echo ${shq('the dev container of this checkout is out of date (it lacks a folder this probe needs, or was made before its settings changed) and could not be made again now: a process may be using it, or it could not be brought up')} >&2; exit 125`, folder: null };
+  return { cmd: `echo ${shq('the dev container of this checkout is out of date (it lacks a folder this probe needs, or was made before its settings changed) and could not be made again now: a process may be using it, or it could not be brought up')} >&2; exit ${CONTAINER_DOWN}`, folder: null };
 }
 
 export function probeCommand(box, cmd, env = {}, timeout) {
@@ -173,7 +197,7 @@ export function removeProbeFolder({ top, tag }) {
 
 // the command of a probe that runs in a check copy: the copy's own folder is its dev container's folder, so the box is found only once that folder exists
 export function copyProbeRun(probeOnCopy, wt, options) {
-  const box = probeBox(probeOnCopy.root, wt, probeOnCopy.probes, options);
+  const box = probeBox(probeOnCopy.root, wt, probeOnCopy.probes, { container: probeOnCopy.container !== false, ...options });
   return box ? probeRun(box, probeOnCopy.cmd, probeOnCopy.env, probeOnCopy.timeout, { waits: !!probeOnCopy.waits }) : null;
 }
 
@@ -534,13 +558,13 @@ function batchWorktree(ctx, o, top) {
 // process that runs the probe makes the folder (execMain) and finds the container there, from what it is given here
 function copyProbe(ctx, o, waits = false) {
   const env = Object.fromEntries(Object.entries(inherited(ctx)).filter(([k, v]) => /^MINIONS_/.test(k) && v != null));
-  return { root: ctx.root, probes: o.probes ?? probesDir(ctx.root), cmd: o.cmd, env, timeout: o.timeout, waits };
+  return { root: ctx.root, probes: o.probes ?? probesDir(ctx.root), cmd: o.cmd, env, timeout: o.timeout, waits, container: probeContainer(ctx) };
 }
 
 // a check copy has no dev container of its own: the one it would start is the checkout's
 function probeWaits(ctx, o, { top, box, copy }) {
   if (o.check !== 'probe' || !ctx.board().paused) return false;
-  return !!box || (!!copy && !!probeBox(ctx.root, top, o.probes ?? probesDir(ctx.root)));
+  return !!box || (!!copy && !!probeBox(ctx.root, top, o.probes ?? probesDir(ctx.root), { container: probeContainer(ctx) }));
 }
 
 // a run of a configured check is a full suite and takes a place among the machine's suites; a landing's, a gate's or a release's check goes ahead of a worker's proof run
@@ -618,14 +642,8 @@ export function runCommand(ctx, o) {
   // a check of a batch runs in a folder of its own, made and ended by the process that runs it (execMain)
   const copy = batchWorktree(ctx, o, top) ? reserveCheckCopy(ctx, top, `${o.batch}-${o.check}`) : null;
   const runDir = copy ? copy.wt : cwd;
-  const folders = copy ? null : probeBox(ctx.root, runDir, o.probes ?? probesDir(ctx.root));
-  const box = o.check === 'probe' ? folders : null;
+  const box = o.check === 'probe' && !copy ? probeBox(ctx.root, runDir, o.probes ?? probesDir(ctx.root), { container: probeContainer(ctx) }) : null;
   const waits = probeWaits(ctx, o, { top, box, copy });
-  // a check that is not a probe makes the checkout's dev container with the board's folders too, so a probe that runs there later finds them
-  if (folders && !box) {
-    if (ctx.board().paused) ctx.out(CONTAINER_WAITS);
-    else ensureDevBox(folders);
-  }
   const run = box ? probeRun(box, o.cmd, inherited(ctx), o.timeout, { waits }) : null;
   const cmd = run ? run.cmd : commandOf(ctx, o, runDir);
   const probeFolder = run?.folder ?? undefined;
@@ -716,7 +734,7 @@ export function runTogether(ctx, jobs, limit, { calm = false, halt = null } = {}
   const prepared = jobs.map(({ o, alone }, i) => {
     const top = topLevel(o.cwd);
     const copy = batchWorktree(ctx, o, top) ? reserveCheckCopy(ctx, top, `${o.batch}-${o.check}`) : null;
-    const box = o.check === 'probe' && !copy ? probeBox(ctx.root, o.cwd, o.probes ?? probesDir(ctx.root)) : null;
+    const box = o.check === 'probe' && !copy ? probeBox(ctx.root, o.cwd, o.probes ?? probesDir(ctx.root), { container: probeContainer(ctx) }) : null;
     const waits = probeWaits(ctx, o, { top, box, copy });
     return {
       o, alone: !!alone, top, copy, box, waits, probeOnCopy: copy && o.check === 'probe' ? copyProbe(ctx, o, waits) : undefined,
@@ -924,6 +942,6 @@ export function runLine(b, r) {
   if (r.state === 'lost') return `R${r.no} ${name} lost: its process ended without a result${where}`;
   if (r.tampered) return `R${r.no} ${name} TAMPERED: ${r.tampered} changed since registration${where}`;
   const flaky = r.flaky ? ' · flaky' : '';
-  if (r.exit === CUT_OFF) return `R${r.no} ${name} not run: stopped at its time limit · ${secs(r.secs)}${where}${dirty}`;
+  if (notRunOf(r)) return `R${r.no} ${name} not run: ${containerNote(r) ?? 'stopped at its time limit'} · ${secs(r.secs)}${where}${dirty}`;
   return r.exit === 0 ? `R${r.no} ${name} green · ${secs(r.secs)}${where}${dirty}${flaky}` : `R${r.no} ${name} RED (exit ${r.exit}) · ${secs(r.secs)}${where}${dirty}`;
 }

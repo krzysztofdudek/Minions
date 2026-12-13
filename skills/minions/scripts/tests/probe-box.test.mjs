@@ -6,7 +6,7 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
-import { probeBox, containerCommand, commandInContainer, probeCommand, probeRun, probeFolderOf, execMain, substitute, windowsRefusal, WINDOWS_REFUSAL } from '../lib/runs.mjs';
+import { probeBox, containerCommand, commandInContainer, probeCommand, probeRun, probeFolderOf, execMain, substitute, windowsRefusal, WINDOWS_REFUSAL, CONTAINER_DOWN, CONTAINER_FAILED, runLine } from '../lib/runs.mjs';
 import { git, markRunnable, POSIX_SHELL, shellPath } from './helpers.mjs';
 
 const made = [];
@@ -107,6 +107,18 @@ test('every probe of a checkout with a dev container gets a box, whatever its co
   assert.equal(probeBox(bare.root, bare.dir, bare.probes, { inside: false }), null, 'a checkout with no dev container');
 });
 
+test('a probe run its dev container kept from running reads not run, with the plain reason, and never red', () => {
+  const line = runLine({ label: () => 'P1' }, { no: 3, check: 'probe', probe: 'probe-1', exit: CONTAINER_DOWN, secs: 0, state: 'done' });
+  assert.match(line, /^R3 P1 probe not run: the dev container of this checkout could not be brought up: a failure of the environment, not a fault of the probe · /);
+  assert.doesNotMatch(line, /RED/);
+});
+
+test('a board that turns its probes\' dev container off gets no box for a checkout that has one: its probes run on the machine', () => {
+  const { dir, root, probes } = setup();
+  assert.equal(probeBox(root, dir, probes, { inside: false, container: false }), null);
+  assert.ok(probeBox(root, dir, probes, { inside: false, container: true }), 'the same checkout keeps its box while the setting is on');
+});
+
 test('the refusal given to a dev-container probe on Windows is one line that says so and ends the run with 125', () => {
   const run = spawnSync(windowsRefusal(), { encoding: 'utf8', shell: true });
   assert.equal(run.status, 125, run.stderr);
@@ -175,13 +187,14 @@ test('the settings of the run reach the probe in its container, but not the fold
   assert.deepEqual(JSON.parse(run.stdout), { by: 'A1409', root: shellPath(fs.realpathSync.native(root)), home: null, code: null });
 });
 
-test('a container that cannot be brought up ends the run with 125, which no probe\'s own exit can match: the probe does not run', { skip: CONTAINER_PROBES }, () => {
+test('a container that cannot be brought up ends the run with the environment code, and says in plain words that it is no fault of the probe: the probe does not run', { skip: CONTAINER_PROBES }, () => {
   const { dir, root, probes } = setup();
   const box = probeBox(root, dir, probes, { inside: false });
   const cmd = containerCommand(box, 'node {probes}/B1/a.mjs', {}, 60);
   const run = spawnSync(POSIX_SHELL, ['-c', cmd], { encoding: 'utf8', env: { ...process.env, [PATH_KEY]: shimPath(), UP_FAILS: '1', EXIT: '0' } });
-  assert.equal(run.status, 125, run.stderr);
+  assert.equal(run.status, CONTAINER_DOWN, run.stderr);
   assert.equal(run.stdout, '', 'the probe did not run');
+  assert.ok(run.stderr.split('\n').includes(CONTAINER_FAILED), run.stderr);
 });
 
 // stand-ins for docker and devcontainer, so the tests need no Docker. docker lists one container for the checkout, made at SHIM_CREATED; it
@@ -244,7 +257,7 @@ test('a probe whose dev container lacks a folder it needs, while a process of it
   const shims = containerShims({ created: '2099-01-01T00:00:00Z', folder: fs.realpathSync(root), busy: true });
   const cmd = withContainer(shims.env, () => probeCommand(box, 'node {probes}/B1/a.mjs', {}, 60));
   const run = withContainer(shims.env, () => spawnSync(POSIX_SHELL, ['-c', cmd], { encoding: 'utf8', env: { ...process.env, EXIT: '0' } }));
-  assert.equal(run.status, 125, run.stderr);
+  assert.equal(run.status, CONTAINER_DOWN, run.stderr);
   assert.equal(run.stdout, '', 'the probe did not run');
   const calls = readCalls(shims.log);
   assert.equal(calls.filter((c) => /^docker rm\b/.test(c)).length, 0, 'the container was not removed');
