@@ -2,6 +2,7 @@ import path from 'node:path';
 import { spawnSync } from './spawns.mjs';
 import { git, remoteGit, revParse, isAncestor, commitInfo } from './git.mjs';
 import { fileCards } from './cmd-board.mjs';
+import { sortRedTests, fileTestCards, checkCardNeeded, backingCards, unnamedLine } from './backing.mjs';
 import { realMs } from './clock.mjs';
 import { cut, short, plural, processCache } from './util.mjs';
 import { compareNos } from './ids.mjs';
@@ -286,11 +287,26 @@ function jobsNamed(b, repo) {
   return named;
 }
 
+// each failing test a criterion names gets a card of its own, standing under every criterion that names it; the run's own card holds the rest
 function fileDefect(ctx, repo, push, failed) {
+  const b = ctx.board();
+  const all = [...new Set(failed.flatMap((f) => f.tests))];
+  const sorted = sortRedTests(b, all.map((name) => ({ name, outcome: 'failed' })), { repo });
+  const runs = failed.map((f) => `${f.name}${f.url ? ` (${f.url})` : ''}`).join('; ');
+  const landed = landedSinceGreen(b, repo, push);
+  const tested = fileTestCards(ctx, sorted.named, {
+    repo, check: null, target: push.branch, source: `the CI run of ${push.target} at ${short(push.commit)}, pushed to ${push.remote}/${push.branch}, failed: ${runs}`, from: null,
+    common: { fallback: true, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf([...landed, ...sorted.named.flatMap((t) => backingCards(t.backers))]), after: [], caused_by: landed.map((c) => String(c.no)), repo: repo ?? undefined },
+  });
+  if (!checkCardNeeded(sorted)) return { card: tested[0].card, again: !tested.some((x) => x.filed), tested };
+  const named = new Set(sorted.named.map((t) => t.name));
+  return { ...runDefect(ctx, repo, push, failed, all.filter((t) => !named.has(t))), tested };
+}
+
+function runDefect(ctx, repo, push, failed, tests) {
   const b = ctx.board();
   const dir = ctx.repoDir(repo, { quiet: true });
   const jobs = [...new Set(failed.flatMap((f) => f.jobs))];
-  const tests = [...new Set(failed.flatMap((f) => f.tests))];
   const runs = failed.map((f) => `${f.name}${f.url ? ` (${f.url})` : ''}`).join('; ');
   const open = [...b.cards.values()].filter((c) => !['done', 'dropped', 'parked', 'checking'].includes(b.column(c)) && (c.repo ?? null) === (repo ?? null));
   const named = testsNamed(b, repo);
@@ -321,7 +337,7 @@ function fileDefect(ctx, repo, push, failed) {
   const why = [
     `the CI run of ${push.target} at ${short(push.commit)}, pushed to ${push.remote}/${push.branch}, failed: ${runs}`,
     jobs.length ? `failing jobs: ${jobs.join(', ')}` : null,
-    tests.length ? `failing tests: ${tests.join('; ')}` : 'no failing test was named in the log: read the failed steps of the jobs',
+    tests.length ? unnamedLine(tests) : 'no failing test was named in the log: read the failed steps of the jobs',
   ].filter(Boolean).join('. ');
   const group = dir ? groupOf(b, dir, repo, push) : [];
   const { named: culprit, reached } = dir ? culpritOf(dir, push.commit, group, [...new Set(failed.flatMap((f) => f.files ?? []))]) : { named: null, reached: [] };
@@ -405,9 +421,11 @@ export function followCi(ctx, repo) {
       record(push, { state: 'green', runs: ans.runs });
       return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is green${ans.runs?.length ? `: ${plural(ans.runs.length, 'run')}` : ''}`;
     }
-    const { card, again } = fileDefect(ctx, repo, push, ans.failed);
+    const { card, again, tested } = fileDefect(ctx, repo, push, ans.failed);
     record(push, { state: 'red', runs: ans.runs, jobs: [...new Set(ans.failed.flatMap((f) => f.jobs))], tests: [...new Set(ans.failed.flatMap((f) => f.tests))], card: card.id });
-    return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is red: ${again ? `card ${card.no} holds it already` : `filed card ${card.no}: ${card.title}`}`;
+    const others = tested.filter((x) => x.card.id !== card.id);
+    const more = others.length ? `; ${others.map((x) => `${x.filed ? 'filed' : 'held by'} card ${x.card.no} for the test "${cut(x.test.name, 80)}"`).join('; ')}` : '';
+    return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is red: ${again ? `card ${card.no} holds it already` : `filed card ${card.no}: ${card.title}`}${more}`;
   }
   return null;
 }

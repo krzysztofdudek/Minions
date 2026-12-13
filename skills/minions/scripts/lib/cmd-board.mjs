@@ -704,6 +704,12 @@ function refuseOwnTaskWithoutWhat(ctx, inputs) {
   });
 }
 
+// a finding that names a criterion of a requirement or of a card stands under it
+function breaksBacking(b, breaks) {
+  const c = breaks?.ref ? b.cards.get(breaks.ref) : null;
+  return c ? [String(c.no)] : [];
+}
+
 export function fileCards(ctx, inputs, { silent = false, plainByLead = false } = {}) {
   const results = [];
   // no frame holds the board across an input: registering its probe runs the probe, which a sweep waits on without its board
@@ -717,7 +723,7 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
     const forWho = forValue(ctx, inp.for);
     const needs = needsList(ctx, inp.needs);
     const res = resultValue(ctx, inp.result, inp.on);
-    const links = linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
+    const links = linkRefs(ctx, [...linkTokens(inp.from), ...breaksBacking(ctx.board(), inp.breaks)], inp.related, { fix: inp.linkFix });
     const remark = inp.remark ? remarkOn(ctx, inp.remark, links.from) : null;
     const doc = inp.doc == null ? '' : normDoc(inp.doc);
     const ev = {
@@ -732,6 +738,7 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
       ...(remark ? { remark } : {}),
       ...(inp.by ? { by: inp.by } : {}),
       ...(inp.breaks ? { breaks: inp.breaks } : {}),
+      ...(inp.redTest ? { red_test: inp.redTest } : {}),
       ...(inp.beyond ? { beyond: true } : {}),
       ...(inp.argues ? { argues: inp.argues } : {}),
       ...(inp.stops ? { stops: inp.stops } : {}),
@@ -799,6 +806,7 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
       const files = recordedFiles(ctx.root, probe);
       items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, files, at: inp.probeOpts?.at ?? undefined, review: inp.probeOpts?.review ?? undefined, filed: true, ...(inp.probeOpts?.by ? { by: inp.probeOpts.by } : {}) }));
     }
+    if (inp.namedTest && ev.criteria[0]?.by === 'run') items.push((prev) => ({ do: 'criterion.tests', card: prev[0].id, criterion: 0, check: inp.namedTest.check, tests: [inp.namedTest.test] }));
     const added = ctx.append(items);
     if (plainByLead) openPlainCall(ctx, added[0].id);
     if (attach) probeNote = `P${added.find((e) => e.do === 'probe.add').no} registered: red now (R${attach.run.no})`;

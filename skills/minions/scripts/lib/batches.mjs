@@ -22,6 +22,7 @@ import { proposes, branchOf, sameProposal, proposalTarget, proposalLines, pruned
 import { takeoverQuestion, askCommand } from './asked.mjs';
 import { refsOf } from './refs.mjs';
 import { tagsOf } from './tags.mjs';
+import { sortRedTests, redTests, fileTestCards, checkCardNeeded, probeBacking, backingCards, unnamedLine } from './backing.mjs';
 import { fold, isProposal, carriedText, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, guardText, cardsPhrase } from './state.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
@@ -2019,27 +2020,38 @@ function recordKnown(ctx, batch, v, tip, repoDir) {
 
 function recordKnownAt(ctx, batch, v, tip, dir) {
   const lines = [];
-  const target = ctx.board().branchOf(batch.repo ?? null);
+  const repo = batch.repo ?? null;
+  const target = ctx.board().branchOf(repo);
   for (const f of v.found) {
     const b = ctx.board();
     const run = f.run ?? f.merged;
     const p = f.probe ? b.probes.get(f.probe) : null;
     const guarded = p ? b.guardedCards(p) : [];
     const name = p ? `P${p.no}` : f.check;
-    let card = b.knownFixes(batch.repo ?? null).find((k) => k.key === f.key)?.card ?? null;
-    let filed = null;
+    const sorted = !p && f.run ? sortRedTests(b, redTests(b, f.run, { repo }), { repo, check: f.check }) : { named: [], unnamed: [] };
+    const tested = fileTestCards(ctx, sorted.named, {
+      repo, check: f.check, target, source: `${f.check} is red on ${target} with no batch merged (R${f.run?.no}, seen while landing B${batch.no})`, from: `R${run.no}`,
+      common: { fallback: true, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf(sorted.named.flatMap((t) => backingCards(t.backers))), after: [], caused_by: [], repo: repo ?? undefined, top: true, done: false },
+    });
+    const filed = tested.filter((x) => x.filed).map((x) => x.card);
+    let card = ctx.board().knownFixes(repo).find((k) => k.key === f.key)?.card ?? null;
+    if (!card && !checkCardNeeded(sorted)) card = tested.find((x) => x.test.outcome === 'failed').card;
     if (!card) {
+      const backing = p ? probeBacking(b, p) : [];
       const [res] = fileCards(ctx, [{
         title: `${target} is red by itself: ${p ? `P${p.no} (${guardText(guarded)})` : f.check} fails on ${short(tip)}`,
-        why: `${p ? `the standing probe P${p.no}` : `the landing check ${f.check}`} is ${f.run ? 'red' : 'unable to run'} on ${target} with no batch merged (${f.run ? `R${f.run.no}` : `git could not check out ${short(tip)}`}, seen while landing B${batch.no}); until it is green on ${target} it is known and charges no landing`,
-        criteria: p ? [] : [`[run:${f.check}] ${f.check} is green on ${target}`], fallback: true, probe: p ? p.cmd : null, probeOpts: p ? { cwd: dir, where: 'target' } : undefined, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf(guarded), after: [], caused_by: [],
-        from: `R${run.no}`, repo: batch.repo ?? null, top: true, done: false,
+        why: [`${p ? `the standing probe P${p.no}` : `the landing check ${f.check}`} is ${f.run ? 'red' : 'unable to run'} on ${target} with no batch merged (${f.run ? `R${f.run.no}` : `git could not check out ${short(tip)}`}, seen while landing B${batch.no}); until it is green on ${target} it is known and charges no landing`,
+          ...(sorted.unnamed.length ? [unnamedLine(sorted.unnamed)] : [])].join('; '),
+        criteria: p ? [] : [`[run:${f.check}] ${f.check} is green on ${target}`], fallback: true, probe: p ? p.cmd : null, probeOpts: p ? { cwd: dir, where: 'target' } : undefined, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf([...guarded, ...backing]), after: [], caused_by: [],
+        from: [`R${run.no}`, ...backing.map((c) => String(c.no))], repo, top: true, done: false,
       }], { silent: true, plainByLead: true });
       card = res.card;
-      filed = res.card;
+      filed.unshift(res.card);
     }
     ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'known', detail: `${name} red on ${target} at ${short(tip)} by itself`, run: run.id, card: card.id, check: f.check ?? undefined, probe: f.probe ?? undefined, commit: tip }]);
-    lines.push(`B${batch.no} not charged for ${name}: it is red on ${target} by itself too (${f.run ? `R${f.run.no}` : 'it could not run there'}); ${filed ? `filed ${cardLine(ctx, filed)}` : `card ${card.no} fixes it already`}; it holds no landing until it is green on ${target} again`);
+    const held = tested.filter((x) => !x.filed && x.card.id !== card.id).map((x) => x.card.no);
+    const said = [filed.length ? `filed ${filed.map((c) => cardLine(ctx, ctx.board().cards.get(c.id))).join(' · ')}` : null, !filed.some((c) => c.id === card.id) ? `card ${card.no} fixes it already` : null, held.length ? `cards ${held.join(' ')} hold tests of it already` : null].filter(Boolean).join('; ');
+    lines.push(`B${batch.no} not charged for ${name}: it is red on ${target} by itself too (${f.run ? `R${f.run.no}` : 'it could not run there'}); ${said}; it holds no landing until it is green on ${target} again`);
   }
   return lines;
 }
@@ -3446,11 +3458,12 @@ function knownAfterUndo(ctx, batch, t, p, run, dir) {
   let card = b.knownFixes(repo).find((k) => k.key === `probe:${p.id}`)?.card ?? null;
   let filed = null;
   if (!card) {
+    const backing = probeBacking(b, p);
     const [res] = fileCards(ctx, [{
       title: `P${p.no} (${cardsPhrase(guarded)}: ${cut(guarded.map((c) => c.title).join(' · '), 80)}) fails on ${target} after the undo of B${batch.no}`,
       why: `the undo of B${batch.no} brought P${p.no} back on guard, and P${p.no} is red on ${t.name} at ${short(t.tip)} (R${run.no}); the undo was merged through its pull request, so it could not be refused; work landed while P${p.no} was off guard is not charged: until P${p.no} is green on ${target} it is known and charges no landing`,
-      criteria: [], fallback: true, probe: p.cmd, probeOpts: { cwd: dir, where: 'target' }, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf(guarded), after: [], caused_by: [],
-      from: `R${run.no}`, repo: repo ?? undefined, top: true, done: false,
+      criteria: [], fallback: true, probe: p.cmd, probeOpts: { cwd: dir, where: 'target' }, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf([...guarded, ...backing]), after: [], caused_by: [],
+      from: [`R${run.no}`, ...backing.map((c) => String(c.no))], repo: repo ?? undefined, top: true, done: false,
     }], { silent: true, plainByLead: true });
     card = res.card;
     filed = res.card;

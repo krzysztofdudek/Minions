@@ -9,6 +9,7 @@ import { whenText } from './config.mjs';
 import { eventsMark } from './store.mjs';
 import { cut, short, plural, LockHeld, dirLock, readJson, writeJson, nowIso } from './util.mjs';
 import { cardsPhrase } from './state.mjs';
+import { sortRedTests, redTests, testCardSpecs, checkCardNeeded, probeBacking, backingCards, unnamedLine } from './backing.mjs';
 
 const interval = (g) => typeof g.when === 'number';
 const keyOf = (g, part) => (g.probes ? part.id : g.name);
@@ -213,7 +214,8 @@ export const redCheckCard = (c) => /^(?:Standing probe P\d+(?: of card \d+)?|Che
 
 // one card for each part that broke: a probe's card carries that probe's command, red now, so its fix lands only once the command passes
 function fileDefects(ctx, g, repo, how) {
-  return defectsToFile(ctx.board(), ctx, g, repo, how).map(({ spec, part }) => {
+  return defectsToFile(ctx.board(), ctx, g, repo, how).map(({ spec, part, card }) => {
+    if (card) return { card, part, found: how.found, held: true };
     const [res] = fileCards(ctx, [spec], { silent: true, plainByLead: true });
     return { card: res.card, part, found: how.found };
   });
@@ -234,20 +236,27 @@ function defectsToFile(b, ctx, g, repo, { tip, found, red, since, dir }) {
   const common = { fallback: true, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf(cards), after: [], caused_by: cards.map((c) => String(c.no)), repo: repo ?? undefined, top: true, done: false };
   if (!g.probes) {
     const run = named[0].run;
+    const sorted = sortRedTests(b, redTests(b, run, { repo }), { repo, check: g.name });
+    const tests = testCardSpecs(b, sorted.named, {
+      repo, check: g.name, target, source: `${gateText(g)} ran on ${target} at ${short(tip)} (R${run.no})`, from: `R${run.no}`,
+      common: { ...common, tags: b.releaseTagsOf([...cards, ...sorted.named.flatMap((t) => backingCards(t.backers))]) },
+    }).map((x) => ({ part: named[0], card: x.card ?? null, spec: x.spec ?? null }));
+    if (!checkCardNeeded(sorted)) return tests;
     return [{
       part: named[0],
       spec: {
-        ...common, title: `Check ${g.name} is red on ${target}${since_}`, why: [head, `${how}${found ? `: green at the commit before it${found.green ? ` (R${found.green.no})` : ''}, red at ${short(found.landing.commit)} (R${run.no})` : ''}`, tail].join('; '),
+        ...common, title: `Check ${g.name} is red on ${target}${since_}`, why: [head, `${how}${found ? `: green at the commit before it${found.green ? ` (R${found.green.no})` : ''}, red at ${short(found.landing.commit)} (R${run.no})` : ''}`, ...(sorted.unnamed.length ? [unnamedLine(sorted.unnamed)] : []), tail].join('; '),
         criteria: [`[run:${g.name}] ${g.name} is green on ${target}`], probe: null, from: `R${run.no}`,
       },
-    }];
+    }, ...tests];
   }
   return named.map((x) => {
     const guarded = b.guardedCards(x.part);
+    const backing = probeBacking(b, x.part);
     return { part: x, spec: {
       ...common, title: `Standing probe P${x.part.no}${guarded.length ? ` of ${cardsPhrase(guarded)}` : ''} is red on ${target}${since_}`,
       why: [head, `${how}${found ? `: P${x.part.no} green at the commit before it, red at ${short(found.landing.commit)} (R${x.run.no})` : ''}`, `P${x.part.no} guards ${cardsPhrase(guarded)}: ${cut(guarded.map((c) => c.title).join(' · '), 120)}`, ...(readsToolSource(ctx.root, x.part.cmd) ? [SOURCE_PROBE_TEXT] : []), tail].join('; '),
-      criteria: [], probe: x.part.cmd, probeOpts: { cwd: dir, where: 'target' }, from: `R${x.run.no}`, tags: b.releaseTagsOf([...cards, ...guarded]),
+      criteria: [], probe: x.part.cmd, probeOpts: { cwd: dir, where: 'target' }, from: [`R${x.run.no}`, ...backing.map((c) => String(c.no))], tags: b.releaseTagsOf([...cards, ...guarded, ...backing]),
     } };
   });
 }
@@ -358,7 +367,7 @@ function gateAt(ctx, repo, repoDir, g) {
   const out = [`${head}: RED ${at.red.map((x) => `${partText(g, x.part)} (R${x.run.no})`).join(' ')}`];
   if (at.notRun.length) out.push(`not run, ${whyNotRun(at.notRun.map((x) => x.run))}: ${stopped}`);
   if (stillKnown.length) out.push(`known and being fixed: ${stillKnown.map((x) => `${partText(g, x.part)} by card ${known.get(keyOf(g, x.part)).no}`).join(', ')}`);
-  for (const f of filed) out.push(`${f.found ? `${brokeText(f.found.landing, target)} and broke ${partText(g, f.part.part)}` : `no green run of ${partText(g, f.part.part)} is known`}: filed card ${f.card.no} at the top of Ready; landings go on`);
+  for (const f of filed) out.push(`${f.found ? `${brokeText(f.found.landing, target)} and broke ${partText(g, f.part.part)}` : `no green run of ${partText(g, f.part.part)} is known`}: ${f.held ? `card ${f.card.no} holds ${f.card.redTest ? `its test "${cut(f.card.redTest.test, 80)}"` : 'it'} already` : `filed card ${f.card.no}${f.card.redTest ? ` for its test "${cut(f.card.redTest.test, 80)}"` : ''} at the top of Ready`}; landings go on`);
   return [...out, ...waiting(), ...lines];
 }
 
