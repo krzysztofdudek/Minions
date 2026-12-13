@@ -5,14 +5,13 @@ import { git } from './git.mjs';
 import { parseLabel } from './ids.mjs';
 import { criterionText } from './input.mjs';
 import { oneRef } from './refs.mjs';
-import { touchOf } from './changes.mjs';
+import { candidatesOf, candidateCriteria } from './candidates.mjs';
 import { placesOf } from './requirements.mjs';
 import { changedSinceAgreed } from './state.mjs';
 import { treeIndex, homeOf, fixedHome } from './tree.mjs';
 import { Refusal, UsageError, cut, plural, localDay, stopGroup } from './util.mjs';
 
 const PRUNINGS = 40;
-const REQUIREMENTS = 80;
 const LINES = 80;
 const MOUNTS = 40;
 const FILE_BYTES = 512 * 1024;
@@ -53,10 +52,14 @@ function answersOf(o, questions) {
     if (typeof choice !== 'string' || !(choice in q.criteria)) continue;
     const probs = a.probabilities ?? a.p;
     const p = probs && typeof probs === 'object' ? probs[choice] : null;
-    out[id] = { choice, ...(Number.isFinite(p) ? { p: Math.round(p * 10000) / 10000 } : {}) };
+    const top = probs && typeof probs === 'object' ? Object.entries(probs).filter(([k, v]) => k in q.criteria && Number.isFinite(v)).sort((x, y) => y[1] - x[1]).slice(0, TOP) : [];
+    out[id] = { choice, ...(Number.isFinite(p) ? { p: Math.round(p * 10000) / 10000 } : {}), ...(top.length > 1 ? { top: top.map(([k, v]) => [k, Math.round(v * 10000) / 10000]) } : {}) };
   }
   return out;
 }
+
+// the choices kept with their probabilities beside the one picked: the offers take the likeliest few
+const TOP = 3;
 
 // the words the decision model uses when it refuses a call for the size of what it is given
 const SIZE_REFUSAL = /token limit|too (long|large)|context (length|window)/i;
@@ -153,21 +156,202 @@ function requirementText(c) {
   return [`"${c.title}"`, c.plain ? `In plain words: ${c.plain}` : null, ...c.criteria.map((k) => `- ${criterionText(k)}`)].filter(Boolean).join('\n');
 }
 
+// The likeliest criteria a change meets, and the owner's rules that reach it, each get one pick: the same, contradicts, narrows or unrelated.
+// The criteria are those of the requirements its lookups name, and the likeliest the model offers for its text in two steps.
 // detail: the lines that show what the change would make of the text
 export function siftChange(ctx, ch, detail = []) {
   const b = ctx.board();
   if (!siftOn(b)) return [];
-  const inside = new Set([ch.on, ...touchOf(b, ch).requirements.map((c) => c.id)]);
-  const others = requirementsOf(b, (c) => c.accepted && !inside.has(c.id)).slice(0, REQUIREMENTS);
-  if (!others.length) return [];
-  const questions = Object.fromEntries(others.map((c) => [`R${c.no}`, {
-    type: 'choice',
-    instructions: `Another requirement of the same project:\n${requirementText(c)}\nHow does it stand to the change?`,
-    criteria: { unrelated: 'It is about something else', agrees: 'It holds as it stands after the change', stale: 'The change contradicts it or makes it obsolete, so it cannot stay as it is' },
-  }]));
   const state = [`A change is proposed to what a software project promises: ${ch.summary}.`, ...detail].join('\n');
-  const e = ask(ctx, { task: 'change', on: ch.id, state, questions });
-  return [`sifted, C${ch.no}: ${changeText(e)} (${tokensText(e)}; ${NOT_PROOF})`];
+  const k = candidatesOf(b, ch);
+  const own = candidateCriteria(b, k);
+  const offered = offerFor(ctx, { task: 'change', on: ch.id, text: state, skip: new Set([ch.on]) });
+  const seen = new Set(own.map((x) => x.id));
+  const items = [...own, ...offered.criteria.filter((x) => !seen.has(x.id)).map((x) => ({ ...x, offered: true }))].slice(0, CHANGE_CRITERIA);
+  const rules = k.rules.slice(0, RULES).map((d) => ({ id: `D${d.no}`, text: `a rule of the owner: ${flat(d.text, 300)}` }));
+  if (!items.length && !rules.length) return offered.events.length ? [`sifted, C${ch.no}: no criterion and no rule of the owner comes near it (${tokensText({ tokens: sumTokens(offered.events) })}; ${NOT_PROOF})`] : [];
+  const run = randomUUID().slice(0, 8);
+  const events = askSized(ctx, { task: 'change', on: ch.id, state, extra: { run } }, [...items, ...rules], (x) => ({
+    type: 'choice',
+    instructions: `${x.text}\nHow does it stand to the change?`,
+    criteria: FOUR,
+  }));
+  return [`sifted, C${ch.no}: ${changeRunText(events)} (${tokensText({ tokens: sumTokens([...offered.events, ...events]) })}${events.length > 1 ? ` in ${plural(events.length, 'call')}` : ''}; ${NOT_PROOF})`];
+}
+
+const CHANGE_CRITERIA = 80;
+const FOUR = { same: 'It says the same as the change', contradicts: 'The change contradicts it', narrows: 'The change narrows it, or it narrows the change', unrelated: 'It is about something else' };
+const PICKS = [['contradicts', 'it contradicts'], ['narrows', 'it narrows'], ['same', 'it says the same as']];
+
+function pickName(id) {
+  if (id.startsWith('D')) return `rule ${id}`;
+  const [no, n] = id.slice(1).split('.');
+  return n ? `criterion ${n} of requirement ${no}` : `requirement ${no}`;
+}
+
+function changeRunText(events) {
+  const answered = events.filter((e) => !e.failed);
+  // a call refused for its size and split in halves is answered by its halves
+  const lost = events.filter((e) => e.failed && !(e.refused && e.asked > 1));
+  if (!answered.length) return failedText(lost.at(-1) ?? events.at(-1) ?? { failed: 'no call was made' });
+  const all = Object.assign({}, ...answered.map((e) => e.answers ?? {}));
+  const looked = Object.keys(all).length;
+  const parts = PICKS.map(([choice, say]) => {
+    const hit = Object.entries(all).filter(([, a]) => a.choice === choice).sort((x, y) => (y[1].p ?? 0) - (x[1].p ?? 0));
+    return hit.length ? `${say} ${hit.map(([id, a]) => `${pickName(id)}${prOf(a.p)}`).join(', ')}` : null;
+  }).filter(Boolean);
+  return `${parts.length ? `${parts.join('; ')}; ` : ''}of ${plural(looked, 'criterion and rule', 'criteria and rules')} it was asked about, ${parts.length ? 'the rest are' : 'all are'} unrelated${lost.length ? `; ${plural(lost.length, 'call')} got no answer` : ''}${events.some((e) => e.refused && e.asked > 1) ? '; a call refused for its size was asked again in halves' : ''}`;
+}
+
+// What a call may hold, in characters of its request: under 200,000 tokens with room to answer. A call the model refuses for its size is halved.
+const CALL_CHARS = 480000;
+
+// Asks about items in calls sized to what the model takes; a call refused for its size is split in halves and each half asked again.
+function askSized(ctx, { task, on, state, extra = {} }, items, questionOf, who) {
+  const events = [];
+  const sizeOf = (x) => JSON.stringify(questionOf(x)).length + 16;
+  const askPart = (part) => {
+    const questions = Object.fromEntries(part.map((x) => [x.id, questionOf(x)]));
+    const e = ask(ctx, { task, on, state, questions, extra }, who);
+    events.push(e);
+    if (e.refused && part.length > 1) {
+      const half = Math.ceil(part.length / 2);
+      askPart(part.slice(0, half));
+      askPart(part.slice(half));
+    }
+  };
+  let part = [];
+  let size = state.length;
+  for (const x of items) {
+    const n = sizeOf(x);
+    if (part.length && size + n > CALL_CHARS) {
+      askPart(part);
+      part = [];
+      size = state.length;
+    }
+    part.push(x);
+    size += n;
+  }
+  if (part.length) askPart(part);
+  return events;
+}
+
+// the criteria under a branch of the tree, each with the line of its requirement
+function criteriaUnder(b, top) {
+  const { at } = treeIndex(b);
+  const out = [];
+  for (const [id, x] of at) {
+    if (x.sub !== top && id !== top) continue;
+    const r = b.cards.get(id);
+    r.criteria.forEach((k, i) => out.push({ id: `R${r.no}.${i + 1}`, req: r, index: i, text: `requirement ${r.no} (${cut(r.title, 80)}): ${cut(criterionText(k), 200)}` }));
+  }
+  return out.sort((x, y) => x.req.no - y.req.no || x.index - y.index);
+}
+
+// An offer, in two steps: the branch of the tree it belongs under, then the criteria of its two likeliest branches; the three likeliest criteria are offered.
+// It records only its calls: no link, no place.
+function offerFor(ctx, { task, on, text, skip = new Set(), branches = null }) {
+  const b = ctx.board();
+  const { subs } = treeIndex(b);
+  const events = [];
+  const run = randomUUID().slice(0, 8);
+  let picked = branches;
+  // a board with no branches yet offers among every agreed requirement's criteria, in one step
+  const flatOptions = subs.length ? null : requirementsOf(b, (c) => c.accepted && !skip.has(c.id)).flatMap((r) => r.criteria.map((k, i) => ({ id: `R${r.no}.${i + 1}`, req: r, index: i, text: `requirement ${r.no} (${cut(r.title, 80)}): ${cut(criterionText(k), 200)}` })));
+  if (flatOptions && !flatOptions.length) return { criteria: [], events };
+  if (!picked && !flatOptions) {
+    const options = subs.slice(0, HOME_BRANCHES);
+    const criteria = { ...Object.fromEntries(options.map((c) => [`R${c.no}`, branchText(b, c)])), none: 'None of these branches' };
+    const e = ask(ctx, { task: 'offer', on, state: `The goal of a software project: ${b.goal}. What the project promises its owner is a tree of requirements.`, questions: { branch: { type: 'choice', instructions: `${text}\nUnder which branch of the requirement tree does it belong?`, criteria } }, extra: { step: 'branch', of: task, run } });
+    events.push(e);
+    picked = likeliest(e.answers?.branch).filter((x) => x !== 'none').slice(0, 2).map((x) => b.find('card', Number(x.slice(1)))).filter(Boolean);
+  }
+  const options = flatOptions ?? picked.flatMap((r) => criteriaUnder(b, r.id)).filter((x) => !skip.has(x.req.id));
+  if (!options.length) return { criteria: [], events, branches: picked };
+  const got = askOptions(ctx, { task: 'offer', on, state: `The goal of a software project: ${b.goal}.`, extra: { step: 'criteria', of: task, run } }, `${text}\nWhich criterion of the project's requirements does it come nearest to?`, options);
+  events.push(...got.events);
+  return { criteria: got.top.slice(0, OFFERS).map(([id, p]) => ({ ...options.find((x) => x.id === id), p })), events, branches: picked };
+}
+
+const OFFERS = 3;
+const likeliest = (a) => (!a ? [] : a.top?.length ? a.top.map(([k]) => k) : [a.choice]);
+
+// one question whose options may be more than a call takes: the options go in parts sized to what the model takes, a part refused for its size is halved,
+// and the likeliest of every part's answer are put together
+function askOptions(ctx, base, instructions, options, who) {
+  const events = [];
+  const top = [];
+  const askPart = (part) => {
+    const criteria = { ...Object.fromEntries(part.map((x) => [x.id, x.text])), none: 'None of these' };
+    const e = ask(ctx, { ...base, questions: { pick: { type: 'choice', instructions, criteria } } }, who);
+    events.push(e);
+    if (e.refused && part.length > 1) {
+      const half = Math.ceil(part.length / 2);
+      askPart(part.slice(0, half));
+      askPart(part.slice(half));
+      return;
+    }
+    const a = e.answers?.pick;
+    if (!a) return;
+    const got = a.top?.length ? a.top : [[a.choice, a.p ?? null]];
+    for (const [id, p] of got) if (id !== 'none') top.push([id, p]);
+  };
+  let part = [];
+  let size = base.state.length + instructions.length;
+  for (const x of options) {
+    const n = x.text.length + x.id.length + 8;
+    if (part.length && size + n > CALL_CHARS) {
+      askPart(part);
+      part = [];
+      size = base.state.length + instructions.length;
+    }
+    part.push(x);
+    size += n;
+  }
+  if (part.length) askPart(part);
+  return { events, top: top.sort((x, y) => (y[1] ?? 0) - (x[1] ?? 0)) };
+}
+
+// the likeliest criteria for each card filed with no requirement behind it; homes: what siftHomes asked, whose answers name each card's likeliest branches
+export function siftOffers(ctx, cards, homes, who) {
+  const b = ctx.board();
+  if (!siftOn(b)) return [];
+  const lines = [];
+  for (const c of cards.map((x) => b.cards.get(x.id)).filter((x) => x && x.kind !== 'requirement')) {
+    const e = (homes?.events ?? []).find((x) => (x.cards ?? []).includes(c.id) && x.answers?.[`c${c.no}`]);
+    if (!e) continue;
+    const branches = likeliest(e.answers[`c${c.no}`]).filter((x) => x !== 'none').slice(0, 2).map((x) => b.find('card', Number(x.slice(1)))).filter(Boolean);
+    if (!branches.length) continue;
+    const got = offerFor(ctx, { task: 'card', on: c.id, text: cardText(c).replace(/ Under which branch.*$/, ''), branches });
+    const lost = got.events.filter((x) => x.failed && !(x.refused && x.asked > 1));
+    const what = !got.criteria.length && lost.length && lost.length === got.events.filter((x) => !(x.refused && x.asked > 1)).length ? `the likeliest criteria: ${failedText(lost.at(-1))}` : offersText(got.criteria);
+    lines.push(`sifted, card ${c.no}: ${what} (${tokensText({ tokens: sumTokens(got.events) })}; ${NOT_PROOF})`);
+  }
+  return lines;
+}
+
+function offersText(list) {
+  return list.length ? `the likeliest criteria: ${list.map((x) => `${pickName(x.id)}${prOf(x.p)}`).join(', ')}` : 'no criterion of its likeliest branches comes near it';
+}
+
+// the newest offer of the decision model for a card: the three likeliest criteria with their requirements, as the record keeps them
+export function offersOf(b, card) {
+  const all = b.siftsOn(card.id).filter((e) => e.task === 'offer' && e.step === 'criteria');
+  if (!all.length) return null;
+  const last = all.at(-1);
+  const top = all.filter((e) => e.run === last.run).flatMap((e) => { const a = e.answers?.pick; return !a ? [] : a.top?.length ? a.top : [[a.choice, a.p ?? null]]; }).filter(([id]) => id !== 'none').sort((x, y) => (y[1] ?? 0) - (x[1] ?? 0)).slice(0, OFFERS);
+  return top.map(([id, p]) => {
+    const [no, n] = id.slice(1).split('.').map(Number);
+    const r = b.find('card', no);
+    return { id, requirement: no, criterion: n, title: r?.title ?? null, text: r?.criteria[n - 1]?.text ?? null, p, day: localDay(last.at) };
+  });
+}
+
+export function offerLines(ctx, card) {
+  const list = offersOf(ctx.board(), card);
+  if (!list) return [];
+  if (!list.length) return [`offered by the decision model: no criterion of its likeliest branches comes near it (${NOT_PROOF})`];
+  return [`offered by the decision model, the likeliest criteria (${NOT_PROOF}; ${ctx.m} home ${card.no} <requirement> puts it under one):`, ...list.map((x, i) => `  ${i + 1}. criterion ${x.criterion} of requirement ${x.requirement}${x.title ? ` (${cut(x.title, 60)})` : ''}: "${cut(x.text ?? '', 120)}"${prOf(x.p)}`)];
 }
 
 export function siftSource(ctx, ref) {
@@ -713,10 +897,12 @@ export function siftedOf(b, on) {
   if (!all.length) return [];
   const out = [];
   const newest = new Map();
-  for (const e of all) if (e.task !== 'code') newest.set(`${e.task}:${e.finding ?? ''}`, e);
+  for (const e of all) if (e.task !== 'code' && e.task !== 'offer') newest.set(`${e.task}:${e.finding ?? ''}`, e);
   for (const e of newest.values()) {
-    const text = e.task === 'finding' ? findingText(b, e) : e.task === 'change' ? changeText(e) : e.task === 'source' ? sourceText(e) : e.task === 'question' ? questionText(b, e, on) : null;
-    if (text) out.push({ task: e.task, text, at: e.at, day: localDay(e.at), tokens: e.tokens, calls: 1, failed: e.failed ?? null });
+    // a change asked in parts reads as one: every call of its newest run
+    const run = e.task === 'change' && e.run ? all.filter((x) => x.task === 'change' && x.run === e.run) : [e];
+    const text = e.task === 'finding' ? findingText(b, e) : e.task === 'change' ? (e.run ? changeRunText(run) : changeText(e)) : e.task === 'source' ? sourceText(e) : e.task === 'question' ? questionText(b, e, on) : null;
+    if (text) out.push({ task: e.task, text, at: e.at, day: localDay(e.at), tokens: run.length > 1 ? sumTokens(run) : e.tokens, calls: run.length, failed: e.failed ?? null });
   }
   const codes = all.filter((e) => e.task === 'code');
   if (codes.length) {
@@ -797,7 +983,7 @@ export function cmdSift(ctx) {
     const ch = ctx.resolve(raw, ['change']);
     if (ch.applied || ch.dropped) throw new Refusal(`C${ch.no} is ${ch.applied ? 'applied' : 'dropped'}: nothing of it waits; ${NONE}`, ctx.cmd(`show C${ch.no}`));
     const lines = siftChange(ctx, ch);
-    if (!lines.length) throw new Refusal(`no agreed requirement stands outside what C${ch.no} touches: there is nothing to ask; ${NONE}`, ctx.cmd(`show C${ch.no}`));
+    if (!lines.length) throw new Refusal(`C${ch.no} names no requirement or rule of the owner, and the tree has no branch to offer criteria from: there is nothing to ask; ${NONE}`, ctx.cmd(`show C${ch.no}`));
     lines.forEach((l) => ctx.out(l));
     return { sifted: siftedJson(ctx.board(), ch.id) };
   }

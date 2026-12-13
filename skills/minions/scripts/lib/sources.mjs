@@ -5,6 +5,7 @@ import { oneRef, refProblem, parseRef } from './refs.mjs';
 import { Refusal, UsageError, localDay, plural, cut } from './util.mjs';
 import { sameLine, quotePoint } from './state.mjs';
 import { siftSource, sourceMounts, NOT_PROOF } from './sift.mjs';
+import { orderedLines, orderedJson } from './ordered.mjs';
 
 const NONE = 'nothing is recorded';
 export const LINE_STATES = ['quoted', 'pruned', 'proposed', 'context', 'not decomposed yet'];
@@ -378,7 +379,7 @@ function pointLines(c, m) {
   return out;
 }
 
-// where a requirement comes from: the quotes of its sources, else the owner's words that agreed it
+// where a requirement comes from: the quotes of its sources, then what ordered it and who agreed it
 export function originLines(b, c, m = 'minions') {
   const out = [];
   for (const q of c.quotes ?? []) {
@@ -387,10 +388,8 @@ export function originLines(b, c, m = 'minions') {
     if (gone.length && b.requirementStage(c) === 'stale') out.push(`  stale: the copy of ${b.sources.get(q.ref).copies.at(-1).day} no longer holds ${gone.map((t) => `"${cut(t.trim(), 60)}"`).join(', ')}${q.point ? `, quoted to point ${q.point.n}` : ''}; nobody builds toward it until it quotes that copy again, is rewritten or pruned`);
   }
   out.push(...pointLines(c, m));
-  if (!out.length && c.kind === 'requirement') {
-    const w = c.accepted?.rule === 'owner' && c.accepted.words ? c.accepted : null;
-    out.push(w ? `comes from: the owner's words on ${localDay(w.at)}: "${cut(w.words, 200)}"` : 'comes from: no words of the owner and no quote of a source recorded');
-  }
+  if (c.kind === 'requirement' && c.accepted) out.push(...orderedLines(b, c));
+  else if (!out.length && c.kind === 'requirement') out.push('comes from: no words of the owner and no quote of a source recorded');
   return out;
 }
 
@@ -410,6 +409,7 @@ export function originJson(b, c) {
     words: w,
     quotes: (c.quotes ?? []).map((q) => ({ ref: q.ref, day: q.day, lines: q.lines, text: q.text, stale: b.quoteChanges(q).length > 0, ...(q.point ? { point: quotePoint(c, q) + 1 || null, quoted_to: { point: q.point.n, text: q.point.text } } : {}) })),
     ...pointsJson(c),
+    ordered: orderedJson(b, c),
   };
 }
 

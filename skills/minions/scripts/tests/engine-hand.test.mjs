@@ -66,6 +66,17 @@ test('engine: a review whose reviewer never hands in a verdict opens a lead call
   assert.match(tick(e), /Q1 withdrawn: what it was about no longer waits/);
 }));
 
+test('engine: a lead call the engine raises is titled as a lead call', withEnv({}, async (e) => {
+  setup(e);
+  const seen = path.join(e.base, 'title-seen.txt');
+  const titled = `${HEAD}fs.writeFileSync(${JSON.stringify(seen)}, process.argv[3]);\nm('lead', label, '--note', 'asked the owner');\n`;
+  e.ok(['set', 'runner.lead.cmd', `${script(e, 'lead.mjs', titled)} {prompt} {title}`, '--words', 'use the script']);
+  await stallReview(e);
+  assert.match(tick(e), /L1 stalled on V1\n.*A4 lead lead started on L1/);
+  await settle(e);
+  assert.equal(fs.readFileSync(seen, 'utf8'), 'L1 - lead call');
+}));
+
 test('a lead on a stalled review that gives it a fresh reviewer names that review as what it made', withEnv({}, explainFailure(async (e) => {
   setup(e);
   await stallReview(e);

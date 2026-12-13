@@ -12,6 +12,7 @@ import { git } from './git.mjs';
 import { servesOf } from './traces.mjs';
 import { deliveryJson } from './cmd-board.mjs';
 import { cmdExport, cmdImport } from './reqfiles.mjs';
+import { orderedOf, unreasoned, NO_REASON } from './ordered.mjs';
 
 const NONE = 'nothing is recorded';
 
@@ -346,6 +347,7 @@ export function cmdRequirements(ctx) {
   if (ctx.args.pos[0] === 'import') return cmdImport(ctx);
   if (ctx.args.bool('dry')) throw new UsageError('--dry goes with requirements import <folder>', `${ctx.m} requirements import <folder> --dry`);
   if (ctx.args.bool('undelivered')) return undelivered(ctx);
+  if (ctx.args.bool('unreasoned')) return unreasonedList(ctx);
   const b = ctx.board();
   const raw = ctx.args.pos[0];
   const live = (c) => c.mark !== 'dropped';
@@ -553,8 +555,7 @@ function filesByNumber(dir, branch) {
 }
 
 // What is agreed and not delivered: the requirements the session proposes cards for. A card that is its own requirement is work already, so it is not listed.
-function undelivered(ctx) {
-  const b = ctx.board();
+function underArg(ctx, b) {
   const raw = ctx.args.pos[0];
   let under = () => true;
   let where = '';
@@ -571,6 +572,12 @@ function undelivered(ctx) {
       where = ` under tag ${tag}`;
     }
   }
+  return { under, where };
+}
+
+function undelivered(ctx) {
+  const b = ctx.board();
+  const { under, where } = underArg(ctx, b);
   const reqs = [...b.cards.values()]
     .filter((c) => c.kind === 'requirement' && c.mark !== 'dropped' && ['agreed', 'stale'].includes(b.requirementStage(c)) && under(c))
     .sort(byRank);
@@ -593,4 +600,20 @@ function undelivered(ctx) {
     ctx.out(`${r.no} · ${cut(r.title, 80)} · under ${hangsText(b, r)}${stage} · ${cutText}`);
   }
   ctx.out(`the session proposes the cards for what is missing (${ctx.m} add "<title>" --from <requirement> …), and a card starts on the owner's word`);
+}
+
+// Agreed with nothing behind the yes in the record: no source line, no sentence of his and no question he answered. The lead writes each reason from the record of
+// the day it was agreed; the owner is asked nothing.
+function unreasonedList(ctx) {
+  const b = ctx.board();
+  const { under, where } = underArg(ctx, b);
+  const rows = unreasoned(b).filter(under).sort(byRank).map((r) => ({ r, o: orderedOf(b, r) }));
+  if (ctx.json) return { unreasoned: rows.map(({ r, o }) => ({ card: r.no, title: r.title, under: hangsText(b, r), agreed: { by: o.agreed.by, day: o.agreed.day }, words: o.reason.words ?? null })) };
+  if (!rows.length) {
+    ctx.out(`every agreed requirement${where} shows what ordered it`);
+    return;
+  }
+  ctx.out(`${NO_REASON}${where}: ${plural(rows.length, 'requirement')}, for the lead; the owner is asked nothing`);
+  for (const { r, o } of rows) ctx.out(`${r.no} · ${cut(r.title, 80)} · under ${hangsText(b, r)} · agreed by ${o.agreed.by}${o.agreed.day ? ` on ${o.agreed.day}` : ''}${o.reason.words ? ` with "${cut(o.reason.words, 60)}"` : ''}`);
+  ctx.out(`the lead reads the record of the day each was agreed: a source line it came from is quoted (${ctx.m} quote <requirement> <system>:<key>#<lines>)`);
 }

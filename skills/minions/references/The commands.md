@@ -445,6 +445,7 @@ minions home --all [--again]
 - `home <card> <requirement>`: puts the card under that requirement. Only an agreed requirement of the tree with criteria of its own takes a card: one proposed, pruned, stale, put away, dropped, outside the tree or only holding others is refused, and the refusal names up to three near it that would take the card. A requirement is refused as the card (one hangs under another by `edit <card> --from <requirement>`), and so is a card that came from a requirement already (take that link back with `edit <card> --unfrom <requirement>` first).
 - `home --all`: asks the decision model to place every card with no place yet, up to 100 cards a call. Refused when the model is off or the tree has no branch.
 - `--again`: with `--all`, asks also about cards the model read as fitting no branch before.
+- With a decision model on, a card filed with no requirement behind it shows the three likeliest criteria of its two likeliest branches, each with its requirement (`show <card>` lists them). An offer links nothing: `home <card> <requirement>` puts it under one.
 
 #### `goal`
 
@@ -605,7 +606,7 @@ minions change agree <C> --words "…"
 minions change drop <C> --why "…"
 ```
 
-- `change` and `change list`: list the changes that wait, each with its counts. `--all` adds the applied and dropped ones.
+- `change` and `change list`: list the changes that wait, each with its counts. `--all` adds the applied and dropped ones. A change, as it is proposed and in `show C<n>`, lists its candidates found with no model: the agreed requirements under the text it changes, those naming the same commands, settings or screens, the changes on their way to the same criterion and the owner's rules that reach it. With a decision model on, each of them gets one pick: the same, contradicts, narrows or unrelated. None of this links or applies anything.
 - `change apply <C> --words "…"`: applies it with his words. The answer names what it touched and each requirement it made stale.
 - `change apply <C> --note "…"` (`--note`): the session applies a change that alters nothing he gets, saying why in the note. The requirement stays agreed and nothing under it turns stale. A lift, and a change only his words can make on an accepted card or a rule, are refused to the session.
 - `change drop <C> --why "…"`: the one who proposed it, the session or the owner drops it, and the earlier text holds. `--why` is not needed when he drops it with his words.
@@ -655,12 +656,14 @@ Anyone reads; the console imports. Prints the requirement tree, lists what is ag
 ```
 minions requirements [<card or tag>]
 minions requirements --undelivered [<card or tag>]
+minions requirements --unreasoned [<card or tag>]
 minions requirements export <folder>
 minions requirements import <folder> [--dry] [--words "…"]
 ```
 
 - `[<card or tag>]`: with no argument, the whole tree; with one, that card or tag and what hangs under it. `--json` gives the tree.
 - `--undelivered`: lists each agreed or stale requirement that is not delivered, where it hangs, and the cards cut from it with their columns, or that none is cut yet. Proposed, delivered and pruned ones are left out. `--json` gives the list.
+- `--unreasoned`: lists, for the lead, each agreed requirement with nothing behind its yes in the record: no source line it quotes, no sentence of the owner's, no question he answered with that yes, and not written by the session from what the product already does. It reads "no reason recorded" in `show`. The lead finds what ordered it in the record of the day it was agreed; the owner is asked nothing. `--json` gives the list.
 - `export <folder>`: writes one Markdown file per requirement that is not dropped, named `<number> <title>.md`, and the open cards that hang under them (or that the tree places by hand or by the decision model) into a folder `Open cards` inside it. Each file names the board it came from. A file of the folder that names a requirement or card under another name is removed.
 - `import <folder> [--dry]`: reads the files of this board's own export and files what differs from the board through the commands that file it by hand. A changed agreed requirement becomes a change that waits for him. A new file becomes a requirement in consideration. It agrees nothing and drops nothing, and `--words` is refused. A file it cannot settle is named with its line, and nothing is recorded.
 - `import <folder> [--dry] --words "…"`: when the files are another board's export, moves its requirements and open cards here, under this board's numbers with the links between them, in the stage they had there: agreed stays agreed and a card in Ready or in work comes into Ready, a proposed one stays proposed, an idea stays an idea, a parked one stays parked, and his own task stays his. A requirement whose text waited for a change, or that was pruned there, arrives in consideration; the pruning stays on the old board. The move needs his words; `--dry` lists what would move and needs none. Files from more than one board are refused, and files moved before are left as they are. The quotes come along, but this board tells of a changed source line only once it has its own copy (`source`).
@@ -707,7 +710,7 @@ minions sift <card> | C<n> | <system>:<key>
 
 - `sift <requirement>`: reads each file of the requirement's places in code against its criteria. For each criterion it says where it may be broken, or in how many of the files read it is held.
 - `sift <card>`: asks again whether the card's quote covers it and whether it falls under a pruning in force.
-- `sift C<n>`: asks which agreed requirements outside what the change touches it may also turn stale.
+- `sift C<n>`: asks again, for each of the likeliest criteria and rules of the owner the change may meet, whether it says the same, contradicts, narrows or is unrelated.
 - `sift <system>:<key>`: asks under which requirement each line of the source that is not decomposed yet belongs.
 
 #### `phrase`

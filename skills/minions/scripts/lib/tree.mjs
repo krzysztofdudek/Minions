@@ -1,6 +1,7 @@
 import { clockMs } from './clock.mjs';
 import { cut, localDay } from './util.mjs';
 import { ownTested } from './state.mjs';
+import { originCounts } from './ordered.mjs';
 
 const DAY_MS = 24 * 3600 * 1000;
 export const PERIODS = { day: DAY_MS, week: 7 * DAY_MS, all: null };
@@ -161,7 +162,7 @@ export function proofKind(b, r) {
 }
 
 // The board's state for each branch of the tree and each period: agent time and how much of it grew from other work, that time per day,
-// the cards new and done, what waits on the owner, who is at work now, the checks that went red, and its requirements by how each is proven.
+// the cards new and done, what waits on the owner, who is at work now, the checks that went red, its requirements by how each is proven, and by who ordered each.
 // waiting: the items that wait on the owner, each with the numbers of the cards it holds
 export function branchesJson(b, { waiting = [] } = {}) {
   const { tops, subs, at } = treeIndex(b);
@@ -246,6 +247,7 @@ export function branchesJson(b, { waiting = [] } = {}) {
     }
     return out;
   };
+  const origins = (top, sub) => originCounts(b, [...at].filter(([, x]) => x.top === top && (!sub || x.sub === sub)).map(([id]) => b.cards.get(id)));
   const tidy = (s) => {
     for (const x of Object.values(s.periods)) {
       x.secs = Math.round(x.secs);
@@ -258,8 +260,8 @@ export function branchesJson(b, { waiting = [] } = {}) {
   const node = (c) => ({ no: c.no, title: c.title, plain: c.plain ?? null });
   return {
     periods: Object.fromEntries(Object.entries(from).map(([k, ms]) => [k, ms == null ? null : new Date(ms).toISOString()])),
-    tops: tops.map((c) => ({ ...node(c), under: subs.filter((s) => at.get(s.id).top === c.id).map((s) => s.no), requirements: proofs(c.id, null), ...tidy(stats.get(c.id)) })),
-    subs: subs.map((c) => ({ ...node(c), top: b.cards.get(at.get(c.id).top).no, requirements: proofs(at.get(c.id).top, c.id), ...tidy(stats.get(c.id)) })),
+    tops: tops.map((c) => ({ ...node(c), under: subs.filter((s) => at.get(s.id).top === c.id).map((s) => s.no), requirements: proofs(c.id, null), origins: origins(c.id, null), ...tidy(stats.get(c.id)) })),
+    subs: subs.map((c) => ({ ...node(c), top: b.cards.get(at.get(c.id).top).no, requirements: proofs(at.get(c.id).top, c.id), origins: origins(at.get(c.id).top, c.id), ...tidy(stats.get(c.id)) })),
     none: tidy(stats.get('none')),
   };
 }

@@ -74,7 +74,7 @@ test('a finding or a proposed requirement under a pruning is closed with a point
   const out = e.ok(['report', 'B3', '-'], { cwd: wt, input: JSON.stringify({ cards: { 5: 'done' }, found: [
     { title: 'a statement misses a credit note', plain: PLAIN, kind: 'defect', probe: fail, breaks: { card: 4, quote: 'a credit note lowers the total' } },
   ] }) });
-  assert.match(out, /^filed 6 ready \(defect from B3\)$/m, 'a finding that names what it breaks and does not name the pruning is a defect as before');
+  assert.match(out, /^filed 6 ready \(defect from B3\) · blocked by requirement 1, pruned by X1$/m, 'a finding that names what it breaks and does not name the pruning is a defect as before, standing under the card it breaks, whose branch is pruned');
   assert.equal(knocks(e), 3, 'and is not counted on the pruning');
 
   const wrong = e.run(['report', 'B3', '-'], { cwd: wt, input: JSON.stringify({ cards: { 5: 'done' }, found: [{ title: 'x', plain: PLAIN, beyond: true, pruned: 'X9' }] }) });
