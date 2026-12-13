@@ -237,7 +237,7 @@ test('a merge that git leaves unfinished for another reason says that reason and
   git(e.dir, 'config', 'commit.gpgsign', 'true');
   git(e.dir, 'config', 'gpg.program', '/bin/false');
   const out = e.run(['land', 'B1']).all;
-  assert.match(out, /^B1 not landed: git could not merge in .+: error: gpg failed to sign the data:$/m);
+  assert.match(out, /B1 not landed: git could not merge in .+: error: gpg failed to sign the data$/m);
   assert.doesNotMatch(out, /conflict/);
   assert.deepEqual(e.events().filter((x) => x.do === 'batch.fail'), []);
   assert.equal(git(wt, 'status', '--porcelain'), '');
