@@ -25,13 +25,15 @@ import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } f
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quotedNames, ofCard } from './named.mjs';
 import { changedSinceAgreed, agreedRequirement, carriedText, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain } from './state.mjs';
-import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, FORCE_TEXT, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines } from './changes.mjs';
+import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, FORCE_TEXT, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew } from './changes.mjs';
+import { accountLines } from './account.mjs';
+import { topHolder } from './told.mjs';
 import { leaves, sameText } from './rebase.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay, short } from './util.mjs';
 import { removedRunnerLine, SWITCH } from './runners.mjs';
 import { unshownIds } from './waits.mjs';
 import { sweepT3Checkouts } from './t3checkouts.mjs';
-import { readDraft, recordDraft, readingLines, strangerStreak, readLead, draftReading, draftMatter, ownersReading, writeUpOwed, TOLD_PARTS, siftHomes, homeLines, siftOffers } from './sift.mjs';
+import { readDraft, recordDraft, readingLines, strangerStreak, readLead, draftReading, draftMatter, ownersReading, writeUpOwed, TOLD_PARTS, siftHomes, homeLines, siftOffers, siftChange } from './sift.mjs';
 import { followEdits, followLine } from './relink.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
@@ -843,9 +845,11 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
     const joined = joinRemarks(ctx, [card]);
     results.push({ card, probeNote, joined });
     const brought = added.find((e) => e.do === 'change');
+    const account = brought ? newAccount(ctx, card, brought) : [];
     if (!silent) {
       ctx.out(cardLine(ctx, card));
       if (brought) travelLine(ctx, card, brought);
+      account.forEach((l) => ctx.out(l));
       if (inp.inChange) partLines(ctx, inp.inChange.id);
       testAsks(ctx, card).forEach((l) => ctx.out(l));
       if (probeNote) ctx.out(probeNote);
@@ -857,6 +861,15 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
   const offers = siftOffers(ctx, results.map((r) => r.card), homes);
   if (!silent) offers.forEach((l) => ctx.out(l));
   return results;
+}
+
+// a change that brings a new requirement answers its candidates as any change does, and words it was filed with agree it only once they are answered
+function newAccount(ctx, req, e) {
+  const ch = ctx.board().changes.get(e.id);
+  if (!ch) return [];
+  const lines = siftChange(ctx, ch, ['It would promise:', `"${req.title}"`, ...(req.plain ? [`In plain words: ${req.plain}`] : []), ...req.criteria.map((k) => `- ${criterionText(k)}`)]);
+  lines.push(...accountLines(ctx, ctx.board(), ch), ...holdIfOpen(ctx, ch.id));
+  return lines;
 }
 
 function travelLine(ctx, req, e) {
@@ -1525,6 +1538,8 @@ function sessionAgrees(ctx, b, cards) {
     throw new Refusal(`requirement ${c.no} stands in a branch that is ${s.setting === 'ask' ? 'set to ask me' : 'written only'}${s.on ? ` (${branchText(b, s.on)})` : ', as every branch is until the owner sets it'}: only the owner's words agree it; nothing is recorded`,
       `do: show him the requirement and record his yes: ${ctx.cmd(`accept ${c.no} --words "<his exact words>"`)}; or he lets the session decide there: ${ctx.cmd(`branch <card or tag> decide --words "…"`)}`);
   }
+  const branch = reqs.find((c) => topHolder(b, c));
+  if (branch) throw new Refusal(`requirement ${branch.no} is a new branch at the two top levels of the tree, holding others: only the owner's words agree it, in the one item of the change that brings it; nothing is recorded`, `do: show him that item and record his yes: ${ctx.cmd(`accept ${branch.no} --words "<his exact words>"`)}`);
   return true;
 }
 
@@ -1533,6 +1548,7 @@ export function cmdAccept(ctx) {
   const select = ctx.args.has('select') ? selectCards(ctx, ctx.args.get('select')).cards : [];
   const listed = select.length && !ctx.args.pos.length ? [] : parseCards(ctx, ctx.args.pos, { all: () => [...b.cardsIn('considering'), ...b.cardsIn('ideas')] });
   const cards = [...listed, ...select.filter((c) => !listed.includes(c))];
+  refuseOpenNew(ctx, cards);
   const session = sessionAgrees(ctx, b, cards);
   if (!session && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => b.column(c) === 'ready')) return takeUnshownIntoWork(ctx, cards);
   const intake = !session && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => !c.accepted && b.aboutCommissioned(c));

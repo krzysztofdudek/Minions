@@ -9,6 +9,7 @@ import * as B from './cmd-board.mjs';
 import * as R from './requirements.mjs';
 import { siftChange, siftedLines, siftedJson } from './sift.mjs';
 import { candidatesOf, candidateLines, candidatesJson } from './candidates.mjs';
+import { ANSWERS, accountOf, unanswered, candidateName, answerText, accountLines, accountJson } from './account.mjs';
 
 const SHOWN = 20;
 const live = (c) => c.mark !== 'dropped';
@@ -196,8 +197,107 @@ export function proposeChange(ctx, { what, on, set, base, baseParts, after, argv
   ctx.out(`C${ch.no} touches ${countsText(t)}`);
   candidateLines(nb, candidatesOf(nb, ch)).forEach((l) => ctx.out(l));
   siftChange(ctx, ch, ch.what === 'edit' ? ['It would read:', ...editDiff(nb, ch)] : []).forEach((l) => ctx.out(l));
-  ctx.out(ch.travels ? travelNext(ctx, nb, ch) : nextLine(ctx, ch));
-  return ch;
+  accountLines(ctx, ctx.board(), ch).forEach((l) => ctx.out(l));
+  holdIfOpen(ctx, ch.id).forEach((l) => ctx.out(l));
+  const now = ctx.board().changes.get(ch.id);
+  ctx.out(now.travels ? travelNext(ctx, ctx.board(), now) : nextLine(ctx, now));
+  return now;
+}
+
+const nameList = (left) => `${left.slice(0, SHOWN).map(candidateName).join(', ')}${left.length > SHOWN ? ` and ${left.length - SHOWN} more` : ''}`;
+
+// A change filed with the owner's words while its account is open is not agreed: his words are kept, and agree it in the write that answers the last candidate.
+export function holdIfOpen(ctx, id) {
+  const b = ctx.board();
+  const ch = b.changes.get(id);
+  if (!ch?.travels || !changeAgreed(b, ch)) return [];
+  const left = unanswered(b, ch);
+  if (!left.length) return [];
+  ctx.append([{ do: 'change.hold', change: ch.id }]);
+  return [`C${ch.no} is not agreed yet: its account leaves ${plural(left.length, 'candidate')} unanswered (${nameList(left)}); the owner's words it was filed with are kept, and they agree it in the write that answers the last one`];
+}
+
+function settleHeld(ctx, id) {
+  const b = ctx.board();
+  const ch = b.changes.get(id);
+  if (!ch?.held || unanswered(b, ch).length) return [];
+  ctx.append([{ do: 'change.agree', change: ch.id, held: true }]);
+  const nb = ctx.board();
+  const now = nb.changes.get(ch.id);
+  const lines = [`C${ch.no} agreed by the owner's words it was filed with${ch.held.words ? ` ("${ch.held.words}")` : ''}: its account answers every candidate; ${now.inForce ? `in force now: ${forceText(nb, now)}` : travelState(nb, now)}`];
+  if (now.inForce) lines.push(...rewriteLines(nb, now, 'force'));
+  return lines;
+}
+
+const DOES = { changed: 'changes', narrowed: 'narrows', retired: 'retires' };
+
+// another change, proposed or on its way, that does to a candidate what an account says by hand happens to it
+function doneBy(b, ch, x, as) {
+  const others = [...b.changes.values()].filter((y) => y.id !== ch.id && !y.applied && !y.dropped && !y.inForce);
+  for (const y of others) {
+    const parts = y.travels ? changeParts(y) : [{ what: y.what, on: y.on, set: y.set }];
+    if (x.kind === 'requirement' && parts.some((p) => p.on === x.ref.id && (as === 'retired' ? p.what === 'retire' : p.what === 'edit'))) return y;
+    if (x.kind === 'rule') {
+      if (!y.travels && y.what === 'rule' && (y.rules ?? []).includes(x.ref.id)) return y;
+      if (parts.some((p) => (p.what === 'narrow' && p.decision === x.ref.id && as === 'narrowed') || (p.what === 'rule' && b.decisions.get(p.decision)?.replaces?.includes(x.ref.id)))) return y;
+    }
+  }
+  return null;
+}
+
+function cmdAccount(ctx, ch, names) {
+  const label = `C${ch.no}`;
+  const as = ctx.args.get('as');
+  if (!ANSWERS.includes(as)) throw new UsageError(`--as says what happens to each candidate: ${ANSWERS.join(', ')}`, ctx.retry('--as untouched', { drop: ['as'] }));
+  const why = ctx.args.get('why');
+  if (as === 'untouched' && (why == null || !hasWords(why))) throw new UsageError('a candidate answered untouched says why: --why "…"; one reason may answer a group', ctx.retry('--why "<why the change leaves it as it is>"', { drop: ['why'] }));
+  if (!names.length) throw new UsageError(`change account ${label} names the candidates it answers: requirement numbers, D<n> or C<n>`, `${ctx.m} change account ${label} <requirement, D<n> or C<n>>… --as ${as} --why "…"`);
+  if (!ctx.isOwner && !ctx.isSession && ctx.who.by !== 'lead' && ctx.who.by !== ch.by) throw new Refusal(`${label} was drafted by ${ch.by}: its account is written by it, the session, the lead or the owner; ${NONE}`, ctx.cmd(`show ${label}`));
+  const b = ctx.board();
+  const all = accountOf(b, ch);
+  const picked = [];
+  for (const raw of names) {
+    const t = String(raw).trim();
+    const ref = /^[CD]\d+$/i.test(t) ? b.find(t[0].toUpperCase() === 'C' ? 'change' : 'decision', Number(t.slice(1))) : /^\d+$/.test(t) ? b.find('card', Number(t)) : null;
+    const x = ref ? all.find((y) => y.id === ref.id) : null;
+    if (!x) throw new Refusal(`${t} is no candidate of ${label}: its account answers what its lookups and the decision model name${all.length ? ` (${nameList(all)})` : ', and they name nothing'}; ${NONE}`, ctx.cmd(`show ${label}`));
+    if (x.answer && x.answer.from !== 'hand') throw new Refusal(`${candidateName(x)} is answered by ${label} itself: ${answerText(x.answer)}; ${NONE}`, ctx.cmd(`show ${label}`));
+    if (as !== 'untouched' && x.kind === 'change') throw new Refusal(`${candidateName(x)} is a change on its way: ${label} answers it untouched with why, or is written onto the text it leaves (--onto ${candidateName(x)}); ${NONE}`, ctx.cmd(`show ${label}`));
+    picked.push(x);
+  }
+  let through = null;
+  if (as !== 'untouched') {
+    for (const x of picked) {
+      const y = doneBy(b, ch, x, as);
+      if (!y) throw new Refusal(`nothing ${DOES[as]} ${candidateName(x)}: ${label} answers it ${as} once a change does, as a part of ${label} (${x.kind === 'requirement' ? (as === 'retired' ? `retire ${x.ref.no} --in ${label}` : `edit ${x.ref.no} … --in ${label}`) : `decide … --replaces D${x.ref.no} --in ${label}`}) or as a change of its own; otherwise it is untouched, with why; ${NONE}`, ctx.cmd(`show ${label}`));
+      through = through ?? y;
+    }
+  }
+  ctx.append([{ do: 'change.account', change: ch.id, on: picked.map((x) => x.id), answer: as, ...(why != null && hasWords(why) ? { why } : through ? { why: `C${through.no} ${DOES[as]} it` } : {}) }]);
+  const nb = ctx.board();
+  const now = nb.changes.get(ch.id);
+  ctx.out(`${label}'s account: ${picked.map(candidateName).join(', ')} ${as}${why != null && hasWords(why) ? `: ${why}` : through ? `, by C${through.no}` : ''}`);
+  const left = unanswered(nb, now);
+  ctx.out(left.length ? `${plural(left.length, 'candidate')} still unanswered: ${nameList(left)}` : `${label}'s account answers every candidate${now.held || changeAgreed(nb, now) || now.applied ? '' : `: ${now.travels ? travelNext(ctx, nb, now).replace(/^next: /, '') : nextLine(ctx, now).replace(/^next: /, '')}`}`);
+  settleHeld(ctx, ch.id).forEach((l) => ctx.out(l));
+}
+
+function openAccount(ctx, ch, verb) {
+  const b = ctx.board();
+  const left = unanswered(b, b.changes.get(ch.id) ?? ch);
+  if (!left.length) return;
+  const label = `C${ch.no}`;
+  throw new Refusal(`${label} cannot be ${verb} while its account leaves ${plural(left.length, 'candidate')} unanswered: ${nameList(left)}; each is answered changed, narrowed, retired, or untouched with why, and one reason may answer a group; ${NONE}`,
+    `do: write its account, then ask him with it: ${ctx.cmd(`change account ${label} ${left.slice(0, 3).map((x) => (x.kind === 'requirement' ? x.ref.no : candidateName(x))).join(' ')} --as untouched --why "…"`)}`);
+}
+
+// a requirement a change brings: agreeing it agrees the change, so its account must answer every candidate first
+export function refuseOpenNew(ctx, cards) {
+  const b = ctx.board();
+  for (const c of cards) {
+    const ch = [...b.travelling].map((id) => b.changes.get(id)).find((x) => x && x.what === 'new' && x.on === c.id && !x.dropped && !x.inForce);
+    if (ch && !c.accepted) openAccount(ctx, ch, `agreed by accepting requirement ${c.no}, which it brings,`);
+  }
 }
 
 // A change that travels with cards is agreed by the owner's yes and comes into force by itself, in the write after which its cutting is finished and its last card is in.
@@ -301,7 +401,8 @@ export function travelState(b, ch) {
   if (ch.inForce) return `in force since ${localDay(ch.inForce.at)}: ${forceText(b, ch)}, and it is proven as a requirement is delivered`;
   const parts = [`${landed.length} of ${live.length} card${live.length === 1 ? '' : 's'} landed${landed.length < live.length ? ` (waits for ${nosOf(live.filter((c) => !landed.includes(c)))})` : ''}`];
   parts.push(ch.cut ? 'cutting finished' : 'cutting not finished');
-  if (!agreed) parts.push(ch.what === 'new' ? `waits for the owner's yes on requirement ${req?.no}` : "waits for the owner's yes");
+  if (ch.held) parts.push(`waits for its account: the owner's words it was filed with agree it once every candidate is answered`);
+  else if (!agreed) parts.push(ch.what === 'new' ? `waits for the owner's yes on requirement ${req?.no}` : "waits for the owner's yes");
   const first = waitsFor(b, ch);
   if (first.length) parts.push(`comes into force after ${first.map((x) => `C${x.no}`).join(' ')}`);
   if (ch.readAgain?.length) parts.push('to be read again: it does not come into force until it is written again');
@@ -397,7 +498,9 @@ export function partLines(ctx, id) {
   const p = now.parts.at(-1);
   ctx.out(`C${now.no} takes a part: ${partText(b, p)}; it holds nothing until C${now.no} comes into force, and then all ${changeParts(now).length} of its parts turn in that one write`);
   if (p.what === 'rule' || p.what === 'narrow') ctx.out(`until then ${ruleNow(b, p)} holds as written for every other card; the workers of cards ${changeCards(b, now).live.map((c) => c.no).join(' ')} are told the rule as it will be`);
-  ctx.out(travelNext(ctx, b, now));
+  const held = settleHeld(ctx, id);
+  held.forEach((l) => ctx.out(l));
+  if (!held.length) ctx.out(travelNext(ctx, ctx.board(), ctx.board().changes.get(id)));
   return p;
 }
 
@@ -482,6 +585,7 @@ export function cmdRetire(ctx) {
 
 function travelNext(ctx, b, ch) {
   const label = `C${ch.no}`;
+  if (ch.held) return `next: answer every candidate of its account: ${ctx.cmd(`change account ${label} <requirement, D<n> or C<n>>… --as untouched --why "…"`)}`;
   if (changeAgreed(b, ch)) return `agreed by the owner: on its way; ${ctx.m} show ${label} says how far it is`;
   if (ch.what === 'new') return `next: the owner's yes on requirement ${b.cards.get(ch.on)?.no} agrees it with its cards: ${ctx.cmd(`accept ${b.cards.get(ch.on)?.no} --words "<his exact words>"`)}; or ${ctx.cmd(`change drop ${label} --why "…"`)}`;
   return `next: one question to the owner with what it changes; his yes agrees it: ${ctx.cmd(`change agree ${label} --words "<his exact words>"`)}; or ${ctx.cmd(`change drop ${label} --why "…"`)}`;
@@ -533,8 +637,11 @@ export function changeLines(ctx, ch) {
   }
   if (!ch.applied && !ch.dropped && !ch.inForce) {
     const t = touchOf(b, ch);
-    out.push(...touchLines(b, t), `C${ch.no} touches ${countsText(t)}`, ...candidateLines(b, candidatesOf(b, ch)), ch.travels ? travelNext(ctx, b, ch) : nextLine(ctx, ch));
-  } else if (ch.touched) out.push(`when proposed it touched ${countsText({ requirements: { length: ch.touched.requirements }, inWork: { length: ch.touched.inWork }, checks: { length: ch.touched.checks }, other: ch.touched.other ?? 0 })}`);
+    out.push(...touchLines(b, t), `C${ch.no} touches ${countsText(t)}`, ...candidateLines(b, candidatesOf(b, ch)), ...accountLines(ctx, b, ch), ch.travels ? travelNext(ctx, b, ch) : nextLine(ctx, ch));
+  } else {
+    if (ch.touched) out.push(`when proposed it touched ${countsText({ requirements: { length: ch.touched.requirements }, inWork: { length: ch.touched.inWork }, checks: { length: ch.touched.checks }, other: ch.touched.other ?? 0 })}`);
+    if (Object.keys(ch.account ?? {}).length) out.push(...accountLines(ctx, b, ch));
+  }
   out.push(...siftedLines(b, ch.id));
   return out;
 }
@@ -567,6 +674,8 @@ export function changeJson(b, ch) {
     diff: ch.what === 'edit' ? editDiff(b, ch) : null,
     touches: open ? touchJson(b, touchOf(b, ch)) : null,
     candidates: open ? candidatesJson(b, candidatesOf(b, ch)) : null,
+    account: accountJson(b, ch),
+    held: ch.held ? { words: ch.held.words ?? null, at: ch.held.at } : null,
     touched: ch.touched ?? null,
     ...(b.siftsOn(ch.id).length ? { sifted: siftedJson(b, ch.id) } : {}),
   };
@@ -602,9 +711,10 @@ function applyEdit(ctx, ch, keeps) {
   const card = b.cards.get(ch.on);
   if (!card || !live(card)) throw new Refusal(`the requirement C${ch.no} changes is no longer on the board; ${NONE}`, ctx.cmd(`change drop C${ch.no} --why "…"`));
   if (ch.base != null && agreedText(card) !== ch.base) throw new Refusal(`requirement ${card.no} changed since C${ch.no} was proposed: applied now, it would undo that change without a word; ${NONE}`, `do: drop it and propose the change again on the text as it reads now: ${ctx.cmd(`change drop C${ch.no} --why "requirement ${card.no} changed since"`)}`);
+  openAccount(ctx, ch, 'applied');
   const staleBefore = new Set(below(b, card).filter((c) => b.suspended(c)).map((c) => c.id));
   const carriedBelow = b.dropsCarriedCriteria(card, ch.set);
-  const untouched = untouchedUnder(b, ch, card);
+  const untouched = untouchedUnder(b, b.changes.get(ch.id) ?? ch, card);
   ctx.append([{ do: 'card.edit', card: card.id, set: ch.set, change: ch.id, tests: OWN_TESTS, ...(keeps ? { keeps: true } : {}), ...(carriedBelow ? { carriedBelow: true } : {}), ...(untouched.length ? { untouched } : {}) }]);
   const follow = 'title' in ch.set ? B.followTitle(ctx, card.title, card.id) : null;
   const nb = ctx.board();
@@ -612,14 +722,14 @@ function applyEdit(ctx, ch, keeps) {
   const lines = [`${card.no} edited: ${Object.keys(ch.set).join(', ')} · ${B.cardLine(ctx, now)}`, ...(follow ? [follow] : []), `the change touches ${countsText(touchOf(nb, ch))}`];
   const stale = below(nb, now).filter((c) => nb.suspended(c) && !staleBefore.has(c.id));
   if (stale.length) lines.push(staleLine(ctx, now, stale));
-  if (untouched.length) lines.push(`named untouched in its account, so not stale: ${untouched.map((id) => nb.cards.get(id)?.no).join(' ')}`);
+  if (untouched.length) lines.push(`answered in its account, so not stale: ${untouched.map((id) => nb.cards.get(id)?.no).join(' ')}`);
   return lines;
 }
 
-// the requirements under a changed text the account of a change names untouched: they keep their agreement
+// the requirements under a changed text the account of a change answers: somebody said what happens to each, so they keep their agreement
 export function untouchedUnder(b, ch, req) {
   const under = new Set(below(b, req).filter((c) => c.kind === 'requirement').map((c) => c.id));
-  return Object.entries(ch.account ?? {}).filter(([id, x]) => x.answer === 'untouched' && under.has(id)).map(([id]) => id);
+  return Object.keys(ch.account ?? {}).filter((id) => under.has(id));
 }
 
 // what a write did to the changes on their way: each rewritten on a new text, said once
@@ -663,7 +773,11 @@ function cmdApply(ctx, ch) {
     if (!keepable(ch)) throw new Refusal(`${label} is the owner's: it ${{ prune: 'prunes a branch', lift: 'lifts a pruning', edit: 'changes what only his words change on an accepted card', rule: 'changes a rule only his words change' }[ch.what]}, which alters what he gets; ${NONE}`, `do: ask him one question with what it touches, and apply it on his yes: ${ctx.cmd(`change apply ${label} --words "<his exact words>"`)}`);
     if (note == null || !hasWords(note)) throw new UsageError(`the session applies ${label} only when it alters nothing the owner gets: say why in --note; any other change is one question to him`, ctx.retry('--note "<why it alters nothing he gets>"', { drop: ['note'] }));
     keeps = true;
+    // a change that alters nothing he gets leaves every candidate as it is, for the reason its note gives
+    const left = unanswered(ctx.board(), ch);
+    if (left.length) ctx.append([{ do: 'change.account', change: ch.id, on: left.map((x) => x.id), answer: 'untouched', why: note }]);
   }
+  if (ch.what !== 'edit') openAccount(ctx, ch, 'applied');
   const before = readingAgainKeys(ctx.board());
   const lines = ch.what === 'edit' ? applyEdit(ctx, ch, keeps) : replay(ctx, ch, keeps);
   ctx.append([{ do: 'change.apply', change: ch.id, ...(keeps ? { keeps: true, note } : {}) }]);
@@ -695,8 +809,10 @@ function cmdAgree(ctx, ch) {
   const b = ctx.board();
   if (!ch.travels) throw new Refusal(`${label} travels with no card: it is applied, not agreed`, ctx.cmd(`change apply ${label} --words "<his exact words>"`));
   if (ch.what === 'new') throw new Refusal(`${label} brings requirement ${b.cards.get(ch.on)?.no}: the owner's yes on that requirement agrees it with its cards; ${NONE}`, ctx.cmd(`accept ${b.cards.get(ch.on)?.no} --words "<his exact words>"`));
+  if (ch.held) throw new Refusal(`${label} is agreed by the owner's words it was filed with once its account answers every candidate: ${unanswered(b, ch).length} still unanswered`, ctx.cmd(`show ${label}`));
   if (changeAgreed(b, ch)) throw new Refusal(`${label} is agreed already: ${travelState(b, ch)}`, ctx.cmd(`show ${label}`));
   ctx.requireOwner(`agreeing ${label}, a change to what a requirement promises`);
+  openAccount(ctx, ch, 'agreed');
   for (const p of ch.parts ?? []) {
     const left = p.what === 'retire' ? unplaced(b, ch, p) : [];
     if (left.length) throw unplacedRefusal(ctx, b, ch, p, left);
@@ -721,10 +837,11 @@ export function cmdChange(ctx) {
     rows.forEach((r) => ctx.out(r.line));
     return;
   }
-  if (!['apply', 'drop', 'agree'].includes(verb)) throw new UsageError(`change takes apply, agree or drop, got ${verb}`, `${ctx.m} change apply <C> --words "…"   or   ${ctx.m} change agree <C> --words "…"   or   ${ctx.m} change drop <C> --why "…"`);
-  if (!label || rest.length) throw new UsageError(`change ${verb} needs one change`, `${ctx.m} change ${verb} <C>`);
+  if (!['apply', 'drop', 'agree', 'account'].includes(verb)) throw new UsageError(`change takes apply, agree, account or drop, got ${verb}`, `${ctx.m} change apply <C> --words "…"   or   ${ctx.m} change agree <C> --words "…"   or   ${ctx.m} change account <C> <requirement, D<n> or C<n>>… --as untouched --why "…"   or   ${ctx.m} change drop <C> --why "…"`);
+  if (!label || (rest.length && verb !== 'account')) throw new UsageError(`change ${verb} needs one change`, `${ctx.m} change ${verb} <C>`);
   const ch = ctx.resolve(label, ['change']);
   if (ch.applied || ch.dropped || ch.inForce) throw new Refusal(`C${ch.no} is ${ch.applied ? 'applied' : ch.dropped ? 'dropped' : 'in force'} already: ${stateText(ch, b)}`, ctx.cmd(`show C${ch.no}`));
+  if (verb === 'account') return cmdAccount(ctx, ch, rest);
   if (verb === 'apply') return cmdApply(ctx, ch);
   if (verb === 'agree') return cmdAgree(ctx, ch);
   return cmdDrop(ctx, ch);

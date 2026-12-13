@@ -2770,7 +2770,7 @@ function holdFor(from, to) {
 }
 
 // the writes after which a change that travels with cards may come into force, or drop with its last card
-const TURNS = new Set(['change', 'change.agree', 'change.cut', 'change.part', 'change.rewrite', 'card.accept', 'card.add', 'card.mark', 'card.done', 'card.return', 'batch.land', 'batch.revert']);
+const TURNS = new Set(['change', 'change.agree', 'change.hold', 'change.cut', 'change.part', 'change.rewrite', 'card.accept', 'card.add', 'card.mark', 'card.done', 'card.return', 'batch.land', 'batch.revert']);
 
 const workIn = (c) => !!(c.landed || c.done);
 
@@ -2873,7 +2873,7 @@ export function changeCards(b, ch) {
 }
 
 export function changeAgreed(b, ch) {
-  if (!ch.travels) return null;
+  if (!ch.travels || ch.held) return null;
   if (ch.what !== 'new') return ch.agreed;
   const req = b.cards.get(ch.on);
   return req?.accepted ? { by: req.accepted.by, words: req.accepted.words ?? null, n: req.accepted.n, at: req.accepted.at ?? null } : null;
@@ -2938,7 +2938,8 @@ function turnIn(b, ch, live, e) {
   const keep = (req) => {
     if (!ch.was.reqs.has(req.id)) ch.was.reqs.set(req.id, { parts: agreedParts(req), agreed: req.agreed, cutDone: req.cutDone ?? null, textN: req.textN ?? null, docN: req.docN ?? null, mark: req.mark, markWhy: req.markWhy, markBy: req.markBy, markWords: req.markWords, markAt: req.markAt, markN: req.markN, retired: req.retired ?? null });
   };
-  const untouched = Object.entries(ch.account ?? {}).filter(([, x]) => x.answer === 'untouched').map(([id]) => b.cards.get(id)).filter((c) => c?.kind === 'requirement');
+  // a requirement its account answers keeps its agreement under the new text: somebody said what happens to it
+  const untouched = Object.keys(ch.account ?? {}).map((id) => b.cards.get(id)).filter((c) => c?.kind === 'requirement');
   for (const p of parts) {
     const req = REQUIREMENT_PARTS.has(p.what) ? b.cards.get(p.on) : null;
     if (!req || p.what === 'retire') continue;
@@ -3420,13 +3421,30 @@ const HANDLERS = {
     const cards = Array.isArray(e.cards) ? [...new Set(e.cards)] : [];
     const travels = cards.length > 0;
     b.create('change', e, { what: e.what, on: e.on ?? null, set: e.set ?? null, base: e.base ?? null, argv: Array.isArray(e.argv) ? e.argv.map(String) : null, summary: e.summary ?? '', touched: e.touched ?? null, rules: Array.isArray(e.rules) ? e.rules : [], scope: Array.isArray(e.scope) ? e.scope : [], owner: !!e.owner, applied: null, dropped: null,
-      travels, cards, cut: travels ? { by: e.by, note: 'filed with its cards', n: e.n, at: e.at } : null, agreed: travels && e.by === 'owner' && !e.held ? { by: e.by, words: e.words ?? null, n: e.n, at: e.at } : null, held: travels && e.held && e.by === 'owner' ? { words: e.words ?? null, n: e.n, at: e.at } : null, inForce: null, outs: [], settle: null, was: null, parts: [],
+      travels, cards, cut: travels ? { by: e.by, note: 'filed with its cards', n: e.n, at: e.at } : null, agreed: travels && e.by === 'owner' ? { by: e.by, words: e.words ?? null, n: e.n, at: e.at } : null, held: null, inForce: null, outs: [], settle: null, was: null, parts: [],
       baseParts: e.baseParts && typeof e.baseParts === 'object' ? e.baseParts : null, after: e.after ?? null, rewrites: [], readAgain: null, account: {} });
     if (travels) b.travelling.add(e.id);
   },
+  // held: the owner's words a change was filed with agree it once its account answers every candidate
   'change.agree'(b, e) {
     const ch = b.changes.get(e.change);
-    if (ch?.travels && !ch.dropped && !ch.agreed) ch.agreed = { by: e.by, words: e.words ?? null, n: e.n, at: e.at };
+    if (!ch?.travels || ch.dropped) return;
+    if (e.held) {
+      if (!ch.held) return;
+      ch.agreed = { by: 'owner', words: ch.held.words ?? null, n: e.n, at: e.at };
+      ch.held = null;
+      return;
+    }
+    if (!ch.agreed) ch.agreed = { by: e.by, words: e.words ?? null, n: e.n, at: e.at };
+    ch.held = null;
+  },
+  'change.hold'(b, e) {
+    const ch = b.changes.get(e.change);
+    if (!ch?.travels || ch.dropped || ch.inForce) return;
+    const req = ch.what === 'new' ? b.cards.get(ch.on) : null;
+    const words = ch.what === 'new' ? req?.accepted?.words ?? null : ch.agreed?.words ?? null;
+    ch.held = { words, n: e.n, at: e.at };
+    ch.agreed = null;
   },
   'change.cut'(b, e) {
     const ch = b.changes.get(e.change);
@@ -3448,7 +3466,10 @@ const HANDLERS = {
     const same = (ch.parts ?? []).findIndex((x) => x.what === p.what && REQUIREMENT_PARTS.has(p.what) && x.on === p.on);
     if (same >= 0) ch.parts[same] = { ...ch.parts[same], ...p, place: { ...(ch.parts[same].place ?? {}), ...(p.place ?? {}) } };
     else ch.parts.push(p);
-    if (ch.agreed && e.by !== 'owner') ch.agreed = null;
+    if (e.by !== 'owner') {
+      ch.agreed = null;
+      ch.held = null;
+    }
   },
   'change.apply'(b, e) {
     const ch = b.changes.get(e.change);
@@ -3474,7 +3495,10 @@ const HANDLERS = {
     ch.readAgain = (ch.readAgain ?? []).filter((x) => x.on !== e.on);
     if (!ch.readAgain.length) ch.readAgain = null;
     ch.rewrites.push({ on: e.on, cause: 'hand', by: e.by, was, set: e.set, baseParts: e.baseParts ?? null, n: e.n, at: e.at });
-    if (ch.agreed && e.by !== 'owner') ch.agreed = null;
+    if (e.by !== 'owner') {
+      ch.agreed = null;
+      ch.held = null;
+    }
     settleWay(b, e.on, e, { cause: 'rewrite', by: ch.id });
   },
   // what a change says of a requirement or a rule it touches: changed, retired, narrowed, or untouched and why
