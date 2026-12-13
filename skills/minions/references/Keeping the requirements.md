@@ -29,5 +29,5 @@ A later source that overrides lines of an earlier one: `source <system>:<key>#<l
 
 ## Files and the decision model
 
-- `minions requirements export <folder>` writes one file per requirement. After edits there, `minions requirements import <folder> --dry` lists what would be filed, and the same without `--dry` files it: an edited agreed requirement as a change above, a new one into consideration. An import agrees and drops nothing.
+- `minions requirements export <folder>` writes one file per requirement. After edits there, `minions requirements import <folder> --dry` lists what would be filed, and the same without `--dry` files it: an edited agreed requirement as a change above, a new one into consideration. An import agrees and drops nothing. To move a tree and its open cards from one board to another, export it on the old board and import that folder on the new one with his words: they arrive under the new board's numbers in the stage they had (The commands, under `requirements`).
 - With a decision model on, `minions sift <requirement>` reads it against its places in code, and `minions home` places cards in the tree; neither is proof.
