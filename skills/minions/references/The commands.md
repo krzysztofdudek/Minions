@@ -219,6 +219,7 @@ minions add -
 
 - `--plain "…"`: one to three sentences for the owner, in his language: what goes wrong or what he gains. No file, function, setting, card or batch names, no backticks, at most 500 characters; a plain line that breaks this is refused. His own tasks filed with his words need none.
 - `--why "…"`: the reason, for agents.
+- `--with <cards>`: with `--kind requirement`, files the new requirement as a change that travels with those cards. Each card stands under it, and it holds no text in force until cutting it is finished and every one of them has landed.
 - `--c "<criterion>"`: one done-when line; give the flag once for each. A criterion may start with a marker such as `[run]`, `[see]` or `[owner]`.
 - `--probe "<command>"`: registers a probe with the card: a command that exits 1 while the defect exists.
 - `--class <c>`: the risk, which chooses the review: `routine`, `standard` (the default) or `critical`.
@@ -260,6 +261,7 @@ Console. Changes a card. It takes the flags of `add`, plus the ones below. All o
 - `--unfrom <cards>`: takes cards out of the card's `from` links.
 - `--unrelated <cards>`: takes cards out of its `related` links.
 - `--title "…"`: changes the title.
+- `--with <cards>`: on a requirement, files the change of its text given in the same edit (`--title`, `--plain`, the criteria or `--doc`, nothing else) as a change that travels with those cards. The earlier text holds until it comes into force. With no text it puts the cards into the change on its way and opens its cutting again.
 - `--after none`: takes every wait off the card.
 - `--for agents`: hands an owner's task that an agent filed back to the agents, while nobody has taken it. Without his words only the agent that filed it may, and only while the card is not accepted; on an accepted card it needs his words.
 - `--plain "…"`: anyone may set the plain line alone on an existing card.
@@ -299,10 +301,15 @@ Console; his words where [Who puts a card away](#who-puts-a-card-away) says. Put
 
 Console; his words where [Who puts a card away](#who-puts-a-card-away) says. Puts a card away for good.
 
-`minions drop <cards> --why "…" [--line "…"]`
+```
+minions drop <cards> --why "…" [--line "…"]
+minions drop <card> --why "…" --words "…" --narrow [--replace-c "<criterion>"]… [--plain "…"] [--title "…"] [--doc <file>|-]
+minions drop <card> --why "…" --words "…" --revert
+```
 
 - `--why "…"`: the reason.
 - `--line "…"`: the lead's one plain sentence for the owner's daily line, when it drops an idea it decides.
+- A card still open of a change that travels with cards and is partly landed is refused unless his words choose one of two ways: `--narrow` narrows the promise to what landed, with the text as it reads then (`--replace-c "<criterion>"` once for each criterion, `--plain "…"`, `--title "…"`, `--doc <file>|-`), and it comes into force once the cards left have landed; `--revert` keeps the earlier text, and the change drops once what landed of it is reverted (`revert <B>`). Dropping the last card of a change none of whose cards landed drops the change with it.
 
 #### `reopen`
 
@@ -323,6 +330,7 @@ Console; his words where [Who puts a card away](#who-puts-a-card-away) says. The
 - `open`: as `reopen`.
 - `--why "…"`: the reason.
 - `--line "…"`: as for `defer` and `drop`.
+- `--narrow`, `--replace-c "<criterion>"`, `--plain "…"`, `--title "…"`, `--doc <file>|-` and `--revert`: as for `drop`, on a card of a change partly landed.
 
 #### `move`
 
@@ -416,12 +424,13 @@ minions changelog <card> --none
 Console. Marks that nothing more is cut from an agreed requirement, or takes the mark back. A requirement is delivered only on its own proof, and this mark is one part of it. Any change to the agreed text takes the mark back.
 
 ```
-minions cut <requirement> --finished --note "…"
-minions cut <requirement> --open --why "…"
+minions cut <requirement or C> --finished --note "…"
+minions cut <requirement or C> --open --why "…"
 ```
 
 - `--finished`: marks cutting finished; `--note "…"` says why nothing more is cut from it.
 - `--open`: takes the mark back; `--why "…"` says why.
+- On a requirement a change that travels with cards is on its way to, or with `cut C<n>`, the mark is that change's: marked finished after its last card landed, it brings the change into force in that write.
 
 #### `home`
 
