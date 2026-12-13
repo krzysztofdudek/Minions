@@ -8,6 +8,7 @@
   Prints the effective configuration in four lines, where the list of checks says when each runs, and then when the standing probes run (`checks fast (before a landing), full (before a release) · standing probes every 5 landings`): the first `--check` before a landing, every other before a release, unless a setting says otherwise (4).
   When no landing check exists it says: `no landing check: work will land unverified by a machine (minions set checks.fast.cmd "<command>")`.
 - `tag …` (6.5); `set <key> <value>`; `mode <fast|balanced|strict>`; `config`.
+- `repo [list]`: prints each repository recorded here with its path (`<name> at <path>`, `(folder gone)` when that folder is missing), or says none is recorded and gives `repo add`.
 - `repo add <name> <path>`: records the path in `local/repos.json`.
   A name is letters, digits, dots, dashes and underscores, so that `merge.by.<name>` can carry it; another name is refused and records nothing.
   A recorded path whose folder is gone counts as no checkout of that repository here (7.4); `repo add` again with its new folder brings it back.

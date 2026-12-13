@@ -262,6 +262,16 @@ function parentMove(ctx, tag) {
 
 export function cmdRepo(ctx) {
   const [sub, name, p] = ctx.args.pos;
+  if (!sub || sub === 'list') {
+    const repos = readJson(ctx.local('repos.json'), {});
+    const names = Object.keys(repos).sort();
+    if (!names.length) {
+      ctx.out(`no repository is recorded on this machine: ${ctx.cmd('repo add <name> <path>')}`);
+      return;
+    }
+    for (const repo of names) ctx.out(`${repo} at ${repos[repo]}${fs.existsSync(repos[repo]) ? '' : ' (folder gone)'}`);
+    return;
+  }
   if (sub !== 'add' || !name || !p) throw new UsageError('repo add needs a name and a path', `${ctx.m} repo add <name> <path>`);
   if (!REPO_NAME.test(name)) throw new Refusal(`a repository's name is letters, digits, dots, dashes and underscores, so that merge.by.<name> can say who merges its pull requests: ${JSON.stringify(name)} is not`, ctx.cmd(`repo add ${name.replace(/[^A-Za-z0-9_.-]+/g, '-')} ${p}`));
   if (name === 'remote') throw new Refusal('a repository cannot be named remote: deliver.remote is the name of the remote, not a repository\'s setting', ctx.cmd(`repo add remote-repo ${p}`));
