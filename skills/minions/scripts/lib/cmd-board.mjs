@@ -1104,7 +1104,7 @@ function takeBackLinks(ctx, card, set) {
 // a list or range of cards gets the same edit on each, or nothing: every card is checked before anything is recorded
 export function cmdEdit(ctx) {
   const a = ctx.args;
-  const cards = parseCards(ctx, [a.pos[0] ?? ''], { what: 'card' });
+  const cards = parseCards(ctx, a.pos, { what: 'card' });
   if (cards.length === 1) return editCard(ctx, cards[0]);
   if (a.has('probe')) throw new Refusal(`a probe is registered on one card: the edit of ${cards.length} cards takes no probe, so nothing is recorded`, ctx.cmd(`edit ${cards[0].no} --probe "<a command that exits 1 while the fault is there>"`));
   const items = [];
