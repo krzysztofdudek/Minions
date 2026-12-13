@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, git, commitFile } from './helpers.mjs';
+import { keepRef } from '../lib/git.mjs';
+
+const boardLoop = (e) => e.events().find((x) => x.do === 'init').loop;
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
@@ -167,9 +170,9 @@ test('cancel of a record removes its copy and says so, and keeps the commit of o
   assert.ok(!fs.existsSync(empty));
   const held = wtOf(e.ok(['dispatch', '1']));
   const notes = commitFile(held, 'notes.md', 'n\n', '1: notes');
-  assert.ok(e.ok(['cancel', 'B2', '--why', 'no']).includes(`removed the worktree ${held}; its 1 commit is kept under refs/minions/`));
+  assert.ok(e.ok(['cancel', 'B2', '--why', 'no']).includes(`removed the worktree ${held}; its 1 commit is kept under refs/keep/`));
   assert.ok(!fs.existsSync(held));
-  assert.match(git(e.dir, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/minions/'), new RegExp(`/B2-unlanded ${notes}$`, 'm'));
+  assert.match(git(e.dir, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/keep/'), new RegExp(`^${keepRef(boardLoop(e), 'B2-unlanded')} ${notes}$`, 'm'));
 }));
 
 test('cancel of a record keeps a copy that holds uncommitted work and names it', withEnv({}, (e) => {

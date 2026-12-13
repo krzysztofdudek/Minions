@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, git, commitFile, wtOf } from './helpers.mjs';
+import { keepRef } from '../lib/git.mjs';
 
 const branchesOf = (e) => git(e.dir, 'branch', '--format=%(refname:short)').split('\n').filter(Boolean).sort();
 const checkoutsOf = (e) => git(e.dir, 'worktree', 'list', '--porcelain').split('\n').filter((l) => l.startsWith('worktree ')).length;
-const refsOf = (e) => git(e.dir, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/minions/');
+const kept = (e, name) => keepRef(e.events().find((x) => x.do === 'init').loop, name);
+const refsOf = (e) => git(e.dir, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/keep/');
 const opened = (e, no) => e.events().find((x) => x.do === 'batch.open' && x.no === no);
 
 function start(e) {
@@ -33,10 +35,10 @@ test('a cancelled batch takes its checkout and its branch with it, and its commi
   start(e);
   const wt = wtOf(e.ok(['dispatch', '1']));
   const made = commitFile(wt, 'one.txt', '1\n', '1: one');
-  assert.match(e.ok(['cancel', 'B1', '--why', 'not now']), /^removed the worktree and the branch .*; its 1 commit is kept under refs\/minions\/.*\/B1-unlanded$/m);
+  assert.match(e.ok(['cancel', 'B1', '--why', 'not now']), /^removed the worktree and the branch .*; its 1 commit is kept under refs\/keep\/[0-9a-f]{16}$/m);
   assert.ok(!fs.existsSync(wt));
   assert.deepEqual(branchesOf(e), ['main']);
-  assert.match(refsOf(e), new RegExp(`/B1-unlanded ${made}$`, 'm'));
+  assert.match(refsOf(e), new RegExp(`^${kept(e, 'B1-unlanded')} ${made}$`, 'm'));
 }));
 
 test('tidy takes the checkouts and branches of finished batches, keeps the checkout of an open batch, and a dry run changes nothing', withEnv({}, (e) => {
@@ -54,20 +56,20 @@ test('tidy takes the checkouts and branches of finished batches, keeps the check
 
   const dry = e.ok(['tidy', '--dry']);
   assert.match(dry, /^B1 landed: would remove the worktree and the branch .*$/m);
-  assert.match(dry, new RegExp(`^B2 cancelled: would remove the worktree and the branch .*; its 1 commit would be kept under refs/minions/.*/B2-unlanded$`, 'm'));
+  assert.match(dry, new RegExp(`^B2 cancelled: would remove the worktree and the branch .*; its 1 commit would be kept under refs/keep/[0-9a-f]{16}$`, 'm'));
   assert.match(dry, /^would clear 2 finished batches · 0 checkouts kept · open batches with a checkout here: 1 of 1$/m);
   assert.ok(fs.existsSync(b1.worktree) && fs.existsSync(b2.worktree));
   assert.equal(checkoutsOf(e), 4);
 
   const out = e.ok(['tidy']);
   assert.match(out, /^B1 landed: removed the worktree and the branch .*$/m);
-  assert.match(out, /^B2 cancelled: removed the worktree and the branch .*; its 1 commit is kept under refs\/minions\/.*\/B2-unlanded$/m);
+  assert.match(out, /^B2 cancelled: removed the worktree and the branch .*; its 1 commit is kept under refs\/keep\/[0-9a-f]{16}$/m);
   assert.match(out, /^cleared 2 finished batches · 0 checkouts kept · open batches with a checkout here: 1 of 1$/m);
   assert.ok(!fs.existsSync(b1.worktree) && !fs.existsSync(b2.worktree));
   assert.ok(fs.existsSync(wt3));
   assert.equal(checkoutsOf(e), 2, 'the main checkout and the one of the open batch, and no other');
   assert.deepEqual(branchesOf(e), ['main', b3.branch].sort());
-  assert.match(refsOf(e), new RegExp(`/B2-unlanded ${made}$`, 'm'));
+  assert.match(refsOf(e), new RegExp(`^${kept(e, 'B2-unlanded')} ${made}$`, 'm'));
   assert.equal(e.ok(['tidy']).split('\n').filter((l) => /removed/.test(l)).length, 0, 'a second run finds nothing to remove');
 }));
 
@@ -90,12 +92,12 @@ test('tidy takes the checkout and branch of a landed batch whose worker committe
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   const b1 = leftBehind(e, 1, made);
   const later = commitFile(b1.worktree, 'later.txt', '2\n', '1: after the report');
-  assert.match(e.ok(['tidy', '--dry']), /^B1 landed: would remove the worktree and the branch .*; 1 commit on .* came after the report and did not land, and would be kept under refs\/minions\/.*\/B1-unlanded$/m);
+  assert.match(e.ok(['tidy', '--dry']), /^B1 landed: would remove the worktree and the branch .*; 1 commit on .* came after the report and did not land, and would be kept under refs\/keep\/[0-9a-f]{16}$/m);
   assert.ok(fs.existsSync(b1.worktree));
-  assert.match(e.ok(['tidy']), /^B1 landed: removed the worktree and the branch .*; 1 commit on .* came after the report and did not land, and is kept under refs\/minions\/.*\/B1-unlanded$/m);
+  assert.match(e.ok(['tidy']), /^B1 landed: removed the worktree and the branch .*; 1 commit on .* came after the report and did not land, and is kept under refs\/keep\/[0-9a-f]{16}$/m);
   assert.ok(!fs.existsSync(b1.worktree));
   assert.deepEqual(branchesOf(e), ['main']);
-  assert.match(refsOf(e), new RegExp(`/B1-unlanded ${later}$`, 'm'));
+  assert.match(refsOf(e), new RegExp(`^${kept(e, 'B1-unlanded')} ${later}$`, 'm'));
 }));
 
 test('cancel keeps a checkout that holds uncommitted changes, whatever its result', withEnv({}, (e) => {
@@ -114,10 +116,10 @@ test('cancel keeps the commits of a detached checkout that is ahead of its branc
   commitFile(wt, 'one.txt', '1\n', '1: on the branch');
   git(wt, 'checkout', '-q', '--detach');
   const made = commitFile(wt, 'two.txt', '2\n', '1: with no branch checked out');
-  assert.match(e.ok(['cancel', 'B1', '--why', 'not now']), /^removed the worktree and the branch .*; its 2 commits are kept under refs\/minions\/.*\/B1-unlanded$/m);
+  assert.match(e.ok(['cancel', 'B1', '--why', 'not now']), /^removed the worktree and the branch .*; its 2 commits are kept under refs\/keep\/[0-9a-f]{16}$/m);
   assert.ok(!fs.existsSync(wt));
   assert.deepEqual(branchesOf(e), ['main']);
-  assert.match(refsOf(e), new RegExp(`/B1-unlanded ${made}$`, 'm'));
+  assert.match(refsOf(e), new RegExp(`^${kept(e, 'B1-unlanded')} ${made}$`, 'm'));
 }));
 
 test('cancel keeps the branch and the detached checkout when they part ways, each under a ref of the record', withEnv({}, (e) => {
@@ -126,11 +128,11 @@ test('cancel keeps the branch and the detached checkout when they part ways, eac
   const onBranch = commitFile(wt, 'one.txt', '1\n', '1: on the branch');
   git(wt, 'checkout', '-q', '--detach', git(e.dir, 'rev-parse', 'main'));
   const detached = commitFile(wt, 'two.txt', '2\n', '1: from main, as in the middle of a rebase');
-  assert.match(e.ok(['cancel', 'B1', '--why', 'not now']), /^removed the worktree and the branch .*; its 2 commits are kept under refs\/minions\/.*\/B1-unlanded and refs\/minions\/.*\/B1-unlanded-head$/m);
+  assert.match(e.ok(['cancel', 'B1', '--why', 'not now']), /^removed the worktree and the branch .*; its 2 commits are kept under refs\/keep\/[0-9a-f]{16} and refs\/keep\/[0-9a-f]{16}$/m);
   assert.deepEqual(branchesOf(e), ['main']);
   const refs = refsOf(e);
-  assert.match(refs, new RegExp(`/B1-unlanded ${onBranch}$`, 'm'));
-  assert.match(refs, new RegExp(`/B1-unlanded-head ${detached}$`, 'm'));
+  assert.match(refs, new RegExp(`^${kept(e, 'B1-unlanded')} ${onBranch}$`, 'm'));
+  assert.match(refs, new RegExp(`^${kept(e, 'B1-unlanded-head')} ${detached}$`, 'm'));
 }));
 
 test('tidy keeps the checkout and the branch that an open batch took over from a cancelled one', withEnv({}, (e) => {
@@ -156,8 +158,8 @@ test('cancel keeps the commits made on a detached checkout when the branch holds
   const wt = wtOf(e.ok(['dispatch', '1']));
   git(wt, 'checkout', '-q', '--detach');
   const made = commitFile(wt, 'two.txt', '2\n', '1: detached, the branch holds no commit');
-  assert.match(e.ok(['cancel', 'B1', '--why', 'not now']), /^removed the worktree and the branch .*; its 1 commit is kept under refs\/minions\/.*\/B1-unlanded$/m);
+  assert.match(e.ok(['cancel', 'B1', '--why', 'not now']), /^removed the worktree and the branch .*; its 1 commit is kept under refs\/keep\/[0-9a-f]{16}$/m);
   assert.ok(!fs.existsSync(wt));
   assert.deepEqual(branchesOf(e), ['main']);
-  assert.match(refsOf(e), new RegExp(`/B1-unlanded ${made}$`, 'm'));
+  assert.match(refsOf(e), new RegExp(`^${kept(e, 'B1-unlanded')} ${made}$`, 'm'));
 }));

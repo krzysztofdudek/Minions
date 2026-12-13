@@ -142,7 +142,7 @@ test('leftovers: a cancelled batch whose card landed in another batch goes on th
   assert.doesNotMatch(out, /kept/, 'nothing of it stays');
   assert.ok(!fs.existsSync(b1.worktree), 'the checkout is removed');
   assert.ok(!branchesOf(e).includes(b1.branch), 'and its branch');
-  assert.ok(git(e.dir, 'for-each-ref', '--format=%(objectname)', 'refs/minions/').split('\n').includes(made), 'its commit stays under a reference of the record');
+  assert.ok(git(e.dir, 'for-each-ref', '--format=%(objectname)', 'refs/keep/').split('\n').includes(made), 'its commit stays under a reference of the record');
   if (docker) assert.deepEqual(docker.left(), {}, 'and the dev container of the checkout');
 }));
 
@@ -165,7 +165,7 @@ test('leftovers: a landed batch whose checkout holds a commit made after its rep
   assert.doesNotMatch(out, /kept/, 'nothing of it stays');
   assert.ok(!fs.existsSync(b1.worktree), 'the checkout is removed');
   assert.ok(!branchesOf(e).includes(b1.branch), 'and its branch');
-  assert.ok(git(e.dir, 'for-each-ref', '--format=%(objectname)', 'refs/minions/').split('\n').includes(late), 'its commit stays under a reference of the record');
+  assert.ok(git(e.dir, 'for-each-ref', '--format=%(objectname)', 'refs/keep/').split('\n').includes(late), 'its commit stays under a reference of the record');
   if (docker) assert.deepEqual(docker.left(), {}, 'and the dev container of the checkout');
 }));
 
