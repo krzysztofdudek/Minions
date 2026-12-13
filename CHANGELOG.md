@@ -2,6 +2,67 @@
 
 What changed between versions of Minions, for the person who runs one version and thinks about the next.
 
+## 0.5.0 (2026-12-13)
+
+### Before you upgrade
+
+- Minions starts agents only through T3 Code. The runner presets `claude`, `codex`, `copilot` and `cursor` are gone. A board that still uses one starts no agent until you switch it: `minions runner preset t3-workflow --words "…"`.
+- A board whose runner still names a removed output reader (`claude-stream`, `codex-jsonl`, `copilot-jsonl`) or usage reader (`claude-json`, `codex-jsonl`, `copilot-file`) cannot save that setting. Run `minions runner preset t3 --words "…"` to set what T3 Code reports for every role.
+- `budget.tokens.day` and `budget.usd.day` are removed, because T3 Code reports no usage. `set` refuses both, so a script that sets one fails. Remove that line, and use `budget.agents.day` for a daily limit on agents started.
+- The board page shows only the wall of your requirement tree. Work, For you, Rules, Requirements and Health are gone, and a link to one of them opens the nearest place on the wall. The board's name opens a sheet with its health, Pause and Resume, the last landings and events, and the rules that hang on no branch.
+
+### Added
+
+- The board page opens on a wall of your requirement tree: one tile per branch with its agent time, what waits on you, who is at work and what went red. Each branch has a page, and any row opens a details sheet.
+- The wall ranks the cards you ordered by the agent time spent on the work that grew from them, and lists what grew from each.
+- The wall shows what agents decided in your place, and its list of what waits on you puts first what is yours and hard to undo, with the option the agent recommends marked.
+- `minions stop --words "…"` asks every agent to end at its next safe point with its work committed. `minions stop --hard --words "…"` stops them at once. `minions start --words "…"` lets each stopped agent go on in its own T3 thread. The board shows "stopping", then "stopped".
+- With a decision model on, every question an agent asks you is read as it is filed: whether it is yours and hard to undo, yours and easy to undo, or one an agent could decide, and why. The ones that are yours and hard to undo come first.
+- With a decision model on, a question is also read the way someone who knows nothing of the project would read it. A part such a reader could not follow sends the question back to the agent to rewrite.
+- With a decision model on, an agent that settles a question in your place tells you what it was about, what was decided and what it means for you. The owner digest lists these for the last day, the last week or since the start.
+- With a decision model on, every new card is placed under a branch of the requirement tree. `minions home <card> <requirement>` places one by hand, and `minions home --all` places the cards filed before.
+- A requirement or a card can name the tests that prove it, taken from the project's own test run. When one thing is checked only those tests run. When the whole run happens, Minions reads from it which of them passed, failed or were skipped.
+- A project that sets how its test results are read sees, for every check run, how many tests passed, failed and were skipped, and which ones failed.
+- A delivered requirement whose code a later landing changes is marked to prove again. `minions owner` and the digest list it with what it waits for, and the release gate lists it until it is proven again. Every requirement shows the day and the commit it was delivered at.
+- One sentence of yours can accept, tick or put in force a whole set: `accept` and `tick` take a list, a range or `--select "<selector>"`, such as `kind:`, `area:`, `tag:`, `ref:` or `state:agreed`. Prunings filed with `--group <name>` go in force together with `prune --group <name> --words "…"`.
+- `requirements export <folder>` writes one Markdown file per requirement. `requirements import <folder> [--dry]` files what the files change.
+- `quote <card>.<point> <source>#<lines>` quotes source lines to one numbered point of a requirement. `show` lists the lines behind each point and flags a point that no line backs.
+- `source <ref>#<lines> --overrides <ref>#<lines>` records which lines of one ticket or comment override lines of another, and `show source` marks them. A comment can be kept as a source under its ticket with `--under <ref>`.
+- `carry <card> --carrier "<thread>" --progress <file>` marks a Ready card as worked by a thread outside a batch. `next`, `owner`, the board and the hub show who carries it, and `done <card> --note "…"` closes it.
+- A repository can deliver through pull requests while the board's other repositories land locally: set `deliver.<name>` and `push.branch.<name>` for it.
+- `probe move <P> <new path>` points a probe at its script's new file, as long as the file has the same text.
+- When GitHub does not answer, `minions health` and the session start say that new work is held back from the branch, since when, and how many landings wait.
+- Minions installs as a plugin in Google Antigravity: `agy plugin install https://github.com/krzysztofdudek/Minions`. To fit Antigravity's limit, the skill is now a short core that opens its other parts when needed, on every platform.
+
+### Changed
+
+- A requirement's `[run]` criterion is proven only by a test of its own, attached with `minions probe <requirement> "<command>" --criterion <n>`, or by tests named from the project's run. A green run of the whole suite no longer proves it. A requirement already delivered that way stays delivered and says "proven by the whole suite only".
+- A requirement that only groups others is delivered once everything under it is delivered, so you no longer tick it or prove it again. Your words can take every criterion off such a requirement, and nothing under it asks to be confirmed again.
+- After the machine restarts, an agent whose T3 thread is still there goes on in that thread and its checkout, with either T3 preset. Before, a new agent started over from the committed work.
+- What waits on you is told in sentences written for you: what it is, what changed since you last saw it, and what each answer does. Questions, options and lists name cards, checks, changes and rules by what they say, not by numbers or labels such as P1, B1 or D1. An option on more than three cards names three and counts the rest.
+- A question an agent sends you is turned back when it names a card by number, a board label, a file, a command or a setting, and the agent is told each one it found.
+- When you write to the board in another language, what waits on you is told in that language once an agent has written it so. A short English sentence of yours, such as "Go for option 2", is recognised as English.
+- `minions owner` and `minions health` list each sentence you wrote once, however often it was recorded, and say what was done with it. The digest lists your words since the start of the day.
+- `minions runner preset` keeps every agent setting you chose yourself, even when it matches the preset's value, and lists what it kept.
+- `minions stats` shows a dash instead of zero for the tokens and cost of agents run through T3, because T3 Code reports no usage.
+- Two standing probes that run the same command become one, and a probe names every card it guards. A review finding whose check already runs as a standing probe joins that probe instead of adding a copy.
+
+### Fixed
+
+- An agent whose turn was cut short when the subscription ran out counted as a failed attempt, and once its attempts were used up you were asked what to do. It now counts as a usage limit: no attempt is used, nothing is asked, and it starts again once the provider answers.
+- On a paused board, `add --probe`, `probe` and `run` started the project's dev container and could build an image. Now nothing starts until the board starts again, and a landing or a report waits for the start instead of sending good work back.
+- `add --probe` waited for the dev container to build before filing the card, and stopping it then left a card without its probe. The card is now filed at once, and its probe first runs when the card is dispatched or with `probe <card>`.
+- A probe that writes to your board, such as one that asks you a question, is refused when it is added, so a test question no longer lands on your list.
+- A card waiting in checking on a red probe now moves on as soon as the fix makes the probe pass, in every repository of the board, instead of waiting for an unrelated landing.
+- A card whose own check can pass only after its batch replaced old checks no longer sends the batch back at every report: the check runs on the landed code.
+- `gate` said a release was not ready because of a question you had put off, to a day, a card, a tag or that release. A put-off question no longer holds a release.
+- A check replaced by a landed change no longer runs twice at every gate.
+- After you answer a question about a standing probe, later changes to that probe reach the review again.
+- A batch you hand out yourself with `dispatch --carrier` stays with that worker: the engine starts no worker of its own on it and does not cancel it.
+- A requirement you ticked as delivered went back to not delivered when someone proposed a requirement under it. It stays delivered until a requirement under it is agreed.
+- A card the tool sent back after a re-import said "you sent it back" and quoted the tool's reason as your words. It now says "sent back" with the tool's reason.
+- The list of your words showed some acts by internal names such as `card.add`. It shows them in plain words.
+
 ## 0.4.1 (2026-12-11)
 
 ### Added
