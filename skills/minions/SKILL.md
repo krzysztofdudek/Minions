@@ -18,7 +18,7 @@ Raised as a worker, reviewer, lead or visit, or carrying what the console handed
 - **Area.** The part of the product a card touches; unlike a tag, it does not end. Cards of one area go to one worker in one batch, and two batches share an area only by `dispatch --force`.
 - **Reference.** A ticket, meeting or mail outside the board, filed with `--ref <system>:<key>`. It says what a card is about and gives it no structure.
 - **State.** The column a card stands in, and what the engine does with it:
-  - `ideas`: not accepted; nobody works it. The owner accepts it or puts it away, except an idea about work he commissioned (item 8 of Shaping the board), which the lead decides. On a board that traces its work, a task or an idea goes in only with an agreed requirement behind it (item 8 too).
+  - `ideas`: not accepted; nobody works it. The owner accepts it or puts it away, except an idea about work he commissioned (item 8 of Shaping the board), which the lead decides.
   - `considering`: taken in for analysis with `consider`; nobody works it.
   - `ready`: accepted. The engine dispatches it when a batch slot is free and only when its tag is on the engine's list (`engine.tags`) or under a tag that is. While the list is empty, nothing goes into work, except a fix for a check that is red on the target.
   - `owner`: the owner's own task. No worker starts it.
