@@ -48,7 +48,7 @@ test('after a changes verdict whose findings all had probes, the fix lands on it
   assert.deepEqual(git(wt, 'diff', '--name-only', `${opened.from}..${opened.to}`).split('\n').filter(Boolean), ['README.md']);
   fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V2.json'), JSON.stringify({ findings: [], covered: 'the merge' }));
   assert.match(e.ok(['verdict', 'V2', '--code', codeOf(v2)], { cwd: wt }), /^B1 landed at /m);
-  assert.equal(git(e.dir, 'for-each-ref', 'refs/minions/'), '');
+  assert.equal(git(e.dir, 'for-each-ref', 'refs/keep/'), '');
 }));
 
 test('after a changes verdict whose findings all had probes, a fix that first failed its probe, then came back from a red landing and is reported again on the same tip, lands without another review, even past its rounds', withEnv({}, (e) => {

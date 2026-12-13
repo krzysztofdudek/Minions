@@ -1,6 +1,6 @@
 import { compareNos, parseLabel } from './ids.mjs';
 import { syncState, unsyncedLine } from './sync.mjs';
-import { treeIndex, homeOf, homeText, homeJson, branchesJson } from './tree.mjs';
+import { treeIndex, homeOf, homeText, homeJson, branchesJson, backed, NOT_BEHIND } from './tree.mjs';
 import { wallJson } from './wall.mjs';
 import { consoleThings } from './settle.mjs';
 import { computeMoves, consoleMoves, rewriteMoves, proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, holderName, sessionName, noOneRefText } from './moves.mjs';
@@ -177,11 +177,19 @@ export function openTagRules(b) {
   return sortTags([...tags]).filter((t) => !b.tagInClosedBranch(t)).map((tag) => ({ tag, count: live.filter((fs) => fs.includes(`tag:${tag}`)).length })).filter((x) => x.count);
 }
 
+// a card whose only place in the tree is one the decision model gave, or a hand set before home linked cards
+export function placeOnly(b, card) {
+  if (card.kind === 'requirement') return false;
+  const h = homeOf(b, card);
+  return !!h && !backed(h);
+}
+
 export function columnCounts(b) {
   const c = { ideas: 0, considering: 0, ready: 0, owner: 0, doing: 0, checking: 0, done: 0, agreed: 0, delivered: 0, parked: 0, dropped: 0 };
   let blocked = 0;
   let unshaped = 0;
   let outside = 0;
+  let unbacked = 0;
   for (const card of b.cards.values()) {
     const col = b.column(card);
     c[col]++;
@@ -189,9 +197,10 @@ export function columnCounts(b) {
       if (b.blocked(card)) blocked++;
       if (b.unshaped(card)) unshaped++;
       if (b.outsideEngine(card)) outside++;
+      if (placeOnly(b, card)) unbacked++;
     }
   }
-  return { ...c, blocked, unshaped, outside, batches: b.openBatches().length };
+  return { ...c, blocked, unshaped, outside, unbacked, batches: b.openBatches().length };
 }
 
 export function ownTasks(b) {
@@ -355,7 +364,7 @@ export function digest(ctx, { withRules = true } = {}) {
   lines.push(`Minions · ${cut(b.goal ?? '', 90)}`);
   lines.push(`${cfg.get('mode')} · intake ${cfg.get('intake')} · target ${b.target ?? 'none'} · landing check ${lc ?? 'none'} · engine ${b.engine.on ? 'on' : 'off'}`);
   const k = columnCounts(b);
-  const ready = `${k.ready} ready${k.blocked || k.unshaped || k.outside ? ` (${[k.blocked ? `${k.blocked} blocked` : '', k.unshaped ? `${k.unshaped} unshaped` : '', k.outside ? `${k.outside} outside the engine's tags` : ''].filter(Boolean).join(', ')})` : ''}`;
+  const ready = `${k.ready} ready${k.blocked || k.unshaped || k.outside || k.unbacked ? ` (${[k.blocked ? `${k.blocked} blocked` : '', k.unshaped ? `${k.unshaped} unshaped` : '', k.outside ? `${k.outside} outside the engine's tags` : '', k.unbacked ? `${k.unbacked} with ${NOT_BEHIND}` : ''].filter(Boolean).join(', ')})` : ''}`;
   lines.push(`cards: ${k.ideas} ideas${k.considering ? ` · ${k.considering} considering` : ''} · ${ready} · ${k.doing} doing in ${k.batches} batch${k.batches === 1 ? '' : 'es'}${carriedCards(b).length ? ` (${carriedCards(b).length} carried outside one)` : ''} · ${k.checking} checking · ${k.done} done · ${k.parked} parked`);
   for (const c of carriedCards(b)) lines.push(`in work outside a batch: card ${c.no} (${cut(c.title, 60)}), ${carriedText(c).replace(/^carried outside a batch /, 'carried ')}     → ${ctx.m} done ${c.no} --note "…"`);
   const analysed = b.cardsIn('considering').filter((c) => c.accepted);
@@ -1031,7 +1040,7 @@ export function cmdList(ctx) {
       const src = ctx.resolve(String(a.get('from')), ['card']);
       cards = cards.filter((c) => c.from_cards.includes(src.id));
     }
-    for (const c of cards) rows.push({ line: `${cardShort(b, c, { everyClass: true })} · ${b.column(c)}${b.blocked(c) ? ' (blocked)' : ''}${['agreed', 'delivered'].includes(b.column(c)) ? `: ${requirementText(b, c)}` : ''}`, json: { ...cardJson(ctx, c), column: b.column(c) } });
+    for (const c of cards) rows.push({ line: `${cardShort(b, c, { everyClass: true })} · ${b.column(c)}${b.blocked(c) ? ' (blocked)' : ''}${['agreed', 'delivered'].includes(b.column(c)) ? `: ${requirementText(b, c)}` : ''}${placeOnly(b, c) ? ` · ${NOT_BEHIND}` : ''}`, json: { ...cardJson(ctx, c), column: b.column(c) } });
   } else if (what === 'batches') {
     for (const x of b.batches.values()) rows.push({ line: batchLine(ctx, x), json: { label: `B${x.no}`, state: x.state, cards: x.cards.map((id) => b.cards.get(id)?.no), worker: x.worker } });
   } else if (what === 'runs') {

@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, git, commitFile, codeOf, SCRIPT, skillPart, PATIENCE, probeScript, boardOf } from './helpers.mjs';
+import { keepRef } from '../lib/git.mjs';
+
+const boardLoop = (e) => e.events().find((x) => x.do === 'init').loop;
 import { PRESETS } from '../lib/presets.mjs';
 import { buildArgv, promptInput } from '../lib/runners.mjs';
 import { readMessages } from '../lib/agentlog.mjs';
@@ -436,10 +439,10 @@ test('bring: cancel removes an adopted checkout and its branch, keeps its commit
   const wt = own(e, 'kept');
   e.ok(['brief', 'B1'], { cwd: wt });
   const half = commitFile(wt, 'half.txt', 'x\n', '1: half of it');
-  assert.ok(e.ok(['cancel', 'B1', '--why', 'not now']).includes('removed the worktree and the branch kept; its 1 commit is kept under refs/minions/'));
+  assert.ok(e.ok(['cancel', 'B1', '--why', 'not now']).includes('removed the worktree and the branch kept; its 1 commit is kept under refs/keep/'));
   assert.ok(!fs.existsSync(wt));
   assert.equal(git(e.dir, 'branch', '--list', 'kept'), '');
-  assert.match(git(e.dir, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/minions/'), new RegExp(`/B1-unlanded ${half}$`, 'm'));
+  assert.match(git(e.dir, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/keep/'), new RegExp(`^${keepRef(boardLoop(e), 'B1-unlanded')} ${half}$`, 'm'));
   assert.doesNotMatch(e.ok(['doctor']), /worktree of no open batch/);
 }));
 

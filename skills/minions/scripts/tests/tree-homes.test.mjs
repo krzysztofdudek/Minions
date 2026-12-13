@@ -48,8 +48,8 @@ test('a card filed with the decision model on is placed in the tree as sifted, a
   modelOn(e);
   const out = e.ok(['add', 'invoice totals round each line', '--c', '[see] ok', ...words]);
   assert.match(out, /^sifted, card 6: it belongs under requirement 2 \(0\.80\), "invoices add up" \(1,005 tokens; not proof: it creates, closes and changes nothing; the lead or the owner decides\)$/m);
-  assert.deepEqual(home(e, 6), { requirement: 2, top: 1, sub: 2, by: 'sifted', p: 0.8 });
-  assert.match(e.ok(['show', '6']), /^place in the tree: requirement 2 \(invoices add up\), in the branch of 1 \(money is right\) · sifted by the decision model \(0\.80\)$/m);
+  assert.deepEqual(home(e, 6), { requirement: 2, top: 1, sub: 2, by: 'sifted', p: 0.8, behind: false });
+  assert.match(e.ok(['show', '6']), /^place in the tree: no requirement behind it · the decision model reads it under requirement 2 \(invoices add up\), in the branch of 1 \(money is right\) \(0\.80\)$/m);
   const [call] = asked(e);
   assert.deepEqual(Object.keys(call.questions), ['c6']);
   assert.deepEqual(Object.keys(call.questions.c6.criteria), ['R2', 'R3', 'R5', 'none']);
@@ -63,12 +63,12 @@ test('a card filed with the decision model on is placed in the tree as sifted, a
   const cut = e.ok(['add', 'print the receipt footer', '--from', '3', '--c', '[see] ok', ...words]);
   assert.doesNotMatch(cut, /sifted/);
   assert.equal(asked(e).length, 1, 'a card cut from a requirement of the tree is not asked about');
-  assert.deepEqual(home(e, 7), { requirement: 3, top: 1, sub: 3, by: 'came' });
+  assert.deepEqual(home(e, 7), { requirement: 3, top: 1, sub: 3, by: 'came', behind: true, who: 'owner', confirmed: false, tense: 'builds' });
   assert.deepEqual(home(e, 2), { requirement: 2, top: 1, sub: 2, by: 'requirement' });
   assert.deepEqual(home(e, 1), { requirement: 1, top: 1, sub: null, by: 'requirement' });
 }));
 
-test('anybody sets a card\'s place by hand, it holds over the model\'s, and a card with no place is counted as no place yet', withEnv({}, (e) => {
+test('anybody puts a card under a requirement by hand, which is the link it came from and holds over the model\'s, and a card with no place is counted as no place yet', withEnv({}, (e) => {
   tree(e);
   modelOn(e);
   e.ok(['add', 'invoice totals round each line', '--c', '[see] ok', ...words]);
@@ -77,11 +77,13 @@ test('anybody sets a card\'s place by hand, it holds over the model\'s, and a ca
   assert.equal(home(e, 8), null);
   assert.match(e.ok(['show', '8']), /^place in the tree: none yet \(.* home 8 <requirement>\)$/m);
 
-  assert.match(e.ok(['home', '8', '5'], { env: { MINIONS_BY: 'w1' } }), /^card 8: requirement 5 \(doors open\), in the branch of 4 \(the shop opens\) · set by hand \(w1\)$/m);
-  assert.deepEqual(home(e, 8), { requirement: 5, top: 4, sub: 5, by: 'hand' });
+  assert.match(e.ok(['home', '8', '5'], { env: { MINIONS_BY: 'w1' } }), /^card 8: requirement 5 \(doors open\), in the branch of 4 \(the shop opens\) · put under it by w1 · builds a change on its way$/m);
+  assert.deepEqual(home(e, 8), { requirement: 5, top: 4, sub: 5, by: 'came', behind: true, who: 'w1', confirmed: true, tense: 'builds' });
+  assert.deepEqual(e.json(['show', '8']).links.from, [5], 'home makes the link a card came from');
   e.ok(['home', '6', '3']);
-  assert.deepEqual(home(e, 6), { requirement: 3, top: 1, sub: 3, by: 'hand' }, 'the hand moved what the model placed');
-  assert.match(e.run(['home', '7', '2']).all, /card 7 came from requirement 3: it belongs to its branch, and no hand moves it; nothing is recorded/);
+  assert.deepEqual(home(e, 6), { requirement: 3, top: 1, sub: 3, by: 'came', behind: true, who: 'lead', confirmed: true, tense: 'builds' }, 'the hand moved what the model placed');
+  assert.match(e.run(['home', '7', '2']).all, /card 7 came from requirement 3: it stands under it already; nothing is recorded\ndo: take that link back first: .*edit 7 --unfrom 3/);
+  assert.match(e.run(['home', '7', '3']).all, /card 7 stands under requirement 3 already; nothing is recorded/);
   assert.match(e.run(['home', '2', '3']).all, /card 2 is a requirement of the tree: it is its own place; nothing is recorded/);
   assert.match(e.run(['home', '6', '7']).all, /card 7 is no requirement: a card is put under a requirement of the tree; nothing is recorded/);
 
@@ -89,7 +91,7 @@ test('anybody sets a card\'s place by hand, it holds over the model\'s, and a ca
   e.ok(['home', '--all', '--again']);
   const last = asked(e).at(-1);
   assert.deepEqual(Object.keys(last.questions), ['c9'], 'a card placed by hand is never asked about again');
-  assert.deepEqual(home(e, 6), { requirement: 3, top: 1, sub: 3, by: 'hand' });
+  assert.deepEqual(home(e, 6).by, 'came');
 
   const b = e.json(['board']).branches;
   assert.deepEqual(b.tops.map((x) => [x.no, x.under, x.cards]), [[1, [2, 3], 5], [4, [5], 3]]);
@@ -108,8 +110,8 @@ test('one command places every card with no place yet on a board that turned the
   const out = e.ok(['home', '--all']);
   assert.match(out, /^sifted the place in the tree of 3 cards with no place yet: 2 under a branch, 1 fit no branch, 0 got no answer$/m);
   assert.match(out, /^it took 1 call, 1,005 tokens and [\d.]+ s; not proof: it creates, closes and changes nothing; the lead or the owner decides$/m);
-  assert.deepEqual(home(e, 6), { requirement: 2, top: 1, sub: 2, by: 'sifted', p: 0.8 });
-  assert.deepEqual(home(e, 7), { requirement: 5, top: 4, sub: 5, by: 'sifted', p: 0.8 });
+  assert.deepEqual(home(e, 6), { requirement: 2, top: 1, sub: 2, by: 'sifted', p: 0.8, behind: false });
+  assert.deepEqual(home(e, 7), { requirement: 5, top: 4, sub: 5, by: 'sifted', p: 0.8, behind: false });
   assert.match(e.ok(['home', '--all']), /^no card to ask about: the decision model read 1 card as fitting no branch before \(home --all --again asks again\)$/m);
   const json = e.json(['home', '--all', '--again']);
   assert.equal(json.asked, 1);
@@ -125,6 +127,62 @@ test('home --all is refused on a board whose tree has no branches yet', withEnv(
   e.ok(['add', 'a card', '--c', '[see] ok', ...words]);
   assert.equal(asked(e).length, 0, 'with no branch there is nothing to ask');
   assert.match(e.run(['home', '--all']).all, /the requirement tree has no branches yet: a branch is an agreed requirement that hangs under none and holds at least one agreed requirement; nothing is recorded/);
+}));
+
+test('home refuses a requirement that holds only others, is proposed, pruned, stale or retired, names up to three a card can stand under, and records nothing', withEnv({}, (e) => {
+  tree(e);
+  e.ok(['add', 'a card under nothing', '--c', '[see] ok', ...words]);
+  const quiet = () => e.events().length;
+  const refused = (req, why, near) => {
+    const was = quiet();
+    const r = e.run(['home', '6', String(req)]);
+    assert.notEqual(r.code, 0, r.all);
+    assert.match(r.all, new RegExp(`requirement ${req} ${why}: a card stands only under an agreed requirement of the tree with criteria of its own, not proposed, pruned, stale or retired; nothing is recorded`));
+    if (near) assert.match(r.all, new RegExp(`do: put it under one of ${near}: .*home 6 ${near.match(/\d+/)[0]}`));
+    else assert.doesNotMatch(r.all, /put it under one of/);
+    assert.equal(quiet(), was, 'a refused home records nothing');
+  };
+  refused(1, 'only holds others: it has no criteria of its own', 'requirement 2 \\(invoices add up\\), requirement 3 \\(receipts come out\\), requirement 5 \\(doors open\\)');
+  e.ok(['add', 'receipts print in colour', '--kind', 'requirement', '--from', '3', '--c', '[see] colour', '--plain', 'Receipts come out in colour.'], { env: { MINIONS_BY: 'w1' } });
+  refused(7, 'is proposed, not agreed', 'requirement 3 \\(receipts come out\\), requirement 2 \\(invoices add up\\), requirement 5 \\(doors open\\)');
+  e.ok(['prune', '--branch', '5', 'the doors', '--why', 'the shop has no doors', '--words', 'bez drzwi']);
+  refused(5, 'is pruned', 'requirement 2 \\(invoices add up\\), requirement 3 \\(receipts come out\\)');
+  e.ok(['edit', '1', '--plain', 'Money adds up to the cent.', ...words]);
+  refused(2, 'is stale', null);
+  e.ok(['add', 'the shop closes', '--kind', 'requirement', '--from', '4', '--plain', 'The shop closes.', '--c', '[see] it closes', ...words]);
+  e.ok(['drop', '8', '--why', 'it never closes', ...words]);
+  refused(8, 'is retired: it was dropped', null);
+  assert.equal(home(e, 6), null);
+}));
+
+test('a card put under a requirement before its text is built builds a change on its way, and one put under it after restores the text in force', withEnv({}, (e) => {
+  tree(e);
+  e.ok(['add', 'print the receipt', '--from', '3', '--done', ...words]);
+  e.ok(['add', 'the receipt prints the date', '--done', ...words]);
+  assert.match(e.ok(['home', '7', '3']), /^card 7: requirement 3 \(receipts come out\), in the branch of 1 \(money is right\) · put under it by lead · builds a change on its way$/m);
+  e.ok(['cut', '3', '--finished', '--note', 'the receipt is all of it']);
+  e.ok(['add', 'the receipt prints twice', '--kind', 'defect', '--c', '[see] once', ...words]);
+  e.ok(['home', '8', '3'], { env: { MINIONS_BY: 'w2' } });
+  assert.match(e.ok(['show', '8']), /^place in the tree: requirement 3 \(receipts come out\), in the branch of 1 \(money is right\) · put under it by w2 · restores a text in force$/m);
+  assert.equal(home(e, 8).tense, 'restores');
+  assert.equal(home(e, 7).tense, 'builds', 'a card put under it before the cutting finished builds the text');
+  assert.match(e.ok(['show', '6']), /^place in the tree: requirement 3 \(receipts come out\), .* · it came from it, linked by owner · builds a change on its way$/m);
+  assert.deepEqual(e.json(['show', '3']).links.to, [6, 7, 8], 'each card home put under it is among its cards');
+}));
+
+test('a card with only the decision model\'s place reads no requirement behind it in show, in lists and in the state, and that place still counts on the wall', withEnv({}, (e) => {
+  tree(e);
+  modelOn(e);
+  e.ok(['add', 'invoice totals round each line', '--c', '[see] ok', '--tag', 'money', ...words]);
+  e.ok(['add', 'print the receipt footer', '--from', '3', '--c', '[see] ok', '--tag', 'money', ...words]);
+  assert.match(e.ok(['show', '6']), /^place in the tree: no requirement behind it · the decision model reads it under requirement 2/m);
+  const list = e.ok(['list', 'cards']);
+  assert.match(list, /^6 .*· ready · no requirement behind it$/m);
+  assert.match(list, /^7 .*· ready$/m);
+  assert.match(e.ok(['next']), /^cards: .*2 ready \(.*1 with no requirement behind it\)/m);
+  assert.equal(e.json(['list', 'cards']).cards.find((c) => c.no === 6).home.behind, false);
+  const b = e.json(['board']).branches;
+  assert.deepEqual(b.subs.map((x) => [x.no, x.cards]), [[2, 2], [3, 2], [5, 1]], 'the model\'s place still counts card 6 under requirement 2');
 }));
 
 let seq = 0;
