@@ -115,6 +115,7 @@ export function cmdSync(ctx) {
   if (worked) throw new Refusal(`the record is not synced: it sits in ${top}, ${worked}, and a repository the board works on never carries its record`, `do: start the shared board in a folder of a repository the board does not work on, such as a workspace, and point it at the code with ${ctx.cmd('repo add <name> <folder>')}`);
   const remote = pickRemote(top, b);
   if (!remote) throw new Refusal(`${top} has no remote to carry the record through`, `do: git -C ${quoted(top)} remote add origin <address>, then ${ctx.cmd('sync')}`);
+  if (!carriesRecord(top, ctx.rec)) throw new Refusal(`the record is not synced: ${top} holds no commit of the record folder ${ctx.rec}, so it may be a repository the board works on, and a repository the board works on never carries its record`, `do: if ${top} is a workspace and no code repository, commit ${ctx.rec} there once, then ${ctx.cmd('sync')}; otherwise start the shared board in a workspace and point it at the code with ${ctx.cmd('repo add <name> <folder>')}`);
 
   const deadline = deadlineOf(ctx.env);
   const release = dirLock(localDir(ctx.root, 'sync.lock'), { waitMs: deadline ? Math.max(0, Math.min(LOCK_WAIT_MS, deadline.at - realMs())) : LOCK_WAIT_MS, staleMs: null, pidCheck: true });
@@ -384,6 +385,11 @@ function workedOn(ctx, top) {
     if (c && samePath(c, own)) return `the repository ${name} the board works on`;
   }
   return null;
+}
+
+// A workspace commits the record folder when it starts a shared board; a code repository never does, even when the board's batches land in it.
+function carriesRecord(top, rec) {
+  return !!git(top, ['ls-files', '--', rec], { allowFail: true }).out;
 }
 
 function pickRemote(top, b) {
