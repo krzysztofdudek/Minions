@@ -111,7 +111,7 @@ export function cmdSync(ctx) {
   const top = topLevel(ctx.root);
   if (!top) throw new Refusal(`the record at ${ctx.rec} is in no git repository`, `do: put its folder in a repository, then ${ctx.cmd('sync')}`);
   if (!loop) throw new Refusal(`the record at ${ctx.rec} holds no start of a board`, `do: pull the commit that holds its folder, then ${ctx.cmd('sync')}`);
-  const remote = pickRemote(top);
+  const remote = pickRemote(top, b);
   if (!remote) throw new Refusal(`${top} has no remote to carry the record through`, `do: git -C ${quoted(top)} remote add origin <address>, then ${ctx.cmd('sync')}`);
 
   const deadline = deadlineOf(ctx.env);
@@ -372,7 +372,8 @@ function readText(file) {
   }
 }
 
-function pickRemote(top) {
+function pickRemote(top, b) {
+  if (b.config.has('deliver.remote')) return b.config.get('deliver.remote');
   const branch = currentBranch(top);
   const up = branch ? git(top, ['config', '--get', `branch.${branch}.remote`], { allowFail: true }).out : '';
   if (up && up !== '.') return up;
