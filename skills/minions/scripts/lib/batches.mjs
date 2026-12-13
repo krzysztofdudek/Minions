@@ -22,7 +22,7 @@ import { proposes, branchOf, sameProposal, proposalTarget, proposalLines, pruned
 import { takeoverQuestion, askCommand } from './asked.mjs';
 import { refsOf } from './refs.mjs';
 import { tagsOf } from './tags.mjs';
-import { fold, isProposal, carriedText, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, guardText, cardsPhrase } from './state.mjs';
+import { fold, isProposal, carriedText, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, guardText, cardsPhrase, changeCards } from './state.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { turnText } from './turns.mjs';
@@ -1774,6 +1774,7 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
   if (protect.length) lines.push(`protection changes: ${protect.join('; ')}`);
   const still = reached.filter((x) => ctx.board().requirementState(ctx.board().cards.get(x.card.id)).reprove);
   if (still.length) lines.push(reproveLine(still));
+  lines.push(...forceLines(ctx.board(), nb));
   lines.push(...tipLines, ...waited);
   const dl = debtLine(ctx, batch.repo ?? null);
   if (dl) lines.push(dl);
@@ -1811,6 +1812,22 @@ function landedTipProbes(ctx, batch, later) {
     lines.push(`P${p.no} of card ${c.no} still RED on ${target} after the landing (R${r.no}): card ${c.no} does not close; it goes back to work at the top of Ready, with this run as its evidence`);
   }
   return lines;
+}
+
+// the changes this landing brought into force, in its own write, and how far those on their way are
+function forceLines(b, batch) {
+  const out = [];
+  for (const id of b.travelling) {
+    const ch = b.changes.get(id);
+    if (!ch || ch.dropped || !ch.cards.some((c) => batch.active.includes(c))) continue;
+    const req = b.cards.get(ch.on);
+    if (ch.inForce?.batch === batch.id) out.push(`C${ch.no} in force now: requirement ${req?.no} reads its text, and it is proven as a requirement is delivered`);
+    else if (!ch.inForce) {
+      const { live, landed } = changeCards(b, ch);
+      out.push(`C${ch.no} on its way: ${landed.length} of ${live.length} cards landed${ch.cut ? '' : ', cutting not finished'}; the earlier text of requirement ${req?.no} holds`);
+    }
+  }
+  return out;
 }
 
 function reproveLine(reached) {

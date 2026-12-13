@@ -64,6 +64,7 @@ test('the change comes into force in the landing write of its last card when cut
   const before = e.events().length;
   const out = landHere(e, 3, 'rate.txt');
   assert.match(out, /^B1 landed at/m);
+  assert.match(out, /^C1 in force now: requirement 1 reads its text, and it is proven as a requirement is delivered$/m);
   const written = e.events().slice(before);
   assert.deepEqual(written.filter((x) => x.do === 'card.edit' || x.do.startsWith('change')), [], 'no write of its own turns the text: the landing does');
   const land = written.find((x) => x.do === 'batch.land');
@@ -150,7 +151,7 @@ test('a revert of the landing that brought a card of a change in force takes it 
   task(e, 'the rate in the totals');
   e.ok(['edit', '1', '--with', '4']);
   e.ok(['cut', 'C1', '--finished', '--note', 'both']);
-  landHere(e, 3, 'rate2.txt');
+  assert.match(landHere(e, 3, 'rate2.txt'), /^C1 on its way: 1 of 2 cards landed; the earlier text of requirement 1 holds$/m);
   assert.match(e.ok(['show', '1']), /being changed, 1 of 2 cards of C1 landed/);
   e.ok(['revert', 'B2', '--why', 'not yet']);
   assert.match(e.ok(['show', '1']), /a change on its way: C1, 0 of 2 cards landed/);
