@@ -66,13 +66,14 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `deliver` | `local` | How work reaches the target: `local` (the tool moves the target) or `pr` (through pull requests on the remote) |
 | `deliver.<name>` | `deliver` | The same for the repository `<name>`; `none` takes the board's again |
 | `deliver.remote` | `origin` | The remote a board with `deliver pr` fetches from and looks in |
-| `push.branch` | none | The branch on `deliver.remote` the engine pushes the target's tip to after landings, such as `next`, and whose CI it follows; a red CI run files a defect. `main` on the remote moves only at a release |
+| `push.branch` | none | The branch on `deliver.remote` the engine pushes the target's tip to after landings, such as `next`. `main` on the remote moves only at a release |
 | `push.branch.<name>` | `push.branch` | The same for the repository `<name>` |
+| `push.ci` | none | The command that reads the CI of the branch the engine pushed, run in the checkout with `MINIONS_PUSH_COMMIT`, `MINIONS_PUSH_BRANCH`, `MINIONS_PUSH_REMOTE` and `MINIONS_PUSH_AT` in its environment. It prints one JSON object: the run passed, went red with the jobs that failed (a red run files a defect), or it cannot answer yet. `init` sets the ready GitHub script on a GitHub board. Without it the engine follows no CI and files nothing |
 | `pr.depth` | `2` | With `deliver pr`, the most batches in one stack of pull requests |
 | `pr.open` | `3` | With `deliver pr`, the most batches waiting for their pull request at once; while that many wait, nothing new is dispatched |
 | `pr.visit` | `30` | Minutes between two visits that look after one pull request |
 | `pr.visit.max` | `240` | The longest gap between visits to a pull request that waits on someone; the gap doubles from `pr.visit` while nothing changes |
-| `pr.status` | none | A command of his that prints a pull request's state as one JSON object, `{"gates": "green\|red\|pending", "remarks": ["<address>", …], "mergeable": true\|false}`; it gets `MINIONS_PR_URL` (the recorded address), `MINIONS_PR_BRANCH` (the batch's branch) and `MINIONS_PR_BASE` (the branch it goes into) |
+| `pr.status` | none; `init` sets the ready GitHub script on a GitHub board | A command of his that prints a pull request's state as one JSON object, `{"gates": "green\|red\|pending", "remarks": ["<address>", …], "mergeable": true\|false}`; it gets `MINIONS_PR_URL` (the recorded address), `MINIONS_PR_BRANCH` (the batch's branch) and `MINIONS_PR_BASE` (the branch it goes into) |
 | `merge.by` | `owner` | Who merges the board's pull requests: `owner`, or `worker` (the batch's worker, through its visit, once the forge says it can) |
 | `merge.by.<name>` | `owner` | The same for the repository `<name>`; unset it is `owner`, not the board's `merge.by` (unlike `deliver.<name>` and `push.branch.<name>`, which fall back to their board key) |
 
