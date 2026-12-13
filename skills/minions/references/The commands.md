@@ -534,7 +534,7 @@ minions ask "<question>" --to lead|outside [--who "<who outside>"] [--default "<
 - `--card <card>` or `--tag <tag>`: the card or tag the question is about.
 - `--rewrites <Q>`: replaces an open question of an agent or the tool, such as one asked without its five parts or one rewritten in his language. The old one closes with the answer `rewritten as Q<m>`.
 - `--remark <address> --from <B>`: files the question for one remark on the pull request of batch `<B>` (`--from` names the batch). A remark is filed once.
-- `--to lead|outside`: asks the lead, or someone outside the board. The five-part check does not apply. `--to outside` needs `--who` and `--default`, and the work goes on with the default; `--who` goes only with `outside`.
+- `--to lead|outside`: asks the lead, or someone outside the board. The five-part check does not apply. Ask the lead about a matter the board or the code settles and that is not his: a session beside the board does, and so does the console while the engine is on, since the engine then raises a lead call for each such question that holds cards; a worker's stuck card becomes one by itself. The lead, or the console while the engine is off, answers it with `answer`. With `--default` the work goes on with it until then; without one, the cards named in `--blocks` wait. `--option "<a choice>"` here is a plain choice, with no `=> …` part. `--to outside` needs `--who` and `--default`, and the work goes on with the default; `--who` goes only with `outside`.
 - `--default "<what happens meanwhile>"`: the default of a question to the lead or outside, as text. It does not go with `--meanwhile`.
 - `--about`, `--decided` and `--means`: a write-up for the owner, one to three sentences each: what it was about, what was decided, what it means for him. Give them on a question to the lead that has a default, when the decision model read the matter as his: the work runs on that default without him, so he must be told. They are refused on a question to the owner or someone outside.
 
@@ -1110,7 +1110,7 @@ minions hub suites [<n>|none]
 - `--status`: prints the URL, the boards it holds and drives, and stale work. `--stop` ends it and every engine it started; each board's engine stays on in its record.
 - `find add|remove|list [<folder pattern>]`: changes or shows the folder patterns where the hub looks for boards, kept in the user's own Minions settings. A pattern is a path where `~` is the home folder, `*` and `?` match within one folder name and `**` any depth, such as `~/repos/**`. `list` gives the number of boards each finds.
 - `agents <n>`: at most that many agents run at once on the machine; a board past the limit waits for a seat (`health seats`). There is no limit until one is set, and `none` removes it. Alone, it prints the limit, the agents running and the boards waiting.
-- `suites <n>`: at most that many full-suite check runs at once. Default 1. `none` removes the limit. Alone, it prints the limit.
+- `suites <n>`: at most that many full-suite check runs at once on this machine, across every board. Each run of a configured check (`checks.<name>.cmd`) counts, at a landing, a gate, a release or a worker's proof; a probe does not. A run past the limit waits for a place and says what it waits for, and a landing's, a gate's or a release's run goes ahead of a worker's. Default 1. `none` removes the limit. Alone, it prints the limit and what runs and waits now. Raise it when he asks, for a machine with room for several suites at once.
 
 #### `runner`
 
