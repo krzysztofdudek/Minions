@@ -184,7 +184,7 @@ function groupOf(b, dir, repo, push) {
 function changedBy(dir, x) {
   const info = commitInfo(dir, x.landed.commit);
   if (!info?.parents.length) return [];
-  const range = info.parents.length > 1 || !x.base ? [info.parents[0], x.landed.commit] : [`${x.base}...${x.landed.commit}`];
+  const range = x.landed.from ? [x.landed.from, x.landed.commit] : info.parents.length > 1 || !x.base ? [info.parents[0], x.landed.commit] : [`${x.base}...${x.landed.commit}`];
   const r = git(dir, ['diff', '--name-only', ...range], { allowFail: true });
   return r.ok ? r.out.split('\n').filter(Boolean) : [];
 }

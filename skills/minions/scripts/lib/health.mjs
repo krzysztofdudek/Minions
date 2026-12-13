@@ -43,6 +43,7 @@ export function sideWork(ctx) {
   const folder = boardFolder(ctx);
   const commits = [];
   for (const { hash, body, files } of sideLog(dir, from, tip)) {
+    // a landing made before the record kept its commits carried the board's mark in its message
     if (brought.has(hash) || /^Minions-Batch:[ \t]*\S/m.test(body)) continue;
     if (recRel != null) {
       const outsideRecord = files.filter((f) => !(f === recRel || f.startsWith(recRel + '/')));
@@ -61,6 +62,7 @@ function batchCommits(b, dir) {
     const commit = x.landed?.commit;
     if (!commit || b.broughtNothing(x)) continue;
     out.add(commit);
+    if (x.landed.from) git(dir, ['rev-list', commit, `^${x.landed.from}`], { allowFail: true }).out.split('\n').filter(Boolean).forEach((h) => out.add(h));
     if (!x.base) continue;
     if (x.here || commit === x.tip) (firstParents(dir, x.base, commit) ?? []).forEach((h) => out.add(h));
     else if (x.tip) pickedInto(dir, x.tip, commit, x.base).forEach((h) => out.add(h));

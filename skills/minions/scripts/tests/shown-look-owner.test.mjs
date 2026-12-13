@@ -15,7 +15,7 @@ test('a review that gives a shown result its look puts its card on the owner\'s 
   const code = e.ok(['review', 'B1']).match(/--code ([a-z0-9]+)/)[1];
   fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', 'V1.json'), JSON.stringify({ findings: [], covered: 'proto.html', not_covered: 'nothing else' }));
   e.ok(['verdict', 'V1', '--code', code]);
-  const kept = git(e.dir, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/minions/*/show-B1-*');
+  const kept = git(e.dir, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/show-*');
   assert.ok(kept, 'the result is kept on a branch of its own');
   assert.equal(e.json(['show', '1']).column, 'done');
   assert.ok(git(e.dir, 'branch', '--list', kept), 'the branch stays while the owner has not looked');

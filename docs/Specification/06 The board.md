@@ -218,7 +218,7 @@ Neither `show` nor `record` is worked in place (`--here`) or attached with `land
 - **show.**
   The batch works on a branch of its own as a merging one does.
   Its report is refused when it hands in no exhibit that is a file in its worktree and no address in `links` (`B3 is shown, not merged, and its report gives nothing to look at`), and nothing is recorded.
-  When it would land, the tool keeps the reported tip under the branch `minions/<loop>/show-B<no>-<slug>`, removes the worktree and the batch's own branch as a landing does, merges nothing, runs no landing check, and answers `B3 shown: its work is kept on the branch <name>, to look at: <links>; nothing was merged into main · 21 checking`.
+  When it would land, the tool keeps the reported tip under a branch named by the `branches` setting (4), with `{name}` `show-<slug of the first card's title>`, removes the worktree and the batch's own branch as a landing does, merges nothing, runs no landing check, and answers `B3 shown: its work is kept on the branch <name>, to look at: <links>; nothing was merged into main · 21 checking`.
   `show` of the card names the branch.
   Its cards wait in Checking until someone who is not their author looks (`see` by another, or a review of the batch that found no confirmed blocker about the card), and for the owner's tick where a criterion is his; a `[run]` criterion is satisfied by a green run of its check in the batch at the reported tip.
   When every card of the batch is done or dropped, the next command that writes removes the kept branch and records `batch.sweep`, unless the owner said `keep B3 --words "…"` first.

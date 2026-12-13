@@ -141,6 +141,68 @@ test('The board page opens on the wall; at 390 px, for each period, its tiles, a
   }
 }));
 
+const SHEET_DOC = [
+  '# The receipt',
+  '',
+  'It prints **two** lines for each item.',
+  '',
+  '- a line of the receipt',
+  '- a total',
+  '',
+  '> the owner reads it first',
+  '',
+  '| item | cents |',
+  '|---|---|',
+  '| tea | 300 |',
+  '',
+  '```',
+  'TOTAL 300',
+  '```',
+  '',
+  'See [the rules](https://example.com/rules), <img src=x onerror="window.__ran = 1">, <script>window.__ran = 2</script> and [a trap](javascript:window.__ran = 3).',
+].join('\n');
+
+test('a card\'s sheet folds its document under one line, renders it as formatted text, and runs nothing in it', { skip }, withEnv({}, async (e) => {
+  e.ok(['init', 'An invoicing shop', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, ...words]);
+  e.ok(['add', 'a receipt prints', '--kind', 'requirement', '--plain', 'A receipt prints.', '--c', '[see] it prints', '--doc', '-', ...words], { input: SHEET_DOC });
+  const before = e.events().length;
+  const { child, url } = await serve(e);
+  const { browser, page, sent, errors } = await open(url);
+  try {
+    await page.goto(url + '#/wall?open=card:1');
+    await page.waitForSelector('[data-k="wl-d-card"]');
+    await page.waitForSelector('[data-act="wlfold"][data-arg="doc:1"]');
+    assert.equal(await page.$('[data-k="wl-d-doc"]'), null, 'the document waits behind its line');
+    await page.click('[data-act="wlfold"][data-arg="doc:1"]');
+    await page.waitForSelector('[data-k="wl-d-doc"]');
+    const shown = await page.$eval('[data-k="wl-d-doc"]', (x) => ({
+      heading: x.querySelector('h4')?.textContent,
+      items: [...x.querySelectorAll('li')].map((l) => l.textContent),
+      quote: x.querySelector('blockquote')?.textContent,
+      cells: [...x.querySelectorAll('td')].map((t) => t.textContent),
+      code: x.querySelector('pre code')?.textContent,
+      links: [...x.querySelectorAll('a')].map((a) => a.getAttribute('href')),
+      elements: x.querySelectorAll('script, img').length,
+      text: x.textContent,
+    }));
+    assert.equal(shown.heading, 'The receipt');
+    assert.deepEqual(shown.items, ['a line of the receipt', 'a total']);
+    assert.equal(shown.quote, 'the owner reads it first');
+    assert.deepEqual(shown.cells, ['tea', '300']);
+    assert.equal(shown.code, 'TOTAL 300');
+    assert.deepEqual(shown.links, ['https://example.com/rules']);
+    assert.equal(shown.elements, 0, 'no tag written in the document became an element');
+    assert.match(shown.text, /<img src=x onerror="window\.__ran = 1">, <script>window\.__ran = 2<\/script>/, 'the tags show as text');
+    assert.equal(await page.evaluate(() => window.__ran ?? null), null, 'nothing written in the document ran');
+    assert.deepEqual(sent, [], 'the card sheet sends nothing but reads');
+    assert.deepEqual(errors, [], 'the page met no error');
+    assert.equal(e.events().length, before, 'nothing on the wall records anything');
+  } finally {
+    await browser.close();
+    await stopServer(e, child);
+  }
+}));
+
 // a rule on a card of branch 2, a rule on the whole board, and a tag with a card
 function rules(e) {
   e.ok(['decide', 'totals keep every cent', '--scope', 'card:7', ...words]);
