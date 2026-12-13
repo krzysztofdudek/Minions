@@ -25,7 +25,7 @@ import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } f
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quotedNames, ofCard } from './named.mjs';
 import { changedSinceAgreed, agreedRequirement, carriedText, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase, ownTested, changeCards } from './state.mjs';
-import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, FORCE_TEXT } from './changes.mjs';
+import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, FORCE_TEXT, inChange, addPart, partLines, forceText } from './changes.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay, short } from './util.mjs';
 import { removedRunnerLine, SWITCH } from './runners.mjs';
 import { unshownIds } from './waits.mjs';
@@ -611,7 +611,8 @@ export function wayParts(b, card) {
   return b.onItsWay(card).map((w) => {
     const label = `C${w.ch.no}`;
     if (!w.agreed) return `${label} waits for the owner's yes, travelling with ${w.live.length === 1 ? 'card' : 'cards'} ${w.live.map((c) => c.no).join(' ')}`;
-    if (w.ch.what === 'new') return `on its way with ${label}: no text in force until it comes in, ${w.landed.length} of ${w.live.length} cards landed${w.ch.cut ? '' : ', cutting not finished'}`;
+    if (w.part.what === 'retire') return `to be retired by ${label}${w.part.into?.length ? `, replaced by requirement ${w.part.into.map((id) => b.cards.get(id)?.no).join(' ')}` : ''}, ${w.landed.length} of ${w.live.length} cards landed${w.ch.cut ? '' : ', cutting not finished'}: its text holds until then`;
+    if (w.part.what === 'new') return `on its way with ${label}: no text in force until it comes in, ${w.landed.length} of ${w.live.length} cards landed${w.ch.cut ? '' : ', cutting not finished'}`;
     if (w.landed.length) return `being changed, ${w.landed.length} of ${w.live.length} cards of ${label} landed${w.ch.cut ? '' : ', cutting not finished'}: the earlier text holds`;
     return `a change on its way: ${label}, 0 of ${w.live.length} cards landed: the earlier text holds`;
   });
@@ -623,7 +624,8 @@ export function requirementText(b, card) {
   const way = wayParts(b, card);
   if (r.changed) parts.push('changed since agreed');
   parts.push(...way);
-  if (b.onItsWay(card).some((w) => w.ch.what === 'new' && w.agreed)) return [...parts, ...testsParts(r)].join(' · ');
+  if (card.retired) return [`retired by C${b.changes.get(card.retired.change)?.no}${card.retired.into.length ? `, replaced by requirement ${card.retired.into.map((id) => b.cards.get(id)?.no).join(' ')}` : ''}: it promises nothing, and stays in the record`, ...parts].join(' · ');
+  if (b.onItsWay(card).some((w) => w.part.what === 'new' && w.agreed)) return [...parts, ...testsParts(r)].join(' · ');
   if (r.delivered) parts.push(`${r.by === 'tick' ? "by the owner's tick" : r.by === 'under' ? 'by the requirements under it' : 'its own criteria proven on the target'}${r.deliveredAt ? ` ${momentText(r.deliveredAt)}` : ''}`);
   if (r.reprove) parts.push(`to re-prove: ${reproveCause(r.reprove)} ${momentText(r.reprove)}; waits for ${reproveWaits(r).join(', ')}`);
   else if (r.reproven) parts.push(`proven again ${momentText(r.reproven)}`);
@@ -757,6 +759,7 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
       ...(inp.argues ? { argues: inp.argues } : {}),
       ...(inp.stops ? { stops: inp.stops } : {}),
       ...(inp.kind === 'requirement' ? { tests: OWN_TESTS } : {}),
+      ...(inp.inChange ? { in_change: inp.inChange.id } : {}),
     };
     let probe = inp.probe;
     let probeNote = null;
@@ -812,6 +815,7 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
     const items = [ev];
     for (const c of inp.with ?? []) items.push((prev) => ({ do: 'card.edit', card: c.id, set: { from_cards: [...new Set([...c.from_cards, prev[0].id])] } }));
     if (inp.with?.length) items.push((prev) => ({ do: 'change', no: NEXT, what: 'new', on: prev[0].id, cards: inp.with.map((c) => c.id), summary: `the new requirement "${cut(ev.title, 60)}"`, owner: true }));
+    if (inp.inChange) items.push((prev) => ({ do: 'change.part', change: inp.inChange.id, part: { what: 'new', on: prev[0].id } }));
     if (inp.done) items.push((prev) => ({ do: 'card.done', cards: [prev[0].id], note: inp.note ?? undefined, ...(inp.by ? { by: inp.by } : {}) }));
     if (attach) items.push((prev) => ({ do: 'probe.add', no: NEXT, card: prev[0].id, cmd: probe, files: attach.files, run: attach.run.id, at: inp.probeOpts?.at ?? undefined, review: inp.probeOpts?.review ?? undefined, filed: true, ...(inp.probeOpts?.by ? { by: inp.probeOpts.by } : {}) }));
     if (deferred) {
@@ -839,6 +843,7 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
     if (!silent) {
       ctx.out(cardLine(ctx, card));
       if (brought) travelLine(ctx, card, brought);
+      if (inp.inChange) partLines(ctx, inp.inChange.id);
       testAsks(ctx, card).forEach((l) => ctx.out(l));
       if (probeNote) ctx.out(probeNote);
       joined.forEach((l) => ctx.out(l));
@@ -1003,6 +1008,13 @@ export function cmdAdd(ctx) {
     if (inputs[0].kind !== 'requirement') throw new Refusal('--with files a new requirement with the cards that build it: give --kind requirement, or change a requirement that exists with edit <requirement> … --with <card>; nothing is recorded', ctx.retry('--kind requirement'));
     if (a.bool('done')) throw new Refusal('a requirement is never declared done: it comes into force when the last of its cards lands; nothing is recorded', ctx.retry('', { drop: ['done'] }));
     inputs[0].with = withCards(ctx);
+  }
+  if (a.has('in')) {
+    if (a.has('with')) throw new UsageError('--in brings the new requirement into a change on its way as one of its parts, --with files a change of its own: give one of them', ctx.retry('', { drop: ['with'] }));
+    if (inputs.length !== 1 || a.has('file') || a.pos[0] === '-') throw new UsageError('--in brings one new requirement into a change: give it on the command line', `${ctx.m} add "<title>" --kind requirement --plain "…" --c "<criterion>" --from <branch> --in C<n>`);
+    if (inputs[0].kind !== 'requirement') throw new Refusal('--in brings a new requirement into a change as one of its parts: give --kind requirement; nothing is recorded', ctx.retry('--kind requirement'));
+    if (a.bool('done')) throw new Refusal('a requirement is never declared done: it comes into force with the change it is a part of; nothing is recorded', ctx.retry('', { drop: ['done'] }));
+    inputs[0].inChange = inChange(ctx);
   }
   inputs.forEach((inp, i) => {
     inp.refs = refsArg(ctx, inp.refs);
@@ -1241,6 +1253,10 @@ function editCard(ctx, card) {
     set.result = r.result;
     set.on = r.on;
   }
+  if (a.has('in')) {
+    if (a.has('with')) throw new UsageError('--in adds this text to a change on its way as one of its parts, --with files a change of its own: give one of them', ctx.retry('', { drop: ['with'] }));
+    return editIn(ctx, card, set);
+  }
   if (a.has('with')) return editWith(ctx, card, set);
   const notes = [...takeBackLinks(ctx, card, set), ...engineTagNotes(ctx, 'tags' in set ? [{ no: card.no, tags: set.tags }] : [])];
   const keys = Object.keys(set);
@@ -1342,6 +1358,29 @@ function editWith(ctx, card, set) {
   if (agreedText(after) === agreedText(card)) throw new Refusal(`the edit changes nothing of the text of requirement ${card.no}; nothing is recorded`, ctx.cmd(`show ${card.no}`));
   if (way.length) throw new Refusal(`C${way[0].ch.no} is on its way to requirement ${card.no} already (${cut(way[0].ch.summary, 80)}): a second change of the same text waits until that one comes into force or drops; nothing is recorded`, ctx.cmd(`show C${way[0].ch.no}`));
   proposeChange(ctx, { what: 'edit', on: card.id, set, base: agreedText(card), owner: true, cards: cards.map((c) => c.id), also: linkUnder(b, card, cards), summary: `the ${partsText(keys)} of requirement ${card.no} (${cut(card.title, 60)})` });
+}
+
+// edit <requirement> … --in C<n> adds a changed or narrowed text of the requirement to a change on its way, as one of its parts
+function editIn(ctx, card, set) {
+  const a = ctx.args;
+  const b = ctx.board();
+  if (card.kind !== 'requirement') throw new Refusal(`card ${card.no} is no requirement: a part of a change changes what a requirement promises; nothing is recorded`, ctx.cmd(`show ${card.no}`));
+  if (card.mark === 'dropped') throw new Refusal(`requirement ${card.no} is ${card.retired ? 'retired' : 'dropped'}: it promises nothing to change; nothing is recorded`, ctx.cmd(`show ${card.no}`));
+  if (a.has('probe')) throw new Refusal('a part of a change carries the text only: register the probe in an edit of its own; nothing is recorded', ctx.retry('', { drop: ['probe'] }));
+  const keys = Object.keys(set);
+  const other = keys.filter((k) => !TEXT_PARTS.includes(k));
+  if (other.length) throw new Refusal(`a part of a change carries the title, the plain line, the criteria and the document of a requirement, not ${other.join(', ')}: edit those in an edit of its own; nothing is recorded`, ctx.retry('', { drop: other.map((k) => ({ criteria: 'c', from_cards: 'from', caused_by: 'caused-by' }[k] ?? k)) }));
+  if (!keys.length) throw new UsageError('a part of a change gives the text it changes to: --title, --plain, --c, --add-c, --replace-c or --doc', ctx.retry('--replace-c "<criterion>"'));
+  const ch = inChange(ctx);
+  const own = b.onItsWay(card).find((w) => w.ch.id === ch.id)?.part;
+  if (own && own.what !== 'edit') throw new Refusal(`C${ch.no} ${own.primary ? 'is filed on' : own.what === 'new' ? 'brings' : 'retires'} requirement ${card.no} already: ${own.what === 'new' ? 'edit it as it stands, and the change brings it as it reads' : 'a change has one part on a requirement'}; nothing is recorded`, ctx.cmd(`show C${ch.no}`));
+  if (own?.primary) throw new Refusal(`C${ch.no} is filed on requirement ${card.no}: its text travels as filed; nothing is recorded`, ctx.cmd(`show C${ch.no}`));
+  if (!card.accepted) throw new Refusal(`requirement ${card.no} is not agreed yet, so no text of it is in force to change: edit it as it stands; nothing is recorded`, ctx.retry('', { drop: ['in'] }));
+  const other2 = b.onItsWay(card).find((w) => w.ch.id !== ch.id);
+  if (other2) throw new Refusal(`C${other2.ch.no} is on its way to requirement ${card.no} already (${cut(other2.ch.summary, 80)}): a second change of the same text waits until that one comes into force or drops; nothing is recorded`, ctx.cmd(`show C${other2.ch.no}`));
+  const after = { ...card, ...set, criteria: set.criteria ?? card.criteria };
+  if (agreedText(after) === agreedText(card)) throw new Refusal(`the edit changes nothing of the text of requirement ${card.no}; nothing is recorded`, ctx.cmd(`show ${card.no}`));
+  addPart(ctx, ch, { what: 'edit', on: card.id, set, base: agreedText(card) });
 }
 
 // the cards that name a renamed requirement by its title follow it at once: no change waits on them
@@ -1547,8 +1586,7 @@ function cutChange(ctx, ch) {
   ctx.append([{ do: 'change.cut', change: ch.id, open: open || undefined, note }]);
   const nb = ctx.board();
   const now = nb.changes.get(ch.id);
-  const req = nb.cards.get(now.on);
-  ctx.out(`${label} ${open ? 'open for cutting again' : 'cut: nothing more is cut for it'} · ${now.inForce ? `in force now: requirement ${req.no} reads its text` : travelState(nb, now)}`);
+  ctx.out(`${label} ${open ? 'open for cutting again' : 'cut: nothing more is cut for it'} · ${now.inForce ? `in force now: ${forceText(nb, now)}` : travelState(nb, now)}`);
 }
 
 export function cmdCut(ctx) {
@@ -2125,9 +2163,10 @@ export function cmdDecide(ctx) {
   if (!text) throw new UsageError('decide needs the text', `${ctx.m} decide "<text>" --scope worker`);
   const b = ctx.board();
   const replaces = a.all('replaces').flatMap((x) => splitTokens([x])).map((x) => ctx.resolve(x, ['decision']));
-  const asProposal = replaces.length && waitsAsProposal(ctx, { what: 'rule', rules: replaces.map((x) => x.id) });
+  const part = a.has('in') ? inChange(ctx) : null;
+  const asProposal = !part && replaces.length && waitsAsProposal(ctx, { what: 'rule', rules: replaces.map((x) => x.id) });
   const needs = [];
-  const owner = (what) => (asProposal ? needs.push(what) : ctx.requireOwner(what));
+  const owner = (what) => (asProposal || part ? needs.push(what) : ctx.requireOwner(what));
   if (replaces.some((d) => d.by === 'owner')) {
     const narrows = !ctx.isOwner && replaces.length === 1 && replaces[0].text === text && !a.has('boundary') && !replaces[0].boundary && a.has('scope') && b.reachInside({ ...replaces[0], scope: parseScopes(ctx, a.all('scope')), meets: 'card' }, replaces[0]);
     if (narrows) throw new Refusal(`replacing D${replaces[0].no} is the owner's, but a reach inside the one it has now keeps its text and his words: narrow it instead; nothing is recorded`, ctx.cmd(`narrow D${replaces[0].no} ${a.all('scope').map((x) => `--scope ${quote(x)}`).join(' ')}`));
@@ -2167,7 +2206,13 @@ export function cmdDecide(ctx) {
     proposeChange(ctx, { what: 'rule', rules: replaces.map((x) => x.id), scope, argv: replayArgv(ctx), owner: needs.length > 0, summary: `replace ${replaces.map((x) => 'D' + x.no).join(' ')} with "${cut(text, 100)}"` });
     return;
   }
-  const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), over: over.length ? over.map((x) => x.id) : undefined, accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined, meets: 'card' }]);
+  const ev = { do: 'decision', no: NEXT, text, scope, replaces: replaces.map((x) => x.id), over: over.length ? over.map((x) => x.id) : undefined, accepts: accepts ?? undefined, until, boundary: a.bool('boundary') || undefined, meets: 'card' };
+  if (part) {
+    for (const x of replaces) if (!b.decisionInForce(x)) throw new Refusal(`D${x.no} is not in force, so a part of C${part.no} has nothing to replace; nothing is recorded`, ctx.cmd('list decisions'));
+    addPart(ctx, part, (prev) => ({ what: 'rule', decision: prev[0].id }), [{ ...ev, change: part.id }]);
+    return;
+  }
+  const [d] = ctx.append([ev]);
   const nb = ctx.board();
   const nd = nb.decisions.get(d.id);
   ctx.out(`D${d.no} recorded: ${reachText(nb, nd)}${replaces.length ? ` · replaces ${replaces.map((x) => 'D' + x.no).join(' ')}` : ''}${over.length ? ` · holds over ${over.map((x) => 'D' + x.no).join(' ')} where they contradict each other` : ''}`);
@@ -2180,6 +2225,13 @@ export function cmdOverturn(ctx) {
   if (!label) throw new UsageError('overturn needs the decision', `${ctx.m} overturn <D> --words "…" ["<what holds instead>"]`);
   const old = ctx.resolve(label, ['decision']);
   const b = ctx.board();
+  if (a.has('in')) {
+    const ch = inChange(ctx);
+    if (!b.decisionInForce(old)) throw new Refusal(`D${old.no} is not in force, so a part of C${ch.no} has nothing to end; nothing is recorded`, ctx.cmd('list decisions'));
+    const instead = rest.join(' ').trim();
+    addPart(ctx, ch, (prev) => ({ what: 'rule', decision: prev[0].id }), [{ do: 'decision', no: NEXT, text: instead || `D${old.no} no longer holds: ${old.text}`, scope: old.scope, replaces: [old.id], until: old.until ?? undefined, boundary: (instead && old.boundary) || undefined, overturns: old.id, about: old.about ?? old.answers ?? undefined, meets: old.meets ?? undefined, change: ch.id }]);
+    return;
+  }
   if (b.decisionInForce(old) && waitsAsProposal(ctx, { what: 'rule', rules: [old.id] })) {
     const instead = rest.join(' ').trim();
     proposeChange(ctx, { what: 'rule', rules: [old.id], argv: replayArgv(ctx), owner: true, summary: `overturn D${old.no}${instead ? `, with "${cut(instead, 100)}" in its place` : ''}` });
@@ -2224,7 +2276,7 @@ export function cmdNarrow(ctx) {
   if (!a.has('scope')) throw new UsageError('narrow needs the new reach: --scope, as many as it needs', ctx.retry('--scope <s>', { drop: ['scope'] }));
   const scope = parseScopes(ctx, a.all('scope'));
   if (scope.includes('once')) throw new Refusal(`--scope once ends D${d.no} for everyone: ending a rule is not narrowing it; ${none}`, d.by === 'owner' ? ctx.cmd(`overturn D${d.no} --words "<the owner's exact words>"`) : ctx.retry('', { drop: ['scope'] }));
-  if (d.boundary && !ctx.isOwner && !asProposal) ctx.requireOwner(`narrowing the boundary D${d.no}`);
+  if (d.boundary && !ctx.isOwner && !asProposal && !a.has('in')) ctx.requireOwner(`narrowing the boundary D${d.no}`);
   const closed = scope.filter((f) => f.startsWith('tag:') && b.tagInClosedBranch(f.slice(4))).map((f) => f.slice(4));
   if (closed.length) throw new Refusal(`${closed.join(', ')} ${closed.length > 1 ? 'are' : 'is'} in a closed branch, whose work is finished: narrowed to it, D${d.no} would reach no work left; ${none}`, ctx.retry('--scope <s>', { drop: ['scope'] }));
   const now = { ...d, scope, meets: 'card' };
@@ -2234,6 +2286,7 @@ export function cmdNarrow(ctx) {
     throw new Refusal(`D${d.no} ${reachText(b, d)}, and the reach you gave (${reachText(b, now).replace(/^reaches /, '')}) ${part} it: it would take a card or a role the rule does not reach now, and widening a rule is the owner's; ${none}`, replace(d.boundary ? ' --boundary' : ''));
   }
   const was = reachText(b, d);
+  if (a.has('in')) return void addPart(ctx, inChange(ctx), { what: 'narrow', decision: d.id, scope, meets: 'card' });
   if (asProposal) return void propose(`narrow D${d.no} so that it ${reachText(b, now).replace(/^reaches /, 'reaches only ')}`, scope);
   ctx.append([{ do: 'decision.narrow', decision: d.id, scope, meets: 'card' }]);
   const nb = ctx.board();

@@ -921,25 +921,31 @@ export class Board {
 
   // the changes that travel with cards to a requirement, not dropped: on their way first, then those in force
   travellingOn(card) {
-    return [...this.travelling].map((id) => this.changes.get(id)).filter((ch) => ch && ch.on === card.id && !ch.dropped && !ch.applied).sort(byNo);
+    return [...this.travelling].map((id) => this.changes.get(id)).filter((ch) => ch && !ch.dropped && !ch.applied && partOn(ch, card)).sort(byNo);
   }
 
-  // a change on its way to a requirement, agreed or waiting for the owner's yes, and how far its cards are
+  // a change on its way to a requirement, agreed or waiting for the owner's yes, the part of it on that requirement, and how far its cards are
   onItsWay(card) {
-    return this.travellingOn(card).filter((ch) => !ch.inForce).map((ch) => ({ ch, agreed: changeAgreed(this, ch), ...changeCards(this, ch) }));
+    return this.travellingOn(card).filter((ch) => !ch.inForce).map((ch) => ({ ch, part: partOn(ch, card), agreed: changeAgreed(this, ch), ...changeCards(this, ch) }));
   }
 
   // the cards that build a change to a requirement's text still on its way are not cards of the text in force
   buildingCards(card) {
-    return new Set(this.travellingOn(card).filter((ch) => !ch.inForce && ch.what !== 'new').flatMap((ch) => ch.cards));
+    return new Set(this.travellingOn(card).filter((ch) => !ch.inForce && partOn(ch, card).what !== 'new').flatMap((ch) => ch.cards));
+  }
+
+  // the change on its way that a pruning or a rule waits for, as one of its parts
+  partWaitsFor(x) {
+    const ch = x?.change ? this.changes.get(x.change) : null;
+    return ch && !ch.dropped && !ch.inForce ? ch : null;
   }
 
   // a criterion of the text in force that a change partly landed changes or takes away does not read not met meanwhile
   changingCriteria(card) {
     const out = new Map();
     for (const w of this.onItsWay(card)) {
-      if (!w.landed.length || !w.ch.set || !('criteria' in w.ch.set)) continue;
-      const next = w.ch.set.criteria ?? [];
+      if (!w.landed.length || !w.part.set || !('criteria' in w.part.set)) continue;
+      const next = w.part.set.criteria ?? [];
       card.criteria.forEach((c, i) => {
         if (!next.some((x) => x.text === c.text && x.by === c.by && (x.check ?? null) === (c.check ?? null)) && !out.has(i)) out.set(i, w);
       });
@@ -1475,7 +1481,7 @@ export class Board {
   // While events are replayed, `at` is the event's time: what a rule let in or was built under stays so after its date.
   // A closed branch ends a rule only through the reach it was given: an agent's narrowing to a tag never ends it.
   decisionInForce(d, at) {
-    if (d.ended) return false;
+    if (d.ended || d.pending) return false;
     if (((d.given ?? d).scope ?? []).some((f) => f.startsWith('tag:') && this.tagInClosedBranch(f.slice(4)))) return false;
     const day = this.endDate(d);
     if (day) return localDay(at) < day;
@@ -1745,7 +1751,7 @@ export class Board {
   }
 
   pendingPrunings() {
-    return [...this.prunings.values()].filter((p) => this.pruningProposed(p)).sort(byNo);
+    return [...this.prunings.values()].filter((p) => this.pruningProposed(p) && !p.change).sort(byNo);
   }
 
   pruningProposed(p) {
@@ -2492,6 +2498,8 @@ function toolSawIt(b, card) {
 }
 
 function acceptAtAdd(b, card, e) {
+  // a requirement brought as a part of a change is agreed by the yes on the change, never by the words it was filed with
+  if (e.in_change) return null;
   // this check comes before the owner's words: they would accept an idea otherwise
   if (card.kind === 'idea' || isProposal(card)) return null;
   if (e.by === 'owner') return { rule: 'owner', by: 'owner', n: e.n, words: e.words ?? null, at: e.at };
@@ -2753,9 +2761,22 @@ function holdFor(from, to) {
 }
 
 // the writes after which a change that travels with cards may come into force, or drop with its last card
-const TURNS = new Set(['change', 'change.agree', 'change.cut', 'card.accept', 'card.add', 'card.mark', 'card.done', 'batch.land', 'batch.revert']);
+const TURNS = new Set(['change', 'change.agree', 'change.cut', 'change.part', 'card.accept', 'card.add', 'card.mark', 'card.done', 'batch.land', 'batch.revert']);
 
 const workIn = (c) => !!(c.landed || c.done);
+
+// A change that travels with cards is a set of parts: the one it was filed with, then those that joined it. Each part on a requirement
+// brings it (new), changes its text (edit) or retires it; a part on a rule brings or ends one (rule) or narrows one (narrow); a part may prune.
+export const REQUIREMENT_PARTS = new Set(['new', 'edit', 'retire']);
+
+export function changeParts(ch) {
+  if (!ch?.travels) return [];
+  return [{ what: ch.what, on: ch.on, set: ch.set, base: ch.base, primary: true }, ...(ch.parts ?? [])];
+}
+
+export function partOn(ch, card) {
+  return changeParts(ch).find((p) => REQUIREMENT_PARTS.has(p.what) && p.on === card.id) ?? null;
+}
 
 export function changeCards(b, ch) {
   const all = ch.cards.map((id) => b.cards.get(id)).filter(Boolean);
@@ -2782,54 +2803,214 @@ function turnChanges(b, e) {
     if (!all.some(workIn) && (!live.length || ch.settle?.way === 'revert')) {
       const last = (e.do === 'card.mark' ? all.find((c) => e.cards?.includes(c.id)) : null) ?? all.at(-1);
       ch.dropped = { by: e.by, words: e.words ?? null, why: live.length ? 'its landed parts were reverted, as the owner chose when he dropped its card' : `its last card${last ? ` ${last.no}` : ''} was dropped while none of its cards had landed`, n: e.n, at: e.at, withCards: true };
+      dropParts(b, ch, e);
       b.travelling.delete(id);
       continue;
     }
-    if (ch.settle?.way === 'revert' || !changeAgreed(b, ch) || !ch.cut || !live.length || landed.length < live.length) continue;
-    turnIn(b, ch, req, live, e);
+    const agreed = changeAgreed(b, ch);
+    if (agreed) agreeParts(b, ch, agreed);
+    if (ch.settle?.way === 'revert' || !agreed || !ch.cut || !live.length || landed.length < live.length) continue;
+    turnIn(b, ch, live, e);
   }
 }
 
-function turnIn(b, ch, req, live, e) {
-  ch.was = { parts: agreedParts(req), agreed: req.agreed, cutDone: req.cutDone ?? null, textN: req.textN ?? null, docN: req.docN ?? null };
-  ch.inForce = { by: e.by, do: e.do, batch: e.batch ?? null, n: e.n, at: e.at };
-  if (ch.what === 'edit' && ch.set) {
-    const was = agreedText(req);
-    const keys = AGREED_PARTS.filter((k) => k in ch.set);
-    setCard(req, ch.set);
-    if ('doc' in ch.set) req.docN = e.n;
-    const own = new Set(live.map((c) => c.id));
-    for (const c of b.cards.values()) {
-      if (own.has(c.id)) {
-        if (c.builtTo?.[req.id]) delete c.builtTo[req.id];
-        continue;
+// one yes agrees the whole change: a requirement it brings as a part is agreed by it, in the write of that yes
+function agreeParts(b, ch, agreed) {
+  for (const p of ch.parts ?? []) {
+    const req = p.what === 'new' ? b.cards.get(p.on) : null;
+    if (!req || req.accepted || req.mark === 'dropped') continue;
+    req.accepted = { rule: 'change', change: ch.id, by: agreed.by, n: agreed.n, ...(agreed.by === 'owner' ? { words: agreed.words ?? null, at: agreed.at } : {}) };
+    req.considered = null;
+    pinAgreed(req, { by: agreed.by, n: agreed.n, at: agreed.at, tests: OWN_TESTS });
+  }
+}
+
+function dropParts(b, ch, e) {
+  for (const p of ch.parts ?? []) {
+    if (p.what === 'prune') {
+      const x = b.prunings.get(p.pruning);
+      if (x?.proposed) {
+        x.proposed = false;
+        x.dropped = { by: e.by, why: `C${ch.no}, which it was a part of, was dropped`, words: e.words ?? null, withdrawn: false, n: e.n, at: e.at };
       }
-      if (c.mark === 'dropped' || !c.from_cards.includes(req.id) || c.id === req.id || !(c.landed || c.done || b.inOpenBatch(c))) continue;
-      c.builtTo ??= {};
-      if (!c.builtTo[req.id]) c.builtTo[req.id] = { text: was, n: e.n };
-    }
-    if (agreedText(req) !== was) {
-      pinAgreed(req, { by: changeAgreed(b, ch).by, n: e.n, at: e.at, tests: OWN_TESTS }, true, keys);
-      req.textN = e.n;
+    } else if (p.what === 'rule') {
+      const d = b.decisions.get(p.decision);
+      if (d?.pending && !d.ended) d.ended = { by: ch.id, n: e.n };
     }
   }
-  req.cutDone = ch.cut;
 }
 
-// a revert of a landing that brought a card of a change in force takes the change out of force in the revert's own write
+function turnIn(b, ch, live, e) {
+  const agreed = changeAgreed(b, ch);
+  ch.was = { reqs: new Map(), tests: [], places: [], rules: [], prunings: [] };
+  ch.inForce = { by: e.by, do: e.do, batch: e.batch ?? null, n: e.n, at: e.at };
+  const parts = changeParts(ch);
+  const own = new Set(live.map((c) => c.id));
+  const keep = (req) => {
+    if (!ch.was.reqs.has(req.id)) ch.was.reqs.set(req.id, { parts: agreedParts(req), agreed: req.agreed, cutDone: req.cutDone ?? null, textN: req.textN ?? null, docN: req.docN ?? null, mark: req.mark, markWhy: req.markWhy, markBy: req.markBy, markWords: req.markWords, markAt: req.markAt, markN: req.markN, retired: req.retired ?? null });
+  };
+  for (const p of parts) {
+    const req = REQUIREMENT_PARTS.has(p.what) ? b.cards.get(p.on) : null;
+    if (!req || p.what === 'retire') continue;
+    keep(req);
+    if (p.what === 'edit' && p.set) turnText(b, req, p.set, own, agreed, e);
+    req.cutDone = ch.cut;
+  }
+  for (const p of parts.filter((x) => x.what === 'retire')) {
+    const req = b.cards.get(p.on);
+    if (!req) continue;
+    keep(req);
+    moveTests(b, ch, req, (p.into ?? []).map((id) => b.cards.get(id)).filter(Boolean));
+    const place = { ...(p.place ?? {}) };
+    if (p.into?.length === 1) for (const c of b.cards.values()) if (c.kind !== 'requirement' && c.mark !== 'dropped' && !workIn(c) && c.from_cards.includes(req.id) && !place[c.id]) place[c.id] = p.into[0];
+    for (const [cardId, to] of Object.entries(place)) {
+      const c = b.cards.get(cardId);
+      if (!c || c.mark === 'dropped' || workIn(c) || !c.from_cards.includes(req.id)) continue;
+      ch.was.places.push({ card: c.id, from: c.from_cards });
+      c.from_cards = [...new Set(c.from_cards.map((x) => (x === req.id ? to : x)))];
+    }
+    req.mark = 'dropped';
+    req.markWhy = `retired by C${ch.no}${p.into?.length ? `, replaced by requirement ${p.into.map((id) => b.cards.get(id)?.no).join(' ')}` : ''}`;
+    req.markBy = agreed?.by ?? e.by;
+    req.markWords = agreed?.words ?? null;
+    req.markAt = e.at;
+    req.markN = e.n;
+    req.retired = { change: ch.id, into: [...(p.into ?? [])], n: e.n, at: e.at };
+  }
+  for (const p of parts) {
+    if (p.what === 'rule') {
+      const d = b.decisions.get(p.decision);
+      if (!d) continue;
+      const ended = d.replaces.map((id) => b.decisions.get(id)).filter((old) => old && !old.ended);
+      ch.was.rules.push({ decision: d.id, ended: ended.map((old) => old.id) });
+      d.pending = null;
+      d.inForceN = e.n;
+      for (const old of ended) old.ended = { by: d.id, n: e.n };
+    } else if (p.what === 'narrow') {
+      const d = b.decisions.get(p.decision);
+      if (!d) continue;
+      ch.was.rules.push({ decision: d.id, scope: d.scope, meets: d.meets, given: d.given, narrowed: d.narrowed });
+      HANDLERS['decision.narrow'](b, { decision: d.id, scope: p.scope, meets: p.meets, by: agreed?.by ?? e.by, words: agreed?.words ?? null, n: e.n, at: e.at });
+    } else if (p.what === 'prune') {
+      const x = b.prunings.get(p.pruning);
+      if (!x?.proposed) continue;
+      ch.was.prunings.push(x.id);
+      x.proposed = false;
+      x.accepted = { by: agreed?.by ?? e.by, words: agreed?.words ?? null, group: null, change: ch.id, n: e.n, at: e.at };
+    }
+  }
+  if (ch.was.rules.length) for (const x of inWork(b)) buildsUnder(b, x, e.at);
+}
+
+function turnText(b, req, set, own, agreed, e) {
+  const was = agreedText(req);
+  const keys = AGREED_PARTS.filter((k) => k in set);
+  setCard(req, set);
+  if ('doc' in set) req.docN = e.n;
+  for (const c of b.cards.values()) {
+    if (own.has(c.id)) {
+      if (c.builtTo?.[req.id]) delete c.builtTo[req.id];
+      continue;
+    }
+    if (c.mark === 'dropped' || !c.from_cards.includes(req.id) || c.id === req.id || !(c.landed || c.done || b.inOpenBatch(c))) continue;
+    c.builtTo ??= {};
+    if (!c.builtTo[req.id]) c.builtTo[req.id] = { text: was, n: e.n };
+  }
+  if (agreedText(req) !== was) {
+    pinAgreed(req, { by: agreed.by, n: e.n, at: e.at, tests: OWN_TESTS }, true, keys);
+    req.textN = e.n;
+  }
+}
+
+// the tests named on a criterion of a requirement a change retires go with the criterion to the requirement that carries it on, word for word
+function moveTests(b, ch, req, into) {
+  const same = (x, y) => x.text === y.text && x.by === y.by;
+  const target = (k) => {
+    for (const s of into) {
+      const j = s.criteria.findIndex((c) => same(c, req.criteria[k]));
+      if (j >= 0) return { s, j };
+    }
+    return null;
+  };
+  req.criteria.forEach((_, k) => {
+    const to = target(k);
+    if (!to) return;
+    for (const id of [...req.probes]) {
+      const p = b.probes.get(id);
+      if (!p || p.retired || p.card !== req.id || p.criterion !== k) continue;
+      ch.was.tests.push({ probe: p.id, card: req.id, criterion: k });
+      p.card = to.s.id;
+      p.criterion = to.j;
+      req.probes = req.probes.filter((x) => x !== p.id);
+      to.s.probes.push(p.id);
+    }
+    const named = req.named?.[k];
+    if (named && !to.s.named?.[to.j]) {
+      ch.was.tests.push({ named, card: req.id, criterion: k, to: to.s.id, at: to.j });
+      to.s.named ??= {};
+      to.s.named[to.j] = named;
+      delete req.named[k];
+    }
+  });
+}
+
+// a revert of a landing that brought a card of a change in force takes the change out of force in the revert's own write: every part turns back
 function turnBack(b, batch, e) {
   for (const id of b.travelling) {
     const ch = b.changes.get(id);
     if (!ch?.inForce || !ch.cards.some((c) => batch.active.includes(c))) continue;
-    const req = b.cards.get(ch.on);
-    if (req && ch.was) {
-      if (ch.what === 'edit' && ch.set) {
-        setCard(req, ch.was.parts);
-        req.agreed = ch.was.agreed;
-        req.textN = ch.was.textN;
-        req.docN = ch.was.docN;
+    const was = ch.was;
+    if (was) {
+      for (const t of [...was.tests].reverse()) {
+        const from = b.cards.get(t.card);
+        if (t.probe) {
+          const p = b.probes.get(t.probe);
+          const now = p ? b.cards.get(p.card) : null;
+          if (!p || !from) continue;
+          if (now) now.probes = now.probes.filter((x) => x !== p.id);
+          p.card = t.card;
+          p.criterion = t.criterion;
+          from.probes.push(p.id);
+        } else if (from) {
+          const to = b.cards.get(t.to);
+          if (to?.named?.[t.at] === t.named) delete to.named[t.at];
+          from.named ??= {};
+          from.named[t.criterion] = t.named;
+        }
       }
-      req.cutDone = ch.was.cutDone;
+      for (const pl of was.places) {
+        const c = b.cards.get(pl.card);
+        if (c) c.from_cards = pl.from;
+      }
+      for (const [reqId, w] of was.reqs) {
+        const req = b.cards.get(reqId);
+        if (!req) continue;
+        if (agreedText(req) !== agreedText(w.parts)) setCard(req, w.parts);
+        req.agreed = w.agreed;
+        req.textN = w.textN;
+        req.docN = w.docN;
+        req.cutDone = w.cutDone;
+        Object.assign(req, { mark: w.mark, markWhy: w.markWhy, markBy: w.markBy, markWords: w.markWords, markAt: w.markAt, markN: w.markN, retired: w.retired });
+      }
+      for (const r of was.rules) {
+        const d = b.decisions.get(r.decision);
+        if (!d) continue;
+        if (r.ended) {
+          d.pending = ch.id;
+          d.inForceN = null;
+          for (const oid of r.ended) {
+            const old = b.decisions.get(oid);
+            if (old?.ended?.by === d.id) old.ended = null;
+          }
+        } else Object.assign(d, { scope: r.scope, meets: r.meets, given: r.given, narrowed: r.narrowed });
+      }
+      for (const pid of was.prunings) {
+        const x = b.prunings.get(pid);
+        if (x) {
+          x.proposed = true;
+          x.accepted = null;
+        }
+      }
     }
     ch.outs.push({ ...ch.inForce, out: { batch: batch.id, by: e.by, n: e.n, at: e.at } });
     ch.inForce = null;
@@ -3079,12 +3260,12 @@ const HANDLERS = {
     if (c.kind === 'requirement') c.cutDone = null;
   },
   prune(b, e) {
-    b.create('pruning', e, { on: e.on, branch: !!e.branch, what: e.what ?? '', why: e.why ?? '', until: e.until ?? null, group: typeof e.group === 'string' ? e.group : null, lifted: null, knocks: [], proposed: e.proposed === true, proposal: e.proposed === true ? { by: e.by, at: e.at } : null, accepted: null, dropped: null });
+    b.create('pruning', e, { on: e.on, branch: !!e.branch, what: e.what ?? '', why: e.why ?? '', until: e.until ?? null, group: typeof e.group === 'string' ? e.group : null, lifted: null, knocks: [], proposed: e.proposed === true || !!e.change, proposal: e.proposed === true || e.change ? { by: e.by, at: e.at } : null, accepted: null, dropped: null, change: e.change ?? null });
   },
   'prune.accept'(b, e) {
     for (const id of e.prunings ?? [e.pruning]) {
       const p = b.prunings.get(id);
-      if (!p?.proposed) continue;
+      if (!p?.proposed || p.change) continue;
       p.proposed = false;
       p.accepted = { by: e.by, words: e.words ?? null, group: e.group ?? null, n: e.n, at: e.at };
     }
@@ -3116,7 +3297,7 @@ const HANDLERS = {
     const cards = Array.isArray(e.cards) ? [...new Set(e.cards)] : [];
     const travels = cards.length > 0;
     b.create('change', e, { what: e.what, on: e.on ?? null, set: e.set ?? null, base: e.base ?? null, argv: Array.isArray(e.argv) ? e.argv.map(String) : null, summary: e.summary ?? '', touched: e.touched ?? null, rules: Array.isArray(e.rules) ? e.rules : [], scope: Array.isArray(e.scope) ? e.scope : [], owner: !!e.owner, applied: null, dropped: null,
-      travels, cards, cut: travels ? { by: e.by, note: 'filed with its cards', n: e.n, at: e.at } : null, agreed: travels && e.by === 'owner' ? { by: e.by, words: e.words ?? null, n: e.n, at: e.at } : null, inForce: null, outs: [], settle: null, was: null });
+      travels, cards, cut: travels ? { by: e.by, note: 'filed with its cards', n: e.n, at: e.at } : null, agreed: travels && e.by === 'owner' ? { by: e.by, words: e.words ?? null, n: e.n, at: e.at } : null, inForce: null, outs: [], settle: null, was: null, parts: [] });
     if (travels) b.travelling.add(e.id);
   },
   'change.agree'(b, e) {
@@ -3135,13 +3316,26 @@ const HANDLERS = {
     ch.cards.push(...fresh);
     ch.cut = null;
   },
+  // a part joins a change on its way; one that joins after the owner's yes without his words leaves the change waiting for his yes again
+  'change.part'(b, e) {
+    const ch = b.changes.get(e.change);
+    if (!ch?.travels || ch.dropped || ch.inForce || !e.part || typeof e.part !== 'object') return;
+    const p = { ...e.part, by: e.by, n: e.n, at: e.at };
+    const same = (ch.parts ?? []).findIndex((x) => x.what === p.what && REQUIREMENT_PARTS.has(p.what) && x.on === p.on);
+    if (same >= 0) ch.parts[same] = { ...ch.parts[same], ...p, place: { ...(ch.parts[same].place ?? {}), ...(p.place ?? {}) } };
+    else ch.parts.push(p);
+    if (ch.agreed && e.by !== 'owner') ch.agreed = null;
+  },
   'change.apply'(b, e) {
     const ch = b.changes.get(e.change);
     if (ch && !ch.applied && !ch.dropped) ch.applied = { by: e.by, words: e.words ?? null, note: e.note ?? null, keeps: !!e.keeps, n: e.n, at: e.at };
   },
   'change.drop'(b, e) {
     const ch = b.changes.get(e.change);
-    if (ch && !ch.applied && !ch.dropped) ch.dropped = { by: e.by, words: e.words ?? null, why: e.why ?? null, n: e.n, at: e.at };
+    if (ch && !ch.applied && !ch.dropped) {
+      ch.dropped = { by: e.by, words: e.words ?? null, why: e.why ?? null, n: e.n, at: e.at };
+      if (ch.travels) dropParts(b, ch, e);
+    }
     if (ch && !ch.inForce) b.travelling.delete(ch.id);
   },
   sift(b, e) {
@@ -3659,7 +3853,10 @@ const HANDLERS = {
     const d = b.create('decision', e, {
       text: e.text, scope: e.scope ?? [], replaces: e.replaces ?? [], accepts: e.accepts ?? null, until: e.until ?? null,
       boundary: !!e.boundary, meets: e.meets === 'card' ? 'card' : null, answers: e.answers ?? null, about: e.about ?? null, overturns: e.overturns ?? null, ended: null, imported: e.imported ?? null, over: Array.isArray(e.over) ? e.over : [], react: e.react && typeof e.react.event === 'string' && ['act', 'tell'].includes(e.react.how) ? { event: e.react.event, how: e.react.how } : null,
+      pending: e.change ?? null, change: e.change ?? null,
     });
+    // a rule filed as a part of a change holds nothing, and ends nothing it replaces, until the change comes into force
+    if (d.pending) return;
     for (const id of d.replaces) {
       const old = b.decisions.get(id);
       if (old && !old.ended) old.ended = { by: d.id, n: e.n };
