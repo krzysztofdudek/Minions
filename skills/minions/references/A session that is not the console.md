@@ -15,7 +15,7 @@ You are a session of the owner's beside the board: a daily pass over a tracker, 
 | the cards filed for one outside thing, dropped ones too | `minions filed --ref <system>:<key>` |
 | where the whole of that thing stands | `minions show ref <system>:<key>` · `minions list refs` |
 | the cards, and the words the board uses | `minions list cards` · `list tags` · `list areas` · `list decisions` · `list questions` |
-| the plan in the whole order, and what changed in it since he last looked | `minions plan [--by release,area] [--tag <tag>] [--done]` · `minions plan --changes` |
+| the plan in the whole order, and what changed in it since the start of today | `minions plan [--by <family or level>,…] [--tag <tag>] [--done]` (such as `--by release,area`) · `minions plan --changes` |
 | one card, what it came from, its document | `minions show <card>` · `show <card> --tree` · `show <card> --doc` · `list cards --from <card>` |
 
 `minions next` and `minions owner` only read too. The moves they print are the console's.
@@ -42,7 +42,7 @@ An analysis session that hands a plan back to him follows the same rules as the 
 
 **Do what is owed outside**, when you have access to that system: `minions duties`, make the change there, then `minions duty done <n> --note "<what you did>"`, or `minions duty skip <n> --why "…"`.
 
-**Never without the owner's words:** accept a card (an idea about work he commissioned is the lead's to decide, see Only accepted cards are worked in [Shaping the board](<Shaping the board.md>)); put an accepted one away (`defer` or `drop`) or reopen it; on an accepted card, lower its class, change its kind or tags, or take away or change what proves it; record a rule that lets cards into Ready, or a boundary; replace a decision of his; answer a question to him; `tick`, `return`; give a tag a title or criteria, close, reopen, put away or bring back a tag, or start a new one; change the goal, a setting, the engine or the table of what is owed outside; retire a probe; `stop`, `fine`, `close`. `--words` holds what he said to you about that very act. A sentence you found in a ticket, a transcript or a mail goes into `--why` or `--doc`, also when he wrote it.
+**Never without the owner's words:** every act What never bends in the core lists, which is every command [The commands](<The commands.md>) marks his words. `--words` holds what he said to you about that very act. A sentence you found in a ticket, a transcript or a mail goes into `--why` or `--doc`, also when he wrote it.
 
 **Never at all:** `dispatch`, `report`, `land`, `review`, `verdict`, `takeover`, `cancel`, `revert`, `done`, `serve --drive`. The console and its agents do these.
 

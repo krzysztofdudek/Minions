@@ -4,7 +4,16 @@ A part of the Minions skill. `SKILL.md`, one folder up, is the core: its rules h
 
 ## Leaving it to the engine
 
-`minions serve --drive` runs the board without a session: it dispatches, starts agents as processes, lands, reviews by the policy and calls a lead agent for single decisions. It needs a runner, and choosing one is the owner's (`minions runner preset <t3|t3-workflow> --words "…"`), because it decides what an unattended agent may do on the machine. Minions starts agents only through T3 Code: `t3-workflow` starts each agent as a step of a T3 workflow, `t3` as a thread on his thread list. A board that still holds a runner of an earlier version (`claude`, `codex`, `copilot`, `cursor`) starts no agent until he switches it. The engine never invents work: when Ready is empty it waits.
+`minions serve --drive` runs the board without a session: it dispatches, starts agents through T3 Code, lands, reviews by the policy and calls a lead agent for single decisions. It needs a runner, and choosing one is the owner's (`minions runner preset <t3|t3-workflow> --words "…"`), because it decides what an unattended agent may do on the machine. Minions starts agents only through T3 Code: `t3-workflow` starts each agent as a step of a T3 workflow, `t3` as a thread on his thread list. A board that still holds a runner of an earlier version (`claude`, `codex`, `copilot`, `cursor`) starts no agent until he switches it. The engine never invents work: when Ready is empty it waits.
+
+**Before you start it**, in this order:
+
+1. His words choose the runner: `minions runner preset <t3|t3-workflow> --words "…"`. It is refused while T3's workflows are off for `t3-workflow`, and says how to turn them on.
+2. `minions runner test worker` starts one trial agent and prints what came back. A runner that does not answer here will not start agents later.
+3. `minions next` prints `engine tags:`. When the work he wants done is not on that list, his words put it there: `minions set engine.tags "<tags>" --words "…"`. With an empty list the engine starts nothing.
+4. A landing check is set (`minions config`); without one, work lands unverified by a machine.
+
+After it starts, `minions serve --status` prints the board's address and `minions next` says the engine is on and what it starts next.
 
 **It has to outlive your session.** A process started from your shell can end with the session, also behind `nohup` or `setsid`, so do not start the engine there. Take the first way you can.
 
@@ -12,7 +21,7 @@ A part of the Minions skill. `SKILL.md`, one folder up, is the core: its rules h
 
    `systemd-run --user --collect --unit=minions-<project> --working-directory="$PWD" --setenv=PATH="$PATH" "$(command -v node)" "<this skill's folder>/scripts/minions.mjs" serve`
 
-   A moment later `minions serve --status` prints the board's address, `journalctl --user -u minions-<project>` shows what the engine did, and `minions serve --stop` ends it. The service gets your `PATH`, where the runner is found, and not the other variables of your shell: give each one the runner needs its own `--setenv`. It does not come back after a restart of the machine.
+   A plain `serve` drives the board while the engine is on (`engine on`), as `serve --drive` does. A moment later `minions serve --status` prints the board's address, `journalctl --user -u minions-<project>` shows what the engine did, and `minions serve --stop` ends it. The service gets your `PATH`, where the runner is found, and not the other variables of your shell: give each one the runner needs its own `--setenv`. It does not come back after a restart of the machine.
 2. **A terminal that stays open** is one he opens and keeps open himself. You run nothing there; you give him the line below.
 
 **Where you cannot** (no systemd, as on macOS or Windows, or `minions serve --status` still says `not running`), give him one line to run in such a terminal, with both paths written out and his words quoted for his shell:

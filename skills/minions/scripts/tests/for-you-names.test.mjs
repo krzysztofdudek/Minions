@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile, SCRIPT } from './helpers.mjs';
+import { withEnv, script, git, commitFile, SCRIPT, skillPart } from './helpers.mjs';
 
 function board(e) {
   const check = script(e, 'check.mjs', 'process.exit(0)\n');
@@ -49,6 +49,6 @@ test('owner and the session start print each thing that waits on the owner with 
   for (const [name, kind, title] of NAMES) assert.ok(named.includes(`${name} ${kind} "${title}"`), `${name} ${kind} "${title}" in\n${named}`);
   assert.match(e.ok(['next']), /^what waits on the owner, by the name he answers with/m);
   const skill = fs.readFileSync(path.join(path.dirname(SCRIPT), '..', 'SKILL.md'), 'utf8');
-  assert.match(skill, /A message of his shaped `<name>: <answer>` is his answer to that thing\. Record it at once, with his whole message as `--words`, then say back in one line what you recorded\./);
-  assert.match(skill, /the same on the page, in `minions owner` and at the session start/);
+  assert.match(skill, /A message of his shaped `<name>: <answer>` is his answer to that thing\. Record it at once, with his whole message as `--words`, then say back in one line what you recorded/);
+  assert.match(skillPart('Recording his answers'), /the same on the page, in `minions owner` and at the session start/);
 }));

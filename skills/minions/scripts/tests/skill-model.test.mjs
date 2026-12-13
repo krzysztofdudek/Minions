@@ -15,7 +15,9 @@ test('the skill opens with the model: one glossary before the first moves, with 
   assert.equal(skill.indexOf('\n## '), skill.indexOf('\n## The model\n'));
   const model = skill.slice(skill.indexOf('\n## The model\n'), skill.indexOf('\n## First moves\n'));
   assert.ok(model.length > 0);
-  for (const term of ['**Kind.**', '**Class and difficulty.**', '**Tag.**', '**Area.**', '**Reference.**', '**State.**', '**Put away.**', '**Decision and rule.**', '**Check and probe.**', '**Batch.**', '**Engine.**', '**Console and lead.**', '**Question.**', "**The owner's words.**"]) assert.ok(model.includes(term), term);
+  for (const term of ['**Kind.**', '**Class and difficulty.**', '**Tag.**', '**Area.**', '**Reference.**', '**State.**', '**Put away.**', '**Decision and rule.**', '**Check and probe.**', '**Batch.**', '**Engine.**', '**Lead call.**', '**Requirement tree.**', '**Selector.**', '**Question.**', "**The owner's words.**"]) assert.ok(model.includes(term), term);
+  const roles = skill.slice(skill.indexOf('\n## Who is who\n'), skill.indexOf('\n## First moves\n'));
+  for (const role of ['**owner**', '**console**', '**a session beside the board**', '**engine**', '**worker**', '**reviewer**', '**lead**', '**visit**', '**carrier**', '**someone outside**']) assert.ok(roles.includes(role), role);
   for (const state of ['`ideas`', '`considering`', '`ready`', '`owner`', '`doing`', '`checking`', '`done`', '`agreed`', '`delivered`', '`put away`', '`dropped`']) assert.ok(model.includes(state), state);
   for (const kind of ['`task`', '`defect`', '`idea`', '`requirement`']) assert.ok(model.includes(kind), kind);
 });
@@ -31,14 +33,19 @@ test('the release sequence runs in order: list the release, work, gate, release,
   assert.match(release, /Who leads: the engine's lead, while the engine runs with a `lead` runner; otherwise the console\./);
 });
 
-test('the commands part names every command the tool lists in help, each in a row with what it does and whose act it is', () => {
+test('the commands part has an entry for every command the tool lists in help, with whose act it is and every flag of its usage explained', () => {
   const part = skillPart('The commands');
-  const rows = part.split('\n').filter((l) => /^\| `/.test(l));
+  const everywhere = new Set(['--root', '--record', '--by', '--json', '--words']);
   for (const [name, spec] of Object.entries(COMMANDS)) {
     if (spec.hidden) continue;
-    const row = rows.find((l) => l.split(' | ')[0].includes(`\`${name}`));
-    assert.ok(row, name);
-    assert.equal(row.split(' | ').length, 3, `${name}: a row holds the command, what it does and who`);
+    const at = part.indexOf(`\n#### \`${name}\`\n`);
+    assert.ok(at >= 0, name);
+    const next = part.indexOf('\n#### ', at + 1);
+    const entry = part.slice(at, next < 0 ? undefined : next);
+    assert.match(entry.split('\n')[3], /^(Anyone|Console|His words|Worker|Reviewer|Lead|The visit|The platform|Raised agent|Any agent|Whoever|Anyone but)/, `${name}: says whose act it is`);
+    for (const flag of new Set(spec.usage.match(/--[a-z][a-z-]*/g) ?? [])) {
+      if (!everywhere.has(flag)) assert.ok(entry.includes(`\`${flag}`), `${name} ${flag}`);
+    }
   }
 });
 

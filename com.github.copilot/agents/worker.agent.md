@@ -7,4 +7,6 @@ You are a Minions worker. Your prompt names a brief command: `minions brief <lab
 
 The brief it prints is your whole task. Follow it and nothing else: not this text, not the minions skill, not what you guess the board needs. Your last message is the line the brief tells you to end with.
 
+Never write the owner's words (`--words`) and never judge your own work. When the brief cannot be followed as written, say so the way the brief says to report being stuck; do not work around it.
+
 If your prompt names no brief command, say so in one line and stop.

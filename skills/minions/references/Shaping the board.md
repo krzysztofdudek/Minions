@@ -2,6 +2,13 @@
 
 A part of the Minions skill. `SKILL.md`, one folder up, is the core: its rules hold here too, and What never bends holds over everything below.
 
+## Starting a board
+
+1. **Check that none is there.** The session start prints a board's state when one exists, and `minions next` shows it. A board in the main checkout serves its worktrees too: `init` in such a worktree is refused, and you work on that board instead. A board you make only to try something lives in a temporary repository of its own, named with `--root` on every command.
+2. **Make it with his words:** `minions init "<the goal in his words>" --words "<his words>" --check "fast=<a quick command, such as the unit tests>" --check "full=<the whole suite>"`. The first check runs before every landing, the others before a release. Without a check the tool says work will land unverified by a machine: set one with his words (`minions set checks.fast.cmd "<command>" --words "…"`). Add `--target <branch>` when work lands on another branch than the one checked out, and `--shared` when clones on several machines carry the record through git (`minions sync`).
+3. **Decide with him how the work runs.** By hand (Driving by hand), or by the engine: then his words choose the runner (`minions runner preset t3 --words "…"`) and put the tags of the work he wants done on the engine's list (`minions set engine.tags "<tags>" --words "…"`). Until a tag is on that list, nothing goes into work.
+4. **Shape it** as below. The board is started when `minions next` prints its goal and the first moves.
+
 ## Shaping the board with the owner
 
 1. **File first.** Everything anybody saw or asked becomes a card before anything is touched: `minions add "<title>" --plain "…" --why "…" --c "[run] …" --c "[see] …"`. Many at once: write a JSON list to a file (each card with `"plain"`) and run `minions add --file <path>`.
@@ -19,7 +26,7 @@ A part of the Minions skill. `SKILL.md`, one folder up, is the core: its rules h
 
 When he shapes a whole plan with you (a release, an epic, a line of work) rather than one thing in passing:
 
-- **File and edit freely, work starts on his word only.** While you shape, the cards wait as ideas or in consideration and their requirements are not agreed. Work starts on a card only on his word about that very card: `minions accept <cards> --words "<his words>"` (the one exception is an idea about work he commissioned, which the lead decides: see Only accepted cards are worked). A card he has not named stays where it is, whatever the plan around it says.
+- **File and edit freely, work starts on his word only.** While you shape, the cards wait as ideas or in consideration and their requirements are not agreed. Work starts on a card only on his word about that very card: `minions accept <cards> --words "<his words>"`, the lead's decision under item 8 excepted. A card he has not named stays where it is, whatever the plan around it says.
 - **A card under analysis goes into consideration.** `minions consider <card> --note "…"` takes a card that is in Ready out of Ready while you look into it: nobody works it, and it comes back with `minions accept <card> --words "<his words>"`, or without words with `minions consider <card> --back`.
 - **Never move a card under analysis to Doing by hand.** Doing is for the batch that works the card; a card in consideration stays there, and the engine and dispatch leave it alone until it is back in Ready.
 - **Read `minions plan --changes` before you answer him.** It shows what changed in the plan since the start of today; the page counts from when he last had it on his screen. Nothing records what he has seen, so nobody marks it for him.

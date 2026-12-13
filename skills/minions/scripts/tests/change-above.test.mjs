@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, commitFile, codeOf, probeScript, SCRIPT } from './helpers.mjs';
+import { withEnv, commitFile, codeOf, probeScript, skillPart } from './helpers.mjs';
 
 const PLAIN = 'Invoices would show a wrong total, so a customer pays too much.';
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -187,8 +187,6 @@ test('a change above that only his words apply is on For you under its name C<n>
   e.ok(['change', 'apply', 'C1', '--words', 'tak']);
   assert.equal(waiting().find((x) => x.name === 'C1'), undefined, 'his yes applies it, and it leaves the list');
   assert.equal(waiting().find((x) => x.name === 'C2'), undefined, 'still the session\'s to apply');
-  const skill = fs.readFileSync(path.join(path.dirname(SCRIPT), '..', 'SKILL.md'), 'utf8');
-  assert.match(skill, /`C1: yes` is `change apply C1 --words "…"`/);
-  assert.match(skill, /`C1: drop` is `change drop C1 --words "…"`/);
-  assert.match(skill, /`C1: later` puts it off \(`later C1 --words "…"`\)/);
+  const answers = skillPart('Recording his answers');
+  assert.match(answers, /^\| `C1: yes` · `C1: drop` · `C1: later` \(a change above\) \| `change apply C1 --words "…"` · `change drop C1 --words "…"` · `later C1 --words "…"` \|$/m);
 }));
