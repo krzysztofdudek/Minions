@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, git, commitFile } from './helpers.mjs';
+import { withEnv, script, git, commitFile, tmpDir } from './helpers.mjs';
 import { keepRef } from '../lib/git.mjs';
 import { engineCtx } from '../lib/engine.mjs';
 import { NEXT } from '../lib/store.mjs';
@@ -196,6 +196,52 @@ test('a landing conflict is recorded with the target tip it met', withEnv({}, (e
   const f = e.events().find((x) => x.do === 'batch.fail');
   assert.equal(f.kind, 'conflict');
   assert.equal(f.commit, git(e.dir, 'rev-parse', 'main'));
+}));
+
+for (const join of ['merge', 'squash']) {
+  test(`a ${join} landing whose commit a repository hook refuses is recorded as a hook refusal with the hook's output: the batch waits, no conflict is recorded, nothing goes back to the worker, and it lands once the hook accepts the commit`, { skip: process.platform === 'win32' && 'a sh script' }, withEnv({}, (e) => {
+    okCheck(e);
+    e.ok(['set', 'land.auto', 'false', '--words', 'land by hand']);
+    e.ok(['set', 'land.join', join, '--words', 'the test joins it this way']);
+    e.ok(['add', '--tag', 'feature:work', 'readme', '--c', '[run] green', '--area', 'r', '--words', 'fix the readme']);
+    const wt = wtOf(e.ok(['dispatch', '1']));
+    commitFile(wt, 'README.md', 'from the batch\n', '1: readme');
+    assert.match(e.run(['report', 'B1', '--done', 'all'], { cwd: wt }).all, /B1 reported: ready to land/);
+    commitFile(e.dir, 'main.txt', 'from main\n', 'main changes another file');
+    const hooks = tmpDir('minions-test-hooks-');
+    fs.writeFileSync(path.join(hooks, 'commit-msg'), '#!/bin/sh\necho "commit-msg: trailers refused" >&2\nexit 1\n');
+    fs.chmodSync(path.join(hooks, 'commit-msg'), 0o755);
+    git(e.dir, 'config', 'core.hooksPath', hooks);
+    const main = git(e.dir, 'rev-parse', 'main');
+    const out = e.run(['land', 'B1']).all;
+    assert.match(out, /^B1 not landed: the repository's commit hook refused the landing commit: commit-msg: trailers refused; main was not touched; when the hook accepts it: /m);
+    assert.doesNotMatch(out, /conflict|back to you/);
+    assert.equal(git(e.dir, 'rev-parse', 'main'), main);
+    assert.equal(git(wt, 'status', '--porcelain'), '');
+    assert.deepEqual(e.events().filter((x) => x.do === 'batch.fail').map((x) => [x.kind, x.detail]), [['hook', 'commit-msg: trailers refused']]);
+    assert.equal(e.json(['show', 'B1']).state, 'reported');
+    assert.match(e.ok(['next']), /B1 waits: the repository's commit hook refused its landing: commit-msg: trailers refused/);
+    git(e.dir, 'config', '--unset', 'core.hooksPath');
+    assert.match(e.ok(['land', 'B1']), /^B1 landed at /m);
+  }));
+}
+
+test('a merge that git leaves unfinished for another reason says that reason and records no conflict', withEnv({}, (e) => {
+  okCheck(e);
+  e.ok(['set', 'land.auto', 'false', '--words', 'land by hand']);
+  e.ok(['add', '--tag', 'feature:work', 'readme', '--c', '[run] green', '--area', 'r', '--words', 'fix the readme']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'README.md', 'from the batch\n', '1: readme');
+  assert.match(e.run(['report', 'B1', '--done', 'all'], { cwd: wt }).all, /B1 reported: ready to land/);
+  commitFile(e.dir, 'main.txt', 'from main\n', 'main changes another file');
+  git(e.dir, 'config', 'commit.gpgsign', 'true');
+  git(e.dir, 'config', 'gpg.program', '/bin/false');
+  const out = e.run(['land', 'B1']).all;
+  assert.match(out, /^B1 not landed: git could not merge in .+: error: gpg failed to sign the data:$/m);
+  assert.doesNotMatch(out, /conflict/);
+  assert.deepEqual(e.events().filter((x) => x.do === 'batch.fail'), []);
+  assert.equal(git(wt, 'status', '--porcelain'), '');
+  assert.equal(e.json(['show', 'B1']).state, 'reported');
 }));
 
 test('a worker started after a conflict with a new target tip is not an attempt; one after the same tip again, or after a red, is', withEnv({}, (e) => {

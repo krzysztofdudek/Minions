@@ -2023,6 +2023,11 @@ export function feedLine(b, e) {
         level = 'warn';
         break;
       }
+      if (e.kind === 'hook') {
+        text = `${L(e.batch)} not landed: the repository's commit hook refused the landing: ${cut(e.detail ?? '', 120)}`;
+        level = 'warn';
+        break;
+      }
       text = `${L(e.batch)} ${e.kind}`; level = e.kind === 'busy' ? 'warn' : 'bad'; break;
     case 'run': text = `R${e.no} ${e.probe ? 'probe' : e.check} ${e.state === 'running' ? 'started' : notRunOf(e) ? 'not run' : verdictWord(e.exit)}`; level = e.state === 'running' ? 'plain' : e.exit === 0 ? 'ok' : notRunOf(e) ? 'warn' : e.expect === 'fail' ? 'plain' : 'bad'; break;
     case 'review.verdict': text = `${L(e.review)} ${e.verdict}`; level = e.verdict === 'changes' ? 'warn' : 'ok'; break;

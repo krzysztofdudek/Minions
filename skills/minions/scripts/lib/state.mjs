@@ -3587,7 +3587,7 @@ const HANDLERS = {
     const run = e.run ? b.runs.get(e.run) : null;
     if (run && !['busy', 'waits', 'known'].includes(e.kind)) run.failedLanding = true;
     if (e.kind === 'waits' || e.kind === 'known') return;
-    if (e.kind === 'busy') {
+    if (e.kind === 'busy' || e.kind === 'hook') {
       batch.busy = f;
       return;
     }
