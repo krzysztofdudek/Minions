@@ -284,7 +284,7 @@ A board is one person's on one machine, unless you start it with `--shared`, whi
 
 With `push.branch` set (`minions set push.branch next --words "…"`), the tool pushes the target to that branch after its landings. The tests of one branch run one at a time, so the tool waits for the CI of a push before it pushes again, and then pushes everything that landed meanwhile in one push. It reads that CI through the command `push.ci`, and a pull request's gates through `pr.status`.
 
-A board in a repository whose remote is on GitHub gets both commands when `minions init` makes it: `node "{templates}/GitHub CI.mjs"` and `node "{templates}/GitHub pull request.mjs"`, the ready scripts that come with Minions. They read the runs with `gh`, which must be installed and signed in on the machine. Nothing else needs setting there.
+A board in a repository whose remote is on GitHub gets both commands when `minions init` makes it: `node "{templates}/GitHub CI.mjs"` and `node "{templates}/GitHub pull request.mjs"`, the ready scripts that come with Minions. They read the runs with `gh`, which must be installed and signed in on the machine. Nothing else needs setting there. A board made before this version with `push.branch` set has no `push.ci`: set it once with `minions set push.ci 'node "{templates}/GitHub CI.mjs"' --words "…"`, and its pushes wait for the CI again.
 
 For another host, the agent that sets up the board writes the command. It is a program that runs in the checkout and answers about one pushed commit. The tool gives it these variables: `MINIONS_PUSH_COMMIT` (the commit pushed), `MINIONS_PUSH_BRANCH`, `MINIONS_PUSH_REMOTE` and `MINIONS_PUSH_AT` (the time of the push). The program prints one JSON object and exits 0, in one of three forms:
 
