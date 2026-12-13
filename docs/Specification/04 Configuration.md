@@ -26,6 +26,8 @@ Configuration is the fold of `config` events over these defaults.
 | `land.parallel` | `4` | how many probes of one landing run at once; `1` runs them one after another (6.4). A gate on an interval runs its standing probes as many at once as the machine has cores, less one, and starts a new one only while the machine's load is under its cores (7.7) |
 | `land.auto` | `true` | land at report time when the gate allows; with the engine driven on this machine, the engine lands instead (7.7, Landing together) |
 | `land.size` | `1048576` | bytes; a landing that adds or changes a file larger than this is flagged as a protection change (9) |
+| `protect.paths` | none | the paths that count as tests and CI settings for a change to what protects (9): globs from the top of the repository, separated by spaces or commas; `*` is a part of a name, `**` any folders, `?` one character, and a name with no slash, such as `.gitlab-ci.yml`, matches at any depth; set, the globs replace the default paths of 9, which hold while none is set |
+| `protect.skips` | none | the markers that count as a skipped test in those paths (9): literal text separated by spaces or commas, such as `.skip( xit( @pytest.mark.skip`; a marker that starts with a word character must begin a word, so `xit(` does not match `exit(`; set, the markers replace the default markers of 9, which hold while none is set |
 | `deliver` | `local` | how work reaches the target: `local` (the tool moves the target after the landing check, 7.7) or `pr` (through pull requests into the target on the remote, 7.7.1) |
 | `deliver.remote` | `origin` | the remote whose target branch a board with `deliver pr` fetches and looks in |
 | `deliver.<name>` | the board's `deliver` | the owner's: how the work of the repository `repo add` named `<name>` reaches its target, `local` or `pr`, as `deliver` does for the board; `none` takes the board's again (7.7.1) |
@@ -81,7 +83,7 @@ These always need the owner's words:
 
 - `init` and the goal;
 - every configuration key except `wip`, `batch.max`, `stale`, `pr.open`, `pr.visit` and `pr.visit.max`.
-  That covers the intake, the review mode and its keys, every key of a check (defining one, changing its command, its retries, its timeout), the landing keys, the checkpoint keys, `rounds`, `attempts`, `takeovers`, the models, the runners, the budgets, the shell, `pr.status`, the decision model (`sift.cmd`, `sift.timeout`), `target` with every `target.<name>`, `merge.by` with every `merge.by.<name>`, and `deliver` and `push.branch` with every `deliver.<name>` and `push.branch.<name>`;
+  That covers the intake, the review mode and its keys, every key of a check (defining one, changing its command, its retries, its timeout), the landing keys, the checkpoint keys, the lists of what protects (`protect.paths`, `protect.skips`), `rounds`, `attempts`, `takeovers`, the models, the runners, the budgets, the shell, `pr.status`, the decision model (`sift.cmd`, `sift.timeout`), `target` with every `target.<name>`, `merge.by` with every `merge.by.<name>`, and `deliver` and `push.branch` with every `deliver.<name>` and `push.branch.<name>`;
 - turning the engine on;
 - a decision with `--accepts` or `--boundary`, and one that replaces or ends a decision of the owner;
 - accepting a card; dropping, putting away or reopening an accepted card; giving a tag a title or criteria, closing it, reopening it, putting it away or bringing it back;
