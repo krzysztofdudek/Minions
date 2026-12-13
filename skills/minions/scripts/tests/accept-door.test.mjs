@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { withEnv, script } from './helpers.mjs';
 import { unbacked, unbackedText } from '../lib/door.mjs';
 import { fold } from '../lib/state.mjs';
+import { Ctx } from '../lib/context.mjs';
+import { parseArgs } from '../lib/args.mjs';
+import { openLead } from '../lib/briefs.mjs';
 
 const words = ['--words', 'tak'];
 const owner = (e, args) => e.ok([...args, ...words]);
@@ -222,4 +225,18 @@ test('his start agrees a top requirement from the goal in a branch set to decide
   e.ok(['home', '3', '4']);
   assert.match(owner(e, ['accept', '3']), /^accepted 3: ready/m);
   assert.equal(e.json(['trace']).state, 'on');
+}));
+
+test('the lead\'s brief on ideas, on a board that traces its work, brings a missing criterion only when a person using the product would plausibly meet the fault, and otherwise leaves the finding a proposal', withEnv({}, (e) => {
+  tree(e);
+  owner(e, ['add', 'invoice totals', '--from', '2', '--c', '[see] the total shows', '--plain', 'Totals show.']);
+  e.ok(['done', '4', '--note', 'built']);
+  e.ok(['add', 'a total rounds twice', '--kind', 'defect', '--caused-by', '4', '--plain', 'An invoice total rounds twice, so a customer pays a cent too much.']);
+  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
+  ctx.root = e.dir;
+  const lead = openLead(ctx, 'ideas', null, { key: 'ideas', cards: [ctx.board().cardOf('5').id] });
+  const brief = e.ok(['brief', `L${lead.no}`]);
+  assert.match(brief, /^- a card enters Ready only with an agreed requirement behind it: .*accept <defect> --under <requirement>\.<n> --note "…" --line "…"$/m);
+  assert.match(brief, /^- when nothing written covers a defect, bring the missing criterion only if a person using the product would plausibly meet the fault, and only in a branch set to decide, with the write-up for the owner: .* Otherwise the finding stays a proposal: no work and no question\. A defect that says a text is wrong is a proposed change to that text, never work$/m);
+  assert.match(brief, /^- a new task or a change to what is promised takes the owner's words: one item to him, and his yes agrees the card and its requirement together$/m);
 }));
