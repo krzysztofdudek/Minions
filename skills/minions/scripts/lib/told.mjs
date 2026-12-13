@@ -1,6 +1,7 @@
 import { plainProblem, ownerSample, readsEnglish } from './plain.mjs';
 import { plural } from './util.mjs';
 import { parseLabel } from './ids.mjs';
+import { changeParts, changeCards } from './state.mjs';
 
 // The owner reads what waits on him without opening anything: each thing is told from the plain lines of its cards, never from titles, labels or file names.
 // A card without a plain line, or a text of an agent that names a label, keeps the thing from him until the lead writes it up.
@@ -97,19 +98,58 @@ function reachOf(t) {
   return null;
 }
 
+// a requirement at the two top levels of the tree that holds others: a new one is a new branch, and only his words agree it
+export function topHolder(b, c) {
+  if (c?.kind !== 'requirement' || c.mark === 'dropped') return false;
+  const above = [...b.lineage(c)].filter((id) => id !== c.id && b.cards.get(id)?.kind === 'requirement').length;
+  return above <= 1 && b.ledTo(c).some((x) => x.kind === 'requirement' && x.mark !== 'dropped');
+}
+
+// what else a change that travels with cards alters, the new branches it brings, and the work that builds it, all in its one item
+export function changeReach(b, ch) {
+  if (!ch.travels) return { promises: 0, rules: 0, cards: [], holders: [] };
+  const parts = changeParts(ch).filter((p) => !p.primary);
+  return {
+    promises: parts.filter((p) => ['edit', 'retire', 'new'].includes(p.what)).length,
+    rules: parts.filter((p) => p.what === 'rule' || p.what === 'narrow').length,
+    cards: changeCards(b, ch).live,
+    holders: changeParts(ch).filter((p) => p.what === 'new').map((p) => b.cards.get(p.on)).filter((c) => topHolder(b, c)),
+  };
+}
+
+function travelLines(x) {
+  return [
+    x.promises || x.rules ? said(`It also changes ${plural(x.promises, 'other promise')} and ${plural(x.rules, 'rule')} of yours`, 'It also changes {1} other promise(s) and {2} rule(s) of yours', [String(x.promises), String(x.rules)]) : null,
+    ...x.holders.map((c) => line('It starts a new part of your requirements near the top, which only your words agree: {1}', c.plain)),
+    x.cards.length ? line('The work that builds it: {1}', plains(x.cards)) : null,
+    'It comes into force once all of that work has landed',
+  ];
+}
+
 export function changeTold(b, ch, t, say) {
   const reach = reachOf(t);
+  const x = changeReach(b, ch);
+  if (ch.what === 'new') {
+    const card = b.cards.get(ch.on);
+    if (!card) return told(b, [], [], say, null, [ch.summary]);
+    return told(b, [card, ...x.holders.filter((c) => c.id !== card.id), ...x.cards], [
+      line('A new promise, not agreed yet: {1}', card.plain),
+      'Nothing promises this today',
+      ...travelLines(x),
+    ], say, card.plain);
+  }
   if (ch.what === 'edit') {
     const card = b.cards.get(ch.on);
     if (!card) return told(b, [], [], say, null, [ch.summary]);
     const set = ch.set ?? {};
     const parts = Object.keys(set).filter((k) => k !== 'plain' && PARTS[k]).map((k) => PARTS[k]);
     const newPlain = set.plain && set.plain !== card.plain ? set.plain : null;
-    return told(b, [card], [
+    return told(b, [card, ...x.holders, ...x.cards], [
       line('A change to a requirement you agreed: {1}', card.plain),
       newPlain ? line('It would read: {1}', newPlain) : null,
       parts.length ? `It changes ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}` : null,
       reach,
+      ...(ch.travels ? travelLines(x) : []),
       'Until you answer, what you agreed holds',
     ], say, card.plain, newPlain ? [newPlain] : []);
   }

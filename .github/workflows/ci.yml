@@ -1,12 +1,14 @@
 name: ci
 on:
   push:
+    branches: [next, main]
   pull_request:
   workflow_dispatch:
-# A newer push cancels the older run of the same branch. Minions files no card for a cancelled run.
+# cancel-in-progress stays false: a run in progress is never cut short. A newer push waits behind it, and of the pushes waiting only the newest runs;
+# the older ones are cancelled before they start, which Minions reads as a newer push taking their place, not as a failure.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   # Each job writes the JUnit report of its tests into test-results/ and keeps it as an artifact whose name starts with junit-: scripts/fetch-junit.mjs
   # fetches the reports of a commit's run. Node writes a report only into a folder that exists, so each job makes that folder first.

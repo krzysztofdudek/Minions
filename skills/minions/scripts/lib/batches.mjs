@@ -24,7 +24,7 @@ import { refsOf } from './refs.mjs';
 import { tagsOf } from './tags.mjs';
 import { sortRedTests, redTests, fileTestCards, checkCardNeeded, probeBacking, backingCards, unnamedLine } from './backing.mjs';
 import { fold, isProposal, carriedText, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, guardText, cardsPhrase, changeCards } from './state.mjs';
-import { forceText } from './changes.mjs';
+import { forceText, rewriteLines, tellReadAgain, readingAgainKeys } from './changes.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { turnText } from './turns.mjs';
@@ -1826,6 +1826,17 @@ function landedTipProbes(ctx, batch, later) {
   return lines;
 }
 
+// a revert that took a change out of force rewrites, in its own write, the changes on their way that stood on what it brought
+function revertedChanges(ctx, batch, reading) {
+  const b = ctx.board();
+  const out = [];
+  for (const id of b.travelling) {
+    const ch = b.changes.get(id);
+    if (ch?.outs.at(-1)?.out.batch === batch.id && !ch.inForce) out.push(...rewriteLines(b, ch, 'revert'));
+  }
+  return [...out, ...tellReadAgain(ctx, reading)];
+}
+
 // the changes this landing brought into force, in its own write, and how far those on their way are
 function forceLines(b, batch) {
   const out = [];
@@ -1833,7 +1844,7 @@ function forceLines(b, batch) {
     const ch = b.changes.get(id);
     if (!ch || ch.dropped || !ch.cards.some((c) => batch.active.includes(c))) continue;
     const req = b.cards.get(ch.on);
-    if (ch.inForce?.batch === batch.id) out.push(`C${ch.no} in force now: ${forceText(b, ch)}, and it is proven as a requirement is delivered`);
+    if (ch.inForce?.batch === batch.id) out.push(`C${ch.no} in force now: ${forceText(b, ch)}, and it is proven as a requirement is delivered`, ...rewriteLines(b, ch, 'force'));
     else if (!ch.inForce) {
       const { live, landed } = changeCards(b, ch);
       out.push(`C${ch.no} on its way: ${landed.length} of ${live.length} cards landed${ch.cut ? '' : ', cutting not finished'}; the earlier text of requirement ${req?.no} holds`);
@@ -3249,9 +3260,10 @@ function revertInRecord(ctx, batch, why, repoDir) {
     if (red) throw withLines(new Refusal(`B${batch.no} not reverted: P${red.probe.no} (card ${red.card.no}: ${red.card.title}) fails on the target; nothing was recorded`, `do: look at the output (${ctx.cmd(`log R${red.run.no}`)})`), lines);
     const b = ctx.board();
     const undo = undoTwins(ctx, batch);
+    const reading = readingAgainKeys(b);
     ctx.append([{ do: 'batch.revert', batch: batch.id, commit: null, why }, ...undo.events]);
     lines.unshift(`B${batch.no} reverted in the record${b.broughtNothing(batch) ? ', since it brought no commit of its own' : ''}; cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`);
-    lines.push(...undo.lines);
+    lines.push(...undo.lines, ...revertedChanges(ctx, batch, reading));
     return lines;
   } finally {
     release?.();
@@ -3382,9 +3394,10 @@ export function revert(ctx, batch, why, { named = null, message = null } = {}) {
       const move = moveTarget(ctx, repoDir, commit, tip, batch.repo ?? null);
       if (!move.ok) throw new Refusal(`B${batch.no} not reverted: ${move.moved ? `${b.branchOf(batch.repo ?? null)} moved meanwhile` : `uncommitted changes in ${move.checkout} overlap the revert`}`, `do: ${move.moved ? 'run the revert again' : 'commit or put aside those changes, then run the revert again'}`);
       const undo = undoTwins(ctx, batch);
+      const reading = readingAgainKeys(ctx.board());
       ctx.append([{ do: 'batch.revert', batch: batch.id, commit, why }, ...undo.events]);
       const runText = v.check ? `${v.check.check} ${v.check.exit === 0 ? 'green' : 'red, known'} (R${v.check.no})` : 'no landing check';
-      lines.push(`B${batch.no} reverted at ${short(commit)} · ${runText} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`, ...undo.lines);
+      lines.push(`B${batch.no} reverted at ${short(commit)} · ${runText} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`, ...undo.lines, ...revertedChanges(ctx, batch, reading));
       return lines;
     } finally {
       if (wt) lines.push(...endLandingFolder(ctx, repoDir, wt));
@@ -3442,9 +3455,10 @@ function findRevert(ctx, batch, repoDir, t, named) {
   }
   const returning = returnedProbes(b, batch);
   const undo = undoTwins(ctx, batch);
+  const reading = readingAgainKeys(ctx.board());
   ctx.append([{ do: 'batch.revert', batch: batch.id, commit, checked: commit === w.commit ? undefined : w.commit, why: w.why ?? undefined }, ...undo.events]);
   if (!checkoutOf(repoDir, w.branch)) git(repoDir, ['branch', '-D', w.branch], { allowFail: true });
-  const lines = [`B${batch.no} reverted at ${short(commit)} · found in ${t.name}: ${how} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`, ...undo.lines];
+  const lines = [`B${batch.no} reverted at ${short(commit)} · found in ${t.name}: ${how} · cards ${cardsNos(b.cardsOf(batch.active))} back in Ready`, ...undo.lines, ...revertedChanges(ctx, batch, reading)];
   if (returning.length) lines.push(...returnedOnTarget(ctx, batch, repoDir, t, returning));
   return lines;
 }
