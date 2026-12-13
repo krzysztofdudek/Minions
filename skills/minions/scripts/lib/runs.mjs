@@ -618,14 +618,8 @@ export function runCommand(ctx, o) {
   // a check of a batch runs in a folder of its own, made and ended by the process that runs it (execMain)
   const copy = batchWorktree(ctx, o, top) ? reserveCheckCopy(ctx, top, `${o.batch}-${o.check}`) : null;
   const runDir = copy ? copy.wt : cwd;
-  const folders = copy ? null : probeBox(ctx.root, runDir, o.probes ?? probesDir(ctx.root));
-  const box = o.check === 'probe' ? folders : null;
+  const box = o.check === 'probe' && !copy ? probeBox(ctx.root, runDir, o.probes ?? probesDir(ctx.root)) : null;
   const waits = probeWaits(ctx, o, { top, box, copy });
-  // a check that is not a probe makes the checkout's dev container with the board's folders too, so a probe that runs there later finds them
-  if (folders && !box) {
-    if (ctx.board().paused) ctx.out(CONTAINER_WAITS);
-    else ensureDevBox(folders);
-  }
   const run = box ? probeRun(box, o.cmd, inherited(ctx), o.timeout, { waits }) : null;
   const cmd = run ? run.cmd : commandOf(ctx, o, runDir);
   const probeFolder = run?.folder ?? undefined;

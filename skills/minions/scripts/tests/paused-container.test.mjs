@@ -26,7 +26,7 @@ function hiddenMarker(e) {
 
 const text = (r) => r.stdout + r.stderr;
 
-test('a paused board starts no dev container: add --probe, probe, edit --probe and a check each say the container waits for the start, and nothing is built; after the start the container is used again', withEnv({}, (e) => {
+test('a paused board starts no dev container: add --probe, probe and edit --probe say the container waits for the start, a check says nothing about it, and nothing is built; after the start the container is used again', withEnv({}, (e) => {
   const { bin, log } = stubs(e);
   const hide = hiddenMarker(e);
   commitFile(e.dir, '.devcontainer/devcontainer.json', '{ "name": "paused" }\n', 'dev container');
@@ -52,7 +52,7 @@ test('a paused board starts no dev container: add --probe, probe, edit --probe a
 
   const checked = tool(['run', 'fast']);
   assert.equal(checked.status, 0, text(checked));
-  assert.match(text(checked), /the dev container of this checkout waits for the board's start: nothing is built/);
+  assert.doesNotMatch(text(checked), /dev container/, 'a check starts no dev container, so a paused board says nothing about one');
 
   assert.equal(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '', '', 'no container command and no Docker command ran');
 
