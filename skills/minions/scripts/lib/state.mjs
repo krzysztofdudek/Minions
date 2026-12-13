@@ -9,6 +9,7 @@ import { ownerReadsEnglish } from './plain.mjs';
 import { inEnglish } from './english.mjs';
 import { clockMs } from './clock.mjs';
 import { namedOutcomes, coversNames, namedVerdict } from './outcomes.mjs';
+import { relinkText, RELINKED, AGREED_RELINKED } from './relink.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 // a batch sent back for what its worker did not cause costs it no attempt
@@ -922,7 +923,7 @@ export class Board {
     const seen = cut.filter((c) => this.cardStatus(c).items.some((x) => x.ok && (x.type === 'probe' || x.c.by === 'run')));
     const earlier = cut.filter((c) => builtToEarlier(c, card));
     const changed = changedSinceAgreed(card);
-    const ticked = !!card.tickedDelivered && !!card.agreed && card.tickedDelivered.n > card.agreed.n;
+    const ticked = !!card.tickedDelivered && !!card.agreed && card.tickedDelivered.n > (card.agreed.since ?? card.agreed.n);
     const cutFinished = card.cutDone ?? null;
     const own = this.ownProof(card, cut);
     // a requirement under it that is not agreed yet holds nothing: the owner's tick on it stands until one under it is agreed
@@ -930,7 +931,7 @@ export class Board {
     const byProof =!!cutFinished && done.length === cut.length && !earlier.length && own.ok;
     const delivered = !!card.accepted && !changed && (ticked || byProof);
     const by = delivered ? (byProof ? 'proof' : 'tick') : null;
-    const deliveredAt = !delivered ? null : by === 'proof' ? this.provenAt(card, own) : this.momentOf(card, (card.deliveryTicks ?? []).find((t) => t.n > card.agreed.n) ?? card.tickedDelivered);
+    const deliveredAt = !delivered ? null : by === 'proof' ? this.provenAt(card, own) : this.momentOf(card, (card.deliveryTicks ?? []).find((t) => t.n > (card.agreed.since ?? card.agreed.n)) ?? card.tickedDelivered);
     const again = deliveredAt ? this.reproof(card, cut, deliveredAt) : { reprove: null, reproven: null };
     return { cut, done, seen, earlier, changed, ticked, cutFinished, own, delivered, by, deliveredAt, ...again };
   }
@@ -2624,7 +2625,10 @@ function agreedParts(card, keys = AGREED_PARTS) {
 function pinAgreed(card, e, again = false, keys = AGREED_PARTS) {
   if (card.kind !== 'requirement' || !card.accepted || (!again && card.agreed)) return;
   const parts = { ...(card.agreed?.parts ?? agreedParts(card)), ...agreedParts(card, keys) };
-  card.agreed = { text: agreedText(parts), parts, by: e.by, n: e.n, at: e.at, ...(again ? { again: true } : {}), ...(e.tests === OWN_TESTS ? { ownTests: true } : {}) };
+  const text = agreedText(parts);
+  // a tick on the text agreed again unchanged still stands: the text has read so since the agreement that first gave it
+  const since = card.agreed && card.agreed.text === text ? card.agreed.since ?? card.agreed.n : e.n;
+  card.agreed = { text, parts, by: e.by, n: e.n, at: e.at, since, ...(again ? { again: true } : {}), ...(e.tests === OWN_TESTS ? { ownTests: true } : {}) };
 }
 
 function markBuiltToEarlier(b, req, was, e) {
@@ -2653,6 +2657,29 @@ function accept(b, card, e) {
   pinAgreed(card, e);
   if (card.accepted?.rule === 'defect' && !card.classGiven) {
     card.class = b.cardsOf(card.caused_by).some((c) => c.class === 'critical') ? 'critical' : 'routine';
+  }
+}
+
+// a card that names a renamed requirement by its title names it by the new one: what was agreed, built to or proposed on its text stays as it was
+function followTitle(b, c, e) {
+  const swap = (t) => relinkText(t, e.follows);
+  const before = agreedText(c);
+  setCard(c, e.set);
+  if (c.agreed?.parts) {
+    const parts = { ...c.agreed.parts };
+    for (const k of AGREED_RELINKED) if (parts[k]) parts[k] = swap(parts[k]);
+    c.agreed = { ...c.agreed, parts, text: agreedText(parts) };
+  }
+  const after = agreedText(c);
+  for (const ch of b.changes.values()) {
+    if (ch.on !== c.id || ch.applied || ch.dropped || !ch.set) continue;
+    ch.set = { ...ch.set };
+    for (const k of RELINKED) if (typeof ch.set[k] === 'string') ch.set[k] = swap(ch.set[k]);
+    if (ch.base === before) ch.base = after;
+  }
+  for (const x of b.cards.values()) {
+    const t = x.builtTo?.[c.id];
+    if (t && t.text === before) x.builtTo[c.id] = { ...t, text: after };
   }
 }
 
@@ -2745,6 +2772,7 @@ const HANDLERS = {
   'card.edit'(b, e) {
     const c = b.cards.get(e.card);
     if (!c || !e.set) return;
+    if (e.follows) return followTitle(b, c, e);
     const was = c.kind === 'requirement' && c.agreed ? agreedText(c) : null;
     const had = c.refs;
     const owned = c.for === 'owner';
@@ -3468,7 +3496,7 @@ const HANDLERS = {
   decision(b, e) {
     const d = b.create('decision', e, {
       text: e.text, scope: e.scope ?? [], replaces: e.replaces ?? [], accepts: e.accepts ?? null, until: e.until ?? null,
-      boundary: !!e.boundary, meets: e.meets === 'card' ? 'card' : null, answers: e.answers ?? null, about: e.about ?? null, overturns: e.overturns ?? null, ended: null, imported: e.imported ?? null, over: Array.isArray(e.over) ? e.over : [],
+      boundary: !!e.boundary, meets: e.meets === 'card' ? 'card' : null, answers: e.answers ?? null, about: e.about ?? null, overturns: e.overturns ?? null, ended: null, imported: e.imported ?? null, over: Array.isArray(e.over) ? e.over : [], react: e.react && typeof e.react.event === 'string' && ['act', 'tell'].includes(e.react.how) ? { event: e.react.event, how: e.react.how } : null,
     });
     for (const id of d.replaces) {
       const old = b.decisions.get(id);

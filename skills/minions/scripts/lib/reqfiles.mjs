@@ -7,12 +7,18 @@ import { parseRef, refProblem } from './refs.mjs';
 import { agreedText, sameLine, byRank, quotePoint } from './state.mjs';
 import { Refusal, UsageError, plural, cut } from './util.mjs';
 import { linesText } from './sources.mjs';
+import { fileStem } from './relink.mjs';
 import * as B from './cmd-board.mjs';
 import * as S from './sources.mjs';
+import { cmdMove } from './reqmove.mjs';
+import { homeOf } from './tree.mjs';
 
 const NONE = 'nothing is recorded';
-const KEYS = ['no', 'title', 'stage', 'parent', 'tags', 'refs', 'change'];
+const KEYS = ['no', 'board', 'title', 'stage', 'parent', 'tags', 'refs', 'change'];
+const CARD_KEYS = ['no', 'board', 'kind', 'title', 'stage', 'parent', 'home', 'after', 'related', 'cause', 'tags', 'refs', 'class', 'difficulty', 'area'];
 const SECTIONS = ['For the owner', 'Why', 'Criteria', 'Quotes', 'Document'];
+const CARD_SECTIONS = ['For the owner', 'Why', 'Criteria', 'Document'];
+export const CARDS_DIR = 'Open cards';
 const live = (c) => c.mark !== 'dropped';
 
 function dirArg(ctx, verb) {
@@ -29,12 +35,17 @@ function effective(b, card) {
 
 function stageOf(b, c) {
   const stage = b.requirementStage(c) ?? b.column(c);
-  return b.column(c) === 'considering' ? `${stage}, in consideration` : stage;
+  return `${stage}${b.column(c) === 'considering' || (c.mark === 'deferred' && c.considered) ? ', in consideration' : ''}${c.mark === 'deferred' ? ', parked' : ''}`;
+}
+
+// a card's own stage, apart from its being parked: a parked card keeps what it was before the mark
+function cardStage(b, c) {
+  const base = c.for === 'owner' ? 'owner' : !c.accepted ? 'ideas' : b.inOpenBatch(c) || c.carried ? 'doing' : 'ready';
+  return `${base}${c.considered && c.for !== 'owner' ? ', in consideration' : ''}${c.mark === 'deferred' ? ', parked' : ''}`;
 }
 
 export function fileName(c) {
-  const title = c.title.replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim();
-  return `${c.no} ${cut(title, 80).replace(/…$/, '').replace(/[ .]+$/, '')}.md`;
+  return `${fileStem(c.no, c.title)}.md`;
 }
 
 function pointHead(card, q) {
@@ -47,6 +58,7 @@ export function fileText(b, card) {
   const parents = b.requirementsOf(card).map((r) => r.no);
   const head = [
     `no: ${card.no}`,
+    ...(b.loop ? [`board: ${b.loop}`] : []),
     `title: ${c.title}`,
     `stage: ${stageOf(b, card)}`,
     ...(parents.length ? [`parent: ${parents.join(' ')}`] : []),
@@ -64,6 +76,60 @@ export function fileText(b, card) {
   if (quotes.length) section('Quotes', quotes.join('\n'));
   if (c.doc) section('Document', c.doc);
   return `${out.join('\n')}\n`;
+}
+
+// an open card under the tree, with the links that stay among what an export holds
+export function cardFileText(b, c, held) {
+  const nos = (ids) => b.cardsOf(ids).filter((x) => held.has(x.id)).map((x) => x.no);
+  const line = (k, v) => (v.length ? [`${k}: ${v.join(' ')}`] : []);
+  const h = homeOf(b, c);
+  const placed = h && (h.by === 'hand' || h.by === 'sifted') && held.has(h.req.id) ? [`home: ${h.req.no} ${h.by === 'hand' ? 'by hand' : `sifted${h.p != null ? ` ${h.p}` : ''}`}`] : [];
+  const head = [
+    `no: ${c.no}`,
+    ...(b.loop ? [`board: ${b.loop}`] : []),
+    `kind: ${c.kind}`,
+    `title: ${c.title}`,
+    `stage: ${cardStage(b, c)}`,
+    ...line('parent', heldAbove(b, c, held).map((x) => x.no)),
+    ...placed,
+    ...line('after', nos(c.after)),
+    ...line('related', nos(c.related)),
+    ...line('cause', nos(c.caused_by)),
+    ...line('tags', c.tags),
+    ...line('refs', c.refs ?? []),
+    `class: ${c.class}`,
+    `difficulty: ${c.difficulty}`,
+    ...(c.area ? [`area: ${c.area}`] : []),
+  ];
+  const out = ['---', ...head, '---'];
+  const section = (name, body) => out.push('', `## ${name}`, '', body);
+  if (c.plain) section('For the owner', c.plain);
+  if (c.why) section('Why', c.why);
+  if (c.criteria.length) section('Criteria', c.criteria.map((x) => `- ${criterionText(x)}`).join('\n'));
+  if (c.doc) section('Document', c.doc);
+  return `${out.join('\n')}\n`;
+}
+
+// the nearest cards above a card that the export holds: a card filed from finished work hangs under what that work came from
+function heldAbove(b, card, held) {
+  const out = [];
+  const seen = new Set([card.id]);
+  for (let level = b.cameFrom(card); level.length;) {
+    const next = [];
+    for (const x of level) {
+      if (seen.has(x.id)) continue;
+      seen.add(x.id);
+      if (held.has(x.id)) out.push(x);
+      else next.push(...b.cameFrom(x));
+    }
+    level = next;
+  }
+  return out.sort((x, y) => Number(x.no) - Number(y.no));
+}
+
+// the cards still to do that hang under a requirement, or that the tree gives a place by hand or by the decision model
+export function openCards(b) {
+  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && live(c) && !c.done && !c.landed && (!b.boundaryOf(c).own || homeOf(b, c))).sort(byRank);
 }
 
 function treeCards(b) {
@@ -114,12 +180,38 @@ export function cmdExport(ctx) {
     fs.writeFileSync(file, text);
     written++;
   }
-  if (ctx.json) return { dir, requirements: cards.length, written, unchanged: same, removed, new: fresh };
-  ctx.out(`exported ${plural(cards.length, 'requirement')} to ${dir}: ${written} written, ${same} unchanged${removed.length ? `, ${removed.length} removed (a requirement renamed or dropped): ${removed.join(', ')}` : ''}`);
+  const open = openCards(b);
+  const held = new Set([...cards, ...open].map((c) => c.id));
+  const sub = path.join(dir, CARDS_DIR);
+  const opened = new Map(open.map((c) => [fileName(c), c]));
+  for (const f of mdFiles(sub)) {
+    if (opened.has(f)) continue;
+    const no = headerNo(fs.readFileSync(path.join(sub, f), 'utf8'));
+    if (no == null || !b.find('card', no)) continue;
+    fs.rmSync(path.join(sub, f));
+    removed.push(`${CARDS_DIR}/${f}`);
+  }
+  if (open.length) fs.mkdirSync(sub, { recursive: true });
+  for (const [name, c] of opened) {
+    const file = path.join(sub, name);
+    const text = cardFileText(b, c, held);
+    if (fs.existsSync(file) && fs.readFileSync(file, 'utf8') === text) {
+      same++;
+      continue;
+    }
+    fs.writeFileSync(file, text);
+    written++;
+  }
+  if (fs.existsSync(sub) && !fs.readdirSync(sub).length) fs.rmSync(sub, { recursive: true });
+  const cardsSaid = open.length ? ` and ${plural(open.length, 'open card')} under them to ${CARDS_DIR} in it` : '';
+  if (ctx.json) return { dir, requirements: cards.length, cards: open.length, written, unchanged: same, removed, new: fresh };
+  ctx.out(`exported ${plural(cards.length, 'requirement')} to ${dir}${cardsSaid}: ${written} written, ${same} unchanged${removed.length ? `, ${removed.length} removed (renamed, dropped or done): ${removed.join(', ')}` : ''}`);
   if (fresh.length) ctx.out(`left as they are, with no number yet, for an import to file: ${fresh.join(', ')}`);
 }
 
-function parseFile(name, text) {
+function parseFile(name, text, card = false) {
+  const keys = card ? CARD_KEYS : KEYS;
+  const sectionNames = card ? CARD_SECTIONS : SECTIONS;
   const errs = [];
   const err = (line, what) => errs.push(`${name}:${line}: ${what}`);
   const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
@@ -132,7 +224,7 @@ function parseFile(name, text) {
       if (lines[i].trim()) err(i + 1, `"${cut(lines[i], 60)}" is no header line <key>: <value>`);
       continue;
     }
-    if (!KEYS.includes(m[1])) err(i + 1, `${m[1]} is no header key: ${KEYS.join(', ')}`);
+    if (!keys.includes(m[1])) err(i + 1, `${m[1]} is no header key: ${keys.join(', ')}`);
     else if (m[1] in head) err(i + 1, `${m[1]} is given twice`);
     else head[m[1]] = m[2].trim();
   }
@@ -143,7 +235,7 @@ function parseFile(name, text) {
     const l = lines[i];
     const m = current !== 'Document' && l.match(/^## (.+?)\s*$/);
     if (m) {
-      if (!SECTIONS.includes(m[1])) err(i + 1, `${m[1]} is no section: ${SECTIONS.join(', ')}`);
+      if (!sectionNames.includes(m[1])) err(i + 1, `${m[1]} is no section: ${sectionNames.join(', ')}`);
       else if (m[1] in sections) err(i + 1, `the section ${m[1]} is given twice`);
       current = m[1];
       sections[current] = { line: i + 1, lines: [] };
@@ -179,8 +271,19 @@ function parseFile(name, text) {
   const no = head.no ? Number(head.no) : null;
   if (head.no && !/^\d+$/.test(head.no)) err(2, `no: ${head.no} is no card number`);
   if (!head.title) errs.push(`${name}: the header has no title`);
-  const parents = (head.parent ?? '').split(/\s+/).filter(Boolean);
-  for (const p of parents) if (!/^\d+$/.test(p)) errs.push(`${name}: parent ${p} is no card number`);
+  const numbers = (k) => {
+    const got = (head[k] ?? '').split(/\s+/).filter(Boolean);
+    for (const p of got) if (!/^\d+$/.test(p)) errs.push(`${name}: ${k} ${p} is no card number`);
+    return got.map(Number);
+  };
+  const parents = numbers('parent');
+  let home = null;
+  if (head.home != null) {
+    const m = head.home.match(/^(\d+) (?:(by hand)|sifted(?: (\d*\.?\d+))?)$/);
+    if (!m) errs.push(`${name}: home: ${head.home} reads "<requirement> by hand" or "<requirement> sifted <how sure, 0 to 1>"`);
+    else home = { no: Number(m[1]), hand: !!m[2], p: m[3] != null ? Number(m[3]) : null };
+  }
+  const links = { after: numbers('after'), related: numbers('related'), cause: numbers('cause') };
   const refs = (head.refs ?? '').split(/\s+/).filter(Boolean);
   for (const r of refs) if (refProblem(r)) errs.push(`${name}: refs: ${refProblem(r)}`);
   const criteria = list('Criteria', (t) => t);
@@ -191,8 +294,9 @@ function parseFile(name, text) {
     return { ref: r.ref, n: Number(m[4]), text: m[5] ?? '', point: m[1] ? Number(m[1]) : null, gone: !!m[2], line };
   });
   return {
-    errors: errs, name, no, change: head.change ?? null,
-    title: head.title ?? '', parents: parents.map(Number), tags: (head.tags ?? '').split(/\s+/).filter(Boolean), refs: refs.map((r) => parseRef(r)?.ref ?? r),
+    errors: errs, name, no, change: head.change ?? null, board: head.board ?? null, card, kind: card ? head.kind ?? 'task' : 'requirement', stage: head.stage ?? null,
+    class: head.class ?? null, difficulty: head.difficulty ?? null, area: head.area ?? null, ...links,
+    title: head.title ?? '', parents, home, tags: (head.tags ?? '').split(/\s+/).filter(Boolean), refs: refs.map((r) => parseRef(r)?.ref ?? r),
     plain: body('For the owner'), why: body('Why'), criteria, quotes, doc: body('Document'),
   };
 }
@@ -357,17 +461,21 @@ function planFile(ctx, f, cards) {
   return { file: f, card, steps, errors };
 }
 
+const renames = (p) => p.steps.some((s) => s.argv[0] === 'edit' && s.argv.some((x) => x.startsWith('--title=')));
+
 function readFiles(ctx, dir) {
   if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) throw new Refusal(`${dir} is no folder; ${NONE}`, ctx.cmd(`requirements export ${dir}`));
   const files = mdFiles(dir).map((name) => parseFile(name, fs.readFileSync(path.join(dir, name), 'utf8')));
-  const errors = files.flatMap((f) => f.errors);
+  const sub = path.join(dir, CARDS_DIR);
+  const cards = mdFiles(sub).map((name) => parseFile(`${CARDS_DIR}/${name}`, fs.readFileSync(path.join(sub, name), 'utf8'), true));
+  const errors = [...files, ...cards].flatMap((f) => f.errors);
   const seen = new Map();
-  for (const f of files) {
+  for (const f of [...files, ...cards]) {
     if (f.no == null) continue;
     if (seen.has(f.no)) errors.push(`${f.name}: no: ${f.no} is also the number of ${seen.get(f.no)}`);
     else seen.set(f.no, f.name);
   }
-  return { files, errors };
+  return { files, cards, errors };
 }
 
 const BOOLEANS = { add: ['top', 'done', 'again', 'once'], edit: [], quote: [], consider: ['back'] };
@@ -387,9 +495,13 @@ function runStep(ctx, argv, stdin = '') {
 export function cmdImport(ctx) {
   const dir = dirArg(ctx, 'import');
   const dry = ctx.args.bool('dry');
-  if (ctx.args.has('words')) throw new Refusal(`an import files changes and new requirements for the owner to agree, and agrees nothing itself: run it without --words, then his words apply each change (${ctx.m} change apply <C> --words "…") or accept each new requirement (${ctx.m} accept <card> --words "…"); ${NONE}`, ctx.retry('', { drop: ['words'] }));
-  const { files, errors } = readFiles(ctx, dir);
+  const read = readFiles(ctx, dir);
+  const from = [...new Set([...read.files, ...read.cards].map((f) => f.board).filter(Boolean))];
   const b = ctx.board();
+  if (from.some((x) => x !== b.loop)) return cmdMove(ctx, dir, read, from);
+  if (ctx.args.has('words')) throw new Refusal(`an import files changes and new requirements for the owner to agree, and agrees nothing itself: run it without --words, then his words apply each change (${ctx.m} change apply <C> --words "…") or accept each new requirement (${ctx.m} accept <card> --words "…"); ${NONE}`, ctx.retry('', { drop: ['words'] }));
+  const { files } = read;
+  const errors = [...read.errors];
   const cards = new Map(treeCards(b).map((c) => [c.no, c]));
   const plans = files.filter((f) => !f.errors.length).map((f) => planFile(ctx, f, cards));
   errors.push(...plans.flatMap((p) => p.errors));
@@ -411,9 +523,15 @@ export function cmdImport(ctx) {
     return;
   }
   const done = [];
-  for (const p of acting) {
+  const texts = new Map(plans.filter((p) => p.card).map((p) => [p.card.no, fileText(b, p.card)]));
+  const ran = new Set();
+  // a rename goes first, and a file read after it is read against the board again: the files that name the requirement by its title follow it
+  for (const p of [...acting].sort((x, y) => Number(!renames(x)) - Number(!renames(y)))) {
     let no = p.card?.no ?? null;
-    for (const s of p.steps) {
+    const steps = p.card && done.length ? planFile(ctx, p.file, new Map(treeCards(ctx.board()).map((c) => [c.no, c]))).steps : p.steps;
+    if (!steps.length) continue;
+    ran.add(p);
+    for (const s of steps) {
       const argv = s.argv.map((x) => x.replace(/^\{no\}(?=$|\.\d+$)/, String(no)));
       let got;
       try {
@@ -434,6 +552,15 @@ export function cmdImport(ctx) {
     const nb = ctx.board();
     const now = nb.find('card', no);
     const text = fileText(nb, now);
+    fs.rmSync(path.join(dir, p.file.name));
+    fs.writeFileSync(path.join(dir, fileName(now)), text);
+  }
+  const nb = ctx.board();
+  for (const p of plans) {
+    if (!p.card || ran.has(p)) continue;
+    const now = nb.cards.get(p.card.id);
+    const text = fileText(nb, now);
+    if (text === texts.get(p.card.no)) continue;
     fs.rmSync(path.join(dir, p.file.name));
     fs.writeFileSync(path.join(dir, fileName(now)), text);
   }

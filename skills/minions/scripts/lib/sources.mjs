@@ -353,7 +353,9 @@ export function linesText(lines) {
   return `${lines.length === 1 ? 'line' : 'lines'} ${runs.map(([x, y]) => (x === y ? `${x}` : `${x}-${y}`)).join(',')}`;
 }
 
-const quotedText = (q) => `${q.ref}, ${linesText(q.lines)} of the copy of ${q.day}: ${q.text.map((t) => `"${cut(t.trim(), 100)}"`).join(' ')}`;
+// a quote that came with a move names no copy: the board it moved from kept the copy
+export const copyOf = (q) => (q.day ? `of the copy of ${q.day}` : 'as quoted on the board it moved from');
+const quotedText = (q) => `${q.ref}, ${linesText(q.lines)} ${copyOf(q)}: ${q.text.map((t) => `"${cut(t.trim(), 100)}"`).join(' ')}`;
 
 // the lines quoted to each numbered point of a card, the points no line backs and the quotes whose point is gone; null when no quote names a point
 export function pointsOf(c) {

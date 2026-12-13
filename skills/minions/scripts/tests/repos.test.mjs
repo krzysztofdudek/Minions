@@ -213,3 +213,14 @@ test('a landing in a repository whose target has another name moves that target,
   assert.equal(git(other, 'rev-parse', 'trunk'), e.events().find((x) => x.do === 'batch.land').commit);
   assert.equal(git(other, 'rev-parse', 'main'), mainBefore);
 }));
+
+test('asking for the repositories of a board lists each one with its path, and a board with none says so, without an error', withEnv({}, (e) => {
+  const other = makeRepo(path.join(e.base, 'other'));
+  e.ok(['init', 'list repositories', '--words', 'go']);
+  assert.match(e.ok(['repo']), /^no repository is recorded on this machine: minions repo add <name> <path>$/m);
+  assert.equal(e.run(['repo', 'list']).code, 0);
+  e.ok(['repo', 'add', 'other', other]);
+  assert.match(e.ok(['repo', 'list']), new RegExp(`^other at ${other.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'm'));
+  fs.rmSync(other, { recursive: true, force: true });
+  assert.match(e.ok(['repo', 'list']), /^other at .* \(folder gone\)$/m);
+}));

@@ -1,7 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { git, revParse, isAncestor, commonDir } from './git.mjs';
-import { runCommand, CUT_OFF } from './runs.mjs';
+import { runCommand, CUT_OFF, notRunOf } from './runs.mjs';
 import { runProbes, runWaitingProbes, checkingPending, runCheckingProbes, readsToolSource } from './probes.mjs';
 import { fileCards } from './cmd-board.mjs';
 import { sweepAt, whileChecking, targetOf, engineLands, landLock } from './batches.mjs';
@@ -96,9 +96,10 @@ function partText(g, part) {
   return `P${part.no}`;
 }
 
-// a run its time limit stopped twice did not run: it is neither red nor green
-const isRed = (run) => (run.exit !== 0 && run.exit !== CUT_OFF) || !!run.tampered;
-const isNotRun = (run) => run.exit === CUT_OFF && !run.tampered;
+// a run its time limit stopped twice, or a probe its dev container kept from running, did not run: it is neither red nor green
+const isRed = (run) => (run.exit !== 0 && !notRunOf(run)) || !!run.tampered;
+const isNotRun = (run) => notRunOf(run) && !run.tampered;
+const whyNotRun = (runs) => [...new Set(runs.map((r) => (r.exit === CUT_OFF ? 'stopped at its time limit' : r.waits ? "its dev container waits for the board's start" : 'its dev container could not be brought up')))].join(' and ');
 
 const probesAtOnce = () => Math.max(1, os.availableParallelism() - 1);
 
@@ -347,7 +348,7 @@ function gateAt(ctx, repo, repoDir, g) {
     return [`${head}: green${g.probes ? ` ${at.runs.length}/${parts.length}` : ` (R${at.runs[0].no})`}`, ...waiting(), ...lines];
   }
   // a part its time limit stopped twice is neither green nor red: nothing is recorded, so the gate is due again at its next pass
-  if (!at.red.length) return [`${head}: not run, stopped at its time limit: ${stopped}`, ...waiting(), ...lines];
+  if (!at.red.length) return [`${head}: not run, ${whyNotRun(at.notRun.map((x) => x.run))}: ${stopped}`, ...waiting(), ...lines];
   const stillKnown = at.red.filter((x) => known.has(keyOf(g, x.part)));
   const brokeBy = (f) => f.found?.landing.batches.map((x) => x.id) ?? [];
   ctx.append([{
@@ -355,7 +356,7 @@ function gateAt(ctx, repo, repoDir, g) {
     filed: filed.map((f) => ({ part: keyOf(g, f.part.part), card: f.card.id, broke: brokeBy(f) })),
   }]);
   const out = [`${head}: RED ${at.red.map((x) => `${partText(g, x.part)} (R${x.run.no})`).join(' ')}`];
-  if (at.notRun.length) out.push(`not run, stopped at its time limit: ${stopped}`);
+  if (at.notRun.length) out.push(`not run, ${whyNotRun(at.notRun.map((x) => x.run))}: ${stopped}`);
   if (stillKnown.length) out.push(`known and being fixed: ${stillKnown.map((x) => `${partText(g, x.part)} by card ${known.get(keyOf(g, x.part)).no}`).join(', ')}`);
   for (const f of filed) out.push(`${f.found ? `${brokeText(f.found.landing, target)} and broke ${partText(g, f.part.part)}` : `no green run of ${partText(g, f.part.part)} is known`}: filed card ${f.card.no} at the top of Ready; landings go on`);
   return [...out, ...waiting(), ...lines];

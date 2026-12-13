@@ -113,7 +113,7 @@ export function cmdSync(ctx) {
   if (!loop) throw new Refusal(`the record at ${ctx.rec} holds no start of a board`, `do: pull the commit that holds its folder, then ${ctx.cmd('sync')}`);
   const worked = workedOn(ctx, top);
   if (worked) throw new Refusal(`the record is not synced: it sits in ${top}, ${worked}, and a repository the board works on never carries its record`, `do: start the shared board in a folder of a repository the board does not work on, such as a workspace, and point it at the code with ${ctx.cmd('repo add <name> <folder>')}`);
-  const remote = pickRemote(top);
+  const remote = pickRemote(top, b);
   if (!remote) throw new Refusal(`${top} has no remote to carry the record through`, `do: git -C ${quoted(top)} remote add origin <address>, then ${ctx.cmd('sync')}`);
 
   const deadline = deadlineOf(ctx.env);
@@ -374,7 +374,7 @@ function readText(file) {
   }
 }
 
-// why the repository that holds the record is one the board works on: a repository named to the board, or the board's own one when a batch worked in it
+// why the repository that holds the record is one the board works on: a repository registered to the board
 function workedOn(ctx, top) {
   const own = commonDir(top);
   if (!own) return null;
@@ -386,7 +386,8 @@ function workedOn(ctx, top) {
   return null;
 }
 
-function pickRemote(top) {
+function pickRemote(top, b) {
+  if (b.config.has('deliver.remote')) return b.config.get('deliver.remote');
   const branch = currentBranch(top);
   const up = branch ? git(top, ['config', '--get', `branch.${branch}.remote`], { allowFail: true }).out : '';
   if (up && up !== '.') return up;

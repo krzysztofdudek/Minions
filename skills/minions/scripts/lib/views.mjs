@@ -10,12 +10,12 @@ import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
 import { health, healthDetail, wordsHealth, stats, targetTip, probesAtTip } from './health.mjs';
 import { criterionText } from './input.mjs';
 import { farText } from './boards.mjs';
-import { runLine, runCommand, verdictWord, CUT_OFF } from './runs.mjs';
+import { runLine, runCommand, verdictWord, CUT_OFF, notRunOf } from './runs.mjs';
 import { testLines, testsJson, namedText as namedTestsText, namedOutcomes, namedVerdict, coversNames } from './outcomes.mjs';
 import { knownRedLines, sweptProbes } from './gates.mjs';
 import { whenText } from './config.mjs';
 import { runProbe, runWaitingProbes } from './probes.mjs';
-import { cut, short, secs, pidAlive, nowIso, Refusal, UsageError, plural, lineDiff, dirLock, readJson, writeJson, randomBase36 } from './util.mjs';
+import { cut, short, secs, pidAlive, nowIso, Refusal, UsageError, plural, lineDiff } from './util.mjs';
 import { byRank, builtToEarlier, blockerText, agreedText, isProposal, carriedText, cardsPhrase, guardText, ownTested } from './state.mjs';
 
 const DIFF_LINES = 40;
@@ -37,8 +37,8 @@ import { deliversPr, freshTarget } from './batches.mjs';
 import { isAncestor } from './git.mjs';
 import { lookWords } from './lookplan.mjs';
 import { lookText, lookParts, ageText, mergeByText, mergeByKey, blindSince, blindText, waitsOnPerson, visitPeriod } from './care.mjs';
-import { clockMs, realMs } from './clock.mjs';
-import { eventsMark } from './store.mjs';
+import { clockMs } from './clock.mjs';
+import { waitFor } from './watch.mjs';
 import { planChanges } from './planchanges.mjs';
 import { untilText } from './later.mjs';
 import { pruningLines, pruningJson, pruningRow, stageText, hangsText, proposalWait, proposalTitle } from './requirements.mjs';
@@ -499,7 +499,7 @@ export function evidence(ctx, card) {
       if (it.ok) ev.push({ level: 'seen', text: `probe P${p.no} green at ${short(it.detail.run.commit)} (R${it.detail.run.no})` });
       else {
         const last = b.lastRun((r) => r.probe === p.id && r.state === 'done', b.runsOfProbe(p.id));
-        if (last && last.exit === CUT_OFF && !last.tampered && (card.landed || card.done || b.inOpenBatch(card))) ev.push({ level: 'pending', text: `probe P${p.no} not run (R${last.no})${last.expect === 'fail' ? ' before the work' : ''}` });
+        if (last && notRunOf(last) && !last.tampered && (card.landed || card.done || b.inOpenBatch(card))) ev.push({ level: 'pending', text: `probe P${p.no} not run (R${last.no})${last.expect === 'fail' ? ' before the work' : ''}` });
         else if (last && (last.exit !== 0 || last.tampered) && (card.landed || card.done || b.inOpenBatch(card))) ev.push({ level: last.expect === 'fail' ? 'pending' : 'failed', text: `probe P${p.no} red (R${last.no})${last.expect === 'fail' ? ' before the work' : ''}` });
         else ev.push({ level: 'pending', text: `probe P${p.no}: \`${cut(p.cmd, 80)}\`` });
       }
@@ -1084,7 +1084,7 @@ export function cmdProbes(ctx) {
     const last = b.lastRun((r) => r.probe === p.id && r.state === 'done', b.runsOfProbe(p.id)) ?? b.runs.get(p.run);
     const standing = !p.retired && cards.some((c) => b.isDone(c));
     rows.push({
-      line: `P${p.no} ${cardsPhrase(cards)}${p.retired ? ' · retired' : standing ? ' · standing' : ''}${p.exclusive ? ' · runs alone' : ''} · last ${last ? (last.exit === 0 && !last.tampered ? 'green' : last.tampered ? 'tampered' : last.exit === CUT_OFF ? 'not run' : 'red') + ` (R${last.no})` : 'never run'} · ${cut(p.cmd, 70)}`,
+      line: `P${p.no} ${cardsPhrase(cards)}${p.retired ? ' · retired' : standing ? ' · standing' : ''}${p.exclusive ? ' · runs alone' : ''} · last ${last ? (last.exit === 0 && !last.tampered ? 'green' : last.tampered ? 'tampered' : notRunOf(last) ? 'not run' : 'red') + ` (R${last.no})` : 'never run'} · ${cut(p.cmd, 70)}`,
       json: { label: `P${p.no}`, card: cards[0]?.no ?? null, cards: cards.map((c) => c.no), cmd: p.cmd, retired: !!p.retired, standing, exclusive: !!p.exclusive, last: last ? { run: `R${last.no}`, exit: last.exit } : null },
     });
   }
@@ -1430,91 +1430,25 @@ export function cmdOwner(ctx) {
   }
 }
 
-// A newer wait on this machine replaces an older one, which ends saying only that it was replaced: an older wait left running must not take an item that nobody hears of.
-// Reading the whole record takes about half a second on a large board. So the record is read again when it changed, at most every lookMs, and in any case every idleLookMs, for what comes due with time.
-const WAIT = { checkMs: 1000, lookMs: 5000, idleLookMs: 60000, gatherMs: 2000 };
-
-const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const waitKey = (it) => `${it.kind}:${it.ref}`;
-
-function waitingOnOwner(ctx) {
+export function waitingOnOwner(ctx) {
   const b = ctx.board();
   return [...ownerItems(ctx), ...ownTasks(b).map((t) => ownWaiting(ctx, t))];
 }
 
-function waitFile(ctx) {
-  return readJson(ctx.local('owner-wait.json'), {});
-}
-
-function waitState(ctx, file) {
-  ctx.invalidate();
-  const waiting = waitingOnOwner(ctx);
-  const printed = file.printed ?? {};
-  const keys = new Set(waiting.map(waitKey));
-  return {
-    waiting,
-    printed,
-    fresh: waiting.filter((it) => !Object.hasOwn(printed, waitKey(it))),
-    gone: Object.keys(printed).some((k) => !keys.has(k)),
-  };
-}
-
-// The lock keeps two commands on this machine from working on the file at once.
-function underWaitLock(ctx, fn) {
-  const release = dirLock(ctx.local('owner-wait.lock'), { waitMs: 10000, staleMs: 60000, pidCheck: true });
-  try {
-    return fn();
-  } finally {
-    release();
-  }
-}
-
-function takeOver(ctx, token) {
-  underWaitLock(ctx, () => writeJson(ctx.local('owner-wait.json'), { waiter: token, printed: waitFile(ctx).printed ?? {} }));
-}
-
-function claimWaits(ctx, token) {
-  return underWaitLock(ctx, () => {
-    const file = waitFile(ctx);
-    if (file.waiter !== token) return { replaced: true, fresh: [] };
-    const { waiting, printed, fresh, gone } = waitState(ctx, file);
-    if (!fresh.length && !gone) return { replaced: false, fresh: [] };
-    const at = nowIso();
-    const kept = {};
-    for (const it of waiting) kept[waitKey(it)] = Object.hasOwn(printed, waitKey(it)) ? printed[waitKey(it)] : at;
-    writeJson(ctx.local('owner-wait.json'), { waiter: token, printed: kept });
-    return { replaced: false, fresh };
-  });
-}
-
-async function newWaits(ctx, token) {
-  let mark = null;
-  let looked = -Infinity;
-  for (;;) {
-    if (waitFile(ctx).waiter !== token) return { replaced: true, items: [] };
-    const now = realMs();
-    const next = eventsMark(ctx.root);
-    if (now - looked >= (next !== mark ? WAIT.lookMs : WAIT.idleLookMs)) {
-      mark = next;
-      looked = now;
-      const { fresh, gone } = waitState(ctx, waitFile(ctx));
-      if (fresh.length || gone) {
-        if (fresh.length) await pause(WAIT.gatherMs);
-        const got = claimWaits(ctx, token);
-        if (got.replaced) return { replaced: true, items: [] };
-        if (got.fresh.length) return { replaced: false, items: got.fresh };
-      }
-    }
-    await pause(WAIT.checkMs);
-  }
+// the lines one thing that waits on the owner prints when it is new
+export function ownerItemLines(it) {
+  const out = [it.kind === 'task' ? it.line : `${it.told ? it.name : it.line}   → ${it.cmd}`];
+  if (it.kind === 'task' && it.plain) out.push(it.plain);
+  out.push(...(it.told ?? []), ...(it.partLines ?? []));
+  if (it.unclear) out.push(unclearMark(it.unclear));
+  if (it.sifted) out.push(siftedMark(it.sifted));
+  if (it.say.length) out.push(`${SAYS}${sayLine(it.say)}`);
+  return out;
 }
 
 export async function cmdOwnerWait(ctx) {
   ctx.shortName();
-  const token = randomBase36(12);
-  takeOver(ctx, token);
-  const { replaced, items } = await newWaits(ctx, token);
+  const { replaced, items } = await waitFor(ctx, { name: 'owner-wait', gather: (c) => waitingOnOwner(c).map((it) => ({ ...it, key: `${it.kind}:${it.ref}` })) });
   if (ctx.json) return { new: items.map((it) => ({ kind: it.kind, item: it.item, line: it.line, ...(it.told ? { told: it.told } : {}), cmd: it.cmd, says: it.say.map((s) => s.said) })), replaced };
   if (replaced) {
     ctx.out('replaced by a newer wait on this machine: nothing is printed here');
@@ -1522,13 +1456,9 @@ export async function cmdOwnerWait(ctx) {
   }
   ctx.out(`new, waiting on you: ${items.length}`);
   items.forEach((it, i) => {
-    ctx.out(it.kind === 'task' ? `${i + 1}. ${it.line}` : `${i + 1}. ${it.told ? it.name : it.line}   → ${it.cmd}`);
-    if (it.kind === 'task' && it.plain) ctx.out(`   ${it.plain}`);
-    for (const l of it.told ?? []) ctx.out(`   ${l}`);
-    for (const l of it.partLines ?? []) ctx.out(`   ${l}`);
-    if (it.unclear) ctx.out(`   ${unclearMark(it.unclear)}`);
-    if (it.sifted) ctx.out(`   ${siftedMark(it.sifted)}`);
-    if (it.say.length) ctx.out(`   ${SAYS}${sayLine(it.say)}`);
+    const [head, ...rest] = ownerItemLines(it);
+    ctx.out(`${i + 1}. ${head}`);
+    rest.forEach((l) => ctx.out(`   ${l}`));
   });
 }
 
@@ -1728,12 +1658,12 @@ function runCriteriaAtTip(ctx, { tip, tipRuns, inScope, reasons }) {
         const verdict = namedVerdict(outcomes);
         const failed = (outcomes ?? []).filter((z) => z.outcome === 'failed').map((z) => `"${z.name}"`);
         const probes = (y.tests ?? []).map((p) => ({ p, r: testAtTip(p) }));
-        const red = [...(failed.length ? [`${failed.join(', ')} failed (R${r.no})`] : []), ...probes.filter((z) => z.r && (z.r.exit !== 0 || z.r.tampered) && z.r.exit !== CUT_OFF).map((z) => `P${z.p.no} red (R${z.r.no})`)];
+        const red = [...(failed.length ? [`${failed.join(', ')} failed (R${r.no})`] : []), ...probes.filter((z) => z.r && (z.r.exit !== 0 || z.r.tampered) && !notRunOf(z.r)).map((z) => `P${z.p.no} red (R${z.r.no})`)];
         return { y, red, ok: verdict === 'green' && probes.every((z) => z.r && z.r.exit === 0 && !z.r.tampered) };
       }
       if (y.tests?.length) {
         const at = y.tests.map((p) => ({ p, r: testAtTip(p) }));
-        const red = at.filter((z) => z.r && (z.r.exit !== 0 || z.r.tampered) && z.r.exit !== CUT_OFF);
+        const red = at.filter((z) => z.r && (z.r.exit !== 0 || z.r.tampered) && !notRunOf(z.r));
         return { y, red: red.map((z) => `P${z.p.no} red (R${z.r.no})`), ok: at.every((z) => z.r && z.r.exit === 0 && !z.r.tampered) };
       }
       if (!y.suite || !tipRuns.size) return { y, red: [], ok: false };
@@ -2062,7 +1992,7 @@ export function feedLine(b, e) {
         break;
       }
       text = `${L(e.batch)} ${e.kind}`; level = e.kind === 'busy' ? 'warn' : 'bad'; break;
-    case 'run': text = `R${e.no} ${e.probe ? 'probe' : e.check} ${e.state === 'running' ? 'started' : verdictWord(e.exit)}`; level = e.state === 'running' ? 'plain' : e.exit === 0 ? 'ok' : e.exit === CUT_OFF ? 'warn' : e.expect === 'fail' ? 'plain' : 'bad'; break;
+    case 'run': text = `R${e.no} ${e.probe ? 'probe' : e.check} ${e.state === 'running' ? 'started' : notRunOf(e) ? 'not run' : verdictWord(e.exit)}`; level = e.state === 'running' ? 'plain' : e.exit === 0 ? 'ok' : notRunOf(e) ? 'warn' : e.expect === 'fail' ? 'plain' : 'bad'; break;
     case 'review.verdict': text = `${L(e.review)} ${e.verdict}`; level = e.verdict === 'changes' ? 'warn' : 'ok'; break;
     case 'question': text = `Q${e.no} to ${askedTo(e)}: ${cut(e.text, 60)}`; level = 'warn'; break;
     case 'decision': text = `D${e.no}: ${cut(e.text, 60)}`; break;
