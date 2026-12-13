@@ -17,6 +17,8 @@ Every command of the tool, each with whose act it is, what it does, its exact us
 
 **Labels.** A card is its number (`12`); a list is `12,14` or `12-15`. Other things are a letter and a number: batch `B3`, review `V2`, lead call `L4`, question `Q7`, decision `D5`, probe `P9`, agent `A6`, run `R12`, change `C1`, pruning `X2`, duty `O3`. A tag is its name (`release:0.5.0`), or `tag:<name>` where it could be read as a label.
 
+**Environment.** `MINIONS_ROOT` names the board as `--root` does, `MINIONS_BY` the name as `--by` does, `MINIONS_REVIEW_CODE` a reviewer's code, `MINIONS_WORKTREES` where batch checkouts go; the engine sets `MINIONS_AGENT` for every agent it starts.
+
 **When the tool refuses.** A refusal records nothing. It ends with `try:` and the corrected command, or with `do:` and what to do when no single command sets it right: run that, or do what it says. When it needs the owner's words, ask him (`minions ask … --blocks <cards>`) and go on with other work.
 
 ### See the state
@@ -121,7 +123,7 @@ Anyone. Prints the owner's digest: what waits on him (questions, pull requests t
 
 #### `health`
 
-Anyone. Prints the drift indicators (side work, review debt, red landings, stale work, protection changes, standing probes and more), each with its number and the move that shows the detail.
+Anyone. Prints the drift indicators, each with its number and the move that shows the detail: `side-work` (commits on the target that are no landing), `let-in` (cards that reached Doing without his accept), `protection` (protection changes not cleared), `defaults` (questions running on a default), `debt` (landed work not reviewed), `probes` (standing probes, green at the tip, seconds per landing), `landings` (red, conflict and reverted landings), `waits` (what waits with nobody holding it), `conflicts` and `conflict-loops` (landing conflicts, batches sent back for them twice or more), `lead-calls` (lead calls closed with no record), `stalled` (batches and reviews with no sign of work), `checkouts` (T3 checkouts with no batch), `words` (acts recorded as his today), `damaged` (record lines that cannot be read), `requirements`, `findings`, `prunings`, and while they apply `seats` (agents against the machine's cap) and `push` (the last push and its CI).
 
 `minions health [<indicator>]`
 
@@ -243,13 +245,13 @@ His words. Takes cards into Ready as one act of the owner, whatever the set; a r
 `minions accept <cards|all> [--select "<selector>"] --words "…"`
 
 - `<cards|all>`: the cards to accept; `all` takes the ideas and the cards in consideration.
-- `--select "<selector>"`: accepts every card the selector covers as one act. Selectors are terms joined by spaces, which mean "and": `kind:<k>` (the kind), `area:<a>`, `tag:<t>` (also tags under it), `by:<name or prefix*>` (who filed it), `class:<c>`, `ref:<system>` or `ref:<system>:<key>` (a card that carries such a reference), `state:agreed` (agreed requirements), `from:remark` (a card filed from a remark on a pull request). A term that means nothing, such as `colour:red`, is refused. The same selectors serve `tick --select` and `decide --accepts`. Example: `minions accept --select "kind:requirement area:billing" --words "billing is agreed"`. With `state:agreed`, `tick --select` ticks the agreed requirements and names the others as left out.
+- `--select "<selector>"`: accepts every card the selector covers as one act. Selectors are terms joined by spaces, which mean "and": `kind:<k>` (the kind), `area:<a>`, `tag:<t>` (also tags under it), `by:<name or prefix*>` (who filed it), `class:<c>`, `ref:<system>` or `ref:<system>:<key>` (a card that carries such a reference), `state:agreed` (agreed requirements), `from:remark` (a card filed from a remark on a pull request). A term that means nothing, such as `colour:red`, is refused. `tick --select` takes the same terms; `decide --accepts` takes them all but `state:agreed`. Example: `minions accept --select "kind:requirement area:billing" --words "billing is agreed"`. With `state:agreed`, `tick --select` ticks the agreed requirements and names the others as left out.
 - `--note "…"`: the lead's reason for taking an idea in.
 - `--line "…"`: one plain sentence for the owner's daily line of what the lead took in, in his language.
 
 #### `consider`
 
-Console. Takes an idea or a card in Ready into analysis, where nobody works it and nothing is held. An idea may be taken by any caller; taking a card out of Ready needs the console or a session beside the board. A worker, reviewer or lead is refused.
+Console, or a session beside the board. Takes an idea or a card in Ready into analysis, where nobody works it and nothing is held. A worker, reviewer or lead is refused.
 
 `minions consider <cards> [--note "…"] [--back]`
 
@@ -258,7 +260,7 @@ Console. Takes an idea or a card in Ready into analysis, where nobody works it a
 
 #### `defer`
 
-Console; the owner's words for an accepted card, and for an idea with a plain line, which is his to accept or put away. Puts a card away for later: it shows as parked and nobody works it. Putting away an accepted card without his words is refused with the question that keeps it out of work.
+Console; the owner's words for an accepted card, and for an idea with a plain line, which is his to accept or put away. Puts a card away for later: it is put away (shown as parked) and nobody works it. Putting away an accepted card without his words is refused with the question that keeps it out of work.
 
 `minions defer <cards> --why "…" [--line "…"]`
 
@@ -337,7 +339,7 @@ minions probe exclusive <P> [--off] --why "…"
 ```
 
 - `probe <card> "<command>"`: registers the command as the card's probe. `--at <commit>` runs its first check at that commit.
-- `probe <card>`: runs the first run of each probe of the card that `add` filed in a dev container and that has no run yet.
+- `probe <card>`: `add` in a checkout with a dev container (the project's container for builds and tests) files a probe without running it; `dispatch` makes its first run before any work, and this form makes it now. A first run that does not exit 1 is refused.
 - `probe <requirement> "<command>" [--criterion <n>]`: attaches the command that runs only the test of one `[run]` criterion of the requirement; `--criterion <n>` says which.
 - `--test "<test name>"`: names the tests of a check that prove a `[run]` criterion; once for each. It is settled from that check's runs. `--check <check>` names the check.
 - `probe move <P> <new path>`: the probe's script moved below the probes folder with the same text; the probe keeps its number and card.
@@ -475,7 +477,7 @@ His words (`--words "<his exact words>"`). Ends a decision and records his rulin
 
 - `<D>`: the decision to end.
 - `"<what holds instead>"`: the text of his new ruling, which briefs carry from then on.
-- A batch built under the old rule that has landed is listed, with the command to file a defect for what must be undone. A batch that is open or reported is held and sent back with a `ruling` failure that its brief prints. A report of the same tip is refused until the worker changes what depended on the old rule, or says in the report why nothing does.
+- A batch built under the old rule that has landed is listed, with the command to file a defect for what must be undone. A batch that is open or reported is held and sent back with a `ruling` failure that its brief prints: its worker changes what it built under the old rule, or says in its report why nothing depends on it. A report of the same tip is refused until the worker changes what depended on the old rule, or says in the report why nothing does.
 - Without his words, on a rule with requirements under its tags or cards, it is filed as a change that waits for him. Elsewhere it is refused.
 
 #### `ask`
@@ -496,7 +498,7 @@ minions ask "<question>" --to lead|outside [--who "<who outside>"] [--default "<
 - `--nothing-waits`: no work waits for the answer.
 - `--look <card>/<exhibit>|<http address>`: something for him to look at. Repeat it. `plan:<tag>` and `plan-changes` are also accepted.
 - `--not-before <a date, a card or a tag>`: hides the question from him until that date, until that card is done or dropped, or until every card of that tag is. It still holds what it holds and its default is in force meanwhile.
-- `--act "<option> <act> <what it acts on>"`: gives an option an act of his that the board does when he picks it, for example `--act "1 accept 12 13"` or `--act "2 return 12"`. Once per option at most; nothing is recorded until he picks it. Acts are `accept`, `tick`, `return`, `put away`, `bring back`, `drop`, `fine`, `retire`, `overturn`, `rule`, `engine on` and `done`. The call is refused when an act is not one of these or what it names does not exist.
+- `--act "<option> <act> <what it acts on>"`: gives an option an act of his that the board does when he picks it, for example `--act "1 accept 12 13"` or `--act "2 return 12"`. Once per option at most; nothing is recorded until he picks it. Acts are `accept`, `tick`, `return`, `put away` (`defer`, or `tag --park` for `tag:<t>`), `bring back` (`reopen`, or `tag --unpark`), `drop`, `fine`, `retire` (`probe retire`), `overturn`, `rule <scope>` (records the option's choice as a rule reaching that scope), `engine on` and `done`. The call is refused when an act is not one of these or what it names does not exist.
 - `--card <card>` or `--tag <tag>`: the card or tag the question is about.
 - `--rewrites <Q>`: replaces an open question of an agent or the tool, such as one asked without its five parts or one rewritten in his language. The old one closes with the answer `rewritten as Q<m>`.
 - `--remark <address> --from <B>`: files the question for one remark on the pull request of batch `<B>` (`--from` names the batch). A remark is filed once.
@@ -506,7 +508,7 @@ minions ask "<question>" --to lead|outside [--who "<who outside>"] [--default "<
 
 #### `answer`
 
-His words for a question to him (`--words "<his exact words>"` on the forms that take it). Anyone may answer a question to the lead or to someone outside. Closes a question and records the answer as a decision. Without `--scope` the decision reaches the cards the question holds, so their next brief prints it; a question that holds no card records it `once`.
+His words for a question to him: then every form runs with `--words "<his exact words>"`, except `--read` and `--take-back`, which are the lead's or yours. Anyone may answer a question to the lead or to someone outside, without words. Closes a question and records the answer as a decision. Without `--scope` the decision reaches the cards the question holds, so their next brief prints it; a question that holds no card records it `once`.
 
 ```
 minions answer <Q> "<text>" [--pick <n>] [--who "<who gave it>"] [--scope <s>] [--about "<what it was about>" --decided "<what was decided>" --means "<what it means for the owner>"]
@@ -685,13 +687,13 @@ Console while the engine is off. Opens a batch of ready cards and prints the pro
 
 `minions dispatch <cards> [--worker <name>] [--model "<text>"] [--here | --bring] [--carrier <thread id or label>] [--force]`
 
-- `<cards>`: the cards of the batch. All must be ready, shaped, not blocked and of one repository.
+- `<cards>`: the cards of the batch. All must be ready, shaped (with at least one criterion or probe), not blocked and of one repository. A card outside the engine's tags is dispatched all the same, and the answer says so.
 - `--worker <name>`: the worker's name. Default `w<no>`.
 - `--model "<text>"`: the model to record for the worker. Without it the output says which table line gives it, or that the choice is yours.
 - `--here`: no branch and no worktree; the work happens in the target checkout, from its current HEAD.
 - `--bring`: no branch and no worktree of the tool's. The worker works in a checkout its platform made (such as a T3 thread) and the first `minions brief` there adopts it.
 - `--carrier <thread id or label>`: who carries the batch by hand. The engine leaves the batch to that carrier.
-- `--force`: opens the batch although an open batch already holds the area.
+- `--force`: opens the batch although an open batch already holds the area, and past the `wip`, stack depth and review debt limits. Use it only when you know the two batches touch different files.
 
 Common refusals and the next move:
 
@@ -738,7 +740,7 @@ Worker. Hands the batch in. The tool refuses it while the worktree has uncommitt
 
 - `<B>`: the batch. The report is taken only from the batch's worktree.
 - `-`: reads the report JSON from standard input.
-- `--file <path>`: reads the report JSON from that file. With neither, it is read from the inbox.
+- `--file <path>`: reads the report JSON from that file. With neither, it is read from the inbox, the file the brief names (`.minions/local/inbox/<B>.json`), which is removed once read.
 - `--done all`: the short form. Every card of the batch is reported done.
 - `--note "…"`: with `--done all`, a note on the report.
 
@@ -826,7 +828,7 @@ Console. Records what a helper's platform printed when it ended without the tool
 
 #### `keep`
 
-His words. Keeps the branch of a finished batch that the tool would otherwise remove, such as the branch of a show after its cards are done or dropped.
+His words. Keeps the branch of a finished batch that the tool would otherwise remove, such as the branch of a show (a card filed with `--result show`) after its cards are done or dropped.
 
 `minions keep <B> --words "…"`
 
@@ -892,13 +894,13 @@ Reviewer. Hands in the review's findings. The reviewer chooses no verdict word: 
 - `<V>`: the review.
 - `--code <code>`: the review's one-time code. Refused without it; `MINIONS_REVIEW_CODE` is read when it is not given.
 - `-`: reads the verdict JSON from standard input.
-- `--file <path>`: reads it from that file. With neither, it is read from the inbox.
+- `--file <path>`: reads it from that file. With neither, it is read from the inbox, the file the brief names (`.minions/local/inbox/<V>.json`).
 
 The JSON has `findings` (each with `title`, `plain`, `why`, `where`, `blocks`, `probe`, `about`, `kind`, `difficulty`, and what it breaks or `beyond`), `covered`, `not_covered`, `drift` and, when the board asks, `flags`. A verdict that is not well formed is refused before any probe runs and records nothing.
 
 The outcomes:
 
-- `changes`: a batch review with at least one confirmed finding. The batch goes back to its worker, the probes attach to the card in `about`, and the worker's brief lists the findings. When every confirmed finding had a probe and every probe passes after the next report, the batch needs no further review. A confirmed finding without a probe needs a delta round.
+- `changes`: a batch review with at least one confirmed finding. The batch goes back to its worker, the probes attach to the card in `about`, and the worker's brief lists the findings. When every confirmed finding had a probe and every probe passes after the next report, the batch needs no further review. A confirmed finding without a probe needs a delta round: a review that reads only what changed since and the open findings.
 - `approve`: a batch review with no confirmed finding. The answer starts `V2 approve: B3`. The batch lands now if `land.auto` is on. If the landing is refused, the verdict stands, the exit is 0 and the answer says `B3 approved, not landed: …` with the next move.
 - `findings`: a debt review. Nothing goes back, and the covered batches leave the debt.
 - Rounds used up: a review that did not approve spends one round, and a review beyond `rounds` is refused. The move is `minions takeover <B> --why "…"` or a question to the owner.
@@ -925,7 +927,7 @@ Anyone but the card's author. Confirms that a card built to a requirement's earl
 
 #### `tick`
 
-His words. Ticks an `[owner]` criterion, or a tag's. On a requirement without `<n>` it delivers it; that is refused while the requirement waits for his agreement or changed since agreed. A set is ticked as one act of his.
+His words. Ticks an `[owner]` criterion, or a tag's, and closes his own task (a card `--for owner`): it records his acceptance when an agent proposed it, the tick of its criteria and that it is done. On a requirement without `<n>` it delivers it; that is refused while the requirement waits for his agreement or changed since agreed. A set is ticked as one act of his.
 
 ```
 minions tick <card or tag> [<n>] --words "…"
@@ -935,7 +937,7 @@ minions tick --select "<selector>" --words "…"
 
 - `<card or tag> [<n>]`: one card or tag. With `<n>`, only that criterion. Without it, every `[owner]` criterion.
 - `<card>,<card>…` or `<from>-<to>`: a list or a range of cards, ticked as one act. Nothing is recorded when one cannot be ticked. A criterion number is refused with a list.
-- `--select "<selector>"`: ticks every requirement the selector covers, as one act. Terms are `kind:`, `area:`, `tag:`, `by:`, `class:`, `ref:` and `state:agreed`. A term that means nothing is refused. One requirement that waits for agreement refuses the whole selector.
+- `--select "<selector>"`: ticks every requirement the selector covers, as one act. Terms are those of `accept --select`. A term that means nothing is refused. One requirement that waits for agreement refuses the whole selector.
 - `state:agreed`: ticks only the agreed requirements and lists the others as left out.
 
 #### `return`
@@ -971,7 +973,7 @@ Console; `--write` his words. Prints the version's changelog section from the ca
 - `<version>`: the version named in the section heading.
 - `--date <yyyy-mm-dd>`: the date in the heading. Default today.
 - `--repo <name>`: the repository whose cards are carried.
-- `--batch <B>`: works in the checkout of that open batch, which lands the change. Run it from the console's own folder.
+- `--batch <B>`: works in the checkout of that open batch, which lands the change; use it where `CHANGELOG.md` may change only through a batch (`deliver pr`). Run it from the console's own folder.
 - `--write`: writes `CHANGELOG.md` and records the release. It runs the probes of the cards that wait for the release on the written section.
 - `--words "…"`: his yes, needed with `--write`.
 
@@ -1055,7 +1057,7 @@ minions hub agents [<n>|none]
 minions hub suites [<n>|none]
 ```
 
-- `--port <n>`: the port. Default `hub.port`, else 4516.
+- `--port <n>`: the port. Default the `hub.port` of the user's own Minions settings file, else 4516.
 - `--host <h>`, `--allow-host <name>`: as for `serve`.
 - `--sync-every <seconds>`: how often shared records are synced. Default 60; 0 turns it off.
 - `--status`: prints the URL, the boards it holds and drives, and stale work. `--stop` ends it and every engine it started; each board's engine stays on in its record.
@@ -1197,7 +1199,7 @@ His words. Sets the review policy for all three classes at once.
 
 `minions mode <fast|balanced|strict>`
 
-- `fast`: only critical cards are reviewed before landing.
+- `fast`: routine and standard cards land without review; critical cards are reviewed before landing.
 - `balanced`: standard cards land at once and join the review debt; critical cards are reviewed before landing.
 - `strict`: routine cards join the debt; standard and critical cards are reviewed before landing.
 
@@ -1217,7 +1219,7 @@ minions renumber --take --words "…"
 
 #### `import`
 
-His words; `--dry` anyone. Brings a Jarl loop of record format 4 over as cards and decisions. It never writes into the loop. Run it again to bring the cards it filed up to date with the loop. Each run writes `.minions/Jarl import.md`.
+His words; `--dry` anyone. Brings a Jarl loop (the owner's older issue loop, kept in a `.jarl/` folder, record format 4) over as cards and decisions. It never writes into the loop. Run it again to bring the cards it filed up to date with the loop. Each run writes `.minions/Jarl import.md`.
 
 `minions import jarl <loop folder> [--dry] [--kind <jarl kind>=<card kind>]… [--ref <system>=<pattern>]… --words "…"`
 

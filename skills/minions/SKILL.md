@@ -7,7 +7,7 @@ description: Runs a board of cards that the owner and agents shape together, and
 
 A board of cards, a tool that keeps its record, and an engine that runs agents over it. You are the **console**: you shape the board with the owner and, while the engine is off, you may drive it by hand. The tool's answers carry the next command; this page says only what the tool cannot.
 
-Raised as a worker, reviewer, lead or visit? Your brief is your whole task: stop reading. A session that feeds or reads a board another session leads? Read [A session that is not the console](<references/A session that is not the console.md>) instead.
+Raised as a worker, reviewer, lead or visit? Your brief is your whole task: stop reading. A session that feeds or reads a board another session leads? Read What never bends below, then [A session that is not the console](<references/A session that is not the console.md>) in place of the rest.
 
 ## The model
 
@@ -24,18 +24,19 @@ Raised as a worker, reviewer, lead or visit? Your brief is your whole task: stop
   - `doing`: in an open batch, with a worker on it.
   - `checking`: landed, and a look, a probe or a review is still missing.
   - `done`: landed or declared done, and every proof holds.
-  - `agreed`, `delivered`: the two states of a requirement. An agreed one is `stale` when it was agreed under an earlier text of a requirement above it: nobody builds toward it or enforces it until it is agreed again, rewritten or pruned. (A batch is shown stale after `stale` minutes without a sign of work: the same word, another thing.)
-  - `put away` (`deferred` in `mark`), `dropped`: out of work. Nobody works them.
-- **Put away.** The one word for taking a card out of work. `defer` puts it away for later, `drop` for good, and `reopen` brings it back.
+  - `agreed`, `delivered`: the columns of a requirement. It is `proposed` until agreed (his words, or yours in a branch he set to `decide`), `delivered` once its own proof holds, `pruned` when a pruning reaches it, and `stale` when it was agreed under an earlier text above it or quotes a source line that changed: nobody builds toward a stale one until it is agreed again, rewritten or pruned. (A batch shown stale is one without a sign of work for `stale` minutes: the same word, another thing.)
+  - `put away` (shown as parked, `deferred` in `mark`), `dropped`: out of work. Nobody works them.
+- **Put away.** `defer` puts a card away for later, `drop` drops it for good, and `reopen` brings either back.
 - **Decision and rule.** A decision is a ruling with a scope (`decide`). A rule is a decision in force that reaches the briefs of the cards in its scope: `card:<cards>`, `area:<a>`, `tag:<t>`, `lead`, `worker`, `reviewer` or `all`. `once` reaches nobody. A boundary holds over every rule and needs the owner's words. A finding about one card goes into that card, not into a rule.
 - **Check and probe.** A check is a command the board runs at the moments it is set for, such as before a landing or before a release (`fast`, `full`). A probe is a command that exits 1 while a defect exists; a standing probe stays on guard and runs again every few landings, five by default. A twin is the probe a worker brings in place of one its card changes: red before the fix, green after.
-- **Protection and debt.** A protection change is a landing that touched a test, a probe, a check or a large file, or a probe taken off guard: it stays flagged until he says `fine`. Review debt is landed work no review has seen yet; past the checkpoint settings a debt review starts.
+- **Protection and debt.** A protection change is a landing that touched a test, a probe, a check or a large file, or a probe taken off guard: it stays flagged until he says `fine`, or a reviewer clears it while `review.clears` is on. Review debt is landed work no review has seen yet; past the checkpoint settings a debt review starts.
 - **Batch.** The cards of one area that one worker carries on its own branch. The tool lands it once its checks are green.
-- **Engine.** The process that runs the board: it dispatches the cards in Ready, starts the agents, lands, and reviews by the policy. It is off until the owner turns it on (`engine on --words`). It starts agents only as T3 Code threads: running the agents requires T3 Code.
-- **Lead call.** One decision the engine raises a lead for (`L<n>`), such as a stuck batch or the ideas of a tag; a drift call carries a reviewer's note that work moves away from the goal.
+- **Engine.** The process that runs the board: it dispatches the cards in Ready, starts the agents, lands, and reviews by the policy. It is off until the owner turns it on (`engine on --words`). It starts agents only through T3 Code: a thread on his list, or a step of a T3 workflow.
+- **Lead call.** One decision the engine raises a lead for (`L<n>`), such as a stuck batch or the ideas of a tag; a drift call carries a reviewer's note that work went beyond what was asked, a doubt call a reviewer's doubt about a protection change, a phrase call the tool's sentences that wait for his language.
 - **Requirement tree.** Requirements hang under the ones they came from, else under their tags. A branch is a requirement or tag with all under it; a pruning puts one situation, or a whole branch, out of it; a change above (`C<n>`) is an agent's edit of an agreed requirement, a pruning or a rule with work under it, held until applied.
 - **Selector.** Terms joined by spaces that all must match: `kind:`, `area:`, `tag:`, `by:`, `class:`, `ref:`, `state:agreed`, `from:remark`. `accept --select`, `tick --select` and `decide --accepts` take one.
 - **Finding.** What a worker's report (`found`) or a reviewer's verdict files beside its cards.
+- **Decision model.** An optional cheap model a project turns on (`sift.cmd`) that sifts findings, changes and questions; its answers are never proof.
 - **What he sees.** `minions serve` shows the board page; its main view is the wall. The hub shows every board of the machine on one page; For you is its list of what waits on him. His daily line is one line a day of what the lead took in, put away or dropped.
 - **Question.** A question to the owner in five parts, with a default. The work goes on with the default until he answers.
 - **The owner's words.** His exact sentence about that very act, passed as `--words`. Each act that is his needs them, and no agent writes them.
@@ -68,7 +69,8 @@ This page is the core: what every console needs at once. The rest is in parts in
 |---|---|
 | [Shaping the board](<references/Shaping the board.md>) | start a board, file a card or a batch of cards, set a card's proof, class, difficulty, area or tags, accept a card, shape a plan with him (a release, an epic, a line of work), or file anything about a ticket or meeting outside the board |
 | [Cutting a release](<references/Cutting a release.md>) | list a release, put its tag on the engine's list, gate it, write its changelog section, or close it |
-| [Driving by hand](<references/Driving by hand.md>) | dispatch a batch, raise a worker or a reviewer, pick a card's model, take a batch over, or send cards to a board on another machine |
+| [Driving by hand](<references/Driving by hand.md>) | dispatch a batch, raise a worker or a reviewer, pick a card's model, take a batch over or cancel it, carry a card outside a batch, take a lead call yourself, deliver through pull requests, share a record across machines, or send cards to a board on another machine |
+| [Keeping the requirements](<references/Keeping the requirements.md>) | agree, cut, deliver, change or prune a requirement, keep a source's text and quote it, or move requirements to and from files |
 | [Leaving it to the engine](<references/Leaving it to the engine.md>) | turn the engine on, start it so that it outlives your session, or give him the line that starts it |
 | [Recording his answers](<references/Recording his answers.md>) | record an answer he gave by name (`Q31: 2`), read an answer against its default, rewrite a question that waits for you, or put something off at his word |
 | [A session that is not the console](<references/A session that is not the console.md>) | anything else, when you feed or read a board that another session leads |
@@ -99,11 +101,11 @@ When one sentence could be a rule or a task, or an idea or a task, ask: that cho
 
 | He means | Signs | What happens |
 |---|---|---|
-| a soft stop | a plain "stop", "hold on", "stop the agents" | `minions stop --words "…"`: nothing new starts, and every agent is asked, in its T3 thread and by the tool on its next call, to commit what it has at its next safe point and end. The board shows "stopping" until they have ended, then "stopped". No attempt is used up |
-| a hard stop | "stop now", "at once", "kill them" | `minions stop --hard --words "…"`: every agent ends at once, one on a plain T3 thread at its next Minions call or at the end of its turn. Checkouts and work stay as they are, and no attempt is used up |
-| a start | "go on", "resume", "start again" | `minions start --words "…"`: each stopped agent goes on in its own T3 thread, told that it was stopped; only an agent whose thread is gone is replaced by a new one that takes its work from its checkout |
+| a soft stop | a plain "stop", "hold on", "stop the agents" | `minions stop --words "…"`: nothing new starts; every agent commits at its next safe point and ends. The board shows "stopping", then "stopped" |
+| a hard stop | "stop now", "at once", "kill them" | `minions stop --hard --words "…"`: every agent ends at once, as far as T3 allows. Checkouts and work stay |
+| a start | "go on", "resume", "start again" | `minions start --words "…"`: each stopped agent goes on in its own thread |
 
-Turning the engine off is none of these: it starts nothing new and lets the running agents finish.
+No stop uses up an attempt. Turning the engine off is none of these: it starts nothing new and lets the running agents finish.
 
 **Place.** The board has a small vocabulary that is his: tags and their families, areas and rules.
 
@@ -133,7 +135,7 @@ One question at a time, with your default. A question never stops the work. Neve
 - **Each comes with its options and the one you would take.**
 - **Only what he can decide.** Ask him only what he could answer from knowing the product alone; what needs the code, the tool or the board to answer is yours or the lead's.
 - **A recorded question has five parts.** `minions ask "<one question>?" --context "<what he needs to know>" --option "<choice> => <what it leads to>" --option "…" --recommend <n> --because "<why>"` and what happens meanwhile: `--meanwhile <n>` (the work goes on with that option), `--blocks <cards or references>` (they wait) or `--nothing-waits`. A card held by a question waits only until he answers. When the question is whether it waits for another card, give the option that holds it `--act "<n> wait for <card>"`: his pick records the wait, and the card stays out of work until that card is done. `--look <card>/<exhibit>`, `--look <address>`, `--look plan:<tag>` (the cards of a tag) or `--look plan-changes` (what changed on the board) names something to look at; the page and the hub show such a look with its cards, and open a tag's on the wall. The tool refuses a question without its words that lacks a part, and says which.
-- **A plan made without him is closed with one question per tag he plans by.** When you analysed, cut or proposed cards while he was away, never ask him about each card: one question for each tag of the family he plans by (a release, an epic), in the five parts, with `--look plan:<tag>` so that the question shows that tag's cards in place, and `--look plan-changes` when what changed since he last looked is the point. Its options carry the acceptance of the cards, each with `--act "<n> accept <cards>"`: option 1 all the proposed cards of the tag, option 2 a named first part (say in its words which cards), option 3 none, with no act. Name the cards in the act when you ask: picking the option accepts exactly those, a card proposed after that stays an idea, and the answer line says how many were let in. Use `--nothing-waits`: nothing starts while he does not answer.
+- **A plan made without him is closed with one question per tag he plans by**: see Shaping a plan with him in [Shaping the board](<references/Shaping the board.md>).
 - **Show, when it is about how something looks or behaves:** a screenshot, a page or a running example comes with the question.
 - **Results of work in the background wait until the open question is closed.** The work goes on; telling him about it waits.
 - **Before you propose, say what exists already and from which branch you read it.**
@@ -154,8 +156,8 @@ One question at a time, with your default. A question never stops the work. Neve
   - On an accepted card: lowering its class, changing its kind or tags, changing or removing a `[see]` or `[owner]` criterion, and making it wait after a card that is not accepted.
   - A new tag, and giving a tag a title or criteria, closing, reopening, putting away or bringing back a tag.
   - The table of what is owed outside.
-  - A probe taken off guard, except a twin a worker brings in its report in place of a probe its card changes or that is faulty (that batch is reviewed before it lands).
-  - `stop`, `start`, `fine`, `close`; `tick`, `return`, `later`, `keep`, `overturn`; `branch`; putting a pruning in force, dropping or lifting one; `change apply` of what he gets; answering a question to him; `release --write`; `serve --drive`; `runner preset`; `import jarl`; `renumber --take`. Every command [The commands](<references/The commands.md>) marks his words is on this list.
+  - A probe taken off guard, except under a decision in force that allows it, and a twin a worker brings in its report in place of a probe its card changes or that is faulty (that batch is reviewed before it lands).
+  - `stop`, `pause`, `start`, `resume`, `fine`, `close`; `tick`, `return`, `later`, `keep`, `overturn`; `branch`; putting a pruning in force, dropping or lifting one; `change apply` of what he gets; answering a question to him; `release --write`; `serve --drive`; `runner preset`; `import jarl`; `renumber --take`. Every command [The commands](<references/The commands.md>) marks his words is on this list.
 
   When you need one of these, ask him (`minions ask … --blocks <cards>`) and go on with the rest. Never weaken a test or a check to get green: report it stuck, or ask.
 - **Proof is what the tool saw.** What you say you saw is recorded as said.

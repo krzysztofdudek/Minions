@@ -188,5 +188,6 @@ test('a change above that only his words apply is on For you under its name C<n>
   assert.equal(waiting().find((x) => x.name === 'C1'), undefined, 'his yes applies it, and it leaves the list');
   assert.equal(waiting().find((x) => x.name === 'C2'), undefined, 'still the session\'s to apply');
   const answers = skillPart('Recording his answers');
-  assert.match(answers, /^\| `C1: yes` · `C1: drop` · `C1: later` \(a change above\) \| `change apply C1 --words "…"` · `change drop C1 --words "…"` · `later C1 --words "…"` \|$/m);
+  assert.match(answers, /Every command in the right column runs with `--words "<his whole message>"`/);
+  assert.match(answers, /^\| `C1: yes` · `C1: drop` · `C1: later` \(a change above\) \| `change apply C1` · `change drop C1` · `later C1` \|$/m);
 }));

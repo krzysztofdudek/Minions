@@ -15,7 +15,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `target` | the branch checked out at `init` | The branch work lands on |
 | `target.<name>` | `target` | The branch work lands on in the repository `<name>` |
 | `intake` | `guarded` | Who puts cards into Ready: `guarded` (his own cards, defects a failing command shows in work he asked for, and what a rule of his with `--accepts` lets in), `open` (also every other card filed, except ideas and requirements), `closed` (only his own cards and his `accept`). An idea or a requirement enters only by `accept`, whatever this says |
-| `engine.tags` | none | The tags whose Ready cards the engine and the lead take; a tag reaches the tags under it. With none, nothing goes into work, except a fix for a check that is red on the target |
+| `engine.tags` | none | The tags whose Ready cards the engine and the lead take, separated by spaces or commas; a tag reaches the tags under it. With none, the engine starts nothing, except a fix for a check that is red on the target. `dispatch` by hand does not hold to it |
 
 ### Checks and probes
 
@@ -32,7 +32,9 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `probes.when` | `5` | When the standing probes run, with the values of `checks.<name>.when`. A batch's own probes and twins run before its landing whatever this says |
 | `probes.recent` | `50` | With `probes.when` a number: how many landings back the sweep looks for the probes to run |
 | `twins.unproven` | none | Tags whose probe twins land without a red run before the fix; GitHub's test run is then their only green, and a reviewer reads them |
-| `land.check`, `land.probes`, `checkpoint.check` | none | The older way of saying when checks and probes run; still read when `checks.<name>.when` and `probes.when` are not set. Set those instead |
+| `land.check` | none | Older: `land.check <name>` reads as `checks.<name>.when landing` for that check and `release` for the others (`none`: no landing check), unless a check has its own `when`. Set `checks.<name>.when` instead |
+| `land.probes` | none | Older: `all` reads as `probes.when landing`, `batch` as `probes.when release`, unless `probes.when` is set. Set `probes.when` instead |
+| `checkpoint.check` | none | Older: reads as `release` for that check, which every check is at the release gate anyway |
 | `shell` | the system's | The shell that runs checks and probes, such as a path to bash on Windows |
 
 ### Review
@@ -75,8 +77,8 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `batch.max` | `8` | The most cards the tool proposes for one batch |
 | `attempts` | `3` | How many times a batch may come back to its worker before a lead is called |
 | `takeovers` | `2` | How many times a batch may be taken over; then the engine asks the owner |
-| `stale` | `30` | Minutes without a commit, a change or an event before a batch shows as stale; also how long ideas or cards in consideration wait untouched before a lead takes them |
-| `wait.limit` | `30` | Minutes a wait nobody holds may last before the engine raises a lead on it |
+| `stale` | `30` | Minutes without a commit, a change or an event before a batch shows as stale; also how long ideas, in Ideas or in consideration, wait untouched before a lead takes them |
+| `wait.limit` | `30` | Minutes a wait nobody holds (a card or batch that no agent, session, the owner, someone outside, another card or the engine's next step is holding) may last before the engine raises a lead on it |
 | `agent.silent` | `60` | Minutes a running agent may go without a sign before it counts as a wait nobody holds |
 | `worktrees` | `<repo parent>/<repo name>.minions/{name}` | Where batch checkouts go, with `{repo}` and `{name}`; the environment variable `MINIONS_WORKTREES` overrides it |
 | `dispatch.bring` | `false` | Every batch is opened for a checkout the platform makes, as `dispatch --bring` |
@@ -106,8 +108,8 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 |---|---|---|
 | `remote.pause` | `5` | Minutes between tries of a remote that cannot be reached |
 | `remote.timeout` | `60` | Seconds a fetch or push may wait for a remote; `0` sets no limit |
-| `engine.gap` | `5` | Minutes without an engine round that count as a gap; `0` counts none |
-| `sync.push` | `false` | `sync` also pushes a shared record's line; off, it commits and fetches only |
+| `engine.gap` | `5` | Minutes without an engine round that count as a gap; `0` counts none. In a gap an agent that ended without a report counts as no attempt and starts again, and the board shows that the engine made no round |
+| `sync.push` | `false` | `sync` also pushes a shared record's branch (`minions-record/…`); off, it commits and fetches only |
 | `sync.keep` | `30` | Days a picture, run log or probe file of finished work stays on a shared record's line |
 | `sift.cmd` | none | The command that reaches the decision model, which sifts findings, changes, sources and questions and never proves anything; it holds no address and no key (it reads them from its environment) |
 | `sift.timeout` | `120` | Seconds one call of the decision model may take |

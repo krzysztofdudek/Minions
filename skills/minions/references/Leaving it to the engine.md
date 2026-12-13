@@ -9,9 +9,11 @@ A part of the Minions skill. `SKILL.md`, one folder up, is the core: its rules h
 **Before you start it**, in this order:
 
 1. His words choose the runner: `minions runner preset <t3|t3-workflow> --words "…"`. It is refused while T3's workflows are off for `t3-workflow`, and says how to turn them on.
-2. `minions runner test worker` starts one trial agent and prints what came back. A runner that does not answer here will not start agents later.
+2. `minions runner test worker` starts one short trial agent and prints what came back. When it does not answer `ready`, do not turn the engine on: tell him in one line what it printed, and `minions runner` shows what is set.
 3. `minions next` prints `engine tags:`. When the work he wants done is not on that list, his words put it there: `minions set engine.tags "<tags>" --words "…"`. With an empty list the engine starts nothing.
 4. A landing check is set (`minions config`); without one, work lands unverified by a machine.
+
+`engine on` is refused while no worker runner is set: step 1 sets it.
 
 After it starts, `minions serve --status` prints the board's address and `minions next` says the engine is on and what it starts next.
 
@@ -21,7 +23,7 @@ After it starts, `minions serve --status` prints the board's address and `minion
 
    `systemd-run --user --collect --unit=minions-<project> --working-directory="$PWD" --setenv=PATH="$PATH" "$(command -v node)" "<this skill's folder>/scripts/minions.mjs" serve`
 
-   A plain `serve` drives the board while the engine is on (`engine on`), as `serve --drive` does. A moment later `minions serve --status` prints the board's address, `journalctl --user -u minions-<project>` shows what the engine did, and `minions serve --stop` ends it. The service gets your `PATH`, where the runner is found, and not the other variables of your shell: give each one the runner needs its own `--setenv`. It does not come back after a restart of the machine.
+   A plain `serve` drives the board while the engine is on (`engine on`), as `serve --drive` does. A moment later `minions serve --status` prints the board's address, `journalctl --user -u minions-<project>` shows what the engine did, and `minions serve --stop` ends it. The service gets your `PATH`, where the runner is found, and not the other variables of your shell: give each one the runner needs its own `--setenv`. It does not come back after a restart of the machine: after one, run `minions next` and the line above again.
 2. **A terminal that stays open** is one he opens and keeps open himself. You run nothing there; you give him the line below.
 
 **Where you cannot** (no systemd, as on macOS or Windows, or `minions serve --status` still says `not running`), give him one line to run in such a terminal, with both paths written out and his words quoted for his shell:
