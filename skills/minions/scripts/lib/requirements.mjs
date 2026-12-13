@@ -6,7 +6,7 @@ import { tagArg, sortTags } from './tags.mjs';
 import { byRank, isProposal } from './state.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
 import { proposeChange, waitsAsProposal, replayArgv, touchOf, touchLines, countsText } from './changes.mjs';
-import { linesText } from './sources.mjs';
+import { linesText, copyOf } from './sources.mjs';
 import { proposalSay } from './foryou.mjs';
 import { git } from './git.mjs';
 import { deliveryJson } from './cmd-board.mjs';
@@ -308,7 +308,7 @@ export function pruningLines(ctx, p) {
   if (!p.proposed && (p.accepted || !p.proposal)) out.push(`by ${d.by}${d.words ? ` ("${d.words}")` : ''} on ${localDay(d.at)}`);
   if (p.group) out.push(`group: ${p.group} (${groupMembers(b, p.group).map((x) => `X${x.no}`).join(' ')})${p.proposed ? `; the owner's words put the whole group in force: ${ctx.cmd(`prune --group ${p.group} --words "…"`)}` : ''}`);
   if (p.until) out.push(untilWords(b, p.until));
-  for (const q of p.quotes ?? []) out.push(`quotes: ${q.ref}, ${linesText(q.lines)} of the copy of ${q.day}`);
+  for (const q of p.quotes ?? []) out.push(`quotes: ${q.ref}, ${linesText(q.lines)} ${copyOf(q)}`);
   out.push(stateText(b, p));
   if (p.proposed) {
     out.push(reachLine(b, p));
