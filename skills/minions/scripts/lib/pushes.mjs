@@ -1,32 +1,28 @@
 import path from 'node:path';
 import { spawnSync } from './spawns.mjs';
 import { git, remoteGit, revParse, isAncestor, commitInfo } from './git.mjs';
-import { launchSpec } from './runners.mjs';
 import { fileCards } from './cmd-board.mjs';
-import { realMs, clockMs } from './clock.mjs';
+import { realMs } from './clock.mjs';
 import { cut, short, plural, processCache } from './util.mjs';
 import { compareNos } from './ids.mjs';
+import { expandTemplates } from './ready.mjs';
 
 const triedAt = processCache();
 const polledAt = processCache();
 const heldAt = processCache();
 const saidHeld = processCache();
 const POLL_MS = 60 * 1000;
-// GitHub lists the run of a push some seconds after the push
-const LISTED_MS = 2 * 60 * 1000;
-const FAILED = new Set(['failure', 'timed_out', 'startup_failure']);
-const PASSED = new Set(['success', 'neutral', 'skipped']);
-const MOST_TESTS = 20;
-const ENDED_AS = new Map([['action_required', 'waiting for approval']]);
 const MOST_FOLLOWED = 5;
-// GitHub cancels a job it never gave a machine before any of its steps ran: no code of the repository failed in it
-const unstartedJob = (j) => j.conclusion === 'cancelled' && !(j.steps ?? []).length;
 
 const keyOf = (repo) => repo ?? '';
-const firstLine = (r) => cut(String(r.err || r.out || r.error?.message || '').trim().split('\n')[0] ?? '', 200);
 
 export function pushBranch(b, repo = null) {
   return b.config.deliverOf(repo) === 'pr' ? null : b.config.pushBranchOf(repo);
+}
+
+// the command of push.ci answers the CI result of a pushed commit: null when the board names none, and then nothing waits for it and nothing is followed
+function ciCommand(b) {
+  return b.config.get('push.ci') || null;
 }
 
 // a tip of the target the record does not show pushed to the branch, or whose last push failed: pushTarget has work for it
@@ -77,7 +73,7 @@ export function pushTarget(ctx, repo, { pause }) {
     const sayKey = `${ctx.root}\0${keyOf(repo)}\0${tip}\0${run.commit ?? ''}`;
     if (saidHeld.has(sayKey)) return null;
     saidHeld.set(sayKey, realMs());
-    if (run.unanswered) return { state: 'held', line: `${target} at ${short(tip)} held back from ${remote}/${branch}: GitHub cannot say whether the CI run of ${run.commit ? short(run.commit) : 'an earlier push'} ended (${run.unanswered}); the push comes once it answers` };
+    if (run.unanswered) return { state: 'held', line: `${target} at ${short(tip)} held back from ${remote}/${branch}: the CI cannot say whether the run of ${run.commit ? short(run.commit) : 'an earlier push'} ended (${run.unanswered}); the push comes once it answers` };
     return { state: 'held', line: `${target} at ${short(tip)} waits for the CI run of ${run.commit ? short(run.commit) : 'an earlier push'} on ${remote}/${branch} to end: the push after it carries every landing made meanwhile` };
   }
   const r = remoteGit(b, dir, ['push', '--porcelain', remote, `${tip}:refs/heads/${branch}`]);
@@ -90,11 +86,24 @@ export function pushTarget(ctx, repo, { pause }) {
     record('refused', { theirs: theirs ?? undefined });
     return { state: 'refused', theirs, remote, branch, target, tip, line: `${target} at ${short(tip)} not pushed: ${remote}/${branch}${theirs ? ` at ${short(theirs)}` : ''} holds commits ${target} lacks, and the engine never forces a push` };
   }
-  const said = firstLine(r);
+  const said = cut(String(r.err || r.out || r.error?.message || '').trim().split('\n')[0] ?? '', 200);
   return record('failed', { said }) && { state: 'failed', line: `${target} not pushed to ${remote}/${branch}: ${said}` };
 }
 
-// recorded when a hold for gh that cannot answer begins, changes or ends, so that health shows it from the record
+export function pushRefusedQuestion({ remote, branch, target }) {
+  return {
+    text: `The copy of the main line of work on the remote (${remote}/${branch}) holds changes this one lacks, so pushing after landings stopped: set it straight by hand, or stop pushing?`,
+    context: `After landings, once the tests of the push before have ended, the tool pushes ${target} there, so that the tests on the other systems run on it. Someone added something there that is not here, and the tool never overwrites anything there.`,
+    options: [
+      { choice: 'set it straight by hand', leads: 'you or a helper make it hold only what is here, and the next landing is pushed again' },
+      { choice: 'stop pushing', leads: 'nothing goes to the remote after a landing until you name a place again' },
+    ],
+    recommend: 1,
+    because: 'until then the tests on the other systems do not see new work',
+  };
+}
+
+// recorded when a hold for a CI that cannot answer begins, changes or ends, so that health shows it from the record
 function noteHold(ctx, repo, tip, said) {
   const b = ctx.board();
   const h = b.pushHolds.get(keyOf(repo));
@@ -107,52 +116,52 @@ function lastPushed(b, repo, branch) {
   return b.events.findLast((e) => e.do === 'push' && e.state === 'pushed' && (e.repo ?? null) === (repo ?? null) && e.branch === branch) ?? null;
 }
 
-// The branch has one CI run going at a time: while a run of it has not ended, the next push waits, and then carries every landing made meanwhile.
-// A push cancels the older run of the branch (ci.yml), so while gh is there but cannot answer, the push waits until the CI of the last push has a green or red result. Without gh, nothing waits, and the engine does not follow the CI.
+// The branch has one CI run going at a time: while the CI of the last push is not answered as ended, the next push waits, and then carries every landing made meanwhile.
+// A push cancels the older run of the branch, so while the CI command cannot answer, the push waits until the CI of the last push has a green or red result.
 function heldBy(ctx, repo, dir, branch) {
   const b = ctx.board();
+  if (!ciCommand(b)) return null;
   const last = lastPushed(b, repo, branch);
+  if (!last) return null;
   const key = `${ctx.root}\0${keyOf(repo)}\0${branch}`;
-  const mark = `${b.cis.get(keyOf(repo))?.n ?? 0}\0${last?.n ?? 0}`;
+  const mark = `${b.cis.get(keyOf(repo))?.n ?? 0}\0${last.n ?? 0}`;
   const kept = heldAt.get(key);
   if (kept && kept.mark === mark && realMs() - kept.at < POLL_MS) return kept.run;
-  const ifUnanswered = last && !endedCommits(b, repo, branch).has(last.commit) ? { commit: kept?.run?.commit ?? last.commit } : null;
-  const run = unfinishedRun(ctx, dir, branch, last, ifUnanswered);
+  const ans = askCi(ctx, b, dir, last);
+  const sealed = endedCommits(b, repo, branch).has(last.commit);
+  const run = ans.state === 'blind'
+    ? (sealed ? null : { commit: last.commit, unanswered: ans.said })
+    : ans.state === 'not answering' && !ans.ended ? { commit: last.commit } : null;
   heldAt.set(key, { mark, at: realMs(), run });
   return run;
 }
 
-function unfinishedRun(ctx, dir, branch, last, ifUnanswered) {
-  const list = gh(ctx, dir, ['run', 'list', '--branch', branch, '--json', 'databaseId,headSha,status', '--limit', '20']);
-  if (list.missing) return null;
-  const runs = list.ok ? parseJson(list.out) : null;
-  if (!Array.isArray(runs)) return ifUnanswered && { ...ifUnanswered, unanswered: list.ok ? 'gh run list answered something the tool does not read' : `gh run list ended with an error: ${cut(list.err.split('\n')[0] ?? '', 160)}` };
-  const going = runs.find((r) => r.status !== 'completed');
-  if (going) return { commit: going.headSha ?? null };
-  // a branch whose pushes start runs: the run of the last push is not listed yet
-  const fresh = last && clockMs() - Date.parse(last.at) < LISTED_MS;
-  if (fresh && runs.length && !runs.some((r) => r.headSha === last.commit)) return { commit: last.commit };
+// The documented form of the answer (docs/Specification/11 The engine.md, step 2b): the command prints one JSON object
+// and exits 0. Exit 127 means the check cannot run on this machine: nothing waits. Any other exit, or output this reads
+// as nothing, means the CI is not followed and the push waits, and the command's first line says why.
+function askCi(ctx, b, dir, push) {
+  const env = { ...process.env, ...ctx.env, MINIONS_PUSH_COMMIT: push.commit, MINIONS_PUSH_BRANCH: push.branch, MINIONS_PUSH_REMOTE: push.remote, MINIONS_PUSH_AT: push.at ?? '' };
+  const r = spawnSync(expandTemplates(ciCommand(b)), { cwd: dir, env, shell: b.config.get('shell') || true, encoding: 'utf8', timeout: 120000, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+  if (r.error || r.status !== 0) {
+    const said = cut(String(r.stderr || '').trim().split('\n')[0] ?? '', 200) || r.error?.message || `ended with ${r.status ?? 'no exit code'}`;
+    return { state: r.status === 127 ? 'absent' : 'blind', said };
+  }
+  return parseCi(r.stdout) ?? { state: 'blind', said: 'answered something the tool does not read: it prints one JSON object {"state": "passed"}, {"state": "red", "failed": […]} or {"state": "not answering", "ended": true|false, "said": "…"}' };
+}
+
+const strings = (x) => (Array.isArray(x) ? x.map(String) : []);
+
+function parseCi(text) {
+  const o = parseJson(text);
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+  const runs = Array.isArray(o.runs) ? o.runs : undefined;
+  if (o.state === 'passed') return { state: 'passed', runs };
+  if (o.state === 'red') {
+    const failed = (Array.isArray(o.failed) ? o.failed : []).filter((f) => f && typeof f === 'object').map((f) => ({ name: String(f.name ?? ''), url: f.url ? String(f.url) : null, jobs: strings(f.jobs), tests: strings(f.tests), files: strings(f.files) }));
+    return failed.length ? { state: 'red', failed, runs } : null;
+  }
+  if (o.state === 'not answering') return { state: 'not answering', ended: o.ended === true, said: o.said ? cut(String(o.said), 200) : null, runs };
   return null;
-}
-
-export function pushRefusedQuestion({ remote, branch, target }) {
-  return {
-    text: `The copy of the main line of work on GitHub (${remote}/${branch}) holds changes this one lacks, so pushing after landings stopped: set it straight by hand, or stop pushing?`,
-    context: `After landings, once the tests of the push before have ended, the tool pushes ${target} there, so that the tests on the other systems run on it. Someone added something there that is not here, and the tool never overwrites anything there.`,
-    options: [
-      { choice: 'set it straight by hand', leads: 'you or a helper make it hold only what is here, and the next landing is pushed again' },
-      { choice: 'stop pushing', leads: 'nothing goes to GitHub after a landing until you name a place again' },
-    ],
-    recommend: 1,
-    because: 'until then the tests on the other systems do not see new work',
-  };
-}
-
-function gh(ctx, dir, args) {
-  const env = { ...process.env, ...ctx.env };
-  const launch = launchSpec(['gh', ...args], env);
-  const r = spawnSync(launch.argv[0], launch.argv.slice(1), { cwd: dir, env, encoding: 'utf8', timeout: 60000, windowsHide: true, windowsVerbatimArguments: launch.verbatim, maxBuffer: 64 * 1024 * 1024 });
-  return { ok: !r.error && r.status === 0, out: r.stdout ?? '', err: String(r.stderr || r.error?.message || '').trim(), missing: r.error?.code === 'ENOENT' };
 }
 
 function parseJson(text) {
@@ -161,47 +170,6 @@ function parseJson(text) {
   } catch {
     return null;
   }
-}
-
-const LOG_PREFIX = /^[^\t]*\t[^\t]*\t(?:﻿)?\d{4}-\d\d-\d\dT[\d:.]+Z ?/;
-const TEST_LINES = [
-  /^\s*not ok \d+ - (.+?)\s*(?:#.*)?$/,
-  /^\s*✖ (.+?)(?: \(\d+(?:\.\d+)?m?s\))?\s*$/,
-  /^\s*(?:FAIL|FAILED)[:\s]+(.+?)\s*$/,
-];
-
-export function failedTests(log) {
-  const out = [];
-  for (const raw of String(log).split(/\r?\n/)) {
-    const line = raw.replace(LOG_PREFIX, '');
-    for (const re of TEST_LINES) {
-      const m = re.exec(line);
-      if (!m) continue;
-      const name = m[1].trim();
-      if (name && !/^failing tests:?$/i.test(name) && !out.includes(name)) out.push(name);
-      break;
-    }
-    if (out.length >= MOST_TESTS) break;
-  }
-  return out;
-}
-
-const FILE_LINES = [/^\s*test at (.+?):\d+:\d+\s*$/, /^\s*location: '(.+?):\d+:\d+'\s*$/];
-
-// the test files of the failing tests: node's spec reporter names each as "test at <file>:<line>:<column>", its tap reporter as "location: '<file>:…'"
-export function failedTestFiles(log) {
-  const out = [];
-  for (const raw of String(log).split(/\r?\n/)) {
-    const line = raw.replace(LOG_PREFIX, '');
-    for (const re of FILE_LINES) {
-      const m = re.exec(line);
-      if (!m) continue;
-      const file = m[1].trim().replace(/^file:\/\//, '').replaceAll('\\', '/');
-      if (file && !out.includes(file)) out.push(file);
-      break;
-    }
-  }
-  return out;
 }
 
 // the landings a push carried: those after the push before it, up to its commit
@@ -254,7 +222,7 @@ function culpritOf(dir, commit, group, files) {
   const ls = git(dir, ['ls-tree', '-r', '--name-only', commit], { allowFail: true });
   if (!ls.ok) return { named: null, reached: [] };
   const tracked = new Set(ls.out.split('\n').filter(Boolean));
-  const tests = [...new Set(files.map((f) => [...tracked].filter((t) => f === t || f.endsWith(`/${t}`)).sort((x, y) => y.length - x.length)[0]).filter(Boolean))].slice(0, MOST_TESTS);
+  const tests = [...new Set(files.map((f) => [...tracked].filter((t) => f === t || f.endsWith(`/${t}`)).sort((x, y) => y.length - x.length)[0]).filter(Boolean))].slice(0, 20);
   const texts = new Map();
   const read = (f) => {
     if (!texts.has(f)) texts.set(f, git(dir, ['show', `${commit}:${f}`], { allowFail: true }).out ?? '');
@@ -369,15 +337,6 @@ function fileDefect(ctx, repo, push, failed) {
   return { card: res.card, again: false };
 }
 
-function endedAs(runs, failed) {
-  const named = (r) => {
-    const f = failed.find((x) => x.id === r.databaseId);
-    if (f?.onlyUnstarted) return `GitHub could not start ${plural(f.unstarted.length, 'job')}: ${cut(f.unstarted.join(', '), 160)}`;
-    return ENDED_AS.get(r.conclusion) ?? r.conclusion;
-  };
-  return [...new Set(runs.filter((r) => !PASSED.has(r.conclusion)).map(named).filter(Boolean))].join(', ') || null;
-}
-
 function pushesToFollow(b, repo, branch) {
   const pushed = b.events.filter((e) => e.do === 'push' && e.state === 'pushed' && (e.repo ?? null) === (repo ?? null) && e.branch === branch).sort((x, y) => y.n - x.n);
   return pushed.filter((p, i) => pushed.findIndex((q) => q.commit === p.commit) === i);
@@ -388,7 +347,7 @@ function endedCommits(b, repo, branch) {
   return new Set(b.events.filter((e) => e.do === 'ci' && (e.state === 'green' || e.state === 'red') && (e.repo ?? null) === (repo ?? null) && e.branch === branch).map((e) => e.commit));
 }
 
-// GitHub's limit is per account, so the rounds of one engine share one allowance of questions a minute for each repository
+// the command's limit is per account, so the rounds of one engine share one allowance of questions a minute for each repository
 function askedWithin(root, repo) {
   const prefix = `${root}\0${keyOf(repo)}\0`;
   const now = realMs();
@@ -401,7 +360,7 @@ export function followCi(ctx, repo) {
   const b = ctx.board();
   const branch = pushBranch(b, repo);
   const dir = branch ? ctx.repoDir(repo, { quiet: true }) : null;
-  if (!dir) return null;
+  if (!dir || !ciCommand(b)) return null;
   const ended = endedCommits(b, repo, branch);
   const seen = b.cis.get(keyOf(repo));
   const record = (push, ev) => {
@@ -433,37 +392,21 @@ export function followCi(ctx, repo) {
   for (const push of unread) {
     if (!chosen.has(push)) continue;
     polledAt.set(pollKeyOf(push), realMs());
-    const list = gh(ctx, dir, ['run', 'list', '--commit', push.commit, '--json', 'databaseId,name,workflowName,status,conclusion,url', '--limit', '50']);
-    if (list.missing) return blind(push, 'gh is not installed on this machine');
-    if (!list.ok) return blind(push, `gh run list ended with an error: ${cut(list.err.split('\n')[0] ?? '', 160)}`);
-    const runs = parseJson(list.out);
-    if (!Array.isArray(runs)) return blind(push, 'gh run list answered something the tool does not read');
-    if (runs.some((r) => r.status !== 'completed')) continue;
-    if (!runs.length) continue;
-    const failed = runs.filter((r) => FAILED.has(r.conclusion)).map((r) => {
-      const view = gh(ctx, dir, ['run', 'view', String(r.databaseId), '--json', 'jobs']);
-      const all = parseJson(view.out)?.jobs ?? [];
-      const jobs = all.filter((j) => FAILED.has(j.conclusion)).map((j) => String(j.name));
-      const unstarted = all.filter(unstartedJob).map((j) => String(j.name));
-      const log = gh(ctx, dir, ['run', 'view', String(r.databaseId), '--log-failed']);
-      const tests = failedTests(log.out);
-      return { id: r.databaseId, name: String(r.workflowName || r.name || r.databaseId), url: r.url ?? null, jobs, tests, files: failedTestFiles(log.out), unstarted, onlyUnstarted: !jobs.length && !tests.length && unstarted.length > 0 };
-    });
-    const shown = runs.map((r) => ({ id: r.databaseId, name: String(r.workflowName || r.name || r.databaseId), conclusion: r.conclusion, url: r.url ?? undefined }));
-    const red = failed.filter((f) => !f.onlyUnstarted);
-    if (!red.length) {
-      if (runs.every((r) => PASSED.has(r.conclusion))) {
-        record(push, { state: 'green', runs: shown });
-        return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is green: ${plural(runs.length, 'run')}`;
-      }
-      const how = endedAs(runs, failed);
+    const ans = askCi(ctx, b, dir, push);
+    if (ans.state === 'blind' || ans.state === 'absent') return blind(push, ans.said);
+    if (ans.state === 'not answering') {
+      if (!ans.ended || !ans.said) continue;
       const last = b.events.findLast((e) => e.do === 'ci' && e.commit === push.commit && (e.repo ?? null) === (repo ?? null) && e.branch === branch);
-      if (last?.state === 'ended' && last.said === how) continue;
-      record(push, { state: 'ended', runs: shown, said: how });
-      return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} ended without a result${how ? `: ${how}` : ''}`;
+      if (last?.state === 'ended' && last.said === ans.said) continue;
+      record(push, { state: 'ended', runs: ans.runs, said: ans.said });
+      return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} ended without a result: ${ans.said}`;
     }
-    const { card, again } = fileDefect(ctx, repo, push, red);
-    record(push, { state: 'red', runs: shown, jobs: [...new Set(red.flatMap((f) => f.jobs))], tests: [...new Set(red.flatMap((f) => f.tests))], card: card.id });
+    if (ans.state === 'passed') {
+      record(push, { state: 'green', runs: ans.runs });
+      return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is green${ans.runs?.length ? `: ${plural(ans.runs.length, 'run')}` : ''}`;
+    }
+    const { card, again } = fileDefect(ctx, repo, push, ans.failed);
+    record(push, { state: 'red', runs: ans.runs, jobs: [...new Set(ans.failed.flatMap((f) => f.jobs))], tests: [...new Set(ans.failed.flatMap((f) => f.tests))], card: card.id });
     return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} is red: ${again ? `card ${card.no} holds it already` : `filed card ${card.no}: ${card.title}`}`;
   }
   return null;
@@ -488,26 +431,28 @@ export function pushHealth(b, m) {
     text = `not pushed to ${where}: ${p.said}`;
   } else {
     text = `${short(p.commit)} pushed to ${where}`;
-    const ci = b.events.findLast((e) => e.do === 'ci' && e.commit === p.commit && (e.repo ?? null) === null && e.branch === p.branch) ?? null;
-    if (c?.state === 'blind') {
-      level = 'warn';
-      text += ` · CI not followed: ${c.said}`;
-    } else if (!ci) text += ' · CI not concluded yet';
-    else if (ci.state === 'green') text += ' · CI green';
-    else if (ci.state === 'ended') {
-      level = 'warn';
-      text += ` · CI ended without a result${ci.said ? `: ${ci.said}` : ''}`;
-    } else {
-      level = 'warn';
-      const card = b.cards.get(ci.card);
-      text += ` · CI red${card ? `, card ${card.no}` : ''}`;
+    if (ciCommand(b)) {
+      const ci = b.events.findLast((e) => e.do === 'ci' && e.commit === p.commit && (e.repo ?? null) === null && e.branch === p.branch) ?? null;
+      if (c?.state === 'blind') {
+        level = 'warn';
+        text += ` · CI not followed: ${c.said}`;
+      } else if (!ci) text += ' · CI not concluded yet';
+      else if (ci.state === 'green') text += ' · CI green';
+      else if (ci.state === 'ended') {
+        level = 'warn';
+        text += ` · CI ended without a result${ci.said ? `: ${ci.said}` : ''}`;
+      } else {
+        level = 'warn';
+        const card = b.cards.get(ci.card);
+        text += ` · CI red${card ? `, card ${card.no}` : ''}`;
+      }
     }
     const h = b.pushHolds.get('');
     if (h?.said && h.n > p.n) {
       const waiting = [...b.batches.values()].filter((x) => x.landed && (x.repo ?? null) === null && x.landed.n > p.n).length;
       held = { since: h.since, landings: waiting, said: h.said };
       level = 'warn';
-      text += ` · the tip is held back from ${where} since ${h.since}, ${plural(waiting, 'landing')} ${waiting === 1 ? 'waits' : 'wait'}: GitHub does not answer whether the CI of ${short(p.commit)} ended (${h.said})`;
+      text += ` · the tip is held back from ${where} since ${h.since}, ${plural(waiting, 'landing')} ${waiting === 1 ? 'waits' : 'wait'}: the CI does not answer whether the run of ${short(p.commit)} ended (${h.said})`;
     }
   }
   return { value: p?.state ?? 'none', level, label: 'push after landing', text, detail: '', ...(held ? { held } : {}), cmd: `${m} health` };

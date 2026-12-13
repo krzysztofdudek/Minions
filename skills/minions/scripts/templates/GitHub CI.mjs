@@ -1,0 +1,145 @@
+import { spawnSync } from 'node:child_process';
+import { launchSpec } from '../lib/runners.mjs';
+
+// The CI result of one pushed commit, read from GitHub with gh in the checkout. It prints one JSON object:
+// {"state":"passed"}, {"state":"red","failed":[{name,url,jobs,tests,files}]}, or {"state":"not answering","ended":true|false,"said":"…"};
+// it exits 1 with one line on stderr when it cannot answer, and 127 when gh is not installed on this machine.
+
+const FAILED = new Set(['failure', 'timed_out', 'startup_failure']);
+const PASSED = new Set(['success', 'neutral', 'skipped']);
+const ENDED_AS = new Map([['action_required', 'waiting for approval']]);
+const MOST_TESTS = 20;
+const LISTED_MS = 2 * 60 * 1000;
+const RUN_FIELDS = 'databaseId,name,workflowName,status,conclusion,url';
+
+const LOG_PREFIX = /^[^\t]*\t[^\t]*\t(?:﻿)?\d{4}-\d\d-\d\dT[\d:.]+Z ?/;
+const TEST_LINES = [
+  /^\s*not ok \d+ - (.+?)\s*(?:#.*)?$/,
+  /^\s*✖ (.+?)(?: \(\d+(?:\.\d+)?m?s\))?\s*$/,
+  /^\s*(?:FAIL|FAILED)[:\s]+(.+?)\s*$/,
+];
+const FILE_LINES = [/^\s*test at (.+?):\d+:\d+\s*$/, /^\s*location: '(.+?):\d+:\d+'\s*$/];
+
+const QUERY = `query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviewThreads(first: 100) { nodes { isResolved comments(first: 1) { nodes { url } } } } } } }`;
+
+class Stop extends Error {
+  constructor(message, code = 1) {
+    super(message);
+    this.code = code;
+  }
+}
+
+const cut = (s, n) => {
+  s = String(s ?? '');
+  return s.length > n ? s.slice(0, n - 1) + '…' : s;
+};
+const plural = (n, one) => `${n} ${n === 1 ? one : one + 's'}`;
+const parse = (text) => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
+const unstartedJob = (j) => j.conclusion === 'cancelled' && !(j.steps ?? []).length;
+
+function gh(args) {
+  const launch = launchSpec(['gh', ...args], process.env);
+  const r = spawnSync(launch.argv[0], launch.argv.slice(1), { encoding: 'utf8', timeout: 60000, windowsHide: true, windowsVerbatimArguments: launch.verbatim, maxBuffer: 64 * 1024 * 1024 });
+  return { ok: !r.error && r.status === 0, out: r.stdout ?? '', err: String(r.stderr || r.error?.message || '').trim(), missing: r.error?.code === 'ENOENT' };
+}
+
+function ghList(args, what) {
+  const r = gh(args);
+  if (r.missing) throw new Stop('gh is not installed on this machine', 127);
+  if (!r.ok) throw new Stop(`${what} ended with an error: ${cut(r.err.split('\n')[0] ?? '', 160)}`);
+  const list = parse(r.out);
+  if (!Array.isArray(list)) throw new Stop(`${what} answered something the tool does not read`);
+  return list;
+}
+
+function failedTests(log) {
+  const out = [];
+  for (const raw of String(log).split(/\r?\n/)) {
+    const line = raw.replace(LOG_PREFIX, '');
+    for (const re of TEST_LINES) {
+      const m = re.exec(line);
+      if (!m) continue;
+      const name = m[1].trim();
+      if (name && !/^failing tests:?$/i.test(name) && !out.includes(name)) out.push(name);
+      break;
+    }
+    if (out.length >= MOST_TESTS) break;
+  }
+  return out;
+}
+
+function failedTestFiles(log) {
+  const out = [];
+  for (const raw of String(log).split(/\r?\n/)) {
+    const line = raw.replace(LOG_PREFIX, '');
+    for (const re of FILE_LINES) {
+      const m = re.exec(line);
+      if (!m) continue;
+      const file = m[1].trim().replace(/^file:\/\//, '').replaceAll('\\', '/');
+      if (file && !out.includes(file)) out.push(file);
+      break;
+    }
+  }
+  return out;
+}
+
+function readFailed(r) {
+  const view = gh(['run', 'view', String(r.databaseId), '--json', 'jobs']);
+  const all = parse(view.out)?.jobs ?? [];
+  const jobs = all.filter((j) => FAILED.has(j.conclusion)).map((j) => String(j.name));
+  const unstarted = all.filter(unstartedJob).map((j) => String(j.name));
+  const log = gh(['run', 'view', String(r.databaseId), '--log-failed']);
+  const tests = failedTests(log.out);
+  return { name: String(r.workflowName || r.name || r.databaseId), url: r.url ?? null, jobs, tests, files: failedTestFiles(log.out), unstarted, onlyUnstarted: !jobs.length && !tests.length && unstarted.length > 0, id: r.databaseId };
+}
+
+function endedAs(runs, failed) {
+  const named = (r) => {
+    const f = failed.find((x) => x.id === r.databaseId);
+    if (f?.onlyUnstarted) return `GitHub could not start ${plural(f.unstarted.length, 'job')}: ${cut(f.unstarted.join(', '), 160)}`;
+    return ENDED_AS.get(r.conclusion) ?? r.conclusion;
+  };
+  return [...new Set(runs.filter((r) => !PASSED.has(r.conclusion)).map(named).filter(Boolean))].join(', ') || null;
+}
+
+function answer(o) {
+  process.stdout.write(JSON.stringify(o) + '\n');
+}
+
+function main() {
+  const commit = process.env.MINIONS_PUSH_COMMIT;
+  const branch = process.env.MINIONS_PUSH_BRANCH;
+  const pushedAt = Date.parse(process.env.MINIONS_PUSH_AT ?? '');
+  const own = ghList(['run', 'list', '--commit', commit, '--json', RUN_FIELDS, '--limit', '50'], 'gh run list');
+  const runs = own.filter((r) => r.status === 'completed');
+  // a run of a newer push going on the branch says nothing about the runs of this commit, so once all of them have ended they answer first
+  if (!own.length || runs.length < own.length) {
+    const listed = ghList(['run', 'list', '--branch', branch, '--json', 'databaseId,headSha,status', '--limit', '20'], 'gh run list');
+    const going = listed.filter((r) => r.status !== 'completed');
+    if (going.length) return answer({ state: 'not answering', ended: false, said: going.some((r) => r.headSha === commit) ? 'the CI run of this commit is still going' : 'a CI run of the branch is still going' });
+    if (!runs.length) {
+      if (Date.now() - pushedAt < LISTED_MS && listed.length && !listed.some((r) => r.headSha === commit)) return answer({ state: 'not answering', ended: false, said: 'GitHub has not listed the run of this commit yet' });
+      return answer({ state: 'not answering', ended: true });
+    }
+  }
+  const shown = runs.map((r) => ({ id: r.databaseId, name: String(r.workflowName || r.name || r.databaseId), conclusion: r.conclusion, url: r.url ?? undefined }));
+  if (runs.every((r) => PASSED.has(r.conclusion))) return answer({ state: 'passed', runs: shown });
+  const failed = runs.filter((r) => FAILED.has(r.conclusion)).map(readFailed);
+  const red = failed.filter((f) => !f.onlyUnstarted);
+  if (!red.length) return answer({ state: 'not answering', ended: true, said: endedAs(runs, failed), runs: shown });
+  return answer({ state: 'red', failed: red.map(({ name, url, jobs, tests, files }) => ({ name, url, jobs, tests, files })), runs: shown });
+}
+
+try {
+  main();
+} catch (e) {
+  if (!(e instanceof Stop)) throw e;
+  process.stderr.write(`${e.message}\n`);
+  process.exitCode = e.code;
+}

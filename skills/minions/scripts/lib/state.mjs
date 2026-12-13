@@ -3699,7 +3699,7 @@ const HANDLERS = {
   push(b, e) {
     b.pushes.set(e.repo ?? '', { remote: e.remote, branch: e.branch, target: e.target ?? null, commit: e.commit, state: e.state, said: e.said ?? null, theirs: e.theirs ?? null, at: e.at, n: e.n });
   },
-  // a hold for gh that cannot answer keeps the time it began until a push ends it; a hold for a run that goes ends it too
+  // a hold for a CI command that cannot answer keeps the time it began until a push ends it; a hold for a run that goes ends it too
   'push.held'(b, e) {
     const key = e.repo ?? '';
     const prev = b.pushHolds.get(key);

@@ -1,0 +1,6 @@
+{
+  "github.com": {
+    "push.ci": "node \"{templates}/GitHub CI.mjs\"",
+    "pr.status": "node \"{templates}/GitHub pull request.mjs\""
+  }
+}
