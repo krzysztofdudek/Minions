@@ -15,6 +15,12 @@ export function branchName(b, repo, name, dir) {
   }
 }
 
+// Zero trace: whether a branch name speaks of the board that made the batch, by the tool's name, the batch's label or a card number of its cards.
+export function tellsOfBoard(name, batch, cards) {
+  const words = new Set(String(name).toLowerCase().split(/[^a-z0-9]+/));
+  return words.has('minions') || words.has(`b${batch.no}`) || cards.some((c) => words.has(String(c.no)));
+}
+
 export function workName(card, prefix = '') {
   return `${prefix}${slug(card?.title ?? '', 40)}`;
 }

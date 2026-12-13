@@ -33,7 +33,7 @@ import { CHANGELOG, parseChangelog, changelogTouched, changelogMerged, changelog
 import { Refusal, UsageError, LockHeld, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
 import { siftFindings, readFiled } from './sift.mjs';
 import { reachedRequirements } from './requirements.mjs';
-import { branchName, workName, servesOf, servesBatch, landingMessage, rebasedPairs, oldSubjectCards } from './traces.mjs';
+import { branchName, workName, tellsOfBoard, servesOf, servesBatch, landingMessage, rebasedPairs, oldSubjectCards } from './traces.mjs';
 
 export function workerPrompt(ctx, role, lbl, dir, code) {
   return `You are a Minions ${role}. Go to ${dir} and run: ${ctx.m} brief ${lbl}${code ? ` --code ${code}` : ''}. Do what it prints. End with the one line the tool gives you.`;
@@ -390,15 +390,30 @@ export function adopt(ctx, batch) {
     throw adoptRefusal(ctx, batch, `this checkout does not contain the batch's base ${short(batch.base)}`, `do: merge ${startOf(b, batch)} into this branch (git merge ${startOf(b, batch)}), then run ${ctx.cmd(`brief B${batch.no}`)} again`);
   }
   const sign = firstSign(ctx, batch);
+  let name = branch;
   const written = ctx.append([() => {
     const now = fold(readEvents(ctx.root)).batches.get(batch.id);
     if (!now || now.worktree) return null;
-    return { do: 'batch.adopt', batch: batch.id, worktree: top, branch, machine: b.mode === 'shared' ? machineName(ctx.env) : undefined, carrier: sign ?? undefined };
+    name = boardNamed(ctx, batch, top, branch);
+    return { do: 'batch.adopt', batch: batch.id, worktree: top, branch: name, machine: b.mode === 'shared' ? machineName(ctx.env) : undefined, carrier: sign ?? undefined };
   }], { by: batch.worker });
   const nb = ctx.board().batches.get(batch.id);
   if (!written.length) return { batch: nb, lines: [] };
   writeRootPointer(top, ctx.root);
-  return { batch: ctx.board().batches.get(batch.id), lines: [`B${nb.no} lives here now: ${top}, on branch ${branch}`, ...probesBefore(ctx, nb)] };
+  return { batch: ctx.board().batches.get(batch.id), lines: [`B${nb.no} lives here now: ${top}, on branch ${name}`, ...probesBefore(ctx, nb)] };
+}
+
+// Zero trace: a branch the platform named after a prompt that speaks of the board gets the name of its work before the record keeps it. A branch a remote holds keeps its name, since renaming it would part it from that copy.
+function boardNamed(ctx, batch, top, branch) {
+  const b = ctx.board();
+  const cards = b.cardsOf(batch.cards);
+  if (!tellsOfBoard(branch, batch, cards)) return branch;
+  if (git(top, ['for-each-ref', '--format=%(refname)', `refs/remotes/*/${branch}`], { allowFail: true }).out) return branch;
+  const repo = batch.repo ?? null;
+  const name = branchName(b, repo, workName(cards[0]), ctx.repoDir(repo));
+  const moved = git(top, ['branch', '-m', branch, name], { allowFail: true });
+  if (!moved.ok) throw new Refusal(`B${batch.no} not taken: its branch ${branch} speaks of the board, and git could not give it the name of its work, ${name}: ${cut(moved.err || moved.out, 200)}`, `do: give the branch that name by hand (git branch -m ${branch} ${name}), then ${ctx.cmd(`brief B${batch.no}`)}`);
+  return name;
 }
 
 export function spawnLines(ctx, { head: first, model, cards, role, lbl, dir, code, prompt }) {
