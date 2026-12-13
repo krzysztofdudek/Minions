@@ -6,9 +6,11 @@ import { withEnv, commitFile, probeScript, codeOf } from './helpers.mjs';
 
 const PLAIN = 'Invoices would show the tax, so a customer sees what he pays.';
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
+// each board here is taken out of tracing, so a card with no agreed requirement behind it is accepted as before
 
 test('a command lists the agreed requirements no done card delivers', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['trace', 'out', '--words', 'this board traces nothing']);
   e.ok(['tag', 'feature:x', '--parent', 'release:2.2.0', '--words', 'x in 2.2.0']);
   e.ok(['tag', 'feature:y', '--parent', 'release:2.2.0', '--words', 'y in 2.2.0']);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--tag', 'feature:x', '--words', 'agreed']);
@@ -44,6 +46,7 @@ test('a command lists the agreed requirements no done card delivers', withEnv({ 
 
 test('the reviewer\'s brief holds exactly the requirements and criteria of the batch\'s cards, the prunings in reach and what the tool already guards', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e "process.exit(0)"']);
+  e.ok(['trace', 'out', '--words', 'this board traces nothing']);
   e.ok(['tag', 'feature:x', '--parent', 'release:2.2.0', '--words', 'x in 2.2.0']);
   e.ok(['tag', 'feature:y', '--parent', 'release:2.2.0', '--words', 'y in 2.2.0']);
   e.ok(['set', 'engine.tags', 'release:2.2.0', '--words', 'on']);

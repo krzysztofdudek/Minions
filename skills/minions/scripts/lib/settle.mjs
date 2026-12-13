@@ -1,3 +1,4 @@
+import { doorOn } from './door.mjs';
 import { byRank } from './state.mjs';
 import { markersHeld, leftoverMove, noOneRefText } from './moves.mjs';
 import { reviewStalled, reviewerRuns } from './engine.mjs';
@@ -311,6 +312,11 @@ export function settleSituation(ctx, lead) {
       text: `${plural(cards.length, 'idea')} wait${cards.length > 1 ? '' : 's'} for a word: ${cards.map(plainOf).join('; ')}.${heard}`,
       moves: [
         `take into Ready what is about work he commissioned, a defect in it or the finish of it, only when a person using the product would plausibly hit it; the note says who hits it and when: ${ctx.cmd('accept <cards> --note "<who using the product hits it, and when>" --line "…"')}`,
+        ...(doorOn(b) ? [
+          `a card enters Ready only with an agreed requirement behind it: a task or an idea stands under the requirement it builds or keeps (${ctx.cmd('home <card> <requirement>')}); a defect names the criterion of a text in force it breaks: ${ctx.cmd('accept <defect> --under <requirement>.<n> --note "…" --line "…"')}`,
+          `when nothing written covers a defect, bring the missing criterion only if a person using the product would plausibly meet the fault, and only in a branch set to decide, with the write-up for the owner: ${ctx.cmd('edit <requirement> --add-c "<criterion>"')}, then ${ctx.cmd('change apply C<n> --note "<who meets it, and when>" --about "…" --decided "…" --means "…"')}; for a missing requirement, ${ctx.cmd('add "<title>" --kind requirement --from <branch> --c "<criterion>" --plain "…"')}, then ${ctx.cmd('accept <requirement> --note "…" --about "…" --decided "…" --means "…"')}. Otherwise the finding stays a proposal: no work and no question. A defect that says a text is wrong is a proposed change to that text, never work`,
+          `a new task or a change to what is promised takes the owner's words: one item to him, and his yes agrees the card and its requirement together`,
+        ] : []),
         `put away or drop what is not worth doing, and every case a person using the product would not plausibly hit (one that would never happen, or once a year to one person in a thousand): ${ctx.cmd('defer <cards> --why "…" --line "…"')}, ${ctx.cmd('drop <cards> --why "…" --line "…"')}`,
         `--line is one plain sentence for his daily line of what was taken, put away and dropped, in the language he writes in: what you did with the card and why`,
         `an idea with no plain line gets one, so that he can read it: ${ctx.cmd('edit <card> --plain "…"')}`,

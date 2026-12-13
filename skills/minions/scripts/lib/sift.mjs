@@ -770,7 +770,20 @@ export function decidedWithout(b, period = 'day', now = clockMs()) {
     reasons.get(x.kind).matters.push(x);
   }
   const others = taken.filter((m) => m.reading === 'agent').reduce((n, m) => n + m.questions.length, 0);
-  return { period: p === PERIODS[period] ? period : 'day', text: p.text, from, matters: owners.length, hard, reasons: [...reasons.values()].sort((x, y) => y.matters.length - x.matters.length), others };
+  const texts = broughtInPlace(b).filter(inside);
+  return { period: p === PERIODS[period] ? period : 'day', text: p.text, from, matters: owners.length, hard, reasons: [...reasons.values()].sort((x, y) => y.matters.length - x.matters.length), others, texts };
+}
+
+// the texts the session brought in the owner's place, each with its write-up: a requirement it agreed, or criteria it added, in a branch set to decide
+export function broughtInPlace(b) {
+  const out = [];
+  for (const c of b.cards.values()) {
+    if (c.kind === 'requirement' && c.accepted?.told) out.push({ label: `requirement ${c.no}`, what: 'requirement', requirement: c.no, criteria: c.criteria.length, told: c.accepted.told, by: c.accepted.by, at: c.accepted.at });
+  }
+  for (const ch of b.changes.values()) {
+    if (ch.applied?.told) out.push({ label: `C${ch.no}`, what: 'criteria', requirement: b.cards.get(ch.on)?.no ?? null, criteria: ch.applied.added, told: ch.applied.told, by: ch.applied.by, at: ch.applied.at });
+  }
+  return out.sort((x, y) => Date.parse(y.at) - Date.parse(x.at));
 }
 
 export const TOLD_PARTS = [['about', 'what it was about'], ['decided', 'what was decided'], ['means', 'what it means for him']];
@@ -790,7 +803,15 @@ export function decidedWithoutLines(x) {
     out.push(`${r.kind}, ${r.why} (${r.matters.length}):`);
     r.matters.forEach(one);
   }
-  return x.matters || x.others ? out : [];
+  const texts = x.texts ?? [];
+  if (texts.length) {
+    out.push(`what you are promised, written in your place for a fault a person using the product would meet (${texts.length}):`);
+    for (const t of texts) {
+      out.push(`- ${t.what === 'requirement' ? `requirement ${t.requirement}, new` : `${plural(t.criteria, 'criterion', 'criteria')} added to requirement ${t.requirement} (${t.label})`} · by ${t.by}, ${t.at}`);
+      for (const [k, name] of TOLD_PARTS) out.push(`  ${name.replace(/him$/, 'you')}: ${t.told[k]}`);
+    }
+  }
+  return x.matters || x.others || texts.length ? out : [];
 }
 
 export function questionStats(b) {

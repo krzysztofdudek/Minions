@@ -47,7 +47,7 @@ export function cmdHome(ctx) {
 }
 
 // why a card cannot stand under a requirement, or null when it can: only an agreed requirement of the tree with criteria of its own backs work
-function unprovable(b, r) {
+export function unprovable(b, r) {
   if (r.mark === 'dropped') return 'is retired: it was dropped';
   if (r.mark === 'deferred' || b.column(r) === 'parked') return 'is put away';
   if (!r.accepted) return 'is proposed, not agreed';
