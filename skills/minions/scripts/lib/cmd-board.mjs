@@ -1090,9 +1090,30 @@ function takeBackLinks(ctx, card, set) {
   return notes;
 }
 
+// a list or range of cards gets the same edit on each, or nothing: every card is checked before anything is recorded
 export function cmdEdit(ctx) {
   const a = ctx.args;
-  const card = parseCards(ctx, [a.pos[0] ?? ''], { what: 'card' })[0];
+  const cards = parseCards(ctx, [a.pos[0] ?? ''], { what: 'card' });
+  if (cards.length === 1) return editCard(ctx, cards[0]);
+  if (a.has('probe')) throw new Refusal(`a probe is registered on one card: the edit of ${cards.length} cards takes no probe, so nothing is recorded`, ctx.cmd(`edit ${cards[0].no} --probe "<a command that exits 1 while the fault is there>"`));
+  const items = [];
+  const append = ctx.append;
+  ctx.append = (list) => {
+    const got = Array.isArray(list) ? list : [list];
+    if (got.some((x) => x.do === 'change')) throw new Refusal(`the edit of ${cards.length} cards changes an agreed text, which waits for the owner as a proposal: edit those cards one at a time; nothing is recorded`, ctx.cmd(`edit ${cards[0].no} --title "…"`));
+    items.push(...got);
+    return [];
+  };
+  try {
+    for (const card of cards) editCard(ctx, card);
+  } finally {
+    ctx.append = append;
+  }
+  if (items.length) ctx.append(items);
+}
+
+function editCard(ctx, card) {
+  const a = ctx.args;
   const b = ctx.board();
   const set = {};
   if (a.has('title')) set.title = a.get('title');
