@@ -87,7 +87,8 @@ test('the question stage of the hub opens a branch in place, with a link to its 
 
 test('the skill and the spec say how a plan made without the owner is closed', () => {
   const root = new URL('../../../../', import.meta.url);
-  const skill = fs.readFileSync(new URL('skills/minions/SKILL.md', root), 'utf8');
+  const skill = fs.readFileSync(new URL('skills/minions/references/Shaping the board.md', root), 'utf8');
+  assert.match(fs.readFileSync(new URL('skills/minions/SKILL.md', root), 'utf8'), /A plan made without him is closed with one question per tag he plans by/);
   assert.match(skill, /A plan made without him is closed with one question per tag he plans by/);
   assert.match(skill, /--look plan:<tag>/);
   assert.match(skill, /--act "<n> accept <cards>"/);

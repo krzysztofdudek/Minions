@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { SCRIPT, skillPart } from './helpers.mjs';
 import { isOwnerOnlyKey } from '../lib/config.mjs';
+import { COMMANDS } from '../lib/commands.mjs';
 
 const ROOT = path.join(path.dirname(SCRIPT), '..', '..', '..');
 const skill = fs.readFileSync(path.join(path.dirname(SCRIPT), '..', 'SKILL.md'), 'utf8');
@@ -14,7 +15,9 @@ test('the skill opens with the model: one glossary before the first moves, with 
   assert.equal(skill.indexOf('\n## '), skill.indexOf('\n## The model\n'));
   const model = skill.slice(skill.indexOf('\n## The model\n'), skill.indexOf('\n## First moves\n'));
   assert.ok(model.length > 0);
-  for (const term of ['**Kind.**', '**Class and difficulty.**', '**Tag.**', '**Area.**', '**Reference.**', '**State.**', '**Put away.**', '**Decision and rule.**', '**Check and probe.**', '**Batch.**', '**Engine.**', '**Console and lead.**', '**Question.**', "**The owner's words.**"]) assert.ok(model.includes(term), term);
+  for (const term of ['**Kind.**', '**Class and difficulty.**', '**Tag.**', '**Area.**', '**Reference.**', '**State.**', '**Put away.**', '**Decision and rule.**', '**Check and probe.**', '**Batch.**', '**Engine.**', '**Lead call.**', '**Requirement tree.**', '**Selector.**', '**Question.**', "**The owner's words.**"]) assert.ok(model.includes(term), term);
+  const roles = skill.slice(skill.indexOf('\n## Who is who\n'), skill.indexOf('\n## First moves\n'));
+  for (const role of ['**owner**', '**console**', '**a session beside the board**', '**worker**', '**reviewer**', '**lead**', '**visit**', '**carrier**', '**someone outside**']) assert.ok(roles.includes(role), role);
   for (const state of ['`ideas`', '`considering`', '`ready`', '`owner`', '`doing`', '`checking`', '`done`', '`agreed`', '`delivered`', '`put away`', '`dropped`']) assert.ok(model.includes(state), state);
   for (const kind of ['`task`', '`defect`', '`idea`', '`requirement`']) assert.ok(model.includes(kind), kind);
 });
@@ -30,12 +33,30 @@ test('the release sequence runs in order: list the release, work, gate, release,
   assert.match(release, /Who leads: the engine's lead, while the engine runs with a `lead` runner; otherwise the console\./);
 });
 
-test('the command table names every command a console uses, consider, pick, narrow, later, rules, plan, filed and engine included', () => {
-  const commands = skillPart('The commands');
-  const table = commands.slice(commands.indexOf('| To | Run |'), commands.indexOf('`minions help <command>`'));
-  for (const command of ['next', 'show', 'list', 'plan', 'rules', 'filed', 'owner', 'later', 'add', 'edit', 'accept', 'consider', 'mark', 'drop', 'defer', 'reopen', 'tag', 'probe', 'pick', 'decide', 'narrow', 'overturn', 'ask', 'answer', 'dispatch', 'run', 'done', 'land', 'pr', 'revert', 'takeover', 'cancel', 'send', 'take', 'review', 'verdict', 'see', 'tick', 'return', 'confirm', 'owed', 'duties', 'duty', 'engine', 'serve', 'hub', 'sync', 'fine', 'stop', 'gate', 'changelog', 'release', 'init', 'set', 'mode', 'config', 'runner', 'doctor', 'close']) {
-    assert.ok(table.includes(`\`${command}`), command);
+test('the commands part has an entry for every command the tool lists in help, with whose act it is and every flag of its usage explained', () => {
+  const part = skillPart('The commands');
+  const everywhere = new Set(['--root', '--record', '--by', '--json', '--words']);
+  for (const [name, spec] of Object.entries(COMMANDS)) {
+    if (spec.hidden) continue;
+    const at = part.indexOf(`\n#### \`${name}\`\n`);
+    assert.ok(at >= 0, name);
+    const next = part.indexOf('\n#### ', at + 1);
+    const entry = part.slice(at, next < 0 ? undefined : next);
+    assert.match(entry.split('\n')[3], /^(Anyone|Console|His words|Worker|Reviewer|Lead|The visit|The platform|Raised agent|Any agent|Whoever|Anyone but)/, `${name}: says whose act it is`);
+    for (const flag of new Set(spec.usage.match(/--[a-z][a-z-]*/g) ?? [])) {
+      if (!everywhere.has(flag)) assert.ok(entry.includes(`\`${flag}`), `${name} ${flag}`);
+    }
   }
+});
+
+test('the settings part names every setting the specification lists, and says which keys are free of the owner\'s words', () => {
+  const part = skillPart('The settings');
+  const table = spec.slice(spec.indexOf('| Key | Default | Meaning |'), spec.indexOf('### 4.1'));
+  const keys = [...table.matchAll(/^\| ([^|]+) \|/gm)].flatMap((m) => [...m[1].matchAll(/`([^`]+)`/g)].map((k) => k[1]));
+  assert.ok(keys.length > 50);
+  for (const key of [...keys, 'runner.<role>.stop', 'runner.<role>.settle']) assert.ok(part.includes(`\`${key}\``), key);
+  const intro = part.slice(0, part.indexOf('\n### '));
+  for (const key of ['wip', 'batch.max', 'stale', 'pr.open', 'pr.visit', 'pr.visit.max']) assert.ok(intro.includes(`\`${key}\``), key);
 });
 
 test('the list of what never bends names the six free settings, the same six as the spec, and the code frees exactly those', () => {
