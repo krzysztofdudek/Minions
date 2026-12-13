@@ -209,7 +209,7 @@ Anyone. Prints the usage of every command, or of one. `help kinds` prints, for e
 
 #### `add`
 
-Console. Files a card, or a list of cards. A card has a title, a plain line for the owner and, usually, criteria. It lands in Ideas unless a rule lets it in (item 8 of [Shaping the board](<Shaping the board.md>) says which); an idea or a requirement enters only by `accept`. The answer gives each card's number and column. `add` refuses a title that equals the title of a card that is neither done nor dropped, and names that card and the `edit` command that adds to it what you carried.
+Console. Files a card, or a list of cards. A card has a title, a plain line for the owner and, usually, criteria. It lands in Ideas unless a rule lets it in (item 8 of [Shaping the board](<Shaping the board.md>) says which); an idea or a requirement enters only by `accept`. On a board that traces its work, a task with no agreed requirement behind it waits in Ideas whatever rule it came with, and its answer says what mends it (see `accept`). The answer gives each card's number and column. `add` refuses a title that equals the title of a card that is neither done nor dropped, and names that card and the `edit` command that adds to it what you carried.
 
 ```
 minions add "<title>" --plain "<for the owner>" [--why "…"] [--c "<criterion>"]… [--probe "<command>"] [--class <c>] [--difficulty mechanical|ordinary|hard|hardest] [--kind <k>] [--area <a>] [--tag <t>]… [--after <cards>] [--caused-by <cards>] [--from <cards and a label>] [--related <cards>] [--remark <address> --from <B>] [--doc <file>|-] [--repo <name>] [--ref <system>:<key>]… [--out <system>:<key>] [--for owner] [--needs <name>]… [--result merge|show|record] [--on <branch>] [--once] [--top] [--done [--note "…"]] [--again]
@@ -279,6 +279,11 @@ His words. Takes cards into Ready as one act of the owner, whatever the set; a r
 - `--select "<selector>"`: accepts every card the selector covers as one act. Selectors are terms joined by spaces, which mean "and": `kind:<k>` (the kind), `area:<a>`, `tag:<t>` (also tags under it), `by:<name or prefix*>` (who filed it), `class:<c>`, `ref:<system>` or `ref:<system>:<key>` (a card that carries such a reference), `state:agreed` (agreed requirements), `from:remark` (a card filed from a remark on a pull request). A term that means nothing, such as `colour:red`, is refused. `tick --select` takes the same terms; `decide --accepts` takes them all but `state:agreed`. Example: `minions accept --select "kind:requirement area:billing" --words "billing is agreed"`. With `state:agreed`, `tick --select` ticks the agreed requirements and names the others as left out.
 - `--note "…"`: the lead's reason for taking an idea in.
 - `--line "…"`: one plain sentence for the owner's daily line of what the lead took in, in his language.
+- `--under <requirement>.<n>`: takes one defect in under the criterion of a text in force it breaks; the defect is put under that requirement and records what it breaks.
+- `accept <requirement> --note "…" --about "…" --decided "…" --means "…"`: the session, in a branch set to `decide`, agrees a requirement it brought in his place for a fault a defect shows, with the write-up he reads later.
+
+**No work without an agreed requirement behind it.** On a board that traces its work (it has a requirement tree, or he started one with `trace start`), a task or an idea is accepted only with an agreed requirement behind it: one it came from that can back work (agreed, with criteria of its own, in the tree, not a holder, proposed, put away, pruned or stale), or a change on its way it travels with. Otherwise `accept` is refused, records nothing, and prints what the decision model offers and three ways to mend: `home <card> <requirement>`, `edit <requirement> --add-c "…" --with <card>`, or `add "…" --kind requirement … --with <card>`. In a set the backed cards go in and the others are named. One `accept --words` agrees the card and the change or new requirement it travels with; the lead's intake never does. An accepted idea becomes a task.
+A defect goes in by one of three doors: `--under` names the criterion it breaks; when nothing written covers it, the session brings the missing criterion (`edit … --add-c`, then `change apply C<n> --note … --about … --decided … --means …`) or requirement, only in a branch set to `decide` and only when a person using the product would plausibly meet the fault, and otherwise the finding stays a proposal with no work and no question; a defect that says a text is wrong is a proposed change to that text, never work. The owner's own task and a card with `--result show|record` need no requirement.
 
 #### `consider`
 
@@ -458,6 +463,20 @@ His words. Changes the board's goal, the sentence every brief and the session st
 
 - `"<goal>"`: the new goal.
 
+#### `trace`
+
+His words to start or to take out; anyone reads it. Says whether the board traces its work to what the product promises. A board with a requirement tree traces it. A board with none is asked once, when it holds open work: `owner` shows the board's first question apart from what waits on him, `next` and the board page say the work cannot be traced. Nothing is held until he answers.
+
+```
+minions trace
+minions trace start --words "…"
+minions trace out --words "…"
+```
+
+- `trace`: the state (`on`, `waits` or `out`), and whether the question is asked.
+- `trace start`: files a top requirement from the goal, agreed by his words, and sets its branch to `decide`; from then on a task or an idea goes into Ready only with an agreed requirement behind it.
+- `trace out`: takes the board out for good; it goes on as before and does not ask again, also when a tree grows on it later.
+
 #### `repo`
 
 Console. Names another repository the board's cards may work in (`add --repo <name>`), with its folder on this machine. A name is letters, digits, dots, dashes and underscores. A recorded folder that is gone counts as no checkout; run `repo add` again with the new folder. The answer says who merges that repository's pull requests.
@@ -620,6 +639,7 @@ minions change drop <C> --why "…"
 - He sees each change as one item: what the product promises today, what it will promise, what else the change alters, and the cards under it. A requirement the change brings is in that item; one at the two top levels of the tree that holds others is a new branch, and only his words agree it, even where the session decides.
 - `change apply <C> --words "…"`: applies it with his words. The answer names what it touched and each requirement it made stale.
 - `change apply <C> --note "…"` (`--note`): the session applies a change that alters nothing he gets, saying why in the note. The requirement stays agreed and nothing under it turns stale. A lift, and a change only his words can make on an accepted card or a rule, are refused to the session.
+- `change apply <C> --note "…" --about "…" --decided "…" --means "…"`: the session brings, in a branch set to `decide`, a criterion a defect misses: an edit that only adds criteria, applied in his place with its write-up. He sees it under what was decided without him, and `requirements` counts it apart.
 - `change drop <C> --why "…"`: the one who proposed it, the session or the owner drops it, and the earlier text holds. `--why` is not needed when he drops it with his words.
 - A worker, a reviewer or the lead proposes changes and never applies one. An edit whose requirement changed since it was proposed is refused: drop it and propose it again on the current text. An applied or dropped change is refused either way.
 - A change that travels with cards is a set of parts. It starts with the part it was filed with. More parts join it with `--in C<n>`: a new requirement (`add … --kind requirement --in C<n>`), a changed or narrowed text (`edit <requirement> … --in C<n>`), a retired requirement (`retire <requirement> --in C<n>`), a rule replaced, ended or narrowed (`decide … --replaces <D> --in C<n>`, `overturn <D> --in C<n>`, `narrow <D> --scope <s> --in C<n>`) and a pruning (`prune <card or tag> "…" --why "…" --in C<n>`). One yes agrees all of it, and every part turns in the one write that brings the change into force. A revert of that landing turns every part back. Dropping the change drops the rules and prunings it brought. `show C<n>` lists the parts.
