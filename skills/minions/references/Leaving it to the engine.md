@@ -8,9 +8,9 @@ A part of the Minions skill. `SKILL.md`, one folder up, is the core: its rules h
 
 **Before you start it**, in this order:
 
-1. His words choose the runner: `minions runner preset <t3|t3-workflow> --words "…"`. It is refused while T3's workflows are off for `t3-workflow`, and says how to turn them on.
+1. His words choose the runner: `minions runner preset <t3|t3-workflow> --words "…"`. It is refused while T3's workflows are off for `t3-workflow`, and says how to turn them on: ask him to, or to choose `t3`, and go on with other work meanwhile.
 2. `minions runner test worker` starts one short trial agent and prints what came back. When it does not answer `ready`, do not turn the engine on: tell him in one line what it printed, and `minions runner` shows what is set.
-3. `minions next` prints `engine tags:`. When the work he wants done is not on that list, his words put it there: `minions set engine.tags "<tags>" --words "…"`. With an empty list the engine starts nothing but a fix for a check that is red on the target.
+3. `minions next` prints `engine tags:`. When the work he wants done is not on that list, his words put it there: `minions set engine.tags "<tags>" --words "…"`. An empty list starts almost nothing ([The settings](<The settings.md>) under `engine.tags`).
 4. A landing check is set (`minions config`). Without one, work lands unverified by a machine: ask him for one (`minions set checks.fast.cmd "<command>" --words "…"`) before you turn the engine on.
 
 `engine on` is refused while no worker runner is set: step 1 sets it.

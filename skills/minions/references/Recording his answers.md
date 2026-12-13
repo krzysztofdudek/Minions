@@ -13,10 +13,10 @@ A message of his shaped `<name>: <answer>` is his answer to that thing. Record i
 | `Q31: 2` | `answer Q31 --pick 2` (the text is option 2's) |
 | `Q31: <his own words>` | `answer Q31 "<his words>"`, with `--pick <n>` when you know the option he chose |
 | `<name>: later` · `<name>: now` | `later <name>` · `later <name> --back` |
-| `156: tick` · `156: back <what is wrong>` (a tick) | `tick 156` · `return 156`; when `owner` shows the tick asked as a question, answer that question with the same words too |
+| `156: tick` · `156: back <what is wrong>` (a tick) | `tick 156` · `return 156`; when the tick also waits as a question (one `owner` lists with that card's number, because a lead wrote it up for him), answer that question with the same words too |
 | `157: accept` · `157: put away` · `157: drop` (an idea) | `accept 157` · `defer 157` · `drop 157` |
 | `C1: yes` · `C1: drop` · `C1: later` (a change above) | `change apply C1` · `change drop C1` · `later C1` |
-| `X1: yes` · `X1: drop` (a proposed pruning) | `prune X1` · `prune drop X1 --why "<his reason>"` |
+| `X1: yes` · `X1: drop` (a proposed pruning) | `prune X1` · `prune drop X1 --why "<his reason, or: dropped at his word>"` |
 | `201: done` · `201: not mine` (his own task) | `tick 201` · `drop 201` |
 | `157: drop` · `157: bring back` (a card on his daily line) | `drop 157` · `reopen 157` |
 | `turn the engine on` | `engine on`, after the checks in [Leaving it to the engine](<Leaving it to the engine.md>) |

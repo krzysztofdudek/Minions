@@ -186,7 +186,7 @@ Anyone. Prints the usage of every command, or of one. `help kinds` prints, for e
 
 #### `add`
 
-Console. Files a card, or a list of cards. A card has a title, a plain line for the owner and, usually, criteria. It lands in Ideas unless a rule lets it in (the owner's words, a defect whose failing probe shows it in work he asked for, a decision whose `--accepts` matches it, or an open intake for a kind that is not an idea or requirement; an idea or a requirement enters only by `accept`). The answer gives each card's number and column. `add` refuses a title that equals the title of a card that is neither done nor dropped, and names that card and the `edit` command that adds to it what you carried.
+Console. Files a card, or a list of cards. A card has a title, a plain line for the owner and, usually, criteria. It lands in Ideas unless a rule lets it in (item 8 of [Shaping the board](<Shaping the board.md>) says which); an idea or a requirement enters only by `accept`. The answer gives each card's number and column. `add` refuses a title that equals the title of a card that is neither done nor dropped, and names that card and the `edit` command that adds to it what you carried.
 
 ```
 minions add "<title>" --plain "<for the owner>" [--why "…"] [--c "<criterion>"]… [--probe "<command>"] [--class <c>] [--difficulty mechanical|ordinary|hard|hardest] [--kind <k>] [--area <a>] [--tag <t>]… [--after <cards>] [--caused-by <cards>] [--from <cards and a label>] [--related <cards>] [--remark <address> --from <B>] [--doc <file>|-] [--repo <name>] [--ref <system>:<key>]… [--out <system>:<key>] [--for owner] [--needs <name>]… [--result merge|show|record] [--on <branch>] [--once] [--top] [--done [--note "…"]] [--again]
@@ -194,7 +194,7 @@ minions add --file <path>
 minions add -
 ```
 
-- `--plain "…"`: one to three sentences for the owner, in his language: what goes wrong or what he gains. No file, function, setting, card or batch names, no backticks, at most 500 characters; a plain line that breaks this is refused. His own tasks need none.
+- `--plain "…"`: one to three sentences for the owner, in his language: what goes wrong or what he gains. No file, function, setting, card or batch names, no backticks, at most 500 characters; a plain line that breaks this is refused. His own tasks filed with his words need none.
 - `--why "…"`: the reason, for agents.
 - `--c "<criterion>"`: one done-when line; give the flag once for each. A criterion may start with a marker such as `[run]`, `[see]` or `[owner]`.
 - `--probe "<command>"`: registers a probe with the card: a command that exits 1 while the defect exists.
@@ -270,7 +270,7 @@ Console; his words where [Who puts a card away](#who-puts-a-card-away) says. Put
 `minions defer <cards> --why "…" [--line "…"]`
 
 - `--why "…"`: the reason.
-- `--line "…"`: the lead's one plain sentence for the owner's daily line, for its intake.
+- `--line "…"`: the lead's one plain sentence for the owner's daily line, when it puts away an idea it decides.
 
 #### `drop`
 
@@ -279,7 +279,7 @@ Console; his words where [Who puts a card away](#who-puts-a-card-away) says. Put
 `minions drop <cards> --why "…" [--line "…"]`
 
 - `--why "…"`: the reason.
-- `--line "…"`: the lead's one plain sentence for the owner's daily line, for its intake.
+- `--line "…"`: the lead's one plain sentence for the owner's daily line, when it drops an idea it decides.
 
 #### `reopen`
 
@@ -299,7 +299,7 @@ Console; his words where [Who puts a card away](#who-puts-a-card-away) says. The
 - `deferred`: as `defer`.
 - `open`: as `reopen`.
 - `--why "…"`: the reason.
-- `--line "…"`: the lead's one plain sentence for the owner's daily line, for its intake.
+- `--line "…"`: as for `defer` and `drop`.
 
 #### `move`
 
@@ -329,7 +329,7 @@ His words. Gives a tag a title and criteria, sets its parent, and closes, reopen
 
 #### `probe`
 
-Console; `retire` takes the owner's words. Attaches a probe to a card: a command that exits 1 while the defect exists, or tests that prove one `[run]` criterion of a requirement. A probe that exits with another code is refused.
+Console; `retire` without `--decision` takes the owner's words, while `retire --decision` and `restore` rest on a decision in force. Attaches a probe to a card: a command that exits 1 while the defect exists, or tests that prove one `[run]` criterion of a requirement. A probe that exits with another code is refused.
 
 ```
 minions probe <card> "<command>" [--at <commit>]
@@ -522,7 +522,7 @@ minions answer <Q> --read keeps|against --note "…"
 minions answer <Q> --take-back --note "…"
 ```
 
-- `--pick <n>`: his pick of option `<n>`. The text may then be left out and is the option's choice. If that option carries an act, the tool does the act with his words and says what it did and what it could not do; a refused act leaves the answer recorded.
+- `--pick <n>`: his pick of option `<n>`. The text may then be left out and is the option's choice. If that option carries an act, the tool does the act with his words and says what it did and what it could not do; a refused act leaves the answer recorded: settle what the refusal names, then run `answer <Q> --pick <n> --words "…"` again with the same words, or run the act itself with them.
 - `--who "<who gave it>"`: who answered a question to someone outside. It is required there and refused elsewhere.
 - `--scope <s>`: whom the recorded decision reaches, written as in `decide`.
 - `--about`, `--decided`, `--means`: the write-up for him, required when the lead or another agent settles in his place a question to the lead that the decision model read as his. Each part is one to three sentences. Refused on his own answer.
@@ -534,9 +534,9 @@ minions answer <Q> --take-back --note "…"
 
 #### `later`
 
-His words (`--words "<his exact words>"`). Puts off anything that waits on him: a question, a pull request waiting for his merge (`B<n>`), a task of his own (its card number), a proposed pruning (`X<n>`) or a change that waits on him (`C<n>`: a pruning, its lift, or a change of what he gets). The item leaves what waits on him, but what it holds stays held. The latest word on an item wins.
+His words (`--words "<his exact words>"`). Puts off anything that waits on him: a question, a pull request waiting for his merge (`B<n>`), a task of his own (its card number), a proposed pruning (`X<n>`) or, though the usage line leaves it out, a change that waits on him (`C<n>`: a pruning, its lift, or a change of what he gets). The item leaves what waits on him, but what it holds stays held. The latest word on an item wins.
 
-`minions later <Q|B|card|X|C> [--until <a date, a card or a tag> | --back] --words "…"`
+`minions later <Q|B|card|X> [--until <a date, a card or a tag> | --back] --words "…"`
 
 - `--until <a date, a card or a tag>`: the item stays away until that date, until that card is done or dropped, or until every card of that tag is. With nothing named, it is back the next day.
 - `--back`: brings the item back at once.
@@ -559,7 +559,7 @@ minions lead <L> --left|--card <n>|--asked <Q> --note "…"
 
 #### `change`
 
-Console; his words to apply a change that alters what he gets. A change is an edit the tool holds for him instead of making it: a change to an agreed requirement, a pruning or its lift, or a rule with requirements under it. Use `change` to list, apply or drop the changes that wait.
+Console; his words to apply a change that alters what he gets. The session that filed a change below is the console or a session beside the board. A change is an edit the tool holds for him instead of making it: a change to an agreed requirement, a pruning or its lift, or a rule with requirements under it. Use `change` to list, apply or drop the changes that wait.
 
 ```
 minions change [list] [--all]
@@ -705,7 +705,7 @@ Common refusals and the next move:
 - A card is still an idea: it must be accepted first (the refusal names the move; accepting is his words).
 - An open batch holds the area: wait for it, or use `--force`.
 - `no checkout of <name> here`: run `minions repo add <name> <its folder>`. The card stays in Ready.
-- A defect with no reproduction that is red on the target: the card needs a probe that exits 1 on the target before any worker gets it.
+- A defect with no reproduction: the card needs a probe that exits 1 on the target before any worker gets it.
 - `card <n> waits for the release`: a probe reads `CHANGELOG.md`, so a batch may not edit it. Wait for `minions release`.
 - With `deliver pr`, cards of more than one request (cards under different outside references): dispatch them apart, as the refusal's `do:` line says.
 - A stack (batches whose pull requests each stand on the one below) deeper than `pr.depth`: wait for the pull request below to land.
@@ -753,7 +753,7 @@ The JSON, which the worker's brief describes in full: `cards` (each `done` with 
 
 #### `land`
 
-Console. Lands a batch whose checks are green. The tool does it itself after a report when `land.auto` is on, so by hand it is for a batch that waits. It merges the batch's reported tip into the target in the batch's worktree, runs the landing checks and probes there, and moves the target only when all are green. A conflict, a red check or conflict markers send the batch back to its worker.
+Console. Lands a batch whose checks are green. The tool does it itself after a report when `land.auto` is on, so by hand it is for a batch that waits. It merges the batch's reported tip into the target in the batch's worktree, runs the landing checks and probes there, and moves the target only when all are green. A conflict, a red check or conflict markers send the batch back to its worker. With `deliver pr` it moves nothing: before a pull request is recorded it runs the landing check against the fetched target, which gives the reported tip the green check `pr` needs; after the merge it finds the batch's work in the fetched target and records the landing.
 
 `minions land <B> [--commit <commit>]`
 `minions land --here <cards> [--since <commit>]`
@@ -824,7 +824,7 @@ Console. Takes a landed batch back out of the target. It makes the revert commit
 - `--commit <commit>`: with `deliver pr`, after a squash or a rebase, names the commit that brought the revert into the target.
 - `--closed`: with `deliver pr`, the revert's pull request was closed. It forgets the waiting revert and deletes its branch.
 
-A revert whose landing checks are red is refused and moves nothing: read the run (`minions log R<n>`) and file what must be fixed first; a held check means run the revert again once it ran.
+A revert whose landing checks are red is refused and moves nothing: read the run (`minions log R<n>`) and file what must be fixed first. A held check is one that did not run (its dev container waits for the board's start, or it hit its time limit twice): settle that, then run the revert again.
 
 #### `ended`
 
@@ -918,7 +918,7 @@ Every finding that is not a confirmed blocker and adds to no card becomes a card
 
 #### `see`
 
-Anyone but the card's author. Records that you looked at the card's result, which accepts its `[see]` criteria. You must be neither the worker of the card's batch nor the one who declared it done.
+Anyone but the card's author. Records that you looked at the card's result, which accepts its `[see]` criteria. You must be neither the worker of the card's batch nor the one who declared it done; for a requirement's `[see]` criterion, you must have worked no card cut from it.
 
 `minions see <cards> --note "<what you looked at>"`
 
@@ -1066,7 +1066,7 @@ minions hub agents [<n>|none]
 minions hub suites [<n>|none]
 ```
 
-- `--port <n>`: the port. Default the `hub.port` of the user's own Minions settings file, else 4516.
+- `--port <n>`: the port. Default the `hub.port` of the user's own Minions settings file, else 4516. That file is `settings.json` in `$MINIONS_HOME`, else in `~/.config/minions` (`$XDG_CONFIG_HOME/minions`; `%APPDATA%\minions` on Windows); no command sets `hub.port`: it is written there by hand as `{"hub": {"port": 4516}}`.
 - `--host <h>`, `--allow-host <name>`: as for `serve`.
 - `--sync-every <seconds>`: how often shared records are synced. Default 60; 0 turns it off.
 - `--status`: prints the URL, the boards it holds and drives, and stale work. `--stop` ends it and every engine it started; each board's engine stays on in its record.
@@ -1112,7 +1112,7 @@ His words. The board's hard stop; with `--soft`, the soft stop.
 
 `minions pause [--soft] --words "…"`
 
-- `--soft`: the same as `stop --soft`. Without it, the same as `stop --hard` (`--hard`).
+- `--soft`: the same as `stop --soft`. Without it, or with `--hard`, the same as `stop --hard`.
 
 #### `start`
 
@@ -1139,7 +1139,7 @@ It prints one line saying what it committed, took in and pushed. If it stops, `n
 - the remote holds no record line yet: the clone that started the board pushes it first;
 - commits wait to be pushed while `sync.push` is off: pushing is his word (`set sync.push true`);
 - another clone pushed first five times in a row, or a push failed: run `sync` again, or settle what git says;
-- two clones wrote the same file differently: two clones share one writer id; tell him which clone writes it.
+- two clones wrote the same file differently: two clones share one writer id (`.minions/local/writer`, random per clone; one clone was copied with that folder). No command settles it: tell him, and sync neither clone until he says which one keeps the id.
 
 #### `tidy`
 
@@ -1202,7 +1202,7 @@ In a linked worktree whose main checkout holds a record, `init` is refused. Make
 
 #### `set`
 
-His words, except the six free keys [The settings](<The settings.md>) names, which any session may set. Changes one setting. `minions config` lists every setting in force.
+His words, except the free keys [The settings](<The settings.md>) names. Changes one setting. `minions config` lists every setting in force.
 
 `minions set <key> <value>`
 
@@ -1250,7 +1250,7 @@ An open card is accepted only when the loop holds his agreement to the issue. Ev
 
 #### `close`
 
-His words. Ends the board. It is refused while a batch is open. A local board prints the final `stats` and removes `.minions/`. A shared board records the close, and every later write is refused.
+His words. Ends the board. It is refused while a batch is open: wait for its report and landing, or `cancel` it with his words. A local board prints the final `stats` and removes `.minions/`. A shared board records the close, and every later write is refused.
 
 `minions close [--summary "…"] --words "…"`
 
