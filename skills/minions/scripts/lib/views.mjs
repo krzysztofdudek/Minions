@@ -1207,7 +1207,7 @@ export function intakeOut(ctx, b, { sentences = Infinity } = {}) {
   return [`${i.label}: ${parts.join(' · ')}${undo}`, ...rules, ...shown.map((l) => `  ${l.text}`), ...(more ? [`  …and ${more} more: ${ctx.m} owner`] : [])];
 }
 
-const OWNER_KIND_ORDER = { question: 0, merge: 1, look: 2, reprove: 3, idea: 4, change: 5, trace: 6 };
+const OWNER_KIND_ORDER = { question: 0, merge: 1, look: 2, reprove: 3, idea: 4, change: 5 };
 
 export const SAYS = 'he answers an agent with: ';
 
@@ -1287,6 +1287,17 @@ export function ownerItems(ctx) {
   return ownerWaits(ctx).items;
 }
 
+// The first question of a board with no requirement tree, once it holds work: whether its work is traced to what the product promises. It holds nothing,
+// since nothing is refused until he answers, so it stands apart from what waits on him.
+export function traceItem(ctx) {
+  const b = ctx.board();
+  if (!traceAsked(b)) return null;
+  const say = traceSay('trace');
+  const t = traceTold(b, say);
+  const told = t.told ?? t.english?.told ?? null;
+  return { name: 'trace', say, told, line: 'the work on this board cannot be traced: it has no requirement tree; start one from the goal, or take the board out', cmd: `${ctx.m} trace start --words "…"`, out: `${ctx.m} trace out --words "…"` };
+}
+
 export function withheldWaits(ctx) {
   return ownerWaits(ctx).withheld;
 }
@@ -1340,11 +1351,6 @@ function ownerWaits(ctx) {
     const say = ideaSay(`${c.no}`, isProposal(c));
     tell(b, acc, { told: ideaTold(b, c, isProposal(c) ? b.proposalAsks(c) : null, say), kind: 'idea', item: `${c.no}`, label: `${c.no}`, name: `${c.no}`, say, title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `${c.no} · ${isProposal(c) ? `proposal, since ${b.proposalAsks(c).map((x) => x.text).join(', and ')}` : 'idea'} · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, asks: isProposal(c) ? b.proposalAsks(c).map((x) => x.text) : undefined, cmd: `${ctx.m} accept ${c.no} --words "…"`, partLines: [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`] });
   }
-  if (traceAsked(b)) {
-    const say = traceSay('trace');
-    const since = [...b.cards.values()].map((c) => c.at).filter(Boolean).sort()[0] ?? b.since.at;
-    tell(b, acc, { told: traceTold(b, say), kind: 'trace', item: 'trace', label: 'trace', name: 'trace', say, title: 'Whether the work on this board is traced to what the product promises', default: null, options: [], since, holds: 0, exhibits: [], ref: null, cards: [], by: null, card: null, line: 'trace · the work on this board cannot be traced: it has no requirement tree; start one from the goal, or take the board out', cmd: `${ctx.m} trace start --words "…"`, partLines: [`or take it out: ${ctx.m} trace out --words "…"`] });
-  }
   items.sort((x, y) => !!y.hard - !!x.hard || y.holds - x.holds || OWNER_KIND_ORDER[x.kind] - OWNER_KIND_ORDER[y.kind] || Date.parse(x.since) - Date.parse(y.since));
   const out = { m: ctx.m, items, withheld, unphrased: [...acc.unphrased] };
   waitsMemo.set(b, out);
@@ -1380,7 +1386,7 @@ function ownWaiting(ctx, t) {
   return { kind: 'task', item: String(c.no), label: String(c.no), name: String(c.no), say: taskSay(String(c.no), t.proposed), title: c.title, plain: c.plain ?? null, proposed: t.proposed, default: null, options: [], since: c.at, holds: t.holds.length, exhibits: [], ref: c.id, cards: [c.no], by: c.by, card: c.no, line: ownTaskLine(ctx, t), cmd };
 }
 
-const NAME_KIND = { question: 'question', tick: 'tick', merge: 'pull request to merge', look: 'shown result', reprove: 'requirement to re-prove', idea: 'idea', change: 'change above', task: 'own task', trace: 'first question of the board' };
+const NAME_KIND = { question: 'question', tick: 'tick', merge: 'pull request to merge', look: 'shown result', reprove: 'requirement to re-prove', idea: 'idea', change: 'change above', task: 'own task' };
 
 function namedText(x) {
   return `${x.name} ${x.kind} "${cut(x.title, 50)}"${x.said ? ` (${x.said})` : ''}`;
@@ -1437,7 +1443,8 @@ export function cmdOwner(ctx) {
   const owed = owedLines(ctx, { max: 20 });
   const unsynced = b.mode === 'shared' ? syncState(ctx) : null;
   const carried = carriedCards(b);
-  if (ctx.json) return { credit, unsynced, intake: intakeOf(ctx, b), holds: held, carried: carried.map((x) => ({ no: x.no, title: x.title, ...carriedJson(x) })), waiting: [...items, ...own.map((t) => ownWaiting(ctx, t))], own: ownJson(b), merges: m, to_write_up: writeUp, later: laterItems(b), outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), decided_without: without, words: words.map((g) => ({ words: g.words, what: actsText(g.what), covered: [...g.covered], via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
+  const trace = traceItem(ctx);
+  if (ctx.json) return { trace, credit, unsynced, intake: intakeOf(ctx, b), holds: held, carried: carried.map((x) => ({ no: x.no, title: x.title, ...carriedJson(x) })), waiting: [...items, ...own.map((t) => ownWaiting(ctx, t))], own: ownJson(b), merges: m, to_write_up: writeUp, later: laterItems(b), outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), decided_without: without, words: words.map((g) => ({ words: g.words, what: actsText(g.what), covered: [...g.covered], via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
   held.forEach((l) => ctx.out(l));
   intakeOut(ctx, b).forEach((l) => ctx.out(l));
   if (unsynced) ctx.out(`the record stands unsynced since ${unsynced.since}: ${unsynced.why}   → ${ctx.cmd('sync')}`);
@@ -1455,6 +1462,11 @@ export function cmdOwner(ctx) {
     if (it.sifted) ctx.out(`   ${siftedMark(it.sifted)}`);
     if (it.say.length) ctx.out(`   ${SAYS}${sayLine(it.say)}`);
   });
+  if (trace) {
+    ctx.out(`the board's first question, which holds nothing until you answer: ${trace.line}   → ${trace.cmd}, or take it out: ${trace.out}`);
+    for (const l of trace.told ?? []) ctx.out(`   ${l}`);
+    ctx.out(`   ${SAYS}${sayLine(trace.say)}`);
+  }
   if (m.count) {
     ctx.out(`${mergesText(m)}:`);
     for (const x of m.batches) {
@@ -1933,7 +1945,7 @@ export function boardJson(ctx) {
     families: familiesOf(b.seriesTags()),
     plan: planJson(ctx, { withEvidence: true }),
     tree: treeJson(ctx),
-    trace: traceJson(b),
+    trace: { ...traceJson(b), item: traceItem(ctx) },
     columns: {
       ideas: col('ideas'),
       considering: b.cardsIn('considering').map((c) => ({ ...cardJson(ctx, c), plain: c.plain ?? null, exhibits: exhibitsJson(c), considered: consideredText(b, c) })),
