@@ -90,6 +90,7 @@ export function bringPrompt(ctx, batch, { runner = false, agent = null } = {}) {
 }
 
 export function agentTitle(lbl, role, name) {
+  if (role === 'lead') return `${lbl} - lead call`;
   return `${lbl} - ${role}${name && name !== role ? ` ${name}` : ''}`.replace(PROMPT_SAFE, '-');
 }
 
