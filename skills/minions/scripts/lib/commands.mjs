@@ -32,7 +32,7 @@ export const COMMANDS = {
   goal: { usage: 'goal "<goal>" --words "…"', run: lazy(B, 'cmdGoal') },
   tag: { usage: TAG_USAGE, booleans: TAG_BOOLEANS, run: lazy(B, 'cmdTag') },
   series: { usage: TAG_USAGE, booleans: TAG_BOOLEANS, hidden: true, root: false, run: lazy(B, 'cmdOldTag') },
-  repo: { usage: 'repo add <name> <path>', run: lazy(B, 'cmdRepo') },
+  repo: { usage: 'repo [list] | repo add <name> <path>', run: lazy(B, 'cmdRepo') },
   reach: { usage: 'reach [<name>…] [--drop <name>]', run: lazy(B, 'cmdReach') },
   engine: { usage: 'engine on|off [--words "…"]', run: lazy(B, 'cmdEngine') },
   add: { usage: 'add "<title>" --plain "<for the owner>" [--why "…"] [--c "<criterion>"]… [--probe "<command>"] [--class <c>] [--difficulty mechanical|ordinary|hard|hardest] [--kind <k>] [--area <a>] [--tag <t>]… [--after <cards>] [--caused-by <cards>] [--from <cards and a label>] [--related <cards>] [--remark <address> --from <B>] [--doc <file>|-] [--repo <name>] [--ref <system>:<key>]… [--out <system>:<key>] [--for owner] [--needs <name>]… [--result merge|show|record] [--on <branch>] [--once] [--top] [--done [--note "…"]] [--again]   or   add --file <path> | add -', booleans: ['top', 'done', 'again', 'once'], run: lazy(B, 'cmdAdd') },
