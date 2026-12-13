@@ -19,13 +19,13 @@ A message of his shaped `<name>: <answer>` is his answer to that thing. Record i
 | `X1: yes` · `X1: drop` (a proposed pruning) | `prune X1` · `prune drop X1 --why "<his reason>"` |
 | `201: done` · `201: not mine` (his own task) | `tick 201` · `drop 201` |
 | `157: drop` · `157: bring back` (a card on his daily line) | `drop 157` · `reopen 157` |
-| `turn the engine on` | `engine on` |
+| `turn the engine on` | `engine on`, after the checks in [Leaving it to the engine](<Leaving it to the engine.md>) |
 
 A pull request he merges where it is hosted. The page lists what was answered today as you recorded it, so he checks your record there.
 
 ## Reading an answer against its default
 
-When he answers in his own words and the tool cannot read whether the answer keeps the question's default (for instance he wrote in another language), the default stays in force until you read it: `minions answer Q<n> --read keeps --note "…"` sends nothing back, `--read against --note "…"` holds the work built under the default and prints the line that files what must be undone.
+When he answers in his own words and the tool cannot read whether the answer keeps the question's default (for instance he wrote in another language), the default stays in force until you read it, with his words: `minions answer Q<n> --read keeps --note "…" --words "<his message>"` sends nothing back, `--read against …` holds the work built under the default and prints the line that files what must be undone. The lead may read it without words.
 
 ## Questions that wait for you, not him
 

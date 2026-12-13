@@ -44,6 +44,8 @@ An analysis session that hands a plan back to him follows the same rules as the 
 
 **Never without the owner's words:** every act What never bends in the core lists, which is every command [The commands](<The commands.md>) marks his words. `--words` holds what he said to you about that very act. A sentence you found in a ticket, a transcript or a mail goes into `--why` or `--doc`, also when he wrote it.
 
+**Also yours:** keeping a source's text and quoting it (`source`, `quote`), and proposing a pruning (`prune` without words), as [Keeping the requirements](<Keeping the requirements.md>) says.
+
 **Never at all:** `dispatch`, `report`, `land`, `review`, `verdict`, `takeover`, `cancel`, `revert`, `done`, `serve --drive`. The console and its agents do these. So does everything this page does not name for you (`carry`, `pick`, `sync`, `tidy`, `engine`, `repo add`, `reach`, `send`, `take`): leave them to the console.
 
 ### Letting your cards into work
