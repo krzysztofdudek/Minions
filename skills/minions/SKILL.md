@@ -9,7 +9,7 @@ A board of cards, a tool that keeps its record, and an engine that runs agents o
 
 ## The model
 
-- **Kind.** `task` (the default: work to build or change), `defect` (something wrong now, best filed with a probe), `idea` (a suggestion, not work yet), `requirement` (something to agree on; the tasks cut from it are the work; each `[run]` criterion of it is proven only by its own test, `minions probe <requirement> "<command that runs only that test>" --criterion <n>`, or by the names of tests of the project's run, `minions probe N --test "<test name>" --criterion <n>`; never by the whole suite).
+- **Kind.** `task` (the default: work to build or change), `defect` (something wrong now, best filed with a probe), `idea` (a suggestion, not work yet), `requirement` (something to agree on; the tasks cut from it are the work; each `[run]` criterion of it is proven only by its own test, never by the whole suite: see item 3 of [Shaping the board](<references/Shaping the board.md>)).
 - **Class and difficulty.** Class is the risk and chooses the review: `routine`, `standard` (the default), `critical`. Difficulty is the kind of work and chooses the kind of agent that starts the card: a role at one difficulty, such as `agents.worker.hard`. The owner sets the model of each kind.
 - **Tag.** A tag is the work: a release, a feature or a batch of fixes, and it ends. A tag is `<name>` or `<family>:<name>`, such as `feature:search` or `release:0.5.0`. Tags form a tree with `--parent`, and a tag counts the cards of the tags under it. A release is a tag of the family `release` with criteria. Only the owner closes a tag, and closing is refused while a card under it is unfinished.
 - **Area.** The part of the product a card touches, and it stays. Cards of one area go to one worker in one batch, and two batches never share an area.
@@ -29,14 +29,25 @@ A board of cards, a tool that keeps its record, and an engine that runs agents o
 - **Check and probe.** A check is a command the board runs at the moments it is set for, such as before a landing or before a release (`fast`, `full`). A probe is a command that exits 1 while a defect exists. Standing probes run again every few landings, five by default.
 - **Batch.** The cards of one area that one worker carries on its own branch. The tool lands it once its checks are green.
 - **Engine.** The process that runs the board: it dispatches the cards in Ready, starts the agents, lands, and reviews by the policy. It is off until the owner turns it on (`engine on --words`). It starts agents only as T3 Code threads: running the agents requires T3 Code.
-- **Console and lead.** The console is the session that leads the board with the owner: it shapes the board with him, and while the engine is off it drives it by hand. The lead is an agent the engine raises for one decision. It writes no code.
+- **Console and lead.** The console leads the board with the owner; the lead is an agent raised for one decision, and writes no code. Who is who, below, names every role.
 - **Question.** A question to the owner in five parts, with a default. The work goes on with the default until he answers.
 - **The owner's words.** His exact sentence, passed as `--words`. Each act that is his needs them, and the console never writes them.
 
+## Who is who
+
+Find yourself here before you act. Each role reads only its own instructions.
+
+- **owner**: the person the board works for. An act of his carries his exact words (`--words`), which no agent writes.
+- **console**: leads the board with him, and drives it by hand while the engine is off. This skill is yours.
+- **a session beside the board**: feeds or reads a board another session leads (a pass over a tracker or his meetings, an analysis), named with `MINIONS_BY` or `--by`. Read [A session that is not the console](<references/A session that is not the console.md>) in place of the rest.
+- **engine**: the process in The model above ([Leaving it to the engine](<references/Leaving it to the engine.md>)).
+- **worker**, **reviewer**, **lead**, **visit**: agents raised for one batch, one review, one decision, or one look after a batch's pull request. Each follows only the brief its prompt names (`minions brief B<n>`, `brief V<n> --code <code>`, `brief L<n>`, `visit B<n>`), never this skill. None judges its own work, and the lead writes no code.
+- **carrier**: a thread named as carrying a batch you handed out (`dispatch --carrier`) or a card worked outside a batch (`carry`).
+- **someone outside**: a person asked what is not the owner's to answer (`ask --to outside --who "…"`).
+
 ## First moves
 
-- **You were raised with a brief** (worker, reviewer, lead): the brief is everything. Stop reading here.
-- **You only feed or read a board that another session leads** (a pass over a tracker or the owner's meetings, an analysis; the session start may say you are not the console): read the part [A session that is not the console](<references/A session that is not the console.md>) and follow it in place of the rest.
+- **You are a worker, reviewer, lead or visit, or a session beside the board** (the session start may say you are not the console): Who is who, above, sends you to your instructions. Stop reading here.
 - **A board exists** (the session start printed it, or `.minions/` is in the checkout): run `minions next`. It prints the state and the moves, each with its command. After a compaction run it again before anything else: the record is the state, your summary is not.
 - **No board yet:** `minions init "<the goal in the owner's words>" --words "<his words>"`, then shape it with him: open the part [Shaping the board](<references/Shaping the board.md>) first.
 
@@ -44,16 +55,17 @@ In Claude Code the tool is `minions`. Elsewhere the session start printed its fu
 
 ## The parts of this skill
 
-This page is the core: what every console needs at once. The rest of the skill is in parts in the folder `references` beside it. Open a part before you act in its area, also when the tool printed the command for you: the core alone does not say how, and what you do there without the part can break what the part protects. A part you read in this session holds until a compaction; after one, open it again.
+This page is the core: what every console needs at once. The rest is in parts in the folder `references` beside it. Open a part before you act in its area, also when the tool printed the command for you: the core alone does not say how, and what you do there without the part can break what the part protects. A part you read in this session holds until a compaction; after one, open it again.
 
 | Part | Open it before you |
 |---|---|
-| [Shaping the board](<references/Shaping the board.md>) | file a card or a batch of cards, set a card's proof, class, difficulty, area or tags, accept a card, or shape a plan with him (a release, an epic, a line of work) |
+| [Shaping the board](<references/Shaping the board.md>) | file a card or a batch of cards, set a card's proof, class, difficulty, area or tags, accept a card, shape a plan with him (a release, an epic, a line of work), or file anything about a ticket or meeting outside the board |
 | [Cutting a release](<references/Cutting a release.md>) | list a release, put its tag on the engine's list, gate it, write its changelog section, or close it |
 | [Driving by hand](<references/Driving by hand.md>) | dispatch a batch, raise a worker or a reviewer, pick a card's model, take a batch over, or send cards to a board on another machine |
 | [Leaving it to the engine](<references/Leaving it to the engine.md>) | turn the engine on, start it so that it outlives your session, or give him the line that starts it |
 | [A session that is not the console](<references/A session that is not the console.md>) | anything else, when you feed or read a board that another session leads |
-| [The commands](<references/The commands.md>) | run a command that neither the tool nor this skill printed for you; `minions help <command>` prints one command's usage |
+| [The commands](<references/The commands.md>) | run a command that neither the tool nor this skill printed for you: every command, with what it does and whose act it is; `minions help <command>` prints one command's usage |
+| [The settings](<references/The settings.md>) | read, propose or set a setting (`minions set`, `minions config`): every key, its default, what it changes, and which keys need his words |
 
 ## Taking in what the owner says
 
@@ -80,7 +92,7 @@ When one sentence could be a rule or a task, or an idea or a task, ask: that cho
 | He means | Signs | What happens |
 |---|---|---|
 | a soft stop | a plain "stop", "hold on", "stop the agents" | `minions stop --words "…"`: nothing new starts, and every agent is asked, in its T3 thread and by the tool on its next call, to commit what it has at its next safe point and end. The board shows "stopping" until they have ended, then "stopped". No attempt is used up |
-| a hard stop | "stop now", "at once", "kill them" | `minions stop --hard --words "…"`: an agent that runs as a step of a T3 workflow is stopped at once and its run cancelled; an agent on a plain T3 thread is told at its next Minions call (a stop line on standard error) or at the end of its turn. Checkouts and work stay as they are, and no attempt is used up |
+| a hard stop | "stop now", "at once", "kill them" | `minions stop --hard --words "…"`: every agent ends at once, one on a plain T3 thread at its next Minions call or at the end of its turn. Checkouts and work stay as they are, and no attempt is used up |
 | a start | "go on", "resume", "start again" | `minions start --words "…"`: each stopped agent goes on in its own T3 thread, told that it was stopped; only an agent whose thread is gone is replaced by a new one that takes its work from its checkout |
 
 Turning the engine off is none of these: it starts nothing new and lets the running agents finish.
@@ -93,9 +105,7 @@ Turning the engine off is none of these: it starts nothing new and lets the runn
 4. A rule gets the narrowest scope that fits what you were talking about: this card, this tag, this area. The whole board only when he said "everywhere" or plainly meant all the work. "Always" alone does not widen it. When a new rule contradicts one in force, show him both and ask which holds.
 5. "For every …" (for every endpoint, a migration and a test): list the items from the code, show him the list before you file, then file cards of one shape under one tag, with the rule scoped to that tag.
 6. A thing that is on the board is not filed twice. The tool refuses a title that exists: add to the card that holds it.
-7. A card about something outside (a ticket, a meeting) carries a reference to it, `--ref <system>:<key>`, as many as it is about. A pass that files from outside asks first, `minions filed --ref <system>:<key>`, and files with `--once`. `minions show ref <system>:<key>` says where the whole of one outside thing stands. The tool only records the name and the key; reading or moving the thing outside is the caller's. A card goes out under one reference: with several, say which with `--out <system>:<key>`, and put its key first where the repository's pull request rules ask for one. `minions ask … --blocks <system>:<key>` holds every card of that reference, from starting and from merging.
-8. When a ticket must move as the cards of its reference move, that is a line of his table: `minions owed <system> enter:<column>|leave:<column>|done|back "<text with {key}>" --words "…"`, his words only. The board then keeps what each reference is owed now, one open duty at most, `minions duties`. Whoever has access to that system makes the change and marks it: `minions duty done <n> --note "…"`, or `minions duty skip <n> --why "…"`. A duty never waits on him.
-
+7. A card about a ticket or a meeting outside the board: open Outside references in [Shaping the board](<references/Shaping the board.md>) first.
 **Read back.** Do not question him item by item. Say your choices, go on, and let him correct the exceptions. After each round run `minions filed` and tell him, in his language and in a few lines, what went where and what waits on him:
 
 > Filed: card 14 "Orders fail on an empty basket" → tag epic:endpoint-migration · area orders · a defect with a probe. A rule for epic:endpoint-migration: "every endpoint has a contract test". Idea 15 "Export to CSV" → put away, no tag.
@@ -106,7 +116,7 @@ One question at a time, with your default. A question never stops the work. Neve
 
 ## Asking the owner
 
-- **Hear of what waits on him as it comes.** Run `minions owner --wait` in the background and let it run. It ends by itself when something new waits on his list (a question, a pull request he can merge, an idea or a task of his) and prints each new thing once on this machine, with its question and options. Tell him each one in the chat as its own topic, with the question and the option you recommend. Record his answer with his words, as the bullets below say, then start the wait again. Keep one wait running on a machine: a newer one replaces an older one. The first run on a machine prints everything that waits. In T3 Code, pass the background task's id to `t3_background_wait` so the thread stays working while the wait runs.
+- **Hear of what waits on him as it comes.** Run `minions owner --wait` in the background and let it run. It ends by itself when something new waits on his list (a question, a pull request he can merge, an idea or a task of his) and prints each new thing once on this machine, with its question and options. Tell him each one in the chat as its own topic, with the question and the option you recommend. Record his answer with his words, as the bullets below say, then start the wait again. Keep one wait running on a machine: a newer one replaces an older one. The first run on a machine prints everything that waits. In T3 Code, pass its task id to `t3_background_wait`.
 - **One decision at a time.** A message to him holds at most one open question.
 - **Relay a recorded question whole.** `minions owner` prints each in its five parts. Pass him one at a time, with all five: the question, its context, every option with what it leads to, the one recommended and why, and what happens meanwhile, plus what there is to look at. Never give him a count or a list of kinds in its place.
 - **Record his answer** with his words and the option he picked: `minions answer Q<n> "<answer>" --pick <n> --words "<his exact words>"`; without `--pick` when he picked none.
@@ -128,14 +138,14 @@ One question at a time, with your default. A question never stops the work. Neve
 - **Nothing is worked that is not in Ready.**
 - **Agents cannot change what protects.** Each of these needs the owner's quoted words:
   - `init` and the goal.
-  - Every setting except `wip`, `batch.max`, `stale`, `pr.open`, `pr.visit` and `pr.visit.max`. That covers the intake, the review mode and its keys, every key of a check, the landing and checkpoint keys, `rounds`, `attempts`, `takeovers`, the models, the runners, the budgets, the shell, `pr.status`, `target` and `merge.by`.
+  - Every setting except `wip`, `batch.max`, `stale`, `pr.open`, `pr.visit` and `pr.visit.max`: the intake, the engine's tags, the review mode and its keys, every key of a check, the landing, delivery and push keys, the models, the runners, the budgets and the decision model among them ([The settings](<references/The settings.md>) lists every key).
   - Turning the engine on.
   - A decision with `--accepts` or `--boundary`, and one that replaces or ends a decision of his.
   - Accepting a card (except the lead's decision on an idea about work he commissioned, see Only accepted cards are worked in [Shaping the board](<references/Shaping the board.md>)), or putting an accepted one away (`defer` or `drop`) or reopening it.
   - On an accepted card: lowering its class, changing its kind or tags, changing or removing a `[see]` or `[owner]` criterion, and making it wait after a card that is not accepted.
   - A new tag, and giving a tag a title or criteria, closing, reopening, putting away or bringing back a tag.
   - The table of what is owed outside.
-  - A probe taken off guard. The exceptions: a standing probe a card deliberately changes, or a faulty probe of a card in the worker's own batch, which its worker replaces with a twin in its report (a batch that replaces a probe is reviewed before it lands).
+  - A probe taken off guard, except a twin a worker brings in its report in place of a probe its card changes or that is faulty (that batch is reviewed before it lands).
   - `stop`, `fine`, `close`.
 
   When you need one of these, ask him (`minions ask … --blocks <cards>`) and go on with the rest. Never weaken a test or a check to get green.

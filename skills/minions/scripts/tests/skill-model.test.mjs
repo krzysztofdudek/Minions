@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { SCRIPT, skillPart } from './helpers.mjs';
 import { isOwnerOnlyKey } from '../lib/config.mjs';
+import { COMMANDS } from '../lib/commands.mjs';
 
 const ROOT = path.join(path.dirname(SCRIPT), '..', '..', '..');
 const skill = fs.readFileSync(path.join(path.dirname(SCRIPT), '..', 'SKILL.md'), 'utf8');
@@ -30,12 +31,25 @@ test('the release sequence runs in order: list the release, work, gate, release,
   assert.match(release, /Who leads: the engine's lead, while the engine runs with a `lead` runner; otherwise the console\./);
 });
 
-test('the command table names every command a console uses, consider, pick, narrow, later, rules, plan, filed and engine included', () => {
-  const commands = skillPart('The commands');
-  const table = commands.slice(commands.indexOf('| To | Run |'), commands.indexOf('`minions help <command>`'));
-  for (const command of ['next', 'show', 'list', 'plan', 'rules', 'filed', 'owner', 'later', 'add', 'edit', 'accept', 'consider', 'mark', 'drop', 'defer', 'reopen', 'tag', 'probe', 'pick', 'decide', 'narrow', 'overturn', 'ask', 'answer', 'dispatch', 'run', 'done', 'land', 'pr', 'revert', 'takeover', 'cancel', 'send', 'take', 'review', 'verdict', 'see', 'tick', 'return', 'confirm', 'owed', 'duties', 'duty', 'engine', 'serve', 'hub', 'sync', 'fine', 'stop', 'gate', 'changelog', 'release', 'init', 'set', 'mode', 'config', 'runner', 'doctor', 'close']) {
-    assert.ok(table.includes(`\`${command}`), command);
+test('the commands part names every command the tool lists in help, each in a row with what it does and whose act it is', () => {
+  const part = skillPart('The commands');
+  const rows = part.split('\n').filter((l) => /^\| `/.test(l));
+  for (const [name, spec] of Object.entries(COMMANDS)) {
+    if (spec.hidden) continue;
+    const row = rows.find((l) => l.split(' | ')[0].includes(`\`${name}`));
+    assert.ok(row, name);
+    assert.equal(row.split(' | ').length, 3, `${name}: a row holds the command, what it does and who`);
   }
+});
+
+test('the settings part names every setting the specification lists, and says which keys are free of the owner\'s words', () => {
+  const part = skillPart('The settings');
+  const table = spec.slice(spec.indexOf('| Key | Default | Meaning |'), spec.indexOf('### 4.1'));
+  const keys = [...table.matchAll(/^\| ([^|]+) \|/gm)].flatMap((m) => [...m[1].matchAll(/`([^`]+)`/g)].map((k) => k[1]));
+  assert.ok(keys.length > 50);
+  for (const key of [...keys, 'runner.<role>.stop', 'runner.<role>.settle']) assert.ok(part.includes(`\`${key}\``), key);
+  const intro = part.slice(0, part.indexOf('\n### '));
+  for (const key of ['wip', 'batch.max', 'stale', 'pr.open', 'pr.visit', 'pr.visit.max']) assert.ok(intro.includes(`\`${key}\``), key);
 });
 
 test('the list of what never bends names the six free settings, the same six as the spec, and the code frees exactly those', () => {

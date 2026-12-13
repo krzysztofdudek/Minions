@@ -1,0 +1,113 @@
+# Minions: The settings
+
+A part of the Minions skill. `SKILL.md`, one folder up, is the core: its rules hold here too, and What never bends holds over everything below.
+
+## The settings
+
+`minions config` prints every setting in force. `minions set <key> <value>` changes one, and `none` clears one that has no default. Every key needs the owner's words (`--words "<his words>"`) except the six free ones: `wip`, `batch.max`, `stale`, `pr.open`, `pr.visit`, `pr.visit.max`. When he asks for a change, show him the line you would run and use his words; never set a key of his to get past a refusal. A key the tool no longer has is refused with the reason.
+
+In the keys below, `<name>` is a check's name or the name `repo add` gave a repository, `<role>` is `worker`, `reviewer` or `lead`, `<class>` is `routine`, `standard` or `critical`, and `<difficulty>` is `mechanical`, `ordinary`, `hard` or `hardest`. Times are in minutes unless the line says seconds.
+
+### Where work goes, and who may put it there
+
+| Key | Default | What it changes |
+|---|---|---|
+| `target` | the branch checked out at `init` | The branch work lands on |
+| `target.<name>` | `target` | The branch work lands on in the repository `<name>` |
+| `intake` | `guarded` | Who puts cards into Ready: `guarded` (his own cards, defects a failing command shows in work he asked for, and what a rule of his with `--accepts` lets in), `open` (also every other card filed, except ideas and requirements), `closed` (only his own cards and his `accept`). An idea or a requirement enters only by `accept`, whatever this says |
+| `engine.tags` | none | The tags whose Ready cards the engine and the lead take; a tag reaches the tags under it. With none, nothing goes into work, except a fix for a check that is red on the target |
+
+### Checks and probes
+
+| Key | Default | What it changes |
+|---|---|---|
+| `checks.<name>.cmd` | none | The shell command of a named check, such as `fast` or `full` |
+| `checks.<name>.when` | `landing` for the board's first check, `release` for the others | When the check runs as a gate: `landing` (on the merged result before every landing; red sends the batch back), a number N (on the target's tip after every N landings) or `release` (only at `gate`). Every check runs at the release gate |
+| `checks.<name>.heavy` | `false` | A heavy check is never repeated by a reviewer and may run detached |
+| `checks.<name>.exclusive` | `false` | The check runs alone on this machine |
+| `checks.<name>.retries` | `0` | Reruns after a red result; red then green on one commit marks the run flaky |
+| `checks.<name>.timeout` | `1800` | Seconds before a run is stopped |
+| `checks.<name>.outcomes` | none | How each test's outcome is read after a run: `junit <report file>`, `tap <report file>`, or `command <command>` printing `passed`, `failed` or `skipped`, a space and the test's name, one line per test. The report file is removed once read. Without it a run records no test outcomes, and a requirement cannot be proven by test names |
+| `checks.<name>.only` | none | A command that runs only the tests named to it, with `{tests}` where their names go; used by `run <check> --test "<name>"` |
+| `probes.when` | `5` | When the standing probes run, with the values of `checks.<name>.when`. A batch's own probes and twins run before its landing whatever this says |
+| `probes.recent` | `50` | With `probes.when` a number: how many landings back the sweep looks for the probes to run |
+| `twins.unproven` | none | Tags whose probe twins land without a red run before the fix; GitHub's test run is then their only green, and a reviewer reads them |
+| `land.check`, `land.probes`, `checkpoint.check` | none | The older way of saying when checks and probes run; still read when `checks.<name>.when` and `probes.when` are not set. Set those instead |
+| `shell` | the system's | The shell that runs checks and probes, such as a path to bash on Windows |
+
+### Review
+
+| Key | Default | What it changes |
+|---|---|---|
+| `mode` | `balanced` | The review preset for the three classes: `fast`, `balanced`, `strict`. `minions mode <preset>` sets it |
+| `review.routine`, `review.standard`, `review.critical` | from `mode` | `none`, `checkpoint` (reviewed later with the debt) or `before` (reviewed before it lands); overrides the preset for that class |
+| `review.clears` | `false` | A reviewer may clear a change to a test or a probe in its range with a reason; off, only his `fine` clears it |
+| `checkpoint.cards` | `15` | Landed cards not yet reviewed that start a debt review |
+| `checkpoint.lines` | `2000` | Changed lines not yet reviewed that start a debt review |
+| `checkpoint.look` | `1440` | How long a `[see]` criterion may wait for a look before a debt review starts |
+| `rounds` | `2` | The most review rounds on one batch |
+
+### Landing and delivery
+
+| Key | Default | What it changes |
+|---|---|---|
+| `land.auto` | `true` | The tool lands at report time when the checks allow; with the engine driven on this machine, the engine lands instead |
+| `land.parallel` | `4` | How many probes of one landing run at once |
+| `land.size` | `1048576` | Bytes; a landing that adds or changes a larger file is flagged as a protection change |
+| `deliver` | `local` | How work reaches the target: `local` (the tool moves the target) or `pr` (through pull requests on the remote) |
+| `deliver.<name>` | `deliver` | The same for the repository `<name>`; `none` takes the board's again |
+| `deliver.remote` | `origin` | The remote a board with `deliver pr` fetches from and looks in |
+| `push.branch` | none | The branch on `deliver.remote` the engine pushes the target's tip to after landings, such as `next`, and whose CI it follows; a red CI run files a defect. `main` on the remote moves only at a release |
+| `push.branch.<name>` | `push.branch` | The same for the repository `<name>` |
+| `pr.depth` | `2` | With `deliver pr`, the most batches in one stack of pull requests |
+| `pr.open` | `3` | With `deliver pr`, the most batches waiting for their pull request at once; while that many wait, nothing new is dispatched |
+| `pr.visit` | `30` | Minutes between two visits that look after one pull request |
+| `pr.visit.max` | `240` | The longest gap between visits to a pull request that waits on someone; the gap doubles from `pr.visit` while nothing changes |
+| `pr.status` | none | A command of his that prints a pull request's state as JSON (`gates`, `remarks`, `mergeable`); it gets `MINIONS_PR_URL`, `MINIONS_PR_BRANCH` and `MINIONS_PR_BASE` |
+| `merge.by` | `owner` | Who merges the board's pull requests: `owner`, or `worker` (the worker that stays with it) |
+| `merge.by.<name>` | `owner` | The same for the repository `<name>` |
+
+### Batches and agents
+
+| Key | Default | What it changes |
+|---|---|---|
+| `wip` | `3` | The most open batches at once |
+| `batch.max` | `8` | The most cards the tool proposes for one batch |
+| `attempts` | `3` | How many times a batch may come back to its worker before a lead is called |
+| `takeovers` | `2` | How many times a batch may be taken over; then the engine asks the owner |
+| `stale` | `30` | Minutes without a commit, a change or an event before a batch shows as stale; also how long ideas or cards in consideration wait untouched before a lead takes them |
+| `wait.limit` | `30` | Minutes a wait nobody holds may last before the engine raises a lead on it |
+| `agent.silent` | `60` | Minutes a running agent may go without a sign before it counts as a wait nobody holds |
+| `worktrees` | `<repo parent>/<repo name>.minions/{name}` | Where batch checkouts go, with `{repo}` and `{name}`; the environment variable `MINIONS_WORKTREES` overrides it |
+| `dispatch.bring` | `false` | Every batch is opened for a checkout the platform makes, as `dispatch --bring` |
+| `agents.<role>.<difficulty>` | written by `runner preset` | What to start for a role at a difficulty when a card has no pick: a model and `name=value` options, such as `provider=<id> effort=<level>` |
+| `models.<role>.<class>` | none | The older model table, read only where no `agents` line answers |
+| `budget.agents.day` | none | The most agents the engine starts in one day |
+
+### The runners (how the engine starts agents)
+
+`minions runner preset <t3|t3-workflow> --words "…"` writes these for every role; set one by hand only on his request.
+
+| Key | Default | What it changes |
+|---|---|---|
+| `runner.<role>.cmd` | none | The command the engine starts an agent with |
+| `runner.<role>.output` | `text` | How the agent's output is read: `t3-json` or `text` |
+| `runner.<role>.usage` | `none` | How usage is read; `none` is the only value, since T3 reports no usage |
+| `runner.<role>.timeout` | `7200` | Seconds an agent may run |
+| `runner.<role>.session` | `local` | `local` (a child of the engine, with its environment) or `remote` (in another program's session) |
+| `runner.<role>.limit` | the platform's | A regular expression for what the platform prints when credit or a usage limit ran out |
+| `runner.<role>.stop` | from the preset | The command that stops an agent that lives on in another program, with `{run}` for its run id |
+| `runner.<role>.settle` | from the preset | The command that settles a finished agent's thread once its work is in, with `{thread}` |
+| `credit.pause` | `30` | Minutes the engine waits after an agent hit a credit or usage limit before it tries one again |
+
+### Remotes, a shared record and the decision model
+
+| Key | Default | What it changes |
+|---|---|---|
+| `remote.pause` | `5` | Minutes between tries of a remote that cannot be reached |
+| `remote.timeout` | `60` | Seconds a fetch or push may wait for a remote; `0` sets no limit |
+| `engine.gap` | `5` | Minutes without an engine round that count as a gap; `0` counts none |
+| `sync.push` | `false` | `sync` also pushes a shared record's line; off, it commits and fetches only |
+| `sync.keep` | `30` | Days a picture, run log or probe file of finished work stays on a shared record's line |
+| `sift.cmd` | none | The command that reaches the decision model, which sifts findings, changes, sources and questions and never proves anything; it holds no address and no key (it reads them from its environment) |
+| `sift.timeout` | `120` | Seconds one call of the decision model may take |
