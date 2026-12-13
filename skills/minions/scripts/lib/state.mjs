@@ -2896,6 +2896,8 @@ const HANDLERS = {
       c.mark = e.state === 'open' ? null : e.state;
       if (c.mark) c.carried = null;
       c.markWhy = e.why ?? null;
+      c.markBy = e.by;
+      c.markWords = e.words ?? null;
       c.markAt = e.at;
       c.markN = e.n;
     }
