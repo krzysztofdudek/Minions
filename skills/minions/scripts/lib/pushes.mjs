@@ -6,7 +6,7 @@ import { sortRedTests, fileTestCards, checkCardNeeded, backingCards, unnamedLine
 import { realMs } from './clock.mjs';
 import { cut, short, plural, processCache } from './util.mjs';
 import { compareNos } from './ids.mjs';
-import { expandTemplates } from './ready.mjs';
+import { expandTemplates, readySettings } from './ready.mjs';
 
 const triedAt = processCache();
 const polledAt = processCache();
@@ -21,9 +21,12 @@ export function pushBranch(b, repo = null) {
   return b.config.deliverOf(repo) === 'pr' ? null : b.config.pushBranchOf(repo);
 }
 
-// the command of push.ci answers the CI result of a pushed commit: null when the board names none, and then nothing waits for it and nothing is followed
-function ciCommand(b) {
-  return b.config.get('push.ci') || null;
+// the command of push.ci answers the CI result of a pushed commit: the board's own, else on a GitHub remote the ready one that ships with Minions; null when neither, and then nothing waits for it and nothing is followed
+function ciCommand(b, dir) {
+  const own = b.config.get('push.ci');
+  if (own) return own;
+  const url = dir ? git(dir, ['remote', 'get-url', b.config.get('deliver.remote')], { allowFail: true }) : null;
+  return (url?.ok && readySettings(url.out)?.['push.ci']) || null;
 }
 
 // a tip of the target the record does not show pushed to the branch, or whose last push failed: pushTarget has work for it
@@ -121,7 +124,7 @@ function lastPushed(b, repo, branch) {
 // A push cancels the older run of the branch, so while the CI command cannot answer, the push waits until the CI of the last push has a green or red result.
 function heldBy(ctx, repo, dir, branch) {
   const b = ctx.board();
-  if (!ciCommand(b)) return null;
+  if (!ciCommand(b, dir)) return null;
   const last = lastPushed(b, repo, branch);
   if (!last) return null;
   const key = `${ctx.root}\0${keyOf(repo)}\0${branch}`;
@@ -142,7 +145,7 @@ function heldBy(ctx, repo, dir, branch) {
 // as nothing, means the CI is not followed and the push waits, and the command's first line says why.
 function askCi(ctx, b, dir, push) {
   const env = { ...process.env, ...ctx.env, MINIONS_PUSH_COMMIT: push.commit, MINIONS_PUSH_BRANCH: push.branch, MINIONS_PUSH_REMOTE: push.remote, MINIONS_PUSH_AT: push.at ?? '' };
-  const r = spawnSync(expandTemplates(ciCommand(b)), { cwd: dir, env, shell: b.config.get('shell') || true, encoding: 'utf8', timeout: 120000, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync(expandTemplates(ciCommand(b, dir)), { cwd: dir, env, shell: b.config.get('shell') || true, encoding: 'utf8', timeout: 120000, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
   if (r.error || r.status !== 0) {
     const said = cut(String(r.stderr || '').trim().split('\n')[0] ?? '', 200) || r.error?.message || `ended with ${r.status ?? 'no exit code'}`;
     return { state: r.status === 127 ? 'absent' : 'blind', said };
@@ -376,7 +379,7 @@ export function followCi(ctx, repo) {
   const b = ctx.board();
   const branch = pushBranch(b, repo);
   const dir = branch ? ctx.repoDir(repo, { quiet: true }) : null;
-  if (!dir || !ciCommand(b)) return null;
+  if (!dir || !ciCommand(b, dir)) return null;
   const ended = endedCommits(b, repo, branch);
   const seen = b.cis.get(keyOf(repo));
   const record = (push, ev) => {
@@ -430,7 +433,7 @@ export function followCi(ctx, repo) {
   return null;
 }
 
-export function pushHealth(b, m) {
+export function pushHealth(b, m, dir) {
   const branch = pushBranch(b);
   if (!branch) return null;
   const remote = b.config.get('deliver.remote');
@@ -449,7 +452,7 @@ export function pushHealth(b, m) {
     text = `not pushed to ${where}: ${p.said}`;
   } else {
     text = `${short(p.commit)} pushed to ${where}`;
-    if (ciCommand(b)) {
+    if (ciCommand(b, dir)) {
       const ci = b.events.findLast((e) => e.do === 'ci' && e.commit === p.commit && (e.repo ?? null) === null && e.branch === p.branch) ?? null;
       if (c?.state === 'blind') {
         level = 'warn';
