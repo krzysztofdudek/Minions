@@ -65,7 +65,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `pr.open` | `3` | With `deliver pr`, the most batches waiting for their pull request at once; while that many wait, nothing new is dispatched |
 | `pr.visit` | `30` | Minutes between two visits that look after one pull request |
 | `pr.visit.max` | `240` | The longest gap between visits to a pull request that waits on someone; the gap doubles from `pr.visit` while nothing changes |
-| `pr.status` | none | A command of his that prints a pull request's state as one JSON object, `{"gates": "green\|red\|pending", "remarks": ["<address>", …], "mergeable": true\|false}`; it gets `MINIONS_PR_URL`, `MINIONS_PR_BRANCH` and `MINIONS_PR_BASE` |
+| `pr.status` | none | A command of his that prints a pull request's state as one JSON object, `{"gates": "green\|red\|pending", "remarks": ["<address>", …], "mergeable": true\|false}`; it gets `MINIONS_PR_URL` (the recorded address), `MINIONS_PR_BRANCH` (the batch's branch) and `MINIONS_PR_BASE` (the branch it goes into) |
 | `merge.by` | `owner` | Who merges the board's pull requests: `owner`, or `worker` (the batch's worker, through its visit, once the forge says it can) |
 | `merge.by.<name>` | `owner` | The same for the repository `<name>`; unset it is `owner`, not the board's `merge.by` (unlike `deliver.<name>` and `push.branch.<name>`, which fall back to their board key) |
 
@@ -93,10 +93,10 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | Key | Default | What it changes |
 |---|---|---|
 | `runner.<role>.cmd` | none | The command the engine starts an agent with |
-| `runner.<role>.output` | `text` | How the agent's output is read: `t3-json` or `text` |
+| `runner.<role>.output` | `text` | How the agent's output is read for the agent's log that people see: `t3-json` (T3's own JSON lines, which the T3 presets write) or `text` (shown as it is) |
 | `runner.<role>.usage` | `none` | How usage is read; `none` is the only value, since T3 reports no usage |
 | `runner.<role>.timeout` | `7200` | Seconds an agent may run |
-| `runner.<role>.session` | `local` | `local` (a child of the engine, with its environment) or `remote` (the agent lives in another program's session, such as a T3 thread, and gets none of the engine's environment); `runner preset` sets it |
+| `runner.<role>.session` | `local` | `local` (the runner's command runs as a child of the engine, with its environment; the T3 presets still start the agent in T3 from there) or `remote` (the agent lives in another program's session, such as a T3 thread, and gets none of the engine's environment); `runner preset` sets it |
 | `runner.<role>.limit` | the platform's | A regular expression for what the platform prints when credit or a usage limit ran out |
 | `runner.<role>.stop` | from the preset | The command that stops an agent that lives on in another program, with `{run}` for its run id |
 | `runner.<role>.settle` | from the preset | The command that settles a finished agent's thread once its work is in, with `{thread}` |

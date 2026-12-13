@@ -13,7 +13,7 @@ A message of his shaped `<name>: <answer>` is his answer to that thing. Record i
 | `Q31: 2` | `answer Q31 --pick 2` (the text is option 2's) |
 | `Q31: <his own words>` | `answer Q31 "<his words>"`, with `--pick <n>` when you know the option he chose |
 | `<name>: later` · `<name>: now` | `later <name>` · `later <name> --back` |
-| `156: tick` · `156: back <what is wrong>` (a tick) | `tick 156` · `return 156`; when the tick also waits as a question (one `owner` lists with that card's number, because a lead wrote it up for him), answer that question with the same words too |
+| `156: tick` · `156: back <what is wrong>` (a tick) | `tick 156` · `return 156`; when the tick also waits as a question (one `owner` lists with that card's number, because a lead wrote it up for him), answer that question with the same words too: `answer Q<n> "<his words>" --words "…"` |
 | `157: accept` · `157: put away` · `157: drop` (an idea) | `accept 157` · `defer 157` · `drop 157` |
 | `C1: yes` · `C1: drop` · `C1: later` (a change above) | `change apply C1` · `change drop C1` · `later C1` |
 | `X1: yes` · `X1: drop` (a proposed pruning) | `prune X1` · `prune drop X1 --why "<his reason, or: dropped at his word>"` |
@@ -25,7 +25,7 @@ A pull request he merges where it is hosted. The page lists what was answered to
 
 ## Reading an answer against its default
 
-When he answers in his own words and the tool cannot read whether the answer keeps the question's default (for instance he wrote in another language), the default stays in force until you read it, with his words: `minions answer Q<n> --read keeps --note "…" --words "<his message>"` sends nothing back, `--read against …` holds the work built under the default and prints the line that files what must be undone. The lead may read it without words.
+When he answers in his own words and the tool cannot read whether the answer keeps the question's default (for instance he wrote in another language), the default stays in force until you read it, with his words: `minions answer Q<n> --read keeps --note "…" --words "<his message>"` sends nothing back, `--read against …` holds the work built under the default and prints the line that files what must be undone. The lead (you, while the engine is off) may read it without words.
 
 ## Questions that wait for you, not him
 
