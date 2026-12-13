@@ -35,7 +35,7 @@ test('an open batch whose checkout changes a file the target has changed is told
   assert.doesNotMatch(check(e, one), /catch up/);
   assert.doesNotMatch(brief(e, 1, one), /## Catch up first/);
   assert.match(report(e, 2, two), /B2 landed at /);
-  assert.match(check(e, one), /^B1 main changed shared\.txt, which this checkout changes too: merge main into your branch \(git merge main\), resolve what conflicts/m);
+  assert.match(check(e, one), /^B1 main changed shared\.txt, which this checkout changes too: merge main into your branch to catch up \(git merge main\), resolve what conflicts/m);
   assert.match(brief(e, 1, one), /^## Catch up first\nmain changed shared\.txt, which this checkout changes too: merge main into your branch/m);
   assert.doesNotMatch(check(e, three), /catch up/);
   assert.doesNotMatch(brief(e, 3, three), /## Catch up first/);
@@ -80,7 +80,7 @@ test('a batch that reports after the target changed a file it changes is told to
   const two = open(e, 2, 'shared.txt', 'two\n');
   assert.match(report(e, 2, two), /B2 landed at /);
   const before = git(one, 'rev-parse', 'HEAD');
-  assert.match(report(e, 1, one), /^B1 main changed shared\.txt, which this checkout changes too: merge main into your branch \(git merge main\), resolve what conflicts without leaving conflict markers, commit, and report again\. Catching up is not an attempt\.$/m);
+  assert.match(report(e, 1, one), /^B1 main changed shared\.txt, which this checkout changes too: merge main into your branch to catch up \(git merge main\), resolve what conflicts without leaving conflict markers, commit, and report again\. Catching up is not an attempt\.$/m);
   assert.equal(state(e, 1), 'open');
   assert.equal(of(e, 'batch.report').length, 1);
   assert.deepEqual(of(e, 'batch.mark').map((m) => m.tip), [before]);

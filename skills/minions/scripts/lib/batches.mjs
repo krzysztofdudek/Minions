@@ -1682,7 +1682,7 @@ export function catchUpOf(ctx, batch) {
 }
 
 export function catchUpText(ctx, batch, c, then = 'keep working on your cards') {
-  return `${c.target} changed ${filesShown(c.files)}, which this checkout changes too: merge ${c.target} into your branch (git merge ${c.target}), resolve what conflicts without leaving conflict markers, commit, and ${then}. Catching up is not an attempt.`;
+  return `${c.target} changed ${filesShown(c.files)}, which this checkout changes too: merge ${c.target} into your branch to catch up (git merge ${c.target}), resolve what conflicts without leaving conflict markers, commit, and ${then}. Catching up is not an attempt.`;
 }
 
 // Asked at the report: after a landing the target holds every tip. Work done in place, or merged before its report, is on the target too, so a commit there is left out only when the record shows that another batch brought it.
