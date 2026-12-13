@@ -212,9 +212,10 @@ export function dropKeptRef(dir, loop, name) {
   for (const ref of [keepRef(loop, name), `refs/minions/${loop}/${name}`]) git(dir, ['update-ref', '-d', ref], { allowFail: true });
 }
 
+// The git folder of a main checkout belongs to the repository: a pointer there would stay after the board is gone, so only a linked worktree's own folder takes one.
 export function writeRootPointer(worktree, root) {
   const gd = gitDir(worktree);
-  if (gd) fs.writeFileSync(path.join(gd, 'minions-root'), root + '\n');
+  if (gd && !samePath(gd, commonDir(worktree))) fs.writeFileSync(path.join(gd, 'minions-root'), root + '\n');
 }
 
 export function readRootPointer(dir) {
