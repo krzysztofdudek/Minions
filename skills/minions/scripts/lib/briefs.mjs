@@ -14,7 +14,8 @@ import { decisionLine, withheldWaits, unphrasedSentences } from './views.mjs';
 import { phraseHow } from './phrases.mjs';
 import { tagArg } from './tags.mjs';
 import { changesOfCard, partText } from './changes.mjs';
-import { changeParts } from './state.mjs';
+import { changeParts, partBase, readAgainText } from './state.mjs';
+import { textOf, leaves, alters } from './rebase.mjs';
 import { reviewerRuns, stallText, staleByHand } from './engine.mjs';
 import { cut, short, plural, Refusal, quote } from './util.mjs';
 import { inboxPath } from './input.mjs';
@@ -48,6 +49,52 @@ function comingRules(b, cards) {
       if (seen.has(ch.id)) continue;
       seen.add(ch.id);
       for (const p of changeParts(ch).filter((x) => ['rule', 'narrow', 'prune'].includes(x.what))) out.push(`- C${ch.no}, which cards ${ch.cards.map((id) => b.cards.get(id)?.no).join(' ')} build: ${partText(b, p)}. Build to it as it will be; it holds for every other card only once C${ch.no} comes into force`);
+    }
+  }
+  return out;
+}
+
+function textLines(t, pad) {
+  return [`${pad}title: ${t.title}`, ...(t.plain ? [`${pad}for the owner: ${t.plain}`] : []), ...t.criteria.map((c, i) => `${pad}${i + 1}. [${c.by}${c.by === 'run' && c.check ? `:${c.check}` : ''}] ${c.text}`), ...(t.doc ? [`${pad}and its document (${t.doc.split('\n').length} lines)`] : [])];
+}
+
+function altersText(base, set) {
+  const a = alters(base, set);
+  const added = (set.criteria ?? []).filter((c) => !(base.criteria ?? []).some((x) => x.text === c.text && x.by === c.by && (x.check ?? null) === (c.check ?? null)));
+  const names = { title: 'the title', plain: 'the plain line', doc: 'the document' };
+  return [...a.keys.map((k) => `changes ${names[k]}`), ...a.criteria.map((c) => `takes away or rewrites "${cut(c.text, 80)}"`), ...added.map((c) => `adds "${cut(c.text, 80)}"`)].join('; ') || 'changes nothing of the text';
+}
+
+// A worker whose card builds a change is told three texts of each requirement it changes: the one in force, which reviewers, proofs and findings read
+// until the change comes into force; the changes on their way ahead of its own; and the text its own leaves.
+function changeTexts(b, cards) {
+  const out = [];
+  const seen = new Set();
+  for (const c of cards) {
+    for (const ch of changesOfCard(b, c)) {
+      if (seen.has(ch.id)) continue;
+      seen.add(ch.id);
+      const nos = ch.cards.map((id) => b.cards.get(id)?.no).join(' ');
+      for (const p of changeParts(ch).filter((x) => x.what === 'edit' || x.what === 'new')) {
+        const req = b.cards.get(p.on);
+        if (!req) continue;
+        out.push(`- requirement ${req.no} · ${req.title}: C${ch.no}, which cards ${nos} build, ${p.what === 'new' ? 'brings it' : 'changes it'}${ch.readAgain?.length ? `. It is to be read again: ${readAgainText(ch)}` : ''}.`);
+        if (p.what === 'new') {
+          out.push('  In force now: nothing, it is a new requirement.', '  Changes on their way ahead of yours: none.', '  Yours leaves:', ...textLines(textOf(req), '    '));
+          continue;
+        }
+        const base = partBase(req, p) ?? textOf(req);
+        out.push('  In force now, and what reviewers, proofs and findings read until your change comes into force:', ...textLines(textOf(req), '    '));
+        const ahead = b.onItsWay(req).filter((w) => w.ch.id !== ch.id && w.ch.no < ch.no && (w.part.what === 'edit' || w.part.what === 'retire'));
+        if (!ahead.length) out.push('  Changes on their way ahead of yours: none.');
+        else out.push('  Changes on their way ahead of yours:', ...ahead.map((w) => {
+          if (w.part.what === 'retire') return `    C${w.ch.no} retires it.`;
+          const wb = partBase(req, w.part) ?? textOf(req);
+          const how = p.after === w.ch.id ? 'yours is written onto the text it leaves, and comes into force after it' : 'it changes other parts than yours: whichever comes into force first, the other is rewritten on its text';
+          return `    C${w.ch.no} ${altersText(wb, w.part.set ?? {})}; ${how}.`;
+        }));
+        out.push(`  Yours leaves${p.after ? `, written onto the text C${b.changes.get(p.after)?.no} leaves` : ''}:`, ...textLines(leaves(base, p.set ?? {}), '    '));
+      }
     }
   }
   return out;
@@ -351,7 +398,7 @@ export function workerBrief(ctx, batch) {
   const takenFromMarkers = batch.state === 'open' && b.markersWaiting(batch);
   if ((batch.state === 'back' || batch.state === 'open') && batch.lastBack) {
     const since = batch.reports.at(-1)?.n ?? 0;
-    const noted = (kind) => kind === 'criteria' || kind === 'wording';
+    const noted = (kind) => kind === 'criteria' || kind === 'wording' || kind === 'readagain';
     const f = noted(batch.lastBack.kind) ? [...batch.backList].reverse().find((x) => !noted(x.kind) && x.n > since) : batch.lastBack;
     const back = [];
     if (f?.kind === 'changes') {
@@ -375,6 +422,7 @@ export function workerBrief(ctx, batch) {
       else back.push(`- ${backReason(b, batch)}`);
     }
     for (const c of criteriaChanged(batch).values()) back.push(`- ${c.detail}: its criteria under Cards are what holds now. Build what they ask, commit, and report the card with "criteria": how the work meets each of them now, also when nothing new had to be built`);
+    for (const x of batch.fails.filter((y) => y.kind === 'readagain' && y.n > since && batch.active.includes(y.card))) back.push(`- ${x.detail}. Its text under "Texts of the requirements your change changes" may change once it is written again: build what your card's own criteria ask, say in the report what depends on that text, and report as usual`);
     for (const w of wordingChanged(batch).values()) back.push(`- ${w.detail}. Build what its title and why ask under Cards, commit, and report the card with "wording": how the work meets them now, also when nothing new had to be built`);
     section(out, 'What came back', back);
   }
@@ -384,6 +432,7 @@ export function workerBrief(ctx, batch) {
   section(out, 'What it stands on', standsOnLines(ctx, batch));
   section(out, 'Rules in force for you', dec.rules);
   section(out, 'Rules as your change will make them', comingRules(b, cards));
+  section(out, 'Texts of the requirements your change changes', changeTexts(b, cards));
   pruningSection(out, b, cards);
   runningChoices(out, b, cards);
   const areas = [...new Set(cards.map((c) => c.area).filter(Boolean))];

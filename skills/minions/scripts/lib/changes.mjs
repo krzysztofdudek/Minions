@@ -1,8 +1,9 @@
 import { NEXT } from './store.mjs';
 import { parseArgs } from './args.mjs';
 import { Ctx } from './context.mjs';
-import { criterionText, parseCards } from './input.mjs';
-import { agreedText, OWN_TESTS, changeCards, changeAgreed, changeParts, partOn } from './state.mjs';
+import { criterionText, parseCards, parseCriteria } from './input.mjs';
+import { agreedText, OWN_TESTS, changeCards, changeAgreed, changeParts, partOn, partBase, readsAgain, readAgainText } from './state.mjs';
+import { textOf, leaves, sameText, meets, alters } from './rebase.mjs';
 import { Refusal, UsageError, hasWords, cut, plural, localDay, lineDiff } from './util.mjs';
 import * as B from './cmd-board.mjs';
 import * as R from './requirements.mjs';
@@ -124,6 +125,58 @@ function nextLine(ctx, ch) {
   return `next: if it alters nothing the owner gets, the session applies it: ${ctx.cmd(`change apply ${label} --note "<why it alters nothing he gets>"`)}; any other change is one question to him with what it touches, applied on his yes: ${his}; or ${drop}`;
 }
 
+// the changes on their way to be read again, each by the requirement and the write that marked it
+export function readingAgainKeys(b) {
+  const out = new Set();
+  for (const id of b.travelling) {
+    const ch = b.changes.get(id);
+    for (const x of ch?.readAgain ?? []) out.add(`${ch.id}:${x.on}:${x.n}`);
+  }
+  return out;
+}
+
+// A change marked to be read again holds its cards not started, by itself; the workers of its cards in work are told in this write, and sent back
+export function tellReadAgain(ctx, before) {
+  const b = ctx.board();
+  const events = [];
+  const lines = [];
+  for (const id of b.travelling) {
+    const ch = b.changes.get(id);
+    if (!ch || ch.dropped || ch.inForce) continue;
+    const fresh = (ch.readAgain ?? []).filter((x) => !before.has(`${ch.id}:${x.on}:${x.n}`));
+    if (!fresh.length) continue;
+    const { live } = changeCards(b, ch);
+    const held = live.filter((c) => !c.landed && !c.done && !b.inOpenBatch(c));
+    const working = live.filter((c) => b.inOpenBatch(c));
+    const req = b.cards.get(fresh[0].on);
+    lines.push(`C${ch.no} is to be read again: ${readAgainText(ch)}; it does not come into force until it is written again${held.length ? `, and its cards not started are held (${nosOf(held)})` : ''}${working.length ? `; the workers of cards ${nosOf(working)} are told, and their batches go back to them` : ''}; write it again on the text it stands on: ${ctx.cmd(`edit ${req?.no} --replace-c "<each criterion as it will read>" --in C${ch.no}`)}, or drop it: ${ctx.cmd(`change drop C${ch.no} --why "…"`)}`);
+    for (const c of working) events.push({ do: 'batch.fail', batch: b.batchOf(c).id, kind: 'readagain', card: c.id, detail: `C${ch.no}, which card ${c.no} builds, is to be read again: ${readAgainText(ch)}` });
+  }
+  if (events.length) ctx.append(events);
+  return lines;
+}
+
+// a part to be read again is written anew on the text in force, or with --onto on the text a change before it leaves
+export function rewritePart(ctx, ch, req, set) {
+  const b = ctx.board();
+  const label = `C${ch.no}`;
+  if (!ctx.isOwner && !ctx.isSession && ctx.who.by !== ch.by) throw new Refusal(`${label} was filed by ${ch.by}: it, the session or the owner writes it again; ${NONE}`, ctx.cmd(`show ${label}`));
+  const { base, after } = writtenOn(ctx, req);
+  if (after?.id === ch.id || (after && standsOn(b, req, after, ch))) throw new Refusal(`${label} cannot be written onto its own text, or onto a change written onto it; ${NONE}`, ctx.retry('', { drop: ['onto'] }));
+  const onto = ontoSet(ctx, set, base);
+  if (sameText(leaves(base, onto), base)) throw new Refusal(`the text changes nothing of requirement ${req.no}${after ? ` as C${after.no} leaves it` : ''}: ${label} would change nothing, so drop it instead; ${NONE}`, ctx.cmd(`change drop ${label} --why "…"`));
+  refuseMeeting(ctx, req, base, onto, after, ch);
+  const agreed = changeAgreed(b, ch);
+  const before = readingAgainKeys(b);
+  ctx.append([{ do: 'change.rewrite', change: ch.id, on: req.id, set: onto, base: agreedText(base), baseParts: base, ...(after ? { after: after.id } : {}) }]);
+  const nb = ctx.board();
+  const now = nb.changes.get(ch.id);
+  ctx.out(`${label} written again on ${after ? `the text C${after.no} leaves` : 'the text in force'} of requirement ${req.no}: ${now.readAgain?.length ? `it is still to be read again: ${readAgainText(now)}` : 'it is no longer to be read again, and its cards are no longer held'}`);
+  if (agreed && !changeAgreed(nb, now)) ctx.out(`its text changed after the owner agreed it: it waits for his yes again: ${ctx.cmd(`change agree ${label} --words "<his exact words>"`)}`);
+  rewriteLines(nb, now, 'rewrite').forEach((l) => ctx.out(l));
+  tellReadAgain(ctx, before).forEach((l) => ctx.out(l));
+}
+
 const PART = { title: 'title', plain: 'plain line', criteria: 'criteria', doc: 'document', why: 'why' };
 
 export function partsText(keys) {
@@ -131,10 +184,10 @@ export function partsText(keys) {
   return named.length > 1 ? `${named.slice(0, -1).join(', ')} and ${named.at(-1)}` : named[0];
 }
 
-export function proposeChange(ctx, { what, on, set, base, argv, rules, scope, owner, summary, cards, also = [] }) {
+export function proposeChange(ctx, { what, on, set, base, baseParts, after, argv, rules, scope, owner, summary, cards, also = [] }) {
   const b = ctx.board();
   const t = touchOf(b, { what, on, rules, scope });
-  const [e] = ctx.append([{ do: 'change', no: NEXT, what, on, set, base, argv, summary, touched: touchJson(b, t).counts, ...(rules?.length ? { rules } : {}), ...(scope?.length ? { scope } : {}), ...(owner ? { owner: true } : {}), ...(cards?.length ? { cards } : {}) }, ...also]);
+  const [e] = ctx.append([{ do: 'change', no: NEXT, what, on, set, base, ...(baseParts ? { baseParts } : {}), ...(after ? { after } : {}), argv, summary, touched: touchJson(b, t).counts, ...(rules?.length ? { rules } : {}), ...(scope?.length ? { scope } : {}), ...(owner ? { owner: true } : {}), ...(cards?.length ? { cards } : {}) }, ...also]);
   const nb = ctx.board();
   const ch = nb.changes.get(e.id);
   if (ch.travels) ctx.out(`C${ch.no} filed: ${summary}, ${travelsWith(nb, ch)}. ${FORCE_TEXT}; the earlier text holds meanwhile, and it is what reviewers, proofs and findings read`);
@@ -152,6 +205,88 @@ export const FORCE_TEXT = 'It comes into force by itself, in the write after whi
 
 const nosOf = (cards) => cards.map((c) => c.no).join(' ');
 
+// --onto C<n>: the change on its way whose text a new change of the same requirement is written on; without it, the text in force
+export function writtenOn(ctx, req) {
+  const b = ctx.board();
+  if (!ctx.args.has('onto')) return { base: textOf(req), after: null };
+  const raw = ctx.args.get('onto');
+  if (raw == null || raw === true || !/^C\d+$/i.test(String(raw).trim())) throw new UsageError('--onto names the change on its way whose text this one is written on: C<n>', ctx.retry('--onto C<n>', { drop: ['onto'] }));
+  const ch = ctx.resolve(String(raw).trim(), ['change']);
+  const label = `C${ch.no}`;
+  const p = ch.travels && !ch.dropped && !ch.inForce && !ch.applied ? partOn(ch, req) : null;
+  if (p?.what !== 'edit') throw new Refusal(`${label} is no change on its way to the text of requirement ${req.no}: a change is written onto the text another leaves only on the same requirement, while that one is on its way; ${NONE}`, ctx.cmd(`show ${req.no}`));
+  if (readsAgain(ch, req.id)) throw new Refusal(`${label} is to be read again (${readAgainText(ch)}): nothing is written onto its text until it is written again; ${NONE}`, ctx.cmd(`show ${label}`));
+  const base = partBase(req, p);
+  if (!base) throw new Refusal(`${label} was filed before the tool kept the text it is written on, and requirement ${req.no} has changed since: write this change on the text in force once ${label} comes into force or drops; ${NONE}`, ctx.cmd(`show ${label}`));
+  return { base: leaves(base, p.set), after: ch };
+}
+
+// what --add-c adds is added to the text the change is written on
+export function ontoSet(ctx, set, base) {
+  const a = ctx.args;
+  if (!a.has('onto') || !a.has('add-c') || a.has('replace-c') || a.has('c')) return set;
+  const b = ctx.board();
+  const added = parseCriteria(ctx, a.all('add-c'), b.config.landCheck()).filter((c) => !base.criteria.some((old) => old.text === c.text && old.by === c.by && (old.check ?? null) === (c.check ?? null)));
+  const out = { ...set };
+  if (added.length) out.criteria = [...base.criteria, ...added];
+  else delete out.criteria;
+  return out;
+}
+
+const PART_NAMES = { title: 'the title', plain: 'the plain line', doc: 'the document' };
+
+function meetText(m) {
+  return [...m.keys.map((k) => PART_NAMES[k]), ...m.criteria.map((c) => `the criterion "${cut(criterionText(c), 60)}"`)].join(' and ') || 'the whole requirement';
+}
+
+// whether a change on its way is written, through the changes between, onto the text another leaves
+export function standsOn(b, req, ch, other) {
+  const seen = new Set();
+  for (let id = partOn(ch, req)?.after; id && !seen.has(id); id = partOn(b.changes.get(id), req)?.after) {
+    if (id === other.id) return true;
+    seen.add(id);
+  }
+  return false;
+}
+
+// the change on its way a part is written onto, through the changes between, ending at one in force or at the text in force
+export function standsOnText(b, req, p) {
+  const x = p.after ? b.changes.get(p.after) : null;
+  if (!x) return 'the text in force';
+  return x.inForce ? `the text in force, which C${x.no} brought` : `the text C${x.no} leaves`;
+}
+
+// A change of a requirement may not meet a change on its way to it, at the same part or criterion, unless it is written onto the text that one
+// leaves: then it comes into force after it. Changes that meet nothing pass each other and come into force in either order.
+export function refuseMeeting(ctx, req, base, set, after, self = null) {
+  const b = ctx.board();
+  const chain = new Set();
+  for (let x = after; x && !chain.has(x.id);) {
+    chain.add(x.id);
+    const next = partOn(x, req)?.after;
+    x = next ? b.changes.get(next) : null;
+  }
+  const met = [];
+  for (const w of b.onItsWay(req)) {
+    if (w.ch.id === self?.id || chain.has(w.ch.id) || (self && standsOn(b, req, w.ch, self))) continue;
+    if (w.part.what === 'retire') {
+      met.push({ ch: w.ch, text: 'the whole requirement, which it retires' });
+      continue;
+    }
+    if (w.part.what !== 'edit') continue;
+    const wb = partBase(req, w.part);
+    const m = wb ? meets(base, set, wb, w.part.set ?? {}) : { keys: [], criteria: [] };
+    if (m) met.push({ ch: w.ch, text: meetText(m) });
+  }
+  if (!met.length) return;
+  const last = met.at(-1);
+  const retire = met.find((x) => x.text.endsWith('which it retires'));
+  const others = met.slice(0, -1).map((x) => `C${x.ch.no}`);
+  if (retire) throw new Refusal(`C${retire.ch.no} is on its way to requirement ${req.no} and retires it: a change of its text waits until that one comes into force or drops; ${NONE}`, ctx.cmd(`show C${retire.ch.no}`));
+  throw new Refusal(`C${last.ch.no} is on its way to requirement ${req.no} and changes ${last.text} too${others.length ? `, and so ${others.length > 1 ? 'do' : 'does'} ${others.join(' ')}` : ''}: a change on the same criterion is written onto the text C${last.ch.no} will leave, and comes into force after it; ${NONE}`,
+    `do: ${ctx.retry(`--onto C${last.ch.no}`, { drop: ['onto'] })}; ${ctx.cmd(`show C${last.ch.no}`)} gives the text it leaves`);
+}
+
 export function travelsWith(b, ch) {
   const { live } = changeCards(b, ch);
   return `travelling with card${live.length === 1 ? '' : 's'} ${nosOf(live) || '(none left)'}`;
@@ -167,8 +302,44 @@ export function travelState(b, ch) {
   const parts = [`${landed.length} of ${live.length} card${live.length === 1 ? '' : 's'} landed${landed.length < live.length ? ` (waits for ${nosOf(live.filter((c) => !landed.includes(c)))})` : ''}`];
   parts.push(ch.cut ? 'cutting finished' : 'cutting not finished');
   if (!agreed) parts.push(ch.what === 'new' ? `waits for the owner's yes on requirement ${req?.no}` : "waits for the owner's yes");
+  const first = waitsFor(b, ch);
+  if (first.length) parts.push(`comes into force after ${first.map((x) => `C${x.no}`).join(' ')}`);
+  if (ch.readAgain?.length) parts.push('to be read again: it does not come into force until it is written again');
   if (ch.settle?.way === 'revert') parts.push(`the owner dropped card ${ch.settle.cards.map((id) => b.cards.get(id)?.no).join(' ')} and chose to revert what landed: it never comes into force, and it drops once its landed parts are reverted`);
   return `on its way: ${parts.join(', ')}`;
+}
+
+// the changes on their way a change is written onto, which come into force before it
+export function waitsFor(b, ch) {
+  return [...new Set(changeParts(ch).filter((p) => p.what === 'edit' && p.after).map((p) => b.changes.get(p.after)))].filter((x) => x && !x.dropped && !x.applied && !x.inForce);
+}
+
+const REWRITTEN = { force: (x) => `C${x} came into force first`, drop: (x) => `C${x}, which it was written onto, was dropped`, revert: (x) => `C${x} was taken out of force`, rewrite: (x) => `C${x}, which it is written onto, was written again`, edit: () => 'the text in force was edited', apply: (x) => `C${x} was applied to the text in force`, hand: () => 'it was written again by hand' };
+
+// how a change stands to the others on their way to the same requirements: what it is written onto, what is written onto it, how it was rewritten
+export function orderLines(ctx, b, ch) {
+  const out = [];
+  for (const p of changeParts(ch).filter((x) => x.what === 'edit')) {
+    const req = b.cards.get(p.on);
+    if (!req) continue;
+    const prev = p.after ? b.changes.get(p.after) : null;
+    if (prev && !prev.dropped) out.push(prev.inForce ? `written onto the text of requirement ${req.no} that C${prev.no} brought into force: if C${prev.no} is taken out of force, it is rewritten on the text in force when that is clean, and otherwise it is to be read again` : `written onto the text of requirement ${req.no} that C${prev.no} leaves: it comes into force after C${prev.no}; if C${prev.no} is dropped or taken out of force, it is rewritten on the text in force when that is clean, and otherwise it is to be read again`);
+    const later = b.onItsWay(req).filter((w) => w.ch.id !== ch.id && w.part.what === 'edit' && w.part.after === ch.id);
+    if (later.length && !ch.inForce && !ch.dropped) out.push(`written onto the text of requirement ${req.no} it leaves: ${later.map((w) => `C${w.ch.no}`).join(' ')}, which come${later.length === 1 ? 's' : ''} into force after it`);
+  }
+  for (const r of ch.rewrites) {
+    const req = b.cards.get(r.on);
+    const byNo = r.cause === 'hand' ? null : b.changes.get(r.by)?.no;
+    const was = r.was.baseParts ? leaves(r.was.baseParts, r.was.set) : null;
+    const now = r.baseParts ? leaves(r.baseParts, r.set) : null;
+    out.push(`rewritten on ${localDay(r.at)} on the text of requirement ${req?.no} it then stood on, as ${(REWRITTEN[r.cause] ?? REWRITTEN.edit)(byNo)}${r.cause === 'hand' ? ` (by ${r.by})` : ''}`);
+    if (was && now) out.push(...lineDiff(agreedText(was), agreedText(now)).slice(0, 20).map((l) => `  ${l}`));
+  }
+  if (ch.readAgain?.length && !ch.dropped && !ch.inForce) {
+    const req = b.cards.get(ch.readAgain[0].on);
+    out.push(`to be read again: ${readAgainText(ch)}; it does not come into force, its cards not started are held, and the workers of those in work were told; write it again on the text it stands on: ${ctx.cmd(`edit ${req?.no} --replace-c "<each criterion as it will read>" --in C${ch.no}`)} (with --onto C<n> onto a change before it), or ${ctx.cmd(`change drop C${ch.no} --why "…"`)}`);
+  }
+  return out;
 }
 
 // what a change in force did: one requirement reads its text, or each of its parts holds
@@ -337,8 +508,9 @@ function stateText(ch, b = null) {
 function editDiff(b, ch) {
   const card = b.cards.get(ch.on);
   if (!card || !ch.set) return [];
-  const after = { ...card, ...ch.set, criteria: ch.set.criteria ?? card.criteria };
-  return lineDiff(ch.base ?? agreedText(card), agreedText(after));
+  const from = ch.baseParts ?? (ch.base == null ? textOf(card) : null);
+  if (!from) return lineDiff(ch.base, agreedText({ ...card, ...ch.set, criteria: ch.set.criteria ?? card.criteria }));
+  return lineDiff(agreedText(from), agreedText(leaves(from, ch.set)));
 }
 
 export function changeLines(ctx, ch) {
@@ -346,6 +518,7 @@ export function changeLines(ctx, ch) {
   const out = [`C${ch.no} · a change ${ch.travels ? `that travels with cards: ${ch.summary}, ${travelsWith(b, ch)}` : `above: ${ch.summary}`}`];
   out.push(`by ${ch.by}${ch.words ? ` ("${ch.words}")` : ''} on ${localDay(ch.at)}`);
   out.push(stateText(ch, b));
+  if (ch.travels) out.push(...orderLines(ctx, b, ch));
   const parts = changeParts(ch);
   if (parts.length > 1) out.push(`its ${parts.length} parts, which turn together in the write that brings it into force:`, ...parts.map((p, i) => `  ${i + 1}. ${partText(b, p)}`));
   if (ch.travels) {
@@ -375,6 +548,9 @@ function travelJson(b, ch) {
     inForce: ch.inForce ? { at: ch.inForce.at, by: ch.inForce.by } : null,
     outs: ch.outs.map((o) => ({ in: o.at, out: o.out.at, batch: `B${b.batches.get(o.out.batch)?.no}` })),
     settle: ch.settle ? { way: ch.settle.way, cards: ch.settle.cards.map((id) => b.cards.get(id)?.no), by: ch.settle.by, words: ch.settle.words } : null,
+    after: waitsFor(b, ch).map((x) => `C${x.no}`),
+    rewrites: ch.rewrites.map((r) => ({ requirement: b.cards.get(r.on)?.no ?? null, cause: r.cause, by: r.cause === 'hand' ? r.by : r.by ? `C${b.changes.get(r.by)?.no}` : null, at: r.at })),
+    readAgain: (ch.readAgain ?? []).map((x) => ({ requirement: x.onNo, cause: x.cause, by: x.byNo ? `C${x.byNo}` : null, at: x.at })),
   };
 }
 
@@ -385,7 +561,7 @@ export function changeJson(b, ch) {
     on: ch.what === 'lift' ? b.label(ch.on) : ch.on?.startsWith?.('tag:') ? { tag: ch.on.slice(4) } : ch.on ? { card: b.cards.get(ch.on)?.no ?? null } : null,
     rules: (ch.rules ?? []).map((id) => b.label(id)),
     state: ch.applied ? 'applied' : ch.dropped ? 'dropped' : ch.inForce ? 'in force' : ch.travels && changeAgreed(b, ch) ? 'on its way' : 'proposed',
-    ...(ch.travels ? { travels: travelJson(b, ch), parts: changeParts(ch).map((p) => ({ what: p.what, ...(p.on ? { requirement: b.cards.get(p.on)?.no ?? null } : {}), ...(p.into ? { into: p.into.map((id) => b.cards.get(id)?.no ?? null) } : {}), ...(p.decision ? { rule: b.label(p.decision) } : {}), ...(p.pruning ? { pruning: b.label(p.pruning) } : {}), text: partText(b, p) })) } : {}),
+    ...(ch.travels ? { travels: travelJson(b, ch), parts: changeParts(ch).map((p) => ({ what: p.what, ...(p.on ? { requirement: b.cards.get(p.on)?.no ?? null } : {}), ...(p.after ? { onto: `C${b.changes.get(p.after)?.no}` } : {}), ...(p.into ? { into: p.into.map((id) => b.cards.get(id)?.no ?? null) } : {}), ...(p.decision ? { rule: b.label(p.decision) } : {}), ...(p.pruning ? { pruning: b.label(p.pruning) } : {}), text: partText(b, p) })) } : {}),
     applied: ch.applied, dropped: ch.dropped,
     owner: !keepable(ch),
     diff: ch.what === 'edit' ? editDiff(b, ch) : null,
@@ -428,15 +604,44 @@ function applyEdit(ctx, ch, keeps) {
   if (ch.base != null && agreedText(card) !== ch.base) throw new Refusal(`requirement ${card.no} changed since C${ch.no} was proposed: applied now, it would undo that change without a word; ${NONE}`, `do: drop it and propose the change again on the text as it reads now: ${ctx.cmd(`change drop C${ch.no} --why "requirement ${card.no} changed since"`)}`);
   const staleBefore = new Set(below(b, card).filter((c) => b.suspended(c)).map((c) => c.id));
   const carriedBelow = b.dropsCarriedCriteria(card, ch.set);
-  ctx.append([{ do: 'card.edit', card: card.id, set: ch.set, change: ch.id, tests: OWN_TESTS, ...(keeps ? { keeps: true } : {}), ...(carriedBelow ? { carriedBelow: true } : {}) }]);
+  const untouched = untouchedUnder(b, ch, card);
+  ctx.append([{ do: 'card.edit', card: card.id, set: ch.set, change: ch.id, tests: OWN_TESTS, ...(keeps ? { keeps: true } : {}), ...(carriedBelow ? { carriedBelow: true } : {}), ...(untouched.length ? { untouched } : {}) }]);
   const follow = 'title' in ch.set ? B.followTitle(ctx, card.title, card.id) : null;
   const nb = ctx.board();
   const now = nb.cards.get(card.id);
   const lines = [`${card.no} edited: ${Object.keys(ch.set).join(', ')} · ${B.cardLine(ctx, now)}`, ...(follow ? [follow] : []), `the change touches ${countsText(touchOf(nb, ch))}`];
   const stale = below(nb, now).filter((c) => nb.suspended(c) && !staleBefore.has(c.id));
   if (stale.length) lines.push(staleLine(ctx, now, stale));
+  if (untouched.length) lines.push(`named untouched in its account, so not stale: ${untouched.map((id) => nb.cards.get(id)?.no).join(' ')}`);
   return lines;
 }
+
+// the requirements under a changed text the account of a change names untouched: they keep their agreement
+export function untouchedUnder(b, ch, req) {
+  const under = new Set(below(b, req).filter((c) => c.kind === 'requirement').map((c) => c.id));
+  return Object.entries(ch.account ?? {}).filter(([id, x]) => x.answer === 'untouched' && under.has(id)).map(([id]) => id);
+}
+
+// what a write did to the changes on their way: each rewritten on a new text, said once
+export function rewriteLines(b, cause, kind) {
+  const out = [];
+  for (const id of b.travelling) {
+    const ch = b.changes.get(id);
+    if (!ch || ch.dropped || ch.inForce) continue;
+    for (const r of ch.rewrites.filter((x) => x.by === cause.id && x.cause === kind && x.n === ch.rewrites.at(-1).n)) {
+      const req = b.cards.get(r.on);
+      out.push(`C${ch.no} rewritten on ${standsOnText(b, req, partOn(ch, req) ?? {})} of requirement ${req?.no}, as ${REWRITE_WHY[kind]?.(cause) ?? 'its text moved'}: it changes what it changed before, and nothing else`);
+    }
+  }
+  return out;
+}
+
+const REWRITE_WHY = {
+  drop: (x) => `C${x.no}, which it was written onto, was dropped`,
+  force: (x) => `C${x.no} came into force first`,
+  revert: (x) => `C${x.no} was taken out of force`,
+  rewrite: (x) => `C${x.no}, which it is written onto, was written again`,
+};
 
 export function staleLine(ctx, above, stale) {
   return `stale now, agreed under the earlier text of requirement ${above.no}: ${stale.map((c) => c.no).join(' ')}; each is suspended (no card is built toward it, no reviewer enforces it) until it is agreed again (${ctx.cmd(`accept ${stale[0].no} --words "…"`)}), rewritten or pruned`;
@@ -459,10 +664,12 @@ function cmdApply(ctx, ch) {
     if (note == null || !hasWords(note)) throw new UsageError(`the session applies ${label} only when it alters nothing the owner gets: say why in --note; any other change is one question to him`, ctx.retry('--note "<why it alters nothing he gets>"', { drop: ['note'] }));
     keeps = true;
   }
+  const before = readingAgainKeys(ctx.board());
   const lines = ch.what === 'edit' ? applyEdit(ctx, ch, keeps) : replay(ctx, ch, keeps);
   ctx.append([{ do: 'change.apply', change: ch.id, ...(keeps ? { keeps: true, note } : {}) }]);
   ctx.out(`${label} applied${keeps ? ', as altering nothing the owner gets: nothing under it turns stale' : ''}`);
   lines.filter((l) => !l.startsWith('read as:')).forEach((l) => ctx.out(l));
+  tellReadAgain(ctx, before).forEach((l) => ctx.out(l));
 }
 
 function cmdDrop(ctx, ch) {
@@ -476,8 +683,11 @@ function cmdDrop(ctx, ch) {
   }
   if (!ctx.isOwner && (why == null || !hasWords(why))) throw new UsageError(`dropping ${label} needs --why`, ctx.retry('--why "…"', { drop: ['why'] }));
   if (!ctx.isOwner && !ctx.isSession && ctx.who.by !== ch.by) throw new Refusal(`${label} was proposed by ${ch.by}: it, the session or the owner drops it; ${NONE}`, ctx.cmd(`show ${label}`));
+  const before = readingAgainKeys(ctx.board());
   ctx.append([{ do: 'change.drop', change: ch.id, why: why ?? undefined }]);
   ctx.out(`${label} dropped: the earlier text holds`);
+  rewriteLines(ctx.board(), ch, 'drop').forEach((l) => ctx.out(l));
+  tellReadAgain(ctx, before).forEach((l) => ctx.out(l));
 }
 
 function cmdAgree(ctx, ch) {
@@ -497,6 +707,7 @@ function cmdAgree(ctx, ch) {
   const parts = changeParts(now);
   ctx.out(`${label} agreed${parts.length > 1 ? `, all ${parts.length} of its parts with one yes` : ''}: ${now.inForce ? `in force now: ${forceText(nb, now)}` : `${travelState(nb, now)}; ${FORCE_TEXT.replace(/^It/, 'it')}`}`);
   if (parts.length > 1 && !now.inForce) parts.forEach((p, i) => ctx.out(`  ${i + 1}. ${partText(nb, p)}`));
+  if (now.inForce) rewriteLines(nb, now, 'force').forEach((l) => ctx.out(l));
 }
 
 export function cmdChange(ctx) {

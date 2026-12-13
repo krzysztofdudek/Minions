@@ -10,6 +10,7 @@ import { inEnglish } from './english.mjs';
 import { clockMs } from './clock.mjs';
 import { namedOutcomes, coversNames, namedVerdict } from './outcomes.mjs';
 import { relinkText, RELINKED, AGREED_RELINKED } from './relink.mjs';
+import { textOf, leaves, sameText, rebase } from './rebase.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 // a batch sent back for what its worker did not cause costs it no attempt
@@ -919,6 +920,12 @@ export class Board {
     });
   }
 
+  // the changes on their way that a card builds and that are to be read again
+  readingAgain(card) {
+    if (!this.travelling.size) return [];
+    return [...this.travelling].map((id) => this.changes.get(id)).filter((ch) => ch && !ch.dropped && !ch.inForce && ch.readAgain?.length && ch.cards.includes(card.id));
+  }
+
   // the changes that travel with cards to a requirement, not dropped: on their way first, then those in force
   travellingOn(card) {
     return [...this.travelling].map((id) => this.changes.get(id)).filter((ch) => ch && !ch.dropped && !ch.applied && partOn(ch, card)).sort(byNo);
@@ -1186,6 +1193,7 @@ export class Board {
         if (this.suspended(r)) out.push({ kind: 'stale', card: r, until: this.suspendedUntil(r) });
       }
       for (const p of this.prunedBy(card)) out.push({ kind: 'pruned', pruning: p, on: this.prunedOnText(p) });
+      for (const ch of this.readingAgain(card)) out.push({ kind: 'readagain', change: ch });
       if (card.sent) out.push({ kind: 'sent', of: card });
     }
     if (this.waitsForRelease(card)) out.push({ kind: 'release', card });
@@ -1736,7 +1744,7 @@ export class Board {
         for (const r of level) {
           if (seen.has(r.id)) continue;
           seen.add(r.id);
-          if (r.accepted && (r.textN ?? 0) > card.agreed.n) out.push(r);
+          if (r.accepted && (r.textN ?? 0) > Math.max(card.agreed.n, card.untouched?.[r.id] ?? 0)) out.push(r);
           next.push(...this.requirementsOf(r));
         }
         level = next;
@@ -2536,6 +2544,7 @@ export function blockerText(x) {
   if (x.kind === 'requirement') return `requirement ${x.card.no}, changed since agreed`;
   if (x.kind === 'stale') return `requirement ${x.card.no}, stale: suspended until ${x.until}`;
   if (x.kind === 'pruned') return `${x.on}, pruned by X${x.pruning.no}`;
+  if (x.kind === 'readagain') return `C${x.change.no}, to be read again: ${readAgainText(x.change)}`;
   if (x.kind === 'release') return `the release (a probe reads ${RELEASE_NOTES})`;
   if (x.kind === 'lands') return `B${x.batch.no}, which lands its work with the card back in Ready`;
   if (x.kind === 'deep') return `${x.card ? `card ${x.card.no}, in` : `area ${x.area}, held by`} B${x.batch.no}'s pull request (a batch on it would go over pr.depth)`;
@@ -2761,7 +2770,7 @@ function holdFor(from, to) {
 }
 
 // the writes after which a change that travels with cards may come into force, or drop with its last card
-const TURNS = new Set(['change', 'change.agree', 'change.cut', 'change.part', 'card.accept', 'card.add', 'card.mark', 'card.done', 'card.return', 'batch.land', 'batch.revert']);
+const TURNS = new Set(['change', 'change.agree', 'change.cut', 'change.part', 'change.rewrite', 'card.accept', 'card.add', 'card.mark', 'card.done', 'card.return', 'batch.land', 'batch.revert']);
 
 const workIn = (c) => !!(c.landed || c.done);
 
@@ -2771,7 +2780,86 @@ export const REQUIREMENT_PARTS = new Set(['new', 'edit', 'retire']);
 
 export function changeParts(ch) {
   if (!ch?.travels) return [];
-  return [{ what: ch.what, on: ch.on, set: ch.set, base: ch.base, primary: true }, ...(ch.parts ?? [])];
+  return [{ what: ch.what, on: ch.on, set: ch.set, base: ch.base, baseParts: ch.baseParts ?? null, after: ch.after ?? null, primary: true }, ...(ch.parts ?? [])];
+}
+
+// the text of a requirement a part was written on; a part filed before that was kept knows it only while it still reads as the text in force
+export function partBase(req, p) {
+  if (p.baseParts) return p.baseParts;
+  return p.base != null && p.base === agreedText(req) ? textOf(req) : null;
+}
+
+export function readsAgain(ch, reqId) {
+  return !!ch?.readAgain?.some((x) => x.on === reqId);
+}
+
+const CAUSES = {
+  drop: (x) => `C${x.byNo}, which it was written onto, was dropped`,
+  revert: (x) => `C${x.byNo}, which it was written onto, was taken out of force by a revert`,
+  force: (x) => `C${x.byNo} came into force first`,
+  edit: () => 'the text in force was edited',
+  apply: (x) => `C${x.byNo} was applied to the text in force`,
+  rewrite: (x) => `C${x.byNo}, which it is written onto, was written again`,
+};
+
+export function readAgainText(ch) {
+  return (ch.readAgain ?? []).map((x) => `on requirement ${x.onNo}, ${(CAUSES[x.cause] ?? CAUSES.edit)(x)}, and its text does not go cleanly onto the text it now stands on`).join('; ');
+}
+
+function setPart(ch, reqId, fields) {
+  if (ch.what === 'edit' && ch.on === reqId) Object.assign(ch, fields);
+  else Object.assign((ch.parts ?? []).find((x) => x.what === 'edit' && x.on === reqId) ?? {}, fields);
+}
+
+// Every change on its way to a requirement is written on the text in force or on the text a change before it leaves. When that text changes,
+// each is laid onto it again in filing order: a clean rewrite is recorded on the change, and any other marks it to be read again.
+function settleWay(b, reqId, e, cause, old = null) {
+  const req = b.cards.get(reqId);
+  if (!req || req.kind !== 'requirement' || !b.travelling.size) return;
+  const now = textOf(req);
+  const left = new Map();
+  for (const id of b.travelling) {
+    const ch = b.changes.get(id);
+    if (!ch || ch.dropped || ch.applied || ch.inForce) continue;
+    const p = partOn(ch, req);
+    if (p?.what !== 'edit') continue;
+    const base = p.baseParts ?? (old && p.base === agreedText(old) ? old : partBase(req, p));
+    if (readsAgain(ch, req.id)) {
+      left.set(ch.id, leaves(base ?? now, p.set));
+      continue;
+    }
+    let after = p.after ?? null;
+    while (after) {
+      const x = b.changes.get(after);
+      if (x && !x.dropped && !x.applied && x.id !== cause.released) break;
+      after = x ? partOn(x, req)?.after ?? null : null;
+    }
+    const prev = after ? b.changes.get(after) : null;
+    const onto = !prev || prev.inForce ? now : left.get(prev.id) ?? now;
+    if (base && sameText(base, onto)) {
+      if (!p.baseParts || (p.after ?? null) !== after) setPart(ch, req.id, { baseParts: base, after });
+      left.set(ch.id, leaves(base, p.set));
+      continue;
+    }
+    const r = base ? rebase(base, p.set ?? {}, onto) : { clean: false };
+    if (!r.clean) {
+      ch.readAgain = [...(ch.readAgain ?? []), { on: req.id, onNo: req.no, cause: cause.cause, by: cause.by ?? null, byNo: b.changes.get(cause.by)?.no ?? null, n: e.n, at: e.at }];
+      left.set(ch.id, leaves(base ?? now, p.set));
+      continue;
+    }
+    ch.rewrites.push({ on: req.id, cause: cause.cause, by: cause.by ?? null, was: { set: p.set, baseParts: base, after: p.after ?? null }, set: r.set, baseParts: onto, n: e.n, at: e.at });
+    setPart(ch, req.id, { set: r.set, base: agreedText(onto), baseParts: onto, after });
+    left.set(ch.id, leaves(onto, r.set));
+  }
+}
+
+// a change written onto the text of another on its way comes into force after it
+function waitsOnOther(b, ch) {
+  if (ch.readAgain?.length) return true;
+  return changeParts(ch).some((p) => {
+    const x = p.what === 'edit' && p.after ? b.changes.get(p.after) : null;
+    return !!x && !x.dropped && !x.applied && !x.inForce;
+  });
 }
 
 export function partOn(ch, card) {
@@ -2805,11 +2893,12 @@ function turnChanges(b, e) {
       ch.dropped = { by: e.by, words: e.words ?? null, why: live.length ? 'its landed parts were reverted, as the owner chose when he dropped its card' : `its last card${last ? ` ${last.no}` : ''} was dropped while none of its cards had landed`, n: e.n, at: e.at, withCards: true };
       dropParts(b, ch, e);
       b.travelling.delete(id);
+      for (const p of changeParts(ch)) if (p.what === 'edit') settleWay(b, p.on, e, { cause: 'drop', by: ch.id });
       continue;
     }
     const agreed = changeAgreed(b, ch);
     if (agreed) agreeParts(b, ch, agreed);
-    if (ch.settle?.way === 'revert' || !agreed || !ch.cut || !live.length || landed.length < live.length) continue;
+    if (ch.settle?.way === 'revert' || !agreed || !ch.cut || !live.length || landed.length < live.length || waitsOnOther(b, ch)) continue;
     turnIn(b, ch, live, e);
   }
 }
@@ -2849,11 +2938,18 @@ function turnIn(b, ch, live, e) {
   const keep = (req) => {
     if (!ch.was.reqs.has(req.id)) ch.was.reqs.set(req.id, { parts: agreedParts(req), agreed: req.agreed, cutDone: req.cutDone ?? null, textN: req.textN ?? null, docN: req.docN ?? null, mark: req.mark, markWhy: req.markWhy, markBy: req.markBy, markWords: req.markWords, markAt: req.markAt, markN: req.markN, retired: req.retired ?? null });
   };
+  const untouched = Object.entries(ch.account ?? {}).filter(([, x]) => x.answer === 'untouched').map(([id]) => b.cards.get(id)).filter((c) => c?.kind === 'requirement');
   for (const p of parts) {
     const req = REQUIREMENT_PARTS.has(p.what) ? b.cards.get(p.on) : null;
     if (!req || p.what === 'retire') continue;
     keep(req);
-    if (p.what === 'edit' && p.set) turnText(b, req, p.set, own, agreed, e);
+    if (p.what === 'edit' && p.set) {
+      const old = textOf(req);
+      turnText(b, req, p.set, own, agreed, e);
+      ch.was.reqs.get(req.id).left = textOf(req);
+      for (const u of untouched) u.untouched = { ...(u.untouched ?? {}), [req.id]: e.n };
+      settleWay(b, req.id, e, { cause: 'force', by: ch.id }, old);
+    }
     req.cutDone = ch.cut;
   }
   for (const p of parts.filter((x) => x.what === 'retire')) {
@@ -2906,6 +3002,7 @@ function turnText(b, req, set, own, agreed, e) {
   const was = agreedText(req);
   const keys = AGREED_PARTS.filter((k) => k in set);
   setCard(req, set);
+  req.reread = null;
   if ('doc' in set) req.docN = e.n;
   for (const c of b.cards.values()) {
     if (own.has(c.id)) {
@@ -2960,6 +3057,7 @@ function turnBack(b, batch, e) {
     const ch = b.changes.get(id);
     if (!ch?.inForce || !ch.cards.some((c) => batch.active.includes(c))) continue;
     const was = ch.was;
+    const settles = [];
     if (was) {
       for (const t of [...was.tests].reverse()) {
         const from = b.cards.get(t.card);
@@ -2985,6 +3083,19 @@ function turnBack(b, batch, e) {
       for (const [reqId, w] of was.reqs) {
         const req = b.cards.get(reqId);
         if (!req) continue;
+        const now = textOf(req);
+        settles.push({ reqId, old: now });
+        if (w.left && !sameText(now, w.left)) {
+          // a change that came into force on the same requirement since stays: only what this one brought is taken out
+          const r = rebase(w.left, now, w.parts);
+          if (r.clean) {
+            setCard(req, r.set);
+            pinAgreed(req, { by: e.by, n: e.n, at: e.at, tests: OWN_TESTS }, true);
+            req.textN = e.n;
+          } else req.reread = { change: ch.id, changeNo: ch.no, n: e.n, at: e.at };
+          Object.assign(req, { mark: w.mark, markWhy: w.markWhy, markBy: w.markBy, markWords: w.markWords, markAt: w.markAt, markN: w.markN, retired: w.retired });
+          continue;
+        }
         if (agreedText(req) !== agreedText(w.parts)) setCard(req, w.parts);
         req.agreed = w.agreed;
         req.textN = w.textN;
@@ -3015,6 +3126,7 @@ function turnBack(b, batch, e) {
     ch.outs.push({ ...ch.inForce, out: { batch: batch.id, by: e.by, n: e.n, at: e.at } });
     ch.inForce = null;
     ch.was = null;
+    for (const x of settles) settleWay(b, x.reqId, e, { cause: 'revert', by: ch.id, released: ch.id }, x.old);
   }
 }
 
@@ -3081,10 +3193,19 @@ const HANDLERS = {
     if (!c || !e.set) return;
     if (e.follows) return followTitle(b, c, e);
     const was = c.kind === 'requirement' && c.agreed ? agreedText(c) : null;
+    const old = c.kind === 'requirement' && b.travelling.size ? textOf(c) : null;
     const had = c.refs;
     const owned = c.for === 'owner';
     if ('from_cards' in e.set) relink(c, e);
     setCard(c, e.set);
+    if (old && !sameText(old, textOf(c))) {
+      c.reread = null;
+      settleWay(b, c.id, e, { cause: e.change ? 'apply' : 'edit', by: e.change ?? null }, old);
+    }
+    for (const id of Array.isArray(e.untouched) ? e.untouched : []) {
+      const u = b.cards.get(id);
+      if (u) u.untouched = { ...(u.untouched ?? {}), [c.id]: e.n };
+    }
     if ('doc' in e.set) c.docN = e.n;
     if (owned && c.for !== 'owner' && e.by !== 'owner') c.handedBack = { n: e.n, at: e.at, by: e.by };
     for (const ref of [...had, ...c.refs]) if (had.includes(ref) !== c.refs.includes(ref)) b.repointed.set(ref, e.n);
@@ -3205,8 +3326,10 @@ const HANDLERS = {
       ch.settle = { way: e.settle.way, cards: [...(e.cards ?? [])], by: e.by, words: e.words ?? null, n: e.n, at: e.at };
       const set = e.settle.way === 'narrow' && e.settle.set && typeof e.settle.set === 'object' ? e.settle.set : null;
       const req = set ? b.cards.get(ch.on) : null;
-      if (set && ch.what === 'edit' && ch.set) ch.set = { ...ch.set, ...set };
-      else if (set && ch.what === 'new' && req) {
+      if (set && ch.what === 'edit' && ch.set) {
+        ch.set = { ...ch.set, ...set };
+        settleWay(b, ch.on, e, { cause: 'rewrite', by: ch.id });
+      } else if (set && ch.what === 'new' && req) {
         setCard(req, set);
         pinAgreed(req, e, true, AGREED_PARTS.filter((k) => k in set));
       }
@@ -3297,7 +3420,8 @@ const HANDLERS = {
     const cards = Array.isArray(e.cards) ? [...new Set(e.cards)] : [];
     const travels = cards.length > 0;
     b.create('change', e, { what: e.what, on: e.on ?? null, set: e.set ?? null, base: e.base ?? null, argv: Array.isArray(e.argv) ? e.argv.map(String) : null, summary: e.summary ?? '', touched: e.touched ?? null, rules: Array.isArray(e.rules) ? e.rules : [], scope: Array.isArray(e.scope) ? e.scope : [], owner: !!e.owner, applied: null, dropped: null,
-      travels, cards, cut: travels ? { by: e.by, note: 'filed with its cards', n: e.n, at: e.at } : null, agreed: travels && e.by === 'owner' ? { by: e.by, words: e.words ?? null, n: e.n, at: e.at } : null, inForce: null, outs: [], settle: null, was: null, parts: [] });
+      travels, cards, cut: travels ? { by: e.by, note: 'filed with its cards', n: e.n, at: e.at } : null, agreed: travels && e.by === 'owner' && !e.held ? { by: e.by, words: e.words ?? null, n: e.n, at: e.at } : null, held: travels && e.held && e.by === 'owner' ? { words: e.words ?? null, n: e.n, at: e.at } : null, inForce: null, outs: [], settle: null, was: null, parts: [],
+      baseParts: e.baseParts && typeof e.baseParts === 'object' ? e.baseParts : null, after: e.after ?? null, rewrites: [], readAgain: null, account: {} });
     if (travels) b.travelling.add(e.id);
   },
   'change.agree'(b, e) {
@@ -3337,6 +3461,27 @@ const HANDLERS = {
       if (ch.travels) dropParts(b, ch, e);
     }
     if (ch && !ch.inForce) b.travelling.delete(ch.id);
+    if (ch?.travels && !ch.inForce) for (const p of changeParts(ch)) if (p.what === 'edit') settleWay(b, p.on, e, { cause: 'drop', by: ch.id });
+  },
+  // a part to be read again is written anew on the text it stands on; a rewrite by anyone but the owner leaves the change waiting for his yes again
+  'change.rewrite'(b, e) {
+    const ch = b.changes.get(e.change);
+    if (!ch?.travels || ch.dropped || ch.inForce || !e.set) return;
+    const p = changeParts(ch).find((x) => x.what === 'edit' && x.on === e.on);
+    if (!p) return;
+    const was = { set: p.set, baseParts: p.baseParts ?? null, after: p.after ?? null };
+    setPart(ch, e.on, { set: e.set, base: e.base ?? null, baseParts: e.baseParts ?? null, after: e.after ?? null });
+    ch.readAgain = (ch.readAgain ?? []).filter((x) => x.on !== e.on);
+    if (!ch.readAgain.length) ch.readAgain = null;
+    ch.rewrites.push({ on: e.on, cause: 'hand', by: e.by, was, set: e.set, baseParts: e.baseParts ?? null, n: e.n, at: e.at });
+    if (ch.agreed && e.by !== 'owner') ch.agreed = null;
+    settleWay(b, e.on, e, { cause: 'rewrite', by: ch.id });
+  },
+  // what a change says of a requirement or a rule it touches: changed, retired, narrowed, or untouched and why
+  'change.account'(b, e) {
+    const ch = b.changes.get(e.change);
+    if (!ch || ch.applied || ch.dropped || ch.inForce || !Array.isArray(e.on)) return;
+    for (const id of e.on) ch.account[id] = { answer: e.answer, why: e.why ?? null, by: e.by, words: e.words ?? null, n: e.n, at: e.at };
   },
   sift(b, e) {
     if (e.on == null) return;
@@ -3595,7 +3740,7 @@ const HANDLERS = {
     batch.green = null;
     if (e.kind === 'closed') batch.pr = null;
     batch.state = 'back';
-    if (e.kind !== 'question' && e.kind !== 'criteria' && e.kind !== 'wording') batch.backs++;
+    if (e.kind !== 'question' && e.kind !== 'criteria' && e.kind !== 'wording' && e.kind !== 'readagain') batch.backs++;
     batch.backList.push(f);
     batch.lastBack = f;
     buildsUnder(b, batch, e.at);
