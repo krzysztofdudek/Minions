@@ -63,6 +63,7 @@ test('an agent\'s proposal to take every criterion off a holder carries the same
   e.ok(['init', 'g', '--words', 'go']);
   tree(e);
   assert.match(e.ok(['edit', '1', '--replace-c', '']), /^C1 proposed/m);
+  e.ok(['change', 'account', 'C1', '2', '--as', 'untouched', '--why', 'it keeps its own criteria']);
   e.ok(['change', 'apply', 'C1', '--words', 'yes']);
   assert.match(e.ok(['show', '1']), /holds 1 agreed requirement/);
   assert.doesNotMatch(e.ok(['show', '3']), /built to the earlier text/);
