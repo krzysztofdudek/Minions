@@ -280,6 +280,22 @@ Undoing a batch takes a pull request too. `minions revert B1 --why "…"` makes 
 
 A board is one person's on one machine, unless you start it with `--shared`, which keeps its record in git (see [One board per topic](#one-board-per-topic)). A shared board was not tried with a team yet.
 
+## The CI of a push
+
+With `push.branch` set (`minions set push.branch next --words "…"`), the tool pushes the target to that branch after its landings. The tests of one branch run one at a time, so the tool waits for the CI of a push before it pushes again, and then pushes everything that landed meanwhile in one push. It reads that CI through the command `push.ci`, and a pull request's gates through `pr.status`.
+
+A board in a repository whose remote is on GitHub gets both commands when `minions init` makes it: `node "{templates}/GitHub CI.mjs"` and `node "{templates}/GitHub pull request.mjs"`, the ready scripts that come with Minions. They read the runs with `gh`, which must be installed and signed in on the machine. Nothing else needs setting there.
+
+For another host, the agent that sets up the board writes the command. It is a program that runs in the checkout and answers about one pushed commit. The tool gives it these variables: `MINIONS_PUSH_COMMIT` (the commit pushed), `MINIONS_PUSH_BRANCH`, `MINIONS_PUSH_REMOTE` and `MINIONS_PUSH_AT` (the time of the push). The program prints one JSON object and exits 0, in one of three forms:
+
+- `{"state":"passed"}`: the CI of the commit is green.
+- `{"state":"red","failed":[{"name":"CI","url":"…","jobs":["test (ubuntu)"],"tests":["the search box opens"],"files":["tests/search.test.mjs"]}]}`: the CI is red. The tool files one defect that names the failing jobs and tests. Give at least one entry in `failed`.
+- `{"state":"not answering","ended":false,"said":"the run is still going"}`: the next push waits. With `"ended":true` the run ended without a result, such as a cancelled run. Nothing waits then, and the tool shows `said`.
+
+If the program exits with 127, the check cannot run on this machine. Nothing waits, and the tool shows the CI as not followed. Any other exit code, or output that is none of the three forms, makes the next push wait until the CI of the last push has a green or red result, and the tool shows the first line the program printed to its error output.
+
+Set the command with `minions set push.ci "node <path to the program>" --words "…"`. The tool refuses a command that holds a literal address or key, so the program reads its token from the environment of the machine. Without `push.ci` the tool pushes after each landing, follows no CI, and shows no warning about it.
+
 ## Windows
 
 The tool itself runs under `cmd`, PowerShell and Git Bash, and `bin\minions.cmd` starts it. The examples on this page are written for a POSIX shell: on Windows, run them in Git Bash.
