@@ -19,6 +19,7 @@ function other(e, name) {
 // the old board: a tree of three requirements, two quoting a source, and open cards under it linked to each other, besides a done card and a card under no requirement
 function oldBoard(e) {
   e.ok(['init', 'g', '--words', 'go', '--check', 'fast=node -e 0']);
+  e.ok(['trace', 'out', '--words', 'this board traces nothing']);
   fs.writeFileSync(path.join(e.dir, 'abc-1.txt'), 'Invoices\nEvery invoice shows the tax.\nThe total adds the lines.\n');
   e.ok(['source', 'jira:ABC-1', '--file', 'abc-1.txt']);
   e.ok(['tag', 'feature:x', '--title', 'invoices', '--words', 'x']);

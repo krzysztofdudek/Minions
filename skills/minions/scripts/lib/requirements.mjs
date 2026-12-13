@@ -416,7 +416,7 @@ export function cmdRequirements(ctx) {
   roots.forEach((n) => walk(n, 0));
   if (!lines.length) lines.push('no requirements and no prunings on the board');
   if (own) lines.push(`${plural(own, 'card')} came from no requirement: each is its own requirement, its criteria its boundary`);
-  if (agreed && (agreed.words || agreed.intake.requirements || agreed.intake.criteria || agreed.session)) lines.push(`agreed by the owner's words: ${plural(agreed.words, 'requirement')} · brought by the intake in his place: ${plural(agreed.intake.requirements, 'requirement')} and ${plural(agreed.intake.criteria, 'criterion', 'criteria')} · written by the session from what the product does: ${plural(agreed.session, 'requirement')}`);
+  if (agreed && (agreed.intake.requirements || agreed.intake.criteria || agreed.session)) lines.push(`agreed by the owner's words: ${plural(agreed.words, 'requirement')} · brought by the intake in his place: ${plural(agreed.intake.requirements, 'requirement')} and ${plural(agreed.intake.criteria, 'criterion', 'criteria')} · written by the session from what the product does: ${plural(agreed.session, 'requirement')}`);
   lines.forEach((l) => ctx.out(l));
 }
 

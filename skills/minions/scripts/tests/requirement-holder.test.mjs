@@ -2,8 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv, script, commitFile, wtOf } from './helpers.mjs';
 
+// taken out of tracing, the board accepts a card under no requirement as before: the holders are under test here
 function board(e) {
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['trace', 'out', '--words', 'this board traces nothing']);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
 }
 
