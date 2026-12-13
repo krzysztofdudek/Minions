@@ -161,7 +161,7 @@ One question at a time, with your default. A question never stops the work. Neve
   - A new tag, and giving a tag a title or criteria, closing, reopening, putting away or bringing back a tag.
   - The table of what is owed outside.
   - A probe taken off guard, except under a decision in force that allows it.
-  - `stop`, `pause`, `start`, `resume`, `fine`, `close`; `tick`, `return`, `later`, `keep`, `overturn`; `branch`; putting a pruning in force, dropping or lifting one; `change apply` of what he gets; answering a question to him; `release --write`; `serve --drive`; `runner preset`; `import jarl`; `renumber --take`. Every command [The commands](<references/The commands.md>) marks his words is on this list.
+  - `stop`, `pause`, `start`, `resume`, `fine`, `close`; `tick`, `return`, `later`, `keep`, `overturn`; `branch` with a setting; putting a pruning in force, dropping or lifting one; `change apply` of what he gets; answering a question to him; `release --write`; `serve --drive`; `runner preset`; `import jarl`; `renumber --take`. Every command [The commands](<references/The commands.md>) marks his words is on this list.
 
   When you need one of these, ask him (`minions ask … --blocks <cards>`) and go on with the rest. A twin a worker brings in place of a probe is no such act: its batch is reviewed before it lands. The machine limits `hub agents` and `hub suites` record no words, but set them only at his word. Never weaken a test or a check to get green: report it stuck, or ask.
 - **Proof is what the tool saw.** What you say you saw is recorded as said.

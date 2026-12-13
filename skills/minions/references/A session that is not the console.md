@@ -1,6 +1,6 @@
 # Minions: A session that is not the console
 
-A part of the Minions skill. `SKILL.md`, one folder up, is the core: its rules hold here too, and What never bends holds over everything below.
+A part of the Minions skill. `SKILL.md`, one folder up, is the core: its model holds here, and What never bends holds over everything below; the rest of the core is the console's.
 
 ## A session that is not the console
 

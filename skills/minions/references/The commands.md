@@ -121,7 +121,7 @@ Anyone. Prints the owner's digest: what waits on him (questions, pull requests t
 
 `minions owner [--wait] [--period day|week|all]`
 
-- `--wait`: prints only the items of `waiting on you`, each once. It waits until one is new on this machine, prints it and ends; with nothing new it prints nothing and keeps waiting. A newer `owner --wait` on the machine replaces an older one.
+- `--wait`: the console's alone, one per machine. Prints only the items of `waiting on you`, each once. It waits until one is new on this machine, prints it and ends; with nothing new it prints nothing and keeps waiting. A newer `owner --wait` on the machine replaces an older one.
 - `--period day|week|all`: how far back the part `decided without you` reaches: the last 24 hours (the default), the last 7 days, or all.
 
 #### `health`
@@ -513,7 +513,7 @@ minions ask "<question>" --to lead|outside [--who "<who outside>"] [--default "<
 
 #### `answer`
 
-His words for a question to him: then every form runs with `--words "<his exact words>"`, except `--take-back`, which is the lead's alone; `--read` is the lead's (the console's while the engine is off), or anyone's with his words. Anyone may answer a question to the lead or to someone outside, without words. Closes a question and records the answer as a decision. Without `--scope` the decision reaches the cards the question holds, so their next brief prints it; a question that holds no card records it `once`.
+His words for a question to him: then every form runs with `--words "<his exact words>"`, except `--take-back`, which is the lead's alone; `--read` is the lead's (the console's while the engine is off), or anyone's with his words. The lead or the console answers a question to the lead, and anyone records a reply from someone outside, without words; a worker or a reviewer never answers. Closes a question and records the answer as a decision. Without `--scope` the decision reaches the cards the question holds, so their next brief prints it; a question that holds no card records it `once`.
 
 ```
 minions answer <Q> "<text>" [--pick <n>] [--who "<who gave it>"] [--scope <s>] [--about "<what it was about>" --decided "<what was decided>" --means "<what it means for the owner>"]
@@ -714,7 +714,7 @@ A probe that already passes, or fails for another reason than its fault, is repo
 
 #### `brief`
 
-Raised agent. Prints the whole task of one batch's worker, one review's reviewer or one lead call's lead. Run it first, as the spawn prompt says.
+Raised agent; the console reads `brief L<n>` on a lead call it takes. Prints the whole task of one batch's worker, one review's reviewer or one lead call's lead. Run it first, as the spawn prompt says.
 
 `minions brief <B|V|L> [--code <code>] [--raised]`
 
