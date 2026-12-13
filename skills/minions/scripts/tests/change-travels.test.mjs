@@ -205,7 +205,7 @@ test('the owner chooses to revert what landed: the change never comes into force
   assert.deepEqual(criteria(e, 1), ['an invoice shows the tax']);
   e.ok(['revert', 'B1', '--why', 'the owner chose to revert it']);
   assert.equal(e.json(['show', 'C1']).state, 'dropped');
-  assert.match(e.ok(['show', 'C1']), /^dropped: its landed parts were reverted, as the owner chose when he dropped its card: the earlier text holds$/m);
+  assert.match(e.ok(['show', 'C1']), /^dropped by \S+ on \S.*: its landed parts were reverted, as the owner chose when he dropped its card: the earlier text holds$/m);
 }));
 
 test('add --kind requirement --with <card> files a new requirement that holds no text in force until its card lands', withEnv({}, (e) => {

@@ -162,7 +162,7 @@ export function travelState(b, ch) {
   const { live, landed } = changeCards(b, ch);
   const agreed = changeAgreed(b, ch);
   const req = b.cards.get(ch.on);
-  if (ch.dropped) return `dropped${ch.dropped.why ? `: ${ch.dropped.why}` : ''}: the earlier text holds`;
+  if (ch.dropped) return `dropped by ${ch.dropped.by}${ch.dropped.words ? ` ("${ch.dropped.words}")` : ''} on ${localDay(ch.dropped.at)}${ch.dropped.why ? `: ${ch.dropped.why}` : ''}: the earlier text holds`;
   if (ch.inForce) return `in force since ${localDay(ch.inForce.at)}: ${forceText(b, ch)}, and it is proven as a requirement is delivered`;
   const parts = [`${landed.length} of ${live.length} card${live.length === 1 ? '' : 's'} landed${landed.length < live.length ? ` (waits for ${nosOf(live.filter((c) => !landed.includes(c)))})` : ''}`];
   parts.push(ch.cut ? 'cutting finished' : 'cutting not finished');
