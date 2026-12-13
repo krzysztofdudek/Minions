@@ -457,7 +457,8 @@ function normReport(ctx, batch, data, docs = {}) {
     }
     const val = typeof v === 'string' ? { state: v } : { ...(v ?? {}) };
     val.state = val.state === 'stuck' ? 'stuck' : val.state === 'done' || val.state == null ? 'done' : val.state;
-    if (val.state !== 'done' && val.state !== 'stuck') throw reportRefusal(ctx, `card ${card.no} is reported as ${JSON.stringify(val.state)}, which the tool does not know: a card takes "done" or "stuck"`);
+    if (!['done', 'stuck', 'waiting'].includes(val.state)) throw reportRefusal(ctx, `card ${card.no} is reported as ${JSON.stringify(val.state)}, which the tool does not know: a card takes "done", "stuck" or "waiting"`);
+    if (val.state === 'waiting' && !b.openWaits(card).length) throw reportRefusal(ctx, `card ${card.no} is reported as waiting, but ${card.after.length ? 'every card it waits for is done' : 'it waits for no card'}: report it done, or stuck with the question, so that the lead names the card it waits for`);
     if (val.state === 'stuck') {
       if (val.note != null && typeof val.note !== 'string') throw reportRefusal(ctx, `card ${card.no}: note is one string`);
       const words = String(val.note ?? '').split(/\s+/).filter(hasWords).length;
@@ -842,6 +843,9 @@ function reportBatch(ctx, batch, data) {
   const kept = stuckIds.filter((id) => cards[id].reproduced !== false);
   // with no card done and none waiting, an unreproduced card going back to Ready would end the batch and drop its commits
   const keepsWork = inGit && !!tip && !empty && tip !== batch.base;
+  // a card that waits for another card goes back to Ready with no question; its committed work stays with the batch, as the work of a card ruled to land does
+  const parked = batch.active.filter((id) => cards[id]?.state === 'waiting');
+  const carried = keepsWork ? [...ruledOut, ...parked] : [];
   const waiting = !kept.length && keepsWork && !batch.active.some((id) => cards[id]?.state === 'done') ? stuckIds : kept;
   const standing = standsDown(ctx, batch, cards, keepsWork);
   if (standing) {
@@ -850,7 +854,7 @@ function reportBatch(ctx, batch, data) {
   }
   const sign = firstSign(ctx, batch);
   const wait = waiting.length ? [(written) => ({ do: 'batch.fail', batch: batch.id, kind: 'question', detail: `card${waiting.length > 1 ? 's' : ''} ${b.cardsOf(waiting).map((c) => c.no).join(' ')} stopped on a question to the lead`, card: waiting[0], questions: written.filter((w) => w.do === 'question').map((w) => w.id), commit: tip ?? undefined })] : [];
-  const reported = ctx.append([{ do: 'batch.report', batch: batch.id, carrier: sign ?? undefined, tip, cards, not_covered: data.not_covered ?? undefined, test_rewrites: rewrites.length ? rewrites : undefined, probe_twins: twins.length ? twins : undefined, withdrawn_twins: withdrawn.size ? [...withdrawn] : undefined, empty: empty || undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, commits: said ?? undefined, message: message ?? undefined, on_tip: stack.onTip, base: stack.base, waiting: waiting.length ? waiting : undefined, lands: ruledOut.length && keepsWork ? ruledOut : undefined }, ...docEdits, ...stuckEvents, ...wait]);
+  const reported = ctx.append([{ do: 'batch.report', batch: batch.id, carrier: sign ?? undefined, tip, cards, not_covered: data.not_covered ?? undefined, test_rewrites: rewrites.length ? rewrites : undefined, probe_twins: twins.length ? twins : undefined, withdrawn_twins: withdrawn.size ? [...withdrawn] : undefined, empty: empty || undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, commits: said ?? undefined, message: message ?? undefined, on_tip: stack.onTip, base: stack.base, waiting: waiting.length ? waiting : undefined, lands: carried.length ? carried : undefined }, ...docEdits, ...stuckEvents, ...wait]);
   for (const q of reported.filter((x) => x.do === 'question')) readFiled(ctx, q.id);
   b = ctx.board();
   batch = b.batches.get(batch.id);
@@ -863,6 +867,11 @@ function reportBatch(ctx, batch, data) {
   for (const id of ruledOut) {
     const q = answered.get(id);
     lines.push(`card ${b.cards.get(id).no} back in Ready, still unreproduced after the answer to Q${q.no}: it waits there for a probe that shows its fault${keepsWork ? `, and B${batch.no}'s committed work goes on without it` : ''}`);
+  }
+  for (const id of parked) {
+    const c = b.cards.get(id);
+    const open = b.openWaits(c);
+    lines.push(`card ${c.no} back in Ready, waits for card${open.length > 1 ? 's' : ''} ${open.map((x) => x.no).join(' ')}${keepsWork ? `, and B${batch.no}'s committed work goes on without it` : ''}`);
   }
   const missing = batch.cards.filter((id) => !cards[id] && !batch.active.includes(id) && b.cards.get(id)?.stuck?.state === 'missing');
   if (missing.length) lines.push(`card${missing.length > 1 ? 's' : ''} ${b.cardsOf(missing).map((c) => c.no).join(' ')} missing from the report: back in Ready`);

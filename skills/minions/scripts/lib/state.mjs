@@ -1174,6 +1174,11 @@ export class Board {
     return this.cameFrom(card).filter((c) => c.kind === 'requirement');
   }
 
+  // the cards a card waits for that are still open: it waits until each one is done or dropped
+  openWaits(card) {
+    return card.after.map((id) => this.cards.get(id)).filter((a) => a && a.mark !== 'dropped' && !this.isDone(a));
+  }
+
   blockers(card) {
     const out = [];
     for (const id of card.after) {
