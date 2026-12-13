@@ -30,6 +30,7 @@ import { removedRunnerLine, SWITCH } from './runners.mjs';
 import { unshownIds } from './waits.mjs';
 import { sweepT3Checkouts } from './t3checkouts.mjs';
 import { readDraft, recordDraft, readingLines, strangerStreak, readLead, draftReading, draftMatter, ownersReading, writeUpOwed, TOLD_PARTS, siftHomes, homeLines } from './sift.mjs';
+import { followEdits, followLine } from './relink.mjs';
 
 export const CLASSES = ['routine', 'standard', 'critical'];
 export const KINDS = ['task', 'defect', 'idea', 'requirement'];
@@ -262,6 +263,16 @@ function parentMove(ctx, tag) {
 
 export function cmdRepo(ctx) {
   const [sub, name, p] = ctx.args.pos;
+  if (!sub || sub === 'list') {
+    const repos = readJson(ctx.local('repos.json'), {});
+    const names = Object.keys(repos).sort();
+    if (!names.length) {
+      ctx.out(`no repository is recorded on this machine: ${ctx.cmd('repo add <name> <path>')}`);
+      return;
+    }
+    for (const repo of names) ctx.out(`${repo} at ${repos[repo]}${fs.existsSync(repos[repo]) ? '' : ' (folder gone)'}`);
+    return;
+  }
   if (sub !== 'add' || !name || !p) throw new UsageError('repo add needs a name and a path', `${ctx.m} repo add <name> <path>`);
   if (!REPO_NAME.test(name)) throw new Refusal(`a repository's name is letters, digits, dots, dashes and underscores, so that merge.by.<name> can say who merges its pull requests: ${JSON.stringify(name)} is not`, ctx.cmd(`repo add ${name.replace(/[^A-Za-z0-9_.-]+/g, '-')} ${p}`));
   if (name === 'remote') throw new Refusal('a repository cannot be named remote: deliver.remote is the name of the remote, not a repository\'s setting', ctx.cmd(`repo add remote-repo ${p}`));
@@ -1224,11 +1235,23 @@ function editCard(ctx, card) {
   const backs = [criteriaBack(ctx, card, set), wordingBack(ctx, card, set)].filter(Boolean);
   const carriedBelow = b.dropsCarriedCriteria(card, set);
   if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set, ...(card.kind === 'requirement' || set.kind === 'requirement' ? { tests: OWN_TESTS } : {}), ...(carriedBelow ? { carriedBelow: true } : {}) }, ...backs.map((x) => x.event)]);
+  const follow = 'title' in set ? followTitle(ctx, card.title, card.id) : null;
   if (probeLine) ctx.out(probeLine);
   ctx.out(`${card.no} edited${keys.length ? `: ${keys.join(', ')}` : ''} · ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
+  if (follow) ctx.out(follow);
   backs.forEach((x) => ctx.out(x.line));
   if (staleBefore) aboveLines(ctx, card, staleBefore);
   notes.forEach((n) => ctx.out(n));
+}
+
+// the cards that name a renamed requirement by its title follow it at once: no change waits on them
+export function followTitle(ctx, was, id) {
+  const b = ctx.board();
+  const req = b.cards.get(id);
+  const events = followEdits(b, req, was);
+  if (!events.length) return null;
+  ctx.append(events);
+  return followLine(b, events, req);
 }
 
 function aboveLines(ctx, card, staleBefore) {

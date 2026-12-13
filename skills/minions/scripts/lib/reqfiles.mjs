@@ -7,6 +7,7 @@ import { parseRef, refProblem } from './refs.mjs';
 import { agreedText, sameLine, byRank, quotePoint } from './state.mjs';
 import { Refusal, UsageError, plural, cut } from './util.mjs';
 import { linesText } from './sources.mjs';
+import { fileStem } from './relink.mjs';
 import * as B from './cmd-board.mjs';
 import * as S from './sources.mjs';
 
@@ -33,8 +34,7 @@ function stageOf(b, c) {
 }
 
 export function fileName(c) {
-  const title = c.title.replace(/[\\/:*?"<>|\x00-\x1f]/g, ' ').replace(/\s+/g, ' ').trim();
-  return `${c.no} ${cut(title, 80).replace(/…$/, '').replace(/[ .]+$/, '')}.md`;
+  return `${fileStem(c.no, c.title)}.md`;
 }
 
 function pointHead(card, q) {
@@ -357,6 +357,8 @@ function planFile(ctx, f, cards) {
   return { file: f, card, steps, errors };
 }
 
+const renames = (p) => p.steps.some((s) => s.argv[0] === 'edit' && s.argv.some((x) => x.startsWith('--title=')));
+
 function readFiles(ctx, dir) {
   if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) throw new Refusal(`${dir} is no folder; ${NONE}`, ctx.cmd(`requirements export ${dir}`));
   const files = mdFiles(dir).map((name) => parseFile(name, fs.readFileSync(path.join(dir, name), 'utf8')));
@@ -411,9 +413,15 @@ export function cmdImport(ctx) {
     return;
   }
   const done = [];
-  for (const p of acting) {
+  const texts = new Map(plans.filter((p) => p.card).map((p) => [p.card.no, fileText(b, p.card)]));
+  const ran = new Set();
+  // a rename goes first, and a file read after it is read against the board again: the files that name the requirement by its title follow it
+  for (const p of [...acting].sort((x, y) => Number(!renames(x)) - Number(!renames(y)))) {
     let no = p.card?.no ?? null;
-    for (const s of p.steps) {
+    const steps = p.card && done.length ? planFile(ctx, p.file, new Map(treeCards(ctx.board()).map((c) => [c.no, c]))).steps : p.steps;
+    if (!steps.length) continue;
+    ran.add(p);
+    for (const s of steps) {
       const argv = s.argv.map((x) => x.replace(/^\{no\}(?=$|\.\d+$)/, String(no)));
       let got;
       try {
@@ -434,6 +442,15 @@ export function cmdImport(ctx) {
     const nb = ctx.board();
     const now = nb.find('card', no);
     const text = fileText(nb, now);
+    fs.rmSync(path.join(dir, p.file.name));
+    fs.writeFileSync(path.join(dir, fileName(now)), text);
+  }
+  const nb = ctx.board();
+  for (const p of plans) {
+    if (!p.card || ran.has(p)) continue;
+    const now = nb.cards.get(p.card.id);
+    const text = fileText(nb, now);
+    if (text === texts.get(p.card.no)) continue;
     fs.rmSync(path.join(dir, p.file.name));
     fs.writeFileSync(path.join(dir, fileName(now)), text);
   }
