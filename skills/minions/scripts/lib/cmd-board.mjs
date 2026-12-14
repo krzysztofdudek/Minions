@@ -24,7 +24,7 @@ import { askHim, decisionLine, laterTarget, showTag, untaggedNote } from './view
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quotedNames, ofCard } from './named.mjs';
-import { changedSinceAgreed, agreedRequirement, carriedText, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain, FIX_PRIORITY } from './state.mjs';
+import { changedSinceAgreed, agreedRequirement, carriedText, takenSince, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain, FIX_PRIORITY } from './state.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, FORCE_TEXT, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree } from './changes.mjs';
 import { accountLines } from './account.mjs';
 import { doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, HELD, refuseHeld, markDoorStart } from './door.mjs';
@@ -3006,7 +3006,12 @@ export function cmdCarry(ctx) {
   const raw = a.get('progress');
   if (raw == null || raw === true || !String(raw).trim()) throw new UsageError(`carry ${c.no} needs the file its progress is written to: --progress <path>`, ctx.retry('--progress <path>'));
   const progress = path.resolve(ctx.cwd, String(raw).trim());
-  ctx.append([{ do: 'card.carry', card: c.id, carrier, progress }]);
+  ctx.append([{ do: 'card.carry', card: c.id, carrier, progress }], undefined, {
+    check: (events) => {
+      const late = takenSince(events, b.n, [c.id]).find((x) => x.batch);
+      if (late) throw new Refusal(`card ${c.no} was given to B${late.batch} while this carry was being recorded, and its worker carries it; nothing is recorded`, ctx.cmd(`show B${late.batch}`));
+    },
+  });
   const now = ctx.board().cards.get(c.id);
   ctx.out(`card ${c.no} is in work, ${carriedText(now)}: nobody else is sent to it, and ${ctx.m} done ${c.no} --note "…" closes it`);
 }
