@@ -1365,9 +1365,14 @@ export class Board {
   stopHold(card) {
     if (card.landed || card.done || card.mark || this.stopsOf(card).length < 2) return null;
     const since = Math.max(this.ownerWordOn(card), card.editN ?? 0);
-    const stops = this.stopsOf(card).filter((q) => q.n > since);
+    const stops = this.stopsOf(card).filter((q) => q.n > since && !this.askedOwnerWithdrawn(q));
     if (stops.length < 2 || !stops.at(-1).answer) return null;
     return { card, questions: stops, last: stops.at(-1) };
+  }
+
+  askedOwnerWithdrawn(stop) {
+    const asked = stop.answer?.points ? this.questions.get(stop.answer.points) : null;
+    return !!asked && !!this.withdrawnOf(asked);
   }
 
   // an open batch whose worker stopped twice on a card: no worker goes on with it until the owner answers

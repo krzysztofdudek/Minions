@@ -64,3 +64,17 @@ test('a question asked to the lead is not withdrawn by the console', withEnv({ g
   assert.notEqual(lead.code, 0);
   assert.match(lead.err, /Q3 is asked to the lead: only a question to the owner is withdrawn here; nothing is recorded/);
 }));
+
+test('an owner question that a lead passed a stop on, once withdrawn with a reason, frees the card from that stop too: the card is no longer blocked by the lead question', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'One', '--plain', 'One is wanted.']);
+  e.ok(['ask', 'Which way?', '--to', 'lead', '--card', '1', ...parts({ blocks: '1' })]);
+  e.ok(['ask', 'Which way exactly?', ...parts({ blocks: '1' })]);
+  assert.match(e.ok(['answer', 'Q1', 'asked the owner: Q2']), /^Q1 answered: asked the owner as Q2, so card 1 waits on Q2 until he answers$/m);
+  e.ok(['ask', 'Which proof counts?', '--to', 'lead', '--card', '1', ...parts({ blocks: '1' })]);
+  e.ok(['answer', 'Q3', 'the recorded red counts']);
+  assert.match(e.ok(['show', '1']), /the same stop again \(Q1 Q3\)/);
+  assert.match(e.ok(['withdraw', 'Q2', '--why', 'his decision D1 already answers it']), /^Q2 withdrawn: his decision D1 already answers it$/m);
+  assert.doesNotMatch(e.ok(['show', '1']), /the same stop again/);
+  assert.equal(e.json(['health', 'waits']).items.filter((x) => x.kind === 'stopped').length, 0, 'the stop holds nothing once his question is withdrawn');
+}));
