@@ -188,7 +188,7 @@ test('push groups: a card waiting for a green run of full is held by the push th
   assert.deepEqual(h.waits, [], 'no lead is called for a card a run holds');
 }));
 
-test('push groups: a card waiting for a green run of full is nobody\'s once the CI run that carried its landing has ended green, and its wait names no full run on this machine', withEnv({}, async (e) => {
+test('push groups: a card waiting for a green run of full is held by the run the engine makes once the CI run that carried its landing has ended green, and that run closes it', withEnv({}, async (e) => {
   setup(e);
   const gh = fakeGitHub(e);
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
@@ -203,10 +203,11 @@ test('push groups: a card waiting for a green run of full is nobody\'s once the 
   e.ok(['_engine', '--once'], { env: gh.env });
 
   const h = holderOf(e, no);
-  assert.equal(h.held, false, h.text);
-  assert.match(h.text, /^nobody since \S+: it waits for a green run of full on main$/);
-  assert.equal(h.waits.length, 1, 'a lead is called for it, as before');
-  assert.doesNotMatch(h.waits[0].move, /run full/);
+  assert.equal(h.held, true, h.text);
+  assert.equal(h.text, `the run of full that reads the CI result of ${landed.slice(0, 7)}, which the engine makes next`);
+  assert.deepEqual(h.waits, [], 'no lead is called for a card the engine holds');
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`check full at ${landed.slice(0, 7)}, after its CI run ended green: green \\(R\\d+\\)`));
+  assert.equal(e.json(['show', no]).column, 'done', 'that run closes the card');
 }));
 
 test('push groups: a card waiting for a green run of full stays held by the CI run of next after one read of GitHub failed during it, and no lead is called for it', withEnv({}, async (e) => {
@@ -267,7 +268,9 @@ test('push groups: a card waiting for a green run of full is held again by the C
   e.ok(['_engine', '--once'], { env: gh.env });
   gh.end(landed, 'success');
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /is green/);
-  assert.equal(holderOf(e, no).held, false);
+  assert.equal(holderOf(e, no).text, `the run of full that reads the CI result of ${landed.slice(0, 7)}, which the engine makes next`);
+  e.ok(['_engine', '--once'], { env: gh.env });
+  assert.equal(e.json(['show', no]).column, 'done', 'that run closes the card');
 }));
 
 test('push groups: a check that cannot run on this machine holds nothing: a card waiting for a green run of full is nobody\'s, and a lead is called for it', withEnv({}, async (e) => {
