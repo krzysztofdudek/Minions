@@ -244,12 +244,18 @@ export class Ctx {
     return `${this.m} ${rest}${flag ? ` --${flag} ${quote(this.args.get(flag))}` : ''}`;
   }
 
-  retry(extra = '', { drop = [], map = {}, rename = {} } = {}) {
+  retry(extra = '', { drop = [], map = {}, rename = {}, unmeant = [] } = {}) {
     const parts = [];
     const raw = this.args.raw;
     for (let i = 0; i < raw.length; i++) {
       const a = raw[i];
       const name = a.startsWith('--') ? a.slice(2).split('=')[0] : null;
+      // an option that means nothing here keeps the value it was given, under a placeholder; a flag after it is never taken as that value
+      if (name && unmeant.includes(name)) {
+        if (a.includes('=')) parts.push(quote(`--<option>${a.slice(name.length + 2)}`));
+        else if (!BOOL_FLAGS.has(name) && raw[i + 1] !== undefined && !raw[i + 1].startsWith('--')) parts.push('--<option>');
+        continue;
+      }
       if (name && drop.includes(name)) {
         if (!a.includes('=') && !BOOL_FLAGS.has(name)) i++;
         continue;

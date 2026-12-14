@@ -96,8 +96,8 @@ export function cli(argv, { cwd, env, stdin }) {
     if (unknown) {
       const names = unknown.all.map((f) => `--${f}`).join(', ');
       const rename = Object.fromEntries(Object.entries(unknown.means).filter(([, mean]) => mean));
-      const drop = unknown.all.filter((f) => !rename[f]);
-      throw new UsageError(`${command} has no option ${names}${unknown.mean ? `: did you mean --${unknown.mean}?` : ''}; nothing is recorded`, ctx.retry('', { drop, rename }));
+      const unmeant = unknown.all.filter((f) => !rename[f]);
+      throw new UsageError(`${command} has no option ${names}${unknown.mean ? `: did you mean --${unknown.mean}?` : ''}; nothing is recorded`, ctx.retry('', { unmeant, rename }));
     }
     if (args.bool('help') && command !== 'help') {
       process.stdout.write(`${ctx.m} ${spec.usage}\n`);
