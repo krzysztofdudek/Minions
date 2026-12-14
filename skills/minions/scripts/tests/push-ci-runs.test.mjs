@@ -1,0 +1,311 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { withEnv, git, script, until, PATIENCE } from './helpers.mjs';
+import { setup, settle, of } from './engine-kit.mjs';
+import { engineLoop } from '../lib/engine.mjs';
+import { fakeGh, fakeCi, bareRemote, landCard } from './push-kit.mjs';
+
+test('push: a red CI run whose failing jobs an open defect already names is added to that defect, and only a job no open defect names files a new one', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const ci = fakeCi(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  await landCard(e, 'make it', ci.env);
+  const first = git(e.dir, 'rev-parse', 'HEAD');
+  ci.red(first, 11, ['test (windows-latest, 20, 1/3)', 'test (windows-latest, 22, 1/3)'], []);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${first.slice(0, 7)} on origin/next is red: filed card 2: CI fails on next: test \\(windows-latest, 20, 1/3\\), test \\(windows-latest, 22, 1/3\\)`));
+
+  await landCard(e, 'make more', ci.env);
+  const second = git(e.dir, 'rev-parse', 'HEAD');
+  ci.red(second, 12, ['test (windows-latest, 22, 1/3)'], []);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${second.slice(0, 7)} on origin/next is red: card 2 holds it already`));
+  assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 1, 'a red run on jobs the open defect names files nothing');
+  assert.match(e.json(['show', '2']).why, /failed on jobs this defect already names: CI \(https:\/\/github\.com\/o\/r\/actions\/runs\/12\)$/);
+
+  await landCard(e, 'make third', ci.env);
+  const third = git(e.dir, 'rev-parse', 'HEAD');
+  ci.red(third, 13, ['test (ubuntu-latest, 20, 1/3)'], []);
+  const filed = e.ok(['_engine', '--once'], { env: ci.env });
+  assert.match(filed, new RegExp(`CI of ${third.slice(0, 7)} on origin/next is red: filed card \\d+: CI fails on next: test \\(ubuntu-latest, 20, 1/3\\)`));
+  assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 2, 'a job no open defect names files a second one');
+}));
+
+test('push: a red CI run on another shard of a job an open defect names is added to that defect, and files nothing', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const ci = fakeCi(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  await landCard(e, 'make it', ci.env);
+  const first = git(e.dir, 'rev-parse', 'HEAD');
+  ci.red(first, 21, ['test (windows-latest, 20, 1/3)'], []);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${first.slice(0, 7)} on origin/next is red: filed card 2: CI fails on next: test \\(windows-latest, 20, 1/3\\)`));
+
+  await landCard(e, 'make more', ci.env);
+  const second = git(e.dir, 'rev-parse', 'HEAD');
+  ci.red(second, 22, ['test (windows-latest, 20, 2/3)', 'test (windows-latest, 20, 3/3)'], []);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${second.slice(0, 7)} on origin/next is red: card 2 holds it already`));
+  assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 1, 'shards of a job the open defect names file nothing');
+  assert.match(e.json(['show', '2']).why, /failed on jobs this defect already names: CI \(https:\/\/github\.com\/o\/r\/actions\/runs\/22\)$/);
+}));
+
+test('push: two shards of one job that fail in one red run file one defect for that job, not one per shard', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const ci = fakeCi(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  await landCard(e, 'make it', ci.env);
+  const first = git(e.dir, 'rev-parse', 'HEAD');
+  ci.red(first, 31, ['test (windows-latest, 20, 1/3)', 'test (windows-latest, 20, 2/3)', 'test (windows-latest, 20, 3/3)'], []);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${first.slice(0, 7)} on origin/next is red: filed card 2: CI fails on next: test \\(windows-latest, 20, 1/3\\), test \\(windows-latest, 20, 2/3\\), test \\(windows-latest, 20, 3/3\\)`));
+  assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 1, 'one defect for the job, not one per shard');
+}));
+
+test('push: once the defect of a job is done, a later failure of that job on any shard files a new defect', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const ci = fakeCi(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  await landCard(e, 'make it', ci.env);
+  const first = git(e.dir, 'rev-parse', 'HEAD');
+  ci.red(first, 41, ['test (windows-latest, 20, 1/3)'], []);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /filed card 2: CI fails on next: test \(windows-latest, 20, 1\/3\)/);
+  e.ok(['accept', '2', '--words', 'fix it']);
+  e.ok(['done', '2', '--note', 'fixed']);
+  e.ok(['see', '2', '--note', 'looked', '--by', 'tester']);
+
+  await landCard(e, 'make more', ci.env);
+  const second = git(e.dir, 'rev-parse', 'HEAD');
+  ci.red(second, 42, ['test (windows-latest, 20, 2/3)'], []);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${second.slice(0, 7)} on origin/next is red: filed card \\d+: CI fails on next: test \\(windows-latest, 20, 2/3\\)`));
+  assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 2, 'a done defect of a job does not take a later failure of it');
+}));
+
+test('push: jobs that differ by more than the shard, another system, node version or test suite, file separate defects', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const ci = fakeCi(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  await landCard(e, 'make it', ci.env);
+  const first = git(e.dir, 'rev-parse', 'HEAD');
+  ci.red(first, 51, ['test (windows-latest, 20, 1/3)'], []);
+  e.ok(['_engine', '--once'], { env: ci.env });
+  for (const [id, job] of [[52, 'test (macos-latest, 20, 1/3)'], [53, 'test (windows-latest, 22, 1/3)'], [54, 'lint (windows-latest, 20, 1/3)']]) {
+    await landCard(e, `make ${id}`, ci.env);
+    const commit = git(e.dir, 'rev-parse', 'HEAD');
+    ci.red(commit, id, [job], []);
+    const out = e.ok(['_engine', '--once'], { env: ci.env });
+    assert.match(out, new RegExp(`CI of ${commit.slice(0, 7)} on origin/next is red: filed card \\d+: `));
+    assert.ok(out.includes(`CI fails on next: ${job}`), out);
+  }
+  assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 4, 'a job that differs by its system, node version or suite is a job of its own');
+}));
+
+test('push: the first of two batches that land in one pass is on the branch before the landing check of the second starts', withEnv({}, async (e) => {
+  setup(e);
+  const remote = bareRemote(e);
+  const gh = fakeGh(e, 'none');
+  const groupChecked = path.join(e.base, 'group-checked');
+  const started = path.join(e.base, 'second-check-started');
+  const release = path.join(e.base, 'second-check-release');
+  const hold = script(e, 'hold.mjs', `import fs from 'node:fs';
+const both = fs.existsSync('work-B1.txt') && fs.existsSync('work-B2.txt');
+if (!both) process.exit(0);
+if (!fs.existsSync(${JSON.stringify(groupChecked)})) {
+  fs.writeFileSync(${JSON.stringify(groupChecked)}, '');
+  process.exit(1);
+}
+fs.writeFileSync(${JSON.stringify(started)}, '');
+const patience = Date.now() + ${PATIENCE};
+while (!fs.existsSync(${JSON.stringify(release)}) && Date.now() < patience) await new Promise((r) => setTimeout(r, 50));
+process.exit(fs.existsSync(${JSON.stringify(release)}) ? 0 : 1);
+`);
+  e.ok(['set', 'checks.hold.cmd', hold, '--words', 'hold the landing check']);
+  e.ok(['set', 'land.check', 'hold', '--words', 'the landing check waits for the test']);
+  e.ok(['set', 'land.auto', 'false', '--words', 'the worker only reports; the engine lands it']);
+  e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', '--tag', 'feature:work', 'make more', '--c', 'it works', '--area', 'b', '--words', 'w']);
+  e.ok(['_engine', '--once'], { env: gh.env });
+  await settle(e);
+  assert.deepEqual(['B1', 'B2'].map((x) => e.json(['show', x]).state), ['reported', 'reported']);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  e.ok(['set', 'land.auto', 'true', '--words', 'the engine lands it']);
+  const ac = new AbortController();
+  const savedPath = process.env.PATH;
+  process.env.PATH = gh.env.PATH;
+  const loop = engineLoop(e.dir, { signal: ac.signal, log: () => {}, via: 'test' });
+  try {
+    await until('the landing check of the second batch starts', () => fs.existsSync(started));
+    assert.equal(of(e, 'batch.land').length, 1, 'the first batch has landed');
+    assert.equal(remote.at('next'), git(e.dir, 'rev-parse', 'HEAD'), 'the first landing is on the branch before the second check starts');
+    fs.writeFileSync(release, '');
+    await until('the second landing is on the branch', () => of(e, 'batch.land').length === 2 && remote.at('next') === git(e.dir, 'rev-parse', 'HEAD'));
+  } finally {
+    fs.writeFileSync(release, '');
+    ac.abort();
+    await loop;
+    process.env.PATH = savedPath;
+  }
+  await settle(e);
+  assert.equal(remote.at('next'), git(e.dir, 'rev-parse', 'HEAD'), 'the second landing is on the branch too');
+}));
+
+test('push: a hub that restarts right after a landing pushes that tip before the next landing check starts', withEnv({}, async (e) => {
+  setup(e);
+  const remote = bareRemote(e);
+  const gh = fakeGh(e, 'none');
+  e.ok(['set', 'push.branch', 'none', '--words', 'nothing is pushed before the restart']);
+  await landCard(e, 'make it', gh.env);
+  assert.equal(e.json(['show', 'B1']).state, 'landed');
+  const one = git(e.dir, 'rev-parse', 'HEAD');
+  assert.equal(remote.at('next'), null);
+  const started = path.join(e.base, 'check-started');
+  const release = path.join(e.base, 'check-release');
+  const hold = script(e, 'hold.mjs', `import fs from 'node:fs';
+fs.writeFileSync(${JSON.stringify(started)}, '');
+const patience = Date.now() + ${PATIENCE};
+while (!fs.existsSync(${JSON.stringify(release)}) && Date.now() < patience) await new Promise((r) => setTimeout(r, 50));
+process.exit(fs.existsSync(${JSON.stringify(release)}) ? 0 : 1);
+`);
+  e.ok(['set', 'checks.hold.cmd', hold, '--words', 'hold the landing check']);
+  e.ok(['set', 'land.check', 'hold', '--words', 'the landing check waits for the test']);
+  e.ok(['set', 'land.auto', 'false', '--words', 'the worker only reports; the engine lands it']);
+  e.ok(['add', '--tag', 'feature:work', 'make more', '--c', 'it works', '--area', 'b', '--words', 'w']);
+  e.ok(['_engine', '--once'], { env: gh.env });
+  await settle(e);
+  assert.equal(e.json(['show', 'B2']).state, 'reported');
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  e.ok(['set', 'land.auto', 'true', '--words', 'the engine lands it']);
+  const ac = new AbortController();
+  const savedPath = process.env.PATH;
+  process.env.PATH = gh.env.PATH;
+  const loop = engineLoop(e.dir, { signal: ac.signal, log: () => {}, via: 'test' });
+  try {
+    await until('the landing check of the second batch starts', () => fs.existsSync(started));
+    assert.equal(remote.at('next'), one, 'the tip the earlier run landed is on the branch before the next check starts');
+    fs.writeFileSync(release, '');
+    await until('the second landing is on the branch', () => of(e, 'batch.land').length === 2 && remote.at('next') === git(e.dir, 'rev-parse', 'HEAD'));
+  } finally {
+    fs.writeFileSync(release, '');
+    ac.abort();
+    await loop;
+    process.env.PATH = savedPath;
+  }
+  await settle(e);
+  assert.equal(remote.at('next'), git(e.dir, 'rev-parse', 'HEAD'));
+}));
+
+test('push: a red CI run on a test that only a put-away defect names files a new defect, and the put-away defect stays put away', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const ci = fakeCi(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  await landCard(e, 'make it', ci.env);
+  ci.red(git(e.dir, 'rev-parse', 'HEAD'), 11, ['test (windows-latest)'], ['hub restarts on a new plugin']);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /is red: filed card 2: CI fails on next: test \(windows-latest\)/);
+  e.ok(['defer', '2', '--why', 'the fault is gone: the last run is green', '--words', 'put it away']);
+  await landCard(e, 'make more', ci.env);
+  ci.red(git(e.dir, 'rev-parse', 'HEAD'), 12, ['test (ubuntu-latest)'], ['hub restarts on a new plugin']);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /is red: filed card 4: CI fails on next: test \(ubuntu-latest\)/);
+  assert.equal(e.json(['show', '2']).column, 'parked');
+  assert.equal(e.json(['show', '4']).column, 'ideas');
+}));
+
+test('push: a red CI run on a job that a defect awaiting its look names is added to that defect, and that defect is not closed by it', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const ci = fakeCi(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  await landCard(e, 'make it', ci.env);
+  ci.red(git(e.dir, 'rev-parse', 'HEAD'), 11, ['test (windows-latest)'], ['hub restarts on a new plugin']);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /is red: filed card 2: CI fails on next: test \(windows-latest\)/);
+  e.ok(['probe', '2', 'test -f {dir}/work-B2.txt']);
+  e.ok(['edit', '2', '--class', 'routine', '--difficulty', 'mechanical', '--area', 'a', '--words', 'w']);
+  e.ok(['accept', '2', '--note', 'a fault in work the owner accepted']);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /B2 dispatched/);
+  await settle(e);
+  e.ok(['_engine', '--once'], { env: ci.env });
+  assert.equal(e.json(['show', '2']).column, 'checking');
+  ci.red(git(e.dir, 'rev-parse', 'HEAD'), 12, ['test (windows-latest)'], ['hub restarts on a new plugin']);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /is red: card 2 holds it already/);
+  assert.equal(e.json(['list', 'cards', '--all']).cards.filter((c) => /^CI fails/.test(c.title)).length, 1, 'a red run on a job the defect awaiting its look names files nothing');
+  assert.equal(e.json(['show', '2']).column, 'checking');
+}));
+
+test('push: a CI run that ends cancelled is shown as ended without a result, said once; a run that ends another way says so, and a run that passes later replaces it', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const gh = fakeGh(e, 'cancelled');
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  const said = await landCard(e, 'make it', gh.env);
+  const tip = git(e.dir, 'rev-parse', 'HEAD');
+  const mine = () => of(e, 'ci').filter((c) => c.commit === tip);
+  assert.match(said, new RegExp(`CI of ${tip.slice(0, 7)} on origin/next ended without a result: cancelled`));
+  assert.deepEqual(mine().map((c) => [c.state, c.said]), [['ended', 'cancelled']]);
+  const health = e.ok(['health']);
+  assert.match(health, /push after landing: \w+ pushed to origin\/next · CI ended without a result: cancelled/);
+  assert.doesNotMatch(health, /not concluded yet/);
+  assert.doesNotMatch(e.ok(['_engine', '--once'], { env: gh.env }), /CI of/, 'said once');
+  assert.equal(mine().length, 1);
+  gh.set('action_required');
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`CI of ${tip.slice(0, 7)} on origin/next ended without a result: waiting for approval`));
+  assert.match(e.ok(['health']), /push after landing: \w+ pushed to origin\/next · CI ended without a result: waiting for approval/);
+  assert.deepEqual(mine().map((c) => c.said), ['cancelled', 'waiting for approval']);
+  gh.set('success');
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`CI of ${tip.slice(0, 7)} on origin/next is green`));
+  assert.match(e.ok(['health']), /push after landing: \w+ pushed to origin\/next · CI green/);
+  assert.equal(mine().at(-1).state, 'green');
+}));
+
+const NEVER_STARTED = (name) => ({ name, conclusion: 'cancelled', steps: [] });
+const PASSED_JOB = (name) => ({ name, conclusion: 'success', steps: [{ name: 'Run tests', conclusion: 'success' }] });
+const FAILED_JOB = (name) => ({ name, conclusion: 'failure', steps: [{ name: 'Run tests', conclusion: 'failure' }] });
+
+test('push: a red CI run whose only failed jobs GitHub never started files no defect: it is shown as ended without a result, said once, and a run that passes later replaces it', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const ci = fakeCi(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  await landCard(e, 'make it', ci.env);
+  const tip = git(e.dir, 'rev-parse', 'HEAD');
+  ci.run(tip, 11, 'failure', [NEVER_STARTED('test (macos-latest, 22, 2/2)'), NEVER_STARTED('test (macos-latest, 20, 1/2)'), PASSED_JOB('test (ubuntu-latest)')]);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${tip.slice(0, 7)} on origin/next ended without a result: GitHub could not start 2 jobs: test \\(macos-latest, 22, 2/2\\), test \\(macos-latest, 20, 1/2\\)`));
+  assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 0, 'no defect is filed');
+  assert.deepEqual(of(e, 'ci').map((c) => [c.state, c.said]), [['ended', 'GitHub could not start 2 jobs: test (macos-latest, 22, 2/2), test (macos-latest, 20, 1/2)']]);
+  assert.match(e.ok(['health']), /push after landing: \w+ pushed to origin\/next · CI ended without a result: GitHub could not start 2 jobs: test \(macos-latest, 22, 2\/2\), test \(macos-latest, 20, 1\/2\)/);
+  assert.doesNotMatch(e.ok(['_engine', '--once'], { env: ci.env }), /CI of/, 'said once');
+  assert.equal(of(e, 'ci').length, 1);
+  ci.run(tip, 12, 'success', [PASSED_JOB('test (macos-latest, 22, 2/2)'), PASSED_JOB('test (ubuntu-latest)')]);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${tip.slice(0, 7)} on origin/next is green`));
+  assert.equal(of(e, 'ci').at(-1).state, 'green');
+  assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 0);
+}));
+
+test('push: a red CI run where GitHub never started one job and another job failed files a defect that names only the failed job', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const ci = fakeCi(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  await landCard(e, 'make it', ci.env);
+  const tip = git(e.dir, 'rev-parse', 'HEAD');
+  ci.run(tip, 11, 'failure', [NEVER_STARTED('test (macos-latest, 22, 2/2)'), PASSED_JOB('test (ubuntu-latest)'), FAILED_JOB('test (windows-latest)')], ['landing keeps the tip']);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${tip.slice(0, 7)} on origin/next is red: filed card 2: CI fails on next: test \\(windows-latest\\)`));
+  const card = e.json(['show', '2']);
+  assert.equal(card.kind, 'defect');
+  assert.match(card.why, /failing jobs: test \(windows-latest\)\. 1 failing test no requirement names: landing keeps the tip/);
+  assert.doesNotMatch(card.why, /macos/, 'a job GitHub never started is not named as failing');
+  assert.deepEqual(of(e, 'ci')[0].jobs, ['test (windows-latest)']);
+}));
