@@ -38,6 +38,7 @@ import { Refusal, UsageError, LockHeld, dirLock, slug, cut, short, secs, realpat
 import { siftFindings, readFiled } from './sift.mjs';
 import { reachedRequirements } from './requirements.mjs';
 import { branchName, workName, tellsOfBoard, servesOf, servesBatch, landingMessage, rebasedPairs, oldSubjectCards } from './traces.mjs';
+import { checkReport, servedRecord } from './served.mjs';
 
 export function workerPrompt(ctx, role, lbl, dir, code) {
   return `You are a Minions ${role}. Go to ${dir} and run: ${ctx.m} brief ${lbl}${code ? ` --code ${code}` : ''}. Do what it prints. End with the one line the tool gives you.`;
@@ -655,7 +656,7 @@ function foundEntries(ctx, found, batch) {
     const at = `found entry ${i + 1}`;
     if (!f || typeof f !== 'object' || Array.isArray(f)) refuse(`${at} is not an object`);
     if (typeof f.title !== 'string' || !f.title.trim()) refuse(`${at} has no title`);
-    for (const key of ['why', 'plain', 'area', 'probe']) if (f[key] != null && typeof f[key] !== 'string') refuse(`${at}: ${key} is one string`);
+    for (const key of ['why', 'plain', 'area', 'probe', 'test']) if (f[key] != null && typeof f[key] !== 'string') refuse(`${at}: ${key} is one string`);
     const problem = plainProblem(f.plain);
     if (problem) throw plainRefusal(`${at} ("${cut(f.title, 50)}")`, problem, `do: give it "plain": "<what goes wrong for the owner, and what he loses>" in the report, then ${ctx.retry()}`);
     if (f.class && !CLASSES.includes(f.class)) refuse(`${at}: class is routine, standard or critical`);
@@ -698,7 +699,8 @@ function foundEntries(ctx, found, batch) {
         requirement: (c) => `file the entry as a card cut from it (give it "requirement": ${c.no})`,
       });
     }
-    const named = breaksOf(ctx.board(), f);
+    // a test taken out because it is about nothing the batch's cards serve is filed as an idea, and names nothing it breaks
+    const named = f.test && f.breaks == null && f.argues == null && f.beyond == null ? {} : breaksOf(ctx.board(), f);
     if (named.problem) refuse(`${at} ("${cut(f.title, 50)}"): ${named.problem}`);
     const under = prunedOf(ctx.board(), f);
     if (under.problem) refuse(`${at} ("${cut(f.title, 50)}"): ${under.problem}`);
@@ -829,6 +831,7 @@ function reportBatch(ctx, batch, data) {
     return { lines: [`B${batch.no} ${catchUpText(ctx, batch, behind, 'report again')}`], batch };
   }
   const twins = keptTwins(proveTwins(ctx, batch, twinsGiven, wt), twinsOf(batch), cards, ctx.board(), withdrawn);
+  const tree = inGit && result === 'merge' && tip ? treeCheck(ctx, batch, data, cards, wt, tip) : null;
   const who = { by: batch.worker };
   const answered = answeredStuck(b, batch);
   const ruledOut = batch.active.filter((id) => cards[id]?.state === 'stuck' && cards[id].reproduced === false && answered.has(id));
@@ -856,7 +859,7 @@ function reportBatch(ctx, batch, data) {
   }
   const sign = firstSign(ctx, batch);
   const wait = waiting.length ? [(written) => ({ do: 'batch.fail', batch: batch.id, kind: 'question', detail: `card${waiting.length > 1 ? 's' : ''} ${b.cardsOf(waiting).map((c) => c.no).join(' ')} stopped on a question to the lead`, card: waiting[0], questions: written.filter((w) => w.do === 'question').map((w) => w.id), commit: tip ?? undefined })] : [];
-  const reported = ctx.append([{ do: 'batch.report', batch: batch.id, carrier: sign ?? undefined, tip, cards, not_covered: data.not_covered ?? undefined, test_rewrites: rewrites.length ? rewrites : undefined, probe_twins: twins.length ? twins : undefined, withdrawn_twins: withdrawn.size ? [...withdrawn] : undefined, empty: empty || undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, commits: said ?? undefined, message: message ?? undefined, on_tip: stack.onTip, base: stack.base, waiting: waiting.length ? waiting : undefined, lands: carried.length ? carried : undefined }, ...docEdits, ...stuckEvents, ...wait]);
+  const reported = ctx.append([{ do: 'batch.report', batch: batch.id, carrier: sign ?? undefined, tip, cards, not_covered: data.not_covered ?? undefined, test_rewrites: rewrites.length ? rewrites : undefined, probe_twins: twins.length ? twins : undefined, withdrawn_twins: withdrawn.size ? [...withdrawn] : undefined, empty: empty || undefined, ruling: ruling || undefined, notes, links: links.length ? links : undefined, commits: said ?? undefined, message: message ?? undefined, on_tip: stack.onTip, base: stack.base, waiting: waiting.length ? waiting : undefined, lands: carried.length ? carried : undefined, placed: tree?.placed.length ? tree.placed : undefined, test_accounts: tree?.accounts.length ? tree.accounts : undefined, renames: tree?.renames.length ? tree.renames : undefined, edits_named: tree?.edits.length ? tree.edits : undefined }, ...(tree?.naming ?? []), ...docEdits, ...stuckEvents, ...wait]);
   for (const q of reported.filter((x) => x.do === 'question')) readFiled(ctx, q.id);
   b = ctx.board();
   batch = b.batches.get(batch.id);
@@ -914,7 +917,7 @@ function reportBatch(ctx, batch, data) {
   const filed = found.filter((f) => !f.addsTo && !proposes(f));
   if (filed.length) {
     const inputs = filed.map((f) => ({
-      title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: true, probe: f.probe ?? null, class: f.class ?? null, kind: f.kind ?? 'defect', difficulty: f.difficulty ?? null,
+      title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: true, probe: f.probe ?? null, class: f.class ?? null, kind: f.kind ?? (f.test ? 'idea' : 'defect'), difficulty: f.difficulty ?? null,
       area: f.area ?? null, tags: [...new Set([...f.tags, ...b.releaseTagsOf(b.cardsOf(batch.cards))])], refs: f.refs, for: f.for ?? null, needs: f.needs ?? [], result: f.result ?? null, on: f.on ?? null, after: [], caused_by: [], from: [`B${batch.no}`, ...linkTokens(f.from), ...(f.requirement ? [String(f.requirement.no)] : [])], related: f.related ?? [], linkFix: f.linkFix, doc: f.doc ?? null,
       repo: batch.repo ?? null, top: false, done: false, breaks: f.breaks, beyond: f.beyond,
       probeOpts: { cwd: wt, where: 'batch', batch: batch.id },
@@ -1026,6 +1029,17 @@ function reportBatch(ctx, batch, data) {
   const hold = b.batchHold(batch);
   lines.push(hold ? `B${batch.no} reported: card ${hold.card.no} is held by Q${hold.question.no}, so it does not land before the answer` : `B${batch.no} reported: ready to land (${ctx.m} land B${batch.no})`);
   return { lines, batch };
+}
+
+// the report against what its cards serve, read on the branch's own changes: from where it parts from the target to its tip
+function treeCheck(ctx, batch, data, cards, wt, tip) {
+  const b = ctx.board();
+  const target = batch.here ? batch.base : targetOf(b, batch.repo ?? null).ref;
+  const from = target ? git(wt, ['merge-base', target, tip], { allowFail: true }).out.trim() : '';
+  if (!from) return null;
+  return checkReport(b, batch, { data, cards, dir: wt, from, tip, refuse: (what) => {
+    throw reportRefusal(ctx, what);
+  } });
 }
 
 // tells the engine that a check runs, so it starts other work meanwhile
@@ -1778,7 +1792,9 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
   const reached = b.broughtNothing(batch) ? [] : reachedRequirements(ctx, { repo: batch.repo ?? null, cards: b.cardsOf(batch.active), at: commit && repoDir ? commit : null, files, batch });
   const reprove = reached.length ? reached.map((x) => ({ card: x.card.id, files: x.files })) : undefined;
   const later = afterLanding(ctx.root, b, batch);
-  ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, run: v.check?.id, auto: !!auto, protect, lines: prot.lines, req: b.batchRequirement(b.batches.get(batch.id)), reprove, from: from && from !== commit ? from : undefined, commits: commits ?? undefined }]);
+  const nowBatch = b.batches.get(batch.id);
+  const renames = nowBatch.reports.at(-1)?.renames ?? [];
+  ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, run: v.check?.id, auto: !!auto, protect, lines: prot.lines, req: b.batchRequirement(nowBatch), reprove, from: from && from !== commit ? from : undefined, commits: commits ?? undefined, served: commit ? servedRecord(b, nowBatch) : undefined, renames: commit && renames.length ? renames : undefined }]);
   releaseBatchEnvironment(ctx, batch);
   const lines = settleTwins(ctx, batch, checked ?? commit, v.twins);
   if (ctx.board().broughtNothing(batch)) lines.unshift(`B${batch.no} brought no commit of its own`);

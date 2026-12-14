@@ -18,8 +18,9 @@ test('help kinds prints one table: each kind and state, whether the engine works
   assert.match(out, /^task\s+ready\s+yes\s+consider <card>: into analysis$/m);
   assert.match(out, /^task\s+ideas\s+no\s+accept <card> --words "…": into Ready · consider <card>: into analysis$/m);
   assert.match(out, /^task\s+considering\s+no\s+accept <card> --words "…": into Ready · consider <card> --back: back where it was$/m);
-  assert.match(out, /^idea\s+ideas\s+no\s+accept <card> --words "…": into Ready · consider <card>: into analysis$/m);
-  assert.match(out, /^idea\s+considering\s+no\s+accept <card> --words "…": into Ready · consider <card> --back: back to ideas$/m);
+  assert.match(out, /^idea\s+ideas\s+no\s+accept <card> --words "…": into Ready as a task · consider <card>: into analysis$/m);
+  assert.match(out, /^idea\s+considering\s+no\s+accept <card> --words "…": into Ready as a task · consider <card> --back: back to ideas$/m);
+  assert.match(out, /^an idea is never in Ready: one yes agrees it with the requirement or change it brings, and it enters Ready as a task under it \(From an idea to work, in Keeping the requirements\)$/m);
   assert.match(out, /^requirement\s+ideas, considering\s+no\s+accept <card> --words "…": agreed · consider <card>: into analysis$/m);
   assert.match(out, /^a defect works and moves as a task does\. Doing, checking, done, his own task, put away and dropped are not moved by consider\.$/m);
   assert.match(out, /^an idea about work he commissioned is the lead's to decide: accept --note, or defer or drop --why$/m);

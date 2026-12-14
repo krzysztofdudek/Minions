@@ -1,0 +1,307 @@
+import { git } from './git.mjs';
+import { nearestRequirements } from './door.mjs';
+import { tenseOf } from './tree.mjs';
+import { canBack } from './backing.mjs';
+import { changeCards } from './state.mjs';
+
+// What a landing serves and what it brings to the tree. Each card serves the requirements it stands under and the changes on their way it builds,
+// each read at the version of its text then. The tests a branch adds, removes or edits are read from its diff: a test file's declarations by name,
+// and a named test by its name in the files the branch changed. Nothing here reads a commit's subject.
+
+const TEST_FILE = /(^|\/)(tests?|specs?|__tests__|e2e)\/|(^|\/)([^/]*(\.(test|spec)|_(test|spec))\.[^/.]+|test_[^/]*\.py)$/i;
+const DECLARATIONS = [
+  /\b(?:test|it)(?:\.only)?\s*\(\s*(['"`])((?:\\.|(?!\1)[^\\])+)\1/g,
+  /^\s*(?:async\s+)?def\s+(test_\w+)/g,
+  /^\s*func\s+(Test\w+)\s*\(/g,
+];
+
+export const isTestFile = (file) => TEST_FILE.test(file);
+
+function declared(line) {
+  const out = [];
+  for (const re of DECLARATIONS) {
+    re.lastIndex = 0;
+    for (const m of line.matchAll(re)) out.push((m[2] ?? m[1]).replace(/\\(.)/g, '$1'));
+  }
+  return out;
+}
+
+// the last part of a name a report writes after its suite or class ("board > pin"), as the files hold it
+const ownName = (name) => name.split(' > ').at(-1);
+
+export const criterionKey = (card, index) => `${card.no}.${index + 1}`;
+
+export function servedOf(b, card) {
+  const requirements = nearestRequirements(b, card).filter((r) => canBack(b, r)).map((r) => ({ requirement: r.id, text: r.textN ?? r.agreed?.n ?? r.n, tense: tenseOf(b, card, r) ?? null }));
+  const changes = [...b.travelling].map((id) => b.changes.get(id)).filter((ch) => ch && !ch.dropped && !ch.inForce && ch.cards.includes(card.id)).map((ch) => ({ change: ch.id, text: ch.rewrites?.at(-1)?.n ?? ch.n }));
+  return { requirements, changes };
+}
+
+const runCriteria = (card) => card.criteria.map((c, i) => ({ c, i })).filter((x) => x.c.by === 'run');
+
+// a requirement the card builds is brought by the landing that ends it: cutting is finished, and every other card cut from it is done or lands with this one
+function endsWith(b, card, r, along) {
+  const s = b.requirementState(r);
+  for (const w of b.onItsWay(r)) {
+    if (!w.ch.cards.includes(card.id)) continue;
+    if (w.part?.what !== 'new') return false;
+    return changeCards(b, w.ch).live.every((c) => c.id === card.id || along.has(c.id));
+  }
+  if (!s.cutFinished) return false;
+  return s.cut.filter((c) => c.kind !== 'requirement' && c.id !== card.id && !along.has(c.id)).every((c) => b.isDone(c));
+}
+
+const hasTest = (b, owner, index) => !!(b.namedTests(owner, index)?.tests?.length || b.testsOf(owner, index).length);
+
+// the [run] criteria a card brings: those of each requirement it builds, when its landing is the one that brings the requirement into force
+export function broughtCriteria(b, card, along = new Set()) {
+  const out = [];
+  for (const r of nearestRequirements(b, card)) {
+    if (!canBack(b, r) || tenseOf(b, card, r) !== 'builds' || !endsWith(b, card, r, along)) continue;
+    for (const { i } of runCriteria(r)) out.push({ owner: r, index: i });
+  }
+  return out;
+}
+
+// the [run] criteria a test the card adds can stand on: those of the requirements it serves, the criterion it breaks, and its own
+export function servedCriteria(b, card) {
+  const out = [];
+  const add = (owner, index) => {
+    if (!out.some((x) => x.owner.id === owner.id && x.index === index)) out.push({ owner, index });
+  };
+  for (const r of nearestRequirements(b, card)) if (canBack(b, r)) for (const { i } of runCriteria(r)) add(r, i);
+  const broken = card.breaks?.ref ? b.cards.get(card.breaks.ref) : null;
+  if (broken && Number.isInteger(card.breaks.criterion) && broken.criteria[card.breaks.criterion - 1]?.by === 'run') add(broken, card.breaks.criterion - 1);
+  for (const { i } of runCriteria(card)) add(card, i);
+  return out;
+}
+
+function diffLines(dir, from, to, files) {
+  if (!files.length) return '';
+  return git(dir, ['diff', '--no-renames', '--no-color', '-U0', from, to, '--', ...files], { allowFail: true }).out;
+}
+
+function changedFiles(dir, from, to) {
+  return git(dir, ['diff', '--no-renames', '--name-only', from, to], { allowFail: true }).out.split('\n').filter(Boolean);
+}
+
+// the tests a branch declares that were not declared in the lines it took away
+export function addedTests(dir, from, to) {
+  const files = changedFiles(dir, from, to).filter(isTestFile);
+  const plus = new Set();
+  const minus = new Set();
+  for (const line of diffLines(dir, from, to, files).split('\n')) {
+    if (line.startsWith('+++') || line.startsWith('---')) continue;
+    if (line.startsWith('+')) for (const n of declared(line.slice(1))) plus.add(n);
+    if (line.startsWith('-')) for (const n of declared(line.slice(1))) minus.add(n);
+  }
+  return [...plus].filter((n) => !minus.has(n));
+}
+
+function found(dir, rev, names, files = null) {
+  if (!names.length || (files && !files.length)) return new Set();
+  const r = git(dir, ['grep', '-F', '-o', '-h', '-f', '-', rev, ...(files ? ['--', ...files] : [])], { allowFail: true, input: `${names.join('\n')}\n` });
+  return new Set(r.out.split('\n').filter(Boolean));
+}
+
+// every test a criterion names, with the card and criterion that name it
+export function namedTestsOf(b, repo = null) {
+  const out = [];
+  for (const c of b.cards.values()) {
+    if (!c.named || (c.repo ?? null) !== (repo ?? null) || c.mark === 'dropped') continue;
+    for (const [k, n] of Object.entries(c.named)) for (const test of n.tests ?? []) out.push({ owner: c, index: Number(k), test, check: n.check });
+  }
+  return out;
+}
+
+// the named tests the branch takes out: held by a test file it changed before, held by no file after
+export function goneNamed(b, dir, from, to, repo = null) {
+  const named = namedTestsOf(b, repo);
+  const files = changedFiles(dir, from, to).filter(isTestFile);
+  const names = [...new Set(named.map((x) => ownName(x.test)))];
+  const before = found(dir, from, names, files);
+  const after = found(dir, to, [...before]);
+  return named.filter((x) => before.has(ownName(x.test)) && !after.has(ownName(x.test)));
+}
+
+export function heldAt(dir, rev, name) {
+  return found(dir, rev, [ownName(name)]).size > 0;
+}
+
+function spans(text, name) {
+  const lines = text.split('\n');
+  const start = lines.findIndex((l) => l.includes(name));
+  if (start < 0) return null;
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i++) if (declared(lines[i]).length) {
+    end = i;
+    break;
+  }
+  return { start: start + 1, end: end + 1 };
+}
+
+// the named tests whose lines the branch changes: a hunk of a file that held the name before falls between its line and the next test's
+export function editedNamed(b, dir, from, to, repo = null) {
+  const named = namedTestsOf(b, repo).filter((x) => x.owner.kind === 'requirement');
+  if (!named.length) return [];
+  const files = changedFiles(dir, from, to).filter(isTestFile);
+  const holds = found(dir, from, [...new Set(named.map((x) => ownName(x.test)))], files);
+  const out = [];
+  for (const file of files) {
+    const mine = named.filter((x) => holds.has(ownName(x.test)));
+    if (!mine.length) continue;
+    const text = git(dir, ['show', `${from}:${file}`], { allowFail: true });
+    if (!text.ok) continue;
+    const hunks = [...diffLines(dir, from, to, [file]).matchAll(/^@@ -(\d+)(?:,(\d+))? /gm)].map((m) => ({ at: Number(m[1]), n: m[2] == null ? 1 : Number(m[2]) }));
+    for (const x of mine) {
+      const s = spans(text.out, ownName(x.test));
+      if (!s) continue;
+      const touched = hunks.some((h) => (h.n === 0 ? h.at >= s.start && h.at < s.end : h.at < s.end && h.at + h.n > s.start));
+      if (touched && !out.includes(x)) out.push(x);
+    }
+  }
+  return out;
+}
+
+// the check whose runs prove a criterion's tests by name: its own, when that check reads each test's outcome, else the landing check or the first that does
+function namingCheck(b, owner, index) {
+  const crit = owner.criteria[index];
+  if (crit.check) return b.config.check(crit.check)?.outcomes ? crit.check : null;
+  const land = b.config.landCheck();
+  if (land && b.config.check(land)?.outcomes) return land;
+  return b.config.checks().find((c) => c.outcomes)?.name ?? null;
+}
+
+const keysText = (pool) => pool.map((x) => criterionKey(x.owner, x.index)).join(', ');
+
+function addPool(pool, more, card) {
+  for (const x of more) if (!pool.some((y) => y.owner.id === x.owner.id && y.index === x.index)) pool.push({ ...x, card });
+  return pool;
+}
+
+function strings(v) {
+  return Array.isArray(v) && v.length > 0 && v.every((x) => typeof x === 'string' && x.trim());
+}
+
+function accountsOf(raw, refuse) {
+  if (raw == null) return [];
+  if (!Array.isArray(raw)) refuse('"test_accounts" is a list: {"test": "<its name>", "renamed": "<its new name>"} or {"test": "<its name>", "gone": "<the part that retires or changes its criterion>"}');
+  return raw.map((x, i) => {
+    const at = `test account ${i + 1}`;
+    if (!x || typeof x !== 'object' || typeof x.test !== 'string' || !x.test.trim()) refuse(`${at} names no test: {"test": "<its name>", …}`);
+    const renamed = typeof x.renamed === 'string' && x.renamed.trim() ? x.renamed.trim() : null;
+    const gone = typeof x.gone === 'string' && x.gone.trim() ? x.gone.trim() : null;
+    if (!renamed === !gone) refuse(`${at} ("${x.test}") says one thing: "renamed": "<its new name>", or "gone": "<the part that retires or changes its criterion>"`);
+    return { test: x.test.trim(), renamed, gone };
+  });
+}
+
+// a named test may go only with a part of a change this batch builds that retires or changes its criterion, or with a card of the batch whose own criterion it is
+function mayGo(b, g, done) {
+  if (done.some((c) => c.id === g.owner.id)) return true;
+  if (g.owner.kind !== 'requirement') return false;
+  return b.onItsWay(g.owner).some((w) => done.some((c) => w.ch.cards.includes(c.id)) && (w.part?.what === 'retire' || (w.part?.set && 'criteria' in w.part.set)));
+}
+
+// The report of a batch against what its cards serve: the tests it adds stand on a criterion a card serves (on its one such criterion by default),
+// every [run] criterion a card brings names its tests, a named test the branch takes out is accounted for, and a named test of a requirement the batch
+// does not serve that it edits is listed for a review. What it returns is written with the report.
+export function checkReport(b, batch, { data, cards, dir, from, tip, refuse }) {
+  const done = Object.entries(cards).filter(([, v]) => v.state === 'done').map(([id]) => b.cards.get(id)).filter(Boolean);
+  const along = new Set(done.map((c) => c.id));
+  const raws = data?.cards && typeof data.cards === 'object' ? data.cards : {};
+  const rawOf = (card) => raws[card.no] ?? raws[String(card.no)] ?? raws[card.id] ?? null;
+  const placed = [];
+  const pool = [];
+  for (const card of done) {
+    const own = addPool(addPool([], broughtCriteria(b, card, along), card), servedCriteria(b, card), card);
+    addPool(pool, own, card);
+    const raw = rawOf(card);
+    const given = raw && typeof raw === 'object' ? raw.tests : null;
+    if (given == null) continue;
+    if (Array.isArray(given)) {
+      if (!strings(given)) refuse(`card ${card.no}: "tests" lists test names, each one string`);
+      if (own.length !== 1) refuse(`card ${card.no}: "tests" as a list stands on its one [run] criterion, and it serves ${own.length ? `${own.length}: ${keysText(own)}` : 'none'}; ${own.length ? 'say which: "tests": {"<criterion>": ["<test>", …]}' : 'a test about nothing a card serves is taken out and filed as an idea'}`);
+      placed.push({ card, owner: own[0].owner, index: own[0].index, tests: given.map((t) => t.trim()) });
+      continue;
+    }
+    if (typeof given !== 'object') refuse(`card ${card.no}: "tests" is a list of test names, or {"<criterion>": ["<test>", …]}`);
+    for (const [key, list] of Object.entries(given)) {
+      const hit = own.find((x) => criterionKey(x.owner, x.index) === key || (x.owner.id === card.id && key === String(x.index + 1)));
+      if (!hit) refuse(`card ${card.no}: "tests" names ${key}, which is no [run] criterion it serves${own.length ? `: it serves ${keysText(own)}` : ''}`);
+      if (!strings(list)) refuse(`card ${card.no}: "tests" of ${key} lists test names, each one string`);
+      placed.push({ card, owner: hit.owner, index: hit.index, tests: list.map((t) => t.trim()) });
+    }
+  }
+  const accounts = accountsOf(data?.test_accounts, refuse);
+  const named = namedTestsOf(b, batch.repo ?? null);
+  const renames = [];
+  for (const g of goneNamed(b, dir, from, tip, batch.repo ?? null)) {
+    const key = criterionKey(g.owner, g.index);
+    const a = accounts.find((x) => ownName(x.test) === ownName(g.test));
+    if (!a) refuse(`the test "${g.test}", which ${g.owner.kind === 'requirement' ? 'requirement' : 'card'} ${g.owner.no} names on criterion ${g.index + 1}, is gone from the branch: say what became of it under "test_accounts": {"test": "${g.test}", "renamed": "<its new name>"}, or {"test": "${g.test}", "gone": "<the part that retires or changes criterion ${key}>"}`);
+    if (a.renamed) {
+      if (!heldAt(dir, tip, a.renamed)) refuse(`"test_accounts" says "${g.test}" is renamed "${a.renamed}", and no file of the branch holds that name`);
+      renames.push({ card: g.owner.id, criterion: g.index, from: g.test, to: a.renamed });
+      continue;
+    }
+    if (!mayGo(b, g, done)) refuse(`"test_accounts" says "${g.test}" is gone, and no change this batch builds retires or changes criterion ${key} that names it: put the test back, or say what it was renamed`);
+  }
+  const added = addedTests(dir, from, tip);
+  const renamedTo = new Set(accounts.filter((a) => a.renamed).map((a) => ownName(a.renamed)));
+  const placedNames = new Set(placed.flatMap((p) => p.tests.map(ownName)));
+  const loose = added.filter((n) => !placedNames.has(n) && !renamedTo.has(n) && !named.some((x) => ownName(x.test) === n));
+  if (loose.length) {
+    const quoted = loose.map((n) => `"${n}"`).join(', ');
+    if (!pool.length) refuse(`the branch adds ${loose.length > 1 ? 'the tests' : 'the test'} ${quoted}, about nothing the batch's cards serve: none of them has a [run] criterion to stand on; take ${loose.length > 1 ? 'them' : 'it'} out of the branch and file each as an idea under "found" ("kind": "idea"), or name ${loose.length > 1 ? 'them' : 'it'} on a criterion a card serves`);
+    if (pool.length > 1) refuse(`the branch adds ${loose.length > 1 ? 'the tests' : 'the test'} ${quoted}, and the batch's cards serve ${pool.length} [run] criteria (${keysText(pool)}): say which each stands on, under the card's "tests": {"<criterion>": ["<test>", …]}; a test about nothing they serve is taken out and filed as an idea`);
+    placed.push({ card: pool[0].card, owner: pool[0].owner, index: pool[0].index, tests: loose, default: true });
+  }
+  for (const card of done) {
+    for (const x of broughtCriteria(b, card, along)) {
+      if (hasTest(b, x.owner, x.index) || placed.some((p) => p.owner.id === x.owner.id && p.index === x.index)) continue;
+      const key = criterionKey(x.owner, x.index);
+      refuse(`card ${card.no} brings [run] ${x.index + 1} of requirement ${x.owner.no} ("${x.owner.criteria[x.index].text.slice(0, 80)}"), and no test is named on it: name the tests that prove it under card ${card.no}'s "tests": {"${key}": ["<test>", …]}`);
+    }
+  }
+  const served = new Set(done.flatMap((c) => servedOf(b, c).requirements.map((x) => x.requirement)));
+  const edits = editedNamed(b, dir, from, tip, batch.repo ?? null).filter((x) => !served.has(x.owner.id)).map((x) => ({ card: x.owner.id, criterion: x.index, test: x.test }));
+  const naming = [];
+  for (const p of placed) {
+    const check = namingCheck(b, p.owner, p.index);
+    if (!check) continue;
+    const before = b.namedTests(p.owner, p.index);
+    const tests = [...new Set([...(before?.check === check ? before.tests : []), ...p.tests])];
+    if (before?.check === check && tests.length === before.tests.length) continue;
+    naming.push({ do: 'criterion.tests', card: p.owner.id, criterion: p.index, check, tests, batch: batch.id });
+  }
+  return {
+    placed: placed.map((p) => ({ card: p.card.id, owner: p.owner.id, criterion: p.index, tests: p.tests, ...(p.default ? { default: true } : {}) })),
+    accounts, renames, edits, naming,
+  };
+}
+
+// what a landing records for each card: what it served with the version of its text, its commits, and the tests named on each criterion it brought
+export function servedRecord(b, batch) {
+  const rep = batch.reports.at(-1) ?? null;
+  const commits = rep?.commits ?? {};
+  const along = new Set(batch.active);
+  const renames = rep?.renames ?? [];
+  const after = (owner, index, tests) => tests.map((t) => renames.find((r) => r.card === owner && r.criterion === index && r.from === t)?.to ?? t);
+  const out = {};
+  for (const id of batch.active) {
+    const card = b.cards.get(id);
+    if (!card) continue;
+    const items = new Map();
+    const put = (owner, index, tests) => {
+      const k = `${owner}:${index}`;
+      const was = items.get(k) ?? { card: owner, criterion: index, tests: [] };
+      was.tests = [...new Set([...was.tests, ...after(owner, index, tests)])];
+      items.set(k, was);
+    };
+    for (const x of broughtCriteria(b, card, along)) put(x.owner.id, x.index, b.namedTests(x.owner, x.index)?.tests ?? []);
+    for (const p of rep?.placed ?? []) if (p.card === id) put(p.owner, p.criterion, [...(b.namedTests(b.cards.get(p.owner) ?? { named: null }, p.criterion)?.tests ?? []), ...p.tests]);
+    out[id] = { ...servedOf(b, card), commits: Array.isArray(commits[id]) ? commits[id] : [], tests: [...items.values()] };
+  }
+  return out;
+}

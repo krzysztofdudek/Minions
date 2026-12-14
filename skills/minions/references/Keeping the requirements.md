@@ -14,6 +14,19 @@ A requirement is a card of kind `requirement`: something to agree on, never work
 - **Back.** A change to its text takes delivered away; his `return` sends a delivered one back to agreed.
 - **Pruned and stale.** A requirement is `pruned` when a pruning of its whole branch reaches it. It is `stale` when it was agreed under an earlier text of a requirement above it, or quotes a source line that changed since: nobody builds toward a stale one until it is agreed again with `accept`, rewritten, or pruned.
 
+## From an idea to work
+
+Every piece of work follows one order, and nothing skips a step:
+
+1. **An idea.** What anyone drops in is filed, never refused: a card of kind `idea`, or a finding. It waits in Ideas. An idea is never in Ready and nobody works it.
+2. **A requirement or a change.** Before it can be work, the tree must say what it promises: a new requirement under a branch (`add "…" --kind requirement --from <requirement> --with <card>`), or a change of an agreed one (`edit <requirement> … --with <card>`, parts with `--in C<n>`). A defect needs neither when it names the criterion of a text in force that it breaks.
+3. **Its account.** The change answers what it does to every requirement and rule it touches (Changing what is agreed, below).
+4. **One yes.** His words agree the change and its cards at once, and the idea becomes a task under it. In a branch set to `decide` you agree a text that only says what the product already does.
+5. **Work.** A worker builds the task. Its report names the tests of each `[run]` criterion its card brings, accounts for every named test it renames or removes, and takes out a test about something its cards do not serve, filing it as an idea.
+6. **The landing.** It records what each card served, with the version of its text, its commits and its tests. The landing of the last card, once cutting is finished, brings the text into force.
+
+**Two tenses.** Each requirement has a text in force, which says what the product does today, and changes on their way, which say what is being changed. A card under it either restores a text in force (a defect against a criterion, a repair, a refactor) or builds a change on its way; `show <card>` says which. Judge work by the text it serves: the text in force, or for the cards of a change, the change's own text. Everyone else reads the text in force until the change comes into force.
+
 ## Changing what is agreed
 
 - An agent's edit of an agreed requirement, a pruning or a rule with work under it does not happen at once: it is held as a change above, `C<n>`, and the earlier text holds. Shaping a plan with him, in [Shaping the board](<Shaping the board.md>), says who applies it.
