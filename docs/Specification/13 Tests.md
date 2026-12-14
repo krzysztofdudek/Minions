@@ -9,7 +9,7 @@ A stand-in agent or check whose running is asserted waits for the test's go, and
 `scripts/soak.sh [--runs 50] [--at-once 3] [--cores 4]` runs the whole suite that many times, several at once on few cores, on a copy of the checkout; a run that fails a test or leaves anything in its temporary folder is red.
 Agents are played by small node scripts used as runners; no test calls a model.
 A command that ends on its own runs inside the test process, with its own folder, environment, input and output; `serve`, `hub`, `hook` and the engine loop start as processes.
-`MINIONS_TEST_PROCESSES=1` starts a process for every command: the check `full` and CI set it, and a parity test runs one script both ways and compares output, exit codes and events.
+`MINIONS_TEST_PROCESSES=1` starts a process for every command. CI sets it on every run except a push to next, which runs the commands inside the test process; a parity test runs one script both ways and compares output, exit codes and events.
 A test file ends each server, hub and engine it started when it finishes, whether its tests pass or fail; `scripts/test.sh` then lists any engine or server that its run started and that is still alive in its dev container, and fails the run.
 Removing a test's folder first ends the agents started in it, including one that is still starting.
 `scripts/test.sh` also lists any agent of its own run that is still alive in the dev container and fails the run.
