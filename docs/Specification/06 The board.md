@@ -291,7 +291,7 @@ Neither `show` nor `record` is worked in place (`--here`) or attached with `land
 
 ### 6.2 Acceptance: what lets a card into Ready
 
-A card of kind `idea` is never accepted at `card.add`: it waits in `ideas` whatever the words, the intake or a decision say, and only `accept` lets it in. A requirement is agreed at `card.add` only by the owner's words: no decision and no intake agrees one an agent files (7.3, `accept`). Any other card is accepted at `card.add` when one of these holds:
+A card of kind `idea` is never accepted at `card.add`: it waits in `ideas` whatever the words, the intake or a decision say, and only `accept` lets it in. A requirement is agreed at `card.add` only by the owner's words: no decision and no intake agrees one an agent files (7.3, `accept`). A finding (below) is accepted by none of the rules that follow. Any other card is accepted at `card.add` when one of these holds:
 
 1. the owner filed it (`--words`, or the board page);
 2. its kind is `defect`, it names where it was found in work the owner asked for, and the tool saw it: it carries a probe that failed when it was registered.
@@ -299,26 +299,33 @@ A card of kind `idea` is never accepted at `card.add`: it waits in `ideas` whate
    The work must be work the owner let in himself: the card the defect is charged to (`caused_by`) was accepted under rule 1, 3 or 4 or by `accept`, not under this rule, and a defect charged to no card needs that of every card in the scope of the review or batch it comes `from`.
    So a defect found in the fix of a defect waits in `ideas`, however well it is shown: work the owner did not ask for makes no more work by itself.
    A red run of a configured check or of a standing probe on the target is exempt, because that is the owner's own guard failing.
-   A defect that nobody could show with a failing command waits in `ideas` like any other proposal: a reviewer or a worker can always find one more thing, and only the owner decides whether it is worked.
-   A finding, of a review or in a worker's report, is let in by this rule only when it names what it breaks (7.6) and its probe fails now; a finding of a review that blocks and is not confirmed is not. One that names what it breaks without a probe that fails waits in `ideas` for the lead. A confirmed blocker of a debt review is still let in;
+   A defect that nobody could show with a failing command waits in `ideas` like any other proposal: a reviewer or a worker can always find one more thing, and only the owner decides whether it is worked;
 3. a decision in force has an `accepts` selector that matches it (selectors: `kind:<k>`, `area:<a>`, `tag:<t>`, `by:<name or prefix*>`, `class:<c>`, `ref:<system>` (a card that carries a reference of that system, 6.7; `ref:<system>:<key>` names one), `from:remark` (a card filed from a remark on a pull request, 7.7.1 item 12), joined by spaces meaning "and");
 4. intake is `open` and its kind is not `idea` or `requirement`.
 
 Otherwise it waits in `ideas`.
-A finding that breaks nothing written (`beyond`), or that says what is written is wrong (`argues`), is never work by itself: it is filed as a task, or as the kind its filer names, never accepted at `card.add`, whatever the intake or a decision says.
-It hangs under its branch: the requirement or card it argues with; else the requirement the entry names; else the requirements the work it was found in came from; and it carries the release tags of that work: those its cards hold, their own or through a tag above them, except a closed release's tag; and the engine tags of that work, or the board's one engine tag (6.5).
-When a pruning in force reaches that branch or those tags, it is not filed: it is closed under the pruning and counted there (7.6).
-Filed as a task or a defect, it arrives ready to decide: it carries the `[run]` or `[see]` criteria its filer wrote (a finding without one is refused, 7.6) and waits in `ideas` for one yes. `accept` with the owner's words takes it into Ready with no further command, one that argues with a text included; the lead takes one about work the owner commissioned the same way (`accept --note`, and a defect with `--under` the criterion it breaks), but not one that argues.
+
+A **finding** is a card an agent files beside the work it was given: every card a worker or a reviewer files (a `found` entry of a report, 7.5; a finding of a verdict, 7.6, a blocker of a debt review included; an `add` in its own name), and a defect any other agent files (a lead call, the engine, a session beside the board).
+A worker or a reviewer is known by its checkout, its environment or its name: a batch's worker, a review's reviewer, or a name of the board's own form (`w<n>`, `B<n>`, `r<n>`, `V<n>`), whose batch or review may be over.
+A finding is not work: no rule, no intake, no decision and no lead call accepts it, it carries no release tag and no engine tag (the tags its filer names lose those, 6.5), no lead call is raised on it (neither for ideas nor for its plain line), and it does not reach the owner's list of what is his (7.3).
+It waits in `ideas` on one list, `list findings`, which the owner reads at the release: `release` names them (7.10), and only `accept` with his words takes one into Ready (the lead's `accept` is refused with nothing recorded).
+The session that leads the board files no finding: what it files is the owner's work and its cuts.
+A card filed from a remark on a pull request (7.7.1 item 12) is no finding: it writes down what a person asked there, and a decision with `from:remark` lets it in.
+A session beside the board that a decision of the owner names, such as a pass over a tracker, files what that decision lets in; only a defect it files is a finding.
+The tool's own card for a check red on the target is no finding either: it is filed by rule 2 as before, one card per check.
+A finding that breaks nothing written (`beyond`), or that says what is written is wrong (`argues`), is filed as a task, or as the kind its filer names.
+It hangs under its branch: the requirement or card it argues with; else the requirement the entry names; else the requirements the work it was found in came from.
+When a pruning in force reaches that branch, it is not filed: it is closed under the pruning and counted there (7.6).
+Filed as a task or a defect, it arrives ready to decide: it carries the `[run]` or `[see]` criteria its filer wrote (a finding without one is refused, 7.6), and `accept` with the owner's words takes it into Ready with no further command, one that argues with a text included.
 A finding whose filer names the kind `requirement` is a proposed requirement, and the rest of this paragraph is about it.
 It is no work and no question by itself: no lead is called on it, the owner is not asked, it carries no probe and no criterion of its own making, and it counts neither among the cards cut from the requirement it hangs under nor in a tag's progress.
 Its branch counts it: `show <requirement or card>` gives `proposed under it: 2 proposals that findings left, no work until agreed: 31 34`, `show tag:<t>` the same for every proposal under the tag, and `--json` gives `proposed`.
 A finding with the same title as an open proposal, or as a task or defect filed from such a finding and not accepted yet, compared without case and punctuation, or one that names it in `adds_to`, comes back to it instead of filing another.
-It reaches the owner as an idea with its plain line (7.3) only when work he ordered cannot be finished without deciding it (the finding names that card in `stops`, and the card is accepted, not dropped and not finished), when it came back three times, or when it argues with his words (a decision or an answer of his), or when its branch is set to ask him (`branch`, 7.3); the line says which.
-His `accept` agrees it as a requirement, and `drop` puts it away.
-An idea with a plain line is the owner's to accept or put away (`owner` lists it; `accept` and `drop` take his words). An idea about work he commissioned (it came from a batch or from a review of one, or its `caused_by` or `from_cards` names an accepted card, 7.3) is the lead's to decide: `accept --note` takes it into Ready as the lead's decision, and `defer` or `drop --why` puts it away.
+It waits on the list of findings like any other; his `accept` agrees it as a requirement, and `drop` puts it away.
+An idea with a plain line that is no finding is the owner's to accept or put away (`owner` lists it; `accept` and `drop` take his words). An idea about work he commissioned that is no finding (it came from a batch or from a review of one, or its `caused_by` or `from_cards` names an accepted card, 7.3) is the lead's to decide: `accept --note` takes it into Ready as the lead's decision, and `defer` or `drop --why` puts it away.
 A card in `considering` waits the same way: it leaves by `accept`, `defer` or `drop`, exactly as an idea does.
 A card taken out of Ready for analysis leaves by `accept` with the owner's words, which puts it back in Ready with what the analysis changed, or by `consider --back`, which needs no words. Until then no lead call, no batch and no worker's report brings it back to work.
-Under `closed` intake rules 2 and 3 do not apply either; a confirmed blocker of a debt review then waits in `ideas` too, marked as holding the release, and since it is about work the owner commissioned, the lead decides it.
+Under `closed` intake rules 2 and 3 do not apply either.
 
 Acceptance is decided when the card is filed.
 A later `edit` of its kind, `from` or `caused_by` does not accept it.
@@ -357,6 +364,7 @@ A board with no tree enforces nothing until the owner answers its first question
 
 A defect accepted under rule 2 and filed with no class is `routine`: the probe or the check that showed it decides whether it is fixed, so below `strict` its landing is not reviewed again (6.6).
 It is `critical` when a card it is charged to is critical.
+A finding that rule 2 would let in takes the same class, though it waits for the owner's `accept`: the class follows the work the defect is in, not who lets it in.
 
 ### 6.3 Criteria
 
@@ -540,7 +548,8 @@ The tags the tool sets itself, `blocker` (7.6) and `flaky` (7.5), need nobody's 
 - `before`: the batch does not land until a review of it has ended with no confirmed blocking finding, or every blocking finding had a probe and every probe now passes.
 - `checkpoint`: the batch lands at once and joins the **review debt**.
   A debt review (7.6) pays the debt.
-  A card whose `[see]` criterion has waited longer than `checkpoint.look` starts one as well, whatever the count.
+  It starts when the debt passes a threshold the owner set (`checkpoint.cards`, `checkpoint.lines`, 4), or, with none set, as on a fresh board, at the release: once no Ready card in the engine's tags can start, which is when the release's work is done and its gate asks for the review.
+  A card whose `[see]` criterion has waited longer than `checkpoint.look`, when it is set, starts one as well, whatever the count; until then `show` says it waits for `the review of the debt, which comes at the release`.
 - `none`: no review.
   A `[see]` criterion on such a card still needs a `card.see` or a review, so a landed batch that holds an unsatisfied `[see]` criterion is in the debt too.
 

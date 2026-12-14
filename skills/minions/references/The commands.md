@@ -51,9 +51,10 @@ minions show source <system>:<key>
 
 Anyone. Prints one line for each item of one kind. With no kind it lists cards.
 
-`minions list [cards|batches|runs|probes|reviews|decisions|prunings|changes|questions|agents|tags|areas|refs|sources] [--column <c>] [--area <a>] [--tag <t>] [--family <f>] [--from <card>] [--all]`
+`minions list [cards|findings|batches|runs|probes|reviews|decisions|prunings|changes|questions|agents|tags|areas|refs|sources] [--column <c>] [--area <a>] [--tag <t>] [--family <f>] [--from <card>] [--all]`
 
 - `cards`: each card with its number, its priority when it has one, class, title and column, `(blocked)` when it waits on another, and for a requirement its stage (`proposed`, `agreed`, `stale`, `delivered` or `pruned`). Use it to find a card's number or what stands in a column.
+- `findings`: the findings agents filed that wait in Ideas for the owner, in the board's order, each with its plain line. Use it at the release, to put them before him: only his `accept --words` takes one in.
 - `batches`: each batch with its state (open, back with the reason, reported and what it waits for, landed at its commit, shown, recorded), its cards, its worker and its area. Use it to see which batches are open and what each waits for.
 - `runs`: each run of a check or a probe with its result (green, RED with the exit code, running, not run, cut off, lost, tampered), its time and its commit. Use it to find the run whose output `log R<n>` shows.
 - `probes`: the same as the command `probes`.
@@ -669,6 +670,7 @@ Lead; the console on a call it takes. Closes a lead call with what was decided. 
 minions lead <L> --made <D|Q|card|B|V> --note "<what you decided and why>"
 minions lead <L> --left|--card <n>|--asked <Q> --note "…"
 minions lead <L> --note "…"
+minions lead <L> --waits --note "<what it waits for>"
 ```
 
 - `<L>`: the lead call.
@@ -676,6 +678,7 @@ minions lead <L> --note "…"
 - `--note "<what you decided and why>"`: one line.
 - `--left|--card <n>|--asked <Q> --note "…"`: the form for a `drift` or `doubt` call, which takes no `--made`. A `drift` call takes exactly one of `--left` (records a ruling that reaches nobody and names the review), `--card <n>` (the card filed for the fix) or `--asked <Q>` (the question to the owner the lead asked). A `doubt` call takes `--asked <Q>` only.
 - `lead <L> --note "…"`: a `phrase` call closes with a note alone.
+- `--waits --note "<what it waits for>"`: the call cannot decide its thing, or it is not the lead's: it closes as waiting for the lead, no failed call and no record made, and no other call is raised on the thing until something new comes; it waits for the console. A lead call never passes a matter to the owner instead. With `--made`, `--left`, `--card` or `--asked` it is refused.
 
 The brief of the call prints the form it closes with.
 
@@ -855,7 +858,6 @@ Common refusals and the next move:
 - A card is blocked: finish the `--after` card, have the question answered, wait for the change to come into force, have the stale requirement agreed again, rewritten or pruned (Pruned and stale, in Keeping the requirements), ask him to lift the pruning, or wait for the release.
 - An open batch holds the area: wait for it, or use `--force`.
 - `no checkout of <name> here`: run `minions repo add <name> <its folder>`. The card stays in Ready.
-- A defect with no reproduction: the card needs a probe that exits 1 on the target before any worker gets it.
 - `card <n> waits for the release`: a probe reads `CHANGELOG.md`, so a batch may not edit it. Wait for `minions release`.
 - With `deliver pr`, cards of more than one request (cards under different outside references): dispatch them apart, as the refusal's `do:` line says.
 - A stack (batches whose pull requests each stand on the one below) deeper than `pr.depth`: wait for the pull request below to land.
@@ -1085,7 +1087,7 @@ The outcomes:
 - `approve`: a batch review with no confirmed finding. The answer starts `V2 approve: B3`. The batch lands now if `land.auto` is on. If the landing is refused, the verdict stands, the exit is 0 and the answer says `B3 approved, not landed: …` with the next move.
 - `findings`: a debt review. Nothing goes back, and the covered batches leave the debt.
 
-Every finding that is not a confirmed blocker and adds to no card becomes a card: a defect, or a task that waits for a yes when it is `beyond` or `argues` (a proposed requirement when it names the kind `requirement`). Each finding that becomes a card carries a `[run]` or `[see]` line in `done`, or a probe when it names what it breaks; a verdict with one that does not is refused. Each `drift` entry goes to the lead, not the owner.
+Every finding that is not a confirmed blocker of a batch and adds to no card becomes a card, and that card is a finding: it waits in Ideas, with no release or engine tag, on the list the owner reads at the release (`list findings`), a confirmed blocker of a debt review included, which holds the release there. It is a defect, or a task when it is `beyond` or `argues` (a proposed requirement when it names the kind `requirement`). Each finding that becomes a card carries a `[run]` or `[see]` line in `done`, or a probe when it names what it breaks; a verdict with one that does not is refused. Each `drift` entry goes to the lead, not the owner.
 
 #### `see`
 

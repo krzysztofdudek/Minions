@@ -48,9 +48,9 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `review.clears` | `false` | A reviewer may clear, with a reason, any protection flag its review lists (a test line deleted or skipped, a large or binary file, a new standing check, a probe retired or changed in place, conflict markers), or answer `doubt`, which raises a lead call; off, only his `fine` clears them |
 | `protect.paths` | none | The paths that count as tests and CI settings for a protection change: globs from the top of the repository, separated by spaces or commas (`*` part of a name, `**` any folders, `?` one character; a name with no slash, such as `.gitlab-ci.yml`, matches at any depth). Set, they replace the tool's default paths: folders named `test`, `tests`, `spec`, `specs`, `__tests__`, `e2e` or ending in `.test`/`.tests`, `.github/workflows/`, and files named `*.test.*`, `*.spec.*`, `*_test.*`, `*_spec.*` or `test_*.py` |
 | `protect.skips` | none | The markers that count as a skipped test in those paths: literal text separated by spaces or commas, such as `.skip( xit( @pytest.mark.skip`; a marker that starts with a letter must begin a word, so `xit(` does not match `exit(`. Set, they replace the default markers: `.skip(`, `xit(`, `xdescribe(`, `@pytest.mark.skip`, `t.Skip(`, `#[ignore]` |
-| `checkpoint.cards` | `15` | Landed cards not yet reviewed that start a debt review |
-| `checkpoint.lines` | `2000` | Changed lines not yet reviewed that start a debt review |
-| `checkpoint.look` | `1440` | How long a `[see]` criterion may wait for a look before a debt review starts |
+| `checkpoint.cards` | none | Landed cards not yet reviewed that start a debt review; with none, the debt is reviewed at the release |
+| `checkpoint.lines` | none | Changed lines not yet reviewed that start a debt review; with none, the same |
+| `checkpoint.look` | none | How long a `[see]` criterion may wait for a look before a debt review starts; with none, its look comes with the debt review at the release |
 | `rounds` | `2` | The most review rounds on one batch |
 
 ### Landing and delivery
