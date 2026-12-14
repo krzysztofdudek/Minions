@@ -1399,22 +1399,27 @@ export class Board {
     return this.cardWaits(batch)[0] ?? null;
   }
 
+  outsideWaits(batch, card) {
+    return this.openWaits(card).filter((a) => !this.batchHas(batch, a));
+  }
+
+  batchHas(batch, card) {
+    if (batch.active.includes(card.id)) return true;
+    const pr = this.prOf(card);
+    return !!pr && this.below(pr, batch);
+  }
+
   cardWaits(batch) {
     const f = batch.lastBack;
     if (!['open', 'back'].includes(batch.state) || f?.kind !== 'question' || f.n < (batch.reports.at(-1)?.n ?? 0)) return [];
     const reported = batch.reports.at(-1)?.cards ?? {};
     // a batch whose last report gives a card done does not rest: that card lands once its worker reports the waiting card
     if (this.cardsOf(batch.active).some((c) => reported[c.id]?.state === 'done')) return [];
-    const has = (card) => {
-      if (batch.active.includes(card.id)) return true;
-      const pr = this.prOf(card);
-      return !!pr && this.below(pr, batch);
-    };
     const out = [];
     for (const card of this.cardsOf(batch.active)) {
-      const xs = this.blockers(card).filter((y) => y.kind === 'after' && !has(y.card));
+      const xs = this.outsideWaits(batch, card);
       if (!xs.length) return [];
-      for (const x of xs) out.push({ card, on: x.card });
+      for (const x of xs) out.push({ card, on: x });
     }
     return out;
   }
