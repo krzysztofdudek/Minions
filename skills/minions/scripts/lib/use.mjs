@@ -1,0 +1,365 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from './spawns.mjs';
+import { userDir, machineName } from './machine.mjs';
+import { RESOURCE_RE, resourcesOf } from './resources.mjs';
+import { realMs } from './clock.mjs';
+import { locateRoot } from './root.mjs';
+import { topLevel } from './git.mjs';
+import { readEvents } from './store.mjs';
+import { fold } from './state.mjs';
+import { ownName } from './context.mjs';
+import { RUN_MARK, runMarkFor, markedPids, signalMarked } from './marks.mjs';
+import { dirLock, pidAlive, groupAlive, readJson, writeJson, randomBase36, plural, secs, samePath, cut } from './util.mjs';
+
+export const USAGE = 'use <resource> -- <command> [<argument>…]';
+
+// what the command under a use inherits: a use of the same resource inside it is part of that use, and a use of another one is refused,
+// since two commands that take two resources in opposite order would wait for each other for good
+export const IN_USE = 'MINIONS_RESOURCE';
+// seconds between two beats of an entry; a test shortens it so that the limit runs out in seconds
+const BEAT_SECS = 'MINIONS_RESOURCE_BEAT';
+const BEATS_TO_LIMIT = 6;
+const STOP_GRACE_MS = 10000;
+
+export const resourcesFile = (env) => path.join(userDir(env), 'resources.json');
+const lockDir = (env) => path.join(userDir(env), 'resources.lock');
+
+function beatMs(env) {
+  const s = Number(env[BEAT_SECS]);
+  return Number.isFinite(s) && s > 0 ? s * 1000 : 10000;
+}
+
+const lookMs = (env) => Math.min(500, beatMs(env) / 2);
+
+// a resource has one place; the table carries the number so that a resource with several can join it
+const placesOf = () => 1;
+
+function read(env) {
+  const t = readJson(resourcesFile(env), null);
+  const out = {};
+  if (!t || typeof t !== 'object' || Array.isArray(t)) return out;
+  const list = (x) => (Array.isArray(x) ? x.filter((e) => e && typeof e.id === 'string') : []);
+  for (const [name, r] of Object.entries(t)) if (RESOURCE_RE.test(name) && r && typeof r === 'object') out[name] = { using: list(r.using), waiting: list(r.waiting) };
+  return out;
+}
+
+function locked(env, fn) {
+  const release = dirLock(lockDir(env), { waitMs: 10000, staleMs: null, pidCheck: true });
+  try {
+    const t = read(env);
+    const r = fn(t);
+    for (const [name, x] of Object.entries(t)) if (!x.using.length && !x.waiting.length) delete t[name];
+    if (Object.keys(t).length) writeJson(resourcesFile(env), t);
+    else fs.rmSync(resourcesFile(env), { force: true });
+    return r;
+  } finally {
+    release();
+  }
+}
+
+const order = (x, y) => (!!x.first === !!y.first ? x.since - y.since : x.first ? -1 : 1);
+
+// an entry of this machine whose process is gone ends at once; any entry whose beat stood still for the limit, counted by this looker's
+// own clock over time it ran, ends too: that covers a number taken by another process after a restart, and a machine that died
+function makeWatch(env) {
+  const seen = new Map();
+  const limit = beatMs(env) * BEATS_TO_LIMIT;
+  let last = realMs();
+  const here = machineName(env);
+  return (t, own) => {
+    const now = realMs();
+    // a looker that did not run for longer than a beat slept with the rest of the machine: every entry gets a fresh limit
+    if (now - last > beatMs(env)) for (const s of seen.values()) s.at = now;
+    last = now;
+    const live = new Set();
+    const keep = (e) => {
+      if (e.id === own) return true;
+      if (e.machine === here && !pidAlive(e.pid)) return false;
+      live.add(e.id);
+      const s = seen.get(e.id);
+      if (!s || s.beat !== e.beat) {
+        seen.set(e.id, { beat: e.beat, at: now });
+        return true;
+      }
+      return now - s.at < limit;
+    };
+    for (const x of Object.values(t)) {
+      x.using = x.using.filter(keep);
+      x.waiting = x.waiting.filter(keep);
+    }
+    for (const id of [...seen.keys()]) if (!live.has(id)) seen.delete(id);
+  };
+}
+
+function clockText(ms) {
+  const d = new Date(ms);
+  const p = (n) => String(n).padStart(2, '0');
+  const hm = `${p(d.getHours())}:${p(d.getMinutes())}`;
+  return new Date().toDateString() === d.toDateString() ? hm : `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${hm}`;
+}
+
+export function entryText(e) {
+  const who = e.batch ? `${e.batch} of ${e.board}` : e.folder;
+  return `${who} on ${e.machine} ("${e.cmd}") since ${clockText(e.since)}`;
+}
+
+function waitText(name, w) {
+  const now = w.using.length ? `; used now by ${w.using.map(entryText).join(', ')}` : '';
+  const ahead = w.ahead ? `; ${plural(w.ahead, 'command waits', 'commands wait')} ahead` : '';
+  return `minions: waiting for ${name}${now}${ahead}`;
+}
+
+function commandText(argv) {
+  return cut(argv.map((a) => (a === '' || /[\s"'\\$`;&|<>()*?]/.test(a) ? `'${a.replace(/'/g, `'\\''`)}'` : a)).join(' '), 200);
+}
+
+// the board and the batch whose checkout the command runs in; only the folder where none is found
+function placeOf(cwd, env) {
+  const top = topLevel(cwd) ?? cwd;
+  const place = { folder: top };
+  try {
+    const root = locateRoot({ cwd, env })?.root;
+    if (!root) return place;
+    place.board = path.basename(root);
+    const b = fold(readEvents(root));
+    const x = b.openBatches().find((y) => y.worktree && samePath(y.worktree, top));
+    if (x) place.batch = b.label(x.id);
+  } catch {}
+  return place;
+}
+
+function take(env, name, id, me, watch) {
+  return locked(env, (t) => {
+    watch(t, id);
+    const r = (t[name] ??= { using: [], waiting: [] });
+    const now = realMs();
+    const held = r.using.find((e) => e.id === id);
+    if (held) {
+      held.beat = now;
+      return { took: true };
+    }
+    let mine = r.waiting.find((e) => e.id === id);
+    if (!mine) r.waiting.push((mine = { ...me, id, since: now }));
+    mine.beat = now;
+    r.waiting.sort(order);
+    const at = r.waiting.indexOf(mine);
+    if (at < placesOf(name) - r.using.length) {
+      r.waiting.splice(at, 1);
+      r.using.push({ ...mine, since: now });
+      return { took: true };
+    }
+    return { took: false, using: [...r.using], ahead: at };
+  });
+}
+
+// false once the entry is gone from the table: another looker took the place over
+function beat(env, name, id) {
+  return locked(env, (t) => {
+    const e = t[name]?.using.find((x) => x.id === id);
+    if (e) e.beat = realMs();
+    return !!e;
+  });
+}
+
+function leave(env, name, id) {
+  try {
+    locked(env, (t) => {
+      const r = t[name];
+      if (!r) return;
+      r.using = r.using.filter((e) => e.id !== id);
+      r.waiting = r.waiting.filter((e) => e.id !== id);
+    });
+  } catch {}
+}
+
+// what uses each resource now and what waits for it; an entry of this machine whose process is gone is left out
+export function useView(env) {
+  const here = machineName(env);
+  const t = read(env);
+  const live = (e) => e.machine !== here || pidAlive(e.pid);
+  return Object.fromEntries(Object.entries(t).map(([n, x]) => [n, { using: x.using.filter(live), waiting: x.waiting.filter(live).sort(order) }]));
+}
+
+function groupRuns(pgid) {
+  if (process.platform === 'linux') return groupAlive(pgid);
+  try {
+    process.kill(-pgid, 0);
+    return true;
+  } catch (e) {
+    return e.code !== 'ESRCH';
+  }
+}
+
+function signal(child, grouped, mark, sig) {
+  try {
+    if (process.platform === 'win32') {
+      if (sig === 'SIGKILL') spawn('taskkill', ['/T', '/F', '/PID', String(child.pid)], { stdio: 'ignore' }).on('error', () => {});
+      else child.kill(sig);
+    } else process.kill(grouped ? -child.pid : child.pid, sig);
+  } catch {}
+  signalMarked(mark, sig, grouped ? child.pid : null);
+}
+
+// on Windows a .cmd or .bat runs only through cmd.exe
+function resolveWin(file, env) {
+  const exts = String(env.PATHEXT ?? '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean);
+  const tries = path.extname(file) ? [''] : exts;
+  const dirs = /[\\/]/.test(file) ? [''] : ['', ...String(env.PATH ?? env.Path ?? '').split(path.delimiter).filter(Boolean)];
+  for (const dir of dirs) for (const ext of tries) {
+    const f = dir ? path.join(dir, file + ext) : file + ext;
+    try {
+      if (fs.statSync(f).isFile()) return f;
+    } catch {}
+  }
+  return null;
+}
+
+function spawnOf(argv, env) {
+  if (process.platform !== 'win32') return [argv[0], argv.slice(1), {}];
+  const file = resolveWin(argv[0], env);
+  if (!file || !/\.(cmd|bat)$/i.test(file)) return [argv[0], argv.slice(1), {}];
+  const q = (a) => (/[\s"&|<>^()%!]/.test(a) || a === '' ? `"${a.replace(/"/g, '""')}"` : a);
+  return [env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${[file, ...argv.slice(1)].map(q).join(' ')}"`], { windowsVerbatimArguments: true }];
+}
+
+const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+const signalCode = (sig) => 128 + (os.constants.signals[sig] ?? 1);
+
+function refuse(text, tryLine) {
+  process.stderr.write(`minions: ${text}\n${tryLine ? `try: ${tryLine}\n` : ''}`);
+  return 2;
+}
+
+export async function useMain(rest, { cwd, env }) {
+  const m = ownName(env);
+  const cut2 = rest.indexOf('--');
+  const head = cut2 < 0 ? rest : rest.slice(0, cut2);
+  const argv = cut2 < 0 ? [] : rest.slice(cut2 + 1);
+  if (head.includes('--help')) {
+    process.stdout.write(`${m} ${USAGE}\n`);
+    return 0;
+  }
+  const eg = `${m} use gpu -- python trials.py`;
+  if (head.length !== 1 || !argv.length) return refuse(`use takes one resource, then --, then the command that loads it${head.length > 1 ? `, got ${head.join(' ')} before --` : ''}: nothing ran`, eg);
+  const [name] = head;
+  const all = resourcesOf(env);
+  if (!RESOURCE_RE.test(name) || !Object.hasOwn(all, name)) {
+    const names = Object.keys(all);
+    return refuse(`${name} is no resource of this machine${names.length ? ` (it names ${names.join(', ')})` : ''}: nothing ran`, names.length ? `${m} hub resource` : `${m} hub resource ${RESOURCE_RE.test(name) ? name : 'gpu'} --what "<what loads it>"`);
+  }
+  const inside = env[IN_USE];
+  if (inside && inside !== name) return refuse(`this command runs under a use of ${inside}, and a use of ${name} inside it is refused: two commands that take two resources in opposite order would wait for each other for good. Nothing ran; put the whole work under one use, of the scarcer of the two`, `${m} use ${inside} -- <command>`);
+
+  const say = (text) => process.stderr.write(`${text}\n`);
+  let stopped = null;
+  let wake = null;
+  const onSignal = (sig) => {
+    stopped ??= sig;
+    if (wake) wake();
+  };
+  for (const s of SIGNALS) process.on(s, onSignal);
+  const unlisten = () => {
+    for (const s of SIGNALS) process.off(s, onSignal);
+  };
+
+  const id = randomBase36(12);
+  let queued = false;
+  if (!inside) {
+    queued = true;
+    const me = { machine: machineName(env), pid: process.pid, cmd: commandText(argv), ...placeOf(cwd, env) };
+    const watch = makeWatch(env);
+    const started = realMs();
+    let told = false;
+    for (;;) {
+      if (stopped) {
+        leave(env, name, id);
+        unlisten();
+        return signalCode(stopped);
+      }
+      const r = take(env, name, id, me, watch);
+      if (r.took) {
+        if (told) say(`minions: waited ${secs((realMs() - started) / 1000)} for ${name}, and runs now`);
+        break;
+      }
+      if (!told) {
+        told = true;
+        say(waitText(name, r));
+      }
+      await new Promise((done) => {
+        const t = setTimeout(done, lookMs(env));
+        wake = () => {
+          clearTimeout(t);
+          done();
+        };
+      });
+      wake = null;
+    }
+  }
+
+  const mark = runMarkFor('');
+  const grouped = process.platform !== 'win32' && !process.stdin.isTTY;
+  const [file, args, extra] = spawnOf(argv, env);
+  let lost = false;
+  const beating = queued ? setInterval(() => {
+    let held = true;
+    try {
+      held = beat(env, name, id);
+    } catch {}
+    if (!held && !lost) {
+      lost = true;
+      say(`minions: ${name} was taken over while this command ran, since its beat stood still: the command goes on beside the next one`);
+    }
+  }, beatMs(env)) : null;
+  const code = await new Promise((done) => {
+    let child;
+    try {
+      child = spawn(file, args, { cwd, env: { ...env, [IN_USE]: name, [RUN_MARK]: mark }, stdio: 'inherit', detached: grouped, windowsHide: true, ...extra });
+    } catch (e) {
+      say(`minions: could not start ${argv[0]}: ${e.message}`);
+      done(127);
+      return;
+    }
+    let ended = null;
+    child.on('error', (e) => {
+      say(`minions: could not start ${argv[0]}: ${e.message}`);
+      if (child.pid == null) done(127);
+    });
+    const still = () => (grouped ? groupRuns(child.pid) : ended == null) || markedPids(mark).length > 0;
+    let stopping = false;
+    const stop = (sig) => {
+      if (stopping) return;
+      stopping = true;
+      signal(child, grouped, mark, 'SIGTERM');
+      const end = realMs() + STOP_GRACE_MS;
+      const look = setInterval(() => {
+        if (!still()) {
+          clearInterval(look);
+          done(signalCode(sig));
+        } else if (realMs() > end) {
+          signal(child, grouped, mark, 'SIGKILL');
+        }
+      }, 100);
+    };
+    wake = () => stop(stopped);
+    if (stopped) stop(stopped);
+    child.on('close', (c, sig) => {
+      ended = c ?? (sig ? signalCode(sig) : 1);
+      if (stopped) return;
+      wake = null;
+      // what the command started and left running ends with it
+      if (markedPids(mark).length) signalMarked(mark, 'SIGTERM');
+      done(ended);
+    });
+  });
+  if (beating) clearInterval(beating);
+  if (queued) leave(env, name, id);
+  unlisten();
+  return code;
+}
+
+// reached only through cli, which hands use its arguments as they came
+export function cmdUse() {
+  throw new Error('use reads its own arguments');
+}
