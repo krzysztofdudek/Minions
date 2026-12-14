@@ -1,4 +1,6 @@
-import { treeIndex, homeOf, grown, agentCards, runCards, wentRed, proofKind } from './tree.mjs';
+import { treeIndex, homeOf, grown, agentCards, runCards, wentRed, proofKind, notMet } from './tree.mjs';
+import { changeCards, changeAgreed, changeParts, nobodyBuilds, REQUIREMENT_PARTS } from './state.mjs';
+import { orderedJson } from './ordered.mjs';
 import { pidAlive } from './util.mjs';
 import { handedOut, holderName } from './moves.mjs';
 import { clockMs } from './clock.mjs';
@@ -17,7 +19,7 @@ export function wallJson(b, { waiting = [] } = {}) {
     const h = homeOf(b, card);
     return h ? [String(b.cards.get(h.top).no), ...(h.sub ? [String(b.cards.get(h.sub).no)] : [])] : ['none'];
   };
-  const blank = () => ({ wait: [], live: [], red: [], faults: [], ready: [], done: 0, dropped: 0, away: 0, history: [], rules: [], pruned: [], reqs: [] });
+  const blank = () => ({ wait: [], live: [], red: [], faults: [], ready: [], done: 0, dropped: 0, away: 0, history: [], rules: [], pruned: [], reqs: [], way: [], cut: [], cutN: 0, outside: null });
   const places = Object.fromEntries([...tops, ...subs].map((c) => [String(c.no), blank()]));
   places.none = blank();
   const named = new Set();
@@ -37,21 +39,26 @@ export function wallJson(b, { waiting = [] } = {}) {
     const seen = new Set();
     for (const c of cards) for (const k of keysOf(c)) if (!seen.has(k)) { seen.add(k); places[k].wait.push({ name: w.name, kind: w.kind, card: c.no, title: w.title }); named.add(c.id); }
   }
+  const builds = new Map();
   for (const a of b.agents.values()) {
     if (a.state !== 'running' || !pidAlive(a.pid)) continue;
     const cards = agentCards(b, a).map((id) => b.cards.get(id)).filter(Boolean);
     const seen = new Set();
     for (const c of cards) for (const k of keysOf(c)) if (!seen.has(k)) { seen.add(k); places[k].live.push({ agent: `A${a.no}`, role: a.role, model: a.model ?? null, since: a.at, card: c.no, on: b.label(a.ref) }); named.add(c.id); }
+    if (a.role === 'worker') for (const c of cards) builds.set(c.id, `A${a.no}`);
   }
   for (const x of handedOut(b)) {
     const seen = new Set();
     for (const c of b.cardsOf(x.active)) for (const k of keysOf(c)) if (!seen.has(k)) { seen.add(k); places[k].live.push({ agent: b.label(x), role: 'worker', model: x.model ?? null, since: x.at, card: c.no, on: b.label(x), session: holderName(b, x) }); named.add(c.id); }
+    for (const c of b.cardsOf(x.active)) if (!builds.has(c.id)) builds.set(c.id, `${b.label(x)}, led by ${holderName(b, x)}`);
   }
   for (const c of b.cards.values()) {
     if (!c.carried || b.column(c) !== 'doing' || b.inOpenBatch(c)) continue;
     for (const k of keysOf(c)) places[k].live.push({ agent: `card ${c.no}`, role: 'worker', model: null, since: c.carried.at, card: c.no, on: null, carrier: c.carried.carrier });
     named.add(c.id);
+    builds.set(c.id, `carried by ${c.carried.carrier}`);
   }
+  for (const x of b.openBatches()) for (const c of b.cardsOf(x.active)) if (!builds.has(c.id)) builds.set(c.id, `${b.label(x)}${x.worker ? ` (${x.worker})` : ''}`);
   for (const r of b.runs.values()) {
     if (!wentRed(r) || !r.probe) continue;
     const probe = b.probes.get(r.probe);
@@ -69,6 +76,44 @@ export function wallJson(b, { waiting = [] } = {}) {
     if (!b.pruningInForce(p) || !p.on) continue;
     const c = b.cards.get(p.on);
     if (c) put(c, (x) => x.pruned.push({ label: b.label(p), what: p.what, why: p.why ?? null, words: p.words ?? null }));
+  }
+  // the changes on their way to the requirements of each branch, and those dropped with their reason
+  const way = new Map();
+  const cut = [];
+  const dropped = (ch, keys) => cut.push([ch.dropped.at, keys, { label: `C${ch.no}`, kind: 'change', what: ch.summary ?? '', why: ch.dropped.why ?? null, words: ch.dropped.words ?? null, by: ch.dropped.by, at: ch.dropped.at }]);
+  for (const ch of b.changes.values()) {
+    if (!ch.travels) {
+      const on = ch.dropped && ch.on ? b.cards.get(ch.on) : null;
+      if (on) dropped(ch, keysOf(on));
+      continue;
+    }
+    if (ch.applied || ch.inForce) continue;
+    const reqs = changeParts(ch).filter((p) => REQUIREMENT_PARTS.has(p.what)).map((p) => b.cards.get(p.on)).filter(Boolean);
+    const keys = [...new Set(reqs.flatMap((r) => keysOf(r)))];
+    if (ch.dropped) {
+      dropped(ch, keys);
+      continue;
+    }
+    const row = wayRow(b, ch, builds);
+    way.set(ch.id, row);
+    for (const k of keys) places[k].way.push(row);
+    for (const c of changeCards(b, ch).live) named.add(c.id);
+  }
+  for (const c of b.cards.values()) {
+    if (c.mark !== 'dropped' || c.accepted) continue;
+    cut.push([c.markAt ?? c.at, keysOf(c), { label: String(c.no), kind: c.kind === 'requirement' ? 'requirement' : 'idea', what: c.plain ?? c.title, why: c.markWhy ?? null, words: c.markWords ?? null, by: c.markBy ?? null, at: c.markAt ?? null }]);
+  }
+  for (const [, keys, row] of cut.sort((x, y) => String(y[0]).localeCompare(String(x[0])))) for (const k of keys) { places[k].cutN++; if (places[k].cut.length < HISTORY) places[k].cut.push(row); }
+  const noOf = new Map([...tops, ...subs].map((c) => [c.id, String(c.no)]));
+  // once a landing has taken the lists, a branch it found nothing in reads so
+  if (b.outsideBranches.size) for (const p of Object.values(places)) p.outside = {};
+  for (const branches of b.outsideBranches.values()) {
+    for (const [id, counts] of Object.entries(branches)) {
+      const k = id === 'none' ? 'none' : noOf.get(id);
+      if (!k || !places[k]) continue;
+      const into = (places[k].outside ??= {});
+      for (const [kind, n] of Object.entries(counts)) into[kind] = typeof n === 'number' ? (typeof into[kind] === 'number' ? into[kind] : 0) + n : typeof into[kind] === 'number' ? into[kind] : n;
+    }
   }
   const proofs = new Map();
   for (const [id, x] of at) {
@@ -89,15 +134,38 @@ export function wallJson(b, { waiting = [] } = {}) {
     cards[c.no] = { title: c.title, plain: c.plain ?? null, kind: c.kind, column: b.column(c), by: c.by, at: c.at, grown: grown(b, c), from: b.cameFrom(c).map((x) => x.no), to: b.ledTo(c).map((x) => x.no), home: h ? { top: b.cards.get(h.top).no, sub: h.sub ? b.cards.get(h.sub).no : null, by: h.by } : null };
     if (c.kind === 'requirement') {
       const { no, ...proof } = proofs.get(id) ?? proofRow(b, c);
-      Object.assign(cards[c.no], { why: c.why ?? null, proof, criteria: (c.criteria ?? []).map((x) => criterionText(x)), sources: (c.quotes ?? []).map((q) => ({ ref: q.ref, lines: q.lines?.length ? linesText(q.lines) : null })) });
+      Object.assign(cards[c.no], { why: c.why ?? null, proof, criteria: (c.criteria ?? []).map((x) => criterionText(x)), sources: (c.quotes ?? []).map((q) => ({ ref: q.ref, lines: q.lines?.length ? linesText(q.lines) : null })), ordered: orderedJson(b, c), notMet: notMet(b, c), way: textsOnTheWay(b, c, way, builds) });
     }
   }
   return { places, cards, grew, kin: kinOf(b) };
 }
 
+// a change on its way: how many of its cards landed out of how many, since when, and who builds what is not landed yet
+function wayRow(b, ch, builds) {
+  const { live, landed } = changeCards(b, ch);
+  const agreed = changeAgreed(b, ch);
+  const by = [...new Set(live.filter((c) => !landed.includes(c)).map((c) => builds.get(c.id)).filter(Boolean))];
+  return { change: `C${ch.no}`, summary: ch.summary ?? '', agreed: !!agreed, since: agreed?.at ?? ch.at, nobody: nobodyBuilds(b, ch), landed: landed.length, total: live.length, cards: live.map((c) => ({ no: c.no, landed: landed.includes(c), column: b.column(c) })), by };
+}
+
+// what a requirement will read when each change on its way to it comes into force, in the order they come: its line for the owner and its criteria
+function textsOnTheWay(b, r, way, builds) {
+  return b.onItsWay(r).map(({ ch, part }) => {
+    const set = part.what === 'edit' ? part.set ?? {} : {};
+    const after = part.after ? b.changes.get(part.after) : null;
+    return {
+      ...(way.get(ch.id) ?? wayRow(b, ch, builds)), what: part.what,
+      plain: part.what === 'new' ? r.plain ?? null : part.what === 'retire' ? null : set.plain ?? null,
+      criteria: part.what === 'new' ? (r.criteria ?? []).map((x) => criterionText(x)) : 'criteria' in set ? (set.criteria ?? []).map((x) => criterionText(x)) : null,
+      onto: after && !after.dropped && !after.inForce ? `C${after.no}` : null,
+    };
+  });
+}
+
 function proofRow(b, r) {
   const s = b.requirementState(r);
-  return { no: r.no, proof: proofKind(b, r), day: s.deliveredAt?.at ? String(s.deliveredAt.at).slice(0, 10) : null, commit: s.deliveredAt?.commit ? String(s.deliveredAt.commit).slice(0, 7) : null, since: s.reprove?.batch ? b.label(s.reprove.batch) : null };
+  const proof = proofKind(b, r);
+  return { no: r.no, origin: r.accepted ? orderedJson(b, r)?.origin ?? null : null, notMet: notMet(b, r), delivered: !!proof && !!s.delivered, proof, day: s.deliveredAt?.at ? String(s.deliveredAt.at).slice(0, 10) : null, commit: s.deliveredAt?.commit ? String(s.deliveredAt.commit).slice(0, 7) : null, since: s.reprove?.batch ? b.label(s.reprove.batch) : null };
 }
 
 const GREW = 30;

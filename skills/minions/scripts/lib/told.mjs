@@ -1,7 +1,7 @@
 import { plainProblem, ownerSample, readsEnglish } from './plain.mjs';
 import { plural } from './util.mjs';
 import { parseLabel } from './ids.mjs';
-import { changeParts, changeCards } from './state.mjs';
+import { changeParts, changeCards, meetsOf, partOn } from './state.mjs';
 
 // The owner reads what waits on him without opening anything: each thing is told from the plain lines of its cards, never from titles, labels or file names.
 // A card without a plain line, or a text of an agent that names a label, keeps the thing from him until the lead writes it up.
@@ -121,6 +121,23 @@ export function changeReach(b, ch) {
   };
 }
 
+// a change written onto another on its way to the same promise: one sentence, and the two texts only when the two cannot both hold as written
+function meetLines(b, ch) {
+  const out = [];
+  for (const m of meetsOf(b, ch)) {
+    if (!m.cannot) {
+      out.push('It is written on top of another change to the same promise that is not in force yet: if that one is dropped or changed, this one is read again');
+      continue;
+    }
+    const other = partOn(m.change, m.req)?.set?.plain ?? null;
+    const mine = m.part?.set?.plain ?? null;
+    out.push('It and another change to the same promise cannot both hold as written: one of them has to give way');
+    if (other) out.push(line('The other change makes it read: {1}', other));
+    if (mine) out.push(line('This one makes it read: {1}', mine));
+  }
+  return out.filter((x, i) => out.findIndex((y) => (y.en ?? y) === (x.en ?? x)) === i);
+}
+
 function travelLines(x) {
   return [
     x.promises || x.rules ? said(`It also changes ${plural(x.promises, 'other promise')} and ${plural(x.rules, 'rule')} of yours`, 'It also changes {1} other promise(s) and {2} rule(s) of yours', [String(x.promises), String(x.rules)]) : null,
@@ -153,6 +170,7 @@ export function changeTold(b, ch, t, say) {
       newPlain ? line('It would read: {1}', newPlain) : null,
       parts.length ? `It changes ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}` : null,
       reach,
+      ...meetLines(b, ch),
       ...(ch.travels ? travelLines(x) : []),
       'Until you answer, what you agreed holds',
     ], say, card.plain, newPlain ? [newPlain] : []);

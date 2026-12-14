@@ -51,6 +51,13 @@ function board(e) {
   e.ok(['add', 'a newsletter', '--c', '[see] it goes out', '--plain', 'Customers get a monthly newsletter.', ...words]);
 }
 
+// the board with a change on its way to requirement 2, built by card 11
+function boardChanging(e) {
+  board(e);
+  e.ok(['add', 'credit notes', '--c', '[see] ok', '--plain', 'Credit notes add up too.', ...words]);
+  e.ok(['edit', '2', '--add-c', '[owner] every credit note adds up', '--plain', 'Every invoice and credit note adds up.', '--with', '11', ...words]);
+}
+
 async function open(url) {
   const browser = await chromium.launch();
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
@@ -75,7 +82,7 @@ const measure = (page) => page.evaluate(() => {
 });
 
 test('The board page opens on the wall; at 390 px, for each period, its tiles, a branch, a branch under it and the details of a row cut no name and hold no control under 44 px, and nothing on them records anything', { skip }, withEnv({}, async (e) => {
-  board(e);
+  boardChanging(e);
   const before = e.events().length;
   const { child, url } = await serve(e);
   const { browser, page, sent, errors } = await open(url);
@@ -350,15 +357,39 @@ function longBoard(e) {
   }
 }
 
-test('The wall keeps its shape on a board with a 300-character line for the owner and six open tags: at 390 px every tile is under 160 px high and the header, its pills in two rows of buttons, under 180 px', { skip }, withEnv({}, async (e) => {
+// the long board with two landings, the second of which takes what is not in the tree once the first card is done, and a change on its way: a tile then
+// carries every mark it can
+function longBoardMarked(e) {
   longBoard(e);
+  commitFile(e.dir, 'shop/loose.txt', 'loose\n', 'a file nobody claims');
+  const land = (no, file) => {
+    const wt = wtOf(e.ok(['dispatch', String(no)]));
+    commitFile(wt, file, `${no}\n`, `${no}: ${file}`);
+    e.ok(['report', e.json(['show', String(no)]).batch, '--done', 'all'], { cwd: wt });
+    e.ok(['land', e.json(['show', String(no)]).batch]);
+  };
+  e.ok(['add', 'the total line', '--from', '2', '--c', '[see] ok', '--plain', 'The total is there.', ...words]);
+  land(9, 'shop/total.txt');
+  e.ok(['see', '9', '--note', 'the total is there', '--by', 'tester']);
+  e.ok(['add', 'the tax line', '--from', '2', '--c', '[see] ok', '--plain', 'The tax is there.', ...words]);
+  land(10, 'shop/tax.txt');
+  e.ok(['add', 'credit notes', '--c', '[see] ok', '--plain', 'Credit notes add up too.', ...words]);
+  e.ok(['edit', '2', '--add-c', '[owner] credit notes add up', '--with', '11', ...words]);
+}
+
+test('The wall keeps its shape on a board with a 300-character line for the owner and six open tags: at 390 px every tile is under 160 px high and the header, its pills in two rows of buttons, under 180 px', { skip }, withEnv({}, async (e) => {
+  longBoardMarked(e);
   const { child, url } = await serve(e);
   const { browser, page, errors } = await open(url);
   try {
     await page.goto(url);
     await page.waitForSelector('[data-k="wl-tiles"] .wl-tile', { timeout: 15000 }).catch(async () => assert.fail(`no tiles: ${errors.join('\n')}\n${(await page.content()).slice(0, 3000)}`));
+    const marks = await page.textContent('[data-k="wl-tile-1"] .wl-marks');
+    assert.match(marks, /1 on its way.*\d+ not in the tree/, `the tile carries the marks of a change on its way and of what is not in the tree: ${marks}`);
     const tiles = await page.$$eval('[data-k="wl-tiles"] .wl-tile', (l) => l.map((x) => Math.round(x.getBoundingClientRect().height)));
     assert.ok(tiles.every((h) => h < 160), `every tile is under 160 px high: ${tiles}`);
+    const shots = process.env.MINIONS_SHOT_DIR;
+    if (shots) await page.screenshot({ path: path.join(shots, 'wall-marks-390.png'), fullPage: true });
     const head = Math.round(await page.$eval('.wl-head', (x) => x.getBoundingClientRect().height));
     assert.ok(head < 180, `the header, its pills in two rows of buttons, is under 180 px high: ${head}`);
     assert.deepEqual(errors, [], 'the page met no error');
