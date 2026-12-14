@@ -24,7 +24,7 @@ import { askHim, decisionLine, laterTarget, showTag, untaggedNote } from './view
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quotedNames, ofCard } from './named.mjs';
-import { changedSinceAgreed, agreedRequirement, carriedText, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain } from './state.mjs';
+import { changedSinceAgreed, agreedRequirement, carriedText, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain, FIX_PRIORITY } from './state.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, FORCE_TEXT, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree } from './changes.mjs';
 import { accountLines } from './account.mjs';
 import { doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, HELD, refuseHeld, markDoorStart } from './door.mjs';
@@ -363,6 +363,7 @@ function normalizeInputCard(raw, defaults) {
     area: c.area ?? null, tags: Array.isArray(tags) ? tags : [tags], after: c.after ?? [], caused_by: raw.caused_by ?? raw['caused-by'] ?? defaults.caused_by ?? defaults['caused-by'] ?? [],
     from: c.from ?? null, related: c.related ?? [], doc: c.doc ?? null, for: c.for ?? null, needs: raw.needs ?? raw.need ?? defaults.needs ?? defaults.need ?? [], result: c.result ?? null, on: c.on ?? null, repo: c.repo ?? null, done: !!c.done, note: c.note ?? null, top: !!c.top, refs: raw.refs ?? raw.ref ?? defaults.refs ?? defaults.ref ?? [], out: c.out ?? null, once: !!c.once,
     remark: raw.remark ?? null,
+    priority: c.priority ?? null,
   };
 }
 
@@ -771,7 +772,7 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
       area: inp.area ?? undefined, tags: inp.tags.filter(Boolean), after: refList(ctx, inp.after), caused_by: refList(ctx, inp.caused_by),
       from: links.from ?? undefined, from_cards: links.cards.length ? links.cards : undefined, related: links.related.length ? links.related : undefined,
       far_from: links.far.from.length ? links.far.from : undefined, far_related: links.far.related.length ? links.far.related : undefined,
-      repo: inp.repo ?? undefined, rank: inp.top ? ctx.board().minRank() - 1 : ctx.board().maxRank() + 1, doc: doc || undefined,
+      repo: inp.repo ?? undefined, rank: inp.top ? ctx.board().minRank() - 1 : ctx.board().maxRank() + 1, priority: inp.priority ?? undefined, doc: doc || undefined,
       for: forWho ?? undefined, needs: needs.length ? needs : undefined, result: res.result ?? undefined, on: res.on ?? undefined,
       ...(inp.refs?.length ? { refs: inp.refs } : {}),
       ...(inp.out ? { out: inp.out } : {}),
@@ -1059,7 +1060,7 @@ export function cmdAdd(ctx) {
     inputs = [{ ...normalizeInputCard({
       title: a.pos.join(' '), why: a.get('why'), plain: a.get('plain'), criteria: a.all('c'), probe: a.get('probe'), class: a.get('class'), difficulty: a.get('difficulty'), kind: a.get('kind'), area: a.get('area'),
       tags: a.all('tag'), after: a.all('after'), caused_by: a.all('caused-by'), from: a.all('from'), related: a.all('related'), doc: a.has('doc') ? docFromFlag(ctx) : null, repo: a.get('repo'), done: a.bool('done'),
-      note: a.get('note'), top: a.bool('top'), refs: a.all('ref'), out: a.get('out'), once: a.bool('once'), for: a.get('for'), needs: a.all('needs'), result: a.get('result'), on: a.get('on'), remark: a.get('remark'),
+      note: a.get('note'), top: a.bool('top'), priority: a.get('priority'), refs: a.all('ref'), out: a.get('out'), once: a.bool('once'), for: a.get('for'), needs: a.all('needs'), result: a.get('result'), on: a.get('on'), remark: a.get('remark'),
     }, {}), linkFix: linkFix(ctx) }];
   }
   if (a.has('with')) {
@@ -1075,6 +1076,13 @@ export function cmdAdd(ctx) {
     if (a.bool('done')) throw new Refusal('a requirement is never declared done: it comes into force with the change it is a part of; nothing is recorded', ctx.retry('', { drop: ['done'] }));
     inputs[0].inChange = inChange(ctx);
   }
+  inputs.forEach((inp, i) => {
+    if (inp.priority == null) return;
+    const where = inputs.length > 1 ? `card ${i + 1} of the list: ` : '';
+    inp.priority = priorityArg(ctx, inp.priority);
+    if (inp.kind === 'requirement') throw new Refusal(`${where}a requirement takes no priority: nobody works one; nothing is recorded`, ctx.retry('', { drop: ['priority'] }));
+    if (inp.done) throw new Refusal(`${where}a card filed done takes no priority; nothing is recorded`, ctx.retry('', { drop: ['priority'] }));
+  });
   inputs.forEach((inp, i) => {
     inp.refs = refsArg(ctx, inp.refs);
     inp.out = outArg(ctx, inp.out, inp.refs);
@@ -1100,6 +1108,8 @@ export function cmdAdd(ctx) {
   refuseWithoutPlain(ctx, inputs, !(a.has('file') || a.pos[0] === '-'));
   const res = fileCards(ctx, inputs);
   if (res.length) ctx.out(classesText(res.map((r) => r.card)));
+  const filed = ctx.board();
+  for (const r of res) for (const line of waitingLines(ctx, filed, filed.cards.get(r.card.id))) ctx.out(line);
   engineTagNotes(ctx, res.map((r) => r.card)).forEach((n) => ctx.out(n));
   if (res.length === 1 && ctx.board().column(res[0].card) === 'ready' && ctx.board().unshaped(res[0].card)) {
     ctx.next(ctx.cmd(`edit ${res[0].card.no} --c "<criterion>"`));
@@ -1941,9 +1951,56 @@ function settleOnDrop(ctx, cards) {
   return { change: ch.id, way: 'narrow', set };
 }
 
+const samePriority = (x, y) => (x.priority ?? null) === (y.priority ?? null);
+const priorityText = (c) => (c.priority == null ? 'has no priority' : `has priority ${c.priority}`);
+
+// a priority is a whole number from 1; `none` clears one. 0 is the tool's own, for the fix it files for a red check.
+function priorityArg(ctx, raw, { clear = false } = {}) {
+  const text = String(raw).trim();
+  if (clear && text === 'none') return null;
+  if (/^[1-9]\d*$/.test(text)) return Number(text);
+  throw new UsageError(`priority is a whole number from 1${clear ? ', or none to clear it' : ''}, got ${raw}`, ctx.retry(`--priority ${clear ? 'none' : '<n>'}`, { drop: ['priority'] }));
+}
+
+function refuseFixPlace(ctx, card) {
+  if (card.priority === FIX_PRIORITY) throw new Refusal(`card ${card.no} is a fix the tool filed for a red check: it stands first, and no command changes its place or its priority`, ctx.cmd(`show ${card.no}`));
+}
+
+// a card that waits for an open card of a later place: the line that gives that card the same priority
+function waitingLines(ctx, b, card) {
+  if (card.priority == null) return [];
+  const place = b.placeOf(card);
+  return b.openWaits(card)
+    .filter((w) => w.priority !== card.priority && (b.placeOf(w) ?? 0) > place)
+    .map((w) => `card ${card.no} waits for card ${w.no}, which ${priorityText(w)}: ${ctx.cmd(`move ${w.no} --priority ${card.priority}`)}`);
+}
+
+// move --priority: each card named takes the number, or none clears it, and joins the back of the group it joins: its place inside that group is set by --top, --bottom, --before or --after
+function setPriority(ctx, a) {
+  if (a.bool('top') || a.bool('bottom') || a.has('before') || a.has('after')) throw new UsageError('move --priority sets a priority; a place is a move of its own: --top, --bottom, --before or --after', ctx.retry('', { drop: ['top', 'bottom', 'before', 'after'] }));
+  const value = priorityArg(ctx, a.get('priority'), { clear: true });
+  const cards = parseCards(ctx, a.pos, { what: 'cards' });
+  const b = ctx.board();
+  for (const c of cards) {
+    if (c.kind === 'requirement') throw new Refusal(`card ${c.no} is a requirement: nobody works one, so it takes no priority`, ctx.cmd(`show ${c.no}`));
+    const started = b.startedAs(c);
+    if (started) throw new Refusal(`card ${c.no} ${started}: only a card that has not started takes a priority`, ctx.cmd(`show ${c.no}`));
+    refuseFixPlace(ctx, c);
+  }
+  const back = b.maxRank();
+  ctx.append(cards.map((c, i) => ({ do: 'card.priority', card: c.id, priority: value, rank: back + 1 + i })));
+  const nb = ctx.board();
+  const total = nb.wholeOrder().length;
+  for (const c of cards) {
+    const card = nb.cards.get(c.id);
+    ctx.out(`${card.no} ${priorityText(card)} · ${nb.placeOf(card)} of ${total} in the whole order`);
+    for (const line of waitingLines(ctx, nb, card)) ctx.out(line);
+  }
+}
+
 // Equal ranks happen (two clones filing at once) and halving runs out of precision: then the cards right after the place are spread too, in the order they had.
 function ranksBeside(b, card, other, before) {
-  const list = [...b.cards.values()].filter((c) => c.id !== card.id).sort(byRank);
+  const list = [...b.cards.values()].filter((c) => c.id !== card.id && samePriority(c, card)).sort(byRank);
   const at = list.findIndex((c) => c.id === other.id) + (before ? 0 : 1);
   const prev = list[at - 1];
   const next = list[at];
@@ -1960,11 +2017,13 @@ function ranksBeside(b, card, other, before) {
 
 export function cmdMove(ctx) {
   const a = ctx.args;
+  if (a.has('priority')) return setPriority(ctx, a);
   const card = parseCards(ctx, [a.pos[0] ?? ''], { what: 'card' })[0];
   const b = ctx.board();
   const col = b.column(card);
-  const list = b.cardsIn(col).filter((c) => c.id !== card.id);
+  const list = b.cardsIn(col).filter((c) => c.id !== card.id && samePriority(c, card));
   const besideColumn = (end, before) => (end ? ranksBeside(b, card, end, before) : [[card, card.rank]]);
+  if (a.bool('top') || a.bool('bottom')) refuseFixPlace(ctx, card);
   let ranks;
   if (a.bool('top')) ranks = list.length && byRank(card, list[0]) < 0 ? [[card, card.rank]] : besideColumn(list[0], true);
   else if (a.bool('bottom')) ranks = list.length && byRank(list[list.length - 1], card) < 0 ? [[card, card.rank]] : besideColumn(list[list.length - 1], false);
@@ -1976,6 +2035,8 @@ export function cmdMove(ctx) {
       const started = b.startedAs(c);
       if (started) throw new Refusal(`card ${c.no} ${started}: only a card that has not started is placed before or after another`, ctx.cmd(`show ${c.no}`));
     }
+    for (const c of [card, other]) refuseFixPlace(ctx, c);
+    if (!samePriority(card, other)) throw new Refusal(`card ${card.no} ${priorityText(card)} and card ${other.no} ${priorityText(other)}: a card is placed only beside a card of its own priority`, ctx.cmd(`move ${card.no} --priority ${other.priority ?? 'none'}`));
     ranks = ranksBeside(b, card, other, before);
   } else throw new UsageError('move needs --top, --bottom, --before <card> or --after <card>', ctx.retry('--top'));
   ctx.append(ranks.map(([c, rank]) => ({ do: 'card.rank', card: c.id, rank })));
