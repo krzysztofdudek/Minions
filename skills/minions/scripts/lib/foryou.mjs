@@ -17,9 +17,9 @@ export function tickSay(name) {
   ];
 }
 
-export function ideaSay(name, proposal = false) {
+export function ideaSay(name, proposal = false, takeable = true) {
   return [
-    one(`${name}: accept`, proposal ? 'it is agreed, and cards can be cut from it' : 'it goes into the work that is ready to start'),
+    ...(takeable ? [one(`${name}: accept`, proposal ? 'it is agreed, and cards can be cut from it' : 'it goes into the work that is ready to start')] : []),
     one(`${name}: put away`, 'nobody works on it until you bring it back'),
     one(`${name}: drop`, 'it leaves the board'),
   ];
