@@ -39,15 +39,19 @@ test('add with --words files the card and accepts it with those words in one ste
   assert.match(refused.all, /card 5 has no agreed requirement behind it: work enters Ready only under a requirement it builds or keeps; nothing is recorded/, 'accept refuses the same card for the same reason');
 }));
 
-test('add with --words takes an idea in as a task in the same step, as accept does, and refuses an idea with no requirement behind it', withEnv({}, (e) => {
+test('add with --words leaves an idea in Ideas whatever the words say, and refuses an idea with no requirement behind it', withEnv({}, (e) => {
   tree(e);
   const refused = e.run(['add', 'a weather widget', '--kind', 'idea', '--c', '[see] weather', '--plain', 'Weather.', ...words]);
   assert.equal(refused.code, 1);
   assert.match(refused.all, /the idea you add has no agreed requirement behind it/);
 
-  const done = e.ok(['add', 'a receipt in colour', '--kind', 'idea', '--from', '3', '--c', '[see] colour', '--plain', 'Colour.', ...words]);
-  assert.match(done, /^4 ready \(owner\)$/m);
-  assert.match(done, /^4 was an idea and is a task now: an idea is never work$/m);
+  const filed = e.ok(['add', 'a receipt in colour', '--kind', 'idea', '--from', '3', '--c', '[see] colour', '--plain', 'Colour.', ...words]);
+  assert.match(filed, /^4 ideas/m);
+  assert.doesNotMatch(filed, /is a task now/);
+  assert.equal(e.json(['show', '4']).kind, 'idea');
+  assert.equal(column(e, 4), 'ideas');
+
+  e.ok(['accept', '4', ...words]);
   assert.equal(e.json(['show', '4']).kind, 'task');
   assert.equal(column(e, 4), 'ready');
 }));

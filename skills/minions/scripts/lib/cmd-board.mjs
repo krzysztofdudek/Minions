@@ -885,8 +885,7 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
     }
     if (held) ev.unbacked = true;
     const items = [ev];
-    // the owner's words accept a task, a defect or a requirement in the write that files it (acceptAtAdd); an idea is not accepted there, so its accept follows the card
-    if (inp.acceptNow && ev.kind === 'idea' && !ev.argues && !ev.beyond) items.push((prev) => ({ do: 'card.accept', cards: [prev[0].id], tasks: [prev[0].id] }));
+    // an idea waits in Ideas whatever words come with it: only an accept lets it in, so nothing here may accept it
     for (const c of inp.with ?? []) items.push((prev) => ({ do: 'card.edit', card: c.id, set: { from_cards: [...new Set([...c.from_cards, prev[0].id])] } }));
     if (inp.with?.length) items.push((prev) => ({ do: 'change', no: NEXT, what: 'new', on: prev[0].id, cards: inp.with.map((c) => c.id), summary: `the new requirement "${cut(ev.title, 60)}"`, owner: true }));
     if (inp.inChange) items.push((prev) => ({ do: 'change.part', change: inp.inChange.id, part: { what: 'new', on: prev[0].id } }));
@@ -921,7 +920,6 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
         ctx.out(`it waits in Ideas: ${unbackedText(ctx.board(), card, held)}`);
         mended.push({ card, held });
       } else ctx.out(cardLine(ctx, card));
-      if (inp.acceptNow && ev.kind === 'idea' && card.accepted) ctx.out(`${card.no} was an idea and is a task now: an idea is never work`);
       if (brought) travelLine(ctx, card, brought);
       account.forEach((l) => ctx.out(l));
       if (inp.inChange) partLines(ctx, inp.inChange.id);
