@@ -6,17 +6,18 @@ import path from 'node:path';
 import { withEnv, script, wtOf, commitFile } from './helpers.mjs';
 
 const PROBE = `import fs from 'node:fs';
-const [name, times] = process.argv.slice(2);
+const [name, times, pause] = process.argv.slice(2);
 if (!fs.existsSync('go.txt')) process.exit(1);
 fs.appendFileSync(times, \`start \${name} \${Date.now()}\\n\`);
-await new Promise((r) => setTimeout(r, 3000));
+await new Promise((r) => setTimeout(r, Number(pause)));
 fs.appendFileSync(times, \`end \${name} \${Date.now()}\\n\`);
 console.log(\`probe \${name} saw go.txt\`);
 process.exit(fs.existsSync(\`broken-\${name}.txt\`) ? 3 : 0);
 `;
 
 // five cards whose probes pass once go.txt is in, landed in one batch; the probe of card 3 runs alone
-function fiveGuarded(e, parallel) {
+// pause is how long each probe holds, in milliseconds: 3 s where a test checks that probes overlap, half a second where it checks that they do not, so a run that starts them at once still shows
+function fiveGuarded(e, parallel, pause = 3000) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'land.parallel', String(parallel), '--words', 'probes at once']);
   e.ok(['set', 'probes.when', 'landing', '--words', 'standing probes guard each landing']);
@@ -26,7 +27,7 @@ function fiveGuarded(e, parallel) {
   const times = path.join(e.base, 'times.log');
   for (let k = 1; k <= 5; k++) {
     e.ok(['add', `part ${k}`, '--c', 'works', '--area', 'a', '--words', 'w']);
-    e.ok(['probe', String(k), `node {probes}/x/times.mjs p${k} "${times}"`]);
+    e.ok(['probe', String(k), `node {probes}/x/times.mjs p${k} "${times}" ${pause}`]);
   }
   assert.match(e.ok(['probe', 'exclusive', 'P3', '--why', 'it needs the machine to itself']), /^P3 runs alone: no other probe runs while it does$/m);
   const wt = wtOf(e.ok(['dispatch', '1', '2', '3', '4', '5']));
@@ -73,13 +74,13 @@ test('a landing starts its probes several at once, up to land.parallel, and a pr
 }));
 
 test('land.parallel 1 runs the probes of a landing one after another', withEnv({}, (e) => {
-  const at = spans(fiveGuarded(e, 1));
+  const at = spans(fiveGuarded(e, 1, 500));
   const names = Object.keys(at);
   for (const a of names) for (const b of names) if (a !== b) assert.ok(!overlap(at[a], at[b]), `${a} and ${b} do not overlap`);
 }));
 
-function guardedThenBroken(e, parallel) {
-  fiveGuarded(e, parallel);
+function guardedThenBroken(e, parallel, pause = 3000) {
+  fiveGuarded(e, parallel, pause);
   const from = e.events().at(-1).n;
   e.ok(['add', 'break two', '--c', 'works', '--area', 'b', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '6']));
@@ -90,8 +91,8 @@ function guardedThenBroken(e, parallel) {
 }
 
 test('probes run at once are recorded as one after another would be: the same runs in the same order, with their output and verdict, ending with the first red and its run once more on the target\'s tip', withEnv({}, (one) => withEnv({}, (many) => {
-  const a = guardedThenBroken(one, 1);
-  const b = guardedThenBroken(many, 3);
+  const a = guardedThenBroken(one, 1, 500);
+  const b = guardedThenBroken(many, 3, 500);
   assert.match(a.out, /B2 back to you: P2 \(card 2: part 2\) fails after this change/);
   assert.match(b.out, /B2 back to you: P2 \(card 2: part 2\) fails after this change/);
   assert.deepEqual(a.runs.map((r) => [r.probe, r.exit, r.where]), [['p1', 0, 'landing'], ['p2', 3, 'landing'], ['p2', 0, 'target']]);
