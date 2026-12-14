@@ -30,7 +30,7 @@ import { isAttempt } from './state.mjs';
 import { ageText, lookText, mergeByText, mergeByKey, blindSince, blindText } from './care.mjs';
 import { settles, settleSituation } from './settle.mjs';
 import { knownRedLines, probesRunText, redCheckCard } from './gates.mjs';
-import { saidAbout } from './calls.mjs';
+import { saidAbout, answeredElsewhere, answeredAs } from './calls.mjs';
 import { BREAKS_HOW } from './breaks.mjs';
 import { branchText, reachedRequirements } from './requirements.mjs';
 import { stopIntents } from './live.mjs';
@@ -868,6 +868,15 @@ export function leadSituation(ctx, lead) {
   if (lead.situation === 'stuck') {
     const q = b.questions.get(lead.ref);
     const card = q ? b.cards.get(q.card ?? q.blocks[0]) : null;
+    if (answeredElsewhere(b, lead)) {
+      const d = answeredAs(b, q);
+      return {
+        cards: card ? [card] : [],
+        gone: true,
+        text: `What this call was raised for no longer waits on the board: Q${q.no} was answered${d ? ` as D${d.no}` : ''}: "${cut(q.answer.text, 300)}".`,
+        moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`],
+      };
+    }
     const batch = card?.stuck ? b.batches.get(card.stuck.batch) : card ? b.batchOf(card) : null;
     const again = q ? earlierRuling(b, q) : null;
     const before = q && card ? stopsRuledBefore(b, q, card) : [];
