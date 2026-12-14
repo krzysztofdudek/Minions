@@ -173,14 +173,21 @@ function firstProvable(b) {
   return [...treeIndex(b).at.keys()].map((id) => b.cards.get(id)).sort((x, y) => Number(x.no) - Number(y.no)).find((r) => !unprovable(b, r)) ?? null;
 }
 
+function readPlace(b, card) {
+  const h = b.cards.get(card.id)?.home;
+  if (!h || h.hand) return null;
+  return h.req ? { req: b.cards.get(h.req)?.no ?? null } : { none: true };
+}
+
 // the decision model's offers, then the ways to mend: for a defect its three doors, for a task or an idea the three ways to put a requirement behind it
-export function mendLines(ctx, card, why) {
+export function mendLines(ctx, card, why, { offered = true } = {}) {
   const b = ctx.board();
   const n = card.no;
   const offers = offersOf(b, card);
-  const near = offers?.[0]?.requirement ?? why.reqs?.find((r) => !unprovable(b, r))?.no ?? firstProvable(b)?.no ?? '<requirement>';
+  const read = readPlace(b, card);
+  const near = read?.none ? '<requirement>' : offers?.[0]?.requirement ?? read?.req ?? why.reqs?.find((r) => !unprovable(b, r))?.no ?? firstProvable(b)?.no ?? '<requirement>';
   const out = [];
-  if (offers?.length) out.push(`offered by the decision model (not proof): ${offers.map((x) => `criterion ${x.criterion} of requirement ${x.requirement}${x.title ? ` (${cut(x.title, 50)})` : ''}`).join(', ')}`);
+  if (offered && offers?.length) out.push(`offered by the decision model (not proof): ${offers.map((x) => `criterion ${x.criterion} of requirement ${x.requirement}${x.title ? ` (${cut(x.title, 50)})` : ''}`).join(', ')}`);
   if (why.kind === 'unagreed') {
     const ch = why.changes[0];
     out.push(`the owner's yes agrees the card and ${ch.what === 'new' ? `requirement ${b.cards.get(ch.on)?.no}, which it brings,` : `C${ch.no}`} at once: ${ctx.cmd(`accept ${n} --words "<his exact words>"`)}`);

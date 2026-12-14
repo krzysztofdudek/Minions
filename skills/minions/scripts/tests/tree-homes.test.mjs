@@ -121,6 +121,17 @@ test('one command places every card with no place yet on a board that turned the
   assert.equal(json.tokens, 1005);
 }));
 
+test('the first mend for a card the decision model reads as fitting no branch names no requirement to put it under, and one it reads under a requirement names that one', withEnv({}, (e) => {
+  tree(e);
+  modelOn(e);
+  const none = e.ok(['add', 'weather on the page', '--c', '[see] ok', ...words]);
+  assert.match(none, /^sifted, card 6: it fits no branch \(0\.60\)/m);
+  assert.match(none, /^ {2}1\. put it under a requirement that already promises it: .* home 6 <requirement>$/m);
+  const under = e.ok(['add', 'doors lock at night', '--c', '[see] ok', ...words]);
+  assert.match(under, /^sifted, card 7: it belongs under requirement 5 \(0\.80\), "doors open"/m);
+  assert.match(under, /^ {2}1\. put it under a requirement that already promises it: .* home 7 5$/m);
+}));
+
 test('home --all is refused on a board whose tree has no branches yet', withEnv({}, (e) => {
   e.ok(['init', 'a shop', ...words]);
   modelOn(e);

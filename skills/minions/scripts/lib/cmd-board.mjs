@@ -760,6 +760,7 @@ function heldAtFiling(b, ev, { probed }) {
 
 export function fileCards(ctx, inputs, { silent = false, plainByLead = false } = {}) {
   const results = [];
+  const mended = [];
   // no frame holds the board across an input: registering its probe runs the probe, which a sweep waits on without its board
   for (const inp of inputs) {
     if (!inp.title || !String(inp.title).trim()) throw new UsageError('a card needs a title', ctx.cmd('add "<title>"'));
@@ -883,7 +884,7 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
       if (held && !card.accepted) {
         ctx.out(held.kind === 'unagreed' ? cardLine(ctx, card) : `${card.no} ideas, held: the owner's accept is refused until an agreed requirement stands behind it`);
         ctx.out(`it waits in Ideas: ${unbackedText(ctx.board(), card, held)}`);
-        mendLines(ctx, card, held).forEach((l) => ctx.out(l));
+        mended.push({ card, held });
       } else ctx.out(cardLine(ctx, card));
       if (brought) travelLine(ctx, card, brought);
       account.forEach((l) => ctx.out(l));
@@ -897,6 +898,8 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
   if (!silent) homeLines(ctx, results.map((r) => r.card), homes).forEach((l) => ctx.out(l));
   const offers = siftOffers(ctx, results.map((r) => r.card), homes);
   if (!silent) offers.forEach((l) => ctx.out(l));
+  // after the sifting, which may have read each card's place; the sifting lines above already show its offers
+  mended.forEach(({ card, held }) => mendLines(ctx, card, held, { offered: false }).forEach((l) => ctx.out(l)));
   return results;
 }
 
