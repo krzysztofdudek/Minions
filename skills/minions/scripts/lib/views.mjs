@@ -18,7 +18,7 @@ import { knownRedLines, sweptProbes } from './gates.mjs';
 import { whenText } from './config.mjs';
 import { runProbe, runWaitingProbes } from './probes.mjs';
 import { cut, cutTail, short, secs, pidAlive, nowIso, Refusal, UsageError, plural, lineDiff, localDay } from './util.mjs';
-import { byRank, builtToEarlier, blockerText, agreedText, isProposal, carriedText, cardsPhrase, guardText, ownTested, changeParts, changeAgreed } from './state.mjs';
+import { byRank, builtToEarlier, blockerText, agreedText, isProposal, carriedText, cardsPhrase, guardText, ownTested, changeParts, changeAgreed, changeCards, nobodyBuilds, meetsOf } from './state.mjs';
 
 const DIFF_LINES = 40;
 import { reachText, classText, askedTo, requirementText, notToWorker, deliveryJson, reproveCause, reproveWaits } from './cmd-board.mjs';
@@ -1225,6 +1225,30 @@ export function intakeOut(ctx, b, { sentences = Infinity } = {}) {
   return [`${i.label}: ${parts.join(' · ')}${undo}`, ...rules, ...shown.map((l) => `  ${l.text}`), ...(more ? [`  …and ${more} more: ${ctx.m} owner`] : [])];
 }
 
+// two changes that meet are one line on the later one's item; the order is never a question to him, and only two that cannot both hold ask him which gives way
+function meetText(m) {
+  const other = `C${m.change.no}`;
+  return m.cannot ? `cannot both hold with ${other} on requirement ${m.req.no} as written: one of them gives way, and the owner chooses which` : `stands on ${other} at requirement ${m.req.no}: if ${other} is dropped or changed, this one is read again`;
+}
+
+// the requirements stale under a text that changed above them, as one line with how many and how many cards wait behind them
+export function staleOwner(b) {
+  const stale = [...b.cards.values()].filter((r) => r.kind === 'requirement' && b.suspended(r)).sort((x, y) => x.no - y.no);
+  if (!stale.length) return null;
+  const behind = [...new Set(stale.flatMap((r) => b.ledTo(r).filter((c) => c.kind !== 'requirement' && c.mark !== 'dropped' && !b.isDone(c)).map((c) => c.id)))].map((id) => b.cards.get(id));
+  const nos = stale.map((r) => r.no);
+  return { requirements: nos, cards: behind.map((c) => c.no).sort((x, y) => x - y), line: `${plural(stale.length, 'requirement')} stale, agreed under an earlier text above ${stale.length === 1 ? 'it' : 'them'}, and ${plural(behind.length, 'card')} behind ${stale.length === 1 ? 'it' : 'them'} wait${behind.length === 1 ? 's' : ''} until ${stale.length === 1 ? 'it' : 'each'} is agreed again, rewritten or pruned (${nos.slice(0, 10).join(' ')}${nos.length > 10 ? ` and ${nos.length - 10} more` : ''})` };
+}
+
+// the changes he agreed that nobody builds, as one line with how many and since when the oldest waits
+export function unbuiltOwner(b) {
+  const list = [...b.travelling].map((id) => b.changes.get(id)).filter((ch) => ch && !ch.dropped && !ch.inForce && !ch.applied && changeAgreed(b, ch) && nobodyBuilds(b, ch)).sort((x, y) => x.no - y.no);
+  if (!list.length) return null;
+  const since = list.map((ch) => changeAgreed(b, ch).at ?? ch.at).filter(Boolean).sort()[0] ?? null;
+  const labels = list.map((ch) => `C${ch.no}`);
+  return { changes: labels, since, line: `${plural(list.length, 'change')} you agreed ${list.length === 1 ? 'has' : 'have'} no work: nobody builds ${list.length === 1 ? 'it' : 'them'}${since ? `, ${list.length === 1 ? '' : 'the oldest '}agreed on ${localDay(since)}` : ''} (${labels.slice(0, 10).join(' ')}${labels.length > 10 ? ` and ${labels.length - 10} more` : ''})` };
+}
+
 const OWNER_KIND_ORDER = { question: 0, merge: 1, look: 2, reprove: 3, idea: 4, change: 5 };
 
 export const SAYS = 'he answers an agent with: ';
@@ -1357,9 +1381,10 @@ function ownerWaits(ctx) {
     const edited = b.cards.get(ch.on);
     const say = changeSay(name);
     const parts = changeItemParts(b, ch);
-    const tail = [parts.alters.length ? `also: ${parts.alters.join('; ')}` : null, parts.builds.length ? `built by cards ${parts.builds.join(' ')}` : null].filter(Boolean).join(' · ');
+    const meets = meetsOf(b, ch);
+    const tail = [parts.alters.length ? `also: ${parts.alters.join('; ')}` : null, parts.builds.length ? `built by cards ${parts.builds.join(' ')}` : null, ...meets.map(meetText)].filter(Boolean).join(' · ');
     const cmd = ch.what === 'new' ? `${ctx.m} accept ${edited?.no} --words "…"` : `${ctx.m} change ${ch.travels ? 'agree' : 'apply'} ${name} --words "…"`;
-    tell(b, acc, { told: changeTold(b, ch, t, say), kind: 'change', item: name, label: name, name, say, title: ch.summary, why: null, default: null, options: [], since: ch.at, holds: 0, exhibits: [], ref: ch.id, cards: parts.builds, by: ch.by, card: null, ...parts, reaches: [...(edited ? [edited.no] : []), ...t.requirements.map((c) => c.no)], touches: touchLines(b, t), line: `${name} · ${ch.travels ? 'change that travels with cards' : 'change above'}: ${ch.summary} · touches ${countsText(t)}${tail ? ` · ${tail}` : ''}`, cmd, partLines: [`or drop it: ${ctx.m} change drop ${name} --words "…"`] });
+    tell(b, acc, { told: changeTold(b, ch, t, say), kind: 'change', item: name, label: name, name, say, title: ch.summary, why: null, default: null, options: [], since: ch.at, holds: 0, exhibits: [], ref: ch.id, cards: parts.builds, by: ch.by, card: null, ...parts, meets: meets.map((x) => ({ change: `C${x.change.no}`, requirement: x.req.no, cannot: x.cannot })), reaches: [...(edited ? [edited.no] : []), ...t.requirements.map((c) => c.no)], touches: touchLines(b, t), line: `${name} · ${ch.travels ? 'change that travels with cards' : 'change above'}: ${ch.summary} · touches ${countsText(t)}${tail ? ` · ${tail}` : ''}`, cmd, partLines: [`or drop it: ${ctx.m} change drop ${name} --words "…"`] });
   }
   for (const p of b.pendingPrunings().filter((x) => !b.laterOf(`pruning:${x.id}`))) {
     const it = proposalWait(ctx, p);
@@ -1465,9 +1490,13 @@ export function cmdOwner(ctx) {
   const trace = traceItem(ctx);
   const door = heldCards(b);
   const doorLine = heldLine(b);
-  if (ctx.json) return { trace, unbacked: { ready: door.ready.map((c) => c.no), parked: door.parked.map((c) => c.no), line: doorLine }, credit, unsynced, intake: intakeOf(ctx, b), holds: held, carried: carried.map((x) => ({ no: x.no, title: x.title, ...carriedJson(x) })), waiting: [...items, ...own.map((t) => ownWaiting(ctx, t))], own: ownJson(b), merges: m, to_write_up: writeUp, later: laterItems(b), outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), decided_without: without, words: words.map((g) => ({ words: g.words, what: actsText(g.what), covered: [...g.covered], via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
+  const stale = staleOwner(b);
+  const unbuilt = unbuiltOwner(b);
+  if (ctx.json) return { trace, stale, unbuilt, unbacked: { ready: door.ready.map((c) => c.no), parked: door.parked.map((c) => c.no), line: doorLine }, credit, unsynced, intake: intakeOf(ctx, b), holds: held, carried: carried.map((x) => ({ no: x.no, title: x.title, ...carriedJson(x) })), waiting: [...items, ...own.map((t) => ownWaiting(ctx, t))], own: ownJson(b), merges: m, to_write_up: writeUp, later: laterItems(b), outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), decided_without: without, words: words.map((g) => ({ words: g.words, what: actsText(g.what), covered: [...g.covered], via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
   held.forEach((l) => ctx.out(l));
   if (doorLine) ctx.out(doorLine);
+  if (stale) ctx.out(`${stale.line}   → ${ctx.m} show <requirement>`);
+  if (unbuilt) ctx.out(`${unbuilt.line}   → ${ctx.m} show C<n>`);
   intakeOut(ctx, b).forEach((l) => ctx.out(l));
   if (unsynced) ctx.out(`the record stands unsynced since ${unsynced.since}: ${unsynced.why}   → ${ctx.cmd('sync')}`);
   if (words.length) {
@@ -2036,11 +2065,13 @@ export function boardJson(ctx) {
     order: b.wholeOrder().map((c) => c.no),
     own: ownJson(b),
     outside: outsideItems(ctx),
+    stale: staleOwner(b),
+    unbuilt: unbuiltOwner(b),
     later: putOffItems(b),
     merges: merges(b),
     handed: handedList(ctx),
     owed: openDuties(b).map((d) => dutyJson(b, d)),
-    waiting: ownerItems(ctx).map(({ kind, item, label, name, say, tick, title, default: def, options, parts, sifted, unclear, since, holds, exhibits, ref, cards, by, card, url, base, look, lookParts: seen, why, plains, touches, today, will, alters, builds, branches, branch, links, needs, waitsFor, cause, told, about, gist }) => ({ kind, item, label, name, say, tick, title, default: def, options, ...(told ? { told, about, gist } : {}), ...(kind === 'question' ? { parts, ...(sifted ? { sifted } : {}), ...(unclear ? { unclear } : {}) } : {}), since, holds, exhibits, ref, cards, by, card, ...(kind === 'merge' ? { url, base, look, lookParts: seen } : {}), ...(kind === 'idea' ? { why, plains } : {}), ...(kind === 'change' ? { touches, today, will, alters, builds, branches } : {}), ...(kind === 'look' ? { branch, links } : {}), ...(kind === 'reprove' ? { needs, waitsFor, cause } : {}) })),
+    waiting: ownerItems(ctx).map(({ kind, item, label, name, say, tick, title, default: def, options, parts, sifted, unclear, since, holds, exhibits, ref, cards, by, card, url, base, look, lookParts: seen, why, plains, touches, today, will, alters, builds, branches, meets, branch, links, needs, waitsFor, cause, told, about, gist }) => ({ kind, item, label, name, say, tick, title, default: def, options, ...(told ? { told, about, gist } : {}), ...(kind === 'question' ? { parts, ...(sifted ? { sifted } : {}), ...(unclear ? { unclear } : {}) } : {}), since, holds, exhibits, ref, cards, by, card, ...(kind === 'merge' ? { url, base, look, lookParts: seen } : {}), ...(kind === 'idea' ? { why, plains } : {}), ...(kind === 'change' ? { touches, today, will, alters, builds, branches, meets } : {}), ...(kind === 'look' ? { branch, links } : {}), ...(kind === 'reprove' ? { needs, waitsFor, cause } : {}) })),
     agents: [...b.agents.values()].filter((a, i, all) => a.state === 'running' || i >= all.length - 20).map((a) => {
       const alive = a.state === 'running' && pidAlive(a.pid);
       return {

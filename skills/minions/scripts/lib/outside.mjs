@@ -197,7 +197,7 @@ function branchesOf(b, entries, surfaceMeasured) {
     const k = id ?? 'none';
     if (!rows.has(k)) {
       const c = id ? b.cards.get(id) : null;
-      rows.set(k, { branch: c ? { no: c.no, title: c.title, level } : null, counts: blankCounts(surfaceMeasured), entries: [] });
+      rows.set(k, { key: k, branch: c ? { no: c.no, title: c.title, level } : null, counts: blankCounts(surfaceMeasured), entries: [] });
     }
     return rows.get(k);
   };
@@ -238,7 +238,7 @@ export function takeOutside(ctx, { repo = null, batch = null, commit = null, dir
   const first = !b.outsideTaken;
   const opened = [...now].filter((k) => !was.has(k));
   const closed = [...was].filter((k) => !now.has(k));
-  ctx.append([{ do: 'outside.taken', batch: batch?.id ?? undefined, commit: commit ?? undefined, repo: repo ?? undefined, first: first || undefined, opened, closed, counts: totals(o) }]);
+  ctx.append([{ do: 'outside.taken', batch: batch?.id ?? undefined, commit: commit ?? undefined, repo: repo ?? undefined, first: first || undefined, opened, closed, counts: totals(o), branches: Object.fromEntries(o.branches.map((r) => [r.key, r.counts])) }]);
   if (first) return `not in the tree, taken for the first time: ${countsText(totals(o))} (${ctx.m} outside)`;
   if (!opened.length && !closed.length) return null;
   const shown = o.entries.filter((e) => opened.includes(e.key)).slice(0, 6).map((e) => e.handle);
