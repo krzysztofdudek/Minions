@@ -361,7 +361,7 @@ function pushesToFollow(b, repo, branch) {
   return pushed.filter((p, i) => pushed.findIndex((q) => q.commit === p.commit) === i);
 }
 
-// 'ended' is not sealed: a run started again for the same commit can still pass or fail
+// 'ended' is not sealed: a run started again for the same commit is recorded as 'going', and it can still pass or fail
 function endedCommits(b, repo, branch) {
   return new Set(b.events.filter((e) => e.do === 'ci' && (e.state === 'green' || e.state === 'red') && (e.repo ?? null) === (repo ?? null) && e.branch === branch).map((e) => e.commit));
 }
@@ -432,7 +432,12 @@ export function followCi(ctx, repo) {
     if (ans.state === 'blind' || ans.state === 'absent') return blind(push, ans.said, ans.state === 'absent');
     if (ans.state === 'not answering') {
       const last = b.events.findLast((e) => e.do === 'ci' && e.commit === push.commit && (e.repo ?? null) === (repo ?? null) && e.branch === branch);
-      if (!ans.ended || (!ans.said && last?.state !== 'blind')) continue;
+      if (!ans.ended) {
+        if (last?.state !== 'ended') continue;
+        record(push, { state: 'going', said: ans.said ?? undefined });
+        return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} runs again${ans.said ? `: ${ans.said}` : ''}`;
+      }
+      if (!ans.said && last?.state !== 'blind' && last?.state !== 'going') continue;
       if (last?.state === 'ended' && last.said === ans.said) continue;
       record(push, { state: 'ended', runs: ans.runs, said: ans.said });
       return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} ended without a result${ans.said ? `: ${ans.said}` : ''}`;
@@ -476,6 +481,7 @@ export function pushHealth(b, m, dir) {
         text += ` · CI not followed: ${c.said}`;
       } else if (!ci) text += ' · CI not concluded yet';
       else if (ci.state === 'green') text += ' · CI green';
+      else if (ci.state === 'going') text += ' · CI running again';
       else if (ci.state === 'ended') {
         level = 'warn';
         text += ` · CI ended without a result${ci.said ? `: ${ci.said}` : ''}`;
