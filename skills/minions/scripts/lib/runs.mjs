@@ -11,7 +11,6 @@ import { devcontainerSync, ensureDevBox, imageTagsOf, lockImageTags, removeImage
 import { splitId } from './ids.mjs';
 import { gapDuring } from './rounds.mjs';
 import { clockMs, realMs } from './clock.mjs';
-import { openPlainCall } from './plain.mjs';
 import { resolvedCriterion } from './cmd-board.mjs';
 import { reserveCheckCopy, makeCheckCopy, endCheckCopy } from './batches.mjs';
 import { takeSuite, IN_SUITE } from './suites.mjs';
@@ -857,8 +856,7 @@ function fileFlaky(ctx, check, ev) {
   const title = `check ${check} is flaky`;
   const open = [...b.cards.values()].some((c) => c.tags.includes('flaky') && c.title === title && !['done', 'dropped'].includes(b.column(c)));
   if (open) return null;
-  const [c] = ctx.append([{ do: 'card.add', no: NEXT, title, why: `R${ev.no} went red, then green on ${short(ev.commit)} with no change`, criteria: [resolvedCriterion(title)], class: 'standard', kind: 'defect', area: null, tags: b.filedTagsOf([], ['flaky']), after: [], caused_by: [], from: ev.id, repo: ev.repo ?? null, rank: b.maxRank() + 1 }]);
-  openPlainCall(ctx, c.id);
+  const [c] = ctx.append([{ do: 'card.add', no: NEXT, title, plain: title, why: `R${ev.no} went red, then green on ${short(ev.commit)} with no change`, criteria: [resolvedCriterion(title)], class: 'standard', kind: 'defect', area: null, tags: b.filedTagsOf([], ['flaky']), after: [], caused_by: [], from: ev.id, repo: ev.repo ?? null, rank: b.maxRank() + 1 }]);
   return `filed card ${c.no}: ${title}`;
 }
 

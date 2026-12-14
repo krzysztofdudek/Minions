@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script, probeScript, commitFile, git, wtOf, PROCESSES } from './helpers.mjs';
-import { testClock } from '../lib/clock.mjs';
+import { withEnv, script, probeScript, commitFile, git, wtOf } from './helpers.mjs';
+import { engineCtx } from '../lib/engine.mjs';
 
 function board(e) {
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
@@ -154,10 +154,7 @@ test('For you and next list each delivered requirement to re-prove that waits fo
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'use the script']);
   e.ok(['engine', 'on', '--words', 'go']);
   e.ok(['_engine', '--once']);
-  const calls = e.events().filter((x) => x.do === 'lead.open' && x.situation === 'plain');
-  assert.equal(calls.length, 1, 'the engine raises the lead once, for the one line the owner is told from');
-  const call = calls[0];
-  assert.match(e.ok(['brief', `L${call.no}`]), /4 the header is part of something that waits on the owner \(1\), and the owner is told about that thing from the lines for him of its cards\. This card has none/);
+  assert.equal(e.events().filter((x) => x.do === 'lead.open' && x.situation === 'plain').length, 0, 'the engine raises no lead only to write the line: whoever leads the board writes it');
   e.ok(['edit', '4', '--plain', 'Every page now has a header with your name.', '--words', 'tak']);
 
   const owner = e.ok(['owner']);
@@ -218,21 +215,19 @@ const PHRASES = {
   'If you say "{1}", it is no longer delivered, and goes back with your words.': 'Gdy powiesz „{1}”, przestaje być dostarczone i wraca z Twoimi słowami.',
 };
 
-test('An owner who writes in another language is told every sentence of the tool in the board\'s phrase for it in his language: until each has one the thing is held back, and told in English once it has waited too long', { skip: PROCESSES && 'the clock lives in the memory of the test process' }, withEnv({}, (e) => {
+test('An owner who writes in another language is told what waits on him at once: in English, or in the phrases of the board written before once every sentence has one; nothing is held back for a phrase', withEnv({}, (e) => {
   board(e);
   e.ok(['add', 'the app opens', '--kind', 'requirement', '--plain', 'Aplikacja otwiera się po dotknięciu ikony.', '--words', 'to już działa']);
   e.ok(['tick', '1', '--words', 'działa']);
   e.ok(['add', 'the footer', '--c', '[see] ok', '--plain', 'Każda strona ma stopkę z adresem sklepu.', '--words', 'dodaj stopkę']);
   land(e, 2, 'footer.txt');
   const item = () => e.json(['owner']).waiting.find((x) => x.kind === 'reprove' && x.card === 1);
-  assert.equal(item(), undefined, 'held back while the sentences have no phrase');
-  assert.deepEqual(e.json(['phrase']).wanted, Object.keys(PHRASES));
-  assert.match(e.json(['owner']).to_write_up.map((x) => x.line).join('\n'), /^1, a delivered requirement to prove again, waits on the owner, who writes in another language, and 5 sentences of the tool it is told in have no phrase in his language yet/m);
-
-  for (const [k, v] of Object.entries(PHRASES).slice(0, 4)) e.ok(['phrase', k, v]);
-  assert.equal(item(), undefined, 'one sentence still has none');
-  assert.deepEqual(e.json(['phrase']).wanted, ['If you say "{1}", it is no longer delivered, and goes back with your words.']);
-  e.ok(['phrase', ...Object.entries(PHRASES)[4]]);
+  assert.deepEqual(item().told.slice(0, 3), ['A requirement you agreed was delivered, and it now has to be proven again: Aplikacja otwiera się po dotknięciu ikony.', 'Since it was delivered, this work reached it: Każda strona ma stopkę z adresem sklepu.', 'It waits for your tick.']);
+  assert.deepEqual(e.json(['owner']).to_write_up, [], 'nothing waits for a phrase');
+  const ctx = engineCtx(e.dir, e.env());
+  ctx.append(Object.entries(PHRASES).slice(0, 4).map(([key, text]) => ({ do: 'phrase', key, text })));
+  assert.equal(item().told[2], 'It waits for your tick.', 'with one sentence still without its phrase, the whole thing is told in English');
+  ctx.append([{ do: 'phrase', key: Object.keys(PHRASES)[4], text: Object.values(PHRASES)[4] }]);
   assert.deepEqual(item().told, [
     'Wymaganie, które uznałeś za dostarczone, trzeba potwierdzić jeszcze raz: Aplikacja otwiera się po dotknięciu ikony.',
     'Od dostarczenia dotknęła go ta praca: Każda strona ma stopkę z adresem sklepu.',
@@ -240,37 +235,4 @@ test('An owner who writes in another language is told every sentence of the tool
     'Gdy powiesz „tick”, wymaganie nadal obowiązuje i jest potwierdzone na nowo.',
     'Gdy powiesz „back”, przestaje być dostarczone i wraca z Twoimi słowami.',
   ]);
-  assert.deepEqual(item().about, item().told.slice(0, 3), 'what it is, without the answers');
-  assert.deepEqual(item().say.map((s) => s.said), ['1: tick', '1: back <what is wrong>'], 'how he answers stays beside the sentences');
-
-  assert.match(e.run(['phrase', 'It waits for your tick', '']).err, /the phrase, and it does not stand: it is missing/);
-  assert.equal(item().told[2], 'Czeka na Twoje potwierdzenie.', 'a phrase written is rewritten, never taken off by an empty one');
-}));
-
-test('A thing whose sentences have no phrase in the owner\'s language is told to him in English once it has waited as long as stale', { skip: PROCESSES && 'the clock lives in the memory of the test process' }, withEnv({}, (e) => {
-  board(e);
-  e.ok(['add', 'the app opens', '--kind', 'requirement', '--plain', 'Aplikacja otwiera się po dotknięciu ikony.', '--words', 'to już działa']);
-  e.ok(['tick', '1', '--words', 'działa']);
-  e.ok(['add', 'the footer', '--c', '[see] ok', '--plain', 'Każda strona ma stopkę z adresem sklepu.', '--words', 'dodaj stopkę']);
-  land(e, 2, 'footer.txt');
-  const item = () => e.json(['owner']).waiting.find((x) => x.kind === 'reprove' && x.card === 1);
-  testClock.shift(29 * 60000);
-  assert.equal(item(), undefined);
-  testClock.shift(2 * 60000);
-  assert.deepEqual(item().told.slice(0, 3), ['A requirement you agreed was delivered, and it now has to be proven again: Aplikacja otwiera się po dotknięciu ikony.', 'Since it was delivered, this work reached it: Każda strona ma stopkę z adresem sklepu.', 'It waits for your tick.']);
-  assert.equal(e.json(['phrase']).wanted.length, 5, 'the sentences still wait for their phrases');
-}));
-
-test('A phrase is refused unless it is for a sentence the tool waits for, keeps its places for values, and reads as text for the owner', withEnv({}, (e) => {
-  board(e);
-  e.ok(['add', 'the app opens', '--kind', 'requirement', '--plain', 'Aplikacja otwiera się po dotknięciu ikony.', '--words', 'to już działa']);
-  e.ok(['tick', '1', '--words', 'działa']);
-  e.ok(['add', 'the footer', '--c', '[see] ok', '--plain', 'Każda strona ma stopkę z adresem sklepu.', '--words', 'dodaj stopkę']);
-  land(e, 2, 'footer.txt');
-  const before = e.events().length;
-  assert.match(e.run(['phrase', 'Hello there', 'Cześć']).err, /"Hello there" is no sentence the tool waits for a phrase of/);
-  assert.match(e.run(['phrase', 'Since it was delivered, this work reached it: {1}', 'Od dostarczenia dotknęła go ta praca']).err, /the phrase keeps \{1\} of the sentence, each where its value goes, and holds none/);
-  assert.match(e.run(['phrase', 'It waits for your tick', 'Czeka na tick w B12']).err, /a label such as B12/);
-  assert.equal(e.events().length, before);
-  assert.match(e.ok(['phrase']), /^5 sentences of the tool wait for a phrase in the owner's language/m);
 }));

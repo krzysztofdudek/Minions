@@ -2,10 +2,9 @@ import { KINDS, KIND_BY_DO, label, compareNos, parseLabel, splitId } from './ids
 import { Config, strictest } from './config.mjs';
 import { drained, localDay, startOfDay } from './util.mjs';
 import { tickedTag, tagAncestors, sortTags, familyOf } from './tags.mjs';
-import { splitOption, partsComplete } from './asked.mjs';
+import { splitOption } from './asked.mjs';
 import { actInPlace } from './inplace.mjs';
 import { lookEntry } from './lookplan.mjs';
-import { ownerReadsEnglish } from './plain.mjs';
 import { inEnglish } from './english.mjs';
 import { clockMs, clockNow } from './clock.mjs';
 import { windowOpen, opensAt } from './windows.mjs';
@@ -141,6 +140,7 @@ export class Board {
     this.doorStart = null;
     this.pushes = new Map();
     this.pushHolds = new Map();
+    this.runnerFails = new Map();
     this.sources = new Map();
     this.sifts = [];
     this.siftIdx = new Map();
@@ -2258,41 +2258,6 @@ export class Board {
     return [...this.cardsOf(q.blocks), ...byRef];
   }
 
-  toRewrite(q) {
-    const why = this.rewriteWhy(q);
-    return why === 'parts' || (why === 'language' && !this.wordsOverdue(q));
-  }
-
-  // nobody is left to write the tool's own question in the owner's language, or nobody did in time: he then sees the English one rather than none
-  wordsOverdue(q) {
-    if (clockMs() - Date.parse(q.at) >= this.config.get('stale') * 60000) return true;
-    if (this.leads.has(q.about)) return true;
-    const calls = [...this.leads.values()].filter((l) => l.situation === 'word' && l.ref === q.id);
-    return calls.length > 0 && calls.every((l) => {
-      if (l.state !== 'open') return true;
-      if (this.questionsOpen().some((x) => x.by === 'engine' && x.about === l.id)) return true;
-      const runs = [...this.agents.values()].filter((a) => a.ref === l.id && a.role === 'lead' && isAttempt(a));
-      return runs.length >= this.config.get('attempts') && runs.every((a) => a.state !== 'running');
-    });
-  }
-
-  // a thing told in sentences that have no phrase in the owner's language yet waits for one until it has waited as long as stale, or the last lead called to write them gave up: he then sees it in English rather than not at all
-  phrasesOverdue(since) {
-    if (!since || clockMs() - Date.parse(since) >= this.config.get('stale') * 60000) return true;
-    const l = [...this.leads.values()].filter((x) => x.situation === 'phrase').sort((x, y) => y.n - x.n)[0];
-    if (!l) return false;
-    if (l.state !== 'open') return !!l.outcome?.failed;
-    const runs = [...this.agents.values()].filter((a) => a.ref === l.id && a.role === 'lead' && isAttempt(a));
-    return runs.length >= this.config.get('attempts') && runs.every((a) => a.state !== 'running');
-  }
-
-  rewriteWhy(q) {
-    if (q.answer || q.to !== 'owner' || q.by === 'owner') return null;
-    if (!partsComplete(q)) return 'parts';
-    if (q.by === 'engine' && !ownerReadsEnglish(this)) return 'language';
-    return null;
-  }
-
   originOf(q) {
     let at = q;
     while (at?.rewrites && this.questions.get(at.rewrites)) at = this.questions.get(at.rewrites);
@@ -2313,7 +2278,7 @@ export class Board {
   }
 
   ownerQuestions() {
-    return this.questionsOpen().filter((q) => q.to === 'owner' && !this.toRewrite(q) && !this.laterOf(`q:${q.id}`));
+    return this.questionsOpen().filter((q) => q.to === 'owner' && !this.laterOf(`q:${q.id}`));
   }
 
   laterOf(key) {
@@ -3363,6 +3328,7 @@ const HANDLERS = {
     b.goal = e.goal;
   },
   config(b, e) {
+    if (String(e.key).startsWith('runner.')) b.runnerFails.clear();
     const prev = b.cfgRaw[e.key];
     b.cfgHistory.push({ key: e.key, value: e.value, old: prev?.value, by: e.by, words: e.words, n: e.n, at: e.at, id: e.id, preset: e.preset });
     b.cfgRaw[e.key] = { value: e.value, by: e.by, words: e.words, n: e.n, at: e.at, id: e.id, preset: e.preset };
@@ -4457,6 +4423,7 @@ const HANDLERS = {
     b.paused = e.on === false ? null : { at: b.paused?.at ?? e.at, n: b.paused?.n ?? e.n, by: e.by ?? null, soft: !!e.soft };
   },
   'agent.start'(b, e) {
+    b.runnerFails.delete(e.role);
     b.create('agent', e, { role: e.role, ref: e.ref ?? null, runner: e.runner ?? null, model: e.model ?? null, pid: e.pid ?? null, attempt: e.attempt ?? 1, state: 'running', exit: null, secs: null, usage: null, key: e.key ?? null });
     const batch = e.ref ? b.batches.get(e.ref) : null;
     if (batch) touch(batch, e);
@@ -4501,6 +4468,10 @@ const HANDLERS = {
     b.remotes.set(key, { since: b.remotes.get(key)?.since ?? e.at, at: e.at, n: e.n, remote: e.remote, said: e.said });
     const batch = e.batch ? b.batches.get(e.batch) : null;
     if (batch) batch.remote = true;
+  },
+  // a runner that could not start an agent, until one of its agents starts or a runner setting changes
+  'runner.fail'(b, e) {
+    b.runnerFails.set(e.role, { role: e.role, ref: e.ref ?? null, said: e.said ?? '', n: e.n, at: e.at });
   },
   'remote.up'(b, e) {
     b.remotes.delete(e.repo ?? '');

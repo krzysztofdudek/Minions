@@ -1,8 +1,10 @@
 import { waitingOnOwner, ownerItemLines } from './views.mjs';
 import { staleBatches, backReason } from './moves.mjs';
 import { eventsMark, NEXT } from './store.mjs';
-import { realMs } from './clock.mjs';
-import { cut, short, nowIso, Refusal, UsageError, dirLock, readJson, writeJson, randomBase36 } from './util.mjs';
+import { realMs, clockNow } from './clock.mjs';
+import { holds, ENGINE_WAITS } from './holds.mjs';
+import { clock } from './credit.mjs';
+import { cut, short, nowIso, Refusal, UsageError, dirLock, readJson, writeJson, randomBase36, localDay } from './util.mjs';
 
 // A newer wait on this machine replaces an older one, which ends saying only that it was replaced: an older wait left running must not take an item that nobody hears of.
 // Reading the whole record takes about half a second on a large board. So the record is read again when it changed, at most every lookMs, and in any case every idleLookMs, for what comes due with time.
@@ -79,7 +81,7 @@ export async function waitFor(ctx, { name, gather, forMs = null }) {
 // The events every lead of a board watches. The list is the board's, the same for every lead; what the lead does with each one the owner agrees per board.
 export const WATCH_EVENTS = [
   { name: 'owner', what: 'a question or anything else waiting for the owner' },
-  { name: 'stuck', what: 'an agent that is stuck: a card its worker reported stuck, or a batch with no agent, commit or event for too long' },
+  { name: 'stuck', what: 'work that stands still: a card its worker reported stuck, a batch with no agent, commit or event for too long, or a wait the engine cannot move by itself (a batch that used its tries, the daily budget used, a runner that cannot start)' },
   { name: 'red', what: 'a check on the target that turned red' },
   { name: 'board', what: 'a report from another board about a card sent there' },
   { name: 'delivery', what: 'the place the board delivers to, or its CI, not answering or going red' },
@@ -102,6 +104,10 @@ function stuckEvents(ctx, b) {
   }
   for (const x of staleBatches(b)) {
     out.push({ key: `stuck:stale:${x.id}`, line: `B${x.no} (cards ${b.cardsOf(x.active).map((c) => c.no).join(' ')}) has had no agent, commit or event for ${b.config.get('stale')} min${x.state === 'back' ? `, since it came back: ${backReason(b, x)}` : ''}`, cmd: ctx.cmd(`show B${x.no}`) });
+  }
+  for (const h of holds(b).filter((x) => ENGINE_WAITS.includes(x.kind))) {
+    const key = h.kind === 'budget' ? `stuck:wait:budget:${localDay(clockNow())}` : h.kind === 'runner' ? `stuck:wait:runner:${h.role}:${h.since}` : `stuck:wait:tries:${h.key}`;
+    out.push({ key, line: `the engine waits: ${h.line(clock)}`, cmd: ctx.cmd(h.kind === 'tries' ? `show ${h.batch}` : 'next') });
   }
   return out;
 }

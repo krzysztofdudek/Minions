@@ -9,9 +9,8 @@ import { probesDir, runLine, substitute, verdictWord, probeBox, probeContainer, 
 import { reviewProbeFolder, showsFault, repairLines } from './probes.mjs';
 import { probeRoot } from './carried.mjs';
 import { replaceable, ownProbes, twinFolder, twinLines } from './twins.mjs';
-import { backReason, rewriteParts } from './moves.mjs';
-import { decisionLine, withheldWaits, unphrasedSentences } from './views.mjs';
-import { phraseHow } from './phrases.mjs';
+import { backReason } from './moves.mjs';
+import { decisionLine } from './views.mjs';
 import { tagArg } from './tags.mjs';
 import { changesOfCard, partText } from './changes.mjs';
 import { changeParts, partBase, readAgainText } from './state.mjs';
@@ -22,15 +21,15 @@ import { resourcesOf } from './resources.mjs';
 import { inboxPath } from './input.mjs';
 import { CHANGELOG, GROUPS_TEXT, changelogText, hasChangelog, releasedIn } from './changelog.mjs';
 import { guardedDescription } from './description.mjs';
-import { plainHowLine, ownerSample, strangerHow, NO_TRACE } from './plain.mjs';
+import { plainHowLine, strangerHow, NO_TRACE } from './plain.mjs';
 import { questionReading, writeUpOwed, TOLD_PARTS } from './sift.mjs';
 import { PARTS_TEXT, WHOSE_HOW, askCommand, splitOption } from './asked.mjs';
 import { driftEntries } from './drift.mjs';
-import { flagLines } from './flags.mjs';
+import { flagLines, RETIRED_CALLS } from './flags.mjs';
 import { isAttempt } from './state.mjs';
 import { ageText, lookText, mergeByText, mergeByKey, blindSince, blindText } from './care.mjs';
 import { settles, settleSituation } from './settle.mjs';
-import { knownRedLines, probesRunText, redCheckCard } from './gates.mjs';
+import { knownRedLines, probesRunText } from './gates.mjs';
 import { saidAbout, answeredElsewhere, answeredAs } from './calls.mjs';
 import { BREAKS_HOW } from './breaks.mjs';
 import { branchText, reachedRequirements } from './requirements.mjs';
@@ -560,7 +559,7 @@ export function visitBrief(ctx, batch) {
     `2. Not open yet: push ${batch.branch}, open the pull request into ${base}, its title and description written by the repository's own rules (its guide, its templates, the rules of this machine), and record it: ${ctx.cmd(`pr B${n} <address>`)}`,
     `   ${NO_TRACE}`,
     `3. A gate red, or a card joined since the last report: fix it here, commit (the message by the repository's own rules), push, and report again with every card of the batch, as ${ctx.cmd(`brief B${n}`)} says in its rules 6 and 7.`,
-    `4. Each remark not filed yet, once, with its address: a change it asks for that you would make goes on the board, where it joins this pull request when the owner lets it in: ${ctx.cmd(`add "<title>" --plain "…" --c "…" --from B${n} --remark <address>`)}; anything else is one question in five parts, the answer you propose being the option you recommend, and his to answer: ${ownerAsk(ctx, `--meanwhile <n>|--nothing-waits --from B${n} --remark <address>`, '<what the person asks>?')}`,
+    `4. Each remark not filed yet, once, with its address: a change it asks for that you would make goes on the board, where it joins this pull request when the owner lets it in: ${ctx.cmd(`add "<title>" --plain "…" --c "…" --from B${n} --remark <address>`)}; anything else is one question in five parts, the answer you propose being the option you recommend, and his to answer: ${ownerAsk(ctx, `--meanwhile <n>|--nothing-waits --from B${n} --remark <address>`, '<what the person asks>?')}. One question to him per pull request: while one waits for his answer, leave the other remarks, and the visit after his answer files them`,
     '5. Never write under the pull request: no comment, reply, review, resolved or closed thread, and no closing of the pull request. The owner answers people.',
     worker && hold
       ? `6. Never merge it: card ${hold.card.no} is held by Q${hold.question.no} ("${cut(hold.question.text, 100)}"), and nothing it holds is merged before the answer. When the forge reports that it can be merged, record that (step 7) and stop.`
@@ -978,10 +977,7 @@ export function leadSituation(ctx, lead) {
       ],
     };
   }
-  if (lead.situation === 'word') return wordSituation(ctx, lead);
-  if (lead.situation === 'phrase') return phraseSituation(ctx, lead);
-  if (lead.situation === 'plain') return plainSituation(ctx, lead);
-  if (lead.situation === 'keeps') return keepsSituation(ctx, lead);
+  if (RETIRED_CALLS.includes(lead.situation)) return { cards: b.cardsOf(lead.cards ?? []), gone: true, text: 'The engine no longer makes this kind of call: what it was raised for is for whoever leads the board.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "no longer made"`)}`] };
   if (lead.situation === 'wait') return waitSituation(ctx, lead);
   if (lead.situation === 'drift') return driftSituation(ctx, lead);
   if (lead.situation === 'doubt') return doubtSituation(ctx, lead);
@@ -992,88 +988,6 @@ export function leadSituation(ctx, lead) {
     moves: [
       `give each card criteria, a class, a difficulty and an area: ${ctx.cmd(`edit ${cards[0]?.no ?? '<n>'} --c "…" --class … --difficulty … --area …`)}. The difficulty is ${DIFFICULTY_HOW}. A criterion is \`[owner]\` only for what needs his eyes or his judgement; what a check, a command or someone's look can observe is \`[run]\` or \`[see]\`. An \`[owner]\` criterion also says what he looks at and where.`,
       `ask the owner where his intent is not clear from his words: ${ownerAsk(ctx)}`,
-    ],
-  };
-}
-
-function wordSituation(ctx, lead) {
-  const b = ctx.board();
-  const q = b.questions.get(lead.ref);
-  const cards = q ? b.heldCards(q) : [];
-  if (!q || b.rewriteWhy(q) !== 'language') return { cards, gone: true, text: 'The question this call was raised for no longer waits to be written in the owner\'s language.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
-  const said = ownerSample(b);
-  const extra = [...(q.card ? ['--card', String(b.cards.get(q.card)?.no)] : []), '--rewrites', `Q${q.no}`];
-  return {
-    cards,
-    text: `Q${q.no} is the tool's own question to the owner, in English, and his words on this board are in another language${said ? `: "${said}"` : ''}. ${b.toRewrite(q) ? 'He does not see it until it is written in his language.' : 'Nobody wrote it in his language in time, so he sees it in English until it is.'}`,
-    moves: [
-      `write the same question in the language of his words, part by part: the question, its context, each option and where it leads, the reason for the recommendation; keep the recommended option and what happens meanwhile as they are: ${askCommand(ctx, rewriteParts(b, q), extra)}, then ${ctx.cmd(`lead L${lead.no} --made <the new Q> --note "<one line>"`)}`,
-    ],
-  };
-}
-
-function phraseSituation(ctx, lead) {
-  const b = ctx.board();
-  const wanted = unphrasedSentences(ctx);
-  if (!wanted.length) return { cards: [], text: 'No sentence of the tool waits for a phrase in the owner\'s language any more.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "none waits"`)}`] };
-  return {
-    cards: [],
-    text: `The owner writes on this board in another language. What waits on him is told in the tool's own sentences, each written once in his language as the board's phrase for it, and ${plural(wanted.length, 'sentence')} ${wanted.length > 1 ? 'have' : 'has'} none yet, so what is told in ${wanted.length > 1 ? 'them' : 'it'} is held back from him until ${wanted.length > 1 ? 'they have' : 'it has'}:\n${wanted.map((k) => `  ${k}`).join('\n')}`,
-    moves: [
-      `write a phrase for each, ${phraseHow(b)}: ${ctx.cmd('phrase "<the sentence as listed>" "<the same in his language>"')}; a sentence with "(s)" stands for every count, so write it so that it reads well with any number`,
-      `then close the call: ${ctx.cmd(`lead L${lead.no} --note "<one line>"`)}`,
-    ],
-  };
-}
-
-function plainSituation(ctx, lead) {
-  const b = ctx.board();
-  const c = b.cards.get(lead.ref);
-  if (!c || c.plain) return { cards: [], gone: true, text: 'The card this call was raised for no longer waits for its line.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it has its line"`)}`] };
-  const said = ownerSample(b);
-  const heard = said ? ` His words on this board: "${said}".` : ' He has written nothing on this board, so English is assumed.';
-  const waits = withheldWaits(ctx).find((it) => it.unwritten.some((x) => x.id === c.id));
-  if (waits) return {
-    cards: [c],
-    text: `${c.no} ${c.title} is part of something that waits on the owner (${waits.name}), and the owner is told about that thing from the lines for him of its cards. This card has none, so he does not see it until it has one. Its why, for agents: ${c.why ?? 'none'}.${heard}`,
-    moves: [
-      `write the line in the language of his words, or in English when he has written none, for a person who has read nothing of the board: ${ctx.cmd(`edit ${c.no} --plain "<${c.kind === 'requirement' ? 'what it gives him' : 'what it changes for him'}, in 1 to 3 sentences, with no number, label or file name>"`)}`,
-      `then close the call: ${ctx.cmd(`lead L${lead.no} --made ${c.no} --note "<one line>"`)}`,
-    ],
-  };
-  if (redCheckCard(c)) return {
-    cards: [c],
-    text: `${c.no} ${c.title} is a check the tool filed itself, because it went red. A red check shows that it stopped passing, not that the problem it guards is back: a check can be out of date after the page changed, and nobody has looked yet whether the problem is there. Its why, for agents: ${c.why ?? 'none'}.${heard}`,
-    moves: [
-      `write the line in the language of his words, or in English when he has written none: say that the check went red and that whether the problem it guards came back is still being checked, and never that the problem is back: ${ctx.cmd(`edit ${c.no} --plain "<the check went red; whether what it guards came back is still being checked; what he meets meanwhile>"`)}`,
-      `then close the call: ${ctx.cmd(`lead L${lead.no} --made ${c.no} --note "<one line>"`)}`,
-    ],
-  };
-  return {
-    cards: [c],
-    text: `${c.no} ${c.title} is a defect the tool filed itself, and it has no line for the owner yet: the tool writes none, since he reads these in the language he writes in. Its why, for agents: ${c.why ?? 'none'}.${heard}`,
-    moves: [
-      `write the line in the language of his words, or in English when he has written none: ${ctx.cmd(`edit ${c.no} --plain "<what goes wrong for the owner, when he meets it, and what he loses>"`)}`,
-      `then close the call: ${ctx.cmd(`lead L${lead.no} --made ${c.no} --note "<one line>"`)}`,
-    ],
-  };
-}
-
-function keepsSituation(ctx, lead) {
-  const b = ctx.board();
-  const q = b.questions.get(lead.ref);
-  const cards = q ? b.cardsOf(b.builtUnder(q.id).flatMap((x) => (x.active.length ? x.active : x.cards))) : [];
-  if (!q || b.defaultRead(q) !== 'unread') return { cards, gone: true, text: 'The answer this call was raised for is read already.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it is read already"`)}`] };
-  const built = b.builtUnder(q.id);
-  const options = q.options.map((o, i) => `${i + 1}. ${o}${o === q.default ? ' (the default)' : ''}`).join('; ');
-  const read = (how) => ctx.cmd(`answer Q${q.no} --read ${how} --note "<how his words say it>"`);
-  return {
-    cards,
-    text: `Q${q.no} asked: "${q.text}"${options ? ` Its options: ${options}.` : ''} Meanwhile it runs on its default: "${q.default}". The answer is "${q.answer.text}"${q.answer.who ? `, from ${q.answer.who}` : ''}. The tool reads only English words for whether an answer keeps a default, and these it cannot settle, so the default stays in force and nothing is sent back until they are read.${built.length ? ` Built under the default: ${built.map((x) => `B${x.no} (${x.state})`).join(', ')}; an answer against it sends what is not landed back to its worker.` : ''}`,
-    moves: [
-      `when his words keep the default (they say to leave it, or name the default in other words): ${read('keeps')}`,
-      `when they choose anything else, or change the default: ${read('against')}`,
-      ...built.filter((x) => x.state === 'reported').map((x) => `send B${x.no} back to work: a fresh worker takes it over, and nothing lands it until that worker reports: ${ctx.cmd(`takeover B${x.no} --why "…"`)}`),
     ],
   };
 }
@@ -1137,8 +1051,8 @@ export function leadBrief(ctx, lead) {
   section(out, 'Rules in force for you', dec.rules);
   // the close refuses a decision for every wait but a silent agent's, which may stay as it is
   const madeKinds = lead.situation === 'wait' && !lead.key?.startsWith('silent:') ? '<Q|B|card>' : '<D|Q|card|B|V>';
-  const finish = lead.situation === 'phrase' ? `lead L${lead.no} --note "<what you wrote, one line>"` : lead.situation === 'drift' ? `lead L${lead.no} --left|--card <n>|--asked <Q> --note "<what you decided and why, one line>"` : lead.situation === 'doubt' ? `lead L${lead.no} --asked <Q> --note "<what you asked and why, one line>"` : s.gone ? `lead L${lead.no} --note "<what you decided and why, one line>"` : `lead L${lead.no} --made ${madeKinds} --note "<what you decided and why, one line>"`;
-  const made = lead.situation === 'phrase' ? ['The call counts as failed while a sentence still waits for its phrase.'] : ['drift', 'doubt'].includes(lead.situation) ? [] : s.gone ? [GONE_HOW] : ['Without --made the call counts as failed.', ...(CLOSES_MOVED.has(lead.situation) && !/^(silent|stopped):/.test(lead.key ?? '') ? [CLOSES_HOW] : [])];
+  const finish = lead.situation === 'drift' ? `lead L${lead.no} --left|--card <n>|--asked <Q> --note "<what you decided and why, one line>"` : lead.situation === 'doubt' ? `lead L${lead.no} --asked <Q> --note "<what you asked and why, one line>"` : s.gone ? `lead L${lead.no} --note "<what you decided and why, one line>"` : `lead L${lead.no} --made ${madeKinds} --note "<what you decided and why, one line>"`;
+  const made = ['drift', 'doubt'].includes(lead.situation) ? [] : s.gone ? [GONE_HOW] : ['Without --made the call counts as failed.', ...(CLOSES_MOVED.has(lead.situation) && !/^(silent|stopped):/.test(lead.key ?? '') ? [CLOSES_HOW] : [])];
   out.push('', '## Finish', ctx.cmd(finish), ...made, "Your last message is the tool's answer line and nothing else.");
   return out.join('\n');
 }

@@ -217,7 +217,7 @@ export const redCheckCard = (c) => /^(?:Standing probe P\d+(?: of card \d+)?|Che
 function fileDefects(ctx, g, repo, how) {
   return defectsToFile(ctx.board(), ctx, g, repo, how).map(({ spec, part, card }) => {
     if (card) return { card, part, found: how.found, held: true };
-    const [res] = fileCards(ctx, [spec], { silent: true, plainByLead: true });
+    const [res] = fileCards(ctx, [spec], { silent: true, titleLine: true });
     return { card: res.card, part, found: how.found };
   });
 }

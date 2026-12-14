@@ -1,5 +1,6 @@
 import { creditOut, creditLine, spell, clock } from './credit.mjs';
-import { clockMs } from './clock.mjs';
+import { clockMs, clockNow } from './clock.mjs';
+import { localDay, short, cut, plural } from './util.mjs';
 
 const MINUTE = 60 * 1000;
 const iso = (ms) => new Date(ms).toISOString();
@@ -55,9 +56,65 @@ function gap(b, nowMs) {
   };
 }
 
-export function holds(b, nowMs = clockMs()) {
-  return [credit(b, nowMs), ...remotes(b, nowMs), gap(b, nowMs)].filter(Boolean);
+export function budgetUse(b, now = clockNow()) {
+  const day = localDay(now);
+  const today = [...b.agents.values()].filter((a) => localDay(a.at) === day && a.state !== 'limit');
+  return { agents: { used: today.length, limit: b.config.get('budget.agents.day') } };
 }
+
+export const BUDGETS = ['agents'];
+
+export function usedUp(u, k) {
+  return u[k].limit != null && u[k].used >= u[k].limit;
+}
+
+export function budgetReached(b) {
+  const u = budgetUse(b);
+  return BUDGETS.find((k) => usedUp(u, k)) ?? null;
+}
+
+// Each stop the engine cannot move by itself is a wait with its name: nobody is asked, and it ends by itself once what it names changes.
+function budget(b) {
+  const k = b.engine.on ? budgetReached(b) : null;
+  if (!k) return null;
+  const u = budgetUse(b)[k];
+  return {
+    kind: 'budget', title: 'Daily budget used', stops: true, since: null, next: null, said: null,
+    line: () => `the daily budget of ${k} is used (${u.used} of ${u.limit} today): the engine starts no agent until tomorrow, or until budget.${k}.day is raised`,
+    short: () => `the daily budget of ${k} is used`,
+  };
+}
+
+function runners(b) {
+  return [...b.runnerFails.values()].map((f) => ({
+    kind: 'runner', title: 'A runner cannot start', stops: true, since: f.at, next: null, said: f.said, role: f.role,
+    line: (time) => `the ${f.role} runner could not start on ${b.label(f.ref)} at ${time(f.at, 'since')} ("${cut(f.said, 160)}"): the engine tries it again each round, and the wait ends once an agent of it starts or runner.${f.role} is changed`,
+    short: (time) => `the ${f.role} runner could not start since ${time(f.at, 'since')}`,
+  }));
+}
+
+function refused(b) {
+  return [...b.pushes.entries()].filter(([, p]) => p.state === 'refused').map(([repo, p]) => ({
+    kind: 'push', title: 'Push refused', stops: false, since: p.at, next: null, said: null, repo: repo || null,
+    line: (time) => `${p.target ?? 'the target'}${repo ? ` of ${repo}` : ''} is not pushed since ${time(p.at, 'since')}: ${p.remote}/${p.branch}${p.theirs ? ` at ${short(p.theirs)}` : ''} holds commits it lacks, and the engine never forces a push; it pushes again once that branch holds nothing it lacks`,
+    short: (time) => `${p.remote}/${p.branch} refused the push since ${time(p.at, 'since')}`,
+  }));
+}
+
+function spentTries(b) {
+  return b.openBatches().filter((x) => x.takeovers.length >= b.config.get('takeovers') && b.attemptsUsed(x) >= b.config.get('attempts')).map((x) => ({
+    kind: 'tries', title: 'Tries used up', stops: false, since: x.lastBack?.at ?? null, next: null, said: null, batch: `B${x.no}`, key: `${x.id}:${x.backs}:${x.takeovers.length}`,
+    line: () => `B${x.no} (cards ${b.cardsOf(x.active).map((c) => c.no).join(' ')}) came back ${plural(x.backs, 'time')} after ${plural(x.takeovers.length, 'takeover')}: the engine starts nothing more on it, and whoever leads the board takes it over or cancels it`,
+    short: () => `B${x.no} used its tries and takeovers`,
+  }));
+}
+
+export function holds(b, nowMs = clockMs()) {
+  return [credit(b, nowMs), budget(b), ...runners(b), ...remotes(b, nowMs), ...refused(b), ...spentTries(b), gap(b, nowMs)].filter(Boolean);
+}
+
+// the waits the engine cannot move by itself, which the watch names to whoever leads the board
+export const ENGINE_WAITS = ['budget', 'runner', 'tries'];
 
 export function holdLines(b) {
   return holds(b).map((h) => h.line(clock));

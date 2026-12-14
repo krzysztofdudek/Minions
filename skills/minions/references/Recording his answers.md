@@ -32,9 +32,7 @@ When he answers in his own words and the tool cannot read whether the answer kee
 
 Some things wait for you before he can be told; `minions next` and, under `to be written up for you`, `minions owner` list them, each line with its command. Until you act, he does not see them.
 
-- A question asked without its five parts, or the tool's own English question while he writes in another language (he sees it in English when nobody rewrites it in time): rewrite it with `ask … --rewrites Q<n>`. Any open question an agent or the tool asked him may be rewritten the same way, for instance into his language; a default in force keeps running and nothing is sent back.
 - What the lead settled in his place without its write-up: give it its `--about`, `--decided` and `--means`.
-- A sentence of the tool that waits for his language: write the phrase (`phrase`).
 
 ## Not yet
 

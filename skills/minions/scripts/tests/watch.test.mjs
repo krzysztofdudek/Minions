@@ -104,14 +104,14 @@ test('the owner agrees per board what the lead does with each event, and each ag
   assert.match(e.run(['watch', 'react', 'weather', 'act', '--words', 'w']).err, /weather is no event of the watch: owner, stuck, red, board, delivery; nothing is recorded/);
   assert.match(e.run(['watch', 'react', 'stuck', 'maybe', '--words', 'w']).err, /say what the lead does with it: act \(it acts alone\) or tell \(it tells the owner\)/);
 
-  assert.match(e.ok(['watch', 'react', 'stuck', 'act', '--words', 'niech sam to ogarnia']), /^D1 recorded: When the board's watch sees an agent that is stuck.*, the lead acts on it alone\.$/m);
+  assert.match(e.ok(['watch', 'react', 'stuck', 'act', '--words', 'niech sam to ogarnia']), /^D1 recorded: When the board's watch sees work that stands still.*, the lead acts on it alone\.$/m);
   assert.match(e.ok(['watch', 'react', 'red', 'tell', '--words', 'czerwone mów mi']), /^D2 recorded: When the board's watch sees a check on the target that turned red, the lead tells the owner\.$/m);
   assert.match(e.ok(['watch', 'react', 'stuck', 'tell', '--words', 'jednak mów mi']), /^D3 recorded: .*the lead tells the owner\. · replaces D1$/m);
   assert.match(e.ok(['watch', 'react', 'stuck', 'tell', '--words', 'mów mi']), /^D3 already holds it: .*nothing is recorded$/m);
 
   const decisions = e.ok(['list', 'decisions']);
   assert.match(decisions, /^D2 \(owner: "czerwone mów mi"\): When the board's watch sees a check on the target that turned red, the lead tells the owner\./m);
-  assert.match(decisions, /^D3 \(owner: "jednak mów mi"\): When the board's watch sees an agent that is stuck/m);
+  assert.match(decisions, /^D3 \(owner: "jednak mów mi"\): When the board's watch sees work that stands still/m);
   const rows = e.json(['watch', 'events']).events;
   assert.deepEqual(rows.map((r) => [r.event, r.reaction, r.decision]), [['owner', null, null], ['stuck', 'tell', 'D3'], ['red', 'tell', 'D2'], ['board', null, null], ['delivery', null, null]]);
 

@@ -19,7 +19,6 @@ import { git, topLevel, commonDir, worktreeList, gitVersion, readRootPointer, wr
 import { writerId, localDir, damagedLines } from './store.mjs';
 import { stats } from './health.mjs';
 import { printStats } from './views.mjs';
-import { phraseEnding } from './phrases.mjs';
 import { Refusal, UsageError, cut, plural, pidAlive, readJson, readText, samePath } from './util.mjs';
 import { runLogFile } from './carried.mjs';
 import { mentions, mayStay, unheldWaits, unshownWaits, waitIds } from './waits.mjs';
@@ -366,20 +365,9 @@ export function cmdLead(ctx) {
     ctx.out(`L${lead.no} closed: asked the owner as Q${q.no}; the flag stays open until he answers · ${cut(note, 120)}`);
     return;
   }
-  if (lead.situation === 'phrase') {
-    if (ctx.args.has('made')) throw new Refusal(`L${lead.no} is a lead call on the phrases in the owner's language: it closes with --note alone once every sentence has its phrase; nothing is recorded`, ctx.retry('', { drop: ['made'] }));
-    const end = phraseEnding(ctx, lead);
-    ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: end.outcome }]);
-    ctx.out(end.parts.length ? `L${lead.no} closed: ${end.parts.join(', and ')}${end.outcome.failed ? ', a failed call' : ''} · ${cut(note, 120)}` : `L${lead.no} closed: every sentence has its phrase · ${cut(note, 120)}`);
-    return;
-  }
   if (lead.situation === 'tick') {
     const t = waitingThing(ctx, lead);
     if (t && !filedForAnswer(ctx, t)) throw new Refusal(`L${lead.no} waits for the owner's tick on ${thingLabel(ctx.board(), t)}: write it up for him as one question with ${t.tag ? `--tag ${t.tag}` : `--card ${t.cards[0].no}`}${t.answer ? ', or file a card for what he says is missing and close with --made <card>' : ''}; nothing is recorded`, tickAsk(ctx, t));
-  }
-  if (lead.situation === 'keeps') {
-    const q = ctx.board().questions.get(lead.ref);
-    if (q && ctx.board().defaultRead(q) === 'unread') throw new Refusal(`L${lead.no} waits for the reading of Q${q.no}: its answer is in words the tool cannot read against the default, so the call closes only once it is read; nothing is recorded`, ctx.cmd(`answer Q${q.no} --read keeps|against --note "<how his words say it>"`));
   }
   if (lead.situation !== 'drift') {
     const b = ctx.board();
