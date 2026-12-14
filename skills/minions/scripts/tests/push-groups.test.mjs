@@ -413,6 +413,7 @@ async function carriedLanding(e, gh) {
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   e.ok(['set', 'checks.full.cmd', 'node -e 0', '--words', 'the whole suite']);
+  e.ok(['set', 'checks.full.ci', 'true', '--words', 'this check reads the CI result of the push']);
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /pushed to origin\/next/);
   const base = tip(e);
   const no = await landWhole(e, 'make one', gh.env);
@@ -518,6 +519,7 @@ test('A card whose proof waits for a full run counts a CI run on the push branch
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   e.ok(['set', 'checks.full.cmd', 'node -e 0', '--words', 'the whole suite']);
+  e.ok(['set', 'checks.full.ci', 'true', '--words', 'this check reads the CI result of the push']);
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /pushed to origin\/next/);
   const base = tip(e);
   const no = await landWhole(e, 'make one', gh.env);
