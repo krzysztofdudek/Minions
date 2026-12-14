@@ -99,6 +99,8 @@ export function wallJson(b, { waiting = [] } = {}) {
   }
   for (const [, keys, row] of cut.sort((x, y) => String(y[0]).localeCompare(String(x[0])))) for (const k of keys) { places[k].cutN++; if (places[k].cut.length < HISTORY) places[k].cut.push(row); }
   const noOf = new Map([...tops, ...subs].map((c) => [c.id, String(c.no)]));
+  // once a landing has taken the lists, a branch it found nothing in reads so
+  if (b.outsideBranches.size) for (const p of Object.values(places)) p.outside = {};
   for (const branches of b.outsideBranches.values()) {
     for (const [id, counts] of Object.entries(branches)) {
       const k = id === 'none' ? 'none' : noOf.get(id);
