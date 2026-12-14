@@ -378,29 +378,41 @@ export function runDueGates(ctx, repo) {
   return out;
 }
 
-const CI_CHECK = 'full';
+// the checks that checks.<name>.ci marks as reading the CI result of the push branch: each runs once after every green or red result of it, whatever its when says
+export function ciChecks(b) {
+  return b.config.checks().filter((c) => c.ci).map((c) => c.name);
+}
 
 // the newest green or red CI result of the branch, when no run of the check that reads it came after that result; a re-run of the same commit that ends again is a new result
-export function ciCheckOwed(b, repo) {
-  if (!b.config.check(CI_CHECK)) return null;
+export function ciCheckOwed(b, repo, check) {
+  if (!b.config.check(check)?.ci) return null;
   const branch = pushBranch(b, repo);
   if (!branch) return null;
   const last = b.events.findLast((e) => e.do === 'ci' && (e.state === 'green' || e.state === 'red') && (e.repo ?? null) === (repo ?? null) && e.branch === branch);
   if (!last) return null;
-  const read = b.runsOfCheck(CI_CHECK).some((r) => r.commit === last.commit && (r.repo ?? null) === (repo ?? null) && r.n > last.n);
+  const read = b.runsOfCheck(check).some((r) => r.commit === last.commit && (r.repo ?? null) === (repo ?? null) && r.n > last.n);
   return read ? null : last;
 }
 
-// the check that reads a CI result runs in a folder at the commit the CI ran on; a red CI files its defects in the CI reading itself, so this run files none
+export function ciChecksOwed(b, repo) {
+  return ciChecks(b).filter((check) => ciCheckOwed(b, repo, check));
+}
+
+// a check that reads a CI result runs in a folder at the commit the CI ran on; a red CI files its defects in the CI reading itself, so this run files none
 export function runCiCheck(ctx, repo) {
   const b = ctx.board();
-  const owed = ciCheckOwed(b, repo);
-  if (!owed || ctx.halt?.stopped()) return [];
+  if (ctx.halt?.stopped()) return [];
+  return ciChecksOwed(b, repo).flatMap((check) => runOwedCiCheck(ctx, b, repo, check));
+}
+
+function runOwedCiCheck(ctx, b, repo, check) {
+  const owed = ciCheckOwed(b, repo, check);
+  if (!owed) return [];
   const repoDir = ctx.repoDir(repo, { quiet: true });
   if (!repoDir || landingHolds(ctx, repoDir)) return [];
-  const made = sweepAt(ctx, repoDir, `${b.loop}-ci-${CI_CHECK}`, owed.commit, (dir) => whileChecking(ctx, () => runCheck(ctx, CI_CHECK, dir, repo)));
+  const made = sweepAt(ctx, repoDir, `${b.loop}-ci-${check}`, owed.commit, (dir) => whileChecking(ctx, () => runCheck(ctx, check, dir, repo)));
   if (made.busy) return [];
-  const head = `check ${CI_CHECK} at ${short(owed.commit)}, after its CI run ended ${owed.state}`;
+  const head = `check ${check} at ${short(owed.commit)}, after its CI run ended ${owed.state}`;
   if (!made.made) return [`${head} did not run: ${made.lines.join('; ')}`];
   return [`${head}: ${made.value.exit === 0 ? 'green' : 'red'} (R${made.value.no})`, ...made.lines];
 }
