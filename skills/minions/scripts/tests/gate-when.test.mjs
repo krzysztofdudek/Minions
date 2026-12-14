@@ -143,7 +143,7 @@ test('a red interval gate stops no landing: halving finds the landing that broke
   assert.match(plainBrief, /whether the problem it guards came back is still being checked/);
   assert.doesNotMatch(plainBrief, /is a defect the tool filed itself/);
   const shown = e.ok(['show', String(defect.no)]);
-  assert.match(shown, /^ready · routine · defect · /m);
+  assert.match(shown, /^ready · priority 0 · routine · defect · /m);
   assert.match(shown, /^caused by: 4$/m, 'charged to the cards of the batch that broke it');
   assert.match(shown, /^  1\. pending: probe P\d+: `node -e /m, 'its fix lands only once the probe\'s command passes');
   const first = e.ok(['list', 'cards']).split('\n').find((l) => / · ready$/.test(l));

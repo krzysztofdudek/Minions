@@ -25,7 +25,7 @@ import { tagsOf } from './tags.mjs';
 import { sortRedTests, redTests, fileTestCards, checkCardNeeded, probeBacking, backingCards, unnamedLine } from './backing.mjs';
 import { refuseHeld } from './door.mjs';
 import { notIntegratedLine } from './health.mjs';
-import { fold, isProposal, carriedText, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, guardText, cardsPhrase, changeCards } from './state.mjs';
+import { fold, isProposal, carriedText, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, guardText, cardsPhrase, changeCards, FIX_PRIORITY } from './state.mjs';
 import { forceText, rewriteLines, tellReadAgain, readingAgainKeys } from './changes.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
@@ -2120,7 +2120,7 @@ function recordKnownAt(ctx, batch, v, tip, dir) {
     const sorted = !p && f.run ? sortRedTests(b, redTests(b, f.run, { repo }), { repo, check: f.check }) : { named: [], unnamed: [] };
     const tested = fileTestCards(ctx, sorted.named, {
       repo, check: f.check, target, source: `${f.check} is red on ${target} with no batch merged (R${f.run?.no}, seen while landing B${batch.no})`, from: `R${run.no}`,
-      common: { fallback: true, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf(sorted.named.flatMap((t) => backingCards(t.backers))), after: [], caused_by: [], repo: repo ?? undefined, top: true, done: false },
+      common: { fallback: true, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf(sorted.named.flatMap((t) => backingCards(t.backers))), after: [], caused_by: [], repo: repo ?? undefined, top: true, done: false, priority: FIX_PRIORITY },
     });
     const filed = tested.filter((x) => x.filed).map((x) => x.card);
     let card = ctx.board().knownFixes(repo).find((k) => k.key === f.key)?.card ?? null;
@@ -2132,7 +2132,7 @@ function recordKnownAt(ctx, batch, v, tip, dir) {
         why: [`${p ? `the standing probe P${p.no}` : `the landing check ${f.check}`} is ${f.run ? 'red' : 'unable to run'} on ${target} with no batch merged (${f.run ? `R${f.run.no}` : `git could not check out ${short(tip)}`}, seen while landing B${batch.no}); until it is green on ${target} it is known and charges no landing`,
           ...(sorted.unnamed.length ? [unnamedLine(sorted.unnamed)] : [])].join('; '),
         criteria: p ? [] : [`[run:${f.check}] ${f.check} is green on ${target}`], fallback: true, probe: p ? p.cmd : null, probeOpts: p ? { cwd: dir, where: 'target' } : undefined, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf([...guarded, ...backing]), after: [], caused_by: [],
-        from: [`R${run.no}`, ...backing.map((c) => String(c.no))], repo, top: true, done: false,
+        from: [`R${run.no}`, ...backing.map((c) => String(c.no))], repo, top: true, done: false, priority: FIX_PRIORITY,
       }], { silent: true, plainByLead: true });
       card = res.card;
       filed.unshift(res.card);
@@ -3557,7 +3557,7 @@ function knownAfterUndo(ctx, batch, t, p, run, dir) {
       title: `P${p.no} (${cardsPhrase(guarded)}: ${cut(guarded.map((c) => c.title).join(' · '), 80)}) fails on ${target} after the undo of B${batch.no}`,
       why: `the undo of B${batch.no} brought P${p.no} back on guard, and P${p.no} is red on ${t.name} at ${short(t.tip)} (R${run.no}); the undo was merged through its pull request, so it could not be refused; work landed while P${p.no} was off guard is not charged: until P${p.no} is green on ${target} it is known and charges no landing`,
       criteria: [], fallback: true, probe: p.cmd, probeOpts: { cwd: dir, where: 'target' }, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf([...guarded, ...backing]), after: [], caused_by: [],
-      from: [`R${run.no}`, ...backing.map((c) => String(c.no))], repo: repo ?? undefined, top: true, done: false,
+      from: [`R${run.no}`, ...backing.map((c) => String(c.no))], repo: repo ?? undefined, top: true, done: false, priority: FIX_PRIORITY,
     }], { silent: true, plainByLead: true });
     card = res.card;
     filed = res.card;

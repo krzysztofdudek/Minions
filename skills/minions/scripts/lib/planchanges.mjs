@@ -2,7 +2,7 @@ import { fold, byRank, agreedText } from './state.mjs';
 import { lineDiff } from './util.mjs';
 
 const DIFF_LINES = 40;
-const SHAPING = ['card.add', 'card.edit', 'card.accept', 'card.consider', 'card.mark', 'card.rank', 'card.return', 'card.agree', 'tag'];
+const SHAPING = ['card.add', 'card.edit', 'card.accept', 'card.consider', 'card.mark', 'card.rank', 'card.priority', 'card.return', 'card.agree', 'tag'];
 const AWAY = ['parked', 'dropped'];
 const WORD = { ideas: 'idea', considering: 'being considered', agreed: 'agreed', ready: 'ready', owner: 'ready', doing: 'in work', checking: 'checking', done: 'done', delivered: 'delivered', parked: 'put away', dropped: 'dropped' };
 export function planWord(b, c) {
@@ -31,6 +31,7 @@ function snapshot(was) {
       id: c.id,
       no: c.no,
       rank: c.rank,
+      priority: c.priority ?? null,
       title: c.title,
       plain: c.plain ?? null,
       criteria: c.criteria.map((x) => ({ by: x.by, check: x.check, text: x.text })),

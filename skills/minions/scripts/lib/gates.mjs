@@ -8,7 +8,7 @@ import { sweepAt, whileChecking, targetOf, engineLands, landLock } from './batch
 import { whenText } from './config.mjs';
 import { eventsMark } from './store.mjs';
 import { cut, short, plural, LockHeld, dirLock, readJson, writeJson, nowIso } from './util.mjs';
-import { cardsPhrase } from './state.mjs';
+import { cardsPhrase, FIX_PRIORITY } from './state.mjs';
 import { sortRedTests, redTests, testCardSpecs, checkCardNeeded, probeBacking, backingCards, unnamedLine } from './backing.mjs';
 
 const interval = (g) => typeof g.when === 'number';
@@ -233,7 +233,7 @@ function defectsToFile(b, ctx, g, repo, { tip, found, red, since, dir }) {
     : `no run of it is known green on ${target}, so no landing is named`;
   const head = `${gateText(g)} ran on ${target} at ${short(tip)} after ${plural(since, 'landing')} and found ${red.map((x) => partText(g, x.part)).join(' ')} red (${red.map((x) => `R${x.run.no}`).join(' ')})`;
   const tail = 'a red interval gate stops no landing: the other agents are told it is known and being fixed';
-  const common = { fallback: true, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf(cards), after: [], caused_by: cards.map((c) => String(c.no)), repo: repo ?? undefined, top: true, done: false };
+  const common = { fallback: true, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf(cards), after: [], caused_by: cards.map((c) => String(c.no)), repo: repo ?? undefined, top: true, done: false, priority: FIX_PRIORITY };
   if (!g.probes) {
     const run = named[0].run;
     const sorted = sortRedTests(b, redTests(b, run, { repo }), { repo, check: g.name });
