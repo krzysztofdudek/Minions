@@ -53,7 +53,7 @@ test('a card a worker files as found from a batch carries the release tags of th
   e.ok(['add', 'the release work', '--c', '[see] ok', '--tag', 'release:0.4.0', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'work.txt', 'work\n', '1: work');
-  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'work.txt' } }, found: [{ beyond: true, plain: PLAIN, title: 'a follow-up of the release work', why: 'it came up while the work ran' }] }) });
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'work.txt' } }, found: [{ criteria: ['[see] it is settled'], beyond: true, plain: PLAIN, title: 'a follow-up of the release work', why: 'it came up while the work ran' }] }) });
   const filed = e.json(['list', 'cards']).cards.find((c) => c.title === 'a follow-up of the release work');
   assert.deepEqual(filed.tags, ['release:0.4.0']);
 }));

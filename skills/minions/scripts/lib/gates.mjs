@@ -234,13 +234,13 @@ function defectsToFile(b, ctx, g, repo, { tip, found, red, since, dir }) {
     : `no run of it is known green on ${target}, so no landing is named`;
   const head = `${gateText(g)} ran on ${target} at ${short(tip)} after ${plural(since, 'landing')} and found ${red.map((x) => partText(g, x.part)).join(' ')} red (${red.map((x) => `R${x.run.no}`).join(' ')})`;
   const tail = 'a red interval gate stops no landing: the other agents are told it is known and being fixed';
-  const common = { fallback: true, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf(cards), after: [], caused_by: cards.map((c) => String(c.no)), repo: repo ?? undefined, top: true, done: false, priority: FIX_PRIORITY };
+  const common = { fallback: true, class: null, kind: 'defect', area: null, tags: b.filedTagsOf(cards), after: [], caused_by: cards.map((c) => String(c.no)), repo: repo ?? undefined, top: true, done: false, priority: FIX_PRIORITY };
   if (!g.probes) {
     const run = named[0].run;
     const sorted = sortRedTests(b, redTests(b, run, { repo }), { repo, check: g.name });
     const tests = testCardSpecs(b, sorted.named, {
       repo, check: g.name, target, source: `${gateText(g)} ran on ${target} at ${short(tip)} (R${run.no})`, from: `R${run.no}`,
-      common: { ...common, tags: b.releaseTagsOf([...cards, ...sorted.named.flatMap((t) => backingCards(t.backers))]) },
+      common: { ...common, tags: b.filedTagsOf([...cards, ...sorted.named.flatMap((t) => backingCards(t.backers))]) },
     }).map((x) => ({ part: named[0], card: x.card ?? null, spec: x.spec ?? null }));
     if (!checkCardNeeded(sorted)) return tests;
     return [{
@@ -257,7 +257,7 @@ function defectsToFile(b, ctx, g, repo, { tip, found, red, since, dir }) {
     return { part: x, spec: {
       ...common, title: `Standing probe P${x.part.no}${guarded.length ? ` of ${cardsPhrase(guarded)}` : ''} is red on ${target}${since_}`,
       why: [head, `${how}${found ? `: P${x.part.no} green at the commit before it, red at ${short(found.landing.commit)} (R${x.run.no})` : ''}`, `P${x.part.no} guards ${cardsPhrase(guarded)}: ${cut(guarded.map((c) => c.title).join(' · '), 120)}`, ...(readsToolSource(ctx.root, x.part.cmd) ? [SOURCE_PROBE_TEXT] : []), tail].join('; '),
-      criteria: [], probe: x.part.cmd, probeOpts: { cwd: dir, where: 'target' }, from: [`R${x.run.no}`, ...backing.map((c) => String(c.no))], tags: b.releaseTagsOf([...cards, ...guarded, ...backing]),
+      criteria: [], probe: x.part.cmd, probeOpts: { cwd: dir, where: 'target' }, from: [`R${x.run.no}`, ...backing.map((c) => String(c.no))], tags: b.filedTagsOf([...cards, ...guarded, ...backing]),
     } };
   });
 }

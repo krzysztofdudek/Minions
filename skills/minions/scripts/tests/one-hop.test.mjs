@@ -110,7 +110,7 @@ test('one hop: a defect charged to a critical card is critical', withEnv({}, (e)
   assert.match(work(e, 1, 'B1'), /waits for a review/);
   const rv = e.ok(['review', 'B1']);
   const probe = probeFile(e, 'V1/two.mjs', until('card-2.txt'));
-  inbox(e, 'V1', { findings: [{ beyond: true, plain: 'The owner would lose time.', title: 'a side door', why: 'anyone gets in', blocks: false, probe, about: 1 }] });
+  inbox(e, 'V1', { findings: [{ done: ['[see] it is settled'], beyond: true, plain: 'The owner would lose time.', title: 'a side door', why: 'anyone gets in', blocks: false, probe, about: 1 }] });
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(rv)]), /V1 approve: B1 · 1 card filed \(2\)/);
   assert.equal(col(e, 2), 'ideas', 'a finding that does not block waits as an idea, even with a probe that fails');
   assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'a back door', '--kind', 'defect', '--caused-by', '1', '--probe', probe]), /^3 ready/m);
@@ -145,7 +145,7 @@ test('one hop: an about outside the review\'s scope counts as none', withEnv({},
   assert.match(work(e, 2, 'B2'), /B2 reported/);
   const rv = e.ok(['review', 'B2']);
   const probe = probeFile(e, 'V2/more.mjs', until('more.txt'));
-  inbox(e, 'V2', { findings: [{ beyond: true, plain: 'The owner would lose time.', title: 'blamed on the owner card', why: 'x', blocks: false, probe, about: 1 }] });
+  inbox(e, 'V2', { findings: [{ done: ['[see] it is settled'], beyond: true, plain: 'The owner would lose time.', title: 'blamed on the owner card', why: 'x', blocks: false, probe, about: 1 }] });
   const v = e.ok(['verdict', 'V2', '--code', codeOf(rv)]);
   assert.match(v, /^"blamed on the owner card": card 1 is outside this review: charged to no card$/m);
   assert.deepEqual(added(e, 3).caused_by, []);
@@ -244,7 +244,7 @@ test('a remark is filed in the territory it was found in: a finding in the area 
   ownerCardFixed(e);
   assert.equal(e.json(['show', '2']).area, 'a');
   e.ok(['add', '--tag', 'feature:work', 'another card', '--c', 'works', '--area', 'b', '--words', 'w']);
-  work(e, 3, 'B2', { cards: { 3: { done: true, proof: ['card-3.txt'] } }, found: [{ breaks: { card: 1, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'seen on the way', why: 'it is odd' }, { breaks: { card: 1, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'seen elsewhere', why: 'it is odd', area: 'c' }] });
+  work(e, 3, 'B2', { cards: { 3: { done: true, proof: ['card-3.txt'] } }, found: [{ criteria: ['[see] it is settled'], breaks: { card: 1, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'seen on the way', why: 'it is odd' }, { criteria: ['[see] it is settled'], breaks: { card: 1, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'seen elsewhere', why: 'it is odd', area: 'c' }] });
   const byTitle = (t) => e.events().find((x) => x.do === 'card.add' && x.title === t);
   assert.equal(byTitle('seen on the way').area ?? null, null);
   assert.equal(byTitle('seen elsewhere').area, 'c');

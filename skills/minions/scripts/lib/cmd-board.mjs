@@ -1059,7 +1059,8 @@ function filedByAgent(ctx) {
 
 function engineTagsFrom(ctx, inp, linked) {
   const b = ctx.board();
-  return b.engineTagsOf(b.cardsOf([...refList(ctx, inp.caused_by), ...linked.cards, ...(b.batches.get(linked.from)?.cards ?? [])]));
+  const behind = b.cardsOf([...refList(ctx, inp.caused_by), ...linked.cards, ...(b.batches.get(linked.from)?.cards ?? [])]);
+  return b.filedTagsOf([], [...inp.tags, ...b.engineTagsOf(behind)]);
 }
 
 export function cmdAdd(ctx) {
@@ -1117,7 +1118,7 @@ export function cmdAdd(ctx) {
     const problem = docProblem(inp.doc);
     if (problem) throw new Refusal(`card ${i + 1} of the list: ${problem}; nothing is recorded`, `do: give that card "doc" as one string of at most ${DOC_MAX} characters, then ${ctx.retry()}`);
     const linked = linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
-    if (filedByAgent(ctx)) inp.tags = [...new Set([...inp.tags, ...engineTagsFrom(ctx, inp, linked)])];
+    if (filedByAgent(ctx)) inp.tags = engineTagsFrom(ctx, inp, linked);
   });
   refuseNewTag(ctx, inputs.flatMap((i) => i.tags));
   refuseClosedTags(ctx, inputs.flatMap((i) => i.tags));

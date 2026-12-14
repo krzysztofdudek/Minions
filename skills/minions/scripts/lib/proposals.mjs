@@ -16,7 +16,8 @@ export function branchOf(b, f, cards) {
 
 export function sameProposal(b, title) {
   const t = loose(title);
-  return t ? [...b.cards.values()].find((c) => isProposal(c) && !c.mark && loose(c.title) === t) ?? null : null;
+  const open = (c) => isProposal(c) || (!c.accepted && (c.beyond || !!c.argues));
+  return t ? [...b.cards.values()].find((c) => open(c) && !c.mark && loose(c.title) === t) ?? null : null;
 }
 
 export function proposalTarget(b, card) {

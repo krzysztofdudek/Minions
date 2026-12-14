@@ -106,7 +106,7 @@ test('a report\'s found entries take cards in from and related; anything else is
     assert.match(r.err, re);
     assert.equal(e.events().length, before);
   }
-  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found: [{ beyond: true, title: 'seen on the way', plain: PLAIN, from: ['2'], related: 1 }] }) });
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found: [{ criteria: ['[see] it is settled'], beyond: true, title: 'seen on the way', plain: PLAIN, from: ['2'], related: 1 }] }) });
   const three = e.ok(['show', '3']);
   assert.match(three, /^from: B1$/m);
   assert.match(three, /^came from: 2 a meeting note \(ready\)$/m);
