@@ -270,11 +270,18 @@ export function readingOf(state) {
 
 // Two readings of the board taken in different milliseconds differ in the start of each window they count back from their own instant
 // ("in the last 24 hours", "in the last 7 days") and in nothing else, so a comparison leaves exactly those two starts out.
+// What the requirement rule costs counts the last week and the week before it back from its own instant, so their from and to are left out too.
 export function withoutWindowStarts(state) {
   const s = JSON.parse(JSON.stringify(state));
   for (const period of ['day', 'week']) {
     if (s.decidedWithout?.[period]) delete s.decidedWithout[period].from;
     if (s.branches?.periods) delete s.branches.periods[period];
+  }
+  for (const w of [s.health?.rule_cost?.now, s.health?.rule_cost?.before]) {
+    if (w) {
+      delete w.from;
+      delete w.to;
+    }
   }
   return s;
 }
