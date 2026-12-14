@@ -63,7 +63,7 @@ function cardEntry(ctx, b, card, keep, missing) {
   return {
     id: card.id, no: card.no, title: card.title, why: card.why ?? null, plain: card.plain ?? null,
     criteria: card.criteria.map((c) => ({ text: c.text, by: c.by, ...(c.check ? { check: c.check } : {}) })),
-    class: card.class, difficulty: card.difficulty, kind: card.kind, area: card.area ?? null, tags: card.tags, repo: card.repo ?? null, refs: card.refs, ...(card.out && card.refs.includes(card.out) ? { out: card.out } : {}), doc: card.doc ?? null,
+    class: card.class, difficulty: card.difficulty, kind: card.kind, area: card.area ?? null, tags: card.tags, repo: card.repoGiven ?? null, refs: card.refs, ...(card.out && card.refs.includes(card.out) ? { out: card.out } : {}), doc: card.doc ?? null,
     for: card.for ?? null, needs: card.needs ?? [], result: card.result ?? 'merge', on: card.on ?? null,
     ...links, linked,
     origin: card.origin ? { board: card.origin.board, card: card.origin.card } : null,

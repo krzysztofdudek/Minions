@@ -83,7 +83,14 @@ export function* folding(events) {
     yield;
   }
   b.folding = false;
+  settleRepos(b);
   return b;
+}
+
+// the product setting may come after the cards that name none, so every card's repository is settled once the replay is whole
+function settleRepos(b) {
+  const product = b.config.get('product') ?? null;
+  for (const c of b.cards.values()) c.repo = c.repoGiven ?? product;
 }
 
 export class Board {
@@ -2785,6 +2792,7 @@ function setCard(card, set) {
   card.class ??= 'standard';
   card.difficulty ??= 'ordinary';
   card.kind ??= 'task';
+  if ('repo' in set) card.repoGiven = set.repo ?? null;
 }
 
 function holdFor(from, to) {
