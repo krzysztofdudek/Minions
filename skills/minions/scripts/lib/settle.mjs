@@ -176,7 +176,7 @@ export function consoleThings(ctx, { forOwner = false } = {}) {
       const open = [...new Set(each.flatMap((x) => x.st.open))].sort((x, y) => x.n - y.n);
       const plan = t.kind === 'considering' ? planningSession(b, t.cards) : null;
       const planning = plan?.on ? plan : null;
-      out.push({ ...t, cards: live, open, planning, fresh: planning ? [] : each.filter((x) => x.st.raise).map((x) => x.c), spent: each.filter((x) => x.st.spent).map((x) => ({ card: x.c, lead: x.st.last })), answer: lastAnswer(b, { ...t, cards: live, about: live }) });
+      out.push({ ...t, cards: live, open, planning, fresh: planning ? [] : each.filter((x) => x.st.raise).map((x) => x.c), spent: each.filter((x) => x.st.spent).map((x) => ({ card: x.c, lead: x.st.last })), waited: each.some((x) => x.st.waited), answer: lastAnswer(b, { ...t, cards: live, about: live }) });
       continue;
     }
     if (writtenUp(b, t)) continue;
@@ -185,11 +185,11 @@ export function consoleThings(ctx, { forOwner = false } = {}) {
     const st = stateOf(b, t);
     if (st.held) continue;
     const filed = fromAnswer.length > 0 || (t.kind === 'tick' && st.closed.some((l) => b.cards.has(namedOf(l))));
-    out.push({ ...t, open: st.open, fresh: st.raise ? t.cards : [], first: st.raise, spent: st.spent ? [{ card: t.ref === t.cards[0]?.id ? t.cards[0] : null, lead: st.last }] : [], answer: filed ? null : lastAnswer(b, t) });
+    out.push({ ...t, open: st.open, fresh: st.raise ? t.cards : [], first: st.raise, spent: st.spent ? [{ card: t.ref === t.cards[0]?.id ? t.cards[0] : null, lead: st.last }] : [], waited: !!st.waited, answer: filed ? null : lastAnswer(b, t) });
   }
   for (const t of out) {
     t.raise = t.group ? t.fresh.length > 0 : t.first;
-    t.console = !runnerOf(b, 'lead') || t.spent.length > 0 || !!t.planning;
+    t.console = !runnerOf(b, 'lead') || t.spent.length > 0 || t.waited || !!t.planning;
     t.line = thingLine(ctx, t);
   }
   return out;

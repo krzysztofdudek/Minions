@@ -1161,6 +1161,11 @@ function heldBlockers(b) {
   return [...b.cardsIn('ideas'), ...b.cardsIn('considering')].filter((c) => c.tags.includes('blocker') && b.entity(c.from)?.kind_ === 'review').sort(byRank);
 }
 
+function blockerScope(b, c) {
+  const named = [...b.cardsOf(c.caused_by), ...(c.breaks?.ref && b.cards.has(c.breaks.ref) ? [b.cards.get(c.breaks.ref)] : [])];
+  return named.length ? named : b.cardsOf(b.reviewScope(b.entity(c.from)));
+}
+
 // a requirement a change brings is told in that change's one item, never as an idea of its own
 function broughtByChange(b) {
   const out = new Set();
@@ -1666,8 +1671,8 @@ export function gate(ctx, tag) {
     reasons.push(`${open.length} open card${open.length > 1 ? 's' : ''}${blockers.length ? ` (${blockers.length} blocker${blockers.length > 1 ? 's' : ''})` : ''}`);
     lines.push(`open: ${open.slice(0, 12).map((c) => `${c.no}${c.tags.includes('blocker') ? ' (blocker)' : ''} ${b.column(c)}`).join(' · ')}`);
   }
-  // a blocker an agent filed carries no release tag: it holds the release of the card it is about
-  const held = heldBlockers(b).filter((c) => inScope(c) || (c.finding && b.cardsOf(c.caused_by).some(inScope)));
+  // a blocker an agent filed carries no release tag: it holds the release of the card it is about or breaks, and with neither named, of every card its review covered
+  const held = heldBlockers(b).filter((c) => inScope(c) || (c.finding && blockerScope(b, c).some(inScope)));
   if (held.length) {
     reasons.push(`${plural(held.length, 'blocker')} waiting in ideas`);
     lines.push(`held in ideas: ${held.map((c) => `${c.no} (blocker of ${b.label(c.from)})`).join(' · ')} (${ctx.m} accept <card> --words "…")`);

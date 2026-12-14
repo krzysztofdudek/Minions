@@ -388,6 +388,24 @@ test('an idea whose lead call closed without moving it is called again with noth
   assert.deepEqual([calls('wait').length, calls('ideas').length], [0, 3], 'his choice to leave it brings no call');
 }));
 
+test('a lead that writes a ruling about an idea each time without moving it does not start the count again: the idea is called at most attempts times, then the owner gets one question', withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', 'process.exit(0)\n'), '--words', 'use the script']);
+  e.ok(['add', '--tag', 'feature:work', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
+  e.ok(['add', 'the list is slow', '--kind', 'defect', '--caused-by', '1', '--plain', 'You would find things sooner.']);
+  const calls = () => of(e, 'lead.open').filter((l) => l.situation === 'ideas');
+  for (let i = 0; i < 5; i++) {
+    tick(e);
+    await settle(e);
+    const l = calls()[i];
+    if (!l) break;
+    e.ok(['decide', `ruling ${i}`, '--scope', 'card:2', '--by', 'lead']);
+    closeAsBefore(e, l, { made: of(e, 'decision').pop().id });
+  }
+  assert.equal(calls().length, 3, 'attempts calls, whatever each ruled');
+  assert.deepEqual(of(e, 'question').map((q) => q.to), ['owner'], 'then one question to the owner');
+}));
+
 test('a ready defect no command shows is called on by no lead over several rounds, so no count of calls starts on it and the owner is asked nothing', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', 'process.exit(0)\n'), '--words', 'use the script']);

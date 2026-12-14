@@ -166,7 +166,7 @@ m('lead', label, '--note', 'nothing to do');
   const lead = brief(e, 'L1');
   assert.match(lead, /^The tag rel is open, and 1 criterion of the owner waits for his tick: "it ships"\.$/m);
   assert.match(lead, /--nothing-waits --tag rel --look <card>\/<exhibit>/);
-  assert.doesNotMatch(lead, /^Decide it yourself when it is technical/m, 'the owner\'s tick is not the lead\'s to decide');
+  assert.doesNotMatch(lead, /^Decide it yourself/m, 'the owner\'s tick is not the lead\'s to decide');
   assert.equal(e.json(['show', 'L1']).state, 'open', 'the close the lead tried was refused');
   const refused = e.run(['lead', 'L1', '--note', 'nothing to do']);
   assert.notEqual(refused.code, 0);

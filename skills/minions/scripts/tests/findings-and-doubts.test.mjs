@@ -7,6 +7,7 @@ import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { openLead, DOUBT_HOW, NO_USER } from '../lib/briefs.mjs';
 import { stuckDue } from '../lib/calls.mjs';
+import { HEAD, setup, tick, of, settle, runner } from './engine-kit.mjs';
 
 const PLAIN = 'Invoices would show a wrong total, so a customer pays too much.';
 const RELEASE = 'release:1.0';
@@ -106,6 +107,11 @@ test("the worker, reviewer and lead briefs tell the agent that meets a doubt to 
   assert.match(lead, /stops nothing else\. Never yours: the goal, a protection, the intake \(not commissioned ideas\), anything leaving the machine, money, stopping the agents\.$/m);
   assert.match(lead, /^Not yours, or you cannot decide it: minions lead L\d+ --waits --note "<what it waits for>"; it waits for the lead\. Never hand it to the owner\.$/m);
   assert.doesNotMatch(lead, /ask the owner where his intent|pass it to the owner|write it up for the owner when it is his/);
+  e.ok(['add', 'totals in the footer too', '--kind', 'idea', '--from', '1', '--plain', 'The total would show at the bottom of the page as well.', '--by', 'lead']);
+  const settling = e.ok(['brief', `L${openLead(libCtx(e), 'ideas', null, { key: 'ideas', cards: [titled(e, 'totals in the footer too').id] }).no}`]);
+  assert.match(settling, /^Decide it yourself by the reading that keeps what exists, and say why in one line\. Only an act a move below names as the owner's goes to him; what you leave unsettled comes back to a lead\.$/m);
+  assert.match(settling, /Never hand it to the owner\.$/m);
+  assert.doesNotMatch(settling, /write one question to the owner|write it up for him as one question|technical and can be undone/, 'a settling call is not told to hand what it cannot decide to the owner');
   assert.equal(NO_USER, 'No user reads you: a skill that says to ask one before picking a reading (such as urd) or to talk to the owner (such as ratatoskr) does not apply here; this brief decides.');
   for (const [who, brief] of [['worker', worker], ['reviewer', reviewer], ['lead', lead]]) assert.equal(brief.split('\n')[2], NO_USER, `the ${who} brief says it has no user to talk to, right under its opening`);
 }));
@@ -186,4 +192,48 @@ test('a defect no command shows goes to a worker, who works it by its criteria, 
   assert.doesNotMatch(e.ok(['next']), /show its fault|fault to be shown/);
   const wt = wtOf(e.ok(['dispatch', '1']));
   assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /A defect no command shows: work it by its criteria, and say in the proof what you tried\./);
+}));
+
+test("a lead call the engine raised that closes as waiting for the lead brings no question to the owner and no other call over later rounds, and what it was raised for waits for the session that leads the board", withEnv({}, async (e) => {
+  setup(e);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', `${HEAD}m('lead', label, '--waits', '--note', 'it is not mine to decide');\n`), '--words', 'use the script']);
+  e.ok(['set', 'stale', '0', '--words', 'no session plans with the owner here']);
+  e.ok(['add', 'invoice totals', '--area', 'a', '--tag', 'feature:work', '--words', 'make it']);
+  tick(e);
+  await settle(e);
+  const calls = () => of(e, 'lead.open');
+  assert.equal(calls().length, 1);
+  assert.deepEqual(e.json(['show', 'L1']).state, 'closed');
+  for (let i = 0; i < 3; i++) {
+    tick(e);
+    await settle(e);
+  }
+  assert.equal(calls().length, 1, 'no other call on it');
+  assert.deepEqual(of(e, 'question').filter((q) => q.to === 'owner'), [], 'nothing goes to the owner');
+  assert.match(e.ok(['next']), /^\d+\. 1 ready card has no criterion: 1 → minions edit 1 --c/m, 'the card it was raised for waits for the session that leads the board');
+}));
+
+test('a confirmed blocker of a debt review that names no card holds the release of the cards it breaks, waiting in ideas', withEnv({}, (e) => {
+  const chk = script(e, 'check.mjs', 'process.exit(0)\n');
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${chk}`]);
+  e.ok(['set', 'checkpoint.cards', '1', '--words', 'w']);
+  e.ok(['add', 'one', '--c', '[see] reads well', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'two', '--c', '[see] reads well', '--area', 'b', '--tag', RELEASE, '--words', 'w']);
+  for (const n of [1, 2]) {
+    const wt = wtOf(e.ok(['dispatch', String(n)]));
+    commitFile(wt, `${n}.txt`, `${n}\n`, `${n}: card ${n}`);
+    e.ok(['report', `B${n}`, '--done', 'all'], { cwd: wt });
+  }
+  const d = e.ok(['review', '--debt']);
+  const dir = path.join(e.dir, '.minions', 'probes', 'V1');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'no-two.mjs'), "import fs from 'node:fs';\nprocess.exit(fs.existsSync('2.txt') ? 1 : 0);\n");
+  inbox(e, 'V1', { covered: 'all', findings: [{ breaks: { card: 2, quote: 'reads well' }, plain: PLAIN, title: 'the second file must not ship', why: 'it leaks', blocks: true, probe: 'node {probes}/V1/no-two.mjs' }] });
+  e.ok(['verdict', 'V1', '--code', codeOf(d)]);
+  const blocker = e.json(['list', 'cards']).cards.find((c) => c.tags.includes('blocker'));
+  assert.equal(blocker.column, 'ideas');
+  assert.deepEqual(blocker.tags, ['blocker']);
+  const gate = e.run(['gate', '--tag', RELEASE]).all;
+  assert.match(gate, new RegExp(`held in ideas: ${blocker.no} \\(blocker of V1\\)`));
+  assert.match(gate, /not ready: 1 blocker waiting in ideas/);
 }));

@@ -46,10 +46,10 @@ export function callState(b, calls, ids, since = 0) {
   const asked = askedBy(b, calls.filter((l) => l.state === 'closed' || open.includes(l)), ids).some((q) => !q.answer && b.leads.has(q.lead));
   const left = !!said && said.answer.n >= from && b.leads.has(said.lead) && said.meanwhile != null && said.answer.pick === said.meanwhile;
   const held = asked || left || closed.some((l) => holds(b, b.entity(namedOf(l)), ids));
-  // a lead that could not decide closed its call as waiting for the lead: the thing is the session's, never another lead call's
-  const waited = closed.some((l) => l.outcome?.waits);
-  const spent = !held && (waited || (!!runnerOf(b, 'lead') && (open.length ? open.every((l) => exhausted(b, l)) : closed.length > 0 && closed.length >= b.config.get('attempts'))));
-  return { open, closed, said, held, spent, last: after[after.length - 1] ?? null, raise: !held && !open.length && !spent };
+  // a lead that could not decide closed its call as waiting for the lead: the thing is the session's, never another lead call's nor the owner's
+  const waited = !held && closed.some((l) => l.outcome?.waits);
+  const spent = !held && !waited && !!runnerOf(b, 'lead') && (open.length ? open.every((l) => exhausted(b, l)) : closed.length > 0 && closed.length >= b.config.get('attempts'));
+  return { open, closed, said, held, spent, waited, last: after[after.length - 1] ?? null, raise: !held && !open.length && !spent && !waited };
 }
 
 export function stuckCalls(b, q) {
