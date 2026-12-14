@@ -602,7 +602,7 @@ test('t3-workflow: with workflows off a dispatch says which setting to turn on, 
   assert.ok(!t.calls().some((c) => c[1] === 'start'));
 }));
 
-test('t3-workflow: a batch whose workflows went off after its first attempt gets no new agent; the owner is asked once', withEnv({}, async (e) => {
+test('t3-workflow: a batch whose workflows went off after its first attempt gets no new agent; the worker runner waits with the reason T3 gave', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
   presetTests(e);
@@ -614,9 +614,10 @@ test('t3-workflow: a batch whose workflows went off after its first attempt gets
   e.ok(['_engine', '--once']);
   assert.equal(of(e, 'agent.start').length, 1);
   assert.equal(t.starts().length, 1);
-  const asked = of(e, 'question');
-  assert.equal(asked.length, 1);
-  assert.match(asked[0].detail, /the worker runner starts agents as T3 workflows, and they are off: T3 says "Workflows are off/);
+  assert.equal(of(e, 'question').length, 0, 'the owner is not asked');
+  assert.deepEqual(of(e, 'runner.fail').map((x) => x.role), ['worker']);
+  assert.match(of(e, 'runner.fail')[0].said, /the worker runner starts agents as T3 workflows, and they are off: T3 says "Workflows are off/);
+  assert.match(e.ok(['next']), /^the worker runner could not start on B1 at .+ \("the worker runner starts agents as T3 workflows, and they are off: T3 says "Workflows are off/m);
 }));
 
 // stands in for docker: each checkout folder of a T3 thread has a dev container, listed by the folder's label; every call is logged
