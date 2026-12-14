@@ -194,6 +194,9 @@ test('an entry closes by a test named on a criterion, by a requirement the sessi
   const items = e.json(['owner']).waiting.filter((x) => x.name === 'X1');
   assert.equal(items.length, 1, 'one item for the branch');
   assert.match(items[0].title, /2 files that no promise of the product holds/);
+  const owner = e.ok(['owner']);
+  assert.match(owner, /^ {3}What would be left out: 1 file that no promise of the product holds\.\n {3}The reason: printing is no part of the product\.$/m, 'the first cut keeps its reason');
+  assert.match(owner, /^ {3}What would be left out: 1 file that no promise of the product holds\.\n {3}The reason: notes are no part of the product\.$/m, 'the second cut keeps its own reason');
   e.ok(['prune', 'X1', '--words', 'yes, cut them']);
   const after = e.json(['outside']);
   assert.equal(entry(after, 'code:src/print.mjs'), undefined, 'his words cut it');

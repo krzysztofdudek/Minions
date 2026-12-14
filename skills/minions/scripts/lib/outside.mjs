@@ -133,7 +133,8 @@ export function outsideTree(ctx, { repo = null, rev = null, dir = undefined, sou
   const d = dir === undefined ? ctx.repoDir(repo ?? null, { quiet: true }) : dir;
   const at = rev ?? (d ? git(d, ['rev-parse', '--verify', '-q', `${b.branchOf(repo ?? null)}^{commit}`], { allowFail: true }).out.trim() || null : null);
   const cuts = cutsOf(b);
-  const held = b.outsideHeld ?? new Map();
+  const holdMap = b.outsideHeld ?? new Map();
+  const held = { has: (key) => { const h = holdMap.get(key); const c = h && b.cards.get(h.requirement); return !!c && inTree(c) && canBack(b, c); } };
   const entries = [];
   const put = (kind, key, handle, text, branch, extra = {}) => {
     const p = cuts.get(key);
@@ -343,7 +344,7 @@ function cutEntries(ctx, raws) {
     const keys = es.map((e) => e.key);
     const what = whatText(es);
     const waiting = !ctx.isOwner ? [...b.prunings.values()].find((p) => p.outside?.length && p.proposed && !p.dropped && !p.lifted && p.on === on) : null;
-    if (waiting) events.push({ do: 'prune.outside', pruning: waiting.id, keys, what: whatText([...waiting.outside.map((k) => ({ kind: kindOfKey(k) })), ...es]) });
+    if (waiting) events.push({ do: 'prune.outside', pruning: waiting.id, keys, what: whatText([...waiting.outside.map((k) => ({ kind: kindOfKey(k) })), ...es]), cut: { what, why } });
     else events.push({ do: 'prune', no: NEXT, on, what, why, outside: keys, ...(ctx.isOwner ? {} : { proposed: true }) });
     for (const e of es.filter((x) => x.kind === 'source' || x.kind === 'words')) events.push({ quoteOf: e });
   }
@@ -368,7 +369,9 @@ function cutEntries(ctx, raws) {
   const nb = ctx.board();
   for (const ev of real) {
     const p = nb.prunings.get(ev.do === 'prune' ? ev.id : ev.pruning);
-    if (p.proposed) ctx.out(`X${p.no} proposed: ${p.what} are cut from ${branchLabel(nb, p.on)} · why: ${p.why}; nothing is cut until the owner's words put it in force (${ctx.cmd(`prune X${p.no} --words "…"`)}), one item for the branch`);
+    const cut = ev.do === 'prune.outside' ? ev.cut : { what: p.what, why: p.why };
+    const joined = ev.do === 'prune.outside' ? `; X${p.no} now holds ${p.what}` : '';
+    if (p.proposed) ctx.out(`X${p.no} proposed: ${cut.what} are cut from ${branchLabel(nb, p.on)} · why: ${cut.why}${joined}; nothing is cut until the owner's words put it in force (${ctx.cmd(`prune X${p.no} --words "…"`)}), one item for the branch`);
     else ctx.out(`X${p.no} in force: ${p.what} are cut from ${branchLabel(nb, p.on)} · why: ${p.why}`);
   }
 }

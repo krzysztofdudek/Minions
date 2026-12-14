@@ -248,19 +248,21 @@ export function node(code) {
 }
 
 // The content of a reading of the board, without what the instant of the reading moves: the instant itself, the seconds of
-// work taken to the instant, and each window's start (a day or a week back from that instant), so two readings taken in
-// different milliseconds compare equal.
+// work taken to the instant, and each window's start and end (a day or a week back from that instant), so two readings
+// taken in different milliseconds compare equal.
 export function readingOf(state) {
   const s = JSON.parse(JSON.stringify(state));
   delete s.at;
   if (s.branches?.periods) for (const period of ['day', 'week']) delete s.branches.periods[period];
   for (const b of s.columns.doing) delete b.secs;
   for (const a of s.agents) delete a.secs;
+  const instant = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v);
   const drop = (o) => {
     if (Array.isArray(o)) return o.forEach(drop);
     if (!o || typeof o !== 'object') return;
+    const windowed = instant(o.from);
     for (const k of Object.keys(o)) {
-      if (k === 'from' && typeof o[k] === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(o[k])) delete o[k];
+      if (instant(o[k]) && (k === 'from' || (k === 'to' && windowed))) delete o[k];
       else drop(o[k]);
     }
   };
