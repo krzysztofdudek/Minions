@@ -48,13 +48,13 @@ function board(e) {
   e.ok(['add', 'the rounding', '--from', '2', '--c', '[see] ok', '--plain', 'Totals round the same way everywhere.', ...words]);
   e.ok(['add', 'the cent is lost', '--from', '7', '--kind', 'defect', '--c', '[run] it adds up', '--plain', 'A cent goes missing on long invoices.', '--why', 'rounding per line', '--area', 'money']);
   e.ok(['add', 'a dark receipt', '--from', '3', '--kind', 'idea', '--plain', 'Receipts could print darker.', '--why', 'faint']);
-  e.ok(['add', 'a newsletter', '--c', '[see] it goes out', '--plain', 'Customers get a monthly newsletter.', ...words]);
+  e.ok(['add', 'a newsletter', '--c', '[see] it goes out', '--plain', 'Customers get a monthly newsletter.']);
 }
 
 // the board with a change on its way to requirement 2, built by card 11
 function boardChanging(e) {
   board(e);
-  e.ok(['add', 'credit notes', '--c', '[see] ok', '--plain', 'Credit notes add up too.', ...words]);
+  e.ok(['add', 'credit notes', '--c', '[see] ok', '--plain', 'Credit notes add up too.']);
   e.ok(['edit', '2', '--add-c', '[owner] every credit note adds up', '--plain', 'Every invoice and credit note adds up.', '--with', '11', ...words]);
 }
 
@@ -215,7 +215,7 @@ function rules(e) {
   e.ok(['decide', 'totals keep every cent', '--scope', 'card:7', ...words]);
   e.ok(['decide', 'answers stay short', '--scope', 'worker', ...words]);
   e.ok(['tag', 'release:1', '--title', 'One', ...words]);
-  e.ok(['add', 'a receipt footer', '--tag', 'release:1', '--c', '[see] ok', ...words]);
+  e.ok(['add', 'a receipt footer', '--tag', 'release:1', '--c', '[see] ok', '--plain', 'A receipt footer.']);
 }
 
 const OLD = [
@@ -353,7 +353,7 @@ function longBoard(e) {
   e.ok(['add', 'totals add up', '--kind', 'requirement', '--from', '1', '--plain', 'Totals add up.', '--why', 'customers stop trusting a shop whose totals are off', '--c', '[owner] totals add up', ...words]);
   for (let n = 1; n <= 6; n++) {
     e.ok(['tag', `rel${n}`, '--title', `Release ${n}`, ...words]);
-    e.ok(['add', `shop part ${n}`, '--tag', `rel${n}`, '--plain', 'A part of the shop ships.', ...words]);
+    e.ok(['add', `shop part ${n}`, '--tag', `rel${n}`, '--plain', 'A part of the shop ships.']);
   }
 }
 
@@ -373,7 +373,7 @@ function longBoardMarked(e) {
   e.ok(['see', '9', '--note', 'the total is there', '--by', 'tester']);
   e.ok(['add', 'the tax line', '--from', '2', '--c', '[see] ok', '--plain', 'The tax is there.', ...words]);
   land(10, 'shop/tax.txt');
-  e.ok(['add', 'credit notes', '--c', '[see] ok', '--plain', 'Credit notes add up too.', ...words]);
+  e.ok(['add', 'credit notes', '--c', '[see] ok', '--plain', 'Credit notes add up too.']);
   e.ok(['edit', '2', '--add-c', '[owner] credit notes add up', '--with', '11', ...words]);
 }
 
