@@ -96,6 +96,7 @@
 - `exhibit <card> <file> [--caption "…"]`: copies the file into `local/exhibits/<card>/` and records it.
 - `send <cards> --to <file>`; `send --results <cards|all> --to <file>`; `send --back <cards>`; `take <file>` (7.10).
 - `decide "<text>" [--scope <s>]… [--replaces <D>] [--over <D>] [--accepts "<selector>"] [--until <card, tag or date>] [--boundary]` Scopes: `lead`, `all`, `worker`, `reviewer`, `once` (recorded, reaches nobody), `area:<a>`, `tag:<t>`, `card:<cards>`. There is no default scope.
+  A rule with `card:<cards>` on a card that a lead call holds, whose question someone else answered after the call opened, names that answer and its decision first, before it is recorded.
   With `--in C<n>` the rule is a part of that change on its way (6.1): it holds nothing, and ends nothing it replaces, until the change comes into force, and the yes on the change covers what would need the owner's words now.
   Several scopes of one kind (roles, areas, tags, cards) mean "or", and scopes of different kinds "and", met by one and the same card of a brief: `--scope tag:a --scope tag:b --scope area:api --scope reviewer` reaches the reviewer of a card in area `api` that carries `a` or `b`, and a brief whose one card is in `api` and whose other card carries `a` holds no such rule. A decision recorded before 0.4.0 keeps the meaning it was recorded with: each scope "and" the others, each met by any card of the brief.
   `card:<cards>` reaches a card and every card that came from it (`from_cards`), at any depth.

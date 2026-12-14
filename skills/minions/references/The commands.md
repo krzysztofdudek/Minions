@@ -537,7 +537,7 @@ Console. Says what this machine reaches, such as a test environment, for cards f
 
 #### `decide`
 
-Console, or a session beside the board; his words for `--accepts`, for `--boundary` and for replacing a decision of his or holding over one (`--replaces`, `--over`; `--words "<his exact words>"`). Records a rule and says whom it reaches. Every decision needs at least one `--scope`; without one the call is refused, names the scopes to choose from, and records nothing.
+Console, or a session beside the board; his words for `--accepts`, for `--boundary` and for replacing a decision of his or holding over one (`--replaces`, `--over`; `--words "<his exact words>"`). Records a rule and says whom it reaches. On a card that a lead call holds, whose question someone else answered after the call opened, it first names that answer and its decision. Every decision needs at least one `--scope`; without one the call is refused, names the scopes to choose from, and records nothing.
 
 `minions decide "<text>" --scope <s>… [--replaces <D>] [--over <D>] [--accepts "<selector>"] [--until <card, tag or date>] [--boundary] [--in C<n>]`
 
