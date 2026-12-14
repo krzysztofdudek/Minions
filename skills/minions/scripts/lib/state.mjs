@@ -3343,7 +3343,7 @@ export function olderOutside(b) {
 
 const HANDLERS = {
   init(b, e) {
-    b.init = { goal: e.goal, target: e.target, mode: e.mode, loop: e.loop, commit: e.commit ?? null, at: e.at, n: e.n };
+    b.init = { goal: e.goal, target: e.target, mode: e.mode, loop: e.loop, commit: e.commit ?? null, standing: e.standing === true, at: e.at, n: e.n };
     b.goal = e.goal;
   },
   share(b, e) {

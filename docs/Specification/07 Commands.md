@@ -1236,7 +1236,7 @@ It is refused too when that repository is one the board works on, registered wit
 `init --shared` says so: it names the repository the record travels through as one the board does not work on, never a code repository it changes, and points at `repo add` for those.
 `init` in a folder of a repository that has a remote makes a shared record without `--shared`, and says it did and that `--local` keeps one on this machine alone.
 `share --words "…"` makes a local record shared in place, keeping every card, event and number; it is refused for a shared record, a folder in no repository, a repository with no remote and a repository the board works on, and writes nothing then.
-`next`, `health` (the `record` indicator) and the board page say when the record is local, never synced on this machine, or holds record commits the remote does not (`refs/minions-record/<loop>` ahead of the remote's), each with the command that changes it: `share`, `sync`, or `set sync.push true`.
+`next`, `health` (the `record` indicator) and the board page say when the record is local, never synced on this machine, or holds record commits the remote does not (`refs/minions-record/<loop>` ahead of the remote's), each with the command that changes it: `share`, `sync`, or `set sync.push true`. A record an earlier version started shows none of this.
 The remote is the one the checked-out branch follows, else `origin`, else the only one.
 
 The record travels on a line of its own: the branch `minions-record/<loop>` on the remote, `refs/minions-record/<loop>` in each clone.
