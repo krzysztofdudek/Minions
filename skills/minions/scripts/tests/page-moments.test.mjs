@@ -16,11 +16,14 @@ const [root, server, views, cli, moments] = process.argv.slice(2);
 const frozen = Date.now();
 Date.now = () => frozen;
 const { createRequire, syncBuiltinESMExports } = await import('node:module');
+const { pathToFileURL } = await import('node:url');
 const threads = createRequire(import.meta.url)('node:worker_threads');
 const Thread = threads.Worker;
 threads.Worker = class extends Thread {
   constructor(file, options = {}) {
-    super('Date.now = () => ' + frozen + '; import(' + JSON.stringify(String(file)) + ');', { ...options, eval: true });
+    // On Windows the loader reads a drive path as a URL whose scheme is the drive letter, so the worker's file goes in as a file URL.
+    const href = file instanceof URL ? file.href : pathToFileURL(String(file)).href;
+    super('Date.now = () => ' + frozen + '; import(' + JSON.stringify(href) + ');', { ...options, eval: true });
   }
 };
 syncBuiltinESMExports();
