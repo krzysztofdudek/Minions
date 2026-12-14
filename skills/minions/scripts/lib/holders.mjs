@@ -6,7 +6,7 @@ import { budgetReached, drivenElsewhere, engineStarts, escalates, escalationStat
 import { remoteDown } from './holds.mjs';
 import { runnerOf } from './runners.mjs';
 import { cardCalls, planningSession, settleThings } from './settle.mjs';
-import { stuckCalls } from './calls.mjs';
+import { namedOf, stuckCalls } from './calls.mjs';
 import { clockMs } from './clock.mjs';
 
 export const HELD_COLUMNS = ['ideas', 'considering', 'ready', 'doing', 'checking'];
@@ -81,7 +81,7 @@ export class Holders {
   named(st, text) {
     const b = this.b;
     if (st.said && st.said.meanwhile != null && st.said.answer.pick === st.said.meanwhile) return held(`the owner, who left it as it is in Q${st.said.no}`);
-    const made = [...st.closed].reverse().map((l) => b.entity(l.outcome?.made)).find((x) => x && (x.kind_ !== 'question' || !x.answer));
+    const made = [...st.closed].reverse().map((l) => b.entity(namedOf(l))).find((x) => x && (x.kind_ !== 'question' || !x.answer));
     return held(made ? `${made.kind_ === 'card' ? `card ${made.no}` : b.label(made)}, named by a lead` : `the owner, asked about ${text}`);
   }
 

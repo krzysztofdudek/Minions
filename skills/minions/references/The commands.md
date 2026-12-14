@@ -610,7 +610,7 @@ His words (`--words "<his exact words>"`). Puts off anything that waits on him: 
 
 #### `lead`
 
-Lead; the console on a call it takes. Closes a lead call with what was decided. A hand-in without `--made` counts as a failed call.
+Lead; the console on a call it takes. Closes a lead call with what was decided. A hand-in without `--made` counts as a failed call, unless what the call was raised for no longer waits.
 
 ```
 minions lead <L> --made <D|Q|card|B|V> --note "<what you decided and why>"

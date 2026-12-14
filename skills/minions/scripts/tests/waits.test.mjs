@@ -8,6 +8,9 @@ import { world, onMachine } from './sync-kit.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { openLead } from '../lib/briefs.mjs';
+import { NEXT } from '../lib/store.mjs';
+import { consoleThings } from '../lib/settle.mjs';
+import { unheldWaits, waitState } from '../lib/waits.mjs';
 import { conflictFiles, probeCost } from '../lib/health.mjs';
 
 function libCtx(e) {
@@ -41,7 +44,7 @@ m('drop', '1', '--why', 'no command shows it and no user meets it');
 m('lead', label, '--made', '1', '--note', 'no command shows the fault: dropped');
 `;
 
-test('a lead that hands in without naming a record is a failed call and health counts it; a lead call that moved nothing does not close, and the refusal gives the moves', withEnv({}, async (e) => {
+test('a lead call that moved nothing does not close, and the refusal gives the moves; once its thing has moved, a hand-in closes it and health does not count it as failed', withEnv({}, async (e) => {
   setup(e);
   lead(e);
   e.ok(['set', 'stale', '0', '--words', 'no session plans with the owner here']);
@@ -59,11 +62,44 @@ test('a lead that hands in without naming a record is a failed call and health c
   e.ok(['consider', '1', '--back']);
   e.ok(['lead', 'L1', '--note', 'looked at it']);
   const l1 = e.json(['show', 'L1']);
-  assert.deepEqual([l1.state, l1.failed], ['closed', true]);
-  assert.match(e.ok(['show', 'L1']), /^made: nothing named, a failed call$/m);
+  assert.deepEqual([l1.state, l1.failed], ['closed', false], 'what it was raised for moved: no failed call');
+  assert.doesNotMatch(e.ok(['show', 'L1']), /a failed call/);
   const h = e.json(['health']).lead_calls;
-  assert.deepEqual([h.value, h.text, h.detail], [1, '1 of 1', 'L1 considering']);
-  assert.match(e.ok(['health', 'lead-calls']), /^L1 · considering on 1: looked at it$/m);
+  assert.deepEqual([h.value, h.text, h.detail], [0, '0 of 1', '']);
+}));
+
+test('A lead call whose thing moved before the lead acted closes with the move its brief offers and is not counted as failed in health', withEnv({}, async (e) => {
+  setup(e);
+  lead(e, 'process.exit(0)\n');
+  e.ok(['set', 'stale', '0', '--words', 'no session plans with the owner here']);
+  e.ok(['add', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
+  e.ok(['consider', '1', '--note', 'worth a look']);
+  assert.match(tick(e), /L1 considering on 1/);
+  await settle(e);
+  e.ok(['consider', '1', '--back']);
+  assert.match(e.ok(['brief', 'L1']), /^- close the call: minions lead L1 --note "it no longer waits"$/m);
+  assert.match(e.ok(['lead', 'L1', '--note', 'it no longer waits']), /^L1 closed: what this call was raised for no longer waits on the board · it no longer waits$/m);
+  const shown = e.json(['show', 'L1']);
+  assert.deepEqual([shown.state, shown.failed, shown.made], ['closed', false, null]);
+  assert.match(e.ok(['show', 'L1']), /^L1 considering on 1 · closed: it no longer waits$/m);
+  assert.equal(e.json(['health']).lead_calls.value, 0);
+}));
+
+test('The brief of such a call and the tool\'s answer to its close move say the same thing', withEnv({}, async (e) => {
+  setup(e);
+  lead(e, 'process.exit(0)\n');
+  e.ok(['set', 'stale', '0', '--words', 'no session plans with the owner here']);
+  e.ok(['add', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
+  e.ok(['consider', '1', '--note', 'worth a look']);
+  assert.match(tick(e), /L1 considering on 1/);
+  await settle(e);
+  e.ok(['consider', '1', '--back']);
+  const brief = e.ok(['brief', 'L1']);
+  const [, said] = brief.match(/^## Situation\n(.+)$/m);
+  assert.equal(said, 'What this call was raised for no longer waits on the board.');
+  assert.doesNotMatch(brief, /counts as failed/, 'the call closes as done, so its brief does not say it counts as failed');
+  const answer = e.ok(['lead', 'L1', '--note', 'it no longer waits']).trim();
+  assert.equal(answer, `L1 closed: ${said.replace(/^W/, 'w').replace(/\.$/, '')} · it no longer waits`);
 }));
 
 test('the lead of a card in consideration that is about commissioned work is offered the move into Ready, and that move lets its call close', withEnv({}, (e) => {
@@ -88,10 +124,44 @@ test('a lead names the record it made with --made: something written or changed 
   assert.match(refused.all, /2 was not written or changed since L1 opened: --made names the record this call made/);
   assert.equal(e.json(['show', 'L1']).state, 'open');
   e.ok(['consider', '1', '--back']);
-  assert.match(e.ok(['lead', 'L1', '--made', '1', '--note', 'not yet']), /^L1 closed: made a change to card 1 · not yet/m);
+  assert.match(e.ok(['lead', 'L1', '--made', '1', '--note', 'not yet']), /^L1 closed: card 1 holds the outcome · not yet$/m);
   const shown = e.json(['show', 'L1']);
-  assert.deepEqual([shown.made, shown.failed], ['1', false]);
+  assert.deepEqual([shown.holds, shown.made, shown.failed], ['1', null, false]);
   assert.equal(e.json(['health']).lead_calls.value, 0);
+}));
+
+test('A lead call closed with --made naming a card it did not change records that card as the one that holds the outcome, not as a change it made', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', '--tag', 'feature:work', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
+  e.ok(['add', 'a defect in it', '--kind', 'defect', '--c', 'it works', '--caused-by', '1', '--plain', 'You would find things sooner.']);
+  const defect = e.events().filter((x) => x.do === 'card.add')[1].id;
+  const first = openLead(libCtx(e), 'ideas', null, { key: 'ideas', cards: [defect] });
+  const second = openLead(libCtx(e), 'wait', defect, { key: `unheld:${defect}`, cards: [defect] });
+  const [agent] = libCtx(e).append([{ do: 'agent.start', no: NEXT, role: 'lead', ref: second.id, runner: 'test', pid: null, attempt: 1 }]);
+  const mark = `${agent.id.slice(0, agent.id.lastIndexOf('.'))}-A${agent.no}`;
+  e.ok(['accept', '2', '--note', 'the other call takes it into Ready', '--by', 'lead'], { env: { MINIONS_AGENT: mark } });
+  assert.match(e.ok(['lead', `L${first.no}`, '--made', '2', '--note', 'taken into Ready by the other call']), /^L1 closed: card 2 holds the outcome · taken into Ready by the other call$/m);
+  const shown = e.json(['show', `L${first.no}`]);
+  assert.deepEqual([shown.made, shown.holds, shown.failed], [null, '2', false]);
+  assert.match(e.ok(['show', `L${first.no}`]), /^holds the outcome: card 2$/m);
+  assert.doesNotMatch(e.ok(['show', `L${first.no}`]), /made a change to/);
+}));
+
+test('The engine does not raise a second lead call on an idea while an open call already covers it', withEnv({}, (e) => {
+  setup(e);
+  lead(e);
+  e.ok(['add', '--tag', 'feature:work', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
+  e.ok(['add', 'a defect in it', '--kind', 'defect', '--c', 'it works', '--caused-by', '1', '--plain', 'You would find things sooner.']);
+  e.ok(['add', 'another defect in it', '--kind', 'defect', '--c', 'it works', '--caused-by', '1', '--plain', 'You would wait less.']);
+  const [one, two] = e.events().filter((x) => x.do === 'card.add').slice(1).map((x) => x.id);
+  const later = Date.now() + 60 * 60000;
+  openLead(libCtx(e), 'ideas', null, { key: 'ideas', cards: [one] });
+  const idle = unheldWaits(libCtx(e), later).find((w) => w.key === `unheld:${one}`);
+  assert.ok(idle, 'an idea that its open call leaves alone waits with nobody on it');
+  assert.equal(waitState(libCtx(e).board(), idle, later).raise, false, 'the open call on the idea covers its wait: no second call is raised');
+  openLead(libCtx(e), 'wait', two, { key: `unheld:${two}`, cards: [two] });
+  const ideas = consoleThings(libCtx(e)).find((t) => t.kind === 'ideas');
+  assert.ok(!ideas || !ideas.fresh.some((c) => c.id === two), 'the open wait on the other idea covers it: the ideas list raises no second call for it');
 }));
 
 test('a reported batch the engine has not landed shows in health with how long and the move; past wait.limit the engine raises one lead on it, whose brief names the move', withEnv({}, async (e) => {
@@ -184,6 +254,7 @@ test('an agent silent past agent.silent shows in health with how long and its lo
   assert.match(tick(e), /Q1 to the owner/);
   tick(e);
   assert.deepEqual([waitCalls(e).length, of(e, 'question').length], [3, 1], 'attempts calls, one question, and none on the leads themselves');
+  assert.equal(e.json(['health']).lead_calls.value, 3, 'a note alone on a call whose agent still runs is a failed call, and health counts it');
   go(e, 'B1');
   await settle(e);
 }));

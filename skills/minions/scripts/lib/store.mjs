@@ -486,7 +486,7 @@ export function appendWith(root, who, build, env = process.env) {
       const body = typeof item === 'function' ? item(written, nextNo) : item;
       if (!body) continue;
       const by = body.by ?? who.by;
-      const head = { id: `${writer}.${++seq}`, n: ++n, at: nowIso(), by };
+      const head = { id: `${writer}.${++seq}`, n: ++n, at: nowIso(), by, ...(by === 'lead' && who.agent ? { agent: who.agent } : {}) };
       if (by === 'owner') {
         head.via = body.via ?? who.via ?? 'lead';
         const words = body.words ?? who.words;
