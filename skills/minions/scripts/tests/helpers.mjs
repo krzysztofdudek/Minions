@@ -256,6 +256,8 @@ export function readingOf(state) {
   if (s.branches?.periods) for (const period of ['day', 'week']) delete s.branches.periods[period];
   for (const b of s.columns.doing) delete b.secs;
   for (const a of s.agents) delete a.secs;
+  // the rule's cost ends its windows at the reading's own instant, or a week back from it when the rule has no start: both ends move with each read
+  for (const w of [s.health?.rule_cost?.now, s.health?.rule_cost?.before]) delete w?.to;
   const drop = (o) => {
     if (Array.isArray(o)) return o.forEach(drop);
     if (!o || typeof o !== 'object') return;
