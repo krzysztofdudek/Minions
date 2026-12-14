@@ -69,7 +69,7 @@ While a duplicate exists every command prints one warning line, a label resolves
 
 Numbers on a shared record (3.1), of cards and of every other numbered kind, come from one clone only, the one that drives the board: the writer of the last `engine` event that names a machine, else the writer of `init`.
 When the board moves to another clone, the clone that numbered so far hands the numbering over at its next sync (`numbers.hand`); until then the new one files labels.
-When that clone will not sync again, the owner takes the numbering on the new one with `minions renumber --take --words "…"` (`numbers.take`, with the machine): from then on that clone numbers, and gives its waiting labels their numbers at once.
+When that clone will not sync again, the session that leads the board takes the numbering on the new one with `minions renumber --take` (`numbers.take`, with the machine): from then on that clone numbers, and gives its waiting labels their numbers at once.
 A number the old clone gave before it saw the take can then meet one given by the new clone; the board shows it as a duplicate.
 Any other clone files a card under a label of its own, its machine's name and a sequence (`gaia-3`: the name in lower case, every run of other characters one `-`, `m-` in front when it does not start with a letter).
 That label is the card's `no` in `card.add`.

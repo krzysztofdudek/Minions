@@ -6,7 +6,7 @@ export const OWNER_ACTS = Object.freeze({
   share: 'sharing the record',
   close: 'closing the board',
   release: 'writing a release, or releasing over a change partly landed',
-  setting: 'a setting of his: sync.push, engine.tags, and where and how work is pushed and delivered',
+  setting: 'a setting of his: sync.push, engine.tags, and where and how work is pushed, delivered and merged',
   idea: 'taking in an idea of a new feature, or a finding an agent filed',
   promise: 'agreeing a change to what a requirement promises, and who may agree one in a branch',
   prune: 'putting a pruning in force',
@@ -16,10 +16,12 @@ export const OWNER_ACTS = Object.freeze({
   rewrite: 'rewriting commits of a branch',
   owed: 'the table of what is owed outside',
   tick: 'his tick, or sending back what he did not tick',
-  answer: 'his answer to a question to him, and the act his pick does',
+  answer: 'his answer to a question or another item on his list (not yet and now among them), and the act his pick does',
+  trace: "his answer to the board's first question: tracing its work from its goal, or taking it out",
+  react: 'what the lead does with an event of the watch, which he agrees per board',
 });
 
-const OWNER_KEYS = [/^sync\.push$/, /^engine\.tags$/, /^push\./, /^deliver\./];
+const OWNER_KEYS = [/^sync\.push$/, /^engine\.tags$/, /^push\./, /^deliver(\.|$)/, /^merge\.by(\.|$)/];
 
 // what any caller sets, an agent too: they only pace the work
 const FREE_KEYS = new Set(['wip', 'batch.max', 'stale', 'pr.open', 'pr.visit', 'pr.visit.max', 'product']);

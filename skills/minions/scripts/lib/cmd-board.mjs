@@ -312,7 +312,7 @@ export function cmdRepo(ctx) {
   const by = b.config.mergeBy(name);
   ctx.out(`repository ${name} at ${abs} · its pull requests are merged by ${by === 'worker' ? 'the worker that stays with them' : 'the owner'} (merge.by.${name}; the owner's words change it)`);
   const branch = b.branchOf(name);
-  if (branch && !revParse(abs, `refs/heads/${branch}`)) ctx.out(`${name} has no branch ${branch}, where its work would land: name the one it lands on: ${ctx.cmd(`set target.${name} <branch> --words "<the owner's exact words>"`)}`);
+  if (branch && !revParse(abs, `refs/heads/${branch}`)) ctx.out(`${name} has no branch ${branch}, where its work would land: name the one it lands on: ${ctx.cmd(`set target.${name} <branch>`)}`);
 }
 
 export function cmdReach(ctx) {
@@ -333,7 +333,7 @@ export function cmdReach(ctx) {
 
 export function cmdEngine(ctx) {
   const v = ctx.args.pos[0];
-  if (!['on', 'off'].includes(v)) throw new UsageError('engine takes on or off', `${ctx.m} engine on --words "<the owner's exact words>"`);
+  if (!['on', 'off'].includes(v)) throw new UsageError('engine takes on or off', `${ctx.m} engine on`);
   const b = ctx.board();
   if (v === 'on') {
     ctx.requireConsole('turning the engine on');
@@ -865,7 +865,7 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
     const deferred = !!probe && !inp.probeOpts && runsInContainer(ctx.root, probe, probeCheckout(ctx, { repo: inp.repo ?? null }), probeContainer(ctx));
     if (deferred && readsToolSource(ctx.root, probe)) throw toolSourceRefusal();
     // a paused board files nothing that a container would serve: the add says so, as a probe run does
-    if (deferred && ctx.board().paused) throw new Refusal(`${CONTAINER_WAITS}; no card is filed`, `do: start the board with ${ctx.cmd('start --words "…"')}, then add the card again`);
+    if (deferred && ctx.board().paused) throw new Refusal(`${CONTAINER_WAITS}; no card is filed`, `do: start the board with ${ctx.cmd('start')}, then add the card again`);
     // the probe runs before the card is filed, and the card goes into the record with its probe in one write: a probe stopped while it runs files nothing
     let attach = null;
     let outcome = null;
@@ -873,7 +873,7 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
     if (probe && !deferred) {
       const { run, files } = probeRunOf(ctx, { repo: inp.repo ?? null }, probe, inp.probeOpts ?? {});
       // a found card of a report is filed while its probe waits for the board's start, so the report goes on; an add by hand files nothing
-      if (run.waits && !inp.probeOpts) throw new Refusal(`${CONTAINER_WAITS}; no card is filed`, `do: start the board with ${ctx.cmd('start --words "…"')}, then add the card again`);
+      if (run.waits && !inp.probeOpts) throw new Refusal(`${CONTAINER_WAITS}; no card is filed`, `do: start the board with ${ctx.cmd('start')}, then add the card again`);
       if (run.waits) waiting = true;
       else if (run.exit !== 0 && showsFault(run)) attach = { run, files };
       else outcome = { passes: run.exit === 0, run };
@@ -1448,7 +1448,10 @@ function editCard(ctx, card) {
     notes.forEach((n) => ctx.out(n));
     return;
   }
-  if (owners) ctx.requireConsole(`on an accepted card, ${owners}`);
+  const hisTick = owners && set.criteria && card.criteria.some((c) => c.by === 'owner' && !set.criteria.some((x) => sameCriterion(c, x)));
+  if (owners && textChanges) ctx.requireOwner('promise', `on requirement ${card.no}, ${owners}`);
+  else if (hisTick) ctx.requireOwner('tick', `on an accepted card, removing or changing a criterion of card ${card.no} that waits for his tick`);
+  else if (owners) ctx.requireConsole(`on an accepted card, ${owners}`);
   const staleBefore = textChanges ? new Set([...b.cards.values()].filter((c) => b.suspended(c)).map((c) => c.id)) : null;
   let probeLine = null;
   if (a.has('probe')) {
@@ -2165,7 +2168,7 @@ function runFirstRuns(ctx, card) {
   let refusal = null;
   for (const p of pendingProbes(ctx.board(), card)) {
     const run = runProbe(ctx, p, dir, { expect: 'fail', where: 'other' });
-    if (run.waits) throw new Refusal(`P${p.no} of card ${card.no}: ${CONTAINER_WAITS}`, `do: start the board with ${ctx.cmd('start --words "…"')}, then ${ctx.cmd(`probe ${card.no}`)} again`);
+    if (run.waits) throw new Refusal(`P${p.no} of card ${card.no}: ${CONTAINER_WAITS}`, `do: start the board with ${ctx.cmd('start')}, then ${ctx.cmd(`probe ${card.no}`)} again`);
     if (showsFault(run)) {
       ctx.out(`P${p.no} guards card ${card.no}: red now (R${run.no}, exit ${run.exit})`);
       continue;
@@ -2560,7 +2563,7 @@ export function cmdDecide(ctx) {
   const owner = (what) => (asProposal || part ? needs.push(what) : ctx.requireConsole(what));
   if (replaces.some((d) => d.by === 'owner')) {
     const narrows = !ctx.isOwner && replaces.length === 1 && replaces[0].text === text && !a.has('boundary') && !replaces[0].boundary && a.has('scope') && b.reachInside({ ...replaces[0], scope: parseScopes(ctx, a.all('scope')), meets: 'card' }, replaces[0]);
-    if (narrows) throw new Refusal(`replacing D${replaces[0].no} is the owner's, but a reach inside the one it has now keeps its text and his words: narrow it instead; nothing is recorded`, ctx.cmd(`narrow D${replaces[0].no} ${a.all('scope').map((x) => `--scope ${quote(x)}`).join(' ')}`));
+    if (narrows) throw new Refusal(`replacing D${replaces[0].no} drops the owner's words, but a reach inside the one it has now keeps its text and his words: narrow it instead; nothing is recorded`, ctx.cmd(`narrow D${replaces[0].no} ${a.all('scope').map((x) => `--scope ${quote(x)}`).join(' ')}`));
     owner(`replacing ${replaces.filter((d) => d.by === 'owner').map((d) => 'D' + d.no).join(' ')}`);
   }
   let accepts = a.get('accepts');
@@ -2655,9 +2658,9 @@ export function cmdNarrow(ctx) {
   const call = callHere(ctx);
   if (call) refuseCallChange(ctx, call, [d], 'narrowing');
   const none = 'nothing is recorded';
-  const replace = (what) => ctx.cmd(`decide ${quote(rest.length ? rest.join(' ') : d.text)} --scope <s>… --replaces D${d.no}${what} --words "<the owner's exact words>"`);
+  const replace = (what) => ctx.cmd(`decide ${quote(rest.length ? rest.join(' ') : d.text)} --scope <s>… --replaces D${d.no}${what}`);
   if (!b.decisionInForce(d)) throw new Refusal(`D${d.no} is not in force, so it reaches nobody to narrow; ${none}`, ctx.cmd('list decisions'));
-  if (rest.length) throw new Refusal(`narrow changes only whom D${d.no} reaches, never its text: a new text is the owner's; ${none}`, replace(d.boundary ? ' --boundary' : ''));
+  if (rest.length) throw new Refusal(`narrow changes only whom D${d.no} reaches, never its text: a new text is a new rule, recorded over it by the session that leads the board; ${none}`, replace(d.boundary ? ' --boundary' : ''));
   const asProposal = waitsAsProposal(ctx, { what: 'rule', rules: [d.id] });
   const propose = (summary, scope) => proposeChange(ctx, { what: 'rule', rules: [d.id], scope, argv: replayArgv(ctx), owner: d.boundary, summary });
   if (a.bool('back')) {
@@ -2672,7 +2675,7 @@ export function cmdNarrow(ctx) {
   }
   if (!a.has('scope')) throw new UsageError('narrow needs the new reach: --scope, as many as it needs', ctx.retry('--scope <s>', { drop: ['scope'] }));
   const scope = parseScopes(ctx, a.all('scope'));
-  if (scope.includes('once')) throw new Refusal(`--scope once ends D${d.no} for everyone: ending a rule is not narrowing it; ${none}`, d.by === 'owner' ? ctx.cmd(`overturn D${d.no} --words "<the owner's exact words>"`) : ctx.retry('', { drop: ['scope'] }));
+  if (scope.includes('once')) throw new Refusal(`--scope once ends D${d.no} for everyone: ending a rule is not narrowing it; ${none}`, d.by === 'owner' ? ctx.cmd(`overturn D${d.no}`) : ctx.retry('', { drop: ['scope'] }));
   if (d.boundary && !ctx.isOwner && !asProposal && !a.has('in')) ctx.requireConsole(`narrowing the boundary D${d.no}`);
   const closed = scope.filter((f) => f.startsWith('tag:') && b.tagInClosedBranch(f.slice(4))).map((f) => f.slice(4));
   if (closed.length) throw new Refusal(`${closed.join(', ')} ${closed.length > 1 ? 'are' : 'is'} in a closed branch, whose work is finished: narrowed to it, D${d.no} would reach no work left; ${none}`, ctx.retry('--scope <s>', { drop: ['scope'] }));
@@ -2680,7 +2683,7 @@ export function cmdNarrow(ctx) {
   if (b.reachInside(now, d) && b.reachInside(d, now)) throw new Refusal(`D${d.no} ${reachText(b, d)} already: that reach narrows nothing; ${none}`, ctx.retry('--scope <s>', { drop: ['scope'] }));
   if (!b.reachInside(now, d)) {
     const part = b.reachInside(d, now) ? 'is wider than' : 'is not inside';
-    throw new Refusal(`D${d.no} ${reachText(b, d)}, and the reach you gave (${reachText(b, now).replace(/^reaches /, '')}) ${part} it: it would take a card or a role the rule does not reach now, and widening a rule is the owner's; ${none}`, replace(d.boundary ? ' --boundary' : ''));
+    throw new Refusal(`D${d.no} ${reachText(b, d)}, and the reach you gave (${reachText(b, now).replace(/^reaches /, '')}) ${part} it: it would take a card or a role the rule does not reach now, and widening a rule is a new rule, recorded over it by the session that leads the board; ${none}`, replace(d.boundary ? ' --boundary' : ''));
   }
   const was = reachText(b, d);
   if (a.has('in')) return void addPart(ctx, inChange(ctx), { what: 'narrow', decision: d.id, scope, meets: 'card' });
@@ -2874,7 +2877,7 @@ export function cmdLater(ctx) {
   if (!target || more.length) throw new UsageError('later needs one item that waits on the owner', `${ctx.m} later <Q|B|card|X> --words "…"`);
   const back = a.has('back');
   if (back && a.has('until')) throw new UsageError('later takes --back or --until, not both', `${ctx.m} later ${target} --back --words "…"`);
-  ctx.requireConsole(back ? 'bringing an item back' : 'putting an item off');
+  ctx.requireOwner('answer', back ? 'bringing an item back' : 'putting an item off');
   if (back) return bringBack(ctx, target);
   const until = a.has('until') ? parseUntil(ctx, a.get('until'), 'until') : { day: tomorrow() };
   const item = laterTarget(ctx, target);
@@ -3294,7 +3297,7 @@ export function handedText(machine) {
 }
 
 function waitText(who) {
-  return who?.pending ? `on ${who.pending.machine} once ${who.machine ?? 'the clone that drove the board'} has seen the board move and hands the numbering over at its next sync; if it will not sync again, the owner takes the numbering here: minions renumber --take --words "…"` : 'from the clone that drives the board';
+  return who?.pending ? `on ${who.pending.machine} once ${who.machine ?? 'the clone that drove the board'} has seen the board move and hands the numbering over at its next sync; if it will not sync again, the session that leads the board takes the numbering here: minions renumber --take` : 'from the clone that drives the board';
 }
 
 export function unnumbered(b) {
@@ -3358,7 +3361,7 @@ export function giveNumbers(ctx) {
 
 export function cmdFine(ctx) {
   const t = ctx.args.pos[0];
-  if (!t) throw new UsageError('fine needs the batch or the probe', `${ctx.m} fine B<n> --words "<the owner's exact words>"`);
+  if (!t) throw new UsageError('fine needs the batch or the probe', `${ctx.m} fine B<n>`);
   const ent = ctx.resolve(t, ['batch', 'probe']);
   ctx.requireConsole(`marking the protection change of ${ctx.board().label(ent)} as fine`);
   const b = ctx.board();

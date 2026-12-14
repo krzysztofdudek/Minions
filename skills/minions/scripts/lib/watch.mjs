@@ -196,7 +196,7 @@ function cmdReact(ctx) {
   const [, rawEvent, how] = ctx.args.pos;
   const event = eventArg(ctx, rawEvent);
   if (!Object.hasOwn(HOWS, how ?? '')) throw new Refusal(`say what the lead does with it: act (it acts alone) or tell (it tells the owner); nothing is recorded`, ctx.cmd(`watch react ${event} act|tell --words "<the owner's exact words>"`));
-  ctx.requireConsole('what the lead does with an event of the watch');
+  ctx.requireOwner('react', 'what the lead does with an event of the watch');
   const b = ctx.board();
   const spec = WATCH_EVENTS.find((e) => e.name === event);
   const old = reactionOf(b, event);

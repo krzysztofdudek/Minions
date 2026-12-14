@@ -150,11 +150,10 @@ He may tell the agents to stop or go on in any language: act on what he means, w
 - **Nothing is worked that is not in Ready.** File it, and it waits for acceptance.
 - **A repository carries no sign of the board.**
   - What that covers: A repository carries no sign of the board, in Driving by hand.
-- **Agents cannot change what protects.** These are his acts, each with his words:
-  - every command or form that The commands marks as his words: among them accepting a card, putting an accepted card away, the changes to an accepted card that `edit` names, a decision with `--accepts` or `--boundary`, a new tag and every change to a tag; each entry names its exceptions;
-  - every setting except the free ones The settings names.
+- **Agents cannot change what protects.** No agent of the board does an act of yours or of his. His acts, each with his words, are one table, and The commands marks each as his words: starting a board, the goal, sharing, closing, writing a release, the settings `sync.push`, `engine.tags`, `deliver`, `merge.by` and every `push.`, `deliver.` and `merge.by.` key, taking in an idea or a finding, agreeing what a requirement promises, a pruning in force or lifted, importing, moving another board's tree, rewriting commits, the owed table, his tick and his answer. His words sign acts for one hour after their first use.
+  - Every other act, every setting except his and the free ones The settings names among them, is yours: do it without his words, and it is recorded as the lead's.
 
-  When you need one, ask him (`minions ask … --blocks <cards>`) and go on with the rest. Never weaken a test or a check to get green.
+  When you need one of his, ask him (`minions ask … --blocks <cards>`) and go on with the rest. Never weaken a test or a check to get green.
 - **Proof is what the tool saw.** What you say you saw is recorded as said.
 - **The author never judges his own work.**
 - **Pushing, releasing, spending money, anything that leaves the machine: his word.** Ask him, and go on with what does not depend on it. His words that set `deliver pr`, `push.branch` or `sync.push` are that word for the pushes they make, and his words on the owed table (`owed`) are that word for the duties it records.

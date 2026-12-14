@@ -369,7 +369,7 @@ export function cmdLead(ctx) {
     const flagged = ctx.board().reviews.get(lead.ref)?.verdict?.flags?.[lead.entry - 1]?.ref;
     if (flagged && q.to === 'owner' && !q.acts.some((x) => x?.do === 'restore' && x.ref === flagged)) throw new Refusal(`Q${q.no} has no option that files the card restoring what ${ctx.board().label(flagged)} removed: ask again with --act "<option number> restore ${ctx.board().label(flagged)}" on that option; nothing is recorded`, ctx.retry('--asked <Q>', { drop: ['asked'] }));
     ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: { question: q.id } }]);
-    ctx.out(`L${lead.no} closed: asked ${askedTo(q)} as Q${q.no}; the flag stays open until the owner answers · ${cut(note, 120)}`);
+    ctx.out(`L${lead.no} closed: asked ${askedTo(q)} as Q${q.no}; the flag stays open until ${q.to === 'owner' ? 'he' : 'the owner'} answers · ${cut(note, 120)}`);
     return;
   }
   if (lead.situation === 'tick') {

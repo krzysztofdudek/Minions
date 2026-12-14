@@ -4153,7 +4153,7 @@ const HANDLERS = {
   },
   'batch.keep'(b, e) {
     const batch = b.batches.get(e.batch);
-    if (batch && e.by === 'owner') batch.kept = { by: e.by, words: e.words ?? null, n: e.n, at: e.at };
+    if (batch && ['owner', 'lead', 'console'].includes(e.by)) batch.kept = { by: e.by, words: e.words ?? null, n: e.n, at: e.at };
   },
   'batch.sweep'(b, e) {
     const batch = b.batches.get(e.batch);
@@ -4403,11 +4403,11 @@ const HANDLERS = {
   // an earlier page recorded what the owner had seen; it counts for nothing now (4.1)
   seen() {},
   fine(b, e) {
-    if (e.by !== 'owner' || !e.ref) return;
+    if (!['owner', 'lead', 'console'].includes(e.by) || !e.ref) return;
     const p = b.probes.get(e.ref);
     if (p) registerRepairs(p, openRepairs(p));
     for (const d of b.flagDoubts(e.ref)) {
-      const said = 'the owner said the change is fine';
+      const said = `the ${e.by === 'owner' ? 'owner' : 'lead'} said the change is fine`;
       if (d.lead.state === 'open') {
         d.lead.state = 'closed';
         d.lead.note = said;

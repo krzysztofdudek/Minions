@@ -291,6 +291,10 @@ export class Ctx {
     const words = this.args.get('words');
     if (words != null && !hasWords(words)) this.blankWords();
     this.refuseAgent(what, 'console');
+    if (words == null && !['lead', 'console'].includes(this.who.by)) {
+      throw new Refusal(`${what} is the console's: this call comes from ${this.who.by}, not the session that leads the board; nothing is recorded`,
+        'do: go on with everything else; name what needs this act as waiting on the lead in what you hand in, and it stops nothing else');
+    }
   }
 
   repoDir(name, { quiet = false } = {}) {

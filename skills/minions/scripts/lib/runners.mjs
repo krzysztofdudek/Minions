@@ -510,9 +510,9 @@ function threadOfLog(env, runner, text) {
 
 export const RESUME_MESSAGE = 'Minions here. The machine restarted while you worked, and the process that waited on this thread ended with it. Your checkout and your commits are as you left them. Carry on with the brief from your first message where you stopped, and end the way it says.';
 
-export const STOP_MESSAGE = "Minions here. The owner is stopping the board's agents. Stop at your next safe point, without starting anything new: a worker commits everything it has in its checkout, finished or not, in one commit whose message follows the repository's own rules and says where it stopped and what comes next; a reviewer or a lead records nothing more. Do not report. Then end your turn. When the owner starts the board again, this thread is told to go on.";
+export const STOP_MESSAGE = "Minions here. The board's agents are being stopped. Stop at your next safe point, without starting anything new: a worker commits everything it has in its checkout, finished or not, in one commit whose message follows the repository's own rules and says where it stopped and what comes next; a reviewer or a lead records nothing more. Do not report. Then end your turn. When the owner starts the board again, this thread is told to go on.";
 
-export const START_MESSAGE = 'Minions here. The owner stopped the board while you worked, and now starts it again. Your checkout and your commits are as you left them. Carry on with the brief from your first message where you stopped, and end the way it says.';
+export const START_MESSAGE = 'Minions here. The board was stopped while you worked, and now starts again. Your checkout and your commits are as you left them. Carry on with the brief from your first message where you stopped, and end the way it says.';
 
 // the T3 thread an agent works in, as its log names it; null for an agent of another runner, or when its log names none
 export function agentThread(ctx, a) {
