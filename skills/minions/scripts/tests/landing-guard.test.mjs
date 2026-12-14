@@ -235,9 +235,10 @@ test('a merge that git leaves unfinished for another reason says that reason and
   assert.match(e.run(['report', 'B1', '--done', 'all'], { cwd: wt }).all, /B1 reported: ready to land/);
   commitFile(e.dir, 'main.txt', 'from main\n', 'main changes another file');
   git(e.dir, 'config', 'commit.gpgsign', 'true');
-  git(e.dir, 'config', 'gpg.program', '/bin/false');
+  // /bin/false is absent on macOS and Windows: the program is this node, which fails on the first option git passes it
+  git(e.dir, 'config', 'gpg.program', process.execPath);
   const out = e.run(['land', 'B1']).all;
-  assert.match(out, /B1 not landed: git could not merge in .+: error: gpg failed to sign the data$/m);
+  assert.match(out, /B1 not landed: git could not merge in .+: error: gpg failed to sign the data:?$/m);
   assert.doesNotMatch(out, /conflict/);
   assert.deepEqual(e.events().filter((x) => x.do === 'batch.fail'), []);
   assert.equal(git(wt, 'status', '--porcelain'), '');
