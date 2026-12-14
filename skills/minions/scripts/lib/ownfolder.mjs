@@ -1,13 +1,10 @@
 import { git, topLevel } from './git.mjs';
-import { readJson, processCache } from './util.mjs';
-
-const carried = processCache();
+import { readJson } from './util.mjs';
 
 // A workspace commits the record folder when it starts a shared board; a code repository never does, even when the board's batches land in it.
+// Not remembered between calls: a long-running engine must see the record once the workspace commits it.
 export function carriesRecord(top, rec) {
-  const key = `${top}\0${rec}`;
-  if (!carried.has(key)) carried.set(key, !!git(top, ['ls-files', '--', rec], { allowFail: true }).out);
-  return carried.get(key);
+  return !!git(top, ['ls-files', '--', rec], { allowFail: true }).out;
 }
 
 // a board that names no repository and sits in a plain folder, or in a workspace that carries its record, has no code to land: its cards are worked in its own folder and finished by their reports
