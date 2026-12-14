@@ -108,6 +108,7 @@ export function backReason(b, batch) {
     return s ? `the owner's answer: card ${s.card.no} stopped on the same question again (${s.questions.map((q) => `Q${q.no}`).join(' ')})` : `${f.detail}, and it is answered`;
   }
   if (f.kind === 'changelog') return `it edits ${f.detail ?? 'the changelog'}: the line goes on the card, and the release writes the file`;
+  if (f.kind === 'description') return `it edits ${f.detail ?? 'the description'}: the release writes the product's description from the requirement tree`;
   if (f.kind === 'markers') return `conflict markers in ${f.detail}${batch.markersFine?.n > f.n ? ' (the owner let them land as they are: report again)' : ''}`;
   return f.kind;
 }

@@ -6,6 +6,7 @@ import { Refusal, UsageError, localDay, plural, cut } from './util.mjs';
 import { sameLine, quotePoint } from './state.mjs';
 import { siftSource, sourceMounts, NOT_PROOF } from './sift.mjs';
 import { orderedLines, orderedJson } from './ordered.mjs';
+import { uncarriedLines } from './description.mjs';
 
 const NONE = 'nothing is recorded';
 export const WORDS = 'words';
@@ -202,10 +203,11 @@ export function showSource(ctx, raw) {
   const subs = [...b.sources.values()].filter((x) => x.under === ref).map((x) => x.ref).sort();
   const overriding = new Map();
   for (const o of overrides) for (const n of o.byLines) (overriding.get(n) ?? overriding.set(n, []).get(n)).push({ ref: o.over, lines: o.lines });
+  const bare = uncarriedLines(b, ref);
   if (ctx.json) {
     return {
       ref, day: s.copy.day, copies: s.copies.map((c) => ({ day: c.day, lines: c.lines.length, by: c.by })), counts: countsOf(s), under, sources_under: subs,
-      lines: s.lines.map((l) => ({ no: l.no, text: l.text, state: l.state, by: l.by.map((x) => (LETTER[x.kind_] ? `${LETTER[x.kind_]}${x.no}` : x.no)), ...(mount(l) ? { sifted: { level: 'sifted', requirement: mount(l).requirement, p: mount(l).p } } : {}), ...(overridden.has(l.no) ? { overridden_by: overridden.get(l.no) } : {}), ...(overriding.has(l.no) ? { overrides: overriding.get(l.no) } : {}) })),
+      lines: s.lines.map((l) => ({ no: l.no, text: l.text, state: l.state, by: l.by.map((x) => (LETTER[x.kind_] ? `${LETTER[x.kind_]}${x.no}` : x.no)), ...(mount(l) ? { sifted: { level: 'sifted', requirement: mount(l).requirement, p: mount(l).p } } : {}), ...(overridden.has(l.no) ? { overridden_by: overridden.get(l.no) } : {}), ...(overriding.has(l.no) ? { overrides: overriding.get(l.no) } : {}), ...(bare.has(l.no) ? { carried: false } : {}) })),
       overrides: overrides.map((o) => ({ ref: o.over, lines: o.lines, by_lines: o.byLines, gone: o.gone })),
       stale: stale.map((c) => c.no),
     };
@@ -219,8 +221,9 @@ export function showSource(ctx, raw) {
     const m = mount(l);
     const over = overridden.get(l.no) ?? [];
     const mineOver = overriding.get(l.no) ?? [];
-    ctx.out(`  ${String(l.no).padStart(width)} · ${l.state}${l.by.length ? ` by ${l.by.map((x) => quoterText(b, x)).join(', ')}` : ''}${over.length ? ` · overridden by ${over.map(overrideText).join(', ')}` : ''}${mineOver.length ? ` · overrides ${mineOver.map(overrideText).join(', ')}` : ''}${m ? ` · sifted: under requirement ${m.requirement}${m.p != null ? ` (${m.p.toFixed(2)})` : ''}` : ''} · ${l.text.trim()}`);
+    ctx.out(`  ${String(l.no).padStart(width)} · ${l.state}${l.by.length ? ` by ${l.by.map((x) => quoterText(b, x)).join(', ')}` : ''}${over.length ? ` · overridden by ${over.map(overrideText).join(', ')}` : ''}${mineOver.length ? ` · overrides ${mineOver.map(overrideText).join(', ')}` : ''}${m ? ` · sifted: under requirement ${m.requirement}${m.p != null ? ` (${m.p.toFixed(2)})` : ''}` : ''}${bare.has(l.no) ? " · no requirement's document carries it" : ''} · ${l.text.trim()}`);
   }
+  if (bare.size) ctx.out(`${plural(bare.size, 'quoted line')} of the product's description ${bare.size === 1 ? 'is' : 'are'} carried by no requirement's document: the release writes the description only once each is (${ctx.m} edit <requirement> --doc <file>)`);
   if (s.lines.some((l) => mount(l))) ctx.out(`the sifted lines are the decision model's answers, ${NOT_PROOF}: a line is mounted only by a quote (${ctx.m} quote <card> ${ref}#<lines>)`);
   for (const c of stale) ctx.out(`stale: ${quoterText(b, c)} (${cut(c.title, 60)}) quotes lines this copy no longer holds: ${ctx.m} quote ${c.no} ${ref}#<lines>`);
 }

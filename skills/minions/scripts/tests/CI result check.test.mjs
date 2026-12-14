@@ -22,6 +22,7 @@ function board(e, results) {
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   e.ok(['set', 'checks.full.cmd', suite(e), '--words', 'the whole suite']);
   e.ok(['set', 'checks.full.outcomes', 'junit out/junit.xml', '--words', 'w']);
+  e.ok(['set', 'checks.full.ci', 'true', '--words', 'this check reads the CI result of the push']);
   commitFile(e.dir, '.gitignore', 'out/\n', 'reports stay out of git');
   commitFile(e.dir, 'results.txt', `${results.join('\n')}\n`, 'results');
   return ci;

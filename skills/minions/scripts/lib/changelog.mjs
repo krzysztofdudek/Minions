@@ -1,12 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { git, topLevel, mergeBase } from './git.mjs';
+import { topLevel } from './git.mjs';
 import { parseCards } from './input.mjs';
 import { runProbe } from './probes.mjs';
 import { probeNotRun } from './runs.mjs';
 import { clockNow } from './clock.mjs';
 import { Refusal, UsageError, cut, hasWords, plural } from './util.mjs';
 import { releaseNote, noteLines, noteJson, unpairedLines } from './shipping.mjs';
+import { releaseDescription, writeDescription, descriptionLines, descriptionJson, fileTouched, fileMerged } from './description.mjs';
 
 export const CHANGELOG = 'CHANGELOG.md';
 
@@ -124,24 +125,9 @@ export function writeRelease(text, version, date, entries) {
   return { text: `${parts.map((p) => p.join('\n')).join('\n\n')}\n`, section, from: open >= 0 ? versionOf(sections[open].heading) : null };
 }
 
-function blobOf(dir, rev) {
-  const r = git(dir, ['rev-parse', '--verify', '-q', `${rev}:${CHANGELOG}`], { allowFail: true });
-  return r.ok ? r.out.trim() : null;
-}
+export const changelogTouched = (dir, from, to) => fileTouched(dir, from, to, CHANGELOG);
 
-// A branch that took the target's file back as it stands now brings nothing to it, even when the target changed it after the branch parted.
-export function changelogTouched(dir, from, to) {
-  if (!dir || !from || !to) return false;
-  const base = mergeBase(dir, from, to);
-  if (!base) return false;
-  const mine = blobOf(dir, to);
-  return mine !== blobOf(dir, base) && mine !== blobOf(dir, from);
-}
-
-export function changelogMerged(dir, tip, commit) {
-  const r = git(dir, ['diff', '--name-only', tip, commit, '--', CHANGELOG], { allowFail: true });
-  return r.ok && !!r.out.trim();
-}
+export const changelogMerged = (dir, tip, commit) => fileMerged(dir, tip, commit, CHANGELOG);
 
 export function releasedIn(b, batch) {
   return [...b.releases.values()].find((r) => r.batch === batch.id) ?? null;
@@ -223,10 +209,12 @@ export function cmdRelease(ctx) {
   const res = writeRelease(text, version, date, cards.map((c) => c.changelog));
   const waits = releaseWaits(b, repo);
   const note = releaseNote(b, { version, repo });
+  const described = releaseDescription(b, { repo, top });
   const json = { version, date, file, from: res.from, cards: cards.map((c) => ({ no: c.no, group: c.changelog.group, line: c.changelog.line })), section: res.section.join('\n'), waiting: waits.map(waitJson), note: noteJson(b, note) };
   if (write) {
     fs.writeFileSync(file, res.text);
-    ctx.append([{ do: 'release', version, date, cards: cards.map((c) => c.id), batch: batch?.id ?? undefined, repo: repo ?? undefined }]);
+    if (described && !described.held) writeDescription(described);
+    ctx.append([{ do: 'release', version, date, cards: cards.map((c) => c.id), batch: batch?.id ?? undefined, repo: repo ?? undefined, description: described?.written ? described.file : undefined }]);
   }
   const ran = write ? waits.flatMap((w) => w.probes.map((probe) => ({ card: w.card, probe, run: runProbe(ctx, probe, top, { expect: 'pass', where: batch ? 'batch' : 'target', batch: batch?.id }) }))) : [];
   const passed = (x) => x.run.exit === 0 && !x.run.tampered;
@@ -236,13 +224,14 @@ export function cmdRelease(ctx) {
     ctx.append([{ do: 'card.done', cards: closing.map((w) => w.card.id), note: `the release wrote ${CHANGELOG} and its check passed on it` }]);
     for (const w of closing) for (const probe of w.probes) runProbe(ctx, probe, top, { expect: 'pass', where: batch ? 'batch' : 'target', batch: batch?.id });
   }
-  if (ctx.json) return { ...json, written: write, probes: ran.map(ranJson), closed: closing.map((w) => w.card.no) };
+  if (ctx.json) return { ...json, description: descriptionJson(described), written: write, probes: ran.map(ranJson), closed: closing.map((w) => w.card.no) };
   ctx.out(res.section.join('\n').trimEnd());
   ctx.out('');
   for (const line of noteLines(b, note)) ctx.out(line);
   for (const line of unpairedLines(ctx, note)) ctx.out(line);
   ctx.out(`${plural(cards.length, 'card')} carr${cards.length === 1 ? 'ies' : 'y'} a line: ${cards.map((c) => c.no).join(' ') || 'none'}${res.from ? `; the section starts from what ${CHANGELOG} holds under ${res.from === version ? version : res.from}` : ''}`);
   for (const line of waitLines(ctx, waits)) ctx.out(line);
+  for (const line of descriptionLines(ctx, described, { write })) ctx.out(line);
   const again = ctx.cmd(`release ${version}${a.has('date') ? ` --date ${date}` : ''}${repo ? ` --repo ${repo}` : ''}${batch ? ` --batch B${batch.no}` : ''} --write --words "<the owner's yes>"`);
   if (write) {
     ctx.out(`${file}: version ${version} written${batch ? `; B${batch.no} lands it` : ''}`);

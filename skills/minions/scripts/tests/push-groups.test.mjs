@@ -169,6 +169,7 @@ test('push groups: a card waiting for a green run of full is held by the push th
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   e.ok(['set', 'checks.full.cmd', 'node -e 0', '--words', 'the whole suite']);
+  e.ok(['set', 'checks.full.ci', 'true', '--words', 'this check reads the CI result of the push']);
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /pushed to origin\/next/);
   const base = tip(e);
   const no = await landWhole(e, 'make one', gh.env);
@@ -194,6 +195,7 @@ test('push groups: a card waiting for a green run of full is held by the run the
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   e.ok(['set', 'checks.full.cmd', 'node -e 0', '--words', 'the whole suite']);
+  e.ok(['set', 'checks.full.ci', 'true', '--words', 'this check reads the CI result of the push']);
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /pushed to origin\/next/);
   gh.end(tip(e), 'success');
   const no = await landWhole(e, 'make one', gh.env);
@@ -216,6 +218,7 @@ test('push groups: a card waiting for a green run of full stays held by the CI r
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   e.ok(['set', 'checks.full.cmd', 'node -e 0', '--words', 'the whole suite']);
+  e.ok(['set', 'checks.full.ci', 'true', '--words', 'this check reads the CI result of the push']);
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /pushed to origin\/next/);
   const base = tip(e);
   const no = await landWhole(e, 'make one', gh.env);
@@ -239,6 +242,7 @@ test('push groups: a card waiting for a green run of full is held again by the C
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   e.ok(['set', 'checks.full.cmd', 'node -e 0', '--words', 'the whole suite']);
+  e.ok(['set', 'checks.full.ci', 'true', '--words', 'this check reads the CI result of the push']);
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /pushed to origin\/next/);
   const base = tip(e);
   const no = await landWhole(e, 'make one', gh.env);
@@ -279,6 +283,7 @@ test('push groups: a check that cannot run on this machine holds nothing: a card
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   e.ok(['set', 'push.ci', 'node -e "process.exit(127)"', '--words', 'the CI of a push is read where a program can run']);
   e.ok(['set', 'checks.full.cmd', 'node -e 0', '--words', 'the whole suite']);
+  e.ok(['set', 'checks.full.ci', 'true', '--words', 'this check reads the CI result of the push']);
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /pushed to origin\/next/);
   const no = await landWhole(e, 'make one', gh.env);
   assert.equal(gh.next(), tip(e), 'nothing waits for a check that cannot run here');
@@ -295,6 +300,7 @@ test('push groups: a card held by a run whose read failed is nobody\'s once that
   e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
   e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
   e.ok(['set', 'checks.full.cmd', 'node -e 0', '--words', 'the whole suite']);
+  e.ok(['set', 'checks.full.ci', 'true', '--words', 'this check reads the CI result of the push']);
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /pushed to origin\/next/);
   const base = tip(e);
   const no = await landWhole(e, 'make one', gh.env);

@@ -127,6 +127,7 @@ export const COMMANDS = {
   hub: { usage: 'hub [--port <n>] [--host <h>] [--allow-host <name>]… [--sync-every <seconds>]   or   hub --status | --stop   or   hub find add|remove|list [<folder pattern>]   or   hub agents [<n>|none]   or   hub suites [<n>|none]   or   hub resource [<name> [--what "<what loads it>" | --drop]]', booleans: ['stop', 'status', 'drop'], root: false, run: lazy('./hub.mjs', 'cmdHub') },
   runner: { usage: 'runner preset <t3|t3-workflow> [--role <role>] --words "…"   or   runner test <role>   or   runner', run: lazy('./runners.mjs', 'cmdRunner') },
   _engine: { usage: '_engine [--once]', booleans: ['once', 'parent-pipe'], hidden: true, run: lazy('./engine.mjs', 'cmdEngineLoop') },
+  use: { usage: 'use <resource> -- <command> [<argument>…]', root: false, run: lazy('./use.mjs', 'cmdUse') },
   hook: { usage: 'hook session-start --platform <claude|codex|copilot|cursor|antigravity>', root: false, run: lazy('./hook.mjs', 'cmdHook') },
   help: { usage: 'help [<command>]', root: false, run: helpCmd },
 };

@@ -132,3 +132,82 @@ test('the explanatory sentences of the wall stay behind one click: the reasons o
   assert.match(home, /<span class="wl-look-why">[^<]+<\/span>/, 'after the click the reasons show');
   assert.match(home, /A tile is a top branch of your requirement tree/, 'and the way to read the page');
 }));
+
+// money is right is ordered by the owner's words; invoices show the tax and receipts come out by a line of a source; a change on its way and a cut go under each
+function ordered(e) {
+  e.ok(['init', 'a shop that sells', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`, ...words]);
+  e.ok(['add', 'money is right', '--kind', 'requirement', '--plain', 'Money adds up.', ...words]);
+  const file = path.join(e.dir, 'shop-7.txt');
+  fs.writeFileSync(file, 'Invoices\n\nEvery invoice shows its tax.\nReceipts come out.\n');
+  try {
+    e.ok(['source', 'jira:SHOP-7', '--file', file, '--day', '2026-12-01']);
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
+  e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice shows its tax.', '--c', '[run] the tax shows']);
+  e.ok(['quote', '2', 'jira:SHOP-7#3']);
+  e.ok(['accept', '2', '--words', 'tak']);
+  e.ok(['add', 'credit notes', '--kind', 'requirement', '--from', '1', '--plain', 'Credit notes cancel an invoice.', '--c', '[run] cancelled', ...words]);
+  e.ok(['add', 'receipts come out', '--kind', 'requirement', '--from', '1', '--plain', 'Receipts come out.', '--c', '[run] receipts come out']);
+  e.ok(['quote', '4', 'jira:SHOP-7#4']);
+  e.ok(['accept', '4', '--words', 'tak']);
+  e.ok(['add', 'the menu opens', '--kind', 'requirement', '--from', '1', '--plain', 'The menu opens.', '--c', '[run] the menu opens', ...words]);
+  e.ok(['add', 'the tax line', '--from', '2', '--c', '[see] ok', '--plain', 'The invoice shows the tax.', ...words]);
+  e.ok(['add', 'the cancel line', '--from', '3', '--c', '[see] ok', '--plain', 'The credit note cancels.', ...words]);
+  e.ok(['add', 'the receipt line', '--from', '4', '--c', '[see] ok', '--plain', 'The receipt shows its line.', ...words]);
+  e.ok(['add', 'the menu line', '--from', '5', '--c', '[see] ok', '--plain', 'The menu shows its line.', ...words]);
+  e.ok(['edit', '2', '--plain', 'Every invoice shows its tax in euro.', '--with', '6', ...words]);
+  e.ok(['edit', '3', '--plain', 'Credit notes cancel an invoice in full.', '--with', '7', ...words]);
+  const cutSource = /^(C\d+) proposed/m.exec(e.ok(['edit', '4', '--plain', 'Receipts come out in full.']))[1];
+  e.ok(['change', 'drop', cutSource, '--why', 'receipts are out for now', '--words', 'nie']);
+  const cutOwner = /^(C\d+) proposed/m.exec(e.ok(['edit', '5', '--plain', 'The menu opens at nine.']))[1];
+  e.ok(['change', 'drop', cutOwner, '--why', 'the menu stays', '--words', 'nie']);
+  return { cutSource, cutOwner };
+}
+
+test('the ordered-by filter keeps on a branch only the changes on their way and the cuts of what the chosen origin ordered, its tile counts the same changes, and everyone shows them all again', withEnv({}, (e) => {
+  const { cutSource, cutOwner } = ordered(e);
+  const st = e.json(['board']);
+  const W = wall(st);
+  W.WL.period = 'day';
+  const D = W.wlData();
+  const top = D.nodes.get('1');
+  const way = st.wall.places['1'].way;
+  const onSource = way.find((w) => w.cards.some((c) => c.no === 6)).change;
+  const onOwner = way.find((w) => w.cards.some((c) => c.no === 7)).change;
+  const tile = (origin) => {
+    W.WL.origin = origin;
+    return W.wlTile(D.br.tops.find((t) => t.no === 1), false);
+  };
+
+  W.WL.origin = null;
+  let page = W.vWallBranch(D, top);
+  assert.ok(page.includes(`data-k="wl-way-${onSource}"`) && page.includes(`data-k="wl-way-${onOwner}"`), 'everyone: both changes on their way are listed');
+  assert.ok(page.includes(`data-k="wl-cut-${cutSource}"`) && page.includes(`data-k="wl-cut-${cutOwner}"`), 'everyone: both cuts are listed');
+  assert.match(page, /<div class="wl-h">On its way<span>2<\/span><\/div>/);
+  assert.match(page, /<div class="wl-h">Cut<span>2<\/span><\/div>/);
+  assert.match(tile(null), /<span class="wl-m wl-m-way">2 on their way<\/span>/);
+
+  W.WL.origin = 'source';
+  page = W.vWallBranch(D, top);
+  assert.ok(page.includes(`data-k="wl-way-${onSource}"`) && !page.includes(`data-k="wl-way-${onOwner}"`), 'a line of a source: only the change to its requirement is on its way');
+  assert.ok(page.includes(`data-k="wl-cut-${cutSource}"`) && !page.includes(`data-k="wl-cut-${cutOwner}"`), 'and only its cut is listed');
+  assert.match(page, /<div class="wl-h">On its way<span>1<\/span><\/div>/);
+  assert.match(page, /<div class="wl-h">Cut<span>1<\/span><\/div>/);
+  assert.match(page, /Why: receipts are out for now/, 'the cut keeps its reason');
+  assert.match(tile('source'), /<span class="wl-m wl-m-way">1 on its way<\/span>/, 'the tile counts the same change');
+  assert.ok(W.vWallBranch(D, D.nodes.get('2')).includes(`data-k="wl-way-${onSource}"`), 'the branch of requirement 2 still lists the change to it');
+
+  W.WL.origin = 'owner';
+  page = W.vWallBranch(D, top);
+  assert.ok(page.includes(`data-k="wl-way-${onOwner}"`) && !page.includes(`data-k="wl-way-${onSource}"`), 'your own words: only the change to its requirement is on its way');
+  assert.ok(page.includes(`data-k="wl-cut-${cutOwner}"`) && !page.includes(`data-k="wl-cut-${cutSource}"`), 'and only its cut is listed');
+  assert.match(page, /Why: the menu stays/, 'the cut keeps its reason');
+  assert.match(tile('owner'), /<span class="wl-m wl-m-way">1 on its way<\/span>/);
+  assert.doesNotMatch(W.vWallBranch(D, D.nodes.get('2')), /data-k="wl-way-/, 'a branch whose requirement the origin did not order shows no change on its way');
+
+  W.WL.origin = null;
+  page = W.vWallBranch(D, top);
+  assert.match(page, /<div class="wl-h">On its way<span>2<\/span><\/div>/, 'switched off, the list holds both again');
+  assert.match(tile(null), /<span class="wl-m wl-m-way">2 on their way<\/span>/);
+}));

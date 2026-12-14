@@ -74,6 +74,7 @@ const FIXED = {
   'sift.cmd': { def: null, type: 'command' },
   'sift.timeout': { def: 120, type: 'int', min: 1 },
   'surface.cmd': { def: null, type: 'command' },
+  description: { def: null, type: 'path' },
 };
 
 const ADDRESS = /[a-z][a-z0-9+.-]*:\/\/|\blocalhost:\d|\b\d{1,3}(?:\.\d{1,3}){3}\b/i;
@@ -92,6 +93,7 @@ const PATTERNS = [
   [/^checks\.[A-Za-z0-9_-]+\.cmd$/, {}],
   [/^checks\.[A-Za-z0-9_-]+\.heavy$/, { def: false, type: 'bool' }],
   [/^checks\.[A-Za-z0-9_-]+\.exclusive$/, { def: false, type: 'bool' }],
+  [/^checks\.[A-Za-z0-9_-]+\.ci$/, { def: false, type: 'bool' }],
   [/^checks\.[A-Za-z0-9_-]+\.retries$/, { def: 0, type: 'int' }],
   [/^checks\.[A-Za-z0-9_-]+\.timeout$/, { def: 1800, type: 'int' }],
   [/^checks\.[A-Za-z0-9_-]+\.when$/, { type: 'when' }],
@@ -169,6 +171,11 @@ export function parseValue(key, raw) {
     const bad = list.find((g) => g.startsWith('/') || g.endsWith('/') || g.split('/').includes('..'));
     if (bad) return { error: `${key} lists paths of the repository, from its top folder and with no slash at either end, such as tests/** or .gitlab-ci.yml: ${bad} is not one` };
     v = [...new Set(list)];
+  } else if (spec.type === 'path') {
+    const p = String(raw).trim();
+    if (!p || p === 'none') return { value: null };
+    if (p.startsWith('/') || /^[A-Za-z]:/.test(p) || p.endsWith('/') || p.split(/[\\/]/).includes('..') || p.includes('\\')) return { error: `${key} is the path of one file of the repository, from its top folder, with forward slashes and no slash at either end, such as docs/spec.md, or none` };
+    v = p;
   } else if (spec.type === 'markers') {
     const list = String(raw).split(/[\s,]+/).filter(Boolean);
     if (!list.length) return { value: null };
@@ -234,6 +241,7 @@ export class Config {
       cmd: this.get(`checks.${name}.cmd`),
       heavy: !!this.get(`checks.${name}.heavy`),
       exclusive: !!this.get(`checks.${name}.exclusive`),
+      ci: !!this.get(`checks.${name}.ci`),
       retries: this.get(`checks.${name}.retries`) ?? 0,
       timeout: this.get(`checks.${name}.timeout`) ?? 1800,
       outcomes: this.get(`checks.${name}.outcomes`) ?? null,
