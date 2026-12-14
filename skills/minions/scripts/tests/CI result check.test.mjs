@@ -1,0 +1,66 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { withEnv, script, git, commitFile } from './helpers.mjs';
+import { setup, settle } from './engine-kit.mjs';
+import { fakeCi, bareRemote } from './push-kit.mjs';
+
+// the check that reads a CI result, here a suite that writes its JUnit report from results.txt: each line is a test and its outcome
+function suite(e) {
+  return script(e, 'suite.mjs', `import fs from 'node:fs';
+const all = fs.readFileSync('results.txt', 'utf8').split('\\n').filter(Boolean).map((l) => { const at = l.lastIndexOf(' '); return { n: l.slice(0, at), o: l.slice(at + 1) }; });
+fs.mkdirSync('out', { recursive: true });
+fs.writeFileSync('out/junit.xml', '<testsuite name="s">' + all.map((c) => '<testcase classname="s" name="' + c.n + '">' + (c.o === 'failed' ? '<failure/>' : '') + '</testcase>').join('') + '</testsuite>');
+process.exitCode = all.some((c) => c.o === 'failed') ? 1 : 0;
+`);
+}
+
+function board(e, results) {
+  setup(e);
+  bareRemote(e);
+  const ci = fakeCi(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  e.ok(['set', 'checks.full.cmd', suite(e), '--words', 'the whole suite']);
+  e.ok(['set', 'checks.full.outcomes', 'junit out/junit.xml', '--words', 'w']);
+  commitFile(e.dir, '.gitignore', 'out/\n', 'reports stay out of git');
+  commitFile(e.dir, 'results.txt', `${results.join('\n')}\n`, 'results');
+  return ci;
+}
+
+async function landTax(e, env) {
+  const no = e.ok(['add', '--tag', 'feature:work', 'invoices show the tax', '--c', '[run:full] the tax is in the invoice', '--area', 'a', '--words', 'w']).match(/^(\d+) /m)[1];
+  assert.match(e.ok(['_engine', '--once'], { env }), /dispatched/);
+  await settle(e);
+  e.ok(['_engine', '--once'], { env });
+  return no;
+}
+
+const fullRuns = (e) => e.events().filter((x) => x.do === 'run' && x.check === 'full');
+
+test('CI result: when the CI run of the pushed commit ends green, the check that reads it runs once for that commit, and the card waiting for it closes', withEnv({}, async (e) => {
+  const ci = board(e, ['tax passed']);
+  const no = await landTax(e, ci.env);
+  const at = git(e.dir, 'rev-parse', 'HEAD');
+  assert.equal(e.json(['show', no]).column, 'checking', 'the card waits for the run of the check that reads the CI result');
+  ci.run(at, 11, 'success', [{ name: 'test (ubuntu-latest, 22, 1/3)', conclusion: 'success' }]);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${at.slice(0, 7)} on origin/next is green`));
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`check full at ${at.slice(0, 7)}, after its CI run ended green: green \\(R\\d+\\)`));
+  assert.equal(e.json(['show', no]).column, 'done', 'the run closes the card, with no lead call');
+  assert.deepEqual(fullRuns(e).map((r) => [r.commit, r.where, r.exit]), [[at, 'target', 0]]);
+  e.ok(['_engine', '--once'], { env: ci.env });
+  e.ok(['_engine', '--once'], { env: ci.env });
+  assert.equal(fullRuns(e).length, 1, 'the check that reads the result runs once for that commit');
+}));
+
+test('CI result: when the CI run of the pushed commit ends red, the check that reads it runs once for that commit too, and the red tests file their cards from the CI run as before', withEnv({}, async (e) => {
+  const ci = board(e, ['tax failed']);
+  await landTax(e, ci.env);
+  const at = git(e.dir, 'rev-parse', 'HEAD');
+  ci.red(at, 21, ['test (ubuntu-latest, 22, 1/3)'], ['tax']);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${at.slice(0, 7)} on origin/next is red: filed card \\d+: CI fails on next`));
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`check full at ${at.slice(0, 7)}, after its CI run ended red: red \\(R\\d+\\)`));
+  assert.deepEqual(fullRuns(e).map((r) => [r.commit, r.exit]), [[at, 1]]);
+  assert.equal(e.json(['list', 'cards']).cards.filter((c) => /^CI fails/.test(c.title)).length, 1, 'one defect from the CI run, not one more from the check');
+  e.ok(['_engine', '--once'], { env: ci.env });
+  assert.equal(fullRuns(e).length, 1, 'the check that reads the result runs once for that commit');
+}));

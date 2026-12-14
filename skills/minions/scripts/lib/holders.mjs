@@ -9,6 +9,8 @@ import { cardCalls, planningSession, settleThings } from './settle.mjs';
 import { namedOf, stuckCalls } from './calls.mjs';
 import { clockMs } from './clock.mjs';
 import { ciHoldOf } from './pushes.mjs';
+import { ciCheckOwed } from './gates.mjs';
+import { short } from './util.mjs';
 
 export const HELD_COLUMNS = ['ideas', 'considering', 'ready', 'doing', 'checking'];
 
@@ -259,6 +261,8 @@ export class Holders {
     if (check === 'full') {
       const ci = ciHoldOf(this.ctx, card.repo ?? null, card.landed?.commit);
       if (ci) return held(ci);
+      const owed = ciCheckOwed(this.b, card.repo ?? null);
+      if (owed && (!card.landed?.commit || this.b.contains(card.repo ?? null, card.landed.commit, owed.commit))) return held(`the run of ${check} that reads the CI result of ${short(owed.commit)}, which the engine makes next`);
       const open = this.b.openWaits(card);
       return open.length ? this.all(open.map((c) => this.behindCard(c))) : none(`a green run of full on ${target}`);
     }
