@@ -844,7 +844,7 @@ const wlPer = (n) => (n && n.periods ? n.periods[WL.period] : { secs: 0, grownSe
 const wlCard = (D, no) => { const c = D.wall.cards[no]; if (c) return c; const p = D.plan.get(String(no)); return { title: (D.st.titles || {})[no] || '', plain: p ? p.plain || null : null, column: p ? p.column : null, kind: p ? p.kind : null }; };
 const wlLine = (D, no) => { const c = wlCard(D, no); return c.plain || c.title || ''; };
 const wlName = (n) => n.title || '';
-const wlReqs = (n) => { if (WL.origin && n.byOrigin) { const o = n.byOrigin[WL.origin] || {}; return { done: o.done || 0, total: o.total || 0 }; } const r = n.requirements || {}; return { done: n.delivered || 0, total: (r.test || 0) + (r.tick || 0) + (r.noTest || 0) + (r.reprove || 0) + (r.open || 0) }; };
+const wlReqs = (n) => { if (WL.origin && n.byOrigin) { const o = n.byOrigin[WL.origin] || {}; return { done: o.done || 0, total: o.total || 0 }; } const r = n.requirements || {}; return { done: n.delivered || 0, total: (r.test || 0) + (r.tick || 0) + (r.noTest || 0) + (r.reprove || 0) + (r.notMet || 0) + (r.open || 0) }; };
 const wlShown = (n) => !WL.origin || n.no === 'none' || wlReqs(n).total > 0;
 const wlAge = (at) => { const d = Math.floor((Date.now() - Date.parse(at)) / 86400000); return d >= 1 ? wlN(d, 'day') : 'today'; };
 const WL_OUT = { source: ['source line not decided', 'source lines not decided'], words: ['line of your words not decided', 'lines of your words not decided'], test: ['test nobody describes', 'tests nobody describes'], surface: ['thing the product shows that nobody describes', 'things the product shows that nobody describes'], code: ['file nobody claims', 'files nobody claims'] };
@@ -871,7 +871,7 @@ function wlTile(n, flag) {
   const place = ((S.M.st.wall || {}).places || {})[String(n.no)];
   const live = place ? new Set(place.live.map((x) => x.agent)).size : (n.atWork || []).length, wait = n.waiting || 0, red = p.red;
   const none = n.no === 'none', q = wlReqs(n);
-  const kind = none ? 'none' : !q.done ? 'todo' : q.done === q.total ? 'done' : 'part';
+  const kind = none ? 'none' : !q.done && !n.notMet ? 'todo' : q.done === q.total ? 'done' : 'part';
   const count = none ? wlN(n.cards || 0, 'card') : kind === 'todo' ? 'not started' : kind === 'done' ? 'done' : q.done + ' of ' + q.total;
   const way = wlWayOn(place).filter(wlKeep).length, out = wlOutN(place && place.outside);
   const marks = [wait ? [wait + ' ' + (wait === 1 ? 'waits' : 'wait') + ' on you', 'wl-m-wait'] : null, live ? [live + ' at work', 'wl-m-live'] : null, red ? [red + ' red', 'wl-m-red'] : null,
@@ -1031,7 +1031,8 @@ function wlCut(P) {
   const row = (x) => '<div class="wl-row" data-k="wl-cut-' + esc(x.label) + '"><b>' + esc(x.label) + '</b><span class="wl-chip">' + esc(KIND[x.kind] || x.kind) + '</span><span class="wl-row-t">' + esc(x.what) + '</span>' + (x.why ? '<span class="wl-row-x">Why: ' + esc(x.why) + '</span>' : '<span class="wl-row-x">No reason recorded</span>') + (x.words ? '<span class="wl-row-x">Your words: "' + esc(x.words) + '"</span>' : x.by ? '<span class="wl-row-x">By ' + esc(x.by === 'owner' ? 'you' : x.by) + '</span>' : '') + '</div>';
   return '<section class="wl-sec" data-k="wl-cut"><div class="wl-h">Cut<span>' + n + '</span></div>' + rows.slice(0, 5).map(row).join('') + (rows.length > 5 ? (WL.open.cut ? rows.slice(5).map(row).join('') : '') + wlFold('cut', WL.open.cut ? 'Fewer' : (n - 5) + ' more') : '') + '</section>';
 }
-const wlProof = (q) => q.notMet ? ['unmet', 'not met: a test of its own failed or is gone'] : q.proof === 'test' ? ['test', 'a test of its own passed'] : q.proof === 'tick' ? ['tick', 'your tick'] : q.proof === 'noTest' ? ['', 'no test of its own'] : q.proof === 'reprove' ? ['reprove', 'to prove again' + (q.since ? ' since ' + q.since : '')] : q.proof === null ? ['', 'it holds other requirements'] : ['', 'not delivered yet'];
+const wlUnmet = (list) => 'not met: ' + list.map((x) => x.tests.map((t) => '“' + t.name + '” ' + (t.outcome === 'failed' ? 'failed' : 'is gone')).join(', ') + ' in ' + x.run).join('; ');
+const wlProof = (q) => q.notMet ? ['unmet', wlUnmet(q.notMet)] : q.proof === 'test' ? ['test', 'a test of its own passed'] : q.proof === 'tick' ? ['tick', 'your tick'] : q.proof === 'noTest' ? ['', 'no test of its own'] : q.proof === 'reprove' ? ['reprove', 'to prove again' + (q.since ? ' since ' + q.since : '')] : q.proof === null ? ['', 'it holds other requirements'] : ['', 'not delivered yet'];
 // why a requirement is there: the line of a source that ordered it, the owner's sentence, the question he answered when his yes was short, or the product as it was
 function wlReason(o) {
   if (!o) return { reason: '', origin: '' };
@@ -1138,7 +1139,7 @@ function wlSheet(D, what) {
     const where = h && String(h.top) === arg ? 'A top branch of the tree' : h && String(h.sub) === arg ? 'A branch under ' + h.top : h ? 'Under ' + (h.sub ? h.sub + ', in the branch of ' + h.top : 'the branch ' + h.top) + (h.by === 'sifted' ? ', placed by the decision model' : h.by === 'hand' ? ', placed by hand' : '') : 'No place in the tree yet';
     return '<div class="wl-d" data-k="wl-d-card"><div class="wl-kind">' + esc(c.kind === 'requirement' ? 'Requirement ' + arg : 'Card ' + arg) + '</div><div class="wl-big">' + esc(c.plain || c.title) + '</div>' +
       (c.plain && c.title ? '<p class="wl-sub">For agents: ' + esc(c.title) + '</p>' : '') +
-      (c.column ? '<p>State: ' + esc(c.column) + '</p>' : '') + (c.by ? '<p>Filed by ' + esc(c.by) + (c.at ? ', ' + esc(wlWhen(c.at)) : '') + ((c.from || []).length ? ', from ' + c.from.join(', ') : '') + (c.grown ? '; it grew from other work' : '; you ordered it') + '</p>' : '') +
+      (c.column ? '<p>State: ' + esc(c.notMet ? 'in force, not met' : c.column) + '</p>' : '') + (c.by ? '<p>Filed by ' + esc(c.by) + (c.at ? ', ' + esc(wlWhen(c.at)) : '') + ((c.from || []).length ? ', from ' + c.from.join(', ') : '') + (c.grown ? '; it grew from other work' : '; you ordered it') + '</p>' : '') +
       '<p>' + esc(where) + '</p>' + wlEarlier(D, arg) + (c.kind === 'requirement' ? wlReq(D, c) : '') + (fam.length ? '<div class="wl-h" style="margin-top:12px" data-k="wl-d-family">What grew from it<span>' + fam.length + '</span></div>' + fam.slice(0, WL_FAMILY).join('') + (fam.length > WL_FAMILY ? (WL.open['fam:' + arg] ? fam.slice(WL_FAMILY).join('') : '') + wlFold('fam:' + arg, WL.open['fam:' + arg] ? 'Fewer' : (fam.length - WL_FAMILY) + ' more') : '') : '') +
       (WL.docs[arg] && WL.docs[arg].data ? wlFold('doc:' + arg, 'Document') + (WL.open['doc:' + arg] ? '<div class="md" data-k="wl-d-doc">' + mdHtml(WL.docs[arg].data) + '</div>' : '') : '') +
       '<button type="button" class="wl-line" data-act="wlsheet" data-arg="impact:' + esc(arg) + '" data-k="wl-d-impact-go"><span>What served it, and what a change would touch</span><span class="wl-go-i" aria-hidden="true">›</span></button>' +

@@ -8,7 +8,7 @@ import { git, remoteGit, head, revParse, topLevel, gitDir, commonDir, mainChecko
 import { containersHolding, dockerSync, removeDevContainers, removeDevImages } from './containers.mjs';
 import { runCommand, CUT_OFF, notRunOf, containerNote } from './runs.mjs';
 import { failuresOf } from './failures.mjs';
-import { runProbe, runProbes, runWaitingProbes, showsFault, unrunText, noteRepairs } from './probes.mjs';
+import { runProbe, runProbes, runWaitingProbes, showsFault, unrunText, cannotLook, noteRepairs } from './probes.mjs';
 import { namedGroups, checkGroup, groupVerdicts, redText, waitText as namedWaitText, ofCard } from './named.mjs';
 import { twinEntries, withdrawnTwins, reportTwinLines, proveTwins, keptTwins, runTwin, settleTwins, twinKey, afterLanding } from './twins.mjs';
 import { fileCards, addExhibit, cardLine, refuseNewTag, refuseClosedTags, plainRefusal, CLASSES, KINDS, KINDS_TEXT, notWorked, notToWorker, NEED_RE, RESULTS, linkRefs, linkTokens, listLinkFix, docProblem, normDoc } from './cmd-board.mjs';
@@ -25,7 +25,7 @@ import { tagsOf } from './tags.mjs';
 import { sortRedTests, redTests, fileTestCards, checkCardNeeded, probeBacking, backingCards, unnamedLine } from './backing.mjs';
 import { refuseHeld } from './door.mjs';
 import { notIntegratedLine } from './health.mjs';
-import { fold, isProposal, carriedText, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, guardText, cardsPhrase, changeCards, FIX_PRIORITY } from './state.mjs';
+import { fold, isProposal, carriedText, twoCarriersText, takenSince, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, guardText, cardsPhrase, changeCards, FIX_PRIORITY } from './state.mjs';
 import { forceText, rewriteLines, tellReadAgain, readingAgainKeys } from './changes.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
@@ -235,11 +235,11 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
   if (!here && bring == null) bring = !!b.config.get('dispatch.bring');
   const retryForce = () => ctx.retry('--force', { drop: ['force'] });
   for (const c of cards) {
+    if (c.carried) throw new Refusal(`card ${c.no} is ${carriedText(c)}: no batch takes it while it is carried${twoCarriersText(b, c) ? `, and ${twoCarriersText(b, c)}` : ''}`, ctx.cmd(`carry ${c.no} --off --why "…"`));
     const col = b.column(c);
     if (notWorked(b, c)) throw new Refusal(notWorked(b, c), c.for === 'owner' ? ctx.cmd(`tick ${c.no} --words "…"`) : ctx.cmd(`add "<a task cut from it>" --from ${c.no}`));
     if (col === 'considering' && c.accepted) throw new Refusal(`card ${c.no} is out of Ready while it is analysed: nobody works it until it is back in Ready`, ctx.cmd(`consider ${c.no} --back`));
     if (col === 'ideas' || col === 'considering') throw new Refusal(`card ${c.no} waits in ${col}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "<the owner's exact words>"`));
-    if (c.carried && col === 'doing') throw new Refusal(`card ${c.no} is ${carriedText(c)}: no batch takes it while it is carried`, ctx.cmd(`carry ${c.no} --off --why "…"`));
     if (col !== 'ready') throw new Refusal(`card ${c.no} is ${col}, not ready`, ctx.cmd(`show ${c.no}`));
     if (b.waitsForRelease(c)) throw new Refusal(`card ${c.no} waits for the release: a probe reads ${CHANGELOG}, and a batch may not edit that file`, ctx.cmd(`show ${c.no}`));
     const bl = b.dispatchBlockers(c);
@@ -316,7 +316,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
     const rules = b.decisionsFor('worker', cards);
     const built = { decisions: [...rules.boundaries, ...rules.rules].map((d) => d.id), defaults: b.defaultsFor(cards).map((q) => q.id) };
     return { do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), prior: priorOf(cards), worker: w, model: model ?? undefined, repo: repo ?? undefined, branch, base, worktree, machine: b.mode === 'shared' && worktree ? machineName(ctx.env) : undefined, here: !!here, bring: bring || undefined, on: on?.id, on_tip: on?.tip ?? undefined, built, result: result === 'merge' ? undefined : result, copy_of: copyOf ?? undefined, carrier: carrier ?? undefined };
-  }]);
+  }], undefined, { check: (events) => refuseTakenSince(ctx, b, events, cards) });
   ensureDir(ctx.local('inbox'));
   const batch = ctx.board().batches.get(ev.id);
   for (const c of cards) {
@@ -327,6 +327,15 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
   else if (t?.unfetched) lines.push(`git could not fetch ${b.branchOf(repo)} from ${t.remote} (${t.unfetched}): B${batch.no} starts from ${t.name} as fetched before, at ${short(t.tip)}`);
   if (batch.worktree) lines.push(...probesBefore(ctx, batch));
   return { batch, lines };
+}
+
+// the checks above read the board before the fetch of the target; a carry or a batch another process recorded meanwhile refuses the batch here, under the record's lock
+function refuseTakenSince(ctx, b, events, cards) {
+  const [x] = takenSince(events, b.n, cards.map((c) => c.id));
+  if (!x) return;
+  const no = b.cards.get(x.card)?.no ?? '?';
+  if (x.carrier) throw new Refusal(`card ${no} was carried outside a batch by ${x.carrier} while this batch was being made: no batch takes it while it is carried; nothing is recorded`, ctx.cmd(`carry ${no} --off --why "…"`));
+  throw new Refusal(`card ${no} was given to B${x.batch} while this batch was being made; nothing is recorded`, ctx.cmd(`show B${x.batch}`));
 }
 
 function onBranch(ctx, repoDir, on) {
@@ -970,8 +979,8 @@ function reportBatch(ctx, batch, data) {
       const p = ctx.board().probes.get(pid);
       if (!p || p.retired || swapped.has(p.id) || later.some((x) => x.probe.id === p.id)) continue;
       const r = runProbe(ctx, p, wt, { expect: 'pass', where: 'batch', batch: batch.id });
-      if (notRunOf(r)) {
-        lines.push(`B${batch.no} waits: P${p.no} not run, ${containerNote(r) ?? 'stopped at its time limit twice'} (R${r.no}); the check runs again at the next landing. Your part is done.`);
+      if (heldProbe(r)) {
+        lines.push(`B${batch.no} waits: P${p.no} not run, ${notRunWhy(r)} (R${r.no}); the check runs again at the next landing. Your part is done.`);
         return { lines, batch: ctx.board().batches.get(batch.id) };
       }
       if (r.exit !== 0 || r.tampered) {
@@ -1059,9 +1068,13 @@ function verifyLanding(ctx, batch, dir, how = {}) {
   return whileChecking(ctx, () => runLandingChecks(ctx, batch, dir, how));
 }
 
-// a check or a probe its time limit stopped twice, or a probe whose dev container waits for a paused board's start or could not be brought up, did not run: the landing waits on it, and nothing is sent back to the worker
+// a probe that should pass did not run when its time limit stopped it twice, its dev container kept it from running, or it could not look: the work waits on it, and nothing is sent back
+const heldProbe = (r) => notRunOf(r) || cannotLook(r);
+const notRunWhy = (r) => containerNote(r) ?? (r.exit === CUT_OFF ? 'stopped at its time limit twice' : unrunText(r));
+
+// a check its time limit stopped twice, or a probe held as not run, did not run: the landing waits on it, and nothing is sent back to the worker
 function heldText(v, target) {
-  return `${v.held.name} not run, ${containerNote(v.held.run) ?? 'stopped at its time limit twice'} (R${v.held.run.no}); ${target} was not touched`;
+  return `${v.held.name} not run, ${notRunWhy(v.held.run)} (R${v.held.run.no}); ${target} was not touched`;
 }
 
 // a check red on the target by itself is known: what the target fails by itself charges nobody and holds no landing, except the landing of the batch that carries its fix;
@@ -1153,7 +1166,7 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
   const { mine, guards, twins } = probesPlan(ctx.root, ctx.board(), members, repo, { skipOwn, returning });
   out.probes.total = mine.length + guards.length;
   for (const [k, r] of runProbes(ctx, mine, dir, { where, ...of }).entries()) {
-    if (notRunOf(r)) return holdOn(`P${mine[k].no}`, r);
+    if (heldProbe(r)) return holdOn(`P${mine[k].no}`, r);
     if (r.exit !== 0 || r.tampered) {
       out.red = { kind: 'probe', run: r, text: `P${mine[k].no} still fails after the merge`, detail: `P${mine[k].no}` };
       return out;
@@ -1182,7 +1195,7 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
     i += runs.length;
     out.probes.green += runs.filter((x) => x.exit === 0 && !x.tampered).length;
     if (r.exit === 0 && !r.tampered) continue;
-    if (notRunOf(r)) return holdOn(`P${p.no}`, r);
+    if (heldProbe(r)) return holdOn(`P${p.no}`, r);
     const red = settle([{ key: `probe:${p.id}`, item: { probe: p.id }, red: { kind: 'guard', run: r, text: `P${p.no} (${guardText(ctx.board().guardedCards(p))}) fails after this change`, detail: `P${p.no}` } }]);
     if (red) {
       out.red = red;
@@ -1194,7 +1207,7 @@ function runLandingChecks(ctx, batch, dir, { where = 'landing', skipOwn = false,
     if (t.unproven) continue;
     const r = runTwin(ctx, x, t, dir, where, of);
     out.probes.total++;
-    if (notRunOf(r)) return holdOn(`the twin of P${old}`, r);
+    if (heldProbe(r)) return holdOn(`the twin of P${old}`, r);
     if (r.exit !== 0 || r.tampered) {
       out.red = { kind: 'probe', run: r, text: `the twin of P${old} fails after the merge`, detail: `the twin of P${old}` };
       return out;
@@ -1851,8 +1864,8 @@ function landedTipProbes(ctx, batch, later) {
     }
     const target = b.branchOf(c.repo ?? null);
     const r = runProbe(ctx, p, dir, { expect: 'pass', where: 'target' });
-    if (notRunOf(r)) {
-      lines.push(`P${p.no} of card ${c.no} not run on ${target}: ${containerNote(r) ?? 'stopped at its time limit twice'} (R${r.no}); card ${c.no} stays in checking until it passes`);
+    if (heldProbe(r)) {
+      lines.push(`P${p.no} of card ${c.no} not run on ${target}: ${notRunWhy(r)} (R${r.no}); card ${c.no} stays in checking until it passes`);
       continue;
     }
     if (r.exit === 0 && !r.tampered) {
