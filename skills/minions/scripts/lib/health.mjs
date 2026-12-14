@@ -14,6 +14,7 @@ import { pushHealth } from './pushes.mjs';
 import { recordHealth } from './sync.mjs';
 import { median, plural, short, realpath, cut, Refusal, processCache } from './util.mjs';
 import { siftStats } from './sift.mjs';
+import { worksInOwnFolder } from './ownfolder.mjs';
 import { CHANGELOG, versionOf } from './changelog.mjs';
 import { ruleCost, ruleCostLines, ruleCostText } from './rulecost.mjs';
 
@@ -39,8 +40,9 @@ export function sideWork(ctx, { since = null } = {}) {
   const b = ctx.board();
   const dir = ctx.repoDir(null, { quiet: true });
   const from = since ?? b.init?.commit;
+  if (!dir || !from || worksInOwnFolder(ctx)) return { count: 0, commits: [] };
   const tip = targetTip(ctx);
-  if (!dir || !from || !tip) return { count: 0, commits: [] };
+  if (!tip) return { count: 0, commits: [] };
   const brought = batchCommits(b, dir);
   const recRel = recordRel(ctx);
   const folder = boardFolder(ctx);

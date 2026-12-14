@@ -383,6 +383,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     } else if (x.busy?.kind === 'hook' && x.busy.n > (x.reports[x.reports.length - 1]?.n ?? 0)) add(`B${x.no} waits: the repository's commit hook refused its landing: ${cut(x.busy.detail ?? '', 200)}`, `${m} land B${x.no}`, { owner: true, engine: false });
     else if (x.busy && x.busy.n > (x.reports[x.reports.length - 1]?.n ?? 0)) add(`B${x.no} waits: uncommitted changes in the checkout of ${b.branchOf(x.repo ?? null)} block its landing`, `${m} land B${x.no}`, { engine: false });
     else if (landsAfter(ctx, x)) add(`B${x.no} ${heldText(ctx, x)}`, `${m} show B${landsAfter(ctx, x).batch.no}`, { engine: true });
+    else if (x.own) add(`B${x.no} is reported and finishes by its report`, `${m} land B${x.no}`, { engine: true });
     else add(`B${x.no} is reported and ready to land`, `${m} land B${x.no}`, { engine: b.config.get('land.auto') && !b.deliversPr(x.repo ?? null) });
   }
   for (const x of b.batches.values()) {
