@@ -6,7 +6,18 @@ import { withEnv, commitFile, script, makeRepo, parts, boardOf, until, oneLocalD
 import { makeServer, listenFree, Changes, PAGE_FILE, FONTS_DIR } from '../lib/server.mjs';
 import { HUB_PAGE } from '../lib/hub.mjs';
 
+// the page names the board's command with the PATH this test's own processes get, which starts with the board's shim: page and board must name it alike
 async function serve(e, fn) {
+  const shell = process.env.PATH;
+  process.env.PATH = e.env().PATH;
+  try {
+    await servePage(e, fn);
+  } finally {
+    process.env.PATH = shell;
+  }
+}
+
+async function servePage(e, fn) {
   const { server, token } = makeServer(e.dir);
   const port = await listenFree(server, '127.0.0.1', 0);
   const base = `http://127.0.0.1:${port}/`;
