@@ -286,6 +286,11 @@ export function settleSituation(ctx, lead) {
   const things = consoleThings(ctx);
   const t = thingOf(things, lead);
   const cards = t ? t.cards.filter((c) => !t.group || leadCards(lead).includes(c.id)) : b.cardsOf(lead.cards ?? []);
+  // an ideas call is about the ideas it names: the other ideas still in Ideas are not what it was raised for, so once none of its own waits it is over
+  if (t?.kind === 'ideas' && !cards.length) {
+    const named = b.cardsOf(leadCards(lead));
+    return { cards: named, gone: true, text: named.length ? `None of the ideas this call was raised for waits for a word any more (${nos(named)}), so what it was raised for no longer waits on the board.` : 'What this call was raised for no longer waits on the board.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
+  }
   if (!t) return { cards, gone: true, text: `What this call was raised for no longer waits on the board.`, moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
   const plainOf = (c) => `${c.no} ${c.title}${holdsRelease(b, c) ? ` (a confirmed blocker of ${b.label(c.from)}: it holds the release)` : ''}${c.plain ? `: ${c.plain.replace(/[.!?]+$/, '')}` : ''}`;
   const heard = t.answer ? ` The owner answered Q${t.answer.no} about it: "${cut(t.answer.answer.text, 300)}"; act on what he said.` : '';

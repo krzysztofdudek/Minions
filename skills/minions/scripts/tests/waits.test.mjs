@@ -102,6 +102,42 @@ test('The brief of such a call and the tool\'s answer to its close move say the 
   assert.equal(answer, `L1 closed: ${said.replace(/^W/, 'w').replace(/\.$/, '')} · it no longer waits`);
 }));
 
+test('A lead call on ideas whose named cards have all left Ideas is seen as ended: its brief says so and it closes with its note, not counted as failed and with no record to write', withEnv({}, async (e) => {
+  setup(e);
+  lead(e, 'process.exit(0)\n');
+  e.ok(['add', '--tag', 'feature:work', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
+  e.ok(['add', 'a defect in it', '--kind', 'defect', '--c', 'it works', '--caused-by', '1', '--plain', 'You would find things sooner.']);
+  tick(e);
+  await settle(e);
+  assert.equal(e.json(['show', 'L1']).state, 'open');
+  e.ok(['add', 'another defect in it', '--kind', 'defect', '--c', 'it works', '--caused-by', '1', '--plain', 'You would wait less.']);
+  e.ok(['accept', '2', '--words', 'take it']);
+  const brief = e.ok(['brief', 'L1']);
+  assert.match(brief, /^None of the ideas this call was raised for waits for a word any more \(2\), so what it was raised for no longer waits on the board\.$/m);
+  assert.match(brief, /^minions lead L1 --note "<what you decided and why, one line>"$/m);
+  assert.match(brief, /^It closes as done, not as a failed call: what it was raised for no longer waits\.$/m);
+  assert.doesNotMatch(brief, /0 ideas/);
+  assert.match(e.ok(['lead', 'L1', '--note', 'it no longer waits']), /^L1 closed: none of the ideas this call was raised for waits for a word any more \(2\), so what it was raised for no longer waits on the board · it no longer waits$/m);
+  const shown = e.json(['show', 'L1']);
+  assert.deepEqual([shown.state, shown.failed, shown.made], ['closed', false, null]);
+  assert.equal(e.json(['health']).lead_calls.value, 0);
+}));
+
+test("The brief of an ideas call counts the ideas it names and says plainly when they are gone, never '0 ideas waits for a word: .'", withEnv({}, async (e) => {
+  setup(e);
+  lead(e, 'process.exit(0)\n');
+  e.ok(['add', '--tag', 'feature:work', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
+  e.ok(['add', 'a defect in it', '--kind', 'defect', '--c', 'it works', '--caused-by', '1', '--plain', 'You would find things sooner.']);
+  tick(e);
+  await settle(e);
+  e.ok(['add', 'another defect in it', '--kind', 'defect', '--c', 'it works', '--caused-by', '1', '--plain', 'You would wait less.']);
+  assert.match(e.ok(['brief', 'L1']), /^1 idea waits for a word: 2 a defect in it: You would find things sooner\.$/m, 'the idea the call names is counted; the other idea in Ideas is not');
+  e.ok(['accept', '2', '--words', 'take it']);
+  const gone = e.ok(['brief', 'L1']);
+  assert.match(gone, /^None of the ideas this call was raised for waits for a word any more \(2\), so what it was raised for no longer waits on the board\.$/m);
+  assert.doesNotMatch(gone, /0 ideas|for a word: \.$/m);
+}));
+
 test('the lead of a card in consideration that is about commissioned work is offered the move into Ready, and that move lets its call close', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', '--tag', 'feature:work', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
