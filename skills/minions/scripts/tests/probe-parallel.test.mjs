@@ -16,7 +16,7 @@ process.exit(fs.existsSync(\`broken-\${name}.txt\`) ? 3 : 0);
 `;
 
 // five cards whose probes pass once go.txt is in, landed in one batch; the probe of card 3 runs alone
-// pause is how long each probe holds, in milliseconds: the tests that check that probes overlap hold them for 3 s, the others need no overlap and hold none
+// pause is how long each probe holds, in milliseconds: 3 s where a test checks that probes overlap, half a second where it checks that they do not, so a run that starts them at once still shows
 function fiveGuarded(e, parallel, pause = 3000) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'land.parallel', String(parallel), '--words', 'probes at once']);
@@ -74,7 +74,7 @@ test('a landing starts its probes several at once, up to land.parallel, and a pr
 }));
 
 test('land.parallel 1 runs the probes of a landing one after another', withEnv({}, (e) => {
-  const at = spans(fiveGuarded(e, 1, 0));
+  const at = spans(fiveGuarded(e, 1, 500));
   const names = Object.keys(at);
   for (const a of names) for (const b of names) if (a !== b) assert.ok(!overlap(at[a], at[b]), `${a} and ${b} do not overlap`);
 }));
@@ -91,8 +91,8 @@ function guardedThenBroken(e, parallel, pause = 3000) {
 }
 
 test('probes run at once are recorded as one after another would be: the same runs in the same order, with their output and verdict, ending with the first red and its run once more on the target\'s tip', withEnv({}, (one) => withEnv({}, (many) => {
-  const a = guardedThenBroken(one, 1, 0);
-  const b = guardedThenBroken(many, 3, 0);
+  const a = guardedThenBroken(one, 1, 500);
+  const b = guardedThenBroken(many, 3, 500);
   assert.match(a.out, /B2 back to you: P2 \(card 2: part 2\) fails after this change/);
   assert.match(b.out, /B2 back to you: P2 \(card 2: part 2\) fails after this change/);
   assert.deepEqual(a.runs.map((r) => [r.probe, r.exit, r.where]), [['p1', 0, 'landing'], ['p2', 3, 'landing'], ['p2', 0, 'target']]);
