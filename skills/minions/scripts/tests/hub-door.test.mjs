@@ -379,3 +379,26 @@ test('a hello on the door answers the machine\'s name, the tool\'s version and t
     await door.close();
   }
 }));
+
+test('an open hub page hears of a change in the queue of a resource, as of a change on a board', withEnv({ git: false }, async (e) => {
+  e.ok(['hub', 'resource', 'gpu', '--what', SENTENCE]);
+  e.ok(['hub', 'key', '--new']);
+  const key = settingsOf(e).hub.key;
+  const hub = await startHub(e, ['--door', '127.0.0.1', '--door-port', '0']);
+  let events = '';
+  const u = new URL('/events', hub.url);
+  const req = http.get({ host: u.hostname, port: u.port, path: u.pathname }, (res) => res.on('data', (d) => { events += d; }));
+  req.on('error', () => {});
+  try {
+    await until('the page is connected', () => events.includes('event: hello'));
+    await new Promise((d) => setTimeout(d, 2500));
+    assert.ok(!events.includes('event: change'), 'nothing changed yet');
+    assert.equal((await call(hub.door, '/peer/v1/resources/gpu/take', { method: 'POST', key, body: peer('vm1') })).json.state, 'granted');
+    await until('the page hears of the take', () => events.includes('event: change'), 15000);
+    const st = JSON.parse((await call(hub.url, '/state')).text);
+    assert.match(st.resources[0].line, /^gpu: used by B12 of ImageStudio on studio-vm/);
+  } finally {
+    req.destroy();
+    await stopByCommand(e, hub.child, ['hub', '--stop'], { cwd: e.base });
+  }
+}));

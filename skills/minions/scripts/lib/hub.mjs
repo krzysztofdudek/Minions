@@ -24,7 +24,7 @@ import { userDir, settingsFile, readSettings, machineName } from './machine.mjs'
 import { seatsView, machineCap, capSetting } from './seats.mjs';
 import { suitesView, suitesSetting, holderText, SUITES_DEFAULT } from './suites.mjs';
 import { RESOURCE_RE, resourcesOf, setResource } from './resources.mjs';
-import { useView, entryText } from './use.mjs';
+import { useView, entryText, resourcesFile } from './use.mjs';
 import { keyCmd, makeDoor, DOOR_PORT, resourceLines, hubKey } from './peers.mjs';
 import { patternsOf, expandPattern, matchDirs, findBoards, boardKey } from './boards.mjs';
 import { readJson, writeJson, nowIso, randomBase36, Refusal, UsageError, plural, pidAlive, samePath } from './util.mjs';
@@ -412,9 +412,17 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
   const fresh = () => {
     if (realMs() - lastScan >= scanEvery) scan();
   };
+  // the machine's queue of resources changes the page as a board does
+  const queueSig = () => {
+    try {
+      return String(fs.statSync(resourcesFile(env)).mtimeMs);
+    } catch {
+      return '';
+    }
+  };
   scan();
   sigs = signaturesOf(roots);
-  sig = [...sigs.values()].join('\n');
+  sig = [...sigs.values(), queueSig()].join('\n');
 
   const broadcast = (text) => {
     for (const res of clients) res.write(text);
@@ -422,7 +430,7 @@ export function makeHub({ env = process.env, token = randomBase36(24), id = rand
   const tick = () => {
     fresh();
     sigs = signaturesOf(roots);
-    const now = [...sigs.values()].join('\n');
+    const now = [...sigs.values(), queueSig()].join('\n');
     if (now === sig) return;
     sig = now;
     broadcast(`event: change\ndata: ${JSON.stringify({ boards: roots.length })}\n\n`);
