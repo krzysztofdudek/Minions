@@ -139,10 +139,11 @@ function containerFolders(box, start) {
   return { probes: at(box.probes), root: at(box.root), dir: at(box.dir) };
 }
 
-// the line a worker reads for a probe that passes in the dev container: no call to the container inside it, since a copy would make one again from inside,
-// and the checkout named by the shell's folder, which is the checkout where the container runs the line (the tool's own run sets $MINIONS_WS to it)
+// the line a worker reads for a probe that passes in the dev container: no call to the container inside it, since a copy would make one again from inside.
+// The checkout is named by $MINIONS_WS, which the line sets first from the shell's folder, as the tool's own run does: a move later in the line would change $PWD
 export function commandInContainer(box, template) {
-  return substitute(template, containerFolders(box, '$PWD'));
+  const cmd = substitute(template, containerFolders(box, '$MINIONS_WS'));
+  return cmd.includes('$MINIONS_WS') ? `export MINIONS_WS="$PWD"; ${cmd}` : cmd;
 }
 
 export function containerCommand(box, template, env = {}, timeout, tag = randomBase36(12)) {
