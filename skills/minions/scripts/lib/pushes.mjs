@@ -361,9 +361,13 @@ function pushesToFollow(b, repo, branch) {
   return pushed.filter((p, i) => pushed.findIndex((q) => q.commit === p.commit) === i);
 }
 
-// 'ended' is not sealed: a run started again for the same commit is recorded as 'going', and it can still pass or fail
+// a commit is sealed by its last result: a run started again for it is recorded as 'going' (followCi), which unseals it, and it can still pass or fail
 function endedCommits(b, repo, branch) {
-  return new Set(b.events.filter((e) => e.do === 'ci' && (e.state === 'green' || e.state === 'red') && (e.repo ?? null) === (repo ?? null) && e.branch === branch).map((e) => e.commit));
+  const state = new Map();
+  for (const e of b.events) {
+    if (e.do === 'ci' && (e.repo ?? null) === (repo ?? null) && e.branch === branch) state.set(e.commit, e.state);
+  }
+  return new Set([...state].filter(([, s]) => s === 'green' || s === 'red').map(([commit]) => commit));
 }
 
 // Read from the record alone: followCi writes the CI's answers, and a read of the board never asks GitHub. A run that ended without a result, or a check that cannot run on this machine, holds nothing, as in heldBy; a run whose reads failed still holds, as the push waits for it.
@@ -381,6 +385,21 @@ export function ciHoldOf(ctx, repo, landing) {
   const tip = revParse(dir, `refs/heads/${b.branchOf(repo)}`);
   if (!tip || tip === last.commit || !b.contains(repo, landing, tip)) return null;
   return `the push of ${b.branchOf(repo)} at ${short(tip)} to ${where}, which carries its landing, waits for the CI run of ${short(last.commit)}`;
+}
+
+// a CI run over the commit that holds a landing, in progress or done (green or red), is the run that brings the card's full run: a lead call on that wait closes with its decision
+export function ciRunBrings(ctx, repo, landing) {
+  const b = ctx.board();
+  const branch = pushBranch(b, repo);
+  const last = branch && landing ? b.pushes.get(keyOf(repo)) : null;
+  if (!last || last.state !== 'pushed' || last.branch !== branch) return false;
+  const seen = b.events.findLast((e) => e.do === 'ci' && e.commit === last.commit && e.branch === branch && (e.repo ?? null) === (repo ?? null));
+  return !!seen && ['going', 'green', 'red'].includes(seen.state) && b.contains(repo, landing, last.commit);
+}
+
+// while a card waits for the full run that a commit carries, a run started again for that commit is seen; a concluded run is not asked about otherwise
+function fullRunWaitsOn(b, repo, commit) {
+  return [...b.cards.values()].some((c) => (c.repo ?? null) === (repo ?? null) && c.mark !== 'dropped' && !!c.landed?.commit && (c.criteria ?? []).some((x) => x.by === 'run' && x.check === 'full') && !b.isDone(c) && b.contains(repo, c.landed.commit, commit));
 }
 
 // the command's limit is per account, so the rounds of one engine share one allowance of questions a minute for each repository
@@ -408,6 +427,19 @@ export function followCi(ctx, repo) {
     record(push, { state: 'blind', said, ...(absent ? { absent: true } : {}) });
     return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} not followed: ${said}`;
   };
+  // a run started again for the last push is seen while a card waits for the full run that its commit brings: the commit is asked again once a minute, and a run that goes is recorded as going
+  const newest = b.pushes.get(keyOf(repo));
+  if (newest?.state === 'pushed' && newest.branch === branch && ended.has(newest.commit) && fullRunWaitsOn(b, repo, newest.commit)) {
+    const key = `${ctx.root}\0${keyOf(repo)}\0${newest.commit}`;
+    if ((!polledAt.has(key) || realMs() - polledAt.get(key) >= POLL_MS) && askedWithin(ctx.root, repo) < MOST_FOLLOWED) {
+      polledAt.set(key, realMs());
+      const ans = askCi(ctx, b, dir, newest);
+      if (ans.state === 'not answering' && !ans.ended) {
+        record(newest, { state: 'going', said: ans.said ?? undefined });
+        return `CI of ${short(newest.commit)} on ${newest.remote}/${newest.branch} runs again${ans.said ? `: ${ans.said}` : ''}`;
+      }
+    }
+  }
   const unread = [];
   for (const push of pushesToFollow(b, repo, branch)) {
     if (ended.has(push.commit)) break;

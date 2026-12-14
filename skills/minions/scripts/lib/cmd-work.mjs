@@ -28,6 +28,7 @@ import { readMessages, printMessage } from './agentlog.mjs';
 import { NEXT } from './store.mjs';
 import { splitId } from './ids.mjs';
 import { limitIn, knownLimits, creditOut, creditLine } from './credit.mjs';
+import { ciRunBrings } from './pushes.mjs';
 import { fold, waitCards } from './state.mjs';
 
 export function cmdKeep(ctx) {
@@ -429,6 +430,11 @@ function leavesWithOwner(b, lead, made) {
   return lead.situation === 'wait' && (lead.key?.startsWith('unshown:') || lead.key?.startsWith('unheld:')) && made?.kind_ === 'question' && made.to === 'owner' && !made.answer && waitCards(lead).some((id) => made.blocks.includes(id) || made.card === id);
 }
 
+// a card whose full run it waits for is brought by the CI run of the commit that holds its landing, in progress or done
+function fullRunBrought(ctx, b, w) {
+  return waitIds(w).map((id) => b.cards.get(id)).some((c) => !!c?.landed?.commit && (c.criteria ?? []).some((x) => x.by === 'run' && x.check === 'full') && ciRunBrings(ctx, c.repo ?? null, c.landed.commit));
+}
+
 // a call closes once its thing moved or something named holds it: an open question to the owner, or another open batch or card
 function refuseUnmoved(ctx, lead, made) {
   const b = ctx.board();
@@ -442,7 +448,7 @@ function refuseUnmoved(ctx, lead, made) {
     if (stuckWaits(b, q)) refuse(`Q${q.no}, the question it was raised for, is open, and its worker waits for the answer`, ctx.cmd(`answer Q${q.no} "…"`));
   } else if (lead.situation === 'wait') {
     const w = [...unheldWaits(ctx), ...unshownWaits(ctx)].find((x) => x.key === lead.key);
-    if (w && !mayStay(w) && !held(waitIds(w))) refuse(`${w.what}, as when it was raised${moves()}`, w.move);
+    if (w && !mayStay(w) && !held(waitIds(w)) && !fullRunBrought(ctx, b, w)) refuse(`${w.what}, as when it was raised${moves()}`, w.move);
   } else if (lead.situation === 'escalated') {
     const x = b.batches.get(lead.ref);
     if (escalates(b, x) && !x.takeovers.some((t) => t.n > lead.n) && !held([x.id, ...x.cards])) refuse(`B${x.no} stands where it was${moves()}`, ctx.cmd(`takeover B${x.no} --why "…"`));
