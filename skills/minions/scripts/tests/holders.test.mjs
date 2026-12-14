@@ -255,6 +255,38 @@ test('a lead call on a wait closes with --made naming an open card that holds it
   assert.deepEqual([e.json(['show', 'L1']).holds, e.json(['show', 'L1']).failed], ['1', false]);
 }));
 
+test('a lead call on a wait names only a question, a batch or a card in its finish line, refuses a decision as its close, and closes with a question to the owner about its defect', withEnv({}, async (e) => {
+  setup(e);
+  lead(e);
+  add(e, 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row');
+  const ctx = libCtx(e);
+  const card = cardOf(ctx.board(), 1);
+  ctx.append([{ do: 'lead.open', no: 1, situation: 'wait', ref: card.id, key: `unshown:${card.id}`, cards: [card.id] }]);
+  assert.match(e.ok(['brief', 'L1']), /^minions lead L1 --made <Q\|B\|card> --note "<what you decided and why, one line>"$/m);
+  const decided = e.ok(['decide', 'leave it for now', '--scope', 'card:1', '--by', 'lead']).match(/\bD\d+/)[0];
+  const refused = e.run(['lead', 'L1', '--made', decided, '--note', 'decided']);
+  assert.equal(refused.code, 1, 'a decision holds no wait');
+  assert.match(refused.all, /L1 cannot close yet/);
+  assert.match(refused.all, /Or close with --made <Q\|B\|card>/);
+  assert.equal(e.json(['show', 'L1']).state, 'open');
+  const asked = e.ok(['ask', 'Repair the search box before a test shows it?', '--context', 'No command shows the jump.', '--option', 'test first => a test comes first', '--option', 'now => it is repaired now', '--recommend', '1', '--because', 'it is safer', '--blocks', '1', '--by', 'lead']).match(/^Q(\d+) asked/m)[1];
+  e.ok(['lead', 'L1', '--made', `Q${asked}`, '--note', 'it asks the owner']);
+  assert.deepEqual([e.json(['show', 'L1']).state, e.json(['show', 'L1']).failed], ['closed', false]);
+}));
+
+test('a lead call on a wait closes with --made naming an open batch that holds it', withEnv({}, async (e) => {
+  setup(e);
+  lead(e);
+  add(e, 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row');
+  const other = add(e, 'the second card', '--c', '[run] it works');
+  const ctx = libCtx(e);
+  const card = cardOf(ctx.board(), 1);
+  ctx.append([{ do: 'lead.open', no: 1, situation: 'wait', ref: card.id, key: `unshown:${card.id}`, cards: [card.id] }]);
+  e.ok(['dispatch', other]);
+  e.ok(['lead', 'L1', '--made', 'B1', '--note', 'the batch holds it']);
+  assert.deepEqual([e.json(['show', 'L1']).state, e.json(['show', 'L1']).failed], ['closed', false]);
+}));
+
 // as a version of the tool did that sent the owner every defect a lead could not show
 function askedAsBefore(e) {
   add(e, 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row');
