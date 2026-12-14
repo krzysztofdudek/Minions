@@ -88,10 +88,12 @@ export function partlyLine(b, x) {
   return `${changeTitle(b, x)} · being changed, ${x.landed.length} of ${x.live.length} card${x.live.length === 1 ? '' : 's'} landed${x.finished ? '' : ', cutting not finished'} · in the product: ${x.landed.map(cardText).join(', ')}${left.length ? ` · waits for ${left.map((c) => c.no).join(' ')}` : ''}`;
 }
 
-// landed work with nothing behind it: a card that landed after the rule took hold, not released yet, with no agreed requirement that can back it
+// landed work with nothing behind it: a card that landed after the rule took hold, not released yet, with no agreed requirement that can back it;
+// a card under a change partly landed is named with that change, not here
 export function landedUnbackedWork(b, inScope = () => true) {
   if (!b.doorStart || !doorOn(b)) return [];
-  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && c.mark !== 'dropped' && !exempt(c) && c.landed && c.landed.n > b.doorStart.n && !c.released && inScope(c) && unbacked(b, c, { light: true })).sort(byNo);
+  const partly = new Set(partlyLanded(b, inScope).flatMap((x) => x.live.map((c) => c.id)));
+  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && c.mark !== 'dropped' && !exempt(c) && c.landed && c.landed.n > b.doorStart.n && !c.released && inScope(c) && !partly.has(c.id) && unbacked(b, c, { light: true })).sort(byNo);
 }
 
 // the entries of the two lists split by the ratchet: those a landing opened after the rule took hold hold the release, the older ones refuse nothing
