@@ -626,6 +626,16 @@ minions answer <Q> --take-back --note "…"
 - `--take-back --note "…"` (`--note` says why): the lead alone, on a question it asked him about a defect no command shows. Closes it without his answer and records no decision. Any other question is refused.
 - When the question had a default and the answer does not keep it, the tool prints the command to file a defect for what must be undone and holds the batches built under that default.
 
+#### `withdraw`
+
+Console, with no words of his. Withdraws an open question to the owner that nothing needs any more, with the reason: it leaves his list, and the cards it held are free of it. Nothing is answered and no decision of his is recorded. The engine withdraws such a question by itself and says why on its tick, once every card it holds stands under an agreed requirement, or an answer of his already decides what it asked. The question stays while a card still waits for his answer: a card whose worker stopped twice, a batch that came back after its last takeover, or a call that no lead decides, which the engine asks him about (no lead runner, or its leads ended without a decision).
+
+`minions withdraw <Q> --why "<why nothing needs his answer>"`
+
+- `--why`: the reason, in words a stranger can read on `show`. Required.
+- A question that is answered, already withdrawn, or asked to the lead or to someone outside is refused.
+- A withdrawal stays: reopening a card it held does not bring the question back.
+
 #### `later`
 
 His words (`--words "<his exact words>"`). Puts off an item that waits on him (a tick or an idea has no later and stays listed): a question, a pull request waiting for his merge (`B<n>`), a task of his own (its card number), a proposed pruning (`X<n>`) or, though the usage line leaves it out, a change that waits on him (`C<n>`: the lift of a pruning, or another change of what he gets). The item leaves what waits on him, but what it holds stays held. The latest word on an item wins.

@@ -629,6 +629,23 @@ export function questionReading(b, q, e = lastQuestionSift(b, q)) {
   return r ? { ...r, text: readingText(r), at: e.at, tokens: e.tokens } : null;
 }
 
+const decisionOfHis = (b, label) => {
+  const d = label ? b.findLabel?.(parseLabel(label)) : null;
+  return d && ownerSaid(d) && b.decisionInForce(d) ? d : null;
+};
+
+export function alreadyDecided(b, q) {
+  const e = lastQuestionSift(b, q);
+  if (!e) return null;
+  const a = e.answers ?? {};
+  const d = decisionOfHis(b, pointed(a.rule, CUT.rule)) ?? decisionOfHis(b, pointed(a.prior, CUT.prior));
+  if (d) return `his decision D${d.no} already answers it`;
+  const same = pointed(a.same, CUT.same);
+  const before = same ? b.findLabel?.(parseLabel(same)) : null;
+  if (before && before !== q && before.answer?.by === 'owner' && !before.answer.rewritten && !before.answer.takenBack) return `his answer to Q${before.no} already answers it`;
+  return null;
+}
+
 // the readings of the questions waiting on the owner: questions of one matter (asked as the same, or his on the same card and of the same kind) take the hardest reading among them
 export function waitingReadings(b, qs) {
   const read = new Map();

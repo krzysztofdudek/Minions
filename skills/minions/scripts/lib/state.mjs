@@ -2151,6 +2151,7 @@ export class Board {
     return this.m(`withdrawn:${q.id}`, () => {
       if (q.answer) return null;
       const held = this.heldAll(q);
+      if (q.withdrawn) return { cards: held.map((c) => c.no), why: q.withdrawn.why, final: true };
       if (this.allFinished(held)) return { cards: held.map((c) => c.no), why: `every card it holds (${held.map((c) => c.no).join(' ')}) is dropped or done` };
       return this.decidedOnCard(q) ?? this.decidedOnTag(q);
     });
@@ -4151,6 +4152,11 @@ const HANDLERS = {
       if (e.back) b.laters.delete(key);
       else b.laters.set(key, { until: e.until, n: e.n, at: e.at, by: e.by, words: e.words ?? null, put: true });
     }
+  },
+  withdraw(b, e) {
+    const q = b.questions.get(e.question);
+    if (!q || q.answer || q.withdrawn) return;
+    q.withdrawn = { why: e.why, by: e.by, n: e.n, at: e.at };
   },
   answer(b, e) {
     const q = b.questions.get(e.question);
