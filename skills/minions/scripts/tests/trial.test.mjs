@@ -42,7 +42,7 @@ test('a finding that does not block arrives shaped and waits in ideas; one that 
   const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   const pass = probeScript(e, 'pass.mjs', 'process.exit(0)\n');
   inbox(e, 'V1', { findings: [{ breaks: SAFE, plain: 'The owner would lose time.', title: 'a vague worry', why: 'maybe', blocks: false }] });
-  assert.match(e.run(['verdict', 'V1', '--code', codeOf(rv)]).all, /finding 1 \("a vague worry"\) has no \[run\] or \[see\] criterion; give it "criteria": .*, or a "probe" that fails now; nothing is recorded/);
+  assert.match(e.run(['verdict', 'V1', '--code', codeOf(rv)]).all, /finding 1 \("a vague worry"\) has no \[run\] or \[see\] criterion; give it "done": .*, or a "probe" that fails now; nothing is recorded/);
   inbox(e, 'V1', { findings: [
     { breaks: SAFE, plain: 'The owner would lose time.', title: 'a vague worry', why: 'maybe', blocks: false, done: ['[see] the worry is answered'] },
     { breaks: SAFE, plain: 'The owner would lose time.', title: 'with its own lines', blocks: false, done: ['[see] the wording is plain', '[owner] it reads right'] },
