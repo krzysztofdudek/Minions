@@ -8,6 +8,7 @@ import { topLevel, isAncestor, checkoutOf, forgetPlaces, readAgentMark } from '.
 import { quote, readJson, realpath, samePath, insidePath, Refusal, hasWords, processCache } from './util.mjs';
 import { parseLabel, KINDS, splitId } from './ids.mjs';
 import { machineName } from './machine.mjs';
+import { resourceNames } from './resources.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SCRIPT = path.resolve(HERE, '..', 'minions.mjs');
@@ -288,9 +289,14 @@ export class Ctx {
     return !!repo && !this.repoDir(repo, { quiet: true });
   }
 
-  reach() {
+  // a resource the machine names is added in reach(), never written to this file: a board that drops it must not take it from the others
+  boardReach() {
     const r = readJson(this.local('reach.json'), {});
     return Array.isArray(r.reach) ? r.reach.filter((x) => typeof x === 'string') : [];
+  }
+
+  reach() {
+    return [...new Set([...this.boardReach(), ...resourceNames(this.env)])].sort();
   }
 
   lacks(cards) {

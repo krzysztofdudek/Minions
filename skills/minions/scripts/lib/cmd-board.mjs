@@ -306,17 +306,17 @@ export function cmdRepo(ctx) {
 export function cmdReach(ctx) {
   const a = ctx.args;
   const file = ctx.local('reach.json');
-  const have = ctx.reach();
+  const own = ctx.boardReach();
   const drop = a.has('drop') ? needsList(ctx, a.all('drop')) : [];
   const add = needsList(ctx, a.pos);
   if (add.length || drop.length) {
-    const now = [...new Set([...have, ...add])].filter((x) => !drop.includes(x)).sort();
+    const now = [...new Set([...own, ...add])].filter((x) => !drop.includes(x)).sort();
     writeJson(file, { reach: now });
-    ctx.out(`this machine reaches: ${now.join(', ') || 'nothing named'}`);
-    return { reach: now };
   }
-  ctx.out(`this machine reaches: ${have.join(', ') || 'nothing named'}`);
-  return { reach: have };
+  const reach = ctx.reach();
+  ctx.out(`this machine reaches: ${reach.join(', ') || 'nothing named'}`);
+  for (const x of drop.filter((n) => reach.includes(n))) ctx.out(`${x} stays reached: this machine names it itself; ${ctx.m} hub resource ${x} --drop takes it away`);
+  return { reach };
 }
 
 export function cmdEngine(ctx) {
