@@ -80,6 +80,11 @@ function fakeGitHub(e) {
     runs(list) {
       write({ ...read(), runs: list });
     },
+    again(sha) {
+      const ci = read();
+      Object.assign(ci.runs.find((r) => r.headSha === sha), { status: 'in_progress', conclusion: '' });
+      write(ci);
+    },
     end(sha, conclusion, { jobs = [], log = '' } = {}) {
       const ci = read();
       const run = ci.runs.find((r) => r.headSha === sha);
@@ -224,6 +229,44 @@ test('push groups: a card waiting for a green run of full stays held by the CI r
   assert.equal(h.held, true, h.text);
   assert.equal(h.text, `the CI run of ${landed.slice(0, 7)} on origin/next, which carries its landing`);
   assert.deepEqual(h.waits, [], 'no lead is called for a card a run holds');
+}));
+
+test('push groups: a card waiting for a green run of full is held again by the CI run of next once a cancelled run of it is started again, and nobody holds it between the two', withEnv({}, async (e) => {
+  setup(e);
+  const gh = fakeGitHub(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  e.ok(['set', 'checks.full.cmd', 'node -e 0', '--words', 'the whole suite']);
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /pushed to origin\/next/);
+  const base = tip(e);
+  const no = await landWhole(e, 'make one', gh.env);
+  gh.end(base, 'success');
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`at ${tip(e).slice(0, 7)} pushed to origin/next`));
+  const landed = tip(e);
+
+  gh.end(landed, 'cancelled');
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`CI of ${landed.slice(0, 7)} on origin/next ended without a result: cancelled`));
+  let h = holderOf(e, no);
+  assert.equal(h.held, false, h.text);
+
+  gh.again(landed);
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`CI of ${landed.slice(0, 7)} on origin/next runs again`));
+  h = holderOf(e, no);
+  assert.equal(h.held, true, h.text);
+  assert.equal(h.text, `the CI run of ${landed.slice(0, 7)} on origin/next, which carries its landing`);
+  assert.deepEqual(h.waits, [], 'no lead is called for a card a run holds');
+  assert.match(e.ok(['health']), /CI running again/);
+  assert.doesNotMatch(e.ok(['_engine', '--once'], { env: gh.env }), /CI of/, 'said once');
+  assert.equal(of(e, 'ci').filter((c) => c.commit === landed).map((c) => c.state).join(), 'ended,going');
+
+  gh.end(landed, 'cancelled');
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /ended without a result: cancelled/);
+  assert.equal(holderOf(e, no).held, false);
+  gh.again(landed);
+  e.ok(['_engine', '--once'], { env: gh.env });
+  gh.end(landed, 'success');
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /is green/);
+  assert.equal(holderOf(e, no).held, false);
 }));
 
 test('push groups: a check that cannot run on this machine holds nothing: a card waiting for a green run of full is nobody\'s, and a lead is called for it', withEnv({}, async (e) => {
