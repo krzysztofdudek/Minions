@@ -53,7 +53,7 @@ Anyone. Prints one line for each item of one kind. With no kind it lists cards.
 
 `minions list [cards|batches|runs|probes|reviews|decisions|prunings|changes|questions|agents|tags|areas|refs|sources] [--column <c>] [--area <a>] [--tag <t>] [--family <f>] [--from <card>] [--all]`
 
-- `cards`: each card with its number, class, title and column, `(blocked)` when it waits on another, and for a requirement its stage (`proposed`, `agreed`, `stale`, `delivered` or `pruned`). Use it to find a card's number or what stands in a column.
+- `cards`: each card with its number, its priority when it has one, class, title and column, `(blocked)` when it waits on another, and for a requirement its stage (`proposed`, `agreed`, `stale`, `delivered` or `pruned`). Use it to find a card's number or what stands in a column.
 - `batches`: each batch with its state (open, back with the reason, reported and what it waits for, landed at its commit, shown, recorded), its cards, its worker and its area. Use it to see which batches are open and what each waits for.
 - `runs`: each run of a check or a probe with its result (green, RED with the exit code, running, not run, cut off, lost, tampered), its time and its commit. Use it to find the run whose output `log R<n>` shows.
 - `probes`: the same as the command `probes`.
@@ -243,6 +243,7 @@ minions add -
 - `--on <branch>`: with `record` only, the branch the record starts from instead of the target.
 - `--once`: refuses the card when another card in any column has the same title and shares a reference with it; a pass that files from outside uses it.
 - `--top`: files the card first in the whole order, which the engine works from the top.
+- `--priority <n>`: a whole number from 1. The card starts before every card without a priority, and before the cards of a larger number, and it joins the back of the cards that share its number (`move --priority`). A requirement, or a card filed done, takes none.
 - `--done [--note "…"]`: files the card as already done, a register entry; `--note` says why. Only his words close an owner's own task.
 - `--again`: files the card even when its title is on the board already.
 - `--file <path>` or `-`: bulk. The input is a JSON array of cards, or `{ "defaults": {…}, "cards": [...] }`, with the flag names as keys; `-` reads standard input. One call files all or none and prints one line for each card.
@@ -350,6 +351,7 @@ Console. Moves a card in the whole order, which the engine works from the top. T
 - `--bottom`: after the last other card of its own column.
 - `--before <card>`: right before that card.
 - `--after <card>`: right after that card.
+- `--priority <n>|none`: gives each card named in `<cards>` a priority, a whole number from 1, or clears it with `none`. A card joins the back of the cards that share its number; its place among them is set by `--top`, `--bottom`, `--before` or `--after`, which refuse two cards of different priority, and the answer then names the move that gives the card the same number. A requirement, a card in work, landed, done or dropped, and a fix the tool filed for a red check take no priority. This form takes no place flag.
 
 #### `tag`
 

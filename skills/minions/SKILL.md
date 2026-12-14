@@ -18,6 +18,7 @@ Each term is defined here once; where its rules are kept is named in brackets.
 - **Class and difficulty.** Class is the risk and chooses the review: `routine`, `standard` (the default), `critical`. Difficulty is the kind of work and chooses the model: `mechanical`, `ordinary` (the default), `hard`, `hardest` (items 4 and 5 of Shaping the board).
 - **Tag.** A line of work that ends: a release, a feature, a batch of fixes. Written `<name>` or `<family>:<name>`, such as `release:0.5.0`, whose family is the part before the colon (`release`). Tags form a tree, and a tag means itself and every tag under it. A release is a tag of the family `release` with criteria ([Cutting a release](<references/Cutting a release.md>)).
 - **Area.** The part of the product a card touches; it does not end. One open batch holds an area at a time.
+- **Priority.** A whole number on a card not yet started: cards with one start from the smallest, before every card without one (`move --priority`). He says it in a word ("priority 1"), and it needs no words of his.
 - **Reference.** A ticket, meeting or mail outside the board, written `<system>:<key>` (Outside references in Shaping the board).
 - **State.** The column a card stands in:
   - `ideas`: not accepted; nobody works it.
