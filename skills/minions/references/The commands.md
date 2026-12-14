@@ -279,10 +279,10 @@ His words. Takes cards into Ready as one act of the owner, however many cards th
 - `--select "<selector>"`: accepts every card the selector covers as one act. Selectors are terms joined by spaces, which mean "and": `kind:<k>` (the kind), `area:<a>`, `tag:<t>` (also tags under it), `by:<name or prefix*>` (who filed it), `class:<c>`, `ref:<system>` or `ref:<system>:<key>` (a card that carries such a reference), `state:agreed` (agreed requirements), `from:remark` (a card filed from a remark on a pull request). A term that means nothing, such as `colour:red`, is refused. `tick --select` takes the same terms; `decide --accepts` takes them all but `state:agreed`. Example: `minions accept --select "kind:requirement area:billing" --words "billing is agreed"`.
 - `--note "…"`: the lead's reason for taking an idea in.
 - `--line "…"`: one plain sentence for the owner's daily line of what the lead took in, in his language.
-- `--under <requirement>.<n>`: takes one defect in under the criterion of a text in force it breaks; the defect is put under that requirement and records what it breaks.
+- `--under <requirement>.<n>`: `<n>` is the criterion's number as `show <requirement>` prints it. Takes one defect in under the criterion of a text in force it breaks; the defect is put under that requirement and records what it breaks.
 - `accept <requirement> --note "…" [--about "…" --decided "…" --means "…"]`: the session agrees a requirement in a branch set to `decide`, in the cases Agreed, in [Keeping the requirements](<Keeping the requirements.md>), names. The write-up, which he reads later, is required for a requirement brought for a fault a defect shows: `--about "…"` what it is about, `--decided "…"` what was decided, `--means "…"` what it means for him.
 
-**No work without an agreed requirement behind it.** On a board that traces its work, `accept` takes a task or an idea only with an agreed requirement behind it; otherwise it is refused, records nothing, and prints what the decision model (`sift`, below) offers and the three ways to mend that Behind work, in [Keeping the requirements](<Keeping the requirements.md>), gives, which also says how the same wall holds on every other path into work. In a set the backed cards go in and the others are named. One `accept --words` agrees the card and the change or new requirement it travels with; the lead's intake never does. An accepted idea becomes a task. `--under` on a defect accepted already puts it under the criterion it breaks, with nobody's words.
+**No work without an agreed requirement behind it.** On a board that traces its work, `accept` of a card that needs one and has none (Behind work, in [Keeping the requirements](<Keeping the requirements.md>), says which cards and how to mend it) is refused, records nothing, and prints what the decision model (`sift`, below) offers. In a set the backed cards go in and the others are named. The lead's acceptance of an idea (`--note`, `--line`) never agrees a requirement or a change. An accepted idea becomes a task. `--under` on a defect accepted already puts it under the criterion it breaks, with nobody's words.
 
 #### `consider`
 
@@ -442,7 +442,7 @@ minions cut <requirement or C> --open --why "…"
 
 #### `home`
 
-Console. `home <card> <requirement>` any session may run; `home --all` needs the decision model on. Says where a card hangs in the requirement tree, or puts it under a requirement by hand. A place moves no card and holds nothing; it only says which branch (a requirement or tag with everything under it) counts the card. Put by hand, the card stands among that requirement's cards as if it came from it (the `from` link `show` lists), which holds over the decision model's place.
+Console, or a session beside the board for `home <card> <requirement>`; `home --all` needs the decision model on. Says where a card hangs in the requirement tree, or puts it under a requirement by hand. A place moves no card and holds nothing; it only says which branch (a requirement or tag with everything under it) counts the card. Put by hand, the card stands among that requirement's cards as if it came from it (the `from` link `show` lists), which holds over the decision model's place.
 
 ```
 minions home <card> [<requirement>]
@@ -578,7 +578,7 @@ minions ask "<question>" --to lead|outside [--who "<who outside>"] [--default "<
 
 #### `answer`
 
-His words for a question to him: then every form runs with `--words "<his exact words>"`, except `--take-back`, which is the lead's alone; `--read` is the lead's (the console's while the engine is off), or anyone's with his words. The lead or the console answers a question to the lead, and anyone records a reply from someone outside, without words; a worker or a reviewer never answers. Closes a question and records the answer as a decision. Without `--scope` the decision reaches the cards the question holds, so their next brief prints it; a question that holds no card records it `once`.
+His words for a question to him: then every form runs with `--words "<his exact words>"`, except `--take-back`, which is the lead's alone; `--read` is the lead's (the console's while the engine is off), or anyone's with his words. The lead, or the console while the engine is off, answers a question to the lead, and anyone records a reply from someone outside, without words; a worker or a reviewer never answers. Closes a question and records the answer as a decision. Without `--scope` the decision reaches the cards the question holds, so their next brief prints it; a question that holds no card records it `once`.
 
 ```
 minions answer <Q> "<text>" [--pick <n>] [--who "<who gave it>"] [--scope <s>] [--about "<what it was about>" --decided "<what was decided>" --means "<what it means for the owner>"]
@@ -622,6 +622,8 @@ minions lead <L> --note "…"
 - `--note "<what you decided and why>"`: one line.
 - `--left|--card <n>|--asked <Q> --note "…"`: the form for a `drift` or `doubt` call, which takes no `--made`. A `drift` call takes exactly one of `--left` (records a ruling that reaches nobody and names the review), `--card <n>` (the card filed for the fix) or `--asked <Q>` (the question to the owner the lead asked). A `doubt` call takes `--asked <Q>` only.
 - `lead <L> --note "…"`: a `phrase` call closes with a note alone.
+
+The brief of the call prints the form it closes with.
 
 #### `change`
 
@@ -710,7 +712,7 @@ minions requirements import <folder> [--dry] [--words "…"]
 - `[<card or tag>]`: with no argument, the whole tree; with one, that card or tag and what hangs under it. `--json` gives the tree.
 - `--undelivered`: lists each agreed or stale requirement that is not delivered, where it hangs, and the cards cut from it with their columns, or that none is cut yet. Proposed, delivered and pruned ones are left out. `--json` gives the list.
 - `--unreasoned`: lists, for the lead (a lead call, or you while the engine is off), each agreed requirement with nothing behind its yes in the record: no source line it quotes, no sentence of the owner's, no question he answered with that yes, and not written by the session from what the product already does. It reads "no reason recorded" in `show`; the lead's brief says how the reason is looked for, and the owner is asked nothing. `--json` gives the list.
-- `--first-day`: lists, for the lead, the requirements of the first day that the tool did not see proven (The first day, in [Keeping the requirements](<Keeping the requirements.md>)). It shows one branch whole (the one named, else the first) and the count of each branch after it; the owner is asked nothing. `--json` gives every branch.
+- `--first-day`: lists, for the lead (you while the engine is off), the requirements of the first day that the tool did not see proven (The first day, in [Keeping the requirements](<Keeping the requirements.md>)). It shows one branch whole (the one named, else the first) and the count of each branch after it; the owner is asked nothing. `--json` gives every branch.
 - `export <folder>`: writes one Markdown file per requirement that is not dropped, named `<number> <title>.md`, and the open cards that hang under them (or that the tree places by hand or by the decision model) into a folder `Open cards` inside it. Each file names the board it came from. A file of the folder that names a requirement or card under another name is removed.
 - `import <folder> [--dry]`: reads the files of this board's own export and files what differs from the board through the commands that file it by hand. A changed agreed requirement becomes a change that waits for him. A new file becomes a requirement in consideration. It agrees nothing and drops nothing, and `--words` is refused. A file it cannot settle is named with its line, and nothing is recorded.
 - `import <folder> [--dry] --words "…"`: when the files are another board's export, moves its requirements and open cards here, under this board's numbers with the links between them, in the stage they had there: agreed stays agreed and a card in Ready or in work comes into Ready, a proposed one stays proposed, an idea stays an idea, a parked one stays parked, and his own task stays his. A requirement whose text waited for a change, or that was pruned there, arrives in consideration; the pruning stays on the old board. The move needs his words; `--dry` lists what would move and needs none. Files from more than one board are refused, and files moved before are left as they are. The quotes come along, but this board tells of a changed source line only once it has its own copy (`source`).
@@ -787,11 +789,12 @@ Console. Opens a batch of ready cards and prints the prompt that raises its work
 - `--here`: no branch and no worktree; the work happens in the target checkout, from its current HEAD.
 - `--bring`: no branch and no worktree of the tool's. The worker works in a checkout its platform made (such as a T3 thread) and the first `minions brief` there adopts it.
 - `--carrier <thread id or label>`: who carries the batch by hand. The engine leaves the batch to that carrier.
-- `--force`: opens the batch although an open batch already holds the area, and past the `wip`, stack depth and review debt limits. Use it only when you know the two batches touch different files.
+- `--force`: opens the batch although an open batch already holds the area, and past the `wip`, stack depth and review debt limits. Use it only when you know the two batches touch different files; never only to get past a limit: wait, or ask him to change the setting.
 
 Common refusals and the next move:
 
 - A card is still an idea: it must be accepted first (the refusal names the move; accepting is his words).
+- A card is blocked: finish the `--after` card, have the question answered, wait for the change to come into force, have the stale requirement agreed again, rewritten or pruned (Pruned and stale, in Keeping the requirements), ask him to lift the pruning, or wait for the release.
 - An open batch holds the area: wait for it, or use `--force`.
 - `no checkout of <name> here`: run `minions repo add <name> <its folder>`. The card stays in Ready.
 - A defect with no reproduction: the card needs a probe that exits 1 on the target before any worker gets it.
@@ -827,7 +830,7 @@ Worker, reviewer. Runs a check in the current checkout through the shell and rec
 
 #### `report`
 
-Worker, or the visit of a batch under a pull request after it fixed a red gate, or the console for a batch it opened with `dispatch --here`. Hands the batch in. A refusal records nothing and names its cause and the fix (uncommitted changes, a field missing or malformed, a test not accounted for, a `[run]` criterion whose tests are not named): fix the report or the checkout and report again. Then it runs the probes of the batch's cards and lands the batch, sends it back, or leaves it waiting for a review. A `stuck` card turns into a question to the lead, and the batch waits for the answer (Driving by hand).
+Worker, or the visit of a batch under a pull request after it fixed a red gate, or the console for a batch it opened with `dispatch --here`. Hands the batch in. A refusal records nothing and names its cause and the fix (uncommitted changes, a field missing or malformed, a test not accounted for, a `[run]` criterion whose tests are not named): fix the report or the checkout and report again. Then it runs the probes of the batch's cards and answers one of three ways (After a worker's report, in Driving by hand). A `stuck` card turns into a question to the lead, and the batch waits for the answer (Driving by hand).
 
 `minions report <B> [-|--file <path>]`
 `minions report <B> --done all [--note "…"]`
@@ -1223,7 +1226,7 @@ His words. The same as `start`.
 
 #### `sync`
 
-Console. Carries a shared record between clones of its git repository: it fetches the record's line (its own git branch, `minions-record/…`), joins it with this clone's events, and commits the result. It pushes only when `sync.push` is on (his words). It is refused for a local record and for a repository with no remote. It never touches the working copy.
+Console. Carries a shared record between clones of its git repository: it fetches the record's branch (its own git branch, `minions-record/…`), joins it with this clone's events, and commits the result. It pushes only when `sync.push` is on (his words). It is refused for a local record and for a repository with no remote. It never touches the working copy.
 
 `minions sync`
 
@@ -1231,7 +1234,7 @@ It prints one line saying what it committed, took in and pushed. If it stops, `n
 
 - no remote: add one (`git remote add origin <address>`); a local record is refused (`init --shared` makes a shared one);
 - fetching failed: settle what git says, then `sync` again;
-- the remote holds no record line yet: the clone that started the board pushes it first;
+- the remote holds no record branch yet: the clone that started the board pushes it first;
 - commits wait to be pushed while `sync.push` is off: pushing is his word (`set sync.push true`);
 - another clone pushed first five times in a row, or a push failed: run `sync` again, or settle what git says;
 - two clones wrote the same file differently: two clones share one writer id (`.minions/local/writer`, random per clone; one clone was copied with that folder). No command settles it: tell him, and sync neither clone until he says which one keeps the id.

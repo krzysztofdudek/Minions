@@ -13,7 +13,7 @@ A requirement is a card of kind `requirement`: something to agree on, never work
 - **The first day.** The engine's first start or round on a board that traces its work records the first day (`engine on` says so); a board never driven by the engine has none, and the rest of this rule holds on it all the same.
   - From then on, commits on the target that no card brought read `not integrated` (Held on every path, above).
   - A requirement agreed before that day counts as in force (its text holds as what the product does today, the sense of Two tenses below) when every `[run]` criterion names its tests, they are green in the newest run on the target, and no card cut from it is open. A branch with criteria of its own is judged so too, and each requirement under it on its own.
-  - Every other one is listed for you a branch at a time (`requirements --first-day [<branch>]`, and one line in `next`): name its tests and finish cutting, or cut the work. One delivered by his tick is listed too until its tests are named.
+  - Every other one is listed for you a branch at a time (`requirements --first-day [<card or tag>]`, and one line in `next`): name its tests and finish cutting, or cut the work. One delivered by his tick is listed too until its tests are named.
   - A listed requirement still backs work, so nothing stops while the count falls; a tree mostly on its way is mostly listed, and its cards go on as they are.
 - **Back.** A change to its text takes delivered away; his `return` sends a delivered one back to agreed.
 - **Pruned and stale.** A requirement is `pruned` when a pruning of its whole branch reaches it. It is `stale` as the core's model says: nobody builds toward a stale one until it is agreed again with `accept`, rewritten, or pruned.

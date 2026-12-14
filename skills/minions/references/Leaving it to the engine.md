@@ -13,8 +13,6 @@ A part of the Minions skill. `SKILL.md`, one folder up, is the core: its rules h
 3. `minions next` prints `engine tags:`. When the work he wants done is not on that list, his words put it there: `minions set engine.tags "<tags>" --words "…"`. An empty list starts almost nothing ([The settings](<The settings.md>) under `engine.tags`).
 4. A landing check is set (`minions config`). Without one, work lands unverified by a machine: ask him for one (`minions set checks.fast.cmd "<command>" --words "…"`) before you turn the engine on.
 
-`engine on` is refused while no worker runner is set: step 1 sets it.
-
 After it starts, `minions serve --status` prints the board's address and `minions next` says the engine is on and what it starts next.
 
 **When `minions hub` runs on this machine** (`minions hub --status`), it drives every board whose engine is on: `minions engine on --words "<his words>"` is all, and you start no service and no `serve`.

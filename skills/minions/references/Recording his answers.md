@@ -38,4 +38,4 @@ Some things wait for you before he can be told; `minions next` and, under `to be
 
 ## Not yet
 
-A question he cannot answer yet waits until he can: `ask … --not-before <a date, a card or a tag>`. When he says "not yet" to anything that waits on him, `minions later <item> [--until <a date, a card or a tag>] --words "<his words>"` hides it until then, or until the next day. What he put off is listed in `minions owner`; when he wants one back sooner, `minions later <item> --back --words "<his words>"`.
+A question he cannot answer yet waits until he can: `ask … --not-before <a date, a card or a tag>`. When he says "not yet" to anything else that waits on him, run `minions later <item> --words "<his words>"`, with `--until` when he names when (`later` in [The commands](<The commands.md>)).

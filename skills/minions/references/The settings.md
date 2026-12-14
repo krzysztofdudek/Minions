@@ -14,7 +14,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 |---|---|---|
 | `target` | the branch checked out at `init` | The branch work lands on |
 | `target.<name>` | `target` | The branch work lands on in the repository `<name>` |
-| `intake` | `guarded` | Who puts cards into Ready: `guarded` (his own cards, defects a failing command shows in work he asked for, and what a rule of his with `--accepts` lets in), `open` (also every other card filed, except ideas and requirements), `closed` (only his own cards and his `accept`) |
+| `intake` | `guarded` | Who puts cards into Ready: `guarded` (his own cards; a defect filed `--from` a batch report, a review or a check run of work he asked for, with a probe (`--probe`) or from a check red on the target; and what a rule of his with `--accepts` lets in), `open` (also every other card filed, except ideas and requirements), `closed` (only his own cards and his `accept`) |
 | `engine.tags` | none | The tags whose Ready cards the engine and the lead take, separated by spaces or commas; a tag reaches the tags under it. With none, the engine starts nothing, except a fix for a check that is red on the target. `dispatch` by hand does not hold to it |
 
 ### Checks and probes
@@ -43,7 +43,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | Key | Default | What it changes |
 |---|---|---|
 | `mode` | `balanced` | The review preset for the three classes: `fast`, `balanced`, `strict`. `minions mode <preset>` sets it |
-| `review.routine`, `review.standard`, `review.critical` | from `mode` | `none`, `checkpoint` (reviewed later with the debt) or `before` (reviewed before it lands); overrides the preset for that class |
+| `review.routine`, `review.standard`, `review.critical` | from `mode` | overrides the preset for that class; the values are under `mode` in The commands |
 | `review.clears` | `false` | A reviewer may clear, with a reason, any protection flag its review lists (a test line deleted or skipped, a large or binary file, a new standing check, a probe retired or changed in place, conflict markers), or answer `doubt`, which raises a lead call; off, only his `fine` clears them |
 | `protect.paths` | none | The paths that count as tests and CI settings for a protection change: globs from the top of the repository, separated by spaces or commas (`*` part of a name, `**` any folders, `?` one character; a name with no slash, such as `.gitlab-ci.yml`, matches at any depth). Set, they replace the tool's default paths: folders named `test`, `tests`, `spec`, `specs`, `__tests__`, `e2e` or ending in `.test`/`.tests`, `.github/workflows/`, and files named `*.test.*`, `*.spec.*`, `*_test.*`, `*_spec.*` or `test_*.py` |
 | `protect.skips` | none | The markers that count as a skipped test in those paths: literal text separated by spaces or commas, such as `.skip( xit( @pytest.mark.skip`; a marker that starts with a letter must begin a word, so `xit(` does not match `exit(`. Set, they replace the default markers: `.skip(`, `xit(`, `xdescribe(`, `@pytest.mark.skip`, `t.Skip(`, `#[ignore]` |
@@ -118,6 +118,6 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `remote.timeout` | `60` | Seconds a fetch or push may wait for a remote; `0` sets no limit |
 | `engine.gap` | `5` | Minutes without an engine round that count as a gap; `0` counts none. In a gap an agent that ended without a report counts as no attempt and starts again, and the board shows that the engine made no round |
 | `sync.push` | `false` | `sync` also pushes a shared record's branch (`minions-record/…`); off, it commits and fetches only |
-| `sync.keep` | `30` | Days a picture, run log or probe file of finished work stays on a shared record's line |
+| `sync.keep` | `30` | Days a picture, run log or probe file of finished work stays on a shared record's branch |
 | `sift.cmd` | none | The command that reaches the decision model, which sifts findings, changes, sources and questions and never proves anything; it holds no address and no key (it reads them from its environment) |
 | `sift.timeout` | `120` | Seconds one call of the decision model may take |
