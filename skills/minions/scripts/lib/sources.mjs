@@ -440,6 +440,7 @@ function pointsJson(c) {
 }
 
 // A message of the owner that asks for something is kept as a source of its own, words:<day>.<n>; a bare yes, a pick or a "go on" is context and makes no entry.
+// lawcheck-waive english-only -- Polish words of assent, read on purpose
 const ASSENT = /^(?:y|yes|yep|yeah|ok|okay|k|sure|fine|go|go on|go ahead|carry on|continue|proceed|do it|right|agreed|tak|ok tak|dobrze|dobra|jasne|kontynuuj|dalej|r[oó]b|r[oó]b to|działaj|dzialaj|zgoda|no|nie|\d+)$/i;
 
 export function bareAssent(text) {
