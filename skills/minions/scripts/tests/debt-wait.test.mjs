@@ -44,3 +44,21 @@ test('a batch that also rests on a card the debt does not hold keeps the debt re
   assert.match(e.ok(['next']), /B2 waits: card 2 waits for card 1/);
   assert.doesNotMatch(e.ok(['next']), /nothing else moves and the debt holds/);
 }));
+
+test("When no Ready card in the engine's tags can start and at least one of them waits behind a card in checking, the engine opens a debt review of what is landed, whatever the thresholds", withEnv({}, (e) => {
+  landCardOne(e);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', 'style', '--c', '[see] reads well', '--tag', 'feature:work', '--words', 'w']);
+  e.ok(['add', 'footer', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['edit', '2', '--after', '1', '--words', 'it waits for the page']);
+  const wt = wtOf(e.ok(['dispatch', '3']));
+  commitFile(wt, '3.txt', 'z\n', '3: work');
+  const dir = path.join(e.dir, '.minions', 'local', 'inbox');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'B2.json'), JSON.stringify({ cards: { 3: { state: 'stuck', note: 'card 3 needs a decision from the lead' } } }));
+  e.ok(['report', 'B2'], { cwd: wt });
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
+  e.ok(['set', 'runner.reviewer.cmd', `${script(e, 'idle2.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  assert.match(e.ok(['_engine', '--once']), /V1 opened on the debt/);
+}));
