@@ -137,11 +137,7 @@ test('a red interval gate stops no landing: halving finds the landing that broke
   const filed = e.events().find((x) => x.id === g.filed[0].card);
   const defect = { no: filed.no };
   assert.equal(filed.title, 'Standing probe P1 of card 2 is red on main since B3 landed');
-  const plainCall = e.events().find((x) => x.do === 'lead.open' && x.ref === filed.id);
-  const plainBrief = e.ok(['brief', `L${plainCall.no}`]);
-  assert.match(plainBrief, /is a check the tool filed itself, because it went red/);
-  assert.match(plainBrief, /whether the problem it guards came back is still being checked/);
-  assert.doesNotMatch(plainBrief, /is a defect the tool filed itself/);
+  assert.equal(e.events().find((x) => x.do === 'lead.open' && x.ref === filed.id), undefined, 'no call is opened on the filed defect');
   const shown = e.ok(['show', String(defect.no)]);
   assert.match(shown, /^ready · priority 0 · routine · defect · /m);
   assert.match(shown, /^caused by: 4$/m, 'charged to the cards of the batch that broke it');
