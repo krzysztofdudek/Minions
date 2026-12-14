@@ -244,15 +244,15 @@ test('a checking card that waits for a green run of full is held by the open car
 test('a lead call on a wait closes with --made naming an open card that holds it, though the card was not written since the call opened', withEnv({}, async (e) => {
   setup(e);
   lead(e);
-  atOnce(e);
   add(e, 'behind the vpn', '--c', '[run] it works', '--needs', 'vpn');
+  add(e, 'waits for the card behind the vpn', '--c', '[run] it works', '--after', '1');
   e.ok(['add', '--tag', 'feature:work', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
-  tick(e);
-  await settle(e);
-  const [l] = waitCalls(e);
-  assert.ok(l, 'the card nobody holds gets a call');
-  assert.match(e.ok(['lead', `L${l.no}`, '--made', '2', '--note', 'the idea holds it']), /^L1 closed: card 2 holds the outcome/m);
-  assert.deepEqual([e.json(['show', 'L1']).holds, e.json(['show', 'L1']).failed], ['2', false]);
+  const ctx = libCtx(e);
+  const waiting = cardOf(ctx.board(), 2);
+  ctx.append([{ do: 'lead.open', no: 1, situation: 'wait', ref: waiting.id, key: `unheld:${waiting.id}`, cards: [waiting.id] }]);
+  assert.match(e.run(['lead', 'L1', '--made', '3', '--note', 'the idea holds it']).err, /was not written or changed since/);
+  assert.match(e.ok(['lead', 'L1', '--made', '1', '--note', 'the card behind the vpn holds it']), /^L1 closed: card 1 holds the outcome/m);
+  assert.deepEqual([e.json(['show', 'L1']).holds, e.json(['show', 'L1']).failed], ['1', false]);
 }));
 
 // as a version of the tool did that sent the owner every defect a lead could not show

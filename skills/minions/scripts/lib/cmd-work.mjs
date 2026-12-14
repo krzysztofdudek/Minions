@@ -456,11 +456,15 @@ function refuseUnmoved(ctx, lead, made) {
 
 const MADE_KINDS = ['decision', 'question', 'card', 'batch', 'review'];
 
+function blocksWait(b, lead, ent) {
+  return waitCards(lead).some((id) => b.cards.has(id) && b.openWaits(b.cards.get(id)).some((a) => a.id === ent.id));
+}
+
 function madeRecord(ctx, lead, token) {
   const ent = ctx.resolve(String(token ?? ''), MADE_KINDS);
   const b = ctx.board();
   const written = (ent.kind_ === 'question' && b.takeable(ent) && leavesWithOwner(b, lead, ent)) || b.events.some((e) => e.n > lead.n && e.do !== 'lead.close' && mentions(e, ent.id));
-  const holdsWait = lead.situation === 'wait' && ent.kind_ === 'card' && holds(b, ent, waitCards(lead));
+  const holdsWait = lead.situation === 'wait' && ent.kind_ === 'card' && holds(b, ent, waitCards(lead)) && blocksWait(b, lead, ent);
   if (!written && !holdsWait && !(ent.kind_ === 'card' && movedSince(b, lead, ent))) {
     throw new Refusal(`${b.label(ent)} was not written or changed since L${lead.no} opened: --made names the record this call made, a decision, a question, a card change, a landing or a review it gave a fresh reviewer; nothing is recorded`, ctx.retry('--made <D|Q|card|B|V>', { drop: ['made'] }));
   }
