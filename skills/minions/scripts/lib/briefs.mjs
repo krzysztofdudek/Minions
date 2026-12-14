@@ -775,8 +775,8 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   return out.join('\n');
 }
 
-export function openLeadEvent(situation, ref, entry, { key, cards } = {}) {
-  return { do: 'lead.open', no: NEXT, situation, ref: ref ?? undefined, entry, key: key ?? undefined, cards: cards?.length ? cards : undefined };
+export function openLeadEvent(situation, ref, entry, { key, cards, sentences } = {}) {
+  return { do: 'lead.open', no: NEXT, situation, ref: ref ?? undefined, entry, key: key ?? undefined, cards: cards?.length ? cards : undefined, sentences: sentences?.length ? sentences : undefined };
 }
 
 export function openLead(ctx, situation, ref, more) {
@@ -1100,7 +1100,9 @@ export function leadBrief(ctx, lead) {
   const ruling = `A decision of yours that changes what the owner sees or gets is a question to him that already runs on your choice: ask it with its five parts, give the option you chose as --meanwhile <n> and the card it is about as --card <card> (${ctx.cmd(`ask "<one question>?" … --meanwhile <n> --card ${s.cards[0]?.no ?? '<card>'}`)}). Your choice is in force at once, and an answer against it sends back what was built under it. Any other ruling of yours is a decision with its reach: ${ctx.cmd(`decide "<text>" --scope card:${s.cards[0]?.no ?? '<cards>'}`)}.`;
   section(out, 'What you may do', [...(settles(lead.situation) ? [lead.situation === 'tick' ? TICK_HOW : SETTLE_HOW] : []), ...(lead.situation === 'considering' ? [PLAN_HOW] : []), ...s.moves.map((x) => `- ${x}`), ruling, `${plainHowLine(b, 'A card you file (--plain)', { stranger: true })} A question to him has ${PARTS_TEXT}. ${strangerHow('him')} ${WHOSE_HOW[0].toUpperCase()}${WHOSE_HOW.slice(1)}. A card without one may get it: ${ctx.cmd('edit <card> --plain "…"')}.`, "The owner's, never the lead's: the goal, a protection, the intake (not commissioned ideas), anything leaving the machine, money, stopping the agents."]);
   section(out, 'Rules in force for you', dec.rules);
-  const finish = lead.situation === 'phrase' ? `lead L${lead.no} --note "<what you wrote, one line>"` : lead.situation === 'drift' ? `lead L${lead.no} --left|--card <n>|--asked <Q> --note "<what you decided and why, one line>"` : lead.situation === 'doubt' ? `lead L${lead.no} --asked <Q> --note "<what you asked and why, one line>"` : s.gone ? `lead L${lead.no} --note "<what you decided and why, one line>"` : `lead L${lead.no} --made <D|Q|card|B|V> --note "<what you decided and why, one line>"`;
+  // the close refuses a decision for every wait but a silent agent's, which may stay as it is
+  const madeKinds = lead.situation === 'wait' && !lead.key?.startsWith('silent:') ? '<Q|B|card>' : '<D|Q|card|B|V>';
+  const finish = lead.situation === 'phrase' ? `lead L${lead.no} --note "<what you wrote, one line>"` : lead.situation === 'drift' ? `lead L${lead.no} --left|--card <n>|--asked <Q> --note "<what you decided and why, one line>"` : lead.situation === 'doubt' ? `lead L${lead.no} --asked <Q> --note "<what you asked and why, one line>"` : s.gone ? `lead L${lead.no} --note "<what you decided and why, one line>"` : `lead L${lead.no} --made ${madeKinds} --note "<what you decided and why, one line>"`;
   const made = lead.situation === 'phrase' ? ['The call counts as failed while a sentence still waits for its phrase.'] : ['drift', 'doubt'].includes(lead.situation) ? [] : s.gone ? [GONE_HOW] : ['Without --made the call counts as failed.', ...(CLOSES_MOVED.has(lead.situation) && !/^(silent|stopped):/.test(lead.key ?? '') ? [CLOSES_HOW] : [])];
   out.push('', '## Finish', ctx.cmd(finish), ...made, "Your last message is the tool's answer line and nothing else.");
   return out.join('\n');

@@ -16,6 +16,7 @@ import { commonDir, isAncestor, revParse } from './git.mjs';
 import { notToWorker } from './cmd-board.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { withheldWaits, unphrasedSentences } from './views.mjs';
+import { phraseEnding } from './phrases.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
 import { consoleThings, settles, thingStands } from './settle.mjs';
 import { isCardWait, unheldWaits, unshownWaits, waitState } from './waits.mjs';
@@ -856,14 +857,16 @@ export class Tick {
         this.raiseLead(l);
         continue;
       }
-      this.ctx.append([{ do: 'lead.close', lead: l.id, note: 'no sentence waits for a phrase any more', outcome: { phrased: true } }]);
-      this.say(`L${l.no} closed: no sentence waits for a phrase any more`);
+      const end = phraseEnding(this.ctx, l);
+      const said = end.parts.length ? end.parts.join(', and ') : 'no sentence waits for a phrase any more';
+      this.ctx.append([{ do: 'lead.close', lead: l.id, note: said, outcome: end.outcome }]);
+      this.say(`L${l.no} closed: ${said}`);
     }
     const key = `phrase:${createHash('sha1').update(wanted.join('\n')).digest('hex').slice(0, 12)}`;
     if (!wanted.length || !runnerOf(this.b, 'lead') || [...this.b.leads.values()].some((l) => l.situation === 'phrase' && (l.state === 'open' || l.key === key))) return;
     yield;
     if (!this.canStart(true)) return;
-    this.openLeadCall('phrase', null, { key });
+    this.openLeadCall('phrase', null, { key, sentences: wanted });
   }
 
   // the tool reads an answer against its default only in English words; anything else a lead reads, while the default stays in force

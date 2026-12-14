@@ -18,7 +18,8 @@ import { escalates, toShape } from './engine.mjs';
 import { git, topLevel, commonDir, worktreeList, gitVersion, readRootPointer, writeAgentMark } from './git.mjs';
 import { writerId, localDir, damagedLines } from './store.mjs';
 import { stats } from './health.mjs';
-import { printStats, unphrasedSentences } from './views.mjs';
+import { printStats } from './views.mjs';
+import { phraseEnding } from './phrases.mjs';
 import { Refusal, UsageError, cut, plural, pidAlive, readJson, readText, samePath } from './util.mjs';
 import { runLogFile } from './carried.mjs';
 import { mentions, mayStay, unheldWaits, unshownWaits, waitIds } from './waits.mjs';
@@ -366,9 +367,9 @@ export function cmdLead(ctx) {
   }
   if (lead.situation === 'phrase') {
     if (ctx.args.has('made')) throw new Refusal(`L${lead.no} is a lead call on the phrases in the owner's language: it closes with --note alone once every sentence has its phrase; nothing is recorded`, ctx.retry('', { drop: ['made'] }));
-    const left = unphrasedSentences(ctx).length;
-    ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: left ? { failed: true } : { phrased: true } }]);
-    ctx.out(left ? `L${lead.no} closed: ${plural(left, 'sentence')} still ${left > 1 ? 'wait' : 'waits'} for a phrase, a failed call · ${cut(note, 120)}` : `L${lead.no} closed: every sentence has its phrase · ${cut(note, 120)}`);
+    const end = phraseEnding(ctx, lead);
+    ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: end.outcome }]);
+    ctx.out(end.parts.length ? `L${lead.no} closed: ${end.parts.join(', and ')}${end.outcome.failed ? ', a failed call' : ''} · ${cut(note, 120)}` : `L${lead.no} closed: every sentence has its phrase · ${cut(note, 120)}`);
     return;
   }
   if (lead.situation === 'tick') {
