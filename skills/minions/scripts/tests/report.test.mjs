@@ -21,7 +21,7 @@ test('report from stdin files found cards with probes, copies exhibits, keeps no
   const fail = probeScript(e, 'f.mjs', 'process.exit(1)\n');
   const input = JSON.stringify({
     cards: { 1: { state: 'done', proof: 'shots/pin.png' } }, not_covered: 'mobile',
-    found: [{ breaks: { card: 1, quote: 'looks right' }, plain: 'The owner would lose time.', title: 'header overlaps', why: 'on small screens', kind: 'defect', area: 'ui', probe: fail }, { breaks: { card: 1, quote: 'looks right' }, plain: 'The owner would lose time.', title: 'dark mode', kind: 'idea' }],
+    found: [{ breaks: { card: 1, quote: 'looks right' }, plain: 'The owner would lose time.', title: 'header overlaps', why: 'on small screens', kind: 'defect', area: 'ui', probe: fail }, { criteria: ['[see] it is settled'], breaks: { card: 1, quote: 'looks right' }, plain: 'The owner would lose time.', title: 'dark mode', kind: 'idea' }],
     exhibits: [{ card: 1, path: 'shots/pin.png', caption: 'the pin' }],
     notes: { ui: 'pages live in shots/' },
   });
@@ -39,8 +39,6 @@ test('report from stdin files found cards with probes, copies exhibits, keeps no
 
 test('a busy target checkout keeps the batch reported; a cancel with commits removes the branch and keeps the commit on a ref; a shared board closes for writes', withEnv({}, (e) => {
   e.ok(['init', 'g', '--shared', '--words', 'go']);
-  git(e.dir, 'add', '-A');
-  git(e.dir, 'commit', '-q', '-m', 'record');
   e.ok(['add', 'touch readme', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'README.md', 'batch\n', '1: readme');
@@ -97,7 +95,7 @@ test('in a plain folder a batch worked in place is reported from inside that fol
   const away = e.run(['report', 'B1', '--done', 'all', '--note', 'n', '--root', e.dir], { cwd: e.base });
   assert.equal(away.code, 1, away.all);
   assert.ok(away.err.includes(`B1 is worked in place, in ${e.dir}: its report is taken only from there`), away.err);
-  assert.match(e.ok(['report', 'B1', '--done', 'all', '--note', 'n']), /B1 landed/);
+  assert.match(e.ok(['report', 'B1', '--done', 'all', '--note', 'n']), /B1 finished by its report/);
 }));
 
 test('a found entry whose tags are one string is read as one tag', withEnv({}, (e) => {
@@ -105,7 +103,7 @@ test('a found entry whose tags are one string is read as one tag', withEnv({}, (
   e.ok(['tag', 'one', '--title', 'One', '--words', 'w']);
   e.ok(['add', 'a', '--c', '[see] ok', '--words', 'w']);
   e.ok(['dispatch', '1', '--here']);
-  e.ok(['report', 'B1', '-'], { input: JSON.stringify({ cards: { 1: 'done' }, found: [{ breaks: { card: 1, quote: 'ok' }, plain: 'The owner would lose time.', title: 'seen on the way', tags: 'one' }] }) });
+  e.ok(['report', 'B1', '-'], { input: JSON.stringify({ cards: { 1: 'done' }, found: [{ criteria: ['[see] it is settled'], breaks: { card: 1, quote: 'ok' }, plain: 'The owner would lose time.', title: 'seen on the way', tags: 'one' }] }) });
   assert.deepEqual(e.json(['list', 'cards']).cards.find((c) => c.title === 'seen on the way').tags, ['one']);
 }));
 
@@ -113,7 +111,7 @@ test('a report with a found entry that is not well formed records nothing', with
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a', '--c', '[see] ok', '--words', 'w']);
   e.ok(['dispatch', '1', '--here']);
-  const good = { beyond: true, plain: 'The owner would lose time.', title: 'fine' };
+  const good = { beyond: true, plain: 'The owner would lose time.', title: 'fine', criteria: ['[see] it is fine'] };
   const cases = [
     [{ plain: 'The owner would lose time.', title: 't' }, /found is a list/],
     ['t', /found is a list/],

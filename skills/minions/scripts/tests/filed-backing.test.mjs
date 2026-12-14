@@ -151,7 +151,7 @@ test('a finding that names a criterion of a requirement or of a card stands unde
   const d = e.ok(['review', '--debt']);
   const dir = path.join(e.dir, '.minions', 'local', 'inbox');
   fs.mkdirSync(dir, { recursive: true });
-  const finding = (more) => ({ plain: 'A customer pays too much.', why: 'twelve lines or more', blocks: false, about: 2, kind: 'defect', ...more });
+  const finding = (more) => ({ plain: 'A customer pays too much.', why: 'twelve lines or more', blocks: false, about: 2, kind: 'defect', done: ['[see] every line is counted'], ...more });
   fs.writeFileSync(path.join(dir, 'V1.json'), JSON.stringify({ findings: [
     finding({ title: 'long invoices drop their last line', breaks: { requirement: 1, quote: 'the total of an invoice adds up every line' } }),
     finding({ title: 'a credit line is counted twice', breaks: { card: 2, criterion: 1, quote: 'a credit line counts once' } }),

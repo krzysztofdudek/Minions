@@ -70,7 +70,7 @@ test('a second report that names no twin keeps the replacement of the first one:
   assert.match(e.ok(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards, probe_twins: [twin] }) }), /^B2 reported: waits for a review/m);
   const sent = e.ok(['review', 'B2']);
   const first = sent.match(/\bV\d+\b/)[0];
-  inbox(e, first, { findings: [{ breaks: { card: 2, quote: 'green' }, title: 'the page is not checked', plain: 'The page could say anything.', why: 'it guards less', blocks: true }], covered: 'the twin guards what the page says', not_covered: 'nothing' });
+  inbox(e, first, { findings: [{ done: ['[see] it is settled'], breaks: { card: 2, quote: 'green' }, title: 'the page is not checked', plain: 'The page could say anything.', why: 'it guards less', blocks: true }], covered: 'the twin guards what the page says', not_covered: 'nothing' });
   assert.match(e.ok(['verdict', first, '--code', codeOf(sent)]), new RegExp(`^${first} changes: B2 back to`, 'm'));
 
   assert.match(e.ok(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards }) }), /^B2 reported: waits for a review/m);

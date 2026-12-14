@@ -157,7 +157,7 @@ test('a new test about nothing the batch\'s cards serve is a finding before the 
   assert.match(extra.err, /the branch adds the test "invoices export to a spreadsheet", about nothing the batch's cards serve: none of them has a \[run\] criterion to stand on; take it out of the branch and file each as an idea under "found" \("kind": "idea"\), or name it on a criterion a card serves/);
   git(wt, 'rm', '-q', 'tests/export.test.mjs');
   git(wt, 'commit', '-q', '-m', 'the export test goes');
-  const ok = report(e, 'B1', wt, { cards: { 4: 'done' }, found: [{ title: 'invoices export to a spreadsheet', plain: PLAIN, test: 'invoices export to a spreadsheet' }] });
+  const ok = report(e, 'B1', wt, { cards: { 4: 'done' }, found: [{ criteria: ['[see] it is settled'], title: 'invoices export to a spreadsheet', plain: PLAIN, test: 'invoices export to a spreadsheet' }] });
   assert.equal(ok.code, 0, ok.all);
   const filed = e.events().filter((x) => x.do === 'card.add').at(-1);
   assert.equal(filed.title, 'invoices export to a spreadsheet');

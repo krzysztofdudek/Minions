@@ -161,6 +161,15 @@ Anyone. Prints the counts and medians of the board's work: cards by column and k
 
 `minions stats`
 
+#### `pace`
+
+Anyone. Prints how much is left on the board and how fast work goes: the open cards in each column, and the cards done and filed in the last 3, 12 and 24 hours. A card counts as done at the moment it landed, or was declared done when it never landed. The board page shows the same line at the top of its wall, for the whole board.
+
+`minions pace [--tag <tag>] [--json]`
+
+- `--tag <tag>`: counts only the cards that carry that tag or a tag under it.
+- `--json`: prints the figures and the line as JSON.
+
 #### `runs`
 
 Anyone. Prints the runs still going and the last ten; run it to see whether a detached or held check has ended.
@@ -1075,7 +1084,7 @@ The outcomes:
 - `approve`: a batch review with no confirmed finding. The answer starts `V2 approve: B3`. The batch lands now if `land.auto` is on. If the landing is refused, the verdict stands, the exit is 0 and the answer says `B3 approved, not landed: …` with the next move.
 - `findings`: a debt review. Nothing goes back, and the covered batches leave the debt.
 
-Every finding that is not a confirmed blocker and adds to no card becomes a card, or a proposed requirement when it is `beyond` or `argues`. Each `drift` entry goes to the lead, not the owner.
+Every finding that is not a confirmed blocker and adds to no card becomes a card: a defect, or a task that waits for a yes when it is `beyond` or `argues` (a proposed requirement when it names the kind `requirement`). Each finding that becomes a card carries a `[run]` or `[see]` line in `done`, or a probe when it names what it breaks; a verdict with one that does not is refused. Each `drift` entry goes to the lead, not the owner.
 
 #### `see`
 

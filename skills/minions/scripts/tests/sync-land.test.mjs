@@ -105,6 +105,9 @@ test('two batches on one card that never saw each other stay a conflict after on
   const w = world(e);
   const mac = onMachine(e, w.one.m, 'Mac');
   const gaia = onMachine(e, w.two.m, 'Gaia');
+  // a board that names a code repository lands what it works, so one of the two batches lands
+  const code = makeRepo(path.join(e.base, 'code'));
+  for (const m of [mac, gaia]) m.ok(['repo', 'add', 'code', code]);
   mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
   mac.ok(['add', '--tag', 'feature:work', 'the card', '--c', '[see] it shows', '--area', 'a', '--words', 'w']);
   mac.ok(['sync']);

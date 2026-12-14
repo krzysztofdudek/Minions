@@ -101,7 +101,7 @@ test('a proposal under a branch set to ask me reaches the owner', withEnv({}, (e
   e.ok(['branch', '1', 'ask', '--words', 'o fakturach pytaj']);
   const dir = path.join(e.dir, '.minions', 'local', 'inbox');
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'V1.json'), JSON.stringify({ covered: 'all', findings: [{ title: 'invoices could be sent by post', plain: 'A customer who wants paper gets none.', blocks: false, about: 2, beyond: true }] }));
+  fs.writeFileSync(path.join(dir, 'V1.json'), JSON.stringify({ covered: 'all', findings: [{ done: ['[see] it is settled'], title: 'invoices could be sent by post', plain: 'A customer who wants paper gets none.', blocks: false, about: 2, beyond: true, kind: 'requirement' }] }));
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /^proposal 3 goes to the owner, since its branch is set to ask you$/m);
   assert.ok(e.json(['owner']).waiting.some((x) => (x.cards ?? []).includes(3)));
 }));

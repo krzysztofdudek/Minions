@@ -48,7 +48,7 @@ test('probe files travel with sync: a probe registered on one clone runs on the 
   commit(two.dir, 'b.txt', 'b\n', '1: wrong file');
   assert.match(two.m.ok(['report', opened, '--done', 'all']), new RegExp(`${opened} back to you: P1 still fails`));
   commit(two.dir, 'a.txt', 'a\n', '1: a');
-  assert.match(two.m.ok(['report', opened, '--done', 'all']), new RegExp(`${opened} landed at .* · probes 1/1`));
+  assert.match(two.m.ok(['report', opened, '--done', 'all']), new RegExp(`${opened} finished by its report in .* · probes 1/1`));
   assert.ok(!fs.existsSync(path.join(two.m.dir, '.minions', 'probes', 'x', 'has-a.mjs')), 'sync wrote nothing into the working copy');
 }));
 
@@ -91,7 +91,7 @@ test('the files a probe file imports beside it travel with it, and a change to o
   two.m.ok(['sync']);
   const opened = two.m.ok(['dispatch', '1', '--here']).match(/^(B[\w-]+) open/m)[1];
   commit(two.dir, 'a.txt', 'a\n', '1: a');
-  assert.match(two.m.ok(['report', opened, '--done', 'all']), new RegExp(`${opened} landed at .* · probes 1/1`));
+  assert.match(two.m.ok(['report', opened, '--done', 'all']), new RegExp(`${opened} finished by its report in .* · probes 1/1`));
 }));
 
 test('a probe registered before the files it imports were recorded gets them at the next sync of the clone that registered it, and then runs on the other', withEnv({ git: false }, (e) => {
@@ -116,7 +116,7 @@ test('a probe registered before the files it imports were recorded gets them at 
   assert.doesNotMatch(two.m.ok(['sync']), /now travels/);
   const opened = two.m.ok(['dispatch', '1', '--here']).match(/^(B[\w-]+) open/m)[1];
   commit(two.dir, 'a.txt', 'a\n', '1: a');
-  assert.match(two.m.ok(['report', opened, '--done', 'all']), new RegExp(`${opened} landed at .* · probes 1/1`));
+  assert.match(two.m.ok(['report', opened, '--done', 'all']), new RegExp(`${opened} finished by its report in .* · probes 1/1`));
 }));
 
 test('a card added on a clone that does not drive answers with its label, and the page opens its sheet by the label', withEnv({ git: false }, async (e) => {

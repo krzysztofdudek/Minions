@@ -53,9 +53,9 @@ function story(e, cmd) {
   const wt = wtOf(e.ok(['dispatch', '3']));
   commitFile(wt, 'card-3.txt', 'x\n', '3: work');
   const reported = e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 3: { state: 'done', proof: 'card-3.txt' } }, found: [
-    { title: 'long invoices drop their last line', plain: PLAIN, kind: 'defect', breaks: { card: 3, quote: 'the total of an invoice adds up every line' } },
-    { title: 'invoices could be printed and posted', plain: PLAIN, kind: 'defect', beyond: true },
-    { title: 'a total could round each line', plain: PLAIN, kind: 'defect', argues: { requirement: 1, quote: 'its total is the sum of its lines' } },
+    { criteria: ['[see] it is settled'], title: 'long invoices drop their last line', plain: PLAIN, kind: 'defect', breaks: { card: 3, quote: 'the total of an invoice adds up every line' } },
+    { criteria: ['[see] it is settled'], title: 'invoices could be printed and posted', plain: PLAIN, kind: 'requirement', beyond: true },
+    { criteria: ['[see] it is settled'], title: 'a total could round each line', plain: PLAIN, kind: 'defect', argues: { requirement: 1, quote: 'its total is the sum of its lines' } },
   ] }) });
   e.ok(['see', '3', '--note', 'looked at the totals', '--by', 'tester']);
   const change = e.ok(['edit', '1', '--plain', 'Every invoice and every credit note adds up.']);
@@ -157,7 +157,7 @@ test('a reviewer\'s findings are sifted as a worker\'s are, and stay where the r
   const dir = path.join(e.dir, '.minions', 'local', 'inbox');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, `${label}.json`), JSON.stringify({ covered: 'all', findings: [
-    { title: 'a receipt could be faxed', plain: PLAIN, why: 'some shops ask', blocks: false, about: 3, kind: 'defect', beyond: true },
+    { done: ['[see] it is settled'], title: 'a receipt could be faxed', plain: PLAIN, why: 'some shops ask', blocks: false, about: 3, kind: 'requirement', beyond: true },
   ] }));
   const out = e.ok(['verdict', label, '--code', codeOf(d)]);
   assert.match(out, /^7 proposed as a requirement under requirement 1/m);
