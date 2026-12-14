@@ -98,6 +98,7 @@ They carry no numbers, and git merges this file by keeping the lines both sides 
 - A list of cards makes one act too; a list with a card that cannot be ticked records nothing.
 - The tool refuses a criterion number given with a list of cards.
 - `accept --select <selector>` accepts the cards of the selector as one act of the owner, and his words list shows them under that sentence.
+- `add --words` on one card files it and accepts it in the same write, as `accept` does: a card with no agreed requirement behind it is refused with nothing recorded, an idea taken in becomes a task, a requirement is agreed, and a defect whose probe does not show its fault is refused after its run, with no card filed.
 - `prune --group <name> --words` puts every proposed pruning of that group in force as one act of the owner.
 - `prune X1 X2 --words` puts several named prunings in force as one act.
 - The tool refuses `prune X1 <anything that is no pruning> --words`.
