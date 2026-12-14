@@ -71,12 +71,13 @@ jobs:
           name: junit-law
           path: ${{ runner.temp }}/law-results/
   # macOS and Windows run the tests on the runner itself: the Linux dev container cannot run there.
+  # A push to next runs Node 22 only: the release run on main keeps Node 20, which the README still promises.
   test:
     name: test (${{ matrix.on.os }}, ${{ matrix.node }}, ${{ matrix.on.shard }})
     strategy:
       fail-fast: false
       matrix:
-        node: [20, 22]
+        node: ${{ fromJSON(github.event_name == 'push' && github.ref == 'refs/heads/next' && '[22]' || '[20, 22]') }}
         on:
           - { os: macos-latest, shard: 1/2 }
           - { os: macos-latest, shard: 2/2 }
@@ -110,7 +111,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [20, 22]
+        node: ${{ fromJSON(github.event_name == 'push' && github.ref == 'refs/heads/next' && '[22]' || '[20, 22]') }}
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
