@@ -26,7 +26,7 @@ const STOP_GRACE_MS = 10000;
 export const resourcesFile = (env) => path.join(userDir(env), 'resources.json');
 const lockDir = (env) => path.join(userDir(env), 'resources.lock');
 
-function beatMs(env) {
+export function beatMs(env) {
   const s = Number(env[BEAT_SECS]);
   return Number.isFinite(s) && s > 0 ? s * 1000 : 10000;
 }
@@ -34,9 +34,9 @@ function beatMs(env) {
 const lookMs = (env) => Math.min(500, beatMs(env) / 2);
 
 // a resource has one place; the table carries the number so that a resource with several can join it
-const placesOf = () => 1;
+export const placesOf = () => 1;
 
-function read(env) {
+export function readTable(env) {
   const t = readJson(resourcesFile(env), null);
   const out = {};
   if (!t || typeof t !== 'object' || Array.isArray(t)) return out;
@@ -45,10 +45,10 @@ function read(env) {
   return out;
 }
 
-function locked(env, fn) {
+export function locked(env, fn) {
   const release = dirLock(lockDir(env), { waitMs: 10000, staleMs: null, pidCheck: true });
   try {
-    const t = read(env);
+    const t = readTable(env);
     const r = fn(t);
     for (const [name, x] of Object.entries(t)) if (!x.using.length && !x.waiting.length) delete t[name];
     if (Object.keys(t).length) writeJson(resourcesFile(env), t);
@@ -59,24 +59,25 @@ function locked(env, fn) {
   }
 }
 
-const order = (x, y) => (!!x.first === !!y.first ? x.since - y.since : x.first ? -1 : 1);
+export const order = (x, y) => (!!x.first === !!y.first ? x.since - y.since : x.first ? -1 : 1);
 
 // an entry of this machine whose process is gone ends at once; any entry whose beat stood still for the limit, counted by this looker's
-// own clock over time it ran, ends too: that covers a number taken by another process after a restart, and a machine that died
-function makeWatch(env) {
+// own clock over time it ran, ends too: that covers a number taken by another process after a restart, and a machine that died.
+// An entry another machine put in through the hub's door has no process here to look at
+export function makeWatch(env, clock = realMs) {
   const seen = new Map();
   const limit = beatMs(env) * BEATS_TO_LIMIT;
-  let last = realMs();
+  let last = clock();
   const here = machineName(env);
   return (t, own) => {
-    const now = realMs();
+    const now = clock();
     // a looker that did not run for longer than a beat slept with the rest of the machine: every entry gets a fresh limit
     if (now - last > beatMs(env)) for (const s of seen.values()) s.at = now;
     last = now;
     const live = new Set();
     const keep = (e) => {
       if (e.id === own) return true;
-      if (e.machine === here && !pidAlive(e.pid)) return false;
+      if (!e.peer && e.machine === here && !pidAlive(e.pid)) return false;
       live.add(e.id);
       const s = seen.get(e.id);
       if (!s || s.beat !== e.beat) {
@@ -101,7 +102,7 @@ function clockText(ms) {
 }
 
 export function entryText(e) {
-  const who = e.batch ? `${e.batch} of ${e.board}` : e.folder;
+  const who = e.batch ? `${e.batch} of ${e.board}` : (e.folder ?? e.board ?? 'a command');
   return `${who} on ${e.machine} ("${e.cmd}") since ${clockText(e.since)}`;
 }
 
@@ -132,27 +133,32 @@ function placeOf(cwd, env) {
   return place;
 }
 
+// puts the entry in the line, or finds it there by its id; each call is also the entry's beat. The hub's door stands another machine's entries in the same line
+export function standIn(t, name, id, me) {
+  const r = (t[name] ??= { using: [], waiting: [] });
+  const now = realMs();
+  const held = r.using.find((e) => e.id === id);
+  if (held) {
+    held.beat = now;
+    return { took: true };
+  }
+  let mine = r.waiting.find((e) => e.id === id);
+  if (!mine) r.waiting.push((mine = { ...me, id, since: now }));
+  mine.beat = now;
+  r.waiting.sort(order);
+  const at = r.waiting.indexOf(mine);
+  if (at < placesOf(name) - r.using.length) {
+    r.waiting.splice(at, 1);
+    r.using.push({ ...mine, since: now });
+    return { took: true };
+  }
+  return { took: false, using: [...r.using], ahead: at };
+}
+
 function take(env, name, id, me, watch) {
   return locked(env, (t) => {
     watch(t, id);
-    const r = (t[name] ??= { using: [], waiting: [] });
-    const now = realMs();
-    const held = r.using.find((e) => e.id === id);
-    if (held) {
-      held.beat = now;
-      return { took: true };
-    }
-    let mine = r.waiting.find((e) => e.id === id);
-    if (!mine) r.waiting.push((mine = { ...me, id, since: now }));
-    mine.beat = now;
-    r.waiting.sort(order);
-    const at = r.waiting.indexOf(mine);
-    if (at < placesOf(name) - r.using.length) {
-      r.waiting.splice(at, 1);
-      r.using.push({ ...mine, since: now });
-      return { took: true };
-    }
-    return { took: false, using: [...r.using], ahead: at };
+    return standIn(t, name, id, me);
   });
 }
 
@@ -179,8 +185,8 @@ function leave(env, name, id) {
 // what uses each resource now and what waits for it; an entry of this machine whose process is gone is left out
 export function useView(env) {
   const here = machineName(env);
-  const t = read(env);
-  const live = (e) => e.machine !== here || pidAlive(e.pid);
+  const t = readTable(env);
+  const live = (e) => e.peer || e.machine !== here || pidAlive(e.pid);
   return Object.fromEntries(Object.entries(t).map(([n, x]) => [n, { using: x.using.filter(live), waiting: x.waiting.filter(live).sort(order) }]));
 }
 

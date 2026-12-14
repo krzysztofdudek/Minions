@@ -126,7 +126,7 @@ export const COMMANDS = {
   close: { usage: 'close [--summary "…"] --words "…"', run: lazy(W, 'cmdClose') },
   doctor: { usage: 'doctor', read: true, run: lazy(W, 'cmdDoctor') },
   serve: { usage: 'serve [--port <n>] [--host <h>] [--allow-host <name>]… [--drive --words "…"]   or   serve --stop | --status', booleans: ['drive', 'stop', 'status'], run: lazy('./server.mjs', 'cmdServe') },
-  hub: { usage: 'hub [--port <n>] [--host <h>] [--allow-host <name>]… [--sync-every <seconds>]   or   hub --status | --stop   or   hub find add|remove|list [<folder pattern>]   or   hub agents [<n>|none]   or   hub suites [<n>|none]   or   hub resource [<name> [--what "<what loads it>" | --drop]]', booleans: ['stop', 'status', 'drop'], root: false, run: lazy('./hub.mjs', 'cmdHub') },
+  hub: { usage: 'hub [--port <n>] [--host <h>] [--allow-host <name>]… [--sync-every <seconds>] [--door <host> [--door-port <n>]]   or   hub --status | --stop   or   hub find add|remove|list [<folder pattern>]   or   hub agents [<n>|none]   or   hub suites [<n>|none]   or   hub resource [<name> [--what "<what loads it>" | --drop]]   or   hub key [--new | - | --drop]', booleans: ['stop', 'status', 'drop', 'new'], root: false, run: lazy('./hub.mjs', 'cmdHub') },
   runner: { usage: 'runner preset <t3|t3-workflow> [--role <role>] --words "…"   or   runner test <role>   or   runner', run: lazy('./runners.mjs', 'cmdRunner') },
   _engine: { usage: '_engine [--once]', booleans: ['once', 'parent-pipe'], hidden: true, run: lazy('./engine.mjs', 'cmdEngineLoop') },
   use: { usage: 'use <resource> -- <command> [<argument>…]', root: false, run: lazy('./use.mjs', 'cmdUse') },

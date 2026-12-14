@@ -20,6 +20,12 @@ export function resourcesOf(env) {
   return Object.fromEntries(resourceNames(env).map((n) => [n, typeof r[n]?.what === 'string' ? r[n].what : '']));
 }
 
+// the hub of another machine that keeps the resource's queue; null when this machine keeps it
+export function keeperOf(env, name) {
+  const k = declared(env)[name]?.keeper;
+  return typeof k === 'string' && k.trim() && k.trim() !== 'none' ? k.trim() : null;
+}
+
 // what null takes the resource away
 export function setResource(env, name, what) {
   const s = readSettings(env);
