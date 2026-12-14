@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script, parts, wtOf } from './helpers.mjs';
+import { withEnv, script, parts, wtOf, commitFile } from './helpers.mjs';
 
 const tick = (e) => e.ok(['_engine', '--once']);
 
@@ -130,4 +130,19 @@ test('a stuck call no lead decides asks the owner nothing when no lead runner is
   assert.equal(e.json(['show', 'L1']).state, 'open');
   assert.doesNotMatch(e.ok(['owner']), /holds card 3/);
   assert.doesNotMatch(e.ok(['show', 'Q1']), /^withdrawn:/m);
+}));
+
+test('a question to the lead is withdrawn at the next round once every card it holds is done, dropped or landed', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['add', 'invoices add up', '--c', '[see] the total adds up', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'invoices round', '--c', '[see] each line rounds', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'total.txt', 'total\n', '1: total');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.equal(e.json(['show', '1']).column, 'checking', 'landed, and waits for a look');
+  e.ok(['ask', 'Which rounding mode?', '--to', 'lead', '--blocks', '1,2']);
+  assert.doesNotMatch(tick(e), /Q1 withdrawn/, 'card 2 is still open');
+  e.ok(['drop', '2', '--why', 'not wanted', '--words', 'not wanted']);
+  assert.match(tick(e), /Q1 withdrawn: every card it holds \(1 2\) is done, dropped or landed/);
+  assert.equal(e.json(['show', 'Q1']).withdrawn, 'every card it holds (1 2) is done, dropped or landed');
 }));
