@@ -1,4 +1,4 @@
-import { isProposal, carriedText } from './state.mjs';
+import { isProposal, carriedText, STOP_FREES } from './state.mjs';
 import { liveAgent, handHeld, handHolder, sessionName } from './moves.mjs';
 import { reportInFlight } from './batches.mjs';
 import { landsAfter } from './turns.mjs';
@@ -24,11 +24,10 @@ const latest = (times) => times.filter(Boolean).map((t) => Date.parse(t)).filter
 
 // Who or what brings each open card on. Only what is named here holds a card: anything else, also a state this code never heard of, is a wait with nobody holding it
 export class Holders {
-  constructor(ctx, { unshown = new Set(), nowMs = clockMs() } = {}) {
+  constructor(ctx, { nowMs = clockMs() } = {}) {
     this.ctx = ctx;
     this.b = ctx.board();
     this.nowMs = nowMs;
-    this.unshown = unshown;
     this.seen = new Map();
     this.away = this.b.engine.on ? drivenElsewhere(this.b, ctx.env) : null;
   }
@@ -210,7 +209,6 @@ export class Holders {
     });
     if (blocking.length) return this.all(blocking);
     if (b.unshaped(card)) return this.calls(shapeState(b), 'a criterion that says when it is done', [this.iso(this.since(card))], { move: ctx.cmd(`edit ${card.no} --c "…"`) });
-    if (this.unshown.has(card.id)) return none('its fault to be shown');
     if (ctx.noCheckout(card.repo)) return this.calls(cardCalls(ctx, 'away', card, this.things), `a checkout of ${card.repo} here`, [this.iso(this.since(card))], { move: ctx.cmd(`repo add ${card.repo} <its folder>`) });
     const lack = ctx.lacks(card);
     if (lack.length) return none(`a machine that reaches ${lack.join(' and ')}`, { move: ctx.cmd(`reach ${lack.join(' ')}`) });
@@ -259,7 +257,7 @@ export class Holders {
   stopped(hold) {
     const asked = this.b.questionsOpen().find((q) => q.to === 'owner' && (q.blocks.includes(hold.card.id) || q.card === hold.card.id));
     if (asked) return this.question(asked);
-    return none(`the owner's answer: card ${hold.card.no} stopped on the same question again (${hold.questions.map((q) => `Q${q.no}`).join(' ')}), and only his answer lets it go on`, { move: this.ctx.cmd(`ask "<one question>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks ${hold.card.no}`) });
+    return none(`card ${hold.card.no} stopped on the same question again (${hold.questions.map((q) => `Q${q.no}`).join(' ')}), and it stays out of work until ${STOP_FREES}`, { move: this.ctx.cmd(`edit ${hold.card.no} --add-c "<what the stops lacked>"`) });
   }
 
   look(card) {

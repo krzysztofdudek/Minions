@@ -13,7 +13,7 @@ import { runnerOf } from './runners.mjs';
 import { commitInfo, uncommittedPaths } from './git.mjs';
 import { reviewStalled, stallText, leadStarts, engineStarts } from './engine.mjs';
 import { landsAfter, turnText } from './turns.mjs';
-import { cardWaits, unshownWaits } from './waits.mjs';
+import { cardWaits } from './waits.mjs';
 import { driftEntries } from './drift.mjs';
 import { lookWho, blindSince, blindText } from './care.mjs';
 import { consoleThings, missingMove, thingMove } from './settle.mjs';
@@ -25,7 +25,7 @@ import { shutText, windowsText } from './windows.mjs';
 export function proposals(b, { every = false, lacks = () => [] } = {}) {
   const max = b.config.get('batch.max');
   const slots = b.dispatchSlots();
-  const cards = b.cardsIn('ready').filter((c) => !c.carried && b.inEngineTags(c) && !b.dispatchBlockers(c).length && !b.unshaped(c) && !b.needsRepro(c));
+  const cards = b.cardsIn('ready').filter((c) => !c.carried && b.inEngineTags(c) && !b.dispatchBlockers(c).length && !b.unshaped(c));
   const groups = new Map();
   for (const c of cards.sort(byRank)) {
     const area = c.area ?? null;
@@ -52,15 +52,13 @@ export function proposals(b, { every = false, lacks = () => [] } = {}) {
   return every ? out : out.filter((g) => !g.shut).slice(0, slots);
 }
 
-export function offeredProposals(ctx, waiting = new Set(unshownWaits(ctx).flatMap((w) => w.cards))) {
-  return proposals(ctx.board(), { every: true, lacks: (cs) => ctx.lacks(cs) })
-    .map((p) => ({ ...p, cards: p.cards.filter((c) => !waiting.has(c.id)) }))
-    .filter((p) => p.cards.length);
+export function offeredProposals(ctx) {
+  return proposals(ctx.board(), { every: true, lacks: (cs) => ctx.lacks(cs) });
 }
 
 // nothing else can move: no Ready card in the engine's tags can start
 function readyStill(b) {
-  return !b.cardsIn('ready').some((c) => b.inEngineTags(c) && !b.blocked(c) && !b.unshaped(c) && !b.needsRepro(c));
+  return !b.cardsIn('ready').some((c) => b.inEngineTags(c) && !b.blocked(c) && !b.unshaped(c));
 }
 
 // a batch that waits on the owner's answer, or only on cards the debt review itself moves, does not hold that review back
@@ -440,12 +438,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const tags = [...new Set([...h.card.tags, ...h.tags])];
     add(`card ${h.card.no} holds card${h.held.length > 1 ? 's' : ''} ${h.held.map((c) => c.no).join(' ')} under the engine's tags, while it is outside them: the engine takes neither`, `${m} edit ${h.card.no} --tag ${tags.join(' --tag ')}${h.card.accepted ? ' --words "<the owner\'s exact words>"' : ''}`, { owner: !!h.card.accepted, engine: false });
   }
-  const bare = b.cardsIn('ready').filter((c) => b.needsRepro(c));
-  if (bare.length) add(`${bare.length} ready defect card${bare.length > 1 ? 's have' : ' has'} nothing a command can run to show its fault: ${bare.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} probe ${bare[0].no} "<a command that fails now>"`);
-  const faultWaiting = unshownWaits(ctx);
-  const faultCards = faultWaiting.map((w) => b.cards.get(w.ref)).filter((c) => c && !b.needsRepro(c));
-  if (faultCards.length) add(`${faultCards.length} ready defect card${faultCards.length > 1 ? 's wait' : ' waits'} for ${faultCards.length > 1 ? 'their' : 'its'} fault to be shown, and no worker is given ${faultCards.length > 1 ? 'them' : 'it'} until a probe shows it: ${faultCards.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} probe ${faultCards[0].no} "<a command that fails on ${b.branchOf(faultCards[0].repo ?? null)} now>"`);
-  const offered = offeredProposals(ctx, new Set(faultWaiting.flatMap((w) => w.cards)));
+  const offered = offeredProposals(ctx);
   for (const p of offered.filter((x) => !ctx.noCheckout(x.repo) && ctx.lacks(x.cards).length)) {
     const nos = p.cards.map((c) => c.no).join(' ');
     const lack = ctx.lacks(p.cards);

@@ -83,7 +83,6 @@ export function spentQuestion(kind, tries, cards, { card = null, tag = null } = 
   const one = ids.length ? { cards: ids } : null;
   const acts = {
     idea: one ? [{ do: 'accept', ...one }, { do: 'park', ...one }, null] : [],
-    unshown: one ? [null, { do: 'park', ...one }, null] : [],
     tick: one ? [{ do: 'tick', ...one }, card.kind === 'requirement' ? null : { do: 'return', ...one }, null] : tag ? [{ do: 'tick', tag }, null, null] : [],
   }[q.kind] ?? [];
   return { ...q, acts, context: `${q.said} ${TRIED(tries)}${about(cards)}` };
@@ -99,15 +98,7 @@ const SPENT = {
     because: 'taking it is the only choice that gets it done, and you can still put it away later',
     meanwhile: 3,
   },
-  unshown: {
-    kind: 'unshown',
-    text: 'A reported fault waits because nobody could show it happening: repair it anyway, put it away, or leave it?',
-    said: 'Work on a fault starts once the fault can be shown, and this one could not be.',
-    options: [opt('repair it anyway', 'a helper takes your word and puts it into work'), opt('put it away', 'nobody works on it until you take it back'), opt('leave it', 'it stays where it is until you come back to it')],
-    recommend: 2,
-    because: 'a fault nobody can show is hard to repair, and it can come back when someone meets it',
-    meanwhile: 3,
-  },
+
   tick: {
     kind: 'tick',
     text: 'Finished work waits for you to say whether it is right: is it?',

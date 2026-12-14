@@ -46,7 +46,9 @@ export function callState(b, calls, ids, since = 0) {
   const asked = askedBy(b, calls.filter((l) => l.state === 'closed' || open.includes(l)), ids).some((q) => !q.answer && b.leads.has(q.lead));
   const left = !!said && said.answer.n >= from && b.leads.has(said.lead) && said.meanwhile != null && said.answer.pick === said.meanwhile;
   const held = asked || left || closed.some((l) => holds(b, b.entity(namedOf(l)), ids));
-  const spent = !held && !!runnerOf(b, 'lead') && (open.length ? open.every((l) => exhausted(b, l)) : closed.length > 0 && closed.length >= b.config.get('attempts'));
+  // a lead that could not decide closed its call as waiting for the lead: the thing is the session's, never another lead call's
+  const waited = closed.some((l) => l.outcome?.waits);
+  const spent = !held && (waited || (!!runnerOf(b, 'lead') && (open.length ? open.every((l) => exhausted(b, l)) : closed.length > 0 && closed.length >= b.config.get('attempts'))));
   return { open, closed, said, held, spent, last: after[after.length - 1] ?? null, raise: !held && !open.length && !spent };
 }
 
@@ -75,7 +77,7 @@ export function answeredAs(b, q) {
 
 export function stuckDue(b, q) {
   const calls = stuckCalls(b, q);
-  return q.to === 'lead' && stuckWaits(b, q) && !calls.some((l) => l.state === 'open' || b.questionsOpen().some((x) => x.lead === l.id));
+  return q.to === 'lead' && stuckWaits(b, q) && !calls.some((l) => l.state === 'open' || l.outcome?.waits || b.questionsOpen().some((x) => x.lead === l.id));
 }
 
 // the calls before this one on the same stuck question used up the attempts: this one goes to the owner

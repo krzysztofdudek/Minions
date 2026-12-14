@@ -15,6 +15,13 @@ import { textOf, leaves, sameText, rebase } from './rebase.mjs';
 import { heldByDoor, landedUnbacked, HELD } from './door.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
+// what frees a card that stopped twice on the same thing
+export const STOP_FREES = 'the owner speaks about it or its criteria or why change';
+// an edit that gives an agent something new to work to: a card's criteria or why, changed by the owner or by the session that leads the board,
+// not by the tool, the engine or a one-decision agent
+export function countsAsEdit(e) {
+  return ['owner', 'lead', 'console'].includes(e.by) && !e.agent && !e.follows && !!e.set && ('criteria' in e.set || 'why' in e.set);
+}
 // a batch sent back for what its worker did not cause costs it no attempt
 const FREE_BACKS = new Set(['below', 'question', 'criteria', 'wording']);
 
@@ -1352,10 +1359,10 @@ export class Board {
     }).get(card.id) ?? 0;
   }
 
-  // a card that stopped twice on a question since the owner last spoke about it stays out of work until he answers: a ruling of the lead freed it each time, and the next worker stopped on the same thing
+  // a card that stopped twice on a question since the owner last spoke about it or its criteria or why last changed stays out of work: a ruling of the lead freed it each time, and the next worker stopped on the same thing
   stopHold(card) {
     if (card.landed || card.done || card.mark || this.stopsOf(card).length < 2) return null;
-    const since = this.ownerWordOn(card);
+    const since = Math.max(this.ownerWordOn(card), card.editN ?? 0);
     const stops = this.stopsOf(card).filter((q) => q.n > since);
     if (stops.length < 2 || !stops.at(-1).answer) return null;
     return { card, questions: stops, last: stops.at(-1) };
@@ -1540,21 +1547,6 @@ export class Board {
   // every card a probe guards, its own first: a probe that several cards share names each of them
   guardedCards(probe) {
     return guardCards(probe).map((id) => this.cards.get(id)).filter(Boolean);
-  }
-
-  needsRepro(card) {
-    return card.kind === 'defect' && !card.unshownWork && !card.criteria.some((c) => c.by === 'run') && this.liveProbes(card).length === 0;
-  }
-
-  unreproduced(card) {
-    let found = null;
-    for (const batch of this.batches.values()) {
-      for (const r of batch.reports) {
-        if (r.cards?.[card.id]?.reproduced === false && (!found || r.n > found.report.n)) found = { batch, report: r };
-      }
-    }
-    if (!found) return null;
-    return this.liveProbes(card).some((p) => p.n > found.report.n) ? null : found;
   }
 
   cardsIn(column) {
@@ -2199,7 +2191,7 @@ export class Board {
     return this.debtOver(d) || this.looksOverdue(d).length > 0;
   }
 
-  // a question a lead asked the owner about a defect no command shows, which a lead may take back until a call on the defect or on a batch that waits for it leaves it with the owner
+  // a question a lead asked the owner about a defect no command showed, in a record from before such a defect was worked by its criteria: a lead may take it back until a call on the defect or on a batch that waits for it leaves it with the owner
   takeable(q) {
     if (q.answer || q.to !== 'owner' || q.by === 'owner') return false;
     const first = this.originOf(q).id;
@@ -2753,7 +2745,7 @@ export function blockerText(x) {
 }
 
 export function stoppedText(hold) {
-  return `Q${hold.last.no}, the same stop again (${hold.questions.map((q) => `Q${q.no}`).join(' ')}): it waits for something new on it, an answer, a new commit on the target or an edit of the card`;
+  return `Q${hold.last.no}, the same stop again (${hold.questions.map((q) => `Q${q.no}`).join(' ')}): it stays out of work until ${STOP_FREES}`;
 }
 
 export function agreedText(card) {
@@ -3429,6 +3421,7 @@ const HANDLERS = {
   'card.edit'(b, e) {
     const c = b.cards.get(e.card);
     if (!c || !e.set) return;
+    if (countsAsEdit(e)) c.editN = e.n;
     if (e.follows) return followTitle(b, c, e);
     const was = c.kind === 'requirement' && c.agreed ? agreedText(c) : null;
     const old = c.kind === 'requirement' && b.travelling.size ? textOf(c) : null;
