@@ -124,7 +124,7 @@ export function recordStanding(ctx) {
   const loop = b.loop ?? sharedLoop(ctx.root);
   const top = loop ? topLevel(ctx.root) : null;
   if (!top) return { kind: 'loose', ahead: 0, text: 'shared, but its folder is in no git repository, so nothing carries it', moves: ['sync'] };
-  const remote = pickRemote(top, b);
+  const remote = pickRemote(top);
   if (!remote) return { kind: 'loose', ahead: 0, text: `shared, but ${top} has no remote to carry it`, moves: [], raw: `git -C ${quoted(top)} remote add origin <address>` };
   const line = recordLine(loop);
   const mine = revParse(top, `refs/${line}`);
@@ -154,7 +154,7 @@ export function cmdShare(ctx) {
   if (!top) throw new Refusal(`the record at ${ctx.rec} is in no git repository, and a shared record travels through the repository its folder is in; nothing is written`, `do: move the board's folder into a repository the board does not work on, such as a workspace, then ${ctx.cmd(SHARE)}`);
   const worked = workedOn(ctx, top) ?? ownTop(ctx, top);
   if (worked) throw new Refusal(`the record sits in ${top}, ${worked}, and a repository the board works on never carries its record; nothing is written`, `do: keep the board local, or move its folder into a repository the board does not work on, such as a workspace, then ${ctx.cmd(SHARE)}`);
-  const remote = pickRemote(top, b);
+  const remote = pickRemote(top);
   if (!remote) throw new Refusal(`${top} has no remote to carry the record through; nothing is written`, `do: git -C ${quoted(top)} remote add origin <address>, then ${ctx.cmd(SHARE)}`);
   const loop = randomBase36(6);
   ctx.append([{ do: 'share', loop }]);
@@ -177,7 +177,7 @@ export function cmdSync(ctx) {
   if (!loop) throw new Refusal(`the record at ${ctx.rec} holds no start of a board`, `do: pull the commit that holds its folder, then ${ctx.cmd('sync')}`);
   const worked = workedOn(ctx, top);
   if (worked) throw new Refusal(`the record is not synced: it sits in ${top}, ${worked}, and a repository the board works on never carries its record`, `do: start the shared board in a folder of a repository the board does not work on, such as a workspace, and point it at the code with ${ctx.cmd('repo add <name> <folder>')}`);
-  const remote = pickRemote(top, b);
+  const remote = pickRemote(top);
   if (!remote) throw new Refusal(`${top} has no remote to carry the record through`, `do: git -C ${quoted(top)} remote add origin <address>, then ${ctx.cmd('sync')}`);
   if (!carriesRecord(top, ctx.rec)) throw new Refusal(`the record is not synced: ${top} holds no commit of the record folder ${ctx.rec}, so it may be a repository the board works on, and a repository the board works on never carries its record`, `do: if ${top} is a workspace and no code repository, commit ${ctx.rec} there once, then ${ctx.cmd('sync')}; otherwise start the shared board in a workspace and point it at the code with ${ctx.cmd('repo add <name> <folder>')}`);
 
@@ -467,8 +467,8 @@ function carriesRecord(top, rec) {
   return !!git(top, ['ls-files', '--', rec], { allowFail: true }).out;
 }
 
-function pickRemote(top, b) {
-  if (b.config.has('deliver.remote')) return b.config.get('deliver.remote');
+// deliver.remote names a remote of the code repository, which the workspace holding the record may lack, so the record never reads it
+function pickRemote(top) {
   const branch = currentBranch(top);
   const up = branch ? git(top, ['config', '--get', `branch.${branch}.remote`], { allowFail: true }).out : '';
   if (up && up !== '.') return up;
