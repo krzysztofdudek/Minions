@@ -174,7 +174,7 @@ test('page: refusals and answers after an act are one plain sentence for the own
   assert.doesNotMatch(sw, /r\.try/, 'the command a refusal suggests never reaches the owner');
 });
 
-const READ_ACTS = ['wlperiod', 'wlsheet', 'wlclose', 'wlfold', 'wlscroll', 'hfold'];
+const READ_ACTS = ['wlperiod', 'wlsheet', 'wlclose', 'wlfold', 'wlorigin', 'wlscroll', 'hfold'];
 
 test('page: the page records one act, the engine\'s switch, which only the board sheet offers, asks first and is not offered while a session leads; no key sends anything', () => {
   const html = fs.readFileSync(PAGE_FILE, 'utf8');
