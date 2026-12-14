@@ -24,3 +24,14 @@ test('answer ends with the line that names the question it answered and the answ
   e.ok(['ask', 'which shape?', '--context', 'the shape of the box', '--option', 'round => it rolls', '--option', 'square => it stacks', '--recommend', '1', '--because', 'it stacks', '--nothing-waits']);
   assert.equal(lastLine(e.ok(['answer', 'Q3', 'the square one', '--pick', '2', '--words', 'square'])), 'Q3 answered with option 2: “square” · recorded as D3');
 }));
+
+test('applying a proposed rule change ends with the line that names the decision it recorded', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['tag', 'feature:x', '--parent', 'release:1.0.0', '--words', 'x in 1.0.0']);
+  e.ok(['add', 'invoices are right', '--kind', 'requirement', '--tag', 'feature:x', '--plain', 'Every invoice adds up.', '--words', 'agreed']);
+  e.ok(['decide', 'round the total once per invoice', '--scope', 'worker', '--scope', 'tag:feature:x']);
+  const proposed = e.ok(['decide', 'round the total once per line', '--scope', 'worker', '--scope', 'tag:feature:x', '--replaces', 'D1']);
+  const change = /^(C\d+) proposed: replace D1/m.exec(proposed)?.[1];
+  assert.ok(change, proposed);
+  assert.equal(lastLine(e.ok(['change', 'apply', change, '--words', 'tak'])), 'D2 recorded: reaches workers holding tag feature:x or a tag under it · replaces D1');
+}));
