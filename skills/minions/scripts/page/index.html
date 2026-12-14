@@ -1010,7 +1010,7 @@ function wlBranchReqs(D, n) {
 function wlSides(D, n) {
   const P = D.wall.places[String(n.no)] || {};
   const reqs = wlBranchReqs(D, n);
-  const proven = reqs.filter((q) => q.delivered).length, again = reqs.filter((q) => q.proof === 'reprove').length, unmet = reqs.filter((q) => q.notMet).length;
+  const unmet = reqs.filter((q) => q.notMet).length, again = reqs.filter((q) => !q.notMet && q.proof === 'reprove').length, proven = reqs.filter((q) => q.delivered && !q.notMet && q.proof !== 'reprove').length;
   const out = wlOutN(P.outside);
   const now = [wlN(reqs.length, 'requirement') + ', ' + proven + ' proven', again ? again + ' to prove again' : null, unmet ? unmet + ' not met' : null].filter(Boolean).join(' · ');
   const way = (P.way || []).slice().sort((a, b) => (b.agreed - a.agreed) || String(a.since).localeCompare(String(b.since)));

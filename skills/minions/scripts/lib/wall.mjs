@@ -80,12 +80,18 @@ export function wallJson(b, { waiting = [] } = {}) {
   // the changes on their way to the requirements of each branch, and those dropped with their reason
   const way = new Map();
   const cut = [];
+  const dropped = (ch, keys) => cut.push([ch.dropped.at, keys, { label: `C${ch.no}`, kind: 'change', what: ch.summary ?? '', why: ch.dropped.why ?? null, words: ch.dropped.words ?? null, by: ch.dropped.by, at: ch.dropped.at }]);
   for (const ch of b.changes.values()) {
-    if (!ch.travels || ch.applied || ch.inForce) continue;
+    if (!ch.travels) {
+      const on = ch.dropped && ch.on ? b.cards.get(ch.on) : null;
+      if (on) dropped(ch, keysOf(on));
+      continue;
+    }
+    if (ch.applied || ch.inForce) continue;
     const reqs = changeParts(ch).filter((p) => REQUIREMENT_PARTS.has(p.what)).map((p) => b.cards.get(p.on)).filter(Boolean);
     const keys = [...new Set(reqs.flatMap((r) => keysOf(r)))];
     if (ch.dropped) {
-      cut.push([ch.dropped.at, keys, { label: `C${ch.no}`, kind: 'change', what: ch.summary ?? '', why: ch.dropped.why ?? null, words: ch.dropped.words ?? null, by: ch.dropped.by, at: ch.dropped.at }]);
+      dropped(ch, keys);
       continue;
     }
     const row = wayRow(b, ch, builds);
