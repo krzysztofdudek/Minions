@@ -962,6 +962,12 @@ export class Board {
     return this.travellingOn(card).filter((ch) => !ch.inForce).map((ch) => ({ ch, part: partOn(ch, card), agreed: changeAgreed(this, ch), ...changeCards(this, ch) }));
   }
 
+  // the cutting of an agreed change on its way is done already, and the requirement's own cut command resolves to that change: its wait is on the cards of the change that have not landed
+  cutChangesOn(card) {
+    if (card.kind !== 'requirement' || card.criteria.length) return [];
+    return this.onItsWay(card).filter((w) => w.agreed && w.ch.cut);
+  }
+
   // the cards that build a change to a requirement's text still on its way are not cards of the text in force
   buildingCards(card) {
     return new Set(this.travellingOn(card).filter((ch) => !ch.inForce && partOn(ch, card).what !== 'new').flatMap((ch) => ch.cards));
