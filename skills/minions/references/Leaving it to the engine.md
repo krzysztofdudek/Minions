@@ -36,6 +36,10 @@ After it starts, `minions serve --status` prints the board's address and `minion
 
 Run `minions serve --stop` first, so no server of yours holds the board and nothing says the engine is on before he runs it. A service on macOS (a launchd agent) was not tried, so do not set one up on this page's word.
 
+## When the engine is silent
+
+`minions next` and the board page say when the engine made no round for `engine.gap` minutes. Find where it should run (`minions hub --status`, or `minions serve --status`), read what it did (`journalctl --user -u minions-<project>` for the service, `minions doctor` for the machine and the record), and start it again the way it was started above; `minions engine on` again needs his words only when the record says the engine is off. When it is refused for another cause than a missing runner, the refusal names it.
+
 ## Taking the board back
 
 `minions engine off` starts nothing new. Running agents finish and report, and a report that is green still lands by itself while `land.auto` is on. From then on you drive by hand ([Driving by hand](<Driving by hand.md>)): a batch that comes back or stalls is yours, and `minions next` offers its move.

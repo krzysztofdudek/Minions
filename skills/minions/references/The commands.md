@@ -99,7 +99,7 @@ minions plan --changes [--tag <tag>]
 
 #### `rules`
 
-Anyone. Prints the rules a brief would hold, each with its ground in brackets. For a card it prints the boundaries and the rules of its worker brief. For a tag or an area it prints the boundaries, the rules for the whole board and every rule that hangs on it or above it, each line naming its role.
+Anyone. Prints the rules a brief would hold, each with its ground in brackets. For a card it prints the boundaries and the rules of its worker brief. For a tag or an area it prints the boundaries, the rules for the whole board and every rule that hangs on it or above it, each line naming its role. Use it before you answer him about a tag or an area, before you file a rule there, and before a tag closes.
 
 ```
 minions rules <card>
@@ -126,7 +126,7 @@ Anyone. Reads back from the record what a sentence of the owner put on the board
 
 #### `watch`
 
-Console (whoever leads the board, such as a product's lead thread); `react` takes his words. The one watch of the board, run by the console in the background: it ends when something new stands and prints each once on this machine, with the reaction he agreed for it on this board. The events: `owner` (each item that waits on him, as `owner --wait` prints it), `stuck` (a card reported stuck, or a batch with no sign of work for `stale` minutes), `red` (a gate red on the target), `board` (a card another board reported on) and `delivery` (the remote not answering, a push failed or refused, a CI red or that cannot be followed). Under each it prints `the lead acts on it alone` or `the lead tells the owner` ("the lead" here is the console), or, with nothing agreed, to tell him and ask which from now on. One per machine: a newer watch replaces an older one, which ends saying so. In T3 Code, pass the background task's id to `t3_background_wait`.
+Console (whoever leads the board, such as a product's lead thread); `react` takes his words. The one watch of the board, run by the console in the background: it ends when something new stands and prints each once on this machine, with the reaction he agreed for it on this board. The events: `owner` (each item that waits on him, as `owner --wait` prints it), `stuck` (a card reported stuck, or a batch with no sign of work for `stale` minutes), `red` (a gate red on the target), `board` (a card another board reported on) and `delivery` (the remote not answering, a push failed or refused, a CI red or that cannot be followed). Under each it prints `the lead acts on it alone` or `the lead tells the owner` ("the lead" here is the console), or, with nothing agreed, to tell him and ask which from now on. Acting alone: on `owner`, relay the item; on `stuck`, the moves of Driving by hand (an answer to the stuck question, a takeover); on `red`, read the run (`log R<n>`) and file a defect under a tag on the engine's list; on `board`, read the card it names; on `delivery`, read `health push`, settle what you can (a remote, a refused push) and file a defect for a red CI. One per machine: a newer watch replaces an older one, which ends saying so. In T3 Code, pass the background task's id to `t3_background_wait`.
 
 ```
 minions watch [--for <minutes>]
@@ -140,7 +140,7 @@ minions watch react <event> act|tell --words "…"
 
 #### `owner`
 
-Anyone. Prints the owner's digest: what waits on him (questions, pull requests to merge, ideas with a plain line, his own tasks), what whoever leads the board must still write up for him, what he only reads, and his words since the start of today.
+Anyone. Prints the owner's digest: what waits on him (questions, ticks of `[owner]` criteria, ideas with a plain line and proposed requirements, his own tasks, pull requests to merge, changes above that wait on him, proposed prunings), what the console must still write up for him (`to be written up for you`), what he only reads, and his words since the start of today. What `next` lists for the console besides (an idea without a plain line or about work he commissioned, a card in consideration, conflict markers, a missing reference or checkout, a stalled review) is the console's first.
 
 `minions owner [--wait] [--period day|week|all]`
 
@@ -249,7 +249,7 @@ minions add -
 
 #### `edit`
 
-Console, or a session beside the board. Changes a card. It takes the flags of `add`, plus the ones below. All of it is recorded, or none when a part is refused. On an accepted card some changes need the owner's words, and an agent's change to an agreed requirement waits as a change above (`C<n>`).
+Console, or a session beside the board. Changes a card. It takes the flags of `add`, plus the ones below. All of it is recorded, or none when a part is refused. On an accepted card these need the owner's words: lowering its class, changing its kind or tags, changing or removing a `[see]` or `[owner]` criterion, and making it wait after a card not accepted (`--after`). An agent's change to an agreed requirement waits as a change above (`C<n>`).
 
 `minions edit <card> [the add flags] [--add-c "<criterion>"]… [--replace-c "<criterion>"]… [--unref <system>:<key>]… [--replace-ref <system>:<key>]… [--unfrom <cards>] [--unrelated <cards>] [--title "…"] [--after none]`
 
@@ -286,7 +286,7 @@ His words. Takes cards into Ready as one act of the owner, whatever the set; a r
 
 #### `consider`
 
-Console, or a session beside the board. Takes an idea or a card in Ready into analysis, where nobody works it and nothing is held. A worker, reviewer or lead is refused.
+Console, or a session beside the board. Takes an idea or a card in Ready into analysis, where nobody works it and nothing is held. Use it while you look into a card before it is worked or let in (Shaping a plan with him, in [Shaping the board](<Shaping the board.md>)). A worker, reviewer or lead is refused.
 
 `minions consider <cards> [--note "…"] [--back]`
 
@@ -329,7 +329,7 @@ Console; his words where [Who puts a card away](#who-puts-a-card-away) says. Bri
 
 #### `mark`
 
-Console; his words where [Who puts a card away](#who-puts-a-card-away) says. The same moves as `drop`, `defer` and `reopen`, as one command.
+Console; his words where [Who puts a card away](#who-puts-a-card-away) says. The same moves as `drop`, `defer` and `reopen`, as one command; use it where a script sets a card's column from a value.
 
 `minions mark <cards> dropped|deferred|open --why "…" [--line "…"]`
 
@@ -342,7 +342,7 @@ Console; his words where [Who puts a card away](#who-puts-a-card-away) says. The
 
 #### `move`
 
-Console. Moves a card in the whole order, which the engine works from the top. The two cards may stand in different columns. A card in work, landed, done, dropped or a delivered requirement is refused. The answer gives the card's new place.
+Console. Moves a card in the whole order, which the engine works from the top. The two cards may stand in different columns. A card in work, landed, done, dropped or a delivered requirement is refused. The answer gives the card's new place. Use it when he says which work comes first.
 
 `minions move <card> --top | --bottom | --before <card> | --after <card>`
 
@@ -368,7 +368,7 @@ His words; the reading forms need none. Gives a tag a title and criteria, sets i
 
 #### `probe`
 
-Console; `retire` without `--decision` takes the owner's words, while `retire --decision` and `restore` rest on a decision in force. Attaches a probe to a card: a command that exits 1 while the defect exists, or tests that prove one `[run]` criterion of a requirement. A probe that exits with another code is refused.
+Console; `retire` without `--decision` takes the owner's words, while `retire --decision` and `restore` rest on a decision in force. Attaches a probe to a card: a command that exits 1 while the defect exists, or tests that prove one `[run]` criterion of a requirement. A probe that exits with another code is refused: fix the command until it exits 1 on the defect, then attach it again.
 
 ```
 minions probe <card> "<command>" [--at <commit>]
@@ -403,7 +403,7 @@ Console, or a session beside the board. Attaches a file, such as a screenshot, t
 
 #### `pick`
 
-Console. Writes which model works and which reviews a card. A pick needs a model, an effort and a why, and the day of the model data it was taken from; otherwise it is refused. A pick for one role keeps the other. A requirement and the owner's own task take none.
+Console. Writes which model works and which reviews a card. A pick needs a model, an effort and a why, and the day of the model data it was taken from; otherwise it is refused. A pick for one role keeps the other. A requirement and the owner's own task take none. Use it when a card reaches Ready, as What to start, in [Driving by hand](<Driving by hand.md>), says.
 
 ```
 minions pick <cards> [--worker "<model> [provider=<p>] effort=<level>, because <why>"] [--reviewer "…"] --data <yyyy-mm-dd>
@@ -531,7 +531,7 @@ minions narrow <D> --scope <s>… [--in C<n>]
 minions narrow <D> --back
 ```
 
-- `--scope <s>…`: the new reach, written as in `decide`. It must lie inside the old reach for every card and role, now and for cards filed later: its roles among the old ones, and each tag, area or card of the old reach met by one that sits on it or under it. A wider reach, a partly overlapping one, the same one, `once` and `--boundary` are refused.
+- `--scope <s>…`: the new reach, written as in `decide`. It must lie inside the old reach for every card and role, now and for cards filed later: its roles among the old ones, and each tag, area or card of the old reach met by one that sits on it or under it. A wider reach, a partly overlapping one, the same one, `once` and `--boundary` are refused: to change a rule otherwise, ask him for a decision that replaces it (`decide … --replaces`).
 - `--in C<n>`: files the narrowing as a part of the change `C<n>` on its way, after the same checks of the new reach. The rule keeps its reach until that change comes into force, and a boundary narrowed this way takes the yes on the change.
 - `--back`: gives the rule the reach the owner last gave it, past every narrowing an agent made since. Anyone may run it, without his words; it never undoes a narrowing of his. He sees each narrowing of a rule of his in his daily line. It is refused when nothing is left to take back.
 
@@ -599,7 +599,7 @@ minions answer <Q> --take-back --note "…"
 
 #### `later`
 
-His words (`--words "<his exact words>"`). Puts off anything that waits on him: a question, a pull request waiting for his merge (`B<n>`), a task of his own (its card number), a proposed pruning (`X<n>`) or, though the usage line leaves it out, a change that waits on him (`C<n>`: a pruning, its lift, or a change of what he gets). The item leaves what waits on him, but what it holds stays held. The latest word on an item wins.
+His words (`--words "<his exact words>"`). Puts off an item that waits on him (a tick or an idea has no later and stays listed): a question, a pull request waiting for his merge (`B<n>`), a task of his own (its card number), a proposed pruning (`X<n>`) or, though the usage line leaves it out, a change that waits on him (`C<n>`: a pruning, its lift, or a change of what he gets). The item leaves what waits on him, but what it holds stays held. The latest word on an item wins.
 
 `minions later <Q|B|card|X> [--until <a date, a card or a tag> | --back] --words "…"`
 
@@ -609,18 +609,19 @@ His words (`--words "<his exact words>"`). Puts off anything that waits on him: 
 
 #### `lead`
 
-Lead; the console on a call it takes. Closes a lead call with what was decided. A hand-in without `--made` counts as a failed call, unless what the call was raised for no longer waits.
+Lead; the console on a call it takes. Closes a lead call with what was decided. A hand-in without `--made` counts as a failed call, unless what the call was raised for no longer waits. A refused close records nothing: make the record the call needs, or name the one you made, and close again.
 
 ```
 minions lead <L> --made <D|Q|card|B|V> --note "<what you decided and why>"
 minions lead <L> --left|--card <n>|--asked <Q> --note "…"
+minions lead <L> --note "…"
 ```
 
 - `<L>`: the lead call.
 - `--made <D|Q|card|B|V>`: the record the call made: a decision, a question, a card it changed, a batch it landed or cancelled, or a review it handed to a new reviewer (`review` again, which issues a new code). It must have been written or changed after the call opened, or the call is refused. The call also closes only when the board shows that what it was raised for moved, or when `--made` names what holds it.
 - `--note "<what you decided and why>"`: one line.
 - `--left|--card <n>|--asked <Q> --note "…"`: the form for a `drift` or `doubt` call, which takes no `--made`. A `drift` call takes exactly one of `--left` (records a ruling that reaches nobody and names the review), `--card <n>` (the card filed for the fix) or `--asked <Q>` (the question to the owner the lead asked). A `doubt` call takes `--asked <Q>` only.
-- A `phrase` call closes with a note alone.
+- `lead <L> --note "…"`: a `phrase` call closes with a note alone.
 
 #### `change`
 
@@ -708,7 +709,7 @@ minions requirements import <folder> [--dry] [--words "…"]
 
 - `[<card or tag>]`: with no argument, the whole tree; with one, that card or tag and what hangs under it. `--json` gives the tree.
 - `--undelivered`: lists each agreed or stale requirement that is not delivered, where it hangs, and the cards cut from it with their columns, or that none is cut yet. Proposed, delivered and pruned ones are left out. `--json` gives the list.
-- `--unreasoned`: lists, for the lead (a lead call, or you while the engine is off), each agreed requirement with nothing behind its yes in the record: no source line it quotes, no sentence of the owner's, no question he answered with that yes, and not written by the session from what the product already does. It reads "no reason recorded" in `show`. The lead finds what ordered it in the record of the day it was agreed; the owner is asked nothing. `--json` gives the list.
+- `--unreasoned`: lists, for the lead (a lead call, or you while the engine is off), each agreed requirement with nothing behind its yes in the record: no source line it quotes, no sentence of the owner's, no question he answered with that yes, and not written by the session from what the product already does. It reads "no reason recorded" in `show`; the lead's brief says how the reason is looked for, and the owner is asked nothing. `--json` gives the list.
 - `--first-day`: lists, for the lead, the requirements of the first day that the tool did not see proven (The first day, in [Keeping the requirements](<Keeping the requirements.md>)). It shows one branch whole (the one named, else the first) and the count of each branch after it; the owner is asked nothing. `--json` gives every branch.
 - `export <folder>`: writes one Markdown file per requirement that is not dropped, named `<number> <title>.md`, and the open cards that hang under them (or that the tree places by hand or by the decision model) into a folder `Open cards` inside it. Each file names the board it came from. A file of the folder that names a requirement or card under another name is removed.
 - `import <folder> [--dry]`: reads the files of this board's own export and files what differs from the board through the commands that file it by hand. A changed agreed requirement becomes a change that waits for him. A new file becomes a requirement in consideration. It agrees nothing and drops nothing, and `--words` is refused. A file it cannot settle is named with its line, and nothing is recorded.
@@ -747,7 +748,7 @@ minions quote context <system>:<key>#<lines>…
 
 #### `sift`
 
-Console. Asks the decision model, when the owner turned it on. On an agent's question to him it reads by itself `yours and hard to undo`, `yours and easy to undo` or `an agent could decide this`, with why. Its answers are never proof: it creates, closes, moves and changes nothing, and the lead or the owner acts on it with the commands they already have. With the model off the command is refused and prints how to turn it on.
+Console, or a session beside the board. Asks the decision model, when the owner turned it on. On an agent's question to him it reads by itself `yours and hard to undo`, `yours and easy to undo` or `an agent could decide this`, with why. Its answers are never proof: it creates, closes, moves and changes nothing, and the lead or the owner acts on it with the commands they already have. With the model off the command is refused and prints how to turn it on.
 
 ```
 minions sift <requirement>
@@ -940,7 +941,7 @@ His words. Keeps the branch of a finished batch that the tool would otherwise re
 
 #### `pr`
 
-Worker, visit. With `deliver pr`, records a batch's pull request and what a look at it found. A batch with a recorded pull request waits for its merge, not for a living agent.
+Worker, visit; the console too for `--closed`, `--look` and `--wake`. With `deliver pr`, records a batch's pull request and what a look at it found. A batch with a recorded pull request waits for its merge, not for a living agent.
 
 ```
 minions pr <B> <address> [--base <branch>]
@@ -950,7 +951,7 @@ minions pr <B> --look
 minions pr <B> --wake [--why "…"]
 ```
 
-- `<address> [--base <branch>]`: records the pull request, one word kept as given. `--base` is the branch it goes into: the target, or the branch of the batch it stands on. Any other base is refused. It is refused on a batch with no green check at its reported tip: run `minions land B<n>`, which runs the check, then record the pull request.
+- `<address> [--base <branch>]`: records the pull request, one word kept as given. `--base` is the branch it goes into: the target, or the branch of the batch it stands on. Any other base is refused. It is refused on a batch with no green check at its reported tip: the worker reports first, and its report runs the check (the console may run it again with `minions land B<n>`); then record the pull request.
 - `--closed --why "…"`: the pull request was closed. The batch goes back to its worker and spends an attempt, and the address is forgotten. Record a new one once the batch is green again.
 - `--seen`: records what a visit saw. It is refused for a batch with no pull request waiting.
 - `--gates green|red|pending`: the state of the pull request's checks.
@@ -1000,7 +1001,7 @@ Reviewer. Hands in the review's findings. The reviewer chooses no verdict word: 
 - `-`: reads the verdict JSON from standard input.
 - `--file <path>`: reads it from that file. With neither, it is read from the inbox, the file the brief names (`.minions/local/inbox/<V>.json`).
 
-The JSON, which the reviewer's brief describes in full: `findings` (each with its `title`, `plain` line, `why`, `where`, whether it `blocks`, its `probe`, the card it is `about`, its `kind` and `difficulty`, and what it breaks, or `beyond` when it goes past what is written, or `argues` when it says what is written is wrong), `covered` and `not_covered` (what the review looked at and did not), `drift` (work beyond what was asked, which goes to the lead) and, when the board asks, `flags` (its judgement of each protection change). A verdict that is not well formed is refused before any probe runs and records nothing.
+The JSON, which the reviewer's brief describes in full: `findings` (each with its `title`, `plain` line, `why`, `where`, whether it `blocks`, its `probe`, the card it is `about`, its `kind` and `difficulty`, and what it breaks, or `beyond` when it goes past what is written, or `argues` when it says what is written is wrong), `covered` and `not_covered` (what the review looked at and did not), `drift` (work beyond what was asked, which goes to the lead) and, when the board asks, `flags` (its judgement of each protection change). A verdict that is not well formed is refused before any probe runs and records nothing: fix what the refusal names and hand it in again with the same code.
 
 The outcomes:
 
