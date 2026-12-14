@@ -197,7 +197,7 @@ export class Ctx {
     const agent = this.agentHere();
     if (!agent) return;
     throw new Refusal(`${what} is the owner's: this call comes from ${agent}, an agent of this board, and an agent records nothing in his name; nothing is recorded`,
-      `do: ask him: ${this.cmd('ask "<one question>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks <cards>')}; a worker reports the card "stuck" with the question. A proof or a test that needs a board makes its own: ${this.m} init "<goal>" --words "…" --root <a new temporary folder>, and the same --root on every command`);
+      `do: go on with everything else; name what needs this act of his as waiting on him in what you hand in, and it stops nothing else. A proof or a test that needs a board makes its own: ${this.m} init "<goal>" --words "…" --root <a new temporary folder>, and the same --root on every command`);
   }
 
   // check sees the record as it stands under its lock, so that what another process wrote since this board was read can still refuse the write

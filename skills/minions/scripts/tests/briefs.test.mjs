@@ -82,7 +82,8 @@ test('a stuck card becomes a question to the lead; the lead brief states the sit
   assert.match(brief, /^# Lead brief · L1\nYou decide one thing on the board "the goal of the board" and then stop\. You write no code\./);
   assert.match(brief, /## Situation\nWorker w1 of batch B1 stopped on card 1: "postgres or sqlite\?"\./);
   assert.match(brief, /- answer it yourself when it is yours to decide: minions answer Q1 "…"/);
-  assert.match(brief, /- when card 1 has to wait for another card .*minions edit 1 --after <card>.*--blocks 1 --act "1 wait for <card>"/);
+  assert.match(brief, /- when card 1 has to wait for another card .*: record the wait, minions edit 1 --after <card>, then answer as above\. The card stays out of work until that card is done/);
+  assert.match(brief, /^Not yours, or you cannot decide it: minions lead L1 --waits --note "<what it waits for>"; it waits for the lead\. Never hand it to the owner\.$/m);
   assert.match(brief, /## Finish\nminions lead L1 --made <D\|Q\|card\|B\|V> --note "<what you decided and why, one line>"\nWithout --made the call counts as failed\./);
   e.ok(['answer', 'Q1', 'sqlite']);
   assert.match(e.ok(['lead', 'L1', '--made', 'Q1', '--note', 'sqlite: one file is enough']), /L1 closed: made Q1 · sqlite/);

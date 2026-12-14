@@ -50,9 +50,9 @@ const FIXED = {
   'pr.status': { def: null },
   'push.ci': { def: null, type: 'command' },
   'merge.by': { def: 'owner', values: ['owner', 'worker'] },
-  'checkpoint.cards': { def: 15, type: 'int' },
-  'checkpoint.lines': { def: 2000, type: 'int' },
-  'checkpoint.look': { def: 1440, type: 'int' },
+  'checkpoint.cards': { def: null, type: 'int' },
+  'checkpoint.lines': { def: null, type: 'int' },
+  'checkpoint.look': { def: null, type: 'int' },
   'checkpoint.check': {},
   rounds: { def: 2, type: 'int' },
   attempts: { def: 3, type: 'int' },
@@ -144,7 +144,7 @@ export function parseValue(key, raw) {
   const spec = keySpec(key);
   if (!spec) return { error: `there is no setting ${key}` };
   let v = raw;
-  if (raw === 'none' && spec.def === undefined && !spec.entry && !spec.values?.includes('none')) return { value: null };
+  if (raw === 'none' && (spec.def === undefined || (spec.def === null && spec.type === 'int')) && !spec.entry && !spec.values?.includes('none')) return { value: null };
   if (spec.entry) {
     const { error } = parseEntry(raw);
     if (error) return { error: `${key} holds a model and options such as provider=<id> effort=<level>: ${error}` };

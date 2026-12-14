@@ -65,10 +65,10 @@ test('a release-only probe holds no card by itself: each card waits for what hol
   e.ok(['probe', look, has('look.released.txt')]);
   assert.match(e.ok(['show', gate]), /^held by: the release gate, which runs P\d+$/m);
   assert.match(e.ok(['show', owner]), /^held by: the owner, whose tick it waits for$/m);
-  assert.match(e.ok(['show', look]), /^held by: the engine: the next review of the debt$/m);
+  assert.match(e.ok(['show', look]), /^held by: the review of the debt, which comes at the release$/m);
   await rounds(e, 6);
   assert.deepEqual(waitCalls(e), [], 'no wait lead is raised for any of the cards');
   const ownerId = of(e, 'card.add').find((x) => String(x.no) === owner).id;
   assert.deepEqual(of(e, 'question').filter((q) => q.card !== ownerId), [], 'no question is asked about the cards that wait for the release gate or the debt review');
-  assert.match(e.ok(['show', look]), /^held by: the engine: the next review of the debt$/m, 'the look still waits for the debt review');
+  assert.match(e.ok(['show', look]), /^held by: the review of the debt, which comes at the release$/m, 'the look still waits for the debt review');
 }));

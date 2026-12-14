@@ -357,17 +357,12 @@ export function openReviewText(r) {
   return `${r.label} ${what} · cards ${first(r.cards, 12)} · reviewer ${r.reviewer}${r.stalled ? ` · stalled: ${r.stalled}` : ''}`;
 }
 
-// an agent cannot give the owner's words, so it puts its question to him
-export function askHim(ctx, blocks) {
-  return `${ctx.cmd(`ask "<one question>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" ${blocks}`)}; a worker reports the card "stuck" with the question`;
-}
-
 // a Ready card with no tag is outside the engine's tags as well: this names it and who can tag it
 export function untaggedNote(ctx, card, agent = !!ctx.agentHere()) {
   const list = ctx.board().engineTags() ?? [];
   const takes = list.length ? `the engine takes only cards with a tag on its list (${list.join(' ')})` : 'the engine takes nothing until a tag is listed';
   const head = `the engine will not take card ${card.no}: it has no tag, and ${takes}.`;
-  if (agent) return `${head} An accepted card's tags need the owner's words: ask him which tag it goes under: ${askHim(ctx, `--blocks ${card.no}`)}; once he says yes, the lead session tags it with his words`;
+  if (agent) return `${head} An accepted card's tags need the owner's words, and nothing of yours waits for them`;
   return `${head} To tag it: ${ctx.cmd(`edit ${card.no} --tag ${list[0] ?? '<tag>'} --words "<the owner's exact words>"`)}`;
 }
 
@@ -503,6 +498,7 @@ function changesOfCardIn(b, card) {
 function proposalText(b, c) {
   const asks = b.proposalAsks(c);
   const times = 1 + (c.findings ?? []).length;
+  if (c.finding) return `proposal: a finding proposed it${times > 1 ? `, and it came back ${times} times` : ''}; it waits on the list of findings the owner reads at the release (minions list findings)`;
   return `proposal: a finding proposed it${times > 1 ? `, and it came back ${times} times` : ''}; ${asks.length ? `it waits on the owner, since ${asks.map((x) => x.text).join(', and ')}` : 'no work and no question by itself: it reaches the owner only when work he ordered cannot be finished without deciding it, when it came back three times, or when it goes against his words'}`;
 }
 
@@ -1095,6 +1091,8 @@ export function cmdList(ctx) {
       cards = cards.filter((c) => c.from_cards.includes(src.id));
     }
     for (const c of cards) rows.push({ line: `${cardShort(b, c, { everyClass: true })} · ${b.column(c)}${b.blocked(c) ? ' (blocked)' : ''}${['agreed', 'delivered'].includes(b.column(c)) ? `: ${requirementText(b, c)}` : ''}${placeOnly(b, c) ? ` · ${NOT_BEHIND}` : ''}`, json: { ...cardJson(ctx, c), column: b.column(c) } });
+  } else if (what === 'findings') {
+    for (const c of b.findingsWaiting()) rows.push({ line: `${cardShort(b, c, { everyClass: true })}${c.plain ? ` · ${c.plain}` : ''}`, json: { ...cardJson(ctx, c), column: b.column(c) } });
   } else if (what === 'batches') {
     for (const x of b.batches.values()) rows.push({ line: batchLine(ctx, x), json: { label: `B${x.no}`, state: x.state, cards: x.cards.map((id) => b.cards.get(id)?.no), worker: x.worker } });
   } else if (what === 'runs') {
@@ -1125,7 +1123,7 @@ export function cmdList(ctx) {
   } else if (what === 'sources') {
     rows.push(...sourceRows(b));
   } else {
-    throw new Refusal(`list takes cards, batches, runs, probes, reviews, decisions, prunings, changes, questions, agents, tags, areas, refs or sources, got ${what}`, `${ctx.m} list cards`);
+    throw new Refusal(`list takes cards, findings, batches, runs, probes, reviews, decisions, prunings, changes, questions, agents, tags, areas, refs or sources, got ${what}`, `${ctx.m} list cards`);
   }
   if (ctx.json) return { [what]: rows.map((r) => r.json) };
   if (!rows.length) ctx.out(`no ${what}`);
@@ -1161,6 +1159,11 @@ function heldBlockers(b) {
   return [...b.cardsIn('ideas'), ...b.cardsIn('considering')].filter((c) => c.tags.includes('blocker') && b.entity(c.from)?.kind_ === 'review').sort(byRank);
 }
 
+function blockerScope(b, c) {
+  const named = [...b.cardsOf(c.caused_by), ...(c.breaks?.ref && b.cards.has(c.breaks.ref) ? [b.cards.get(c.breaks.ref)] : [])];
+  return named.length ? named : b.cardsOf(b.reviewScope(b.entity(c.from)));
+}
+
 // a requirement a change brings is told in that change's one item, never as an idea of its own
 function broughtByChange(b) {
   const out = new Set();
@@ -1174,7 +1177,7 @@ function broughtByChange(b) {
 
 function ownerIdeas(b) {
   const brought = broughtByChange(b);
-  return b.cardsIn('ideas').filter((c) => c.plain && !brought.has(c.id) && !b.aboutCommissioned(c) && (!isProposal(c) || b.proposalAsks(c).length));
+  return b.cardsIn('ideas').filter((c) => c.plain && !c.finding && !brought.has(c.id) && !b.aboutCommissioned(c) && (!isProposal(c) || b.proposalAsks(c).length));
 }
 
 const DAY_LABEL = "the lead's intake of the last day";
@@ -1657,7 +1660,8 @@ export function gate(ctx, tag) {
     reasons.push(`${open.length} open card${open.length > 1 ? 's' : ''}${blockers.length ? ` (${blockers.length} blocker${blockers.length > 1 ? 's' : ''})` : ''}`);
     lines.push(`open: ${open.slice(0, 12).map((c) => `${c.no}${c.tags.includes('blocker') ? ' (blocker)' : ''} ${b.column(c)}`).join(' · ')}`);
   }
-  const held = heldBlockers(b).filter(inScope);
+  // a blocker an agent filed carries no release tag: it holds the release of the card it is about or breaks, and with neither named, of every card its review covered
+  const held = heldBlockers(b).filter((c) => inScope(c) || (c.finding && blockerScope(b, c).some(inScope)));
   if (held.length) {
     reasons.push(`${plural(held.length, 'blocker')} waiting in ideas`);
     lines.push(`held in ideas: ${held.map((c) => `${c.no} (blocker of ${b.label(c.from)})`).join(' · ')} (${ctx.m} accept <card> --words "…")`);

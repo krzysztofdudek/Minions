@@ -21,7 +21,7 @@ import { stats } from './health.mjs';
 import { printStats } from './views.mjs';
 import { Refusal, UsageError, cut, plural, pidAlive, readJson, readText, samePath } from './util.mjs';
 import { runLogFile } from './carried.mjs';
-import { mentions, mayStay, unheldWaits, unshownWaits, waitIds } from './waits.mjs';
+import { mentions, mayStay, unheldWaits, waitIds } from './waits.mjs';
 import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf, continuedRun, startedElsewhere, machineOfAgent, markPaused, askToStop, agentThread, resumeStopped, isT3Runner } from './runners.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { NEXT } from './store.mjs';
@@ -350,6 +350,14 @@ export function cmdLead(ctx) {
   const lead = ctx.resolve(ctx.args.pos[0] ?? '', ['lead']);
   if (lead.state !== 'open') throw new Refusal(`L${lead.no} is closed already`, ctx.cmd(`show L${lead.no}`));
   const note = ctx.args.get('note');
+  if (ctx.args.has('waits')) {
+    const with_ = ['made', 'left', 'card', 'asked'].filter((k) => ctx.args.has(k));
+    if (with_.length) throw new Refusal(`--waits closes a call that decided nothing; --${with_[0]} names what it decided: give one of them; nothing is recorded`, ctx.retry('', { drop: with_ }));
+    if (!note) throw new UsageError('lead --waits needs --note: what it waits for, in one line', ctx.retry('--note "<what it waits for, in one line>"'));
+    ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: { waits: true } }]);
+    ctx.out(`L${lead.no} closed: it waits for the lead, and no other call is raised on it until something new comes · ${cut(note, 120)}`);
+    return;
+  }
   if (ctx.args.has('made') && ['drift', 'doubt'].includes(lead.situation)) throw new Refusal(`L${lead.no} is a lead call on a ${lead.situation === 'drift' ? 'drift entry' : 'doubted protection change'}: it names what became of it with ${lead.situation === 'drift' ? '--left, --card <n> or --asked <Q>' : '--asked <Q>'}, not --made; nothing is recorded`, ctx.retry('', { drop: ['made'] }));
   const given = ['left', 'card', 'asked'].filter((k) => ctx.args.has(k));
   if (lead.situation === 'doubt' && given.some((k) => k !== 'asked')) throw new Refusal(`a lead call on a doubted protection change closes only with the owner's question: --asked <Q>; nothing is recorded`, ctx.retry('--asked <Q>', { drop: given }));
@@ -415,7 +423,7 @@ export function cmdLead(ctx) {
 
 // a lead on a wait that names an open question to the owner about one of its cards says it is about the product: it stays his
 function leavesWithOwner(b, lead, made) {
-  return lead.situation === 'wait' && (lead.key?.startsWith('unshown:') || lead.key?.startsWith('unheld:')) && made?.kind_ === 'question' && made.to === 'owner' && !made.answer && waitCards(lead).some((id) => made.blocks.includes(id) || made.card === id);
+  return lead.situation === 'wait' && lead.key?.startsWith('unheld:') && made?.kind_ === 'question' && made.to === 'owner' && !made.answer && waitCards(lead).some((id) => made.blocks.includes(id) || made.card === id);
 }
 
 // a card whose full run is the only thing it waits for is brought by the CI run of the commit that holds its landing, in progress or done: any other open item keeps the call waiting
@@ -443,7 +451,7 @@ function refuseUnmoved(ctx, lead, made) {
     const q = b.questions.get(lead.ref);
     if (stuckWaits(b, q)) refuse(`Q${q.no}, the question it was raised for, is open, and its worker waits for the answer`, ctx.cmd(`answer Q${q.no} "…"`));
   } else if (lead.situation === 'wait') {
-    const w = [...unheldWaits(ctx), ...unshownWaits(ctx)].find((x) => x.key === lead.key);
+    const w = unheldWaits(ctx).find((x) => x.key === lead.key);
     if (w && !mayStay(w) && !held(waitIds(w)) && !fullRunBrought(ctx, b, w)) refuse(`${w.what}, as when it was raised${moves()}`, w.move);
   } else if (lead.situation === 'escalated') {
     const x = b.batches.get(lead.ref);

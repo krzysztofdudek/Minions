@@ -45,9 +45,9 @@ Configuration is the fold of `config` events over these defaults.
 | `pr.visit.max` | `240` | the longest period, in minutes, between visits to a pull request that waits on someone: without `pr.status`, or while it cannot look, the period doubles from `pr.visit` with each look in a row that found it unchanged (not red, no remark left to file, not mergeable yet), up to this; a changed look brings `pr.visit` back, and a wake a visit at once (7.7.1, item 10); like `pr.visit`, no words needed |
 | `pr.status` | none | a command of the owner's that answers a pull request's state, run by the shell with `MINIONS_PR_URL`, `MINIONS_PR_BRANCH` and `MINIONS_PR_BASE` set; it prints one JSON object `{"gates": "green|red|pending", "remarks": ["<address>", …], "mergeable": true|false}`; a board in a repository whose remote is on GitHub gets `node "{templates}/GitHub pull request.mjs"` when `init` makes it (7.7.1, item 10) |
 | `merge.by` | `owner` | who merges the pull requests of the record's own repository: `owner` or `worker`, the worker that stays with the pull request (7.7.1, item 11); `merge.by.<name>` says it for the repository `repo add` named so, `owner` by default as well |
-| `checkpoint.cards` | `15` | review debt threshold in cards |
-| `checkpoint.lines` | `2000` | review debt threshold in changed lines |
-| `checkpoint.look` | `1440` | minutes a card may wait for someone's look (a `[see]` criterion, 6.3) before a debt review starts, whatever the debt's count (6.6, 7.6, 11.1) |
+| `checkpoint.cards` | none | review debt threshold in cards; with none, the debt is reviewed at the release (6.6) |
+| `checkpoint.lines` | none | review debt threshold in changed lines; with none, the same |
+| `checkpoint.look` | none | minutes a card may wait for someone's look (a `[see]` criterion, 6.3) before a debt review starts, whatever the debt's count (6.6, 7.6, 11.1); with none, its look comes with the debt review at the release |
 | `rounds` | `2` | most review rounds on one batch |
 | `attempts` | `3` | most times one batch comes back to its worker before the lead is called; a landing conflict with a tip of the target the batch has not met before is not counted |
 | `takeovers` | `2` | most times one batch is taken over; after that the engine asks the owner |

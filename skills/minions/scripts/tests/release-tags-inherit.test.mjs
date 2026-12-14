@@ -48,17 +48,18 @@ test('the release tags a card holds, its own or of a tag above it, are the ones 
   assert.deepEqual(closed.releaseTagsOf([titled(closed, 'in the next release')]), ['release:0.5.0']);
 }));
 
-test('a card a worker files as found from a batch carries the release tags of the batch\'s cards', withEnv({}, (e) => {
+test("a card a worker files as found from a batch carries no release tag of the batch's cards: it waits on the list of findings", withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'the release work', '--c', '[see] ok', '--tag', 'release:0.4.0', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'work.txt', 'work\n', '1: work');
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'work.txt' } }, found: [{ criteria: ['[see] it is settled'], beyond: true, plain: PLAIN, title: 'a follow-up of the release work', why: 'it came up while the work ran' }] }) });
   const filed = e.json(['list', 'cards']).cards.find((c) => c.title === 'a follow-up of the release work');
-  assert.deepEqual(filed.tags, ['release:0.4.0']);
+  assert.deepEqual(filed.tags, []);
+  assert.deepEqual(e.json(['list', 'findings']).findings.map((c) => c.no), [filed.no]);
 }));
 
-test('a blocker a debt review files about a card of a release carries that release\'s tag, so the engine takes it with the release', withEnv({}, (e) => {
+test("a blocker a debt review files about a card of a release carries no release tag, waits on the list of findings, and still holds that release's gate", withEnv({}, (e) => {
   const chk = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('BROKEN') ? 1 : 0);\n");
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${chk}`]);
   e.ok(['set', 'checkpoint.cards', '1', '--words', 'w']);
@@ -74,6 +75,7 @@ test('a blocker a debt review files about a card of a release carries that relea
   const probe = probeFile(e, 'V1/no-two.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('two.txt') ? 1 : 0);\n");
   inbox(e, 'V1', { findings: [{ breaks: { card: 2, quote: 'reads well' }, plain: PLAIN, title: 'two.txt must not ship', why: 'leaks', blocks: true, probe, about: 2 }] });
   e.ok(['verdict', 'V1', '--code', codeOf(d)]);
-  const blocker = e.json(['list', 'cards', '--column', 'ready']).cards.find((c) => c.tags.includes('blocker'));
-  assert.deepEqual([...blocker.tags].sort(), ['blocker', 'release:0.4.0']);
+  const blocker = e.json(['list', 'cards', '--column', 'ideas']).cards.find((c) => c.tags.includes('blocker'));
+  assert.deepEqual([...blocker.tags].sort(), ['blocker']);
+  assert.match(e.run(['gate', '--tag', 'release:0.4.0']).all, new RegExp(`held in ideas: ${blocker.no} \\(blocker of V1\\)`));
 }));

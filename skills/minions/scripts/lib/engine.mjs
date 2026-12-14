@@ -16,7 +16,7 @@ import { notToWorker } from './cmd-board.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
 import { consoleThings, settles, thingStands } from './settle.mjs';
-import { isCardWait, unheldWaits, unshownWaits, waitState } from './waits.mjs';
+import { isCardWait, unheldWaits, waitState } from './waits.mjs';
 import { callState, closedAsMoved, stuckDue, stuckSpent, stuckWaits, answeredElsewhere } from './calls.mjs';
 import { enginePlan } from './live.mjs';
 import { withdrawalFor } from './withdrawals.mjs';
@@ -307,7 +307,7 @@ export class Tick {
     if (l.situation === 'stuck') return stuckWaits(b, b.questions.get(l.ref));
     if (l.situation === 'escalated') return lastTakeoverN(b.batches.get(l.ref) ?? { takeovers: [] }) < l.n && escalates(b, b.batches.get(l.ref));
     if (l.situation === 'shape') return unshapedInTags(b).length > 0;
-    if (l.situation === 'wait') return [...unheldWaits(this.ctx), ...unshownWaits(this.ctx)].some((w) => w.key === l.key);
+    if (l.situation === 'wait') return unheldWaits(this.ctx).some((w) => w.key === l.key);
     return settles(l.situation) ? thingStands(this.ctx, l, card) : true;
   }
 
@@ -832,7 +832,7 @@ export class Tick {
   *endedWaits() {
     const calls = [...this.b.leads.values()].filter((l) => l.state === 'open' && l.situation === 'wait' && !liveAgent(this.b, l.id));
     if (!calls.length) return;
-    const all = [...unheldWaits(this.ctx), ...unshownWaits(this.ctx)];
+    const all = unheldWaits(this.ctx);
     for (const l of calls) {
       if (all.some((w) => w.key === l.key)) continue;
       this.ctx.append([{ do: 'lead.close', lead: l.id, note: 'what it was raised for no longer waits' }]);
@@ -840,11 +840,11 @@ export class Tick {
     }
   }
 
-  // a wait nobody holds gets a lead call each time it has waited wait.limit minutes; a defect nothing shows gets one at once; once attempts calls did not end it, it waits for whoever leads the board.
+  // a wait nobody holds gets a lead call each time it has waited wait.limit minutes; once attempts calls did not end it, it waits for whoever leads the board.
   // The cards nobody holds come last in a round: until then this round may still take them up itself
   *waits({ cards = false } = {}) {
     if (!runnerOf(this.b, 'lead')) return;
-    for (const w of [...unheldWaits(this.ctx), ...unshownWaits(this.ctx)].filter((x) => isCardWait(x) === cards)) {
+    for (const w of unheldWaits(this.ctx).filter((x) => isCardWait(x) === cards)) {
       // it may be the one being checked, or next in line behind it
       if (w.kind === 'unlanded' && this.checking) continue;
       const st = waitState(this.b, w);

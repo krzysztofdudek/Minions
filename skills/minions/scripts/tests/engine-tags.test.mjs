@@ -65,7 +65,8 @@ test('the lead\'s ideas brief names a Ready card with no tag, and who can tag it
   const idea = [...libCtx(e).board().cards.values()].find((c) => c.title === 'a defect in it');
   const lead = openLead(libCtx(e), 'ideas', null, { key: 'ideas', cards: [idea.id] });
   const brief = e.ok(['brief', `L${lead.no}`]);
-  assert.match(brief, /the engine will not take card 1: it has no tag, and the engine takes nothing until a tag is listed\. An accepted card's tags need the owner's words: ask him which tag it goes under: minions ask "<one question>\?"/);
+  assert.match(brief, /the engine will not take card 1: it has no tag, and the engine takes nothing until a tag is listed\. An accepted card's tags need the owner's words, and nothing of yours waits for them/);
+  assert.doesNotMatch(brief, /ask him which tag/);
   assert.doesNotMatch(brief, /edit 1 --tag <tag> --words/);
 }));
 
@@ -154,7 +155,7 @@ test('the lead brief names the engine tags when they are set', withEnv({}, (e) =
   e.ok(['set', 'engine.tags', 'release:0.4.0', '--words', 'the release is on']);
   e.ok(['add', 'a card with no criterion', '--plain', 'The owner would lose time.', '--words', 'w']);
   const lead = openLead(libCtx(e), 'shape', null);
-  assert.match(e.ok(['brief', `L${lead.no}`]), /^# Lead brief · L1\nYou decide one thing on the board "g" and then stop\. You write no code\.\nengine tags: release:0\.4\.0 · /);
+  assert.match(e.ok(['brief', `L${lead.no}`]), /^# Lead brief · L1\nYou decide one thing on the board "g" and then stop\. You write no code\.\nNo user reads you: .* this brief decides\.\nengine tags: release:0\.4\.0 · /);
 }));
 
 test('with no list, the lead brief says the engine takes no work and names the setting that gives it one', withEnv({}, (e) => {

@@ -32,15 +32,27 @@ function work(e, no, batch, input) {
   return e.ok(['report', batch, '--done', 'all', '--note', `card-${no}.txt`], { cwd: wt });
 }
 
-function ownerCardFixed(e, { see = false } = {}) {
+function ownerCardFound(e) {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['add', '--tag', 'feature:work', 'owner card', '--c', '[see] reads well', '--area', 'a', '--words', 'make it']);
   work(e, 1, 'B1');
   const d = e.ok(['review', '--debt']);
   const probe = probeFile(e, 'V1/two.mjs', until('card-2.txt'));
-  inbox(e, 'V1', { findings: [{ breaks: { card: 1, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'one misses a case', why: 'users hit it', blocks: true, probe, about: 1, ...(see ? { done: ['[see] the case reads right'] } : {}) }], covered: 'all' });
+  inbox(e, 'V1', { findings: [{ breaks: { card: 1, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'one misses a case', why: 'users hit it', blocks: true, probe, about: 1 }], covered: 'all' });
   e.ok(['verdict', 'V1', '--code', codeOf(d)]);
+}
+
+function ownerCardFixed(e, { see = false } = {}) {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'owner card', '--c', '[see] reads well', '--area', 'a', '--words', 'make it']);
+  work(e, 1, 'B1');
+  const d = e.ok(['review', '--debt']);
+  inbox(e, 'V1', { findings: [], covered: 'all' });
+  e.ok(['verdict', 'V1', '--code', codeOf(d)]);
+  const probe = probeFile(e, 'V1/two.mjs', until('card-2.txt'));
+  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'one misses a case', '--kind', 'defect', '--caused-by', '1', '--probe', probe, ...(see ? ['--c', '[see] the case reads right'] : [])]), /^2 ready \(defect caused by 1\)/m);
 }
 
 test('one hop: a proven defect in the owner\'s card goes to Ready as routine and its landing adds nothing to the debt under balanced', withEnv({}, (e) => {
@@ -79,11 +91,11 @@ test('one hop: a blocker of a debt review charged to the fix of a defect waits i
   const d = e.ok(['review', '--debt']);
   const probe = probeFile(e, 'V2/more.mjs', until('more.txt'));
   inbox(e, 'V2', { findings: [{ breaks: { card: 2, quote: 'the case reads right' }, plain: 'The owner would lose time.', title: 'the fix breaks paging', why: 'users lose rows', blocks: true, probe, about: 2 }] });
-  assert.match(e.ok(['verdict', 'V2', '--code', codeOf(d)]), /^V2 findings: 1 batch leaves the debt · 1 card filed \(3\) · blocker 3 waits in ideas until the lead decides it$/m);
+  assert.match(e.ok(['verdict', 'V2', '--code', codeOf(d)]), /^V2 findings: 1 batch leaves the debt · 1 card filed \(3\) · blocker 3 waits on the list of findings the owner reads at the release$/m);
   assert.equal(col(e, 3), 'ideas');
   assert.deepEqual(e.json(['owner']).waiting, []);
-  assert.deepEqual(e.json(['board']).settle.map((x) => [x.kind, x.cards]), [['ideas', [3]]]);
-  assert.match(e.ok(['next']), /^\d\. 1 idea waits for a word: 3; 3 holds the release: settle it, or write it up for the owner → minions ask /m);
+  assert.deepEqual(e.json(['board']).settle, [], 'a finding raises nothing to settle');
+  assert.deepEqual(e.json(['list', 'findings']).findings.map((c) => c.no), [3]);
   const g = e.run(['gate']);
   assert.equal(g.code, 1);
   assert.match(g.out, /^held in ideas: 3 \(blocker of V2\)/m);
@@ -99,7 +111,7 @@ test('one hop: under closed intake a blocker of a debt review holds the release 
   const d = e.ok(['review', '--debt']);
   const probe = probeFile(e, 'V1/two.mjs', until('card-2.txt'));
   inbox(e, 'V1', { findings: [{ breaks: { card: 1, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'one misses a case', why: 'users hit it', blocks: true, probe, about: 1 }] });
-  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /blocker 2 waits in ideas until the lead decides it/);
+  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /blocker 2 waits on the list of findings the owner reads at the release/);
   assert.match(e.run(['gate']).out, /^not ready: .*1 blocker waiting in ideas/m);
 }));
 
@@ -205,7 +217,7 @@ fs.writeFileSync(path.join(root, '.minions', 'local', 'inbox', label + '.json'),
 m('verdict', label);
 `;
 
-test('one hop with the engine: a debt review finds two proven defects, both land, and the engine goes idle without another review', withEnv({}, async (e) => {
+test('one hop with the engine: a debt review finds two proven defects, the owner takes them in from the list of findings, both land, and the engine goes idle without another review', withEnv({}, async (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'worker.mjs', WORKER)} {prompt}`, '--words', 'use the script']);
@@ -227,6 +239,7 @@ test('one hop with the engine: a debt review finds two proven defects, both land
     const before = e.events().length;
     e.ok(['_engine', '--once']);
     await settle();
+    for (const c of e.json(['list', 'findings']).findings) e.ok(['accept', String(c.no), '--words', 'fix them']);
     for (const c of e.json(['list', 'cards', '--column', 'ready']).cards) if (!c.tags.includes('feature:work')) e.ok(['edit', String(c.no), '--tag', 'feature:work', '--words', 'the work is on']);
     quiet = e.events().length === before ? quiet + 1 : 0;
   }
@@ -241,7 +254,7 @@ test('one hop with the engine: a debt review finds two proven defects, both land
 }));
 
 test('a remark is filed in the territory it was found in: a finding in the area of its card; a found entry in the area it names, and in none when it names none', withEnv({}, (e) => {
-  ownerCardFixed(e);
+  ownerCardFound(e);
   assert.equal(e.json(['show', '2']).area, 'a');
   e.ok(['add', '--tag', 'feature:work', 'another card', '--c', 'works', '--area', 'b', '--words', 'w']);
   work(e, 3, 'B2', { cards: { 3: { done: true, proof: ['card-3.txt'] } }, found: [{ criteria: ['[see] it is settled'], breaks: { card: 1, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'seen on the way', why: 'it is odd' }, { criteria: ['[see] it is settled'], breaks: { card: 1, quote: 'reads well' }, plain: 'The owner would lose time.', title: 'seen elsewhere', why: 'it is odd', area: 'c' }] });

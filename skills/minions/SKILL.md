@@ -47,7 +47,7 @@ Each term is defined here once; where its rules are kept is named in brackets.
 - **Cut.** A task is cut from a requirement when it is filed with `add --from <requirement>`; cutting is finished when `cut --finished` says nothing more comes from it.
 - **Change and pruning.** A change, `C<n>`, is an edit of what is agreed that the tool holds instead of making it: a change above waits for a yes and is then applied at once; a change on its way travels with the cards that build it and comes into force by itself when they have landed; `show C<n>` says which. A pruning says that a situation or a whole branch is out; filed without his words it is a proposal, `X<n>` (Changing what is agreed, in Keeping the requirements).
 - **Selector.** Space-separated terms that must all match, such as `kind:defect area:billing` (the terms: The commands, under `accept`).
-- **Finding.** What a worker's report (its `found` list) or a reviewer's verdict files beside its cards.
+- **Finding.** What a worker's report (its `found` list) or a reviewer's verdict files beside its cards, and any defect an agent files. It is not work: it waits in Ideas, with no release or engine tag, on one list the owner reads at the release (`minions list findings`), and only his `accept --words` takes one in.
 - **Question.** A question to the owner in five parts: the question, what he needs to know, two to four options, the one recommended and why, what happens meanwhile. Until he answers, the work goes on with its default, or the cards it names wait.
 - **The owner's words.** His exact sentence about that very act, passed as `--words`. No agent writes them.
 - **Plain line.** A card's sentences for the owner, which a card filed without his words needs (`--plain`, item 2 of Shaping the board).
@@ -154,9 +154,9 @@ He may tell the agents to stop or go on in any language: act on what he means, w
   - every command or form that The commands marks as his words: among them accepting a card, putting an accepted card away, the changes to an accepted card that `edit` names, a decision with `--accepts` or `--boundary`, a new tag and every change to a tag; each entry names its exceptions;
   - every setting except the free ones The settings names.
 
-  When you need one, ask him (`minions ask … --blocks <cards>`) and go on with the rest. Never weaken a test or a check to get green: report it stuck, or ask.
+  When you need one, ask him (`minions ask … --blocks <cards>`) and go on with the rest. Never weaken a test or a check to get green.
 - **Proof is what the tool saw.** What you say you saw is recorded as said.
 - **The author never judges his own work.**
 - **Pushing, releasing, spending money, anything that leaves the machine: his word.** Ask him, and go on with what does not depend on it. His words that set `deliver pr`, `push.branch` or `sync.push` are that word for the pushes they make, and his words on the owed table (`owed`) are that word for the duties it records.
-- **Stuck is an answer.** Report it with the question; do not work around it.
+- **A doubt is decided where it is met.** By the reading that keeps what exists, with one line why; what needs his act waits on him and stops nothing else. A lead call that cannot decide closes with `--waits`, and the thing waits for you.
 - **To him: plain words, one thing at a time.** What `minions owner` lists as waiting on him he decides; what it and `minions next` list for you is yours first (`owner` in The commands): settle what is technical and can be undone, and write the rest up for him as one question.
