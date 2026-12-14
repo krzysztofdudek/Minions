@@ -13,6 +13,7 @@ import { servesOf } from './traces.mjs';
 import { deliveryJson } from './cmd-board.mjs';
 import { cmdExport, cmdImport } from './reqfiles.mjs';
 import { orderedOf, unreasoned, NO_REASON } from './ordered.mjs';
+import { firstDay } from './door.mjs';
 
 const NONE = 'nothing is recorded';
 
@@ -356,6 +357,7 @@ export function cmdRequirements(ctx) {
   if (ctx.args.bool('dry')) throw new UsageError('--dry goes with requirements import <folder>', `${ctx.m} requirements import <folder> --dry`);
   if (ctx.args.bool('undelivered')) return undelivered(ctx);
   if (ctx.args.bool('unreasoned')) return unreasonedList(ctx);
+  if (ctx.args.bool('first-day')) return firstDayList(ctx);
   const b = ctx.board();
   const raw = ctx.args.pos[0];
   const live = (c) => c.mark !== 'dropped';
@@ -623,6 +625,26 @@ function undelivered(ctx) {
     ctx.out(`${r.no} · ${cut(r.title, 80)} · under ${hangsText(b, r)}${stage} · ${cutText}`);
   }
   ctx.out(`the session proposes the cards for what is missing (${ctx.m} add "<title>" --from <requirement> …), and a card starts on the owner's word`);
+}
+
+// The requirements agreed before the rule that work stands under a requirement took hold: those the tool saw proven are in force, the others wait for the lead,
+// who goes through them a branch at a time; the branch named, or the first one, is shown whole.
+function firstDayList(ctx) {
+  const b = ctx.board();
+  const day = firstDay(b);
+  if (!day) throw new Refusal('the rule that work stands under a requirement has not started on this board: it starts with the engine\'s first round under it', ctx.cmd('engine on --words "…"'));
+  const { under, where } = underArg(ctx, b);
+  const branches = day.listed.map((x) => ({ ...x, rows: x.rows.filter((y) => under(y.r)) })).filter((x) => x.rows.length);
+  const row = (y) => ({ card: y.r.no, title: y.r.title, why: y.why });
+  if (ctx.json) return { since: { at: day.start.at, commit: day.start.commit }, in_force: day.inForce.filter((y) => under(y.r)).map((y) => y.r.no), listed: branches.map((x) => ({ branch: x.branch?.no ?? null, title: x.branch?.title ?? null, requirements: x.rows.map(row) })) };
+  const count = branches.reduce((n, x) => n + x.rows.length, 0);
+  ctx.out(`agreed before the rule took hold on ${String(day.start.at).slice(0, 10)}${where}: ${plural(day.inForce.filter((y) => under(y.r)).length, 'requirement')} in force, ${plural(count, 'other')} for the lead${branches.length ? ` in ${plural(branches.length, 'branch', 'branches')}` : ''}; the owner is asked nothing`);
+  if (!branches.length) return;
+  const [first, ...rest] = branches;
+  ctx.out(`${first.branch ? `branch ${first.branch.no} (${cut(first.branch.title, 60)})` : 'outside the tree'}: ${plural(first.rows.length, 'requirement')}`);
+  for (const y of first.rows) ctx.out(`${y.r.no} · ${cut(y.r.title, 80)} · ${y.why.join('; ')}`);
+  if (rest.length) ctx.out(`then: ${rest.slice(0, 12).map((x) => `${x.branch ? x.branch.no : 'outside the tree'} (${x.rows.length})`).join(' · ')}${rest.length > 12 ? ' …' : ''}`);
+  ctx.out(`for each, the product does it (name its tests: ${ctx.m} probe <requirement> --test "<test name>" --criterion <n>; finish cutting: ${ctx.m} cut <requirement> --finished --note "…"), or the work is cut (${ctx.m} add "<title>" --from <requirement> …)`);
 }
 
 // Agreed with nothing behind the yes in the record: no source line, no sentence of his and no question he answered. The lead writes each reason from the record of
