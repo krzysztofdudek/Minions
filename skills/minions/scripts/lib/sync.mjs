@@ -107,6 +107,8 @@ export function unsyncedLine(ctx) {
 const SHARE = 'share --words "<the owner\'s exact words>"';
 
 export function localText(ctx) {
+  const home = codeHome(ctx);
+  if (home) return `the record is local: it is kept on this machine alone, so no other machine sees this board and it is lost with this folder · it stays local, because it sits in ${home}, and a repository the board works on never carries its record`;
   return `the record is local: it is kept on this machine alone, so no other machine sees this board and it is lost with this folder · to share it, keeping every card and number: ${ctx.cmd(SHARE)}`;
 }
 
@@ -114,7 +116,11 @@ export function localText(ctx) {
 // The moves are the tool's arguments, or a command of its own under raw: the page writes them under the tool's short name.
 export function recordStanding(ctx) {
   const b = ctx.board();
-  if (b.mode !== 'shared') return { kind: 'local', ahead: 0, text: 'local, on this machine alone: no other machine sees this board', moves: [SHARE] };
+  if (b.mode !== 'shared') {
+    const home = codeHome(ctx);
+    if (home) return { kind: 'local', ahead: 0, text: `local, on this machine alone: it sits in ${home}, which never carries its record`, moves: [] };
+    return { kind: 'local', ahead: 0, text: 'local, on this machine alone: no other machine sees this board', moves: [SHARE] };
+  }
   const loop = b.loop ?? sharedLoop(ctx.root);
   const top = loop ? topLevel(ctx.root) : null;
   if (!top) return { kind: 'loose', ahead: 0, text: 'shared, but its folder is in no git repository, so nothing carries it', moves: ['sync'] };
@@ -135,7 +141,8 @@ const movesText = (s, as) => s.raw ?? s.moves.map(as).join(', then ');
 export function recordHealth(ctx) {
   const s = recordStanding(ctx);
   const level = s.kind === 'shared' ? 'ok' : s.kind === 'local' ? 'plain' : 'warn';
-  return { value: s.ahead, kind: s.kind, level, label: 'record', text: s.text, move: s.kind === 'shared' ? null : movesText(s, (m) => `minions ${m}`), detail: '', cmd: movesText(s, (m) => ctx.cmd(m)) };
+  const still = !s.raw && !s.moves.length;
+  return { value: s.ahead, kind: s.kind, level, label: 'record', text: s.text, move: s.kind === 'shared' || still ? null : movesText(s, (m) => `minions ${m}`), detail: '', cmd: still ? ctx.cmd('health record') : movesText(s, (m) => ctx.cmd(m)) };
 }
 
 export function cmdShare(ctx) {
@@ -145,7 +152,7 @@ export function cmdShare(ctx) {
   if (!b.init) throw new Refusal(`the record at ${ctx.rec} holds no start of a board; nothing is written`, ctx.cmd('next'));
   const top = topLevel(ctx.root);
   if (!top) throw new Refusal(`the record at ${ctx.rec} is in no git repository, and a shared record travels through the repository its folder is in; nothing is written`, `do: move the board's folder into a repository the board does not work on, such as a workspace, then ${ctx.cmd(SHARE)}`);
-  const worked = workedOn(ctx, top);
+  const worked = workedOn(ctx, top) ?? ownTop(ctx, top);
   if (worked) throw new Refusal(`the record sits in ${top}, ${worked}, and a repository the board works on never carries its record; nothing is written`, `do: keep the board local, or move its folder into a repository the board does not work on, such as a workspace, then ${ctx.cmd(SHARE)}`);
   const remote = pickRemote(top, b);
   if (!remote) throw new Refusal(`${top} has no remote to carry the record through; nothing is written`, `do: git -C ${quoted(top)} remote add origin <address>, then ${ctx.cmd(SHARE)}`);
@@ -442,6 +449,17 @@ function workedOn(ctx, top) {
     if (c && samePath(c, own)) return `the repository ${name} the board works on`;
   }
   return null;
+}
+
+function ownTop(ctx, top) {
+  return samePath(ctx.root, top) ? 'the repository the board\'s cards land in when they name none' : null;
+}
+
+function codeHome(ctx) {
+  const top = topLevel(ctx.root);
+  if (!top) return null;
+  const worked = workedOn(ctx, top) ?? ownTop(ctx, top);
+  return worked ? `${top}, ${worked}` : null;
 }
 
 // A workspace commits the record folder when it starts a shared board; a code repository never does, even when the board's batches land in it.
