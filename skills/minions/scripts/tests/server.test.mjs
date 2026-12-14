@@ -176,15 +176,14 @@ test('server: the engine switch is the one act the page makes, and every other a
       assert.equal(r.status, 404, JSON.stringify(body));
     }
     assert.equal(e.events().length, before);
-    for (const [on, words] of [[false, 'Pause'], [true, 'Resume']]) {
+    for (const on of [false, true]) {
       const r = await post(url, { do: 'engine', on });
       assert.equal(r.ok, true, r.said);
       const ev = e.events().at(-1);
       assert.equal(ev.do, 'engine');
       assert.equal(ev.on, on);
-      assert.equal(ev.by, 'owner');
-      assert.equal(ev.via, 'board');
-      assert.equal(ev.words, words);
+      assert.equal(ev.by, 'lead');
+      assert.equal(ev.words, undefined);
     }
     assert.equal(e.json(['show', '2']).column, 'ideas');
     assert.match(e.ok(['answer', 'Q1', 'gold', '--words', 'gold']), /Q1/);

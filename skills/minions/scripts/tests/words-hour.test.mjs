@@ -17,8 +17,8 @@ test('the words of the owner sign acts for one hour after their first use: one c
   const before = e.events().length;
   const spent = e.run(page(12, '--words', '  take  all ten '));
   assert.equal(spent.code, 1, spent.all);
-  assert.match(spent.err, /the owner's words "take all ten" first signed an act at \d{4}-\d\d-\d\d \d\d:\d\d UTC, and his words sign acts for one hour after their first use: they do not sign this one; nothing is recorded/);
-  assert.match(spent.err, /^try: .*--words "<what the owner says about this act now>"$/m);
+  assert.match(spent.err, /the owner's words "take all ten" first signed an act at \d{4}-\d\d-\d\d \d\d:\d\d UTC, and his words sign acts for one hour after their first use: they do not sign this one; when he gave the same words again for this act, --said gives the moment he gave them; nothing is recorded/);
+  assert.match(spent.err, /^try: .*--words "<what the owner says about this act now>" --said "<the moment he said it>"$/m);
   assert.equal(e.events().length, before);
   e.ok(page(12, '--words', 'and page twelve too'));
   assert.equal(e.events().at(-1).words, 'and page twelve too');

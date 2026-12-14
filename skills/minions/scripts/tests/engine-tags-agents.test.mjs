@@ -101,8 +101,8 @@ test('a worker whose found card brings a tag the owner has not started is told t
   const data = JSON.stringify({ cards: { 1: { state: 'done', proof: 'work.txt' } }, found: [{ criteria: ['[see] it is settled'], beyond: true, plain: PLAIN, title: 'seen on the way', why: 'it came up', tags: ['mine'] }] });
   const r = e.run(['report', 'B1', '-'], { cwd: wt, input: data });
   assert.equal(r.code, 1, r.all);
-  assert.match(r.err, /there is no tag mine, and a new tag is the owner's;/);
-  assert.match(r.err, /do: use a tag that exists, or none: starting a new one is his, and nothing of yours waits for it/);
+  assert.match(r.err, /there is no tag mine, and a new tag is the console's: the session that leads the board starts it;/);
+  assert.match(r.err, /do: use a tag that exists, or none, and report again: starting a new one is the lead's, and nothing of yours waits for it/);
   assert.doesNotMatch(r.err, /ask him|"stuck"/);
   assert.doesNotMatch(r.err, /report again with --words/);
   assert.equal(e.events().filter((x) => x.do === 'batch.report').length, 0);

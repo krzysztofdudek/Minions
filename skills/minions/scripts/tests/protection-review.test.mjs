@@ -144,6 +144,41 @@ test('the owner\'s pick of the option that restores files the card that puts the
   assert.equal(health(e).value, 0);
 }));
 
+test('a doubt call asks the lead, the lead asks the owner keep or restore, and his answer settles the flag: restore files the card, and no other doubt call or debt review is raised on it', withEnv({}, (e) => {
+  setup(e);
+  landTrimmed(e, 1);
+  const d = e.ok(['review', '--debt']);
+  inbox(e, 'V1', { findings: [], flags: [{ flag: 'B1', doubt: DOUBT }] });
+  e.ok(['verdict', 'V1', '--code', codeOf(d)]);
+  const writer = e.events()[0].id.split('.')[0];
+  const call = { env: { MINIONS_AGENT: `${writer}-L1`, MINIONS_BY: 'lead', MINIONS_ROOT: e.dir } };
+  assert.match(e.ok(['ask', 'Three checks of the import were removed without a reason: keep that or restore them?', '--default', 'the checks stay out until the owner says'], call), /^Q1 asked to the lead: /m);
+  assert.match(e.ok(['lead', 'L1', '--asked', 'Q1', '--note', 'his checks'], call), /^L1 closed: asked the lead as Q1; the flag stays open until the owner answers · his checks$/m);
+  assert.match(e.ok(['show', 'V1']), /^protection B1: doubted: .* → asked the lead as Q1, not answered yet$/m);
+
+  e.ok(['ask', ...ASK]);
+  const before = e.events().length;
+  const bare = e.run(['answer', 'Q1', 'asked the owner: Q2']);
+  assert.equal(bare.code, 1, bare.all);
+  assert.match(bare.err, /Q1 asks about the doubted change B1, and Q2 has no option that files the card restoring what B1 removed; nothing is recorded/);
+  assert.equal(e.events().length, before);
+  e.ok(['ask', ...ASK, '--act', '2 restore B1']);
+  assert.match(e.ok(['answer', 'Q1', 'asked the owner: Q3']), /^Q1 answered: asked the owner as Q3/m);
+  assert.equal(health(e).value, 1);
+  assert.equal(e.json(['health', 'protection']).items[0].doubt.question, 'Q3');
+  assert.match(e.ok(['show', 'V1']), /^protection B1: doubted: .* → asked the owner as Q3, not answered yet$/m);
+  assert.equal(e.run(['review', '--debt']).code, 1, 'a doubt that waits on the owner is not reviewed again');
+
+  const cards = e.json(['list', 'cards']).cards.length;
+  e.ok(['answer', 'Q3', '--pick', '2', '--words', 'restore them']);
+  const filed = e.json(['list', 'cards']).cards;
+  assert.equal(filed.length, cards + 1);
+  assert.equal(filed.at(-1).title, 'Restore the checks that the change to “The import tests” removed');
+  assert.equal(health(e).value, 0);
+  assert.equal(e.run(['review', '--debt']).code, 1, 'the settled flag raises no debt review');
+  assert.equal(e.events().filter((x) => x.do === 'lead.open').length, 1, 'no other doubt call');
+}));
+
 const RESTORE_ASK = ['A check of finished work was taken out: bring it back?', '--context', 'A check that guards finished work was taken out while other work was done.', '--option', 'leave it out => the check stays out', '--option', 'bring it back => a card brings the check back', '--recommend', '2', '--because', 'nothing asked for it', '--nothing-waits'];
 const filedTitles = (e, before) => e.json(['list', 'cards']).cards.slice(before).map((c) => c.title);
 function twoChecksOnOneCard(e) {

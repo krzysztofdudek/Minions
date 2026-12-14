@@ -130,7 +130,7 @@ test('the board page and the hub change nothing when every control on the wall, 
       await page.waitForFunction(() => /Pause the engine/.test(document.querySelector('[data-act="engine"]')?.textContent || ''));
       assert.deepEqual(sent.map((x) => [new URL(x.url).pathname, JSON.parse(x.body).do]), [['/act', 'engine']]);
       const added = e.events().slice(before);
-      assert.deepEqual(added.map((x) => [x.do, x.on, x.via]), [['engine', true, 'board']]);
+      assert.deepEqual(added.map((x) => [x.do, x.on, x.by, x.words]), [['engine', true, 'lead', undefined]]);
       await page.click('[data-act="engine"]');
       assert.match(await page.textContent('[data-k="confirm-yes"]'), /^Pause · /);
       await page.click('[data-k="confirm-yes"]');

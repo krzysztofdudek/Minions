@@ -6,59 +6,61 @@ import { withEnv } from './helpers.mjs';
 
 const added = (e) => e.events().filter((x) => x.do === 'card.add').length;
 
-test('without the owner\'s words a card carries only tags that exist', withEnv({}, (e) => {
+const OTHER = ['--by', 'agentA'];
+
+test('a caller that is not the session that leads the board files a card only with tags that exist, and the session starts a new tag without his words', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  const none = e.run(['add', '--plain', 'The owner would lose time.', 'a', '--tag', 'one']);
+  const none = e.run(['add', '--plain', 'The owner would lose time.', 'a', '--tag', 'one', ...OTHER]);
   assert.equal(none.code, 1);
-  assert.match(none.err, /there is no tag one, and a new tag is the owner's; no tag exists yet/);
-  assert.match(none.err, /^do: ask the owner/m);
+  assert.match(none.err, /there is no tag one, and a new tag is the console's: the session that leads the board starts it; no tag exists yet; nothing is recorded/);
+  assert.match(none.err, /^do: use a tag that exists, or none, and run the command again: starting a new one is the lead's, and nothing of yours waits for it$/m);
 
-  e.ok(['add', 'a', '--tag', 'one', '--words', 'a new series one']);
-  e.ok(['tag', 'two', '--title', 'Declared', '--words', 'w']);
-  e.ok(['add', '--plain', 'The owner would lose time.', 'b', '--tag', 'one', '--tag', 'two']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'a', '--tag', 'one']);
+  e.ok(['tag', 'two', '--title', 'Declared']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'b', '--tag', 'one', '--tag', 'two', ...OTHER]);
 
-  const refused = e.run(['add', '--plain', 'The owner would lose time.', 'c', '--tag', 'one', '--tag', 'three']);
+  const refused = e.run(['add', '--plain', 'The owner would lose time.', 'c', '--tag', 'one', '--tag', 'three', ...OTHER]);
   assert.equal(refused.code, 1);
-  assert.match(refused.err, /there is no tag three, and a new tag is the owner's; the tags that exist: one, two\n/);
+  assert.match(refused.err, /there is no tag three, and a new tag is the console's: the session that leads the board starts it; the tags that exist: one, two; nothing is recorded\n/);
   assert.equal(added(e), 2);
 
   e.ok(['add', 'c', '--tag', 'three', '--words', 'start three']);
-  e.ok(['add', '--plain', 'The owner would lose time.', 'd', '--tag', 'three']);
+  e.ok(['add', '--plain', 'The owner would lose time.', 'd', '--tag', 'three', ...OTHER]);
 }));
 
-test('add --file without the owner\'s words files nothing when one card brings a new tag', withEnv({}, (e) => {
+test('add --file from a caller that is not the session files nothing when one card brings a new tag, and from the session it files them all', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a', '--tag', 'one', '--words', 'w']);
   const list = JSON.stringify([{ plain: 'The owner would lose time.', title: 'b', tags: ['one'] }, { plain: 'The owner would lose time.', title: 'c', tags: ['two'] }, { plain: 'The owner would lose time.', title: 'd', tags: 'three' }]);
   fs.writeFileSync(path.join(e.dir, 'cards.json'), list);
-  for (const r of [e.run(['add', '--file', 'cards.json']), e.run(['add', '-'], { input: list })]) {
+  for (const r of [e.run(['add', '--file', 'cards.json', ...OTHER]), e.run(['add', '-', ...OTHER], { input: list })]) {
     assert.equal(r.code, 1);
-    assert.match(r.err, /there is no tag two, three, .* the tags that exist: one\n/);
+    assert.match(r.err, /there is no tag two, three, .* the tags that exist: one; nothing is recorded\n/);
   }
   assert.equal(added(e), 1);
-  e.ok(['add', '--file', 'cards.json', '--words', 'two and three are series']);
+  e.ok(['add', '--file', 'cards.json']);
   assert.equal(added(e), 4);
 }));
 
-test('an edit without the owner\'s words brings no new tag either', withEnv({}, (e) => {
+test('an edit from a caller that is not the session brings no new tag either, and the session brings one', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a', '--tag', 'one', '--words', 'w']);
   e.ok(['add', '--plain', 'The owner would lose time.', 'idea', '--kind', 'idea']);
-  const r = e.run(['edit', '2', '--tag', 'new']);
+  const r = e.run(['edit', '2', '--tag', 'new', ...OTHER]);
   assert.equal(r.code, 1);
-  assert.match(r.err, /there is no tag new, .* the tags that exist: one\n/);
-  e.ok(['edit', '2', '--tag', 'one']);
-  e.ok(['edit', '2', '--tag', 'new', '--words', 'call it new']);
+  assert.match(r.err, /there is no tag new, .* the tags that exist: one; nothing is recorded\n/);
+  e.ok(['edit', '2', '--tag', 'one', ...OTHER]);
+  e.ok(['edit', '2', '--tag', 'new']);
 }));
 
-test('a report whose found card brings a new tag is refused before anything is recorded', withEnv({}, (e) => {
+test('a report of the session that carries a card itself files its found card with a new tag', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a', '--c', '[see] ok', '--words', 'w']);
   e.ok(['dispatch', '1', '--here']);
   const data = JSON.stringify({ cards: { 1: 'done' }, found: [{ criteria: ['[see] it is settled'], beyond: true, plain: 'The owner would lose time.', title: 'seen on the way', tags: ['mine'] }] });
   const r = e.run(['report', 'B1', '-'], { input: data });
-  assert.equal(r.code, 1);
-  assert.match(r.err, /there is no tag mine, .*\ndo: ask the owner whether to start it, then report again/);
-  assert.equal(e.events().filter((x) => x.do === 'batch.report').length, 0);
-  assert.equal(added(e), 1);
+  assert.equal(r.code, 0, r.all);
+  assert.equal(e.events().filter((x) => x.do === 'batch.report').length, 1);
+  assert.equal(added(e), 2);
+  assert.deepEqual(e.events().filter((x) => x.do === 'card.add').at(-1).tags, ['mine']);
 }));
