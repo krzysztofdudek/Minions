@@ -18,11 +18,6 @@ const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 // what frees a card that stopped twice on the same thing
 export const STOP_FREES = 'the owner speaks about it or its criteria or why change';
 export const STOPS_SINCE = 'since the owner last spoke about it or its criteria or why changed';
-// an edit that gives an agent something new to work to: a card's criteria or why, changed by the owner or by the session that leads the board,
-// not by the tool, the engine or a one-decision agent
-export function countsAsEdit(e) {
-  return ['owner', 'lead', 'console'].includes(e.by) && !e.agent && !e.follows && !!e.set && ('criteria' in e.set || 'why' in e.set);
-}
 // a batch sent back for what its worker did not cause costs it no attempt
 const FREE_BACKS = new Set(['below', 'question', 'criteria', 'wording']);
 // an edit that gives an agent something new to work to: a card's criteria or why, changed by the owner or by the session that leads the board,
