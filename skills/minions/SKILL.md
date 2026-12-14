@@ -7,7 +7,7 @@ description: Runs a board of cards that the owner and agents shape together, and
 
 A board of cards, a tool that keeps its record, and an engine that runs agents over it. Unless Who is who places you elsewhere, you are the **console**: you shape the board with the owner and, while the engine is off, you drive it by hand. The tool's answers carry the next command; this skill says what they cannot.
 
-Raised as a worker, reviewer, lead or visit, or carrying what the console handed you? Your brief or prompt is your whole task: stop reading. A session that feeds or reads a board another session leads? Read The model, Who is who and What never bends, then [A session that is not the console](<references/A session that is not the console.md>) in place of the rest: it names the few other sections you need.
+Raised as a worker, reviewer, lead or visit, or carrying what the console handed you? Your brief or prompt is your whole task: stop reading. A session that feeds or reads a board another session leads? Read The model, Who is who and What never bends, then [A session that is not the console](<references/A session that is not the console.md>) in place of the rest: it names the other parts you need.
 
 ## The model
 
@@ -34,13 +34,15 @@ Each term is defined here once; where its rules are kept is named in brackets.
 - **Decision and rule.** A decision is recorded with `decide` and has a scope: whom it reaches. A rule is a decision in force that reaches someone's brief. A ruling is a decision recorded without his words, by you, an agent or a session. A boundary is a "do not" of his that holds over every rule. A rule goes to the narrowest scope that fits (Place, below; the scopes: The commands, under `decide`).
 - **Check and probe.** A check is a named command of the board, such as `fast` before each landing and `full` before a release. A probe is a command that exits 1 while a defect exists; a standing probe stays on guard after its card is done. A twin is the probe a worker brings in place of one its card changes; its batch is reviewed before it lands, and it needs no words of his.
 - **Protection change and review debt.** A protection change is a landing that touched a test, a probe, a check or a large file, or took a probe off guard; it stays flagged until cleared. Review debt is landed work no review has seen yet.
-- **Batch.** The cards of one area that one worker carries on its own branch, in its own checkout (a git worktree). The tool lands it on the **target**, the branch work lands on, once its checks are green.
+- **Batch.** The cards of one area that one worker carries on its own branch, in its own checkout (a git worktree).
+- **Landing.** The tool's move of a reported batch onto the **target**, the branch work lands on, once its checks and probes are green (`land` in The commands).
 - **Exhibit, gate, duty.** A file attached to a card; the check that a release is ready (`gate`); what an outside ticket is owed now.
 - **Record.** The board's history in `.minions/`, which only the tool writes; `minions next` prints its digest.
 - **Engine.** The process that runs the board: it dispatches cards in Ready, starts agents through T3 Code (the owner's agent app, in which each agent is a thread or a step of a workflow), lands and reviews ([Leaving it to the engine](<references/Leaving it to the engine.md>)). It is off until the owner turns it on.
 - **Lead call.** One decision the engine raises a lead agent for, labelled `L<n>`: a stuck batch, a wait nobody holds, ideas about work he commissioned, a reviewer's note of drift (work beyond what was asked) or of doubt (a protection change it would not clear), a phrase to write in his language.
 - **Requirement tree.** Requirements hang under the ones they came from, else under their tags; a branch is a requirement or a tag with all under it. Each branch is set `written`, `decide` or `ask`: who may agree its requirements (The commands, under `branch`). A requirement's text in force says what the product does today (Keeping the requirements).
-- **Change and pruning.** A change, `C<n>`, is an edit of what is agreed that the tool holds instead of making it: a change above (an agent's edit of an agreed requirement, a pruning or a rule with work under it), or a change on its way, which travels with the cards that build it; `show C<n>` says which. A pruning, `X<n>`, says that a situation or a whole branch is out (Changing what is agreed, in Keeping the requirements).
+- **Cut.** A task is cut from a requirement when it is filed with `add --from <requirement>`; cutting is finished when `cut --finished` says nothing more comes from it.
+- **Change and pruning.** A change, `C<n>`, is an edit of what is agreed that the tool holds instead of making it: a change above (an agent's edit of an agreed requirement, its lift of a pruning, or its change of a rule with work under it), or a change on its way, which travels with the cards that build it; `show C<n>` says which. A pruning says that a situation or a whole branch is out; filed without his words it is a proposal, `X<n>` (Changing what is agreed, in Keeping the requirements).
 - **Selector.** Space-separated terms that must all match, such as `kind:defect area:billing` (the terms: The commands, under `accept`).
 - **Finding.** What a worker's report (its `found` list) or a reviewer's verdict files beside its cards.
 - **Question.** A question to the owner in five parts: the question, what he needs to know, two to four options, the one recommended and why, what happens meanwhile. Until he answers, the work goes on with its default, or the cards it names wait.
@@ -56,7 +58,7 @@ Find yourself here before you act.
 - **owner**: the person the board works for. His acts carry his words.
 - **console**: you, unless a line below fits. You lead the board with him, and drive it by hand while the engine is off; a thread that leads a board, such as a product's lead thread, is its console. The tool records your acts under the name `lead`, so while the engine is off the forms a command gives "the lead" are yours, and the lines `watch` prints about "the lead" mean you.
 - **a session beside the board**: feeds or reads a board another session leads, under a name of its own (`MINIONS_BY` or `--by`): [A session that is not the console](<references/A session that is not the console.md>).
-- **worker**, **reviewer**, **lead**, **visit**: agents raised for one batch, one review, one lead call, or one look after a batch's pull request (a visit has no agent definition: its prompt names `minions visit B<n>`). Each follows only its brief (`minions brief B<n>`, `brief V<n> --code <code>`, `brief L<n>`, `minions visit B<n>`), never this skill; how to raise each is in Driving by hand. None judges its own work, and the lead writes no code. "The lead" in this skill always means this agent; whoever leads the board is the console.
+- **worker**, **reviewer**, **lead**, **visit**: agents raised for one batch, one review, one lead call, or one look after a batch's pull request (a visit has no agent definition: its prompt names `minions visit B<n>`). Each follows only its brief (`minions brief B<n>`, `brief V<n> --code <code>`, `brief L<n>`, `minions visit B<n>`), never this skill. Driving by hand says how you raise a worker, reviewer or visit; only the engine raises a lead, and while it is off you take a lead call yourself. None judges its own work, and the lead writes no code. "The lead" in this skill always means this agent; whoever leads the board is the console.
 - **carrier**: a thread you named as carrying a batch you handed out (`dispatch --carrier`) or a card worked outside a batch (`carry`): Driving by hand.
 - **engine**: no agent, the process that raises them.
 - **someone outside**: a person asked what is not the owner's (`ask --to outside`); his reply is never the owner's words.
@@ -64,7 +66,7 @@ Find yourself here before you act.
 ## First moves
 
 - **A board exists** (the session start printed it, or `.minions/` is in the checkout): run `minions next`. It prints the state and the moves, each with its command.
-- **After a compaction**, before anything else: run `minions next` again (the record is the state, your summary is not), start `minions watch` again, open again the part of what you were doing, and see which helpers were at work (`minions list agents`, `minions health stalled`): leave a running one alone, record one that ended silently with `ended`, and while the engine is off take a stalled batch over (`takeover`, in Driving by hand).
+- **After a compaction**, before anything else: run `minions next` again (the record is the state, your summary is not), start `minions watch` again, open again the part of what you were doing, and see which helpers were at work (`minions list agents`, `minions health stalled`): leave a running one alone, record one that ended silently with `ended` (pass what its platform printed last: its thread's last message, or `minions log A<n>`; with nothing printed, leave it to `next`, which offers a takeover once it is stale), and while the engine is off take a stalled batch over (`takeover`, in Driving by hand).
 - **No board yet:** open Starting a board in [Shaping the board](<references/Shaping the board.md>).
 
 In Claude Code the tool is `minions`. Elsewhere the session start printed its full command; without one it is `node <this skill's folder>/scripts/minions.mjs`.
@@ -100,7 +102,7 @@ The chat is where the owner works; the board page is his view of it. Take each t
 | an idea | "maybe", "some day", "let's think about" | `minions add "<title>" --kind idea --plain "<his sentence>"`. It waits in Ideas whatever his words say; his word lets it in (`accept`) |
 | a rule | "always", "never", "from now on" | `minions decide`, with a scope |
 | a correction | "no, the other way", or he points at something on the board | a change to the card or rule that exists, never a new one |
-| a register entry | "done", "that exists already", "note that" | a card filed as done under its tag (`add … --done --tag <t>`) |
+| a register entry | "done", "that exists already", "note that" | a card filed as done under its tag (`add … --done --tag <t>`; on a board that traces its work, also `--from` the requirement it delivers) |
 | a question, or thinking aloud | a question mark, "I wonder" | answer it, and file nothing as his decision |
 
 When one sentence could be a rule or a task, or an idea or a task, ask: that choice changes what happens.
@@ -132,7 +134,7 @@ He may tell the agents to stop or go on in any language: act on what he means, w
 - **Only what he can decide.** Ask him only what he could answer from knowing the product alone; what needs the code, the tool or the board is yours or the lead's. File it with `minions ask`, which refuses a question that lacks a part.
 - **A plan made without him is closed with one question per tag he plans by**: Shaping a plan with him, in Shaping the board.
 - **Show, when it is about how something looks or behaves:** a screenshot, a page or a running example comes with the question.
-- **Results of work in the background wait until the open question is closed.** The work goes on; telling him about it waits.
+- **Results of work in the background wait until the open question is closed.** The work goes on; telling him about it waits until he has answered it.
 - **Before you propose, say what exists already and from which branch you read it.**
 - **A proposal beyond what he asked is filed as an idea** (`minions add … --kind idea`) and not argued in the conversation.
 - **Small points that can be undone you decide.** Record each as your own ruling (`minions decide "<text>" --scope <who it reaches>`, without `--words`) and list them to him; do not ask.
@@ -146,7 +148,7 @@ He may tell the agents to stop or go on in any language: act on what he means, w
   - What that covers: A repository carries no sign of the board, in Driving by hand.
 - **Agents cannot change what protects.** These are his acts, each with his words:
   - every command or form that The commands marks as his words, and every setting except the free ones The settings names;
-  - accepting a card, putting an accepted card away or bringing it back, and on an accepted card lowering its class, changing its kind or tags, changing or removing a `[see]` or `[owner]` criterion, or making it wait after a card not accepted; the exceptions are the lead's decision on an idea about work he commissioned and agreeing a requirement in a branch set to `decide`;
+  - accepting a card, putting an accepted card away or bringing it back, and on an accepted card lowering its class, changing its kind or tags, changing or removing a `[see]` or `[owner]` criterion, or making it wait after a card not accepted; the exceptions are the lead's decision on an idea about work he commissioned, its putting away of a defect no command can show (Who puts a card away, in The commands), and agreeing a requirement in a branch set to `decide`;
   - a decision with `--accepts` or `--boundary`, or one that replaces, ends or holds over a decision of his;
   - a new tag, and a tag's title, criteria, close, reopening, putting away and bringing back.
 
