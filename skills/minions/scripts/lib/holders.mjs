@@ -258,7 +258,9 @@ export class Holders {
     const target = this.b.branchOf(card.repo ?? null);
     if (check === 'full') {
       const ci = ciHoldOf(this.ctx, card.repo ?? null, card.landed?.commit);
-      return ci ? held(ci) : none(`a green run of full on ${target}`);
+      if (ci) return held(ci);
+      const open = this.b.openWaits(card);
+      return open.length ? this.all(open.map((c) => this.behindCard(c))) : none(`a green run of full on ${target}`);
     }
     return none(`a green run of ${check ?? 'its check'} on ${target}`, { move: this.ctx.cmd(`run ${check ?? '<check>'}`) });
   }
