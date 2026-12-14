@@ -71,7 +71,7 @@ function holds(now, before, at = '') {
   for (const [k, v] of Object.entries(before)) holds(now[k], v, `${at}.${k}`);
 }
 
-test('a record written before card links, consideration and documents reads as before', withEnv({ git: false }, (e) => {
+test('a record written before card links, consideration and documents reads as before', withEnv({}, (e) => {
   writeOldRecord(e.dir);
   for (const [cmd, out] of Object.entries(TEXTS)) assert.equal(e.run(cmd.split(' ')).out, out, cmd);
   const board = e.json(['board']);
