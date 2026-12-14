@@ -36,7 +36,7 @@ test('the worker of an open batch edits none of its cards; on an accepted card o
   assert.equal(e.json(['show', '2']).column, 'dropped');
 }));
 
-test('fine clears a protection change; it is the console\'s', withEnv({}, (e) => {
+test('fine clears a protection change; it is an act of the console', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   commitFile(e.dir, 'tests/a.test.mjs', 'one\ntwo\nthree\n', 'tests');
   e.ok(['add', 'trim the tests', '--c', '[see] fine', '--area', 't', '--words', 'trim']);

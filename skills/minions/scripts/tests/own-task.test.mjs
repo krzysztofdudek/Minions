@@ -160,7 +160,7 @@ test('cards handed to another board keep for, needs, result and on, both ways; w
   }
 }));
 
-test('a reviewer\'s finding keeps for and needs and refuses a value a card would refuse; what an accepted card needs is changed by the console or the owner, never by an agent', withEnv({}, (e) => {
+test('a finding of a reviewer keeps for and needs and refuses a value a card would refuse; what an accepted card needs is changed by the console or the owner, never by an agent', withEnv({}, (e) => {
   e.ok(['init', 'g', '--check', 'fast=node -e 0', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['add', '--tag', 'feature:work', 'the import', '--c', '[see] ok', '--area', 'import', '--words', 'w']);

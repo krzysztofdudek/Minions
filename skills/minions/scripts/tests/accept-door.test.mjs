@@ -185,7 +185,7 @@ test('an idea with no agreed requirement behind it is held at filing, and the ow
   assert.match(waiting(5).cmd, /accept 5 --words/, 'a backed idea keeps its accept');
 }));
 
-test('his own task and work that is shown or recorded pass the door, and making an accepted card his own or shown is the console\'s, refused to anyone else', withEnv({}, (e) => {
+test('his own task and work that is shown or recorded pass the door, and making an accepted card his own or shown is an act of the console, refused to anyone else', withEnv({}, (e) => {
   tree(e);
   owner(e, ['add', 'call the supplier', '--for', 'owner', '--plain', 'Zadzwoń.']);
   assert.equal(column(e, 4), 'owner');

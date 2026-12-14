@@ -57,7 +57,7 @@ test('init, bulk add, acceptance by each rule and intake, add --done', withEnv({
   assert.equal(col(e, 1), 'ready');
 }));
 
-test('his acts are refused without his words and recorded with them; the console\'s acts are refused to any caller but the session that leads the board', withEnv({}, (e) => {
+test('his acts are refused without his words and recorded with them; the acts of the console are refused to any caller but the session that leads the board', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   e.ok(['add', '--plain', 'The owner would lose time.', 'a card']);

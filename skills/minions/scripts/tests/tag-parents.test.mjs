@@ -13,7 +13,7 @@ function board(e) {
   e.ok(['add', 'a', '--c', '[see] ok', '--tag', 'release:2.2.0', '--tag', 'feature:x', '--tag', 'feature:y', '--words', 'w']);
 }
 
-test('a tag is given a parent, moved to another and taken out of the tree by the console or with the owner\'s words; from anyone else nothing is recorded', withEnv({}, (e) => {
+test('a tag is given a parent, moved to another and taken out of the tree by the console or with the words of the owner; from anyone else nothing is recorded', withEnv({}, (e) => {
   board(e);
   const before = e.events().length;
   for (const args of [['tag', 'feature:x', '--parent', 'release:2.2.0', '--by', 'agentA'], ['tag', 'feature:x', '--unparent', '--by', 'agentA']]) {

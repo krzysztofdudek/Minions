@@ -59,7 +59,7 @@ test('the settings part names every setting the specification lists, and says wh
   for (const key of ['wip', 'batch.max', 'stale', 'pr.open', 'pr.visit', 'pr.visit.max']) assert.ok(intro.includes(`\`${key}\``), key);
 });
 
-test('what never bends sends the free settings to the settings part, which names the same ones as the spec, and the code frees exactly those; his keys are his, every other is the console\'s', () => {
+test('what never bends sends the free settings to the settings part, which names the same ones as the spec, and the code frees exactly those; his keys are his, every other one belongs to the console', () => {
   const free = ['wip', 'batch.max', 'stale', 'pr.open', 'pr.visit', 'pr.visit.max', 'product'];
   const bends = skill.slice(skill.indexOf('## What never bends'));
   assert.match(bends, /every setting except his and the free ones The settings names/i);

@@ -14,7 +14,7 @@ function inbox(e, label, data) {
 
 const requirements = (e) => e.events().filter((x) => x.do === 'card.add' && x.kind === 'requirement').map((x) => x.title);
 
-test("a worker's requirement is refused with nothing recorded, and a reviewer's finding beyond what is written that names the kind requirement is a task on the list of findings", withEnv({}, (e) => {
+test('a requirement from a worker is refused with nothing recorded, and a finding of a reviewer beyond what is written that names the kind requirement is a task on the list of findings', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['add', 'invoices are right', '--kind', 'requirement', '--c', '[owner] for every invoice, its total is the sum of its lines', '--words', 'we promise this']);
   e.ok(['add', 'invoice totals', '--from', '1', '--c', '[see] the total of an invoice adds up every line', '--area', 'a', '--words', 'make it']);

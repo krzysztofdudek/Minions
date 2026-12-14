@@ -207,7 +207,7 @@ test('bring: a debt review uses the caller\'s own checkout at the reviewed commi
   assert.ok(fs.existsSync(dir));
 }));
 
-test('bring: dispatch.bring is the console\'s key and makes --bring the default', withEnv({}, (e) => {
+test('bring: dispatch.bring is a key of the console and makes --bring the default', withEnv({}, (e) => {
   setup(e);
   assert.equal(e.json(['config'])['dispatch.bring'], false);
   assert.equal(e.run(['set', 'dispatch.bring', 'true', '--by', 'agentA']).code, 1);

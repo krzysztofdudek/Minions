@@ -197,7 +197,7 @@ test('server: the engine switch is the one act the page makes, and every other a
   }
 }));
 
-test('runner: preset is the console\'s and writes the template; runner test starts it and shows its reply; an empty model drops its option', withEnv({}, async (e) => {
+test('runner: preset is an act of the console and writes the template; runner test starts it and shows its reply; an empty model drops its option', withEnv({}, async (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   assert.equal(e.run(['runner', 'preset', 't3', '--by', 'agentA']).code, 1);
   const out = e.ok(['runner', 'preset', 't3', '--role', 'lead', '--words', 'use t3']);

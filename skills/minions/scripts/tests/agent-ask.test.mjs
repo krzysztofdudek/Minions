@@ -22,7 +22,7 @@ function callOn(e) {
 
 const questions = (e) => e.events().filter((x) => x.do === 'question');
 
-test('an agent\'s question goes to the lead, its question to the owner records nothing, and the console still asks him', withEnv({ git: false }, (e) => {
+test('a question from an agent goes to the lead, its question to the owner records nothing, and the console still asks him', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'menu', '--c', '[see] the menu shows', '--words', 'w']);
   const call = callOn(e);

@@ -50,7 +50,7 @@ test('an agent narrows the owner\'s rule: its number, text and his words stay, t
   assert.match(r.all, /D1 has no narrowing to take back/);
 }));
 
-test('narrow refuses widening, a reach only partly inside and a new text, and a change of a boundary or of the owner\'s rule is the console\'s, refused to anyone else; none records anything', withEnv({ git: false }, (e) => {
+test('narrow refuses widening, a reach only partly inside and a new text, and a change of a boundary or of a rule of the owner is an act of the console, refused to anyone else; none records anything', withEnv({ git: false }, (e) => {
   setUp(e);
   e.ok(['decide', 'reviewers read every route', '--scope', 'reviewer', '--scope', 'area:api', '--words', 'w']);
   e.ok(['decide', 'never touch the payments', '--scope', 'area:api', '--boundary', '--words', 'nigdy']);

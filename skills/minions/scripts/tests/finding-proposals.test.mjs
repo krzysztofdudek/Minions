@@ -71,7 +71,7 @@ test('a beyond finding is no requirement: it becomes a task under its branch on 
   assert.match(e.ok(['show', '3']), /^beyond: it breaks nothing written$/m);
 }));
 
-test("a worker's found entry follows the same rule: named with a failing probe it waits on the list of findings, beyond it becomes a task there and no requirement; the brief says so", withEnv({}, (e) => {
+test('a found entry of a worker follows the same rule: named with a failing probe it waits on the list of findings, beyond it becomes a task there and no requirement; the brief says so', withEnv({}, (e) => {
   landedUnderRequirement(e);
   e.ok(['add', '--tag', 'feature:work', 'credit notes', '--from', '1', '--c', '[see] a credit note lowers the total', '--area', 'b', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '3']));
@@ -112,7 +112,7 @@ test('a finding that argues with a written requirement is a task on the list of 
   assert.equal(col(e, 1), 'agreed', 'the requirement it argues with stands as it was');
 }));
 
-test("a task a finding beyond or against what is written filed waits on the list of findings and never on the owner's list, also when it came back three times, goes against his words or stops work he ordered", withEnv({}, (e) => {
+test('a task a finding beyond or against what is written filed waits on the list of findings and never on the list of the owner, also when it came back three times, goes against his words or stops work he ordered', withEnv({}, (e) => {
   const d1 = landedUnderRequirement(e);
   e.ok(['decide', 'a customer never pays more than the lines say', '--words', 'nikt nie płaci więcej niż wynika z pozycji', '--scope', 'all']);
   let open = d1;

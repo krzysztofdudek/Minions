@@ -4,7 +4,7 @@ import { withEnv, yesterday } from './helpers.mjs';
 
 const page = (n, ...more) => ['add', `page ${n}`, '--c', '[see] the page shows', '--plain', 'A reader would miss this page.', ...more];
 
-test('the owner\'s words sign acts for one hour after their first use: one command over ten cards passes, and the same words a day later are refused', withEnv({ git: false }, (e) => {
+test('the words of the owner sign acts for one hour after their first use: one command over ten cards passes, and the same words a day later are refused', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   for (let n = 1; n <= 10; n++) e.ok(page(n));
   e.ok(['accept', '1-10', '--words', 'take all ten']);
