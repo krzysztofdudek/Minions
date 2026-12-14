@@ -4,7 +4,7 @@ import path from 'node:path';
 import { spawn } from './spawns.mjs';
 import { userDir, machineName } from './machine.mjs';
 import { RESOURCE_RE, resourcesOf } from './resources.mjs';
-import { realMs } from './clock.mjs';
+import { realMs, clockNow } from './clock.mjs';
 import { locateRoot } from './root.mjs';
 import { topLevel } from './git.mjs';
 import { readEvents } from './store.mjs';
@@ -97,7 +97,7 @@ function clockText(ms) {
   const d = new Date(ms);
   const p = (n) => String(n).padStart(2, '0');
   const hm = `${p(d.getHours())}:${p(d.getMinutes())}`;
-  return new Date().toDateString() === d.toDateString() ? hm : `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${hm}`;
+  return clockNow().toDateString() === d.toDateString() ? hm : `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${hm}`;
 }
 
 export function entryText(e) {
