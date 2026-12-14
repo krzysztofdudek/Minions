@@ -1,8 +1,8 @@
 import { clockMs } from './clock.mjs';
 import { cut, localDay } from './util.mjs';
 import { ownTested } from './state.mjs';
+import { notMetJson } from './outcomes.mjs';
 import { originCounts, orderedOf } from './ordered.mjs';
-import { namedOutcomes, coversNames } from './outcomes.mjs';
 
 const DAY_MS = 24 * 3600 * 1000;
 export const PERIODS = { day: DAY_MS, week: 7 * DAY_MS, all: null };
@@ -152,30 +152,22 @@ export function runCards(b, r) {
 
 export const wentRed = (r) => r.state === 'done' && r.exit != null && r.exit !== 0 && r.expect !== 'fail';
 
-// how a requirement is proven, one kind each: to prove again, a [run] criterion with no test of its own, the owner's tick, its own proof, or not delivered yet
+// how a requirement is proven, one kind each: not met, to prove again, a [run] criterion with no test of its own, the owner's tick, its own proof, or not delivered yet
 export function proofKind(b, r) {
   const s = b.requirementState(r);
   if (s.holds) return null;
+  if (s.notMet?.length) return 'notMet';
   if (s.delivered && s.reprove && !s.reproven) return 'reprove';
   if ((s.own?.items ?? []).some((x) => x.c?.by === 'run' && !ownTested(x))) return 'noTest';
   if (s.delivered) return s.by === 'tick' ? 'tick' : 'test';
   return 'open';
 }
 
-// A delivered requirement is not met when a named test of one of its criteria failed or is gone in the last run on the target that speaks for it;
-// a criterion that a change partly landed is changing is not read so meanwhile.
+// A requirement in force is not met when a named test of one of its criteria failed or is gone in the last run on the target that speaks for it:
+// which tests, and the run that said so
 export function notMet(b, r) {
-  return b.m(`notMet:${r.id}`, () => {
-    const s = b.requirementState(r);
-    if (s.holds || !s.delivered) return false;
-    const changing = b.changingCriteria(r);
-    return (r.criteria ?? []).some((c, i) => {
-      const n = b.namedTests(r, i);
-      if (!n?.tests?.length || changing.has(i)) return false;
-      const run = [...b.runsOfCheck(n.check)].reverse().find((x) => b.outcomeRun(x, n.check) && coversNames(x, n.tests) && b.onTarget(x) && (x.repo ?? null) === (r.repo ?? null));
-      return !!run && namedOutcomes(run, n.tests).some((o) => o.outcome === 'failed' || o.outcome === 'missing');
-    });
-  });
+  const s = b.requirementState(r);
+  return s.holds ? null : notMetJson(s.notMet);
 }
 
 // The board's state for each branch of the tree and each period: agent time and how much of it grew from other work, that time per day,
@@ -256,7 +248,7 @@ export function branchesJson(b, { waiting = [] } = {}) {
   }
   for (const w of waiting) each((w.cards ?? []).map((no) => b.find('card', no)?.id).filter(Boolean), (s) => s.waiting++);
   const proofs = (top, sub) => {
-    const out = { test: 0, tick: 0, noTest: 0, reprove: 0, open: 0 };
+    const out = { test: 0, tick: 0, noTest: 0, reprove: 0, notMet: 0, open: 0 };
     for (const [id, x] of at) {
       if (x.top !== top || (sub && x.sub !== sub)) continue;
       const k = proofKind(b, b.cards.get(id));
