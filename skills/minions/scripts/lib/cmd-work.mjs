@@ -378,9 +378,9 @@ export function cmdLead(ctx) {
     const b = ctx.board();
     const made = ctx.args.has('made') ? madeRecord(ctx, lead, ctx.args.get('made')) : null;
     refuseUnmoved(ctx, lead, made);
-    const heldBy = !!made && heldByOtherCall(b, lead, made);
+    const heldBy = !!made && unchangedHere(b, lead, made);
     ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: made ? (heldBy ? { holds: made.id } : { made: made.id, ...(leavesWithOwner(b, lead, made) ? { product: true } : {}) }) : { failed: true } }]);
-    if (heldBy) ctx.out(`L${lead.no} closed: card ${made.no} holds the outcome, changed by another call · ${cut(note, 120)}`);
+    if (heldBy) ctx.out(`L${lead.no} closed: card ${made.no} holds the outcome · ${cut(note, 120)}`);
     else if (made) ctx.out(`L${lead.no} closed: made ${made.kind_ === 'card' ? `a change to card ${made.no}` : ctx.board().label(made)} · ${cut(note, 120)}`);
     else ctx.out(`L${lead.no} closed: no record named, a failed call · ${cut(note, 120)}`);
     return;
@@ -453,10 +453,10 @@ function madeRecord(ctx, lead, token) {
   return ent;
 }
 
-function heldByOtherCall(b, lead, ent) {
+// a card this call changed is its change; any other card it names holds the outcome, whoever changed it. Only a write stamped with this call's agent counts as its change.
+function unchangedHere(b, lead, ent) {
   if (ent.kind_ !== 'card') return false;
-  const by = b.events.filter((e) => e.n > lead.n && e.do !== 'lead.close' && mentions(e, ent.id)).map((e) => callOfMark(b, e.agent));
-  return !by.includes(lead.id) && by.some((call) => call && call !== lead.id);
+  return !b.events.some((e) => e.n > lead.n && e.do !== 'lead.close' && e.agent && mentions(e, ent.id) && callOfMark(b, e.agent) === lead.id);
 }
 
 // no record names a card whose probe turned green on its own, so the column it is in is what shows the move

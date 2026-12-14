@@ -100,5 +100,5 @@ test('lead --made names a card that moved from checking to done during its call,
   commitFile(e.dir, 'hand.txt', 'x\n', 'by hand');
   e.run(['gate']);
   assert.equal(column(e, 1), 'done');
-  assert.match(e.ok(['lead', `L${call.no}`, '--made', '1', '--note', 'its probe is green now']), /^L1 closed: made a change to card 1 · its probe is green now$/m);
+  assert.match(e.ok(['lead', `L${call.no}`, '--made', '1', '--note', 'its probe is green now']), /^L1 closed: card 1 holds the outcome · its probe is green now$/m);
 }));

@@ -4,7 +4,7 @@ import { markersHeld, leftoverMove, noOneRefText } from './moves.mjs';
 import { reviewStalled, reviewerRuns } from './engine.mjs';
 import { runnerOf } from './runners.mjs';
 import { awayCards, untaggedNote } from './views.mjs';
-import { askedBy, callState, coveringCalls, holds, leadCards } from './calls.mjs';
+import { askedBy, callState, coveringCalls, holds, leadCards, namedOf } from './calls.mjs';
 import { sessionName } from './moves.mjs';
 import { clockMs } from './clock.mjs';
 import { cut, plural } from './util.mjs';
@@ -183,7 +183,7 @@ export function consoleThings(ctx, { forOwner = false } = {}) {
     if (fromAnswer.some((c) => !finished(c))) continue;
     const st = stateOf(b, t);
     if (st.held) continue;
-    const filed = fromAnswer.length > 0 || (t.kind === 'tick' && st.closed.some((l) => b.cards.has(l.outcome?.made)));
+    const filed = fromAnswer.length > 0 || (t.kind === 'tick' && st.closed.some((l) => b.cards.has(namedOf(l))));
     out.push({ ...t, open: st.open, fresh: st.raise ? t.cards : [], first: st.raise, spent: st.spent ? [{ card: t.ref === t.cards[0]?.id ? t.cards[0] : null, lead: st.last }] : [], answer: filed ? null : lastAnswer(b, t) });
   }
   for (const t of out) {

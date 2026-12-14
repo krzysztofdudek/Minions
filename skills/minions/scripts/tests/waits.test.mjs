@@ -91,9 +91,9 @@ test('a lead names the record it made with --made: something written or changed 
   assert.match(refused.all, /2 was not written or changed since L1 opened: --made names the record this call made/);
   assert.equal(e.json(['show', 'L1']).state, 'open');
   e.ok(['consider', '1', '--back']);
-  assert.match(e.ok(['lead', 'L1', '--made', '1', '--note', 'not yet']), /^L1 closed: made a change to card 1 · not yet/m);
+  assert.match(e.ok(['lead', 'L1', '--made', '1', '--note', 'not yet']), /^L1 closed: card 1 holds the outcome · not yet$/m);
   const shown = e.json(['show', 'L1']);
-  assert.deepEqual([shown.made, shown.failed], ['1', false]);
+  assert.deepEqual([shown.holds, shown.made, shown.failed], ['1', null, false]);
   assert.equal(e.json(['health']).lead_calls.value, 0);
 }));
 
@@ -107,7 +107,7 @@ test('A lead call closed with --made naming a card it did not change records tha
   const [agent] = libCtx(e).append([{ do: 'agent.start', no: NEXT, role: 'lead', ref: second.id, runner: 'test', pid: null, attempt: 1 }]);
   const mark = `${agent.id.slice(0, agent.id.lastIndexOf('.'))}-A${agent.no}`;
   e.ok(['accept', '2', '--note', 'the other call takes it into Ready', '--by', 'lead'], { env: { MINIONS_AGENT: mark } });
-  assert.match(e.ok(['lead', `L${first.no}`, '--made', '2', '--note', 'taken into Ready by the other call']), /^L1 closed: card 2 holds the outcome, changed by another call · taken into Ready by the other call$/m);
+  assert.match(e.ok(['lead', `L${first.no}`, '--made', '2', '--note', 'taken into Ready by the other call']), /^L1 closed: card 2 holds the outcome · taken into Ready by the other call$/m);
   const shown = e.json(['show', `L${first.no}`]);
   assert.deepEqual([shown.made, shown.holds, shown.failed], [null, '2', false]);
   assert.match(e.ok(['show', `L${first.no}`]), /^holds the outcome: card 2$/m);
