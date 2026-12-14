@@ -245,7 +245,7 @@ export function takeOutside(ctx, { repo = null, batch = null, commit = null, dir
   return `not in the tree: ${opened.length ? `${plural(opened.length, 'entry', 'entries')} opened by this landing (${shown.join(', ')}${opened.length > shown.length ? ', …' : ''})` : 'nothing opened'}${closed.length ? `, ${plural(closed.length, 'entry', 'entries')} closed` : ''}; ${countsText(totals(o))} (${ctx.m} outside)`;
 }
 
-function openedText(b, x) {
+export function entryOpenedText(b, x) {
   if (x === undefined) return 'opened since the last landing took the lists';
   if (!x) return 'open before the lists were first taken';
   const batch = x.batch ? b.batches.get(x.batch) : null;
@@ -281,7 +281,7 @@ export function cmdOutside(ctx) {
     ctx.out(`${branchName(r)}: ${countsText(r.counts)}`);
     for (const h of r.entries.slice(0, first ? Infinity : 8)) {
       const e = byHandle.get(h);
-      ctx.out(`  ${e.kind} ${e.handle}${e.kind === 'source' || e.kind === 'words' ? ` "${cut(e.text, 60)}"` : ''} · ${openedText(b, e.opened)}${e.cut ? ` · cut proposed in X${e.cut.pruning}` : ''}`);
+      ctx.out(`  ${e.kind} ${e.handle}${e.kind === 'source' || e.kind === 'words' ? ` "${cut(e.text, 60)}"` : ''} · ${entryOpenedText(b, e.opened)}${e.cut ? ` · cut proposed in X${e.cut.pruning}` : ''}`);
     }
     if (!first && r.entries.length > 8) ctx.out(`  and ${r.entries.length - 8} more: ${ctx.m} outside ${r.branch ? r.branch.no : ''}`.trimEnd());
   }

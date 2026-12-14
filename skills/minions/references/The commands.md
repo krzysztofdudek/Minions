@@ -18,7 +18,7 @@ Every command of the tool, each with whose act it is, what it does, its usage an
 
 **Labels.** A card is its number (`12`); a list is `12,14` or `12-15`. Other things are a letter and a number: batch `B3`, review `V2`, lead call `L4`, question `Q7`, decision `D5`, probe `P9`, agent `A6`, run `R12`, change `C1`, pruning `X2`, duty `O3`. A tag is its name (`release:0.5.0`), or `tag:<name>` where it could be read as a label.
 
-**Environment.** `MINIONS_ROOT` names the board as `--root` does, `MINIONS_BY` the name as `--by` does, `MINIONS_REVIEW_CODE` a reviewer's code, `MINIONS_WORKTREES` where batch checkouts go, `MINIONS_HOME` the folder of the user's own Minions settings, else `~/.config/minions` (`$XDG_CONFIG_HOME/minions`; `%APPDATA%\minions` on Windows). In it, `settings.json` holds `hub.port` (written by hand) and what `hub find`, `hub agents` and `hub suites` set; `hub.json` is the running hub's note of where it serves, which only the hub writes. The engine sets `MINIONS_AGENT` for every agent it starts, and the tool refuses any act in the owner's name from a caller that carries it.
+**Environment.** `MINIONS_ROOT` names the board as `--root` does, `MINIONS_BY` the name as `--by` does, `MINIONS_REVIEW_CODE` a reviewer's code, `MINIONS_WORKTREES` where batch checkouts go, `MINIONS_HOME` the folder of the user's own Minions settings, else `~/.config/minions` (`$XDG_CONFIG_HOME/minions`; `%APPDATA%\minions` on Windows). In it, `settings.json` holds `hub.port` (written by hand) and what `hub find`, `hub agents`, `hub suites` and `hub resource` set; `hub.json` is the running hub's note of where it serves, which only the hub writes. The engine sets `MINIONS_AGENT` for every agent it starts, and the tool refuses any act in the owner's name from a caller that carries it.
 
 **When the tool refuses.** A refusal records nothing. It ends with `try:` and the corrected command, or with `do:` and what to do when no single command sets it right: run that, or do what it says. When it needs the owner's words, ask him (`minions ask … --blocks <cards>`) and go on with other work.
 
@@ -525,7 +525,7 @@ Console. Says what this machine reaches, such as a test environment, for cards f
 `minions reach [<name>…] [--drop <name>]`
 
 - `<name>…`: adds what the machine reaches; a name is one word of letters, digits, `.`, `-` and `_`.
-- `--drop <name>`: removes one.
+- `--drop <name>`: removes one. A resource the machine names with `hub resource` stays reached, because every board on the machine reaches it; the answer says so.
 - No argument: lists what the machine reaches.
 
 ### Decide and ask
@@ -1106,15 +1106,23 @@ His words. He looked at a protection change and it is fine. The flag clears. On 
 
 #### `gate`
 
-Console. Checks release readiness: open cards, requirements, debt, every check and the standing probes at the tip, ticks and questions, and commits on the target that no card brought since the rule that work stands under a requirement took hold (`not integrated`, with the `land --here <card> --since <commit>` that adopts them). A check with no run at the tip runs then. It ends with `ready` or `not ready: <reasons>`, and exits 0 or 1.
+Console; `--over` his words. Checks release readiness: open cards, requirements, debt, every check and the standing probes at the tip, ticks and questions, and commits on the target that no card brought since the rule that work stands under a requirement took hold (`not integrated`, with the `land --here <card> --since <commit>` that adopts them). A check with no run at the tip runs then. It ends with `ready` or `not ready: <reasons>`, and exits 0 or 1.
 
-`minions gate [--tag <t>]`
+Since the rule took hold it also holds the release for what would ship with no text in force behind it, counting only landings made after the rule took hold:
+- a card landed with no requirement behind it, not released yet (`home <card> <requirement>` backs it);
+- a change partly landed: some of its cards are in the product and its text is not in force yet. They stand as one item for him, each change with the cards of it already in the product; the ways out are to finish it, to narrow its text to what landed, to revert what landed, or his words release over it (`--over`), after which the earlier text stays in force with its mark `being changed, k of n` and the note of `release` lists the landed parts;
+- an entry of the lists of `outside` opened by a landing after the rule took hold, with its two ways out. Older entries show in one line with their trend (now, at the last release, when the rule took hold) and hold nothing.
+
+It also names, holding nothing, what does not pair up in the release note: a card's line with no change in force behind it, and a change in force with no line.
+
+`minions gate [--tag <t>] [--over --words "…"]`
 
 - `--tag <t>`: checks only the release of that tag. A question put off until that tag is listed as waiting after the release and does not hold it.
+- `--over`: his words release over every change partly landed as the gate shows it now, as one item. A card of one of them that lands after his words holds the release again, and so does every one after the next release.
 
 #### `release`
 
-Console; `--write` his words. Prints the version's changelog section from the cards that have a changelog line and went out with no other version, with what `CHANGELOG.md` already holds under `Unreleased`. Without `--write` it writes nothing, so the lines can be mended on their cards first.
+Console; `--write` his words. Prints the version's changelog section from the cards that have a changelog line and went out with no other version, with what `CHANGELOG.md` already holds under `Unreleased`. Below it, the release note: the changes that came into force since the last release, each with its cards' lines under it (a line that went out with an earlier version says so), then the changes partly landed that his words released over, with the lines of their landed parts; and what does not pair up, as the gate names it. Without `--write` it writes nothing, so the lines can be mended on their cards first.
 
 `minions release <version> [--date <yyyy-mm-dd>] [--repo <name>] [--batch <B>] [--write --words "…"]`
 
@@ -1195,7 +1203,7 @@ minions serve --stop | --status
 
 #### `hub`
 
-Console, on his request; no form needs his words or a name, but `agents` and `suites` set limits for the whole machine, so set them only as he asked. One page and one driver for every board on the machine. It drives each board whose engine is on, and syncs each shared record it holds.
+Console, on his request; no form needs his words, but `agents`, `suites` and `resource` change the whole machine, so set them only as he asked. One page and one driver for every board on the machine. It drives each board whose engine is on, and syncs each shared record it holds.
 
 ```
 minions hub [--port <n>] [--host <h>] [--allow-host <name>]… [--sync-every <seconds>]
@@ -1203,6 +1211,7 @@ minions hub --status | --stop
 minions hub find add|remove|list [<folder pattern>]
 minions hub agents [<n>|none]
 minions hub suites [<n>|none]
+minions hub resource [<name> [--what "<what loads it>" | --drop]]
 ```
 
 - `--port <n>`: the port. Default the `hub.port` of the user's own Minions settings file (Environment, above), else 4516; no command sets it: it is written there by hand as `{"hub": {"port": 4516}}`.
@@ -1212,6 +1221,7 @@ minions hub suites [<n>|none]
 - `find add|remove|list [<folder pattern>]`: changes or shows the folder patterns where the hub looks for boards, kept in the user's own Minions settings. A pattern is a path where `~` is the home folder, `*` and `?` match within one folder name and `**` any depth, such as `~/repos/**`. `list` gives the number of boards each finds.
 - `agents <n>`: at most that many agents run at once on the machine; a board past the limit waits for a seat (`health seats`). There is no limit until one is set, and `none` removes it. Alone, it prints the limit, the agents running and the boards waiting.
 - `suites <n>`: at most that many full-suite check runs at once on this machine, across every board. Each run of a configured check (`checks.<name>.cmd`) counts, at a landing, a gate, a release or a worker's proof; a probe does not. A run past the limit waits for a place and says what it waits for, and a landing's, a gate's or a release's run goes ahead of a worker's. Default 1. `none` removes the limit. Alone, it prints the limit and what runs and waits now. Raise it when he asks, for a machine with room for several suites at once.
+- `resource [<name> [--what "<what loads it>" | --drop]]`: names a resource that the machine shares, such as a GPU, which heavy work loads. `--what` takes one sentence that says which commands load it, and `--drop` takes the resource away. Every board on the machine then reaches it with no `reach` of its own, so a card filed with `--needs <name>` is dispatched on any of them. With no name it lists each resource with its sentence; with a name it shows that one. The resources are kept in the user's own Minions settings, under `hub.resources`.
 
 #### `runner`
 
