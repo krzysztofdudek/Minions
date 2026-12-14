@@ -8,6 +8,7 @@ import { runnerOf } from './runners.mjs';
 import { cardCalls, planningSession, settleThings } from './settle.mjs';
 import { namedOf, stuckCalls } from './calls.mjs';
 import { clockMs } from './clock.mjs';
+import { ciHoldOf } from './pushes.mjs';
 
 export const HELD_COLUMNS = ['ideas', 'considering', 'ready', 'doing', 'checking'];
 
@@ -224,7 +225,7 @@ export class Holders {
     const waits = st.items.filter((x) => !x.ok && !(atRelease && x.type === 'probe')).map((x) => {
       if (x.type === 'probe') return none(`probe P${x.probe.no} to pass on ${b.branchOf(card.repo ?? null)}`, { move: ctx.cmd(`show P${x.probe.no}`) });
       if (x.type === 'criterion' && x.c.by === 'owner') return held('the owner, whose tick it waits for');
-      if (x.type === 'criterion' && x.c.by === 'run') return none(`a green run of ${x.detail?.check ?? 'its check'} on ${b.branchOf(card.repo ?? null)}`, { move: ctx.cmd(`run ${x.detail?.check ?? '<check>'}`) });
+      if (x.type === 'criterion' && x.c.by === 'run') return this.runWait(card, x.detail?.check);
       if (x.type === 'look' || x.c?.by === 'see') return this.look(card);
       return none('a criterion nobody checks');
     });
@@ -250,6 +251,16 @@ export class Holders {
       return this.debt(repo, [this.iso(Date.parse((card.landed ?? card.done).at) + b.config.get('checkpoint.look') * 60000)]);
     }
     return none('a look that no review brings', { move: ctx.cmd(`see ${card.no} --note "<what you looked at>"`) });
+  }
+
+  // the whole suite runs on GitHub, on the pushes of the branch: nobody here brings its run, so a card waits for the CI of the push that carries its landing, and nobody once that CI has ended
+  runWait(card, check) {
+    const target = this.b.branchOf(card.repo ?? null);
+    if (check === 'full') {
+      const ci = ciHoldOf(this.ctx, card.repo ?? null, card.landed?.commit);
+      return ci ? held(ci) : none(`a green run of full on ${target}`);
+    }
+    return none(`a green run of ${check ?? 'its check'} on ${target}`, { move: this.ctx.cmd(`run ${check ?? '<check>'}`) });
   }
 
   debt(repo, times) {

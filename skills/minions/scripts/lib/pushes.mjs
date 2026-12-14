@@ -366,6 +366,23 @@ function endedCommits(b, repo, branch) {
   return new Set(b.events.filter((e) => e.do === 'ci' && (e.state === 'green' || e.state === 'red') && (e.repo ?? null) === (repo ?? null) && e.branch === branch).map((e) => e.commit));
 }
 
+// Read from the record alone: followCi writes the CI's answers, and a read of the board never asks GitHub. A run that ended without a result, or a check that cannot run on this machine, holds nothing, as in heldBy; a run whose reads failed still holds, as the push waits for it.
+export function ciHoldOf(ctx, repo, landing) {
+  const b = ctx.board();
+  const branch = pushBranch(b, repo);
+  const dir = branch && landing ? ctx.repoDir(repo, { quiet: true }) : null;
+  if (!dir || !ciCommand(b, dir)) return null;
+  const last = b.pushes.get(keyOf(repo));
+  if (!last || last.state !== 'pushed' || last.branch !== branch || endedCommits(b, repo, branch).has(last.commit)) return null;
+  const seen = b.events.findLast((e) => e.do === 'ci' && e.commit === last.commit && e.branch === branch && (e.repo ?? null) === (repo ?? null));
+  if (seen && (seen.state === 'ended' || (seen.state === 'blind' && seen.absent))) return null;
+  const where = `${b.config.get('deliver.remote')}/${branch}`;
+  if (b.contains(repo, landing, last.commit)) return `the CI run of ${short(last.commit)} on ${where}, which carries its landing`;
+  const tip = revParse(dir, `refs/heads/${b.branchOf(repo)}`);
+  if (!tip || tip === last.commit || !b.contains(repo, landing, tip)) return null;
+  return `the push of ${b.branchOf(repo)} at ${short(tip)} to ${where}, which carries its landing, waits for the CI run of ${short(last.commit)}`;
+}
+
 // the command's limit is per account, so the rounds of one engine share one allowance of questions a minute for each repository
 function askedWithin(root, repo) {
   const prefix = `${root}\0${keyOf(repo)}\0`;
@@ -381,14 +398,14 @@ export function followCi(ctx, repo) {
   const dir = branch ? ctx.repoDir(repo, { quiet: true }) : null;
   if (!dir || !ciCommand(b, dir)) return null;
   const ended = endedCommits(b, repo, branch);
-  const seen = b.cis.get(keyOf(repo));
   const record = (push, ev) => {
     const [e] = ctx.append([{ do: 'ci', repo: repo ?? undefined, commit: push.commit, branch: push.branch, ...ev }]);
     return e;
   };
-  const blind = (push, said) => {
-    if (seen?.state === 'blind' && seen.said === said) return null;
-    record(push, { state: 'blind', said });
+  const blind = (push, said, absent) => {
+    const seen = b.events.findLast((e) => e.do === 'ci' && e.commit === push.commit && e.branch === branch && (e.repo ?? null) === (repo ?? null));
+    if (seen?.state === 'blind' && seen.said === said && !seen.absent === !absent) return null;
+    record(push, { state: 'blind', said, ...(absent ? { absent: true } : {}) });
     return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} not followed: ${said}`;
   };
   const unread = [];
@@ -412,13 +429,13 @@ export function followCi(ctx, repo) {
     if (!chosen.has(push)) continue;
     polledAt.set(pollKeyOf(push), realMs());
     const ans = askCi(ctx, b, dir, push);
-    if (ans.state === 'blind' || ans.state === 'absent') return blind(push, ans.said);
+    if (ans.state === 'blind' || ans.state === 'absent') return blind(push, ans.said, ans.state === 'absent');
     if (ans.state === 'not answering') {
-      if (!ans.ended || !ans.said) continue;
       const last = b.events.findLast((e) => e.do === 'ci' && e.commit === push.commit && (e.repo ?? null) === (repo ?? null) && e.branch === branch);
+      if (!ans.ended || (!ans.said && last?.state !== 'blind')) continue;
       if (last?.state === 'ended' && last.said === ans.said) continue;
       record(push, { state: 'ended', runs: ans.runs, said: ans.said });
-      return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} ended without a result: ${ans.said}`;
+      return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} ended without a result${ans.said ? `: ${ans.said}` : ''}`;
     }
     if (ans.state === 'passed') {
       record(push, { state: 'green', runs: ans.runs });
