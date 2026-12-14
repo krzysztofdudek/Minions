@@ -138,7 +138,8 @@ export class Ctx {
           const w = this.batchHere();
           by = w ? w.worker : 'lead';
         }
-        this._who = { by, caller: by };
+        const agent = by === 'lead' && this.command !== 'init' ? this.agentHere() : null;
+        this._who = { by, caller: by, ...(agent && /^[AL]\d+$/.test(agent) ? { agent } : {}) };
       }
     }
     return this._who;

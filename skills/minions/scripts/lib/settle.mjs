@@ -4,7 +4,7 @@ import { markersHeld, leftoverMove, noOneRefText } from './moves.mjs';
 import { reviewStalled, reviewerRuns } from './engine.mjs';
 import { runnerOf } from './runners.mjs';
 import { awayCards, untaggedNote } from './views.mjs';
-import { askedBy, callState, holds } from './calls.mjs';
+import { askedBy, callState, coveringCalls, holds, leadCards } from './calls.mjs';
 import { sessionName } from './moves.mjs';
 import { clockMs } from './clock.mjs';
 import { cut, plural } from './util.mjs';
@@ -95,10 +95,6 @@ function accepts(q, c) {
   return (q.acts ?? []).some((x) => x?.do === 'accept' && x.cards?.includes(c.id));
 }
 
-function leadCards(l) {
-  return l.cards?.length ? l.cards : l.ref ? [l.ref] : [];
-}
-
 function matches(l, t) {
   if (l.situation !== t.kind) return false;
   return t.ref ? l.ref === t.ref : (l.key ?? null) === t.key;
@@ -149,7 +145,10 @@ function inWork(b, t) {
 }
 
 function stateOf(b, t) {
-  const st = callState(b, callsOn(b, t), thingIds(t), Math.max(t.since ?? 0, lastAnswer(b, t)?.answer.n ?? 0, ...filedFrom(b, t).map((c) => c.n)));
+  const ids = thingIds(t);
+  const named = callsOn(b, t);
+  const calls = [...named, ...coveringCalls(b, named, ids)].sort((x, y) => x.n - y.n);
+  const st = callState(b, calls, ids, Math.max(t.since ?? 0, lastAnswer(b, t)?.answer.n ?? 0, ...filedFrom(b, t).map((c) => c.n)));
   return st.closed.length && inWork(b, t) ? { ...st, held: true, raise: false, spent: false } : st;
 }
 
