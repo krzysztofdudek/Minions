@@ -219,10 +219,23 @@ export function coversNames(run, names) {
   return !run.asked || names.every((n) => run.asked.includes(n));
 }
 
+// a run takes a proof away when it lists one of the tests as failed or does not list it; a skipped one only leaves it unproven
+export const breaksNamed = (outcomes) => (outcomes ?? []).some((x) => x.outcome === 'failed' || x.outcome === 'missing');
+
 export function namedVerdict(outcomes) {
   if (!outcomes) return 'unrun';
   if (outcomes.some((x) => x.outcome === 'failed')) return 'red';
   return outcomes.every((x) => x.outcome === 'passed') ? 'green' : 'unproven';
+}
+
+// the criteria of a requirement in force that are not met: each with the tests a run on the target listed as failed or did not list, and that run
+export function notMetJson(list) {
+  if (!list?.length) return null;
+  return list.map((x) => ({ criterion: x.index + 1, check: x.check, run: `R${x.run.no}`, commit: x.run.commit ?? null, tests: x.outcomes.map((o) => ({ name: o.name, outcome: o.outcome })) }));
+}
+
+export function notMetText(list) {
+  return `${list.map((x) => `[run] ${x.criterion}: ${x.tests.map((t) => `"${t.name}" ${t.outcome === 'failed' ? 'failed' : 'gone'}`).join(', ')} in ${x.run}${x.commit ? ` at ${x.commit.slice(0, 7)}` : ''}`).join('; ')}`;
 }
 
 // how the named tests of one criterion stand in the run that settles them: which passed, which failed, which that run does not list or skipped

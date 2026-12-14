@@ -22,6 +22,11 @@ export function showsFault(run) {
   return run?.state === 'done' && run.exit === FAULT_EXIT && !run.tampered && !run.uncaught;
 }
 
+// a probe that should pass and could not look: it ended with neither 0 nor its fault's exit 1, or on an error it did not catch; a changed file of it is a protection matter and stays red
+export function cannotLook(run) {
+  return run?.state === 'done' && !run.tampered && run.exit !== 0 && (run.exit !== FAULT_EXIT || !!run.uncaught);
+}
+
 export function unrunText(run) {
   if (probeNotRun(run)) return containerNote(run);
   if (run.tampered) return `a file of it changed (${run.tampered})`;

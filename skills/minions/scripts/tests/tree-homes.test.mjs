@@ -212,8 +212,8 @@ test('the board\'s state counts each branch for each period: agent time and how 
   assert.equal(sub(2).waiting, 1, 'the owner\'s task about invoices waits on him in branch 2');
   assert.equal(sub(3).periods.day.done, 1);
   assert.equal(sub(2).periods.day.new, 4, 'requirement 2, cards 6 and 8 and the owner\'s task 9 are new today in its branch');
-  assert.deepEqual(state.tops.find((x) => x.no === 1).requirements, { test: 0, tick: 1, noTest: 1, reprove: 0, open: 0 });
-  assert.deepEqual(state.tops.find((x) => x.no === 4).requirements, { test: 0, tick: 0, noTest: 0, reprove: 0, open: 1 });
+  assert.deepEqual(state.tops.find((x) => x.no === 1).requirements, { test: 0, tick: 1, noTest: 1, reprove: 0, notMet: 0, open: 0 });
+  assert.deepEqual(state.tops.find((x) => x.no === 4).requirements, { test: 0, tick: 0, noTest: 0, reprove: 0, notMet: 0, open: 1 });
   assert.deepEqual(Object.keys(state.periods), ['day', 'week', 'all']);
 
   const events = e.events();

@@ -1,8 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { withEnv, probeScript, commitFile } from './helpers.mjs';
+import { Ctx } from '../lib/context.mjs';
+import { parseArgs } from '../lib/args.mjs';
+import { Holders } from '../lib/holders.mjs';
 
 const PLAIN = 'Invoices would show the tax, so a customer sees what he pays.';
+
+function libCtx(e) {
+  const ctx = new Ctx({ args: parseArgs([]), cwd: e.dir, env: e.env(), stdin: () => '', command: 'test' });
+  ctx.root = e.dir;
+  return ctx;
+}
 
 test('a requirement moves through ideas, considering and agreed; only the owner\'s words or the session in a branch set to decide agree it, never a rule or the open intake', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--intake', 'open', '--words', 'go']);
@@ -97,4 +106,16 @@ test('a worker\'s brief carries the title, the document and the rules of the req
   e.ok(['add', 'cut from the long one', '--from', '4', '--c', '[see] ok', '--words', 'w']);
   e.ok(['dispatch', '5', '--here']);
   assert.match(e.ok(['brief', 'B2']), /^ {3}came from the requirement 4 · a long requirement: its document does not fit here: minions show 4$/m);
+}));
+
+test('a requirement with no criteria of its own waits on the cards of its change once that change is cut: its line names them, and its holder asks for no cuts', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--plain', PLAIN, '--words', 'agreed']);
+  e.ok(['add', 'the rate', '--plain', 'The rate is there.', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['edit', '1', '--add-c', '[see] an invoice shows the rate', '--with', '2']);
+  e.ok(['change', 'agree', 'C1', '--words', 'tak']);
+  assert.match(e.ok(['show', '1']), /^requirement: agreed · a change on its way: C1, 0 of 1 cards landed: the earlier text holds · waits for 2 · no \[run\] or \[see\] criterion of its own: only the owner's tick delivers it$/m);
+  assert.match(e.ok(['list', 'cards']), /^1 · invoices show the tax .* · agreed: a change on its way: C1, 0 of 1 cards landed: the earlier text holds · waits for 2 · no \[run\]/m);
+  const req = [...libCtx(e).board().cards.values()].find((c) => c.no === 1);
+  assert.match(new Holders(libCtx(e)).of(req).text, /^card 2\b/);
 }));
