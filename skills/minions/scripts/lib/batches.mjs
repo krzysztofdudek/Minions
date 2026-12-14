@@ -37,6 +37,7 @@ import { gatesAfter } from './gates.mjs';
 import { CHANGELOG, parseChangelog, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
 import { descriptionFile, guardedDescription, fileTouched, fileMerged, descriptionRefusal, descriptionUndo } from './description.mjs';
 import { Refusal, UsageError, LockHeld, dirLock, slug, cut, cutTail, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
+import { checkMissing } from './input.mjs';
 import { siftFindings, readFiled } from './sift.mjs';
 import { reachedRequirements } from './requirements.mjs';
 import { branchName, workName, tellsOfBoard, servesOf, servesBatch, landingMessage, rebasedPairs, oldSubjectCards } from './traces.mjs';
@@ -721,6 +722,11 @@ function foundEntries(ctx, found, batch) {
     const under = prunedOf(ctx.board(), f);
     if (under.problem) refuse(`${at} ("${cut(f.title, 50)}"): ${under.problem}`);
     if (under.pruning && addsTo && !isProposal(addsTo)) refuse(`${at}: an entry under X${under.pruning.no} is closed there and adds to no card: leave adds_to out`);
+    const proposal = named.beyond || named.argues != null;
+    if (!addsTo && !under.pruning) {
+      const missing = checkMissing(criteria, ctx.board().config.landCheck(), { probe: f.probe, probeCounts: !proposal });
+      if (missing) refuse(`${at} ("${cut(f.title, 50)}") ${missing}`);
+    }
     return { ...f, tags, criteria, linkFix, refs, requirement, addsTo, breaks: named.breaks ?? null, beyond: !!named.beyond, argues: named.argues ?? null, stops: named.stops ?? null, pruned: under.pruning?.id ?? null };
   });
 }
@@ -921,24 +927,26 @@ function reportBatch(ctx, batch, data) {
     if (plain.length) lines.push(`added to ${plain.map((f) => `${f.addsTo.no}: ${cut(f.title, 60)}`).join(' · ')}`);
     for (const f of back) lines.push(...proposalLines(ctx.board(), ctx.board().cards.get(f.addsTo.id), { again: true }));
   }
-  const offered = found.filter((f) => !f.addsTo && proposes(f));
+  const offered = found.filter((f) => !f.addsTo && proposes(f) && f.kind === 'requirement');
   if (offered.length) {
     const scope = b.cardsOf(batch.cards);
     const res = fileCards(ctx, offered.map((f) => ({
       title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: false, probe: null, class: null, kind: 'requirement', difficulty: f.difficulty ?? null,
-      area: null, tags: [...new Set([...f.tags, ...b.inheritedTagsOf(scope)])], refs: f.refs, for: null, needs: [], result: null, on: null, after: [], caused_by: [],
+      area: null, tags: b.filedTagsOf(scope, f.tags), refs: f.refs, for: null, needs: [], result: null, on: null, after: [], caused_by: [],
       from: [`B${batch.no}`, ...new Set([...linkTokens(f.from), ...branchOf(b, f, scope).map((id) => String(b.cards.get(id).no))])], related: f.related ?? [], linkFix: f.linkFix, doc: f.doc ?? null,
       repo: batch.repo ?? null, top: false, done: false, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined,
     })), { silent: true });
     for (const r of res) lines.push(...proposalLines(ctx.board(), r.card));
     sifting.push(...res.map((r, i) => ({ card: r.card.id, finding: offered[i] })));
   }
-  const filed = found.filter((f) => !f.addsTo && !proposes(f));
+  const filed = found.filter((f) => !f.addsTo && !offered.includes(f));
   if (filed.length) {
+    // a finding beyond or against what is written is a task that waits for a yes: it hangs where a proposal would, and carries no probe, which would take it in
     const inputs = filed.map((f) => ({
-      title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: true, probe: f.probe ?? null, class: f.class ?? null, kind: f.kind ?? (f.test ? 'idea' : 'defect'), difficulty: f.difficulty ?? null,
-      area: f.area ?? null, tags: [...new Set([...f.tags, ...b.inheritedTagsOf(b.cardsOf(batch.cards))])], refs: f.refs, for: f.for ?? null, needs: f.needs ?? [], result: f.result ?? null, on: f.on ?? null, after: [], caused_by: [], from: [`B${batch.no}`, ...linkTokens(f.from), ...(f.requirement ? [String(f.requirement.no)] : [])], related: f.related ?? [], linkFix: f.linkFix, doc: f.doc ?? null,
-      repo: batch.repo ?? null, top: false, done: false, breaks: f.breaks, beyond: f.beyond,
+      title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: true, probe: proposes(f) ? null : f.probe ?? null, class: f.class ?? null, kind: f.kind ?? (proposes(f) ? 'task' : f.test ? 'idea' : 'defect'), difficulty: f.difficulty ?? null,
+      area: f.area ?? null, tags: b.filedTagsOf(b.cardsOf(batch.cards), f.tags), refs: f.refs, for: f.for ?? null, needs: f.needs ?? [], result: f.result ?? null, on: f.on ?? null, after: [], caused_by: [],
+      from: [`B${batch.no}`, ...new Set([...linkTokens(f.from), ...(f.requirement ? [String(f.requirement.no)] : []), ...(proposes(f) ? branchOf(b, f, within).map((id) => String(b.cards.get(id).no)) : [])])], related: f.related ?? [], linkFix: f.linkFix, doc: f.doc ?? null,
+      repo: batch.repo ?? null, top: false, done: false, breaks: f.breaks, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined,
       probeOpts: { cwd: wt, where: 'batch', batch: batch.id },
     }));
     const res = fileCards(ctx, inputs, { silent: true });
@@ -2142,7 +2150,7 @@ function recordKnownAt(ctx, batch, v, tip, dir) {
     const sorted = !p && f.run ? sortRedTests(b, redTests(b, f.run, { repo }), { repo, check: f.check }) : { named: [], unnamed: [] };
     const tested = fileTestCards(ctx, sorted.named, {
       repo, check: f.check, target, source: `${f.check} is red on ${target} with no batch merged (R${f.run?.no}, seen while landing B${batch.no})`, from: `R${run.no}`,
-      common: { fallback: true, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf(sorted.named.flatMap((t) => backingCards(t.backers))), after: [], caused_by: [], repo: repo ?? undefined, top: true, done: false, priority: FIX_PRIORITY },
+      common: { fallback: true, class: null, kind: 'defect', area: null, tags: b.filedTagsOf(sorted.named.flatMap((t) => backingCards(t.backers))), after: [], caused_by: [], repo: repo ?? undefined, top: true, done: false, priority: FIX_PRIORITY },
     });
     const filed = tested.filter((x) => x.filed).map((x) => x.card);
     let card = ctx.board().knownFixes(repo).find((k) => k.key === f.key)?.card ?? null;
@@ -2153,7 +2161,7 @@ function recordKnownAt(ctx, batch, v, tip, dir) {
         title: `${target} is red by itself: ${p ? `P${p.no} (${guardText(guarded)})` : f.check} fails on ${short(tip)}`,
         why: [`${p ? `the standing probe P${p.no}` : `the landing check ${f.check}`} is ${f.run ? 'red' : 'unable to run'} on ${target} with no batch merged (${f.run ? `R${f.run.no}` : `git could not check out ${short(tip)}`}, seen while landing B${batch.no}); until it is green on ${target} it is known and charges no landing`,
           ...(sorted.unnamed.length ? [unnamedLine(sorted.unnamed)] : [])].join('; '),
-        criteria: p ? [] : [`[run:${f.check}] ${f.check} is green on ${target}`], fallback: true, probe: p ? p.cmd : null, probeOpts: p ? { cwd: dir, where: 'target' } : undefined, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf([...guarded, ...backing]), after: [], caused_by: [],
+        criteria: p ? [] : [`[run:${f.check}] ${f.check} is green on ${target}`], fallback: true, probe: p ? p.cmd : null, probeOpts: p ? { cwd: dir, where: 'target' } : undefined, class: null, kind: 'defect', area: null, tags: b.filedTagsOf([...guarded, ...backing]), after: [], caused_by: [],
         from: [`R${run.no}`, ...backing.map((c) => String(c.no))], repo, top: true, done: false, priority: FIX_PRIORITY,
       }], { silent: true, plainByLead: true });
       card = res.card;
@@ -3584,7 +3592,7 @@ function knownAfterUndo(ctx, batch, t, p, run, dir) {
     const [res] = fileCards(ctx, [{
       title: `P${p.no} (${cardsPhrase(guarded)}: ${cut(guarded.map((c) => c.title).join(' · '), 80)}) fails on ${target} after the undo of B${batch.no}`,
       why: `the undo of B${batch.no} brought P${p.no} back on guard, and P${p.no} is red on ${t.name} at ${short(t.tip)} (R${run.no}); the undo was merged through its pull request, so it could not be refused; work landed while P${p.no} was off guard is not charged: until P${p.no} is green on ${target} it is known and charges no landing`,
-      criteria: [], fallback: true, probe: p.cmd, probeOpts: { cwd: dir, where: 'target' }, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf([...guarded, ...backing]), after: [], caused_by: [],
+      criteria: [], fallback: true, probe: p.cmd, probeOpts: { cwd: dir, where: 'target' }, class: null, kind: 'defect', area: null, tags: b.filedTagsOf([...guarded, ...backing]), after: [], caused_by: [],
       from: [`R${run.no}`, ...backing.map((c) => String(c.no))], repo: repo ?? undefined, top: true, done: false, priority: FIX_PRIORITY,
     }], { silent: true, plainByLead: true });
     card = res.card;

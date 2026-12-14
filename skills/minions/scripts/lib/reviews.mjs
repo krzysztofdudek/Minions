@@ -20,6 +20,7 @@ import { proposes, branchOf, sameProposal, proposalLines, prunedOf, pruningOf, k
 import { isProposal, guardCards } from './state.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 import { siftFindings } from './sift.mjs';
+import { checkMissing } from './input.mjs';
 
 function refuseWorker(ctx, batches) {
   const by = ctx.who.by;
@@ -336,6 +337,10 @@ export function verdict(ctx, review, data, code) {
       if (raw.blocks) refuse(`a finding that adds to card ${card.no} does not block this batch: give it "blocks": false, or leave adds_to out`);
       addsTo.set(raw, card);
     }
+    if (raw.adds_to == null && !under.pruning) {
+      const missing = checkMissing([raw.done ?? []].flat(), b.config.landCheck(), { probe: raw.probe, probeCounts: !proposes(named) });
+      if (missing) throw new Refusal(`${at} ${missing}; nothing is recorded`, fix);
+    }
   });
   const drift = (Array.isArray(data.drift) ? data.drift : []).filter(Boolean).map((d) => (d && typeof d === 'object' ? driftParts(d) : { text: String(d) }));
   drift.forEach((p, i) => {
@@ -348,7 +353,7 @@ export function verdict(ctx, review, data, code) {
     if (!raw || !raw.title) continue;
     const about = aboutCard(b, raw, review);
     if (about.outside) lines.push(`"${cut(String(raw.title), 60)}": card ${about.outside.no} is outside this review: charged to no card`);
-    const f = { title: String(raw.title), why: raw.why ?? null, plain: raw.plain.trim(), where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about.card?.id ?? null, first: about.first?.id ?? null, kind: raw.kind ?? 'defect', difficulty: raw.difficulty || null, for: raw.for ?? null, needs: [raw.needs ?? []].flat(), result: raw.result ?? null, on: raw.on ?? null, card: null, cmd: raw.probe ?? null, done: [raw.done ?? []].flat().filter((x) => typeof x === 'string' && x.trim()), failed: false, addsTo: addsTo.get(raw)?.id ?? null, breaks: breaks.get(raw).breaks ?? null, beyond: !!breaks.get(raw).beyond, argues: breaks.get(raw).argues ?? null, stops: breaks.get(raw).stops ?? null, pruned: breaks.get(raw).pruned };
+    const f = { title: String(raw.title), why: raw.why ?? null, plain: raw.plain.trim(), where: raw.where ?? null, blocks: !!raw.blocks, confirmed: false, probe: null, about: about.card?.id ?? null, first: about.first?.id ?? null, kind: raw.kind ?? (proposes(breaks.get(raw)) ? 'task' : 'defect'), difficulty: raw.difficulty || null, for: raw.for ?? null, needs: [raw.needs ?? []].flat(), result: raw.result ?? null, on: raw.on ?? null, card: null, cmd: raw.probe ?? null, done: [raw.done ?? []].flat().filter((x) => typeof x === 'string' && x.trim()), failed: false, addsTo: addsTo.get(raw)?.id ?? null, breaks: breaks.get(raw).breaks ?? null, beyond: !!breaks.get(raw).beyond, argues: breaks.get(raw).argues ?? null, stops: breaks.get(raw).stops ?? null, pruned: breaks.get(raw).pruned };
     const missing = raw.probe && !f.pruned ? missingProbeFiles(ctx.root, raw.probe) : [];
     const named = raw.probe && !missing.length && namesProbeFolder(ctx.root, raw.probe);
     const outside = raw.probe && !missing.length && !named ? fileOutside(ctx.root, raw.probe, [dir]) : null;
@@ -370,7 +375,7 @@ export function verdict(ctx, review, data, code) {
     }
     // a proposal is never work, whatever its probe shows: it blocks nothing (6.2)
     if (proposes(f)) {
-      if (f.confirmed) lines.push(`"${cut(f.title, 60)}": ${f.beyond ? 'it breaks nothing written' : 'it argues with what is written'}, so it blocks nothing: it becomes a proposed requirement`);
+      if (f.confirmed) lines.push(`"${cut(f.title, 60)}": ${f.beyond ? 'it breaks nothing written' : 'it argues with what is written'}, so it blocks nothing: ${f.kind === 'requirement' ? 'it becomes a proposed requirement' : `it becomes a ${f.kind} that waits for a yes`}`);
       f.confirmed = false;
     }
     findings.push(f);
@@ -401,11 +406,11 @@ export function verdict(ctx, review, data, code) {
       else lines.push(`added to ${to.no}: ${cut(f.title, 60)}`);
       continue;
     }
-    if (offered) {
-      const scope = f.about ? [b.cards.get(f.about)] : b.cardsOf(b.reviewScope(review));
+    const scope = f.about ? [b.cards.get(f.about)] : b.cardsOf(b.reviewScope(review));
+    if (offered && f.kind === 'requirement') {
       const res = fileCards(ctx, [{
         title: f.title, why: [f.why, f.where ? `where: ${f.where}` : null].filter(Boolean).join(' · ') || null, plain: f.plain, criteria: f.done, fallback: false, probe: null,
-        class: null, difficulty: f.difficulty, kind: 'requirement', for: null, needs: [], result: null, on: null, area: null, tags: b.inheritedTagsOf(scope),
+        class: null, difficulty: f.difficulty, kind: 'requirement', for: null, needs: [], result: null, on: null, area: null, tags: b.filedTagsOf(scope),
         after: [], caused_by: [], from: [`V${review.no}`, ...branchOf(b, f, scope).map((id) => String(b.cards.get(id).no))], related: f.about ? [String(b.cards.get(f.about).no)] : [], repo: review.repo ?? null, top: false, done: false, by, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined,
       }], { silent: true });
       f.card = res[0].card.id;
@@ -413,11 +418,13 @@ export function verdict(ctx, review, data, code) {
       continue;
     }
     const blocker = f.confirmed && review.kind === 'debt';
-    const guarded = f.failed && !!f.cmd;
+    const guarded = !offered && f.failed && !!f.cmd;
+    const about = f.about ? [String(b.cards.get(f.about).no)] : [];
     const res = fileCards(ctx, [{
       title: f.title, why: [f.why, f.where ? `where: ${f.where}` : null].filter(Boolean).join(' · ') || null, plain: f.plain, criteria: f.done, fallback: !guarded, probe: null,
-      class: null, difficulty: f.difficulty, kind: blocker ? 'defect' : f.kind, for: f.for, needs: f.needs, result: f.result, on: f.on, area: f.about ? b.cards.get(f.about).area ?? null : null, tags: [...(blocker ? ['blocker'] : []), ...b.inheritedTagsOf(f.about ? [b.cards.get(f.about)] : b.cardsOf(b.reviewScope(review)))],
-      after: [], caused_by: f.about ? [String(b.cards.get(f.about).no)] : [], from: `V${review.no}`, repo: review.repo ?? null, top: blocker, done: false, by, breaks: f.breaks, beyond: f.beyond,
+      class: null, difficulty: f.difficulty, kind: blocker ? 'defect' : f.kind, for: f.for, needs: f.needs, result: f.result, on: f.on, area: f.about ? b.cards.get(f.about).area ?? null : null, tags: b.filedTagsOf(scope, blocker ? ['blocker'] : []),
+      after: [], caused_by: offered ? [] : about, from: offered ? [`V${review.no}`, ...branchOf(b, f, scope).map((id) => String(b.cards.get(id).no))] : `V${review.no}`, related: offered ? about : [], repo: review.repo ?? null, top: blocker, done: false, by,
+      breaks: f.breaks, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined,
     }], { silent: true });
     f.card = res[0].card.id;
     if (guarded) f.probe = guardProbe(ctx, review, f, f.card, who);

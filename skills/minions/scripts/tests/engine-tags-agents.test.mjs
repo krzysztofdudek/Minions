@@ -74,7 +74,7 @@ test('a card a worker files as found from a batch carries the engine tags of the
   e.ok(['add', 'the studio work', '--c', '[see] ok', '--tag', 'epic:studio', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'work.txt', 'work\n', '1: work');
-  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'work.txt' } }, found: [{ beyond: true, plain: PLAIN, title: 'a follow-up of the studio work', why: 'it came up while the work ran' }] }) });
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'work.txt' } }, found: [{ criteria: ['[see] it is settled'], beyond: true, plain: PLAIN, title: 'a follow-up of the studio work', why: 'it came up while the work ran' }] }) });
   const filed = e.json(['list', 'cards']).cards.find((c) => c.title === 'a follow-up of the studio work');
   assert.deepEqual(filed.tags, ['epic:studio']);
 }));
@@ -95,7 +95,7 @@ test('a worker whose found card brings a tag the owner has not started is asked 
   e.ok(['add', 'a', '--c', '[see] ok', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'work.txt', 'work\n', '1: work');
-  const data = JSON.stringify({ cards: { 1: { state: 'done', proof: 'work.txt' } }, found: [{ beyond: true, plain: PLAIN, title: 'seen on the way', why: 'it came up', tags: ['mine'] }] });
+  const data = JSON.stringify({ cards: { 1: { state: 'done', proof: 'work.txt' } }, found: [{ criteria: ['[see] it is settled'], beyond: true, plain: PLAIN, title: 'seen on the way', why: 'it came up', tags: ['mine'] }] });
   const r = e.run(['report', 'B1', '-'], { cwd: wt, input: data });
   assert.equal(r.code, 1, r.all);
   assert.match(r.err, /there is no tag mine, and a new tag is the owner's;/);

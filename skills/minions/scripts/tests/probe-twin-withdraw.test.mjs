@@ -23,7 +23,7 @@ function firstReport(e) {
 function sendBack(e) {
   const sent = e.ok(['review', 'B2']);
   const label = sent.match(/\bV\d+\b/)[0];
-  inbox(e, label, { findings: [{ breaks: { card: 2, quote: 'green' }, title: 'the page is not checked', plain: 'The page could say anything.', why: 'it guards less', blocks: true }], covered: 'the twin guards what the page says', not_covered: 'nothing' });
+  inbox(e, label, { findings: [{ done: ['[see] it is settled'], breaks: { card: 2, quote: 'green' }, title: 'the page is not checked', plain: 'The page could say anything.', why: 'it guards less', blocks: true }], covered: 'the twin guards what the page says', not_covered: 'nothing' });
   assert.match(e.ok(['verdict', label, '--code', codeOf(sent)]), new RegExp(`^${label} changes: B2 back to`, 'm'));
 }
 

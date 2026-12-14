@@ -70,7 +70,7 @@ const namesWhat = (card) => !!(card.breaks || card.redTest || card.probes?.lengt
 // criterion (a defect that names nothing it breaks), none (nothing that can back work stands above it).
 export function unbacked(b, card, { words = false, light = false } = {}) {
   if (card.kind === 'requirement' || exempt(card)) return null;
-  if (card.argues) return { kind: 'argues' };
+  if (card.argues && !words && card.accepted?.rule !== 'owner') return { kind: 'argues' };
   const open = unagreedChanges(b, card);
   if (open.length && !words) return { kind: 'unagreed', changes: open, reqs: nearestRequirements(b, card) };
   const brought = new Set(open.filter((ch) => ch.what === 'new').map((ch) => ch.on));
