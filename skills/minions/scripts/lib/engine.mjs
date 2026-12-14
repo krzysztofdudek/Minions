@@ -283,9 +283,15 @@ export class Tick {
     for (const q of this.b.questionsOpen()) {
       const w = withdrawalFor(this.b, q);
       if (!w) continue;
-      const calls = [...this.b.leads.values()].filter((l) => l.state === 'open' && l.situation === 'stuck' && l.ref === q.id && !liveAgent(this.b, l.id));
-      this.ctx.append([{ do: 'withdraw', question: q.id, why: w.why }, ...calls.map((l) => ({ do: 'lead.close', lead: l.id, note: 'what it was raised for no longer waits' }))]);
+      this.ctx.append([{ do: 'withdraw', question: q.id, why: w.why }]);
       this.say(`Q${q.no} withdrawn: ${w.why}`);
+    }
+  }
+
+  // a call on a question that no longer waits closes at the round after its agent ends, however the question stopped waiting, so no lead starts on it again
+  closeStuckCalls() {
+    for (const l of [...this.b.leads.values()]) {
+      if (l.state === 'open' && l.situation === 'stuck' && !liveAgent(this.b, l.id)) this.closeAnswered(l);
     }
   }
 
@@ -395,9 +401,9 @@ export class Tick {
     if (lead.situation !== 'stuck') return false;
     this.ctx.invalidate();
     const q = this.b.questions.get(lead.ref);
-    if (!q?.answer) return false;
+    if (q && stuckWaits(this.b, q)) return false;
     const ran = agentsOn(this.b, lead.id, 'lead').length > 0 && !!answeredElsewhere(this.b, lead);
-    const note = ran ? 'what it was raised for no longer waits' : 'its question was answered before the lead started';
+    const note = !q?.answer || ran ? 'what it was raised for no longer waits' : 'its question was answered before the lead started';
     this.ctx.append([{ do: 'lead.close', lead: lead.id, note }]);
     this.say(`L${lead.no} closed: ${note}`);
     return true;
@@ -1064,6 +1070,7 @@ export class Tick {
     this.leftovers();
     this.withdrawOwnAsked();
     this.withdrawStanding();
+    this.closeStuckCalls();
     this.closeRetiredCalls();
     if (!this.b.engine.on) return this.result('off');
     if (this.b.paused) return this.result('paused');

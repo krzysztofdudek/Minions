@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { withEnv, script, parts, wtOf, commitFile } from './helpers.mjs';
+import { HEAD, runner, settle } from './engine-kit.mjs';
 
 const tick = (e) => e.ok(['_engine', '--once']);
 
@@ -145,4 +148,30 @@ test('a question to the lead is withdrawn at the next round once every card it h
   e.ok(['drop', '2', '--why', 'not wanted', '--words', 'not wanted']);
   assert.match(tick(e), /Q1 withdrawn: every card it holds \(1 2\) is done, dropped or landed/);
   assert.equal(e.json(['show', 'Q1']).withdrawn, 'every card it holds (1 2) is done, dropped or landed');
+}));
+
+test('a lead call raised for a question to the lead closes at the round after its lead ends once every card the question holds is dropped, with no withdrawal of its own, and no lead starts on it again', withEnv({}, async (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--local', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
+  e.ok(['add', '--tag', 'feature:work', 'pick a db', '--c', '[see] the app has a database', '--area', 'a', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'stuck', note: 'postgres or sqlite for the app?' } } }) });
+  const gate = path.join(e.base, 'lead-may-end');
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', `${HEAD}while (!fs.existsSync(${JSON.stringify(gate)})) await new Promise((r) => setTimeout(r, 50));\n`), '--words', 'use the script']);
+  e.ok(['set', 'runner.worker.cmd', runner(e, 'worker.mjs', `${HEAD}\n`), '--words', 'use the script']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  tick(e);
+  const leads = () => e.events().filter((x) => x.do === 'agent.start' && x.role === 'lead').length;
+  assert.equal(e.json(['show', 'L1']).state, 'open');
+  assert.equal(leads(), 1, 'a lead works on the call');
+  e.ok(['cancel', 'B1', '--why', 'not wanted any more']);
+  e.ok(['drop', '1', '--why', 'not wanted any more', '--words', 'not wanted any more']);
+  tick(e);
+  assert.equal(e.json(['show', 'L1']).state, 'open', 'its lead is still at work');
+  fs.writeFileSync(gate, '');
+  await settle(e);
+  assert.match(tick(e), /L1 closed: what it was raised for no longer waits/);
+  assert.equal(e.events().filter((x) => x.do === 'withdraw').length, 0, 'the question stopped waiting with no withdrawal of its own');
+  tick(e);
+  assert.equal(leads(), 1, 'no lead starts on it again');
 }));
