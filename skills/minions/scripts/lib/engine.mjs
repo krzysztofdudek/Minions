@@ -20,7 +20,7 @@ import { phraseEnding } from './phrases.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
 import { consoleThings, settles, thingStands } from './settle.mjs';
 import { isCardWait, unheldWaits, unshownWaits, waitState } from './waits.mjs';
-import { callState, closedAsMoved, stuckDue, stuckSpent, stuckWaits } from './calls.mjs';
+import { callState, closedAsMoved, stuckDue, stuckSpent, stuckWaits, answeredElsewhere } from './calls.mjs';
 import { enginePlan } from './live.mjs';
 import { withdrawalFor } from './withdrawals.mjs';
 import { sweepOwed } from './owed.mjs';
@@ -331,7 +331,7 @@ export class Tick {
       const l = this.b.leads.get(q.lead);
       if (!l || this.b.originOf(q).by !== 'engine' || liveAgent(this.b, l.id) || this.stands(l, q.card)) continue;
       const why = l.situation === 'stuck' && this.b.questions.get(l.ref)?.answer ? `Q${this.b.questions.get(l.ref).no} is answered` : 'what it was about no longer waits';
-      if (l.state === 'open') this.answeredBeforeStart(l);
+      if (l.state === 'open') this.closeAnswered(l);
       const others = this.b.questionsOpen().some((x) => x.id !== q.id && x.lead === l.id);
       this.ctx.append([...(this.b.leads.get(l.id).state === 'open' && !others ? [{ do: 'lead.close', lead: l.id, note: why }] : []), { do: 'answer', question: q.id, text: `withdrawn: ${why}` }]);
       this.say(`Q${q.no} withdrawn: ${why}`);
@@ -426,20 +426,22 @@ export class Tick {
     });
   }
 
-  // a stuck call is raised for its question: one answered before the call starts needs no agent, so the call is closed here
-  answeredBeforeStart(lead) {
+  // a stuck call whose question is answered is closed here, but only once no lead runs on it: a live lead keeps its call open
+  closeAnswered(lead) {
     if (lead.situation !== 'stuck') return false;
     this.ctx.invalidate();
     const q = this.b.questions.get(lead.ref);
     if (!q?.answer) return false;
-    this.ctx.append([{ do: 'lead.close', lead: lead.id, note: 'its question was answered before the lead started' }]);
-    this.say(`L${lead.no} closed: its question was answered before the lead started`);
+    const ran = agentsOn(this.b, lead.id, 'lead').length > 0 && !!answeredElsewhere(this.b, lead);
+    const note = ran ? 'what it was raised for no longer waits' : 'its question was answered before the lead started';
+    this.ctx.append([{ do: 'lead.close', lead: lead.id, note }]);
+    this.say(`L${lead.no} closed: ${note}`);
     return true;
   }
 
   raiseLead(lead) {
     if (liveAgent(this.b, lead.id)) return;
-    if (this.answeredBeforeStart(lead)) return;
+    if (this.closeAnswered(lead)) return;
     const b = this.b;
     const tries = agentsOn(b, lead.id, 'lead').length;
     if (leadStarts(b, lead.id)) {

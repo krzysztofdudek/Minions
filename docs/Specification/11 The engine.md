@@ -98,6 +98,7 @@ Then, in order:
    An agent of the engine on a batch that a carrier holds, whose report hands in no commit of its own and no done card, ends nothing: the batch stays open with its cards and its carrier (`batch.stand`), and the stale time starts over.
 6. **Stuck cards.**
    For each open question `--to lead` with no call open on it, while a card it holds is not finished: open a lead call `stuck`.
+   A call whose question someone else answered closes once no lead runs on it: as no longer waiting when a lead ran on it, as answered before the lead started when none did.
    A question still open after `attempts` such calls closed goes to the owner.
    Once the worker's question is answered, the engine withdraws the question it asked the owner about that call and closes the call before it looks at any batch, so the worker starts in the same round.
    6a.

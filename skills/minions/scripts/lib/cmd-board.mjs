@@ -6,6 +6,7 @@ import { machineName } from './machine.mjs';
 import { notMetJson, notMetText } from './outcomes.mjs';
 import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
+import { answeredElsewhere, answeredAs } from './calls.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME, whenText } from './config.mjs';
 import { readySettings } from './ready.mjs';
 import { localText } from './sync.mjs';
@@ -2476,6 +2477,18 @@ function overArg(ctx, { scope, boundary, replaces }, owner = (what) => ctx.requi
   return list;
 }
 
+// a ruling may contradict an answer that came while the lead of the call was at work, so it names that answer first
+function answeredMeanwhile(b, cardIds) {
+  return [...b.leads.values()].flatMap((l) => {
+    const q = l.state === 'open' ? answeredElsewhere(b, l) : null;
+    if (!q || q.answer.n <= l.n) return [];
+    const card = [q.card, ...b.heldCards(q).map((c) => c.id)].map((id) => b.cards.get(id)).find((c) => c && cardIds.includes(c.id));
+    if (!card) return [];
+    const d = answeredAs(b, q);
+    return [`Q${q.no}, on card ${card.no}, was answered${d ? ` as D${d.no}` : ''} after L${l.no} opened: "${cut(q.answer.text, 200)}". L${l.no} no longer waits on it.`];
+  });
+}
+
 export function cmdDecide(ctx) {
   const a = ctx.args;
   const text = a.pos.join(' ');
@@ -2531,6 +2544,7 @@ export function cmdDecide(ctx) {
     addPart(ctx, part, (prev) => ({ what: 'rule', decision: prev[0].id }), [{ ...ev, change: part.id }]);
     return;
   }
+  for (const line of answeredMeanwhile(b, scope.filter((s) => s.startsWith('card:')).flatMap((s) => s.slice(5).split(',')))) ctx.out(line);
   const [d] = ctx.append([ev]);
   const nb = ctx.board();
   const nd = nb.decisions.get(d.id);

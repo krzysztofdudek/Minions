@@ -60,6 +60,19 @@ export function stuckWaits(b, q) {
   return !cards.length || cards.some((c) => !finished(b, c));
 }
 
+// an answer the call's own lead gave does not count: that lead closes the call itself
+export function answeredElsewhere(b, l) {
+  if (l?.situation !== 'stuck') return null;
+  const q = b.questions.get(l.ref);
+  if (!q?.answer) return null;
+  const given = b.events.find((e) => e.id === q.answer.id);
+  return given?.agent && callOfMark(b, given.agent) === l.id ? null : q;
+}
+
+export function answeredAs(b, q) {
+  return [...b.decisions.values()].find((d) => d.answers === q.id) ?? null;
+}
+
 export function stuckDue(b, q) {
   const calls = stuckCalls(b, q);
   return q.to === 'lead' && stuckWaits(b, q) && !calls.some((l) => l.state === 'open' || b.questionsOpen().some((x) => x.lead === l.id));
