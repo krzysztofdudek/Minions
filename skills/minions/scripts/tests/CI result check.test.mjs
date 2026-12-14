@@ -65,3 +65,18 @@ test('CI result: when the CI run of the pushed commit ends red, the check that r
   e.ok(['_engine', '--once'], { env: ci.env });
   assert.equal(fullRuns(e).length, 1, 'the check that reads the result runs once for that commit');
 }));
+
+test('CI result: the check that reads a CI result is told the branch that CI ran for, and the same check run by hand is told none', withEnv({}, async (e) => {
+  const ci = board(e, ['tax passed']);
+  e.ok(['set', 'checks.full.cmd', `node -e "console.log('CI branch: ' + (process.env.MINIONS_CI_BRANCH ?? 'none'))" && ${suite(e)}`, '--words', 'the whole suite, saying the branch it reads']);
+  const no = await landTax(e, ci.env);
+  const at = git(e.dir, 'rev-parse', 'HEAD');
+  ci.run(at, 11, 'success', [{ name: 'test (ubuntu-latest, 22, 1/3)', conclusion: 'success' }]);
+  e.ok(['_engine', '--once'], { env: ci.env });
+  const after = e.ok(['_engine', '--once'], { env: ci.env }).match(new RegExp(`check full at ${at.slice(0, 7)}, after its CI run ended green: green \\(R(\\d+)\\)`));
+  assert.ok(after, 'the check runs after the CI result');
+  assert.match(e.ok(['log', `R${after[1]}`, '--all']), /CI branch: next/);
+  assert.equal(e.json(['show', no]).column, 'done');
+  const byHand = e.ok(['run', 'full']).match(/^R(\d+) full/m);
+  assert.match(e.ok(['log', `R${byHand[1]}`, '--all']), /CI branch: none/);
+}));

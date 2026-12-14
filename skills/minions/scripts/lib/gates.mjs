@@ -107,9 +107,9 @@ const probesAtOnce = () => Math.max(1, os.availableParallelism() - 1);
 
 const SOURCE_PROBE_TEXT = `this probe reads the tool's own source, so before it counts as a regression, replace it with one that checks behaviour, under D191: the replacement guards the same act, red before the fix and green on the tip, and a reviewer judges the swap`;
 
-function runCheck(ctx, name, dir, repo) {
+function runCheck(ctx, name, dir, repo, set) {
   const chk = ctx.board().config.check(name);
-  return runCommand(ctx, { check: name, cmd: chk.cmd, cwd: dir, where: 'target', repo, timeout: chk.timeout, exclusive: chk.exclusive, retries: chk.retries });
+  return runCommand(ctx, { check: name, cmd: chk.cmd, cwd: dir, where: 'target', repo, timeout: chk.timeout, exclusive: chk.exclusive, retries: chk.retries, set });
 }
 
 // runProbes ends at the first red; the gate starts it again after that probe, so it learns every red one
@@ -378,6 +378,9 @@ export function runDueGates(ctx, repo) {
   return out;
 }
 
+// the variable that tells a check run after a CI result the branch that CI ran for
+const CI_BRANCH = 'MINIONS_CI_BRANCH';
+
 // the checks that checks.<name>.ci marks as reading the CI result of the push branch: each runs once after every green or red result of it, whatever its when says
 export function ciChecks(b) {
   return b.config.checks().filter((c) => c.ci).map((c) => c.name);
@@ -398,7 +401,7 @@ export function ciChecksOwed(b, repo) {
   return ciChecks(b).filter((check) => ciCheckOwed(b, repo, check));
 }
 
-// a check that reads a CI result runs in a folder at the commit the CI ran on; a red CI files its defects in the CI reading itself, so this run files none
+// a check that reads a CI result runs in a folder at the commit the CI ran on, told the branch that CI ran for, since the same commit can have a run of its own on another branch; a red CI files its defects in the CI reading itself, so this run files none
 export function runCiCheck(ctx, repo) {
   const b = ctx.board();
   if (ctx.halt?.stopped()) return [];
@@ -410,7 +413,7 @@ function runOwedCiCheck(ctx, b, repo, check) {
   if (!owed) return [];
   const repoDir = ctx.repoDir(repo, { quiet: true });
   if (!repoDir || landingHolds(ctx, repoDir)) return [];
-  const made = sweepAt(ctx, repoDir, `${b.loop}-ci-${check}`, owed.commit, (dir) => whileChecking(ctx, () => runCheck(ctx, check, dir, repo)));
+  const made = sweepAt(ctx, repoDir, `${b.loop}-ci-${check}`, owed.commit, (dir) => whileChecking(ctx, () => runCheck(ctx, check, dir, repo, { [CI_BRANCH]: owed.branch })));
   if (made.busy) return [];
   const head = `check ${check} at ${short(owed.commit)}, after its CI run ended ${owed.state}`;
   if (!made.made) return [`${head} did not run: ${made.lines.join('; ')}`];
