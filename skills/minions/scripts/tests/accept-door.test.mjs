@@ -169,6 +169,22 @@ test('acceptance at filing takes in only a card already backed: his words, a rul
   assert.equal(column(e, 6), 'ready', 'a card already backed is taken in at filing as before');
 }));
 
+test('an idea with no agreed requirement behind it is held at filing, and the owner\'s list offers put away and drop for it, never the accept the door refuses; a backed idea keeps its accept', withEnv({}, (e) => {
+  tree(e);
+  const filed = owner(e, ['add', 'a weather widget', '--kind', 'idea', '--c', '[see] weather', '--plain', 'Weather.']);
+  assert.match(filed, /^4 ideas, held: the owner's accept is refused until an agreed requirement stands behind it$/m);
+  assert.match(filed, /^it waits in Ideas: idea 4 has no agreed requirement behind it/m);
+  assert.doesNotMatch(filed, /accept 4 --words/, 'it does not point to an accept that would be refused');
+  owner(e, ['add', 'a receipt in colour', '--kind', 'idea', '--from', '3', '--c', '[see] colour', '--plain', 'Colour.']);
+  const waiting = (no) => e.json(['owner']).waiting.find((x) => String(x.name) === String(no));
+  const held = waiting(4);
+  assert.match(held.cmd, /drop 4 --why/);
+  assert.deepEqual(held.say.map((x) => x.said), ['4: put away', '4: drop']);
+  assert.doesNotMatch(JSON.stringify(held), /ready to start/);
+  assert.match(held.told.join(' '), /^A new idea, not agreed yet: Weather\. If you say "put away"/);
+  assert.match(waiting(5).cmd, /accept 5 --words/, 'a backed idea keeps its accept');
+}));
+
 test('his own task and work that is shown or recorded pass the door, and making an accepted card his own or shown takes his words', withEnv({}, (e) => {
   tree(e);
   owner(e, ['add', 'call the supplier', '--for', 'owner', '--plain', 'Zadzwoń.']);

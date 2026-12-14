@@ -47,14 +47,14 @@ import { unanswered } from './account.mjs';
 import { showSource, originLines, originJson, sourceRows } from './sources.mjs';
 import { orderedOf, orderedJson } from './ordered.mjs';
 import { questionSay, tickSay, ideaSay, taskSay, mergeSay, changeSay, laterSay, lookSay, reproveSay, sayLine, traceSay } from './foryou.mjs';
-import { traceAsked, traceLine, traceJson } from './door.mjs';
+import { traceAsked, traceLine, traceJson, doorOn, unbacked } from './door.mjs';
 import { saidToday } from './filed.mjs';
 import { planText, changesText, LEVELS } from './planview.mjs';
 import { treeJson } from './worktree.mjs';
 import { changelogText, groupTitle } from './changelog.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
 import { siftedLines, siftedJson, waitingReadings, siftedMark, questionStatsText, unclearMark, strangerStatsText, decidedWithout, decidedWithoutLines, PERIODS, offerLines, offersOf } from './sift.mjs';
-import { reproveTold, ideaTold, changeTold, changeReach, pruneTold, mergeTold, lookTold, traceTold } from './told.mjs';
+import { reproveTold, ideaTold, unbackedIdeaTold, changeTold, changeReach, pruneTold, mergeTold, lookTold, traceTold } from './told.mjs';
 
 export function refCards(b, ref) {
   const batch = b.batches.get(ref);
@@ -1350,8 +1350,9 @@ function ownerWaits(ctx) {
     tell(b, acc, { ...it, told: pruneTold(b, p, touchOf(b, { what: 'prune', on: p.on }), it.say) });
   }
   for (const c of ownerIdeas(b)) {
-    const say = ideaSay(`${c.no}`, isProposal(c));
-    tell(b, acc, { told: ideaTold(b, c, isProposal(c) ? b.proposalAsks(c) : null, say), kind: 'idea', item: `${c.no}`, label: `${c.no}`, name: `${c.no}`, say, title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `${c.no} · ${isProposal(c) ? `proposal, since ${b.proposalAsks(c).map((x) => x.text).join(', and ')}` : 'idea'} · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, asks: isProposal(c) ? b.proposalAsks(c).map((x) => x.text) : undefined, cmd: `${ctx.m} accept ${c.no} --words "…"`, partLines: [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`] });
+    const refused = doorOn(b) && !!unbacked(b, c, { words: true });
+    const say = ideaSay(`${c.no}`, isProposal(c), !refused);
+    tell(b, acc, { told: refused ? unbackedIdeaTold(b, c, say) : ideaTold(b, c, isProposal(c) ? b.proposalAsks(c) : null, say), kind: 'idea', item: `${c.no}`, label: `${c.no}`, name: `${c.no}`, say, title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `${c.no} · ${isProposal(c) ? `proposal, since ${b.proposalAsks(c).map((x) => x.text).join(', and ')}` : 'idea'} · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, asks: isProposal(c) ? b.proposalAsks(c).map((x) => x.text) : undefined, cmd: refused ? `${ctx.m} drop ${c.no} --why "…" --words "…"` : `${ctx.m} accept ${c.no} --words "…"`, partLines: refused ? [] : [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`] });
   }
   items.sort((x, y) => !!y.hard - !!x.hard || y.holds - x.holds || OWNER_KIND_ORDER[x.kind] - OWNER_KIND_ORDER[y.kind] || Date.parse(x.since) - Date.parse(y.since));
   const out = { m: ctx.m, items, withheld, unphrased: [...acc.unphrased] };

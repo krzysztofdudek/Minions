@@ -85,6 +85,10 @@ export function ideaTold(b, c, asks, say) {
   return told(b, [c, ...stopped], [line('A proposed requirement, not agreed yet: {1}', c.plain), ...why], say, c.plain);
 }
 
+export function unbackedIdeaTold(b, c, say) {
+  return told(b, [c], [line('A new idea, not agreed yet: {1}', c.plain)], say, c.plain);
+}
+
 const PARTS = { title: 'its name', criteria: 'what proves it', doc: 'its document', why: 'its reasons' };
 
 function reachOf(t) {
