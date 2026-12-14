@@ -3,7 +3,7 @@ import { spawnSync } from './spawns.mjs';
 import { git, remoteGit, revParse, isAncestor, commitInfo } from './git.mjs';
 import { fileCards } from './cmd-board.mjs';
 import { sortRedTests, fileTestCards, checkCardNeeded, backingCards, unnamedLine } from './backing.mjs';
-import { realMs } from './clock.mjs';
+import { clockMs, realMs } from './clock.mjs';
 import { cut, short, plural, processCache } from './util.mjs';
 import { compareNos } from './ids.mjs';
 import { expandTemplates, readySettings } from './ready.mjs';
@@ -14,6 +14,8 @@ const heldAt = processCache();
 const saidHeld = processCache();
 const POLL_MS = 60 * 1000;
 const MOST_FOLLOWED = 5;
+// GitHub may take this long to list the run of a new push: a commit with no CI answer yet is not said to have no run before this has passed
+const NONE_AFTER_MS = 2 * 60 * 1000;
 
 const keyOf = (repo) => repo ?? '';
 
@@ -466,11 +468,16 @@ export function followCi(ctx, repo) {
       const last = b.events.findLast((e) => e.do === 'ci' && e.commit === push.commit && (e.repo ?? null) === (repo ?? null) && e.branch === branch);
       if (!ans.ended) {
         if (last?.state !== 'ended') continue;
-        record(push, { state: 'going', said: ans.said ?? undefined });
-        return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} runs again${ans.said ? `: ${ans.said}` : ''}`;
+        record(push, { state: 'going', said: ans.said ?? undefined, ...(last.none ? { first: true } : {}) });
+        return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} ${last.none ? 'runs' : 'runs again'}${ans.said ? `: ${ans.said}` : ''}`;
       }
-      if (!ans.said && last?.state !== 'blind' && last?.state !== 'going') continue;
-      if (last?.state === 'ended' && last.said === ans.said) continue;
+      if (!ans.said && !ans.runs?.length && (!last || last.state === 'blind' || last.none)) {
+        if (last?.none || (!last && clockMs() - Date.parse(push.at) < NONE_AFTER_MS)) continue;
+        record(push, { state: 'ended', none: true });
+        return `CI of ${short(push.commit)} on ${push.remote}/${push.branch}: no CI run came`;
+      }
+      if (!ans.said && last?.state !== 'blind' && last?.state !== 'going' && !last?.none) continue;
+      if (last?.state === 'ended' && !last.none && last.said === ans.said) continue;
       record(push, { state: 'ended', runs: ans.runs, said: ans.said });
       return `CI of ${short(push.commit)} on ${push.remote}/${push.branch} ended without a result${ans.said ? `: ${ans.said}` : ''}`;
     }
@@ -513,7 +520,8 @@ export function pushHealth(b, m, dir) {
         text += ` · CI not followed: ${c.said}`;
       } else if (!ci) text += ' · CI not concluded yet';
       else if (ci.state === 'green') text += ' · CI green';
-      else if (ci.state === 'going') text += ' · CI running again';
+      else if (ci.state === 'going') text += ci.first ? ' · CI not concluded yet' : ' · CI running again';
+      else if (ci.state === 'ended' && ci.none) text += ' · no CI run came for that commit';
       else if (ci.state === 'ended') {
         level = 'warn';
         text += ` · CI ended without a result${ci.said ? `: ${ci.said}` : ''}`;
