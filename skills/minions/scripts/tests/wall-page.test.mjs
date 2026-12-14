@@ -313,7 +313,9 @@ test('The board sheet opens from the board\'s name and holds every health indica
     const parts = await page.$$eval('[data-k="wl-d-board"] .wl-sec', (l) => l.map((x) => x.dataset.k));
     assert.deepEqual(parts, ['wl-b-engine', 'wl-b-health', 'wl-b-landings', 'wl-b-feed', 'wl-b-rules', 'wl-b-words']);
     const health = await page.$$eval('[data-k="wl-b-health"] [data-act="hfold"]', (l) => l.map((x) => ({ k: x.dataset.k, level: x.querySelector('.wl-lv')?.className.replace('wl-lv', '').trim() })));
-    assert.deepEqual(health.map((h) => h.k), ['outside', 'protection', 'debt', 'probes', 'letin', 'defaults', 'red', 'stalled', 'checkouts'].map((id) => `wl-h-${id}`), 'every indicator, and the damaged lines, the seats and the push only where the board has them');
+    assert.deepEqual(health.map((h) => h.k), ['outside', 'protection', 'debt', 'probes', 'letin', 'defaults', 'red', 'stalled', 'checkouts', 'record'].map((id) => `wl-h-${id}`), 'every indicator, and the damaged lines, the seats and the push only where the board has them');
+    assert.match(await page.textContent('[data-k="wl-h-record"]'), /Where the record is kept.*this machine only.*Local, on this machine alone.*to change it: .*share --words/, 'the record of this board is local, and the page says how to share it');
+    assert.match(await page.textContent('[data-k="wl-record"]'), /^The record is local, on this machine alone: no other machine sees this board\. To change it: .*share --words "<the owner's exact words>"$/);
     assert.ok(health.every((h) => /^(ok|warn|bad|you|plain)$/.test(h.level)), `each indicator carries its level: ${JSON.stringify(health)}`);
     assert.match(await page.textContent('[data-k="wl-engine-runs"]'), /Engine tags.*Worker slots.*Reviews running.*Attempts per batch.*Review mode.*Landing check.*Push after landing.*Agents started today.*Today/);
     const landed = await page.textContent('[data-k="wl-b-landings"]');

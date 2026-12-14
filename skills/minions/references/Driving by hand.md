@@ -52,7 +52,7 @@ The table `agents.<role>.<difficulty>` says which model, provider and options an
 
 ## One record on several machines
 
-A board made with `init --shared` travels in git on a branch of its own (`minions-record/…`), so clones on several machines share it. `minions sync` commits and fetches it, and pushes only while `sync.push` is on (his words); the hub syncs every minute. When it stops, [The commands](<The commands.md>) under `sync` gives the move for each cause. Two clones may give the same number to different things: `minions renumber` gives a duplicate its next free number, and `minions renumber --take --words "…"` makes this clone the one that numbers cards. `engine on` moves the engine to the machine it runs on. What a machine has (`repo add`, `reach`) stays on that machine.
+A board made in a folder of a git repository that has a remote is shared unless `init --local` says otherwise (`init --shared` makes one anywhere), and a local board is made shared in place, keeping every card and number, with `minions share --words "…"`. A shared board travels in git on a branch of its own (`minions-record/…`), so clones on several machines share it. `minions sync` commits and fetches it, and pushes only while `sync.push` is on (his words); the hub syncs every minute. When it stops, [The commands](<The commands.md>) under `sync` gives the move for each cause. Two clones may give the same number to different things: `minions renumber` gives a duplicate its next free number, and `minions renumber --take --words "…"` makes this clone the one that numbers cards. `engine on` moves the engine to the machine it runs on. What a machine has (`repo add`, `reach`) stays on that machine.
 
 ## Another board on another machine
 

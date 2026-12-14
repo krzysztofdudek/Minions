@@ -1301,14 +1301,22 @@ Console. Carries a shared record between clones of its git repository: it fetche
 
 `minions sync`
 
-It prints one line saying what it committed, took in and pushed. If it stops, `next` shows `record unsynced since <time>` until a sync goes through. When it stops:
+It prints one line saying what it committed, took in and pushed. If it stops, `next` shows `record unsynced since <time>` until a sync goes through. While the record is local, never synced on this machine, or holds record commits the remote does not, `next`, `health` (the `record` line) and the board page say so with the command that changes it. When it stops:
 
-- no remote: add one (`git remote add origin <address>`); a local record is refused (`init --shared` makes a shared one);
+- no remote: add one (`git remote add origin <address>`); a local record is refused (`share` makes it shared);
 - fetching failed: settle what git says, then `sync` again;
 - the remote holds no record branch yet: the clone that started the board pushes it first;
 - commits wait to be pushed while `sync.push` is off: pushing is his word (`set sync.push true`);
 - another clone pushed first five times in a row, or a push failed: run `sync` again, or settle what git says;
 - two clones wrote the same file differently: two clones share one writer id (`.minions/local/writer`, random per clone; one clone was copied with that folder). No command settles it: tell him, and sync neither clone until he says which one keeps the id.
+
+#### `share`
+
+His words. Makes a local board shared, in place: every card, event and number stays as it was, and the record then travels between clones as a board made with `init --shared` does. It is refused for a record already shared, for a folder in no git repository, for a repository with no remote, and for a repository the board works on (`repo add`). Nothing is written when it is refused.
+
+`minions share --words "…"`
+
+Then, as after `init --shared`: commit `.minions` in that repository once, allow the push (`set sync.push true`, his words) and run `sync`. The clone that shared the board goes on numbering its cards.
 
 #### `tidy`
 
@@ -1358,10 +1366,11 @@ Console. Reads a handover file; use it when a file `send` wrote on another board
 
 His words. Makes a board in the current folder, which may be a repository, a folder under one, or a folder in none.
 
-`minions init "<goal>" --words "…" [--shared] [--target <branch>] [--intake <v>] [--mode <v>] [--check "<name>=<command>"]…`
+`minions init "<goal>" --words "…" [--shared|--local] [--target <branch>] [--intake <v>] [--mode <v>] [--check "<name>=<command>"]…`
 
 - `"<goal>"`: the board's goal.
-- `--shared`: a shared record that clones carry with `sync`. Default is a local one, out of git.
+- `--shared`: a shared record that clones carry with `sync`. It is the default in a folder of a git repository that has a remote, and `init` says so.
+- `--local`: a local record, kept out of git on this machine alone. It is the default in a folder of a repository with no remote, or of none. A local board can be shared later with `share`.
 - `--target <branch>`: the branch work lands on. Default the branch checked out in the repository, else `main`.
 - `--intake <v>`: who may put cards into Ready: `open`, `guarded` (default) or `closed`.
 - `--mode <v>`: the review policy: `fast`, `balanced` (default) or `strict`.
