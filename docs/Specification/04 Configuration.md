@@ -14,6 +14,7 @@ Configuration is the fold of `config` events over these defaults.
 | `checks.<name>.cmd` | none | shell command of a named check |
 | `checks.<name>.heavy` | `false` | a heavy check is never repeated by a reviewer and may run detached |
 | `checks.<name>.exclusive` | `false` | the check runs alone on this machine: the tool takes a machine-wide lock for it |
+| `checks.<name>.ci` | `false` | the owner's: the check reads the CI result of the push branch (`push.branch`): the engine runs it once after each green or red CI result of that branch, whatever its `when` says, and a card waiting for it waits for that run; no check that is not set so runs after a CI result |
 | `checks.<name>.retries` | `0` | reruns after a red result; red then green on one commit marks the run flaky |
 | `checks.<name>.timeout` | `1800` | seconds |
 | `checks.<name>.outcomes` | none | how the outcome of each test is read after a run of the check (7.5): `junit <report file>` or `tap <report file>` (a reader the tool brings, with the report's path from the folder the check ran in; the report is removed once its outcomes are read), or `command <command>` (a command of the project that prints one line per test: `passed`, `failed` or `skipped`, a space, the test's name); with none set, a run records no outcomes |

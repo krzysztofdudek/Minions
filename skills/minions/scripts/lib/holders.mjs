@@ -255,16 +255,19 @@ export class Holders {
     return none('a look that no review brings', { move: ctx.cmd(`see ${card.no} --note "<what you looked at>"`) });
   }
 
-  // the whole suite runs on GitHub, on the pushes of the branch: nobody here brings its run, so a card waits for the CI of the push that carries its landing, and nobody once that CI has ended
+  // a check that reads the CI result of the push branch is run by the engine after each CI result, so a card waits for the CI of the push that carries its landing, and nobody once that CI has ended
   runWait(card, check) {
     const target = this.b.branchOf(card.repo ?? null);
-    if (check === 'full') {
+    const reads = !!this.b.config.check(check)?.ci;
+    if (reads) {
       const ci = ciHoldOf(this.ctx, card.repo ?? null, card.landed?.commit);
       if (ci) return held(ci);
-      const owed = this.b.engine.on ? ciCheckOwed(this.b, card.repo ?? null) : null;
+      const owed = this.b.engine.on ? ciCheckOwed(this.b, card.repo ?? null, check) : null;
       if (owed && (!card.landed?.commit || this.b.contains(card.repo ?? null, card.landed.commit, owed.commit))) return held(`the run of ${check} that reads the CI result of ${short(owed.commit)}, which the engine makes next`);
+    }
+    if (reads || check === 'full') {
       const open = this.b.openWaits(card);
-      return open.length ? this.all(open.map((c) => this.behindCard(c))) : none(`a green run of full on ${target}`);
+      return open.length ? this.all(open.map((c) => this.behindCard(c))) : none(`a green run of ${check} on ${target}`);
     }
     return none(`a green run of ${check ?? 'its check'} on ${target}`, { move: this.ctx.cmd(`run ${check ?? '<check>'}`) });
   }
