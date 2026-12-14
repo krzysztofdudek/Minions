@@ -205,8 +205,8 @@ function mayGo(b, g, done) {
   return b.onItsWay(g.owner).some((w) => done.some((c) => w.ch.cards.includes(c.id)) && (w.part?.what === 'retire' || (w.part?.set && 'criteria' in w.part.set)));
 }
 
-// The report of a batch against what its cards serve: the tests it adds stand on a criterion a card serves (one whose text names the test exactly, else its one such criterion by default),
-// every [run] criterion a card brings names its tests, a named test the branch takes out is accounted for, and a named test of a requirement the batch
+// The report of a batch against what its cards serve: a test it adds stands on the criterion the report names for it or whose text names it exactly, and
+// one named nowhere stands on nothing and is not refused; every [run] criterion a card brings names its tests, a named test the branch takes out is accounted for, and a named test of a requirement the batch
 // does not serve that it edits is listed for a review. What it returns is written with the report.
 export function checkReport(b, batch, { data, cards, dir, from, tip, refuse }) {
   const done = Object.entries(cards).filter(([, v]) => v.state === 'done').map(([id]) => b.cards.get(id)).filter(Boolean);
@@ -223,7 +223,7 @@ export function checkReport(b, batch, { data, cards, dir, from, tip, refuse }) {
     if (given == null) continue;
     if (Array.isArray(given)) {
       if (!strings(given)) refuse(`card ${card.no}: "tests" lists test names, each one string`);
-      if (own.length !== 1) refuse(`card ${card.no}: "tests" as a list stands on its one [run] criterion, and it serves ${own.length ? `${own.length}: ${keysText(own)}` : 'none'}; ${own.length ? 'say which: "tests": {"<criterion>": ["<test>", …]}' : 'a test about nothing a card serves is taken out and filed as an idea'}`);
+      if (own.length !== 1) refuse(`card ${card.no}: "tests" as a list stands on its one [run] criterion, and it serves ${own.length ? `${own.length}: ${keysText(own)}` : 'none'}; ${own.length ? 'say which: "tests": {"<criterion>": ["<test>", …]}' : 'leave "tests" out: a test named on no criterion is not refused'}`);
       placed.push({ card, owner: own[0].owner, index: own[0].index, tests: given.map((t) => t.trim()) });
       continue;
     }
@@ -259,13 +259,6 @@ export function checkReport(b, batch, { data, cards, dir, from, tip, refuse }) {
     for (const x of hits) placed.push({ card: x.card, owner: x.owner, index: x.index, tests: [n] });
     placedNames.add(n);
   }
-  const loose = added.filter((n) => !placedNames.has(n) && !renamedTo.has(n) && !named.some((x) => ownName(x.test) === n));
-  if (loose.length) {
-    const quoted = loose.map((n) => `"${n}"`).join(', ');
-    if (!pool.length) refuse(`the branch adds ${loose.length > 1 ? 'the tests' : 'the test'} ${quoted}, about nothing the batch's cards serve: none of them has a [run] criterion to stand on; take ${loose.length > 1 ? 'them' : 'it'} out of the branch and file each as an idea under "found" ("kind": "idea"), or name ${loose.length > 1 ? 'them' : 'it'} on a criterion a card serves`);
-    if (pool.length > 1) refuse(`the branch adds ${loose.length > 1 ? 'the tests' : 'the test'} ${quoted}, and the batch's cards serve ${pool.length} [run] criteria (${keysText(pool)}): say which each stands on, under the card's "tests": {"<criterion>": ["<test>", …]}; a test about nothing they serve is taken out and filed as an idea`);
-    placed.push({ card: pool[0].card, owner: pool[0].owner, index: pool[0].index, tests: loose, default: true });
-  }
   for (const card of done) {
     for (const x of broughtCriteria(b, card, along)) {
       if (hasTest(b, x.owner, x.index) || placed.some((p) => p.owner.id === x.owner.id && p.index === x.index)) continue;
@@ -285,7 +278,7 @@ export function checkReport(b, batch, { data, cards, dir, from, tip, refuse }) {
     naming.push({ do: 'criterion.tests', card: p.owner.id, criterion: p.index, check, tests, batch: batch.id });
   }
   return {
-    placed: placed.map((p) => ({ card: p.card.id, owner: p.owner.id, criterion: p.index, tests: p.tests, ...(p.default ? { default: true } : {}) })),
+    placed: placed.map((p) => ({ card: p.card.id, owner: p.owner.id, criterion: p.index, tests: p.tests })),
     accounts, renames, edits, naming,
   };
 }

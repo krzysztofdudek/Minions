@@ -24,7 +24,6 @@ import { refsOf } from './refs.mjs';
 import { tagsOf } from './tags.mjs';
 import { windowsText } from './windows.mjs';
 import { sortRedTests, redTests, fileTestCards, checkCardNeeded, probeBacking, backingCards, unnamedLine } from './backing.mjs';
-import { refuseHeld } from './door.mjs';
 import { notIntegratedLine } from './health.mjs';
 import { fold, isProposal, carriedText, twoCarriersText, takenSince, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, guardText, cardsPhrase, changeCards, FIX_PRIORITY } from './state.mjs';
 import { forceText, rewriteLines, tellReadAgain, readingAgainKeys } from './changes.mjs';
@@ -39,10 +38,8 @@ import { descriptionFile, guardedDescription, fileTouched, fileMerged, descripti
 import { Refusal, UsageError, LockHeld, dirLock, slug, cut, cutTail, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
 import { checkMissing } from './input.mjs';
 import { siftFindings, readFiled } from './sift.mjs';
-import { reachedRequirements } from './requirements.mjs';
 import { branchName, workName, tellsOfBoard, servesOf, servesBatch, landingMessage, rebasedPairs, oldSubjectCards } from './traces.mjs';
 import { checkReport, servedRecord } from './served.mjs';
-import { takeOutside } from './outside.mjs';
 import { worksInOwnFolder } from './ownfolder.mjs';
 
 export function workerPrompt(ctx, role, lbl, dir, code, root = '') {
@@ -1752,12 +1749,10 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
   // the debt review reads only what a landing records: a batch without a review of its own has no other record of the checks it adds for other cards
   const protect = [...prot.items, ...ownChecks(b, batch)];
   const files = from && commit && repoDir ? git(repoDir, ['diff', '--no-renames', '--name-only', from, commit], { allowFail: true }).out.split('\n').filter(Boolean) : null;
-  const reached = b.broughtNothing(batch) ? [] : reachedRequirements(ctx, { repo: batch.repo ?? null, cards: b.cardsOf(batch.active), at: commit && repoDir ? commit : null, files, batch });
-  const reprove = reached.length ? reached.map((x) => ({ card: x.card.id, files: x.files })) : undefined;
   const later = afterLanding(ctx.root, b, batch);
   const nowBatch = b.batches.get(batch.id);
   const renames = nowBatch.reports.at(-1)?.renames ?? [];
-  ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, run: v.check?.id, auto: !!auto, protect, lines: prot.lines, req: b.batchRequirement(nowBatch), reprove, from: from && from !== commit ? from : undefined, commits: commits ?? undefined, served: commit ? servedRecord(b, nowBatch) : undefined, renames: commit && renames.length ? renames : undefined, files: commit ? (files ?? changed ?? undefined) : undefined }]);
+  ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, run: v.check?.id, auto: !!auto, protect, lines: prot.lines, req: b.batchRequirement(nowBatch), from: from && from !== commit ? from : undefined, commits: commits ?? undefined, served: commit ? servedRecord(b, nowBatch) : undefined, renames: commit && renames.length ? renames : undefined, files: commit ? (files ?? changed ?? undefined) : undefined }]);
   releaseBatchEnvironment(ctx, batch);
   const lines = settleTwins(ctx, batch, checked ?? commit, v.twins);
   if (ctx.board().broughtNothing(batch)) lines.unshift(`B${batch.no} brought no commit of its own`);
@@ -1774,17 +1769,7 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
   const nb = ctx.board().batches.get(batch.id);
   lines.unshift(`B${batch.no} landed at ${short(commit)} · ${checksLine(v)}${v.probes.total ? ` · probes ${v.probes.green}/${v.probes.total}` : ''} · ${doneLine(ctx, nb)}`, ...knownLines(ctx.board(), v));
   if (protect.length) lines.push(`protection changes: ${protect.join('; ')}`);
-  const still = reached.filter((x) => ctx.board().requirementState(ctx.board().cards.get(x.card.id)).reprove);
-  if (still.length) lines.push(reproveLine(still));
   lines.push(...forceLines(ctx.board(), nb));
-  if (commit && repoDir) {
-    try {
-      const taken = takeOutside(ctx, { repo: batch.repo ?? null, batch: nb, commit, dir: repoDir });
-      if (taken) lines.push(taken);
-    } catch (err) {
-      lines.push(`the lists of what is not in the tree were not taken at this landing: ${err.message}`);
-    }
-  }
   lines.push(...tipLines, ...waited);
   const loose = (batch.repo ?? null) === null ? notIntegratedLine(ctx) : null;
   if (loose) lines.push(loose);
@@ -1851,15 +1836,6 @@ function forceLines(b, batch) {
     }
   }
   return out;
-}
-
-function reproveLine(reached) {
-  const placed = reached.filter((x) => !x.none);
-  const none = reached.filter((x) => x.none);
-  const parts = [];
-  if (placed.length) parts.push(`${placed.map((x) => x.card.no).join(' ')} (${placed.length === 1 ? 'it changed its places' : 'it changed their places'})`);
-  if (none.length) parts.push(`${cut(none.map((x) => x.card.no).join(' '), 200)} (no places in code: every landing reaches ${none.length === 1 ? 'it' : 'them'})`);
-  return `delivered requirements to re-prove: ${parts.join('; ')}`;
 }
 
 // a reported batch nobody works in, which this landing put in conflict with the target, goes back now instead of at its own landing; git merges in memory, so its checkout is not touched
@@ -3223,7 +3199,6 @@ export function landHere(ctx, cards, { since } = {}) {
     const changed = b.blockers(c).filter((x) => x.kind === 'requirement');
     if (changed.length) throw new Refusal(`card ${c.no} is held by ${changed.map((x) => blockerText(x)).join(', ')}: it waits until the owner agrees it again`, ctx.cmd(`show ${changed[0].card.no}`));
   }
-  refuseHeld(ctx, cards, 'landing it here');
   const repo = cards[0].repo ?? null;
   const lack = ctx.lacks(cards);
   if (lack.length) throw new Refusal(`this machine cannot reach ${lack.join(', ')}: card${cards.length > 1 ? 's' : ''} ${cardsNos(cards)} ${cards.length > 1 ? 'are' : 'is'} not landed here`, `do: land ${cards.length > 1 ? 'them' : 'it'} on a machine that reaches ${lack.join(' and ')}; when this one does, say so: ${ctx.cmd(`reach ${lack.join(' ')}`)}`);

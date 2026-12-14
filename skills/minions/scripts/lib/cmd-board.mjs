@@ -32,7 +32,7 @@ import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quot
 import { changedSinceAgreed, agreedRequirement, carriedText, takenSince, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain, FIX_PRIORITY, STOP_FREES, STOPS_SINCE } from './state.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, FORCE_TEXT, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree } from './changes.mjs';
 import { accountLines } from './account.mjs';
-import { doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, HELD, refuseHeld, markDoorStart } from './door.mjs';
+import { doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, HELD, markDoorStart } from './door.mjs';
 import { unprovable } from './homes.mjs';
 import { topHolder } from './told.mjs';
 import { leaves, sameText } from './rebase.mjs';
@@ -539,7 +539,7 @@ export function cardLine(ctx, card) {
     const extra = [];
     const bl = b.holdingBack(card).filter((x) => x.kind !== 'release');
     if (b.waitsForRelease(card)) extra.push('waits for the release');
-    if (bl.length) extra.push(`blocked by ${bl.map((x) => (x.kind === 'deep' || x.kind === 'two' || x.kind === 'lands' || x.kind === 'pruned' || x.kind === 'stopped' || x.kind === 'unbacked' ? blockerText(x) : x.kind === 'requirement' ? `requirement ${x.card.no}, changed since agreed` : x.kind === 'sent' ? 'another board' : x.card ? x.card.no : b.label(x.question))).join(' ')}`);
+    if (bl.length) extra.push(`blocked by ${bl.map((x) => (x.kind === 'deep' || x.kind === 'two' || x.kind === 'lands' || x.kind === 'pruned' || x.kind === 'stopped' ? blockerText(x) : x.kind === 'requirement' ? `requirement ${x.card.no}, changed since agreed` : x.kind === 'sent' ? 'another board' : x.card ? x.card.no : b.label(x.question))).join(' ')}`);
     if (b.unshaped(card)) extra.push('unshaped: no criterion');
     if (ctx.noCheckout(card.repo)) extra.push(`no checkout of ${card.repo} here`);
     for (const n of ctx.lacks(card)) extra.push(`needs ${n}: this machine cannot reach it`);
@@ -704,7 +704,6 @@ export function missingText(ctx, card) {
     else parts.push(`[owner] tick ${it.index + 1}`);
   }
   if (!st.reviewOk) parts.push('a review the policy requires');
-  if (st.unbacked) parts.push(`it landed as a fix for a red check with ${HELD}: it closes once one backs it (${ctx.cmd(`home ${card.no} <requirement>`)})`);
   return parts.join(', ') || 'nothing';
 }
 
@@ -761,31 +760,13 @@ function breaksBacking(b, breaks) {
   return c ? [String(c.no)] : [];
 }
 
-// A card filed on a board that traces its work is taken in at filing only when it already stands under an agreed requirement; any other waits in Ideas.
+// A card filed on a board that traces its work is taken in at filing only when something backs it: an agreed requirement it stands under, or for a defect what it breaks or the card that caused it; any other waits in Ideas.
 // His own task, work that is shown or recorded, a requirement, and a fix for a check red on the target pass as before.
 function heldAtFiling(b, ev, { probed }) {
   if (!doorOn(b) || ev.kind === 'requirement') return null;
-  const card = { kind: ev.kind, for: ev.for ?? null, result: ev.result ?? null, from: ev.from ?? null, from_cards: ev.from_cards ?? [], breaks: ev.breaks ?? null, argues: ev.argues ?? null, redTest: ev.red_test ?? null, probes: probed ? [true] : [] };
+  const card = { kind: ev.kind, for: ev.for ?? null, result: ev.result ?? null, from: ev.from ?? null, from_cards: ev.from_cards ?? [], caused_by: ev.caused_by ?? [], breaks: ev.breaks ?? null, argues: ev.argues ?? null, redTest: ev.red_test ?? null, probes: probed ? [true] : [] };
   if (exempt(card) || redFix(b, card)) return null;
   return unbacked(b, card);
-}
-
-// the owner's words accept a card as accept does, so a card the door would hold is refused here; a probe runs before the card is filed, so a
-// defect whose probe does not show its fault is refused after that run, and then no card is filed
-function refuseWordsHeld(ctx, ev, { probed, beforeRun, done }) {
-  const b = ctx.board();
-  if (!doorOn(b) || ev.kind === 'requirement') return;
-  const card = { id: null, kind: ev.kind, for: ev.for ?? null, result: ev.result ?? null, from_cards: ev.from_cards ?? [], argues: ev.argues ?? null, breaks: ev.breaks ?? null, redTest: ev.red_test ?? null, probes: probed ? [true] : [] };
-  const why = unbacked(b, card, { words: true });
-  if (!why) return;
-  const tail = beforeRun ? 'nothing is recorded' : 'no card is filed';
-  if (done) throw new Refusal(`a card filed done is blocked by: ${HELD}: filing it done is refused; ${tail}`, `do: file it under the requirement it builds or keeps (--from <requirement>), or as a register entry for something outside the product (--result record), then ${ctx.retry()}`);
-  const what = ev.kind === 'defect' ? 'the defect you add' : ev.kind === 'idea' ? 'the idea you add' : 'the card you add';
-  if (why.kind === 'argues') throw new Refusal(`${what} says a text is wrong: that is a proposed change to the text, not work; ${tail}`);
-  if (why.kind === 'criterion') throw new Refusal(`${what} names no criterion it breaks: a defect enters work under the criterion of a text in force it breaks; ${tail}`, `do: file it without --words, then accept it under the criterion it breaks: ${ctx.cmd('accept <card> --under <requirement>.<criterion> --words "<his exact words>"')}`);
-  const near = why.reqs.map((r) => `requirement ${r.no} ${unprovable(b, r) ?? ''}`.trim());
-  const way = ev.kind === 'idea' ? `to keep it an idea, file it without his words: ${ctx.retry('', { drop: ['words'] })}; or under a requirement it builds: ${ctx.retry('--from <requirement>')}` : ctx.retry('--from <requirement>');
-  throw new Refusal(`${what} has no agreed requirement behind it${near.length ? ` (${near.join('; ')})` : ''}: work enters Ready only under a requirement it builds or keeps; ${tail}`, `do: ${way}`);
 }
 
 // a card the tool files itself carries its title as the owner's line: no agent is raised only to write one
@@ -826,7 +807,6 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       ...(inp.kind === 'requirement' ? { tests: OWN_TESTS } : {}),
       ...(inp.inChange ? { in_change: inp.inChange.id } : {}),
     };
-    if (inp.acceptNow) refuseWordsHeld(ctx, ev, { probed: !!inp.probe, beforeRun: true, done: !!inp.done });
     let probe = inp.probe;
     let probeNote = null;
     if (probe) {
@@ -882,7 +862,6 @@ export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {
       const why = outcome.passes ? `the probe passes already: it shows nothing (R${outcome.run.no})` : `the probe shows nothing (R${outcome.run.no}): ${unrunText(outcome.run)}`;
       throw new Refusal(`${why}; no card is filed`, `do: ${ctx.retry('', { drop: ['words'] })}, or with a probe that fails now: ${ctx.retry('', { drop: ['probe'] })} --probe "<a command that exits 1 while the fault is there>"`);
     }
-    if (inp.acceptNow) refuseWordsHeld(ctx, ev, { probed: !!(attach || deferred || waiting), beforeRun: false, done: !!inp.done });
     const held = inp.acceptNow ? null : heldAtFiling(ctx.board(), ev, { probed: !!(attach || deferred || waiting) });
     if (held && inp.done) {
       const at = inputs.indexOf(inp);
@@ -3124,7 +3103,6 @@ export function cmdDone(ctx) {
     if (!c.accepted && ['ideas', 'considering'].includes(b.column(c))) throw new Refusal(`card ${c.no} waits in ${b.column(c)}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "…"`));
     if (c.mark === 'dropped') throw new Refusal(`card ${c.no} is dropped`, ctx.cmd(`reopen ${c.no}`));
   }
-  refuseHeld(ctx, cards.filter((c) => c.accepted), 'closing it done');
   const take = cards.filter((c) => c.for === 'owner' && !c.accepted).map((c) => c.id);
   ctx.append([...(take.length ? [{ do: 'card.accept', cards: take }] : []), { do: 'card.done', cards: cards.map((c) => c.id), note: a.get('note') ?? ctx.who.words ?? undefined }]);
   for (const c of cards) ctx.out(cardLine(ctx, ctx.board().cards.get(c.id)));
@@ -3149,7 +3127,6 @@ export function cmdCarry(ctx) {
   if (b.inOpenBatch(c)) throw new Refusal(`card ${c.no} is in B${b.batchOf(c).no}, whose worker carries it; nothing is recorded`, ctx.cmd(`show B${b.batchOf(c).no}`));
   const col = b.column(c);
   if (!c.carried && col !== 'ready') throw new Refusal(`card ${c.no} is ${col}: only a card in Ready is taken into work; nothing is recorded`, ctx.cmd(`show ${c.no}`));
-  refuseHeld(ctx, [c], 'carrying it');
   const carrier = String(a.get('carrier') ?? '').trim();
   if (!carrier) throw new UsageError(`carry ${c.no} needs who carries it: --carrier "<thread or agent>"`, ctx.retry('--carrier "<thread or agent>"'));
   const raw = a.get('progress');

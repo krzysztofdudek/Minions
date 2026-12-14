@@ -32,7 +32,7 @@ import { settles, settleSituation } from './settle.mjs';
 import { knownRedLines, probesRunText } from './gates.mjs';
 import { saidAbout, answeredElsewhere, answeredAs } from './calls.mjs';
 import { BREAKS_HOW } from './breaks.mjs';
-import { branchText, reachedRequirements } from './requirements.mjs';
+import { branchText } from './requirements.mjs';
 import { stopIntents } from './live.mjs';
 import { servedCriteria, namedTestsOf } from './served.mjs';
 
@@ -216,28 +216,6 @@ function suspendedLines(b, cards) {
   });
 }
 
-function reproveLines(ctx, review, batches, cards) {
-  const b = ctx.board();
-  const dir = reviewCheckout(ctx, review);
-  const diff = dir && review.from && review.to ? git(dir, ['diff', '--no-renames', '--name-only', review.from, review.to, ...(review.paths?.length ? ['--', ...review.paths] : [])], { allowFail: true }) : null;
-  const found = new Map();
-  if (diff?.ok) for (const x of reachedRequirements(ctx, { repo: review.repo ?? null, cards, files: diff.out.split('\n').filter(Boolean) })) found.set(x.card.id, x);
-  const ids = new Set(batches.map((x) => x.id));
-  for (const r of b.cards.values()) {
-    if (r.kind !== 'requirement' || found.has(r.id)) continue;
-    const m = (r.reprove ?? []).filter((x) => ids.has(x.batch)).pop();
-    if (m && b.requirementState(r).reprove && !b.requirementState(r).holds) found.set(r.id, { card: r, files: m.files, none: !m.files.length });
-  }
-  const all = [...found.values()].sort((x, y) => x.card.no - y.card.no);
-  const placed = all.filter((x) => !x.none);
-  const none = all.filter((x) => x.none);
-  const out = placed.slice(0, 20).map((x) => `- requirement ${x.card.no} · ${cut(x.card.title, 100)}: delivered, and this work changes ${x.files.length > 4 ? `${x.files.slice(0, 4).join(', ')} and ${x.files.length - 4} more` : x.files.join(', ')}, ${x.files.length === 1 ? 'one of its places' : 'among its places'}.`);
-  if (placed.length > 20) out.push(`- and ${placed.length - 20} more whose places it changes: ${cut(placed.slice(20).map((x) => x.card.no).join(' '), 300)}`);
-  if (none.length) out.push(`- with no places in code, so every landing reaches them: requirement${none.length > 1 ? 's' : ''} ${cut(none.map((x) => x.card.no).join(' '), 300)}.`);
-  if (out.length) out.push(`Each is to be proven again once this lands (${ctx.cmd('show <requirement>')} gives its text and criteria). Judge whether the work keeps it true: a change that breaks one is a finding that names it as what it breaks.`);
-  return out;
-}
-
 const RULES_ORDER = 'A rule hangs on the ground in brackets, a tag with the tags above it, an area or a card; one without brackets holds on the whole board. They stand widest first: of two rules here that contradict each other, the lower one holds, and a boundary always holds, over any rule.';
 
 function decisions(b, role, cards) {
@@ -258,7 +236,7 @@ function groundCard(kind, value) {
 // the tree's rules for tests matter to a batch whose cards serve a requirement's [run] criterion, or in a repository where criteria name tests
 const treeTouched = (b, cards, repo) => cards.some((c) => servedCriteria(b, c).some((x) => x.owner.id !== c.id)) || namedTestsOf(b, repo).length > 0;
 
-const TREE_HOW = '   Tests: one you add stands on the one [run] criterion your card serves; with several, say which on the card: "tests": {"<card>.<n>": ["<test>"]}. A [run] criterion of a requirement your card brings into force needs its tests named so. A named test you rename or remove goes under "test_accounts": {"test": "…", "renamed": "…"} or {"test": "…", "gone": "<the part that retires or changes its criterion>"}. A test about nothing your cards serve: take it out, file it as an idea.';
+const TREE_HOW = '   Tests: one you add stands on the [run] criterion you name it on, on the card: "tests": {"<card>.<n>": ["<test>"]}; one you name nowhere is kept and stands on no criterion. A [run] criterion of a requirement your card brings into force needs its tests named so. A named test you rename or remove goes under "test_accounts": {"test": "…", "renamed": "…"} or {"test": "…", "gone": "<the part that retires or changes its criterion>"}.';
 
 export function cmdRules(ctx) {
   const word = String(ctx.args.pos[0] ?? '').trim();
@@ -504,7 +482,6 @@ export function workerBrief(ctx, batch) {
     `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records its output. A red run: fix the cause. Never weaken, skip or delete a test or a check to get green, except a test that asserts behaviour your cards deliberately change: rewrite it to assert the new behaviour in this batch, and list it in the report under "test_rewrites" as {test, file, old, new}. Any other test that is wrong stays as it is, and the report says so.`,
     ...(standing.length ? [`   The same for a standing probe whose act your cards deliberately change: ${twinHow} Never touch a probe your cards do not change.`] : []),
     ...(own.length ? [`   A probe of your own cards (${own.map((p) => `P${p.no}`).join(' ')}) must pass. Replace one only when the probe itself is faulty or cannot pass as written, never because your work does not pass it: ${standing.length ? 'its twin is written, listed and proved the same way.' : twinHow} The twin guards the same act, never less, and "why" says what is wrong with the old one. A reviewer judges it before the batch lands, whatever the class of its cards. When the twin is all a card needs, report without a commit. A check that would guard less, or none in its place, is not yours to make: keep the check.`] : []),
-    '   A standing probe drives a command or the page, never the tool\'s source.',
     '   A proof that needs a board makes its own, never this one: --root <temporary folder> on every command.',
     ...((batch.result ?? 'merge') === 'merge' && treeTouched(b, cards, batch.repo ?? null) ? [TREE_HOW] : []),
     ...(seeing ? [`${k++}. For a criterion marked [see], give one \`proof\` line: what to look at and where. What a person sees gets an exhibit: a screenshot or an HTML page.`] : []),
@@ -719,7 +696,6 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   section(out, 'What you check', checkLines(ctx, b, cards, review.repo ?? null));
   section(out, 'Resources your cards need', resourceLines(ctx, cards, reviewCheckout(ctx, review)));
   section(out, 'Suspended, not yours to enforce', suspendedLines(b, cards));
-  section(out, 'Delivered requirements this work reaches, to re-prove', reproveLines(ctx, review, batches, cards));
   if (debt) section(out, 'Waiting for a look', lookLines(b, batches, looks));
   if (debt) section(out, 'Also in this range, not yours to judge', alsoInRange(b, review).map((x) => `B${x.no}, landed at ${short(x.landed.commit)}: ${b.cardsOf(x.active).map((c) => `${c.no} ${c.title}`).join(' · ')}`));
   const saw = [];

@@ -11,7 +11,6 @@ import { windowOpen, opensAt } from './windows.mjs';
 import { namedOutcomes, coversNames, namedVerdict, breaksNamed } from './outcomes.mjs';
 import { relinkText, RELINKED, AGREED_RELINKED } from './relink.mjs';
 import { textOf, leaves, sameText, rebase } from './rebase.mjs';
-import { heldByDoor, landedUnbacked, HELD } from './door.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 // what frees a card that stopped twice on the same thing
@@ -874,9 +873,8 @@ export class Board {
       const lb = card.landed ? this.batches.get(card.landed.batch) : null;
       if (lb && lb.landed?.req === 'before' && !this.reviewPassed(lb) && !this.seeOk(card)) reviewOk = false;
       const finished = !!(card.landed || card.done);
-      const unbacked = finished && items.every((x) => x.ok) && reviewOk ? landedUnbacked(this, card) : null;
-      const satisfied = finished && items.every((x) => x.ok) && reviewOk && !unbacked;
-      return { items, reviewOk, finished, satisfied, unbacked };
+      const satisfied = finished && items.every((x) => x.ok) && reviewOk;
+      return { items, reviewOk, finished, satisfied };
     });
   }
 
@@ -1031,8 +1029,7 @@ export class Board {
     const delivered = inForce && !notMet.length;
     const by = delivered ? (byProof ? 'proof' : 'tick') : null;
     const deliveredAt = !delivered ? null : by === 'proof' ? this.provenAt(card, standing) : this.momentOf(card, (card.deliveryTicks ?? []).find((t) => t.n > (card.agreed.since ?? card.agreed.n)) ?? card.tickedDelivered);
-    const again = deliveredAt ? this.reproof(card, cut, deliveredAt) : { reprove: null, reproven: null };
-    return { cut, done, seen, earlier, changed, ticked, cutFinished, own, delivered, notMet, by, deliveredAt, ...again };
+    return { cut, done, seen, earlier, changed, ticked, cutFinished, own, delivered, notMet, by, deliveredAt, reprove: null, reproven: null };
   }
 
   // the [run] criteria whose named tests a later run on the target lists as failed or not at all, after they were proven or the owner ticked the requirement:
@@ -1073,10 +1070,7 @@ export class Board {
     const delivered = !!card.accepted && !changed && under.length > 0 && !openUnder.length && works.every((c) => this.isDone(c)) && !earlier.length;
     const moments = [...states.map((x) => x.state.deliveredAt), ...works.map((c) => this.momentOf(card, c.landed ?? c.done))].filter(Boolean).sort((x, y) => x.n - y.n);
     const deliveredAt = delivered ? (moments.at(-1) ?? null) : null;
-    const again = states.filter((x) => x.state.reprove);
-    const last = again.map((x) => x.state.reprove).sort((x, y) => x.n - y.n).at(-1);
-    const reprove = delivered && again.length ? { under: again.map((x) => x.card.no), n: last.n, at: last.at, commit: last.commit ?? null, batch: null, batchNo: null, cards: [], files: [], own: { items: [], checkable: false, ok: false } } : null;
-    return { cut, done, seen, earlier, changed, ticked, cutFinished, own, holds: true, under, openUnder, delivered, by: delivered ? 'under' : null, deliveredAt, reprove, reproven: null };
+    return { cut, done, seen, earlier, changed, ticked, cutFinished, own, holds: true, under, openUnder, delivered, by: delivered ? 'under' : null, deliveredAt, reprove: null, reproven: null };
   }
 
   // the requirements that carry the proof of a holder: under it, and under every holder under it
@@ -1086,27 +1080,6 @@ export class Board {
     const r = this.requirementState(card);
     if (!r.holds) return [card];
     return r.under.flatMap((c) => this.leavesUnder(c, seen));
-  }
-
-  reproof(card, cut, deliveredAt) {
-    const marks = (card.reprove ?? []).filter((m) => m.n > deliveredAt.n);
-    const last = marks.at(-1);
-    if (!last) return { reprove: null, reproven: null };
-    const tick = (card.deliveryTicks ?? []).find((t) => t.n > last.n) ?? null;
-    if (tick) return { reprove: null, reproven: { ...this.momentOf(card, tick), by: 'tick' } };
-    const own = this.ownProof(card, cut, last.n, last.commit);
-    if (own.items.length && own.items.every((x) => x.ok)) return { reprove: null, reproven: { ...this.provenAt(card, own), by: 'proof' } };
-    let from = marks.length - 1;
-    while (from > 0 && !this.provenBefore(card, cut, marks[from - 1], marks[from])) from--;
-    return { reprove: { ...last, batchNo: this.batches.get(last.batch)?.no ?? null, own, since: marks.slice(from), provenSince: from > 0 }, reproven: null };
-  }
-
-  provenBefore(card, cut, mark, next) {
-    if ((card.deliveryTicks ?? []).some((t) => t.n > mark.n && t.n < next.n)) return true;
-    const own = this.ownProof(card, cut, mark.n, mark.commit);
-    if (!own.items.length || !own.items.every((x) => x.ok)) return false;
-    const at = this.provenAt(card, own);
-    return !!at && at.n < next.n;
   }
 
   provenAt(card, own) {
@@ -1129,9 +1102,8 @@ export class Board {
     return best?.commit ?? null;
   }
 
-  // a run at the commit a landing reached a requirement with proves it again too: that commit holds the change, though the landing's own run came before the mark
-  ownProof(card, cut, from = null, atCommit = null) {
-    const start = from != null ? { n: from, commit: atCommit, mark: true } : this.proofStart(card, cut);
+  ownProof(card, cut) {
+    const start = this.proofStart(card, cut);
     const since = start.n;
     const counts = this.countsFrom(card, start);
     const builders = this.buildersOf(card);
@@ -1173,9 +1145,9 @@ export class Board {
     return moments.reduce((x, y) => (y.n > x.n ? y : x), { n: 0, commit: null });
   }
 
-  // a run after a landing counts only when its commit holds that landing: a run at an older commit tests code without the change; a re-prove mark also counts the run at its own commit, since a landing's own run came before its mark
+  // a run after a landing counts only when its commit holds that landing: a run at an older commit tests code without the change
   countsFrom(card, start) {
-    return (r) => (r.n > start.n ? !start.commit || this.contains(card.repo ?? null, start.commit, r.commit) : !!start.mark && !!start.commit && r.commit === start.commit);
+    return (r) => r.n > start.n && (!start.commit || this.contains(card.repo ?? null, start.commit, r.commit));
   }
 
   // a probe attached to a requirement stands for none of its criteria: only the probe the requirement is the card of does
@@ -1291,8 +1263,6 @@ export class Board {
       for (const p of this.prunedBy(card)) out.push({ kind: 'pruned', pruning: p, on: this.prunedOnText(p) });
       for (const ch of this.readingAgain(card)) out.push({ kind: 'readagain', change: ch });
       if (card.sent) out.push({ kind: 'sent', of: card });
-      const held = card.accepted && !out.some((x) => ['requirement', 'stale', 'pruned'].includes(x.kind)) ? this.m(`door:${card.id}`, () => heldByDoor(this, card)) : null;
-      if (held) out.push({ kind: 'unbacked', why: held });
     }
     if (this.waitsForRelease(card)) out.push({ kind: 'release', card });
     // a card ruled to land with its batch waits in Ready for that batch to land: a new batch for it would leave the old batch's commit to be taken out
@@ -2320,13 +2290,9 @@ export class Board {
     return out;
   }
 
-  standingProbes(repo) {
-    return [...this.probes.values()].filter((p) => {
-      if (p.retired) return false;
-      const c = this.cards.get(p.card);
-      if (!c || !guardCards(p).some((id) => this.cards.get(id) && this.isDone(this.cards.get(id)))) return false;
-      return repo === undefined || (c.repo ?? null) === (repo ?? null);
-    });
+  // a probe proves its own card and stands guard over nothing once that card is done: no landing, gate or release runs it again, and it holds no card
+  standingProbes() {
+    return [];
   }
 
   lastRun(pred, runs = this.runs.values()) {
@@ -2719,7 +2685,6 @@ export function blockerText(x) {
   if (x.kind === 'two') return `the pull requests of ${x.batches.map((y) => `B${y.no}`).join(' and ')} (a batch stands on one)`;
   if (x.kind === 'sent') return `another board (sent there; minions send --back ${x.of.no})`;
   if (x.kind === 'stopped') return stoppedText(x.hold);
-  if (x.kind === 'unbacked') return HELD;
   return `Q${x.question.no}`;
 }
 
@@ -4056,10 +4021,6 @@ const HANDLERS = {
       if (!c) continue;
       c.landed = { batch: batch.id, commit: e.commit ?? null, checked: e.checked ?? null, n: e.n, at: e.at, result: e.result ?? null, tip: e.tip ?? null };
       if (c.batch !== batch.id && batch.prior) c.batch = batch.id;
-    }
-    for (const x of e.reprove ?? []) {
-      const r = b.cards.get(x.card);
-      if (r) (r.reprove ??= []).push({ batch: batch.id, cards: batch.active.map((id) => b.cards.get(id)?.no).filter((no) => no != null), files: x.files ?? [], n: e.n, at: e.at, commit: e.commit ?? null });
     }
   },
   'batch.green'(b, e) {
