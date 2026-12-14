@@ -369,7 +369,7 @@ test('a defect whose check is green on the target gets one lead to show its faul
 // a call closed by a version of the tool that let a call close without moving its thing
 const closeAsBefore = (e, l, outcome = { failed: true }) => libCtx(e).append([{ do: 'lead.close', lead: l.id, note: 'Nothing to decide', outcome }]);
 
-test('a ready defect and an idea whose lead call closed without moving them are not called again while nothing new comes, and the owner is not asked; an edit of the defect\'s why by whoever leads the board brings its next call', withEnv({}, async (e) => {
+test('a ready defect and an idea whose lead call closed without moving them are not called again while nothing new comes, and the owner is not asked; an edit of the why of the defect by whoever leads the board brings its next call', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', 'process.exit(0)\n'), '--words', 'use the script']);
   e.ok(['add', '--tag', 'feature:work', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);

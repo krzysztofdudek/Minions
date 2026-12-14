@@ -947,7 +947,7 @@ test('t3-workflow: a worker whose thread T3 no longer has when its question is a
   await settle(e);
 }));
 
-test('t3-workflow: a batch that comes back on a red check goes on in its worker\'s own thread; once that worker ended its turn without a change, the plan holds no start for it', withEnv({}, async (e) => {
+test('t3-workflow: a batch that comes back on a red check goes on in the own thread of its worker; once that worker ended its turn without a change, the plan holds no start for it', withEnv({}, async (e) => {
   const t = fakeT3(e);
   setup(e);
   presetTests(e);

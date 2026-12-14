@@ -77,7 +77,7 @@ test('with a lead runner the engine raises one lead call per thing and none for 
   assert.deepEqual(e.json(['owner']).waiting.map((w) => [w.kind, w.label]), [['question', 'Q1'], ['idea', '1'], ['idea', '2'], ['idea', '5']]);
 }));
 
-test('a lead that ends as often as attempts allows without settling an idea leaves it to whoever leads the board: the owner is not asked, it is the console\'s move, and the call closes once the idea no longer waits', withEnv({}, async (e) => {
+test('a lead that ends as often as attempts allows without settling an idea leaves it to whoever leads the board: the owner is not asked, it is a move of the console, and the call closes once the idea no longer waits', withEnv({}, async (e) => {
   setup(e, DIES);
   e.ok(['set', 'attempts', '2', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
@@ -276,7 +276,7 @@ test('without a lead runner, words that do not tick a card or a tag offer the co
   assert.equal(ticks().length, 1);
 }));
 
-test('a tick whose lead gave up waits for whoever leads the board: the owner is not asked and it is the console\'s move; a card filed from his earlier answer ends the call, and the tick comes back to a lead once the card is done', withEnv({}, async (e) => {
+test('a tick whose lead gave up waits for whoever leads the board: the owner is not asked and it is a move of the console; a card filed from his earlier answer ends the call, and the tick comes back to a lead once the card is done', withEnv({}, async (e) => {
   setup(e, DIES);
   e.ok(['set', 'attempts', '1', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'the new screen', '--c', '[owner] it looks right on the phone', '--done', '--words', 'w']);

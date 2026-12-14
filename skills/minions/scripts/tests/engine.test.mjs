@@ -150,7 +150,7 @@ fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox
 m('report', label);
 `;
 
-test('engine: a critical batch gets a reviewer; after a confirmed finding a worker that keeps no thread is not replaced until something new comes; an edit of the card\'s criteria brings a new worker whose fix lands', withEnv({}, async (e) => {
+test('engine: a critical batch gets a reviewer; after a confirmed finding a worker that keeps no thread is not replaced until something new comes; an edit of the criteria of its card brings a new worker whose fix lands', withEnv({}, async (e) => {
   setup(e, { worker: MEETS });
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'reviewer.mjs', REVIEWER), '--words', 'use the script']);
   e.ok(['add', '--tag', 'feature:work', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--words', 'w']);

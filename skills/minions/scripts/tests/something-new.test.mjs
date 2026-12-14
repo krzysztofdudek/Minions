@@ -11,7 +11,7 @@ const fresh = (e) => assert.deepEqual(e.json(['list', 'decisions']).decisions, [
 // a lead that looks and decides nothing
 const LEAVES = `${HEAD}m('brief', label);\n`;
 
-test('a batch that came back on a red check, whose worker keeps no thread, gets no new worker and no lead call until something new comes: an edit of its card\'s area is not new, an edit of its why is', withEnv({}, async (e) => {
+test('a batch that came back on a red check, whose worker keeps no thread, gets no new worker and no lead call until something new comes: an edit of the area of its card is not new, an edit of its why is', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'checks.fast.cmd', script(e, 'fixed.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('work-B1.txt') && !fs.existsSync('fixed-B1.txt') ? 1 : 0);\n"), '--words', 'w']);
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAVES), '--words', 'use the script']);
@@ -34,7 +34,7 @@ test('a batch that came back on a red check, whose worker keeps no thread, gets 
   await settle(e);
 }));
 
-test('a lead call that closed while its idea still waits raises no other call until something new comes: the console sees it, and an edit of the idea\'s why by whoever leads the board brings the next call', withEnv({}, async (e) => {
+test('a lead call that closed while its idea still waits raises no other call until something new comes: the console sees it, and an edit of the why of the idea by whoever leads the board brings the next call', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAVES), '--words', 'use the script']);
   e.ok(['add', '--tag', 'feature:work', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
