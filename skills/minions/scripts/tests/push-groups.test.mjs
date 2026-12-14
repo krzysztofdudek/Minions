@@ -77,6 +77,9 @@ function fakeGitHub(e) {
     fail(said) {
       write({ ...read(), fail: said });
     },
+    runs(list) {
+      write({ ...read(), runs: list });
+    },
     end(sha, conclusion, { jobs = [], log = '' } = {}) {
       const ci = read();
       const run = ci.runs.find((r) => r.headSha === sha);
@@ -198,6 +201,68 @@ test('push groups: a card waiting for a green run of full is nobody\'s once the 
   assert.match(h.text, /^nobody since \S+: it waits for a green run of full on main$/);
   assert.equal(h.waits.length, 1, 'a lead is called for it, as before');
   assert.doesNotMatch(h.waits[0].move, /run full/);
+}));
+
+test('push groups: a card waiting for a green run of full stays held by the CI run of next after one read of GitHub failed during it, and no lead is called for it', withEnv({}, async (e) => {
+  setup(e);
+  const gh = fakeGitHub(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  e.ok(['set', 'checks.full.cmd', 'node -e 0', '--words', 'the whole suite']);
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /pushed to origin\/next/);
+  const base = tip(e);
+  const no = await landWhole(e, 'make one', gh.env);
+  gh.end(base, 'success');
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`at ${tip(e).slice(0, 7)} pushed to origin/next`));
+  const landed = tip(e);
+
+  gh.fail('HTTP 403: API rate limit exceeded');
+  e.ok(['_engine', '--once'], { env: gh.env });
+  gh.fail(null);
+  e.ok(['_engine', '--once'], { env: gh.env });
+  const h = holderOf(e, no);
+  assert.equal(h.held, true, h.text);
+  assert.equal(h.text, `the CI run of ${landed.slice(0, 7)} on origin/next, which carries its landing`);
+  assert.deepEqual(h.waits, [], 'no lead is called for a card a run holds');
+}));
+
+test('push groups: a check that cannot run on this machine holds nothing: a card waiting for a green run of full is nobody\'s, and a lead is called for it', withEnv({}, async (e) => {
+  setup(e);
+  const gh = fakeGitHub(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node -e "process.exit(127)"', '--words', 'the CI of a push is read where a program can run']);
+  e.ok(['set', 'checks.full.cmd', 'node -e 0', '--words', 'the whole suite']);
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /pushed to origin\/next/);
+  const no = await landWhole(e, 'make one', gh.env);
+  assert.equal(gh.next(), tip(e), 'nothing waits for a check that cannot run here');
+  e.ok(['_engine', '--once'], { env: gh.env });
+  assert.match(e.ok(['health']), /CI not followed/);
+  const h = holderOf(e, no);
+  assert.equal(h.held, false, h.text);
+  assert.equal(h.waits.length, 1, 'a lead is called for it, as before');
+}));
+
+test('push groups: a card held by a run whose read failed is nobody\'s once that run ends without a reason', withEnv({}, async (e) => {
+  setup(e);
+  const gh = fakeGitHub(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  e.ok(['set', 'checks.full.cmd', 'node -e 0', '--words', 'the whole suite']);
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /pushed to origin\/next/);
+  const base = tip(e);
+  const no = await landWhole(e, 'make one', gh.env);
+  gh.end(base, 'success');
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`at ${tip(e).slice(0, 7)} pushed to origin/next`));
+
+  gh.fail('HTTP 403: API rate limit exceeded');
+  e.ok(['_engine', '--once'], { env: gh.env });
+  assert.equal(holderOf(e, no).held, true, 'held while the read fails');
+  gh.fail(null);
+  gh.runs([]);
+  e.ok(['_engine', '--once'], { env: gh.env });
+  const h = holderOf(e, no);
+  assert.equal(h.held, false, h.text);
+  assert.equal(h.waits.length, 1, 'a lead is called for it, as before');
 }));
 
 test('push groups: while gh cannot answer, health says the tip is held back from the branch, since when and how many landings wait, until the push comes', withEnv({}, async (e) => {
