@@ -74,3 +74,18 @@ test('the product setting takes the name of a repository, or none, and refuses o
   m.ok(['set', 'product', 'api']);
   assert.match(m.ok(['set', 'product', 'none']), /^product = \(none\) \(was api\)$/m);
 })));
+
+test('naming the product repository after a batch took a card leaves that card in the repository its batch works, and a card no batch took yet goes into the product', oneLocalDay(withEnv({ git: false }, async (e) => {
+  const workspace = makeRepo(path.join(e.base, 'Workspace'));
+  const api = makeRepo(path.join(e.base, 'code', 'api'));
+  const m = boardIn(e, workspace);
+  m.ok(['init', 'one board per topic', '--words', 'go', '--check', 'fast=node -e 0']);
+  m.ok(['set', 'worktrees', PATTERN, '--words', 'there']);
+  m.ok(['repo', 'add', 'api', api]);
+  m.ok(['add', 'topic note', '--c', '[run] the note is there', '--area', 'n', '--words', 'w']);
+  m.ok(['add', 'api list', '--c', '[run] the list is there', '--area', 'l', '--words', 'w']);
+  assert.equal(commonOf(wtOf(m.ok(['dispatch', '1']))), gitDirOf(workspace));
+  m.ok(['set', 'product', 'api']);
+  assert.doesNotMatch(m.ok(['show', '1']), /· repo api/);
+  assert.match(m.ok(['show', '2']), /· repo api/);
+})));
