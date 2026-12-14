@@ -147,6 +147,7 @@ export class Board {
     this.outsideRepo = new Map();
     this.outsideHeld = new Map();
     this.outsideTaken = null;
+    this.releasedOver = [];
   }
 
   // A page asks of each card and probe for its runs; scanning every recorded run for each of them took seconds on a long board.
@@ -3196,6 +3197,13 @@ function turnBack(b, batch, e) {
   }
 }
 
+// the entries of the lists of what is not in the tree, on the board's own repository, that a landing opened before the rule took hold or that stood before the lists were first taken
+export function olderOutside(b) {
+  let n = 0;
+  for (const [k, v] of b.outsideOpen) if ((b.outsideRepo.get(k) ?? null) === null && (v === null || !b.doorStart || (v.n ?? 0) < b.doorStart.n)) n++;
+  return n;
+}
+
 const HANDLERS = {
   init(b, e) {
     b.init = { goal: e.goal, target: e.target, mode: e.mode, loop: e.loop, commit: e.commit ?? null, at: e.at, n: e.n };
@@ -3319,7 +3327,7 @@ const HANDLERS = {
     if (c && !c.released) c.changelog = e.entry ? { group: e.entry.group, line: e.entry.line, by: e.by, n: e.n, at: e.at } : null;
   },
   release(b, e) {
-    const r = { version: e.version, date: e.date, cards: [...(e.cards ?? [])], batch: e.batch ?? null, repo: e.repo ?? null, by: e.by, words: e.words ?? null, n: e.n, at: e.at };
+    const r = { version: e.version, date: e.date, cards: [...(e.cards ?? [])], batch: e.batch ?? null, repo: e.repo ?? null, by: e.by, words: e.words ?? null, n: e.n, at: e.at, outsideOld: (e.repo ?? null) === null && b.outsideTaken ? olderOutside(b) : null };
     b.releases.set(`${r.repo ?? ''}@${r.version}`, r);
     for (const id of r.cards) {
       const c = b.cards.get(id);
@@ -3475,7 +3483,7 @@ const HANDLERS = {
   },
   // the lists of what is not in the tree, taken at a landing: each entry it opened keeps that landing until it closes
   'outside.taken'(b, e) {
-    const at = { batch: e.batch ?? null, commit: e.commit ?? null, at: e.at };
+    const at = { batch: e.batch ?? null, commit: e.commit ?? null, at: e.at, n: e.n };
     for (const k of e.opened ?? []) {
       b.outsideOpen.set(k, e.first ? null : at);
       b.outsideRepo.set(k, e.repo ?? null);
@@ -3485,6 +3493,7 @@ const HANDLERS = {
       b.outsideRepo.delete(k);
     }
     b.outsideTaken = { ...at, counts: e.counts ?? null, repo: e.repo ?? null };
+    if (b.doorStart && b.doorStart.outsideOld == null) b.doorStart.outsideOld = olderOutside(b);
   },
   'outside.take'(b, e) {
     for (const k of e.keys ?? []) b.outsideHeld.set(String(k), { requirement: e.requirement, by: e.by, n: e.n, at: e.at });
@@ -3521,7 +3530,11 @@ const HANDLERS = {
     b.branchSettings.set(e.on, { on: e.on, setting: e.setting, by: e.by, words: e.words ?? null, n: e.n, at: e.at });
   },
   'door.start'(b, e) {
-    b.doorStart ??= { n: e.n, at: e.at, commit: e.commit ?? null };
+    b.doorStart ??= { n: e.n, at: e.at, commit: e.commit ?? null, outsideOld: b.outsideTaken ? olderOutside(b) : null };
+  },
+  // the owner's words release over the changes partly landed as the gate showed them, each with the cards of it then in the product
+  'gate.over'(b, e) {
+    b.releasedOver.push({ tag: e.tag ?? null, changes: (e.changes ?? []).map((x) => ({ key: String(x.key), landed: [...(x.landed ?? [])] })), by: e.by, words: e.words ?? null, n: e.n, at: e.at });
   },
   trace(b, e) {
     if (['start', 'out'].includes(e.state)) b.trace = { state: e.state, by: e.by, words: e.words ?? null, req: e.req ?? null, n: e.n, at: e.at };

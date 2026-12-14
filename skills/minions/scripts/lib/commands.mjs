@@ -100,7 +100,7 @@ export const COMMANDS = {
   health: { usage: 'health [<indicator>]', read: true, run: lazy(V, 'cmdHealth') },
   stats: { usage: 'stats', read: true, run: lazy(V, 'cmdStats') },
   release: { usage: 'release <version> [--date <yyyy-mm-dd>] [--repo <name>] [--batch <B>] [--write --words "…"]', booleans: ['write'], readUnless: 'write', run: lazy('./changelog.mjs', 'cmdRelease') },
-  gate: { usage: 'gate [--tag <t>]', read: true, run: lazy(V, 'cmdGate') },
+  gate: { usage: 'gate [--tag <t>] [--over --words "…"]', booleans: ['over'], readUnless: 'over', run: lazy(V, 'cmdGate') },
   board: { usage: 'board [--json]', read: true, run: lazy(V, 'cmdBoard') },
   dispatch: { usage: 'dispatch <cards> [--worker <name>] [--model "<text>"] [--here | --bring] [--carrier <thread id or label>] [--force]', booleans: ['here', 'bring', 'force'], run: lazy(W, 'cmdDispatch') },
   brief: { usage: 'brief <B|V|L> [--code <code>] [--raised]', booleans: ['raised'], read: true, run: lazy(W, 'cmdBrief') },
