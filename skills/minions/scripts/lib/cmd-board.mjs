@@ -767,6 +767,23 @@ function heldAtFiling(b, ev, { probed }) {
   return unbacked(b, card);
 }
 
+// the owner's words accept a card as accept does, so a card the door would hold is refused here; a probe runs before the card is filed, so a
+// defect whose probe does not show its fault is refused after that run, and then no card is filed
+function refuseWordsHeld(ctx, ev, { probed, beforeRun, done }) {
+  const b = ctx.board();
+  if (!doorOn(b) || ev.kind === 'requirement') return;
+  const card = { id: null, kind: ev.kind, for: ev.for ?? null, result: ev.result ?? null, from_cards: ev.from_cards ?? [], argues: ev.argues ?? null, breaks: ev.breaks ?? null, redTest: ev.red_test ?? null, probes: probed ? [true] : [] };
+  const why = unbacked(b, card, { words: true });
+  if (!why) return;
+  const tail = beforeRun ? 'nothing is recorded' : 'no card is filed';
+  if (done) throw new Refusal(`a card filed done is blocked by: ${HELD}: filing it done is refused; ${tail}`, `do: file it under the requirement it builds or keeps (--from <requirement>), or as a register entry for something outside the product (--result record), then ${ctx.retry()}`);
+  const what = ev.kind === 'defect' ? 'the defect you add' : ev.kind === 'idea' ? 'the idea you add' : 'the card you add';
+  if (why.kind === 'argues') throw new Refusal(`${what} says a text is wrong: that is a proposed change to the text, not work; ${tail}`);
+  if (why.kind === 'criterion') throw new Refusal(`${what} names no criterion it breaks: a defect enters work under the criterion of a text in force it breaks; ${tail}`, `do: file it without --words, then accept it under the criterion it breaks: ${ctx.cmd('accept <card> --under <requirement>.<criterion> --words "<his exact words>"')}`);
+  const near = why.reqs.map((r) => `requirement ${r.no} ${unprovable(b, r) ?? ''}`.trim());
+  throw new Refusal(`${what} has no agreed requirement behind it${near.length ? ` (${near.join('; ')})` : ''}: work enters Ready only under a requirement it builds or keeps; ${tail}`, `do: ${ctx.retry('--from <requirement>')}`);
+}
+
 export function fileCards(ctx, inputs, { silent = false, plainByLead = false } = {}) {
   const results = [];
   const mended = [];
@@ -803,6 +820,7 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
       ...(inp.kind === 'requirement' ? { tests: OWN_TESTS } : {}),
       ...(inp.inChange ? { in_change: inp.inChange.id } : {}),
     };
+    if (inp.acceptNow) refuseWordsHeld(ctx, ev, { probed: !!inp.probe, beforeRun: true, done: !!inp.done });
     let probe = inp.probe;
     let probeNote = null;
     if (probe) {
@@ -854,13 +872,16 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
       else if (run.exit !== 0 && showsFault(run)) attach = { run, files };
       else outcome = { passes: run.exit === 0, run };
     }
-    const held = heldAtFiling(ctx.board(), ev, { probed: !!(attach || deferred || waiting) });
+    if (inp.acceptNow) refuseWordsHeld(ctx, ev, { probed: !!(attach || deferred || waiting), beforeRun: false, done: !!inp.done });
+    const held = inp.acceptNow ? null : heldAtFiling(ctx.board(), ev, { probed: !!(attach || deferred || waiting) });
     if (held && inp.done) {
       const at = inputs.indexOf(inp);
       throw new Refusal(`${inputs.length > 1 ? `card ${at + 1} of the list: ` : ''}a card filed done is blocked by: ${HELD}: filing it done is refused; ${at ? 'the cards before it are filed' : 'nothing is recorded'}`, `do: file it under the requirement it builds or keeps (--from <requirement>), or as a register entry for something outside the product (--result record), then ${ctx.retry()}`);
     }
     if (held) ev.unbacked = true;
     const items = [ev];
+    // the owner's words accept a task, a defect or a requirement in the write that files it (acceptAtAdd); an idea is not accepted there, so its accept follows the card
+    if (inp.acceptNow && ev.kind === 'idea' && !ev.argues && !ev.beyond) items.push((prev) => ({ do: 'card.accept', cards: [prev[0].id], tasks: [prev[0].id] }));
     for (const c of inp.with ?? []) items.push((prev) => ({ do: 'card.edit', card: c.id, set: { from_cards: [...new Set([...c.from_cards, prev[0].id])] } }));
     if (inp.with?.length) items.push((prev) => ({ do: 'change', no: NEXT, what: 'new', on: prev[0].id, cards: inp.with.map((c) => c.id), summary: `the new requirement "${cut(ev.title, 60)}"`, owner: true }));
     if (inp.inChange) items.push((prev) => ({ do: 'change.part', change: inp.inChange.id, part: { what: 'new', on: prev[0].id } }));
@@ -895,6 +916,7 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
         ctx.out(`it waits in Ideas: ${unbackedText(ctx.board(), card, held)}`);
         mended.push({ card, held });
       } else ctx.out(cardLine(ctx, card));
+      if (inp.acceptNow && ev.kind === 'idea' && card.accepted) ctx.out(`${card.no} was an idea and is a task now: an idea is never work`);
       if (brought) travelLine(ctx, card, brought);
       account.forEach((l) => ctx.out(l));
       if (inp.inChange) partLines(ctx, inp.inChange.id);
@@ -1083,6 +1105,8 @@ export function cmdAdd(ctx) {
       note: a.get('note'), top: a.bool('top'), priority: a.get('priority'), window: a.get('window'), refs: a.all('ref'), out: a.get('out'), once: a.bool('once'), for: a.get('for'), needs: a.all('needs'), result: a.get('result'), on: a.get('on'), remark: a.get('remark'),
     }, {}), linkFix: linkFix(ctx) }];
   }
+  // a requirement brought with a change on its way is agreed by the yes on the change, so its words only file it
+  if (a.has('words') && !a.has('file') && a.pos[0] !== '-' && !a.has('with') && !a.has('in')) inputs[0].acceptNow = true;
   if (a.has('with')) {
     if (inputs.length !== 1 || a.has('file') || a.pos[0] === '-') throw new UsageError('--with files one new requirement with the cards it travels with: give it on the command line', `${ctx.m} add "<title>" --kind requirement --plain "…" --c "<criterion>" --from <branch> --with <card>`);
     if (inputs[0].kind !== 'requirement') throw new Refusal('--with files a new requirement with the cards that build it: give --kind requirement, or change a requirement that exists with edit <requirement> … --with <card>; nothing is recorded', ctx.retry('--kind requirement'));

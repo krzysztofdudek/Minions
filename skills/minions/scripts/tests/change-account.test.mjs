@@ -40,7 +40,7 @@ function tree(e, cmd = null) {
   e.ok(['decide', 'totals round per invoice', '--scope', 'card:2', '--words', 'zaokrąglaj fakturę']);
 }
 
-const task = (e, title) => e.ok(['add', title, '--plain', `The ${title} works.`, '--c', '[see] ok', '--words', 'w']);
+const task = (e, title) => e.ok(['add', title, '--plain', `The ${title} works.`, '--c', '[see] ok']);
 const account = (e, label) => e.json(['show', label]).account;
 const open = (e, label) => account(e, label).filter((x) => !x.answer).map((x) => x.candidate);
 const stage = (e, no) => e.ok(['show', String(no)]).match(/^requirement: (\S+)/m)[1];
