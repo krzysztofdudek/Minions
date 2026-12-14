@@ -103,7 +103,7 @@ The chat is where the owner works; the board page is his view of it. Take each t
 |---|---|---|
 | a task | "do", "add", "change" | a card to work |
 | a defect | "broken", "wrong", "fails" | a defect card, with a probe when one command can show it |
-| an idea | "maybe", "some day", "let's think about" | `minions add "<title>" --kind idea --plain "<his sentence>"`. It waits in Ideas whatever his words say; his word lets it in (`accept`) |
+| an idea | "maybe", "some day", "let's think about" | `minions add "<title>" --kind idea --plain "<his sentence>"`, filed without his words, so it waits in Ideas. When he says it is to be done, `add … --words "<his words>"` takes it into Ready as a task in the same step (`accept --words` does it later) |
 | a rule | "always", "never", "from now on" | `minions decide`, with a scope |
 | a correction | "no, the other way", or he points at something on the board | a change to the card or rule that exists, never a new one |
 | a register entry | "done", "that exists already", "note that" | a card filed as done under its tag (`add … --done --tag <t>`; on a board that traces its work, also `--from` the requirement it delivers) |

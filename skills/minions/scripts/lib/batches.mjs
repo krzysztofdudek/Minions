@@ -492,7 +492,7 @@ function normReport(ctx, batch, data, docs = {}) {
     const val = typeof v === 'string' ? { state: v } : { ...(v ?? {}) };
     val.state = val.state === 'stuck' ? 'stuck' : val.state === 'done' || val.state == null ? 'done' : val.state;
     if (!['done', 'stuck', 'waiting'].includes(val.state)) throw reportRefusal(ctx, `card ${card.no} is reported as ${JSON.stringify(val.state)}, which the tool does not know: a card takes "done", "stuck" or "waiting"`);
-    if (val.state === 'waiting' && !b.openWaits(card).length) throw reportRefusal(ctx, `card ${card.no} is reported as waiting, but ${card.after.length ? 'every card it waits for is done' : 'it waits for no card'}: report it done, or stuck with the question, so that the lead names the card it waits for`);
+    if (val.state === 'waiting' && !b.outsideWaits(batch, card).length) throw reportRefusal(ctx, `card ${card.no} is reported as waiting, but ${card.after.length ? 'every card it waits for is done, or is in this batch, or in a batch it stands on' : 'it waits for no card'}: report it done, or stuck with the question, so that the lead names the card it waits for`);
     if (val.state === 'stuck') {
       if (val.note != null && typeof val.note !== 'string') throw reportRefusal(ctx, `card ${card.no}: note is one string`);
       const words = String(val.note ?? '').split(/\s+/).filter(hasWords).length;

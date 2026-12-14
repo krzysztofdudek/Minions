@@ -221,7 +221,7 @@ Anyone. Prints the usage of every command, or of one. `help kinds` prints, for e
 Console, or a session beside the board. Files a card, or a list of cards. A card has a title, a plain line for the owner and, usually, criteria. It lands in Ideas unless item 8 of [Shaping the board](<Shaping the board.md>) lets it into Ready, and its answer says what mends a card held for want of a requirement. The answer gives each card's number and column. `add` refuses a title that equals the title of a card that is neither done nor dropped, and names that card and the `edit` command that adds to it what you carried.
 
 ```
-minions add "<title>" --plain "<for the owner>" [--why "…"] [--c "<criterion>"]… [--probe "<command>"] [--class <c>] [--difficulty mechanical|ordinary|hard|hardest] [--kind <k>] [--area <a>] [--tag <t>]… [--after <cards>] [--caused-by <cards>] [--from <cards and a label>] [--related <cards>] [--remark <address> --from <B>] [--doc <file>|-] [--repo <name>] [--ref <system>:<key>]… [--out <system>:<key>] [--for owner] [--needs <name>]… [--result merge|show|record] [--on <branch>] [--once] [--top] [--done [--note "…"]] [--again]
+minions add "<title>" --plain "<for the owner>" [--why "…"] [--c "<criterion>"]… [--probe "<command>"] [--class <c>] [--difficulty mechanical|ordinary|hard|hardest] [--kind <k>] [--area <a>] [--tag <t>]… [--after <cards>] [--caused-by <cards>] [--from <cards and a label>] [--related <cards>] [--remark <address> --from <B>] [--doc <file>|-] [--repo <name>] [--ref <system>:<key>]… [--out <system>:<key>] [--for owner] [--needs <name>]… [--result merge|show|record] [--on <branch>] [--once] [--top] [--done [--note "…"]] [--again] [--words "…"]
 minions add --file <path>
 minions add -
 ```
@@ -246,6 +246,7 @@ minions add -
 - `--repo <name>`: the repository the card works in, as named with `repo add`; the default is the record's own.
 - `--ref <system>:<key>`: an outside thing the card is about, such as `jira:ABC-12`; once for each.
 - `--out <system>:<key>`: of several references, the one the card goes out under.
+- `--words "…"`: the owner's exact words, for an act of his. With them `add` files the card and accepts it in one step, and refuses what `accept` refuses (a card with no agreed requirement behind it, a defect that names no criterion or whose probe passes already). An idea he only floats is filed without `--words`: it waits in Ideas.
 - `--for owner`: the card is the owner's own task, which nobody is sent to. Without his words it is a proposal that needs its plain line and what it is about (a why, a link or a reference).
 - `--needs <name>`: what a machine must reach to work the card, such as a test environment (see `reach`); once for each.
 - `--result merge|show|record`: where the result goes. `merge` (the default) lands the work on the target. `show` keeps the work on a branch to look at and merges nothing. `record` records only what the report hands in (a document, an exhibit, found cards).

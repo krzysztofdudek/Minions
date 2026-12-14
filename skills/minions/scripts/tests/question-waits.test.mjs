@@ -300,6 +300,48 @@ test('a batch whose card is done does not rest on its other card once the answer
   assert.match(e.ok(['show', '2']), /blocked by: card 3/);
 }));
 
+test('the brief of a batch does not tell its worker to report a card waiting when its wait is a card of the same batch that is already done', withEnv({}, (e) => {
+  const check = script(e, 'check.mjs', 'process.exit(0)\n');
+  e.ok(['init', 'g', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', '[run] green', '--words', 'go']);
+  e.ok(['add', '--tag', 'feature:work', 'two', '--c', '[run] green', '--words', 'go']);
+  const wt = wtOf(e.ok(['dispatch', '1,2']));
+  commitFile(wt, 'a.txt', 'a\n', '1: a');
+  commitFile(wt, 'b.txt', 'b\n', '2: b');
+  const inbox = path.join(e.dir, '.minions', 'local', 'inbox', 'B1.json');
+  fs.writeFileSync(inbox, JSON.stringify({ cards: { 1: { state: 'stuck', note: 'card 1 can be checked only once card 2 is done' }, 2: { state: 'done', proof: 'b' } } }));
+  e.ok(['report', 'B1'], { cwd: wt });
+  e.ok(['edit', '1', '--after', '2', '--words', 'it waits for the second piece']);
+  e.ok(['answer', 'Q1', 'it waits for card 2']);
+  assert.doesNotMatch(e.ok(['next']), /B1 waits: card 1 waits for card 2/);
+  assert.doesNotMatch(e.ok(['brief', 'B1'], { cwd: wt }), /Card 1 waits for card 2/);
+}));
+
+test('a card whose only wait is a card of its own batch that is already done is not sent back to Ready: reported waiting it is refused, and reported done it lands with that batch', withEnv({}, (e) => {
+  const check = script(e, 'check.mjs', 'process.exit(0)\n');
+  e.ok(['init', 'g', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', '[run] green', '--words', 'go']);
+  e.ok(['add', '--tag', 'feature:work', 'two', '--c', '[run] green', '--words', 'go']);
+  const wt = wtOf(e.ok(['dispatch', '1,2']));
+  commitFile(wt, 'a.txt', 'a\n', '1: a');
+  commitFile(wt, 'b.txt', 'b\n', '2: b');
+  const inbox = path.join(e.dir, '.minions', 'local', 'inbox', 'B1.json');
+  fs.writeFileSync(inbox, JSON.stringify({ cards: { 1: { state: 'stuck', note: 'card 1 can be checked only once card 2 is done' }, 2: { state: 'done', proof: 'b' } } }));
+  e.ok(['report', 'B1'], { cwd: wt });
+  e.ok(['edit', '1', '--after', '2', '--words', 'it waits for the second piece']);
+  e.ok(['answer', 'Q1', 'it waits for card 2']);
+  fs.writeFileSync(inbox, JSON.stringify({ cards: { 1: { state: 'waiting' } } }));
+  assert.match(e.run(['report', 'B1'], { cwd: wt }).err, /is reported as waiting, but every card it waits for is done/);
+  assert.notEqual(e.json(['show', '1']).column, 'ready');
+  assert.equal(e.events().filter((x) => x.do === 'batch.report').length, 1);
+  fs.writeFileSync(inbox, JSON.stringify({ cards: { 1: { state: 'done', proof: 'a' }, 2: { state: 'done', proof: 'b' } } }));
+  e.ok(['report', 'B1'], { cwd: wt });
+  tick(e);
+  assert.equal(e.json(['show', '1']).column, 'done');
+  assert.equal(e.json(['show', '2']).column, 'done');
+  assert.equal(of(e, 'batch.land').length, 1);
+}));
+
 function prBoard(e) {
   const check = script(e, 'check.mjs', 'process.exit(0);\n');
   const origin = path.join(e.base, 'origin.git');

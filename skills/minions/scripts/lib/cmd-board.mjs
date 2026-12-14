@@ -781,7 +781,8 @@ function refuseWordsHeld(ctx, ev, { probed, beforeRun, done }) {
   if (why.kind === 'argues') throw new Refusal(`${what} says a text is wrong: that is a proposed change to the text, not work; ${tail}`);
   if (why.kind === 'criterion') throw new Refusal(`${what} names no criterion it breaks: a defect enters work under the criterion of a text in force it breaks; ${tail}`, `do: file it without --words, then accept it under the criterion it breaks: ${ctx.cmd('accept <card> --under <requirement>.<criterion> --words "<his exact words>"')}`);
   const near = why.reqs.map((r) => `requirement ${r.no} ${unprovable(b, r) ?? ''}`.trim());
-  throw new Refusal(`${what} has no agreed requirement behind it${near.length ? ` (${near.join('; ')})` : ''}: work enters Ready only under a requirement it builds or keeps; ${tail}`, `do: ${ctx.retry('--from <requirement>')}`);
+  const way = ev.kind === 'idea' ? `to keep it an idea, file it without his words: ${ctx.retry('', { drop: ['words'] })}; or under a requirement it builds: ${ctx.retry('--from <requirement>')}` : ctx.retry('--from <requirement>');
+  throw new Refusal(`${what} has no agreed requirement behind it${near.length ? ` (${near.join('; ')})` : ''}: work enters Ready only under a requirement it builds or keeps; ${tail}`, `do: ${way}`);
 }
 
 export function fileCards(ctx, inputs, { silent = false, plainByLead = false } = {}) {
@@ -872,6 +873,7 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
       else if (run.exit !== 0 && showsFault(run)) attach = { run, files };
       else outcome = { passes: run.exit === 0, run };
     }
+    if (inp.acceptNow && outcome?.passes) throw new Refusal(`the probe passes already: it shows nothing (R${outcome.run.no}); no card is filed`, `do: ${ctx.retry('', { drop: ['words'] })}, or with a probe that fails now: ${ctx.retry('', { drop: ['probe'] })} --probe "<a command that exits 1 while the fault is there>"`);
     if (inp.acceptNow) refuseWordsHeld(ctx, ev, { probed: !!(attach || deferred || waiting), beforeRun: false, done: !!inp.done });
     const held = inp.acceptNow ? null : heldAtFiling(ctx.board(), ev, { probed: !!(attach || deferred || waiting) });
     if (held && inp.done) {

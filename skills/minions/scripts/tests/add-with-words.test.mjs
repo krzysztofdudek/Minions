@@ -87,7 +87,7 @@ test('add with --words refuses a defect whose probe does not show its fault: no 
   const before = count(e);
   const r = e.run(['add', 'the menu jumps', '--kind', 'defect', '--from', '2', '--c', '[run] green', '--probe', 'node -e "process.exit(0)"', '--plain', 'Menu.', ...words]);
   assert.equal(r.code, 1);
-  assert.match(r.all, /the defect you add names no criterion it breaks: .* no card is filed/);
+  assert.match(r.all, /the probe passes already: it shows nothing \(R\d+\); no card is filed/);
   assert.deepEqual(since(e, before).map((x) => x.do), ['run'], 'the probe run is the only record');
   assert.equal(e.run(['show', '4']).code, 1, 'no card took the number');
 }));

@@ -359,9 +359,9 @@ function pausedLines(ctx, batch) {
   return lines;
 }
 
-function waitingItems(b, cards) {
-  return cards.filter((c) => b.openWaits(c).length).map((c) => {
-    const open = b.openWaits(c);
+function waitingItems(b, batch, cards) {
+  return cards.filter((c) => b.outsideWaits(batch, c).length).map((c) => {
+    const open = b.outsideWaits(batch, c);
     return `Card ${c.no} waits for ${open.length > 1 ? 'cards' : 'card'} ${open.map((x) => x.no).join(' ')}, as its record says. Report it "waiting", with no question: it goes back to Ready and waits there, and its committed work goes on with this batch.`;
   });
 }
@@ -491,7 +491,7 @@ export function workerBrief(ctx, batch) {
     `   ${plainHowLine(b, 'Each found entry')} Give each found entry a difficulty, ${DIFFICULTY_HOW}.`,
     ...findingLines(b, cards, known),
     `${k++}. Stuck, or a decision is not yours (the goal, a protection, anything that leaves this machine)? Stop. Report it "stuck": the question, context, 2-4 options and where each leads, your pick and why, what waits. ${strangerHow()} Do not work around it.` + (cards.some((c) => c.kind === 'defect') ? ' A defect you cannot reproduce: report it "stuck" with "reproduced": false and what you tried.' : ''),
-    ...waitingItems(b, cards).map((text) => `${k++}. ${text}`),
+    ...waitingItems(b, batch, cards).map((text) => `${k++}. ${text}`),
     `${k++}. ${plainOwn ? 'Done' : 'Everything committed'}: write your report as JSON into this file, with your file tool, not the shell:`,
     inboxFile(ctx, `B${batch.first}`),
     '',
