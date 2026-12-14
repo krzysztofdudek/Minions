@@ -302,6 +302,42 @@ test('with pr.status the engine looks by itself and starts a visit only for what
   await settle(e);
 }));
 
+test('with pr.status a status the last visit met brings no other visit however many looks find it again; a new remark brings the next, and the pull request holds one question to the owner at a time', withEnv({}, async (e) => {
+  prBoard(e);
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  const b1 = work(e, 1, [['page.txt', 'the page\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  const answer = path.join(e.base, 'answer.json');
+  e.ok(['set', 'pr.status', script(e, 'status.mjs', `import fs from 'node:fs';\nprocess.stdout.write(fs.readFileSync(${JSON.stringify(answer)}, 'utf8'));\n`), '--words', 'ask the forge']);
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'visitor.mjs', VISITOR)} {prompt}`, '--words', 'use the script']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  e.ok(['set', 'pr.visit', '0']);
+  plan(e, ['--gates', 'red', '--mergeable', 'no']);
+  fs.writeFileSync(answer, JSON.stringify({ gates: 'red', remarks: [], mergeable: false }));
+  const visits = () => of(e, 'agent.start').filter((a) => a.role === 'visit').length;
+  for (let i = 0; i < 3; i++) {
+    tick(e);
+    await settle(e);
+  }
+  assert.equal(visits(), 1, 'one visit for one status');
+  assert.ok(of(e, 'pr.seen').filter((x) => x.tool).length >= 3, 'the tool looked at every round');
+  const r1 = 'https://forge.example/pull/1#r1';
+  const r2 = 'https://forge.example/pull/1#r2';
+  fs.writeFileSync(answer, JSON.stringify({ gates: 'red', remarks: [r1], mergeable: false }));
+  for (let i = 0; i < 3; i++) {
+    tick(e);
+    await settle(e);
+  }
+  assert.equal(visits(), 2, 'the new remark brought one more visit, and no third while it stands as it is');
+  e.ok(['ask', 'The reviewer asks why the page is plain: may I answer that the style comes next?', ...parts({ options: ['say the style comes next', 'add the style now'] }), '--from', 'B1', '--remark', r1], { env: { MINIONS_BY: 'w1' } });
+  const before = e.events().length;
+  const second = e.run(['ask', 'The reviewer asks for a darker heading: may I make it darker?', ...parts({ options: ['make it darker', 'keep it'] }), '--from', 'B1', '--remark', r2], { env: { MINIONS_BY: 'w1' } });
+  assert.equal(second.code, 1, second.all);
+  assert.match(second.err, /the pull request of B1 already waits on the owner's answer to Q1: one question to him per pull request/);
+  assert.equal(e.events().length, before, 'nothing is recorded');
+}));
+
 test('a pr.status that cannot answer is shown where the owner looks, and visits look after the pull request every pr.visit until it answers again', withEnv({}, async (e) => {
   prBoard(e);
   e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);

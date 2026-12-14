@@ -169,13 +169,18 @@ export function visitWhy(b, batch, nowMs = clockMs()) {
   const joined = b.joinedUnreported(batch);
   if (joined.length && batch.joined.some((j) => j.n > sinceN)) return `card${joined.length > 1 ? 's' : ''} ${b.cardsOf(joined).map((c) => c.no).join(' ')} joined it`;
   if (batch.wakes.some((w) => w.n > sinceN)) return 'a platform woke it';
-  if (last && !older(last.at, visitPeriod(b, batch), nowMs)) return null;
+  const status = b.config.get('pr.status') && !blindSince(b, batch) && batch.pr;
+  if (last && !status && !older(last.at, visitPeriod(b, batch), nowMs)) return null;
   if (!batch.pr) return 'its pull request is not open yet';
   if (joined.length) return `card${joined.length > 1 ? 's' : ''} ${b.cardsOf(joined).map((c) => c.no).join(' ')} joined it`;
   const look = b.lastLook(batch);
-  if (b.config.get('pr.status') && !blindSince(b, batch)) {
+  if (status) {
     const seen = toolLook(batch);
     if (!seen || seen.n < sinceN) return null;
+    // a status the last visit met already brings no agent: only a change of it, or his answer to the question of this pull request, does
+    const met = last ? [...batch.looks].reverse().find((l) => l.tool && l.n < sinceN) : null;
+    const answered = [...b.questions.values()].some((q) => q.remark?.batch === batch.id && q.answer && q.answer.n > sinceN);
+    if (met && sameLook(met, seen) && !answered) return null;
     if (seen.gates === 'red') return 'a gate is red';
     if (seen.remarks.some((u) => !b.remarkFiled(u))) return 'a remark is not filed yet';
     if (seen.mergeable && seen.gates === 'green' && !b.ownerMerges(batch) && !b.standsOn(batch) && !b.batchHold(batch)) return 'it can be merged';
