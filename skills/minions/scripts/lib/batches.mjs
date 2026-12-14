@@ -34,7 +34,7 @@ import { runnerOf, refuseWorkflowsOff, stopAgentTree, reconcileAgents, lingering
 import { SCRIPT } from './context.mjs';
 import { gatesAfter } from './gates.mjs';
 import { CHANGELOG, parseChangelog, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
-import { Refusal, UsageError, LockHeld, dirLock, slug, cut, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
+import { Refusal, UsageError, LockHeld, dirLock, slug, cut, cutTail, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
 import { siftFindings, readFiled } from './sift.mjs';
 import { reachedRequirements } from './requirements.mjs';
 import { branchName, workName, tellsOfBoard, servesOf, servesBatch, landingMessage, rebasedPairs, oldSubjectCards } from './traces.mjs';
@@ -2178,7 +2178,7 @@ function mergeChecked(ctx, batch, { repoDir, tip, reported, target }) {
     backToBranch(wt, batch.branch);
     ctx.append([{ do: 'batch.fail', batch: batch.id, kind: v.red.kind, detail: v.red.detail ?? v.red.text, run: v.red.run.id }]);
     const out = [`B${batch.no} back to you: ${v.red.text}; ${target} was not touched`];
-    if (v.red.run.tail) out.push(cut(v.red.run.tail, 1500));
+    if (v.red.run.tail) out.push(cutTail(v.red.run.tail, 1500));
     if (v.red.run.no) out.push(`full output: ${ctx.cmd(`log R${v.red.run.no}`)}`);
     out.push(...known);
     return { answer: { lines: out, batch: ctx.board().batches.get(batch.id), back: true } };
@@ -3037,7 +3037,7 @@ function landPrSteps(ctx, batch, { repoDir, auto, named, away }, lines) {
     if (v.red) {
       ctx.append([{ do: 'batch.fail', batch: batch.id, kind: v.red.kind, detail: v.red.detail ?? v.red.text, run: v.red.run.id, commit }]);
       const out = [...lines, `B${batch.no} back to you: ${t.name} holds its work at ${short(commit)}, ${green ? 'on a target that moved since the check' : 'merged before the tool checked it'}, and there ${v.red.text}: fix it on your branch, commit, report again`];
-      if (v.red.run.tail) out.push(cut(v.red.run.tail, 1500));
+      if (v.red.run.tail) out.push(cutTail(v.red.run.tail, 1500));
       if (v.red.run.no) out.push(`full output: ${ctx.cmd(`log R${v.red.run.no}`)}`);
       return { lines: out, batch: ctx.board().batches.get(batch.id), back: true };
     }
@@ -3170,7 +3170,7 @@ function landHereBatch(ctx, batch, { repoDir, auto }) {
   if (v.red) {
     ctx.append([{ do: 'batch.fail', batch: batch.id, kind: v.red.kind, detail: v.red.detail ?? v.red.text, run: v.red.run.id }]);
     const lines = [];
-    if (v.red.run.tail) lines.push(cut(v.red.run.tail, 1500));
+    if (v.red.run.tail) lines.push(cutTail(v.red.run.tail, 1500));
     // the answer comes last: a check's output can print another batch's commands
     lines.push(`B${batch.no} back to you: ${v.red.text}; nothing was reset (the work is in place)`);
     return { lines, batch: ctx.board().batches.get(batch.id), back: true };
@@ -3218,7 +3218,7 @@ function landPlain(ctx, batch, { auto }) {
   if (v.red) {
     ctx.append([{ do: 'batch.fail', batch: batch.id, kind: v.red.kind, detail: v.red.detail ?? v.red.text, run: v.red.run.id }]);
     // the answer comes last: a check's output can print another batch's commands
-    return { lines: [...(v.red.run.tail ? [cut(v.red.run.tail, 1500)] : []), `B${batch.no} back to you: ${v.red.text}`], batch: ctx.board().batches.get(batch.id), back: true };
+    return { lines: [...(v.red.run.tail ? [cutTail(v.red.run.tail, 1500)] : []), `B${batch.no} back to you: ${v.red.text}`], batch: ctx.board().batches.get(batch.id), back: true };
   }
   return finishGreen(ctx, batch, { commit: null, v, auto, repoDir: null, prot: { items: [], lines: 0 } });
 }

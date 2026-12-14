@@ -16,7 +16,7 @@ import { testLines, testsJson, namedText as namedTestsText, namedOutcomes, named
 import { knownRedLines, sweptProbes } from './gates.mjs';
 import { whenText } from './config.mjs';
 import { runProbe, runWaitingProbes } from './probes.mjs';
-import { cut, short, secs, pidAlive, nowIso, Refusal, UsageError, plural, lineDiff, localDay } from './util.mjs';
+import { cut, cutTail, short, secs, pidAlive, nowIso, Refusal, UsageError, plural, lineDiff, localDay } from './util.mjs';
 import { byRank, builtToEarlier, blockerText, agreedText, isProposal, carriedText, cardsPhrase, guardText, ownTested, changeParts, changeAgreed } from './state.mjs';
 
 const DIFF_LINES = 40;
@@ -797,7 +797,7 @@ export function cmdShow(ctx) {
         const r = b.runs.get(x.lastBack.run);
         if (r?.tail) {
           out.push('tail:');
-          out.push(cut(r.tail, 1200));
+          out.push(cutTail(r.tail, 1200));
         }
       }
       for (const r of b.batchReviews(x)) out.push(`V${r.no} round ${r.round} by ${r.reviewer}: ${r.verdict ? r.verdict.verdict : 'open'}`);
