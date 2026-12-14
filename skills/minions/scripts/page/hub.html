@@ -1335,6 +1335,7 @@ a.chip.bd { color: var(--gold); border-color: rgba(248,215,148,.25); }
 .stands .line { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; }
 .stands .stale { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12.5px; color: var(--amber); overflow-wrap: anywhere; }
 .stands .stale code { font: 500 12px var(--mono); color: var(--gold); }
+.stands .res { font-size: 12.5px; color: var(--gray); overflow-wrap: anywhere; }
 .nopatterns { margin-bottom: 18px; padding: 18px; border: 1px solid var(--lit); border-radius: 14px; background: var(--panel); }
 .nopatterns code { font: 500 12.5px var(--mono); color: var(--gold); overflow-wrap: anywhere; }
 
@@ -1814,13 +1815,16 @@ function boardCard(b) {
   return '<li><a class="board" href="#/b/' + encodeURIComponent(b.key) + '" data-key="' + esc(b.key) + '"><div class="h"><b>' + esc(b.name) + '</b>' + (b.waiting ? '<span class="w" title="Waits on you">' + b.waiting + '</span>' : '') + '</div>' +
     (b.goal ? '<p class="goal" title="' + esc(b.goal) + '">' + esc(b.goal) + '</p>' : '') + '<p class="cols">' + cols + '</p>' + on + lead + '<p class="root" title="' + esc(b.root) + '">' + esc(b.root) + '</p></a></li>';
 }
+function resourcesHtml(list) {
+  return (list || []).map((r) => '<p class="res" title="' + esc(r.what) + '">' + esc(r.line) + '</p>').join('');
+}
 function boardsHtml() {
   const d = S.data;
   if (!d) return S.err ? '<p class="none">The hub did not answer: ' + esc(S.err) + '</p>' : '<p class="muted">Loading the boards…</p>';
   let h = '';
   if (d.machine) {
     const m = d.machine;
-    h += '<section class="stands" aria-label="What the work stands on"><p class="line"><span class="lamp ' + (m.on === 'nothing' ? 'idle' : 'on') + '"></span><span>' + esc(m.head) + '</span></p>' +
+    h += '<section class="stands" aria-label="What the work stands on"><p class="line"><span class="lamp ' + (m.on === 'nothing' ? 'idle' : 'on') + '"></span><span>' + esc(m.head) + '</span></p>' + resourcesHtml(d.resources) +
       (m.stale.length ? '<ul class="stale">' + m.stale.map((x) => '<li>' + esc(x.boardName) + ': ' + esc(x.text) + ' → <code>' + esc(x.move) + '</code></li>').join('') + '</ul>' : '') + '</section>';
   }
   if (!d.patterns.length) h += '<div class="nopatterns"><p>The hub looks for boards in no folder yet. Tell it where, on this machine:</p><p style="margin-top:8px"><code>minions hub find add "~/repos/*/*"</code></p></div>';
