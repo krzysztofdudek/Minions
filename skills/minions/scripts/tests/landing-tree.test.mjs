@@ -109,7 +109,7 @@ test('a test a criterion of the batch\'s cards names by its exact name stands on
   e.ok(['add', 'credit note line', '--from', '3', '--c', '[run] test: a credit note cancels the line', '--c', '[run] test: a credit note keeps the tax', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '4']));
   const named = "import { test } from 'node:test';\ntest('a credit note cancels the line', () => {});\ntest('a credit note keeps the tax', () => {});\n";
-  write(wt, 'tests/credit.test.mjs', named + "test('a credit note is printed', () => {});\n", 'credit note line and its tests');
+  write(wt, 'tests/credit.test.mjs', named + "\ntest('a credit note is printed', () => {});\n", 'credit note line and its tests');
   const before = e.events().length;
   const extra = report(e, 'B1', wt, { cards: { 4: 'done' } });
   assert.equal(extra.code, 1, extra.all);
