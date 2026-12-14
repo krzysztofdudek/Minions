@@ -126,7 +126,7 @@ Anyone. Reads back from the record what a sentence of the owner put on the board
 
 #### `watch`
 
-Console (whoever leads the board, such as a product's lead thread); `react` takes his words. The one watch of the board, run by the console in the background: it ends when something new stands and prints each once on this machine, with the reaction he agreed for it on this board. The events: `owner` (each item that waits on him, as `owner --wait` prints it), `stuck` (a card reported stuck, or a batch with no sign of work for `stale` minutes), `red` (a gate red on the target), `board` (a card another board reported on) and `delivery` (the remote not answering, a push failed or refused, a CI red or that cannot be followed). Under each it prints which reaction he agreed, in the tool's words `the lead acts on it alone` or `the lead tells the owner`, where "the lead" is you, the console; with nothing agreed, tell him and ask which from now on. Acting alone: on `owner`, relay the item; on `stuck`, the moves of Driving by hand (an answer to the stuck question, a takeover); on `red`, read the run (`log R<n>`) and file a defect under a tag on the engine's list (with the list empty, a fix for a red check is taken all the same); on `board`, read the card it names and act on it as on any card; on `delivery`, read `health push`, settle the remote or the refused push when you can, else tell him, and file a defect for a red CI. Telling him: one message, as Asking the owner, in the core, says. One per machine: a newer watch replaces an older one, which ends saying so. In T3 Code, pass the background task's id to `t3_background_wait`.
+Console (whoever leads the board, such as a product's lead thread); `react` takes his words. The one watch of the board, run by the console in the background: it ends when something new stands and prints each once on this machine, with the reaction he agreed for it on this board. The events: `owner` (each item that waits on him, as `owner --wait` prints it), `stuck` (a card reported stuck, or a batch with no sign of work for `stale` minutes), `red` (a gate red on the target), `board` (a card another board reported on) and `delivery` (the remote not answering, a push failed or refused, a CI red or that cannot be followed). Under each it prints which reaction he agreed, in the tool's words `the lead acts on it alone` or `the lead tells the owner`, where "the lead" is you, the console; with nothing agreed, tell him and ask which from now on. Acting alone: on `owner`, relay the item; on `stuck`, the moves of Driving by hand (an answer to the stuck question, a takeover); on `red`, read the run (`log R<n>`): the tool has filed the defect for it already (a fix for a check red on the target, in the core's model), so see that it is worked rather than filing another; on `board`, read the card it names and act on it as on any card; on `delivery`, read `health push`, settle the remote or the refused push when you can, else tell him, and file a defect for a red CI. Telling him: one message, as Asking the owner, in the core, says. One per machine: a newer watch replaces an older one, which ends saying so. In T3 Code, pass the background task's id to `t3_background_wait`.
 
 ```
 minions watch [--for <minutes>]
@@ -342,7 +342,7 @@ Console; his words where [Who puts a card away](#who-puts-a-card-away) says. The
 
 #### `move`
 
-Console. Moves a card in the whole order, which the engine works from the top. The two cards may stand in different columns. A card in work, landed, done, dropped or a delivered requirement is refused. The answer gives the card's new place. Use it when he says which work comes first.
+Console. Moves a card in the whole order, which the engine works from the top. The two cards may stand in different columns. A card in work, landed, done, dropped or a delivered requirement is refused. The answer gives the card's new place. Use it when he says which work comes first; it needs no words of his.
 
 `minions move <card> --top | --bottom | --before <card> | --after <card>`
 
@@ -789,7 +789,7 @@ Console. Opens a batch of ready cards and prints the prompt that raises its work
 - `--here`: no branch and no worktree; the work happens in the target checkout, from its current HEAD.
 - `--bring`: no branch and no worktree of the tool's. The worker works in a checkout its platform made (such as a T3 thread) and the first `minions brief` there adopts it.
 - `--carrier <thread id or label>`: who carries the batch by hand. The engine leaves the batch to that carrier.
-- `--force`: opens the batch although an open batch already holds the area, and past the `wip`, stack depth and review debt limits. Use it only when you know the two batches touch different files; never only to get past a limit: wait, or ask him to change the setting.
+- `--force`: opens the batch although an open batch already holds the area, and past `wip`, `pr.depth` and the review debt limit (an area's debt over twice `checkpoint.cards` or `checkpoint.lines`). Use it only when you know the two batches touch different files; never only to get past a limit: wait, or ask him to change the setting.
 
 Common refusals and the next move:
 
