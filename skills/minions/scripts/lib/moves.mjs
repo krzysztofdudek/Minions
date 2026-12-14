@@ -24,7 +24,7 @@ import { keepable } from './changes.mjs';
 export function proposals(b, { every = false, lacks = () => [] } = {}) {
   const max = b.config.get('batch.max');
   const slots = b.dispatchSlots();
-  const cards = b.cardsIn('ready').filter((c) => b.inEngineTags(c) && !b.dispatchBlockers(c).length && !b.unshaped(c) && !b.needsRepro(c));
+  const cards = b.cardsIn('ready').filter((c) => !c.carried && b.inEngineTags(c) && !b.dispatchBlockers(c).length && !b.unshaped(c) && !b.needsRepro(c));
   const groups = new Map();
   for (const c of cards.sort(byRank)) {
     const area = c.area ?? null;

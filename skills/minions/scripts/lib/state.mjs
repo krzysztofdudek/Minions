@@ -962,6 +962,12 @@ export class Board {
     return this.travellingOn(card).filter((ch) => !ch.inForce).map((ch) => ({ ch, part: partOn(ch, card), agreed: changeAgreed(this, ch), ...changeCards(this, ch) }));
   }
 
+  // the cutting of an agreed change on its way is done already, and the requirement's own cut command resolves to that change: its wait is on the cards of the change that have not landed
+  cutChangesOn(card) {
+    if (card.kind !== 'requirement' || card.criteria.length) return [];
+    return this.onItsWay(card).filter((w) => w.agreed && w.ch.cut);
+  }
+
   // the cards that build a change to a requirement's text still on its way are not cards of the text in force
   buildingCards(card) {
     return new Set(this.travellingOn(card).filter((ch) => !ch.inForce && partOn(ch, card).what !== 'new').flatMap((ch) => ch.cards));
@@ -2642,6 +2648,28 @@ function readsReleaseNotes(probe) {
 export function carriedText(card) {
   const x = card.carried;
   return x ? `carried outside a batch by ${x.carrier}${x.progress ? `, progress in ${x.progress}` : ''}` : null;
+}
+
+// a card an open batch holds while someone carries it outside one: the record took both, each on a check made before the other was written
+export function twoCarriers(b, card) {
+  return card.carried && b.inOpenBatch(card) ? { batch: b.batchOf(card), carrier: card.carried.carrier } : null;
+}
+
+export function twoCarriersText(b, card) {
+  const x = twoCarriers(b, card);
+  return x ? `card ${card.no} has two carriers: B${x.batch.no} and ${x.carrier} outside a batch` : null;
+}
+
+// a check made on a board read up to event n does not see what another process wrote since: a card carried or given to a batch after that read
+export function takenSince(events, n, ids) {
+  const want = new Set(ids);
+  const out = [];
+  for (const e of events) {
+    if (e.n <= n) continue;
+    if (e.do === 'card.carry' && !e.off && want.has(e.card)) out.push({ card: e.card, carrier: e.carrier });
+    else if (e.do === 'batch.open') for (const id of e.cards ?? []) if (want.has(id)) out.push({ card: id, batch: e.no });
+  }
+  return out;
 }
 
 export function blockerText(x) {

@@ -200,8 +200,10 @@ export class Ctx {
       `do: ask him: ${this.cmd('ask "<one question>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks <cards>')}; a worker reports the card "stuck" with the question. A proof or a test that needs a board makes its own: ${this.m} init "<goal>" --words "…" --root <a new temporary folder>, and the same --root on every command`);
   }
 
-  append(items, who) {
-    const evs = append(this.root, who ?? this.who, Array.isArray(items) ? items : [items], this.env);
+  // check sees the record as it stands under its lock, so that what another process wrote since this board was read can still refuse the write
+  append(items, who, { check } = {}) {
+    const list = Array.isArray(items) ? items : [items];
+    const evs = check ? appendWith(this.root, who ?? this.who, (events) => (check(events), list), this.env) : append(this.root, who ?? this.who, list, this.env);
     this.invalidate();
     if (evs.length) this.wrote = true;
     return evs;
