@@ -86,10 +86,10 @@ test('a list of skip markers: a marker that starts with a word character must be
   assert.match(e.ok(['health']), /protection changes: 2/);
 }));
 
-test('the board\'s lists are set by the owner: a path that leaves the repository, or names a folder, is refused; a list set to none is cleared', withEnv({}, (e) => {
+test('the board\'s lists are set by the session that leads the board: a path that leaves the repository, or names a folder, is refused; a list set to none is cleared', withEnv({}, (e) => {
   setup(e);
-  const bare = e.run(['set', 'protect.paths', '.gitlab-ci.yml']);
-  assert.equal(bare.code, 1, 'a list needs the owner\'s words');
+  const bare = e.run(['set', 'protect.paths', '.gitlab-ci.yml', '--by', 'agentA']);
+  assert.equal(bare.code, 1, 'a list is the console\'s');
   for (const bad of ['/tests/**', 'tests/', '../ci.yml']) {
     const r = e.run(['set', 'protect.paths', bad, '--words', 'w']);
     assert.equal(r.code, 1, bad);

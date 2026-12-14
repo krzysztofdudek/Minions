@@ -99,8 +99,8 @@ test('a doubt goes to the lead, who asks the owner; the flag stays open until he
   assert.match(lb, /doubts a change to what protects, B1: deleted test lines: tests\/a\.test\.mjs \(-3 \+0\)/);
   assert.match(lb, /keep the change, or file the card that restores what protected/);
   assert.match(lb, /^minions lead L1 --asked <Q> --note /m);
-  assert.match(e.run(['lead', 'L1', '--note', 'x']).err, /closes when the owner is asked/);
-  assert.match(e.run(['lead', 'L1', '--left', '--note', 'x']).err, /closes only with the owner's question/);
+  assert.match(e.run(['lead', 'L1', '--note', 'x']).err, /closes when it is asked, --asked <Q>/);
+  assert.match(e.run(['lead', 'L1', '--left', '--note', 'x']).err, /closes only with its question: --asked <Q>/);
   e.ok(['ask', 'Three checks of the import were removed without a reason: keep that?', '--context', 'Some checks that guard the import were taken out while other work was done.', '--option', 'keep the change => the checks stay out', '--option', 'restore them => a card puts the checks back', '--recommend', '2', '--because', 'nothing asked for their removal', '--meanwhile', '1', '--act', '2 restore B1']);
   assert.match(e.ok(['lead', 'L1', '--asked', 'Q1', '--note', 'his checks']), /^L1 closed: asked the owner as Q1; the flag stays open until he answers · his checks$/m);
   assert.equal(health(e).value, 1);

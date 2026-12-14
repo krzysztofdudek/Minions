@@ -302,7 +302,7 @@ test('the lead closes a drift entry with what became of it: left by a ruling tha
   assert.match(brief, /drift entry 1 of 2\): "A page changed: keep it\?"/);
   assert.match(brief, /- leave it and record why: minions lead L1 --left --note/);
   assert.match(brief, /- file the fix as a card: minions add /);
-  assert.match(brief, /- ask the owner, only when the drift goes against words of his that the record holds .* or changes what he sees or gets: minions ask "A page changed: keep it\?" .*--nothing-waits/);
+  assert.match(brief, /- ask the lead, who asks the owner, only when the drift goes against words of his that the record holds .* or changes what he sees or gets: minions ask "A page changed: keep it\?" .*--nothing-waits/);
   assert.match(brief, /^minions lead L1 --left\|--card <n>\|--asked <Q> --note /m);
   const before = e.events().length;
   assert.match(e.run(['lead', 'L1', '--note', 'fine']).err, /closes with what became of it/);

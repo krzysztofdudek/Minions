@@ -784,6 +784,25 @@ export function yesterday(e) {
   }
 }
 
+// no agent files a requirement any more, so a finding's proposal stands only in an older record: this makes the added card <no> the one such a record holds
+export function olderRecordCard(e, no, fields) {
+  const dir = path.join(e.dir, '.minions', 'events');
+  for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.jsonl'))) {
+    const file = path.join(dir, f);
+    const text = fs.readFileSync(file, 'utf8');
+    const next = text.split('\n').map((l) => {
+      if (!l.trim()) return l;
+      const x = JSON.parse(l);
+      return x.do === 'card.add' && x.no === no ? JSON.stringify({ ...x, ...fields }) : l;
+    }).join('\n');
+    if (next === text) continue;
+    const was = fs.statSync(file).mtimeMs;
+    fs.writeFileSync(file, next);
+    const at = new Date(Math.max(Date.now(), was + 1000));
+    fs.utimesSync(file, at, at);
+  }
+}
+
 export function pagePiece(source, name) {
   const lines = source.split('\n');
   const heads = [`function ${name}(`, `async function ${name}(`, `const ${name} = `, `let ${name} = `, `${name} = `];

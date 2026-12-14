@@ -197,9 +197,9 @@ test('server: the engine switch is the one act the page makes, and every other a
   }
 }));
 
-test('runner: preset is the owner\'s and writes the template; runner test starts it and shows its reply; an empty model drops its option', withEnv({}, async (e) => {
+test('runner: preset is the console\'s and writes the template; runner test starts it and shows its reply; an empty model drops its option', withEnv({}, async (e) => {
   e.ok(['init', 'g', '--words', 'go']);
-  assert.equal(e.run(['runner', 'preset', 't3']).code, 1);
+  assert.equal(e.run(['runner', 'preset', 't3', '--by', 'agentA']).code, 1);
   const out = e.ok(['runner', 'preset', 't3', '--role', 'lead', '--words', 'use t3']);
   assert.match(out, /runner t3 set for lead: minions _t3-thread \{repo\} .* · usage none · output t3-json · session remote$/m);
   assert.equal(e.json(['config'])['runner.lead.usage'], 'none');
@@ -325,9 +325,9 @@ test('server: serve --drive beside a server that runs turns its engine on, says 
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   const { child, url } = await startServer(e);
   try {
-    const noWords = e.run(['serve', '--drive']);
+    const noWords = e.run(['serve', '--drive', '--by', 'agentA']);
     assert.equal(noWords.code, 1);
-    assert.match(noWords.err, /turning the engine on is the owner's/);
+    assert.match(noWords.err, /turning the engine on is the console's: this call comes from agentA/);
     assert.equal(e.events().filter((x) => x.do === 'engine').length, 0);
     assert.equal(e.ok(['serve', '--drive', '--words', 'drive it']).trim(), `a server runs already for this record: ${url}; the engine is on now`);
     assert.deepEqual(e.events().filter((x) => x.do === 'engine').map((x) => [x.on, x.words]), [[true, 'drive it']]);

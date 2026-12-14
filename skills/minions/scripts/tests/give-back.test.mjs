@@ -34,7 +34,7 @@ test('once the owner has taken it, an agent cannot hand it back; his own words c
   e.ok(['accept', '1', '--words', 'I take it']);
   const taken = e.run(['edit', '1', '--for', 'agents', '--by', 'agentA']);
   assert.equal(taken.code, 1);
-  assert.match(taken.err, /on an accepted card, making card 1 work for an agent is the owner's: it needs his exact words/);
+  assert.match(taken.err, /on an accepted card, making card 1 work for an agent is the console's: this call comes from agentA, not the session that leads the board; nothing is recorded/);
   assert.equal(e.json(['show', '1']).column, 'owner');
   e.ok(['edit', '1', '--for', 'agents', '--words', 'give it to them']);
   assert.equal(e.json(['show', '1']).column, 'ready');

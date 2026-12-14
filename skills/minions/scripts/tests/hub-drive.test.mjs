@@ -121,7 +121,7 @@ test('a shared board names the machine that drives it; an engine on another mach
   e.ok(['add', '--tag', 'feature:work', 'shared work', '--c', 'works', '--area', 'a', '--words', 'w'], at(one));
 
   const away = e.ok(['_engine', '--once'], at(two));
-  assert.match(away, /the engine of this shared board runs on one: this machine does not drive it; the owner's words move it here/);
+  assert.match(away, /the engine of this shared board runs on one: this machine does not drive it; the session that leads the board moves it here \(engine on\)/);
   assert.deepEqual(eventsOf(dir).filter((x) => x.do === 'batch.open' || x.do === 'agent.start'), []);
   assert.equal(e.json(['board'], at(two)).board.engine.why, 'it runs on one');
 

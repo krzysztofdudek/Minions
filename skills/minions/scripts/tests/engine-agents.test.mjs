@@ -81,10 +81,10 @@ test('engine: when the wrapper around an agent dies, what is left of the agent i
   assert.match(t, /A1 ended: lost/);
   assert.match(t, /A2 worker w1 started on B1/);
   await until('the first agent is gone', () => !pidAlive(first));
-  const r = e.run(['stop', 'A2']);
+  const r = e.run(['stop', 'A2', '--by', 'agentA']);
   assert.equal(r.code, 1);
-  assert.match(r.err, /stopping A2 is the owner's/);
-  assert.match(e.ok(['stop', 'A2', '--words', 'stop it']), /A2 stopped: B1 goes to its next attempt/);
+  assert.match(r.err, /stopping A2 is the console's: this call comes from agentA/);
+  assert.match(e.ok(['stop', 'A2']), /A2 stopped: B1 goes to its next attempt/);
   assert.equal(of(e, 'agent.end').pop().state, 'lost');
   for (const p of fs.readFileSync(pids, 'utf8').trim().split('\n').map(Number)) {
     await until(`agent ${p} is gone`, () => !pidAlive(p));

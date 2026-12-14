@@ -223,7 +223,7 @@ test('an agent cannot make an accepted card wait after a card in ideas', withEnv
   e.ok(['add', '--tag', 'feature:work', 'checkout', '--c', '[see] it pays', '--words', 'build the checkout']);
   e.ok(['add', '--plain', 'The owner would lose time.', 'a wish', '--c', '[see] it is there']);
   assert.equal(e.json(['show', '2']).column, 'ideas');
-  assert.equal(e.run(['edit', '1', '--after', '2']).code, 1);
+  assert.equal(e.run(['edit', '1', '--after', '2', '--by', 'agentA']).code, 1);
   assert.equal(e.json(['show', '1']).column, 'ready');
   e.ok(['edit', '1', '--after', '2', '--words', 'wait for the wish']);
 }));

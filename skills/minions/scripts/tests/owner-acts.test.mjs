@@ -38,7 +38,11 @@ test('an act with the owner\'s words is refused from a worker\'s checkout or env
   refused(e, [...ADD, '--by', 'lead'], { env: { MINIONS_BY: 'w1' } }, 'w1');
   const writer = e.events()[0].id.split('.')[0];
   refused(e, ADD, { env: { MINIONS_AGENT: `${writer}-A7`, MINIONS_BY: 'lead', MINIONS_ROOT: e.dir }, cwd: elsewhere }, 'A7');
-  refused(e, ['accept', '1'], { cwd: wt }, 'w1');
+  const count = e.events().length;
+  const accept = e.run(['accept', '1'], { cwd: wt });
+  assert.equal(accept.code, 1);
+  assert.match(accept.err, /^minions: accepting cards is the console's: this call comes from w1, an agent of this board, .*; nothing is recorded$/m);
+  assert.equal(e.events().length, count, 'nothing is recorded');
   refused(e, ['engine', 'on', '--words', 'drive'], { cwd: wt }, 'w1');
   refused(e, ['dispatch', '1', '--words', 'w'], { cwd: wt }, 'w1');
 

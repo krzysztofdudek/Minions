@@ -185,7 +185,7 @@ test('an idea with no agreed requirement behind it is held at filing, and the ow
   assert.match(waiting(5).cmd, /accept 5 --words/, 'a backed idea keeps its accept');
 }));
 
-test('his own task and work that is shown or recorded pass the door, and making an accepted card his own or shown takes his words', withEnv({}, (e) => {
+test('his own task and work that is shown or recorded pass the door, and making an accepted card his own or shown is the console\'s, refused to anyone else', withEnv({}, (e) => {
   tree(e);
   owner(e, ['add', 'call the supplier', '--for', 'owner', '--plain', 'Zadzwoń.']);
   assert.equal(column(e, 4), 'owner');
@@ -194,9 +194,10 @@ test('his own task and work that is shown or recorded pass the door, and making 
   owner(e, ['add', 'a note of prices', '--result', 'record', '--c', '[see] written', '--plain', 'Notatka.']);
   assert.equal(column(e, 6), 'ready');
   owner(e, ['add', 'print the footer', '--from', '3', '--c', '[see] the footer prints', '--plain', 'A footer.']);
-  assert.match(e.run(['edit', '7', '--result', 'show']).all, /changing where the result of card 7 goes.*needs his exact words|is the owner's/s);
-  assert.match(e.run(['edit', '7', '--for', 'owner']).all, /making card 7 the owner's own task.*needs his exact words|is the owner's/s);
-  assert.match(owner(e, ['edit', '7', '--result', 'show']), /^7 edited: result, on/m);
+  assert.match(e.run(['edit', '7', '--result', 'show', '--by', 'agentA']).all, /changing where the result of card 7 goes is the console's: this call comes from agentA/);
+  assert.match(e.run(['edit', '7', '--for', 'owner', '--by', 'agentA']).all, /making card 7 the owner's own task is the console's: this call comes from agentA/);
+  assert.match(e.ok(['edit', '7', '--result', 'show']), /^7 edited: result, on/m);
+  assert.deepEqual([e.events().at(-1).by, e.events().at(-1).words], ['lead', undefined]);
 }));
 
 test('a board with no tree refuses nothing until the owner answers its first item, which appears once it holds work; next and the page say its work cannot be traced; a board he takes out stays out', withEnv({}, (e) => {

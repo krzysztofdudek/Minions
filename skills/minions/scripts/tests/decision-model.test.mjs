@@ -119,8 +119,8 @@ test('turned on, the decision model\'s answers create, close and change no work:
 test('its answers show as sifted, never as seen or failed, and each call is recorded with its token count', withEnv({}, (e) => {
   const cmd = model(e);
   const { reported, change, source } = story(e, cmd);
-  assert.match(reported, /^sifted, card 4: it may fall under X1 \(0\.90\), "printing receipts on paper" \(1,005 tokens; not proof: it creates, closes and changes nothing; the lead or the owner decides\)$/m);
-  assert.match(reported, /^sifted, card 5: its quote may not cover it \(0\.83\); it may fall under X1 \(0\.90\)/m);
+  assert.match(reported, /^sifted, card 4: its quote may not cover it \(0\.83\); it may fall under X1 \(0\.90\), "printing receipts on paper" \(1,005 tokens; not proof: it creates, closes and changes nothing; the lead or the owner decides\)$/m);
+  assert.match(reported, /^sifted, card 5: it may fall under X1 \(0\.90\), "printing receipts on paper" \(1,005 tokens; not proof: it creates, closes and changes nothing; the lead or the owner decides\)$/m);
   assert.match(reported, /^sifted, card 6: its quote may not cover it \(0\.83\); it may fall under X1 \(0\.90\), "printing receipts on paper" \(1,005 tokens; not proof: it creates, closes and changes nothing; the lead or the owner decides\)$/m);
   assert.match(change, /^sifted, C1: it contradicts criterion 1 of requirement 2 \(0\.70\); of 1 criterion and rule it was asked about, the rest are unrelated \(2,010 tokens; not proof/m);
   assert.match(source, /^sifted, doc:sales: line 1 under requirement 1 \(0\.66\), line 2 under requirement 1 \(0\.66\) \(1,005 tokens/m);
@@ -160,7 +160,8 @@ test('a reviewer\'s findings are sifted as a worker\'s are, and stay where the r
     { done: ['[see] it is settled'], title: 'a receipt could be faxed', plain: PLAIN, why: 'some shops ask', blocks: false, about: 3, kind: 'requirement', beyond: true },
   ] }));
   const out = e.ok(['verdict', label, '--code', codeOf(d)]);
-  assert.match(out, /^7 proposed as a requirement under requirement 1/m);
+  assert.match(out, /^V\d+ findings: .*1 card filed \(7\)$/m);
+  assert.equal(e.json(['show', '7']).kind, 'task', 'a review files no requirement');
   assert.match(out, /^sifted, card 7: it may fall under X1 \(0\.90\), "printing receipts on paper" \(1,005 tokens; not proof/m);
   assert.equal(e.json(['show', '7']).column, 'ideas', 'the proposal stands, not closed under X1');
   assert.equal(e.json(['show', 'X1']).knocks, 0);

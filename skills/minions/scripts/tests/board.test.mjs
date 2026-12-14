@@ -57,27 +57,14 @@ test('init, bulk add, acceptance by each rule and intake, add --done', withEnv({
   assert.equal(col(e, 1), 'ready');
 }));
 
-test('owner-only changes are refused without words and recorded with them', withEnv({}, (e) => {
+test('his acts are refused without his words and recorded with them; the console\'s acts are refused to any caller but the session that leads the board', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   e.ok(['add', '--plain', 'The owner would lose time.', 'a card']);
   const cases = [
     [['goal', 'other']],
-    [['set', 'intake', 'open']],
-    [['mode', 'fast']],
-    [['set', 'review.critical', 'none']],
-    [['tag', 'rel', '--c', '[owner] it ships']],
-    [['accept', '1']],
-    [['set', 'runner.worker.cmd', 'x']],
-    [['set', 'budget.agents.day', '4']],
-    [['engine', 'on']],
     [['tick', '1']],
     [['return', '1']],
-    [['set', 'checks.fast.cmd', 'node -e 0']],
-    [['set', 'land.probes', 'batch']],
-    [['set', 'models.worker.standard', 'any']],
-    [['decide', 'never push', '--boundary']],
-    [['tag', 'rel', '--park']],
     [['close']],
   ];
   for (const [args] of cases) {
@@ -85,6 +72,17 @@ test('owner-only changes are refused without words and recorded with them', with
     assert.equal(r.code, 1, args.join(' '));
     assert.match(r.err, /it needs his exact words\ntry: .*--words "<the owner's exact words>"/, args.join(' '));
   }
+  const consoleCases = [
+    ['set', 'intake', 'open'], ['mode', 'fast'], ['set', 'review.critical', 'none'], ['tag', 'rel', '--c', '[owner] it ships'], ['accept', '1'], ['set', 'runner.worker.cmd', 'x'], ['set', 'budget.agents.day', '4'],
+    ['engine', 'on'], ['set', 'checks.fast.cmd', 'node -e 0'], ['set', 'land.probes', 'batch'], ['set', 'models.worker.standard', 'any'], ['decide', 'never push', '--boundary'], ['tag', 'rel', '--park'],
+  ];
+  const quiet = e.events().length;
+  for (const args of consoleCases) {
+    const r = e.run([...args, '--by', 'agentA']);
+    assert.equal(r.code, 1, args.join(' '));
+    assert.match(r.err, /is the console's: this call comes from agentA, not the session that leads the board; nothing is recorded/, args.join(' '));
+  }
+  assert.equal(e.events().length, quiet);
   assert.equal(e.run(['seen', '--words', 'seen']).code, 2);
   const other = path.join(e.base, 'other');
   fs.mkdirSync(other);
@@ -94,11 +92,11 @@ test('owner-only changes are refused without words and recorded with them', with
   assert.ok(!fs.existsSync(path.join(other, '.minions')));
   e.ok(['set', 'wip', '2']);
   e.ok(['decide', 'never push', '--scope', 'lead', '--words', 'nie pushuj']);
-  assert.equal(e.run(['decide', 'push is fine', '--replaces', 'D1']).code, 1);
+  assert.equal(e.run(['decide', 'push is fine', '--replaces', 'D1', '--by', 'agentA']).code, 1);
   e.ok(['decide', 'push is fine', '--replaces', 'D1', '--scope', 'lead', '--words', 'ok push']);
   e.ok(['add', '--plain', 'The owner would lose time.', 'with probe', '--kind', 'defect', '--probe', fail]);
-  assert.equal(e.run(['probe', 'retire', 'P1', '--why', 'x']).code, 1);
-  e.ok(['probe', 'retire', 'P1', '--why', 'x', '--words', 'retire it']);
+  assert.equal(e.run(['probe', 'retire', 'P1', '--why', 'x', '--by', 'agentA']).code, 1);
+  e.ok(['probe', 'retire', 'P1', '--why', 'x']);
   e.ok(['goal', 'other', '--words', 'zmien cel']);
   const g = e.events().filter((x) => x.do === 'goal')[0];
   assert.deepEqual([g.by, g.words, g.via], ['owner', 'zmien cel', 'lead']);

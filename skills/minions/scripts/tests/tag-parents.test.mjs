@@ -13,13 +13,13 @@ function board(e) {
   e.ok(['add', 'a', '--c', '[see] ok', '--tag', 'release:2.2.0', '--tag', 'feature:x', '--tag', 'feature:y', '--words', 'w']);
 }
 
-test('a tag is given a parent, moved to another and taken out of the tree, each with the owner\'s words; without them nothing is recorded', withEnv({}, (e) => {
+test('a tag is given a parent, moved to another and taken out of the tree by the console or with the owner\'s words; from anyone else nothing is recorded', withEnv({}, (e) => {
   board(e);
   const before = e.events().length;
-  for (const args of [['tag', 'feature:x', '--parent', 'release:2.2.0'], ['tag', 'feature:x', '--unparent']]) {
+  for (const args of [['tag', 'feature:x', '--parent', 'release:2.2.0', '--by', 'agentA'], ['tag', 'feature:x', '--unparent', '--by', 'agentA']]) {
     const r = e.run(args);
     assert.equal(r.code, 1, args.join(' '));
-    assert.match(r.err, /is the owner's: it needs his exact words/);
+    assert.match(r.err, /is the console's: this call comes from agentA/);
   }
   assert.equal(e.events().length, before);
   assert.equal(parentOf(e, 'feature:x'), null);
@@ -29,7 +29,7 @@ test('a tag is given a parent, moved to another and taken out of the tree, each 
   assert.deepEqual(tagEvents(e).at(-1), { ...tagEvents(e).at(-1), by: 'owner', words: 'x belongs to 2.2.0', tag: 'feature:x', parent: 'release:2.2.0' });
 
   const unchanged = e.events().length;
-  assert.equal(e.run(['tag', 'feature:x', '--parent', 'release:2.3.0']).code, 1);
+  assert.equal(e.run(['tag', 'feature:x', '--parent', 'release:2.3.0', '--by', 'agentA']).code, 1);
   assert.equal(e.events().length, unchanged);
   assert.match(e.ok(['tag', 'feature:x', '--parent', 'release:2.3.0', '--words', 'x moves to 2.3.0']), /^tag feature:x moved from under release:2\.2\.0 to under release:2\.3\.0$/m);
   assert.equal(parentOf(e, 'feature:x'), 'release:2.3.0');

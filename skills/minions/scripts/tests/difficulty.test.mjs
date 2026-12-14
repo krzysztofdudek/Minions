@@ -61,7 +61,7 @@ test('difficulty: a bad found entry records nothing; a bad table entry is refuse
   assert.match(e.run(['report', 'B1'], { cwd: wt }).err, /found entry 1: difficulty is mechanical, ordinary, hard or hardest/);
   assert.equal(e.events().filter((x) => x.do === 'batch.report').length, 0);
   assert.match(e.run(['set', 'agents.worker.hard', 'one two', ...words]).err, /names two models/);
-  assert.equal(e.run(['set', 'agents.worker.hard', 'one']).code, 1);
+  assert.equal(e.run(['set', 'agents.worker.hard', 'one', '--by', 'agentA']).code, 1);
 }));
 
 test('difficulty: a board with only models keys is read by class as before, also after runner preset', withEnv({}, (e) => {

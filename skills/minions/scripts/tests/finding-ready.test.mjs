@@ -60,11 +60,11 @@ test('a found entry or a review finding is filed as a task or a defect unless it
     { beyond: true, kind: 'defect', plain: PLAIN, title: 'a receipt prints twice', why: 'w', criteria: ['[see] one receipt prints'] },
   ];
   const out = e.ok(['report', 'B1', '-'], { cwd: r.wt, input: JSON.stringify(owned) });
-  assert.match(out, /proposed as a requirement under requirement 2/);
+  assert.doesNotMatch(out, /proposed as a requirement/);
   assert.equal(titled(e, 'a receipt shows the shop name').kind, 'task');
   assert.equal(titled(e, 'a total rounds per line').kind, 'task');
   assert.equal(titled(e, 'a total is a cent off').kind, 'defect');
-  assert.equal(titled(e, 'the shop keeps every receipt').kind, 'requirement', 'a filer that names the kind keeps it');
+  assert.equal(titled(e, 'the shop keeps every receipt').kind, 'task', 'an agent files no requirement: one it names is a task that waits for a yes');
   assert.equal(titled(e, 'a receipt prints twice').kind, 'defect');
   for (const t of ['a receipt shows the shop name', 'a total rounds per line', 'a total is a cent off', 'the shop keeps every receipt', 'a receipt prints twice']) {
     assert.ok(checksOf(e, t).some((by) => ['run', 'see'].includes(by)), `${t} carries a run or see criterion`);

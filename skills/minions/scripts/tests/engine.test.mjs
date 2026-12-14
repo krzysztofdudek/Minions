@@ -195,7 +195,7 @@ test('engine: a reviewer in the engine\'s own session gets its code only in the 
 test('engine: with runner.reviewer.session remote the prompt carries --code and --root, and a reviewer with none of the engine\'s environment hands in its verdict with them', withEnv({ plain: true }, async (e) => {
   setup(e);
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'remote.mjs', REMOTE), '--words', 'use the script']);
-  assert.equal(e.run(['set', 'runner.reviewer.session', 'remote']).code, 1);
+  assert.equal(e.run(['set', 'runner.reviewer.session', 'remote', '--by', 'agentA']).code, 1);
   assert.equal(e.run(['set', 'runner.reviewer.session', 'elsewhere', '--words', 'w']).code, 1);
   e.ok(['set', 'runner.reviewer.session', 'remote', '--words', 'the reviewer runs in another session']);
   assert.match(e.ok(['runner']), /reviewer: .* · session remote/);
@@ -389,10 +389,7 @@ test('engine: a stuck call whose question was answered before its lead starts is
   assert.equal(e.json(['show', 'L1']).state, 'closed');
 }));
 
-const POINTS_AT_OWNER = `${HEAD}const asked = m('ask', 'Which database should the app use, postgres or sqlite?', '--context', 'The card does not say which one the owner wants.', '--option', 'postgres => the server database', '--option', 'sqlite => a file next to the app', '--recommend', '2', '--because', 'the app runs on one machine', '--meanwhile', '1');
-const no = asked.stdout.match(/^Q(\\d+) asked/m)[1];
-m('answer', 'Q1', 'asked the owner: Q' + no);
-m('lead', label, '--made', 'Q' + no, '--note', 'only the owner knows which database');
+const POINTS_AT_OWNER = `${HEAD}m('lead', label, '--waits', '--note', 'only the owner knows which database');
 `;
 
 const STUCK_THEN_SEES = `${HEAD}const once = path.join(process.env.MINIONS_ROOT, '..', 'stuck-' + label);
@@ -420,6 +417,10 @@ test('engine: a lead that answers its stuck question by asking the owner makes t
   assert.match(tick(e), /L1 stuck on Q1/);
   await settle(e);
   assert.equal(e.json(['show', 'L1']).state, 'closed');
+  assert.equal(of(e, 'question').length, 1);
+  const asked = e.ok(['ask', 'Which database should the app use, postgres or sqlite?', '--context', 'The card does not say which one the owner wants.', '--option', 'postgres => the server database', '--option', 'sqlite => a file next to the app', '--recommend', '2', '--because', 'the app runs on one machine', '--meanwhile', '1']);
+  const no = asked.match(/^Q(\d+) asked/m)[1];
+  e.ok(['answer', 'Q1', `asked the owner: Q${no}`]);
   assert.match(e.ok(['show', 'Q1']), /answered by lead: asked the owner: Q2/);
   assert.match(e.ok(['show', 'Q2']), /^meanwhile card 2 waits$/m);
   assert.doesNotMatch(tick(e), /worker w1 started on B1/);

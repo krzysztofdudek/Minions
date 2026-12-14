@@ -92,7 +92,7 @@ test('a batch that waits for its pull request frees its worker slot and counts a
   assert.doesNotMatch(e.ok(['next']), /pr\.open is/);
   assert.equal(of(e, 'config').find((x) => x.key === 'pr.open').by, 'lead', 'pr.open needs no words');
   assert.notEqual(e.run(['set', 'merge.by', 'worker']).code, 0, 'merge.by is the owner\'s');
-  assert.notEqual(e.run(['set', 'pr.status', 'gh pr view']).code, 0, 'pr.status is the owner\'s');
+  assert.notEqual(e.run(['set', 'pr.status', 'gh pr view', '--by', 'agentA']).code, 0, 'pr.status is the console\'s');
 }));
 
 test('the engine starts a visit that opens the pull request and records what it saw; none while it waits only on the owner\'s merge, until a wake; a visit is no attempt', withEnv({}, async (e) => {
