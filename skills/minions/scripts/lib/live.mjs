@@ -5,11 +5,12 @@ import { runnerOf, removedRunnerLine } from './runners.mjs';
 import { waitsForSeat } from './seats.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
 import { holds, unreachable } from './holds.mjs';
-import { budgetUse, budgetReached, serverRecord, engineDriver, drivenElsewhere, stallText, workerTries, liveWorkers, roundsUsed, escalated, reviewerDue, leadStarts, reviewStalled, stallCalled } from './engine.mjs';
+import { budgetUse, budgetReached, serverRecord, engineDriver, drivenElsewhere, stallText, workerTries, liveWorkers, roundsUsed, escalated, escalationState, reviewerDue, leadStarts, reviewStalled, stallCalled } from './engine.mjs';
+import { NEWS_WAIT, waitsNews, toldNews } from './news.mjs';
 import { cardJson, changelogJson, exhibitUrl, evidence, feedLine, ownerItems, ownTasks, outsideItems, awayCards, refCards, cardNos, consideredText, onceRulingsAbout } from './views.mjs';
 import { reachText, acceptReason } from './cmd-board.mjs';
-import { consoleThings, settles, thingLabel } from './settle.mjs';
-import { stuckDue } from './calls.mjs';
+import { consoleThings, thingLabel } from './settle.mjs';
+import { stuckDue, stuckStale, stuckWaits, stuckCalls } from './calls.mjs';
 import { holderLine } from './waits.mjs';
 import { criterionText } from './input.mjs';
 import { farCards } from './boards.mjs';
@@ -51,12 +52,14 @@ export function enginePlan(ctx, { gated = true } = {}) {
   const attempts = b.config.get('attempts');
   const reviewerWait = runnerOf(b, 'reviewer') ? null : 'a reviewer runner';
   const add = (kind, label, text, cards = [], waits = null, more = {}) => out.push({ kind, label, text, cards: cards.map((c) => c.no), waits, ...more });
-  const leadWait = (ref, situation) => (leadStarts(b, ref) ? null : settles(situation) || ['wait', 'word', 'keeps', 'plain', 'phrase'].includes(situation) ? 'whoever leads the board' : 'an answer from the owner');
+  const leadWait = (ref) => (leadStarts(b, ref) ? null : 'whoever leads the board');
   const stall = (r, cards) => {
-    if (reviewStalled(b, r) && !stallCalled(b, r)) add('lead', `V${r.no}`, `a lead call on V${r.no}: its reviewer ended without a verdict`, cards, leadWait(r.id, 'stalled'));
+    if (reviewStalled(b, r) && !stallCalled(b, r)) add('lead', `V${r.no}`, `a lead call on V${r.no}: its reviewer ended without a verdict`, cards, leadWait(r.id));
   };
   const escalation = (x, cards, why) => {
-    if (!escalated(b, x)) add('lead', `B${x.no}`, `a lead call on B${x.no}: ${why}`, cards, leadWait(x.id));
+    if (x.takeovers.length >= b.config.get('takeovers')) add('lead', `B${x.no}`, `a decision on B${x.no}: ${why}, and it has used its takeovers`, cards, 'whoever leads the board');
+    else if (!escalated(b, x)) add('lead', `B${x.no}`, `a lead call on B${x.no}: ${why}`, cards, leadWait(x.id));
+    else if (escalationState(b, x).stale) add('lead', `B${x.no}`, `a lead call on B${x.no}: ${why}`, cards, NEWS_WAIT, { news: true });
   };
   let workerSlots = b.config.get('wip') - liveWorkers(b);
   for (const x of b.openBatches()) {
@@ -92,20 +95,26 @@ export function enginePlan(ctx, { gated = true } = {}) {
     else if (b.cardWait(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `card ${b.cardWait(x).on.no} to be done`);
     else if (b.stopWait(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `the owner's answer: card ${b.stopWait(x).card.no} stopped on the same question again`);
     else if (x.state === 'back' && b.markersWaiting(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `a word on its conflict markers, from whoever leads the board`);
+    else if (waitsNews(b, x, ctx)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, NEWS_WAIT, { news: true });
     else if (x.state === 'back' && roundsUsed(b, x)) escalation(x, cards, `it has used its ${plural(b.config.get('rounds'), 'review round')}`);
     else if (workerTries(b, x) >= attempts) escalation(x, cards, `it came back ${plural(x.backs, 'time')}`);
+    else if (toldNews(ctx, x)) add('worker', `B${x.no}`, `worker ${x.worker} goes on with B${x.no} in its own thread`, cards, down ?? window ?? (workerSlots-- > 0 ? null : 'a free slot'), { told: true });
     else add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards, down ?? window ?? (workerSlots-- > 0 ? null : 'a free slot'));
   }
   for (const q of b.questionsOpen()) {
     if (stuckDue(b, q)) add('lead', `Q${q.no}`, `a lead call on Q${q.no}`, refCards(b, q.id), leadWait(q.id));
+    else if (q.to === 'lead' && stuckWaits(b, q) && stuckStale(b, q) && !stuckCalls(b, q).some((l) => l.state === 'open')) add('lead', `Q${q.no}`, `a lead call on Q${q.no}`, refCards(b, q.id), NEWS_WAIT, { news: true });
   }
   for (const l of b.leads.values()) {
     if (l.state !== 'open' || liveAgent(b, l.id)) continue;
     const byConsole = CONSOLE_LEADS.has(l.situation) && !leadStarts(b, l.id);
-    add('lead', `L${l.no}`, `the lead on L${l.no} (${l.situation})`, l.cards.length ? b.cardsOf(l.cards) : refCards(b, l.id), byConsole ? 'the session' : leadWait(l.id, l.situation), byConsole ? { hand: true } : {});
+    add('lead', `L${l.no}`, `the lead on L${l.no} (${l.situation})`, l.cards.length ? b.cardsOf(l.cards) : refCards(b, l.id), byConsole ? 'the session' : leadWait(l.id), byConsole ? { hand: true } : {});
   }
   if (runnerOf(b, 'lead')) {
-    for (const t of consoleThings(ctx)) if (t.kind !== 'stalled' && t.raise) add('lead', null, `a lead call on ${thingLabel(b, t)}: ${t.line}`, t.group ? t.fresh : t.cards);
+    for (const t of consoleThings(ctx)) {
+      if (t.kind !== 'stalled' && t.raise) add('lead', null, `a lead call on ${thingLabel(b, t)}: ${t.line}`, t.group ? t.fresh : t.cards);
+      else if (t.stale.length && !t.open.length && !t.spent.length) add('lead', null, `a lead call on ${thingLabel(b, t)}: ${t.line}`, t.stale, NEWS_WAIT, { news: true });
+    }
   }
   for (const repo of b.debtRepos()) {
     const away = ctx.noCheckout(repo) ? `a checkout of ${repo} here` : null;
@@ -128,11 +137,11 @@ export function enginePlan(ctx, { gated = true } = {}) {
   }
   const gate = !b.engine.on ? 'the engine to be on' : !runnerOf(b, 'worker') ? 'a worker runner' : budgetReached(b) ? `tomorrow: the daily budget of ${budgetReached(b)} is used` : null;
   const seat = gated && !gate && waitsForSeat(ctx.env, ctx.root);
-  if (seat) for (const x of out) if (!x.hand && !x.waits) x.waits = seat;
+  if (seat) for (const x of out) if (!x.hand && !x.news && !x.waits) x.waits = seat;
   if (gated && gate) {
     const session = !b.engine.on && boardLead(ctx).who === 'session';
     for (const x of out) {
-      if (x.hand) continue;
+      if (x.hand || x.news) continue;
       if (!session) x.waits = gate;
       else if (!x.waits || x.waits === 'a reviewer runner') x.waits = x.kind === 'dispatch' ? 'the session to hand it out' : 'the session';
     }

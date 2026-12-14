@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { loadavg } from 'node:os';
-import { withEnv, git, PATIENCE, TOOL, SCRIPT, track, until, explainFailure } from './helpers.mjs';
+import { withEnv, git, script, PATIENCE, TOOL, SCRIPT, track, until, explainFailure } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { S, HEAD, setup, of, settle } from './engine-kit.mjs';
 import { PRESETS } from '../lib/presets.mjs';
@@ -13,6 +13,7 @@ import { WORKFLOW_SOURCE } from '../lib/t3flow.mjs';
 import { FORMER_T3_CMD } from '../lib/presets.mjs';
 import { readMessages } from '../lib/agentlog.mjs';
 import { createHash } from 'node:crypto';
+import { NEWS_WAIT } from '../lib/news.mjs';
 
 const OFF = 'Workflows are off on this server. Turn them on in its Settings → Labs → Workflows, or without a desktop, set "workflowsEnabled": true in userdata/settings.json in its T3 home (~/.t3 by default).';
 
@@ -70,8 +71,8 @@ if (args[0] === 'thread' && sub === 'send') {
     process.exit(0);
   }
   if (t.stopped) fs.writeFileSync(thread(id), JSON.stringify({ ...t, stopped: false }));
-  const reply = t.label && !t.text ? work(t.label, t.dir) : 'nothing left to do';
-  fs.writeFileSync(thread(id), JSON.stringify({ ...t, text: reply }));
+  const reply = t.label && (!t.text || t.ask) ? work(t.label, t.dir) : 'nothing left to do';
+  fs.writeFileSync(thread(id), JSON.stringify({ ...t, text: reply, ask: false }));
   process.stdout.write(JSON.stringify({ threadId: args[2], runId: 'run:thread:' + encodeURIComponent(args[2]) + ':ordinal:2', status: 'completed', reply, error: null }) + '\\n');
 } else if (args[0] === 'thread' && sub === 'show') {
   const id = args[2].replace(/^workflow:/, '');
@@ -157,6 +158,20 @@ if (args[0] === 'thread' && sub === 'send') {
     spawnSync('git', ['-C', p.project, 'worktree', 'add', '-q', '-b', 't3/' + id, dir, p.ref]);
     m(dir, 'brief', label);
     fs.writeFileSync(thread(id), JSON.stringify({ label, dir }));
+  }
+  // a step whose worker stops on a question and ends its turn: told the answer in its thread, it does the work then
+  if (mode === 'ask') {
+    const label = p.prompt.match(/brief ([BVL]\\d+)/)[1];
+    const dir = path.join(state, 'worktrees', tname(id));
+    spawnSync('git', ['-C', p.project, 'worktree', 'add', '-q', '-b', 't3/' + id, dir, p.ref]);
+    m(dir, 'brief', label);
+    fs.writeFileSync(path.join(dir, 'asked-' + label + '.txt'), 'x\\n');
+    spawnSync('git', ['-C', dir, 'add', '-A']);
+    spawnSync('git', ['-C', dir, 'commit', '-q', '-m', 'a start on ' + label]);
+    fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ cards: { 1: { state: 'stuck', note: 'which database, postgres or sqlite?' } } }));
+    m(dir, 'report', label);
+    fs.writeFileSync(thread(id), JSON.stringify({ label, dir, text: 'I asked which database to use', ask: true }));
+    end = { status: 'completed', result: { reply: 'I asked which database to use', threadId: 'workflow:' + id } };
   }
   // a step at work in its checkout until it is stopped: its run names its thread only in its step
   if (mode === 'stuck') {
@@ -888,6 +903,64 @@ test('t3-workflow: a worker whose wrapper a restart ended and whose thread T3 no
   assert.equal(of(e, 'agent.end')[0].state, 'lost');
   assert.deepEqual(of(e, 'agent.start').filter((a) => a.role === 'worker').map((a) => a.attempt), [1, 2], 'a new agent');
   assert.equal(t.starts().filter((x) => /brief B1\b/.test(x.payload.prompt)).length, 2);
+}));
+
+// a board whose worker asks: T3 runs the worker, and a lead that decides nothing leaves the answer to whoever leads the board
+async function asked(e, t, modes) {
+  setup(e);
+  presetTests(e);
+  e.ok(['set', 'runner.lead.cmd', `${script(e, 'lead.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'use the script']);
+  t.mode(modes);
+  addWork(e);
+  assert.deepEqual(e.json(['list', 'decisions']).decisions, [], 'a fresh board, with no decision of its own');
+  const worker = () => of(e, 'agent.start').find((a) => a.role === 'worker');
+  await drive(e, () => of(e, 'batch.fail').some((x) => x.kind === 'question') && of(e, 'agent.end').some((x) => x.agent === worker()?.id), 'the question');
+  assert.equal(e.json(['show', 'Q1']).to, 'lead');
+  return worker();
+}
+const workers = (e) => of(e, 'agent.start').filter((a) => a.role === 'worker');
+
+test('t3-workflow: a worker that stopped on a question is told the answer in its own thread and goes on there: the plan holds no new worker, none starts, and its work lands', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  const first = await asked(e, t, 'ask');
+  e.ok(['answer', 'Q1', 'use sqlite']);
+  assert.deepEqual(e.json(['board']).next.filter((x) => x.label === 'B1').map((x) => [x.text, x.waits]), [['worker w1 goes on with B1 in its own thread', null]]);
+  await drive(e, () => e.json(['show', '1']).column === 'done', 'the landing');
+  assert.deepEqual(workers(e).map((a) => a.id), [first.id], 'no new worker');
+  const [resumed] = of(e, 'agent.resume');
+  assert.deepEqual([resumed.agent, resumed.again, resumed.answered], [first.id, true, [of(e, 'question')[0].id]]);
+  assert.deepEqual(sent(t).map((x) => x.wait), [true]);
+  assert.match(sent(t)[0].message, /^Minions here\. The question you stopped on is answered: Q1 ".*" is answered: "use sqlite"\. Your checkout and your commits are as you left them\./);
+  assert.equal(t.starts().filter((x) => /brief B1\b/.test(x.payload.prompt)).length, 1, 'T3 started one thread for B1');
+}));
+
+test('t3-workflow: a worker whose thread T3 no longer has when its question is answered is written down as gone, and a new worker takes the batch', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  await asked(e, t, 'ask work');
+  fs.writeFileSync(path.join(t.state, `gone-run-${t.starts()[0].key}`), '');
+  e.ok(['answer', 'Q1', 'use sqlite']);
+  assert.match(e.ok(['_engine', '--once']), /A1 worker w1: T3 no longer has its thread\n.*A\d+ worker w1 started on B1/);
+  assert.deepEqual(of(e, 'agent.gone').map((x) => x.agent), [workers(e)[0].id]);
+  assert.deepEqual(of(e, 'agent.resume'), []);
+  assert.deepEqual(sent(t), [], 'no thread was sent a message');
+  assert.equal(workers(e).length, 2, 'a new worker, on an attempt a question does not use up');
+  await settle(e);
+}));
+
+test('t3-workflow: a batch that comes back on a red check goes on in its worker\'s own thread; once that worker ended its turn without a change, the plan holds no start for it', withEnv({}, async (e) => {
+  const t = fakeT3(e);
+  setup(e);
+  presetTests(e);
+  e.ok(['set', 'checks.fast.cmd', script(e, 'red.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('work-B1.txt') ? 1 : 0);\n"), '--words', 'w']);
+  addWork(e);
+  await drive(e, () => of(e, 'agent.resume').length === 1 && of(e, 'agent.end').length === 2, 'the told turn');
+  const [resumed] = of(e, 'agent.resume');
+  assert.deepEqual([resumed.agent, resumed.back], [workers(e)[0].id, 'red']);
+  assert.match(sent(t)[0].message, /^Minions here\. B1 came back to you: landing check fast RED \(R\d+\)\. Your checkout/);
+  for (let i = 0; i < 2; i++) e.ok(['_engine', '--once']);
+  assert.equal(workers(e).length, 1, 'no new worker');
+  assert.equal(of(e, 'agent.resume').length, 1, 'the return is told once');
+  assert.deepEqual(e.json(['board']).next.filter((x) => x.label === 'B1').map((x) => x.waits), [NEWS_WAIT]);
 }));
 
 // the t3 preset as a board takes it, looking at T3 every second so a test does not wait the half minute a board waits

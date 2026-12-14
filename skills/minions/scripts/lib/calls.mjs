@@ -1,6 +1,7 @@
 import { runnerOf } from './runners.mjs';
 import { liveAgent } from './moves.mjs';
 import { leadStarts } from './engine.mjs';
+import { callsWait } from './news.mjs';
 
 function finished(b, c) {
   return !!(c.landed || c.done || c.mark) || ['done', 'delivered', 'dropped', 'parked'].includes(b.column(c));
@@ -47,7 +48,8 @@ export function callState(b, calls, ids, since = 0) {
   const left = !!said && said.answer.n >= from && b.leads.has(said.lead) && said.meanwhile != null && said.answer.pick === said.meanwhile;
   const held = asked || left || closed.some((l) => holds(b, b.entity(namedOf(l)), ids));
   const spent = !held && !!runnerOf(b, 'lead') && (open.length ? open.every((l) => exhausted(b, l)) : closed.length > 0 && closed.length >= b.config.get('attempts'));
-  return { open, closed, said, held, spent, last: after[after.length - 1] ?? null, raise: !held && !open.length && !spent };
+  const stale = !held && !open.length && !spent && closed.length > 0 && callsWait(b, after, ids);
+  return { open, closed, said, held, spent, stale, last: after[after.length - 1] ?? null, raise: !held && !open.length && !spent && !stale };
 }
 
 export function stuckCalls(b, q) {
@@ -75,10 +77,16 @@ export function answeredAs(b, q) {
 
 export function stuckDue(b, q) {
   const calls = stuckCalls(b, q);
-  return q.to === 'lead' && stuckWaits(b, q) && !calls.some((l) => l.state === 'open' || b.questionsOpen().some((x) => x.lead === l.id));
+  return q.to === 'lead' && stuckWaits(b, q) && !calls.some((l) => l.state === 'open' || b.questionsOpen().some((x) => x.lead === l.id)) && !stuckStale(b, q);
 }
 
-// the calls before this one on the same stuck question used up the attempts: this one goes to the owner
+// a stuck question whose last call closed while it stayed open gets the next call only once something new came since that call's lead started
+export function stuckStale(b, q) {
+  const closed = stuckCalls(b, q).filter((l) => l.state === 'closed');
+  return closed.length > 0 && callsWait(b, closed, [q.id, ...b.heldCards(q).map((c) => c.id)]);
+}
+
+// the calls before this one on the same stuck question used up the attempts: no lead agent takes this one, and it waits for whoever leads the board
 export function stuckSpent(b, lead) {
   if (lead?.situation !== 'stuck') return false;
   const q = b.questions.get(lead.ref);

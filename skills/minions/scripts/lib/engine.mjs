@@ -1,17 +1,17 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { Worker } from 'node:worker_threads';
-import { CONSOLE_LEADS } from './flags.mjs';
 import path from 'node:path';
 import { Ctx, dropKeptBoard } from './context.mjs';
 import { thisCopy, beatLost, beatFile, BEAT_MS, BEAT_LOST_MS } from './copies.mjs';
 import { parseArgs } from './args.mjs';
 import { NEXT, eventsMark } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
-import { reconcileAgents, startAgent, runnerOf, settleThread, threadEnd, removedRunnerLine, AGENT_TOKEN } from './runners.mjs';
+import { reconcileAgents, startAgent, runnerOf, settleThread, threadEnd, removedRunnerLine, resumeTold, AGENT_TOKEN } from './runners.mjs';
+import { waitsNews, toldNews, newsSince, turnStart } from './news.mjs';
 import { proposals, liveAgent, debtStill, handHeld, handHolder, isStale } from './moves.mjs';
 import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, land, landLock, landTogether, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, reportInFlight } from './batches.mjs';
-import { budgetQuestion, budgetTexts, cannotStartQuestion, decisionQuestion, spentQuestion, takeoverQuestion, partsEvent } from './asked.mjs';
+import { budgetQuestion, budgetTexts, cannotStartQuestion, partsEvent } from './asked.mjs';
 import { commonDir, isAncestor, revParse } from './git.mjs';
 import { notToWorker } from './cmd-board.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
@@ -347,11 +347,6 @@ export class Tick {
     return settles(l.situation) ? thingStands(this.ctx, l, card) : true;
   }
 
-  askSpent(kind, { lead, card, cards, tag }) {
-    const tries = this.b.config.get('attempts');
-    this.askOnce(spentQuestion(kind, tries, card ? [card] : cards, { card, tag }), { lead: lead.id, card: card?.id, detail: `L${lead.no} (${lead.situation}) and the calls before it did not move what they were raised for: ${lead.note ?? 'its leads ended without closing it'}` });
-  }
-
   seat(ref) {
     const id = takeSeat(this.ctx.env, this.ctx.root, ref);
     if (!id) this.full = true;
@@ -447,20 +442,8 @@ export class Tick {
     if (leadStarts(b, lead.id)) {
       const s = leadSituation(this.ctx, lead);
       this.start('lead', lead.id, { name: 'lead', cwd: this.ctx.root, cards: s.cards, attempt: tries + 1, pastBudget: ['word', 'phrase'].includes(lead.situation) });
-      return;
     }
-    if (settles(lead.situation) || CONSOLE_LEADS.has(lead.situation) || ['wait', 'word', 'keeps', 'plain', 'phrase'].includes(lead.situation)) return;
-    this.askDecision(lead);
-  }
-
-  askDecision(lead) {
-    const b = this.b;
-    const s = leadSituation(this.ctx, lead);
-    const runner = !!runnerOf(b, 'lead');
-    const tries = lead.state === 'closed' || stuckSpent(b, lead) ? b.config.get('attempts') : agentsOn(b, lead.id, 'lead').length;
-    const why = runner ? `the lead ended ${plural(tries, 'time')} without a decision` : 'no lead runner is set';
-    const blocks = lead.situation === 'stuck' ? s.cards.map((c) => c.id) : [];
-    this.askOnce(decisionQuestion(lead.situation, { runner, tries, asked: s.asked }, s.cards), { lead: lead.id, blocks, detail: `L${lead.no} needs a decision and ${why}: ${s.text}` });
+    // a call no lead agent takes, or whose leads used their attempts, stays open for whoever leads the board: the owner is not asked
   }
 
   openLeadCall(situation, ref, more) {
@@ -471,15 +454,8 @@ export class Tick {
 
   escalate(batch) {
     const b = this.b;
-    if (batch.takeovers.length >= b.config.get('takeovers')) {
-      this.askOnce(takeoverQuestion(b, batch), {
-        blocks: [...batch.active], since: batch.n, about: batch.id,
-        detail: `B${batch.no} (cards ${b.cardsOf(batch.active).map((c) => c.no).join(' ')}) came back after ${plural(batch.takeovers.length, 'takeover')}, the most takeovers allows`,
-      });
-      return;
-    }
-    const st = escalationState(b, batch);
-    if (st.calls.length && st.spent && !st.open.length) this.askDecision(st.last);
+    // a batch that used its takeovers, or whose calls used their attempts, waits for whoever leads the board: the owner is not asked
+    if (batch.takeovers.length >= b.config.get('takeovers')) return;
     if (escalated(b, batch)) return;
     this.openLeadCall('escalated', batch.id);
   }
@@ -777,7 +753,6 @@ export class Tick {
     if (reviewStalled(b, review)) {
       const st = stallState(b, review);
       if (st.raise && runnerOf(b, 'lead')) this.openLeadCall('stalled', review.id);
-      else if (st.spent) this.askSpent('stalled', { lead: st.last, cards: leadSituation(this.ctx, st.last).cards });
       return;
     }
     if (!runnerOf(b, 'reviewer') || !reviewerDue(b, review)) return;
@@ -802,6 +777,10 @@ export class Tick {
         this.escalate(batch);
         continue;
       }
+      // a batch whose last worker met it as it stands gets nothing, neither a worker nor a lead, until something new comes;
+      // what its last worker can still be told it hears in its own thread
+      const told = toldNews(this.ctx, batch);
+      if (!told && waitsNews(b, batch, this.ctx)) continue;
       yield;
       if (batch.state === 'back' && roundsUsed(b, batch)) {
         this.escalate(batch);
@@ -812,8 +791,39 @@ export class Tick {
         continue;
       }
       if (b.shut(b.cardsOf(batch.active))) continue;
+      if (told) {
+        const went = this.goOn(batch, told);
+        if (went === true || went === false) continue;
+        // its thread is gone: a fresh worker only for something new, not for the return its last worker did not hear
+        if (!newsSince(this.b, [batch.id], turnStart(told.agent), { ctx: this.ctx })) continue;
+      }
       this.startWorker(batch);
     }
+  }
+
+  // the last worker of a returned batch goes on in its own thread with what it is told: true when it does, 'gone' when its thread is gone,
+  // false when it waits for a free slot, and null when this machine cannot tell it
+  goOn(batch, told) {
+    const b = this.b;
+    if (liveWorkers(b) >= b.config.get('wip') || !this.canStart()) return false;
+    const seat = this.seat(batch.id);
+    if (!seat) return false;
+    let resumed = null;
+    try {
+      resumed = resumeTold(this.ctx, told.agent, told, batch);
+    } finally {
+      if (resumed && resumed !== 'gone') fillSeat(this.ctx.env, seat, this.b.agents.get(told.agent.id));
+      else freeSeat(this.ctx.env, seat);
+    }
+    if (resumed === 'gone') {
+      this.say(`${b.label(told.agent)} worker ${batch.worker}: T3 no longer has its thread`);
+      return 'gone';
+    }
+    if (!resumed) return null;
+    this.started++;
+    const what = [told.answers.length ? `${told.answers.map((q) => `Q${q.no}`).join(' ')} answered` : null, told.back ? `came back (${told.back.kind})` : null, told.news && told.news.kind !== 'answer' ? told.news.text : null].filter(Boolean).join('; ');
+    this.say(`${b.label(told.agent)} worker ${batch.worker} goes on with B${batch.no} in its own thread: ${what}`);
+    return true;
   }
 
   *stuck() {
@@ -915,19 +925,7 @@ export class Tick {
     }
     if (!runnerOf(this.b, 'lead')) return;
     for (const t of things) {
-      if (t.kind === 'stalled') continue;
-      if (t.kind === 'considering' && t.tag) {
-        for (const lead of new Set(t.spent.map((x) => x.lead))) {
-          yield;
-          this.askSpent(t.kind, { lead, card: null, cards: t.spent.filter((x) => x.lead === lead).map((x) => x.card) });
-        }
-      } else {
-        for (const x of t.spent) {
-          yield;
-          this.askSpent(t.kind, { lead: x.lead, card: ['ideas', 'tick', 'considering'].includes(t.kind) ? x.card : null, cards: t.cards, tag: t.tag });
-        }
-      }
-      if (!t.raise) continue;
+      if (t.kind === 'stalled' || !t.raise) continue;
       yield;
       if (!this.canStart()) return;
       this.openLeadCall(t.kind, t.ref, { key: t.ref ? undefined : t.key, cards: (t.group ? t.fresh : t.cards).map((c) => c.id) });
@@ -946,7 +944,7 @@ export class Tick {
     }
   }
 
-  // a wait nobody holds gets a lead call each time it has waited wait.limit minutes; a defect nothing shows gets one at once; once attempts calls did not end it the owner is asked.
+  // a wait nobody holds gets a lead call each time it has waited wait.limit minutes; a defect nothing shows gets one at once; once attempts calls did not end it, it waits for whoever leads the board.
   // The cards nobody holds come last in a round: until then this round may still take them up itself
   *waits({ cards = false } = {}) {
     if (!runnerOf(this.b, 'lead')) return;
@@ -954,10 +952,6 @@ export class Tick {
       // it may be the one being checked, or next in line behind it
       if (w.kind === 'unlanded' && this.checking) continue;
       const st = waitState(this.b, w);
-      if (st.spent) {
-        yield;
-        this.askSpent(w.kind, { lead: st.last, card: w.kind === 'unshown' ? this.b.cards.get(w.ref) : null, cards: this.b.cardsOf(w.cards) });
-      }
       if (!st.raise) continue;
       yield;
       if (!this.canStart()) return;
@@ -990,10 +984,6 @@ export class Tick {
 
   shaping() {
     if (shapingDue(this.b)) this.openLeadCall('shape', null);
-    else if (runnerOf(this.b, 'lead')) {
-      const st = shapeState(this.b);
-      if (st.spent && !st.open.length) this.askDecision(st.last);
-    }
   }
 
   *dispatches() {
