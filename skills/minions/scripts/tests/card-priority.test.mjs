@@ -5,6 +5,7 @@ import path from 'node:path';
 import { withEnv, script, git, commitFile, wtOf, skillPart, SCRIPT } from './helpers.mjs';
 import { engineCtx } from '../lib/engine.mjs';
 import { proposals } from '../lib/moves.mjs';
+import { COMMANDS } from '../lib/commands.mjs';
 
 const PLAIN = 'The owner would lose time.';
 const offered = (e) => proposals(engineCtx(e.dir, e.env()).board(), { every: true }).flatMap((p) => p.cards.map((c) => c.no));
@@ -132,6 +133,61 @@ test('the skill names the priority in its model, and The commands gives add and 
     const next = part.indexOf('\n#### ', at + 1);
     assert.ok(at >= 0, name);
     assert.match(part.slice(at, next), /`--priority/, name);
+  }
+});
+
+test('edit --priority records the priority as move --priority does, alone or with other fields, and none clears it', withEnv({ git: false }, (e) => {
+  four(e);
+  assert.match(e.ok(['edit', '1', '--priority', '2']), /^1 edited: priority · /m);
+  assert.equal(e.json(['show', '1']).priority, 2);
+  assert.match(e.ok(['show', '1']), /^ready · priority 2 · standard/m);
+  assert.equal(e.events().filter((x) => x.do === 'card.priority').length, 1);
+  assert.match(e.ok(['edit', '2', '--title', 'card b, renamed', '--priority', '1']), /^2 edited: title, priority · /m);
+  assert.equal(e.json(['show', '2']).title, 'card b, renamed');
+  assert.match(e.ok(['show', '2']), /^ready · priority 1 · standard/m);
+  assert.deepEqual(listed(e), [2, 1, 3, 4]);
+  e.ok(['edit', '2', '--priority', 'none']);
+  assert.equal(e.json(['show', '2']).priority, undefined);
+  assert.deepEqual(listed(e), [1, 3, 4, 2], 'clearing a number sends the card to the back of the cards without one');
+  e.ok(['edit', '3', '--priority', '2']);
+  e.ok(['edit', '4', '--priority', '2']);
+  assert.deepEqual(listed(e), [1, 3, 4, 2], 'a card that takes a number joins the back of the cards that have it');
+}));
+
+test('edit refuses --priority with the refusals move gives, and records nothing of the call, other fields included', withEnv({}, (e) => {
+  four(e);
+  e.ok(['add', 'a requirement', '--kind', 'requirement', '--words', 'w']);
+  const requirement = e.run(['edit', '5', '--priority', '1']);
+  assert.equal(requirement.code, 1);
+  assert.match(requirement.err, /card 5 is a requirement: nobody works one, so it takes no priority/);
+  assert.match(e.run(['edit', '1', '--kind', 'requirement', '--priority', '1']).err, /card 1 is a requirement: nobody works one/);
+  e.ok(['dispatch', '3']);
+  assert.match(e.run(['edit', '3', '--title', 'renamed', '--priority', '1']).err, /card 3 is in work: only a card that has not started takes a priority/);
+  e.ok(['done', '4', '--words', 'w']);
+  assert.match(e.run(['edit', '4', '--priority', '1']).err, /card 4 is done/);
+  e.ok(['drop', '2', '--why', 'no', '--words', 'w']);
+  assert.match(e.run(['edit', '2', '--priority', '1']).err, /card 2 is dropped/);
+  const events = e.events().length;
+  for (const bad of [['edit', '1', '--title', 'renamed', '--priority', '0'], ['edit', '1', '--title', 'renamed', '--priority', 'high']]) {
+    const r = e.run(bad);
+    assert.equal(r.code, 2, bad.join(' '));
+    assert.match(r.err, /priority is a whole number from 1/, bad.join(' '));
+  }
+  assert.match(e.run(['edit', '1,2', '--priority', '3']).err, /the edit of 2 cards takes no priority/);
+  assert.equal(e.json(['show', '1']).title, 'card a', 'a refused edit changes nothing');
+  assert.match(e.ok(['show', '1']), /^ready · standard/m);
+  assert.equal(e.events().length, events, 'a refused edit records nothing');
+}));
+
+test('the commands gives edit the --priority flag in the same words as move', () => {
+  const part = skillPart('The commands');
+  const entry = (name) => {
+    const at = part.indexOf(`\n#### \`${name}\`\n`);
+    return part.slice(at, part.indexOf('\n#### ', at + 1));
+  };
+  for (const name of ['move', 'edit']) {
+    assert.match(COMMANDS[name].usage, /--priority <n>\|none/, name);
+    assert.match(entry(name), /^- `--priority <n>\|none`: /m, name);
   }
 });
 
