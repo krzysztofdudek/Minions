@@ -110,7 +110,8 @@ test('The board page opens on the wall; at 390 px, for each period, its tiles, a
     await page.click('.wl-row[data-arg="card:7"]');
     await page.waitForSelector('[data-k="wl-d-card"]');
     assert.match(await page.textContent('[data-k="wl-d-card"]'), /Totals round the same way everywhere\..*What grew from it.*A cent goes missing on long invoices\./);
-    const sheet = await page.$eval('[data-k="wl-sheet"]', (x) => ({ top: x.getBoundingClientRect().top, display: getComputedStyle(x).display, head: document.querySelector('.wl-head').getBoundingClientRect().bottom }));
+    // one read inside the page: a lookup and a read in two steps can meet the sheet that a redraw has just taken off the page
+    const sheet = await page.evaluate(() => { const x = document.querySelector('[data-k="wl-sheet"]'); return { top: x.getBoundingClientRect().top, display: getComputedStyle(x).display, head: document.querySelector('.wl-head').getBoundingClientRect().bottom }; });
     assert.ok(sheet.top >= sheet.head, `the sheet leaves the header in sight: sheet top ${sheet.top}, header bottom ${sheet.head}; at that read the card sheet has display '${sheet.display}'`);
     assert.deepEqual(await measure(page), { cut: [], small: [], wide: false }, 'the details of a card');
     await page.click('[data-act="wlclose"]');
