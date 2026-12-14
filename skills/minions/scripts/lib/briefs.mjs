@@ -19,7 +19,8 @@ import { textOf, leaves, alters } from './rebase.mjs';
 import { reviewerRuns, stallText, staleByHand } from './engine.mjs';
 import { cut, cutTail, short, plural, Refusal, quote } from './util.mjs';
 import { inboxPath } from './input.mjs';
-import { CHANGELOG, GROUPS_TEXT, changelogText, hasChangelog } from './changelog.mjs';
+import { CHANGELOG, GROUPS_TEXT, changelogText, hasChangelog, releasedIn } from './changelog.mjs';
+import { guardedDescription } from './description.mjs';
 import { plainHowLine, ownerSample, strangerHow, NO_TRACE } from './plain.mjs';
 import { questionReading, writeUpOwed, TOLD_PARTS } from './sift.mjs';
 import { PARTS_TEXT, WHOSE_HOW, askCommand, splitOption } from './asked.mjs';
@@ -430,6 +431,7 @@ export function workerBrief(ctx, batch) {
       else if (f.kind === 'ruling') back.push(`- ${f.detail}: the rules below say what holds now; change what you built under the old one, commit, report again. If nothing you built depends on it, report without a new commit and say why under "ruling"`);
       else if (f.kind === 'conflict') back.push(`- conflict with ${targetOf(b, batch.repo ?? null).name} in ${f.detail}: merge ${targetOf(b, batch.repo ?? null).name} into your branch, resolve, commit, report again`);
       else if (f.kind === 'changelog') back.push(`- it edits ${f.detail}: take that change out (git checkout ${targetOf(b, batch.repo ?? null).name} -- ${f.detail}, then commit), put the line on the card in the report, report again`);
+      else if (f.kind === 'description') back.push(`- it edits ${f.detail}, the product's description, which the release writes from the requirement tree: take that change out (git checkout ${targetOf(b, batch.repo ?? null).name} -- ${f.detail}, then commit), report again; a requirement whose text should change is a finding in the report`);
       else if (f.kind === 'question') back.push(...answeredLines(b, batch, f));
       else if (takenFromMarkers) back.push(`- conflict markers in ${f.detail}: remove the leftovers, commit, report again`);
       else back.push(`- ${backReason(b, batch)}`);
@@ -470,6 +472,7 @@ export function workerBrief(ctx, batch) {
   const own = ownProbes(b, batch);
   const twinHow = `write its twin, one command that exits 1 at a commit before the fix it guards and green on your tip, its files outside your checkout, written in ${path.join(probesDir(ctx.root), twinFolder(batch))}${path.sep} and named in the command as {probes}/${twinFolder(batch)}/<its file name>. List it under "probe_twins" as {replaces: "P<n>", cmd, files: [<their paths>], at: <that commit>, why}; the tool retires the old one when the batch lands.`;
   const seeing = batch.result === 'show' || cards.some((c) => c.criteria.some((cr) => cr.by === 'see'));
+  const described = (batch.result ?? 'merge') === 'merge' && !releasedIn(b, batch) ? guardedDescription(b) : null;
   let k = 3;
   out.push('', '## How you work',
     `1. Commit as you go, each message by the repository's own rules. Never use \`git stash\`.`,
@@ -482,6 +485,7 @@ export function workerBrief(ctx, batch) {
     ...((batch.result ?? 'merge') === 'merge' && treeTouched(b, cards, batch.repo ?? null) ? [TREE_HOW] : []),
     ...(seeing ? [`${k++}. For a criterion marked [see], give one \`proof\` line: what to look at and where. What a person sees gets an exhibit: a screenshot or an HTML page.`] : []),
     ...(logged ? [`${seeing ? '   ' : `${k++}. `}Never edit ${CHANGELOG}: the landing refuses a batch that does, and the release writes it from the cards. A card a user will notice carries its line in the report, under "changelog": the group (${GROUPS_TEXT}) and one line in the user's terms that says who meets the change and what changed for them, by the changelog rules (an existing card's line is mended, not repeated). A card nobody using the product notices carries none.`] : []),
+    ...(described ? [`${logged ? '   ' : `${k++}. `}Never edit ${described} either: it is the product's description, which the release writes from the requirement tree, and the landing refuses a batch that edits it. A requirement whose text should say something else is a finding.`] : []),
     `${k++}. Something outside your cards goes into \`found\`. Do not fix it. One that quotes what it "breaks", with a \`probe\` command that exits 1, goes to Ready; one "beyond" what is written, or that "argues" it is wrong, is a proposed requirement, never work; anything else waits for the lead.`,
     `   ${plainHowLine(b, 'Each found entry')} Give each found entry a difficulty, ${DIFFICULTY_HOW}.`,
     ...findingLines(b, cards, known),

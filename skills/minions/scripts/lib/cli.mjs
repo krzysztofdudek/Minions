@@ -54,6 +54,8 @@ export function cli(argv, { cwd, env, stdin }) {
     return 2;
   }
   const rest = index >= 0 ? [...argv.slice(0, index), ...argv.slice(index + 1)] : argv;
+  // what follows -- is the command use runs, with its own flags, so use reads its arguments itself
+  if (command === 'use') return loadModule(spec.run.mod).then((m) => m.useMain(argv.slice(index + 1), { cwd, env }));
   let ctx;
   let warning = null;
   let copyWarning = null;

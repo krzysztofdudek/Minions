@@ -11,6 +11,7 @@ import { clockMs } from './clock.mjs';
 import { ciHoldOf } from './pushes.mjs';
 import { ciCheckOwed } from './gates.mjs';
 import { short } from './util.mjs';
+import { shutText } from './windows.mjs';
 
 export const HELD_COLUMNS = ['ideas', 'considering', 'ready', 'doing', 'checking'];
 
@@ -196,6 +197,8 @@ export class Holders {
     if (ctx.noCheckout(card.repo)) return this.calls(cardCalls(ctx, 'away', card, this.things), `a checkout of ${card.repo} here`, [this.iso(this.since(card))], { move: ctx.cmd(`repo add ${card.repo} <its folder>`) });
     const lack = ctx.lacks(card);
     if (lack.length) return none(`a machine that reaches ${lack.join(' and ')}`, { move: ctx.cmd(`reach ${lack.join(' ')}`) });
+    const shut = b.shut(card);
+    if (shut) return held(shutText(shut));
     const down = remoteDown(b, card.repo);
     if (down) return held(`the next try of ${down.remote}`);
     const st = b.stackFor([card]);
@@ -256,16 +259,19 @@ export class Holders {
     return none('a look that no review brings', { move: ctx.cmd(`see ${card.no} --note "<what you looked at>"`) });
   }
 
-  // the whole suite runs on GitHub, on the pushes of the branch: nobody here brings its run, so a card waits for the CI of the push that carries its landing, and nobody once that CI has ended
+  // a check that reads the CI result of the push branch is run by the engine after each CI result, so a card waits for the CI of the push that carries its landing, and nobody once that CI has ended
   runWait(card, check) {
     const target = this.b.branchOf(card.repo ?? null);
-    if (check === 'full') {
+    const reads = !!this.b.config.check(check)?.ci;
+    if (reads) {
       const ci = ciHoldOf(this.ctx, card.repo ?? null, card.landed?.commit);
       if (ci) return held(ci);
-      const owed = this.b.engine.on ? ciCheckOwed(this.b, card.repo ?? null) : null;
+      const owed = this.b.engine.on ? ciCheckOwed(this.b, card.repo ?? null, check) : null;
       if (owed && (!card.landed?.commit || this.b.contains(card.repo ?? null, card.landed.commit, owed.commit))) return held(`the run of ${check} that reads the CI result of ${short(owed.commit)}, which the engine makes next`);
+    }
+    if (reads || check === 'full') {
       const open = this.b.openWaits(card);
-      return open.length ? this.all(open.map((c) => this.behindCard(c))) : none(`a green run of full on ${target}`);
+      return open.length ? this.all(open.map((c) => this.behindCard(c))) : none(`a green run of ${check} on ${target}`);
     }
     return none(`a green run of ${check ?? 'its check'} on ${target}`, { move: this.ctx.cmd(`run ${check ?? '<check>'}`) });
   }
@@ -281,6 +287,8 @@ export class Holders {
     if (on) return on;
     const again = { move: ctx.cmd(r.kind === 'batch' ? `review ${b.label(r.batch)}` : 'review --debt') };
     const text = `the verdict of ${b.label(r)}`;
+    const shut = r.batch ? b.shut(b.cardsOf(b.batches.get(r.batch)?.active ?? [])) : null;
+    if (shut && engineStarts(b, r) && !reviewStalled(b, r)) return held(shutText(shut, { whose: "its cards'" }));
     if (!engineStarts(b, r)) return this.nowMs - Date.parse(r.at) < b.config.get('stale') * 60000 ? held(`${r.reviewer}, who reviews it in ${b.label(r)}`) : none(text, again);
     if (reviewStalled(b, r)) return this.calls(stallState(b, r), text, [r.at], again);
     return this.due(text, [r.at, ...[...b.agents.values()].filter((a) => a.ref === r.id).map((a) => a.endAt)], again);
@@ -315,6 +323,8 @@ export class Holders {
       const r = b.openReview(x);
       if (r) return this.review(r);
       if (roundsUsed(b, x)) return this.escalation(x, at);
+      const shut = b.shut(b.cardsOf(x.active));
+      if (shut) return held(shutText(shut, { whose: "its cards'" }));
       return this.due(`a review of B${x.no}`, [at], { move: ctx.cmd(`review B${x.no}`) });
     }
     const hold = b.batchHold(x);
@@ -345,6 +355,8 @@ export class Holders {
     if (lack.length) return none(`a machine that reaches ${lack.join(' and ')}`, { move: ctx.cmd(`reach ${lack.join(' ')}`) });
     if (escalates(b, x)) return this.escalation(x, at);
     if (remoteDown(b, x.repo)) return held(`the next try of ${remoteDown(b, x.repo).remote}`);
+    const shut = b.shut(cards);
+    if (shut) return held(shutText(shut, { whose: "its cards'" }));
     if (b.engine.on && liveWorkers(b) >= b.config.get('wip')) return held(`a free slot for worker ${x.worker}`);
     return this.due(`worker ${x.worker} to go on with B${x.no}`, [at], { move: ctx.cmd(`takeover B${x.no} --why "…"`) });
   }

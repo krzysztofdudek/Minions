@@ -18,7 +18,7 @@ Every command of the tool, each with whose act it is, what it does, its usage an
 
 **Labels.** A card is its number (`12`); a list is `12,14` or `12-15`. Other things are a letter and a number: batch `B3`, review `V2`, lead call `L4`, question `Q7`, decision `D5`, probe `P9`, agent `A6`, run `R12`, change `C1`, pruning `X2`, duty `O3`. A tag is its name (`release:0.5.0`), or `tag:<name>` where it could be read as a label.
 
-**Environment.** `MINIONS_ROOT` names the board as `--root` does, `MINIONS_BY` the name as `--by` does, `MINIONS_REVIEW_CODE` a reviewer's code, `MINIONS_WORKTREES` where batch checkouts go, `MINIONS_HOME` the folder of the user's own Minions settings, else `~/.config/minions` (`$XDG_CONFIG_HOME/minions`; `%APPDATA%\minions` on Windows). In it, `settings.json` holds `hub.port` (written by hand) and what `hub find`, `hub agents`, `hub suites` and `hub resource` set; `hub.json` is the running hub's note of where it serves, which only the hub writes. The engine sets `MINIONS_AGENT` for every agent it starts, and the tool refuses any act in the owner's name from a caller that carries it.
+**Environment.** `MINIONS_ROOT` names the board as `--root` does, `MINIONS_BY` the name as `--by` does, `MINIONS_REVIEW_CODE` a reviewer's code, `MINIONS_WORKTREES` where batch checkouts go, `MINIONS_HOME` the folder of the user's own Minions settings, else `~/.config/minions` (`$XDG_CONFIG_HOME/minions`; `%APPDATA%\minions` on Windows). In it, `settings.json` holds `hub.port` (written by hand) and what `hub find`, `hub agents`, `hub suites` and `hub resource` set, and `resources.json` what `use` runs and what waits; `hub.json` is the running hub's note of where it serves, which only the hub writes. The engine sets `MINIONS_AGENT` for every agent it starts, and the tool refuses any act in the owner's name from a caller that carries it.
 
 **When the tool refuses.** A refusal records nothing. It ends with `try:` and the corrected command, or with `do:` and what to do when no single command sets it right: run that, or do what it says. When it needs the owner's words, ask him (`minions ask … --blocks <cards>`) and go on with other work.
 
@@ -45,7 +45,7 @@ minions show source <system>:<key>
 - `--tree`: follows `came from` and `came from it` to any depth, one card a line, indented by depth.
 - `--doc`: prints the card's document alone, as it was filed; refused when the card has none.
 - `show ref <system>:<key>`: every card that carries that outside reference, by column, under one line of where the whole stands (`nothing accepted`, `in work`, `all done`, `all dropped`, `no card carries it`).
-- `show source <system>:<key>`: the kept copy of that source, line by line, with the state of each line.
+- `show source <system>:<key>`: the kept copy of that source, line by line, with the state of each line. On a source `description:<path>`, the hand-written text of the product's description, a quoted line that no agreed requirement's document holds is marked `no requirement's document carries it`.
 
 #### `list`
 
@@ -244,6 +244,7 @@ minions add -
 - `--once`: refuses the card when another card in any column has the same title and shares a reference with it; a pass that files from outside uses it.
 - `--top`: files the card first in the whole order, which the engine works from the top.
 - `--priority <n>`: a whole number from 1. The card starts before every card without a priority, and before the cards of a larger number, and it joins the back of the cards that share its number (`move --priority`). A requirement, or a card filed done, takes none.
+- `--window <from>-<to>`: two times of the day, such as `23:00-07:00`, in the local time of the machine whose engine runs the board; the first is inside, the second outside, and a first time later than the second crosses midnight. Work on the card starts only inside it: the engine dispatches it, starts a worker on its batch that came back and a reviewer on it only then, and passes it over meanwhile; an agent already at work goes on. A card with a window never shares a batch with a card of another window or of none. `next` and `show` say when it opens. `dispatch` by hand goes past it and says so. Two equal times are refused, and a requirement or a card filed done takes none. It needs no words of his. The bulk form takes the key `window`.
 - `--done [--note "…"]`: files the card as already done, a register entry; `--note` says why. Only his words close an owner's own task.
 - `--again`: files the card even when its title is on the board already.
 - `--file <path>` or `-`: bulk. The input is a JSON array of cards, or `{ "defaults": {…}, "cards": [...] }`, with the flag names as keys; `-` reads standard input. One call files all or none and prints one line for each card.
@@ -265,6 +266,7 @@ Console, or a session beside the board. Changes a card. It takes the flags of `a
 - `edit <requirement> [--title, --plain, --c, --add-c, --replace-c or --doc] --in C<n>` (`--in C<n>`): adds a changed or narrowed text of an agreed requirement to the change `C<n>` on its way, as one of its parts. The earlier text holds until that change comes into force. A requirement takes one part of a change. Naming a change that is to be read again on that requirement writes it again on the text in force, which frees its held cards.
 - `--title "…"`: changes the title.
 - `--priority <n>|none`: gives the card a priority, a whole number from 1, or clears it with `none`, as `move --priority` does: the card joins the back of the cards that share its number. A requirement, a card in work, landed, done or dropped, and a fix the tool filed for a red check take no priority. A list of cards takes none here: `move <cards> --priority <n>` gives each card of a list its number.
+- `--window <from>-<to>|none`: sets the card's window, as `add --window` does, or clears it with `none`. A requirement and a card landed, done or dropped take none.
 - `--with <cards>`: on a requirement, files the change of its text given in the same edit (`--title`, `--plain`, the criteria or `--doc`, nothing else) as a change that travels with those cards (Changing what is agreed, in Keeping the requirements). With no text it puts the cards into the change on its way and opens its cutting again.
 - `--onto C<n>`: with `--with` or `--in`, writes the change onto the text that the change `C<n>`, on its way to the same requirement, leaves; when it is needed and what happens if `C<n>` drops: Changing what is agreed, in [Keeping the requirements](<Keeping the requirements.md>).
 - `--after none`: takes every wait off the card.
@@ -872,6 +874,21 @@ Worker, reviewer. Runs a check in the current checkout through the shell and rec
 - `--detach`: starts the command in the background and returns at once. A later command records its end. A detached run whose process is gone is recorded as lost.
 - `--not-covered "<text>"`: keeps what the run does not show on the run's record.
 
+#### `use`
+
+Anyone, from any folder: a worker or a reviewer whose card needs a resource, the owner in his own terminal, a script. Runs one command that loads a resource the machine names (`hub resource`), such as a GPU, and holds the resource only while that command runs. It records nothing on a board and needs none.
+
+`minions use <resource> -- <command> [<argument>…]`
+
+- `<resource>`: a resource of this machine. A name the machine does not have is refused, and nothing runs.
+- `-- <command> [<argument>…]`: the command, with its own arguments and flags, run with the caller's input, output and folder. `use` ends with its exit code.
+- While another command uses the resource, it waits and says once, on standard error, what uses it and how many commands wait ahead. Waiting commands run one at a time, in the order they came, from any board of the machine or from none. The resource is free again when the command ends, also when the process of `use` is killed: the next waiting command then starts at its next look.
+- Each waiting or running `use` writes a beat into the machine's table every 10 seconds. An entry whose beat stood still for 60 seconds, counted only while the looker itself ran, is taken over, as after a restart of the machine.
+- Inside itself: the command inherits `MINIONS_RESOURCE`, the name of the resource it uses. A command under a use that calls `use` of the same resource again runs at once, as part of that use; `use` of another resource inside it is refused, since two commands that take two resources in opposite order would wait for each other for good.
+- Told to stop (Ctrl+C, SIGTERM), it ends its command and what the command started, then frees the resource.
+- Run in a batch's checkout, it names the board and the batch in the table; elsewhere, the folder. `hub resource` alone shows what uses each resource and what waits. The table is `resources.json` in the user's own Minions folder.
+- In a checkout with a dev container, it wraps the command that enters the container: `minions use gpu -- devcontainer exec --workspace-folder <checkout> <command>`.
+
 #### `report`
 
 Worker, or the visit of a batch under a pull request after it fixed a red gate, or the console for a batch it opened with `dispatch --here`. Hands the batch in. A refusal records nothing and names its cause and the fix (uncommitted changes, a field missing or malformed, a test not accounted for, a `[run]` criterion whose tests are not named): fix the report or the checkout and report again. Then it runs the probes of the batch's cards and answers one of three ways (After a worker's report, in Driving by hand). A `stuck` card turns into a question to the lead, and the batch waits for the answer (Driving by hand).
@@ -1133,7 +1150,7 @@ Console; `--write` his words. Prints the version's changelog section from the ca
 - `--date <yyyy-mm-dd>`: the date in the heading. Default today.
 - `--repo <name>`: only cards of that repository go into the section, and that repository's `CHANGELOG.md` is the one written.
 - `--batch <B>`: works in the checkout of that open batch, which lands the change; use it where `CHANGELOG.md` may change only through a batch (`deliver pr`). Run it from the board's main checkout, where the console works, never from a batch's checkout.
-- `--write`: writes `CHANGELOG.md` and records the release. It runs the probes of the cards that wait for the release on the written section.
+- `--write`: writes `CHANGELOG.md` and records the release. It runs the probes of the cards that wait for the release on the written section. With the setting `description`, it also writes the product's description from the texts in force of the requirement tree (each requirement's title, document and criteria, in the tree's order), once that file's hand-written text is decomposed; until then, or while a text in force holds a number of the board, it says why, names each line or text to mend, and leaves the file as it is.
 - `--words "…"`: his yes, needed with `--write`.
 
 ### What is owed outside
@@ -1224,7 +1241,7 @@ minions hub resource [<name> [--what "<what loads it>" | --drop]]
 - `find add|remove|list [<folder pattern>]`: changes or shows the folder patterns where the hub looks for boards, kept in the user's own Minions settings. A pattern is a path where `~` is the home folder, `*` and `?` match within one folder name and `**` any depth, such as `~/repos/**`. `list` gives the number of boards each finds.
 - `agents <n>`: at most that many agents run at once on the machine; a board past the limit waits for a seat (`health seats`). There is no limit until one is set, and `none` removes it. Alone, it prints the limit, the agents running and the boards waiting.
 - `suites <n>`: at most that many full-suite check runs at once on this machine, across every board. Each run of a configured check (`checks.<name>.cmd`) counts, at a landing, a gate, a release or a worker's proof; a probe does not. A run past the limit waits for a place and says what it waits for, and a landing's, a gate's or a release's run goes ahead of a worker's. Default 1. `none` removes the limit. Alone, it prints the limit and what runs and waits now. Raise it when he asks, for a machine with room for several suites at once.
-- `resource [<name> [--what "<what loads it>" | --drop]]`: names a resource that the machine shares, such as a GPU, which heavy work loads. `--what` takes one sentence that says which commands load it, and `--drop` takes the resource away. Every board on the machine then reaches it with no `reach` of its own, so a card filed with `--needs <name>` is dispatched on any of them. With no name it lists each resource with its sentence; with a name it shows that one. The resources are kept in the user's own Minions settings, under `hub.resources`.
+- `resource [<name> [--what "<what loads it>" | --drop]]`: names a resource that the machine shares, such as a GPU, which heavy work loads. `--what` takes one sentence that says which commands load it, and `--drop` takes the resource away. Every board on the machine then reaches it with no `reach` of its own, so a card filed with `--needs <name>` is dispatched on any of them. With no name it lists each resource with its sentence and, under it, what uses it and what waits for it (`use`): the machine, the board and batch or the folder, the command, and since when; with a name it shows that one. The resources are kept in the user's own Minions settings, under `hub.resources`.
 
 #### `runner`
 

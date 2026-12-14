@@ -24,6 +24,7 @@ import { userDir, settingsFile, readSettings, machineName } from './machine.mjs'
 import { seatsView, machineCap, capSetting } from './seats.mjs';
 import { suitesView, suitesSetting, holderText, SUITES_DEFAULT } from './suites.mjs';
 import { RESOURCE_RE, resourcesOf, setResource } from './resources.mjs';
+import { useView, entryText } from './use.mjs';
 import { patternsOf, expandPattern, matchDirs, findBoards, boardKey } from './boards.mjs';
 import { readJson, writeJson, nowIso, randomBase36, Refusal, UsageError, plural, pidAlive, samePath } from './util.mjs';
 import { commonDir } from './git.mjs';
@@ -835,9 +836,18 @@ function resourceCmd(ctx) {
     if (a.has('what') || a.bool('drop')) throw new UsageError('--what and --drop act on one resource: give its name', eg);
     const names = Object.keys(all);
     if (!names.length) ctx.out(`no resources on this machine: ${eg} names one`);
-    for (const n of names) ctx.out(`${n} · ${all[n]}`);
+    const view = useView(env);
+    const of = (n) => view[n] ?? { using: [], waiting: [] };
+    for (const n of names) {
+      ctx.out(`${n} · ${all[n]}`);
+      const { using, waiting } = of(n);
+      if (!using.length && !waiting.length) ctx.out('  free: no command uses it');
+      for (const e of using) ctx.out(`  used by ${entryText(e)}`);
+      for (const e of waiting) ctx.out(`  waits: ${entryText(e)}`);
+    }
     ctx.out(`settings: ${settingsFile(env)}`);
-    return { resources: names.map((n) => ({ name: n, what: all[n] })) };
+    const shown = (e) => ({ machine: e.machine, board: e.board ?? null, batch: e.batch ?? null, folder: e.folder, cmd: e.cmd, since: new Date(e.since).toISOString() });
+    return { resources: names.map((n) => ({ name: n, what: all[n], using: of(n).using.map(shown), waiting: of(n).waiting.map(shown) })) };
   }
   if (!RESOURCE_RE.test(name)) throw new UsageError(`a resource is one word of letters, digits, . - and _, got ${name}`, eg);
   if (a.bool('drop')) {

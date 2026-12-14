@@ -28,7 +28,7 @@ import { creditOut } from './credit.mjs';
 import { remoteDown, remoteTryDue } from './holds.mjs';
 import { landsAfter, byTurn, conflicted, turnText } from './turns.mjs';
 import { pushBranch, pushTarget, pushRefusedQuestion, followCi, unpushed } from './pushes.mjs';
-import { dueGates, runGate, checkingProbesDue, checkingProbesRun, ciCheckOwed, runCiCheck } from './gates.mjs';
+import { dueGates, runGate, checkingProbesDue, checkingProbesRun, ciChecksOwed, runCiCheck } from './gates.mjs';
 import { beginRound, endRound } from './rounds.mjs';
 import { Lander } from './lander.mjs';
 import { isAttempt } from './state.mjs';
@@ -739,6 +739,7 @@ export class Tick {
           continue;
         }
         if (!runnerOf(b, 'reviewer')) continue;
+        if (b.shut(b.cardsOf(batch.active))) continue;
         if (!this.canStart()) return;
         const opened = openReview(this.ctx, batch, { engine: true });
         review = this.b.reviews.get(opened.review.id);
@@ -760,6 +761,7 @@ export class Tick {
       return;
     }
     if (!runnerOf(b, 'reviewer') || !reviewerDue(b, review)) return;
+    if (review.batch && b.shut(b.cardsOf(b.batches.get(review.batch)?.active ?? []))) return;
     this.startReviewer(review);
   }
 
@@ -789,6 +791,7 @@ export class Tick {
         this.escalate(batch);
         continue;
       }
+      if (b.shut(b.cardsOf(batch.active))) continue;
       this.startWorker(batch);
     }
   }
@@ -981,7 +984,7 @@ export class Tick {
       if (!b.dispatchSlots()) return;
       const p = proposals(b, { every: true, lacks: (cs) => this.ctx.lacks(cs) })
         .map((x) => ({ ...x, cards: x.cards.filter((c) => !unreproduced.has(c.id)) }))
-        .find((x) => x.cards.length && !this.away(x.repo) && !this.ctx.lacks(x.cards).length);
+        .find((x) => x.cards.length && !x.shut && !this.away(x.repo) && !this.ctx.lacks(x.cards).length);
       if (!p) return;
       if (!this.canStart()) return;
       const seat = this.seat(null);
@@ -1137,7 +1140,7 @@ export class Tick {
     if (this.sweeper.busy) this.sweeper.again = true;
     else {
       const repos = [...repoKeys(this.b)];
-      if (repos.some((repo) => dueGates(this.b, repo).length || ciCheckOwed(this.b, repo)) || this.sweeper.due() || checkingProbesDue(this.ctx, this.b, repos)) {
+      if (repos.some((repo) => dueGates(this.b, repo).length || ciChecksOwed(this.b, repo).length) || this.sweeper.due() || checkingProbesDue(this.ctx, this.b, repos)) {
         this.sweeper.start();
         yield* this.quietOf(this.sweeper);
       }

@@ -17,6 +17,7 @@ import { runLine } from './runs.mjs';
 import { pidAlive, plural, short, Refusal } from './util.mjs';
 import { clockMs, clockNow } from './clock.mjs';
 import { cardRules, tagRules, rulesView } from './worktree.mjs';
+import { shutText } from './windows.mjs';
 
 function running(b) {
   return [...b.agents.values()].filter((a) => a.state === 'running' && pidAlive(a.pid));
@@ -74,14 +75,16 @@ export function enginePlan(ctx, { gated = true } = {}) {
       continue;
     }
     const down = unreachable(b, x.repo);
+    const shut = b.shut(cards);
+    const window = shut ? shutText(shut, { whose: 'their' }) : null;
     if (x.state === 'reported') {
       if (!b.needsReview(x)) continue;
       const r = b.openReview(x);
       if (r) {
-        if (reviewerDue(b, r)) add('reviewer', `V${r.no}`, `reviewer ${r.reviewer} on B${x.no}`, cards, down ?? reviewerWait);
+        if (reviewerDue(b, r)) add('reviewer', `V${r.no}`, `reviewer ${r.reviewer} on B${x.no}`, cards, down ?? window ?? reviewerWait);
         else stall(r, cards);
       } else if (roundsUsed(b, x)) escalation(x, cards, `it has used its ${plural(b.config.get('rounds'), 'review round')}`);
-      else add('review', `B${x.no}`, `a review of B${x.no}`, cards, down ?? reviewerWait);
+      else add('review', `B${x.no}`, `a review of B${x.no}`, cards, down ?? window ?? reviewerWait);
       continue;
     }
     if (handHeld(b, x)) add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards, handHeldText(b, x), { hand: true });
@@ -91,7 +94,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
     else if (x.state === 'back' && b.markersWaiting(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `a word on its conflict markers, from whoever leads the board`);
     else if (x.state === 'back' && roundsUsed(b, x)) escalation(x, cards, `it has used its ${plural(b.config.get('rounds'), 'review round')}`);
     else if (workerTries(b, x) >= attempts) escalation(x, cards, `it came back ${plural(x.backs, 'time')}`);
-    else add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards, down ?? (workerSlots-- > 0 ? null : 'a free slot'));
+    else add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards, down ?? window ?? (workerSlots-- > 0 ? null : 'a free slot'));
   }
   for (const q of b.questionsOpen()) {
     if (stuckDue(b, q)) add('lead', `Q${q.no}`, `a lead call on Q${q.no}`, refCards(b, q.id), leadWait(q.id));
@@ -121,7 +124,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
     const where = p.area ? ` in ${p.area}` : ', no area';
     const away = ctx.noCheckout(p.repo);
     const lack = ctx.lacks(p.cards);
-    add('dispatch', null, `${plural(p.cards.length, 'card')}${where}`, p.cards, away ? `a checkout of ${p.repo} here` : unreachable(b, p.repo) ?? (lack.length ? `a machine that reaches ${lack.join(' and ')}` : slots-- > 0 ? null : 'a free slot'));
+    add('dispatch', null, `${plural(p.cards.length, 'card')}${where}`, p.cards, away ? `a checkout of ${p.repo} here` : unreachable(b, p.repo) ?? (lack.length ? `a machine that reaches ${lack.join(' and ')}` : p.shut ? shutText(p.shut, { whose: 'their' }) : slots-- > 0 ? null : 'a free slot'));
   }
   const gate = !b.engine.on ? 'the engine to be on' : !runnerOf(b, 'worker') ? 'a worker runner' : budgetReached(b) ? `tomorrow: the daily budget of ${budgetReached(b)} is used` : null;
   const seat = gated && !gate && waitsForSeat(ctx.env, ctx.root);

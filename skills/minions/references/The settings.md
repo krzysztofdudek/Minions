@@ -15,7 +15,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `target` | the branch checked out at `init` | The branch work lands on |
 | `target.<name>` | `target` | The branch work lands on in the repository `<name>` |
 | `intake` | `guarded` | Who puts cards into Ready: `guarded` (his own cards; a defect filed `--from` a batch report, a review or a check run of work he asked for, with a probe (`--probe`) or from a check red on the target; and what a rule of his with `--accepts` lets in), `open` (also every other card filed, except ideas and requirements), `closed` (only his own cards and his `accept`) |
-| `engine.tags` | none | The tags whose Ready cards the engine and the lead take, separated by spaces or commas; a tag reaches the tags under it. With none, the engine starts nothing, except a fix for a check that is red on the target. `dispatch` by hand does not hold to it |
+| `engine.tags` | none | The tags whose Ready cards the engine and the lead take, separated by spaces or commas; a tag reaches the tags under it. With none, the engine starts nothing, except a fix for a check that is red on the target. `dispatch` by hand does not hold to it. A card outside its window (`edit --window`) is not taken until the window opens |
 
 ### Checks and probes
 
@@ -122,3 +122,4 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `sift.cmd` | none | The command that reaches the decision model, which sifts findings, changes, sources and questions and never proves anything; it holds no address and no key (it reads them from its environment) |
 | `sift.timeout` | `120` | Seconds one call of the decision model may take |
 | `surface.cmd` | none | The command that prints the product's surface (its commands and flags, settings, screens, routes), one item per line, run in the checkout; an item no requirement's text names is listed as not in the tree. Without it the surface reads `not measured` |
+| `description` | none | The path of the product's written description in the repository, such as `docs/spec.md`. Its hand-written text is kept as sources `description:<path>`; once every line of them is decided and each quoted line stands in a requirement's document, the release writes the file from the requirement tree and a batch that edits it is refused at the landing |

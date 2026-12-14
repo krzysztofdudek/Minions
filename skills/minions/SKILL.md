@@ -19,6 +19,8 @@ Each term is defined here once; where its rules are kept is named in brackets.
 - **Tag.** A line of work that ends: a release, a feature, a batch of fixes. Written `<name>` or `<family>:<name>`, such as `release:0.5.0`, whose family is the part before the colon (`release`). Tags form a tree, and a tag means itself and every tag under it. A release is a tag of the family `release` with criteria ([Cutting a release](<references/Cutting a release.md>)).
 - **Area.** The part of the product a card touches; it does not end. One open batch holds an area at a time.
 - **Priority.** A whole number on a card not yet started: cards with one start from the smallest, before every card without one (`move --priority`). He says it in a word ("priority 1"), and it needs no words of his.
+- **Window.** Hours of the day in which work on a card may start, such as `23:00-07:00`, set on the card (`edit --window`) or, with his words, on a tag for every card under it. Outside them the engine passes the card over.
+- **Resource.** Something heavy commands share, such as `gpu`, named with `hub resource` and queued on the machine. A command that loads it runs as `minions use <resource> -- <command>`, which holds it only while that command runs (The commands, under `use`).
 - **Reference.** A ticket, meeting or mail outside the board, written `<system>:<key>` (Outside references in Shaping the board).
 - **State.** The column a card stands in:
   - `ideas`: not accepted; nobody works it.

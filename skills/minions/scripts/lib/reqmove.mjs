@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { NEXT } from './store.mjs';
 import { KINDS, CLASSES, normDoc } from './cmd-board.mjs';
 import { DIFFICULTIES } from './agents.mjs';
@@ -156,5 +157,14 @@ export function cmdMove(ctx, dir, read, from) {
   ctx.out(`moved from board ${old}: ${counts} filed here, with the links between them under this board's numbers${agreed.length ? `; ${agreed.length} of them ${agreed.length === 1 ? 'arrives' : 'arrive'} agreed by the owner's words` : ''}`);
   ctx.out(`numbers, there → here: ${moved.map((m) => `${m.was} → ${m.no}`).join(', ')}`);
   notes.forEach((l) => ctx.out(l));
-  ctx.out(`the folder still holds the files of board ${old}; this board's own: ${ctx.m} requirements export ${JSON.stringify(dir)}`);
+  const fresh = freshFolder(dir, b);
+  ctx.out(`the folder still holds the files of board ${old}, which a save never changes; this board's own: ${ctx.m} requirements export ${JSON.stringify(fresh)}`);
+}
+
+// a folder beside the one the files came from, named for this board, that does not exist yet: a save into it never meets another board's files
+export function freshFolder(dir, b) {
+  const base = `${dir} ${b.loop ?? 'here'}`;
+  let folder = base;
+  for (let n = 2; fs.existsSync(folder); n++) folder = `${base} ${n}`;
+  return folder;
 }
