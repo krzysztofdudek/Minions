@@ -35,8 +35,9 @@ export function fillTests(cmd, names, shell) {
 }
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+// Node's JUnit reporter escapes a quotation mark twice, as &amp;quot;: read that pair as the mark before the single escapes, or the name keeps the text &quot;
 function unescapeXml(s) {
-  return String(s).replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (all, e) => {
+  return String(s).replace(/&amp;quot;/gi, '"').replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (all, e) => {
     if (e[0] === '#') {
       const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
       return Number.isFinite(code) ? String.fromCodePoint(code) : all;
