@@ -1075,7 +1075,7 @@ The outcomes:
 - `approve`: a batch review with no confirmed finding. The answer starts `V2 approve: B3`. The batch lands now if `land.auto` is on. If the landing is refused, the verdict stands, the exit is 0 and the answer says `B3 approved, not landed: …` with the next move.
 - `findings`: a debt review. Nothing goes back, and the covered batches leave the debt.
 
-Every finding that is not a confirmed blocker and adds to no card becomes a card, or a proposed requirement when it is `beyond` or `argues`. Each `drift` entry goes to the lead, not the owner.
+Every finding that is not a confirmed blocker and adds to no card becomes a card: a defect, or a task that waits for a yes when it is `beyond` or `argues` (a proposed requirement when it names the kind `requirement`). Each finding that becomes a card carries a `[run]` or `[see]` line in `done`, or a probe when it names what it breaks; a verdict with one that does not is refused. Each `drift` entry goes to the lead, not the owner.
 
 #### `see`
 
