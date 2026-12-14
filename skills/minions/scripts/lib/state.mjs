@@ -87,12 +87,13 @@ export function* folding(events) {
   return b;
 }
 
-// the product setting may come after the cards that name none, so every card's repository is settled once the replay is whole; a card a batch has taken keeps that batch's repository, and only the cards no batch has taken fall to the product
+// the product setting may come after the cards that name none, so every card's repository is settled once the replay is whole. A card a batch has taken keeps that batch's repository unless the batch was cancelled; the other cards fall to the product
 function settleRepos(b) {
   const product = b.config.get('product') ?? null;
   for (const c of b.cards.values()) {
     const taken = b.batchOf(c);
-    c.repo = c.repoGiven ?? (taken ? taken.repo ?? null : product);
+    const kept = taken && taken.state !== 'cancelled';
+    c.repo = c.repoGiven ?? (kept ? taken.repo ?? null : product);
   }
 }
 
