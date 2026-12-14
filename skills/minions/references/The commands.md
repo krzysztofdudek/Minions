@@ -126,7 +126,7 @@ Anyone. Reads back from the record what a sentence of the owner put on the board
 
 #### `watch`
 
-Console (whoever leads the board, such as a product's lead thread); `react` takes his words. The one watch of the board, run by the console in the background: it ends when something new stands and prints each once on this machine, with the reaction he agreed for it on this board. The events: `owner` (each item that waits on him, as `owner --wait` prints it), `stuck` (a card reported stuck, or a batch with no sign of work for `stale` minutes), `red` (a gate red on the target), `board` (a card another board reported on) and `delivery` (the remote not answering, a push failed or refused, a CI red or that cannot be followed). Under each it prints which reaction he agreed, in the tool's words `the lead acts on it alone` or `the lead tells the owner`, where "the lead" is you, the console; with nothing agreed, tell him and ask which from now on. Acting alone: on `owner`, relay the item; on `stuck`, the moves of Driving by hand (an answer to the stuck question, a takeover); on `red`, read the run (`log R<n>`): the tool has filed the defect for it already (a fix for a check red on the target, in the core's model), so see that it is worked rather than filing another; on `board`, read the card it names and act on it as on any card; on `delivery`, read `health push`, settle the remote or the refused push when you can, else tell him, and file a defect for a red CI. Telling him: one message, as Asking the owner, in the core, says. One per machine: a newer watch replaces an older one, which ends saying so. In T3 Code, pass the background task's id to `t3_background_wait`.
+Console; `react` takes his words. The one watch of the board, run by the console in the background: it ends when something new stands and prints each once on this machine, with the reaction he agreed for it on this board. The events: `owner` (each item that waits on him, as `owner --wait` prints it), `stuck` (a card reported stuck, or a batch with no sign of work for `stale` minutes), `red` (a gate red on the target), `board` (a card another board reported on) and `delivery` (the remote not answering, a push failed or refused, a CI red or that cannot be followed). Under each it prints which reaction he agreed, in the tool's words `the lead acts on it alone` or `the lead tells the owner`, where "the lead" is you, the console; with nothing agreed, tell him and ask which from now on. Acting alone: on `owner`, relay the item; on `stuck`, the moves of Driving by hand (an answer to the stuck question, a takeover); on `red`, read the run (`log R<n>`): the tool has filed the defect for it already (a fix for a check red on the target, in the core's model), so see that it is worked rather than filing another; on `board`, read the card it names and act on it as on any card; on `delivery`, read `health push`, settle the remote (reachability, credentials) and retry only a push his words already cover (`deliver pr`, `push.branch`, `sync.push`), else tell him, and file a defect for a red CI. Telling him: one message, as Asking the owner, in the core, says. One per machine: a newer watch replaces an older one, which ends saying so. In T3 Code, pass the background task's id to `t3_background_wait`.
 
 ```
 minions watch [--for <minutes>]
@@ -442,7 +442,7 @@ minions cut <requirement or C> --open --why "…"
 
 #### `home`
 
-Console, or a session beside the board for `home <card> <requirement>`; `home --all` needs the decision model on. Says where a card hangs in the requirement tree, or puts it under a requirement by hand. A place moves no card and holds nothing; it only says which branch (a requirement or tag with everything under it) counts the card. Put by hand, the card stands among that requirement's cards as if it came from it (the `from` link `show` lists), which holds over the decision model's place.
+Console, or a session beside the board; `home --all` needs the decision model on. Says where a card hangs in the requirement tree, or puts it under a requirement by hand. A place moves no card and holds nothing; it only says which branch (a requirement or tag with everything under it) counts the card. Put by hand, the card stands among that requirement's cards as if it came from it (the `from` link `show` lists), which holds over the decision model's place.
 
 ```
 minions home <card> [<requirement>]
@@ -789,7 +789,7 @@ Console. Opens a batch of ready cards and prints the prompt that raises its work
 - `--here`: no branch and no worktree; the work happens in the target checkout, from its current HEAD.
 - `--bring`: no branch and no worktree of the tool's. The worker works in a checkout its platform made (such as a T3 thread) and the first `minions brief` there adopts it.
 - `--carrier <thread id or label>`: who carries the batch by hand. The engine leaves the batch to that carrier.
-- `--force`: opens the batch although an open batch already holds the area, and past `wip`, `pr.depth` and the review debt limit (an area's debt over twice `checkpoint.cards` or `checkpoint.lines`). Use it only when you know the two batches touch different files; never only to get past a limit: wait, or ask him to change the setting.
+- `--force`: opens the batch although an open batch already holds the area, and past `wip`, `pr.depth` and the review debt limit (an area's debt over twice `checkpoint.cards` or `checkpoint.lines`). Use it only when you know the two batches touch different files; never only to get past a limit: wait, or raise `wip` yourself (a free setting), or ask him to change `pr.depth` or the checkpoint settings.
 
 Common refusals and the next move:
 
@@ -841,7 +841,7 @@ Worker, or the visit of a batch under a pull request after it fixed a red gate, 
 - `--done all`: the short form. Every card of the batch is reported done.
 - `--note "…"`: with `--done all`, a note on the report.
 
-The JSON, which the worker's brief describes in full: `cards` (each `done` with its `proof` and `changelog` line, or `stuck` with the question), `not_covered` (what the proof does not show), `test_rewrites` (tests rewritten because a card changed what they assert), `probe_twins` and `withdraw_twins` (probes brought in place of probes the cards change, or taken back), `found` (what the worker found outside its cards), `exhibits` (files to attach) and `notes` (short notes per area for later workers). A refused report records nothing.
+The JSON, which the worker's brief describes in full: `cards` (each `done` with its `proof` and `changelog` line, or `stuck` with the question), `landing_message` (the message of the commit that lands the work, by the repository's own rules), `not_covered` (what the proof does not show), `test_rewrites` (tests rewritten because a card changed what they assert), `probe_twins` and `withdraw_twins` (probes brought in place of probes the cards change, or taken back), `found` (what the worker found outside its cards), `exhibits` (files to attach) and `notes` (short notes per area for later workers). A refused report records nothing.
 
 #### `land`
 
@@ -918,7 +918,7 @@ A revert whose landing checks are red is refused and moves nothing: read the run
 
 #### `ended`
 
-Console. Records what a helper's platform printed when it ended without the tool's last line. If the text is a credit or usage-limit message, the tool records a limit end that counts as no attempt, and you raise no new agent until the next try is due. Anything else is recorded nowhere.
+Console. Records what a helper's platform printed when it ended without the tool's last line. If the text is a credit or usage-limit message, the tool records a limit end that counts as no attempt, and you raise no new agent until the next try is due. Anything else is recorded nowhere: leave the batch to `next`, which offers a takeover once it is stale (while the engine is off, `takeover` it at once).
 
 `minions ended <B|V|L> --said "<what its platform printed last>"`
 
