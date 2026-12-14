@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, commitFile, wtOf } from './helpers.mjs';
-import { parseJunit, parseTap, parseLines, quoteFor } from '../lib/outcomes.mjs';
+import { parseJunit, parseTap, parseLines, quoteFor, namedOutcomes } from '../lib/outcomes.mjs';
 
 const JUNIT = `<?xml version="1.0" encoding="UTF-8"?>
 <!-- <testcase name="in a comment"/> -->
@@ -50,6 +50,12 @@ test('the JUnit reader reads a test whose name holds a > sign whole, and every t
     { name: `s > it's "quoted"`, outcome: 'passed' },
     { name: 's > last one', outcome: 'skipped' },
   ]);
+});
+
+test('the JUnit reader reads a quotation mark that a report writes twice as the plain mark, so a criterion that names the test meets it', () => {
+  const run = { tests: parseJunit('<testsuites><testcase name="say &amp;quot;hi&amp;quot; twice" time="0.000418" classname="test"/></testsuites>') };
+  assert.deepEqual(run.tests, [{ name: 'test > say "hi" twice', outcome: 'passed' }]);
+  assert.deepEqual(namedOutcomes(run, ['say "hi" twice']), [{ name: 'say "hi" twice', outcome: 'passed' }]);
 });
 
 test('the TAP reader takes the tests, names a subtest under its parent and counts the parent as no test of its own', () => {
