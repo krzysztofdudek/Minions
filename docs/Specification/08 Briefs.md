@@ -272,7 +272,7 @@ Otherwise the close is refused and records nothing: `L4 cannot close yet: <what 
 A `stuck` call closes only once its worker's question is answered, or every card that question holds is done, put away or dropped; the refusal gives `minions answer <Q>`.
 A call for several cards closes once none of them waits; `--made` can name what holds the last one.
 A `wait` call on a silent agent or on a card that stopped twice may close with a note alone: the agent still runs, and the card is in its batch or in the queue.
-The rule does not cover `word`, `plain`, `keeps` and `phrase` calls; a `phrase` call closes with a note alone and takes no `--made`.
+A call of a kind the engine no longer makes (`word`, `plain`, `keeps`, `phrase`), still open in an older record, is closed by the engine at its next round (11.1, step 2), and its brief says so.
 A `drift` or `doubt` call names what became of it its own way, below, and takes no `--made`.
 A call that closes because its thing no longer waits is no failed call, whether the engine closes it or its lead hands it in with the move its brief offers.
 
