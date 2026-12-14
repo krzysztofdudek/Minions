@@ -29,7 +29,7 @@ jobs:
       - run: mkdir test-results
       - run: |
           files=()
-          while IFS= read -r -d '' f; do files+=("$f"); done < <(git ls-files -z -- '*.test.mjs' ':(exclude)skills/minions/scripts/tests/state-worker.test.mjs')
+          while IFS= read -r -d '' f; do files+=("$f"); done < <(git ls-files -z -- '*.test.mjs' ':(exclude)skills/minions/scripts/tests/state-worker.test.mjs' ':(exclude)skills/minions/scripts/tests/lawcheck-law.test.mjs')
           scripts/test.sh --test-concurrency="$(node -p 'os.availableParallelism()')" --test-timeout=900000 --test-reporter=tap --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-results/junit-suite.xml "${files[@]}"
       # The state tests time each answer against 200 ms: they run alone, after the other test files, as on the other runners.
       - if: ${{ !cancelled() }}
@@ -38,6 +38,37 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: junit-dev-container
+          path: test-results/
+  # Lawcheck needs Node 24, so the test of the repository's law runs here and in no other job. The base is the commit before the push, or the
+  # target of a pull request; a first push of a branch, whose commit before is all zeros, is judged by its last commit.
+  law:
+    name: test (ubuntu-latest, 24, law)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install -g lawcheck@0.1.0
+      - run: git config --global user.name ci && git config --global user.email ci@example.com
+      - run: mkdir test-results
+      - env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          case "$EVENT" in
+            pull_request) base="origin/$BASE_REF" ;;
+            *) base="$BEFORE"; git rev-parse --verify --quiet "$base^{commit}" > /dev/null || base=HEAD^ ;;
+          esac
+          LAWCHECK_BASE="$base" node --test --test-timeout=900000 --test-reporter=tap --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-results/junit-law.xml skills/minions/scripts/tests/lawcheck-law.test.mjs
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-law
           path: test-results/
   # macOS and Windows run the tests on the runner itself: the Linux dev container cannot run there.
   test:
@@ -64,7 +95,7 @@ jobs:
       # Node applies --test-timeout to each test and also to each test file as a whole, so it must stay above the slowest file.
       - run: |
           files=()
-          while IFS= read -r -d '' f; do files+=("$f"); done < <(git ls-files -z -- '*.test.mjs' ':(exclude)skills/minions/scripts/tests/state-worker.test.mjs')
+          while IFS= read -r -d '' f; do files+=("$f"); done < <(git ls-files -z -- '*.test.mjs' ':(exclude)skills/minions/scripts/tests/state-worker.test.mjs' ':(exclude)skills/minions/scripts/tests/lawcheck-law.test.mjs')
           node --test --test-concurrency="$(node -p 'os.availableParallelism()')" --test-timeout=900000 --test-shard=${{ matrix.on.shard }} --test-reporter=tap --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-results/junit-shard.xml "${files[@]}"
         shell: bash
       - if: ${{ !cancelled() }}
