@@ -114,3 +114,15 @@ test('a commit gives its card and requirement from the record, never from its su
   assert.match(x.onItsWay[0].parts.join(' '), /requirement 2/);
   assert.deepEqual(x.onItsWay[0].cards.map((c) => c.card), [4]);
 }));
+
+test('a commit whose short name is only digits is read as a commit, not as a card number', withEnv({}, (e) => {
+  board(e);
+  landTax(e);
+  let sha = '';
+  for (let i = 0; i < 400 && !/^[0-9]{7}/.test(sha); i++) sha = commitFile(e.dir, 'src/grind.mjs', `export const n = ${i};\n`, `grind ${i}`);
+  assert.match(sha, /^[0-9]{7}/, 'a commit whose first seven characters are digits');
+  const r = e.run(['impact', sha.slice(0, 7)]);
+  assert.equal(r.code, 1);
+  assert.match(r.err, /no landing in the record says it brought the commit [0-9a-f]+/);
+  assert.doesNotMatch(r.err, /there is no card/);
+}));

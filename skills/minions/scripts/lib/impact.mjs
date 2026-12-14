@@ -200,6 +200,10 @@ export function impactOf(ctx, raw, { repo = null } = {}) {
   if (text.startsWith('file:')) return ofFile(ctx, text.slice(5), repo);
   if (text.startsWith('commit:')) return ofCommit(ctx, resolveSha(ctx, text.slice(7), repo), repo);
   const p = parseLabel(text);
+  if (p && SHA.test(text) && !onBoard(ctx, text, p.kind)) {
+    const sha = resolveSha(ctx, text, repo, true);
+    if (sha) return ofCommit(ctx, sha, repo);
+  }
   if (p?.kind === 'change') return ofChange(ctx, ctx.resolve(text, ['change']));
   if (p?.kind === 'card' && (!p.alias || b.find('card', p.no))) return ofCard(ctx, ctx.resolve(text, ['card']));
   if (p && p.kind !== 'card') throw new Refusal(`${text} is no requirement, card, commit, change or file: impact answers for those; ${NONE}`, ctx.cmd('impact <requirement | card | commit | C<n> | file>'));
@@ -208,6 +212,11 @@ export function impactOf(ctx, raw, { repo = null } = {}) {
     if (sha) return ofCommit(ctx, sha, repo);
   }
   return ofFile(ctx, text.replace(/^\.\//, ''), repo);
+}
+
+// a commit's short name can read as a number, or as a letter and a number: it is a commit when no such thing is on the board
+function onBoard(ctx, text, kind) {
+  try { return !!ctx.resolve(text, [kind]); } catch { return false; }
 }
 
 function resolveSha(ctx, raw, repo, quiet = false) {
