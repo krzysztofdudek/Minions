@@ -299,7 +299,7 @@ function fileDefect(ctx, repo, push, failed) {
   const landed = landedSinceGreen(b, repo, push);
   const tested = fileTestCards(ctx, sorted.named, {
     repo, check: null, target: push.branch, source: `the CI run of ${push.target} at ${short(push.commit)}, pushed to ${push.remote}/${push.branch}, failed: ${runs}`, from: null,
-    common: { fallback: true, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf([...landed, ...sorted.named.flatMap((t) => backingCards(t.backers))]), after: [], caused_by: landed.map((c) => String(c.no)), repo: repo ?? undefined },
+    common: { fallback: true, class: null, kind: 'defect', area: null, tags: b.filedTagsOf([...landed, ...sorted.named.flatMap((t) => backingCards(t.backers))]), after: [], caused_by: landed.map((c) => String(c.no)), repo: repo ?? undefined },
   });
   if (!checkCardNeeded(sorted)) return { card: tested[0].card, again: !tested.some((x) => x.filed), tested };
   const named = new Set(sorted.named.map((t) => t.name));
@@ -351,7 +351,7 @@ function runDefect(ctx, repo, push, failed, tests) {
   const landed = landedSinceGreen(b, repo, push);
   const blamed = culprit ? cardsLandedBy(b, culprit.x) : [];
   const [res] = fileCards(ctx, [{
-    title, why: [why, ...groupLines].join('. '), criteria: [], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf(landed), after: [], caused_by: (blamed.length ? blamed : landed).map((c) => String(c.no)), repo: repo ?? undefined,
+    title, why: [why, ...groupLines].join('. '), criteria: [], fallback: true, probe: null, class: null, kind: 'defect', area: null, tags: b.filedTagsOf(landed), after: [], caused_by: (blamed.length ? blamed : landed).map((c) => String(c.no)), repo: repo ?? undefined,
   }], { silent: true, plainByLead: true });
   return { card: res.card, again: false };
 }

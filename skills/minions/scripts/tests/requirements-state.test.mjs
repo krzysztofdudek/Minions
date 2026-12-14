@@ -38,7 +38,7 @@ function board(e, { pruned = true } = {}) {
   const d = e.ok(['review', '--debt']);
   const inbox = path.join(e.dir, '.minions', 'local', 'inbox');
   fs.mkdirSync(inbox, { recursive: true });
-  fs.writeFileSync(path.join(inbox, 'V1.json'), JSON.stringify({ covered: 'all', findings: [{ plain: PLAIN, title: 'invoices could be sent by post', why: 'some customers ask', blocks: false, about: 2, kind: 'defect', beyond: true }] }));
+  fs.writeFileSync(path.join(inbox, 'V1.json'), JSON.stringify({ covered: 'all', findings: [{ done: ['[see] it is settled'], plain: PLAIN, title: 'invoices could be sent by post', why: 'some customers ask', blocks: false, about: 2, kind: 'requirement', beyond: true }] }));
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /^3 proposed as a requirement under requirement 1/m);
   if (pruned) e.ok(['prune', '--branch', '1', 'sending invoices on paper', '--why', 'every customer gets them by e-mail', '--words', 'papieru nie wysyłamy']);
   e.ok(['add', '--tag', 'feature:work', 'credit notes', '--kind', 'requirement', '--plain', 'A credit note lowers what is owed.', '--words', 'agreed']);
