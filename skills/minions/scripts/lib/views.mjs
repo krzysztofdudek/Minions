@@ -1814,7 +1814,7 @@ function runCriteriaAtTip(ctx, { tip, tipRuns, inScope, reasons }) {
     if (!items.length) continue;
     const bare = items.filter((y) => !ownTested(y));
     if (bare.length && !x.state.changed) missing.push({ card: x.card, bare, suite: bare.filter((y) => y.suite && y.ok) });
-    if (!x.delivered) continue;
+    if (!x.delivered && !x.state.notMet?.length) continue;
     const runs = items.map((y) => {
       if (y.named) {
         const r = b.lastRun((z) => z.commit === tip && b.outcomeRun(z, y.named.check) && coversNames(z, y.named.tests), b.runsOfCheck(y.named.check));

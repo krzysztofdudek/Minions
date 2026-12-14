@@ -205,3 +205,45 @@ test('a delivered requirement to prove again whose criterion names tests is prov
   assert.match(gate.out, /^no longer proven at [0-9a-f]{7}: 1, a test or check of their own red there$/m);
   assert.match(gate.out, /^ {2}1 · invoices show the tax · \[run\] 1: "tax" failed \(R\d+\)$/m, 'the release gate settles it from its own run of the check');
 }));
+
+test('a delivered requirement whose named test a later run on the target lists as failed or not at all reads in force, not met everywhere, and delivered again once a run lists it as passed', withEnv({}, (e) => {
+  board(e);
+  results(e, ['tax passed']);
+  e.ok(['add', 'money is right', '--kind', 'requirement', '--words', 'agreed']);
+  e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--from', '1', '--c', '[run] the tax test passes', '--words', 'agreed']);
+  e.ok(['probe', '2', '--test', 'tax']);
+  cutAndFinish(e, 2, 3);
+  e.run(['run', 'fast']);
+  assert.equal(e.json(['show', '2']).column, 'delivered');
+  const wallRow = () => Object.values(e.json(['board']).wall.places).flatMap((p) => p.reqs ?? []).find((q) => q.no === 2);
+  const reads = (outcome, word) => {
+    const no = testRuns(e).at(-1).no;
+    const text = `in force, not met: \\[run\\] 1: "tax" ${word} in R${no} at [0-9a-f]{7}`;
+    const shown = e.json(['show', '2']);
+    assert.equal(shown.column, 'agreed', 'an older green run no longer keeps it delivered');
+    assert.deepEqual(shown.delivery.notMet.map((x) => [x.criterion, x.run, x.tests]), [[1, `R${no}`, [{ name: 'tax', outcome }]]]);
+    assert.match(e.ok(['show', '2']), new RegExp(`^requirement: agreed · ${text} · `, 'm'));
+    assert.match(e.ok(['list']), new RegExp(`^2 · invoices show the tax .* · agreed: ${text} · `, 'm'));
+    assert.match(e.ok(['requirements']), new RegExp(`^ {2}2 · invoices show the tax · requirement, ${text}$`, 'm'));
+    const row = wallRow();
+    assert.equal(row.delivered, false);
+    assert.equal(row.proof, 'notMet');
+    assert.deepEqual(row.notMet, shown.delivery.notMet);
+    assert.deepEqual(e.json(['board']).wall.cards['2'].notMet, shown.delivery.notMet, "the requirement's sheet on the page reads the same");
+  };
+  results(e, ['tax failed']);
+  e.run(['run', 'fast']);
+  reads('failed', 'failed');
+  results(e, ['other passed']);
+  e.run(['run', 'fast']);
+  reads('missing', 'gone');
+
+  results(e, ['tax passed']);
+  e.run(['run', 'fast']);
+  const back = e.json(['show', '2']);
+  assert.equal(back.column, 'delivered', 'a later run that lists it as passed delivers it again, with no command by hand');
+  assert.equal(back.delivery.notMet, null);
+  assert.equal(wallRow().notMet, null);
+  assert.equal(wallRow().delivered, true);
+  assert.match(e.ok(['requirements']), /^ {2}2 · invoices show the tax · requirement, delivered on /m);
+}));
