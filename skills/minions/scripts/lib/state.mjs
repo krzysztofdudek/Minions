@@ -3425,6 +3425,8 @@ const HANDLERS = {
   'prune.outside'(b, e) {
     const p = b.prunings.get(e.pruning);
     if (!p?.proposed || !Array.isArray(e.keys)) return;
+    p.cuts = p.cuts ?? [{ what: p.what, why: p.why }];
+    if (e.cut?.why) p.cuts.push({ what: e.cut.what, why: e.cut.why });
     p.outside = [...new Set([...(p.outside ?? []), ...e.keys.map(String)])];
     if (typeof e.what === 'string' && e.what) p.what = e.what;
   },
