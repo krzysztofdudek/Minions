@@ -183,7 +183,7 @@ test('an idea on For you carries the reason its agent gave, from the owner list 
   const page = fs.readFileSync(path.join(root, 'page', 'index.html'), 'utf8');
   const hubPage = fs.readFileSync(path.join(root, 'page', 'hub.html'), 'utf8');
   assert.match(views, /kind: 'idea', item: `\${c\.no}`, label: `\${c\.no}`, name: `\${c\.no}`, say, title: c\.title, why: c\.why \?\? null,/);
-  assert.match(views, /const say = ideaSay\(`\${c\.no}`, isProposal\(c\)\);/);
+  assert.match(views, /const say = ideaSay\(`\${c\.no}`, isProposal\(c\), !refused\);/);
   assert.match(views, /lookParts: seen, why, plains, touches, today, will, alters, builds, branches, branch, links, needs, waitsFor, cause, told, about, gist \}\) => \(\{/);
   assert.match(views, /\.\.\.\(kind === 'idea' \? \{ why, plains \} : \{\}\)/);
   assert.match(hub, /lookParts, branch, why, plains, touches, today, will, alters, builds, branches, needs, waitsFor, cause, told, about, gist \}\) => \(/);
