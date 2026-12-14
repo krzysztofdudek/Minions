@@ -430,9 +430,16 @@ function leavesWithOwner(b, lead, made) {
   return lead.situation === 'wait' && (lead.key?.startsWith('unshown:') || lead.key?.startsWith('unheld:')) && made?.kind_ === 'question' && made.to === 'owner' && !made.answer && waitCards(lead).some((id) => made.blocks.includes(id) || made.card === id);
 }
 
-// a card whose full run it waits for is brought by the CI run of the commit that holds its landing, in progress or done
+// a card whose full run is the only thing it waits for is brought by the CI run of the commit that holds its landing, in progress or done: any other open item keeps the call waiting
 function fullRunBrought(ctx, b, w) {
-  return waitIds(w).map((id) => b.cards.get(id)).some((c) => !!c?.landed?.commit && (c.criteria ?? []).some((x) => x.by === 'run' && x.check === 'full') && ciRunBrings(ctx, c.repo ?? null, c.landed.commit));
+  const atRelease = b.config.probesWhen() === 'release';
+  const cards = waitIds(w).map((id) => b.cards.get(id)).filter(Boolean);
+  const brought = cards.some((c) => !!c.landed?.commit && ciRunBrings(ctx, c.repo ?? null, c.landed.commit));
+  return brought && cards.every((c) => {
+    const st = b.cardStatus(c);
+    const open = st.items.filter((x) => !x.ok && !(atRelease && x.type === 'probe'));
+    return st.reviewOk && open.length > 0 && open.every((x) => x.type === 'criterion' && x.c.by === 'run' && x.detail?.check === 'full');
+  });
 }
 
 // a call closes once its thing moved or something named holds it: an open question to the owner, or another open batch or card
