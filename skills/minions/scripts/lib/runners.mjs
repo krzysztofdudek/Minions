@@ -757,7 +757,7 @@ function preset(ctx, name) {
   if (!p) throw new UsageError(`runner preset takes ${Object.keys(PRESETS).join(' or ')}`, `${ctx.m} ${SWITCH}`);
   const role = ctx.args.get('role');
   if (role && !ROLES.includes(role)) throw new Refusal(`--role is worker, reviewer or lead, got ${role}`, ctx.retry());
-  ctx.requireOwner('choosing a runner');
+  ctx.requireConsole('choosing a runner');
   if (p.workflows) {
     refuseWorkflowsOff(ctx, p.cmd, `the ${name} runner starts agents as T3 workflows, and they are off on the T3 server: nothing is set`);
     let file;

@@ -5,10 +5,12 @@ import { readEvents, forgetEvents, append, appendWith, landingIds, localDir, rec
 import { fold } from './state.mjs';
 import { requireRoot } from './root.mjs';
 import { topLevel, isAncestor, checkoutOf, forgetPlaces, readAgentMark } from './git.mjs';
-import { quote, readJson, realpath, samePath, insidePath, Refusal, hasWords, processCache } from './util.mjs';
+import { quote, readJson, realpath, samePath, insidePath, Refusal, hasWords, processCache, cut } from './util.mjs';
+import { clockMs } from './clock.mjs';
 import { parseLabel, KINDS, splitId } from './ids.mjs';
 import { machineName } from './machine.mjs';
 import { resourceNames } from './resources.mjs';
+import { OWNER_ACTS } from './owneracts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const SCRIPT = path.resolve(HERE, '..', 'minions.mjs');
@@ -43,6 +45,9 @@ function sameEvents(a, b) {
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
   return true;
 }
+
+export const WORDS_HOLD_MS = 3600000;
+const wordsKey = (words) => String(words).trim().replace(/\s+/g, ' ');
 
 const BOOL_FLAGS = new Set(['json', 'help', 'version', 'shared', 'local', 'close', 'reopen', 'park', 'unpark', 'top', 'done', 'bottom', 'boundary', 'here', 'bring', 'force', 'detach', 'debt', 'drive', 'stop', 'status', 'once', 'again', 'all', 'tree', 'back', 'off', 'results', 'nothing-waits', 'raised', 'narrow', 'revert']);
 
@@ -128,6 +133,7 @@ export class Ctx {
       let by = this.args.get('by') ?? this.env.MINIONS_BY;
       if (words != null) {
         this.refuseAgent();
+        this.refuseSpentWords(words);
         const via = by && by !== 'owner' ? by : 'lead';
         this._who = { by: 'owner', via, words, caller: via };
       } else {
@@ -153,6 +159,16 @@ export class Ctx {
   // the session that leads the board with the owner: it records as the lead, and no agent of the board makes the call
   get isSession() {
     return ['lead', 'console'].includes(this.who.by) && !this.agentHere();
+  }
+
+  // his words sign acts for one hour after their first use: a sentence he said about one thing does not sign others for days after
+  refuseSpentWords(words) {
+    if (this.command === 'init') return;
+    const said = wordsKey(words);
+    const first = this.board().events.find((e) => e.by === 'owner' && typeof e.words === 'string' && wordsKey(e.words) === said);
+    if (!first || clockMs() - Date.parse(first.at) <= WORDS_HOLD_MS) return;
+    throw new Refusal(`the owner's words "${cut(said, 60)}" first signed an act at ${first.at.slice(0, 16).replace('T', ' ')} UTC, and his words sign acts for one hour after their first use: they do not sign this one; nothing is recorded`,
+      this.retry(`--words "<what the owner says about this act now>"`, { drop: ['words'] }));
   }
 
   blankWords() {
@@ -192,12 +208,13 @@ export class Ctx {
     return null;
   }
 
-  refuseAgent(what = `${this.command} --words`) {
+  refuseAgent(what = `${this.command} --words`, whose = 'owner') {
     if (this.command === 'init') return;
     const agent = this.agentHere();
     if (!agent) return;
-    throw new Refusal(`${what} is the owner's: this call comes from ${agent}, an agent of this board, and an agent records nothing in his name; nothing is recorded`,
-      `do: go on with everything else; name what needs this act of his as waiting on him in what you hand in, and it stops nothing else. A proof or a test that needs a board makes its own: ${this.m} init "<goal>" --words "…" --root <a new temporary folder>, and the same --root on every command`);
+    const [name, it, on] = whose === 'owner' ? ['the owner\'s', 'in his name', 'this act of his as waiting on him'] : ['the console\'s', 'in the name of the session that leads the board', 'this act as waiting on the lead'];
+    throw new Refusal(`${what} is ${name}: this call comes from ${agent}, an agent of this board, and an agent records nothing ${it}; nothing is recorded`,
+      `do: go on with everything else; name what needs ${on} in what you hand in, and it stops nothing else. A proof or a test that needs a board makes its own: ${this.m} init "<goal>" --words "…" --root <a new temporary folder>, and the same --root on every command`);
   }
 
   // check sees the record as it stands under its lock, so that what another process wrote since this board was read can still refuse the write
@@ -260,11 +277,20 @@ export class Ctx {
     return `${this.m} ${[this.command, ...parts].filter(Boolean).join(' ')}${extra ? ' ' + extra : ''}`.replace(/\s+$/, '');
   }
 
-  requireOwner(what) {
+  // an act of the table of the owner's acts: only his words sign it
+  requireOwner(act, what = OWNER_ACTS[act]) {
+    if (!(act in OWNER_ACTS)) throw new Error(`${act} is no act of the table of the owner's acts`);
     const words = this.args.get('words');
     if (words != null && !hasWords(words)) this.blankWords();
     this.refuseAgent(what);
     if (words == null) throw new Refusal(`${what} is the owner's: it needs his exact words`, this.retry(`--words "<the owner's exact words>"`, { drop: ['words', ...(this.args.get('by') === 'owner' ? ['by'] : [])] }));
+  }
+
+  // any other act that once took his words: the session that leads the board does it, recorded as the lead's; his words, when given, still sign it as his
+  requireConsole(what) {
+    const words = this.args.get('words');
+    if (words != null && !hasWords(words)) this.blankWords();
+    this.refuseAgent(what, 'console');
   }
 
   repoDir(name, { quiet = false } = {}) {

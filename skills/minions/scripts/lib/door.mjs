@@ -250,7 +250,7 @@ export function cmdTrace(ctx) {
     return;
   }
   if (!['start', 'out'].includes(verb) || ctx.args.pos.length > 1) throw new UsageError(`trace takes start or out, got ${ctx.args.pos.join(' ')}`, `${ctx.m} trace start --words "…"   or   ${ctx.m} trace out --words "…"`);
-  ctx.requireOwner(verb === 'start' ? 'tracing the work of this board to requirements' : 'taking this board out of tracing its work');
+  ctx.requireConsole(verb === 'start' ? 'tracing the work of this board to requirements' : 'taking this board out of tracing its work');
   if (verb === 'out') {
     if (t.state === 'out') throw new Refusal(`this board is out already, since ${String(t.at).slice(0, 10)}; nothing is recorded`, ctx.cmd('trace'));
     ctx.append([{ do: 'trace', state: 'out' }]);

@@ -481,7 +481,7 @@ export function inChange(ctx) {
   const label = `C${ch.no}`;
   if (!ch.travels) throw new Refusal(`${label} travels with no card: only a change that travels with cards takes parts; ${NONE}`, ctx.cmd(`show ${label}`));
   if (ch.dropped || ch.inForce || ch.applied) throw new Refusal(`${label} is ${ch.inForce ? 'in force' : 'dropped'} already: a part joins a change still on its way; ${NONE}`, ctx.cmd(`show ${label}`));
-  if (changeAgreed(b, ch)) ctx.requireOwner(`adding a part to ${label}, which he agreed: his words agree the part too`);
+  if (changeAgreed(b, ch)) ctx.requireOwner('promise', `adding a part to ${label}, which he agreed: his words agree the part too`);
   return ch;
 }
 
@@ -830,7 +830,7 @@ function cmdDrop(ctx, ch) {
     const b = ctx.board();
     const { live, landed } = changeCards(b, ch);
     if (landed.length) throw new Refusal(`${label} is partly in the product: ${landed.length} of ${live.length} of its cards landed (${nosOf(landed)}), so dropping it would leave work no promise describes; ${NONE}`, `do: the owner chooses one of two ways as he drops its cards still open (${nosOf(live.filter((c) => !landed.includes(c))) || 'none'}): narrow the promise to what landed, or revert what landed: ${ctx.cmd(`drop ${live.find((c) => !landed.includes(c))?.no ?? '<card>'} --why "…" --words "<his exact words>" --narrow --replace-c "<each criterion as it reads with what landed>"`)}, or ${ctx.cmd(`drop ${live.find((c) => !landed.includes(c))?.no ?? '<card>'} --why "…" --words "<his exact words>" --revert`)}`);
-    if (changeAgreed(b, ch)) ctx.requireOwner(`dropping ${label}, which he agreed`);
+    if (changeAgreed(b, ch)) ctx.requireOwner('promise', `dropping ${label}, which he agreed`);
   }
   if (!ctx.isOwner && (why == null || !hasWords(why))) throw new UsageError(`dropping ${label} needs --why`, ctx.retry('--why "…"', { drop: ['why'] }));
   if (!ctx.isOwner && !ctx.isSession && ctx.who.by !== ch.by) throw new Refusal(`${label} was proposed by ${ch.by}: it, the session or the owner drops it; ${NONE}`, ctx.cmd(`show ${label}`));
@@ -858,7 +858,7 @@ function cmdAgree(ctx, ch) {
   if (ch.what === 'new') throw new Refusal(`${label} brings requirement ${b.cards.get(ch.on)?.no}: the owner's yes on that requirement agrees it with its cards; ${NONE}`, ctx.cmd(`accept ${b.cards.get(ch.on)?.no} --words "<his exact words>"`));
   if (ch.held) throw new Refusal(`${label} is agreed by the owner's words it was filed with once its account answers every candidate: ${unanswered(b, ch).length} still unanswered`, ctx.cmd(`show ${label}`));
   if (changeAgreed(b, ch)) throw new Refusal(`${label} is agreed already: ${travelState(b, ch)}`, ctx.cmd(`show ${label}`));
-  ctx.requireOwner(`agreeing ${label}, a change to what a requirement promises`);
+  ctx.requireOwner('promise', `agreeing ${label}, a change to what a requirement promises`);
   readyToAgree(ctx, ch);
   ctx.append([{ do: 'change.agree', change: ch.id }]);
   const nb = ctx.board();

@@ -12,7 +12,7 @@ import { parseCards, readJsonInput, removeInbox } from './input.mjs';
 import { driftEntries } from './drift.mjs';
 import { askedTo } from './cmd-board.mjs';
 import { liveAgent } from './moves.mjs';
-import { waitingThing, thingLabel, tickAsk, thingAsk, settles, unsettled } from './settle.mjs';
+import { waitingThing, thingLabel, thingAsk, settles, unsettled } from './settle.mjs';
 import { callOfMark, holds, stuckWaits } from './calls.mjs';
 import { escalates, toShape } from './engine.mjs';
 import { git, topLevel, commonDir, worktreeList, gitVersion, readRootPointer, writeAgentMark } from './git.mjs';
@@ -32,7 +32,7 @@ import { fold, waitCards, twoCarriers, twoCarriersText } from './state.mjs';
 
 export function cmdKeep(ctx) {
   const batch = ctx.resolve(ctx.args.pos[0] ?? '', ['batch']);
-  ctx.requireOwner(`keeping the branch of B${batch.no}`);
+  ctx.requireConsole(`keeping the branch of B${batch.no}`);
   if (batch.landed?.result !== 'show' || !batch.landed.kept) throw new Refusal(`B${batch.no} keeps no branch: only a batch whose result is show does`, ctx.cmd(`show B${batch.no}`));
   if (batch.sweep) throw new Refusal(`the branch ${batch.landed.kept} of B${batch.no} was removed already, when its cards were done or dropped`, ctx.cmd(`show B${batch.no}`));
   if (batch.kept) throw new Refusal(`B${batch.no} keeps its branch already`, ctx.cmd(`show B${batch.no}`));
@@ -360,22 +360,21 @@ export function cmdLead(ctx) {
   }
   if (ctx.args.has('made') && ['drift', 'doubt'].includes(lead.situation)) throw new Refusal(`L${lead.no} is a lead call on a ${lead.situation === 'drift' ? 'drift entry' : 'doubted protection change'}: it names what became of it with ${lead.situation === 'drift' ? '--left, --card <n> or --asked <Q>' : '--asked <Q>'}, not --made; nothing is recorded`, ctx.retry('', { drop: ['made'] }));
   const given = ['left', 'card', 'asked'].filter((k) => ctx.args.has(k));
-  if (lead.situation === 'doubt' && given.some((k) => k !== 'asked')) throw new Refusal(`a lead call on a doubted protection change closes only with the owner's question: --asked <Q>; nothing is recorded`, ctx.retry('--asked <Q>', { drop: given }));
+  if (lead.situation === 'doubt' && given.some((k) => k !== 'asked')) throw new Refusal(`a lead call on a doubted protection change closes only with its question: --asked <Q>; nothing is recorded`, ctx.retry('--asked <Q>', { drop: given }));
   if (!['drift', 'doubt'].includes(lead.situation) && given.length) throw new Refusal(`--${given[0]} goes with a lead call on a drift entry; L${lead.no} is ${lead.situation}`, ctx.retry('', { drop: given }));
   if (!note) throw new UsageError('lead needs --note', ctx.retry('--note "<what you decided and why>"'));
   if (lead.situation === 'doubt') {
-    if (!given.length) throw new Refusal(`L${lead.no} is a doubted protection change: it closes when the owner is asked, --asked <Q>; nothing is recorded`, ctx.retry('--asked <Q>'));
-    const q = ctx.resolve(ctx.args.get('asked'), ['question']);
-    if (q.to !== 'owner') throw new Refusal(`Q${q.no} is to ${askedTo(q)}, not to the owner; nothing is recorded`, ctx.retry('--asked <Q>', { drop: ['asked'] }));
+    if (!given.length) throw new Refusal(`L${lead.no} is a doubted protection change: it closes when it is asked, --asked <Q>; nothing is recorded`, ctx.retry('--asked <Q>'));
+    const q = askedArg(ctx);
     const flagged = ctx.board().reviews.get(lead.ref)?.verdict?.flags?.[lead.entry - 1]?.ref;
-    if (flagged && !q.acts.some((x) => x?.do === 'restore' && x.ref === flagged)) throw new Refusal(`Q${q.no} has no option that files the card restoring what ${ctx.board().label(flagged)} removed: ask again with --act "<option number> restore ${ctx.board().label(flagged)}" on that option; nothing is recorded`, ctx.retry('--asked <Q>', { drop: ['asked'] }));
+    if (flagged && q.to === 'owner' && !q.acts.some((x) => x?.do === 'restore' && x.ref === flagged)) throw new Refusal(`Q${q.no} has no option that files the card restoring what ${ctx.board().label(flagged)} removed: ask again with --act "<option number> restore ${ctx.board().label(flagged)}" on that option; nothing is recorded`, ctx.retry('--asked <Q>', { drop: ['asked'] }));
     ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: { question: q.id } }]);
-    ctx.out(`L${lead.no} closed: asked the owner as Q${q.no}; the flag stays open until he answers · ${cut(note, 120)}`);
+    ctx.out(`L${lead.no} closed: asked ${askedTo(q)} as Q${q.no}; the flag stays open until the owner answers · ${cut(note, 120)}`);
     return;
   }
   if (lead.situation === 'tick') {
     const t = waitingThing(ctx, lead);
-    if (t && !filedForAnswer(ctx, t)) throw new Refusal(`L${lead.no} waits for the owner's tick on ${thingLabel(ctx.board(), t)}: write it up for him as one question with ${t.tag ? `--tag ${t.tag}` : `--card ${t.cards[0].no}`}${t.answer ? ', or file a card for what he says is missing and close with --made <card>' : ''}; nothing is recorded`, tickAsk(ctx, t));
+    if (t && !filedForAnswer(ctx, t)) throw new Refusal(`L${lead.no} waits for the owner's tick on ${thingLabel(ctx.board(), t)}, which the lead puts to him${t.answer ? ': file a card for what he says is missing and close with --made <card>, or close' : ': close'} it as waiting for the lead; nothing is recorded`, ctx.cmd(`lead L${lead.no} --waits --note "<what the owner is to answer, and what he looks at>"`));
   }
   if (lead.situation !== 'drift') {
     const b = ctx.board();
@@ -413,12 +412,18 @@ export function cmdLead(ctx) {
     ctx.append([close({ card: card.id })]);
     became = `filed as card ${card.no}`;
   } else {
-    const q = ctx.resolve(ctx.args.get('asked'), ['question']);
-    if (q.to !== 'owner') throw new Refusal(`Q${q.no} is to ${askedTo(q)}, not to the owner; nothing is recorded`, ctx.retry('--asked <Q>', { drop: ['asked'] }));
+    const q = askedArg(ctx);
     ctx.append([close({ question: q.id })]);
-    became = `asked the owner as Q${q.no}`;
+    became = `asked ${askedTo(q)} as Q${q.no}`;
   }
   ctx.out(`L${lead.no} closed: ${became} · ${cut(note, 120)}`);
+}
+
+// a call asks the lead, who asks the owner when it is his; a question the owner was asked serves as well
+function askedArg(ctx) {
+  const q = ctx.resolve(ctx.args.get('asked'), ['question']);
+  if (q.to === 'outside') throw new Refusal(`Q${q.no} is to ${askedTo(q)}, not to the lead or the owner; nothing is recorded`, ctx.retry('--asked <Q>', { drop: ['asked'] }));
+  return q;
 }
 
 // a lead on a wait that names an open question to the owner about one of its cards says it is about the product: it stays his
@@ -446,7 +451,7 @@ function refuseUnmoved(ctx, lead, made) {
   const refuse = (what, move) => {
     throw new Refusal(`L${lead.no} cannot close yet: ${what}; nothing is recorded`, move);
   };
-  const moves = () => `. What would move it: ${leadSituation(ctx, lead).moves.join(' | ')}. Or close with --made <Q|B|card>: a question to the owner, or another open batch or card, that holds it`;
+  const moves = () => `. What would move it: ${leadSituation(ctx, lead).moves.join(' | ')}. Or close with --made <Q|B|card>: a question you asked, or another open batch or card, that holds it`;
   if (lead.situation === 'stuck') {
     const q = b.questions.get(lead.ref);
     if (stuckWaits(b, q)) refuse(`Q${q.no}, the question it was raised for, is open, and its worker waits for the answer`, ctx.cmd(`answer Q${q.no} "…"`));
@@ -496,7 +501,7 @@ function movedSince(b, lead, card) {
 }
 
 export function cmdClose(ctx) {
-  ctx.requireOwner('closing the board');
+  ctx.requireOwner('close');
   const b = ctx.board();
   const open = b.openBatches();
   if (open.length) throw new Refusal(`${open.map((x) => `B${x.no}`).join(' ')} ${open.length > 1 ? 'are' : 'is'} open`, ctx.cmd(`cancel B${open[0].no} --why "…"`));
@@ -545,7 +550,7 @@ export function cmdDoctor(ctx) {
 export function cmdStop(ctx) {
   if (!ctx.args.pos.length) return ctx.args.bool('hard') ? hardStop(ctx) : softStop(ctx);
   const a = ctx.resolve(ctx.args.pos[0] ?? '', ['agent']);
-  ctx.requireOwner(`stopping A${a.no}`);
+  ctx.requireConsole(`stopping A${a.no}`);
   if (a.state !== 'running') throw new Refusal(`A${a.no} is not running (${a.state})`, ctx.cmd(`show A${a.no}`));
   if (startedElsewhere(ctx, a)) {
     const where = machineOfAgent(ctx, a) ?? 'another machine';
@@ -571,7 +576,7 @@ function agentWhere(b, a) {
 // The stop is written before any agent is asked or stopped, so the engine starts nothing in their place; each agent's checkout and work stay as they are.
 // A soft stop asks each agent to end at its next safe point and lets it; its end then uses up no attempt.
 function softStop(ctx) {
-  ctx.requireOwner('stopping the board');
+  ctx.requireConsole('stopping the board');
   const b = ctx.board();
   if (b.paused && !b.paused.soft) {
     ctx.out(`the board is already stopped at once: nothing starts until ${ctx.cmd('start')}`);
@@ -602,7 +607,7 @@ function softStop(ctx) {
 
 // A hard stop stops every agent of this machine at once, its T3 run included; checkouts and work stay as they are, and no attempt is used up.
 function hardStop(ctx) {
-  ctx.requireOwner('stopping the board');
+  ctx.requireConsole('stopping the board');
   const b = ctx.board();
   const running = [...b.agents.values()].filter((a) => a.state === 'running');
   if (!b.paused || b.paused.soft) ctx.append([{ do: 'pause', on: true }]);
@@ -632,7 +637,7 @@ function hardStop(ctx) {
 
 // Each agent a stop ended goes on in its own T3 thread, told that it was stopped; only one whose thread is gone is replaced, by a new agent that takes its work from its checkout.
 export function cmdResume(ctx) {
-  ctx.requireOwner('starting the board');
+  ctx.requireConsole('starting the board');
   const b = ctx.board();
   if (!b.paused) {
     ctx.out('the board is not stopped');

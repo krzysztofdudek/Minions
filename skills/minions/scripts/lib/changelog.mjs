@@ -204,7 +204,7 @@ export function cmdRelease(ctx) {
   if (!DAY.test(date)) throw new UsageError('--date is yyyy-mm-dd', ctx.retry('--date <yyyy-mm-dd>', { drop: ['date'] }));
   const repo = a.get('repo') || null;
   const write = a.bool('write');
-  if (write) ctx.requireOwner(`writing version ${version} into ${CHANGELOG}`);
+  if (write) ctx.requireOwner('release', `writing version ${version} into ${CHANGELOG}`);
   const batch = a.has('batch') ? ctx.resolve(a.get('batch'), ['batch']) : ctx.batchHere();
   if (a.has('batch') && (!b.isOpenBatch(batch) || !batch.worktree)) throw new Refusal(`B${batch.no} has no open checkout to write ${CHANGELOG} in; nothing is recorded`, ctx.cmd(`show B${batch.no}`));
   const top = a.has('batch') ? batch.worktree : topLevel(ctx.cwd) ?? ctx.repoDir(repo, { quiet: true });

@@ -203,12 +203,6 @@ export function parseValue(key, raw) {
   return { value: v };
 }
 
-const FREE_KEYS = new Set(['wip', 'batch.max', 'stale', 'pr.open', 'pr.visit', 'pr.visit.max', 'product']);
-
-export function isOwnerOnlyKey(key) {
-  return !FREE_KEYS.has(key);
-}
-
 export class Config {
   constructor(raw, history = []) {
     this.raw = raw;

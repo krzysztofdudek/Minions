@@ -1892,7 +1892,7 @@ export function cmdGate(ctx) {
 
 // his words release over every change partly landed as the gate shows it now, as one item; a card of one that lands after them holds the release again
 function releaseOver(ctx, tag) {
-  ctx.requireOwner('releasing over a change partly landed');
+  ctx.requireOwner('release', 'releasing over a change partly landed');
   const b = ctx.board();
   const tree = tag && b.tagSubtree(tag);
   const inScope = (c) => !tag || c.tags.some((t) => tree.has(t));

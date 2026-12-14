@@ -149,7 +149,7 @@ export function recordHealth(ctx) {
 }
 
 export function cmdShare(ctx) {
-  ctx.requireOwner('sharing the record');
+  ctx.requireOwner('share');
   const b = ctx.board();
   if (b.mode === 'shared') throw new Refusal('the record is shared already; nothing is written', ctx.cmd('sync'));
   if (!b.init) throw new Refusal(`the record at ${ctx.rec} holds no start of a board; nothing is written`, ctx.cmd('next'));
