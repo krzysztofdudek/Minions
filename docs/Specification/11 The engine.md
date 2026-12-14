@@ -38,6 +38,7 @@ Then, in order:
    Only the helpers started count toward it: `budget.tokens.day` and `budget.usd.day` are no longer settings, since T3 runners report no usage (04).
    The wait ends by itself when a new day begins or the limit is raised or removed.
    Every tick, the engine on or off, first withdraws each open question to the owner that the engine asked itself before it stopped asking (a budget, a runner that cannot start, a refused push): what it was about is a named wait now.
+   It closes each open `stuck` call whose question no longer waits (answered, withdrawn, or every card it holds done, dropped or landed, with a withdrawal of its own or none) once no agent works on it, so no lead starts on it again.
    It also closes each open lead call of a kind the engine no longer makes (`plain`, `word`, `phrase`, `keeps`, 6.1): what it was raised for is for whoever leads the board.
    2a.
    **Merged pull requests.**
@@ -270,20 +271,23 @@ That is not the work failing, and it is not an attempt.
 ### 11.4 Holds: what stops the engine and waits by name
 
 A hold is something outside the work that stops it or cuts it off, or a stop the engine cannot move by itself.
-There are seven: no credit (11.3), a reached daily budget (step 2), a runner that cannot start, a remote that cannot be reached, a refused push (11.1, step 4), a batch that used its tries, and a gap in the engine's rounds.
+There are eight: no credit (11.3), a reached daily budget (step 2), a runner that cannot start, a remote that cannot be reached, a refused push (11.1, step 4), a pull request its last visit left as it found it, a batch that used its tries, and a gap in the engine's rounds.
 None of them is an attempt, and the engine asks the owner about none of them: each is a named wait.
-`next` and `owner` print one line for each hold that stands, `board --json` lists them in `board.holds` (each with `kind` `credit`, `budget`, `runner`, `remote`, `push`, `tries` or `gap`, `title`, `stops`, `since`, `next`, `said`, `line`, `short`, and `unzoned` and `unzonedShort`, the same with `{since}`, `{next}` and `{to}` in place of the times), and the page's engine lamp shows the first of them.
+`next` and `owner` print one line for each hold that stands, `board --json` lists them in `board.holds` (each with `kind` `credit`, `budget`, `runner`, `remote`, `push`, `pr`, `tries` or `gap`, `title`, `stops`, `since`, `next`, `said`, `line`, `short`, and `unzoned` and `unzonedShort`, the same with `{since}`, `{next}` and `{to}` in place of the times), and the page's engine lamp shows the first of them.
 A hold that `stops` work is also the engine's `why`.
 
 **A runner that cannot start.**
 When the program of a runner cannot be started, the engine records `runner.fail` with the role, the batch, review or lead call and what the system said, once for each such cause, and stops for the round.
 The hold says `the <role> runner could not start on <label> at <time> ("<what it said>"): the engine tries it again each round, and the wait ends once an agent of it starts or runner.<role> is changed`; it stops work.
 
+**A pull request as its last visit left it.**
+With `pr.status`, a pull request whose every look since its last visit found it as that visit did (7.7.1, item 10), with a gate red, a remark not filed yet or a merge its worker does, gets no visit, and waits by name: `the pull request of B3 (<address>) stands as its last visit found it at <time>: a gate is red; no visit comes until its status changes or the owner answers a question about it, so whoever leads the board looks at it`. It ends when a look finds it otherwise.
+
 **A batch that used its tries.**
 A batch whose takeovers and attempts are both used up waits by name: `B3 (cards 12 14) came back 3 times after 1 takeover: the engine starts nothing more on it, and whoever leads the board takes it over or cancels it`.
 
 **What the watch reports.**
-The watch reports a reached budget, a runner that cannot start and a batch that used its tries as `stuck`, once for each (the budget once a day, the runner once for each time it began to fail), with `the engine waits: <the hold's line>`.
+The watch reports a reached budget, a runner that cannot start, a pull request as its last visit left it and a batch that used its tries as `stuck`, once for each (the budget once a day, the runner once for each time it began to fail, the pull request once for each look it stands on), with `the engine waits: <the hold's line>`.
 
 **A gap in the rounds.**
 A machine that sleeps, or an engine that is not running, makes no rounds.
