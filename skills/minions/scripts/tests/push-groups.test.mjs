@@ -414,9 +414,12 @@ test('A card whose proof waits for a full run counts a CI run on the push branch
   gh.end(base, 'success');
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`at ${tip(e).slice(0, 7)} pushed to origin/next`));
   const landed = tip(e);
-  gh.end(landed, 'cancelled');
-  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /ended without a result: cancelled/);
-  assert.equal(holderOf(e, no).held, false);
+  e.ok(['set', 'checks.full.cmd', 'node -e "process.exit(1)"', '--words', 'the whole suite']);
+  gh.end(landed, 'failure');
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /is red: filed card/);
+  gh.again(landed);
+  e.ok(['_engine', '--once'], { env: gh.env });
+  assert.equal(holderOf(e, no).held, true, holderOf(e, no).text);
 
   const callOn = (ctx) => {
     const card = [...ctx.board().cards.values()].find((c) => String(c.no) === String(no));
@@ -424,12 +427,13 @@ test('A card whose proof waits for a full run counts a CI run on the push branch
   };
   const inProgress = callOn(libCtx(e));
   e.ok(['decide', 'the card waits for the full run that goes on next', '--scope', 'lead']);
-  gh.again(landed);
-  assert.match(e.ok(['lead', `L${inProgress.no}`, '--made', 'D1', '--note', 'the run going on next brings it']), /^L1 closed: made D1/m);
+  assert.match(e.ok(['lead', `L${inProgress.no}`, '--made', 'D1', '--note', 'the run going on next brings it']), new RegExp(`^L${inProgress.no} closed: made D1`, 'm'));
 
+  e.ok(['set', 'checks.full.cmd', 'node -e 0', '--words', 'the whole suite']);
   gh.end(landed, 'success');
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /is green/);
+  assert.equal(holderOf(e, no).text, `the run of full that reads the CI result of ${landed.slice(0, 7)}, which the engine makes next`);
   const done = callOn(libCtx(e));
   e.ok(['decide', 'the run that went green on next brings the full run', '--scope', 'lead']);
-  assert.match(e.ok(['lead', `L${done.no}`, '--made', 'D2', '--note', 'the green run brings it']), /^L2 closed: made D2/m);
+  assert.match(e.ok(['lead', `L${done.no}`, '--made', 'D2', '--note', 'the green run brings it']), new RegExp(`^L${done.no} closed: made D2`, 'm'));
 }));
