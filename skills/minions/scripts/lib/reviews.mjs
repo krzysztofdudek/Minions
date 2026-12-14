@@ -338,7 +338,7 @@ export function verdict(ctx, review, data, code) {
       addsTo.set(raw, card);
     }
     if (raw.adds_to == null && !under.pruning) {
-      const missing = checkMissing([raw.done ?? []].flat(), b.config.landCheck(), { probe: raw.probe, probeCounts: !proposes(named) });
+      const missing = checkMissing([raw.done ?? []].flat(), b.config.landCheck(), { probe: raw.probe, probeCounts: !proposes(named), field: 'done' });
       if (missing) throw new Refusal(`${at} ${missing}; nothing is recorded`, fix);
     }
   });
