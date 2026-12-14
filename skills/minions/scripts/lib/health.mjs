@@ -13,6 +13,7 @@ import { filesOf, conflicted } from './turns.mjs';
 import { pushHealth } from './pushes.mjs';
 import { median, plural, short, realpath, cut, Refusal, processCache } from './util.mjs';
 import { siftStats } from './sift.mjs';
+import { CHANGELOG, versionOf } from './changelog.mjs';
 
 export function targetTip(ctx, repo = null) {
   const b = ctx.board();
@@ -41,6 +42,7 @@ export function sideWork(ctx, { since = null } = {}) {
   const brought = batchCommits(b, dir);
   const recRel = recordRel(ctx);
   const folder = boardFolder(ctx);
+  const released = releasedVersions(b);
   const commits = [];
   for (const { hash, body, files } of sideLog(dir, from, tip)) {
     // a landing made before the record kept its commits carried the board's mark in its message
@@ -50,6 +52,7 @@ export function sideWork(ctx, { since = null } = {}) {
       if (files.length && !outsideRecord.length) continue;
       if (folder && !outsideRecord.some((f) => f.startsWith(folder + '/'))) continue;
     }
+    if (released.length && files.includes(CHANGELOG) && addedHeadings(dir, hash).some((v) => released.includes(v))) continue;
     commits.push(hash);
   }
   return { count: commits.length, commits };
@@ -96,6 +99,22 @@ function pickedInto(dir, tip, commit, base) {
   if (!r.ok) return [];
   const list = r.out.split('\n').filter((l) => l.startsWith('- ')).map((l) => l.slice(2));
   picks.set(key, list);
+  return list;
+}
+
+// the versions of the releases the record holds for the target: a commit made by hand may carry the section of one
+function releasedVersions(b) {
+  return [...b.releases.values()].filter((r) => (r.repo ?? null) === null).map((r) => r.version);
+}
+
+const headings = processCache();
+// the version headings a commit adds to the changelog, as release writes them: "## <version> (<date>)"
+function addedHeadings(dir, hash) {
+  const key = `${dir}\0${hash}`;
+  if (headings.has(key)) return headings.get(key);
+  const r = git(dir, ['diff', '--unified=0', '--no-renames', `${hash}^`, hash, '--', `:/${CHANGELOG}`], { allowFail: true });
+  const list = r.ok ? r.out.split('\n').filter((l) => l.startsWith('+## ')).map((l) => versionOf(l.slice(1))) : [];
+  headings.set(key, list);
   return list;
 }
 

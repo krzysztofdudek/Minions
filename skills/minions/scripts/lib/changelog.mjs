@@ -77,7 +77,7 @@ function splitSections(text) {
   return { head, sections };
 }
 
-function versionOf(heading) {
+export function versionOf(heading) {
   return /^##\s+(\S+)/.exec(heading)?.[1] ?? null;
 }
 
