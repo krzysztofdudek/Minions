@@ -6,6 +6,7 @@ import { withEnv, git } from './helpers.mjs';
 import { setup, settle, of, HEAD } from './engine-kit.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
+import { openLead } from '../lib/briefs.mjs';
 import { holderLine, unheldWaits, waitIds } from '../lib/waits.mjs';
 import { clockMs } from '../lib/clock.mjs';
 
@@ -396,4 +397,36 @@ test('push groups: when the failing tests reach what no single landing of the gr
   const card = e.json(['show', no]);
   assert.match(card.why, /the landings this push carried: B2 \(card 2\), B3 \(card 3\)/);
   assert.doesNotMatch(card.why, /the failing tests reach/);
+}));
+
+test('A card whose proof waits for a full run counts a CI run on the push branch over a commit that contains its landing, in progress or done, as the run that brings it, and a lead call on it closes with the decision it recorded', withEnv({}, async (e) => {
+  setup(e);
+  const gh = fakeGitHub(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  e.ok(['set', 'checks.full.cmd', 'node -e 0', '--words', 'the whole suite']);
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /pushed to origin\/next/);
+  const base = tip(e);
+  const no = await landWhole(e, 'make one', gh.env);
+  gh.end(base, 'success');
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`at ${tip(e).slice(0, 7)} pushed to origin/next`));
+  const landed = tip(e);
+  gh.end(landed, 'cancelled');
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /ended without a result: cancelled/);
+  assert.equal(holderOf(e, no).held, false);
+
+  const callOn = (ctx) => {
+    const card = [...ctx.board().cards.values()].find((c) => String(c.no) === String(no));
+    return openLead(ctx, 'wait', card.id, { key: `unheld:${card.id}`, cards: [card.id] });
+  };
+  const inProgress = callOn(libCtx(e));
+  e.ok(['decide', 'the card waits for the full run that goes on next', '--scope', 'lead']);
+  gh.again(landed);
+  assert.match(e.ok(['lead', `L${inProgress.no}`, '--made', 'D1', '--note', 'the run going on next brings it']), /^L1 closed: made D1/m);
+
+  gh.end(landed, 'success');
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /is green/);
+  const done = callOn(libCtx(e));
+  e.ok(['decide', 'the run that went green on next brings the full run', '--scope', 'lead']);
+  assert.match(e.ok(['lead', `L${done.no}`, '--made', 'D2', '--note', 'the green run brings it']), /^L2 closed: made D2/m);
 }));
