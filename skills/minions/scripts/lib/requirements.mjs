@@ -456,6 +456,24 @@ export function placesOf(ctx, r) {
   return { files: p.files, cards: p.cards };
 }
 
+// every file of a repository that a requirement has among its places, with the requirements that have it
+export function placesByFile(ctx, repo = null, at = null) {
+  const b = ctx.board();
+  const logs = logsOf(ctx, at ? new Map([[repo ?? null, at]]) : new Map());
+  const out = new Map();
+  for (const [id, delivered] of deliverersOf(b)) {
+    const r = b.cards.get(id);
+    if (!r || r.kind !== 'requirement' || !r.accepted || r.mark) continue;
+    const own = delivered.filter((c) => (c.repo ?? null) === (repo ?? null));
+    if (!own.length) continue;
+    for (const f of placesWith(b, r, own, logs).files) {
+      if (!out.has(f)) out.set(f, new Set());
+      out.get(f).add(id);
+    }
+  }
+  return out;
+}
+
 function deliverersOf(b) {
   const out = new Map();
   for (const c of b.cards.values()) {
