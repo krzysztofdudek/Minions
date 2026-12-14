@@ -313,7 +313,10 @@ test('The board sheet opens from the board\'s name and holds every health indica
     const parts = await page.$$eval('[data-k="wl-d-board"] .wl-sec', (l) => l.map((x) => x.dataset.k));
     assert.deepEqual(parts, ['wl-b-engine', 'wl-b-health', 'wl-b-landings', 'wl-b-feed', 'wl-b-rules', 'wl-b-words']);
     const health = await page.$$eval('[data-k="wl-b-health"] [data-act="hfold"]', (l) => l.map((x) => ({ k: x.dataset.k, level: x.querySelector('.wl-lv')?.className.replace('wl-lv', '').trim() })));
-    assert.deepEqual(health.map((h) => h.k), ['outside', 'protection', 'debt', 'probes', 'letin', 'defaults', 'red', 'stalled', 'checkouts'].map((id) => `wl-h-${id}`), 'every indicator, and the damaged lines, the seats and the push only where the board has them');
+    assert.deepEqual(health.map((h) => h.k), ['outside', 'protection', 'debt', 'probes', 'letin', 'defaults', 'red', 'stalled', 'checkouts', 'record'].map((id) => `wl-h-${id}`), 'every indicator, and the damaged lines, the seats and the push only where the board has them');
+    assert.match(await page.textContent('[data-k="wl-h-record"]'), /Where the record is kept.*this machine only.*Local, on this machine alone: it sits in .*, the repository the board's cards land in when they name none, which never carries its record/, 'the record of this board, at the top of the code repository its cards land in, is local, and stays so');
+    assert.doesNotMatch(await page.textContent('[data-k="wl-h-record"]'), /share --words/, 'the page offers no share there');
+    assert.equal(await page.$('[data-k="wl-record"]'), null);
     assert.ok(health.every((h) => /^(ok|warn|bad|you|plain)$/.test(h.level)), `each indicator carries its level: ${JSON.stringify(health)}`);
     assert.match(await page.textContent('[data-k="wl-engine-runs"]'), /Engine tags.*Worker slots.*Reviews running.*Attempts per batch.*Review mode.*Landing check.*Push after landing.*Agents started today.*Today/);
     const landed = await page.textContent('[data-k="wl-b-landings"]');

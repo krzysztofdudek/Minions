@@ -124,7 +124,7 @@ test('with deliver pr the revert of a batch the tool landed itself before the sw
   const origin = path.join(e.base, 'origin.git');
   git(e.base, 'clone', '-q', '--bare', e.dir, origin);
   git(e.dir, 'remote', 'add', 'origin', origin);
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['init', 'the goal', '--words', 'go', '--local', '--check', `fast=${check}`]);
   const { wt } = oneBatch(e);
   commitFile(e.dir, 'other.txt', 'someone else\n', 'work of someone else on main');
   git(wt, 'merge', '-q', '--no-edit', 'main');
@@ -432,6 +432,26 @@ test('with deliver pr health says that the local target lags behind the remote o
   assert.equal(h.side_work.level, 'warn');
   git(e.dir, 'merge', '--ff-only', '-q', 'origin/main');
   assert.doesNotMatch(e.ok(['health']), /behind/);
+}));
+
+test('with deliver pr and deliver.remote naming another remote, the target is fetched from that remote and compared with it, not with origin', withEnv({}, (e) => {
+  const { forge } = prBoard(e);
+  const mirror = path.join(e.base, 'mirror.git');
+  git(e.base, 'clone', '-q', '--bare', path.join(e.base, 'origin.git'), mirror);
+  git(e.dir, 'remote', 'add', 'mirror', mirror);
+  e.ok(['set', 'deliver.remote', 'mirror', '--words', 'the code goes to mirror']);
+  commitFile(forge, 'one.txt', 'one\n', 'one');
+  const ahead = commitFile(forge, 'two.txt', 'two\n', 'two');
+  git(forge, 'push', '-q', mirror, 'main');
+  git(e.dir, 'fetch', '-q', 'mirror');
+  const out = e.ok(['health']);
+  assert.match(out, /^side work: .*main is 2 commits behind mirror\/main/m);
+  assert.match(out, /^probes: .*main is 2 commits behind mirror\/main/m);
+  assert.doesNotMatch(out, /behind origin\/main/);
+  e.ok(['add', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'make it']);
+  git(e.dir, 'remote', 'set-url', 'mirror', path.join(e.base, 'gone.git'));
+  const offline = e.ok(['dispatch', '1']);
+  assert.match(offline, new RegExp(`^git could not fetch main from mirror \\(.*\\): B1 starts from mirror/main as fetched before, at ${ahead.slice(0, 7)}$`, 'm'));
 }));
 
 test('with deliver pr a revert whose pull request was closed is forgotten by revert --closed, and a later revert makes it anew', withEnv({}, (e) => {

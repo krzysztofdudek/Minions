@@ -10,7 +10,7 @@ const boardLoop = (e) => e.events().find((x) => x.do === 'init').loop;
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
 function setup(e, check = 'node -e 0') {
-  e.ok(['init', 'g', '--check', `fast=${check}`, '--words', 'go']);
+  e.ok(['init', 'g', '--local', '--check', `fast=${check}`, '--words', 'go']);
 }
 
 const landings = (e) => e.events().filter((x) => x.do === 'run' && x.where === 'landing');
@@ -111,7 +111,7 @@ test('record: the worker gets a copy of the target, or of the branch --on names;
   assert.ok(!fs.existsSync(path.join(wt2, 'only-on-main.txt')));
   const wrong = e.run(['report', 'B1', '-'], { cwd: wt2, input: '{}' });
   assert.equal(wrong.code, 1);
-  e.ok(['report', 'B2', '-'], { cwd: wt2, input: JSON.stringify({ cards: { 2: 'done' }, found: [{ beyond: true, title: 'the branch lacks a test', plain: 'A part of the shared work has no check, so a break there goes unseen.', kind: 'idea' }] }) });
+  e.ok(['report', 'B2', '-'], { cwd: wt2, input: JSON.stringify({ cards: { 2: 'done' }, found: [{ criteria: ['[see] it is settled'], beyond: true, title: 'the branch lacks a test', plain: 'A part of the shared work has no check, so a break there goes unseen.', kind: 'idea' }] }) });
   assert.equal(git(e.dir, 'rev-parse', 'main'), tip);
   assert.match(e.run(['report', 'B9', '-'], { cwd: e.dir, input: '{}' }).err, /there is no batch B9/);
 }));

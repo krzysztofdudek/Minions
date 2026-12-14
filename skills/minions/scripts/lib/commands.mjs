@@ -25,7 +25,7 @@ const TAG_USAGE = 'tag [<tag>] [--title "…"] [--c "<criterion>"]… [--parent 
 const TAG_BOOLEANS = ['close', 'reopen', 'park', 'unpark', 'unparent'];
 
 export const COMMANDS = {
-  init: { usage: 'init "<goal>" --words "…" [--shared] [--target <branch>] [--intake <v>] [--mode <v>] [--check "<name>=<command>"]…', booleans: ['shared'], root: false, run: lazy(B, 'cmdInit') },
+  init: { usage: 'init "<goal>" --words "…" [--shared|--local] [--target <branch>] [--intake <v>] [--mode <v>] [--check "<name>=<command>"]…', booleans: ['shared', 'local'], root: false, run: lazy(B, 'cmdInit') },
   set: { usage: 'set <key> <value>', run: lazy(B, 'cmdSet') },
   mode: { usage: 'mode <fast|balanced|strict>', run: lazy(B, 'cmdMode') },
   config: { usage: 'config', read: true, run: lazy(B, 'cmdConfig') },
@@ -79,6 +79,7 @@ export const COMMANDS = {
   return: { usage: 'return <card> --words "…"', run: lazy(B, 'cmdReturn') },
   renumber: { usage: 'renumber   or   renumber --take --words "…"', booleans: ['take'], run: lazy(B, 'cmdRenumber') },
   sync: { usage: 'sync', run: lazy('./sync.mjs', 'cmdSync') },
+  share: { usage: 'share --words "…"', run: lazy('./sync.mjs', 'cmdShare') },
   owed: { usage: 'owed   or   owed <system> enter:<column>|leave:<column>|done|back "<text with {ref} or {key}>" --words "…"   or   owed <system> <moment> --off --words "…"', booleans: ['off'], run: lazy('./owed.mjs', 'cmdOwed') },
   duties: { usage: 'duties [--all]', booleans: ['all'], read: true, run: lazy('./owed.mjs', 'cmdDuties') },
   duty: { usage: 'duty done <n> --note "<what was done outside>"   or   duty skip <n> --why "…"', run: lazy('./owed.mjs', 'cmdDuty') },

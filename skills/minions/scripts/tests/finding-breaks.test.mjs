@@ -34,7 +34,7 @@ function landedOwnerCard(e) {
   return e.ok(['review', '--debt']);
 }
 
-const finding = (more) => ({ plain: PLAIN, title: 'long invoices drop their last line', why: 'twelve lines or more', blocks: false, about: 1, kind: 'defect', ...more });
+const finding = (more) => ({ plain: PLAIN, title: 'long invoices drop their last line', why: 'twelve lines or more', blocks: false, about: 1, kind: 'defect', done: ['[see] every line is counted'], ...more });
 
 test('a finding that does not block goes to Ready when it names what it breaks and its probe fails now; without the probe it waits as an idea, and the lead takes it in with a note', withEnv({}, (e) => {
   const d = landedOwnerCard(e);
@@ -62,7 +62,7 @@ test('the reviewer brief tells it not to file a case nobody using the product wo
   landedOwnerCard(e);
   const brief = e.ok(['brief', 'V1']);
   assert.match(brief, /^5\. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false\. File only what a person using the product would plausibly hit, never a case that happens once a year to one in a thousand\.$/m);
-  assert.match(brief, /^\d+\. Every finding must quote what it breaks: "breaks": \{"card": <n>, "quote": "…"\} for a criterion, \{"requirement": <n>, "quote": "…"\} or \{"owner": "D<n>", "quote": "…"\}; if it breaks nothing written, "beyond": true\. Named, with a probe that fails now, it goes to Ready; beyond, or saying what is written is wrong \("argues" in place of "breaks"\), it is a proposed requirement, never work\.$/m);
+  assert.match(brief, /^\d+\. Every finding must quote what it breaks: "breaks": \{"card": <n>, "quote": "…"\} for a criterion, \{"requirement": <n>, "quote": "…"\} or \{"owner": "D<n>", "quote": "…"\}; if it breaks nothing written, "beyond": true\. Named, with a probe that fails now, it goes to Ready; beyond, or saying what is written is wrong \("argues" in place of "breaks"\), it waits for a yes as a task\. Each needs a \[run\] or \[see\] line in "done"\.$/m);
 }));
 
 test('the lead\'s brief on ideas takes one into Ready only when a person using the product would plausibly hit it, and asks the note to say so', withEnv({}, (e) => {
@@ -127,6 +127,6 @@ test('a finding that names nothing it breaks, or misquotes it, is refused with w
   r = report([{ title: 'a side door', plain: PLAIN, kind: 'defect' }]);
   assert.notEqual(r.code, 0);
   assert.match(r.all, /found entry 1 \("a side door"\): it names nothing it breaks; quote what it breaks: "breaks": /);
-  assert.match(e.ok(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards: { 2: 'done' }, found: [{ title: 'a side door', plain: PLAIN, kind: 'defect', breaks: { card: 2, quote: 'a credit note lowers the total' } }] }) }), /filed 3 /);
+  assert.match(e.ok(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards: { 2: 'done' }, found: [{ criteria: ['[see] it is settled'], title: 'a side door', plain: PLAIN, kind: 'defect', breaks: { card: 2, quote: 'a credit note lowers the total' } }] }) }), /filed 3 /);
   assert.deepEqual(e.json(['show', '3']).breaks, { card: 2, criterion: 1, quote: 'a credit note lowers the total' });
 }));

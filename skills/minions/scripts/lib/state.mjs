@@ -2454,6 +2454,16 @@ export class Board {
     return sortTags([...new Set([...this.releaseTagsOf(cards), ...this.engineTagsOf(cards)])]);
   }
 
+  // a board whose engine takes one tag gives it to a card filed from work no card of that tag stands behind
+  filedTagsOf(cards, given = []) {
+    const tags = [...new Set([...given.filter(Boolean), ...this.inheritedTagsOf(cards)])];
+    const list = this.engineTags() ?? [];
+    if (list.length !== 1 || this.engineTagsOf([{ tags }]).length) return sortTags(tags);
+    const only = list[0];
+    if (this.tagInClosedBranch(only) || !this.seriesTags().includes(only)) return sortTags(tags);
+    return sortTags([...tags, only]);
+  }
+
   tagSubtree(tag) {
     const out = new Set([tag]);
     for (const s of this.series.values()) if (s.parent && this.tagAncestors(s.tag).includes(tag)) out.add(s.tag);
@@ -2650,7 +2660,7 @@ function acceptAtAdd(b, card, e) {
   // a requirement brought as a part of a change is agreed by the yes on the change, never by the words it was filed with
   if (e.in_change) return null;
   // this check comes before the owner's words: they would accept an idea otherwise
-  if (card.kind === 'idea' || isProposal(card)) return null;
+  if (card.kind === 'idea' || isProposal(card) || card.beyond || card.argues) return null;
   // filed with no agreed requirement behind it on a board that traces its work: it waits in Ideas, whatever words or rules it came with
   if (e.unbacked) return null;
   if (e.by === 'owner') return { rule: 'owner', by: 'owner', n: e.n, words: e.words ?? null, at: e.at };
@@ -3335,6 +3345,9 @@ const HANDLERS = {
   init(b, e) {
     b.init = { goal: e.goal, target: e.target, mode: e.mode, loop: e.loop, commit: e.commit ?? null, at: e.at, n: e.n };
     b.goal = e.goal;
+  },
+  share(b, e) {
+    if (b.init) b.init = { ...b.init, mode: 'shared', loop: e.loop, shared: { at: e.at, n: e.n } };
   },
   goal(b, e) {
     b.goal = e.goal;

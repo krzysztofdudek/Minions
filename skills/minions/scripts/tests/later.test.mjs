@@ -155,7 +155,7 @@ test('Not yet hides a pull request that waits for his merge, and the work stays 
   git(e.dir, 'remote', 'add', 'origin', origin);
   git(e.dir, 'fetch', '-q', 'origin');
   const chk = script(e, 'check.mjs', 'process.exit(0)\n');
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${chk}`]);
+  e.ok(['init', 'the goal', '--words', 'go', '--local', '--check', `fast=${chk}`]);
   e.ok(['set', 'deliver', 'pr', '--words', 'w']);
   e.ok(['add', 'a page', '--plain', 'The page is new.', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));

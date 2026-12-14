@@ -25,13 +25,13 @@ function landedUnderRequirement(e) {
   return e.ok(['review', '--debt']);
 }
 
-const finding = (more) => ({ plain: PLAIN, title: 'long invoices drop their last line', why: 'twelve lines or more', blocks: false, about: 2, kind: 'defect', ...more });
+const finding = (more) => ({ plain: PLAIN, title: 'long invoices drop their last line', why: 'twelve lines or more', blocks: false, about: 2, kind: 'defect', done: ['[see] every line is counted'], ...more });
 const knocks = (e) => e.json(['show', 'X1']).knocks;
 
 // a proposal stands under requirement 1, then the owner prunes the branch; a review, a worker and a second review knock on it after
 function knockedThreeWays(e) {
   const d = landedUnderRequirement(e);
-  inbox(e, 'V1', { covered: 'all', findings: [finding({ title: 'invoices could be sent by post', beyond: true })] });
+  inbox(e, 'V1', { covered: 'all', findings: [finding({ title: 'invoices could be sent by post', beyond: true, kind: 'requirement' })] });
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /^3 proposed as a requirement under requirement 1/m);
   e.ok(['add', '--tag', 'feature:work', 'credit notes', '--from', '1', '--c', '[see] a credit note lowers the total', '--area', 'b', '--words', 'w']);
   const out = e.ok(['dispatch', '4']);
@@ -43,7 +43,7 @@ function knockedThreeWays(e) {
 
   commitFile(wt, 'card-4.txt', 'x\n', '4: work');
   const reported = e.ok(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards: { 4: 'done' }, found: [
-    { title: 'credit notes could be printed and posted', plain: PLAIN, kind: 'defect', beyond: true },
+    { criteria: ['[see] it is settled'], title: 'credit notes could be printed and posted', plain: PLAIN, kind: 'requirement', beyond: true },
   ] }) });
   assert.match(reported, /^"credit notes could be printed and posted" falls under X1 \(sending invoices on paper\): closed there, no card and no question · X1 knocked on 2 times$/m);
   assert.equal(knocks(e), 2);

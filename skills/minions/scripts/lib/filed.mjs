@@ -109,6 +109,7 @@ function cardChanges(b, e) {
 function otherAct(b, e) {
   switch (e.do) {
     case 'init': return `board started: ${e.goal}`;
+    case 'share': return 'record shared: it travels to the other machines';
     case 'goal': return `goal: ${e.goal}`;
     case 'config': return `setting ${e.key} = ${e.value}`;
     case 'tag':

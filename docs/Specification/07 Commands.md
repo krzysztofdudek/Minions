@@ -2,7 +2,7 @@
 
 ### 7.1 Setting up
 
-- `init "<goal>" [--shared] [--target <branch>] [--intake <v>] [--mode <v>] [--check "<name>=<command>"]…` Creates the record, in any folder: the top of a repository, a folder under it, or a folder in no repository.
+- `init "<goal>" [--shared|--local] [--target <branch>] [--intake <v>] [--mode <v>] [--check "<name>=<command>"]…` Creates the record, in any folder: the top of a repository, a folder under it, or a folder in no repository.
   The target is `--target`, else the branch checked out in the folder's repository; a folder in no repository gets `main`, the branch its named repositories land on, and `init` says so.
   In a linked worktree whose main checkout holds a record at the same place, `init` is refused, also when `--root` names that worktree: the tool would never read the second record (5). It writes nothing, names the board in force there and says how to make a throwaway board: a repository of its own in a temporary folder, named with `--root`.
   Prints the effective configuration in four lines, where the list of checks says when each runs, and then when the standing probes run (`checks fast (before a landing), full (before a release) · standing probes every 5 landings`): the first `--check` before a landing, every other before a release, unless a setting says otherwise (4).
@@ -712,7 +712,7 @@ A finding that falls under a pruning in force names it, `"pruned": "X<n>"`; it s
 A finding that is `beyond` or `argues` and names no pruning is closed the same way under the nearest pruning in force over the branch its proposal would hang on (6.2), or over the proposal it comes back to. A finding that names what it breaks and no pruning is never closed by itself: the tool cannot tell whether a defect falls under a pruning's words.
 A finding that is `beyond` or `argues` may carry `"stops": <n>`: the card the owner ordered that cannot be finished without deciding it; the card is accepted, not a requirement, not dropped and not finished.
 A finding that `breaks` something carries no `stops`.
-Such a finding is a proposed requirement under its branch, no work and no question by itself (6.2); the answer says `31 proposed as a requirement under requirement 12 (2 proposals there): no work and no question by itself`, or `<title>: it came back, added to proposal 31 (2 times)`, and `proposal 31 goes to the owner, since it came back 3 times` when it reaches him.
+Such a finding is a task that waits for a yes under its branch, or the kind it names (`"kind": "requirement"` makes it a proposed requirement there, no work and no question by itself, 6.2); for a proposed requirement the answer says `31 proposed as a requirement under requirement 12 (2 proposals there): no work and no question by itself`, or `<title>: it came back, added to proposal 31 (2 times)`, and `proposal 31 goes to the owner, since it came back 3 times` when it reaches him.
 `show` gives `argues with requirement 12: "…"` and `proposal: …`, and `--json` gives `argues` and `proposal` (`times`, `asks`).
 
 The quote is compared without case, runs of white space, curly quotes or a leading or trailing ellipsis, and holds at least three words unless it is the whole of what it quotes.
@@ -727,7 +727,7 @@ The reviewer does not choose a verdict word.
 The tool computes it:
 
 1. For each finding with `blocks: true` and a probe, the tool registers the probe (6.4) in the review worktree.
-   A failing probe confirms the finding, unless the finding is beyond what is written or argues with it: such a finding is a proposed requirement and blocks nothing, with or without a probe (6.2).
+   A failing probe confirms the finding, unless the finding is beyond what is written or argues with it: such a finding waits for a yes and blocks nothing, with or without a probe (6.2).
    A passing probe turns it into an ordinary finding and the answer says so.
 2. A finding with `blocks: true` and no probe is confirmed only when the scope is one batch that holds a critical card or replaces a probe of its own card (6.4).
    Elsewhere it becomes an ordinary finding and the answer says so.
@@ -739,12 +739,12 @@ The tool computes it:
    The covered batches leave the debt.
 5. Every finding that is not a confirmed blocker of a batch and adds to no card becomes a card (under `closed` intake it waits in `ideas`, 6.2).
    A finding that is not confirmed goes into Ready by itself only when it names what it breaks and its probe fails now (6.2); otherwise it waits in `ideas` for the lead (8.4), and a rule of the owner's that accepts it (`--accepts`) or the `open` intake still lets it in.
-   A finding that is `beyond` or `argues` is filed as a proposed requirement instead (6.2).
-   A finding may carry its own `done` lines (criteria); one that carries neither such a line nor a probe gets the criterion `[see] resolved: <the finding's title>`, so the card is shaped and can be worked without anyone shaping it first.
-   The same holds for the `found` entries of a worker's report.
-   The card is filed like this: `kind` as given (`defect` by default, `idea` for suggestions), `difficulty` as given (`ordinary` by default), `from` this review, `caused_by` the card in `about`, in that card's area, so that it is batched with its neighbours and collisions are checked.
+   A finding that is `beyond` or `argues` is filed as a task that waits for a yes, hung under its branch, carrying no probe; one that names the kind `requirement` is a proposed requirement instead (6.2).
+   A finding that becomes a card carries its own `done` lines (criteria), at least one `[run]` or `[see]`, or, when it names what it breaks, a probe: one with neither is refused before any probe runs, and records nothing (`finding 1 ("<title>") has no [run] or [see] criterion; give it "criteria": …`); an `[owner]` line alone does not count. A card whose probe then shows nothing gets the criterion `[see] resolved: <the finding's title>`, so the card is shaped and can be worked without anyone shaping it first.
+   The same holds for the `found` entries of a worker's report, whose criteria go in `criteria`.
+   The card is filed like this: `kind` as given (`defect` by default, `task` for one that is `beyond` or `argues`, `idea` for suggestions), `difficulty` as given (`ordinary` by default), `from` this review, `caused_by` the card in `about`, in that card's area, so that it is batched with its neighbours and collisions are checked.
    A `found` entry of a report that names no area is filed with none (7.5).
-   A confirmed blocking finding of a debt review becomes a defect card with the tag `blocker`, at the top of Ready, carrying its probe and the release tags of the card it is about, so the engine takes it with that release.
+   A confirmed blocking finding of a debt review becomes a defect card with the tag `blocker`, at the top of Ready, carrying its probe and the release and engine tags of the card it is about (or the board's one engine tag, 4), so the engine takes it with that release.
    `about` names a card in the review's scope; a finding that names a card outside it is filed as charged to none.
    A blocker that 6.2 does not let in (the intake is closed, or it is charged to a card that was itself let in as a defect) waits in `ideas`, first in what waits on the owner, marked as holding the release.
 6. With `review.clears` on, the brief lists under `What the tool saw` every change to what protects in the review's range that is not cleared (9), with its label: for a batch review, what the batch changes from its base to the reported tip, leaving out what the target brought, and its conflict markers when they sent it back, and the new sentences of README.md (the product description) and the standing checks its report registered for cards the batch does not carry; for a debt review, the flags of every landed batch of its repository (and area) and every retired probe of its cards, except those cleared and those a doubt still holds.
@@ -1227,6 +1227,9 @@ The import is the owner's act and needs his words; `--dry` needs none, records n
 It is refused for a local record and for a repository with no remote.
 It is refused too when that repository is one the board works on, registered with `repo add`: a code repository carries no sign of the board, so its record travels only through a repository the board does not work on, such as a workspace (`the record is not synced: it sits in <folder>, the repository <name> the board works on, and a repository the board works on never carries its record`).
 `init --shared` says so: it names the repository the record travels through as one the board does not work on, never a code repository it changes, and points at `repo add` for those.
+`init` in a folder of a repository that has a remote makes a shared record without `--shared`, and says it did and that `--local` keeps one on this machine alone.
+`share --words "…"` makes a local record shared in place, keeping every card, event and number; it is refused for a shared record, a folder in no repository, a repository with no remote and a repository the board works on, and writes nothing then.
+`next`, `health` (the `record` indicator) and the board page say when the record is local, never synced on this machine, or holds record commits the remote does not (`refs/minions-record/<loop>` ahead of the remote's), each with the command that changes it: `share`, `sync`, or `set sync.push true`.
 The remote is the one the checked-out branch follows, else `origin`, else the only one.
 
 The record travels on a line of its own: the branch `minions-record/<loop>` on the remote, `refs/minions-record/<loop>` in each clone.
