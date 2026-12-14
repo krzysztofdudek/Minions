@@ -159,8 +159,10 @@ test('home refuses a requirement that holds only others, is proposed, pruned, st
 test('a card put under a requirement before its text is built builds a change on its way, and one put under it after restores the text in force', withEnv({}, (e) => {
   tree(e);
   e.ok(['add', 'print the receipt', '--from', '3', '--done', ...words]);
-  e.ok(['add', 'the receipt prints the date', '--done', ...words]);
+  e.ok(['add', 'the receipt prints the date', ...words]);
   assert.match(e.ok(['home', '7', '3']), /^card 7: requirement 3 \(receipts come out\), in the branch of 1 \(money is right\) · put under it by lead · builds a change on its way$/m);
+  e.ok(['accept', '7', ...words]);
+  e.ok(['done', '7', '--note', 'built']);
   e.ok(['cut', '3', '--finished', '--note', 'the receipt is all of it']);
   e.ok(['add', 'the receipt prints twice', '--kind', 'defect', '--c', '[see] once', ...words]);
   e.ok(['home', '8', '3'], { env: { MINIONS_BY: 'w2' } });

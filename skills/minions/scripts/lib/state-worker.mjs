@@ -7,6 +7,7 @@ import { boardJson, sinceState, withSince } from './views.mjs';
 import { seriesState, cardState } from './live.mjs';
 import { healthDetail } from './health.mjs';
 import { requirementsScreen } from './reqscreen.mjs';
+import { impactOf } from './impact.mjs';
 import { boardSummary } from './hub.mjs';
 import { realMs, testClock } from './clock.mjs';
 import { Refusal } from './util.mjs';
@@ -162,7 +163,7 @@ async function detail(job) {
   }
   const ctx = reading.ctx;
   try {
-    const value = job.kind === 'tag' ? seriesState(ctx, job.arg) : job.kind === 'card' ? cardState(ctx, job.arg, { hubbed: job.hubbed }) : job.kind === 'requirements' ? requirementsScreen(ctx, job.arg) : healthDetail(ctx, job.arg);
+    const value = job.kind === 'tag' ? seriesState(ctx, job.arg) : job.kind === 'card' ? cardState(ctx, job.arg, { hubbed: job.hubbed }) : job.kind === 'requirements' ? requirementsScreen(ctx, job.arg) : job.kind === 'impact' ? impactOf(ctx, job.arg) : healthDetail(ctx, job.arg);
     return { json: JSON.stringify(value), rebuilding: !fresh };
   } catch (e) {
     if (!(e instanceof Refusal)) throw e;

@@ -13,8 +13,6 @@ A part of the Minions skill. `SKILL.md`, one folder up, is the core: its rules h
 3. `minions next` prints `engine tags:`. When the work he wants done is not on that list, his words put it there: `minions set engine.tags "<tags>" --words "…"`. An empty list starts almost nothing ([The settings](<The settings.md>) under `engine.tags`).
 4. A landing check is set (`minions config`). Without one, work lands unverified by a machine: ask him for one (`minions set checks.fast.cmd "<command>" --words "…"`) before you turn the engine on.
 
-`engine on` is refused while no worker runner is set: step 1 sets it.
-
 After it starts, `minions serve --status` prints the board's address and `minions next` says the engine is on and what it starts next.
 
 **When `minions hub` runs on this machine** (`minions hub --status`), it drives every board whose engine is on: `minions engine on --words "<his words>"` is all, and you start no service and no `serve`.
@@ -35,6 +33,10 @@ After it starts, `minions serve --status` prints the board's address and `minion
 `cd "<project folder>" && node "<this skill's folder>/scripts/minions.mjs" serve --drive --words "<his words>"`
 
 Run `minions serve --stop` first, so no server of yours holds the board and nothing says the engine is on before he runs it. A service on macOS (a launchd agent) was not tried, so do not set one up on this page's word.
+
+## When the engine is silent
+
+`minions next` and the board page say when the engine made no round for `engine.gap` minutes. Find where it should run (`minions hub --status`, or `minions serve --status`), read what it did (`journalctl --user -u minions-<project>` for the service, `minions doctor` for the machine and the record), and start it again the way it was started above; `minions engine on` again needs his words only when the record says the engine is off. When it is refused for another cause than a missing runner, the refusal names it.
 
 ## Taking the board back
 

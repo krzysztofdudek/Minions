@@ -223,6 +223,70 @@ test('a kind of wait the code does not know by name shows in health, in next and
   await settle(e);
 }));
 
+test('a checking card that waits for a green run of full is held by the open card it is blocked by, and gets no lead call; once that card is done it waits for nobody', withEnv({}, async (e) => {
+  setup(e);
+  lead(e);
+  e.ok(['set', 'checks.full.cmd', 'node -e 0', '--words', 'the whole suite']);
+  atOnce(e);
+  e.ok(['add', '--tag', 'feature:work', 'a defect in the run', '--kind', 'idea', '--plain', 'You would find things sooner.']);
+  add(e, 'waits for the whole suite', '--c', '[run:full] it works', '--after', '1');
+  e.ok(['done', '2', '--note', 'made by hand', '--by', 'w7']);
+  assert.equal(e.json(['show', '2']).column, 'checking');
+  for (const ms of [0, DAYS]) assert.match(holder(e, 2, ms).text, /^card 1, held by the owner/);
+  assert.doesNotMatch(tick(e), /L\d+ wait/);
+  assert.equal(waitCalls(e).length, 0);
+  assert.match(e.ok(['show', '2']), /^held by: card 1, held by the owner/m);
+  e.ok(['drop', '1', '--why', 'not needed', '--words', 'not needed']);
+  assert.equal(holder(e, 2, DAYS).held, false);
+  assert.match(holder(e, 2, DAYS).text, /a green run of full on main$/);
+}));
+
+test('a lead call on a wait closes with --made naming an open card that holds it, though the card was not written since the call opened', withEnv({}, async (e) => {
+  setup(e);
+  lead(e);
+  add(e, 'behind the vpn', '--c', '[run] it works', '--needs', 'vpn');
+  add(e, 'waits for the card behind the vpn', '--c', '[run] it works', '--after', '1');
+  e.ok(['add', '--tag', 'feature:work', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
+  const ctx = libCtx(e);
+  const waiting = cardOf(ctx.board(), 2);
+  ctx.append([{ do: 'lead.open', no: 1, situation: 'wait', ref: waiting.id, key: `unheld:${waiting.id}`, cards: [waiting.id] }]);
+  assert.match(e.run(['lead', 'L1', '--made', '3', '--note', 'the idea holds it']).err, /was not written or changed since/);
+  assert.match(e.ok(['lead', 'L1', '--made', '1', '--note', 'the card behind the vpn holds it']), /^L1 closed: card 1 holds the outcome/m);
+  assert.deepEqual([e.json(['show', 'L1']).holds, e.json(['show', 'L1']).failed], ['1', false]);
+}));
+
+test('a lead call on a wait names only a question, a batch or a card in its finish line, refuses a decision as its close, and closes with a question to the owner about its defect', withEnv({}, async (e) => {
+  setup(e);
+  lead(e);
+  add(e, 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row');
+  const ctx = libCtx(e);
+  const card = cardOf(ctx.board(), 1);
+  ctx.append([{ do: 'lead.open', no: 1, situation: 'wait', ref: card.id, key: `unshown:${card.id}`, cards: [card.id] }]);
+  assert.match(e.ok(['brief', 'L1']), /^minions lead L1 --made <Q\|B\|card> --note "<what you decided and why, one line>"$/m);
+  const decided = e.ok(['decide', 'leave it for now', '--scope', 'card:1', '--by', 'lead']).match(/\bD\d+/)[0];
+  const refused = e.run(['lead', 'L1', '--made', decided, '--note', 'decided']);
+  assert.equal(refused.code, 1, 'a decision holds no wait');
+  assert.match(refused.all, /L1 cannot close yet/);
+  assert.match(refused.all, /Or close with --made <Q\|B\|card>/);
+  assert.equal(e.json(['show', 'L1']).state, 'open');
+  const asked = e.ok(['ask', 'Repair the search box before a test shows it?', '--context', 'No command shows the jump.', '--option', 'test first => a test comes first', '--option', 'now => it is repaired now', '--recommend', '1', '--because', 'it is safer', '--blocks', '1', '--by', 'lead']).match(/^Q(\d+) asked/m)[1];
+  e.ok(['lead', 'L1', '--made', `Q${asked}`, '--note', 'it asks the owner']);
+  assert.deepEqual([e.json(['show', 'L1']).state, e.json(['show', 'L1']).failed], ['closed', false]);
+}));
+
+test('a lead call on a wait closes with --made naming an open batch that holds it', withEnv({}, async (e) => {
+  setup(e);
+  lead(e);
+  add(e, 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row');
+  const other = add(e, 'the second card', '--c', '[run] it works');
+  const ctx = libCtx(e);
+  const card = cardOf(ctx.board(), 1);
+  ctx.append([{ do: 'lead.open', no: 1, situation: 'wait', ref: card.id, key: `unshown:${card.id}`, cards: [card.id] }]);
+  e.ok(['dispatch', other]);
+  e.ok(['lead', 'L1', '--made', 'B1', '--note', 'the batch holds it']);
+  assert.deepEqual([e.json(['show', 'L1']).state, e.json(['show', 'L1']).failed], ['closed', false]);
+}));
+
 // as a version of the tool did that sent the owner every defect a lead could not show
 function askedAsBefore(e) {
   add(e, 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row');

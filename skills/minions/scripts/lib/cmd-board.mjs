@@ -20,14 +20,14 @@ import { tagsArg, tagArg, byFamily } from './tags.mjs';
 import { hasSeries } from './inplace.mjs';
 import { PLAN_CHANGES_LOOK, PLAN_LOOK } from './lookplan.mjs';
 import { DIFFICULTIES, PICK_ROLES, parsePick, pickText } from './agents.mjs';
-import { decisionLine, laterTarget, showTag, untaggedNote } from './views.mjs';
+import { askHim, decisionLine, laterTarget, showTag, untaggedNote } from './views.mjs';
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quotedNames, ofCard } from './named.mjs';
-import { changedSinceAgreed, agreedRequirement, carriedText, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain } from './state.mjs';
+import { changedSinceAgreed, agreedRequirement, carriedText, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain, FIX_PRIORITY } from './state.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, FORCE_TEXT, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree } from './changes.mjs';
 import { accountLines } from './account.mjs';
-import { doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt } from './door.mjs';
+import { doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, HELD, refuseHeld, markDoorStart } from './door.mjs';
 import { unprovable } from './homes.mjs';
 import { topHolder } from './told.mjs';
 import { leaves, sameText } from './rebase.mjs';
@@ -115,7 +115,12 @@ export function setConfig(ctx, key, raw, extra = {}) {
 function engineTagNotes(ctx, cards) {
   const b = ctx.board();
   const list = b.engineTags() ?? [];
-  return cards.filter((c) => c.tags.length && !b.inEngineTags(c)).map((c) => `the engine will not take card ${c.no}: none of its tags (${c.tags.join(' ')}) is on the engine's list (${list.join(' ') || 'none'}). To put ${c.tags[0]} on the list: ${ctx.cmd(`set engine.tags ${quote([...list, c.tags[0]].join(' '))} --words "<the owner's exact words>"`)}`);
+  const agent = !!ctx.agentHere();
+  return cards.filter((c) => c.tags.length && !b.inEngineTags(c)).map((c) => {
+    const head = `the engine will not take card ${c.no}: none of its tags (${c.tags.join(' ')}) is on the engine's list (${list.join(' ') || 'none'}).`;
+    if (agent) return `${head} To put ${c.tags[0]} on the list, the owner decides: ${askHim(ctx,`--blocks ${c.no}`)}; once he says yes, the lead session sets the list with his words`;
+    return `${head} To put ${c.tags[0]} on the list: ${ctx.cmd(`set engine.tags ${quote([...list, c.tags[0]].join(' '))} --words "<the owner's exact words>"`)}`;
+  });
 }
 
 export function cmdSet(ctx) {
@@ -301,17 +306,17 @@ export function cmdRepo(ctx) {
 export function cmdReach(ctx) {
   const a = ctx.args;
   const file = ctx.local('reach.json');
-  const have = ctx.reach();
+  const own = ctx.boardReach();
   const drop = a.has('drop') ? needsList(ctx, a.all('drop')) : [];
   const add = needsList(ctx, a.pos);
   if (add.length || drop.length) {
-    const now = [...new Set([...have, ...add])].filter((x) => !drop.includes(x)).sort();
+    const now = [...new Set([...own, ...add])].filter((x) => !drop.includes(x)).sort();
     writeJson(file, { reach: now });
-    ctx.out(`this machine reaches: ${now.join(', ') || 'nothing named'}`);
-    return { reach: now };
   }
-  ctx.out(`this machine reaches: ${have.join(', ') || 'nothing named'}`);
-  return { reach: have };
+  const reach = ctx.reach();
+  ctx.out(`this machine reaches: ${reach.join(', ') || 'nothing named'}`);
+  for (const x of drop.filter((n) => reach.includes(n))) ctx.out(`${x} stays reached: this machine names it itself; ${ctx.m} hub resource ${x} --drop takes it away`);
+  return { reach };
 }
 
 export function cmdEngine(ctx) {
@@ -331,6 +336,7 @@ export function cmdEngine(ctx) {
   const r = engineOnHere(ctx);
   ctx.out(`engine on${r.moved ? `: moved here from ${r.moved}` : ''}${b.mode === 'shared' ? ` · driven on ${r.machine}` : ''}: it runs while ${ctx.m} hub or ${ctx.m} serve runs`);
   if (r.sweptText) ctx.out(r.sweptText);
+  if (r.day) ctx.out(r.day);
 }
 
 function sweptText(s) {
@@ -343,8 +349,9 @@ export function engineOnHere(ctx) {
   const moved = b.engine.on && b.engine.machine && b.engine.machine !== machine ? b.engine.machine : null;
   const was = b.engine.on && b.engine.machine === machine;
   if (!was) ctx.append([{ do: 'engine', on: true, machine }]);
+  const day = markDoorStart(ctx);
   const swept = sweepT3Checkouts(ctx);
-  return { machine, moved, was: b.engine.on && !moved, swept, sweptText: swept && (swept.removed || swept.stays) ? sweptText(swept) : null };
+  return { machine, moved, was: b.engine.on && !moved, swept, sweptText: swept && (swept.removed || swept.stays) ? sweptText(swept) : null, day };
 }
 
 function normalizeInputCard(raw, defaults) {
@@ -356,6 +363,7 @@ function normalizeInputCard(raw, defaults) {
     area: c.area ?? null, tags: Array.isArray(tags) ? tags : [tags], after: c.after ?? [], caused_by: raw.caused_by ?? raw['caused-by'] ?? defaults.caused_by ?? defaults['caused-by'] ?? [],
     from: c.from ?? null, related: c.related ?? [], doc: c.doc ?? null, for: c.for ?? null, needs: raw.needs ?? raw.need ?? defaults.needs ?? defaults.need ?? [], result: c.result ?? null, on: c.on ?? null, repo: c.repo ?? null, done: !!c.done, note: c.note ?? null, top: !!c.top, refs: raw.refs ?? raw.ref ?? defaults.refs ?? defaults.ref ?? [], out: c.out ?? null, once: !!c.once,
     remark: raw.remark ?? null,
+    priority: c.priority ?? null,
   };
 }
 
@@ -518,7 +526,7 @@ export function cardLine(ctx, card) {
     const extra = [];
     const bl = b.holdingBack(card).filter((x) => x.kind !== 'release');
     if (b.waitsForRelease(card)) extra.push('waits for the release');
-    if (bl.length) extra.push(`blocked by ${bl.map((x) => (x.kind === 'deep' || x.kind === 'two' || x.kind === 'lands' || x.kind === 'pruned' || x.kind === 'stopped' ? blockerText(x) : x.kind === 'requirement' ? `requirement ${x.card.no}, changed since agreed` : x.kind === 'sent' ? 'another board' : x.card ? x.card.no : b.label(x.question))).join(' ')}`);
+    if (bl.length) extra.push(`blocked by ${bl.map((x) => (x.kind === 'deep' || x.kind === 'two' || x.kind === 'lands' || x.kind === 'pruned' || x.kind === 'stopped' || x.kind === 'unbacked' ? blockerText(x) : x.kind === 'requirement' ? `requirement ${x.card.no}, changed since agreed` : x.kind === 'sent' ? 'another board' : x.card ? x.card.no : b.label(x.question))).join(' ')}`);
     if (b.unshaped(card)) extra.push('unshaped: no criterion');
     if (ctx.noCheckout(card.repo)) extra.push(`no checkout of ${card.repo} here`);
     for (const n of ctx.lacks(card)) extra.push(`needs ${n}: this machine cannot reach it`);
@@ -677,6 +685,7 @@ export function missingText(ctx, card) {
     else parts.push(`[owner] tick ${it.index + 1}`);
   }
   if (!st.reviewOk) parts.push('a review the policy requires');
+  if (st.unbacked) parts.push(`it landed as a fix for a red check with ${HELD}: it closes once one backs it (${ctx.cmd(`home ${card.no} <requirement>`)})`);
   return parts.join(', ') || 'nothing';
 }
 
@@ -734,9 +743,9 @@ function breaksBacking(b, breaks) {
 }
 
 // A card filed on a board that traces its work is taken in at filing only when it already stands under an agreed requirement; any other waits in Ideas.
-// His own task, work that is shown or recorded, an idea or a requirement, and a fix for a check red on the target pass as before.
+// His own task, work that is shown or recorded, a requirement, and a fix for a check red on the target pass as before.
 function heldAtFiling(b, ev, { probed }) {
-  if (!doorOn(b) || ['idea', 'requirement'].includes(ev.kind)) return null;
+  if (!doorOn(b) || ev.kind === 'requirement') return null;
   const card = { kind: ev.kind, for: ev.for ?? null, result: ev.result ?? null, from: ev.from ?? null, from_cards: ev.from_cards ?? [], breaks: ev.breaks ?? null, argues: ev.argues ?? null, redTest: ev.red_test ?? null, probes: probed ? [true] : [] };
   if (exempt(card) || redFix(b, card)) return null;
   return unbacked(b, card);
@@ -763,7 +772,7 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
       area: inp.area ?? undefined, tags: inp.tags.filter(Boolean), after: refList(ctx, inp.after), caused_by: refList(ctx, inp.caused_by),
       from: links.from ?? undefined, from_cards: links.cards.length ? links.cards : undefined, related: links.related.length ? links.related : undefined,
       far_from: links.far.from.length ? links.far.from : undefined, far_related: links.far.related.length ? links.far.related : undefined,
-      repo: inp.repo ?? undefined, rank: inp.top ? ctx.board().minRank() - 1 : ctx.board().maxRank() + 1, doc: doc || undefined,
+      repo: inp.repo ?? undefined, rank: inp.top ? ctx.board().minRank() - 1 : ctx.board().maxRank() + 1, priority: inp.priority ?? undefined, doc: doc || undefined,
       for: forWho ?? undefined, needs: needs.length ? needs : undefined, result: res.result ?? undefined, on: res.on ?? undefined,
       ...(inp.refs?.length ? { refs: inp.refs } : {}),
       ...(inp.out ? { out: inp.out } : {}),
@@ -829,6 +838,10 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
       else outcome = { passes: run.exit === 0, run };
     }
     const held = heldAtFiling(ctx.board(), ev, { probed: !!(attach || deferred || waiting) });
+    if (held && inp.done) {
+      const at = inputs.indexOf(inp);
+      throw new Refusal(`${inputs.length > 1 ? `card ${at + 1} of the list: ` : ''}a card filed done is blocked by: ${HELD}: filing it done is refused; ${at ? 'the cards before it are filed' : 'nothing is recorded'}`, `do: file it under the requirement it builds or keeps (--from <requirement>), or as a register entry for something outside the product (--result record), then ${ctx.retry()}`);
+    }
     if (held) ev.unbacked = true;
     const items = [ev];
     for (const c of inp.with ?? []) items.push((prev) => ({ do: 'card.edit', card: c.id, set: { from_cards: [...new Set([...c.from_cards, prev[0].id])] } }));
@@ -936,13 +949,18 @@ export function refuseNewTag(ctx, tags, how = 'run the command again') {
     ? `, by family: ${groups.map((g) => `${g.family ?? 'no family'} (${g.tags.join(', ')})`).join(' · ')}`
     : `: ${have.join(', ')}`;
   const exist = have.length ? `the tags that exist${listed}` : 'no tag exists yet';
+  const agent = !!ctx.agentHere();
   throw new Refusal(`there is no tag ${fresh.join(', ')}, and a new tag is the owner's; ${exist}`,
-    `do: ask the owner whether to start it, then ${how} with --words "<his exact words>"; or use a tag that exists, or none`);
+    agent
+      ? `do: ask him whether to start it: ${askHim(ctx,'--nothing-waits')}; once he says yes, the lead session starts it with his words; or use a tag that exists, or none`
+      : `do: ask the owner whether to start it, then ${how} with --words "<his exact words>"; or use a tag that exists, or none`);
 }
 
 function reopenStep(ctx, closed) {
   const reopen = ctx.cmd(`tag ${closed} --reopen --words "<the owner's exact words>"`);
-  return ctx.isOwner ? reopen : `ask the owner whether to reopen ${closed}; if he does, ${reopen}`;
+  if (ctx.isOwner) return reopen;
+  if (ctx.agentHere()) return `ask him whether to reopen ${closed}: ${askHim(ctx,'--nothing-waits')}; once he says yes, the lead session reopens it with his words`;
+  return `ask the owner whether to reopen ${closed}; if he does, ${reopen}`;
 }
 
 export function refuseClosedTags(ctx, tags, how = 'run the command again') {
@@ -1017,6 +1035,15 @@ function refuseWithoutPlain(ctx, inputs, single) {
   });
 }
 
+function filedByAgent(ctx) {
+  return !ctx.isOwner && !['lead', 'console'].includes(ctx.who.by);
+}
+
+function engineTagsFrom(ctx, inp, linked) {
+  const b = ctx.board();
+  return b.engineTagsOf(b.cardsOf([...refList(ctx, inp.caused_by), ...linked.cards, ...(b.batches.get(linked.from)?.cards ?? [])]));
+}
+
 export function cmdAdd(ctx) {
   const a = ctx.args;
   let inputs;
@@ -1033,7 +1060,7 @@ export function cmdAdd(ctx) {
     inputs = [{ ...normalizeInputCard({
       title: a.pos.join(' '), why: a.get('why'), plain: a.get('plain'), criteria: a.all('c'), probe: a.get('probe'), class: a.get('class'), difficulty: a.get('difficulty'), kind: a.get('kind'), area: a.get('area'),
       tags: a.all('tag'), after: a.all('after'), caused_by: a.all('caused-by'), from: a.all('from'), related: a.all('related'), doc: a.has('doc') ? docFromFlag(ctx) : null, repo: a.get('repo'), done: a.bool('done'),
-      note: a.get('note'), top: a.bool('top'), refs: a.all('ref'), out: a.get('out'), once: a.bool('once'), for: a.get('for'), needs: a.all('needs'), result: a.get('result'), on: a.get('on'), remark: a.get('remark'),
+      note: a.get('note'), top: a.bool('top'), priority: a.get('priority'), refs: a.all('ref'), out: a.get('out'), once: a.bool('once'), for: a.get('for'), needs: a.all('needs'), result: a.get('result'), on: a.get('on'), remark: a.get('remark'),
     }, {}), linkFix: linkFix(ctx) }];
   }
   if (a.has('with')) {
@@ -1050,6 +1077,13 @@ export function cmdAdd(ctx) {
     inputs[0].inChange = inChange(ctx);
   }
   inputs.forEach((inp, i) => {
+    if (inp.priority == null) return;
+    const where = inputs.length > 1 ? `card ${i + 1} of the list: ` : '';
+    inp.priority = priorityArg(ctx, inp.priority);
+    if (inp.kind === 'requirement') throw new Refusal(`${where}a requirement takes no priority: nobody works one; nothing is recorded`, ctx.retry('', { drop: ['priority'] }));
+    if (inp.done) throw new Refusal(`${where}a card filed done takes no priority; nothing is recorded`, ctx.retry('', { drop: ['priority'] }));
+  });
+  inputs.forEach((inp, i) => {
     inp.refs = refsArg(ctx, inp.refs);
     inp.out = outArg(ctx, inp.out, inp.refs);
     inp.tags = tagsArg(ctx, inp.tags, inputs.length > 1 ? `card ${i + 1} of the list: ` : '');
@@ -1057,7 +1091,8 @@ export function cmdAdd(ctx) {
   inputs.forEach((inp, i) => {
     const problem = docProblem(inp.doc);
     if (problem) throw new Refusal(`card ${i + 1} of the list: ${problem}; nothing is recorded`, `do: give that card "doc" as one string of at most ${DOC_MAX} characters, then ${ctx.retry()}`);
-    linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
+    const linked = linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
+    if (filedByAgent(ctx)) inp.tags = [...new Set([...inp.tags, ...engineTagsFrom(ctx, inp, linked)])];
   });
   refuseNewTag(ctx, inputs.flatMap((i) => i.tags));
   refuseClosedTags(ctx, inputs.flatMap((i) => i.tags));
@@ -1073,6 +1108,8 @@ export function cmdAdd(ctx) {
   refuseWithoutPlain(ctx, inputs, !(a.has('file') || a.pos[0] === '-'));
   const res = fileCards(ctx, inputs);
   if (res.length) ctx.out(classesText(res.map((r) => r.card)));
+  const filed = ctx.board();
+  for (const r of res) for (const line of waitingLines(ctx, filed, filed.cards.get(r.card.id))) ctx.out(line);
   engineTagNotes(ctx, res.map((r) => r.card)).forEach((n) => ctx.out(n));
   if (res.length === 1 && ctx.board().column(res[0].card) === 'ready' && ctx.board().unshaped(res[0].card)) {
     ctx.next(ctx.cmd(`edit ${res[0].card.no} --c "<criterion>"`));
@@ -1162,6 +1199,15 @@ function takeBackFarLinks(ctx, card, set, field, flag) {
   }
 }
 
+// an accepted card not done keeps a requirement behind it: taking back the last link that backs it is refused, and names the way to put another first
+function lastBacking(ctx, card, from, gone) {
+  const b = ctx.board();
+  if (!card.accepted || card.kind === 'requirement' || b.isDone(card) || card.mark === 'dropped' || exempt(card) || !doorOn(b)) return;
+  if (unbacked(b, card) || !unbacked(b, { ...card, from_cards: from })) return;
+  const reqs = gone.filter((t) => t.kind === 'requirement');
+  throw new Refusal(`card ${card.no} would be left with ${HELD}: ${reqs.length ? `requirement ${reqs.map((r) => r.no).join(' ')} is` : `card ${gone.map((t) => t.no).join(' ')} leads to`} the last agreed requirement it stands under; nothing is recorded`, `do: put it under the requirement that replaces it first (${ctx.cmd(`home ${card.no} <requirement>`)}), then ${ctx.retry()}`);
+}
+
 function takeBackLinks(ctx, card, set) {
   takeBackFarLinks(ctx, card, set, 'far_from', 'unfrom');
   takeBackFarLinks(ctx, card, set, 'far_related', 'unrelated');
@@ -1176,6 +1222,7 @@ function takeBackLinks(ctx, card, set) {
       throw new Refusal(`card ${card.no} did not come from card ${t.no}`, ctx.cmd(`show ${card.no}`));
     }
     set.from_cards = from.filter((id) => !fromTargets.some((t) => t.id === id));
+    lastBacking(ctx, card, set.from_cards, fromTargets);
   }
   if (relatedTargets.length) {
     const related = set.related ?? card.related;
@@ -1656,6 +1703,15 @@ export function cmdAccept(ctx) {
   const listed = select.length && !ctx.args.pos.length ? [] : parseCards(ctx, ctx.args.pos, { all: () => [...b.cardsIn('considering'), ...b.cardsIn('ideas')] });
   const cards = [...listed, ...select.filter((c) => !listed.includes(c))];
   refuseOpenNew(ctx, cards);
+  // a defect taken in already is put under the criterion it breaks as home puts a task under a requirement: a link, which takes nobody's yes
+  if (cards.length === 1 && cards[0].accepted && ctx.args.has('under')) {
+    const under = underArg(ctx, cards);
+    if (under.card.breaks?.ref === under.req.id && under.card.breaks.criterion === under.n) throw new Refusal(`card ${under.card.no} stands under criterion ${under.n} of requirement ${under.req.no} already; nothing is recorded`, ctx.cmd(`show ${under.card.no}`));
+    ctx.append(underEvents(under));
+    ctx.out(underLine(ctx.board(), under));
+    ctx.out(`it was accepted already: it stands under the criterion it breaks now, so ${HELD} holds it no longer`);
+    return;
+  }
   const session = sessionAgrees(ctx, b, cards);
   if (!session && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => b.column(c) === 'ready')) return takeUnshownIntoWork(ctx, cards);
   const intake = !session && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => !c.accepted && b.aboutCommissioned(c));
@@ -1895,9 +1951,57 @@ function settleOnDrop(ctx, cards) {
   return { change: ch.id, way: 'narrow', set };
 }
 
+const samePriority = (x, y) => (x.priority ?? null) === (y.priority ?? null);
+const priorityText = (c) => (c.priority == null ? 'has no priority' : `has priority ${c.priority}`);
+
+// a priority is a whole number from 1; `none` clears one. 0 is the tool's own, for the fix it files for a red check.
+function priorityArg(ctx, raw, { clear = false } = {}) {
+  const text = String(raw).trim();
+  if (clear && text === 'none') return null;
+  if (/^[1-9]\d*$/.test(text)) return Number(text);
+  throw new UsageError(`priority is a whole number from 1${clear ? ', or none to clear it' : ''}, got ${raw}`, ctx.retry(`--priority ${clear ? 'none' : '<n>'}`, { drop: ['priority'] }));
+}
+
+function refuseFixPlace(ctx, card) {
+  if (card.priority === FIX_PRIORITY) throw new Refusal(`card ${card.no} is a fix the tool filed for a red check: it stands first, and no command changes its place or its priority`, ctx.cmd(`show ${card.no}`));
+}
+
+// a card that waits for an open card of a later place: the line that gives that card the same priority
+function waitingLines(ctx, b, card) {
+  if (card.priority == null) return [];
+  const place = b.placeOf(card);
+  return b.openWaits(card)
+    .filter((w) => w.priority !== card.priority && (b.placeOf(w) ?? 0) > place)
+    .map((w) => `card ${card.no} waits for card ${w.no}, which ${priorityText(w)}: ${ctx.cmd(`move ${w.no} --priority ${card.priority}`)}`);
+}
+
+// move --priority: each card named takes the number, or none clears it, and joins the back of the group it joins: its place inside that group is set by --top, --bottom, --before or --after
+function setPriority(ctx, a) {
+  if (a.bool('top') || a.bool('bottom') || a.has('before') || a.has('after')) throw new UsageError('move --priority sets a priority; a place is a move of its own: --top, --bottom, --before or --after', ctx.retry('', { drop: ['top', 'bottom', 'before', 'after'] }));
+  const value = priorityArg(ctx, a.get('priority'), { clear: true });
+  const cards = parseCards(ctx, a.pos, { what: 'cards' });
+  const b = ctx.board();
+  for (const c of cards) {
+    if (c.kind === 'requirement') throw new Refusal(`card ${c.no} is a requirement: nobody works one, so it takes no priority`, ctx.cmd(`show ${c.no}`));
+    const started = b.startedAs(c);
+    if (started) throw new Refusal(`card ${c.no} ${started}: only a card that has not started takes a priority`, ctx.cmd(`show ${c.no}`));
+    refuseFixPlace(ctx, c);
+  }
+  const back = b.maxRank();
+  const joining = cards.filter((c) => (c.priority ?? null) !== value);
+  if (joining.length) ctx.append(joining.map((c, i) => ({ do: 'card.priority', card: c.id, priority: value, rank: back + 1 + i })));
+  const nb = ctx.board();
+  const total = nb.wholeOrder().length;
+  for (const c of cards) {
+    const card = nb.cards.get(c.id);
+    ctx.out(`${card.no} ${priorityText(card)} · ${nb.placeOf(card)} of ${total} in the whole order`);
+    for (const line of waitingLines(ctx, nb, card)) ctx.out(line);
+  }
+}
+
 // Equal ranks happen (two clones filing at once) and halving runs out of precision: then the cards right after the place are spread too, in the order they had.
 function ranksBeside(b, card, other, before) {
-  const list = [...b.cards.values()].filter((c) => c.id !== card.id).sort(byRank);
+  const list = [...b.cards.values()].filter((c) => c.id !== card.id && samePriority(c, card)).sort(byRank);
   const at = list.findIndex((c) => c.id === other.id) + (before ? 0 : 1);
   const prev = list[at - 1];
   const next = list[at];
@@ -1914,11 +2018,13 @@ function ranksBeside(b, card, other, before) {
 
 export function cmdMove(ctx) {
   const a = ctx.args;
+  if (a.has('priority')) return setPriority(ctx, a);
   const card = parseCards(ctx, [a.pos[0] ?? ''], { what: 'card' })[0];
   const b = ctx.board();
   const col = b.column(card);
-  const list = b.cardsIn(col).filter((c) => c.id !== card.id);
+  const list = b.cardsIn(col).filter((c) => c.id !== card.id && samePriority(c, card));
   const besideColumn = (end, before) => (end ? ranksBeside(b, card, end, before) : [[card, card.rank]]);
+  if (a.bool('top') || a.bool('bottom')) refuseFixPlace(ctx, card);
   let ranks;
   if (a.bool('top')) ranks = list.length && byRank(card, list[0]) < 0 ? [[card, card.rank]] : besideColumn(list[0], true);
   else if (a.bool('bottom')) ranks = list.length && byRank(list[list.length - 1], card) < 0 ? [[card, card.rank]] : besideColumn(list[list.length - 1], false);
@@ -1930,6 +2036,8 @@ export function cmdMove(ctx) {
       const started = b.startedAs(c);
       if (started) throw new Refusal(`card ${c.no} ${started}: only a card that has not started is placed before or after another`, ctx.cmd(`show ${c.no}`));
     }
+    for (const c of [card, other]) refuseFixPlace(ctx, c);
+    if (!samePriority(card, other)) throw new Refusal(`card ${card.no} ${priorityText(card)} and card ${other.no} ${priorityText(other)}: a card is placed only beside a card of its own priority`, ctx.cmd(`move ${card.no} --priority ${other.priority ?? 'none'}`));
     ranks = ranksBeside(b, card, other, before);
   } else throw new UsageError('move needs --top, --bottom, --before <card> or --after <card>', ctx.retry('--top'));
   ctx.append(ranks.map(([c, rank]) => ({ do: 'card.rank', card: c.id, rank })));
@@ -2758,6 +2866,25 @@ function ownerQuestionPointedAt(b, text) {
   return q?.to === 'owner' && b.awaitsAnswer(q) ? q : null;
 }
 
+export function cmdWithdraw(ctx) {
+  const a = ctx.args;
+  const [qText, ...rest] = a.pos;
+  const usage = ctx.cmd('withdraw <Q> --why "<why nothing needs his answer>"');
+  if (!qText) throw new UsageError('withdraw needs the question to withdraw', usage);
+  if (rest.length) throw new UsageError('withdraw takes one question', usage);
+  if (a.has('words')) throw new Refusal('withdraw takes no words of his: the console gives the reason with --why; nothing is recorded', usage);
+  const q = ctx.resolve(qText, ['question']);
+  if (!ctx.isSession) throw new Refusal(`the console withdraws a question, and this call comes from ${ctx.agentHere() ?? ctx.who.by}; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
+  if (q.answer) throw new Refusal(`Q${q.no} is answered already: "${cut(q.answer.text, 80)}"`, ctx.cmd(`show Q${q.no}`));
+  const withdrawn = ctx.board().withdrawnOf(q);
+  if (withdrawn) throw new Refusal(`Q${q.no} is withdrawn already: ${withdrawn.why}`, ctx.cmd(`show Q${q.no}`));
+  if (q.to !== 'owner') throw new Refusal(`Q${q.no} is asked to the ${q.to}: only a question to the owner is withdrawn here; nothing is recorded`, ctx.cmd(`show Q${q.no}`));
+  if (!hasWords(a.get('why'))) throw new UsageError('--why needs the reason the question leaves his list', ctx.retry('--why "<why nothing needs his answer>"', { drop: ['why'] }));
+  const why = a.get('why').trim();
+  ctx.append([{ do: 'withdraw', question: q.id, why }]);
+  ctx.out(`Q${q.no} withdrawn: ${why}`);
+}
+
 export function cmdAnswer(ctx) {
   const a = ctx.args;
   const [qText, ...rest] = a.pos;
@@ -2769,7 +2896,7 @@ export function cmdAnswer(ctx) {
   if (q.answer && pickRaw != null && !rest.length) return settlePick(ctx, q, pickRaw);
   if (q.answer) throw new Refusal(`Q${q.no} is answered already: "${cut(q.answer.text, 80)}"`, ctx.cmd(`decide "<text>" --scope …`));
   const withdrawn = ctx.board().withdrawnOf(q);
-  if (withdrawn) throw new Refusal(`Q${q.no} is withdrawn: ${withdrawn.why}, so there is nothing to answer${q.blocks.length || q.refs.length ? '; it comes back when a card it holds is reopened' : ''}`, ctx.cmd(`show Q${q.no}`));
+  if (withdrawn) throw new Refusal(`Q${q.no} is withdrawn: ${withdrawn.why}, so there is nothing to answer${!withdrawn.final && (q.blocks.length || q.refs.length) ? '; it comes back when a card it holds is reopened' : ''}`, ctx.cmd(`show Q${q.no}`));
   if (q.to === 'owner') ctx.requireOwner(`the answer to Q${q.no}`);
   if (pickRaw != null && q.to !== 'owner') throw new Refusal(`--pick is the owner's pick of an option: Q${q.no} is asked to the ${q.to}`, ctx.retry('', { drop: ['pick'] }));
   const pick = pickRaw != null ? pickArg(ctx, q, pickRaw) : null;
@@ -2848,6 +2975,7 @@ export function cmdDone(ctx) {
     if (!c.accepted && ['ideas', 'considering'].includes(b.column(c))) throw new Refusal(`card ${c.no} waits in ${b.column(c)}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "…"`));
     if (c.mark === 'dropped') throw new Refusal(`card ${c.no} is dropped`, ctx.cmd(`reopen ${c.no}`));
   }
+  refuseHeld(ctx, cards.filter((c) => c.accepted), 'closing it done');
   const take = cards.filter((c) => c.for === 'owner' && !c.accepted).map((c) => c.id);
   ctx.append([...(take.length ? [{ do: 'card.accept', cards: take }] : []), { do: 'card.done', cards: cards.map((c) => c.id), note: a.get('note') ?? ctx.who.words ?? undefined }]);
   for (const c of cards) ctx.out(cardLine(ctx, ctx.board().cards.get(c.id)));
@@ -2872,6 +3000,7 @@ export function cmdCarry(ctx) {
   if (b.inOpenBatch(c)) throw new Refusal(`card ${c.no} is in B${b.batchOf(c).no}, whose worker carries it; nothing is recorded`, ctx.cmd(`show B${b.batchOf(c).no}`));
   const col = b.column(c);
   if (!c.carried && col !== 'ready') throw new Refusal(`card ${c.no} is ${col}: only a card in Ready is taken into work; nothing is recorded`, ctx.cmd(`show ${c.no}`));
+  refuseHeld(ctx, [c], 'carrying it');
   const carrier = String(a.get('carrier') ?? '').trim();
   if (!carrier) throw new UsageError(`carry ${c.no} needs who carries it: --carrier "<thread or agent>"`, ctx.retry('--carrier "<thread or agent>"'));
   const raw = a.get('progress');

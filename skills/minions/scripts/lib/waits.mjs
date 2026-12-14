@@ -7,7 +7,7 @@ import { threadChangedAt } from './runners.mjs';
 import { commitInfo, uncommittedPaths } from './git.mjs';
 import { pidAlive, plural } from './util.mjs';
 import { clockMs } from './clock.mjs';
-import { callState } from './calls.mjs';
+import { callState, coveringCalls, namedOf } from './calls.mjs';
 import { Holders, HELD_COLUMNS } from './holders.mjs';
 
 export function howLong(ms) {
@@ -151,7 +151,7 @@ function calledOn(b, w) {
   const q = b.questionsOpen().find((x) => st.open.some((l) => l.id === x.lead) || st.closed.some((l) => l.id === x.lead || l.outcome?.made === x.id));
   if (q) return `the owner, asked in Q${q.no}`;
   if (!st.held) return null;
-  const made = st.closed.map((l) => b.entity(l.outcome?.made)).find(Boolean);
+  const made = st.closed.map((l) => b.entity(namedOf(l))).find(Boolean);
   return made ? `${made.kind_ === 'card' ? `card ${made.no}` : b.label(made)}, named by a lead` : 'the owner, who left it as it is';
 }
 
@@ -232,11 +232,13 @@ export function waitIds(w) {
 
 // a wait past its limit, or past it again since its last call closed, gets the next call; a defect nothing shows gets it at once
 export function waitState(b, w, nowMs = clockMs()) {
-  const calls = [...b.leads.values()].filter((l) => l.situation === 'wait' && l.key === w.key && (w.kind === 'unshown' || Date.parse(l.at) >= Date.parse(w.since)));
+  const named = [...b.leads.values()].filter((l) => l.situation === 'wait' && l.key === w.key && (w.kind === 'unshown' || Date.parse(l.at) >= Date.parse(w.since)));
   const answered = w.kind === 'unshown' ? [...b.questions.values()].filter((q) => q.answer?.by === 'owner' && !q.answer.rewritten && q.blocks.includes(w.ref)) : [];
   // the calls that asked him what the lead now decides itself count no more
-  const asked = w.kind === 'unshown' ? calls.filter((l) => [...b.questions.values()].some((q) => b.originOf(q).id === l.outcome?.made && (b.takeable(q) || q.answer?.takenBack))) : [];
-  const st = callState(b, calls, waitIds(w), Math.max(0, ...answered.map((q) => q.answer.n), ...asked.map((l) => l.n)));
+  const asked = w.kind === 'unshown' ? named.filter((l) => [...b.questions.values()].some((q) => b.originOf(q).id === l.outcome?.made && (b.takeable(q) || q.answer?.takenBack))) : [];
+  const ids = waitIds(w);
+  const calls = [...named, ...coveringCalls(b, named, ids)].sort((x, y) => x.n - y.n);
+  const st = callState(b, calls, ids, Math.max(0, ...answered.map((q) => q.answer.n), ...asked.map((l) => l.n)));
   if (w.kind === 'stopped') return { ...st, spent: false, raise: w.over && st.raise && !st.closed.length };
   if (w.kind === 'unshown') return st;
   const closedAt = st.closed.reduce((at, l) => Math.max(at, Date.parse(l.closedAt)), 0);

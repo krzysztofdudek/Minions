@@ -8,8 +8,9 @@ import { sweepAt, whileChecking, targetOf, engineLands, landLock } from './batch
 import { whenText } from './config.mjs';
 import { eventsMark } from './store.mjs';
 import { cut, short, plural, LockHeld, dirLock, readJson, writeJson, nowIso } from './util.mjs';
-import { cardsPhrase } from './state.mjs';
+import { cardsPhrase, FIX_PRIORITY } from './state.mjs';
 import { sortRedTests, redTests, testCardSpecs, checkCardNeeded, probeBacking, backingCards, unnamedLine } from './backing.mjs';
+import { pushBranch } from './pushes.mjs';
 
 const interval = (g) => typeof g.when === 'number';
 const keyOf = (g, part) => (g.probes ? part.id : g.name);
@@ -233,7 +234,7 @@ function defectsToFile(b, ctx, g, repo, { tip, found, red, since, dir }) {
     : `no run of it is known green on ${target}, so no landing is named`;
   const head = `${gateText(g)} ran on ${target} at ${short(tip)} after ${plural(since, 'landing')} and found ${red.map((x) => partText(g, x.part)).join(' ')} red (${red.map((x) => `R${x.run.no}`).join(' ')})`;
   const tail = 'a red interval gate stops no landing: the other agents are told it is known and being fixed';
-  const common = { fallback: true, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf(cards), after: [], caused_by: cards.map((c) => String(c.no)), repo: repo ?? undefined, top: true, done: false };
+  const common = { fallback: true, class: null, kind: 'defect', area: null, tags: b.releaseTagsOf(cards), after: [], caused_by: cards.map((c) => String(c.no)), repo: repo ?? undefined, top: true, done: false, priority: FIX_PRIORITY };
   if (!g.probes) {
     const run = named[0].run;
     const sorted = sortRedTests(b, redTests(b, run, { repo }), { repo, check: g.name });
@@ -375,6 +376,33 @@ export function runDueGates(ctx, repo) {
   const out = [];
   for (const g of dueGates(ctx.board(), repo)) out.push(...runGate(ctx, repo, g));
   return out;
+}
+
+const CI_CHECK = 'full';
+
+// the newest green or red CI result of the branch, when no run of the check that reads it came after that result; a re-run of the same commit that ends again is a new result
+export function ciCheckOwed(b, repo) {
+  if (!b.config.check(CI_CHECK)) return null;
+  const branch = pushBranch(b, repo);
+  if (!branch) return null;
+  const last = b.events.findLast((e) => e.do === 'ci' && (e.state === 'green' || e.state === 'red') && (e.repo ?? null) === (repo ?? null) && e.branch === branch);
+  if (!last) return null;
+  const read = b.runsOfCheck(CI_CHECK).some((r) => r.commit === last.commit && (r.repo ?? null) === (repo ?? null) && r.n > last.n);
+  return read ? null : last;
+}
+
+// the check that reads a CI result runs in a folder at the commit the CI ran on; a red CI files its defects in the CI reading itself, so this run files none
+export function runCiCheck(ctx, repo) {
+  const b = ctx.board();
+  const owed = ciCheckOwed(b, repo);
+  if (!owed || ctx.halt?.stopped()) return [];
+  const repoDir = ctx.repoDir(repo, { quiet: true });
+  if (!repoDir || landingHolds(ctx, repoDir)) return [];
+  const made = sweepAt(ctx, repoDir, `${b.loop}-ci-${CI_CHECK}`, owed.commit, (dir) => whileChecking(ctx, () => runCheck(ctx, CI_CHECK, dir, repo)));
+  if (made.busy) return [];
+  const head = `check ${CI_CHECK} at ${short(owed.commit)}, after its CI run ended ${owed.state}`;
+  if (!made.made) return [`${head} did not run: ${made.lines.join('; ')}`];
+  return [`${head}: ${made.value.exit === 0 ? 'green' : 'red'} (R${made.value.no})`, ...made.lines];
 }
 
 const CHECKING_LOOK = 'checking-probes.json';

@@ -13,12 +13,13 @@ import { driftEntries } from './drift.mjs';
 import { askedTo } from './cmd-board.mjs';
 import { liveAgent } from './moves.mjs';
 import { waitingThing, thingLabel, tickAsk, thingAsk, settles, unsettled } from './settle.mjs';
-import { holds, stuckWaits } from './calls.mjs';
+import { callOfMark, holds, stuckWaits } from './calls.mjs';
 import { escalates, toShape } from './engine.mjs';
 import { git, topLevel, commonDir, worktreeList, gitVersion, readRootPointer, writeAgentMark } from './git.mjs';
 import { writerId, localDir, damagedLines } from './store.mjs';
 import { stats } from './health.mjs';
-import { printStats, unphrasedSentences } from './views.mjs';
+import { printStats } from './views.mjs';
+import { phraseEnding } from './phrases.mjs';
 import { Refusal, UsageError, cut, plural, pidAlive, readJson, readText, samePath } from './util.mjs';
 import { runLogFile } from './carried.mjs';
 import { mentions, mayStay, unheldWaits, unshownWaits, waitIds } from './waits.mjs';
@@ -340,6 +341,11 @@ function filedForAnswer(ctx, t) {
   return ctx.board().events.some((e) => e.n > t.answer.answer.n && e.do !== 'lead.close' && mentions(e, card.id)) ? card : null;
 }
 
+// the answer to the close of a call whose thing moved repeats the brief's sentence, so the tool says the same thing in both places
+function movedWords(text) {
+  return text.replace(/\.$/, '').replace(/^./, (c) => c.toLowerCase());
+}
+
 export function cmdLead(ctx) {
   const lead = ctx.resolve(ctx.args.pos[0] ?? '', ['lead']);
   if (lead.state !== 'open') throw new Refusal(`L${lead.no} is closed already`, ctx.cmd(`show L${lead.no}`));
@@ -361,9 +367,9 @@ export function cmdLead(ctx) {
   }
   if (lead.situation === 'phrase') {
     if (ctx.args.has('made')) throw new Refusal(`L${lead.no} is a lead call on the phrases in the owner's language: it closes with --note alone once every sentence has its phrase; nothing is recorded`, ctx.retry('', { drop: ['made'] }));
-    const left = unphrasedSentences(ctx).length;
-    ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: left ? { failed: true } : { phrased: true } }]);
-    ctx.out(left ? `L${lead.no} closed: ${plural(left, 'sentence')} still ${left > 1 ? 'wait' : 'waits'} for a phrase, a failed call · ${cut(note, 120)}` : `L${lead.no} closed: every sentence has its phrase · ${cut(note, 120)}`);
+    const end = phraseEnding(ctx, lead);
+    ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: end.outcome }]);
+    ctx.out(end.parts.length ? `L${lead.no} closed: ${end.parts.join(', and ')}${end.outcome.failed ? ', a failed call' : ''} · ${cut(note, 120)}` : `L${lead.no} closed: every sentence has its phrase · ${cut(note, 120)}`);
     return;
   }
   if (lead.situation === 'tick') {
@@ -378,8 +384,18 @@ export function cmdLead(ctx) {
     const b = ctx.board();
     const made = ctx.args.has('made') ? madeRecord(ctx, lead, ctx.args.get('made')) : null;
     refuseUnmoved(ctx, lead, made);
-    ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: made ? { made: made.id, ...(leavesWithOwner(b, lead, made) ? { product: true } : {}) } : { failed: true } }]);
-    if (made) ctx.out(`L${lead.no} closed: made ${made.kind_ === 'card' ? `a change to card ${made.no}` : ctx.board().label(made)} · ${cut(note, 120)}`);
+    // no outcome, as the engine closes it: calls.mjs reads a close with no outcome as a move, which restarts the count of attempts
+    const heldBy = !!made && unchangedHere(b, lead, made);
+    const situation = made ? null : leadSituation(ctx, lead);
+    const moved = situation?.gone === true;
+    const close = { do: 'lead.close', lead: lead.id, note };
+    if (heldBy) close.outcome = { holds: made.id };
+    else if (made) close.outcome = { made: made.id, ...(leavesWithOwner(b, lead, made) ? { product: true } : {}) };
+    else if (!moved) close.outcome = { failed: true };
+    ctx.append([close]);
+    if (heldBy) ctx.out(`L${lead.no} closed: card ${made.no} holds the outcome · ${cut(note, 120)}`);
+    else if (made) ctx.out(`L${lead.no} closed: made ${made.kind_ === 'card' ? `a change to card ${made.no}` : ctx.board().label(made)} · ${cut(note, 120)}`);
+    else if (moved) ctx.out(`L${lead.no} closed: ${movedWords(situation.text)} · ${cut(note, 120)}`);
     else ctx.out(`L${lead.no} closed: no record named, a failed call · ${cut(note, 120)}`);
     return;
   }
@@ -441,14 +457,25 @@ function refuseUnmoved(ctx, lead, made) {
 
 const MADE_KINDS = ['decision', 'question', 'card', 'batch', 'review'];
 
+function blocksWait(b, lead, ent) {
+  return waitCards(lead).some((id) => b.cards.has(id) && b.openWaits(b.cards.get(id)).some((a) => a.id === ent.id));
+}
+
 function madeRecord(ctx, lead, token) {
   const ent = ctx.resolve(String(token ?? ''), MADE_KINDS);
   const b = ctx.board();
   const written = (ent.kind_ === 'question' && b.takeable(ent) && leavesWithOwner(b, lead, ent)) || b.events.some((e) => e.n > lead.n && e.do !== 'lead.close' && mentions(e, ent.id));
-  if (!written && !(ent.kind_ === 'card' && movedSince(b, lead, ent))) {
+  const holdsWait = lead.situation === 'wait' && ent.kind_ === 'card' && holds(b, ent, waitCards(lead)) && blocksWait(b, lead, ent);
+  if (!written && !holdsWait && !(ent.kind_ === 'card' && movedSince(b, lead, ent))) {
     throw new Refusal(`${b.label(ent)} was not written or changed since L${lead.no} opened: --made names the record this call made, a decision, a question, a card change, a landing or a review it gave a fresh reviewer; nothing is recorded`, ctx.retry('--made <D|Q|card|B|V>', { drop: ['made'] }));
   }
   return ent;
+}
+
+// a card this call changed is its change; any other card it names holds the outcome, whoever changed it. Only a write stamped with this call's agent counts as its change.
+function unchangedHere(b, lead, ent) {
+  if (ent.kind_ !== 'card') return false;
+  return !b.events.some((e) => e.n > lead.n && e.do !== 'lead.close' && e.agent && mentions(e, ent.id) && callOfMark(b, e.agent) === lead.id);
 }
 
 // no record names a card whose probe turned green on its own, so the column it is in is what shows the move

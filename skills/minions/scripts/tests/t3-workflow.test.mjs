@@ -212,10 +212,10 @@ async function drive(e, until, what) {
 const agentLog = (e, no) => fs.readFileSync(path.join(e.dir, '.minions', 'local', 'agents', `A${no}.log`), 'utf8');
 const waits = (e) => e.json(['health', 'waits']).items;
 
-// a board's watch looks at T3 every 30 seconds; the tests look every five, the interval the watch had before its copies, so the suite asks T3 as often as before
+// a board's watch looks at T3 every 30 seconds; the tests look every half second, so a test does not wait out the watch's period
 const presetTests = (e) => {
   e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
-  for (const role of ['worker', 'reviewer', 'lead']) e.ok(['set', `runner.${role}.cmd`, `${PRESETS['t3-workflow'].cmd} --every 5`, '--words', 'a test watches T3 every five seconds']);
+  for (const role of ['worker', 'reviewer', 'lead']) e.ok(['set', `runner.${role}.cmd`, `${PRESETS['t3-workflow'].cmd} --every 0.5`, '--words', 'a test watches T3 every half second']);
 };
 
 test('t3-workflow: the preset writes the waiter, the workflow file and the templates; the waiter gets the prompt on standard input', withEnv({}, (e) => {
@@ -283,7 +283,7 @@ test('t3-workflow: a worker whose run T3 ended while its thread still waits or w
   while (shows() < 2 && !of(e, 'agent.end').length) {
     if (Date.now() > deadline) throw new Error('the run never ended');
     e.ok(['_engine', '--once']);
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 50));
   }
   for (let i = 0; i < 3; i++) e.ok(['_engine', '--once']);
   assert.equal(of(e, 'agent.start').length, 1, 'no second worker while the first one\'s thread waits');
@@ -312,7 +312,7 @@ test('t3-workflow: a worker whose time limit is up while its thread still works 
   while (!over()) {
     if (Date.now() > deadline) throw new Error(`the time limit never ran out: ${fs.existsSync(log) ? agentLog(e, 1) : 'no log'}`);
     e.ok(['_engine', '--once']);
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 50));
   }
   assert.match(agentLog(e, 1), /^minions: stopped after 20 s \(timeout\)$/m);
   for (let i = 0; i < 3; i++) e.ok(['_engine', '--once']);
@@ -359,7 +359,7 @@ test('t3-workflow: stopping a worker whose run has ended while its thread still 
   while (shows() < 2) {
     if (Date.now() > deadline) throw new Error('the thread never waited');
     e.ok(['_engine', '--once']);
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 50));
   }
   const r = e.run(['stop', 'A1', '--words', 'stop it']);
   assert.equal(r.code, 1, 'the stop is refused, not reported as done');
@@ -386,7 +386,7 @@ test('t3-workflow: cancelling a batch whose worker\'s run has ended while its th
   while (shows() < 2) {
     if (Date.now() > deadline) throw new Error('the thread never waited');
     e.ok(['_engine', '--once']);
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 50));
   }
   e.ok(['engine', 'off', '--words', 'by hand']);
   const [ad] = of(e, 'batch.adopt');
@@ -413,7 +413,7 @@ test('t3-workflow: cancelling a batch whose worker\'s run has ended while its th
   while (!of(e, 'agent.end').length) {
     if (Date.now() > ended) throw new Error('the worker never ended after its thread');
     e.ok(['_engine', '--once']);
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 50));
   }
   assert.equal(of(e, 'agent.end')[0].state, 'done');
   assert.match(e.ok(['tidy']), /^B1 cancelled: removed the worktree and the branch /m);
@@ -504,15 +504,15 @@ test('t3-workflow: a worker whose thread changed in the last ten minutes is neve
   while (shows() < 2) {
     if (Date.now() > deadline) throw new Error('the thread never waited');
     e.ok(['_engine', '--once']);
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 50));
   }
   e.ok(['set', 'agent.silent', '0', '--words', 'at once']);
   const stamp = path.join(t.state, 'at-run-' + t.starts()[0].key);
   fs.writeFileSync(stamp, new Date(Date.now() - 5 * 60000).toISOString());
   assert.deepEqual(waits(e), [], 'a thread that changed five minutes ago is not silent');
   fs.writeFileSync(stamp, new Date(Date.now() - 30 * 60000).toISOString());
-  // health waits runs inside this test's own process, which keeps T3's answer about a thread for one watch interval; the runner sets that interval to five seconds
-  await new Promise((r) => setTimeout(r, 5100));
+  // health waits runs inside this test's own process, which keeps T3's answer about a thread for one watch interval; the runner sets that interval to half a second
+  await new Promise((r) => setTimeout(r, 600));
   const [w] = waits(e);
   assert.equal(w.kind, 'silent');
   assert.match(w.text, /^A1 \(worker on B1\) silent for /);
@@ -532,7 +532,7 @@ test('t3-workflow: a lead\'s answer that continues a worker\'s thread in a new r
   while (shows() < 2) {
     if (Date.now() > deadline) throw new Error('the thread never waited');
     e.ok(['_engine', '--once']);
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 50));
   }
   e.ok(['set', 'agent.silent', '0', '--words', 'at once']);
   const key = t.starts()[0].key;
@@ -712,7 +712,7 @@ test('t3-workflow: the checkout of an agent still running is never touched, also
   while (shows() < 2) {
     if (Date.now() > deadline) throw new Error('the thread never waited');
     e.ok(['_engine', '--once']);
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 50));
   }
   e.ok(['engine', 'off', '--words', 'by hand']);
   assert.equal(e.json(['show', 'A1']).state, 'running');
@@ -1047,7 +1047,7 @@ async function tickUntil(e, done, what) {
   while (!done()) {
     if (Date.now() > deadline) throw new Error(`${what} did not happen: ${e.ok(['next'])}`);
     e.ok(['_engine', '--once']);
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 50));
   }
 }
 

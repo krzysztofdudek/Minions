@@ -61,7 +61,7 @@ A budget question rewritten so is withdrawn like the one it replaced.
 What waits on him beside the questions (a delivered requirement to prove again, an idea or a proposed requirement, a change above, a proposed pruning, a pull request to merge, a shown result) is told in the tool's own sentences around the lines written for him, each saying what the thing is, what changed and what each answer does.
 For an owner whose words are not English, each sentence is told as the board's phrase for it in his language: a sentence is fixed English with places for its values (`A new idea, not agreed yet: {1}`, `It reaches {1} requirement(s)`, `If you say "{1}", it is dropped and the earlier text holds.`), and a phrase written once serves every thing told in it.
 A thing told in a sentence that has no phrase yet is not shown to him; `owner` lists it under what to write up (`… has no phrase in his language yet: he does not see it until it has, or until it has waited too long and is told in English`) with `minions phrase`.
-With a `lead` runner the engine opens one lead call `phrase` for the sentences that wait, even past a reached daily budget, and closes it once none waits; its lead writes each with `phrase` and closes the call with `lead L<n> --note "…"`, a failed call while a sentence still waits.
+With a `lead` runner the engine opens one lead call `phrase` for the sentences that wait, even past a reached daily budget, and closes it once none waits; its lead writes each with `phrase` and closes the call with `lead L<n> --note "…"`, a failed call while a sentence still waits. A call closed while a sentence it listed has no phrase, because what used it no longer waits on the owner, says how many stay without one, and is not recorded as phrased.
 A new call opens only for another set of sentences.
 He sees the thing in English when the last `phrase` call failed or its leads ran out of attempts, and in any case `stale` minutes after it began to wait.
 Labels, card numbers and a runner's error stay out of the text: the question keeps them as `detail`, which `show Q<n>` prints as `for agents: …` and the engine's log shows.
@@ -331,6 +331,22 @@ A defect is backed when it also names what it breaks (a criterion, a red test, o
 When nothing written covers a fault, only the session leading the board brings the missing criterion or requirement, in a branch set to `decide`, with a write-up, and only when a person using the product would plausibly meet the fault (7.2, `accept`); otherwise the finding stays a proposal: no work and no question.
 A defect that says a text is wrong is a proposed change to that text, never work.
 Exempt are the owner's own task (`--for owner`) and a card whose result is shown or recorded (`--result show` or `record`); setting either on an accepted card takes his words.
+
+Backing is read from the record each time it is needed, never stamped at the door, so the rule holds on every path into work.
+`dispatch` (also `--here`, `--bring` and `--force`), the engine and the lead hold an accepted card in Ready or put away with one blocker, `no agreed requirement behind it`, while the door would refuse it; a requirement that is changed since agreed, stale or pruned holds it under its own name instead.
+`land --here`, `done --note`, `add --done`, `carry` and `send` refuse such a card and record nothing (`card <n> is blocked by: no agreed requirement behind it: <act> is refused; nothing is recorded`), with the ways to mend it.
+A card that comes back by `consider --back`, `reopen`, `return`, `cancel` or `revert`, or that `import jarl`, `take`, `requirements import` or a sync from a clone on an older tool brings with an acceptance, meets the same blocker until this board's tree backs it.
+`edit --unfrom` that would take away the last link that backs an accepted card not done is refused, and names `home <card> <requirement>` to put its replacement first.
+`accept <defect> --under <requirement>.<n>` on a defect accepted already records only what it breaks: a link, which takes nobody's words.
+A card in work (in a batch, or carried) finishes as it is.
+A fix for a check red on the target goes to work at once; once landed it stays in Checking until a requirement backs it.
+`owner` shows one line with how many accepted cards wait for a requirement (`<k> cards wait for a requirement before anyone works them: the lead puts each under one, in rank order`), and `next` lists them in rank order with the command that backs the first.
+
+The engine's first start or round under this rule, on a board that traces its work, records `door.start` with the target's tip.
+From then on, first-parent commits of the target that no batch brought (the side work of 9) read `not integrated` at each landing and at `gate`, which names them and the `land --here <card> --since <commit>` that adopts them; `land --here` takes only a card with a requirement behind it.
+A requirement agreed before that moment is in force when every `[run]` criterion of its own names its tests, the newest run of their check on the target that lists them all passed them, and no accepted card cut from it is open; `show` says so (`first day: …`).
+The others are listed for the lead a branch at a time, under the branch right below the top: `requirements --first-day [<branch>]` and one line in `next`.
+A listed requirement still backs work.
 
 A board with no tree enforces nothing until the owner answers its first question: once the board holds open work, `owner` shows it apart from what waits on him (`the board's first question, which holds nothing until you answer: …`), `next` says the board's work cannot be traced and how a tree is started, and the board page says it where the tree would be.
 `trace start --words "…"` starts the tree from the board's goal: a top requirement agreed by his words, its branch set to `decide`, and from then on the rule holds.

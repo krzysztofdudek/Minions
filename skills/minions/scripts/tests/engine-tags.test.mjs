@@ -58,12 +58,15 @@ test('a Ready card with no tag is outside the engine tags: accept names the comm
   assert.match(e.ok(['next']), /ready \(1 outside the engine's tags\)/);
 }));
 
-test('the lead\'s ideas brief names a Ready card with no tag and the command that tags it', withEnv({}, (e) => {
+test('the lead\'s ideas brief names a Ready card with no tag, and who can tag it and how', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'an untagged card', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'a defect in it', '--kind', 'defect', '--caused-by', '1', '--plain', 'The owner would lose time.']);
-  const lead = openLead(libCtx(e), 'ideas', null, { key: 'ideas' });
-  assert.match(e.ok(['brief', `L${lead.no}`]), /the engine will not take card 1: it has no tag, and the engine takes nothing until a tag is listed\. To tag it: minions edit 1 --tag <tag> --words "<the owner's exact words>"/);
+  const idea = [...libCtx(e).board().cards.values()].find((c) => c.title === 'a defect in it');
+  const lead = openLead(libCtx(e), 'ideas', null, { key: 'ideas', cards: [idea.id] });
+  const brief = e.ok(['brief', `L${lead.no}`]);
+  assert.match(brief, /the engine will not take card 1: it has no tag, and the engine takes nothing until a tag is listed\. An accepted card's tags need the owner's words: ask him which tag it goes under: minions ask "<one question>\?"/);
+  assert.doesNotMatch(brief, /edit 1 --tag <tag> --words/);
 }));
 
 test('dispatch by hand of a card outside the engine tags says in one line that it overrides them', withEnv({}, (e) => {

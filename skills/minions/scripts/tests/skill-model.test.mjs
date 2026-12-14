@@ -22,7 +22,7 @@ test('the skill opens with the model: one glossary before the first moves, with 
   for (const kind of ['`task`', '`defect`', '`idea`', '`requirement`']) assert.ok(model.includes(kind), kind);
 });
 
-test('the release sequence runs in order: list the release, work, gate, release, close, take it off the list; the lead is named', () => {
+test('the release sequence runs in order: list the release, work, gate, release, close, take it off the list; who runs it is named', () => {
   const release = skillPart('Cutting a release');
   let at = -1;
   for (const step of ['**List the release.**', '**Work.**', '**Gate.**', '**Release.**', '**Close the tag.**', '**Take it off the list.**']) {
@@ -30,7 +30,7 @@ test('the release sequence runs in order: list the release, work, gate, release,
     assert.ok(i > at, step);
     at = i;
   }
-  assert.match(release, /Who leads: the engine's lead, while the engine runs with a `lead` runner; otherwise the console\./);
+  assert.match(release, /Who runs these steps: the console, every one of them\./);
 });
 
 test('the commands part has an entry for every command the tool lists in help, with whose act it is and every flag of its usage explained', () => {
@@ -59,11 +59,12 @@ test('the settings part names every setting the specification lists, and says wh
   for (const key of ['wip', 'batch.max', 'stale', 'pr.open', 'pr.visit', 'pr.visit.max']) assert.ok(intro.includes(`\`${key}\``), key);
 });
 
-test('the list of what never bends names the six free settings, the same six as the spec, and the code frees exactly those', () => {
+test('what never bends sends the free settings to the settings part, which names the same six as the spec, and the code frees exactly those', () => {
   const six = ['wip', 'batch.max', 'stale', 'pr.open', 'pr.visit', 'pr.visit.max'];
   const bends = skill.slice(skill.indexOf('## What never bends'));
-  assert.match(bends, /every setting except/i);
-  for (const key of six) assert.ok(bends.includes(`\`${key}\``), key);
+  assert.match(bends, /every setting except the free ones The settings names/i);
+  const intro = skillPart('The settings').slice(0, skillPart('The settings').indexOf('\n### '));
+  for (const key of six) assert.ok(intro.includes(`\`${key}\``), key);
   const line = spec.split('\n').find((l) => l.startsWith('- every configuration key except '));
   assert.ok(line, 'the spec names the free settings');
   for (const key of six) {

@@ -9,30 +9,33 @@ import { parseArgs } from './args.mjs';
 import { NEXT, eventsMark } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf, settleThread, threadEnd, removedRunnerLine, AGENT_TOKEN } from './runners.mjs';
-import { proposals, liveAgent, boardStill, handHeld, handHolder, isStale } from './moves.mjs';
+import { proposals, liveAgent, debtStill, handHeld, handHolder, isStale } from './moves.mjs';
 import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, land, landLock, landTogether, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, reportInFlight } from './batches.mjs';
 import { budgetQuestion, budgetTexts, cannotStartQuestion, decisionQuestion, spentQuestion, takeoverQuestion, partsEvent } from './asked.mjs';
 import { commonDir, isAncestor, revParse } from './git.mjs';
 import { notToWorker } from './cmd-board.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
 import { withheldWaits, unphrasedSentences } from './views.mjs';
+import { phraseEnding } from './phrases.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
 import { consoleThings, settles, thingStands } from './settle.mjs';
 import { isCardWait, unheldWaits, unshownWaits, waitState } from './waits.mjs';
 import { callState, closedAsMoved, stuckDue, stuckSpent, stuckWaits } from './calls.mjs';
 import { enginePlan } from './live.mjs';
+import { withdrawalFor } from './withdrawals.mjs';
 import { sweepOwed } from './owed.mjs';
 import { creditOut } from './credit.mjs';
 import { remoteDown, remoteTryDue } from './holds.mjs';
 import { landsAfter, byTurn, conflicted, turnText } from './turns.mjs';
 import { pushBranch, pushTarget, pushRefusedQuestion, followCi, unpushed } from './pushes.mjs';
-import { dueGates, runGate, checkingProbesDue, checkingProbesRun } from './gates.mjs';
+import { dueGates, runGate, checkingProbesDue, checkingProbesRun, ciCheckOwed, runCiCheck } from './gates.mjs';
 import { beginRound, endRound } from './rounds.mjs';
 import { Lander } from './lander.mjs';
 import { isAttempt } from './state.mjs';
 import { lookDue, lookPr, visitWhy } from './care.mjs';
 import { chooseAgent, choiceText, unplaced } from './agents.mjs';
 import { machineName } from './machine.mjs';
+import { markDoorStart } from './door.mjs';
 import { engineSweep } from './leftovers.mjs';
 import { takeSeat, fillSeat, freeSeat, leaveLine } from './seats.mjs';
 import { giveNumbers, handNumbers, handedText } from './cmd-board.mjs';
@@ -310,6 +313,15 @@ export class Tick {
       if (!why) continue;
       this.ctx.append([{ do: 'answer', question: q.id, text: `withdrawn: ${why}` }]);
       this.say(`Q${q.no} withdrawn: ${why}`);
+    }
+  }
+
+  withdrawStanding() {
+    for (const q of this.b.questionsOpen()) {
+      const w = withdrawalFor(this.b, q);
+      if (!w) continue;
+      this.ctx.append([{ do: 'withdraw', question: q.id, why: w.why }]);
+      this.say(`Q${q.no} withdrawn: ${w.why}`);
     }
   }
 
@@ -845,14 +857,16 @@ export class Tick {
         this.raiseLead(l);
         continue;
       }
-      this.ctx.append([{ do: 'lead.close', lead: l.id, note: 'no sentence waits for a phrase any more', outcome: { phrased: true } }]);
-      this.say(`L${l.no} closed: no sentence waits for a phrase any more`);
+      const end = phraseEnding(this.ctx, l);
+      const said = end.parts.length ? end.parts.join(', and ') : 'no sentence waits for a phrase any more';
+      this.ctx.append([{ do: 'lead.close', lead: l.id, note: said, outcome: end.outcome }]);
+      this.say(`L${l.no} closed: ${said}`);
     }
     const key = `phrase:${createHash('sha1').update(wanted.join('\n')).digest('hex').slice(0, 12)}`;
     if (!wanted.length || !runnerOf(this.b, 'lead') || [...this.b.leads.values()].some((l) => l.situation === 'phrase' && (l.state === 'open' || l.key === key))) return;
     yield;
     if (!this.canStart(true)) return;
-    this.openLeadCall('phrase', null, { key });
+    this.openLeadCall('phrase', null, { key, sentences: wanted });
   }
 
   // the tool reads an answer against its default only in English words; anything else a lead reads, while the default stays in force
@@ -939,7 +953,7 @@ export class Tick {
         continue;
       }
       const d = b.debt(repo);
-      if (!b.debtDue(d) && !(d.cards && boardStill(b))) continue;
+      if (!b.debtDue(d) && !(d.cards && debtStill(b, repo))) continue;
       if (!runnerOf(b, 'reviewer')) continue;
       if (!this.canStart()) return;
       // the review covers what is written down as landed, up to the target's tip: both must tell of the same landings
@@ -1067,6 +1081,8 @@ export class Tick {
         yield;
         runGate(this.ctx, repo, g).forEach((l) => this.say(l));
       }
+      yield;
+      runCiCheck(this.ctx, repo).forEach((l) => this.say(l));
     }
     yield;
     checkingProbesRun(this.ctx, ran).forEach((l) => this.say(l));
@@ -1121,7 +1137,7 @@ export class Tick {
     if (this.sweeper.busy) this.sweeper.again = true;
     else {
       const repos = [...repoKeys(this.b)];
-      if (repos.some((repo) => dueGates(this.b, repo).length) || this.sweeper.due() || checkingProbesDue(this.ctx, this.b, repos)) {
+      if (repos.some((repo) => dueGates(this.b, repo).length || ciCheckOwed(this.b, repo)) || this.sweeper.due() || checkingProbesDue(this.ctx, this.b, repos)) {
         this.sweeper.start();
         yield* this.quietOf(this.sweeper);
       }
@@ -1138,8 +1154,11 @@ export class Tick {
     yield* this.threads();
     this.leftovers();
     this.withdrawBudgetQuestions();
+    this.withdrawStanding();
     if (!this.b.engine.on) return this.result('off');
     if (this.b.paused) return this.result('paused');
+    const day = markDoorStart(this.ctx);
+    if (day) this.say(day);
     this.withdrawMoved();
     if (this.lander) {
       yield* this.landsBeside();

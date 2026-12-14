@@ -11,6 +11,7 @@ import { refsOf } from './refs.mjs';
 import { evidence } from './views.mjs';
 import { Refusal, UsageError, cut, ensureDir, hasWords, plural, quote } from './util.mjs';
 import { exhibitFile } from './carried.mjs';
+import { refuseHeld } from './door.mjs';
 
 const FORMAT = 'handover';
 const VERSION = 1;
@@ -62,7 +63,7 @@ function cardEntry(ctx, b, card, keep, missing) {
   return {
     id: card.id, no: card.no, title: card.title, why: card.why ?? null, plain: card.plain ?? null,
     criteria: card.criteria.map((c) => ({ text: c.text, by: c.by, ...(c.check ? { check: c.check } : {}) })),
-    class: card.class, difficulty: card.difficulty, kind: card.kind, area: card.area ?? null, tags: card.tags, repo: card.repo ?? null, refs: card.refs, ...(card.out && card.refs.includes(card.out) ? { out: card.out } : {}), doc: card.doc ?? null,
+    class: card.class, difficulty: card.difficulty, kind: card.kind, area: card.area ?? null, tags: card.tags, repo: card.repoGiven ?? null, refs: card.refs, ...(card.out && card.refs.includes(card.out) ? { out: card.out } : {}), doc: card.doc ?? null,
     for: card.for ?? null, needs: card.needs ?? [], result: card.result ?? 'merge', on: card.on ?? null,
     ...links, linked,
     origin: card.origin ? { board: card.origin.board, card: card.origin.card } : null,
@@ -175,6 +176,7 @@ export function cmdSend(ctx) {
     lines.push(`results of card${cards.length > 1 ? 's' : ''} ${nos} for ${boardName(boards[0])}${found.length ? ` · ${plural(found.length, 'card')} found while working them: ${found.map((f) => f.card.no).join(' ')}` : ''} · ${plural(count, 'exhibit')}`);
   } else {
     if (!b.loop) throw new Refusal('this board has no id of its own, so nothing could come back to it', ctx.cmd('doctor'));
+    refuseHeld(ctx, cards.filter((c) => c.accepted), 'sending it to another board');
     const hop = (c) => (c.sent ? c.sent.hop : startable(c) ? c.hop + 1 : null);
     value = { minions: FORMAT, version: VERSION, kind: 'cards', from: myself(b), cards: cards.map((c) => ({ ...cardEntry(ctx, b, c, () => true, missing), ...(hop(c) ? { hop: hop(c) } : {}) })) };
     count = value.cards.reduce((s, c) => s + c.exhibits.length, 0);

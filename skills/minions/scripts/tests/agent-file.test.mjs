@@ -95,5 +95,4 @@ while (!fs.existsSync(${JSON.stringify(go)}) && Date.now() < end) await new Prom
   e.ok(['_engine', '--once']);
   const ended = e.events().find((x) => x.do === 'agent.end');
   assert.equal(ended.state, 'done');
-  await untilAgentsEnd(e);
 }));

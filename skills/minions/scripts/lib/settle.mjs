@@ -4,7 +4,7 @@ import { markersHeld, leftoverMove, noOneRefText } from './moves.mjs';
 import { reviewStalled, reviewerRuns } from './engine.mjs';
 import { runnerOf } from './runners.mjs';
 import { awayCards, untaggedNote } from './views.mjs';
-import { askedBy, callState, holds } from './calls.mjs';
+import { askedBy, callState, coveringCalls, holds, leadCards, namedOf } from './calls.mjs';
 import { sessionName } from './moves.mjs';
 import { clockMs } from './clock.mjs';
 import { cut, plural } from './util.mjs';
@@ -95,10 +95,6 @@ function accepts(q, c) {
   return (q.acts ?? []).some((x) => x?.do === 'accept' && x.cards?.includes(c.id));
 }
 
-function leadCards(l) {
-  return l.cards?.length ? l.cards : l.ref ? [l.ref] : [];
-}
-
 function matches(l, t) {
   if (l.situation !== t.kind) return false;
   return t.ref ? l.ref === t.ref : (l.key ?? null) === t.key;
@@ -149,7 +145,10 @@ function inWork(b, t) {
 }
 
 function stateOf(b, t) {
-  const st = callState(b, callsOn(b, t), thingIds(t), Math.max(t.since ?? 0, lastAnswer(b, t)?.answer.n ?? 0, ...filedFrom(b, t).map((c) => c.n)));
+  const ids = thingIds(t);
+  const named = callsOn(b, t);
+  const calls = [...named, ...coveringCalls(b, named, ids)].sort((x, y) => x.n - y.n);
+  const st = callState(b, calls, ids, Math.max(t.since ?? 0, lastAnswer(b, t)?.answer.n ?? 0, ...filedFrom(b, t).map((c) => c.n)));
   return st.closed.length && inWork(b, t) ? { ...st, held: true, raise: false, spent: false } : st;
 }
 
@@ -184,7 +183,7 @@ export function consoleThings(ctx, { forOwner = false } = {}) {
     if (fromAnswer.some((c) => !finished(c))) continue;
     const st = stateOf(b, t);
     if (st.held) continue;
-    const filed = fromAnswer.length > 0 || (t.kind === 'tick' && st.closed.some((l) => b.cards.has(l.outcome?.made)));
+    const filed = fromAnswer.length > 0 || (t.kind === 'tick' && st.closed.some((l) => b.cards.has(namedOf(l))));
     out.push({ ...t, open: st.open, fresh: st.raise ? t.cards : [], first: st.raise, spent: st.spent ? [{ card: t.ref === t.cards[0]?.id ? t.cards[0] : null, lead: st.last }] : [], answer: filed ? null : lastAnswer(b, t) });
   }
   for (const t of out) {
@@ -287,7 +286,12 @@ export function settleSituation(ctx, lead) {
   const things = consoleThings(ctx);
   const t = thingOf(things, lead);
   const cards = t ? t.cards.filter((c) => !t.group || leadCards(lead).includes(c.id)) : b.cardsOf(lead.cards ?? []);
-  if (!t) return { cards, text: `What this call was raised for no longer waits on the board.`, moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
+  // an ideas call is about the ideas it names: the other ideas still in Ideas are not what it was raised for, so once none of its own waits it is over
+  if (t?.kind === 'ideas' && !cards.length) {
+    const named = b.cardsOf(leadCards(lead));
+    return { cards: named, gone: true, text: named.length ? `None of the ideas this call was raised for waits for a word any more (${nos(named)}), so what it was raised for no longer waits on the board.` : 'What this call was raised for no longer waits on the board.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
+  }
+  if (!t) return { cards, gone: true, text: `What this call was raised for no longer waits on the board.`, moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
   const plainOf = (c) => `${c.no} ${c.title}${holdsRelease(b, c) ? ` (a confirmed blocker of ${b.label(c.from)}: it holds the release)` : ''}${c.plain ? `: ${c.plain.replace(/[.!?]+$/, '')}` : ''}`;
   const heard = t.answer ? ` The owner answered Q${t.answer.no} about it: "${cut(t.answer.answer.text, 300)}"; act on what he said.` : '';
   const ask = (waits) => `write it up for the owner, one question in the five parts: ${askLine(ctx, waits)}`;
@@ -320,7 +324,7 @@ export function settleSituation(ctx, lead) {
         `put away or drop what is not worth doing, and every case a person using the product would not plausibly hit (one that would never happen, or once a year to one person in a thousand): ${ctx.cmd('defer <cards> --why "…" --line "…"')}, ${ctx.cmd('drop <cards> --why "…" --line "…"')}`,
         `--line is one plain sentence for his daily line of what was taken, put away and dropped, in the language he writes in: what you did with the card and why`,
         `an idea with no plain line gets one, so that he can read it: ${ctx.cmd('edit <card> --plain "…"')}`,
-        ...b.readyUntagged().map((c) => untaggedNote(ctx, c)),
+        ...b.readyUntagged().map((c) => untaggedNote(ctx, c, true)),
       ],
     };
   }

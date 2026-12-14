@@ -6,6 +6,7 @@ import { runProbe } from './probes.mjs';
 import { probeNotRun } from './runs.mjs';
 import { clockNow } from './clock.mjs';
 import { Refusal, UsageError, cut, hasWords, plural } from './util.mjs';
+import { releaseNote, noteLines, noteJson, unpairedLines } from './shipping.mjs';
 
 export const CHANGELOG = 'CHANGELOG.md';
 
@@ -77,7 +78,7 @@ function splitSections(text) {
   return { head, sections };
 }
 
-function versionOf(heading) {
+export function versionOf(heading) {
   return /^##\s+(\S+)/.exec(heading)?.[1] ?? null;
 }
 
@@ -221,7 +222,8 @@ export function cmdRelease(ctx) {
   const cards = carried(b, version, repo);
   const res = writeRelease(text, version, date, cards.map((c) => c.changelog));
   const waits = releaseWaits(b, repo);
-  const json = { version, date, file, from: res.from, cards: cards.map((c) => ({ no: c.no, group: c.changelog.group, line: c.changelog.line })), section: res.section.join('\n'), waiting: waits.map(waitJson) };
+  const note = releaseNote(b, { version, repo });
+  const json = { version, date, file, from: res.from, cards: cards.map((c) => ({ no: c.no, group: c.changelog.group, line: c.changelog.line })), section: res.section.join('\n'), waiting: waits.map(waitJson), note: noteJson(b, note) };
   if (write) {
     fs.writeFileSync(file, res.text);
     ctx.append([{ do: 'release', version, date, cards: cards.map((c) => c.id), batch: batch?.id ?? undefined, repo: repo ?? undefined }]);
@@ -237,6 +239,8 @@ export function cmdRelease(ctx) {
   if (ctx.json) return { ...json, written: write, probes: ran.map(ranJson), closed: closing.map((w) => w.card.no) };
   ctx.out(res.section.join('\n').trimEnd());
   ctx.out('');
+  for (const line of noteLines(b, note)) ctx.out(line);
+  for (const line of unpairedLines(ctx, note)) ctx.out(line);
   ctx.out(`${plural(cards.length, 'card')} carr${cards.length === 1 ? 'ies' : 'y'} a line: ${cards.map((c) => c.no).join(' ') || 'none'}${res.from ? `; the section starts from what ${CHANGELOG} holds under ${res.from === version ? version : res.from}` : ''}`);
   for (const line of waitLines(ctx, waits)) ctx.out(line);
   const again = ctx.cmd(`release ${version}${a.has('date') ? ` --date ${date}` : ''}${repo ? ` --repo ${repo}` : ''}${batch ? ` --batch B${batch.no}` : ''} --write --words "<the owner's yes>"`);

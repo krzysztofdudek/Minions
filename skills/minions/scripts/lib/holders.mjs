@@ -6,8 +6,11 @@ import { budgetReached, drivenElsewhere, engineStarts, escalates, escalationStat
 import { remoteDown } from './holds.mjs';
 import { runnerOf } from './runners.mjs';
 import { cardCalls, planningSession, settleThings } from './settle.mjs';
-import { stuckCalls } from './calls.mjs';
+import { namedOf, stuckCalls } from './calls.mjs';
 import { clockMs } from './clock.mjs';
+import { ciHoldOf } from './pushes.mjs';
+import { ciCheckOwed } from './gates.mjs';
+import { short } from './util.mjs';
 
 export const HELD_COLUMNS = ['ideas', 'considering', 'ready', 'doing', 'checking'];
 
@@ -81,7 +84,7 @@ export class Holders {
   named(st, text) {
     const b = this.b;
     if (st.said && st.said.meanwhile != null && st.said.answer.pick === st.said.meanwhile) return held(`the owner, who left it as it is in Q${st.said.no}`);
-    const made = [...st.closed].reverse().map((l) => b.entity(l.outcome?.made)).find((x) => x && (x.kind_ !== 'question' || !x.answer));
+    const made = [...st.closed].reverse().map((l) => b.entity(namedOf(l))).find((x) => x && (x.kind_ !== 'question' || !x.answer));
     return held(made ? `${made.kind_ === 'card' ? `card ${made.no}` : b.label(made)}, named by a lead` : `the owner, asked about ${text}`);
   }
 
@@ -224,7 +227,7 @@ export class Holders {
     const waits = st.items.filter((x) => !x.ok && !(atRelease && x.type === 'probe')).map((x) => {
       if (x.type === 'probe') return none(`probe P${x.probe.no} to pass on ${b.branchOf(card.repo ?? null)}`, { move: ctx.cmd(`show P${x.probe.no}`) });
       if (x.type === 'criterion' && x.c.by === 'owner') return held('the owner, whose tick it waits for');
-      if (x.type === 'criterion' && x.c.by === 'run') return none(`a green run of ${x.detail?.check ?? 'its check'} on ${b.branchOf(card.repo ?? null)}`, { move: ctx.cmd(`run ${x.detail?.check ?? '<check>'}`) });
+      if (x.type === 'criterion' && x.c.by === 'run') return this.runWait(card, x.detail?.check);
       if (x.type === 'look' || x.c?.by === 'see') return this.look(card);
       return none('a criterion nobody checks');
     });
@@ -250,6 +253,20 @@ export class Holders {
       return this.debt(repo, [this.iso(Date.parse((card.landed ?? card.done).at) + b.config.get('checkpoint.look') * 60000)]);
     }
     return none('a look that no review brings', { move: ctx.cmd(`see ${card.no} --note "<what you looked at>"`) });
+  }
+
+  // the whole suite runs on GitHub, on the pushes of the branch: nobody here brings its run, so a card waits for the CI of the push that carries its landing, and nobody once that CI has ended
+  runWait(card, check) {
+    const target = this.b.branchOf(card.repo ?? null);
+    if (check === 'full') {
+      const ci = ciHoldOf(this.ctx, card.repo ?? null, card.landed?.commit);
+      if (ci) return held(ci);
+      const owed = this.b.engine.on ? ciCheckOwed(this.b, card.repo ?? null) : null;
+      if (owed && (!card.landed?.commit || this.b.contains(card.repo ?? null, card.landed.commit, owed.commit))) return held(`the run of ${check} that reads the CI result of ${short(owed.commit)}, which the engine makes next`);
+      const open = this.b.openWaits(card);
+      return open.length ? this.all(open.map((c) => this.behindCard(c))) : none(`a green run of full on ${target}`);
+    }
+    return none(`a green run of ${check ?? 'its check'} on ${target}`, { move: this.ctx.cmd(`run ${check ?? '<check>'}`) });
   }
 
   debt(repo, times) {

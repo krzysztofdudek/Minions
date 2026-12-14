@@ -24,6 +24,7 @@ const FIXED = {
   'review.critical': { values: ORDERS.review },
   'review.clears': { def: false, type: 'bool' },
   target: { def: null },
+  product: { def: null, type: 'repo' },
   'land.check': {},
   'land.probes': { values: ['all', 'batch'] },
   'probes.when': { type: 'when' },
@@ -72,6 +73,7 @@ const FIXED = {
   'engine.tags': { def: null, type: 'tags' },
   'sift.cmd': { def: null, type: 'command' },
   'sift.timeout': { def: 120, type: 'int', min: 1 },
+  'surface.cmd': { def: null, type: 'command' },
 };
 
 const ADDRESS = /[a-z][a-z0-9+.-]*:\/\/|\blocalhost:\d|\b\d{1,3}(?:\.\d{1,3}){3}\b/i;
@@ -174,6 +176,9 @@ export function parseValue(key, raw) {
   } else if (spec.type === 'command') {
     if (raw === 'none' || !String(raw).trim()) return { value: null };
     if (ADDRESS.test(raw) || KEY.test(raw)) return { error: `${key} names a command with no address and no key in it: every setting is kept in the record, which goes where the repository goes; let the command read the address and the key from its own environment` };
+  } else if (spec.type === 'repo') {
+    if (raw === 'none') return { value: null };
+    if (!REPO_NAME.test(raw) || raw === 'remote') return { error: `${key} is the name of a repository added with repo add, such as api, or none` };
   } else if (spec.type === 'outcomes') {
     const problem = outcomesProblem(raw);
     if (problem) return { error: `${key} ${problem}` };
@@ -191,7 +196,7 @@ export function parseValue(key, raw) {
   return { value: v };
 }
 
-const FREE_KEYS = new Set(['wip', 'batch.max', 'stale', 'pr.open', 'pr.visit', 'pr.visit.max']);
+const FREE_KEYS = new Set(['wip', 'batch.max', 'stale', 'pr.open', 'pr.visit', 'pr.visit.max', 'product']);
 
 export function isOwnerOnlyKey(key) {
   return !FREE_KEYS.has(key);

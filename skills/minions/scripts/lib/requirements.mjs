@@ -13,6 +13,7 @@ import { servesOf } from './traces.mjs';
 import { deliveryJson } from './cmd-board.mjs';
 import { cmdExport, cmdImport } from './reqfiles.mjs';
 import { orderedOf, unreasoned, NO_REASON } from './ordered.mjs';
+import { firstDay } from './door.mjs';
 
 const NONE = 'nothing is recorded';
 
@@ -313,7 +314,8 @@ export function pruningLines(ctx, p) {
   const d = decidedBy(p);
   const out = [`X${p.no} · ${p.dropped ? 'dropped' : p.proposed ? 'proposed' : 'pruned'} ${p.branch ? 'branch' : 'situation'}: ${p.what}`];
   out.push(p.branch ? `on: ${branchText(b, p.on)}, and everything under it: all of it is out` : `on: ${branchText(b, p.on)}, and everything under it: only this situation is out, the branch stays agreed and at work`);
-  out.push(`why: ${p.why}`);
+  if (p.cuts?.length > 1) for (const c of p.cuts) out.push(`why, for ${c.what}: ${c.why}`);
+  else out.push(`why: ${p.why}`);
   if (p.proposal) out.push(`proposed by ${p.proposal.by} on ${localDay(p.proposal.at)}`);
   if (!p.proposed && (p.accepted || !p.proposal)) out.push(`by ${d.by}${d.words ? ` ("${d.words}")` : ''} on ${localDay(d.at)}`);
   if (p.group) out.push(`group: ${p.group} (${groupMembers(b, p.group).map((x) => `X${x.no}`).join(' ')})${p.proposed ? `; the owner's words put the whole group in force: ${ctx.cmd(`prune --group ${p.group} --words "…"`)}` : ''}`);
@@ -356,6 +358,7 @@ export function cmdRequirements(ctx) {
   if (ctx.args.bool('dry')) throw new UsageError('--dry goes with requirements import <folder>', `${ctx.m} requirements import <folder> --dry`);
   if (ctx.args.bool('undelivered')) return undelivered(ctx);
   if (ctx.args.bool('unreasoned')) return unreasonedList(ctx);
+  if (ctx.args.bool('first-day')) return firstDayList(ctx);
   const b = ctx.board();
   const raw = ctx.args.pos[0];
   const live = (c) => c.mark !== 'dropped';
@@ -448,10 +451,28 @@ function testsWords(d) {
 }
 
 // The places of a requirement: the files changed by the commits of the cards that delivered it. A commit belongs to each card the record says it serves, and to each card whose number starts its subject or one of its "; " parts, as commits made before the record kept that say.
-export function placesOf(ctx, r) {
+export function placesOf(ctx, r, { subjects = true } = {}) {
   const b = ctx.board();
-  const p = placesWith(b, r, deliverersOf(b).get(r.id) ?? [], logsOf(ctx));
+  const p = placesWith(b, r, deliverersOf(b).get(r.id) ?? [], logsOf(ctx, new Map(), null, subjects));
   return { files: p.files, cards: p.cards };
+}
+
+// every file of a repository that a requirement has among its places, with the requirements that have it
+export function placesByFile(ctx, repo = null, at = null, { subjects = true } = {}) {
+  const b = ctx.board();
+  const logs = logsOf(ctx, at ? new Map([[repo ?? null, at]]) : new Map(), null, subjects);
+  const out = new Map();
+  for (const [id, delivered] of deliverersOf(b)) {
+    const r = b.cards.get(id);
+    if (!r || r.kind !== 'requirement' || !r.accepted || r.mark) continue;
+    const own = delivered.filter((c) => (c.repo ?? null) === (repo ?? null));
+    if (!own.length) continue;
+    for (const f of placesWith(b, r, own, logs).files) {
+      if (!out.has(f)) out.set(f, new Set());
+      out.get(f).add(id);
+    }
+  }
+  return out;
 }
 
 function deliverersOf(b) {
@@ -467,14 +488,14 @@ function deliverersOf(b) {
   return out;
 }
 
-function logsOf(ctx, at = new Map(), landing = null) {
+function logsOf(ctx, at = new Map(), landing = null, subjects = true) {
   const b = ctx.board();
   const kept = new Map();
   return (repo) => {
     const key = repo ?? null;
     if (!kept.has(key)) {
       const dir = ctx.repoDir(key, { quiet: true });
-      kept.set(key, dir ? filesByCard(b, key, dir, at.get(key) ?? b.branchOf(key), landing) : null);
+      kept.set(key, dir ? filesByCard(b, key, dir, at.get(key) ?? b.branchOf(key), landing, subjects) : null);
     }
     return kept.get(key);
   };
@@ -530,8 +551,8 @@ export function reachedRequirements(ctx, { repo = null, cards = [], files = null
 }
 
 // the files of each card's commits: those the record keeps for the batches that landed, and the one landing now; for a card with none kept, those whose subject starts with its number
-function filesByCard(b, repo, dir, branch, landing) {
-  const byNo = filesByNumber(dir, branch);
+function filesByCard(b, repo, dir, branch, landing, subjects = true) {
+  const byNo = subjects ? filesByNumber(dir, branch) : new Map();
   const shas = new Map();
   for (const x of b.batches.values()) {
     if ((x.repo ?? null) !== (repo ?? null)) continue;
@@ -623,6 +644,26 @@ function undelivered(ctx) {
     ctx.out(`${r.no} · ${cut(r.title, 80)} · under ${hangsText(b, r)}${stage} · ${cutText}`);
   }
   ctx.out(`the session proposes the cards for what is missing (${ctx.m} add "<title>" --from <requirement> …), and a card starts on the owner's word`);
+}
+
+// The requirements agreed before the rule that work stands under a requirement took hold: those the tool saw proven are in force, the others wait for the lead,
+// who goes through them a branch at a time; the branch named, or the first one, is shown whole.
+function firstDayList(ctx) {
+  const b = ctx.board();
+  const day = firstDay(b);
+  if (!day) throw new Refusal('the rule that work stands under a requirement has not started on this board: it starts with the engine\'s first round under it', ctx.cmd('engine on --words "…"'));
+  const { under, where } = underArg(ctx, b);
+  const branches = day.listed.map((x) => ({ ...x, rows: x.rows.filter((y) => under(y.r)) })).filter((x) => x.rows.length);
+  const row = (y) => ({ card: y.r.no, title: y.r.title, why: y.why });
+  if (ctx.json) return { since: { at: day.start.at, commit: day.start.commit }, in_force: day.inForce.filter((y) => under(y.r)).map((y) => y.r.no), listed: branches.map((x) => ({ branch: x.branch?.no ?? null, title: x.branch?.title ?? null, requirements: x.rows.map(row) })) };
+  const count = branches.reduce((n, x) => n + x.rows.length, 0);
+  ctx.out(`agreed before the rule took hold on ${String(day.start.at).slice(0, 10)}${where}: ${plural(day.inForce.filter((y) => under(y.r)).length, 'requirement')} in force, ${plural(count, 'other')} for the lead${branches.length ? ` in ${plural(branches.length, 'branch', 'branches')}` : ''}; the owner is asked nothing`);
+  if (!branches.length) return;
+  const [first, ...rest] = branches;
+  ctx.out(`${first.branch ? `branch ${first.branch.no} (${cut(first.branch.title, 60)})` : 'outside the tree'}: ${plural(first.rows.length, 'requirement')}`);
+  for (const y of first.rows) ctx.out(`${y.r.no} · ${cut(y.r.title, 80)} · ${y.why.join('; ')}`);
+  if (rest.length) ctx.out(`then: ${rest.slice(0, 12).map((x) => `${x.branch ? x.branch.no : 'outside the tree'} (${x.rows.length})`).join(' · ')}${rest.length > 12 ? ' …' : ''}`);
+  ctx.out(`for each, the product does it (name its tests: ${ctx.m} probe <requirement> --test "<test name>" --criterion <n>; finish cutting: ${ctx.m} cut <requirement> --finished --note "…"), or the work is cut (${ctx.m} add "<title>" --from <requirement> …)`);
 }
 
 // Agreed with nothing behind the yes in the record: no source line, no sentence of his and no question he answered. The lead writes each reason from the record of

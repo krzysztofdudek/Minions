@@ -13,6 +13,8 @@ import { filesOf, conflicted } from './turns.mjs';
 import { pushHealth } from './pushes.mjs';
 import { median, plural, short, realpath, cut, Refusal, processCache } from './util.mjs';
 import { siftStats } from './sift.mjs';
+import { CHANGELOG, versionOf } from './changelog.mjs';
+import { ruleCost, ruleCostLines, ruleCostText } from './rulecost.mjs';
 
 export function targetTip(ctx, repo = null) {
   const b = ctx.board();
@@ -32,15 +34,16 @@ export function targetLag(ctx) {
   return n ? `${target} is ${plural(n, 'commit')} behind ${name}` : null;
 }
 
-export function sideWork(ctx) {
+export function sideWork(ctx, { since = null } = {}) {
   const b = ctx.board();
   const dir = ctx.repoDir(null, { quiet: true });
-  const from = b.init?.commit;
+  const from = since ?? b.init?.commit;
   const tip = targetTip(ctx);
   if (!dir || !from || !tip) return { count: 0, commits: [] };
   const brought = batchCommits(b, dir);
   const recRel = recordRel(ctx);
   const folder = boardFolder(ctx);
+  const released = releasedVersions(b);
   const commits = [];
   for (const { hash, body, files } of sideLog(dir, from, tip)) {
     // a landing made before the record kept its commits carried the board's mark in its message
@@ -50,9 +53,28 @@ export function sideWork(ctx) {
       if (files.length && !outsideRecord.length) continue;
       if (folder && !outsideRecord.some((f) => f.startsWith(folder + '/'))) continue;
     }
+    if (released.length && files.includes(CHANGELOG) && addedHeadings(dir, hash).some((v) => released.includes(v))) continue;
     commits.push(hash);
   }
   return { count: commits.length, commits };
+}
+
+// The commits on the target since the rule that work stands under a requirement took hold, which no card brought: a commit made by hand or a pull request merged outside.
+// A card that stands under a requirement adopts them by landing in place from before them.
+export function notIntegrated(ctx) {
+  const b = ctx.board();
+  const since = b.doorStart?.commit;
+  if (!since) return { count: 0, commits: [] };
+  return sideWork(ctx, { since });
+}
+
+export function notIntegratedLine(ctx, side = notIntegrated(ctx)) {
+  if (!side.count) return null;
+  const b = ctx.board();
+  const dir = ctx.repoDir(null, { quiet: true });
+  const oldest = side.commits.at(-1);
+  const parent = dir ? git(dir, ['rev-parse', '--verify', '-q', `${oldest}^`], { allowFail: true }).out.trim() : '';
+  return `not integrated: ${plural(side.count, 'commit')} on ${b.branchOf(null)} that no card brought, since the rule that work stands under a requirement took hold (${side.commits.slice(0, 8).map((h) => h.slice(0, 7)).join(' ')}${side.count > 8 ? ' …' : ''}); a card that stands under a requirement adopts them: ${ctx.cmd(`land --here <card> --since ${parent ? parent.slice(0, 12) : '<the commit before them>'}`)}`;
 }
 
 function batchCommits(b, dir) {
@@ -78,6 +100,22 @@ function pickedInto(dir, tip, commit, base) {
   if (!r.ok) return [];
   const list = r.out.split('\n').filter((l) => l.startsWith('- ')).map((l) => l.slice(2));
   picks.set(key, list);
+  return list;
+}
+
+// the versions of the releases the record holds for the target: a commit made by hand may carry the section of one
+function releasedVersions(b) {
+  return [...b.releases.values()].filter((r) => (r.repo ?? null) === null).map((r) => r.version);
+}
+
+const headings = processCache();
+// the version headings a commit adds to the changelog, as release writes them: "## <version> (<date>)"
+function addedHeadings(dir, hash) {
+  const key = `${dir}\0${hash}`;
+  if (headings.has(key)) return headings.get(key);
+  const r = git(dir, ['diff', '--unified=0', '--no-renames', `${hash}^`, hash, '--', `:/${CHANGELOG}`], { allowFail: true });
+  const list = r.ok ? r.out.split('\n').filter((l) => l.startsWith('+## ')).map((l) => versionOf(l.slice(1))) : [];
+  headings.set(key, list);
   return list;
 }
 
@@ -310,6 +348,7 @@ export function health(ctx) {
   const kinds = { breaks: 0, beyond: 0, argues: 0 };
   for (const f of found) kinds[f.kind]++;
   const inForce = [...b.prunings.values()].filter((p) => b.pruningInForce(p));
+  const ruled = ruleCost(b, clockMs());
   const out = {
     side_work: { value: side.count, level: side.count ? 'warn' : 'ok', detail: side.commits.slice(0, 10).map((h) => h.slice(0, 7)).join(' '), label: 'side work', text: plural(side.count, 'commit'), cmd: `${m} health` },
     let_in: { value: liTotal, level: 'plain', detail: Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', '), label: 'cards let in without the owner', text: `${liTotal}${liTotal ? ` (${Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', ')})` : ''}`, cmd: `${m} list cards` },
@@ -336,6 +375,10 @@ export function health(ctx) {
     prunings: {
       value: inForce.length, knocks: inForce.reduce((s, p) => s + p.knocks.length, 0), level: 'plain', label: 'prunings',
       text: inForce.length ? inForce.map((p) => `X${p.no} ${cut(p.what, 60)}, knocked on ${p.knocks.length}`).join('; ') : 'none in force', detail: '', cmd: `${m} list prunings`,
+    },
+    rule_cost: {
+      value: ruled.rose.length, rose: ruled.rose, since: ruled.since, now: ruled.now, before: ruled.before, level: ruled.rose.length ? 'warn' : 'plain', label: 'what the requirement rule costs',
+      text: ruleCostText(ruled), detail: ruled.rose.length ? `rose against the week before: ${ruled.rose.join(', ')}` : '', cmd: `${m} health rule-cost`,
     },
     ...seated,
     ...looping,
@@ -558,6 +601,8 @@ export function healthDetail(ctx, key) {
     items = findingRecords(b).map((f) => ({ label: f.where, text: `${f.kind}: ${cut(f.title, 100)}`, kind: f.kind, title: f.title }));
   } else if (key === 'prunings') {
     items = [...b.prunings.values()].filter((p) => b.pruningInForce(p)).map((p) => ({ label: `X${p.no}`, text: `${cut(p.what, 80)}, knocked on ${p.knocks.length}`, knocks: p.knocks.length }));
+  } else if (key === 'rule_cost') {
+    items = ruleCostLines(ruleCost(b, clockMs())).map((text) => ({ text }));
   } else if (key === 'words') {
     items = b.ownerSentences(b.since.n).sort((p, q) => q.n - p.n).map((g) => ({ words: g.words, what: g.what.join(', '), covered: [...g.covered], via: g.via, at: g.at, text: `"${cut(g.words ?? '', 80)}": ${g.what.join(', ')}${g.covered.size ? ` on ${[...g.covered].join(' ')}` : ''}` }));
   }

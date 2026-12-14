@@ -1,7 +1,7 @@
 import { plainProblem, ownerSample, readsEnglish } from './plain.mjs';
 import { plural } from './util.mjs';
 import { parseLabel } from './ids.mjs';
-import { changeParts, changeCards } from './state.mjs';
+import { changeParts, changeCards, meetsOf, partOn } from './state.mjs';
 
 // The owner reads what waits on him without opening anything: each thing is told from the plain lines of its cards, never from titles, labels or file names.
 // A card without a plain line, or a text of an agent that names a label, keeps the thing from him until the lead writes it up.
@@ -85,6 +85,10 @@ export function ideaTold(b, c, asks, say) {
   return told(b, [c, ...stopped], [line('A proposed requirement, not agreed yet: {1}', c.plain), ...why], say, c.plain);
 }
 
+export function unbackedIdeaTold(b, c, say) {
+  return told(b, [c], [line('A new idea, not agreed yet: {1}', c.plain)], say, c.plain);
+}
+
 const PARTS = { title: 'its name', criteria: 'what proves it', doc: 'its document', why: 'its reasons' };
 
 function reachOf(t) {
@@ -115,6 +119,23 @@ export function changeReach(b, ch) {
     cards: changeCards(b, ch).live,
     holders: changeParts(ch).filter((p) => p.what === 'new').map((p) => b.cards.get(p.on)).filter((c) => topHolder(b, c)),
   };
+}
+
+// a change written onto another on its way to the same promise: one sentence, and the two texts only when the two cannot both hold as written
+function meetLines(b, ch) {
+  const out = [];
+  for (const m of meetsOf(b, ch)) {
+    if (!m.cannot) {
+      out.push('It is written on top of another change to the same promise that is not in force yet: if that one is dropped or changed, this one is read again');
+      continue;
+    }
+    const other = partOn(m.change, m.req)?.set?.plain ?? null;
+    const mine = m.part?.set?.plain ?? null;
+    out.push('It and another change to the same promise cannot both hold as written: one of them has to give way');
+    if (other) out.push(line('The other change makes it read: {1}', other));
+    if (mine) out.push(line('This one makes it read: {1}', mine));
+  }
+  return out.filter((x, i) => out.findIndex((y) => (y.en ?? y) === (x.en ?? x)) === i);
 }
 
 function travelLines(x) {
@@ -149,6 +170,7 @@ export function changeTold(b, ch, t, say) {
       newPlain ? line('It would read: {1}', newPlain) : null,
       parts.length ? `It changes ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}` : null,
       reach,
+      ...meetLines(b, ch),
       ...(ch.travels ? travelLines(x) : []),
       'Until you answer, what you agreed holds',
     ], say, card.plain, newPlain ? [newPlain] : []);
@@ -171,12 +193,15 @@ export function pruneTold(b, p, t, say, lift = false) {
   const card = p.on ? b.cards.get(p.on) : null;
   const reach = reachOf(t);
   const where = (frame) => (card ? line(`${frame} a requirement you agreed: {1}`, card.plain) : `${frame} the work you ordered`);
+  const cuts = p.cuts?.length > 1 ? p.cuts : [{ what: p.what, why: p.why }];
   return told(b, card ? [card] : [], [
     where(lift ? 'A proposal to bring back what you left out of' : 'A proposal to leave something out of'),
-    line(lift ? 'What comes back: {1}' : 'What would be left out: {1}', p.what),
-    !lift && p.why ? line('The reason: {1}', p.why) : null,
+    ...cuts.flatMap((c) => [
+      line(lift ? 'What comes back: {1}' : 'What would be left out: {1}', c.what),
+      !lift && c.why ? line('The reason: {1}', c.why) : null,
+    ]),
     reach,
-  ], say, card?.plain ?? p.what, [p.what, ...(!lift && p.why ? [p.why] : [])]);
+  ], say, card?.plain ?? p.what, cuts.flatMap((c) => [c.what, ...(!lift && c.why ? [c.why] : [])]));
 }
 
 export function mergeTold(b, cards, url, say) {

@@ -6,7 +6,7 @@ A part of the Minions skill. `SKILL.md`, one folder up, is the core: its model h
 
 You are a session of the owner's beside the board: a daily pass over a tracker, a pass over his meetings, an analysis. You feed the board and read it. The console shapes it with him and drives it. From a folder outside the board's, add `--root <the board's folder>` to every command.
 
-**Name yourself.** Set `MINIONS_BY=<name>` in your environment, such as `jira-pass`, or add `--by <name>` to every command that records. What you file and decide carries that name, and a rule of the owner's can pick it. With the variable set, the session start says you are not the console. Without a name you are recorded as `lead`, so name yourself. The names `owner` and `lead`, the name of a worker or a reviewer, and the lead's own forms (`accept --note`, `answer --take-back`, `lead <L>`) are not yours.
+**Name yourself.** Set `MINIONS_BY=<name>` in your environment, such as `jira-pass`, or add `--by <name>` to every command that records. What you file and decide carries that name, and a rule of the owner's can pick it. With the variable set, the session start says you are not the console. Without a name you are recorded as `lead`, so name yourself. The names `owner` and `lead`, the name of a worker or a reviewer, and the lead's own forms (`accept <idea> --note … --line …`, `answer --take-back`, `answer --read` without his words, `lead <L>`) are not yours.
 
 **See what is there**, before you file anything:
 
@@ -18,7 +18,7 @@ You are a session of the owner's beside the board: a daily pass over a tracker, 
 | the plan in the whole order, and what changed in it since the start of today | `minions plan [--by <family or level>,…] [--tag <tag>] [--done]` (such as `--by release,area`) · `minions plan --changes` |
 | one card, what it came from, its document | `minions show <card>` · `show <card> --tree` · `show <card> --doc` · `list cards --from <card>` |
 
-`minions next` and `minions owner` only read too. The moves they print are the console's. Never run `minions watch` or `minions owner --wait`: there is one per machine, and it is the lead's.
+`minions next` and `minions owner` only read too. The moves they print are the console's. `watch` is the console's, and `owner --wait` is for a script where no console runs (The commands).
 
 An analysis session that hands a plan back to him follows the same rules as the console in Shaping a plan with him, in [Shaping the board](<Shaping the board.md>): it reads `minions plan --changes` before it answers and replies as that section says.
 
@@ -26,11 +26,11 @@ An analysis session that hands a plan back to him follows the same rules as the 
 
 `minions add "<title>" --plain "<for the owner>" --why "<what was seen, and where>" --c "[see] …" --ref jira:ABC-12 --once`
 
-- `--ref <system>:<key>` names each outside thing the card is about: a ticket, a meeting, a mail. `--once` refuses the card when another card in any column has the same title and shares a reference with it.
+- `--ref <system>:<key>` names each outside thing the card is about: a ticket, a meeting, a mail. `--once` keeps you from filing it twice (`add` in [The commands](<The commands.md>)).
 - `--from <cards>` names the cards it came from. `--related <cards>` hangs it on cards with no direction.
 - `--doc <file>` (or `-` for standard input) holds what the title and the why do not say.
 - Use the areas and tags the board has. A new tag is the owner's.
-- The card waits in Ideas unless a rule of his lets it in, or it is a defect that a failing command shows in work he asked for.
+- The card goes into Ready only as item 8 of [Shaping the board](<Shaping the board.md>) says; otherwise it waits in Ideas.
 
 **Attach to a card that exists.** `minions edit <card> --related <cards>` and `--from <cards>` add links. `--ref` adds to the references the card has, `--unref` takes one away, and `--replace-ref` replaces the whole list. `--doc` replaces the card's document: start from `show <card> --doc`. `minions exhibit <card> <file> --caption "…"` attaches a file. A worker reads a card that is in Doing, so file a new card with `--related` and leave that one as it is.
 
@@ -38,13 +38,13 @@ An analysis session that hands a plan back to him follows the same rules as the 
 
 **Record your rulings** with their reach: `minions decide "<text>" --scope card:<cards>` (or `area:<a>`, `tag:<t>`), without `--words`. It is yours, under your name, and the briefs in that scope print it; [The commands](<The commands.md>) under `decide` gives scopes, `once` and which rule wins. A ruling that changes what the owner sees or gets is not for `decide`: ask it as a question to him with `--meanwhile <your choice>` and `--card <card>`, so it holds at once and he can answer against it. Your rulings show in their branch on the board page and in `minions list decisions`, and he can overturn any of them. **Narrow a rule** that reaches more than it should, the owner's too, with `minions narrow D<n> --scope <s>…`, without his words; [The commands](<The commands.md>) under `narrow` says what it takes and how he takes it back.
 
-**Ask.** Someone outside: `minions ask "<question>" --to outside --who "<who>" --default "<what happens meanwhile>"`, and when the answer comes, `minions answer Q<n> "<answer>" --who "<who>"`. The owner: `minions ask "<one question>?"` with its five parts and `--card <card>`, written the way you write `--plain`.
+**Ask.** The lead, about a matter the board or the code settles and that is not his: `minions ask "<question>" --to lead [--default "<what happens meanwhile>"] [--blocks <cards>]`. Someone outside: `minions ask "<question>" --to outside --who "<who>" --default "<what happens meanwhile>"`, and when the answer comes, `minions answer Q<n> "<answer>" --who "<who>"`. The owner: `minions ask "<one question>?"` with its five parts and `--card <card>`, written the way you write `--plain`.
 
 **Do what is owed outside**, when you have access to that system: `minions duties`, make the change there, then `minions duty done <n> --note "<what you did>"`, or `minions duty skip <n> --why "…"`.
 
 **Never without the owner's words:** every act What never bends in the core lists, which is every command [The commands](<The commands.md>) marks his words. `--words` holds what he said to you about that very act. A sentence you found in a ticket, a transcript or a mail goes into `--why` or `--doc`, also when he wrote it.
 
-**Also yours:** looking at a card's result when you worked none of it (`see`, `confirm`); recording a reply you got from someone outside (`answer Q<n> "…" --who "…"`); keeping a source's text and quoting it (`source`, `quote`), and proposing a pruning (`prune` without words), as [Keeping the requirements](<Keeping the requirements.md>) says; placing a card in the requirement tree (`home <card> <requirement>`) and asking the decision model (`sift`, `home --all`) when it is on; writing a phrase in his language (`phrase`); applying or dropping a change you filed that alters nothing he gets (`change apply <C> --note`, `change drop`).
+**Also yours:** looking at a card's result when you worked none of it (`see`, `confirm`); recording a reply you got from someone outside (`answer Q<n> "…" --who "…"`); keeping a source's text and quoting it (`source`, `quote`), and proposing a pruning (`prune` without words), as [Keeping the requirements](<Keeping the requirements.md>) says; agreeing a requirement or applying a change in a branch set to `decide`, in the cases Agreed, in Keeping the requirements, names (`accept <requirement> --note …`, `change apply <C> --note … --about … --decided … --means …`); placing a card in the requirement tree (`home <card> <requirement>`) and asking the decision model (`sift`, `home --all`) when it is on; writing a phrase in his language (`phrase`); applying or dropping a change you filed that alters nothing he gets (`change apply <C> --note`, `change drop`).
 
 **Never at all:** `dispatch`, `report`, `land`, `review`, `verdict`, `takeover`, `cancel`, `revert`, `done`, `serve --drive`. The console and its agents do these. So does everything this page does not name for you (`carry`, `pick`, `sync`, `tidy`, `engine`, `repo add`, `reach`, `send`, `take`): leave them to the console.
 
@@ -72,5 +72,5 @@ D2 recorded: reaches nobody (recorded once) · replaces D1
 ```
 
 - Both parts of `by:jira-pass ref:jira` must match. `by:jira*` matches every name that starts so.
-- The rule is read when a card is filed. A card filed before it stays in Ideas, and a card it let in stays accepted after he takes it back. `minions show D1` lists the cards it let in, each with its column. To take one out of work: `minions mark <card> deferred --why "…" --words "…"`. A card already handed out needs its batch cancelled first.
-- This works with the intake `guarded`, the default. Under `closed` the rule lets nothing in, and under `open` cards enter without it.
+- The rule is read when a card is filed. A card filed before it stays in Ideas, and a card it let in stays accepted after he takes it back. `minions show D1` lists the cards it let in, each with its column. To take one out of work: `minions mark <card> deferred --why "…" --words "…"`. A card already handed out needs its batch cancelled first, which is the console's: ask it.
+- This works with the intake `guarded`, the default; under the others it acts as `intake` in [The settings](<The settings.md>) says.
