@@ -12,7 +12,7 @@ fs.appendFileSync(times, \`start \${name} \${Date.now()}\\n\`);
 await new Promise((r) => setTimeout(r, Number(pause)));
 fs.appendFileSync(times, \`end \${name} \${Date.now()}\\n\`);
 console.log(\`probe \${name} saw go.txt\`);
-process.exit(fs.existsSync(\`broken-\${name}.txt\`) ? 3 : 0);
+process.exit(fs.existsSync(\`broken-\${name}.txt\`) ? 1 : 0);
 `;
 
 // five cards whose probes pass once go.txt is in, landed in one batch; the probe of card 3 runs alone
@@ -95,7 +95,7 @@ test('probes run at once are recorded as one after another would be: the same ru
   const b = guardedThenBroken(many, 3, 500);
   assert.match(a.out, /B2 back to you: P2 \(card 2: part 2\) fails after this change/);
   assert.match(b.out, /B2 back to you: P2 \(card 2: part 2\) fails after this change/);
-  assert.deepEqual(a.runs.map((r) => [r.probe, r.exit, r.where]), [['p1', 0, 'landing'], ['p2', 3, 'landing'], ['p2', 0, 'target']]);
+  assert.deepEqual(a.runs.map((r) => [r.probe, r.exit, r.where]), [['p1', 0, 'landing'], ['p2', 1, 'landing'], ['p2', 0, 'target']]);
   assert.deepEqual(b.runs, a.runs);
   assert.match(b.runs[1].log, /probe p2 saw go\.txt/);
 })(one)));
@@ -114,7 +114,7 @@ test('an interval gate runs the standing probes several at once, an exclusive on
   assert.deepEqual(Object.keys(at).sort(), ['p1', 'p2', 'p3', 'p4', 'p5']);
   assert.equal(atOnceOf(at, ['p1', 'p2', 'p4', 'p5']), Math.min(2, Math.max(1, os.availableParallelism() - 1)), 'the standing probes run as many at once as the machine has cores less one, not land.parallel');
   for (const k of ['p1', 'p2', 'p4', 'p5']) assert.ok(!overlap(at.p3, at[k]), `the exclusive p3 runs without ${k}`);
-  assert.deepEqual(probeRuns(e, from).filter((r) => r.where === 'target').map((r) => [r.probe, r.exit]), [['p1', 0], ['p2', 3], ['p3', 0], ['p4', 3], ['p5', 0]]);
+  assert.deepEqual(probeRuns(e, from).filter((r) => r.where === 'target').map((r) => [r.probe, r.exit]), [['p1', 0], ['p2', 1], ['p3', 0], ['p4', 1], ['p5', 0]]);
   const g = e.events().filter((x) => x.do === 'gate' && x.gate === 'probes').at(-1);
   assert.equal(g.state, 'red');
   assert.equal(g.filed.length, 2);

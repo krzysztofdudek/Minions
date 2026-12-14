@@ -76,3 +76,15 @@ test('a card\'s own probe that is red for a reason the landing does not remove s
   assert.match(reported.out, /^B2 back to you: P2 still fails$/m);
   assert.equal(e.json(['show', 'B2']).state, 'back');
 }));
+
+test('a card\'s own probe that exits 127 on the landed tip, as when the program it runs is missing, holds the card in checking as not run instead of sending it back to work', withEnv({}, (e) => {
+  const reported = cardTwoReplacesP1(e, WHILE_P1_STANDS('process.exit(127);'));
+  assert.equal(reported.code, 0, reported.err);
+  assert.match(reported.out, /^P2 of card 2 waits for the landing/m);
+  const out = approve(e);
+  assert.match(out, /^B2 landed at /m);
+  assert.match(out, /^P2 of card 2 not run on main: it exits 127, not 1: a probe exits 1 to show its fault, and any other failure says it could not run \(R\d+\); card 2 stays in checking until it passes$/m);
+  assert.doesNotMatch(out, /still RED|back in Ready/);
+  assert.equal(e.json(['show', '2']).column, 'checking');
+  assert.ok(!e.events().some((x) => x.do === 'card.return'), 'the card is not sent back to work');
+}));
