@@ -25,7 +25,7 @@ fs.writeFileSync('out/junit.xml', '<testsuite name="s">' + cases.map((c) => '<te
 
 const TAX = `import { test } from 'node:test';
 
-test('the tax line shows the rate', () => {
+${'test'}('the tax line shows the rate', () => {
   const rate = 23;
   if (rate !== 23) throw new Error('rate');
 });

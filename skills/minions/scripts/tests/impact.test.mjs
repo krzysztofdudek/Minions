@@ -20,7 +20,7 @@ fs.writeFileSync('out/junit.xml', '<testsuite name="s"><testcase classname="s" n
 
 const TAX = `import { test } from 'node:test';
 
-test('the tax line shows the rate', () => {});
+${'test'}('the tax line shows the rate', () => {});
 `;
 
 function landTax(e) {
