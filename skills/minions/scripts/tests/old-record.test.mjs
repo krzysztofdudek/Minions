@@ -74,10 +74,19 @@ function holds(now, before, at = '') {
 test('a record written before card links, consideration and documents reads as before', withEnv({}, (e) => {
   writeOldRecord(e.dir);
   for (const [cmd, out] of Object.entries(TEXTS)) assert.equal(e.run(cmd.split(' ')).out, out, cmd);
+  assert.doesNotMatch(e.run(['health']).out, /^record:/m, 'health');
+  assert.equal(e.json(['health']).record, undefined, 'the record indicator of health');
   const board = e.json(['board']);
   holds(board.columns, JSON_BEFORE.columns, 'columns');
   holds(board.waiting, JSON_BEFORE.waiting, 'waiting');
   holds(board.tags, JSON_BEFORE.series, 'tags');
   holds(e.json(['show', '1']), JSON_BEFORE['show 1'], 'show 1');
   holds(e.json(['list', 'cards']), JSON_BEFORE['list cards'], 'list cards');
+}));
+
+test('a record written before card links, consideration and documents shows no record line in a folder that is no repository', withEnv({ git: false }, (e) => {
+  writeOldRecord(e.dir);
+  assert.doesNotMatch(e.run(['next']).out, /^record:/m, 'next');
+  assert.doesNotMatch(e.run(['health']).out, /^record:/m, 'health');
+  assert.equal(e.json(['health']).record, undefined, 'the record indicator of health');
 }));

@@ -116,6 +116,8 @@ export function localText(ctx) {
 // The moves are the tool's arguments, or a command of its own under raw: the page writes them under the tool's short name.
 export function recordStanding(ctx) {
   const b = ctx.board();
+  // A record an earlier version started reads as it did, so it shows no standing line.
+  if (!b.init?.standing) return null;
   if (b.mode !== 'shared') {
     const home = codeHome(ctx);
     if (home) return { kind: 'local', ahead: 0, text: `local, on this machine alone: it sits in ${home}, which never carries its record`, moves: [] };
@@ -140,6 +142,7 @@ const movesText = (s, as) => s.raw ?? s.moves.map(as).join(', then ');
 
 export function recordHealth(ctx) {
   const s = recordStanding(ctx);
+  if (!s) return null;
   const level = s.kind === 'shared' ? 'ok' : s.kind === 'local' ? 'plain' : 'warn';
   const still = !s.raw && !s.moves.length;
   return { value: s.ahead, kind: s.kind, level, label: 'record', text: s.text, move: s.kind === 'shared' || still ? null : movesText(s, (m) => `minions ${m}`), detail: '', cmd: still ? ctx.cmd('health record') : movesText(s, (m) => ctx.cmd(m)) };

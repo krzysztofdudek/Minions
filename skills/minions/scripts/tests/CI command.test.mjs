@@ -5,6 +5,9 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { withEnv, git, script, SCRIPT } from './helpers.mjs';
 import { setup, settle, of } from './engine-kit.mjs';
+import { testClock } from '../lib/clock.mjs';
+import { engineCtx, engineTick } from '../lib/engine.mjs';
+import { forgetProcessCaches } from '../lib/util.mjs';
 
 const TEMPLATES = path.resolve(path.dirname(SCRIPT), 'templates');
 
@@ -62,6 +65,13 @@ async function landCard(e, title) {
   e.ok(['_engine', '--once']);
   await settle(e);
   return e.ok(['_engine', '--once']);
+}
+
+// the engine's commands run as child processes, which do not see a moved clock: this ticks the engine in this process, past the window of a new push
+function passWindow(e) {
+  testClock.shift(3 * 60 * 1000);
+  forgetProcessCaches();
+  return engineTick(engineCtx(e.dir, e.env())).done;
 }
 
 test('GitHub CI: the ready script answers passed, red with the jobs and tests that failed, not answering while a run goes or GitHub has not listed it, and exits 1 with one line when it cannot answer', withEnv({}, (e) => {
@@ -223,4 +233,71 @@ test('push.ci: a push that a newer push took its place is shown as ended without
   await landCard(e, 'make more');
   assert.equal(remote.at('next'), git(e.dir, 'rev-parse', 'HEAD'), 'the next push does not wait for a run that never started');
   assert.deepEqual(e.json(['list', 'cards', '--all']).cards.filter((c) => /^CI fails/.test(c.title)), []);
+}));
+
+test('push.ci: on a branch where GitHub never starts a run, the health line says no CI run came once the command has asked and none came, says it once, and holds no push', withEnv({}, async (e) => {
+  setup(e);
+  const remote = bareRemote(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  const answers = path.join(e.base, 'answers.json');
+  fs.writeFileSync(answers, JSON.stringify({ default: { state: 'not answering', ended: true } }));
+  const reader = `import fs from 'node:fs';\nconst all = JSON.parse(fs.readFileSync(${JSON.stringify(answers)}, 'utf8'));\nprocess.stdout.write(JSON.stringify(all[process.env.MINIONS_PUSH_COMMIT] ?? all.default));\n`;
+  e.ok(['set', 'push.ci', script(e, 'answer.mjs', reader), '--words', 'the CI comes from my script']);
+  await landCard(e, 'make it');
+  const tip = git(e.dir, 'rev-parse', 'HEAD');
+  const mine = () => of(e, 'ci').filter((c) => c.commit === tip);
+  assert.equal(remote.at('next'), tip);
+  assert.deepEqual(mine(), [], 'a new push may still get its run listed, so nothing is said before the window has passed');
+  assert.match(e.json(['health']).push.text, /pushed to origin\/next · CI not concluded yet$/);
+
+  const said = passWindow(e);
+  assert.match(said.join('\n'), new RegExp(`CI of ${tip.slice(0, 7)} on origin/next: no CI run came`));
+  assert.deepEqual(mine().map((c) => [c.state, c.none]), [['ended', true]]);
+  const push = e.json(['health']).push;
+  assert.equal(push.level, 'ok', 'nothing waits for it, so it is not a warning');
+  assert.match(push.text, /pushed to origin\/next · no CI run came for that commit$/);
+  assert.ok(e.json(['board']).feed.some((f) => f.text === `CI of ${tip.slice(0, 7)} on next: no CI run came`));
+  assert.doesNotMatch(e.ok(['_engine', '--once']), /CI of/, 'said once');
+  assert.equal(mine().length, 1);
+  await landCard(e, 'make more');
+  assert.equal(remote.at('next'), git(e.dir, 'rev-parse', 'HEAD'), 'nothing holds the next push back');
+}));
+
+test('push.ci: while a run may still come the health line keeps saying CI not concluded yet, and a run that follows reads as before', withEnv({}, async (e) => {
+  setup(e);
+  const remote = bareRemote(e);
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  const answers = path.join(e.base, 'answers.json');
+  const answerFor = (key, obj) => {
+    const all = JSON.parse(fs.readFileSync(answers, 'utf8'));
+    all[key] = obj;
+    fs.writeFileSync(answers, JSON.stringify(all));
+  };
+  const base = git(e.dir, 'rev-parse', 'HEAD');
+  fs.writeFileSync(answers, JSON.stringify({ default: { state: 'not answering', ended: false, said: 'the CI run of this commit is still going' }, [base]: { state: 'not answering', ended: true } }));
+  const reader = `import fs from 'node:fs';\nconst all = JSON.parse(fs.readFileSync(${JSON.stringify(answers)}, 'utf8'));\nprocess.stdout.write(JSON.stringify(all[process.env.MINIONS_PUSH_COMMIT] ?? all.default));\n`;
+  e.ok(['set', 'push.ci', script(e, 'answer.mjs', reader), '--words', 'the CI comes from my script']);
+  await landCard(e, 'make it');
+  const tip = git(e.dir, 'rev-parse', 'HEAD');
+  assert.equal(remote.at('next'), tip);
+  const mine = () => of(e, 'ci').filter((c) => c.commit === tip);
+  assert.deepEqual(mine(), [], 'a run that may still come is recorded as nothing');
+  assert.match(e.json(['health']).push.text, /pushed to origin\/next · CI not concluded yet$/);
+
+  answerFor(tip, { state: 'not answering', ended: true });
+  assert.match(passWindow(e).join('\n'), new RegExp(`CI of ${tip.slice(0, 7)} on origin/next: no CI run came`));
+  assert.deepEqual(mine().map((c) => [c.state, c.none === true]), [['ended', true]]);
+  assert.match(e.json(['health']).push.text, /pushed to origin\/next · no CI run came for that commit$/);
+
+  answerFor(tip, { state: 'not answering', ended: false, said: 'the CI run of this commit is still going' });
+  assert.match(e.ok(['_engine', '--once']), new RegExp(`CI of ${tip.slice(0, 7)} on origin/next runs: the CI run of this commit is still going`));
+  assert.deepEqual(mine().map((c) => [c.state, c.first === true]), [['ended', false], ['going', true]]);
+  assert.ok(e.json(['board']).feed.some((f) => f.text === `CI of ${tip.slice(0, 7)} on next runs`));
+  const running = e.json(['health']).push;
+  assert.equal(running.level, 'ok');
+  assert.match(running.text, /pushed to origin\/next · CI not concluded yet$/, 'a run that follows reads as before until it ends');
+
+  answerFor(tip, { state: 'passed' });
+  assert.match(e.ok(['_engine', '--once']), new RegExp(`CI of ${tip.slice(0, 7)} on origin/next is green`));
+  assert.match(e.json(['health']).push.text, /pushed to origin\/next · CI green$/);
 }));

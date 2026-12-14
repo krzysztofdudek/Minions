@@ -88,7 +88,7 @@ export function cmdInit(ctx) {
   ctx.root = root;
   writerId(root);
   const loop = randomBase36(6);
-  const evs = [{ do: 'init', goal, target, mode: shared ? 'shared' : 'local', loop, commit }];
+  const evs = [{ do: 'init', goal, target, mode: shared ? 'shared' : 'local', loop, commit, standing: true }];
   if (intake) evs.push({ do: 'config', key: 'intake', value: intake });
   if (mode) evs.push({ do: 'config', key: 'mode', value: mode });
   for (const [name, cmd] of checks) evs.push({ do: 'config', key: `checks.${name}.cmd`, value: cmd });
@@ -873,7 +873,10 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
       else if (run.exit !== 0 && showsFault(run)) attach = { run, files };
       else outcome = { passes: run.exit === 0, run };
     }
-    if (inp.acceptNow && outcome?.passes) throw new Refusal(`the probe passes already: it shows nothing (R${outcome.run.no}); no card is filed`, `do: ${ctx.retry('', { drop: ['words'] })}, or with a probe that fails now: ${ctx.retry('', { drop: ['probe'] })} --probe "<a command that exits 1 while the fault is there>"`);
+    if (inp.acceptNow && outcome) {
+      const why = outcome.passes ? `the probe passes already: it shows nothing (R${outcome.run.no})` : `the probe shows nothing (R${outcome.run.no}): ${unrunText(outcome.run)}`;
+      throw new Refusal(`${why}; no card is filed`, `do: ${ctx.retry('', { drop: ['words'] })}, or with a probe that fails now: ${ctx.retry('', { drop: ['probe'] })} --probe "<a command that exits 1 while the fault is there>"`);
+    }
     if (inp.acceptNow) refuseWordsHeld(ctx, ev, { probed: !!(attach || deferred || waiting), beforeRun: false, done: !!inp.done });
     const held = inp.acceptNow ? null : heldAtFiling(ctx.board(), ev, { probed: !!(attach || deferred || waiting) });
     if (held && inp.done) {

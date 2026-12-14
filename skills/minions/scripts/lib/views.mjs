@@ -434,7 +434,7 @@ export function digest(ctx, { withRules = true } = {}) {
   if (stop) lines.push(stop.text);
   const unsynced = b.mode === 'shared' ? unsyncedLine(ctx) : null;
   if (unsynced) lines.push(`${unsynced}     → ${ctx.cmd('sync')}`);
-  if (h.record.move) lines.push(`record: ${h.record.text}     → ${h.record.cmd}`);
+  if (h.record?.move) lines.push(`record: ${h.record.text}     → ${h.record.cmd}`);
   lines.push(`health: side work ${h.side_work.text} · debt ${h.debt.text} · red landings ${h.landings.value} · stale ${h.stalled.value} · protection changes ${h.protection.value} · probes ${h.probes.text}${h.damaged ? ` · damaged lines ${h.damaged.value}` : ''}${h.push && h.push.level !== 'ok' ? ` · push: ${h.push.text}` : ''}${h.probes.lag ? ` · ${h.probes.lag}: side work and probes are of ${b.branchOf(null)} as it is here` : ''}`);
   lines.push('');
   const driven = b.engine.on && (serverRecord(ctx) || engineDriver(ctx.root) || drivenElsewhere(b, ctx.env));
@@ -2233,7 +2233,7 @@ export function feedLine(b, e) {
     case 'push': text = e.state === 'pushed' ? `${short(e.commit)} pushed to ${e.remote}/${e.branch}` : e.state === 'refused' ? `${short(e.commit)} not pushed: ${e.remote}/${e.branch} holds commits ${e.target ?? 'the target'} lacks` : `${short(e.commit)} not pushed to ${e.remote}/${e.branch}: ${cut(e.said ?? '', 60)}`; level = e.state === 'pushed' ? 'ok' : e.state === 'refused' ? 'bad' : 'warn'; break;
     case 'batch.stand': text = `${L(e.agent)} stood down on ${L(e.batch)}: ${e.carrier ?? 'its carrier'} carries it`; break;
     case 'push.held': text = e.said ? `${short(e.commit)} held back from the branch: ${cut(e.said, 60)}` : `${short(e.commit)} no longer held back`; level = e.said ? 'warn' : 'plain'; break;
-    case 'ci': text = e.state === 'blind' ? `CI on ${e.branch} not followed: ${cut(e.said ?? '', 60)}` : e.state === 'ended' ? `CI of ${short(e.commit)} on ${e.branch} ended without a result${e.said ? `: ${cut(e.said, 60)}` : ''}` : e.state === 'going' ? `CI of ${short(e.commit)} on ${e.branch} runs again` : `CI of ${short(e.commit)} on ${e.branch} ${e.state}`; level = e.state === 'green' || e.state === 'going' ? 'ok' : e.state === 'red' ? 'bad' : 'warn'; break;
+    case 'ci': text = e.state === 'blind' ? `CI on ${e.branch} not followed: ${cut(e.said ?? '', 60)}` : e.state === 'ended' && e.none ? `CI of ${short(e.commit)} on ${e.branch}: no CI run came` : e.state === 'ended' ? `CI of ${short(e.commit)} on ${e.branch} ended without a result${e.said ? `: ${cut(e.said, 60)}` : ''}` : e.state === 'going' ? `CI of ${short(e.commit)} on ${e.branch} ${e.first ? 'runs' : 'runs again'}` : `CI of ${short(e.commit)} on ${e.branch} ${e.state}`; level = e.state === 'green' || e.state === 'going' || e.none ? 'ok' : e.state === 'red' ? 'bad' : 'warn'; break;
     case 'batch.retry': text = `${L(e.batch)}: the engine tries its landing again`; break;
     case 'engine': text = `engine ${e.on ? 'on' : 'off'}`; break;
     case 'pause': text = e.on === false ? `the board started again by ${who(e.by)}` : `the board ${e.soft ? 'stopping, its agents asked to end,' : 'stopped at once'} by ${who(e.by)}`; level = 'warn'; break;

@@ -352,6 +352,7 @@ export function health(ctx) {
   for (const f of found) kinds[f.kind]++;
   const inForce = [...b.prunings.values()].filter((p) => b.pruningInForce(p));
   const ruled = ruleCost(b, clockMs());
+  const record = recordHealth(ctx);
   const out = {
     side_work: { value: side.count, level: side.count ? 'warn' : 'ok', detail: side.commits.slice(0, 10).map((h) => h.slice(0, 7)).join(' '), label: 'side work', text: plural(side.count, 'commit'), cmd: `${m} health` },
     let_in: { value: liTotal, level: 'plain', detail: Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', '), label: 'cards let in without the owner', text: `${liTotal}${liTotal ? ` (${Object.entries(li).map(([k, v]) => `${k} ${v}`).join(', ')})` : ''}`, cmd: `${m} list cards` },
@@ -369,7 +370,7 @@ export function health(ctx) {
     stalled: { value: stale.length, level: stale.length ? 'warn' : 'ok', detail: stale.map((x) => b.label(x)).join(' '), label: 'stale', text: `${stale.length}`, cmd: `${m} list batches` },
     checkouts: { value: t3.length, level: t3.length ? 'plain' : 'ok', label: 'T3 checkouts with no batch', text: String(t3.length), detail: '', cmd: `${m} health checkouts` },
     words: wordsHealth(ctx),
-    record: recordHealth(ctx),
+    ...(record ? { record } : {}),
     ...damaged,
     ...requirements,
     findings: {
