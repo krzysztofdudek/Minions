@@ -1001,10 +1001,8 @@ export function refuseNewTag(ctx, tags, how = 'run the command again') {
 }
 
 function reopenStep(ctx, closed) {
-  const reopen = ctx.cmd(`tag ${closed} --reopen --words "<the owner's exact words>"`);
-  if (ctx.isOwner) return reopen;
-  if (ctx.agentHere()) return `file it without ${closed}: reopening it is the owner's, and nothing of yours waits for it`;
-  return `ask the owner whether to reopen ${closed}; if he does, ${reopen}`;
+  if (ctx.isOwner || ctx.isSession) return ctx.cmd(`tag ${closed} --reopen`);
+  return `file it without ${closed}: reopening it is the lead's, and nothing of yours waits for it`;
 }
 
 export function refuseClosedTags(ctx, tags, how = 'run the command again') {

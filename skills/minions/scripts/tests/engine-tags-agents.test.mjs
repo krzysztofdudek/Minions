@@ -117,7 +117,7 @@ test("an agent told that a card cannot go under a closed tag files it without th
   const r = e.run(['add', 'd', '--c', '[see] ok', '--tag', 'epic:studio', '--plain', PLAIN, '--by', 'w1']);
   assert.equal(r.code, 1, r.all);
   assert.match(r.err, /the tag epic:studio is closed: a card cannot be filed into it/);
-  assert.match(r.err, /file it without epic:studio: reopening it is the owner's, and nothing of yours waits for it/);
+  assert.match(r.err, /file it without epic:studio: reopening it is the lead's, and nothing of yours waits for it/);
   assert.doesNotMatch(r.err, /ask him|if he does/);
   assert.match(e.ok(['add', 'e', '--c', '[see] ok', '--tag', 'release:0.2', '--plain', PLAIN, '--by', 'w1']), /is a finding/);
   assert.deepEqual(e.json(['list', 'findings']).findings.find((c) => c.title === 'e').tags, []);

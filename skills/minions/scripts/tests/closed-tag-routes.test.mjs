@@ -21,7 +21,7 @@ test('a dropped card of a closed tag is not reopened: the reopen is refused and 
   const r = e.run(['reopen', '2', '--why', 'we want it after all', '--words', 'bring it back']);
   assert.equal(r.code, 1, r.all);
   assert.match(r.err, /card 2 cannot be reopened: the tag release:0\.2 is closed, since the rules of release:0\.2 have ended; nothing is recorded/);
-  assert.match(r.err, /tag release:0\.2 --reopen --words/);
+  assert.match(r.err, /tag release:0\.2 --reopen, then run the command again/);
   assert.equal(count(e), before);
   e.ok(['tag', 'release:0.2', '--reopen', '--words', 'again']);
   e.ok(['reopen', '2', '--why', 'we want it after all', '--words', 'bring it back']);
