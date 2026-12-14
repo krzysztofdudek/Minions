@@ -264,6 +264,6 @@ test('hub resource alone names what uses each resource and what waits: the machi
 
 test('the skill\'s model names a resource and the command that holds it', () => {
   const skill = fs.readFileSync(path.join(path.dirname(SCRIPT), '..', 'SKILL.md'), 'utf8');
-  const model = skill.slice(skill.indexOf('\n## The model\n'), skill.indexOf('\n## Who is who\n'));
-  assert.match(model, /^- \*\*Resource\.\*\* .*`hub resource`.*`minions use`/m);
+  const model = skill.slice(skill.indexOf('\n## The model\n'), skill.indexOf('\n## First moves\n'));
+  assert.match(model, /^- \*\*Resource\.\*\* .*`hub resource`.*`minions use <resource> -- <command>`/m);
 });
