@@ -38,7 +38,8 @@ They carry no numbers, and git merges this file by keeping the lines both sides 
 - `next` proposes batches by area, respects `after`, `wip`, `batch.max`, unshaped and parked cards; `next --check` exit codes.
 - The budgets of 8.5.
 - Loose input: card lists, `tag:` selectors, missing markers, the `read as:` line; a refusal prints `try:` with the caller's values.
-- A plain folder with no git: cards, decisions, questions, `done`, `see`, `tick` work; `dispatch` without `--here` is refused with the move.
+- A plain folder with no git: cards, decisions, questions, `done`, `see`, `tick` work; `dispatch` works a card in the folder and its report finishes it.
+- A board with no code repository, in a plain folder or in a workspace that carries its record: a card is finished by its report in place, with no branch, worktree, landing, changelog line or debt in lines, and `next` names no move about references or the target branch; a board on a code repository still works its cards in a worktree on a branch of their own.
 - `hook session-start` prints nothing without a record and a valid envelope per platform with one.
 - `gate` is not ready with open blockers (in Ready or waiting in `ideas`), debt, a red check or a red standing probe at the tip, and ready without them; it runs a check that has not run at the tip.
 - Server: `/state` matches `board --json`; `/events` emits a change after an append; each `/act` action records the owner's act with `via: "board"`; exhibits and logs are served; a second `serve` finds the first.

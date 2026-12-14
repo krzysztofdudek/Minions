@@ -92,24 +92,21 @@ test('loose input: card lists, tag selectors, missing markers, read as, try with
   assert.match(e.ok(['show', 'd1'].slice(0, 1).concat(['1'])), /1 · x/);
 }));
 
-test('a plain folder: cards, decisions, questions, done, see, tick work; dispatch without --here is refused with the move', withEnv({ git: false }, (e) => {
+test('a plain folder: cards, decisions, questions, done, see, tick work; dispatch without --here works a card in the folder and its report finishes it', withEnv({ git: false }, (e) => {
   e.ok(['init', 'plain goal', '--words', 'go']);
   e.ok(['add', 'write notes', '--c', '[see] readable', '--c', '[owner] I like them', '--words', 'w']);
   e.ok(['add', 'second', '--c', '[see] ok', '--words', 'w']);
   e.ok(['decide', 'keep it short', '--scope', 'all']);
   e.ok(['ask', 'which tone?', ...parts({ meanwhile: 'plain' })]);
-  const r = e.run(['dispatch', '1']);
-  assert.equal(r.code, 1);
-  assert.match(r.err, /try: minions dispatch 1 --here/);
   assert.match(e.ok(['done', '1', '--note', 'written']), /1 checking \(\[see\] needs someone else to look, \[owner\] tick 2\)/);
   e.ok(['see', '1', '--note', 'read it', '--by', 'r1']);
   assert.deepEqual(e.json(['owner']).waiting.map((w) => w.label), ['Q1']);
   assert.match(e.ok(['next']), /^\d\. card 1 waits for the owner's tick on 1 criterion: settle it, or write it up for the owner → minions ask .* --nothing-waits --card 1 \[--look <card>\/<exhibit>\]$/m);
   assert.match(e.ok(['tick', '1', '--words', 'nice']), /1 done/);
   assert.equal(column(e, 1), 'done');
-  const d = e.ok(['dispatch', '2', '--here']);
-  assert.match(d, /B1 open: cards 2 · worker w1/);
-  assert.match(e.ok(['report', 'B1', '--done', 'all', '--note', 'see the file']), /B1 landed · no landing check|B1 landed/);
+  const d = e.ok(['dispatch', '2']);
+  assert.ok(d.includes(`B1 open: cards 2 · worker w1 · ${fs.realpathSync(e.dir)}`), d);
+  assert.match(e.ok(['report', 'B1', '--done', 'all', '--note', 'see the file']), /^B1 finished by its report in .*: nothing lands · cards 2 done$/m);
 }));
 
 test('views: show, list, owner, health, stats, board text and json, move and edit', withEnv({}, (e) => {

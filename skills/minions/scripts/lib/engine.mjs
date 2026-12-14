@@ -406,7 +406,7 @@ export class Tick {
     return this.start('worker', batch.id, {
       seat,
       name: batch.worker, cwd: batch.worktree, cards: b.cardsOf(batch.active), attempt: workerTries(b, batch) + 1,
-      repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, gitRef: b.target ? startOf(b, batch) : undefined, bring: batch.bring, prompt: batch.bring ? (repoDir, agent) => bringPrompt(this.ctx, batch, { runner: true, agent }) : undefined,
+      repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, gitRef: batch.own ? '' : b.target ? startOf(b, batch) : undefined, bring: batch.bring, prompt: batch.bring ? (repoDir, agent) => bringPrompt(this.ctx, batch, { runner: true, agent }) : batch.own ? (repoDir, agent) => runnerPrompt('worker', b.label(batch.id), rootArg(this.ctx, repoDir, { runner: true, always: true }), null, agent) : undefined,
     });
   }
 
@@ -422,7 +422,7 @@ export class Tick {
     return this.start('reviewer', review.id, {
       name: review.reviewer, cwd: review.worktree, cards, attempt: tries + 1, code, before, bring,
       prompt: remote ? (repoDir) => runnerPrompt('reviewer', b.label(review.id), ` --code ${CODE_MARK}${rootArg(this.ctx, repoDir, { runner: true, always: true })}`) : undefined,
-      repo: this.ctx.repoDir(review.repo ?? null, { quiet: true }) ?? undefined, gitRef: batch ? batch.branch : review.to,
+      repo: this.ctx.repoDir(review.repo ?? null, { quiet: true }) ?? undefined, gitRef: batch?.own ? '' : batch ? batch.branch : review.to,
     });
   }
 
@@ -572,15 +572,33 @@ export class Tick {
 
   // lockWait 0: a landing another command holds is not waited for, the batch is tried on the next round; a batch that could not land is tried again only when its batch or the target moves
   *landings() {
-    if (!this.b.config.get('land.auto')) return;
+    const auto = this.b.config.get('land.auto');
     const repos = new Map();
+    const own = [];
     for (const { id } of this.b.openBatches()) {
       const batch = this.b.batches.get(id);
       if (batch.state !== 'reported' || deliversPr(this.b, batch.repo ?? null) || this.away(batch.repo) || this.ctx.awayBatch(batch) || this.b.needsReview(batch) || this.b.batchHold(batch) || liveAgent(this.b, batch.id) || reportInFlight(this.ctx.root, batch.id)) continue;
+      if (batch.own) {
+        if (lookedAt.get(this.landKey(batch)) !== batch.lastEventN) own.push(batch);
+        continue;
+      }
+      if (!auto) continue;
       if (!this.ctx.repoDir(batch.repo ?? null, { quiet: true }) || lookedAt.get(this.landKey(batch)) === this.landSeen(batch)) continue;
       const repo = batch.repo ?? '';
       if (!repos.has(repo)) repos.set(repo, []);
       repos.get(repo).push(batch);
+    }
+    for (const { id } of own) {
+      yield;
+      const batch = this.b.batches.get(id);
+      if (batch?.state !== 'reported') continue;
+      try {
+        land(this.ctx, batch, { auto: true }).lines.forEach((l) => this.say(l));
+      } catch (e) {
+        if (!(e instanceof Refusal)) throw e;
+        this.say(`${e.message}${e.hint ? ` (${e.hint})` : ''}`);
+      }
+      lookedAt.set(this.landKey(batch), this.b.batches.get(id)?.lastEventN);
     }
     for (const list of repos.values()) {
       const first = list.filter((x) => conflicted(x).times).sort(byTurn);
@@ -1115,7 +1133,7 @@ export class Tick {
   // a landing pass has work with a batch the engine may land or a tip not pushed; the probes a sweep runs write the record often, and none of them lands anything
   landWork(tips) {
     const b = this.b;
-    const lands = b.config.get('land.auto') && b.openBatches().some((x) => x.state === 'reported' && !b.needsReview(x) && !b.batchHold(x));
+    const lands = b.openBatches().some((x) => x.state === 'reported' && (x.own || b.config.get('land.auto')) && !b.needsReview(x) && !b.batchHold(x));
     return lands || [...tips].some(([repo, tip]) => unpushed(b, repo, tip));
   }
 
