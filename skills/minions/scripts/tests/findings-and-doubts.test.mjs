@@ -5,7 +5,8 @@ import path from 'node:path';
 import { withEnv, script, commitFile, codeOf, probeScript, wtOf } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
-import { openLead, DOUBT_HOW } from '../lib/briefs.mjs';
+import { openLead, DOUBT_HOW, NO_USER } from '../lib/briefs.mjs';
+import { stuckDue } from '../lib/calls.mjs';
 
 const PLAIN = 'Invoices would show a wrong total, so a customer pays too much.';
 const RELEASE = 'release:1.0';
@@ -24,12 +25,12 @@ function libCtx(e) {
 
 const titled = (e, title) => e.json(['list', 'cards']).cards.find((c) => c.title === title);
 
-test('a finding a worker or a reviewer files, and a defect an agent files, is let in by no rule and no lead, carries no release or engine tag, raises no lead call and waits on the one list the owner reads at the release; a check red on the target still files its one card into work', withEnv({}, (e) => {
+test('on a fresh board with no decision, a finding a worker or a reviewer files, and a defect an agent files, is let in by no lead, carries no release or engine tag, raises no lead call and waits on the one list the owner reads at the release; a check red on the target still files its one card into work', withEnv({}, (e) => {
   const check = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('broken.txt') ? 1 : 0);\n");
-  e.ok(['init', 'the goal', '--words', 'go', '--intake', 'open', '--check', `fast=${check}`]);
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
   e.ok(['tag', RELEASE, '--title', 'One', '--words', 'w']);
   e.ok(['set', 'engine.tags', RELEASE, '--words', 'the release is on']);
-  e.ok(['decide', 'every defect goes into work', '--scope', 'all', '--accepts', 'kind:defect', '--words', 'every defect goes into work']);
+  assert.equal(e.json(['list', 'decisions']).decisions.length, 0, 'the board holds no decision of its own');
   e.ok(['add', 'invoice totals', '--c', '[see] the total of an invoice adds up every line', '--area', 'a', '--tag', RELEASE, '--words', 'make it']);
   e.ok(['add', 'credit notes', '--c', '[see] a credit note lowers the total', '--area', 'b', '--tag', RELEASE, '--words', 'make it']);
   const wt1 = wtOf(e.ok(['dispatch', '1']));
@@ -98,9 +99,91 @@ test('the worker, reviewer and lead briefs tell the agent that meets a doubt to 
   const lead = e.ok(['brief', `L${openLead(libCtx(e), 'shape', null).no}`]);
   assert.equal(DOUBT_HOW, "A doubt is yours: decide it by the reading that keeps what exists, say why in one line, go on; a criterion that needs the owner's act waits on him and stops nothing else.");
   for (const [who, brief] of [['worker', worker], ['reviewer', reviewer], ['lead', lead]]) assert.ok(brief.includes(DOUBT_HOW), `the ${who} brief says how a doubt is decided`);
-  assert.match(worker, /^\d+\. A doubt is yours: .* Only what leaves this machine or cannot be undone waits for him: report that card "stuck": /m);
-  assert.doesNotMatch(worker, /Stuck, or a decision is not yours|Do not work around it/);
+  assert.match(worker, /^\d+\. A doubt is yours: .* stops nothing else\. Report that card done and name in its proof the criterion that waits on him\.$/m);
+  assert.doesNotMatch(worker, /Stuck, or a decision is not yours|Do not work around it|report that card "stuck"|"reproduced": false/);
   assert.match(worker, /^\d+\. Something outside your cards goes into `found`\. Do not fix it: it is not work, and waits on the list the owner reads at the release\. Each needs a \[run\] or \[see\] criterion\.$/m);
   assert.doesNotMatch(reviewer, /goes to Ready|waits for a yes as a task/);
   assert.match(lead, /stops nothing else\. Never yours: the goal, a protection, the intake \(not commissioned ideas\), anything leaving the machine, money, stopping the agents\.$/m);
+  assert.match(lead, /^Not yours, or you cannot decide it: minions lead L\d+ --waits --note "<what it waits for>"; it waits for the lead\. Never hand it to the owner\.$/m);
+  assert.doesNotMatch(lead, /ask the owner where his intent|pass it to the owner|write it up for the owner when it is his/);
+  assert.equal(NO_USER, 'No user reads you: a skill that says to ask one before picking a reading (such as urd) or to talk to the owner (such as ratatoskr) does not apply here; this brief decides.');
+  for (const [who, brief] of [['worker', worker], ['reviewer', reviewer], ['lead', lead]]) assert.equal(brief.split('\n')[2], NO_USER, `the ${who} brief says it has no user to talk to, right under its opening`);
+}));
+
+test('no rule lets a finding in either: under open intake and a decision that takes every defect, what agents file still waits on the list the owner reads', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--intake', 'open', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['decide', 'every defect goes into work', '--scope', 'all', '--accepts', 'kind:defect', '--words', 'every defect goes into work']);
+  e.ok(['add', 'invoice totals', '--c', '[see] the total of an invoice adds up every line', '--area', 'a', '--words', 'make it']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  commitFile(wt, 'totals.txt', 'x\n', 'totals');
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'done', proof: 'totals.txt' } }, found: [
+    { title: 'a total drops its last line', plain: PLAIN, kind: 'defect', difficulty: 'ordinary', probe: probeScript(e, 'fail.mjs', 'process.exit(1)\n'), criteria: ['[see] every line is counted'], breaks: { card: 1, quote: 'adds up every line' } },
+  ] }) });
+  e.ok(['add', 'a total changes after an edit', '--kind', 'defect', '--c', '[see] a total stays right after an edit', '--plain', PLAIN, '--by', 'w9']);
+  for (const t of ['a total drops its last line', 'a total changes after an edit']) assert.equal(titled(e, t).column, 'ideas', `${t} waits for the owner`);
+  assert.equal(e.json(['list', 'findings']).findings.length, 2);
+}));
+
+test('on a fresh board a landed card that waits for a look is reviewed with the debt at the release, not by a threshold, and an agent\'s own card gets no engine tag', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['set', 'engine.tags', RELEASE, '--words', 'the release is on']);
+  for (const [i, t] of ['one', 'two', 'three'].entries()) e.ok(['add', t, '--c', `[see] ${t} shows`, '--area', `a${i}`, '--tag', RELEASE, '--words', 'make it']);
+  for (const [n, f] of [['1', 'one.txt'], ['2', 'two.txt']]) {
+    const wt = wtOf(e.ok(['dispatch', n]));
+    commitFile(wt, f, 'x\n', f);
+    e.ok(['report', `B${n}`, '--done', 'all'], { cwd: wt });
+  }
+  assert.match(e.ok(['show', '1']), /the review of the debt, which comes at the release/);
+  assert.doesNotMatch(e.ok(['next']), /review --debt/, 'card 3 still waits in Ready: no debt review yet');
+  assert.equal(e.json(['board']).config?.['checkpoint.cards'] ?? null, null);
+  const own = e.ok(['add', 'a note on two', '--kind', 'task', '--c', '[see] it reads', '--plain', PLAIN, '--by', 'w9']);
+  assert.match(own, /is a finding/);
+  assert.deepEqual(titled(e, 'a note on two').tags, [], 'no engine tag on what an agent files');
+}));
+
+test('a one-decision agent that cannot decide closes its call as waiting for the lead: no other call is raised on it, and it names nothing it made', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['add', 'invoice totals', '--c', '[see] the total adds up', '--area', 'a', '--words', 'make it']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  inbox(e, 'B1', { cards: { 1: { state: 'stuck', note: 'which total does a credit note lower: the net or the gross one?' } } });
+  e.ok(['report', 'B1'], { cwd: wt });
+  const q = e.events().find((x) => x.do === 'question' && x.to === 'lead');
+  const lead = openLead(libCtx(e), 'stuck', q.id);
+  const both = e.run(['lead', `L${lead.no}`, '--made', 'Q1', '--waits', '--note', 'x']);
+  assert.notEqual(both.code, 0);
+  assert.match(both.all, /--waits closes a call that decided nothing; --made names what it decided: give one of them; nothing is recorded/);
+  const out = e.ok(['lead', `L${lead.no}`, '--waits', '--note', 'it asks what the owner meant by the total']);
+  assert.match(out, new RegExp(`^L${lead.no} closed: it waits for the lead, and no other call is raised on it until something new comes · it asks what the owner meant by the total$`, 'm'));
+  const closed = e.events().find((x) => x.do === 'lead.close' && x.lead === lead.id);
+  assert.deepEqual(closed.outcome, { waits: true });
+  const b = libCtx(e).board();
+  assert.equal(stuckDue(b, b.questions.get(q.id)), false, 'the stuck question gets no second call');
+}));
+
+test('a card that stopped twice on the same question is freed when the lead gives it new criteria, not only by the owner\'s word', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['add', 'invoice totals', '--c', '[see] the total adds up', '--area', 'a', '--words', 'make it']);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  for (const n of [1, 2]) {
+    inbox(e, 'B1', { cards: { 1: { state: 'stuck', note: 'which total does a credit note lower: the net or the gross one?' } } });
+    e.ok(['report', 'B1'], { cwd: wt });
+    e.ok(['answer', `Q${n}`, 'the net one']);
+  }
+  const held = e.json(['health', 'waits']).items.find((x) => x.kind === 'stopped');
+  assert.match(held.text, /^card 1 stopped 2 times on a question \(Q1 Q2\) and stays out of work until the owner speaks about it or its criteria or why change .* → minions edit 1 --add-c "<what the stops lacked>"$/);
+  assert.doesNotMatch(e.ok(['show', '1']), /only his answer|the owner's answer:/);
+  assert.match(e.ok(['next']), /^\d+\. B1 waits for something new on card 1: it stopped on the same question again \(Q1 Q2\), and it waits until the owner speaks about it or its criteria or why change; its worker continues in the same checkout once it comes → minions edit 1 --add-c "<what the stops lacked>"$/m);
+  e.ok(['edit', '1', '--add-c', '[see] a credit note lowers the net total']);
+  assert.ok(!e.json(['health', 'waits']).items.some((x) => x.kind === 'stopped'), 'the new criterion frees it');
+  assert.doesNotMatch(e.ok(['next']), /stopped on the same question again/, 'its batch goes on');
+}));
+
+test('a defect no command shows goes to a worker, who works it by its criteria, and no call or wait asks for its fault to be shown', withEnv({}, (e) => {
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  e.ok(['add', 'a total drops its last line', '--kind', 'defect', '--c', '[see] every line is counted', '--area', 'a', '--plain', PLAIN, '--words', 'fix it']);
+  assert.equal(titled(e, 'a total drops its last line').column, 'ready');
+  assert.ok(!e.json(['health', 'waits']).items.some((x) => /fault to be shown|show its fault/.test(x.text)));
+  assert.doesNotMatch(e.ok(['next']), /show its fault|fault to be shown/);
+  const wt = wtOf(e.ok(['dispatch', '1']));
+  assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /A defect no command shows: work it by its criteria, and say in the proof what you tried\./);
 }));
