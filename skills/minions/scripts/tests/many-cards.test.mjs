@@ -82,6 +82,7 @@ function standIns(e) {
     if (args[1] === '--debt' && findings.length) {
       const filed = e.json(['list', 'cards']).cards.find((c) => c.title === findings[0].title);
       foundIn.set(Number(filed.no), FOUND_BY_DEBT_REVIEW);
+      e.ok(['accept', String(filed.no), '--words', 'fix it first']);
     }
   }
 

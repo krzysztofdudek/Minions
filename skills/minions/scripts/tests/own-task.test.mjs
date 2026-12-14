@@ -118,6 +118,7 @@ test('a found entry carries for, needs, result and on; a takeover refuses what n
   assert.match(e.ok(['show', '4']), /^result: show/m);
   e.ok(['add', '--tag', 'feature:work', 'rename the endpoint', '--area', 'import', '--c', '[see] ok', '--words', 'w']);
   assert.match(e.ok(['next']), /dispatch 5$/m);
+  e.ok(['accept', '3', '4', '--words', 'take them']);
   e.ok(['reach', 'test-vm']);
   e.ok(['dispatch', '3']);
   e.ok(['reach', '--drop', 'test-vm']);

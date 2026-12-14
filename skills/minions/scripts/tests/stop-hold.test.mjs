@@ -28,16 +28,16 @@ const rounds = async (e, n) => {
   }
 };
 
-test('a card whose worker stopped twice on a question gets no third worker, whatever the lead answers, and shows it waits for the owner on that question', withEnv({}, async (e) => {
+test('a card whose worker stopped twice on a question gets no third worker, whatever the lead answers, and shows it waits for something new on it: the owner\'s word or a change of its criteria', withEnv({}, async (e) => {
   setup(e, { worker: ASKS });
   e.ok(['add', '--tag', 'feature:work', 'the menu', '--c', 'works', '--area', 'ui', '--words', 'w']);
   await rounds(e, 4);
   assert.equal(workers(e), 2, 'the second stop holds the card');
   assert.equal(of(e, 'question').length, 2);
-  assert.match(e.ok(['next']), /^\d+\. B1 waits for the owner's answer: card 1 stopped on the same question again \(Q1 Q2\); its worker continues in the same checkout after he answers, and nobody has asked him yet → minions ask .* --blocks 1$/m);
-  assert.match(e.ok(['show', '1']), /the owner's answer: card 1 stopped on the same question again \(Q1 Q2\)/);
+  assert.match(e.ok(['next']), /^\d+\. B1 waits for something new on card 1: it stopped on the same question again \(Q1 Q2\), and it waits until the owner speaks about it or its criteria or why change; its worker continues in the same checkout once it comes → minions edit 1 --add-c "<what the stops lacked>"$/m);
+  assert.match(e.ok(['show', '1']), /^held by: nobody since \S+: it waits for something new on card 1: it stopped on the same question again \(Q1 Q2\), and it stays out of work until the owner speaks about it or its criteria or why change$/m);
   const [w] = e.json(['health', 'waits']).items.filter((x) => x.kind === 'stopped');
-  assert.match(w.text, /^card 1 stopped 2 times on a question \(Q1 Q2\) and stays out of work until the owner answers .* → minions ask "<one question>\?" .* --blocks 1$/);
+  assert.match(w.text, /^card 1 stopped 2 times on a question \(Q1 Q2\): it stays out of work until the owner speaks about it or its criteria or why change, and has waited for .* → minions edit 1 --add-c "<what the stops lacked>"$/);
   e.ok(['decide', 'any proof counts', '--scope', 'worker', '--scope', 'area:ui']);
   await rounds(e, 2);
   assert.equal(workers(e), 2, 'a rule of the lead does not free it');

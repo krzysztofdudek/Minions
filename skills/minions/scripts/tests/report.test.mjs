@@ -26,7 +26,8 @@ test('report from stdin files found cards with probes, copies exhibits, keeps no
     notes: { ui: 'pages live in shots/' },
   });
   const out = e.ok(['report', 'B1', '-'], { cwd: wt, input });
-  assert.match(out, /filed 2 ready \(defect from B1\) · 3 ideas/);
+  assert.match(out, /filed 2 ideas \(waits for the owner: minions accept 2 --words "…"\) · 3 ideas/);
+  assert.deepEqual(e.json(['list', 'findings']).findings.map((c) => c.no), [2, 3]);
   assert.match(out, /P1 registered: red now/);
   assert.match(out, /B1 landed at/);
   assert.ok(fs.existsSync(path.join(e.dir, '.minions', 'local', 'exhibits', '1', 'pin.png')));

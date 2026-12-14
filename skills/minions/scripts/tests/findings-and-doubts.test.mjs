@@ -170,7 +170,7 @@ test('a card that stopped twice on the same question is freed when the lead give
     e.ok(['answer', `Q${n}`, 'the net one']);
   }
   const held = e.json(['health', 'waits']).items.find((x) => x.kind === 'stopped');
-  assert.match(held.text, /^card 1 stopped 2 times on a question \(Q1 Q2\) and stays out of work until the owner speaks about it or its criteria or why change .* → minions edit 1 --add-c "<what the stops lacked>"$/);
+  assert.match(held.text, /^card 1 stopped 2 times on a question \(Q1 Q2\): it stays out of work until the owner speaks about it or its criteria or why change, and has waited for .* → minions edit 1 --add-c "<what the stops lacked>"$/);
   assert.doesNotMatch(e.ok(['show', '1']), /only his answer|the owner's answer:/);
   assert.match(e.ok(['next']), /^\d+\. B1 waits for something new on card 1: it stopped on the same question again \(Q1 Q2\), and it waits until the owner speaks about it or its criteria or why change; its worker continues in the same checkout once it comes → minions edit 1 --add-c "<what the stops lacked>"$/m);
   e.ok(['edit', '1', '--add-c', '[see] a credit note lowers the net total']);

@@ -116,7 +116,7 @@ test('a defect its worker could not reproduce, alone in a batch with committed w
   assert.equal(e.json(['show', '1']).column, 'doing');
 }));
 
-test('after the lead answers about a defect its worker could not reproduce, the next report that still cannot reproduce it lands the batch\'s work and sends the card to Ready for a probe, with no new question', withEnv({}, (e) => {
+test('after the lead answers about a defect its worker could not reproduce, the next report that still cannot reproduce it lands the batch\'s work and sends the card to Ready, where the next batch works it by its criteria, with no new question', withEnv({}, (e) => {
   const check = script(e, 'check.mjs', 'process.exit(0)\n');
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
   e.ok(['add', 'the menu jumps', '--kind', 'defect', '--probe', 'node -e "process.exit(1)"', '--area', 'ui', '--words', 'w']);
@@ -126,14 +126,14 @@ test('after the lead answers about a defect its worker could not reproduce, the 
   e.ok(['report', 'B1', '-'], { cwd: wt, input: stuck('land this batch with card 1 still open?') });
   e.ok(['answer', 'Q1', 'Land this batch now, with card 1 still open']);
   const out = e.ok(['report', 'B1', '-'], { cwd: wt, input: stuck('landing as the lead ruled; the fault is still not reproduced') });
-  assert.match(out, /^card 1 back in Ready, still unreproduced after the answer to Q1: it waits there for a probe that shows its fault, and B1's committed work goes on without it$/m);
+  assert.match(out, /^card 1 back in Ready, still unreproduced after the answer to Q1: the next batch works it by its criteria, and B1's committed work goes on without it$/m);
   assert.match(out, /B1 landed at /);
   assert.doesNotMatch(out, /waits in B1 on a question|still fails|back to you/);
   assert.equal(fs.readFileSync(path.join(e.dir, 'work.txt'), 'utf8'), 'the fix\n');
   assert.equal(e.json(['show', 'B1']).state, 'landed');
   assert.doesNotMatch(e.ok(['list', 'questions']), /^Q2 /m);
   assert.notEqual(e.json(['show', '1']).column, 'done');
-  assert.match(e.run(['dispatch', '1']).err, /card 1 is a defect its worker could not reproduce \(B1\): it is not given to a worker again until a probe that shows its fault is added/);
+  assert.match(e.ok(['dispatch', '1']), /^B2 open: /m, 'a defect its worker could not reproduce is worked again by its criteria');
 }));
 
 test('a worker that stopped on a question without marking its defect unreproduced: once the answer rules to land the work with the card back in Ready, its next report that still cannot reproduce the card lands the batch, and no new batch is opened for the card', withEnv({}, (e) => {
@@ -146,14 +146,14 @@ test('a worker that stopped on a question without marking its defect unreproduce
   assert.match(first, /^card 1 waits in B1 on a question to the lead/m);
   e.ok(['answer', 'Q1', 'Land this batch now, with card 1 back in Ready']);
   const out = e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'stuck', note: 'landed as the lead ruled; the fault is still not reproduced', reproduced: false } } }) });
-  assert.match(out, /^card 1 back in Ready, still unreproduced after the answer to Q1: it waits there for a probe that shows its fault, and B1's committed work goes on without it$/m);
+  assert.match(out, /^card 1 back in Ready, still unreproduced after the answer to Q1: the next batch works it by its criteria, and B1's committed work goes on without it$/m);
   assert.match(out, /B1 landed at /);
   assert.equal(fs.readFileSync(path.join(e.dir, 'work.txt'), 'utf8'), 'the fix\n');
   assert.equal(e.json(['show', 'B1']).state, 'landed');
   assert.equal(of(e, 'batch.open').length, 1);
   assert.doesNotMatch(e.ok(['list', 'questions']), /^Q2 /m);
   assert.notEqual(e.json(['show', '1']).column, 'done');
-  assert.match(e.run(['dispatch', '1']).err, /card 1 is a defect its worker could not reproduce \(B1\): it is not given to a worker again until a probe that shows its fault is added/);
+  assert.match(e.ok(['dispatch', '1']), /^B2 open: /m, 'a defect its worker could not reproduce is worked again by its criteria');
 }));
 
 test('a card ruled to land with its batch is given to no new batch while that batch has not landed, even once a newer probe would let a worker take it', withEnv({}, (e) => {

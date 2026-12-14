@@ -9,7 +9,6 @@ const PAGE = (file) => fileURLToPath(new URL(`../page/${file}`, import.meta.url)
 const LEAD = { env: { MINIONS_BY: 'lead' } };
 const LINE_TAKEN = 'Wziąłem błąd w pierwszej karcie do Gotowych, bo dotyczy pracy, którą zleciłeś.';
 const LINE_PUT = 'Odłożyłem pomysł o wyszukiwarce na później.';
-const LINE_UNSHOWN = 'Wziąłem do realizacji błąd, którego żadne polecenie nie pokaże, bo dotyczy pracy, którą zleciłeś.';
 const LABEL = "the lead's intake of the last day";
 
 function setUp(e) {
@@ -101,12 +100,12 @@ test('a line that holds no words is refused, and a day with no intake by the lea
   assert.equal(e.json(['board']).intake, null);
 }));
 
-test('a defect no command can show, taken into work by the lead, keeps the sentence he wrote for it', withEnv({}, (e) => {
+test('a defect no command can show, filed with the owner\'s words, goes to Ready as he filed it, and the lead has nothing to take in or write for it', withEnv({}, (e) => {
   setUp(e);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['add', 'the search box jumps', '--kind', 'defect', '--tag', 'feature:work', '--c', '[see] the search box stays on its row', '--area', 'a', '--words', 'w']);
-  e.ok(['accept', '4', '--note', 'no command shows the fault', '--line', LINE_UNSHOWN], LEAD);
-  assert.deepEqual(e.json(['board']).intake.lines, [{ text: LINE_UNSHOWN, cards: [4] }]);
+  assert.equal(e.json(['show', '4']).column, 'ready');
+  assert.equal(e.json(['board']).intake, null);
 }));
 
 test('the board page draws the day line with its sentences and, for each card that still stands, what to tell an agent to undo it', withEnv({ git: false }, (e) => {

@@ -18,7 +18,8 @@ function refused(e, args, opts, who) {
   const r = e.run(args, opts);
   assert.equal(r.code, 1, r.all);
   assert.match(r.err, new RegExp(`is the owner's: this call comes from ${who}, an agent of this board, .*; nothing is recorded$`, 'm'));
-  assert.match(r.err, /^do: ask him: .* ask "<one question>\?" /m);
+  assert.match(r.err, /^do: go on with everything else; name what needs this act of his as waiting on him in what you hand in, and it stops nothing else\. /m);
+  assert.doesNotMatch(r.err, /ask him|minions ask/);
   assert.doesNotMatch(r.err, /the owner's exact words/);
   assert.equal(e.events().length, before, 'nothing is recorded');
 }

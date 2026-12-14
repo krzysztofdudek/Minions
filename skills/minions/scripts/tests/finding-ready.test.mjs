@@ -96,17 +96,17 @@ test('a found entry or a review finding is filed as a task or a defect unless it
   assert.ok(checksOf(e, 'check wobbly is flaky').some((by) => ['run', 'see'].includes(by)), 'the engine gives its card a criterion');
 }));
 
-test('a card the engine or an agent files carries the engine tag of the cards it came from, and with none behind it the one engine tag of the board; two engine tags give it none', withEnv({}, (e) => {
+test('a card an agent files carries no engine tag, whatever cards it came from; the card the tool files for a flaky check carries the board\'s one engine tag', withEnv({}, (e) => {
   shop(e);
   e.ok(['tag', 'feature:till', '--parent', 'epic:shop', ...words]);
   e.ok(['edit', '3', '--tag', 'feature:till', ...words]);
   const r = reportFound(e, [{ beyond: true, plain: PLAIN, title: 'a till opens by itself', why: 'w', criteria: ['[see] the till stays shut'] }]);
   e.ok(['report', 'B1', '-'], { cwd: r.wt, input: JSON.stringify(r.data) });
-  assert.deepEqual(titled(e, 'a till opens by itself').tags, ['feature:till'], 'it carries the engine tag of the batch\'s card, not the board\'s one tag beside it');
+  assert.deepEqual(titled(e, 'a till opens by itself').tags, [], 'a finding carries no engine tag of the batch\'s card');
 
   owner(e, ['add', 'untagged work', '--from', '2', '--c', '[see] done', '--plain', 'Work.']);
   e.ok(['add', 'a follow-up of untagged work', '--from', String(titled(e, 'untagged work').no), '--c', '[see] done', '--plain', PLAIN, '--by', 'V9']);
-  assert.deepEqual(titled(e, 'a follow-up of untagged work').tags, ['epic:shop'], 'with no tagged card behind it, it carries the board\'s one engine tag');
+  assert.deepEqual(titled(e, 'a follow-up of untagged work').tags, [], 'nor the board\'s one engine tag');
 
   const counter = path.join(e.base, 'count.txt');
   const flaky = script(e, 'flaky.mjs', `import fs from 'node:fs';\nconst f = ${JSON.stringify(counter)};\nconst n = fs.existsSync(f) ? Number(fs.readFileSync(f, 'utf8')) : 0;\nfs.writeFileSync(f, String(n + 1));\nprocess.exit(n % 2 === 0 ? 1 : 0);\n`);
@@ -118,10 +118,10 @@ test('a card the engine or an agent files carries the engine tag of the cards it
   e.ok(['tag', 'epic:post', '--title', 'Post', ...words]);
   e.ok(['set', 'engine.tags', 'epic:shop epic:post', ...words]);
   e.ok(['add', 'another follow-up of untagged work', '--from', String(titled(e, 'untagged work').no), '--c', '[see] done', '--plain', PLAIN, '--by', 'V9']);
-  assert.deepEqual(titled(e, 'another follow-up of untagged work').tags, [], 'two engine tags leave the choice to the lead');
+  assert.deepEqual(titled(e, 'another follow-up of untagged work').tags, []);
 }));
 
-test('accepting a filed finding with the owner\'s words, or by the lead under a criterion it breaks, takes it into Ready with no further command', withEnv({}, (e) => {
+test('accepting a filed finding with the owner\'s words takes it into Ready with no further command, and the lead\'s accept of one is refused', withEnv({}, (e) => {
   shop(e);
   const r = reportFound(e, [
     { beyond: true, plain: PLAIN, title: 'a receipt shows the shop name', why: 'w', criteria: ['[see] the receipt shows the shop name'] },
@@ -138,11 +138,17 @@ test('accepting a filed finding with the owner\'s words, or by the lead under a 
 
   assert.match(owner(e, ['accept', String(beyond)]), new RegExp(`^accepted ${beyond}: ready`, 'm'));
   assert.match(owner(e, ['accept', String(argues)]), new RegExp(`^accepted ${argues}: ready`, 'm'), 'his yes on a finding that argues with a text takes it in');
-  assert.match(e.ok(['accept', String(defect), '--under', '2.1', '--note', 'a buyer meets it', '--line', 'Wzięte.']), new RegExp(`^accepted ${defect}: ready`, 'm'));
-  assert.match(e.ok(['accept', String(lead), '--note', 'a buyer meets it', '--line', 'Wzięte.']), new RegExp(`^accepted ${lead}: ready`, 'm'));
+  for (const n of [defect, lead]) {
+    const refused = e.run(['accept', String(n), '--note', 'a buyer meets it', '--line', 'Wzięte.', ...(n === defect ? ['--under', '2.1'] : [])]);
+    assert.equal(refused.code, 1);
+    assert.match(refused.all, new RegExp(`card ${n} is a finding an agent filed: .*only the owner's words take it in; nothing is recorded`));
+    assert.equal(column(e, n), 'ideas');
+  }
+  assert.match(owner(e, ['accept', String(defect), '--under', '2.1']), new RegExp(`^accepted ${defect}: ready`, 'm'));
+  assert.match(owner(e, ['accept', String(lead)]), new RegExp(`^accepted ${lead}: ready`, 'm'));
   for (const n of [beyond, argues, defect, lead]) {
     assert.equal(column(e, n), 'ready');
-    assert.deepEqual(e.json(['show', String(n)]).tags, ['epic:shop']);
+    assert.deepEqual(e.json(['show', String(n)]).tags, []);
   }
   assert.match(e.ok(['next']), /4 ready/);
   assert.equal(e.run(['accept', String(argues), '--note', 'x', '--line', 'y']).code, 1, 'nothing is left to take in');
