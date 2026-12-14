@@ -1,5 +1,5 @@
 import { treeIndex, homeOf, grown, agentCards, runCards, wentRed, proofKind, notMet } from './tree.mjs';
-import { changeCards, changeAgreed, changeParts, nobodyBuilds, REQUIREMENT_PARTS } from './state.mjs';
+import { changeCards, changeAgreed, changeParts, nobodyBuilds, REQUIREMENT_PARTS, byRank } from './state.mjs';
 import { orderedJson, orderedOf } from './ordered.mjs';
 import { pidAlive } from './util.mjs';
 import { handedOut, holderName } from './moves.mjs';
@@ -139,12 +139,13 @@ export function wallJson(b, { waiting = [] } = {}) {
   const grew = grewRows(b, keysOf);
   for (const rows of Object.values(grew)) for (const r of rows) named.add(b.find('card', r.no)?.id);
   for (const p of Object.values(places)) for (const k of ['faults', 'ready', 'history']) for (const no of p[k]) named.add(b.find('card', no)?.id);
+  for (const p of Object.values(places)) p.ready.sort((x, y) => byRank(b.find('card', x), b.find('card', y)));
   const cards = {};
   for (const id of named) {
     const c = b.cards.get(id);
     if (!c) continue;
     const h = homeOf(b, c);
-    cards[c.no] = { title: c.title, plain: c.plain ?? null, kind: c.kind, column: b.column(c), by: c.by, at: c.at, grown: grown(b, c), from: b.cameFrom(c).map((x) => x.no), to: b.ledTo(c).map((x) => x.no), home: h ? { top: b.cards.get(h.top).no, sub: h.sub ? b.cards.get(h.sub).no : null, by: h.by } : null };
+    cards[c.no] = { title: c.title, plain: c.plain ?? null, priority: c.priority ?? null, window: c.window ?? null, kind: c.kind, column: b.column(c), by: c.by, at: c.at, grown: grown(b, c), from: b.cameFrom(c).map((x) => x.no), to: b.ledTo(c).map((x) => x.no), home: h ? { top: b.cards.get(h.top).no, sub: h.sub ? b.cards.get(h.sub).no : null, by: h.by } : null };
     if (c.kind === 'requirement') {
       const { no, ...proof } = proofs.get(id) ?? proofRow(b, c);
       Object.assign(cards[c.no], { why: c.why ?? null, proof, criteria: (c.criteria ?? []).map((x) => criterionText(x)), sources: (c.quotes ?? []).map((q) => ({ ref: q.ref, lines: q.lines?.length ? linesText(q.lines) : null })), ordered: orderedJson(b, c), notMet: notMet(b, c), way: textsOnTheWay(b, c, way, builds) });
