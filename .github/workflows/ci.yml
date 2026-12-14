@@ -9,9 +9,13 @@ on:
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: false
+# A push to next runs the commands inside the test process; every other run starts a process for each command, the release run on main
+# included. The empty value is written last: an empty string is false in an expression, so a check of it first would always give 1.
+env:
+  MINIONS_TEST_PROCESSES: ${{ (github.event_name != 'push' || github.ref != 'refs/heads/next') && '1' || '' }}
 jobs:
   # Each job writes the JUnit report of its tests into test-results/ and keeps it as an artifact whose name starts with junit-: scripts/fetch-junit.mjs
-  # fetches the reports of a commit's run. Node writes a report only into a folder that exists, so each job makes that folder first.
+  # fetches the reports of a commit's run on main. Node writes a report only into a folder that exists, so each job makes that folder first.
   # Linux runs the tests in the dev container through scripts/test.sh, as on a developer's machine: its browser tests need the Playwright and Chromium the dev container installs.
   dev-container:
     name: test (ubuntu-latest, dev container)
@@ -27,13 +31,9 @@ jobs:
           files=()
           while IFS= read -r -d '' f; do files+=("$f"); done < <(git ls-files -z -- '*.test.mjs' ':(exclude)skills/minions/scripts/tests/state-worker.test.mjs')
           scripts/test.sh --test-concurrency="$(node -p 'os.availableParallelism()')" --test-timeout=900000 --test-reporter=tap --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-results/junit-suite.xml "${files[@]}"
-        env:
-          MINIONS_TEST_PROCESSES: 1
       # The state tests time each answer against 200 ms: they run alone, after the other test files, as on the other runners.
       - if: ${{ !cancelled() }}
         run: scripts/test.sh --test-concurrency=1 --test-timeout=900000 --test-reporter=tap --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-results/junit-state.xml skills/minions/scripts/tests/state-worker.test.mjs
-        env:
-          MINIONS_TEST_PROCESSES: 1
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
@@ -67,8 +67,6 @@ jobs:
           while IFS= read -r -d '' f; do files+=("$f"); done < <(git ls-files -z -- '*.test.mjs' ':(exclude)skills/minions/scripts/tests/state-worker.test.mjs')
           node --test --test-concurrency="$(node -p 'os.availableParallelism()')" --test-timeout=900000 --test-shard=${{ matrix.on.shard }} --test-reporter=tap --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-results/junit-shard.xml "${files[@]}"
         shell: bash
-        env:
-          MINIONS_TEST_PROCESSES: 1
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
@@ -94,8 +92,6 @@ jobs:
         shell: bash
       - run: node --test --test-concurrency=1 --test-timeout=900000 --test-reporter=tap --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-results/junit-state.xml skills/minions/scripts/tests/state-worker.test.mjs
         shell: bash
-        env:
-          MINIONS_TEST_PROCESSES: 1
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
