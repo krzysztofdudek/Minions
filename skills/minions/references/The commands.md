@@ -1106,15 +1106,23 @@ His words. He looked at a protection change and it is fine. The flag clears. On 
 
 #### `gate`
 
-Console. Checks release readiness: open cards, requirements, debt, every check and the standing probes at the tip, ticks and questions, and commits on the target that no card brought since the rule that work stands under a requirement took hold (`not integrated`, with the `land --here <card> --since <commit>` that adopts them). A check with no run at the tip runs then. It ends with `ready` or `not ready: <reasons>`, and exits 0 or 1.
+Console; `--over` his words. Checks release readiness: open cards, requirements, debt, every check and the standing probes at the tip, ticks and questions, and commits on the target that no card brought since the rule that work stands under a requirement took hold (`not integrated`, with the `land --here <card> --since <commit>` that adopts them). A check with no run at the tip runs then. It ends with `ready` or `not ready: <reasons>`, and exits 0 or 1.
 
-`minions gate [--tag <t>]`
+Since the rule took hold it also holds the release for what would ship with no text in force behind it, counting only landings made after the rule took hold:
+- a card landed with no requirement behind it, not released yet (`home <card> <requirement>` backs it);
+- a change partly landed: some of its cards are in the product and its text is not in force yet. They stand as one item for him, each change with the cards of it already in the product; the ways out are to finish it, to narrow its text to what landed, to revert what landed, or his words release over it (`--over`), after which the earlier text stays in force with its mark `being changed, k of n` and the note of `release` lists the landed parts;
+- an entry of the lists of `outside` opened by a landing after the rule took hold, with its two ways out. Older entries show in one line with their trend (now, at the last release, when the rule took hold) and hold nothing.
+
+It also names, holding nothing, what does not pair up in the release note: a card's line with no change in force behind it, and a change in force with no line.
+
+`minions gate [--tag <t>] [--over --words "…"]`
 
 - `--tag <t>`: checks only the release of that tag. A question put off until that tag is listed as waiting after the release and does not hold it.
+- `--over`: his words release over every change partly landed as the gate shows it now, as one item. A card of one of them that lands after his words holds the release again, and so does every one after the next release.
 
 #### `release`
 
-Console; `--write` his words. Prints the version's changelog section from the cards that have a changelog line and went out with no other version, with what `CHANGELOG.md` already holds under `Unreleased`. Without `--write` it writes nothing, so the lines can be mended on their cards first.
+Console; `--write` his words. Prints the version's changelog section from the cards that have a changelog line and went out with no other version, with what `CHANGELOG.md` already holds under `Unreleased`. Below it, the release note: the changes that came into force since the last release, each with its cards' lines under it (a line that went out with an earlier version says so), then the changes partly landed that his words released over, with the lines of their landed parts; and what does not pair up, as the gate names it. Without `--write` it writes nothing, so the lines can be mended on their cards first.
 
 `minions release <version> [--date <yyyy-mm-dd>] [--repo <name>] [--batch <B>] [--write --words "…"]`
 
