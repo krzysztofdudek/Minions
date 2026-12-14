@@ -146,21 +146,37 @@ function headerNo(text) {
   return m ? Number(m[1]) : null;
 }
 
+function headerBoard(text) {
+  const head = String(text).match(/^---\n((?:.*\n)*?)---\n/);
+  const m = head && head[1].match(/^board:[ \t]*(.+?)[ \t]*$/m);
+  return m ? m[1] : null;
+}
+
 export function cmdExport(ctx) {
   const dir = dirArg(ctx, 'export');
   const b = ctx.board();
   if (fs.existsSync(dir) && !fs.statSync(dir).isDirectory()) throw new Refusal(`${dir} is a file, not a folder; ${NONE}`, ctx.retry());
-  fs.mkdirSync(dir, { recursive: true });
   const cards = treeCards(b);
   const names = new Map(cards.map((c) => [fileName(c), c]));
   const byNo = new Map(cards.map((c) => [c.no, c]));
+  const open = openCards(b);
+  const held = new Set([...cards, ...open].map((c) => c.id));
+  const sub = path.join(dir, CARDS_DIR);
+  const opened = new Map(open.map((c) => [fileName(c), c]));
+  const mine = (text) => headerBoard(text) == null || headerBoard(text) === b.loop;
+  const taken = [...[...names.keys()].map((n) => path.join(dir, n)), ...[...opened.keys()].map((n) => path.join(sub, n))]
+    .filter((file) => fs.existsSync(file) && !mine(fs.readFileSync(file, 'utf8')));
+  if (taken.length) throw new Refusal(`the folder holds files of another board under the names this save writes: ${taken.map((f) => path.relative(dir, f)).join(', ')}; a save never changes another board's files, so ${NONE}`, `do: save into a fresh folder: ${ctx.m} requirements export <folder>`);
+  fs.mkdirSync(dir, { recursive: true });
   let written = 0;
   let same = 0;
   const removed = [];
   const fresh = [];
   for (const f of mdFiles(dir)) {
     if (names.has(f)) continue;
-    const no = headerNo(fs.readFileSync(path.join(dir, f), 'utf8'));
+    const text = fs.readFileSync(path.join(dir, f), 'utf8');
+    if (!mine(text)) continue;
+    const no = headerNo(text);
     if (no == null) {
       fresh.push(f);
       continue;
@@ -180,14 +196,11 @@ export function cmdExport(ctx) {
     fs.writeFileSync(file, text);
     written++;
   }
-  const open = openCards(b);
-  const held = new Set([...cards, ...open].map((c) => c.id));
-  const sub = path.join(dir, CARDS_DIR);
-  const opened = new Map(open.map((c) => [fileName(c), c]));
   for (const f of mdFiles(sub)) {
     if (opened.has(f)) continue;
-    const no = headerNo(fs.readFileSync(path.join(sub, f), 'utf8'));
-    if (no == null || !b.find('card', no)) continue;
+    const text = fs.readFileSync(path.join(sub, f), 'utf8');
+    const no = headerNo(text);
+    if (no == null || !b.find('card', no) || !mine(text)) continue;
     fs.rmSync(path.join(sub, f));
     removed.push(`${CARDS_DIR}/${f}`);
   }
