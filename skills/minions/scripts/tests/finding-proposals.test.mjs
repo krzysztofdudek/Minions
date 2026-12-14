@@ -26,7 +26,7 @@ function landedUnderRequirement(e) {
   return e.ok(['review', '--debt']);
 }
 
-const finding = (more) => ({ plain: PLAIN, title: 'long invoices drop their last line', why: 'twelve lines or more', blocks: false, about: 2, kind: 'defect', ...more });
+const finding = (more) => ({ plain: PLAIN, title: 'long invoices drop their last line', why: 'twelve lines or more', blocks: false, about: 2, kind: 'defect', done: ['[see] every line is counted'], ...more });
 const asked = (e) => e.json(['owner']);
 const waitingNos = (o) => o.waiting.flatMap((x) => x.cards ?? []);
 const leadNos = (o) => o.to_write_up.flatMap((x) => x.cards ?? []);
@@ -53,7 +53,7 @@ test('a reviewer\'s finding that names what it breaks, with a probe that fails n
 test('a beyond finding becomes a proposed requirement under its branch, counted there, and starts no work and no question', withEnv({}, (e) => {
   const d = landedUnderRequirement(e);
   const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
-  inbox(e, 'V1', { covered: 'all', findings: [finding({ title: 'invoices could be sent by post', beyond: true, kind: 'defect', probe: fail })] });
+  inbox(e, 'V1', { covered: 'all', findings: [finding({ title: 'invoices could be sent by post', beyond: true, kind: 'requirement', probe: fail })] });
   const out = e.ok(['verdict', 'V1', '--code', codeOf(d)]);
   assert.match(out, /^3 proposed as a requirement under requirement 1 \(1 proposal there\): no work and no question by itself$/m);
   const three = e.json(['show', '3']);
@@ -82,12 +82,12 @@ test('a worker\'s found entry follows the same rule: named with a failing probe 
   const wt = wtOf(e.ok(['dispatch', '3']));
   const brief = e.ok(['brief', 'B2'], { cwd: wt });
   assert.doesNotMatch(brief, /straight to Ready/);
-  assert.match(brief, /^4\. Something outside your cards goes into `found`\. Do not fix it\. One that quotes what it "breaks", with a `probe` command that exits 1, goes to Ready; one "beyond" what is written, or that "argues" it is wrong, is a proposed requirement, never work; anything else waits for the lead\.$/m);
+  assert.match(brief, /^4\. Something outside your cards goes into `found`\. Do not fix it\. One that quotes what it "breaks", with a `probe` command that exits 1, goes to Ready; one "beyond" what is written, or that "argues" it is wrong, is a task \(or the "kind" you name\) that waits for a yes, never work by itself; anything else waits for the lead\. Each says how its fix is checked: "criteria" with a \[run\] or \[see\] line \(a failing probe does for one that breaks\)\.$/m);
   commitFile(wt, 'card-3.txt', 'x\n', '3: work');
   const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   const out = e.ok(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards: { 3: 'done' }, found: [
     { title: 'a credit note on a paid invoice is lost', plain: PLAIN, kind: 'defect', probe: fail, breaks: { card: 3, quote: 'a credit note lowers the total' } },
-    { title: 'credit notes could be printed', plain: PLAIN, kind: 'defect', beyond: true },
+    { criteria: ['[see] it is settled'], title: 'credit notes could be printed', plain: PLAIN, kind: 'requirement', beyond: true },
   ] }) });
   assert.match(out, /^4 proposed as a requirement under requirement 1 \(1 proposal there\): no work and no question by itself$/m);
   assert.match(out, /^filed 5 ready \(defect from B2\)$/m);
@@ -104,7 +104,7 @@ test('a finding that argues with a written requirement is a proposal to change i
   const r = e.run(['verdict', 'V1', '--code', codeOf(d)]);
   assert.notEqual(r.code, 0);
   assert.match(r.all, /it says both what it breaks and what it argues with: give one/);
-  inbox(e, 'V1', { covered: 'all', findings: [finding({ title: 'a total should leave out the tax', argues: { requirement: 1, quote: 'its total is the sum of its lines' } })] });
+  inbox(e, 'V1', { covered: 'all', findings: [finding({ title: 'a total should leave out the tax', argues: { requirement: 1, quote: 'its total is the sum of its lines' }, kind: 'requirement' })] });
   assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /^3 proposed as a requirement under requirement 1 \(1 proposal there\)/m);
   const three = e.json(['show', '3']);
   assert.equal(three.kind, 'requirement');
@@ -140,15 +140,15 @@ test('a proposal reaches the owner only when ordered work cannot finish without 
   const filedNo = (out) => Number(out.match(/^(\d+) proposed as a requirement/m)[1]);
   const item = (no) => asked(e).waiting.find((x) => (x.cards ?? []).includes(no));
 
-  const no = filedNo(round([finding({ title: 'invoices could be sent by post', beyond: true })]));
+  const no = filedNo(round([finding({ title: 'invoices could be sent by post', beyond: true, kind: 'requirement' })]));
   assert.equal(item(no), undefined, 'once: it stays on its branch');
-  assert.match(round([finding({ title: 'Invoices could be sent by post!', beyond: true })]), new RegExp(`it came back, added to proposal ${no} \\(2 times\\)`));
+  assert.match(round([finding({ title: 'Invoices could be sent by post!', beyond: true, kind: 'requirement' })]), new RegExp(`it came back, added to proposal ${no} \\(2 times\\)`));
   assert.equal(item(no), undefined, 'twice: it still stays');
-  assert.match(round([finding({ title: 'invoices could be sent by post', beyond: true })]), new RegExp(`proposal ${no} goes to the owner, since it came back 3 times`));
+  assert.match(round([finding({ title: 'invoices could be sent by post', beyond: true, kind: 'requirement' })]), new RegExp(`proposal ${no} goes to the owner, since it came back 3 times`));
   assert.match(item(no).line, new RegExp(`^${no} · proposal, since it came back 3 times · `), 'the third time it reaches him');
   assert.match(e.ok(['show', String(no)]), /^proposal: a finding proposed it, and it came back 3 times; it waits on the owner, since it came back 3 times$/m);
 
-  const against = filedNo(round([finding({ title: 'a fee on top of the lines', argues: { owner: 'D1', quote: 'nikt nie płaci więcej' } })]));
+  const against = filedNo(round([finding({ title: 'a fee on top of the lines', argues: { owner: 'D1', quote: 'nikt nie płaci więcej' }, kind: 'requirement' })]));
   assert.match(item(against).line, /proposal, since it goes against your words in D1/);
   assert.ok(item(against).told.includes('It goes against what you said: "nikt nie płaci więcej niż wynika z pozycji".'), 'his own words, not the label of his rule');
   assert.equal(item(against).name, String(against), 'a proposal is named by its card number, as an idea is');
@@ -156,7 +156,7 @@ test('a proposal reaches the owner only when ordered work cannot finish without 
   assert.equal(item(against).say[0].means, 'it is agreed, and cards can be cut from it', 'accepting a proposed requirement agrees it');
 
   const ordered = Number(e.ok(['add', '--tag', 'feature:work', 'statements', '--from', '1', '--c', '[see] a statement lists every invoice', '--area', 'c', '--words', 'w']).match(/^(\d+)\b/m)[1]);
-  const stopping = filedNo(round([finding({ title: 'a statement needs a cut-off day', beyond: true, stops: ordered })]));
+  const stopping = filedNo(round([finding({ title: 'a statement needs a cut-off day', beyond: true, kind: 'requirement', stops: ordered })]));
   assert.equal(item(stopping), undefined, 'the work it stops has no line for the owner, so he is not told of it yet');
   assert.ok(asked(e).to_write_up.some((x) => x.kind === 'plain' && x.cards.includes(ordered)), 'the lead is asked to write that line');
   e.ok(['edit', String(ordered), '--plain', 'A customer gets one statement of every invoice.']);
@@ -165,7 +165,7 @@ test('a proposal reaches the owner only when ordered work cannot finish without 
   e.ok(['drop', String(ordered), '--why', 'not now', '--words', 'nie teraz']);
   assert.equal(item(stopping), undefined, 'once that work is gone, nothing waits on it');
 
-  const quiet = filedNo(round([finding({ title: 'a second currency', beyond: true })]));
+  const quiet = filedNo(round([finding({ title: 'a second currency', beyond: true, kind: 'requirement' })]));
   assert.equal(item(quiet), undefined, 'none of the three: it never reaches him');
   assert.ok(!e.events().some((x) => x.do === 'question'));
 }));
