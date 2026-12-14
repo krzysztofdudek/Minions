@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from './spawns.mjs';
 import { SCRIPT, BIN } from './context.mjs';
+import { forgetAnswers } from './git.mjs';
 import { NEXT, writerId } from './store.mjs';
 import { killTree, withoutCode, withAgentEnv, pathKey } from './runs.mjs';
 import { PRESETS, REMOVED, FORMER_T3_CMD } from './presets.mjs';
@@ -676,7 +677,10 @@ function dropVisitCheckout(ctx, a) {
   const repoDir = ctx.repoDir(batch?.repo ?? null, { quiet: true });
   const { path: dir, branch } = a.checkout;
   if (!repoDir || !fs.existsSync(dir)) return null;
-  const run = (cwd, args) => spawnSync('git', args, { cwd, encoding: 'utf8' });
+  const run = (cwd, args) => {
+    forgetAnswers();
+    return spawnSync('git', args, { cwd, encoding: 'utf8' });
+  };
   const keep = [batch?.branch, batch?.tip].filter(Boolean).map((x) => `^${x}`);
   const own = branch ? run(repoDir, ['rev-list', `refs/heads/${branch}`, ...keep]).stdout.trim() : '';
   if (own) return `the checkout ${dir} that the visit A${a.no} ran in stays: its branch ${branch} holds commits that are nowhere else`;
