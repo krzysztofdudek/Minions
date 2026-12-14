@@ -118,7 +118,7 @@ test('a report on a paused board waits at its probe instead of sending the batch
   const breaks = { card: 2, quote: 'the menu opens and shows its items' };
   const found = [
     { title: 'the menu breaks', plain: 'The menu breaks when it opens.', why: 'seen while working', kind: 'defect', difficulty: 'ordinary', breaks, probe: 'sh -c "exit 1"' },
-    { title: 'the footer is wrong', plain: 'The footer shows the wrong year.', why: 'seen while working', kind: 'defect', difficulty: 'mechanical', breaks },
+    { title: 'the footer is wrong', plain: 'The footer shows the wrong year.', why: 'seen while working', kind: 'defect', difficulty: 'mechanical', breaks, criteria: ['[run] the footer shows the current year'] },
   ];
   const rep = tool(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found }) });
   assert.equal(rep.status, 0, text(rep));
