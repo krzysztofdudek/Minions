@@ -44,7 +44,7 @@ test('engine: a review whose reviewer ends as often as attempts allows with no v
   assert.match(tick(e), /A4 reviewer r1 started on V1/);
 }));
 
-test('engine: a review whose reviewer never hands in a verdict opens a lead call that a lead runner takes', withEnv({}, async (e) => {
+test('engine: a review whose reviewer never hands in a verdict opens a lead call that a lead runner takes; once its leads are used up it waits for whoever leads the board, and the owner is not asked', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD_SEES), '--words', 'use the script']);
   await stallReview(e);
@@ -58,12 +58,10 @@ test('engine: a review whose reviewer never hands in a verdict opens a lead call
   assert.equal(e.json(['show', 'L1']).state, 'open', 'a note alone moves nothing: the call does not close');
   tick(e);
   await settle(e);
-  assert.match(tick(e), /Q1 to the owner/, 'two leads, as attempts allows, left the review where it was');
+  assert.doesNotMatch(tick(e), /to the owner|lead lead started/, 'two leads, as attempts allows, left the review where it was');
   tick(e);
-  assert.deepEqual([of(e, 'lead.open').length, of(e, 'question').length], [1, 1]);
+  assert.deepEqual([of(e, 'lead.open').length, of(e, 'question').length], [1, 0]);
   assert.equal(e.json(['health']).stalled.value, 1);
-  e.ok(['review', 'B1']);
-  assert.match(tick(e), /Q1 withdrawn: what it was about no longer waits/);
 }));
 
 test('engine: a lead call the engine raises is titled as a lead call', withEnv({}, async (e) => {
@@ -443,35 +441,30 @@ test('engine: the tool\'s own questions reach an owner who writes in another lan
   e.ok(['add', '--tag', 'feature:work', 'make it', '--plain', 'Die Rechnungsseite wird funktionieren.', '--c', 'it works', '--area', 'a', '--words', 'Bitte macht die Rechnungsseite schneller']);
   tick(e);
   await settle(e);
-  assert.match(tick(e), /L1 word on Q1/);
-  await settle(e);
-  tick(e);
+  assert.doesNotMatch(tick(e), /to the owner|word on/, 'a batch past its takeovers waits for whoever leads the board: the tool asks the owner nothing about it');
   e.ok(['set', 'budget.agents.day', '1', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'another', '--c', 'it works', '--area', 'b', '--words', 'Bitte macht auch das zweite']);
   const t = tick(e);
-  assert.match(t, /Q3 to the owner: Today's limit on helpers started is reached/);
-  assert.match(t, /L2 word on Q3\n.*lead lead started on L2/);
+  assert.match(t, /Q1 to the owner: Today's limit on helpers started is reached/);
+  assert.match(t, /L1 word on Q1\n.*lead lead started on L1/);
   await settle(e);
   tick(e);
   const asked = of(e, 'question');
-  assert.deepEqual(asked.map((q) => [q.no, q.by]), [[1, 'engine'], [2, 'lead'], [3, 'engine'], [4, 'lead']]);
-  assert.deepEqual([asked[0].text, asked[2].text], [
-    'Work came back, and handing it to a new worker is not allowed: drop it, or allow more tries and hand it over again?',
-    'Today\'s limit on helpers started is reached: raise it, or wait for tomorrow?',
-  ], 'the tool writes its own questions in one fixed English text');
-  assert.match(fs.readFileSync(path.join(e.dir, '..', 'brief-L2.txt'), 'utf8'), /his words on this board are in another language: "Bitte macht auch das zweite"/);
+  assert.deepEqual(asked.map((q) => [q.no, q.by]), [[1, 'engine'], [2, 'lead']]);
+  assert.equal(asked[0].text, 'Today\'s limit on helpers started is reached: raise it, or wait for tomorrow?', 'the tool writes its own questions in one fixed English text');
+  assert.match(fs.readFileSync(path.join(e.dir, '..', 'brief-L1.txt'), 'utf8'), /his words on this board are in another language: "Bitte macht auch das zweite"/);
   const waiting = e.json(['owner']).waiting;
-  assert.deepEqual(waiting.map((w) => w.label).sort(), ['Q2', 'Q4'], 'he sees only what the lead wrote');
-  assert.deepEqual(waiting.map((w) => w.title ?? w.text ?? w.parts.question), waiting.map(() => 'Soll die Arbeit so weitergehen?'));
-  assert.deepEqual([asked[1].waits, asked[3].waits, asked[3].meanwhile], ['held', 'option', 2], 'what happens meanwhile is kept');
-  assert.deepEqual(['L1', 'L2'].map((l) => e.json(['show', l]).state), ['closed', 'closed']);
+  assert.deepEqual(waiting.map((w) => w.label), ['Q2'], 'he sees only what the lead wrote');
+  assert.deepEqual(waiting.map((w) => w.title ?? w.text ?? w.parts.question), ['Soll die Arbeit so weitergehen?']);
+  assert.deepEqual([asked[1].waits, asked[1].meanwhile], ['option', 2], 'what happens meanwhile is kept');
+  assert.equal(e.json(['show', 'L1']).state, 'closed');
   e.ok(['set', 'budget.agents.day', '9', '--words', 'w']);
-  assert.match(tick(e), /Q4 withdrawn: the daily budget of agents is no longer used up/);
+  assert.match(tick(e), /Q2 withdrawn: the daily budget of agents is no longer used up/);
   tick(e);
   await settle(e);
   assert.equal(of(e, 'lead.open').filter((l) => l.situation === 'keeps').length, 0, 'the engine\'s own line is nobody\'s answer to read');
-  assert.doesNotMatch(e.ok(['next']), /Q4 (?:was answered in words|answered against)/);
-  assert.match(e.run(['answer', 'Q4', '--read', 'keeps', '--note', 'x']).all, /Q4 was withdrawn by the engine: there are no words of the owner to read/);
+  assert.doesNotMatch(e.ok(['next']), /Q2 (?:was answered in words|answered against)/);
+  assert.match(e.run(['answer', 'Q2', '--read', 'keeps', '--note', 'x']).all, /Q2 was withdrawn by the engine: there are no words of the owner to read/);
 }));
 
 test('engine: the tool\'s own question for an owner who writes in English needs no lead, and one in another language waits for the console when there is no lead runner', withEnv({ env: midday() }, async (e) => {

@@ -264,7 +264,7 @@ test('engine: a batch out of review rounds is coming as a lead call, not as its 
   tick(e);
   await settle(e);
   assert.equal(e.json(['show', 'B1']).state, 'back');
-  assert.deepEqual(coming(e), [['lead', 'B1', 'an answer from the owner']]);
+  assert.deepEqual(coming(e), [['lead', 'B1', 'whoever leads the board']]);
   assert.match(tick(e), /L1 escalated on B1/);
   assert.deepEqual(started(e), ['worker', 'reviewer']);
 }));

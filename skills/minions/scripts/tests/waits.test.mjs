@@ -256,7 +256,7 @@ test("a card that stopped twice on a question shows in health with how long and 
   assert.deepEqual(waits(e), [], 'his question holds it');
 }));
 
-test('an agent silent past agent.silent shows in health with how long and its log as the move; the engine raises a lead on it, again after wait.limit while it stays silent, and then asks the owner once', withEnv({}, async (e) => {
+test('an agent silent past agent.silent shows in health with how long and its log as the move; the engine raises a lead on it, and while nothing new comes no other call and no question to the owner', withEnv({}, async (e) => {
   setup(e, { worker: SLOW });
   lead(e);
   e.ok(['set', 'agent.silent', '0', '--words', 'at once']);
@@ -273,17 +273,9 @@ test('an agent silent past agent.silent shows in health with how long and its lo
     assert.equal(of(e, 'lead.close').length, n, 'a lead that looked may leave a running agent as it is');
   };
   await closed(1);
-  e.ok(['set', 'wait.limit', '30', '--words', 'later']);
-  assert.doesNotMatch(tick(e), /wait on/, 'not past wait.limit again since the last call');
-  e.ok(['set', 'wait.limit', '0', '--words', 'at once']);
-  for (const n of [2, 3]) {
-    assert.match(tick(e), new RegExp(`L${n} wait on A1`));
-    await closed(n);
-  }
-  assert.match(tick(e), /Q1 to the owner/);
-  tick(e);
-  assert.deepEqual([waitCalls(e).length, of(e, 'question').length], [3, 1], 'attempts calls, one question, and none on the leads themselves');
-  assert.equal(e.json(['health']).lead_calls.value, 3, 'a note alone on a call whose agent still runs is a failed call, and health counts it');
+  for (let i = 0; i < 3; i++) assert.doesNotMatch(tick(e), /wait on|to the owner/, 'its lead left it as it was, and nothing new came since');
+  assert.deepEqual([waitCalls(e).length, of(e, 'question').length], [1, 0], 'one call, no question, and none on the lead itself');
+  assert.equal(e.json(['health']).lead_calls.value, 1, 'a note alone on a call whose agent still runs is a failed call, and health counts it');
   go(e, 'B1');
   await settle(e);
 }));
@@ -362,33 +354,28 @@ test('a defect whose check is green on the target gets no lead call and goes to 
 // a call closed by a version of the tool that let a call close without moving its thing
 const closeAsBefore = (e, l, outcome = { failed: true }) => libCtx(e).append([{ do: 'lead.close', lead: l.id, note: 'Nothing to decide', outcome }]);
 
-test('an idea whose lead call closed without moving it is called again with nothing new written on it, at most attempts times, and then the owner gets one question about it; a ready defect no command shows is called on by no lead', withEnv({}, async (e) => {
+test('an idea whose lead call closed without moving it is not called again while nothing new comes, and the owner is not asked; an edit of its why by whoever leads the board brings its next call; a ready defect no command shows is called on by no lead', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', 'process.exit(0)\n'), '--words', 'use the script']);
   e.ok(['add', '--tag', 'feature:work', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row', '--words', 'w']);
   e.ok(['add', 'the list is slow', '--kind', 'defect', '--caused-by', '1', '--plain', 'You would find things sooner.']);
   const calls = (kind) => of(e, 'lead.open').filter((l) => l.situation === kind);
-  for (let i = 1; i <= 3; i++) {
-    tick(e);
-    await settle(e);
-    assert.deepEqual([calls('wait').length, calls('ideas').length], [0, i], `call ${i} on the idea, none on the defect`);
-    assert.equal(of(e, 'question').length, 0);
-    closeAsBefore(e, calls('ideas')[i - 1]);
-  }
-  for (let i = 0; i < 3; i++) tick(e);
-  await settle(e);
-  assert.deepEqual([calls('wait').length, calls('ideas').length], [0, 3], 'no call past attempts');
-  const asked = of(e, 'question');
-  assert.deepEqual(asked.map((q) => [q.to, e.events().find((x) => x.id === q.card)?.title]), [['owner', 'the list is slow']], 'one question about the idea, and no more on later rounds');
-  assert.equal(e.json(['owner']).waiting.filter((w) => w.kind === 'question').length, 1);
-  e.ok(['answer', `Q${asked[0].no}`, '--pick', '3', '--words', 'leave it']);
   tick(e);
   await settle(e);
-  assert.deepEqual([calls('wait').length, calls('ideas').length], [0, 3], 'his choice to leave it brings no call');
+  assert.deepEqual([calls('wait').length, calls('ideas').length], [0, 1], 'a call on the idea, none on the defect');
+  closeAsBefore(e, calls('ideas')[0]);
+  for (let i = 0; i < 3; i++) tick(e);
+  await settle(e);
+  assert.deepEqual([calls('wait').length, calls('ideas').length], [0, 1], 'no call again while nothing new comes');
+  assert.equal(of(e, 'question').length, 0, 'and no question to the owner');
+  e.ok(['edit', '3', '--why', 'it is slow on long lists']);
+  tick(e);
+  await settle(e);
+  assert.deepEqual([calls('wait').length, calls('ideas').length], [0, 2], 'the edit of the idea brings its next call; the defect still raises none');
 }));
 
-test('a lead that writes a ruling about an idea each time without moving it does not start the count again: the idea is called at most attempts times, then the owner gets one question', withEnv({}, async (e) => {
+test('a lead that writes a ruling about an idea without moving it brings no other call: what it writes is not something new', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', 'process.exit(0)\n'), '--words', 'use the script']);
   e.ok(['add', '--tag', 'feature:work', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
@@ -402,8 +389,8 @@ test('a lead that writes a ruling about an idea each time without moving it does
     e.ok(['decide', `ruling ${i}`, '--scope', 'card:2', '--by', 'lead']);
     closeAsBefore(e, l, { made: of(e, 'decision').pop().id });
   }
-  assert.equal(calls().length, 3, 'attempts calls, whatever each ruled');
-  assert.deepEqual(of(e, 'question').map((q) => q.to), ['owner'], 'then one question to the owner');
+  assert.equal(calls().length, 1, 'its ruling brings no second call');
+  assert.equal(of(e, 'question').length, 0, 'and the owner is asked nothing');
 }));
 
 test('a ready defect no command shows is called on by no lead over several rounds, so no count of calls starts on it and the owner is asked nothing', withEnv({}, async (e) => {

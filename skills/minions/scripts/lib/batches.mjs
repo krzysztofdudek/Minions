@@ -1746,7 +1746,19 @@ function broughtAt(dir, x, landed) {
   return info.parents.length > 1 ? isAncestor(dir, x.tip, landed) && !isAncestor(dir, x.tip, info.parents[0]) : !isAncestor(dir, x.tip, landed);
 }
 
-function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirty = [], away = null, from = null, commits = null }) {
+// the files the ranges change, or null when git cannot tell
+function filesIn(dir, ranges) {
+  if (!dir || !ranges.length || ranges.some(([from, to]) => !from || !to)) return null;
+  const out = new Set();
+  for (const [from, to] of ranges) {
+    const r = git(dir, ['diff', '--no-renames', '--name-only', from, to], { allowFail: true });
+    if (!r.ok) return null;
+    r.out.split('\n').filter(Boolean).forEach((f) => out.add(f));
+  }
+  return [...out];
+}
+
+function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirty = [], away = null, from = null, commits = null, changed = null }) {
   const b = ctx.board();
   // the debt review reads only what a landing records: a batch without a review of its own has no other record of the checks it adds for other cards
   const protect = [...prot.items, ...ownChecks(b, batch)];
@@ -1756,7 +1768,7 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
   const later = afterLanding(ctx.root, b, batch);
   const nowBatch = b.batches.get(batch.id);
   const renames = nowBatch.reports.at(-1)?.renames ?? [];
-  ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, run: v.check?.id, auto: !!auto, protect, lines: prot.lines, req: b.batchRequirement(nowBatch), reprove, from: from && from !== commit ? from : undefined, commits: commits ?? undefined, served: commit ? servedRecord(b, nowBatch) : undefined, renames: commit && renames.length ? renames : undefined }]);
+  ctx.append([{ do: 'batch.land', batch: batch.id, commit, checked: checked ?? undefined, run: v.check?.id, auto: !!auto, protect, lines: prot.lines, req: b.batchRequirement(nowBatch), reprove, from: from && from !== commit ? from : undefined, commits: commits ?? undefined, served: commit ? servedRecord(b, nowBatch) : undefined, renames: commit && renames.length ? renames : undefined, files: commit ? (files ?? changed ?? undefined) : undefined }]);
   releaseBatchEnvironment(ctx, batch);
   const lines = settleTwins(ctx, batch, checked ?? commit, v.twins);
   if (ctx.board().broughtNothing(batch)) lines.unshift(`B${batch.no} brought no commit of its own`);
@@ -1941,7 +1953,7 @@ function recordMissedLanding(ctx, repoDir, repo) {
   for (const { batch: x, info: c } of [...(v.group ? groupBelow(b, repoDir, info, v.group) : []), { batch, info }]) {
     const nx = ctx.board().batches.get(x.id);
     const prot = withMarkers(protection(repoDir, c.parents[0], c.hash, b.config.get('land.size'), protectRules(b.config)), conflictMarkers(repoDir, c.parents[0], c.hash), nx);
-    const r = finishGreen(ctx, nx, { commit: c.hash, checked: c.hash === info.hash ? undefined : info.hash, v, auto: false, repoDir, prot, dirty: uncommitted(ctx, nx) });
+    const r = finishGreen(ctx, nx, { commit: c.hash, checked: c.hash === info.hash ? undefined : info.hash, v, auto: false, repoDir, prot, dirty: uncommitted(ctx, nx), changed: filesIn(repoDir, [[c.parents[0], c.hash]]) });
     lines.push(`found a landing of B${nx.no} that was not recorded: recorded it`, ...r.lines);
   }
   return lines;
@@ -3012,7 +3024,7 @@ function landPrSteps(ctx, batch, { repoDir, auto, named, away }, lines) {
   }
   const [from, to] = landedRange(ctx.board(), repoDir, batch, commit, greenHere);
   const prot = withMarkers(protection(repoDir, from, to, landSize, protectRules(ctx.board().config)), conflictMarkers(repoDir, from, to), batch);
-  const res = finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirty, away });
+  const res = finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirty, away, changed: filesIn(repoDir, [[from, to]]) });
   res.lines.splice(1, 0, `found in ${t.name}: ${how}`);
   res.lines.push(...stackedLines(ctx, batch));
   return { ...res, lines: [...lines, ...res.lines] };
@@ -3142,7 +3154,7 @@ function landHereBatch(ctx, batch, { repoDir, auto }) {
     return { lines, batch: ctx.board().batches.get(batch.id), back: true };
   }
   const prot = withMarkers(rangesProtection(tc, own, ctx.board().config.get('land.size'), protectRules(ctx.board().config)), markers, batch);
-  return finishGreen(ctx, batch, { commit, v, auto, repoDir, prot });
+  return finishGreen(ctx, batch, { commit, v, auto, repoDir, prot, changed: batch.base ? filesIn(tc, own) : null });
 }
 
 // work landed or reverted by other batches in the target's checkout since this batch's base is theirs; another batch worked in place leaves no commit of its own to tell apart
