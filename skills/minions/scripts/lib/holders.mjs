@@ -152,7 +152,8 @@ export class Holders {
     const st = this.b.requirementState(card);
     const open = st.cut.filter((c) => !this.b.isDone(c));
     if (st.changed || (st.cut.length && !open.length)) return held('the owner, whose agreement or tick it waits for');
-    return open.length ? this.all(open.map((c) => this.behindCard(c))) : none('cards to be cut from it');
+    const waits = open.length ? open : this.b.cutChangesOn(card).flatMap((w) => w.live.filter((c) => !w.landed.includes(c)));
+    return waits.length ? this.all(waits.map((c) => this.behindCard(c))) : none('cards to be cut from it');
   }
 
   in_ideas(card) {

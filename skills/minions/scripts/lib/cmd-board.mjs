@@ -24,7 +24,7 @@ import { askHim, decisionLine, laterTarget, showTag, untaggedNote } from './view
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quotedNames, ofCard } from './named.mjs';
-import { changedSinceAgreed, agreedRequirement, carriedText, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain, FIX_PRIORITY } from './state.mjs';
+import { changedSinceAgreed, agreedRequirement, carriedText, takenSince, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain, FIX_PRIORITY } from './state.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, FORCE_TEXT, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree } from './changes.mjs';
 import { accountLines } from './account.mjs';
 import { doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, HELD, refuseHeld, markDoorStart } from './door.mjs';
@@ -649,10 +649,15 @@ export function requirementText(b, card) {
     if (!r.delivered && card.accepted && !r.changed) parts.push(r.under.length ? `delivered when every requirement under it is: waits for ${r.openUnder.map((c) => c.no).join(' ') || 'the cards cut from it'}` : 'nothing agreed under it yet');
     return parts.join(' · ');
   }
-  parts.push(!r.cut.length ? 'nothing cut from it yet' : r.done.length === r.cut.length ? `${plural(r.cut.length, 'card')} came from it, all done` : `${plural(r.cut.length, 'card')} came from it: ${r.done.length} done, ${r.seen.length} with a proof the tool saw`);
+  const cutWay = b.cutChangesOn(card);
+  if (r.cut.length) parts.push(r.done.length === r.cut.length ? `${plural(r.cut.length, 'card')} came from it, all done` : `${plural(r.cut.length, 'card')} came from it: ${r.done.length} done, ${r.seen.length} with a proof the tool saw`);
+  else if (!cutWay.length) parts.push('nothing cut from it yet');
   if (r.earlier.length) parts.push(`${r.earlier.length} built to the earlier text`);
   if (!r.delivered && card.accepted && !r.changed) {
-    if (!r.cutFinished) parts.push('cutting not finished');
+    if (cutWay.length) {
+      const waits = cutWay.flatMap((w) => w.live.filter((c) => !w.landed.includes(c)));
+      if (waits.length) parts.push(`waits for ${waits.map((c) => c.no).join(' ')}`);
+    } else if (!r.cutFinished) parts.push('cutting not finished');
     if (!r.own.checkable) parts.push("no [run] or [see] criterion of its own: only the owner's tick delivers it");
     else if (!r.own.ok) parts.push('its own criteria not proven on the target');
   }
@@ -3015,7 +3020,12 @@ export function cmdCarry(ctx) {
   const raw = a.get('progress');
   if (raw == null || raw === true || !String(raw).trim()) throw new UsageError(`carry ${c.no} needs the file its progress is written to: --progress <path>`, ctx.retry('--progress <path>'));
   const progress = path.resolve(ctx.cwd, String(raw).trim());
-  ctx.append([{ do: 'card.carry', card: c.id, carrier, progress }]);
+  ctx.append([{ do: 'card.carry', card: c.id, carrier, progress }], undefined, {
+    check: (events) => {
+      const late = takenSince(events, b.n, [c.id]).find((x) => x.batch);
+      if (late) throw new Refusal(`card ${c.no} was given to B${late.batch} while this carry was being recorded, and its worker carries it; nothing is recorded`, ctx.cmd(`show B${late.batch}`));
+    },
+  });
   const now = ctx.board().cards.get(c.id);
   ctx.out(`card ${c.no} is in work, ${carriedText(now)}: nobody else is sent to it, and ${ctx.m} done ${c.no} --note "…" closes it`);
 }
