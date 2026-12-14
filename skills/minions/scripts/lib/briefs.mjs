@@ -33,6 +33,7 @@ import { saidAbout } from './calls.mjs';
 import { BREAKS_HOW } from './breaks.mjs';
 import { branchText, reachedRequirements } from './requirements.mjs';
 import { stopIntents } from './live.mjs';
+import { servedCriteria, namedTestsOf } from './served.mjs';
 
 const PLAN_HOW = 'When the cards were proposed without the owner (analysed, cut or filed by agents), close them with one question for each tag he plans by (a release, an epic), not one for each card: the five parts, --look plan:<tag> (and --look plan-changes when what changed is the point) so that he sees the cards of that tag where he answers, and options that carry the acceptance with --act "<n> accept <cards>": all the proposed cards of the tag, a first part named in the option, or none (no act). The act names its cards now: picking the option accepts exactly them, and a card proposed later stays an idea. Use --nothing-waits: nothing starts until he answers.';
 const SETTLE_HOW = 'Decide it yourself when it is technical and can be undone; otherwise write one question to the owner in the five parts. What you leave unsettled comes back to a lead, and to him once the tries are used up.';
@@ -230,6 +231,11 @@ function groundCard(kind, value) {
     ? { id: `ground tag:${value}`, tags: [value], area: null, from_cards: [], refs: [] }
     : { id: `ground area:${value}`, tags: [], area: value, from_cards: [], refs: [] };
 }
+
+// the tree's rules for tests matter to a batch whose cards serve a requirement's [run] criterion, or in a repository where criteria name tests
+const treeTouched = (b, cards, repo) => cards.some((c) => servedCriteria(b, c).some((x) => x.owner.id !== c.id)) || namedTestsOf(b, repo).length > 0;
+
+const TREE_HOW = '   Tests: one you add stands on the one [run] criterion your card serves; with several, say which on the card: "tests": {"<card>.<n>": ["<test>"]}. A [run] criterion of a requirement your card brings into force needs its tests named so. A named test you rename or remove goes under "test_accounts": {"test": "…", "renamed": "…"} or {"test": "…", "gone": "<the part that retires or changes its criterion>"}. A test about nothing your cards serve: take it out, file it as an idea.';
 
 export function cmdRules(ctx) {
   const word = String(ctx.args.pos[0] ?? '').trim();
@@ -473,6 +479,7 @@ export function workerBrief(ctx, batch) {
     ...(own.length ? [`   A probe of your own cards (${own.map((p) => `P${p.no}`).join(' ')}) must pass. Replace one only when the probe itself is faulty or cannot pass as written, never because your work does not pass it: ${standing.length ? 'its twin is written, listed and proved the same way.' : twinHow} The twin guards the same act, never less, and "why" says what is wrong with the old one. A reviewer judges it before the batch lands, whatever the class of its cards. When the twin is all a card needs, report without a commit. A check that would guard less, or none in its place, is the owner's to decide: report the card stuck.`] : []),
     '   A standing probe drives a command or the page, never the tool\'s source.',
     '   A proof that needs a board makes its own, never this one: --root <temporary folder> on every command.',
+    ...((batch.result ?? 'merge') === 'merge' && treeTouched(b, cards, batch.repo ?? null) ? [TREE_HOW] : []),
     ...(seeing ? [`${k++}. For a criterion marked [see], give one \`proof\` line: what to look at and where. What a person sees gets an exhibit: a screenshot or an HTML page.`] : []),
     ...(logged ? [`${seeing ? '   ' : `${k++}. `}Never edit ${CHANGELOG}: the landing refuses a batch that does, and the release writes it from the cards. A card a user will notice carries its line in the report, under "changelog": the group (${GROUPS_TEXT}) and one line in the user's terms that says who meets the change and what changed for them, by the changelog rules (an existing card's line is mended, not repeated). A card nobody using the product notices carries none.`] : []),
     `${k++}. Something outside your cards goes into \`found\`. Do not fix it. One that quotes what it "breaks", with a \`probe\` command that exits 1, goes to Ready; one "beyond" what is written, or that "argues" it is wrong, is a proposed requirement, never work; anything else waits for the lead.`,
@@ -695,6 +702,8 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   }
   const rewrites = batches.flatMap((x) => (x.reports[x.reports.length - 1]?.test_rewrites ?? []).map((t) => ({ x, t })));
   if (rewrites.length) saw.push(`Test rewrites the worker reported, each to judge (${rewrites.length}):`, ...rewrites.map(({ x, t }) => `- ${t.test} in ${t.file} (B${x.no}): was ${cut(t.old, 200)}; now ${cut(t.new, 200)}`));
+  const edits = batches.flatMap((x) => (x.reports[x.reports.length - 1]?.edits ?? []).map((t) => ({ x, t })));
+  if (edits.length) saw.push(`Tests named on requirements the batch does not serve, which its branch edits, each to judge (${edits.length}): does the requirement still hold as its text says?`, ...edits.map(({ x, t }) => `- "${t.test}", named on criterion ${t.criterion + 1} of requirement ${b.cards.get(t.card)?.no ?? '?'} (B${x.no})`));
   const twins = twinLines(b, batches);
   if (twins.length) saw.push(`Probe replacements the worker reported, each to judge (${twins.length}):`, ...twins);
   const repairs = repairLines(ctx, b, batches);

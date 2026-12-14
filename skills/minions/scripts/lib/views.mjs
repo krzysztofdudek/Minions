@@ -808,7 +808,8 @@ export function cmdShow(ctx) {
       }
       if (x.result !== 'merge') out.push(`result: ${x.result}${x.copyOf ? ` from ${x.copyOf}` : ''}${x.links?.length ? ` · to look at: ${x.links.join(' ')}` : ''}`);
       if (x.landed && !x.landed.result) out.push(`landed ${x.landed.at} at ${short(x.landed.commit)} · ${plural(x.landed.lines, 'line')}${x.landed.protect.length ? ` · protection: ${x.landed.protect.join('; ')}` : ''}`);
-      json = { ...json, state: x.state, mergeBy: b.config.mergeBy(x.repo ?? null), looks: x.looks, blind: blindSince(b, x), joined: x.joined.map((j) => ({ card: b.cards.get(j.card)?.no, at: j.at })), cards: x.cards.map((id) => b.cards.get(id)?.no), left: x.left.map((l) => ({ card: b.cards.get(l.card)?.no, to: b.label(l.to), why: l.why, at: l.at })), built: x.built ? { decisions: x.built.decisions.map((id) => b.label(id)), defaults: x.built.defaults.map((id) => b.label(id)) } : null, worker: x.worker, branch: x.branch, worktree: x.worktree, bring: x.bring, base: x.base, on: x.on ? b.label(x.on) : null, onTip: x.onTip ?? null, tip: x.tip, fails: x.fails, green: x.green, pr: x.pr, landed: x.landed };
+      if (x.landed?.served) out.push(...servedLines(b, x.landed.served));
+      json = { ...json, state: x.state, mergeBy: b.config.mergeBy(x.repo ?? null), looks: x.looks, blind: blindSince(b, x), joined: x.joined.map((j) => ({ card: b.cards.get(j.card)?.no, at: j.at })), cards: x.cards.map((id) => b.cards.get(id)?.no), left: x.left.map((l) => ({ card: b.cards.get(l.card)?.no, to: b.label(l.to), why: l.why, at: l.at })), built: x.built ? { decisions: x.built.decisions.map((id) => b.label(id)), defaults: x.built.defaults.map((id) => b.label(id)) } : null, worker: x.worker, branch: x.branch, worktree: x.worktree, bring: x.bring, base: x.base, on: x.on ? b.label(x.on) : null, onTip: x.onTip ?? null, tip: x.tip, fails: x.fails, green: x.green, pr: x.pr, landed: x.landed ? { ...x.landed, served: x.landed.served ? servedJson(b, x.landed.served) : null } : x.landed };
       break;
     }
     case 'run': {
@@ -2187,4 +2188,23 @@ export { proposals };
 
 function rewriteText(b, q) {
   return b.rewriteWhy(q) === 'language' ? 'the tool\'s own question, in English, while the owner writes in another language' : 'asked without its five parts';
+}
+
+// what a landing served, card by card, as its record keeps it
+function servedJson(b, served) {
+  const no = (id) => b.cards.get(id)?.no ?? null;
+  return Object.fromEntries(Object.entries(served).map(([id, x]) => [no(id), {
+    requirements: (x.requirements ?? []).map((r) => ({ requirement: no(r.requirement), text: r.text, tense: r.tense ?? null })),
+    changes: (x.changes ?? []).map((c) => ({ change: `C${b.changes.get(c.change)?.no ?? '?'}`, text: c.text })),
+    commits: x.commits ?? [],
+    tests: (x.tests ?? []).map((t) => ({ criterion: `${no(t.card)}.${t.criterion + 1}`, tests: t.tests })),
+  }]));
+}
+
+function servedLines(b, served) {
+  return Object.entries(servedJson(b, served)).map(([no, x]) => {
+    const what = [...x.requirements.map((r) => `requirement ${r.requirement} (text v${r.text}${r.tense ? `, ${r.tense === 'builds' ? 'builds a change on its way' : 'restores a text in force'}` : ''})`), ...x.changes.map((c) => `${c.change} (text v${c.text})`)];
+    const tests = x.tests.filter((t) => t.tests.length).map((t) => `${t.criterion} ${t.tests.map((n) => `"${n}"`).join(', ')}`);
+    return `served by card ${no}: ${what.join(', ') || 'no requirement'} · ${plural(x.commits.length, 'commit')}${x.commits.length ? ` ${x.commits.map(short).join(' ')}` : ''}${tests.length ? ` · tests ${tests.join('; ')}` : ''}`;
+  });
 }
