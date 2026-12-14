@@ -261,7 +261,7 @@ export class Holders {
     if (check === 'full') {
       const ci = ciHoldOf(this.ctx, card.repo ?? null, card.landed?.commit);
       if (ci) return held(ci);
-      const owed = ciCheckOwed(this.b, card.repo ?? null);
+      const owed = this.b.engine.on ? ciCheckOwed(this.b, card.repo ?? null) : null;
       if (owed && (!card.landed?.commit || this.b.contains(card.repo ?? null, card.landed.commit, owed.commit))) return held(`the run of ${check} that reads the CI result of ${short(owed.commit)}, which the engine makes next`);
       const open = this.b.openWaits(card);
       return open.length ? this.all(open.map((c) => this.behindCard(c))) : none(`a green run of full on ${target}`);
