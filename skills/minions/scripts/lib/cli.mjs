@@ -73,6 +73,7 @@ export function cli(argv, { cwd, env, stdin }) {
     try {
       if (ctx.wrote && spec.root !== false) loadedModule('./owed.mjs').sweepOwed(ctx);
       if (ctx.wrote && spec.root !== false) for (const l of loadedModule('./batches.mjs').sweepShown(ctx)) if (!ctx.json) ctx.out(l);
+      if (ctx.closing) ctx.out(ctx.closing);
       if (copyWarning) process.stderr.write(copyWarning + '\n');
       if (spec.root !== false) {
         const stop = loadedModule('./runners.mjs').stopNotice(ctx);
@@ -94,7 +95,9 @@ export function cli(argv, { cwd, env, stdin }) {
     const unknown = args.bool('help') && command !== 'help' ? null : unknownFlag(command, args.flags);
     if (unknown) {
       const names = unknown.all.map((f) => `--${f}`).join(', ');
-      throw new UsageError(`${command} has no option ${names}${unknown.mean ? `: did you mean --${unknown.mean}?` : ''}; nothing is recorded`, `${ctx.m} ${spec.usage}`);
+      const rename = Object.fromEntries(Object.entries(unknown.means).filter(([, mean]) => mean));
+      const drop = unknown.all.filter((f) => !rename[f]);
+      throw new UsageError(`${command} has no option ${names}${unknown.mean ? `: did you mean --${unknown.mean}?` : ''}; nothing is recorded`, ctx.retry('', { drop, rename }));
     }
     if (args.bool('help') && command !== 'help') {
       process.stdout.write(`${ctx.m} ${spec.usage}\n`);

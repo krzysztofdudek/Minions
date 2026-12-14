@@ -24,7 +24,7 @@ test('an option that names a probe retires it in the same act, with the words of
   board(e);
   assert.equal(ask(e, ['--act', '1 retire P1']).code, 0);
   const asked = count(e, 'question');
-  assert.match(e.ok(['answer', 'Q1', 'retire it', '--pick', '1', '--words', 'retire it']), /^Q1 answered with option 1: recorded as D\d+ · option 1 retires the check on “The owner would lose time on screen 1”$/m);
+  assert.match(e.ok(['answer', 'Q1', 'retire it', '--pick', '1', '--words', 'retire it']), /^Q1 answered with option 1: “retire it” · recorded as D\d+ · option 1 retires the check on “The owner would lose time on screen 1”$/m);
   const [retire] = e.events().filter((x) => x.do === 'probe.retire');
   assert.deepEqual([retire.by, retire.via, retire.words, retire.why], ['owner', 'lead', 'retire it', 'retire it']);
   assert.match(e.ok(['list', 'probes']), /^P1 card 1 · retired/m);

@@ -57,6 +57,7 @@ export class Ctx {
     this.command = command;
     this.json = args.bool('json');
     this.lines = [];
+    this.closing = null;
     this.m = ownName(env);
     this.endsAgents = false;
     this._board = null;
@@ -219,6 +220,11 @@ export class Ctx {
     if (!this.json) this.lines.push(line);
   }
 
+  // printed last, after the other lines and the sweeps that follow the command
+  endWith(line) {
+    this.closing = line;
+  }
+
   shortName() {
     if (this.json || this.m === 'minions') return;
     this.out(`minions below is: ${this.m}`);
@@ -238,7 +244,7 @@ export class Ctx {
     return `${this.m} ${rest}${flag ? ` --${flag} ${quote(this.args.get(flag))}` : ''}`;
   }
 
-  retry(extra = '', { drop = [], map = {} } = {}) {
+  retry(extra = '', { drop = [], map = {}, rename = {} } = {}) {
     const parts = [];
     const raw = this.args.raw;
     for (let i = 0; i < raw.length; i++) {
@@ -246,6 +252,10 @@ export class Ctx {
       const name = a.startsWith('--') ? a.slice(2).split('=')[0] : null;
       if (name && drop.includes(name)) {
         if (!a.includes('=') && !BOOL_FLAGS.has(name)) i++;
+        continue;
+      }
+      if (name && rename[name]) {
+        parts.push(a.includes('=') ? quote(`--${rename[name]}${a.slice(name.length + 2)}`) : `--${rename[name]}`);
         continue;
       }
       if (name && map[name]) {

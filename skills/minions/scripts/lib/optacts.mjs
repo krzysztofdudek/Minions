@@ -325,7 +325,7 @@ export function runOptionAct(ctx, act, words) {
     sub.root = ctx.root;
     if (typeof fn === 'function') fn(B, sub);
     else B[fn](sub);
-    lines.push(...sub.lines.filter((l) => !l.startsWith('read as:')));
+    lines.push(...sub.lines.filter((l) => !l.startsWith('read as:')), ...(sub.closing ? [sub.closing] : []));
   }
   ctx.invalidate();
   return lines;

@@ -2421,12 +2421,6 @@ function openTagTree(b, tags) {
   return tags.filter((t) => !open.has(b.tagParent(t))).flatMap((t) => (seen.has(t) ? [] : walk(t, 0)));
 }
 
-function overlapLines(b, d) {
-  const list = b.overlapping(d);
-  if (!list.length) return [];
-  return ['in force over the same ground:', ...list.map((x) => `- ${cut(decisionLine(b, x).replace(/\s+/g, ' '), 200)}`)];
-}
-
 export function heldUnder(ctx, ids, why) {
   const b = ctx.board();
   const batches = [...new Map(ids.flatMap((id) => b.builtUnder(id)).map((x) => [x.id, x])).values()].sort(compareNos);
@@ -2527,8 +2521,7 @@ export function cmdDecide(ctx) {
   const [d] = ctx.append([ev]);
   const nb = ctx.board();
   const nd = nb.decisions.get(d.id);
-  ctx.out(`D${d.no} recorded: ${reachText(nb, nd)}${replaces.length ? ` · replaces ${replaces.map((x) => 'D' + x.no).join(' ')}` : ''}${over.length ? ` · holds over ${over.map((x) => 'D' + x.no).join(' ')} where they contradict each other` : ''}`);
-  overlapLines(nb, nd).forEach((l) => ctx.out(l));
+  ctx.endWith(`D${d.no} recorded: ${reachText(nb, nd)}${replaces.length ? ` · replaces ${replaces.map((x) => 'D' + x.no).join(' ')}` : ''}${over.length ? ` · holds over ${over.map((x) => 'D' + x.no).join(' ')} where they contradict each other` : ''}`);
 }
 
 export function cmdOverturn(ctx) {
@@ -2557,9 +2550,8 @@ export function cmdOverturn(ctx) {
   const [d] = ctx.append([{ do: 'decision', no: NEXT, text, scope: old.scope, replaces: [old.id], until: old.until ?? undefined, boundary: (instead && old.boundary) || undefined, overturns: old.id, about: old.about ?? old.answers ?? undefined, meets: old.meets ?? undefined }, ...held.events]);
   const nb = ctx.board();
   const nd = nb.decisions.get(d.id);
-  ctx.out(`D${old.no} overturned: D${d.no} in its place, ${reachText(nb, nd)}`);
+  ctx.endWith(`D${old.no} overturned: D${d.no} in its place, ${reachText(nb, nd)}`);
   held.lines.forEach((l) => ctx.out(l));
-  overlapLines(nb, nd).forEach((l) => ctx.out(l));
 }
 
 // An agent narrows whom a rule reaches without asking: the text, the number and the owner's words stay, and only a reach inside the old one is taken.
@@ -2846,7 +2838,7 @@ function settlePick(ctx, q, raw) {
   const pick = pickArg(ctx, q, raw, { none: true });
   if (!pick) {
     ctx.append([{ do: 'answer.act', question: q.id }]);
-    ctx.out(`Q${q.no}: no act of its options is done; the answer stands as recorded`);
+    ctx.endWith(`Q${q.no}: no act of its options is done; the answer stands as recorded`);
     keepDoubtedChange(ctx, q).forEach((l) => ctx.out(l));
     return;
   }
@@ -2855,13 +2847,13 @@ function settlePick(ctx, q, raw) {
   if (held) {
     const text = actText(ctx.board(), q.acts[pick - 1]);
     ctx.append([{ do: 'answer.act', question: q.id, pick }]);
-    ctx.out(`Q${q.no}: option ${pick} ${text}: ${held}`);
+    ctx.endWith(`Q${q.no}: option ${pick} “${cut(q.options[pick - 1], 200)}” ${text}: ${held}`);
     return;
   }
   const r = tryAct(ctx, q, pick);
   if (r.refused) throw new Refusal(`${r.doing} was not done: ${r.refused}`, ctx.cmd(`show Q${q.no}`));
   ctx.append([{ do: 'answer.act', question: q.id, pick }]);
-  ctx.out(`Q${q.no}: option ${pick} ${r.done}`);
+  ctx.endWith(`Q${q.no}: option ${pick} “${cut(q.options[pick - 1], 200)}” ${r.done}`);
   r.lines.forEach((l) => ctx.out(l));
 }
 
@@ -2886,7 +2878,7 @@ function settleRead(ctx, q, rest) {
   const keeps = raw === 'keeps';
   const held = keeps ? { events: [], lines: [] } : heldUnder(ctx, [q.id], `Q${q.no} was answered against the default it was built under`);
   ctx.append([{ do: 'answer.read', question: q.id, keeps, note }, ...held.events]);
-  ctx.out(`Q${q.no}: "${cut(q.answer.text, 60)}" ${keeps ? `keeps its default ("${cut(q.default, 60)}"): nothing is sent back` : `goes against its default ("${cut(q.default, 60)}")`}`);
+  ctx.endWith(`Q${q.no}: "${cut(q.answer.text, 60)}" ${keeps ?`keeps its default ("${cut(q.default, 60)}"): nothing is sent back` : `goes against its default ("${cut(q.default, 60)}")`}`);
   if (!keeps) againstLines(ctx, q, held);
 }
 
@@ -2905,7 +2897,7 @@ function takeBack(ctx, q, rest) {
   if (owed) throw toldRefusal(ctx, `Q${q.no}`, owed);
   const cards = b.heldCards(q);
   ctx.append([{ do: 'answer', question: q.id, text: `taken back by the lead: ${note}`, taken_back: true, ...(told ? { told } : {}) }]);
-  ctx.out(`Q${q.no} taken back from the owner${cards.length ? `: the lead decides card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')}` : ''}`);
+  ctx.endWith(`Q${q.no} taken back from the owner${cards.length ? `: the lead decides card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')}` : ''}`);
 }
 
 function ownerQuestionPointedAt(b, text) {
@@ -2961,7 +2953,7 @@ export function cmdAnswer(ctx) {
   if (pointed) {
     ctx.append([{ do: 'answer', question: q.id, text, scope, who, points: pointed.id }]);
     const waiting = ctx.board().cardsOf(heldBefore).map((c) => c.no);
-    ctx.out(`Q${q.no} answered: asked the owner as Q${pointed.no}${waiting.length ? `, so card${waiting.length > 1 ? 's' : ''} ${waiting.join(' ')} wait${waiting.length > 1 ? '' : 's'} on Q${pointed.no} until he answers` : ''}`);
+    ctx.endWith(`Q${q.no} answered: asked the owner as Q${pointed.no}${waiting.length ? `, so card${waiting.length > 1 ? 's' : ''} ${waiting.join(' ')} wait${waiting.length > 1 ? '' : 's'} on Q${pointed.no} until he answers` : ''}`);
     return;
   }
   const owed = q.to === 'lead' && !ctx.isOwner && !told ? writeUpOwed(ctx.board(), q) : null;
@@ -2978,7 +2970,7 @@ export function cmdAnswer(ctx) {
   if (r.refused) ctx.append([{ do: 'answer.act', question: q.id, pick, refused: r.refused }]);
   const freed = ctx.board().cardsOf(heldBefore).filter((c) => !ctx.board().blockers(c).length).map((c) => c.no);
   const acted = r.refused ? ` · not done: ${r.doing}, because ${r.refused}` : r.act ? ` · option ${pick} ${r.done}` : '';
-  ctx.out(`Q${q.no} answered${who ? ` by ${who}` : ''}${pick ? ` with option ${pick}` : ''}: recorded as D${d.no}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}${acted}`);
+  ctx.endWith(`Q${q.no} answered${who ? ` by ${who}` : ''}${pick ? ` with option ${pick}` : ''}: “${cut(pick ? q.options[pick - 1] : text, 200)}” · recorded as D${d.no}${freed.length ? ` · cards ${freed.join(' ')} free` : ''}${acted}`);
   if (r.refused) ctx.out(`the answer stands; what it asked for is left for the console: ${ctx.cmd(`next`)}`);
   if (q.to === 'lead') freedAgainLine(ctx, q, freed);
   if (q.to === 'lead') stillStoppedLine(ctx, q);
@@ -2987,10 +2979,6 @@ export function cmdAnswer(ctx) {
   if (!pick && q.acts.some(Boolean)) ctx.out(`its options carry acts, and no option was picked: the console does the one the answer asks for (${ctx.m} answer Q${q.no} --pick <n>|none --words "…")`);
   if (against) againstLines(ctx, q, held);
   if (!read) ctx.out(`whether these words keep the default ("${cut(q.default, 60)}") is for whoever leads the board to read: until then the default stays in force and nothing is sent back (${ctx.m} answer Q${q.no} --read keeps|against --note "<how his words say it>")`);
-  if (scope.length && !scope.includes('once')) {
-    const nb = ctx.board();
-    overlapLines(nb, nb.decisions.get(d.id)).forEach((l) => ctx.out(l));
-  }
 }
 
 function stillStoppedLine(ctx, q) {
