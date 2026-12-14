@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, git, script, codeOf, PATIENCE, parts, until, probeScript } from './helpers.mjs';
+import { withEnv, git, script, codeOf, PATIENCE, parts, until, probeScript, makeRepo } from './helpers.mjs';
 import { at, clone, world, sameBoard, onMachine, numbered } from './sync-kit.mjs';
 
 test('two clones on one machine that do not drive the board file their labels from ranges of their own, so a label never names two cards', withEnv({ git: false }, (e) => {
@@ -134,7 +134,7 @@ test('two batches opened on one card in two clones show as a conflict to settle 
   }
 }));
 
-test('a worker on a clone that does not drive the board reports and shows its card by the label its brief gives, and the card lands', withEnv({ git: false }, (e) => {
+test('a worker on a clone that does not drive the board reports and shows its card by the label its brief gives, and its report finishes the card', withEnv({ git: false }, (e) => {
   const w = world(e);
   onMachine(e, w.one.m, 'Mac');
   const gaia = onMachine(e, w.two.m, 'Gaia');
@@ -151,9 +151,9 @@ test('a worker on a clone that does not drive the board reports and shows its ca
   fs.writeFileSync(file, JSON.stringify({ cards: { 'gaia-1': { state: 'done', proof: 'look at the card' } }, exhibits: [{ card: 'gaia-1', path: shot, caption: 'the card' }], not_covered: 'nothing' }));
   const out = gaia.ok(['report', bno, '--file', file]);
   assert.doesNotMatch(out, /ignored|missing from the report/);
-  assert.match(out, /landed/);
+  assert.match(out, /^Bgaia-b1 finished by its report in .*: nothing lands · .* · cards gaia-1 done$/m);
   const card = gaia.json(['show', 'gaia-1']);
-  assert.equal(card.column, 'checking');
+  assert.equal(card.column, 'done');
   assert.equal(card.stuck ?? null, null);
 }));
 
@@ -170,6 +170,9 @@ test('what a clone that does not drive the board opens takes a label until the d
   const w = world(e);
   const mac = onMachine(e, w.one.m, 'Mac');
   const gaia = onMachine(e, w.two.m, 'Gaia');
+  // a board that names a code repository lands its cards and owes their review, which this test numbers
+  const code = makeRepo(path.join(e.base, 'code'));
+  for (const m of [mac, gaia]) m.ok(['repo', 'add', 'code', code]);
   mac.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
   for (const t of ['card one', 'card two']) mac.ok(['add', t, '--c', '[run] there', '--area', t, '--words', 'w']);
   mac.ok(['sync']);

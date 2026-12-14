@@ -36,7 +36,7 @@ test('a finding under a situation pruning that names it closes there and is coun
   commitFile(wt, 'card-2.txt', 'x\n', '2: work');
   const reported = e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 2: 'done' }, found: [
     { title: 'an invoice in dollars shows no tax', plain: PLAIN, kind: 'defect', beyond: true, pruned: 'X1' },
-    { title: 'the tax line could show the rate as well', plain: 'The customer would see the rate next to the tax.', kind: 'idea', beyond: true },
+    { criteria: ['[see] it is settled'], title: 'the tax line could show the rate as well', plain: 'The customer would see the rate next to the tax.', kind: 'idea', beyond: true },
   ] }) });
   assert.match(reported, /^"an invoice in dollars shows no tax" falls under X1 \(an invoice in a foreign currency\): closed there, no card and no question · X1 knocked on 1 time$/m);
   assert.doesNotMatch(reported, /"the tax line could show the rate as well" falls under X1/);

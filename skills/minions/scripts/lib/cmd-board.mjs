@@ -6,6 +6,7 @@ import { machineName } from './machine.mjs';
 import { notMetJson, notMetText } from './outcomes.mjs';
 import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
+import { answeredElsewhere, answeredAs } from './calls.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME, whenText } from './config.mjs';
 import { readySettings } from './ready.mjs';
 import { localText } from './sync.mjs';
@@ -1059,7 +1060,8 @@ function filedByAgent(ctx) {
 
 function engineTagsFrom(ctx, inp, linked) {
   const b = ctx.board();
-  return b.engineTagsOf(b.cardsOf([...refList(ctx, inp.caused_by), ...linked.cards, ...(b.batches.get(linked.from)?.cards ?? [])]));
+  const behind = b.cardsOf([...refList(ctx, inp.caused_by), ...linked.cards, ...(b.batches.get(linked.from)?.cards ?? [])]);
+  return b.filedTagsOf([], [...inp.tags, ...b.engineTagsOf(behind)]);
 }
 
 export function cmdAdd(ctx) {
@@ -1117,7 +1119,7 @@ export function cmdAdd(ctx) {
     const problem = docProblem(inp.doc);
     if (problem) throw new Refusal(`card ${i + 1} of the list: ${problem}; nothing is recorded`, `do: give that card "doc" as one string of at most ${DOC_MAX} characters, then ${ctx.retry()}`);
     const linked = linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
-    if (filedByAgent(ctx)) inp.tags = [...new Set([...inp.tags, ...engineTagsFrom(ctx, inp, linked)])];
+    if (filedByAgent(ctx)) inp.tags = engineTagsFrom(ctx, inp, linked);
   });
   refuseNewTag(ctx, inputs.flatMap((i) => i.tags));
   refuseClosedTags(ctx, inputs.flatMap((i) => i.tags));
@@ -2469,6 +2471,18 @@ function overArg(ctx, { scope, boundary, replaces }, owner = (what) => ctx.requi
   return list;
 }
 
+// a ruling may contradict an answer that came while the lead of the call was at work, so it names that answer first
+function answeredMeanwhile(b, cardIds) {
+  return [...b.leads.values()].flatMap((l) => {
+    const q = l.state === 'open' ? answeredElsewhere(b, l) : null;
+    if (!q || q.answer.n <= l.n) return [];
+    const card = [q.card, ...b.heldCards(q).map((c) => c.id)].map((id) => b.cards.get(id)).find((c) => c && cardIds.includes(c.id));
+    if (!card) return [];
+    const d = answeredAs(b, q);
+    return [`Q${q.no}, on card ${card.no}, was answered${d ? ` as D${d.no}` : ''} after L${l.no} opened: "${cut(q.answer.text, 200)}". L${l.no} no longer waits on it.`];
+  });
+}
+
 export function cmdDecide(ctx) {
   const a = ctx.args;
   const text = a.pos.join(' ');
@@ -2524,6 +2538,7 @@ export function cmdDecide(ctx) {
     addPart(ctx, part, (prev) => ({ what: 'rule', decision: prev[0].id }), [{ ...ev, change: part.id }]);
     return;
   }
+  for (const line of answeredMeanwhile(b, scope.filter((s) => s.startsWith('card:')).flatMap((s) => s.slice(5).split(',')))) ctx.out(line);
   const [d] = ctx.append([ev]);
   const nb = ctx.board();
   const nd = nb.decisions.get(d.id);

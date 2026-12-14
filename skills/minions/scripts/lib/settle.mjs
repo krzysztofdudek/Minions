@@ -8,6 +8,7 @@ import { askedBy, callState, coveringCalls, holds, leadCards, namedOf } from './
 import { sessionName } from './moves.mjs';
 import { clockMs } from './clock.mjs';
 import { cut, plural } from './util.mjs';
+import { worksInOwnFolder } from './ownfolder.mjs';
 
 export const SETTLE = ['tick', 'ideas', 'considering', 'markers', 'refs', 'away', 'stalled'];
 
@@ -35,7 +36,7 @@ function rawThings(ctx) {
     const cards = b.cardsOf(x.active);
     out.push({ kind: 'markers', key: `markers:${x.id}`, ref: x.id, batch: x, cards, about: cards, since: x.lastBack.n });
   }
-  const unnamed = b.noOneRef();
+  const unnamed = worksInOwnFolder(ctx) ? [] : b.noOneRef();
   if (unnamed.length) out.push({ kind: 'refs', key: 'refs', ref: null, group: true, cards: unnamed });
   for (const x of awayCards(ctx)) out.push({ kind: 'away', key: `away:${x.repo}`, ref: null, repo: x.repo, group: true, cards: x.cards });
   for (const r of b.openReviews()) {

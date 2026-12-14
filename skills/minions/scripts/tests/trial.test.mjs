@@ -41,8 +41,10 @@ test('a finding that does not block arrives shaped and waits in ideas; one that 
   assert.match(e.ok(['brief', 'V1']), /^5\. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false\. File only what a person using the product would plausibly hit, never a case that happens once a year to one in a thousand\.$/m);
   const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   const pass = probeScript(e, 'pass.mjs', 'process.exit(0)\n');
+  inbox(e, 'V1', { findings: [{ breaks: SAFE, plain: 'The owner would lose time.', title: 'a vague worry', why: 'maybe', blocks: false }] });
+  assert.match(e.run(['verdict', 'V1', '--code', codeOf(rv)]).all, /finding 1 \("a vague worry"\) has no \[run\] or \[see\] criterion; give it "criteria": .*, or a "probe" that fails now; nothing is recorded/);
   inbox(e, 'V1', { findings: [
-    { breaks: SAFE, plain: 'The owner would lose time.', title: 'a vague worry', why: 'maybe', blocks: false },
+    { breaks: SAFE, plain: 'The owner would lose time.', title: 'a vague worry', why: 'maybe', blocks: false, done: ['[see] the worry is answered'] },
     { breaks: SAFE, plain: 'The owner would lose time.', title: 'with its own lines', blocks: false, done: ['[see] the wording is plain', '[owner] it reads right'] },
     { breaks: SAFE, plain: 'The owner would lose time.', title: 'shown by a command', blocks: false, probe: fail },
     { breaks: SAFE, plain: 'The owner would lose time.', title: 'shown by nothing', blocks: false, probe: pass },
@@ -50,7 +52,7 @@ test('a finding that does not block arrives shaped and waits in ideas; one that 
   ] });
   const v = e.ok(['verdict', 'V1', '--code', codeOf(rv)]);
   assert.match(v, /"shown by nothing": its probe passes \(R\d+\): it becomes a card without it/);
-  assert.deepEqual(card(e, 2), { column: 'ideas', criteria: ['[see] resolved: a vague worry'], unshaped: false });
+  assert.deepEqual(card(e, 2), { column: 'ideas', criteria: ['[see] the worry is answered'], unshaped: false });
   assert.deepEqual(card(e, 3), { column: 'ideas', criteria: ['[see] the wording is plain', '[owner] it reads right'], unshaped: false });
   assert.equal(card(e, 4).column, 'ready');
   assert.equal(card(e, 4).criteria.length, 1);
@@ -64,20 +66,24 @@ test('a found entry of a report arrives shaped; only a failing probe lets a foun
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['add', '--tag', 'feature:work', 'page', '--c', '[see] ok', '--area', 'ui', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
-  assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /One that quotes what it "breaks", with a `probe` command that exits 1, goes to Ready; one "beyond" what is written, or that "argues" it is wrong, is a proposed requirement, never work; anything else waits for the lead\.$/m);
+  assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /One that quotes what it "breaks", with a `probe` command that exits 1, goes to Ready; one "beyond" what is written, or that "argues" it is wrong, waits for a yes as a task; anything else waits for the lead\. Each needs a \[run\] or \[see\] criterion\.$/m);
   commitFile(wt, 'p.txt', 'p\n', '1: p');
   const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   const pass = probeScript(e, 'pass.mjs', 'process.exit(0)\n');
+  for (const [entry, said] of [
+    [{ breaks: OK, plain: 'The owner would lose time.', title: 'seen by eye' }, /found entry 1 \("seen by eye"\) has no \[run\] or \[see\] criterion; give it "criteria": .*, or a "probe" that fails now; nothing is recorded/],
+    [{ breaks: OK, plain: 'The owner would lose time.', title: 'has criteria', criteria: ['[owner] tick it'] }, /found entry 1 \("has criteria"\) has no \[run\] or \[see\] criterion: an \[owner\] criterion is ticked by the owner alone;/],
+  ]) assert.match(e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found: [entry] }) }).all, said);
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found: [
-    { breaks: OK, plain: 'The owner would lose time.', title: 'seen by eye' },
+    { breaks: OK, plain: 'The owner would lose time.', title: 'seen by eye', criteria: ['[see] the page reads right'] },
     { breaks: OK, plain: 'The owner would lose time.', title: 'has a line', c: '[see] fixed on a phone' },
-    { breaks: OK, plain: 'The owner would lose time.', title: 'has criteria', criteria: ['[owner] tick it'] },
+    { breaks: OK, plain: 'The owner would lose time.', title: 'has criteria', criteria: ['[owner] tick it', '[see] it is ticked'] },
     { breaks: OK, plain: 'The owner would lose time.', title: 'red command', probe: fail },
     { breaks: OK, plain: 'The owner would lose time.', title: 'green command', probe: pass },
   ] }) });
-  assert.deepEqual(card(e, 2), { column: 'ideas', criteria: ['[see] resolved: seen by eye'], unshaped: false });
+  assert.deepEqual(card(e, 2), { column: 'ideas', criteria: ['[see] the page reads right'], unshaped: false });
   assert.deepEqual(card(e, 3).criteria, ['[see] fixed on a phone']);
-  assert.deepEqual(card(e, 4).criteria, ['[owner] tick it']);
+  assert.deepEqual(card(e, 4).criteria, ['[owner] tick it', '[see] it is ticked']);
   assert.equal(card(e, 5).column, 'ready');
   assert.match(card(e, 5).criteria.join(), /^probe P1/);
   assert.deepEqual(card(e, 6), { column: 'ideas', criteria: ['[see] resolved: green command'], unshaped: false });

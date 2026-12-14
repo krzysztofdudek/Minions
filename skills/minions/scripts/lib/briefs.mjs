@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { unheldWaits, unshownWaits } from './waits.mjs';
 import { NEXT } from './store.mjs';
-import { git, dirtyFiles, revParse, isAncestor } from './git.mjs';
+import { git, dirtyFiles, revParse, isAncestor, topLevel } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
 import { targetOf, startOf, criteriaChanged, wordingChanged, mergeInLine, orphanText, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText, deliversPr } from './batches.mjs';
 import { probesDir, runLine, substitute, verdictWord, probeBox, probeContainer, commandInContainer } from './runs.mjs';
@@ -30,7 +30,7 @@ import { isAttempt } from './state.mjs';
 import { ageText, lookText, mergeByText, mergeByKey, blindSince, blindText } from './care.mjs';
 import { settles, settleSituation } from './settle.mjs';
 import { knownRedLines, probesRunText, redCheckCard } from './gates.mjs';
-import { saidAbout } from './calls.mjs';
+import { saidAbout, answeredElsewhere, answeredAs } from './calls.mjs';
 import { BREAKS_HOW } from './breaks.mjs';
 import { branchText, reachedRequirements } from './requirements.mjs';
 import { stopIntents } from './live.mjs';
@@ -120,7 +120,7 @@ function cardHead(b, c, withTags = true) {
 function finishedText(b, c) {
   const x = c.landed ? b.batches.get(c.landed.batch) : null;
   if (!c.landed) return c.done ? `finished by ${c.done.by} ${ageText(c.done.at)}, not by a landing` : 'not finished now';
-  return `${c.landed.result === 'record' ? 'recorded' : 'landed'} ${ageText(c.landed.at)}${x ? ` (B${x.no})` : ''}`;
+  return `${c.landed.result === 'record' ? 'recorded' : c.landed.result === 'report' ? 'finished by its report' : 'landed'} ${ageText(c.landed.at)}${x ? ` (B${x.no})` : ''}`;
 }
 
 function lookLines(b, batches, looks) {
@@ -370,10 +370,12 @@ export function workerBrief(ctx, batch) {
   const b = ctx.board();
   const cards = b.cardsOf(batch.active);
   const goal = cut(b.goal ?? '', 120);
+  const plainOwn = batch.own && !(batch.worktree && topLevel(batch.worktree));
   const out = [`# Worker brief · batch B${batch.no}`];
   const from = resultFrom(b, batch);
   let where = batch.branch ? `Work only in ${batch.worktree}, on branch ${batch.branch}.` : `Work only in ${batch.worktree}, a copy of ${from} as it stands.`;
-  if (batch.here) where = `Work in ${batch.worktree}, on the branch that is checked out.`;
+  if (batch.own) where = `Work in ${batch.worktree} as it stands: the board names no code repository, so nothing you do there lands anywhere, and your report finishes the cards.`;
+  else if (batch.here) where = `Work in ${batch.worktree}, on the branch that is checked out.`;
   else if (batch.bring && !batch.worktree) where = `It waits for its worker's checkout: a worktree on a branch of its own from ${from}.`;
   out.push(`You carry batch B${batch.no} on the board "${goal}". ${where} Do what the cards say and nothing else.`);
   if (batch.result === 'show') out.push(`Result: show, not merged: commit your work; the tool keeps it on a branch of its own for someone who is not you to look at, and merges nothing into ${b.branchOf(batch.repo ?? null)}. Hand in at least one exhibit, or an address to look at in "links".`);
@@ -462,7 +464,7 @@ export function workerBrief(ctx, batch) {
   section(out, 'Checks', b.config.checks().map((c) => `${c.name}: ${c.cmd}${c.heavy ? ' (heavy: do not run it)' : ''}`));
   const n1 = cards[0]?.no ?? 1;
   const docPart = batch.result === 'record' ? ', "doc": "…"' : '';
-  const logged = (batch.result ?? 'merge') === 'merge' && hasChangelog(batch.worktree ?? ctx.repoDir(batch.repo ?? null, { quiet: true }));
+  const logged = !batch.own && (batch.result ?? 'merge') === 'merge' && hasChangelog(batch.worktree ?? ctx.repoDir(batch.repo ?? null, { quiet: true }));
   const logPart = logged ? ', "changelog": {"group": "fixed", "line": "…"}' : '';
   const example = cards.length > 1 ? `{"${n1}": {"state": "done", "proof": "…"${docPart}${logPart}}, "${cards[1].no}": "done"}` : `{"${n1}": {"state": "done", "proof": "…"${docPart}${logPart}}}`;
   const inGit = !!ctx.repoDir(batch.repo ?? null, { quiet: true });
@@ -475,8 +477,7 @@ export function workerBrief(ctx, batch) {
   const described = (batch.result ?? 'merge') === 'merge' && !releasedIn(b, batch) ? guardedDescription(b) : null;
   let k = 3;
   out.push('', '## How you work',
-    `1. Commit as you go, each message by the repository's own rules. Never use \`git stash\`.`,
-    `   ${NO_TRACE}`,
+    ...(plainOwn ? ['1. Work in the folder as it is: nothing you do there lands anywhere.'] : [`1. Commit as you go, each message by the repository's own rules. Never use \`git stash\`.`, `   ${NO_TRACE}`]),
     `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records its output. A red run: fix the cause. Never weaken, skip or delete a test or a check to get green, except a test that asserts behaviour your cards deliberately change: rewrite it to assert the new behaviour in this batch, and list it in the report under "test_rewrites" as {test, file, old, new}. Any other test that is wrong stays as it is, and the report says so.`,
     ...(standing.length ? [`   The same for a standing probe whose act your cards deliberately change: ${twinHow} Never touch a probe your cards do not change.`] : []),
     ...(own.length ? [`   A probe of your own cards (${own.map((p) => `P${p.no}`).join(' ')}) must pass. Replace one only when the probe itself is faulty or cannot pass as written, never because your work does not pass it: ${standing.length ? 'its twin is written, listed and proved the same way.' : twinHow} The twin guards the same act, never less, and "why" says what is wrong with the old one. A reviewer judges it before the batch lands, whatever the class of its cards. When the twin is all a card needs, report without a commit. A check that would guard less, or none in its place, is the owner's to decide: report the card stuck.`] : []),
@@ -486,12 +487,12 @@ export function workerBrief(ctx, batch) {
     ...(seeing ? [`${k++}. For a criterion marked [see], give one \`proof\` line: what to look at and where. What a person sees gets an exhibit: a screenshot or an HTML page.`] : []),
     ...(logged ? [`${seeing ? '   ' : `${k++}. `}Never edit ${CHANGELOG}: the landing refuses a batch that does, and the release writes it from the cards. A card a user will notice carries its line in the report, under "changelog": the group (${GROUPS_TEXT}) and one line in the user's terms that says who meets the change and what changed for them, by the changelog rules (an existing card's line is mended, not repeated). A card nobody using the product notices carries none.`] : []),
     ...(described ? [`${logged ? '   ' : `${k++}. `}Never edit ${described} either: it is the product's description, which the release writes from the requirement tree, and the landing refuses a batch that edits it. A requirement whose text should say something else is a finding.`] : []),
-    `${k++}. Something outside your cards goes into \`found\`. Do not fix it. One that quotes what it "breaks", with a \`probe\` command that exits 1, goes to Ready; one "beyond" what is written, or that "argues" it is wrong, is a proposed requirement, never work; anything else waits for the lead.`,
+    `${k++}. Something outside your cards goes into \`found\`. Do not fix it. One that quotes what it "breaks", with a \`probe\` command that exits 1, goes to Ready; one "beyond" what is written, or that "argues" it is wrong, waits for a yes as a task; anything else waits for the lead. Each needs a [run] or [see] criterion.`,
     `   ${plainHowLine(b, 'Each found entry')} Give each found entry a difficulty, ${DIFFICULTY_HOW}.`,
     ...findingLines(b, cards, known),
     `${k++}. Stuck, or a decision is not yours (the goal, a protection, anything that leaves this machine)? Stop. Report it "stuck": the question, context, 2-4 options and where each leads, your pick and why, what waits. ${strangerHow()} Do not work around it.` + (cards.some((c) => c.kind === 'defect') ? ' A defect you cannot reproduce: report it "stuck" with "reproduced": false and what you tried.' : ''),
     ...waitingItems(b, cards).map((text) => `${k++}. ${text}`),
-    `${k++}. Everything committed: write your report as JSON into this file, with your file tool, not the shell:`,
+    `${k++}. ${plainOwn ? 'Done' : 'Everything committed'}: write your report as JSON into this file, with your file tool, not the shell:`,
     inboxFile(ctx, `B${batch.first}`),
     '',
     `{"cards": ${example},`,
@@ -762,7 +763,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (flags.length) how.push(`${k++}. Changes to what protects: judge each one listed under What the tool saw. Clear it when it is right (a test that went with the code it tested, a probe whose card changed, a file that is meant to be large), with the reason in one line; that reason is shown as what you said, never as something seen. A new sentence of the product description, or a new standing check on a card this batch does not carry, is judged the same way: clear it when a card of this batch or an accepted card delivers what it states. Doubt it when it loosens what protects the owner without a reason the cards give, or promises what no card delivers: write one plain line for him, and the lead asks him whether to keep the change or file the card that restores it. A verdict that leaves one unjudged is refused.`);
   const aboutNo = cards[0]?.no ?? 1;
   how.push(`${k++}. ${plainHowLine(b, 'Every finding', { stranger: true })} "title" and "why" are for agents.${debt ? ' A drift entry may reach the owner as a question: write each of its parts the same way.' : ''} ${strangerHow('him')} Give each finding a difficulty, ${DIFFICULTY_HOW}.`);
-  how.push(`${k++}. Every finding must ${BREAKS_HOW}. Named, with a probe that fails now, it goes to Ready; beyond, or saying what is written is wrong ("argues" in place of "breaks"), it is a proposed requirement, never work.`);
+  how.push(`${k++}. Every finding must ${BREAKS_HOW}. Named, with a probe that fails now, it goes to Ready; beyond, or saying what is written is wrong ("argues" in place of "breaks"), it waits for a yes as a task. Each needs a [run] or [see] line in "done".`);
   how.push(
     `${k++}. One pass. Write your verdict as JSON into this file, with your file tool, not the shell:`,
     inboxFile(ctx, lbl),
@@ -867,6 +868,15 @@ export function leadSituation(ctx, lead) {
   if (lead.situation === 'stuck') {
     const q = b.questions.get(lead.ref);
     const card = q ? b.cards.get(q.card ?? q.blocks[0]) : null;
+    if (answeredElsewhere(b, lead)) {
+      const d = answeredAs(b, q);
+      return {
+        cards: card ? [card] : [],
+        gone: true,
+        text: `What this call was raised for no longer waits on the board: Q${q.no} was answered${d ? ` as D${d.no}` : ''}: "${cut(q.answer.text, 300)}".`,
+        moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`],
+      };
+    }
     const batch = card?.stuck ? b.batches.get(card.stuck.batch) : card ? b.batchOf(card) : null;
     const again = q ? earlierRuling(b, q) : null;
     const before = q && card ? stopsRuledBefore(b, q, card) : [];

@@ -36,12 +36,13 @@ test('a worker\'s brief lists the open defects as known; a finding adds to a car
     cards: { 4: { state: 'done', proof: 'tried.txt' } },
     found: [
       { beyond: true, plain: 'A customer sees a total one cent off on long invoices.', title: 'off by a cent again on long invoices', why: 'twelve lines or more', adds_to: 2 },
-      { beyond: true, plain: 'An invoice in euro shows no tax line.', title: 'no tax line in euro', why: 'currency eur', requirement: 1 },
+      { criteria: ['[see] it is settled'], beyond: true, plain: 'An invoice in euro shows no tax line.', title: 'no tax line in euro', why: 'currency eur', requirement: 1 },
     ],
   });
   const out = e.ok(['report', 'B1', '-'], { cwd: wt, input });
   assert.match(out, /^added to 2: off by a cent again on long invoices$/m);
-  assert.match(out, /^5 proposed as a requirement under requirement 1 \(1 proposal there\): no work and no question by itself$/m);
+  assert.match(out, /^filed 5 ideas /m);
+  assert.equal(e.json(['show', '5']).kind, 'task');
   assert.match(e.ok(['show', '2']), /^added by a finding of B1 \(w1\): off by a cent again on long invoices: twelve lines or more · beyond: it breaks nothing written$/m);
   assert.deepEqual(e.json(['show', '2']).findings.map((f) => [f.title, f.from]), [['off by a cent again on long invoices', 'B1']]);
   e.ok(['dispatch', '2']);

@@ -20,7 +20,7 @@ import { phraseEnding } from './phrases.mjs';
 import { openLead, leadSituation } from './briefs.mjs';
 import { consoleThings, settles, thingStands } from './settle.mjs';
 import { isCardWait, unheldWaits, unshownWaits, waitState } from './waits.mjs';
-import { callState, closedAsMoved, stuckDue, stuckSpent, stuckWaits } from './calls.mjs';
+import { callState, closedAsMoved, stuckDue, stuckSpent, stuckWaits, answeredElsewhere } from './calls.mjs';
 import { enginePlan } from './live.mjs';
 import { withdrawalFor } from './withdrawals.mjs';
 import { sweepOwed } from './owed.mjs';
@@ -331,7 +331,7 @@ export class Tick {
       const l = this.b.leads.get(q.lead);
       if (!l || this.b.originOf(q).by !== 'engine' || liveAgent(this.b, l.id) || this.stands(l, q.card)) continue;
       const why = l.situation === 'stuck' && this.b.questions.get(l.ref)?.answer ? `Q${this.b.questions.get(l.ref).no} is answered` : 'what it was about no longer waits';
-      if (l.state === 'open') this.answeredBeforeStart(l);
+      if (l.state === 'open') this.closeAnswered(l);
       const others = this.b.questionsOpen().some((x) => x.id !== q.id && x.lead === l.id);
       this.ctx.append([...(this.b.leads.get(l.id).state === 'open' && !others ? [{ do: 'lead.close', lead: l.id, note: why }] : []), { do: 'answer', question: q.id, text: `withdrawn: ${why}` }]);
       this.say(`Q${q.no} withdrawn: ${why}`);
@@ -406,7 +406,7 @@ export class Tick {
     return this.start('worker', batch.id, {
       seat,
       name: batch.worker, cwd: batch.worktree, cards: b.cardsOf(batch.active), attempt: workerTries(b, batch) + 1,
-      repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, gitRef: b.target ? startOf(b, batch) : undefined, bring: batch.bring, prompt: batch.bring ? (repoDir, agent) => bringPrompt(this.ctx, batch, { runner: true, agent }) : undefined,
+      repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, gitRef: batch.own ? '' : b.target ? startOf(b, batch) : undefined, bring: batch.bring, prompt: batch.bring ? (repoDir, agent) => bringPrompt(this.ctx, batch, { runner: true, agent }) : batch.own ? (repoDir, agent) => runnerPrompt('worker', b.label(batch.id), rootArg(this.ctx, repoDir, { runner: true, always: true }), null, agent) : undefined,
     });
   }
 
@@ -422,24 +422,26 @@ export class Tick {
     return this.start('reviewer', review.id, {
       name: review.reviewer, cwd: review.worktree, cards, attempt: tries + 1, code, before, bring,
       prompt: remote ? (repoDir) => runnerPrompt('reviewer', b.label(review.id), ` --code ${CODE_MARK}${rootArg(this.ctx, repoDir, { runner: true, always: true })}`) : undefined,
-      repo: this.ctx.repoDir(review.repo ?? null, { quiet: true }) ?? undefined, gitRef: batch ? batch.branch : review.to,
+      repo: this.ctx.repoDir(review.repo ?? null, { quiet: true }) ?? undefined, gitRef: batch?.own ? '' : batch ? batch.branch : review.to,
     });
   }
 
-  // a stuck call is raised for its question: one answered before the call starts needs no agent, so the call is closed here
-  answeredBeforeStart(lead) {
+  // a stuck call whose question is answered is closed here, but only once no lead runs on it: a live lead keeps its call open
+  closeAnswered(lead) {
     if (lead.situation !== 'stuck') return false;
     this.ctx.invalidate();
     const q = this.b.questions.get(lead.ref);
     if (!q?.answer) return false;
-    this.ctx.append([{ do: 'lead.close', lead: lead.id, note: 'its question was answered before the lead started' }]);
-    this.say(`L${lead.no} closed: its question was answered before the lead started`);
+    const ran = agentsOn(this.b, lead.id, 'lead').length > 0 && !!answeredElsewhere(this.b, lead);
+    const note = ran ? 'what it was raised for no longer waits' : 'its question was answered before the lead started';
+    this.ctx.append([{ do: 'lead.close', lead: lead.id, note }]);
+    this.say(`L${lead.no} closed: ${note}`);
     return true;
   }
 
   raiseLead(lead) {
     if (liveAgent(this.b, lead.id)) return;
-    if (this.answeredBeforeStart(lead)) return;
+    if (this.closeAnswered(lead)) return;
     const b = this.b;
     const tries = agentsOn(b, lead.id, 'lead').length;
     if (leadStarts(b, lead.id)) {
@@ -572,15 +574,33 @@ export class Tick {
 
   // lockWait 0: a landing another command holds is not waited for, the batch is tried on the next round; a batch that could not land is tried again only when its batch or the target moves
   *landings() {
-    if (!this.b.config.get('land.auto')) return;
+    const auto = this.b.config.get('land.auto');
     const repos = new Map();
+    const own = [];
     for (const { id } of this.b.openBatches()) {
       const batch = this.b.batches.get(id);
       if (batch.state !== 'reported' || deliversPr(this.b, batch.repo ?? null) || this.away(batch.repo) || this.ctx.awayBatch(batch) || this.b.needsReview(batch) || this.b.batchHold(batch) || liveAgent(this.b, batch.id) || reportInFlight(this.ctx.root, batch.id)) continue;
+      if (batch.own) {
+        if (lookedAt.get(this.landKey(batch)) !== batch.lastEventN) own.push(batch);
+        continue;
+      }
+      if (!auto) continue;
       if (!this.ctx.repoDir(batch.repo ?? null, { quiet: true }) || lookedAt.get(this.landKey(batch)) === this.landSeen(batch)) continue;
       const repo = batch.repo ?? '';
       if (!repos.has(repo)) repos.set(repo, []);
       repos.get(repo).push(batch);
+    }
+    for (const { id } of own) {
+      yield;
+      const batch = this.b.batches.get(id);
+      if (batch?.state !== 'reported') continue;
+      try {
+        land(this.ctx, batch, { auto: true }).lines.forEach((l) => this.say(l));
+      } catch (e) {
+        if (!(e instanceof Refusal)) throw e;
+        this.say(`${e.message}${e.hint ? ` (${e.hint})` : ''}`);
+      }
+      lookedAt.set(this.landKey(batch), this.b.batches.get(id)?.lastEventN);
     }
     for (const list of repos.values()) {
       const first = list.filter((x) => conflicted(x).times).sort(byTurn);
@@ -1115,7 +1135,7 @@ export class Tick {
   // a landing pass has work with a batch the engine may land or a tip not pushed; the probes a sweep runs write the record often, and none of them lands anything
   landWork(tips) {
     const b = this.b;
-    const lands = b.config.get('land.auto') && b.openBatches().some((x) => x.state === 'reported' && !b.needsReview(x) && !b.batchHold(x));
+    const lands = b.openBatches().some((x) => x.state === 'reported' && (x.own || b.config.get('land.auto')) && !b.needsReview(x) && !b.batchHold(x));
     return lands || [...tips].some(([repo, tip]) => unpushed(b, repo, tip));
   }
 
