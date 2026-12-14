@@ -34,6 +34,7 @@ import { runnerOf, refuseWorkflowsOff, stopAgentTree, reconcileAgents, lingering
 import { SCRIPT } from './context.mjs';
 import { gatesAfter } from './gates.mjs';
 import { CHANGELOG, parseChangelog, changelogTouched, changelogMerged, changelogRefusal, changelogUndo, releasedIn } from './changelog.mjs';
+import { descriptionFile, guardedDescription, fileTouched, fileMerged, descriptionRefusal, descriptionUndo } from './description.mjs';
 import { Refusal, UsageError, LockHeld, dirLock, slug, cut, cutTail, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
 import { siftFindings, readFiled } from './sift.mjs';
 import { reachedRequirements } from './requirements.mjs';
@@ -784,7 +785,10 @@ function reportBatch(ctx, batch, data) {
   }
   if (inGit && result === 'merge' && !releasedIn(b, batch)) {
     const from = batch.here ? batch.base : targetOf(b, batch.repo ?? null).ref;
-    if (changelogTouched(wt, from, head(wt))) throw new Refusal(`${changelogRefusal(ctx, batch)}; nothing is recorded`, `do: ${changelogUndo(batch, batch.here ? short(batch.base) : targetOf(b, batch.repo ?? null).name)}`);
+    const target = batch.here ? short(batch.base) : targetOf(b, batch.repo ?? null).name;
+    if (changelogTouched(wt, from, head(wt))) throw new Refusal(`${changelogRefusal(ctx, batch)}; nothing is recorded`, `do: ${changelogUndo(batch, target)}`);
+    const described = descriptionFile(b);
+    if (described && fileTouched(wt, from, head(wt), described) && guardedDescription(b)) throw new Refusal(`${descriptionRefusal(batch, described)}; nothing is recorded`, `do: ${descriptionUndo(batch, target, described)}`);
   }
   let found = foundEntries(ctx, data.found, batch);
   const exhibits = exhibitEntries(ctx, data.exhibits);
@@ -2164,6 +2168,12 @@ function mergeChecked(ctx, batch, { repoDir, tip, reported, target }) {
     backToBranch(wt, batch.branch);
     ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'changelog', detail: CHANGELOG, files: [CHANGELOG], commit: tip }]);
     return { answer: { lines: [`B${batch.no} back to you: ${changelogRefusal(ctx, batch)}; ${target} was not touched`, `do: ${changelogUndo(batch, target)}`], batch: ctx.board().batches.get(batch.id), back: true } };
+  }
+  const described = descriptionFile(ctx.board());
+  if (described && fileMerged(wt, tip, commit, described) && !releasedIn(ctx.board(), batch) && guardedDescription(ctx.board())) {
+    backToBranch(wt, batch.branch);
+    ctx.append([{ do: 'batch.fail', batch: batch.id, kind: 'description', detail: described, files: [described], commit: tip }]);
+    return { answer: { lines: [`B${batch.no} back to you: ${descriptionRefusal(batch, described)}; ${target} was not touched`, `do: ${descriptionUndo(batch, target, described)}`], batch: ctx.board().batches.get(batch.id), back: true } };
   }
   const markers = conflictMarkers(wt, tip, commit);
   if (markers.length && !ctx.board().markersCleared(batch, markers)) return { answer: markersBack(ctx, batch, wt, markers, `${target} was not touched`) };

@@ -45,7 +45,7 @@ minions show source <system>:<key>
 - `--tree`: follows `came from` and `came from it` to any depth, one card a line, indented by depth.
 - `--doc`: prints the card's document alone, as it was filed; refused when the card has none.
 - `show ref <system>:<key>`: every card that carries that outside reference, by column, under one line of where the whole stands (`nothing accepted`, `in work`, `all done`, `all dropped`, `no card carries it`).
-- `show source <system>:<key>`: the kept copy of that source, line by line, with the state of each line.
+- `show source <system>:<key>`: the kept copy of that source, line by line, with the state of each line. On a source `description:<path>`, the hand-written text of the product's description, a quoted line that no agreed requirement's document holds is marked `no requirement's document carries it`.
 
 #### `list`
 
@@ -1132,7 +1132,7 @@ Console; `--write` his words. Prints the version's changelog section from the ca
 - `--date <yyyy-mm-dd>`: the date in the heading. Default today.
 - `--repo <name>`: only cards of that repository go into the section, and that repository's `CHANGELOG.md` is the one written.
 - `--batch <B>`: works in the checkout of that open batch, which lands the change; use it where `CHANGELOG.md` may change only through a batch (`deliver pr`). Run it from the board's main checkout, where the console works, never from a batch's checkout.
-- `--write`: writes `CHANGELOG.md` and records the release. It runs the probes of the cards that wait for the release on the written section.
+- `--write`: writes `CHANGELOG.md` and records the release. It runs the probes of the cards that wait for the release on the written section. With the setting `description`, it also writes the product's description from the texts in force of the requirement tree (each requirement's title, document and criteria, in the tree's order), once that file's hand-written text is decomposed; until then, or while a text in force holds a number of the board, it says why, names each line or text to mend, and leaves the file as it is.
 - `--words "…"`: his yes, needed with `--write`.
 
 ### What is owed outside
