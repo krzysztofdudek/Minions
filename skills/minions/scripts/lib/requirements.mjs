@@ -314,7 +314,8 @@ export function pruningLines(ctx, p) {
   const d = decidedBy(p);
   const out = [`X${p.no} · ${p.dropped ? 'dropped' : p.proposed ? 'proposed' : 'pruned'} ${p.branch ? 'branch' : 'situation'}: ${p.what}`];
   out.push(p.branch ? `on: ${branchText(b, p.on)}, and everything under it: all of it is out` : `on: ${branchText(b, p.on)}, and everything under it: only this situation is out, the branch stays agreed and at work`);
-  out.push(`why: ${p.why}`);
+  if (p.cuts?.length > 1) for (const c of p.cuts) out.push(`why, for ${c.what}: ${c.why}`);
+  else out.push(`why: ${p.why}`);
   if (p.proposal) out.push(`proposed by ${p.proposal.by} on ${localDay(p.proposal.at)}`);
   if (!p.proposed && (p.accepted || !p.proposal)) out.push(`by ${d.by}${d.words ? ` ("${d.words}")` : ''} on ${localDay(d.at)}`);
   if (p.group) out.push(`group: ${p.group} (${groupMembers(b, p.group).map((x) => `X${x.no}`).join(' ')})${p.proposed ? `; the owner's words put the whole group in force: ${ctx.cmd(`prune --group ${p.group} --words "…"`)}` : ''}`);
