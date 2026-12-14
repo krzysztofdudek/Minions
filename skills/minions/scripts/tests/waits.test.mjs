@@ -8,6 +8,9 @@ import { world, onMachine } from './sync-kit.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { openLead } from '../lib/briefs.mjs';
+import { NEXT } from '../lib/store.mjs';
+import { consoleThings } from '../lib/settle.mjs';
+import { unheldWaits, waitState } from '../lib/waits.mjs';
 import { conflictFiles, probeCost } from '../lib/health.mjs';
 
 function libCtx(e) {
@@ -121,10 +124,44 @@ test('a lead names the record it made with --made: something written or changed 
   assert.match(refused.all, /2 was not written or changed since L1 opened: --made names the record this call made/);
   assert.equal(e.json(['show', 'L1']).state, 'open');
   e.ok(['consider', '1', '--back']);
-  assert.match(e.ok(['lead', 'L1', '--made', '1', '--note', 'not yet']), /^L1 closed: made a change to card 1 · not yet/m);
+  assert.match(e.ok(['lead', 'L1', '--made', '1', '--note', 'not yet']), /^L1 closed: card 1 holds the outcome · not yet$/m);
   const shown = e.json(['show', 'L1']);
-  assert.deepEqual([shown.made, shown.failed], ['1', false]);
+  assert.deepEqual([shown.holds, shown.made, shown.failed], ['1', null, false]);
   assert.equal(e.json(['health']).lead_calls.value, 0);
+}));
+
+test('A lead call closed with --made naming a card it did not change records that card as the one that holds the outcome, not as a change it made', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', '--tag', 'feature:work', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
+  e.ok(['add', 'a defect in it', '--kind', 'defect', '--c', 'it works', '--caused-by', '1', '--plain', 'You would find things sooner.']);
+  const defect = e.events().filter((x) => x.do === 'card.add')[1].id;
+  const first = openLead(libCtx(e), 'ideas', null, { key: 'ideas', cards: [defect] });
+  const second = openLead(libCtx(e), 'wait', defect, { key: `unheld:${defect}`, cards: [defect] });
+  const [agent] = libCtx(e).append([{ do: 'agent.start', no: NEXT, role: 'lead', ref: second.id, runner: 'test', pid: null, attempt: 1 }]);
+  const mark = `${agent.id.slice(0, agent.id.lastIndexOf('.'))}-A${agent.no}`;
+  e.ok(['accept', '2', '--note', 'the other call takes it into Ready', '--by', 'lead'], { env: { MINIONS_AGENT: mark } });
+  assert.match(e.ok(['lead', `L${first.no}`, '--made', '2', '--note', 'taken into Ready by the other call']), /^L1 closed: card 2 holds the outcome · taken into Ready by the other call$/m);
+  const shown = e.json(['show', `L${first.no}`]);
+  assert.deepEqual([shown.made, shown.holds, shown.failed], [null, '2', false]);
+  assert.match(e.ok(['show', `L${first.no}`]), /^holds the outcome: card 2$/m);
+  assert.doesNotMatch(e.ok(['show', `L${first.no}`]), /made a change to/);
+}));
+
+test('The engine does not raise a second lead call on an idea while an open call already covers it', withEnv({}, (e) => {
+  setup(e);
+  lead(e);
+  e.ok(['add', '--tag', 'feature:work', 'the first card', '--area', 'a', '--done', '--note', 'in 0.9', '--words', 'w']);
+  e.ok(['add', 'a defect in it', '--kind', 'defect', '--c', 'it works', '--caused-by', '1', '--plain', 'You would find things sooner.']);
+  e.ok(['add', 'another defect in it', '--kind', 'defect', '--c', 'it works', '--caused-by', '1', '--plain', 'You would wait less.']);
+  const [one, two] = e.events().filter((x) => x.do === 'card.add').slice(1).map((x) => x.id);
+  const later = Date.now() + 60 * 60000;
+  openLead(libCtx(e), 'ideas', null, { key: 'ideas', cards: [one] });
+  const idle = unheldWaits(libCtx(e), later).find((w) => w.key === `unheld:${one}`);
+  assert.ok(idle, 'an idea that its open call leaves alone waits with nobody on it');
+  assert.equal(waitState(libCtx(e).board(), idle, later).raise, false, 'the open call on the idea covers its wait: no second call is raised');
+  openLead(libCtx(e), 'wait', two, { key: `unheld:${two}`, cards: [two] });
+  const ideas = consoleThings(libCtx(e)).find((t) => t.kind === 'ideas');
+  assert.ok(!ideas || !ideas.fresh.some((c) => c.id === two), 'the open wait on the other idea covers it: the ideas list raises no second call for it');
 }));
 
 test('a reported batch the engine has not landed shows in health with how long and the move; past wait.limit the engine raises one lead on it, whose brief names the move', withEnv({}, async (e) => {

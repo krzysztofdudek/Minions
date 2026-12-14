@@ -45,7 +45,7 @@ export function callState(b, calls, ids, since = 0) {
   const closed = after.filter((l) => l.state === 'closed');
   const asked = askedBy(b, calls.filter((l) => l.state === 'closed' || open.includes(l)), ids).some((q) => !q.answer && b.leads.has(q.lead));
   const left = !!said && said.answer.n >= from && b.leads.has(said.lead) && said.meanwhile != null && said.answer.pick === said.meanwhile;
-  const held = asked || left || closed.some((l) => holds(b, b.entity(l.outcome?.made), ids));
+  const held = asked || left || closed.some((l) => holds(b, b.entity(namedOf(l)), ids));
   const spent = !held && !!runnerOf(b, 'lead') && (open.length ? open.every((l) => exhausted(b, l)) : closed.length > 0 && closed.length >= b.config.get('attempts'));
   return { open, closed, said, held, spent, last: after[after.length - 1] ?? null, raise: !held && !open.length && !spent };
 }
@@ -70,4 +70,26 @@ export function stuckSpent(b, lead) {
   if (lead?.situation !== 'stuck') return false;
   const q = b.questions.get(lead.ref);
   return !!q && stuckCalls(b, q).filter((l) => l.n < lead.n && l.state === 'closed').length >= b.config.get('attempts');
+}
+
+export function leadCards(l) {
+  return l.cards?.length ? l.cards : l.ref ? [l.ref] : [];
+}
+
+export function coveringCalls(b, calls, ids) {
+  const named = new Set(calls.map((l) => l.id));
+  return [...b.leads.values()].filter((l) => l.state === 'open' && !named.has(l.id) && leadCards(l).some((id) => ids.includes(id)));
+}
+
+export function namedOf(l) {
+  return l.outcome?.made ?? l.outcome?.holds ?? null;
+}
+
+export function callOfMark(b, mark) {
+  if (/^L\d+$/.test(mark ?? '')) return [...b.leads.values()].find((l) => b.label(l) === mark)?.id ?? null;
+  if (/^A\d+$/.test(mark ?? '')) {
+    const a = [...b.agents.values()].find((x) => b.label(x) === mark);
+    return a?.role === 'lead' ? a.ref ?? null : null;
+  }
+  return null;
 }
