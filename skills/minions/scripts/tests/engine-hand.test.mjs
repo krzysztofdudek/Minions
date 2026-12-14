@@ -454,7 +454,23 @@ test('engine: a call of a kind the engine no longer makes, still open from befor
   assert.deepEqual(started(e), []);
 }));
 
-const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
+test('engine: an answer in words the tool does not read keeps the default in force and sends nothing back until a lead reads it', withEnv({ env: midday() }, (e) => {
+  setup(e);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD_SEES), '--words', 'use the script']);
+  e.ok(['ask', 'Should the footer change? It changed without a request.', '--default', 'zostawić jak jest', '--words', 'ask me']);
+  e.ok(['answer', 'Q1', 'niech tak zostanie', '--words', 'niech tak zostanie']);
+  const waits = e.ok(['next']);
+  assert.doesNotMatch(waits, /answered against its default/);
+  assert.match(waits, /Q1 was answered in words the tool does not read against its default/);
+  tick(e);
+  assert.deepEqual(of(e, 'lead.open'), [], 'no call is opened to read it');
+  assert.equal(e.json(['show', 'Q1']).answer.ruled, undefined, 'nothing is read meanwhile');
+  e.ok(['answer', 'Q1', '--read', 'keeps', '--note', 'niech tak zostanie means leave it as it is']);
+  assert.equal(e.json(['show', 'Q1']).answer.ruled.keeps, true);
+  assert.doesNotMatch(e.ok(['next']), /answered against its default|does not read against its default/);
+}));
+
+const wtOf =(out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
 test('engine: a defect the tool files into work carries its title as its line for the owner, and no call is opened to write one', withEnv({ env: midday() }, async (e) => {
   const check = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('broken.txt') ? 1 : 0);\n");
