@@ -22,9 +22,8 @@ test('add with --words files the card and accepts it with those words in one ste
   const done = e.ok(['add', 'print the footer', '--from', '2', '--c', '[see] the footer prints', '--plain', 'A footer.', ...words]);
   assert.match(done, /^4 ready \(owner\)$/m);
   const added = since(e, before);
-  assert.deepEqual(added.map((x) => x.do), ['card.add', 'card.accept'], 'the card and its accept are written together');
-  assert.deepEqual(added.map((x) => [x.by, x.words]), [['owner', 'tak'], ['owner', 'tak']], 'both carry his words');
-  assert.deepEqual(added[1].cards, [added[0].id]);
+  assert.deepEqual(added.map((x) => x.do), ['card.add'], 'the card is accepted in the write that files it');
+  assert.deepEqual(added.map((x) => [x.by, x.words]), [['owner', 'tak']], 'it carries his words');
   assert.equal(column(e, 4), 'ready');
 
   const afterAdd = count(e);
@@ -57,7 +56,7 @@ test('add with --words agrees a new requirement in the same step, as accept does
   tree(e);
   const before = count(e);
   e.ok(['add', 'refunds are paid back', '--kind', 'requirement', '--plain', 'Money comes back.', '--c', '[see] a refund is paid back', ...words]);
-  assert.deepEqual(since(e, before).map((x) => x.do), ['card.add', 'card.accept']);
+  assert.deepEqual(since(e, before).map((x) => x.do), ['card.add']);
   assert.equal(column(e, 4), 'agreed');
 }));
 
@@ -75,7 +74,7 @@ test('add with --words files a card done in the same write, and files a defect w
   tree(e);
   const before = count(e);
   e.ok(['add', 'print the receipt', '--from', '2', '--done', '--note', 'shipped', '--c', '[see] receipt', '--plain', 'Receipt.', ...words]);
-  assert.deepEqual(since(e, before).map((x) => x.do), ['card.add', 'card.accept', 'card.done']);
+  assert.deepEqual(since(e, before).map((x) => x.do), ['card.add', 'card.done']);
 
   const red = e.ok(['add', 'the list jumps', '--kind', 'defect', '--from', '2', '--c', '[run] green', '--probe', 'node -e "process.exit(1)"', '--plain', 'List.', ...words]);
   assert.match(red, /^P\d+ registered: red now/m);
@@ -98,5 +97,5 @@ test('add with --words on a board that does not trace its work accepts the task 
   const before = count(e);
   const done = e.ok(['add', 'print a receipt', '--c', '[see] a receipt prints', '--plain', 'Paragon.', ...words]);
   assert.match(done, /^1 ready \(owner\)$/m);
-  assert.deepEqual(since(e, before).map((x) => x.do), ['card.add', 'card.accept']);
+  assert.deepEqual(since(e, before).map((x) => x.do), ['card.add']);
 }));

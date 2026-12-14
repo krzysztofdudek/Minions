@@ -879,7 +879,8 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
     }
     if (held) ev.unbacked = true;
     const items = [ev];
-    if (inp.acceptNow) items.push((prev) => ({ do: 'card.accept', cards: [prev[0].id], ...(ev.kind === 'requirement' ? { tests: OWN_TESTS } : {}), ...(ev.kind === 'idea' ? { tasks: [prev[0].id] } : {}) }));
+    // the owner's words accept a task, a defect or a requirement in the write that files it (acceptAtAdd); an idea is not accepted there, so its accept follows the card
+    if (inp.acceptNow && ev.kind === 'idea' && !ev.argues && !ev.beyond) items.push((prev) => ({ do: 'card.accept', cards: [prev[0].id], tasks: [prev[0].id] }));
     for (const c of inp.with ?? []) items.push((prev) => ({ do: 'card.edit', card: c.id, set: { from_cards: [...new Set([...c.from_cards, prev[0].id])] } }));
     if (inp.with?.length) items.push((prev) => ({ do: 'change', no: NEXT, what: 'new', on: prev[0].id, cards: inp.with.map((c) => c.id), summary: `the new requirement "${cut(ev.title, 60)}"`, owner: true }));
     if (inp.inChange) items.push((prev) => ({ do: 'change.part', change: inp.inChange.id, part: { what: 'new', on: prev[0].id } }));
