@@ -69,6 +69,8 @@ An engine that finds no seat starts nothing more in that round and joins the lin
 A free seat goes to the waiting board that holds the fewest seats, then to the one given a seat longest ago, then to the one that has waited longest.
 While a board waits, its next moves wait for `a seat on this machine (<running> of <n> agents at once)`, its line of what the work stands on says so, its health has the indicator `seats` (`agents at once on this machine`), and the hub's first line and `hub --status` show the seats taken and the boards waiting.
 
+`hub resource <name> --what "<what loads it>"` names a resource the machine shares, such as a GPU, and records it in the same settings under `hub.resources`; `hub resource <name> --drop` removes it, and `hub resource` alone lists each one with its sentence. Every board on the machine reaches a named resource with no `reach` of its own: a card filed with `--needs <name>` is dispatched on any of them, and is refused on a machine that neither names nor reaches the resource.
+
 **Driving.**
 At every look (every 5 seconds) the hub starts, for each board whose last `engine` event says on, an engine process of its own (`_engine --root <board> --parent <hub pid> --via hub --url <board's address in the hub>`), the same engine `serve` starts (11), so a board whose tick is slow never delays another.
 Each line an engine prints goes to the hub's output after the board's folder name.
