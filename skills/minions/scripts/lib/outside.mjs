@@ -133,7 +133,8 @@ export function outsideTree(ctx, { repo = null, rev = null, dir = undefined, sou
   const d = dir === undefined ? ctx.repoDir(repo ?? null, { quiet: true }) : dir;
   const at = rev ?? (d ? git(d, ['rev-parse', '--verify', '-q', `${b.branchOf(repo ?? null)}^{commit}`], { allowFail: true }).out.trim() || null : null);
   const cuts = cutsOf(b);
-  const held = b.outsideHeld ?? new Map();
+  const holdMap = b.outsideHeld ?? new Map();
+  const held = { has: (key) => { const h = holdMap.get(key); const c = h && b.cards.get(h.requirement); return !!c && inTree(c) && canBack(b, c); } };
   const entries = [];
   const put = (kind, key, handle, text, branch, extra = {}) => {
     const p = cuts.get(key);
