@@ -175,12 +175,15 @@ export function pruneTold(b, p, t, say, lift = false) {
   const card = p.on ? b.cards.get(p.on) : null;
   const reach = reachOf(t);
   const where = (frame) => (card ? line(`${frame} a requirement you agreed: {1}`, card.plain) : `${frame} the work you ordered`);
+  const cuts = p.cuts?.length > 1 ? p.cuts : [{ what: p.what, why: p.why }];
   return told(b, card ? [card] : [], [
     where(lift ? 'A proposal to bring back what you left out of' : 'A proposal to leave something out of'),
-    line(lift ? 'What comes back: {1}' : 'What would be left out: {1}', p.what),
-    !lift && p.why ? line('The reason: {1}', p.why) : null,
+    ...cuts.flatMap((c) => [
+      line(lift ? 'What comes back: {1}' : 'What would be left out: {1}', c.what),
+      !lift && c.why ? line('The reason: {1}', c.why) : null,
+    ]),
     reach,
-  ], say, card?.plain ?? p.what, [p.what, ...(!lift && p.why ? [p.why] : [])]);
+  ], say, card?.plain ?? p.what, cuts.flatMap((c) => [c.what, ...(!lift && c.why ? [c.why] : [])]));
 }
 
 export function mergeTold(b, cards, url, say) {
