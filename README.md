@@ -113,8 +113,8 @@ You talk to your agent. It runs the tool. A few sentences you will use:
 
 The page runs on your machine and updates by itself. It is one wall, made for a glance on your phone:
 
-- **The header:** what was done, what is new and what went red in the last day or week, who is at work, what waits on you, and how far each release has come.
-- **The tiles:** one per part of what you asked for, with where the agents' time went, how much of it grew from other work, and how each requirement is proven. A tile opens its part: what waits on you there, who works on it, what went red, its open faults, its ready cards and its rules.
+- **The header:** how many requirements are delivered out of all of them, what went red in the last day or week, who is at work, what waits on you, and how far each release has come.
+- **The tiles:** one per part of what you asked for, with its name, how many of its requirements are delivered out of how many, and the marks that count something: what waits on you there, who works on it, what went red. A tile opens its part: where the agents' time went, how much of it grew from other work, its days, its line for you, its open faults, its ready cards and its rules.
 - **What waits on you:** the questions, ideas and checks that only you can make, each with what to tell your agent, and what the lead took into the work in the last day.
 - **The board sheet**, under the board's name: the engine, every sign of drift with its level (red landings, stalled work, review debt, changed tests), the last landings and events, the rules of the whole board, and everything recorded in your name.
 

@@ -30,16 +30,16 @@ A second reader exists and matters less: an agent session asked "show me the boa
 
 ## 3. The wall
 
-- **Header, first row.** The board's name, which opens the board sheet. Under it one line for the chosen period: how many cards were done, how many are new, how many checks went red; while the page is offline it says so here, with the time of its data. A field opens a card or a branch by its number or label.
+- **Header, first row.** The board's name, which opens the board sheet. Under it one line: how many of the requirements are delivered out of all of them, how many checks went red in the chosen period, and the period's name; a thin bar along the foot of the header fills with the delivered share. While the page is offline it says so here, with the time of its data. A field opens a card or a branch by its number or label.
 - **Header, second row.** The period: the last 24 hours, the last 7 days, or everything, kept by the browser. A pill `N at work` that opens who is at work. A pill `N wait on you` that opens what waits on the owner. Each open tag with a title (a release) is a pill with its progress, which opens the cards it still waits for; the open tags the engine does not take are one more pill. The pills that do not fit the width wrap onto further rows, so none is cut at the edge of the screen.
 - **A pinned row**, only when the period has one: `N matters decided without you · M hard to undo`.
-- **Look here**: at most three rows, each a branch and the one reason to look at it now.
-- **The tiles**: one per top branch of the requirement tree, all of one height, then one tile for the cards with no place yet. A tile shows the branch's number and the owner's sentence for it, what waits on him, who is at work and what went red, its agent time, the share that grew from other cards, its time per day, a fill against the busiest branch and a line of how its requirements are proven. A board with no requirement tree says so in one line, and all its cards stand in the tile of the cards with no place; an empty board says `No cards yet.`
-- **Decided without you**, **What grew the most** and **How to read this page** close the wall.
+- **Look here**: at most three rows, each a branch and its name. The reasons they are here stay behind one click, `Why these`.
+- **The tiles**: one per top branch of the requirement tree, all of one height, then one tile for the cards with no place yet. A tile shows the branch's number and its name, the requirement's title; how many of its requirements are delivered out of how many, with a bar for that share (`done` when all are delivered, dimmed `not started` when none is); and the marks that count something, each a short word: `N waits on you`, `N at work`, `N red`. Its agent time, the share that grew from other cards, its time per day and its line for the owner show only after a click on it, on its branch's page. A board with no requirement tree says so in one line, and all its cards stand in the tile of the cards with no place; an empty board says `No cards yet.`
+- **Decided without you**, **What grew the most** and **How to read this page** close the wall. The sentence that sums up what was decided without you stays behind one click, `What this means`, as does **How to read this page**: the wall shows names, numbers and marks, and its explanatory sentences wait for a click.
 
 ## 4. A branch, and a branch under it
 
-A tile opens its branch as a page: one sentence for the period, the tiles of the branches under it, or for a branch under a top branch its requirements with how each is proven, then what waits on him, who is at work, what went red, what was decided without him, what grew, the open defects, the ready cards, what is pruned here, the rules that hang here and one line of history. A section with nothing in it is not shown.
+A tile opens its branch as a page: its line for the owner, one sentence for the period, its agent time per day, the tiles of the branches under it, or for a branch under a top branch its requirements with how each is proven, then what waits on him, who is at work, what went red, what was decided without him, what grew, the open defects, the ready cards, what is pruned here, the rules that hang here and one line of history. A section with nothing in it is not shown.
 
 ## 5. Sheets
 

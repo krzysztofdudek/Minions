@@ -247,6 +247,15 @@ export function branchesJson(b, { waiting = [] } = {}) {
     }
     return out;
   };
+  const delivered = (top, sub) => {
+    let n = 0;
+    for (const [id, x] of at) {
+      if (x.top !== top || (sub && x.sub !== sub)) continue;
+      const r = b.cards.get(id);
+      if (proofKind(b, r) && b.requirementState(r).delivered) n++;
+    }
+    return n;
+  };
   const origins = (top, sub) => originCounts(b, [...at].filter(([, x]) => x.top === top && (!sub || x.sub === sub)).map(([id]) => b.cards.get(id)));
   const tidy = (s) => {
     for (const x of Object.values(s.periods)) {
@@ -260,8 +269,8 @@ export function branchesJson(b, { waiting = [] } = {}) {
   const node = (c) => ({ no: c.no, title: c.title, plain: c.plain ?? null });
   return {
     periods: Object.fromEntries(Object.entries(from).map(([k, ms]) => [k, ms == null ? null : new Date(ms).toISOString()])),
-    tops: tops.map((c) => ({ ...node(c), under: subs.filter((s) => at.get(s.id).top === c.id).map((s) => s.no), requirements: proofs(c.id, null), origins: origins(c.id, null), ...tidy(stats.get(c.id)) })),
-    subs: subs.map((c) => ({ ...node(c), top: b.cards.get(at.get(c.id).top).no, requirements: proofs(at.get(c.id).top, c.id), origins: origins(at.get(c.id).top, c.id), ...tidy(stats.get(c.id)) })),
+    tops: tops.map((c) => ({ ...node(c), under: subs.filter((s) => at.get(s.id).top === c.id).map((s) => s.no), requirements: proofs(c.id, null), delivered: delivered(c.id, null), origins: origins(c.id, null), ...tidy(stats.get(c.id)) })),
+    subs: subs.map((c) => ({ ...node(c), top: b.cards.get(at.get(c.id).top).no, requirements: proofs(at.get(c.id).top, c.id), delivered: delivered(at.get(c.id).top, c.id), origins: origins(at.get(c.id).top, c.id), ...tidy(stats.get(c.id)) })),
     none: tidy(stats.get('none')),
   };
 }
