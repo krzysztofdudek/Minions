@@ -66,7 +66,7 @@ test('a found entry of a report arrives shaped; only a failing probe lets a foun
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['add', '--tag', 'feature:work', 'page', '--c', '[see] ok', '--area', 'ui', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
-  assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /One that quotes what it "breaks", with a `probe` command that exits 1, goes to Ready; one "beyond" what is written, or that "argues" it is wrong, is a task \(or the "kind" you name\) that waits for a yes, never work by itself; anything else waits for the lead\. Each says how its fix is checked: "criteria" with a \[run\] or \[see\] line \(a failing probe does for one that breaks\)\.$/m);
+  assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /One that quotes what it "breaks", with a `probe` command that exits 1, goes to Ready; one "beyond" what is written, or that "argues" it is wrong, waits for a yes as a task; anything else waits for the lead\. Each needs a \[run\] or \[see\] criterion\.$/m);
   commitFile(wt, 'p.txt', 'p\n', '1: p');
   const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   const pass = probeScript(e, 'pass.mjs', 'process.exit(0)\n');

@@ -420,7 +420,7 @@ test('a blocking finding beyond what is written blocks nothing: its failing prob
   const fails = probeFile(e, 'V1/fails.mjs', 'process.exit(1)\n');
   inbox(e, 'V1', { findings: [{ done: ['[see] it is settled'], beyond: true, plain: 'The owner would lose time.', title: 'no logout button', why: 'users hit it', blocks: true, probe: fails, about: 1 }], covered: 'auth.txt', not_covered: 'nothing else' });
   const v = e.ok(['verdict', 'V1', '--code', codeOf(rv)], { cwd: wt });
-  assert.match(v, /"no logout button": it breaks nothing written, so it blocks nothing: it becomes a proposed requirement/);
+  assert.match(v, /"no logout button": it breaks nothing written, so it blocks nothing: it becomes a task that waits for a yes/);
   assert.match(v, /^V1 approve: B1 · 1 card filed \(2\)/m);
   assert.match(v, /B1 landed at /m);
   assert.equal(e.events().filter((x) => x.do === 'probe.add').length, 0);
@@ -430,7 +430,7 @@ test('a blocking finding beyond what is written blocks nothing: its failing prob
 test('a blocking finding beyond what is written blocks nothing in a debt review either: no blocker goes to the top of Ready', withEnv({}, (e) => {
   const opened = debtReview(e);
   inbox(e, 'V1', { findings: [{ done: ['[see] it is settled'], beyond: true, plain: 'The owner would lose time.', title: 'no logout button', why: 'users hit it', blocks: true, probe: probeFile(e, 'V1/fails.mjs', 'process.exit(1)\n'), about: 1 }], covered: 'all', not_covered: 'nothing else' });
-  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(opened)]), /"no logout button": it breaks nothing written, so it blocks nothing: it becomes a proposed requirement/);
+  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(opened)]), /"no logout button": it breaks nothing written, so it blocks nothing: it becomes a task that waits for a yes/);
   assert.equal(e.json(['show', '2']).column, 'ideas');
   assert.ok(!e.json(['list', 'cards', '--column', 'ready']).cards.some((c) => c.tags.includes('blocker')));
 }));

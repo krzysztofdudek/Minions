@@ -82,7 +82,7 @@ test('a worker\'s found entry follows the same rule: named with a failing probe 
   const wt = wtOf(e.ok(['dispatch', '3']));
   const brief = e.ok(['brief', 'B2'], { cwd: wt });
   assert.doesNotMatch(brief, /straight to Ready/);
-  assert.match(brief, /^4\. Something outside your cards goes into `found`\. Do not fix it\. One that quotes what it "breaks", with a `probe` command that exits 1, goes to Ready; one "beyond" what is written, or that "argues" it is wrong, is a task \(or the "kind" you name\) that waits for a yes, never work by itself; anything else waits for the lead\. Each says how its fix is checked: "criteria" with a \[run\] or \[see\] line \(a failing probe does for one that breaks\)\.$/m);
+  assert.match(brief, /^4\. Something outside your cards goes into `found`\. Do not fix it\. One that quotes what it "breaks", with a `probe` command that exits 1, goes to Ready; one "beyond" what is written, or that "argues" it is wrong, waits for a yes as a task; anything else waits for the lead\. Each needs a \[run\] or \[see\] criterion\.$/m);
   commitFile(wt, 'card-3.txt', 'x\n', '3: work');
   const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   const out = e.ok(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards: { 3: 'done' }, found: [

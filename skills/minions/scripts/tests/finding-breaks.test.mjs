@@ -62,7 +62,7 @@ test('the reviewer brief tells it not to file a case nobody using the product wo
   landedOwnerCard(e);
   const brief = e.ok(['brief', 'V1']);
   assert.match(brief, /^5\. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false\. File only what a person using the product would plausibly hit, never a case that happens once a year to one in a thousand\.$/m);
-  assert.match(brief, /^\d+\. Every finding must quote what it breaks: "breaks": \{"card": <n>, "quote": "…"\} for a criterion, \{"requirement": <n>, "quote": "…"\} or \{"owner": "D<n>", "quote": "…"\}; if it breaks nothing written, "beyond": true\. Named, with a probe that fails now, it goes to Ready; beyond, or saying what is written is wrong \("argues" in place of "breaks"\), it is a task \(or the "kind" it names\) that waits for a yes, never work by itself\. Each says how its fix is checked: "done" with a \[run\] or \[see\] line \(a failing probe does for one that breaks\)\.$/m);
+  assert.match(brief, /^\d+\. Every finding must quote what it breaks: "breaks": \{"card": <n>, "quote": "…"\} for a criterion, \{"requirement": <n>, "quote": "…"\} or \{"owner": "D<n>", "quote": "…"\}; if it breaks nothing written, "beyond": true\. Named, with a probe that fails now, it goes to Ready; beyond, or saying what is written is wrong \("argues" in place of "breaks"\), it waits for a yes as a task\. Each needs a \[run\] or \[see\] line in "done"\.$/m);
 }));
 
 test('the lead\'s brief on ideas takes one into Ready only when a person using the product would plausibly hit it, and asks the note to say so', withEnv({}, (e) => {
