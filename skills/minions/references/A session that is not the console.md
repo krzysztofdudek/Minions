@@ -6,7 +6,7 @@ A part of the Minions skill. `SKILL.md`, one folder up, is the core: its model h
 
 You are a session of the owner's beside the board: a daily pass over a tracker, a pass over his meetings, an analysis. You feed the board and read it. The console shapes it with him and drives it. From a folder outside the board's, add `--root <the board's folder>` to every command.
 
-**Name yourself.** Set `MINIONS_BY=<name>` in your environment, such as `jira-pass`, or add `--by <name>` to every command that records. What you file and decide carries that name, and a rule of the owner's can pick it. With the variable set, the session start says you are not the console. Without a name you are recorded as `lead`, so name yourself. The names `owner` and `lead`, the name of a worker or a reviewer, and the lead's own forms (`accept --note`, `answer --take-back`, `lead <L>`) are not yours.
+**Name yourself.** Set `MINIONS_BY=<name>` in your environment, such as `jira-pass`, or add `--by <name>` to every command that records. What you file and decide carries that name, and a rule of the owner's can pick it. With the variable set, the session start says you are not the console. Without a name you are recorded as `lead`, so name yourself. The names `owner` and `lead`, the name of a worker or a reviewer, and the lead's own forms (`accept <idea> --note … --line …`, `answer --take-back`, `lead <L>`) are not yours.
 
 **See what is there**, before you file anything:
 
@@ -38,7 +38,7 @@ An analysis session that hands a plan back to him follows the same rules as the 
 
 **Record your rulings** with their reach: `minions decide "<text>" --scope card:<cards>` (or `area:<a>`, `tag:<t>`), without `--words`. It is yours, under your name, and the briefs in that scope print it; [The commands](<The commands.md>) under `decide` gives scopes, `once` and which rule wins. A ruling that changes what the owner sees or gets is not for `decide`: ask it as a question to him with `--meanwhile <your choice>` and `--card <card>`, so it holds at once and he can answer against it. Your rulings show in their branch on the board page and in `minions list decisions`, and he can overturn any of them. **Narrow a rule** that reaches more than it should, the owner's too, with `minions narrow D<n> --scope <s>…`, without his words; [The commands](<The commands.md>) under `narrow` says what it takes and how he takes it back.
 
-**Ask.** Someone outside: `minions ask "<question>" --to outside --who "<who>" --default "<what happens meanwhile>"`, and when the answer comes, `minions answer Q<n> "<answer>" --who "<who>"`. The owner: `minions ask "<one question>?"` with its five parts and `--card <card>`, written the way you write `--plain`.
+**Ask.** The lead, about a matter the board or the code settles and that is not his: `minions ask "<question>" --to lead [--default "<what happens meanwhile>"] [--blocks <cards>]`. Someone outside: `minions ask "<question>" --to outside --who "<who>" --default "<what happens meanwhile>"`, and when the answer comes, `minions answer Q<n> "<answer>" --who "<who>"`. The owner: `minions ask "<one question>?"` with its five parts and `--card <card>`, written the way you write `--plain`.
 
 **Do what is owed outside**, when you have access to that system: `minions duties`, make the change there, then `minions duty done <n> --note "<what you did>"`, or `minions duty skip <n> --why "…"`.
 
