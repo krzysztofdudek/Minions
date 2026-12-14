@@ -9,6 +9,7 @@ import { pidAlive, plural } from './util.mjs';
 import { clockMs } from './clock.mjs';
 import { callState, coveringCalls, namedOf } from './calls.mjs';
 import { Holders, HELD_COLUMNS } from './holders.mjs';
+import { folderHolds } from './use.mjs';
 
 export function howLong(ms) {
   const min = Math.floor(Math.max(0, ms) / 60000);
@@ -77,6 +78,9 @@ function silentAgents(ctx, b, nowMs) {
     if (a.state !== 'running' || !pidAlive(a.pid)) continue;
     if (a.role === 'lead' && b.leads.get(a.ref)?.situation === 'wait') continue;
     const x = b.batches.get(a.ref);
+    // a command that waits for or uses a resource of this machine writes to no file while it waits: the table shows it at work
+    const rv = b.reviews.get(a.ref);
+    if ([x?.worktree, rv?.worktree].some((dir) => folderHolds(ctx.env, dir).length)) continue;
     const signs = [Date.parse(a.at), mtime(ctx.local('agents', `A${a.first}.log`))];
     if (x) {
       signs.push(Date.parse(x.lastEventAt ?? x.at));

@@ -2,8 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, wtOf, PATIENCE } from './helpers.mjs';
-import { HEAD, SLOW, setup, tick, of, settle, runner, go } from './engine-kit.mjs';
+import { spawn } from 'node:child_process';
+import { withEnv, wtOf, until, track, SCRIPT, PATIENCE } from './helpers.mjs';
+import { HEAD, WORKER, SLOW, setup, tick, of, settle, runner, go } from './engine-kit.mjs';
 import { world, onMachine } from './sync-kit.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
@@ -481,4 +482,45 @@ test('the owner\'s answer about a defect the lead cannot show holds the card unt
   assert.match(brief(e, 'L2'), /^- his answer to Q1, "it jumps on phones too", decides it: when it says to repair it, take it into work on that word: minions accept 1 --note "his answer to Q1: <his words>" --line "…"; when it says to leave it, put it away or drop it: minions defer 1 --why "…" --line "…", minions drop 1 --why "…" --line "…"$/m);
   assert.match(tick(e), /B1 dispatched: 1 card/);
   await settle(e);
+}));
+
+const WAIT_FOR_FILE = `import fs from 'node:fs';
+const go = process.argv[2];
+const end = Date.now() + ${PATIENCE};
+while (!fs.existsSync(go) && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
+`;
+
+const WAITS_FOR_GPU = (wait) => `${HEAD}const use = spawnSync(process.execPath, [${JSON.stringify(SCRIPT)}, 'use', 'gpu', '--', process.execPath, ${JSON.stringify(wait)}, path.join(process.env.MINIONS_ROOT, '..', 'go-' + label)], { encoding: 'utf8' });
+process.stdout.write(use.stdout + use.stderr);
+${WORKER.slice(HEAD.length)}`;
+
+const resourceTable = (e) => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(e.base, 'home', 'resources.json'), 'utf8'));
+  } catch {
+    return {};
+  }
+};
+
+test('an agent whose batch has a command that waits for a resource of this machine is not silent, though its files do not move', withEnv({}, async (e) => {
+  e.ok(['hub', 'resource', 'gpu', '--what', 'loading or running a model']);
+  const wait = path.join(e.base, 'wait-for-file.mjs');
+  fs.writeFileSync(wait, WAIT_FOR_FILE);
+  setup(e, { worker: WAITS_FOR_GPU(wait) });
+  e.ok(['set', 'agent.silent', '0', '--words', 'at once']);
+  e.ok(['add', '--tag', 'feature:work', 'one', '--c', '[run] it works', '--area', 'a', '--words', 'w']);
+  const nowhere = path.join(e.base, 'nowhere');
+  fs.mkdirSync(nowhere);
+  track(spawn(process.execPath, [SCRIPT, 'use', 'gpu', '--', process.execPath, wait, path.join(e.base, 'go-holder')], { cwd: nowhere, env: e.env(), stdio: 'ignore' }));
+  await until('the holder uses the resource', () => resourceTable(e).gpu?.using.length === 1);
+  assert.match(tick(e), /A1 worker w1 started on B1/);
+  await until('the worker\'s command waits for the resource', () => resourceTable(e).gpu?.waiting.length === 1);
+  assert.deepEqual(waits(e).filter((w) => w.kind === 'silent'), [], 'the worker waits for gpu, so it is not silent');
+  assert.match(e.ok(['show', 'B1']), /^waits for gpu, used by .+ since \d\d:\d\d$/m);
+  go(e, 'holder');
+  await until('the worker\'s command uses the resource', () => resourceTable(e).gpu?.using.some((x) => x.batch === 'B1'));
+  assert.match(e.ok(['show', 'B1']), /^uses gpu since \d\d:\d\d \(".*wait-for-file\.mjs.*"\)$/m);
+  go(e, 'B1');
+  await settle(e);
+  assert.equal(e.json(['show', 'B1']).state, 'landed', 'the worker reported once its command ended, and its work landed');
 }));

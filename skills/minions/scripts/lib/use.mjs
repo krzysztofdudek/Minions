@@ -184,6 +184,24 @@ export function useView(env) {
   return Object.fromEntries(Object.entries(t).map(([n, x]) => [n, { using: x.using.filter(live), waiting: x.waiting.filter(live).sort(order) }]));
 }
 
+export function folderHolds(env, folder) {
+  if (!folder) return [];
+  const out = [];
+  for (const [name, x] of Object.entries(useView(env))) {
+    for (const mine of x.using) if (samePath(mine.folder, folder)) out.push({ name, using: true, mine, users: x.using, ahead: 0 });
+    x.waiting.forEach((mine, ahead) => {
+      if (samePath(mine.folder, folder)) out.push({ name, using: false, mine, users: x.using, ahead });
+    });
+  }
+  return out;
+}
+
+export function holdText({ name, using, mine, users, ahead }) {
+  if (using) return `uses ${name} since ${clockText(mine.since)} ("${mine.cmd}")`;
+  const who = users.length ? `, used by ${users.map(entryText).join(', ')}` : ', which nothing uses now';
+  return `waits for ${name}${who}${ahead ? `; ${plural(ahead, 'command waits', 'commands wait')} ahead` : ''}`;
+}
+
 function groupRuns(pgid) {
   if (process.platform === 'linux') return groupAlive(pgid);
   try {

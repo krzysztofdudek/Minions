@@ -18,6 +18,7 @@ import { changeParts, partBase, readAgainText } from './state.mjs';
 import { textOf, leaves, alters } from './rebase.mjs';
 import { reviewerRuns, stallText, staleByHand } from './engine.mjs';
 import { cut, cutTail, short, plural, Refusal, quote } from './util.mjs';
+import { resourcesOf } from './resources.mjs';
 import { inboxPath } from './input.mjs';
 import { CHANGELOG, GROUPS_TEXT, changelogText, hasChangelog, releasedIn } from './changelog.mjs';
 import { guardedDescription } from './description.mjs';
@@ -105,6 +106,24 @@ function changeTexts(b, cards) {
 function section(out, title, lines) {
   if (!lines.length) return;
   out.push('', `## ${title}`, ...lines);
+}
+
+function neededResources(ctx, cards) {
+  const all = resourcesOf(ctx.env);
+  return [...new Set(cards.flatMap((c) => c.needs ?? []))].filter((n) => Object.hasOwn(all, n)).sort().map((name) => ({ name, what: all[name] }));
+}
+
+function useLine(ctx, name, dir) {
+  const box = probeBox(ctx.root, dir, undefined, { container: true });
+  return ctx.cmd(`use ${name} -- ${box ? `devcontainer exec --workspace-folder ${quote(box.top)} <command>` : '<command>'}`);
+}
+
+function resourceLines(ctx, cards, dir, { workers = false } = {}) {
+  return neededResources(ctx, cards).flatMap(({ name, what }) => [
+    `This machine's ${name} is shared with every other board that uses it. What loads it: ${/[.!?]$/.test(what) ? what : `${what}.`}`,
+    `Run every command that loads ${name} as: \`${useLine(ctx, name, dir)}\``,
+    ...(workers ? [`It waits while another command uses ${name}, runs yours, and frees ${name} when yours ends. Put only the command that loads ${name} under it: no build, no test that leaves it alone, nothing of your own between two commands. It may wait long, so start it in the background and wait for it to end. A command you ran bare that loaded ${name} goes into \`found\`.`] : []),
+  ]);
 }
 
 function critText(b, c) {
@@ -462,6 +481,7 @@ export function workerBrief(ctx, batch) {
     if (log.ok && log.out) section(out, 'Already done here', log.out.split('\n'));
   }
   section(out, 'Checks', b.config.checks().map((c) => `${c.name}: ${c.cmd}${c.heavy ? ' (heavy: do not run it)' : ''}`));
+  section(out, 'Resources your cards need', resourceLines(ctx, cards, batch.worktree ?? ctx.repoDir(batch.repo ?? null, { quiet: true }), { workers: true }));
   const n1 = cards[0]?.no ?? 1;
   const docPart = batch.result === 'record' ? ', "doc": "…"' : '';
   const logged = !batch.own && (batch.result ?? 'merge') === 'merge' && hasChangelog(batch.worktree ?? ctx.repoDir(batch.repo ?? null, { quiet: true }));
@@ -694,6 +714,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   for (const c of looks) cl.push(...reviewCardLines(ctx, c, review, null, budget, true), `   ${finishedText(b, c)}`, ...exhibitLines(ctx, c));
   section(out, 'Cards in scope', cl);
   section(out, 'What you check', checkLines(ctx, b, cards, review.repo ?? null));
+  section(out, 'Resources your cards need', resourceLines(ctx, cards, reviewCheckout(ctx, review)));
   section(out, 'Suspended, not yours to enforce', suspendedLines(b, cards));
   section(out, 'Delivered requirements this work reaches, to re-prove', reproveLines(ctx, review, batches, cards));
   if (debt) section(out, 'Waiting for a look', lookLines(b, batches, looks));
