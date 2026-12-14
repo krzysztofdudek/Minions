@@ -19,7 +19,9 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 if (args[0] === 'run' && args[1] === 'list') {
-  process.stdout.write(fs.readFileSync(path.join(here, 'runs.json'), 'utf8'));
+  const runs = JSON.parse(fs.readFileSync(path.join(here, 'runs.json'), 'utf8'));
+  const branch = args.indexOf('--branch') < 0 ? null : args[args.indexOf('--branch') + 1];
+  process.stdout.write(JSON.stringify(branch === null ? runs : runs.filter((r) => r.headBranch === branch)));
 } else if (args[0] === 'run' && args[1] === 'download') {
   const src = path.join(here, 'artifacts');
   if (!fs.existsSync(src)) {
@@ -41,7 +43,7 @@ function withGh(runs, artifacts, fn) {
     fs.mkdirSync(bin);
     fs.writeFileSync(path.join(bin, 'gh.mjs'), FAKE_GH);
     fs.writeFileSync(path.join(bin, 'gh'), `#!/bin/sh\nexec node "${path.join(bin, 'gh.mjs')}" "$@"\n`, { mode: 0o755 });
-    fs.writeFileSync(path.join(bin, 'runs.json'), JSON.stringify(runs));
+    fs.writeFileSync(path.join(bin, 'runs.json'), JSON.stringify(runs.map((r) => ({ headBranch: 'main', ...r }))));
     for (const [folder, files] of Object.entries(artifacts)) {
       fs.mkdirSync(path.join(bin, 'artifacts', folder), { recursive: true });
       for (const [file, text] of Object.entries(files)) fs.writeFileSync(path.join(bin, 'artifacts', folder, file), text);
@@ -176,5 +178,27 @@ test('a CI run that did not pass still writes its report, shows the failed test,
       { name: 'fine', outcome: 'passed' },
       { name: 'broken', outcome: 'failed' },
     ]);
+  });
+});
+
+test('the full check of a release reads the run on main of its commit, never the push run to next of the same commit', onPosix, () => {
+  const artifacts = { 'junit-dev-container': { 'junit-suite.xml': '<testsuites><testsuite name="s"><testcase name="one" classname="board"/></testsuite></testsuites>' } };
+  withGh([
+    { databaseId: 41, headBranch: 'next', status: 'completed', conclusion: 'failure' },
+    { databaseId: 42, headBranch: 'main', status: 'completed', conclusion: 'success' },
+  ], artifacts, (ctx) => {
+    const r = fetch(ctx, [COMMIT, 'junit.xml']);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /CI run 42 of commit aaaaaaa passed/);
+  });
+});
+
+test('a commit that only a push to next ran has no release run: the check fails with one plain line and writes no report', onPosix, () => {
+  withGh([{ databaseId: 41, headBranch: 'next', status: 'completed', conclusion: 'success' }], {}, (ctx) => {
+    const r = fetch(ctx, [COMMIT, 'junit.xml']);
+    assert.equal(r.status, 1, r.stderr);
+    assert.equal(lines(r.stderr).length, 1);
+    assert.match(r.stderr, /no CI run of commit aaaaaaa on GitHub for the branch main/);
+    assert.equal(fs.existsSync(path.join(ctx.cwd, 'junit.xml')), false);
   });
 });
