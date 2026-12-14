@@ -23,6 +23,7 @@ import {
 import { userDir, settingsFile, readSettings, machineName } from './machine.mjs';
 import { seatsView, machineCap, capSetting } from './seats.mjs';
 import { suitesView, suitesSetting, holderText, SUITES_DEFAULT } from './suites.mjs';
+import { RESOURCE_RE, resourcesOf, setResource } from './resources.mjs';
 import { patternsOf, expandPattern, matchDirs, findBoards, boardKey } from './boards.mjs';
 import { readJson, writeJson, nowIso, randomBase36, Refusal, UsageError, plural, pidAlive, samePath } from './util.mjs';
 import { commonDir } from './git.mjs';
@@ -823,13 +824,50 @@ function suitesCmd(ctx) {
   return { cap: v.cap, running: v.running.map(holderText), waiting: v.waiting.map(holderText) };
 }
 
+function resourceCmd(ctx) {
+  const env = ctx.env;
+  const a = ctx.args;
+  const [, name, ...extra] = a.pos;
+  const eg = `${ctx.m} hub resource gpu --what "loading or running a model"`;
+  if (extra.length) throw new UsageError(`hub resource takes one name, got ${a.pos.slice(1).join(' ')}`, eg);
+  const all = resourcesOf(env);
+  if (name == null) {
+    if (a.has('what') || a.bool('drop')) throw new UsageError('--what and --drop act on one resource: give its name', eg);
+    const names = Object.keys(all);
+    if (!names.length) ctx.out(`no resources on this machine: ${eg} names one`);
+    for (const n of names) ctx.out(`${n} · ${all[n]}`);
+    ctx.out(`settings: ${settingsFile(env)}`);
+    return { resources: names.map((n) => ({ name: n, what: all[n] })) };
+  }
+  if (!RESOURCE_RE.test(name)) throw new UsageError(`a resource is one word of letters, digits, . - and _, got ${name}`, eg);
+  if (a.bool('drop')) {
+    if (a.has('what')) throw new UsageError('--drop removes a resource and --what sets its sentence: give one of them', eg);
+    if (!Object.hasOwn(all, name)) throw new Refusal(`no resource ${name} on this machine`, `${ctx.m} hub resource`);
+    setResource(env, name, null);
+    ctx.out(`removed: ${name}`);
+    return { name, removed: true };
+  }
+  if (a.has('what')) {
+    const what = String(a.get('what')).trim();
+    if (!what) throw new UsageError('--what is one sentence that says what loads the resource, got nothing', eg);
+    setResource(env, name, what);
+    ctx.out(`${name} · ${what}`);
+    ctx.out(`every board on ${machineName(env)} reaches ${name} · settings: ${settingsFile(env)}`);
+    return { name, what };
+  }
+  if (!Object.hasOwn(all, name)) throw new Refusal(`${name} is no resource of this machine yet`, `${ctx.m} hub resource ${name} --what "<what loads it>"`);
+  ctx.out(`${name} · ${all[name]}`);
+  return { name, what: all[name] };
+}
+
 export async function cmdHub(ctx) {
   const a = ctx.args;
   const env = ctx.env;
   if (a.pos[0] === 'find') return findCmd(ctx);
   if (a.pos[0] === 'agents') return agentsCmd(ctx);
   if (a.pos[0] === 'suites') return suitesCmd(ctx);
-  if (a.pos.length) throw new UsageError(`hub takes find, agents, suites, --status or --stop, got ${a.pos[0]}`, `${ctx.m} hub --status`);
+  if (a.pos[0] === 'resource') return resourceCmd(ctx);
+  if (a.pos.length) throw new UsageError(`hub takes find, agents, suites, resource, --status or --stop, got ${a.pos[0]}`, `${ctx.m} hub --status`);
   const file = hubFile(env);
   const { running, silent } = await lookForServer(file);
   if (a.bool('status')) {
