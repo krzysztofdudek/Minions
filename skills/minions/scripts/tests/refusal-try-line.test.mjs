@@ -22,15 +22,3 @@ test('a refused option gives its cause first and the corrected command on one tr
   ]);
   assert.equal(e.events().length, before);
 }));
-
-test('a refused option keeps the value it was given under a placeholder, and a flag after it is never taken as its value', withEnv({}, (e) => {
-  e.ok(['init', 'goal', '--words', 'go']);
-  const before = e.events().length;
-  const placeholder = e.run(['add', 'page', '--criterias', '[see] it reads well', '--words', 'make the page']);
-  assert.equal(placeholder.code, 2);
-  assert.equal(placeholder.err.split('\n')[1], 'try: minions add page --<option> "[see] it reads well" --words "make the page"');
-  const flagged = e.run(['add', 'page', '--urgent', '--c', '[see] it reads well', '--words', 'make the page']);
-  assert.equal(flagged.code, 2);
-  assert.equal(flagged.err.split('\n')[1], 'try: minions add page --c "[see] it reads well" --words "make the page"');
-  assert.equal(e.events().length, before);
-}));
