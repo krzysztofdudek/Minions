@@ -917,7 +917,7 @@ function wlHead(D, here) {
     engine.map((t) => '<button type="button" class="wl-pill" data-act="wlsheet" data-arg="tag:' + esc(t.tag) + '">' + esc(t.title) + ' <b>' + t.done + '/' + t.total + '</b></button>').join('') +
     (others.length ? '<button type="button" class="wl-pill" data-act="wlsheet" data-arg="tags" data-k="wl-tags"><b>' + others.length + '</b> more tags</button>' : '') + '</div></header>';
 }
-const wlRow = (D, no, extra, k) => '<button type="button" class="wl-row" data-act="wlsheet" data-arg="card:' + no + '"' + (k ? ' data-k="' + k + '"' : '') + '><b>' + no + '</b><span class="wl-row-t">' + esc(wlLine(D, no)) + '</span>' + (extra ? '<span class="wl-row-x">' + esc(extra) + '</span>' : '') + '</button>';
+const wlRow = (D, no, extra, k) => { const c = wlCard(D, no), x = [c.priority != null ? 'priority ' + c.priority : null, c.window ? 'hours ' + c.window : null, extra].filter(Boolean).join(' · '); return '<button type="button" class="wl-row" data-act="wlsheet" data-arg="card:' + no + '"' + (k ? ' data-k="' + k + '"' : '') + '><b>' + no + '</b><span class="wl-row-t">' + esc(wlLine(D, no)) + '</span>' + (x ? '<span class="wl-row-x">' + esc(x) + '</span>' : '') + '</button>'; };
 const wlFold = (key, text) => '<button type="button" class="wl-line" data-act="wlfold" data-arg="' + esc(key) + '" aria-expanded="' + !!WL.open[key] + '"><span>' + esc(text) + '</span><span class="wl-go-i" aria-hidden="true">' + (WL.open[key] ? '▾' : '▸') + '</span></button>';
 function wlMatter(m, chip) {
   const t = m.told;
