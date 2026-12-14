@@ -24,7 +24,7 @@ import { CHANGELOG, GROUPS_TEXT, changelogText, hasChangelog, releasedIn } from 
 import { guardedDescription } from './description.mjs';
 import { plainHowLine, ownerSample, strangerHow, NO_TRACE } from './plain.mjs';
 import { questionReading, writeUpOwed, TOLD_PARTS } from './sift.mjs';
-import { PARTS_TEXT, WHOSE_HOW, askCommand, splitOption } from './asked.mjs';
+import { PARTS_TEXT, askCommand, splitOption } from './asked.mjs';
 import { driftEntries } from './drift.mjs';
 import { flagLines } from './flags.mjs';
 import { isAttempt } from './state.mjs';
@@ -40,6 +40,8 @@ import { servedCriteria, namedTestsOf } from './served.mjs';
 const PLAN_HOW = 'When the cards were proposed without the owner (analysed, cut or filed by agents), close them with one question for each tag he plans by (a release, an epic), not one for each card: the five parts, --look plan:<tag> (and --look plan-changes when what changed is the point) so that he sees the cards of that tag where he answers, and options that carry the acceptance with --act "<n> accept <cards>": all the proposed cards of the tag, a first part named in the option, or none (no act). The act names its cards now: picking the option accepts exactly them, and a card proposed later stays an idea. Use --nothing-waits: nothing starts until he answers.';
 const SETTLE_HOW = 'Decide it yourself when it is technical and can be undone; otherwise write one question to the owner in the five parts. What you leave unsettled comes back to a lead, and to him once the tries are used up.';
 const TICK_HOW = 'The owner ticks this himself, so it is not yours to decide: write it up for him as one question in the five parts, with --card or --tag. Option 1 is his yes and option 2 his no; each carries its act (--act) as the command shows, so that his pick records it. When words of his already on the board settle it, quote them in its context: the tick stays his. When his answer does not tick it, file a card for what he says is missing and close the call with it. Close the call once it is written up.';
+
+export const DOUBT_HOW = "A doubt is yours: decide it by the reading that keeps what exists, say why in one line, go on; a criterion that needs the owner's act waits on him and stops nothing else.";
 
 const DIFFICULTY_HOW = 'how hard the work is: mechanical (one obvious way), ordinary (usual work), hard (design or find a cause), hardest (a miss costs the most to find)';
 
@@ -500,17 +502,17 @@ export function workerBrief(ctx, batch) {
     ...(plainOwn ? ['1. Work in the folder as it is: nothing you do there lands anywhere.'] : [`1. Commit as you go, each message by the repository's own rules. Never use \`git stash\`.`, `   ${NO_TRACE}`]),
     `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records its output. A red run: fix the cause. Never weaken, skip or delete a test or a check to get green, except a test that asserts behaviour your cards deliberately change: rewrite it to assert the new behaviour in this batch, and list it in the report under "test_rewrites" as {test, file, old, new}. Any other test that is wrong stays as it is, and the report says so.`,
     ...(standing.length ? [`   The same for a standing probe whose act your cards deliberately change: ${twinHow} Never touch a probe your cards do not change.`] : []),
-    ...(own.length ? [`   A probe of your own cards (${own.map((p) => `P${p.no}`).join(' ')}) must pass. Replace one only when the probe itself is faulty or cannot pass as written, never because your work does not pass it: ${standing.length ? 'its twin is written, listed and proved the same way.' : twinHow} The twin guards the same act, never less, and "why" says what is wrong with the old one. A reviewer judges it before the batch lands, whatever the class of its cards. When the twin is all a card needs, report without a commit. A check that would guard less, or none in its place, is the owner's to decide: report the card stuck.`] : []),
+    ...(own.length ? [`   A probe of your own cards (${own.map((p) => `P${p.no}`).join(' ')}) must pass. Replace one only when the probe itself is faulty or cannot pass as written, never because your work does not pass it: ${standing.length ? 'its twin is written, listed and proved the same way.' : twinHow} The twin guards the same act, never less, and "why" says what is wrong with the old one. A reviewer judges it before the batch lands, whatever the class of its cards. When the twin is all a card needs, report without a commit. A check that would guard less, or none in its place, is not yours to make: keep the check.`] : []),
     '   A standing probe drives a command or the page, never the tool\'s source.',
     '   A proof that needs a board makes its own, never this one: --root <temporary folder> on every command.',
     ...((batch.result ?? 'merge') === 'merge' && treeTouched(b, cards, batch.repo ?? null) ? [TREE_HOW] : []),
     ...(seeing ? [`${k++}. For a criterion marked [see], give one \`proof\` line: what to look at and where. What a person sees gets an exhibit: a screenshot or an HTML page.`] : []),
     ...(logged ? [`${seeing ? '   ' : `${k++}. `}Never edit ${CHANGELOG}: the landing refuses a batch that does, and the release writes it from the cards. A card a user will notice carries its line in the report, under "changelog": the group (${GROUPS_TEXT}) and one line in the user's terms that says who meets the change and what changed for them, by the changelog rules (an existing card's line is mended, not repeated). A card nobody using the product notices carries none.`] : []),
     ...(described ? [`${logged ? '   ' : `${k++}. `}Never edit ${described} either: it is the product's description, which the release writes from the requirement tree, and the landing refuses a batch that edits it. A requirement whose text should say something else is a finding.`] : []),
-    `${k++}. Something outside your cards goes into \`found\`. Do not fix it. One that quotes what it "breaks", with a \`probe\` command that exits 1, goes to Ready; one "beyond" what is written, or that "argues" it is wrong, waits for a yes as a task; anything else waits for the lead. Each needs a [run] or [see] criterion.`,
+    `${k++}. Something outside your cards goes into \`found\`. Do not fix it: it is not work, and waits on the list the owner reads at the release. Each needs a [run] or [see] criterion.`,
     `   ${plainHowLine(b, 'Each found entry')} Give each found entry a difficulty, ${DIFFICULTY_HOW}.`,
     ...findingLines(b, cards, known),
-    `${k++}. Stuck, or a decision is not yours (the goal, a protection, anything that leaves this machine)? Stop. Report it "stuck": the question, context, 2-4 options and where each leads, your pick and why, what waits. ${strangerHow()} Do not work around it.` + (cards.some((c) => c.kind === 'defect') ? ' A defect you cannot reproduce: report it "stuck" with "reproduced": false and what you tried.' : ''),
+    `${k++}. ${DOUBT_HOW} Only what leaves this machine or cannot be undone waits for him: report that card "stuck": the question, context, 2-4 options and where each leads, your pick and why, what waits. ${strangerHow()}` + (cards.some((c) => c.kind === 'defect') ? ' A defect you cannot reproduce: report it "stuck" with "reproduced": false and what you tried.' : ''),
     ...waitingItems(b, batch, cards).map((text) => `${k++}. ${text}`),
     `${k++}. ${plainOwn ? 'Done' : 'Everything committed'}: write your report as JSON into this file, with your file tool, not the shell:`,
     inboxFile(ctx, `B${batch.first}`),
@@ -773,6 +775,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
       rule4,
       `   A sign of the board written into the repository (Minions, a board label, a card number) is a finding, unless it is Minions itself.`,
       `5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. File only what a person using the product would plausibly hit, never a case that happens once a year to one in a thousand.${known.length ? ' Do not report again what stands under Known already.' : ''}`,
+      `   ${DOUBT_HOW}`,
     );
   }
   if (known.length) how.push('   To add to one of those cards, give the finding "adds_to": <its number> and "blocks": false.');
@@ -784,7 +787,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (flags.length) how.push(`${k++}. Changes to what protects: judge each one listed under What the tool saw. Clear it when it is right (a test that went with the code it tested, a probe whose card changed, a file that is meant to be large), with the reason in one line; that reason is shown as what you said, never as something seen. A new sentence of the product description, or a new standing check on a card this batch does not carry, is judged the same way: clear it when a card of this batch or an accepted card delivers what it states. Doubt it when it loosens what protects the owner without a reason the cards give, or promises what no card delivers: write one plain line for him, and the lead asks him whether to keep the change or file the card that restores it. A verdict that leaves one unjudged is refused.`);
   const aboutNo = cards[0]?.no ?? 1;
   how.push(`${k++}. ${plainHowLine(b, 'Every finding', { stranger: true })} "title" and "why" are for agents.${debt ? ' A drift entry may reach the owner as a question: write each of its parts the same way.' : ''} ${strangerHow('him')} Give each finding a difficulty, ${DIFFICULTY_HOW}.`);
-  how.push(`${k++}. Every finding must ${BREAKS_HOW}. Named, with a probe that fails now, it goes to Ready; beyond, or saying what is written is wrong ("argues" in place of "breaks"), it waits for a yes as a task. Each needs a [run] or [see] line in "done".`);
+  how.push(`${k++}. Every finding must ${BREAKS_HOW}. Each needs a [run] or [see] line in "done".`);
   how.push(
     `${k++}. One pass. Write your verdict as JSON into this file, with your file tool, not the shell:`,
     inboxFile(ctx, lbl),
@@ -1133,7 +1136,7 @@ export function leadBrief(ctx, lead) {
   section(out, 'Boundaries', dec.boundaries);
   section(out, 'Situation', [s.text, ...heardBefore(b, lead, s.cards), ...(s.again ? [s.again] : [])]);
   const ruling = `A decision of yours that changes what the owner sees or gets is a question to him that already runs on your choice: ask it with its five parts, give the option you chose as --meanwhile <n> and the card it is about as --card <card> (${ctx.cmd(`ask "<one question>?" … --meanwhile <n> --card ${s.cards[0]?.no ?? '<card>'}`)}). Your choice is in force at once, and an answer against it sends back what was built under it. Any other ruling of yours is a decision with its reach: ${ctx.cmd(`decide "<text>" --scope card:${s.cards[0]?.no ?? '<cards>'}`)}.`;
-  section(out, 'What you may do', [...(settles(lead.situation) ? [lead.situation === 'tick' ? TICK_HOW : SETTLE_HOW] : []), ...(lead.situation === 'considering' ? [PLAN_HOW] : []), ...s.moves.map((x) => `- ${x}`), ruling, `${plainHowLine(b, 'A card you file (--plain)', { stranger: true })} A question to him has ${PARTS_TEXT}. ${strangerHow('him')} ${WHOSE_HOW[0].toUpperCase()}${WHOSE_HOW.slice(1)}. A card without one may get it: ${ctx.cmd('edit <card> --plain "…"')}.`, "The owner's, never the lead's: the goal, a protection, the intake (not commissioned ideas), anything leaving the machine, money, stopping the agents."]);
+  section(out, 'What you may do', [...(settles(lead.situation) ? [lead.situation === 'tick' ? TICK_HOW : SETTLE_HOW] : []), ...(lead.situation === 'considering' ? [PLAN_HOW] : []), ...s.moves.map((x) => `- ${x}`), ruling, `${plainHowLine(b, 'A card you file (--plain)', { stranger: true })} A question to him has ${PARTS_TEXT}. ${strangerHow('him')} Ask him only what he can decide from knowing the product alone.`, `${DOUBT_HOW} Never yours: the goal, a protection, the intake (not commissioned ideas), anything leaving the machine, money, stopping the agents.`]);
   section(out, 'Rules in force for you', dec.rules);
   // the close refuses a decision for every wait but a silent agent's, which may stay as it is
   const madeKinds = lead.situation === 'wait' && !lead.key?.startsWith('silent:') ? '<Q|B|card>' : '<D|Q|card|B|V>';

@@ -93,7 +93,7 @@ export const COMMANDS = {
   next: { usage: 'next [--check]', booleans: ['check'], read: true, run: lazy(V, 'cmdNext') },
   show: { usage: 'show <label or tag> [--tree] [--doc]   or   show ref <system>:<key>   or   show source <system>:<key>', booleans: ['tree', 'doc'], read: true, run: lazy(V, 'cmdShow') },
   rules: { usage: 'rules <card>   or   rules tag:<t>   or   rules area:<a>   (--json: what it prints)', read: true, run: lazy('./briefs.mjs', 'cmdRules') },
-  list: { usage: 'list [cards|batches|runs|probes|reviews|decisions|prunings|changes|questions|agents|tags|areas|refs|sources] [--column <c>] [--area <a>] [--tag <t>] [--family <f>] [--from <card>] [--all]', booleans: ['all'], read: true, run: lazy(V, 'cmdList') },
+  list: { usage: 'list [cards|findings|batches|runs|probes|reviews|decisions|prunings|changes|questions|agents|tags|areas|refs|sources] [--column <c>] [--area <a>] [--tag <t>] [--family <f>] [--from <card>] [--all]', booleans: ['all'], read: true, run: lazy(V, 'cmdList') },
   plan: { usage: 'plan [--by <family|request|area>[,<family|request|area>…]] [--tag <tag>] [--done]   or   plan --changes [--tag <tag>]   (--json: what the page reads)', booleans: ['done', 'changes'], read: true, run: lazy(V, 'cmdPlan') },
   watch: { usage: 'watch [--for <minutes>]   (the one watch every lead of the board runs)   or   watch events   or   watch react <event> act|tell --words "…"', read: (args) => args.pos[0] !== 'react', run: lazy('./watch.mjs', 'cmdWatch') },
   owner: { usage: 'owner [--wait] [--period day|week|all]', booleans: ['wait'], read: true, run: lazy(V, 'cmdOwner') },

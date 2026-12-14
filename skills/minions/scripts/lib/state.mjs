@@ -2459,6 +2459,17 @@ export class Board {
     return sortTags([...new Set([...this.releaseTagsOf(cards), ...this.engineTagsOf(cards)])]);
   }
 
+  findingTagsOf(given = []) {
+    const list = this.engineTags() ?? [];
+    const release = (t) => [t, ...this.tagAncestors(t)].some((v) => familyOf(v) === 'release');
+    const engine = (t) => list.some((v) => t === v || this.tagAncestors(t).includes(v));
+    return sortTags([...new Set(given.filter(Boolean))].filter((t) => !release(t) && !engine(t)));
+  }
+
+  findingsWaiting() {
+    return [...this.cards.values()].filter((c) => c.finding && this.column(c) === 'ideas').sort(byRank);
+  }
+
   // a board whose engine takes one tag gives it to a card filed from work no card of that tag stands behind
   filedTagsOf(cards, given = []) {
     const tags = [...new Set([...given.filter(Boolean), ...this.inheritedTagsOf(cards)])];
@@ -2664,6 +2675,8 @@ function toolSawIt(b, card) {
 function acceptAtAdd(b, card, e) {
   // a requirement brought as a part of a change is agreed by the yes on the change, never by the words it was filed with
   if (e.in_change) return null;
+  // the mark is written when the card is filed, so a record from before it replays with its cards accepted as they were
+  if (card.finding) return null;
   // this check comes before the owner's words: they would accept an idea otherwise
   if (card.kind === 'idea' || isProposal(card) || card.beyond || card.argues) return null;
   // filed with no agreed requirement behind it on a board that traces its work: it waits in Ideas, whatever words or rules it came with
@@ -3405,6 +3418,7 @@ const HANDLERS = {
     card.beyond = !!e.beyond;
     card.argues = e.argues ?? null;
     card.stops = e.stops ?? null;
+    card.finding = e.finding === true;
     b.create('card', e, card);
     accept(b, card, e);
   },

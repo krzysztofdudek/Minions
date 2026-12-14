@@ -125,7 +125,7 @@ function engineTagNotes(ctx, cards) {
   const b = ctx.board();
   const list = b.engineTags() ?? [];
   const agent = !!ctx.agentHere();
-  return cards.filter((c) => c.tags.length && !b.inEngineTags(c)).map((c) => {
+  return cards.filter((c) => c.tags.length && !c.finding && !b.inEngineTags(c)).map((c) => {
     const head = `the engine will not take card ${c.no}: none of its tags (${c.tags.join(' ')}) is on the engine's list (${list.join(' ') || 'none'}).`;
     if (agent) return `${head} To put ${c.tags[0]} on the list, the owner decides: ${askHim(ctx,`--blocks ${c.no}`)}; once he says yes, the lead session sets the list with his words`;
     return `${head} To put ${c.tags[0]} on the list: ${ctx.cmd(`set engine.tags ${quote([...list, c.tags[0]].join(' '))} --words "<the owner's exact words>"`)}`;
@@ -818,6 +818,7 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
       ...(inp.beyond ? { beyond: true } : {}),
       ...(inp.argues ? { argues: inp.argues } : {}),
       ...(inp.stops ? { stops: inp.stops } : {}),
+      ...(inp.finding ? { finding: true } : {}),
       ...(inp.kind === 'requirement' ? { tests: OWN_TESTS } : {}),
       ...(inp.inChange ? { in_change: inp.inChange.id } : {}),
     };
@@ -1083,6 +1084,13 @@ function filedByAgent(ctx) {
   return !ctx.isOwner && !['lead', 'console'].includes(ctx.who.by);
 }
 
+// everything a worker or a reviewer files, and a defect any other agent files, is a finding; the session that leads the board files the owner's work and its cuts
+function filesFinding(ctx, inp) {
+  return !ctx.isOwner && !ctx.isSession && !inp.done && (filedByAgent(ctx) || inp.kind === 'defect');
+}
+
+export const FINDING_WAITS = 'it waits on the list of findings the owner reads at the release, with no release or engine tag, and no rule, lead or engine takes it into work';
+
 function engineTagsFrom(ctx, inp, linked) {
   const b = ctx.board();
   const behind = b.cardsOf([...refList(ctx, inp.caused_by), ...linked.cards, ...(b.batches.get(linked.from)?.cards ?? [])]);
@@ -1146,7 +1154,9 @@ export function cmdAdd(ctx) {
     const problem = docProblem(inp.doc);
     if (problem) throw new Refusal(`card ${i + 1} of the list: ${problem}; nothing is recorded`, `do: give that card "doc" as one string of at most ${DOC_MAX} characters, then ${ctx.retry()}`);
     const linked = linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
-    if (filedByAgent(ctx)) inp.tags = engineTagsFrom(ctx, inp, linked);
+    inp.finding = filesFinding(ctx, inp);
+    if (inp.finding) inp.tags = ctx.board().findingTagsOf(inp.tags);
+    else if (filedByAgent(ctx)) inp.tags = engineTagsFrom(ctx, inp, linked);
   });
   refuseNewTag(ctx, inputs.flatMap((i) => i.tags));
   refuseClosedTags(ctx, inputs.flatMap((i) => i.tags));
@@ -1164,6 +1174,8 @@ export function cmdAdd(ctx) {
   if (res.length) ctx.out(classesText(res.map((r) => r.card)));
   const filed = ctx.board();
   for (const r of res) for (const line of waitingLines(ctx, filed, filed.cards.get(r.card.id))) ctx.out(line);
+  const findings = res.filter((r) => filed.cards.get(r.card.id).finding);
+  if (findings.length) ctx.out(`${findings.length > 1 ? 'cards' : 'card'} ${findings.map((r) => r.card.no).join(' ')} ${findings.length > 1 ? 'are findings' : 'is a finding'}: ${FINDING_WAITS} (${ctx.cmd('list findings')})`);
   engineTagNotes(ctx, res.map((r) => r.card)).forEach((n) => ctx.out(n));
   if (res.length === 1 && ctx.board().column(res[0].card) === 'ready' && ctx.board().unshaped(res[0].card)) {
     ctx.next(ctx.cmd(`edit ${res[0].card.no} --c "<criterion>"`));
@@ -1778,6 +1790,8 @@ export function cmdAccept(ctx) {
     return;
   }
   const session = sessionAgrees(ctx, b, cards);
+  const findings = ctx.isOwner || session ? [] : cards.filter((c) => c.finding && !c.accepted);
+  if (findings.length) throw new Refusal(`${findings.length > 1 ? 'cards' : 'card'} ${findings.map((c) => c.no).join(' ')} ${findings.length > 1 ? 'are findings' : 'is a finding'} an agent filed: ${FINDING_WAITS}; only the owner's words take ${findings.length > 1 ? 'them' : 'it'} in; nothing is recorded`, `do: leave ${findings.length > 1 ? 'them' : 'it'} on that list (${ctx.cmd('list findings')}); with his yes: ${ctx.cmd(`accept ${findings.map((c) => c.no).join(' ')} --words "<his exact words>"`)}`);
   if (!session && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => b.column(c) === 'ready')) return takeUnshownIntoWork(ctx, cards);
   const intake = !session && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => !c.accepted && b.aboutCommissioned(c));
   if (intake) leadNote(ctx);

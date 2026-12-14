@@ -176,6 +176,7 @@ export class Holders {
   in_ideas(card) {
     const asked = this.holding(card);
     if (asked) return asked;
+    if (card.finding) return held('the owner, who reads the findings agents filed at the release');
     if (isProposal(card) && !this.b.proposalAsks(card).length) return held('its branch, where it stays a proposal until work he ordered needs it, it comes back a third time or it goes against his words');
     if (card.plain && !this.b.aboutCommissioned(card)) return held('the owner, whose word lets it in');
     return this.calls(cardCalls(this.ctx, 'ideas', card, this.things), "the lead's word on this idea", [card.at, card.markAt], { move: this.ctx.cmd(`accept ${card.no} --note "…" --line "…"`) });

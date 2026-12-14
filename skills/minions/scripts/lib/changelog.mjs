@@ -173,6 +173,12 @@ function releaseWaits(b, repo) {
     .sort((x, y) => (typeof x.card.no === 'number' && typeof y.card.no === 'number' ? x.card.no - y.card.no : String(x.card.no).localeCompare(String(y.card.no))));
 }
 
+function findingLines(ctx, findings) {
+  if (!findings.length) return [];
+  const n = findings.length;
+  return [`${plural(n, 'finding')} that agents filed wait${n === 1 ? 's' : ''} for the owner to read at this release, and none is taken in without his yes: ${findings.map((c) => c.no).join(' ')} (${ctx.cmd('list findings')}); one he takes in: ${ctx.cmd('accept <card> --words "<his exact words>"')}`];
+}
+
 function waitJson(w) {
   return { no: w.card.no, mend: w.card.changelog ? changelogText(w.card.changelog) : null, probes: w.probes.map((p) => p.no) };
 }
@@ -208,9 +214,10 @@ export function cmdRelease(ctx) {
   const cards = carried(b, version, repo);
   const res = writeRelease(text, version, date, cards.map((c) => c.changelog));
   const waits = releaseWaits(b, repo);
+  const findings = b.findingsWaiting().filter((c) => (c.repo ?? null) === (repo ?? null));
   const note = releaseNote(b, { version, repo });
   const described = releaseDescription(b, { repo, top });
-  const json = { version, date, file, from: res.from, cards: cards.map((c) => ({ no: c.no, group: c.changelog.group, line: c.changelog.line })), section: res.section.join('\n'), waiting: waits.map(waitJson), note: noteJson(b, note) };
+  const json = { version, date, file, from: res.from, cards: cards.map((c) => ({ no: c.no, group: c.changelog.group, line: c.changelog.line })), section: res.section.join('\n'), waiting: waits.map(waitJson), findings: findings.map((c) => c.no), note: noteJson(b, note) };
   if (write) {
     fs.writeFileSync(file, res.text);
     if (described && !described.held) writeDescription(described);
@@ -231,6 +238,7 @@ export function cmdRelease(ctx) {
   for (const line of unpairedLines(ctx, note)) ctx.out(line);
   ctx.out(`${plural(cards.length, 'card')} carr${cards.length === 1 ? 'ies' : 'y'} a line: ${cards.map((c) => c.no).join(' ') || 'none'}${res.from ? `; the section starts from what ${CHANGELOG} holds under ${res.from === version ? version : res.from}` : ''}`);
   for (const line of waitLines(ctx, waits)) ctx.out(line);
+  for (const line of findingLines(ctx, findings)) ctx.out(line);
   for (const line of descriptionLines(ctx, described, { write })) ctx.out(line);
   const again = ctx.cmd(`release ${version}${a.has('date') ? ` --date ${date}` : ''}${repo ? ` --repo ${repo}` : ''}${batch ? ` --batch B${batch.no}` : ''} --write --words "<the owner's yes>"`);
   if (write) {

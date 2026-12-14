@@ -947,9 +947,9 @@ function reportBatch(ctx, batch, data) {
     const scope = b.cardsOf(batch.cards);
     const res = fileCards(ctx, offered.map((f) => ({
       title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: false, probe: null, class: null, kind: 'requirement', difficulty: f.difficulty ?? null,
-      area: null, tags: b.filedTagsOf(scope, f.tags), refs: f.refs, for: null, needs: [], result: null, on: null, after: [], caused_by: [],
+      area: null, tags: b.findingTagsOf(f.tags), refs: f.refs, for: null, needs: [], result: null, on: null, after: [], caused_by: [],
       from: [`B${batch.no}`, ...new Set([...linkTokens(f.from), ...branchOf(b, f, scope).map((id) => String(b.cards.get(id).no))])], related: f.related ?? [], linkFix: f.linkFix, doc: f.doc ?? null,
-      repo: batch.repo ?? null, top: false, done: false, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined,
+      repo: batch.repo ?? null, top: false, done: false, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined, finding: true,
     })), { silent: true });
     for (const r of res) lines.push(...proposalLines(ctx.board(), r.card));
     sifting.push(...res.map((r, i) => ({ card: r.card.id, finding: offered[i] })));
@@ -959,9 +959,9 @@ function reportBatch(ctx, batch, data) {
     // a finding beyond or against what is written is a task that waits for a yes: it hangs where a proposal would, and carries no probe, which would take it in
     const inputs = filed.map((f) => ({
       title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: true, probe: proposes(f) ? null : f.probe ?? null, class: f.class ?? null, kind: f.kind ?? (proposes(f) ? 'task' : f.test ? 'idea' : 'defect'), difficulty: f.difficulty ?? null,
-      area: f.area ?? null, tags: b.filedTagsOf(b.cardsOf(batch.cards), f.tags), refs: f.refs, for: f.for ?? null, needs: f.needs ?? [], result: f.result ?? null, on: f.on ?? null, after: [], caused_by: [],
+      area: f.area ?? null, tags: b.findingTagsOf(f.tags), refs: f.refs, for: f.for ?? null, needs: f.needs ?? [], result: f.result ?? null, on: f.on ?? null, after: [], caused_by: [],
       from: [`B${batch.no}`, ...new Set([...linkTokens(f.from), ...(f.requirement ? [String(f.requirement.no)] : []), ...(proposes(f) ? branchOf(b, f, within).map((id) => String(b.cards.get(id).no)) : [])])], related: f.related ?? [], linkFix: f.linkFix, doc: f.doc ?? null,
-      repo: batch.repo ?? null, top: false, done: false, breaks: f.breaks, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined,
+      repo: batch.repo ?? null, top: false, done: false, breaks: f.breaks, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined, finding: true,
       probeOpts: { cwd: wt, where: 'batch', batch: batch.id },
     }));
     const res = fileCards(ctx, inputs, { silent: true });

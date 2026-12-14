@@ -28,7 +28,7 @@ function rawThings(ctx) {
       out.push({ kind: 'tick', key: `tick:${tag}`, ref: null, tag, cards: [], about, pending: t.pending });
     }
   }
-  const ideas = b.cardsIn('ideas').filter((c) => !c.plain || b.aboutCommissioned(c)).sort(byRank);
+  const ideas = b.cardsIn('ideas').filter((c) => !c.finding && (!c.plain || b.aboutCommissioned(c))).sort(byRank);
   if (ideas.length) out.push({ kind: 'ideas', key: 'ideas', ref: null, group: true, cards: ideas });
   for (const g of consideredGroups(b)) out.push(g);
   for (const x of markersHeld(b)) {

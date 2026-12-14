@@ -1097,6 +1097,8 @@ export function cmdList(ctx) {
       cards = cards.filter((c) => c.from_cards.includes(src.id));
     }
     for (const c of cards) rows.push({ line: `${cardShort(b, c, { everyClass: true })} · ${b.column(c)}${b.blocked(c) ? ' (blocked)' : ''}${['agreed', 'delivered'].includes(b.column(c)) ? `: ${requirementText(b, c)}` : ''}${placeOnly(b, c) ? ` · ${NOT_BEHIND}` : ''}`, json: { ...cardJson(ctx, c), column: b.column(c) } });
+  } else if (what === 'findings') {
+    for (const c of b.findingsWaiting()) rows.push({ line: `${cardShort(b, c, { everyClass: true })}${c.plain ? ` · ${c.plain}` : ''}`, json: { ...cardJson(ctx, c), column: b.column(c) } });
   } else if (what === 'batches') {
     for (const x of b.batches.values()) rows.push({ line: batchLine(ctx, x), json: { label: `B${x.no}`, state: x.state, cards: x.cards.map((id) => b.cards.get(id)?.no), worker: x.worker } });
   } else if (what === 'runs') {
@@ -1127,7 +1129,7 @@ export function cmdList(ctx) {
   } else if (what === 'sources') {
     rows.push(...sourceRows(b));
   } else {
-    throw new Refusal(`list takes cards, batches, runs, probes, reviews, decisions, prunings, changes, questions, agents, tags, areas, refs or sources, got ${what}`, `${ctx.m} list cards`);
+    throw new Refusal(`list takes cards, findings, batches, runs, probes, reviews, decisions, prunings, changes, questions, agents, tags, areas, refs or sources, got ${what}`, `${ctx.m} list cards`);
   }
   if (ctx.json) return { [what]: rows.map((r) => r.json) };
   if (!rows.length) ctx.out(`no ${what}`);
@@ -1176,7 +1178,7 @@ function broughtByChange(b) {
 
 function ownerIdeas(b) {
   const brought = broughtByChange(b);
-  return b.cardsIn('ideas').filter((c) => c.plain && !brought.has(c.id) && !b.aboutCommissioned(c) && (!isProposal(c) || b.proposalAsks(c).length));
+  return b.cardsIn('ideas').filter((c) => c.plain && !c.finding && !brought.has(c.id) && !b.aboutCommissioned(c) && (!isProposal(c) || b.proposalAsks(c).length));
 }
 
 const DAY_LABEL = "the lead's intake of the last day";

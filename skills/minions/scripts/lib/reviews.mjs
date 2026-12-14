@@ -410,8 +410,8 @@ export function verdict(ctx, review, data, code) {
     if (offered && f.kind === 'requirement') {
       const res = fileCards(ctx, [{
         title: f.title, why: [f.why, f.where ? `where: ${f.where}` : null].filter(Boolean).join(' · ') || null, plain: f.plain, criteria: f.done, fallback: false, probe: null,
-        class: null, difficulty: f.difficulty, kind: 'requirement', for: null, needs: [], result: null, on: null, area: null, tags: b.filedTagsOf(scope),
-        after: [], caused_by: [], from: [`V${review.no}`, ...branchOf(b, f, scope).map((id) => String(b.cards.get(id).no))], related: f.about ? [String(b.cards.get(f.about).no)] : [], repo: review.repo ?? null, top: false, done: false, by, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined,
+        class: null, difficulty: f.difficulty, kind: 'requirement', for: null, needs: [], result: null, on: null, area: null, tags: b.findingTagsOf(),
+        after: [], caused_by: [], from: [`V${review.no}`, ...branchOf(b, f, scope).map((id) => String(b.cards.get(id).no))], related: f.about ? [String(b.cards.get(f.about).no)] : [], repo: review.repo ?? null, top: false, done: false, by, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined, finding: true,
       }], { silent: true });
       f.card = res[0].card.id;
       lines.push(...proposalLines(ctx.board(), res[0].card));
@@ -422,9 +422,9 @@ export function verdict(ctx, review, data, code) {
     const about = f.about ? [String(b.cards.get(f.about).no)] : [];
     const res = fileCards(ctx, [{
       title: f.title, why: [f.why, f.where ? `where: ${f.where}` : null].filter(Boolean).join(' · ') || null, plain: f.plain, criteria: f.done, fallback: !guarded, probe: null,
-      class: null, difficulty: f.difficulty, kind: blocker ? 'defect' : f.kind, for: f.for, needs: f.needs, result: f.result, on: f.on, area: f.about ? b.cards.get(f.about).area ?? null : null, tags: b.filedTagsOf(scope, blocker ? ['blocker'] : []),
+      class: null, difficulty: f.difficulty, kind: blocker ? 'defect' : f.kind, for: f.for, needs: f.needs, result: f.result, on: f.on, area: f.about ? b.cards.get(f.about).area ?? null : null, tags: b.findingTagsOf(blocker ? ['blocker'] : []),
       after: [], caused_by: offered ? [] : about, from: offered ? [`V${review.no}`, ...branchOf(b, f, scope).map((id) => String(b.cards.get(id).no))] : `V${review.no}`, related: offered ? about : [], repo: review.repo ?? null, top: blocker, done: false, by,
-      breaks: f.breaks, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined,
+      breaks: f.breaks, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined, finding: true,
     }], { silent: true });
     f.card = res[0].card.id;
     if (guarded) f.probe = guardProbe(ctx, review, f, f.card, who);
@@ -460,7 +460,7 @@ export function verdict(ctx, review, data, code) {
     const blockers = blockerCards.map((c) => c.no);
     const waiting = blockerCards.some((c) => ['ideas', 'considering'].includes(b.column(c)));
     const inAnalysis = blockerCards.some((c) => c.accepted && b.column(c) === 'considering');
-    const where = !waiting ? 'first in Ready' : inAnalysis ? `${blockerCards.length > 1 ? 'wait' : 'waits'} in consideration until ${blockerCards.length > 1 ? 'they are' : 'it is'} back in Ready` : `${blockerCards.length > 1 ? 'wait' : 'waits'} in ideas until ${blockerCards.every((c) => b.aboutCommissioned(c)) ? 'the lead decides' : 'it is decided'} ${blockerCards.length > 1 ? 'them' : 'it'}`;
+    const where = !waiting ? 'first in Ready' : inAnalysis ? `${blockerCards.length > 1 ? 'wait' : 'waits'} in consideration until ${blockerCards.length > 1 ? 'they are' : 'it is'} back in Ready` : blockerCards.every((c) => c.finding) ? `${blockerCards.length > 1 ? 'wait' : 'waits'} on the list of findings the owner reads at the release` : `${blockerCards.length > 1 ? 'wait' : 'waits'} in ideas until ${blockerCards.every((c) => b.aboutCommissioned(c)) ? 'the lead decides' : 'it is decided'} ${blockerCards.length > 1 ? 'them' : 'it'}`;
     lines.unshift(`V${review.no} findings: ${plural(rr.covered.length, 'batch', 'batches')} ${rr.covered.length === 1 ? 'leaves' : 'leave'} the debt${rr.looks.length ? ` · looked at ${plural(rr.looks.length, 'card')} outside them (${b.cardsOf(rr.looks).map((c) => c.no).join(' ')})` : ''}${filedText}${blockers.length ? ` · blocker${blockers.length > 1 ? 's' : ''} ${blockers.join(' ')} ${where}` : ''}${driftText}`);
     if (staysText) lines.push(staysText);
     return { lines, verdict: word };
