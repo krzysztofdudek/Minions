@@ -4380,7 +4380,7 @@ const HANDLERS = {
     if (batch) batch.remote = false;
   },
   'lead.open'(b, e) {
-    b.create('lead', e, { situation: e.situation, ref: e.ref ?? null, entry: e.entry ?? null, key: e.key ?? null, cards: e.cards ?? [], state: 'open', note: null, outcome: null });
+    b.create('lead', e, { situation: e.situation, ref: e.ref ?? null, entry: e.entry ?? null, key: e.key ?? null, cards: e.cards ?? [], sentences: e.sentences ?? [], state: 'open', note: null, outcome: null });
   },
   'lead.close'(b, e) {
     const l = b.leads.get(e.lead);
