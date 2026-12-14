@@ -47,6 +47,7 @@ test('init in a folder of a git repository that has a remote makes a shared boar
 test('next, health and the board page say when the record is local, never synced or has record commits not pushed, each with the command that changes it, and say nothing once it is pushed', withEnv({ git: false }, async (e) => {
   const w = workspace(e, 'ws', { remote: false });
   w.m.ok(['init', 'a topic', '--words', 'go']);
+  let page = '';
   const local = /^record: local, on this machine alone: no other machine sees this board {5}→ minions share --words "<the owner's exact words>"$/m;
   assert.match(w.m.ok(['next']), local);
   assert.match(w.m.ok(['health']), /^record: local, on this machine alone: no other machine sees this board {3}→ minions share --words "<the owner's exact words>"$/m);
@@ -55,8 +56,8 @@ test('next, health and the board page say when the record is local, never synced
     assert.equal(st.health.record.kind, 'local');
     assert.match(st.health.record.move, /share --words "<the owner's exact words>"$/);
     assert.match(st.health.record.text, /^local, on this machine alone/);
+    page = (await get('')).text;
   });
-  const page = fs.readFileSync(new URL('../page/index.html', import.meta.url), 'utf8');
   assert.match(page, /\{ id: 'record', key: 'record', name: 'Where the record is kept', whenPresent: true \}/, 'the page shows the record among the health indicators');
   assert.match(page, /data-k="wl-record">The record is ' \+ esc\(r\.text\) \+ '\. To change it: /, 'and says it on the board sheet with the move');
 
