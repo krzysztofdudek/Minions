@@ -9,7 +9,8 @@ const col = (e, no) => e.json(['show', String(no)]).column;
 test('init, bulk add, acceptance by each rule and intake, add --done', withEnv({}, (e) => {
   const out = e.ok(['init', 'ship the board', '--words', 'ship it']);
   assert.match(out, /no landing check: work will land unverified by a machine \(minions set checks.fast.cmd "<command>"\)/);
-  assert.equal(out.split('\n').filter((l) => l && !l.startsWith('no landing') && !l.startsWith('next:')).length, 4);
+  assert.match(out, /^the record is local: .* it stays local, because it sits in /m);
+  assert.equal(out.split('\n').filter((l) => l && !l.startsWith('no landing') && !l.startsWith('next:')).length, 5);
   const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   const bulk = path.join(e.base, 'cards.json');
   fs.writeFileSync(bulk, JSON.stringify({ defaults: { area: 'ui' }, cards: [
