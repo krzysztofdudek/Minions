@@ -174,6 +174,8 @@ function namingCheck(b, owner, index) {
 
 const keysText = (pool) => pool.map((x) => criterionKey(x.owner, x.index)).join(', ');
 
+const namedByText = (text) => ownName(String(text ?? '').replace(/^\s*test:\s*/i, '').trim());
+
 function addPool(pool, more, card) {
   for (const x of more) if (!pool.some((y) => y.owner.id === x.owner.id && y.index === x.index)) pool.push({ ...x, card });
   return pool;
@@ -203,7 +205,7 @@ function mayGo(b, g, done) {
   return b.onItsWay(g.owner).some((w) => done.some((c) => w.ch.cards.includes(c.id)) && (w.part?.what === 'retire' || (w.part?.set && 'criteria' in w.part.set)));
 }
 
-// The report of a batch against what its cards serve: the tests it adds stand on a criterion a card serves (on its one such criterion by default),
+// The report of a batch against what its cards serve: the tests it adds stand on a criterion a card serves (one whose text names the test exactly, else its one such criterion by default),
 // every [run] criterion a card brings names its tests, a named test the branch takes out is accounted for, and a named test of a requirement the batch
 // does not serve that it edits is listed for a review. What it returns is written with the report.
 export function checkReport(b, batch, { data, cards, dir, from, tip, refuse }) {
@@ -250,6 +252,13 @@ export function checkReport(b, batch, { data, cards, dir, from, tip, refuse }) {
   const added = addedTests(dir, from, tip);
   const renamedTo = new Set(accounts.filter((a) => a.renamed).map((a) => ownName(a.renamed)));
   const placedNames = new Set(placed.flatMap((p) => p.tests.map(ownName)));
+  for (const n of added) {
+    if (placedNames.has(n) || renamedTo.has(n) || named.some((x) => ownName(x.test) === n)) continue;
+    const hits = pool.filter((x) => namedByText(x.owner.criteria[x.index]?.text) === n);
+    if (!hits.length) continue;
+    for (const x of hits) placed.push({ card: x.card, owner: x.owner, index: x.index, tests: [n] });
+    placedNames.add(n);
+  }
   const loose = added.filter((n) => !placedNames.has(n) && !renamedTo.has(n) && !named.some((x) => ownName(x.test) === n));
   if (loose.length) {
     const quoted = loose.map((n) => `"${n}"`).join(', ');
