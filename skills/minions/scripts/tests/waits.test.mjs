@@ -41,7 +41,7 @@ m('drop', '1', '--why', 'no command shows it and no user meets it');
 m('lead', label, '--made', '1', '--note', 'no command shows the fault: dropped');
 `;
 
-test('a lead that hands in without naming a record is a failed call and health counts it; a lead call that moved nothing does not close, and the refusal gives the moves', withEnv({}, async (e) => {
+test('a lead call that moved nothing does not close, and the refusal gives the moves; once its thing has moved, a hand-in closes it and health does not count it as failed', withEnv({}, async (e) => {
   setup(e);
   lead(e);
   e.ok(['set', 'stale', '0', '--words', 'no session plans with the owner here']);
@@ -59,11 +59,44 @@ test('a lead that hands in without naming a record is a failed call and health c
   e.ok(['consider', '1', '--back']);
   e.ok(['lead', 'L1', '--note', 'looked at it']);
   const l1 = e.json(['show', 'L1']);
-  assert.deepEqual([l1.state, l1.failed], ['closed', true]);
-  assert.match(e.ok(['show', 'L1']), /^made: nothing named, a failed call$/m);
+  assert.deepEqual([l1.state, l1.failed], ['closed', false], 'what it was raised for moved: no failed call');
+  assert.doesNotMatch(e.ok(['show', 'L1']), /a failed call/);
   const h = e.json(['health']).lead_calls;
-  assert.deepEqual([h.value, h.text, h.detail], [1, '1 of 1', 'L1 considering']);
-  assert.match(e.ok(['health', 'lead-calls']), /^L1 · considering on 1: looked at it$/m);
+  assert.deepEqual([h.value, h.text, h.detail], [0, '0 of 1', '']);
+}));
+
+test('A lead call whose thing moved before the lead acted closes with the move its brief offers and is not counted as failed in health', withEnv({}, async (e) => {
+  setup(e);
+  lead(e, 'process.exit(0)\n');
+  e.ok(['set', 'stale', '0', '--words', 'no session plans with the owner here']);
+  e.ok(['add', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
+  e.ok(['consider', '1', '--note', 'worth a look']);
+  assert.match(tick(e), /L1 considering on 1/);
+  await settle(e);
+  e.ok(['consider', '1', '--back']);
+  assert.match(e.ok(['brief', 'L1']), /^- close the call: minions lead L1 --note "it no longer waits"$/m);
+  assert.match(e.ok(['lead', 'L1', '--note', 'it no longer waits']), /^L1 closed: what this call was raised for no longer waits on the board · it no longer waits$/m);
+  const shown = e.json(['show', 'L1']);
+  assert.deepEqual([shown.state, shown.failed, shown.made], ['closed', false, null]);
+  assert.match(e.ok(['show', 'L1']), /^L1 considering on 1 · closed: it no longer waits$/m);
+  assert.equal(e.json(['health']).lead_calls.value, 0);
+}));
+
+test('The brief of such a call and the tool\'s answer to its close move say the same thing', withEnv({}, async (e) => {
+  setup(e);
+  lead(e, 'process.exit(0)\n');
+  e.ok(['set', 'stale', '0', '--words', 'no session plans with the owner here']);
+  e.ok(['add', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
+  e.ok(['consider', '1', '--note', 'worth a look']);
+  assert.match(tick(e), /L1 considering on 1/);
+  await settle(e);
+  e.ok(['consider', '1', '--back']);
+  const brief = e.ok(['brief', 'L1']);
+  const [, said] = brief.match(/^## Situation\n(.+)$/m);
+  assert.equal(said, 'What this call was raised for no longer waits on the board.');
+  assert.doesNotMatch(brief, /counts as failed/, 'the call closes as done, so its brief does not say it counts as failed');
+  const answer = e.ok(['lead', 'L1', '--note', 'it no longer waits']).trim();
+  assert.equal(answer, `L1 closed: ${said.replace(/^W/, 'w').replace(/\.$/, '')} · it no longer waits`);
 }));
 
 test('the lead of a card in consideration that is about commissioned work is offered the move into Ready, and that move lets its call close', withEnv({}, (e) => {
@@ -184,6 +217,7 @@ test('an agent silent past agent.silent shows in health with how long and its lo
   assert.match(tick(e), /Q1 to the owner/);
   tick(e);
   assert.deepEqual([waitCalls(e).length, of(e, 'question').length], [3, 1], 'attempts calls, one question, and none on the leads themselves');
+  assert.equal(e.json(['health']).lead_calls.value, 3, 'a note alone on a call whose agent still runs is a failed call, and health counts it');
   go(e, 'B1');
   await settle(e);
 }));
