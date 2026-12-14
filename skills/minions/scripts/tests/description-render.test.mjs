@@ -95,7 +95,7 @@ test('the release writes the description from the titles, criteria and documents
   assert.equal(spec(e), HAND, 'without his yes nothing is written');
 
   const out = e.ok(['release', '0.1.0', '--date', '2026-12-07', '--write', '--words', 'yes, release it']);
-  assert.match(out, /docs\/spec\.md: the description is written from 3 requirements in force \(left out: 1 on its way\)$/m);
+  assert.match(out.split(path.sep).join('/'), /docs\/spec\.md: the description is written from 3 requirements in force \(left out: 1 on its way\)$/m);
   assert.equal(spec(e), expected);
   assert.doesNotMatch(spec(e), /Faktura|\[run\]|\[see\]|Credit notes|Prices are in euro/);
   assert.match(fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8'), /^## 0\.1\.0 \(2026-12-07\)$/m, 'the same yes writes the changelog section');
