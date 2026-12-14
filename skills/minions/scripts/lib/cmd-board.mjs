@@ -3,6 +3,7 @@ import { branchText } from './requirements.mjs';
 import path from 'node:path';
 import { NEXT, writerId, loopFile } from './store.mjs';
 import { machineName } from './machine.mjs';
+import { notMetJson, notMetText } from './outcomes.mjs';
 import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME, whenText } from './config.mjs';
@@ -588,7 +589,7 @@ export function reproveJson(r) {
 }
 
 export function deliveryJson(r) {
-  return { by: r.by, delivered: momentJson(r.deliveredAt), reprove: reproveJson(r), reproven: r.reproven ? { ...momentJson(r.reproven), by: r.reproven.by } : null, tests: testsJson(r) };
+  return { by: r.by, delivered: momentJson(r.deliveredAt), notMet: notMetJson(r.notMet), reprove: reproveJson(r), reproven: r.reproven ? { ...momentJson(r.reproven), by: r.reproven.by } : null, tests: testsJson(r) };
 }
 
 const runItems = (r) => r.own.items.filter((x) => x.c.by === 'run');
@@ -641,6 +642,7 @@ export function requirementText(b, card) {
   parts.push(...way);
   if (card.retired) return [`retired by C${b.changes.get(card.retired.change)?.no}${card.retired.into.length ? `, replaced by requirement ${card.retired.into.map((id) => b.cards.get(id)?.no).join(' ')}` : ''}: it promises nothing, and stays in the record`, ...parts].join(' · ');
   if (b.onItsWay(card).some((w) => w.part.what === 'new' && w.agreed)) return [...parts, ...testsParts(r)].join(' · ');
+  if (r.notMet?.length) parts.push(`in force, not met: ${notMetText(notMetJson(r.notMet))}`);
   if (r.delivered) parts.push(`${r.by === 'tick' ? "by the owner's tick" : r.by === 'under' ? 'by the requirements under it' : 'its own criteria proven on the target'}${r.deliveredAt ? ` ${momentText(r.deliveredAt)}` : ''}`);
   if (r.reprove) parts.push(`to re-prove: ${reproveCause(r.reprove)} ${momentText(r.reprove)}; waits for ${reproveWaits(r).join(', ')}`);
   else if (r.reproven) parts.push(`proven again ${momentText(r.reproven)}`);
@@ -653,7 +655,7 @@ export function requirementText(b, card) {
   if (r.cut.length) parts.push(r.done.length === r.cut.length ? `${plural(r.cut.length, 'card')} came from it, all done` : `${plural(r.cut.length, 'card')} came from it: ${r.done.length} done, ${r.seen.length} with a proof the tool saw`);
   else if (!cutWay.length) parts.push('nothing cut from it yet');
   if (r.earlier.length) parts.push(`${r.earlier.length} built to the earlier text`);
-  if (!r.delivered && card.accepted && !r.changed) {
+  if (!r.delivered && !r.notMet?.length && card.accepted && !r.changed) {
     if (cutWay.length) {
       const waits = cutWay.flatMap((w) => w.live.filter((c) => !w.landed.includes(c)));
       if (waits.length) parts.push(`waits for ${waits.map((c) => c.no).join(' ')}`);
