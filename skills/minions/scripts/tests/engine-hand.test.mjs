@@ -667,3 +667,45 @@ test('engine: what waits on an owner who writes in another language is held back
   assert.equal(of(e, 'lead.open').length, 1, 'a thing told in sentences with phrases needs no call');
   assert.deepEqual(e.json(['owner']).waiting.filter((w) => w.kind === 'idea').length, 2);
 }));
+
+const PHRASE_FIRST = `${HEAD}for (const k of JSON.parse(m('phrase', '--json').stdout).wanted.slice(0, 1)) m('phrase', k, 'Auf Deutsch: ' + k);
+`;
+
+// an idea whose owner sees two sentences: the lead phrases the first, then the owner turns the idea down
+async function phraseLeftOut(e) {
+  setup(e);
+  e.ok(['set', 'budget.agents.day', '0', '--words', 'Bitte macht die Rechnungsseite schneller']);
+  e.ok(['set', 'runner.lead.cmd', runner(e, 'phrase-first.mjs', PHRASE_FIRST), '--words', 'use the script']);
+  e.ok(['add', 'faster invoices', '--kind', 'idea', '--why', 'slow', '--plain', 'Die Rechnungsseite lädt schneller.']);
+  assert.match(tick(e), /L1 phrase\n.*lead lead started on L1/);
+  await settle(e);
+  const sentences = of(e, 'lead.open')[0].sentences;
+  assert.ok(sentences.length > 1, 'the call records the sentences it listed');
+  assert.deepEqual(e.json(['phrase']).wanted, sentences.slice(1), 'the lead wrote the first');
+  e.ok(['drop', '1', '--why', 'nicht nötig', '--words', 'nicht nötig']);
+  return sentences.slice(1);
+}
+
+test('engine: a phrase call a lead closes after what used its sentences stopped waiting says how many of its sentences stay without a phrase, and is not recorded as phrased', withEnv({ env: midday() }, async (e) => {
+  const left = await phraseLeftOut(e);
+  const closed = e.run(['lead', 'L1', '--note', 'wrote the first one']);
+  assert.equal(closed.code, 0, closed.all);
+  assert.match(closed.out, new RegExp(`^L1 closed: ${left.length} sentences it listed stay without a phrase, because what used them no longer waits on the owner · wrote the first one$`, 'm'));
+  assert.doesNotMatch(closed.out, /every sentence has its phrase/);
+  assert.deepEqual(of(e, 'lead.close').at(-1).outcome, { phrased: false });
+}));
+
+test('engine: a phrase call the engine closes once nothing waits says how many of its sentences stay without a phrase, and is not recorded as phrased', withEnv({ env: midday() }, async (e) => {
+  const left = await phraseLeftOut(e);
+  assert.match(tick(e), new RegExp(`L1 closed: ${left.length} sentences it listed stay without a phrase, because what used them no longer waits on the owner$`, 'm'));
+  assert.deepEqual(of(e, 'lead.close').at(-1).outcome, { phrased: false });
+  assert.equal(e.json(['show', 'L1']).state, 'closed');
+}));
+
+test('phrase refuses a sentence a phrase call listed once what used it no longer waits on the owner, and says so: nothing is recorded', withEnv({ env: midday() }, async (e) => {
+  const [stale] = await phraseLeftOut(e);
+  e.ok(['lead', 'L1', '--note', 'wrote the first one']);
+  const before = e.events().length;
+  assert.match(e.run(['phrase', stale, 'Auf Deutsch: ' + stale]).err, /was listed for a phrase, but what used it no longer waits on the owner, so it needs none now/);
+  assert.equal(e.events().length, before);
+}));
