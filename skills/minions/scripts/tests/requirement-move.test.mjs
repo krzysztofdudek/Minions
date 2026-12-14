@@ -153,3 +153,38 @@ test('a card filed from finished work, a card put under a requirement by hand an
   assert.match(refused.out, /^Open cards\/5 show the total in bold\.md: home: 4 reads "<requirement> by hand"/m);
   assert.equal(record(bad), quiet, 'a refused move adds nothing');
 }));
+
+const folderOf = (dir) => Object.fromEntries(fs.readdirSync(dir, { recursive: true }).filter((f) => fs.statSync(path.join(dir, f)).isFile()).sort().map((f) => [f, fs.readFileSync(path.join(dir, f), 'utf8')]));
+
+test('after a move the advised folder is a fresh one beside the old one, and a save never changes another board\'s files', withEnv({}, (e) => {
+  oldBoard(e);
+  const dir = path.join(e.dir, 'tree');
+  e.ok(['requirements', 'export', dir]);
+  const before = folderOf(dir);
+  const neu = other(e, 'new');
+  const moved = e.ok(['requirements', 'import', dir, '--words', 'move the invoices here'], { cwd: neu });
+  const fresh = JSON.parse(moved.match(/requirements export ("[^"]+")/)[1]);
+  assert.equal(path.dirname(fresh), path.dirname(dir), 'the advised folder sits beside the one the files came from');
+  assert.equal(fs.existsSync(fresh), false, 'the advised folder is not there yet');
+  assert.deepEqual(folderOf(dir), before, 'the move itself changes none of the old files');
+
+  const clash = path.join(e.base, 'clash');
+  fs.mkdirSync(clash);
+  fs.writeFileSync(path.join(clash, '1 invoices are right.md'), '---\nno: 2\nboard: old-board\ntitle: invoices are right\nstage: agreed\n---\n');
+  const refused = e.run(['requirements', 'export', clash], { cwd: neu });
+  assert.notEqual(refused.code, 0, refused.all);
+  assert.match(refused.all, /files of another board under the names this save writes: 1 invoices are right\.md/);
+  assert.deepEqual(Object.keys(folderOf(clash)), ['1 invoices are right.md'], 'a refused save writes nothing');
+
+  const shared = path.join(e.base, 'shared');
+  fs.mkdirSync(shared);
+  const kept = '---\nno: 1\nboard: old-board\ntitle: a requirement of the old board\nstage: agreed\n---\n';
+  fs.writeFileSync(path.join(shared, '9 kept.md'), kept);
+  e.ok(['requirements', 'export', shared], { cwd: neu });
+  assert.equal(fs.readFileSync(path.join(shared, '9 kept.md'), 'utf8'), kept, 'another board\'s file stays as it was');
+  assert.ok(fs.existsSync(path.join(shared, '1 invoices are right.md')), 'this board\'s own files are written beside it');
+
+  e.ok(['requirements', 'export', fresh], { cwd: neu });
+  assert.match(e.ok(['requirements', 'import', fresh, '--dry'], { cwd: neu }), /^\d+ files? read: the files and the board agree/m, 'the new board loads its own saved folder without a refusal about two boards');
+  assert.deepEqual(folderOf(dir), before, 'the board the tree came from is as it was');
+}));
