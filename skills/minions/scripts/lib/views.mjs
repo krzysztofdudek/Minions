@@ -42,6 +42,7 @@ import { lookText, lookParts, ageText, mergeByText, mergeByKey, blindSince, blin
 import { clockMs } from './clock.mjs';
 import { waitFor } from './watch.mjs';
 import { planChanges } from './planchanges.mjs';
+import { paceJson } from './pace.mjs';
 import { untilText } from './later.mjs';
 import { pruningLines, pruningJson, pruningRow, stageText, hangsText, proposalWait, proposalTitle } from './requirements.mjs';
 import { changeLines, changeJson, changeRow, keepable, touchOf, touchLines, countsText, partText } from './changes.mjs';
@@ -1621,6 +1622,12 @@ export function cmdStats(ctx) {
   printStats(ctx, s);
 }
 
+export function cmdPace(ctx) {
+  const p = paceJson(ctx.board(), { tag: ctx.args.get('tag') ? tagArg(ctx, ctx.args.get('tag')) : null });
+  if (ctx.json) return p;
+  ctx.out(p.text);
+}
+
 const num = (v) => (typeof v === 'number' ? v.toLocaleString('en-US', { maximumFractionDigits: 4 }) : v ?? '-');
 
 export function printStats(ctx, s) {
@@ -2053,6 +2060,7 @@ export function boardJson(ctx) {
     plan: planJson(ctx, { withEvidence: true }),
     tree: treeJson(ctx),
     trace: { ...traceJson(b), item: traceItem(ctx) },
+    pace: paceJson(b),
     columns: {
       ideas: col('ideas'),
       considering: b.cardsIn('considering').map((c) => ({ ...cardJson(ctx, c), plain: c.plain ?? null, exhibits: exhibitsJson(c), considered: consideredText(b, c) })),
