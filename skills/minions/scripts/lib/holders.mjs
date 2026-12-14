@@ -6,7 +6,8 @@ import { budgetReached, drivenElsewhere, engineStarts, escalates, escalationStat
 import { remoteDown } from './holds.mjs';
 import { runnerOf } from './runners.mjs';
 import { cardCalls, planningSession, settleThings } from './settle.mjs';
-import { namedOf, stuckCalls } from './calls.mjs';
+import { namedOf, stuckCalls, stuckStale } from './calls.mjs';
+import { NEWS_WAIT, waitsNews } from './news.mjs';
 import { clockMs } from './clock.mjs';
 import { ciHoldOf } from './pushes.mjs';
 import { ciCheckOwed } from './gates.mjs';
@@ -78,6 +79,7 @@ export class Holders {
       if (q) return this.question(q);
     }
     if (st.held) return this.named(st, text);
+    if (st.stale) return held(NEWS_WAIT);
     const ends = [...st.open, ...st.closed].flatMap((l) => [l.at, l.closedAt, ...[...b.agents.values()].filter((a) => a.ref === l.id).map((a) => a.endAt ?? a.at)]);
     return this.due(text, [...times, ...ends], more);
   }
@@ -100,6 +102,7 @@ export class Holders {
     if (on) return on;
     const asked = call ? b.questionsOpen().find((x) => x.lead === call.id) : null;
     if (asked) return this.question(asked);
+    if (!call && stuckStale(b, q)) return held(NEWS_WAIT);
     return this.due(`the lead's answer to Q${q.no}`, [q.at, call?.at, ...[...b.agents.values()].filter((a) => a.ref === call?.id).map((a) => a.endAt)], { move: this.ctx.cmd(`answer Q${q.no} "…"`) });
   }
 
@@ -371,6 +374,7 @@ export class Holders {
     const lack = ctx.lacks(cards);
     if (lack.length) return none(`a machine that reaches ${lack.join(' and ')}`, { move: ctx.cmd(`reach ${lack.join(' ')}`) });
     if (escalates(b, x)) return this.escalation(x, at);
+    if (waitsNews(b, x, ctx)) return held(NEWS_WAIT);
     if (remoteDown(b, x.repo)) return held(`the next try of ${remoteDown(b, x.repo).remote}`);
     const shut = b.shut(cards);
     if (shut) return held(shutText(shut, { whose: "its cards'" }));

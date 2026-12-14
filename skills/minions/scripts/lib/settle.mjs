@@ -9,6 +9,7 @@ import { sessionName } from './moves.mjs';
 import { clockMs } from './clock.mjs';
 import { cut, plural } from './util.mjs';
 import { worksInOwnFolder } from './ownfolder.mjs';
+import { NEWS_WAIT } from './news.mjs';
 
 export const SETTLE = ['tick', 'ideas', 'considering', 'markers', 'refs', 'away', 'stalled'];
 
@@ -150,7 +151,7 @@ function stateOf(b, t) {
   const named = callsOn(b, t);
   const calls = [...named, ...coveringCalls(b, named, ids)].sort((x, y) => x.n - y.n);
   const st = callState(b, calls, ids, Math.max(t.since ?? 0, lastAnswer(b, t)?.answer.n ?? 0, ...filedFrom(b, t).map((c) => c.n)));
-  return st.closed.length && inWork(b, t) ? { ...st, held: true, raise: false, spent: false } : st;
+  return st.closed.length && inWork(b, t) ? { ...st, held: true, raise: false, spent: false, stale: false } : st;
 }
 
 export { rawThings as settleThings };
@@ -176,7 +177,7 @@ export function consoleThings(ctx, { forOwner = false } = {}) {
       const open = [...new Set(each.flatMap((x) => x.st.open))].sort((x, y) => x.n - y.n);
       const plan = t.kind === 'considering' ? planningSession(b, t.cards) : null;
       const planning = plan?.on ? plan : null;
-      out.push({ ...t, cards: live, open, planning, fresh: planning ? [] : each.filter((x) => x.st.raise).map((x) => x.c), spent: each.filter((x) => x.st.spent).map((x) => ({ card: x.c, lead: x.st.last })), answer: lastAnswer(b, { ...t, cards: live, about: live }) });
+      out.push({ ...t, cards: live, open, planning, fresh: planning ? [] : each.filter((x) => x.st.raise).map((x) => x.c), stale: each.filter((x) => x.st.stale).map((x) => x.c), spent: each.filter((x) => x.st.spent).map((x) => ({ card: x.c, lead: x.st.last })), answer: lastAnswer(b, { ...t, cards: live, about: live }) });
       continue;
     }
     if (writtenUp(b, t)) continue;
@@ -185,11 +186,12 @@ export function consoleThings(ctx, { forOwner = false } = {}) {
     const st = stateOf(b, t);
     if (st.held) continue;
     const filed = fromAnswer.length > 0 || (t.kind === 'tick' && st.closed.some((l) => b.cards.has(namedOf(l))));
-    out.push({ ...t, open: st.open, fresh: st.raise ? t.cards : [], first: st.raise, spent: st.spent ? [{ card: t.ref === t.cards[0]?.id ? t.cards[0] : null, lead: st.last }] : [], answer: filed ? null : lastAnswer(b, t) });
+    out.push({ ...t, open: st.open, fresh: st.raise ? t.cards : [], first: st.raise, stale: st.stale ? t.cards : [], spent: st.spent ? [{ card: t.ref === t.cards[0]?.id ? t.cards[0] : null, lead: st.last }] : [], answer: filed ? null : lastAnswer(b, t) });
   }
   for (const t of out) {
     t.raise = t.group ? t.fresh.length > 0 : t.first;
-    t.console = !runnerOf(b, 'lead') || t.spent.length > 0 || !!t.planning;
+    // a thing its last lead looked at waits for something new; until then it is the console's, not another lead's
+    t.console = !runnerOf(b, 'lead') || t.spent.length > 0 || !!t.planning || (t.stale.length > 0 && !t.raise && !t.open.length);
     t.line = thingLine(ctx, t);
   }
   return out;
@@ -270,7 +272,8 @@ export function missingMove(ctx, t) {
 }
 
 export function thingMove(ctx, t) {
-  return { text: `${t.line}: settle it, or write it up for the owner`, cmd: thingAsk(ctx, t) };
+  const stale = t.console && runnerOf(ctx.board(), 'lead') && !t.spent.length && !t.planning && t.stale.length > 0;
+  return { text: `${t.line}${stale ? `; its last lead call left it as it was, so no lead is called on it again until ${NEWS_WAIT.replace(/^something new: /, '')}` : ''}: settle it, or write it up for the owner`, cmd: thingAsk(ctx, t) };
 }
 
 function thingOf(things, lead) {

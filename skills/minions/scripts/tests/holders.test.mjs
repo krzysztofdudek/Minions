@@ -185,7 +185,7 @@ test('cards nobody holds in Ready and Checking each get one lead call past wait.
   await settle(e);
 }));
 
-test('once the calls on a card nobody holds are used up the owner is asked once, his question stays, and his choice to leave it ends the calls', withEnv({}, async (e) => {
+test('once the calls on a card nobody holds are used up the owner is not asked: no more calls are raised, and the card stays a wait nobody holds, for whoever leads the board', withEnv({}, async (e) => {
   setup(e);
   lead(e);
   atOnce(e);
@@ -194,16 +194,14 @@ test('once the calls on a card nobody holds are used up the owner is asked once,
     tick(e);
     await settle(e);
   }
-  assert.equal(of(e, 'question').length, 1);
-  assert.equal(of(e, 'answer').length, 0, 'the question is not withdrawn while the card stands');
-  assert.deepEqual(holder(e, 1), { held: true, text: 'the owner, asked in Q1' });
-  assert.equal(e.json(['health']).waits.value, 0);
+  assert.equal(of(e, 'question').length, 0);
   const calls = waitCalls(e).length;
-  e.ok(['answer', 'Q1', '--pick', '2', '--words', 'leave it']);
+  assert.ok(calls > 0);
   for (let i = 0; i < 3; i++) tick(e);
   await settle(e);
-  assert.deepEqual([waitCalls(e).length, of(e, 'question').length], [calls, 1]);
-  assert.equal(holder(e, 1).held, true);
+  assert.equal(waitCalls(e).length, calls);
+  assert.equal(holder(e, 1).held, false);
+  assert.equal(e.json(['health']).waits.value, 1);
 }));
 
 test('a kind of wait the code does not know by name shows in health, in next and on the card, and gets its lead call', withEnv({}, async (e) => {

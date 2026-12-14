@@ -17,6 +17,11 @@ import { heldByDoor, landedUnbacked, HELD } from './door.mjs';
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 // a batch sent back for what its worker did not cause costs it no attempt
 const FREE_BACKS = new Set(['below', 'question', 'criteria', 'wording']);
+// an edit that gives an agent something new to work to: a card's criteria or why, changed by the owner or by the session that leads the board,
+// not by the tool, the engine or a one-decision agent
+export function countsAsEdit(e) {
+  return ['owner', 'lead', 'console'].includes(e.by) && !e.agent && !e.follows && !!e.set && ('criteria' in e.set || 'why' in e.set);
+}
 
 // the write-up for the owner of a matter an agent settled in his place: what it was about, what was decided, what it means for him
 const toldOf = (t) => (t && typeof t === 'object' && ['about', 'decided', 'means'].every((k) => typeof t[k] === 'string' && t[k].trim()) ? { about: t.about, decided: t.decided, means: t.means } : null);
@@ -3411,6 +3416,7 @@ const HANDLERS = {
   'card.edit'(b, e) {
     const c = b.cards.get(e.card);
     if (!c || !e.set) return;
+    if (countsAsEdit(e)) c.editN = e.n;
     if (e.follows) return followTitle(b, c, e);
     const was = c.kind === 'requirement' && c.agreed ? agreedText(c) : null;
     const old = c.kind === 'requirement' && b.travelling.size ? textOf(c) : null;
@@ -4042,7 +4048,7 @@ const HANDLERS = {
     const batch = b.batches.get(e.batch);
     if (!batch) return;
     batch.busy = null;
-    batch.landed = { commit: e.commit ?? null, checked: e.checked ?? null, run: e.run ?? null, auto: !!e.auto, protect: e.protect ?? [], lines: e.lines ?? 0, n: e.n, at: e.at, req: e.req ?? null, ownOnly: !e.req, result: e.result ?? null, kept: e.kept ?? null, tip: e.tip ?? null, from: e.from ?? null, commits: e.commits && typeof e.commits === 'object' ? e.commits : null, served: e.served && typeof e.served === 'object' ? e.served : null };
+    batch.landed = { commit: e.commit ?? null, checked: e.checked ?? null, run: e.run ?? null, auto: !!e.auto, protect: e.protect ?? [], lines: e.lines ?? 0, n: e.n, at: e.at, req: e.req ?? null, ownOnly: !e.req, result: e.result ?? null, kept: e.kept ?? null, tip: e.tip ?? null, from: e.from ?? null, commits: e.commits && typeof e.commits === 'object' ? e.commits : null, served: e.served && typeof e.served === 'object' ? e.served : null, files: Array.isArray(e.files) ? e.files : null };
     batch.landing = null;
     for (const r of Array.isArray(e.renames) ? e.renames : []) {
       const named = b.cards.get(r.card)?.named?.[r.criterion];
@@ -4477,8 +4483,14 @@ const HANDLERS = {
     a.pid = e.pid ?? null;
     a.thread = e.thread ?? null;
     a.resumes = (a.resumes ?? 0) + 1;
+    a.resumedN = e.n;
+    if (e.back) a.told = (a.told ?? 0) + 1;
     // an agent the board's stop ended is at work again, in the same thread, under the same number and attempt
     if (e.again) Object.assign(a, { state: 'running', exit: null, endAt: null, endN: null });
+  },
+  'agent.gone'(b, e) {
+    const a = b.agents.get(e.agent);
+    if (a) a.gone = { thread: e.thread ?? null, n: e.n, at: e.at };
   },
   'agent.settle'(b, e) {
     const a = b.agents.get(e.agent);
