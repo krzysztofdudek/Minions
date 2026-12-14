@@ -4218,7 +4218,7 @@ const HANDLERS = {
       tail: e.tail ?? '', not_covered: e.not_covered ?? null, pid: e.pid ?? null, expect: e.expect ?? 'pass', flaky: !!e.flaky,
       tampered: e.tampered ?? null, detached: e.state === 'running', endCommit: null, firstNo: e.no, log: e.log ?? null,
       configured: !e.probe && !e.asked && e.check !== 'probe' && !!e.cmd && b.config.check(e.check)?.cmd === e.cmd,
-      asked: Array.isArray(e.asked) ? e.asked : null, tests: Array.isArray(e.tests) ? e.tests : null, tests_note: e.tests_note ?? null,
+      asked: Array.isArray(e.asked) ? e.asked : null, tests: Array.isArray(e.tests) ? e.tests : null, tests_note: e.tests_note ?? null, ciBranch: e.ci_branch ?? null,
     });
     const batch = r.batch ? b.batches.get(r.batch) : null;
     b.indexRun(r);

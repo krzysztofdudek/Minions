@@ -1756,7 +1756,8 @@ export function gate(ctx, tag) {
   };
   const tipRuns = new Map();
   for (const c of tip ? b.config.checks() : []) {
-    const atTip = () => ctx.board().lastRun((x) => x.check === c.name && !x.probe && x.configured && x.state === 'done' && x.commit === tip && !x.dirty);
+    // a run made after a CI result of the push branch read that branch's run of the commit, not the release run, so the release runs the check again
+    const atTip = () => ctx.board().lastRun((x) => x.check === c.name && !x.probe && x.configured && x.state === 'done' && x.commit === tip && !x.dirty && !x.ciBranch);
     if (!atTip() && checkout()) runCommand(ctx, { check: c.name, cmd: c.cmd, cwd: tc, where: 'target', repo: null, timeout: c.timeout, exclusive: c.exclusive, retries: c.retries });
     const r = atTip();
     if (r) tipRuns.set(c.name, r);
