@@ -22,6 +22,7 @@ import { proposes, branchOf, sameProposal, proposalTarget, proposalLines, pruned
 import { takeoverQuestion, askCommand } from './asked.mjs';
 import { refsOf } from './refs.mjs';
 import { tagsOf } from './tags.mjs';
+import { windowsText } from './windows.mjs';
 import { sortRedTests, redTests, fileTestCards, checkCardNeeded, probeBacking, backingCards, unnamedLine } from './backing.mjs';
 import { refuseHeld } from './door.mjs';
 import { notIntegratedLine } from './health.mjs';
@@ -255,6 +256,8 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
   const ons = [...new Set(cards.map((c) => c.on ?? null))];
   if (ons.length > 1) throw new Refusal(`a record is made from one copy: the cards name different branches (${ons.map((o) => o ?? b.branchOf(cards[0].repo ?? null)).join(', ')})`, ctx.cmd(`dispatch ${cardsNos(cards.filter((c) => (c.on ?? null) === ons[0]))}`));
   const copyOf = ons[0];
+  const windows = [...new Set(cards.map((c) => b.windowKey(c)))];
+  if (windows.length > 1) throw new Refusal(`a batch never mixes cards of different windows: ${windows.map((w) => `${w ? `window ${w}` : 'no window'} for ${cardsNos(cards.filter((c) => b.windowKey(c) === w))}`).join(', ')}`, ctx.cmd(`dispatch ${cardsNos(cards.filter((c) => b.windowKey(c) === windows[0]))}`));
   if (here && result !== 'merge') throw new Refusal(`card${cards.length > 1 ? 's' : ''} ${cardsNos(cards)} ${result === 'show' ? 'are shown on a branch of their own' : 'are recorded from a copy'}: ${result === 'show' ? 'a batch in place' : 'work in place'} cannot keep that apart from ${b.branchOf(cards[0].repo ?? null)}`, ctx.retry('', { drop: ['here'] }));
   const repos = new Set(cards.map((c) => c.repo ?? null));
   if (repos.size > 1) throw new Refusal('the cards belong to different repositories: one batch works one repository', ctx.cmd(`dispatch ${cardsNos(cards.filter((c) => (c.repo ?? null) === (cards[0].repo ?? null)))}`));
@@ -320,6 +323,8 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
   }], undefined, { check: (events) => refuseTakenSince(ctx, b, events, cards) });
   ensureDir(ctx.local('inbox'));
   const batch = ctx.board().batches.get(ev.id);
+  const shut = b.shut(cards);
+  if (shut) lines.push(`card${cards.length > 1 ? 's' : ''} ${cardsNos(cards)} ${cards.length > 1 ? 'are' : 'is'} shut${shut.opens ? ` until ${shut.opens}` : ''} (window ${windowsText(shut.windows)}): B${batch.no} starts now on your word`);
   for (const c of cards) {
     const stale = b.staleDecisions(c);
     if (stale.length) lines.push(`${staleDocumentText(c, stale)} · ${ctx.cmd(`show ${c.no}`)}`);

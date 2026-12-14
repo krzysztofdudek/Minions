@@ -7,7 +7,8 @@ import { actInPlace } from './inplace.mjs';
 import { lookEntry } from './lookplan.mjs';
 import { ownerReadsEnglish } from './plain.mjs';
 import { inEnglish } from './english.mjs';
-import { clockMs } from './clock.mjs';
+import { clockMs, clockNow } from './clock.mjs';
+import { windowOpen, opensAt } from './windows.mjs';
 import { namedOutcomes, coversNames, namedVerdict, breaksNamed } from './outcomes.mjs';
 import { relinkText, RELINKED, AGREED_RELINKED } from './relink.mjs';
 import { textOf, leaves, sameText, rebase } from './rebase.mjs';
@@ -2374,6 +2375,27 @@ export class Board {
     return tagAncestors(this.series, tag);
   }
 
+  // the windows that reach a card: its own, and those of its tags and of the tags above them
+  windowsOf(card) {
+    const out = card.window ? [{ window: card.window, tag: null }] : [];
+    for (const t of new Set(card.tags.flatMap((x) => [x, ...this.tagAncestors(x)]))) {
+      const w = this.series.get(t)?.window;
+      if (w) out.push({ window: w, tag: t });
+    }
+    return out;
+  }
+
+  windowKey(card) {
+    return [...new Set(this.windowsOf(card).map((w) => w.window))].sort().join(',');
+  }
+
+  // the windows shut now for these cards, and when all that reach them are open again; null when none is shut
+  shut(cards, now = clockNow()) {
+    const all = [cards].flat().filter(Boolean).flatMap((c) => this.windowsOf(c));
+    const windows = all.filter((w, i) => !windowOpen(w.window, now) && all.findIndex((x) => x.window === w.window && x.tag === w.tag) === i);
+    return windows.length ? { windows, opens: opensAt(all.map((w) => w.window), now) } : null;
+  }
+
   tagChildren(tag) {
     return sortTags([...this.series.values()].filter((s) => s.parent === tag).map((s) => s.tag));
   }
@@ -2866,7 +2888,7 @@ function followTitle(b, c, e) {
   }
 }
 
-const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'difficulty', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'from_cards', 'related', 'far_from', 'far_related', 'repo', 'rank', 'doc', 'for', 'needs', 'result', 'on', 'out', 'pick'];
+const CARD_FIELDS = ['title', 'why', 'plain', 'criteria', 'class', 'difficulty', 'kind', 'area', 'tags', 'after', 'caused_by', 'from', 'from_cards', 'related', 'far_from', 'far_related', 'repo', 'rank', 'doc', 'for', 'needs', 'result', 'on', 'out', 'pick', 'window'];
 const LIST_FIELDS = ['tags', 'after', 'caused_by', 'criteria', 'from_cards', 'related', 'far_from', 'far_related', 'needs'];
 const CARD_LISTS = ['refs'];
 
@@ -3326,6 +3348,7 @@ const HANDLERS = {
       s.words = e.words;
     }
     if (e.why) s.why = e.why;
+    if ('window' in e) s.window = e.window ?? null;
     b.series.set(e.tag, s);
     if ('parent' in e) {
       const parent = typeof e.parent === 'string' && e.parent ? e.parent : null;
@@ -3337,7 +3360,7 @@ const HANDLERS = {
   'card.add'(b, e) {
     const card = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
-      caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? (typeof e.no === 'number' ? e.no : b.maxRank() + 1), priority: Number.isInteger(e.priority) ? e.priority : null, for: null, needs: [], result: null, on: null, pick: null,
+      caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? (typeof e.no === 'number' ? e.no : b.maxRank() + 1), priority: Number.isInteger(e.priority) ? e.priority : null, window: null, for: null, needs: [], result: null, on: null, pick: null,
       doc: null, out: null, considered: null, accepted: null, unshownWork: null, mark: null, markWhy: null, markAt: null, markN: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
       exhibits: [], returns: [], findings: [], proof: null, changelog: null, released: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {}, sent: null, hop: e.hop ?? 0,
     };
