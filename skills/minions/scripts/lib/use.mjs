@@ -224,8 +224,99 @@ function spawnOf(argv, env) {
   return [env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `"${[file, ...argv.slice(1)].map(q).join(' ')}"`], { windowsVerbatimArguments: true }];
 }
 
+// a command that enters a container (docker exec, or devcontainer exec, which runs docker exec) starts its job under the container's daemon, out of
+// the reach of a signal: the client ends and the job goes on. The job gets the run mark through the client's own option, and a stop ends the
+// processes that carry it from inside the container, as the job's own user: a process's environment is readable only to it and to root
+const DOCKER_GLOBAL_VALUES = new Set(['--config', '-c', '--context', '-H', '--host', '-l', '--log-level', '--tlscacert', '--tlscert', '--tlskey']);
+const EXEC_VALUES = new Set(['--detach-keys', '--env', '--env-file', '--user', '--workdir', '--preserve-fds']);
+const EXEC_SHORT_VALUES = new Set(['e', 'u', 'w']);
+const DEVCONTAINER_FLAGS = new Set(['--help', '--version', '--oci-auth-hardening', '--mount-workspace-git-root', '--mount-git-worktree-common-dir', '--skip-feature-auto-mapping', '--skip-non-blocking-commands', '--skip-post-attach', '--experimental-lockfile', '--experimental-frozen-lockfile']);
+
+const toolOf = (a) => path.basename(String(a)).replace(/\.(exe|cmd|bat)$/i, '').toLowerCase();
+
+function dockerEntry(argv, mark) {
+  let i = 1;
+  while (i < argv.length && argv[i].startsWith('-') && argv[i] !== '--') i += DOCKER_GLOBAL_VALUES.has(argv[i]) ? 2 : 1;
+  const at = argv[i] === 'exec' ? i + 1 : argv[i] === 'container' && argv[i + 1] === 'exec' ? i + 2 : -1;
+  if (at < 0) return null;
+  let user = null;
+  let j = at;
+  while (j < argv.length && argv[j].startsWith('-') && argv[j] !== '-') {
+    const a = argv[j];
+    if (a === '--') {
+      j++;
+      break;
+    }
+    if (a.startsWith('--')) {
+      const [opt, value] = a.includes('=') ? [a.slice(0, a.indexOf('=')), a.slice(a.indexOf('=') + 1)] : [a, null];
+      const takes = EXEC_VALUES.has(opt) && value == null;
+      if (opt === '--user') user = value ?? argv[j + 1];
+      j += takes ? 2 : 1;
+      continue;
+    }
+    let k = 1;
+    let next = 1;
+    for (; k < a.length; k++) {
+      if (!EXEC_SHORT_VALUES.has(a[k])) continue;
+      const value = a.slice(k + 1) || argv[j + 1];
+      if (a[k] === 'u') user = value;
+      if (!a.slice(k + 1)) next = 2;
+      break;
+    }
+    j += next;
+  }
+  const container = argv[j];
+  if (container == null || j + 1 >= argv.length) return null;
+  return {
+    argv: [...argv.slice(0, at), '-e', `${RUN_MARK}=${mark}`, ...argv.slice(at)],
+    reaper: [argv[0], ...argv.slice(1, at), ...(user ? ['-u', user] : []), container],
+  };
+}
+
+function devcontainerEntry(argv, mark) {
+  if (argv[1] !== 'exec') return null;
+  let j = 2;
+  while (j < argv.length && argv[j].startsWith('--')) {
+    const a = argv[j];
+    if (a === '--') return null;
+    if (a.includes('=')) j += 1;
+    else if (DEVCONTAINER_FLAGS.has(a) || a.startsWith('--no-')) j += /^(true|false)$/.test(argv[j + 1] ?? '') ? 2 : 1;
+    else j += 2;
+  }
+  if (j >= argv.length) return null;
+  return {
+    argv: [argv[0], 'exec', '--remote-env', `${RUN_MARK}=${mark}`, ...argv.slice(2)],
+    reaper: argv.slice(0, j),
+  };
+}
+
+export function containerEntry(argv, mark) {
+  const tool = toolOf(argv[0]);
+  if (tool === 'docker' || tool === 'podman') return dockerEntry(argv, mark);
+  if (tool === 'devcontainer') return devcontainerEntry(argv, mark);
+  return null;
+}
+
+const STEP_SECS = 0.1;
+// the processes inside the container that carry the mark get SIGTERM, the grace to end, then SIGKILL; it ends once none is left. A killed
+// process is listed until it is gone, since a zombie's environment reads empty
+const REAP = `tagged() { for f in /proc/[0-9]*/environ; do tr '\\000' '\\n' < "$f" 2>/dev/null | grep -qxF "${RUN_MARK}=$1" || continue; p=\${f#/proc/}; echo "\${p%/environ}"; done; }; t=$(tagged "$1"); [ -z "$t" ] || kill $t 2>/dev/null; i=0; while [ -n "$(tagged "$1")" ] && [ "$i" -lt "$2" ]; do sleep ${STEP_SECS}; i=$((i+1)); done; i=0; while :; do t=$(tagged "$1"); [ -n "$t" ] && [ "$i" -lt 50 ] || break; kill -9 $t 2>/dev/null; sleep ${STEP_SECS}; i=$((i+1)); done`;
+
+export function reaperArgv(entry, mark, graceMs = STOP_GRACE_MS) {
+  return [...entry.reaper, 'sh', '-c', REAP, 'reap', mark, String(Math.ceil(graceMs / 1000 / STEP_SECS))];
+}
+
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 const signalCode = (sig) => 128 + (os.constants.signals[sig] ?? 1);
+
+// the reaper's client carries no mark: the stop's own look would count it as the command and kill it after the grace
+function reap(entry, mark, env, ended) {
+  const [file, args, extra] = spawnOf(reaperArgv(entry, mark), env);
+  const child = spawn(file, args, { env: Object.fromEntries(Object.entries(env).filter(([k]) => k !== RUN_MARK && k !== IN_USE)), stdio: 'ignore', windowsHide: true, ...extra });
+  child.on('error', ended);
+  child.on('close', ended);
+  return child;
+}
 
 function refuse(text, tryLine) {
   process.stderr.write(`minions: ${text}\n${tryLine ? `try: ${tryLine}\n` : ''}`);
@@ -300,7 +391,8 @@ export async function useMain(rest, { cwd, env }) {
 
   const mark = runMarkFor('');
   const grouped = process.platform !== 'win32' && !process.stdin.isTTY;
-  const [file, args, extra] = spawnOf(argv, env);
+  const entry = containerEntry(argv, mark);
+  const [file, args, extra] = spawnOf(entry?.argv ?? argv, env);
   let lost = false;
   const beating = queued ? setInterval(() => {
     let held = true;
@@ -326,14 +418,23 @@ export async function useMain(rest, { cwd, env }) {
       say(`minions: could not start ${argv[0]}: ${e.message}`);
       if (child.pid == null) done(127);
     });
-    const still = () => (grouped ? groupRuns(child.pid) : ended == null) || markedPids(mark).length > 0;
+    let reaping = null;
+    const still = () => !!reaping || (grouped ? groupRuns(child.pid) : ended == null) || markedPids(mark).length > 0;
     let stopping = false;
     const stop = (sig) => {
       if (stopping) return;
       stopping = true;
+      if (entry) reaping = reap(entry, mark, env, () => { reaping = null; });
       signal(child, grouped, mark, 'SIGTERM');
       const end = realMs() + STOP_GRACE_MS;
+      const giveUp = end + STOP_GRACE_MS;
       const look = setInterval(() => {
+        if (reaping && realMs() > giveUp) {
+          try {
+            reaping.kill('SIGKILL');
+          } catch {}
+          reaping = null;
+        }
         if (!still()) {
           clearInterval(look);
           done(signalCode(sig));
