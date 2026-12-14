@@ -430,6 +430,7 @@ export function digest(ctx, { withRules = true } = {}) {
   if (stop) lines.push(stop.text);
   const unsynced = b.mode === 'shared' ? unsyncedLine(ctx) : null;
   if (unsynced) lines.push(`${unsynced}     → ${ctx.cmd('sync')}`);
+  if (h.record.move) lines.push(`record: ${h.record.text}     → ${h.record.cmd}`);
   lines.push(`health: side work ${h.side_work.text} · debt ${h.debt.text} · red landings ${h.landings.value} · stale ${h.stalled.value} · protection changes ${h.protection.value} · probes ${h.probes.text}${h.damaged ? ` · damaged lines ${h.damaged.value}` : ''}${h.push && h.push.level !== 'ok' ? ` · push: ${h.push.text}` : ''}${h.probes.lag ? ` · ${h.probes.lag}: side work and probes are of ${b.branchOf(null)} as it is here` : ''}`);
   lines.push('');
   const driven = b.engine.on && (serverRecord(ctx) || engineDriver(ctx.root) || drivenElsewhere(b, ctx.env));

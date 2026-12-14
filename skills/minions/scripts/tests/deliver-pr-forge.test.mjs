@@ -124,7 +124,7 @@ test('with deliver pr the revert of a batch the tool landed itself before the sw
   const origin = path.join(e.base, 'origin.git');
   git(e.base, 'clone', '-q', '--bare', e.dir, origin);
   git(e.dir, 'remote', 'add', 'origin', origin);
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
+  e.ok(['init', 'the goal', '--words', 'go', '--local', '--check', `fast=${check}`]);
   const { wt } = oneBatch(e);
   commitFile(e.dir, 'other.txt', 'someone else\n', 'work of someone else on main');
   git(wt, 'merge', '-q', '--no-edit', 'main');
