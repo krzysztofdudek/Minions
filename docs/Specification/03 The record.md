@@ -42,6 +42,7 @@ Common fields:
 | `by` | who acted: `owner`, `lead`, `engine`, a worker name, a reviewer name |
 | `via` | only for `by: "owner"`: who relayed it (`board`, `lead`, a name) |
 | `words` | only for `by: "owner"`: the owner's exact words |
+| `words_at` | only for `by: "owner"`, when the act gave it (`--said`, or the page): the moment he said those words, UTC, seconds precision (4.1) |
 | `do` | event type |
 
 The state of the board is the fold of all events of all files in `events/`, ordered by (`n`, `id`).

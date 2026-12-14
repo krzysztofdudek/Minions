@@ -988,20 +988,16 @@ export function joinRemarks(ctx, cards) {
 }
 
 export function refuseNewTag(ctx, tags, how = 'run the command again') {
-  if (ctx.isOwner) return;
   const have = ctx.board().seriesTags();
   const fresh = [...new Set(tags.filter(Boolean).map(String))].filter((t) => !have.includes(t));
-  if (!fresh.length) return;
+  if (!fresh.length || ctx.isOwner || ctx.isSession) return;
   const groups = byFamily(have);
   const listed = groups.some((g) => g.family)
     ? `, by family: ${groups.map((g) => `${g.family ?? 'no family'} (${g.tags.join(', ')})`).join(' · ')}`
     : `: ${have.join(', ')}`;
   const exist = have.length ? `the tags that exist${listed}` : 'no tag exists yet';
-  const agent = !!ctx.agentHere();
-  throw new Refusal(`there is no tag ${fresh.join(', ')}, and a new tag is the owner's; ${exist}`,
-    agent
-      ? 'do: use a tag that exists, or none: starting a new one is his, and nothing of yours waits for it'
-      : `do: ask the owner whether to start it, then ${how} with --words "<his exact words>"; or use a tag that exists, or none`);
+  throw new Refusal(`there is no tag ${fresh.join(', ')}, and a new tag is the console's: the session that leads the board starts it; ${exist}; nothing is recorded`,
+    `do: use a tag that exists, or none, and ${how}: starting a new one is the lead's, and nothing of yours waits for it`);
 }
 
 function reopenStep(ctx, closed) {
@@ -1051,7 +1047,7 @@ function addToCard(ctx, card, inp) {
   if (!criteria.length && !flags.length) criteria.push('<criterion>');
   const critFlag = card.criteria.length ? '--add-c' : '--c';
   for (const c of criteria) flags.push(critFlag, c);
-  for (const name of ['words', 'by']) if (ctx.args.has(name)) flags.push(`--${name}`, ctx.args.get(name));
+  for (const name of ['words', 'said', 'by']) if (ctx.args.has(name)) flags.push(`--${name}`, ctx.args.get(name));
   return ctx.cmd(`edit ${card.no} ${flags.map(quote).join(' ')}`);
 }
 
@@ -2525,7 +2521,7 @@ function refuseCallReach(ctx, call, scope) {
   const inside = filters.length > 0 && filters.every((s) => s.startsWith('card:') && s.slice(5).split(',').every((id) => own.has(id)));
   if (inside || (scope.length === 1 && scope[0] === 'once')) return;
   const nos = b.cardsOf([...own]).map((c) => c.no);
-  throw new Refusal(`L${call.no} decides one thing: a ruling of it reaches only its own card${nos.length === 1 ? '' : 's'} (${nos.join(' ') || 'none'}), and --scope ${scope.join(' ')} reaches beyond ${nos.length === 1 ? 'it' : 'them'}; a wider rule is the lead's; nothing is recorded`,
+  throw new Refusal(`L${call.no} decides one thing: a ruling of it reaches only its own card${nos.length === 1 ? '' : 's'} (${nos.join(' ') || 'none'}), and --scope ${ctx.args.all('scope').join(' ')} reaches beyond ${nos.length === 1 ? 'it' : 'them'}; a wider rule is the lead's; nothing is recorded`,
     nos.length ? ctx.retry(`--scope card:${nos.join(',')}`, { drop: ['scope'] }) : ctx.cmd(`lead L${call.no} --waits --note "<the rule, and what it waits for>"`));
 }
 
@@ -3001,6 +2997,17 @@ function takeBack(ctx, q, rest) {
   ctx.out(`Q${q.no} taken back from the owner${cards.length ? `: the lead decides card${cards.length > 1 ? 's' : ''} ${cards.map((c) => c.no).join(' ')}` : ''}`);
 }
 
+// the owner settles a doubted protection change by keeping it or restoring it, so the question he gets for it carries the option that files the restoring card
+function refuseDoubtWithoutRestore(ctx, q, pointed) {
+  const b = ctx.board();
+  const call = [...b.leads.values()].find((l) => l.situation === 'doubt' && l.outcome?.question === q.id);
+  const flagged = call ? b.reviews.get(call.ref)?.verdict?.flags?.[call.entry - 1]?.ref : null;
+  if (!flagged || pointed.acts.some((x) => x?.do === 'restore' && x.ref === flagged)) return;
+  const label = b.label(flagged);
+  throw new Refusal(`Q${q.no} asks about the doubted change ${label}, and Q${pointed.no} has no option that files the card restoring what ${label} removed; nothing is recorded`,
+    `do: ask him again with --act "<option number> restore ${label}" on that option, then ${ctx.cmd(`answer Q${q.no} "asked the owner: Q<n>"`)}`);
+}
+
 function ownerQuestionPointedAt(b, text) {
   const m = /^asked the owner:?\s*Q(\d+)\.?$/i.exec(String(text).trim());
   const q = m ? [...b.questions.values()].find((x) => x.no === Number(m[1])) : null;
@@ -3050,8 +3057,11 @@ export function cmdAnswer(ctx) {
   const heldBefore = ctx.board().heldCards(q).map((c) => c.id);
   const about = [...new Set([...heldBefore, ...(q.card ? [q.card] : [])])];
   const scope = a.has('scope') ? parseScopes(ctx, a.all('scope')) : about.length ? [`card:${about.join(',')}`] : ['once'];
+  const call = a.has('scope') ? callHere(ctx) : null;
+  if (call) refuseCallReach(ctx, call, scope);
   const pointed = q.to === 'lead' ? ownerQuestionPointedAt(ctx.board(), text) : null;
   if (pointed) {
+    refuseDoubtWithoutRestore(ctx, q, pointed);
     ctx.append([{ do: 'answer', question: q.id, text, scope, who, points: pointed.id }]);
     const waiting = ctx.board().cardsOf(heldBefore).map((c) => c.no);
     ctx.out(`Q${q.no} answered: asked the owner as Q${pointed.no}${waiting.length ? `, so card${waiting.length > 1 ? 's' : ''} ${waiting.join(' ')} wait${waiting.length > 1 ? '' : 's'} on Q${pointed.no} until he answers` : ''}`);

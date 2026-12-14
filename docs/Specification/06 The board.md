@@ -478,11 +478,11 @@ A tag with an empty family or an empty name is refused, and nothing is recorded.
 Every command, list of cards, report and file that gives a tag follows these rules.
 A tag the record holds already is also found as it is written there, so a tag filed before families existed keeps working.
 
-A new tag is the owner's.
-`add`, bulk `add`, `edit` and the `found` entries of a report refuse a tag that the board does not have yet unless the call carries his words.
-The refusal lists the tags that exist, grouped by family when any has one (`the tags that exist, by family: release (release:0.3.0) · no family (ux)`), and says to ask him.
+A new tag is the console's (4.1).
+`add`, bulk `add`, `edit` and the `found` entries of a report refuse a tag that the board does not have yet unless the session that leads the board makes the call, or the call carries his words.
+The refusal lists the tags that exist, grouped by family when any has one (`the tags that exist, by family: release (release:0.3.0) · no family (ux)`), and says to use one of them or none.
 A refused list or report records nothing.
-With his words a new tag starts and needs no title or criteria.
+A new tag starts with the card that carries it and needs no title or criteria.
 The tags the tool sets itself, `blocker` (7.6) and `flaky` (7.5), need nobody's words.
 
 - `tag <tag> [--title "…"] [--c "<criterion>"]… --words "…"` gives a tag the owner cares about as a whole a title and criteria of its own.
@@ -508,7 +508,7 @@ The tags the tool sets itself, `blocker` (7.6) and `flaky` (7.5), need nobody's 
   He may tick it earlier on his own (`tick <tag>`).
 - `tag <tag> --parent <parent> --words "…"` puts a tag under another, and `tag <tag> --unparent --words "…"` takes it out of the tree.
   A tag has at most one parent, which it records itself: a parent is never read from a tag's name, so `release:2.2.0` may hold `feature:x`, `bugfixes:2.2.0` and `refactor-cache`, and `feature:x` may hold `ecom-template:1.0.0`, at any depth.
-  A parent is set, changed or taken away only with the owner's words, as a new tag is his; a parent the board does not have yet starts with the same words.
+  A parent is set, changed or taken away by the session that leads the board, as a new tag is; a parent the board does not have yet starts with the same call.
   A tag that would become its own ancestor is refused with the path that would close the loop, and nothing is recorded.
   When two copies of the record each set one half of a loop and meet, the half that comes later in the record's order is not taken, on every copy alike, and the tag's history, the board's activity feed and `filed` say so.
   A card still carries any number of tags; its tags are the ones it names, and a tag's parents are not added to it.

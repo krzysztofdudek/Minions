@@ -81,9 +81,13 @@ Configuration is the fold of `config` events over these defaults.
 
 ### 4.1 What only the owner changes
 
-An act of the owner is a command with `--words "<his exact words>"`, or an act on the board page.
+An act of the owner is a command with `--words "<his exact words>"`, or words he types on the board page.
 The words must hold at least one letter or digit.
 They sign acts for one hour after their first use: the same words later sign nothing, and the refusal asks for what he says about this act now; one command over many cards within the hour is one use.
+His words are one saying with the moment he said them: `--said <time>` gives that moment, as the lead read it where he said them, and the record keeps it as `words_at`.
+The same short answer said again later (`Tak`, `Ok`, `1`), with its own `--said`, is a new saying that signs for an hour of its own; an old quote given again with the moment it was said is still spent.
+Without `--said` the moment is the first use of those words; a `--said` that is no moment, or lies ahead of now, is refused.
+A refusal for spent words comes before the act writes anything: a refused `release --write` leaves the changelog as it was.
 `--by owner` and `MINIONS_BY=owner` do not make an act his: without words they are refused.
 
 Agents cannot change what protects.
@@ -100,7 +104,7 @@ One table holds his acts, and these always need his words:
 - his answer to a question or another item on his list (`later`, not yet and now, among them), the board's first question on tracing its work (`trace`), and what the lead does with an event of the watch (`watch react`).
 
 Every other act that once took his words is the console's: the session that leads the board does it without them, and the record says `by: lead`.
-That covers every other configuration key, turning the engine on, a decision with `--accepts` or `--boundary` and one that replaces, holds over, narrows or ends a decision of the owner, accepting any other card, dropping, putting away or reopening an accepted card, every change to a tag, the other changes to an accepted card that `edit` names, retiring a probe, `stop`, `start`, `keep`, `fine` and taking the numbering.
+That covers every other configuration key, turning the engine on, a decision with `--accepts` or `--boundary` and one that replaces, holds over, narrows or ends a decision of the owner, accepting any other card, dropping, putting away or reopening an accepted card, starting a new tag and every change to a tag, dropping a proposed pruning, the other changes to an accepted card that `edit` names, retiring a probe, `stop`, `start`, `keep`, `fine` and taking the numbering.
 The free keys `wip`, `batch.max`, `stale`, `pr.open`, `pr.visit`, `pr.visit.max` and `product` anyone sets.
 A caller that is not the session that leads the board and gives no words of his is refused a console act, with nothing recorded.
 

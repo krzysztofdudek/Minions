@@ -47,6 +47,7 @@ function sameEvents(a, b) {
 }
 
 export const WORDS_HOLD_MS = 3600000;
+const SAID_AHEAD_MS = 300000;
 const wordsKey = (words) => String(words).trim().replace(/\s+/g, ' ');
 
 const BOOL_FLAGS = new Set(['json', 'help', 'version', 'shared', 'local', 'close', 'reopen', 'park', 'unpark', 'top', 'done', 'bottom', 'boundary', 'here', 'bring', 'force', 'detach', 'debt', 'drive', 'stop', 'status', 'once', 'again', 'all', 'tree', 'back', 'off', 'results', 'nothing-waits', 'raised', 'narrow', 'revert']);
@@ -133,9 +134,10 @@ export class Ctx {
       let by = this.args.get('by') ?? this.env.MINIONS_BY;
       if (words != null) {
         this.refuseAgent();
-        this.refuseSpentWords(words);
+        const at = this.saidAt();
+        this.refuseSpentWords(words, at);
         const via = by && by !== 'owner' ? by : 'lead';
-        this._who = { by: 'owner', via, words, caller: via };
+        this._who = { by: 'owner', via, words, caller: via, ...(at ? { wordsAt: at } : {}) };
       } else {
         if (by === 'owner') {
           const how = this.args.get('by') === 'owner' ? '--by owner' : 'MINIONS_BY=owner';
@@ -161,14 +163,26 @@ export class Ctx {
     return ['lead', 'console'].includes(this.who.by) && !this.agentHere();
   }
 
-  // his words sign acts for one hour after their first use: a sentence he said about one thing does not sign others for days after
-  refuseSpentWords(words) {
+  saidAt() {
+    const raw = this.args.get('said');
+    if (raw == null || this.command === 'ended') return null;
+    const ms = Date.parse(String(raw));
+    const how = this.retry('--said "<when he said them, as 2026-12-15T09:30Z>"', { drop: ['said'] });
+    if (!Number.isFinite(ms)) throw new Refusal(`--said "${cut(String(raw), 40)}" is no moment: it gives when the owner said the words of --words; nothing is recorded`, how);
+    if (ms > clockMs() + SAID_AHEAD_MS) throw new Refusal(`--said ${raw} lies ahead of now: it gives when the owner said the words of --words; nothing is recorded`, how);
+    return new Date(ms).toISOString().slice(0, 19) + 'Z';
+  }
+
+  // his words sign acts for one hour after their first use: a sentence he said about one thing does not sign others for days after.
+  // Words with the moment he said them are one saying: the same short answer said again later is a new one.
+  refuseSpentWords(words, at = null) {
     if (this.command === 'init') return;
     const said = wordsKey(words);
-    const first = this.board().events.find((e) => e.by === 'owner' && typeof e.words === 'string' && wordsKey(e.words) === said);
+    const first = this.board().events.find((e) => e.by === 'owner' && typeof e.words === 'string' && wordsKey(e.words) === said && (at == null || e.words_at === at));
     if (!first || clockMs() - Date.parse(first.at) <= WORDS_HOLD_MS) return;
-    throw new Refusal(`the owner's words "${cut(said, 60)}" first signed an act at ${first.at.slice(0, 16).replace('T', ' ')} UTC, and his words sign acts for one hour after their first use: they do not sign this one; nothing is recorded`,
-      this.retry(`--words "<what the owner says about this act now>"`, { drop: ['words'] }));
+    const when = at ? `, said at ${at.slice(0, 16).replace('T', ' ')} UTC,` : '';
+    throw new Refusal(`the owner's words "${cut(said, 60)}"${when} first signed an act at ${first.at.slice(0, 16).replace('T', ' ')} UTC, and his words sign acts for one hour after their first use: they do not sign this one; when he gave the same words again for this act, --said gives the moment he gave them; nothing is recorded`,
+      this.retry(`--words "<what the owner says about this act now>" --said "<the moment he said it>"`, { drop: ['words', 'said'] }));
   }
 
   blankWords() {
@@ -284,6 +298,7 @@ export class Ctx {
     if (words != null && !hasWords(words)) this.blankWords();
     this.refuseAgent(what);
     if (words == null) throw new Refusal(`${what} is the owner's: it needs his exact words`, this.retry(`--words "<the owner's exact words>"`, { drop: ['words', ...(this.args.get('by') === 'owner' ? ['by'] : [])] }));
+    void this.who;
   }
 
   // any other act that once took his words: the session that leads the board does it, recorded as the lead's; his words, when given, still sign it as his
@@ -291,8 +306,9 @@ export class Ctx {
     const words = this.args.get('words');
     if (words != null && !hasWords(words)) this.blankWords();
     this.refuseAgent(what, 'console');
-    if (words == null && !['lead', 'console'].includes(this.who.by)) {
-      throw new Refusal(`${what} is the console's: this call comes from ${this.who.by}, not the session that leads the board; nothing is recorded`,
+    const { by } = this.who;
+    if (words == null && !['lead', 'console'].includes(by)) {
+      throw new Refusal(`${what} is the console's: this call comes from ${by}, not the session that leads the board; nothing is recorded`,
         'do: go on with everything else; name what needs this act as waiting on the lead in what you hand in, and it stops nothing else');
     }
   }

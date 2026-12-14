@@ -133,7 +133,7 @@ export const COMMANDS = {
   help: { usage: 'help [<command>]', root: false, run: helpCmd },
 };
 
-const ALWAYS_FLAGS = new Set(['root', 'record', 'by', 'words', 'file', 'json', 'help', 'version']);
+const ALWAYS_FLAGS = new Set(['root', 'record', 'by', 'words', 'said', 'file', 'json', 'help', 'version']);
 const EXTRA_FLAGS = { _engine: ['parent', 'parent-pipe', 'via', 'url'] };
 const FLAGS_OF = { edit: ['add'] };
 const allowed = new Map();

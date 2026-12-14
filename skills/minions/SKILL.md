@@ -117,7 +117,7 @@ He may tell the agents to stop or go on in any language: act on what he means, w
 
 1. Look at what exists: `minions list tags`, `minions list areas`, `minions list decisions`. Put a thing beside its neighbours. When the talk turns to a tag or an area, run `minions rules tag:<t>` (or `area:<a>`) before you answer.
 2. What he says while you talk about a tag goes under that tag, unless he says otherwise.
-3. Putting a thing not yet accepted under a tag that exists is your move. A new tag is his decision: propose it with a name, in a family the board has when one fits, and ask.
+3. Putting a thing not yet accepted under a tag that exists is your move. A new tag is yours too: name it in a family the board has when one fits.
 4. A rule gets the narrowest scope that fits what you were talking about: this card, this tag, this area. The whole board only when he said "everywhere" or plainly meant all the work. "Always" alone does not widen it. When a new rule contradicts one in force, show him both and ask which holds.
 5. "For every …" (for every endpoint, a migration and a test): list the items from the code, show him the list before you file, then file cards of one shape under one tag, with the rule scoped to that tag.
 6. A thing on the board is not filed twice: add to the card that holds it.

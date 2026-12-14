@@ -1618,10 +1618,15 @@ export class Board {
       const r = this.reviews.get(l.ref);
       const j = r?.verdict?.flags?.[l.entry - 1];
       if (!j || j.ref !== ref) continue;
-      const q = l.outcome?.question ? this.questions.get(l.outcome.question) : null;
-      out.push({ lead: l, review: r, doubt: j.doubt, items: j.items ?? [], question: q });
+      out.push({ lead: l, review: r, doubt: j.doubt, items: j.items ?? [], question: this.doubtQuestion(l) });
     }
     return out;
+  }
+
+  // a doubt call asks the lead; the lead's answer that it asked the owner hands the doubt on to the owner's question
+  doubtQuestion(l) {
+    const asked = l.outcome?.question ? this.questions.get(l.outcome.question) : null;
+    return (asked?.answer?.points && this.questions.get(asked.answer.points)) || asked;
   }
 
   flagAnswered(ref, items = null) {

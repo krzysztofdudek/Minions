@@ -859,8 +859,8 @@ export function cmdShow(ctx) {
       for (const d of drift) out.push(`drift: ${d.question} → ${d.became}`);
       const judged = (ent.verdict?.flags ?? []).map((j, i) => {
         const call = [...b.leads.values()].find((l) => l.situation === 'doubt' && l.ref === ent.id && l.entry === i + 1);
-        const q = call?.outcome?.question ? b.questions.get(call.outcome.question) : null;
-        const became = j.clear ? `cleared, said: ${j.clear}` : `doubted: ${j.doubt} → ${q ? `asked the owner as ${b.label(q)}${q.answer ? `, answered: ${cut(q.answer.text, 80)}` : ', not answered yet'}` : call?.state === 'closed' ? `closed: ${call.note ?? ''}` : `waits for the lead (L${call?.no ?? '?'})`}`;
+        const q = call ? b.doubtQuestion(call) : null;
+        const became = j.clear ? `cleared, said: ${j.clear}` : `doubted: ${j.doubt} → ${q ? `asked the ${q.to === 'owner' ? 'owner' : 'lead'} as ${b.label(q)}${q.answer ? `, answered: ${cut(q.answer.text, 80)}` : ', not answered yet'}` : call?.state === 'closed' ? `closed: ${call.note ?? ''}` : `waits for the lead (L${call?.no ?? '?'})`}`;
         return { flag: b.label(j.ref), became };
       });
       for (const j of judged) out.push(`protection ${j.flag}: ${j.became}`);
