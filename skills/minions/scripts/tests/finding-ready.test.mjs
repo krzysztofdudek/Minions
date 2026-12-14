@@ -96,7 +96,7 @@ test('a found entry or a review finding is filed as a task or a defect unless it
   assert.ok(checksOf(e, 'check wobbly is flaky').some((by) => ['run', 'see'].includes(by)), 'the engine gives its card a criterion');
 }));
 
-test('a card an agent files carries no engine tag, whatever cards it came from; the card the tool files for a flaky check carries the board\'s one engine tag', withEnv({}, (e) => {
+test("a card an agent files carries no engine tag, whatever cards it came from; the card the tool files for a flaky check carries the board's one engine tag", withEnv({}, (e) => {
   shop(e);
   e.ok(['tag', 'feature:till', '--parent', 'epic:shop', ...words]);
   e.ok(['edit', '3', '--tag', 'feature:till', ...words]);
@@ -121,7 +121,7 @@ test('a card an agent files carries no engine tag, whatever cards it came from; 
   assert.deepEqual(titled(e, 'another follow-up of untagged work').tags, []);
 }));
 
-test('accepting a filed finding with the owner\'s words takes it into Ready with no further command, and the lead\'s accept of one is refused', withEnv({}, (e) => {
+test("accepting a filed finding with the owner's words takes it into Ready with no further command, and the lead's accept of one is refused", withEnv({}, (e) => {
   shop(e);
   const r = reportFound(e, [
     { beyond: true, plain: PLAIN, title: 'a receipt shows the shop name', why: 'w', criteria: ['[see] the receipt shows the shop name'] },

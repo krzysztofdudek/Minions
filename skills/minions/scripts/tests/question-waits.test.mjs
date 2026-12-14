@@ -116,7 +116,7 @@ test('a defect its worker could not reproduce, alone in a batch with committed w
   assert.equal(e.json(['show', '1']).column, 'doing');
 }));
 
-test('after the lead answers about a defect its worker could not reproduce, the next report that still cannot reproduce it lands the batch\'s work and sends the card to Ready, where the next batch works it by its criteria, with no new question', withEnv({}, (e) => {
+test("after the lead answers about a defect its worker could not reproduce, the next report that still cannot reproduce it lands the batch's work and sends the card to Ready, where the next batch works it by its criteria, with no new question", withEnv({}, (e) => {
   const check = script(e, 'check.mjs', 'process.exit(0)\n');
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`]);
   e.ok(['add', 'the menu jumps', '--kind', 'defect', '--probe', 'node -e "process.exit(1)"', '--area', 'ui', '--words', 'w']);

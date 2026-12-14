@@ -28,7 +28,7 @@ const rounds = async (e, n) => {
   }
 };
 
-test('a card whose worker stopped twice on a question gets no third worker, whatever the lead answers, and shows it waits for something new on it: the owner\'s word or a change of its criteria', withEnv({}, async (e) => {
+test("a card whose worker stopped twice on a question gets no third worker, whatever the lead answers, and shows it waits for something new on it: the owner's word or a change of its criteria", withEnv({}, async (e) => {
   setup(e, { worker: ASKS });
   e.ok(['add', '--tag', 'feature:work', 'the menu', '--c', 'works', '--area', 'ui', '--words', 'w']);
   await rounds(e, 4);

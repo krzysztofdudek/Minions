@@ -47,7 +47,7 @@ test('the engine tags a card carries from another are the ones the list reaches:
   assert.deepEqual(closed.engineTagsOf([titled(closed, 'under the feature')]), []);
 }));
 
-test('a blocker a debt review files about a card in the engine tags carries no engine tag: it waits on the list of findings and holds the release of that card\'s tag', withEnv({}, (e) => {
+test("a blocker a debt review files about a card in the engine tags carries no engine tag: it waits on the list of findings and holds the release of that card's tag", withEnv({}, (e) => {
   const chk = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('BROKEN') ? 1 : 0);\n");
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${chk}`]);
   e.ok(['set', 'checkpoint.cards', '1', '--words', 'w']);
@@ -70,7 +70,7 @@ test('a blocker a debt review files about a card in the engine tags carries no e
   assert.match(e.run(['gate', '--tag', 'epic:studio']).all, new RegExp(`held in ideas: ${blocker.no} \\(blocker of V1\\)`));
 }));
 
-test('a card a worker files as found from a batch carries no engine tag of the batch\'s cards: it is a finding', withEnv({}, (e) => {
+test("a card a worker files as found from a batch carries no engine tag of the batch's cards: it is a finding", withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'epic:studio', '--words', 'the studio epic is on']);
   e.ok(['add', 'the studio work', '--c', '[see] ok', '--tag', 'epic:studio', '--words', 'w']);
@@ -81,7 +81,7 @@ test('a card a worker files as found from a batch carries no engine tag of the b
   assert.deepEqual(filed.tags, []);
 }));
 
-test('a card an agent adds from a card takes no engine tag of that card, and the lead\'s add takes only the tags it names', withEnv({}, (e) => {
+test("a card an agent adds from a card takes no engine tag of that card, and the lead's add takes only the tags it names", withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'epic:studio', '--words', 'the studio epic is on']);
   e.ok(['add', 'in the epic', '--c', '[see] ok', '--tag', 'epic:studio', '--words', 'w']);
@@ -108,7 +108,7 @@ test('a worker whose found card brings a tag the owner has not started is told t
   assert.equal(e.events().filter((x) => x.do === 'batch.report').length, 0);
 }));
 
-test('an agent told that a card cannot go under a closed tag files it without that tag, and a closed release\'s tag is dropped from its finding', withEnv({}, (e) => {
+test("an agent told that a card cannot go under a closed tag files it without that tag, and a closed release's tag is dropped from its finding", withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'in the release', '--c', '[see] ok', '--tag', 'release:0.2', '--tag', 'epic:studio', '--words', 'w']);
   e.ok(['add', 'a card', '--c', '[see] ok', '--words', 'w']);

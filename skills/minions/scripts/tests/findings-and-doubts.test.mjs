@@ -86,7 +86,7 @@ test('on a fresh board with no decision, a finding a worker or a reviewer files,
   assert.ok(!e.json(['list', 'findings']).findings.some((c) => c.no === nos[3]));
 }));
 
-test('the worker, reviewer and lead briefs tell the agent that meets a doubt to decide it by the reading that keeps what exists, say why in one line and go on, and that a criterion needing the owner\'s act waits on him and stops nothing else', withEnv({}, (e) => {
+test("the worker, reviewer and lead briefs tell the agent that meets a doubt to decide it by the reading that keeps what exists, say why in one line and go on, and that a criterion needing the owner's act waits on him and stops nothing else", withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
   e.ok(['add', 'invoice totals', '--c', '[see] the total adds up', '--area', 'a', '--words', 'make it']);
@@ -124,7 +124,7 @@ test('no rule lets a finding in either: under open intake and a decision that ta
   assert.equal(e.json(['list', 'findings']).findings.length, 2);
 }));
 
-test('on a fresh board a landed card that waits for a look is reviewed with the debt at the release, not by a threshold, and an agent\'s own card gets no engine tag', withEnv({}, (e) => {
+test("on a fresh board a landed card that waits for a look is reviewed with the debt at the release, not by a threshold, and an agent's own card gets no engine tag", withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'engine.tags', RELEASE, '--words', 'the release is on']);
   for (const [i, t] of ['one', 'two', 'three'].entries()) e.ok(['add', t, '--c', `[see] ${t} shows`, '--area', `a${i}`, '--tag', RELEASE, '--words', 'make it']);
@@ -160,7 +160,7 @@ test('a one-decision agent that cannot decide closes its call as waiting for the
   assert.equal(stuckDue(b, b.questions.get(q.id)), false, 'the stuck question gets no second call');
 }));
 
-test('a card that stopped twice on the same question is freed when the lead gives it new criteria, not only by the owner\'s word', withEnv({}, (e) => {
+test("a card that stopped twice on the same question is freed when the lead gives it new criteria, not only by the owner's word", withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['add', 'invoice totals', '--c', '[see] the total adds up', '--area', 'a', '--words', 'make it']);
   const wt = wtOf(e.ok(['dispatch', '1']));

@@ -235,7 +235,7 @@ test('after a debt review, the [see] criteria of a card a blocker is about are s
   assert.equal(e.json(['show', '1']).column, 'done');
 }));
 
-test('under closed intake a confirmed blocker of a debt review waits on the list of findings, with the review\'s idea, and holds the gate', withEnv({}, (e) => {
+test("under closed intake a confirmed blocker of a debt review waits on the list of findings, with the review's idea, and holds the gate", withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'two', '--c', '[see] reads well', '--area', 'b', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));

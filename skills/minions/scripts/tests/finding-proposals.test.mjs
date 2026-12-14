@@ -31,7 +31,7 @@ const asked = (e) => e.json(['owner']);
 const waitingNos = (o) => o.waiting.flatMap((x) => x.cards ?? []);
 const leadNos = (o) => o.to_write_up.flatMap((x) => x.cards ?? []);
 
-test('a reviewer\'s finding that names what it breaks, with a probe that fails now or without one, is a defect that waits on the list of findings, not for the lead or the owner', withEnv({}, (e) => {
+test("a reviewer's finding that names what it breaks, with a probe that fails now or without one, is a defect that waits on the list of findings, not for the lead or the owner", withEnv({}, (e) => {
   const d = landedUnderRequirement(e);
   const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   inbox(e, 'V1', { covered: 'all', findings: [
@@ -75,7 +75,7 @@ test('a beyond finding becomes a proposed requirement under its branch, counted 
   assert.match(e.ok(['show', '3']), /^beyond: it breaks nothing written$/m);
 }));
 
-test('a worker\'s found entry follows the same rule: named with a failing probe it waits on the list of findings, beyond it becomes a proposed requirement there; the brief says so', withEnv({}, (e) => {
+test("a worker's found entry follows the same rule: named with a failing probe it waits on the list of findings, beyond it becomes a proposed requirement there; the brief says so", withEnv({}, (e) => {
   landedUnderRequirement(e);
   e.ok(['add', '--tag', 'feature:work', 'credit notes', '--from', '1', '--c', '[see] a credit note lowers the total', '--area', 'b', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '3']));
@@ -116,7 +116,7 @@ test('a finding that argues with a written requirement is a proposal to change i
   assert.equal(col(e, 1), 'agreed', 'the requirement it argues with stands as it was');
 }));
 
-test('a proposal a finding filed waits on the list of findings and never on the owner\'s list, also when it came back three times, goes against his words or stops work he ordered', withEnv({}, (e) => {
+test("a proposal a finding filed waits on the list of findings and never on the owner's list, also when it came back three times, goes against his words or stops work he ordered", withEnv({}, (e) => {
   const d1 = landedUnderRequirement(e);
   e.ok(['decide', 'a customer never pays more than the lines say', '--words', 'nikt nie płaci więcej niż wynika z pozycji', '--scope', 'all']);
   let open = d1;

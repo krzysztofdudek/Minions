@@ -36,7 +36,7 @@ function landedOwnerCard(e) {
 
 const finding = (more) => ({ plain: PLAIN, title: 'long invoices drop their last line', why: 'twelve lines or more', blocks: false, about: 1, kind: 'defect', done: ['[see] every line is counted'], ...more });
 
-test('a finding that does not block waits on the list of findings whether or not its probe fails now; only the owner\'s words take it in, and the lead\'s note does not', withEnv({}, (e) => {
+test("a finding that does not block waits on the list of findings whether or not its probe fails now; only the owner's words take it in, and the lead's note does not", withEnv({}, (e) => {
   const d = landedOwnerCard(e);
   const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   inbox(e, 'V1', { findings: [finding({ probe: fail, breaks: { card: 1, criterion: 1, quote: 'the total of an invoice adds up every line' } }), finding({ title: 'a credit line is counted twice', breaks: { card: 1, quote: 'adds up every line' } })], covered: 'all' });

@@ -134,7 +134,7 @@ test('a finding of a verdict needs a plain line, refused before its probe runs',
   assert.equal(e.events().find((x) => x.do === 'review.verdict').findings[1].plain, 'Anyone can get in without a password.');
 }));
 
-test('the worker, reviewer and lead briefs say how to write the plain line and quote the owner\'s words, and the lead brief, which writes him questions, says to write to him as to a stranger, with a question that fails and the same one written right', withEnv({}, (e) => {
+test("the worker, reviewer and lead briefs say how to write the plain line and quote the owner's words, and the lead brief, which writes him questions, says to write to him as to a stranger, with a question that fails and the same one written right", withEnv({}, (e) => {
   setup(e);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
   e.ok(['add', 'x', '--c', 'y', '--area', 'a', '--words', 'w']);

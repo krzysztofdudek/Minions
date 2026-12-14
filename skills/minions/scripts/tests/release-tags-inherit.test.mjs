@@ -48,7 +48,7 @@ test('the release tags a card holds, its own or of a tag above it, are the ones 
   assert.deepEqual(closed.releaseTagsOf([titled(closed, 'in the next release')]), ['release:0.5.0']);
 }));
 
-test('a card a worker files as found from a batch carries no release tag of the batch\'s cards: it waits on the list of findings', withEnv({}, (e) => {
+test("a card a worker files as found from a batch carries no release tag of the batch's cards: it waits on the list of findings", withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'the release work', '--c', '[see] ok', '--tag', 'release:0.4.0', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
@@ -59,7 +59,7 @@ test('a card a worker files as found from a batch carries no release tag of the 
   assert.deepEqual(e.json(['list', 'findings']).findings.map((c) => c.no), [filed.no]);
 }));
 
-test('a blocker a debt review files about a card of a release carries no release tag, waits on the list of findings, and still holds that release\'s gate', withEnv({}, (e) => {
+test("a blocker a debt review files about a card of a release carries no release tag, waits on the list of findings, and still holds that release's gate", withEnv({}, (e) => {
   const chk = script(e, 'check.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('BROKEN') ? 1 : 0);\n");
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${chk}`]);
   e.ok(['set', 'checkpoint.cards', '1', '--words', 'w']);

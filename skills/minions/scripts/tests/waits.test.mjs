@@ -220,7 +220,7 @@ test('a reported batch the engine has not landed shows in health with how long a
   assert.equal(e.json(['health']).waits.text, '0');
 }));
 
-test('a card that stopped twice on a question shows in health with how long and the edit that gives it what the stops lacked as its move; the engine raises one lead on it, a rule of the lead does not end the wait, and the owner\'s question does', withEnv({}, async (e) => {
+test("a card that stopped twice on a question shows in health with how long and the edit that gives it what the stops lacked as its move; the engine raises one lead on it, a rule of the lead does not end the wait, and the owner's question does", withEnv({}, async (e) => {
   setup(e, { check: true });
   e.ok(['engine', 'off', '--words', 'by hand']);
   e.ok(['add', '--tag', 'feature:work', 'pick a db', '--c', '[run] it works', '--area', 'db', '--words', 'w']);

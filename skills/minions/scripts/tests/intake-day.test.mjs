@@ -100,7 +100,7 @@ test('a line that holds no words is refused, and a day with no intake by the lea
   assert.equal(e.json(['board']).intake, null);
 }));
 
-test('a defect no command can show, filed with the owner\'s words, goes to Ready as he filed it, and the lead has nothing to take in or write for it', withEnv({}, (e) => {
+test("a defect no command can show, filed with the owner's words, goes to Ready as he filed it, and the lead has nothing to take in or write for it", withEnv({}, (e) => {
   setUp(e);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['add', 'the search box jumps', '--kind', 'defect', '--tag', 'feature:work', '--c', '[see] the search box stays on its row', '--area', 'a', '--words', 'w']);
