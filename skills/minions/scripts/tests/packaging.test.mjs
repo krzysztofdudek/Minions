@@ -190,8 +190,10 @@ test('packaging: each hook command, run as written, prints nothing without a rec
         const some = run(board);
         assert.equal(some.status, 0, `${file} with a record`);
         const text = ENVELOPE[platform](JSON.parse(some.stdout));
-        assert.match(text, /^(minions below is: node ".*minions\.mjs"\n)?Minions board at /, file);
-        assert.ok(text.split('minions.mjs"').length <= 2, `${file}: the long form more than once`);
+        assert.match(text, /^Minions board at /, file);
+        const tool = /\nThe tool: (.+)$/.exec(text)?.[1];
+        assert.match(tool ?? '', /^(minions|node ".*minions\.mjs")$/, file);
+        for (const long of text.match(/node "[^"]*minions\.mjs"/g) ?? []) assert.equal(long, tool, `${file}: a command names another tool than its last line`);
         assert.match(text, /Goal: packaging goal/, file);
       }
     }
