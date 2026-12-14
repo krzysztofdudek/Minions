@@ -1,0 +1,166 @@
+import { changeCards } from './state.mjs';
+import { doorOn, exempt, unbacked, nearestRequirements } from './door.mjs';
+import { tenseOf } from './tree.mjs';
+import { canBack } from './backing.mjs';
+import { partText } from './changes.mjs';
+import { changelogText } from './changelog.mjs';
+import { cut, plural } from './util.mjs';
+
+// What a release would ship that no text in force describes, read from the record at the gate and at the release. A change is either one that
+// travels with cards (C<n>) or a requirement agreed with the cards cut to build it, which keeps its own number as its name. Only landings made
+// after the rule that work stands under a requirement took hold count, so the first release under it can go out.
+
+const workIn = (c) => !!(c.landed || c.done);
+const workN = (c) => c.landed?.n ?? c.done?.n ?? 0;
+const byNo = (x, y) => (typeof x.no === 'number' && typeof y.no === 'number' ? x.no - y.no : String(x.no).localeCompare(String(y.no)));
+
+// the last release of a repository, other than the version written again
+export function lastRelease(b, repo = null, version = null) {
+  let last = null;
+  for (const r of b.releases.values()) if ((r.repo ?? null) === (repo ?? null) && r.version !== version && (!last || r.n > last.n)) last = r;
+  return last;
+}
+
+const afterRule = (b, cards) => !!b.doorStart && cards.some((c) => workN(c) > b.doorStart.n);
+
+// the cards a requirement agreed with its cards is built by, when no change that travels with cards brings it; a card of such a change builds that change
+function buildingCards(b, r, inChanges) {
+  if (r.kind !== 'requirement' || !r.accepted || r.mark || !r.criteria.length || b.holdsOthers(r) || !canBack(b, r)) return null;
+  if (b.onItsWay(r).some((w) => w.part?.what === 'new')) return null;
+  const s = b.requirementState(r);
+  if (s.delivered && s.by === 'tick') return null;
+  const cards = s.cut.filter((c) => c.kind !== 'requirement' && !inChanges.has(c.id) && tenseOf(b, c, r) === 'builds').sort(byNo);
+  return cards.length ? { cards, finished: ownCut(b, r) } : null;
+}
+
+// a change that came into force takes over the moment cutting finished; the requirement's own cutting finished when the first of them found it
+function ownCut(b, r) {
+  const turned = b.travellingOn(r).filter((ch) => ch.inForce && ch.was?.reqs?.has(r.id)).sort((x, y) => x.inForce.n - y.inForce.n);
+  return turned.length ? turned[0].was.reqs.get(r.id).cutDone ?? r.cutDone ?? null : r.cutDone ?? null;
+}
+
+// every change and how far its cards are: the cards it lives by, those in the product, and the moment it came into force when it has
+function changes(b) {
+  const out = [];
+  for (const ch of b.changes.values()) {
+    if (!ch.travels || ch.dropped || ch.applied) continue;
+    const { live, landed } = changeCards(b, ch);
+    out.push({ key: `C:${ch.id}`, label: `C${ch.no}`, ch, req: b.cards.get(ch.on) ?? null, live, landed, inForce: ch.inForce ? ch.inForce.n : null, finished: !!ch.cut });
+  }
+  const inChanges = new Set(out.flatMap((x) => x.ch.cards));
+  for (const r of b.cards.values()) {
+    const x = buildingCards(b, r, inChanges);
+    if (!x) continue;
+    const landed = x.cards.filter(workIn);
+    const whole = !!x.finished && landed.length === x.cards.length;
+    out.push({ key: `R:${r.id}`, label: `requirement ${r.no}`, ch: null, req: r, live: x.cards, landed, inForce: whole ? Math.max(x.finished.n, ...landed.map(workN)) : null, finished: !!x.finished });
+  }
+  return out;
+}
+
+const inScopeOf = (inScope) => (x) => x.live.some(inScope) || (!!x.req && inScope(x.req));
+
+// a change with some of its cards in the product and its text not in force yet: the release would ship behaviour no text in force describes
+export function partlyLanded(b, inScope = () => true) {
+  return changes(b).filter((x) => x.inForce == null && x.landed.length && afterRule(b, x.landed) && inScopeOf(inScope)(x));
+}
+
+// the owner's words since the last release that release over a change as it stands: none of its cards came into the product after them
+export function releasedOver(b, x) {
+  const since = lastRelease(b)?.n ?? 0;
+  for (const o of [...b.releasedOver].reverse()) {
+    if (o.n <= since) break;
+    const c = o.changes.find((y) => y.key === x.key);
+    if (c && x.landed.every((card) => c.landed.includes(card.id))) return o;
+  }
+  return null;
+}
+
+const cardText = (c) => `${c.no} (${cut(c.title, 50)})`;
+
+function changeTitle(b, x) {
+  if (!x.ch) return `${x.label} (${cut(x.req.title, 60)})`;
+  return `${x.label} (${cut(partText(b, { what: x.ch.what, on: x.ch.on, set: x.ch.set }), 70)})`;
+}
+
+export function partlyLine(b, x) {
+  const left = x.live.filter((c) => !workIn(c));
+  return `${changeTitle(b, x)} · being changed, ${x.landed.length} of ${x.live.length} card${x.live.length === 1 ? '' : 's'} landed${x.finished ? '' : ', cutting not finished'} · in the product: ${x.landed.map(cardText).join(', ')}${left.length ? ` · waits for ${left.map((c) => c.no).join(' ')}` : ''}`;
+}
+
+// landed work with nothing behind it: a card that landed after the rule took hold, not released yet, with no agreed requirement that can back it
+export function landedUnbackedWork(b, inScope = () => true) {
+  if (!b.doorStart || !doorOn(b)) return [];
+  return [...b.cards.values()].filter((c) => c.kind !== 'requirement' && c.mark !== 'dropped' && !exempt(c) && c.landed && c.landed.n > b.doorStart.n && !c.released && inScope(c) && unbacked(b, c, { light: true })).sort(byNo);
+}
+
+// the entries of the two lists split by the ratchet: those a landing opened after the rule took hold hold the release, the older ones refuse nothing
+export function splitOutside(b, entries) {
+  const start = b.doorStart;
+  const taken = b.outsideTaken;
+  const fresh = (e) => {
+    if (!start) return false;
+    if (e.opened === null) return false;
+    if (e.opened === undefined) return !!taken && (taken.n ?? 0) > start.n;
+    return (e.opened.n ?? 0) > start.n;
+  };
+  return { fresh: entries.filter(fresh), older: entries.filter((e) => !fresh(e)) };
+}
+
+export function olderTrend(b, count) {
+  const parts = [`${count} now`];
+  const rel = lastRelease(b);
+  if (rel?.outsideOld != null) parts.push(`${rel.outsideOld} at ${rel.version}`);
+  if (b.doorStart?.outsideOld != null) parts.push(`${b.doorStart.outsideOld} when the rule took hold on ${b.doorStart.at.slice(0, 10)}`);
+  return parts.join(' · ');
+}
+
+// The note: the changes that came into force since the last release, each with its cards' lines under it, and the parts of a change partly landed
+// that his words released over. Beside it what does not pair up: a card's line with no change in force behind it, a change in force with no line.
+export function releaseNote(b, { version = null, repo = null } = {}) {
+  const last = lastRelease(b, repo, version);
+  const since = last?.n ?? 0;
+  const all = changes(b).filter((x) => (x.req?.repo ?? null) === (repo ?? null));
+  const lineOf = (c) => (c.changelog && (!c.released || c.released.version === version) ? c.changelog : null);
+  const lined = (x, cards) => cards.map((c) => ({ card: c, line: lineOf(c), out: !lineOf(c) && c.changelog && c.released ? c.released.version : null }));
+  const inForce = all.filter((x) => x.inForce != null && x.inForce > since).sort((x, y) => x.inForce - y.inForce);
+  const over = all.filter((x) => x.inForce == null && x.landed.length && releasedOver(b, x));
+  const note = {
+    since: last?.version ?? null,
+    changes: inForce.map((x) => ({ x, cards: lined(x, x.live.filter(workIn)) })),
+    partly: over.map((x) => ({ x, cards: lined(x, x.landed) })),
+  };
+  const traced = !!b.doorStart && doorOn(b);
+  const behind = new Set([...inForce, ...over].flatMap((x) => x.live.map((c) => c.id)));
+  const restores = (c) => !unbacked(b, c, { light: true }) && nearestRequirements(b, c).some((r) => tenseOf(b, c, r) === 'restores');
+  note.lineAlone = traced ? [...b.cards.values()].filter((c) => (c.repo ?? null) === (repo ?? null) && c.kind !== 'requirement' && c.mark !== 'dropped' && !exempt(c) && lineOf(c) && workIn(c) && workN(c) > b.doorStart.n && !behind.has(c.id) && !restores(c)).sort(byNo) : [];
+  note.changeAlone = traced ? inForce.filter((x) => x.inForce > b.doorStart.n && !x.live.some((c) => c.changelog)) : [];
+  return note;
+}
+
+export function noteLines(b, note) {
+  const out = [];
+  const label = (x) => changeTitle(b, x);
+  const cards = (list) => list.map(({ card, line, out: v }) => `    ${card.no} · ${line ? changelogText(line) : v ? `${changelogText(card.changelog)} (went out with ${v})` : 'no line'}`);
+  out.push(`came into force since ${note.since ?? 'the start'}: ${note.changes.length ? plural(note.changes.length, 'change') : 'nothing'}`);
+  for (const y of note.changes) out.push(`  ${label(y.x)}${y.x.req?.plain ? `: ${y.x.req.plain}` : ''}`, ...cards(y.cards));
+  if (note.partly.length) {
+    out.push(`partly landed, released over by the owner's words: ${plural(note.partly.length, 'change')}; the earlier text stays in force, and only these parts are in the product`);
+    for (const y of note.partly) out.push(`  ${label(y.x)} · ${y.x.landed.length} of ${y.x.live.length} landed`, ...cards(y.cards));
+  }
+  return out;
+}
+
+export function noteJson(b, note) {
+  const change = (y) => ({ change: y.x.ch ? `C${y.x.ch.no}` : null, requirement: y.x.req?.no ?? null, title: y.x.req?.title ?? null, plain: y.x.req?.plain ?? null, landed: y.x.landed.length, of: y.x.live.length, cards: y.cards.map(({ card, line, out: v }) => ({ no: card.no, line: line ? changelogText(line) : null, ...(v ? { went_out: v } : {}) })) });
+  return { since: note.since, changes: note.changes.map(change), partly: note.partly.map(change), line_alone: note.lineAlone.map((c) => c.no), change_alone: note.changeAlone.map((x) => (x.ch ? `C${x.ch.no}` : `requirement ${x.req.no}`)) };
+}
+
+// what does not pair up in the note, as the gate names it
+export function unpairedLines(ctx, note) {
+  const b = ctx.board();
+  const out = [];
+  if (note.lineAlone.length) out.push(`release note: ${plural(note.lineAlone.length, 'card line')} with no change in force behind ${note.lineAlone.length === 1 ? 'it' : 'them'}: ${note.lineAlone.map((c) => `${c.no} (${changelogText(c.changelog)})`.slice(0, 120)).join(' · ')}; the line goes out once its change is in force, or it moves to the card that brings one (${ctx.cmd('changelog <card> "<group>: <line>"')})`);
+  if (note.changeAlone.length) out.push(`release note: ${plural(note.changeAlone.length, 'change')} in force with no line: ${note.changeAlone.map((x) => changeTitle(b, x)).join(' · ')}; one of its cards carries it (${ctx.cmd('changelog <card> "<group>: <line>"')})`);
+  return out;
+}

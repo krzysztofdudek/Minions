@@ -1,4 +1,5 @@
-import { outsideTree, hasTree, countsText as outsideCounts, totals as outsideTotals } from './outside.mjs';
+import { outsideTree, hasTree, countsText as outsideCounts, totals as outsideTotals, entryOpenedText } from './outside.mjs';
+import { partlyLanded, releasedOver, partlyLine, landedUnbackedWork, splitOutside, olderTrend, releaseNote, unpairedLines } from './shipping.mjs';
 import { compareNos, parseLabel } from './ids.mjs';
 import { syncState, unsyncedLine } from './sync.mjs';
 import { treeIndex, homeOf, homeText, homeJson, branchesJson, backed, NOT_BEHIND } from './tree.mjs';
@@ -1633,7 +1634,33 @@ export function gate(ctx, tag) {
     const o = outsideTree(ctx, { repo: null });
     lines.push(`not in the tree${o.rev ? ` at ${short(o.rev)}` : ''}: ${outsideCounts(outsideTotals(o))} (${ctx.m} outside)`);
     for (const r of o.branches.filter((x) => x.branch?.level !== 'sub').slice(0, 12)) lines.push(`  ${r.branch ? `${r.branch.no} · ${cut(r.branch.title, 50)}` : 'outside the tree'} · ${outsideCounts(r.counts)}`);
+    const { fresh, older } = splitOutside(b, o.entries);
+    if (fresh.length) {
+      reasons.push(`${plural(fresh.length, 'entry', 'entries')} not in the tree opened since the rule took hold`);
+      lines.push(`not in the tree, opened since the rule took hold: ${plural(fresh.length, 'entry', 'entries')}; each is taken into the tree or cut with a reason`);
+      for (const e of fresh.slice(0, 12)) lines.push(`  ${e.handle} · ${entryOpenedText(b, e.opened)} · take: ${e.ways.take} · cut: ${e.ways.cut}`);
+      if (fresh.length > 12) lines.push(`  and ${fresh.length - 12} more (${ctx.m} outside)`);
+    }
+    if (older.length) lines.push(`not in the tree from before the rule took hold, holding nothing: ${plural(older.length, 'entry', 'entries')} (${olderTrend(b, older.length)})`);
   }
+  const unbackedWork = landedUnbackedWork(b, inScope);
+  if (unbackedWork.length) {
+    reasons.push(`${plural(unbackedWork.length, 'card')} landed with no requirement behind ${unbackedWork.length === 1 ? 'it' : 'them'}`);
+    lines.push(`landed with no requirement behind it: ${unbackedWork.map((c) => `${c.no} (${cut(c.title, 50)})`).join(' · ')}; a requirement backs each (${ctx.m} home <card> <requirement>)`);
+  }
+  const partly = partlyLanded(b, inScope);
+  const holding = partly.filter((x) => !releasedOver(b, x));
+  if (holding.length) {
+    reasons.push(`${plural(holding.length, 'change')} partly landed`);
+    lines.push(`partly landed: the release would ship behaviour no text in force describes. One item for the owner, "release with ${plural(holding.length, 'change')} partly landed"; the earlier text stays in force with its mark, and the note lists what of each is in the product:`);
+    for (const x of holding) lines.push(`  ${partlyLine(b, x)}`);
+    lines.push(`  ways out: finish it, narrow its text to what landed, revert what landed, or his words release over it: ${ctx.cmd(`gate${tag ? ` --tag ${tag}` : ''} --over --words "<the owner's exact words>"`)}`);
+  }
+  for (const x of partly.filter((y) => releasedOver(b, y))) {
+    const o = releasedOver(b, x);
+    lines.push(`partly landed, released over by the owner's words on ${o.at.slice(0, 10)}${o.words ? ` ("${cut(o.words, 60)}")` : ''}: ${partlyLine(b, x)}`);
+  }
+  lines.push(...unpairedLines(ctx, releaseNote(b)));
   const reproveAfterChecks = () => {
     const nb = ctx.board();
     const again = provingRows(nb, requirementRows(nb).filter((x) => inScope(x.card))).filter((x) => x.state.reprove);
@@ -1810,11 +1837,25 @@ function behindRemote(ctx, tip) {
 }
 
 export function cmdGate(ctx) {
-  const g = gate(ctx, ctx.args.get('tag') ? tagArg(ctx, ctx.args.get('tag')) : undefined);
+  const tag = ctx.args.get('tag') ? tagArg(ctx, ctx.args.get('tag')) : undefined;
+  if (ctx.args.bool('over')) releaseOver(ctx, tag);
+  const g = gate(ctx, tag);
   ctx.exitCode = g.ready ? 0 : 1;
   if (ctx.json) return g;
   g.lines.forEach((l) => ctx.out(l));
   ctx.out(g.ready ? 'ready' : `not ready: ${g.reasons.join(', ')}`);
+}
+
+// his words release over every change partly landed as the gate shows it now, as one item; a card of one that lands after them holds the release again
+function releaseOver(ctx, tag) {
+  ctx.requireOwner('releasing over a change partly landed');
+  const b = ctx.board();
+  const tree = tag && b.tagSubtree(tag);
+  const inScope = (c) => !tag || c.tags.some((t) => tree.has(t));
+  const holding = partlyLanded(b, inScope).filter((x) => !releasedOver(b, x));
+  if (!holding.length) throw new Refusal('no change partly landed holds the release; nothing is recorded', ctx.cmd(`gate${tag ? ` --tag ${tag}` : ''}`));
+  ctx.append([{ do: 'gate.over', tag: tag ?? undefined, changes: holding.map((x) => ({ key: x.key, landed: x.landed.map((c) => c.id) })) }]);
+  ctx.out(`released over by the owner's words: ${holding.map((x) => partlyLine(b, x)).join('; ')}`);
 }
 
 // A visit has no runner of its own: it runs the worker's, so its output is read the worker's way.
