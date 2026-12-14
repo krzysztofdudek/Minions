@@ -17,7 +17,7 @@ import { changesOfCard, partText } from './changes.mjs';
 import { changeParts, partBase, readAgainText } from './state.mjs';
 import { textOf, leaves, alters } from './rebase.mjs';
 import { reviewerRuns, stallText, staleByHand } from './engine.mjs';
-import { cut, short, plural, Refusal, quote } from './util.mjs';
+import { cut, cutTail, short, plural, Refusal, quote } from './util.mjs';
 import { inboxPath } from './input.mjs';
 import { CHANGELOG, GROUPS_TEXT, changelogText, hasChangelog } from './changelog.mjs';
 import { plainHowLine, ownerSample, strangerHow, NO_TRACE } from './plain.mjs';
@@ -422,7 +422,7 @@ export function workerBrief(ctx, batch) {
       }
     } else if (f) {
       const run = f.run ? b.runs.get(f.run) : null;
-      const tail = run?.tail ? `: ${cut(run.tail, 600)}` : '';
+      const tail = run?.tail ? `: ${cutTail(run.tail, 600)}` : '';
       if (f.kind === 'red') back.push(`- landing check red (R${run?.no})${tail}`);
       else if (f.kind === 'guard') back.push(`- a standing probe turned red after the merge (R${run?.no}): ${f.detail} fails after this change; when your cards deliberately change what it guards, replace it (rule 2)${tail}`);
       else if (f.kind === 'probe') back.push(`- ${f.detail} still fails (R${run?.no}); when the probe itself is faulty or cannot pass as written, rule 2 says how to replace it${tail}`);
@@ -911,7 +911,7 @@ export function leadSituation(ctx, lead) {
       text = `Batch B${batch.no} (cards ${cards.map((c) => c.no).join(' ')}): ${plural(died.length, 'worker')} ended without a report (last: ${died[died.length - 1].state}).`;
     } else {
       const run = batch?.lastBack?.run ? b.runs.get(batch.lastBack.run) : null;
-      text = `Batch B${batch?.no} (cards ${cards.map((c) => c.no).join(' ')}) has come back ${plural(batch?.backs ?? 0, 'time')}. Last: ${batch ? backReason(b, batch) : '?'}${run?.tail ? `: ${cut(run.tail, 600)}` : ''}.`;
+      text = `Batch B${batch?.no} (cards ${cards.map((c) => c.no).join(' ')}) has come back ${plural(batch?.backs ?? 0, 'time')}. Last: ${batch ? backReason(b, batch) : '?'}${run?.tail ? `: ${cutTail(run.tail, 600)}` : ''}.`;
     }
     return {
       cards,
