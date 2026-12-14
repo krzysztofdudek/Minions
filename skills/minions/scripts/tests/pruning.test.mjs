@@ -9,11 +9,11 @@ function tree(e) {
   e.ok(['tag', 'feature:y', '--parent', 'release:2.2.0', '--words', 'y in 2.2.0']);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--tag', 'feature:x', '--words', 'agreed']);
   e.ok(['add', 'the tax per line', '--kind', 'requirement', '--from', '1', '--words', 'agreed']);
-  e.ok(['add', 'the tax line on screen', '--from', '2', '--c', '[see] shown', '--words', 'w']);
-  e.ok(['add', 'the tax total', '--from', '1', '--c', '[see] shown', '--words', 'w']);
+  e.ok(['add', 'the tax line on screen', '--from', '2', '--c', '[see] shown', '--plain', 'The tax line on screen.']);
+  e.ok(['add', 'the tax total', '--from', '1', '--c', '[see] shown', '--plain', 'The tax total.']);
   e.ok(['add', 'credit notes', '--kind', 'requirement', '--tag', 'feature:y', '--words', 'agreed']);
-  e.ok(['add', 'a credit note screen', '--from', '5', '--c', '[see] shown', '--words', 'w']);
-  e.ok(['add', 'release notes of 2.2.0', '--tag', 'release:2.2.0', '--c', '[see] written', '--words', 'w']);
+  e.ok(['add', 'a credit note screen', '--from', '5', '--c', '[see] shown', '--plain', 'A credit note screen.']);
+  e.ok(['add', 'release notes of 2.2.0', '--tag', 'release:2.2.0', '--c', '[see] written', '--plain', 'Release notes of 2.2.0.']);
 }
 
 const reached = (e, x) => e.json(['show', x]).reaches;
@@ -72,7 +72,7 @@ test('a pruning on a branch reaches every requirement and card under it, and not
   e.ok(['prune', '--branch', 'release:2.2.0', 'a second release this year', '--why', 'one is enough', '--words', 'jedno wydanie']);
   assert.deepEqual(reached(e, 'X3'), [1, 2, 3, 4, 5, 6, 7]);
 
-  e.ok(['add', 'a tax line for a discount', '--from', '2', '--c', '[see] shown', '--words', 'w']);
+  e.ok(['add', 'a tax line for a discount', '--from', '2', '--c', '[see] shown', '--plain', 'A tax line for a discount.']);
   assert.deepEqual(e.json(['show', '8']).pruned, ['X1', 'X2', 'X3'], 'a card filed later under the branch is reached as well');
 
   const t = e.ok(['requirements']);

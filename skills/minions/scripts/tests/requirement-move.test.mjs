@@ -124,10 +124,10 @@ test('a card filed from finished work, a card put under a requirement by hand an
   e.ok(['add', 'invoices are right', '--kind', 'requirement', '--plain', 'Every invoice adds up.', '--words', 'agreed']);
   e.ok(['add', 'the total adds the lines', '--kind', 'requirement', '--from', '1', '--plain', 'The total is the sum of the lines.', '--c', '[see] the total is the sum', '--words', 'agreed']);
   e.ok(['add', 'build the total', '--from', '2', '--plain', 'The total is built.', '--words', 'w', '--done']);
-  e.ok(['add', 'totals round twice', '--kind', 'defect', '--from', '3', '--plain', 'Totals round twice.', '--words', 'w']);
-  e.ok(['add', 'show the total in bold', '--plain', 'The total stands out.', '--words', 'w']);
+  e.ok(['add', 'totals round twice', '--kind', 'defect', '--from', '3', '--plain', 'Totals round twice.']);
+  e.ok(['add', 'show the total in bold', '--plain', 'The total stands out.']);
   e.ok(['home', '5', '2']);
-  e.ok(['add', 'a card of its own', '--plain', 'Under no requirement.', '--words', 'w']);
+  e.ok(['add', 'a card of its own', '--plain', 'Under no requirement.']);
   const dir = path.join(e.dir, 'tree');
   assert.match(e.ok(['requirements', 'export', dir]), /^exported 2 requirements to .* and 2 open cards under them to Open cards in it: 4 written/m);
   assert.deepEqual(fs.readdirSync(path.join(dir, 'Open cards')).sort(), ['4 totals round twice.md', '5 show the total in bold.md']);

@@ -102,10 +102,10 @@ test('on a paused board a landing whose probe would need the dev container waits
   assert.doesNotMatch(fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '', /^devcontainer /m, 'no dev container was brought up or entered while the board was paused');
   assert.equal(tool(['start', '--words', 'go on']).status, 0);
   const landed = tool(['land', 'B1']);
-  // once the board runs, Windows refuses the probe: the batch goes back there and nothing lands
+  // once the board runs, Windows refuses the probe, and a probe that cannot look holds the batch: it is not sent back, and nothing lands
   if (windows) {
-    assert.match(text(landed), /back to you/);
-    assert.ok(!e.events().some((x) => x.do === 'batch.land'), text(landed));
+    assert.match(text(landed), /B1 waits: P1 not run/);
+    assert.ok(!e.events().slice(at).some((x) => x.do === 'batch.fail' || x.do === 'batch.land'), text(landed));
   } else assert.ok(e.events().some((x) => x.do === 'batch.land'), text(landed));
 }));
 
@@ -118,7 +118,7 @@ test('a report on a paused board waits at its probe instead of sending the batch
   const breaks = { card: 2, quote: 'the menu opens and shows its items' };
   const found = [
     { title: 'the menu breaks', plain: 'The menu breaks when it opens.', why: 'seen while working', kind: 'defect', difficulty: 'ordinary', breaks, probe: 'sh -c "exit 1"' },
-    { title: 'the footer is wrong', plain: 'The footer shows the wrong year.', why: 'seen while working', kind: 'defect', difficulty: 'mechanical', breaks },
+    { title: 'the footer is wrong', plain: 'The footer shows the wrong year.', why: 'seen while working', kind: 'defect', difficulty: 'mechanical', breaks, criteria: ['[run] the footer shows the current year'] },
   ];
   const rep = tool(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: 'done' }, found }) });
   assert.equal(rep.status, 0, text(rep));

@@ -17,7 +17,7 @@ function tree(e) {
 }
 
 const idea = (e, title) => e.ok(['add', title, '--plain', `${title}.`, '--c', '[see] ok']);
-const task = (e, title) => e.ok(['add', title, '--plain', `${title}.`, '--c', '[see] ok', '--words', 'w']);
+const task = (e, title) => e.ok(['add', title, '--plain', `${title}.`, '--c', '[see] ok']);
 const changeItems = (o) => o.waiting.filter((it) => it.kind === 'change');
 
 test('the owner\'s list holds one item per change; stale requirements are one line with the count of requirements and of the cards behind them; changes agreed with no work are one line with a count; two changes that meet carry one line, and are a question only when they cannot both hold', withEnv({}, (e) => {

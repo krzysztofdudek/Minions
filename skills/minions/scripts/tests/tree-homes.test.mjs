@@ -47,7 +47,7 @@ const home = (e, no) => e.json(['show', String(no)]).home;
 test('a card filed with the decision model on is placed in the tree as sifted, and a card cut from a requirement belongs to its branch', withEnv({}, (e) => {
   tree(e);
   modelOn(e);
-  const out = e.ok(['add', 'invoice totals round each line', '--c', '[see] ok', ...words]);
+  const out = e.ok(['add', 'invoice totals round each line', '--plain', 'Invoice totals round each line.', '--c', '[see] ok']);
   assert.match(out, /^sifted, card 6: it belongs under requirement 2 \(0\.80\), "invoices add up" \(1,005 tokens; not proof: it creates, closes and changes nothing; the lead or the owner decides\)$/m);
   assert.deepEqual(home(e, 6), { requirement: 2, top: 1, sub: 2, by: 'sifted', p: 0.8, behind: false });
   assert.match(e.ok(['show', '6']), /^place in the tree: no requirement behind it · the decision model reads it under requirement 2 \(invoices add up\), in the branch of 1 \(money is right\) \(0\.80\)$/m);
@@ -72,9 +72,9 @@ test('a card filed with the decision model on is placed in the tree as sifted, a
 test('anybody puts a card under a requirement by hand, which is the link it came from and holds over the model\'s, and a card with no place is counted as no place yet', withEnv({}, (e) => {
   tree(e);
   modelOn(e);
-  e.ok(['add', 'invoice totals round each line', '--c', '[see] ok', ...words]);
+  e.ok(['add', 'invoice totals round each line', '--plain', 'Invoice totals round each line.', '--c', '[see] ok']);
   e.ok(['add', 'print the receipt footer', '--from', '3', '--c', '[see] ok', ...words]);
-  assert.match(e.ok(['add', 'weather on the page', '--c', '[see] ok', ...words]), /^sifted, card 8: it fits no branch \(0\.60\)/m);
+  assert.match(e.ok(['add', 'weather on the page', '--plain', 'Weather on the page.', '--c', '[see] ok']), /^sifted, card 8: it fits no branch \(0\.60\)/m);
   assert.equal(home(e, 8), null);
   assert.match(e.ok(['show', '8']), /^place in the tree: none yet \(.* home 8 <requirement>\)$/m);
 
@@ -88,7 +88,7 @@ test('anybody puts a card under a requirement by hand, which is the link it came
   assert.match(e.run(['home', '2', '3']).all, /card 2 is a requirement of the tree: it is its own place; nothing is recorded/);
   assert.match(e.run(['home', '6', '7']).all, /card 7 is no requirement: a card is put under a requirement of the tree; nothing is recorded/);
 
-  e.ok(['add', 'weather again', '--c', '[see] ok', ...words]);
+  e.ok(['add', 'weather again', '--plain', 'Weather again.', '--c', '[see] ok']);
   e.ok(['home', '--all', '--again']);
   const last = asked(e).at(-1);
   assert.deepEqual(Object.keys(last.questions), ['c9'], 'a card placed by hand is never asked about again');
@@ -102,9 +102,9 @@ test('anybody puts a card under a requirement by hand, which is the link it came
 
 test('one command places every card with no place yet on a board that turned the decision model on later, and says what it took', withEnv({}, (e) => {
   tree(e);
-  e.ok(['add', 'invoice totals round each line', '--c', '[see] ok', ...words]);
-  e.ok(['add', 'a door that sticks', '--c', '[see] ok', ...words]);
-  e.ok(['add', 'weather on the page', '--c', '[see] ok', ...words]);
+  e.ok(['add', 'invoice totals round each line', '--plain', 'Invoice totals round each line.', '--c', '[see] ok']);
+  e.ok(['add', 'a door that sticks', '--plain', 'A door that sticks.', '--c', '[see] ok']);
+  e.ok(['add', 'weather on the page', '--plain', 'Weather on the page.', '--c', '[see] ok']);
   assert.match(e.run(['home', '--all']).all, /the decision model is off on this board/);
   assert.equal(home(e, 6), null);
   modelOn(e);
@@ -124,10 +124,10 @@ test('one command places every card with no place yet on a board that turned the
 test('the first mend for a card the decision model reads as fitting no branch names no requirement to put it under, and one it reads under a requirement names that one', withEnv({}, (e) => {
   tree(e);
   modelOn(e);
-  const none = e.ok(['add', 'weather on the page', '--c', '[see] ok', ...words]);
+  const none = e.ok(['add', 'weather on the page', '--plain', 'Weather on the page.', '--c', '[see] ok']);
   assert.match(none, /^sifted, card 6: it fits no branch \(0\.60\)/m);
   assert.match(none, /^ {2}1\. put it under a requirement that already promises it: .* home 6 <requirement>$/m);
-  const under = e.ok(['add', 'doors lock at night', '--c', '[see] ok', ...words]);
+  const under = e.ok(['add', 'doors lock at night', '--plain', 'Doors lock at night.', '--c', '[see] ok']);
   assert.match(under, /^sifted, card 7: it belongs under requirement 5 \(0\.80\), "doors open"/m);
   assert.match(under, /^ {2}1\. put it under a requirement that already promises it: .* home 7 5$/m);
 }));
@@ -143,7 +143,7 @@ test('home --all is refused on a board whose tree has no branches yet', withEnv(
 
 test('home refuses a requirement that holds only others, is proposed, pruned, stale or retired, names up to three a card can stand under, and records nothing', withEnv({}, (e) => {
   tree(e);
-  e.ok(['add', 'a card under nothing', '--c', '[see] ok', ...words]);
+  e.ok(['add', 'a card under nothing', '--plain', 'A card under nothing.', '--c', '[see] ok']);
   const quiet = () => e.events().length;
   const refused = (req, why, near) => {
     const was = quiet();
@@ -170,12 +170,12 @@ test('home refuses a requirement that holds only others, is proposed, pruned, st
 test('a card put under a requirement before its text is built builds a change on its way, and one put under it after restores the text in force', withEnv({}, (e) => {
   tree(e);
   e.ok(['add', 'print the receipt', '--from', '3', '--done', ...words]);
-  e.ok(['add', 'the receipt prints the date', ...words]);
+  e.ok(['add', 'the receipt prints the date', '--plain', 'The receipt prints the date.']);
   assert.match(e.ok(['home', '7', '3']), /^card 7: requirement 3 \(receipts come out\), in the branch of 1 \(money is right\) · put under it by lead · builds a change on its way$/m);
   e.ok(['accept', '7', ...words]);
   e.ok(['done', '7', '--note', 'built']);
   e.ok(['cut', '3', '--finished', '--note', 'the receipt is all of it']);
-  e.ok(['add', 'the receipt prints twice', '--kind', 'defect', '--c', '[see] once', ...words]);
+  e.ok(['add', 'the receipt prints twice', '--plain', 'The receipt prints twice.', '--kind', 'defect', '--c', '[see] once']);
   e.ok(['home', '8', '3'], { env: { MINIONS_BY: 'w2' } });
   assert.match(e.ok(['show', '8']), /^place in the tree: requirement 3 \(receipts come out\), in the branch of 1 \(money is right\) · put under it by w2 · restores a text in force$/m);
   assert.equal(home(e, 8).tense, 'restores');
@@ -259,7 +259,7 @@ test('a requirement filed under a requirement it came from is not sent to the de
   assert.equal(asked(e).length, 0, 'a requirement that came from a requirement of the tree is not asked about');
   assert.equal(home(e, 6)?.requirement, 2, 'it hangs under the requirement it came from');
   assert.equal(home(e, 6)?.by, 'came');
-  e.ok(['add', 'weather on the page', '--c', '[see] ok', ...words]);
+  e.ok(['add', 'weather on the page', '--plain', 'Weather on the page.', '--c', '[see] ok']);
   assert.equal(asked(e).length, 1, 'a card with no origin is still asked about');
   assert.deepEqual(Object.keys(asked(e)[0].questions), ['c7']);
 }));
@@ -297,7 +297,7 @@ process.stdout.write(JSON.stringify({ answers, usage: { input_tokens: 1000, outp
 
 test('a call the decision model refuses for its size is split in halves, each half is asked again, and the summary says so', withEnv({}, (e) => {
   tree(e);
-  for (let i = 1; i <= 10; i++) e.ok(['add', `invoice line ${i} rounds`, '--c', '[see] ok', ...words]);
+  for (let i = 1; i <= 10; i++) e.ok(['add', `invoice line ${i} rounds`, '--plain', `Invoice line ${i} rounds.`, '--c', '[see] ok']);
   e.ok(['set', 'sift.cmd', script(e, 'sized.cjs', SIZED), ...words]);
   const out = e.ok(['home', '--all']);
   assert.match(out, /^sifted the place in the tree of 10 cards with no place yet: 10 under a branch, 0 fit no branch, 0 got no answer$/m);
@@ -312,9 +312,9 @@ test('a call the decision model refuses for its size is split in halves, each ha
 
 test('a card the decision model refuses alone for its size gets no answer, and the other cards of its call are placed', withEnv({}, (e) => {
   tree(e);
-  e.ok(['add', 'invoice line one rounds', '--c', '[see] ok', ...words]);
-  e.ok(['add', 'invoice line two rounds', '--c', '[see] ok', ...words]);
-  e.ok(['add', 'huge invoice of the year', '--c', '[see] ok', ...words]);
+  e.ok(['add', 'invoice line one rounds', '--plain', 'Invoice line one rounds.', '--c', '[see] ok']);
+  e.ok(['add', 'invoice line two rounds', '--plain', 'Invoice line two rounds.', '--c', '[see] ok']);
+  e.ok(['add', 'huge invoice of the year', '--plain', 'Huge invoice of the year.', '--c', '[see] ok']);
   e.ok(['set', 'sift.cmd', script(e, 'sized.cjs', SIZED), ...words]);
   const out = e.ok(['home', '--all']);
   assert.match(out, /^sifted the place in the tree of 3 cards with no place yet: 2 under a branch, 0 fit no branch, 1 got no answer \(the command ended with 1: Input exceeds the token limit\)$/m);
@@ -328,10 +328,10 @@ test('a card the decision model refuses alone for its size gets no answer, and t
 
 test('home --all says in its figures how many cards it placed, fit no branch, got no answer, and how many calls it halved or refused alone', withEnv({}, (e) => {
   tree(e);
-  e.ok(['add', 'invoice line one rounds', '--c', '[see] ok', ...words]);
-  e.ok(['add', 'invoice line two rounds', '--c', '[see] ok', ...words]);
-  e.ok(['add', 'huge invoice of the year', '--c', '[see] ok', ...words]);
-  e.ok(['add', 'weather on the page', '--c', '[see] ok', ...words]);
+  e.ok(['add', 'invoice line one rounds', '--plain', 'Invoice line one rounds.', '--c', '[see] ok']);
+  e.ok(['add', 'invoice line two rounds', '--plain', 'Invoice line two rounds.', '--c', '[see] ok']);
+  e.ok(['add', 'huge invoice of the year', '--plain', 'Huge invoice of the year.', '--c', '[see] ok']);
+  e.ok(['add', 'weather on the page', '--plain', 'Weather on the page.', '--c', '[see] ok']);
   e.ok(['set', 'sift.cmd', script(e, 'sized.cjs', SIZED), ...words]);
   const { secs, ...json } = e.json(['home', '--all']);
   assert.equal(typeof secs, 'number');

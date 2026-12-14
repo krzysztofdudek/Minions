@@ -45,7 +45,7 @@ test('the board\'s state ranks the cards the owner ordered by the agent time of 
   e.ok(['add', 'the cent again on credit notes', '--plain', 'Credit notes lose a cent too.', '--from', '6', '--c', '[see] ok'], { env: { MINIONS_BY: 'w1' } });
   e.ok(['add', 'door sensor', '--from', '4', '--c', '[see] ok', ...words]);
   e.ok(['add', 'the sensor misses a door', '--plain', 'The sensor misses a door.', '--from', '8', '--c', '[see] ok'], { env: { MINIONS_BY: 'w1' } });
-  e.ok(['add', 'a lone card', '--c', '[see] ok', ...words]);
+  e.ok(['add', 'a lone card', '--c', '[see] ok', '--plain', 'A lone card.']);
   e.ok(['accept', '6', '7', '9', ...words]);
   wtOf(e.ok(['dispatch', '6', '7']));
   wtOf(e.ok(['dispatch', '9']));
