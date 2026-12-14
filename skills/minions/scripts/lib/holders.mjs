@@ -373,8 +373,8 @@ export class Holders {
     if (ctx.noCheckout(x.repo)) return none(`a checkout of ${x.repo} here`, { move: ctx.cmd(`repo add ${x.repo} <its folder>`) });
     const lack = ctx.lacks(cards);
     if (lack.length) return none(`a machine that reaches ${lack.join(' and ')}`, { move: ctx.cmd(`reach ${lack.join(' ')}`) });
-    if (waitsNews(b, x, ctx)) return held(NEWS_WAIT);
     if (escalates(b, x)) return this.escalation(x, at);
+    if (waitsNews(b, x, ctx)) return held(NEWS_WAIT);
     if (remoteDown(b, x.repo)) return held(`the next try of ${remoteDown(b, x.repo).remote}`);
     const shut = b.shut(cards);
     if (shut) return held(shutText(shut, { whose: "its cards'" }));

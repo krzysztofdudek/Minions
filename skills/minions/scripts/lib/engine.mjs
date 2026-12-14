@@ -777,10 +777,6 @@ export class Tick {
         this.escalate(batch);
         continue;
       }
-      // a batch whose last worker met it as it stands gets nothing, neither a worker nor a lead, until something new comes;
-      // what its last worker can still be told it hears in its own thread
-      const told = toldNews(this.ctx, batch);
-      if (!told && waitsNews(b, batch, this.ctx)) continue;
       yield;
       if (batch.state === 'back' && roundsUsed(b, batch)) {
         this.escalate(batch);
@@ -790,6 +786,9 @@ export class Tick {
         this.escalate(batch);
         continue;
       }
+      // a batch whose last worker met it as it stands gets no worker until something new comes; what that worker can still be told it hears in its own thread
+      const told = toldNews(this.ctx, batch);
+      if (!told && waitsNews(b, batch, this.ctx)) continue;
       if (b.shut(b.cardsOf(batch.active))) continue;
       if (told) {
         const went = this.goOn(batch, told);

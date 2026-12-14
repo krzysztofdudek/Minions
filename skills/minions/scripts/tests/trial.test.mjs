@@ -4,6 +4,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, commitFile, codeOf, PATIENCE, parts, probeScript } from './helpers.mjs';
 import { actsText } from '../lib/views.mjs';
+import { engineCtx } from '../lib/engine.mjs';
+import { NEXT } from '../lib/store.mjs';
+import { partsEvent } from '../lib/asked.mjs';
 
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
@@ -155,7 +158,12 @@ test('the question of a lead call counts as waiting on the owner', withEnv({}, (
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'no criterion', '--words', 'w']);
   e.ok(['engine', 'on', '--words', 'drive']);
-  assert.match(e.ok(['_engine', '--once']), /Q1 to the owner/);
+  const t = e.ok(['_engine', '--once']);
+  assert.match(t, /L1 shape/);
+  assert.doesNotMatch(t, /to the owner/, 'with no lead runner the call waits for whoever leads the board');
+  const lead = e.events().find((x) => x.do === 'lead.open');
+  const asked = partsEvent({ text: 'Which work should get its checks first?', context: 'One piece of work has none yet.', options: [{ choice: 'this one', leads: 'it gets its checks now' }, { choice: 'later', leads: 'it waits for them' }], recommend: 1, because: 'it is the only one', nothing: true });
+  engineCtx(e.dir, e.env()).append([{ do: 'question', no: NEXT, ...asked, waits: 'nothing', blocks: [], to: 'owner', lead: lead.id }]);
   fakeServer(e);
   assert.equal(e.json(['board']).board.engine.why, 'waits on the owner: 1 question');
 }));

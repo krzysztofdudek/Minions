@@ -90,7 +90,7 @@ test('a card with the window 23:00-07:00 is open at 23:00, at 23:30 and at 06:59
   assert.equal(e.json(['show', '1'], { env: zoneAt(23) }).shut, null);
 }));
 
-test('while a card is shut the engine does not dispatch it and dispatches the next Ready cards, starts no reviewer on its batch and no worker on it when it came back, and starts them once the window opens', withEnv({}, async (e) => {
+test('while a card is shut the engine does not dispatch it and dispatches the next Ready cards, starts no reviewer on its batch and no worker on it when it came back with something new, and starts them once the window opens', withEnv({}, async (e) => {
   setup(e, { worker: WORKER });
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'reviewer.mjs', REVIEWER), '--words', 'use the script']);
   add(e, 'secure it at night', '--c', '[see] it is safe', '--class', 'critical', '--area', 'auth', '--window', NIGHTS);
@@ -117,6 +117,10 @@ test('while a card is shut the engine does not dispatch it and dispatches the ne
   await settle(e);
   assert.equal(e.json(['show', 'B2']).state, 'back');
   const back = of(e, 'agent.start').length;
+  assert.doesNotMatch(ticks(e, noon), /worker w\d+ started on B2/);
+  assert.doesNotMatch(ticks(e, night), /worker w\d+ started on B2/, 'nothing new came since its worker, which keeps no thread to be told the finding in');
+  assert.equal(of(e, 'agent.start').length, back);
+  e.ok(['edit', '1', '--add-c', '[see] the fix is in']);
   assert.doesNotMatch(ticks(e, noon), /worker w\d+ started on B2/);
   assert.equal(of(e, 'agent.start').length, back);
   assert.match(e.ok(['next'], { env: noon }), /^\d+\. B2 came back: .*; it waits for its cards' window, which opens at 23:00/m);

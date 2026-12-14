@@ -118,14 +118,16 @@ test('a question to the owner that holds a card of a batch which came back after
   assert.match(e.ok(['owner']), /Which database does the app use\?/, 'the batch used its last takeover, and only his answer lets it go on');
 }));
 
-test('a question to the owner that the engine asks because a stuck call no lead decides stays on his list, although the card stands under an agreed requirement', withEnv({}, (e) => {
+test('a stuck call no lead decides asks the owner nothing when no lead runner is set: the worker\'s question waits for whoever leads the board, although the card stands under an agreed requirement', withEnv({}, (e) => {
   agreedCard(e);
   const wt = wtOf(e.ok(['dispatch', '3']));
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 3: { state: 'stuck', note: 'postgres or sqlite?' } } }) });
   e.ok(['set', 'runner.worker.cmd', 'true', '--words', 'tak']);
   e.ok(['engine', 'on', '--words', 'tak']);
   const ticks = tick(e) + tick(e);
-  assert.match(ticks, /Q2 to the owner: L1 needs a decision and no lead runner is set/, 'the engine asks it, since no lead is set to decide');
-  assert.match(e.ok(['owner']), /Q2: Work stopped on a question its worker cannot answer: will you answer it, or drop that work\? · holds card 3/, 'the card waits for his answer');
-  assert.doesNotMatch(e.ok(['show', 'Q2']), /^withdrawn:/m);
+  assert.match(ticks, /L1 stuck on Q1/);
+  assert.doesNotMatch(ticks, /to the owner/, 'no lead is set to decide, and the owner is not asked in its place');
+  assert.equal(e.json(['show', 'L1']).state, 'open');
+  assert.doesNotMatch(e.ok(['owner']), /holds card 3/);
+  assert.doesNotMatch(e.ok(['show', 'Q1']), /^withdrawn:/m);
 }));
