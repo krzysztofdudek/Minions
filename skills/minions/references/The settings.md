@@ -14,7 +14,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 |---|---|---|
 | `target` | the branch checked out at `init` | The branch work lands on |
 | `target.<name>` | `target` | The branch work lands on in the repository `<name>` |
-| `intake` | `guarded` | Who puts cards into Ready: `guarded` (his own cards, defects a failing command shows in work he asked for, and what a rule of his with `--accepts` lets in), `open` (also every other card filed, except ideas and requirements), `closed` (only his own cards and his `accept`). An idea or a requirement enters only by `accept`, whatever this says |
+| `intake` | `guarded` | Who puts cards into Ready: `guarded` (his own cards; a defect filed `--from` a batch report, a review or a check run of work he asked for, with a probe (`--probe`) or from a check red on the target; and what a rule of his with `--accepts` lets in), `open` (also every other card filed, except ideas and requirements), `closed` (only his own cards and his `accept`) |
 | `engine.tags` | none | The tags whose Ready cards the engine and the lead take, separated by spaces or commas; a tag reaches the tags under it. With none, the engine starts nothing, except a fix for a check that is red on the target. `dispatch` by hand does not hold to it |
 
 ### Checks and probes
@@ -43,7 +43,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | Key | Default | What it changes |
 |---|---|---|
 | `mode` | `balanced` | The review preset for the three classes: `fast`, `balanced`, `strict`. `minions mode <preset>` sets it |
-| `review.routine`, `review.standard`, `review.critical` | from `mode` | `none`, `checkpoint` (reviewed later with the debt) or `before` (reviewed before it lands); overrides the preset for that class |
+| `review.routine`, `review.standard`, `review.critical` | from `mode` | overrides the preset for that class; the values are under `mode` in The commands |
 | `review.clears` | `false` | A reviewer may clear, with a reason, any protection flag its review lists (a test line deleted or skipped, a large or binary file, a new standing check, a probe retired or changed in place, conflict markers), or answer `doubt`, which raises a lead call; off, only his `fine` clears them |
 | `protect.paths` | none | The paths that count as tests and CI settings for a protection change: globs from the top of the repository, separated by spaces or commas (`*` part of a name, `**` any folders, `?` one character; a name with no slash, such as `.gitlab-ci.yml`, matches at any depth). Set, they replace the tool's default paths: folders named `test`, `tests`, `spec`, `specs`, `__tests__`, `e2e` or ending in `.test`/`.tests`, `.github/workflows/`, and files named `*.test.*`, `*.spec.*`, `*_test.*`, `*_spec.*` or `test_*.py` |
 | `protect.skips` | none | The markers that count as a skipped test in those paths: literal text separated by spaces or commas, such as `.skip( xit( @pytest.mark.skip`; a marker that starts with a letter must begin a word, so `xit(` does not match `exit(`. Set, they replace the default markers: `.skip(`, `xit(`, `xdescribe(`, `@pytest.mark.skip`, `t.Skip(`, `#[ignore]` |
@@ -68,9 +68,9 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `deliver.remote` | `origin` | The remote a board with `deliver pr` fetches from and looks in |
 | `push.branch` | none | The branch on `deliver.remote` the engine pushes the target's tip to after landings, such as `next`. `main` on the remote moves only at a release |
 | `push.branch.<name>` | `push.branch` | The same for the repository `<name>` |
-| `push.ci` | none | The command that reads the CI of the branch the engine pushed, run in the checkout with `MINIONS_PUSH_COMMIT`, `MINIONS_PUSH_BRANCH`, `MINIONS_PUSH_REMOTE` and `MINIONS_PUSH_AT` in its environment. It prints one JSON object: the run passed, went red with the jobs that failed (a red run files a defect), or it cannot answer yet. `init` sets the ready GitHub script on a GitHub board. Without it the engine follows no CI and files nothing, except on a GitHub remote, where the ready GitHub script is the command |
+| `push.ci` | none | The command that reads the CI of the branch the engine pushed, run in the checkout with `MINIONS_PUSH_COMMIT`, `MINIONS_PUSH_BRANCH`, `MINIONS_PUSH_REMOTE` and `MINIONS_PUSH_AT` in its environment. It prints one JSON object: `{"state":"passed"}`, `{"state":"red","failed":[{"name":…,"url":…,"jobs":[…]}]}` (a red run files a defect), or `{"state":"not answering","ended":true|false,"said":"…"}` while it cannot answer yet; it exits 127 when it cannot run on this machine. `init` sets the ready GitHub script on a GitHub board. Without it the engine follows no CI and files nothing, except on a GitHub remote, where the ready GitHub script is the command |
 | `pr.depth` | `2` | With `deliver pr`, the most batches in one stack of pull requests |
-| `pr.open` | `3` | With `deliver pr`, the most batches waiting for their pull request at once; while that many wait, nothing new is dispatched |
+| `pr.open` | `3` | With `deliver pr`, the most batches waiting for their pull request at once; while that many wait, the engine dispatches nothing new (a dispatch by hand does not hold to it) |
 | `pr.visit` | `30` | Minutes between two visits that look after one pull request |
 | `pr.visit.max` | `240` | The longest gap between visits to a pull request that waits on someone; the gap doubles from `pr.visit` while nothing changes |
 | `pr.status` | none; `init` sets the ready GitHub script on a GitHub board | A command of his that prints a pull request's state as one JSON object, `{"gates": "green\|red\|pending", "remarks": ["<address>", …], "mergeable": true\|false}`; it gets `MINIONS_PR_URL` (the recorded address), `MINIONS_PR_BRANCH` (the batch's branch) and `MINIONS_PR_BASE` (the branch it goes into) |
@@ -84,8 +84,8 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `wip` | `3` | The most open batches at once |
 | `batch.max` | `8` | The most cards the tool proposes for one batch |
 | `attempts` | `3` | How many times a batch may come back to its worker before a lead is called |
-| `takeovers` | `2` | How many times a batch may be taken over; then the engine asks the owner |
-| `stale` | `30` | Minutes without a commit, a change or an event before a batch shows as stale; also how long a session's work on the cards in consideration of a tag keeps the lead away from them. After that one lead is raised for them all; [Shaping the board](<Shaping the board.md>) item 8 says which it may take in |
+| `takeovers` | `2` | How many times a batch may be taken over; then `takeover` is refused and the owner decides (`takeover` in The commands) |
+| `stale` | `30` | Minutes without a commit, a change or an event before a batch shows as stale. Also: when the cards in consideration of a tag have had no work of a session for that long, one lead call is raised for them all, which may take in only what item 8 of [Shaping the board](<Shaping the board.md>) lets the lead take |
 | `wait.limit` | `30` | Minutes a wait nobody holds (a card or batch that no agent, session, the owner, someone outside, another card or the engine's next step is holding) may last before the engine raises a lead on it |
 | `agent.silent` | `60` | Minutes a running agent may go without a sign before it counts as a wait nobody holds |
 | `worktrees` | `<repo parent>/{repo}.minions/{name}` | Where batch checkouts go: `{repo}` is the repository's folder name and `{name}` the checkout's name the tool gives it (from the board and the batch); a leading `~` is the home folder; the environment variable `MINIONS_WORKTREES` overrides it |
@@ -105,7 +105,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `runner.<role>.usage` | `none` | How usage is read; `none` is the only value, since T3 reports no usage |
 | `runner.<role>.timeout` | `7200` | Seconds an agent may run |
 | `runner.<role>.session` | `local` | `local` (the runner's command runs as a child of the engine, with its environment; the T3 presets still start the agent in T3 from there) or `remote` (the agent lives in another program's session, such as a T3 thread, and gets none of the engine's environment); `runner preset` sets it |
-| `runner.<role>.limit` | the platform's | A regular expression for what the platform prints when credit or a usage limit ran out |
+| `runner.<role>.limit` | written by `runner preset`: `Claude API rate limit reached\|You've hit your \w+ limit`; none without a preset | A regular expression for what the platform prints when credit or a usage limit ran out |
 | `runner.<role>.stop` | from the preset | The command that stops an agent that lives on in another program, with `{run}` for its run id |
 | `runner.<role>.settle` | from the preset | The command that settles a finished agent's thread once its work is in, with `{thread}` |
 | `credit.pause` | `30` | Minutes the engine waits after an agent hit a credit or usage limit before it tries one again |
@@ -118,7 +118,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `remote.timeout` | `60` | Seconds a fetch or push may wait for a remote; `0` sets no limit |
 | `engine.gap` | `5` | Minutes without an engine round that count as a gap; `0` counts none. In a gap an agent that ended without a report counts as no attempt and starts again, and the board shows that the engine made no round |
 | `sync.push` | `false` | `sync` also pushes a shared record's branch (`minions-record/…`); off, it commits and fetches only |
-| `sync.keep` | `30` | Days a picture, run log or probe file of finished work stays on a shared record's line |
+| `sync.keep` | `30` | Days a picture, run log or probe file of finished work stays on a shared record's branch |
 | `sift.cmd` | none | The command that reaches the decision model, which sifts findings, changes, sources and questions and never proves anything; it holds no address and no key (it reads them from its environment) |
 | `sift.timeout` | `120` | Seconds one call of the decision model may take |
 | `surface.cmd` | none | The command that prints the product's surface (its commands and flags, settings, screens, routes), one item per line, run in the checkout; an item no requirement's text names is listed as not in the tree. Without it the surface reads `not measured` |

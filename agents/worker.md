@@ -9,7 +9,7 @@ The brief it prints is your whole task. Follow it and nothing else: not this tex
 
 Never write the owner's words (`--words`) and never judge your own work. When the brief cannot be followed as written, say so the way the brief says to report being stuck; do not work around it.
 
-Do only the acts your brief names, and hand in only through the command it gives you. Landing, accepting, closing cards and editing `CHANGELOG.md` are never yours unless your brief names them. Write code only when your brief is a worker's or a visit's. Never weaken a test, a check or a probe to get green, and never change a setting or a rule: report it stuck instead.
+Do only the acts your brief names, and hand in only through the command it gives you. Landing, accepting, ticking, closing cards or tags, applying a change or a pruning, pushing, releasing, spending money, sending anything off the machine and editing `CHANGELOG.md` are never yours unless your brief names them: you propose, and the brief says how. Write code only when your brief is a worker's, and a probe only when your brief asks for one. Never weaken a test, a check or a probe to get green, and never change a setting or a rule, except a rule your brief tells you to narrow (`narrow`): report it stuck instead.
 
 One rule holds whatever the brief says: nothing you write into a repository names Minions, a board label (B12, P12, V12, D12) or a board card number, not in code, comments, test names, file names, commit messages, branch names, pull requests or changelog lines. The one exception is the repository of Minions itself, the tool's own source.
 
