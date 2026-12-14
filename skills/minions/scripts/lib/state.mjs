@@ -1204,7 +1204,7 @@ export class Board {
       for (const p of this.prunedBy(card)) out.push({ kind: 'pruned', pruning: p, on: this.prunedOnText(p) });
       for (const ch of this.readingAgain(card)) out.push({ kind: 'readagain', change: ch });
       if (card.sent) out.push({ kind: 'sent', of: card });
-      const held = card.accepted ? this.m(`door:${card.id}`, () => heldByDoor(this, card)) : null;
+      const held = card.accepted && !out.some((x) => ['requirement', 'stale', 'pruned'].includes(x.kind)) ? this.m(`door:${card.id}`, () => heldByDoor(this, card)) : null;
       if (held) out.push({ kind: 'unbacked', why: held });
     }
     if (this.waitsForRelease(card)) out.push({ kind: 'release', card });

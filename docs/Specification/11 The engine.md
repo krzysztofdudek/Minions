@@ -33,6 +33,7 @@ Then, in order:
    It writes one line with the counts: `leftovers of ended work: removed 1 checkout, 1 branch, 2 test folders`; `tidy --check` lists the same and exits 1 while any of it remains.
 2. **Stop here** when the engine is off (`engine off`, or `serve --stop`, 10.1), the board is stopped (`stop`, `pause`, 7.9), or a daily budget is reached.
    With the engine on it first tries the remotes that are due and the landings they stopped (11.4).
+   With the engine on and running, on a board that traces its work and holds no `door.start` yet, it records one with the target's tip and says what is in force on the first day (6.2.1); `engine on` does the same.
    A reached budget appends one question to the owner (`the daily budget of <x> is used: raise it or wait for tomorrow`, in his language, 6.1) and nothing more.
    It asks only while something is left that the engine would start.
    Only the helpers started count toward it: `budget.tokens.day` and `budget.usd.day` are no longer settings, since T3 runners report no usage (04).
@@ -126,6 +127,7 @@ Then, in order:
 8. **Shaping.**
    Accepted, unshaped cards and no open `shape` call: open one.
 9. **Dispatch.**
+   A card held by the blocker `no agreed requirement behind it` (6.2.1) is in no proposed batch, as no other blocked card is.
    While open batches are fewer than `wip` (a batch that waits for its pull request does not count), and with `deliver pr` fewer than `pr.open` batches wait for their pull request: take the first proposed batch of `next` whose repository has a checkout on this machine, dispatch it, start a worker.
    A card whose repository has none here is never dispatched, neither in place nor in the record's own checkout: it stays in Ready (7.4), and what is coming next shows it waiting for `a checkout of <name> here`.
    The same holds for steps 3 to 5 and 7: an open batch or a review of a repository with no checkout here (opened on another machine that shares the record) gets no worker and no reviewer from the engine here, and does not escalate; what is coming next shows its worker, its review or its reviewer waiting for `a checkout of <name> here`.

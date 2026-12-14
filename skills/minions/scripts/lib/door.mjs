@@ -96,9 +96,9 @@ export function heldByDoor(b, card) {
   return unbacked(b, card);
 }
 
-// a fix for a red check that landed with nothing behind it stays in Checking until a requirement backs it
+// a fix for a red check that landed with nothing behind it, after the rule took hold, stays in Checking until a requirement backs it
 export function landedUnbacked(b, card) {
-  if (!card.landed || card.kind === 'requirement' || exempt(card) || !fromRun(b, card) || !doorOn(b)) return null;
+  if (!card.landed || !b.doorStart || card.landed.n < b.doorStart.n || card.kind === 'requirement' || exempt(card) || !fromRun(b, card) || !doorOn(b)) return null;
   return unbacked(b, card, { light: true });
 }
 

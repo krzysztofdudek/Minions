@@ -332,6 +332,22 @@ When nothing written covers a fault, only the session leading the board brings t
 A defect that says a text is wrong is a proposed change to that text, never work.
 Exempt are the owner's own task (`--for owner`) and a card whose result is shown or recorded (`--result show` or `record`); setting either on an accepted card takes his words.
 
+Backing is read from the record each time it is needed, never stamped at the door, so the rule holds on every path into work.
+`dispatch` (also `--here`, `--bring` and `--force`), the engine and the lead hold an accepted card in Ready or put away with one blocker, `no agreed requirement behind it`, while the door would refuse it; a requirement that is changed since agreed, stale or pruned holds it under its own name instead.
+`land --here`, `done --note`, `add --done`, `carry` and `send` refuse such a card and record nothing (`card <n> is blocked by: no agreed requirement behind it: <act> is refused; nothing is recorded`), with the ways to mend it.
+A card that comes back by `consider --back`, `reopen`, `return`, `cancel` or `revert`, or that `import jarl`, `take`, `requirements import` or a sync from a clone on an older tool brings with an acceptance, meets the same blocker until this board's tree backs it.
+`edit --unfrom` that would take away the last link that backs an accepted card not done is refused, and names `home <card> <requirement>` to put its replacement first.
+`accept <defect> --under <requirement>.<n>` on a defect accepted already records only what it breaks: a link, which takes nobody's words.
+A card in work (in a batch, or carried) finishes as it is.
+A fix for a check red on the target goes to work at once; once landed it stays in Checking until a requirement backs it.
+`owner` shows one line with how many accepted cards wait for a requirement (`<k> cards wait for a requirement before anyone works them: the lead puts each under one, in rank order`), and `next` lists them in rank order with the command that backs the first.
+
+The engine's first start or round under this rule, on a board that traces its work, records `door.start` with the target's tip.
+From then on, first-parent commits of the target that no batch brought (the side work of 9) read `not integrated` at each landing and at `gate`, which names them and the `land --here <card> --since <commit>` that adopts them; `land --here` takes only a card with a requirement behind it.
+A requirement agreed before that moment is in force when every `[run]` criterion of its own names its tests, the newest run of their check on the target that lists them all passed them, and no accepted card cut from it is open; `show` says so (`first day: …`).
+The others are listed for the lead a branch at a time, under the branch right below the top: `requirements --first-day [<branch>]` and one line in `next`.
+A listed requirement still backs work.
+
 A board with no tree enforces nothing until the owner answers its first question: once the board holds open work, `owner` shows it apart from what waits on him (`the board's first question, which holds nothing until you answer: …`), `next` says the board's work cannot be traced and how a tree is started, and the board page says it where the tree would be.
 `trace start --words "…"` starts the tree from the board's goal: a top requirement agreed by his words, its branch set to `decide`, and from then on the rule holds.
 `trace out --words "…"` takes the board out: it goes on as before, says so in `next`, and does not ask again; a board he took out stays out, also when a tree grows on it later.
