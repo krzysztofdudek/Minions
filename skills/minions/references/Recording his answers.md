@@ -6,7 +6,7 @@ A part of the Minions skill. `SKILL.md`, one folder up, is the core: its rules h
 
 The page records nothing: he reads what waits on him (`N wait on you` on the wall, For you on the hub) and answers you in the chat. Each thing that waits on him has one name, the same on the page, in `minions owner` and at the session start: a question its label (`Q31`), a tick, an idea (a proposed requirement too) and his own task the number of the card (`156`), a pull request its batch (`B12`), a change above its label (`C1`), a proposed pruning its label (`X1`).
 
-Record a message of his shaped `<name>: <answer>` as the core says, under Asking the owner. Every command in the right column runs with `--words "<his whole message>"`, which the table leaves out; with his words, `defer`, `drop`, `reopen`, `return` and `change drop` need no `--why`, and `prune drop` still does.
+Record a message of his shaped `<name>: <answer>` as the core says, under Asking the owner. Every command in the right column runs with `--words "<his whole message>"`, which the table leaves out; with his words, `defer`, `drop`, `reopen` and `change drop` need no `--why`, and `prune drop` still does.
 
 | He writes | You run |
 |---|---|
@@ -26,15 +26,15 @@ A pull request he merges where it is hosted. The page lists what was answered to
 
 ## Reading an answer against its default
 
-When he answers in his own words and the tool cannot read whether the answer keeps the question's default (for instance he wrote in another language), the default stays in force until you read it, with his words: `minions answer Q<n> --read keeps --note "…" --words "<his message>"` sends nothing back, `--read against …` holds the work built under the default and prints the line that files what must be undone. The lead (you, while the engine is off) may read it without words.
+When he answers in his own words and the tool cannot read whether the answer keeps the question's default (for instance he wrote in another language), the default stays in force until you read it with `minions answer Q<n> --read keeps|against --note "…"` (`answer` in [The commands](<The commands.md>) says what each does and who may run it).
 
-## Questions that wait for you, not him
+## What waits for you before he sees it
 
-`minions next` lists, with the `ask … --rewrites Q<n>` that replaces it, two kinds of open question that wait for you before he sees them: one asked without its five parts (an agent's question from before the tool asked for them), and the tool's own English question while he writes in another language. The tool's own he sees in English when nobody rewrites it in time, so rewrite it first. Any open question an agent or the tool asked him may be rewritten the same way, for instance into his language: a default in force keeps running and nothing is sent back.
+Some things wait for you before he can be told; `minions next` and, under `to be written up for you`, `minions owner` list them, each line with its command. Until you act, he does not see them.
 
-## What waits to be written up for him
-
-`minions owner` lists, under `to be written up for you`, what he cannot be told yet: a question without its five parts, what the lead settled in his place without its write-up, and things whose sentences wait for his language. Each line ends with its command: rewrite the question (`ask … --rewrites Q<n>`), give the settlement its `--about`, `--decided` and `--means`, or write the phrase (`phrase`). Until then he does not see it.
+- A question asked without its five parts, or the tool's own English question while he writes in another language (he sees it in English when nobody rewrites it in time): rewrite it with `ask … --rewrites Q<n>`. Any open question an agent or the tool asked him may be rewritten the same way, for instance into his language; a default in force keeps running and nothing is sent back.
+- What the lead settled in his place without its write-up: give it its `--about`, `--decided` and `--means`.
+- A sentence of the tool that waits for his language: write the phrase (`phrase`).
 
 ## Not yet
 

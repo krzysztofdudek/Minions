@@ -4,7 +4,7 @@ A part of the Minions skill. `SKILL.md`, one folder up, is the core: its rules h
 
 ## The commands
 
-Every command of the tool, each with whose act it is, what it does, its exact usage and every flag. `minions help <command>` prints the same usage. Look a command up here before you run one that neither the tool nor the skill printed for you.
+Every command of the tool, each with whose act it is, what it does, its usage and every flag. A usage block shows the common forms, and the bullets under it explain every form and flag; `minions help <command>` prints the full usage line. Look a command up here before you run one that neither the tool nor the skill printed for you.
 
 **Who may run it.** Each command starts with one of these:
 
@@ -120,13 +120,13 @@ Anyone. Reads back from the record what a sentence of the owner put on the board
 `minions filed [--words "<start of a sentence>" | --all | --ref <system>:<key>…]`
 
 - No flag: the sentence of his most recent act.
-- `--words "<start of a sentence>"`: picks the most recent sentence that begins so, with case and runs of spaces set aside.
+- `--words "<start of a sentence>"`: picks the most recent sentence that begins so, with case and runs of spaces set aside. Here `--words` only searches; it is no act of his.
 - `--all`: every sentence recorded since the start of today, the oldest first, each with the cards, rules and changes it made.
 - `--ref <system>:<key>…`: for each outside reference, the cards filed for it in any column (dropped included), or `none filed`. Use it before filing from outside, to avoid a second card.
 
 #### `watch`
 
-Console, or whoever leads the board (a lead thread, the lead of another loop); `react` takes his words. The one watch every lead runs, in the background: it ends when something new stands and prints each once on this machine, with the reaction he agreed for it on this board. The events: `owner` (each item that waits on him, as `owner --wait` prints it), `stuck` (a card reported stuck, or a batch with no sign of work for `stale` minutes), `red` (a gate red on the target), `board` (a card another board reported on) and `delivery` (the remote not answering, a push failed or refused, a CI red or that cannot be followed). Under each it prints `the lead acts on it alone`, `the lead tells the owner`, or, with nothing agreed, to tell him and ask which from now on. One per machine: a newer watch replaces an older one, which ends saying so. In T3 Code, pass the background task's id to `t3_background_wait`.
+Console (whoever leads the board, such as a product's lead thread); `react` takes his words. The one watch of the board, run by the console in the background: it ends when something new stands and prints each once on this machine, with the reaction he agreed for it on this board. The events: `owner` (each item that waits on him, as `owner --wait` prints it), `stuck` (a card reported stuck, or a batch with no sign of work for `stale` minutes), `red` (a gate red on the target), `board` (a card another board reported on) and `delivery` (the remote not answering, a push failed or refused, a CI red or that cannot be followed). Under each it prints `the lead acts on it alone` or `the lead tells the owner` ("the lead" here is the console), or, with nothing agreed, to tell him and ask which from now on. One per machine: a newer watch replaces an older one, which ends saying so. In T3 Code, pass the background task's id to `t3_background_wait`.
 
 ```
 minions watch [--for <minutes>]
@@ -144,7 +144,7 @@ Anyone. Prints the owner's digest: what waits on him (questions, pull requests t
 
 `minions owner [--wait] [--period day|week|all]`
 
-- `--wait`: one per machine; the console keeps `watch` running instead, which carries these items too. Prints only the items of `waiting on you`, each once. It waits until one is new on this machine, prints it and ends; with nothing new it prints nothing and keeps waiting. A newer `owner --wait` on the machine replaces an older one.
+- `--wait`: the console keeps `watch` running instead, which carries these items too, so a session beside the board never runs it. Prints only the items of `waiting on you`, each once. It waits until one is new on this machine, prints it and ends; with nothing new it prints nothing and keeps waiting. A newer `owner --wait` on the machine replaces an older one.
 - `--period day|week|all`: how far back the part `decided without you` reaches: the last 24 hours (the default), the last 7 days, or all.
 
 #### `health`
@@ -209,7 +209,7 @@ Anyone. Prints the usage of every command, or of one. `help kinds` prints, for e
 
 #### `add`
 
-Console. Files a card, or a list of cards. A card has a title, a plain line for the owner and, usually, criteria. It lands in Ideas unless a rule lets it in (item 8 of [Shaping the board](<Shaping the board.md>) says which); an idea or a requirement enters only by `accept`. On a board that traces its work, a task with no agreed requirement behind it waits in Ideas whatever rule it came with, and its answer says what mends it (see `accept`). The answer gives each card's number and column. `add` refuses a title that equals the title of a card that is neither done nor dropped, and names that card and the `edit` command that adds to it what you carried.
+Console. Files a card, or a list of cards. A card has a title, a plain line for the owner and, usually, criteria. It lands in Ideas unless item 8 of [Shaping the board](<Shaping the board.md>) lets it into Ready, and its answer says what mends a card held for want of a requirement. The answer gives each card's number and column. `add` refuses a title that equals the title of a card that is neither done nor dropped, and names that card and the `edit` command that adds to it what you carried.
 
 ```
 minions add "<title>" --plain "<for the owner>" [--why "…"] [--c "<criterion>"]… [--probe "<command>"] [--class <c>] [--difficulty mechanical|ordinary|hard|hardest] [--kind <k>] [--area <a>] [--tag <t>]… [--after <cards>] [--caused-by <cards>] [--from <cards and a label>] [--related <cards>] [--remark <address> --from <B>] [--doc <file>|-] [--repo <name>] [--ref <system>:<key>]… [--out <system>:<key>] [--for owner] [--needs <name>]… [--result merge|show|record] [--on <branch>] [--once] [--top] [--done [--note "…"]] [--again]
@@ -275,12 +275,12 @@ His words. Takes cards into Ready as one act of the owner, whatever the set; a r
 
 `minions accept <cards|all> [--select "<selector>"] --words "…"`
 
-- `<cards|all>`: the cards to accept; `all` takes the ideas and the cards in consideration.
+- `<cards|all>`: the cards to accept; `all` takes every idea and every card in consideration, so use it only when his words take them all.
 - `--select "<selector>"`: accepts every card the selector covers as one act. Selectors are terms joined by spaces, which mean "and": `kind:<k>` (the kind), `area:<a>`, `tag:<t>` (also tags under it), `by:<name or prefix*>` (who filed it), `class:<c>`, `ref:<system>` or `ref:<system>:<key>` (a card that carries such a reference), `state:agreed` (agreed requirements), `from:remark` (a card filed from a remark on a pull request). A term that means nothing, such as `colour:red`, is refused. `tick --select` takes the same terms; `decide --accepts` takes them all but `state:agreed`. Example: `minions accept --select "kind:requirement area:billing" --words "billing is agreed"`. With `state:agreed`, `tick --select` ticks the agreed requirements and names the others as left out.
 - `--note "…"`: the lead's reason for taking an idea in.
 - `--line "…"`: one plain sentence for the owner's daily line of what the lead took in, in his language.
 - `--under <requirement>.<n>`: takes one defect in under the criterion of a text in force it breaks; the defect is put under that requirement and records what it breaks.
-- `accept <requirement> --note "…" --about "…" --decided "…" --means "…"`: the session, in a branch set to `decide`, agrees a requirement it brought in his place for a fault a defect shows, with the write-up he reads later: `--about "…"` what it is about, `--decided "…"` what was decided, `--means "…"` what it means for him.
+- `accept <requirement> --note "…" [--about "…" --decided "…" --means "…"]`: the session agrees a requirement in a branch set to `decide`, in the cases Agreed, in [Keeping the requirements](<Keeping the requirements.md>), names. The write-up, which he reads later, is required for a requirement brought for a fault a defect shows: `--about "…"` what it is about, `--decided "…"` what was decided, `--means "…"` what it means for him.
 
 **No work without an agreed requirement behind it.** On a board that traces its work, `accept` takes a task or an idea only with an agreed requirement behind it; otherwise it is refused, records nothing, and prints what the decision model offers and the three ways to mend that Behind work, in [Keeping the requirements](<Keeping the requirements.md>), gives, which also says how the same wall holds on every other path into work. In a set the backed cards go in and the others are named. One `accept --words` agrees the card and the change or new requirement it travels with; the lead's intake never does. An accepted idea becomes a task. `--under` on a defect accepted already puts it under the criterion it breaks, with nobody's words.
 
@@ -382,7 +382,7 @@ minions probe exclusive <P> [--off] --why "…"
 ```
 
 - `probe <card> "<command>"`: registers the command as the card's probe. `--at <commit>` runs its first check at that commit, in a checkout the tool makes there: use it when the defect is already fixed on the target, so the probe shows red at a commit before the fix. It is refused when the probe passes at that commit too.
-- `probe <card>`: `add` in a checkout with a dev container (the project's container for builds and tests) files a probe without running it; `dispatch` makes its first run before any work, and this form makes it now. A first run that does not exit 1 (fix the probe until it fails on the defect, then run it again) is refused.
+- `probe <card>` (no command): runs now the first run of the probe `add` filed for the card without running it, which `add` does in a checkout with a dev container (the project's container for builds and tests); without this form `dispatch` makes that first run before any work. A first run that does not exit 1 (fix the probe until it fails on the defect, then run it again) is refused.
 - `probe <requirement> "<command>" [--criterion <n>]`: attaches the command that runs only the test of one `[run]` criterion of the requirement; `--criterion <n>` says which, by its number among the requirement's criteria. Without it, the only `[run]` criterion, or of several the one with no test yet; when that leaves more than one, it is refused and asks for the number. A number that is no `[run]` criterion is refused.
 - `--test "<test name>"`: names the tests of a check that prove a `[run]` criterion; once for each. It is settled from that check's runs, and `--criterion` picks the criterion as above. `--check <check>` names the check; without it, the check the criterion names, else the first check (the landing check).
 - `probe move <P> <new path>`: the probe's script moved below the probes folder with the same text; the probe keeps its number and card.
@@ -551,7 +551,7 @@ minions overturn <D> --in C<n> ["<what holds instead>"]
 
 #### `ask`
 
-Anyone. Files a question to the owner, to the lead, or to someone outside. A question to the owner has five parts: the question, its context, two to four options, the recommended option with its reason, and what happens meanwhile. Write it for a person who knows only the product: say what each thing is and what each option gives or costs him, and name no card, batch, file or command. A call that lacks a part is refused, records nothing, and prints the command to complete.
+Anyone. Files a question to the owner, to the lead, or to someone outside. A question to the owner has the five parts the core's model names, one flag each. Write it for a person who knows only the product: say what each thing is and what each option gives or costs him, and name no card, batch, file or command. A call that lacks a part is refused, records nothing, and prints the command to complete.
 
 ```
 minions ask "<question>?" --context "<what he needs to know>" --option "<choice> => <what it leads to>"… --recommend <n> --because "<why>" (--meanwhile <n> | --blocks <cards or references> | --nothing-waits) [--look <card>/<exhibit>|<http address>]… [--not-before <a date, a card or a tag>] [--act "<option> <act> <what it acts on>"]… [--card <card> | --tag <tag>] [--rewrites <Q>] [--remark <address> --from <B>]
@@ -687,7 +687,7 @@ His words (`--words "<his exact words>"`). A branch is a requirement or tag with
 `minions branch <card or tag> [written|decide|ask] --words "…"`
 
 - `written`: only his words agree a requirement. This is the default of every branch.
-- `decide`: the session that leads the board with him may agree a requirement too, without words.
+- `decide`: the console, or a session beside the board, may agree a requirement too, without words, in the cases Agreed, in [Keeping the requirements](<Keeping the requirements.md>), names.
 - `ask`: only his words agree one, and every proposal under the branch reaches him as an idea.
 - No setting: prints the setting that holds for the card or tag and where it comes from. This form needs no words.
 - Without his words, or from a worker, reviewer or lead, a setting is refused and nothing is recorded.
@@ -707,7 +707,7 @@ minions requirements import <folder> [--dry] [--words "…"]
 
 - `[<card or tag>]`: with no argument, the whole tree; with one, that card or tag and what hangs under it. `--json` gives the tree.
 - `--undelivered`: lists each agreed or stale requirement that is not delivered, where it hangs, and the cards cut from it with their columns, or that none is cut yet. Proposed, delivered and pruned ones are left out. `--json` gives the list.
-- `--unreasoned`: lists, for the lead, each agreed requirement with nothing behind its yes in the record: no source line it quotes, no sentence of the owner's, no question he answered with that yes, and not written by the session from what the product already does. It reads "no reason recorded" in `show`. The lead finds what ordered it in the record of the day it was agreed; the owner is asked nothing. `--json` gives the list.
+- `--unreasoned`: lists, for the lead (a lead call, or you while the engine is off), each agreed requirement with nothing behind its yes in the record: no source line it quotes, no sentence of the owner's, no question he answered with that yes, and not written by the session from what the product already does. It reads "no reason recorded" in `show`. The lead finds what ordered it in the record of the day it was agreed; the owner is asked nothing. `--json` gives the list.
 - `--first-day`: lists, for the lead, the requirements of the first day that the tool did not see proven (The first day, in [Keeping the requirements](<Keeping the requirements.md>)). It shows one branch whole (the one named, else the first) and the count of each branch after it; the owner is asked nothing. `--json` gives every branch.
 - `export <folder>`: writes one Markdown file per requirement that is not dropped, named `<number> <title>.md`, and the open cards that hang under them (or that the tree places by hand or by the decision model) into a folder `Open cards` inside it. Each file names the board it came from. A file of the folder that names a requirement or card under another name is removed.
 - `import <folder> [--dry]`: reads the files of this board's own export and files what differs from the board through the commands that file it by hand. A changed agreed requirement becomes a change that waits for him. A new file becomes a requirement in consideration. It agrees nothing and drops nothing, and `--words` is refused. A file it cannot settle is named with its line, and nothing is recorded.
@@ -872,8 +872,6 @@ Console. Shows a card in Ready worked outside a batch, such as by a child thread
 - `--progress <path>`: the file where the carrier writes its progress, kept as an absolute path.
 - `--off`: puts the card back in Ready.
 - `--why "…"`: the reason for `--off`.
-
-A card in a batch, a requirement and the owner's own task are refused.
 
 #### `takeover`
 
@@ -1209,7 +1207,7 @@ His words. The board's hard stop; with `--soft`, the soft stop.
 
 `minions pause [--soft] --words "…"`
 
-- `--soft`: the same as `stop --soft`. Without it, or with `--hard`, the same as `stop --hard`.
+- `--soft`: the same as `stop --soft`. Without it, or with `--hard`, the same as `stop --hard`: unlike `stop`, a bare `pause` is the hard stop.
 
 #### `start`
 

@@ -18,7 +18,7 @@ You are a session of the owner's beside the board: a daily pass over a tracker, 
 | the plan in the whole order, and what changed in it since the start of today | `minions plan [--by <family or level>,…] [--tag <tag>] [--done]` (such as `--by release,area`) · `minions plan --changes` |
 | one card, what it came from, its document | `minions show <card>` · `show <card> --tree` · `show <card> --doc` · `list cards --from <card>` |
 
-`minions next` and `minions owner` only read too. The moves they print are the console's. Never run `minions watch` or `minions owner --wait`: there is one per machine, and it is the lead's.
+`minions next` and `minions owner` only read too. The moves they print are the console's. Never run `minions watch` or `minions owner --wait`: they are the console's.
 
 An analysis session that hands a plan back to him follows the same rules as the console in Shaping a plan with him, in [Shaping the board](<Shaping the board.md>): it reads `minions plan --changes` before it answers and replies as that section says.
 
@@ -73,4 +73,4 @@ D2 recorded: reaches nobody (recorded once) · replaces D1
 
 - Both parts of `by:jira-pass ref:jira` must match. `by:jira*` matches every name that starts so.
 - The rule is read when a card is filed. A card filed before it stays in Ideas, and a card it let in stays accepted after he takes it back. `minions show D1` lists the cards it let in, each with its column. To take one out of work: `minions mark <card> deferred --why "…" --words "…"`. A card already handed out needs its batch cancelled first.
-- This works with the intake `guarded`, the default. Under `closed` the rule lets nothing in, and under `open` cards enter without it.
+- This works with the intake `guarded`, the default; under the others it acts as `intake` in [The settings](<The settings.md>) says.

@@ -22,7 +22,7 @@ test('the skill opens with the model: one glossary before the first moves, with 
   for (const kind of ['`task`', '`defect`', '`idea`', '`requirement`']) assert.ok(model.includes(kind), kind);
 });
 
-test('the release sequence runs in order: list the release, work, gate, release, close, take it off the list; the lead is named', () => {
+test('the release sequence runs in order: list the release, work, gate, release, close, take it off the list; who runs it is named', () => {
   const release = skillPart('Cutting a release');
   let at = -1;
   for (const step of ['**List the release.**', '**Work.**', '**Gate.**', '**Release.**', '**Close the tag.**', '**Take it off the list.**']) {
@@ -30,7 +30,7 @@ test('the release sequence runs in order: list the release, work, gate, release,
     assert.ok(i > at, step);
     at = i;
   }
-  assert.match(release, /Who leads: the engine's lead, while the engine runs with a `lead` runner; otherwise the console\./);
+  assert.match(release, /Who runs these steps: the console, every one of them\./);
 });
 
 test('the commands part has an entry for every command the tool lists in help, with whose act it is and every flag of its usage explained', () => {
