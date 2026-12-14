@@ -23,6 +23,8 @@ import { takeoverQuestion, askCommand } from './asked.mjs';
 import { refsOf } from './refs.mjs';
 import { tagsOf } from './tags.mjs';
 import { sortRedTests, redTests, fileTestCards, checkCardNeeded, probeBacking, backingCards, unnamedLine } from './backing.mjs';
+import { refuseHeld } from './door.mjs';
+import { notIntegratedLine } from './health.mjs';
 import { fold, isProposal, carriedText, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, guardText, cardsPhrase, changeCards } from './state.mjs';
 import { forceText, rewriteLines, tellReadAgain, readingAgainKeys } from './changes.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
@@ -1797,6 +1799,8 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
   if (still.length) lines.push(reproveLine(still));
   lines.push(...forceLines(ctx.board(), nb));
   lines.push(...tipLines, ...waited);
+  const loose = (batch.repo ?? null) === null ? notIntegratedLine(ctx) : null;
+  if (loose) lines.push(loose);
   const dl = debtLine(ctx, batch.repo ?? null);
   if (dl) lines.push(dl);
   if (batch.here) lines.push(...changelogAsks(ctx, nb));
@@ -3206,6 +3210,7 @@ export function landHere(ctx, cards, { since } = {}) {
     const changed = b.blockers(c).filter((x) => x.kind === 'requirement');
     if (changed.length) throw new Refusal(`card ${c.no} is held by ${changed.map((x) => blockerText(x)).join(', ')}: it waits until the owner agrees it again`, ctx.cmd(`show ${changed[0].card.no}`));
   }
+  refuseHeld(ctx, cards, 'landing it here');
   const repo = cards[0].repo ?? null;
   const lack = ctx.lacks(cards);
   if (lack.length) throw new Refusal(`this machine cannot reach ${lack.join(', ')}: card${cards.length > 1 ? 's' : ''} ${cardsNos(cards)} ${cards.length > 1 ? 'are' : 'is'} not landed here`, `do: land ${cards.length > 1 ? 'them' : 'it'} on a machine that reaches ${lack.join(' and ')}; when this one does, say so: ${ctx.cmd(`reach ${lack.join(' ')}`)}`);

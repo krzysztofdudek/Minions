@@ -7,7 +7,7 @@ import { computeMoves, consoleMoves, rewriteMoves, proposals, backReason, heldTe
 import { holderLine } from './waits.mjs';
 import { liveState, liveSince, engineStatus, stopState, budgetUse, handedList, boardLead, proofOf } from './live.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
-import { health, healthDetail, wordsHealth, stats, targetTip, probesAtTip } from './health.mjs';
+import { health, healthDetail, wordsHealth, stats, targetTip, probesAtTip, notIntegrated, notIntegratedLine } from './health.mjs';
 import { criterionText } from './input.mjs';
 import { farText } from './boards.mjs';
 import { runLine, runCommand, verdictWord, CUT_OFF, notRunOf } from './runs.mjs';
@@ -47,7 +47,7 @@ import { unanswered } from './account.mjs';
 import { showSource, originLines, originJson, sourceRows } from './sources.mjs';
 import { orderedOf, orderedJson } from './ordered.mjs';
 import { questionSay, tickSay, ideaSay, taskSay, mergeSay, changeSay, laterSay, lookSay, reproveSay, sayLine, traceSay } from './foryou.mjs';
-import { traceAsked, traceLine, traceJson, doorOn, unbacked } from './door.mjs';
+import { traceAsked, traceLine, traceJson, doorOn, unbacked, heldNextLine, firstDayNextLine, heldLine, heldCards, firstDayText } from './door.mjs';
 import { saidToday } from './filed.mjs';
 import { planText, changesText, LEVELS } from './planview.mjs';
 import { treeJson } from './worktree.mjs';
@@ -372,6 +372,7 @@ export function digest(ctx, { withRules = true } = {}) {
   for (const c of carriedCards(b)) lines.push(`in work outside a batch: card ${c.no} (${cut(c.title, 60)}), ${carriedText(c).replace(/^carried outside a batch /, 'carried ')}     → ${ctx.m} done ${c.no} --note "…"`);
   const traced = traceLine(ctx);
   if (traced) lines.push(traced);
+  for (const l of [heldNextLine(ctx), firstDayNextLine(ctx)]) if (l) lines.push(l);
   const analysed = b.cardsIn('considering').filter((c) => c.accepted);
   if (analysed.length) lines.push(`out of Ready while it is analysed, so nobody works it: ${analysed.map((c) => `card ${c.no} (${cut(c.title, 40)}), held by ${holderLine(ctx, c).text}`).join(' · ')}`);
   const engineLine = b.engineTagsLine();
@@ -730,6 +731,8 @@ export function cmdShow(ctx) {
       const situations = b.pruningsReaching(c).filter((p) => !p.branch);
       if (situations.length) out.push(`a situation is pruned in its branch: ${situations.map((p) => `X${p.no} (${cut(p.what, 60)})`).join(' · ')}`);
       out.push(...originLines(b, c, ctx.m));
+      const day = firstDayText(b, c);
+      if (day) out.push(`first day: ${day}`);
       out.push(...requirementLines(ctx, c));
       const ev = evidence(ctx, c);
       if (ev.length) {
@@ -740,6 +743,7 @@ export function cmdShow(ctx) {
       out.push(...offerLines(ctx, c));
       const bl = b.holdingBack(c);
       if (bl.length) out.push(`blocked by: ${bl.map((x) => blockerText(x)).join(', ')}`);
+      if (b.column(c) === 'checking' && b.cardStatus(c).unbacked) out.push(`waits in Checking for an agreed requirement behind it: it landed as a fix for a check red on the target, and closes once one backs it (${ctx.m} home ${c.no} <requirement>)`);
       const holder = holderLine(ctx, c);
       if (b.outsideEngine(c)) out.push(b.engineTagsText() ? `waits outside the engine's tags (${b.engineTagsText()}): the engine takes Ready cards with one of them or a tag under one` : "waits outside the engine's tags (none): the engine takes nothing until a tag is listed");
       else if (holder) out.push(`held by: ${holder.text}`);
@@ -765,7 +769,7 @@ export function cmdShow(ctx) {
       for (const r of c.returns) out.push(r.by === 'owner' ? `returned by the owner: "${r.words ?? r.why}"` : `sent back: ${r.why}`);
       if (c.mark) out.push(`${c.mark}${c.markWhy ? `: ${c.markWhy}` : ''}${c.markBy === 'owner' ? ` · by owner${c.markWords ? ` ("${cut(c.markWords, 200)}")` : ''} on ${localDay(c.markAt)}` : ''}`);
       if (c.doc) out.push(`document (${plural(c.doc.length, 'character')}):`, ...c.doc.split('\n').map((l) => `  ${l}`.trimEnd()));
-      json = { ...json, ...cardJson(ctx, c), holder, changelog: changelogJson(c), decisions: decisionsAboutJson(b, c), difficulty: c.difficulty, pick: c.pick ?? null, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null, stage: b.requirementStage(c), ownRequirement: b.boundaryOf(c).own, origin: originJson(b, c), offers: offersOf(b, c), pruned: b.prunedBy(c).map((p) => `X${p.no}`), mark: c.mark ? { state: c.mark, why: c.markWhy, by: c.markBy ?? null, words: c.markBy === 'owner' ? c.markWords ?? null : null } : null, places, delivery: c.kind === 'requirement' ? deliveryJson(b.requirementState(c)) : null };
+      json = { ...json, ...cardJson(ctx, c), holder, changelog: changelogJson(c), decisions: decisionsAboutJson(b, c), difficulty: c.difficulty, pick: c.pick ?? null, column: b.column(c), plain: c.plain ?? null, why: c.why, batch: c.batch ? b.label(c.batch) : null, doc: c.doc ?? null, stage: b.requirementStage(c), ownRequirement: b.boundaryOf(c).own, origin: originJson(b, c), offers: offersOf(b, c), pruned: b.prunedBy(c).map((p) => `X${p.no}`), mark: c.mark ? { state: c.mark, why: c.markWhy, by: c.markBy ?? null, words: c.markBy === 'owner' ? c.markWords ?? null : null } : null, places, delivery: c.kind === 'requirement' ? deliveryJson(b.requirementState(c)) : null, first_day: firstDayText(b, c) };
       break;
     }
     case 'batch': {
@@ -1447,8 +1451,11 @@ export function cmdOwner(ctx) {
   const unsynced = b.mode === 'shared' ? syncState(ctx) : null;
   const carried = carriedCards(b);
   const trace = traceItem(ctx);
-  if (ctx.json) return { trace, credit, unsynced, intake: intakeOf(ctx, b), holds: held, carried: carried.map((x) => ({ no: x.no, title: x.title, ...carriedJson(x) })), waiting: [...items, ...own.map((t) => ownWaiting(ctx, t))], own: ownJson(b), merges: m, to_write_up: writeUp, later: laterItems(b), outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), decided_without: without, words: words.map((g) => ({ words: g.words, what: actsText(g.what), covered: [...g.covered], via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
+  const door = heldCards(b);
+  const doorLine = heldLine(b);
+  if (ctx.json) return { trace, unbacked: { ready: door.ready.map((c) => c.no), parked: door.parked.map((c) => c.no), line: doorLine }, credit, unsynced, intake: intakeOf(ctx, b), holds: held, carried: carried.map((x) => ({ no: x.no, title: x.title, ...carriedJson(x) })), waiting: [...items, ...own.map((t) => ownWaiting(ctx, t))], own: ownJson(b), merges: m, to_write_up: writeUp, later: laterItems(b), outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), decided_without: without, words: words.map((g) => ({ words: g.words, what: actsText(g.what), covered: [...g.covered], via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
   held.forEach((l) => ctx.out(l));
+  if (doorLine) ctx.out(doorLine);
   intakeOut(ctx, b).forEach((l) => ctx.out(l));
   if (unsynced) ctx.out(`the record stands unsynced since ${unsynced.since}: ${unsynced.why}   → ${ctx.cmd('sync')}`);
   if (words.length) {
@@ -1621,6 +1628,11 @@ export function gate(ctx, tag) {
     for (const x of again.slice(0, 20)) lines.push(`  ${x.card.no} · ${cut(x.card.title, 60)} · ${reproveCause(x.state.reprove)} · waits for ${reproveWaits(x.state).join(', ')}`);
     if (again.length > 20) lines.push(`  and ${again.length - 20} more: ${cut(again.slice(20).map((x) => x.card.no).join(' '), 300)}`);
   };
+  const loose = notIntegrated(ctx);
+  if (loose.count) {
+    reasons.push(`${plural(loose.count, 'commit')} not integrated`);
+    lines.push(notIntegratedLine(ctx, loose));
+  }
   const owed = b.debt(null);
   const debt = tag ? { cards: 0, lines: 0 } : owed;
   if (tag) {
@@ -1805,7 +1817,7 @@ function checkingWaits(b, c) {
   const st = b.cardStatus(c);
   const atRelease = b.config.probesWhen() === 'release';
   const item = st.items.find((x) => !x.ok && !(atRelease && x.type === 'probe'));
-  if (!item) return st.reviewOk ? [] : [{ text: 'a review' }];
+  if (!item) return !st.reviewOk ? [{ text: 'a review' }] : st.unbacked ? [{ text: 'an agreed requirement behind it' }] : [];
   if (item.type === 'probe') return [{ text: `probe P${item.probe.no} to pass` }];
   if (item.type === 'look') return [{ text: 'a look by someone else' }];
   if (item.c.by === 'owner') return [{ text: 'your tick' }];

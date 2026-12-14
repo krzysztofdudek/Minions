@@ -11,6 +11,7 @@ import { clockMs } from './clock.mjs';
 import { namedOutcomes, coversNames, namedVerdict } from './outcomes.mjs';
 import { relinkText, RELINKED, AGREED_RELINKED } from './relink.mjs';
 import { textOf, leaves, sameText, rebase } from './rebase.mjs';
+import { heldByDoor, landedUnbacked, HELD } from './door.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 // a batch sent back for what its worker did not cause costs it no attempt
@@ -120,6 +121,7 @@ export class Board {
     this.remotes = new Map();
     this.branchSettings = new Map();
     this.trace = null;
+    this.doorStart = null;
     this.pushes = new Map();
     this.pushHolds = new Map();
     this.sources = new Map();
@@ -831,8 +833,9 @@ export class Board {
       const lb = card.landed ? this.batches.get(card.landed.batch) : null;
       if (lb && lb.landed?.req === 'before' && !this.reviewPassed(lb) && !this.seeOk(card)) reviewOk = false;
       const finished = !!(card.landed || card.done);
-      const satisfied = finished && items.every((x) => x.ok) && reviewOk;
-      return { items, reviewOk, finished, satisfied };
+      const unbacked = finished && items.every((x) => x.ok) && reviewOk ? landedUnbacked(this, card) : null;
+      const satisfied = finished && items.every((x) => x.ok) && reviewOk && !unbacked;
+      return { items, reviewOk, finished, satisfied, unbacked };
     });
   }
 
@@ -1201,6 +1204,8 @@ export class Board {
       for (const p of this.prunedBy(card)) out.push({ kind: 'pruned', pruning: p, on: this.prunedOnText(p) });
       for (const ch of this.readingAgain(card)) out.push({ kind: 'readagain', change: ch });
       if (card.sent) out.push({ kind: 'sent', of: card });
+      const held = card.accepted && !out.some((x) => ['requirement', 'stale', 'pruned'].includes(x.kind)) ? this.m(`door:${card.id}`, () => heldByDoor(this, card)) : null;
+      if (held) out.push({ kind: 'unbacked', why: held });
     }
     if (this.waitsForRelease(card)) out.push({ kind: 'release', card });
     // a card ruled to land with its batch waits in Ready for that batch to land: a new batch for it would leave the old batch's commit to be taken out
@@ -2560,6 +2565,7 @@ export function blockerText(x) {
   if (x.kind === 'two') return `the pull requests of ${x.batches.map((y) => `B${y.no}`).join(' and ')} (a batch stands on one)`;
   if (x.kind === 'sent') return `another board (sent there; minions send --back ${x.of.no})`;
   if (x.kind === 'stopped') return stoppedText(x.hold);
+  if (x.kind === 'unbacked') return HELD;
   return `Q${x.question.no}`;
 }
 
@@ -3432,6 +3438,9 @@ const HANDLERS = {
   },
   'branch.set'(b, e) {
     b.branchSettings.set(e.on, { on: e.on, setting: e.setting, by: e.by, words: e.words ?? null, n: e.n, at: e.at });
+  },
+  'door.start'(b, e) {
+    b.doorStart ??= { n: e.n, at: e.at, commit: e.commit ?? null };
   },
   trace(b, e) {
     if (['start', 'out'].includes(e.state)) b.trace = { state: e.state, by: e.by, words: e.words ?? null, req: e.req ?? null, n: e.n, at: e.at };

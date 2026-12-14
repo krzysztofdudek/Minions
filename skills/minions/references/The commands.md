@@ -283,6 +283,7 @@ His words. Takes cards into Ready as one act of the owner, whatever the set; a r
 - `accept <requirement> --note "…" --about "…" --decided "…" --means "…"`: the session, in a branch set to `decide`, agrees a requirement it brought in his place for a fault a defect shows, with the write-up he reads later: `--about "…"` what it is about, `--decided "…"` what was decided, `--means "…"` what it means for him.
 
 **No work without an agreed requirement behind it.** On a board that traces its work (it has a requirement tree, or he started one with `trace start`), a task or an idea is accepted only with an agreed requirement behind it: one it came from that can back work (agreed, with criteria of its own, in the tree, not a holder, proposed, put away, pruned or stale), or a change on its way it travels with. Otherwise `accept` is refused, records nothing, and prints what the decision model offers and three ways to mend: `home <card> <requirement>`, `edit <requirement> --add-c "…" --with <card>`, or `add "…" --kind requirement … --with <card>`. In a set the backed cards go in and the others are named. One `accept --words` agrees the card and the change or new requirement it travels with; the lead's intake never does. An accepted idea becomes a task.
+The same wall holds on every other path into work: `dispatch` (also `--here`, `--bring` and `--force`), the engine and the lead hold such a card in Ready with the blocker `no agreed requirement behind it`, and `land --here`, `done --note`, `add --done`, `carry` and `send` refuse it; a card brought back by `consider --back`, `reopen`, `return`, `cancel`, `revert`, an import, `take` or a sync meets the same wall, and `edit --unfrom` of its last backing is refused. Cards in work finish as they are; a fix for a check red on the target goes to work at once and stays in Checking after it lands until a requirement backs it. `--under` on a defect accepted already puts it under the criterion it breaks, with nobody's words, as `home` does for a task.
 A defect goes in by one of three doors: `--under` names the criterion it breaks; when nothing written covers it, the session brings the missing criterion (`edit … --add-c`, then `change apply C<n> --note … --about … --decided … --means …`) or requirement, only in a branch set to `decide` and only when a person using the product would plausibly meet the fault, and otherwise the finding stays a proposal with no work and no question; a defect that says a text is wrong is a proposed change to that text, never work. The owner's own task and a card with `--result show|record` need no requirement.
 
 #### `consider`
@@ -702,6 +703,7 @@ Anyone reads; the console imports. Prints the requirement tree, lists what is ag
 minions requirements [<card or tag>]
 minions requirements --undelivered [<card or tag>]
 minions requirements --unreasoned [<card or tag>]
+minions requirements --first-day [<card or tag>]
 minions requirements export <folder>
 minions requirements import <folder> [--dry] [--words "…"]
 ```
@@ -709,6 +711,7 @@ minions requirements import <folder> [--dry] [--words "…"]
 - `[<card or tag>]`: with no argument, the whole tree; with one, that card or tag and what hangs under it. `--json` gives the tree.
 - `--undelivered`: lists each agreed or stale requirement that is not delivered, where it hangs, and the cards cut from it with their columns, or that none is cut yet. Proposed, delivered and pruned ones are left out. `--json` gives the list.
 - `--unreasoned`: lists, for the lead, each agreed requirement with nothing behind its yes in the record: no source line it quotes, no sentence of the owner's, no question he answered with that yes, and not written by the session from what the product already does. It reads "no reason recorded" in `show`. The lead finds what ordered it in the record of the day it was agreed; the owner is asked nothing. `--json` gives the list.
+- `--first-day`: lists, for the lead, the requirements agreed before the rule that work stands under a requirement took hold (the engine's first round under it), which the tool did not see proven then or since: a `[run]` criterion with no named test, tests not green in the newest run on the target, or a card cut from it still open. The others are in force. It shows one branch whole (the one named, else the first) and the count of each branch after it; the owner is asked nothing. `--json` gives every branch.
 - `export <folder>`: writes one Markdown file per requirement that is not dropped, named `<number> <title>.md`, and the open cards that hang under them (or that the tree places by hand or by the decision model) into a folder `Open cards` inside it. Each file names the board it came from. A file of the folder that names a requirement or card under another name is removed.
 - `import <folder> [--dry]`: reads the files of this board's own export and files what differs from the board through the commands that file it by hand. A changed agreed requirement becomes a change that waits for him. A new file becomes a requirement in consideration. It agrees nothing and drops nothing, and `--words` is refused. A file it cannot settle is named with its line, and nothing is recorded.
 - `import <folder> [--dry] --words "…"`: when the files are another board's export, moves its requirements and open cards here, under this board's numbers with the links between them, in the stage they had there: agreed stays agreed and a card in Ready or in work comes into Ready, a proposed one stays proposed, an idea stays an idea, a parked one stays parked, and his own task stays his. A requirement whose text waited for a change, or that was pruned there, arrives in consideration; the pruning stays on the old board. The move needs his words; `--dry` lists what would move and needs none. Files from more than one board are refused, and files moved before are left as they are. The quotes come along, but this board tells of a changed source line only once it has its own copy (`source`).
@@ -1064,7 +1067,7 @@ His words. He looked at a protection change and it is fine. The flag clears. On 
 
 #### `gate`
 
-Console. Checks release readiness: open cards, requirements, debt, every check and the standing probes at the tip, ticks and questions. A check with no run at the tip runs then. It ends with `ready` or `not ready: <reasons>`, and exits 0 or 1.
+Console. Checks release readiness: open cards, requirements, debt, every check and the standing probes at the tip, ticks and questions, and commits on the target that no card brought since the rule that work stands under a requirement took hold (`not integrated`, with the `land --here <card> --since <commit>` that adopts them). A check with no run at the tip runs then. It ends with `ready` or `not ready: <reasons>`, and exits 0 or 1.
 
 `minions gate [--tag <t>]`
 
@@ -1132,7 +1135,7 @@ His words for `on`; console for `off`, with no words (so are `serve --stop` and 
 
 `minions engine on|off [--words "…"]`
 
-- `on`: turns it on. On a shared board it also moves the engine to this machine.
+- `on`: turns it on. On a shared board it also moves the engine to this machine. On a board that traces its work, the first start under the rule that work stands under a requirement marks the moment it holds from, and says how many requirements agreed before it are in force and how many are listed for the lead (`requirements --first-day`); the engine's first round does the same.
 - `off`: turns it off.
 
 #### `serve`

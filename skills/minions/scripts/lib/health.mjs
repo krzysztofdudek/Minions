@@ -32,10 +32,10 @@ export function targetLag(ctx) {
   return n ? `${target} is ${plural(n, 'commit')} behind ${name}` : null;
 }
 
-export function sideWork(ctx) {
+export function sideWork(ctx, { since = null } = {}) {
   const b = ctx.board();
   const dir = ctx.repoDir(null, { quiet: true });
-  const from = b.init?.commit;
+  const from = since ?? b.init?.commit;
   const tip = targetTip(ctx);
   if (!dir || !from || !tip) return { count: 0, commits: [] };
   const brought = batchCommits(b, dir);
@@ -53,6 +53,24 @@ export function sideWork(ctx) {
     commits.push(hash);
   }
   return { count: commits.length, commits };
+}
+
+// The commits on the target since the rule that work stands under a requirement took hold, which no card brought: a commit made by hand or a pull request merged outside.
+// A card that stands under a requirement adopts them by landing in place from before them.
+export function notIntegrated(ctx) {
+  const b = ctx.board();
+  const since = b.doorStart?.commit;
+  if (!since) return { count: 0, commits: [] };
+  return sideWork(ctx, { since });
+}
+
+export function notIntegratedLine(ctx, side = notIntegrated(ctx)) {
+  if (!side.count) return null;
+  const b = ctx.board();
+  const dir = ctx.repoDir(null, { quiet: true });
+  const oldest = side.commits.at(-1);
+  const parent = dir ? git(dir, ['rev-parse', '--verify', '-q', `${oldest}^`], { allowFail: true }).out.trim() : '';
+  return `not integrated: ${plural(side.count, 'commit')} on ${b.branchOf(null)} that no card brought, since the rule that work stands under a requirement took hold (${side.commits.slice(0, 8).map((h) => h.slice(0, 7)).join(' ')}${side.count > 8 ? ' …' : ''}); a card that stands under a requirement adopts them: ${ctx.cmd(`land --here <card> --since ${parent ? parent.slice(0, 12) : '<the commit before them>'}`)}`;
 }
 
 function batchCommits(b, dir) {

@@ -33,6 +33,7 @@ import { isAttempt } from './state.mjs';
 import { lookDue, lookPr, visitWhy } from './care.mjs';
 import { chooseAgent, choiceText, unplaced } from './agents.mjs';
 import { machineName } from './machine.mjs';
+import { markDoorStart } from './door.mjs';
 import { engineSweep } from './leftovers.mjs';
 import { takeSeat, fillSeat, freeSeat, leaveLine } from './seats.mjs';
 import { giveNumbers, handNumbers, handedText } from './cmd-board.mjs';
@@ -1140,6 +1141,8 @@ export class Tick {
     this.withdrawBudgetQuestions();
     if (!this.b.engine.on) return this.result('off');
     if (this.b.paused) return this.result('paused');
+    const day = markDoorStart(this.ctx);
+    if (day) this.say(day);
     this.withdrawMoved();
     if (this.lander) {
       yield* this.landsBeside();
