@@ -25,7 +25,7 @@ import { tagsOf } from './tags.mjs';
 import { sortRedTests, redTests, fileTestCards, checkCardNeeded, probeBacking, backingCards, unnamedLine } from './backing.mjs';
 import { refuseHeld } from './door.mjs';
 import { notIntegratedLine } from './health.mjs';
-import { fold, isProposal, carriedText, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, guardText, cardsPhrase, changeCards, FIX_PRIORITY } from './state.mjs';
+import { fold, isProposal, carriedText, twoCarriersText, takenSince, MARKERS_ITEM, MARKERS_REVIEWED, blockerText, twinText, twinToCancel, twinsOf, staleDocumentText, guardText, cardsPhrase, changeCards, FIX_PRIORITY } from './state.mjs';
 import { forceText, rewriteLines, tellReadAgain, readingAgainKeys } from './changes.mjs';
 import { DIFFICULTIES, chooseAgent, choiceText, pickKey } from './agents.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
@@ -235,11 +235,11 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
   if (!here && bring == null) bring = !!b.config.get('dispatch.bring');
   const retryForce = () => ctx.retry('--force', { drop: ['force'] });
   for (const c of cards) {
+    if (c.carried) throw new Refusal(`card ${c.no} is ${carriedText(c)}: no batch takes it while it is carried${twoCarriersText(b, c) ? `, and ${twoCarriersText(b, c)}` : ''}`, ctx.cmd(`carry ${c.no} --off --why "…"`));
     const col = b.column(c);
     if (notWorked(b, c)) throw new Refusal(notWorked(b, c), c.for === 'owner' ? ctx.cmd(`tick ${c.no} --words "…"`) : ctx.cmd(`add "<a task cut from it>" --from ${c.no}`));
     if (col === 'considering' && c.accepted) throw new Refusal(`card ${c.no} is out of Ready while it is analysed: nobody works it until it is back in Ready`, ctx.cmd(`consider ${c.no} --back`));
     if (col === 'ideas' || col === 'considering') throw new Refusal(`card ${c.no} waits in ${col}: only accepted cards are worked`, ctx.cmd(`accept ${c.no} --words "<the owner's exact words>"`));
-    if (c.carried && col === 'doing') throw new Refusal(`card ${c.no} is ${carriedText(c)}: no batch takes it while it is carried`, ctx.cmd(`carry ${c.no} --off --why "…"`));
     if (col !== 'ready') throw new Refusal(`card ${c.no} is ${col}, not ready`, ctx.cmd(`show ${c.no}`));
     if (b.waitsForRelease(c)) throw new Refusal(`card ${c.no} waits for the release: a probe reads ${CHANGELOG}, and a batch may not edit that file`, ctx.cmd(`show ${c.no}`));
     const bl = b.dispatchBlockers(c);
@@ -316,7 +316,7 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
     const rules = b.decisionsFor('worker', cards);
     const built = { decisions: [...rules.boundaries, ...rules.rules].map((d) => d.id), defaults: b.defaultsFor(cards).map((q) => q.id) };
     return { do: 'batch.open', no: NEXT, cards: cards.map((c) => c.id), prior: priorOf(cards), worker: w, model: model ?? undefined, repo: repo ?? undefined, branch, base, worktree, machine: b.mode === 'shared' && worktree ? machineName(ctx.env) : undefined, here: !!here, bring: bring || undefined, on: on?.id, on_tip: on?.tip ?? undefined, built, result: result === 'merge' ? undefined : result, copy_of: copyOf ?? undefined, carrier: carrier ?? undefined };
-  }]);
+  }], undefined, { check: (events) => refuseTakenSince(ctx, b, events, cards) });
   ensureDir(ctx.local('inbox'));
   const batch = ctx.board().batches.get(ev.id);
   for (const c of cards) {
@@ -327,6 +327,15 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
   else if (t?.unfetched) lines.push(`git could not fetch ${b.branchOf(repo)} from ${t.remote} (${t.unfetched}): B${batch.no} starts from ${t.name} as fetched before, at ${short(t.tip)}`);
   if (batch.worktree) lines.push(...probesBefore(ctx, batch));
   return { batch, lines };
+}
+
+// the checks above read the board before the fetch of the target; a carry or a batch another process recorded meanwhile refuses the batch here, under the record's lock
+function refuseTakenSince(ctx, b, events, cards) {
+  const [x] = takenSince(events, b.n, cards.map((c) => c.id));
+  if (!x) return;
+  const no = b.cards.get(x.card)?.no ?? '?';
+  if (x.carrier) throw new Refusal(`card ${no} was carried outside a batch by ${x.carrier} while this batch was being made: no batch takes it while it is carried; nothing is recorded`, ctx.cmd(`carry ${no} --off --why "…"`));
+  throw new Refusal(`card ${no} was given to B${x.batch} while this batch was being made; nothing is recorded`, ctx.cmd(`show B${x.batch}`));
 }
 
 function onBranch(ctx, repoDir, on) {
