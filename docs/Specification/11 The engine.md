@@ -124,7 +124,7 @@ Then, in order:
    Then, with a `lead` runner set, open a lead call `wait` (`ref` the batch, card or agent, `key` the kind and that ref, `cards`) for each wait that has waited `wait.limit` minutes, and another each time `wait.limit` minutes have passed since the last one closed, up to `attempts`, as in step 6a.
    A card that stopped twice gets one call for each stop.
    A ready defect that no run shows red on the target (it has no probe and no check of its own, or its probe or check passes there, or fails there for another reason than its fault) gets no call of its own: it is dispatched like any card, and its worker works it by its criteria (8.1).
-   A call closed with `--waits` (8.3) raises no further call on its thing until something new comes: an answer that decides, a landed commit, or an edit of its criteria or its why by the lead or the owner.
+   A call closed with `--waits` (8.3) raises no further call on its thing until something new comes: an answer that decides, a landed commit, or an edit of its criteria or its why by the lead or the owner. It is no spent call either: the owner gets no question from it, and the thing waits for the session that leads the board.
    After that the owner gets one question, as in step 6a, except about a card that stopped twice.
 8. **Shaping.**
    Accepted, unshaped cards and no open `shape` call: open one.
