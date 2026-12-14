@@ -8,7 +8,7 @@ import { lookEntry } from './lookplan.mjs';
 import { ownerReadsEnglish } from './plain.mjs';
 import { inEnglish } from './english.mjs';
 import { clockMs } from './clock.mjs';
-import { namedOutcomes, coversNames, namedVerdict } from './outcomes.mjs';
+import { namedOutcomes, coversNames, namedVerdict, breaksNamed } from './outcomes.mjs';
 import { relinkText, RELINKED, AGREED_RELINKED } from './relink.mjs';
 import { textOf, leaves, sameText, rebase } from './rebase.mjs';
 import { heldByDoor, landedUnbacked, HELD } from './door.mjs';
@@ -1004,12 +1004,27 @@ export class Board {
     const own = this.ownProof(card, cut);
     // a requirement under it that is not agreed yet holds nothing: the owner's tick on it stands until one under it is agreed
     if (this.holdsOthers(card, cut.filter((c) => c.kind !== 'requirement' || c.accepted))) return this.holderState(card, { cut, done, seen, earlier, changed, ticked, cutFinished, own });
-    const byProof =!!cutFinished && done.length === cut.length && !earlier.length && own.ok;
-    const delivered = !!card.accepted && !changed && (ticked || byProof);
+    const { unmet, standing } = this.brokenNamed(card, own, ticked);
+    const byProof = !!cutFinished && done.length === cut.length && !earlier.length && standing.ok;
+    const inForce = !!card.accepted && !changed && (ticked || byProof);
+    const notMet = inForce ? unmet : [];
+    const delivered = inForce && !notMet.length;
     const by = delivered ? (byProof ? 'proof' : 'tick') : null;
-    const deliveredAt = !delivered ? null : by === 'proof' ? this.provenAt(card, own) : this.momentOf(card, (card.deliveryTicks ?? []).find((t) => t.n > (card.agreed.since ?? card.agreed.n)) ?? card.tickedDelivered);
+    const deliveredAt = !delivered ? null : by === 'proof' ? this.provenAt(card, standing) : this.momentOf(card, (card.deliveryTicks ?? []).find((t) => t.n > (card.agreed.since ?? card.agreed.n)) ?? card.tickedDelivered);
     const again = deliveredAt ? this.reproof(card, cut, deliveredAt) : { reprove: null, reproven: null };
-    return { cut, done, seen, earlier, changed, ticked, cutFinished, own, delivered, by, deliveredAt, ...again };
+    return { cut, done, seen, earlier, changed, ticked, cutFinished, own, delivered, notMet, by, deliveredAt, ...again };
+  }
+
+  // the [run] criteria whose named tests a later run on the target lists as failed or not at all, after they were proven or the owner ticked the requirement:
+  // in force, not met, unless a change partly landed is changing the criterion; standing is the proof as it read before that run, which keeps the requirement in force
+  brokenNamed(card, own, ticked) {
+    const hit = own.items.filter((x) => !x.ok && x.named?.broken && (ticked || x.named.kept) && (x.runs ?? []).every((y) => y.run));
+    if (!hit.length) return { unmet: [], standing: own };
+    const changing = this.changingCriteria(card);
+    const unmet = hit.filter((x) => !changing.has(x.index)).map((x) => ({ index: x.index, check: x.named.check, run: x.named.broken.run, outcomes: x.named.broken.outcomes.filter((o) => o.outcome === 'failed' || o.outcome === 'missing') }));
+    const kept = (x) => (x.named.kept ? { ...x, ok: true, run: x.named.kept.run, first: [x.named.kept.first, ...(x.runs ?? []).map((y) => y.first)].filter(Boolean).sort((p, q) => p.n - q.n).pop() } : x);
+    const items = own.items.map((x) => (hit.includes(x) ? kept(x) : x));
+    return { unmet, standing: { ...own, items, ok: own.checkable && items.every((x) => x.ok) } };
   }
 
   // a requirement with no criteria of its own that holds others has nothing of its own to prove: what is under it carries the proof
@@ -1163,10 +1178,14 @@ export class Board {
 
   // the named tests of a requirement's criterion, as testsProof does for a test by command: a run on the target after the moment its proof counts from that speaks for
   // all of them and lists every one as passed proves it; until one does, the last such run says which failed, which it does not list and which it skipped
+  // a later run that lists one of them failed or does not list it at all takes the proof away until a run lists them all as passed again; kept is the green
+  // that run broke, and broken the run that broke it
   namedProof(card, named, counts) {
     let last = null;
     let green = null;
     let first = null;
+    let kept = null;
+    let broken = null;
     for (const r of this.runsOfCheck(named.check)) {
       if (!this.outcomeRun(r, named.check) || !coversNames(r, named.tests) || !counts(r)) continue;
       if (!this.onTarget(r) || (r.repo ?? null) !== (card.repo ?? null)) continue;
@@ -1174,10 +1193,17 @@ export class Board {
       if (namedVerdict(last.outcomes) === 'green') {
         green = last;
         first ??= r;
+        kept = null;
+        broken = null;
+      } else if (breaksNamed(last.outcomes)) {
+        if (green) kept = { run: green.run, first };
+        green = null;
+        first = null;
+        broken = last;
       }
     }
     const shown = green ?? last;
-    return { check: named.check, tests: named.tests, run: shown?.run ?? null, outcomes: shown?.outcomes ?? null, verdict: namedVerdict(shown?.outcomes ?? null), ok: !!green, first };
+    return { check: named.check, tests: named.tests, run: shown?.run ?? null, outcomes: shown?.outcomes ?? null, verdict: namedVerdict(shown?.outcomes ?? null), ok: !!green, first, kept: green ? null : kept, broken: green ? null : broken };
   }
 
   // a card's named tests, where a run of its check would count for it (greenAt): a run there that lists every one as passed proves them, else the last run there says how they went

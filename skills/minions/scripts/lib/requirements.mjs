@@ -14,6 +14,7 @@ import { deliveryJson } from './cmd-board.mjs';
 import { cmdExport, cmdImport } from './reqfiles.mjs';
 import { orderedOf, unreasoned, NO_REASON } from './ordered.mjs';
 import { firstDay } from './door.mjs';
+import { notMetText } from './outcomes.mjs';
 
 const NONE = 'nothing is recorded';
 
@@ -412,7 +413,7 @@ export function cmdRequirements(ctx) {
   const walk = (n, depth) => {
     const pad = '  '.repeat(depth);
     if (n.tag) lines.push(`${pad}tag ${n.tag}`);
-    else lines.push(`${pad}${n.card} · ${cut(n.title, 80)} · ${n.kind === 'requirement' ? `requirement, ${n.pruned.length ? `pruned by ${n.pruned.join(' ')}` : n.stage}${deliveredWords(n.delivery)}${testsWords(n.delivery)}` : n.pruned.length ? `${n.column}, pruned by ${n.pruned.join(' ')}` : n.column}${n.again ? ' (shown above)' : ''}`);
+    else lines.push(`${pad}${n.card} · ${cut(n.title, 80)} · ${n.kind === 'requirement' ? `requirement, ${n.pruned.length ? `pruned by ${n.pruned.join(' ')}` : n.delivery?.notMet ? 'in force, not met' : n.stage}${deliveredWords(n.delivery)}${testsWords(n.delivery)}` : n.pruned.length ? `${n.column}, pruned by ${n.pruned.join(' ')}` : n.column}${n.again ? ' (shown above)' : ''}`);
     for (const p of n.prunings) lines.push(`${pad}  ${p.label} pruned ${p.kind}: ${cut(p.what, 80)} (why: ${cut(p.why, 80)})${p.knocks ? ` · knocked on ${p.knocks}` : ''}`);
     for (const c of n.children) walk(c, depth + 1);
   };
@@ -437,6 +438,7 @@ export function agreedCounts(b) {
 }
 
 function deliveredWords(d) {
+  if (d?.notMet) return `: ${notMetText(d.notMet)}`;
   if (!d?.delivered) return '';
   const at = (m) => `${m.day}${m.commit ? ` at ${m.commit.slice(0, 7)}` : ''}`;
   return ` on ${at(d.delivered)}${d.reprove ? `, to re-prove since ${d.reprove.under ? `requirement ${d.reprove.under.join(' ')} under it` : d.reprove.batch ?? 'a landing'}` : d.reproven ? `, proven again on ${at(d.reproven)}` : ''}`;

@@ -16,7 +16,7 @@ import { runLine, runCommand, verdictWord, CUT_OFF, notRunOf } from './runs.mjs'
 import { testLines, testsJson, namedText as namedTestsText, namedOutcomes, namedVerdict, coversNames } from './outcomes.mjs';
 import { knownRedLines, sweptProbes } from './gates.mjs';
 import { whenText } from './config.mjs';
-import { runProbe, runWaitingProbes } from './probes.mjs';
+import { runProbe, runWaitingProbes, cannotLook } from './probes.mjs';
 import { cut, cutTail, short, secs, pidAlive, nowIso, Refusal, UsageError, plural, lineDiff, localDay } from './util.mjs';
 import { byRank, builtToEarlier, blockerText, agreedText, isProposal, carriedText, twoCarriers, twoCarriersText, cardsPhrase, guardText, ownTested, changeParts, changeAgreed, changeCards, nobodyBuilds, meetsOf } from './state.mjs';
 
@@ -543,7 +543,7 @@ export function evidence(ctx, card) {
       if (it.ok) ev.push({ level: 'seen', text: `probe P${p.no} green at ${short(it.detail.run.commit)} (R${it.detail.run.no})` });
       else {
         const last = b.lastRun((r) => r.probe === p.id && r.state === 'done', b.runsOfProbe(p.id));
-        if (last && notRunOf(last) && !last.tampered && (card.landed || card.done || b.inOpenBatch(card))) ev.push({ level: 'pending', text: `probe P${p.no} not run (R${last.no})${last.expect === 'fail' ? ' before the work' : ''}` });
+        if (last && (notRunOf(last) || (last.expect === 'pass' && cannotLook(last))) && !last.tampered && (card.landed || card.done || b.inOpenBatch(card))) ev.push({ level: 'pending', text: `probe P${p.no} not run (R${last.no})${last.expect === 'fail' ? ' before the work' : ''}` });
         else if (last && (last.exit !== 0 || last.tampered) && (card.landed || card.done || b.inOpenBatch(card))) ev.push({ level: last.expect === 'fail' ? 'pending' : 'failed', text: `probe P${p.no} red (R${last.no})${last.expect === 'fail' ? ' before the work' : ''}` });
         else ev.push({ level: 'pending', text: `probe P${p.no}: \`${cut(p.cmd, 80)}\`` });
       }
@@ -1816,7 +1816,7 @@ function runCriteriaAtTip(ctx, { tip, tipRuns, inScope, reasons }) {
     if (!items.length) continue;
     const bare = items.filter((y) => !ownTested(y));
     if (bare.length && !x.state.changed) missing.push({ card: x.card, bare, suite: bare.filter((y) => y.suite && y.ok) });
-    if (!x.delivered) continue;
+    if (!x.delivered && !x.state.notMet?.length) continue;
     const runs = items.map((y) => {
       if (y.named) {
         const r = b.lastRun((z) => z.commit === tip && b.outcomeRun(z, y.named.check) && coversNames(z, y.named.tests), b.runsOfCheck(y.named.check));

@@ -3,6 +3,7 @@ import { branchText } from './requirements.mjs';
 import path from 'node:path';
 import { NEXT, writerId, loopFile } from './store.mjs';
 import { machineName } from './machine.mjs';
+import { notMetJson, notMetText } from './outcomes.mjs';
 import { REC, isRecord, boardInForce } from './root.mjs';
 import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME, whenText } from './config.mjs';
@@ -588,7 +589,7 @@ export function reproveJson(r) {
 }
 
 export function deliveryJson(r) {
-  return { by: r.by, delivered: momentJson(r.deliveredAt), reprove: reproveJson(r), reproven: r.reproven ? { ...momentJson(r.reproven), by: r.reproven.by } : null, tests: testsJson(r) };
+  return { by: r.by, delivered: momentJson(r.deliveredAt), notMet: notMetJson(r.notMet), reprove: reproveJson(r), reproven: r.reproven ? { ...momentJson(r.reproven), by: r.reproven.by } : null, tests: testsJson(r) };
 }
 
 const runItems = (r) => r.own.items.filter((x) => x.c.by === 'run');
@@ -641,6 +642,7 @@ export function requirementText(b, card) {
   parts.push(...way);
   if (card.retired) return [`retired by C${b.changes.get(card.retired.change)?.no}${card.retired.into.length ? `, replaced by requirement ${card.retired.into.map((id) => b.cards.get(id)?.no).join(' ')}` : ''}: it promises nothing, and stays in the record`, ...parts].join(' · ');
   if (b.onItsWay(card).some((w) => w.part.what === 'new' && w.agreed)) return [...parts, ...testsParts(r)].join(' · ');
+  if (r.notMet?.length) parts.push(`in force, not met: ${notMetText(notMetJson(r.notMet))}`);
   if (r.delivered) parts.push(`${r.by === 'tick' ? "by the owner's tick" : r.by === 'under' ? 'by the requirements under it' : 'its own criteria proven on the target'}${r.deliveredAt ? ` ${momentText(r.deliveredAt)}` : ''}`);
   if (r.reprove) parts.push(`to re-prove: ${reproveCause(r.reprove)} ${momentText(r.reprove)}; waits for ${reproveWaits(r).join(', ')}`);
   else if (r.reproven) parts.push(`proven again ${momentText(r.reproven)}`);
@@ -653,7 +655,7 @@ export function requirementText(b, card) {
   if (r.cut.length) parts.push(r.done.length === r.cut.length ? `${plural(r.cut.length, 'card')} came from it, all done` : `${plural(r.cut.length, 'card')} came from it: ${r.done.length} done, ${r.seen.length} with a proof the tool saw`);
   else if (!cutWay.length) parts.push('nothing cut from it yet');
   if (r.earlier.length) parts.push(`${r.earlier.length} built to the earlier text`);
-  if (!r.delivered && card.accepted && !r.changed) {
+  if (!r.delivered && !r.notMet?.length && card.accepted && !r.changed) {
     if (cutWay.length) {
       const waits = cutWay.flatMap((w) => w.live.filter((c) => !w.landed.includes(c)));
       if (waits.length) parts.push(`waits for ${waits.map((c) => c.no).join(' ')}`);
@@ -1251,6 +1253,7 @@ export function cmdEdit(ctx) {
   if (cards.length === 1) return editCard(ctx, cards[0]);
   if (a.has('with')) throw new UsageError(`a change travels with cards to one requirement: the edit of ${cards.length} cards takes no --with`, ctx.cmd(`edit <requirement> --add-c "…" --with <card>`));
   if (a.has('probe')) throw new Refusal(`a probe is registered on one card: the edit of ${cards.length} cards takes no probe, so nothing is recorded`, ctx.cmd(`edit ${cards[0].no} --probe "<a command that exits 1 while the fault is there>"`));
+  if (a.has('priority')) throw new Refusal(`the edit of ${cards.length} cards takes no priority, so nothing is recorded`, ctx.cmd(`move ${cards.map((c) => c.no).join(',')} --priority <n>`));
   const items = [];
   const append = ctx.append;
   ctx.append = (list) => {
@@ -1338,6 +1341,8 @@ function editCard(ctx, card) {
     set.result = r.result;
     set.on = r.on;
   }
+  const priority = a.has('priority') ? priorityArg(ctx, a.get('priority'), { clear: true }) : undefined;
+  if (priority !== undefined) refusePriority(ctx, b, card, set.kind ?? card.kind);
   if (a.has('in')) {
     if (a.has('with')) throw new UsageError('--in adds this text to a change on its way as one of its parts, --with files a change of its own: give one of them', ctx.retry('', { drop: ['with'] }));
     return editIn(ctx, card, set);
@@ -1345,7 +1350,7 @@ function editCard(ctx, card) {
   if (a.has('with')) return editWith(ctx, card, set);
   const notes = [...takeBackLinks(ctx, card, set), ...engineTagNotes(ctx, 'tags' in set ? [{ no: card.no, tags: set.tags }] : [])];
   const keys = Object.keys(set);
-  if (!keys.length && !a.has('probe')) throw new UsageError('edit needs at least one field', ctx.retry('--c "<criterion>"'));
+  if (!keys.length && !a.has('probe') && priority === undefined) throw new UsageError('edit needs at least one field', ctx.retry('--c "<criterion>"'));
   if (b.inOpenBatch(card) && !ctx.isOwner && !(keys.length === 1 && keys[0] === 'plain' && !a.has('probe'))) {
     const ob = b.batchOf(card);
     if (ob.workers.includes(ctx.who.by)) throw new Refusal(`you carry B${ob.no}: its worker does not edit its cards; the report is the record`, `do: say it in the report of B${ob.no}: a proof line, a note, a card in "found", or the card as "stuck" with the question`);
@@ -1384,10 +1389,14 @@ function editCard(ctx, card) {
   const backs = [criteriaBack(ctx, card, set), wordingBack(ctx, card, set)].filter(Boolean);
   const carriedBelow = b.dropsCarriedCriteria(card, set);
   const reading = textChanges ? readingAgainKeys(b) : null;
-  if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set, ...(card.kind === 'requirement' || set.kind === 'requirement' ? { tests: OWN_TESTS } : {}), ...(carriedBelow ? { carriedBelow: true } : {}) }, ...backs.map((x) => x.event)]);
+  const moved = priority !== undefined && (card.priority ?? null) !== priority ? [{ do: 'card.priority', card: card.id, priority, rank: b.maxRank() + 1 }] : [];
+  const shown = priority === undefined ? keys : [...keys, 'priority'];
+  if (keys.length) ctx.append([{ do: 'card.edit', card: card.id, set, ...(card.kind === 'requirement' || set.kind === 'requirement' ? { tests: OWN_TESTS } : {}), ...(carriedBelow ? { carriedBelow: true } : {}) }, ...moved, ...backs.map((x) => x.event)]);
+  else if (moved.length) ctx.append(moved);
   const follow = 'title' in set ? followTitle(ctx, card.title, card.id) : null;
   if (probeLine) ctx.out(probeLine);
-  ctx.out(`${card.no} edited${keys.length ? `: ${keys.join(', ')}` : ''} · ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
+  ctx.out(`${card.no} edited${shown.length ? `: ${shown.join(', ')}` : ''} · ${cardLine(ctx, ctx.board().cards.get(card.id))}`);
+  if (priority !== undefined) waitingLines(ctx, ctx.board(), ctx.board().cards.get(card.id)).forEach((line) => ctx.out(line));
   if (follow) ctx.out(follow);
   backs.forEach((x) => ctx.out(x.line));
   if (staleBefore) aboveLines(ctx, card, staleBefore);
@@ -1980,18 +1989,20 @@ function waitingLines(ctx, b, card) {
     .map((w) => `card ${card.no} waits for card ${w.no}, which ${priorityText(w)}: ${ctx.cmd(`move ${w.no} --priority ${card.priority}`)}`);
 }
 
+function refusePriority(ctx, b, card, kind) {
+  if (kind === 'requirement') throw new Refusal(`card ${card.no} is a requirement: nobody works one, so it takes no priority`, ctx.cmd(`show ${card.no}`));
+  const started = b.startedAs(card);
+  if (started) throw new Refusal(`card ${card.no} ${started}: only a card that has not started takes a priority`, ctx.cmd(`show ${card.no}`));
+  refuseFixPlace(ctx, card);
+}
+
 // move --priority: each card named takes the number, or none clears it, and joins the back of the group it joins: its place inside that group is set by --top, --bottom, --before or --after
 function setPriority(ctx, a) {
   if (a.bool('top') || a.bool('bottom') || a.has('before') || a.has('after')) throw new UsageError('move --priority sets a priority; a place is a move of its own: --top, --bottom, --before or --after', ctx.retry('', { drop: ['top', 'bottom', 'before', 'after'] }));
   const value = priorityArg(ctx, a.get('priority'), { clear: true });
   const cards = parseCards(ctx, a.pos, { what: 'cards' });
   const b = ctx.board();
-  for (const c of cards) {
-    if (c.kind === 'requirement') throw new Refusal(`card ${c.no} is a requirement: nobody works one, so it takes no priority`, ctx.cmd(`show ${c.no}`));
-    const started = b.startedAs(c);
-    if (started) throw new Refusal(`card ${c.no} ${started}: only a card that has not started takes a priority`, ctx.cmd(`show ${c.no}`));
-    refuseFixPlace(ctx, c);
-  }
+  for (const c of cards) refusePriority(ctx, b, c, c.kind);
   const back = b.maxRank();
   const joining = cards.filter((c) => (c.priority ?? null) !== value);
   if (joining.length) ctx.append(joining.map((c, i) => ({ do: 'card.priority', card: c.id, priority: value, rank: back + 1 + i })));
