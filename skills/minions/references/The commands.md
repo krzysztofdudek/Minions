@@ -161,6 +161,15 @@ Anyone. Prints the counts and medians of the board's work: cards by column and k
 
 `minions stats`
 
+#### `pace`
+
+Anyone. Prints how much is left on the board and how fast work goes: the open cards in each column, and the cards done and filed in the last 3, 12 and 24 hours. A card counts as done at the moment it landed, or was declared done when it never landed. The board page shows the same line at the top of its wall, for the whole board.
+
+`minions pace [--tag <tag>] [--json]`
+
+- `--tag <tag>`: counts only the cards that carry that tag or a tag under it.
+- `--json`: prints the figures and the line as JSON.
+
 #### `runs`
 
 Anyone. Prints the runs still going and the last ten; run it to see whether a detached or held check has ended.

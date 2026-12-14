@@ -944,6 +944,7 @@ function wlGrew(D, key) {
   return '<section class="wl-sec" data-k="wl-grew-here"><div class="wl-h">What grew the most<span>' + rows.length + '</span></div>' + rows.slice(0, 5).map((r) => wlGrewRow(D, r, top)).join('') +
     (rows.length > 5 ? (WL.open[more] ? rows.slice(5).map((r) => wlGrewRow(D, r, top)).join('') : '') + wlFold(more, WL.open[more] ? 'Fewer' : (rows.length - 5) + ' more') : '') + '</section>';
 }
+function paceHtml(st) { const p = st && st.pace; return p ? '<p class="wl-sub" data-k="wl-pace">' + esc(p.text) + '</p>' : ''; }
 function vWallHome(D) {
   const look = wlLook(D), flags = new Set(look.map((l) => l.no));
   const x = (D.st.decidedWithout || {})[WL.period];
@@ -952,7 +953,7 @@ function vWallHome(D) {
   const none = D.br.none && D.br.none.cards ? wlTile(wlNone(D), false) : '';
   const tr = D.st.trace && D.st.trace.text;
   const bare = (tr ? '<p class="wl-none" data-k="wl-trace">' + esc(tr) + '</p>' : '') + (D.br.tops.length ? '' : '<p class="wl-none" data-k="wl-no-tree">' + (D.br.none && D.br.none.cards ? 'This board has no requirement tree yet, so every card is under No place yet.' : 'No cards yet.') + '</p>');
-  return '<div class="wl-looks">' + pin + looks + '</div>' + bare + wlOrigins(D) + '<div class="wl-grid" data-k="wl-tiles">' + D.br.tops.filter(wlShown).map((t) => wlTile(t, flags.has(t.no))).join('') + (WL.origin ? '' : none) + '</div>' + wlDecided(D, null) + wlGrew(D, null) +
+  return paceHtml(D.st) + '<div class="wl-looks">' + pin + looks + '</div>' + bare + wlOrigins(D) + '<div class="wl-grid" data-k="wl-tiles">' + D.br.tops.filter(wlShown).map((t) => wlTile(t, flags.has(t.no))).join('') + (WL.origin ? '' : none) + '</div>' + wlDecided(D, null) + wlGrew(D, null) +
     '<section class="wl-sec wl-key">' + wlFold('key', 'How to read this page') + (WL.open.key ? '<p>A tile is a top branch of your requirement tree: its number and name, how many of its requirements are delivered out of how many, and a bar for that share. A tile reads done when all of them are delivered, and dimmed as not started when none is.</p><p>The marks show only what counts something: waiting on you, agents at work now, checks that went red in the period, changes you agreed that are on their way, and what the product does or the sources ask that no requirement holds. A gold corner marks a branch to look at first.</p><p>Ordered by keeps only the requirements a payer\'s lines, your own words or what the product already did ordered.</p><p>Open a tile for its agent time, its days, its line for you and its requirements. The page only shows. To change anything, tell an agent.</p>' : '') + '</section>';
 }
 function wlSections(D, key) {
