@@ -2,7 +2,7 @@ import { treeIndex } from './tree.mjs';
 import { unprovable } from './homes.mjs';
 import { changeAgreed, redOnTarget, byRank, isProposal, OWN_TESTS } from './state.mjs';
 import { revParse } from './git.mjs';
-import { namedVerdict } from './outcomes.mjs';
+import { namedText } from './outcomes.mjs';
 import { NEXT } from './store.mjs';
 import { offersOf } from './sift.mjs';
 import { cut, plural, Refusal, UsageError } from './util.mjs';
@@ -268,32 +268,23 @@ export function markDoorStart(ctx) {
   return `the rule that work stands under an agreed requirement holds from now${commit ? ` (${branch} at ${commit.slice(0, 7)})` : ''}: cards in work finish as they are; ${firstDaySummary(day)}${held.ready.length + held.parked.length ? `; ${plural(held.ready.length + held.parked.length, 'accepted card')} wait for a requirement, held at hand-out` : ''}`;
 }
 
-// the newest run that lists all the named tests of a criterion on the target says how they stand at the tip
-function namedAtTip(b, r, named) {
-  const runs = b.m(`tipRuns:${named.check}:${r.repo ?? ''}`, () => b.runsOfCheck(named.check)
-    .filter((run) => b.outcomeRun(run, named.check) && b.onTarget(run) && (run.repo ?? null) === (r.repo ?? null)).sort((x, y) => y.n - x.n));
-  for (const run of runs) {
-    const outcomes = named.tests.map((name) => run.tests.find((t) => t.name === name || t.name.endsWith(` > ${name}`))?.outcome ?? 'missing');
-    if (!outcomes.includes('missing')) return { run, verdict: namedVerdict(outcomes.map((outcome) => ({ outcome }))) };
-  }
-  return null;
-}
-
-// A requirement agreed before the rule is in force when every test named on it is green at the tip and no card cut from it is open: the tool saw the proof.
-// Any other is listed for the lead, with why.
+// A requirement agreed before the rule is in force when the tool sees its proof as show reads it: every named test green on the target after the
+// moment its proof counts from, and no card cut from it open. Any other is listed for the lead, with why.
 export function firstDayOf(b, r) {
   const why = [];
   const runs = r.criteria.map((c, i) => ({ c, i })).filter((x) => x.c.by === 'run');
   if (!runs.length) why.push('no [run] criterion, so the tool sees no proof of it');
+  const { own } = b.requirementStateOf(r);
   for (const { i } of runs) {
     const named = b.namedTests(r, i);
     if (!named) {
       why.push(`criterion ${i + 1} names no test`);
       continue;
     }
-    const at = namedAtTip(b, r, named);
-    if (!at) why.push(`no run on the target lists the tests of criterion ${i + 1}`);
-    else if (at.verdict !== 'green') why.push(`the tests of criterion ${i + 1} are ${at.verdict === 'red' ? 'red' : 'not all passed'} at the tip (R${at.run.no})`);
+    const item = own.items[i];
+    if (item.ok) continue;
+    if (item.named.verdict === 'red' && item.named.run) why.push(`the tests of criterion ${i + 1} are red at the tip (R${item.named.run.no})`);
+    else why.push(namedText(item.named));
   }
   const open = b.ledTo(r).filter((c) => c.kind !== 'requirement' && c.accepted && c.mark !== 'dropped' && !isProposal(c) && !b.isDone(c) && b.column(c) !== 'parked');
   if (open.length) why.push(`${open.length === 1 ? 'card' : 'cards'} ${open.map((c) => c.no).join(' ')} cut from it ${open.length === 1 ? 'is' : 'are'} open`);
