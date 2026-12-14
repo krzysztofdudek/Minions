@@ -11,6 +11,7 @@ import { clockMs } from './clock.mjs';
 import { seatsView } from './seats.mjs';
 import { filesOf, conflicted } from './turns.mjs';
 import { pushHealth } from './pushes.mjs';
+import { recordHealth } from './sync.mjs';
 import { median, plural, short, realpath, cut, Refusal, processCache } from './util.mjs';
 import { siftStats } from './sift.mjs';
 import { CHANGELOG, versionOf } from './changelog.mjs';
@@ -366,6 +367,7 @@ export function health(ctx) {
     stalled: { value: stale.length, level: stale.length ? 'warn' : 'ok', detail: stale.map((x) => b.label(x)).join(' '), label: 'stale', text: `${stale.length}`, cmd: `${m} list batches` },
     checkouts: { value: t3.length, level: t3.length ? 'plain' : 'ok', label: 'T3 checkouts with no batch', text: String(t3.length), detail: '', cmd: `${m} health checkouts` },
     words: wordsHealth(ctx),
+    record: recordHealth(ctx),
     ...damaged,
     ...requirements,
     findings: {

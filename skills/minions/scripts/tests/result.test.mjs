@@ -10,7 +10,7 @@ const boardLoop = (e) => e.events().find((x) => x.do === 'init').loop;
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
 
 function setup(e, check = 'node -e 0') {
-  e.ok(['init', 'g', '--check', `fast=${check}`, '--words', 'go']);
+  e.ok(['init', 'g', '--local', '--check', `fast=${check}`, '--words', 'go']);
 }
 
 const landings = (e) => e.events().filter((x) => x.do === 'run' && x.where === 'landing');
