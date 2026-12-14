@@ -10,6 +10,7 @@ import { eventsMark } from './store.mjs';
 import { cut, short, plural, LockHeld, dirLock, readJson, writeJson, nowIso } from './util.mjs';
 import { cardsPhrase, FIX_PRIORITY } from './state.mjs';
 import { sortRedTests, redTests, testCardSpecs, checkCardNeeded, probeBacking, backingCards, unnamedLine } from './backing.mjs';
+import { pushBranch } from './pushes.mjs';
 
 const interval = (g) => typeof g.when === 'number';
 const keyOf = (g, part) => (g.probes ? part.id : g.name);
@@ -375,6 +376,33 @@ export function runDueGates(ctx, repo) {
   const out = [];
   for (const g of dueGates(ctx.board(), repo)) out.push(...runGate(ctx, repo, g));
   return out;
+}
+
+const CI_CHECK = 'full';
+
+// the newest green or red CI result of the branch, when no run of the check that reads it came after that result; a re-run of the same commit that ends again is a new result
+export function ciCheckOwed(b, repo) {
+  if (!b.config.check(CI_CHECK)) return null;
+  const branch = pushBranch(b, repo);
+  if (!branch) return null;
+  const last = b.events.findLast((e) => e.do === 'ci' && (e.state === 'green' || e.state === 'red') && (e.repo ?? null) === (repo ?? null) && e.branch === branch);
+  if (!last) return null;
+  const read = b.runsOfCheck(CI_CHECK).some((r) => r.commit === last.commit && (r.repo ?? null) === (repo ?? null) && r.n > last.n);
+  return read ? null : last;
+}
+
+// the check that reads a CI result runs in a folder at the commit the CI ran on; a red CI files its defects in the CI reading itself, so this run files none
+export function runCiCheck(ctx, repo) {
+  const b = ctx.board();
+  const owed = ciCheckOwed(b, repo);
+  if (!owed || ctx.halt?.stopped()) return [];
+  const repoDir = ctx.repoDir(repo, { quiet: true });
+  if (!repoDir || landingHolds(ctx, repoDir)) return [];
+  const made = sweepAt(ctx, repoDir, `${b.loop}-ci-${CI_CHECK}`, owed.commit, (dir) => whileChecking(ctx, () => runCheck(ctx, CI_CHECK, dir, repo)));
+  if (made.busy) return [];
+  const head = `check ${CI_CHECK} at ${short(owed.commit)}, after its CI run ended ${owed.state}`;
+  if (!made.made) return [`${head} did not run: ${made.lines.join('; ')}`];
+  return [`${head}: ${made.value.exit === 0 ? 'green' : 'red'} (R${made.value.no})`, ...made.lines];
 }
 
 const CHECKING_LOOK = 'checking-probes.json';
