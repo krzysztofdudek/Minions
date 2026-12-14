@@ -263,7 +263,8 @@ Your last message is the tool's answer line and nothing else.
 The line `standing probes: …` after the engine tags line says how the standing probes run, with the bound of `probes.recent`; it stands only when a card of the call's situation has a standing probe, so the budget of 8.5 holds for the other calls.
 
 A lead names the record its call made with `--made`: a decision, a question, a card it changed, a batch it landed or cancelled, or a review it gave a fresh reviewer, written or changed after the call opened; anything else is refused and records nothing (`<ref> was not written or changed since L4 opened: …`).
-A hand-in without `--made` closes the call as a failed call (`L4 closed: no record named, a failed call · <note>`): `show L4` says `made: nothing named, a failed call`, and `health` counts it.
+A hand-in without `--made` closes the call as a failed call (`L4 closed: no record named, a failed call · <note>`) while what it was raised for still waits: `show L4` says `made: nothing named, a failed call`, and `health` counts it.
+Once what it was raised for no longer waits, the hand-in closes the call with no outcome, as the engine does (`L4 closed: what this call was raised for no longer waits on the board · <note>`), and it is no failed call.
 A call closes only once the board shows that what it was raised for moved, or `--made` names what holds it: an open question to the owner, or an open batch or card other than the thing itself.
 A decision moves nothing.
 Otherwise the close is refused and records nothing: `L4 cannot close yet: <what still waits>`, with the moves that would move it.
@@ -272,7 +273,7 @@ A call for several cards closes once none of them waits; `--made` can name what 
 A `wait` call on a silent agent or on a card that stopped twice may close with a note alone: the agent still runs, and the card is in its batch or in the queue.
 The rule does not cover `word`, `plain`, `keeps` and `phrase` calls; a `phrase` call closes with a note alone and takes no `--made`.
 A `drift` or `doubt` call names what became of it its own way, below, and takes no `--made`.
-A call the engine closes because its thing no longer waits is no failed call.
+A call that closes because its thing no longer waits is no failed call, whether the engine closes it or its lead hands it in with the move its brief offers.
 
 Situations and their moves:
 

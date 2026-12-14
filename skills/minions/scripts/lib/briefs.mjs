@@ -956,7 +956,7 @@ function wordSituation(ctx, lead) {
   const b = ctx.board();
   const q = b.questions.get(lead.ref);
   const cards = q ? b.heldCards(q) : [];
-  if (!q || b.rewriteWhy(q) !== 'language') return { cards, text: 'The question this call was raised for no longer waits to be written in the owner\'s language.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
+  if (!q || b.rewriteWhy(q) !== 'language') return { cards, gone: true, text: 'The question this call was raised for no longer waits to be written in the owner\'s language.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
   const said = ownerSample(b);
   const extra = [...(q.card ? ['--card', String(b.cards.get(q.card)?.no)] : []), '--rewrites', `Q${q.no}`];
   return {
@@ -985,7 +985,7 @@ function phraseSituation(ctx, lead) {
 function plainSituation(ctx, lead) {
   const b = ctx.board();
   const c = b.cards.get(lead.ref);
-  if (!c || c.plain) return { cards: [], text: 'The card this call was raised for no longer waits for its line.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it has its line"`)}`] };
+  if (!c || c.plain) return { cards: [], gone: true, text: 'The card this call was raised for no longer waits for its line.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it has its line"`)}`] };
   const said = ownerSample(b);
   const heard = said ? ` His words on this board: "${said}".` : ' He has written nothing on this board, so English is assumed.';
   const waits = withheldWaits(ctx).find((it) => it.unwritten.some((x) => x.id === c.id));
@@ -1019,7 +1019,7 @@ function keepsSituation(ctx, lead) {
   const b = ctx.board();
   const q = b.questions.get(lead.ref);
   const cards = q ? b.cardsOf(b.builtUnder(q.id).flatMap((x) => (x.active.length ? x.active : x.cards))) : [];
-  if (!q || b.defaultRead(q) !== 'unread') return { cards, text: 'The answer this call was raised for is read already.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it is read already"`)}`] };
+  if (!q || b.defaultRead(q) !== 'unread') return { cards, gone: true, text: 'The answer this call was raised for is read already.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it is read already"`)}`] };
   const built = b.builtUnder(q.id);
   const options = q.options.map((o, i) => `${i + 1}. ${o}${o === q.default ? ' (the default)' : ''}`).join('; ');
   const read = (how) => ctx.cmd(`answer Q${q.no} --read ${how} --note "<how his words say it>"`);
@@ -1038,7 +1038,7 @@ function waitSituation(ctx, lead) {
   const b = ctx.board();
   const w = [...unheldWaits(ctx), ...unshownWaits(ctx)].find((x) => x.key === lead.key);
   const cards = b.cardsOf(w?.cards ?? lead.cards ?? []);
-  if (!w) return { cards, text: 'What this call was raised for no longer waits on the board.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
+  if (!w) return { cards, gone: true, text: 'What this call was raised for no longer waits on the board.', moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
   const cardNo = b.cards.get(w.ref)?.no ?? '<card>';
   const open = b.questionsOpen().filter((q) => w.cards.some((id) => q.blocks.includes(id) || q.card === id) && b.takeable(q));
   const back = open.map((q) => `Q${q.no} asks the owner about it: "${q.text}"${q.options.length ? ` (${q.options.join(' | ')})` : ''}. How to repair a defect no command shows, and whether to show it first, is the lead's: take the question back and decide it yourself: ${ctx.cmd(`answer Q${q.no} --take-back --note "…"`)}. When it asks what the product should do, it stays with him: ${['unshown', 'unheld'].includes(w.kind) ? ctx.cmd(`lead L${lead.no} --made Q${q.no} --note "…"`) : 'ask him again in a question that says only that'}`);
@@ -1065,6 +1065,7 @@ function waitSituation(ctx, lead) {
 
 const CLOSES_MOVED = new Set(['escalated', 'wait', 'ideas', 'considering', 'markers', 'refs', 'away', 'stalled']);
 const CLOSES_HOW = 'It closes once its thing moved, or --made names an open Q, B or other card that holds it.';
+const GONE_HOW = 'It closes as done, not as a failed call: what it was raised for no longer waits.';
 
 // his answer to what the engine asked once earlier calls on the same thing were used up; a settling call and a defect nothing shows say it in their own text
 function heardBefore(b, lead, cards) {
@@ -1090,8 +1091,8 @@ export function leadBrief(ctx, lead) {
   const ruling = `A decision of yours that changes what the owner sees or gets is a question to him that already runs on your choice: ask it with its five parts, give the option you chose as --meanwhile <n> and the card it is about as --card <card> (${ctx.cmd(`ask "<one question>?" … --meanwhile <n> --card ${s.cards[0]?.no ?? '<card>'}`)}). Your choice is in force at once, and an answer against it sends back what was built under it. Any other ruling of yours is a decision with its reach: ${ctx.cmd(`decide "<text>" --scope card:${s.cards[0]?.no ?? '<cards>'}`)}.`;
   section(out, 'What you may do', [...(settles(lead.situation) ? [lead.situation === 'tick' ? TICK_HOW : SETTLE_HOW] : []), ...(lead.situation === 'considering' ? [PLAN_HOW] : []), ...s.moves.map((x) => `- ${x}`), ruling, `${plainHowLine(b, 'A card you file (--plain)', { stranger: true })} A question to him has ${PARTS_TEXT}. ${strangerHow('him')} ${WHOSE_HOW[0].toUpperCase()}${WHOSE_HOW.slice(1)}. A card without one may get it: ${ctx.cmd('edit <card> --plain "…"')}.`, "The owner's, never the lead's: the goal, a protection, the intake (not commissioned ideas), anything leaving the machine, money, stopping the agents."]);
   section(out, 'Rules in force for you', dec.rules);
-  const finish = lead.situation === 'phrase' ? `lead L${lead.no} --note "<what you wrote, one line>"` : lead.situation === 'drift' ? `lead L${lead.no} --left|--card <n>|--asked <Q> --note "<what you decided and why, one line>"` : lead.situation === 'doubt' ? `lead L${lead.no} --asked <Q> --note "<what you asked and why, one line>"` : `lead L${lead.no} --made <D|Q|card|B|V> --note "<what you decided and why, one line>"`;
-  const made = lead.situation === 'phrase' ? ['The call counts as failed while a sentence still waits for its phrase.'] : ['drift', 'doubt'].includes(lead.situation) ? [] : ['Without --made the call counts as failed.', ...(CLOSES_MOVED.has(lead.situation) && !/^(silent|stopped):/.test(lead.key ?? '') ? [CLOSES_HOW] : [])];
+  const finish = lead.situation === 'phrase' ? `lead L${lead.no} --note "<what you wrote, one line>"` : lead.situation === 'drift' ? `lead L${lead.no} --left|--card <n>|--asked <Q> --note "<what you decided and why, one line>"` : lead.situation === 'doubt' ? `lead L${lead.no} --asked <Q> --note "<what you asked and why, one line>"` : s.gone ? `lead L${lead.no} --note "<what you decided and why, one line>"` : `lead L${lead.no} --made <D|Q|card|B|V> --note "<what you decided and why, one line>"`;
+  const made = lead.situation === 'phrase' ? ['The call counts as failed while a sentence still waits for its phrase.'] : ['drift', 'doubt'].includes(lead.situation) ? [] : s.gone ? [GONE_HOW] : ['Without --made the call counts as failed.', ...(CLOSES_MOVED.has(lead.situation) && !/^(silent|stopped):/.test(lead.key ?? '') ? [CLOSES_HOW] : [])];
   out.push('', '## Finish', ctx.cmd(finish), ...made, "Your last message is the tool's answer line and nothing else.");
   return out.join('\n');
 }

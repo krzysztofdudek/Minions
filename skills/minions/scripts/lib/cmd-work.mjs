@@ -340,6 +340,11 @@ function filedForAnswer(ctx, t) {
   return ctx.board().events.some((e) => e.n > t.answer.answer.n && e.do !== 'lead.close' && mentions(e, card.id)) ? card : null;
 }
 
+// the answer to the close of a call whose thing moved repeats the brief's sentence, so the tool says the same thing in both places
+function movedWords(text) {
+  return text.replace(/\.$/, '').replace(/^./, (c) => c.toLowerCase());
+}
+
 export function cmdLead(ctx) {
   const lead = ctx.resolve(ctx.args.pos[0] ?? '', ['lead']);
   if (lead.state !== 'open') throw new Refusal(`L${lead.no} is closed already`, ctx.cmd(`show L${lead.no}`));
@@ -378,10 +383,18 @@ export function cmdLead(ctx) {
     const b = ctx.board();
     const made = ctx.args.has('made') ? madeRecord(ctx, lead, ctx.args.get('made')) : null;
     refuseUnmoved(ctx, lead, made);
+    // no outcome, as the engine closes it: calls.mjs reads a close with no outcome as a move, which restarts the count of attempts
     const heldBy = !!made && unchangedHere(b, lead, made);
-    ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: made ? (heldBy ? { holds: made.id } : { made: made.id, ...(leavesWithOwner(b, lead, made) ? { product: true } : {}) }) : { failed: true } }]);
+    const situation = made ? null : leadSituation(ctx, lead);
+    const moved = situation?.gone === true;
+    const close = { do: 'lead.close', lead: lead.id, note };
+    if (heldBy) close.outcome = { holds: made.id };
+    else if (made) close.outcome = { made: made.id, ...(leavesWithOwner(b, lead, made) ? { product: true } : {}) };
+    else if (!moved) close.outcome = { failed: true };
+    ctx.append([close]);
     if (heldBy) ctx.out(`L${lead.no} closed: card ${made.no} holds the outcome · ${cut(note, 120)}`);
     else if (made) ctx.out(`L${lead.no} closed: made ${made.kind_ === 'card' ? `a change to card ${made.no}` : ctx.board().label(made)} · ${cut(note, 120)}`);
+    else if (moved) ctx.out(`L${lead.no} closed: ${movedWords(situation.text)} · ${cut(note, 120)}`);
     else ctx.out(`L${lead.no} closed: no record named, a failed call · ${cut(note, 120)}`);
     return;
   }
