@@ -456,6 +456,35 @@ minions home --all [--again]
 - `--again`: with `--all`, asks also about cards the model read as fitting no branch before.
 - With a decision model on, a card filed with no requirement behind it shows the three likeliest criteria of its two likeliest branches, each with its requirement (`show <card>` lists them). An offer links nothing: `home <card> <requirement>` puts it under one.
 
+#### `outside`
+
+Anyone reads it; `outside take` is the console's or the lead's, and `outside cut` takes his words to cut at once. Lists, per branch of the requirement tree, what is not in the tree: what the sources ask that no requirement holds (lines of a source not decided, lines of the owner's own words not decided) and what the application does that no requirement holds (the tests of the target's last whole run no criterion names, the surface items the project prints that no requirement's text names, and the files no requirement has among its places). Each count and entry is a lookup; the decision model reads none of it. The tool takes the lists at each landing, recording the entries the landing opened and closed, and the release gate shows them too.
+
+```
+minions outside [<branch>] [--repo <name>]
+minions outside take <entry>… --by <requirement> [--repo <name>]
+minions outside cut <entry>… --why "…" [--on <requirement>] [--repo <name>] [--words "…"]
+```
+
+- `outside`: the counts of each branch, and its entries, each with the landing that opened it and its two ways out. A surface reads `not measured` when the board names no command that prints it (`surface.cmd`); tests read `not measured` with no whole run of a check that reads each test's outcome.
+- `<branch>`: shows every entry of that branch, not the first eight.
+- `--repo <name>`: the repository whose application is listed; the sources' list goes with the repository the record lives in.
+- `take <entry>… --by <requirement>`: a surface item (`surface:<item>`) or a file (`code:<file>`) is held by an agreed requirement, one the session writes and agrees in a branch set to decide or one the owner agreed. A test goes into the tree named on a criterion (`probe <requirement> --test "<name>" --criterion <n>`), and a source line quoted by a requirement, a change or a rule, or marked context (`quote`); `take` refuses both and names that command.
+- `cut <entry>… --why "…"`: the cut is his. With `--words` it holds at once. Without them the entries of one branch go into one proposed pruning of that branch (`X<n>`), which waits on him as one item; more entries of the same branch join it. A source line cut is quoted onto the pruning.
+- `--why "…"`: the reason of a cut, kept with it and shown to him; a cut without one is refused.
+- `--on <requirement>`: the branch a cut hangs on, for an entry that stands in no branch.
+
+#### `impact`
+
+Anyone. Answers what served a thing and what a change would touch, from the record alone: nothing is read from a commit's subject.
+
+`minions impact <requirement | card | commit | C<n> | file> [--repo <name>]`
+
+- `<requirement | card | commit | C<n> | file>`: a number names a card or a requirement, `C<n>` a change (one not agreed yet too), then a commit of the repository, then a file. `commit:<sha>` and `file:<path>` say which is meant.
+- As it is: the cards done, the landings and the commits each landing says it brought, the tests named on criteria, and the places (the files those commits changed). A commit gives its cards and the requirements they served; a file the requirements that have it among their places.
+- On its way: each change on its way, with what it alters, its cards and how far each went, what its account names, and the files its landed parts touched.
+- `--repo <name>`: the repository a commit or a file belongs to.
+
 #### `goal`
 
 His words. Changes the board's goal, the sentence every brief and the session start carry and that the cards serve. Run it when he says the board now aims at something else, not to add work (that is a card), with `--words "<his exact words>"`; the cards stay as they are.
@@ -725,17 +754,19 @@ Console. Keeps a dated copy of the text of a source from outside, such as a tick
 minions source <system>:<key> --file <path>|- [--day <YYYY-MM-DD>]
 minions source <system>:<key>[#<lines>] --overrides <system>:<key>#<lines>…
 minions source <system>:<key> --under <system>:<key>
+minions source words --file <path>|- [--day <YYYY-MM-DD>]
 ```
 
 - `--file <path>|-`: reads the text from the file, or from standard input with `-`. The answer gives the line counts and names each requirement the new copy makes stale.
 - `--day <YYYY-MM-DD>`: the day the text was copied. Today by default; a later day is refused.
+- `words`: keeps a message of the owner that asks for something as a source of its own, `words:<day>.<n>`. Each of its lines then ends as a change or a requirement, a rule, a pruning or context, by `quote`, and none of that is asked of him. A bare yes, a pick or a "go on" is context: it makes no entry and records nothing.
 - `--overrides <system>:<key>#<lines>`: the lines of this source override those lines of another. It makes no copy. Naming a pair again replaces it. A source cannot override itself, and the other source must have a copy. `#none` takes the overrides off.
 - `--under <system>:<key>`: stands the source under another, such as a comment under its ticket, with its own copy and day. `--under none` takes it off. A source never stands under itself.
 - To read a copy back, line by line with the state of each line, use `minions show source <system>:<key>`.
 
 #### `quote`
 
-Console. Ties a requirement, a card or a pruning to the lines of the newest copy of a source it rests on. Lines are written as `3`, `3-5` or `2,7-9`. Quoting the same source again replaces the quote. Lines past the copy, lines without words and a source with no copy are refused. A quote whose line the newest copy no longer holds makes the requirement stale.
+Console. Ties a requirement, a card, a change, a rule or a pruning to the lines of the newest copy of a source it rests on. Lines are written as `3`, `3-5` or `2,7-9`. Quoting the same source again replaces the quote. Lines past the copy, lines without words and a source with no copy are refused. A quote whose line the newest copy no longer holds makes the requirement stale.
 
 ```
 minions quote <card or X> <system>:<key>#<lines>…
@@ -743,7 +774,7 @@ minions quote <card>.<point> <system>:<key>#<lines>…
 minions quote context <system>:<key>#<lines>…
 ```
 
-- `<card or X> <system>:<key>#<lines>…`: quotes lines for a whole card, requirement or pruning (`X<n>`). `#none` takes the quote off.
+- `<card or X> <system>:<key>#<lines>…`: quotes lines for a whole card, requirement, change (`C<n>`), rule (`D<n>`) or pruning (`X<n>`). `#none` takes the quote off. A change or a rule not in force yet leaves the line proposed.
 - `<card>.<point> <system>:<key>#<lines>…`: quotes lines for one numbered criterion of a card, such as `minions quote 12.2 jira:ABC-12#5`. It replaces what that point quoted of the source. `#none` takes it off. A point past the card's criteria, and a point of a pruning, are refused.
 - `context <system>:<key>#<lines>…`: marks lines that ask for nothing. They count neither as quoted nor as not decomposed yet. A new mark adds to the lines already marked, `#none` takes every mark of the source off, and a quoted line is refused.
 

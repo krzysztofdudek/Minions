@@ -8,6 +8,7 @@ import { siftSource, sourceMounts, NOT_PROOF } from './sift.mjs';
 import { orderedLines, orderedJson } from './ordered.mjs';
 
 const NONE = 'nothing is recorded';
+export const WORDS = 'words';
 export const LINE_STATES = ['quoted', 'pruned', 'proposed', 'context', 'not decomposed yet'];
 
 function copyText(ctx) {
@@ -31,13 +32,15 @@ function dayArg(ctx) {
   return day;
 }
 
-const quoterText = (b, x) => (x.kind_ === 'pruning' ? `X${x.no}` : `${x.kind === 'requirement' ? 'requirement' : 'card'} ${x.no}`);
+const LETTER = { pruning: 'X', change: 'C', decision: 'D' };
+const quoterText = (b, x) => (LETTER[x.kind_] ? `${LETTER[x.kind_]}${x.no}` : `${x.kind === 'requirement' ? 'requirement' : 'card'} ${x.no}`);
 
 // The session brings the text of a source: the tool keeps the copy and reads no outside system.
 export function cmdSource(ctx) {
   const a = ctx.args;
   const raw = a.pos[0];
   if (!raw) throw new UsageError('source needs the reference of the text, such as jira:ABC-12', `${ctx.m} source <system>:<key> --file <path>|- [--day <YYYY-MM-DD>]`);
+  if (raw === WORDS) return keepWords(ctx);
   const hash = String(raw).lastIndexOf('#');
   const ref = oneRef(ctx, hash < 0 ? raw : raw.slice(0, hash), 'source <system>:<key>');
   const own = hash < 0 ? null : raw.slice(hash + 1).trim();
@@ -202,7 +205,7 @@ export function showSource(ctx, raw) {
   if (ctx.json) {
     return {
       ref, day: s.copy.day, copies: s.copies.map((c) => ({ day: c.day, lines: c.lines.length, by: c.by })), counts: countsOf(s), under, sources_under: subs,
-      lines: s.lines.map((l) => ({ no: l.no, text: l.text, state: l.state, by: l.by.map((x) => (x.kind_ === 'pruning' ? `X${x.no}` : x.no)), ...(mount(l) ? { sifted: { level: 'sifted', requirement: mount(l).requirement, p: mount(l).p } } : {}), ...(overridden.has(l.no) ? { overridden_by: overridden.get(l.no) } : {}), ...(overriding.has(l.no) ? { overrides: overriding.get(l.no) } : {}) })),
+      lines: s.lines.map((l) => ({ no: l.no, text: l.text, state: l.state, by: l.by.map((x) => (LETTER[x.kind_] ? `${LETTER[x.kind_]}${x.no}` : x.no)), ...(mount(l) ? { sifted: { level: 'sifted', requirement: mount(l).requirement, p: mount(l).p } } : {}), ...(overridden.has(l.no) ? { overridden_by: overridden.get(l.no) } : {}), ...(overriding.has(l.no) ? { overrides: overriding.get(l.no) } : {}) })),
       overrides: overrides.map((o) => ({ ref: o.over, lines: o.lines, by_lines: o.byLines, gone: o.gone })),
       stale: stale.map((c) => c.no),
     };
@@ -244,7 +247,17 @@ function quoteTarget(ctx, raw) {
     if (x.dropped) throw new Refusal(`X${x.no} is dropped: it holds nothing any more; ${NONE}`, ctx.cmd(`show X${x.no}`));
     return x;
   }
-  if (!p || p.kind !== 'card') throw new Refusal(`${raw} is no card and no pruning: a quote stands on a requirement, a card or a pruning; ${NONE}`, ctx.cmd('requirements'));
+  if (p?.kind === 'change') {
+    const ch = ctx.resolve(raw, ['change']);
+    if (ch.dropped) throw new Refusal(`C${ch.no} is dropped: it asks for nothing any more; ${NONE}`, ctx.cmd(`show C${ch.no}`));
+    return ch;
+  }
+  if (p?.kind === 'decision') {
+    const d = ctx.resolve(raw, ['decision']);
+    if (d.ended) throw new Refusal(`D${d.no} has ended: it holds nothing any more; ${NONE}`, ctx.cmd(`show D${d.no}`));
+    return d;
+  }
+  if (!p || p.kind !== 'card') throw new Refusal(`${raw} is no card, change, rule or pruning: a quote stands on a requirement, a card, a change, a rule or a pruning; ${NONE}`, ctx.cmd('requirements'));
   const c = ctx.resolve(raw, ['card']);
   if (c.mark === 'dropped') throw new Refusal(`card ${c.no} is dropped; ${NONE}`, ctx.cmd(`show ${c.no}`));
   return c;
@@ -262,7 +275,7 @@ export function cmdQuote(ctx) {
   let point = null;
   if (pm) {
     const n = Number(pm[2]);
-    if (on.kind_ === 'pruning') throw new Refusal(`X${on.no} has no numbered points: a pruning is quoted whole; ${NONE}`, ctx.cmd(`quote X${on.no} <system>:<key>#<lines>`));
+    if (LETTER[on.kind_]) throw new Refusal(`${quoterText(b, on)} has no numbered points: it is quoted whole; ${NONE}`, ctx.cmd(`quote ${quoterText(b, on)} <system>:<key>#<lines>`));
     const crit = on.criteria[n - 1];
     if (!crit) throw new Refusal(`${quoterText(b, on)} has ${on.criteria.length ? `points 1 to ${on.criteria.length}` : 'no numbered point'}, not ${pm[2]}; ${NONE}`, ctx.cmd(`show ${on.no}`));
     point = { n, text: crit.text };
@@ -421,4 +434,39 @@ function pointsJson(c) {
     points: p.points.map((x) => ({ point: x.point, text: x.text, quotes: x.quotes.map(one) })),
     findings: [...p.unbacked.map((n) => ({ kind: 'unbacked', point: n })), ...p.gone.map((q) => ({ kind: 'point gone', ...one(q), quoted_to: { point: q.point.n, text: q.point.text } }))],
   };
+}
+
+// A message of the owner that asks for something is kept as a source of its own, words:<day>.<n>; a bare yes, a pick or a "go on" is context and makes no entry.
+const ASSENT = /^(?:y|yes|yep|yeah|ok|okay|k|sure|fine|go|go on|go ahead|carry on|continue|proceed|do it|right|agreed|tak|ok tak|dobrze|dobra|jasne|kontynuuj|dalej|r[oó]b|r[oó]b to|działaj|dzialaj|zgoda|no|nie|\d+)$/i;
+
+export function bareAssent(text) {
+  const t = String(text ?? '').toLowerCase().replace(/[.,!?;:…"'„”()\s]+/g, ' ').trim();
+  return !t || ASSENT.test(t);
+}
+
+function wordsRef(b, day) {
+  let n = 1;
+  while (b.sources.has(`${WORDS}:${day}.${n}`)) n++;
+  return `${WORDS}:${day}.${n}`;
+}
+
+// The lead or the console keeps a message of the owner that asks for something; each of its lines then ends as a change, a rule, a pruning or context, and
+// none of that is asked of him.
+function keepWords(ctx) {
+  const a = ctx.args;
+  if (ctx.args.pos.length > 1) throw new UsageError('source words takes the message alone, from --file', `${ctx.m} source words --file <path>|- [--day <YYYY-MM-DD>]`);
+  if (!a.has('file')) throw new UsageError("source words needs the owner's message: --file <path>, or --file - for the standard input", ctx.retry('--file <path>'));
+  const text = copyText(ctx);
+  if (bareAssent(text)) {
+    ctx.out(`"${cut(String(text).trim(), 60)}" is a bare yes, a pick or a go on: it is context and makes no entry; ${NONE}`);
+    return { context: true };
+  }
+  const lines = String(text).replace(/\r\n?/g, '\n').replace(/\n$/, '').split('\n');
+  const day = dayArg(ctx);
+  const ref = wordsRef(ctx.board(), day);
+  ctx.append([{ do: 'source.copy', ref, day, lines }]);
+  const s = ctx.board().sourceLines(ref);
+  ctx.out(`${ref}: the owner's message of ${day} is kept, ${plural(s.lines.length, 'line')}; each line ends as a change or a requirement (${ctx.m} quote <requirement or C<n>> ${ref}#<lines>), a rule (${ctx.m} quote D<n> ${ref}#<lines>), a pruning (${ctx.m} quote X<n> ${ref}#<lines>) or context (${ctx.m} quote context ${ref}#<lines>); nothing about deciding them is asked of him`);
+  ctx.out(countsLine(s));
+  return { ref, day, lines: s.lines.length };
 }
