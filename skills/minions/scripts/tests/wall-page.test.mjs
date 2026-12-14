@@ -85,7 +85,7 @@ test('The board page opens on the wall; at 390 px, for each period, its tiles, a
     assert.match(page.url(), /#\/wall$/, 'the page opens on the wall');
     assert.deepEqual(await page.$$eval('[data-k="wl-tiles"] .wl-tile .wl-num', (l) => l.map((x) => x.textContent)), ['1', '4', '']);
     assert.equal(await page.textContent('[data-k="wl-tile-none"] .wl-name'), 'No place yet');
-    assert.match(await page.textContent('[data-k="wl-tile-1"] .wl-name'), /^Every amount the shop shows/);
+    assert.equal(await page.textContent('[data-k="wl-tile-1"] .wl-name'), 'money is right', 'a tile is named by its requirement, not by the first sentence of its owner\'s line');
     const heights = await page.$$eval('[data-k="wl-tiles"] .wl-tile', (l) => [...new Set(l.map((x) => Math.round(x.getBoundingClientRect().height)))]);
     assert.equal(heights.length, 1, `all tiles are of one height: ${heights}`);
     for (const p of ['day', 'week', 'all']) {
