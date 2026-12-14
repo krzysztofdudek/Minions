@@ -1235,7 +1235,7 @@ export function staleOwner(b) {
   if (!stale.length) return null;
   const behind = [...new Set(stale.flatMap((r) => b.ledTo(r).filter((c) => c.kind !== 'requirement' && c.mark !== 'dropped' && !b.isDone(c)).map((c) => c.id)))].map((id) => b.cards.get(id));
   const nos = stale.map((r) => r.no);
-  return { requirements: nos, cards: behind.map((c) => c.no).sort((x, y) => x - y), line: `${plural(stale.length, 'requirement')} stale, agreed under an earlier text above ${stale.length === 1 ? 'it' : 'them'}, and ${plural(behind.length, 'card')} behind ${stale.length === 1 ? 'it' : 'them'} wait until each is agreed again, rewritten or pruned (${nos.slice(0, 10).join(' ')}${nos.length > 10 ? ` and ${nos.length - 10} more` : ''})` };
+  return { requirements: nos, cards: behind.map((c) => c.no).sort((x, y) => x - y), line: `${plural(stale.length, 'requirement')} stale, agreed under an earlier text above ${stale.length === 1 ? 'it' : 'them'}, and ${plural(behind.length, 'card')} behind ${stale.length === 1 ? 'it' : 'them'} wait${behind.length === 1 ? 's' : ''} until ${stale.length === 1 ? 'it' : 'each'} is agreed again, rewritten or pruned (${nos.slice(0, 10).join(' ')}${nos.length > 10 ? ` and ${nos.length - 10} more` : ''})` };
 }
 
 // the changes he agreed that nobody builds, as one line with how many and since when the oldest waits

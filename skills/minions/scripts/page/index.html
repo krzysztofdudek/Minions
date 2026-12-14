@@ -148,6 +148,7 @@ q::after { content: close-quote; color: var(--gold); font-style: normal; }
 .wl-tenses { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
 .wl-tense, .wl-tense-cards { flex: 1 1 200px; min-width: 0; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--border); }
 .wl-tense-cards { border-style: dashed; }
+.wl-tense .wl-h ~ .wl-h { margin-top: 12px; }
 .wl-origins { margin: 0 0 8px; }
 .wl-origins .wl-row[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
 .wl-name { line-height: 16px; overflow-wrap: anywhere; hyphens: auto; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
@@ -1031,7 +1032,7 @@ function wlCut(P) {
 const wlProof = (q) => q.notMet ? ['unmet', 'not met: a test of its own failed or is gone'] : q.proof === 'test' ? ['test', 'a test of its own passed'] : q.proof === 'tick' ? ['tick', 'your tick'] : q.proof === 'noTest' ? ['', 'no test of its own'] : q.proof === 'reprove' ? ['reprove', 'to prove again' + (q.since ? ' since ' + q.since : '')] : q.proof === null ? ['', 'it holds other requirements'] : ['', 'not delivered yet'];
 // why a requirement is there: the line of a source that ordered it, the owner's sentence, the question he answered when his yes was short, or the product as it was
 function wlReason(o) {
-  if (!o) return '';
+  if (!o) return { reason: '', origin: '' };
   const r = o.reason || {}, q = r.question || {};
   const quote = (x) => x.ref + (x.lines && x.lines.length ? '#' + x.lines.join(',') : '') + (x.text && x.text.length ? ': “' + [].concat(x.text).join(' / ') + '”' : '');
   const t = r.kind === 'words' ? 'Your words: “' + r.words + '”'
@@ -1041,7 +1042,7 @@ function wlReason(o) {
     : 'No reason recorded' + (r.words ? ': your yes was “' + r.words + '”, and the record holds no question, sentence or line behind it' : '');
   const who = o.agreed ? (o.agreed.by === 'owner' ? 'you' : o.agreed.by) + (o.agreed.day ? ' on ' + o.agreed.day : '') : '';
   const by = (WL_ORIGINS.find((x) => x[0] === o.origin) || [null, 'nobody the record names'])[1];
-  return '<p data-k="wl-d-reason">' + esc(t) + '</p><p class="wl-sub" data-k="wl-d-origin">Ordered by: ' + esc(by) + (who ? ' · agreed by ' + esc(who) : '') + '</p>';
+  return { reason: '<p data-k="wl-d-reason">' + esc(t) + '</p>', origin: '<p class="wl-sub" data-k="wl-d-origin">Ordered by: ' + esc(by) + (who ? ' · agreed by ' + esc(who) : '') + '</p>' };
 }
 const wlCrit = (list, k) => (list && list.length ? '<ol class="wl-crit"' + (k ? ' data-k="' + k + '"' : '') + '>' + list.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ol>' : '<p class="wl-sub">No criteria of its own.</p>');
 // a requirement's sheet: why it is there first, then the text in force and each text on its way in the owner's line, with the cards that build it between them
@@ -1055,7 +1056,8 @@ function wlReq(D, c) {
     (w.cards.length ? w.cards.map((x) => wlRow(D, x.no, x.landed ? 'landed' : x.column)).join('') : '<p class="wl-sub">No card builds it yet.</p>') + (w.by.length ? '<p class="wl-sub">Built by ' + esc(w.by.join(', ')) + '</p>' : '') + '<p class="wl-sub">' + esc(wlAge(w.since) === 'today' ? 'Since today' : wlAge(w.since) + ' old') + (w.onto ? ' · it comes into force after ' + esc(w.onto) : '') + '</p></div>';
   const next = (w) => '<div class="wl-tense" data-k="wl-d-next-' + esc(w.change) + '"><div class="wl-h">On its way · ' + esc(w.change) + '</div>' +
     (w.what === 'retire' ? '<p>It is retired: nothing of it stays.</p>' : (w.plain ? '<p>' + esc(w.plain) + '</p>' : c.plain ? '<p class="wl-sub">Its line for you stays: ' + esc(c.plain) + '</p>' : '') + (w.criteria ? wlCrit(w.criteria) : '<p class="wl-sub">Its criteria stay as they are.</p>')) + '</div>';
-  return '<div class="wl-h" style="margin-top:12px">Why it is there</div>' + wlReason(c.ordered) + (c.why ? '<p data-k="wl-d-why">' + esc(c.why) + '</p>' : '') +
+  const why = wlReason(c.ordered);
+  return '<div class="wl-h" style="margin-top:12px">Why it is there</div>' + why.reason + (c.why ? '<p data-k="wl-d-why">' + esc(c.why) + '</p>' : '') + why.origin +
     '<div class="wl-tenses" data-k="wl-d-tenses">' + now + way.map((w) => cards(w) + next(w)).join('') + '</div>' +
     ((c.sources || []).length && !source ? '<div class="wl-h" style="margin-top:12px">Sources</div>' + c.sources.map((x) => '<p data-k="wl-d-source">' + esc(x.ref + (x.lines ? ', ' + x.lines : '')) + '</p>').join('') : '');
 }
@@ -1163,8 +1165,10 @@ function wlSheet(D, what) {
     const rank = (w) => (w.sifted && w.sifted.reading === 'hard' ? 0 : w.sifted && w.sifted.reading === 'easy' ? 1 : 2);
     const items = S.M.queue.slice().sort((a, b) => rank(a) - rank(b));
     const later = (D.st.later || []).length;
-    const lines = [D.st.stale ? ['stale', D.st.stale.requirements.length === 1 ? '1 requirement you agreed is stale: a text above it changed. ' + wlN(D.st.stale.cards.length, 'card') + ' behind it wait until it is agreed again, rewritten or cut.' : D.st.stale.requirements.length + ' requirements you agreed are stale: a text above them changed. ' + wlN(D.st.stale.cards.length, 'card') + ' behind them wait until each is agreed again, rewritten or cut.'] : null,
-      D.st.unbuilt ? ['unbuilt', (D.st.unbuilt.changes.length === 1 ? '1 change you agreed has' : D.st.unbuilt.changes.length + ' changes you agreed have') + ' no work: nobody builds ' + (D.st.unbuilt.changes.length === 1 ? 'it' : 'them') + (D.st.unbuilt.since ? ', the oldest agreed ' + (wlAge(D.st.unbuilt.since) === 'today' ? 'today' : wlAge(D.st.unbuilt.since) + ' ago') : '') + '.'] : null].filter(Boolean);
+    const st = D.st.stale, ub = D.st.unbuilt;
+    const behind = st ? wlN(st.cards.length, 'card') + ' behind ' + (st.requirements.length === 1 ? 'it' : 'them') + ' ' + (st.cards.length === 1 ? 'waits' : 'wait') + ' until ' + (st.requirements.length === 1 ? 'it' : 'each') + ' is agreed again, rewritten or cut.' : '';
+    const lines = [st ? ['stale', (st.requirements.length === 1 ? '1 requirement you agreed is stale: a text above it changed. ' : st.requirements.length + ' requirements you agreed are stale: a text above them changed. ') + behind] : null,
+      ub ? ['unbuilt', (ub.changes.length === 1 ? '1 change you agreed has' : ub.changes.length + ' changes you agreed have') + ' no work: nobody builds ' + (ub.changes.length === 1 ? 'it' : 'them') + (ub.since ? ', ' + (ub.changes.length === 1 ? '' : 'the oldest ') + 'agreed ' + (wlAge(ub.since) === 'today' ? 'today' : wlAge(ub.since) + ' ago') : '') + '.'] : null].filter(Boolean);
     return '<div class="wl-kind">Waits on you</div><div class="wl-big">' + (items.length ? wlN(items.length, 'thing waits', 'things wait') + ' on you' : 'Nothing waits on you.') + '</div>' + items.map((w) => wlWaitRow(w)).join('') + lines.map(([k, t]) => '<p class="wl-sub" data-k="wl-' + k + '">' + esc(t) + '</p>').join('') + (later ? '<p class="wl-sub" data-k="wl-later">' + esc(wlN(later, 'thing') + ' you put off') + '</p>' : '') + dayIntakeHtml(D.st.intake) + wlAnswered(D.st.answered || []);
   }
   if (kind === 'grew') {

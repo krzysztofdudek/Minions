@@ -47,7 +47,7 @@ test('the owner\'s list holds one item per change; stale requirements are one li
   e.ok(['edit', '4', '--plain', 'The shop opens every day.', '--words', 'codziennie']);
   const after = e.json(['owner']);
   assert.deepEqual(after.waiting.map((it) => it.name), ['C1', 'C2'], 'a stale requirement and an agreed change nobody builds are no items of their own');
-  assert.deepEqual(after.stale, { requirements: [5], cards: [6], line: '1 requirement stale, agreed under an earlier text above it, and 1 card behind it wait until each is agreed again, rewritten or pruned (5)' });
+  assert.deepEqual(after.stale, { requirements: [5], cards: [6], line: '1 requirement stale, agreed under an earlier text above it, and 1 card behind it waits until it is agreed again, rewritten or pruned (5)' });
   assert.deepEqual(after.unbuilt.changes, ['C3']);
   assert.match(after.unbuilt.line, /^1 change you agreed has no work: nobody builds it, agreed on \d{4}-\d{2}-\d{2} \(C3\)$/);
   const text = e.ok(['owner']);
