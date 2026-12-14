@@ -90,3 +90,11 @@ test('a record written before card links, consideration and documents shows no r
   assert.doesNotMatch(e.run(['health']).out, /^record:/m, 'health');
   assert.equal(e.json(['health']).record, undefined, 'the record indicator of health');
 }));
+
+test('a record written before card links, consideration and documents keeps its target in a folder that is no repository, and shows no line about a missing repository or a rule cost', withEnv({ git: false }, (e) => {
+  writeOldRecord(e.dir);
+  assert.match(e.run(['next']).out, /^balanced · intake guarded · target main · landing check none · engine off$/m, 'next');
+  assert.doesNotMatch(e.run(['next']).out, /repository/, 'next');
+  assert.doesNotMatch(e.run(['health']).out, /requirement rule costs/, 'health');
+  assert.equal(e.json(['health']).rule_cost, undefined, 'the rule cost of health');
+}));
