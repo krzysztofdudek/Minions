@@ -649,10 +649,15 @@ export function requirementText(b, card) {
     if (!r.delivered && card.accepted && !r.changed) parts.push(r.under.length ? `delivered when every requirement under it is: waits for ${r.openUnder.map((c) => c.no).join(' ') || 'the cards cut from it'}` : 'nothing agreed under it yet');
     return parts.join(' · ');
   }
-  parts.push(!r.cut.length ? 'nothing cut from it yet' : r.done.length === r.cut.length ? `${plural(r.cut.length, 'card')} came from it, all done` : `${plural(r.cut.length, 'card')} came from it: ${r.done.length} done, ${r.seen.length} with a proof the tool saw`);
+  const cutWay = b.cutChangesOn(card);
+  if (r.cut.length) parts.push(r.done.length === r.cut.length ? `${plural(r.cut.length, 'card')} came from it, all done` : `${plural(r.cut.length, 'card')} came from it: ${r.done.length} done, ${r.seen.length} with a proof the tool saw`);
+  else if (!cutWay.length) parts.push('nothing cut from it yet');
   if (r.earlier.length) parts.push(`${r.earlier.length} built to the earlier text`);
   if (!r.delivered && card.accepted && !r.changed) {
-    if (!r.cutFinished) parts.push('cutting not finished');
+    if (cutWay.length) {
+      const waits = cutWay.flatMap((w) => w.live.filter((c) => !w.landed.includes(c)));
+      if (waits.length) parts.push(`waits for ${waits.map((c) => c.no).join(' ')}`);
+    } else if (!r.cutFinished) parts.push('cutting not finished');
     if (!r.own.checkable) parts.push("no [run] or [see] criterion of its own: only the owner's tick delivers it");
     else if (!r.own.ok) parts.push('its own criteria not proven on the target');
   }
