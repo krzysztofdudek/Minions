@@ -223,6 +223,38 @@ test('a kind of wait the code does not know by name shows in health, in next and
   await settle(e);
 }));
 
+test('a checking card that waits for a green run of full is held by the open card it is blocked by, and gets no lead call; once that card is done it waits for nobody', withEnv({}, async (e) => {
+  setup(e);
+  lead(e);
+  e.ok(['set', 'checks.full.cmd', 'node -e 0', '--words', 'the whole suite']);
+  atOnce(e);
+  e.ok(['add', '--tag', 'feature:work', 'a defect in the run', '--kind', 'idea', '--plain', 'You would find things sooner.']);
+  add(e, 'waits for the whole suite', '--c', '[run:full] it works', '--after', '1');
+  e.ok(['done', '2', '--note', 'made by hand', '--by', 'w7']);
+  assert.equal(e.json(['show', '2']).column, 'checking');
+  for (const ms of [0, DAYS]) assert.match(holder(e, 2, ms).text, /^card 1, held by the owner/);
+  assert.doesNotMatch(tick(e), /L\d+ wait/);
+  assert.equal(waitCalls(e).length, 0);
+  assert.match(e.ok(['show', '2']), /^held by: card 1, held by the owner/m);
+  e.ok(['drop', '1', '--why', 'not needed', '--words', 'not needed']);
+  assert.equal(holder(e, 2, DAYS).held, false);
+  assert.match(holder(e, 2, DAYS).text, /a green run of full on main$/);
+}));
+
+test('a lead call on a wait closes with --made naming an open card that holds it, though the card was not written since the call opened', withEnv({}, async (e) => {
+  setup(e);
+  lead(e);
+  atOnce(e);
+  add(e, 'behind the vpn', '--c', '[run] it works', '--needs', 'vpn');
+  e.ok(['add', '--tag', 'feature:work', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
+  tick(e);
+  await settle(e);
+  const [l] = waitCalls(e);
+  assert.ok(l, 'the card nobody holds gets a call');
+  assert.match(e.ok(['lead', `L${l.no}`, '--made', '2', '--note', 'the idea holds it']), /^L1 closed: card 2 holds the outcome/m);
+  assert.deepEqual([e.json(['show', 'L1']).holds, e.json(['show', 'L1']).failed], ['2', false]);
+}));
+
 // as a version of the tool did that sent the owner every defect a lead could not show
 function askedAsBefore(e) {
   add(e, 'the search box jumps', '--kind', 'defect', '--c', '[see] the search box stays on its row');
