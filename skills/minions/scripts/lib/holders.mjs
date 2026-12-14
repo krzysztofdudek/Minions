@@ -165,7 +165,11 @@ export class Holders {
     const x = st.own.items.find((i) => !i.ok);
     if (!x || x.c.by === 'owner') return held('the owner, whose tick it waits for');
     if (x.c.by === 'see') return this.look(card);
-    if (x.tests?.length) return this.due('its own criteria proven on the target', [this.iso(this.since(card))], { move: this.ctx.cmd(`run ${x.check}`) });
+    if (x.named) return this.runWait(card, x.named.check, x.named.tests);
+    if (x.tests?.length) {
+      const open = (x.runs ?? []).filter((y) => !y.run).map((y) => y.probe);
+      return this.due(`a green run of its test ${(open.length ? open : x.tests).map((p) => `P${p.no}`).join(' and ')} on ${this.b.branchOf(card.repo ?? null)}`, [this.iso(this.since(card))]);
+    }
     return none('its own criteria proven on the target', { move: this.ctx.cmd(`probe ${card.no} --test "<test name>" --criterion ${x.index + 1}`) });
   }
 
@@ -272,8 +276,9 @@ export class Holders {
   }
 
   // a check that reads the CI result of the push branch is run by the engine after each CI result, so a card waits for the CI of the push that carries its landing, and nobody once that CI has ended
-  runWait(card, check) {
+  runWait(card, check, names = null) {
     const target = this.b.branchOf(card.repo ?? null);
+    const listed = names ? `a run of ${check} that lists ${names.map((t) => `"${t}"`).join(', ')} as passed on ${target}` : null;
     const reads = !!this.b.config.check(check)?.ci;
     if (reads) {
       const ci = ciHoldOf(this.ctx, card.repo ?? null, card.landed?.commit);
@@ -283,9 +288,9 @@ export class Holders {
     }
     if (reads || check === 'full') {
       const open = this.b.openWaits(card);
-      return open.length ? this.all(open.map((c) => this.behindCard(c))) : none(`a green run of ${check} on ${target}`);
+      return open.length ? this.all(open.map((c) => this.behindCard(c))) : none(listed ?? `a green run of ${check} on ${target}`);
     }
-    return none(`a green run of ${check ?? 'its check'} on ${target}`, { move: this.ctx.cmd(`run ${check ?? '<check>'}`) });
+    return none(listed ?? `a green run of ${check ?? 'its check'} on ${target}`, { move: this.ctx.cmd(`run ${check ?? '<check>'}`) });
   }
 
   debt(repo, times) {

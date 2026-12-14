@@ -1,0 +1,67 @@
+lawcheck: 0.1.0
+
+rules:
+  english-only:
+    why: Everything written into the Minions repository is in English; the owner's words in another language stay in the board's record (D877, D13).
+  built-ins-only:
+    why: Minions has no dependencies and no build step (spec 2), so a file imports only Node's built-ins and files of the repository.
+  one-clock:
+    why: The tool reads the time only through lib/clock.mjs, so a test can move it in memory (spec 13).
+  known-place:
+    why: Every file has a known place in the layout of spec 2, so scratch work an agent leaves behind never sits in the repository (D592).
+
+types:
+  repository:
+    about: Every file of the repository; a file that no kind below takes lies in no known place.
+    paths: ["**"]
+    rules: [known-place]
+    types:
+      law:
+        about: This law and its script rules.
+        paths: [".lawcheck/**"]
+        rules: [english-only, built-ins-only]
+      tool:
+        about: The command, its modules and the templates it runs, in plain ESM, with one CommonJS preload.
+        paths: ["skills/minions/scripts/minions.mjs", "skills/minions/scripts/lib/*.{mjs,cjs}", "skills/minions/scripts/templates/*.mjs"]
+        rules: [english-only, built-ins-only]
+        may_use: [tool]
+        types:
+          clock:
+            about: The tool's one clock.
+            paths: ["skills/minions/scripts/lib/clock.mjs"]
+          reads-clock:
+            about: Every other module of the tool and its command.
+            paths: ["skills/minions/scripts/minions.mjs", "skills/minions/scripts/lib/*.mjs", "!skills/minions/scripts/lib/clock.mjs"]
+            rules: [one-clock]
+      tests:
+        about: The node:test suites of the tool and their helpers; their data may be in another language where a test checks how the tool handles it.
+        paths: ["skills/minions/scripts/tests/**"]
+        rules: [built-ins-only]
+        may_use: [tests, tool, support-files]
+      scripts:
+        about: The repository's own Node scripts for releases, CI results, the soak and the page check, with the test of one of them.
+        paths: ["scripts/*.mjs"]
+        rules: [built-ins-only]
+        may_use: [scripts, tool]
+      plugin:
+        about: The hooks, shims and role definitions of the plugin.
+        paths: ["hooks/**", "bin/**", "agents/**", "com.github.copilot/**"]
+        rules: [english-only]
+      page:
+        about: The board page and the hub.
+        paths: ["skills/minions/scripts/page/*.html"]
+        rules: [english-only]
+      agent-text:
+        about: The skill and its references.
+        paths: ["skills/minions/SKILL.md", "skills/minions/references/**"]
+        rules: [english-only]
+      docs:
+        about: The README, the changelog, the guide and the specification.
+        paths: ["docs/**/*.md", "README.md", "CHANGELOG.md"]
+        rules: [english-only]
+      plugin-files:
+        about: The manifests, marketplace files and hook settings of the five platforms, the CI workflow and the dev container.
+        paths: ["plugin.json", "hooks.json", ".claude-plugin/**", ".codex-plugin/**", ".cursor-plugin/**", ".antigravity-plugin/**", ".agents/**", ".github/**", ".devcontainer/**", "skills/minions/scripts/templates/*.json"]
+      support-files:
+        about: The licence, the icons, the git attributes, the font licences, and the shell and browser scripts of the page check and the soak.
+        paths: ["LICENSE", "yggdrasil.svg", ".gitattributes", "skills/minions/scripts/page/*.svg", "skills/minions/scripts/page/fonts/*-OFL.txt", "scripts/*.sh", "scripts/{page-check,touch-check}.cjs"]

@@ -49,7 +49,7 @@ A test checks that each passes the check an agent's question passes.
 The English budget question is `Today's limit on helpers started is reached: raise it, or wait for tomorrow?`.
 The repository names no language for the owner: when his latest words, the ones `His words` quotes, are not English, the question is not shown to him until it is written in the language of those words (above).
 The tool tells only English from the rest, by two short lists: words that are hardly ever a word of another language (`the`, `add`, `soon`), and English words that other languages also have or borrow (`to`, `on`, `it`, `fix`).
-His words are English when at least one is from the first list, at least one in four is from either, and those are at least twice as many as the words with a letter outside a to z; so one `café` changes nothing.
+His words are English when at least one is from the first list, at least one in four is from either, and those are at least twice as many as the words with a letter outside a to z; so one `café` changes nothing. <!-- lawcheck-waive english-only -- the example word shows a letter outside a to z -->
 What he quotes is left out when he wrote anything beside it; without words of his, English is assumed.
 With a `lead` runner the engine opens a lead call `word` on each such question and starts its lead even past a reached daily budget, since the budget question is one of them; the lead writes it with `ask … --rewrites Q<n>` and closes the call with `--made <Q>`.
 A call whose question no longer waits (answered, withdrawn or rewritten) is closed by the engine.
