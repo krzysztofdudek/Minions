@@ -11,7 +11,7 @@ import { CUT_OFF } from './runs.mjs';
 import { pickKey } from './agents.mjs';
 import { runnerOf } from './runners.mjs';
 import { commitInfo, uncommittedPaths } from './git.mjs';
-import { reviewStalled, stallText, leadStarts } from './engine.mjs';
+import { reviewStalled, stallText, leadStarts, engineStarts } from './engine.mjs';
 import { landsAfter, turnText } from './turns.mjs';
 import { cardWaits, unshownWaits } from './waits.mjs';
 import { driftEntries } from './drift.mjs';
@@ -20,6 +20,7 @@ import { consoleThings, missingMove, thingMove } from './settle.mjs';
 import { clockMs } from './clock.mjs';
 import { unanswered } from './account.mjs';
 import { keepable } from './changes.mjs';
+import { shutText, windowsText } from './windows.mjs';
 
 export function proposals(b, { every = false, lacks = () => [] } = {}) {
   const max = b.config.get('batch.max');
@@ -30,24 +31,25 @@ export function proposals(b, { every = false, lacks = () => [] } = {}) {
     const area = c.area ?? null;
     const st = b.stackFor([c]);
     if (st.held || st.deep || st.two) continue;
-    const key = `${c.repo ?? ''}\0${area ?? ''}\0${c.class === 'critical' ? 'c' : ''}\0${[...(c.needs ?? [])].sort().join(',')}\0${c.result ?? 'merge'}\0${c.on ?? ''}\0${pickKey(c)}${b.deliversPr(c.repo ?? null) ? `\0${b.requestOf(c).key}\0${st.on?.id ?? ''}` : ''}`;
+    const key = `${c.repo ?? ''}\0${area ?? ''}\0${c.class === 'critical' ? 'c' : ''}\0${[...(c.needs ?? [])].sort().join(',')}\0${c.result ?? 'merge'}\0${c.on ?? ''}\0${pickKey(c)}\0${b.windowKey(c)}${b.deliversPr(c.repo ?? null) ? `\0${b.requestOf(c).key}\0${st.on?.id ?? ''}` : ''}`;
     if (area && b.debtOver(b.debt(c.repo ?? null, area), 2)) continue;
     let list = groups.get(key);
     if (!list) groups.set(key, (list = []));
     list.push(c);
   }
-  const all = [...groups.values()].map((list) => ({ cards: list.slice(0, max), area: list[0].area ?? null, repo: list[0].repo ?? null, critical: list[0].class === 'critical', needs: list[0].needs ?? [] }));
+  const all = [...groups.values()].map((list) => ({ cards: list.slice(0, max), area: list[0].area ?? null, repo: list[0].repo ?? null, critical: list[0].class === 'critical', needs: list[0].needs ?? [], shut: b.shut(list) }));
   all.sort((x, y) => byRank(x.cards[0], y.cards[0]));
   const out = [];
   const taken = new Set();
   for (const g of all) {
     const k = `${g.repo ?? ''}\0${g.area ?? ''}`;
-    const away = lacks(g.cards).length > 0;
+    // a group that waits for its window or for a machine that reaches what it needs is passed over: it takes no area from the groups behind it
+    const away = lacks(g.cards).length > 0 || !!g.shut;
     if (g.area && taken.has(k) && !away) continue;
     if (!away) taken.add(k);
     out.push(g);
   }
-  return every ? out : out.slice(0, slots);
+  return every ? out : out.filter((g) => !g.shut).slice(0, slots);
 }
 
 export function offeredProposals(ctx, waiting = new Set(unshownWaits(ctx).flatMap((w) => w.cards))) {
@@ -349,6 +351,11 @@ export function computeMoves(ctx, { engineOn } = {}) {
     }
     const used = b.attemptsUsed(x) >= b.config.get('attempts');
     const held = handHeld(b, x);
+    const shut = !used && !held ? b.shut(b.cardsOf(x.active)) : null;
+    if (shut) {
+      add(`B${x.no} came back: ${backReason(b, x)}; it waits for ${shutText(shut, { whose: "its cards'" })}`, `${m} show B${x.no}`, { engine: false });
+      continue;
+    }
     if (used && x.takeovers.length >= b.config.get('takeovers')) add(`B${x.no} came back ${plural(x.backs, 'time')} after ${plural(x.takeovers.length, 'takeover')}: ${backReason(b, x)}; the owner decides`, `${m} cancel B${x.no} --why "…"`, { owner: true, engine: false });
     else if (used) add(`B${x.no} came back ${plural(x.backs, 'time')}: ${backReason(b, x)}`, `${m} takeover B${x.no} --worker <name>${held ? ' --hand' : ''} --why "…"`, { engine: !held });
     else add(`B${x.no} came back: ${backReason(b, x)}${held ? `; it stays with the session ${holderName(b, x)}: its worker fixes it and reports again` : ''}`, `${m} show B${x.no}`, { engine: !held });
@@ -361,6 +368,7 @@ export function computeMoves(ctx, { engineOn } = {}) {
       const open = b.openReview(x);
       if (ctx.noCheckout(x.repo)) add(`B${x.no} ${open ? `is in review ${b.label(open)}` : 'is reported and needs a review'}: no checkout of ${x.repo} here`, `${m} repo add ${x.repo} <its folder>`, { engine: false });
       else if (open && reviewStalled(b, open)) continue;
+      else if (reviewShut(b, x, open)) add(`B${x.no} ${open ? `is in review ${b.label(open)}` : 'is reported and needs a review'}; it waits for ${shutText(reviewShut(b, x, open), { whose: "its cards'" })}`, `${m} show B${x.no}`, { engine: false });
       else if (open) add(`B${x.no} is in review ${b.label(open)}`, `${m} brief V${open.no}`, { engine: reviewer && open.opener === 'engine' });
       else add(`B${x.no} is reported and needs a review before it lands`, `${m} review B${x.no}`, { engine: reviewer });
     } else if (b.batchHold(x)) {
@@ -441,8 +449,13 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const lack = ctx.lacks(p.cards);
     add(`card${p.cards.length > 1 ? 's' : ''} ${nos} stay${p.cards.length > 1 ? '' : 's'} in Ready: ${p.cards.length > 1 ? 'they need' : 'it needs'} ${lack.join(' and ')}, which this machine cannot reach`, `${m} reach ${lack.join(' ')}   (only where this machine reaches ${lack.length > 1 ? 'them' : 'it'})`, { engine: false });
   }
+  for (const p of offered.filter((x) => x.shut && !ctx.noCheckout(x.repo) && !ctx.lacks(x.cards).length)) {
+    const many = p.cards.length > 1;
+    const ws = p.shut.windows;
+    add(`card${many ? 's' : ''} ${p.cards.map((c) => c.no).join(' ')} stay${many ? '' : 's'} in Ready${p.shut.opens ? ` until ${p.shut.opens}` : ''}: ${many ? 'their' : 'its'} window${ws.length > 1 ? 's are' : ' is'} ${windowsText(ws)}`, `${m} show ${p.cards[0].no}`, { engine: false });
+  }
   const slots = b.dispatchSlots();
-  const startable = offered.filter((x) => !ctx.noCheckout(x.repo) && !ctx.lacks(x.cards).length);
+  const startable = offered.filter((x) => !x.shut && !ctx.noCheckout(x.repo) && !ctx.lacks(x.cards).length);
   const held = startable.slice(slots).flatMap((p) => p.cards.map((c) => c.no));
   const inPrs = b.openBatches().filter((x) => b.prWaits(x));
   if (held.length && b.deliversAnyPr() && inPrs.length >= b.config.get('pr.open')) {
@@ -466,6 +479,12 @@ export function computeMoves(ctx, { engineOn } = {}) {
   if (b.dups.length) add(`${b.dups.length} duplicate number${b.dups.length > 1 ? 's' : ''} from two writers`, `${m} renumber`, { engine: false });
   if (engineOn) return moves.filter((x) => !x.engine);
   return moves;
+}
+
+// a review that waits for its cards' window: none is opened and no reviewer started on it until the window opens; an agent at work on it goes on
+function reviewShut(b, x, open) {
+  if (open && (liveAgent(b, open.id) || !engineStarts(b, open))) return null;
+  return b.shut(b.cardsOf(x.active));
 }
 
 export function dupWarning(b, m) {
