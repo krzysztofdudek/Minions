@@ -96,7 +96,7 @@ Fields named `card`, `batch`, `review` and the like hold event ids.
 
 | `do` | Payload |
 |---|---|
-| `init` | `goal`, `target`, `mode` (`local`/`shared`), `loop` (6 lowercase base36 chars, random: the loop's id in branch and worktree names), `commit` (HEAD of the repository at that moment), `standing` (`true` on a record started by a version that shows where its record is kept; absent on older records, which show no such line) |
+| `init` | `goal`, `target`, `mode` (`local`/`shared`), `loop` (6 lowercase base36 chars, random: the loop's id in branch and worktree names), `commit` (HEAD of the repository at that moment), `standing` (`true` on a record started by a version that shows where its record is kept, where its cards are worked when it names no code repository, and what the requirement rule costs; absent on older records, which show none of those lines and keep their target in the summary) |
 | `share` | `loop` (owner only): from here the record is shared, with this loop; the writer that started the board goes on numbering |
 | `goal` | `goal` (owner only) |
 | `tag` | `tag`, `title`, `criteria[]`, `state` (`open`, `closed`, `parked`), `why`, `declare` (a tag is given a title or criteria, closed, reopened, put away or brought back, 6.5), `parent` (the tag it is put under, or null when it is taken out of the tree; absent when the event does not touch its parent, and on older records, read as no parent), `window` (`HH:MM-HH:MM`, the hours in which work on every card under the tag may start, or null when it is cleared; absent when the event does not touch it). A record written by an earlier version holds this event under the name `series`, with the same fields |

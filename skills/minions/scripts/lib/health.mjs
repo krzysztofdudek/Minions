@@ -381,10 +381,11 @@ export function health(ctx) {
       value: inForce.length, knocks: inForce.reduce((s, p) => s + p.knocks.length, 0), level: 'plain', label: 'prunings',
       text: inForce.length ? inForce.map((p) => `X${p.no} ${cut(p.what, 60)}, knocked on ${p.knocks.length}`).join('; ') : 'none in force', detail: '', cmd: `${m} list prunings`,
     },
-    rule_cost: {
+    // A record an earlier version started shows no rule cost, as that version did.
+    ...(b.init?.standing === true ? { rule_cost: {
       value: ruled.rose.length, rose: ruled.rose, since: ruled.since, now: ruled.now, before: ruled.before, level: ruled.rose.length ? 'warn' : 'plain', label: 'what the requirement rule costs',
       text: ruleCostText(ruled), detail: ruled.rose.length ? `rose against the week before: ${ruled.rose.join(', ')}` : '', cmd: `${m} health rule-cost`,
-    },
+    } } : {}),
     ...seated,
     ...looping,
     ...(push ? { push } : {}),
