@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script, parts } from './helpers.mjs';
+import { withEnv, script, parts, wtOf } from './helpers.mjs';
 
 const tick = (e) => e.ok(['_engine', '--once']);
 
@@ -83,4 +83,37 @@ test('a question to the owner that holds a card leaves his list when his answer 
   e.ok(['answer', 'Q1', 'go on as planned', '--pick', '1', '--words', 'go on as planned']);
   assert.match(tick(e), /Q2 withdrawn: his answer to Q1 already answers it/);
   assert.doesNotMatch(e.ok(['owner']), /after all/);
+}));
+
+function agreedCard(e) {
+  e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.', '--words', 'tak']);
+  e.ok(['add', 'invoices add up', '--kind', 'requirement', '--from', '1', '--plain', 'Every invoice adds up.', '--c', '[see] every invoice total adds up', '--words', 'tak']);
+  e.ok(['add', 'pick a db', '--c', '[see] the app has a database', '--plain', 'A database is picked.', '--words', 'w']);
+  e.ok(['home', '3', '2']);
+  e.ok(['accept', '3', '--words', 'tak']);
+}
+
+test('a question to the owner that holds a card whose worker stopped twice stays on his list, although the card stands under an agreed requirement', withEnv({}, (e) => {
+  agreedCard(e);
+  const wt = wtOf(e.ok(['dispatch', '3']));
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 3: { state: 'stuck', note: 'postgres or sqlite?' } } }) });
+  e.ok(['answer', 'Q1', 'sqlite']);
+  e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 3: { state: 'stuck', note: 'postgres or sqlite, again?' } } }) });
+  e.ok(['answer', 'Q2', 'sqlite, as before']);
+  assert.match(e.ok(['health', 'waits']), /card 3 stopped 2 times/);
+  e.ok(['ask', 'Which database does the app use?', ...parts({ blocks: '3' })]);
+  tick(e);
+  assert.match(e.ok(['owner']), /Which database does the app use\?/, 'the card stopped twice and waits for his answer');
+  assert.doesNotMatch(e.ok(['show', 'Q3']), /^withdrawn:/m);
+}));
+
+test('a question to the owner that holds a card of a batch which came back after its last takeover stays on his list, although the card stands under an agreed requirement', withEnv({}, (e) => {
+  agreedCard(e);
+  e.ok(['dispatch', '3']);
+  e.ok(['takeover', 'B1', '--why', 'a first look']);
+  e.ok(['takeover', 'B1', '--why', 'a second look']);
+  e.ok(['ask', 'Which database does the app use?', ...parts({ blocks: '3' })]);
+  tick(e);
+  assert.match(e.ok(['owner']), /Which database does the app use\?/, 'the batch used its last takeover, and only his answer lets it go on');
 }));
