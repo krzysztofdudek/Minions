@@ -406,7 +406,7 @@ export class Tick {
     return this.start('worker', batch.id, {
       seat,
       name: batch.worker, cwd: batch.worktree, cards: b.cardsOf(batch.active), attempt: workerTries(b, batch) + 1,
-      repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, gitRef: b.target ? startOf(b, batch) : undefined, bring: batch.bring, prompt: batch.bring ? (repoDir, agent) => bringPrompt(this.ctx, batch, { runner: true, agent }) : batch.own ? (repoDir, agent) => runnerPrompt('worker', b.label(batch.id), rootArg(this.ctx, repoDir, { runner: true, always: true }), null, agent) : undefined,
+      repo: this.ctx.repoDir(batch.repo ?? null, { quiet: true }) ?? undefined, gitRef: batch.own ? '' : b.target ? startOf(b, batch) : undefined, bring: batch.bring, prompt: batch.bring ? (repoDir, agent) => bringPrompt(this.ctx, batch, { runner: true, agent }) : batch.own ? (repoDir, agent) => runnerPrompt('worker', b.label(batch.id), rootArg(this.ctx, repoDir, { runner: true, always: true }), null, agent) : undefined,
     });
   }
 
@@ -422,7 +422,7 @@ export class Tick {
     return this.start('reviewer', review.id, {
       name: review.reviewer, cwd: review.worktree, cards, attempt: tries + 1, code, before, bring,
       prompt: remote ? (repoDir) => runnerPrompt('reviewer', b.label(review.id), ` --code ${CODE_MARK}${rootArg(this.ctx, repoDir, { runner: true, always: true })}`) : undefined,
-      repo: this.ctx.repoDir(review.repo ?? null, { quiet: true }) ?? undefined, gitRef: batch ? batch.branch : review.to,
+      repo: this.ctx.repoDir(review.repo ?? null, { quiet: true }) ?? undefined, gitRef: batch?.own ? '' : batch ? batch.branch : review.to,
     });
   }
 
