@@ -89,13 +89,13 @@ export function parseCriterion(text, landCheck) {
 }
 
 // a finding is filed ready to decide: it names how its fix is checked, by a [run] or [see] criterion, or, where it may, by a probe that fails now
-export function checkMissing(list, landCheck, { probe = null, probeCounts = true } = {}) {
+export function checkMissing(list, landCheck, { probe = null, probeCounts = true, field = 'criteria' } = {}) {
   const given = (list ?? []).filter((t) => t != null && String(typeof t === 'object' ? t.text ?? '' : t).trim());
   const by = (t) => (typeof t === 'object' ? t.by ?? (landCheck ? 'run' : 'see') : parseCriterion(t, landCheck).c.by);
   if (given.some((t) => by(t) !== 'owner')) return null;
   if (probeCounts && probe && String(probe).trim()) return null;
   const owner = given.length ? ': an [owner] criterion is ticked by the owner alone' : '';
-  return `has no [run] or [see] criterion${owner}; give it "criteria": ["[run] <what a test shows once it is fixed>"] or ["[see] <what a person sees once it is fixed>"]${probeCounts ? ', or a "probe" that fails now' : ''}`;
+  return `has no [run] or [see] criterion${owner}; give it "${field}": ["[run] <what a test shows once it is fixed>"] or ["[see] <what a person sees once it is fixed>"]${probeCounts ? ', or a "probe" that fails now' : ''}`;
 }
 
 export function parseCriteria(ctx, list, landCheck) {
