@@ -27,9 +27,9 @@
   `--tag` is given once for each tag, in the form of 6.5.
   `--in C<n>`, with `--kind requirement`, brings the new requirement into that change on its way, as one of its parts (6.1): it is filed unagreed, whatever words it carries, and agreed in the write of the yes on the change; with `--with`, a list or `--done` it is refused.
   `--with <cards>`, with `--kind requirement`, files the new requirement as a change that travels with those cards: each stands under it, and it holds no text in force until cutting it is finished and every one of them has landed (6.1).
-  `--words "<his exact words>"` on one card given on the command line files it and accepts it in the same write, with those words, as `accept` does.
+  `--words "<his exact words>"` on one card given on the command line files it and accepts it in the same write, with those words, as `accept` does; an idea is the exception: it waits in Ideas whatever the words, and only `accept` takes it into Ready.
   What `accept` would refuse is refused here too, with nothing recorded: a task or an idea with no agreed requirement behind it (6.2.1), a defect that names no criterion it breaks, and a defect that says a text is wrong.
-  An idea taken in this way becomes a task, as with `accept`. A requirement is agreed in the same write.
+  A requirement is agreed in the same write.
   A `--probe` runs before the card is filed. A defect whose probe does not show its fault is refused after that run: no card is filed, and only the run stays in the record.
   With `--done`, a card with no agreed requirement behind it is refused, as it is without the words.
   `--with`, `--in`, `add -` and `add --file` are not covered by this: they file as before.

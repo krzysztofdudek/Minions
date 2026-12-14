@@ -318,3 +318,25 @@ test('the skill\'s model names a resource and the command that holds it', () => 
   const model = skill.slice(skill.indexOf('\n## The model\n'), skill.indexOf('\n## First moves\n'));
   assert.match(model, /^- \*\*Resource\.\*\* .*`hub resource`.*`minions use <resource> -- <command>`/m);
 });
+
+test('show of a batch names the resource its command uses or waits for, and what uses it', withEnv({}, async (e) => {
+  e.ok(['hub', 'resource', 'gpu', '--what', SENTENCE]);
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'train', '--c', '[run] green', '--words', 'w']);
+  e.ok(['add', 'evaluate', '--c', '[run] green', '--words', 'w']);
+  const first = wtOf(e.ok(['dispatch', '1']));
+  const second = wtOf(e.ok(['dispatch', '2']));
+  const holder = use(e, ['gpu', '--', ...heavy(e, 'train')], { cwd: first });
+  await until('the first batch\'s command runs', () => order(e).includes('start train'));
+  const waiter = use(e, ['gpu', '--', ...heavy(e, 'evaluate')], { cwd: second });
+  await until('the second batch\'s command waits', () => waiting(e) === 1);
+  const machine = JSON.parse(e.ok(['hub', 'resource', '--json'])).resources[0].using[0].machine;
+  const at = String(new Date().getHours()).padStart(2, '0');
+  assert.match(e.ok(['show', 'B1']), new RegExp(`^uses gpu since ${at}:\\d\\d \\(".*train\\.mjs"\\)$`, 'm'));
+  assert.match(e.ok(['show', 'B2']), new RegExp(`^waits for gpu, used by B1 of repo on ${machine} \\(".*train\\.mjs"\\) since ${at}:\\d\\d$`, 'm'));
+  go(e, 'train');
+  go(e, 'evaluate');
+  assert.equal((await holder.done).code, 0);
+  assert.equal((await waiter.done).code, 0);
+  assert.doesNotMatch(e.ok(['show', 'B1']), /uses gpu/, 'a batch whose command ended shows no resource');
+}));
