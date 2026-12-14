@@ -33,6 +33,27 @@ function buildingCards(b, r, inChanges) {
   return cards.length ? { cards, finished: ownCut(b, r) } : null;
 }
 
+const travellingCards = (b) => new Set([...b.changes.values()].filter((ch) => ch.travels && !ch.dropped && !ch.applied).flatMap((ch) => ch.cards));
+
+// A requirement's own text is in force once the product does what it says: agreed, not pruned or stale, not a new requirement still on its way,
+// and delivered, a holder of others, or cut with cutting finished and each card that builds it landed.
+export function textInForce(b, r, inChanges = travellingCards(b)) {
+  if (r.kind !== 'requirement' || !r.accepted || r.mark) return false;
+  const stage = b.requirementStage(r);
+  if (['pruned', 'proposed', 'stale'].includes(stage)) return false;
+  if (b.onItsWay(r).some((w) => w.part?.what === 'new')) return false;
+  if (stage === 'delivered' || b.holdsOthers(r)) return true;
+  if (!ownCut(b, r)) return false;
+  const x = buildingCards(b, r, inChanges);
+  return !x || x.cards.every(workIn);
+}
+
+export function inForceTest(b) {
+  const inChanges = travellingCards(b);
+  const seen = new Map();
+  return (r) => (seen.has(r.id) ? seen.get(r.id) : seen.set(r.id, textInForce(b, r, inChanges)).get(r.id));
+}
+
 // a change that came into force takes over the moment cutting finished; the requirement's own cutting finished when the first of them found it
 function ownCut(b, r) {
   const turned = b.travellingOn(r).filter((ch) => ch.inForce && ch.was?.reqs?.has(r.id)).sort((x, y) => x.inForce.n - y.inForce.n);
@@ -47,7 +68,7 @@ function changes(b) {
     const { live, landed } = changeCards(b, ch);
     out.push({ key: `C:${ch.id}`, label: `C${ch.no}`, ch, req: b.cards.get(ch.on) ?? null, live, landed, inForce: ch.inForce ? ch.inForce.n : null, finished: !!ch.cut });
   }
-  const inChanges = new Set(out.flatMap((x) => x.ch.cards));
+  const inChanges = travellingCards(b);
   for (const r of b.cards.values()) {
     const x = buildingCards(b, r, inChanges);
     if (!x) continue;
