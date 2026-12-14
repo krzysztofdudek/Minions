@@ -47,14 +47,15 @@ export function cmdHome(ctx) {
 }
 
 // why a card cannot stand under a requirement, or null when it can: only an agreed requirement of the tree with criteria of its own backs work
-export function unprovable(b, r) {
+// laid: its first criteria come from an agreed change the card travels with, and count as its own, as they do once that change is in force
+export function unprovable(b, r, { laid = false } = {}) {
   if (r.mark === 'dropped') return 'is retired: it was dropped';
   if (r.mark === 'deferred' || b.column(r) === 'parked') return 'is put away';
   if (!r.accepted) return 'is proposed, not agreed';
   if (b.prunedBy(r).length) return 'is pruned';
   if (b.requirementStage(r) === 'stale') return 'is stale';
-  if (b.holdsOthers(r)) return 'only holds others: it has no criteria of its own';
-  if (!r.criteria.length) return 'has no criteria of its own';
+  if (!laid && b.holdsOthers(r)) return 'only holds others: it has no criteria of its own';
+  if (!laid && !r.criteria.length) return 'has no criteria of its own';
   if (!treeIndex(b).at.has(r.id)) return 'is outside the tree: no branch holds it';
   return null;
 }
