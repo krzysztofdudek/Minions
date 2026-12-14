@@ -29,7 +29,7 @@ An analysis session that hands a plan back to him follows the same rules as the 
 - `--ref <system>:<key>` names each outside thing the card is about: a ticket, a meeting, a mail. `--once` keeps you from filing it twice (`add` in [The commands](<The commands.md>)).
 - `--from <cards>` names the cards it came from. `--related <cards>` hangs it on cards with no direction.
 - `--doc <file>` (or `-` for standard input) holds what the title and the why do not say.
-- Use the areas and tags the board has. A new tag is the owner's.
+- Use the areas and tags the board has. A new tag is the console's.
 - The card goes into Ready only as item 8 of [Shaping the board](<Shaping the board.md>) says; otherwise it waits in Ideas.
 
 **Attach to a card that exists.** `minions edit <card> --related <cards>` and `--from <cards>` add links. `--ref` adds to the references the card has, `--unref` takes one away, and `--replace-ref` replaces the whole list. `--doc` replaces the card's document: start from `show <card> --doc`. `minions exhibit <card> <file> --caption "…"` attaches a file. A worker reads a card that is in Doing, so file a new card with `--related` and leave that one as it is.

@@ -27,13 +27,13 @@ test('a card cannot be added to a closed tag, or to one under it: the add is ref
   const direct = e.run(['add', 'b', '--c', '[see] ok', '--tag', 'release:0.2', '--words', 'w']);
   assert.equal(direct.code, 1, direct.all);
   assert.match(direct.err, /the tag release:0\.2 is closed: a card cannot be filed into it, since the rules of release:0\.2 have ended; nothing is recorded/);
-  assert.match(direct.err, /do: .* tag release:0\.2 --reopen --words "<the owner's exact words>", then run the command again/);
+  assert.match(direct.err, /do: .* tag release:0\.2 --reopen, then run the command again/);
   const under = e.run(['add', 'c', '--c', '[see] ok', '--tag', 'feature:x', '--words', 'w']);
   assert.equal(under.code, 1, under.all);
   assert.match(under.err, /the tag feature:x stands under release:0\.2, which is closed: a card cannot be filed under it, since the rules of release:0\.2 have ended; nothing is recorded/);
   const agent = e.run(['add', 'd', '--c', '[see] ok', '--tag', 'release:0.2']);
   assert.equal(agent.code, 1, agent.all);
-  assert.match(agent.err, /ask the owner whether to reopen release:0\.2; if he does, .* tag release:0\.2 --reopen/);
+  assert.match(agent.err, /do: .* tag release:0\.2 --reopen, then run the command again/);
   assert.equal(count(e), before);
   e.ok(['tag', 'release:0.2', '--reopen', '--words', 'again']);
   e.ok(['add', 'b', '--c', '[see] ok', '--tag', 'release:0.2', '--words', 'w']);
@@ -50,7 +50,7 @@ test('a tag with an unfinished card cannot be put under a closed tag, or under o
   const direct = e.run(['tag', 'feature:x', '--parent', 'release:0.2', '--words', 'w']);
   assert.equal(direct.code, 1, direct.all);
   assert.match(direct.err, /the tag release:0\.2 is closed, so feature:x with 1 unfinished card cannot be put under it, since the rules of release:0\.2 have ended; nothing is recorded/);
-  assert.match(direct.err, /do: .* tag release:0\.2 --reopen --words "<the owner's exact words>", then run the command again/);
+  assert.match(direct.err, /do: .* tag release:0\.2 --reopen, then run the command again/);
   const under = e.run(['tag', 'feature:x', '--parent', 'feature:z', '--words', 'w']);
   assert.equal(under.code, 1, under.all);
   assert.match(under.err, /the tag feature:z stands under release:0\.2, which is closed, so feature:x with 1 unfinished card cannot be put under it, since the rules of release:0\.2 have ended; nothing is recorded/);

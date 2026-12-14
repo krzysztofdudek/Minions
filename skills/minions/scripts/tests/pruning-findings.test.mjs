@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, commitFile, codeOf, probeScript } from './helpers.mjs';
+import { withEnv, commitFile, codeOf, probeScript, olderRecordCard } from './helpers.mjs';
 
 const PLAIN = 'Invoices would show a wrong total, so a customer pays too much.';
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -31,8 +31,11 @@ const knocks = (e) => e.json(['show', 'X1']).knocks;
 // a proposal stands under requirement 1, then the owner prunes the branch; a review, a worker and a second review knock on it after
 function knockedThreeWays(e) {
   const d = landedUnderRequirement(e);
-  inbox(e, 'V1', { covered: 'all', findings: [finding({ title: 'invoices could be sent by post', beyond: true, kind: 'requirement' })] });
-  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(d)]), /^3 proposed as a requirement under requirement 1/m);
+  inbox(e, 'V1', { covered: 'all', findings: [] });
+  e.ok(['verdict', 'V1', '--code', codeOf(d)]);
+  e.ok(['add', '--tag', 'feature:work', 'invoices could be sent by post', '--kind', 'requirement', '--from', '1', '--plain', PLAIN, '--c', '[see] every line is counted']);
+  olderRecordCard(e, 3, { by: 'r1', from: e.events().find((x) => x.do === 'review.open').id, beyond: true, finding: true });
+  assert.equal(e.json(['show', '3']).stage, 'proposed');
   e.ok(['add', '--tag', 'feature:work', 'credit notes', '--from', '1', '--c', '[see] a credit note lowers the total', '--area', 'b', '--words', 'w']);
   const out = e.ok(['dispatch', '4']);
   const wt = wtOf(out);

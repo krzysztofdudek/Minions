@@ -12,7 +12,7 @@ test('the skill tells the console to take in what the owner says in four open st
   for (const step of ['**Catch.**', '**Name.**', '**Place.**', '**Read back.**']) assert.ok(part.includes(step), step);
   for (const kind of ['a task', 'a defect', 'an idea', 'a rule', 'a correction', 'a register entry', 'a question, or thinking aloud']) assert.ok(part.includes(`| ${kind} |`), kind);
   for (const cmd of ['minions list tags', 'minions list areas', 'minions list decisions', 'minions filed']) assert.ok(part.includes(cmd), cmd);
-  assert.match(part, /A new tag is his decision/);
+  assert.match(part, /A new tag is yours too/);
   assert.match(part, /narrowest scope that fits/);
   assert.match(part, /it waits in Ideas, whatever words come with it/);
   assert.doesNotMatch(part, /put away at once/);

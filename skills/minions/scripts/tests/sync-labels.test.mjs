@@ -74,7 +74,7 @@ test('only the clone that drives a shared board gives card numbers: another file
   assert.match(one.ok(['sync']), /^sync: nothing new in the record · nothing new from origin · in step with origin$/m);
 }));
 
-test('when the machine that drove a shared board never syncs again, the owner takes the numbering over on the new one: its labels get numbers there and later cards are numbered at once', withEnv({ git: false }, (e) => {
+test('when the machine that drove a shared board never syncs again, the session that leads it takes the numbering over on the new one: its labels get numbers there and later cards are numbered at once', withEnv({ git: false }, (e) => {
   const w = world(e);
   const one = onMachine(e, w.one.m, 'Mac');
   const two = onMachine(e, w.two.m, 'Gaia');
@@ -85,11 +85,11 @@ test('when the machine that drove a shared board never syncs again, the owner ta
   two.ok(['runner', 'preset', 't3', '--words', 'w']);
   two.ok(['engine', 'on', '--words', 'drive it from gaia']);
   assert.match(two.ok(['add', 'filed after the move', '--c', '[run] there', '--area', 'b', '--words', 'w']), /gaia-1/);
-  assert.match(two.ok(['renumber']), /if it will not sync again, the owner takes the numbering here: minions renumber --take --words/);
+  assert.match(two.ok(['renumber']), /if it will not sync again, the session that leads the board takes the numbering here: minions renumber --take$/m);
 
-  assert.match(two.run(['renumber', '--take']).all, /taking the numbering is the owner's: it needs his exact words/);
+  assert.match(two.run(['renumber', '--take', '--by', 'agentA']).all, /taking the numbering is the console's: this call comes from agentA/);
   assert.match(one.run(['renumber', '--take', '--words', 'here']).all, /this clone gives the numbers already \(Mac\)/);
-  const took = two.ok(['renumber', '--take', '--words', 'the mac is gone, number here']);
+  const took = two.ok(['renumber', '--take']);
   assert.match(took, /^numbering taken by Gaia\b/m);
   assert.match(took, /^numbered: gaia-1 → 2$/m);
   assert.match(two.ok(['add', 'numbered at once', '--c', '[run] there', '--area', 'b', '--words', 'w']), /\b3\b/);

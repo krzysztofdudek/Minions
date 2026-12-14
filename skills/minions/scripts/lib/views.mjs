@@ -692,7 +692,7 @@ export function batchLine(ctx, x) {
   let state = x.state;
   if (x.state === 'back') state = `back: ${backReason(b, x)}`;
   if (x.state === 'reported') state = b.needsReview(x) ? 'reported, waits for a review' : `reported, ${heldText(ctx, x) ?? prText(b, x) ?? 'ready to land'}`;
-  if (x.state === 'landed') state = x.landed.result === 'show' ? `shown${x.landed.kept ? ` on the branch ${x.landed.kept}${x.sweep ? ' (removed)' : x.kept ? ' (kept by the owner)' : ''}` : ''}` : x.landed.result === 'record' ? 'recorded' : x.landed.result === 'report' ? 'finished by its report' : `landed at ${short(x.landed.commit)}${x.reverting ? `, its revert waits for its pull request on ${x.reverting.branch}` : ''}`;
+  if (x.state === 'landed') state = x.landed.result === 'show' ? `shown${x.landed.kept ? ` on the branch ${x.landed.kept}${x.sweep ? ' (removed)' : x.kept ? ` (kept by the ${x.kept.by === 'owner' ? 'owner' : 'lead'})` : ''}` : ''}` : x.landed.result === 'record' ? 'recorded' : x.landed.result === 'report' ? 'finished by its report' : `landed at ${short(x.landed.commit)}${x.reverting ? `, its revert waits for its pull request on ${x.reverting.branch}` : ''}`;
   if (x.state === 'open' && checkoutWait(x)) state = `open, ${checkoutWait(x)}`;
   return `B${x.no} ${state} · cards ${cards} · worker ${x.worker}${x.area ? ` · area ${x.area}` : ''}`;
 }
@@ -859,8 +859,8 @@ export function cmdShow(ctx) {
       for (const d of drift) out.push(`drift: ${d.question} → ${d.became}`);
       const judged = (ent.verdict?.flags ?? []).map((j, i) => {
         const call = [...b.leads.values()].find((l) => l.situation === 'doubt' && l.ref === ent.id && l.entry === i + 1);
-        const q = call?.outcome?.question ? b.questions.get(call.outcome.question) : null;
-        const became = j.clear ? `cleared, said: ${j.clear}` : `doubted: ${j.doubt} → ${q ? `asked the owner as ${b.label(q)}${q.answer ? `, answered: ${cut(q.answer.text, 80)}` : ', not answered yet'}` : call?.state === 'closed' ? `closed: ${call.note ?? ''}` : `waits for the lead (L${call?.no ?? '?'})`}`;
+        const q = call ? b.doubtQuestion(call) : null;
+        const became = j.clear ? `cleared, said: ${j.clear}` : `doubted: ${j.doubt} → ${q ? `asked the ${q.to === 'owner' ? 'owner' : 'lead'} as ${b.label(q)}${q.answer ? `, answered: ${cut(q.answer.text, 80)}` : ', not answered yet'}` : call?.state === 'closed' ? `closed: ${call.note ?? ''}` : `waits for the lead (L${call?.no ?? '?'})`}`;
         return { flag: b.label(j.ref), became };
       });
       for (const j of judged) out.push(`protection ${j.flag}: ${j.became}`);
@@ -1892,7 +1892,7 @@ export function cmdGate(ctx) {
 
 // his words release over every change partly landed as the gate shows it now, as one item; a card of one that lands after them holds the release again
 function releaseOver(ctx, tag) {
-  ctx.requireOwner('releasing over a change partly landed');
+  ctx.requireOwner('release', 'releasing over a change partly landed');
   const b = ctx.board();
   const tree = tag && b.tagSubtree(tag);
   const inScope = (c) => !tag || c.tags.some((t) => tree.has(t));

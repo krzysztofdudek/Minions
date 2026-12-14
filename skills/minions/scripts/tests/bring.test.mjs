@@ -207,10 +207,10 @@ test('bring: a debt review uses the caller\'s own checkout at the reviewed commi
   assert.ok(fs.existsSync(dir));
 }));
 
-test('bring: dispatch.bring is the owner\'s key and makes --bring the default', withEnv({}, (e) => {
+test('bring: dispatch.bring is a key of the console and makes --bring the default', withEnv({}, (e) => {
   setup(e);
   assert.equal(e.json(['config'])['dispatch.bring'], false);
-  assert.equal(e.run(['set', 'dispatch.bring', 'true']).code, 1);
+  assert.equal(e.run(['set', 'dispatch.bring', 'true', '--by', 'agentA']).code, 1);
   e.ok(['set', 'dispatch.bring', 'true', '--words', 'T3 makes the checkouts']);
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'and this', '--c', 'it works', '--words', 'w']);
@@ -377,7 +377,7 @@ test('bring: runner preset t3 writes the template with dispatch.bring on, no usa
   setup(e);
   assert.equal(PRESETS.t3.verified, true);
   assert.equal(PRESETS.t3.cmd, 'minions _t3-thread {repo} --provider {provider:claudeAgent} --model {model} --option {options} --worktree {ref} --title {title}');
-  assert.equal(e.run(['runner', 'preset', 't3']).code, 1);
+  assert.equal(e.run(['runner', 'preset', 't3', '--by', 'agentA']).code, 1);
   const out = e.ok(['runner', 'preset', 't3', '--words', 'T3 runs the agents']);
   assert.match(out, /runner t3 set for worker, reviewer, lead: .* · usage none · output t3-json · session remote · dispatch\.bring on$/m);
   const cfg = e.json(['config']);
@@ -389,7 +389,7 @@ test('bring: runner preset t3 writes the template with dispatch.bring on, no usa
   for (const role of ['worker', 'reviewer', 'lead']) assert.equal(get(`runner.${role}.session`), 'remote');
   assert.equal(PRESETS.t3.session, 'remote');
   assert.deepEqual(Object.keys(PRESETS), ['t3', 't3-workflow']);
-  assert.equal(e.run(['set', 'runner.worker.session', 'local']).code, 1);
+  assert.equal(e.run(['set', 'runner.worker.session', 'local', '--by', 'agentA']).code, 1);
   e.ok(['set', 'runner.reviewer.session', 'local', '--words', 'the reviewer runs here']);
   assert.equal(e.json(['config'])['runner.reviewer.session'], 'local');
   assert.equal(e.json(['config'])['runner.worker.session'], 'remote');

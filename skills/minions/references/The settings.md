@@ -4,7 +4,7 @@ A part of the Minions skill. `SKILL.md`, one folder up, is the core: its rules h
 
 ## The settings
 
-`minions config` prints every setting in force. `minions set <key> <value>` changes one, and `none` clears one that has no default. Every key needs the owner's words (`--words "<his words>"`) except the six free ones: `wip`, `batch.max`, `stale`, `pr.open`, `pr.visit`, `pr.visit.max`. When he asks for a change, show him the line you would run and use his words; never set a key of his to get past a refusal. A key the tool no longer has is refused with the reason.
+`minions config` prints every setting in force. `minions set <key> <value>` changes one, and `none` clears one that has no default. His words (`--words "<his words>"`) set `sync.push`, `engine.tags`, `deliver`, `merge.by` and every `push.`, `deliver.` and `merge.by.` key; the console sets every other key without them, and anyone sets the free ones: `wip`, `batch.max`, `stale`, `pr.open`, `pr.visit`, `pr.visit.max`, `product`. When he asks for a change of a key of his, show him the line you would run and use his words; never set a key of his to get past a refusal. A key the tool no longer has is refused with the reason.
 
 In the keys below, `<name>` is a check's name or the name `repo add` gave a repository, `<role>` is `worker`, `reviewer` or `lead`, `<class>` is `routine`, `standard` or `critical`, and `<difficulty>` is `mechanical`, `ordinary`, `hard` or `hardest`. Times are in minutes unless the line says seconds.
 
@@ -74,7 +74,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `pr.open` | `3` | With `deliver pr`, the most batches waiting for their pull request at once; while that many wait, the engine dispatches nothing new (a dispatch by hand does not hold to it) |
 | `pr.visit` | `30` | Minutes between two visits that look after one pull request |
 | `pr.visit.max` | `240` | The longest gap between visits to a pull request that waits on someone; the gap doubles from `pr.visit` while nothing changes |
-| `pr.status` | none; `init` sets the ready GitHub script on a GitHub board | A command of his that prints a pull request's state as one JSON object, `{"gates": "green\|red\|pending", "remarks": ["<address>", …], "mergeable": true\|false}`; it gets `MINIONS_PR_URL` (the recorded address), `MINIONS_PR_BRANCH` (the batch's branch) and `MINIONS_PR_BASE` (the branch it goes into) |
+| `pr.status` | none; `init` sets the ready GitHub script on a GitHub board | A command that prints a pull request's state as one JSON object, `{"gates": "green\|red\|pending", "remarks": ["<address>", …], "mergeable": true\|false}`; it gets `MINIONS_PR_URL` (the recorded address), `MINIONS_PR_BRANCH` (the batch's branch) and `MINIONS_PR_BASE` (the branch it goes into) |
 | `merge.by` | `owner` | Who merges the board's pull requests: `owner`, or `worker` (the batch's worker, through its visit, once the forge says it can) |
 | `merge.by.<name>` | `owner` | The same for the repository `<name>`; unset it is `owner`, not the board's `merge.by` (unlike `deliver.<name>` and `push.branch.<name>`, which fall back to their board key) |
 

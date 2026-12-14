@@ -47,10 +47,10 @@ test('a defect "from" a run the agent made of its own command is not work the ow
   assert.equal(e.json(['show', '1']).column, 'ideas');
 }));
 
-test('settings that take protections off guard need the owner\'s words', withEnv({ git: false }, (e) => {
+test('settings that take protections off guard are set by the console: no agent sets them', withEnv({ git: false }, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
   const loosen = [['land.probes', 'batch'], ['land.check', 'nothing'], ['checks.fast.retries', '50'], ['checkpoint.cards', '100000'], ['checkpoint.lines', '10000000']];
-  const passed = loosen.filter(([k, v]) => e.run(['set', k, v]).code === 0).map(([k, v]) => `${k} ${v}`);
+  const passed = loosen.filter(([k, v]) => e.run(['set', k, v, '--by', 'agentA']).code === 0).map(([k, v]) => `${k} ${v}`);
   assert.deepEqual(passed, []);
 }));
 
@@ -71,7 +71,7 @@ test('an agent closing an undeclared series does not end the owner\'s decision t
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['decide', 'do not touch the public API', '--scope', 'all', '--until', 'tag:v2', '--boundary', '--words', 'do not touch the public API until v2']);
   assert.match(e.ok(['next']), /D1 \(owner/);
-  e.run(['tag', 'v2', '--close']);
+  e.run(['tag', 'v2', '--close', '--by', 'agentA']);
   assert.match(e.ok(['next']), /D1 \(owner/);
 }));
 
@@ -79,7 +79,7 @@ test('an agent cannot reopen a closed declared series through --unpark', withEnv
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['tag', 'v1', '--title', 'Version one', '--c', '[owner] shipped', '--words', 'v1 is a series']);
   e.ok(['tag', 'v1', '--close', '--words', 'v1 is done']);
-  const r = e.run(['tag', 'v1', '--unpark']);
+  const r = e.run(['tag', 'v1', '--unpark', '--by', 'agentA']);
   assert.equal(r.code, 1, r.all);
 }));
 
@@ -108,7 +108,7 @@ test('an agent cannot bring a card the owner dropped back into Ready', withEnv({
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['add', 'dark mode', '--c', '[see] dark', '--words', 'add dark mode']);
   e.ok(['drop', '1', '--why', 'not now', '--words', 'drop dark mode, not now']);
-  e.run(['reopen', '1', '--why', 'I think it matters']);
+  e.run(['reopen', '1', '--why', 'I think it matters', '--by', 'agentA']);
   assert.notEqual(e.json(['show', '1']).column, 'ready');
 }));
 

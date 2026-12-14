@@ -50,8 +50,8 @@ test('an agent proposes a task for the owner with its plain line and what it is 
   e.ok(['add', 'call the bank', '--for', 'owner', '--plain', PLAIN, '--why', 'the account']);
   assert.equal(e.json(['show', '2']).column, 'owner');
   assert.match(e.ok(['owner']), /^- 2 ask legal \(proposed by lead\) {3}→ take it: minions accept 2 --words "…" · not yours: minions drop 2 --why "…" --words "…"\n {2}Only you reach production/m);
-  assert.match(e.run(['drop', '3', '--why', 'no']).err, /the owner's: it needs his exact words/);
-  e.ok(['drop', '3', '--why', 'no', '--words', 'not mine']);
+  e.ok(['drop', '3', '--why', 'no']);
+  assert.deepEqual([e.events().at(-1).by, e.events().at(-1).words], ['lead', undefined], 'the console drops a task it proposed without his words');
   e.ok(['accept', '2', '--words', 'I take it']);
   const t = e.json(['board']).own;
   assert.deepEqual(t.map((x) => [x.no, x.proposed, x.related]), [[2, false, [1]]]);
@@ -160,7 +160,7 @@ test('cards handed to another board keep for, needs, result and on, both ways; w
   }
 }));
 
-test('a reviewer\'s finding keeps for and needs and refuses a value a card would refuse; an agent changes what an accepted card needs only with the owner\'s words', withEnv({}, (e) => {
+test('a finding of a reviewer keeps for and needs and refuses a value a card would refuse; what an accepted card needs is changed by the console or the owner, never by an agent', withEnv({}, (e) => {
   e.ok(['init', 'g', '--check', 'fast=node -e 0', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['add', '--tag', 'feature:work', 'the import', '--c', '[see] ok', '--area', 'import', '--words', 'w']);
@@ -179,5 +179,7 @@ test('a reviewer\'s finding keeps for and needs and refuses a value a card would
   assert.match(e.ok(['show', '2']), /^needs: test-vm \(this machine cannot reach it\)$/m);
   assert.equal(e.json(['show', '3']).column, 'owner');
   e.ok(['add', '--tag', 'feature:work', 'another', '--c', '[see] ok', '--needs', 'vpn', '--words', 'w']);
-  assert.match(e.run(['edit', '4', '--needs', '']).err, /on an accepted card, changing what card 4 needs is the owner's/);
+  assert.match(e.run(['edit', '4', '--needs', '', '--by', 'agentA']).err, /on an accepted card, changing what card 4 needs is the console's: this call comes from agentA/);
+  e.ok(['edit', '4', '--needs', '']);
+  assert.deepEqual([e.events().at(-1).by, e.events().at(-1).words], ['lead', undefined]);
 }));

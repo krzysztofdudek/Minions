@@ -97,9 +97,9 @@ test("agents' rulings are in no digest; list decisions and the page keep them, a
   assert.deepEqual(e.json(['board']).decided.map((d) => [d.label, d.by]), [['D1', 'lead']]);
   e.ok(['dispatch', '3']);
   assert.match(e.ok(['brief', 'B1']), /D1 \(lead\) \[card 1\]: dates stay as written/);
-  const refused = e.run(['overturn', 'D1', 'dates as ISO']);
+  const refused = e.run(['overturn', 'D1', 'dates as ISO', '--by', 'agentA']);
   assert.equal(refused.code, 1);
-  assert.match(refused.all, /overturning D1 is the owner's: it needs his exact words/);
+  assert.match(refused.all, /overturning D1 is the console's: this call comes from agentA, not the session that leads the board; nothing is recorded/);
   const out = e.ok(['overturn', 'D1', 'dates are written as ISO', '--words', 'no, use ISO dates']);
   assert.match(out, /^D1 overturned: D3 in its place, reaches every brief holding card 1 or a card that came from it$/m);
   const brief = e.ok(['brief', 'B1']);

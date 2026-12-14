@@ -655,7 +655,8 @@ function foundEntries(ctx, found, batch) {
       const missing = checkMissing(criteria, ctx.board().config.landCheck(), { probe: f.probe, probeCounts: !proposal });
       if (missing) refuse(`${at} ("${cut(f.title, 50)}") ${missing}`);
     }
-    return { ...f, tags, criteria, linkFix, refs, requirement, addsTo, breaks: named.breaks ?? null, beyond: !!named.beyond, argues: named.argues ?? null, stops: named.stops ?? null, pruned: under.pruning?.id ?? null };
+    // an agent files no requirement: an entry that names the kind is a task or a defect on the list of findings
+    return { ...f, kind: f.kind === 'requirement' ? undefined : f.kind, tags, criteria, linkFix, refs, requirement, addsTo, breaks: named.breaks ?? null, beyond: !!named.beyond, argues: named.argues ?? null, stops: named.stops ?? null, pruned: under.pruning?.id ?? null };
   });
 }
 
@@ -856,19 +857,7 @@ function reportBatch(ctx, batch, data) {
     if (plain.length) lines.push(`added to ${plain.map((f) => `${f.addsTo.no}: ${cut(f.title, 60)}`).join(' · ')}`);
     for (const f of back) lines.push(...proposalLines(ctx.board(), ctx.board().cards.get(f.addsTo.id), { again: true }));
   }
-  const offered = found.filter((f) => !f.addsTo && proposes(f) && f.kind === 'requirement');
-  if (offered.length) {
-    const scope = b.cardsOf(batch.cards);
-    const res = fileCards(ctx, offered.map((f) => ({
-      title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: false, probe: null, class: null, kind: 'requirement', difficulty: f.difficulty ?? null,
-      area: null, tags: b.findingTagsOf(f.tags), refs: f.refs, for: null, needs: [], result: null, on: null, after: [], caused_by: [],
-      from: [`B${batch.no}`, ...new Set([...linkTokens(f.from), ...branchOf(b, f, scope).map((id) => String(b.cards.get(id).no))])], related: f.related ?? [], linkFix: f.linkFix, doc: f.doc ?? null,
-      repo: batch.repo ?? null, top: false, done: false, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined, finding: true,
-    })), { silent: true });
-    for (const r of res) lines.push(...proposalLines(ctx.board(), r.card));
-    sifting.push(...res.map((r, i) => ({ card: r.card.id, finding: offered[i] })));
-  }
-  const filed = found.filter((f) => !f.addsTo && !offered.includes(f));
+  const filed = found.filter((f) => !f.addsTo);
   if (filed.length) {
     // a finding beyond or against what is written is a task that waits for a yes: it hangs where a proposal would, and carries no probe, which would take it in
     const inputs = filed.map((f) => ({

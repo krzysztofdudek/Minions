@@ -298,7 +298,8 @@ export function settleSituation(ctx, lead) {
   if (!t) return { cards, gone: true, text: `What this call was raised for no longer waits on the board.`, moves: [`close the call: ${ctx.cmd(`lead L${lead.no} --note "it no longer waits"`)}`] };
   const plainOf = (c) => `${c.no} ${c.title}${holdsRelease(b, c) ? ` (a confirmed blocker of ${b.label(c.from)}: it holds the release)` : ''}${c.plain ? `: ${c.plain.replace(/[.!?]+$/, '')}` : ''}`;
   const heard = t.answer ? ` The owner answered Q${t.answer.no} about it: "${cut(t.answer.answer.text, 300)}"; act on what he said.` : '';
-  const ask = (waits) => `write it up for the owner, one question in the five parts: ${askLine(ctx, waits)}`;
+  const ask = (waits) => `ask the lead, who asks the owner when it is his, one question in the five parts: ${askLine(ctx, waits)}`;
+  const waitsForLead = ctx.cmd(`lead L${lead.no} --waits --note "<what the owner is to answer, and what he looks at>"`);
   const list = cards.map((c) => c.no).join(',');
   if (t.kind === 'tick') {
     const c = t.cards[0];
@@ -310,7 +311,7 @@ export function settleSituation(ctx, lead) {
       text: `${c ? `Card ${c.no} (${c.title}) is done` : `The tag ${t.tag} is open`}, and ${plural(t.pending.length, 'criterion', 'criteria')} of the owner wait${t.pending.length > 1 ? '' : 's'} for his tick: ${what}.${shows}${heard}`,
       moves: [
         ...filed,
-        `write it up for the owner, one question in the five parts: ${tickAsk(ctx, t, ' --look <card>/<exhibit>')}, with what he looks at and where`,
+        `the tick is the owner's, and the lead puts it to him: ${waitsForLead}`,
       ],
     };
   }
@@ -344,7 +345,7 @@ export function settleSituation(ctx, lead) {
         `send ${several ? 'them' : 'it'} back to ideas: ${ctx.cmd(`consider ${list} --back`)}`,
         `put away or drop what the analysis rules out: ${ctx.cmd(`defer <cards> --why "…" --line "…"`)}, ${ctx.cmd(`drop <cards> --why "…" --line "…"`)}`,
         ...(commissioned.length ? [`${commissioned.map((c) => c.no).join(' ')} ${commissioned.length > 1 ? 'are' : 'is'} about work he commissioned: take ${commissioned.length > 1 ? 'them' : 'it'} into Ready: ${ctx.cmd(`accept ${commissioned.map((c) => c.no).join(' ')} --note "…" --line "…"`)}`] : []),
-        ...(his.length ? [`letting ${his.map((c) => c.no).join(' ')} into Ready is the owner's: ${ask(`--nothing-waits${t.tag ? ` --look plan:${t.tag}` : ''} --act "1 accept ${his.map((c) => c.no).join(' ')}"`)}`] : []),
+        ...(his.length ? [`letting ${his.map((c) => c.no).join(' ')} into Ready is the owner's, and the lead puts it to him: ${waitsForLead}`] : []),
         `--line is one plain sentence for his daily line of what was taken, put away and dropped, in the language he writes in: what you did with the card and why`,
       ],
     };
@@ -357,7 +358,7 @@ export function settleSituation(ctx, lead) {
       text: `Batch B${x.no} (cards ${cards.map((c) => c.no).join(' ')}) came back for conflict markers in ${x.lastBack.detail}. No worker starts on it until someone says whether they are meant to be there.${heard}`,
       moves: [
         `read them on its branch ${x.branch ?? ''}: when they are leftovers, ${out.kind === 'takeover' ? 'a fresh worker takes it over' : 'no takeover is left: cancel it'}: ${ctx.cmd(out.args)}`,
-        `letting them land as they are is the owner's (${ctx.cmd(`fine B${x.no} --words "…"`)}): ${ask(`--blocks ${list}`)}`,
+        `letting them land as they are is the lead's (${ctx.cmd(`fine B${x.no}`)}): ${waitsForLead}`,
       ],
     };
   }

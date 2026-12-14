@@ -100,7 +100,7 @@ function pruningsNamed(ctx, labels) {
 
 // One sentence of the owner puts a whole set of proposed prunings in force: one act in the record, naming every pruning it covered.
 function putInForce(ctx, list, group) {
-  ctx.requireOwner(list.length > 1 ? `putting ${list.map((p) => `X${p.no}`).join(' ')} in force` : `putting X${list[0].no} in force`);
+  ctx.requireOwner('prune', list.length > 1 ? `putting ${list.map((p) => `X${p.no}`).join(' ')} in force` : `putting X${list[0].no} in force`);
   ctx.append([list.length > 1 || group ? { do: 'prune.accept', prunings: list.map((p) => p.id), group: group ?? undefined } : { do: 'prune.accept', pruning: list[0].id }]);
   const b = ctx.board();
   if (list.length > 1 || group) ctx.out(`in force as one act of yours, ${plural(list.length, 'pruning')}${group ? ` of the group ${group}` : ''}: ${list.map((p) => `X${p.no}`).join(' ')}`);
@@ -120,7 +120,7 @@ function dropProposal(ctx, rest) {
   if (p.dropped) throw new Refusal(`X${p.no} is dropped already, by ${p.dropped.by} on ${localDay(p.dropped.at)}; ${NONE}`, ctx.cmd(`show X${p.no}`));
   if (p.lifted) throw new Refusal(`X${p.no} is lifted, not a proposal: there is nothing to drop; ${NONE}`, ctx.cmd(`show X${p.no}`));
   if (!p.proposed) throw new Refusal(`X${p.no} is in force, not a proposal: only the owner's words lift it (${ctx.cmd(`prune lift X${p.no} --words "…"`)}); ${NONE}`, ctx.cmd(`show X${p.no}`));
-  if (!ctx.isOwner) throw new Refusal(`dropping X${p.no}, proposed by ${p.by}, is the owner's call: it needs his exact words; ${NONE}`, ctx.retry('--words "<the owner\'s exact words>"'));
+  ctx.requireConsole(`dropping X${p.no}, proposed by ${p.by},`);
   ctx.append([{ do: 'prune.drop', pruning: p.id, why }]);
   ctx.out(`X${p.no} dropped: nothing is pruned by it, and the lines quoted onto it hold nothing now`);
 }
@@ -154,7 +154,7 @@ function lift(ctx, rest) {
     proposeChange(ctx, { what: 'lift', on: p.id, argv: replayArgv(ctx), owner: true, summary: `lift X${p.no}, so that "${cut(p.what, 80)}" is no longer out of ${branchText(ctx.board(), p.on)}` });
     return;
   }
-  ctx.requireOwner(`lifting X${p.no}`);
+  ctx.requireOwner('lift', `lifting X${p.no}`);
   const b = ctx.board();
   if (p.lifted) throw new Refusal(`X${p.no} is lifted already, by ${p.lifted.by} on ${localDay(p.lifted.at)}; ${NONE}`, ctx.cmd(`show X${p.no}`));
   const why = String(ctx.args.get('why') ?? '').trim() || undefined;
@@ -184,7 +184,7 @@ export function cmdBranch(ctx) {
     return;
   }
   if (!SETTINGS[setting]) throw new UsageError(`a branch is written, decide or ask, got ${setting}`, ctx.cmd(`branch ${first} <written|decide|ask> --words "…"`));
-  ctx.requireOwner('the setting of a branch');
+  ctx.requireOwner('promise', 'the setting of a branch');
   ctx.append([{ do: 'branch.set', on, setting }]);
   ctx.out(`${branchText(b, on)} is set: ${SETTINGS[setting]}; it holds for everything under it that sets nothing nearer`);
 }

@@ -14,7 +14,7 @@ Every command of the tool, each with whose act it is, what it does, its usage an
 - **worker**, **reviewer**, **lead**, **visit**: the agent raised for that job, as its brief says; **raised agent**: any of them.
 - **anyone but the card's author**: neither the worker of its batch nor whoever declared it done. **whoever has access**: whoever can make the change in the outside system. **the platform**: the agent platform itself, never you.
 
-**Flags every command takes.** `--root <dir>`: the board's folder, when you run from elsewhere. `--record <id>`: the board by its id, which the engine writes into an agent's prompt in place of `--root` when the board's path holds a character a prompt cannot carry; pass it on as the prompt gives it, never write one yourself. `--by <name>`: the name what you record carries (a session beside the board). `--json`: what it prints, as JSON. `--words "…"`: the owner's exact words, for an act of his.
+**Flags every command takes.** `--root <dir>`: the board's folder, when you run from elsewhere. `--record <id>`: the board by its id, which the engine writes into an agent's prompt in place of `--root` when the board's path holds a character a prompt cannot carry; pass it on as the prompt gives it, never write one yourself. `--by <name>`: the name what you record carries (a session beside the board). `--json`: what it prints, as JSON. `--words "…"`: the owner's exact words, for an act of his. `--said <time>`: the moment he said them, as you read it where he said them (`2026-12-15T09:30Z`); his words sign acts for one hour from their first use, so a short answer he gives again later (`Tak`, `Ok`) carries the moment of that new answer, and an old quote of his signs nothing new.
 
 **Labels.** A card is its number (`12`); a list is `12,14` or `12-15`. Other things are a letter and a number: batch `B3`, review `V2`, lead call `L4`, question `Q7`, decision `D5`, probe `P9`, agent `A6`, run `R12`, change `C1`, pruning `X2`, duty `O3`. A tag is its name (`release:0.5.0`), or `tag:<name>` where it could be read as a label.
 
@@ -247,7 +247,7 @@ minions add -
 - `--repo <name>`: the repository the card works in, as named with `repo add`; the default is the record's own.
 - `--ref <system>:<key>`: an outside thing the card is about, such as `jira:ABC-12`; once for each.
 - `--out <system>:<key>`: of several references, the one the card goes out under.
-- `--words "…"`: the owner's exact words, for an act of his. With them `add` files the card and accepts it in one step, and refuses what `accept` refuses (a card with no agreed requirement behind it, a defect that names no criterion or whose probe passes already). An idea is the exception: it waits in Ideas whatever the words, and only `accept` takes it into Ready.
+- `--words "…"`: the owner's exact words, for an act of his. `--said <time>`: the moment he said them, as you read it where he said them (`2026-12-15T09:30Z`); his words sign acts for one hour from their first use, so a short answer he gives again later (`Tak`, `Ok`) carries the moment of that new answer, and an old quote of his signs nothing new. With them `add` files the card and accepts it in one step, and refuses what `accept` refuses (a card with no agreed requirement behind it, a defect that names no criterion or whose probe passes already). An idea is the exception: it waits in Ideas whatever the words, and only `accept` takes it into Ready.
 - `--for owner`: the card is the owner's own task, which nobody is sent to. Without his words it is a proposal that needs its plain line and what it is about (a why, a link or a reference).
 - `--needs <name>`: what a machine must reach to work the card, such as a test environment (see `reach`); once for each.
 - `--result merge|show|record`: where the result goes. `merge` (the default) lands the work on the target. `show` keeps the work on a branch to look at and merges nothing. `record` records only what the report hands in (a document, an exhibit, found cards).
@@ -281,12 +281,12 @@ Console, or a session beside the board. Changes a card. It takes the flags of `a
 - `--with <cards>`: on a requirement, files the change of its text given in the same edit (`--title`, `--plain`, the criteria or `--doc`, nothing else) as a change that travels with those cards (Changing what is agreed, in Keeping the requirements). With no text it puts the cards into the change on its way and opens its cutting again.
 - `--onto C<n>`: with `--with` or `--in`, writes the change onto the text that the change `C<n>`, on its way to the same requirement, leaves; when it is needed and what happens if `C<n>` drops: Changing what is agreed, in [Keeping the requirements](<Keeping the requirements.md>).
 - `--after none`: takes every wait off the card.
-- `--for agents`: hands an owner's task that an agent filed back to the agents, while nobody has taken it. Without his words only the agent that filed it may, and only while the card is not accepted; on an accepted card it needs his words.
+- `--for agents`: hands an owner's task that an agent filed back to the agents, while nobody has taken it. Without his words only the agent that filed it may, and only while the card is not accepted; on an accepted card it is the console's.
 - `--plain "…"`: anyone may set the plain line alone on an existing card.
 
 #### `accept`
 
-His words. Takes cards into Ready as one act of the owner, however many cards the call names; a requirement goes to agreed instead of Ready. Run it with `--words "<his exact words>"`. The lead may accept an idea about work the owner commissioned, with `--note` and `--line` instead of words. In a branch he set to `decide`, the console or a session beside the board may agree a requirement without words, in the cases Agreed, in [Keeping the requirements](<Keeping the requirements.md>), names. A worker or reviewer only proposes and is refused. `accept` on a requirement changed since agreed agrees it again. A refusal names its cause and the move: words missing (quote him, or ask him with `--blocks`), a card with no criterion or probe (shape it with `edit`), a card filed without his words that has no plain line (`edit <card> --plain`).
+His words for an idea of a new feature, a finding an agent filed and a requirement; the console accepts any other card without them. Takes cards into Ready as one act, however many cards the call names; a requirement goes to agreed instead of Ready. Run his with `--words "<his exact words>"`. The lead may accept an idea about work the owner commissioned, with `--note` and `--line` instead of words. In a branch he set to `decide`, the console or a session beside the board may agree a requirement without words, in the cases Agreed, in [Keeping the requirements](<Keeping the requirements.md>), names. A worker or reviewer only proposes and is refused. `accept` on a requirement changed since agreed agrees it again. A refusal names its cause and the move: words missing (quote him, or ask him with `--blocks`), a card with no criterion or probe (shape it with `edit`), a card filed without his words that has no plain line (`edit <card> --plain`).
 
 `minions accept <cards|all> [--select "<selector>"] --words "…"`
 
@@ -308,7 +308,7 @@ Console, or a session beside the board. Takes an idea or a card in Ready into an
 - `--note "…"`: says why it is taken in; `show` prints it.
 - `--back`: returns the card where it was: an idea to ideas, a card taken out of Ready to Ready. Needs no words of his.
 
-<a id="who-puts-a-card-away"></a>**Who puts a card away or brings it back** (`defer`, `drop`, `reopen`, `mark`). The console, alone, for a card in consideration and an idea without a plain line (an idea about work he commissioned is the lead's). His words for an accepted card or his own task, also to reopen it; without them the tool refuses and offers the question that keeps it out of work. An idea with a plain line that is not about work he commissioned is his to decide too: the tool does not refuse it, but leave it to him. With his words `--why` is not needed. The lead may put away or drop a defect that no command can show, and must give `--why`. A card in an open batch is refused until `cancel`.
+<a id="who-puts-a-card-away"></a>**Who puts a card away or brings it back** (`defer`, `drop`, `reopen`, `mark`). The console, alone, for a card in consideration and an idea without a plain line (an idea about work he commissioned is the lead's). The console, without his words, for an accepted card or his own task too, also to reopen it; no agent does. An idea with a plain line that is not about work he commissioned is his to decide too: the tool does not refuse it, but leave it to him. With his words `--why` is not needed. The lead may put away or drop a defect that no command can show, and must give `--why`. A card in an open batch is refused until `cancel`.
 
 #### `defer`
 
@@ -369,7 +369,7 @@ Console. Moves a card in the whole order, which the engine works from the top. T
 
 #### `tag`
 
-His words; the reading forms need none. Gives a tag a title and criteria, sets its parent, and closes, reopens or puts away the whole tag. A new tag is his too. Run it with `--words "<his exact words>"`. Alone it lists the tags that have a title, criteria or a state; with only a tag it prints what `show <tag>` prints.
+Console; the reading forms are anyone's. Gives a tag a title and criteria, sets its parent, and closes, reopens or puts away the whole tag. A new tag is the console's too: it starts with the first card that carries it. Alone it lists the tags that have a title, criteria or a state; with only a tag it prints what `show <tag>` prints.
 
 `minions tag [<tag>] [--title "…"] [--c "<criterion>"]… [--parent <tag>|--unparent] [--close|--reopen|--park [--why "…"]|--unpark] [--words "…"]`
 
@@ -384,7 +384,7 @@ His words; the reading forms need none. Gives a tag a title and criteria, sets i
 
 #### `probe`
 
-Console; `retire` without `--decision` takes the owner's words, while `retire --decision` and `restore` rest on a decision in force. Attaches a probe to a card: a command that exits 1 while the defect exists, or tests that prove one `[run]` criterion of a requirement. A probe that exits with another code is refused: fix the command until it exits 1 on the defect, then attach it again.
+Console; `retire --decision` and `restore` rest on a decision in force. Attaches a probe to a card: a command that exits 1 while the defect exists, or tests that prove one `[run]` criterion of a requirement. A probe that exits with another code is refused: fix the command until it exits 1 on the defect, then attach it again.
 
 ```
 minions probe <card> "<command>" [--at <commit>]
@@ -548,7 +548,7 @@ Console. Says what this machine reaches, such as a test environment, for cards f
 
 #### `decide`
 
-Console, or a session beside the board; his words for `--accepts`, for `--boundary` and for replacing a decision of his or holding over one (`--replaces`, `--over`; `--words "<his exact words>"`). Records a rule and says whom it reaches. On a card that a lead call holds, whose question someone else answered after the call opened, it first names that answer and its decision. Every decision needs at least one `--scope`; without one the call is refused, names the scopes to choose from, and records nothing.
+Console, or a session beside the board, without his words, also for `--accepts`, `--boundary`, `--replaces` and `--over`. A lead call rules only on its own cards (`--scope card:<its cards>`) and replaces or holds over no rule of the lead or the owner. Records a rule and says whom it reaches. On a card that a lead call holds, whose question someone else answered after the call opened, it first names that answer and its decision. Every decision needs at least one `--scope`; without one the call is refused, names the scopes to choose from, and records nothing.
 
 `minions decide "<text>" --scope <s>… [--replaces <D>] [--over <D>] [--accepts "<selector>"] [--until <card, tag or date>] [--boundary] [--in C<n>]`
 
@@ -569,7 +569,7 @@ Console, or a session beside the board; his words for `--accepts`, for `--bounda
 
 #### `narrow`
 
-Console, or any agent, without his words, on a rule in force that is not a boundary; a boundary waits for his yes. Makes a rule reach less, never more. The rule keeps its number and text, and work built under it is kept. On a rule with requirements under its tags or cards, a narrowing without his words is filed as a change that waits for him.
+Console, or any agent, without his words, on a rule in force that is not a boundary; a boundary is the console's, and a lead call narrows no rule of the lead or the owner. Makes a rule reach less, never more. The rule keeps its number and text, and work built under it is kept. On a rule with requirements under its tags or cards, a narrowing without his words is filed as a change that waits for him.
 
 ```
 minions narrow <D> --scope <s>… [--in C<n>]
@@ -582,10 +582,10 @@ minions narrow <D> --back
 
 #### `overturn`
 
-His words (`--words "<his exact words>"`). Ends a decision and records his ruling in its place, with the same scope. Use it when he says a rule no longer holds. Without a second argument, the new text is `D<n> no longer holds: <its text>`.
+Console; a lead call overturns only a ruling of its own. Ends a decision and records the ruling in its place, with the same scope. Use it when he says a rule no longer holds. Without a second argument, the new text is `D<n> no longer holds: <its text>`.
 
 ```
-minions overturn <D> --words "…" ["<what holds instead>"]
+minions overturn <D> ["<what holds instead>"]
 minions overturn <D> --in C<n> ["<what holds instead>"]
 ```
 
@@ -634,9 +634,9 @@ minions answer <Q> --take-back --note "…"
 
 - `--pick <n>`: his pick of option `<n>`. The text may then be left out and is the option's choice. If that option carries an act, the tool does the act with his words and says what it did and what it could not do; a refused act leaves the answer recorded: settle what the refusal names, then run `answer <Q> --pick <n> --words "…"` again with the same words, or run the act itself with them.
 - `--who "<who gave it>"`: who answered a question to someone outside. It is required there and refused elsewhere.
-- `--scope <s>`: whom the recorded decision reaches, written as in `decide`.
+- `--scope <s>`: whom the recorded decision reaches, written as in `decide`. From a lead call it reaches only the call's own cards, as `decide` does there; a wider one is refused with nothing recorded.
 - `--about`, `--decided`, `--means`: the write-up for him, required when the lead or another agent settles in his place a question to the lead that the decision model read as his. Each part is one to three sentences. Refused on his own answer.
-- `<Q> "asked the owner: Q<m>"`: the literal text `asked the owner:` and the number of an open question to him, such as `answer Q7 "asked the owner: Q9"`. On a question to the lead it passes the matter to him: no decision is recorded, and the cards wait on `Q<m>`. Ask him first with `ask … --blocks <cards>`.
+- `<Q> "asked the owner: Q<m>"`: the literal text `asked the owner:` and the number of an open question to him, such as `answer Q7 "asked the owner: Q9"`. On a question to the lead it passes the matter to him: no decision is recorded, and the cards wait on `Q<m>`. Ask him first with `ask … --blocks <cards>`. On the question of a lead call on a doubted change to what protects, `Q<m>` carries the option that files the restoring card (`--act "<n> restore <label>"`), and his answer to it settles the flag.
 - `<Q> --pick <n>|none --words "…"`: on a question already answered whose answer left an act open (the tool said so when it recorded it), does the act of option `<n>`, or records that none is done. On an open question `--pick <n>` is the answer itself.
 - `--read keeps|against --note "…"`: reads an answer the tool could not compare with the question's default, such as one in another language. `keeps` sends nothing back. `against` prints the line to file what must be undone and holds the batches built under the default. The lead, or his words; never a worker or a reviewer. An answer already read is refused.
 - `--take-back --note "…"` (`--note` says why): the lead alone, on a question it asked him about a defect no command shows. Closes it without his answer and records no decision. Any other question is refused.
@@ -725,7 +725,7 @@ minions prune <card or tag> "<what is out>" [--branch] --why "…" [--group <nam
 minions prune <card or tag> "<what is out>" [--branch] --why "…" [--until <a date, a card, a tag or words>] --in C<n>
 minions prune <X>… --words "…"
 minions prune --group <name> --words "…"
-minions prune drop <X> --why "…" --words "…"
+minions prune drop <X> --why "…" [--words "…"]
 minions prune lift <X> [--why "…"] --words "…"
 ```
 
@@ -739,7 +739,7 @@ minions prune lift <X> [--why "…"] --words "…"
 - `--in C<n>` on the filing form: files the pruning as a part of the change `C<n>` on its way. It prunes nothing until that change comes into force, and it is never put in force alone: `prune <X> --words "…"` is refused for it. Dropping the change drops it.
 - `prune <X>… --words "…"`: puts the named proposals in force as one act of his. Nothing else may be put in the call.
 - `prune --group <name> --words "…"`: puts every proposal of the group in force as one act. It is refused for an empty group or an unknown name.
-- `prune drop <X> --why "…" --words "…"`: drops a proposal. It always takes his words, also when the one who proposed it drops it.
+- `prune drop <X> --why "…" [--words "…"]`: drops a proposal. Console: the session that leads the board drops it without his words, his words drop it from anyone, and an agent or its own proposer without them is refused.
 - `prune lift <X> [--why "…"] --words "…"`: lifts a pruning in force. His words only. Without his words a lift is a change that waits for him, or is refused when nothing stands under the branch.
 
 #### `branch`
@@ -997,9 +997,9 @@ His words. Rewrites the target's commits that no remote holds yet, made since th
 
 #### `keep`
 
-His words. Keeps the branch of a finished batch that the tool would otherwise remove, such as the branch of a show (a card filed with `--result show`) after its cards are done or dropped. Use it when he wants that branch kept to look at or build on.
+Console. Keeps the branch of a finished batch that the tool would otherwise remove, such as the branch of a show (a card filed with `--result show`) after its cards are done or dropped. Use it when he wants that branch kept to look at or build on.
 
-`minions keep <B> --words "…"`
+`minions keep <B>`
 
 - `<B>`: the batch whose branch is kept.
 
@@ -1073,7 +1073,7 @@ The outcomes:
 - `approve`: a batch review with no confirmed finding. The answer starts `V2 approve: B3`. The batch lands now if `land.auto` is on. If the landing is refused, the verdict stands, the exit is 0 and the answer says `B3 approved, not landed: …` with the next move.
 - `findings`: a debt review. Nothing goes back, and the covered batches leave the debt.
 
-Every finding that is not a confirmed blocker of a batch and adds to no card becomes a card, and that card is a finding: it waits in Ideas, with no release or engine tag, on the list the owner reads at the release (`list findings`), a confirmed blocker of a debt review included, which holds there the release of the card it is about or breaks, and with neither named, of every card its review covered. It is a defect, or a task when it is `beyond` or `argues` (a proposed requirement when it names the kind `requirement`). Each finding that becomes a card carries a `[run]` or `[see]` line in `done`, or a probe when it names what it breaks; a verdict with one that does not is refused. Each `drift` entry goes to the lead, not the owner.
+Every finding that is not a confirmed blocker of a batch and adds to no card becomes a card, and that card is a finding: it waits in Ideas, with no release or engine tag, on the list the owner reads at the release (`list findings`), a confirmed blocker of a debt review included, which holds there the release of the card it is about or breaks, and with neither named, of every card its review covered. It is a defect, or a task when it is `beyond` or `argues`, also when it names the kind `requirement`: an agent files no requirement. Each finding that becomes a card carries a `[run]` or `[see]` line in `done`, or a probe when it names what it breaks; a verdict with one that does not is refused. Each `drift` entry goes to the lead, not the owner.
 
 #### `see`
 
@@ -1118,9 +1118,9 @@ His words. He says "not this": the card goes back to Ready at the top, and his w
 
 #### `fine`
 
-His words. He looked at a protection change and it is fine. The flag clears. On a batch that came back for conflict markers, the markers may land.
+Console. The protection change is fine. The flag clears. On a batch that came back for conflict markers, the markers may land.
 
-`minions fine <B|P> --words "…"`
+`minions fine <B|P>`
 
 - `<B|P>`: the batch whose protection change he looked at, or the probe that was retired or whose file was changed in place (repaired).
 
@@ -1198,19 +1198,19 @@ minions duty skip <n> --why "…"
 
 #### `engine`
 
-His words for `on`; console for `off`, with no words (so are `serve --stop` and `hub --stop`). Turns the engine on or off. Off starts nothing new and lets running agents finish. On is refused without a worker runner.
+Console, with no words, also `serve --stop` and `hub --stop`. Turns the engine on or off. Off starts nothing new and lets running agents finish. On is refused without a worker runner.
 
-`minions engine on|off [--words "…"]`
+`minions engine on|off`
 
 - `on`: turns it on. On a shared board it also moves the engine to this machine. On a board that traces its work, the first start marks the first day (The first day, in [Keeping the requirements](<Keeping the requirements.md>)) and says how many requirements are in force and how many are listed.
 - `off`: turns it off.
 
 #### `serve`
 
-Console; `--drive` his words. Serves the board page for this record and runs until stopped. A second `serve` for the same record prints the running URL. It starts no agent unless the engine is on or `--drive` is given.
+Console. Serves the board page for this record and runs until stopped. A second `serve` for the same record prints the running URL. It starts no agent unless the engine is on or `--drive` is given.
 
 ```
-minions serve [--port <n>] [--host <h>] [--allow-host <name>]… [--drive --words "…"]
+minions serve [--port <n>] [--host <h>] [--allow-host <name>]… [--drive]
 minions serve --stop | --status
 ```
 
@@ -1248,10 +1248,10 @@ minions hub key [--new | - | --drop]
 
 #### `runner`
 
-His words for `preset`. Chooses how the engine starts agents; Minions starts agents only through T3 Code.
+Console. Chooses how the engine starts agents; Minions starts agents only through T3 Code.
 
 ```
-minions runner preset <t3|t3-workflow> [--role <role>] --words "…"
+minions runner preset <t3|t3-workflow> [--role <role>]
 minions runner test <role>
 minions runner
 ```
@@ -1264,12 +1264,12 @@ minions runner
 
 #### `stop`
 
-His words. Stops one agent, or the whole board.
+Console. Stops one agent, or the whole board.
 
 ```
-minions stop <A> --words "…"
-minions stop [--soft] --words "…"
-minions stop --hard --words "…"
+minions stop <A>
+minions stop [--soft]
+minions stop --hard
 ```
 
 - `<A>`: stops that agent's processes. Its commits stay and its batch goes to its next attempt, which a new agent takes; unlike the board's stops, this spends the attempt.
@@ -1280,23 +1280,23 @@ An agent ended by the board's stop (`--soft` or `--hard`) uses up no attempt. Th
 
 #### `pause`
 
-His words. The board's hard stop; with `--soft`, the soft stop.
+Console. The board's hard stop; with `--soft`, the soft stop.
 
-`minions pause [--soft] --words "…"`
+`minions pause [--soft]`
 
 - `--soft`: the same as `stop --soft`. Without it, the same as `stop` with `--hard`: unlike `stop`, a bare `pause` is the hard stop.
 
 #### `start`
 
-His words. After a stop, each stopped agent goes on in its own T3 thread. A batch whose thread is gone gets a new agent, whose brief says where the last one stopped.
+Console. After a stop, each stopped agent goes on in its own T3 thread. A batch whose thread is gone gets a new agent, whose brief says where the last one stopped.
 
-`minions start --words "…"`
+`minions start`
 
 #### `resume`
 
-His words. The same as `start`.
+Console. The same as `start`.
 
-`minions resume --words "…"`
+`minions resume`
 
 #### `sync`
 
@@ -1383,7 +1383,7 @@ In a linked worktree whose main checkout holds a record, `init` is refused. Make
 
 #### `set`
 
-His words, except the free keys [The settings](<The settings.md>) names. Changes one setting; use it when he changes one, or for a free key when the work needs it. `minions config` lists every setting in force.
+His words for `sync.push`, `engine.tags`, `deliver`, `merge.by` and every `push.`, `deliver.` and `merge.by.` key; the console's for every other key, and the free keys [The settings](<The settings.md>) names are anyone's. Changes one setting; use it when he changes one, or for a free key when the work needs it. `minions config` lists every setting in force.
 
 `minions set <key> <value>`
 
@@ -1406,11 +1406,11 @@ An explicit `review.<class>` key overrides the preset.
 
 #### `renumber`
 
-Console; `--take` his words. Gives a duplicate number the next free one when two clones numbered things alike. It never renumbers a card.
+Console. Gives a duplicate number the next free one when two clones numbered things alike. It never renumbers a card.
 
 ```
 minions renumber
-minions renumber --take --words "…"
+minions renumber --take
 ```
 
 - No flags: renumbers what clashes.

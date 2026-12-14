@@ -1370,7 +1370,7 @@ export async function cmdEngineLoop(ctx) {
 }
 
 export function elsewhereText(machine) {
-  return `the engine of this shared board runs on ${machine}: this machine does not drive it; the owner's words move it here (engine on --words "…")`;
+  return `the engine of this shared board runs on ${machine}: this machine does not drive it; the session that leads the board moves it here (engine on)`;
 }
 
 export function serverRecord(ctx) {

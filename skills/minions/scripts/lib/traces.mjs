@@ -95,7 +95,7 @@ export function cmdScrub(ctx) {
   const b = ctx.board();
   const repo = ctx.args.get('repo') ?? null;
   const dry = ctx.args.bool('dry');
-  if (!dry) ctx.requireOwner('rewriting commits of a branch');
+  if (!dry) ctx.requireOwner('rewrite');
   const dir = ctx.repoDir(repo);
   const target = b.branchOf(repo);
   const ref = `refs/heads/${target}`;

@@ -7,10 +7,10 @@ function finished(b, c) {
   return !!(c.landed || c.done || c.mark) || ['done', 'delivered', 'dropped', 'parked'].includes(b.column(c));
 }
 
-// what a closed call named as holding its thing: an open question to someone else, or an open batch or card other than the thing itself
+// what a closed call named as holding its thing: an open question to someone else or one a call put to the lead, or an open batch or card other than the thing itself
 export function holds(b, ent, ids) {
   if (!ent || ids.includes(ent.id)) return false;
-  if (ent.kind_ === 'question') return !ent.answer && ent.to !== 'lead' && !b.takeable(ent);
+  if (ent.kind_ === 'question') return !ent.answer && (ent.to !== 'lead' || askedByCall(b, ent)) && !b.takeable(ent);
   if (ent.kind_ === 'batch') return b.openBatches().some((x) => x.id === ent.id);
   return ent.kind_ === 'card' && !finished(b, ent);
 }
@@ -75,9 +75,14 @@ export function answeredAs(b, q) {
   return [...b.decisions.values()].find((d) => d.answers === q.id) ?? null;
 }
 
+// a call that cannot decide asks the lead: the session that leads the board answers it, and no other call is raised on it
+export function askedByCall(b, q) {
+  return !!callOfMark(b, b.byId.get(q.id)?.agent);
+}
+
 export function stuckDue(b, q) {
   const calls = stuckCalls(b, q);
-  return q.to === 'lead' && stuckWaits(b, q) && !calls.some((l) => l.state === 'open' || b.questionsOpen().some((x) => x.lead === l.id)) && !stuckStale(b, q);
+  return q.to === 'lead' && !askedByCall(b, q) && stuckWaits(b, q) && !calls.some((l) => l.state === 'open' || b.questionsOpen().some((x) => x.lead === l.id)) && !stuckStale(b, q);
 }
 
 // a stuck question whose last call closed while it stayed open gets the next call only once something new came since that call's lead started

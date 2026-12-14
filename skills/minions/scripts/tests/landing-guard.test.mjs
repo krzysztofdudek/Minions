@@ -178,8 +178,8 @@ test('a batch is taken over at most takeovers times; the owner raises the settin
   const suggested = r.all.split('\n').find((l) => l.startsWith('try: minions ask '));
   assert.match(suggested, /^try: minions ask "Work came back after being handed to a new worker 2 times, the most allowed: [^"]+\?" --context "[^"]+ This is about: “menu”" --option "drop it => [^"]+" --option "allow more tries => [^"]+" --recommend 2 --because "[^"]+" --blocks 1$/);
   const args = [...suggested.slice('try: minions '.length).matchAll(/"((?:[^"\\]|\\.)*)"|(\S+)/g)].map((m) => (m[1] ?? m[2]).replace(/\\(.)/g, '$1'));
-  assert.match(e.ok(args, { env: { MINIONS_BY: 'w1' } }), /^Q1 asked to the owner: holds card 1$/m);
-  assert.equal(e.run(['set', 'takeovers', '3']).code, 1);
+  assert.match(e.ok(args), /^Q1 asked to the owner: holds card 1$/m);
+  assert.equal(e.run(['set', 'takeovers', '3', '--by', 'agentA']).code, 1);
   e.ok(['set', 'takeovers', '3', '--words', 'one more try']);
   assert.match(e.ok(['takeover', 'B1', '--why', 'three']), /^B1 taken over by /m);
 }));
@@ -451,7 +451,7 @@ test('conflict markers that are meant to be there are a protection change: the o
   const waiting = page();
   assert.equal(waiting.indicator.value, 1);
   assert.deepEqual(waiting.items.map((x) => [x.label, x.fine, x.files.map((f) => f.path)]), [['B1', false, ['fixtures/conflict.txt']]]);
-  assert.equal(e.run(['fine', 'B1']).code === 0, false);
+  assert.equal(e.run(['fine', 'B1', '--by', 'agentA']).code === 0, false);
   assert.match(e.ok(['fine', 'B1', '--words', 'the fixture needs its markers']), /^B1: the conflict markers in .* are fine; the next landing of B1 takes them as they are$/m);
   assert.match(e.ok(['health']), /^protection changes: 0/m);
   assert.match(e.ok(['show', 'B1']), /the owner let them land as they are/);

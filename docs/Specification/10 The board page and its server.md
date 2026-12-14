@@ -25,7 +25,7 @@ Nothing runs in the background unless someone starts `serve`.
 | `GET /exhibit/<card>/<file>` | an exhibit file; the JSON gives its address relative to the page, `exhibit/<card>/<file>` |
 | `POST /act` | the engine's switch, `{ "do": "engine", "on": true or false }`; the answer is `{ "ok": true, "said": "<the tool's answer line>" }` or `{ "ok": false, "said": "<refusal>" }`; any other act answers 404 |
 
-The page changes nothing on the board but the engine's switch (the owner's word of 2026-12-07): `engine` is recorded `by: "owner"`, `via: "board"`, with `words` the text the owner typed, or `Pause` or `Resume` when he typed none. Every other act is said to an agent or run as a command, and `POST /act` answers any other `do`, and any other `POST`, with 404, under the hub too.
+The page changes nothing on the board but the engine's switch (the owner's word of 2026-12-07), an act of the console: `engine` is recorded `by: "lead"`, with no words. Words the owner typed with it sign it as his: `by: "owner"`, `via: "board"`, `words` the text he typed and `words_at` the moment the page sent it (4.1). Every other act is said to an agent or run as a command, and `POST /act` answers any other `do`, and any other `POST`, with 404, under the hub too.
 
 The server acts for the owner, so it makes sure a request comes from its own page:
 

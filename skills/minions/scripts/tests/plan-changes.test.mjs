@@ -31,10 +31,10 @@ test('the plan marks each card new, reworded, moved, state changed or dropped si
   yesterday(e);
   assert.deepEqual(changes(e).cards, [], 'what was recorded before the start of today is not marked');
   assert.equal(changes(e).start, false);
-  e.ok(['add', 'Archive the invoice', '--c', '[see] it is archived', '--words', 'w']);
-  e.ok(['edit', '1', '--title', 'Print the invoice on paper', '--words', 'w']);
+  e.ok(['add', 'Archive the invoice', '--c', '[see] it is archived', '--words', 'archive it']);
+  e.ok(['edit', '1', '--title', 'Print the invoice on paper', '--words', 'on paper']);
   e.ok(['move', '3', '--top']);
-  e.ok(['edit', '2', '--tag', 'release:0.2', '--words', 'w']);
+  e.ok(['edit', '2', '--tag', 'release:0.2', '--words', 'into 0.2']);
   e.ok(['accept', '4', '--words', 'take it']);
   e.ok(['drop', '5', '--why', 'not needed', '--words', 'no']);
   e.ok(['defer', '6', '--why', 'later', '--words', 'later']);

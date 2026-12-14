@@ -123,7 +123,7 @@ export function cmdMove(ctx, dir, read, from) {
     ctx.next(ctx.retry('--words "<the owner\'s exact words>"', { drop: ['dry', 'words'] }));
     return;
   }
-  ctx.requireOwner('moving requirements and cards of another board onto this one, in the stage they had there');
+  ctx.requireOwner('move', 'moving requirements and cards of another board onto this one, in the stage they had there');
   const actor = ctx.who.caller ?? 'lead';
   const idOf = (written, no) => written.find((e) => e.do === 'card.add' && e.imported === key(no))?.id ?? here.get(key(no))?.id ?? null;
   const base = b.maxRank();

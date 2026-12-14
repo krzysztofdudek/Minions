@@ -1618,10 +1618,15 @@ export class Board {
       const r = this.reviews.get(l.ref);
       const j = r?.verdict?.flags?.[l.entry - 1];
       if (!j || j.ref !== ref) continue;
-      const q = l.outcome?.question ? this.questions.get(l.outcome.question) : null;
-      out.push({ lead: l, review: r, doubt: j.doubt, items: j.items ?? [], question: q });
+      out.push({ lead: l, review: r, doubt: j.doubt, items: j.items ?? [], question: this.doubtQuestion(l) });
     }
     return out;
+  }
+
+  // a doubt call asks the lead; the lead's answer that it asked the owner hands the doubt on to the owner's question
+  doubtQuestion(l) {
+    const asked = l.outcome?.question ? this.questions.get(l.outcome.question) : null;
+    return (asked?.answer?.points && this.questions.get(asked.answer.points)) || asked;
   }
 
   flagAnswered(ref, items = null) {
@@ -4153,7 +4158,7 @@ const HANDLERS = {
   },
   'batch.keep'(b, e) {
     const batch = b.batches.get(e.batch);
-    if (batch && e.by === 'owner') batch.kept = { by: e.by, words: e.words ?? null, n: e.n, at: e.at };
+    if (batch && ['owner', 'lead', 'console'].includes(e.by)) batch.kept = { by: e.by, words: e.words ?? null, n: e.n, at: e.at };
   },
   'batch.sweep'(b, e) {
     const batch = b.batches.get(e.batch);
@@ -4403,11 +4408,11 @@ const HANDLERS = {
   // an earlier page recorded what the owner had seen; it counts for nothing now (4.1)
   seen() {},
   fine(b, e) {
-    if (e.by !== 'owner' || !e.ref) return;
+    if (!['owner', 'lead', 'console'].includes(e.by) || !e.ref) return;
     const p = b.probes.get(e.ref);
     if (p) registerRepairs(p, openRepairs(p));
     for (const d of b.flagDoubts(e.ref)) {
-      const said = 'the owner said the change is fine';
+      const said = `the ${e.by === 'owner' ? 'owner' : 'lead'} said the change is fine`;
       if (d.lead.state === 'open') {
         d.lead.state = 'closed';
         d.lead.note = said;

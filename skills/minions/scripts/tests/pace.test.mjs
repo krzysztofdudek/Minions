@@ -10,8 +10,8 @@ const HOUR = 60 * 60 * 1000;
 const PAGE = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'page', 'index.html'), 'utf8').replace(/\r\n/g, '\n');
 
 // the owner ticks the card's own criterion and declares it done
-const finish = (e, no) => {
-  e.ok(['tick', String(no), '--words', 'tak']);
+const finish = (e, no, words = 'tak') => {
+  e.ok(['tick', String(no), '--words', words]);
   e.ok(['done', String(no), '--note', 'checked by hand']);
 };
 
@@ -37,8 +37,8 @@ test('pace: one command gives the open cards per column and the cards done and f
     e.ok(['add', 'a requirement', '--kind', 'requirement', '--plain', 'The shop opens.', '--c', '[owner] the shop opens', '--words', 'tak']);
     finish(e, 2);
     testClock.shift(4 * HOUR);
-    e.ok(['add', 'filed four hours later', '--c', 'works', '--words', 'tak']);
-    finish(e, 1);
+    e.ok(['add', 'filed four hours later', '--c', 'works', '--words', 'tak, i to też']);
+    finish(e, 1, 'tak, ta też działa');
 
     const at4 = e.json(['pace']);
     assert.deepEqual(at4.open, { ideas: 0, considering: 0, ready: 1, owner: 0, doing: 0, checking: 0, parked: 0 });
