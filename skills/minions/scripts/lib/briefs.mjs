@@ -775,8 +775,8 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   return out.join('\n');
 }
 
-export function openLeadEvent(situation, ref, entry, { key, cards } = {}) {
-  return { do: 'lead.open', no: NEXT, situation, ref: ref ?? undefined, entry, key: key ?? undefined, cards: cards?.length ? cards : undefined };
+export function openLeadEvent(situation, ref, entry, { key, cards, sentences } = {}) {
+  return { do: 'lead.open', no: NEXT, situation, ref: ref ?? undefined, entry, key: key ?? undefined, cards: cards?.length ? cards : undefined, sentences: sentences?.length ? sentences : undefined };
 }
 
 export function openLead(ctx, situation, ref, more) {
