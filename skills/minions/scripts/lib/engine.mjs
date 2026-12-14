@@ -21,6 +21,7 @@ import { consoleThings, settles, thingStands } from './settle.mjs';
 import { isCardWait, unheldWaits, unshownWaits, waitState } from './waits.mjs';
 import { callState, closedAsMoved, stuckDue, stuckSpent, stuckWaits } from './calls.mjs';
 import { enginePlan } from './live.mjs';
+import { withdrawalFor } from './withdrawals.mjs';
 import { sweepOwed } from './owed.mjs';
 import { creditOut } from './credit.mjs';
 import { remoteDown, remoteTryDue } from './holds.mjs';
@@ -311,6 +312,15 @@ export class Tick {
       if (!why) continue;
       this.ctx.append([{ do: 'answer', question: q.id, text: `withdrawn: ${why}` }]);
       this.say(`Q${q.no} withdrawn: ${why}`);
+    }
+  }
+
+  withdrawStanding() {
+    for (const q of this.b.questionsOpen()) {
+      const w = withdrawalFor(this.b, q);
+      if (!w) continue;
+      this.ctx.append([{ do: 'withdraw', question: q.id, why: w.why }]);
+      this.say(`Q${q.no} withdrawn: ${w.why}`);
     }
   }
 
@@ -1139,6 +1149,7 @@ export class Tick {
     yield* this.threads();
     this.leftovers();
     this.withdrawBudgetQuestions();
+    this.withdrawStanding();
     if (!this.b.engine.on) return this.result('off');
     if (this.b.paused) return this.result('paused');
     const day = markDoorStart(this.ctx);

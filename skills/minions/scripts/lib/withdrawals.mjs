@@ -1,0 +1,20 @@
+import { homeOf } from './tree.mjs';
+import { unprovable } from './homes.mjs';
+import { alreadyDecided } from './sift.mjs';
+
+const FINISHED = ['done', 'delivered', 'dropped'];
+
+const standsUnderAgreed = (b, c) => {
+  if (c.kind === 'requirement' || !c.accepted) return false;
+  const h = homeOf(b, c);
+  return !!h && !unprovable(b, h.req);
+};
+
+export function withdrawalFor(b, q) {
+  if (q.to !== 'owner') return null;
+  const open = b.heldAll(q).filter((c) => !FINISHED.includes(b.column(c)));
+  if (!open.length) return null;
+  if (open.every((c) => standsUnderAgreed(b, c))) return { why: `every card it holds (${open.map((c) => c.no).join(' ')}) stands under an agreed requirement` };
+  const decided = alreadyDecided(b, q);
+  return decided ? { why: decided } : null;
+}
