@@ -101,8 +101,10 @@ test('the release writes the description from the titles, criteria and documents
   assert.match(fs.readFileSync(path.join(e.dir, 'CHANGELOG.md'), 'utf8'), /^## 0\.1\.0 \(2026-12-07\)$/m, 'the same yes writes the changelog section');
   assert.equal(e.events().filter((x) => x.do === 'release').at(-1).description, SPEC);
 
-  e.ok(['add', 'Refunds', '--kind', 'requirement', '--c', '[see] a refund follows card 4 and D2', '--words', 'agreed']);
+  e.ok(['add', 'Refunds', '--kind', 'requirement', '--c', '[see] a refund follows card 4, D2 and runs on V8', '--words', 'agreed']);
   e.ok(['cut', '7', '--finished', '--note', 'cut']);
+  e.ok(['decide', 'first', '--scope', 'lead', '--words', 'w']);
+  e.ok(['decide', 'second', '--scope', 'lead', '--words', 'w']);
   const numbered = e.ok(['release', '0.2.0', '--date', '2026-12-08', '--write', '--words', 'yes']);
   assert.match(numbered, /^description docs\/spec\.md: not written: 1 text in force carries a number of the board, which the description never holds$/m);
   assert.match(numbered, /^ {2}requirement 7, criterion 1: "card 4", "D2"$/m);

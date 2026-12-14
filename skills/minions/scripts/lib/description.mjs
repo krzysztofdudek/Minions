@@ -3,6 +3,7 @@ import path from 'node:path';
 import { git, mergeBase } from './git.mjs';
 import { sameLine, byRank } from './state.mjs';
 import { refSystem } from './refs.mjs';
+import { parseLabel } from './ids.mjs';
 import { jargonHits } from './plain.mjs';
 import { inForceTest } from './shipping.mjs';
 import { cut, plural } from './util.mjs';
@@ -12,7 +13,8 @@ import { cut, plural } from './util.mjs';
 // a requirement's document; from then on a batch that edits the file by hand is refused at the landing, as one that edits the changelog is.
 export const SYSTEM = 'description';
 
-const NUMBER_KINDS = new Set(['a card or batch number', 'a card number', 'a label such as B12 or V3']);
+const LABEL = 'a label such as B12 or V3';
+const NUMBER_KINDS = new Set(['a card or batch number', 'a card number', LABEL]);
 const REQUIREMENT_NO = /\brequirements?\s+#?\d+\b/gi;
 const SHOWN = 10;
 
@@ -68,10 +70,16 @@ export function guardedDescription(b) {
   return file && decomposition(b).done ? file : null;
 }
 
-export function boardNumbers(text) {
+// a letter and digits are a number of the board only when the board holds the record they name: P95, Q3, V8 or D3 are product terms until it does
+const holdsRecord = (b, said) => !!b?.findLabel(parseLabel(said));
+
+export function boardNumbers(text, b = null) {
   const said = [];
   for (const line of String(text ?? '').split('\n')) {
-    said.push(...jargonHits(line).filter((h) => NUMBER_KINDS.has(h.what)).map((h) => h.said));
+    for (const h of jargonHits(line)) {
+      if (!NUMBER_KINDS.has(h.what) || (h.what === LABEL && !holdsRecord(b, h.said))) continue;
+      said.push(h.said);
+    }
     for (const m of line.matchAll(REQUIREMENT_NO)) said.push(m[0]);
   }
   return [...new Set(said)];
@@ -170,7 +178,7 @@ export function renderDescription(b, { repo = null } = {}) {
   for (const c of texts) {
     const parts = [['its title', c.title], ...c.criteria.map((x, i) => [`criterion ${i + 1}`, x.text]), ['its document', c.doc ?? '']];
     for (const [where, text] of parts) {
-      const said = boardNumbers(text);
+      const said = boardNumbers(text, b);
       if (said.length) numbers.push({ card: c, where, said });
     }
   }
