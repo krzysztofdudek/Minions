@@ -734,9 +734,9 @@ function breaksBacking(b, breaks) {
 }
 
 // A card filed on a board that traces its work is taken in at filing only when it already stands under an agreed requirement; any other waits in Ideas.
-// His own task, work that is shown or recorded, an idea or a requirement, and a fix for a check red on the target pass as before.
+// His own task, work that is shown or recorded, a requirement, and a fix for a check red on the target pass as before.
 function heldAtFiling(b, ev, { probed }) {
-  if (!doorOn(b) || ['idea', 'requirement'].includes(ev.kind)) return null;
+  if (!doorOn(b) || ev.kind === 'requirement') return null;
   const card = { kind: ev.kind, for: ev.for ?? null, result: ev.result ?? null, from: ev.from ?? null, from_cards: ev.from_cards ?? [], breaks: ev.breaks ?? null, argues: ev.argues ?? null, redTest: ev.red_test ?? null, probes: probed ? [true] : [] };
   if (exempt(card) || redFix(b, card)) return null;
   return unbacked(b, card);
