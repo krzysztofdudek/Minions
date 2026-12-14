@@ -117,6 +117,8 @@ test('the engine starts Ready cards with a priority from the smallest number, ea
   assert.deepEqual(offered(e), [2, 4, 3, 1]);
   e.ok(['move', '4', '--top']);
   assert.deepEqual(offered(e), [4, 2, 3, 1]);
+  e.ok(['move', '4', '--priority', '1']);
+  assert.deepEqual(offered(e), [4, 2, 3, 1], 'a card that already has the number keeps its place');
   e.ok(['move', '1', '--priority', '1']);
   assert.deepEqual(offered(e), [4, 2, 1, 3], 'a card that takes a number joins the back of the cards that have it');
 }));

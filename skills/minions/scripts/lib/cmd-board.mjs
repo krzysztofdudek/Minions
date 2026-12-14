@@ -1988,7 +1988,8 @@ function setPriority(ctx, a) {
     refuseFixPlace(ctx, c);
   }
   const back = b.maxRank();
-  ctx.append(cards.map((c, i) => ({ do: 'card.priority', card: c.id, priority: value, rank: back + 1 + i })));
+  const joining = cards.filter((c) => (c.priority ?? null) !== value);
+  if (joining.length) ctx.append(joining.map((c, i) => ({ do: 'card.priority', card: c.id, priority: value, rank: back + 1 + i })));
   const nb = ctx.board();
   const total = nb.wholeOrder().length;
   for (const c of cards) {
