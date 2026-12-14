@@ -52,11 +52,11 @@ function standsOnceAgreed(b, r) {
   return b.requirementsOf(r).some((p) => p.accepted && !p.mark && (treeIndex(b).at.has(p.id) || !b.requirementsOf(p).some((x) => x.accepted && !x.mark)));
 }
 
-// a requirement with no criteria in force that an agreed change the card travels with gives its first criteria: the card stands under them as the change reads
-function bringsFirstCriteria(b, card, r) {
+// a requirement with no criteria in force that a change the card travels with gives its first criteria, once agreed or agreed by the owner's words of this accept: the card stands under them as the change reads
+function bringsFirstCriteria(b, card, r, words) {
   if (r.criteria.length) return false;
   return [...b.travelling].map((id) => b.changes.get(id)).some((ch) => {
-    if (!ch || ch.dropped || ch.applied || ch.inForce || ch.readAgain?.length || !ch.cards.includes(card.id) || !changeAgreed(b, ch)) return false;
+    if (!ch || ch.dropped || ch.applied || ch.inForce || ch.readAgain?.length || !ch.cards.includes(card.id) || !(words || changeAgreed(b, ch))) return false;
     const part = partOn(ch, r);
     return part?.what === 'edit' && Array.isArray(part.set?.criteria) && part.set.criteria.length > 0;
   });
@@ -75,7 +75,7 @@ export function unbacked(b, card, { words = false, light = false } = {}) {
   if (open.length && !words) return { kind: 'unagreed', changes: open, reqs: nearestRequirements(b, card) };
   const brought = new Set(open.filter((ch) => ch.what === 'new').map((ch) => ch.on));
   const reqs = nearestRequirements(b, card);
-  const backs = reqs.filter((r) => (brought.has(r.id) ? standsOnceAgreed(b, r) : light ? standsLight(b, r) : !unprovable(b, r, { laid: bringsFirstCriteria(b, card, r) })));
+  const backs = reqs.filter((r) => (brought.has(r.id) ? standsOnceAgreed(b, r) : light ? standsLight(b, r) : !unprovable(b, r, { laid: bringsFirstCriteria(b, card, r, words) })));
   if (!backs.length) return { kind: 'none', reqs };
   if (card.kind === 'defect' && !namesWhat(card)) return { kind: 'criterion', reqs: backs };
   return null;
