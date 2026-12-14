@@ -471,6 +471,7 @@ minions outside cut <entry>… --why "…" [--on <requirement>] [--repo <name>] 
 - `--repo <name>`: the repository whose application is listed; the sources' list goes with the repository the record lives in.
 - `take <entry>… --by <requirement>`: a surface item (`surface:<item>`) or a file (`code:<file>`) is held by an agreed requirement, one the session writes and agrees in a branch set to decide or one the owner agreed. A test goes into the tree named on a criterion (`probe <requirement> --test "<name>" --criterion <n>`), and a source line quoted by a requirement, a change or a rule, or marked context (`quote`); `take` refuses both and names that command.
 - `cut <entry>… --why "…"`: the cut is his. With `--words` it holds at once. Without them the entries of one branch go into one proposed pruning of that branch (`X<n>`), which waits on him as one item; more entries of the same branch join it. A source line cut is quoted onto the pruning.
+- `--why "…"`: the reason of a cut, kept with it and shown to him; a cut without one is refused.
 - `--on <requirement>`: the branch a cut hangs on, for an entry that stands in no branch.
 
 #### `impact`
