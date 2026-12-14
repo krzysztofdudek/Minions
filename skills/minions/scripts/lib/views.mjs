@@ -1,3 +1,4 @@
+import { outsideTree, hasTree, countsText as outsideCounts, totals as outsideTotals } from './outside.mjs';
 import { compareNos, parseLabel } from './ids.mjs';
 import { syncState, unsyncedLine } from './sync.mjs';
 import { treeIndex, homeOf, homeText, homeJson, branchesJson, backed, NOT_BEHIND } from './tree.mjs';
@@ -1619,6 +1620,11 @@ export function gate(ctx, tag) {
     lines.push(`requirements: ${requirementCountText(k)}`);
     const open = provingRows(b, reqs).filter((x) => !x.delivered);
     if (open.length) reasons.push(`${plural(open.length, 'requirement')} not delivered`);
+  }
+  if (hasTree(b)) {
+    const o = outsideTree(ctx, { repo: null });
+    lines.push(`not in the tree${o.rev ? ` at ${short(o.rev)}` : ''}: ${outsideCounts(outsideTotals(o))} (${ctx.m} outside)`);
+    for (const r of o.branches.filter((x) => x.branch?.level !== 'sub').slice(0, 12)) lines.push(`  ${r.branch ? `${r.branch.no} · ${cut(r.branch.title, 50)}` : 'outside the tree'} · ${outsideCounts(r.counts)}`);
   }
   const reproveAfterChecks = () => {
     const nb = ctx.board();

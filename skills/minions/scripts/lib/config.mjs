@@ -72,6 +72,7 @@ const FIXED = {
   'engine.tags': { def: null, type: 'tags' },
   'sift.cmd': { def: null, type: 'command' },
   'sift.timeout': { def: 120, type: 'int', min: 1 },
+  'surface.cmd': { def: null, type: 'command' },
 };
 
 const ADDRESS = /[a-z][a-z0-9+.-]*:\/\/|\blocalhost:\d|\b\d{1,3}(?:\.\d{1,3}){3}\b/i;

@@ -92,7 +92,7 @@ This page is the core: what every console needs at once. The rest is in parts in
 
 The chat is where the owner works; the board page is his view of it. Take each thing he says through four steps, in the open: catch it, name it, place it, read it back.
 
-**Catch.** What is not small talk goes on the board before you do anything else, with the sentence it came from: what he really said about that thing, never a general go-ahead from earlier. When he drops something in while other work runs, catch it in one move, confirm it in one line, and go back to what you were doing.
+**Catch.** What is not small talk goes on the board before you do anything else, with the sentence it came from: what he really said about that thing, never a general go-ahead from earlier. A message that asks for something is also kept as source words: `minions source words --file -`, as [Keeping the requirements](<references/Keeping the requirements.md>) says. When he drops something in while other work runs, catch it in one move, confirm it in one line, and go back to what you were doing.
 
 **Name.** Say what each thing is:
 

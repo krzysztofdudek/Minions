@@ -39,6 +39,7 @@ import { siftFindings, readFiled } from './sift.mjs';
 import { reachedRequirements } from './requirements.mjs';
 import { branchName, workName, tellsOfBoard, servesOf, servesBatch, landingMessage, rebasedPairs, oldSubjectCards } from './traces.mjs';
 import { checkReport, servedRecord } from './served.mjs';
+import { takeOutside } from './outside.mjs';
 
 export function workerPrompt(ctx, role, lbl, dir, code) {
   return `You are a Minions ${role}. Go to ${dir} and run: ${ctx.m} brief ${lbl}${code ? ` --code ${code}` : ''}. Do what it prints. End with the one line the tool gives you.`;
@@ -1034,6 +1035,8 @@ function reportBatch(ctx, batch, data) {
 // the report against what its cards serve, read on the branch's own changes: from where it parts from the target to its tip
 function treeCheck(ctx, batch, data, cards, wt, tip) {
   const b = ctx.board();
+  // a test stands on a requirement's criterion: a board with no requirement has none, so its reports are not checked against what its cards serve
+  if (![...b.cards.values()].some((c) => c.kind === 'requirement' && !c.mark)) return null;
   const target = batch.here ? batch.base : targetOf(b, batch.repo ?? null).ref;
   const from = target ? git(wt, ['merge-base', target, tip], { allowFail: true }).out.trim() : '';
   if (!from) return null;
@@ -1814,6 +1817,14 @@ function finishGreen(ctx, batch, { commit, checked, v, auto, repoDir, prot, dirt
   const still = reached.filter((x) => ctx.board().requirementState(ctx.board().cards.get(x.card.id)).reprove);
   if (still.length) lines.push(reproveLine(still));
   lines.push(...forceLines(ctx.board(), nb));
+  if (commit && repoDir) {
+    try {
+      const taken = takeOutside(ctx, { repo: batch.repo ?? null, batch: nb, commit, dir: repoDir });
+      if (taken) lines.push(taken);
+    } catch (err) {
+      lines.push(`the lists of what is not in the tree were not taken at this landing: ${err.message}`);
+    }
+  }
   lines.push(...tipLines, ...waited);
   const loose = (batch.repo ?? null) === null ? notIntegratedLine(ctx) : null;
   if (loose) lines.push(loose);

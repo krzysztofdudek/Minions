@@ -121,3 +121,4 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `sync.keep` | `30` | Days a picture, run log or probe file of finished work stays on a shared record's branch |
 | `sift.cmd` | none | The command that reaches the decision model, which sifts findings, changes, sources and questions and never proves anything; it holds no address and no key (it reads them from its environment) |
 | `sift.timeout` | `120` | Seconds one call of the decision model may take |
+| `surface.cmd` | none | The command that prints the product's surface (its commands and flags, settings, screens, routes), one item per line, run in the checkout; an item no requirement's text names is listed as not in the tree. Without it the surface reads `not measured` |

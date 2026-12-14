@@ -133,6 +133,10 @@ export class Board {
     this.memo = new Map();
     this.runIdx = { probe: new Map(), check: new Map(), batch: new Map() };
     this.travelling = new Set();
+    this.outsideOpen = new Map();
+    this.outsideRepo = new Map();
+    this.outsideHeld = new Map();
+    this.outsideTaken = null;
   }
 
   // A page asks of each card and probe for its runs; scanning every recorded run for each of them took seconds on a long board.
@@ -1721,6 +1725,9 @@ export class Board {
     const quoting = (list) => list.filter((x) => (x.quotes ?? []).some((q) => q.ref === ref));
     const cards = quoting([...this.cards.values()].filter((c) => c.mark !== 'dropped'));
     const prunings = quoting([...this.prunings.values()].filter((p) => this.pruningInForce(p) || this.pruningProposed(p)));
+    const changes = quoting([...this.changes.values()].filter((ch) => !ch.dropped));
+    const rules = quoting([...this.decisions.values()].filter((d) => !d.ended));
+    const settled = (x) => (x.kind_ === 'change' ? !!(x.applied || x.inForce || changeAgreed(this, x)) : !x.pending);
     const marked = new Set((this.sources.get(ref).context?.text ?? []).map(sameLine));
     const holds = (x, line) => x.quotes.some((q) => q.ref === ref && q.text.some((t) => sameLine(t) === line));
     const lines = [];
@@ -1731,9 +1738,10 @@ export class Board {
       const cut = prunings.filter((p) => !this.pruningProposed(p) && holds(p, line));
       const waiting = prunings.filter((p) => this.pruningProposed(p) && holds(p, line));
       const stage = (c) => this.requirementStage(c) ?? (c.accepted ? 'agreed' : 'proposed');
-      const agreed = by.filter((c) => !['pruned', 'proposed'].includes(stage(c)));
+      const asks = [...changes, ...rules].filter((x) => holds(x, line));
+      const agreed = [...by.filter((c) => !['pruned', 'proposed'].includes(stage(c))), ...asks.filter(settled)];
       const pruned = [...cut, ...by.filter((c) => stage(c) === 'pruned')];
-      const proposed = [...by.filter((c) => stage(c) === 'proposed'), ...waiting];
+      const proposed = [...by.filter((c) => stage(c) === 'proposed'), ...waiting, ...asks.filter((x) => !settled(x))];
       const state = agreed.length ? 'quoted' : pruned.length ? 'pruned' : proposed.length ? 'proposed' : marked.has(line) ? 'context' : 'not decomposed yet';
       const named = state === 'quoted' ? agreed : state === 'pruned' ? pruned : state === 'proposed' ? proposed : [];
       lines.push({ no: i + 1, text, state, by: named.sort((x, y) => x.no - y.no || String(x.kind_).localeCompare(String(y.kind_))) });
@@ -3411,7 +3419,32 @@ const HANDLERS = {
     if (c.kind === 'requirement') c.cutDone = null;
   },
   prune(b, e) {
-    b.create('pruning', e, { on: e.on, branch: !!e.branch, what: e.what ?? '', why: e.why ?? '', until: e.until ?? null, group: typeof e.group === 'string' ? e.group : null, lifted: null, knocks: [], proposed: e.proposed === true || !!e.change, proposal: e.proposed === true || e.change ? { by: e.by, at: e.at } : null, accepted: null, dropped: null, change: e.change ?? null });
+    b.create('pruning', e, { on: e.on, branch: !!e.branch, what: e.what ?? '', why: e.why ?? '', until: e.until ?? null, group: typeof e.group === 'string' ? e.group : null, lifted: null, knocks: [], proposed: e.proposed === true || !!e.change, proposal: e.proposed === true || e.change ? { by: e.by, at: e.at } : null, accepted: null, dropped: null, change: e.change ?? null, ...(Array.isArray(e.outside) && e.outside.length ? { outside: [...new Set(e.outside.map(String))] } : {}) });
+  },
+  // more entries of what is not in the tree join a proposed cut of the same branch, so that the owner answers one item per branch
+  'prune.outside'(b, e) {
+    const p = b.prunings.get(e.pruning);
+    if (!p?.proposed || !Array.isArray(e.keys)) return;
+    p.cuts = p.cuts ?? [{ what: p.what, why: p.why }];
+    if (e.cut?.why) p.cuts.push({ what: e.cut.what, why: e.cut.why });
+    p.outside = [...new Set([...(p.outside ?? []), ...e.keys.map(String)])];
+    if (typeof e.what === 'string' && e.what) p.what = e.what;
+  },
+  // the lists of what is not in the tree, taken at a landing: each entry it opened keeps that landing until it closes
+  'outside.taken'(b, e) {
+    const at = { batch: e.batch ?? null, commit: e.commit ?? null, at: e.at };
+    for (const k of e.opened ?? []) {
+      b.outsideOpen.set(k, e.first ? null : at);
+      b.outsideRepo.set(k, e.repo ?? null);
+    }
+    for (const k of e.closed ?? []) {
+      b.outsideOpen.delete(k);
+      b.outsideRepo.delete(k);
+    }
+    b.outsideTaken = { ...at, counts: e.counts ?? null, repo: e.repo ?? null };
+  },
+  'outside.take'(b, e) {
+    for (const k of e.keys ?? []) b.outsideHeld.set(String(k), { requirement: e.requirement, by: e.by, n: e.n, at: e.at });
   },
   'prune.accept'(b, e) {
     for (const id of e.prunings ?? [e.pruning]) {
@@ -3578,7 +3611,7 @@ const HANDLERS = {
     s.copies.push({ day: e.day, lines: Array.isArray(e.lines) ? e.lines.map(String) : [], by: e.by, n: e.n, at: e.at });
   },
   quote(b, e) {
-    const on = b.cards.get(e.on) ?? b.prunings.get(e.on);
+    const on = b.cards.get(e.on) ?? b.prunings.get(e.on) ?? b.changes.get(e.on) ?? b.decisions.get(e.on);
     if (!on) return;
     const quotes = on.quotes ?? [];
     let kept;

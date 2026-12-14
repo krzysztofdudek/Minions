@@ -1,28 +1,50 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { withEnv, parts } from './helpers.mjs';
-import { testClock } from '../lib/clock.mjs';
+import { nowIso } from '../lib/util.mjs';
 
 const DAY = 24 * 3600 * 1000;
+
+// A command reads the real clock, also when a separate process runs it, so the days of this test are written into the record instead:
+// the events a command wrote since the last stamp take the day given.
+function dayStamper(e, base) {
+  const dir = path.join(e.dir, '.minions', 'events');
+  const newest = () => Math.max(0, ...e.events().map((x) => x.n));
+  let seen = newest();
+  return (days) => {
+    const at = nowIso(new Date(base + days * DAY));
+    for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.jsonl'))) {
+      const file = path.join(dir, f);
+      const lines = fs.readFileSync(file, 'utf8').split('\n').map((line) => {
+        const ev = line.trim() ? JSON.parse(line) : null;
+        return ev && ev.n > seen ? JSON.stringify({ ...ev, at }) : line;
+      });
+      fs.writeFileSync(file, lines.join('\n'));
+    }
+    seen = newest();
+  };
+}
 
 test('health shows what the requirement rule costs against the week before: questions to the owner per day, the time from a finding to Ready, and texts the intake adds beside those his words agree', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'invoices are built', '--c', '[see] an invoice shows', '--words', 'build invoices']);
+  const dayOf = dayStamper(e, Date.now());
 
-  testClock.shift(-10 * DAY);
   e.ok(['ask', 'which colour?', ...parts({ options: ['gold', 'bone'], meanwhile: 'gold' })]);
   e.ok(['ask', 'which size?', ...parts({ options: ['small', 'large'], meanwhile: 'small' })]);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[see] the tax shows', '--words', 'they must show the tax']);
   e.ok(['add', 'the total is wrong', '--kind', 'defect', '--caused-by', '1', '--plain', 'The owner would see a wrong total.']);
-  testClock.shift(1 * DAY);
+  dayOf(-10);
   e.ok(['accept', '3', '--words', 'fix it']);
+  dayOf(-9);
 
-  testClock.shift(6 * DAY);
   e.ok(['ask', 'which font?', ...parts({ options: ['serif', 'sans'], meanwhile: 'serif' })]);
   e.ok(['add', 'the date is wrong', '--kind', 'defect', '--caused-by', '1', '--plain', 'The owner would see a wrong date.']);
-  testClock.shift(2 * DAY);
+  dayOf(-3);
   e.ok(['accept', '4', '--words', 'fix that too']);
-  testClock.shift(1 * DAY);
+  dayOf(-1);
 
   const h = e.json(['health']).rule_cost;
   assert.equal(h.since, null, 'with no moment the rule took hold, the last week is read beside the week before it');

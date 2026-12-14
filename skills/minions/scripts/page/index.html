@@ -438,6 +438,8 @@ function refreshDetails() {
   if (h) loadHealth(h, true);
   const c = cardPart();
   if (c != null) loadCardDoc(c, true);
+  const i = impactPart();
+  if (i != null) loadImpact(i, true);
 }
 // details come from the board the server holds: one it is still rebuilding is asked again, and one it has not built yet leaves what is shown
 function getDetail(url, rec, again) {
@@ -469,6 +471,17 @@ function loadCardDoc(no, again) {
     .then((d) => { const doc = (d && d.card && d.card.doc) || null; changed = rec.data !== doc || !rec.loaded || !!rec.err; rec.data = doc; rec.loaded = true; rec.err = null; })
     .catch((e) => { if (e.building) return; changed = rec.err !== e.message; rec.err = e.message; })
     .finally(() => { rec.busy = false; if (rec.again) { rec.again = false; loadCardDoc(no, true); } else if (changed && cardPart() === String(no)) renderKeep(); });
+}
+function loadImpact(what, again) {
+  const c = WL.impact[what];
+  if (c && c.busy) { c.again = true; return; }
+  if (c && c.loaded && !again) return;
+  const rec = WL.impact[what] = Object.assign(c || {}, { busy: true });
+  let changed = false;
+  getDetail('state?impact=' + encodeURIComponent(what), rec, () => loadImpact(what, true))
+    .then((d) => { changed = !same(rec.data, d) || !rec.loaded || !!rec.err; rec.data = d; rec.loaded = true; rec.err = null; })
+    .catch((e) => { if (e.building) return; changed = rec.err !== e.message; rec.err = e.message; rec.loaded = true; })
+    .finally(() => { rec.busy = false; if (rec.again) { rec.again = false; loadImpact(what, true); } else if (changed && impactPart() === what) renderKeep(); });
 }
 let source = null, retry = null;
 function catchUp(e) {
@@ -804,7 +817,7 @@ function mdHtml(src) {
   }
   return out.join('');
 }
-const WL = { period: (() => { try { const p = localStorage.getItem(WL_KEY); return WL_PERIODS.some((x) => x[0] === p) ? p : 'week'; } catch (e) { return 'week'; } })(), at: null, open: {}, sheet: null, docs: {} };
+const WL = { period: (() => { try { const p = localStorage.getItem(WL_KEY); return WL_PERIODS.some((x) => x[0] === p) ? p : 'week'; } catch (e) { return 'week'; } })(), at: null, open: {}, sheet: null, docs: {}, impact: {} };
 const wlN = (n, one, many) => n + ' ' + (n === 1 ? one : many || one + 's');
 const wlHours = (s) => (s >= 36000 ? Math.round(s / 3600) + ' h' : s >= 3600 ? (s / 3600).toFixed(1) + ' h' : s >= 60 ? Math.round(s / 60) + ' min' : s > 0 ? Math.round(s) + ' s' : '0 h');
 const wlPct = (x) => Math.round(x * 100) + ' %';
@@ -949,7 +962,8 @@ function vWallBranch(D, n) {
   const parts = [wlHours(p.secs) + ' of agent time' + (p.secs ? ', ' + wlPct(p.grownSecs / p.secs) + ' of it on cards that grew from other cards' : ''), wlN(P.faults.length, 'open fault')];
   if (p.red) parts.push(wlN(p.red, 'check') + ' went red');
   if (r.reprove) parts.push(wlN(r.reprove, 'requirement') + ' to prove again');
-  let h = '<p class="wl-sentence" data-k="wl-sentence">' + esc(wlIn().replace(/^./, (c) => c.toUpperCase()) + ': ' + parts.join(' · ')) + '.</p>';
+  let h = '<p class="wl-sentence" data-k="wl-sentence">' + esc(wlIn().replace(/^./, (c) => c.toUpperCase()) + ': ' + parts.join(' · ')) + '.</p>' +
+    '<button type="button" class="wl-line" data-act="wlsheet" data-arg="impact:' + n.no + '" data-k="wl-impact-go"><span>What served it, and what a change would touch</span><span class="wl-go-i" aria-hidden="true">›</span></button>';
   if (n.isTop) {
     const subs = n.under.map((no) => D.nodes.get(String(no))).filter(Boolean);
     const top = Math.max(0, ...subs.map((s) => wlPer(s).secs));
@@ -1046,8 +1060,10 @@ function wlSheet(D, what) {
       (c.column ? '<p>State: ' + esc(c.column) + '</p>' : '') + (c.by ? '<p>Filed by ' + esc(c.by) + (c.at ? ', ' + esc(wlWhen(c.at)) : '') + ((c.from || []).length ? ', from ' + c.from.join(', ') : '') + (c.grown ? '; it grew from other work' : '; you ordered it') + '</p>' : '') +
       '<p>' + esc(where) + '</p>' + wlEarlier(D, arg) + (c.kind === 'requirement' ? wlReq(c) : '') + (fam.length ? '<div class="wl-h" style="margin-top:12px" data-k="wl-d-family">What grew from it<span>' + fam.length + '</span></div>' + fam.slice(0, WL_FAMILY).join('') + (fam.length > WL_FAMILY ? (WL.open['fam:' + arg] ? fam.slice(WL_FAMILY).join('') : '') + wlFold('fam:' + arg, WL.open['fam:' + arg] ? 'Fewer' : (fam.length - WL_FAMILY) + ' more') : '') : '') +
       (WL.docs[arg] && WL.docs[arg].data ? wlFold('doc:' + arg, 'Document') + (WL.open['doc:' + arg] ? '<div class="md" data-k="wl-d-doc">' + mdHtml(WL.docs[arg].data) + '</div>' : '') : '') +
+      '<button type="button" class="wl-line" data-act="wlsheet" data-arg="impact:' + esc(arg) + '" data-k="wl-d-impact-go"><span>What served it, and what a change would touch</span><span class="wl-go-i" aria-hidden="true">›</span></button>' +
       '<p class="wl-sub">To change it, tell an agent, naming ' + esc(arg) + '.</p></div>';
   }
+  if (kind === 'impact') return wlImpact(arg);
   if (kind === 'matter') {
     const x = (D.st.decidedWithout || {})[WL.period] || { hard: [], reasons: [] };
     const m = [...x.hard, ...x.reasons.flatMap((r) => r.matters)].find((y) => y.label === arg);
@@ -1088,6 +1104,34 @@ function wlSheet(D, what) {
   }
   return '';
 }
+// What served a requirement, a card, a commit, a change or a file, and what a change on its way would touch: the same answer an agent gets from impact.
+function wlImpact(arg) {
+  const r = WL.impact[arg];
+  const head = '<div class="wl-kind">What served it · ' + esc(arg) + '</div>';
+  if (!r || !r.loaded) return head + '<p class="wl-none">Reading the record…</p>';
+  if (r.err || !r.data) return head + '<p class="wl-none" data-k="wl-i-err">' + esc(r.err || 'Nothing is recorded for it.') + '</p>';
+  const x = r.data, a = x.asItIs, w = x.what;
+  const title = w.kind === 'requirement' ? 'Requirement ' + w.no + ': ' + w.title : w.kind === 'card' ? 'Card ' + w.no + ': ' + w.title : w.kind === 'commit' ? 'Commit ' + w.commit.slice(0, 7) : w.kind === 'change' ? w.change + ', ' + w.state + (w.summary ? ': ' + w.summary : '') : 'File ' + w.file + (w.exists ? '' : ' (not on the main line now)');
+  const row = (k, label, v) => '<div class="wl-row" data-k="wl-i-' + k + '"><span class="wl-row-t">' + esc(label) + '</span><span class="wl-row-x">' + esc(v) + '</span></div>';
+  const some = (xs, n) => xs.length ? (xs.length > n ? xs.slice(0, n).join(', ') + ' and ' + (xs.length - n) + ' more' : xs.join(', ')) : 'none';
+  const served = x.served.map((s) => s.requirement + (s.title ? ' (' + s.title + ')' : s.tense ? ' (' + (s.tense === 'builds' ? 'builds a change on its way' : 'restores a text in force') + ')' : ''));
+  const servedLabel = w.kind === 'file' ? 'Requirements that have it among their places' : w.kind === 'change' ? 'Requirements it reaches' : 'Requirements it served';
+  const now = '<section class="wl-sec" data-k="wl-i-now"><div class="wl-h">As it is</div>' +
+    row('done', 'Cards done', some(a.done.map(String), 12)) +
+    row('landings', 'Landings', some(a.landings.map((l) => l.batch + ' at ' + String(l.commit).slice(0, 7) + ' (cards ' + l.cards.join(' ') + ')'), 6)) +
+    row('commits', 'Commits', some(a.commits.map((s) => s.slice(0, 7)), 12)) +
+    row('tests', 'Named tests', some(a.tests.map((t) => (t.on ? t.on + ' ' : '') + '[run] ' + t.criterion + ': ' + (t.tests.join(', ') || 'none')), 8)) +
+    row('places', 'Places', some(a.places, 20)) + '</section>';
+  const way = '<section class="wl-sec" data-k="wl-i-way"><div class="wl-h">On its way<span>' + x.onItsWay.length + '</span></div>' + (x.onItsWay.length ? x.onItsWay.map((c) => '<div class="wl-row" data-k="wl-i-' + esc(c.change) + '"><b>' + esc(c.change) + '</b><span class="wl-row-t">' + esc(c.state + (c.summary ? ': ' + c.summary : '')) + '</span>' +
+    (c.parts.length ? '<span class="wl-row-x">Alters: ' + esc(c.parts.join('; ')) + '</span>' : '') +
+    '<span class="wl-row-x">Cards: ' + esc(c.cards.length ? c.cards.map((k) => k.card + ' (' + (k.landed ? 'landed' : k.column) + ')').join(', ') : 'none yet') + '</span>' +
+    '<span class="wl-row-x">Its account names: ' + esc(c.account.length ? c.account.map((y) => y.on + ' ' + y.answer + (y.why ? ' (' + y.why + ')' : '')).join(', ') : 'nothing') + '</span>' +
+    '<span class="wl-row-x">Files its landed parts touched: ' + esc(some(c.files, 20)) + '</span></div>').join('') : '<p class="wl-none">No change is on its way.</p>') + '</section>';
+  return '<div class="wl-d" data-k="wl-d-impact">' + head + '<div class="wl-big">' + esc(title) + '</div>' +
+    (x.cards ? '<p data-k="wl-i-cards">Brought by ' + esc(x.cards.map((c) => 'card ' + c.card + ' (' + c.batch + ')').join(', ')) + '</p>' : '') +
+    (served.length || w.kind === 'file' ? '<p data-k="wl-i-served">' + esc(servedLabel) + ': ' + esc(served.join(', ') || 'none') + '</p>' : '') + now + way +
+    '<p class="wl-sub">An agent asked what served ' + esc(arg) + ' answers the same.</p></div>';
+}
 function wlPlaceSheet() {
   const h = $('.wl-head'), s = $('.wl-sheet');
   if (h && s) s.style.setProperty('--wl-sheet-top', Math.max(96, Math.round(h.getBoundingClientRect().bottom + 8)) + 'px');
@@ -1104,10 +1148,11 @@ function wlGo(value) {
 }
 
 // Every place of the page has an address: #/wall, #/wall/<branch> or #/wall/none, and ?open=<what> for the sheet over it.
-const OPEN_RE = /^(card:.+|matter:.+|tag:.+|board(:[a-z]+)?|live|wait|grew|tags)$/;
+const OPEN_RE = /^(card:.+|impact:.+|matter:.+|tag:.+|board(:[a-z]+)?|live|wait|grew|tags)$/;
 const wlHref = (at, open) => '#/wall' + (at ? '/' + encodeURIComponent(at) : '') + (open ? '?open=' + encodeURIComponent(open).replace(/%3A/gi, ':') : '');
 function boardPart() { const m = /^board:(.+)$/.exec(WL.sheet || ''); return m ? m[1] : null; }
 function cardPart() { const m = /^card:(.+)$/.exec(WL.sheet || ''); return m ? m[1] : null; }
+function impactPart() { const m = /^impact:(.+)$/.exec(WL.sheet || ''); return m ? m[1] : null; }
 function hashParts() {
   const [path, query] = location.hash.replace(/^#\/?/, '').split('?');
   const p = path.split('/').filter(Boolean).map((x) => { try { return decodeURIComponent(x); } catch (e) { return x; } });
@@ -1175,6 +1220,7 @@ function route() {
   if (location.hash !== want) history.replaceState(null, '', want);
   if (boardPart()) loadHealth(boardPart());
   if (cardPart() != null) loadCardDoc(cardPart());
+  if (impactPart() != null) loadImpact(impactPart());
   if (layerOpen()) return;
   if (moved || !S.booted) render(); else renderKeep();
   if (moved) window.scrollTo(0, S.scrolls[at || ''] || 0);

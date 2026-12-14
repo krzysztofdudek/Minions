@@ -103,6 +103,26 @@ test('when a card serves several [run] criteria, the worker says which a test it
   assert.deepEqual(e.events().filter((x) => x.do === 'criterion.tests').map((x) => x.tests), [['a credit note cancels']]);
 }));
 
+test('a test a criterion of the batch\'s cards names by its exact name stands on that criterion, so the worker does not say which when its card serves several', withEnv({}, (e) => {
+  board(e);
+  e.ok(['add', 'credit notes cancel invoices', '--kind', 'requirement', '--c', '[run] a credit note cancels', '--words', 'agreed']);
+  e.ok(['add', 'credit note line', '--from', '3', '--c', '[run] test: a credit note cancels the line', '--c', '[run] test: a credit note keeps the tax', '--words', 'w']);
+  const wt = wtOf(e.ok(['dispatch', '4']));
+  const named = "import { test } from 'node:test';\ntest('a credit note cancels the line', () => {});\ntest('a credit note keeps the tax', () => {});\n";
+  write(wt, 'tests/credit.test.mjs', named + "\ntest('a credit note is printed', () => {});\n", 'credit note line and its tests');
+  const before = e.events().length;
+  const extra = report(e, 'B1', wt, { cards: { 4: 'done' } });
+  assert.equal(extra.code, 1, extra.all);
+  assert.match(extra.err, /the branch adds the test "a credit note is printed", and the batch's cards serve 3 \[run\] criteria \(3\.1, 4\.1, 4\.2\): say which each stands on/);
+  assert.equal(e.events().length, before, 'a refused report records nothing');
+
+  write(wt, 'tests/credit.test.mjs', named, 'the printed test goes');
+  const ok = report(e, 'B1', wt, { cards: { 4: 'done' } });
+  assert.equal(ok.code, 0, ok.all);
+  assert.deepEqual(e.events().find((x) => x.do === 'batch.report').placed.map((p) => ({ criterion: p.criterion, tests: p.tests })), [{ criterion: 0, tests: ['a credit note cancels the line'] }, { criterion: 1, tests: ['a credit note keeps the tax'] }]);
+  assert.deepEqual(e.events().filter((x) => x.do === 'criterion.tests').map((x) => ({ criterion: x.criterion, check: x.check, tests: x.tests })), [{ criterion: 0, check: 'fast', tests: ['a credit note cancels the line'] }, { criterion: 1, check: 'fast', tests: ['a credit note keeps the tax'] }]);
+}));
+
 test('a test a criterion names that the branch takes out is accounted for in the report, and a renamed test follows on its criterion in the landing\'s write', withEnv({}, (e) => {
   landFirst(e);
   e.ok(['add', 'the tax line rounds', '--from', '1', '--c', '[see] it rounds', '--words', 'w']);
