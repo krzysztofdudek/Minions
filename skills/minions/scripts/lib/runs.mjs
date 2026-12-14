@@ -668,6 +668,7 @@ export function runCommand(ctx, o) {
       return {
         do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, group: o.group ?? undefined, review: o.review ?? undefined,
         probe: o.probe ?? undefined, commit, dirty, state: 'running', pid: child.pid, expect: o.expect ?? 'pass', not_covered: o.notCovered ?? undefined, asked: o.only ?? undefined,
+        ci_branch: o.ciBranch ?? undefined,
       };
     }]);
     return ev;
@@ -722,7 +723,7 @@ function recordDone(ctx, o, { commit, dirty, r, flaky = false, tmpLog, waits = f
     do: 'run', no: NEXT, check: o.check, cmd: o.cmd, repo: o.repo ?? null, where: o.where, batch: o.batch ?? undefined, group: o.group ?? undefined, review: o.review ?? undefined,
     probe: o.probe ?? undefined, commit, dirty, state: 'done', exit: r.exit, secs: Math.round(r.secs * 10) / 10, tail,
     not_covered: o.notCovered ?? undefined, expect: o.expect ?? 'pass', flaky: flaky || undefined, tampered: o.tampered ?? undefined, uncaught, log, waits: waits || undefined,
-    asked: o.only ?? undefined, tests: r.tests ?? undefined, tests_note: r.testsNote ?? undefined,
+    asked: o.only ?? undefined, tests: r.tests ?? undefined, tests_note: r.testsNote ?? undefined, ci_branch: o.ciBranch ?? undefined,
   })]);
   fs.renameSync(tmpLog, path.join(ctx.local('runs'), `R${ev.no}.log`));
   if (flaky) ev.flakyCard = fileFlaky(ctx, o.check, ev);

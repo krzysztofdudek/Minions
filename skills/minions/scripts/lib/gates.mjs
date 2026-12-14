@@ -107,9 +107,9 @@ const probesAtOnce = () => Math.max(1, os.availableParallelism() - 1);
 
 const SOURCE_PROBE_TEXT = `this probe reads the tool's own source, so before it counts as a regression, replace it with one that checks behaviour, under D191: the replacement guards the same act, red before the fix and green on the tip, and a reviewer judges the swap`;
 
-function runCheck(ctx, name, dir, repo, set) {
+function runCheck(ctx, name, dir, repo, ciBranch) {
   const chk = ctx.board().config.check(name);
-  return runCommand(ctx, { check: name, cmd: chk.cmd, cwd: dir, where: 'target', repo, timeout: chk.timeout, exclusive: chk.exclusive, retries: chk.retries, set });
+  return runCommand(ctx, { check: name, cmd: chk.cmd, cwd: dir, where: 'target', repo, timeout: chk.timeout, exclusive: chk.exclusive, retries: chk.retries, set: ciBranch ? { [CI_BRANCH]: ciBranch } : undefined, ciBranch });
 }
 
 // runProbes ends at the first red; the gate starts it again after that probe, so it learns every red one
@@ -413,7 +413,7 @@ function runOwedCiCheck(ctx, b, repo, check) {
   if (!owed) return [];
   const repoDir = ctx.repoDir(repo, { quiet: true });
   if (!repoDir || landingHolds(ctx, repoDir)) return [];
-  const made = sweepAt(ctx, repoDir, `${b.loop}-ci-${check}`, owed.commit, (dir) => whileChecking(ctx, () => runCheck(ctx, check, dir, repo, { [CI_BRANCH]: owed.branch })));
+  const made = sweepAt(ctx, repoDir, `${b.loop}-ci-${check}`, owed.commit, (dir) => whileChecking(ctx, () => runCheck(ctx, check, dir, repo, owed.branch)));
   if (made.busy) return [];
   const head = `check ${check} at ${short(owed.commit)}, after its CI run ended ${owed.state}`;
   if (!made.made) return [`${head} did not run: ${made.lines.join('; ')}`];
