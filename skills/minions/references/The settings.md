@@ -105,7 +105,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `runner.<role>.usage` | `none` | How usage is read; `none` is the only value, since T3 reports no usage |
 | `runner.<role>.timeout` | `7200` | Seconds an agent may run |
 | `runner.<role>.session` | `local` | `local` (the runner's command runs as a child of the engine, with its environment; the T3 presets still start the agent in T3 from there) or `remote` (the agent lives in another program's session, such as a T3 thread, and gets none of the engine's environment); `runner preset` sets it |
-| `runner.<role>.limit` | the platform's | A regular expression for what the platform prints when credit or a usage limit ran out |
+| `runner.<role>.limit` | written by `runner preset`: `Claude API rate limit reached\|You've hit your \w+ limit`; none without a preset | A regular expression for what the platform prints when credit or a usage limit ran out |
 | `runner.<role>.stop` | from the preset | The command that stops an agent that lives on in another program, with `{run}` for its run id |
 | `runner.<role>.settle` | from the preset | The command that settles a finished agent's thread once its work is in, with `{thread}` |
 | `credit.pause` | `30` | Minutes the engine waits after an agent hit a credit or usage limit before it tries one again |
