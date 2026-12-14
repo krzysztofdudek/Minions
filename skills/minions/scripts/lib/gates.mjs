@@ -210,14 +210,11 @@ function brokeText(landing, target) {
   return landing.batches.length ? `${landing.batches.map((x) => `B${x.no}`).join(' ')} landed` : `${short(landing.commit)} pushed straight to ${target}`;
 }
 
-// the titles fileDefects gives the cards of a standing probe or a check that went red on the target
-export const redCheckCard = (c) => /^(?:Standing probe P\d+(?: of card \d+)?|Check .+?) is red on \S+(?: since |$)/.test(c.title);
-
 // one card for each part that broke: a probe's card carries that probe's command, red now, so its fix lands only once the command passes
 function fileDefects(ctx, g, repo, how) {
   return defectsToFile(ctx.board(), ctx, g, repo, how).map(({ spec, part, card }) => {
     if (card) return { card, part, found: how.found, held: true };
-    const [res] = fileCards(ctx, [spec], { silent: true, plainByLead: true });
+    const [res] = fileCards(ctx, [spec], { silent: true, titleLine: true });
     return { card: res.card, part, found: how.found };
   });
 }

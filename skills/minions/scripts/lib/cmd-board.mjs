@@ -16,7 +16,7 @@ import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batch
 import { probesDir, CONTAINER_WAITS, probeContainer } from './runs.mjs';
 import { parseLabel, compareNos, numberingWriter, splitId, KINDS as NUMBERED } from './ids.mjs';
 import { farParts, knownBoards, boardsNamed, readBoard } from './boards.mjs';
-import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample, openPlainCall } from './plain.mjs';
+import { PLAIN_HOW, QUESTION_HOW, plainProblem, ownerSample } from './plain.mjs';
 import { PARTS_HOW, partsProblem, partsEvent, splitOption, askCommand } from './asked.mjs';
 import { refsArg, refsEdit, refuseRepeats } from './refs.mjs';
 import { tagsArg, tagArg, byFamily } from './tags.mjs';
@@ -784,7 +784,8 @@ function refuseWordsHeld(ctx, ev, { probed, beforeRun, done }) {
   throw new Refusal(`${what} has no agreed requirement behind it${near.length ? ` (${near.join('; ')})` : ''}: work enters Ready only under a requirement it builds or keeps; ${tail}`, `do: ${way}`);
 }
 
-export function fileCards(ctx, inputs, { silent = false, plainByLead = false } = {}) {
+// a card the tool files itself carries its title as the owner's line: no agent is raised only to write one
+export function fileCards(ctx, inputs, { silent = false, titleLine = false } = {}) {
   const results = [];
   const mended = [];
   // no frame holds the board across an input: registering its probe runs the probe, which a sweep waits on without its board
@@ -802,7 +803,7 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
     const remark = inp.remark ? remarkOn(ctx, inp.remark, links.from) : null;
     const doc = inp.doc == null ? '' : normDoc(inp.doc);
     const ev = {
-      do: 'card.add', no: NEXT, title: String(inp.title).trim(), why: inp.why ?? undefined, plain: inp.plain ? String(inp.plain).trim() : undefined, criteria, class: inp.class ?? undefined, difficulty: inp.difficulty ?? undefined, kind: inp.kind ?? 'task',
+      do: 'card.add', no: NEXT, title: String(inp.title).trim(), why: inp.why ?? undefined, plain: inp.plain ? String(inp.plain).trim() : titleLine ? String(inp.title).trim() : undefined, criteria, class: inp.class ?? undefined, difficulty: inp.difficulty ?? undefined, kind: inp.kind ?? 'task',
       area: inp.area ?? undefined, tags: inp.tags.filter(Boolean), after: refList(ctx, inp.after), caused_by: refList(ctx, inp.caused_by),
       from: links.from ?? undefined, from_cards: links.cards.length ? links.cards : undefined, related: links.related.length ? links.related : undefined,
       far_from: links.far.from.length ? links.far.from : undefined, far_related: links.far.related.length ? links.far.related : undefined,
@@ -901,7 +902,6 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
     }
     if (inp.namedTest && ev.criteria[0]?.by === 'run') items.push((prev) => ({ do: 'criterion.tests', card: prev[0].id, criterion: 0, check: inp.namedTest.check, tests: [inp.namedTest.test] }));
     const added = ctx.append(items);
-    if (plainByLead) openPlainCall(ctx, added[0].id);
     if (attach) probeNote = `P${added.find((e) => e.do === 'probe.add').no} registered: red now (R${attach.run.no})`;
     if (deferred) probeNote = `P${added.find((e) => e.do === 'probe.add').no} registered with no run yet: its first run, in its dev container, happens at dispatch or with ${ctx.cmd(`probe ${added[0].no}`)}, and it must show the fault`;
     if (waiting) probeNote = `P${added.find((e) => e.do === 'probe.add').no} registered with no run yet: ${CONTAINER_WAITS}; its first run, in its dev container, happens after the start, at dispatch or with ${ctx.cmd(`probe ${added[0].no}`)}, and it must show the fault`;
@@ -2763,6 +2763,8 @@ export function cmdAsk(ctx) {
   if (a.has('remark')) {
     if (to !== 'owner') throw new Refusal(`a remark on a pull request is the owner's to answer: it goes --to owner, not to the ${to}`, ctx.retry('', { drop: ['to'] }));
     remark = remarkOn(ctx, a.get('remark'), a.has('from') ? ctx.resolve(a.get('from'), ['batch']).id : null);
+    const open = b.questionsOpen().find((x) => x.remark?.batch === remark.batch && x.id !== old?.id);
+    if (open) throw new Refusal(`the pull request of ${b.label(remark.batch)} already waits on the owner's answer to Q${open.no}: one question to him per pull request; the remark waits until he answers, and a later visit files it then; nothing is recorded`, ctx.cmd(`show Q${open.no}`));
   } else if (a.has('from')) throw new Refusal('--from goes with --remark: it names the batch whose pull request holds the remark', ctx.retry('', { drop: ['from'] }));
   const ev = partsEvent(parts);
   const carried = old ? { lead: old.lead ?? undefined, about: old.about ?? undefined, detail: old.detail ?? undefined, review: old.review ?? undefined, ...(old.remark && !remark ? { remark: old.remark } : {}) } : {};

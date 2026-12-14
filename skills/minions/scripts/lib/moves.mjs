@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { byRank, twinText, twinToCancel, staleDocumentText, STOP_FREES } from './state.mjs';
-import { askCommand } from './asked.mjs';
 import { actDoing, actText } from './optacts.mjs';
 import { actInPlace } from './inplace.mjs';
 import { numberingWriter, splitId } from './ids.mjs';
@@ -239,25 +238,6 @@ export function handHeldText(b, x) {
   return `the worker ${handHolder(b, x)?.by ?? x.by} handed it to by hand, until it reports or goes stale (${b.config.get('stale')} min with no commit or event)${x.carrier ? `; ${x.carrier.name} carries it` : ''}`;
 }
 
-export function rewriteMoves(ctx) {
-  const b = ctx.board();
-  return b.questionsOpen().filter((x) => b.rewriteWhy(x)).map((q) => {
-    const held = q.refs.length || q.blocks.length ? [...q.refs, ...b.heldCards(q).map((c) => String(c.no))].join(',') : null;
-    const extra = [...(q.card ? ['--card', String(b.cards.get(q.card)?.no)] : []), '--rewrites', `Q${q.no}`];
-    if (b.rewriteWhy(q) === 'language') return { shown: !b.toRewrite(q), cards: b.heldCards(q).map((c) => c.no), text: `Q${q.no} is the tool's own question, in English, and the owner's words on this board are in another language: ${b.toRewrite(q) ? 'he does not see it until it is written in his' : 'nobody wrote it in his, so he sees it in English until it is'}`, cmd: askCommand(ctx, rewriteParts(b, q), extra) };
-    return { cards: b.heldCards(q).map((c) => c.no), text: `Q${q.no} was asked without its five parts: the owner does not see it until it is rewritten`, cmd: askCommand(ctx, { text: q.text, options: [...(q.default && !q.options.includes(q.default) ? [{ choice: q.default, leads: null }] : []), ...q.options.map((choice, i) => ({ choice, leads: q.leads[i] }))], held }, extra) };
-  });
-}
-
-export function rewriteParts(b, q) {
-  const held = q.refs.length || q.blocks.length ? [...q.refs, ...b.heldCards(q).map((c) => String(c.no))].join(',') : null;
-  return {
-    text: q.text, context: q.context, options: q.options.map((choice, i) => ({ choice, leads: q.leads[i] })), recommend: q.recommend, because: q.because,
-    meanwhile: q.waits === 'option' ? q.meanwhile : null, held: q.waits === 'held' ? held : null, nothing: q.waits === 'nothing' || (q.waits === 'held' && !held),
-    look: q.look.map((l) => l.exhibit ?? l.url ?? (l.plan ? `plan:${l.plan}` : l.changes ? 'plan-changes' : null)).filter(Boolean),
-  };
-}
-
 export function consoleMoves(ctx, t) {
   const b = ctx.board();
   const { m } = ctx;
@@ -303,7 +283,6 @@ export function computeMoves(ctx, { engineOn } = {}) {
     if (!ans.heldThen && q.acts.every((x) => !x || actInPlace(b, x))) continue;
     add(`Q${q.no} was answered in his own words, and its options carry acts: an answer to act on ("${cut(ans.text, 60)}"; ${q.acts.map((x, i) => (x ? `option ${i + 1} ${actText(b, x)}` : null)).filter(Boolean).join(', ')})`, `${m} answer Q${q.no} --pick <n>|none ${words}`, { owner: true, engine: false });
   }
-  for (const x of rewriteMoves(ctx)) add(x.text, x.cmd, { engine: false, rewrite: true });
   for (const c of b.cards.values()) {
     if (!DOCUMENT_COLUMNS.includes(b.column(c))) continue;
     const stale = b.staleDecisions(c);

@@ -2104,7 +2104,7 @@ function recordKnownAt(ctx, batch, v, tip, dir) {
           ...(sorted.unnamed.length ? [unnamedLine(sorted.unnamed)] : [])].join('; '),
         criteria: p ? [] : [`[run:${f.check}] ${f.check} is green on ${target}`], fallback: true, probe: p ? p.cmd : null, probeOpts: p ? { cwd: dir, where: 'target' } : undefined, class: null, kind: 'defect', area: null, tags: b.filedTagsOf([...guarded, ...backing]), after: [], caused_by: [],
         from: [`R${run.no}`, ...backing.map((c) => String(c.no))], repo, top: true, done: false, priority: FIX_PRIORITY,
-      }], { silent: true, plainByLead: true });
+      }], { silent: true, titleLine: true });
       card = res.card;
       filed.unshift(res.card);
     }
@@ -3555,7 +3555,7 @@ function knownAfterUndo(ctx, batch, t, p, run, dir) {
       why: `the undo of B${batch.no} brought P${p.no} back on guard, and P${p.no} is red on ${t.name} at ${short(t.tip)} (R${run.no}); the undo was merged through its pull request, so it could not be refused; work landed while P${p.no} was off guard is not charged: until P${p.no} is green on ${target} it is known and charges no landing`,
       criteria: [], fallback: true, probe: p.cmd, probeOpts: { cwd: dir, where: 'target' }, class: null, kind: 'defect', area: null, tags: b.filedTagsOf([...guarded, ...backing]), after: [], caused_by: [],
       from: [`R${run.no}`, ...backing.map((c) => String(c.no))], repo: repo ?? undefined, top: true, done: false, priority: FIX_PRIORITY,
-    }], { silent: true, plainByLead: true });
+    }], { silent: true, titleLine: true });
     card = res.card;
     filed = res.card;
   }

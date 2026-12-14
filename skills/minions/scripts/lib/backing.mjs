@@ -127,7 +127,7 @@ export function sortRedTests(b, tests, { repo = null, check = null } = {}) {
 export function fileTestCards(ctx, tests, opts) {
   return testCardSpecs(ctx.board(), tests, opts).map((x) => {
     if (x.card) return { test: x.test, card: x.card, filed: false };
-    const [res] = fileCards(ctx, [x.spec], { silent: true, plainByLead: true });
+    const [res] = fileCards(ctx, [x.spec], { silent: true, titleLine: true });
     return { test: x.test, card: res.card, filed: true };
   });
 }

@@ -93,7 +93,6 @@ export class Holders {
   question(q) {
     const b = this.b;
     if (b.takeable(q)) return none(`the lead to take Q${q.no} back and decide it`, { move: this.ctx.cmd(`answer Q${q.no} --take-back --note "…"`) });
-    if (q.to === 'owner' && b.toRewrite(q)) return this.due(`Q${q.no} to be rewritten so that the owner sees it`, [q.at], { move: this.ctx.cmd(`show Q${q.no}`) });
     if (q.to === 'owner') return held(`the owner, asked in Q${q.no}`);
     if (q.to !== 'lead') return held(`someone outside, asked in Q${q.no}`);
     const call = stuckCalls(b, q).find((l) => l.state === 'open');

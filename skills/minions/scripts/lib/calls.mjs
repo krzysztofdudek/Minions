@@ -57,7 +57,7 @@ export function stuckCalls(b, q) {
 }
 
 export function stuckWaits(b, q) {
-  if (!q || q.answer) return false;
+  if (!q || q.answer || b.withdrawnOf(q)) return false;
   const cards = b.heldCards(q);
   return !cards.length || cards.some((c) => !finished(b, c));
 }

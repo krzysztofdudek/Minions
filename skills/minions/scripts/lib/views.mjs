@@ -5,7 +5,7 @@ import { syncState, unsyncedLine } from './sync.mjs';
 import { treeIndex, homeOf, homeText, homeJson, branchesJson, backed, NOT_BEHIND } from './tree.mjs';
 import { wallJson } from './wall.mjs';
 import { consoleThings } from './settle.mjs';
-import { computeMoves, consoleMoves, rewriteMoves, proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, holderName, sessionName, noOneRefText } from './moves.mjs';
+import { computeMoves, consoleMoves, proposals, backReason, heldText, prText, liveAgent, checkoutWait, markersHeld, leftoverMove, byHand, handHeld, holderName, sessionName, noOneRefText } from './moves.mjs';
 import { holderLine } from './waits.mjs';
 import { folderHolds, holdText } from './use.mjs';
 import { liveState, liveSince, engineStatus, stopState, budgetUse, handedList, boardLead, proofOf } from './live.mjs';
@@ -236,7 +236,7 @@ export function ownerCounts(b) {
 }
 
 function laterCandidates(b) {
-  const questions = b.questionsOpen().filter((q) => q.to === 'owner' && !b.toRewrite(q)).map((q) => ({ kind: 'question', key: `q:${q.id}`, label: `Q${q.no}`, title: q.text, question: q, cards: [], about: [...b.heldCards(q).map((c) => c.id), ...(q.card ? [q.card] : [])] }));
+  const questions = b.questionsOpen().filter((q) => q.to === 'owner').map((q) => ({ kind: 'question', key: `q:${q.id}`, label: `Q${q.no}`, title: q.text, question: q, cards: [], about: [...b.heldCards(q).map((c) => c.id), ...(q.card ? [q.card] : [])] }));
   const prs = b.prBatches().filter((x) => b.ownerMerges(x)).map((x) => ({ kind: 'merge', key: `merge:${x.id}`, label: `B${x.no}`, title: `${prTitle(x.pr.url)} ${b.mergeWaitsOnOwner(x) ? 'can be merged' : 'waits to be merged'} (B${x.no})`, cards: x.active }));
   const tasks = b.cardsIn('owner').map((c) => ({ kind: 'task', key: `task:${c.id}`, label: String(c.no), title: c.title, cards: [c.id] }));
   const changes = b.pendingChanges().filter((ch) => !keepable(ch)).map((ch) => ({ kind: 'change', key: `change:${ch.id}`, label: `C${ch.no}`, title: ch.summary, cards: [] }));
@@ -265,7 +265,7 @@ function questionName(b, q) {
   if (!card) return `Q${q.no}`;
   const acts = (q.acts ?? []).filter((a) => a?.cards?.includes(q.card)).map((a) => a.do);
   const tick = !q.series && acts.includes('tick') && acts.includes('return');
-  const others = b.questionsOpen().some((x) => x.id !== q.id && x.to === 'owner' && !b.toRewrite(x) && x.card === q.card);
+  const others = b.questionsOpen().some((x) => x.id !== q.id && x.to === 'owner' && x.card === q.card);
   return tick || !others ? String(card.no) : `Q${q.no}`;
 }
 
@@ -883,8 +883,6 @@ export function cmdShow(ctx) {
     case 'question':
       out.push(`Q${ent.no} to ${askedTo(ent)}: ${ent.text}`);
       if (ent.unclear) out.push(unclearMark(ent.unclear));
-      if (b.toRewrite(ent)) out.push(`${rewriteText(b, ent)}: the owner does not see it until it is rewritten (${ctx.m} ask … --rewrites Q${ent.no})`);
-      else if (b.rewriteWhy(ent)) out.push(`${rewriteText(b, ent)}: nobody wrote it in his, so he sees it in English until it is rewritten (${ctx.m} ask … --rewrites Q${ent.no})`);
       if (ent.rewrites) out.push(`rewrites Q${b.questions.get(ent.rewrites)?.no}`);
       if (ent.default && ent.waits !== 'option') out.push(`default: ${ent.default} (since ${ent.at})`);
       if (ent.waits) partsLines(b, ent).forEach((l) => out.push(l));
@@ -902,7 +900,7 @@ export function cmdShow(ctx) {
       const withdrawn = b.withdrawnOf(ent);
       if (withdrawn) out.push(`withdrawn: ${withdrawn.why}${!withdrawn.final && (ent.blocks.length || ent.refs.length) ? '; it comes back when a card it holds is reopened' : ''}`);
       out.push(...siftedLines(b, ent.id));
-      json = { ...json, ...(b.siftsOn(ent.id).length ? { sifted: siftedJson(b, ent.id) } : {}), text: ent.text, default: ent.default, options: ent.options, parts: partsJson(b, ent), rewrite: b.toRewrite(ent), rewriteWhy: b.rewriteWhy(ent), rewrites: ent.rewrites ? `Q${b.questions.get(ent.rewrites)?.no}` : null, answer: ent.answer, to: ent.to, who: ent.who, withdrawn: withdrawn?.why ?? null, unclear: ent.unclear };
+      json = { ...json, ...(b.siftsOn(ent.id).length ? { sifted: siftedJson(b, ent.id) } : {}), text: ent.text, default: ent.default, options: ent.options, parts: partsJson(b, ent), rewrites: ent.rewrites ? `Q${b.questions.get(ent.rewrites)?.no}` : null, answer: ent.answer, to: ent.to, who: ent.who, withdrawn: withdrawn?.why ?? null, unclear: ent.unclear };
       break;
     case 'agent':
       out.push(`A${ent.no} ${ent.role} on ${b.label(ent.ref)} · ${ent.state} · model ${ent.model ?? '?'} · pid ${ent.pid}${ent.secs != null ? ` · ${secs(ent.secs)}` : ''}`);
@@ -1110,7 +1108,7 @@ export function cmdList(ctx) {
   } else if (what === 'changes') {
     for (const ch of a.bool('all') ? [...b.changes.values()].sort((x, y) => x.no - y.no) : [...new Set([...b.pendingChanges(), ...[...b.travelling].map((id) => b.changes.get(id)).filter((x) => x && !x.dropped && !x.inForce)])].sort((x, y) => x.no - y.no)) rows.push(changeRow(b, ch));
   } else if (what === 'questions') {
-    for (const q of b.questions.values()) rows.push({ line: `Q${q.no} to ${askedTo(q)}: ${cut(q.text, 100)}${q.answer ? (q.answer.rewritten ? ` · ${q.answer.text}` : ' · answered') : b.withdrawnOf(q) ? ' · withdrawn' : b.toRewrite(q) ? ` · to rewrite: ${rewriteText(b, q)}` : q.default ? ` · default: ${cut(q.default, 40)}` : ''}${q.review ? ` · drift seen by ${b.label(q.review)}` : ''}`, json: { label: `Q${q.no}`, text: q.text, answered: !!q.answer, withdrawn: b.withdrawnOf(q)?.why ?? null, to: q.to, rewrite: b.toRewrite(q), rewriteWhy: b.rewriteWhy(q), parts: partsJson(b, q) } });
+    for (const q of b.questions.values()) rows.push({ line: `Q${q.no} to ${askedTo(q)}: ${cut(q.text, 100)}${q.answer ? (q.answer.rewritten ? ` · ${q.answer.text}` : ' · answered') : b.withdrawnOf(q) ? ' · withdrawn' : q.default ? ` · default: ${cut(q.default, 40)}` : ''}${q.review ? ` · drift seen by ${b.label(q.review)}` : ''}`, json: { label: `Q${q.no}`, text: q.text, answered: !!q.answer, withdrawn: b.withdrawnOf(q)?.why ?? null, to: q.to, parts: partsJson(b, q) } });
   } else if (what === 'agents') {
     for (const x of b.agents.values()) rows.push({ line: `A${x.no} ${x.role} ${b.label(x.ref)} · ${x.state}`, json: { label: `A${x.no}`, role: x.role, state: x.state } });
     for (const l of b.leads.values()) rows.push({ line: `L${l.no} lead ${l.situation} · ${l.state}`, json: { label: `L${l.no}`, situation: l.situation, state: l.state } });
@@ -1334,12 +1332,10 @@ function reproveItems(ctx) {
 const waitsMemo = new WeakMap();
 
 // a thing whose sentences cannot be told yet is held back from the owner and listed for whoever leads the board to write up
-function tell(b, { items, withheld, unphrased }, it) {
-  const { told: t0, ...rest } = it;
-  for (const k of t0?.unphrased ?? []) unphrased.add(k);
-  const t = t0?.unphrased && b.phrasesOverdue(it.since) ? t0.english : t0;
+function tell(b, { items, withheld }, it) {
+  const { told: t, ...rest } = it;
   if (!t || t.told) items.push(t ? { ...rest, told: t.told, about: t.about, gist: t.gist } : rest);
-  else withheld.push({ ...rest, unwritten: t.unwritten, unclear: t.unclear, unphrased: t.unphrased ?? [] });
+  else withheld.push({ ...rest, unwritten: t.unwritten, unclear: t.unclear });
 }
 
 export function ownerItems(ctx) {
@@ -1361,18 +1357,13 @@ export function withheldWaits(ctx) {
   return ownerWaits(ctx).withheld;
 }
 
-// the tool's sentences that something waiting on the owner is told in and that have no phrase in his language yet
-export function unphrasedSentences(ctx) {
-  return ownerWaits(ctx).unphrased;
-}
-
 function ownerWaits(ctx) {
   const b = ctx.board();
   const memo = waitsMemo.get(b);
   if (memo && memo.m === ctx.m) return memo;
   const items = [];
   const withheld = [];
-  const acc = { items, withheld, unphrased: new Set() };
+  const acc = { items, withheld };
   const ticks = new Map(b.ownerTicksWaiting().filter((t) => t.card).map((t) => [t.card.id, t.card]));
   const reads = waitingReadings(b, b.ownerQuestions());
   for (const q of b.ownerQuestions()) {
@@ -1413,7 +1404,7 @@ function ownerWaits(ctx) {
     tell(b, acc, { told: refused ? unbackedIdeaTold(b, c, say) : ideaTold(b, c, isProposal(c) ? b.proposalAsks(c) : null, say), kind: 'idea', item: `${c.no}`, label: `${c.no}`, name: `${c.no}`, say, title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `${c.no} · ${isProposal(c) ? `proposal, since ${b.proposalAsks(c).map((x) => x.text).join(', and ')}` : 'idea'} · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, asks: isProposal(c) ? b.proposalAsks(c).map((x) => x.text) : undefined, cmd: refused ? `${ctx.m} drop ${c.no} --why "…" --words "…"` : `${ctx.m} accept ${c.no} --words "…"`, partLines: refused ? [] : [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`] });
   }
   items.sort((x, y) => !!y.hard - !!x.hard || y.holds - x.holds || OWNER_KIND_ORDER[x.kind] - OWNER_KIND_ORDER[y.kind] || Date.parse(x.since) - Date.parse(y.since));
-  const out = { m: ctx.m, items, withheld, unphrased: [...acc.unphrased] };
+  const out = { m: ctx.m, items, withheld };
   waitsMemo.set(b, out);
   return out;
 }
@@ -1463,7 +1454,6 @@ const WITHHELD_KIND = { merge: 'a pull request to merge', look: 'a shown result'
 function withheldItem(ctx, it) {
   const what = `${it.name}, ${it.kind === 'idea' && it.asks ? 'a proposed requirement' : it.item?.startsWith('X') ? 'a proposed pruning' : WITHHELD_KIND[it.kind]},`;
   const moves = it.unwritten.map((c) => ({ text: `${what} waits on the owner and is told to him from the line for him of card ${c.no} ${cut(c.title, 60)}, which has none: he does not see it until it has one`, cmd: `${ctx.m} edit ${c.no} --plain "<${c.kind === 'requirement' ? 'what it gives him, in his words' : 'what it changes for him, in his words'}>"` }));
-  if (it.unphrased.length) moves.push({ text: `${what} waits on the owner, who writes in another language, and ${plural(it.unphrased.length, 'sentence')} of the tool it is told in ${it.unphrased.length > 1 ? 'have' : 'has'} no phrase in his language yet: he does not see it until ${it.unphrased.length > 1 ? 'they have' : 'it has'}, or until it has waited too long and is told in English`, cmd: `${ctx.m} phrase` });
   if (it.unclear.length) moves.push({ text: `${what} waits on the owner, but its own words name what he cannot know ("${cut(it.unclear[0], 60)}"): he does not see it until it is proposed again in plain words`, cmd: it.item?.startsWith('X') ? `${ctx.m} prune drop ${it.name} --why "…"` : `${ctx.m} change drop ${it.name} --why "…"` });
   return { kind: 'plain', line: moves[0].text, cards: it.unwritten.map((c) => c.no), lead: null, moves };
 }
@@ -1471,7 +1461,6 @@ function withheldItem(ctx, it) {
 export function writeUpItems(ctx) {
   return [
     ...withheldWaits(ctx).map((it) => withheldItem(ctx, it)),
-    ...rewriteMoves(ctx).filter((x) => !x.shown).map((x) => ({ kind: 'rewrite', line: x.text, cards: x.cards, lead: null, moves: [{ text: x.text, cmd: x.cmd }] })),
     ...consoleThings(ctx, { forOwner: true }).map((t) => ({ kind: t.kind, line: t.line, cards: t.cards.map((c) => c.no), lead: t.open.length ? `L${t.open[t.open.length - 1].no}` : null, moves: consoleMoves(ctx, t) })),
   ];
 }
@@ -2303,10 +2292,6 @@ export function cmdBoard(ctx) {
 }
 
 export { proposals };
-
-function rewriteText(b, q) {
-  return b.rewriteWhy(q) === 'language' ? 'the tool\'s own question, in English, while the owner writes in another language' : 'asked without its five parts';
-}
 
 // what a landing served, card by card, as its record keeps it
 function servedJson(b, served) {

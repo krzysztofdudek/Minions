@@ -6,7 +6,7 @@ import { changeParts, changeCards, meetsOf, partOn } from './state.mjs';
 // The owner reads what waits on him without opening anything: each thing is told from the plain lines of its cards, never from titles, labels or file names.
 // A card without a plain line, or a text of an agent that names a label, keeps the thing from him until the lead writes it up.
 // Every sentence is the tool's own: in English, with the lines written for him, counts and addresses put in. An owner who writes in another language is told each
-// sentence as the board's phrase for it, written once in his language by whoever leads the board: until a sentence has one, the thing is held back from him, and told in English once it has waited too long.
+// sentence as the board's phrase for it when the board holds one for every sentence of the thing, and in English otherwise: nothing is held back for a phrase.
 // He reads English unless neither his own words nor the lines written for him read so, and one of them holds letters English has not.
 
 const end = (s) => (/[.!?…]["”»]?$|https?:\/\/\S+$/.test(String(s ?? '').trim()) ? String(s).trim() : `${String(s ?? '').trim()}.`);
@@ -50,8 +50,7 @@ function told(b, cards, sentences, say, gist, texts = []) {
   const english = { told: [...parts.map((x) => end(x.en)), ...answers(say).map((x) => x.en)], about: parts.map((x) => end(x.en)), gist: gist ?? null, unwritten: [], unclear: [] };
   if (readsEnglishHere(b, written)) return english;
   const all = [...parts, ...answers(say)];
-  const unphrased = [...new Set(all.filter((x) => !b.phrases.has(x.key)).map((x) => x.key))];
-  if (unphrased.length) return { told: null, about: null, gist: null, unwritten: [], unclear: [], unphrased, english };
+  if (all.some((x) => !b.phrases.has(x.key))) return english;
   const his = (x) => end(fillPhrase(b.phrases.get(x.key).text, x.values));
   return { told: all.map(his), about: parts.map(his), gist: gist ?? null, unwritten: [], unclear: [] };
 }
