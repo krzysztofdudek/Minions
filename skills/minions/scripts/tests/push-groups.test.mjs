@@ -472,6 +472,8 @@ test('push groups: once the CI run of next over the commit that carries a card\'
   e.ok(['set', 'checks.full.cmd', 'node -e "process.exit(1)"', '--words', 'the whole suite']);
   gh.end(carried, 'failure', { jobs: [{ name: 'test (ubuntu-latest)', conclusion: 'failure', steps: [{ name: 'Run tests', conclusion: 'failure' }] }], log: "not ok 1 - it holds\n  location: '/home/runner/work/r/r/elsewhere.test.mjs:1:1'\n" });
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /is red: filed card/);
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`check full at ${carried.slice(0, 7)}, after its CI run ended red: red`));
+  assert.equal(holderOf(e, no).held, false, holderOf(e, no).text);
   const decided = callOn(e, no);
   assert.match(e.ok(['lead', 'L1', '--made', decided, '--note', 'the run brings it']), /^L1 closed: made/m);
 }));
