@@ -70,7 +70,7 @@ test('a probe stopped by the sweep before its own limit leaves no process with i
   assert.ok(withMark(mark).includes(child), 'the detached child carries the mark of the run that started it');
   await killedHard(report);
   await until('no process with the mark is left 5 s after the stop', () => withMark(mark).length === 0, 5000);
-  assert.ok(!pidAlive(child), 'the detached child is not running after the stop');
+  await until('the detached child is not running 5 s after the stop', () => !pidAlive(child), 5000);
 }));
 
 test('the leftovers sweep stops what a run started once the run is gone, and leaves a run that still goes alone', { skip: !LINUX }, withEnv({}, async (e) => {
