@@ -10,9 +10,10 @@ const standsUnderAgreed = (b, c) => {
   return !!h && !unprovable(b, h.req);
 };
 
-// a card whose worker stopped twice, or a batch that came back after its last takeover, cannot move without the owner's answer, whatever home its cards have
+// a card whose worker stopped twice, a batch that came back after its last takeover, or a call that no lead decides (the engine asks it of the owner) cannot move without the owner's answer, whatever home its cards have
 const waitsOnOwner = (b, q, open) => open.some((c) => !!b.stopHold(c))
-  || b.openBatches().some((x) => x.takeovers.length >= b.config.get('takeovers') && x.active.some((id) => q.blocks.includes(id)));
+  || b.openBatches().some((x) => x.takeovers.length >= b.config.get('takeovers') && x.active.some((id) => q.blocks.includes(id)))
+  || (!!q.lead && b.originOf(q).by === 'engine');
 
 export function withdrawalFor(b, q) {
   if (q.to !== 'owner') return null;
