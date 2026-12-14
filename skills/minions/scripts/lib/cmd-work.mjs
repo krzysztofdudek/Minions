@@ -29,7 +29,7 @@ import { NEXT } from './store.mjs';
 import { splitId } from './ids.mjs';
 import { limitIn, knownLimits, creditOut, creditLine } from './credit.mjs';
 import { ciRunBrings } from './pushes.mjs';
-import { fold, waitCards } from './state.mjs';
+import { fold, waitCards, twoCarriers, twoCarriersText } from './state.mjs';
 
 export function cmdKeep(ctx) {
   const batch = ctx.resolve(ctx.args.pos[0] ?? '', ['batch']);
@@ -533,6 +533,7 @@ export function cmdDoctor(ctx) {
   if (server && !pidAlive(server.pid)) lines.push(`a server is recorded as running (pid ${server.pid}) but its process is gone`);
   for (const a of b.agents.values()) if (a.state === 'running' && !pidAlive(a.pid)) lines.push(`A${a.no} is recorded as running but its process is gone`);
   for (const r of b.runs.values()) if (r.state === 'running' && !pidAlive(r.pid)) lines.push(`R${r.no} is recorded as running but its process is gone`);
+  for (const c of b.cards.values()) if (twoCarriers(b, c)) lines.push(`${twoCarriersText(b, c)}: one of them lets it go (${ctx.cmd(`carry ${c.no} --off --why "…"`)} or ${ctx.cmd(`cancel B${twoCarriers(b, c).batch.no} --why "…"`)})`);
   if (ctx.json) return { lines };
   lines.forEach((l) => ctx.out(l));
 }
