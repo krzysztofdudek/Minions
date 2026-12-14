@@ -750,7 +750,9 @@ export class Board {
   greenAt(card, pred, runs = [...this.runs.values()]) {
     if (card.landed?.result) {
       for (const r of runs) {
-        if (!pred(r) || r.n < card.resetN || r.batch !== card.landed.batch || r.commit == null) continue;
+        if (!pred(r) || r.n < card.resetN || r.batch !== card.landed.batch) continue;
+        if (card.landed.result === 'report') return r;
+        if (r.commit == null) continue;
         if (card.landed.result === 'record' || r.commit === card.landed.tip) return r;
       }
       return null;
@@ -803,11 +805,19 @@ export class Board {
   }
 
   seeOk(card) {
+    if (card.landed?.result === 'report') return this.reportSaid(card);
     const workers = this.workersOf(card);
     const s = card.sees.find((x) => x.n > card.resetN && !workers.includes(x.by) && x.by !== card.done?.by);
     if (s) return { by: s.by, note: s.note, how: 'see' };
     const r = this.reviewsCovering(card).find((x) => !x.blocked);
     return r ? { by: r.review.reviewer, how: 'review', review: r.review } : null;
+  }
+
+  // on a board with no code the report that finished a card is its look: what it said is the proof
+  reportSaid(card) {
+    const x = this.batches.get(card.landed.batch);
+    const r = [...(x?.reports ?? [])].reverse().find((y) => y.cards?.[card.id]);
+    return { by: x?.worker ?? null, note: r?.cards[card.id].proof ?? null, how: 'report' };
   }
 
   // the owner's own look, a tick of his, or his declaration that the card is done: until one of them, a shown result keeps its branch
@@ -3915,7 +3925,7 @@ const HANDLERS = {
     const first = b.cards.get(cards[0]);
     const batch = b.create('batch', e, {
       cards: [...cards], active: [...cards], worker: e.worker, workers: [e.worker], model: e.model ?? null, repo: e.repo ?? null,
-      branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, landing: null, machine: e.machine ?? null, here: !!e.here, bring: !!e.bring, adopted: null, area: first?.area ?? null, on: e.on ?? null, onTip: e.on_tip ?? (e.on ? e.base ?? null : null),
+      branch: e.branch ?? null, base: e.base ?? null, worktree: e.worktree ?? null, landing: null, machine: e.machine ?? null, here: !!e.here, own: !!e.own, bring: !!e.bring, adopted: null, area: first?.area ?? null, on: e.on ?? null, onTip: e.on_tip ?? (e.on ? e.base ?? null : null),
       state: 'open', reports: [], marks: [], fails: [], backs: 0, backList: [], lastBack: null, markersFine: null, reviews: [], landed: null, reverted: null, reverting: null, cancelled: null, busy: null,
       green: null, pr: null, tip: null, takeovers: [], lastEventN: e.n, lastEventAt: e.at, result: e.result ?? 'merge', copyOf: e.copy_of ?? null, kept: null, sweep: null, looks: [], wakes: [], joined: [], left: [], blind: null,
       built: e.built ? { decisions: e.built.decisions ?? [], defaults: e.built.defaults ?? [] } : null,

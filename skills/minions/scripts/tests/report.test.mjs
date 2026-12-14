@@ -39,8 +39,6 @@ test('report from stdin files found cards with probes, copies exhibits, keeps no
 
 test('a busy target checkout keeps the batch reported; a cancel with commits removes the branch and keeps the commit on a ref; a shared board closes for writes', withEnv({}, (e) => {
   e.ok(['init', 'g', '--shared', '--words', 'go']);
-  git(e.dir, 'add', '-A');
-  git(e.dir, 'commit', '-q', '-m', 'record');
   e.ok(['add', 'touch readme', '--c', '[see] ok', '--area', 'a', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'README.md', 'batch\n', '1: readme');
@@ -97,7 +95,7 @@ test('in a plain folder a batch worked in place is reported from inside that fol
   const away = e.run(['report', 'B1', '--done', 'all', '--note', 'n', '--root', e.dir], { cwd: e.base });
   assert.equal(away.code, 1, away.all);
   assert.ok(away.err.includes(`B1 is worked in place, in ${e.dir}: its report is taken only from there`), away.err);
-  assert.match(e.ok(['report', 'B1', '--done', 'all', '--note', 'n']), /B1 landed/);
+  assert.match(e.ok(['report', 'B1', '--done', 'all', '--note', 'n']), /B1 finished by its report/);
 }));
 
 test('a found entry whose tags are one string is read as one tag', withEnv({}, (e) => {
