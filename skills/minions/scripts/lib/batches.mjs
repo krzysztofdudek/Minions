@@ -1035,6 +1035,8 @@ function reportBatch(ctx, batch, data) {
 // the report against what its cards serve, read on the branch's own changes: from where it parts from the target to its tip
 function treeCheck(ctx, batch, data, cards, wt, tip) {
   const b = ctx.board();
+  // a test stands on a requirement's criterion: a board with no requirement has none, so its reports are not checked against what its cards serve
+  if (![...b.cards.values()].some((c) => c.kind === 'requirement' && !c.mark)) return null;
   const target = batch.here ? batch.base : targetOf(b, batch.repo ?? null).ref;
   const from = target ? git(wt, ['merge-base', target, tip], { allowFail: true }).out.trim() : '';
   if (!from) return null;
