@@ -88,7 +88,7 @@ export function cmdInit(ctx) {
   ctx.root = root;
   writerId(root);
   const loop = randomBase36(6);
-  const evs = [{ do: 'init', goal, target, mode: shared ? 'shared' : 'local', loop, commit }];
+  const evs = [{ do: 'init', goal, target, mode: shared ? 'shared' : 'local', loop, commit, standing: true }];
   if (intake) evs.push({ do: 'config', key: 'intake', value: intake });
   if (mode) evs.push({ do: 'config', key: 'mode', value: mode });
   for (const [name, cmd] of checks) evs.push({ do: 'config', key: `checks.${name}.cmd`, value: cmd });
