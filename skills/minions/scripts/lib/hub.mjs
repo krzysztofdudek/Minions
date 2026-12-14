@@ -279,7 +279,7 @@ function engineWanted(root, cache, env) {
   const ended = new Set();
   try {
     eachEvent(root, (e) => {
-      if (e.do === 'init' || e.do === 'engine') {
+      if (e.do === 'init' || e.do === 'share' || e.do === 'engine') {
         if (!seen.has(e.id)) {
           seen.add(e.id);
           switches.push(e);
@@ -294,6 +294,7 @@ function engineWanted(root, cache, env) {
     switches.sort(compareEvents);
     for (const e of switches) {
       if (e.do === 'init') mode = e.mode ?? mode;
+      else if (e.do === 'share') mode = 'shared';
       else if (engineApplies({ on, machine }, e)) {
         on = !!e.on;
         machine = e.machine ?? null;

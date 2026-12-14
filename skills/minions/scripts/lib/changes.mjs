@@ -869,6 +869,69 @@ function cmdAgree(ctx, ch) {
   if (now.inForce) rewriteLines(nb, now, 'force').forEach((l) => ctx.out(l));
 }
 
+const SHOW_WHY = { edit: 'its text changes', new: 'is new', retire: 'is retired', prune: 'is pruned', lift: 'its pruning is lifted' };
+const showName = (c) => `${c.kind === 'requirement' ? 'requirement' : 'card'} ${c.no} · ${c.title}`;
+
+// A change in force has already changed the text in force, so it is read against the text it stood on.
+function cmdShow(ctx, ch) {
+  const b = ctx.board();
+  const label = `C${ch.no}`;
+  const done = !!(ch.applied || ch.inForce);
+  const parts = ch.travels ? changeParts(ch) : [{ what: ch.what, on: ch.on, set: ch.set, base: ch.base, baseParts: ch.baseParts ?? null, after: ch.after ?? null }];
+  const texts = [];
+  const others = [];
+  for (const p of parts) {
+    const req = b.cards.get(p.on);
+    if (req && p.what === 'new') texts.push({ req, lines: lineDiff('', agreedText(req)) });
+    else if (req && p.what === 'edit' && p.set) {
+      const from = partBase(req, p) ?? textOf(req);
+      texts.push({ req, lines: lineDiff(agreedText(done ? from : textOf(req)), agreedText(leaves(from, p.set))) });
+    } else if (ch.travels) others.push(partText(b, p));
+  }
+  const touched = new Map();
+  const mark = (c, why) => {
+    if (c && live(c) && !touched.has(c.id)) touched.set(c.id, { card: c, why });
+  };
+  for (const p of parts) mark(b.cards.get(p.on), SHOW_WHY[p.what] ?? 'is in the change');
+  for (const c of changeCards(b, ch).live) mark(c, 'builds it');
+  const reaches = [touchOf(b, ch), ...(ch.parts ?? []).filter((p) => p.on || p.decision).map((p) => touchOf(b, { what: p.what, on: p.on, rules: p.decision ? [p.decision] : [], scope: p.scope ?? [] }))];
+  for (const t of reaches) {
+    t.requirements.forEach((c) => mark(c, 'a requirement under it'));
+    t.inWork.forEach((c) => mark(c, `in work in B${b.batchOf(c).no}`));
+  }
+  const under = [...new Set(parts.filter((p) => p.what === 'edit' && b.cards.get(p.on)).map((p) => p.on))].map((id) => ({
+    req: b.cards.get(id),
+    cards: below(b, b.cards.get(id)).sort((x, y) => x.no - y.no).map((c) => ({ card: c, why: touched.get(c.id)?.why ?? null })),
+  }));
+  const state = ch.travels ? travelState(b, ch) : stateText(ch, b);
+  const lines = [
+    `${label} · a change ${ch.travels ? `that travels with cards: ${ch.summary}, ${travelsWith(b, ch)}` : `above: ${ch.summary}`}`,
+    `the words it came from: ${ch.words ? `"${ch.words}"` : 'none'}, filed by ${ch.by} on ${localDay(ch.at)}`,
+    state,
+  ];
+  if (!texts.length) lines.push('it changes the text of no requirement');
+  else lines.push(done ? 'the text it changed, against the text it stood on:' : 'the proposed text against the text in force:');
+  for (const t of texts) {
+    lines.push(`  ${showName(t.req)}`);
+    if (t.lines.length) lines.push(...t.lines.map((l) => `    ${l}`));
+    else lines.push('    the same as the text it is compared with');
+  }
+  if (others.length) lines.push('its other parts:', ...others.map((o) => `  ${o}`));
+  lines.push(touched.size ? 'the cards it touches:' : 'it touches no card', ...[...touched.values()].map(({ card, why }) => `  ${showName(card)}: ${why}`));
+  for (const u of under) {
+    lines.push(u.cards.length ? `the cards under ${showName(u.req)}, and whether ${label} touches each:` : `no card hangs under ${showName(u.req)}`);
+    lines.push(...u.cards.map(({ card, why }) => `  ${showName(card)}: ${label} ${why ? `touches it (${why})` : 'does not touch it'}`));
+  }
+  if (ctx.json) return {
+    label, summary: ch.summary, words: ch.words ?? null, by: ch.by, day: localDay(ch.at), state,
+    texts: texts.map((t) => ({ requirement: t.req.no, title: t.req.title, lines: t.lines })),
+    others,
+    touches: [...touched.values()].map(({ card, why }) => ({ card: card.no, kind: card.kind, title: card.title, why })),
+    under: under.map((u) => ({ requirement: u.req.no, title: u.req.title, cards: u.cards.map(({ card, why }) => ({ card: card.no, kind: card.kind, title: card.title, touched: why != null, why })) })),
+  };
+  lines.forEach((l) => ctx.out(l));
+}
+
 export function cmdChange(ctx) {
   const [verb, label, ...rest] = ctx.args.pos;
   const b = ctx.board();
@@ -880,9 +943,10 @@ export function cmdChange(ctx) {
     rows.forEach((r) => ctx.out(r.line));
     return;
   }
-  if (!['apply', 'drop', 'agree', 'account'].includes(verb)) throw new UsageError(`change takes apply, agree, account or drop, got ${verb}`, `${ctx.m} change apply <C> --words "…"   or   ${ctx.m} change agree <C> --words "…"   or   ${ctx.m} change account <C> <requirement, D<n> or C<n>>… --as untouched --why "…"   or   ${ctx.m} change drop <C> --why "…"`);
+  if (!['show', 'apply', 'drop', 'agree', 'account'].includes(verb)) throw new UsageError(`change takes show, apply, agree, account or drop, got ${verb}`, `${ctx.m} change show <C>   or   ${ctx.m} change apply <C> --words "…"   or   ${ctx.m} change agree <C> --words "…"   or   ${ctx.m} change account <C> <requirement, D<n> or C<n>>… --as untouched --why "…"   or   ${ctx.m} change drop <C> --why "…"`);
   if (!label || (rest.length && verb !== 'account')) throw new UsageError(`change ${verb} needs one change`, `${ctx.m} change ${verb} <C>`);
   const ch = ctx.resolve(label, ['change']);
+  if (verb === 'show') return cmdShow(ctx, ch);
   if (ch.applied || ch.dropped || ch.inForce) throw new Refusal(`C${ch.no} is ${ch.applied ? 'applied' : ch.dropped ? 'dropped' : 'in force'} already: ${stateText(ch, b)}`, ctx.cmd(`show C${ch.no}`));
   if (verb === 'account') return cmdAccount(ctx, ch, rest);
   if (verb === 'apply') return cmdApply(ctx, ch);

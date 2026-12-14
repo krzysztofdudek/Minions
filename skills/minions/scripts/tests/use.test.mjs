@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { withEnv, until, track, waitForGo, wtOf, SCRIPT } from './helpers.mjs';
 import { machineName } from '../lib/machine.mjs';
 import { dirLock } from '../lib/util.mjs';
+import { containerEntry } from '../lib/use.mjs';
 
 const SENTENCE = 'loading or running a model';
 const POSIX = process.platform !== 'win32';
@@ -232,6 +233,56 @@ setInterval(() => {}, 1000);
   assert.ok(!alive(own), 'the command ended');
   if (process.platform === 'linux') assert.ok(!alive(kid), 'what the command started ended too');
   else try { process.kill(kid, 'SIGKILL'); } catch {}
+  const n = await next.done;
+  assert.equal(n.code, 0, n.err);
+}));
+
+// the stand-in keeps the container's side of a real docker exec: the job runs in a session of its own, with only the environment the client passes,
+// which the machine's look does not read as the mark; a command run in the container sees that environment as its own
+const DOCKER = `#!/bin/sh
+shift
+envs=
+while [ $# -gt 0 ]; do case "$1" in -e) envs="$envs INNER_$2"; shift 2 ;; -u|-w) shift 2 ;; -*) shift ;; *) break ;; esac; done
+shift
+if [ "$1" = sh ] && [ "$2" = -c ]; then script=$(printf '%s' "$3" | sed 's/MINIONS_RUN=/INNER_MINIONS_RUN=/g'); shift 3; exec sh -c "$script" "$@"; fi
+setsid env -i PATH="$PATH" $envs "$@" </dev/null >/dev/null 2>&1 &
+wait $!
+`;
+
+test('a use told to stop ends the job its docker exec started inside the container, then frees the resource', { skip: process.platform !== 'linux' && 'reads /proc' }, withEnv({ git: false }, async (e) => {
+  const entry = containerEntry(['devcontainer', 'exec', '--workspace-folder', '/w', '--mount-workspace-git-root', 'false', 'python', 'trials.py'], 'm');
+  assert.deepEqual(entry.argv, ['devcontainer', 'exec', '--remote-env', 'MINIONS_RUN=m', '--workspace-folder', '/w', '--mount-workspace-git-root', 'false', 'python', 'trials.py']);
+  assert.deepEqual(entry.reaper, ['devcontainer', 'exec', '--workspace-folder', '/w', '--mount-workspace-git-root', 'false']);
+  assert.deepEqual(containerEntry(['docker', '--context', 'far', 'exec', '-it', '-uroot', '--workdir', '/x', 'box', 'python'], 'm').reaper, ['docker', '--context', 'far', 'exec', '-u', 'root', 'box']);
+  assert.equal(containerEntry(['docker', 'ps'], 'm'), null);
+  assert.equal(containerEntry(['python', 'trials.py'], 'm'), null);
+
+  e.ok(['hub', 'resource', 'gpu', '--what', SENTENCE]);
+  const bin = path.join(e.base, 'bin');
+  fs.mkdirSync(bin, { recursive: true });
+  fs.writeFileSync(path.join(bin, 'docker'), DOCKER, { mode: 0o755 });
+  const pid = path.join(e.base, 'job');
+  const script = path.join(e.base, 'job.sh');
+  fs.writeFileSync(script, `echo $$ > ${pid}\nexec sleep 300\n`);
+  const env = { PATH: [bin, process.env.PATH].join(path.delimiter) };
+  const held = use(e, ['gpu', '--', 'docker', 'exec', 'box', 'sh', script], { env });
+  const job = await until('the job runs in the container', () => fs.existsSync(pid) && Number(fs.readFileSync(pid, 'utf8')));
+  const alive = () => {
+    try {
+      process.kill(job, 0);
+      return !/^State:\s+Z/m.test(fs.readFileSync(`/proc/${job}/status`, 'utf8'));
+    } catch {
+      return false;
+    }
+  };
+  const next = use(e, ['gpu', '--', process.execPath, '-e', '0']);
+  await until('the next use waits', () => waiting(e) === 1);
+  held.child.kill('SIGTERM');
+  const r = await held.done;
+  assert.equal(r.code, 143, r.err);
+  const left = alive();
+  if (left) process.kill(job, 'SIGKILL');
+  assert.ok(!left, 'the job inside the container ended before the resource was freed');
   const n = await next.done;
   assert.equal(n.code, 0, n.err);
 }));

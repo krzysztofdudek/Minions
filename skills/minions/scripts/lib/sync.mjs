@@ -3,14 +3,14 @@ import path from 'node:path';
 import { spawn, spawnSync } from './spawns.mjs';
 import { carriedFiles, spentFiles, sharedFile, holdsFile } from './carried.mjs';
 import { git as plainGit, remoteGit as plainRemoteGit, topLevel, currentBranch, revParse, isAncestor, commonDir } from './git.mjs';
-import { writerId, sharedEventsDir, sharedLoop, localDir } from './store.mjs';
+import { writerId, sharedEventsDir, sharedLoop, localDir, loopFile } from './store.mjs';
 import { REC } from './root.mjs';
 import { SCRIPT } from './context.mjs';
 import { splitId } from './ids.mjs';
 import { renumber, giveNumbers, handNumbers, handedText, markClone } from './cmd-board.mjs';
 import { tidyLandedElsewhere } from './batches.mjs';
 import { unrecordedHelpers } from './probes.mjs';
-import { Refusal, readJson, writeJson, nowIso, plural, short, ensureDir, dirLock, samePath } from './util.mjs';
+import { Refusal, readJson, writeJson, nowIso, plural, short, ensureDir, dirLock, samePath, randomBase36 } from './util.mjs';
 import { realMs } from './clock.mjs';
 
 const TRIES = 5;
@@ -104,10 +104,74 @@ export function unsyncedLine(ctx) {
   return s ? `record unsynced since ${s.since}: ${s.why}` : null;
 }
 
+const SHARE = 'share --words "<the owner\'s exact words>"';
+
+export function localText(ctx) {
+  const home = codeHome(ctx);
+  if (home) return `the record is local: it is kept on this machine alone, so no other machine sees this board and it is lost with this folder · it stays local, because it sits in ${home}, and a repository the board works on never carries its record`;
+  return `the record is local: it is kept on this machine alone, so no other machine sees this board and it is lost with this folder · to share it, keeping every card and number: ${ctx.cmd(SHARE)}`;
+}
+
+// What the record's standing on this machine is: local, never synced, or with record commits the remote does not hold.
+// The moves are the tool's arguments, or a command of its own under raw: the page writes them under the tool's short name.
+export function recordStanding(ctx) {
+  const b = ctx.board();
+  if (b.mode !== 'shared') {
+    const home = codeHome(ctx);
+    if (home) return { kind: 'local', ahead: 0, text: `local, on this machine alone: it sits in ${home}, which never carries its record`, moves: [] };
+    return { kind: 'local', ahead: 0, text: 'local, on this machine alone: no other machine sees this board', moves: [SHARE] };
+  }
+  const loop = b.loop ?? sharedLoop(ctx.root);
+  const top = loop ? topLevel(ctx.root) : null;
+  if (!top) return { kind: 'loose', ahead: 0, text: 'shared, but its folder is in no git repository, so nothing carries it', moves: ['sync'] };
+  const remote = pickRemote(top, b);
+  if (!remote) return { kind: 'loose', ahead: 0, text: `shared, but ${top} has no remote to carry it`, moves: [], raw: `git -C ${quoted(top)} remote add origin <address>` };
+  const line = recordLine(loop);
+  const mine = revParse(top, `refs/${line}`);
+  const theirs = revParse(top, `refs/remotes/${remote}/${line}`);
+  const push = b.config.get('sync.push') ? [] : ['set sync.push true --words "<the owner\'s exact words>"'];
+  if (!mine) return { kind: 'unsynced', ahead: 0, text: `shared, never synced on this machine: ${remote} holds nothing of what was written here`, moves: ['sync', ...push] };
+  const ahead = theirs ? count(top, `${theirs}..${mine}`) : count(top, mine);
+  if (!ahead) return { kind: 'shared', ahead: 0, text: `shared through ${remote}: no record commit waits to be pushed`, moves: ['sync'] };
+  return { kind: 'unpushed', ahead, text: `shared, with ${plural(ahead, 'record commit')} not pushed to ${remote}: other machines do not see ${ahead === 1 ? 'it' : 'them'}`, moves: push.length ? push : ['sync'] };
+}
+
+const movesText = (s, as) => s.raw ?? s.moves.map(as).join(', then ');
+
+export function recordHealth(ctx) {
+  const s = recordStanding(ctx);
+  const level = s.kind === 'shared' ? 'ok' : s.kind === 'local' ? 'plain' : 'warn';
+  const still = !s.raw && !s.moves.length;
+  return { value: s.ahead, kind: s.kind, level, label: 'record', text: s.text, move: s.kind === 'shared' || still ? null : movesText(s, (m) => `minions ${m}`), detail: '', cmd: still ? ctx.cmd('health record') : movesText(s, (m) => ctx.cmd(m)) };
+}
+
+export function cmdShare(ctx) {
+  ctx.requireOwner('sharing the record');
+  const b = ctx.board();
+  if (b.mode === 'shared') throw new Refusal('the record is shared already; nothing is written', ctx.cmd('sync'));
+  if (!b.init) throw new Refusal(`the record at ${ctx.rec} holds no start of a board; nothing is written`, ctx.cmd('next'));
+  const top = topLevel(ctx.root);
+  if (!top) throw new Refusal(`the record at ${ctx.rec} is in no git repository, and a shared record travels through the repository its folder is in; nothing is written`, `do: move the board's folder into a repository the board does not work on, such as a workspace, then ${ctx.cmd(SHARE)}`);
+  const worked = workedOn(ctx, top) ?? ownTop(ctx, top);
+  if (worked) throw new Refusal(`the record sits in ${top}, ${worked}, and a repository the board works on never carries its record; nothing is written`, `do: keep the board local, or move its folder into a repository the board does not work on, such as a workspace, then ${ctx.cmd(SHARE)}`);
+  const remote = pickRemote(top, b);
+  if (!remote) throw new Refusal(`${top} has no remote to carry the record through; nothing is written`, `do: git -C ${quoted(top)} remote add origin <address>, then ${ctx.cmd(SHARE)}`);
+  const loop = randomBase36(6);
+  ctx.append([{ do: 'share', loop }]);
+  fs.writeFileSync(path.join(ctx.rec, '.gitignore'), 'local/\n/events/\n');
+  fs.writeFileSync(loopFile(ctx.root), loop + '\n');
+  const nb = ctx.board();
+  const counts = Object.entries({ card: nb.cards.size, batch: nb.batches.size, decision: nb.decisions.size }).map(([k, v]) => plural(v, k, k === 'batch' ? 'batches' : undefined)).join(', ');
+  ctx.out(`record at ${ctx.rec} is shared now · loop ${loop} · it keeps all ${plural(nb.events.length, 'event')} and every number (${counts})`);
+  ctx.out(`it travels through ${top} on the line ${recordLine(loop)} of ${remote}: commit ${ctx.rec} there once, allow the push (${ctx.cmd('set sync.push true --words "…"')}) and run ${ctx.cmd('sync')}`);
+  if (ctx.json) return { loop, remote, line: recordLine(loop), events: nb.events.length };
+  ctx.next(ctx.cmd('sync'));
+}
+
 export function cmdSync(ctx) {
   const b = ctx.board();
   const loop = b.loop ?? sharedLoop(ctx.root);
-  if (b.init ? b.mode !== 'shared' : !loop) throw new Refusal('the record is local: only a shared record travels through git', `do: start a shared board with ${ctx.m} init "<goal>" --shared --words "…"`);
+  if (b.init ? b.mode !== 'shared' : !loop) throw new Refusal('the record is local: only a shared record travels through git', `do: share it, keeping every card and number: ${ctx.cmd(SHARE)}`);
   const top = topLevel(ctx.root);
   if (!top) throw new Refusal(`the record at ${ctx.rec} is in no git repository`, `do: put its folder in a repository, then ${ctx.cmd('sync')}`);
   if (!loop) throw new Refusal(`the record at ${ctx.rec} holds no start of a board`, `do: pull the commit that holds its folder, then ${ctx.cmd('sync')}`);
@@ -385,6 +449,17 @@ function workedOn(ctx, top) {
     if (c && samePath(c, own)) return `the repository ${name} the board works on`;
   }
   return null;
+}
+
+function ownTop(ctx, top) {
+  return samePath(ctx.root, top) ? 'the repository the board\'s cards land in when they name none' : null;
+}
+
+function codeHome(ctx) {
+  const top = topLevel(ctx.root);
+  if (!top) return null;
+  const worked = workedOn(ctx, top) ?? ownTop(ctx, top);
+  return worked ? `${top}, ${worked}` : null;
 }
 
 // A workspace commits the record folder when it starts a shared board; a code repository never does, even when the board's batches land in it.

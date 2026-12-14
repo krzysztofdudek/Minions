@@ -10,7 +10,7 @@ export function prBoard(e, init = []) {
   git(e.base, 'clone', '-q', '--bare', e.dir, origin);
   git(e.dir, 'remote', 'add', 'origin', origin);
   git(e.dir, 'fetch', '-q', 'origin');
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${check}`, ...init]);
+  e.ok(['init', 'the goal', '--words', 'go', '--local', '--check', `fast=${check}`, ...init]);
   e.ok(['set', 'deliver', 'pr', '--words', 'the collective branch comes after the pull requests']);
   const forge = path.join(e.base, 'forge');
   cloneRepo(origin, forge);
