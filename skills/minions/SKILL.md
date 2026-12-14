@@ -50,10 +50,8 @@ Raised as a worker, reviewer, lead or visit, or carrying what the console handed
 
 Find yourself here before you act.
 
-- **owner**: the person the board works for. An act of his carries his exact words (`--words`), which no agent writes.
-- **console**: leads the board with him, and drives it by hand while the engine is off. This skill is yours. Your acts are recorded as `lead`: while the engine is off you are the lead, and its forms on what a lead decides are yours.
-- **a session beside the board**: feeds or reads a board another session leads (a pass over a tracker or his meetings, an analysis), named with `MINIONS_BY` or `--by`. Read [A session that is not the console](<references/A session that is not the console.md>) in place of the rest.
-- **worker**, **reviewer**, **lead**, **visit**: agents raised for one batch, one review, one decision, or one look after a batch's pull request. Each follows only the brief its prompt names (`minions brief B<n>`, `brief V<n> --code <code>`, `brief L<n>`; a visit's prompt names `minions visit B<n>`, and it has no agent definition of its own: Driving by hand gives the prompt that raises it), never this skill. None judges its own work, and the lead writes no code.
+- **owner**: the person the board works for.- **console**: leads the board with him, and drives it by hand while the engine is off. This skill is yours. Your acts are recorded as `lead`: while the engine is off you are the lead, and its forms on what a lead decides are yours.
+- **a session beside the board**: feeds or reads a board another session leads (a pass over a tracker or his meetings, an analysis), named with `MINIONS_BY` or `--by`.- **worker**, **reviewer**, **lead**, **visit**: agents raised for one batch, one review, one decision, or one look after a batch's pull request. Each follows only the brief its prompt names (`minions brief B<n>`, `brief V<n> --code <code>`, `brief L<n>`; a visit's prompt names `minions visit B<n>`, and it has no agent definition of its own: Driving by hand gives the prompt that raises it), never this skill. None judges its own work, and the lead writes no code.
 - **carrier**: a thread you named as carrying a batch you handed out (`dispatch --carrier`) or a card worked outside a batch (`carry`). It follows the prompt you gave it: a worker's brief for a batch, its own task for a carried card, whose end it or you record with `done`. It never lands, accepts or acts in his name.
 - **engine**: no agent, but the process that raises them ([Leaving it to the engine](<references/Leaving it to the engine.md>)).
 - **someone outside**: a person asked what is not the owner's (`ask --to outside --who "…"`); `answer Q<n> "…" --who "…"` records the reply, never as his words.
@@ -85,7 +83,7 @@ This page is the core: what every console needs at once. The rest is in parts in
 
 The chat is where the owner works. The board page is his view of it; he never wonders where what he said went. Take each thing he says through four steps, in the open: catch it, name it, place it, read it back.
 
-**Catch.** What is not small talk goes on the board before you do anything else, with the sentence it came from: what he really said about that thing, never a general go-ahead from earlier. When he drops something in while other work runs, catch it in one move, confirm it in one line, and go back to what you were doing.
+**Catch.** What is not small talk goes on the board before you do anything else, with the sentence it came from: what he really said about that thing, never a general go-ahead from earlier. A message that asks for something is also kept as source words: `minions source words --file -`, as [Keeping the requirements](<references/Keeping the requirements.md>) says. When he drops something in while other work runs, catch it in one move, confirm it in one line, and go back to what you were doing.
 
 **Name.** Say what each thing is:
 
