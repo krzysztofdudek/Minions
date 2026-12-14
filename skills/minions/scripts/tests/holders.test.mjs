@@ -403,3 +403,22 @@ m('lead', label, '--made', 'B1', '--note', 'the question was the lead\\'s to dec
   assert.deepEqual(openQuestions(e), [], 'the lead took Q1 back');
   assert.equal(e.json(['show', 'B1']).state, 'cancelled');
 }));
+
+test('a lead call on a requirement waiting for its cutting names the cut that finishes it, and once cutting is finished it names the proof its criteria still wait for', withEnv({}, async (e) => {
+  setup(e);
+  lead(e);
+  atOnce(e);
+  const req = e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--area', 'billing', '--plain', 'Invoices show the tax.', '--c', '[run] the tax shows on every invoice', '--words', 'agreed']).match(/^(\d+)/m)[1];
+  add(e, 'tax on each line', '--after', req, '--c', '[run] each line shows its tax');
+  assert.match(tick(e), /L\d+ wait on 1\b/);
+  await settle(e);
+  const [l] = waitCalls(e);
+  const first = e.ok(['brief', `L${l.no}`]);
+  assert.match(first, /^- bring what it waits for, or free it from that: .* cut 1 --finished --note/m);
+  assert.doesNotMatch(first, /^- bring what it waits for, or free it from that: .* show /m);
+  e.ok(['cut', req, '--finished', '--note', 'nothing more is cut from it']);
+  tick(e);
+  const then = e.ok(['brief', `L${l.no}`]);
+  assert.match(then, /^- bring what it waits for, or free it from that: .* probe 1 --test /m);
+  assert.doesNotMatch(then, /^- bring what it waits for, or free it from that: .* (show|cut) /m);
+}));
