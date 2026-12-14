@@ -739,6 +739,7 @@ export class Tick {
           continue;
         }
         if (!runnerOf(b, 'reviewer')) continue;
+        if (b.shut(b.cardsOf(batch.active))) continue;
         if (!this.canStart()) return;
         const opened = openReview(this.ctx, batch, { engine: true });
         review = this.b.reviews.get(opened.review.id);
@@ -760,6 +761,7 @@ export class Tick {
       return;
     }
     if (!runnerOf(b, 'reviewer') || !reviewerDue(b, review)) return;
+    if (review.batch && b.shut(b.cardsOf(b.batches.get(review.batch)?.active ?? []))) return;
     this.startReviewer(review);
   }
 
@@ -789,6 +791,7 @@ export class Tick {
         this.escalate(batch);
         continue;
       }
+      if (b.shut(b.cardsOf(batch.active))) continue;
       this.startWorker(batch);
     }
   }
@@ -981,7 +984,7 @@ export class Tick {
       if (!b.dispatchSlots()) return;
       const p = proposals(b, { every: true, lacks: (cs) => this.ctx.lacks(cs) })
         .map((x) => ({ ...x, cards: x.cards.filter((c) => !unreproduced.has(c.id)) }))
-        .find((x) => x.cards.length && !this.away(x.repo) && !this.ctx.lacks(x.cards).length);
+        .find((x) => x.cards.length && !x.shut && !this.away(x.repo) && !this.ctx.lacks(x.cards).length);
       if (!p) return;
       if (!this.canStart()) return;
       const seat = this.seat(null);

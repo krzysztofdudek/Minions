@@ -33,6 +33,7 @@ import { unprovable } from './homes.mjs';
 import { topHolder } from './told.mjs';
 import { leaves, sameText } from './rebase.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay, short } from './util.mjs';
+import { parseWindow } from './windows.mjs';
 import { removedRunnerLine, SWITCH } from './runners.mjs';
 import { unshownIds } from './waits.mjs';
 import { sweepT3Checkouts } from './t3checkouts.mjs';
@@ -365,6 +366,7 @@ function normalizeInputCard(raw, defaults) {
     from: c.from ?? null, related: c.related ?? [], doc: c.doc ?? null, for: c.for ?? null, needs: raw.needs ?? raw.need ?? defaults.needs ?? defaults.need ?? [], result: c.result ?? null, on: c.on ?? null, repo: c.repo ?? null, done: !!c.done, note: c.note ?? null, top: !!c.top, refs: raw.refs ?? raw.ref ?? defaults.refs ?? defaults.ref ?? [], out: c.out ?? null, once: !!c.once,
     remark: raw.remark ?? null,
     priority: c.priority ?? null,
+    window: c.window ?? null,
   };
 }
 
@@ -780,7 +782,7 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
       area: inp.area ?? undefined, tags: inp.tags.filter(Boolean), after: refList(ctx, inp.after), caused_by: refList(ctx, inp.caused_by),
       from: links.from ?? undefined, from_cards: links.cards.length ? links.cards : undefined, related: links.related.length ? links.related : undefined,
       far_from: links.far.from.length ? links.far.from : undefined, far_related: links.far.related.length ? links.far.related : undefined,
-      repo: inp.repo ?? undefined, rank: inp.top ? ctx.board().minRank() - 1 : ctx.board().maxRank() + 1, priority: inp.priority ?? undefined, doc: doc || undefined,
+      repo: inp.repo ?? undefined, rank: inp.top ? ctx.board().minRank() - 1 : ctx.board().maxRank() + 1, priority: inp.priority ?? undefined, window: inp.window ?? undefined, doc: doc || undefined,
       for: forWho ?? undefined, needs: needs.length ? needs : undefined, result: res.result ?? undefined, on: res.on ?? undefined,
       ...(inp.refs?.length ? { refs: inp.refs } : {}),
       ...(inp.out ? { out: inp.out } : {}),
@@ -1070,7 +1072,7 @@ export function cmdAdd(ctx) {
     inputs = [{ ...normalizeInputCard({
       title: a.pos.join(' '), why: a.get('why'), plain: a.get('plain'), criteria: a.all('c'), probe: a.get('probe'), class: a.get('class'), difficulty: a.get('difficulty'), kind: a.get('kind'), area: a.get('area'),
       tags: a.all('tag'), after: a.all('after'), caused_by: a.all('caused-by'), from: a.all('from'), related: a.all('related'), doc: a.has('doc') ? docFromFlag(ctx) : null, repo: a.get('repo'), done: a.bool('done'),
-      note: a.get('note'), top: a.bool('top'), priority: a.get('priority'), refs: a.all('ref'), out: a.get('out'), once: a.bool('once'), for: a.get('for'), needs: a.all('needs'), result: a.get('result'), on: a.get('on'), remark: a.get('remark'),
+      note: a.get('note'), top: a.bool('top'), priority: a.get('priority'), window: a.get('window'), refs: a.all('ref'), out: a.get('out'), once: a.bool('once'), for: a.get('for'), needs: a.all('needs'), result: a.get('result'), on: a.get('on'), remark: a.get('remark'),
     }, {}), linkFix: linkFix(ctx) }];
   }
   if (a.has('with')) {
@@ -1092,6 +1094,13 @@ export function cmdAdd(ctx) {
     inp.priority = priorityArg(ctx, inp.priority);
     if (inp.kind === 'requirement') throw new Refusal(`${where}a requirement takes no priority: nobody works one; nothing is recorded`, ctx.retry('', { drop: ['priority'] }));
     if (inp.done) throw new Refusal(`${where}a card filed done takes no priority; nothing is recorded`, ctx.retry('', { drop: ['priority'] }));
+  });
+  inputs.forEach((inp, i) => {
+    if (inp.window == null) return;
+    const where = inputs.length > 1 ? `card ${i + 1} of the list: ` : '';
+    inp.window = windowArg(ctx, inp.window, { where });
+    if (inp.kind === 'requirement') throw new Refusal(`${where}a requirement takes no window: nobody works one; nothing is recorded`, ctx.retry('', { drop: ['window'] }));
+    if (inp.done) throw new Refusal(`${where}a card filed done takes no window: no work on it starts; nothing is recorded`, ctx.retry('', { drop: ['window'] }));
   });
   inputs.forEach((inp, i) => {
     inp.refs = refsArg(ctx, inp.refs);
@@ -1166,7 +1175,7 @@ function editNeedsOwner(b, card, set) {
   return null;
 }
 
-const EDIT_FIELDS = ['title', 'why', 'plain', 'c', 'add-c', 'replace-c', 'class', 'difficulty', 'kind', 'area', 'tag', 'after', 'caused-by', 'repo', 'doc', 'ref', 'unref', 'replace-ref', 'out', 'for', 'needs', 'result', 'on', 'probe'];
+const EDIT_FIELDS = ['title', 'why', 'plain', 'c', 'add-c', 'replace-c', 'class', 'difficulty', 'kind', 'area', 'tag', 'after', 'caused-by', 'repo', 'doc', 'ref', 'unref', 'replace-ref', 'out', 'for', 'needs', 'result', 'on', 'probe', 'window'];
 
 function linkTargets(ctx, card, tokens, flag) {
   const b = ctx.board();
@@ -1343,6 +1352,10 @@ function editCard(ctx, card) {
     const r = resultValue(ctx, a.has('result') ? a.get('result') : card.result, a.has('on') ? a.get('on') : a.has('result') && a.get('result') !== 'record' ? null : card.on);
     set.result = r.result;
     set.on = r.on;
+  }
+  if (a.has('window')) {
+    set.window = windowArg(ctx, a.get('window'), { clear: true });
+    refuseWindow(ctx, b, card, set.kind ?? card.kind);
   }
   const priority = a.has('priority') ? priorityArg(ctx, a.get('priority'), { clear: true }) : undefined;
   if (priority !== undefined) refusePriority(ctx, b, card, set.kind ?? card.kind);
@@ -1990,6 +2003,22 @@ function waitingLines(ctx, b, card) {
   return b.openWaits(card)
     .filter((w) => w.priority !== card.priority && (b.placeOf(w) ?? 0) > place)
     .map((w) => `card ${card.no} waits for card ${w.no}, which ${priorityText(w)}: ${ctx.cmd(`move ${w.no} --priority ${card.priority}`)}`);
+}
+
+// a window is two times of the day, <from>-<to>; none clears one
+function windowArg(ctx, raw, { clear = false, where = '' } = {}) {
+  if (clear && String(raw).trim().toLowerCase() === 'none') return null;
+  const w = parseWindow(raw);
+  const again = ctx.retry(`--window ${clear ? '<from>-<to>|none' : '<from>-<to>'}`, { drop: ['window'] });
+  if (!w) throw new UsageError(`${where}a window is two times of the day, such as 23:00-07:00${clear ? ', or none to clear it' : ''}, got ${raw}`, again);
+  if (w.from === w.to) throw new UsageError(`${where}a window from ${w.text.split('-')[0]} to the same time is no window: give two different times; nothing is recorded`, again);
+  return w.text;
+}
+
+function refuseWindow(ctx, b, card, kind) {
+  if (kind === 'requirement') throw new Refusal(`card ${card.no} is a requirement: nobody works one, so it takes no window`, ctx.cmd(`show ${card.no}`));
+  const ended = card.landed ? 'has landed' : card.done ? 'is done' : b.column(card) === 'dropped' ? 'is dropped' : null;
+  if (ended) throw new Refusal(`card ${card.no} ${ended}: no work on it starts any more, so it takes no window`, ctx.cmd(`show ${card.no}`));
 }
 
 function refusePriority(ctx, b, card, kind) {
