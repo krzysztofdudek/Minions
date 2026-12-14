@@ -54,7 +54,6 @@ jobs:
           node-version: 24
       - run: npm install -g lawcheck@0.1.0
       - run: git config --global user.name ci && git config --global user.email ci@example.com
-      - run: mkdir test-results
       - env:
           EVENT: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
@@ -64,12 +63,13 @@ jobs:
             pull_request) base="origin/$BASE_REF" ;;
             *) base="$BEFORE"; git rev-parse --verify --quiet "$base^{commit}" > /dev/null || base=HEAD^ ;;
           esac
-          LAWCHECK_BASE="$base" node --test --test-timeout=900000 --test-reporter=tap --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=test-results/junit-law.xml skills/minions/scripts/tests/lawcheck-law.test.mjs
+          mkdir -p "$RUNNER_TEMP/law-results"
+          LAWCHECK_BASE="$base" node --test --test-timeout=900000 --test-reporter=tap --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination="$RUNNER_TEMP/law-results/junit-law.xml" skills/minions/scripts/tests/lawcheck-law.test.mjs
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: junit-law
-          path: test-results/
+          path: ${{ runner.temp }}/law-results/
   # macOS and Windows run the tests on the runner itself: the Linux dev container cannot run there.
   test:
     name: test (${{ matrix.on.os }}, ${{ matrix.node }}, ${{ matrix.on.shard }})
