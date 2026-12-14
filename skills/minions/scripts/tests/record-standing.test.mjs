@@ -23,7 +23,7 @@ test('init in a folder of a git repository that has a remote makes a shared boar
   const shared = workspace(e, 'shared');
   const said = shared.m.ok(['init', 'a topic', '--words', 'go']);
   assert.match(said, /^record at .* \(shared\) · loop [0-9a-z]{6}$/m);
-  assert.match(said, /^shared because .* has the remote origin: a board whose record stays on this machine alone is started with --local$/m);
+  assert.match(said, /^shared because .* has the remote origin: a board whose record stays on this machine alone is started with --local; if .* is a code repository the board changes, remove .*\.minions and start it again with --local, or start it in a workspace$/m);
   assert.equal(shared.m.json(['health']).record.kind, 'unsynced');
   assert.equal(fs.readFileSync(path.join(shared.m.dir, '.minions', '.gitignore'), 'utf8'), 'local/\n/events/\n');
   assert.ok(fs.existsSync(path.join(shared.m.dir, '.minions', 'loop')), 'the loop file other clones read the board from');
