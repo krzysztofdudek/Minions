@@ -162,6 +162,32 @@ export function visitPeriod(b, batch) {
   return Math.max(base, Math.min(base * 2 ** w.same, b.config.get('pr.visit.max')));
 }
 
+function lookWhy(b, batch, seen) {
+  if (seen.gates === 'red') return 'a gate is red';
+  if (seen.remarks.some((u) => !b.remarkFiled(u))) return 'a remark is not filed yet';
+  if (seen.mergeable && seen.gates === 'green' && !b.ownerMerges(batch) && !b.standsOn(batch) && !b.batchHold(batch)) return 'it can be merged';
+  return null;
+}
+
+// a status the last visit met brings no agent while every look since finds it the same: a change of it, or his answer to the question of this pull request, does
+function standsAsMet(b, batch, last) {
+  if (!last) return false;
+  const met = [...batch.looks].reverse().find((l) => l.tool && l.n < last.n);
+  const since = batch.looks.filter((l) => l.tool && l.n > last.n);
+  if (!met || !since.length || !since.every((l) => sameLook(met, l))) return false;
+  return ![...b.questions.values()].some((q) => q.remark?.batch === batch.id && q.answer && q.answer.n > last.n);
+}
+
+// a pull request its last visit left as it found it, with a red gate, a remark or a merge still to do: no visit comes, so it waits by name for whoever leads the board
+export function leftAsMet(b, batch) {
+  if (!b.config.get('pr.status') || !batch.pr || blindSince(b, batch) || !b.prWaits(batch)) return null;
+  const last = lastVisit(b, batch);
+  const seen = toolLook(batch);
+  if (!last || !seen || !standsAsMet(b, batch, last)) return null;
+  const why = lookWhy(b, batch, seen);
+  return why ? { why, since: last.at, seen } : null;
+}
+
 export function visitWhy(b, batch, nowMs = clockMs()) {
   if (!b.prWaits(batch)) return null;
   const last = lastVisit(b, batch);
@@ -177,14 +203,8 @@ export function visitWhy(b, batch, nowMs = clockMs()) {
   if (status) {
     const seen = toolLook(batch);
     if (!seen || seen.n < sinceN) return null;
-    // a status the last visit met already brings no agent: only a change of it, or his answer to the question of this pull request, does
-    const met = last ? [...batch.looks].reverse().find((l) => l.tool && l.n < sinceN) : null;
-    const answered = [...b.questions.values()].some((q) => q.remark?.batch === batch.id && q.answer && q.answer.n > sinceN);
-    if (met && sameLook(met, seen) && !answered) return null;
-    if (seen.gates === 'red') return 'a gate is red';
-    if (seen.remarks.some((u) => !b.remarkFiled(u))) return 'a remark is not filed yet';
-    if (seen.mergeable && seen.gates === 'green' && !b.ownerMerges(batch) && !b.standsOn(batch) && !b.batchHold(batch)) return 'it can be merged';
-    return null;
+    if (standsAsMet(b, batch, last)) return null;
+    return lookWhy(b, batch, seen);
   }
   if (b.mergeWaitsOnOwner(batch)) return null;
   return look ? `the last look was ${ageText(look.at, nowMs)}` : 'nobody has looked at it yet';

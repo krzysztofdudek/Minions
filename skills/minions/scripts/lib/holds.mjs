@@ -1,6 +1,7 @@
 import { creditOut, creditLine, spell, clock } from './credit.mjs';
 import { clockMs, clockNow } from './clock.mjs';
 import { localDay, short, cut, plural } from './util.mjs';
+import { leftAsMet } from './care.mjs';
 
 const MINUTE = 60 * 1000;
 const iso = (ms) => new Date(ms).toISOString();
@@ -101,6 +102,14 @@ function refused(b) {
   }));
 }
 
+function prsAsMet(b) {
+  return b.openBatches().map((x) => [x, leftAsMet(b, x)]).filter(([, m]) => m).map(([x, m]) => ({
+    kind: 'pr', title: 'Pull request as its visit left it', stops: false, since: m.since, next: null, said: null, batch: `B${x.no}`, key: `${x.id}:${m.seen.n}`,
+    line: (time) => `the pull request of B${x.no} (${x.pr.url}) stands as its last visit found it at ${time(m.since, 'since')}: ${m.why}; no visit comes until its status changes or the owner answers a question about it, so whoever leads the board looks at it`,
+    short: () => `B${x.no}'s pull request stands as its visit left it`,
+  }));
+}
+
 function spentTries(b) {
   return b.openBatches().filter((x) => x.takeovers.length >= b.config.get('takeovers') && b.attemptsUsed(x) >= b.config.get('attempts')).map((x) => ({
     kind: 'tries', title: 'Tries used up', stops: false, since: x.lastBack?.at ?? null, next: null, said: null, batch: `B${x.no}`, key: `${x.id}:${x.backs}:${x.takeovers.length}`,
@@ -110,11 +119,11 @@ function spentTries(b) {
 }
 
 export function holds(b, nowMs = clockMs()) {
-  return [credit(b, nowMs), budget(b), ...runners(b), ...remotes(b, nowMs), ...refused(b), ...spentTries(b), gap(b, nowMs)].filter(Boolean);
+  return [credit(b, nowMs), budget(b), ...runners(b), ...remotes(b, nowMs), ...refused(b), ...prsAsMet(b), ...spentTries(b), gap(b, nowMs)].filter(Boolean);
 }
 
 // the waits the engine cannot move by itself, which the watch names to whoever leads the board
-export const ENGINE_WAITS = ['budget', 'runner', 'tries'];
+export const ENGINE_WAITS = ['budget', 'runner', 'pr', 'tries'];
 
 export function holdLines(b) {
   return holds(b).map((h) => h.line(clock));

@@ -6,6 +6,8 @@ import { withEnv, script, git, commitFile, SCRIPT, TOOL, PATIENCE, cloneRepo, pa
 import { pidAlive } from '../lib/util.mjs';
 import { fold } from '../lib/state.mjs';
 import { visitPeriod, visitWhy } from '../lib/care.mjs';
+import { engineCtx } from '../lib/engine.mjs';
+import { watchEvents } from '../lib/watch.mjs';
 
 const S = JSON.stringify(SCRIPT);
 const wtOf = (out) => out.match(/^B\d+ open: .* · (.+)$/m)[1];
@@ -336,6 +338,47 @@ test('with pr.status a status the last visit met brings no other visit however m
   assert.equal(second.code, 1, second.all);
   assert.match(second.err, /the pull request of B1 already waits on the owner's answer to Q1: one question to him per pull request/);
   assert.equal(e.events().length, before, 'nothing is recorded');
+}));
+
+test('with pr.status a pull request its last visit left as it found it waits by name in next and the watch, and a status that changed and came back brings the next visit', withEnv({}, async (e) => {
+  prBoard(e);
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  const b1 = work(e, 1, [['page.txt', 'the page\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  const answer = path.join(e.base, 'answer.json');
+  const status = (gates) => fs.writeFileSync(answer, JSON.stringify({ gates, remarks: [], mergeable: false }));
+  e.ok(['set', 'pr.status', script(e, 'status.mjs', `import fs from 'node:fs';\nprocess.stdout.write(fs.readFileSync(${JSON.stringify(answer)}, 'utf8'));\n`), '--words', 'ask the forge']);
+  e.ok(['set', 'runner.worker.cmd', `${script(e, 'visitor.mjs', VISITOR)} {prompt}`, '--words', 'use the script']);
+  e.ok(['engine', 'on', '--words', 'drive']);
+  e.ok(['set', 'pr.visit', '0']);
+  plan(e, ['--gates', 'pending', '--mergeable', 'no']);
+  const visits = () => of(e, 'agent.start').filter((a) => a.role === 'visit').length;
+  const rounds = async (n) => {
+    for (let i = 0; i < n; i++) {
+      tick(e);
+      await settle(e);
+    }
+  };
+  status('red');
+  await rounds(1);
+  assert.equal(visits(), 1, 'the red gate brought a visit');
+  assert.doesNotMatch(e.ok(['next']), /stands as its last visit found it/, 'no wait before a look after the visit');
+  status('pending');
+  await rounds(1);
+  status('red');
+  await rounds(1);
+  assert.equal(visits(), 2, 'red, then pending, then red again is a change since the visit: it brings the next one');
+  await rounds(3);
+  assert.equal(visits(), 2, 'no third visit while the status stands as the second met it');
+  const line = /the pull request of B1 \(https:\/\/forge\.example\/pull\/1\) stands as its last visit found it at .*: a gate is red; no visit comes until its status changes or the owner answers a question about it, so whoever leads the board looks at it/;
+  assert.match(e.ok(['next']), line);
+  assert.deepEqual(e.json(['board']).board.holds.map((h) => [h.kind, h.batch]).filter(([k]) => k === 'pr'), [['pr', 'B1']]);
+  const stuck = watchEvents(engineCtx(e.dir, e.env())).filter((x) => x.event === 'stuck' && /the engine waits: the pull request of B1/.test(x.line));
+  assert.equal(stuck.length, 1, 'the watch reports it once');
+  status('pending');
+  await rounds(1);
+  assert.doesNotMatch(e.ok(['next']), /stands as its last visit found it/, 'the wait ends once the status changes');
 }));
 
 test('a pr.status that cannot answer is shown where the owner looks, and visits look after the pull request every pr.visit until it answers again', withEnv({}, async (e) => {

@@ -81,7 +81,7 @@ export async function waitFor(ctx, { name, gather, forMs = null }) {
 // The events every lead of a board watches. The list is the board's, the same for every lead; what the lead does with each one the owner agrees per board.
 export const WATCH_EVENTS = [
   { name: 'owner', what: 'a question or anything else waiting for the owner' },
-  { name: 'stuck', what: 'work that stands still: a card its worker reported stuck, a batch with no agent, commit or event for too long, or a wait the engine cannot move by itself (a batch that used its tries, the daily budget used, a runner that cannot start)' },
+  { name: 'stuck', what: 'work that stands still: a card its worker reported stuck, a batch with no agent, commit or event for too long, or a wait the engine cannot move by itself (a batch that used its tries, the daily budget used, a runner that cannot start, a pull request its last visit left as it found it)' },
   { name: 'red', what: 'a check on the target that turned red' },
   { name: 'board', what: 'a report from another board about a card sent there' },
   { name: 'delivery', what: 'the place the board delivers to, or its CI, not answering or going red' },
@@ -106,8 +106,8 @@ function stuckEvents(ctx, b) {
     out.push({ key: `stuck:stale:${x.id}`, line: `B${x.no} (cards ${b.cardsOf(x.active).map((c) => c.no).join(' ')}) has had no agent, commit or event for ${b.config.get('stale')} min${x.state === 'back' ? `, since it came back: ${backReason(b, x)}` : ''}`, cmd: ctx.cmd(`show B${x.no}`) });
   }
   for (const h of holds(b).filter((x) => ENGINE_WAITS.includes(x.kind))) {
-    const key = h.kind === 'budget' ? `stuck:wait:budget:${localDay(clockNow())}` : h.kind === 'runner' ? `stuck:wait:runner:${h.role}:${h.since}` : `stuck:wait:tries:${h.key}`;
-    out.push({ key, line: `the engine waits: ${h.line(clock)}`, cmd: ctx.cmd(h.kind === 'tries' ? `show ${h.batch}` : 'next') });
+    const key = h.kind === 'budget' ? `stuck:wait:budget:${localDay(clockNow())}` : h.kind === 'runner' ? `stuck:wait:runner:${h.role}:${h.since}` : `stuck:wait:${h.kind}:${h.key}`;
+    out.push({ key, line: `the engine waits: ${h.line(clock)}`, cmd: ctx.cmd(h.batch ? `show ${h.batch}` : 'next') });
   }
   return out;
 }
