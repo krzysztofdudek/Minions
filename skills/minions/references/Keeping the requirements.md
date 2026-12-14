@@ -45,6 +45,10 @@ When requirements come from text outside the board (a ticket, meeting notes, a c
 3. Tie each requirement to the lines it rests on: `minions quote <card> <system>:<key>#<lines>` (lines as `3`, `3-5` or `2,7-9`), or for one numbered criterion `quote <card>.<point> …`. Mark lines that ask for nothing: `quote context <system>:<key>#<lines>`.
 4. Go on until no line is left not decomposed yet. A later copy whose quoted line changed makes the requirement stale.
 
+**His own words are a source too.** When the owner writes a message that asks for something, you (the lead or the console) keep it: `minions source words --file -` with his message on standard input. Each of its lines then ends as a change or a requirement (`quote <requirement or C<n>> words:<day>.<n>#<lines>`), a rule (`quote D<n> …`), a pruning (`quote X<n> …`) or context (`quote context …`). A bare "tak", "go on" or a picked number is context and makes no entry; the tool says so and records nothing. Never ask him how to decide his lines: that is your work.
+
+**What is not in the tree.** `minions outside` lists per branch the source lines and his words not decided, the tests no requirement names, the surface no requirement names (with `surface.cmd` set) and the files no requirement claims; the tool takes the lists at each landing and the gate shows them. Each entry closes into the tree (a test named on a criterion, a line quoted, a surface item or file held by a requirement the session writes in a branch set to decide: `outside take <entry> --by <requirement>`) or by a cut with its reason, which is his: `outside cut <entry>… --why "…"` files one proposed pruning per branch for him to answer as one item. `minions impact <requirement | card | commit | C<n> | file>` answers what served a thing and what a change would touch.
+
 A later source that overrides lines of an earlier one: `source <system>:<key>#<lines> --overrides <system>:<key>#<lines>`. A comment under its ticket: `source <system>:<key> --under <system>:<key>`.
 
 ## Files and the decision model

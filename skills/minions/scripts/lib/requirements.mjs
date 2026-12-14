@@ -450,16 +450,16 @@ function testsWords(d) {
 }
 
 // The places of a requirement: the files changed by the commits of the cards that delivered it. A commit belongs to each card the record says it serves, and to each card whose number starts its subject or one of its "; " parts, as commits made before the record kept that say.
-export function placesOf(ctx, r) {
+export function placesOf(ctx, r, { subjects = true } = {}) {
   const b = ctx.board();
-  const p = placesWith(b, r, deliverersOf(b).get(r.id) ?? [], logsOf(ctx));
+  const p = placesWith(b, r, deliverersOf(b).get(r.id) ?? [], logsOf(ctx, new Map(), null, subjects));
   return { files: p.files, cards: p.cards };
 }
 
 // every file of a repository that a requirement has among its places, with the requirements that have it
-export function placesByFile(ctx, repo = null, at = null) {
+export function placesByFile(ctx, repo = null, at = null, { subjects = true } = {}) {
   const b = ctx.board();
-  const logs = logsOf(ctx, at ? new Map([[repo ?? null, at]]) : new Map());
+  const logs = logsOf(ctx, at ? new Map([[repo ?? null, at]]) : new Map(), null, subjects);
   const out = new Map();
   for (const [id, delivered] of deliverersOf(b)) {
     const r = b.cards.get(id);
@@ -487,14 +487,14 @@ function deliverersOf(b) {
   return out;
 }
 
-function logsOf(ctx, at = new Map(), landing = null) {
+function logsOf(ctx, at = new Map(), landing = null, subjects = true) {
   const b = ctx.board();
   const kept = new Map();
   return (repo) => {
     const key = repo ?? null;
     if (!kept.has(key)) {
       const dir = ctx.repoDir(key, { quiet: true });
-      kept.set(key, dir ? filesByCard(b, key, dir, at.get(key) ?? b.branchOf(key), landing) : null);
+      kept.set(key, dir ? filesByCard(b, key, dir, at.get(key) ?? b.branchOf(key), landing, subjects) : null);
     }
     return kept.get(key);
   };
@@ -550,8 +550,8 @@ export function reachedRequirements(ctx, { repo = null, cards = [], files = null
 }
 
 // the files of each card's commits: those the record keeps for the batches that landed, and the one landing now; for a card with none kept, those whose subject starts with its number
-function filesByCard(b, repo, dir, branch, landing) {
-  const byNo = filesByNumber(dir, branch);
+function filesByCard(b, repo, dir, branch, landing, subjects = true) {
+  const byNo = subjects ? filesByNumber(dir, branch) : new Map();
   const shas = new Map();
   for (const x of b.batches.values()) {
     if ((x.repo ?? null) !== (repo ?? null)) continue;

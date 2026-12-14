@@ -13,6 +13,7 @@ import { partText, touchOf } from './changes.mjs';
 
 const NONE = 'nothing is recorded';
 const SHA = /^[0-9a-f]{7,40}$/i;
+const RECORD = { subjects: false };
 
 function landingsOf(b, card) {
   const out = [];
@@ -114,7 +115,7 @@ function deliverers(b, r) {
 function ofRequirement(ctx, r) {
   const b = ctx.board();
   const cards = deliverers(b, r);
-  return { what: { kind: 'requirement', no: r.no, title: r.title }, served: [], asItIs: asItIs(ctx, cards, { named: namedOf(r), places: placesOf(ctx, r).files, repo: r.repo ?? null }), onItsWay: changesOn(b, r).map((ch) => changeHalf(ctx, ch)) };
+  return { what: { kind: 'requirement', no: r.no, title: r.title }, served: [], asItIs: asItIs(ctx, cards, { named: namedOf(r), places: placesOf(ctx, r, RECORD).files, repo: r.repo ?? null }), onItsWay: changesOn(b, r).map((ch) => changeHalf(ctx, ch)) };
 }
 
 function ofCard(ctx, c) {
@@ -159,7 +160,7 @@ function ofCommit(ctx, sha, repo) {
 
 function ofFile(ctx, file, repo) {
   const b = ctx.board();
-  const held = [...(placesByFile(ctx, repo).get(file) ?? [])].map((id) => b.cards.get(id)).filter(Boolean).sort((x, y) => x.no - y.no);
+  const held = [...(placesByFile(ctx, repo, null, RECORD).get(file) ?? [])].map((id) => b.cards.get(id)).filter(Boolean).sort((x, y) => x.no - y.no);
   const cards = [];
   const dir = ctx.repoDir(repo ?? null, { quiet: true });
   for (const r of held) for (const c of deliverers(b, r)) if (!cards.includes(c) && filesOf(ctx, repo, landingsOf(b, c).flatMap((l) => l.commits)).includes(file)) cards.push(c);
@@ -182,7 +183,7 @@ function ofChange(ctx, ch) {
   const b = ctx.board();
   const reached = [...new Set([...partsOf(ch).map((p) => b.cards.get(p.on)).filter((c) => c?.kind === 'requirement'), ...touchOf(b, ch).requirements])];
   const cards = [...new Set(reached.flatMap((r) => deliverers(b, r)))];
-  const places = [...new Set(reached.flatMap((r) => placesOf(ctx, r).files))].sort();
+  const places = [...new Set(reached.flatMap((r) => placesOf(ctx, r, RECORD).files))].sort();
   return {
     what: { kind: 'change', change: changeName(ch), state: changeState(b, ch), summary: ch.summary ?? '' },
     served: reached.map((r) => ({ requirement: r.no, title: r.title })),
