@@ -111,8 +111,10 @@ function waitText(name, w) {
   return `minions: waiting for ${name}${now}${ahead}`;
 }
 
+// a command as a message shows it: each argument in its shell's quotes, where it needs them. On Windows none gets quotes of its own: a backslash there divides a path, and the message's double quotes frame the command
 function commandText(argv) {
-  return cut(argv.map((a) => (a === '' || /[\s"'\\$`;&|<>()*?]/.test(a) ? `'${a.replace(/'/g, `'\\''`)}'` : a)).join(' '), 200);
+  const quoted = process.platform === 'win32' ? argv : argv.map((a) => (a === '' || /[\s"'\\$`;&|<>()*?]/.test(a) ? `'${a.replace(/'/g, `'\\''`)}'` : a));
+  return cut(quoted.join(' '), 200);
 }
 
 // the board and the batch whose checkout the command runs in; only the folder where none is found
