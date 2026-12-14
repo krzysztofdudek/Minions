@@ -9,7 +9,7 @@ import { parseArgs } from './args.mjs';
 import { NEXT, eventsMark } from './store.mjs';
 import { reconcileRuns, CODE_MARK } from './runs.mjs';
 import { reconcileAgents, startAgent, runnerOf, settleThread, threadEnd, removedRunnerLine, AGENT_TOKEN } from './runners.mjs';
-import { proposals, liveAgent, boardStill, handHeld, handHolder, isStale } from './moves.mjs';
+import { proposals, liveAgent, debtStill, handHeld, handHolder, isStale } from './moves.mjs';
 import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, bringTip, land, landLock, landTogether, recoverLanding, runnerPrompt, bringPrompt, rootArg, agentTitle, newCode, hashCode, reportInFlight } from './batches.mjs';
 import { budgetQuestion, budgetTexts, cannotStartQuestion, decisionQuestion, spentQuestion, takeoverQuestion, partsEvent } from './asked.mjs';
 import { commonDir, isAncestor, revParse } from './git.mjs';
@@ -939,7 +939,7 @@ export class Tick {
         continue;
       }
       const d = b.debt(repo);
-      if (!b.debtDue(d) && !(d.cards && boardStill(b))) continue;
+      if (!b.debtDue(d) && !(d.cards && debtStill(b, repo))) continue;
       if (!runnerOf(b, 'reviewer')) continue;
       if (!this.canStart()) return;
       // the review covers what is written down as landed, up to the target's tip: both must tell of the same landings

@@ -1,6 +1,6 @@
 import { compareNos } from './ids.mjs';
 import { CONSOLE_LEADS } from './flags.mjs';
-import { offeredProposals, liveAgent, boardStill, checkoutWait, markersHeld, byHand, handHeld, handHeldText, handedOut, holderName, sessionName, staleBatches, leftoverMove, prText } from './moves.mjs';
+import { offeredProposals, liveAgent, debtStill, checkoutWait, markersHeld, byHand, handHeld, handHeldText, handedOut, holderName, sessionName, staleBatches, leftoverMove, prText } from './moves.mjs';
 import { runnerOf, removedRunnerLine } from './runners.mjs';
 import { waitsForSeat } from './seats.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
@@ -113,7 +113,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
       else stall(open, refCards(b, open.id));
     } else {
       const d = b.debt(repo);
-      if (b.debtDue(d) || (d.cards && boardStill(b))) add('review', null, `a debt review: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, [...d.batches.flatMap((x) => b.cardsOf(x.active)), ...d.looks], away ?? reviewerWait);
+      if (b.debtDue(d) || (d.cards && debtStill(b, repo))) add('review', null, `a debt review: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, [...d.batches.flatMap((x) => b.cardsOf(x.active)), ...d.looks], away ?? reviewerWait);
     }
   }
   let slots = Math.max(0, b.config.get('wip') - b.slotBatches().length);

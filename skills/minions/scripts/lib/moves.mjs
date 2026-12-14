@@ -56,10 +56,21 @@ export function offeredProposals(ctx, waiting = new Set(unshownWaits(ctx).flatMa
     .filter((p) => p.cards.length);
 }
 
-// a batch that waits on the owner's answer, or only on cards the debt review itself moves, does not hold that review back
-export function boardStill(b) {
-  if (b.openBatches().some((x) => !b.waitsOnOwner(x) && !b.waitsOnDebt(x))) return false;
+// nothing else can move: no Ready card in the engine's tags can start
+function readyStill(b) {
   return !b.cardsIn('ready').some((c) => b.inEngineTags(c) && !b.blocked(c) && !b.unshaped(c) && !b.needsRepro(c));
+}
+
+// a batch that waits on the owner's answer, or only on cards the debt review itself moves, does not hold that review back
+function boardStill(b) {
+  if (b.openBatches().some((x) => !b.waitsOnOwner(x) && !b.waitsOnDebt(x))) return false;
+  return readyStill(b);
+}
+
+// when no Ready card can start and one of them waits behind a card this repository's debt holds, the debt is due whatever the batches and thresholds say
+export function debtStill(b, repo) {
+  if (boardStill(b)) return true;
+  return readyStill(b) && b.cardsIn('ready').some((c) => b.inEngineTags(c) && b.blockers(c).some((x) => x.kind === 'after' && (x.card.repo ?? null) === (repo ?? null) && b.debtCard(x.card)));
 }
 
 // an agent that ended after this board was read may have handed in work the board does not hold yet: for the engine, whose round records
@@ -405,13 +416,13 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const cmd = ctx.cmd(`review --debt${repo ? ` --repo ${repo}` : ''}`);
     if (open) continue;
     const overdueLooks = b.looksOverdue(d);
-    if (ctx.noCheckout(repo) && (b.debtDue(d) || (d.cards && boardStill(b)))) {
+    if (ctx.noCheckout(repo) && (b.debtDue(d) || (d.cards && debtStill(b, repo)))) {
       add(`the debt of ${plural(d.cards, 'card')} in ${repo} waits for a review: no checkout of ${repo} here`, `${m} repo add ${repo} <its folder>`, { engine: false });
       continue;
     }
     if (b.debtOver(d)) add(`review debt is over the threshold${repo ? ` in ${repo}` : ''}: ${plural(d.cards, 'card')}, ${plural(d.lines, 'line')}`, cmd, { engine: reviewer });
     else if (overdueLooks.length) add(`${plural(overdueLooks.length, 'card')} ${overdueLooks.length > 1 ? 'have' : 'has'} waited for a look longer than ${b.config.get('checkpoint.look')} min${repo ? ` in ${repo}` : ''}: review the debt`, cmd, { engine: reviewer });
-    else if (d.cards && boardStill(b)) add(`nothing else moves and the debt holds ${plural(d.cards, 'card')}${repo ? ` in ${repo}` : ''}: review it so the board can finish`, cmd, { engine: reviewer });
+    else if (d.cards && debtStill(b, repo)) add(`nothing else moves and the debt holds ${plural(d.cards, 'card')}${repo ? ` in ${repo}` : ''}: review it so the board can finish`, cmd, { engine: reviewer });
   }
   const unshaped = b.cardsIn('ready').filter((c) => b.unshaped(c));
   if (unshaped.length) add(`${unshaped.length} ready card${unshaped.length > 1 ? 's have' : ' has'} no criterion: ${unshaped.slice(0, 6).map((c) => c.no).join(' ')}`, `${m} edit ${unshaped[0].no} --c "…" --class … --area …`, { engine: true });
