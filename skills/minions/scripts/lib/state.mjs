@@ -2512,7 +2512,16 @@ export function twinToCancel(twin) {
   return twin.open[twin.open.length - 1];
 }
 
+// the fix the tool files for a check red on the target: it stands before every card with a priority, and no command sets it
+export const FIX_PRIORITY = 0;
+
+const priorityOf = (c) => (c.priority == null ? Infinity : c.priority);
+
+// cards with a priority start first, from the smallest number; inside one priority, and among the cards without one, the order of their rank
 export function byRank(a, b) {
+  const pa = priorityOf(a);
+  const pb = priorityOf(b);
+  if (pa !== pb) return pa < pb ? -1 : 1;
   return a.rank - b.rank || compareNos(a, b);
 }
 
@@ -3233,7 +3242,7 @@ const HANDLERS = {
   'card.add'(b, e) {
     const card = {
       title: e.title ?? '', why: e.why ?? null, plain: null, criteria: [], class: 'standard', difficulty: 'ordinary', kind: 'task', area: null, tags: [], after: [],
-      caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? (typeof e.no === 'number' ? e.no : b.maxRank() + 1), for: null, needs: [], result: null, on: null, pick: null,
+      caused_by: [], from: null, from_cards: [], related: [], far_from: [], far_related: [], repo: null, rank: e.rank ?? (typeof e.no === 'number' ? e.no : b.maxRank() + 1), priority: Number.isInteger(e.priority) ? e.priority : null, for: null, needs: [], result: null, on: null, pick: null,
       doc: null, out: null, considered: null, accepted: null, unshownWork: null, mark: null, markWhy: null, markAt: null, markN: null, batch: null, landed: null, done: null, sees: [], ticks: new Set(), probes: [],
       exhibits: [], returns: [], findings: [], proof: null, changelog: null, released: null, stuck: null, resetN: 0, backN: 0, origin: e.origin ?? null, said: {}, sent: null, hop: e.hop ?? 0,
     };
@@ -3410,6 +3419,12 @@ const HANDLERS = {
   'card.rank'(b, e) {
     const c = b.cards.get(e.card);
     if (c) c.rank = e.rank;
+  },
+  'card.priority'(b, e) {
+    const c = b.cards.get(e.card);
+    if (!c) return;
+    c.priority = Number.isInteger(e.priority) ? e.priority : null;
+    if (Number.isFinite(e.rank)) c.rank = e.rank;
   },
   'card.done'(b, e) {
     for (const id of e.cards ?? []) {
