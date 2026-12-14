@@ -908,7 +908,7 @@ function reportBatch(ctx, batch, data) {
     const scope = b.cardsOf(batch.cards);
     const res = fileCards(ctx, offered.map((f) => ({
       title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: false, probe: null, class: null, kind: 'requirement', difficulty: f.difficulty ?? null,
-      area: null, tags: [...new Set([...f.tags, ...b.releaseTagsOf(scope)])], refs: f.refs, for: null, needs: [], result: null, on: null, after: [], caused_by: [],
+      area: null, tags: [...new Set([...f.tags, ...b.inheritedTagsOf(scope)])], refs: f.refs, for: null, needs: [], result: null, on: null, after: [], caused_by: [],
       from: [`B${batch.no}`, ...new Set([...linkTokens(f.from), ...branchOf(b, f, scope).map((id) => String(b.cards.get(id).no))])], related: f.related ?? [], linkFix: f.linkFix, doc: f.doc ?? null,
       repo: batch.repo ?? null, top: false, done: false, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined,
     })), { silent: true });
@@ -919,7 +919,7 @@ function reportBatch(ctx, batch, data) {
   if (filed.length) {
     const inputs = filed.map((f) => ({
       title: f.title, why: f.why ?? null, plain: f.plain, criteria: f.criteria, fallback: true, probe: f.probe ?? null, class: f.class ?? null, kind: f.kind ?? (f.test ? 'idea' : 'defect'), difficulty: f.difficulty ?? null,
-      area: f.area ?? null, tags: [...new Set([...f.tags, ...b.releaseTagsOf(b.cardsOf(batch.cards))])], refs: f.refs, for: f.for ?? null, needs: f.needs ?? [], result: f.result ?? null, on: f.on ?? null, after: [], caused_by: [], from: [`B${batch.no}`, ...linkTokens(f.from), ...(f.requirement ? [String(f.requirement.no)] : [])], related: f.related ?? [], linkFix: f.linkFix, doc: f.doc ?? null,
+      area: f.area ?? null, tags: [...new Set([...f.tags, ...b.inheritedTagsOf(b.cardsOf(batch.cards))])], refs: f.refs, for: f.for ?? null, needs: f.needs ?? [], result: f.result ?? null, on: f.on ?? null, after: [], caused_by: [], from: [`B${batch.no}`, ...linkTokens(f.from), ...(f.requirement ? [String(f.requirement.no)] : [])], related: f.related ?? [], linkFix: f.linkFix, doc: f.doc ?? null,
       repo: batch.repo ?? null, top: false, done: false, breaks: f.breaks, beyond: f.beyond,
       probeOpts: { cwd: wt, where: 'batch', batch: batch.id },
     }));

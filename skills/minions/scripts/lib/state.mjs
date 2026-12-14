@@ -2357,6 +2357,22 @@ export class Board {
     return sortTags([...out]);
   }
 
+  engineTagsOf(cards) {
+    const list = this.engineTags() ?? [];
+    if (!list.length) return [];
+    const out = new Set();
+    for (const c of cards) {
+      for (const t of c.tags) {
+        if (!this.tagInClosedBranch(t) && list.some((v) => t === v || this.tagAncestors(t).includes(v))) out.add(t);
+      }
+    }
+    return sortTags([...out]);
+  }
+
+  inheritedTagsOf(cards) {
+    return sortTags([...new Set([...this.releaseTagsOf(cards), ...this.engineTagsOf(cards)])]);
+  }
+
   tagSubtree(tag) {
     const out = new Set([tag]);
     for (const s of this.series.values()) if (s.parent && this.tagAncestors(s.tag).includes(tag)) out.add(s.tag);

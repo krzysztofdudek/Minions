@@ -20,7 +20,7 @@ import { tagsArg, tagArg, byFamily } from './tags.mjs';
 import { hasSeries } from './inplace.mjs';
 import { PLAN_CHANGES_LOOK, PLAN_LOOK } from './lookplan.mjs';
 import { DIFFICULTIES, PICK_ROLES, parsePick, pickText } from './agents.mjs';
-import { decisionLine, laterTarget, showTag, untaggedNote } from './views.mjs';
+import { askHim, decisionLine, laterTarget, showTag, untaggedNote } from './views.mjs';
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quotedNames, ofCard } from './named.mjs';
@@ -115,7 +115,12 @@ export function setConfig(ctx, key, raw, extra = {}) {
 function engineTagNotes(ctx, cards) {
   const b = ctx.board();
   const list = b.engineTags() ?? [];
-  return cards.filter((c) => c.tags.length && !b.inEngineTags(c)).map((c) => `the engine will not take card ${c.no}: none of its tags (${c.tags.join(' ')}) is on the engine's list (${list.join(' ') || 'none'}). To put ${c.tags[0]} on the list: ${ctx.cmd(`set engine.tags ${quote([...list, c.tags[0]].join(' '))} --words "<the owner's exact words>"`)}`);
+  const agent = !!ctx.agentHere();
+  return cards.filter((c) => c.tags.length && !b.inEngineTags(c)).map((c) => {
+    const head = `the engine will not take card ${c.no}: none of its tags (${c.tags.join(' ')}) is on the engine's list (${list.join(' ') || 'none'}).`;
+    if (agent) return `${head} To put ${c.tags[0]} on the list, the owner decides: ${askHim(ctx,`--blocks ${c.no}`)}; once he says yes, the lead session sets the list with his words`;
+    return `${head} To put ${c.tags[0]} on the list: ${ctx.cmd(`set engine.tags ${quote([...list, c.tags[0]].join(' '))} --words "<the owner's exact words>"`)}`;
+  });
 }
 
 export function cmdSet(ctx) {
@@ -943,13 +948,18 @@ export function refuseNewTag(ctx, tags, how = 'run the command again') {
     ? `, by family: ${groups.map((g) => `${g.family ?? 'no family'} (${g.tags.join(', ')})`).join(' · ')}`
     : `: ${have.join(', ')}`;
   const exist = have.length ? `the tags that exist${listed}` : 'no tag exists yet';
+  const agent = !!ctx.agentHere();
   throw new Refusal(`there is no tag ${fresh.join(', ')}, and a new tag is the owner's; ${exist}`,
-    `do: ask the owner whether to start it, then ${how} with --words "<his exact words>"; or use a tag that exists, or none`);
+    agent
+      ? `do: ask him whether to start it: ${askHim(ctx,'--nothing-waits')}; once he says yes, the lead session starts it with his words; or use a tag that exists, or none`
+      : `do: ask the owner whether to start it, then ${how} with --words "<his exact words>"; or use a tag that exists, or none`);
 }
 
 function reopenStep(ctx, closed) {
   const reopen = ctx.cmd(`tag ${closed} --reopen --words "<the owner's exact words>"`);
-  return ctx.isOwner ? reopen : `ask the owner whether to reopen ${closed}; if he does, ${reopen}`;
+  if (ctx.isOwner) return reopen;
+  if (ctx.agentHere()) return `ask him whether to reopen ${closed}: ${askHim(ctx,'--nothing-waits')}; once he says yes, the lead session reopens it with his words`;
+  return `ask the owner whether to reopen ${closed}; if he does, ${reopen}`;
 }
 
 export function refuseClosedTags(ctx, tags, how = 'run the command again') {
@@ -1024,6 +1034,15 @@ function refuseWithoutPlain(ctx, inputs, single) {
   });
 }
 
+function filedByAgent(ctx) {
+  return !ctx.isOwner && !['lead', 'console'].includes(ctx.who.by);
+}
+
+function engineTagsFrom(ctx, inp, linked) {
+  const b = ctx.board();
+  return b.engineTagsOf(b.cardsOf([...refList(ctx, inp.caused_by), ...linked.cards, ...(b.batches.get(linked.from)?.cards ?? [])]));
+}
+
 export function cmdAdd(ctx) {
   const a = ctx.args;
   let inputs;
@@ -1064,7 +1083,8 @@ export function cmdAdd(ctx) {
   inputs.forEach((inp, i) => {
     const problem = docProblem(inp.doc);
     if (problem) throw new Refusal(`card ${i + 1} of the list: ${problem}; nothing is recorded`, `do: give that card "doc" as one string of at most ${DOC_MAX} characters, then ${ctx.retry()}`);
-    linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
+    const linked = linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
+    if (filedByAgent(ctx)) inp.tags = [...new Set([...inp.tags, ...engineTagsFrom(ctx, inp, linked)])];
   });
   refuseNewTag(ctx, inputs.flatMap((i) => i.tags));
   refuseClosedTags(ctx, inputs.flatMap((i) => i.tags));
