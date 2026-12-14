@@ -1090,7 +1090,9 @@ export class Board {
 
   // a run at the commit a landing reached a requirement with proves it again too: that commit holds the change, though the landing's own run came before the mark
   ownProof(card, cut, from = null, atCommit = null) {
-    const since = from ?? Math.max(card.agreed?.n ?? 0, card.cutDone?.n ?? 0, card.backN ?? 0, ...cut.map((c) => c.landed?.n ?? c.done?.n ?? 0));
+    const start = from != null ? { n: from, commit: atCommit, mark: true } : this.proofStart(card, cut);
+    const since = start.n;
+    const counts = this.countsFrom(card, start);
     const builders = this.buildersOf(card);
     const landCheck = this.landCheckName();
     const items = card.criteria.map((c, i) => {
@@ -1099,14 +1101,14 @@ export class Board {
         if (card.kind === 'requirement') {
           const tests = this.testsOf(card, i);
           const named = this.namedTests(card, i);
-          if (named) return { c, index: i, check: named.check, tests, ...this.ownTestsProof(card, tests, named, since, atCommit) };
-          if (tests.length) return { c, index: i, check, tests, ...this.testsProof(card, tests, since, atCommit) };
+          if (named) return { c, index: i, check: named.check, tests, ...this.ownTestsProof(card, tests, named, counts) };
+          if (tests.length) return { c, index: i, check, tests, ...this.testsProof(card, tests, counts) };
           if (card.agreed?.ownTests) return { c, index: i, ok: false, run: null, check, tests, first: null, untested: true };
         }
         let run = null;
         let first = null;
         for (const r of this.runsOfCheck(check)) {
-          if ((r.n <= since && !(atCommit && r.commit === atCommit)) || r.probe || r.check !== check || !r.configured || r.state !== 'done' || r.exit !== 0 || r.expect === 'fail' || r.dirty || r.tampered) continue;
+          if (r.probe || r.check !== check || !r.configured || r.state !== 'done' || r.exit !== 0 || r.expect === 'fail' || r.dirty || r.tampered || !counts(r)) continue;
           if (!this.onTarget(r) || (r.repo ?? null) !== (card.repo ?? null)) continue;
           run = r;
           if (!first || r.n < first.n) first = r;
@@ -1122,6 +1124,17 @@ export class Board {
     });
     const checkable = card.criteria.some((c) => c.by === 'run' || c.by === 'see');
     return { items, checkable, since, ok: checkable && items.every((x) => x.ok) };
+  }
+
+  // where a first proof counts from: the latest of the agreement, the finish of the cut, the last step back, and the cut's landings (with the commit each one reached)
+  proofStart(card, cut) {
+    const moments = [{ n: card.agreed?.n ?? 0 }, { n: card.cutDone?.n ?? 0 }, { n: card.backN ?? 0 }, ...cut.map((c) => (c.landed?.n != null ? { n: c.landed.n, commit: c.landed.commit ?? null } : { n: c.done?.n ?? 0 }))];
+    return moments.reduce((x, y) => (y.n > x.n ? y : x), { n: 0, commit: null });
+  }
+
+  // a run after a landing counts only when its commit holds that landing: a run at an older commit tests code without the change; a re-prove mark also counts the run at its own commit, since a landing's own run came before its mark
+  countsFrom(card, start) {
+    return (r) => (r.n > start.n ? !start.commit || this.contains(card.repo ?? null, start.commit, r.commit) : !!start.mark && !!start.commit && r.commit === start.commit);
   }
 
   // a probe attached to a requirement stands for none of its criteria: only the probe the requirement is the card of does
@@ -1144,12 +1157,12 @@ export class Board {
 
   // the named tests of a requirement's criterion, as testsProof does for a test by command: a run on the target after the moment its proof counts from that speaks for
   // all of them and lists every one as passed proves it; until one does, the last such run says which failed, which it does not list and which it skipped
-  namedProof(card, named, since, atCommit = null) {
+  namedProof(card, named, counts) {
     let last = null;
     let green = null;
     let first = null;
     for (const r of this.runsOfCheck(named.check)) {
-      if ((r.n <= since && !(atCommit && r.commit === atCommit)) || !this.outcomeRun(r, named.check) || !coversNames(r, named.tests)) continue;
+      if (!this.outcomeRun(r, named.check) || !coversNames(r, named.tests) || !counts(r)) continue;
       if (!this.onTarget(r) || (r.repo ?? null) !== (card.repo ?? null)) continue;
       last = { run: r, outcomes: namedOutcomes(r, named.tests) };
       if (namedVerdict(last.outcomes) === 'green') {
@@ -1171,9 +1184,9 @@ export class Board {
   }
 
   // a criterion with named tests and tests by command needs both proven
-  ownTestsProof(card, tests, named, since, atCommit) {
-    const byName = this.namedProof(card, named, since, atCommit);
-    const byCmd = tests.length ? this.testsProof(card, tests, since, atCommit) : null;
+  ownTestsProof(card, tests, named, counts) {
+    const byName = this.namedProof(card, named, counts);
+    const byCmd = tests.length ? this.testsProof(card, tests, counts) : null;
     const parts = [byName, byCmd].filter(Boolean);
     const ok = parts.every((x) => x.ok);
     const latest = (key) => (ok ? parts.map((x) => x[key]).filter(Boolean).sort((x, y) => x.n - y.n).pop() : null);
@@ -1181,12 +1194,12 @@ export class Board {
   }
 
   // a criterion with tests is proven when each of them is green on the target after the moment its proof counts from
-  testsProof(card, tests, since, atCommit = null) {
+  testsProof(card, tests, counts) {
     const runs = tests.map((p) => {
       let run = null;
       let first = null;
       for (const r of this.runsOfProbe(p.id)) {
-        if ((r.n <= since && !(atCommit && r.commit === atCommit)) || r.state !== 'done' || r.exit !== 0 || r.tampered || r.dirty) continue;
+        if (r.state !== 'done' || r.exit !== 0 || r.tampered || r.dirty || !counts(r)) continue;
         if (!this.onTarget(r) || (r.repo ?? null) !== (card.repo ?? null)) continue;
         run = r;
         if (!first || r.n < first.n) first = r;
