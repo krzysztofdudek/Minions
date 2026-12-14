@@ -436,12 +436,13 @@ test('push groups: a card waiting for a green run of full is held by the CI run 
   assert.match(e.ok(['lead', 'L1', '--made', decided, '--note', 'the run brings it']), /^L1 closed: made/m);
 }));
 
-test('push groups: a card waiting for a green run of full is held again by the CI run of next once that commit runs again after a green result, and a lead call on it closes with the decision it recorded', withEnv({}, async (e) => {
+test('push groups: a card waiting for a full run is held again by the CI run of next once that commit runs again after a red result, and a lead call on it closes with the decision it recorded', withEnv({}, async (e) => {
   setup(e);
   const gh = fakeGitHub(e);
   const { no, carried } = await carriedLanding(e, gh);
-  gh.end(carried, 'success');
-  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`${carried.slice(0, 7)} on origin/next is green`));
+  e.ok(['set', 'checks.full.cmd', 'node -e "process.exit(1)"', '--words', 'the whole suite']);
+  gh.end(carried, 'failure', { jobs: [{ name: 'test (ubuntu-latest)', conclusion: 'failure', steps: [{ name: 'Run tests', conclusion: 'failure' }] }], log: "not ok 1 - it holds\n  location: '/home/runner/work/r/r/elsewhere.test.mjs:1:1'\n" });
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /is red: filed card/);
   gh.again(carried);
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`CI of ${carried.slice(0, 7)} on origin/next runs again`));
   const h = holderOf(e, no);
@@ -457,15 +458,18 @@ test('push groups: once the CI run of next over the commit that carries a card\'
   const { no, carried } = await carriedLanding(e, gh);
   gh.end(carried, 'success');
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`${carried.slice(0, 7)} on origin/next is green`));
-  assert.equal(holderOf(e, no).held, false);
+  assert.equal(holderOf(e, no).text, `the run of full that reads the CI result of ${carried.slice(0, 7)}, which the engine makes next`);
   const decided = callOn(e, no);
   assert.match(e.ok(['lead', 'L1', '--made', decided, '--note', 'the run brings it']), /^L1 closed: made/m);
+  assert.match(e.ok(['_engine', '--once'], { env: gh.env }), new RegExp(`check full at ${carried.slice(0, 7)}, after its CI run ended green: green`));
+  assert.equal(e.json(['show', no]).column, 'done', 'that run closes the card');
 }));
 
 test('push groups: once the CI run of next over the commit that carries a card\'s landing has ended red, a lead call on the card closes with the decision it recorded', withEnv({}, async (e) => {
   setup(e);
   const gh = fakeGitHub(e);
   const { no, carried } = await carriedLanding(e, gh);
+  e.ok(['set', 'checks.full.cmd', 'node -e "process.exit(1)"', '--words', 'the whole suite']);
   gh.end(carried, 'failure', { jobs: [{ name: 'test (ubuntu-latest)', conclusion: 'failure', steps: [{ name: 'Run tests', conclusion: 'failure' }] }], log: "not ok 1 - it holds\n  location: '/home/runner/work/r/r/elsewhere.test.mjs:1:1'\n" });
   assert.match(e.ok(['_engine', '--once'], { env: gh.env }), /is red: filed card/);
   const decided = callOn(e, no);
