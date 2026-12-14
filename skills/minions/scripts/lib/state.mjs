@@ -17,6 +17,7 @@ import { heldByDoor, landedUnbacked, HELD } from './door.mjs';
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 // what frees a card that stopped twice on the same thing
 export const STOP_FREES = 'the owner speaks about it or its criteria or why change';
+export const STOPS_SINCE = 'since the owner last spoke about it or its criteria or why changed';
 // an edit that gives an agent something new to work to: a card's criteria or why, changed by the owner or by the session that leads the board,
 // not by the tool, the engine or a one-decision agent
 export function countsAsEdit(e) {
@@ -920,7 +921,8 @@ export class Board {
 
   // why a proposal reaches the owner: ordered work cannot finish without it, it came back three times, or it goes against his words
   proposalAsks(card) {
-    if (!isProposal(card) || card.mark) return [];
+    // a proposal a finding filed waits on the list of findings, never in what waits on the owner
+    if (!isProposal(card) || card.mark || card.finding) return [];
     const said = [card, ...(card.findings ?? [])];
     const out = [];
     const stopped = this.cardsOf([...new Set(said.map((f) => f.stops).filter(Boolean))]).filter((c) => c.accepted && c.mark !== 'dropped' && !this.isDone(c));
@@ -2668,6 +2670,8 @@ function toolSawIt(b, card) {
   return card.probes.length > 0 || (src?.kind_ === 'run' && redOnTarget(b, src));
 }
 
+const oneHopDefect = (b, card, e) => card.kind === 'defect' && !e.waits && foundInAskedWork(b, card) && toolSawIt(b, card);
+
 function acceptAtAdd(b, card, e) {
   // a requirement brought as a part of a change is agreed by the yes on the change, never by the words it was filed with
   if (e.in_change) return null;
@@ -2682,7 +2686,7 @@ function acceptAtAdd(b, card, e) {
   if (e.imported) return null;
   const intake = b.config.get('intake');
   if (intake === 'closed') return null;
-  if (card.kind === 'defect' && !e.waits && foundInAskedWork(b, card) && toolSawIt(b, card)) return { rule: 'defect', by: e.by, n: e.n };
+  if (oneHopDefect(b, card, e)) return { rule: 'defect', by: e.by, n: e.n };
   // a requirement is agreed by the owner's words, or by the session in a branch he set to decide; no rule agrees one for an agent
   if (card.kind === 'requirement') return null;
   for (const d of b.decisions.values()) {
@@ -2894,7 +2898,8 @@ function backInReady(b, c) {
 function accept(b, card, e) {
   card.accepted = acceptAtAdd(b, card, e);
   pinAgreed(card, e);
-  if (card.accepted?.rule === 'defect' && !card.classGiven) {
+  // a finding no rule lets in still takes the class of the work it is in, ready for the owner's yes
+  if ((card.accepted?.rule === 'defect' || (card.finding && oneHopDefect(b, card, e))) && !card.classGiven) {
     card.class = b.cardsOf(card.caused_by).some((c) => c.class === 'critical') ? 'critical' : 'routine';
   }
 }

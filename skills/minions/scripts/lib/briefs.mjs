@@ -14,7 +14,7 @@ import { decisionLine, withheldWaits, unphrasedSentences } from './views.mjs';
 import { phraseHow } from './phrases.mjs';
 import { tagArg } from './tags.mjs';
 import { changesOfCard, partText } from './changes.mjs';
-import { changeParts, partBase, readAgainText, STOP_FREES } from './state.mjs';
+import { changeParts, partBase, readAgainText, STOP_FREES, STOPS_SINCE } from './state.mjs';
 import { textOf, leaves, alters } from './rebase.mjs';
 import { reviewerRuns, stallText, staleByHand } from './engine.mjs';
 import { cut, cutTail, short, plural, Refusal, quote } from './util.mjs';
@@ -760,7 +760,7 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   let rule4 = '4. A finding blocks only when it breaks what is written, a real user of the result would hit it, and a probe fails now.';
   if (critical) rule4 += ' This batch holds a critical card: a blocking finding that no command can show (a design or security argument) may come without a probe; say exactly what breaks and for whom.';
   if (swaps.length) rule4 += ' This batch replaces a probe of its own card: a finding that the replacement is wrong may block without a probe; say what the old probe guarded and the new one does not.';
-  if (debt) rule4 += ' A confirmed blocking finding becomes the first card in Ready and holds the release.';
+  if (debt) rule4 += ' A confirmed blocking finding waits on the list the owner reads and holds the release.';
   const how = ['', '## How you review'];
   if (delta) {
     how.push(`Round ${review.round} of ${b.config.get('rounds')}. Read only the changes since ${short(review.from)} and the open findings below. Judge only whether each open finding is resolved. Anything new is a card with "blocks": false.${known.length ? ' Do not report again what stands under Known already.' : ''}`);
@@ -777,10 +777,10 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
       rule4,
       `   A sign of the board written into the repository (Minions, a board label, a card number) is a finding, unless it is Minions itself.`,
       `5. Everything else you notice is a card, never a reason to send the work back: give it "blocks": false. File only what a person using the product would plausibly hit, never a case that happens once a year to one in a thousand.${known.length ? ' Do not report again what stands under Known already.' : ''}`,
-      `   ${DOUBT_HOW}`,
     );
   }
   if (known.length) how.push('   To add to one of those cards, give the finding "adds_to": <its number> and "blocks": false.');
+  how.push(`   ${DOUBT_HOW}`);
   let k = 6;
   if (rewrites.length) how.push(`${k++}. Test rewrites: judge each one listed under What the tool saw. A rewrite is right when its new expectation asserts the same act the old one guarded, changed only as its cards change it. One that loosens a check, or drops what it guarded for something the cards do not change, is a finding: it blocks with a probe that fails now, and without one it is a card with "blocks": false. In a round after changes, judge each rewrite those changes touched. Name each rewrite you judged in "covered".`);
   if (twins.length) how.push(`${k++}. Probe replacements: judge each one listed under What the tool saw; the twins' files are under ${probesDir(ctx.root)}${path.sep}B<n>${path.sep}. A twin is right when it guards the same act as the probe it retires, changed only as its cards change it. One that guards less, or retires a probe whose act the cards do not change, is a finding: it blocks with a probe that fails now, and without one it is a card with "blocks": false. Name each replacement you judged in "covered".`);
@@ -919,7 +919,7 @@ export function leadSituation(ctx, lead) {
       again: [
         ...(before.length ? [`Card ${card.no} stopped before, and the lead answered each stop itself (${before.map((d) => `D${d.no}`).join(' ')}; last: ${cut(decisionLine(b, before.at(-1)), 300)}). Each answer freed the card into Ready, and the next batch took it again: a ruling of yours keeps no card out of work.`] : []),
         ...(again ? [`A question of this kind was ruled before, and this one may be the same: ${cut(decisionLine(b, again), 300)}. If it is, this is its second time, and a rule answers it, not one more ruling.`] : []),
-        ...(card && repeated ? [`This is card ${card.no}'s stop number ${repeated} since the owner last answered about it: an answer of yours no longer frees it: the card stays out of work until ${STOP_FREES}, and this call waits for the lead.`] : []),
+        ...(card && repeated ? [`This is card ${card.no}'s stop number ${repeated} ${STOPS_SINCE}: an answer of yours no longer frees it: the card stays out of work until ${STOP_FREES}, and this call waits for the lead.`] : []),
       ].join('\n') || null,
       moves: [
         `look at the rulings made so far before you rule: ${ctx.cmd('list decisions --all')}`,

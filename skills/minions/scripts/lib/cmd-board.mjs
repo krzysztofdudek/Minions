@@ -27,7 +27,7 @@ import { decisionLine, laterTarget, showTag, untaggedNote } from './views.mjs';
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quotedNames, ofCard } from './named.mjs';
-import { changedSinceAgreed, agreedRequirement, carriedText, takenSince, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain, FIX_PRIORITY, STOP_FREES } from './state.mjs';
+import { changedSinceAgreed, agreedRequirement, carriedText, takenSince, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain, FIX_PRIORITY, STOP_FREES, STOPS_SINCE } from './state.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, FORCE_TEXT, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree } from './changes.mjs';
 import { accountLines } from './account.mjs';
 import { doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, HELD, refuseHeld, markDoorStart } from './door.mjs';
@@ -1083,9 +1083,16 @@ function filedByAgent(ctx) {
   return !ctx.isOwner && !['lead', 'console'].includes(ctx.who.by);
 }
 
-// everything a worker or a reviewer files, and a defect any other agent files, is a finding; the session that leads the board files the owner's work and its cuts
+// a worker or a reviewer of this board, known by its checkout or its name; a name of the board's own form counts too, since its batch or review may be over
+function filedByWorkerOrReviewer(ctx) {
+  const agent = ctx.agentHere();
+  if (agent) return !/^[AL]\d+$/.test(agent);
+  return /^(w\d+(-\d+)?|B\d+|r\d+|V\d+)$/.test(ctx.who.by);
+}
+
+// everything a worker or a reviewer files, and a defect any other agent files, is a finding; the session that leads the board files the owner's work and its cuts, a session the owner's decision names, as a pass over a tracker, files what that decision lets in, and a card from a remark on a pull request writes down what a person asked there
 function filesFinding(ctx, inp) {
-  return !ctx.isOwner && !ctx.isSession && !inp.done && (filedByAgent(ctx) || inp.kind === 'defect');
+  return !ctx.isOwner && !ctx.isSession && !inp.done && !inp.remark && (filedByWorkerOrReviewer(ctx) || inp.kind === 'defect');
 }
 
 export const FINDING_WAITS = 'it waits on the list of findings the owner reads at the release, with no release or engine tag, and no rule, lead or engine takes it into work';
@@ -3034,7 +3041,7 @@ function stillStoppedLine(ctx, q) {
   for (const c of b.cardsOf(q.blocks)) {
     const hold = b.stopHold(c);
     if (!hold) continue;
-    ctx.out(`card ${c.no} stays out of work: it stopped ${plural(hold.questions.length, 'time')} on a question (${hold.questions.map((x) => `Q${x.no}`).join(' ')}) since it last changed, and no ruling frees it: it waits until ${STOP_FREES}. Give it what the stops lacked: ${ctx.cmd(`edit ${c.no} --add-c "<what the stops lacked>"`)}`);
+    ctx.out(`card ${c.no} stays out of work: it stopped ${plural(hold.questions.length, 'time')} on a question (${hold.questions.map((x) => `Q${x.no}`).join(' ')}) ${STOPS_SINCE}, and no ruling frees it: it waits until ${STOP_FREES}. Give it what the stops lacked: ${ctx.cmd(`edit ${c.no} --add-c "<what the stops lacked>"`)}`);
   }
 }
 

@@ -257,7 +257,7 @@ export class Holders {
   stopped(hold) {
     const asked = this.b.questionsOpen().find((q) => q.to === 'owner' && (q.blocks.includes(hold.card.id) || q.card === hold.card.id));
     if (asked) return this.question(asked);
-    return none(`card ${hold.card.no} stopped on the same question again (${hold.questions.map((q) => `Q${q.no}`).join(' ')}), and it stays out of work until ${STOP_FREES}`, { move: this.ctx.cmd(`edit ${hold.card.no} --add-c "<what the stops lacked>"`) });
+    return none(`something new on card ${hold.card.no}: it stopped on the same question again (${hold.questions.map((q) => `Q${q.no}`).join(' ')}), and it stays out of work until ${STOP_FREES}`, { move: this.ctx.cmd(`edit ${hold.card.no} --add-c "<what the stops lacked>"`) });
   }
 
   look(card) {

@@ -51,7 +51,7 @@ function stoppedTwice(ctx, b) {
     const hold = b.stopHold(c);
     if (!hold || b.questionsOpen().some((q) => q.to === 'owner' && (q.blocks.includes(c.id) || q.card === c.id))) continue;
     out.push({
-      kind: 'stopped', key: `stopped:${c.id}`, ref: c.id, cards: [c.id], since: hold.last.answer.at, what: `card ${c.no} stopped ${plural(hold.questions.length, 'time')} on a question (${hold.questions.map((q) => `Q${q.no}`).join(' ')}) and stays out of work until ${STOP_FREES}`,
+      kind: 'stopped', key: `stopped:${c.id}`, ref: c.id, cards: [c.id], since: hold.last.answer.at, what: `card ${c.no} stopped ${plural(hold.questions.length, 'time')} on a question (${hold.questions.map((q) => `Q${q.no}`).join(' ')}): it stays out of work until ${STOP_FREES}, and has waited`,
       move: ctx.cmd(`edit ${c.no} --add-c "<what the stops lacked>"`),
     });
   }
