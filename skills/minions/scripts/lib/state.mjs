@@ -3309,6 +3309,9 @@ const HANDLERS = {
     b.init = { goal: e.goal, target: e.target, mode: e.mode, loop: e.loop, commit: e.commit ?? null, at: e.at, n: e.n };
     b.goal = e.goal;
   },
+  share(b, e) {
+    if (b.init) b.init = { ...b.init, mode: 'shared', loop: e.loop, shared: { at: e.at, n: e.n } };
+  },
   goal(b, e) {
     b.goal = e.goal;
   },

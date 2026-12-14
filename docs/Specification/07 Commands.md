@@ -2,7 +2,7 @@
 
 ### 7.1 Setting up
 
-- `init "<goal>" [--shared] [--target <branch>] [--intake <v>] [--mode <v>] [--check "<name>=<command>"]…` Creates the record, in any folder: the top of a repository, a folder under it, or a folder in no repository.
+- `init "<goal>" [--shared|--local] [--target <branch>] [--intake <v>] [--mode <v>] [--check "<name>=<command>"]…` Creates the record, in any folder: the top of a repository, a folder under it, or a folder in no repository.
   The target is `--target`, else the branch checked out in the folder's repository; a folder in no repository gets `main`, the branch its named repositories land on, and `init` says so.
   In a linked worktree whose main checkout holds a record at the same place, `init` is refused, also when `--root` names that worktree: the tool would never read the second record (5). It writes nothing, names the board in force there and says how to make a throwaway board: a repository of its own in a temporary folder, named with `--root`.
   Prints the effective configuration in four lines, where the list of checks says when each runs, and then when the standing probes run (`checks fast (before a landing), full (before a release) · standing probes every 5 landings`): the first `--check` before a landing, every other before a release, unless a setting says otherwise (4).
@@ -1225,6 +1225,9 @@ The import is the owner's act and needs his words; `--dry` needs none, records n
 It is refused for a local record and for a repository with no remote.
 It is refused too when that repository is one the board works on, registered with `repo add`: a code repository carries no sign of the board, so its record travels only through a repository the board does not work on, such as a workspace (`the record is not synced: it sits in <folder>, the repository <name> the board works on, and a repository the board works on never carries its record`).
 `init --shared` says so: it names the repository the record travels through as one the board does not work on, never a code repository it changes, and points at `repo add` for those.
+`init` in a folder of a repository that has a remote makes a shared record without `--shared`, and says it did and that `--local` keeps one on this machine alone.
+`share --words "…"` makes a local record shared in place, keeping every card, event and number; it is refused for a shared record, a folder in no repository, a repository with no remote and a repository the board works on, and writes nothing then.
+`next`, `health` (the `record` indicator) and the board page say when the record is local, never synced on this machine, or holds record commits the remote does not (`refs/minions-record/<loop>` ahead of the remote's), each with the command that changes it: `share`, `sync`, or `set sync.push true`.
 The remote is the one the checked-out branch follows, else `origin`, else the only one.
 
 The record travels on a line of its own: the branch `minions-record/<loop>` on the remote, `refs/minions-record/<loop>` in each clone.

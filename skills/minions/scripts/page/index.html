@@ -301,7 +301,8 @@ const HEALTH = [
   { id: 'checkouts', key: 'checkouts', name: 'T3 checkouts with no batch' },
   { id: 'damaged', key: 'damaged', name: 'Damaged record lines', whenPresent: true },
   { id: 'seats', key: 'seats', name: 'Agents at once on this machine', whenPresent: true },
-  { id: 'push', key: 'push', name: 'Push to GitHub', whenPresent: true }
+  { id: 'push', key: 'push', name: 'Push to GitHub', whenPresent: true },
+  { id: 'record', key: 'record', name: 'Where the record is kept', whenPresent: true }
 ];
 
 // What the page reads beside the wall's own parts: who is at work, what waits on the owner, and what the engine would take.
@@ -549,6 +550,7 @@ function healthTiles(L) {
     if (d.id === 'seats') { t.value = x.value + ' of ' + x.cap; t.line = (x.waiting || []).length ? 'waiting for a seat: ' + x.waiting.join(', ') : x.value >= x.cap ? 'every seat is taken; no board waits' : 'a board may raise ' + plural(x.cap - x.value, 'more agent'); t.word = x.here ? 'this board waits' : x.value >= x.cap ? 'full' : 'fine'; t.level = x.here ? 'warn' : 'plain'; }
     if (d.id === 'damaged') { t.line = plural(x.value, 'line') + ' of the record cannot be read, so what ' + (x.value === 1 ? 'it' : 'they') + ' held is missing'; t.word = 'needs a look'; }
     if (d.id === 'push') { const n = x.held ? x.held.landings : 0; t.value = String(n); t.line = x.text || ''; t.word = x.held ? 'held back' : x.level === 'ok' ? 'fine' : 'needs a look'; }
+    if (d.id === 'record') { t.line = cap(x.text || '') + (x.move ? ' · to change it: ' + x.move : ''); t.word = x.kind === 'local' ? 'this machine only' : x.kind === 'shared' ? 'fine' : 'not pushed'; }
     if (x.lag) { t.line += ' · ' + x.lag; if (t.word === 'fine' || t.word === 'none yet') t.word = 'behind'; }
     return t;
   });
@@ -656,13 +658,17 @@ function wordsHtml(L) {
     (list.length ? list.map((w) => '<div class="wl-row"><span class="wl-row-t wl-q">' + (w.words ? '“' + esc(w.words) + '”' : 'no words recorded') + '</span><span class="wl-row-x">' + esc(cap(what(w)) + ' · ' + (viaWord(w.via) || 'from the command line')) + ' · ' + tm(w.at) + '</span></div>').join('') : bnone('Nothing new in your name.')) +
     (decided.length ? '<div class="wl-h" style="margin-top:12px" data-k="decided-h">Ruled by agents<span>' + decided.length + '</span></div>' + decided.map((d) => '<div class="wl-row" data-k="decided-' + esc(d.label) + '"><b>' + esc(d.label) + '</b><span class="wl-row-t">' + esc(d.text) + '</span><span class="wl-row-x">' + esc('by ' + whoText(d.by) + ' · ' + d.reach) + ' · ' + tm(d.at) + '</span></div>').join('') : ''), 'wl-b-words');
 }
+function recordHtml(L) {
+  const r = (L.st.health || {}).record;
+  return r && r.move ? '<p class="wl-off" data-k="wl-record">The record is ' + esc(r.text) + '. To change it: <code>' + esc(r.move) + '</code></p>' : '';
+}
 function boardSheet(D, part) {
   const L = S.M, b = L.st.board || {};
   const u = b.unsynced;
   const conn = connWords();
   return '<div class="wl-d" data-k="wl-d-board"><div class="wl-kind">The board</div><div class="wl-big">' + esc(loopName(L.st)) + '</div><p class="wl-sub">' + esc(b.root || '') + '</p>' +
     (b.goal ? '<p>' + esc(b.goal) + '</p>' : '') +
-    (conn ? '<p class="wl-off" data-k="wl-conn">The page is ' + esc(conn) + '.</p>' : '') + (u ? '<p class="wl-off" data-k="wl-unsynced">The record is unsynced since ' + esc(dayLabel(ms(u.since)) + ' ' + clock(ms(u.since))) + ': ' + esc(u.why) + '</p>' : '') +
+    (conn ? '<p class="wl-off" data-k="wl-conn">The page is ' + esc(conn) + '.</p>' : '') + (u ? '<p class="wl-off" data-k="wl-unsynced">The record is unsynced since ' + esc(dayLabel(ms(u.since)) + ' ' + clock(ms(u.since))) + ': ' + esc(u.why) + '</p>' : '') + recordHtml(L) +
     engineHtml(L) + healthHtml(L, part) + landingsHtml(L) + feedHtml(L) + rulesHtml(L) + wordsHtml(L) +
     '<p class="wl-sub">The page only shows, and pauses or resumes the engine after asking. To change anything else, tell an agent.</p></div>';
 }
