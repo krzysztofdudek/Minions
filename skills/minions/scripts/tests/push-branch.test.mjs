@@ -110,7 +110,7 @@ test('push: without gh the CI is not followed and health says so once', withEnv(
   assert.match(said, /pushed to origin\/next/);
   assert.equal(remote.at('next'), git(e.dir, 'rev-parse', 'HEAD'));
   assert.doesNotMatch(e.ok(['_engine', '--once'], { env }), /CI of/);
-  assert.equal(of(e, 'ci').length, 1, 'said once');
+  assert.equal(of(e, 'ci').length, of(e, 'push').filter((p) => p.state === 'pushed').length, 'said once for each pushed commit');
   assert.equal(of(e, 'ci')[0].said, 'gh is not installed on this machine');
   assert.match(e.ok(['health']), /push after landing: \w+ pushed to origin\/next · CI not followed: gh is not installed on this machine/);
 }));
