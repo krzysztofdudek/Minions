@@ -454,6 +454,7 @@ export class Env {
     delete base.MINIONS_AGENT;
     delete base.MINIONS_REVIEW_CODE;
     delete base.MINIONS_SUITE;
+    delete base.MINIONS_HUB_KEY;
     const e = { ...base, PATH, MINIONS_WORKTREES: path.join(this.wt, '{name}'), MINIONS_HOME: path.join(this.base, 'home'), ...this.fixed, ...extra };
     for (const [k, v] of Object.entries(extra)) if (v === undefined) delete e[k];
     return e;
