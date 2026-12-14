@@ -851,6 +851,7 @@ const WL_OUT = { source: ['source line not decided', 'source lines not decided']
 const wlOutN = (o) => (o ? Object.values(o).reduce((s, v) => s + (typeof v === 'number' ? v : 0), 0) : 0);
 const wlOutText = (o) => Object.keys(WL_OUT).filter((k) => typeof (o || {})[k] === 'number' && o[k] > 0).map((k) => wlN(o[k], WL_OUT[k][0], WL_OUT[k][1])).join(' · ');
 const wlWayOn = (P) => ((P && P.way) || []).filter((w) => w.agreed);
+const wlKeep = (x) => !WL.origin || (x.origins || []).includes(WL.origin);
 const wlOpenTags = (D) => (D.st.tags || []).filter((t) => t.title && t.declared && t.state !== 'closed' && t.state !== 'parked' && t.done < t.total);
 function wlLook(D) {
   const rows = [], used = new Set();
@@ -872,7 +873,7 @@ function wlTile(n, flag) {
   const none = n.no === 'none', q = wlReqs(n);
   const kind = none ? 'none' : !q.done && !n.notMet ? 'todo' : q.done === q.total ? 'done' : 'part';
   const count = none ? wlN(n.cards || 0, 'card') : kind === 'todo' ? 'not started' : kind === 'done' ? 'done' : q.done + ' of ' + q.total;
-  const way = wlWayOn(place).length, out = wlOutN(place && place.outside);
+  const way = wlWayOn(place).filter(wlKeep).length, out = wlOutN(place && place.outside);
   const marks = [wait ? [wait + ' ' + (wait === 1 ? 'waits' : 'wait') + ' on you', 'wl-m-wait'] : null, live ? [live + ' at work', 'wl-m-live'] : null, red ? [red + ' red', 'wl-m-red'] : null,
     way ? [way + ' on ' + (way === 1 ? 'its' : 'their') + ' way', 'wl-m-way'] : null, out ? [out + ' not in the tree', 'wl-m-out'] : null].filter(Boolean);
   const name = wlName(n);
@@ -1013,7 +1014,7 @@ function wlSides(D, n) {
   const unmet = reqs.filter((q) => q.notMet).length, again = reqs.filter((q) => !q.notMet && q.proof === 'reprove').length, proven = reqs.filter((q) => q.delivered && !q.notMet && q.proof !== 'reprove').length;
   const out = wlOutN(P.outside);
   const now = [wlN(reqs.length, 'requirement') + ', ' + proven + ' proven', again ? again + ' to prove again' : null, unmet ? unmet + ' not met' : null].filter(Boolean).join(' · ');
-  const way = (P.way || []).slice().sort((a, b) => (b.agreed - a.agreed) || String(a.since).localeCompare(String(b.since)));
+  const way = (P.way || []).filter(wlKeep).sort((a, b) => (b.agreed - a.agreed) || String(a.since).localeCompare(String(b.since)));
   const wayRow = (w) => '<button type="button" class="wl-row" data-act="wlsheet" data-arg="impact:' + esc(w.change) + '" data-k="wl-way-' + esc(w.change) + '"><b>' + esc(w.change) + '</b><span class="wl-row-t">' + esc(w.summary) + '</span><span class="wl-row-x">' +
     esc([!w.agreed ? 'waits for your yes' : w.nobody ? 'agreed, nobody builds it' : w.landed + ' of ' + w.total + ' ' + (w.total === 1 ? 'card' : 'cards') + ' landed', wlAge(w.since) === 'today' ? 'since today' : wlAge(w.since) + ' old', w.by.length ? 'built by ' + w.by.join(', ') : w.agreed && !w.nobody && w.landed < w.total ? 'nobody at work on it now' : null].filter(Boolean).join(' · ')) + '</span></button>';
   return '<div class="wl-sides" data-k="wl-sides"><section class="wl-side" data-k="wl-asis"><div class="wl-h">As it is</div><p class="wl-sentence">' + esc(now) + '</p>' +
@@ -1022,8 +1023,9 @@ function wlSides(D, n) {
 }
 // what was cut here, each with its reason and the words that cut it: prunings, dropped changes, and ideas or requirements dropped before anyone agreed them
 function wlCut(P) {
-  const rows = (P.pruned || []).map((x) => ({ ...x, kind: 'pruning' })).concat(P.cut || []);
-  const n = (P.pruned || []).length + (P.cutN || 0);
+  const pruned = (P.pruned || []).filter(wlKeep);
+  const rows = pruned.map((x) => ({ ...x, kind: 'pruning' })).concat(WL.origin ? (P.cutBy || {})[WL.origin] || [] : P.cut || []);
+  const n = pruned.length + (WL.origin ? (P.cutOf || {})[WL.origin] || 0 : P.cutN || 0);
   if (!n) return '';
   const KIND = { pruning: 'pruned', change: 'change dropped', idea: 'idea dropped', requirement: 'proposal dropped' };
   const row = (x) => '<div class="wl-row" data-k="wl-cut-' + esc(x.label) + '"><b>' + esc(x.label) + '</b><span class="wl-chip">' + esc(KIND[x.kind] || x.kind) + '</span><span class="wl-row-t">' + esc(x.what) + '</span>' + (x.why ? '<span class="wl-row-x">Why: ' + esc(x.why) + '</span>' : '<span class="wl-row-x">No reason recorded</span>') + (x.words ? '<span class="wl-row-x">Your words: "' + esc(x.words) + '"</span>' : x.by ? '<span class="wl-row-x">By ' + esc(x.by === 'owner' ? 'you' : x.by) + '</span>' : '') + '</div>';

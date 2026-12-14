@@ -1,6 +1,6 @@
 import { treeIndex, homeOf, grown, agentCards, runCards, wentRed, proofKind, notMet } from './tree.mjs';
 import { changeCards, changeAgreed, changeParts, nobodyBuilds, REQUIREMENT_PARTS } from './state.mjs';
-import { orderedJson } from './ordered.mjs';
+import { orderedJson, orderedOf } from './ordered.mjs';
 import { pidAlive } from './util.mjs';
 import { handedOut, holderName } from './moves.mjs';
 import { clockMs } from './clock.mjs';
@@ -19,7 +19,9 @@ export function wallJson(b, { waiting = [] } = {}) {
     const h = homeOf(b, card);
     return h ? [String(b.cards.get(h.top).no), ...(h.sub ? [String(b.cards.get(h.sub).no)] : [])] : ['none'];
   };
-  const blank = () => ({ wait: [], live: [], red: [], faults: [], ready: [], done: 0, dropped: 0, away: 0, history: [], rules: [], pruned: [], reqs: [], way: [], cut: [], cutN: 0, outside: null });
+  // who ordered the requirements a row is about: the origin each one has, when the record names one
+  const originsOf = (cards) => [...new Set(cards.map((c) => (c ? orderedOf(b, c)?.origin ?? null : null)).filter(Boolean))];
+  const blank = () => ({ wait: [], live: [], red: [], faults: [], ready: [], done: 0, dropped: 0, away: 0, history: [], rules: [], pruned: [], reqs: [], way: [], cut: [], cutN: 0, cutOf: {}, cutBy: {}, outside: null });
   const places = Object.fromEntries([...tops, ...subs].map((c) => [String(c.no), blank()]));
   places.none = blank();
   const named = new Set();
@@ -75,35 +77,46 @@ export function wallJson(b, { waiting = [] } = {}) {
   for (const p of b.prunings.values()) {
     if (!b.pruningInForce(p) || !p.on) continue;
     const c = b.cards.get(p.on);
-    if (c) put(c, (x) => x.pruned.push({ label: b.label(p), what: p.what, why: p.why ?? null, words: p.words ?? null }));
+    if (c) put(c, (x) => x.pruned.push({ label: b.label(p), what: p.what, why: p.why ?? null, words: p.words ?? null, origins: originsOf([c]) }));
   }
   // the changes on their way to the requirements of each branch, and those dropped with their reason
   const way = new Map();
   const cut = [];
-  const dropped = (ch, keys) => cut.push([ch.dropped.at, keys, { label: `C${ch.no}`, kind: 'change', what: ch.summary ?? '', why: ch.dropped.why ?? null, words: ch.dropped.words ?? null, by: ch.dropped.by, at: ch.dropped.at }]);
+  const dropped = (ch, keys, origins) => cut.push([ch.dropped.at, keys, { label: `C${ch.no}`, kind: 'change', what: ch.summary ?? '', why: ch.dropped.why ?? null, words: ch.dropped.words ?? null, by: ch.dropped.by, at: ch.dropped.at, origins }]);
   for (const ch of b.changes.values()) {
     if (!ch.travels) {
       const on = ch.dropped && ch.on ? b.cards.get(ch.on) : null;
-      if (on) dropped(ch, keysOf(on));
+      if (on) dropped(ch, keysOf(on), originsOf([on]));
       continue;
     }
     if (ch.applied || ch.inForce) continue;
     const reqs = changeParts(ch).filter((p) => REQUIREMENT_PARTS.has(p.what)).map((p) => b.cards.get(p.on)).filter(Boolean);
     const keys = [...new Set(reqs.flatMap((r) => keysOf(r)))];
+    const origins = originsOf(reqs);
     if (ch.dropped) {
-      dropped(ch, keys);
+      dropped(ch, keys, origins);
       continue;
     }
-    const row = wayRow(b, ch, builds);
+    const row = { ...wayRow(b, ch, builds), origins };
     way.set(ch.id, row);
     for (const k of keys) places[k].way.push(row);
     for (const c of changeCards(b, ch).live) named.add(c.id);
   }
   for (const c of b.cards.values()) {
     if (c.mark !== 'dropped' || c.accepted) continue;
-    cut.push([c.markAt ?? c.at, keysOf(c), { label: String(c.no), kind: c.kind === 'requirement' ? 'requirement' : 'idea', what: c.plain ?? c.title, why: c.markWhy ?? null, words: c.markWords ?? null, by: c.markBy ?? null, at: c.markAt ?? null }]);
+    cut.push([c.markAt ?? c.at, keysOf(c), { label: String(c.no), kind: c.kind === 'requirement' ? 'requirement' : 'idea', what: c.plain ?? c.title, why: c.markWhy ?? null, words: c.markWords ?? null, by: c.markBy ?? null, at: c.markAt ?? null, origins: originsOf([c]) }]);
   }
-  for (const [, keys, row] of cut.sort((x, y) => String(y[0]).localeCompare(String(x[0])))) for (const k of keys) { places[k].cutN++; if (places[k].cut.length < HISTORY) places[k].cut.push(row); }
+  // each place keeps its newest cut rows, and the newest of each origin apart, so a filter by who ordered finds its own rows and count
+  for (const [, keys, row] of cut.sort((x, y) => String(y[0]).localeCompare(String(x[0])))) for (const k of keys) {
+    const p = places[k];
+    p.cutN++;
+    if (p.cut.length < HISTORY) p.cut.push(row);
+    for (const o of row.origins) {
+      p.cutOf[o] = (p.cutOf[o] ?? 0) + 1;
+      const list = (p.cutBy[o] ??= []);
+      if (list.length < HISTORY) list.push(row);
+    }
+  }
   const noOf = new Map([...tops, ...subs].map((c) => [c.id, String(c.no)]));
   // once a landing has taken the lists, a branch it found nothing in reads so
   if (b.outsideBranches.size) for (const p of Object.values(places)) p.outside = {};
