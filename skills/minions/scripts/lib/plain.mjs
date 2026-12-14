@@ -16,10 +16,10 @@ const ALIAS_LABELS = Object.values(KINDS).filter((k) => k.prefix).map((k) => `${
 
 // what a card, a batch or a task is called in the languages an owner most often writes in; the English words have rules of their own above
 const CARD_WORDS = [
-  'kart\\p{L}*', 'karci\\p{L}*', 'parti\\p{L}*', 'zadani\\p{L}*', 'zadań', 'zgłosze\\p{L}*', 'zgłoszeń', 'paczk\\p{L}*', 'paczce',
-  'karte\\p{L}*', 'stapel\\p{L}*', 'charge\\p{L}*', 'aufgabe\\p{L}*', 'cartes?', 'fiches?', 'lots?', 'tâches?', 'tarjetas?', 'cartas?', 'fichas?', 'lotes?', 'tareas?',
-  'cartão', 'cartões', 'tarefas?', 'schede?', 'lott[oi]', 'compit[oi]', 'kaart\\p{L}*', 'partij\\p{L}*', 'taak', 'taken', 'dávk\\p{L}*', 'úkol\\p{L}*', 'úloh\\p{L}*',
-  'kortet', 'korten', 'карт\\p{L}*', 'парти\\p{L}*', 'задач\\p{L}*', 'пакет\\p{L}*', 'tasks?', 'tickets?', 'issues?',
+  'kart\\p{L}*', 'karci\\p{L}*', 'parti\\p{L}*', 'zadani\\p{L}*', 'zadań', 'zgłosze\\p{L}*', 'zgłoszeń', 'paczk\\p{L}*', 'paczce', // lawcheck-waive english-only -- card words of other languages, read on purpose
+  'karte\\p{L}*', 'stapel\\p{L}*', 'charge\\p{L}*', 'aufgabe\\p{L}*', 'cartes?', 'fiches?', 'lots?', 'tâches?', 'tarjetas?', 'cartas?', 'fichas?', 'lotes?', 'tareas?', // lawcheck-waive english-only -- card words of other languages, read on purpose
+  'cartão', 'cartões', 'tarefas?', 'schede?', 'lott[oi]', 'compit[oi]', 'kaart\\p{L}*', 'partij\\p{L}*', 'taak', 'taken', 'dávk\\p{L}*', 'úkol\\p{L}*', 'úloh\\p{L}*', // lawcheck-waive english-only -- card words of other languages, read on purpose
+  'kortet', 'korten', 'карт\\p{L}*', 'парти\\p{L}*', 'задач\\p{L}*', 'пакет\\p{L}*', 'tasks?', 'tickets?', 'issues?', // lawcheck-waive english-only -- card words of other languages, read on purpose
 ];
 const NOT_IN_WORD = '(?<![\\p{L}\\p{N}_])';
 

@@ -292,12 +292,17 @@ export function plural(n, one, many) {
 
 export const OWNERLESS_MS = 10000;
 
-// a folder that cannot be removed (on Windows a program can hold one of its files open) is moved aside, as takeStale does, so the next taker finds the lock free; one that cannot be moved aside either is marked released, and the next taker takes it over
+// on Windows a program can hold one of the folder's files open for a moment, and the removal fails until it lets go: so it is tried again before the folder is moved aside
 function removeLockDir(dir, token) {
-  try {
-    fs.rmSync(dir, { recursive: true, force: true });
-    return;
-  } catch {}
+  const end = realMs() + 2000;
+  for (;;) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+      return;
+    } catch {}
+    if (realMs() > end) break;
+    sleepSync(20);
+  }
   const away = `${dir}.released-${randomBase36(8)}`;
   try {
     fs.renameSync(dir, away);
