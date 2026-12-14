@@ -23,7 +23,7 @@ import { tagsArg, tagArg, byFamily } from './tags.mjs';
 import { hasSeries } from './inplace.mjs';
 import { PLAN_CHANGES_LOOK, PLAN_LOOK } from './lookplan.mjs';
 import { DIFFICULTIES, PICK_ROLES, parsePick, pickText } from './agents.mjs';
-import { askHim, decisionLine, laterTarget, showTag, untaggedNote } from './views.mjs';
+import { decisionLine, laterTarget, showTag, untaggedNote } from './views.mjs';
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quotedNames, ofCard } from './named.mjs';
@@ -127,7 +127,7 @@ function engineTagNotes(ctx, cards) {
   const agent = !!ctx.agentHere();
   return cards.filter((c) => c.tags.length && !c.finding && !b.inEngineTags(c)).map((c) => {
     const head = `the engine will not take card ${c.no}: none of its tags (${c.tags.join(' ')}) is on the engine's list (${list.join(' ') || 'none'}).`;
-    if (agent) return `${head} To put ${c.tags[0]} on the list, the owner decides: ${askHim(ctx,`--blocks ${c.no}`)}; once he says yes, the lead session sets the list with his words`;
+    if (agent) return `${head} The engine's list is the owner's, and nothing of yours waits for it`;
     return `${head} To put ${c.tags[0]} on the list: ${ctx.cmd(`set engine.tags ${quote([...list, c.tags[0]].join(' '))} --words "<the owner's exact words>"`)}`;
   });
 }
@@ -997,14 +997,14 @@ export function refuseNewTag(ctx, tags, how = 'run the command again') {
   const agent = !!ctx.agentHere();
   throw new Refusal(`there is no tag ${fresh.join(', ')}, and a new tag is the owner's; ${exist}`,
     agent
-      ? `do: ask him whether to start it: ${askHim(ctx,'--nothing-waits')}; once he says yes, the lead session starts it with his words; or use a tag that exists, or none`
+      ? 'do: use a tag that exists, or none: starting a new one is his, and nothing of yours waits for it'
       : `do: ask the owner whether to start it, then ${how} with --words "<his exact words>"; or use a tag that exists, or none`);
 }
 
 function reopenStep(ctx, closed) {
   const reopen = ctx.cmd(`tag ${closed} --reopen --words "<the owner's exact words>"`);
   if (ctx.isOwner) return reopen;
-  if (ctx.agentHere()) return `ask him whether to reopen ${closed}: ${askHim(ctx,'--nothing-waits')}; once he says yes, the lead session reopens it with his words`;
+  if (ctx.agentHere()) return `file it without ${closed}: reopening it is the owner's, and nothing of yours waits for it`;
   return `ask the owner whether to reopen ${closed}; if he does, ${reopen}`;
 }
 
@@ -1091,12 +1091,6 @@ function filesFinding(ctx, inp) {
 
 export const FINDING_WAITS = 'it waits on the list of findings the owner reads at the release, with no release or engine tag, and no rule, lead or engine takes it into work';
 
-function engineTagsFrom(ctx, inp, linked) {
-  const b = ctx.board();
-  const behind = b.cardsOf([...refList(ctx, inp.caused_by), ...linked.cards, ...(b.batches.get(linked.from)?.cards ?? [])]);
-  return b.filedTagsOf([], [...inp.tags, ...b.engineTagsOf(behind)]);
-}
-
 export function cmdAdd(ctx) {
   const a = ctx.args;
   let inputs;
@@ -1153,10 +1147,9 @@ export function cmdAdd(ctx) {
   inputs.forEach((inp, i) => {
     const problem = docProblem(inp.doc);
     if (problem) throw new Refusal(`card ${i + 1} of the list: ${problem}; nothing is recorded`, `do: give that card "doc" as one string of at most ${DOC_MAX} characters, then ${ctx.retry()}`);
-    const linked = linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
+    linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
     inp.finding = filesFinding(ctx, inp);
     if (inp.finding) inp.tags = ctx.board().findingTagsOf(inp.tags);
-    else if (filedByAgent(ctx)) inp.tags = engineTagsFrom(ctx, inp, linked);
   });
   refuseNewTag(ctx, inputs.flatMap((i) => i.tags));
   refuseClosedTags(ctx, inputs.flatMap((i) => i.tags));

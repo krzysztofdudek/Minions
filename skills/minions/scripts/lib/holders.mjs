@@ -271,7 +271,9 @@ export class Holders {
     if (review) return this.review(review);
     const d = b.debt(repo);
     if (d.looks.includes(card) || d.batches.some((x) => x.active.includes(card.id))) {
-      return this.debt(repo, [this.iso(Date.parse((card.landed ?? card.done).at) + b.config.get('checkpoint.look') * 60000)]);
+      const look = b.config.get('checkpoint.look');
+      if (look == null && !b.openReviews().some((r) => r.kind === 'debt' && (r.repo ?? null) === repo)) return held('the review of the debt, which comes at the release');
+      return this.debt(repo, look == null ? [] : [this.iso(Date.parse((card.landed ?? card.done).at) + look * 60000)]);
     }
     return none('a look that no review brings', { move: ctx.cmd(`see ${card.no} --note "<what you looked at>"`) });
   }

@@ -2177,8 +2177,11 @@ export class Board {
     return d.looks.some((c) => c.id === card.id) || d.batches.some((x) => x.active.includes(card.id));
   }
 
+  // with no threshold set, the debt is reviewed at the release, or once nothing else moves
   debtOver(d, factor = 1) {
-    return d.cards > factor * this.config.get('checkpoint.cards') || d.lines > factor * this.config.get('checkpoint.lines');
+    const cards = this.config.get('checkpoint.cards');
+    const lines = this.config.get('checkpoint.lines');
+    return (cards != null && d.cards > factor * cards) || (lines != null && d.lines > factor * lines);
   }
 
   waitsForLook(card) {
@@ -2186,6 +2189,7 @@ export class Board {
   }
 
   looksOverdue(d, nowMs = clockMs()) {
+    if (this.config.get('checkpoint.look') == null) return [];
     const limit = this.config.get('checkpoint.look') * 60000;
     const over = (at) => nowMs - Date.parse(at) > limit;
     return [...d.batches.flatMap((x) => this.cardsOf(x.active).filter((c) => this.waitsForLook(c) && over(x.landed.at))), ...d.looks.filter((c) => over((c.landed ?? c.done).at))];
@@ -2749,7 +2753,7 @@ export function blockerText(x) {
 }
 
 export function stoppedText(hold) {
-  return `Q${hold.last.no}, the same stop again (${hold.questions.map((q) => `Q${q.no}`).join(' ')}): only the owner's answer settles it`;
+  return `Q${hold.last.no}, the same stop again (${hold.questions.map((q) => `Q${q.no}`).join(' ')}): it waits for something new on it, an answer, a new commit on the target or an edit of the card`;
 }
 
 export function agreedText(card) {

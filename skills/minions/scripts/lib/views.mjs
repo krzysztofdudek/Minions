@@ -357,17 +357,12 @@ export function openReviewText(r) {
   return `${r.label} ${what} · cards ${first(r.cards, 12)} · reviewer ${r.reviewer}${r.stalled ? ` · stalled: ${r.stalled}` : ''}`;
 }
 
-// an agent cannot give the owner's words, so it puts its question to him
-export function askHim(ctx, blocks) {
-  return `${ctx.cmd(`ask "<one question>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" ${blocks}`)}; a worker reports the card "stuck" with the question`;
-}
-
 // a Ready card with no tag is outside the engine's tags as well: this names it and who can tag it
 export function untaggedNote(ctx, card, agent = !!ctx.agentHere()) {
   const list = ctx.board().engineTags() ?? [];
   const takes = list.length ? `the engine takes only cards with a tag on its list (${list.join(' ')})` : 'the engine takes nothing until a tag is listed';
   const head = `the engine will not take card ${card.no}: it has no tag, and ${takes}.`;
-  if (agent) return `${head} An accepted card's tags need the owner's words: ask him which tag it goes under: ${askHim(ctx, `--blocks ${card.no}`)}; once he says yes, the lead session tags it with his words`;
+  if (agent) return `${head} An accepted card's tags need the owner's words, and nothing of yours waits for them`;
   return `${head} To tag it: ${ctx.cmd(`edit ${card.no} --tag ${list[0] ?? '<tag>'} --words "<the owner's exact words>"`)}`;
 }
 
