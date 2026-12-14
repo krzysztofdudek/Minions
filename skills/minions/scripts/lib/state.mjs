@@ -147,6 +147,7 @@ export class Board {
     this.outsideRepo = new Map();
     this.outsideHeld = new Map();
     this.outsideTaken = null;
+    this.outsideBranches = new Map();
   }
 
   // A page asks of each card and probe for its runs; scanning every recorded run for each of them took seconds on a long board.
@@ -2845,6 +2846,24 @@ export function partBase(req, p) {
   return p.base != null && p.base === agreedText(req) ? textOf(req) : null;
 }
 
+// the changes on their way a change is written onto, each on the requirement where the two meet; cannot: written again on that one, it does not go cleanly,
+// so the two do not both hold as written
+export function meetsOf(b, ch) {
+  const out = new Map();
+  const live = (x) => !!x && !x.dropped && !x.inForce && !x.applied;
+  for (const p of changeParts(ch)) {
+    const x = p.what === 'edit' && p.after ? b.changes.get(p.after) : null;
+    const req = b.cards.get(p.on);
+    if (live(x) && req) out.set(`${x.id}|${req.id}`, { change: x, req, part: p, cannot: false });
+  }
+  for (const r of ch.readAgain ?? []) {
+    const x = r.by ? b.changes.get(r.by) : null;
+    const req = b.cards.get(r.on);
+    if (live(x) && x.id !== ch.id && req) out.set(`${x.id}|${req.id}`, { change: x, req, part: partOn(ch, req), cannot: true });
+  }
+  return [...out.values()];
+}
+
 export function readsAgain(ch, reqId) {
   return !!ch?.readAgain?.some((x) => x.on === reqId);
 }
@@ -2926,6 +2945,14 @@ export function changeCards(b, ch) {
   const all = ch.cards.map((id) => b.cards.get(id)).filter(Boolean);
   const live = all.filter((c) => c.mark !== 'dropped');
   return { all, live, landed: live.filter(workIn) };
+}
+
+const AT_WORK = new Set(['ready', 'doing', 'checking', 'done']);
+
+// an agreed change nobody builds: none of its cards is taken into work, landed or done
+export function nobodyBuilds(b, ch) {
+  const { live, landed } = changeCards(b, ch);
+  return !landed.length && !live.some((c) => AT_WORK.has(b.column(c)));
 }
 
 export function changeAgreed(b, ch) {
@@ -3470,6 +3497,7 @@ const HANDLERS = {
       b.outsideRepo.delete(k);
     }
     b.outsideTaken = { ...at, counts: e.counts ?? null, repo: e.repo ?? null };
+    if (e.branches && typeof e.branches === 'object') b.outsideBranches.set(e.repo ?? null, e.branches);
   },
   'outside.take'(b, e) {
     for (const k of e.keys ?? []) b.outsideHeld.set(String(k), { requirement: e.requirement, by: e.by, n: e.n, at: e.at });

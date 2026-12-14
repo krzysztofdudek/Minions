@@ -1,7 +1,8 @@
 import { clockMs } from './clock.mjs';
 import { cut, localDay } from './util.mjs';
 import { ownTested } from './state.mjs';
-import { originCounts } from './ordered.mjs';
+import { originCounts, orderedOf } from './ordered.mjs';
+import { namedOutcomes, coversNames } from './outcomes.mjs';
 
 const DAY_MS = 24 * 3600 * 1000;
 export const PERIODS = { day: DAY_MS, week: 7 * DAY_MS, all: null };
@@ -161,6 +162,22 @@ export function proofKind(b, r) {
   return 'open';
 }
 
+// A delivered requirement is not met when a named test of one of its criteria failed or is gone in the last run on the target that speaks for it;
+// a criterion that a change partly landed is changing is not read so meanwhile.
+export function notMet(b, r) {
+  return b.m(`notMet:${r.id}`, () => {
+    const s = b.requirementState(r);
+    if (s.holds || !s.delivered) return false;
+    const changing = b.changingCriteria(r);
+    return (r.criteria ?? []).some((c, i) => {
+      const n = b.namedTests(r, i);
+      if (!n?.tests?.length || changing.has(i)) return false;
+      const run = [...b.runsOfCheck(n.check)].reverse().find((x) => b.outcomeRun(x, n.check) && coversNames(x, n.tests) && b.onTarget(x) && (x.repo ?? null) === (r.repo ?? null));
+      return !!run && namedOutcomes(run, n.tests).some((o) => o.outcome === 'failed' || o.outcome === 'missing');
+    });
+  });
+}
+
 // The board's state for each branch of the tree and each period: agent time and how much of it grew from other work, that time per day,
 // the cards new and done, what waits on the owner, who is at work now, the checks that went red, its requirements by how each is proven, and by who ordered each.
 // waiting: the items that wait on the owner, each with the numbers of the cards it holds
@@ -257,6 +274,21 @@ export function branchesJson(b, { waiting = [] } = {}) {
     return n;
   };
   const origins = (top, sub) => originCounts(b, [...at].filter(([, x]) => x.top === top && (!sub || x.sub === sub)).map(([id]) => b.cards.get(id)));
+  const unmet = (top, sub) => [...at].filter(([id, x]) => x.top === top && (!sub || x.sub === sub) && notMet(b, b.cards.get(id))).length;
+  // delivered out of how many, for the requirements each origin ordered, counted as the tile counts them
+  const byOrigin = (top, sub) => {
+    const out = {};
+    for (const [id, x] of at) {
+      if (x.top !== top || (sub && x.sub !== sub)) continue;
+      const r = b.cards.get(id);
+      if (!proofKind(b, r)) continue;
+      const k = orderedOf(b, r)?.origin ?? 'none';
+      out[k] ??= { done: 0, total: 0 };
+      out[k].total++;
+      if (b.requirementState(r).delivered) out[k].done++;
+    }
+    return out;
+  };
   const tidy = (s) => {
     for (const x of Object.values(s.periods)) {
       x.secs = Math.round(x.secs);
@@ -269,8 +301,8 @@ export function branchesJson(b, { waiting = [] } = {}) {
   const node = (c) => ({ no: c.no, title: c.title, plain: c.plain ?? null });
   return {
     periods: Object.fromEntries(Object.entries(from).map(([k, ms]) => [k, ms == null ? null : new Date(ms).toISOString()])),
-    tops: tops.map((c) => ({ ...node(c), under: subs.filter((s) => at.get(s.id).top === c.id).map((s) => s.no), requirements: proofs(c.id, null), delivered: delivered(c.id, null), origins: origins(c.id, null), ...tidy(stats.get(c.id)) })),
-    subs: subs.map((c) => ({ ...node(c), top: b.cards.get(at.get(c.id).top).no, requirements: proofs(at.get(c.id).top, c.id), delivered: delivered(at.get(c.id).top, c.id), origins: origins(at.get(c.id).top, c.id), ...tidy(stats.get(c.id)) })),
+    tops: tops.map((c) => ({ ...node(c), under: subs.filter((s) => at.get(s.id).top === c.id).map((s) => s.no), requirements: proofs(c.id, null), delivered: delivered(c.id, null), origins: origins(c.id, null), byOrigin: byOrigin(c.id, null), notMet: unmet(c.id, null), ...tidy(stats.get(c.id)) })),
+    subs: subs.map((c) => ({ ...node(c), top: b.cards.get(at.get(c.id).top).no, requirements: proofs(at.get(c.id).top, c.id), delivered: delivered(at.get(c.id).top, c.id), origins: origins(at.get(c.id).top, c.id), byOrigin: byOrigin(at.get(c.id).top, c.id), notMet: unmet(at.get(c.id).top, c.id), ...tidy(stats.get(c.id)) })),
     none: tidy(stats.get('none')),
   };
 }
