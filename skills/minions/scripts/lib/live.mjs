@@ -1,4 +1,5 @@
 import { compareNos } from './ids.mjs';
+import { STOP_FREES } from './state.mjs';
 import { CONSOLE_LEADS } from './flags.mjs';
 import { offeredProposals, liveAgent, debtStill, checkoutWait, markersHeld, byHand, handHeld, handHeldText, handedOut, holderName, sessionName, staleBatches, leftoverMove, prText } from './moves.mjs';
 import { runnerOf, removedRunnerLine } from './runners.mjs';
@@ -93,7 +94,7 @@ export function enginePlan(ctx, { gated = true } = {}) {
     if (handHeld(b, x)) add('worker', `B${x.no}`, `worker ${x.worker} ${x.state === 'back' ? 'again ' : ''}on B${x.no}${checkoutWait(x) ? ' in a checkout of its own' : ''}`, cards, handHeldText(b, x), { hand: true });
     else if (b.answerWait(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `the answer to Q${b.answerWait(x).question.no}`);
     else if (b.cardWait(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `card ${b.cardWait(x).on.no} to be done`);
-    else if (b.stopWait(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `the owner's answer: card ${b.stopWait(x).card.no} stopped on the same question again`);
+    else if (b.stopWait(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `card ${b.stopWait(x).card.no} stopped on the same question again, and it waits until ${STOP_FREES}`);
     else if (x.state === 'back' && b.markersWaiting(x)) add('worker', `B${x.no}`, `worker ${x.worker} again on B${x.no}`, cards, `a word on its conflict markers, from whoever leads the board`);
     else if (x.state === 'back' && roundsUsed(b, x)) escalation(x, cards, `it has used its ${plural(b.config.get('rounds'), 'review round')}`);
     else if (workerTries(b, x) >= attempts) escalation(x, cards, `it came back ${plural(x.backs, 'time')}`);

@@ -83,7 +83,6 @@ export function spentQuestion(kind, tries, cards, { card = null, tag = null } = 
   const one = ids.length ? { cards: ids } : null;
   const acts = {
     idea: one ? [{ do: 'accept', ...one }, { do: 'park', ...one }, null] : [],
-    unshown: one ? [null, { do: 'park', ...one }, null] : [],
     tick: one ? [{ do: 'tick', ...one }, card.kind === 'requirement' ? null : { do: 'return', ...one }, null] : tag ? [{ do: 'tick', tag }, null, null] : [],
   }[q.kind] ?? [];
   return { ...q, acts, context: `${q.said} ${TRIED(tries)}${about(cards)}` };
@@ -99,15 +98,7 @@ const SPENT = {
     because: 'taking it is the only choice that gets it done, and you can still put it away later',
     meanwhile: 3,
   },
-  unshown: {
-    kind: 'unshown',
-    text: 'A reported fault waits because nobody could show it happening: repair it anyway, put it away, or leave it?',
-    said: 'Work on a fault starts once the fault can be shown, and this one could not be.',
-    options: [opt('repair it anyway', 'a helper takes your word and puts it into work'), opt('put it away', 'nobody works on it until you take it back'), opt('leave it', 'it stays where it is until you come back to it')],
-    recommend: 2,
-    because: 'a fault nobody can show is hard to repair, and it can come back when someone meets it',
-    meanwhile: 3,
-  },
+
   tick: {
     kind: 'tick',
     text: 'Finished work waits for you to say whether it is right: is it?',
@@ -169,8 +160,6 @@ export function takeoverQuestion(b, batch) {
 export const PARTS_HOW = 'a question to the owner has five parts: the question, ending with one question mark; --context, what he needs to know to answer it; two to four --option "<choice> => <what it leads to>"; --recommend <n> with --because, the option you advise and why; and what happens meanwhile, exactly one of --meanwhile <n> (the work goes on with that option), --blocks <cards or references> (they wait) or --nothing-waits';
 
 export const PARTS_TEXT = 'five parts: the question, ending with one question mark; its context, what he needs to know to answer; two to four options, each with what it leads to; the option you recommend and why; and what happens meanwhile: the work goes on with one option, named cards wait, or nothing waits';
-
-export const WHOSE_HOW = 'ask him only what he can decide from knowing the product alone; what needs the code, the tool or the board to answer is yours or the lead\'s';
 
 export function splitOption(raw) {
   if (raw && typeof raw === 'object') return { choice: String(raw.choice ?? '').trim(), leads: raw.leads == null ? null : String(raw.leads).trim() || null, ...(raw.act && typeof raw.act === 'object' ? { act: raw.act } : {}) };

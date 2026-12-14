@@ -15,6 +15,9 @@ import { textOf, leaves, sameText, rebase } from './rebase.mjs';
 import { heldByDoor, landedUnbacked, HELD } from './door.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
+// what frees a card that stopped twice on the same thing
+export const STOP_FREES = 'the owner speaks about it or its criteria or why change';
+export const STOPS_SINCE = 'since the owner last spoke about it or its criteria or why changed';
 // a batch sent back for what its worker did not cause costs it no attempt
 const FREE_BACKS = new Set(['below', 'question', 'criteria', 'wording']);
 // an edit that gives an agent something new to work to: a card's criteria or why, changed by the owner or by the session that leads the board,
@@ -918,7 +921,8 @@ export class Board {
 
   // why a proposal reaches the owner: ordered work cannot finish without it, it came back three times, or it goes against his words
   proposalAsks(card) {
-    if (!isProposal(card) || card.mark) return [];
+    // a proposal a finding filed waits on the list of findings, never in what waits on the owner
+    if (!isProposal(card) || card.mark || card.finding) return [];
     const said = [card, ...(card.findings ?? [])];
     const out = [];
     const stopped = this.cardsOf([...new Set(said.map((f) => f.stops).filter(Boolean))]).filter((c) => c.accepted && c.mark !== 'dropped' && !this.isDone(c));
@@ -1357,10 +1361,10 @@ export class Board {
     }).get(card.id) ?? 0;
   }
 
-  // a card that stopped twice on a question since the owner last spoke about it stays out of work until he answers: a ruling of the lead freed it each time, and the next worker stopped on the same thing
+  // a card that stopped twice on a question since the owner last spoke about it or its criteria or why last changed stays out of work: a ruling of the lead freed it each time, and the next worker stopped on the same thing
   stopHold(card) {
     if (card.landed || card.done || card.mark || this.stopsOf(card).length < 2) return null;
-    const since = this.ownerWordOn(card);
+    const since = Math.max(this.ownerWordOn(card), card.editN ?? 0);
     const stops = this.stopsOf(card).filter((q) => q.n > since);
     if (stops.length < 2 || !stops.at(-1).answer) return null;
     return { card, questions: stops, last: stops.at(-1) };
@@ -1545,21 +1549,6 @@ export class Board {
   // every card a probe guards, its own first: a probe that several cards share names each of them
   guardedCards(probe) {
     return guardCards(probe).map((id) => this.cards.get(id)).filter(Boolean);
-  }
-
-  needsRepro(card) {
-    return card.kind === 'defect' && !card.unshownWork && !card.criteria.some((c) => c.by === 'run') && this.liveProbes(card).length === 0;
-  }
-
-  unreproduced(card) {
-    let found = null;
-    for (const batch of this.batches.values()) {
-      for (const r of batch.reports) {
-        if (r.cards?.[card.id]?.reproduced === false && (!found || r.n > found.report.n)) found = { batch, report: r };
-      }
-    }
-    if (!found) return null;
-    return this.liveProbes(card).some((p) => p.n > found.report.n) ? null : found;
   }
 
   cardsIn(column) {
@@ -2182,8 +2171,11 @@ export class Board {
     return d.looks.some((c) => c.id === card.id) || d.batches.some((x) => x.active.includes(card.id));
   }
 
+  // with no threshold set, the debt is reviewed at the release, or once nothing else moves
   debtOver(d, factor = 1) {
-    return d.cards > factor * this.config.get('checkpoint.cards') || d.lines > factor * this.config.get('checkpoint.lines');
+    const cards = this.config.get('checkpoint.cards');
+    const lines = this.config.get('checkpoint.lines');
+    return (cards != null && d.cards > factor * cards) || (lines != null && d.lines > factor * lines);
   }
 
   waitsForLook(card) {
@@ -2191,6 +2183,7 @@ export class Board {
   }
 
   looksOverdue(d, nowMs = clockMs()) {
+    if (this.config.get('checkpoint.look') == null) return [];
     const limit = this.config.get('checkpoint.look') * 60000;
     const over = (at) => nowMs - Date.parse(at) > limit;
     return [...d.batches.flatMap((x) => this.cardsOf(x.active).filter((c) => this.waitsForLook(c) && over(x.landed.at))), ...d.looks.filter((c) => over((c.landed ?? c.done).at))];
@@ -2200,7 +2193,7 @@ export class Board {
     return this.debtOver(d) || this.looksOverdue(d).length > 0;
   }
 
-  // a question a lead asked the owner about a defect no command shows, which a lead may take back until a call on the defect or on a batch that waits for it leaves it with the owner
+  // a question a lead asked the owner about a defect no command showed, in a record from before such a defect was worked by its criteria: a lead may take it back until a call on the defect or on a batch that waits for it leaves it with the owner
   takeable(q) {
     if (q.answer || q.to !== 'owner' || q.by === 'owner') return false;
     const first = this.originOf(q).id;
@@ -2464,6 +2457,17 @@ export class Board {
     return sortTags([...new Set([...this.releaseTagsOf(cards), ...this.engineTagsOf(cards)])]);
   }
 
+  findingTagsOf(given = []) {
+    const list = this.engineTags() ?? [];
+    const release = (t) => [t, ...this.tagAncestors(t)].some((v) => familyOf(v) === 'release');
+    const engine = (t) => list.some((v) => t === v || this.tagAncestors(t).includes(v));
+    return sortTags([...new Set(given.filter(Boolean))].filter((t) => !release(t) && !engine(t)));
+  }
+
+  findingsWaiting() {
+    return [...this.cards.values()].filter((c) => c.finding && this.column(c) === 'ideas').sort(byRank);
+  }
+
   // a board whose engine takes one tag gives it to a card filed from work no card of that tag stands behind
   filedTagsOf(cards, given = []) {
     const tags = [...new Set([...given.filter(Boolean), ...this.inheritedTagsOf(cards)])];
@@ -2666,9 +2670,13 @@ function toolSawIt(b, card) {
   return card.probes.length > 0 || (src?.kind_ === 'run' && redOnTarget(b, src));
 }
 
+const oneHopDefect = (b, card, e) => card.kind === 'defect' && !e.waits && foundInAskedWork(b, card) && toolSawIt(b, card);
+
 function acceptAtAdd(b, card, e) {
   // a requirement brought as a part of a change is agreed by the yes on the change, never by the words it was filed with
   if (e.in_change) return null;
+  // the mark is written when the card is filed, so a record from before it replays with its cards accepted as they were
+  if (card.finding) return null;
   // this check comes before the owner's words: they would accept an idea otherwise
   if (card.kind === 'idea' || isProposal(card) || card.beyond || card.argues) return null;
   // filed with no agreed requirement behind it on a board that traces its work: it waits in Ideas, whatever words or rules it came with
@@ -2678,7 +2686,7 @@ function acceptAtAdd(b, card, e) {
   if (e.imported) return null;
   const intake = b.config.get('intake');
   if (intake === 'closed') return null;
-  if (card.kind === 'defect' && !e.waits && foundInAskedWork(b, card) && toolSawIt(b, card)) return { rule: 'defect', by: e.by, n: e.n };
+  if (oneHopDefect(b, card, e)) return { rule: 'defect', by: e.by, n: e.n };
   // a requirement is agreed by the owner's words, or by the session in a branch he set to decide; no rule agrees one for an agent
   if (card.kind === 'requirement') return null;
   for (const d of b.decisions.values()) {
@@ -2741,7 +2749,7 @@ export function blockerText(x) {
 }
 
 export function stoppedText(hold) {
-  return `Q${hold.last.no}, the same stop again (${hold.questions.map((q) => `Q${q.no}`).join(' ')}): only the owner's answer settles it`;
+  return `Q${hold.last.no}, the same stop again (${hold.questions.map((q) => `Q${q.no}`).join(' ')}): it stays out of work until ${STOP_FREES}`;
 }
 
 export function agreedText(card) {
@@ -2890,7 +2898,8 @@ function backInReady(b, c) {
 function accept(b, card, e) {
   card.accepted = acceptAtAdd(b, card, e);
   pinAgreed(card, e);
-  if (card.accepted?.rule === 'defect' && !card.classGiven) {
+  // a finding no rule lets in still takes the class of the work it is in, ready for the owner's yes
+  if ((card.accepted?.rule === 'defect' || (card.finding && oneHopDefect(b, card, e))) && !card.classGiven) {
     card.class = b.cardsOf(card.caused_by).some((c) => c.class === 'critical') ? 'critical' : 'routine';
   }
 }
@@ -3410,6 +3419,7 @@ const HANDLERS = {
     card.beyond = !!e.beyond;
     card.argues = e.argues ?? null;
     card.stops = e.stops ?? null;
+    card.finding = e.finding === true;
     b.create('card', e, card);
     accept(b, card, e);
   },

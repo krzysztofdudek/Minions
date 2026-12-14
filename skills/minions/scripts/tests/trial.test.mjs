@@ -35,7 +35,7 @@ const fakeServer = (e) => {
   fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'server.json'), JSON.stringify({ pid: process.pid }));
 };
 
-test('a finding that does not block arrives shaped and waits in ideas; one that names what it breaks with a failing probe goes to Ready and carries it', withEnv({}, (e) => {
+test('a finding that does not block arrives shaped and waits in ideas; one that names what it breaks with a failing probe carries it and waits there too', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['add', '--tag', 'feature:work', 'secure it', '--c', '[see] it is safe', '--class', 'critical', '--area', 'a', '--words', 'w']);
@@ -57,19 +57,19 @@ test('a finding that does not block arrives shaped and waits in ideas; one that 
   assert.match(v, /"shown by nothing": its probe passes \(R\d+\): it becomes a card without it/);
   assert.deepEqual(card(e, 2), { column: 'ideas', criteria: ['[see] the worry is answered'], unshaped: false });
   assert.deepEqual(card(e, 3), { column: 'ideas', criteria: ['[see] the wording is plain', '[owner] it reads right'], unshaped: false });
-  assert.equal(card(e, 4).column, 'ready');
+  assert.equal(card(e, 4).column, 'ideas');
   assert.equal(card(e, 4).criteria.length, 1);
   assert.match(card(e, 4).criteria[0], /^probe P1/);
   assert.deepEqual(card(e, 5), { column: 'ideas', criteria: ['[see] resolved: shown by nothing'], unshaped: false });
   assert.deepEqual(card(e, 6), { column: 'ideas', criteria: ['[see] resolved: a probe whose file is missing'], unshaped: false });
 }));
 
-test('a found entry of a report arrives shaped; only a failing probe lets a found defect into Ready', withEnv({}, (e) => {
+test('a found entry of a report arrives shaped and waits in ideas, a failing probe or not', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['add', '--tag', 'feature:work', 'page', '--c', '[see] ok', '--area', 'ui', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '1']));
-  assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /One that quotes what it "breaks", with a `probe` command that exits 1, goes to Ready; one "beyond" what is written, or that "argues" it is wrong, waits for a yes as a task; anything else waits for the lead\. Each needs a \[run\] or \[see\] criterion\.$/m);
+  assert.match(e.ok(['brief', 'B1'], { cwd: wt }), /Something outside your cards goes into `found`\. Do not fix it: it is not work, and waits on the list the owner reads at the release\. Each needs a \[run\] or \[see\] criterion\.$/m);
   commitFile(wt, 'p.txt', 'p\n', '1: p');
   const fail = probeScript(e, 'fail.mjs', 'process.exit(1)\n');
   const pass = probeScript(e, 'pass.mjs', 'process.exit(0)\n');
@@ -87,7 +87,7 @@ test('a found entry of a report arrives shaped; only a failing probe lets a foun
   assert.deepEqual(card(e, 2), { column: 'ideas', criteria: ['[see] the page reads right'], unshaped: false });
   assert.deepEqual(card(e, 3).criteria, ['[see] fixed on a phone']);
   assert.deepEqual(card(e, 4).criteria, ['[owner] tick it', '[see] it is ticked']);
-  assert.equal(card(e, 5).column, 'ready');
+  assert.equal(card(e, 5).column, 'ideas');
   assert.match(card(e, 5).criteria.join(), /^probe P1/);
   assert.deepEqual(card(e, 6), { column: 'ideas', criteria: ['[see] resolved: green command'], unshaped: false });
   e.ok(['probe', '2', fail]);

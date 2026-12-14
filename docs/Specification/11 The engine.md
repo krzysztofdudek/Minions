@@ -133,7 +133,8 @@ Then, in order:
    The cards nobody holds (9.1) are looked at last in the round, after Dispatch, so that a card this round takes up gets no call.
    Then, with a `lead` runner set, open a lead call `wait` (`ref` the batch, card or agent, `key` the kind and that ref, `cards`) for each wait that has waited `wait.limit` minutes, and another each time `wait.limit` minutes have passed since the last one closed, up to `attempts`, as in step 6a.
    A card that stopped twice gets one call for each stop.
-   A ready defect that no run shows red on the target (it has no probe and no check of its own, or its probe or check passes there, or its probe fails there for another reason than its fault: an exit other than 1, 6.4) gets one such call at once, without `wait.limit`: the lead shows its fault with a probe, or decides it itself; only a question about what the product should do goes to the owner, and it blocks the card (`--blocks`). While nothing moves the defect it gets another call at once, up to `attempts`; a question that blocks the card holds it out of the wait until he answers, except one a lead may take back (9.1).
+   A ready defect that no run shows red on the target (it has no probe and no check of its own, or its probe or check passes there, or fails there for another reason than its fault) gets no call of its own: it is dispatched like any card, and its worker works it by its criteria (8.1).
+   A call closed with `--waits` (8.3) closed with its thing as it stood: no further call is raised on it until something new comes, as in step 6a, and the owner gets no question from it.
    After that it waits for whoever leads the board, as in step 6a, and the owner is not asked.
 8. **Shaping.**
    Accepted, unshaped cards and no open `shape` call: open one.

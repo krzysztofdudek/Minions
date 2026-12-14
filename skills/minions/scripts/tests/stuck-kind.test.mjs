@@ -48,7 +48,8 @@ test('a stuck question about a standing check that a lead ruled before names tha
   assert.match(again, /on the second time, when it is technical: answer it as above and record the rule too/);
   assert.match(again, /minions decide "<the rule, in plain words>" --scope lead --scope area:briefs/);
   assert.match(again, /on the second time, when it is his/);
-  assert.match(again, /--blocks 2 --act "1 rule lead area:briefs"/);
+  assert.match(again, /on the second time, when it is his \(a consent, a ban, a change in what he gets\): it waits for the lead, as Finish says/);
+  assert.doesNotMatch(again, /--act "1 rule/);
   assert.match(again, /minions list decisions/);
 
   const other = e.ok(['brief', `L${openLead(ctx, 'stuck', q3.id).no}`]);

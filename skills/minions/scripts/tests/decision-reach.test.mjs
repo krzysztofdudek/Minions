@@ -421,7 +421,7 @@ test('a decision until a date reaches briefs before that day and nobody from its
   assert.match(refused('2020-01-01').all, /would never be in force/);
   assert.match(e.ok(['decide', 'take defects', '--accepts', 'kind:defect', '--until', '2999-01-01', '--scope', 'lead', '--words', 'w']), /D1 recorded: reaches the lead, until 2999-01-01/);
   assert.equal(e.json(['show', 'D1']).inForce, true);
-  e.ok(['add', 'it breaks', '--kind', 'defect', '--c', 'works', '--plain', 'The page breaks when you open it.', '--by', 'finder']);
+  e.ok(['add', 'it breaks', '--kind', 'defect', '--c', 'works', '--plain', 'The page breaks when you open it.']);
   assert.equal(e.json(['show', '1']).column, 'ready');
 
   const dir = path.join(e.dir, '.minions', 'events');

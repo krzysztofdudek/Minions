@@ -23,11 +23,11 @@ import { tagsArg, tagArg, byFamily } from './tags.mjs';
 import { hasSeries } from './inplace.mjs';
 import { PLAN_CHANGES_LOOK, PLAN_LOOK } from './lookplan.mjs';
 import { DIFFICULTIES, PICK_ROLES, parsePick, pickText } from './agents.mjs';
-import { askHim, decisionLine, laterTarget, showTag, untaggedNote } from './views.mjs';
+import { decisionLine, laterTarget, showTag, untaggedNote } from './views.mjs';
 import { untilText, tomorrow, parseUntil, refuseSelfWait, waitingFor, behind } from './later.mjs';
 import { parseActs, runOptionAct, actText, actDoing, alreadyHeld } from './optacts.mjs';
 import { namedGroups, checkGroup, groupVerdicts, waitText as namedWaitText, quotedNames, ofCard } from './named.mjs';
-import { changedSinceAgreed, agreedRequirement, carriedText, takenSince, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain, FIX_PRIORITY } from './state.mjs';
+import { changedSinceAgreed, agreedRequirement, carriedText, takenSince, builtToEarlier, readsDefault, blockerText, byRank, agreedText, openRepairs, OWN_TESTS, cardsPhrase, ownTested, changeCards, readsAgain, FIX_PRIORITY, STOP_FREES, STOPS_SINCE } from './state.mjs';
 import { proposeChange, waitsAsProposal, touchOf, countsText, staleLine, replayArgv, partsText, changesOfCard, travelState, travelsWith, FORCE_TEXT, inChange, addPart, partLines, forceText, writtenOn, ontoSet, refuseMeeting, rewritePart, tellReadAgain, readingAgainKeys, rewriteLines, holdIfOpen, refuseOpenNew, readyToAgree } from './changes.mjs';
 import { accountLines } from './account.mjs';
 import { doorOn, unbacked, unbackedText, mendLines, unagreedChanges, redFix, exempt, HELD, refuseHeld, markDoorStart } from './door.mjs';
@@ -37,7 +37,6 @@ import { leaves, sameText } from './rebase.mjs';
 import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay, short } from './util.mjs';
 import { parseWindow } from './windows.mjs';
 import { removedRunnerLine, SWITCH } from './runners.mjs';
-import { unshownIds } from './waits.mjs';
 import { sweepT3Checkouts } from './t3checkouts.mjs';
 import { readDraft, recordDraft, readingLines, strangerStreak, readLead, draftReading, draftMatter, ownersReading, writeUpOwed, TOLD_PARTS, siftHomes, homeLines, siftOffers, siftChange } from './sift.mjs';
 import { followEdits, followLine } from './relink.mjs';
@@ -125,9 +124,9 @@ function engineTagNotes(ctx, cards) {
   const b = ctx.board();
   const list = b.engineTags() ?? [];
   const agent = !!ctx.agentHere();
-  return cards.filter((c) => c.tags.length && !b.inEngineTags(c)).map((c) => {
+  return cards.filter((c) => c.tags.length && !c.finding && !b.inEngineTags(c)).map((c) => {
     const head = `the engine will not take card ${c.no}: none of its tags (${c.tags.join(' ')}) is on the engine's list (${list.join(' ') || 'none'}).`;
-    if (agent) return `${head} To put ${c.tags[0]} on the list, the owner decides: ${askHim(ctx,`--blocks ${c.no}`)}; once he says yes, the lead session sets the list with his words`;
+    if (agent) return `${head} The engine's list is the owner's, and nothing of yours waits for it`;
     return `${head} To put ${c.tags[0]} on the list: ${ctx.cmd(`set engine.tags ${quote([...list, c.tags[0]].join(' '))} --words "<the owner's exact words>"`)}`;
   });
 }
@@ -818,6 +817,7 @@ export function fileCards(ctx, inputs, { silent = false, plainByLead = false } =
       ...(inp.beyond ? { beyond: true } : {}),
       ...(inp.argues ? { argues: inp.argues } : {}),
       ...(inp.stops ? { stops: inp.stops } : {}),
+      ...(inp.finding ? { finding: true } : {}),
       ...(inp.kind === 'requirement' ? { tests: OWN_TESTS } : {}),
       ...(inp.inChange ? { in_change: inp.inChange.id } : {}),
     };
@@ -996,14 +996,14 @@ export function refuseNewTag(ctx, tags, how = 'run the command again') {
   const agent = !!ctx.agentHere();
   throw new Refusal(`there is no tag ${fresh.join(', ')}, and a new tag is the owner's; ${exist}`,
     agent
-      ? `do: ask him whether to start it: ${askHim(ctx,'--nothing-waits')}; once he says yes, the lead session starts it with his words; or use a tag that exists, or none`
+      ? 'do: use a tag that exists, or none: starting a new one is his, and nothing of yours waits for it'
       : `do: ask the owner whether to start it, then ${how} with --words "<his exact words>"; or use a tag that exists, or none`);
 }
 
 function reopenStep(ctx, closed) {
   const reopen = ctx.cmd(`tag ${closed} --reopen --words "<the owner's exact words>"`);
   if (ctx.isOwner) return reopen;
-  if (ctx.agentHere()) return `ask him whether to reopen ${closed}: ${askHim(ctx,'--nothing-waits')}; once he says yes, the lead session reopens it with his words`;
+  if (ctx.agentHere()) return `file it without ${closed}: reopening it is the owner's, and nothing of yours waits for it`;
   return `ask the owner whether to reopen ${closed}; if he does, ${reopen}`;
 }
 
@@ -1083,11 +1083,19 @@ function filedByAgent(ctx) {
   return !ctx.isOwner && !['lead', 'console'].includes(ctx.who.by);
 }
 
-function engineTagsFrom(ctx, inp, linked) {
-  const b = ctx.board();
-  const behind = b.cardsOf([...refList(ctx, inp.caused_by), ...linked.cards, ...(b.batches.get(linked.from)?.cards ?? [])]);
-  return b.filedTagsOf([], [...inp.tags, ...b.engineTagsOf(behind)]);
+// a worker or a reviewer of this board, known by its checkout or its name; a name of the board's own form counts too, since its batch or review may be over
+function filedByWorkerOrReviewer(ctx) {
+  const agent = ctx.agentHere();
+  if (agent) return !/^[AL]\d+$/.test(agent);
+  return /^(w\d+(-\d+)?|B\d+|r\d+|V\d+)$/.test(ctx.who.by);
 }
+
+// everything a worker or a reviewer files, and a defect any other agent files, is a finding; the session that leads the board files the owner's work and its cuts, a session the owner's decision names, as a pass over a tracker, files what that decision lets in, and a card from a remark on a pull request writes down what a person asked there
+function filesFinding(ctx, inp) {
+  return !ctx.isOwner && !ctx.isSession && !inp.done && !inp.remark && (filedByWorkerOrReviewer(ctx) || inp.kind === 'defect');
+}
+
+export const FINDING_WAITS = 'it waits on the list of findings the owner reads at the release, with no release or engine tag, and no rule, lead or engine takes it into work';
 
 export function cmdAdd(ctx) {
   const a = ctx.args;
@@ -1145,8 +1153,9 @@ export function cmdAdd(ctx) {
   inputs.forEach((inp, i) => {
     const problem = docProblem(inp.doc);
     if (problem) throw new Refusal(`card ${i + 1} of the list: ${problem}; nothing is recorded`, `do: give that card "doc" as one string of at most ${DOC_MAX} characters, then ${ctx.retry()}`);
-    const linked = linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
-    if (filedByAgent(ctx)) inp.tags = engineTagsFrom(ctx, inp, linked);
+    linkRefs(ctx, inp.from, inp.related, { fix: inp.linkFix });
+    inp.finding = filesFinding(ctx, inp);
+    if (inp.finding) inp.tags = ctx.board().findingTagsOf(inp.tags);
   });
   refuseNewTag(ctx, inputs.flatMap((i) => i.tags));
   refuseClosedTags(ctx, inputs.flatMap((i) => i.tags));
@@ -1164,6 +1173,8 @@ export function cmdAdd(ctx) {
   if (res.length) ctx.out(classesText(res.map((r) => r.card)));
   const filed = ctx.board();
   for (const r of res) for (const line of waitingLines(ctx, filed, filed.cards.get(r.card.id))) ctx.out(line);
+  const findings = res.filter((r) => filed.cards.get(r.card.id).finding);
+  if (findings.length) ctx.out(`${findings.length > 1 ? 'cards' : 'card'} ${findings.map((r) => r.card.no).join(' ')} ${findings.length > 1 ? 'are findings' : 'is a finding'}: ${FINDING_WAITS} (${ctx.cmd('list findings')})`);
   engineTagNotes(ctx, res.map((r) => r.card)).forEach((n) => ctx.out(n));
   if (res.length === 1 && ctx.board().column(res[0].card) === 'ready' && ctx.board().unshaped(res[0].card)) {
     ctx.next(ctx.cmd(`edit ${res[0].card.no} --c "<criterion>"`));
@@ -1639,20 +1650,6 @@ function dayLine(ctx, leadIntake) {
   return { line: ctx.args.get('line') };
 }
 
-// the lead takes a defect that no command can show into work on its note: the owner gets it in the daily line
-function takeUnshownIntoWork(ctx, cards) {
-  const shown = unshownIds(ctx);
-  const other = cards.filter((c) => c.kind !== 'defect' || c.unshownWork || !shown.has(c.id));
-  if (other.length) throw new Refusal(`card${other.length > 1 ? 's' : ''} ${other.map((c) => c.no).join(' ')} ${other.length > 1 ? 'are' : 'is'} in Ready, and the lead takes into work only a defect that no command can show here: nothing is recorded`, ctx.cmd(`show ${other[0].no}`));
-  leadNote(ctx);
-  const under = underArg(ctx, cards);
-  const { held } = sortAtDoor(ctx, cards, { under });
-  if (held.length) throw doorRefusal(ctx, held);
-  ctx.append([...underEvents(under), { do: 'card.accept', cards: cards.map((c) => c.id), note: ctx.args.get('note'), unshown: true, ...dayLine(ctx, true) }]);
-  ctx.out(`taken into work without a shown fault: ${cards.map((c) => c.no).join(' ')}`);
-  if (under) ctx.out(underLine(ctx.board(), under));
-}
-
 // --under <requirement>.<n>: the criterion of a text in force a defect breaks, which puts it under that requirement
 function underArg(ctx, cards) {
   const a = ctx.args;
@@ -1778,7 +1775,8 @@ export function cmdAccept(ctx) {
     return;
   }
   const session = sessionAgrees(ctx, b, cards);
-  if (!session && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => b.column(c) === 'ready')) return takeUnshownIntoWork(ctx, cards);
+  const findings = ctx.isOwner || session ? [] : cards.filter((c) => c.finding && !c.accepted);
+  if (findings.length) throw new Refusal(`${findings.length > 1 ? 'cards' : 'card'} ${findings.map((c) => c.no).join(' ')} ${findings.length > 1 ? 'are findings' : 'is a finding'} an agent filed: ${FINDING_WAITS}; only the owner's words take ${findings.length > 1 ? 'them' : 'it'} in; nothing is recorded`, `do: leave ${findings.length > 1 ? 'them' : 'it'} on that list (${ctx.cmd('list findings')}); with his yes: ${ctx.cmd(`accept ${findings.map((c) => c.no).join(' ')} --words "<his exact words>"`)}`);
   const intake = !session && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => !c.accepted && b.aboutCommissioned(c));
   if (intake) leadNote(ctx);
   else if (!session) ctx.requireOwner('accepting cards');
@@ -1933,10 +1931,7 @@ export function cmdMark(ctx, forced) {
   if (!state) throw new UsageError('mark needs dropped, deferred or open', ctx.retry('dropped --why "…"'));
   const b = ctx.board();
   const cards = parseCards(ctx, pos);
-  const leadShown = ctx.who.by === 'lead' && state !== 'open' ? unshownIds(ctx) : new Set();
-  const leadCards = cards.filter((c) => c.kind === 'defect' && c.for !== 'owner' && leadShown.has(c.id));
-  if (leadCards.length && !hasWords(a.get('why'))) throw new UsageError(`card${leadCards.length > 1 ? 's' : ''} ${leadCards.map((c) => c.no).join(' ')} ${leadCards.length > 1 ? 'are' : 'is'} a defect that no command can show: the lead puts it away or drops it only with its reason, so --why needs words`, ctx.retry('--why "<why no command can show it, and what it decides>"', { drop: ['why'] }));
-  const accepted = cards.filter((c) => (c.accepted || c.for === 'owner') && !leadCards.includes(c));
+  const accepted = cards.filter((c) => c.accepted || c.for === 'owner');
   if (accepted.length) {
     const what = `${{ dropped: 'dropping', deferred: 'putting away', open: 'reopening' }[state]} the accepted card${accepted.length > 1 ? 's' : ''} ${accepted.map((c) => c.no).join(' ')}`;
     if (state !== 'open' && !a.has('words')) {
@@ -3046,7 +3041,7 @@ function stillStoppedLine(ctx, q) {
   for (const c of b.cardsOf(q.blocks)) {
     const hold = b.stopHold(c);
     if (!hold) continue;
-    ctx.out(`card ${c.no} stays out of work: it stopped ${plural(hold.questions.length, 'time')} on a question (${hold.questions.map((x) => `Q${x.no}`).join(' ')}) since the owner last answered about it, and no answer but his frees it. Ask him: ${ctx.cmd(`ask "<one question>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks ${c.no}`)}; an option that accepts the proof carries the act that lets the work land, such as --act "1 retire <the probe it cannot pass>"`);
+    ctx.out(`card ${c.no} stays out of work: it stopped ${plural(hold.questions.length, 'time')} on a question (${hold.questions.map((x) => `Q${x.no}`).join(' ')}) ${STOPS_SINCE}, and no ruling frees it: it waits until ${STOP_FREES}. Give it what the stops lacked: ${ctx.cmd(`edit ${c.no} --add-c "<what the stops lacked>"`)}`);
   }
 }
 
@@ -3057,7 +3052,7 @@ function freedAgainLine(ctx, q, freed) {
   if (!again.length) return;
   const nos = again.map((c) => c.no).join(' ');
   const one = again.length === 1;
-  ctx.out(`card${one ? '' : 's'} ${nos} stopped before, and a ruling freed ${one ? 'it' : 'them'} then too: ${one ? 'it goes' : 'they go'} on in work again. A ruling keeps no card out of work. When ${one ? 'it waits' : 'they wait'} for another card, record that wait: ${ctx.cmd(`edit ${again[0].no} --after <card>`)}. To keep ${one ? 'it' : 'them'} out until the owner decides, ask him: ${ctx.cmd(`ask "<one question>?" --context "…" --option "<choice> => <what it leads to>" --option "<choice> => <what it leads to>" --recommend <n> --because "…" --blocks ${nos}`)}; his question holds ${one ? 'it' : 'them'} until he answers`);
+  ctx.out(`card${one ? '' : 's'} ${nos} stopped before, and a ruling freed ${one ? 'it' : 'them'} then too: ${one ? 'it goes' : 'they go'} on in work again. A ruling keeps no card out of work. When ${one ? 'it waits' : 'they wait'} for another card, record that wait: ${ctx.cmd(`edit ${again[0].no} --after <card>`)}.`);
 }
 
 export function cmdDone(ctx) {

@@ -50,7 +50,7 @@ test('an empty family, an empty name or a family that is no word is refused and 
   assert.equal(e.events().length, before);
 }));
 
-test('a card carries several tags of one family, from add, edit, a list of cards and a found entry', withEnv({}, (e) => {
+test('a card carries several tags of one family, from add, edit, a list of cards and a found entry, which drops its release tags', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a', '--c', '[see] ok', '--tag', TAG, '--tag', 'release:0.4.0', '--words', 'w']);
   assert.deepEqual(card(e, 1).tags, [TAG, 'release:0.4.0']);
@@ -58,10 +58,10 @@ test('a card carries several tags of one family, from add, edit, a list of cards
   assert.deepEqual(card(e, 1).tags, [TAG, 'release:0.4.0', 'release:0.5.0']);
   e.ok(['add', '-', '--words', 'w'], { input: JSON.stringify([{ title: 'b', c: '[see] ok', tags: [TAG, 'Release:0.4.0'] }]) });
   assert.deepEqual(card(e, 2).tags, [TAG, 'release:0.4.0']);
-  e.ok(['add', 'worked', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', 'worked', '--c', '[see] ok', '--tag', 'epic:billing', '--tag', 'epic:search', '--words', 'w']);
   e.ok(['dispatch', '3', '--here']);
-  e.ok(['report', 'B1', '-'], { input: JSON.stringify({ cards: { 3: 'done' }, found: [{ criteria: ['[see] it is settled'], beyond: true, plain: PLAIN, title: 'seen on the way', tags: [TAG, 'Release:0.4.0'] }] }) });
-  assert.deepEqual(e.json(['list', 'cards']).cards.find((c) => c.title === 'seen on the way').tags, [TAG, 'release:0.4.0']);
+  e.ok(['report', 'B1', '-'], { input: JSON.stringify({ cards: { 3: 'done' }, found: [{ criteria: ['[see] it is settled'], beyond: true, plain: PLAIN, title: 'seen on the way', tags: [TAG, 'Release:0.4.0', 'epic:billing', 'Epic:search'] }] }) });
+  assert.deepEqual(e.json(['list', 'cards']).cards.find((c) => c.title === 'seen on the way').tags, ['epic:billing', 'epic:search']);
 }));
 
 test('tag:release:0.3.0 works as a scope, an accepts selector, an end, a hold, a filter, a tick and in putting the tag away', withEnv({}, (e) => {

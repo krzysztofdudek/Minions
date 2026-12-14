@@ -528,6 +528,10 @@ function protText(s) {
   if (m) return m[1] + ' was retired';
   return s;
 }
+function debtThreshold(lim) {
+  const parts = [lim.cards != null ? lim.cards + ' cards' : '', lim.lines != null ? lim.lines.toLocaleString('en') + ' lines' : ''].filter(Boolean);
+  return parts.length ? 'The threshold is ' + parts.join(' or ') + '.' : 'The review of the debt comes at the release.';
+}
 function healthTiles(L) {
   const h = L.st.health || {};
   return HEALTH.filter((d) => !d.whenPresent || h[d.key]).map((d) => {
@@ -536,9 +540,11 @@ function healthTiles(L) {
     if (d.id === 'outside') { t.line = x.value ? plural(x.value, 'commit') + ' on the target that no card carries' : 'every commit on the target belongs to a card'; t.word = x.value ? 'needs a look' : 'fine'; }
     if (d.id === 'protection') { t.line = x.value ? protText((x.detail || '').split('; ')[0]) + (x.value > 1 ? ' and ' + (x.value - 1) + ' more' : '') : (x.looked && x.looked.length ? 'nothing waits · ' + x.looked.length + ' looked at, as said by a reviewer or by you' : 'no protection loosened'); t.word = x.value ? 'needs a look' : 'fine'; if (x.value) t.level = 'warn'; }
     if (d.id === 'debt') {
-      const lim = x.limit || { cards: 0, lines: 0 };
-      t.line = x.value ? x.value + ' of ' + lim.cards + ' cards · ' + (x.lines || 0).toLocaleString('en') + ' of ' + (lim.lines || 0).toLocaleString('en') + ' lines before a review is due' : 'nothing waits for a review';
-      t.word = x.level === 'bad' ? 'over the threshold' : x.value ? 'under the threshold' : 'fine';
+      const lim = x.limit || {};
+      const set = lim.cards != null || lim.lines != null;
+      const upTo = (n, max, unit) => n.toLocaleString('en') + (max == null ? '' : ' of ' + max.toLocaleString('en')) + ' ' + unit;
+      t.line = x.value ? upTo(x.value, lim.cards, 'cards') + ' · ' + upTo(x.lines || 0, lim.lines, 'lines') + (set ? ' before a review is due' : ', reviewed at the release') : 'nothing waits for a review';
+      t.word = x.level === 'bad' ? 'over the threshold' : x.value ? (set ? 'under the threshold' : 'until the release') : 'fine';
       if (x.level === 'warn') t.level = 'plain';
     }
     if (d.id === 'probes') { t.line = x.value ? (x.green || 0) + ' of ' + x.value + ' green at the tip of the target' : 'no probe guards a done card yet'; t.word = x.level === 'bad' ? 'red now' : x.level === 'warn' ? 'not all run at the tip' : x.value ? 'fine' : 'none yet'; }
@@ -621,7 +627,7 @@ function healthDetail(t) {
     esc(cardsLine(p.cards)),
     p.fine ? '' : 'To clear it, tell an agent: ' + esc(p.label) + ' is fine'
   ]) + p.files.filter((f) => f.lines.length || f.skip).map((f) => '<div class="wl-diff">' + esc((f.path || '') + (f.skip ? '\n+ ' + f.skip : '') + f.lines.map((l) => '\n− ' + l).join('')) + '</div>').join('')).join('') : bnone('No protection was loosened. The tool checks every landing for deleted test lines, added skips and conflict markers.');
-  if (t.id === 'debt') return '<p class="wl-sub">' + esc(x.value ? plural(x.value, 'finished card') + (x.value === 1 ? ' waits' : ' wait') + ' for a review: ' + (x.lines || 0).toLocaleString('en') + ' changed lines. The threshold is ' + (x.limit || {}).cards + ' cards or ' + ((x.limit || {}).lines || 0).toLocaleString('en') + ' lines.' : 'Nothing that landed waits for a review the policy requires.') + '</p>' + items.map((b) => b.look ? hrow('look', 'Finished, waits for a look', [tc(b.at), esc(cardsLine(b.cards))]) : hrow(b.label, 'landed', [tc(b.at) + ' · ' + esc((b.commit || '') + ' · ' + plural(b.lines, 'line')), esc(cardsLine(b.cards))])).join('');
+  if (t.id === 'debt') return '<p class="wl-sub">' + esc(x.value ? plural(x.value, 'finished card') + (x.value === 1 ? ' waits' : ' wait') + ' for a review: ' + (x.lines || 0).toLocaleString('en') + ' changed lines. ' + debtThreshold(x.limit || {}) : 'Nothing that landed waits for a review the policy requires.') + '</p>' + items.map((b) => b.look ? hrow('look', 'Finished, waits for a look', [tc(b.at), esc(cardsLine(b.cards))]) : hrow(b.label, 'landed', [tc(b.at) + ' · ' + esc((b.commit || '') + ' · ' + plural(b.lines, 'line')), esc(cardsLine(b.cards))])).join('');
   if (t.id === 'letin') return items.length ? items.map((c) => hrow(c.no, c.title, [esc(c.rule === 'decision' ? 'your rule ' + (c.decision || '') : c.rule === 'defect' ? 'a defect found in work you asked for' + (c.from ? ' (' + c.from + ')' : '') : c.rule === 'open' ? 'open intake' : c.rule), c.words ? '<span class="wl-q">“' + esc(c.words) + '”</span> ' + esc(viaWord(c.via)) : ''])).join('') : bnone('Every card in work was accepted by you.');
   if (t.id === 'defaults') return items.length ? items.map((q) => hrow(q.label, q.text, ['Default in force since ' + tc(q.since) + ': ' + esc(q.default)])).join('') : bnone('No default in force: every question has an answer.');
   if (t.id === 'red') return items.length ? items.map((l) => hrow(l.label, l.kind === 'revert' ? 'reverted' : l.kind === 'conflict' ? 'conflict' : 'came back ' + l.kind, [esc([l.run, l.landed ? 'landed later' : '', l.detail].filter(Boolean).join(' · ')) + ' · ' + tc(l.at)])).join('') : bnone('No landing came back red.');
