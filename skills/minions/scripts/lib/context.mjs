@@ -44,7 +44,7 @@ function sameEvents(a, b) {
   return true;
 }
 
-const BOOL_FLAGS = new Set(['json', 'help', 'version', 'shared', 'close', 'reopen', 'park', 'unpark', 'top', 'done', 'bottom', 'boundary', 'here', 'bring', 'force', 'detach', 'debt', 'drive', 'stop', 'status', 'once', 'again', 'all', 'tree', 'back', 'off', 'results', 'nothing-waits', 'raised', 'narrow', 'revert']);
+const BOOL_FLAGS = new Set(['json', 'help', 'version', 'shared', 'local', 'close', 'reopen', 'park', 'unpark', 'top', 'done', 'bottom', 'boundary', 'here', 'bring', 'force', 'detach', 'debt', 'drive', 'stop', 'status', 'once', 'again', 'all', 'tree', 'back', 'off', 'results', 'nothing-waits', 'raised', 'narrow', 'revert']);
 
 export class Ctx {
   constructor({ args, cwd, env, stdin, command, wordsFilter = false }) {

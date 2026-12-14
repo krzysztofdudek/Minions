@@ -81,14 +81,17 @@ export function compareNos(a, b) {
 
 export function numberingWriter(events) {
   let init = null;
+  let shared = false;
   let numberer = null;
   let pending = null;
   for (const e of events) {
     if (e.do === 'init') {
       init = e;
+      shared = e.mode === 'shared';
       numberer = { writer: splitId(e.id)[0], machine: e.machine ?? null };
       pending = null;
     } else if (!numberer) continue;
+    else if (e.do === 'share') shared = true;
     else if (e.do === 'engine' && e.machine) {
       const writer = splitId(e.id)[0];
       if (writer === numberer.writer) {
@@ -103,7 +106,7 @@ export function numberingWriter(events) {
       pending = null;
     }
   }
-  if (!init || init.mode !== 'shared') return null;
+  if (!init || !shared) return null;
   return { ...numberer, pending };
 }
 
