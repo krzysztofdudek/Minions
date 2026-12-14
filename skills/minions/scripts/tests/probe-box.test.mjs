@@ -79,7 +79,18 @@ test('a probe of a checkout with a dev container runs in that container: the che
 test('the line a worker reads for a dev-container probe names the checkout by the shell folder and the board at its own path, with no call to the container', { skip: CONTAINER_PROBES }, () => {
   const { dir, root, probes } = setup();
   const box = probeBox(root, dir, probes, { inside: false });
-  assert.equal(commandInContainer(box, 'node {probes}/B1/a.mjs {dir}/x.mjs {root}'), `node ${shellPath(fs.realpathSync.native(probes))}/B1/a.mjs $PWD/x.mjs ${shellPath(fs.realpathSync.native(root))}`);
+  assert.equal(commandInContainer(box, 'node {probes}/B1/a.mjs {dir}/x.mjs {root}'), `export MINIONS_WS="$PWD"; node ${shellPath(fs.realpathSync.native(probes))}/B1/a.mjs $MINIONS_WS/x.mjs ${shellPath(fs.realpathSync.native(root))}`);
+});
+
+test('the line a worker reads for a dev-container probe still names the checkout when the line moves to another folder before it does', { skip: CONTAINER_PROBES }, () => {
+  const { dir, root, probes } = setup();
+  const box = probeBox(root, dir, probes, { inside: false });
+  assert.ok(box, 'a probe of such a checkout gets a box');
+  fs.writeFileSync(path.join(dir, 'marker'), 'x\n');
+  const env = { ...process.env };
+  delete env.MINIONS_WS;
+  const run = spawnSync(POSIX_SHELL, ['-c', commandInContainer(box, 'cd / && test -f {dir}/marker')], { cwd: dir, encoding: 'utf8', env });
+  assert.equal(run.status, 0, run.stderr);
 });
 
 test('a quote in a probe command reaches the container unchanged', { skip: CONTAINER_PROBES }, () => {
