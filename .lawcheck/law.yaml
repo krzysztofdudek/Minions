@@ -43,6 +43,9 @@ types:
         paths: ["scripts/*.mjs"]
         rules: [built-ins-only]
         may_use: [scripts, tool]
+      test-times:
+        about: The seconds each test file took on each system, which the shard script cuts the CI shards by.
+        paths: ["scripts/Test times per file.csv"]
       plugin:
         about: The hooks, shims and role definitions of the plugin.
         paths: ["hooks/**", "bin/**", "agents/**", "com.github.copilot/**"]
