@@ -594,6 +594,8 @@ export function cardJson(ctx, card) {
     links: { from: b.cameFrom(card).map((c) => c.no), to: b.ledTo(card).map((c) => c.no), related: b.relatedOf(card).map((c) => c.no) },
     ...(b.placeOf(card) ? { place: b.placeOf(card) } : {}),
     ...(card.priority != null ? { priority: card.priority } : {}),
+    ...(card.window ? { window: card.window } : {}),
+    ...(b.windowsOf(card).length ? { windows: b.windowsOf(card).map((w) => ({ window: w.window, tag: w.tag })), shut: b.shut(card) ? { opens: b.shut(card).opens } : null } : {}),
     ...(treeIndex(b).tops.length ? { home: homeJson(b, homeOf(b, card)) } : {}),
     ...(b.inOpenBatch(card) && b.batchOf(card).pr ? { pr: b.batchOf(card).pr.url, checks: b.lastLook(b.batchOf(card))?.gates ?? null } : {}),
     ...(card.remark ? { remark: card.remark.url } : {}),
@@ -721,6 +723,7 @@ export function cmdShow(ctx) {
       out.push(`${c.no} · ${c.title}`);
       out.push(`${b.column(c)}${c.priority != null ? ` · priority ${c.priority}` : ''} · ${c.class}${c.difficulty !== 'ordinary' ? ` · difficulty ${c.difficulty}` : ''} · ${c.kind}${c.area ? ` · area ${c.area}` : ''}${c.tags.length ? ` · tags ${c.tags.join(' ')}` : ''}${c.repo ? ` · repo ${c.repo}` : ''} · by ${c.by}`);
       if (c.refs.length) out.push(`refs: ${c.refs.join(' ')}`);
+      for (const w of b.windowsOf(c)) out.push(`window ${w.window} (${w.tag ? `tag ${w.tag}` : 'its own'})`);
       if (b.outRef(c)) out.push(`goes out under: ${b.outRef(c)}`);
       else if (c.refs.length) out.push(`goes out under: not chosen (${ctx.m} edit ${c.no} --out <one of its references>)`);
       if (c.plain) out.push(`for the owner: ${c.plain}`);
