@@ -671,10 +671,11 @@ The brief of the call prints the form it closes with.
 
 #### `change`
 
-Console; his words to apply a change that alters what he gets. In the forms below, "the session" is the console or a session beside the board that filed the change. What a change is: Change and pruning, in the core's model. Use `change` to list, agree, account for, apply or drop the changes that wait.
+Console; his words to apply a change that alters what he gets. In the forms below, "the session" is the console or a session beside the board that filed the change. What a change is: Change and pruning, in the core's model. Use `change` to list, show, agree, account for, apply or drop the changes that wait.
 
 ```
 minions change [list] [--all]
+minions change show <C>
 minions change apply <C> --words "…"
 minions change apply <C> --note "…"
 minions change agree <C> --words "…"
@@ -682,6 +683,7 @@ minions change drop <C> --why "…"
 ```
 
 - `change` and `change list`: list the changes that wait, each with its counts of what it touches: requirements, cards in work, checks and other things. `--all` adds the applied and dropped ones. A change, as it is proposed and in `show C<n>`, lists its candidates found with no model: the agreed requirements under the text it changes, those naming the same commands, settings or screens, the changes on their way to the same criterion and the owner's rules that reach it. With a decision model on, each gets one pick: the same, contradicts, narrows or unrelated. None of this links or applies anything.
+- `change show <C>`: reads one change back, whether it waits, is applied or is dropped. It prints the text the change proposes as a difference from the text in force (a change already in force is read against the text it stood on), the words it came from, every card it touches by number and title, and, for each card under the requirement it edits, whether the change touches it. `--json` gives the same parts as fields. It changes nothing.
 - `change account <C> <requirement, D<n> or C<n>>… --as changed|narrowed|retired|untouched [--why "…"]`: answers what the change does to each candidate, `--as` naming what: `changed`, `narrowed` or `retired` only where another change does that to it, `untouched` with `--why`, and one reason may answer a group. Nothing is agreed while a candidate stands unanswered: `change agree`, `change apply` and `accept` of a requirement the change brings are refused. A change filed with his words while its account is open is agreed by the write that answers its last candidate. `show <C>` lists the account.
 - `change apply <C> --words "…"`: applies it with his words. The answer names what it touched and each requirement it made stale.
 - `change apply <C> --note "…"`: the session applies a change that alters nothing he gets, saying why in `--note`. The requirement stays agreed and nothing under it turns stale. A lift, and a change only his words can make on an accepted card or a rule, are refused to the session.
@@ -1301,14 +1303,22 @@ Console. Carries a shared record between clones of its git repository: it fetche
 
 `minions sync`
 
-It prints one line saying what it committed, took in and pushed. If it stops, `next` shows `record unsynced since <time>` until a sync goes through. When it stops:
+It prints one line saying what it committed, took in and pushed. If it stops, `next` shows `record unsynced since <time>` until a sync goes through. While the record is local, never synced on this machine, or holds record commits the remote does not, `next`, `health` (the `record` line) and the board page say so with the command that changes it. When it stops:
 
-- no remote: add one (`git remote add origin <address>`); a local record is refused (`init --shared` makes a shared one);
+- no remote: add one (`git remote add origin <address>`); a local record is refused (`share` makes it shared);
 - fetching failed: settle what git says, then `sync` again;
 - the remote holds no record branch yet: the clone that started the board pushes it first;
 - commits wait to be pushed while `sync.push` is off: pushing is his word (`set sync.push true`);
 - another clone pushed first five times in a row, or a push failed: run `sync` again, or settle what git says;
 - two clones wrote the same file differently: two clones share one writer id (`.minions/local/writer`, random per clone; one clone was copied with that folder). No command settles it: tell him, and sync neither clone until he says which one keeps the id.
+
+#### `share`
+
+His words. Makes a local board shared, in place: every card, event and number stays as it was, and the record then travels between clones as a board made with `init --shared` does. It is refused for a record already shared, for a folder in no git repository, for a repository with no remote, and for a repository the board works on (`repo add`). Nothing is written when it is refused.
+
+`minions share --words "…"`
+
+Then, as after `init --shared`: commit `.minions` in that repository once, allow the push (`set sync.push true`, his words) and run `sync`. The clone that shared the board goes on numbering its cards.
 
 #### `tidy`
 
@@ -1358,10 +1368,11 @@ Console. Reads a handover file; use it when a file `send` wrote on another board
 
 His words. Makes a board in the current folder, which may be a repository, a folder under one, or a folder in none.
 
-`minions init "<goal>" --words "…" [--shared] [--target <branch>] [--intake <v>] [--mode <v>] [--check "<name>=<command>"]…`
+`minions init "<goal>" --words "…" [--shared|--local] [--target <branch>] [--intake <v>] [--mode <v>] [--check "<name>=<command>"]…`
 
 - `"<goal>"`: the board's goal.
-- `--shared`: a shared record that clones carry with `sync`. Default is a local one, out of git.
+- `--shared`: a shared record that clones carry with `sync`. It is the default in a folder of a git repository that has a remote, and `init` says so.
+- `--local`: a local record, kept out of git on this machine alone. It is the default in a folder of a repository with no remote, or of none. A local board can be shared later with `share`.
 - `--target <branch>`: the branch work lands on. Default the branch checked out in the repository, else `main`.
 - `--intake <v>`: who may put cards into Ready: `open`, `guarded` (default) or `closed`.
 - `--mode <v>`: the review policy: `fast`, `balanced` (default) or `strict`.

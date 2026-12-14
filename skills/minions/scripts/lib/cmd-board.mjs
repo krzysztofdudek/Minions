@@ -9,6 +9,7 @@ import { git, currentBranch, head, topLevel, revParse } from './git.mjs';
 import { answeredElsewhere, answeredAs } from './calls.mjs';
 import { parseValue, isOwnerOnlyKey, REPO_NAME, whenText } from './config.mjs';
 import { readySettings } from './ready.mjs';
+import { localText } from './sync.mjs';
 import { parseCards, parseCriteria, parseCriterion, criterionText, readJsonInput, splitTokens, selectCards } from './input.mjs';
 import { registerProbe, registerTest, probeRunOf, recordingOnBoard, recordingText, recordingRefusal, RECORDING_WAY, unrunText, missingProbeFiles, probeMissingText, runWaitingProbes, namesMainCheckout, mainCheckoutRefusal, mainCheckoutText, MAIN_CHECKOUT_WAY, fileOutside, fileOutsideText, fileOutsideRefusal, namesProbeFolder, probeFolderText, probeFolderRefusal, doubtedRepairProbe, moveProbe, pendingProbes, runsInContainer, probeCheckout, runProbe, showsFault, recordedFiles, readsToolSource, toolSourceRefusal } from './probes.mjs';
 import { worktreePattern, worktreePath, removeWorktree, targetOf } from './batches.mjs';
@@ -59,7 +60,7 @@ export function cmdInit(ctx) {
     );
   }
   if (isRecord(root)) throw new Refusal(`a record exists at ${path.join(root, REC)}`, ctx.cmd('next'));
-  const shared = a.bool('shared');
+  if (a.bool('shared') && a.bool('local')) throw new Refusal('--shared and --local contradict each other; nothing is written', ctx.retry());
   const intake = a.get('intake');
   const mode = a.get('mode');
   for (const [k, v] of [['intake', intake], ['mode', mode]]) {
@@ -72,6 +73,9 @@ export function cmdInit(ctx) {
     checks.push([c.slice(0, i).trim(), c.slice(i + 1).trim()]);
   }
   const top = topLevel(root);
+  const remote = top ? git(top, ['remote'], { allowFail: true }).out.split('\n').find(Boolean) ?? null : null;
+  const byRemote = !a.bool('shared') && !a.bool('local') && !!remote;
+  const shared = a.bool('shared') || byRemote;
   const ready = top ? readySettings(git(top, ['remote', 'get-url', 'origin'], { allowFail: true }).out) : null;
   const target = a.get('target') ?? (top ? currentBranch(top) : 'main');
   const commit = top ? head(top) : null;
@@ -99,6 +103,8 @@ export function cmdInit(ctx) {
   const checkList = cfg.checks().map((c) => `${c.name} (${whenText(cfg.gateWhen(c.name))})`).join(', ') || 'none';
   ctx.out(`checks ${checkList} · standing probes ${whenText(cfg.probesWhen())} · land.auto ${cfg.get('land.auto')} · rounds ${cfg.get('rounds')} · attempts ${cfg.get('attempts')} · wip ${cfg.get('wip')}`);
   if (ready) ctx.out(`ready scripts of this repository's host set: ${Object.keys(ready).join(', ')}`);
+  if (byRemote) ctx.out(`shared because ${top} has the remote ${remote}: a board whose record stays on this machine alone is started with --local; if ${top} is a code repository the board changes, remove ${rec} and start it again with --local, or start it in a workspace`);
+  if (!shared) ctx.out(localText(ctx));
   if (shared) ctx.out(`other clones read this board from its record line after their first sync, which travels through ${top ?? 'the repository this folder is in'}: that is a repository the board does not work on, such as a workspace, never a code repository it changes (point the board at those with ${ctx.m} repo add <name> <folder>); commit ${rec} there once, allow the push (${ctx.m} set sync.push true --words "…") and run ${ctx.m} sync`);
   if (!cfg.landCheck()) ctx.out(`no landing check: work will land unverified by a machine (${ctx.m} set checks.fast.cmd "<command>")`);
   ctx.next(ctx.cmd('add "<title>" --c "<criterion>"'));

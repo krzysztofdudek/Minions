@@ -93,7 +93,7 @@ export function runner(e, name, code) {
 }
 
 export function setup(e, { worker = WORKER, check = true } = {}) {
-  const args = ['init', 'the goal', '--words', 'go'];
+  const args = ['init', 'the goal', '--words', 'go', '--local'];
   if (check) args.push('--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`);
   e.ok(args);
   e.ok(['set', 'runner.worker.cmd', runner(e, 'worker.mjs', worker), '--words', 'use the script']);
