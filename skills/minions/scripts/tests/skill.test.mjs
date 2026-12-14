@@ -96,3 +96,15 @@ test('the skill is a core under 24,000 bytes that names each of its parts with w
     }
   }
 });
+
+test('one section of the agent text holds the order from an idea to work and the two tenses', () => {
+  const part = skillPart('Keeping the requirements');
+  const from = part.indexOf('## From an idea to work');
+  assert.ok(from > 0);
+  const section = part.slice(from, part.indexOf('\n## ', from + 1));
+  const steps = [...section.matchAll(/^\d\. \*\*([^*]+)\*\*/gm)].map((m) => m[1]);
+  assert.deepEqual(steps, ['An idea.', 'A requirement or a change.', 'Its account.', 'One yes.', 'Work.', 'The landing.']);
+  assert.match(section, /An idea is never in Ready and nobody works it\./);
+  assert.match(section, /\*\*Two tenses\.\*\* Each requirement has a text in force, which says what the product does today, and changes on their way, which say what is being changed\./);
+  assert.match(section, /restores a text in force .* or builds a change on its way/);
+});
