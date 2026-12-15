@@ -5,7 +5,7 @@ import path from 'node:path';
 import { withEnv, script, git, commitFile, SCRIPT, TOOL, PATIENCE, cloneRepo, parts, stubDocker } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { fold } from '../lib/state.mjs';
-import { visitPeriod, visitWhy } from '../lib/care.mjs';
+import { visitWhy } from '../lib/care.mjs';
 import { engineCtx } from '../lib/engine.mjs';
 import { watchEvents } from '../lib/watch.mjs';
 
@@ -128,7 +128,9 @@ test('the engine starts a visit that opens the pull request and records what it 
   assert.equal(of(e, 'agent.end')[0].state, 'done');
   e.ok(['set', 'pr.visit', '0']);
   plan(e, ['--gates', 'green', '--mergeable', 'yes']);
-  assert.match(tick(e), /A2 visit w1 started on B1/, 'the period is over and it does not yet wait only on the owner');
+  assert.doesNotMatch(tick(e), /visit/, 'the period is over and no visit starts on the clock: without pr.status a join or a wake brings one');
+  e.ok(['pr', 'B1', '--wake', '--why', 'the checks went green']);
+  assert.match(tick(e), /A2 visit w1 started on B1/, 'a wake brings the next visit');
   await settle(e);
   const brief2 = fs.readFileSync(path.join(e.base, 'briefs-B1.txt'), 'utf8').split('\n=====\n')[1];
   assert.match(brief2, /^https:\/\/forge\.example\/pull\/1 into main$/m);
@@ -435,7 +437,7 @@ test('a pull request that goes into the branch of a batch below is never merged 
   assert.match(e.ok(['visit', 'B1']), /^6\. Merge it only when the forge reports that it can be merged/m);
 }));
 
-test('without pr.status a pull request that waits on someone is visited less often: the period doubles with each unchanged look up to pr.visit.max, a change or a wake brings it back', withEnv({}, (e) => {
+test('without pr.status a pull request that waits on someone gets no visit from the clock: a card joining it or a wake brings one', withEnv({}, (e) => {
   prBoard(e);
   e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
   const b1 = work(e, 1, [['page.txt', 'the page\n']]);
@@ -443,37 +445,29 @@ test('without pr.status a pull request that waits on someone is visited less oft
   e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
   const w1 = { env: { MINIONS_BY: 'w1' } };
   const seen = (...a) => e.ok(['pr', 'B1', '--seen', ...a], w1);
-  const period = () => {
-    const b = fold(e.events());
-    return visitPeriod(b, [...b.batches.values()][0]);
-  };
   seen('--gates', 'pending', '--mergeable', 'no');
-  assert.equal(period(), 30, 'one look: pr.visit');
-  const periods = [];
-  for (let i = 0; i < 4; i++) {
-    seen('--gates', 'pending', '--mergeable', 'no');
-    periods.push(period());
-  }
-  assert.deepEqual(periods, [60, 120, 240, 240]);
-  assert.match(e.ok(['show', 'B1']), /^visits every 240 minutes: it waits on someone and 5 looks in a row found it unchanged; the period doubles from pr\.visit with each such look up to pr\.visit\.max, and a wake brings a visit at once$/m);
-  e.ok(['set', 'pr.visit.max', '90']);
-  assert.equal(period(), 90, 'pr.visit.max is a setting');
-  assert.equal(of(e, 'config').find((x) => x.key === 'pr.visit.max').by, 'lead', 'it needs no words');
+  for (let i = 0; i < 4; i++) seen('--gates', 'pending', '--mergeable', 'no');
+  assert.match(e.ok(['show', 'B1']), /^no visit comes on the clock: it waits on someone and 5 looks in a row found it unchanged; a card joining it or a wake brings a visit$/m);
 
-  const b = fold(e.events());
-  const batch = [...b.batches.values()][0];
   const at = Date.parse('2026-12-05T10:00:00Z');
-  b.agents.set('visit', { id: 'visit', ref: batch.id, role: 'visit', n: batch.looks[batch.looks.length - 1].n, at: new Date(at).toISOString(), state: 'done' });
-  assert.equal(visitWhy(b, batch, at + 80 * 60000), null, 'within the longer period no visit');
-  assert.match(visitWhy(b, batch, at + 91 * 60000), /^the last look was /);
-  batch.wakes.push({ why: 'a review came', n: batch.looks[batch.looks.length - 1].n + 1, at: new Date(at).toISOString() });
-  assert.equal(visitWhy(b, batch, at + 60000), 'a platform woke it', 'a wake brings a visit at once');
+  const fresh = () => {
+    const b = fold(e.events());
+    const batch = [...b.batches.values()][0];
+    const n = batch.looks[batch.looks.length - 1].n;
+    b.agents.set('visit', { id: 'visit', ref: batch.id, role: 'visit', n, at: new Date(at).toISOString(), state: 'done' });
+    return { b, batch, n };
+  };
+  const waited = fresh();
+  assert.equal(visitWhy(waited.b, waited.batch, at + 91 * 60000), null, 'the period passes and no visit starts');
+  assert.equal(visitWhy(waited.b, waited.batch, at + 24 * 60 * 60000), null, 'a day later none either');
 
-  seen('--gates', 'green', '--mergeable', 'no');
-  assert.equal(period(), 30, 'a look that changed brings pr.visit back');
-  seen('--gates', 'red', '--mergeable', 'no');
-  seen('--gates', 'red', '--mergeable', 'no');
-  assert.equal(period(), 30, 'a red gate is no wait on someone');
+  const joined = fresh();
+  joined.batch.joined.push({ card: joined.batch.active[0], n: joined.n + 1, at: new Date(at).toISOString(), by: 'w1' });
+  assert.match(visitWhy(joined.b, joined.batch, at + 91 * 60000), /^card 1 joined it$/, 'a card joining it brings a visit');
+
+  const woken = fresh();
+  woken.batch.wakes.push({ why: 'a review came', n: woken.n + 1, at: new Date(at).toISOString() });
+  assert.equal(visitWhy(woken.b, woken.batch, at + 60000), 'a platform woke it', 'a wake brings a visit at once');
 }));
 
 const T3LIKE = `import fs from 'node:fs';
@@ -521,7 +515,7 @@ test('a visit started by a platform that makes a checkout of its own leaves none
   assert.equal(of(e, 'visit.checkout').length, 1);
   assert.equal(fs.realpathSync(of(e, 'visit.checkout')[0].path), fs.realpathSync(first));
   fs.writeFileSync(path.join(e.base, 'commit-there'), '');
-  assert.match(tick(e), /A2 visit w1 started on B1/, 'the round that ends A1 starts the next visit, since pr.visit is 0');
+  assert.doesNotMatch(tick(e), /visit/, 'the round that ends A1 starts no visit on the clock: a wake does');
   assert.ok(!fs.existsSync(first), 'the checkout the platform made is gone');
   assert.doesNotMatch(worktrees(), new RegExp(path.basename(first)));
   const firstBranch = of(e, 'visit.checkout')[0].branch;
@@ -529,6 +523,8 @@ test('a visit started by a platform that makes a checkout of its own leaves none
   assert.equal(git(e.dir, 'branch', '--list', firstBranch), '', 'and so is its branch');
   assert.ok(fs.existsSync(b1.wt), 'the batch\'s own checkout stays');
   assert.ok(fs.existsSync(other) && git(e.dir, 'branch', '--list', 'someone-else') !== '', 'a checkout that read the brief without the visit\'s key is someone else\'s and stays');
+  e.ok(['pr', 'B1', '--wake', '--why', 'the checks went green']);
+  assert.match(tick(e), /A2 visit w1 started on B1/, 'a wake brings the next visit');
 
   await settle(e);
   tick(e);
@@ -558,10 +554,12 @@ test('a visit that ends removes the dev container started in the checkout a plat
     const first = made()[0];
     docker.set({ ...docker.left(), id1: first });
     fs.writeFileSync(path.join(e.base, 'commit-there'), '');
-    assert.match(tick(e), /A2 visit w1 started on B1/, 'the round that ends A1 starts the next visit');
+    assert.doesNotMatch(tick(e), /visit/, 'the round that ends A1 starts no visit on the clock: a wake does');
     assert.ok(!fs.existsSync(first));
     assert.deepEqual(docker.calls('rm'), ['rm -f -v id1']);
     assert.deepEqual(docker.left(), { id9: elsewhere });
+    e.ok(['pr', 'B1', '--wake', '--why', 'the checks went green']);
+    assert.match(tick(e), /A2 visit w1 started on B1/, 'a wake brings the next visit');
     await settle(e);
     const second = made()[1];
     docker.set({ ...docker.left(), id2: second });
@@ -590,8 +588,10 @@ test('a checkout a platform made without a branch goes when the visit ends, and 
   assert.match(tick(e), /A1 visit w1 started on B1/);
   await settle(e);
   fs.writeFileSync(path.join(e.base, 'commit-there'), '');
-  assert.match(tick(e), /A2 visit w1 started on B1/);
+  assert.doesNotMatch(tick(e), /visit/, 'the round that ends A1 starts no visit on the clock: a wake does');
   assert.ok(!fs.existsSync(made()[0]), 'a detached checkout with nothing of its own is gone');
+  e.ok(['pr', 'B1', '--wake', '--why', 'the checks went green']);
+  assert.match(tick(e), /A2 visit w1 started on B1/, 'a wake brings the next visit');
   await settle(e);
   tick(e);
   const second = made()[1];

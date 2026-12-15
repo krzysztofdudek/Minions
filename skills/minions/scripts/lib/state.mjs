@@ -2136,7 +2136,7 @@ export class Board {
     return d.looks.some((c) => c.id === card.id) || d.batches.some((x) => x.active.includes(card.id));
   }
 
-  // with no threshold set, the debt is reviewed at the release, or once nothing else moves
+  // with no threshold set, the debt is reviewed at the release, or once nothing else moves while a batch is still open
   debtOver(d, factor = 1) {
     const cards = this.config.get('checkpoint.cards');
     const lines = this.config.get('checkpoint.lines');

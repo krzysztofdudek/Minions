@@ -60,9 +60,10 @@ function readyStill(b) {
   return !b.cardsIn('ready').some((c) => b.inEngineTags(c) && !b.blocked(c) && !b.unshaped(c));
 }
 
-// a batch that waits on the owner's answer, or only on cards the debt review itself moves, does not hold that review back
+// a batch that waits on the owner's answer, or only on cards the debt review itself moves, does not hold that review back; with no batch open the board is drained, and its debt waits for the release
 function boardStill(b) {
-  if (b.openBatches().some((x) => !b.waitsOnOwner(x) && !b.waitsOnDebt(x))) return false;
+  const open = b.openBatches();
+  if (!open.length || open.some((x) => !b.waitsOnOwner(x) && !b.waitsOnDebt(x))) return false;
   return readyStill(b);
 }
 
