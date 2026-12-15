@@ -18,7 +18,6 @@ Nothing runs in the background unless someone starts `serve`.
 | `GET /icon.svg` | the page's icon, `image/svg+xml` |
 | `GET /state` | the JSON of 10.2, with what changed counted from the start of today; `GET /state?since=<time>` counts it from that moment instead (4.1), and records nothing |
 | `GET /events` | a server-sent event stream; one `change` event whenever the record's event files or a run's or agent's log change (file watching with a 2 s polling fallback), carrying the highest `n` |
-| `GET /done` | what an earlier page recorded as done on it, kept by the board in `local/done.json` for two days; nothing adds to it now |
 | `GET /log/<R or A>?tail=<n>` | the tail of a run's or an agent's output as text |
 | `GET /log/<A>?as=messages&after=<line>` | an agent's output as messages, from the line after `after`: `{ "next": <last line read>, "items": [ { "line", "kind", "title", "text", "raw", "service" } ] }` (11.2) |
 | `GET /log/<A>?as=text` | the same messages as plain text a person reads, without the service rows: each message's kind and title on one line, its text under it |

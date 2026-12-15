@@ -10,7 +10,6 @@ import { settingsFile } from './machine.mjs';
 import { asset, encodingOf, packed, sendAsset, MOVING } from './wire.mjs';
 import { parseArgs } from './args.mjs';
 import { newestEventN, keepEventsElsewhere } from './store.mjs';
-import { readDone } from './done.mjs';
 import { sweepOwed } from './owed.mjs';
 import { sweepShown } from './batches.mjs';
 import { brief } from './briefs.mjs';
@@ -597,7 +596,6 @@ export function makeServer(root, { token = randomBase36(24), id = randomBase36(1
         return sendPacked(res, r.json, undefined, r.rebuilding);
       }
       if (req.method === 'GET' && p === '/events') return changes.add(res);
-      if (req.method === 'GET' && p === '/done') return sendJson(res, 200, { list: readDone(root) });
       let m;
       if (req.method === 'GET' && (m = p.match(/^\/log\/([RrAa])([a-z0-9-]+)$/i))) {
         const kind = m[1].toUpperCase();
