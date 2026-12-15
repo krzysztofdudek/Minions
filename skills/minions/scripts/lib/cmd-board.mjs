@@ -1646,9 +1646,13 @@ export function cmdPick(ctx) {
   }
 }
 
+function leadNote(ctx) {
+  if (!ctx.args.has('note') || !hasWords(ctx.args.get('note'))) throw new UsageError('accept by the lead needs --note: why the idea goes into Ready', ctx.retry('--note "<why it goes into Ready>"', { drop: ['note'] }));
+}
+
 function dayLine(ctx, leadIntake) {
   if (!ctx.args.has('line')) return {};
-  if (!leadIntake) throw new UsageError('--line goes with the lead\'s putting away or dropping of a card; taking one in, the owner\'s own acts and a reopening have no line', ctx.retry('', { drop: ['line'] }));
+  if (!leadIntake) throw new UsageError('--line goes with the lead\'s intake: taking, putting away or dropping a card; the owner\'s own acts and a reopening have no line', ctx.retry('', { drop: ['line'] }));
   if (!hasWords(ctx.args.get('line'))) throw new UsageError('--line holds no words: one plain sentence for the owner\'s daily line, in the language he writes in', ctx.retry('--line "<one plain sentence for him, in his language>"', { drop: ['line'] }));
   return { line: ctx.args.get('line') };
 }
@@ -1797,7 +1801,10 @@ export function cmdAccept(ctx) {
   // the session that leads the board takes in what a person asked on a pull request, and a finding whose named test fails at the tip of the target
   const findings = ctx.isOwner || session ? [] : cards.filter((c) => c.finding && !c.accepted && !(ctx.isSession && (c.remark || redAtTip(ctx, c))));
   if (findings.length) throw new Refusal(`${findings.length > 1 ? 'cards' : 'card'} ${findings.map((c) => c.no).join(' ')} ${findings.length > 1 ? 'are findings' : 'is a finding'} an agent filed: ${FINDING_WAITS}; only the owner's words take ${findings.length > 1 ? 'them' : 'it'} in, or the lead when a named test of ${findings.length > 1 ? 'each' : 'it'} fails at the tip of the target; nothing is recorded`, `do: leave ${findings.length > 1 ? 'them' : 'it'} on that list (${ctx.cmd('list findings')}); with his yes: ${ctx.cmd(`accept ${findings.map((c) => c.no).join(' ')} --words "<his exact words>"`)}`);
-  if (!session) {
+  // the session that leads the board takes in what is about work he commissioned, with its note and his daily line; a call takes nothing in
+  const intake = !session && ctx.isSession && ctx.who.by === 'lead' && !ctx.args.has('words') && cards.length > 0 && cards.every((c) => !c.accepted && b.aboutCommissioned(c));
+  if (intake) leadNote(ctx);
+  else if (!session) {
     const ideas = cards.filter((c) => !c.accepted && c.kind === 'idea');
     if (ideas.length) ctx.requireOwner('idea', `taking in the idea${ideas.length > 1 ? 's' : ''} ${ideas.map((c) => c.no).join(' ')}`);
     else ctx.requireConsole('accepting cards');
@@ -1820,7 +1827,7 @@ export function cmdAccept(ctx) {
     ...underEvents(under && todo.includes(under.card) ? under : null),
     ...brought.changes.map((ch) => ({ do: 'change.agree', change: ch.id })),
     ...(again.length ? [{ do: 'card.agree', cards: again.map((c) => c.id), tests: OWN_TESTS }] : []),
-    ...(todo.length || back.length ? [{ do: 'card.accept', cards: [...todo, ...back].map((c) => c.id), ...(session ? { session: true, ...(ctx.args.has('note') ? { note: ctx.args.get('note') } : {}) } : {}), ...(told ? { told } : {}), ...(tasks.length ? { tasks } : {}), ...tests, ...dayLine(ctx, false) }] : []),
+    ...(todo.length || back.length ? [{ do: 'card.accept', cards: [...todo, ...back].map((c) => c.id), ...(intake ? { note: ctx.args.get('note') } : {}), ...(session ? { session: true, ...(ctx.args.has('note') ? { note: ctx.args.get('note') } : {}) } : {}), ...(told ? { told } : {}), ...(tasks.length ? { tasks } : {}), ...tests, ...dayLine(ctx, intake) }] : []),
   ]);
   const joined = todo.length ? joinRemarks(ctx, todo) : [];
   const nb = ctx.board();

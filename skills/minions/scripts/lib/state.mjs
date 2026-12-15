@@ -1479,10 +1479,6 @@ export class Board {
     ])).has(card.id);
   }
 
-  readyUntagged() {
-    return this.cardsIn('ready').filter((c) => !c.tags.length && this.outsideEngine(c));
-  }
-
   outsideEngine(card) {
     return this.column(card) === 'ready' && !this.inEngineTags(card);
   }
