@@ -69,7 +69,7 @@ test('the console does each console act without his words, recorded as acts of t
   const req = e.ok(['add', 'invoices add up', '--kind', 'requirement', '--c', '[owner] a total is the sum of its lines', '--plain', 'An invoice would show a wrong total.']).match(/^(\d+)\b/m)[1];
   const agreeing = e.run(['accept', req]);
   assert.equal(agreeing.code, 1, agreeing.all);
-  assert.match(agreeing.err, new RegExp(`requirement ${req} stands in a branch that is written only, .*: only the owner's words agree it; nothing is recorded`), 'agreeing what a requirement promises stays his');
+  assert.match(agreeing.err, new RegExp(`only proposes a requirement: agreeing requirement ${req} takes the owner's words; nothing is recorded`), 'agreeing what a requirement promises stays his');
   assert.deepEqual(['sync.push', 'engine.tags', 'push.branch', 'push.ci', 'deliver', 'deliver.remote', 'deliver.api', 'merge.by', 'merge.by.api', 'mode', 'checks.fast.cmd', 'pr.status', 'protect.paths', 'wip'].map(keyAct), ['owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'owner', 'console', 'console', 'console', 'console', 'free']);
 }));
 

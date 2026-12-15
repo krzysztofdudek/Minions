@@ -59,7 +59,6 @@ export function ideaTold(b, c, asks, say) {
   const why = asks.map((x) => {
     if (x.kind === 'stops') return line('Work you ordered cannot be finished until it is decided: {1}', plains(stopped));
     if (x.kind === 'again') return said(`Agents have come back to it ${plural(x.times, 'time')}`, 'Agents have come back to it {1} time(s)', [String(x.times)]);
-    if (x.kind === 'branch') return 'The part of your requirements it falls under is set to ask you first';
     const words = x.refs.map((l) => b.findLabel(parseLabel(l))).filter(Boolean).map((e) => e.kind_ === 'question' ? e.answer?.words ?? e.answer?.text : e.words).filter(Boolean);
     return words.length ? line('It goes against what you said: {1}', words.map((w) => `"${w}"`).join(', ')) : 'It goes against one of your own rules';
   });

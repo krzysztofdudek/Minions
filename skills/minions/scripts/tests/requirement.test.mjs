@@ -13,7 +13,7 @@ function libCtx(e) {
   return ctx;
 }
 
-test('a requirement moves from ideas to agreed; only the owner\'s words or the session in a branch set to decide agree it, never a rule or the open intake', withEnv({ git: false }, (e) => {
+test('a requirement moves from ideas to agreed; only the owner\'s words agree it, never the session, a rule or the open intake', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--intake', 'open', '--words', 'go']);
   assert.match(e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--plain', PLAIN]), /^1 ideas \(waits for the owner/m);
   assert.equal(e.json(['show', '1']).column, 'ideas');
@@ -23,9 +23,9 @@ test('a requirement moves from ideas to agreed; only the owner\'s words or the s
   e.ok(['decide', 'agreed requirements come in', '--scope', 'lead', '--accepts', 'kind:requirement', '--words', 'let them in']);
   assert.match(e.ok(['add', 'credit notes show the tax', '--kind', 'requirement', '--plain', PLAIN]), /^2 ideas \(waits for the owner/m, 'no rule agrees a requirement for an agent');
   assert.match(e.ok(['add', 'a task', '--plain', PLAIN, '--c', '[see] it works']), /^3 ready \(open intake\)/m);
-  e.ok(['branch', '1', 'decide', '--words', 'here the session decides']);
   e.ok(['add', 'the tax per line', '--kind', 'requirement', '--from', '1', '--plain', PLAIN]);
-  assert.match(e.ok(['accept', '4']), /^accepted 4: agreed/m, 'the session agrees in a branch set to decide');
+  assert.equal(e.run(['accept', '4']).code, 1, 'the session does not agree a requirement');
+  assert.match(e.ok(['accept', '4', '--words', 'tak']), /^accepted 4: agreed/m);
 }));
 
 test('dispatch and land --here refuse a requirement, the moves and the engine\'s plan never hold it, and done refuses it', withEnv({ git: false }, (e) => {

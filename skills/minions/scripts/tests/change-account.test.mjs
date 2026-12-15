@@ -154,7 +154,6 @@ test('the owner\'s list holds one item per change: what the product promises tod
 
 test('a change that brings a new requirement is one item that takes his words, and a new branch at the two top levels is never agreed by the session', withEnv({}, (e) => {
   tree(e);
-  e.ok(['branch', '1', 'decide', '--words', 'decyduj sam w fakturach']);
   task(e, 'return form');
   const filed = e.ok(['add', 'returns', '--kind', 'requirement', '--from', '1', '--plain', 'Customers can return what they bought.', '--c', '[see] a return is taken in', '--with', '7']);
   assert.match(filed, /^C1 filed: requirement 8 is new/m);
@@ -175,7 +174,7 @@ test('a change that brings a new requirement is one item that takes his words, a
 
   const session = e.run(['accept', '8']);
   assert.equal(session.code, 1, session.all);
-  assert.match(session.err, /requirement 8 is a new branch at the two top levels of the tree, holding others: only the owner's words agree it, in the one item of the change that brings it; nothing is recorded/);
+  assert.match(session.err, /only proposes a requirement: agreeing requirement 8 takes the owner's words; nothing is recorded/);
   assert.match(e.ok(['accept', '8', '--words', 'tak, zwroty']), /^accepted 8/m);
   assert.ok(e.json(['show', 'C1']).travels.agreed, 'his yes on the requirement agrees its change');
 }));

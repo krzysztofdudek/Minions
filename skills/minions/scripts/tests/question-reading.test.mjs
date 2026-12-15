@@ -204,11 +204,6 @@ test('a question that holds a requirement waiting to be agreed, where only his w
   assert.ok(waiting.includes(`read for the owner: yours and hard to undo · agreement: only your words agree a requirement here (1,005 tokens; ${NOT_PROOF})`), waiting);
   assert.equal(sifts(e)[0].answers.differ.choice, 'no', 'the model said he would not notice a difference, and the question is his anyway');
 
-  e.ok(['branch', '2', 'decide', '--words', 'sesja decyduje o podatku']);
-  const decided = e.ok(['ask', '[quiet] how does the tax line read for the session?', ...parts({ blocks: '2' })]);
-  assert.ok(decided.includes('read for the owner: an agent could decide this · product: you would not notice the difference (1,005 tokens'), decided);
-
-  e.ok(['branch', '2', 'written', '--words', 'znowu tylko moje słowa']);
   e.ok(['accept', '2', '--words', 'zgoda na podatek']);
   const agreed = e.ok(['ask', '[quiet] how does the agreed tax line read?', ...parts({ blocks: '2' })]);
   assert.ok(agreed.includes('read for the owner: an agent could decide this · product: you would not notice the difference (1,005 tokens'), agreed);

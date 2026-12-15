@@ -284,7 +284,7 @@ Console, or a session beside the board. Changes a card. It takes the flags of `a
 
 #### `accept`
 
-His words for an idea of a new feature, a finding an agent filed and a requirement; the console accepts any other card without them, and a finding whose named test failed in a run of its check at the tip of the target. Takes cards into Ready as one act, however many cards the call names; a requirement goes to agreed instead of Ready. Run his with `--words "<his exact words>"`. The console may accept an idea about work the owner commissioned, with `--note` and `--line` instead of words, and a card from a remark on a pull request. In a branch he set to `decide`, the console or a session beside the board may agree a requirement without words, in the cases Agreed, in [Keeping the requirements](<Keeping the requirements.md>), names. A worker or reviewer only proposes and is refused. `accept` on a requirement changed since agreed agrees it again. A refusal names its cause and the move: words missing (quote him, or ask him with `--blocks`), a card with no criterion or probe (shape it with `edit`), a card filed without his words that has no plain line (`edit <card> --plain`).
+His words for an idea of a new feature, a finding an agent filed and a requirement; the console accepts any other card without them, and a finding whose named test failed in a run of its check at the tip of the target. Takes cards into Ready as one act, however many cards the call names; a requirement goes to agreed instead of Ready. Run his with `--words "<his exact words>"`. The console may accept an idea about work the owner commissioned, with `--note` and `--line` instead of words, and a card from a remark on a pull request. Only his words agree a requirement: the console, a session beside the board, a worker and a reviewer only propose one, and their `accept` of it is refused. `accept` on a requirement changed since agreed agrees it again, with his words. A refusal names its cause and the move: words missing (quote him, or ask him with `--blocks`), a card with no criterion or probe (shape it with `edit`), a card filed without his words that has no plain line (`edit <card> --plain`).
 
 `minions accept <cards|all> [--select "<selector>"] --words "…"`
 
@@ -293,7 +293,6 @@ His words for an idea of a new feature, a finding an agent filed and a requireme
 - `--note "…"`: the lead's reason for taking an idea in.
 - `--line "…"`: one plain sentence for the owner's daily line of what the lead took in, in his language.
 - `--under <requirement>.<n>`: `<n>` is the criterion's number as `show <requirement>` prints it. Takes one defect in under the criterion of a text in force it breaks; the defect is put under that requirement and records what it breaks.
-- `accept <requirement> --note "…" [--about "…" --decided "…" --means "…"]`: the session agrees a requirement in a branch set to `decide`, in the cases Agreed, in [Keeping the requirements](<Keeping the requirements.md>), names. The write-up, which he reads later, is required for a requirement brought for a fault a defect shows: `--about "…"` what it is about, `--decided "…"` what was decided, `--means "…"` what it means for him.
 
 **No work without an agreed requirement behind it.** On a board that traces its work, `accept` of a card that needs one and has none (Behind work, in [Keeping the requirements](<Keeping the requirements.md>), says which cards and how to mend it) is refused, his words included, records nothing, and prints what the decision model (`sift`, below) offers; once a requirement or change is filed with it, his one yes takes both in. With the decision model on, a card with a requirement behind it is read against that requirement first: one read as promising beyond or against it at `sift.beyond` or more is refused with each such part named and the two ways to mend it, and one the model gives no answer on waits with why; only that reading is recorded. In a set the backed cards go in and the others are named. The lead's acceptance of an idea (`--note`, `--line`) never agrees a requirement or a change. An accepted idea becomes a task. `--under` on a defect accepted already puts it under the criterion it breaks, with nobody's words.
 
@@ -469,7 +468,7 @@ minions outside cut <entry>… --why "…" [--on <requirement>] [--repo <name>] 
 - `outside`: the counts of each branch, and its entries, each with the landing that opened it and its two ways out. A surface reads `not measured` when the board names no command that prints it (`surface.cmd`); tests read `not measured` with no whole run of a check that reads each test's outcome.
 - `<branch>`: shows every entry of that branch, not the first eight.
 - `--repo <name>`: the repository whose application is listed; the sources' list goes with the repository the record lives in.
-- `take <entry>… --by <requirement>`: here `--by` names the requirement that takes the entry, not who records it (a session beside the board names itself with `MINIONS_BY`).  a surface item (`surface:<item>`) or a file (`code:<file>`) is held by an agreed requirement, one the session writes and agrees in a branch set to decide or one the owner agreed. A test goes into the tree named on a criterion (`probe <requirement> --test "<name>" --criterion <n>`), and a source line quoted by a requirement, a change or a rule, or marked context (`quote`); `take` refuses both and names that command.
+- `take <entry>… --by <requirement>`: here `--by` names the requirement that takes the entry, not who records it (a session beside the board names itself with `MINIONS_BY`).  a surface item (`surface:<item>`) or a file (`code:<file>`) is held by a requirement the owner agreed. A test goes into the tree named on a criterion (`probe <requirement> --test "<name>" --criterion <n>`), and a source line quoted by a requirement, a change or a rule, or marked context (`quote`); `take` refuses both and names that command.
 - `cut <entry>… --why "…"`: the cut is his. With `--words` it holds at once. Without them the entries of one branch go into one proposed pruning of that branch (`X<n>`), which waits on him as one item; more entries of the same branch join it. A source line cut is quoted onto the pruning.
 - `--why "…"`: the reason of a cut, kept with it and shown to him; a cut without one is refused.
 - `--on <requirement>`: the branch a cut hangs on, for an entry that stands in no branch.
@@ -694,8 +693,7 @@ minions change drop <C> --why "…"
 - `change show <C>`: reads one change back, whether it waits, is applied or is dropped. It prints the text the change proposes as a difference from the text in force (a change already in force is read against the text it stood on), the words it came from, every card it touches by number and title, and, for each card under the requirement it edits, whether the change touches it. `--json` gives the same parts as fields. It changes nothing.
 - `change account <C> <requirement, D<n> or C<n>>… --as changed|narrowed|retired|untouched [--why "…"]`: answers what the change does to each candidate, `--as` naming what: `changed`, `narrowed` or `retired` only where another change does that to it, `untouched` with `--why`, and one reason may answer a group. Nothing is agreed while a candidate stands unanswered: `change agree`, `change apply` and `accept` of a requirement the change brings are refused. A change filed with his words while its account is open is agreed by the write that answers its last candidate. `show <C>` lists the account.
 - `change apply <C> --words "…"`: applies it with his words. The answer names what it touched and each requirement it made stale.
-- `change apply <C> --note "…"`: the session applies a change that alters nothing he gets, saying why in `--note`. The requirement stays agreed and nothing under it turns stale. A lift, and a change only his words can make on an accepted card or a rule, are refused to the session.
-- `change apply <C> --note "…" --about "…" --decided "…" --means "…"`: the session brings, in a branch set to `decide`, a missing criterion in the cases Agreed, in Keeping the requirements, names (an edit that only adds criteria), with the write-up he reads under what was decided without him: `--about` what it was about, `--decided` what was decided, `--means` what it means for him.
+- `change apply <C> --note "…"`: the session applies a change of a rule that alters nothing he gets, saying why in `--note`. A change of what a requirement promises, a lift, and a change of a rule only his words can make are refused to the session: each is his.
 - `change agree <C> --words "…"`: his yes to a change that travels with cards; it comes into force by itself, as Changing what is agreed, in [Keeping the requirements](<Keeping the requirements.md>), says, which also covers its parts (`--in C<n>`), `--onto` and dropping its cards.
 - `change drop <C> --why "…"`: the one who proposed it, the session or the owner drops it, and the earlier text holds. `--why` is not needed with his words.
 - He sees each change as one item: what the product promises today, what it will promise, what else the change alters, and the cards under it.
@@ -737,18 +735,6 @@ minions prune lift <X> [--why "…"] --words "…"
 - `prune --group <name> --words "…"`: puts every proposal of the group in force as one act. It is refused for an empty group or an unknown name.
 - `prune drop <X> --why "…" [--words "…"]`: drops a proposal. Console: the session that leads the board drops it without his words, his words drop it from anyone, and an agent or its own proposer without them is refused.
 - `prune lift <X> [--why "…"] --words "…"`: lifts a pruning in force. His words only. Without his words a lift is a change that waits for him, or is refused when nothing stands under the branch.
-
-#### `branch`
-
-His words (`--words "<his exact words>"`). A branch is a requirement or tag with everything under it. This command sets who agrees requirements in that branch. The nearest setting above a requirement holds, and of two settings at the same distance the stricter holds. Every branch is `written` until he sets it.
-
-`minions branch <card or tag> [written|decide|ask] --words "…"`
-
-- `written`: only his words agree a requirement. This is the default of every branch.
-- `decide`: the console, or a session beside the board, may agree a requirement too, without words, in the cases Agreed, in [Keeping the requirements](<Keeping the requirements.md>), names.
-- `ask`: only his words agree one, and every proposal under the branch reaches him as an idea.
-- No setting: prints the setting that holds for the card or tag and where it comes from. This form needs no words.
-- Without his words, or from a worker or reviewer, a setting is refused and nothing is recorded.
 
 #### `requirements`
 

@@ -158,7 +158,7 @@ function branchJson(ctx, key, h) {
   const self = key.startsWith('tag:') ? null : b.cards.get(key);
   const tag = self ? null : key.slice(4);
   const head = self
-    ? { key: String(self.no), kind: 'requirement', no: self.no, title: self.title, plain: self.plain ?? null, why: self.why ?? null, stage: b.requirementStage(self), proposal: isProposal(self), setting: b.branchSetting(self).setting, up: upOf(b, self, h.parents) }
+    ? { key: String(self.no), kind: 'requirement', no: self.no, title: self.title, plain: self.plain ?? null, why: self.why ?? null, stage: b.requirementStage(self), proposal: isProposal(self), up: upOf(b, self, h.parents) }
     : { key: tagKey(tag), kind: 'tag', tag, title: b.series.get(tag)?.title ?? null, state: b.tagState(tag), up: b.tagAncestors(tag).slice().reverse().map((t) => ({ key: tagKey(t), tag: t })) };
   const here = h.prunedUnder(key);
   const above = (self ? b.pruningsReaching(self) : h.inForce.filter((p) => p.on.startsWith('tag:') && b.tagAncestors(tag).includes(p.on.slice(4)))).filter((p) => !here.includes(p));

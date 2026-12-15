@@ -1,18 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv } from './helpers.mjs';
+import { withEnv, agreedBySession } from './helpers.mjs';
 
 const stage = (e, no) => e.json(['show', String(no)]).stage;
 
-// 1 is the owner's top; under it the session agreed 2 and 3 below 2 in a branch he set to decide, and 4 by his words; 5 is work cut from 2
+// 1 is the owner's top; under it the session agreed 2 and 3 below 2, as an older board's record holds, and 4 by his words; 5 is work cut from 2
 function board(e) {
   e.ok(['init', 'g', '--words', 'go', '--check', 'fast=true']);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[see] the tax is shown', '--words', 'agreed']);
-  e.ok(['branch', '1', 'decide', '--words', 'decyduj w tej gałęzi']);
   e.ok(['add', 'the tax per line', '--kind', 'requirement', '--from', '1', '--c', '[run] each line has its tax', '--plain', 'Each line of an invoice shows its own tax.']);
-  e.ok(['accept', '2']);
+  agreedBySession(e, 2);
   e.ok(['add', 'the tax rounded per line', '--kind', 'requirement', '--from', '2', '--c', '[see] rounded', '--plain', 'The tax of each line is rounded.']);
-  e.ok(['accept', '3']);
+  agreedBySession(e, 3);
   e.ok(['add', 'the tax in words', '--kind', 'requirement', '--from', '1', '--c', '[see] written out', '--plain', 'The tax is written out in words.', '--words', 'tak']);
   e.ok(['add', 'the tax line on screen', '--from', '2', '--c', '[see] shown', '--area', 'a', '--words', 'w']);
   e.ok(['set', 'checks.fast.outcomes', 'junit out/junit.xml', '--words', 'w']);

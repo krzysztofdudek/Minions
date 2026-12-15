@@ -164,7 +164,6 @@ export class Board {
     this.refStates = new Map();
     this.repointed = new Map();
     this.remotes = new Map();
-    this.branchSettings = new Map();
     this.trace = null;
     this.doorStart = null;
     this.pushes = new Map();
@@ -946,7 +945,6 @@ export class Board {
     const stopped = this.cardsOf([...new Set(said.map((f) => f.stops).filter(Boolean))]).filter((c) => c.accepted && c.mark !== 'dropped' && !this.isDone(c));
     if (stopped.length) out.push({ kind: 'stops', cards: stopped.map((c) => c.no), text: `work you ordered cannot be finished without deciding it: card${stopped.length > 1 ? 's' : ''} ${stopped.map((c) => c.no).join(' ')}` });
     if (said.length >= 3) out.push({ kind: 'again', times: said.length, text: `it came back ${said.length} times` });
-    if (this.branchSetting(card).setting === 'ask') out.push({ kind: 'branch', text: 'its branch is set to ask you' });
     const words = [...new Set(said.map((f) => f.argues?.ref).filter((id) => ['decision', 'question'].includes(this.entity(id)?.kind_)))];
     if (words.length) out.push({ kind: 'words', refs: words.map((id) => this.label(id)), text: `it goes against your words in ${words.map((id) => this.label(id)).join(' ')}` });
     return out;
@@ -1915,32 +1913,6 @@ export class Board {
       .sort((x, y) => depth(x) - depth(y) || y.no - x.no);
   }
 
-  // who may agree a requirement in a branch: 'written' (the owner's words only), 'decide' (the session too) or 'ask'; the nearest setting holds
-  branchSetting(card) {
-    const order = ['decide', 'written', 'ask'];
-    const pick = (list) => list.reduce((a, x) => (order.indexOf(x.setting) > order.indexOf(a.setting) ? x : a));
-    const seen = new Set();
-    let tags = [];
-    for (let level = [card]; level.length;) {
-      const found = level.map((c) => this.branchSettings.get(c.id)).filter(Boolean);
-      if (found.length) return pick(found);
-      const next = [];
-      for (const c of level) {
-        if (seen.has(c.id)) continue;
-        seen.add(c.id);
-        tags.push(...c.tags);
-        next.push(...this.cameFrom(c).filter((x) => !seen.has(x.id)));
-      }
-      level = next;
-    }
-    for (tags = [...new Set(tags)]; tags.length;) {
-      const found = tags.map((t) => this.branchSettings.get(`tag:${t}`)).filter(Boolean);
-      if (found.length) return pick(found);
-      tags = [...new Set(tags.map((t) => this.tagParent(t)).filter(Boolean))];
-    }
-    return { setting: 'written', on: null };
-  }
-
   // Scopes of one kind are alternatives on a rule that meets on one card: it stands where the widest alternative that reached the brief's cards puts it.
   groundKey(d, cards = []) {
     const { filters } = this.decisionReach(d);
@@ -2685,7 +2657,7 @@ function acceptAtAdd(b, card, e) {
   if (intake === 'closed') return null;
   if (underAgreed(b, card, e)) return { rule: 'under', by: e.by, n: e.n };
   if (oneHopDefect(b, card, e)) return { rule: 'defect', by: e.by, n: e.n };
-  // a requirement is agreed by the owner's words, or by the session in a branch he set to decide; no rule agrees one for an agent
+  // a requirement is agreed only by the owner's words; no rule agrees one for an agent
   if (card.kind === 'requirement') return null;
   for (const d of b.decisions.values()) {
     if (d.accepts && b.decisionInForce(d, e.at) && b.acceptsMatch(d.accepts, card, e.by)) return { rule: 'decision', decision: d.id, by: e.by, n: e.n };
@@ -3711,9 +3683,7 @@ const HANDLERS = {
       c.prunedUnder = p.id;
     }
   },
-  'branch.set'(b, e) {
-    b.branchSettings.set(e.on, { on: e.on, setting: e.setting, by: e.by, words: e.words ?? null, n: e.n, at: e.at });
-  },
+
   'door.start'(b, e) {
     b.doorStart ??= { n: e.n, at: e.at, commit: e.commit ?? null, outsideOld: b.outsideTaken ? olderOutside(b) : null };
   },
