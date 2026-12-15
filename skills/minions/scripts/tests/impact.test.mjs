@@ -31,7 +31,7 @@ function landTax(e) {
   fs.writeFileSync(path.join(wt, 'tests', 'tax.test.mjs'), TAX);
   git(wt, 'add', '-A');
   git(wt, 'commit', '-q', '-m', 'a line with no number in its subject');
-  const r = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 3: { state: 'done', proof: 'it shows' } } }) });
+  const r = e.run(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 3: { state: 'done', proof: 'it shows', tests: { '2.1': ['the tax line shows the rate'] } } } }) });
   assert.equal(r.code, 0, r.all);
   e.ok(['see', '3', '--note', 'looked', '--by', 'tester']);
   if (e.json(['show', 'B1']).state !== 'landed') e.ok(['land', 'B1']);
