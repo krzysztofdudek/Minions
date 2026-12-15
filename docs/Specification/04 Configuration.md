@@ -110,7 +110,7 @@ The free keys `wip`, `batch.max`, `stale`, `pr.open`, `pr.visit`, `pr.visit.max`
 A caller that is not the session that leads the board and gives no words of his is refused a console act, with nothing recorded.
 
 Who clears a change to what protects (9): the console, with `fine`, always.
-A reviewer, only while the owner has `review.clears` on: it clears a change listed in its brief with a reason, which the record keeps as what that reviewer said, never as something seen; or it doubts it, and then the change stays flagged until the owner answers the question the lead writes him (7.6).
+A reviewer, only while the owner has `review.clears` on: it clears a change listed in its brief with a reason, which the record keeps as what that reviewer said, never as something seen; or it doubts it, and then the change stays flagged until the lead's call keeps it or the lead answers the call's question, keeping it or filing the card that restores it; the owner is not asked (7.6).
 A reviewer never judges a change it made: a review whose list holds a change of a batch it worked, or a probe it retired, is refused, as for the scope of a verdict.
 
 Nothing records what the owner has seen.
