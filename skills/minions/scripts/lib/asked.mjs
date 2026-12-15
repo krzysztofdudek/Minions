@@ -1,33 +1,6 @@
 import { plainProblem, jargonProblem } from './plain.mjs';
-import { cut } from './util.mjs';
 import { lookWords, lookJson } from './lookplan.mjs';
 import { actJson, actText } from './optacts.mjs';
-
-const times = (n) => `${n} ${n === 1 ? 'time' : 'times'}`;
-
-function about(cards) {
-  const said = cards
-    .map((c) => cut(String(c.plain ?? c.title ?? '').replace(/\s+/g, ' ').replace(/"/g, "'").trim(), 160))
-    .find((s) => !plainProblem(s) && !/[$\\]/.test(s));
-  if (!said) return '';
-  const more = cards.length - 1;
-  return ` This is about: “${said}”${more ? ` (and ${more} more)` : ''}`;
-}
-
-const opt = (choice, leads) => ({ choice, leads });
-
-export function takeoverQuestion(b, batch) {
-  const n = batch.takeovers.length;
-  const cards = b.cardsOf(batch.active);
-  const came = n ? `Work came back after being handed to a new worker ${times(n)}, the most allowed` : 'Work came back, and handing it to a new worker is not allowed';
-  return {
-    text: `${came}: drop it, or allow more tries and hand it over again?`,
-    context: `${n ? 'Each worker who took it over sent it back unfinished, and no further handover is allowed without you.' : 'Handing work to a new worker is switched off here, so the work waits for you.'}${about(cards)}`,
-    options: [opt('drop it', 'it leaves the board, and nobody works on it'), opt('allow more tries', 'a new worker takes it over from where it stands')],
-    recommend: 2,
-    because: 'the work is under way, and a fresh worker often finishes what the earlier ones could not',
-  };
-}
 
 export const PARTS_HOW = 'a question to the owner has five parts: the question, ending with one question mark; --context, what he needs to know to answer it; two to four --option "<choice> => <what it leads to>"; --recommend <n> with --because, the option you advise and why; and what happens meanwhile, exactly one of --meanwhile <n> (the work goes on with that option), --blocks <cards or references> (they wait) or --nothing-waits';
 

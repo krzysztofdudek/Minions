@@ -36,7 +36,7 @@ With the decision model on, a question an agent asks the lead is read as one to 
 An open question to the owner asked before this rule, without the five parts, is shown to him as it stands, with what it has; nothing asks for it to be rewritten.
 One the owner asked himself, and one to the lead or outside, is refused.
 
-The tool asks the owner one question of its own, about the takeover limit (`takeover` prints the whole `ask` command for it), with the same five parts, in fixed English, the tool's own language; it holds its cards.
+The tool asks the owner no question of its own: at the takeover limit the batch waits for the lead, who cancels it, and only the owner raises `takeovers` (11.1).
 A stop the engine cannot move by itself (a reached daily budget, a runner that cannot start, a refused push, a pull request its last visit left as it found it, a batch that used its tries) asks him nothing: it is a named wait (11.4) in `next`, in the board's state and on the page, and the watch reports it to whoever leads the board.
 The repository names no language for the owner; the tool tells only English from the rest, by two short lists: words that are hardly ever a word of another language (`the`, `add`, `soon`), and English words that other languages also have or borrow (`to`, `on`, `it`, `fix`).
 His words are English when at least one is from the first list, at least one in four is from either, and those are at least twice as many as the words with a letter outside a to z; so one `café` changes nothing. <!-- lawcheck-waive english-only -- the example word shows a letter outside a to z -->
