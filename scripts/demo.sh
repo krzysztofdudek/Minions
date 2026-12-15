@@ -58,6 +58,7 @@ printf "test('a line adds up', () => {})\ntest('tax is added once', () => {})\nt
 commit "$repo" "Add tests for the totals"
 
 m init "Brindle is an invoicing desktop app for small firms. It has to send its first invoice to a paying client this quarter." --words "Brindle has to send its first invoice to a paying client this quarter." --check "fast=node -e 0" --mode balanced >/dev/null
+m trace out --words "The demo board shows cards without a tree of requirements." >/dev/null
 
 m tag invoicing --title "Invoice numbers and totals" --c "[run] a two-line invoice adds up with its tax" --words "The totals come first: a wrong total costs a client." >/dev/null
 m tag preview --title "The invoice preview" --c "[see] the preview reads like a paper invoice" --words "The preview is what the client sees." >/dev/null

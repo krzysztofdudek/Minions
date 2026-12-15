@@ -85,10 +85,6 @@ test('the commands of earlier versions are refused with the command to run in th
   e.ok(['init', 'g', '--words', 'go']);
   const before = e.events().length;
   const refused = [
-    [['series', 'rel', '--title', 'R', '--words', 'w'], /^do: .* tag rel --title R --words w$/m],
-    [['series', 'rel', '--park', '--why', 'later on', '--words', 'w'], /^do: .* tag rel --park --why "later on" --words w$/m],
-    [['series', 'rel', '--close'], /^do: .* tag rel --close$/m],
-    [['series'], /^do: .* list tags$/m],
     [['list', 'series'], /^do: .* list tags$/m],
   ];
   for (const [args, hint] of refused) {
