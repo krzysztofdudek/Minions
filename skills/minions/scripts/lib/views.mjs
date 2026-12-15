@@ -2110,7 +2110,7 @@ export function feedLine(b, e) {
     case 'pr.blind': text = `${L(e.batch)}'s pull request: pr.status ${cut(String(e.said ?? ''), 80)}`; level = 'warn'; break;
     case 'pr.wake': text = `${L(e.batch)}'s pull request woken${e.why ? `: ${cut(e.why, 60)}` : ''}`; break;
     case 'batch.join': text = `${(e.cards ?? []).map(L).join(' ')} joined ${L(e.batch)}'s pull request from a remark`; break;
-    case 'batch.land': text = e.result === 'show' ? `${L(e.batch)} shown${e.kept ? ` on ${e.kept}` : ''}` : e.result === 'record' ? `${L(e.batch)} recorded` : `${L(e.batch)} landed at ${short(e.commit)}`; level = 'ok'; break;
+    case 'batch.land': text = e.result === 'show' ? `${L(e.batch)} shown${e.kept ? ` on ${e.kept}` : ''}` : e.result === 'record' ? `${L(e.batch)} recorded` : e.result === 'report' ? `${L(e.batch)} finished by its report` : `${L(e.batch)} landed at ${short(e.commit)}`; level = 'ok'; break;
     case 'batch.reverting': text = `${L(e.batch)} revert made on ${e.branch}, waits for its pull request`; break;
     case 'batch.unreverting': text = `${L(e.batch)} revert forgotten, its pull request was closed: ${e.why}`; break;
     case 'batch.fail':
