@@ -39,7 +39,7 @@ Then, in order:
    The wait ends by itself when a new day begins or the limit is raised or removed.
    Every tick, the engine on or off, first withdraws each open question to the owner that the engine asked itself before it stopped asking (a budget, a runner that cannot start, a refused push): what it was about is a named wait now.
    It closes each open `stuck` call whose question no longer waits (answered, withdrawn, or every card it holds done, dropped or landed, with a withdrawal of its own or none) once no agent works on it, so no lead starts on it again.
-   It also closes each open lead call of a kind the engine no longer makes (`plain`, `word`, `phrase`, `keeps`, 6.1): what it was raised for is for whoever leads the board.
+   It also closes each open lead call of a kind the engine no longer makes (`plain`, `word`, `phrase`, `keeps`, 6.1; `ideas` and `shape`, since no call takes a card into work or writes what done means): what it was raised for is for whoever leads the board.
    2a.
    **Merged pull requests.**
    With `deliver pr` and the engine on: find the work of each batch in an open pull request in the fetched target and land it (7.7.1, item 9).
@@ -113,16 +113,15 @@ Then, in order:
    Once the worker's question is answered, the engine closes the call before it looks at any batch, so the worker hears the answer in the same round.
    6a.
    **What waits for whoever leads the board** (7.3).
-   First close each open lead call of the kinds `tick`, `ideas`, `considering`, `markers`, `refs` and `away` on which no lead runs and whose thing no longer waits or is settled (`lead.close`, note `what it was raised for no longer waits`).
-   Then, with a `lead` runner set, open a lead call for each such thing that is not settled and has no call open (one per card ticked, tag, batch with markers and repository with no checkout; one for the cards in consideration of one tag that no call holds yet, and one per card in consideration of no tag; one for all the waiting ideas that no call holds yet, and one for the cards with no one reference that no call holds yet), recording what it was raised for (`ref`, or `key` and `cards`), and start a lead on it (stalled reviews get theirs in step 3).
+   First close each open lead call of the kinds `tick`, `considering`, `markers`, `refs` and `away` on which no lead runs and whose thing no longer waits or is settled (`lead.close`, note `what it was raised for no longer waits`).
+   Then, with a `lead` runner set, open a lead call for each such thing that is not settled and has no call open (one per card ticked, tag, batch with markers and repository with no checkout; one for the cards in consideration of one tag that no call holds yet, and one per card in consideration of no tag; and one for the cards with no one reference that no call holds yet). No call is raised on what waits in `ideas`: an idea about work he commissioned that the session filed waits for its word, and `next` names it; a finding waits for the owner (6.2), recording what it was raised for (`ref`, or `key` and `cards`), and start a lead on it (stalled reviews get theirs in step 3).
    Cards in consideration get no call while the session that took them in plans them with the owner: until `stale` minutes have passed since the last act on any card of the tag by anyone but the engine. A card that an option of an open question to the owner accepts (`--act "<n> accept <cards>"`) gets no call either: he is asked about it already. A card taken out of Ready for analysis gets no call at all: a call could only bring it back to work.
    **A call that closed does not settle its thing; the board does.**
    A thing that still stands after its call closed gets another call, with nothing new written on it, unless what the call named with `--made` still holds it (8.4).
    A call that closed with the thing as it stood brings the next call only once something new came since its lead started (step 4): an answer that decides about it, an edit of the criteria or why of one of its cards by the owner or the lead, a card it waits on that settled, or what the call named that settled; until then what is coming next lists the call as waiting for it, and the move of the console says `its last lead call left it as it was, so no lead is called on it again until …`.
    At most `attempts` calls are opened, counted from the thing's last move or the owner's last answer about it; what a lead writes does not start the count again.
-   A call raised for some ideas leaves the ideas filed later to a call of their own.
    After the last of those calls, or once `attempts` leads ended without closing one, the thing waits for whoever leads the board, and the owner is not asked.
-   The same holds for `stalled`, `escalated` and `shape` calls while a `lead` runner is set.
+   The same holds for `stalled` and `escalated` calls while a `lead` runner is set.
    With no `lead` runner it opens no call for them.
 7. **Debt.**
    Over a threshold, or a card has waited for a look longer than `checkpoint.look`, or under it when nothing else can move and the debt holds a card (7.3), and no open debt review for that repository and area: open one and start a reviewer.
@@ -136,7 +135,7 @@ Then, in order:
    A call closed with `--waits` (8.3) closed with its thing as it stood: no further call is raised on it until something new comes, as in step 6a, and the owner gets no question from it.
    After that it waits for whoever leads the board, as in step 6a, and the owner is not asked.
 8. **Shaping.**
-   Accepted, unshaped cards and no open `shape` call: open one.
+   No call shapes a card: an accepted card with no criterion is in no proposed batch and waits for the session that leads the board, which writes what done means, and `next` names it whether the engine runs or not (`1 ready card has no criterion and waits for the lead, who writes what done means: 12`).
 9. **Dispatch.**
    A card held by the blocker `no agreed requirement behind it` (6.2.1) is in no proposed batch, as no other blocked card is.
    While open batches are fewer than `wip` (a batch that waits for its pull request does not count), and with `deliver pr` fewer than `pr.open` batches wait for their pull request: take the first proposed batch of `next` whose repository has a checkout on this machine, dispatch it, start a worker.
@@ -149,7 +148,7 @@ Then, in order:
     Only what holds work in his queue counts there (questions that hold cards, his own tasks that hold cards, pull requests he merges); when nothing does and things wait for whoever leads the board, `why` says `nothing to start: 2 things wait for whoever leads the board`.
 
 A lead call starts a `lead` runner.
-Without a `lead` runner, a call `stuck`, `escalated` or `shape` stays open and waits for whoever leads the board, and the owner is not asked; a `drift` or `doubt` call (opened by a verdict, 7.6) does not, and waits for the console (8.4); nor do, without a `lead` runner, the situations of what waits for whoever leads the board (step 6a, and `stalled`).
+Without a `lead` runner, a call `stuck` or `escalated` stays open and waits for whoever leads the board, and the owner is not asked; a `drift` or `doubt` call (opened by a verdict, 7.6) does not, and waits for the console (8.4); nor do, without a `lead` runner, the situations of what waits for whoever leads the board (step 6a, and `stalled`).
 
 The engine starts at most one agent per batch, review or lead call at a time, and never more than `wip` workers.
 
