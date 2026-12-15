@@ -313,8 +313,18 @@ function answeredLines(b, batch, f) {
     if (c.kind === 'defect' && qs.some((q) => q.answer && q.blocks.includes(c.id))) lines.push(`- card ${c.no} is a defect: if the answer rules to land its work with the card back in Ready, report it stuck with "reproduced": false and say in its note what the answer ruled; the commits made before the question then land, and the card waits in Ready`);
   }
   lines.push(...landedWaitLines(b, batch, b.cardsOf(batch.active).filter((c) => qs.some((q) => q.blocks.includes(c.id)))));
-  lines.push('- the work committed before the question is on your branch: continue from it, commit, report every card again');
+  if (committedBeyondTarget(b, batch)) lines.push('- the work committed before the question is on your branch: continue from it, commit, report every card again');
   return lines;
+}
+
+// the returned batch's branch holds commits beyond its target: only then is there earlier work to continue from
+function committedBeyondTarget(b, batch) {
+  if (!batch.worktree || !fs.existsSync(batch.worktree)) return false;
+  const t = targetOf(b, batch.repo ?? null);
+  const from = revParse(batch.worktree, t.ref) ? t.ref : batch.base;
+  if (!from) return false;
+  const r = git(batch.worktree, ['rev-list', '--count', `${from}..HEAD`], { allowFail: true });
+  return r.ok && Number(r.out.trim()) > 0;
 }
 
 // a card a stopped card waited for has landed in the target since this checkout was made: the checkout lacks its work, which the stopped card needs
