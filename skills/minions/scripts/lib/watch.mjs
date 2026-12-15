@@ -88,8 +88,8 @@ export const WATCH_EVENTS = [
 ];
 
 const EVENT_NAMES = WATCH_EVENTS.map((e) => e.name);
-const HOWS = { act: 'the lead acts on it alone', tell: 'the lead tells the owner' };
-const UNAGREED = 'no reaction agreed with the owner yet: tell him, and ask him what the lead does with it from now on';
+export const HOWS = { act: 'the lead acts on it alone', tell: 'the lead tells the owner' };
+export const UNAGREED = 'no reaction agreed with the owner yet: tell him, and ask him what the lead does with it from now on';
 
 function closed(b, c) {
   return !c || c.done || c.landed || ['done', 'dropped', 'parked'].includes(b.column(c));
@@ -224,11 +224,40 @@ function cmdEvents(ctx) {
   ctx.out(`the owner agrees a reaction: ${ctx.cmd('watch react <event> act|tell --words "<his exact words>"')}`);
 }
 
+const THREAD_FILE = 'lead-thread.json';
+
+export const leadThread = (ctx) => readJson(ctx.local(THREAD_FILE), null)?.thread ?? null;
+
+function cmdLeadThread(ctx) {
+  const [, raw] = ctx.args.pos;
+  const off = ctx.args.bool('off');
+  if (raw == null && !off) {
+    const thread = leadThread(ctx);
+    if (ctx.json) return { thread };
+    ctx.out(thread ? `the hub sends each event of the watch to the T3 thread ${thread}` : `no thread is set: the hub sends the events of the watch nowhere   → ${ctx.cmd('watch thread here')}`);
+    return;
+  }
+  if (raw != null && off) throw new UsageError('give a thread or --off, not both', ctx.cmd('watch thread --off'));
+  ctx.requireConsole("setting the thread the hub sends the watch's events to");
+  if (off) {
+    writeJson(ctx.local(THREAD_FILE), { thread: null, at: nowIso() });
+    if (ctx.json) return { thread: null };
+    ctx.out('the hub sends the events of the watch to no thread from now on');
+    return;
+  }
+  const thread = raw === 'here' ? ctx.env.T3CODE_THREAD_ID : raw;
+  if (!thread) throw new Refusal('this session runs in no T3 thread, so here names none; nothing is set', ctx.cmd('watch thread <the id of the lead\'s T3 thread>'));
+  writeJson(ctx.local(THREAD_FILE), { thread, at: nowIso() });
+  if (ctx.json) return { thread };
+  ctx.out(`the hub sends each event of the watch to the T3 thread ${thread}, once, also across its restarts`);
+}
+
 export function cmdWatch(ctx) {
   const sub = ctx.args.pos[0];
   if (sub === 'react') return cmdReact(ctx);
   if (sub === 'events') return cmdEvents(ctx);
-  if (sub != null) throw new UsageError(`watch takes events or react, got ${sub}`, `${ctx.m} watch [--for <minutes>]   or   ${ctx.m} watch events   or   ${ctx.m} watch react <event> act|tell --words "…"`);
+  if (sub === 'thread') return cmdLeadThread(ctx);
+  if (sub != null) throw new UsageError(`watch takes events, react or thread, got ${sub}`, `${ctx.m} watch [--for <minutes>]   or   ${ctx.m} watch events   or   ${ctx.m} watch react <event> act|tell --words "…"   or   ${ctx.m} watch thread here|<thread>|--off`);
   ctx.shortName();
   return watchOnce(ctx, minutesArg(ctx));
 }

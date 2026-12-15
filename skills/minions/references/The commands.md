@@ -133,11 +133,13 @@ Console; `react` takes his words. The one watch of the board, run by the console
 minions watch [--for <minutes>]
 minions watch events
 minions watch react <event> act|tell --words "…"
+minions watch thread here|<thread>|--off
 ```
 
 - `--for <minutes>`: with nothing new for that long it ends and says how to start it again; the next run prints what came meanwhile. Default 25, below the half hour after which agent hosts stop a command left in the background.
 - `events`: lists each event, what it covers and the reaction agreed for it on this board, with the command that agrees one.
 - `react <event> act|tell`: his choice of what the lead does when the watch sees that event, act on it alone or tell him. It is recorded as a decision of the board for the lead and replaces the reaction agreed before.
+- `thread here|<thread>`: set once, by the console, the T3 thread the machine's hub sends each event of the watch to, so the events reach the lead after its own watch ended with its session. `here` names the thread this session runs in. Each event goes once, also across restarts of the hub; a send T3 refuses is tried again a minute later. `--off` stops it; no argument says which thread is set.
 
 #### `owner`
 
@@ -868,7 +870,7 @@ Worker, reviewer. Runs a check in the current checkout through the shell and rec
 
 `minions run <check> [--cmd "<command>" | --test "<name>"…] [--detach] [--not-covered "<text>"]`
 
-- `<check>`: the name of a configured check.
+- `<check>`: the name of a configured check. A check that `checks.<name>.ci` marks runs on the CI after a landing: an agent's run of it executes nothing and prints its last result and the CI's last state; only the console runs it here.
 - `--cmd "<command>"`: runs the given command under that name. The name must not be a configured check. The run is ad hoc: recorded, but it satisfies no criterion.
 - `--test "<name>"`: runs only the named tests through the check's `only` command. Give it once per test. It is not a run of the whole check, so it meets no criterion that asks for the check and files no defect when red. A check without an `only` command refuses it.
 - `--detach`: starts the command in the background and returns at once. A later command records its end. A detached run whose process is gone is recorded as lost.
