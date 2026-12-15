@@ -92,7 +92,16 @@ stop() {
 }
 trap stop HUP INT TERM
 in_container --workspace-folder . mkdir -p "$suite" || { echo "cannot make the folder $suite in the dev container" >&2; exit 1; }
-in_container --workspace-folder . env SUITE_RUN="$run" TMPDIR="$suite" MACHINE_TMP_FILE="$machine" MINIONS_TEST_PROCESSES="${MINIONS_TEST_PROCESSES:-}" node --test "$@" || status=$?
+# with MINIONS_GIT_CALLS naming a file, a git wrapper goes first on the tests' PATH and writes a line there for each git call, so a CI job can count the git calls of its tests; the wrapper holds the file's path itself, because some tests drop the MINIONS_ names
+gitdir=
+if [ -n "${MINIONS_GIT_CALLS:-}" ]; then
+  gitdir="$suite/git-wrapper"
+  mkdir -p "$gitdir"
+  : > "$MINIONS_GIT_CALLS"
+  printf '#!/bin/sh\necho start >> "%s"\nexec /usr/bin/git "$@"\n' "$MINIONS_GIT_CALLS" > "$gitdir/git"
+  chmod +x "$gitdir/git"
+fi
+in_container --workspace-folder . sh -c 'if [ -n "$0" ]; then PATH="$0:$PATH"; export PATH; fi; exec "$@"' "$gitdir" env SUITE_RUN="$run" TMPDIR="$suite" MACHINE_TMP_FILE="$machine" MINIONS_TEST_PROCESSES="${MINIONS_TEST_PROCESSES:-}" node --test "$@" || status=$?
 in_container --workspace-folder . node -e 'require("fs").rmSync(process.argv[1], { recursive: true, force: true })' "$suite" || { echo "cannot remove the folder $suite of this run in the dev container" >&2; status=1; }
 if [ -z "${MINIONS_DEV_CONTAINER:-}" ]; then
   cid=$(docker ps -q --filter "label=devcontainer.local_folder=$(pwd -P)" | head -n 1)
