@@ -41,7 +41,7 @@ function delivered(e, title) {
   return req;
 }
 
-test('the gate names landed work with no requirement, a change partly landed, commits not integrated and entries opened by a landing after the rule took hold; older entries show with their trend and refuse nothing', withEnv({}, (e) => {
+test('the gate holds on a change partly landed and commits not integrated, and names landed work with no requirement and what is not in the tree, holding nothing for them', withEnv({}, (e) => {
   owner(e, ['init', 'a shop that sells', '--check', 'fast=node -e "process.exit(require(\'fs\').existsSync(\'broken\')?1:0)"']);
   owner(e, ['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.']);
   const top = lastNo(e);
@@ -53,8 +53,8 @@ test('the gate names landed work with no requirement, a change partly landed, co
   const menu = lastNo(e);
   landHere(e, menu, 'menu.txt');
   let gate = e.run(['gate']).all;
-  assert.match(gate, /^not in the tree from before the rule took hold, holding nothing: (\d+) entries \(\1 now · \1 when the rule took hold on \d{4}-\d\d-\d\d\)$/m);
-  assert.doesNotMatch(reasonsOf(gate), /not in the tree/, 'entries from before the rule refuse nothing');
+  assert.match(gate, /^not in the tree at [0-9a-f]{7}: .*\d+ files no requirement claims \(minions outside\)$/m);
+  assert.doesNotMatch(reasonsOf(gate), /not in the tree/, 'entries not in the tree refuse nothing');
   assert.match(reasonsOf(gate), /1 change partly landed/);
   assert.match(gate, new RegExp(`^  requirement ${req} \\(invoices add up\\) · being changed, 1 of 1 card landed, cutting not finished · in the product: ${menu} \\(the menu\\)$`, 'm'));
 
@@ -76,14 +76,12 @@ test('the gate names landed work with no requirement, a change partly landed, co
 
   gate = e.run(['gate']).all;
   const reasons = reasonsOf(gate);
-  assert.match(reasons, /1 card landed with no requirement behind it/);
-  assert.match(gate, new RegExp(`^landed with no requirement behind it: ${red.no} \\(`, 'm'));
+  assert.doesNotMatch(reasons, /no requirement|not in the tree/);
+  assert.match(gate, new RegExp(`^landed with no requirement behind it, holding nothing: ${red.no} \\(`, 'm'));
   assert.match(reasons, /1 change partly landed/);
   assert.match(reasons, /2 commits not integrated/);
-  assert.match(reasons, /(\d+) entr(y|ies) not in the tree opened since the rule took hold/);
-  assert.match(gate, /^  code:till\.txt · opened by the landing of B\d+ at [0-9a-f]{7} · take: .*outside take code:till\.txt --by <requirement> · cut: .*outside cut code:till\.txt --why "…"$/m);
-  assert.doesNotMatch(gate, /^  code:old\.txt · /m, 'an entry from before the rule is not listed among those that hold');
-  assert.match(gate, /^not in the tree from before the rule took hold, holding nothing: \d+ entr/m);
+  assert.match(gate, /^not in the tree at [0-9a-f]{7}: /m);
+  assert.ok(!e.events().some((x) => x.do === 'outside.taken'), 'no landing takes the lists');
 }));
 
 test('a change partly landed holds the release until the owner\'s words release over it, as one item listing what of each is in the product; the earlier text stays in force with its mark', withEnv({}, (e) => {

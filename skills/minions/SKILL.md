@@ -25,7 +25,7 @@ Each term is defined here once; where its rules are kept is named in brackets.
 - **State.** The column a card stands in:
   - `ideas`: not accepted; nobody works it.
   - `considering`: taken in for analysis; nobody works it.
-  - `ready`: accepted; the engine takes it when its tag is on the engine's list and the limits allow a new batch (`engine.tags`, `wip`, `pr.open` and `budget.agents.day` in [The settings](<references/The settings.md>)); a fix for a check red on the target (the defect the tool files itself when a check or a standing probe turns red on the target branch) is taken whatever the tags.
+  - `ready`: accepted; the engine takes it when its tag is on the engine's list and the limits allow a new batch (`engine.tags`, `wip`, `pr.open` and `budget.agents.day` in [The settings](<references/The settings.md>)); a fix for a check red on the target (the defect the tool files itself when a check turns red on the target branch) is taken whatever the tags.
   - `owner`: the owner's own task; no agent starts it.
   - `doing`: in an open batch, or carried outside one.
   - `checking`: landed, and a look, a probe, a tick or a review is still missing.
@@ -35,7 +35,7 @@ Each term is defined here once; where its rules are kept is named in brackets.
 - **Put away.** `defer` puts a card away for later, `drop` for good, `reopen` brings it back; `tag --park` puts a whole tag away. Who may do it: [The commands](<references/The commands.md>), under Who puts a card away.
 - **Stale.** Said of a batch: no commit, change or event for `stale` minutes. Said of a requirement: agreed under a requirement above it whose text changed since, or quoting a source line that changed. The two are unrelated. The setting `stale` also times a session's work on cards in consideration (`stale` in The settings).
 - **Decision and rule.** A decision is recorded with `decide` and has a scope: whom it reaches. A rule is a decision in force that reaches someone's brief. A ruling is a decision recorded without his words, by you, an agent or a session. A boundary is a "do not" of his that holds over every rule. A rule goes to the narrowest scope that fits (Place, below; the scopes: The commands, under `decide`).
-- **Check and probe.** A check is a named command of the board, such as `fast` before each landing and `full` before a release. A probe is a command that exits 1 while a defect exists; a standing probe stays on guard after its card is done. A twin is the probe a worker brings in place of one its card changes; its batch is reviewed before it lands, and it needs no words of his.
+- **Check and probe.** A check is a named command of the board, such as `fast` before each landing and `full` before a release. A probe is a command that exits 1 while a defect exists; it proves its own card and stands guard over nothing once that card is done. A twin is the probe a worker brings in place of a faulty probe of its own card; its batch is reviewed before it lands, and it needs no words of his.
 - **Batch.** The cards of one area that one worker carries on its own branch, in its own checkout (a git worktree).
 - **Brief.** The whole task of a raised agent, printed by `minions brief <B|V|L>`; it holds over this skill for that agent.
 - **Landing.** The tool's move of a reported batch onto the **target**, the branch work lands on, once its checks and probes are green (`land` in The commands).

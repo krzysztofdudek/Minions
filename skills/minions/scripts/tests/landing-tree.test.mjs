@@ -45,7 +45,7 @@ function landFirst(e) {
   board(e);
   const wt = wtOf(e.ok(['dispatch', '2']));
   write(wt, 'tests/tax.test.mjs', TAX, 'the tax line and its test');
-  const r = report(e, 'B1', wt, { cards: { 2: { state: 'done', proof: 'the tax line shows' } } });
+  const r = report(e, 'B1', wt, { cards: { 2: { state: 'done', proof: 'the tax line shows', tests: { '1.1': ['the tax line shows the rate'] } } } });
   assert.equal(r.code, 0, r.all);
   e.ok(['see', '2', '--note', 'looked', '--by', 'tester']);
   if (e.json(['show', 'B1']).state !== 'landed') e.ok(['land', 'B1']);
@@ -68,10 +68,10 @@ test('a landing records, per card, the requirement it served with the version of
   assert.match(e.ok(['show', 'B1']), /^served by card 2: requirement 1 \(text v\d+, builds a change on its way\) · 1 commit [0-9a-f]{7} · tests 1\.1 "the tax line shows the rate"$/m);
 }));
 
-test('a report is refused while a [run] criterion its card brings has no test named; the test a batch adds is named on the one criterion its card serves by default', withEnv({}, (e) => {
+test('a report is refused while a [run] criterion its card brings has no test named; a test the batch adds stands on the criterion the worker names, never on one by default', withEnv({}, (e) => {
   board(e);
   const wt = wtOf(e.ok(['dispatch', '2']));
-  assert.match(e.ok(['brief', 'B1']), /^ {3}Tests: one you add stands on the one \[run\] criterion your card serves; with several, say which on the card: "tests": \{"<card>\.<n>": \["<test>"\]\}\. A \[run\] criterion of a requirement your card brings into force needs its tests named so\./m);
+  assert.match(e.ok(['brief', 'B1']), /^ {3}Tests: one you add stands on the \[run\] criterion you name for it on the card: "tests": \{"<card>\.<n>": \["<test>"\]\}, or on the one whose text is its exact name\. A \[run\] criterion of a requirement your card brings into force needs its tests named so\./m);
   write(wt, 'tax.mjs', 'export const rate = 23;\n', 'the tax line');
   const before = e.events().length;
   const bare = report(e, 'B1', wt, { cards: { 2: 'done' } });
@@ -80,22 +80,22 @@ test('a report is refused while a [run] criterion its card brings has no test na
   assert.equal(e.events().length, before, 'a refused report records nothing');
 
   write(wt, 'tests/tax.test.mjs', TAX, 'its test');
-  const r = report(e, 'B1', wt, { cards: { 2: 'done' } });
+  const unnamed = report(e, 'B1', wt, { cards: { 2: 'done' } });
+  assert.equal(unnamed.code, 1, 'a test the worker does not name is placed on no criterion by default');
+  assert.match(unnamed.err, /and no test is named on it/);
+  const r = report(e, 'B1', wt, { cards: { 2: { state: 'done', tests: { '1.1': ['the tax line shows the rate'] } } } });
   assert.equal(r.code, 0, r.all);
   const named = e.events().filter((x) => x.do === 'criterion.tests');
-  assert.deepEqual(named.map((x) => ({ criterion: x.criterion, check: x.check, tests: x.tests })), [{ criterion: 0, check: 'fast', tests: ['the tax line shows the rate'] }], 'named on the criterion by default');
-  assert.deepEqual(e.events().find((x) => x.do === 'batch.report').placed.map((p) => ({ criterion: p.criterion, tests: p.tests, default: p.default })), [{ criterion: 0, tests: ['the tax line shows the rate'], default: true }]);
+  assert.deepEqual(named.map((x) => ({ criterion: x.criterion, check: x.check, tests: x.tests })), [{ criterion: 0, check: 'fast', tests: ['the tax line shows the rate'] }]);
+  assert.deepEqual(e.events().find((x) => x.do === 'batch.report').placed.map((p) => ({ criterion: p.criterion, tests: p.tests })), [{ criterion: 0, tests: ['the tax line shows the rate'] }]);
 }));
 
-test('when a card serves several [run] criteria, the worker says which a test it adds stands on', withEnv({}, (e) => {
+test('when a card serves several [run] criteria, a test it adds stands on the criterion the worker names, and one it names on a criterion its cards do not serve is refused', withEnv({}, (e) => {
   board(e);
   e.ok(['add', 'credit notes cancel invoices', '--kind', 'requirement', '--c', '[run] the cancel test passes', '--words', 'agreed']);
   e.ok(['add', 'credit note line', '--from', '3', '--c', '[run] the cancel test of the line passes', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '4']));
   write(wt, 'tests/cancel.test.mjs', "import { test } from 'node:test';\ntest('a credit note cancels', () => {});\n", 'credit notes');
-  const r = report(e, 'B1', wt, { cards: { 4: 'done' } });
-  assert.equal(r.code, 1);
-  assert.match(r.err, /the branch adds the test "a credit note cancels", and the batch's cards serve 2 \[run\] criteria \(3\.1, 4\.1\): say which each stands on, under the card's "tests": \{"<criterion>": \["<test>", …\]\}/);
   const wrong = report(e, 'B1', wt, { cards: { 4: { state: 'done', tests: { '1.1': ['a credit note cancels'] } } } });
   assert.match(wrong.err, /card 4: "tests" names 1\.1, which is no \[run\] criterion it serves: it serves 3\.1, 4\.1/);
   const ok = report(e, 'B1', wt, { cards: { 4: { state: 'done', tests: { '3.1': ['a credit note cancels'] } } } });
@@ -103,20 +103,13 @@ test('when a card serves several [run] criteria, the worker says which a test it
   assert.deepEqual(e.events().filter((x) => x.do === 'criterion.tests').map((x) => x.tests), [['a credit note cancels']]);
 }));
 
-test('a test a criterion of the batch\'s cards names by its exact name stands on that criterion, so the worker does not say which when its card serves several', withEnv({}, (e) => {
+test('a test a criterion of the batch\'s cards names by its exact name stands on that criterion, so the worker does not say which when its card serves several, and a test named on none stands on none', withEnv({}, (e) => {
   board(e);
   e.ok(['add', 'credit notes cancel invoices', '--kind', 'requirement', '--c', '[run] a credit note cancels', '--words', 'agreed']);
   e.ok(['add', 'credit note line', '--from', '3', '--c', '[run] test: a credit note cancels the line', '--c', '[run] test: a credit note keeps the tax', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '4']));
   const named = "import { test } from 'node:test';\ntest('a credit note cancels the line', () => {});\ntest('a credit note keeps the tax', () => {});\n";
   write(wt, 'tests/credit.test.mjs', named + "\ntest('a credit note is printed', () => {});\n", 'credit note line and its tests');
-  const before = e.events().length;
-  const extra = report(e, 'B1', wt, { cards: { 4: 'done' } });
-  assert.equal(extra.code, 1, extra.all);
-  assert.match(extra.err, /the branch adds the test "a credit note is printed", and the batch's cards serve 3 \[run\] criteria \(3\.1, 4\.1, 4\.2\): say which each stands on/);
-  assert.equal(e.events().length, before, 'a refused report records nothing');
-
-  write(wt, 'tests/credit.test.mjs', named, 'the printed test goes');
   const ok = report(e, 'B1', wt, { cards: { 4: 'done' } });
   assert.equal(ok.code, 0, ok.all);
   assert.deepEqual(e.events().find((x) => x.do === 'batch.report').placed.map((p) => ({ criterion: p.criterion, tests: p.tests })), [{ criterion: 0, tests: ['a credit note cancels the line'] }, { criterion: 1, tests: ['a credit note keeps the tax'] }]);
@@ -146,22 +139,17 @@ test('a test a criterion names that the branch takes out is accounted for in the
   assert.deepEqual(e.events().filter((x) => x.do === 'batch.land').at(-1).renames.map((x) => [x.from, x.to]), [['the tax line shows the rate', 'the tax line shows its rate']]);
 }));
 
-test('a new test about nothing the batch\'s cards serve is a finding before the landing: the worker takes it out and it is filed as an idea', withEnv({}, (e) => {
+test('a new test about nothing the batch\'s cards serve stands on no criterion: the report is not refused, and nothing is recorded or filed for it', withEnv({}, (e) => {
   board(e);
   e.ok(['add', 'invoices look tidy', '--kind', 'requirement', '--c', '[see] the layout is tidy', '--words', 'agreed']);
   e.ok(['add', 'tidy layout', '--from', '3', '--c', '[see] tidy', '--words', 'w']);
   const wt = wtOf(e.ok(['dispatch', '4']));
   write(wt, 'tests/export.test.mjs', "import { test } from 'node:test';\ntest('invoices export to a spreadsheet', () => {});\n", 'tidy layout, and an export test');
-  const extra = report(e, 'B1', wt, { cards: { 4: 'done' } });
-  assert.equal(extra.code, 1);
-  assert.match(extra.err, /the branch adds the test "invoices export to a spreadsheet", about nothing the batch's cards serve: none of them has a \[run\] criterion to stand on; take it out of the branch and file each as an idea under "found" \("kind": "idea"\), or name it on a criterion a card serves/);
-  git(wt, 'rm', '-q', 'tests/export.test.mjs');
-  git(wt, 'commit', '-q', '-m', 'the export test goes');
-  const ok = report(e, 'B1', wt, { cards: { 4: 'done' }, found: [{ criteria: ['[see] it is settled'], title: 'invoices export to a spreadsheet', plain: PLAIN, test: 'invoices export to a spreadsheet' }] });
+  const cards = e.events().filter((x) => x.do === 'card.add').length;
+  const ok = report(e, 'B1', wt, { cards: { 4: 'done' } });
   assert.equal(ok.code, 0, ok.all);
-  const filed = e.events().filter((x) => x.do === 'card.add').at(-1);
-  assert.equal(filed.title, 'invoices export to a spreadsheet');
-  assert.equal(filed.kind, 'idea', 'a test taken out is filed as an idea by default');
+  assert.ok(!e.events().some((x) => x.do === 'criterion.tests'), 'the test stands on no criterion');
+  assert.equal(e.events().filter((x) => x.do === 'card.add').length, cards, 'nothing is filed for it');
 }));
 
 test('a batch that edits a test named on a requirement it does not serve is reviewed before it lands', withEnv({}, (e) => {

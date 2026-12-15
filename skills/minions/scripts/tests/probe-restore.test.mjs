@@ -1,8 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import path from 'node:path';
-import { withEnv, probeScript, commitFile, wtOf, codeOf } from './helpers.mjs';
-import { standingAbout, SAYS, writeFile, inbox } from './probe-twin-kit.mjs';
+import { withEnv, probeScript } from './helpers.mjs';
 
 const AGENT = { env: { MINIONS_BY: 'w1' } };
 
@@ -78,26 +76,5 @@ test('a probe that is not retired has nothing to bring back', withEnv({}, (e) =>
   const r = e.run(['probe', 'restore', 'P1', '--decision', 'D1', '--card', '1', '--why', 'x']);
   assert.equal(r.code, 1);
   assert.match(r.all, /P1 is not retired: there is nothing to bring back/);
-  assert.equal(count(e, 'probe.unretire'), 0);
-}));
-
-test('a probe that a card replaced with a twin comes back only with the revert of the batch that replaced it, not by a decision', withEnv({}, (e) => {
-  const before = standingAbout(e);
-  const wt = wtOf(e.ok(['dispatch', '2']));
-  commitFile(wt, 'about.txt', 'version two\n', '2: version two');
-  const twinFile = path.join(e.base, 'handed', 'about-two.mjs');
-  writeFile(twinFile, SAYS('version two'));
-  const twin = { replaces: 'P1', cmd: 'node {probes}/B2/about-two.mjs', files: [twinFile], at: before, why: 'the page says version two now' };
-  assert.match(e.ok(['report', 'B2', '-'], { cwd: wt, input: JSON.stringify({ cards: { 2: { state: 'done', proof: 'about.txt' } }, probe_twins: [twin] }) }), /^B2 reported: waits for a review/m);
-  const r = e.ok(['review', 'B2']);
-  inbox(e, 'V1', { findings: [], covered: 'the twin guards what the page says', not_covered: 'nothing' });
-  assert.match(e.ok(['verdict', 'V1', '--code', codeOf(r)]), /^B2 landed at /m);
-  assert.match(probeLine(e, 'P1'), /retired/);
-
-  asking(e);
-  e.ok(['decide', 'bring the check back for card 3', '--scope', 'card:3', '--words', 'bring the check back for card 3']);
-  const out = e.run(['probe', 'restore', 'P1', '--decision', 'D1', '--card', '3', '--why', 'x']);
-  assert.equal(out.code, 1);
-  assert.match(out.all, /P1 was replaced by its twin P2: it comes back only with the revert of the batch that replaced it/);
   assert.equal(count(e, 'probe.unretire'), 0);
 }));

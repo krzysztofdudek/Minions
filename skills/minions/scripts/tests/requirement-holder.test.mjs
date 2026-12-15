@@ -46,51 +46,37 @@ test('a requirement with no criteria that holds others is delivered when every a
   assert.equal(stage(), 'delivered', 'a requirement under it that is not agreed does not count');
 }));
 
-test('a landing never marks a holder to re-prove: it reads to re-prove while a requirement under it does, and waits on nobody', withEnv({}, (e) => {
+test('a landing marks neither a holder nor the requirements under it to re-prove, and puts nothing on the owner\'s list', withEnv({}, (e) => {
   board(e);
   tree(e);
   e.ok(['tick', '2', '--words', 'seen']);
   e.ok(['tick', '3', '--words', 'seen']);
   e.ok(['add', 'the header', '--plain', 'Every page shows a header.', '--c', '[see] ok', '--words', 'w']);
   const out = land(e, 4, 'header.txt');
-  assert.match(out, /^delivered requirements to re-prove: 2 3 \(no places in code: every landing reaches them\)$/m);
-  assert.ok(!e.events().some((x) => x.do === 'batch.land' && (x.reprove ?? []).some((r) => r.card === e.json(['show', '1']).id)), 'the landing records no mark on the holder');
-
-  const d = e.json(['show', '1']).delivery;
-  assert.deepEqual({ under: d.reprove.under, batch: d.reprove.batch, waits: d.reprove.waits }, { under: [2, 3], batch: null, waits: ['requirements 2 3 under it proven again'] });
-  assert.match(e.ok(['show', '1']), /· to re-prove: requirements 2 3 under it are to re-prove on \d{4}-\d{2}-\d{2}.*; waits for requirements 2 3 under it proven again ·/);
-  const waiting = e.json(['owner']).waiting.filter((x) => x.kind === 'reprove');
-  assert.deepEqual(waiting.map((x) => x.card), [2, 3], 'the holder is not on his list');
-
-  e.ok(['tick', '2', '--words', 'still']);
-  assert.deepEqual(e.json(['show', '1']).delivery.reprove.under, [3]);
-  e.ok(['tick', '3', '--words', 'still']);
+  assert.doesNotMatch(out, /re-prove/);
+  assert.ok(!e.events().some((x) => x.do === 'batch.land' && x.reprove), 'the landing records no mark');
   const after = e.json(['show', '1']);
   assert.equal(after.stage, 'delivered');
   assert.equal(after.delivery.reprove, null);
+  assert.doesNotMatch(e.ok(['show', '1']), /re-prove/);
+  assert.deepEqual(e.json(['owner']).waiting.filter((x) => x.kind === 'reprove'), [], 'nothing is on his list to prove again');
 }));
 
-test('the gate gives a holder no reason of its own: the requirements under it that are not delivered or to re-prove are the reasons, also outside the gate\'s tag', withEnv({}, (e) => {
+test('the gate counts the requirements under a holder that are not delivered, not the holder, also outside the gate\'s tag, and holds nothing for them; a landing after leaves none to re-prove', withEnv({}, (e) => {
   board(e);
   tree(e);
   let gate = e.run(['gate', '--tag', 'billing']);
-  assert.match(gate.out, /^not ready: .*2 requirements not delivered/m);
+  assert.match(gate.out, /^not delivered, holding nothing: 2 requirements$/m);
+  assert.doesNotMatch(gate.out, /^not ready: .*not delivered/m);
   e.ok(['tick', '2', '--words', 'seen']);
   gate = e.run(['gate']);
-  assert.match(gate.out, /^not ready: .*1 requirement not delivered/m);
+  assert.match(gate.out, /^not delivered, holding nothing: 1 requirement$/m);
   e.ok(['tick', '3', '--words', 'seen']);
   e.ok(['add', 'the header', '--tag', 'billing', '--c', '[see] ok', '--words', 'w']);
   land(e, 4, 'header.txt');
   e.ok(['see', '4', '--note', 'looked', '--by', 'tester']);
   gate = e.run(['gate', '--tag', 'billing']);
-  assert.match(gate.out, /^to re-prove: 2, each changed by a landing after it was delivered/m);
-  assert.match(gate.out, /^ {2}2 · tax per line · /m);
-  assert.match(gate.out, /^ {2}3 · totals in the footer · /m);
-  assert.doesNotMatch(gate.out, /^ {2}1 · invoices/m);
-  assert.doesNotMatch(gate.out, /requirements? not delivered/);
-  e.ok(['tick', '2', '--words', 'still']);
-  e.ok(['tick', '3', '--words', 'still']);
-  assert.doesNotMatch(e.run(['gate', '--tag', 'billing']).out, /re-prove|not delivered/);
+  assert.doesNotMatch(gate.out, /re-prove|not delivered/);
 }));
 
 test('a ticked requirement with no criteria stays delivered while a requirement under it is proposed and not agreed, and the agreed ones under it deliver it once one is agreed', withEnv({}, (e) => {

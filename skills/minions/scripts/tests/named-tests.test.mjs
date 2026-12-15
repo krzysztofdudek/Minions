@@ -176,7 +176,7 @@ test('a landing whose own check is another runs only the named tests of the card
   assert.equal(e.json(['show', '1']).column, 'done');
 }));
 
-test('a delivered requirement to prove again whose criterion names tests is proven again by the next run that lists them as passed, and waits on nobody meanwhile', withEnv({}, (e) => {
+test('a landing leaves a delivered requirement whose criterion names tests delivered with no mark to prove again, and the release gate reads its check run at the tip, holding nothing for a failed named test', withEnv({}, (e) => {
   cardBoard(e, { landCheck: 'land' });
   results(e, ['tax passed']);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[run] the tax test passes', '--words', 'agreed']);
@@ -189,20 +189,14 @@ test('a delivered requirement to prove again whose criterion names tests is prov
   const wt = wtOf(e.ok(['dispatch', '3']));
   commitFile(wt, 'footer.txt', 'f\n', '3: footer');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
-  assert.match(e.ok(['land', 'B1']), /^delivered requirements to re-prove: 1 \(no places in code: every landing reaches it\)$/m);
-  const d = e.json(['show', '1']).delivery;
-  assert.deepEqual(d.reprove.waits, ['the next run of fast on the target that lists "tax" as passed']);
-  assert.doesNotMatch(e.ok(['owner']), /re-prove/, 'it waits on nobody: it is not on the owner\'s list');
-
-  e.ok(['run', 'fast']);
-  const after = e.json(['show', '1']).delivery;
-  assert.equal(after.reprove, null);
-  assert.equal(after.reproven.by, 'proof');
+  assert.doesNotMatch(e.ok(['land', 'B1']), /re-prove/);
+  assert.equal(e.json(['show', '1']).delivery.reprove, null);
+  assert.doesNotMatch(e.ok(['owner']), /re-prove/);
   assert.equal(e.json(['show', '1']).column, 'delivered');
 
   results(e, ['tax failed']);
   const gate = e.run(['gate']);
-  assert.match(gate.out, /^no longer proven at [0-9a-f]{7}: 1, a test or check of their own red there$/m);
+  assert.match(gate.out, /^no longer proven at [0-9a-f]{7}, holding nothing: 1, a test or check of their own red there$/m);
   assert.match(gate.out, /^ {2}1 · invoices show the tax · \[run\] 1: "tax" failed \(R\d+\)$/m, 'the release gate settles it from its own run of the check');
 }));
 

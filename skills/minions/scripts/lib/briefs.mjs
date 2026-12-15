@@ -236,7 +236,7 @@ function groundCard(kind, value) {
 // the tree's rules for tests matter to a batch whose cards serve a requirement's [run] criterion, or in a repository where criteria name tests
 const treeTouched = (b, cards, repo) => cards.some((c) => servedCriteria(b, c).some((x) => x.owner.id !== c.id)) || namedTestsOf(b, repo).length > 0;
 
-const TREE_HOW = '   Tests: one you add stands on the [run] criterion you name it on, on the card: "tests": {"<card>.<n>": ["<test>"]}; one you name nowhere is kept and stands on no criterion. A [run] criterion of a requirement your card brings into force needs its tests named so. A named test you rename or remove goes under "test_accounts": {"test": "…", "renamed": "…"} or {"test": "…", "gone": "<the part that retires or changes its criterion>"}.';
+const TREE_HOW = '   Tests: one you add stands on the [run] criterion you name for it on the card: "tests": {"<card>.<n>": ["<test>"]}, or on the one whose text is its exact name. A [run] criterion of a requirement your card brings into force needs its tests named so. A named test you rename or remove goes under "test_accounts": {"test": "…", "renamed": "…"} or {"test": "…", "gone": "<the part that retires or changes its criterion>"}. A test about nothing your cards serve stands on no criterion, and nothing asks for it.';
 
 export function cmdRules(ctx) {
   const word = String(ctx.args.pos[0] ?? '').trim();
@@ -653,7 +653,7 @@ function checkLines(ctx, b, cards, repo) {
     const pc = b.cards.get(p.card);
     return pc && !inScope.has(pc.id) && b.boundaryOf(pc).requirements.some((r) => reqs.has(r.id));
   }).sort((x, y) => x.no - y.no);
-  out.push(`Guarded already, not yours to check again: ${checks.length ? `the check${checks.length > 1 ? 's' : ''} ${checks.join(', ')} on every landing` : 'no check on every landing'}; ${plural(standing.length, 'standing probe')}${near.length ? `, ${near.length} under these requirements:` : ''}`);
+  out.push(`Guarded already, not yours to check again: ${checks.length ? `the check${checks.length > 1 ? 's' : ''} ${checks.join(', ')} on every landing` : 'no check on every landing'}${standing.length ? `; ${plural(standing.length, 'standing probe')}` : ''}${near.length ? `, ${near.length} under these requirements:` : ''}`);
   for (const p of near.slice(0, GUARDS_SHOWN)) out.push(`   P${p.no} (card ${b.cards.get(p.card).no}): \`${cut(p.cmd, 120)}\``);
   if (near.length > GUARDS_SHOWN) out.push(`   and ${near.length - GUARDS_SHOWN} more: ${ctx.cmd('list probes')}`);
   return out;

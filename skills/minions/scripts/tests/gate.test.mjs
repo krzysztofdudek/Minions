@@ -71,13 +71,13 @@ test('gate --tag: a question put off until the release is still waiting after it
   assert.doesNotMatch(rel.out, /open question/);
 }));
 
-test('gate: a question put off to a day or to a card holds no release, in the release gate or in a tag\'s gate; one not put off still holds both', withEnv({}, (e) => {
+test('gate: a question put off to a day or to a card holds no release, in the release gate or in a tag\'s gate; one not put off that blocks a card still holds both', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go']);
   e.ok(['tag', 'rel', '--title', 'The release', '--words', 'w']);
   e.ok(['add', 'rel work', '--c', '[see] ok', '--tag', 'rel', '--plain', 'the release work is left to do']);
   e.ok(['ask', 'Should this wait for a day?', ...parts()]);
   e.ok(['ask', 'Should that wait for a card?', ...parts()]);
-  e.ok(['ask', 'Should this hold the release?', ...parts()]);
+  e.ok(['ask', 'Should this hold the release?', ...parts({ blocks: '1' })]);
   e.ok(['later', 'Q1', '--until', '2999-01-01', '--words', 'not yet']);
   e.ok(['later', 'Q2', '--until', '1', '--words', 'after the work']);
   for (const args of [['gate'], ['gate', '--tag', 'rel']]) {
@@ -85,6 +85,6 @@ test('gate: a question put off to a day or to a card holds no release, in the re
     assert.equal(g.code, 1, args.join(' '));
     assert.doesNotMatch(g.out, /Q1|Q2/, args.join(' '));
     assert.match(g.out, /^questions: Q3$/m, args.join(' '));
-    assert.match(g.out, /^not ready: .*1 open question$/m, args.join(' '));
+    assert.match(g.out, /^not ready: .*1 open question blocking a card$/m, args.join(' '));
   }
 }));

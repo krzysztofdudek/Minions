@@ -191,7 +191,7 @@ Anyone. Prints the output of one run or one agent. For a run it ends with the sa
 
 #### `probes`
 
-Anyone. Prints every standing probe with its card and its last result; run it when `health probes` shows one red or slow. The first line says how many probes run every N landings and how many only before a release.
+Anyone. Prints every probe with its card and its last result. A probe proves its own card and stands guard over nothing once that card is done, so none is listed as standing.
 
 `minions probes`
 
@@ -392,7 +392,7 @@ minions probe <card>
 minions probe <requirement> "<command that runs only its test>" [--criterion <n>]
 minions probe <card or requirement> --test "<test name>"… [--check <check>] [--criterion <n>]
 minions probe move <P> <new path>
-minions probe retire <P> --why "…" --words "…"
+minions probe retire <P> --why "…"
 minions probe retire <P> --decision <D> --why "…"
 minions probe restore <P> --decision <D> --card <card> --why "…"
 minions probe exclusive <P> [--off] --why "…"
@@ -403,7 +403,7 @@ minions probe exclusive <P> [--off] --why "…"
 - `probe <requirement> "<command>" [--criterion <n>]`: attaches the command that runs only the test of one `[run]` criterion of the requirement; `--criterion <n>` says which, by its number among the requirement's criteria. Without it, the only `[run]` criterion, or of several the one with no test yet; when that leaves more than one, it is refused and asks for the number. A number that is no `[run]` criterion is refused.
 - `--test "<test name>"`: names the tests of a check that prove a `[run]` criterion; once for each. It is settled from that check's runs, and `--criterion` picks the criterion as above. `--check <check>` names the check; without it, the check the criterion names, else the first check (the landing check).
 - `probe move <P> <new path>`: the probe's script moved below the probes folder with the same text; the probe keeps its number and card.
-- `probe retire <P> --why "…" --words "…"`: takes a probe off guard, with the owner's words.
+- `probe retire <P> --why "…"`: takes a probe off its card, with no words: a probe of a done card guards nothing.
 - `probe retire <P> --decision <D> --why "…"`: takes it off guard under a decision in force.
 - `probe restore <P> --decision <D> --card <card> --why "…"`: puts a retired probe back under a decision, on that card.
 - `probe exclusive <P> --why "…"`: makes the probe run alone at a landing and in a gate; `--off` ends that. Use it for a probe that holds something others share, such as a port, a database or a fixed file, and goes red or flaky beside other probes; it costs landing time, since nothing runs beside it.
@@ -1126,12 +1126,13 @@ Console. The protection change is fine. The flag clears. On a batch that came ba
 
 #### `gate`
 
-Console; `--over` his words. Checks release readiness: open cards, requirements, debt, every check and the standing probes at the tip, ticks and questions, and commits on the target that no card brought since the rule that work stands under a requirement took hold (`not integrated`, with the `land --here <card> --since <commit>` that adopts them). A check with no run at the tip runs then. It ends with `ready` or `not ready: <reasons>`, and exits 0 or 1.
+Console; `--over` his words. Checks release readiness, and holds only on proof: open cards and a blocker waiting in ideas, a check red or with no run at the tip, debt, his ticks waiting, and an open question that blocks an open card. A check with no run at the tip runs then, unless a green run of the push branch's CI at the tip counts for it: the gate never starts a check that reads CI. It ends with `ready` or `not ready: <reasons>`, and exits 0 or 1.
 
-Since the rule took hold it also holds the release for what would ship with no text in force behind it, counting only landings made after the rule took hold:
-- a card landed with no requirement behind it, not released yet (`home <card> <requirement>` backs it);
+Beside them it prints, holding nothing: the requirements not delivered, a delivered one no longer proven at the tip, what is not in the tree (`outside`), work landed with no requirement behind it, and the questions that block no card. A probe of a done card runs at no gate.
+
+Since the rule that work stands under a requirement took hold it also holds the release for:
 - a change partly landed: some of its cards are in the product and its text is not in force yet. They stand as one item for him, each change with the cards of it already in the product; the ways out are to finish it, to narrow its text to what landed, to revert what landed, or his words release over it (`--over`), after which the earlier text stays in force with its mark `being changed, k of n` and the note of `release` lists the landed parts;
-- an entry of the lists of `outside` opened by a landing after the rule took hold, with its two ways out. Older entries show in one line with their trend (now, at the last release, when the rule took hold) and hold nothing.
+- commits on the target that no card brought (`not integrated`, with the `land --here <card> --since <commit>` that adopts them).
 
 It also names, holding nothing, what does not pair up in the release note: a card's line with no change in force behind it, and a change in force with no line.
 

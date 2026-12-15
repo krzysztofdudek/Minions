@@ -205,8 +205,8 @@ function mayGo(b, g, done) {
   return b.onItsWay(g.owner).some((w) => done.some((c) => w.ch.cards.includes(c.id)) && (w.part?.what === 'retire' || (w.part?.set && 'criteria' in w.part.set)));
 }
 
-// The report of a batch against what its cards serve: a test it adds stands on the criterion the report names for it or whose text names it exactly, and
-// one named nowhere stands on nothing and is not refused; every [run] criterion a card brings names its tests, a named test the branch takes out is accounted for, and a named test of a requirement the batch
+// The report of a batch against what its cards serve: a test it adds stands on the criterion the report names for it, one whose text names it exactly,
+// and no other: a test the report names on no criterion stands on nothing, and nothing is recorded or refused for it. Every [run] criterion a card brings names its tests, a named test the branch takes out is accounted for, and a named test of a requirement the batch
 // does not serve that it edits is listed for a review. What it returns is written with the report.
 export function checkReport(b, batch, { data, cards, dir, from, tip, refuse }) {
   const done = Object.entries(cards).filter(([, v]) => v.state === 'done').map(([id]) => b.cards.get(id)).filter(Boolean);

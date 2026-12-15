@@ -31,9 +31,9 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `checks.<name>.outcomes` | none | How each test's outcome is read after a run: `junit <report file>`, `tap <report file>`, or `command <command>` printing `passed`, `failed` or `skipped`, a space and the test's name, one line per test. The report file is removed once read. Without it a run records no test outcomes, and a requirement cannot be proven by test names |
 | `checks.<name>.only` | none | A command that runs only the tests named to it, with `{tests}` where their names go; used by `run <check> --test "<name>"` |
 | `probes.container` | `true` | Whether the probes of a checkout with a dev container run in that container. `false` runs them on this machine, as a check runs, and brings no container up for them. A probe whose container cannot be brought up does not run: its run says so, and it is neither red nor green |
-| `probes.when` | `5` | When the standing probes run, with the values of `checks.<name>.when`. A batch's own probes and twins run before its landing whatever this says |
-| `probes.recent` | `50` | With `probes.when` a number: how many landings back the sweep looks for the probes to run |
-| `twins.unproven` | none | Tags whose probe twins the tool does not run before landing, neither red before the fix nor green after; the forge's own CI (such as GitHub's) is then their only green, and the reviewer judges each twin by reading it. Once landed it is a standing probe like any other |
+| `probes.when` | `5` | No longer has an effect: a probe of a done card runs at no landing, gate or release. A batch's own probes and twins run before its landing whatever this says |
+| `probes.recent` | `50` | No longer has an effect, as `probes.when` |
+| `twins.unproven` | none | Tags whose probe twins the tool does not run before landing, neither red before the fix nor green after; the forge's own CI (such as GitHub's) is then their only green, and the reviewer judges each twin by reading it |
 | `land.check` | none | Older: `land.check <name>` reads as `checks.<name>.when landing` for that check and `release` for the others (`none`: no landing check), unless a check has its own `when`. Set `checks.<name>.when` instead |
 | `land.probes` | none | Older: `all` reads as `probes.when landing`, `batch` as `probes.when release`, unless `probes.when` is set. Set `probes.when` instead |
 | `checkpoint.check` | none | Older: reads as `release` for that check, which every check is at the release gate anyway |
