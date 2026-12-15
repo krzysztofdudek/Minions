@@ -86,3 +86,25 @@ Then it is policy, and the tool gives it at most a command to call.
 
 The first row's mechanism is the reference of 6.7.
 The third row's is the table of what is owed outside, 6.8: the owner's table says when a ticket changes state and with what text, the board records the duty, and the caller that has access does it and marks it.
+
+### 1.2 What the tool keeps by itself
+
+Some ways of working belong to the tool, as the way it writes does.
+Every board has them from its first command, with no decision of its own, and no board needs a rule to get them.
+
+1. **The tool's own language is English.**
+   Everything it shows and writes of its own (the page, the answers of its commands, the briefs, the cards it files, the record's own words) is English; the owner's words stay as he wrote them (6.1, 10).
+2. **What the owner reads is in his language.**
+   A card's plain line, a question to him with its context, options and reason, and the daily line are in the language he writes in on the board, whatever it is; the repository names no language for him (6.1).
+3. **Nothing is left behind.**
+   Whatever the tool starts (a checkout, a branch, a dev container, a temporary folder, a process) it removes when that ends, also when it fails or is killed, and the engine's leftovers pass removes what ended work left after a crash (11.1, step 1).
+   Cleaning up is the tool's own work, so no brief tells an agent to do it, and a check that leaves something behind is a fault of that check (13).
+4. **A worked repository carries no trace of the board.**
+   Nothing the tool writes, and nothing it tells an agent to write, into a repository a board works on names Minions, uses a label of the board or carries a card number: no commit message or trailer, branch, tag, ref, file, comment, test, pull request or changelog line (8.1, 8.2, 13).
+   The tool recognises its own work from its record.
+   The Minions repository itself is the one exception.
+5. **No agent loads the machine.**
+   The worker's and the reviewer's briefs forbid a check marked heavy, a load run, a CPU burner and a test run in a loop to show slowness: a heavy check, such as a whole suite, and a measurement under load run on the CI, never on the machine the agents share (4, 8.1, 8.2).
+   In this repository `scripts/test.sh` refuses to run the whole suite outside GitHub Actions (13).
+6. **The push branch.**
+   With `push.branch` set, the engine pushes the target's tip there after landings, never forced, follows its CI and files a defect for a red run; `main` on the remote moves only at a release (4, 11.1, step 2b).
