@@ -112,7 +112,7 @@ function prsAsMet(b) {
 
 function spentTries(b) {
   return b.openBatches().filter((x) => x.takeovers.length >= b.config.get('takeovers') && b.attemptsUsed(x) >= b.config.get('attempts')).map((x) => ({
-    kind: 'tries', title: 'Tries used up', stops: false, since: x.lastBack?.at ?? null, next: null, said: null, batch: `B${x.no}`, key: `${x.id}:${x.backs}:${x.takeovers.length}`,
+    kind: 'tries', title: 'Tries used up', stops: false, since: x.lastBack?.at ?? null, next: null, said: null, batch: `B${x.no}`, ref: x.id, key: `${x.id}:${x.backs}:${x.takeovers.length}`,
     line: () => `B${x.no} (cards ${b.cardsOf(x.active).map((c) => c.no).join(' ')}) came back ${plural(x.backs, 'time')} after ${plural(x.takeovers.length, 'takeover')}: the engine starts nothing more on it, and whoever leads the board takes it over or cancels it`,
     short: () => `B${x.no} used its tries and takeovers`,
   }));

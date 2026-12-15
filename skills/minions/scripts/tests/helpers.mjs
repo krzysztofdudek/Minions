@@ -457,6 +457,8 @@ export class Env {
     delete base.MINIONS_REVIEW_CODE;
     delete base.MINIONS_SUITE;
     delete base.MINIONS_HUB_KEY;
+    // init takes the T3 thread of the session that runs it as the board's lead thread: a board of a test has none unless the test gives one
+    delete base.T3CODE_THREAD_ID;
     const e = { ...base, PATH, MINIONS_WORKTREES: path.join(this.wt, '{name}'), MINIONS_HOME: path.join(this.base, 'home'), ...this.fixed, ...extra };
     for (const [k, v] of Object.entries(extra)) if (v === undefined) delete e[k];
     return e;

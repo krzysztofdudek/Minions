@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, script, codeOf, commitFile, git } from './helpers.mjs';
-import { HEAD, WORKER, GO, go, DIES, runner, setup, tick, of, settle, coming, started, LEAD_SEES, stallReview } from './engine-kit.mjs';
+import { watchEvents } from '../lib/watch.mjs';
+import { HEAD, WORKER, GO, go, DIES, runner, setup, tick, of, settle, coming, started, stallReview, libCtx } from './engine-kit.mjs';
 
 test('engine: a batch dispatched by hand to a carrier gets no agent from the engine over several rounds while it is not stale, and once stale none until a lead takes it over', withEnv({}, async (e) => {
   setup(e);
@@ -26,7 +27,7 @@ test('engine: a batch dispatched by hand to a carrier gets no agent from the eng
   e.ok(['set', 'stale', '0']);
   for (let i = 0; i < 2; i++) assert.doesNotMatch(tick(e), /started on B1/, 'stale, it waits for a lead to take it over');
   assert.equal(of(e, 'agent.start').length, 1);
-  assert.match(e.ok(['next']), /B1 is stale: no agent, commit or event for 0 min; it was handed out by hand to t3-thread-7, so the engine starts no worker of its own on it until a lead takes it over/);
+  assert.match(e.ok(['next']), /B1 \(cards 1\) gets no worker until you decide: it was handed out by hand to t3-thread-7, and for 0 min nothing came from it/);
   e.ok(['takeover', 'B1', '--why', 'the lead gives it to the engine']);
   assert.match(tick(e), /A2 worker w1-2 started on B1/);
   await settle(e);
@@ -34,20 +35,18 @@ test('engine: a batch dispatched by hand to a carrier gets no agent from the eng
   assert.equal(e.json(['show', 'B1']).state, 'landed');
 }));
 
-test('engine: a stale batch handed out by hand opens a lead call when a lead runner is set, and the lead brief says who carries it', withEnv({}, async (e) => {
+test("engine: a stale batch handed out by hand goes to the lead's thread, and its matter says who carries it", withEnv({}, async (e) => {
   setup(e);
-  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD_SEES), '--words', 'use the script']);
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   e.ok(['dispatch', '1', '--carrier', 't3-thread-7']);
   assert.doesNotMatch(tick(e), /started on B1/);
   e.ok(['set', 'stale', '0']);
   const t = tick(e);
-  assert.match(t, /L1 escalated on B1/);
-  assert.doesNotMatch(t, /worker \S+ started on B1/);
-  await settle(e);
-  const brief = fs.readFileSync(path.join(e.dir, '..', 'brief-L1.txt'), 'utf8');
-  assert.match(brief, /Batch B1 \(cards 1\) was handed out by hand to t3-thread-7, and for 0 min nothing came from it/);
-  assert.match(brief, /see whether t3-thread-7 still works on it/);
+  assert.doesNotMatch(t, /escalated|started on B1/);
+  assert.equal(of(e, 'lead.open').length, 0);
+  const [d] = watchEvents(libCtx(e)).filter((x) => x.event === 'decide');
+  assert.match(d.line, /^escalated · B1 \(cards 1\) gets no worker until you decide: it was handed out by hand to t3-thread-7, and for 0 min nothing came from it.*look whether its carrier still works on it before you take it over$/);
+  assert.equal(d.cmd, 'minions takeover B1 --why "…"   or   minions cancel B1 --why "…"');
   assert.equal(of(e, 'agent.start').filter((a) => a.role === 'worker').length, 0);
 }));
 
@@ -74,7 +73,7 @@ test('engine: a batch a session handed out by hand that came back stays the sess
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   assert.doesNotMatch(tick(e), /started on B1/);
   assert.equal(of(e, 'agent.start').length, 0);
-  assert.match(e.ok(['next']), /^1\. B1 came back: .*; it stays with the session lead: its worker fixes it and reports again +→ minions show B1$/m);
+  assert.match(e.ok(['next']), /^\d+\. B1 came back: .*; it stays with the session lead: its worker fixes it and reports again +→ minions show B1$/m);
   assert.match(e.ok(['next']), /^running: B1 · cards 1 · worker w1 · came back: its worker fixes it and reports again · led by the session lead, which handed it out$/m);
   const coming = e.json(['board']).next.find((x) => x.label === 'B1');
   assert.match(coming.text, /^worker w1 again on B1/);
@@ -241,7 +240,7 @@ test('engine: with nothing driving it, next lists the moves the engine would mak
   setup(e);
   e.ok(['add', '--tag', 'feature:work', 'make it', '--c', 'it works', '--area', 'a', '--words', 'w']);
   const undriven = e.ok(['next']);
-  assert.match(undriven, /^1\. 1 ready card in area a .* dispatch 1$/m);
+  assert.match(undriven, /^\d+\. 1 ready card in area a .* dispatch 1$/m);
   assert.doesNotMatch(undriven, /nothing needs a move/);
   const server = path.join(e.dir, '.minions', 'local', 'server.json');
   fs.mkdirSync(path.dirname(server), { recursive: true });
@@ -256,7 +255,7 @@ test('engine: a stalled review the engine opened is taken over by hand: review g
   setup(e);
   await stallReview(e);
   tick(e);
-  assert.match(e.ok(['next']), /V1 of B1 is stalled: .*→ minions review B1$/m);
+  assert.match(e.ok(['next']), /V1 of B1 is stalled: .*→ minions review B1 {3}\(a fresh reviewer by hand\)/m);
   const noCode = e.run(['verdict', 'V1', '--code', 'nope']);
   assert.notEqual(noCode.code, 0);
   assert.match(noCode.all, /minions review B1 takes V1 over with a new code/);

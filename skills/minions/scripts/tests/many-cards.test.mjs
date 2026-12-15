@@ -108,7 +108,8 @@ function standIns(e) {
 }
 
 test('about twelve cards of mixed class and area go through the whole tool to a finished board', withEnv({}, (e) => {
-  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
+  // started from a session in T3, whose thread leads the board: next asks for no lead thread
+  e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`], { env: { T3CODE_THREAD_ID: 'the-lead-thread' } });
   e.ok(['add', '-', '--words', 'make them'], { input: JSON.stringify({ cards: CARDS.map((c) => ({ ...c, c: ['[run] green'], tags: ['feature:work'] })) }) });
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
 

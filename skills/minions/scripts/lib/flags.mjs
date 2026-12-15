@@ -1,11 +1,6 @@
 import { MARKERS_ITEM, coveredBy, doubtJudged, openRepairs } from './state.mjs';
 import { cut } from './util.mjs';
 
-export const CONSOLE_LEADS = new Set(['drift', 'doubt']);
-
-// calls the engine made once and makes no more: one that only wrote a card's line for the owner, rewrote a question in his language, wrote the tool's phrases or read an answer
-export const RETIRED_CALLS = ['plain', 'word', 'phrase', 'keeps', 'ideas', 'shape'];
-
 export function landedItems(x) {
   return x.state === 'landed' ? (x.landed.protect ?? []).filter((p) => !p.startsWith(MARKERS_ITEM)) : [];
 }
@@ -29,7 +24,7 @@ export function flagSettled(b, ref, items = null) {
 }
 
 export function doubtWaiting(b, ref) {
-  return b.flagDoubts(ref).find((d) => d.lead.state === 'open' || (d.question && !d.question.answer)) ?? null;
+  return b.flagDoubts(ref).find((d) => d.entry.state === 'open' || (d.question && !d.question.answer)) ?? null;
 }
 
 function probeRepo(b, p) {
@@ -81,9 +76,9 @@ export function flagLines(b, review) {
 export function settledText(b, s) {
   if (s.fine) return 'the owner said it is fine';
   if (s.cleared) return `${s.cleared.by} cleared it in ${b.label(s.cleared.review)}, said: ${cut(s.cleared.why, 160)}`;
-  const call = s.answered?.lead;
-  if (call?.outcome?.card) return `the lead filed card ${b.cards.get(call.outcome.card)?.no ?? '?'} to restore it (L${call.no}): ${cut(call.note ?? '', 120)}`;
-  if (call?.outcome?.kept) return `the lead kept the change (L${call.no}): ${cut(call.note ?? '', 120)}`;
+  const x = s.answered?.entry;
+  if (x?.outcome?.card) return `the lead filed card ${b.cards.get(x.outcome.card)?.no ?? '?'} to restore it (${entryLabel(b, x)}): ${cut(x.note ?? '', 120)}`;
+  if (x?.outcome?.kept) return `the lead kept the change (${entryLabel(b, x)}): ${cut(x.note ?? '', 120)}`;
   if (s.answered) return `the ${s.answered.question.answer.by === 'owner' ? 'owner' : 'lead'} answered ${b.label(s.answered.question)}: ${cut(s.answered.question.answer.text, 120)}`;
   return '';
 }
@@ -91,5 +86,10 @@ export function settledText(b, s) {
 export function doubtText(b, d) {
   if (!d) return '';
   if (d.question) return `${d.review.reviewer} doubts it in ${b.label(d.review)}; asked the ${d.question.to === 'owner' ? 'owner' : 'lead'} as ${b.label(d.question)}`;
-  return `${d.review.reviewer} doubts it in ${b.label(d.review)}; the lead decides it (L${d.lead.no})`;
+  return `${d.review.reviewer} doubts it in ${b.label(d.review)}; the lead decides it (${entryLabel(b, d.entry)})`;
+}
+
+// a drift entry or a doubt named the way its command takes it: V12 doubt 2
+export function entryLabel(b, x) {
+  return `${b.label(x.review)} ${x.kind} ${x.entry}`;
 }

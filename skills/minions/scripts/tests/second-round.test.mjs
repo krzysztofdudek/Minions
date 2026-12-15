@@ -7,7 +7,6 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { withEnv, script, commitFile, git, codeOf, SCRIPT, stopServer, wtOf, PATIENCE, track, explainFailure } from './helpers.mjs';
-import { append } from '../lib/store.mjs';
 import { keepRef } from '../lib/git.mjs';
 import { pidAlive } from '../lib/util.mjs';
 
@@ -47,18 +46,6 @@ test('every hint to accept a card carries the owner\'s words, under any intake',
   const r = e.run(['dispatch', '1', '--here']);
   assert.equal(r.code, 1);
   assert.match(r.err, /^try: minions accept 1 --words "/m);
-}));
-
-test('the lead brief of an escalated batch offers smaller cards in its place, not a drop and not a question to the owner that holds the card', withEnv({}, (e) => {
-  okCheck(e);
-  e.ok(['add', '--tag', 'feature:work', 'search', '--c', '[run] green', '--words', 'add search']);
-  e.ok(['dispatch', '1']);
-  const batch = e.events().find((x) => x.do === 'batch.open').id;
-  append(e.dir, { by: 'engine' }, [{ do: 'lead.open', no: '+', situation: 'escalated', ref: batch }]);
-  const brief = e.ok(['brief', 'L1']);
-  assert.match(brief, /propose smaller cards in its place: minions add … --plain "…" --kind idea --from 1/);
-  assert.doesNotMatch(brief, /minions drop/);
-  assert.doesNotMatch(brief, /ask the owner to swap|--blocks 1/);
 }));
 
 test('a busy landing keeps the merge under a ref, puts the worktree back on its branch and exits 1', withEnv({}, (e) => {

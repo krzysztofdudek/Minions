@@ -11,7 +11,7 @@ test('an open batch with no commit and no event for longer than stale minutes is
   assert.doesNotMatch(e.ok(['next']), /is stale/);
   assert.match(e.ok(['health']), /^stale: 0\b/m);
   e.ok(['set', 'stale', '0']);
-  assert.match(e.ok(['next']), /B1 is stale: no agent, commit or event for 0 min/);
+  assert.match(e.ok(['next']), /B1 \(cards 1\) gets no worker until you decide: it was handed out by hand, and for 0 min nothing came from it/);
   assert.match(e.ok(['health']), /^stale: 1 · B1\b/m);
   assert.equal(e.json(['health']).stalled.value, 1);
 }));

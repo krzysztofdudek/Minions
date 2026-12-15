@@ -2,7 +2,6 @@ import fs from 'node:fs';
 import { Worker } from 'node:worker_threads';
 import path from 'node:path';
 import { Ctx, dropKeptBoard } from './context.mjs';
-import { RETIRED_CALLS } from './flags.mjs';
 import { thisCopy, beatLost, beatFile, BEAT_MS, BEAT_LOST_MS } from './copies.mjs';
 import { parseArgs } from './args.mjs';
 import { eventsMark } from './store.mjs';
@@ -15,10 +14,6 @@ import { dispatch, targetOf, startOf, deliversPr, freshTarget, squashFound, brin
 import { commonDir, isAncestor, revParse } from './git.mjs';
 import { notToWorker } from './cmd-board.mjs';
 import { openReview, openDebtReview } from './reviews.mjs';
-import { openLead, leadSituation } from './briefs.mjs';
-import { consoleThings, settles, thingStands } from './settle.mjs';
-import { isCardWait, unheldWaits, waitState } from './waits.mjs';
-import { callState, closedAsMoved, stuckDue, stuckSpent, stuckWaits, answeredElsewhere } from './calls.mjs';
 import { enginePlan } from './live.mjs';
 import { withdrawalFor } from './withdrawals.mjs';
 import { sweepOwed } from './owed.mjs';
@@ -86,10 +81,6 @@ function agentsOn(b, ref, role, sinceN = 0) {
   return [...b.agents.values()].filter((a) => a.ref === ref && (!role || a.role === role) && isAttempt(a) && a.n > sinceN);
 }
 
-function lastTakeoverN(batch) {
-  return batch.takeovers.length ? batch.takeovers[batch.takeovers.length - 1].n : 0;
-}
-
 export function liveWorkers(b) {
   return [...b.agents.values()].filter((a) => a.role === 'worker' && a.state === 'running' && pidAlive(a.pid)).length;
 }
@@ -106,19 +97,7 @@ export function workerTries(b, batch) {
   return b.workerAttempts(batch);
 }
 
-export function escalationState(b, batch) {
-  const since = lastTakeoverN(batch);
-  const calls = [...b.leads.values()].filter((l) => l.ref === batch.id && l.situation === 'escalated' && l.n > since);
-  return { calls: calls.filter((l) => !closedAsMoved(l)), ...callState(b, calls, [batch.id, ...batch.cards], since) };
-}
-
-// with no lead runner the call is a question to the owner, and his answer is for whoever leads the board
-export function escalated(b, batch) {
-  const st = escalationState(b, batch);
-  return st.calls.length > 0 && !(runnerOf(b, 'lead') && st.raise);
-}
-
-// a batch no worker is started on again until someone decides about it; one handed out by hand that went stale is the lead's to give to the engine
+// a batch no worker is started on again until the lead decides about it; one handed out by hand that went stale is the lead's to give to the engine
 export function escalates(b, batch) {
   if (!batch || !b.openBatches().some((x) => x.id === batch.id)) return false;
   return roundsUsed(b, batch) || (batch.state !== 'reported' && (workerTries(b, batch) >= b.config.get('attempts') || staleByHand(b, batch)));
@@ -152,30 +131,9 @@ export function stallText(b, review) {
   return `its reviewer ended ${plural(runs.length, 'time')} without a verdict${last ? ` (last: ${last.state}, ${b.label(last)})` : ''}`;
 }
 
-export function stallCalled(b, review) {
-  return !stallState(b, review).raise;
-}
-
-export function stallState(b, review) {
-  const since = reviewerRuns(b, review).pop()?.n ?? 0;
-  const batches = review.kind === 'batch' ? [review.batch] : review.covered;
-  const calls = [...b.leads.values()].filter((l) => l.ref === review.id && l.situation === 'stalled');
-  const cards = batches.flatMap((id) => b.batches.get(id)?.active ?? []);
-  return callState(b, calls, [review.id, ...cards], since);
-}
-
-export function leadStarts(b, ref) {
-  return !!runnerOf(b, 'lead') && !stuckSpent(b, b.leads.get(ref)) && agentsOn(b, ref, 'lead').length < b.config.get('attempts');
-}
-
-// the work an agent was raised for is in: a worker's batch has landed or been dropped, a lead's call has closed and asked the owner nothing still open, a reviewer's verdict is recorded
+// the work an agent was raised for is in: a worker's batch has landed or been dropped, a reviewer's verdict is recorded
 function handedIn(b, a) {
   if (a.role === 'worker') return ['landed', 'cancelled'].includes(b.batches.get(a.ref)?.state);
-  if (a.role === 'lead') {
-    const l = b.leads.get(a.ref);
-    const asked = l?.outcome?.question ? b.questions.get(l.outcome.question) : null;
-    return l?.state === 'closed' && !(asked && !asked.answer);
-  }
   if (a.role === 'reviewer') return (b.reviews.get(a.ref)?.verdict?.n ?? 0) > a.n;
   return false;
 }
@@ -241,17 +199,6 @@ export class Tick {
     }
   }
 
-  // the engine no longer makes calls that only write the owner's line of a card, rewrite a question in his language, write the tool's phrases or read an answer,
-  // nor calls that take ideas into work or write what done means for a card:
-  // one still open from before is closed, and what it was about is the console's
-  closeRetiredCalls() {
-    for (const l of this.b.leads.values()) {
-      if (l.state !== 'open' || !RETIRED_CALLS.includes(l.situation) || liveAgent(this.b, l.id)) continue;
-      this.ctx.append([{ do: 'lead.close', lead: l.id, note: 'the engine no longer makes this kind of call' }]);
-      this.say(`L${l.no} closed: the engine no longer makes this kind of call`);
-    }
-  }
-
   withdrawStanding() {
     for (const q of this.b.questionsOpen()) {
       const w = withdrawalFor(this.b, q);
@@ -259,34 +206,6 @@ export class Tick {
       this.ctx.append([{ do: 'withdraw', question: q.id, why: w.why }]);
       this.say(`Q${q.no} withdrawn: ${w.why}`);
     }
-  }
-
-  // a call on a question that no longer waits closes at the round after its agent ends, however the question stopped waiting, so no lead starts on it again
-  closeStuckCalls() {
-    for (const l of [...this.b.leads.values()]) {
-      if (l.state === 'open' && l.situation === 'stuck' && !liveAgent(this.b, l.id)) this.closeAnswered(l);
-    }
-  }
-
-  // the question the engine asked about a call goes once what the call was raised for has moved, before any batch is looked at: it may hold that batch
-  withdrawMoved() {
-    for (const q of this.b.questionsOpen()) {
-      const l = this.b.leads.get(q.lead);
-      if (!l || this.b.originOf(q).by !== 'engine' || liveAgent(this.b, l.id) || this.stands(l, q.card)) continue;
-      const why = l.situation === 'stuck' && this.b.questions.get(l.ref)?.answer ? `Q${this.b.questions.get(l.ref).no} is answered` : 'what it was about no longer waits';
-      if (l.state === 'open') this.closeAnswered(l);
-      const others = this.b.questionsOpen().some((x) => x.id !== q.id && x.lead === l.id);
-      this.ctx.append([...(this.b.leads.get(l.id).state === 'open' && !others ? [{ do: 'lead.close', lead: l.id, note: why }] : []), { do: 'answer', question: q.id, text: `withdrawn: ${why}` }]);
-      this.say(`Q${q.no} withdrawn: ${why}`);
-    }
-  }
-
-  stands(l, card) {
-    const b = this.b;
-    if (l.situation === 'stuck') return stuckWaits(b, b.questions.get(l.ref));
-    if (l.situation === 'escalated') return lastTakeoverN(b.batches.get(l.ref) ?? { takeovers: [] }) < l.n && escalates(b, b.batches.get(l.ref));
-    if (l.situation === 'wait') return unheldWaits(this.ctx).some((w) => w.key === l.key);
-    return settles(l.situation) ? thingStands(this.ctx, l, card) : true;
   }
 
   seat(ref) {
@@ -366,45 +285,6 @@ export class Tick {
       prompt: remote ? (repoDir) => runnerPrompt('reviewer', b.label(review.id), ` --code ${CODE_MARK}${rootArg(this.ctx, repoDir, { runner: true, always: true })}`) : undefined,
       repo: this.ctx.repoDir(review.repo ?? null, { quiet: true }) ?? undefined, gitRef: batch?.own ? '' : batch ? batch.branch : review.to,
     });
-  }
-
-  // a stuck call whose question is answered is closed here, but only once no lead runs on it: a live lead keeps its call open
-  closeAnswered(lead) {
-    if (lead.situation !== 'stuck') return false;
-    this.ctx.invalidate();
-    const q = this.b.questions.get(lead.ref);
-    if (q && stuckWaits(this.b, q)) return false;
-    const ran = agentsOn(this.b, lead.id, 'lead').length > 0 && !!answeredElsewhere(this.b, lead);
-    const note = !q?.answer || ran ? 'what it was raised for no longer waits' : 'its question was answered before the lead started';
-    this.ctx.append([{ do: 'lead.close', lead: lead.id, note }]);
-    this.say(`L${lead.no} closed: ${note}`);
-    return true;
-  }
-
-  raiseLead(lead) {
-    if (liveAgent(this.b, lead.id)) return;
-    if (this.closeAnswered(lead)) return;
-    const b = this.b;
-    const tries = agentsOn(b, lead.id, 'lead').length;
-    if (leadStarts(b, lead.id)) {
-      const s = leadSituation(this.ctx, lead);
-      this.start('lead', lead.id, { name: 'lead', cwd: this.ctx.root, cards: s.cards, attempt: tries + 1 });
-    }
-    // a call no lead agent takes, or whose leads used their attempts, stays open for whoever leads the board: the owner is not asked
-  }
-
-  openLeadCall(situation, ref, more) {
-    const l = openLead(this.ctx, situation, ref, more);
-    this.say(`L${l.no} ${situation}${ref ? ` on ${this.b.label(ref)}` : ''}`);
-    this.raiseLead(this.b.leads.get(l.id));
-  }
-
-  escalate(batch) {
-    const b = this.b;
-    // a batch that used its takeovers, or whose calls used their attempts, waits for whoever leads the board: the owner is not asked
-    if (batch.takeovers.length >= b.config.get('takeovers')) return;
-    if (escalated(b, batch)) return;
-    this.openLeadCall('escalated', batch.id);
   }
 
   reconcile() {
@@ -675,10 +555,8 @@ export class Tick {
       yield;
       let review = b.openReview(batch);
       if (!review) {
-        if (roundsUsed(b, batch)) {
-          this.escalate(batch);
-          continue;
-        }
+        // a batch that used its rounds waits for the lead, sent it by the watch
+        if (roundsUsed(b, batch)) continue;
         if (!runnerOf(b, 'reviewer')) continue;
         if (b.shut(b.cardsOf(batch.active))) continue;
         if (!this.canStart()) return;
@@ -695,11 +573,8 @@ export class Tick {
   reviewer(review) {
     const b = this.b;
     if (this.away(review.repo)) return;
-    if (reviewStalled(b, review)) {
-      const st = stallState(b, review);
-      if (st.raise && runnerOf(b, 'lead')) this.openLeadCall('stalled', review.id);
-      return;
-    }
+    // a stalled review waits for the lead, sent it by the watch
+    if (reviewStalled(b, review)) return;
     if (!runnerOf(b, 'reviewer') || !reviewerDue(b, review)) return;
     if (review.batch && b.shut(b.cardsOf(b.batches.get(review.batch)?.active ?? []))) return;
     this.startReviewer(review);
@@ -715,22 +590,9 @@ export class Tick {
       if (this.ctx.lacks(b.cardsOf(batch.active)).length || b.cardsOf(batch.active).some((c) => notToWorker(c))) continue;
       if (liveAgent(b, batch.id) || handHeld(b, batch) || b.answerWait(batch) || b.cardWait(batch) || b.stopWait(batch)) continue;
       if (batch.state === 'back' && b.markersWaiting(batch)) continue;
-      // the engine starts no worker of its own on a batch handed out by hand: once it is stale, a lead decides who carries it, and without a lead runner the session that handed it out does
-      if (handHolder(b, batch)) {
-        if (!runnerOf(b, 'lead')) continue;
-        yield;
-        this.escalate(batch);
-        continue;
-      }
+      // the engine starts no worker of its own on a batch handed out by hand, nor on one that used its rounds or its tries: the lead decides, sent it by the watch
+      if (handHolder(b, batch) || (batch.state === 'back' && roundsUsed(b, batch)) || workerTries(b, batch) >= attempts) continue;
       yield;
-      if (batch.state === 'back' && roundsUsed(b, batch)) {
-        this.escalate(batch);
-        continue;
-      }
-      if (workerTries(b, batch) >= attempts) {
-        this.escalate(batch);
-        continue;
-      }
       // a batch whose last worker met it as it stands gets no worker until something new comes; what that worker can still be told it hears in its own thread
       const told = toldNews(this.ctx, batch);
       if (!told && waitsNews(b, batch, this.ctx)) continue;
@@ -768,69 +630,6 @@ export class Tick {
     const what = [told.answers.length ? `${told.answers.map((q) => `Q${q.no}`).join(' ')} answered` : null, told.back ? `came back (${told.back.kind})` : null, told.news && told.news.kind !== 'answer' ? told.news.text : null].filter(Boolean).join('; ');
     this.say(`${b.label(told.agent)} worker ${batch.worker} goes on with B${batch.no} in its own thread: ${what}`);
     return true;
-  }
-
-  *stuck() {
-    const b = this.b;
-    for (const q of b.questionsOpen()) {
-      if (!stuckDue(b, q)) continue;
-      yield;
-      this.openLeadCall('stuck', q.id);
-    }
-  }
-
-  *leads() {
-    for (const l of this.b.leads.values()) {
-      if (l.state !== 'open') continue;
-      yield;
-      this.raiseLead(l);
-    }
-  }
-
-  *settle() {
-    const things = consoleThings(this.ctx);
-    for (const l of this.b.leads.values()) {
-      if (l.state !== 'open' || !settles(l.situation) || l.situation === 'stalled' || liveAgent(this.b, l.id)) continue;
-      if (things.some((t) => t.open.some((x) => x.id === l.id))) continue;
-      const q = this.b.questionsOpen().find((x) => x.lead === l.id);
-      const note = q ? `the owner is asked about it as Q${q.no}` : 'what it was raised for no longer waits';
-      this.ctx.append([{ do: 'lead.close', lead: l.id, note }]);
-      this.say(`L${l.no} closed: ${note}`);
-    }
-    if (!runnerOf(this.b, 'lead')) return;
-    for (const t of things) {
-      if (t.kind === 'stalled' || !t.raise) continue;
-      yield;
-      if (!this.canStart()) return;
-      this.openLeadCall(t.kind, t.ref, { key: t.ref ? undefined : t.key, cards: (t.group ? t.fresh : t.cards).map((c) => c.id) });
-    }
-  }
-
-  // before the leads of open calls are started: a call whose wait has ended needs none
-  *endedWaits() {
-    const calls = [...this.b.leads.values()].filter((l) => l.state === 'open' && l.situation === 'wait' && !liveAgent(this.b, l.id));
-    if (!calls.length) return;
-    const all = unheldWaits(this.ctx);
-    for (const l of calls) {
-      if (all.some((w) => w.key === l.key)) continue;
-      this.ctx.append([{ do: 'lead.close', lead: l.id, note: 'what it was raised for no longer waits' }]);
-      this.say(`L${l.no} closed: what it was raised for no longer waits`);
-    }
-  }
-
-  // a wait nobody holds gets a lead call each time it has waited wait.limit minutes; once attempts calls did not end it, it waits for whoever leads the board.
-  // The cards nobody holds come last in a round: until then this round may still take them up itself
-  *waits({ cards = false } = {}) {
-    if (!runnerOf(this.b, 'lead')) return;
-    for (const w of unheldWaits(this.ctx).filter((x) => isCardWait(x) === cards)) {
-      // it may be the one being checked, or next in line behind it
-      if (w.kind === 'unlanded' && this.checking) continue;
-      const st = waitState(this.b, w);
-      if (!st.raise) continue;
-      yield;
-      if (!this.canStart()) return;
-      this.openLeadCall('wait', w.ref, { key: w.key, cards: w.cards });
-    }
   }
 
   *debt() {
@@ -1043,13 +842,10 @@ export class Tick {
     this.leftovers();
     this.withdrawOwnAsked();
     this.withdrawStanding();
-    this.closeStuckCalls();
-    this.closeRetiredCalls();
     if (!this.b.engine.on) return this.result('off');
     if (this.b.paused) return this.result('paused');
     const day = markDoorStart(this.ctx);
     if (day) this.say(day);
-    this.withdrawMoved();
     if (this.lander) {
       yield* this.landsBeside();
       yield* this.sweepsBeside();
@@ -1066,15 +862,9 @@ export class Tick {
     yield* this.visits();
     yield* this.reviews();
     yield* this.backs();
-    yield* this.stuck();
-    yield* this.endedWaits();
-    yield* this.leads();
-    yield* this.settle();
-    yield* this.waits();
     yield* this.debt();
     yield;
     yield* this.dispatches();
-    yield* this.waits({ cards: true });
     return this.result(['runner', 'credit'].includes(this.stopped) ? this.stopped : this.stopped ? 'budget' : null);
   }
 

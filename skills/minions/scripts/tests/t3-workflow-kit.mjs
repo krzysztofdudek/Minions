@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { script, PATIENCE, until } from './helpers.mjs';
+import { PATIENCE, until } from './helpers.mjs';
 import { S, setup, of, settle } from './engine-kit.mjs';
 import { PRESETS } from '../lib/presets.mjs';
 
@@ -33,7 +33,7 @@ const work = (label, dir) => {
   } else if (label.startsWith('V')) {
     fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', label + '.json'), JSON.stringify({ findings: [], covered: 'everything' }));
     m(dir, 'verdict', label);
-  } else m(dir, 'lead', label, '--note', 'nothing to decide');
+  }
   return 'reported ' + label;
 };
 const run = (id, more) => ({ runId: id, workflow: 'minions-agent', version: 1, status: 'running', detail: null, result: null, startedAt: new Date().toISOString(), ...more });
@@ -220,7 +220,7 @@ export const waits = (e) => e.json(['health', 'waits']).items;
 // a board's watch looks at T3 every 30 seconds; the tests look every half second, so a test does not wait out the watch's period
 export const presetTests = (e) => {
   e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
-  for (const role of ['worker', 'reviewer', 'lead']) e.ok(['set', `runner.${role}.cmd`, `${PRESETS['t3-workflow'].cmd} --every 0.5`, '--words', 'a test watches T3 every half second']);
+  for (const role of ['worker', 'reviewer']) e.ok(['set', `runner.${role}.cmd`, `${PRESETS['t3-workflow'].cmd} --every 0.5`, '--words', 'a test watches T3 every half second']);
 };
 
 export const writerOf = (e) => fs.readFileSync(path.join(e.dir, '.minions', 'local', 'writer'), 'utf8').trim();
@@ -228,11 +228,10 @@ export const addWork = (e) => e.ok(['add', '--tag', 'feature:work', 'make it', '
 
 export const sent = (t) => (fs.existsSync(path.join(t.state, 'sent.jsonl')) ? fs.readFileSync(path.join(t.state, 'sent.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
 
-// a board whose worker asks: T3 runs the worker, and a lead that decides nothing leaves the answer to whoever leads the board
+// a board whose worker asks: T3 runs the worker, and the question waits for the session that leads the board
 export async function asked(e, t, modes) {
   setup(e);
   presetTests(e);
-  e.ok(['set', 'runner.lead.cmd', `${script(e, 'lead.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'use the script']);
   t.mode(modes);
   addWork(e);
   assert.deepEqual(e.json(['list', 'decisions']).decisions, [], 'a fresh board, with no decision of its own');

@@ -16,11 +16,11 @@ test('t3-workflow: the preset writes the waiter, the workflow file and the templ
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   const out = e.ok(['runner', 'preset', 't3-workflow', '--words', 'T3 runs the agents as workflow steps']);
   assert.match(out, /^the workflow .*minions-agent\.ts starts each agent as a step, so its thread stays off T3's thread list/m);
-  assert.match(out, /runner t3-workflow set for worker, reviewer, lead: .* · usage none · output t3-json · session remote · dispatch\.bring on · not yet verified on the platform$/m);
+  assert.match(out, /runner t3-workflow set for worker, reviewer: .* · usage none · output t3-json · session remote · dispatch\.bring on · not yet verified on the platform$/m);
   assert.equal(fs.readFileSync(path.join(t.workflows, 'minions-agent.ts'), 'utf8'), WORKFLOW_SOURCE);
   assert.match(WORKFLOW_SOURCE, /yield\* agent\("work", \{/);
   const config = e.json(['config']);
-  for (const r of ['worker', 'reviewer', 'lead']) {
+  for (const r of ['worker', 'reviewer']) {
     assert.equal(config[`runner.${r}.cmd`], PRESETS['t3-workflow'].cmd);
     assert.equal(config[`runner.${r}.stop`], 't3 workflow cancel {run} --reason "stopped by Minions"');
   }

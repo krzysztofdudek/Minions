@@ -6,7 +6,7 @@ A part of the Minions skill. `SKILL.md`, one folder up, is the core: its rules h
 
 `minions config` prints every setting in force. `minions set <key> <value>` changes one, and `none` clears one that has no default. His words (`--words "<his words>"`) set `sync.push`, `engine.tags`, `deliver`, `merge.by` and every `push.`, `deliver.` and `merge.by.` key; the console sets every other key without them, and anyone sets the free ones: `wip`, `batch.max`, `stale`, `pr.open`, `pr.visit`, `pr.visit.max`, `product`. When he asks for a change of a key of his, show him the line you would run and use his words; never set a key of his to get past a refusal. A key the tool no longer has is refused with the reason.
 
-In the keys below, `<name>` is a check's name or the name `repo add` gave a repository, `<role>` is `worker`, `reviewer` or `lead`, `<class>` is `routine`, `standard` or `critical`, and `<difficulty>` is `mechanical`, `ordinary`, `hard` or `hardest`. Times are in minutes unless the line says seconds.
+In the keys below, `<name>` is a check's name or the name `repo add` gave a repository, `<role>` is `worker` or `reviewer`, `<class>` is `routine`, `standard` or `critical`, and `<difficulty>` is `mechanical`, `ordinary`, `hard` or `hardest`. Times are in minutes unless the line says seconds.
 
 ### Where work goes, and who may put it there
 
@@ -44,7 +44,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 |---|---|---|
 | `mode` | `balanced` | The review preset for the three classes: `fast`, `balanced`, `strict`. `minions mode <preset>` sets it |
 | `review.routine`, `review.standard`, `review.critical` | from `mode` | overrides the preset for that class; the values are under `mode` in The commands |
-| `review.clears` | `false` | A reviewer may clear, with a reason, any protection flag its review lists (a test line deleted or skipped, a large or binary file, a new standing check, a probe retired, conflict markers), or answer `doubt`, which raises a lead call; off, only his `fine` clears them |
+| `review.clears` | `false` | A reviewer may clear, with a reason, any protection flag its review lists (a test line deleted or skipped, a large or binary file, a new standing check, a probe retired, conflict markers), or answer `doubt`, which goes to the lead to decide; off, only his `fine` clears them |
 | `protect.paths` | none | The paths that count as tests and CI settings for a protection change: globs from the top of the repository, separated by spaces or commas (`*` part of a name, `**` any folders, `?` one character; a name with no slash, such as `.gitlab-ci.yml`, matches at any depth). Set, they replace the tool's default paths: folders named `test`, `tests`, `spec`, `specs`, `__tests__`, `e2e` or ending in `.test`/`.tests`, `.github/workflows/`, and files named `*.test.*`, `*.spec.*`, `*_test.*`, `*_spec.*` or `test_*.py` |
 | `protect.skips` | none | The markers that count as a skipped test in those paths: literal text separated by spaces or commas, such as `.skip( xit( @pytest.mark.skip`; a marker that starts with a letter must begin a word, so `xit(` does not match `exit(`. Set, they replace the default markers: `.skip(`, `xit(`, `xdescribe(`, `@pytest.mark.skip`, `t.Skip(`, `#[ignore]` |
 | `checkpoint.cards` | none | Landed cards not yet reviewed that start a debt review; with none, the debt is reviewed once no Ready card in the engine's tags can start, which is at the release, or sooner when such a card waits behind a card of the debt |
@@ -83,10 +83,10 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 |---|---|---|
 | `wip` | `3` | The most open batches at once |
 | `batch.max` | `8` | The most cards the tool proposes for one batch |
-| `attempts` | `3` | How many times a batch may come back to its worker before a lead is called |
+| `attempts` | `3` | How many times a batch may come back to its worker before the engine starts no worker on it and the lead decides |
 | `takeovers` | `2` | How many times a batch may be taken over; then `takeover` is refused and the owner decides (`takeover` in The commands) |
-| `stale` | `30` | Minutes without a commit, a change or an event before a batch shows as stale. Also: when the cards in consideration of a tag have had no work of a session for that long, one lead call is raised for them all, which may take in only what item 8 of [Shaping the board](<Shaping the board.md>) lets the lead take |
-| `wait.limit` | `30` | Minutes a wait nobody holds (a card or batch that no agent, session, the owner, someone outside, another card or the engine's next step is holding) may last before the engine raises a lead on it |
+| `stale` | `30` | Minutes without a commit, a change or an event before a batch shows as stale. Also: when the cards in consideration of a tag have had no work of a session for that long, they go to the lead to decide, all of them as one matter |
+| `wait.limit` | `30` | Minutes a wait nobody holds (a card or batch that no agent, session, the owner, someone outside, another card or the engine's next step is holding) may last before it goes to the lead to decide |
 | `agent.silent` | `60` | Minutes a running agent may go without a sign before it counts as a wait nobody holds |
 | `worktrees` | `<repo parent>/{repo}.minions/{name}` | Where batch checkouts go: `{repo}` is the repository's folder name and `{name}` the checkout's name the tool gives it (from the board and the batch); a leading `~` is the home folder; the environment variable `MINIONS_WORKTREES` overrides it |
 | `dispatch.bring` | `false` | Every batch is opened for a checkout the platform makes, as `dispatch --bring` |

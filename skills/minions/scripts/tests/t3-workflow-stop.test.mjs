@@ -12,7 +12,7 @@ import { fakeT3, drive, agentLog, presetTests, writerOf, addWork, sent, workers 
 // the t3 preset as a board takes it, looking at T3 every second so a test does not wait the half minute a board waits
 const presetThreads = (e) => {
   e.ok(['runner', 'preset', 't3', '--words', 'T3 runs the agents as threads']);
-  for (const role of ['worker', 'reviewer', 'lead']) e.ok(['set', `runner.${role}.cmd`, `${PRESETS.t3.cmd} --every 1`, '--words', 'a test watches T3 every second']);
+  for (const role of ['worker', 'reviewer']) e.ok(['set', `runner.${role}.cmd`, `${PRESETS.t3.cmd} --every 1`, '--words', 'a test watches T3 every second']);
 };
 
 test('t3: an agent of the t3 preset names its thread in its log as soon as the thread starts, and one whose wrapper a restart ended is resumed in that thread', { skip: process.platform === 'win32' }, withEnv({}, async (e) => {

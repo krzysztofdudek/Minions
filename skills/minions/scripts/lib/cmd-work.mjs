@@ -4,7 +4,7 @@ import { dispatch, dispatchLines, report, land, landHere, revert, closedRevert, 
 import { leftovers } from './leftovers.mjs';
 import { gatesAfter } from './gates.mjs';
 import { openReview, openDebtReview, verdict, checkCode, reviewCode } from './reviews.mjs';
-import { brief, visitBrief, leadSituation } from './briefs.mjs';
+import { brief, visitBrief } from './briefs.mjs';
 import { recordSeen, lookPr, wakePr } from './care.mjs';
 import { runCommand, whereOf, runLine } from './runs.mjs';
 import { testLines, testsJson } from './outcomes.mjs';
@@ -12,23 +12,19 @@ import { parseCards, readJsonInput, removeInbox } from './input.mjs';
 import { driftEntries } from './drift.mjs';
 import { askedTo } from './cmd-board.mjs';
 import { liveAgent } from './moves.mjs';
-import { waitingThing, thingLabel, thingAsk, settles, unsettled } from './settle.mjs';
-import { callOfMark, holds, stuckWaits } from './calls.mjs';
-import { escalates } from './engine.mjs';
+import { entryLabel } from './flags.mjs';
 import { git, topLevel, commonDir, worktreeList, gitVersion, readRootPointer, writeAgentMark } from './git.mjs';
 import { writerId, localDir, damagedLines } from './store.mjs';
 import { stats } from './health.mjs';
 import { printStats } from './views.mjs';
 import { Refusal, UsageError, cut, short, plural, pidAlive, readJson, readText, samePath } from './util.mjs';
 import { runLogFile } from './carried.mjs';
-import { mentions, mayStay, unheldWaits, waitIds } from './waits.mjs';
 import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf, continuedRun, startedElsewhere, machineOfAgent, markPaused, askToStop, agentThread, resumeStopped, isT3Runner } from './runners.mjs';
 import { readMessages, printMessage } from './agentlog.mjs';
 import { NEXT } from './store.mjs';
 import { splitId } from './ids.mjs';
 import { limitIn, knownLimits, creditOut, creditLine } from './credit.mjs';
-import { ciRunBrings } from './pushes.mjs';
-import { fold, waitCards, twoCarriers, twoCarriersText } from './state.mjs';
+import { twoCarriers, twoCarriersText } from './state.mjs';
 
 export function cmdKeep(ctx) {
   const batch = ctx.resolve(ctx.args.pos[0] ?? '', ['batch']);
@@ -66,7 +62,7 @@ function noteAgentCheckout(ctx, ent, code) {
 export function cmdBrief(ctx) {
   const t = ctx.args.pos[0];
   if (!t) throw new UsageError('which brief?', ctx.retry('B<n>'));
-  let ent = ctx.resolve(t, ['batch', 'review', 'lead']);
+  let ent = ctx.resolve(t, ['batch', 'review']);
   const code = ent.kind_ === 'review' ? reviewCode(ctx) : null;
   if (code != null) checkCode(ctx, ent, code, 'the brief');
   noteAgentCheckout(ctx, ent, code);
@@ -87,12 +83,12 @@ export function cmdBrief(ctx) {
   ctx.out(text);
 }
 
-const ROLE_OF = { batch: 'worker', review: 'reviewer', lead: 'lead' };
+const ROLE_OF = { batch: 'worker', review: 'reviewer' };
 
 export function cmdEnded(ctx) {
   const t = ctx.args.pos[0];
-  if (!t) throw new UsageError('which batch, review or lead call?', ctx.retry('B<n> --said "<what its platform printed last>"'));
-  const ent = ctx.resolve(t, ['batch', 'review', 'lead']);
+  if (!t) throw new UsageError('which batch or review?', ctx.retry('B<n> --said "<what its platform printed last>"'));
+  const ent = ctx.resolve(t, ['batch', 'review']);
   const said = ctx.args.get('said');
   if (!said) throw new UsageError('ended needs --said', ctx.retry('--said "<what its platform printed last>"'));
   const b = ctx.board();
@@ -343,195 +339,74 @@ export function cmdVerdict(ctx) {
   r.lines.forEach((l) => ctx.out(l));
 }
 
-function filedForAnswer(ctx, t) {
-  if (!t.answer || !ctx.args.has('made')) return null;
-  let card;
-  try {
-    card = ctx.resolve(ctx.args.get('made'), ['card']);
-  } catch {
-    return null;
-  }
-  return ctx.board().events.some((e) => e.n > t.answer.answer.n && e.do !== 'lead.close' && mentions(e, card.id)) ? card : null;
-}
-
-// the answer to the close of a call whose thing moved repeats the brief's sentence, so the tool says the same thing in both places
-function movedWords(text) {
-  return text.replace(/\.$/, '').replace(/^./, (c) => c.toLowerCase());
-}
-
-export function cmdLead(ctx) {
-  const lead = ctx.resolve(ctx.args.pos[0] ?? '', ['lead']);
-  if (lead.state !== 'open') throw new Refusal(`L${lead.no} is closed already`, ctx.cmd(`show L${lead.no}`));
-  const note = ctx.args.get('note');
-  if (ctx.args.has('waits')) {
-    const with_ = ['made', 'left', 'card', 'asked'].filter((k) => ctx.args.has(k));
-    if (with_.length) throw new Refusal(`--waits closes a call that decided nothing; --${with_[0]} names what it decided: give one of them; nothing is recorded`, ctx.retry('', { drop: with_ }));
-    if (!note) throw new UsageError('lead --waits needs --note: what it waits for, in one line', ctx.retry('--note "<what it waits for, in one line>"'));
-    ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: { waits: true } }]);
-    ctx.out(`L${lead.no} closed: it waits for the lead, and no other call is raised on it until something new comes · ${cut(note, 120)}`);
-    return;
-  }
-  if (ctx.args.has('made') && ['drift', 'doubt'].includes(lead.situation)) throw new Refusal(`L${lead.no} is a lead call on a ${lead.situation === 'drift' ? 'drift entry' : 'doubted protection change'}: it names what became of it with ${lead.situation === 'drift' ? '--left, --card <n> or --asked <Q>' : '--keep, --card <n> or --asked <Q>'}, not --made; nothing is recorded`, ctx.retry('', { drop: ['made'] }));
-  const given = ['left', 'card', 'asked', 'keep'].filter((k) => ctx.args.has(k));
-  if (lead.situation === 'doubt' && (given.includes('left') || given.length > 1)) throw new Refusal(`a lead call on a doubted protection change closes with one of --keep, --card <n> or --asked <Q>; nothing is recorded`, ctx.retry('--keep', { drop: given }));
-  if (lead.situation !== 'doubt' && given.includes('keep')) throw new Refusal(`--keep goes with a lead call on a doubted protection change; L${lead.no} is ${lead.situation}`, ctx.retry('', { drop: ['keep'] }));
-  if (!['drift', 'doubt'].includes(lead.situation) && given.length) throw new Refusal(`--${given[0]} goes with a lead call on a drift entry; L${lead.no} is ${lead.situation}`, ctx.retry('', { drop: given }));
-  if (!note) throw new UsageError('lead needs --note', ctx.retry('--note "<what you decided and why>"'));
-  if (lead.situation === 'doubt') {
-    if (!given.length) throw new Refusal(`L${lead.no} is a doubted protection change: it closes with --keep, which keeps the change, --card <n>, the card it filed that restores what protected, or --asked <Q>, the question it asked the lead; nothing is recorded`, ctx.retry('--keep'));
-    const flagged = ctx.board().reviews.get(lead.ref)?.verdict?.flags?.[lead.entry - 1]?.ref;
-    if (given[0] === 'keep') {
-      ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: { kept: true } }]);
-      ctx.out(`L${lead.no} closed: the change ${flagged ? `in ${ctx.board().label(flagged)} ` : ''}stays, and the flag clears for what the reviewer doubted · ${cut(note, 120)}`);
-      return;
-    }
-    if (given[0] === 'card') {
-      const card = ctx.resolve(ctx.args.get('card'), ['card']);
-      if (!(card.n > lead.n)) throw new Refusal(`card ${card.no} was filed before L${lead.no} opened: close with the card you filed that restores what protected; nothing is recorded`, ctx.retry('--card <n>', { drop: ['card'] }));
-      ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: { card: card.id } }]);
-      ctx.out(`L${lead.no} closed: card ${card.no} restores what ${flagged ? ctx.board().label(flagged) : 'the change'} removed, and the flag clears for what the reviewer doubted · ${cut(note, 120)}`);
-      return;
-    }
-    const q = askedArg(ctx);
-    if (q.to === 'owner') throw new Refusal(`Q${q.no} is asked to the owner, and a doubted protection change is settled by the call or the lead, never by him: close with --keep, or with --card <n>, the card you filed that restores it; nothing is recorded`, ctx.retry('--keep', { drop: ['asked'] }));
-    ctx.append([{ do: 'lead.close', lead: lead.id, note, outcome: { question: q.id } }]);
-    ctx.out(`L${lead.no} closed: asked ${askedTo(q)} as Q${q.no}; the flag stays open until the lead answers · ${cut(note, 120)}`);
-    return;
-  }
-  if (lead.situation === 'tick') {
-    const t = waitingThing(ctx, lead);
-    if (t && !filedForAnswer(ctx, t)) throw new Refusal(`L${lead.no} waits for the owner's tick on ${thingLabel(ctx.board(), t)}, which the lead puts to him${t.answer ? ': file a card for what he says is missing and close with --made <card>, or close' : ': close'} it as waiting for the lead; nothing is recorded`, ctx.cmd(`lead L${lead.no} --waits --note "<what the owner is to answer, and what he looks at>"`));
-  }
-  if (lead.situation !== 'drift') {
-    const b = ctx.board();
-    const made = ctx.args.has('made') ? madeRecord(ctx, lead, ctx.args.get('made')) : null;
-    refuseUnmoved(ctx, lead, made);
-    // no outcome, as the engine closes it: calls.mjs reads a close with no outcome as a move, which restarts the count of attempts
-    const heldBy = !!made && unchangedHere(b, lead, made);
-    const situation = made ? null : leadSituation(ctx, lead);
-    const moved = situation?.gone === true;
-    const close = { do: 'lead.close', lead: lead.id, note };
-    if (heldBy) close.outcome = { holds: made.id };
-    else if (made) close.outcome = { made: made.id, ...(leavesWithOwner(b, lead, made) ? { product: true } : {}) };
-    else if (!moved) close.outcome = { failed: true };
-    ctx.append([close]);
-    if (heldBy) ctx.out(`L${lead.no} closed: card ${made.no} holds the outcome · ${cut(note, 120)}`);
-    else if (made) ctx.out(`L${lead.no} closed: made ${made.kind_ === 'card' ? `a change to card ${made.no}` : ctx.board().label(made)} · ${cut(note, 120)}`);
-    else if (moved) ctx.out(`L${lead.no} closed: ${movedWords(situation.text)} · ${cut(note, 120)}`);
-    else ctx.out(`L${lead.no} closed: no record named, a failed call · ${cut(note, 120)}`);
-    return;
-  }
-  if (given.length !== 1) throw new Refusal(`a lead call on a drift entry closes with what became of it: give one of --left, --card <n> or --asked <Q>; nothing is recorded`, ctx.retry('--left|--card <n>|--asked <Q>', { drop: given }));
+// a drift entry or a doubt of a review's verdict, settled by the session that leads the board: no agent is raised for one
+function entryArg(ctx, kind) {
+  const [rawReview, rawEntry] = ctx.args.pos;
+  const usage = kind === 'drift' ? 'drift V<n> <entry> --left|--card <n>|--asked <Q> --note "<why, one line>"' : 'doubt V<n> <entry> --keep|--card <n> --note "<why, one line>"';
+  if (!rawReview || !rawEntry) throw new UsageError(`${kind} needs the review and the number of its ${kind === 'drift' ? 'drift entry' : 'doubt'}`, ctx.cmd(usage));
+  const review = ctx.resolve(rawReview, ['review']);
   const b = ctx.board();
-  const review = b.reviews.get(lead.ref);
-  const entry = driftEntries(review)[lead.entry - 1];
-  const close = (outcome) => ({ do: 'lead.close', lead: lead.id, note, outcome });
-  let became;
-  if (given[0] === 'left') {
-    const [d] = ctx.append([
-      { do: 'decision', no: NEXT, text: `Drift seen by ${b.label(review)}, left as it is: ${entry.question} Why: ${note}`, scope: ['once'], about: review.id },
-      (written) => close({ left: written[0].id }),
-    ]);
-    became = `left as it is, recorded as D${d.no}`;
-  } else if (given[0] === 'card') {
-    const card = ctx.resolve(ctx.args.get('card'), ['card']);
-    ctx.append([close({ card: card.id })]);
-    became = `filed as card ${card.no}`;
-  } else {
-    const q = askedArg(ctx);
-    ctx.append([close({ question: q.id })]);
-    became = `asked ${askedTo(q)} as Q${q.no}`;
-  }
-  ctx.out(`L${lead.no} closed: ${became} · ${cut(note, 120)}`);
+  const x = b.reviewEntry(review.id, kind, Number(rawEntry));
+  const open = b.reviewEntries(review.id, kind).filter((y) => y.state === 'open');
+  if (!x) throw new Refusal(`V${review.no} has no ${kind === 'drift' ? 'drift entry' : 'doubt'} ${rawEntry}${open.length ? `: open ones are ${open.map((y) => y.entry).join(' ')}` : ''}; nothing is recorded`, ctx.cmd(`show V${review.no}`));
+  if (x.state !== 'open') throw new Refusal(`${entryLabel(b, x)} is settled already${x.note ? `: ${cut(x.note, 120)}` : ''}; nothing is recorded`, ctx.cmd(`show V${review.no}`));
+  return { review, x, usage };
 }
 
-// a call asks the lead, who asks the owner when it is his; a question the owner was asked serves as well
+// what the lead does with a drift entry or a doubt is its own, and the owner is asked only when it is his: the question it put to him
 function askedArg(ctx) {
   const q = ctx.resolve(ctx.args.get('asked'), ['question']);
-  if (q.to === 'outside') throw new Refusal(`Q${q.no} is to ${askedTo(q)}, not to the lead or the owner; nothing is recorded`, ctx.retry('--asked <Q>', { drop: ['asked'] }));
+  if (q.to !== 'owner') throw new Refusal(`Q${q.no} is to ${askedTo(q)}: --asked names a question you put to the owner; nothing is recorded`, ctx.retry('--asked <Q>', { drop: ['asked'] }));
   return q;
 }
 
-// a lead on a wait that names an open question to the owner about one of its cards says it is about the product: it stays his
-function leavesWithOwner(b, lead, made) {
-  return lead.situation === 'wait' && lead.key?.startsWith('unheld:') && made?.kind_ === 'question' && made.to === 'owner' && !made.answer && waitCards(lead).some((id) => made.blocks.includes(id) || made.card === id);
-}
-
-// a card whose full run is the only thing it waits for is brought by the CI run of the commit that holds its landing, in progress or done: any other open item keeps the call waiting
-function fullRunBrought(ctx, b, w) {
-  if (!b.config.check('full')?.ci) return false;
-  const cards = waitIds(w).map((id) => b.cards.get(id)).filter(Boolean);
-  const brought = cards.some((c) => !!c.landed?.commit && ciRunBrings(ctx, c.repo ?? null, c.landed.commit));
-  return brought && cards.every((c) => {
-    const st = b.cardStatus(c);
-    const open = st.items.filter((x) => !x.ok);
-    return st.reviewOk && open.length > 0 && open.every((x) => x.type === 'criterion' && x.c.by === 'run' && x.detail?.check === 'full');
-  });
-}
-
-// what --made accepts as holding the thing, and nothing else: a question or a batch written since the call opened, or an open card one of its cards waits on
-function holdHow(ctx, lead) {
+function settleEntry(ctx, kind) {
+  ctx.requireConsole(`settling a ${kind === 'drift' ? 'drift entry' : 'doubt'} of a review`);
+  const { review, x, usage } = entryArg(ctx, kind);
   const b = ctx.board();
-  const waiting = waitCards(lead).map((id) => b.cards.get(id)).filter(Boolean);
-  const ids = waiting.map((c) => c.id);
-  const on = [...new Map(waiting.flatMap((c) => b.openWaits(c)).filter((c) => holds(b, c, ids)).map((c) => [c.id, c])).values()];
-  const since = 'Or close with --made <Q|B|card>: a question you asked or a batch you started since it opened, that holds it';
-  if (on.length) return `${since}, or card ${on.map((c) => c.no).join(' or ')}, which ${waiting.length > 1 ? 'they wait' : 'it waits'} on`;
-  if (!waiting.length) return since;
-  return `${since}; when another open card holds it, make ${waiting.length > 1 ? 'the card' : 'it'} wait on that card, ${ctx.cmd(`edit ${waiting[0].no} --after <that card>`)}, then close with --made <that card>`;
-}
-
-// a call closes once its thing moved or something named holds it: an open question to the owner, or another open batch or card
-function refuseUnmoved(ctx, lead, made) {
-  const b = ctx.board();
-  const held = (ids) => leavesWithOwner(b, lead, made) || holds(b, made, ids) || b.questionsOpen().some((q) => q.lead === lead.id);
-  const refuse = (what, move) => {
-    throw new Refusal(`L${lead.no} cannot close yet: ${what}; nothing is recorded`, move);
-  };
-  const moves = () => `. What would move it: ${leadSituation(ctx, lead).moves.join(' | ')}. ${holdHow(ctx, lead)}`;
-  if (lead.situation === 'stuck') {
-    const q = b.questions.get(lead.ref);
-    if (stuckWaits(b, q)) refuse(`Q${q.no}, the question it was raised for, is open, and its worker waits for the answer`, ctx.cmd(`answer Q${q.no} "…"`));
-  } else if (lead.situation === 'wait') {
-    const w = unheldWaits(ctx).find((x) => x.key === lead.key);
-    if (w && !mayStay(w) && !held(waitIds(w)) && !fullRunBrought(ctx, b, w)) refuse(`${w.what}, as when it was raised${moves()}`, w.move);
-  } else if (lead.situation === 'escalated') {
-    const x = b.batches.get(lead.ref);
-    if (escalates(b, x) && !x.takeovers.some((t) => t.n > lead.n) && !held([x.id, ...x.cards])) refuse(`B${x.no} stands where it was${moves()}`, ctx.cmd(`takeover B${x.no} --why "…"`));
-  } else if (settles(lead.situation) && lead.situation !== 'tick') {
-    const t = unsettled(ctx, lead, made);
-    if (t) refuse(`${t.line}${moves()}`, t.kind === 'stalled' ? ctx.cmd(t.review.kind === 'batch' ? `review ${b.label(t.review.batch)}` : 'review --debt') : thingAsk(ctx, t));
+  const ways = kind === 'drift' ? ['left', 'card', 'asked'] : ['keep', 'card'];
+  const given = ['left', 'keep', 'card', 'asked'].filter((k) => ctx.args.has(k));
+  if (kind === 'doubt' && given.includes('asked')) throw new Refusal(`a doubted change to what protects is settled by the session that leads the board and never handed to the owner: settle ${entryLabel(b, x)} with --keep, which keeps the change, or --card <n>, the card you filed that restores what it removed; nothing is recorded`, ctx.retry('--keep', { drop: ['asked'] }));
+  if (given.length !== 1 || !ways.includes(given[0])) throw new Refusal(`a ${kind === 'drift' ? 'drift entry' : 'doubt'} is settled with one of ${ways.map((w) => `--${w}`).join(', ')}; nothing is recorded`, ctx.cmd(usage));
+  const note = ctx.args.get('note')?.trim();
+  if (!note) throw new UsageError(`${kind} needs --note: what you decided and why, in one line`, ctx.retry('--note "<why, one line>"'));
+  const settle = (outcome) => ({ do: 'review.settle', review: review.id, kind, entry: x.entry, note, outcome });
+  const name = entryLabel(b, x);
+  // an older record's call on it closes with it, so the record tells one story
+  const call = x.call && b.leads.get(x.call)?.state === 'open' ? [{ do: 'lead.close', lead: x.call, note, outcome: null }] : [];
+  let became;
+  if (given[0] === 'left') {
+    const entry = driftEntries(review)[x.entry - 1];
+    const [d] = ctx.append([
+      { do: 'decision', no: NEXT, text: `Drift seen by ${b.label(review)}, left as it is: ${entry?.question ?? ''} Why: ${note}`, scope: ['once'], about: review.id },
+      (written) => settle({ left: written[0].id }),
+      ...call,
+    ]);
+    became = `left as it is, recorded as D${d.no}`;
+  } else if (given[0] === 'keep') {
+    ctx.append([settle({ kept: true }), ...call]);
+    const flagged = review.verdict?.flags?.[x.entry - 1]?.ref;
+    became = `the change ${flagged ? `in ${b.label(flagged)} ` : ''}stays, and the flag clears for what the reviewer doubted`;
+  } else if (given[0] === 'card') {
+    const card = ctx.resolve(ctx.args.get('card'), ['card']);
+    if (!(card.n > review.verdict.n)) throw new Refusal(`card ${card.no} was filed before ${b.label(review)} gave its verdict: name the card you filed for it; nothing is recorded`, ctx.retry('--card <n>', { drop: ['card'] }));
+    ctx.append([settle({ card: card.id }), ...call]);
+    became = kind === 'drift' ? `filed as card ${card.no}` : `card ${card.no} restores what the change removed, and the flag clears for what the reviewer doubted`;
+  } else {
+    const q = askedArg(ctx);
+    ctx.append([settle({ question: q.id }), ...call]);
+    became = `asked the owner as Q${q.no}`;
   }
+  if (ctx.json) return { entry: name, became, note };
+  ctx.out(`${name} settled: ${became} · ${cut(note, 120)}`);
 }
 
-const MADE_KINDS = ['decision', 'question', 'card', 'batch', 'review'];
-
-function blocksWait(b, lead, ent) {
-  return waitCards(lead).some((id) => b.cards.has(id) && b.openWaits(b.cards.get(id)).some((a) => a.id === ent.id));
+export function cmdDrift(ctx) {
+  return settleEntry(ctx, 'drift');
 }
 
-function madeRecord(ctx, lead, token) {
-  const ent = ctx.resolve(String(token ?? ''), MADE_KINDS);
-  const b = ctx.board();
-  const written = (ent.kind_ === 'question' && b.takeable(ent) && leavesWithOwner(b, lead, ent)) || b.events.some((e) => e.n > lead.n && e.do !== 'lead.close' && mentions(e, ent.id));
-  const holdsWait = lead.situation === 'wait' && ent.kind_ === 'card' && holds(b, ent, waitCards(lead)) && blocksWait(b, lead, ent);
-  if (!written && !holdsWait && !(ent.kind_ === 'card' && movedSince(b, lead, ent))) {
-    throw new Refusal(`${b.label(ent)} was not written or changed since L${lead.no} opened: --made names the record this call made, a decision, a question, a card change, a landing or a review it gave a fresh reviewer; nothing is recorded`, ctx.retry('--made <D|Q|card|B|V>', { drop: ['made'] }));
-  }
-  return ent;
-}
-
-// a card this call changed is its change; any other card it names holds the outcome, whoever changed it. Only a write stamped with this call's agent counts as its change.
-function unchangedHere(b, lead, ent) {
-  if (ent.kind_ !== 'card') return false;
-  return !b.events.some((e) => e.n > lead.n && e.do !== 'lead.close' && e.agent && mentions(e, ent.id) && callOfMark(b, e.agent) === lead.id);
-}
-
-// no record names a card whose probe turned green on its own, so the column it is in is what shows the move
-function movedSince(b, lead, card) {
-  const then = fold(b.events.filter((e) => e.n <= lead.n));
-  const was = then.cards.get(card.id);
-  return !!was && then.column(was) !== b.column(card);
+export function cmdDoubt(ctx) {
+  return settleEntry(ctx, 'doubt');
 }
 
 export function cmdClose(ctx) {

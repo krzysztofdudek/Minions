@@ -4,7 +4,6 @@ import { withEnv } from './helpers.mjs';
 import { Ctx } from '../lib/context.mjs';
 import { parseArgs } from '../lib/args.mjs';
 import { cardWaits } from '../lib/waits.mjs';
-import { openLead } from '../lib/briefs.mjs';
 
 const context = (e) => JSON.parse(e.ok(['hook', 'session-start', '--platform', 'claude'], { input: JSON.stringify({ cwd: e.dir }) })).hookSpecificOutput.additionalContext;
 const numberOf = (out) => out.match(/^(\d+) ready/m)[1];
@@ -137,25 +136,9 @@ test('tagging a card with a tag the engine tags leave out says so, with the comm
   assert.doesNotMatch(e.ok(['edit', no, '--tag', 'release:0.4.0', '--words', 'w']), /will not take/);
 }));
 
-test('the lead brief names the engine tags when they are set', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['set', 'engine.tags', 'release:0.4.0', '--words', 'the release is on']);
-  e.ok(['add', 'a card with no criterion', '--plain', 'The owner would lose time.', '--words', 'w']);
-  const lead = openLead(libCtx(e), 'shape', null);
-  assert.match(e.ok(['brief', `L${lead.no}`]), /^# Lead brief · L1\nYou decide one thing on the board "g" and then stop\. You write no code\.\nNo user reads you: .* this brief decides\.\nengine tags: release:0\.4\.0 · /);
-}));
-
-test('with no list, the lead brief says the engine takes no work and names the setting that gives it one', withEnv({}, (e) => {
-  e.ok(['init', 'g', '--words', 'go']);
-  e.ok(['add', 'a card with no criterion', '--plain', 'The owner would lose time.', '--words', 'w']);
-  const lead = openLead(libCtx(e), 'shape', null);
-  assert.match(e.ok(['brief', `L${lead.no}`]), /^engine tags: none · the engine takes no work until a tag is listed, except a fix for a check red on the target; the list, the setting engine\.tags, changes with the owner's words, which the console records$/m);
-}));
-
 test('a Ready card with no criterion waits for the lead, who writes what done means: no call is raised to shape it, the engine leaves it, and next names it', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['set', 'engine.tags', 'release:0.4.0', '--words', 'the release is on']);
-  e.ok(['set', 'runner.lead.cmd', 'node -e 0 {prompt}', '--words', 'a lead runner']);
   const inside = numberOf(e.ok(['add', 'in the release', '--plain', 'The owner would lose time.', '--tag', 'release:0.4.0', '--words', 'w']));
   e.ok(['_engine', '--once']);
   assert.deepEqual(e.events().filter((x) => x.do === 'lead.open'), [], 'no call writes what done means');
@@ -164,8 +147,6 @@ test('a Ready card with no criterion waits for the lead, who writes what done me
   assert.equal(next.text, `1 ready card has no criterion and waits for the lead, who writes what done means: ${inside}`);
   assert.match(next.cmd, new RegExp(`edit ${inside} --c`));
   assert.match(e.ok(['show', inside]), /^held by: the session that leads the board, which writes what done means for it$/m);
-  const lead = openLead(libCtx(e), 'shape', null);
-  assert.match(e.ok(['brief', `L${lead.no}`]), /^The engine no longer makes this kind of call: what it was raised for is for whoever leads the board\.$/m);
 }));
 
 test('a Ready card outside the engine tags that holds a card inside them is named by next, with the edit that puts it under them', withEnv({}, (e) => {

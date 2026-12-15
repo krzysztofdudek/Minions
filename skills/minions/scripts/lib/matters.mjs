@@ -1,0 +1,138 @@
+import { liveAgent, backReason, leftoverMove, handHeld, handHolder } from './moves.mjs';
+import { roundsUsed, workerTries, staleByHand, reviewStalled, stallText } from './engine.mjs';
+import { consoleThings, missingMove, tickAsk } from './settle.mjs';
+import { unheldWaits } from './waits.mjs';
+import { driftEntries } from './drift.mjs';
+import { entryLabel } from './flags.mjs';
+import { isAttempt } from './state.mjs';
+import { askCommand, splitOption } from './asked.mjs';
+import { questionReading, writeUpOwed, TOLD_PARTS } from './sift.mjs';
+import { cut, plural } from './util.mjs';
+
+// What only the session that leads the board decides: no agent is raised for one. The watch sends each to the lead's thread once,
+// as the event decide, with the command that settles it from the lead's session.
+export const MATTERS = ['stuck', 'escalated', 'stalled', 'tick', 'considering', 'markers', 'refs', 'away', 'wait', 'drift', 'doubt'];
+
+const OR = '   or   ';
+
+function finished(b, c) {
+  return !!(c.landed || c.done || c.mark) || ['done', 'delivered', 'dropped', 'parked'].includes(b.column(c));
+}
+
+// a question an agent put to the lead waits while it is open and something it holds is still open
+export function stuckWaits(b, q) {
+  if (!q || q.answer || b.withdrawnOf(q)) return false;
+  const cards = b.heldCards(q);
+  return !cards.length || cards.some((c) => !finished(b, c));
+}
+
+function stuckMatters(ctx, b) {
+  const out = [];
+  for (const q of b.questionsOpen()) {
+    if (q.to !== 'lead' || !stuckWaits(b, q)) continue;
+    const card = b.cards.get(q.card ?? q.blocks[0]) ?? null;
+    const batch = card?.stuck ? b.batches.get(card.stuck.batch) : card ? b.batchOf(card) : null;
+    const who = batch ? `worker ${batch.worker} of B${batch.no}${card ? ` stopped on card ${card.no}` : ''}` : card ? `card ${card.no}` : 'an agent';
+    // a question the decision model read as the owner's is answered in his place only with its write-up for him
+    const reading = questionReading(b, q);
+    const told = writeUpOwed(b, q) ? ` ${TOLD_PARTS.map(([k, name]) => `--${k} "<${name}>"`).join(' ')}` : '';
+    out.push({ kind: 'stuck', key: `stuck:${q.id}`, ref: q.id, cards: card ? [card] : [], line: `Q${q.no} to the lead, from ${who}: "${cut(q.text, 200)}"${reading ? `; the decision model read it as a question to the owner would be read: ${reading.text}` : ''}`, cmd: ctx.cmd(`answer Q${q.no} "<your answer>"${told}`) });
+  }
+  return out;
+}
+
+// why a batch waits for a decision no worker of the engine's makes: the same stops at which the engine starts no worker on it
+export function escalationWhy(ctx, b, x) {
+  if (liveAgent(b, x.id) || ctx.awayBatch(x) || b.orphanOf(x) || ctx.noCheckout(x.repo) || ctx.lacks(b.cardsOf(x.active)).length) return null;
+  const rounds = `it has used its ${plural(b.config.get('rounds'), 'review round')}`;
+  if (x.state === 'reported') return b.needsReview(x) && !b.openReview(x) && roundsUsed(b, x) ? rounds : null;
+  if (handHeld(b, x) || b.answerWait(x) || b.cardWait(x) || b.stopWait(x) || (x.state === 'back' && b.markersWaiting(x))) return null;
+  if (handHolder(b, x) && staleByHand(b, x)) return `it was handed out by hand${x.carrier ? ` to ${x.carrier.name}` : ''}, and for ${b.config.get('stale')} min nothing came from it: no commit, no change in its checkout, no event; look whether its carrier still works on it before you take it over`;
+  if (x.state === 'back' && roundsUsed(b, x)) return rounds;
+  if (workerTries(b, x) < b.config.get('attempts')) return null;
+  const since = x.takeovers.length ? x.takeovers[x.takeovers.length - 1].n : 0;
+  const died = [...b.agents.values()].filter((a) => a.ref === x.id && a.role === 'worker' && a.n > since && a.state !== 'running' && isAttempt(a));
+  if (x.state === 'open' && died.length) return `${plural(died.length, 'worker')} ended without a report (last: ${died[died.length - 1].state})`;
+  return `it came back ${plural(x.backs, 'time')}; last: ${backReason(b, x)}`;
+}
+
+function escalatedMatters(ctx, b) {
+  const out = [];
+  for (const x of b.openBatches()) {
+    const why = escalationWhy(ctx, b, x);
+    if (!why) continue;
+    const used = x.takeovers.length >= b.config.get('takeovers');
+    const cmd = used ? ctx.cmd(`cancel B${x.no} --why "…"`) : `${ctx.cmd(`takeover B${x.no} --why "…"`)}${OR}${ctx.cmd(`cancel B${x.no} --why "…"`)}`;
+    out.push({ kind: 'escalated', key: `escalated:${x.id}:${x.takeovers.length}`, ref: x.id, cards: b.cardsOf(x.active), line: `B${x.no} (cards ${b.cardsOf(x.active).map((c) => c.no).join(' ')}) gets no worker until you decide: ${why}${used ? `, and it has used its ${plural(x.takeovers.length, 'takeover')}` : ''}`, cmd });
+  }
+  return out;
+}
+
+function stalledMatters(ctx, b) {
+  const out = [];
+  for (const r of b.openReviews()) {
+    if (!reviewStalled(b, r) || ctx.noCheckout(r.kind === 'batch' ? b.batches.get(r.batch)?.repo : r.repo)) continue;
+    const again = r.kind === 'batch' ? `review ${b.label(r.batch)}` : `review --debt${r.area ? ` --area ${r.area}` : ''}${r.repo ? ` --repo ${r.repo}` : ''}`;
+    const runs = [...b.agents.values()].filter((a) => a.ref === r.id && a.role === 'reviewer' && isAttempt(a)).length;
+    out.push({ kind: 'stalled', key: `stalled:${r.id}:${runs}`, ref: r.id, cards: b.reviewCards(r), line: `${b.label(r)} ${r.kind === 'batch' ? `of ${b.label(r.batch)}` : 'of the debt'} is stalled: ${stallText(b, r)}; the engine starts it no more, and nothing lands meanwhile`, cmd: `${ctx.cmd(again)}   (a fresh reviewer by hand)${r.kind === 'batch' ? `${OR}${ctx.cmd(`cancel ${b.label(r.batch)} --why "…"`)}` : ''}` });
+  }
+  return out;
+}
+
+function thingCmd(ctx, b, t) {
+  const list = t.cards.map((c) => c.no).join(',');
+  if (t.kind === 'tick') return missingMove(ctx, t)?.cmd ?? tickAsk(ctx, t, ' [--look <card>/<exhibit>]');
+  if (t.kind === 'considering') {
+    // an idea or a finding is taken in by his words alone; an idea about work he commissioned by the session, with its line for his day
+    const his = t.cards.some((c) => !c.accepted && (c.finding || (c.kind === 'idea' && !b.aboutCommissioned(c))));
+    const accept = his ? `accept ${list} --words "<the owner's exact words>"` : t.cards.every((c) => b.aboutCommissioned(c)) ? `accept ${list} --note "…" --line "…"` : `accept ${list}`;
+    return [accept, `consider ${list} --back`, `defer ${list} --why "…" --line "…"`, `drop ${list} --why "…" --line "…"`].map((x) => ctx.cmd(x)).join(OR);
+  }
+  if (t.kind === 'markers') return `${ctx.cmd(leftoverMove(b, t.batch).args)}${OR}${ctx.cmd(`fine B${t.batch.no}`)}   (when they are meant to be there)`;
+  if (t.kind === 'refs') return `${ctx.cmd('edit <card> --ref <system>:<key>')}${OR}${ctx.cmd('edit <card> --out <one of its references>')}`;
+  return ctx.cmd(`repo add ${t.repo} <its folder>`);
+}
+
+function thingLine(t) {
+  if (t.kind === 'tick') return `${t.line}: you put it to the owner${t.answer ? `; he answered Q${t.answer.no} "${cut(t.answer.answer.text, 80)}": when that does not tick it, file a card for what he says is missing` : ''}`;
+  if (t.kind === 'considering') return `${t.line}: let ${t.cards.length > 1 ? 'them' : 'it'} into Ready, send ${t.cards.length > 1 ? 'them' : 'it'} back to ideas, defer or drop`;
+  if (t.kind === 'markers') return `${t.line}: no worker starts on it until you say whether they are meant to be there`;
+  return t.line;
+}
+
+function thingMatters(ctx, b) {
+  return consoleThings(ctx).filter((t) => !t.planning).map((t) => ({
+    kind: t.kind, key: `${t.key}:${t.answer?.answer.n ?? 0}:${t.cards.map((c) => c.no).join(',')}`, ref: t.ref, cards: t.cards, line: thingLine(t), cmd: thingCmd(ctx, b, t),
+  }));
+}
+
+function waitMatters(ctx) {
+  return unheldWaits(ctx).filter((w) => w.over).map((w) => ({ kind: 'wait', key: `wait:${w.key}:${w.since}`, ref: w.ref, cards: ctx.board().cardsOf(w.cards), line: w.line, cmd: w.move, wait: w }));
+}
+
+function entryMatters(ctx, b) {
+  const out = [];
+  for (const x of b.entries.values()) {
+    if (x.state !== 'open') continue;
+    const r = b.reviews.get(x.review);
+    if (!r) continue;
+    const cards = b.reviewCards(r);
+    if (x.kind === 'drift') {
+      const d = driftEntries(r)[x.entry - 1] ?? { question: '' };
+      // the reviewer wrote the entry as a question to the owner: when it is his, it is asked in its own five parts
+      const parts = { text: d.question, context: d.context, options: (d.options ?? []).map(splitOption), recommend: d.recommend, because: d.because, meanwhile: d.meanwhile ?? null, nothing: d.meanwhile == null };
+      const settle = (how) => ctx.cmd(`drift ${b.label(r)} ${x.entry} ${how} --note "<why, one line>"`);
+      out.push({ kind: 'drift', key: `drift:${x.id}`, ref: r.id, entry: x, cards, line: `${b.label(r)} saw work that went beyond what was asked (${entryLabel(b, x)}): "${cut(d.question, 200)}"`, cmd: `${settle('--left|--card <n>')}${OR}when it goes against his words or changes what he sees or gets: ${askCommand(ctx, parts)}, then ${settle('--asked <Q>')}` });
+      continue;
+    }
+    const j = r.verdict?.flags?.[x.entry - 1];
+    out.push({ kind: 'doubt', key: `doubt:${x.id}`, ref: r.id, entry: x, cards, line: `${r.reviewer} doubts in ${b.label(r)} the change to what protects in ${j?.ref ? b.label(j.ref) : '?'} (${entryLabel(b, x)}): "${cut(j?.doubt ?? '', 200)}"`, cmd: ctx.cmd(`doubt ${b.label(r)} ${x.entry} --keep|--card <n> --note "<why, one line>"`) });
+  }
+  return out;
+}
+
+// every matter that waits for the lead, each with a key that stays the same for as long as the matter does
+export function leadMatters(ctx) {
+  const b = ctx.board();
+  return [...stuckMatters(ctx, b), ...escalatedMatters(ctx, b), ...stalledMatters(ctx, b), ...thingMatters(ctx, b), ...waitMatters(ctx), ...entryMatters(ctx, b)];
+}

@@ -47,13 +47,6 @@ fs.rmSync(path.dirname(wt), { recursive: true, force: true });
 process.exit(out.exit ?? 0);
 `;
 
-const LEAD_PART = `const answer = after(words(line(out.brief, /yours to decide: (.*)$/m))).map((w) => (w === '…' ? 'use sqlite' : w));
-out.answer = run(answer);
-const finish = after(words(line(out.brief, /^((?:node "[^"]*"|minions) lead L\\d+ .*)$/m))).map((w) => (w.startsWith('<D|') ? 'Q1' : w.startsWith('<') ? 'answered' : w));
-const done = run(finish);
-out.finish = done.stdout + done.stderr;
-out.exit = done.status;`;
-
 const REVIEWER_PART = `const inbox = line(brief.stdout, /^(\\S*inbox\\S*\\.json)$/m);
 out.inbox = inbox;
 fs.writeFileSync(inbox, JSON.stringify({ findings: [], covered: 'everything' }));
@@ -62,21 +55,6 @@ out.verdict = v.stdout + v.stderr;
 out.exit = v.status;`;
 
 const away = (part) => AWAY.replace('const ROLE', part);
-
-const STUCK = `import fs from 'node:fs';
-import path from 'node:path';
-import { spawnSync } from 'node:child_process';
-const label = process.argv[2].match(/brief (B\\d+)/)[1];
-const git = (...a) => spawnSync('git', a, { stdio: 'ignore' });
-fs.writeFileSync('work-' + label + '.txt', 'x\\n');
-git('add', '-A');
-git('commit', '-q', '-m', 'work');
-const m = (...a) => spawnSync(process.execPath, [${S}, ...a], { stdio: 'inherit' });
-if (label === 'B1') {
-  fs.writeFileSync(path.join(process.env.MINIONS_ROOT, '.minions', 'local', 'inbox', 'B1.json'), JSON.stringify({ cards: { 1: { state: 'stuck', note: 'which database, postgres or sqlite?' } } }));
-  m('report', 'B1');
-} else m('report', label, '--done', 'all');
-`;
 
 const WORKER = `import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -107,32 +85,6 @@ function board(e, dir) {
   const tick = () => ok(['_engine', '--once']);
   return { run, ok, events, of, settle, tick, json: (args) => JSON.parse(ok([...args, '--json'])) };
 }
-
-test('remote: a lead in another session, on a board that is not the top of the main checkout, gets --root and every command of its brief carries it', withEnv({ plain: true }, async (e) => {
-  const dir = path.join(e.dir, 'board');
-  fs.mkdirSync(dir);
-  const b = board(e, dir);
-  const seen = path.join(e.base, 'lead.json');
-  b.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
-  b.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
-  b.ok(['set', 'runner.worker.cmd', `${script(e, 'stuck.mjs', STUCK)} {prompt}`, '--words', 'w']);
-  b.ok(['set', 'runner.lead.cmd', `${script(e, 'lead.mjs', away(LEAD_PART))} {repo} {ref} ${quote(seen)} {prompt}`, '--words', 'w']);
-  b.ok(['set', 'runner.lead.session', 'remote', '--words', 'w']);
-  b.ok(['engine', 'on', '--words', 'drive']);
-  b.ok(['add', '--tag', 'feature:work', 'one', '--c', 'works', '--area', 'db', '--words', 'w']);
-  b.tick();
-  await b.settle();
-  assert.match(b.tick(), /A2 lead lead started on L1/);
-  await b.settle();
-  const out = JSON.parse(fs.readFileSync(seen, 'utf8'));
-  const root = fs.realpathSync.native(dir).split(path.sep).join('/');
-  assert.equal(out.prompt, `You are a Minions lead. Run: ${TOOL} brief L1 --raised --root ${root}. Do what it prints. End with the one line the tool gives you.`);
-  assert.match(out.brief, new RegExp(`answer Q1 "…" --root ${root}$`, 'm'));
-  assert.match(out.brief, new RegExp(`lead L1 --made <D\\|Q\\|card\\|B\\|V> --note "<what you decided and why, one line>" --root ${root}$`, 'm'));
-  assert.equal(out.exit, 0, out.finish);
-  assert.equal(b.json(['show', 'L1']).state, 'closed');
-  assert.match(b.ok(['show', 'Q1']), /answered by lead: use sqlite/);
-}));
 
 test('remote: a worker brief read with --root prints its run and report commands with --root', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);

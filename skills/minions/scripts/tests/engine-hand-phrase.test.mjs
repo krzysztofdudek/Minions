@@ -3,9 +3,8 @@ import assert from 'node:assert/strict';
 import { withEnv, script, commitFile, midday } from './helpers.mjs';
 import { engineCtx, Tick } from '../lib/engine.mjs';
 import { Refusal } from '../lib/util.mjs';
-import { openLead } from '../lib/briefs.mjs';
 import { watchEvents } from '../lib/watch.mjs';
-import { HEAD, GO, go, runner, setup, tick, of, settle, started, LEAD_SEES } from './engine-kit.mjs';
+import { HEAD, GO, go, runner, setup, tick, of, settle, started } from './engine-kit.mjs';
 
 test('engine: review refuses to take over a review whose engine reviewer is still at work', withEnv({}, async (e) => {
   setup(e);
@@ -23,7 +22,6 @@ test('engine: review refuses to take over a review whose engine reviewer is stil
 
 test('engine: no call is opened only to write the line of a card for the owner, rewrite a question in his language, write the phrases of the tool or read an answer, and phrase is no command', withEnv({ env: midday() }, async (e) => {
   setup(e);
-  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', `${HEAD}m('brief', label);\n`), '--words', 'Bitte macht die Rechnungsseite schneller']);
   e.ok(['add', 'faster invoices', '--kind', 'idea', '--why', 'slow', '--plain', 'Die Rechnungsseite lädt schneller.']);
   e.ok(['ask', 'Should the footer change? It changed without a request.', '--default', 'zostawić jak jest', '--words', 'ask me']);
   e.ok(['answer', 'Q1', 'niech tak zostanie', '--words', 'niech tak zostanie']);
@@ -40,20 +38,8 @@ test('engine: no call is opened only to write the line of a card for the owner, 
   assert.notEqual(e.run(['phrase']).code, 0);
 }));
 
-test('engine: a call of a kind the engine no longer makes, still open from before, is closed at its next round', withEnv({ env: midday() }, (e) => {
-  setup(e);
-  e.ok(['ask', 'Should the footer change? It changed without a request.', '--default', 'leave it', '--words', 'ask me']);
-  const ctx = engineCtx(e.dir, e.env());
-  openLead(ctx, 'word', ctx.board().find('question', 1).id);
-  assert.match(e.ok(['brief', 'L1']), /The engine no longer makes this kind of call/);
-  assert.match(tick(e), /L1 closed: the engine no longer makes this kind of call/);
-  assert.equal(e.json(['show', 'L1']).state, 'closed');
-  assert.deepEqual(started(e), []);
-}));
-
 test('engine: an answer in words the tool does not read keeps the default in force and sends nothing back until a lead reads it', withEnv({ env: midday() }, (e) => {
   setup(e);
-  e.ok(['set', 'runner.lead.cmd', runner(e, 'lead.mjs', LEAD_SEES), '--words', 'use the script']);
   e.ok(['ask', 'Should the footer change? It changed without a request.', '--default', 'zostawić jak jest', '--words', 'ask me']);
   e.ok(['answer', 'Q1', 'niech tak zostanie', '--words', 'niech tak zostanie']);
   const waits = e.ok(['next']);
