@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { byRank, isProposal, twinText, twinToCancel, staleDocumentText, STOP_FREES } from './state.mjs';
+import { byRank, isProposal, twinText, twinToCancel, staleDocumentText } from './state.mjs';
 import { actDoing, actText } from './optacts.mjs';
 import { actInPlace } from './inplace.mjs';
 import { numberingWriter, splitId } from './ids.mjs';
@@ -102,8 +102,7 @@ export function backReason(b, batch) {
     if (w) return `card ${w.card.no} waits on the answer to Q${w.question.no}`;
     const c = b.cardWait(batch);
     if (c) return `card ${c.card.no} waits for card ${c.on.no} to be done`;
-    const s = b.stopWait(batch);
-    return s ? `something new on card ${s.card.no}: it stopped on the same question again (${s.questions.map((q) => `Q${q.no}`).join(' ')}), and it waits until ${STOP_FREES}` : `${f.detail}, and it is answered`;
+    return `${f.detail}, and it is answered`;
   }
   if (f.kind === 'changelog') return `it edits ${f.detail ?? 'the changelog'}: the line goes on the card, and the release writes the file`;
   if (f.kind === 'description') return `it edits ${f.detail ?? 'the description'}: the release writes the product's description from the requirement tree`;
@@ -308,12 +307,6 @@ export function computeMoves(ctx, { engineOn } = {}) {
     const after = b.cardWait(x);
     if (after) {
       add(`B${x.no} waits: ${backReason(b, x)}; its worker continues in the same checkout once it is`, `${m} show ${after.on.no}`, { engine: true });
-      continue;
-    }
-    const stopped = b.stopWait(x);
-    if (stopped) {
-      const asked = b.questionsOpen().find((q) => q.to === 'owner' && (q.blocks.includes(stopped.card.id) || q.card === stopped.card.id));
-      add(`B${x.no} waits for ${backReason(b, x)}; its worker continues in the same checkout once it comes${asked ? `, or once he answers Q${asked.no}` : ''}`, asked ? `${m} show Q${asked.no}` : `${m} edit ${stopped.card.no} --add-c "<what the stops lacked>"`, asked ? { engine: true } : { engine: false });
       continue;
     }
     const lack = ctx.lacks(b.cardsOf(x.active));

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { liveAgent } from './moves.mjs';
 import { reportInFlight, landingRuns } from './batches.mjs';
 import { landsAfter } from './turns.mjs';
-import { twinToCancel, STOP_FREES } from './state.mjs';
+import { twinToCancel } from './state.mjs';
 import { threadChangedAt } from './runners.mjs';
 import { commitInfo, uncommittedPaths } from './git.mjs';
 import { pidAlive, plural } from './util.mjs';
@@ -41,19 +41,6 @@ function unlanded(ctx, b) {
     if (landingRuns(ctx.repoDir(x.repo ?? null, { quiet: true }))) continue;
     const at = x.reports[x.reports.length - 1]?.at ?? x.at;
     out.push({ kind: 'unlanded', key: `unlanded:${x.id}`, ref: x.id, cards: [...x.active], since: at, what: `B${x.no} reported and not landed`, move: ctx.cmd(`land B${x.no}`) });
-  }
-  return out;
-}
-
-function stoppedTwice(ctx, b) {
-  const out = [];
-  for (const c of b.cards.values()) {
-    const hold = b.stopHold(c);
-    if (!hold || b.questionsOpen().some((q) => q.to === 'owner' && (q.blocks.includes(c.id) || q.card === c.id))) continue;
-    out.push({
-      kind: 'stopped', key: `stopped:${c.id}`, ref: c.id, cards: [c.id], since: hold.last.answer.at, what: `card ${c.no} stopped ${plural(hold.questions.length, 'time')} on a question (${hold.questions.map((q) => `Q${q.no}`).join(' ')}): it stays out of work until ${STOP_FREES}, and has waited`,
-      move: ctx.cmd(`edit ${c.no} --add-c "<what the stops lacked>"`),
-    });
   }
   return out;
 }
@@ -137,7 +124,7 @@ export function isCardWait(x) {
 // what waits with nobody holding it, the longest first: once it has waited wait.limit minutes, the watch sends it to the lead
 export function unheldWaits(ctx, nowMs = clockMs()) {
   const b = ctx.board();
-  const known = [...unlanded(ctx, b), ...stoppedTwice(ctx, b), ...twins(ctx, b), ...silentAgents(ctx, b, nowMs)];
+  const known = [...unlanded(ctx, b), ...twins(ctx, b), ...silentAgents(ctx, b, nowMs)];
   return timed(b, [...known, ...unheldCards(ctx, b, known, nowMs)], nowMs);
 }
 
