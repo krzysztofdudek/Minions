@@ -59,6 +59,7 @@ import { treeJson } from './worktree.mjs';
 import { changelogText, groupTitle } from './changelog.mjs';
 import { breaksText, breaksJson } from './breaks.mjs';
 import { siftedLines, siftedJson, waitingReadings, siftedMark, questionStatsText, unclearMark, strangerStatsText, decidedWithout, decidedWithoutLines, PERIODS, offerLines, offersOf } from './sift.mjs';
+import { withinLines, readAtGate, gateLines } from './within.mjs';
 import { ideaTold, unbackedIdeaTold, changeTold, changeReach, pruneTold, mergeTold, lookTold, traceTold } from './told.mjs';
 
 export function refCards(b, ref) {
@@ -762,6 +763,7 @@ export function cmdShow(ctx) {
         ev.forEach((e, i) => out.push(`  ${i + 1}. ${e.level}: ${e.text}`));
       }
       out.push(...siftedLines(b, c.id));
+      out.push(...withinLines(b, c));
       out.push(...offerLines(ctx, c));
       const bl = b.holdingBack(c);
       if (bl.length) out.push(`blocked by: ${bl.map((x) => blockerText(x)).join(', ')}`);
@@ -1614,6 +1616,7 @@ export function gate(ctx, tag) {
   const tree = tag && ctx.board().tagSubtree(tag);
   const inScope = (c) => !tag || c.tags.some((t) => tree.has(t));
   runWaitingProbes(ctx, inScope);
+  const read = readAtGate(ctx, inScope);
   const b = ctx.board();
   const reasons = [];
   const lines = [];
@@ -1652,6 +1655,7 @@ export function gate(ctx, tag) {
   }
   const unbackedWork = landedUnbackedWork(b, inScope);
   if (unbackedWork.length) lines.push(`landed with no requirement behind it, holding nothing: ${unbackedWork.map((c) => `${c.no} (${cut(c.title, 50)})`).join(' · ')}`);
+  lines.push(...gateLines(b, read));
   const partly = partlyLanded(b, inScope);
   const holding = partly.filter((x) => !releasedOver(b, x));
   if (holding.length) {

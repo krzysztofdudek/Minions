@@ -11,6 +11,7 @@ import { windowOpen, opensAt } from './windows.mjs';
 import { namedOutcomes, coversNames, namedVerdict, breaksNamed } from './outcomes.mjs';
 import { relinkText, RELINKED, AGREED_RELINKED } from './relink.mjs';
 import { textOf, leaves, sameText, rebase } from './rebase.mjs';
+import { doorHold, withinHold, partsText } from './within.mjs';
 
 const OPEN_BATCH = new Set(['open', 'reported', 'back']);
 // what frees a card that stopped twice on the same thing
@@ -1271,6 +1272,14 @@ export class Board {
       for (const p of this.prunedBy(card)) out.push({ kind: 'pruned', pruning: p, on: this.prunedOnText(p) });
       for (const ch of this.readingAgain(card)) out.push({ kind: 'readagain', change: ch });
       if (card.sent) out.push({ kind: 'sent', of: card });
+      // work taken in goes out only under an agreed requirement, and only as far as the decision model reads it within that requirement
+      // a requirement behind it that changed since agreed, is stale or pruned holds it under its own name instead
+      if (card.accepted && !out.some((x) => ['requirement', 'stale', 'pruned', 'readagain'].includes(x.kind))) {
+        const door = doorHold(this, card);
+        const read = door ? null : withinHold(this, card);
+        if (door) out.push({ kind: 'unbacked', why: door });
+        else if (read) out.push(read);
+      }
     }
     if (this.waitsForRelease(card)) out.push({ kind: 'release', card });
     // a card ruled to land with its batch waits in Ready for that batch to land: a new batch for it would leave the old batch's commit to be taken out
@@ -2717,6 +2726,8 @@ export function blockerText(x) {
   if (x.kind === 'two') return `the pull requests of ${x.batches.map((y) => `B${y.no}`).join(' and ')} (a batch stands on one)`;
   if (x.kind === 'sent') return `another board (sent there; minions send --back ${x.of.no})`;
   if (x.kind === 'stopped') return stoppedText(x.hold);
+  if (x.kind === 'unbacked') return x.why.kind === 'unagreed' ? `${x.why.changes.map((ch) => `C${ch.no}`).join(' ')}, waiting for the owner's yes` : 'no agreed requirement behind it';
+  if (x.kind === 'beyond') return `the decision model, which reads it beyond its requirement: ${partsText(x)}`;
   return `Q${x.question.no}`;
 }
 
@@ -3780,7 +3791,7 @@ const HANDLERS = {
   },
   sift(b, e) {
     if (e.on == null) return;
-    const s = { task: e.task ?? null, on: e.on, finding: e.finding ?? null, file: e.file ?? null, run: e.run ?? null, copy: e.copy ?? null, asked: e.asked ?? 0, answers: e.answers && typeof e.answers === 'object' ? e.answers : {}, tokens: Number.isFinite(e.tokens) ? e.tokens : null, secs: e.secs ?? null, failed: e.failed ?? null, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, ...(typeof e.step === 'string' ? { step: e.step } : {}), ...(e.refused ? { refused: e.refused } : {}), by: e.by, n: e.n, at: e.at };
+    const s = { task: e.task ?? null, on: e.on, finding: e.finding ?? null, file: e.file ?? null, run: e.run ?? null, copy: e.copy ?? null, asked: e.asked ?? 0, answers: e.answers && typeof e.answers === 'object' ? e.answers : {}, tokens: Number.isFinite(e.tokens) ? e.tokens : null, secs: e.secs ?? null, failed: e.failed ?? null, unclear: Array.isArray(e.unclear) && e.unclear.length ? e.unclear : null, ...(typeof e.step === 'string' ? { step: e.step } : {}), ...(e.refused ? { refused: e.refused } : {}), ...(typeof e.key === 'string' ? { key: e.key } : {}), ...(Array.isArray(e.reqs) ? { reqs: e.reqs } : {}), by: e.by, n: e.n, at: e.at };
     b.sifts.push(s);
     const list = b.siftIdx.get(e.on);
     if (list) list.push(s);

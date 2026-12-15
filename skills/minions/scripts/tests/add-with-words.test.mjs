@@ -16,7 +16,7 @@ const count = (e) => e.events().length;
 const column = (e, no) => e.json(['show', String(no)]).column;
 const since = (e, before) => e.events().slice(before);
 
-test('add with --words files the card and accepts it with those words in one step, as accept would; his words back a card with no requirement behind it', withEnv({}, (e) => {
+test('add with --words files the card and accepts it with those words in one step, as accept would; his words back no card with no requirement behind it, at add as at accept', withEnv({}, (e) => {
   tree(e);
   const before = count(e);
   const done = e.ok(['add', 'print the footer', '--from', '2', '--c', '[see] the footer prints', '--plain', 'A footer.', ...words]);
@@ -26,12 +26,16 @@ test('add with --words files the card and accepts it with those words in one ste
   assert.deepEqual(added.map((x) => [x.by, x.words]), [['owner', 'tak']], 'it carries his words');
   assert.equal(column(e, 4), 'ready');
 
-  e.ok(['add', 'round each line', '--c', '[see] each line rounds', '--plain', 'Lines round.', ...words]);
-  assert.equal(column(e, 5), 'ready');
+  const refusedAt = count(e);
+  const refused = e.run(['add', 'round each line', '--c', '[see] each line rounds', '--plain', 'Lines round.', ...words]);
+  assert.equal(refused.code, 1);
+  assert.match(refused.all, /a task with no agreed requirement behind it is taken in by nobody, the owner's words included: .*; nothing is recorded/);
+  assert.equal(count(e), refusedAt, 'what accept would refuse is refused at add, with nothing recorded');
 
   e.ok(['add', 'round each total', '--c', '[see] each total rounds', '--plain', 'Totals round.']);
-  assert.equal(column(e, 6), 'ideas', 'filed without his words, nothing backs it');
-  assert.match(e.ok(['accept', '6', ...words]), /^accepted 6: ready/m, 'his words at accept back it');
+  assert.equal(column(e, 5), 'ideas', 'filed without his words, nothing backs it');
+  assert.match(e.run(['accept', '5', ...words]).all, /card 5 has no agreed requirement behind it/, 'his words at accept do not back it either');
+  assert.equal(column(e, 5), 'ideas');
 }));
 
 test('add with --words leaves an idea in Ideas whatever the words say, with a requirement behind it or none', withEnv({}, (e) => {

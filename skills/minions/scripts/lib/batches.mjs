@@ -38,6 +38,8 @@ import { descriptionFile, guardedDescription, fileTouched, fileMerged, descripti
 import { Refusal, UsageError, LockHeld, dirLock, slug, cut, cutTail, short, secs, realpath, ensureDir, plural, randomBase36, quote, samePath, hasWords, pidAlive, readJson, writeJson } from './util.mjs';
 import { checkMissing } from './input.mjs';
 import { siftFindings, readFiled } from './sift.mjs';
+import { unbackedText, mendLines } from './door.mjs';
+import { doorHold, needsReading, checkWithin, withinText, withinMend } from './within.mjs';
 import { branchName, workName, tellsOfBoard, servesOf, servesBatch, landingMessage, rebasedPairs, oldSubjectCards } from './traces.mjs';
 import { checkReport, servedRecord } from './served.mjs';
 import { worksInOwnFolder } from './ownfolder.mjs';
@@ -151,7 +153,29 @@ function cardsNos(cards) {
   return cards.map((c) => c.no).join(' ');
 }
 
+// a card that goes out stands under an agreed requirement, and the decision model, when it is on, reads it within that requirement; a card it has no
+// answer on for its texts as they stand is read now, and one it reads beyond, or gives no answer on, stays in Ready with why
+function heldRefusal(ctx, card, hold) {
+  const b = ctx.board();
+  const read = hold.kind === 'beyond' || hold.kind === 'unread';
+  const text = read ? withinText(b, card, hold) : `${unbackedText(b, card, hold.why)}; the owner's words alone take no card there`;
+  const lines = read ? withinMend(ctx, card, hold) : mendLines(ctx, card, hold.why);
+  return Object.assign(new Refusal(`${text}: it stays in Ready; ${hold.asked ? "only the decision model's reading is recorded" : 'nothing is recorded'}`, `do: ${lines.join('\n')}`), { held: [card.id], unread: hold.kind === 'unread' });
+}
+
+function readAtDispatch(ctx, cards) {
+  for (const c of cards) {
+    const b = ctx.board();
+    const now = b.cards.get(c.id) ?? c;
+    if (b.column(now) !== 'ready' || now.carried || doorHold(b, now) || !needsReading(b, now)) continue;
+    const hold = checkWithin(ctx, now);
+    if (hold) throw heldRefusal(ctx, now, hold);
+  }
+}
+
 export function dispatch(ctx, cards, { worker, model, here, bring, force, carrier } = {}) {
+  readAtDispatch(ctx, cards);
+  cards = cards.map((c) => ctx.board().cards.get(c.id) ?? c);
   const b = ctx.board();
   carrier = carrierArg(ctx, carrier);
   if (here && bring) throw new Refusal('--here works in the target checkout and --bring in a checkout the worker brings: pick one', ctx.retry('', { drop: ['bring'] }));
@@ -171,6 +195,8 @@ export function dispatch(ctx, cards, { worker, model, here, bring, force, carrie
     if (col !== 'ready') throw new Refusal(`card ${c.no} is ${col}, not ready`, ctx.cmd(`show ${c.no}`));
     if (b.waitsForRelease(c)) throw new Refusal(`card ${c.no} waits for the release: a probe reads ${CHANGELOG}, and a batch may not edit that file`, ctx.cmd(`show ${c.no}`));
     const bl = b.dispatchBlockers(c);
+    const door = bl.find((x) => x.kind === 'unbacked' || x.kind === 'beyond');
+    if (door) throw heldRefusal(ctx, c, door);
     if (bl.length) throw new Refusal(`card ${c.no} is blocked by ${bl.map((x) => blockerText(x)).join(', ')}`, ctx.cmd(`show ${bl[0].card ? bl[0].card.no : bl[0].question ? 'Q' + bl[0].question.no : c.no}`));
     if (b.unshaped(c)) throw new Refusal(`card ${c.no} has no criterion and no probe: nobody could tell when it is done`, ctx.cmd(`edit ${c.no} --c "<criterion>"`));
   }
