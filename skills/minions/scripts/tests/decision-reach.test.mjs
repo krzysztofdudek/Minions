@@ -142,7 +142,7 @@ test('a batch records the rulings and defaults it was built under; an answer aga
   e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'second', '--c', 'works', '--area', 'b', '--from', '1', '--words', 'w']);
   e.ok(['add', 'third', '--c', 'works', '--area', 'c', '--from', '1', '--words', 'w']);
-  e.ok(['decide', 'workers keep the old names', '--scope', 'worker']);
+  e.ok(['decide', 'card 1 keeps the old names', '--scope', 'worker']);
   e.ok(['ask', 'which colour?', ...parts({ meanwhile: 'gold' }), '--card', '1']);
   e.ok(['ask', 'about the third?', ...parts({ meanwhile: 'leave it' }), '--card', '3']);
   const w1 = wtOf(e.ok(['dispatch', '1']));
@@ -372,7 +372,7 @@ test('work sent back by an overturn is not taken again as it was: a new commit o
   setup(e);
   e.ok(['add', 'price on the bundle page', '--c', 'works', '--area', 'a', '--words', 'w']);
   e.ok(['add', 'price on the cart', '--c', 'works', '--area', 'b', '--words', 'w']);
-  e.ok(['decide', 'prices show the list price', '--scope', 'worker', '--by', 'lead']);
+  e.ok(['decide', 'cards 1 and 2 show the list price', '--scope', 'worker', '--by', 'lead']);
   const w1 = wtOf(e.ok(['dispatch', '1']));
   const w2 = wtOf(e.ok(['dispatch', '2']));
   commitFile(w1, 'a.txt', 'list\n', '1: list price');
@@ -391,6 +391,32 @@ test('work sent back by an overturn is not taken again as it was: a new commit o
   const input = JSON.stringify({ cards: { 2: 'done' }, ruling: 'the cart shows no price of its own: it takes the one the bundle page gives' });
   assert.match(e.ok(['report', 'B2', '-'], { cwd: w2, input }), /B2 reported/);
   assert.match(e.events().filter((x) => x.do === 'batch.report').at(-1).ruling, /takes the one the bundle page gives/);
+}));
+
+test('an overturn of a rule on the whole board holds only the batches whose cards its words name; a rule on one card holds its own batch', withEnv({}, (e) => {
+  setup(e);
+  e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
+  e.ok(['add', 'second', '--c', 'works', '--area', 'b', '--words', 'w']);
+  e.ok(['add', 'third', '--c', 'works', '--area', 'c', '--words', 'w']);
+  e.ok(['decide', 'workers keep the old names', '--scope', 'worker']);
+  e.ok(['decide', 'area b keeps the old names', '--scope', 'worker']);
+  e.ok(['decide', 'the third keeps its old name', '--scope', 'card:3']);
+  e.ok(['dispatch', '1']);
+  e.ok(['dispatch', '2']);
+  e.ok(['dispatch', '3']);
+  const st = e.json(['board']);
+  assert.equal(st.rules.find((d) => d.label === 'D1').holds, 0, 'D1 names none of the cards of B1, B2 or B3');
+  assert.equal(st.rules.find((d) => d.label === 'D2').holds, 1, 'D2 names area b, so only B2');
+  assert.equal(st.rules.find((d) => d.label === 'D3').holds, 1, 'D3 is scoped to card 3, so B3');
+  const over = e.ok(['overturn', 'D1', 'workers use the new names', '--words', 'new names']);
+  assert.doesNotMatch(over, /B1 \(cards 1\)/);
+  assert.equal(e.json(['show', 'B1']).state, 'open');
+  assert.deepEqual(e.events().filter((x) => x.do === 'batch.fail'), []);
+  assert.match(e.ok(['overturn', 'D2', 'area b uses the new names', '--words', 'new names']), /^B2 \(cards 2\) was built under it: held, back to its worker$/m);
+  assert.match(e.ok(['overturn', 'D3', 'card 3 uses the new name', '--words', 'new name']), /^B3 \(cards 3\) was built under it: held, back to its worker$/m);
+  assert.equal(e.json(['show', 'B2']).state, 'back');
+  assert.equal(e.json(['show', 'B3']).state, 'back');
+  assert.equal(e.json(['show', 'B1']).state, 'open');
 }));
 
 test('a new ruling prints the rulings in force that overlap its scope', withEnv({ git: false }, (e) => {
