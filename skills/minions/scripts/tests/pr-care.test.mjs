@@ -269,6 +269,10 @@ test('a card filed from a remark on a pull request is a finding, whoever files i
   e.ok(['add', 'the footer says page', '--plain', 'The footer reads wrong for readers.', '--c', '[run] green', '--area', 'pages', '--from', 'B1', '--remark', r2]);
   assert.deepEqual(e.json(['list', 'findings']).findings.map((c) => c.no), [2, 3], 'a remark\'s card is a finding, filed by the worker or by the session');
   assert.deepEqual([2, 3].map((n) => e.json(['show', String(n)]).column), ['ideas', 'ideas']);
+  assert.match(e.ok(['next']), /^\d+\. 2 cards in Ideas wait for the word of the session that leads the board or the owner's: 2 3 → minions accept 2 --note "…"$/m, 'next names them for the session');
+  assert.match(e.ok(['show', '2']), /^held by: the session that leads the board, or a rule of the owner's with from:remark, which lets in what a person asked on a pull request$/m);
+  assert.deepEqual(e.json(['owner']).waiting.filter((w) => w.kind === 'idea').map((w) => w.label), ['2', '3'], 'and the owner\'s list holds them, not the list read at the release');
+  assert.match(e.ok(['owner']), /^\d+\. 2 .*\n {3}.*The heading reads wrong for readers\.$/m);
   const byWorker = e.run(['accept', '2', '--note', 'the reviewer asked for it'], { env: { MINIONS_BY: 'w1' } });
   assert.equal(byWorker.code, 1, byWorker.all);
   assert.equal(e.json(['show', '2']).column, 'ideas');

@@ -1164,7 +1164,8 @@ function broughtByChange(b) {
 
 function ownerIdeas(b) {
   const brought = broughtByChange(b);
-  return b.cardsIn('ideas').filter((c) => c.plain && !c.finding && !brought.has(c.id) && !b.aboutCommissioned(c) && (!isProposal(c) || b.proposalAsks(c).length));
+  // a card from a remark on a pull request is a finding that waits on him or the session that leads the board, not on the list read at the release
+  return b.cardsIn('ideas').filter((c) => c.plain && !brought.has(c.id) && (c.finding ? !!c.remark : !b.aboutCommissioned(c) && (!isProposal(c) || b.proposalAsks(c).length)));
 }
 
 const DAY_LABEL = "the lead's intake of the last day";
@@ -1360,7 +1361,7 @@ function ownerWaits(ctx) {
   for (const c of ownerIdeas(b)) {
     const refused = doorOn(b) && !!unbacked(b, c, { words: true });
     const say = ideaSay(`${c.no}`, isProposal(c), !refused);
-    tell(b, acc, { told: refused ? unbackedIdeaTold(b, c, say) : ideaTold(b, c, isProposal(c) ? b.proposalAsks(c) : null, say), kind: 'idea', item: `${c.no}`, label: `${c.no}`, name: `${c.no}`, say, title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `${c.no} · ${isProposal(c) ? `proposal, since ${b.proposalAsks(c).map((x) => x.text).join(', and ')}` : 'idea'} · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, asks: isProposal(c) ? b.proposalAsks(c).map((x) => x.text) : undefined, cmd: refused ? `${ctx.m} drop ${c.no} --why "…" --words "…"` : `${ctx.m} accept ${c.no} --words "…"`, partLines: refused ? [] : [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`] });
+    tell(b, acc, { told: refused ? unbackedIdeaTold(b, c, say) : ideaTold(b, c, isProposal(c) ? b.proposalAsks(c) : null, say), kind: 'idea', item: `${c.no}`, label: `${c.no}`, name: `${c.no}`, say, title: c.title, why: c.why ?? null, default: null, options: [], since: c.at, holds: 0, exhibits: [], ref: c.id, cards: [c.no], by: null, card: c.no, plains: { [c.no]: c.plain }, line: `${c.no} · ${isProposal(c) ? `proposal, since ${b.proposalAsks(c).map((x) => x.text).join(', and ')}` : c.remark ? 'asked on a pull request' : 'idea'} · ${c.title}: ${c.plain.replace(/[.!?]+$/, '')}`, asks: isProposal(c) ? b.proposalAsks(c).map((x) => x.text) : undefined, cmd: refused ? `${ctx.m} drop ${c.no} --why "…" --words "…"` : `${ctx.m} accept ${c.no} --words "…"`, partLines: refused ? [] : [`or put it away: ${ctx.m} drop ${c.no} --why "…" --words "…"`] });
   }
   items.sort((x, y) => !!y.hard - !!x.hard || y.holds - x.holds || OWNER_KIND_ORDER[x.kind] - OWNER_KIND_ORDER[y.kind] || Date.parse(x.since) - Date.parse(y.since));
   const out = { m: ctx.m, items, withheld };
