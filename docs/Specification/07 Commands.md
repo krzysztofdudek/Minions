@@ -718,6 +718,7 @@ Every finding names what it breaks and quotes it, or says it breaks nothing writ
 - `"breaks": {"card": <n>, "quote": "…"}`: a criterion of an accepted card; `"criterion": <k>` names which one, and without it the tool finds the criterion that holds the quote.
 - `"breaks": {"requirement": <n>, "quote": "…"}`: a requirement that is not dropped; the quote is in its title, its line for the owner, a criterion or its document.
 - `"breaks": {"owner": "D<n>" or "Q<n>", "quote": "…"}`: the owner's words in a decision that rests on them (its words or its rule), or in his answer to a question.
+- `"breaks": {"test": "<name>"}`: a test the change broke, by its name; it carries no quote, and `show` gives `breaks the test "<name>"`.
 - `"beyond": true`: it breaks nothing written.
 - `"argues": {…}`, in the same three forms as `breaks`, in its place: it says what is written there is wrong.
 
@@ -744,10 +745,13 @@ The tool computes it:
    A passing probe turns it into an ordinary finding and the answer says so.
 2. A finding with `blocks: true` and no probe is confirmed only when the scope is one batch that holds a critical card or replaces a probe of its own card (6.4).
    Elsewhere it becomes an ordinary finding and the answer says so.
-3. Batch scope: confirmed findings → verdict `changes`: the batch goes back to its worker, the probes attach to the card in `about` (the first card of the batch when none is named), and the worker's brief lists the findings.
+3. In a batch scope a finding with `blocks: true` sends the batch back only for what the batch owes: an unmet criterion of a card in the batch, an unmet criterion of an agreed requirement the batch stands under (on any line above its cards, or one a defect of the batch breaks; a requirement named with its quote counts when the quote is in one of its criteria), a test the change broke, or a boundary of the owner's in force.
+   A blocking finding that names anything else (the owner's words that are no boundary, a card outside the batch, a requirement that is not agreed or that the batch does not touch) is refused before any probe runs, and records nothing: `finding 1 ("…") sends the batch back for card 5, which this batch does not owe: a change is asked only for …; nothing is recorded`, with `do: give it "blocks": false, then …`.
+   Given `blocks: false`, it is the reviewer's remark: a card filed by the reviewer, `from` the review, that waits in Ideas as every finding does, unless a rule of the owner's words whose `--accepts` selects it lets it into Ready (`from:review` selects every reviewer's remark, 6.2). It does not send the batch back.
+4. Batch scope: confirmed findings → verdict `changes`: the batch goes back to its worker, the probes attach to the card in `about` (the first card of the batch when none is named), and the worker's brief lists the findings.
    No confirmed finding → `approve`: the answer starts `V2 approve: B3`, and the batch lands if `land.auto` is on.
    When the landing is refused, the verdict still stands and exits 0: the answer says why, as `report` does (`B3 approved, not landed: …`, then `next: …`).
-4. Debt scope: verdict `findings`.
+5. Debt scope: verdict `findings`.
    Nothing goes back.
    The covered batches leave the debt.
 5. Every finding that is not a confirmed blocker of a batch and adds to no card becomes a card, and that card is a finding (6.2): it waits in `ideas` on the list the owner reads at the release, with no release or engine tag, and no rule, intake, decision or lead call lets it in.

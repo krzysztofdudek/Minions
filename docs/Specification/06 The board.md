@@ -276,10 +276,14 @@ A card of kind `idea` is never accepted at `card.add`: it waits in `ideas` whate
    So a defect found in the fix of a defect waits in `ideas`, however well it is shown: work the owner did not ask for makes no more work by itself.
    A red run of a configured check or of a probe on the target is exempt, because that is the owner's own guard failing.
    A defect that nobody could show with a failing command waits in `ideas` like any other proposal: a reviewer or a worker can always find one more thing, and only the owner decides whether it is worked;
-3. a decision in force has an `accepts` selector that matches it (selectors: `kind:<k>`, `area:<a>`, `tag:<t>`, `by:<name or prefix*>`, `class:<c>`, `ref:<system>` (a card that carries a reference of that system, 6.7; `ref:<system>:<key>` names one), `from:remark` (a card filed from a remark on a pull request, 7.7.1 item 12), joined by spaces meaning "and");
+3. a decision in force has an `accepts` selector that matches it (selectors: `kind:<k>`, `area:<a>`, `tag:<t>`, `by:<name or prefix*>`, `class:<c>`, `ref:<system>` (a card that carries a reference of that system, 6.7; `ref:<system>:<key>` names one), `from:remark` (a card filed from a remark on a pull request, 7.7.1 item 12), `from:review` (a card filed from a review's verdict: a reviewer's remark, 7.6), joined by spaces meaning "and");
 4. intake is `open` and its kind is not `idea` or `requirement`.
 
 Otherwise it waits in `ideas`.
+
+A defect the session that leads the board files with `add --kind defect --under <requirement>.<n>`, under a criterion of a requirement the owner agreed, is accepted at `card.add` with no words of his, unless intake is `closed`: his agreement of the requirement is the authority, and the card stands under that criterion as one `accept --under` puts there.
+The event carries `under`, and the replay takes the card in only while that requirement is agreed and holds that criterion.
+The same defect filed by any agent of the board is a finding and waits like any other, and one filed under a requirement that is not agreed, that is put away or that is on its way waits in `ideas`; the answer says why (`7 breaks criterion 1 of requirement 3, and waits in Ideas: requirement 3 is proposed, not agreed`).
 
 A **finding** is a card an agent files beside the work it was given: every card a worker or a reviewer files (a `found` entry of a report, 7.5; a finding of a verdict, 7.6, a blocker of a debt review included; an `add` in its own name), and a defect any other agent files (a lead call, the engine, a session beside the board).
 A worker or a reviewer is known by its checkout, its environment or its name: a batch's worker, a review's reviewer, or a name of the board's own form (`w<n>`, `B<n>`, `r<n>`, `V<n>`), whose batch or review may be over.
