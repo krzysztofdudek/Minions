@@ -2041,8 +2041,32 @@ export class Board {
     return [...this.batches.values()].filter((x) => x.built && (x.built.decisions.includes(id) || x.built.defaults.includes(id)));
   }
 
+  // builtUnder lists every board-wide rule for every batch, so an overturn of such a rule holds on the words of the rule, never on that list alone
+  reachedUnder(id) {
+    const built = this.builtUnder(id);
+    const d = this.decisions.get(id);
+    if (!d || this.decisionReach(d).filters.length) return built;
+    const words = nameWords(d.text);
+    return built.filter((x) => this.cardsOf(x.active.length ? x.active : x.cards).some((c) => [...this.namesOf(c)].some((n) => mentionedIn(words, n))));
+  }
+
+  namesOf(card) {
+    return this.m(`names:${card.id}`, () => {
+      const out = new Set();
+      for (const id of this.lineage(card)) {
+        const c = this.cards.get(id);
+        if (!c) continue;
+        out.add(String(c.no));
+        const segments = (c.area ?? '').split('/').filter(Boolean);
+        for (let i = 1; i <= segments.length; i++) out.add(nameWords(segments.slice(0, i).join('/')));
+        for (const t of c.tags ?? []) for (const x of [t, ...this.tagAncestors(t)]) out.add(nameWords(x));
+      }
+      return out;
+    });
+  }
+
   heldIfEnded(id) {
-    return this.builtUnder(id).filter((x) => x.state === 'open' || x.state === 'reported');
+    return this.reachedUnder(id).filter((x) => x.state === 'open' || x.state === 'reported');
   }
 
   decisionsFor(role, cards, at) {
@@ -2771,6 +2795,8 @@ const CLAUSE = /\s*[,;:–—]\s*|\.\s+|\s+-\s+/;
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const sayingRe = (s, flags) => new RegExp(`(?<!\\p{L})${escapeRe(s)}(?!\\p{L})`, flags);
 const withoutSaid = (s, said) => (said ? s.replace(sayingRe(said, 'giu'), ' ') : s);
+const nameWords = (s) => String(s ?? '').toLowerCase().replace(/[:_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+const mentionedIn = (words, name) => (/^\d+$/.test(name) ? new RegExp(`(?<![\\p{L}\\d.])${name}(?![\\p{L}\\d]|\\.\\d)`, 'u') : sayingRe(name, 'iu')).test(words);
 
 // one clause in another language may hold the change he asks for
 function addsNothing(rest, said, others) {
