@@ -100,7 +100,7 @@ export function cmdInit(ctx) {
   const cfg = b.config;
   ctx.out(`record at ${rec} (${shared ? 'shared' : 'local'}) · loop ${loop}`);
   ctx.out(`goal: ${cut(goal, 120)}`);
-  ctx.out('this board traces its work from now: no task or idea enters Ready without an agreed requirement behind it, and it has no requirement tree yet');
+  ctx.out(`this board traces its work from now: no task or idea enters Ready without an agreed requirement behind it, and it has no requirement tree yet; a board that builds no product is taken out of tracing with ${ctx.cmd('trace out --words "<his exact words>"')}`);
   ctx.out(`target ${target ?? 'none'}${top ? '' : ' (for named repositories: this folder is in none)'} · intake ${cfg.get('intake')} · mode ${cfg.get('mode')} (routine ${cfg.get('review.routine')}, standard ${cfg.get('review.standard')}, critical ${cfg.get('review.critical')})`);
   const checkList = cfg.checks().map((c) => `${c.name} (${whenText(cfg.gateWhen(c.name))})`).join(', ') || 'none';
   ctx.out(`checks ${checkList} · land.auto ${cfg.get('land.auto')} · rounds ${cfg.get('rounds')} · attempts ${cfg.get('attempts')} · wip ${cfg.get('wip')}`);
@@ -1744,7 +1744,7 @@ function sortAtDoor(ctx, cards, { under = null, words = false } = {}) {
   const ok = [];
   const held = [];
   for (const c of cards) {
-    const why = c.kind === 'requirement' ? null : unbacked(b, asUnder(c, under), { words });
+    const why = c.kind === 'requirement' ? null : unbacked(b, asUnder(c, under), { words, commission: true });
     if (why) held.push({ card: c, why });
     else ok.push(c);
   }

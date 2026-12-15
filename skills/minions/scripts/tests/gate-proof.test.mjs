@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, probeScript, commitFile, wtOf, parts, codeOf } from './helpers.mjs';
+import { withEnv, script, probeScript, commitFile, wtOf, parts, codeOf, beforeTracing } from './helpers.mjs';
 
 // a suite that writes a JUnit report: each line of results.txt in the folder it runs in is a test and its outcome
 function suite(e) {
@@ -148,15 +148,6 @@ test("a card's named test passing in a run where another test failed closes its 
 }));
 
 // a tree: the shop on top, and the invoices under it
-// a record written before tracing began: the tracing record of its init is taken out
-function beforeTracing(e) {
-  const dir = path.join(e.dir, '.minions', 'events');
-  for (const name of fs.readdirSync(dir)) {
-    const file = path.join(dir, name);
-    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').split('\n').filter((line) => !line.includes('"do":"trace"')).join('\n'));
-  }
-}
-
 function tree(e) {
   e.ok(['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.', '--words', 'agreed']);
   const top = e.json(['list', 'cards']).cards.at(-1).no;

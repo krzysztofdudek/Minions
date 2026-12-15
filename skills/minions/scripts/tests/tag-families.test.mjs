@@ -68,21 +68,23 @@ test('tag:release:0.3.0 works as a scope, an accepts selector, an end, a hold, a
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'a', '--c', '[see] ok', '--tag', TAG, '--words', 'w']);
   e.ok(['add', 'other', '--c', '[see] ok', '--words', 'w']);
+  e.ok(['add', 'the release ships', '--kind', 'requirement', '--plain', 'The release ships.', '--words', 'w']);
+  e.ok(['add', 'the release is out', '--kind', 'requirement', '--from', '3', '--plain', 'The release is out.', '--c', '[see] the release is out', '--words', 'w']);
 
   assert.match(e.ok(['decide', 'keep it small', '--scope', 'tag:Release:0.3.0']), /^D1 recorded: reaches every brief holding tag release:0\.3\.0 or a tag under it$/m);
   assert.deepEqual(decision(e, 'D1').scope, [`tag:${TAG}`]);
 
   e.ok(['decide', 'ideas of this release start', '--scope', 'once', '--accepts', 'tag:Release:0.3.0', '--words', 'w']);
-  e.ok(['add', '--plain', PLAIN, 'let in', '--c', '[see] ok', '--tag', TAG]);
-  assert.equal(column(e, 3), 'ready');
+  e.ok(['add', '--plain', PLAIN, 'let in', '--c', '[see] ok', '--tag', TAG, '--from', '4']);
+  assert.equal(column(e, 5), 'ready');
 
   for (const until of ['tag:Release:0.3.0', 'release:0.3.0']) e.ok(['decide', `until ${until}`, '--scope', 'worker', '--until', until, '--words', 'w']);
   assert.deepEqual([decision(e, 'D3').until, decision(e, 'D4').until], [`tag:${TAG}`, `tag:${TAG}`]);
 
-  assert.match(e.ok(['ask', 'Should the release wait?', ...parts({ blocks: 'tag:release:0.3.0' })]), /^Q1 asked to the owner: holds cards 1 3$/m);
+  assert.match(e.ok(['ask', 'Should the release wait?', ...parts({ blocks: 'tag:release:0.3.0' })]), /^Q1 asked to the owner: holds cards 1 5$/m);
   assert.match(e.ok(['ask', 'Should the ticket wait?', ...parts({ blocks: 'release:0.3.0' })]), /holds release:0\.3\.0 \(no card yet\)/);
 
-  for (const tag of ['tag:release:0.3.0', TAG]) assert.deepEqual(e.json(['list', 'cards', '--tag', tag]).cards.map((c) => c.no), [1, 3]);
+  for (const tag of ['tag:release:0.3.0', TAG]) assert.deepEqual(e.json(['list', 'cards', '--tag', tag]).cards.map((c) => c.no), [1, 5]);
 
   e.ok(['tag', 'tag:release:0.3.0', '--c', '[owner] ships well', '--words', 'w']);
   assert.match(e.ok(['tick', 'tag:release:0.3.0', '--words', 'it ships well']), /^ticked tag release:0\.3\.0$/m);

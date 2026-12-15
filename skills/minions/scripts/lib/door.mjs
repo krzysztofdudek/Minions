@@ -59,16 +59,20 @@ function bringsFirstCriteria(b, card, r) {
 // a defect names what it breaks or where it came from: a criterion given at accept or in a finding, a test or probe the tool saw red, or the card that caused it
 const namesWhat = (card) => !!(card.breaks || card.redTest || card.probes?.length || card.caused_by?.length);
 
+// what is missing from work the owner commissioned, or a defect in landed work: his commission backs it when the console takes it in, as the lead's intake
+const commissionBacks = (b, card) => card.kind !== 'idea' && (b.cardsOf(card.caused_by ?? []).some((c) => c.accepted && c.mark !== 'dropped') || (card.kind === 'defect' && b.landedIn(card.repo ?? null)));
+
 // Why a card has no agreed requirement behind it, or null when it has one or needs none: the owner's words that file or accept it back it, so does an
 // agreed requirement it stands under, and a defect is backed by what it names. kind: argues (it says a text is wrong), unagreed (its change waits for
-// his yes), none (nothing that can back work stands above it).
-export function unbacked(b, card, { words = false, light = false } = {}) {
+// his yes), none (nothing that can back work stands above it). commission: the owner's commission of the work it is missing from backs it too.
+export function unbacked(b, card, { words = false, light = false, commission = false } = {}) {
   if (card.kind === 'requirement' || exempt(card)) return null;
   if (words || card.accepted?.rule === 'owner') return null;
   if (card.kind === 'defect' && namesWhat(card)) return null;
   if (card.argues) return { kind: 'argues' };
   const open = unagreedChanges(b, card);
   if (open.length) return { kind: 'unagreed', changes: open, reqs: nearestRequirements(b, card) };
+  if (commission && commissionBacks(b, card)) return null;
   const reqs = nearestRequirements(b, card);
   const backs = reqs.filter((r) => (light ? standsLight(b, r) : !unprovable(b, r, { laid: bringsFirstCriteria(b, card, r) })));
   return backs.length ? null : { kind: 'none', reqs };
@@ -155,7 +159,7 @@ export function traceLine(ctx) {
     const top = t.req ? b.cards.get(t.req) : null;
     const under = top ? ` under requirement ${top.no}` : '';
     const agree = top ? ctx.cmd('accept <requirement> --note "…"') : `his words accept it: ${ctx.cmd('accept <requirement> --words "<his exact words>"')}`;
-    return `this board traces its work since the owner started it on ${String(t.at).slice(0, 10)}, and its tree has no branch yet: write${under} what the product already does (${ctx.cmd(`add "<what it does>" --kind requirement${top ? ` --from ${top.no}` : ''} --c "<criterion>" --plain "…"`)}, then ${agree}), and put each card under one (${ctx.cmd('home <card> <requirement>')})`;
+    return `this board traces its work since the owner started it on ${String(t.at).slice(0, 10)}, and its tree has no branch yet: write${under} what the product already does (${ctx.cmd(`add "<what it does>" --kind requirement${top ? ` --from ${top.no}` : ''} --c "<criterion>" --plain "…"`)}, then ${agree}), and put each card under one (${ctx.cmd('home <card> <requirement>')}); a board that builds no product is taken out of tracing with ${ctx.cmd('trace out --words "<his exact words>"')}`;
   }
   return null;
 }

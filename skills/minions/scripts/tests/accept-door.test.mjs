@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv, script } from './helpers.mjs';
+import { withEnv, script, beforeTracing } from './helpers.mjs';
 import { unbacked, unbackedText } from '../lib/door.mjs';
 import { fold } from '../lib/state.mjs';
 import { Ctx } from '../lib/context.mjs';
@@ -215,6 +215,25 @@ test('a board traces from init: it asks no first question, holds a card with no 
   e.ok(['add', 'another till', '--c', '[see] a till', '--plain', 'Kasa druga.']);
   e.ok(['accept', '3']);
   assert.equal(column(e, 3), 'ready', 'a board he took out stays out');
+}));
+
+test('his start agrees a top requirement from the goal in a branch set to decide, and from then the door holds the board\'s work', withEnv({}, (e) => {
+  e.ok(['init', 'a shop that sells', ...words]);
+  beforeTracing(e);
+  owner(e, ['add', 'a till', '--c', '[see] a till', '--plain', 'Kasa.']);
+  const started = owner(e, ['trace', 'start']);
+  assert.match(started, /^this board traces its work from now: requirement 2 \(a shop that sells\) is the top of its tree, agreed by his words, and its branch is set to decide/m);
+  assert.equal(e.json(['show', '2']).column, 'agreed');
+  assert.match(e.ok(['branch', '2']), /decide/);
+  assert.match(e.ok(['next']), /^this board traces its work since the owner started it on \d{4}-\d{2}-\d{2}, and its tree has no branch yet: write under requirement 2 what the product already does/m);
+  assert.equal(column(e, 1), 'ready', 'a card taken in before stays where it is');
+  e.ok(['add', 'a second till', '--c', '[see] a till', '--plain', 'Kasa druga.']);
+  assert.equal(column(e, 3), 'ideas', 'from his start, a card with no agreed requirement behind it waits in Ideas');
+  e.ok(['add', 'the till takes cash', '--kind', 'requirement', '--from', '2', '--plain', 'Kasa przyjmuje gotówkę.', '--c', '[see] cash is taken']);
+  assert.match(e.ok(['accept', '4', '--note', 'written from what the product does']), /^accepted 4: agreed/m);
+  e.ok(['home', '3', '4']);
+  assert.match(owner(e, ['accept', '3']), /^accepted 3: ready/m);
+  assert.equal(e.json(['trace']).state, 'on');
 }));
 
 test('a board that traces from init refuses his trace start, since it traces already; its tree grows from the requirements he agrees, and a card goes under one of them', withEnv({}, (e) => {

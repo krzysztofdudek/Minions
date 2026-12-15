@@ -689,6 +689,15 @@ export function trackEvents(repo, recordDir) {
   git(repo, 'add', '--', rec);
 }
 
+// a record written before tracing began: the tracing record of its init is taken out, so the board starts with no tree and no answer
+export function beforeTracing(e) {
+  const dir = path.join(e.dir, '.minions', 'events');
+  for (const name of fs.readdirSync(dir)) {
+    const file = path.join(dir, name);
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').split('\n').filter((line) => !line.includes('"do":"trace"')).join('\n'));
+  }
+}
+
 export function parts({ meanwhile, blocks, options, context = 'The work needs this settled to go on.', because = 'it keeps the work simple' } = {}) {
   const choices = options ?? [meanwhile ?? 'go on as planned', meanwhile === 'change course' ? 'go on as planned' : 'change course'];
   const flags = ['--context', context];

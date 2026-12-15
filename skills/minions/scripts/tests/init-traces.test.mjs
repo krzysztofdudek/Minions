@@ -22,7 +22,9 @@ function writeBeforeTracing(dir) {
 }
 
 test('a fresh board traces from init with no question asked: a card with no words and no agreed requirement behind it waits in Ideas until his words take it in', withEnv({}, (e) => {
-  e.ok(['init', 'a shop that sells', ...words]);
+  const started = e.ok(['init', 'a shop that sells', ...words]);
+  assert.match(started, /a board that builds no product is taken out of tracing with .* trace out --words "<his exact words>"/);
+  assert.match(e.ok(['next']), /a board that builds no product is taken out of tracing with .* trace out --words "<his exact words>"/);
   assert.equal(e.json(['trace']).state, 'on');
   assert.equal(e.json(['trace']).from, 'owner');
   e.ok(['add', 'a till', '--c', '[see] a till', '--plain', 'Kasa.']);
