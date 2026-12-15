@@ -351,6 +351,31 @@ test('A test red then green in two concluded runs files no card; red in two runs
   assert.equal(testCards().length, 1, 'a later red run of the same test files nothing more');
 }));
 
+test('A first red result of a test that only a put-away defect names waits after a green run, and the defect stays put away', withEnv({}, async (e) => {
+  setup(e);
+  bareRemote(e);
+  const ci = fakeCi(e);
+  const TEST = 'hub restarts on a new plugin';
+  e.ok(['set', 'push.branch', 'next', '--words', 'push it on next']);
+  e.ok(['set', 'push.ci', 'node "{templates}/GitHub CI.mjs"', '--words', 'the CI of a push is read from GitHub']);
+  firstRed(e, ci.env, (c) => ci.red(c, 90, ['test (windows-latest)'], [TEST]));
+  await landCard(e, 'make it', ci.env);
+  ci.red(git(e.dir, 'rev-parse', 'HEAD'), 11, ['test (windows-latest)'], [TEST]);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /is red: filed card 2: CI fails on next: test \(windows-latest\)/);
+  e.ok(['defer', '2', '--why', 'the fault is gone: the last run is green', '--words', 'put it away']);
+
+  await landCard(e, 'make more', ci.env);
+  const green = git(e.dir, 'rev-parse', 'HEAD');
+  ci.run(green, 12, 'success', [PASSED_JOB('test (windows-latest)')]);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), new RegExp(`CI of ${green.slice(0, 7)} on origin/next is green`));
+
+  await landCard(e, 'make third', ci.env);
+  ci.red(git(e.dir, 'rev-parse', 'HEAD'), 13, ['test (windows-latest)'], [TEST]);
+  assert.match(e.ok(['_engine', '--once'], { env: ci.env }), /is red: no new card, as 1 test failed here for the first time/);
+  assert.equal(e.json(['show', '2']).column, 'parked');
+  assert.equal(e.json(['list', 'cards', '--all']).cards.filter((c) => /^CI fails/.test(c.title)).length, 1, 'the first red result after a green run files no card, and the put-away defect is not reopened');
+}));
+
 test('A red run of a test that an open card holds is recorded against that card after a green run, and files nothing', withEnv({}, async (e) => {
   setup(e);
   bareRemote(e);

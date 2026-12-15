@@ -2,7 +2,7 @@ import path from 'node:path';
 import { spawnSync } from './spawns.mjs';
 import { git, remoteGit, revParse, isAncestor, commitInfo } from './git.mjs';
 import { fileCards } from './cmd-board.mjs';
-import { sortRedTests, fileTestCards, checkCardNeeded, backingCards, unnamedLine, openTestCard } from './backing.mjs';
+import { sortRedTests, fileTestCards, checkCardNeeded, backingCards, unnamedLine, openTestCard, testBackers } from './backing.mjs';
 import { clockMs, realMs } from './clock.mjs';
 import { cut, short, plural, processCache } from './util.mjs';
 import { compareNos } from './ids.mjs';
@@ -285,13 +285,16 @@ function lastConcluded(b, repo, branch) {
 }
 
 // the failing entries that may file or attach a card: a test no open card holds that was not red in the concluded run before it waits for its next red run; a job that failed with no test named always may
-function dueFailures(b, repo, branch, failed) {
+function dueFailures(b, repo, branch, failed, reopened) {
   const before = lastConcluded(b, repo, branch);
   const redBefore = new Set(before?.state === 'red' ? before.tests ?? [] : []);
   const named = testsNamed(b, repo);
   const jobNamed = jobsNamed(b, repo);
   const cards = [...b.cards.values()].filter((c) => (c.repo ?? null) === (repo ?? null));
-  const held = (t) => !!openTestCard(b, t, repo) || cards.some((c) => !['done', 'dropped'].includes(b.column(c)) && named.get(c.id)?.has(t));
+  // a test a criterion names is held by the card that holds it, as fileTestCards attaches it; any other test by a defect that runDefect would take: open, or done, checking or parked with its fix missing
+  const held = (t) => (testBackers(b, t, { repo }).length
+    ? !!openTestCard(b, t, repo)
+    : cards.some((c) => named.get(c.id)?.has(t) && (!['done', 'dropped', 'parked', 'checking'].includes(b.column(c)) || (['done', 'checking', 'parked'].includes(b.column(c)) && reopened(c)))));
   const jobHeld = (j) => cards.some((c) => !['done', 'dropped', 'parked'].includes(b.column(c)) && jobNamed.get(c.id)?.has(jobKey(j)));
   const due = [];
   const waiting = new Set();
@@ -311,7 +314,7 @@ function dueFailures(b, repo, branch, failed) {
 // each failing test a criterion names gets a card of its own, standing under every criterion that names it; the run's own card holds the rest
 function fileDefect(ctx, repo, push, failed) {
   const b = ctx.board();
-  const { due, waiting } = dueFailures(b, repo, push.branch, failed);
+  const { due, waiting } = dueFailures(b, repo, push.branch, failed, (c) => repairMissing(c, ctx.repoDir(repo, { quiet: true }), push.commit));
   if (!due.length) return { card: null, again: false, tested: [], waiting };
   const all = [...new Set(due.flatMap((f) => f.tests))];
   const sorted = sortRedTests(b, all.map((name) => ({ name, outcome: 'failed' })), { repo });
