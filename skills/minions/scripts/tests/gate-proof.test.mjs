@@ -77,17 +77,17 @@ test('a record with re-prove marks from before loads clean, and the gate gives n
 
 // each row leaves one of the gate's former reasons on the board: the gate says ready and prints a line for it
 const FORMER = [
-  ['a requirement not delivered', (e) => {
+  ['the gate is ready with a requirement not delivered on the board, and prints a line for it', (e) => {
     e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[see] an invoice shows the tax', '--words', 'agreed']);
   }, /^not delivered, holding nothing: 1 requirement$/m],
-  ['entries not in the tree', (e) => {
+  ['the gate is ready with entries not in the tree on the board, and prints a line for it', (e) => {
     e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[see] an invoice shows the tax', '--words', 'agreed']);
     commitFile(e.dir, 'loose.txt', 'x\n', 'a file no requirement claims');
   }, /^not in the tree at [0-9a-f]{7}: .*[1-9]\d* files? no requirement claims/m],
-  ['a question that blocks no card', (e) => {
+  ['the gate is ready with a question that blocks no card on the board, and prints a line for it', (e) => {
     e.ok(['ask', 'which colour?', ...parts({ meanwhile: 'blue' })]);
   }, /^questions that block no card, holding nothing: Q1$/m],
-  ['work landed with no requirement behind it', (e) => {
+  ['the gate is ready with work landed with no requirement behind it on the board, and prints a line for it', (e) => {
     e.ok(['set', 'land.auto', 'false', '--words', 'w']);
     e.ok(['set', 'intake', 'open', '--words', 'w']);
     e.ok(['add', 'the footer', '--c', '[see] ok', '--plain', 'Every page has a footer.']);
@@ -105,8 +105,8 @@ const FORMER = [
   }, /^landed with no requirement behind it, holding nothing: 1 \(the footer\)$/m],
 ];
 
-for (const [what, make, line] of FORMER) {
-  test(`the gate is ready with ${what} on the board, and prints a line for it`, withEnv({}, (e) => {
+for (const [name, make, line] of FORMER) {
+  test(name, withEnv({}, (e) => {
     e.ok(['init', 'g', '--words', 'go']);
     make(e);
     const gate = e.run(['gate']);
