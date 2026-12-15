@@ -38,7 +38,7 @@ test('the next review takes a card finished with no batch, one whose batch was c
   e.ok(['cancel', 'B2', '--why', 'landed elsewhere']);
   e.ok(['done', '3', '--note', 'the fix landed elsewhere', '--by', 'w7']);
   for (const no of [1, 2, 3]) assert.equal(column(e, no), 'checking');
-  assert.match(e.ok(['next']), /nothing else moves and the debt holds 3 cards: review it so the board can finish/);
+  assert.doesNotMatch(e.ok(['next']), /review --debt/, 'a drained board offers no debt review: its debt waits for the release');
   assert.match(e.run(['review', '--debt', '--reviewer', 'w7']).err, /w7 worked a batch in scope or made a change it would judge, or finished a card in scope/);
   const out = e.ok(['review', '--debt']);
   assert.match(out, /^V2 open: the debt of 0 batches \(0 cards, 0 lines\) and 3 cards outside them that wait for a look · reviewer r2/m);

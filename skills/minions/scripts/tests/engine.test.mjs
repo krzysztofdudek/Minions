@@ -236,7 +236,7 @@ test('engine: debt over the threshold gets a debt review', withEnv({}, async (e)
   assert.match(e.ok(['health']), /debt: 0 cards/);
 }));
 
-test('engine: with nothing else to do, a debt under the threshold gets a debt review so the board can finish', withEnv({}, async (e) => {
+test('engine: with nothing else to do on a drained board, a debt under the threshold opens no debt review by itself: it waits for the release', withEnv({}, async (e) => {
   setup(e);
   e.ok(['set', 'runner.reviewer.cmd', runner(e, 'approve.mjs', APPROVE), '--words', 'use the script']);
   e.ok(['add', '--tag', 'feature:work', 'page', '--c', '[see] reads well', '--area', 'ui', '--words', 'w']);
@@ -248,12 +248,11 @@ test('engine: with nothing else to do, a debt under the threshold gets a debt re
   assert.doesNotMatch(tick(e), /opened on the debt/);
   await settle(e);
   assert.equal(e.json(['show', '2']).column, 'checking');
-  const t = tick(e);
-  assert.match(t, /V1 opened on the debt/);
+  assert.doesNotMatch(tick(e), /opened on the debt/);
   await settle(e);
   tick(e);
-  assert.equal(e.json(['show', '1']).column, 'done');
-  assert.equal(e.json(['show', '2']).column, 'done');
+  assert.equal(e.json(['show', '1']).column, 'checking');
+  assert.equal(e.json(['show', '2']).column, 'checking');
 }));
 
 const STUCK_LATER = `${HEAD}const once = path.join(process.env.MINIONS_ROOT, '..', 'stuck-' + label);
