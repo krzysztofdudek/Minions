@@ -520,7 +520,7 @@ The tags the tool sets itself, `blocker` (7.6) and `flaky` (7.5), need nobody's 
 - `before`: the batch does not land until a review of it has ended with no confirmed blocking finding, or every blocking finding had a probe and every probe now passes.
 - `checkpoint`: the batch lands at once and joins the **review debt**.
   A debt review (7.6) pays the debt.
-  It starts when the debt passes a threshold the owner set (`checkpoint.cards`, `checkpoint.lines`, 4), or, with none set, as on a fresh board, at the release: once no Ready card in the engine's tags can start, which is when the release's work is done and its gate asks for the review.
+  It starts when the debt passes a threshold the owner set (`checkpoint.cards`, `checkpoint.lines`, 4), or, with none set, as on a fresh board, at the release: once no Ready card in the engine's tags can start while a batch is open and every open batch waits on the owner or on the debt, or once a Ready card waits behind a card the debt holds; with no batch open it starts none, and the release's gate asks for the review.
   A card whose `[see]` criterion has waited longer than `checkpoint.look`, when it is set, starts one as well, whatever the count; until then `show` says it waits for `the review of the debt, which comes at the release`.
 - `none`: no review.
   A `[see]` criterion on such a card still needs a `card.see` or a review, so a landed batch that holds an unsatisfied `[see]` criterion is in the debt too.
