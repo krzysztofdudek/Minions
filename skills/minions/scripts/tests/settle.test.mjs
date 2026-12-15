@@ -122,6 +122,17 @@ test('a tag waits for the owner\'s tick only once its cards are done; written up
   assert.deepEqual(ticks(), []);
 }));
 
+test('a question on a card that would go out under two references that does not hold it leaves the card a move; one that holds it takes the move away', withEnv({}, (e) => {
+  setup(e);
+  const no = e.ok(['add', 'two references', '--c', '[see] ok', '--ref', 'jira:A-1', '--ref', 'jira:A-2', '--words', 'w']).match(/^(\d+)/m)[1];
+  const refs = () => moves(e).filter((x) => x.settle === 'refs');
+  assert.equal(refs().length, 1);
+  e.ok(['ask', 'Should the list show a logo?', ...parts(), '--card', no]);
+  assert.equal(refs().length, 1, 'the question is about something else');
+  e.ok(['ask', 'Which reference does it go out under?', ...parts({ blocks: no })]);
+  assert.equal(refs().length, 0);
+}));
+
 test("a tag's tick goes to the lead as one matter, whose command writes it up for the owner with --tag; once the question is written up it leaves the matters", withEnv({}, async (e) => {
   setup(e);
   e.ok(['tag', 'rel', '--title', 'Release 1', '--c', '[owner] it ships', '--words', 'track it']);
