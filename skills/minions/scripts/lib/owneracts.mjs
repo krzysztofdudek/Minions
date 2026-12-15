@@ -11,7 +11,6 @@ export const OWNER_ACTS = Object.freeze({
   promise: 'agreeing a change to what a requirement promises, and who may agree one in a branch',
   prune: 'putting a pruning in force',
   lift: 'lifting a pruning',
-  import: 'importing a Jarl loop',
   move: "moving another board's requirements and cards onto this one",
   rewrite: 'rewriting commits of a branch',
   owed: 'the table of what is owed outside',

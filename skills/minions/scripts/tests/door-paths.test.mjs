@@ -72,7 +72,7 @@ test('a card with no agreed requirement behind it is held at the hand-out, whoev
   assert.match(e.ok(['requirements']), new RegExp(`^worked with no requirement behind them: 2 cards \\(${held} ${working}\\)$`, 'm'), 'his words that took them in back neither');
 }));
 
-test('every way back brings a card to Ready, where it meets the blocker of a card with no agreed requirement behind it until a requirement backs it: consider --back, reopen, return, cancel, revert, a sync from an older tool, import jarl, take and requirements import; and the last backing is not taken back', withEnv({}, (e) => {
+test('every way back brings a card to Ready, where it meets the blocker of a card with no agreed requirement behind it until a requirement backs it: consider --back, reopen, return, cancel, revert, a sync from an older tool, take and requirements import; and the last backing is not taken back', withEnv({}, (e) => {
   owner(e, ['init', 'a shop that sells']);
   const considered = early(e, 'considered card');
   const dropped = early(e, 'dropped card');
@@ -112,16 +112,6 @@ test('every way back brings a card to Ready, where it meets the blocker of a car
   ];
   fs.writeFileSync(path.join(e.dir, '.minions', 'events', 'older.jsonl'), older.map((x) => `${JSON.stringify(x)}\n`).join(''));
   wall(90, 'a sync from an older tool');
-
-  const loop = path.join(e.base, 'loop', '.jarl');
-  fs.mkdirSync(path.join(loop, 'issues'), { recursive: true });
-  fs.writeFileSync(path.join(loop, 'goal.md'), '# Goal\n\nWeekly totals.\n\nFormat: 4\n');
-  fs.writeFileSync(path.join(loop, 'issues', '1-issue.md'), ['# 1 · Export the weekly totals', '', '**Status:** open', '**Kind:** gap', '**Priority:** 2', '**Tier:** standard', '**Key:** 20261102T0901-aaaa', '**Tags:** ', '**Files:** ', '**Found by:** owner', '', '## What', 'A file.', '', '## Why', 'The week.', '', '## Acceptance', '[owner] the file opens', '', '## Evidence', ''].join('\n'));
-  fs.writeFileSync(path.join(loop, 'log.md'), '# Log\n\n- 2026-11-02 09:00 by jarl · opened · Weekly totals.\n- 2026-11-02 09:01 key 20261102T0901-aaaa by owner · filed 1 · Export the weekly totals\n');
-  owner(e, ['import', 'jarl', path.dirname(loop)]);
-  const imported = e.json(['list', 'cards']).cards.find((c) => c.title === 'Export the weekly totals');
-  if (imported.column !== 'ready') owner(e, ['accept', String(imported.no)]);
-  wall(imported.no, 'import jarl');
 
   const other = new Env({ git: false });
   try {

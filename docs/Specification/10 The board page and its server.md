@@ -50,7 +50,7 @@ The server acts for the owner, so it makes sure a request comes from its own pag
 
 ### 10.1.1 One page for every board of the machine
 
-`hub [--port <n>] [--host <h>] [--allow-host <name>]… [--sync-every <seconds>]` starts one process that serves every board it finds, with the same code and page as `serve`, and drives every one of them whose record says the engine is on, and carries every shared record it holds with `sync` (7.12).
+`hub [--port <n>] [--host <h>] [--allow-host <name>]… [--sync-every <seconds>]` starts one process that serves every board it finds, with the same code and page as `serve`, and drives every one of them whose record says the engine is on, and carries every shared record it holds with `sync` (7.11).
 It finds boards under folder patterns kept in the user's own settings, `settings.json` in `$MINIONS_HOME`, else `$XDG_CONFIG_HOME/minions` or `~/.config/minions` (`%APPDATA%\minions` on Windows), under `hub.find`.
 `hub find add <pattern>`, `hub find remove <pattern>` and `hub find list` change and show them; `list` gives the number of boards each finds.
 A pattern names folders: `~` is the home folder, `*` and `?` match within one folder name, `**` any depth up to eight (never into `.git`, `node_modules` or a hidden folder).

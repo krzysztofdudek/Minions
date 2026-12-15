@@ -88,7 +88,7 @@ This page is the core: what every console needs at once. The rest is in parts in
 | [Leaving it to the engine](<references/Leaving it to the engine.md>) | turn the engine on, keep it running past your session, or take the board back |
 | [Recording his answers](<references/Recording his answers.md>) | record an answer he gave by name (`Q31: 2`), read an answer against its default, rewrite a question that waits for you, write up what waits for him, or put something off at his word |
 | [A session that is not the console](<references/A session that is not the console.md>) | anything, when you feed or read a board that another session leads |
-| [The commands](<references/The commands.md>) | run a command nothing printed for you: every command, its forms, its flags, whose act it is and what its refusals mean; also stopping and starting the agents, work in more repositories or on a machine that reaches a test environment (`repo`, `reach`), closing the board, importing a Jarl loop, `doctor`, `tidy` and the hub, which no other part covers |
+| [The commands](<references/The commands.md>) | run a command nothing printed for you: every command, its forms, its flags, whose act it is and what its refusals mean; also stopping and starting the agents, work in more repositories or on a machine that reaches a test environment (`repo`, `reach`), closing the board, `doctor`, `tidy` and the hub, which no other part covers |
 | [The settings](<references/The settings.md>) | read, propose or set a setting: every key, its default, what it changes, and which keys are free of his words |
 
 ## Taking in what the owner says
