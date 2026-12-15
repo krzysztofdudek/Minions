@@ -66,7 +66,7 @@ export function refsEdit(ctx, card, { add, unref }) {
   return same ? null : refs;
 }
 
-const COLUMNS = ['ideas', 'considering', 'ready', 'owner', 'doing', 'checking', 'done', 'agreed', 'delivered', 'parked', 'dropped'];
+const COLUMNS = ['ideas', 'ready', 'owner', 'doing', 'checking', 'done', 'agreed', 'delivered', 'parked', 'dropped'];
 
 export function refStand(b, cards) {
   const live = cards.filter((c) => b.column(c) !== 'dropped');

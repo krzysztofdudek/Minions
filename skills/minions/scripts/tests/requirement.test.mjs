@@ -13,11 +13,10 @@ function libCtx(e) {
   return ctx;
 }
 
-test('a requirement moves through ideas, considering and agreed; only the owner\'s words or the session in a branch set to decide agree it, never a rule or the open intake', withEnv({ git: false }, (e) => {
+test('a requirement moves from ideas to agreed; only the owner\'s words or the session in a branch set to decide agree it, never a rule or the open intake', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--intake', 'open', '--words', 'go']);
   assert.match(e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--plain', PLAIN]), /^1 ideas \(waits for the owner/m);
-  e.ok(['consider', '1']);
-  assert.equal(e.json(['show', '1']).column, 'considering');
+  assert.equal(e.json(['show', '1']).column, 'ideas');
   assert.match(e.ok(['accept', '1', '--words', 'agreed with the client']), /^accepted 1: agreed/m);
   assert.equal(e.json(['show', '1']).column, 'agreed');
   assert.match(e.ok(['show', '1']), /^requirement: agreed · nothing cut from it yet · cutting not finished · no \[run\] or \[see\] criterion of its own: only the owner's tick delivers it$/m);

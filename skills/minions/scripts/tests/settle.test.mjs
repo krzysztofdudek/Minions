@@ -48,29 +48,25 @@ test("the engine raises no agent for what waits for whoever leads the board: eac
   e.ok(['add', 'first idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
   e.ok(['add', 'second idea', '--kind', 'idea', '--plain', 'You would wait less.']);
   e.ok(['add', 'third idea', '--kind', 'idea', '--plain', 'You would see more.']);
-  e.ok(['consider', '3', '--note', 'worth a look']);
   e.ok(['add', '--tag', 'feature:work', 'the new screen', '--c', '[owner] it looks right on the phone', '--done', '--words', 'w']);
-  assert.deepEqual(e.json(['board']).waiting.map((w) => [w.kind, w.label]), [['idea', '1'], ['idea', '2']], 'the ideas with a plain line are the owner\'s to accept or put away');
+  assert.deepEqual(e.json(['board']).waiting.map((w) => [w.kind, w.label]), [['idea', '1'], ['idea', '2'], ['idea', '3']], 'the ideas with a plain line are the owner\'s to accept or put away');
   assert.deepEqual(e.json(['board']).next.filter((x) => x.kind === 'lead'), [], 'no plan opens a lead call');
   tick(e);
   await settle(e);
   assert.equal(of(e, 'lead.open').length, 0);
   assert.equal(of(e, 'agent.start').length, 0, 'no agent is raised to decide one thing');
-  assert.deepEqual(matters(e), [['tick', [4]], ['considering', [3]]]);
-  const [tickEvent, considerEvent] = decideEvents(e);
+  assert.deepEqual(matters(e), [['tick', [4]]]);
+  const [tickEvent] = decideEvents(e);
   assert.match(tickEvent.line, /^tick · card 4 waits for the owner's tick on 1 criterion: you put it to the owner$/);
   assert.match(tickEvent.cmd, /minions ask .* --act "1 tick 4" --act "2 return 4" .*--card 4/);
-  assert.match(considerEvent.line, /^considering · card 3 is in consideration: third idea: let it into Ready, send it back to ideas, defer or drop$/);
-  assert.match(considerEvent.cmd, /minions accept 3 --words "<the owner's exact words>" {3}or {3}minions consider 3 --back/, 'an idea is taken in by his words');
   assert.equal(of(e, 'question').length, 0, 'the tool asks the owner nothing: the tick waits for the lead');
   e.ok(['ask', 'Does the new screen look right on your phone?', '--context', 'The screen changed.', '--option', 'yes => the card is done', '--option', 'no => it goes back', '--recommend', '1', '--because', 'only you can see it', '--nothing-waits', '--card', '4']);
-  e.ok(['defer', '3', '--why', 'not now', '--line', 'The third idea waits for later.']);
   assert.deepEqual(matters(e), [], 'what the lead settled leaves the matters');
   assert.deepEqual(moves(e).filter((x) => x.settle), [], 'and is no move of the console');
   e.ok(['add', 'fourth idea', '--kind', 'idea', '--plain', 'You would keep your place.']);
   tick(e);
   assert.deepEqual(matters(e), [], 'an idea with a plain line goes to the owner, not to the lead');
-  assert.deepEqual(e.json(['owner']).waiting.map((w) => [w.kind, w.label]), [['question', 'Q1'], ['idea', '1'], ['idea', '2'], ['idea', '5']]);
+  assert.deepEqual(e.json(['owner']).waiting.map((w) => [w.kind, w.label]), [['question', 'Q1'], ['idea', '1'], ['idea', '2'], ['idea', '3'], ['idea', '5']]);
 }));
 
 test('an idea about work he commissioned raises no lead call: it waits for the session that leads the board, which next names, and the owner is not asked', withEnv({}, async (e) => {
@@ -126,16 +122,15 @@ test('a tag waits for the owner\'s tick only once its cards are done; written up
   assert.deepEqual(ticks(), []);
 }));
 
-test('a question on a card in consideration that does not hold it leaves the card a move; one that holds it takes the move away', withEnv({}, (e) => {
+test('a question on a card that would go out under two references that does not hold it leaves the card a move; one that holds it takes the move away', withEnv({}, (e) => {
   setup(e);
-  e.ok(['add', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
-  e.ok(['consider', '1', '--note', 'look at it']);
-  const considering = () => moves(e).filter((x) => x.settle === 'considering');
-  assert.equal(considering().length, 1);
-  e.ok(['ask', 'Should the list show a logo?', ...parts(), '--card', '1']);
-  assert.equal(considering().length, 1, 'the question is about something else');
-  e.ok(['ask', 'Should it go into Ready?', ...parts({ blocks: '1' })]);
-  assert.equal(considering().length, 0);
+  const no = e.ok(['add', 'two references', '--c', '[see] ok', '--ref', 'jira:A-1', '--ref', 'jira:A-2', '--words', 'w']).match(/^(\d+)/m)[1];
+  const refs = () => moves(e).filter((x) => x.settle === 'refs');
+  assert.equal(refs().length, 1);
+  e.ok(['ask', 'Should the list show a logo?', ...parts(), '--card', no]);
+  assert.equal(refs().length, 1, 'the question is about something else');
+  e.ok(['ask', 'Which reference does it go out under?', ...parts({ blocks: no })]);
+  assert.equal(refs().length, 0);
 }));
 
 test("a tag's tick goes to the lead as one matter, whose command writes it up for the owner with --tag; once the question is written up it leaves the matters", withEnv({}, async (e) => {
@@ -231,37 +226,3 @@ test('without a lead runner, words that do not tick a card or a tag offer the co
   assert.equal(ticks().length, 1);
 }));
 
-const considering = (e) => matters(e).filter(([kind]) => kind === 'considering').map(([, cards]) => cards);
-
-function tenOfATag(e) {
-  e.ok(['tag', 'rel', '--title', 'Release 1', '--words', 'track it']);
-  for (let i = 1; i <= 10; i++) e.ok(['add', `idea ${i}`, '--kind', 'idea', '--tag', 'rel', '--plain', 'You would wait less.']);
-  e.ok(['consider', '1-10', '--note', 'planning the release with the owner']);
-}
-
-test('ten cards of one tag taken into consideration by a live console go to the lead as no matter; once the console is gone they go to it as one matter for all ten', { skip: PROCESSES && 'the clock lives in the memory of the test process' }, withEnv({}, async (e) => {
-  setup(e);
-  tenOfATag(e);
-  tick(e);
-  assert.deepEqual(considering(e), [], 'the console plans them with the owner');
-  assert.match(e.ok(['show', '4']), /^held by: the session lead, which plans it with the owner, until it has left it alone for 30 min$/m);
-  testClock.shift(29 * 60000);
-  assert.deepEqual(considering(e), []);
-  testClock.shift(2 * 60000);
-  assert.deepEqual(considering(e), [[1, 2, 3, 4, 5, 6, 7, 8, 9, 10]], 'left alone for stale minutes: one matter for the whole tag');
-  assert.match(e.ok(['show', '4']), /^held by: the session that leads the board: a word on it after its analysis$/m);
-  const [d] = decideEvents(e);
-  assert.match(d.line, /^considering · 10 cards of the tag rel are in consideration: 1 2 3 4 5 6 …: let them into Ready, send them back to ideas, defer or drop$/);
-  assert.match(d.cmd, /minions accept 1,2,3,4,5,6,7,8,9,10 --words "<the owner's exact words>"/);
-  assert.equal(of(e, 'lead.open').length, 0);
-}));
-
-test('a card that an open question to the owner would accept goes to the lead as no matter; the cards it does not name are one matter', withEnv({}, async (e) => {
-  setup(e);
-  e.ok(['set', 'stale', '0', '--words', 'at once']);
-  tenOfATag(e);
-  e.ok(['ask', 'Should the first part go into work?', ...parts(), '--look', 'plan:rel', '--act', '1 accept 1-7']);
-  assert.deepEqual(considering(e), [[8, 9, 10]]);
-  e.ok(['ask', 'Should the rest go into work too?', ...parts(), '--act', '1 accept 8 9 10']);
-  assert.deepEqual(considering(e), [], 'every card is named by an open question to the owner');
-}));

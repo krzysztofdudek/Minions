@@ -43,7 +43,7 @@ test('the skill tells the console how to shape a plan with the owner: work start
   const skill = skillPart('Shaping the board');
   const part = skill.slice(skill.indexOf('## Shaping a plan with him'));
   assert.ok(part.length > 0);
-  assert.match(part, /cards wait as ideas or in consideration/);
+  assert.match(part, /cards wait as ideas/);
   assert.match(part, /requirements are not agreed/);
   assert.match(part, /minions accept <cards> --words/);
   assert.match(part, /minions plan --changes/);

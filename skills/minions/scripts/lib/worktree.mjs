@@ -7,14 +7,14 @@ import { clockMs } from './clock.mjs';
 // What the tree of Work reads (design 5.4 to 5.6): every tag with its parent and the counts through its branch, each card once,
 // and every card with its state in words. The page draws these as they come and computes no reach, order or count of its own.
 
-const WORD = { ideas: 'idea', considering: 'being considered', agreed: 'agreed', ready: 'ready', owner: 'ready', doing: 'in work', checking: 'checking', done: 'done', delivered: 'done', parked: 'put away', dropped: 'dropped' };
+const WORD = { ideas: 'idea', agreed: 'agreed', ready: 'ready', owner: 'ready', doing: 'in work', checking: 'checking', done: 'done', delivered: 'done', parked: 'put away', dropped: 'dropped' };
 const CLOSED = ['done', 'delivered', 'parked', 'dropped'];
-const STAGE = { doing: 0, checking: 1, ready: 2, owner: 2, agreed: 2, considering: 3, ideas: 4 };
+const STAGE = { doing: 0, checking: 1, ready: 2, owner: 2, agreed: 2, ideas: 3 };
 const AGENT = { worker: 'in work', reviewer: 'in review', lead: 'the lead decides' };
 const CHECKS = { green: 'checks passed', red: 'checks failed', pending: 'checks running' };
 
 // what Waiting holds (design 4.1): work taken in that does not move, never an idea nobody took in
-const TAKEN_IN = (c, col) => !['ideas', 'considering'].includes(col) && !(col === 'owner' && !c.accepted);
+const TAKEN_IN = (c, col) => col !== 'ideas' && !(col === 'owner' && !c.accepted);
 
 const minutes = (secs) => `${Math.max(0, Math.floor(secs / 60))} min`;
 const prNo = (url) => (/\/(?:pull|pulls|pull-requests|pullrequest|merge_requests)\/(\d+)/i.exec(String(url ?? '')) ?? [])[1] ?? null;

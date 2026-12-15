@@ -4,7 +4,7 @@
 
 Fields: `title`, `why`, `plain`, `criteria`, `class` (`routine`, `standard`, `critical`; default `standard`), `difficulty` (`mechanical`, `ordinary`, `hard`, `hardest`; default `ordinary`; how hard the work is, which chooses the agent to start (11.2), while `class` is the risk, which chooses the review), `kind` (`task`, `defect`, `idea`, `requirement`; default `task`), `area` (free text, the territory key), `tags` (any number, several of one family included; their form is in 6.5), `after` (cards that must be done first), `caused_by` (cards whose work caused this defect), `from` (the decision, review, batch, run or question it comes from), `from_cards` (the cards it came from: an analysis from the idea it analyses, a task from a meeting item), `related` (cards linked with no direction: an issue from a meeting hung on a task), `repo` (name; default the record's own repository), `rank` (the card's place in the one order of all cards; lower is earlier, and a column lists its cards in that order), `refs` (the things outside the card is about, 6.7), `for` (`owner`: the owner's own task, below), `needs` (names of what a machine must reach to work the card, below), `doc` (a document in markdown, at most 20 000 characters: what an analysed item says beyond its title, its why and its criteria, such as the examples that make a requirement checkable), `pick` (who works the card: `worker` and `reviewer`, each `{model, provider, options, why, data}`, written by `pick`, 11.2; absent is none).
 
-The **whole order** is one line through every card not started, whatever its column: an idea, a card in consideration, a requirement not delivered, a card in Ready, the owner's own task, a card put away.
+The **whole order** is one line through every card not started, whatever its column: an idea, a requirement not delivered, a card in Ready, the owner's own task, a card put away.
 A card in work, landed, declared done or dropped has no place in it, and neither has a delivered requirement.
 A card's place counts from 1.
 `move` sets it (7.2), and `board --json` gives it (10.2).
@@ -57,9 +57,8 @@ Column of a card, derived:
 
 | Column | When |
 |---|---|
-| `ideas` | not accepted, and not in consideration |
-| `considering` | not accepted, and taken into consideration with `consider`, or a card that came from it (`from_cards`) is in Doing; or accepted and taken out of Ready with `consider`. An idea is taken in to be analysed before the owner lets it in; it holds nothing and nobody works it. A card taken out of Ready is analysed the same way and is not worked until it is back in Ready |
-| `ready` | accepted, in no open batch, not landed, not declared done, and not in consideration. It is **blocked** while a card in `after` is not done or an open question names it in `blocks`. It is **unshaped** while it has no criterion and no probe |
+| `ideas` | not accepted |
+| `ready` | accepted, in no open batch, not landed and not declared done. It is **blocked** while a card in `after` is not done or an open question names it in `blocks`. It is **unshaped** while it has no criterion and no probe |
 | `doing` | in an open batch that has not landed |
 | `checking` | landed or declared done, and something is still missing: a criterion, a probe, or a review the policy requires before the card counts |
 | `done` | landed or declared done, and every criterion and probe is satisfied |
@@ -70,7 +69,7 @@ Column of a card, derived:
 | `dropped` | marked so |
 
 A **requirement** (`--kind requirement`) is something to agree on, never work for a worker: the tasks cut from it are (`add "<task>" --from <requirement>`).
-It moves through `ideas` and `considering` as an idea does; accepting it, by the same means that let a card into Ready (the owner's words, or a decision whose `accepts` matches it), puts it in `agreed` instead of Ready.
+It waits in `ideas` as an idea does; accepting it, by the same means that let a card into Ready (the owner's words, or a decision whose `accepts` matches it), puts it in `agreed` instead of Ready.
 It is never in a batch: `dispatch` and `land --here` refuse it with `card 12 is a requirement: it is agreed, never worked; the cards cut from it are worked` and the move `add "<a task cut from it>" --from 12`; `done` refuses it (`it is delivered when cutting it is finished and its own criteria are proven on the target, or by the owner's tick`, with the move `cut 12 --finished --note "…"`); no proposal of `next` holds it, so the engine never takes it.
 A card that waits `after` a requirement waits until it is delivered; a delivered requirement counts as done in a tag.
 
@@ -309,8 +308,6 @@ Its branch counts it: `show <requirement or card>` gives `proposed under it: 2 p
 A finding with the same title as an open proposal, or as a task or defect filed from such a finding and not accepted yet, compared without case and punctuation, or one that names it in `adds_to`, comes back to it instead of filing another.
 It waits on the list of findings like any other; his `accept` agrees it as a requirement, and `drop` puts it away.
 An idea with a plain line that is no finding is the owner's to accept or put away (`owner` lists it; `accept` and `drop` take his words). An idea about work he commissioned that is no finding (the session that leads the board filed it from a batch or from a review of one, or its `caused_by` or `from_cards` names an accepted card, 7.3) is the session's to decide, never a call's: `accept --note` takes it into Ready as the lead's decision, and `defer` or `drop --why` puts it away; no agent is raised on it, and `next` names it while it waits (`1 card in Ideas waits for the word of the session that leads the board or the owner's: 12`). An idea with no plain line is never offered to the session, since only his words take an idea in: `next` asks for its plain line (`1 idea in Ideas has no plain line, and only the owner's words take it in: give it one so that he can read it: 12 → edit 12 --plain "…"`), after which his list holds it.
-A card in `considering` waits the same way: it leaves by `accept`, `defer` or `drop`, exactly as an idea does.
-A card taken out of Ready for analysis leaves by `accept` with the owner's words, which puts it back in Ready with what the analysis changed, or by `consider --back`, which needs no words. Until then no batch and no worker's report brings it back to work.
 Under `closed` intake rules 2 and 3 do not apply either.
 
 Acceptance is decided when the card is filed.
@@ -332,7 +329,7 @@ Exempt are the owner's own task (`--for owner`) and a card whose result is shown
 Backing is read from the record each time it is needed, never stamped at the door, so the rule holds on every path into work.
 `dispatch` (also `--here`, `--bring` and `--force`), the engine and the lead hold an accepted card in Ready or put away with one blocker, `no agreed requirement behind it`, while the door would refuse it; a requirement that is changed since agreed, stale or pruned holds it under its own name instead.
 `land --here`, `done --note`, `add --done`, `carry` and `send` refuse such a card and record nothing (`card <n> is blocked by: no agreed requirement behind it: <act> is refused; nothing is recorded`), with the ways to mend it.
-A card that comes back by `consider --back`, `reopen`, `return`, `cancel` or `revert`, or that `take`, `requirements import` or a sync from a clone on an older tool brings with an acceptance, meets the same blocker until this board's tree backs it.
+A card that comes back by `reopen`, `return`, `cancel` or `revert`, or that `take`, `requirements import` or a sync from a clone on an older tool brings with an acceptance, meets the same blocker until this board's tree backs it.
 `edit --unfrom` that would take away the last link that backs an accepted card not done is refused, and names `home <card> <requirement>` to put its replacement first.
 `accept <defect> --under <requirement>.<n>` on a defect accepted already records only what it breaks: a link, which takes nobody's words.
 A card in work (in a batch, or carried) finishes as it is.
@@ -579,7 +576,7 @@ The owner's table says when such a change is owed and in what words; the board r
   `owed` alone prints it.
 - After every command that records something, after every act on the board page and at every pass of the engine, the tool compares where each reference of a system in the table stands, the columns its cards occupy and whether all of them are done, with where it stood at the last comparison, and and works out what the system should be in now.
   A reference holds one open duty at most, never a queue: when a moment comes, its duty replaces the open one, which the tool closes as skipped; a duty with the same text as the open one is not recorded again.
-  When several moments come at once, `done` wins over `back`, `back` over `enter:`, `enter:` over `leave:`, and of two columns the further one (`ideas`, `considering`, `ready`, `doing`, `checking`, `done`).
+  When several moments come at once, `done` wins over `back`, `back` over `enter:`, `enter:` over `leave:`, and of two columns the further one (`ideas`, `ready`, `doing`, `checking`, `done`).
   A line for entering or leaving a column owes nothing while cards still stand in a further column that has an `enter:` line.
   An open duty of a `done` line is withdrawn when the cards are no longer all done.
   A change of which cards carry a reference (`edit --ref`) records no duty: the tool only notes where the reference stands afterwards, and withdraws the open duty of a `done` line when the cards are no longer all done, as for any other change.

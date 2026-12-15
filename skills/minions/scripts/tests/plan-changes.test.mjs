@@ -66,7 +66,7 @@ test('the plan marks each card new, reworded, moved, state changed or dropped si
   assert.deepEqual(changes(e).cards, [], 'a new day clears the marks');
 }));
 
-test('a card brought back, taken into consideration or done is marked only for what changes the plan', withEnv({}, async (e) => {
+test('a card brought back or done is marked only for what changes the plan', withEnv({}, async (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   e.ok(['add', 'Print', '--c', '[owner] it prints', '--words', 'w']);
   e.ok(['add', 'An idea', '--kind', 'idea', '--plain', 'Maybe.']);
@@ -74,10 +74,8 @@ test('a card brought back, taken into consideration or done is marked only for w
   e.ok(['defer', '3', '--why', 'later', '--words', 'later']);
   yesterday(e);
   e.ok(['done', '1', '--note', 'printed']);
-  e.ok(['consider', '2']);
   e.ok(['reopen', '3', '--why', 'back', '--words', 'back']);
   assert.equal(of(e, 1), undefined, 'a card done is not marked');
-  assert.deepEqual(of(e, 2).states, ['taken into consideration']);
   assert.deepEqual(of(e, 3).states, ['brought back']);
   assert.equal(of(e, 3).was.word, 'put away');
 }));

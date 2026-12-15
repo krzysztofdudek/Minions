@@ -84,7 +84,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `batch.max` | `8` | The most cards the tool proposes for one batch |
 | `attempts` | `3` | How many times a batch may come back to its worker before the engine starts no worker on it and the lead decides |
 | `takeovers` | `2` | How many times a batch may be taken over; then `takeover` is refused and the owner decides (`takeover` in The commands) |
-| `stale` | `30` | Minutes without a commit, a change or an event before a batch shows as stale. Also: when the cards in consideration of a tag have had no work of a session for that long, they go to the lead to decide, all of them as one matter |
+| `stale` | `30` | Minutes without a commit, a change or an event before a batch shows as stale |
 | `wait.limit` | `30` | Minutes a wait nobody holds (a card or batch that no agent, session, the owner, someone outside, another card or the engine's next step is holding) may last before it goes to the lead to decide |
 | `agent.silent` | `60` | Minutes a running agent may go without a sign before it counts as a wait nobody holds |
 | `worktrees` | `<repo parent>/{repo}.minions/{name}` | Where batch checkouts go: `{repo}` is the repository's folder name and `{name}` the checkout's name the tool gives it (from the board and the batch); a leading `~` is the home folder; the environment variable `MINIONS_WORKTREES` overrides it |

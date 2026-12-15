@@ -7,7 +7,7 @@ import { creditOut, creditLine, clock } from './credit.mjs';
 import { holds, unreachable } from './holds.mjs';
 import { budgetUse, budgetReached, serverRecord, engineDriver, drivenElsewhere, stallText, liveWorkers, reviewerDue, reviewStalled } from './engine.mjs';
 import { NEWS_WAIT, waitsNews, toldNews } from './news.mjs';
-import { cardJson, changelogJson, exhibitUrl, evidence, feedLine, ownerItems, ownTasks, outsideItems, awayCards, refCards, cardNos, consideredText, onceRulingsAbout } from './views.mjs';
+import { cardJson, changelogJson, exhibitUrl, evidence, feedLine, ownerItems, ownTasks, outsideItems, awayCards, refCards, cardNos, onceRulingsAbout } from './views.mjs';
 import { reachText, acceptReason } from './cmd-board.mjs';
 import { leadMatters, escalationWhy } from './matters.mjs';
 import { holderLine } from './waits.mjs';
@@ -481,7 +481,6 @@ export function cardState(ctx, no, { hubbed = false } = {}) {
     card: {
       ...cardJson(ctx, card), column: b.column(card), plain: card.plain ?? null, why: card.why, words: card.words ?? null, via: card.via ?? null, at: card.at, accepted: acceptReason(ctx, card),
       rank: card.rank, for: card.for ?? null, after: b.cardsOf(card.after).map((c) => c.no), caused_by: b.cardsOf(card.caused_by).map((c) => c.no), from: card.from ? b.label(card.from) : null,
-      considered: consideredText(b, card),
       holder: holderLine(ctx, card),
       changelog: changelogJson(card),
       doc: card.doc ?? null,

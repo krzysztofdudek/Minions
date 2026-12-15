@@ -5,7 +5,6 @@ import { landsAfter } from './turns.mjs';
 import { budgetReached, drivenElsewhere, engineStarts, escalates, liveWorkers, reviewStalled, roundsUsed } from './engine.mjs';
 import { remoteDown } from './holds.mjs';
 import { runnerOf } from './runners.mjs';
-import { planningSession, settleThings } from './settle.mjs';
 import { NEWS_WAIT, waitsNews } from './news.mjs';
 import { clockMs } from './clock.mjs';
 import { ciHoldOf } from './pushes.mjs';
@@ -13,7 +12,7 @@ import { ciCheckOwed } from './gates.mjs';
 import { short } from './util.mjs';
 import { shutText } from './windows.mjs';
 
-export const HELD_COLUMNS = ['ideas', 'considering', 'ready', 'doing', 'checking'];
+export const HELD_COLUMNS = ['ideas', 'ready', 'doing', 'checking'];
 
 // the engine makes its next step within a round or two, whatever wait.limit says
 const STEP_MS = 5 * 60000;
@@ -32,16 +31,12 @@ export class Holders {
     this.away = this.b.engine.on ? drivenElsewhere(this.b, ctx.env) : null;
   }
 
-  get things() {
-    return (this.settling ??= settleThings(this.ctx));
-  }
-
   // when the card last moved: what anyone wrote about it since is no move
   since(card) {
     const b = this.b;
     const batches = [card.batch, card.landed?.batch].map((id) => b.batches.get(id)).filter(Boolean);
     return latest([
-      card.at, card.accepted?.at, card.considered?.at, card.landed?.at, card.done?.at, card.markAt, card.unshownWork?.at,
+      card.at, card.accepted?.at, card.landed?.at, card.done?.at, card.markAt, card.unshownWork?.at,
       ...batches.map((x) => this.batchAt(x)),
       ...[...b.questions.values()].filter((q) => q.answer && !q.answer.rewritten && (q.blocks.includes(card.id) || q.card === card.id)).map((q) => q.answer.at),
       ...b.cardsOf(card.after).flatMap((c) => [c.landed?.at, c.done?.at, c.markAt]),
@@ -159,18 +154,6 @@ export class Holders {
     if (card.plain && !this.b.aboutCommissioned(card)) return held('the owner, whose word lets it in');
     if (card.kind === 'idea' || isProposal(card)) return held('the session that leads the board, which writes its plain line so that the owner can take it in');
     return held('the session that leads the board, whose word or the owner\'s lets it in');
-  }
-
-  in_considering(card) {
-    const asked = this.holding(card);
-    if (asked) return asked;
-    const work = this.b.considered(card)?.inWork;
-    if (work) return this.behindCard(work);
-    const group = this.things.find((t) => t.kind === 'considering' && t.cards.some((c) => c.id === card.id));
-    const plan = planningSession(this.b, group?.cards ?? [card], this.nowMs);
-    if (plan?.on) return held(`the session ${plan.session}, which plans it with the owner, until it has left it alone for ${this.b.config.get('stale')} min`);
-    if (card.accepted) return none('the end of its analysis (accept it with his words, or consider --back)', { move: this.ctx.cmd(`consider ${card.no} --back`) });
-    return this.lead('a word on it after its analysis');
   }
 
   in_ready(card) {

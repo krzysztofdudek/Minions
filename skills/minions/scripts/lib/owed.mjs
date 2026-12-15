@@ -3,7 +3,7 @@ import { parseRef, refSystem, cardsWithRef, refStand } from './refs.mjs';
 import { Refusal, UsageError, cut, plural } from './util.mjs';
 import { parseLabel } from './ids.mjs';
 
-export const OWED_COLUMNS = ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'parked', 'dropped'];
+export const OWED_COLUMNS = ['ideas', 'ready', 'doing', 'checking', 'done', 'parked', 'dropped'];
 const BY = { by: 'minions' };
 
 export function parseMoment(raw) {
@@ -45,7 +45,7 @@ function carriers(b, cards) {
   return (live.length ? live : cards).map((c) => c.id);
 }
 
-const RANK = ['dropped', 'parked', 'ideas', 'considering', 'ready', 'doing', 'checking', 'done'];
+const RANK = ['dropped', 'parked', 'ideas', 'ready', 'doing', 'checking', 'done'];
 const WEIGHT = { done: 3, back: 2, enter: 1, leave: 0 };
 
 function stateLine(lines, due, now) {

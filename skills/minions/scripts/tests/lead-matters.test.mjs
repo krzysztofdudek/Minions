@@ -40,18 +40,17 @@ test('the engine has no lead call of any kind: a round that meets every matter o
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'stuck', note: 'postgres or sqlite?' } } }) });
   e.ok(['add', '--tag', 'feature:work', 'the new screen', '--c', '[owner] it looks right', '--done', '--words', 'w']);
   e.ok(['add', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
-  e.ok(['consider', '3', '--note', 'worth a look']);
   e.ok(['add', '--tag', 'feature:work', 'behind the vpn', '--c', '[see] ok', '--needs', 'vpn', '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'handed out', '--c', '[see] ok', '--area', 'b', '--words', 'w']);
   e.ok(['dispatch', '5', '--carrier', 't3-thread-7']);
   e.ok(['engine', 'on', '--words', 'drive']);
-  assert.deepEqual(kinds(e), ['considering', 'escalated', 'stuck', 'tick', 'wait'], 'what a call was raised for waits on the board');
+  assert.deepEqual(kinds(e), ['escalated', 'stuck', 'tick', 'wait'], 'what a call was raised for waits on the board');
   for (let i = 0; i < 3; i++) e.ok(['_engine', '--once']);
   const events = e.events();
   assert.deepEqual(events.filter((x) => x.do === 'lead.open'), [], 'no lead call is opened');
   assert.deepEqual(events.filter((x) => x.do === 'agent.start' && x.role !== 'worker' && x.role !== 'reviewer'), [], 'no lead is raised');
   assert.deepEqual(e.json(['board']).next.filter((x) => x.kind === 'lead'), [], 'no plan holds a lead call');
-  assert.deepEqual(kinds(e), ['considering', 'escalated', 'stuck', 'tick', 'wait'], 'each still waits for the lead');
+  assert.deepEqual(kinds(e), ['escalated', 'stuck', 'tick', 'wait'], 'each still waits for the lead');
 
   assert.equal(COMMANDS.lead, undefined, 'no command closes a lead call');
   assert.match(e.run(['brief', 'L1']).err, /L1 is not a batch or review/);
@@ -98,7 +97,6 @@ test("each matter that opened a lead call is sent once to the lead's thread as t
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 1: { state: 'stuck', note: 'postgres or sqlite?' } } }) });
   e.ok(['add', 'the new screen', '--c', '[owner] it looks right', '--done', '--words', 'w']);
   e.ok(['add', 'an idea', '--kind', 'idea', '--plain', 'You would find things sooner.']);
-  e.ok(['consider', '3', '--note', 'worth a look']);
   e.ok(['add', 'behind the vpn', '--c', '[see] ok', '--needs', 'vpn', '--words', 'w']);
   e.ok(['add', 'handed out', '--c', '[see] ok', '--area', 'b', '--words', 'w']);
   e.ok(['dispatch', '5', '--carrier', 't3-thread-7']);
@@ -109,8 +107,8 @@ test("each matter that opened a lead call is sent once to the lead's thread as t
   const rv = e.ok(['review', 'B3']);
   inbox(e, 'V1', { findings: [], drift: [{ question: 'A page changed: keep it?', context: 'The work needs this settled.', options: ['leave it => it stays as it is', 'undo it => it goes back'], recommend: 1, because: 'nothing broke', nothing_waits: true }] });
   e.ok(['verdict', 'V1', '--code', codeOf(rv)]);
-  assert.deepEqual(kinds(e), ['considering', 'drift', 'escalated', 'stuck', 'tick', 'wait'].sort());
-  assert.ok(MATTERS.every((k) => ['stuck', 'escalated', 'stalled', 'tick', 'considering', 'markers', 'refs', 'away', 'wait', 'drift', 'doubt'].includes(k)) && MATTERS.length === 11, 'the kinds of matter are the situations calls were raised for');
+  assert.deepEqual(kinds(e), ['drift', 'escalated', 'stuck', 'tick', 'wait'].sort());
+  assert.ok(MATTERS.every((k) => ['stuck', 'escalated', 'stalled', 'tick', 'markers', 'refs', 'away', 'wait', 'drift', 'doubt'].includes(k)) && MATTERS.length === 10, 'the kinds of matter are the situations calls were raised for');
 
   const sends = [];
   let at = 0;
@@ -119,7 +117,7 @@ test("each matter that opened a lead call is sent once to the lead's thread as t
   const decide = sends.filter((x) => /from the board's watch: decide\n/.test(x.message));
   assert.ok(decide.every((x) => x.thread === 'thread-lead'));
   const sent = (kind) => decide.filter((x) => new RegExp(`\\n${kind} · `).test(x.message));
-  for (const kind of ['stuck', 'escalated', 'tick', 'considering', 'wait', 'drift']) assert.equal(sent(kind).length, 1, `${kind} is sent once`);
+  for (const kind of ['stuck', 'escalated', 'tick', 'wait', 'drift']) assert.equal(sent(kind).length, 1, `${kind} is sent once`);
   for (const x of decide) assert.match(x.message, / {3}→ minions \S+/, 'each names the command that settles it');
   assert.match(sent('stuck')[0].message, /\nstuck · Q1 to the lead, from worker w1 of B1 stopped on card 1: "postgres or sqlite\?" {3}→ minions answer Q1 "<your answer>"\n/);
   assert.match(sent('escalated')[0].message, /\nescalated · B2 \(cards 5\) gets no worker until you decide: it was handed out by hand to t3-thread-7.* {3}→ minions takeover B2 --why "…" {3}or {3}minions cancel B2 --why "…"\n/);
@@ -133,7 +131,6 @@ test("each matter that opened a lead call is sent once to the lead's thread as t
   e.ok(['answer', 'Q1', 'use sqlite']);
   e.ok(['cancel', 'B2', '--why', 'its carrier stopped']);
   e.ok(['drift', 'V1', '1', '--left', '--note', 'nobody sees it']);
-  e.ok(['consider', '3', '--back']);
   e.ok(['reach', 'vpn']);
   e.ok(['ask', 'Does the new screen look right on your phone?', '--context', 'The screen changed.', '--option', 'yes => the card is done', '--option', 'no => it goes back', '--act', '1 tick 2', '--recommend', '1', '--because', 'only you can see it', '--nothing-waits', '--card', '2']);
   assert.deepEqual(leadMatters(libCtx(e)).filter((m) => before.includes(m.key)).map((m) => m.line), [], 'every matter the lead settled leaves');

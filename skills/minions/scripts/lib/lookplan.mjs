@@ -29,7 +29,7 @@ const row = (b, c) => ({ no: c.no, title: c.title, plain: c.plain ?? null, word:
 export function lookJson(b, l) {
   if (l.plan) {
     const cards = [...b.cards.values()].filter((c) => c.tags.includes(l.plan) && c.mark !== 'dropped').sort(byRank).map((c) => row(b, c));
-    return { ...l, title: b.series.get(l.plan)?.title ?? null, cards, accepted: cards.filter((c) => !['idea', 'being considered'].includes(c.word)).length };
+    return { ...l, title: b.series.get(l.plan)?.title ?? null, cards, accepted: cards.filter((c) => c.word !== 'idea').length };
   }
   if (l.changes) {
     const ch = planChanges(b);

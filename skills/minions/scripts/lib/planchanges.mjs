@@ -4,7 +4,7 @@ import { lineDiff } from './util.mjs';
 const DIFF_LINES = 40;
 const SHAPING = ['card.add', 'card.edit', 'card.accept', 'card.consider', 'card.mark', 'card.rank', 'card.priority', 'card.return', 'card.agree', 'tag'];
 const AWAY = ['parked', 'dropped'];
-const WORD = { ideas: 'idea', considering: 'being considered', agreed: 'agreed', ready: 'ready', owner: 'ready', doing: 'in work', checking: 'checking', done: 'done', delivered: 'delivered', parked: 'put away', dropped: 'dropped' };
+const WORD = { ideas: 'idea', agreed: 'agreed', ready: 'ready', owner: 'ready', doing: 'in work', checking: 'checking', done: 'done', delivered: 'delivered', parked: 'put away', dropped: 'dropped' };
 export function planWord(b, c) {
   const col = b.column(c);
   if (col === 'agreed' && b.requirementState(c).changed) return 'changed since agreed';
@@ -38,7 +38,6 @@ function snapshot(was) {
       doc: c.doc ?? null,
       tags: [...c.tags],
       returns: c.returns.length,
-      considered: !!c.considered,
       accepted: !!c.accepted,
       reqs: reqs(was, c),
       after: nos(was, c.after),
@@ -107,7 +106,6 @@ function stateWords(now, c0, c1, agreedAgain) {
   const col1 = now.column(c1);
   const out = [];
   if (c1.returns.length > c0.returns) out.push('returned');
-  if (!c0.considered && c1.considered) out.push('taken into consideration');
   if (!c0.accepted && c1.accepted) {
     const ownTaskFinished = c1.for === 'owner' && ['done', 'delivered'].includes(col1);
     if (!ownTaskFinished) out.push(c1.kind === 'requirement' ? 'agreed' : 'accepted');

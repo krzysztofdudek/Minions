@@ -157,7 +157,6 @@ test("the question an older record's lead call put to the owner counts as waitin
   e.ok(['set', 'engine.tags', 'feature:work', '--words', 'the work is on']);
   e.ok(['set', 'runner.worker.cmd', `${script(e, 'idle.mjs', 'process.exit(0)\n')} {prompt}`, '--words', 'w']);
   e.ok(['add', '--tag', 'feature:work', 'an idea', '--kind', 'idea', '--plain', 'You would wait less.']);
-  e.ok(['consider', '1', '--note', 'worth a look']);
   e.ok(['engine', 'on', '--words', 'drive']);
   engineCtx(e.dir, e.env()).append([{ do: 'lead.open', no: NEXT, situation: 'considering', ref: e.events().find((x) => x.do === 'card.add').id }]);
   assert.doesNotMatch(e.ok(['_engine', '--once']), /to the owner/, 'the engine asks the owner nothing');

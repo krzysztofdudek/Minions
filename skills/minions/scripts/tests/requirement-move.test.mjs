@@ -26,7 +26,6 @@ function oldBoard(e) {
   e.ok(['add', 'invoices are right', '--kind', 'requirement', '--tag', 'feature:x', '--plain', 'Every invoice adds up.', '--words', 'agreed']);
   e.ok(['add', 'the total adds the lines', '--kind', 'requirement', '--from', '1', '--plain', 'The total is the sum of the lines.', '--c', '[owner] every total is the sum of its lines', '--words', 'agreed']);
   e.ok(['add', 'credit notes lower the total', '--kind', 'requirement', '--from', '1', '--plain', 'A credit note lowers the total.']);
-  e.ok(['consider', '3']);
   e.ok(['quote', '2', 'jira:ABC-1#3']);
   e.ok(['quote', '2.1', 'jira:ABC-1#2']);
   e.ok(['add', 'build the total', '--from', '2', '--plain', 'The total is built.', '--c', '[run] the total sums the lines', '--class', 'critical', '--words', 'w']);
@@ -58,7 +57,7 @@ test('a requirement tree with its open cards, exported from one board and import
 
   const show = (no) => e.json(['show', String(no)], { cwd: neu });
   assert.deepEqual([2, 3, 4, 5, 6, 7].map((n) => [show(n).title, show(n).column]), [
-    ['invoices are right', 'agreed'], ['the total adds the lines', 'agreed'], ['credit notes lower the total', 'considering'],
+    ['invoices are right', 'agreed'], ['the total adds the lines', 'agreed'], ['credit notes lower the total', 'ideas'],
     ['build the total', 'ready'], ['test the totals', 'parked'], ['a rounding bug', 'ready'],
   ]);
   const tree = e.json(['requirements'], { cwd: neu }).tree;

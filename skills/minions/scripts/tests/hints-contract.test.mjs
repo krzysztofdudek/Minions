@@ -112,11 +112,6 @@ test('for each role on a fixture board, and for each matter the watch sends the 
   e.ok(['done', '4', '--note', 'made by hand', '--by', 'w7']);
   check('the lead on a wait', decide(), {});
 
-  e.ok(['set', 'stale', '0', '--words', 'at once']);
-  e.ok(['add', 'another idea', '--kind', 'idea', '--plain', 'You would wait less.']);
-  e.ok(['consider', '5', '--note', 'worth a look']);
-  check('the lead on a card in consideration', decide(), {});
-
   check('the console', e.ok(['next']), {});
 }));
 

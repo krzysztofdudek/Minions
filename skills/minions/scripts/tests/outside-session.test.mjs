@@ -35,7 +35,7 @@ test('the skill and the guide have the part, with the example that lets cards in
     assert.ok(start >= 0, file);
     const next = text.indexOf('\n## ', start + 4);
     const part = text.slice(start + 1, next < 0 ? text.length : next);
-    for (const said of ['MINIONS_BY', '--by', 'minions filed --ref', 'minions show ref', '--once', '--from', '--related', '--doc', 'minions consider', 'minions decide', '--to outside', 'minions duties', 'minions duty done', 'without your words', "without the owner's words"]) {
+    for (const said of ['MINIONS_BY', '--by', 'minions filed --ref', 'minions show ref', '--once', '--from', '--related', '--doc', 'minions decide', '--to outside', 'minions duties', 'minions duty done', 'without your words', "without the owner's words"]) {
       if (said === 'without your words' && file.includes('references')) continue;
       if (said === "without the owner's words" && !file.includes('references')) continue;
       assert.ok(part.includes(said), `${path.basename(file)}: ${said}`);

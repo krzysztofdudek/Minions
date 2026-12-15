@@ -2,7 +2,7 @@
 import { clockMs } from './clock.mjs';
 
 export const PACE_HOURS = [3, 12, 24];
-export const PACE_COLUMNS = ['ideas', 'considering', 'ready', 'owner', 'doing', 'checking', 'parked'];
+export const PACE_COLUMNS = ['ideas', 'ready', 'owner', 'doing', 'checking', 'parked'];
 
 // requirements are not work to be done: the board lists them under their own heading, so they are not counted here
 export function paceOf(b, { tag = null, now = clockMs() } = {}) {

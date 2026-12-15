@@ -1201,7 +1201,7 @@ function wlSheet(D, what) {
   if (kind === 'tag') {
     const t = (D.st.tags || []).find((x) => x.tag === arg) || { tag: arg, title: arg, done: 0, total: 0 };
     const cols = D.st.columns || {};
-    const open = [...(cols.ideas || []), ...(cols.considering || []), ...(cols.ready || []), ...(cols.doing || []).flatMap((x) => x.cards), ...(cols.checking || [])].filter((c) => (c.tags || []).some((g) => g === arg || g.startsWith(arg + '/')));
+    const open = [...(cols.ideas || []), ...(cols.ready || []), ...(cols.doing || []).flatMap((x) => x.cards), ...(cols.checking || [])].filter((c) => (c.tags || []).some((g) => g === arg || g.startsWith(arg + '/')));
     return '<div class="wl-kind">' + esc(t.tag) + '</div><div class="wl-big">' + esc(t.title) + ': ' + t.done + ' of ' + t.total + ' done</div>' + open.map((c) => wlRow(D, c.no, '')).join('');
   }
   return '';

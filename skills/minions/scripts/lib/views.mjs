@@ -196,7 +196,7 @@ export function placeOnly(b, card) {
 }
 
 export function columnCounts(b) {
-  const c = { ideas: 0, considering: 0, ready: 0, owner: 0, doing: 0, checking: 0, done: 0, agreed: 0, delivered: 0, parked: 0, dropped: 0 };
+  const c = { ideas: 0, ready: 0, owner: 0, doing: 0, checking: 0, done: 0, agreed: 0, delivered: 0, parked: 0, dropped: 0 };
   let blocked = 0;
   let unshaped = 0;
   let outside = 0;
@@ -382,12 +382,10 @@ export function digest(ctx, { withRules = true } = {}) {
   else if (current && b.mode === 'shared' && !cfg.get('product')) lines.push(`this board's record is shared and names no product repository, so a card that names no repository is worked in the record's own folder · ${ctx.cmd('set product <repository name>')}`);
   const k = columnCounts(b);
   const ready = `${k.ready} ready${k.blocked || k.unshaped || k.outside || k.unbacked ? ` (${[k.blocked ? `${k.blocked} blocked` : '', k.unshaped ? `${k.unshaped} unshaped` : '', k.outside ? `${k.outside} outside the engine's tags` : '', k.unbacked ? `${k.unbacked} with ${NOT_BEHIND}` : ''].filter(Boolean).join(', ')})` : ''}`;
-  lines.push(`cards: ${k.ideas} ideas${k.considering ? ` · ${k.considering} considering` : ''} · ${ready} · ${k.doing} doing in ${k.batches} batch${k.batches === 1 ? '' : 'es'}${carriedCards(b).length ? ` (${carriedCards(b).length} carried outside one)` : ''} · ${k.checking} checking · ${k.done} done · ${k.parked} parked`);
+  lines.push(`cards: ${k.ideas} ideas · ${ready} · ${k.doing} doing in ${k.batches} batch${k.batches === 1 ? '' : 'es'}${carriedCards(b).length ? ` (${carriedCards(b).length} carried outside one)` : ''} · ${k.checking} checking · ${k.done} done · ${k.parked} parked`);
   for (const c of carriedCards(b)) lines.push(`in work outside a batch: card ${c.no} (${cut(c.title, 60)}), ${carriedText(c).replace(/^carried outside a batch /, 'carried ')}     → ${ctx.m} done ${c.no} --note "…"`);
   const traced = traceLine(ctx);
   if (traced) lines.push(traced);
-  const analysed = b.cardsIn('considering').filter((c) => c.accepted);
-  if (analysed.length) lines.push(`out of Ready while it is analysed, so nobody works it: ${analysed.map((c) => `card ${c.no} (${cut(c.title, 40)}), held by ${holderLine(ctx, c).text}`).join(' · ')}`);
   const engineLine = b.engineTagsLine();
   if (engineLine) lines.push(engineLine);
   else if (b.engine.on) lines.push(`engine tags: none · the engine and the lead take nothing until a tag is listed: ${ctx.cmd('set engine.tags "<tag>" --words "<the owner\'s exact words>"')}`);
@@ -656,15 +654,6 @@ export function linkLines(b, card, { tree = false } = {}) {
   return out;
 }
 
-export function consideredText(b, card) {
-  const x = b.considered(card);
-  if (!x) return null;
-  const parts = [];
-  if (x.explicit) parts.push(`by ${x.by}${x.words ? ` ("${cut(x.words, 80)}")` : ''} at ${x.at}${x.note ? `: ${x.note}` : ''}`);
-  if (x.inWork) parts.push(`while card ${x.inWork.no} (${cut(x.inWork.title, 60)}) is in work${x.explicit ? '' : ', with nobody moving it'}`);
-  return `considered ${parts.join(' · ')}`;
-}
-
 function exhibitsJson(card) {
   return card.exhibits.map((x) => ({ file: x.file, caption: x.caption, url: exhibitUrl(x) }));
 }
@@ -740,8 +729,6 @@ export function cmdShow(ctx) {
       if (c.why) out.push(`${c.plain ? 'why, for agents' : 'why'}: ${c.why}`);
       if (breaksText(b, c)) out.push(breaksText(b, c));
       if (isProposal(c)) out.push(proposalText(b, c));
-      const cons = consideredText(b, c);
-      if (cons) out.push(cons.replace(/^considered /, 'considered: '));
       if (c.accepted) out.push(`accepted: ${c.accepted.rule}${c.accepted.by && c.accepted.rule !== 'owner' ? ` (${c.accepted.by})` : ''}`);
       else if (c.demoted && c.kind === 'requirement') out.push(`proposed again on ${localDay(c.demoted.at)}: it was agreed by ${c.demoted.was.by} without the owner's words, and waits for his yes`);
       const places = c.kind === 'requirement' ? placesOf(ctx, c) : null;
@@ -944,7 +931,7 @@ export function cmdShow(ctx) {
   out.forEach((l) => ctx.out(l));
 }
 
-const COLUMNS = ['ideas', 'considering', 'ready', 'owner', 'doing', 'checking', 'done', 'agreed', 'delivered', 'parked', 'dropped'];
+const COLUMNS = ['ideas', 'ready', 'owner', 'doing', 'checking', 'done', 'agreed', 'delivered', 'parked', 'dropped'];
 
 const LATER_COLUMNS = ['agreed', 'delivered', 'owner'];
 
@@ -1154,7 +1141,7 @@ export function cmdProbes(ctx) {
 }
 
 function heldBlockers(b) {
-  return [...b.cardsIn('ideas'), ...b.cardsIn('considering')].filter((c) => c.tags.includes('blocker') && b.entity(c.from)?.kind_ === 'review').sort(byRank);
+  return b.cardsIn('ideas').filter((c) => c.tags.includes('blocker') && b.entity(c.from)?.kind_ === 'review').sort(byRank);
 }
 
 function blockerScope(b, c) {
@@ -1855,7 +1842,7 @@ function releaseOver(ctx, tag) {
 // A visit has no runner of its own: it runs the worker's, so its output is read the worker's way.
 const outputKey = (role) => `runner.${role === 'visit' ? 'worker' : role}.output`;
 
-const PLAN_WORD = { ideas: 'idea', considering: 'being considered', agreed: 'agreed', ready: 'ready', owner: 'ready', doing: 'in work', checking: 'checking', done: 'done', delivered: 'delivered', parked: 'put away', dropped: 'dropped' };
+const PLAN_WORD = { ideas: 'idea', agreed: 'agreed', ready: 'ready', owner: 'ready', doing: 'in work', checking: 'checking', done: 'done', delivered: 'delivered', parked: 'put away', dropped: 'dropped' };
 const PLAN_LAST = ['done', 'delivered', 'dropped'];
 
 function checkingWaits(b, c) {
@@ -2008,7 +1995,6 @@ export function boardJson(ctx) {
     pace: paceJson(b),
     columns: {
       ideas: col('ideas'),
-      considering: b.cardsIn('considering').map((c) => ({ ...cardJson(ctx, c), plain: c.plain ?? null, exhibits: exhibitsJson(c), considered: consideredText(b, c) })),
       ready: col('ready'), doing, carried: carriedCards(b).map((c) => cardJson(ctx, c)), checking: col('checking'),
       done: { count: done.length, latest: done.slice(0, 30).map((c) => cardJson(ctx, c)) },
       parked: { count: parked.length, latest: parked.slice(-10).map((c) => cardJson(ctx, c)) },
@@ -2208,7 +2194,7 @@ export function feedLine(b, e) {
 export function cmdBoard(ctx) {
   if (ctx.json) return boardJson(ctx);
   const b = ctx.board();
-  for (const name of ['ideas', 'considering', 'ready', 'owner', 'doing', 'checking', 'done', 'parked', 'requirements']) {
+  for (const name of ['ideas', 'ready', 'owner', 'doing', 'checking', 'done', 'parked', 'requirements']) {
     if (name === 'requirements') {
       const rows = requirementRows(b);
       if (!rows.length) continue;
@@ -2220,7 +2206,7 @@ export function cmdBoard(ctx) {
       continue;
     }
     const cards = b.cardsIn(name);
-    if (['considering', 'owner'].includes(name) && !cards.length) continue;
+    if (name === 'owner' && !cards.length) continue;
     if (name === 'owner') {
       ctx.out(`THE OWNER'S OWN (${cards.length})`);
       for (const c of cards) ctx.out(`  ${cardShort(b, c)}${c.accepted ? '' : ' (proposed)'}`);

@@ -1466,7 +1466,6 @@ function queueItem(w) {
   else if (w.kind === 'look') id = 'look-' + w.label;
   else if (w.kind === 'away') id = 'away-' + w.repo;
   else if (w.kind === 'tick') id = w.tag ? 'S-' + w.tag : 'T' + w.label;
-  else if (w.kind === 'considering') id = 'considering';
   else if (w.kind === 'refs') id = 'refs';
   else if (w.kind === 'idea') id = 'idea-' + w.label;
   else if (w.kind === 'change') id = 'change-' + w.label;
@@ -1803,7 +1802,7 @@ function putOffItem(it) {
     '<h3>' + esc(head) + '</h3>' + (it.words && it.words !== 'Not yet' ? '<p class="def"><b>Your words:</b> ' + esc(it.words) + '</p>' : '') +
     '<p class="say-to" data-k="off-say-' + esc(key) + '">To bring it back now, tell an agent: <code>' + esc(it.item) + ': now</code></p></li>';
 }
-const COLS = ['ideas', 'considering', 'ready', 'doing', 'checking', 'done', 'parked'];
+const COLS = ['ideas', 'ready', 'doing', 'checking', 'done', 'parked'];
 function boardCard(b) {
   if (b.error) return '<li class="board bad"><div class="h"><b>' + esc(b.name) + '</b></div><p class="why">Cannot be read: ' + esc(b.error) + '</p><p class="root" title="' + esc(b.root) + '">' + esc(b.root) + '</p></li>';
   const cols = COLS.map((c) => '<span>' + c + ' <b>' + (b.columns[c] || 0) + '</b></span>').join('');

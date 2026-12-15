@@ -122,7 +122,7 @@ A board whose record cannot be read carries `error` with the reason and holds no
 
 An item is one thing that waits on the owner, with its board.
 `items` holds, for every board, the entries of `waiting` (10.2: questions with their five parts, and pull requests that wait only on his merge) and his own tasks (`kind` `task`, with `holds` the number of cards that wait for it and `waits` their numbers), each with `board`, `boardName`, `titles` (the titles of the cards it names, by number), `roles` (the role of whoever wrote it) and `open` (the hub address that opens it, `#/b/<key>/turn/<id>`).
-Nothing else is an item: no idea, card in consideration or agreed requirement unless a question was written about it, nothing that waits for whoever leads a board (7.3) and nothing put off.
+Nothing else is an item: no idea or agreed requirement unless a question was written about it, nothing that waits for whoever leads a board (7.3) and nothing put off.
 `items` is ordered by `holds`, highest first, then by `since`.
 The hub counts a board's stops in `stops`: an engine that is off with work left, and credit that is used up.
 Its `waiting` is the items plus those stops.
@@ -161,14 +161,14 @@ The board page reaches its server by relative addresses, so the same page works 
   "tree": { "tags": [ { "tag", "parent", "title", "state", "all", "done", "left", "owner", "back", "work" } … every tag, in the order of its first card not done ],
             "order": [<no>, … every card not done, dropped or put away, work in hand first, then the whole order ],
             "cards": { "<no>": { "text", "tone": "work|back|owner|done|plain", "agent", "holds" } … every card } },
-  "columns": { "ideas": [card…], "considering": [card… with "plain", "exhibits": [ { "file", "caption", "url" } ], "considered"], "ready": [card…], "doing": [ { "batch", "session", "worker", "model", "secs", "line", "alive", "attempt", "cards": [card…] } ],
+  "columns": { "ideas": [card…], "ready": [card…], "doing": [ { "batch", "session", "worker", "model", "secs", "line", "alive", "attempt", "cards": [card…] } ],
                "checking": [card…], "done": { "count", "latest": [card…30] }, "parked": { "count", "latest": [card…10] } },
   "reviews": [ { "label", "kind": "batch|debt", "repo", "area", "reviewer", "since", "batches": ["B1", …], "cards": [<no>, …] } … every open review ],
   "handed": [ { "batch", "text", "worker", "session", "model", "at", "cards": [<no>], "line" } … every batch a session handed out and still holds ],
   "intake": { "label": "the lead's intake of the last day", "cards": [ { "no", "title", "did": "taken|put|dropped|handed", "undo": "drop|bring back|null" } ], "lines": [ { "text": "<the lead's --line sentence>", "cards": [<no>] } ], "rules": [ { "no", "label": "D<n>", "text", "by", "was", "now", "back", "reach": "<its reach before and now, or taken back>", "undo": "back|null", "say": "D<n>: take the narrowing back|null" } ] } or null when the lead took, put away and dropped nothing and no agent narrowed a rule of the owner in the last 24 hours (`owner --json` carries the same object under `intake`),
   "waiting": [ { "kind": "question|merge", "item" (what `later` takes), "label", "title", "default", "options", "parts" (a question), "since", "holds": <cards held>, "exhibits": […], "ref", "cards", "by", "card", "name" (what the owner says to an agent, 10.3), "say": [ { "said", "means" } ], "tick" (the card whose tick a question asks, or `null`) } ],
-  "settle": [ { "kind": "tick|considering|markers|refs|away", "line", "cards": [<no>] } … what waits for whoever leads the board (7.3) ],
-  "matters": [ { "kind": "stuck|escalated|stalled|tick|considering|markers|refs|away|wait|drift|doubt", "line", "cmd", "cards": [<no>] } … what only the lead decides, as the watch sends it (11.5) ],
+  "settle": [ { "kind": "tick|markers|refs|away", "line", "cards": [<no>] } … what waits for whoever leads the board (7.3) ],
+  "matters": [ { "kind": "stuck|escalated|stalled|tick|markers|refs|away|wait|drift|doubt", "line", "cmd", "cards": [<no>] } … what only the lead decides, as the watch sends it (11.5) ],
   "outside": [ { "label", "title", "who", "default", "since", "holds", "cards", "line", "cmd" } ],
   "order": [<no>, … every card not started, in the whole order (6.1) ],
   "own": [ { "no", "title", "plain", "why", "proposed", "by", "since", "holds": [<no>…], "refs", "from", "related", "place", "name", "say" } … the owner's own tasks not done ],
@@ -206,7 +206,7 @@ A check run **went red** when it ended with an exit other than 0 while it was me
 `plan` is every card in the whole order with its state word and its marks of change; the wall reads a card's line and state from it when the card is not among its own (10.3).
 Its `cards` hold every card of the board: first the cards in work and in Checking, then the cards not started in the whole order (6.1), then the done, delivered and dropped ones (a card put away keeps its place in the order).
 A row leaves out a field that is empty (no plain line, no area, no tags, `kind` `task`, `look` 0) and takes its title from `titles`.
-`word` is its state in one word: `idea`, `being considered`, `agreed`, `changed since agreed`, `ready` (the owner's own task once his; `idea` while proposed), `in work`, `checking`, `done`, `delivered`, `put away`, `dropped`.
+`word` is its state in one word: `idea`, `agreed`, `changed since agreed`, `ready` (the owner's own task once his; `idea` while proposed), `in work`, `checking`, `done`, `delivered`, `put away`, `dropped`.
 `after` holds the cards it waits for that are not dropped, `from` and `to` its links both ways (`to` without dropped cards: for a requirement, the cards cut from it).
 `waits` says what holds it: `{ "card": 12 }` for a card it waits for, `{ "text" }` for anything else (`the answer to Q3`, `requirement 12 to be agreed again`, `your tick`, `a look by someone else`, `a green run of fast`, `probe P4 to pass`, `your agreement again`, `you to do it`, `a criterion`).
 `look` counts its exhibits.
@@ -227,7 +227,7 @@ Each card that changed has `kinds`, one or more of:
 - `new`: the card was filed since;
 - `reworded`: its title, plain line, criteria or document changed; `reworded` names those parts, and `diff` holds the lines before and after as `show` prints a requirement changed since agreed (`- ` before, `+ ` after; `more` counts the lines left out past 40);
 - `moved`: its place in the order, its tags, the requirement it was cut from or the cards it waits for changed; `moved` names which (`order`, `tags`, `requirement`, `after`);
-- `state`: it was taken into consideration, accepted (a requirement: agreed, or agreed again), returned, put away or brought back; `states` names which;
+- `state`: it was accepted (a requirement: agreed, or agreed again), returned, put away or brought back; `states` names which;
 - `dropped`: it was dropped.
 
 `was` holds the earlier values of what changed: `title`, `plain`, `criteria`, `doc`, `place` (`{ "after": <card> }` or `{ "first": true }`, among the cards whose place did not change), `tags`, `requirement`, `after` and `word`, the card's state word then.
@@ -247,7 +247,7 @@ A card taken from another board also has `origin` (one line naming the board and
 `outside` holds the open questions to someone outside (7.2), in the order they were asked, each with `who` and its default; they are never in `waiting`.
 `owed` holds the open duties owed outside (6.8), the oldest first, each with the filled text, `when` (the moment in words) and the numbers of the cards that carried the reference; they are never in `waiting` either.
 `waiting` holds only what waits on the owner himself: questions in the five parts and pull requests that wait only on his merge.
-Ticks, ideas, cards in consideration, batches held for conflict markers, cards with no one reference, cards with no checkout here and stalled reviews are in `settle`, never in `waiting`.
+Ticks, ideas, batches held for conflict markers, cards with no one reference, cards with no checkout here and stalled reviews are in `settle`, never in `waiting`.
 
 **Who is at work.**
 A batch is held by the session that handed it out on the same condition under which the engine leaves it alone (11.1, step 5).
@@ -272,7 +272,7 @@ The sheet of **what served a thing** (`?open=impact:<what>`) shows what `impact`
 The sheet of **what waits on the owner** (`?open=wait`) lists every waiting thing (`waiting` without the pull requests in care, his own tasks, and what stopped all work: agents cannot run for lack of credit, or the engine is off while cards in Ready or in work wait) in the sentences the tool builds for him, those the decision model read as his and hard to undo first, then his and easy to undo, each with its name (`<name>: <answer>`, as `minions owner` and the session start print it), that reading (without the other questions of its matter), a question's options, each with what it leads to and what picking it does, the one its agent recommends marked with why, what happens meanwhile, and what to tell an agent.
 A question filed as hard to follow (4.2) carries `hard to follow` and the line `After three tries the decision model still read <parts> as not understandable to someone who has read nothing of the board. Ask the agent what it means before you pick.` (the item's `unclear`).
 Then come what he put off, as one line, and the day line: the day line shows the lead's intake of the last 24 hours (10.2 `intake`): the cards it took into Ready, put away and dropped, each with what to tell an agent to undo it where the card still stands as the line says, the owner's tasks given back to the agents, the rules of his an agent narrowed, then the plain sentences the lead gave with `--line`. After it, folded, comes what was answered today (`answered`: each sentence recorded in his name today, with who relayed it, when, and what it became).
-The ideas about work he commissioned, the ideas without a plain line and the cards in consideration wait for whoever leads the board (7.3) and are not in it; the questions to someone outside and the pull requests in care are never counted in it.
+The ideas about work he commissioned, the ideas without a plain line wait for whoever leads the board (7.3) and are not in it; the questions to someone outside and the pull requests in care are never counted in it.
 
 The sheet of **who is at work** (`?open=live`) lists each agent at work now with its card and plain line, its role, model, since when and what it works on, a link to its branch, `Open its thread` (`GET /log/<A>?as=text`) and, for a batch or review, `What it was told` (its brief).
 
