@@ -130,7 +130,7 @@ They carry no numbers, and git merges this file by keeping the lines both sides 
 - A probe works in a temporary folder of its own, named for the probe. The tool removes the folder when the probe ends or is stopped.
 - In a dev container, a probe keeps its folder there, and the run that started the probe removes it when the probe ends.
 - The engine, the board server and the hub each stay under 500 MB on a long board, and each answers in a second or two.
-- The page and its state answer every request within 200 ms for a minute, on a board of 2600 cards, while work lands on it.
+- The page and its state, compressed as a browser receives them, answer every request within 200 ms for a minute, on a board of 2600 cards, while work lands on it.
 - A state request reads no agent log, however many logs a board keeps, and takes its change from the poll.
 - A landing and a gate on an interval hold neither the board nor its read of the record while their checks and probes run.
 - No test measures the 500 MB itself.
