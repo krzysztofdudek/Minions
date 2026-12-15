@@ -22,7 +22,7 @@
     engine.round.json   { "at", "busy", "gap" }: when the engine last made a round and the last gap in its rounds (11.4)
 ```
 
-`init` creates the directory in **shared** mode when `--shared` is given, or when its folder is in a git repository that has a remote and `--local` is not given; otherwise in **local** mode (out of git).
+`init` creates the directory in **shared** mode when `--shared` is given, or when its folder lies below the top of a git repository that has a remote and `--local` is not given; otherwise in **local** mode (out of git). A board at the top of a repository works on that repository, and a board never becomes shared inside a code repository: there `init` makes a local record, writes nothing the repository tracks, and says that a shared board lies in the Workspace topic of its product.
 `share` (owner only) turns a local record into a shared one in place: it appends a `share` event, writes `.gitignore` and `loop`, and keeps every event and number.
 The mode is read back from `.gitignore`.
 A shared record's folder is committed without `events/`: the record line carries every event file (7.11).
