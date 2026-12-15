@@ -40,7 +40,7 @@ import { holds, holdLines, holdJson } from './holds.mjs';
 import { deliversPr, freshTarget } from './batches.mjs';
 import { isAncestor } from './git.mjs';
 import { lookWords } from './lookplan.mjs';
-import { lookText, lookParts, ageText, mergeByText, mergeByKey, blindSince, blindText, waitsOnPerson, visitPeriod } from './care.mjs';
+import { lookText, lookParts, ageText, mergeByText, mergeByKey, blindSince, blindText, waitsOnPerson, visitPeriod, clockSilent } from './care.mjs';
 import { clockMs } from './clock.mjs';
 import { waitFor } from './watch.mjs';
 import { planChanges } from './planchanges.mjs';
@@ -816,7 +816,8 @@ export function cmdShow(ctx) {
         out.push(`merge: ${mergeByText(b, x.repo)} (${mergeByKey(x.repo)})${x.pr ? ` · last look: ${lookText(b, b.lastLook(x))}` : ''}`);
         if (blindSince(b, x)) out.push(blindText(blindSince(b, x)));
         const waits = waitsOnPerson(b, x);
-        if (waits?.same) out.push(`visits every ${plural(visitPeriod(b, x), 'minute')}: it waits on someone and ${plural(waits.same + 1, 'look')} in a row found it unchanged; the period doubles from pr.visit with each such look up to pr.visit.max, and a wake brings a visit at once`);
+        if (clockSilent(b, x)) out.push(`no visit comes on the clock: only a card joining it or \`${ctx.cmd(`pr B${x.no} --wake`)}\` brings the next one`);
+        else if (waits?.same) out.push(`visits every ${plural(visitPeriod(b, x), 'minute')}: it waits on someone and ${plural(waits.same + 1, 'look')} in a row found it unchanged; the period doubles from pr.visit with each such look up to pr.visit.max, and a wake brings a visit at once`);
         const open = b.unfiledRemarks(x);
         if (open.length) out.push(`remarks not filed yet: ${open.join(' ')}`);
         const joined = b.cardsOf(b.joinedUnreported(x));

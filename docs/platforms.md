@@ -37,7 +37,7 @@ A thread as the console, its child threads as the crew, without the engine:
 | `minions runner preset t3`, with which the engine starts threads by itself | verified live, on Linux: an engine run as a service started three workers and one reviewer as threads, and their batches landed |
 | `minions runner preset t3-workflow`, with which the engine starts each agent as a step of a T3 workflow, off the thread list | verified live, on Linux, on a T3 server of its own with workflows on: an agent ran in a new worktree and its reply came back; a step that failed came back with T3's reason. The engine's part is verified by the tool's own tests, with a stand-in for T3 |
 
-Pull requests in care. With `deliver pr` a batch that is green waits for its pull request, and nobody stays with it in a living thread: the record holds its state. The engine starts a short caretaking visit for it with the worker runner, whatever runner that is: it opens the pull request when it is not open, fixes a red gate, files each remark as a card or as a question for you, records what it saw, and ends. Without anything else, a visit comes every `pr.visit` minutes. What a platform adds is the wake: when it can watch a pull request, it tells the board that something changed there, and the next visit comes at once instead of at the end of the period.
+Pull requests in care. With `deliver pr` a batch that is green waits for its pull request, and nobody stays with it in a living thread: the record holds its state. The engine starts a short caretaking visit for it with the worker runner, whatever runner that is: it opens the pull request when it is not open, fixes a red gate, files each remark as a card or as a question for you, records what it saw, and ends. The engine starts the first visit for a recorded pull request. With `pr.status` the tool looks by itself, and a visit starts only for what the look asks; while that command cannot answer, visits look after the pull request every `pr.visit` minutes. Without `pr.status`, nothing starts another visit on a clock: a card that joins the pull request brings the next one, and so does a wake. What a platform adds is the wake: when it can watch a pull request, it tells the board that something changed there, and the next visit comes at once.
 
 - In T3 Code, a thread that watches the pull request (`watch_pull_request`) is woken when its checks or reviews change; its answer to that is one command: `minions pr <B> --wake --why "<what changed>"`.
 - A forge's webhook, or a scheduled job of yours, can run the same command.
@@ -47,7 +47,7 @@ Pull requests in care. With `deliver pr` a batch that is green waits for its pul
 
 | Part | Status |
 |---|---|
-| visits through any runner, with the period alone | verified by the tool's own tests, with a script as the runner |
+| visits through any runner, on a join, a wake or the look's period | verified by the tool's own tests, with a script as the runner |
 | the checkout T3 makes for a visit, removed when the visit ends | verified by the tool's own tests, with a script that makes a checkout as T3 does; not yet seen with T3 itself |
 | the wake from T3's watch | unverified: no T3 thread was woken by a pull request in a test |
 

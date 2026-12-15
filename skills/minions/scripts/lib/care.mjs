@@ -188,6 +188,15 @@ export function leftAsMet(b, batch) {
   return why ? { why, since: last.at, seen } : null;
 }
 
+// without pr.status a pull request is visited by the clock once only: after its first visit or look, a card joining it or a wake brings the next
+function clockEnded(b, batch) {
+  return !!batch.pr && !b.config.get('pr.status') && !!(lastVisit(b, batch) || b.lastLook(batch));
+}
+
+export function clockSilent(b, batch, nowMs = clockMs()) {
+  return clockEnded(b, batch) && visitWhy(b, batch, nowMs) === null;
+}
+
 export function visitWhy(b, batch, nowMs = clockMs()) {
   if (!b.prWaits(batch)) return null;
   const last = lastVisit(b, batch);
@@ -196,7 +205,8 @@ export function visitWhy(b, batch, nowMs = clockMs()) {
   if (joined.length && batch.joined.some((j) => j.n > sinceN)) return `card${joined.length > 1 ? 's' : ''} ${b.cardsOf(joined).map((c) => c.no).join(' ')} joined it`;
   if (batch.wakes.some((w) => w.n > sinceN)) return 'a platform woke it';
   const status = b.config.get('pr.status') && !blindSince(b, batch) && batch.pr;
-  if (last && !status && !older(last.at, visitPeriod(b, batch), nowMs)) return null;
+  // a blind pr.status keeps the period its blindText promises
+  if (clockEnded(b, batch) || (last && !status && !older(last.at, visitPeriod(b, batch), nowMs))) return null;
   if (!batch.pr) return 'its pull request is not open yet';
   if (joined.length) return `card${joined.length > 1 ? 's' : ''} ${b.cardsOf(joined).map((c) => c.no).join(' ')} joined it`;
   const look = b.lastLook(batch);
