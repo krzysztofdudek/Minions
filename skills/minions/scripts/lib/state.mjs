@@ -2080,7 +2080,7 @@ export class Board {
       if (k === 'tag') return card.tags.some((t) => t === v || this.tagAncestors(t).includes(v));
       if (k === 'ref') return card.refs.some((r) => r === v || r.startsWith(v.toLowerCase() + ':'));
       if (k === 'by') return v.endsWith('*') ? String(by).startsWith(v.slice(0, -1)) : by === v;
-      if (k === 'from') return v === 'remark' && !!card.remark;
+      if (k === 'from') return v === 'remark' ? !!card.remark : v === 'review' && this.entity(card.from)?.kind_ === 'review';
       if (k === 'state') return v === 'agreed' && agreedRequirement(card);
       return false;
     });
@@ -2151,7 +2151,7 @@ export class Board {
     return d.looks.some((c) => c.id === card.id) || d.batches.some((x) => x.active.includes(card.id));
   }
 
-  // with no threshold set, the debt is reviewed at the release, or once nothing else moves
+  // with no threshold set, the debt is reviewed at the release, or once nothing else moves while a batch is still open
   debtOver(d, factor = 1) {
     const cards = this.config.get('checkpoint.cards');
     const lines = this.config.get('checkpoint.lines');
@@ -2617,6 +2617,13 @@ function findingLetIn(b, card, e) {
   return { rule: 'decision', decision: d.id, by: e.by, n: e.n };
 }
 
+// a defect the session that leads the board filed under a criterion of a requirement the owner agreed: his agreement of the requirement is the authority
+function underAgreed(b, card, e) {
+  if (!e.under || card.kind !== 'defect' || !Number.isInteger(card.breaks?.criterion)) return false;
+  const req = b.cards.get(card.breaks.ref);
+  return !!req && agreedRequirement(req) && !req.mark && !!req.criteria[card.breaks.criterion - 1];
+}
+
 function acceptAtAdd(b, card, e) {
   // a requirement brought as a part of a change is agreed by the yes on the change, never by the words it was filed with
   if (e.in_change) return null;
@@ -2631,6 +2638,7 @@ function acceptAtAdd(b, card, e) {
   if (e.imported) return null;
   const intake = b.config.get('intake');
   if (intake === 'closed') return null;
+  if (underAgreed(b, card, e)) return { rule: 'under', by: e.by, n: e.n };
   if (oneHopDefect(b, card, e)) return { rule: 'defect', by: e.by, n: e.n };
   // a requirement is agreed by the owner's words, or by the session in a branch he set to decide; no rule agrees one for an agent
   if (card.kind === 'requirement') return null;

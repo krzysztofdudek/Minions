@@ -47,7 +47,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `review.clears` | `false` | A reviewer may clear, with a reason, any protection flag its review lists (a test line deleted or skipped, a large or binary file, a new standing check, a probe retired, conflict markers), or answer `doubt`, which raises a lead call; off, only his `fine` clears them |
 | `protect.paths` | none | The paths that count as tests and CI settings for a protection change: globs from the top of the repository, separated by spaces or commas (`*` part of a name, `**` any folders, `?` one character; a name with no slash, such as `.gitlab-ci.yml`, matches at any depth). Set, they replace the tool's default paths: folders named `test`, `tests`, `spec`, `specs`, `__tests__`, `e2e` or ending in `.test`/`.tests`, `.github/workflows/`, and files named `*.test.*`, `*.spec.*`, `*_test.*`, `*_spec.*` or `test_*.py` |
 | `protect.skips` | none | The markers that count as a skipped test in those paths: literal text separated by spaces or commas, such as `.skip( xit( @pytest.mark.skip`; a marker that starts with a letter must begin a word, so `xit(` does not match `exit(`. Set, they replace the default markers: `.skip(`, `xit(`, `xdescribe(`, `@pytest.mark.skip`, `t.Skip(`, `#[ignore]` |
-| `checkpoint.cards` | none | Landed cards not yet reviewed that start a debt review; with none, the debt is reviewed at the release |
+| `checkpoint.cards` | none | Landed cards not yet reviewed that start a debt review; with none, the debt is reviewed once no Ready card in the engine's tags can start, which is at the release, or sooner when such a card waits behind a card of the debt |
 | `checkpoint.lines` | none | Changed lines not yet reviewed that start a debt review; with none, the same |
 | `checkpoint.look` | none | How long a `[see]` criterion may wait for a look before a debt review starts; with none, its look comes with the debt review at the release |
 | `rounds` | `2` | The most review rounds on one batch |
@@ -72,7 +72,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `pr.depth` | `2` | With `deliver pr`, the most batches in one stack of pull requests |
 | `pr.open` | `3` | With `deliver pr`, the most batches waiting for their pull request at once; while that many wait, the engine dispatches nothing new (a dispatch by hand does not hold to it) |
 | `pr.visit` | `30` | Minutes between two visits that look after one pull request |
-| `pr.visit.max` | `240` | The longest gap between visits to a pull request that waits on someone; the gap doubles from `pr.visit` while nothing changes |
+| `pr.visit.max` | `240` | The longest gap between visits to a pull request that waits on someone while `pr.status` cannot answer; the gap doubles from `pr.visit` while nothing changes |
 | `pr.status` | none; `init` sets the ready GitHub script on a GitHub board | A command that prints a pull request's state as one JSON object, `{"gates": "green\|red\|pending", "remarks": ["<address>", …], "mergeable": true\|false}`; it gets `MINIONS_PR_URL` (the recorded address), `MINIONS_PR_BRANCH` (the batch's branch) and `MINIONS_PR_BASE` (the branch it goes into) |
 | `merge.by` | `owner` | Who merges the board's pull requests: `owner`, or `worker` (the batch's worker, through its visit, once the forge says it can) |
 | `merge.by.<name>` | `owner` | The same for the repository `<name>`; unset it is `owner`, not the board's `merge.by` (unlike `deliver.<name>` and `push.branch.<name>`, which fall back to their board key) |
