@@ -992,7 +992,7 @@ function waitSituation(ctx, lead) {
 }
 
 const CLOSES_MOVED = new Set(['escalated', 'wait', 'ideas', 'considering', 'markers', 'refs', 'away', 'stalled']);
-const CLOSES_HOW = 'It closes once its thing moved, or --made names an open Q, B or other card that holds it.';
+const CLOSES_HOW = 'It closes once its thing moved, or --made names what holds it: a question you asked or a batch you started since it opened, or an open card one of its cards waits on (edit <card> --after <the card that holds it> makes it wait).';
 const GONE_HOW = 'It closes as done, not as a failed call: what it was raised for no longer waits.';
 
 // his answer to what the engine asked once earlier calls on the same thing were used up; a settling call and a defect nothing shows say it in their own text
