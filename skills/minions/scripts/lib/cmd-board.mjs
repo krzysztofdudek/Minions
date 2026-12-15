@@ -2141,7 +2141,7 @@ function runFirstRuns(ctx, card) {
     }
     if (refusal) continue;
     const why = run.exit === 0 && !run.tampered ? `the probe passes already: it shows nothing (R${run.no})` : `the probe shows nothing (R${run.no}): ${unrunText(run)}`;
-    refusal = new Refusal(`P${p.no} of card ${card.no}: ${why}`, `do: fix the probe or the dev container that runs it, then ${ctx.cmd(`probe ${card.no}`)} again; or have the owner retire P${p.no} with his words: ${ctx.cmd(`probe retire P${p.no} --words "<the owner's exact words>" --why "…"`)}`);
+    refusal = new Refusal(`P${p.no} of card ${card.no}: ${why}`, `do: fix the probe or the dev container that runs it, then ${ctx.cmd(`probe ${card.no}`)} again; or have the console retire P${p.no}: ${ctx.cmd(`probe retire P${p.no} --why "…"`)}`);
   }
   if (refusal) throw refusal;
 }
