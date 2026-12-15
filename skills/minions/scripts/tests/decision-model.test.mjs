@@ -234,3 +234,24 @@ test('the board\'s state carries the decision model\'s answers as sifted, apart 
     assert.ok(!(card.criteria || []).some((c) => c.level === 'sifted'), 'no criterion takes the model\'s answer as its proof');
   });
 }));
+
+test('on a board whose folder is outside its repository, sift.cmd \'node .minions/x.mjs\' runs the file in the board\'s .minions folder', withEnv({}, (e) => {
+  const topic = path.join(e.dir, 'Topics', 'Image work');
+  fs.mkdirSync(topic, { recursive: true });
+  const m = (args, opts = {}) => e.ok([...args, '--root', topic], opts);
+  m(['init', 'the goal', '--words', 'go']);
+  fs.writeFileSync(path.join(topic, '.minions', 'x.mjs'), `import fs from 'node:fs';
+fs.writeFileSync('.minions/ran-in.txt', process.cwd());
+const req = JSON.parse(fs.readFileSync(0, 'utf8'));
+const answers = Object.fromEntries(Object.keys(req.questions).map((id) => [id, { type: 'choice', choice: 'none', probabilities: { none: 0.9 } }]));
+process.stdout.write(JSON.stringify({ answers, usage: { input_tokens: 10, output_tokens: 1 } }));
+`);
+  m(['set', 'sift.cmd', 'node .minions/x.mjs', '--words', 'włącz model decyzyjny']);
+  m(['add', 'invoices are right', '--kind', 'requirement', '--plain', 'Every invoice adds up.', '--c', '[owner] for every invoice, its total is the sum of its lines', '--words', 'we promise this']);
+  m(['source', 'doc:sales', '--file', '-'], { input: 'Invoices add up to the sum of their lines.\n' });
+  const dir = path.join(topic, '.minions', 'events');
+  const calls = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')).flatMap((f) => fs.readFileSync(path.join(dir, f), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))).filter((x) => x.do === 'sift');
+  assert.ok(calls.length, 'the decision model was called');
+  assert.deepEqual(calls.map((x) => x.failed ?? null), calls.map(() => null), 'no call failed');
+  assert.equal(fs.realpathSync(fs.readFileSync(path.join(topic, '.minions', 'ran-in.txt'), 'utf8')), fs.realpathSync(topic));
+}));

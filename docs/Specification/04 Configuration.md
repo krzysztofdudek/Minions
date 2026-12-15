@@ -149,7 +149,7 @@ A project may turn on a decision model: a cheap model that sifts what a finding,
 It is off by default, and everything else works the same without it.
 Turned on, its answers create, close and change no work, with two exceptions (below): the reading of a question to the owner as a stranger reads it, which sends the question back to the agent, and the reading of a question as the owner's, which makes an agent that settles it in his place write it up for him: they are recorded and shown as `sifted`, a kind of evidence of their own that is never drawn as seen or failed and never counts as proof (3.4, 7.2, 10).
 
-The tool runs `sift.cmd` through the shell (`shell`), in the record's repository, writes one JSON object to its standard input and reads one from its standard output:
+The tool runs `sift.cmd` through the shell (`shell`), in the board's folder (the one that holds `.minions`, so a board kept outside the repository it works on names a file of its own by a relative path, such as `node .minions/decision-model.mjs`), writes one JSON object to its standard input and reads one from its standard output:
 
 ```
 in:  {"state": "<what is judged>", "questions": {"<id>": {"type": "choice", "instructions": "<the question>", "criteria": {"<answer>": "<what it means>", …}}, …}}
