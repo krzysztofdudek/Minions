@@ -85,24 +85,22 @@ test('add with --words refuses a defect whose probe does not show its fault: no 
   assert.equal(e.run(['show', '4']).code, 1, 'no card took the number');
 }));
 
-test('add with --words refuses a defect whose probe cannot run (exit 127): the first line says the probe shows nothing and why, and no card is filed', withEnv({}, (e) => {
+test('add with --words files a defect whose probe cannot run (exit 127) without the probe, and says in one line why', withEnv({}, (e) => {
   tree(e);
   const before = count(e);
-  const r = e.run(['add', 'the menu jumps', '--kind', 'defect', '--from', '2', '--c', '[run] green', '--probe', 'node -e "process.exit(127)"', '--plain', 'Menu.', ...words]);
-  assert.equal(r.code, 1);
-  assert.match(r.all.split('\n')[0], /the probe shows nothing \(R\d+\): it exits 127, not 1/);
-  assert.doesNotMatch(r.all, /names no criterion/);
-  assert.deepEqual(since(e, before).map((x) => x.do), ['run'], 'the probe run is the only record');
-  assert.equal(e.run(['show', '4']).code, 1, 'no card took the number');
+  const r = e.ok(['add', 'the menu jumps', '--kind', 'defect', '--from', '2', '--c', '[run] green', '--probe', 'node -e "process.exit(127)"', '--plain', 'Menu.', ...words]);
+  assert.match(r, /^the probe shows nothing \(R\d+\): it exits 127, not 1: .*; card 4 filed without it$/m);
+  assert.equal(column(e, 4), 'ready');
+  assert.deepEqual(since(e, before).map((x) => x.do), ['run', 'card.add'], 'the probe run and the card are the record: no probe is filed with the card');
 }));
 
-test('add with --words on a board that does not trace its work refuses a defect whose probe cannot run (exit 127), and files nothing', withEnv({}, (e) => {
+test('add with --words on a board that does not trace its work files a defect whose probe cannot run (exit 127) without the probe', withEnv({}, (e) => {
   e.ok(['init', 'a till that sells', ...words]);
   const before = count(e);
-  const r = e.run(['add', 'the menu jumps', '--kind', 'defect', '--c', '[run] green', '--probe', 'node -e "process.exit(127)"', '--plain', 'Menu.', ...words]);
-  assert.equal(r.code, 1);
-  assert.match(r.all.split('\n')[0], /the probe shows nothing \(R\d+\): it exits 127, not 1/);
-  assert.deepEqual(since(e, before).map((x) => x.do), ['run'], 'the probe run is the only record');
+  const r = e.ok(['add', 'the menu jumps', '--kind', 'defect', '--c', '[run] green', '--probe', 'node -e "process.exit(127)"', '--plain', 'Menu.', ...words]);
+  assert.match(r, /^the probe shows nothing \(R\d+\): it exits 127, not 1: .*; card 1 filed without it$/m);
+  assert.equal(column(e, 1), 'ready');
+  assert.deepEqual(since(e, before).map((x) => x.do), ['run', 'card.add'], 'the probe run and the card are the record: no probe is filed with the card');
 }));
 
 test('add with --words on a board that does not trace its work accepts the task in the same step, as accept does', withEnv({}, (e) => {
