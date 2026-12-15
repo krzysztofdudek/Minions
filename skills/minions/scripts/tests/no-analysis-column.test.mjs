@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { withEnv } from './helpers.mjs';
+import { withEnv, git, wtOf } from './helpers.mjs';
 import { act } from '../lib/server.mjs';
 import { engineCtx } from '../lib/engine.mjs';
 
@@ -45,4 +45,24 @@ test('an older record with cards in considering loads them as ideas; a card it b
   assert.match(e.run(['dispatch', '2']).err, /card 2 waits in ideas: only accepted cards are worked/);
   assert.match(e.ok(['accept', '2', '--words', 'take it back']), /^accepted 2: ready/m);
   assert.equal(e.json(['show', '2']).column, 'ready');
+}));
+
+test('a refused dispatch names the owner\'s words only for a card that needs them: a task the console filed is accepted without them', withEnv({ git: false }, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'a task', '--plain', 'You would see it sooner.']);
+  assert.equal(e.json(['show', '1']).column, 'ideas');
+  assert.match(e.run(['dispatch', '1']).err, /card 1 waits in ideas: only accepted cards are worked\ntry: minions accept 1$/m);
+}));
+
+test('an idea stays in ideas while a card that came from it is in work', withEnv({}, (e) => {
+  e.ok(['init', 'g', '--words', 'go']);
+  e.ok(['add', 'an item from the meeting', '--kind', 'idea', '--plain', 'You would see it sooner.']);
+  e.ok(['add', 'analyse the item', '--from', '1', '--c', '[see] analysed', '--words', 'analyse it']);
+  const wt = wtOf(e.ok(['dispatch', '2']));
+  assert.equal(e.json(['show', '1']).column, 'ideas');
+  assert.doesNotMatch(e.ok(['show', '1']), /consider/i);
+  assert.deepEqual(e.json(['board']).columns.ideas.map((c) => c.no), [1]);
+  git(wt, 'commit', '-q', '--allow-empty', '-m', '2: analysis');
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
+  assert.equal(e.json(['show', '1']).column, 'ideas');
 }));
