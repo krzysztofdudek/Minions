@@ -16,6 +16,7 @@ import { reviewersClear, debtFlags, flagAuthors, flagBatches, flagSettled, unjud
 import { protection, protectRules, ownChecks } from './batches.mjs';
 import { DIFFICULTIES } from './agents.mjs';
 import { breaksOf, criterionOf } from './breaks.mjs';
+import { heldAt } from './served.mjs';
 import { proposes, branchOf, sameProposal, proposalLines, prunedOf, pruningOf, knockEvent, knockLine } from './proposals.mjs';
 import { isProposal, guardCards, readsReleaseNotes, agreedRequirement } from './state.mjs';
 import { CHANGELOG, GROUPS_TEXT, parseChangelog, changelogText } from './changelog.mjs';
@@ -344,6 +345,13 @@ function owedBy(b, batch, x) {
   return c.kind === 'requirement' && agreedRequirement(c) && criterionOf(c, x) != null && touchedBy(b, batch).has(c.id);
 }
 
+// a change asked for a broken test names one the repository held where the batch started, and the probe that runs it, which fails at the tip
+function brokenTest(ctx, review, dir, raw, name, at) {
+  const fix = `do: name a test of the repository that the change broke, with the probe that runs it, or give it "blocks": false, then ${ctx.retry()}`;
+  if (!raw.probe) throw new Refusal(`${at} sends the batch back for the test "${cut(name, 80)}" with no probe: the probe that runs that test and fails at the tip shows the change broke it; nothing is recorded`, fix);
+  if (!heldAt(dir, review.from, name)) throw new Refusal(`${at} sends the batch back for the test "${cut(name, 80)}", which no file held at ${short(review.from)}, where the batch started: only a test the change broke sends it back; nothing is recorded`, fix);
+}
+
 function sentBackFor(b, named) {
   const c = named.breaks.test == null ? b.cards.get(named.breaks.ref) : null;
   if (named.breaks.test != null) return `the test "${cut(named.breaks.test, 80)}"`;
@@ -380,6 +388,7 @@ export function verdict(ctx, review, data, code) {
     if (under.pruning && raw.blocks) throw new Refusal(`${at}: a finding under X${under.pruning.no} is closed there and blocks nothing: give it "blocks": false, or leave "pruned" out; nothing is recorded`, fix);
     if (under.pruning && raw.adds_to != null) throw new Refusal(`${at}: a finding under X${under.pruning.no} is closed there and adds to no card: leave adds_to out; nothing is recorded`, fix);
     breaks.set(raw, { ...named, pruned: under.pruning?.id ?? null });
+    if (raw.blocks && batch && named.breaks?.test != null && !under.pruning) brokenTest(ctx, review, dir, raw, named.breaks.test, at);
     if (raw.blocks && batch && named.breaks && !under.pruning && !owedBy(b, batch, named.breaks)) throw new Refusal(`${at} sends the batch back for ${sentBackFor(b, named)}, which this batch does not owe: ${OWED}; nothing is recorded`, `do: give it "blocks": false, then ${ctx.retry()}`);
     if (raw.kind != null && !KINDS.includes(raw.kind)) throw new Refusal(`${at}: kind is ${KINDS_TEXT}, got ${raw.kind}; nothing is recorded`, fix);
     if (raw.for != null && raw.for !== 'owner') throw new Refusal(`${at}: for is owner, for a task only the owner does; nothing is recorded`, fix);

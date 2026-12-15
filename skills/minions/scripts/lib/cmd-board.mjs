@@ -1109,6 +1109,7 @@ function addUnder(ctx, inputs) {
 function underAddLine(b, card, under) {
   const at = `criterion ${under.n} of requirement ${under.req.no}`;
   if (card.accepted?.rule === 'under') return `${card.no} breaks ${at}, which the owner agreed: it goes into Ready with no words of his`;
+  if (card.accepted) return `${card.no} breaks ${at}, and is in ${b.column(card)}${card.accepted.rule === 'owner' ? ': the owner\'s words took it in' : ''}`;
   return `${card.no} breaks ${at}, and waits in Ideas: ${under.why ?? 'nothing lets it in'}`;
 }
 

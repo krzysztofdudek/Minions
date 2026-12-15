@@ -14,6 +14,7 @@ function inbox(e, label, data) {
   fs.writeFileSync(path.join(dir, `${label}.json`), JSON.stringify(data));
 }
 
+// the repository holds the test 'an invoice of twelve lines adds up' where the batch starts, and the batch adds 'a total of a new kind adds up'
 // 1 the shop, 2 invoices add up (agreed, under 1), 3 receipts print (agreed, under 1), 4 the batch's card under 2, 5 an accepted card outside it, D1 his words, D2 his boundary
 function reviewed(e) {
   e.ok(['init', 'a shop that sells', ...words]);
@@ -24,8 +25,10 @@ function reviewed(e) {
   e.ok(['add', 'refund totals', '--from', '2', '--c', '[see] a refund lowers the total', '--area', 'b', '--plain', 'Refunds.', ...words]);
   e.ok(['decide', 'a customer never pays more than the lines say', '--scope', 'all', '--words', 'nikt nie płaci więcej niż wynika z pozycji']);
   e.ok(['decide', 'nothing in the repository names the board', '--scope', 'all', '--boundary', '--words', 'w repozytorium zero śladów']);
+  commitFile(e.dir, 'tests/invoice.test.mjs', "test('an invoice of twelve lines adds up', () => {});\n", 'Invoice test');
   const wt = wtOf(e.ok(['dispatch', '4']));
   commitFile(wt, 'totals.txt', 'x\n', 'Totals add up');
+  commitFile(wt, 'tests/totals.test.mjs', "test('a total of a new kind adds up', () => {});\n", 'Totals test');
   e.ok(['report', 'B1', '--done', 'all', '--note', 'totals.txt'], { cwd: wt });
   return { wt, code: codeOf(e.ok(['review', 'B1'])) };
 }
@@ -76,6 +79,24 @@ for (const [what, breaks] of [
   }));
 }
 
+test('a change that names a test sends the batch back only when the repository held that test where the batch started and a probe that fails at the tip comes with it', withEnv({}, (e) => {
+  const { code } = reviewed(e);
+  const refused = (finding, why) => {
+    inbox(e, 'V1', { findings: [finding], covered: 'all' });
+    const before = e.events().length;
+    const r = e.run(['verdict', 'V1', '--code', code]);
+    assert.equal(r.code, 1);
+    assert.match(r.all, why);
+    assert.match(r.all, /do: name a test of the repository that the change broke, with the probe that runs it, or give it "blocks": false, then /);
+    assert.equal(e.events().length, before, 'a refusal records nothing');
+  };
+  refused(blocking(e, { test: 'a test nobody ever wrote' }), /finding 1 \("the last line is dropped"\) sends the batch back for the test "a test nobody ever wrote", which no file held at [0-9a-f]{7}, where the batch started: only a test the change broke sends it back; nothing is recorded/);
+  refused(blocking(e, { test: 'a total of a new kind adds up' }), /sends the batch back for the test "a total of a new kind adds up", which no file held at /);
+  refused(blocking(e, { test: 'an invoice of twelve lines adds up' }, { probe: undefined }), /sends the batch back for the test "an invoice of twelve lines adds up" with no probe: the probe that runs that test and fails at the tip shows the change broke it; nothing is recorded/);
+  inbox(e, 'V1', { findings: [blocking(e, { test: 'an invoice of twelve lines adds up' }, { probe: probeScript(e, 'green.mjs', 'process.exit(0)\n') })], covered: 'all' });
+  assert.match(e.ok(['verdict', 'V1', '--code', code]), /^V1 approve: B1 · 1 card filed \(6\)$/m, 'a probe that passes shows nothing broken');
+}));
+
 test('a defect filed by the console under a criterion of an agreed requirement enters Ready with no words; one filed by any agent, or under nothing agreed, waits in Ideas', withEnv({}, (e) => {
   e.ok(['init', 'a shop that sells', ...words]);
   e.ok(['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.', ...words]);
@@ -100,6 +121,11 @@ test('a defect filed by the console under a criterion of an agreed requirement e
   assert.match(agent, /^8 breaks criterion 1 of requirement 2, and waits in Ideas: w1, an agent of this board, filed it$/m);
   assert.equal(column(e, 8), 'ideas');
 
+  const his = e.ok(['add', 'three cents lost', '--kind', 'defect', '--under', '2.1', '--c', '[see] exact', '--plain', 'Trzy grosze giną.', ...words]);
+  assert.match(his, /^9 breaks criterion 1 of requirement 2, and is in ready: the owner's words took it in$/m);
+  assert.doesNotMatch(his, /waits in Ideas/);
+  assert.equal(column(e, 9), 'ready');
+
   assert.match(e.run(['add', 'a task', '--under', '2.1', '--c', '[see] x', '--plain', 'x']).all, /--under names the criterion a defect breaks: give --kind defect/);
   assert.match(e.run(['add', 'a defect', '--kind', 'defect', '--under', '2.4', '--c', '[see] x', '--plain', 'x']).all, /requirement 2 has criteria 1 to 1, got 4; nothing is recorded/);
 }));
@@ -116,7 +142,7 @@ test('a decision of the owner with scope reviewer that names an aspect reaches t
   const code = codeOf(e.ok(['review', 'B1']));
   const brief = e.ok(['brief', 'V1']);
   assert.match(brief, /^- D1 \(owner: "recenzenci patrzą na wydajność: strona faktury otwiera się w sekundę"\): reviewers also look at speed: an invoice page opens within a second$/m);
-  assert.match(brief, /^4\. A finding blocks only when it breaks a test or a criterion listed here, a real user hits it, and a probe fails now\./m);
+  assert.match(brief, /^4\. A finding blocks only when it breaks a test, a boundary or a criterion listed here, a real user hits it, and a probe fails now\./m);
   assert.match(brief, /"breaks": \{"card": <n>, "quote": "…"\} for a criterion, \{"requirement": <n>, "quote": "…"\}, \{"owner": "D<n>", "quote": "…"\} or \{"test": "<name>"\}; if it breaks nothing written/);
   inbox(e, 'V1', { covered: 'all', findings: [{ title: 'the invoice page takes three seconds', plain: 'An invoice opens slowly.', why: 'a long invoice', blocks: false, about: 1, kind: 'defect', done: ['[see] it opens within a second'], breaks: { owner: 'D1', quote: 'strona faktury otwiera się w sekundę' } }] });
   assert.match(e.ok(['verdict', 'V1', '--code', code]), /^V1 approve: B1 · 1 card filed \(2\)$/m);

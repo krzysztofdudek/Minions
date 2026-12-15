@@ -718,7 +718,7 @@ Every finding names what it breaks and quotes it, or says it breaks nothing writ
 - `"breaks": {"card": <n>, "quote": "…"}`: a criterion of an accepted card; `"criterion": <k>` names which one, and without it the tool finds the criterion that holds the quote.
 - `"breaks": {"requirement": <n>, "quote": "…"}`: a requirement that is not dropped; the quote is in its title, its line for the owner, a criterion or its document.
 - `"breaks": {"owner": "D<n>" or "Q<n>", "quote": "…"}`: the owner's words in a decision that rests on them (its words or its rule), or in his answer to a question.
-- `"breaks": {"test": "<name>"}`: a test the change broke, by its name; it carries no quote, and `show` gives `breaks the test "<name>"`.
+- `"breaks": {"test": "<name>"}`: a test the change broke, by its name; it carries no quote, and `show` gives `breaks the test "<name>"`. A blocking one in a batch review names a test some file of the repository held where the batch started, and carries the probe that runs it, which confirms it by failing at the tip; otherwise the verdict is refused before any probe runs, and records nothing (`… sends the batch back for the test "<name>", which no file held at abc1234, where the batch started: only a test the change broke sends it back; nothing is recorded`).
 - `"beyond": true`: it breaks nothing written.
 - `"argues": {…}`, in the same three forms as `breaks`, in its place: it says what is written there is wrong.
 
