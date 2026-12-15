@@ -19,7 +19,7 @@ import { git, topLevel, commonDir, worktreeList, gitVersion, readRootPointer, wr
 import { writerId, localDir, damagedLines } from './store.mjs';
 import { stats } from './health.mjs';
 import { printStats } from './views.mjs';
-import { Refusal, UsageError, cut, plural, pidAlive, readJson, readText, samePath } from './util.mjs';
+import { Refusal, UsageError, cut, short, plural, pidAlive, readJson, readText, samePath } from './util.mjs';
 import { runLogFile } from './carried.mjs';
 import { mentions, mayStay, unheldWaits, waitIds } from './waits.mjs';
 import { stopAgentTree, reconcileAgents, runnerOf, lingeringThreadOf, continuedRun, startedElsewhere, machineOfAgent, markPaused, askToStop, agentThread, resumeStopped, isT3Runner } from './runners.mjs';
@@ -143,6 +143,7 @@ export function cmdRun(ctx) {
   if (a.has('test') && !only.length) throw new UsageError('--test names a test', `${ctx.m} run ${name} --test "<the test's name>"`);
   if (only.length && !chk) throw new Refusal(`there is no check named ${name}: only a configured check runs chosen tests`, `do: ask the owner to configure ${name} with a command for chosen tests (checks.${name}.only)`);
   if (only.length && !chk.only) throw new Refusal(`check ${name} names no command that runs chosen tests`, `do: run the whole check (${ctx.cmd(`run ${name}`)}), or ask the owner to set checks.${name}.only to a command with {tests} where the names go`);
+  if (chk?.ci && !ctx.isSession) return ciResult(ctx, b, name);
   const cmd = only.length ? chk.only : a.get('cmd') ?? chk?.cmd;
   if (!cmd) throw new Refusal(`there is no check named ${name}`, `do: run a command of your own under another name (${ctx.cmd(`run <a name> --cmd "<command>"`)}), or ask the owner to configure ${name}`);
   const cwd = topLevel(ctx.cwd) ?? ctx.cwd;
@@ -170,6 +171,18 @@ export function cmdRun(ctx) {
     ctx.out(`full output: ${ctx.m} log R${run.no}`);
   }
   return { run: `R${run.no}`, exit: run.exit, commit: run.commit, dirty: run.dirty, flaky: run.flaky, ...testsJson(run) };
+}
+
+// a check that reads the CI result runs on the CI after a landing: an agent's run of it executes nothing here and reports what was read last
+function ciResult(ctx, b, name) {
+  const last = [...b.runs.values()].filter((r) => r.check === name && r.state !== 'running' && !r.probe).at(-1) ?? null;
+  const ci = b.cis.get('') ?? null;
+  const ciLine = ci ? `the CI on ${ci.branch} at ${short(ci.commit)} is ${ci.state}${ci.said ? `: ${cut(ci.said, 160)}` : ''}` : null;
+  ctx.out(`${name} reads the result of the CI, which runs it after a landing: nothing runs on this machine`);
+  ctx.out(last ? `last result: ${runLine(b, last)}` : `last result: none yet`);
+  if (ciLine) ctx.out(ciLine);
+  if (last && last.exit !== 0 && last.exit != null) ctx.out(`its output: ${ctx.m} log R${last.no}`);
+  return { run: null, executed: false, last: last ? { run: `R${last.no}`, exit: last.exit, commit: last.commit } : null, ci: ci ? { branch: ci.branch, commit: ci.commit, state: ci.state } : null };
 }
 
 export function cmdRuns(ctx) {

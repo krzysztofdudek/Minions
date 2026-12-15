@@ -111,6 +111,13 @@ function section(out, title, lines) {
   out.push('', `## ${title}`, ...lines);
 }
 
+// an agent runs the landing checks and what its cards name; a check that reads the CI result runs on the CI, never on this machine
+function agentChecks(b, cards) {
+  const land = b.config.landCheck();
+  const named = new Set([...b.config.landChecks(), ...cards.flatMap((c) => c.criteria.filter((cr) => cr.by === 'run').map((cr) => cr.check || land))]);
+  return b.config.checks().filter((c) => named.has(c.name) && !c.ci);
+}
+
 function neededResources(ctx, cards) {
   const all = resourcesOf(ctx.env);
   return [...new Set(cards.flatMap((c) => c.needs ?? []))].filter((n) => Object.hasOwn(all, n)).sort().map((name) => ({ name, what: all[name] }));
@@ -461,7 +468,7 @@ export function workerBrief(ctx, batch) {
     const log = git(batch.worktree, ['log', '--oneline', '-n', '20', `${batch.base}..HEAD`], { allowFail: true });
     if (log.ok && log.out) section(out, 'Already done here', log.out.split('\n'));
   }
-  section(out, 'Checks', b.config.checks().map((c) => `${c.name}: ${c.cmd}${c.heavy ? ' (heavy: do not run it)' : ''}`));
+  section(out, 'Checks', agentChecks(b, b.cardsOf(batch.active)).map((c) => `${c.name}: ${c.cmd}${c.heavy ? ' (heavy: do not run it)' : ''}`));
   section(out, 'Resources your cards need', resourceLines(ctx, cards, batch.worktree ?? ctx.repoDir(batch.repo ?? null, { quiet: true }), { workers: true }));
   const n1 = cards[0]?.no ?? 1;
   const docPart = batch.result === 'record' ? ', "doc": "…"' : '';
@@ -531,7 +538,7 @@ export function visitBrief(ctx, batch) {
   if (filed.length) pr.push(`remarks filed already, never again: ${[...new Set(filed)].join(' ')}`);
   section(out, 'The pull request', pr);
   section(out, 'Rules in force for you', dec.rules);
-  section(out, 'Checks', b.config.checks().map((c) => `${c.name}: ${c.cmd}${c.heavy ? ' (heavy: do not run it)' : ''}`));
+  section(out, 'Checks', agentChecks(b, b.cardsOf(batch.active)).map((c) => `${c.name}: ${c.cmd}${c.heavy ? ' (heavy: do not run it)' : ''}`));
   section(out, 'Red on the target, known and being fixed', knownRedLines(b, b.cardsOf(batch.active), batch.repo ?? null));
   const worker = b.config.mergeBy(batch.repo ?? null) === 'worker';
   const hold = b.batchHold(batch);
