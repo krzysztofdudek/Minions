@@ -16,7 +16,7 @@ function standIn(dir, name, code) {
 }
 
 // docker answers for both: the machine's (the dev container of the folder, made at `created`) and, through devcontainer exec, the dev container's own
-function setup(e, { created = '2000-01-01T00:00:00.123456789Z', inner = [], dir = e.dir, inside = false } = {}) {
+function setup(e, { created = '2000-01-01T00:00:00.123456789Z', inner = [], dir = e.dir, inside = false, holds = null } = {}) {
   const bin = path.join(e.base, 'stand-ins');
   const calls = path.join(e.base, 'calls');
   const things = path.join(e.base, 'inner');
@@ -32,22 +32,24 @@ case "$1 $2" in
   "ps -q") echo c1 ;;
   "ps -a") sed -n 's/^container /container /p' ${quote(things)} ;;
   "images -a") sed -n 's/^image /image /p' ${quote(things)} ;;
-  "inspect -f") echo ${quote(created)} ;;
+  "inspect -f") case "$3" in *Source*) ${holds ? `echo ${quote(holds)}` : 'pwd -P'} ;; *) echo ${quote(created)} ;; esac ;;
   "top c1") echo 'UID PID PPID C STIME TTY TIME CMD'; echo 'root 1 0 0 10:00 ? 00:00:00 sleep 1'; if [ -f ${quote(busy)} ]; then echo 'me 42 1 0 10:01 ? 00:00:00 node --test'; fi ;;
 esac`);
   standIn(bin, 'devcontainer', `echo "devcontainer $1" >> ${quote(calls)}
 [ "$1" != up ] || echo "$*" >> ${quote(calls + '-up')}
-what=$1; shift 3; [ "$what" = up ] || exec "$@"`);
+[ "$1" != exec ] || echo "$2 $3" >> ${quote(calls + '-exec')}
+what=$1; shift; while [ "\${1#--}" != "$1" ]; do shift 2; done; [ "$what" = up ] || exec "$@"`);
   const run = (code = '') => {
     fs.writeFileSync(path.join(dir, 'a.test.mjs'), code);
     fs.writeFileSync(calls, '');
     fs.writeFileSync(calls + '-up', '');
+    fs.writeFileSync(calls + '-exec', '');
     const r = spawnSync('sh', [path.join(dir, 'scripts', 'test.sh'), 'a.test.mjs'], {
       cwd: dir,
       encoding: 'utf8',
       env: e.env({ PATH: [bin, process.env.PATH].join(path.delimiter), NODE_TEST_CONTEXT: undefined, MINIONS_DEV_CONTAINER: inside ? '1' : undefined }),
     });
-    return { code: r.status, all: r.stdout + r.stderr, calls: fs.readFileSync(calls, 'utf8').trim().split('\n'), ups: fs.readFileSync(calls + '-up', 'utf8').trim().split('\n') };
+    return { code: r.status, all: r.stdout + r.stderr, calls: fs.readFileSync(calls, 'utf8').trim().split('\n'), ups: fs.readFileSync(calls + '-up', 'utf8').trim().split('\n'), execs: fs.readFileSync(calls + '-exec', 'utf8').trim().split('\n').filter(Boolean) };
   };
   return { run, things, busy };
 }
@@ -109,6 +111,22 @@ test('scripts/test.sh: a dev container made before a file of .devcontainer chang
   assert.equal(fs.existsSync(ran), true, 'the tests did not run');
 }));
 
+test('scripts/test.sh: a dev container found for the checkout that holds another folder runs none of its tests and says so; every call of a run goes to the one container that holds the checkout', { skip: SKIP }, withEnv({ git: false }, (e) => {
+  const ran = path.join(e.base, 'ran');
+  const mark = `import fs from 'node:fs';\nfs.appendFileSync(${JSON.stringify(ran)}, 'x');\n`;
+  const other = setup(e, { created: '2999-01-01T00:00:00Z', holds: path.join(e.base, 'another checkout') }).run(mark);
+  assert.equal(other.code, 1, other.all);
+  assert.match(other.all, /^no running dev container holds this checkout, .+: its tests would run on another folder's copy of the code, so they do not run$/m);
+  assert.deepEqual(other.execs, []);
+  assert.equal(fs.existsSync(ran), false, 'the tests ran');
+
+  const own = setup(e, { created: '2999-01-01T00:00:00Z' }).run(mark);
+  assert.equal(own.code, 0, own.all);
+  assert.equal(fs.existsSync(ran), true, 'the tests did not run');
+  assert.ok(own.execs.length > 0, own.calls.join('\n'));
+  assert.deepEqual([...new Set(own.execs)], ['--container-id c1']);
+}));
+
 test('scripts/test.sh: a dev container whose own Docker does not answer stops the run before the tests, saying so', { skip: SKIP }, withEnv({ git: false }, (e) => {
   const { run } = setup(e);
   const bin = path.join(e.base, 'stand-ins');
@@ -165,7 +183,7 @@ test('scripts/test.sh: the dev container it makes of a worktree holds the board\
 case "$1" in
   info) exit 0 ;;
   ps) case "$2" in -q|-aq) [ -f ${quote(made)} ] && echo c1 ;; esac ;;
-  inspect) case "$3" in *Mounts*) cat ${quote(made)} ;; *) echo 2999-01-01T00:00:00Z ;; esac ;;
+  inspect) case "$3" in *Source*) pwd -P ;; *Mounts*) cat ${quote(made)} ;; *) echo 2999-01-01T00:00:00Z ;; esac ;;
 esac`);
   standIn(bin, 'devcontainer', `echo "devcontainer $*" >> ${quote(calls)}
 case "$1" in
@@ -174,7 +192,7 @@ case "$1" in
       : > ${quote(made)}
       for a in "$@"; do case "$a" in type=bind,*) echo "\${a##*,target=}" >> ${quote(made)} ;; esac; done
     fi ;;
-  exec) shift; [ "$1" = --workspace-folder ] && { cd "$2" || exit 1; shift 2; }; while [ "$1" = --remote-env ]; do export "$2"; shift 2; done; exec "$@" ;;
+  exec) shift; [ "$1" = --container-id ] && shift 2; [ "$1" = --workspace-folder ] && { cd "$2" || exit 1; shift 2; }; while [ "$1" = --remote-env ]; do export "$2"; shift 2; done; exec "$@" ;;
 esac`);
   const PATH = [bin, process.env.PATH].join(path.delimiter);
   const r = spawnSync('sh', [path.join(wt, 'scripts', 'test.sh'), 'a.test.mjs'], {
