@@ -226,27 +226,8 @@ export function hasTree(b) {
   return b.sources.size > 0 || [...b.cards.values()].some(inTree);
 }
 
-// At a landing the tool takes the lists and records the entries the landing opened and those it closed; the first taking records what stood before as opened
-// by no landing.
-export function takeOutside(ctx, { repo = null, batch = null, commit = null, dir }) {
-  const b = ctx.board();
-  if (!hasTree(b)) return null;
-  const o = outsideTree(ctx, { repo, rev: commit, dir });
-  const now = new Set(o.entries.map((e) => e.key));
-  const mine = (k) => (k.startsWith('line:') ? (repo ?? null) === null : (b.outsideRepo?.get(k) ?? null) === (repo ?? null));
-  const was = new Set([...(b.outsideOpen?.keys() ?? [])].filter(mine));
-  const first = !b.outsideTaken;
-  const opened = [...now].filter((k) => !was.has(k));
-  const closed = [...was].filter((k) => !now.has(k));
-  ctx.append([{ do: 'outside.taken', batch: batch?.id ?? undefined, commit: commit ?? undefined, repo: repo ?? undefined, first: first || undefined, opened, closed, counts: totals(o), branches: Object.fromEntries(o.branches.map((r) => [r.key, r.counts])) }]);
-  if (first) return `not in the tree, taken for the first time: ${countsText(totals(o))} (${ctx.m} outside)`;
-  if (!opened.length && !closed.length) return null;
-  const shown = o.entries.filter((e) => opened.includes(e.key)).slice(0, 6).map((e) => e.handle);
-  return `not in the tree: ${opened.length ? `${plural(opened.length, 'entry', 'entries')} opened by this landing (${shown.join(', ')}${opened.length > shown.length ? ', …' : ''})` : 'nothing opened'}${closed.length ? `, ${plural(closed.length, 'entry', 'entries')} closed` : ''}; ${countsText(totals(o))} (${ctx.m} outside)`;
-}
-
 export function entryOpenedText(b, x) {
-  if (x === undefined) return 'opened since the last landing took the lists';
+  if (x === undefined) return b.outsideTaken ? 'opened since the lists were last taken' : null;
   if (!x) return 'open before the lists were first taken';
   const batch = x.batch ? b.batches.get(x.batch) : null;
   return `opened by ${batch ? `the landing of B${batch.no}` : 'a landing'}${x.commit ? ` at ${x.commit.slice(0, 7)}` : ''}`;
@@ -254,12 +235,12 @@ export function entryOpenedText(b, x) {
 
 export function entryJson(b, e) {
   const batch = e.opened?.batch ? b.batches.get(e.opened.batch) : null;
-  return { kind: e.kind, entry: e.handle, text: e.text, branch: e.branch ? { top: b.cards.get(e.branch.top)?.no ?? null, sub: e.branch.sub ? b.cards.get(e.branch.sub)?.no ?? null : null } : null, opened: e.opened ? { batch: batch ? `B${batch.no}` : null, commit: e.opened.commit ?? null, at: e.opened.at ?? null } : e.opened === null ? 'before the lists were first taken' : 'since the last landing took the lists', cut: e.cut ? { pruning: `X${e.cut.pruning}`, proposed: true } : null, ways: e.ways };
+  return { kind: e.kind, entry: e.handle, text: e.text, branch: e.branch ? { top: b.cards.get(e.branch.top)?.no ?? null, sub: e.branch.sub ? b.cards.get(e.branch.sub)?.no ?? null : null } : null, opened: e.opened ? { batch: batch ? `B${batch.no}` : null, commit: e.opened.commit ?? null, at: e.opened.at ?? null } : e.opened === null ? 'before the lists were first taken' : b.outsideTaken ? 'since the lists were last taken' : null, cut: e.cut ? { pruning: `X${e.cut.pruning}`, proposed: true } : null, ways: e.ways };
 }
 
 const branchName = (r) => (r.branch ? `${r.branch.level === 'sub' ? 'branch' : 'top branch'} ${r.branch.no} (${cut(r.branch.title, 60)})` : 'outside the tree');
 
-// The lists, per branch: the counts of each, then the entries of the branch named, or of each branch, each with the landing that opened it and its two ways out.
+// The lists, per branch: the counts of each, then the entries of the branch named, or of each branch, each with the landing that opened it, on a record where landings took the lists, and its two ways out.
 export function cmdOutside(ctx) {
   const [first, ...rest] = ctx.args.pos;
   if (first === 'cut') return cutEntries(ctx, rest);
@@ -281,7 +262,7 @@ export function cmdOutside(ctx) {
     ctx.out(`${branchName(r)}: ${countsText(r.counts)}`);
     for (const h of r.entries.slice(0, first ? Infinity : 8)) {
       const e = byHandle.get(h);
-      ctx.out(`  ${e.kind} ${e.handle}${e.kind === 'source' || e.kind === 'words' ? ` "${cut(e.text, 60)}"` : ''} · ${entryOpenedText(b, e.opened)}${e.cut ? ` · cut proposed in X${e.cut.pruning}` : ''}`);
+      ctx.out(`  ${e.kind} ${e.handle}${e.kind === 'source' || e.kind === 'words' ? ` "${cut(e.text, 60)}"` : ''}${entryOpenedText(b, e.opened) ? ` · ${entryOpenedText(b, e.opened)}` : ''}${e.cut ? ` · cut proposed in X${e.cut.pruning}` : ''}`);
     }
     if (!first && r.entries.length > 8) ctx.out(`  and ${r.entries.length - 8} more: ${ctx.m} outside ${r.branch ? r.branch.no : ''}`.trimEnd());
   }

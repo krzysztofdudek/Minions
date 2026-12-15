@@ -34,7 +34,7 @@ test('a probe added to a done card with --at runs on the target at once and the 
   const out = e.ok(['probe', '1', has('fix.txt'), '--at', before]);
   assert.match(out, /^P1 of card 1 on main: green \(R\d+\) · card 1 is in done$/m);
   assert.equal(column(e, 1), 'done');
-  assert.match(e.ok(['health']), /probes: 1 standing, 1 green at the tip/);
+  assert.match(e.ok(['health']), /probes: 0 standing/);
 }));
 
 test('a probe red on the target when added to a done card runs again at later landings and the card is done once it is green', withEnv({}, (e) => {

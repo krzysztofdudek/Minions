@@ -117,17 +117,6 @@ export function wallJson(b, { waiting = [] } = {}) {
       if (list.length < HISTORY) list.push(row);
     }
   }
-  const noOf = new Map([...tops, ...subs].map((c) => [c.id, String(c.no)]));
-  // once a landing has taken the lists, a branch it found nothing in reads so
-  if (b.outsideBranches.size) for (const p of Object.values(places)) p.outside = {};
-  for (const branches of b.outsideBranches.values()) {
-    for (const [id, counts] of Object.entries(branches)) {
-      const k = id === 'none' ? 'none' : noOf.get(id);
-      if (!k || !places[k]) continue;
-      const into = (places[k].outside ??= {});
-      for (const [kind, n] of Object.entries(counts)) into[kind] = typeof n === 'number' ? (typeof into[kind] === 'number' ? into[kind] : 0) + n : typeof into[kind] === 'number' ? into[kind] : n;
-    }
-  }
   const proofs = new Map();
   for (const [id, x] of at) {
     const r = b.cards.get(id);

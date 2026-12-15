@@ -10,7 +10,7 @@ import { holderLine } from './waits.mjs';
 import { folderHolds, holdText } from './use.mjs';
 import { liveState, liveSince, engineStatus, stopState, budgetUse, handedList, boardLead, proofOf } from './live.mjs';
 import { serverRecord, engineDriver, drivenElsewhere } from './engine.mjs';
-import { health, healthDetail, wordsHealth, stats, targetTip, probesAtTip, notIntegrated, notIntegratedLine } from './health.mjs';
+import { health, healthDetail, wordsHealth, stats, targetTip, notIntegrated, notIntegratedLine } from './health.mjs';
 import { worksInOwnFolder } from './ownfolder.mjs';
 import { criterionText } from './input.mjs';
 import { farText } from './boards.mjs';
@@ -18,7 +18,7 @@ import { runLine, runCommand, verdictWord, CUT_OFF, notRunOf } from './runs.mjs'
 import { testLines, testsJson, namedText as namedTestsText, namedOutcomes, namedVerdict, coversNames } from './outcomes.mjs';
 import { knownRedLines, sweptProbes } from './gates.mjs';
 import { whenText } from './config.mjs';
-import { runProbe, runWaitingProbes, cannotLook } from './probes.mjs';
+import { runWaitingProbes, cannotLook } from './probes.mjs';
 import { cut, cutTail, short, secs, pidAlive, nowIso, Refusal, UsageError, plural, lineDiff, localDay } from './util.mjs';
 import { byRank, builtToEarlier, blockerText, agreedText, isProposal, carriedText, twoCarriers, twoCarriersText, cardsPhrase, guardText, ownTested, changeParts, changeAgreed, changeCards, nobodyBuilds, meetsOf } from './state.mjs';
 
@@ -52,7 +52,7 @@ import { unanswered } from './account.mjs';
 import { showSource, originLines, originJson, sourceRows } from './sources.mjs';
 import { orderedOf, orderedJson } from './ordered.mjs';
 import { questionSay, tickSay, ideaSay, taskSay, mergeSay, changeSay, laterSay, lookSay, reproveSay, sayLine, traceSay } from './foryou.mjs';
-import { traceAsked, traceLine, traceJson, doorOn, unbacked, heldNextLine, firstDayNextLine, heldLine, heldCards, firstDayText } from './door.mjs';
+import { traceAsked, traceLine, traceJson, doorOn, unbacked, firstDayNextLine, firstDayText } from './door.mjs';
 import { saidToday } from './filed.mjs';
 import { planText, changesText, LEVELS } from './planview.mjs';
 import { treeJson } from './worktree.mjs';
@@ -384,7 +384,8 @@ export function digest(ctx, { withRules = true } = {}) {
   for (const c of carriedCards(b)) lines.push(`in work outside a batch: card ${c.no} (${cut(c.title, 60)}), ${carriedText(c).replace(/^carried outside a batch /, 'carried ')}     → ${ctx.m} done ${c.no} --note "…"`);
   const traced = traceLine(ctx);
   if (traced) lines.push(traced);
-  for (const l of [heldNextLine(ctx), firstDayNextLine(ctx)]) if (l) lines.push(l);
+  const firstDayLine = firstDayNextLine(ctx);
+  if (firstDayLine) lines.push(firstDayLine);
   const analysed = b.cardsIn('considering').filter((c) => c.accepted);
   if (analysed.length) lines.push(`out of Ready while it is analysed, so nobody works it: ${analysed.map((c) => `card ${c.no} (${cut(c.title, 40)}), held by ${holderLine(ctx, c).text}`).join(' · ')}`);
   const engineLine = b.engineTagsLine();
@@ -762,7 +763,6 @@ export function cmdShow(ctx) {
       out.push(...offerLines(ctx, c));
       const bl = b.holdingBack(c);
       if (bl.length) out.push(`blocked by: ${bl.map((x) => blockerText(x)).join(', ')}`);
-      if (b.column(c) === 'checking' && b.cardStatus(c).unbacked) out.push(`waits in Checking for an agreed requirement behind it: it landed as a fix for a check red on the target, and closes once one backs it (${ctx.m} home ${c.no} <requirement>)`);
       const holder = holderLine(ctx, c);
       if (b.outsideEngine(c)) out.push(b.engineTagsText() ? `waits outside the engine's tags (${b.engineTagsText()}): the engine takes Ready cards with one of them or a tag under one` : "waits outside the engine's tags (none): the engine takes nothing until a tag is listed");
       else if (holder) out.push(`held by: ${holder.text}`);
@@ -1140,10 +1140,11 @@ export function cmdProbes(ctx) {
     ? `standing probes: ${sweptCount} run ${whenText(when)} (for the cards of the last ${plural(b.config.get('probes.recent'), 'landing')} and any red), ${standingCount - sweptCount} only before a release`
     : `standing probes: ${standingCount} run ${when === 'landing' ? 'before every landing' : 'only before a release'}`;
   const rows = [];
+  const standingIds = new Set(b.standingProbes(undefined).map((p) => p.id));
   for (const p of b.probes.values()) {
     const cards = b.guardedCards(p);
     const last = b.lastRun((r) => r.probe === p.id && r.state === 'done', b.runsOfProbe(p.id)) ?? b.runs.get(p.run);
-    const standing = !p.retired && cards.some((c) => b.isDone(c));
+    const standing = standingIds.has(p.id);
     rows.push({
       line: `P${p.no} ${cardsPhrase(cards)}${p.retired ? ' · retired' : standing ? ' · standing' : ''}${p.exclusive ? ' · runs alone' : ''} · last ${last ? (last.exit === 0 && !last.tampered ? 'green' : last.tampered ? 'tampered' : notRunOf(last) ? 'not run' : 'red') + ` (R${last.no})` : 'never run'} · ${cut(p.cmd, 70)}`,
       json: { label: `P${p.no}`, card: cards[0]?.no ?? null, cards: cards.map((c) => c.no), cmd: p.cmd, retired: !!p.retired, standing, exclusive: !!p.exclusive, last: last ? { run: `R${last.no}`, exit: last.exit } : null },
@@ -1494,13 +1495,10 @@ export function cmdOwner(ctx) {
   const unsynced = b.mode === 'shared' ? syncState(ctx) : null;
   const carried = carriedCards(b);
   const trace = traceItem(ctx);
-  const door = heldCards(b);
-  const doorLine = heldLine(b);
   const stale = staleOwner(b);
   const unbuilt = unbuiltOwner(b);
-  if (ctx.json) return { trace, stale, unbuilt, unbacked: { ready: door.ready.map((c) => c.no), parked: door.parked.map((c) => c.no), line: doorLine }, credit, unsynced, intake: intakeOf(ctx, b), holds: held, carried: carried.map((x) => ({ no: x.no, title: x.title, ...carriedJson(x) })), waiting: [...items, ...own.map((t) => ownWaiting(ctx, t))], own: ownJson(b), merges: m, to_write_up: writeUp, later: laterItems(b), outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), decided_without: without, words: words.map((g) => ({ words: g.words, what: actsText(g.what), covered: [...g.covered], via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
+  if (ctx.json) return { trace, stale, unbuilt, credit, unsynced, intake: intakeOf(ctx, b), holds: held, carried: carried.map((x) => ({ no: x.no, title: x.title, ...carriedJson(x) })), waiting: [...items, ...own.map((t) => ownWaiting(ctx, t))], own: ownJson(b), merges: m, to_write_up: writeUp, later: laterItems(b), outside, owed: openDuties(b).map((d) => dutyJson(b, d)), reviews, decided: decidedJson(b), decided_without: without, words: words.map((g) => ({ words: g.words, what: actsText(g.what), covered: [...g.covered], via: g.via, at: g.at })), landed: landed.map((x) => `B${x.no}`), health: health(ctx) };
   held.forEach((l) => ctx.out(l));
-  if (doorLine) ctx.out(doorLine);
   if (stale) ctx.out(`${stale.line}   → ${ctx.m} show <requirement>`);
   if (unbuilt) ctx.out(`${unbuilt.line}   → ${ctx.m} show C<n>`);
   intakeOut(ctx, b).forEach((l) => ctx.out(l));
@@ -1671,26 +1669,23 @@ export function gate(ctx, tag) {
     const k = { nothingCut: reqs.filter((x) => !x.cut.length).length, inWork: reqs.filter((x) => x.cut.length && !x.delivered).length, delivered: reqs.filter((x) => x.delivered).length };
     lines.push(`requirements: ${requirementCountText(k)}`);
     const open = provingRows(b, reqs).filter((x) => !x.delivered);
-    if (open.length) reasons.push(`${plural(open.length, 'requirement')} not delivered`);
+    if (open.length) lines.push(`not delivered, holding nothing: ${plural(open.length, 'requirement')}`);
   }
   if (hasTree(b)) {
     const o = outsideTree(ctx, { repo: null });
     lines.push(`not in the tree${o.rev ? ` at ${short(o.rev)}` : ''}: ${outsideCounts(outsideTotals(o))} (${ctx.m} outside)`);
     for (const r of o.branches.filter((x) => x.branch?.level !== 'sub').slice(0, 12)) lines.push(`  ${r.branch ? `${r.branch.no} · ${cut(r.branch.title, 50)}` : 'outside the tree'} · ${outsideCounts(r.counts)}`);
-    const { fresh, older } = splitOutside(b, o.entries);
+    // which entries a landing opened was known only while landings took the lists; a record with no take has one report, the counts above
+    const { fresh, older } = b.outsideTaken ? splitOutside(b, o.entries) : { fresh: [], older: [] };
     if (fresh.length) {
-      reasons.push(`${plural(fresh.length, 'entry', 'entries')} not in the tree opened since the rule took hold`);
-      lines.push(`not in the tree, opened since the rule took hold: ${plural(fresh.length, 'entry', 'entries')}; each is taken into the tree or cut with a reason`);
-      for (const e of fresh.slice(0, 12)) lines.push(`  ${e.handle} · ${entryOpenedText(b, e.opened)} · take: ${e.ways.take} · cut: ${e.ways.cut}`);
+      lines.push(`not in the tree, opened since the rule took hold, holding nothing: ${plural(fresh.length, 'entry', 'entries')}`);
+      for (const e of fresh.slice(0, 12)) lines.push(`  ${e.handle} · ${entryOpenedText(b, e.opened)}`);
       if (fresh.length > 12) lines.push(`  and ${fresh.length - 12} more (${ctx.m} outside)`);
     }
     if (older.length) lines.push(`not in the tree from before the rule took hold, holding nothing: ${plural(older.length, 'entry', 'entries')} (${olderTrend(b, older.length)})`);
   }
   const unbackedWork = landedUnbackedWork(b, inScope);
-  if (unbackedWork.length) {
-    reasons.push(`${plural(unbackedWork.length, 'card')} landed with no requirement behind ${unbackedWork.length === 1 ? 'it' : 'them'}`);
-    lines.push(`landed with no requirement behind it: ${unbackedWork.map((c) => `${c.no} (${cut(c.title, 50)})`).join(' · ')}; a requirement backs each (${ctx.m} home <card> <requirement>)`);
-  }
+  if (unbackedWork.length) lines.push(`landed with no requirement behind it, holding nothing: ${unbackedWork.map((c) => `${c.no} (${cut(c.title, 50)})`).join(' · ')}`);
   const partly = partlyLanded(b, inScope);
   const holding = partly.filter((x) => !releasedOver(b, x));
   if (holding.length) {
@@ -1704,15 +1699,6 @@ export function gate(ctx, tag) {
     lines.push(`partly landed, released over by the owner's words on ${o.at.slice(0, 10)}${o.words ? ` ("${cut(o.words, 60)}")` : ''}: ${partlyLine(b, x)}`);
   }
   lines.push(...unpairedLines(ctx, releaseNote(b)));
-  const reproveAfterChecks = () => {
-    const nb = ctx.board();
-    const again = provingRows(nb, requirementRows(nb).filter((x) => inScope(x.card))).filter((x) => x.state.reprove);
-    if (!again.length) return;
-    reasons.push(`${plural(again.length, 'delivered requirement')} to re-prove`);
-    lines.push(`to re-prove: ${again.length}, each changed by a landing after it was delivered (${ctx.m} show <requirement>)`);
-    for (const x of again.slice(0, 20)) lines.push(`  ${x.card.no} · ${cut(x.card.title, 60)} · ${reproveCause(x.state.reprove)} · waits for ${reproveWaits(x.state).join(', ')}`);
-    if (again.length > 20) lines.push(`  and ${again.length - 20} more: ${cut(again.slice(20).map((x) => x.card.no).join(' '), 300)}`);
-  };
   const loose = notIntegrated(ctx);
   if (loose.count) {
     reasons.push(`${plural(loose.count, 'commit')} not integrated`);
@@ -1753,9 +1739,9 @@ export function gate(ctx, tag) {
   };
   const tipRuns = new Map();
   for (const c of tip ? b.config.checks() : []) {
-    // a run made after a CI result of the push branch read that branch's run of the commit, not the release run, so the release runs the check again
-    const atTip = () => ctx.board().lastRun((x) => x.check === c.name && !x.probe && x.configured && x.state === 'done' && x.commit === tip && !x.dirty && !x.ciBranch);
-    if (!atTip() && checkout()) runCommand(ctx, { check: c.name, cmd: c.cmd, cwd: tc, where: 'target', repo: null, timeout: c.timeout, exclusive: c.exclusive, retries: c.retries });
+    // a run that read the CI result of the push branch at the tip counts as one made here; a check that reads CI is never started by the gate
+    const atTip = () => ctx.board().lastRun((x) => x.check === c.name && !x.probe && x.configured && x.state === 'done' && x.commit === tip && !x.dirty);
+    if (!atTip() && !c.ci && checkout()) runCommand(ctx, { check: c.name, cmd: c.cmd, cwd: tc, where: 'target', repo: null, timeout: c.timeout, exclusive: c.exclusive, retries: c.retries });
     const r = atTip();
     if (r) tipRuns.set(c.name, r);
     const when = whenText(b.config.gateWhen(c.name));
@@ -1770,26 +1756,16 @@ export function gate(ctx, tag) {
       lines.push(`${c.name} (${when}): RED at ${short(tip)} (R${r.no})`);
     } else lines.push(`${c.name} (${when}): green at ${short(tip)} (R${r.no})`);
   }
-  let pt = probesAtTip(ctx, tip);
-  if (pt.unknown.length && tip && checkout()) {
-    for (const p of pt.unknown) runProbe(ctx, p, tc, { expect: 'pass', where: 'target' });
-    pt = probesAtTip(ctx, tip);
-  }
-  reproveAfterChecks();
-  lines.push(...runCriteriaAtTip(ctx, { tip, tipRuns, inScope, reasons }));
+  lines.push(...runCriteriaAtTip(ctx, { tip, tipRuns, inScope }));
   const known = knownRedLines(ctx.board(), []);
   if (known.length) lines.push(...known.map((l) => `known red: ${l.replace(/ It is not yours.*$/, '')}`));
-  if (pt.red.length) {
-    reasons.push(`${pt.red.length} standing probe${pt.red.length > 1 ? 's' : ''} red`);
-    lines.push(`probes red at the tip: ${pt.red.map((p) => `P${p.no}`).join(' ')}`);
-  }
-  if (pt.unknown.length) lines.push(`probes not run at the tip: ${pt.unknown.map((p) => `P${p.no}`).join(' ')}`);
   const ticks = b.ownerTicksWaiting().filter((t) => (t.card ? inScope(t.card) : !tree || tree.has(t.series.tag)));
   if (ticks.length) {
     reasons.push(`${ticks.length} tick${ticks.length > 1 ? 's' : ''} waiting`);
     lines.push(`ticks: ${ticks.map((t) => (t.card ? t.card.no : t.series.tag)).join(' ')}`);
   }
   const qs = b.questionsOpen().filter((q) => !tag || (!q.blocks.length && !q.refs.length) || b.heldCards(q).some(inScope));
+  const blocks = (q) => b.heldCards(q).some((c) => inScope(c) && !b.isDone(c) && c.mark !== 'dropped');
   // read as given: laterOf ends a put-off once its tag's cards are done, and a question put off until a tag of this release must still wait after it then
   const putOff = (q) => b.laters.get(`q:${q.id}`) ?? null;
   const off = (q) => {
@@ -1802,10 +1778,13 @@ export function gate(ctx, tag) {
   };
   // a question put off to a day, a card or a tag holds no release, nor one put off until a tag of this release
   const asked = qs.filter((q) => q.to !== 'outside' && !b.laterOf(`q:${q.id}`) && !waitsAfter(q));
-  if (asked.length) {
-    reasons.push(`${asked.length} open question${asked.length > 1 ? 's' : ''}`);
-    lines.push(`questions: ${asked.map((q) => `Q${q.no}`).join(' ')}`);
+  const blocking = asked.filter(blocks);
+  if (blocking.length) {
+    reasons.push(`${blocking.length} open question${blocking.length > 1 ? 's' : ''} blocking a card`);
+    lines.push(`questions: ${blocking.map((q) => `Q${q.no}`).join(' ')}`);
   }
+  const idle = asked.filter((q) => !blocks(q));
+  if (idle.length) lines.push(`questions that block no card, holding nothing: ${idle.map((q) => `Q${q.no}`).join(' ')}`);
   const afterTag = qs.filter((q) => q.to !== 'outside' && waitsAfter(q));
   if (afterTag.length) lines.push(`waiting after the release, not holding it: ${afterTag.map((q) => `Q${q.no}${off(q)}`).join(' ')}`);
   const outside = qs.filter((q) => q.to === 'outside');
@@ -1815,7 +1794,7 @@ export function gate(ctx, tag) {
 
 // the release proves the [run] criteria of every delivered requirement again with the runs it made or found at the tip, and adds none for them:
 // a criterion with a test of its own by that test's run, one agreed before tests of their own by its check's run; a criterion with no test of its own is listed
-function runCriteriaAtTip(ctx, { tip, tipRuns, inScope, reasons }) {
+function runCriteriaAtTip(ctx, { tip, tipRuns, inScope }) {
   if (!tip) return [];
   const b = ctx.board();
   const proven = [];
@@ -1856,8 +1835,7 @@ function runCriteriaAtTip(ctx, { tip, tipRuns, inScope, reasons }) {
   const out = [];
   if (proven.length) out.push(`delivered requirements proven again at ${short(tip)} by the runs of this gate: ${cut(proven.map((c) => c.no).join(' '), 300)}`);
   if (lost.length) {
-    reasons.push(`${plural(lost.length, 'delivered requirement')} no longer proven`);
-    out.push(`no longer proven at ${short(tip)}: ${lost.length}, a test or check of their own red there`);
+    out.push(`no longer proven at ${short(tip)}, holding nothing: ${lost.length}, a test or check of their own red there`);
     for (const l of lost.slice(0, 20)) out.push(`  ${l.card.no} · ${cut(l.card.title, 60)} · ${l.red.map((z) => `[run] ${z.y.index + 1}: ${z.red.join(', ')}`).join(', ')}`);
     if (lost.length > 20) out.push(`  and ${lost.length - 20} more: ${cut(lost.slice(20).map((l) => l.card.no).join(' '), 300)}`);
   }
@@ -1917,7 +1895,7 @@ function checkingWaits(b, c) {
   const st = b.cardStatus(c);
   const atRelease = b.config.probesWhen() === 'release';
   const item = st.items.find((x) => !x.ok && !(atRelease && x.type === 'probe'));
-  if (!item) return !st.reviewOk ? [{ text: 'a review' }] : st.unbacked ? [{ text: 'an agreed requirement behind it' }] : [];
+  if (!item) return !st.reviewOk ? [{ text: 'a review' }] : [];
   if (item.type === 'probe') return [{ text: `probe P${item.probe.no} to pass` }];
   if (item.type === 'look') return [{ text: 'a look by someone else' }];
   if (item.c.by === 'owner') return [{ text: 'your tick' }];

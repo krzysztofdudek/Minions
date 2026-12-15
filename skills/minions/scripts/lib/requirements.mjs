@@ -13,7 +13,7 @@ import { servesOf } from './traces.mjs';
 import { deliveryJson } from './cmd-board.mjs';
 import { cmdExport, cmdImport } from './reqfiles.mjs';
 import { orderedOf, unreasoned, NO_REASON } from './ordered.mjs';
-import { firstDay } from './door.mjs';
+import { firstDay, doorOn, workedUnbacked } from './door.mjs';
 import { notMetText } from './outcomes.mjs';
 
 const NONE = 'nothing is recorded';
@@ -408,7 +408,8 @@ export function cmdRequirements(ctx) {
     }
   }
   const agreed = raw ? null : agreedCounts(b);
-  if (ctx.json) return { tree: roots, own, ...(agreed ? { agreed } : {}) };
+  const unbacked = raw || !doorOn(b) ? null : workedUnbacked(b);
+  if (ctx.json) return { tree: roots, own, ...(agreed ? { agreed } : {}), ...(unbacked ? { worked_unbacked: unbacked.map((c) => c.no) } : {}) };
   const lines = [];
   const walk = (n, depth) => {
     const pad = '  '.repeat(depth);
@@ -421,6 +422,7 @@ export function cmdRequirements(ctx) {
   if (!lines.length) lines.push('no requirements and no prunings on the board');
   if (own) lines.push(`${plural(own, 'card')} came from no requirement: each is its own requirement, its criteria its boundary`);
   if (agreed && (agreed.intake.requirements || agreed.intake.criteria || agreed.session)) lines.push(`agreed by the owner's words: ${plural(agreed.words, 'requirement')} · brought by the intake in his place: ${plural(agreed.intake.requirements, 'requirement')} and ${plural(agreed.intake.criteria, 'criterion', 'criteria')} · written by the session from what the product does: ${plural(agreed.session, 'requirement')}`);
+  if (unbacked) lines.push(`worked with no requirement behind them: ${plural(unbacked.length, 'card')}${unbacked.length ? ` (${cut(unbacked.map((c) => c.no).join(' '), 200)})` : ''}`);
   lines.forEach((l) => ctx.out(l));
 }
 
@@ -522,34 +524,6 @@ function placesWith(b, r, delivered, logs) {
     byRepo.set(repo, own);
   }
   return { files: [...files].sort(), cards: cards.sort((x, y) => x - y), byRepo };
-}
-
-// A requirement the change's own cards came from is left out: their landing counts in its proof already.
-export function reachedRequirements(ctx, { repo = null, cards = [], files = null, at = null, batch = null }) {
-  const b = ctx.board();
-  const reqs = [...b.cards.values()].filter((c) => c.kind === 'requirement' && b.column(c) === 'delivered' && !b.requirementState(c).holds);
-  if (!reqs.length) return [];
-  const own = new Set(cards.flatMap((c) => [...b.lineage(c)]));
-  const logs = logsOf(ctx, at ? new Map([[repo ?? null, at]]) : new Map(), batch);
-  let changed = files;
-  if (!changed) {
-    const byNo = logs(repo) ?? new Map();
-    changed = cards.flatMap((c) => [...(byNo.get(Number(c.no)) ?? [])]);
-  }
-  const touched = new Set(changed);
-  const delivering = deliverersOf(b);
-  const out = [];
-  for (const r of reqs.sort((x, y) => x.no - y.no)) {
-    if (own.has(r.id)) continue;
-    const p = placesWith(b, r, delivering.get(r.id) ?? [], logs);
-    if (!p.files.length) {
-      out.push({ card: r, files: [], none: true });
-      continue;
-    }
-    const hit = [...(p.byRepo.get(repo ?? null) ?? [])].filter((f) => touched.has(f)).sort();
-    if (hit.length) out.push({ card: r, files: hit, none: false });
-  }
-  return out;
 }
 
 // the files of each card's commits: those the record keeps for the batches that landed, and the one landing now; for a card with none kept, those whose subject starts with its number

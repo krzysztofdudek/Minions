@@ -41,7 +41,7 @@ test('a requirement\'s [run] criterion is proven only by its own test: a green r
   assert.doesNotMatch(e.ok(['show', '1']), /no test of its own/);
 }));
 
-test('requirements and show name each [run] criterion with no test of its own, and the release gate lists a requirement whose own test is red or missing', withEnv({}, (e) => {
+test('requirements and show name each [run] criterion with no test of its own, and the release gate lists a requirement with no test of its own, runs no test of a delivered one again and holds nothing for either', withEnv({}, (e) => {
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'suite.mjs', 'process.exit(0)\n')}`]);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[run] the tax test passes', '--c', '[run] the rounding test passes', '--words', 'agreed']);
   e.ok(['add', 'the app starts', '--kind', 'requirement', '--c', '[run] the start test passes', '--words', 'agreed']);
@@ -68,13 +68,12 @@ test('requirements and show name each [run] criterion with no test of its own, a
   e.ok(['add', 'the totals add up', '--kind', 'requirement', '--c', '[run] the totals test passes', '--words', 'agreed']);
   commitFile(e.dir, 'tax.txt', 'broken\n', 'the tax breaks');
   const gate = e.run(['gate']);
-  assert.equal(gate.code, 1, gate.all);
-  const tip = git(e.dir, 'rev-parse', 'main').trim().slice(0, 7);
-  assert.match(gate.out, new RegExp(`^no longer proven at ${tip}: 1, a test or check of their own red there$`, 'm'));
-  assert.match(gate.out, /^ {2}1 · invoices show the tax · \[run\] 1: P1 red \(R\d+\)$/m);
+  assert.equal(gate.code, 0, gate.all);
+  const tip = git(e.dir, 'rev-parse', 'main').trim();
+  assert.ok(!e.events().some((x) => x.do === 'run' && x.probe && x.commit === tip), 'no test of a delivered requirement runs again at the tip');
   assert.match(gate.out, /^requirements with a \[run\] criterion that has no test of its own: 1 \(minions probe <requirement> "<a command that runs only its test>" --criterion <n>, or minions probe <requirement> --test "<test name>" --criterion <n>\)$/m);
   assert.match(gate.out, /^ {2}5 · the totals add up · \[run\] 1$/m);
-  assert.match(gate.out, /^not ready: .*1 delivered requirement no longer proven/m);
+  assert.match(gate.out, /^ready$/m);
 }));
 
 test('a requirement delivered by a green run of the whole suite before tests of their own is still delivered, and shows it is proven by the whole suite only until a test of its own is attached', withEnv({}, (e) => {

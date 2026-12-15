@@ -81,7 +81,7 @@ test('CI result: the check that reads a CI result is told the branch that CI ran
   assert.match(e.ok(['log', `R${byHand[1]}`, '--all']), /CI branch: none/);
 }));
 
-test('CI result: the release gate does not count the run of the check made after a CI result of the push branch, and runs it again told no branch', withEnv({}, async (e) => {
+test('CI result: the release gate counts the green run of the check made after a CI result of the push branch at the tip, and starts no run of its own', withEnv({}, async (e) => {
   const ci = board(e, ['tax passed']);
   e.ok(['set', 'checks.full.cmd', `node -e "console.log('CI branch: ' + (process.env.MINIONS_CI_BRANCH ?? 'none'))" && ${suite(e)}`, '--words', 'the whole suite, saying the branch it reads']);
   await landTax(e, ci.env);
@@ -95,7 +95,7 @@ test('CI result: the release gate does not count the run of the check made after
   const line = gate.all.split('\n').find((l) => /^\s*full \(/.test(l));
   const counted = line?.match(new RegExp(`at ${at.slice(0, 7)} \\(R(\\d+)\\)`));
   assert.ok(counted, `the gate counts a run of full at the tip: ${line}`);
-  assert.notEqual(counted[1], after[1], 'the gate does not count the run made after the CI result');
-  assert.match(e.ok(['log', `R${counted[1]}`, '--all']), /CI branch: none/);
-  assert.equal(fullRuns(e).length, 2);
+  assert.match(line, /green/);
+  assert.equal(counted[1], after[1], 'the gate counts the run made after the CI result');
+  assert.equal(fullRuns(e).length, 1, 'the gate starts no run of the check');
 }));

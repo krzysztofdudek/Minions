@@ -171,7 +171,7 @@ test('hook session-start: with no minions on PATH, every line names the tool by 
   }
 }));
 
-test('gate: not ready with blockers, debt, a red checkpoint check or a red standing probe; ready without', withEnv({}, async (e) => {
+test('gate: not ready with blockers, debt or a red checkpoint check; a probe of a done card red at the tip holds nothing; ready without', withEnv({}, async (e) => {
   const flag = path.join(e.base, 'red.flag');
   const full = script(e, 'full.mjs', `import fs from 'node:fs';\nprocess.exit(fs.existsSync(${JSON.stringify(flag)}) ? 1 : 0);\n`);
   setup(e);
@@ -210,8 +210,8 @@ test('gate: not ready with blockers, debt, a red checkpoint check or a red stand
   git(e.dir, 'rm', '-q', 'g.txt');
   git(e.dir, 'commit', '-q', '-m', 'side change that breaks the guard');
   const g = e.run(['gate']);
-  assert.equal(g.code, 1);
-  assert.match(g.out, /1 standing probe red/);
+  assert.equal(g.code, 0, g.all);
+  assert.doesNotMatch(g.out, /probe/);
 }));
 
 test('doctor and close', withEnv({}, (e) => {

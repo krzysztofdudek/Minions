@@ -129,19 +129,6 @@ test('one hop: a defect charged to a critical card is critical', withEnv({}, (e)
   assert.equal(cls(e, 3), 'critical');
 }));
 
-test('one hop: a red run of a standing probe on the target is still let in, as a routine defect', withEnv({}, (e) => {
-  ownerCardFixed(e);
-  work(e, 2, 'B2');
-  assert.equal(col(e, 2), 'done');
-  git(e.dir, 'rm', '-q', 'card-2.txt');
-  git(e.dir, 'commit', '-q', '-m', 'lose card 2');
-  assert.match(e.run(['gate']).out, /probes red at the tip: P1/);
-  const red = e.events().filter((x) => x.do === 'run' && x.where === 'target').pop();
-  assert.ok(red && red.exit !== 0);
-  assert.match(e.ok(['add', '--plain', 'The owner would lose time.', 'card 2 came undone', '--kind', 'defect', '--from', `R${red.no}`, '--caused-by', '2']), /^3 ready \(defect from R\d+\)/m);
-  assert.equal(cls(e, 3), 'routine');
-}));
-
 test('one hop: a decision that accepts defects lets a defect found in a fix in', withEnv({}, (e) => {
   ownerCardFixed(e);
   work(e, 2, 'B2');
