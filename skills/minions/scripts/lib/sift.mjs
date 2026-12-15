@@ -115,7 +115,7 @@ function findingState(b, f) {
     `A finding was reported about the work on a software project: "${f.title}".`,
     f.plain ? `In plain words: ${f.plain}` : null,
     f.why ? `Why: ${f.why}` : null,
-    named ? `It says it ${f.breaks ? 'breaks' : 'argues with'} ${namedText(b, named)}, quoting: "${named.quote}"` : f.beyond ? 'It says it breaks nothing written.' : null,
+    named?.test != null ? `It says it breaks the test "${named.test}".` : named ? `It says it ${f.breaks ? 'breaks' : 'argues with'} ${namedText(b, named)}, quoting: "${named.quote}"` : f.beyond ? 'It says it breaks nothing written.' : null,
   ].filter(Boolean).join('\n');
 }
 
@@ -127,7 +127,7 @@ export function siftFindings(ctx, items, who) {
     const b = ctx.board();
     const named = f.breaks ?? f.argues;
     const questions = {};
-    if (named) {
+    if (named && named.test == null) {
       questions.quote = {
         type: 'choice',
         instructions: `The finding quotes these words of what is written: "${named.quote}". Do the quoted words ${f.breaks ? 'promise what the finding says is broken' : 'decide what the finding argues with'}?`,

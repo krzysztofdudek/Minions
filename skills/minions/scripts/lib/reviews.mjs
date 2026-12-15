@@ -15,9 +15,10 @@ import { boardFolder } from './health.mjs';
 import { reviewersClear, debtFlags, flagAuthors, flagBatches, flagSettled, unjudgedItems } from './flags.mjs';
 import { protection, protectRules, ownChecks } from './batches.mjs';
 import { DIFFICULTIES } from './agents.mjs';
-import { breaksOf } from './breaks.mjs';
+import { breaksOf, criterionOf } from './breaks.mjs';
+import { heldAt } from './served.mjs';
 import { proposes, branchOf, sameProposal, proposalLines, prunedOf, pruningOf, knockEvent, knockLine } from './proposals.mjs';
-import { isProposal, guardCards, readsReleaseNotes } from './state.mjs';
+import { isProposal, guardCards, readsReleaseNotes, agreedRequirement } from './state.mjs';
 import { CHANGELOG, GROUPS_TEXT, parseChangelog, changelogText } from './changelog.mjs';
 import { devContainersOf, removeDevContainers, removeDevImages } from './containers.mjs';
 import { siftFindings } from './sift.mjs';
@@ -314,6 +315,50 @@ function remarksOnLines(raw) {
   return (!!raw.probe && readsReleaseNotes({ cmd: raw.probe })) || /^(?:\.\/)?CHANGELOG\.md(?![\w.])/.test(String(raw.where ?? '').trim());
 }
 
+const OWED = 'a change is asked only for an unmet criterion of a card in the batch or of an agreed requirement it touches, a test the change broke, or a boundary of the owner; any other remark waits in Ideas as the reviewer\'s, and the batch goes on';
+
+// the requirements a batch's cards stand under, on every line up the tree, and those its defects break
+function touchedBy(b, batch) {
+  const out = new Set();
+  const seen = new Set();
+  for (let level = b.cardsOf(batch.cards); level.length;) {
+    const next = [];
+    for (const c of level) {
+      if (seen.has(c.id)) continue;
+      seen.add(c.id);
+      if (c.kind === 'requirement') out.add(c.id);
+      if (c.breaks?.ref && b.cards.has(c.breaks.ref)) next.push(b.cards.get(c.breaks.ref));
+      next.push(...b.cameFrom(c));
+    }
+    level = next;
+  }
+  return out;
+}
+
+// what a batch owes: the criteria of its own cards, the criteria of an agreed requirement it touches, and every test it breaks
+function owedBy(b, batch, x) {
+  if (x.test != null) return true;
+  const c = b.cards.get(x.ref);
+  // a boundary of the owner's holds over every rule, so breaking one always sends the work back
+  if (!c) return !!b.decisions.get(x.ref)?.boundary && b.decisionInForce(b.decisions.get(x.ref));
+  if (batch.cards.includes(c.id)) return true;
+  return c.kind === 'requirement' && agreedRequirement(c) && criterionOf(c, x) != null && touchedBy(b, batch).has(c.id);
+}
+
+// a change asked for a broken test names one the repository held where the batch started, and the probe that runs it, which fails at the tip
+function brokenTest(ctx, review, dir, raw, name, at) {
+  const fix = `do: name a test of the repository that the change broke, with the probe that runs it, or give it "blocks": false, then ${ctx.retry()}`;
+  if (!raw.probe) throw new Refusal(`${at} sends the batch back for the test "${cut(name, 80)}" with no probe: the probe that runs that test and fails at the tip shows the change broke it; nothing is recorded`, fix);
+  if (!heldAt(dir, review.from, name)) throw new Refusal(`${at} sends the batch back for the test "${cut(name, 80)}", which no file held at ${short(review.from)}, where the batch started: only a test the change broke sends it back; nothing is recorded`, fix);
+}
+
+function sentBackFor(b, named) {
+  const c = named.breaks.test == null ? b.cards.get(named.breaks.ref) : null;
+  if (named.breaks.test != null) return `the test "${cut(named.breaks.test, 80)}"`;
+  if (!c) return `the owner's words in ${b.label(named.breaks.ref)}`;
+  return c.kind === 'requirement' ? `requirement ${c.no}` : `card ${c.no}`;
+}
+
 export function verdict(ctx, review, data, code) {
   let b = ctx.board();
   if (review.verdict) throw new Refusal(`V${review.no} has its verdict already: ${review.verdict.verdict}`, ctx.cmd(`show V${review.no}`));
@@ -343,6 +388,8 @@ export function verdict(ctx, review, data, code) {
     if (under.pruning && raw.blocks) throw new Refusal(`${at}: a finding under X${under.pruning.no} is closed there and blocks nothing: give it "blocks": false, or leave "pruned" out; nothing is recorded`, fix);
     if (under.pruning && raw.adds_to != null) throw new Refusal(`${at}: a finding under X${under.pruning.no} is closed there and adds to no card: leave adds_to out; nothing is recorded`, fix);
     breaks.set(raw, { ...named, pruned: under.pruning?.id ?? null });
+    if (raw.blocks && batch && named.breaks?.test != null && !under.pruning) brokenTest(ctx, review, dir, raw, named.breaks.test, at);
+    if (raw.blocks && batch && named.breaks && !under.pruning && !owedBy(b, batch, named.breaks)) throw new Refusal(`${at} sends the batch back for ${sentBackFor(b, named)}, which this batch does not owe: ${OWED}; nothing is recorded`, `do: give it "blocks": false, then ${ctx.retry()}`);
     if (raw.kind != null && !KINDS.includes(raw.kind)) throw new Refusal(`${at}: kind is ${KINDS_TEXT}, got ${raw.kind}; nothing is recorded`, fix);
     if (raw.for != null && raw.for !== 'owner') throw new Refusal(`${at}: for is owner, for a task only the owner does; nothing is recorded`, fix);
     const needs = [raw.needs ?? []].flat();
