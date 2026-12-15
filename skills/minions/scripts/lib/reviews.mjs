@@ -444,7 +444,7 @@ export function verdict(ctx, review, data, code) {
     const about = f.about ? [String(b.cards.get(f.about).no)] : [];
     const res = fileCards(ctx, [{
       title: f.title, why: [f.why, f.where ? `where: ${f.where}` : null].filter(Boolean).join(' · ') || null, plain: f.plain, criteria: f.done, fallback: !guarded, probe: null,
-      class: null, difficulty: f.difficulty, kind: blocker ? 'defect' : f.kind, for: f.for, needs: f.needs, result: f.result, on: f.on, area: f.about ? b.cards.get(f.about).area ?? null : null, tags: b.findingTagsOf(blocker ? ['blocker'] : []),
+      class: null, difficulty: f.difficulty, kind: blocker ? 'defect' : f.kind, for: f.for, needs: f.needs, result: f.result, on: f.on, area: f.about ? b.cards.get(f.about).area ?? null : null, tags: b.findingTagsOf(blocker ? ['blocker'] : []), workTags: b.inheritedTagsOf(scope),
       after: [], caused_by: offered ? [] : about, from: offered ? [`V${review.no}`, ...branchOf(b, f, scope).map((id) => String(b.cards.get(id).no))] : `V${review.no}`, related: offered ? about : [], repo: review.repo ?? null, top: blocker, done: false, by,
       breaks: f.breaks, beyond: f.beyond, argues: f.argues ?? undefined, stops: f.stops ?? undefined, finding: true,
     }], { silent: true });

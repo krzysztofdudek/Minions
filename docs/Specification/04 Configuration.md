@@ -84,11 +84,8 @@ Configuration is the fold of `config` events over these defaults.
 
 An act of the owner is a command with `--words "<his exact words>"`, or words he types on the board page.
 The words must hold at least one letter or digit.
-They sign acts for one hour after their first use: the same words later sign nothing, and the refusal asks for what he says about this act now; one command over many cards within the hour is one use.
-His words are one saying with the moment he said them: `--said <time>` gives that moment, as the lead read it where he said them, and the record keeps it as `words_at`.
-The same short answer said again later (`Tak`, `Ok`, `1`), with its own `--said`, is a new saying that signs for an hour of its own; an old quote given again with the moment it was said is still spent.
-Without `--said` the moment is the first use of those words; a `--said` that is no moment, or lies ahead of now, is refused.
-A refusal for spent words comes before the act writes anything: a refused `release --write` leaves the changelog as it was.
+His words sign what he answered, whenever he said them: the same words sign an act a day later as well, and no flag gives the moment he said them.
+What keeps an old quote of his from signing much is the short table of his acts below: every other act is the console's, and needs no words.
 `--by owner` and `MINIONS_BY=owner` do not make an act his: without words they are refused.
 
 Agents cannot change what protects.

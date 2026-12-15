@@ -57,7 +57,7 @@ test('on a fresh board with no decision, a finding a worker or a reviewer files,
     { title: 'a zero total shows a dash', plain: PLAIN, why: 'empty invoice', blocks: false, about: 1, kind: 'defect', probe: fail, done: ['[see] a zero total shows 0'], breaks: { card: 1, quote: 'adds up every line' } },
   ] });
   e.ok(['verdict', 'V1', '--code', codeOf(d)]);
-  assert.match(e.ok(['add', 'a total changes after an edit', '--kind', 'defect', '--caused-by', '1', '--c', '[see] a total stays right after an edit', '--plain', PLAIN, '--tag', RELEASE, '--by', 'w9']), /^card \d+ is a finding: it waits on the list of findings the owner reads at the release, with no release or engine tag, and no rule, lead or engine takes it into work/m);
+  assert.match(e.ok(['add', 'a total changes after an edit', '--kind', 'defect', '--caused-by', '1', '--c', '[see] a total stays right after an edit', '--plain', PLAIN, '--tag', RELEASE, '--by', 'w9']), /^card \d+ is a finding: it waits on the list of findings the owner reads at the release, with no release or engine tag, and no lead or engine takes it into work: only his words, or a rule of his own words that selects it/m);
 
   const findings = ['a total drops its last line', 'totals could be printed', 'a credit note is counted twice', 'a zero total shows a dash', 'a total changes after an edit'].map((t) => titled(e, t));
   for (const c of findings) {
@@ -116,9 +116,9 @@ test("the worker, reviewer and lead briefs tell the agent that meets a doubt to 
   for (const [who, brief] of [['worker', worker], ['reviewer', reviewer], ['lead', lead]]) assert.equal(brief.split('\n')[2], NO_USER, `the ${who} brief says it has no user to talk to, right under its opening`);
 }));
 
-test('no rule lets a finding in either: under open intake and a decision that takes every defect, what agents file still waits on the list the owner reads', withEnv({}, (e) => {
+test('no rule of the lead and no intake lets a finding in: under open intake and a decision of the lead that takes every defect, what agents file still waits on the list the owner reads', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--intake', 'open', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
-  e.ok(['decide', 'every defect goes into work', '--scope', 'all', '--accepts', 'kind:defect', '--words', 'every defect goes into work']);
+  e.ok(['decide', 'every defect goes into work', '--scope', 'all', '--accepts', 'kind:defect']);
   e.ok(['add', 'invoice totals', '--c', '[see] the total of an invoice adds up every line', '--area', 'a', '--words', 'make it']);
   const wt = wtOf(e.ok(['dispatch', '1']));
   commitFile(wt, 'totals.txt', 'x\n', 'totals');

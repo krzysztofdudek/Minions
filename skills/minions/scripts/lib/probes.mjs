@@ -498,7 +498,7 @@ const PROBE_TOKEN = /\{probes\}[\/\\]([^\s"']+)/g;
 const MOVED_PATH = /^[A-Za-z0-9._\/-]+$/;
 
 function retireWay(ctx, probe) {
-  return `do: have the owner retire it with his words, ${ctx.cmd(`probe retire P${probe.no} --words "<the owner's exact words>" --why "…"`)}, then register the check again as a new probe`;
+  return `do: have the console retire it, ${ctx.cmd(`probe retire P${probe.no} --why "…"`)}, then register the check again as a new probe`;
 }
 
 // A command may name a file of the board's folder through the home folder ($HOME/…, ${HOME}/…, ~/… or the home folder written out); such a name is the same file as the one written in full.
