@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { withEnv } from './helpers.mjs';
+import { withEnv, PROCESSES } from './helpers.mjs';
 import { act } from '../lib/server.mjs';
 import { testClock } from '../lib/clock.mjs';
 
-test('the engine switch of the page is an act of the console without words: pressed again a day later it records, and words typed on the page sign as his', withEnv({ git: false }, async (e) => {
+test('the engine switch of the page is an act of the console without words: pressed again a day later it records, and words typed on the page sign as his', { skip: PROCESSES && 'the clock lives in the memory of the test process' }, withEnv({ git: false }, async (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   try {
     const press = async (words) => {

@@ -218,7 +218,7 @@ test('after a debt review, the [see] criteria of a card a blocker is about are s
   commitFile(wt, 'two.txt', '2\n', '1: two');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   assert.equal(e.json(['show', '1']).column, 'checking');
-  assert.match(e.ok(['next']), /nothing else moves and the debt holds 1 card: review it so the board can finish\s+→ minions review --debt/);
+  assert.match(e.ok(['next']), /moves: none: nothing needs a move/);
   const d = e.ok(['review', '--debt']);
   assert.match(d, /V1 open: the debt of 1 batch \(1 card, \d+ lines?\)/);
   const probe = probeFile(e, 'V1/fixed.mjs', "import fs from 'node:fs';\nprocess.exit(fs.existsSync('fixed.txt') ? 0 : 1);\n");

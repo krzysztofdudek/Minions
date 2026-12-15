@@ -181,9 +181,9 @@ test('an idea on For you carries the reason its agent gave, from the owner list 
   const hubPage = fs.readFileSync(path.join(root, 'page', 'hub.html'), 'utf8');
   assert.match(views, /kind: 'idea', item: `\${c\.no}`, label: `\${c\.no}`, name: `\${c\.no}`, say, title: c\.title, why: c\.why \?\? null,/);
   assert.match(views, /const say = ideaSay\(`\${c\.no}`, isProposal\(c\), !refused\);/);
-  assert.match(views, /lookParts: seen, why, plains, touches, today, will, alters, builds, branches, meets, branch, links, needs, waitsFor, cause, told, about, gist \}\) => \(\{/);
+  assert.match(views, /lookParts: seen, why, plains, touches, today, will, alters, builds, branches, meets, branch, links, told, about, gist \}\) => \(\{/);
   assert.match(views, /\.\.\.\(kind === 'idea' \? \{ why, plains \} : \{\}\)/);
-  assert.match(hub, /lookParts, branch, why, plains, touches, today, will, alters, builds, branches, needs, waitsFor, cause, told, about, gist \}\) => \(/);
+  assert.match(hub, /lookParts, branch, why, plains, touches, today, will, alters, builds, branches, told, about, gist \}\) => \(/);
   assert.match(hub, /\.\.\.\(kind === 'idea' \? \{ why, plains \} : \{\}\)/);
   assert.ok(page.length > 0);
   assert.match(hubPage, /\.\.\.\(w\.kind === 'idea' \? \{ whys: \{ \[w\.cards\[0\]\]: w\.why \} \} : \{\}\)/);
