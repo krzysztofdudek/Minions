@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { withEnv, script, probeScript, commitFile, wtOf, parts } from './helpers.mjs';
+import { withEnv, script, probeScript, commitFile, wtOf, parts, codeOf } from './helpers.mjs';
 
 // a suite that writes a JUnit report: each line of results.txt in the folder it runs in is a test and its outcome
 function suite(e) {
@@ -87,6 +87,22 @@ const FORMER = [
   ['a question that blocks no card', (e) => {
     e.ok(['ask', 'which colour?', ...parts({ meanwhile: 'blue' })]);
   }, /^questions that block no card, holding nothing: Q1$/m],
+  ['work landed with no requirement behind it', (e) => {
+    e.ok(['set', 'land.auto', 'false', '--words', 'w']);
+    e.ok(['set', 'intake', 'open', '--words', 'w']);
+    e.ok(['add', 'the footer', '--c', '[see] ok', '--plain', 'Every page has a footer.']);
+    tree(e);
+    e.ok(['set', 'runner.worker.cmd', 'node -e 0 {prompt}', '--words', 'w']);
+    e.ok(['engine', 'on', '--words', 'w']);
+    e.ok(['engine', 'off', '--words', 'w']);
+    landCard(e, 1, 'footer.txt');
+    e.ok(['see', '1', '--note', 'looked', '--by', 'tester']);
+    const debt = e.ok(['review', '--debt']);
+    const label = debt.match(/^(V\d+) open/m)[1];
+    fs.mkdirSync(path.join(e.dir, '.minions', 'local', 'inbox'), { recursive: true });
+    fs.writeFileSync(path.join(e.dir, '.minions', 'local', 'inbox', `${label}.json`), JSON.stringify({ covered: 'all', not_covered: 'none', findings: [] }));
+    e.ok(['verdict', label, '--code', codeOf(debt)]);
+  }, /^landed with no requirement behind it, holding nothing: 1 \(the footer\)$/m],
 ];
 
 for (const [what, make, line] of FORMER) {
