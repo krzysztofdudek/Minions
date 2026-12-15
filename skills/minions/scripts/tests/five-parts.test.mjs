@@ -146,15 +146,10 @@ test('show, list questions, owner, board json carry the five parts; an older que
   assert.match(e.ok(['list', 'questions']), /^Q2 to the owner: Should the page wait for the logo · default: go on without it$/m);
   for (const json of [e.json(['show', 'Q2']), e.json(['list', 'questions']).questions.find((q) => q.label === 'Q2')]) assert.deepEqual(['rewrite', 'rewriteWhy'].filter((k) => k in json), [], 'no field says a question waits to be rewritten');
   assert.equal(e.json(['next']).moves.filter((m) => m.rewrite).length, 0, 'no move asks the console to rewrite it');
-  assert.match(e.ok(['ask', 'Should the page wait for the new logo?', ...parts({ blocks: '1' }), '--rewrites', 'Q2']), /^Q3 asked to the owner: holds card 1 · rewrites Q2, which is closed$/m);
-  assert.deepEqual(e.json(['owner']).waiting.map((w) => w.label).sort(), ['Q1', 'Q3']);
-  assert.match(e.ok(['list', 'questions']), /^Q2 to the owner: Should the page wait for the logo · rewritten as Q3$/m);
-  assert.equal(e.json(['next']).moves.filter((m) => m.rewrite).length, 0);
-  assert.match(e.ok(['ask', 'Which one?', ...parts(), '--rewrites', 'Q1']), /^Q4 asked to the owner: .* · rewrites Q1, which is closed$/m, 'a question with its five parts may be written again');
-  e.ok(['ask', 'Which colour, gold or bone?', '--words', 'I ask myself this']);
-  const own = e.run(['ask', 'Which one?', ...parts(), '--rewrites', 'Q5']);
-  assert.equal(own.code, 1);
-  assert.match(own.err, /Q5 is not a question to rewrite: the owner asked it himself/);
+  const refused = e.run(['ask', 'Should the page wait for the new logo?', ...parts({ blocks: '1' }), '--rewrites', 'Q2']);
+  assert.equal(refused.code, 2, 'an option ask no longer has is a usage error');
+  assert.match(refused.err, /ask has no option --rewrites/);
+  assert.deepEqual(e.json(['owner']).waiting.map((w) => w.label).sort(), ['Q1', 'Q2'], 'no question is closed by another asked in its place');
 }));
 
 test('a question may name things to look at: an exhibit of a card or a web address', withEnv({ git: false }, (e) => {

@@ -302,25 +302,17 @@ test('an English answer to an English default is still settled by its words', ()
   assert.equal(readsDefault('zostawić jak jest', 'no, zostawić jak jest', null, ['zmienić']), 'keeps', 'the default repeated after no keeps it, in any language');
 });
 
-test('an open question with its five parts and a default can be written again, in another language: the old one closes as rewritten, the default stays in force, and the batches built under it hold nothing', withEnv({}, (e) => {
+test('a question that runs on its default holds nothing, and an answer against the default holds the batch built under it, back to its worker', withEnv({}, (e) => {
   setup(e);
   e.ok(['add', 'first', '--c', 'works', '--area', 'a', '--words', 'w']);
-  e.ok(['ask', 'Which colour should the page use?', ...parts({ meanwhile: 'gold' }), '--card', '1']);
+  e.ok(['ask', 'Which colour should the page use?', ...parts({ meanwhile: 'gold', options: ['gold', 'bone'] }), '--card', '1']);
   e.ok(['dispatch', '1']);
   assert.match(e.ok(['show', 'B1']), /^built under: Q1$/m);
-  const out = e.ok(['ask', 'Welche Farbe soll die Seite haben?', '--context', 'Die Seite ist heute grau.', '--option', 'Gold => die Seite passt zum Logo', '--option', 'Knochenweiß => die Seite bleibt ruhig', '--recommend', '1', '--because', 'die Kunden kennen die Farbe schon', '--meanwhile', '1', '--card', '1', '--rewrites', 'Q1']);
-  assert.match(out, /^Q2 asked to the owner: holds nothing; meanwhile: Gold · rewrites Q1, which is closed$/m);
-  assert.doesNotMatch(out, /built under|held|back to its worker/);
-  assert.match(e.ok(['list', 'questions']), /^Q1 to the owner: Which colour should the page use\? · rewritten as Q2$/m);
-  assert.deepEqual(e.json(['owner']).waiting.map((w) => w.label), ['Q2']);
-  const q2 = e.json(['show', 'Q2']);
-  assert.equal(q2.default, 'Gold');
-  assert.equal(q2.rewrites, 'Q1');
-  assert.match(e.ok(['show', 'Q2']), /^built under its default: B1 \(open\)$/m);
+  assert.match(e.ok(['show', 'Q1']), /^built under its default: B1 \(open\)$/m);
   assert.equal(e.json(['show', 'B1']).state, 'open', 'no batch is held or sent back');
   assert.doesNotMatch(e.ok(['next']), /answered against its default/);
-  const ans = e.ok(['answer', 'Q2', 'Knochenweiß', '--pick', '2', '--words', 'Knochenweiß']);
-  assert.match(ans, new RegExp(`the default was in force since ${e.events().find((x) => x.do === 'question').at.replace(/[.]/g, '\\.')}`), 'it was in force since the first question was asked');
+  const ans = e.ok(['answer', 'Q1', 'bone', '--pick', '2', '--words', 'bone']);
+  assert.match(ans, new RegExp(`the default was in force since ${e.events().find((x) => x.do === 'question').at.replace(/[.]/g, '\\.')}`), 'it was in force since the question was asked');
   assert.match(ans, /^B1 \(cards 1\) was built under it: held, back to its worker$/m);
 }));
 
