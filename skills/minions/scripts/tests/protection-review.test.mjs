@@ -109,7 +109,7 @@ test('a doubt goes to a lead call, which keeps the change: the flag clears, no q
   assert.equal(e.json(['list', 'questions']).questions.filter((q) => q.to === 'owner').length, 0, 'no question to the owner');
 }));
 
-test('the lead\'s fine on a doubted change settles it: the call ends, the next debt review lists no flag, and no question to the owner exists', withEnv({}, (e) => {
+test("the lead's fine on a doubted change settles it: the call ends, the next debt review lists no flag, and no question to the owner exists", withEnv({}, (e) => {
   setup(e);
   landTrimmed(e, 1);
   const d = e.ok(['review', '--debt']);
@@ -151,7 +151,7 @@ test('a doubt call never hands the doubt to the owner: a question to him does no
   assert.match(e.ok(['show', String(filed.no)]), /deleted test lines: tests\/a\.test\.mjs \(-3 \+0\)/);
 }));
 
-test('a doubt call asks the lead, and the lead\'s own answer settles the flag: handing it to the owner is refused, and no other doubt call or debt review is raised on it', withEnv({}, (e) => {
+test("a doubt call asks the lead, and the lead's own answer settles the flag: handing it to the owner is refused, and no other doubt call or debt review is raised on it", withEnv({}, (e) => {
   setup(e);
   landTrimmed(e, 1);
   const d = e.ok(['review', '--debt']);
@@ -225,7 +225,7 @@ test('the owner asks the same check back twice: the second pick files no second 
   assert.deepEqual(filedTitles(e, before), ['Bring back the second check on “The invoice total is wrong”']);
 }));
 
-test('the lead\'s keep on a doubted change covers what the reviewer doubted: more removed by the same open batch is judged again', withEnv({}, (e) => {
+test("the lead's keep on a doubted change covers what the reviewer doubted: more removed by the same open batch is judged again", withEnv({}, (e) => {
   setup(e);
   commitFile(e.dir, 'tests/b.test.mjs', 'one\ntwo\nthree\nfour\n', 'more tests');
   e.ok(['add', 'trim', '--c', 'works', '--class', 'critical', '--area', 'a', '--words', 'w']);
@@ -247,7 +247,7 @@ test('the lead\'s keep on a doubted change covers what the reviewer doubted: mor
   assert.match(e.ok(['next']), /V2 doubts the change to what protects in B1/);
 }));
 
-test('the owner\'s fine on a doubted change closes the doubt: the lead call ends, and a question it asked the lead is answered', withEnv({}, (e) => {
+test("the owner's fine on a doubted change closes the doubt: the lead call ends, and a question it asked the lead is answered", withEnv({}, (e) => {
   setup(e);
   commitFile(e.dir, 'tests/b.test.mjs', 'one\ntwo\nthree\nfour\n', 'more tests');
   landTrimmed(e, 1);

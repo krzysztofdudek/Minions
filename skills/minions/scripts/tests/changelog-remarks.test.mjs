@@ -86,7 +86,7 @@ test('a finding that reads the changelog is refused with nothing recorded, and t
   assert.equal(line(e, 1), null);
 }));
 
-test('a verdict whose changelog line still holds the example\'s placeholder is refused with nothing recorded, and the card keeps its line', withEnv({}, (e) => {
+test("a verdict whose changelog line still holds the example's placeholder is refused with nothing recorded, and the card keeps its line", withEnv({}, (e) => {
   const code = reviewed(e);
   const example = e.ok(['brief', 'V1']).match(/"changelog": \{"1": "([^"]+)"\}/)[1];
   const before = e.events().length;
@@ -102,7 +102,7 @@ test('a verdict whose changelog line still holds the example\'s placeholder is r
   assert.match(e.ok(['verdict', 'V1', '--code', code]), /^1 changelog: Fixed: The `<details>` block of an invoice shows its total\.$/m);
 }));
 
-test('after a verdict that rewrites a card\'s changelog line and sends the batch back, the worker\'s brief shows that line, and a report that leaves it out keeps it', withEnv({}, (e) => {
+test("after a verdict that rewrites a card's changelog line and sends the batch back, the worker's brief shows that line, and a report that leaves it out keeps it", withEnv({}, (e) => {
   const code = reviewed(e);
   const mine = 'A total on an invoice adds up to the cent.';
   inbox(e, 'V1', { changelog: { 1: `fixed: ${mine}` }, findings: [{ title: 'a total is still off by a cent', plain: 'A total on an invoice can still be off by one cent.', why: 'the rounding is unchanged', where: 'totals.txt:1', blocks: true, about: 1, kind: 'defect', difficulty: 'ordinary', done: ['[see] totals add up to the cent'], breaks: { card: 1, quote: 'totals add up' } }], covered: 'totals.txt', not_covered: 'nothing' });
