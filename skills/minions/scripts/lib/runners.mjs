@@ -334,40 +334,56 @@ export function machineOfAgent(ctx, a) {
 
 // a process number is given out again on Windows, so a stop record names what runs under the number when the stop is made
 export function whatRunsUnder(pid) {
+  return runsUnder(pid).text;
+}
+
+function runsUnder(pid) {
   const n = Number(pid);
   if (process.platform === 'win32') {
-    const script = `$p = Get-Process -Id ${n} -ErrorAction SilentlyContinue; if ($p) { try { $t = $p.StartTime.ToString('o') } catch { $t = 'start time unknown' }; $p.ProcessName + ' started ' + $t }`;
+    const script = `$p = Get-Process -Id ${n} -ErrorAction SilentlyContinue; if ($p) { try { $t = $p.StartTime.ToString('o'); $ms = ([DateTimeOffset]$p.StartTime).ToUnixTimeMilliseconds() } catch { $t = 'start time unknown'; $ms = '' }; $p.ProcessName + ' started ' + $t; $ms }`;
     const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', timeout: 15000, windowsHide: true });
-    if (r.error) return `unknown: ${r.error.message}`;
-    return r.stdout.trim() || 'nothing runs under this number';
+    if (r.error) return { text: `unknown: ${r.error.message}`, start: null };
+    const [text, ms] = r.stdout.trim().split(/\r?\n/);
+    return { text: text?.trim() || 'nothing runs under this number', start: Number(ms) || null };
   }
   if (process.platform === 'linux') {
     try {
       const stat = fs.readFileSync(`/proc/${n}/stat`, 'utf8');
       const name = stat.slice(stat.indexOf('(') + 1, stat.lastIndexOf(')'));
       const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
-      if (fields[0] === 'Z' || fields[0] === 'X') return `nothing runs under this number: ${name} has exited`;
+      if (fields[0] === 'Z' || fields[0] === 'X') return { text: `nothing runs under this number: ${name} has exited`, start: null };
       const ticks = Number(fields[19]);
       const boot = Number(/^btime (\d+)$/m.exec(fs.readFileSync('/proc/stat', 'utf8'))?.[1]);
       // the kernel counts a process's start in clock ticks of 10 milliseconds, from the boot time
-      return `${name} started ${new Date((boot + ticks / 100) * 1000).toISOString()}`;
+      const start = (boot + ticks / 100) * 1000;
+      return { text: `${name} started ${new Date(start).toISOString()}`, start };
     } catch (e) {
-      return e.code === 'ENOENT' ? 'nothing runs under this number' : `unknown: ${e.message}`;
+      return { text: e.code === 'ENOENT' ? 'nothing runs under this number' : `unknown: ${e.message}`, start: null };
     }
   }
   const r = spawnSync('ps', ['-o', 'lstart=,comm=', '-p', String(n)], { encoding: 'utf8', timeout: 15000 });
-  if (r.error) return `unknown: ${r.error.message}`;
-  return r.stdout.trim() || 'nothing runs under this number';
+  if (r.error) return { text: `unknown: ${r.error.message}`, start: null };
+  const text = r.stdout.trim();
+  return { text: text || 'nothing runs under this number', start: Date.parse(/^\w+\s+\w+\s+\d+\s+[\d:]+\s+\d+/.exec(text)?.[0] ?? '') || null };
+}
+
+// the wrapper writes the agent's pid file after it started the agent, and is started right after its spec file is written: a process that
+// started later than both, by more than a slow machine takes to start one, got the number after the agent's own process ended
+const START_SLACK_MS = 10000;
+
+function startedAfter(seen, files) {
+  const written = Math.max(...files.map((file) => {
+    try {
+      return fs.statSync(file).mtimeMs;
+    } catch {
+      return -Infinity;
+    }
+  }));
+  return seen.start != null && Number.isFinite(written) && seen.start > written + START_SLACK_MS;
 }
 
 // recorded before the kill: once the program is killed, its process number may name nothing, or another program
-function recordStop(ctx, a, part, pid, why) {
-  let under;
-  try {
-    under = whatRunsUnder(pid);
-  } catch (e) {
-    under = `unknown: ${e.message}`;
-  }
+function recordStop(ctx, a, part, pid, why, under) {
   // the moment of a stop is the real one: a test that moves the tool's clock must not move the stops it writes
   const line = `${JSON.stringify({ minions: 'stop', agent: `A${a.first}`, part, pid, why, under, at: new Date(realMs()).toISOString() })}\n`;
   try {
@@ -387,20 +403,36 @@ export function stopsFile(run = process.env.SUITE_RUN) {
   return run && dir ? path.join(dir, `minions-stops-${run}.log`) : null;
 }
 
+function seenUnder(pid) {
+  try {
+    return runsUnder(pid);
+  } catch (e) {
+    return { text: `unknown: ${e.message}`, start: null };
+  }
+}
+
 export function stopAgentTree(ctx, a, why = 'stopped by Minions', { run = true } = {}) {
   if (startedElsewhere(ctx, a)) return;
+  const pidFile = agentPidFile(ctx, a);
   let child = null;
   try {
-    child = Number(fs.readFileSync(agentPidFile(ctx, a), 'utf8').trim()) || null;
+    child = Number(fs.readFileSync(pidFile, 'utf8').trim()) || null;
   } catch {}
-  // a dead leader's pid is not given out again while its group has members, so the group holds only what its wrapper started
+  // a dead leader's pid is not given out again while its group has members, so the group holds only what its wrapper started; Windows has no
+  // such group, so there the number is the wrapper's only while what runs under it started with the agent
   if (a.pid && (pidAlive(a.pid) || process.platform !== 'win32')) {
-    recordStop(ctx, a, 'wrapper', a.pid, why);
-    killTree(a.pid);
+    const seen = seenUnder(a.pid);
+    if (process.platform !== 'win32' || !startedAfter(seen, [pidFile, ctx.local('agents', `A${a.first}.json`)])) {
+      recordStop(ctx, a, 'wrapper', a.pid, why, seen.text);
+      killTree(a.pid);
+    }
   }
   if (child && pidAlive(child)) {
-    recordStop(ctx, a, 'process', child, why);
-    killTree(child);
+    const seen = seenUnder(child);
+    if (!startedAfter(seen, [pidFile])) {
+      recordStop(ctx, a, 'process', child, why, seen.text);
+      killTree(child);
+    }
   }
   if (run) stopRun(ctx, a);
 }
