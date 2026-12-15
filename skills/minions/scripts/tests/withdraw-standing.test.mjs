@@ -96,18 +96,17 @@ function agreedCard(e) {
   e.ok(['accept', '3', '--words', 'tak']);
 }
 
-test('a question to the owner that holds a card whose worker stopped twice stays on his list, although the card stands under an agreed requirement', withEnv({}, (e) => {
+test('a question to the owner that holds a card whose worker stopped twice leaves his list once the card stands under an agreed requirement: no stop keeps it there', withEnv({}, (e) => {
   agreedCard(e);
   const wt = wtOf(e.ok(['dispatch', '3']));
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 3: { state: 'stuck', note: 'postgres or sqlite?' } } }) });
   e.ok(['answer', 'Q1', 'sqlite']);
   e.ok(['report', 'B1', '-'], { cwd: wt, input: JSON.stringify({ cards: { 3: { state: 'stuck', note: 'postgres or sqlite, again?' } } }) });
   e.ok(['answer', 'Q2', 'sqlite, as before']);
-  assert.match(e.ok(['health', 'waits']), /card 3 stopped 2 times/);
   e.ok(['ask', 'Which database does the app use?', ...parts({ blocks: '3' })]);
   tick(e);
-  assert.match(e.ok(['owner']), /Which database does the app use\?/, 'the card stopped twice and waits for his answer');
-  assert.doesNotMatch(e.ok(['show', 'Q3']), /^withdrawn:/m);
+  assert.doesNotMatch(e.ok(['owner']), /Which database does the app use\?/, 'the card stands under an agreed requirement, so nothing needs his answer');
+  assert.match(e.ok(['show', 'Q3']), /^withdrawn:/m);
 }));
 
 test('a question to the owner that holds a card of a batch which came back after its last takeover stays on his list, although the card stands under an agreed requirement', withEnv({}, (e) => {

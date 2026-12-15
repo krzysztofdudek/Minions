@@ -138,7 +138,7 @@ test("on a fresh board a landed card that waits for a look is reviewed with the 
   assert.deepEqual(titled(e, 'a note on two').tags, [], 'no engine tag on what an agent files');
 }));
 
-test("a card that stopped twice on the same question is freed when the lead gives it new criteria, not only by the owner's word", withEnv({}, (e) => {
+test("a card that stopped twice on the same question is no wait for the owner: the lead's answers free it, and its batch goes on", withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', `fast=${script(e, 'ok.mjs', 'process.exit(0)\n')}`]);
   e.ok(['add', 'invoice totals', '--c', '[see] the total adds up', '--area', 'a', '--words', 'make it']);
   const wt = wtOf(e.ok(['dispatch', '1']));
@@ -147,13 +147,9 @@ test("a card that stopped twice on the same question is freed when the lead give
     e.ok(['report', 'B1'], { cwd: wt });
     e.ok(['answer', `Q${n}`, 'the net one']);
   }
-  const held = e.json(['health', 'waits']).items.find((x) => x.kind === 'stopped');
-  assert.match(held.text, /^card 1 stopped 2 times on a question \(Q1 Q2\): it stays out of work until the owner speaks about it or its criteria or why change, and has waited for .* → minions edit 1 --add-c "<what the stops lacked>"$/);
-  assert.doesNotMatch(e.ok(['show', '1']), /only his answer|the owner's answer:/);
-  assert.match(e.ok(['next']), /^\d+\. B1 waits for something new on card 1: it stopped on the same question again \(Q1 Q2\), and it waits until the owner speaks about it or its criteria or why change; its worker continues in the same checkout once it comes → minions edit 1 --add-c "<what the stops lacked>"$/m);
-  e.ok(['edit', '1', '--add-c', '[see] a credit note lowers the net total']);
-  assert.ok(!e.json(['health', 'waits']).items.some((x) => x.kind === 'stopped'), 'the new criterion frees it');
-  assert.doesNotMatch(e.ok(['next']), /stopped on the same question again/, 'its batch goes on');
+  assert.equal(e.json(['show', '1']).blocked, false, 'the lead answered each stop, so nothing holds it');
+  assert.doesNotMatch(e.ok(['show', '1']), /stays out of work|only his answer|the owner's answer:/);
+  assert.doesNotMatch(e.ok(['next']), /waits for something new on card 1|stopped on the same question again/, 'its batch goes on');
 }));
 
 test('a defect no command shows goes to a worker, who works it by its criteria, and no call or wait asks for its fault to be shown', withEnv({}, (e) => {
