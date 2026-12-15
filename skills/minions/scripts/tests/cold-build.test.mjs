@@ -38,16 +38,16 @@ test('damaged lines stay right while the record grows, and after a file is mende
   const name = `events/${path.basename(file)}`;
   assert.deepEqual(damagedLines(e.dir), []);
   fs.appendFileSync(file, '{"broken\n');
-  assert.deepEqual(damagedLines(e.dir), [{ file: name, line: 2 }]);
+  assert.deepEqual(damagedLines(e.dir), [{ file: name, line: 3 }]);
   e.ok(['add', 'after it', '--c', '[see] ok', '--words', 'w']);
   e.ok(['add', 'and another', '--c', '[see] ok', '--words', 'w']);
-  assert.deepEqual(damagedLines(e.dir), [{ file: name, line: 2 }]);
+  assert.deepEqual(damagedLines(e.dir), [{ file: name, line: 3 }]);
   fs.appendFileSync(file, '{"half');
-  assert.deepEqual(damagedLines(e.dir), [{ file: name, line: 2 }, { file: name, line: 5 }], 'a line still without its end is read as it stands');
+  assert.deepEqual(damagedLines(e.dir), [{ file: name, line: 3 }, { file: name, line: 6 }], 'a line still without its end is read as it stands');
   fs.appendFileSync(file, ' written\n');
-  assert.deepEqual(damagedLines(e.dir), [{ file: name, line: 2 }, { file: name, line: 5 }]);
+  assert.deepEqual(damagedLines(e.dir), [{ file: name, line: 3 }, { file: name, line: 6 }]);
   const lines = fs.readFileSync(file, 'utf8').split('\n');
-  fs.writeFileSync(file, lines.filter((l, i) => i !== 1 && i !== 4).join('\n'));
+  fs.writeFileSync(file, lines.filter((l, i) => i !== 2 && i !== 5).join('\n'));
   assert.deepEqual(damagedLines(e.dir), [], 'a mended, shorter file is read again whole');
   const now = fs.readFileSync(file, 'utf8');
   const first = now.indexOf('\n');
@@ -56,7 +56,7 @@ test('damaged lines stay right while the record grows, and after a file is mende
   assert.deepEqual(damagedLines(e.dir), [{ file: name, line: 1 }], 'a line changed in place, the size unchanged, is read again');
   fs.rmSync(file);
   fs.writeFileSync(file, now + '{"broken\n');
-  assert.deepEqual(damagedLines(e.dir), [{ file: name, line: 4 }], 'a file replaced by another is read again whole');
+  assert.deepEqual(damagedLines(e.dir), [{ file: name, line: 5 }], 'a file replaced by another is read again whole');
 }));
 
 test('a later check of the damaged lines reads a record file from where the last check ended, not whole', withEnv({ git: false }, (e, t) => {

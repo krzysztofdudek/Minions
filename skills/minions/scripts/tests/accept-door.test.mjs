@@ -193,46 +193,38 @@ test('his own task and work that is shown or recorded pass the door, and making 
   assert.deepEqual([e.events().at(-1).by, e.events().at(-1).words], ['lead', undefined]);
 }));
 
-test('a board with no tree refuses nothing until the owner answers its first item, which appears once it holds work; next and the page say its work cannot be traced; a board he takes out stays out', withEnv({}, (e) => {
+test('a board traces from init: it asks no first question, holds a card with no agreed requirement behind it until his words take it in, next says its work is traced, and a board he takes out stays out', withEnv({}, (e) => {
   e.ok(['init', 'a shop that sells', ...words]);
-  assert.equal(e.json(['owner']).trace, null, 'a board with no work asks nothing');
+  assert.equal(e.json(['trace']).state, 'on');
+  assert.equal(e.json(['owner']).trace, null, 'a board that traces asks no first question');
   assert.doesNotMatch(e.ok(['next']), /cannot be traced/);
   owner(e, ['add', 'a till', '--c', '[see] a till', '--plain', 'Kasa.']);
-  assert.equal(column(e, 1), 'ready', 'nothing is refused before he answers');
+  assert.equal(column(e, 1), 'ready', 'his own words take a card in');
   e.ok(['add', 'a fault', '--kind', 'defect', '--c', '[see] fixed', '--plain', 'Usterka.']);
+  assert.equal(column(e, 2), 'ideas', 'a card with no agreed requirement behind it waits in Ideas');
   assert.match(owner(e, ['accept', '2']), /^accepted 2: ready/m);
-  const item = e.json(['owner']).trace;
-  assert.ok(item, 'the first item appears once the board holds work');
-  assert.deepEqual(e.json(['owner']).waiting, [], 'it holds nothing, so it stands apart from what waits on him');
-  assert.match(e.ok(['owner']), /^the board's first question, which holds nothing until you answer: the work on this board cannot be traced/m);
-  assert.deepEqual(item.say.map((x) => x.said), ['trace: start', 'trace: out']);
-  assert.match(item.told.join(' '), /The work on this board cannot be traced to what the product promises: the board has no list of promises yet\. If you start one, it begins from the goal you gave the board: a shop that sells\./);
-  assert.match(e.ok(['next']), /^this board's work cannot be traced: it has no requirement tree, so no card shows what the product promises it serves; nothing is held for it until the owner answers whether to start one from the goal \(.* trace start --words "<his exact words>"\) or to take the board out \(.* trace out --words "<his exact words>"\)$/m);
-  assert.match(e.json(['board']).trace.text, /^This board has no requirement tree, so its work cannot be traced to what the product promises\. It asks you whether to start one from its goal or to take the board out; until you answer, nothing is held for it\.$/);
+  assert.equal(e.json(['owner']).trace, null, 'still no first question once the board holds work');
+  assert.match(e.ok(['next']), /^this board traces its work since the owner started it on \d{4}-\d{2}-\d{2}, and its tree has no branch yet: write what the product already does/m);
+  assert.match(e.json(['board']).trace.text, /^You started tracing this board's work on \d{4}-\d{2}-\d{2}: its tree grows as agents write what the product already does\.$/);
 
   assert.notEqual(e.run(['trace', 'out']).code, 0, 'the answer is his');
   assert.match(owner(e, ['trace', 'out']), /^this board is out: its work is not traced to requirements, nothing is held for it, and it does not ask again/m);
   assert.equal(e.json(['owner']).trace, null);
   assert.match(e.ok(['next']), /^this board is out of the rule that work stands under a requirement: the owner took it out on \d{4}-\d{2}-\d{2} \("tak"\)/m);
   assert.match(e.json(['board']).trace.text, /^You took this board out on \d{4}-\d{2}-\d{2}: its work is not traced to what the product promises\.$/);
-  owner(e, ['add', 'another till', '--c', '[see] a till', '--plain', 'Kasa druga.']);
+  e.ok(['add', 'another till', '--c', '[see] a till', '--plain', 'Kasa druga.']);
+  e.ok(['accept', '3']);
   assert.equal(column(e, 3), 'ready', 'a board he took out stays out');
 }));
 
-test('his start agrees a top requirement from the goal in a branch set to decide, and from then the door holds the board\'s work', withEnv({}, (e) => {
+test('a board that traces from init refuses his trace start, since it traces already; its tree grows from the requirements he agrees, and a card goes under one of them', withEnv({}, (e) => {
   e.ok(['init', 'a shop that sells', ...words]);
-  owner(e, ['add', 'a till', '--c', '[see] a till', '--plain', 'Kasa.']);
-  const started = owner(e, ['trace', 'start']);
-  assert.match(started, /^this board traces its work from now: requirement 2 \(a shop that sells\) is the top of its tree, agreed by his words, and its branch is set to decide/m);
-  assert.equal(e.json(['show', '2']).column, 'agreed');
-  assert.match(e.ok(['branch', '2']), /decide/);
-  assert.match(e.ok(['next']), /^this board traces its work since the owner started it on \d{4}-\d{2}-\d{2}, and its tree has no branch yet: write under requirement 2 what the product already does/m);
-  assert.equal(column(e, 1), 'ready', 'a card taken in before stays where it is');
-  e.ok(['add', 'a second till', '--c', '[see] a till', '--plain', 'Kasa druga.']);
-  assert.equal(column(e, 3), 'ideas', 'from his start, a card with no agreed requirement behind it waits in Ideas');
-  e.ok(['add', 'the till takes cash', '--kind', 'requirement', '--from', '2', '--plain', 'Kasa przyjmuje gotówkę.', '--c', '[see] cash is taken']);
-  assert.match(e.ok(['accept', '4', '--note', 'written from what the product does']), /^accepted 4: agreed/m);
-  e.ok(['home', '3', '4']);
+  assert.match(e.run(['trace', 'start', ...words]).all, /^minions: this board traces its work already, since \d{4}-\d{2}-\d{2}; nothing is recorded$/m);
+  owner(e, ['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.', '--c', '[see] the shop works']);
+  owner(e, ['add', 'the till takes cash', '--kind', 'requirement', '--from', '1', '--plain', 'Kasa przyjmuje gotówkę.', '--c', '[see] cash is taken']);
+  e.ok(['add', 'a till', '--c', '[see] a till', '--plain', 'Kasa.']);
+  assert.equal(column(e, 3), 'ideas', 'a card with no agreed requirement behind it waits in Ideas');
+  e.ok(['home', '3', '2']);
   assert.match(owner(e, ['accept', '3']), /^accepted 3: ready/m);
   assert.equal(e.json(['trace']).state, 'on');
 }));

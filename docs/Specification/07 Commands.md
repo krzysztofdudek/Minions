@@ -7,10 +7,11 @@
   In a linked worktree whose main checkout holds a record at the same place, `init` is refused, also when `--root` names that worktree: the tool would never read the second record (5). It writes nothing, names the board in force there and says how to make a throwaway board: a repository of its own in a temporary folder, named with `--root`.
   Prints the effective configuration in four lines, where the list of checks says when each runs (`checks fast (before a landing), full (before a release)`): the first `--check` before a landing, every other before a release, unless a setting says otherwise (4).
   When no landing check exists it says: `no landing check: work will land unverified by a machine (minions set checks.fast.cmd "<command>")`.
+  His words in `init` start the board's tracing its work (6.2.1): it says so, and no first question is asked; `trace out` takes the board out.
 - `tag …` (6.5); `set <key> <value>`; `mode <fast|balanced|strict>`; `config`.
 - `trace`; `trace start --words "…"`; `trace out --words "…"`: whether the board traces its work (6.2.1), and the owner's answer to the board's first question.
-  `trace` prints the state (`on`, from the tree or from his start; `waits`, with whether the question is asked; `out`), and `--json` gives `state`, `from`, `at`, `words` and `asked`.
-  `trace start` files a top requirement from the board's goal, agreed by his words, sets its branch to `decide`, and records the start; it is refused on a board that traces already or has no goal.
+  `trace` prints the state (`on`, from the tree or from his start, which `init` gives; `waits`, with whether the question is asked; `out`), and `--json` gives `state`, `from`, `at`, `words` and `asked`.
+  `trace start` files a top requirement from the board's goal, agreed by his words, sets its branch to `decide`, and records the start; it is refused on a board that traces already or has no goal. Only a board written before `init` began tracing is asked to start one.
   `trace out` takes the board out for good, and is refused on a board that is out already. Both take his words and record nothing without them.
 - `repo [list]`: prints each repository recorded here with its path (`<name> at <path>`, `(folder gone)` when that folder is missing), or says none is recorded and gives `repo add`.
 - `repo add <name> <path>`: records the path in `local/repos.json`.

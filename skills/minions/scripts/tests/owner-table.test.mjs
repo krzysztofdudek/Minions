@@ -6,6 +6,7 @@ import { OWNER_ACTS, keyAct } from '../lib/owneracts.mjs';
 // 1 and 2 are accepted, 3 is a task and 4 an idea filed without his words, D1 is his rule, Q1 his question
 function board(e) {
   e.ok(['init', 'the goal', '--words', 'go']);
+  e.ok(['trace', 'out', '--words', 'this board traces nothing']);
   e.ok(['add', 'menu', '--c', '[see] the menu shows', '--area', 'a', '--words', 'the menu']);
   e.ok(['add', 'footer', '--c', '[see] the footer shows', '--area', 'b', '--words', 'the footer']);
   e.ok(['add', 'header', '--c', '[see] the header shows', '--plain', 'The page has no header, so a reader does not know where he is.']);

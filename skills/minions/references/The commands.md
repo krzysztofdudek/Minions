@@ -502,7 +502,7 @@ His words. Changes the board's goal, the sentence every brief and the session st
 
 #### `trace`
 
-His words to start or to take out; anyone reads it. Says whether the board traces its work to what the product promises. A board with a requirement tree traces it. A board with none is asked once, when it holds open work: `owner` shows the board's first question apart from what waits on him, `next` and the board page say the work cannot be traced. Nothing is held until he answers.
+His words to start or to take out; anyone reads it. Says whether the board traces its work to what the product promises. A board traces it from its `init` on, his words there being its answer. A board written before that traces it once it has a requirement tree; one with none is asked once, when it holds open work: `owner` shows the board's first question apart from what waits on him, `next` and the board page say the work cannot be traced. Nothing is held until he answers.
 
 ```
 minions trace
@@ -511,7 +511,7 @@ minions trace out --words "…"
 ```
 
 - `trace`: the state (`on`, `waits` or `out`), and whether the question is asked.
-- `trace start`: files a top requirement from the goal, agreed by his words, and sets its branch to `decide`; from then on a task or an idea goes into Ready only with an agreed requirement behind it.
+- `trace start`: on a board written before `init` began tracing its work, files a top requirement from the goal, agreed by his words, and sets its branch to `decide`; from then on a task or an idea goes into Ready only with an agreed requirement behind it.
 - `trace out`: takes the board out for good; it goes on as before and does not ask again, also when a tree grows on it later.
 
 #### `repo`
@@ -1364,7 +1364,7 @@ His words. Makes a board in the current folder, which may be a repository, a fol
 
 `minions init "<goal>" --words "…" [--shared|--local] [--target <branch>] [--intake <v>] [--mode <v>] [--check "<name>=<command>"]…`
 
-- `"<goal>"`: the board's goal.
+- `"<goal>"`: the board's goal. His words here also start the board's tracing its work to what the product promises (`trace`): no question is asked, and cards with no agreed requirement behind them wait in Ideas.
 - `--shared`: a shared record that clones carry with `sync`. It is the default in a folder of a git repository that has a remote, and `init` says so.
 - `--local`: a local record, kept out of git on this machine alone. It is the default in a folder of a repository with no remote, or of none. A local board can be shared later with `share`.
 - `--target <branch>`: the branch work lands on. Default the branch checked out in the repository, else `main`.

@@ -153,7 +153,9 @@ export function traceLine(ctx) {
   if (t.state === 'waits') return `this board's work cannot be traced: it has no requirement tree, so no card shows what the product promises it serves; nothing is held for it until the owner answers whether to start one from the goal (${ctx.cmd('trace start --words "<his exact words>"')}) or to take the board out (${ctx.cmd('trace out --words "<his exact words>"')})`;
   if (t.from === 'owner' && !treeIndex(b).tops.length) {
     const top = t.req ? b.cards.get(t.req) : null;
-    return `this board traces its work since the owner started it on ${String(t.at).slice(0, 10)}, and its tree has no branch yet: write under requirement ${top?.no ?? '<the goal>'} what the product already does (${ctx.cmd(`add "<what it does>" --kind requirement --from ${top?.no ?? '<requirement>'} --c "<criterion>" --plain "…"`)}, then ${ctx.cmd('accept <requirement> --note "…"')}), and put each card under one (${ctx.cmd('home <card> <requirement>')})`;
+    const under = top ? ` under requirement ${top.no}` : '';
+    const agree = top ? ctx.cmd('accept <requirement> --note "…"') : `his words accept it: ${ctx.cmd('accept <requirement> --words "<his exact words>"')}`;
+    return `this board traces its work since the owner started it on ${String(t.at).slice(0, 10)}, and its tree has no branch yet: write${under} what the product already does (${ctx.cmd(`add "<what it does>" --kind requirement${top ? ` --from ${top.no}` : ''} --c "<criterion>" --plain "…"`)}, then ${agree}), and put each card under one (${ctx.cmd('home <card> <requirement>')})`;
   }
   return null;
 }
@@ -164,7 +166,7 @@ export function traceJson(b) {
   const asked = traceAsked(b);
   const text = t.state === 'out' ? `You took this board out on ${String(t.at).slice(0, 10)}: its work is not traced to what the product promises.`
     : t.state === 'waits' ? `This board has no requirement tree, so its work cannot be traced to what the product promises. ${asked ? 'It asks you whether to start one from its goal or to take the board out; until you answer, nothing is held for it.' : 'It asks you once it holds work.'}`
-    : t.from === 'owner' && !treeIndex(b).tops.length ? `You started tracing this board's work on ${String(t.at).slice(0, 10)}: its tree grows from the goal as agents write what the product already does.` : null;
+    : t.from === 'owner' && !treeIndex(b).tops.length ? `You started tracing this board's work on ${String(t.at).slice(0, 10)}: its tree grows as agents write what the product already does.` : null;
   return { state: t.state, from: t.from ?? null, at: t.at ?? null, asked, text };
 }
 

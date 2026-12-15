@@ -89,7 +89,7 @@ export function cmdInit(ctx) {
   ctx.root = root;
   writerId(root);
   const loop = randomBase36(6);
-  const evs = [{ do: 'init', goal, target, mode: shared ? 'shared' : 'local', loop, commit, standing: true }];
+  const evs = [{ do: 'init', goal, target, mode: shared ? 'shared' : 'local', loop, commit, standing: true }, { do: 'trace', state: 'start' }];
   if (intake) evs.push({ do: 'config', key: 'intake', value: intake });
   if (mode) evs.push({ do: 'config', key: 'mode', value: mode });
   for (const [name, cmd] of checks) evs.push({ do: 'config', key: `checks.${name}.cmd`, value: cmd });
@@ -100,6 +100,7 @@ export function cmdInit(ctx) {
   const cfg = b.config;
   ctx.out(`record at ${rec} (${shared ? 'shared' : 'local'}) · loop ${loop}`);
   ctx.out(`goal: ${cut(goal, 120)}`);
+  ctx.out('this board traces its work from now: no task or idea enters Ready without an agreed requirement behind it, and it has no requirement tree yet');
   ctx.out(`target ${target ?? 'none'}${top ? '' : ' (for named repositories: this folder is in none)'} · intake ${cfg.get('intake')} · mode ${cfg.get('mode')} (routine ${cfg.get('review.routine')}, standard ${cfg.get('review.standard')}, critical ${cfg.get('review.critical')})`);
   const checkList = cfg.checks().map((c) => `${c.name} (${whenText(cfg.gateWhen(c.name))})`).join(', ') || 'none';
   ctx.out(`checks ${checkList} · land.auto ${cfg.get('land.auto')} · rounds ${cfg.get('rounds')} · attempts ${cfg.get('attempts')} · wip ${cfg.get('wip')}`);
@@ -108,7 +109,7 @@ export function cmdInit(ctx) {
   if (!shared) ctx.out(localText(ctx));
   if (shared) ctx.out(`other clones read this board from its record line after their first sync, which travels through ${top ?? 'the repository this folder is in'}: that is a repository the board does not work on, such as a workspace, never a code repository it changes (point the board at those with ${ctx.m} repo add <name> <folder>); commit ${rec} there once, allow the push (${ctx.m} set sync.push true --words "…") and run ${ctx.m} sync`);
   if (!cfg.landCheck()) ctx.out(`no landing check: work will land unverified by a machine (${ctx.m} set checks.fast.cmd "<command>")`);
-  ctx.next(ctx.cmd('add "<title>" --c "<criterion>"'));
+  ctx.next(ctx.cmd('add "<what the product does>" --kind requirement --c "<criterion>" --plain "…"'));
 }
 
 export function setConfig(ctx, key, raw, extra = {}) {

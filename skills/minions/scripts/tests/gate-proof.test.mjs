@@ -108,6 +108,7 @@ const FORMER = [
 for (const [name, make, line] of FORMER) {
   test(name, withEnv({}, (e) => {
     e.ok(['init', 'g', '--words', 'go']);
+    beforeTracing(e);
     make(e);
     const gate = e.run(['gate']);
     assert.equal(gate.code, 0, gate.all);
@@ -147,6 +148,15 @@ test("a card's named test passing in a run where another test failed closes its 
 }));
 
 // a tree: the shop on top, and the invoices under it
+// a record written before tracing began: the tracing record of its init is taken out
+function beforeTracing(e) {
+  const dir = path.join(e.dir, '.minions', 'events');
+  for (const name of fs.readdirSync(dir)) {
+    const file = path.join(dir, name);
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').split('\n').filter((line) => !line.includes('"do":"trace"')).join('\n'));
+  }
+}
+
 function tree(e) {
   e.ok(['add', 'the shop', '--kind', 'requirement', '--plain', 'The shop works.', '--words', 'agreed']);
   const top = e.json(['list', 'cards']).cards.at(-1).no;
@@ -174,6 +184,7 @@ test('requirements counts the cards worked with no requirement behind them', wit
   e.ok(['init', 'g', '--words', 'go', '--check', `fast=${script(e, 'check.mjs', 'process.exit(0)\n')}`]);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);
   e.ok(['set', 'intake', 'open', '--words', 'w']);
+  beforeTracing(e);
   e.ok(['add', 'the footer', '--c', '[see] ok', '--plain', 'Every page has a footer.']);
   assert.equal(e.json(['show', '1']).column, 'ready');
   tree(e);
