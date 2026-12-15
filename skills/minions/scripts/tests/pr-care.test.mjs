@@ -5,7 +5,7 @@ import path from 'node:path';
 import { withEnv, script, git, commitFile, SCRIPT, TOOL, PATIENCE, cloneRepo, parts, stubDocker } from './helpers.mjs';
 import { pidAlive } from '../lib/util.mjs';
 import { fold } from '../lib/state.mjs';
-import { visitWhy } from '../lib/care.mjs';
+import { visitWhy, visitPeriod } from '../lib/care.mjs';
 import { engineCtx } from '../lib/engine.mjs';
 import { watchEvents } from '../lib/watch.mjs';
 
@@ -447,7 +447,8 @@ test('without pr.status a pull request that waits on someone gets no visit from 
   const seen = (...a) => e.ok(['pr', 'B1', '--seen', ...a], w1);
   seen('--gates', 'pending', '--mergeable', 'no');
   for (let i = 0; i < 4; i++) seen('--gates', 'pending', '--mergeable', 'no');
-  assert.match(e.ok(['show', 'B1']), /^no visit comes on the clock: it waits on someone and 5 looks in a row found it unchanged; a card joining it or a wake brings a visit$/m);
+  assert.match(e.ok(['show', 'B1']), /^no visit comes on the clock: only a card joining it or `.*pr B1 --wake` brings the next one$/m);
+  assert.match(e.ok(['next']), /B1 is in a pull request: https:\/\/forge\.example\/pull\/1; no visit comes on the clock: only a card joining it or .*pr B1 --wake brings the next one → .*pr B1 --wake$/m);
 
   const at = Date.parse('2026-12-05T10:00:00Z');
   const fresh = () => {
@@ -468,6 +469,50 @@ test('without pr.status a pull request that waits on someone gets no visit from 
   const woken = fresh();
   woken.batch.wakes.push({ why: 'a review came', n: woken.n + 1, at: new Date(at).toISOString() });
   assert.equal(visitWhy(woken.b, woken.batch, at + 60000), 'a platform woke it', 'a wake brings a visit at once');
+}));
+
+test('while pr.status cannot look, the period doubles from pr.visit with each unchanged look up to pr.visit.max, a changed look brings pr.visit back, and a red gate is no wait on someone', withEnv({}, (e) => {
+  prBoard(e);
+  e.ok(['add', '--tag', 'feature:work', 'a page', '--c', '[run] green', '--area', 'pages', '--words', 'w']);
+  const b1 = work(e, 1, [['page.txt', 'the page\n']]);
+  e.ok(['report', 'B1', '--done', 'all'], { cwd: b1.wt });
+  e.ok(['pr', 'B1', 'https://forge.example/pull/1']);
+  e.ok(['set', 'pr.status', script(e, 'status.mjs', `process.stderr.write('gh: authentication required\\n');\nprocess.exit(4);\n`), '--words', 'ask the forge']);
+  assert.notEqual(e.run(['pr', 'B1', '--look']).code, 0, 'the command cannot answer: no look is recorded');
+  assert.equal(of(e, 'pr.blind').length, 1);
+  const w1 = { env: { MINIONS_BY: 'w1' } };
+  const seen = (...a) => e.ok(['pr', 'B1', '--seen', ...a], w1);
+  const period = () => {
+    const b = fold(e.events());
+    return visitPeriod(b, [...b.batches.values()][0]);
+  };
+  seen('--gates', 'pending', '--mergeable', 'no');
+  assert.equal(period(), 30, 'one look: pr.visit');
+  const periods = [];
+  for (let i = 0; i < 4; i++) {
+    seen('--gates', 'pending', '--mergeable', 'no');
+    periods.push(period());
+  }
+  assert.deepEqual(periods, [60, 120, 240, 240]);
+  assert.match(e.ok(['show', 'B1']), /^visits every 240 minutes: it waits on someone and 5 looks in a row found it unchanged; the period doubles from pr\.visit with each such look up to pr\.visit\.max, and a wake brings a visit at once$/m);
+  e.ok(['set', 'pr.visit.max', '90']);
+  assert.equal(period(), 90, 'pr.visit.max is a setting');
+  assert.equal(of(e, 'config').find((x) => x.key === 'pr.visit.max').by, 'lead', 'it needs no words');
+
+  const b = fold(e.events());
+  const batch = [...b.batches.values()][0];
+  const at = Date.parse('2026-12-05T10:00:00Z');
+  b.agents.set('visit', { id: 'visit', ref: batch.id, role: 'visit', n: batch.looks[batch.looks.length - 1].n, at: new Date(at).toISOString(), state: 'done' });
+  assert.equal(visitWhy(b, batch, at + 80 * 60000), null, 'within the longer period no visit');
+  assert.match(visitWhy(b, batch, at + 91 * 60000), /^the last look was /);
+  batch.wakes.push({ why: 'a review came', n: batch.looks[batch.looks.length - 1].n + 1, at: new Date(at).toISOString() });
+  assert.equal(visitWhy(b, batch, at + 60000), 'a platform woke it', 'a wake brings a visit at once');
+
+  seen('--gates', 'green', '--mergeable', 'no');
+  assert.equal(period(), 30, 'a look that changed brings pr.visit back');
+  seen('--gates', 'red', '--mergeable', 'no');
+  seen('--gates', 'red', '--mergeable', 'no');
+  assert.equal(period(), 30, 'a red gate is no wait on someone');
 }));
 
 const T3LIKE = `import fs from 'node:fs';
