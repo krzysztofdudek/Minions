@@ -373,7 +373,7 @@ boundaries and rules for you:
   With the engine on, the digest says so and lists only the moves the engine does not make itself.
   While no server or hub drives the engine, it says so instead, and that the engine makes the other moves only once one does (`serve`, or `hub`).
   Every rule in force for the console is printed, one line each: the boundaries first, then the other rules, the newest first in each group.
-  Exit code of `next --check`: 0 when at least one move needs no owner, 3 when none.
+  Exit code of `next --check`: 0 when at least one move needs no owner, 3 when none; the move that sets the lead thread does not count.
   It prints nothing.
 - `show <label> [--tree] [--doc]`: everything about one entity, compact.
   A card's document comes last, under `document (<n> characters):`, each line indented by two spaces; `show <card> --doc` prints the document alone, as it was filed, and refuses a card that has none.

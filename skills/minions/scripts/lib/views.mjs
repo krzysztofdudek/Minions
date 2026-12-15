@@ -675,7 +675,8 @@ export function cmdNext(ctx) {
   if (!ctx.args.bool('check')) ctx.shortName();
   const d = digest(ctx);
   if (ctx.args.bool('check')) {
-    const free = d.moves.some((x) => !x.owner);
+    // setting the lead thread is a move of the session, not work of the board that a loop driven by next --check would wait on
+    const free = d.moves.some((x) => !x.owner && !x.thread);
     ctx.exitCode = free ? 0 : 3;
     ctx.quiet = true;
     return;

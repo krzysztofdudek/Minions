@@ -102,7 +102,7 @@ test('the owner agrees per board what the lead does with each event, and each ag
   const unsaid = e.run(['watch', 'react', 'stuck', 'act']);
   assert.equal(unsaid.code, 1, unsaid.all);
   assert.match(unsaid.err, /is the owner's: it needs his exact words/);
-  assert.match(e.run(['watch', 'react', 'weather', 'act', '--words', 'w']).err, /weather is no event of the watch: owner, stuck, red, board, delivery; nothing is recorded/);
+  assert.match(e.run(['watch', 'react', 'weather', 'act', '--words', 'w']).err, /weather is no event of the watch: owner, stuck, red, board, delivery, decide; nothing is recorded/);
   assert.match(e.run(['watch', 'react', 'stuck', 'maybe', '--words', 'w']).err, /say what the lead does with it: act \(it acts alone\) or tell \(it tells the owner\)/);
 
   assert.match(e.ok(['watch', 'react', 'stuck', 'act', '--words', 'niech sam to ogarnia']), /^D1 recorded: When the board's watch sees work that stands still.*, the lead acts on it alone\.$/m);
@@ -114,7 +114,7 @@ test('the owner agrees per board what the lead does with each event, and each ag
   assert.match(decisions, /^D2 \(owner: "czerwone mów mi"\): When the board's watch sees a check on the target that turned red, the lead tells the owner\./m);
   assert.match(decisions, /^D3 \(owner: "jednak mów mi"\): When the board's watch sees work that stands still/m);
   const rows = e.json(['watch', 'events']).events;
-  assert.deepEqual(rows.map((r) => [r.event, r.reaction, r.decision]), [['owner', 'tell', null], ['stuck', 'tell', 'D3'], ['red', 'tell', 'D2'], ['board', 'act', null], ['delivery', 'act', null]]);
+  assert.deepEqual(rows.map((r) => [r.event, r.reaction, r.decision]), [['owner', 'tell', null], ['stuck', 'tell', 'D3'], ['red', 'tell', 'D2'], ['board', 'act', null], ['delivery', 'act', null], ['decide', 'act', null]]);
 
   e.ok(['watch', 'react', 'owner', 'act', '--words', 'pytania rozstrzygaj sam']);
   ask(e, 'Which colour should the invoice use?');
@@ -126,7 +126,7 @@ test('the owner agrees per board what the lead does with each event, and each ag
 test('On a fresh board a stuck, red, board and delivery event says act, an owner event says tell.', withEnv({ git: false }, async (e) => {
   e.ok(['init', 'g', '--words', 'go']);
   const rows = e.json(['watch', 'events']).events;
-  assert.deepEqual(rows.map((r) => [r.event, r.reaction, r.decision]), [['owner', 'tell', null], ['stuck', 'act', null], ['red', 'act', null], ['board', 'act', null], ['delivery', 'act', null]]);
+  assert.deepEqual(rows.map((r) => [r.event, r.reaction, r.decision]), [['owner', 'tell', null], ['stuck', 'act', null], ['red', 'act', null], ['board', 'act', null], ['delivery', 'act', null], ['decide', 'act', null]]);
   const text = e.ok(['watch', 'events']);
   for (const event of Object.keys(DEFAULT_LINE)) assert.match(text, new RegExp(`^- ${event} · .+ · ${UNAGREED(event)}$`, 'm'));
 }));
