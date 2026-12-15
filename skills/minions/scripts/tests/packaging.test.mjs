@@ -221,6 +221,18 @@ test('packaging: the agent definitions are the same on every platform, name thei
   assert.deepEqual(fs.readdirSync(path.join(REPO, COPILOT_AGENTS)).sort(), ROLES.map((r) => `${r}.agent.md`).sort());
 });
 
+test('packaging: no role definition tells an agent to stop and report stuck, and no hint of the tool sends an agent to the owner to configure a check; both name the lead', () => {
+  for (const rel of [...ROLES.map((r) => `agents/${r}.md`), ...ROLES.map((r) => `${COPILOT_AGENTS}/${r}.agent.md`)]) {
+    const text = read(rel);
+    assert.doesNotMatch(text, /report it stuck instead|the way the brief says to report being stuck/, rel);
+    assert.match(text, /leave it as it is and name it in what you hand in as waiting on the lead/, rel);
+    assert.match(text, /what is not yours to decide you name in what you hand in as waiting on the lead/, rel);
+  }
+  const lib = path.join(REPO, 'skills/minions/scripts/lib');
+  for (const f of fs.readdirSync(lib).filter((x) => x.endsWith('.mjs'))) assert.doesNotMatch(fs.readFileSync(path.join(lib, f), 'utf8'), /ask the owner to (?:configure|set checks)/, f);
+  assert.match(read('skills/minions/scripts/lib/cmd-work.mjs'), /as waiting on the lead, that the lead configures \$\{name\}/);
+});
+
 const ANTIGRAVITY_KEYS = ['$schema', 'name', 'displayName', 'display_name', 'description', 'version', 'disabled', 'logo', 'suggestedPrompts', 'suggested_prompts', 'skills', 'author', 'homepage', 'repository', 'license', 'keywords', 'extensions'];
 
 test('packaging: the Antigravity manifest keeps to its schema and the components sit where Antigravity looks for them', () => {

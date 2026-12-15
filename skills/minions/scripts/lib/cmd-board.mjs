@@ -2203,7 +2203,7 @@ function probeNamed(ctx, card) {
   if (crit.check && crit.check !== check) throw new Refusal(`[run] ${index + 1} of ${what} asks for check ${crit.check}: its tests are tests of ${crit.check}, not of ${check}; nothing is recorded`, ctx.retry('', { map: { check: () => crit.check } }));
   const chk = b.config.check(check);
   if (!chk) throw new Refusal(`there is no check named ${check}: named tests are read from the runs of a configured check; nothing is recorded`, ctx.cmd('config'));
-  if (!chk.outcomes) throw new Refusal(`check ${check} names no way to read the outcome of each test (checks.${check}.outcomes): no run of it could say whether these tests passed; nothing is recorded`, `do: ask the owner to set checks.${check}.outcomes (junit <report file>, tap <report file> or command <a command that prints one line per test>), then ${ctx.retry()}`);
+  if (!chk.outcomes) throw new Refusal(`check ${check} names no way to read the outcome of each test (checks.${check}.outcomes): no run of it could say whether these tests passed; nothing is recorded`, `do: name in what you hand in, as waiting on the lead, that the lead sets checks.${check}.outcomes (junit <report file>, tap <report file> or command <a command that prints one line per test>), then ${ctx.retry()}`);
   ctx.append([{ do: 'criterion.tests', card: card.id, criterion: index, check, tests: names }]);
   ctx.out(`[run] ${index + 1} of ${what} is proven by ${names.length > 1 ? 'the tests' : 'the test'} ${quotedNames(names)} of ${check}: every one passed in a run of ${check} proves it, one failed makes it red`);
   const nb = ctx.board();

@@ -141,11 +141,11 @@ export function cmdRun(ctx) {
   if (chk && a.has('cmd')) throw new Refusal(`${name} is a configured check: a run under its name runs its own command`, ctx.retry('', { drop: ['cmd'] }));
   const only = a.all('test').map(String).filter((t) => t.trim());
   if (a.has('test') && !only.length) throw new UsageError('--test names a test', `${ctx.m} run ${name} --test "<the test's name>"`);
-  if (only.length && !chk) throw new Refusal(`there is no check named ${name}: only a configured check runs chosen tests`, `do: ask the owner to configure ${name} with a command for chosen tests (checks.${name}.only)`);
-  if (only.length && !chk.only) throw new Refusal(`check ${name} names no command that runs chosen tests`, `do: run the whole check (${ctx.cmd(`run ${name}`)}), or ask the owner to set checks.${name}.only to a command with {tests} where the names go`);
+  if (only.length && !chk) throw new Refusal(`there is no check named ${name}: only a configured check runs chosen tests`, `do: run a configured check, or name in what you hand in, as waiting on the lead, that the lead configures ${name} with a command for chosen tests (checks.${name}.only)`);
+  if (only.length && !chk.only) throw new Refusal(`check ${name} names no command that runs chosen tests`, `do: run the whole check (${ctx.cmd(`run ${name}`)}), or name in what you hand in, as waiting on the lead, that the lead sets checks.${name}.only to a command with {tests} where the names go`);
   if (chk?.ci && !ctx.isSession) return ciResult(ctx, b, name);
   const cmd = only.length ? chk.only : a.get('cmd') ?? chk?.cmd;
-  if (!cmd) throw new Refusal(`there is no check named ${name}`, `do: run a command of your own under another name (${ctx.cmd(`run <a name> --cmd "<command>"`)}), or ask the owner to configure ${name}`);
+  if (!cmd) throw new Refusal(`there is no check named ${name}`, `do: run a command of your own under another name (${ctx.cmd(`run <a name> --cmd "<command>"`)}), or name in what you hand in, as waiting on the lead, that the lead configures ${name}`);
   const cwd = topLevel(ctx.cwd) ?? ctx.cwd;
   const w = whereOf(ctx, cwd);
   const r = runCommand(ctx, {
