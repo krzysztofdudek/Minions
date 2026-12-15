@@ -36,7 +36,7 @@ import { checkWithin, needsReading, withinText, withinMend, withinReqsText } fro
 import { unprovable } from './homes.mjs';
 import { topHolder } from './told.mjs';
 import { leaves, sameText } from './rebase.mjs';
-import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, plural, sha256File, localDay, short } from './util.mjs';
+import { Refusal, UsageError, hasWords, ensureDir, randomBase36, readJson, writeJson, cut, quote, realpath, samePath, plural, sha256File, localDay, short } from './util.mjs';
 import { parseWindow } from './windows.mjs';
 import { removedRunnerLine, SWITCH } from './runners.mjs';
 import { sweepT3Checkouts } from './t3checkouts.mjs';
@@ -75,7 +75,15 @@ export function cmdInit(ctx) {
   }
   const top = topLevel(root);
   const remote = top ? git(top, ['remote'], { allowFail: true }).out.split('\n').find(Boolean) ?? null : null;
-  const byRemote = !a.bool('shared') && !a.bool('local') && !!remote;
+  if (a.bool('shared') && remote && samePath(root, top)) {
+    throw new Refusal(
+      `${root} is the top of a repository that has the remote ${remote}: a board there works on that repository, and a board never becomes shared inside a code repository; nothing is written`,
+      `do: start a shared board in the Workspace topic of its product (a folder such as Topics/<product> in the workspace repository) and point it at this repository with ${ctx.m} repo add <name> ${top}; or start a local board here, without --shared`,
+    );
+  }
+  const unsaid = !a.bool('shared') && !a.bool('local') && !!remote;
+  const ownRepo = unsaid && samePath(root, top);
+  const byRemote = unsaid && !ownRepo;
   const shared = a.bool('shared') || byRemote;
   const ready = top ? readySettings(git(top, ['remote', 'get-url', 'origin'], { allowFail: true }).out) : null;
   const target = a.get('target') ?? (top ? currentBranch(top) : 'main');
@@ -109,6 +117,7 @@ export function cmdInit(ctx) {
   ctx.out(`checks ${checkList} · land.auto ${cfg.get('land.auto')} · rounds ${cfg.get('rounds')} · attempts ${cfg.get('attempts')} · wip ${cfg.get('wip')}`);
   if (ready) ctx.out(`ready scripts of this repository's host set: ${Object.keys(ready).join(', ')}`);
   if (byRemote) ctx.out(`shared because ${top} has the remote ${remote}: a board whose record stays on this machine alone is started with --local; if ${top} is a code repository the board changes, remove ${rec} and start it again with --local, or start it in a workspace`);
+  if (ownRepo) ctx.out(`local, though ${top} has the remote ${remote}: a board at the top of a repository works on that repository, and a board never becomes shared inside a code repository; a shared board lies in the Workspace topic of its product (a folder such as Topics/<product> in the workspace repository), started there with ${ctx.m} init and pointed at this repository with ${ctx.m} repo add <name> ${top}`);
   if (!shared) ctx.out(localText(ctx));
   if (shared) ctx.out(`other clones read this board from its record line after their first sync, which travels through ${top ?? 'the repository this folder is in'}: that is a repository the board does not work on, such as a workspace, never a code repository it changes (point the board at those with ${ctx.m} repo add <name> <folder>); commit ${rec} there once, allow the push (${ctx.m} set sync.push true --words "…") and run ${ctx.m} sync`);
   if (!cfg.landCheck()) ctx.out(`no landing check: work will land unverified by a machine (${ctx.m} set checks.fast.cmd "<command>")`);

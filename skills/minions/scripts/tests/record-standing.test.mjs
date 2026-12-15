@@ -44,6 +44,19 @@ test('init in a folder of a git repository that has a remote makes a shared boar
   assert.equal(fs.existsSync(path.join(both.m.dir, '.minions')), false);
 }));
 
+test('init in a code repository with a remote makes no shared board there, writes nothing the repository tracks, and names the Workspace topic as where a shared board belongs', withEnv({ git: false }, (e) => {
+  const code = workspace(e, 'code');
+  const m = at(e, code.dir);
+  const said = m.ok(['init', 'the product', '--words', 'go']);
+  assert.match(said, /^record at .* \(local\) · loop [0-9a-z]{6}$/m);
+  assert.match(said, /^local, though .* has the remote origin: a board at the top of a repository works on that repository, and a board never becomes shared inside a code repository; a shared board lies in the Workspace topic of its product \(a folder such as Topics\/<product> in the workspace repository\), started there with minions init and pointed at this repository with minions repo add <name> .*$/m);
+  assert.doesNotMatch(said, /^shared because/m);
+  assert.equal(m.json(['health']).record.kind, 'local');
+  assert.equal(fs.readFileSync(path.join(code.dir, '.minions', '.gitignore'), 'utf8'), '*\n');
+  assert.equal(fs.existsSync(path.join(code.dir, '.minions', 'loop')), false, 'no loop file for other clones to read the board from');
+  assert.equal(git(code.dir, 'status', '--porcelain', '--untracked-files=all'), '', 'the repository sees nothing new');
+}));
+
 test('next, health and the board page say when the record is local, never synced or has record commits not pushed, each with the command that changes it, and say nothing once it is pushed', withEnv({ git: false }, async (e) => {
   const w = workspace(e, 'ws', { remote: false });
   w.m.ok(['init', 'a topic', '--words', 'go']);

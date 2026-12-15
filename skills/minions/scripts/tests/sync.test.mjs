@@ -214,28 +214,59 @@ test('sync refuses a local record and a repository with no remote', withEnv({ gi
   e.ok(['init', 'local board', '--words', 'go']);
   assert.match(e.run(['sync']).all, /the record is local: only a shared record travels through git/);
   const other = makeRepo(path.join(e.base, 'other'));
-  const m = at(e, other);
+  const topic = path.join(other, 'Topics', 'A topic');
+  fs.mkdirSync(topic, { recursive: true });
+  const m = at(e, topic);
   m.ok(['init', 'shared, no remote', '--shared', '--words', 'go']);
   assert.match(m.run(['sync']).all, /has no remote to carry the record through/);
 }));
 
 test('sync pushes nothing through a repository that holds no commit of the record folder, as a code repository the board lands in, and goes on once a workspace commits it', withEnv({ git: false }, (e) => {
-  const code = makeRepo(path.join(e.base, 'code'));
-  const origin = path.join(e.base, 'code.git');
-  git(e.base, 'clone', '-q', '--bare', code, origin);
-  git(code, 'remote', 'add', 'origin', origin);
-  const m = at(e, code);
-  m.ok(['init', 'shared in the code', '--shared', '--words', 'go']);
+  const dir = makeRepo(path.join(e.base, 'work'));
+  const origin = path.join(e.base, 'work.git');
+  git(e.base, 'clone', '-q', '--bare', dir, origin);
+  git(dir, 'remote', 'add', 'origin', origin);
+  const topic = path.join(dir, 'Topics', 'A topic');
+  fs.mkdirSync(topic, { recursive: true });
+  const m = at(e, topic);
+  m.ok(['init', 'shared in a folder', '--shared', '--words', 'go']);
   m.ok(['set', 'sync.push', 'true', '--words', 'push']);
   const refused = m.run(['sync']);
   assert.notEqual(refused.code, 0);
   assert.match(refused.all, /holds no commit of the record folder .*a repository the board works on never carries its record/);
   assert.match(refused.all, /commit .* there once/);
   assert.equal(git(origin, 'for-each-ref', '--format=%(refname)', 'refs/heads/minions-record'), '');
-  git(code, 'add', '--', '.minions');
-  git(code, 'commit', '-q', '-m', 'the board');
+  git(dir, 'add', '--', 'Topics');
+  git(dir, 'commit', '-q', '-m', 'the board');
   assert.match(m.ok(['sync']), /pushed to origin/);
   assert.notEqual(git(origin, 'for-each-ref', '--format=%(refname)', 'refs/heads/minions-record'), '');
+}));
+
+test('init --shared at the top of a code repository with a remote is refused and writes nothing; a shared board already at the top never syncs through that repository, even once its folder is committed', withEnv({ git: false }, (e) => {
+  const code = makeRepo(path.join(e.base, 'code'));
+  const origin = path.join(e.base, 'code.git');
+  git(e.base, 'clone', '-q', '--bare', code, origin);
+  git(code, 'remote', 'add', 'origin', origin);
+  const m = at(e, code);
+  const r = m.run(['init', 'shared in the code', '--shared', '--words', 'go']);
+  assert.notEqual(r.code, 0);
+  assert.match(r.all, /is the top of a repository that has the remote origin: a board there works on that repository, and a board never becomes shared inside a code repository; nothing is written/);
+  assert.match(r.all, /^do: start a shared board in the Workspace topic of its product \(a folder such as Topics\/<product> in the workspace repository\) and point it at this repository with minions repo add <name> /m);
+  assert.equal(fs.existsSync(path.join(code, '.minions')), false);
+
+  const before = makeRepo(path.join(e.base, 'before'));
+  const b = at(e, before);
+  b.ok(['init', 'shared before the remote', '--shared', '--words', 'go']);
+  const beforeOrigin = path.join(e.base, 'before.git');
+  git(e.base, 'init', '-q', '--bare', beforeOrigin);
+  git(before, 'remote', 'add', 'origin', beforeOrigin);
+  b.ok(['set', 'sync.push', 'true', '--words', 'push']);
+  git(before, 'add', '--', '.minions');
+  git(before, 'commit', '-q', '-m', 'the board');
+  const stopped = b.run(['sync']);
+  assert.notEqual(stopped.code, 0);
+  assert.match(stopped.all, /the record is not synced: it sits in .*, the repository the board's cards land in when they name none, and a repository the board works on never carries its record/);
+  assert.equal(git(beforeOrigin, 'for-each-ref', '--format=%(refname)'), '');
 }));
 
 test('a sync against a remote that never answers ends within its limit with a clear message and the record unchanged', { skip: process.platform === 'win32' && 'the stand-in for a remote that never answers is a shell command' }, withEnv({ git: false }, (e) => {
