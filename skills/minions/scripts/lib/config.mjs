@@ -100,7 +100,6 @@ const PATTERNS = [
   [/^models\.(worker|reviewer)\.(routine|standard|critical)$/, {}],
   [/^agents\.(worker|reviewer)\.(mechanical|ordinary|hard|hardest)$/, { entry: true }],
   [/^runner\.(worker|reviewer)\.cmd$/, {}],
-  [/^runner\.(worker|reviewer)\.usage$/, { def: 'none', values: ['none'] }],
   [/^runner\.(worker|reviewer)\.output$/, { def: 'text', values: OUTPUTS }],
   [/^runner\.(worker|reviewer)\.timeout$/, { def: 7200, type: 'int' }],
   [/^runner\.(worker|reviewer)\.session$/, { def: 'local', values: ['local', 'remote'] }],
@@ -132,6 +131,8 @@ export function keySpec(key) {
 const RETIRED_SETTINGS = new Map([
   ['budget.tokens.day', 'budget.tokens.day is not a setting any more: T3 runners report no usage, so a daily limit on tokens could never stop an agent'],
   ['budget.usd.day', 'budget.usd.day is not a setting any more: T3 runners report no usage, so a daily limit on spending could never stop an agent'],
+  ['runner.worker.usage', 'runner.worker.usage is not a setting any more: T3 runners report no usage, so there is nothing to read it as'],
+  ['runner.reviewer.usage', 'runner.reviewer.usage is not a setting any more: T3 runners report no usage, so there is nothing to read it as'],
   ['probes.when', 'probes.when is not a setting any more: a probe proves only its own card, and no probe stands guard after its card is done, so there is nothing left to schedule'],
   ['probes.recent', 'probes.recent is not a setting any more: a probe proves only its own card, and no probe stands guard after its card is done, so there is nothing left to sweep'],
   ['land.probes', 'land.probes is not a setting any more: a probe proves only its own card, and no probe stands guard after its card is done, so a landing runs only the probes of its own cards'],
