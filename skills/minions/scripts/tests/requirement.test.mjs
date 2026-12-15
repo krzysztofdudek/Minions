@@ -23,10 +23,11 @@ test('a requirement moves through ideas, considering and agreed; only the owner\
   assert.match(e.ok(['show', '1']), /^requirement: agreed · nothing cut from it yet · cutting not finished · no \[run\] or \[see\] criterion of its own: only the owner's tick delivers it$/m);
   e.ok(['decide', 'agreed requirements come in', '--scope', 'lead', '--accepts', 'kind:requirement', '--words', 'let them in']);
   assert.match(e.ok(['add', 'credit notes show the tax', '--kind', 'requirement', '--plain', PLAIN]), /^2 ideas \(waits for the owner/m, 'no rule agrees a requirement for an agent');
-  assert.match(e.ok(['add', 'a task', '--plain', PLAIN, '--c', '[see] it works']), /^3 ready \(open intake\)/m);
+  e.ok(['add', 'invoices show the tax on each line', '--kind', 'requirement', '--from', '1', '--c', '[see] each line shows its tax', '--words', 'agreed']);
+  assert.match(e.ok(['add', 'a task', '--from', '3', '--plain', PLAIN, '--c', '[see] it works']), /^4 ready \(open intake\)/m);
   e.ok(['branch', '1', 'decide', '--words', 'here the session decides']);
   e.ok(['add', 'the tax per line', '--kind', 'requirement', '--from', '1', '--plain', PLAIN]);
-  assert.match(e.ok(['accept', '4']), /^accepted 4: agreed/m, 'the session agrees in a branch set to decide');
+  assert.match(e.ok(['accept', '5']), /^accepted 5: agreed/m, 'the session agrees in a branch set to decide');
 }));
 
 test('dispatch and land --here refuse a requirement, the moves and the engine\'s plan never hold it, and done refuses it', withEnv({ git: false }, (e) => {
