@@ -218,7 +218,7 @@ function aboutCard(b, f, review) {
   return { card: first, first };
 }
 
-export const FLAGS_HOW = 'give "flags" one entry for each change listed under What the tool saw: {"flag": "<its label>", "clear": "<why the change is right>"} or {"flag": "<its label>", "doubt": "<one plain line for the owner: what was loosened and what he may lose>"}';
+export const FLAGS_HOW = 'give "flags" one entry for each change listed under What the tool saw: {"flag": "<its label>", "clear": "<why the change is right>"} or {"flag": "<its label>", "doubt": "<one plain line for the lead: what was loosened and what may be lost>"}';
 
 function flagJudgments(ctx, review, given) {
   const b = ctx.board();
@@ -237,7 +237,7 @@ function flagJudgments(ctx, review, given) {
     if (!!clear === !!doubt) throw new Refusal(`${label} needs one judgment: "clear" with a reason, or "doubt" with a plain line; nothing is recorded`, fix);
     if (doubt) {
       const problem = plainProblem(doubt);
-      if (problem) throw plainRefusal(`the doubt on ${label}, which reaches the owner,`, problem, fix);
+      if (problem) throw plainRefusal(`the doubt on ${label}, which the lead settles,`, problem, fix);
     }
     if (clear && !/[\p{L}\p{N}]/u.test(clear)) throw new Refusal(`the reason that clears ${label} holds no letter or digit; nothing is recorded`, fix);
     byRef.set(f.ref, clear ? { ref: f.ref, clear } : { ref: f.ref, doubt });
