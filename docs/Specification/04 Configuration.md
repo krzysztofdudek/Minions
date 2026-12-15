@@ -48,7 +48,7 @@ Configuration is the fold of `config` events over these defaults.
 | `checkpoint.look` | none | minutes a card may wait for someone's look (a `[see]` criterion, 6.3) before a debt review starts, whatever the debt's count (6.6, 7.6, 11.1); with none, its look comes with the debt review at the release |
 | `rounds` | `2` | most review rounds on one batch |
 | `attempts` | `3` | most times one batch comes back to its worker before the lead is called; a landing conflict with a tip of the target the batch has not met before is not counted |
-| `takeovers` | `2` | most times one batch is taken over; after that the engine asks the owner |
+| `takeovers` | `2` | most times one batch is taken over; after that the batch waits for the lead, who cancels it, and only the owner raises this |
 | `batch.max` | `8` | most cards the tool proposes for one batch |
 | `wip` | `3` | most open batches at once; a batch held by a target that is red by itself (7.7) does not count, nor one that waits only for the engine to land it, green at its reported tip (7.7, Landing together), nor one green at its reported tip that waits for its pull request, which counts against `pr.open` instead (7.7.1) |
 | `stale` | `30` | minutes without a commit, an uncommitted change or an event before a batch with no known process shows as stale |

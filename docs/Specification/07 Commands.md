@@ -360,7 +360,7 @@ boundaries and rules for you:
   Cards with no area form one group and the line says `no area: collisions are not checked`.
   A batch that came back is offered to `takeover` only when it has used its `attempts`, counted as the engine counts them (11.1, step 4): every worker started since the last takeover, except the first one after a landing conflict with a tip of the target the batch has not met before; while such a conflict is the latest return and no worker has started after it, one fewer is counted.
   When no worker of the batch was started by the engine, each return since the last takeover stands for one worker, and a conflict with a new tip is free unless it is the last return.
-  After `takeovers` takeovers the move is the owner's: `cancel`.
+  After `takeovers` takeovers the move is the lead's: `cancel`.
   When no batch is open, no card can be dispatched (ready, shaped and not blocked) and the debt holds a card, the debt review is proposed even under the threshold, so a board can finish and work that waits on the owner holds nothing else; the engine does the same.
   A card that has waited for a look longer than `checkpoint.look` is a move of its own, `1 card has waited for a look longer than 1440 min: review the debt` (`2 cards have waited …` for more), and the engine opens the review for it under the threshold too.
   With the engine on, the digest says so and lists only the moves the engine does not make itself.

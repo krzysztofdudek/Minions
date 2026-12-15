@@ -174,11 +174,10 @@ test('a batch is taken over at most takeovers times; the owner raises the settin
   e.ok(['takeover', 'B1', '--why', 'two']);
   const r = e.run(['takeover', 'B1', '--why', 'three']);
   assert.equal(r.code, 1, r.all);
-  assert.match(r.all, /B1 was taken over 2 times, the most the owner allows \(takeovers 2\): the owner decides what happens to it/);
-  const suggested = r.all.split('\n').find((l) => l.startsWith('try: minions ask '));
-  assert.match(suggested, /^try: minions ask "Work came back after being handed to a new worker 2 times, the most allowed: [^"]+\?" --context "[^"]+ This is about: “menu”" --option "drop it => [^"]+" --option "allow more tries => [^"]+" --recommend 2 --because "[^"]+" --blocks 1$/);
-  const args = [...suggested.slice('try: minions '.length).matchAll(/"((?:[^"\\]|\\.)*)"|(\S+)/g)].map((m) => (m[1] ?? m[2]).replace(/\\(.)/g, '$1'));
-  assert.match(e.ok(args), /^Q1 asked to the owner: holds card 1$/m);
+  assert.match(r.all, /B1 was taken over 2 times, the most the owner allows \(takeovers 2\): it waits for the lead, who cancels it, and only the owner raises takeovers/);
+  assert.match(r.all, /^try: minions cancel B1 --why "…"$/m);
+  assert.doesNotMatch(r.all, /try: minions ask/);
+  assert.deepEqual(e.events().filter((x) => x.do === 'question'), [], 'no question to the owner is written at the limit');
   assert.equal(e.run(['set', 'takeovers', '3', '--by', 'agentA']).code, 1);
   e.ok(['set', 'takeovers', '3', '--words', 'one more try']);
   assert.match(e.ok(['takeover', 'B1', '--why', 'three']), /^B1 taken over by /m);

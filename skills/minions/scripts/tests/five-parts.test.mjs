@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { withEnv, parts } from './helpers.mjs';
-import { partsProblem, takeoverQuestion } from '../lib/asked.mjs';
 
 const FULL = [
   'Which colour should the invoice page use?',
@@ -99,21 +98,6 @@ test('an agent\'s question to the owner that lacks a part, or has one that does 
   e.ok(['ask', 'Does card 3 matter to the bank?', '--to', 'outside', '--who', 'Anna', '--default', 'no']);
   e.ok(['ask', 'Which colour?', '--words', 'I ask myself this']);
 }));
-
-test('the tool\'s own questions to the owner have the five parts, in one fixed English text, and pass the check an agent\'s question passes', () => {
-  const cards = [{ no: 4, plain: 'The invoice page will work.', title: 'invoices' }];
-  const b = { cardsOf: () => cards, ownerActs: [] };
-  const own = [];
-  for (const takeovers of [[], ['x', 'y']]) own.push([`takeover ${takeovers.length}`, takeoverQuestion(b, { takeovers, active: [] }), 'held']);
-  for (const [what, q, waits] of own) {
-    assert.equal(partsProblem({ ...q, held: waits === 'held' }), null, what);
-    assert.equal(q.meanwhile != null, waits === 'option', `${what}: the work waits on something, so the question says what goes on meanwhile`);
-    assert.ok(q.options.length >= 2 && q.options.length <= 4, what);
-    const text = [q.text, q.context, q.because, ...q.options.flatMap((o) => [o.choice, o.leads])].join(' ');
-    assert.doesNotMatch(text.replace(/“[^”]*”/g, ''), /[^\x00-\x7f’“”…]/, `${what}: one fixed text in plain letters, with no other language beside it`);
-  }
-  assert.match(takeoverQuestion(b, { takeovers: ['x'], active: [] }).context, /This is about: “The invoice page will work\.”$/);
-});
 
 test('show, list questions, owner, board json carry the five parts; an older question without them is shown to the owner as it stands', withEnv({ git: false }, (e) => {
   e.ok(['init', 'g', '--words', 'make the invoices nice']);
