@@ -9,7 +9,7 @@ A tick goes in steps: one landing (of one batch, or of a group together), one pu
 Between two steps the engine looks whether it was told to stop (10.1), and then ends the tick there; the next engine goes on from the record.
 The running engine makes its landings, pushes and looks (from the remotes that are due to step 2c) in a thread of its own, one pass at a time, so it never lands two batches at once.
 A tick waits for that pass only until it ends or a landing of it is in its check; then the tick goes on, and the ticks after it start reviews, workers, leads and ready cards while the check runs.
-While it runs, no visit starts (step 2d), no worker starts on a `--here` batch, whose folder may be the one being checked, and no lead call is raised for a reported batch that has not landed.
+While it runs, no visit starts (step 2d), and no worker starts on a `--here` batch, whose folder may be the one being checked.
 An engine told to stop during a landing starts nothing more and ends after that landing.
 `_engine --once` makes the same steps one after another.
 Each tick first writes down that a round was made and whether a gap came before it (11.4).
@@ -21,7 +21,7 @@ Then, in order:
    A T3 agent whose process is gone with no result, as after a restart of the machine, while T3 still has its thread (the thread its output names, else the thread of the run it printed) is resumed instead: the tool stops what its group still holds, sends the thread `Minions here. The machine restarted while you worked, …` with `t3 thread send <thread> - --wait --json`, starts a new wrapper that waits on that answer, and records `agent.resume` with the new process and the thread; the agent keeps its number and its attempt, and its seat.
    It is recorded `lost` as before when T3 no longer has the thread or does not answer, when the tool stopped the agent itself, when its work is already in, or when the board is paused; a resumed thread that T3 refuses the message ends `lost` too.
    For the rest of the tick an agent this engine started is at work until its end is on the record, even when its process has ended since: it may have handed in after the tick read the record.
-   So no step starts it again, opens a lead call or asks the owner about it, or lands its batch before the next tick, which records the end and reads the record again.
+   So no step starts it again or asks the owner about it, or lands its batch before the next tick, which records the end and reads the record again.
    Finish or undo a half-made landing (7.7).
    An agent whose log holds the pause (`pause`, 7.9) ends `paused`, which uses up no attempt.
    **Leftovers.** The first tick of an engine process, and then one every ten minutes while no landing pass runs, removes what ended work left on this machine: the checkouts and branches of landed and cancelled batches, the dev containers of this board's checkouts whose folder is gone, the tool's test and probe folders in the system's temporary folder that no process holds and nothing touched within the hour (where the processes cannot be seen, outside Linux, only a folder in which nothing at any depth was touched for a day), the commands of checks whose starter is gone (a check's command carries `MINIONS_STARTER=<pid>@<record>`; only Linux shows it), and the processes of a check or a probe whose run is gone (they carry `MINIONS_RUN=<mark>`; only Linux shows it).
@@ -38,8 +38,7 @@ Then, in order:
    Only the helpers started count toward it: `budget.tokens.day` and `budget.usd.day` are no longer settings, since T3 runners report no usage (04).
    The wait ends by itself when a new day begins or the limit is raised or removed.
    Every tick, the engine on or off, first withdraws each open question to the owner that the engine asked itself before it stopped asking (a budget, a runner that cannot start, a refused push): what it was about is a named wait now.
-   It closes each open `stuck` call whose question no longer waits (answered, withdrawn, or every card it holds done, dropped or landed, with a withdrawal of its own or none) once no agent works on it, so no lead starts on it again.
-   It also closes each open lead call of a kind the engine no longer makes (`plain`, `word`, `phrase`, `keeps`, 6.1; `ideas` and `shape`, since no call takes a card into work or writes what done means): what it was raised for is for whoever leads the board.
+   It opens no lead call and raises no agent to decide one thing: what only the lead decides goes to the lead (11.5). An open lead call of an older record stays as it was, and is read as history (3.4).
    2a.
    **Merged pull requests.**
    With `deliver pr` and the engine on: find the work of each batch in an open pull request in the fetched target and land it (7.7.1, item 9).
@@ -75,7 +74,7 @@ Then, in order:
 3. **Reviews before landing.**
    For each reported batch that needs one and has no open review: open it and start a reviewer.
    A reviewer that ends without a verdict is started again, `attempts` times in all for one review.
-   After that the review is **stalled**: the engine starts it no more and, with a `lead` runner set, opens a lead call `stalled` on it, once for every run of attempts (the owner may raise `attempts`, and the engine then starts the reviewer again); with none, or once that call has used its `attempts`, the review is a move of the console (7.3) and the owner is asked nothing about it.
+   After that the review is **stalled**: the engine starts it no more, and it goes to the lead (11.5), who has a fresh reviewer finish it by hand (`review`) or cancels the batch; the owner is asked nothing about it (he may raise `attempts`, and the engine then starts the reviewer again).
    A session takes over an engine's review that has no reviewer running with `minions review <B>` (or `review --debt`): the review gets a new code, the code the engine gave is dead, the session raises the reviewer itself, and the engine starts no reviewer on that review again.
    While the engine's reviewer runs, `review` refuses and names it.
    The same holds for a debt review (step 7).
@@ -83,8 +82,8 @@ Then, in order:
 4. **Batches that came back** (red, guard, conflict, markers, probe, changes) with no live worker: the worker who carried it last hears what came back in its own thread and goes on there (below); only when it has no thread the engine can reach is a worker started again on the same batch, and its brief shows what came back.
    **No new agent without something new.**
    A batch whose last worker met it as it stands, a turn that ended with a report or done after its start, gets no worker and no message until something new came since that turn started: an answer that decides about its cards (a referral such as `asked the owner: Q…`, a rewrite and an answer the engine wrote are none, nor an answer by that worker itself), an edit of the criteria or the why of one of its cards by the owner or the lead (a console `edit`, or one with `--words`), the owner's `fine` on its markers, a card it waits on (`after`) that landed or was done, the landing of the batch it stands on, or a landing that touches its files (the files it changed against the target and its conflict files; each landing with a commit records the files it changed, whether the tool merged it, a pull request did or the work was made in place; a landing whose files git could not tell, or one recorded before landings held them, counts as touching).
-   The edits, placements and siftings of the tool and of one-decision agents do not count.
-   Meanwhile what is coming next lists its worker as waiting for `something new: an answer that decides, a landed commit it waits on or that touches its files, or an edit of the criteria or why of one of its cards by the owner or the lead`, that is its holder (9.1), and it is held, so it gets no `wait` call (step 7a).
+   The edits, placements and siftings of the tool do not count.
+   Meanwhile what is coming next lists its worker as waiting for `something new: an answer that decides, a landed commit it waits on or that touches its files, or an edit of the criteria or why of one of its cards by the owner or the lead`, that is its holder (9.1), and it is held, so it is no wait nobody holds (step 7a).
    **The same worker goes on in its own thread.**
    When the last worker's runner is `t3`, it was started on this machine and T3 still has its thread, the engine sends that thread one message instead of starting a worker (`agent.resume` with `again`, and `answered`, `back` and `news`): the answers to the questions it stopped on, the return (any kind but markers and a question) and what came new since its turn started; the worker goes on in the same checkout, and what is coming next lists `worker <name> goes on with B3 in its own thread`.
    One worker hears a return at most `attempts` times; after that the batch waits for something new.
@@ -92,50 +91,34 @@ Then, in order:
    With any other runner a worker has no thread the engine reaches, and something new starts a fresh worker.
    Every worker started since the last takeover is an attempt, except the first one after a landing conflict with a tip of the target the batch has not conflicted with before: the target moved under it, which is not the worker's failure.
    While such a conflict is the latest return and no worker has started after it, one attempt fewer is counted, so that the worker who is to resolve it is started.
-   After `attempts`, or when the review rounds are used up, open a lead call `escalated` instead.
-   When the batch has already been taken over `takeovers` times, no call is opened: what is coming next lists `a decision on B3: <why>, and it has used its takeovers` as waiting for whoever leads the board, who cancels it or raises `takeovers`; the owner is not asked.
-   An `escalated` call that closed with the batch as it stood gets no next call until something new came since its lead started, as above.
+   After `attempts`, or when the review rounds are used up, the engine starts no worker on it: the batch goes to the lead (11.5), who takes it over (`takeover`) or cancels it, and what is coming next lists its worker as waiting for `the lead's decision: <why>`.
+   When the batch has already been taken over `takeovers` times, the lead's command is `cancel`, unless the owner raises `takeovers`; the owner is not asked.
    A batch that came back for conflict markers waits for a word on them instead (7.7): no agent is started for it and it does not escalate until the owner clears the markers with `fine`, and the next worker then reports again, or it is taken over or cancelled as leftovers, or its worker removes them and reports again.
-   It is a thing that waits for whoever leads the board (7.3, step 6a): `next` offers `B3 came back for conflict markers in <file:line, …>: settle it, or write it up for the owner → minions ask …` and, after it, `B3: when they are leftovers, a fresh worker takes it over → minions takeover B3 --worker <name> --why "…"` (`no takeover is left: cancel it → minions cancel B3 --why "…"` once it was taken over `takeovers` times), what is coming next lists its worker as waiting for `a word on its conflict markers, from whoever leads the board`, and it is not counted among what waits on the owner.
+   It is a thing that waits for whoever leads the board (7.3, step 6a): `next` offers `B3 came back for conflict markers in <file:line, …>: no worker starts on it until you say whether they are meant to be there → minions takeover B3 --worker <name> --why "…"   or   minions fine B3   (when they are meant to be there)` (`minions cancel B3 --why "…"` in place of the takeover once it was taken over `takeovers` times), what is coming next lists its worker as waiting for `a word on its conflict markers, from whoever leads the board`, and it is not counted among what waits on the owner.
 5. **Dead workers.**
    An open, unreported batch whose agent ended or was lost: start a worker again (it counts as an attempt).
    A batch that waits because a card of it stopped on a question (7.5) gets no worker while a question holds one of its cards; after an answer that decides, its worker hears the answer in its own thread and goes on there (step 4), and a fresh worker in the same checkout, which counts as no attempt, starts only when that thread is gone or its runner has none.
    A batch that a session dispatched by hand is held by the worker that session raised: its carrier, named by `dispatch --carrier <thread id or label>` (or `takeover --hand --carrier`), or else recorded from that worker's first sign, the checkout its first `brief` takes or its first report.
    The engine never starts an agent of its own on it: what is coming next shows its worker waiting for `the worker <by> handed it to by hand, until it reports or goes stale (…); <carrier> carries it`.
-   Once it goes stale by `stale` (9), a lead decides who carries it: with a lead runner the engine opens a lead call `escalated` on it, whose brief names the carrier and says to look before taking it over; without one, `next` offers the stale batch to the session that leads the board.
+   Once it goes stale by `stale` (9), the lead decides who carries it (11.5): the matter names the carrier and says to look whether it still works on it before taking it over.
    A plain `takeover` gives it to the engine, which starts that worker on its next round; from then on it is the engine's.
    An agent of the engine on a batch that a carrier holds, whose report hands in no commit of its own and no done card, ends nothing: the batch stays open with its cards and its carrier (`batch.stand`), and the stale time starts over.
 6. **Stuck cards.**
-   For each open question `--to lead` with no call open on it, while a card it holds is not finished: open a lead call `stuck`.
-   A call whose question someone else answered closes once no lead runs on it: as no longer waiting when a lead ran on it, as answered before the lead started when none did.
-   A question still open after a call closed gets the next call only once something new came since that call's lead started (step 4); what is coming next lists the call as waiting for it.
-   After `attempts` such calls no lead agent takes the next one: it waits for whoever leads the board, and the owner is not asked.
-   Once the worker's question is answered, the engine closes the call before it looks at any batch, so the worker hears the answer in the same round.
+   A question `--to lead` that holds a card not yet finished goes to the lead (11.5), who answers it (`answer`); once it is answered, the batch's worker hears the answer in the same round.
    6a.
-   **What waits for whoever leads the board** (7.3).
-   First close each open lead call of the kinds `tick`, `considering`, `markers`, `refs` and `away` on which no lead runs and whose thing no longer waits or is settled (`lead.close`, note `what it was raised for no longer waits`).
-   Then, with a `lead` runner set, open a lead call for each such thing that is not settled and has no call open (one per card ticked, tag, batch with markers and repository with no checkout; one for the cards in consideration of one tag that no call holds yet, and one per card in consideration of no tag; and one for the cards with no one reference that no call holds yet). No call is raised on what waits in `ideas`: an idea about work he commissioned that the session filed waits for its word, and `next` names it; a finding waits for the owner (6.2), recording what it was raised for (`ref`, or `key` and `cards`), and start a lead on it (stalled reviews get theirs in step 3).
-   Cards in consideration get no call while the session that took them in plans them with the owner: until `stale` minutes have passed since the last act on any card of the tag by anyone but the engine. A card that an option of an open question to the owner accepts (`--act "<n> accept <cards>"`) gets no call either: he is asked about it already. A card taken out of Ready for analysis gets no call at all: a call could only bring it back to work.
-   **A call that closed does not settle its thing; the board does.**
-   A thing that still stands after its call closed gets another call, with nothing new written on it, unless what the call named with `--made` still holds it (8.4).
-   A call that closed with the thing as it stood brings the next call only once something new came since its lead started (step 4): an answer that decides about it, an edit of the criteria or why of one of its cards by the owner or the lead, a card it waits on that settled, or what the call named that settled; until then what is coming next lists the call as waiting for it, and the move of the console says `its last lead call left it as it was, so no lead is called on it again until …`.
-   At most `attempts` calls are opened, counted from the thing's last move or the owner's last answer about it; what a lead writes does not start the count again.
-   After the last of those calls, or once `attempts` leads ended without closing one, the thing waits for whoever leads the board, and the owner is not asked.
-   The same holds for `stalled` and `escalated` calls while a `lead` runner is set.
-   With no `lead` runner it opens no call for them.
+   **What waits for whoever leads the board** (7.3): a tick, cards in consideration, conflict markers, references and a missing checkout.
+   Each such thing that is not settled goes to the lead (11.5): one per card ticked, tag, batch with markers and repository with no checkout; one for the cards in consideration of one tag, and one per card in consideration of no tag; and one for the cards with no one reference.
+   Nothing that waits in `ideas` goes there: an idea about work he commissioned that the session filed waits for its word, and `next` names it; a finding waits for the owner (6.2).
+   Cards in consideration go there only once the session that took them in has left them alone for `stale` minutes, counted from the last act on any card of the tag by anyone but the engine. A card that an option of an open question to the owner accepts (`--act "<n> accept <cards>"`) does not: he is asked about it already. A card taken out of Ready for analysis does not either: only bringing it back to work is left.
 7. **Debt.**
    Over a threshold, or a card has waited for a look longer than `checkpoint.look`, or under it when nothing else can move and the debt holds a card (7.3), and no open debt review for that repository and area: open one and start a reviewer.
    7a.
    **Waits nobody holds** (9).
-   Each open lead call `wait` on which no lead runs and whose wait has ended is closed before the leads of open calls are started (note `what it was raised for no longer waits`).
-   The cards nobody holds (9.1) are looked at last in the round, after Dispatch, so that a card this round takes up gets no call.
-   Then, with a `lead` runner set, open a lead call `wait` (`ref` the batch, card or agent, `key` the kind and that ref, `cards`) for each wait that has waited `wait.limit` minutes, and another each time `wait.limit` minutes have passed since the last one closed, up to `attempts`, as in step 6a.
-   A card that stopped twice gets one call for each stop.
-   A ready defect that no run shows red on the target (it has no probe and no check of its own, or its probe or check passes there, or fails there for another reason than its fault) gets no call of its own: it is dispatched like any card, and its worker works it by its criteria (8.1).
-   A call closed with `--waits` (8.3) closed with its thing as it stood: no further call is raised on it until something new comes, as in step 6a, and the owner gets no question from it.
-   After that it waits for whoever leads the board, as in step 6a, and the owner is not asked.
+   Each wait that has waited `wait.limit` minutes goes to the lead (11.5); a card that stopped twice is such a wait.
+   A ready defect that no run shows red on the target (it has no probe and no check of its own, or its probe or check passes there, or fails there for another reason than its fault) is no wait of its own: it is dispatched like any card, and its worker works it by its criteria (8.1).
+   The owner is not asked.
 8. **Shaping.**
-   No call shapes a card: an accepted card with no criterion is in no proposed batch and waits for the session that leads the board, which writes what done means, and `next` names it whether the engine runs or not (`1 ready card has no criterion and waits for the lead, who writes what done means: 12`).
+   No agent shapes a card: an accepted card with no criterion is in no proposed batch and waits for the session that leads the board, which writes what done means, and `next` names it whether the engine runs or not (`1 ready card has no criterion and waits for the lead, who writes what done means: 12`).
 9. **Dispatch.**
    A card held by the blocker `no agreed requirement behind it` (6.2.1) is in no proposed batch, as no other blocked card is.
    While open batches are fewer than `wip` (a batch that waits for its pull request does not count), and with `deliver pr` fewer than `pr.open` batches wait for their pull request: take the first proposed batch of `next` whose repository has a checkout on this machine, dispatch it, start a worker.
@@ -147,15 +130,12 @@ Then, in order:
     When what is left waits on the owner, its state says so (`why`: `waits on the owner: 1 question`), and the page shows that on every screen, in the rail and where the agents would be.
     Only what holds work in his queue counts there (questions that hold cards, his own tasks that hold cards, pull requests he merges); when nothing does and things wait for whoever leads the board, `why` says `nothing to start: 2 things wait for whoever leads the board`.
 
-A lead call starts a `lead` runner.
-Without a `lead` runner, a call `stuck` or `escalated` stays open and waits for whoever leads the board, and the owner is not asked; a `drift` or `doubt` call (opened by a verdict, 7.6) does not, and waits for the console (8.4); nor do, without a `lead` runner, the situations of what waits for whoever leads the board (step 6a, and `stalled`).
-
-The engine starts at most one agent per batch, review or lead call at a time, and never more than `wip` workers.
+The engine starts at most one agent per batch or review at a time, and never more than `wip` workers.
 
 ### 11.2 Runners
 
 A runner is a command template in `runner.<role>.cmd`.
-The tool splits it into arguments (at spaces; double quotes keep an argument together), replaces the placeholders inside each argument and starts the program with that argument list, in the agent's directory (the batch or review worktree; the record's root for a lead), without a shell.
+The tool splits it into arguments (at spaces; double quotes keep an argument together), replaces the placeholders inside each argument and starts the program with that argument list, in the agent's directory (the batch or review worktree; without a shell.
 On Windows a program that resolves to a `.cmd` or `.bat` file is started through `cmd.exe /d /s /c` with each argument quoted by the tool.
 Placeholders: `{prompt}` (the spawn prompt, which by 2.1 needs no quoting; a template without it gets the prompt on standard input instead), `{dir}`, `{root}`, `{model}`, `{provider}`, `{effort}` and `{options}` (what the table names, below), `{log}`, `{usage}` (a file path for the runner's own use: the tool reads nothing from it), `{agent}` (the record's writer and the agent's number, `k3x9q2ab-A12`, which no other record and no other attempt shares).
 The environment carries `MINIONS_ROOT`, `MINIONS_BY` (the agent's name), `MINIONS_AGENT` (what `{agent}` gives, by which an act as the owner is refused, 4.1) and a `PATH` that starts with the tool's `bin` directory, so the agent's `minions` is this installation; every other variable it inherits from the process that starts it.
@@ -164,7 +144,7 @@ An older version wrote the whole environment into these files and could leave on
 The end of that agent is still recorded as before.
 Output goes to `local/agents/<A>.log`.
 An agent that runs longer than `runner.<role>.timeout` is stopped and recorded as `timeout`.
-Before the engine starts an agent again for the same batch, review or lead call, it stops what is left of the earlier one's process tree.
+Before the engine starts an agent again for the same batch or review, it stops what is left of the earlier one's process tree.
 On Windows, where a `.cmd` or `.bat` program goes through `cmd.exe`, a value that holds `"`, `%`, `^`, `&`, `|`, `<`, `>`, `!` or a line break is refused with the key it came from: no escaping of those is safe there.
 
 **What an agent's output is.**
@@ -219,7 +199,7 @@ A role that has `models.<role>.*` keys and no `agents` line gets no table.
 **Stopping an agent that lives on.**
 An agent in another program goes on when its command is killed.
 `runner.<role>.stop` names the command that stops it, with `{run}`: the last run id the runner printed (a JSON object with `runId`) that has no end yet.
-When the tool stops an agent (`minions stop`, a new start on the same batch, review or lead call, an agent lost or stopped at its timeout), it runs that command, and on success adds `{"runId", "status": "cancelled", "error": "stopped by Minions"}` to the agent's output, so the same run is not stopped twice.
+When the tool stops an agent (`minions stop`, a new start on the same batch or review, an agent lost or stopped at its timeout), it runs that command, and on success adds `{"runId", "status": "cancelled", "error": "stopped by Minions"}` to the agent's output, so the same run is not stopped twice.
 T3's command line cannot stop a thread: when an agent's T3 run has ended while its thread still works, `stop` is refused and `cancel` leaves the agent running; both say to stop the thread in T3, and the agent ends when the thread does.
 A lead's answer sent to such a thread can start a later run on it, which T3 numbers by ordinal (`latestRunId`, `…:ordinal:2`).
 The tool follows the thread then: `log` ends with that run, its ordinal, the thread's status and its newest words, the thread's last change counts as the agent's sign for silence (a thread that changed in the last ten minutes is never silent), and `stop` is refused while the thread works.
@@ -254,17 +234,17 @@ That is not the work failing, and it is not an attempt.
   With any other output the last 16 KiB are matched as they are.
   The `t3` and `t3-workflow` presets ship `Claude API rate limit reached|You've hit your \w+ limit`, read from real answers of the platform on 4 December 2026: Claude Code printed `You've hit your weekly limit · resets 2am (Europe/Warsaw)` as the agent's last message, and T3 Code ended the thread with `Claude API rate limit reached. Try again later.`
   A role with no `runner.<role>.limit` at all, as on a board that took its preset before the setting existed, takes T3's when its output is `t3-json`, and none otherwise; a limit set to nothing means none.
-- An agent that ended `limit` is no attempt for its batch, review or lead call, and it does not count toward `budget.agents.day`: no batch escalates, no review stalls and no lead call is used up because of it.
+- An agent that ended `limit` is no attempt for its batch or review, and it does not count toward `budget.agents.day`: no batch escalates and no review stalls because of it.
 - Agents **cannot run** from the first such end until the hold lifts.
   Meanwhile the engine starts no agent and dispatches nothing.
   `credit.pause` minutes after the last such end it starts one agent, and no other while that one runs.
-  The hold lifts when an agent started after the last such end runs for a minute or ends any other way, or when the record shows work after it (a report, a verdict, a closed lead call, a run by an agent); the engine then goes on by itself.
+  The hold lifts when an agent started after the last such end runs for a minute or ends any other way, or when the record shows work after it (a report, a verdict, a run by an agent); the engine then goes on by itself.
 - While agents cannot run, `next`, `owner` and the page say so in one line: `agents cannot run for lack of credit or a usage limit since 2026-12-04 19:53 UTC+01:00 (A12 on B60: "You've hit your weekly limit · resets 2am (Europe/Warsaw)"); the next try is due at 2026-12-04 20:23 UTC+01:00` (`A13 tries now` while the try runs, `a try is due now` once it is due).
   A time written in words is the local time of the machine that wrote it, with its zone named (`UTC`, or `UTC+01:00`), so a container on UTC is not read as local time.
   `board --json` carries it in `board.holds` (11.4) and as `board.credit` (`since`, `next`, `said`, `agent`, `short`, `line`, and `unzoned`, the line with `{since}` and `{next}` in place of its two times), the engine's `why` is that line, and the page's engine lamp reads `Agents cannot run` with `no credit or usage left since …`; the page writes both times in the browser's own zone.
 - A session that leads by hand raises its helpers itself, and the record does not see them end.
   When one ends without its last line, the session passes on what its platform printed: `minions ended <B|V|L> --said "<what it printed>"`.
-  When that matches the limit of a runner or of a preset, the tool records a `limit` end on that batch, review or lead call and answers with the same line, then `it counts as no attempt on B3: raise no new agent until the next try is due, then hand B3 out again`.
+  When that matches the limit of a runner or of a preset, the tool records a `limit` end on that batch or review and answers with the same line, then `it counts as no attempt on B3: raise no new agent until the next try is due, then hand B3 out again`.
   Anything else is recorded nowhere: `that is not what a platform prints when credit or a usage limit ran out: nothing recorded on B3`, with the next move.
 
 ### 11.4 Holds: what stops the engine and waits by name
@@ -276,7 +256,7 @@ None of them is an attempt, and the engine asks the owner about none of them: ea
 A hold that `stops` work is also the engine's `why`.
 
 **A runner that cannot start.**
-When the program of a runner cannot be started, the engine records `runner.fail` with the role, the batch, review or lead call and what the system said, once for each such cause, and stops for the round.
+When the program of a runner cannot be started, the engine records `runner.fail` with the role, the batch or review and what the system said, once for each such cause, and stops for the round.
 The hold says `the <role> runner could not start on <label> at <time> ("<what it said>"): the engine tries it again each round, and the wait ends once an agent of it starts or runner.<role> is changed`; it stops work.
 
 **A pull request as its last visit left it.**
@@ -292,8 +272,8 @@ The watch reports a reached budget, a runner that cannot start, a pull request a
 A machine that sleeps, or an engine that is not running, makes no rounds.
 When a round comes more than `engine.gap` minutes after the end of the one before, the time between them is a gap.
 
-- An agent that ended in a gap, or within `engine.gap` minutes after it, and left no report, verdict or closed lead call, records `agent.end` with `gap`.
-  It is no attempt, and the engine starts it again as it would any batch, review or lead call with no live agent.
+- An agent that ended in a gap, or within `engine.gap` minutes after it, and left no report or verdict, records `agent.end` with `gap`.
+  It is no attempt, and the engine starts it again as it would any batch or review with no live agent.
   It still counts toward the daily budgets, since it ran.
 - A check that ends red after running across a gap runs again at once, twice at the most.
   The red run is not recorded, and green after it is not `flaky`.
@@ -318,3 +298,26 @@ The next fetch that succeeds, whoever makes it, records `remote.up` and lifts th
   What is coming next shows the held workers, reviews and dispatches waiting for `origin to be reachable`.
 
 Without a `worker` runner, `serve --drive` and `engine on` are refused with the preset command; with a runner of a removed platform, as above.
+
+### 11.5 What waits for the lead
+
+No agent is raised to decide one thing (the owner's word of 2026-12-15: every board has a lead thread). What only the lead decides is a matter of the session that leads the board, and the watch sends each to the lead's thread once, as the event `decide` (7.3), with the command that settles it from that session:
+
+| Matter | What it is | The command |
+|---|---|---|
+| `stuck` | an open question `--to lead` that holds a card not yet finished (step 6) | `answer Q<n> "<your answer>"` |
+| `escalated` | a batch the engine starts no worker on: it used its `attempts` or its review rounds, or it was handed out by hand and went stale (steps 4 and 5) | `takeover B<n> --why "…"` or `cancel B<n> --why "…"`; only `cancel` once it used its `takeovers` |
+| `stalled` | a review whose reviewer ended `attempts` times without a verdict (step 3) | `review B<n>` (or `review --debt`), a fresh reviewer by hand, or `cancel B<n> --why "…"` |
+| `tick` | a card or tag that waits for his tick (7.3) | `ask … --act "1 tick <card>"` with its five parts, or, once his answer did not tick it, `add … --from Q<n>` for what he says is missing |
+| `considering` | cards in consideration that the session left alone for `stale` minutes, one tag together (7.3) | `accept`, `consider --back`, `defer` or `drop` |
+| `markers` | a batch that came back for conflict markers (7.7) | `takeover B<n> --worker <name> --why "…"` (or `cancel`), or `fine B<n>` when they are meant to be there |
+| `refs` | cards that would go out under no reference or under two (7.3) | `edit <card> --ref <system>:<key>` or `edit <card> --out <reference>` |
+| `away` | cards in Ready whose repository has no checkout here (7.4) | `repo add <name> <its folder>` |
+| `wait` | a wait nobody holds past `wait.limit` (step 7a, 9.1) | the move the wait names |
+| `drift` | a drift entry of a review's verdict (7.6) | `drift V<n> <entry> --left`, `--card <n>` or `--asked <Q>`, with `--note` |
+| `doubt` | a reviewer's doubt about a change to what protects (7.6) | `doubt V<n> <entry> --keep`, `--card <n>` or `--asked <Q>`, with `--note` |
+
+Each matter has a key that stays the same for as long as it does: a batch taken over again, a stalled review started again and given up again, a tick answered again, a group with other cards and a wait that began again are new matters. A matter that is settled leaves the list; one the lead leaves as it is stays in `next` and is not sent again. The lead decides each by the reading that keeps what exists, with one line why; only what is his goes to the owner, as one question (`ask`).
+
+`next` lists the same matters among its moves, a wait among them only when it is a card's; a board with no lead thread set (`watch thread`, 7.3) shows setting one as its first move, and its page says so at the top of The engine (10).
+

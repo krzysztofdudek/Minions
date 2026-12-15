@@ -13,7 +13,7 @@ import { reviewStalled, engineStarts } from './engine.mjs';
 import { landsAfter, turnText } from './turns.mjs';
 import { isCardWait } from './waits.mjs';
 import { lookWho, blindSince, blindText, clockSilent } from './care.mjs';
-import { missingMove, thingMove } from './settle.mjs';
+import { consoleThings, missingMove, thingMove, THINGS } from './settle.mjs';
 import { leadMatters, escalationWhy } from './matters.mjs';
 import { leadThread } from './watch.mjs';
 import { clockMs } from './clock.mjs';
@@ -365,8 +365,11 @@ export function computeMoves(ctx, { engineOn } = {}) {
   for (const x of b.batches.values()) {
     if (x.state === 'landed' && x.reverting) add(`B${x.no}'s revert waits for its pull request on ${x.reverting.branch}; its cards stay landed until the target holds it`, `${m} revert B${x.no}`, { engine: false });
   }
-  // what only the lead decides, the same matters the watch sends to its thread; a wait other than a card's is told by its own move above
-  for (const x of leadMatters(ctx)) if (x.kind !== 'wait' || isCardWait(x.wait)) add(x.line, x.cmd, { engine: false, settle: x.kind });
+  // what only the lead decides, the same matters the watch sends to its thread: a thing of 7.3 with its own moves, the rest as the watch says it; a wait other than a card's is told by its own move above
+  for (const t of consoleThings(ctx)) {
+    for (const x of consoleMoves(ctx, t)) add(x.text, x.cmd, { engine: false, settle: t.kind });
+  }
+  for (const x of leadMatters(ctx)) if (!THINGS.includes(x.kind) && (x.kind !== 'wait' || isCardWait(x.wait))) add(x.line, x.cmd, { engine: false, settle: x.kind });
   for (const r of b.runs.values()) {
     if (!r.detached || r.state === 'running' || r.state === 'gap' || r.state === 'cut') continue;
     const later = [...b.runs.values()].some((o) => o.n > r.n && o.check === r.check && o.commit === r.commit);

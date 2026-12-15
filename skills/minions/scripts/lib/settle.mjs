@@ -5,6 +5,9 @@ import { clockMs } from './clock.mjs';
 import { cut, plural } from './util.mjs';
 import { worksInOwnFolder } from './ownfolder.mjs';
 
+// what waits for whoever leads the board and has moves of its own in next (7.3)
+export const THINGS = ['tick', 'considering', 'markers', 'refs', 'away'];
+
 function rawThings(ctx) {
   const b = ctx.board();
   const out = [];

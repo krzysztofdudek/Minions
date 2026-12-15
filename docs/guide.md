@@ -187,7 +187,7 @@ Sending changes nothing on your board, so put a card away if nobody here should 
 
 ## When something goes wrong
 
-- **An agent stops in the middle.** The engine starts a worker again on the same batch. After the same batch has come back three times, it raises a lead agent for one decision, or asks you.
+- **An agent stops in the middle.** The engine starts a worker again on the same batch. After the same batch has come back three times, it starts no worker on it: the session that leads the board decides, sent it by the board's watch, and asks you only what is yours.
 - **You have uncommitted work.** A landing is made in the batch's own copy and then moves your branch forward. If your uncommitted changes overlap what lands, the landing waits and says so.
 - **You want it to stop.** `minions serve --stop`, or `minions engine off` for a board the hub drives. Cards in work stay in Doing with their branches. The record on disk is the whole state, so `minions serve --drive --words "…"` or `minions engine on --words "…"` picks up where it was.
 - **A landed batch was a mistake.** `minions revert B1 --why "…"` undoes its merge commit and puts its cards back in Ready.

@@ -13,7 +13,7 @@ When the context is too long, tag lines are left out first, then rule lines, the
 
 ```
 Minions board at <root>. This is the state from the record, not a summary: act on it.
-You are this board's console: you shape it with the owner and, when the engine is off, you may drive it. If you were raised with a worker, reviewer or lead brief, follow only that brief.
+You are this board's console: you shape it with the owner and, when the engine is off, you may drive it. If you were raised with a worker or reviewer brief, follow only that brief.
 Goal: <goal, whole>
 Tags: <tag> <done>/<total> · …
 Boundaries:
@@ -43,7 +43,7 @@ You are not this board's console: you work on it as <name>. Follow only your bri
 Any other name is a session of the owner's beside the board (a pass over a tracker or his meetings, an analysis), and the line names the part of the skill and of `docs/guide.md` that is written for it:
 
 ```
-You are not this board's console: this session is <name>. Before you touch the board, read the part "A session that is not the console" of the minions skill (docs/guide.md has it too). The moves below are the console's: make none of them. If you were raised with a worker, reviewer or lead brief, follow only that brief.
+You are not this board's console: this session is <name>. Before you touch the board, read the part "A session that is not the console" of the minions skill (docs/guide.md has it too). The moves below are the console's: make none of them. If you were raised with a worker or reviewer brief, follow only that brief.
 ```
 
 A session that names itself only with `--by` is not seen by the hook and gets the console's line.
