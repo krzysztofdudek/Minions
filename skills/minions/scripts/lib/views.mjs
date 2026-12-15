@@ -35,7 +35,7 @@ import { handoverLines, handoverJson, boardName } from './handover.mjs';
 import { owedLines, openDuties, dutyJson, momentText } from './owed.mjs';
 import { creditOut, creditLine, clock } from './credit.mjs';
 import { driftOf } from './drift.mjs';
-import { placesOf } from './requirements.mjs';
+import { placesOf, waitingByBranch, waitingJson, waitingCount } from './requirements.mjs';
 import { holds, holdLines, holdJson } from './holds.mjs';
 import { deliversPr, freshTarget } from './batches.mjs';
 import { isAncestor } from './git.mjs';
@@ -414,6 +414,12 @@ export function digest(ctx, { withRules = true } = {}) {
   if (o.own) op.push(plural(o.own, 'task of your own', 'tasks of your own'));
   if (o.merges) op.push(mergesText(merges(b)));
   if (op.length) lines.push(`on the owner: ${op.join(' · ')}     → ${ctx.m} owner`);
+  const waiting = waitingByBranch(b);
+  if (waiting.length) {
+    lines.push(`requirements waiting for the owner's yes: ${plural(waitingCount(waiting), 'proposed requirement')} in ${plural(waiting.length, 'branch', 'branches')}; one answer agrees a branch's requirements     → ${ctx.m} requirements`);
+    for (const g of waiting.slice(0, 12)) lines.push(`- branch ${g.branch.no} (${cut(g.branch.title, 50)}): ${cut(g.requirements.map((r) => r.no).join(' '), 160)}     → ${ctx.m} requirements ${g.branch.no}`);
+    if (waiting.length > 12) lines.push(`- and ${plural(waiting.length - 12, 'branch', 'branches')} more     → ${ctx.m} requirements`);
+  }
   const named = ownerNames(ctx);
   if (named.length) lines.push(`what waits on the owner, by the name he answers with (<name>: <answer>): ${named.slice(0, 12).map(namedText).join(' · ')}${named.length > 12 ? ` · and ${named.length - 12} more: ${ctx.m} owner` : ''}`);
   const outside = outsideItems(ctx);
@@ -451,7 +457,7 @@ export function digest(ctx, { withRules = true } = {}) {
     const { boundaries, rules } = consoleRules(b);
     if (boundaries.length || rules.length) lines.push('boundaries and rules for you:', ...boundaries, ...rules);
   }
-  return { lines, moves, counts: k, owner: o, health: h, reviews, outside, owed: openDuties(b).length, handed };
+  return { lines, moves, counts: k, owner: o, health: h, reviews, outside, owed: openDuties(b).length, handed, waiting: waitingJson(waiting) };
 }
 
 function requirementEvidence(ctx, card) {
@@ -679,7 +685,7 @@ export function cmdNext(ctx) {
     ctx.quiet = true;
     return;
   }
-  if (ctx.json) return { lines: d.lines, moves: d.moves, counts: d.counts, owner: d.owner, reviews: d.reviews, outside: d.outside, handed: d.handed };
+  if (ctx.json) return { lines: d.lines, moves: d.moves, counts: d.counts, owner: d.owner, reviews: d.reviews, outside: d.outside, handed: d.handed, waiting: d.waiting };
   d.lines.forEach((l) => ctx.out(l));
 }
 
@@ -734,6 +740,7 @@ export function cmdShow(ctx) {
       const cons = consideredText(b, c);
       if (cons) out.push(cons.replace(/^considered /, 'considered: '));
       if (c.accepted) out.push(`accepted: ${c.accepted.rule}${c.accepted.by && c.accepted.rule !== 'owner' ? ` (${c.accepted.by})` : ''}`);
+      else if (c.demoted && c.kind === 'requirement') out.push(`proposed again on ${localDay(c.demoted.at)}: it was agreed by ${c.demoted.was.by} without the owner's words, and waits for his yes`);
       const places = c.kind === 'requirement' ? placesOf(ctx, c) : null;
       if (c.kind === 'requirement') {
         out.push(`requirement: ${stageText(b, c)} · ${requirementText(b, c)}`);
