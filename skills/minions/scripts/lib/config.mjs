@@ -42,6 +42,7 @@ const FIXED = {
   'deliver.remote': { def: 'origin' },
   'sync.push': { def: false, type: 'bool' },
   'sync.keep': { def: 30, type: 'int' },
+  'sync.timeout': { def: 300, type: 'int' },
   'push.branch': { type: 'branch' },
   'pr.depth': { def: 2, type: 'int' },
   'pr.open': { def: 3, type: 'int' },

@@ -36,6 +36,11 @@ export function deadlineOf(env, start = realMs()) {
   return secs > 0 ? { at: start + secs * 1000, why: stoppedWhy(secs) } : null;
 }
 
+// a sync the owner or the console starts ends within sync.timeout too, however many calls to the remote it makes and however long each may wait
+function ownDeadline(secs, start = realMs()) {
+  return secs > 0 ? { at: start + secs * 1000, why: stoppedWhy(secs) } : null;
+}
+
 const stoppedWhy = (secs) => `the sync gave no answer within ${secs} s and was stopped`;
 
 export function isSharedRecord(root) {
@@ -184,7 +189,7 @@ export function cmdSync(ctx) {
   if (!remote) throw new Refusal(`${top} has no remote to carry the record through`, `do: git -C ${quoted(top)} remote add origin <address>, then ${ctx.cmd('sync')}`);
   if (!carriesRecord(top, ctx.rec)) throw new Refusal(`the record is not synced: ${top} holds no commit of the record folder ${ctx.rec}, so it may be a repository the board works on, and a repository the board works on never carries its record`, `do: if ${top} is a workspace and no code repository, commit ${ctx.rec} there once, then ${ctx.cmd('sync')}; otherwise start the shared board in a workspace and point it at the code with ${ctx.cmd('repo add <name> <folder>')}`);
 
-  const deadline = deadlineOf(ctx.env);
+  const deadline = deadlineOf(ctx.env) ?? ownDeadline(b.config.get('sync.timeout'));
   const release = dirLock(localDir(ctx.root, 'sync.lock'), { waitMs: deadline ? Math.max(0, Math.min(LOCK_WAIT_MS, deadline.at - realMs())) : LOCK_WAIT_MS, staleMs: null, pidCheck: true });
   try {
     return syncLocked(ctx, top, remote, loop, deadline);
@@ -261,7 +266,8 @@ function syncLocked(ctx, top, remote, loop, deadline) {
     const at = nowIso();
     writeJson(ctx.local('sync.json'), { at, since: prev.since ?? at, why: e.message, file: e.file ?? null });
     if (!(caught instanceof Stop) && !caught?.git) throw caught;
-    throw new Refusal(`sync stopped: ${e.message}; the working copy of ${top} is untouched`, e.file ? `do: say which clone writes ${e.file}: two clones of the record share one writer id; then ${ctx.cmd('sync')}` : `do: settle what git says, then ${ctx.cmd('sync')}`);
+    const late = !!deadline && e.message === deadline.why;
+    throw new Refusal(`sync stopped: ${e.message}; the working copy of ${top} is untouched`, e.file ? `do: say which clone writes ${e.file}: two clones of the record share one writer id; then ${ctx.cmd('sync')}` : late ? `do: see that ${remote} answers (git -C ${quoted(top)} ls-remote ${remote}), then ${ctx.cmd('sync')}` : `do: settle what git says, then ${ctx.cmd('sync')}`);
   }
 
   writeJson(ctx.local('sync.json'), { at: nowIso() });

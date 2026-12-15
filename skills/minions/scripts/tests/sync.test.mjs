@@ -237,3 +237,25 @@ test('sync pushes nothing through a repository that holds no commit of the recor
   assert.match(m.ok(['sync']), /pushed to origin/);
   assert.notEqual(git(origin, 'for-each-ref', '--format=%(refname)', 'refs/heads/minions-record'), '');
 }));
+
+test('a sync against a remote that never answers ends within its limit with a clear message and the record unchanged', { skip: process.platform === 'win32' && 'the stand-in for a remote that never answers is a shell command' }, withEnv({ git: false }, (e) => {
+  const { one, line } = world(e, ['one']);
+  one.m.ok(['set', 'sync.push', 'true', '--words', 'push the record']);
+  one.m.ok(['set', 'remote.timeout', '0']);
+  one.m.ok(['set', 'sync.timeout', '2']);
+  one.m.ok(['add', 'a card', '--c', '[see] ok', '--words', 'w']);
+  one.m.ok(['sync']);
+  git(one.dir, 'remote', 'set-url', 'origin', 'ssh://never-answers.invalid/origin.git');
+  git(one.dir, 'config', 'core.sshCommand', 'sleep 3600 #');
+  const events = () => fs.readdirSync(path.join(one.m.dir, '.minions', 'events')).sort().map((f) => fs.readFileSync(path.join(one.m.dir, '.minions', 'events', f), 'utf8')).join('\n');
+  const before = { events: events(), line: git(one.dir, 'rev-parse', `refs/${line}`) };
+  const start = Date.now();
+  const r = one.m.run(['sync']);
+  const took = Date.now() - start;
+  assert.notEqual(r.code, 0);
+  assert.match(r.all, /sync stopped: the sync gave no answer within 2 s and was stopped; the working copy of .+ is untouched/);
+  assert.match(r.all, /see that origin answers/);
+  assert.ok(took < 20000, `the sync ended after ${took} ms`);
+  assert.deepEqual({ events: events(), line: git(one.dir, 'rev-parse', `refs/${line}`) }, before, 'the record is unchanged');
+  assert.match(one.m.ok(['next']), /^record unsynced since /m);
+}));

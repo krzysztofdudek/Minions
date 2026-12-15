@@ -119,6 +119,7 @@ In the keys below, `<name>` is a check's name or the name `repo add` gave a repo
 | `remote.timeout` | `60` | Seconds a fetch or push may wait for a remote; `0` sets no limit |
 | `engine.gap` | `5` | Minutes without an engine round that count as a gap; `0` counts none. In a gap an agent that ended without a report counts as no attempt and starts again, and the board shows that the engine made no round |
 | `sync.push` | `false` | `sync` also pushes a shared record's branch (`minions-record/…`); off, it commits and fetches only |
+| `sync.timeout` | `300` | Seconds a whole `sync` may take, however many calls to the remote it makes; past it the sync stops, says so, and changes nothing more; `0` sets no limit. The hub's own syncs keep their limit of five minutes |
 | `sync.keep` | `30` | Days a picture, run log or probe file of finished work stays on a shared record's branch |
 | `sift.cmd` | none | The command that reaches the decision model, which sifts findings, changes, sources and questions and never proves anything; it holds no address and no key (it reads them from its environment) |
 | `sift.timeout` | `120` | Seconds one call of the decision model may take |
