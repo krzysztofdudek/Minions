@@ -74,7 +74,7 @@ test('his acts are refused without his words and recorded with them; the acts of
   }
   const consoleCases = [
     ['set', 'intake', 'open'], ['mode', 'fast'], ['set', 'review.critical', 'none'], ['tag', 'rel', '--c', '[owner] it ships'], ['accept', '1'], ['set', 'runner.worker.cmd', 'x'], ['set', 'budget.agents.day', '4'],
-    ['engine', 'on'], ['set', 'checks.fast.cmd', 'node -e 0'], ['set', 'land.probes', 'batch'], ['set', 'models.worker.standard', 'any'], ['decide', 'never push', '--boundary'], ['tag', 'rel', '--park'],
+    ['engine', 'on'], ['set', 'checks.fast.cmd', 'node -e 0'], ['set', 'land.parallel', '2'], ['set', 'models.worker.standard', 'any'], ['decide', 'never push', '--boundary'], ['tag', 'rel', '--park'],
   ];
   const quiet = e.events().length;
   for (const args of consoleCases) {
@@ -135,7 +135,7 @@ test('the interface has no language setting: config lists none, set refuses it, 
 
 test('with no land.check set, the first check a board was given is the landing check, and init names it', withEnv({}, (e) => {
   const out = e.ok(['init', 'g', '--words', 'go', '--check', 'test=node -e 0', '--check', 'fast=node -e 0']);
-  assert.match(out, /^checks test \(before a landing\), fast \(before a release\) · standing probes every 5 landings · /m);
+  assert.match(out, /^checks test \(before a landing\), fast \(before a release\) · land\.auto /m);
   assert.doesNotMatch(out, /no landing check/);
   assert.equal(e.json(['config'])['land.check'], 'test');
   e.ok(['set', 'land.check', 'fast', '--words', 'w']);

@@ -50,7 +50,7 @@ function lengthen(e, count = 24) {
   fs.appendFileSync(file, lines.join('\n') + '\n');
 }
 
-// a board with standing probes run at each landing and batches reported, ready to land
+// a board with probes of landed cards and batches reported, ready to land
 function ready(e, batches) {
   e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
   e.ok(['set', 'land.auto', 'false', '--words', 'w']);

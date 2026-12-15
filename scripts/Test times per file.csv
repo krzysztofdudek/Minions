@@ -152,7 +152,6 @@ skills/minions/scripts/tests/probe-move.test.mjs,3.7,3.2,8.0
 skills/minions/scripts/tests/probe-not-run.test.mjs,6.5,6.8,26.6
 skills/minions/scripts/tests/probe-parallel.test.mjs,227.0,200.5,311.3
 skills/minions/scripts/tests/probe-recording-board.test.mjs,1.1,1.3,2.5
-skills/minions/scripts/tests/probe-restore.test.mjs,13.0,16.3,28.2
 skills/minions/scripts/tests/probe-retire.test.mjs,6.0,5.7,17.2
 skills/minions/scripts/tests/probe-source.test.mjs,1.8,2.5,6.5
 skills/minions/scripts/tests/probe-temp.test.mjs,1.2,1.2,2.5
@@ -175,7 +174,6 @@ skills/minions/scripts/tests/question-waits.test.mjs,48.1,64.2,149.4
 skills/minions/scripts/tests/read-only-page.test.mjs,25.6,0.0,0.0
 skills/minions/scripts/tests/ref-holds.test.mjs,26.7,32.3,48.1
 skills/minions/scripts/tests/refs.test.mjs,16.5,10.6,33.6
-skills/minions/scripts/tests/release-gate-wait.test.mjs,23.0,26.5,76.7
 skills/minions/scripts/tests/release-tags-inherit.test.mjs,6.9,4.4,15.4
 skills/minions/scripts/tests/remote.test.mjs,19.3,22.6,49.2
 skills/minions/scripts/tests/report-states.test.mjs,2.3,1.7,10.3

@@ -57,7 +57,7 @@ Anyone. Prints one line for each item of one kind. With no kind it lists cards.
 - `findings`: the findings agents filed that wait in Ideas for the owner, in the board's order, each with its plain line. Use it at the release, to put them before him: only his `accept --words` takes one in.
 - `batches`: each batch with its state (open, back with the reason, reported and what it waits for, landed at its commit, shown, recorded), its cards, its worker and its area. Use it to see which batches are open and what each waits for.
 - `runs`: each run of a check or a probe with its result (green, RED with the exit code, running, not run, cut off, lost, tampered), its time and its commit. Use it to find the run whose output `log R<n>` shows.
-- `probes`: the same as the command `probes`.
+- `probes`: every probe with its card, how it runs and its last result. A probe proves its own card and stands guard over nothing once that card is done.
 - `reviews`: each review with its batch (or `debt`), its round, its reviewer and its verdict, `open` while none is in. Use it to see which reviews still wait for a verdict.
 - `decisions`: each decision in force that reaches someone, with its scope, and for one not his the line that overturns it; `--all` adds the ended ones and those that reach nobody. Use it before you decide, to find what already holds.
 - `prunings`: each pruning in force or proposed, with whether it puts out a situation or a whole branch, the branch, what is out, its state and how many findings it closed; `--all` adds the lifted, dropped and ended ones. Use it before you prune, and to find a proposal that waits for his words.
@@ -152,7 +152,7 @@ Anyone. Prints the owner's digest: what waits on him (questions, ticks of `[owne
 
 #### `health`
 
-Anyone. Prints the drift indicators, each with its number and the move that shows the detail: `side-work` (commits on the target that are no landing), `let-in` (cards that reached Doing without his accept), `protection` (protection changes not cleared), `defaults` (questions running on a default), `debt` (landed work not reviewed), `probes` (standing probes, green at the tip, seconds per landing), `landings` (red, conflict and reverted landings), `waits` (what waits with nobody holding it), `conflicts` and `conflict-loops` (landing conflicts, batches sent back for them twice or more), `lead-calls` (lead calls closed with no record), `stalled` (batches and reviews with no sign of work), `checkouts` (T3 checkouts with no batch), `words` (acts recorded as his since the start of today, by who passed them on), `damaged` (record lines that cannot be read and are skipped), `requirements` (agreed, in work and delivered, with a warning for agreed ones nothing was cut from), `findings` (each counted once: what broke what is written, what went beyond it, what argued with it), `prunings` (the prunings in force and how many findings each closed), and while they apply `seats` (agents against the machine's cap `hub agents`, and boards waiting for a seat) and `push` (the last push to `push.branch` and its CI).
+Anyone. Prints the drift indicators, each with its number and the move that shows the detail: `side-work` (commits on the target that are no landing), `let-in` (cards that reached Doing without his accept), `protection` (protection changes not cleared), `defaults` (questions running on a default), `debt` (landed work not reviewed), `probes` (the seconds the probes of a landing took), `landings` (red, conflict and reverted landings), `waits` (what waits with nobody holding it), `conflicts` and `conflict-loops` (landing conflicts, batches sent back for them twice or more), `lead-calls` (lead calls closed with no record), `stalled` (batches and reviews with no sign of work), `checkouts` (T3 checkouts with no batch), `words` (acts recorded as his since the start of today, by who passed them on), `damaged` (record lines that cannot be read and are skipped), `requirements` (agreed, in work and delivered, with a warning for agreed ones nothing was cut from), `findings` (each counted once: what broke what is written, what went beyond it, what argued with it), `prunings` (the prunings in force and how many findings each closed), and while they apply `seats` (agents against the machine's cap `hub agents`, and boards waiting for a seat) and `push` (the last push to `push.branch` and its CI).
 
 `minions health [<indicator>]`
 
@@ -190,12 +190,6 @@ Anyone. Prints the output of one run or one agent. For a run it ends with the sa
 - `--grep <pattern>`: prints only the lines that match the pattern.
 - `--raw`: for an agent, prints the lines as they came.
 - `--all`: for an agent, prints its messages together with the platform's own bookkeeping lines, which are left out by default.
-
-#### `probes`
-
-Anyone. Prints every probe with its card and its last result. A probe proves its own card and stands guard over nothing once that card is done, so none is listed as standing.
-
-`minions probes`
 
 #### `config`
 
@@ -386,7 +380,7 @@ Console; the reading forms are anyone's. Gives a tag a title and criteria, sets 
 
 #### `probe`
 
-Console; `retire --decision` and `restore` rest on a decision in force. Attaches a probe to a card: a command that exits 1 while the defect exists, or tests that prove one `[run]` criterion of a requirement. A probe that exits with another code is refused: fix the command until it exits 1 on the defect, then attach it again.
+Console. Attaches a probe to a card: a command that exits 1 while the defect exists, or tests that prove one `[run]` criterion of a requirement. A probe that exits with another code is refused: fix the command until it exits 1 on the defect, then attach it again.
 
 ```
 minions probe <card> "<command>" [--at <commit>]
@@ -395,8 +389,6 @@ minions probe <requirement> "<command that runs only its test>" [--criterion <n>
 minions probe <card or requirement> --test "<test name>"… [--check <check>] [--criterion <n>]
 minions probe move <P> <new path>
 minions probe retire <P> --why "…"
-minions probe retire <P> --decision <D> --why "…"
-minions probe restore <P> --decision <D> --card <card> --why "…"
 minions probe exclusive <P> [--off] --why "…"
 ```
 
@@ -406,10 +398,8 @@ minions probe exclusive <P> [--off] --why "…"
 - `--test "<test name>"`: names the tests of a check that prove a `[run]` criterion; once for each. It is settled from that check's runs, and `--criterion` picks the criterion as above. `--check <check>` names the check; without it, the check the criterion names, else the first check (the landing check).
 - `probe move <P> <new path>`: the probe's script moved below the probes folder with the same text; the probe keeps its number and card.
 - `probe retire <P> --why "…"`: takes a probe off its card, with no words: a probe of a done card guards nothing.
-- `probe retire <P> --decision <D> --why "…"`: takes it off guard under a decision in force.
-- `probe restore <P> --decision <D> --card <card> --why "…"`: puts a retired probe back under a decision, on that card.
 - `probe exclusive <P> --why "…"`: makes the probe run alone at a landing and in a gate; `--off` ends that. Use it for a probe that holds something others share, such as a port, a database or a fixed file, and goes red or flaky beside other probes; it costs landing time, since nothing runs beside it.
-- `--why "…"`: the reason, required on `retire`, `restore` and `exclusive`. `--decision <D>`: the decision in force that allows the retire or the restore. `--card <card>`: the card a restored probe guards again.
+- `--why "…"`: the reason, required on `retire` and `exclusive`.
 
 #### `exhibit`
 
@@ -1124,7 +1114,7 @@ Console. The protection change is fine. The flag clears. On a batch that came ba
 
 `minions fine <B|P>`
 
-- `<B|P>`: the batch whose protection change he looked at, or the probe that was retired or whose file was changed in place (repaired).
+- `<B|P>`: the batch whose protection change he looked at, or the probe that was retired.
 
 #### `gate`
 

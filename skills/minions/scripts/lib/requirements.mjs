@@ -443,7 +443,7 @@ function deliveredWords(d) {
   if (d?.notMet) return `: ${notMetText(d.notMet)}`;
   if (!d?.delivered) return '';
   const at = (m) => `${m.day}${m.commit ? ` at ${m.commit.slice(0, 7)}` : ''}`;
-  return ` on ${at(d.delivered)}${d.reprove ? `, to re-prove since ${d.reprove.under ? `requirement ${d.reprove.under.join(' ')} under it` : d.reprove.batch ?? 'a landing'}` : d.reproven ? `, proven again on ${at(d.reproven)}` : ''}`;
+  return ` on ${at(d.delivered)}`;
 }
 
 function testsWords(d) {

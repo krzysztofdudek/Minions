@@ -6,9 +6,9 @@ import { git, dirtyFiles, revParse, isAncestor, topLevel } from './git.mjs';
 import { reviewCheckout } from './reviews.mjs';
 import { targetOf, startOf, criteriaChanged, wordingChanged, mergeInLine, orphanText, resultFrom, leftCommits, goneCards, catchUpOf, catchUpText, deliversPr } from './batches.mjs';
 import { probesDir, runLine, substitute, verdictWord, probeBox, probeContainer, commandInContainer } from './runs.mjs';
-import { reviewProbeFolder, showsFault, repairLines } from './probes.mjs';
+import { reviewProbeFolder, showsFault } from './probes.mjs';
 import { probeRoot } from './carried.mjs';
-import { replaceable, ownProbes, twinFolder, twinLines } from './twins.mjs';
+import { ownProbes, twinFolder, twinLines } from './twins.mjs';
 import { backReason } from './moves.mjs';
 import { decisionLine } from './views.mjs';
 import { tagArg } from './tags.mjs';
@@ -29,7 +29,7 @@ import { flagLines, RETIRED_CALLS } from './flags.mjs';
 import { isAttempt } from './state.mjs';
 import { ageText, lookText, mergeByText, mergeByKey, blindSince, blindText } from './care.mjs';
 import { settles, settleSituation } from './settle.mjs';
-import { knownRedLines, probesRunText } from './gates.mjs';
+import { knownRedLines } from './gates.mjs';
 import { saidAbout, answeredElsewhere, answeredAs } from './calls.mjs';
 import { BREAKS_HOW } from './breaks.mjs';
 import { branchText } from './requirements.mjs';
@@ -434,7 +434,7 @@ export function workerBrief(ctx, batch) {
       const run = f.run ? b.runs.get(f.run) : null;
       const tail = run?.tail ? `: ${cutTail(run.tail, 600)}` : '';
       if (f.kind === 'red') back.push(`- landing check red (R${run?.no})${tail}`);
-      else if (f.kind === 'guard') back.push(`- a standing probe turned red after the merge (R${run?.no}): ${f.detail} fails after this change; when your cards deliberately change what it guards, replace it (rule 2)${tail}`);
+      else if (f.kind === 'guard') back.push(`- a standing probe turned red after the merge (R${run?.no}): ${f.detail} failed after this change${tail}`);
       else if (f.kind === 'probe') back.push(`- ${f.detail} still fails (R${run?.no}); when the probe itself is faulty or cannot pass as written, rule 2 says how to replace it${tail}`);
       else if (f.kind === 'tests') back.push(`- ${f.detail} (R${run?.no}): make them pass on your branch, commit, report again${tail}`);
       else if (f.kind === 'ruling') back.push(`- ${f.detail}: the rules below say what holds now; change what you built under the old one, commit, report again. If nothing you built depends on it, report without a new commit and say why under "ruling"`);
@@ -478,7 +478,6 @@ export function workerBrief(ctx, batch) {
   const inGit = !!ctx.repoDir(batch.repo ?? null, { quiet: true });
   const landsCommit = inGit && (batch.result ?? 'merge') === 'merge' && !batch.here && !deliversPr(b, batch.repo ?? null) && b.config.joinOf(batch.repo ?? null) !== 'ff';
   const several = inGit && cards.length > 1;
-  const standing = replaceable(b, batch);
   const own = ownProbes(b, batch);
   const twinHow = `write its twin, one command that exits 1 at a commit before the fix it guards and green on your tip, its files outside your checkout, written in ${path.join(probesDir(ctx.root), twinFolder(batch))}${path.sep} and named in the command as {probes}/${twinFolder(batch)}/<its file name>. List it under "probe_twins" as {replaces: "P<n>", cmd, files: [<their paths>], at: <that commit>, why}; the tool retires the old one when the batch lands.`;
   const seeing = batch.result === 'show' || cards.some((c) => c.criteria.some((cr) => cr.by === 'see'));
@@ -487,8 +486,7 @@ export function workerBrief(ctx, batch) {
   out.push('', '## How you work',
     ...(plainOwn ? ['1. Work in the folder as it is: nothing you do there lands anywhere.'] : [`1. Commit as you go, each message by the repository's own rules. Never use \`git stash\`.`, `   ${NO_TRACE}`]),
     `2. Prove through the tool. \`${ctx.cmd(`run ${b.config.landCheck() ?? 'fast'}`)}\` runs the check and records its output. A red run: fix the cause. Never weaken, skip or delete a test or a check to get green, except a test that asserts behaviour your cards deliberately change: rewrite it to assert the new behaviour in this batch, and list it in the report under "test_rewrites" as {test, file, old, new}. Any other test that is wrong stays as it is, and the report says so.`,
-    ...(standing.length ? [`   The same for a standing probe whose act your cards deliberately change: ${twinHow} Never touch a probe your cards do not change.`] : []),
-    ...(own.length ? [`   A probe of your own cards (${own.map((p) => `P${p.no}`).join(' ')}) must pass. Replace one only when the probe itself is faulty or cannot pass as written, never because your work does not pass it: ${standing.length ? 'its twin is written, listed and proved the same way.' : twinHow} The twin guards the same act, never less, and "why" says what is wrong with the old one. A reviewer judges it before the batch lands, whatever the class of its cards. When the twin is all a card needs, report without a commit. A check that would guard less, or none in its place, is not yours to make: keep the check.`] : []),
+    ...(own.length ? [`   A probe of your own cards (${own.map((p) => `P${p.no}`).join(' ')}) must pass. Replace one only when the probe itself is faulty or cannot pass as written, never because your work does not pass it: ${twinHow} The twin guards the same act, never less, and "why" says what is wrong with the old one. A reviewer judges it before the batch lands, whatever the class of its cards. When the twin is all a card needs, report without a commit. A check that would guard less, or none in its place, is not yours to make: keep the check.`] : []),
     '   A proof that needs a board makes its own, never this one: --root <temporary folder> on every command.',
     ...((batch.result ?? 'merge') === 'merge' && treeTouched(b, cards, batch.repo ?? null) ? [TREE_HOW] : []),
     ...(seeing ? [`${k++}. For a criterion marked [see], give one \`proof\` line: what to look at and where. What a person sees gets an exhibit: a screenshot or an HTML page.`] : []),
@@ -630,7 +628,6 @@ function pruningSection(out, b, cards) {
   if (list.length) out.push('What falls under one of these is not wanted: do not build it, and do not file it as work. A finding that falls under one names it, "pruned": "X<n>": it is closed there and counted, and becomes no card. One that is beyond or argues, on a branch one of these puts out whole, is closed there by itself.');
 }
 
-const GUARDS_SHOWN = 15;
 
 // The reviewer's list is finite: the requirements and criteria of its cards, the prunings in reach, and what the tool already guards.
 function checkLines(ctx, b, cards, repo) {
@@ -654,15 +651,7 @@ function checkLines(ctx, b, cards, repo) {
     if (!r.criteria.length) out.push('   no criterion of its own: its document and its cards say what it holds');
   }
   const checks = b.config.landChecks();
-  const inScope = new Set(cards.map((c) => c.id));
-  const standing = b.standingProbes(repo);
-  const near = standing.filter((p) => {
-    const pc = b.cards.get(p.card);
-    return pc && !inScope.has(pc.id) && b.boundaryOf(pc).requirements.some((r) => reqs.has(r.id));
-  }).sort((x, y) => x.no - y.no);
-  out.push(`Guarded already, not yours to check again: ${checks.length ? `the check${checks.length > 1 ? 's' : ''} ${checks.join(', ')} on every landing` : 'no check on every landing'}${standing.length ? `; ${plural(standing.length, 'standing probe')}` : ''}${near.length ? `, ${near.length} under these requirements:` : ''}`);
-  for (const p of near.slice(0, GUARDS_SHOWN)) out.push(`   P${p.no} (card ${b.cards.get(p.card).no}): \`${cut(p.cmd, 120)}\``);
-  if (near.length > GUARDS_SHOWN) out.push(`   and ${near.length - GUARDS_SHOWN} more: ${ctx.cmd('list probes')}`);
+  out.push(`Guarded already, not yours to check again: ${checks.length ? `the check${checks.length > 1 ? 's' : ''} ${checks.join(', ')} on every landing` : 'no check on every landing'}`);
   return out;
 }
 
@@ -718,8 +707,6 @@ export function reviewerBrief(ctx, review, { code, fromEnv = false } = {}) {
   if (edits.length) saw.push(`Tests named on requirements the batch does not serve, which its branch edits, each to judge (${edits.length}): does the requirement still hold as its text says?`, ...edits.map(({ x, t }) => `- "${t.test}", named on criterion ${t.criterion + 1} of requirement ${b.cards.get(t.card)?.no ?? '?'} (B${x.no})`));
   const twins = twinLines(b, batches);
   if (twins.length) saw.push(`Probe replacements the worker reported, each to judge (${twins.length}):`, ...twins);
-  const repairs = repairLines(ctx, b, batches);
-  if (repairs.length) saw.push(`Standing probes changed in place, each to judge (${repairs.length}):`, ...repairs);
   const flags = b.config.get('review.clears') ? flagLines(b, review) : [];
   if (flags.length) saw.push(`Changes to what protects, not cleared (${flags.length}); you judge each one:`, ...flags.map((l) => `- ${l}`));
   section(out, 'What the tool saw', saw);
@@ -1018,9 +1005,7 @@ function noEngineTagsLine() {
 export function leadBrief(ctx, lead) {
   const b = ctx.board();
   const s = leadSituation(ctx, lead);
-  const standing = b.standingProbes(undefined);
-  const probed = (s.cards ?? []).some((c) => standing.some((p) => p.card === c.id));
-  const out = [`# Lead brief · L${lead.no}`, `You decide one thing on the board "${cut(b.goal ?? '', 120)}" and then stop. You write no code.`, NO_USER, b.engineTagsLine() ?? noEngineTagsLine(), ...(probed ? [`standing probes: ${probesRunText(b)}`] : [])];
+  const out = [`# Lead brief · L${lead.no}`, `You decide one thing on the board "${cut(b.goal ?? '', 120)}" and then stop. You write no code.`, NO_USER, b.engineTagsLine() ?? noEngineTagsLine()];
   const dec = decisions(b, 'lead', s.cards);
   section(out, 'Boundaries', dec.boundaries);
   section(out, 'Situation', [s.text, ...heardBefore(b, lead, s.cards), ...(s.again ? [s.again] : [])]);

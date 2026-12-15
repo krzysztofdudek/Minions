@@ -133,7 +133,7 @@ test('views: show, list, owner, health, stats, board text and json, move and edi
   assert.match(e.ok(['list', 'decisions']), /no decisions/);
   const fail = probeScript(e, 'f.mjs', 'process.exit(1)');
   e.ok(['probe', '1', fail]);
-  assert.match(e.ok(['probes']), /P1 card 1 · last red \(R1\)/);
+  assert.match(e.ok(['list', 'probes']), /P1 card 1 · last red \(R1\)/);
 }));
 
 test('the state the Health screen reads lists what was recorded in the owner\'s name and the rulings made without asking him', withEnv({ git: false }, (e) => {

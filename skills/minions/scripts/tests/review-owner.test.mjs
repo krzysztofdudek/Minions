@@ -49,7 +49,7 @@ test('a defect "from" a run the agent made of its own command is not work the ow
 
 test('settings that take protections off guard are set by the console: no agent sets them', withEnv({ git: false }, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
-  const loosen = [['land.probes', 'batch'], ['land.check', 'nothing'], ['checks.fast.retries', '50'], ['checkpoint.cards', '100000'], ['checkpoint.lines', '10000000']];
+  const loosen = [['land.check', 'nothing'], ['checks.fast.retries', '50'], ['checkpoint.cards', '100000'], ['checkpoint.lines', '10000000']];
   const passed = loosen.filter(([k, v]) => e.run(['set', k, v, '--by', 'agentA']).code === 0).map(([k, v]) => `${k} ${v}`);
   assert.deepEqual(passed, []);
 }));

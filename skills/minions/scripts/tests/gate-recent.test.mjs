@@ -4,18 +4,20 @@ import { withEnv } from './helpers.mjs';
 
 const has = (file) => `node -e "process.exit(require('fs').existsSync('${file}')?0:1)"`;
 
-test('probes.recent is 50 landings unless the owner sets it, config shows it, and it is one or more', withEnv({}, (e) => {
+test('the settings of standing probes are gone: config lists none of them, and setting one is refused with its reason', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
-  assert.equal(e.json(['config'])['probes.recent'], 50);
-  assert.match(e.ok(['config']), /^probes\.recent = 50$/m);
-  const refused = e.run(['set', 'probes.recent', '0', '--words', 'w']);
-  assert.notEqual(refused.code, 0);
-  assert.match(refused.all, /probes\.recent is 1 or more/);
-  e.ok(['set', 'probes.recent', '7', '--words', 'w']);
-  assert.match(e.ok(['config']), /^probes\.recent = 7$/m);
+  const config = e.json(['config']);
+  for (const key of ['probes.recent', 'probes.when', 'land.probes']) {
+    assert.equal(key in config, false, key);
+    assert.doesNotMatch(e.ok(['config']), new RegExp(`^${key.replace('.', '\\.')} =`, 'm'), key);
+    const refused = e.run(['set', key, key === 'land.probes' ? 'all' : '7', '--words', 'w']);
+    assert.equal(refused.code, 1, key);
+    assert.match(refused.all, new RegExp(`${key.replace('.', '\\.')} is not a setting any more: a probe proves only its own card`), key);
+  }
+  assert.equal(e.events().filter((x) => x.do === 'config' && /^(probes\.(recent|when)|land\.probes)$/.test(x.key)).length, 0);
 }));
 
-test('a probe of a requirement delivered from its cards is not listed as standing: once its card is done it stands guard over nothing', withEnv({}, (e) => {
+test('a probe of a requirement delivered from its cards is listed with its card and nothing more: once its card is done it stands guard over nothing', withEnv({}, (e) => {
   e.ok(['init', 'the goal', '--words', 'go', '--check', 'fast=node -e 0']);
   e.ok(['add', 'invoices show the tax', '--kind', 'requirement', '--c', '[see] an invoice shows the tax', '--words', 'agreed']);
   e.ok(['add', 'the tax line', '--from', '1', '--c', '[see] ok', '--words', 'w']);
@@ -25,6 +27,10 @@ test('a probe of a requirement delivered from its cards is not listed as standin
   e.ok(['see', '1', '--note', 'an invoice shows 23%', '--by', 'tester']);
   assert.equal(e.json(['show', '1']).column, 'delivered');
   e.ok(['probe', '1', has('missing.txt')]);
-  assert.match(e.ok(['probes']), /^P1 card 1 · last /m);
-  assert.equal(e.json(['probes']).probes[0].standing, false);
+  const list = e.ok(['list', 'probes']);
+  assert.match(list, /^P1 card 1 · last /m);
+  assert.doesNotMatch(list, /standing/);
+  const json = e.json(['list', 'probes']);
+  assert.equal('standing' in json.probes[0], false);
+  assert.equal(json.summary, undefined);
 }));

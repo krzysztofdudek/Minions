@@ -33,7 +33,7 @@ test('a batch whose own probe its time limit stopped twice is held: not landed, 
   const card = e.ok(['show', '1']);
   assert.match(card, /probe P1 not run \(R\d+\)/);
   assert.doesNotMatch(card, /probe P1 red/);
-  assert.match(e.ok(['probes']), /P1 card 1 · .*last not run \(R\d+\)/);
+  assert.match(e.ok(['list', 'probes']), /P1 card 1 · .*last not run \(R\d+\)/);
   assert.match(e.ok(['land', 'B1']), /B1 waits: P1 not run, stopped at its time limit twice \(R\d+\); main was not touched; the check runs again at the next landing/m);
   assert.equal(git(e.dir, 'rev-parse', 'main'), before, 'nothing landed');
   fs.writeFileSync(fixed, 'fixed\n');

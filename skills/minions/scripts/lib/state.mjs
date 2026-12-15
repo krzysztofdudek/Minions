@@ -593,7 +593,8 @@ export class Board {
         && (r.where === 'target' || (r.where === 'landing' && landedAt.has(r.commit))));
       const out = fixes.filter((k) => !green(k)).map((k) => ({ ...k, repo: repo ?? null, gate: null, part: k.probe ?? k.check, broke: [] }));
       for (const g of this.gateKnown(repo)) {
-        const probes = this.config.gates().find((x) => x.name === g.gate)?.probes ?? g.gate === 'probes';
+        // the gate of standing probes an older version ran is the one gate named probes
+        const probes = g.gate === 'probes' && !this.config.check('probes');
         const key = probes ? `probe:${g.part}` : `check:${g.part}`;
         if (out.some((k) => k.key === key)) continue;
         out.push({ ...g, key, check: probes ? null : g.part, probe: probes ? g.part : null, repo: g.repo ?? null, run: null });
@@ -1029,7 +1030,7 @@ export class Board {
     const delivered = inForce && !notMet.length;
     const by = delivered ? (byProof ? 'proof' : 'tick') : null;
     const deliveredAt = !delivered ? null : by === 'proof' ? this.provenAt(card, standing) : this.momentOf(card, (card.deliveryTicks ?? []).find((t) => t.n > (card.agreed.since ?? card.agreed.n)) ?? card.tickedDelivered);
-    return { cut, done, seen, earlier, changed, ticked, cutFinished, own, delivered, notMet, by, deliveredAt, reprove: null, reproven: null };
+    return { cut, done, seen, earlier, changed, ticked, cutFinished, own, delivered, notMet, by, deliveredAt };
   }
 
   // the [run] criteria whose named tests a later run on the target lists as failed or not at all, after they were proven or the owner ticked the requirement:
@@ -1070,7 +1071,7 @@ export class Board {
     const delivered = !!card.accepted && !changed && under.length > 0 && !openUnder.length && works.every((c) => this.isDone(c)) && !earlier.length;
     const moments = [...states.map((x) => x.state.deliveredAt), ...works.map((c) => this.momentOf(card, c.landed ?? c.done))].filter(Boolean).sort((x, y) => x.n - y.n);
     const deliveredAt = delivered ? (moments.at(-1) ?? null) : null;
-    return { cut, done, seen, earlier, changed, ticked, cutFinished, own, holds: true, under, openUnder, delivered, by: delivered ? 'under' : null, deliveredAt, reprove: null, reproven: null };
+    return { cut, done, seen, earlier, changed, ticked, cutFinished, own, holds: true, under, openUnder, delivered, by: delivered ? 'under' : null, deliveredAt };
   }
 
   // the requirements that carry the proof of a holder: under it, and under every holder under it
@@ -1280,22 +1281,6 @@ export class Board {
       const probes = this.liveProbes(card).filter(readsReleaseNotes);
       return probes.length ? probes : null;
     });
-  }
-
-  // only the release gate runs these probes, and no lead can move the card before it or before the owner's tick: a lead called on it would only ask the owner
-  waitsForReleaseGate(card) {
-    return this.m(`releaseGate:${card.id}`, () => {
-      if (this.column(card) !== 'checking' || this.config.probesWhen() !== 'release') return null;
-      const st = this.cardStatus(card);
-      const open = st.items.filter((x) => !x.ok);
-      const probes = open.filter((x) => x.type === 'probe');
-      const onlyGateAndTick = open.every((x) => x.type === 'probe' || (x.type === 'criterion' && x.c.by === 'owner'));
-      return st.reviewOk && probes.length && onlyGateAndTick ? probes.map((x) => x.probe) : null;
-    });
-  }
-
-  ownerTickOpen(card) {
-    return this.cardStatus(card).items.some((x) => x.type === 'criterion' && x.c.by === 'owner' && !x.ok);
   }
 
   holdsOn(card) {
@@ -2288,11 +2273,6 @@ export class Board {
       }
     }
     return out;
-  }
-
-  // a probe proves its own card and stands guard over nothing once that card is done: no landing, gate or release runs it again, and it holds no card
-  standingProbes() {
-    return [];
   }
 
   lastRun(pred, runs = this.runs.values()) {

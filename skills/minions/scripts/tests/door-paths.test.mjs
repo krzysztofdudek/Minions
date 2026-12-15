@@ -246,7 +246,7 @@ test('at the first start under the rule, a requirement agreed before with every 
   assert.match(list, new RegExp(`^${red} · invoices round each line · the tests of criterion 1 are red at the tip`, 'm'));
   assert.match(list, new RegExp(`^then: ${receipts} \\(1\\)$`, 'm'));
   assert.doesNotMatch(list, new RegExp(`^${busy} · `, 'm'), 'one branch at a time');
-  assert.match(e.ok(['next']), new RegExp(`^agreed before the rule and not seen proven: 3 requirements in 2 branches; the lead goes through them a branch at a time, branch ${invoices} \\(invoices\\) first \\(2\\): .*requirements --first-day ${invoices}$`, 'm'));
+  assert.doesNotMatch(e.ok(['next']), /agreed before the rule/, 'the list of the first day stays in requirements --first-day, out of next');
   assert.deepEqual(e.json(['requirements', '--first-day', String(receipts)]).listed.map((x) => x.requirements.map((r) => r.card)), [[busy]]);
 
   owner(e, ['add', 'invoices show the date', '--kind', 'requirement', '--from', String(invoices), '--plain', 'Dates.', '--c', '[run] dated']);

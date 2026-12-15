@@ -15,7 +15,7 @@ test('a probe whose command reads a file of the tool\'s own source is refused wh
   assert.equal(r.code, 1);
   assert.match(r.err, /the probe reads a file of the tool's own source \(skills\/minions\/scripts\/lib or skills\/minions\/scripts\/page\)/);
   assert.match(r.err, /so a probe drives a command or the page instead/);
-  assert.deepEqual(e.json(['probes']).probes, []);
+  assert.deepEqual(e.json(['list', 'probes']).probes, []);
 }));
 
 test('a probe script in the probe folder that reads the page of the tool is refused too', withEnv({}, (e) => {
@@ -32,5 +32,5 @@ test('a probe that drives a command and reads no source is recorded as before', 
   oneCard(e);
   const r = e.run(['probe', '1', 'node -e "process.exit(1)"']);
   assert.equal(r.code, 0, r.all);
-  assert.equal(e.json(['probes']).probes.length, 1);
+  assert.equal(e.json(['list', 'probes']).probes.length, 1);
 }));

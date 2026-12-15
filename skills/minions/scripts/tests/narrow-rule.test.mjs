@@ -33,7 +33,7 @@ test('an agent narrows the owner\'s rule: its number, text and his words stay, t
   assert.equal(day.rules.length, 1);
   assert.deepEqual([day.rules[0].label, day.rules[0].by, day.rules[0].undo, day.rules[0].say], ['D1', 'lead', 'back', 'D1: take the narrowing back']);
   assert.equal(day.rules[0].reach, 'it now reaches workers holding area api/auth or an area under it, where before it reached every brief holding area api or an area under it');
-  const next = e.ok(['next']);
+  const next = e.ok(['owner']);
   assert.match(next, /^the lead's intake of the last day: 1 rule of yours narrowed \(D1\)$/m);
   assert.match(next, /^ {2}D1 narrowed by lead, it now reaches workers holding area api\/auth or an area under it, where before it reached every brief holding area api or an area under it: answers stay short · undo with .*narrow D1 --back$/m);
 

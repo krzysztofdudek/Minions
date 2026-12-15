@@ -190,7 +190,7 @@ test('a landing leaves a delivered requirement whose criterion names tests deliv
   commitFile(wt, 'footer.txt', 'f\n', '3: footer');
   e.ok(['report', 'B1', '--done', 'all'], { cwd: wt });
   assert.doesNotMatch(e.ok(['land', 'B1']), /re-prove/);
-  assert.equal(e.json(['show', '1']).delivery.reprove, null);
+  assert.equal('reprove' in e.json(['show', '1']).delivery, false);
   assert.doesNotMatch(e.ok(['owner']), /re-prove/);
   assert.equal(e.json(['show', '1']).column, 'delivered');
 
