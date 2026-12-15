@@ -4,7 +4,7 @@ import { eventsMark, NEXT } from './store.mjs';
 import { realMs, clockNow } from './clock.mjs';
 import { holds, ENGINE_WAITS } from './holds.mjs';
 import { clock } from './credit.mjs';
-import { leadMatters } from './matters.mjs';
+import { leadMatters, escalationWhy } from './matters.mjs';
 import { cut, short, nowIso, Refusal, UsageError, dirLock, readJson, writeJson, randomBase36, localDay } from './util.mjs';
 
 // A newer wait on this machine replaces an older one, which ends saying only that it was replaced: an older wait left running must not take an item that nobody hears of.
@@ -104,7 +104,8 @@ function stuckEvents(ctx, b) {
     const batch = b.batches.get(c.stuck.batch);
     out.push({ key: `stuck:card:${c.id}:${c.stuck.n}`, line: `card ${c.no} (${cut(c.title, 60)}): its worker${batch ? ` in B${batch.no}` : ''} reported it stuck${c.stuck.note ? `: ${cut(c.stuck.note, 160)}` : ''}`, cmd: ctx.cmd(`show ${c.no}`) });
   }
-  for (const x of staleBatches(b)) {
+  // a stale batch the lead is to decide about reaches it once, as the decide event that names the command
+  for (const x of staleBatches(b).filter((y) => !escalationWhy(ctx, b, y))) {
     out.push({ key: `stuck:stale:${x.id}`, line: `B${x.no} (cards ${b.cardsOf(x.active).map((c) => c.no).join(' ')}) has had no agent, commit or event for ${b.config.get('stale')} min${x.state === 'back' ? `, since it came back: ${backReason(b, x)}` : ''}`, cmd: ctx.cmd(`show B${x.no}`) });
   }
   for (const h of holds(b).filter((x) => ENGINE_WAITS.includes(x.kind))) {
